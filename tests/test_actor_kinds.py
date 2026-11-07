@@ -58,7 +58,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(f("characters\\sentinel\\sentinel", None), (ak.GP_SENTINEL_K, ak.GP_SENTINEL))
         self.assertEqual(f("characters\\monitor\\monitor", "sentinel"), (ak.GP_MONITOR, ak.GP_NEUTRAL))   # the port's non-combatant
         self.assertEqual(f("characters\\monitor\\monitor_no_light", "sentinel", "sentinel"), (ak.GP_MONITOR, ak.GP_NEUTRAL))
-        # the encounter's team wins over the unit's (encounters.c:2558, actors.c:3687): d20's enc7_0 holds the Flood on team flood
+        # the encounter's team wins over the unit's (encounters.c:2559, actors.c:3687): d20's enc7_0 holds the Flood on team flood
         self.assertEqual(f("characters\\floodcombat elite\\floodcombat elite", "flood", "flood"), (ak.GP_FLOODCOMBAT, ak.GP_FLOOD))
         self.assertEqual(f("characters\\floodcombat elite\\floodcombat elite", "flood", "covenant"), (ak.GP_FLOODCOMBAT, ak.GP_COVENANT))
         self.assertEqual(f("characters\\floodcombat elite\\floodcombat elite", "flood", 3), (ak.GP_FLOODCOMBAT, ak.GP_COVENANT))   # a game.h team index
@@ -348,14 +348,14 @@ class PermutationChargeAndPopTests(unittest.TestCase):
                 self.assertEqual(f["melee_chains"], {}, key)   # no draw: gameplay.c draws only where the chain is, so these strikes use no random number
 
     def test_the_head_times_the_strike_and_the_picked_clip_the_swing(self):
-        """gameplay.c: the strike test reads the head (units.c:1342), melee_update plays melee_picked(head, perm)"""
+        """gameplay.c: the strike test reads the head (units.c:1344), melee_update plays melee_picked(head, perm)"""
         self.assertRegex(GAMEPLAY_C, r"melee_swing\(g, a, slot, melee_picked\(def, a->melee_perm\), world\)")
         self.assertRegex(GAMEPLAY_C, r"melee_try_strike\(g, a, def, &t\)")
         self.assertRegex(GAMEPLAY_C, r"a->melee_perm = melee_next\(def\) && frand\(g\) > GP_MELEE_HEAD_WEIGHT \? 1 : 0;")
 
     @unittest.skipUnless(tags_available(*MAPS), "cache tags / tags.pak of the ten maps not available")
     def test_the_sword_class_labels_of_every_map(self):
-        """melee_def_of picks the sword numbers by the weapon CLASS the label selects (units.c:10611): fb, pb and 'c needler' in the elite graph of every map"""
+        """melee_def_of picks the sword numbers by the weapon CLASS the label selects (units.c:10658): fb, pb and 'c needler' in the elite graph of every map"""
         import halotags as ht
         import convert_anims as ca
         source = re.search(r"static const melee_def_t \*melee_def_of\(.*?\n\}", GAMEPLAY_C, re.S).group(0)
@@ -483,7 +483,7 @@ class PermutationChargeAndPopTests(unittest.TestCase):
         self.assertNotIn("FAIL", out.stdout)
 
     def test_the_hard_ping_clip_query_is_declared_and_used_by_classify_ping(self):
-        """A hard ping ends a melee swing only when the ping has a clip (units.c:6797); gameplay.c asks the level's animator in the tick of the damage (the
+        """A hard ping ends a melee swing only when the ping has a clip (units.c:6833); gameplay.c asks the level's animator in the tick of the damage (the
         animator runs once a frame, so its own verdict depended on how many ticks the frame held)."""
         header = (ROOT / "src/gameplay.h").read_text(encoding="utf-8")
         self.assertIn("typedef int (*gameplay_ping_clip_fn)(void *user, int actor, unsigned kind, unsigned side, unsigned part);", header)
@@ -493,7 +493,7 @@ class PermutationChargeAndPopTests(unittest.TestCase):
         self.assertIn("swing_is_fatal(a)", classify)
         swing = re.search(r"static void melee_swing\(.*?\n\}", GAMEPLAY_C, re.S).group(0)
         self.assertNotIn("a->ping_kind == GP_PING_HARD) { melee_end(a)", swing)   # no ping test in the swing's tick: it ended any swing on any hard ping, clip or not
-        self.assertNotIn("units.c:4504", GAMEPLAY_C)   # that line is the grenade-throw state list, not a melee rule
+        self.assertNotIn("units.c:4542", GAMEPLAY_C)   # that line is the grenade-throw state list, not a melee rule
 
     # ---- item 3: the pops ----
     def test_burst_constants(self):
@@ -501,7 +501,7 @@ class PermutationChargeAndPopTests(unittest.TestCase):
         self.assertTrue(f["destroyed_after_dying"])
         self.assertEqual(f["spawned"], "characters\\flood_infection\\flood_infection")
         self.assertEqual(f["spawned_count"], (int(c_define("GP_BURST_FORMS_MIN")), int(c_define("GP_BURST_FORMS_MAX"))))
-        self.assertEqual(c_define("GP_BURST_THROW"), "(%.1ff * 0.033333335f)" % f["spawned_velocity"])   # units.c:1637 `spawn_throw_velocity * 0.033333335f`
+        self.assertEqual(c_define("GP_BURST_THROW"), "(%.1ff * 0.033333335f)" % f["spawned_velocity"])   # units.c:1639 `spawn_throw_velocity * 0.033333335f`
         self.assertIn("GP_EVENT_ACTOR_MELEE = 4096, GP_EVENT_CARRIER_BURST = 8192", (ROOT / "src/gameplay.h").read_text(encoding="utf-8"))
 
     def test_carrier_pop_is_the_body_destroyed_jpt(self):
@@ -549,8 +549,8 @@ class PermutationChargeAndPopTests(unittest.TestCase):
 
     # ---- item 4: the hover volume ----
     def test_only_the_sentinel_straddles_its_origin(self):
-        """The biped origin is the pill centre for the centred, spherical bipeds (bipeds.c:674 biped_get_physics_pill adds the radius only when the flag is clear);
-        a flying one is not lifted at placement (bipeds.c:952 biped_adjust_placement). Only the sentinel's collision model reaches below the origin."""
+        """The biped origin is the pill centre for the centred, spherical bipeds (bipeds.c:675 biped_get_physics_pill adds the radius only when the flag is clear);
+        a flying one is not lifted at placement (bipeds.c:953 biped_adjust_placement). Only the sentinel's collision model reaches below the origin."""
         sentinel = self.facts["sentinel"]
         self.assertEqual({"flying", "pill_centered_at_origin", "spherical"}, set(sentinel["biped_flags"]))
         low, high = sentinel["collision_z"]

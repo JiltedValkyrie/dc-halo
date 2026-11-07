@@ -1,11 +1,11 @@
-"""9c AIM: the vehicle gun turrets turn (OpenCE units/units.c:11481-11556 unit_preprocess_node_orientations -> models/model_animations.c:1756 aiming_screen_apply).
+"""9c AIM: the vehicle gun turrets turn (OpenCE units/units.c:11528-11603 unit_preprocess_node_orientations -> models/model_animations.c:1756 aiming_screen_apply).
 
-* convert_anims.vehicle_aim picks the `stand` seat's last weapon class with a weapon type (units.c:2628 + :8151) and its aim-still clip (animations[25], units.c:10051),
+* convert_anims.vehicle_aim picks the `stand` seat's last weapon class with a weapon type (units.c:2637 + :8151) and its aim-still clip (animations[25], units.c:10098),
   and drops a clip aiming_screen_apply would skip (not an overlay, fewer frames than the grid).
 * tests/vehicle_aim_test.c on the built b40 / c40 (skipped without them): the v4 aim rows load, vehicle_aim_pose's cell matches aiming_screen_apply (clamps, the fraction
   below 0), and the posed `primary trigger` marker of every turret follows the aim's yaw within 2 degrees, its up row raises it, the rest cell keeps the bind pose.
 * level.c wiring: the draw and the seats use vehicle_pose_with_aim, pose_vehicle applies the grid before the steering, an empty gun returns to the hull's forward
-  (units.c:5514-5517), and the shots leave the posed barrel.
+  (units.c:5550-5553), and the shots leave the posed barrel.
 Nothing here touches a user directory: the harness lives in a temporary directory and assets_build is only read.
 """
 import os
@@ -49,7 +49,7 @@ class BakeTests(unittest.TestCase):
         self.assertEqual((out["yaw_neg_delta"], out["pitch_pos_delta"]), (1.5, 0.5))
 
     def test_the_last_class_with_a_weapon_type_wins(self):
-        """units.c:8151: with a NULL label every class with a type matches and the LAST match sets the animation; a class with no type never does"""
+        """units.c:8192: with a NULL label every class with a type matches and the LAST match sets the animation; a class with no type never does"""
         anims = [_Anim("a", 1, 15), _Anim("b", 1, 15)]
         out = ca.vehicle_aim(graph([weapon_class(0), weapon_class(1), weapon_class(0, types=())]), anims, {0: 0, 1: 1})
         self.assertEqual(out["clip"], 1)
@@ -115,7 +115,7 @@ class WiringTests(unittest.TestCase):
 
     def test_an_empty_gun_returns_to_forward(self):
         body = self.function("vehicle_guns_frame")
-        self.assertIn("vehweapon_aim(w, m, &f, v->forward)", body)                  # units.c:5514-5517 desired_aiming_vector = object.forward
+        self.assertIn("vehweapon_aim(w, m, &f, v->forward)", body)                  # units.c:5550-5553 desired_aiming_vector = object.forward
         self.assertIn(">= VEHICLE_GUN_REST_DOT", body)                                # settled: no per frame cost
         self.assertIn("vehicle_gun_posed(vi, &f)", body)                              # the shots leave the posed barrel
 

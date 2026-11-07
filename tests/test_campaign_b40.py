@@ -86,7 +86,7 @@ class RealB40Tests(unittest.TestCase):
         cc.package(B40, None, cls.module, dry_run=True, report=cls.report)
 
     def test_wakes_of_parked_threads_are_events(self):
-        """OpenCE hs_wake (hs_runtime.c:1468) ends the (sleep -1) of general_save (a running continuous script): each of the 31 wake sites, the 16 save_script volumes
+        """OpenCE hs_wake (hs_runtime.c:1469) ends the (sleep -1) of general_save (a running continuous script): each of the 31 wake sites, the 16 save_script volumes
         and cont_crev_save wake it. Before MAP_STARTS P1 the compiler dropped them and only 3 CHECKPOINT events could ever fire (death after a1 reverted to a1)."""
         comp = self.report["compiler"]
         names = [t[3] for t in comp.tracks]
@@ -99,12 +99,12 @@ class RealB40Tests(unittest.TestCase):
         body = comp.code[gs[0]:gs[0] + gs[1]]
         self.assertEqual(1, sum(1 for i in body if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["checkpoint"]))   # woken once = one save
         self.assertEqual(173, len(comp.tracks))   # no new track: the thread's own track is woken (174 before the b40 extraction music wake ran inline in the scene, F-CINE-MUSIC-WAKE)
-        self.assertEqual(12, sum(1 for p in comp.pred if p[0] == cc.PRED["difficulty"]))   # P2: 11 game_difficulty_get (clamped to normal, hs.c:9433) + 1 game_difficulty_get_real
+        self.assertEqual(12, sum(1 for p in comp.pred if p[0] == cc.PRED["difficulty"]))   # P2: 11 game_difficulty_get (clamped to normal, hs.c:9439) + 1 game_difficulty_get_real
         self.assertEqual(11, sum(1 for p in comp.pred if p[0] == cc.PRED["max"]))
 
     def test_sleep_minus_one_of_another_thread_parks_it(self):
         """MAP_STARTS P4. The 24 (sleep -1 <script>) of kill_all_continuous and the dialog_*_clear scripts are CAMP_WAKE aux 1 (the dormant bit): 16 continuous scripts and the dialogue
-        scripts that are running are parked (hs_evaluate_sleep, hs_runtime.c:2570-2645); a woken one resumes."""
+        scripts that are running are parked (hs_evaluate_sleep, hs_runtime.c:2575-2650); a woken one resumes."""
         comp = self.report["compiler"]
         names = [t[3] for t in comp.tracks]
         parks = [names[i[2]] for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["wake"] and i[3] == 1]
@@ -176,7 +176,7 @@ class RealB40Tests(unittest.TestCase):
     }
 
     def test_second_starting_location_is_packaged(self):
-        """MAP_STARTS P9. players.c:1275: the scenario's locations are drawn at random; the package carries __startalt_<bsp> = the second location of every BSP that has two."""
+        """MAP_STARTS P9. players.c:1281: the scenario's locations are drawn at random; the package carries __startalt_<bsp> = the second location of every BSP that has two."""
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "x.dccp"

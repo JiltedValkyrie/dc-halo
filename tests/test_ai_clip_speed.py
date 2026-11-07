@@ -1,4 +1,4 @@
-"""F-AI-SPEED step 2: an AI unit steps at the root motion of the move clip it plays (OpenCE units/bipeds.c:3643-3712: the playing clip's frame info dx / dy is the
+"""F-AI-SPEED step 2: an AI unit steps at the root motion of the move clip it plays (OpenCE units/bipeds.c:3633-3702: the playing clip's frame info dx / dy is the
 biped's velocity), not one speed per kind. The bake (tools/assets/convert_anims.py move_rows: the DCDA moves trailer), the C reader (src/anim.c
 anim_damage_move_speed, compiled here) and the glue (gameplay.c gameplay_set_clip_speed, level.c actor_animate) pinned. A pak baked before this has no trailer:
 anim_damage_move_speed gives 0 and the kind's speed stays (gameplay_walk_speed)."""

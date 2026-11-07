@@ -1,6 +1,6 @@
 /* Sound class gains (hs sound_class_set_gain). OpenCE sound/sound_classes.c: 51 classes (sound_class_names[]), each with a gain and a desired gain; sound_class_set_gain(name, gain, ticks)
  * sets the desired gain (pinned 0..1) of EVERY class whose name contains `name` (strstr, so "vehicle" is vehicle_collision and vehicle_engine, "" every class) and the number of ticks
- * to reach it; sound_classes_update (30 Hz) moves the gain linearly: gain += ticks_elapsed / ticks_left * (desired - gain). game_engine.c:4863 uses it for the countdown ducking.
+ * to reach it; sound_classes_update (30 Hz) moves the gain linearly: gain += ticks_elapsed / ticks_left * (desired - gain). game_engine.c:4974 uses it for the countdown ducking.
  * The port multiplies the gain into EVERY sound sfx.c plays (one shots in sfx_play_entry, loops in sfx_loop_update, by entries[].flags >> 8 = the class index), once. */
 #ifndef HALO_SNDCLASS_H
 #define HALO_SNDCLASS_H

@@ -4,7 +4,7 @@ a10 plays end to end on her boots (b22). Light pass: tables + tracker only, no w
 
 | Scene | Lore beats | Port | Verdict |
 | --- | --- | --- | --- |
-| x10 opening (3:43, baked) | Autumn exits slipspace at Halo, bridge: Keyes / Cortana "Covenant followed", fighter launch, Chief thaw order | 1154 rows, 42 voice, 696 CONFIRMED, 42 DEPARTURE, 68 HYPOTHESIS; 14 MISSING = unit_set_emotion x~9 (Keyes / Cortana faces stay neutral: OpenCE units.c:4051), sound_class_set_gain device_machinery; frame rate F53 fixed (cards) | OK minus faces |
+| x10 opening (3:43, baked) | Autumn exits slipspace at Halo, bridge: Keyes / Cortana "Covenant followed", fighter launch, Chief thaw order | 1154 rows, 42 voice, 696 CONFIRMED, 42 DEPARTURE, 68 HYPOTHESIS; 14 MISSING = unit_set_emotion x~9 (Keyes / Cortana faces stay neutral: OpenCE units.c:4089), sound_class_set_gain device_machinery; frame rate F53 fixed (cards) | OK minus faces |
 | x20 cryo wake (2:26) + handover (0:06) | tech "freezing", Chief steps out, shield test, Johnson intercom | 276 + 15 rows, 40 + 1 voice; 15 MISSING = emotions | OK minus faces |
 | in-level tutorial / bridge | look, move, shield, Keyes briefing with Cortana, "Hold on it's gonna be bumpy" transfer | tutorial_* threads, dialog_flavor_captain / _cortana, fast_setup; cryotube clips render-only (limitation 1) | OK (booted) |
 | x30 escape pod (1:24) | pod launch, Halo ring reveal, crash | 411 rows, 17 voice; 5 MISSING = screen filters (b1) | OK minus filters |

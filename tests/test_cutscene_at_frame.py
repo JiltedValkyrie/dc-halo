@@ -1,4 +1,4 @@
-"""unit_custom_animation_at_frame in a baked scene (c10 x50: Chief and Mendoza start their x50 clips at frame 350 / 30 / 50). OpenCE units.c:2352-2362 starts the user animation, then sets
+"""unit_custom_animation_at_frame in a baked scene (c10 x50: Chief and Mendoza start their x50 clips at frame 350 / 30 / 50). OpenCE units.c:2361-2371 starts the user animation, then sets
 frame_index = frame when 0 <= frame < frame_count; build_cinematics emits ANIMATION with value[1] = that start frame (as scenery_animation_start_at_frame) and the clip ends that many ticks
 earlier. docs/cutscenes/c10_x50.md (cinematic_table.py) lists the five statements as CONFIRMED rows with an ANIMATION op."""
 import unittest

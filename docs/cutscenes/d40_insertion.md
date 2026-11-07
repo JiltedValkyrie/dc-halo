@@ -16,117 +16,117 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | thread | statement | OpenCE | port rows | status | note |
 | ---: | ---: | --- | --- | --- | --- | --- | --- |
-| 0 | 0:00.0 | cutscene_insertion | `(fade_out 0.0 0.0 0.0 0)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_insertion | `(camera_control true)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 0 | 0:00.0 | cutscene_insertion | `(cinematic_start)` | hs/hs.c:10144 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
-| 0 | 0:00.0 | cutscene_insertion | `(object_teleport (player0) player0_intro_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_insertion | `(object_teleport (player1) player1_intro_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_insertion | `(unit_suspended (player0) true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 0 | 0:00.0 | cutscene_insertion | `(unit_suspended (player1) true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 0 | 0:00.0 | cutscene_insertion | `(switch_bsp 8)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_insertion | `(wake insertion_music)` | hs/hs.c:5791 | MUSIC | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | insertion_music | `(sleep 26)` | hs/hs.c:5767 | - | CONFIRMED | waits 26 ticks (hs_runtime.c sleep: the scene clock) |
-| 26 | 0:00.9 | insertion_music | `(sound_looping_start d40_insertion_music <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 0 | 0:00.0 | insertion_1 | `(fade_out 0.0 0.0 0.0 0)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 0 | 0:00.0 | insertion_1 | `(camera_set flyin_1 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 0 | 0:00.0 | insertion_1 | `(camera_set flyin_2 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 0 | 0:00.0 | insertion_1 | `(object_type_predict banshee_cinematic)` | hs/hs.c:6709 object_definition_predict_evaluate | - | DEPARTURE | a resource prefetch only (objects.c:628 object_definition_predict -> predicted_resources_precache): no visible effect; the port loads the scene's models before the scene starts (preload_scene_models) |
-| 0 | 0:00.0 | insertion_1 | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 60 | 0:02.0 | insertion_1 | `(fade_in 0.0 0.0 0.0 60)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 60 | 0:02.0 | insertion_1 | `(sleep 40)` | hs/hs.c:5767 | - | CONFIRMED | waits 40 ticks (hs_runtime.c sleep: the scene clock) |
-| 100 | 0:03.3 | insertion_1 | `(camera_set flyin_3 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 100 | 0:03.3 | insertion_1 | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 200 | 0:06.7 | insertion_1 | `(camera_set flyin_4 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 200 | 0:06.7 | insertion_1 | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 300 | 0:10.0 | insertion_1 | `(camera_set flyin_5 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 300 | 0:10.0 | insertion_1 | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 400 | 0:13.3 | insertion_1 | `(camera_set flyin_6 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 400 | 0:13.3 | insertion_1 | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 500 | 0:16.7 | insertion_1 | `(camera_set flyin_7 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 500 | 0:16.7 | insertion_1 | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 600 | 0:20.0 | insertion_1 | `(camera_set flyin_8 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 600 | 0:20.0 | insertion_1 | `(sleep 125)` | hs/hs.c:5767 | - | CONFIRMED | waits 125 ticks (hs_runtime.c sleep: the scene clock) |
-| 725 | 0:24.2 | insertion_1 | `(camera_set flyin_9 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 725 | 0:24.2 | insertion_1 | `(sleep 125)` | hs/hs.c:5767 | - | CONFIRMED | waits 125 ticks (hs_runtime.c sleep: the scene clock) |
-| 850 | 0:28.3 | insertion_1 | `(camera_set flyin_10 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 850 | 0:28.3 | insertion_1 | `(sleep 125)` | hs/hs.c:5767 | - | CONFIRMED | waits 125 ticks (hs_runtime.c sleep: the scene clock) |
-| 975 | 0:32.5 | insertion_1 | `(camera_set flyin_11 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 975 | 0:32.5 | insertion_1 | `(sleep 125)` | hs/hs.c:5767 | - | CONFIRMED | waits 125 ticks (hs_runtime.c sleep: the scene clock) |
-| 1100 | 0:36.7 | insertion_1 | `(camera_set flyin_12 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1100 | 0:36.7 | insertion_1 | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 1200 | 0:40.0 | insertion_1 | `(object_create_anew intro_banshee)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 1200 | 0:40.0 | insertion_1 | `(unit_close intro_banshee)` | hs/hs.c:6889 unit_close_evaluate | ANIMATION | CONFIRMED |  |
-| 1200 | 0:40.0 | insertion_1 | `(object_teleport intro_banshee intro_banshee_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 1200 | 0:40.0 | insertion_1 | `(recording_play intro_banshee intro_banshee_flight [recording 3])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, VPATH | HYPOTHESIS | the recorded controls run through the vehicle physics offline |
-| 1200 | 0:40.0 | insertion_1 | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 1300 | 0:43.3 | insertion_1 | `(camera_set flyin_13 150)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1300 | 0:43.3 | insertion_1 | `(sleep (- (camera_time) 30.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
-| 1420 | 0:47.3 | insertion_1 | `(fade_out 0.0 0.0 0.0 30)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 1420 | 0:47.3 | insertion_1 | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 1435 | 0:47.8 | insertion_1 | `(recording_kill intro_banshee)` | hs/hs.c:6498 recorded_animation_kill_evaluate | RECORDING | CONFIRMED |  |
-| 1435 | 0:47.8 | insertion_1 | `(object_destroy intro_banshee)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1435 | 0:47.8 | cutscene_insertion | `(switch_bsp 0)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 1435 | 0:47.8 | insertion_2 | `(object_create_anew intro_banshee)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 1435 | 0:47.8 | insertion_2 | `(unit_close intro_banshee)` | hs/hs.c:6889 unit_close_evaluate | ANIMATION | CONFIRMED |  |
-| 1435 | 0:47.8 | insertion_2 | `(objects_predict chief_insertion)` | hs/hs.c:6694 hs_objects_predict_evaluate | - | DEPARTURE | a resource prefetch only (hs_library_external.c:684 hs_objects_predict -> objects.c:640 object_predict): no visible effect; the port loads the scene's models before the scene starts |
-| 1435 | 0:47.8 | insertion_2 | `(camera_set chief_climb_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1435 | 0:47.8 | insertion_2 | `(camera_set chief_climb_1b 300)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1435 | 0:47.8 | insertion_2 | `(object_pvs_activate intro_banshee)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 1435 | 0:47.8 | insertion_2 | `(sound_looping_start d40_insertion_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 1435 | 0:47.8 | insertion_2 | `(fade_in 0.0 0.0 0.0 30)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 1435 | 0:47.8 | insertion_2 | `(object_create_anew_containing "banshee_fire")` | hs/hs.c:6030 hs_object_create_anew_containing_evaluate | CREATE x3 | CONFIRMED |  |
-| 1435 | 0:47.8 | insertion_2 | `(sleep 75)` | hs/hs.c:5767 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
-| 1510 | 0:50.3 | insertion_2 | `(object_teleport intro_banshee banshee_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 1510 | 0:50.3 | insertion_2 | `(recording_kill intro_banshee)` | hs/hs.c:6498 recorded_animation_kill_evaluate | RECORDING | CONFIRMED |  |
-| 1510 | 0:50.3 | insertion_2 | `(recording_play intro_banshee banshee_approach [recording 5])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, VPATH | HYPOTHESIS | the recorded controls run through the vehicle physics offline |
-| 1510 | 0:50.3 | insertion_2 | `(sleep 75)` | hs/hs.c:5767 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
-| 1585 | 0:52.8 | insertion_2 | `(wake insertion_dialog)` | hs/hs.c:5791 | SOUND x5, SOUND_STOP x5 | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
-| 1585 | 0:52.8 | insertion_dialog | `(sound_impulse_start d40_insert_020_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1585 | 0:52.8 | insertion_dialog | `(sleep (sound_impulse_time d40_insert_020_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
-| 1660 | 0:55.3 | insertion_dialog | `(sound_impulse_start d40_insert_030_chief <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1660 | 0:55.3 | insertion_dialog | `(sleep (sound_impulse_time d40_insert_030_chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 22 ticks (hs_runtime.c sleep: the scene clock) |
-| 1682 | 0:56.1 | insertion_dialog | `(sound_impulse_start d40_insert_040_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1682 | 0:56.1 | insertion_dialog | `(sleep (- (sound_impulse_time d40_insert_040_cortana) 15.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 35 ticks (hs_runtime.c sleep: the scene clock) |
-| 1717 | 0:57.2 | insertion_dialog | `(sound_impulse_start d40_insert_050_chief <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1717 | 0:57.2 | insertion_dialog | `(sleep (sound_impulse_time d40_insert_050_chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 25 ticks (hs_runtime.c sleep: the scene clock) |
-| 1742 | 0:58.1 | insertion_dialog | `(sound_impulse_start d40_insert_060_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1585 | 0:52.8 | insertion_2 | `(camera_set chief_climb_2a 400)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1585 | 0:52.8 | insertion_2 | `(sleep (- (camera_time) 150.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 240 ticks (hs_runtime.c sleep: the scene clock) |
-| 1825 | 1:00.8 | insertion_2 | `(sound_class_set_gain "vehicle_engine" 0.0 0)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
-| 1825 | 1:00.8 | insertion_2 | `(player_effect_set_max_rotation 0.0 0.30000001192092896 0.30000001192092896)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 1825 | 1:00.8 | insertion_2 | `(player_effect_start 1.0 0.0)` | hs/hs.c:11009 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
-| 1825 | 1:00.8 | insertion_2 | `(effect_new large explosion banshee_explosion)` | hs/hs.c:6167 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
-| 1825 | 1:00.8 | insertion_2 | `(sound_impulse_start jeep_hit_solid <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
-| 1825 | 1:00.8 | insertion_2 | `(player_effect_stop 4.0)` | hs/hs.c:11025 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
-| 1825 | 1:00.8 | insertion_2 | `(object_destroy intro_banshee)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1825 | 1:00.8 | insertion_2 | `(object_create_anew chief_insertion)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 1825 | 1:00.8 | insertion_2 | `(object_beautify chief_insertion true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 1825 | 1:00.8 | insertion_2 | `(object_pvs_activate chief_insertion)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 1825 | 1:00.8 | insertion_2 | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 1885 | 1:02.8 | insertion_2 | `(sound_impulse_start d40_insert_070_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1885 | 1:02.8 | insertion_2 | `(sleep 40)` | hs/hs.c:5767 | - | CONFIRMED | waits 40 ticks (hs_runtime.c sleep: the scene clock) |
-| 1925 | 1:04.2 | insertion_2 | `(object_create_anew chief_insertion)` | hs/hs.c:6000 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
-| 1925 | 1:04.2 | insertion_2 | `(object_teleport chief_insertion chief_climbup_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 1925 | 1:04.2 | insertion_2 | `(unit_suspended chief_insertion true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 1925 | 1:04.2 | insertion_2 | `(custom_animation chief_insertion d40 "d40climbup" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1925 | 1:04.2 | insertion_2 | `(sleep 180)` | hs/hs.c:5767 | - | CONFIRMED | waits 180 ticks (hs_runtime.c sleep: the scene clock) |
-| 2105 | 1:10.2 | insertion_2 | `(camera_set chief_climb_2b 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2105 | 1:10.2 | insertion_2 | `(camera_set chief_climb_2c 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2105 | 1:10.2 | insertion_2 | `(sleep (- (unit_get_custom_animation_time chief_insertion) 30.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 99 ticks (hs_runtime.c sleep: the scene clock) |
-| 2204 | 1:13.5 | cutscene_insertion | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 2204 | 1:13.5 | cutscene_insertion | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 2219 | 1:14.0 | cutscene_insertion | `(unit_suspended (player0) false)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 2219 | 1:14.0 | cutscene_insertion | `(unit_suspended (player1) false)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 2219 | 1:14.0 | cutscene_insertion | `(object_teleport (player0) player0_intro_done)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 2219 | 1:14.0 | cutscene_insertion | `(object_teleport (player1) player1_intro_done)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 2219 | 1:14.0 | cutscene_insertion | `(object_destroy chief_insertion)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 2219 | 1:14.0 | cutscene_insertion | `(object_destroy intro_banshee)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 2219 | 1:14.0 | cutscene_insertion | `(camera_control false)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 2219 | 1:14.0 | cutscene_insertion | `(cinematic_stop)` | hs/hs.c:10156 cinematic_stop_evaluate | NEAR, MODEL_TINT | CONFIRMED |  |
-| 2219 | 1:14.0 | cutscene_insertion | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 2219 | 1:14.0 | cutscene_insertion | `(breakable_surfaces_reset)` | hs/hs.c:7709 breakable_surfaces_reset_evaluate | - | DEPARTURE | no damage in a baked scene: no surface is broken to restore; the level's broken glass is not restored by the scene (not verified) |
-| 2219 | 1:14.0 | cutscene_insertion | `(breakable_surfaces_enable false)` | hs/hs.c:6435 breakable_surfaces_enable_evaluate | - | DEPARTURE | no damage in a baked scene: nothing breaks a BSP surface, so enabling or disabling breaking has no visible effect there (the level's own glass state is not touched) |
-| 2219 | 1:14.0 | cutscene_insertion | `(sound_class_set_gain "vehicle_engine" 1.0 5)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_insertion | `(fade_out 0.0 0.0 0.0 0)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_insertion | `(camera_control true)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 0 | 0:00.0 | cutscene_insertion | `(cinematic_start)` | hs/hs.c:10150 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
+| 0 | 0:00.0 | cutscene_insertion | `(object_teleport (player0) player0_intro_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_insertion | `(object_teleport (player1) player1_intro_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_insertion | `(unit_suspended (player0) true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 0 | 0:00.0 | cutscene_insertion | `(unit_suspended (player1) true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 0 | 0:00.0 | cutscene_insertion | `(switch_bsp 8)` | hs/hs.c:9785 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_insertion | `(wake insertion_music)` | hs/hs.c:5797 | MUSIC | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | insertion_music | `(sleep 26)` | hs/hs.c:5773 | - | CONFIRMED | waits 26 ticks (hs_runtime.c sleep: the scene clock) |
+| 26 | 0:00.9 | insertion_music | `(sound_looping_start d40_insertion_music <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 0 | 0:00.0 | insertion_1 | `(fade_out 0.0 0.0 0.0 0)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 0 | 0:00.0 | insertion_1 | `(camera_set flyin_1 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 0 | 0:00.0 | insertion_1 | `(camera_set flyin_2 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 0 | 0:00.0 | insertion_1 | `(object_type_predict banshee_cinematic)` | hs/hs.c:6715 object_definition_predict_evaluate | - | DEPARTURE | a resource prefetch only (objects.c:666 object_definition_predict -> predicted_resources_precache): no visible effect; the port loads the scene's models before the scene starts (preload_scene_models) |
+| 0 | 0:00.0 | insertion_1 | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 60 | 0:02.0 | insertion_1 | `(fade_in 0.0 0.0 0.0 60)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 60 | 0:02.0 | insertion_1 | `(sleep 40)` | hs/hs.c:5773 | - | CONFIRMED | waits 40 ticks (hs_runtime.c sleep: the scene clock) |
+| 100 | 0:03.3 | insertion_1 | `(camera_set flyin_3 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 100 | 0:03.3 | insertion_1 | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 200 | 0:06.7 | insertion_1 | `(camera_set flyin_4 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 200 | 0:06.7 | insertion_1 | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 300 | 0:10.0 | insertion_1 | `(camera_set flyin_5 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 300 | 0:10.0 | insertion_1 | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 400 | 0:13.3 | insertion_1 | `(camera_set flyin_6 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 400 | 0:13.3 | insertion_1 | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 500 | 0:16.7 | insertion_1 | `(camera_set flyin_7 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 500 | 0:16.7 | insertion_1 | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 600 | 0:20.0 | insertion_1 | `(camera_set flyin_8 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 600 | 0:20.0 | insertion_1 | `(sleep 125)` | hs/hs.c:5773 | - | CONFIRMED | waits 125 ticks (hs_runtime.c sleep: the scene clock) |
+| 725 | 0:24.2 | insertion_1 | `(camera_set flyin_9 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 725 | 0:24.2 | insertion_1 | `(sleep 125)` | hs/hs.c:5773 | - | CONFIRMED | waits 125 ticks (hs_runtime.c sleep: the scene clock) |
+| 850 | 0:28.3 | insertion_1 | `(camera_set flyin_10 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 850 | 0:28.3 | insertion_1 | `(sleep 125)` | hs/hs.c:5773 | - | CONFIRMED | waits 125 ticks (hs_runtime.c sleep: the scene clock) |
+| 975 | 0:32.5 | insertion_1 | `(camera_set flyin_11 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 975 | 0:32.5 | insertion_1 | `(sleep 125)` | hs/hs.c:5773 | - | CONFIRMED | waits 125 ticks (hs_runtime.c sleep: the scene clock) |
+| 1100 | 0:36.7 | insertion_1 | `(camera_set flyin_12 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1100 | 0:36.7 | insertion_1 | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 1200 | 0:40.0 | insertion_1 | `(object_create_anew intro_banshee)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 1200 | 0:40.0 | insertion_1 | `(unit_close intro_banshee)` | hs/hs.c:6895 unit_close_evaluate | ANIMATION | CONFIRMED |  |
+| 1200 | 0:40.0 | insertion_1 | `(object_teleport intro_banshee intro_banshee_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 1200 | 0:40.0 | insertion_1 | `(recording_play intro_banshee intro_banshee_flight [recording 3])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, VPATH | HYPOTHESIS | the recorded controls run through the vehicle physics offline |
+| 1200 | 0:40.0 | insertion_1 | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 1300 | 0:43.3 | insertion_1 | `(camera_set flyin_13 150)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1300 | 0:43.3 | insertion_1 | `(sleep (- (camera_time) 30.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
+| 1420 | 0:47.3 | insertion_1 | `(fade_out 0.0 0.0 0.0 30)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 1420 | 0:47.3 | insertion_1 | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 1435 | 0:47.8 | insertion_1 | `(recording_kill intro_banshee)` | hs/hs.c:6504 recorded_animation_kill_evaluate | RECORDING | CONFIRMED |  |
+| 1435 | 0:47.8 | insertion_1 | `(object_destroy intro_banshee)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1435 | 0:47.8 | cutscene_insertion | `(switch_bsp 0)` | hs/hs.c:9785 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 1435 | 0:47.8 | insertion_2 | `(object_create_anew intro_banshee)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 1435 | 0:47.8 | insertion_2 | `(unit_close intro_banshee)` | hs/hs.c:6895 unit_close_evaluate | ANIMATION | CONFIRMED |  |
+| 1435 | 0:47.8 | insertion_2 | `(objects_predict chief_insertion)` | hs/hs.c:6700 hs_objects_predict_evaluate | - | DEPARTURE | a resource prefetch only (hs_library_external.c:689 hs_objects_predict -> objects.c:678 object_predict): no visible effect; the port loads the scene's models before the scene starts |
+| 1435 | 0:47.8 | insertion_2 | `(camera_set chief_climb_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1435 | 0:47.8 | insertion_2 | `(camera_set chief_climb_1b 300)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1435 | 0:47.8 | insertion_2 | `(object_pvs_activate intro_banshee)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 1435 | 0:47.8 | insertion_2 | `(sound_looping_start d40_insertion_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 1435 | 0:47.8 | insertion_2 | `(fade_in 0.0 0.0 0.0 30)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 1435 | 0:47.8 | insertion_2 | `(object_create_anew_containing "banshee_fire")` | hs/hs.c:6036 hs_object_create_anew_containing_evaluate | CREATE x3 | CONFIRMED |  |
+| 1435 | 0:47.8 | insertion_2 | `(sleep 75)` | hs/hs.c:5773 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
+| 1510 | 0:50.3 | insertion_2 | `(object_teleport intro_banshee banshee_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 1510 | 0:50.3 | insertion_2 | `(recording_kill intro_banshee)` | hs/hs.c:6504 recorded_animation_kill_evaluate | RECORDING | CONFIRMED |  |
+| 1510 | 0:50.3 | insertion_2 | `(recording_play intro_banshee banshee_approach [recording 5])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, VPATH | HYPOTHESIS | the recorded controls run through the vehicle physics offline |
+| 1510 | 0:50.3 | insertion_2 | `(sleep 75)` | hs/hs.c:5773 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
+| 1585 | 0:52.8 | insertion_2 | `(wake insertion_dialog)` | hs/hs.c:5797 | SOUND x5, SOUND_STOP x5 | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
+| 1585 | 0:52.8 | insertion_dialog | `(sound_impulse_start d40_insert_020_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1585 | 0:52.8 | insertion_dialog | `(sleep (sound_impulse_time d40_insert_020_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
+| 1660 | 0:55.3 | insertion_dialog | `(sound_impulse_start d40_insert_030_chief <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1660 | 0:55.3 | insertion_dialog | `(sleep (sound_impulse_time d40_insert_030_chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 22 ticks (hs_runtime.c sleep: the scene clock) |
+| 1682 | 0:56.1 | insertion_dialog | `(sound_impulse_start d40_insert_040_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1682 | 0:56.1 | insertion_dialog | `(sleep (- (sound_impulse_time d40_insert_040_cortana) 15.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 35 ticks (hs_runtime.c sleep: the scene clock) |
+| 1717 | 0:57.2 | insertion_dialog | `(sound_impulse_start d40_insert_050_chief <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1717 | 0:57.2 | insertion_dialog | `(sleep (sound_impulse_time d40_insert_050_chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 25 ticks (hs_runtime.c sleep: the scene clock) |
+| 1742 | 0:58.1 | insertion_dialog | `(sound_impulse_start d40_insert_060_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1585 | 0:52.8 | insertion_2 | `(camera_set chief_climb_2a 400)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1585 | 0:52.8 | insertion_2 | `(sleep (- (camera_time) 150.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 240 ticks (hs_runtime.c sleep: the scene clock) |
+| 1825 | 1:00.8 | insertion_2 | `(sound_class_set_gain "vehicle_engine" 0.0 0)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 1825 | 1:00.8 | insertion_2 | `(player_effect_set_max_rotation 0.0 0.30000001192092896 0.30000001192092896)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 1825 | 1:00.8 | insertion_2 | `(player_effect_start 1.0 0.0)` | hs/hs.c:11015 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
+| 1825 | 1:00.8 | insertion_2 | `(effect_new large explosion banshee_explosion)` | hs/hs.c:6173 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
+| 1825 | 1:00.8 | insertion_2 | `(sound_impulse_start jeep_hit_solid <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
+| 1825 | 1:00.8 | insertion_2 | `(player_effect_stop 4.0)` | hs/hs.c:11031 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
+| 1825 | 1:00.8 | insertion_2 | `(object_destroy intro_banshee)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1825 | 1:00.8 | insertion_2 | `(object_create_anew chief_insertion)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 1825 | 1:00.8 | insertion_2 | `(object_beautify chief_insertion true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 1825 | 1:00.8 | insertion_2 | `(object_pvs_activate chief_insertion)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 1825 | 1:00.8 | insertion_2 | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 1885 | 1:02.8 | insertion_2 | `(sound_impulse_start d40_insert_070_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1885 | 1:02.8 | insertion_2 | `(sleep 40)` | hs/hs.c:5773 | - | CONFIRMED | waits 40 ticks (hs_runtime.c sleep: the scene clock) |
+| 1925 | 1:04.2 | insertion_2 | `(object_create_anew chief_insertion)` | hs/hs.c:6006 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
+| 1925 | 1:04.2 | insertion_2 | `(object_teleport chief_insertion chief_climbup_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 1925 | 1:04.2 | insertion_2 | `(unit_suspended chief_insertion true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 1925 | 1:04.2 | insertion_2 | `(custom_animation chief_insertion d40 "d40climbup" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1925 | 1:04.2 | insertion_2 | `(sleep 180)` | hs/hs.c:5773 | - | CONFIRMED | waits 180 ticks (hs_runtime.c sleep: the scene clock) |
+| 2105 | 1:10.2 | insertion_2 | `(camera_set chief_climb_2b 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2105 | 1:10.2 | insertion_2 | `(camera_set chief_climb_2c 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2105 | 1:10.2 | insertion_2 | `(sleep (- (unit_get_custom_animation_time chief_insertion) 30.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 99 ticks (hs_runtime.c sleep: the scene clock) |
+| 2204 | 1:13.5 | cutscene_insertion | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 2204 | 1:13.5 | cutscene_insertion | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 2219 | 1:14.0 | cutscene_insertion | `(unit_suspended (player0) false)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 2219 | 1:14.0 | cutscene_insertion | `(unit_suspended (player1) false)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 2219 | 1:14.0 | cutscene_insertion | `(object_teleport (player0) player0_intro_done)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 2219 | 1:14.0 | cutscene_insertion | `(object_teleport (player1) player1_intro_done)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 2219 | 1:14.0 | cutscene_insertion | `(object_destroy chief_insertion)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 2219 | 1:14.0 | cutscene_insertion | `(object_destroy intro_banshee)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 2219 | 1:14.0 | cutscene_insertion | `(camera_control false)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 2219 | 1:14.0 | cutscene_insertion | `(cinematic_stop)` | hs/hs.c:10162 cinematic_stop_evaluate | NEAR, MODEL_TINT | CONFIRMED |  |
+| 2219 | 1:14.0 | cutscene_insertion | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 2219 | 1:14.0 | cutscene_insertion | `(breakable_surfaces_reset)` | hs/hs.c:7715 breakable_surfaces_reset_evaluate | - | DEPARTURE | no damage in a baked scene: no surface is broken to restore; the level's broken glass is not restored by the scene (not verified) |
+| 2219 | 1:14.0 | cutscene_insertion | `(breakable_surfaces_enable false)` | hs/hs.c:6441 breakable_surfaces_enable_evaluate | - | DEPARTURE | no damage in a baked scene: nothing breaks a BSP surface, so enabling or disabling breaking has no visible effect there (the level's own glass state is not touched) |
+| 2219 | 1:14.0 | cutscene_insertion | `(sound_class_set_gain "vehicle_engine" 1.0 5)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
 
 ## Sounds
 
@@ -144,7 +144,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 ## Actors and their level of detail
 
-OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
+OpenCE `render/render_objects.c:456 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
 
 | object | model | kind | movie star | speaks |
 | --- | --- | --- | --- | --- |

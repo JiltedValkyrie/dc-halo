@@ -10,11 +10,11 @@ fog region index). This file carries what they point at.
 
 DCWT (little endian):
   header 16 B: 'DCWT', version u32 (2), plane count u32, region count u32
-  plane  24 B: normal xyz f32, d f32 (s(P) = n . P - d; under water when s + plane distance < 0, scenario.c:629), region u32,
-               material i32 (the plane's runtime_material_type: 28 water, -1 none; collisions.c:357 a plane without one is no media for
+  plane  24 B: normal xyz f32, d f32 (s(P) = n . P - d; under water when s + plane distance < 0, scenario.c:632), region u32,
+               material i32 (the plane's runtime_material_type: 28 water, -1 none; collisions.c:358 a plane without one is no media for
                collision_test_vector, which the projectiles' water entry uses: src/water.h water_media)
   region  8 B: water u32 (1: the region's fog tag has flag bit 0 `is water`), plane distance f32 (the tag's `distance to water plane`, 0 for a
-               region that is not water: scenario.c:621-627)
+               region that is not water: scenario.c:624-630)
 No file for a BSP without a water fog (every other map)."""
 import argparse
 import json
@@ -30,7 +30,7 @@ VERSION = 2
 HEADER = struct.Struct("<4s3I")
 PLANE = struct.Struct("<4fIi")
 REGION = struct.Struct("<If")
-WATER_FLAG = 1   # fog_definition flags bit 0 (scenario.c:672, :741)
+WATER_FLAG = 1   # fog_definition flags bit 0 (scenario.c:675, :741)
 MATERIAL_WATER = 28   # game_globals.h _material_water
 NO_MATERIAL = 65535   # the BSP's `material type` of a plane with none (a10's planar smoke)
 

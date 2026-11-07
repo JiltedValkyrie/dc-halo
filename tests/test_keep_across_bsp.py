@@ -1,6 +1,6 @@
 """F142 KEEP ACROSS BSP: a gameplay BSP switch stays inside level_view (as the resident revert): the PVR, the paks and the models, graphs and textures the next BSP needs stay,
 the rest is freed into holes BEFORE the load (peak never above a fresh load), and any failure or texture upload failure does the full load before a frame shows.
-OpenCE scenario.c:1053 scenario_switch_structure_bsp swaps only the structure BSP. DEBUG COMPARE 'KEEP ACROSS BSP' (session only) turns it on; default OFF (her release ruling 2026-11-01): the old teardown."""
+OpenCE scenario.c:1056 scenario_switch_structure_bsp swaps only the structure BSP. DEBUG COMPARE 'KEEP ACROSS BSP' (session only) turns it on; default OFF (her release ruling 2026-11-01): the old teardown."""
 import os
 import re
 import shutil

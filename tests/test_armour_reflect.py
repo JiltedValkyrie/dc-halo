@@ -17,7 +17,7 @@ LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
 
 class Bake(unittest.TestCase):
     def test_constants(self):
-        self.assertEqual(cb.REFLECT_K, 0.5)   # the default object lighting reflection tint alpha (object_lights.c:469-482)
+        self.assertEqual(cb.REFLECT_K, 0.5)   # the default object lighting reflection tint alpha (object_lights.c:471-484)
 
     def test_adds_mean_times_red_per_texel(self):
         red = Image.fromarray(np.stack([np.array([[0, 255], [128, 0]], np.uint8)] * 3 + [np.full((2, 2), 255, np.uint8)], -1), "RGBA")

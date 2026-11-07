@@ -398,7 +398,7 @@ extern const uint8_t video_shadow_layers[VIDEO_SHADOW_COUNT];   /* 1: the foot c
 /* 1: the Chief also gets a volume while seated in a vehicle (CALIBUR (HIGH), WORLD SERIES (HIGH) / (COLOUR), user 2026-10-23: both his volume and the vehicle's); 0: none while he rides.
  * Volume shadows are cutscenes only otherwise (user ruling 2026-10-21); gameplay keeps the round shadows. */
 extern const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT];
-/* 1: the round shadow leans away from the room's light (OpenCE's shadow vector, object_lights.c:2354-2368: the "16 CAST" value); 0: straight
+/* 1: the round shadow leans away from the room's light (OpenCE's shadow vector, object_lights.c:2392-2406: the "16 CAST" value); 0: straight
  * under the object (the user's ruling 2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */
 extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
 /* CALIBUR's layer in play (level.c shadow_hero_of): the nearest this many characters with a shadow proxy row within CALIBUR_PLAY_RANGE; 0: cutscenes only. CALIBUR 6,
@@ -488,7 +488,7 @@ typedef struct {
     int help_scroll;                 /* first wrapped help line; session only */
     char objective[160];             /* the current objective's text (the level sets it when the pause screen opens), empty: none. 160: a30's dia_* objectives run 100-139
                                       * characters (her a30b pause, 2026-11-02: cut at 95 after "> W"); every other map's are 73 or under */
-    int level;                       /* level select: map.h index (OpenCE main.c:712 order), session only */
+    int level;                       /* level select: map.h index (OpenCE main.c:717 order), session only */
     int start_section;               /* 0 on a release image (her 2026-11-03 order: START POINT row removed): the map's first section; a dev image's START POINT row (F-DEBUG-START-POINTS)
                                       * picks a10's section or a map's BSP start (map_start_count); main.c hands it to level_set_start_section, session only */
     controls_t controls;
@@ -711,7 +711,7 @@ enum { MP_HUB_OFFLINE, MP_HUB_FIND, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM, MP_HU
 enum { MP_KIND_FIND, MP_KIND_LAN, MP_KIND_H2H, MP_KIND_OFFLINE };   /* menu_t mp_kind: the hub row picked. OFFLINE (BOTS): SET UP MATCH with the bots unlocked (1..7), no CROSSPLAY row, START begins the match at once: no link, no lobby */
 static inline int menu_mp_offline(const menu_t *m) { return m->mp_kind == MP_KIND_OFFLINE; }
 enum { MP_KIND_XPLAY, MP_KIND_JOIN, MP_KIND_HOST, MP_KIND_ROWS };   /* FIND MATCH / LOCAL (LAN): PC CROSSPLAY, JOIN, HOST */
-/* HOST / JOIN (F-NET-JOIN-UI, a DEPARTURE: OpenCE joins from a LAN broadcast list, network_client_manager.c:585 / :648; a broadcast never crosses a modem or a
+/* HOST / JOIN (F-NET-JOIN-UI, a DEPARTURE: OpenCE joins from a LAN broadcast list, network_client_manager.c:586 / :648; a broadcast never crosses a modem or a
  * router, so the address is typed) and LEAVE MULTIPLAYER (the confirm when leaving would close the link). Look: her sheet 3 (2026-11-03). */
 #define PAGE_MP_HOST ((menu_page_t)(PAGE_DEBUG + 2))
 #define PAGE_MP_JOIN ((menu_page_t)(PAGE_DEBUG + 3))
@@ -770,8 +770,8 @@ menu_sound_t menu_mp_fail(menu_t *m, int why);
 static inline int menu_mp_score_count(int type) { return mp_type_score_count(type); }
 static inline int32_t menu_mp_score(int type, int index) { return mp_type_score_to_win(type, index); }   /* the engine's score_to_win (ticks for the time types) */
 static inline int menu_mp_score_default(int type) { return mp_type_score_default(type); }
-/* A match's pause page (her b3 note 7): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3756-3759, 8268-8293 ui\shell\multiplayer_game\pause_game\1p_pause_game) and
- * only its player's input is cleared (game/player_control.c:606-621, :655-659). No checkpoint, no level restart, no main menu: CARNAGE REPORT (launch 18, F15.e), RESUME GAME (2), SETTINGS, QUIT MATCH (4). */
+/* A match's pause page (her b3 note 7): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3803-3806, 8268-8293 ui\shell\multiplayer_game\pause_game\1p_pause_game) and
+ * only its player's input is cleared (game/player_control.c:611-626, :655-659). No checkpoint, no level restart, no main menu: CARNAGE REPORT (launch 18, F15.e), RESUME GAME (2), SETTINGS, QUIT MATCH (4). */
 enum { MP_PAUSE_CARNAGE, MP_PAUSE_RESUME, MP_PAUSE_SETTINGS, MP_PAUSE_QUIT, MP_PAUSE_ROWS, MP_PAUSE_LAUNCH_CARNAGE = 18 };
 #endif
 #endif

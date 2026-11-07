@@ -160,7 +160,7 @@ typedef struct {   /* one player of the match (the human or a bot), by player in
     int8_t team;            /* mp team; FFA: the player's own index */
     uint8_t alive, firing;  /* firing: trigger held or a grenade throw running (motion_sensor.c:1018) */
     uint8_t camo;           /* active camouflage > 0.5 (actor_perception.c:4066) */
-    uint8_t noise;          /* the held weapon's firing noise, an OpenCE ai sound volume (MP_SOUND_*: weapon_definitions.h:126 firing_noise, weapons.c:2813) */
+    uint8_t noise;          /* the held weapon's firing noise, an OpenCE ai sound volume (MP_SOUND_*: weapon_definitions.h:126 firing_noise, weapons.c:2870) */
 } mp_body_t;
 
 typedef struct {
@@ -342,7 +342,7 @@ static inline void mp_bot_killed(mp_bot_t *b, const float me[3], const float vic
     b->tb_cool = tick + MP_BOT_TEABAG_COOL_TICKS;
 }
 
-/* Hearing a shot (OpenCE: weapons.c:2813 ai_handle_unit_effect(owner, shooting, the trigger's firing_noise) -> ai.c:1433 -> actors.c:4041
+/* Hearing a shot (OpenCE: weapons.c:2870 ai_handle_unit_effect(owner, shooting, the trigger's firing_noise) -> ai.c:1433 -> actors.c:4041
  * actors_handle_unit_effect -> actor_perception.c:2601 actor_audibility_at_point, line_of_sight 0; heard = known, never seen, actors.c:3497).
  * The farthest a sound of `volume` is heard: hearing_distance, x 0.8 when it comes from behind the facing, x 0.7 alert (actor state.mode 2) / x 0.4 (mode 1),
  * x 0.2 quiet / 0.45 medium / 0.7 shout (loud x 1). Silent: never (ai.c:1444 volume > 0). */

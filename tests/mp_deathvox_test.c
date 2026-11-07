@@ -1,5 +1,5 @@
 /* tests/mp_deathvox_test.c (F15.y, her order 2026-11-03): src/mp_deathvox.h against OpenCE units/unit_dialogue.c:733-809 (the death vocalization) and
- * objects/damage.c:1293-1300, :2133-2145 (recent_body_damage). Run by tests/test_mp_deathvox.py. */
+ * objects/damage.c:1309-1316, :2133-2145 (recent_body_damage). Run by tests/test_mp_deathvox.py. */
 #include <stdio.h>
 #include "mp_deathvox.h"
 
@@ -44,7 +44,7 @@ int main(void) {
     CHECK(NEAR(t.recent[0], 0.3f) && t.timer[0] == 0);
     CHECK(mp_dv_severe(&t, 0));                     /* 0.3 already taken: the kill (the 0.7 left) is severe */
     for (int k = 0; k < MP_DV_DECAY_TICKS - 1; k++) mp_dv_sample(&t, 0, 0.7f);
-    CHECK(NEAR(t.recent[0], 0.3f));                 /* no decay for 2 s (damage.c:2137) */
+    CHECK(NEAR(t.recent[0], 0.3f));                 /* no decay for 2 s (damage.c:2153) */
     mp_dv_sample(&t, 0, 0.7f);
     CHECK(NEAR(t.recent[0], 0.3f - MP_DV_DECAY));
     for (int k = 0; k < 6; k++) mp_dv_sample(&t, 0, 0.7f);
@@ -66,7 +66,7 @@ int main(void) {
     CHECK(NEAR(t.recent[0], 0.7f));
     t.recent[0] = 0.9f; t.body[0] = 0.5f;
     mp_dv_sample(&t, 0, 0.1f);
-    CHECK(t.recent[0] == 1.0f);                     /* at most 1 (damage.c:1299) */
+    CHECK(t.recent[0] == 1.0f);                     /* at most 1 (damage.c:1315) */
     mp_dv_sample(&t, 0, 1.0f);
     CHECK(t.recent[0] == 0.0f && t.body[0] == 1.0f && t.timer[0] == MP_DV_NO_TIMER);
     /* a health pack (a rise below full): the body moves up, no damage */

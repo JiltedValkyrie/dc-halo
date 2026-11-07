@@ -93,7 +93,7 @@ class Wiring(unittest.TestCase):
         self.assertIn(":2305-2313 collision_test_vector", h)
         self.assertIn("#define SCORCH_BLAST_REACH_WU 1.0f", h)   # the effe tags' decal velocity, every blast with a decal (Parity)
         self.assertIn("effects.c:1707-1727", h)
-        self.assertIn("projectiles.c:1353-1354", h)
+        self.assertIn("projectiles.c:1356-1357", h)
 
 
 class BlastDirection(unittest.TestCase):
@@ -131,7 +131,7 @@ class BlastDirection(unittest.TestCase):
         h = (ROOT / "src/scorch_probe.h").read_text(encoding="utf8")
         self.assertIn("static inline void scorch_dir_pack(const float d[3], float out[2]) {", h)
         self.assertIn("static inline void scorch_dir_unpack(const float in[2], float d[3]) {", h)
-        self.assertIn("projectiles.c:1353-1361", h)
+        self.assertIn("projectiles.c:1356-1364", h)
         self.assertIn("SH4ZAM has no octahedral map: hand-written", h)
         self.assertIn("shz_vec3_normalize_or(", _body(h, "static inline void scorch_dir_unpack(", "/* 1: the scorch lands."))
 

@@ -64,7 +64,7 @@ CLASS["camera_time"] = "skip and log (P-A4: cutscene extraction scripts only)"
 CLASS["ai_disregard"] = "implemented in P-A4 for ai references; the 4 rejected calls name cutscene objects (setup_dead): skip and log"
 CLASS["game_speed"] = "skip and log"
 CLASS["unit_has_weapon_readied"] = "real in the build (CAMP_P_WEAPON_READIED, tag path -> WPN_*); this census has no tag index, so it still lists it as rejected"
-CLASS["unit_solo_player_integrated_night_vision_is_active"] = "implemented (CAMP_P_NIGHT_VISION, units.c:2432)"
+CLASS["unit_solo_player_integrated_night_vision_is_active"] = "implemented (CAMP_P_NIGHT_VISION, units.c:2441)"
 CLASS["damage_object"] = "real since work item F for (player0): CAMP_PLAYER_DAMAGE (the census has no tag index, so it still lists it as rejected); (player1) is a single-player no-op"
 for _op in ("activate_team_nav_point_object", "deactivate_team_nav_point_object",
             "cinematic_set_near_clip_distance", "camera_set_first_person",

@@ -2,16 +2,16 @@
  * File: bsp/<name>.dcf (tools/assets/export_planar_fog.py); the clusters' designators are in the .dcb (bsp_cluster.fog). No KOS, no PVR.
  *
  * CONFIRMED (OpenCE source, <OpenCE checkout>/source):
- *   render/render.c:457-464                    one planar fog per window, from the CAMERA cluster: structure_get_planar_fog(render.cluster_index)
+ *   render/render.c:468-475                    one planar fog per window, from the CAMERA cluster: structure_get_planar_fog(render.cluster_index)
  *   structures/structures.c:937-1104           cluster fog designator: NONE no fog; bit 15 a fog plane (its region); else a region alone, the
  *                                              'fully fogged' mode; region -> fog palette -> fog tag (colour, maximum density, opaque distance,
  *                                              opaque depth, flags); the plane never moves (animation distance x 0)
- *   scenario/scenario.c:629, math/real_math.h:1555-1560   s(P) = n . P - d; the fogged side is s < 0
+ *   scenario/scenario.c:632, math/real_math.h:1555-1560   s(P) = n . P - d; the fogged side is s < 0
  *   rasterizer_xbox.c:874-997 _rasterizer_window_set_fog   u = view depth / opaque distance, v = -s(P) / opaque depth, Pe = clamp(-s(camera) /
  *                                              opaque depth, 0, 1), Pmax = maximum density (<= 0 reads 1); fog screen only or no plane: Pmax 0;
- *                                              fully fogged: the camera forward plane at z far (clipped to the opaque distance, render.c:481-487),
+ *                                              fully fogged: the camera forward plane at z far (clipped to the opaque distance, render.c:492-498),
  *                                              depth 1, so Pe = 1
- *   rasterizer_xbox_environment_fog.c:573-738  the world fog pass over every visible opaque surface: ZFUNC EQUAL, no Z write, ONE / INVSRCALPHA,
+ *   rasterizer_xbox_environment_fog.c:569-734  the world fog pass over every visible opaque surface: ZFUNC EQUAL, no Z write, ONE / INVSRCALPHA,
  *                                              p = Pmax ((1 - Pe) T1.a(u, v) + Pe T1.y(u)); the globals' 'planar fog density' bitmap (16 x 16 A8Y8)
  *                                              holds Y(u) = g(u), A(u, v) = g(u) g(v), g(t) = sin^2(pi t / 2) (decoded from the a10 bitmaps.pak);
  *                                              with the atmospheric fog a: dst' = (1 - a)(1 - p) S + p (1 - Ae a) Cp + ..., Ae = clamp(s(camera) /

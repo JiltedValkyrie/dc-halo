@@ -1,6 +1,6 @@
 """x30 (the Autumn's last cutscene): the halo_closeup planes take OpenCE's object orientation, and the Covenant bolts detonate on the hull.
 
-OpenCE traces are in src/euler_ce.h (objects.c:3947, matrix_math.c:656-686) and the level.c comment of cinematic_projectiles (projectiles.c)."""
+OpenCE traces are in src/euler_ce.h (objects.c:4101, matrix_math.c:656-686) and the level.c comment of cinematic_projectiles (projectiles.c)."""
 import os
 import re
 import shutil

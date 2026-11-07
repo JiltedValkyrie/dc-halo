@@ -1,11 +1,11 @@
 /* MULTIPLAYER death voices (F15.y, her order 2026-11-03). MP ELF only (level.c mp_deathvox_*). Pure: no sfx, no globals.
  *
- * OpenCE units/unit_dialogue.c:733 unit_make_damage_sound, the `died` branch (called from units.c:7195 for every unit, a player's too): the vocalization is
+ * OpenCE units/unit_dialogue.c:733 unit_make_damage_sound, the `died` branch (called from units.c:7231 for every unit, a player's too): the vocalization is
  *   death falling     the damage's category is falling (:790)
  *   death agonizing   flame (:794): no flame damage in a Halo CE match, not raised here
  *   death flying      instantaneous_acceleration >= 2 (:773, :798)
  *   death quiet       not severe (:802)
- *   death instant / violent   severe, killed instantly (the headshot rule, damage.c:1240) or not (:808)
+ *   death instant / violent   severe, killed instantly (the headshot rule, damage.c:1256) or not (:808)
  * severe, for a unit with no actor (a player; the port's bots stand in for players): recent_body_damage > the killing hit's body damage + 0.2 (:783).
  * object.recent_body_damage (objects/damage.c): every body hit adds its damage fraction (:1296; at most 1, :1297-1300), and 2 s after the last hit it falls by 1/60
  * a tick (:2128-2147). mp_dv_track_t keeps it per player from the body fraction level.c samples every match tick.
@@ -13,7 +13,7 @@
  * skips death speech anyway): no net cost.
  * Data: sfx/aivox.bin of an MP map (tools/assets/mp_deathvox.py): voice MP_DV_BLOCK_MALE (the player unit's udlg, sound\dialog\chief\chief) and
  * MP_DV_BLOCK_FEMALE (Halo 2 marine_tough cries, DEPARTURE: her ask), only death slots, no actor variant row.
- * ADAPTATION: OpenCE passes the killing hit's UNCLAMPED actual_damage (damage.c:1254) while recent clamps to 1 (:1297-1300); the port takes the body the
+ * ADAPTATION: OpenCE passes the killing hit's UNCLAMPED actual_damage (damage.c:1270) while recent clamps to 1 (:1297-1300); the port takes the body the
  * victim had left (the overkill is not recorded). They differ only on an overkill: there OpenCE's hit + 0.2 can pass the clamped recent (a quiet death)
  * where the port's smaller hit still reads severe (a violent one), e.g. 0.25 taken earlier, 0.5 left, a 0.9 hit.
  * HYPOTHESIS (labelled): the human's death records no damage definition, so it is never `flying` or `instant`; a fall = the last hit had no owner
@@ -30,8 +30,8 @@
 #define MP_DV_BLOCK_MALE "v_mp_male"       /* tools/assets/mp_deathvox.py MALE_BLOCK */
 #define MP_DV_BLOCK_FEMALE "v_mp_female"   /* FEMALE_BLOCK */
 #define MP_DV_SEVERE 0.2f                  /* unit_dialogue.c:782 */
-#define MP_DV_DECAY_TICKS 60               /* damage.c:2137 TICKS_PER_SECOND * 2 */
-#define MP_DV_DECAY 0.016666668f           /* damage.c:2138 */
+#define MP_DV_DECAY_TICKS 60               /* damage.c:2153 TICKS_PER_SECOND * 2 */
+#define MP_DV_DECAY 0.016666668f           /* damage.c:2154 */
 #define MP_DV_NO_TIMER (-1)                /* body_damage_decay_timer NONE */
 
 typedef struct {
@@ -46,7 +46,7 @@ static inline void mp_dv_reset(mp_dv_track_t *t, int p) {
 }
 static inline void mp_dv_reset_all(mp_dv_track_t *t) { for (int p = 0; p < MP_MAX_PLAYERS; p++) mp_dv_reset(t, p); }
 
-/* One match tick of player p: `body` is its body fraction now (0..1). A drop is a body hit (damage.c:1293-1300: timer 0, recent += it, at most 1); a full body
+/* One match tick of player p: `body` is its body fraction now (0..1). A drop is a body hit (damage.c:1309-1316: timer 0, recent += it, at most 1); a full body
  * again is a new unit (a respawn: recent 0); else the decay (:2133-2145). */
 static inline void mp_dv_sample(mp_dv_track_t *t, int p, float body) {
     if (p < 0 || p >= MP_MAX_PLAYERS) return;

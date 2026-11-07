@@ -16,528 +16,528 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | thread | statement | OpenCE | port rows | status | note |
 | ---: | ---: | --- | --- | --- | --- | --- | --- |
-| 0 | 0:00.0 | cutscene_insertion | `(rasterizer_model_ambient_reflection_tint 1.0 1.0 1.0 1.0)` | hs/hs.c:11343 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_insertion | `(sound_class_set_gain "ambient_nature" 0.0 0)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_insertion | `(sound_class_set_gain "vehicle" 0.0 0)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_insertion | `(objects_predict chief)` | hs/hs.c:6694 hs_objects_predict_evaluate | - | DEPARTURE | a resource prefetch only (hs_library_external.c:684 hs_objects_predict -> objects.c:640 object_predict): no visible effect; the port loads the scene's models before the scene starts |
-| 0 | 0:00.0 | cutscene_insertion | `(objects_predict monitor)` | hs/hs.c:6694 hs_objects_predict_evaluate | - | DEPARTURE | a resource prefetch only (hs_library_external.c:684 hs_objects_predict -> objects.c:640 object_predict): no visible effect; the port loads the scene's models before the scene starts |
-| 0 | 0:00.0 | cutscene_insertion | `(objects_predict cortana)` | hs/hs.c:6694 hs_objects_predict_evaluate | - | DEPARTURE | a resource prefetch only (hs_library_external.c:684 hs_objects_predict -> objects.c:640 object_predict): no visible effect; the port loads the scene's models before the scene starts |
-| 0 | 0:00.0 | cutscene_insertion | `(object_beautify chief true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_insertion | `(object_beautify sentinel_1 true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_insertion | `(fade_out 0.0 0.0 0.0 0)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_insertion | `(switch_bsp 2)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_insertion | `(object_teleport (player0) player0_insertion_safe)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_insertion | `(object_teleport (player1) player0_insertion_safe)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_insertion | `(cinematic_start)` | hs/hs.c:10144 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
-| 0 | 0:00.0 | cutscene_insertion | `(camera_control true)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 0 | 0:00.0 | return | `(wake insertion_music_1)` | hs/hs.c:5791 | MUSIC | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
-| 0 | 0:00.0 | insertion_music_1 | `(sleep 44)` | hs/hs.c:5767 | - | CONFIRMED | waits 44 ticks (hs_runtime.c sleep: the scene clock) |
-| 44 | 0:01.5 | insertion_music_1 | `(sound_looping_start c40_insertion_music01 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(object_destroy chief)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(object_destroy monitor)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(object_destroy rifle)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(object_destroy core)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(object_create chief)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(object_create monitor)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(object_create rifle)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(object_beautify chief true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(object_beautify monitor true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
-| 0 | 0:00.0 | return | `(object_set_scale chief 0.10000000149011612 0)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(object_set_scale monitor 0.10000000149011612 0)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(unit_set_seat chief "alert")` | hs/hs.c:7265 unit_scripting_set_seat_evaluate | ANIMATION | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(camera_set enter_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(camera_set enter_1b 300)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(fade_in 0.0 0.0 0.0 60)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(sleep 150)` | hs/hs.c:5767 | - | CONFIRMED | waits 150 ticks (hs_runtime.c sleep: the scene clock) |
-| 150 | 0:05.0 | return | `(object_create_anew monitor_teleport_in)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 150 | 0:05.0 | return | `(device_set_position monitor_teleport_in 1.0)` | hs/hs.c:7568 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
-| 150 | 0:05.0 | return | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 165 | 0:05.5 | return | `(object_teleport monitor monitor_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 165 | 0:05.5 | return | `(object_set_scale monitor 1.0 15)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 165 | 0:05.5 | return | `(sound_class_set_gain "vehicle" 0.5 1)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
-| 165 | 0:05.5 | return | `(sound_impulse_start c40_insert_010_monitor <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 165 | 0:05.5 | return | `(print "monitor: ...which means that any organism with sufficient mass and cognitive capability is a potent...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 165 | 0:05.5 | return | `(sleep (- (sound_impulse_time c40_insert_010_monitor) 90.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 67 ticks (hs_runtime.c sleep: the scene clock) |
-| 232 | 0:07.7 | return | `(ai_attach_free monitor monitor)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 232 | 0:07.7 | return | `(ai_command_list_by_unit monitor look_at_teleport)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
-| 232 | 0:07.7 | return | `(object_create_anew chief_teleport_in)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 232 | 0:07.7 | return | `(device_set_position chief_teleport_in 1.0)` | hs/hs.c:7568 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
-| 232 | 0:07.7 | return | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 262 | 0:08.7 | return | `(object_teleport chief chief_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 262 | 0:08.7 | return | `(object_set_scale chief 1.0 15)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 262 | 0:08.7 | return | `(wake chief_puzzled)` | hs/hs.c:5791 | ANIMATION, RECORDING, PATH | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
-| 262 | 0:08.7 | chief_puzzled | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 322 | 0:10.7 | chief_puzzled | `(recording_play chief chief_puzzled [recording 8])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | ANIMATION, RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
-| 262 | 0:08.7 | return | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
-| 352 | 0:11.7 | return | `(ai_command_list_by_unit monitor something_wrong)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
-| 352 | 0:11.7 | return | `(camera_set something_wrong_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 352 | 0:11.7 | return | `(camera_set something_wrong_1b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 352 | 0:11.7 | return | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 412 | 0:13.7 | return | `(sound_impulse_start c40_insert_030_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 412 | 0:13.7 | return | `(print "monitor: is something wrong?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 412 | 0:13.7 | return | `(sleep (sound_impulse_time c40_insert_030_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 43 ticks (hs_runtime.c sleep: the scene clock) |
-| 455 | 0:15.2 | return | `(camera_set chief_puzzled_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 455 | 0:15.2 | return | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 485 | 0:16.2 | return | `(sound_impulse_start c40_insert_040_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 485 | 0:16.2 | return | `(print "chief: no...nothing.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 485 | 0:16.2 | return | `(sleep (sound_impulse_time c40_insert_040_chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 545 | 0:18.2 | return | `(camera_set walk_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 545 | 0:18.2 | return | `(sound_impulse_start c40_insert_050_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 545 | 0:18.2 | return | `(print "monitor: splendid! shall we?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 545 | 0:18.2 | return | `(sleep (- (sound_impulse_time c40_insert_050_monitor) 30.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 12 ticks (hs_runtime.c sleep: the scene clock) |
-| 557 | 0:18.6 | return | `(ai_command_list_by_unit monitor monitor_fly_2)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2390 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
-| 557 | 0:18.6 | return | `(camera_set walk_1b 300)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 557 | 0:18.6 | return | `(sleep 175)` | hs/hs.c:5767 | - | CONFIRMED | waits 175 ticks (hs_runtime.c sleep: the scene clock) |
-| 732 | 0:24.4 | return | `(sound_impulse_start monitor humming monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
-| 732 | 0:24.4 | return | `(sleep 175)` | hs/hs.c:5767 | - | CONFIRMED | waits 175 ticks (hs_runtime.c sleep: the scene clock) |
-| 907 | 0:30.2 | return | `(camera_set walk_2a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 907 | 0:30.2 | return | `(camera_set walk_2b 460)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 907 | 0:30.2 | return | `(recording_kill chief)` | hs/hs.c:6498 recorded_animation_kill_evaluate | RECORDING | CONFIRMED |  |
-| 907 | 0:30.2 | return | `(object_teleport chief chief_walk_cheat)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 907 | 0:30.2 | return | `(recording_play chief chief_walk_2 [recording 5])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
-| 907 | 0:30.2 | return | `(sound_impulse_start c40_insert_060_monitor <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 907 | 0:30.2 | return | `(print "monitor: unfortunately, my usefulness to this particular endeavor has come to an end. protocol does...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 907 | 0:30.2 | return | `(sleep_until (= 2 (ai_command_list_status monitor)) 1)` | hs/hs.c:5779 | - | CONFIRMED | waits 0 ticks (hs_runtime.c sleep_until: the scene clock) |
-| 907 | 0:30.2 | return | `(ai_command_list_by_unit monitor look_at_chief)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
-| 907 | 0:30.2 | return | `(sleep (sound_impulse_time c40_insert_060_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 391 ticks (hs_runtime.c sleep: the scene clock) |
-| 1298 | 0:43.3 | return | `(ai_command_list_by_unit monitor monitor_fly_3)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2390 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
-| 1298 | 0:43.3 | return | `(camera_set index_handoff_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1298 | 0:43.3 | return | `(camera_set index_handoff_1b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1298 | 0:43.3 | return | `(sound_impulse_start c40_insert_070_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1298 | 0:43.3 | return | `(print "monitor: that final step is reserved for you, reclaimer.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1298 | 0:43.3 | return | `(recording_play chief chief_monitor_follow [recording 6])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
-| 1298 | 0:43.3 | return | `(sleep_until (= 2 (ai_command_list_status monitor)) 1)` | hs/hs.c:5779 | - | CONFIRMED | waits 66 ticks (hs_runtime.c sleep_until: the scene clock) |
-| 1364 | 0:45.5 | return | `(ai_command_list_by_unit monitor look_at_chief)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
-| 1364 | 0:45.5 | return | `(sleep (sound_impulse_time c40_insert_070_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 21 ticks (hs_runtime.c sleep: the scene clock) |
-| 1385 | 0:46.2 | handoff | `(object_pvs_activate chief)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 1385 | 0:46.2 | handoff | `(object_destroy monitor)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1385 | 0:46.2 | handoff | `(object_create monitor)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 1385 | 0:46.2 | handoff | `(object_teleport chief chief_console_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE, PATH | CONFIRMED |  |
-| 1385 | 0:46.2 | handoff | `(object_teleport monitor monitor_handoff_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 1385 | 0:46.2 | handoff | `(ai_attach_free monitor monitor)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 1385 | 0:46.2 | handoff | `(ai_command_list_by_unit monitor look_at_chief)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
-| 1385 | 0:46.2 | handoff | `(camera_set index_handoff_2a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1385 | 0:46.2 | handoff | `(camera_set index_handoff_2b 90)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1385 | 0:46.2 | handoff | `(sound_looping_start c40_insertion_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 1385 | 0:46.2 | handoff | `(recording_kill chief)` | hs/hs.c:6498 recorded_animation_kill_evaluate | RECORDING | CONFIRMED |  |
-| 1385 | 0:46.2 | handoff | `(custom_animation chief c40 "c40-clip01-gettingindex" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1385 | 0:46.2 | handoff | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 1415 | 0:47.2 | handoff | `(object_destroy index)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1415 | 0:47.2 | handoff | `(object_create index)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE, VARIANT | CONFIRMED |  |
-| 1415 | 0:47.2 | handoff | `(objects_attach chief "left hand" index "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 1415 | 0:47.2 | handoff | `(sleep 50)` | hs/hs.c:5767 | - | CONFIRMED | waits 50 ticks (hs_runtime.c sleep: the scene clock) |
-| 1465 | 0:48.8 | handoff | `(object_destroy index)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1465 | 0:48.8 | handoff | `(camera_set false_glory_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1465 | 0:48.8 | handoff | `(camera_set false_glory_1b 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1465 | 0:48.8 | handoff | `(ai_command_list_by_unit monitor watch_core)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
-| 1465 | 0:48.8 | handoff | `(recording_play chief core_look [recording 9])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
-| 1465 | 0:48.8 | handoff | `(object_destroy core)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1465 | 0:48.8 | handoff | `(object_create core)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 1465 | 0:48.8 | handoff | `(device_set_position core 1.0)` | hs/hs.c:7568 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
-| 1465 | 0:48.8 | handoff | `(print "core up...")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1465 | 0:48.8 | handoff | `(sleep 200)` | hs/hs.c:5767 | - | CONFIRMED | waits 200 ticks (hs_runtime.c sleep: the scene clock) |
-| 1665 | 0:55.5 | handoff | `(device_set_position core 0.0)` | hs/hs.c:7568 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
-| 1665 | 0:55.5 | handoff | `(print "...core down")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1665 | 0:55.5 | handoff | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 1725 | 0:57.5 | handoff | `(camera_set monitor_inspect_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1725 | 0:57.5 | handoff | `(camera_set monitor_inspect_1b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1725 | 0:57.5 | handoff | `(ai_command_list_by_unit monitor monitor_inspect)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
-| 1725 | 0:57.5 | handoff | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 1785 | 0:59.5 | handoff | `(sound_impulse_start c40_insert_080_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1785 | 0:59.5 | handoff | `(print "monitor: odd. that wasn\u0092t supposed to happen.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1785 | 0:59.5 | handoff | `(sleep_until (= 2 (ai_command_list_status monitor)) 1)` | hs/hs.c:5779 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep_until: the scene clock) |
-| 1875 | 1:02.5 | handoff | `(object_create_anew cortana)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 1875 | 1:02.5 | handoff | `(unit_set_emotion cortana 1)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 1875 | 1:02.5 | handoff | `(unit_suspended cortana true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 1875 | 1:02.5 | handoff | `(object_set_scale cortana 5.0 60)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 1875 | 1:02.5 | handoff | `(object_beautify cortana true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 1875 | 1:02.5 | handoff | `(object_teleport chief chief_console_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 1875 | 1:02.5 | handoff | `(object_teleport monitor monitor_zap_end)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 1875 | 1:02.5 | handoff | `(camera_set oh_really_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1875 | 1:02.5 | handoff | `(camera_set oh_really_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1875 | 1:02.5 | handoff | `(custom_animation cortana c40 "c40-clip01-ohreally" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1875 | 1:02.5 | handoff | `(sound_impulse_start c40_insert_090_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1875 | 1:02.5 | handoff | `(print "cortana: oh really? ")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1875 | 1:02.5 | handoff | `(sleep (sound_impulse_time c40_insert_090_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 43 ticks (hs_runtime.c sleep: the scene clock) |
-| 1918 | 1:03.9 | handoff | `(ai_detach monitor)` | hs/hs.c:7932 ai_scripting_detach_unit_evaluate | - | DEPARTURE | no AI in a baked scene (ai_script.c ai_scripting_detach_unit): the unit is a posed actor |
-| 1918 | 1:03.9 | handoff | `(object_destroy monitor)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(object_create monitor)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(object_teleport monitor monitor_zap_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(custom_animation monitor c40 "c40-clip01-monitorzapped" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(custom_animation chief c40 "c40-clip02-monitorgettingzapped" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(sound_impulse_start bash_monitor <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(fade_out 1.0 1.0 1.0 5)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(device_set_position_immediate core 2.0)` | hs/hs.c:7599 device_set_actual_position_evaluate | DEVICE | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(player_effect_set_max_rotation 0.0 0.4000000059604645 0.4000000059604645)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(player_effect_set_max_rumble 0.5 0.5)` | hs/hs.c:10993 scripted_player_effect_set_rumble_evaluate | RUMBLE | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(player_effect_start 1.0 0.0)` | hs/hs.c:11009 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(player_effect_stop 4.0)` | hs/hs.c:11025 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
-| 1918 | 1:03.9 | handoff | `(sleep 5)` | hs/hs.c:5767 | - | CONFIRMED | waits 5 ticks (hs_runtime.c sleep: the scene clock) |
-| 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
-| 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 0.0)` | hs/hs.c:11434 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
-| 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_set_filter 1.0 0.0 1.0 0.0 true 1.0)` | hs/hs.c:11418 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
-| 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_set_convolution 1 2 10.0 0.0010000000474974513 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | DEPARTURE | DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only |
-| 1923 | 1:04.1 | handoff | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 1923 | 1:04.1 | handoff | `(camera_set blow_back_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1923 | 1:04.1 | handoff | `(camera_set blow_back_1b 30)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1923 | 1:04.1 | handoff | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 1983 | 1:06.1 | handoff | `(cinematic_screen_effect_stop)` | hs/hs.c:11465 rasterizer_screen_effect_stop_evaluate | 43 | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(object_destroy core)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(object_create_anew chief)` | hs/hs.c:6000 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(object_create_anew cortana)` | hs/hs.c:6000 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(object_create_anew monitor)` | hs/hs.c:6000 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(object_create_anew rifle)` | hs/hs.c:6000 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(object_beautify cortana true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(unit_set_seat chief "alert")` | hs/hs.c:7265 unit_scripting_set_seat_evaluate | ANIMATION | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(object_teleport chief chief_console_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(unit_set_emotion cortana 1)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(unit_suspended cortana true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 1983 | 1:06.1 | chill_woman | `(object_set_scale cortana 5.0 0)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(object_teleport monitor monitor_zap_end)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
-| 1983 | 1:06.1 | chill_woman | `(device_set_position core 0.0)` | hs/hs.c:7568 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(custom_animation chief c40 "c40-clip03-loopidle" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(camera_set cortana_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(camera_set cortana_1b 30)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(sound_impulse_start c40_insert_100_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(print "chief: cortana!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1983 | 1:06.1 | chill_woman | `(sleep (sound_impulse_time c40_insert_100_chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 21 ticks (hs_runtime.c sleep: the scene clock) |
-| 2004 | 1:06.8 | chill_woman | `(sound_looping_start c40_insertion_music02 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 2004 | 1:06.8 | chill_woman | `(camera_set throats_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2004 | 1:06.8 | chill_woman | `(camera_set throats_1b 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2004 | 1:06.8 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 2004 | 1:06.8 | chill_woman | `(custom_animation cortana c40 "c40-clip02-ivespent" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 2004 | 1:06.8 | chill_woman | `(sound_impulse_start c40_insert_110_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2004 | 1:06.8 | chill_woman | `(print "cortana: i\u0092ve spent the last 12 hours cooped up in here watching you toady about, helping that...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2004 | 1:06.8 | chill_woman | `(sleep (- (sound_impulse_time c40_insert_110_cortana) 30.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 214 ticks (hs_runtime.c sleep: the scene clock) |
-| 2218 | 1:13.9 | chill_woman | `(ai_attach_free monitor monitor)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 2218 | 1:13.9 | chill_woman | `(ai_command_list_by_unit monitor a_little_woozy)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2390 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
-| 2218 | 1:13.9 | chill_woman | `(camera_set a_friend_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2218 | 1:13.9 | chill_woman | `(camera_set a_friend_1b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2218 | 1:13.9 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 2218 | 1:13.9 | chill_woman | `(unit_custom_animation_at_frame chief c40 "c40-clip04-hesafriend" true 15)` | hs/hs.c:6996 unit_custom_animation_at_frame_evaluate -> unit_custom_animation_at_frame units/units.c:2343 | ANIMATION | CONFIRMED |  |
-| 2218 | 1:13.9 | chill_woman | `(sound_impulse_start c40_insert_120_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2218 | 1:13.9 | chill_woman | `(print "chief: hold on--he\u0092s a friend.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2218 | 1:13.9 | chill_woman | `(sleep (- (sound_impulse_time c40_insert_120_chief) 15.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 51 ticks (hs_runtime.c sleep: the scene clock) |
-| 2269 | 1:15.6 | chill_woman | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 2299 | 1:16.6 | chill_woman | `(camera_set cortana_cu_2b 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2299 | 1:16.6 | chill_woman | `(camera_set cortana_cu_2a 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2299 | 1:16.6 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 2299 | 1:16.6 | chill_woman | `(custom_animation cortana c40 "c40-clip03-ohi" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 2299 | 1:16.6 | chill_woman | `(sound_impulse_start c40_insert_130_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2299 | 1:16.6 | chill_woman | `(print "cortana: oh! i didn\u0092t realize. he\u0092s your pal is he? your chum?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2299 | 1:16.6 | chill_woman | `(unit_set_emotion cortana 5)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 2299 | 1:16.6 | chill_woman | `(sleep (sound_impulse_time c40_insert_130_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 147 ticks (hs_runtime.c sleep: the scene clock) |
-| 2446 | 1:21.5 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 2446 | 1:21.5 | chill_woman | `(custom_animation chief c40 "c40-clip05-loopidle" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 2446 | 1:21.5 | chill_woman | `(camera_set that_bastard_1b 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2446 | 1:21.5 | chill_woman | `(camera_set that_bastard_1a 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2446 | 1:21.5 | chill_woman | `(unit_set_emotion cortana 1)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 2446 | 1:21.5 | chill_woman | `(sound_impulse_start c40_insert_140_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2446 | 1:21.5 | chill_woman | `(print "cortana: do you have any idea what that bastard almost made you do?!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2446 | 1:21.5 | chill_woman | `(sleep (- (sound_impulse_time c40_insert_140_cortana) 30.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 82 ticks (hs_runtime.c sleep: the scene clock) |
-| 2528 | 1:24.3 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 2528 | 1:24.3 | chill_woman | `(custom_animation chief c40 "c40yes" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 2528 | 1:24.3 | chill_woman | `(sleep (sound_impulse_time c40_insert_140_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 2558 | 1:25.3 | chill_woman | `(camera_set brought_index_1b 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2558 | 1:25.3 | chill_woman | `(camera_set brought_index_1a 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2558 | 1:25.3 | chill_woman | `(sound_impulse_start c40_insert_150_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2558 | 1:25.3 | chill_woman | `(print "chief: yes. activate halo\u0092s defenses, and destroy the flood. which is why we brought the index...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2558 | 1:25.3 | chill_woman | `(sleep (sound_impulse_time c40_insert_150_chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 238 ticks (hs_runtime.c sleep: the scene clock) |
-| 2796 | 1:33.2 | chill_woman | `(object_create_anew index_holo)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE, VARIANT | CONFIRMED |  |
-| 2796 | 1:33.2 | chill_woman | `(objects_attach cortana "right hand" index_holo "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 2796 | 1:33.2 | chill_woman | `(camera_set you_mean_this_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2796 | 1:33.2 | chill_woman | `(camera_set you_mean_this_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2796 | 1:33.2 | chill_woman | `(unit_set_emotion cortana 4)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 2796 | 1:33.2 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 2796 | 1:33.2 | chill_woman | `(custom_animation cortana c40 "c40-clip04-youmean" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 2796 | 1:33.2 | chill_woman | `(sound_impulse_start c40_insert_160_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2796 | 1:33.2 | chill_woman | `(print "cortana: you mean this?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2796 | 1:33.2 | chill_woman | `(sleep (sound_impulse_time c40_insert_160_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 24 ticks (hs_runtime.c sleep: the scene clock) |
-| 2820 | 1:34.0 | chill_woman | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 2850 | 1:35.0 | chill_woman | `(camera_set a_construct_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2850 | 1:35.0 | chill_woman | `(camera_set a_construct_1b 150)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2850 | 1:35.0 | chill_woman | `(ai_command_list_by_unit monitor look_at_cortana)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
-| 2850 | 1:35.0 | chill_woman | `(sound_impulse_start c40_insert_170_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2850 | 1:35.0 | chill_woman | `(print "monitor: a construct? in the core? that is absolutely unacceptable!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2850 | 1:35.0 | chill_woman | `(sleep (sound_impulse_time c40_insert_170_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 138 ticks (hs_runtime.c sleep: the scene clock) |
-| 2988 | 1:39.6 | chill_woman | `(camera_set sod_off_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2988 | 1:39.6 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 2988 | 1:39.6 | chill_woman | `(custom_animation cortana c40 "c40-clip05-sodoff" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 2988 | 1:39.6 | chill_woman | `(sound_impulse_start c40_insert_180_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2988 | 1:39.6 | chill_woman | `(print "cortana: sod off.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2988 | 1:39.6 | chill_woman | `(sleep (sound_impulse_time c40_insert_180_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 42 ticks (hs_runtime.c sleep: the scene clock) |
-| 3030 | 1:41.0 | chill_woman | `(ai_command_list_by_unit monitor impertinence)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2390 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
-| 3030 | 1:41.0 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 3030 | 1:41.0 | chill_woman | `(recording_play chief monitor_rise_look [recording 10])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | ANIMATION, RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
-| 3030 | 1:41.0 | chill_woman | `(camera_set monitor_up_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3030 | 1:41.0 | chill_woman | `(camera_set monitor_up_1b 90)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3030 | 1:41.0 | chill_woman | `(sound_impulse_start c40_insert_190_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3030 | 1:41.0 | chill_woman | `(print "monitor: what impertinence! i shall purge you at once.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3030 | 1:41.0 | chill_woman | `(sleep (sound_impulse_time c40_insert_190_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 96 ticks (hs_runtime.c sleep: the scene clock) |
-| 3126 | 1:44.2 | chill_woman | `(camera_set you_sure_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3126 | 1:44.2 | chill_woman | `(camera_set you_sure_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3126 | 1:44.2 | chill_woman | `(unit_set_emotion cortana 2)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 3126 | 1:44.2 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 3126 | 1:44.2 | chill_woman | `(custom_animation cortana c40 "c40-clip06-yousure" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3126 | 1:44.2 | chill_woman | `(sound_impulse_start c40_insert_200_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3126 | 1:44.2 | chill_woman | `(print "cortana: you sure that\u0092s a good idea?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3126 | 1:44.2 | chill_woman | `(sleep (- (sound_impulse_time c40_insert_200_cortana) 30.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 12 ticks (hs_runtime.c sleep: the scene clock) |
-| 3138 | 1:44.6 | chill_woman | `(object_set_scale index_holo 0.0010000000474974513 30)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 3138 | 1:44.6 | chill_woman | `(effect_new_on_object_marker cyborg chip insertion cortana "right hand")` | hs/hs.c:6183 hs_effect_new_from_object_marker_evaluate | MARKER_EFFECT, SOUND, SOUND_STOP | DEPARTURE | the effect starts at the marker's world position and facing on the frame of the call (objects.c object_get_marker_by_name); OpenCE's effect_new_attached_from_markers attaches it to the node for its lifetime, the port's does not follow the node |
-| 3138 | 1:44.6 | chill_woman | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 3168 | 1:45.6 | chill_woman | `(object_destroy index_holo)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 3168 | 1:45.6 | chill_woman | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 3198 | 1:46.6 | chill_woman | `(camera_set how_dare_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3198 | 1:46.6 | chill_woman | `(camera_set how_dare_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3198 | 1:46.6 | chill_woman | `(recording_play chief monitor_angry_look [recording 11])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
-| 3198 | 1:46.6 | chill_woman | `(ai_command_list_by_unit monitor how_dare)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2390 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
-| 3198 | 1:46.6 | chill_woman | `(sound_impulse_start c40_insert_210_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3198 | 1:46.6 | chill_woman | `(print "monitor: how...how dare you?! i\u0092ll--")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3198 | 1:46.6 | chill_woman | `(sleep (- (sound_impulse_time c40_insert_210_monitor) 15.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 112 ticks (hs_runtime.c sleep: the scene clock) |
-| 3310 | 1:50.3 | chill_woman | `(unit_set_emotion cortana 1)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 3310 | 1:50.3 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 3310 | 1:50.3 | chill_woman | `(camera_set do_what_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3310 | 1:50.3 | chill_woman | `(camera_set do_what_1b 150)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3310 | 1:50.3 | chill_woman | `(custom_animation cortana c40 "c40-clip07-dowhat" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3310 | 1:50.3 | chill_woman | `(sound_impulse_start c40_insert_220_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3310 | 1:50.3 | chill_woman | `(print "cortana: do what?! i have the index. you can just float and sputter!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3310 | 1:50.3 | chill_woman | `(sleep (sound_impulse_time c40_insert_220_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 157 ticks (hs_runtime.c sleep: the scene clock) |
-| 3467 | 1:55.6 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 3467 | 1:55.6 | chill_woman | `(unit_custom_animation_at_frame chief c40 "c40-clip06-enough" true 30)` | hs/hs.c:6996 unit_custom_animation_at_frame_evaluate -> unit_custom_animation_at_frame units/units.c:2343 | ANIMATION | CONFIRMED |  |
-| 3467 | 1:55.6 | chill_woman | `(camera_set enough_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3467 | 1:55.6 | chill_woman | `(camera_set enough_1b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3467 | 1:55.6 | chill_woman | `(ai_command_list_by_unit monitor look_at_chief)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
-| 3467 | 1:55.6 | chill_woman | `(sound_impulse_start c40_insert_230_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3467 | 1:55.6 | chill_woman | `(print "chief: enough!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3467 | 1:55.6 | chill_woman | `(sleep 120)` | hs/hs.c:5767 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
-| 3587 | 1:59.6 | chill_woman | `(camera_set flood_spread_1b 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3587 | 1:59.6 | chill_woman | `(camera_set flood_spread_1a 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3587 | 1:59.6 | chill_woman | `(sound_impulse_start c40_insert_240_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3587 | 1:59.6 | chill_woman | `(print "chief: the flood is spreading. if we activate halo\u0092s defenses we can wipe them out.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3587 | 1:59.6 | chill_woman | `(wake animation_fix_1)` | hs/hs.c:5791 | - | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
-| 3587 | 1:59.6 | animation_fix_1 | `(sleep (unit_get_custom_animation_time chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 148 ticks (hs_runtime.c sleep: the scene clock) |
-| 3587 | 1:59.6 | chill_woman | `(sleep (sound_impulse_time c40_insert_240_chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 151 ticks (hs_runtime.c sleep: the scene clock) |
-| 3738 | 2:04.6 | chill_woman | `(camera_set chief_rev_2a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3738 | 2:04.6 | chill_woman | `(camera_set chief_rev_2b 300)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3738 | 2:04.6 | chill_woman | `(ai_command_list_by_unit monitor monitor_shocked)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
-| 3738 | 2:04.6 | chill_woman | `(unit_set_emotion cortana 4)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 3738 | 2:04.6 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 3738 | 2:04.6 | chill_woman | `(custom_animation cortana c40 "c40-clip08-youhave" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3738 | 2:04.6 | chill_woman | `(sound_impulse_start c40_insert_250_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3738 | 2:04.6 | chill_woman | `(print "cortana: you have no idea how this ring works do you? why the forerunners built it? halo doesn\u009...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3738 | 2:04.6 | chill_woman | `(sleep (unit_get_custom_animation_time cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 269 ticks (hs_runtime.c sleep: the scene clock) |
-| 4007 | 2:13.6 | chill_woman | `(camera_set equally_edible_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4007 | 2:13.6 | chill_woman | `(camera_set equally_edible_1b 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4007 | 2:13.6 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 4007 | 2:13.6 | chill_woman | `(custom_animation cortana c40 "c40-clip09-humans" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 4007 | 2:13.6 | chill_woman | `(sound_impulse_start c40_insert_260_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 4007 | 2:13.6 | chill_woman | `(print "cortana: humans, covenant--whatever! we\u0092re all equally edible. the only way to stop the flood ...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 4007 | 2:13.6 | chill_woman | `(sleep (unit_get_custom_animation_time cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 253 ticks (hs_runtime.c sleep: the scene clock) |
-| 4260 | 2:22.0 | chill_woman | `(camera_set nice_ass_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4260 | 2:22.0 | chill_woman | `(camera_set cortana_rev_1b 300)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4260 | 2:22.0 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 4260 | 2:22.0 | chill_woman | `(custom_animation cortana c40 "c40-clip10-andthats" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 4260 | 2:22.0 | chill_woman | `(sound_impulse_start c40_insert_270_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 4260 | 2:22.0 | chill_woman | `(print "cortana: and that\u0092s exactly what halo is designed to do: wipe the galaxy clean of all sentient...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 4260 | 2:22.0 | chill_woman | `(sleep (unit_get_custom_animation_time cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 207 ticks (hs_runtime.c sleep: the scene clock) |
-| 4467 | 2:28.9 | chill_woman | `(camera_set ask_him_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4467 | 2:28.9 | chill_woman | `(camera_set ask_him_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4467 | 2:28.9 | chill_woman | `(unit_set_emotion cortana 4)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 4467 | 2:28.9 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 4467 | 2:28.9 | chill_woman | `(custom_animation cortana c40 "c40-clip11-youdont" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 4467 | 2:28.9 | chill_woman | `(sound_impulse_start c40_insert_280_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 4467 | 2:28.9 | chill_woman | `(print "cortana: you don\u0092t believe me? ask him!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 4467 | 2:28.9 | chill_woman | `(sleep (- (sound_impulse_time c40_insert_280_cortana) 30.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 56 ticks (hs_runtime.c sleep: the scene clock) |
-| 4523 | 2:30.8 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 4523 | 2:30.8 | chill_woman | `(custom_animation chief c40 "c40-clip08-isittrue" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 4523 | 2:30.8 | chill_woman | `(sleep (sound_impulse_time c40_insert_280_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 4553 | 2:31.8 | chill_woman | `(sound_impulse_start c40_chief_shuffle <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 4553 | 2:31.8 | chill_woman | `(camera_set true_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4553 | 2:31.8 | chill_woman | `(camera_set true_1b 150)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4553 | 2:31.8 | chill_woman | `(sleep 150)` | hs/hs.c:5767 | - | CONFIRMED | waits 150 ticks (hs_runtime.c sleep: the scene clock) |
-| 4703 | 2:36.8 | chill_woman | `(object_teleport monitor monitor_explain)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 4703 | 2:36.8 | chill_woman | `(ai_attach_free monitor monitor)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 4703 | 2:36.8 | chill_woman | `(ai_command_list_by_unit monitor look_at_chief)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
-| 4703 | 2:36.8 | chill_woman | `(sound_impulse_start c40_insert_290_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 4703 | 2:36.8 | chill_woman | `(print "chief: is it true?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 4703 | 2:36.8 | chill_woman | `(sleep (sound_impulse_time c40_insert_290_chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 28 ticks (hs_runtime.c sleep: the scene clock) |
-| 4731 | 2:37.7 | revelation | `(object_beautify chief true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 4731 | 2:37.7 | revelation | `(object_beautify monitor true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 4731 | 2:37.7 | revelation | `(unit_set_emotion cortana 1)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 4731 | 2:37.7 | revelation | `(unit_suspended cortana true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 4731 | 2:37.7 | revelation | `(object_set_scale cortana 5.0 0)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 4731 | 2:37.7 | revelation | `(object_pvs_activate chief)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 4731 | 2:37.7 | revelation | `(camera_set monitor_moreorless_1 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4731 | 2:37.7 | revelation | `(camera_set monitor_moreorless_2 500)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4731 | 2:37.7 | revelation | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 4761 | 2:38.7 | revelation | `(sound_impulse_start c40_insert_300_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 4761 | 2:38.7 | revelation | `(print "monitor: more or less. technically this installation\u0092s pulse has a maximum effective radius of...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 4761 | 2:38.7 | revelation | `(sleep (sound_impulse_time c40_insert_300_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 476 ticks (hs_runtime.c sleep: the scene clock) |
-| 5237 | 2:54.6 | revelation | `(camera_set other_shoe_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5237 | 2:54.6 | revelation | `(camera_set other_shoe_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5237 | 2:54.6 | revelation | `(sound_impulse_start c40_insert_310_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 5237 | 2:54.6 | revelation | `(print "monitor: but you already knew that.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 5237 | 2:54.6 | revelation | `(sleep (sound_impulse_time c40_insert_310_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 35 ticks (hs_runtime.c sleep: the scene clock) |
-| 5272 | 2:55.7 | revelation | `(sleep 20)` | hs/hs.c:5767 | - | CONFIRMED | waits 20 ticks (hs_runtime.c sleep: the scene clock) |
-| 5292 | 2:56.4 | revelation | `(object_teleport chief chief_othershoe_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 5292 | 2:56.4 | revelation | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 5292 | 2:56.4 | revelation | `(custom_animation chief c40 "c40-clip10-howcouldnt" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 5292 | 2:56.4 | revelation | `(sleep 10)` | hs/hs.c:5767 | - | CONFIRMED | waits 10 ticks (hs_runtime.c sleep: the scene clock) |
-| 5302 | 2:56.7 | revelation | `(camera_set couldnt_you_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5302 | 2:56.7 | revelation | `(camera_set couldnt_you_1b 30)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5302 | 2:56.7 | revelation | `(sound_impulse_start c40_insert_320_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 5302 | 2:56.7 | revelation | `(print "monitor: i mean, how couldn\u0092t you?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 5302 | 2:56.7 | revelation | `(sleep (sound_impulse_time c40_insert_320_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 54 ticks (hs_runtime.c sleep: the scene clock) |
-| 5356 | 2:58.5 | revelation | `(unit_set_emotion cortana 4)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 5356 | 2:58.5 | revelation | `(custom_animation cortana c40 "c40-clip12-leftout" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 5356 | 2:58.5 | revelation | `(sleep 5)` | hs/hs.c:5767 | - | CONFIRMED | waits 5 ticks (hs_runtime.c sleep: the scene clock) |
-| 5361 | 2:58.7 | revelation | `(camera_set little_detail_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5361 | 2:58.7 | revelation | `(camera_set little_detail_1b 90)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5361 | 2:58.7 | revelation | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 5361 | 2:58.7 | revelation | `(custom_animation chief c40 "c40-clip11-loopidle" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 5361 | 2:58.7 | revelation | `(sound_impulse_start c40_insert_330_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 5361 | 2:58.7 | revelation | `(print "cortana: left out that little detail did he?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 5361 | 2:58.7 | revelation | `(sleep (sound_impulse_time c40_insert_330_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 61 ticks (hs_runtime.c sleep: the scene clock) |
-| 5422 | 3:00.7 | revelation | `(camera_set et_tu_chief_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5422 | 3:00.7 | revelation | `(camera_set et_tu_chief_1b 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5422 | 3:00.7 | revelation | `(sound_looping_start c40_insertion_music03 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 5422 | 3:00.7 | revelation | `(sound_impulse_start c40_insert_340_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 5422 | 3:00.7 | revelation | `(print "monitor: we have followed outbreak-containment procedure to the letter....you were with me each ste...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 5422 | 3:00.7 | revelation | `(sleep (sound_impulse_time c40_insert_340_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 197 ticks (hs_runtime.c sleep: the scene clock) |
-| 5619 | 3:07.3 | revelation | `(camera_set movement_1b 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5619 | 3:07.3 | revelation | `(unit_set_emotion cortana 6)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 5619 | 3:07.3 | revelation | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 5619 | 3:07.3 | revelation | `(custom_animation cortana c40 "c40-clip13-chiefim" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 5619 | 3:07.3 | revelation | `(sound_impulse_start c40_insert_350_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 5619 | 3:07.3 | revelation | `(print "cortana: chief, i\u0092m picking up movement...")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 5619 | 3:07.3 | revelation | `(sleep (sound_impulse_time c40_insert_350_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 51 ticks (hs_runtime.c sleep: the scene clock) |
-| 5670 | 3:09.0 | revelation | `(camera_set hesitate_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5670 | 3:09.0 | revelation | `(camera_set hesitate_1b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5670 | 3:09.0 | revelation | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 5670 | 3:09.0 | revelation | `(custom_animation chief c40 "c40-clip11-loopidle" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 5670 | 3:09.0 | revelation | `(sound_impulse_start c40_insert_360_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 5670 | 3:09.0 | revelation | `(print "monitor: why would you hesitate to do what you have already done?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 5670 | 3:09.0 | revelation | `(sleep (sound_impulse_time c40_insert_360_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 78 ticks (hs_runtime.c sleep: the scene clock) |
-| 5748 | 3:11.6 | revelation | `(unit_set_emotion cortana 5)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 5748 | 3:11.6 | revelation | `(camera_set out_right_now_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5748 | 3:11.6 | revelation | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 5748 | 3:11.6 | revelation | `(custom_animation cortana c40 "c40-clip14-weneed" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 5748 | 3:11.6 | revelation | `(sound_impulse_start c40_insert_370_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 5748 | 3:11.6 | revelation | `(print "cortana: we need to go. right now.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 5748 | 3:11.6 | revelation | `(sleep (- (sound_impulse_time c40_insert_370_cortana) 30.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 53 ticks (hs_runtime.c sleep: the scene clock) |
-| 5801 | 3:13.4 | revelation | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(object_teleport chief chief_console_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(custom_animation chief c40 "c40-clip12-chiefimpickin" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(wake chip_insert)` | hs/hs.c:5791 | DESTROY, MARKER_EFFECT, SOUND, SOUND_STOP | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
-| 5801 | 3:13.4 | chip_insert | `(sleep 259)` | hs/hs.c:5767 | - | CONFIRMED | waits 259 ticks (hs_runtime.c sleep: the scene clock) |
-| 6060 | 3:22.0 | chip_insert | `(object_destroy cortana_chip)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 6060 | 3:22.0 | chip_insert | `(effect_new_on_object_marker cyborg chip insertion chief "left hand")` | hs/hs.c:6183 hs_effect_new_from_object_marker_evaluate | MARKER_EFFECT, SOUND, SOUND_STOP | DEPARTURE | the effect starts at the marker's world position and facing on the frame of the call (objects.c object_get_marker_by_name); OpenCE's effect_new_attached_from_markers attaches it to the node for its lifetime, the port's does not follow the node |
-| 5801 | 3:13.4 | revelation | `(object_destroy sentinel_1)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(object_destroy sentinel_2)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(object_destroy sentinel_3)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(object_destroy sentinel_4)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(object_create sentinel_1)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(object_create sentinel_2)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(object_create sentinel_3)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(object_create sentinel_4)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(object_teleport sentinel_1 sentinel_1_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(object_teleport sentinel_2 sentinel_2_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(object_teleport sentinel_3 sentinel_3_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(object_teleport sentinel_4 sentinel_4_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 5801 | 3:13.4 | revelation | `(ai_attach_free sentinel_1 monitor)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 5801 | 3:13.4 | revelation | `(ai_attach_free sentinel_2 monitor)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 5801 | 3:13.4 | revelation | `(ai_attach_free sentinel_3 monitor)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 5801 | 3:13.4 | revelation | `(ai_attach_free sentinel_4 monitor)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 5801 | 3:13.4 | revelation | `(sleep (sound_impulse_time c40_insert_370_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 5831 | 3:14.4 | revelation | `(camera_set sentinels_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5831 | 3:14.4 | revelation | `(sound_impulse_start c40_insert_380_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 5831 | 3:14.4 | revelation | `(print "monitor: last time you asked me: 'if it were my choice, would i do it?' having had considerable tim...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 5831 | 3:14.4 | revelation | `(object_set_scale cortana 0.10000000149011612 15)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 5831 | 3:14.4 | revelation | `(object_set_scale index_holo 0.10000000149011612 15)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 5831 | 3:14.4 | revelation | `(camera_set sentinels_1b 300)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5831 | 3:14.4 | revelation | `(ai_command_list_by_unit sentinel_1 sentinel_1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2390 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
-| 5831 | 3:14.4 | revelation | `(sleep 25)` | hs/hs.c:5767 | - | CONFIRMED | waits 25 ticks (hs_runtime.c sleep: the scene clock) |
-| 5856 | 3:15.2 | revelation | `(object_destroy cortana)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 5856 | 3:15.2 | revelation | `(object_destroy index_holo)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 5856 | 3:15.2 | revelation | `(cinematic_screen_effect_stop)` | hs/hs.c:11465 rasterizer_screen_effect_stop_evaluate | 43 | CONFIRMED |  |
-| 5856 | 3:15.2 | revelation | `(sleep 25)` | hs/hs.c:5767 | - | CONFIRMED | waits 25 ticks (hs_runtime.c sleep: the scene clock) |
-| 5881 | 3:16.0 | revelation | `(ai_command_list_by_unit sentinel_2 sentinel_2)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2390 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
-| 5881 | 3:16.0 | revelation | `(sleep 25)` | hs/hs.c:5767 | - | CONFIRMED | waits 25 ticks (hs_runtime.c sleep: the scene clock) |
-| 5906 | 3:16.9 | revelation | `(sleep 75)` | hs/hs.c:5767 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
-| 5981 | 3:19.4 | revelation | `(camera_set sentinels_1c 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 5981 | 3:19.4 | revelation | `(sleep 70)` | hs/hs.c:5767 | - | CONFIRMED | waits 70 ticks (hs_runtime.c sleep: the scene clock) |
-| 6051 | 3:21.7 | revelation | `(ai_command_list_by_unit sentinel_3 sentinel_3)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2390 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
-| 6051 | 3:21.7 | revelation | `(ai_command_list_by_unit sentinel_4 sentinel_4)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2390 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
-| 6051 | 3:21.7 | revelation | `(object_destroy cortana)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 6051 | 3:21.7 | revelation | `(object_destroy cortana_chip)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 6051 | 3:21.7 | revelation | `(object_destroy index_holo)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 6051 | 3:21.7 | revelation | `(object_create cortana_chip)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE, VARIANT | CONFIRMED |  |
-| 6051 | 3:21.7 | revelation | `(objects_attach chief "left hand" cortana_chip "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 6051 | 3:21.7 | revelation | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 6081 | 3:22.7 | revelation | `(camera_set sentinels_1d 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 6081 | 3:22.7 | revelation | `(sleep (sound_impulse_time c40_insert_380_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 175 ticks (hs_runtime.c sleep: the scene clock) |
-| 6256 | 3:28.5 | revelation | `(camera_set get_us_out_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 6256 | 3:28.5 | revelation | `(camera_set get_us_out_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 6256 | 3:28.5 | revelation | `(sound_impulse_start c40_insert_390_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 6256 | 3:28.5 | revelation | `(print "cortana: get-us-out-of-here!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 6256 | 3:28.5 | revelation | `(sleep (sound_impulse_time c40_insert_390_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 78 ticks (hs_runtime.c sleep: the scene clock) |
-| 6334 | 3:31.1 | revelation | `(camera_set unwilling_1b 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 6334 | 3:31.1 | revelation | `(camera_set unwilling_1a 300)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 6334 | 3:31.1 | revelation | `(sound_impulse_start c40_insert_400_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 6334 | 3:31.1 | revelation | `(print "monitor: if you are unwilling to help, i will simply find another. still i must have the index. giv...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 6334 | 3:31.1 | revelation | `(sleep (sound_impulse_time c40_insert_400_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 313 ticks (hs_runtime.c sleep: the scene clock) |
-| 6647 | 3:41.6 | revelation | `(camera_set not_happen_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 6647 | 3:41.6 | revelation | `(camera_set not_happen_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 6647 | 3:41.6 | revelation | `(sound_impulse_start c40_insert_410_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 6647 | 3:41.6 | revelation | `(print "chief: that\u0092s not going to happen.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 6647 | 3:41.6 | revelation | `(sleep (sound_impulse_time c40_insert_410_chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 73 ticks (hs_runtime.c sleep: the scene clock) |
-| 6720 | 3:44.0 | revelation | `(camera_set final_words_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 6720 | 3:44.0 | revelation | `(camera_set final_words_1b 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 6720 | 3:44.0 | revelation | `(sound_impulse_start c40_insert_420_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 6720 | 3:44.0 | revelation | `(print "monitor: so be it. ")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 6720 | 3:44.0 | revelation | `(sleep (sound_impulse_time c40_insert_420_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 19 ticks (hs_runtime.c sleep: the scene clock) |
-| 6739 | 3:44.6 | revelation | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 6769 | 3:45.6 | revelation | `(object_create_anew monitor_teleport_out)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 6769 | 3:45.6 | revelation | `(sound_impulse_start c40_insert_430_monitor monitor 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 6769 | 3:45.6 | revelation | `(print "monitor: save his head. dispose of the rest.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 6769 | 3:45.6 | revelation | `(sleep (- (sound_impulse_time c40_insert_430_monitor) 30.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 48 ticks (hs_runtime.c sleep: the scene clock) |
-| 6817 | 3:47.2 | revelation | `(device_set_position monitor_teleport_out 1.0)` | hs/hs.c:7568 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
-| 6817 | 3:47.2 | revelation | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 6832 | 3:47.7 | revelation | `(object_set_scale monitor 0.10000000149011612 15)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 6832 | 3:47.7 | revelation | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 6847 | 3:48.2 | revelation | `(object_destroy monitor)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 6847 | 3:48.2 | revelation | `(cinematic_set_near_clip_distance 0.009999999776482582)` | hs/hs.c:11478 rasterizer_set_near_clip_distance_evaluate -> rasterizer_set_near_clip_distance rasterizer/rasterizer_cinematics.c:474 | NEAR | CONFIRMED |  |
-| 6847 | 3:48.2 | revelation | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 6862 | 3:48.7 | revelation | `(camera_set chief_zoom_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 6862 | 3:48.7 | revelation | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 6892 | 3:49.7 | revelation | `(camera_set chief_zoom_1b 30)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 6892 | 3:49.7 | revelation | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
-| 6892 | 3:49.7 | revelation | `(cinematic_screen_effect_set_convolution 3 2 1.0 10.0 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | DEPARTURE | DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only |
-| 6892 | 3:49.7 | revelation | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 6907 | 3:50.2 | revelation | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 6907 | 3:50.2 | revelation | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 6937 | 3:51.2 | revelation | `(cinematic_set_near_clip_distance 0.0625)` | hs/hs.c:11478 rasterizer_set_near_clip_distance_evaluate -> rasterizer_set_near_clip_distance rasterizer/rasterizer_cinematics.c:474 | NEAR | CONFIRMED |  |
-| 6937 | 3:51.2 | revelation | `(camera_control false)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 6937 | 3:51.2 | revelation | `(cinematic_stop)` | hs/hs.c:10156 cinematic_stop_evaluate | NEAR, MODEL_TINT | CONFIRMED |  |
-| 6937 | 3:51.2 | cutscene_insertion | `(camera_control false)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 6937 | 3:51.2 | cutscene_insertion | `(cinematic_stop)` | hs/hs.c:10156 cinematic_stop_evaluate | NEAR, MODEL_TINT | CONFIRMED |  |
-| 6937 | 3:51.2 | cutscene_insertion | `(object_destroy chief)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 6937 | 3:51.2 | cutscene_insertion | `(object_destroy sentinel_1)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 6937 | 3:51.2 | cutscene_insertion | `(object_destroy sentinel_2)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 6937 | 3:51.2 | cutscene_insertion | `(object_destroy sentinel_3)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 6937 | 3:51.2 | cutscene_insertion | `(object_destroy sentinel_4)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 6937 | 3:51.2 | cutscene_insertion | `(object_destroy rifle)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 6937 | 3:51.2 | cutscene_insertion | `(object_teleport (player0) player0_start)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 6937 | 3:51.2 | cutscene_insertion | `(object_teleport (player1) player1_start)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 6937 | 3:51.2 | cutscene_insertion | `(cinematic_screen_effect_stop)` | hs/hs.c:11465 rasterizer_screen_effect_stop_evaluate | 43 | CONFIRMED |  |
-| 6937 | 3:51.2 | cutscene_insertion | `(rasterizer_model_ambient_reflection_tint 0.0 0.0 0.0 0.0)` | hs/hs.c:11343 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
-| 6937 | 3:51.2 | cutscene_insertion | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 6952 | 3:51.7 | cutscene_insertion | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 6952 | 3:51.7 | cutscene_insertion | `(sound_class_set_gain "ambient_nature" 1.0 3)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_insertion | `(rasterizer_model_ambient_reflection_tint 1.0 1.0 1.0 1.0)` | hs/hs.c:11349 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_insertion | `(sound_class_set_gain "ambient_nature" 0.0 0)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_insertion | `(sound_class_set_gain "vehicle" 0.0 0)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_insertion | `(objects_predict chief)` | hs/hs.c:6700 hs_objects_predict_evaluate | - | DEPARTURE | a resource prefetch only (hs_library_external.c:689 hs_objects_predict -> objects.c:678 object_predict): no visible effect; the port loads the scene's models before the scene starts |
+| 0 | 0:00.0 | cutscene_insertion | `(objects_predict monitor)` | hs/hs.c:6700 hs_objects_predict_evaluate | - | DEPARTURE | a resource prefetch only (hs_library_external.c:689 hs_objects_predict -> objects.c:678 object_predict): no visible effect; the port loads the scene's models before the scene starts |
+| 0 | 0:00.0 | cutscene_insertion | `(objects_predict cortana)` | hs/hs.c:6700 hs_objects_predict_evaluate | - | DEPARTURE | a resource prefetch only (hs_library_external.c:689 hs_objects_predict -> objects.c:678 object_predict): no visible effect; the port loads the scene's models before the scene starts |
+| 0 | 0:00.0 | cutscene_insertion | `(object_beautify chief true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_insertion | `(object_beautify sentinel_1 true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_insertion | `(fade_out 0.0 0.0 0.0 0)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_insertion | `(switch_bsp 2)` | hs/hs.c:9785 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_insertion | `(object_teleport (player0) player0_insertion_safe)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_insertion | `(object_teleport (player1) player0_insertion_safe)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_insertion | `(cinematic_start)` | hs/hs.c:10150 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
+| 0 | 0:00.0 | cutscene_insertion | `(camera_control true)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 0 | 0:00.0 | return | `(wake insertion_music_1)` | hs/hs.c:5797 | MUSIC | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
+| 0 | 0:00.0 | insertion_music_1 | `(sleep 44)` | hs/hs.c:5773 | - | CONFIRMED | waits 44 ticks (hs_runtime.c sleep: the scene clock) |
+| 44 | 0:01.5 | insertion_music_1 | `(sound_looping_start c40_insertion_music01 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(object_destroy chief)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(object_destroy monitor)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(object_destroy rifle)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(object_destroy core)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(object_create chief)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(object_create monitor)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(object_create rifle)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(object_beautify chief true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(object_beautify monitor true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
+| 0 | 0:00.0 | return | `(object_set_scale chief 0.10000000149011612 0)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(object_set_scale monitor 0.10000000149011612 0)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(unit_set_seat chief "alert")` | hs/hs.c:7271 unit_scripting_set_seat_evaluate | ANIMATION | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(camera_set enter_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(camera_set enter_1b 300)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(fade_in 0.0 0.0 0.0 60)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 0 | 0:00.0 | return | `(sleep 150)` | hs/hs.c:5773 | - | CONFIRMED | waits 150 ticks (hs_runtime.c sleep: the scene clock) |
+| 150 | 0:05.0 | return | `(object_create_anew monitor_teleport_in)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 150 | 0:05.0 | return | `(device_set_position monitor_teleport_in 1.0)` | hs/hs.c:7574 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
+| 150 | 0:05.0 | return | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 165 | 0:05.5 | return | `(object_teleport monitor monitor_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 165 | 0:05.5 | return | `(object_set_scale monitor 1.0 15)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 165 | 0:05.5 | return | `(sound_class_set_gain "vehicle" 0.5 1)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 165 | 0:05.5 | return | `(sound_impulse_start c40_insert_010_monitor <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 165 | 0:05.5 | return | `(print "monitor: ...which means that any organism with sufficient mass and cognitive capability is a potent...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 165 | 0:05.5 | return | `(sleep (- (sound_impulse_time c40_insert_010_monitor) 90.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 67 ticks (hs_runtime.c sleep: the scene clock) |
+| 232 | 0:07.7 | return | `(ai_attach_free monitor monitor)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 232 | 0:07.7 | return | `(ai_command_list_by_unit monitor look_at_teleport)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11603-11607 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
+| 232 | 0:07.7 | return | `(object_create_anew chief_teleport_in)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 232 | 0:07.7 | return | `(device_set_position chief_teleport_in 1.0)` | hs/hs.c:7574 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
+| 232 | 0:07.7 | return | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 262 | 0:08.7 | return | `(object_teleport chief chief_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 262 | 0:08.7 | return | `(object_set_scale chief 1.0 15)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 262 | 0:08.7 | return | `(wake chief_puzzled)` | hs/hs.c:5797 | ANIMATION, RECORDING, PATH | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
+| 262 | 0:08.7 | chief_puzzled | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 322 | 0:10.7 | chief_puzzled | `(recording_play chief chief_puzzled [recording 8])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | ANIMATION, RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
+| 262 | 0:08.7 | return | `(sleep 90)` | hs/hs.c:5773 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
+| 352 | 0:11.7 | return | `(ai_command_list_by_unit monitor something_wrong)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11603-11607 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
+| 352 | 0:11.7 | return | `(camera_set something_wrong_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 352 | 0:11.7 | return | `(camera_set something_wrong_1b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 352 | 0:11.7 | return | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 412 | 0:13.7 | return | `(sound_impulse_start c40_insert_030_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 412 | 0:13.7 | return | `(print "monitor: is something wrong?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 412 | 0:13.7 | return | `(sleep (sound_impulse_time c40_insert_030_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 43 ticks (hs_runtime.c sleep: the scene clock) |
+| 455 | 0:15.2 | return | `(camera_set chief_puzzled_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 455 | 0:15.2 | return | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 485 | 0:16.2 | return | `(sound_impulse_start c40_insert_040_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 485 | 0:16.2 | return | `(print "chief: no...nothing.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 485 | 0:16.2 | return | `(sleep (sound_impulse_time c40_insert_040_chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 545 | 0:18.2 | return | `(camera_set walk_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 545 | 0:18.2 | return | `(sound_impulse_start c40_insert_050_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 545 | 0:18.2 | return | `(print "monitor: splendid! shall we?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 545 | 0:18.2 | return | `(sleep (- (sound_impulse_time c40_insert_050_monitor) 30.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 12 ticks (hs_runtime.c sleep: the scene clock) |
+| 557 | 0:18.6 | return | `(ai_command_list_by_unit monitor monitor_fly_2)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2368 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
+| 557 | 0:18.6 | return | `(camera_set walk_1b 300)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 557 | 0:18.6 | return | `(sleep 175)` | hs/hs.c:5773 | - | CONFIRMED | waits 175 ticks (hs_runtime.c sleep: the scene clock) |
+| 732 | 0:24.4 | return | `(sound_impulse_start monitor humming monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
+| 732 | 0:24.4 | return | `(sleep 175)` | hs/hs.c:5773 | - | CONFIRMED | waits 175 ticks (hs_runtime.c sleep: the scene clock) |
+| 907 | 0:30.2 | return | `(camera_set walk_2a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 907 | 0:30.2 | return | `(camera_set walk_2b 460)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 907 | 0:30.2 | return | `(recording_kill chief)` | hs/hs.c:6504 recorded_animation_kill_evaluate | RECORDING | CONFIRMED |  |
+| 907 | 0:30.2 | return | `(object_teleport chief chief_walk_cheat)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 907 | 0:30.2 | return | `(recording_play chief chief_walk_2 [recording 5])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
+| 907 | 0:30.2 | return | `(sound_impulse_start c40_insert_060_monitor <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 907 | 0:30.2 | return | `(print "monitor: unfortunately, my usefulness to this particular endeavor has come to an end. protocol does...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 907 | 0:30.2 | return | `(sleep_until (= 2 (ai_command_list_status monitor)) 1)` | hs/hs.c:5785 | - | CONFIRMED | waits 0 ticks (hs_runtime.c sleep_until: the scene clock) |
+| 907 | 0:30.2 | return | `(ai_command_list_by_unit monitor look_at_chief)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11603-11607 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
+| 907 | 0:30.2 | return | `(sleep (sound_impulse_time c40_insert_060_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 391 ticks (hs_runtime.c sleep: the scene clock) |
+| 1298 | 0:43.3 | return | `(ai_command_list_by_unit monitor monitor_fly_3)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2368 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
+| 1298 | 0:43.3 | return | `(camera_set index_handoff_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1298 | 0:43.3 | return | `(camera_set index_handoff_1b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1298 | 0:43.3 | return | `(sound_impulse_start c40_insert_070_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1298 | 0:43.3 | return | `(print "monitor: that final step is reserved for you, reclaimer.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1298 | 0:43.3 | return | `(recording_play chief chief_monitor_follow [recording 6])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
+| 1298 | 0:43.3 | return | `(sleep_until (= 2 (ai_command_list_status monitor)) 1)` | hs/hs.c:5785 | - | CONFIRMED | waits 66 ticks (hs_runtime.c sleep_until: the scene clock) |
+| 1364 | 0:45.5 | return | `(ai_command_list_by_unit monitor look_at_chief)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11603-11607 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
+| 1364 | 0:45.5 | return | `(sleep (sound_impulse_time c40_insert_070_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 21 ticks (hs_runtime.c sleep: the scene clock) |
+| 1385 | 0:46.2 | handoff | `(object_pvs_activate chief)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 1385 | 0:46.2 | handoff | `(object_destroy monitor)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1385 | 0:46.2 | handoff | `(object_create monitor)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 1385 | 0:46.2 | handoff | `(object_teleport chief chief_console_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE, PATH | CONFIRMED |  |
+| 1385 | 0:46.2 | handoff | `(object_teleport monitor monitor_handoff_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 1385 | 0:46.2 | handoff | `(ai_attach_free monitor monitor)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 1385 | 0:46.2 | handoff | `(ai_command_list_by_unit monitor look_at_chief)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11603-11607 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
+| 1385 | 0:46.2 | handoff | `(camera_set index_handoff_2a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1385 | 0:46.2 | handoff | `(camera_set index_handoff_2b 90)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1385 | 0:46.2 | handoff | `(sound_looping_start c40_insertion_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 1385 | 0:46.2 | handoff | `(recording_kill chief)` | hs/hs.c:6504 recorded_animation_kill_evaluate | RECORDING | CONFIRMED |  |
+| 1385 | 0:46.2 | handoff | `(custom_animation chief c40 "c40-clip01-gettingindex" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1385 | 0:46.2 | handoff | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 1415 | 0:47.2 | handoff | `(object_destroy index)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1415 | 0:47.2 | handoff | `(object_create index)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE, VARIANT | CONFIRMED |  |
+| 1415 | 0:47.2 | handoff | `(objects_attach chief "left hand" index "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 1415 | 0:47.2 | handoff | `(sleep 50)` | hs/hs.c:5773 | - | CONFIRMED | waits 50 ticks (hs_runtime.c sleep: the scene clock) |
+| 1465 | 0:48.8 | handoff | `(object_destroy index)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1465 | 0:48.8 | handoff | `(camera_set false_glory_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1465 | 0:48.8 | handoff | `(camera_set false_glory_1b 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1465 | 0:48.8 | handoff | `(ai_command_list_by_unit monitor watch_core)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11603-11607 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
+| 1465 | 0:48.8 | handoff | `(recording_play chief core_look [recording 9])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
+| 1465 | 0:48.8 | handoff | `(object_destroy core)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1465 | 0:48.8 | handoff | `(object_create core)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 1465 | 0:48.8 | handoff | `(device_set_position core 1.0)` | hs/hs.c:7574 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
+| 1465 | 0:48.8 | handoff | `(print "core up...")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1465 | 0:48.8 | handoff | `(sleep 200)` | hs/hs.c:5773 | - | CONFIRMED | waits 200 ticks (hs_runtime.c sleep: the scene clock) |
+| 1665 | 0:55.5 | handoff | `(device_set_position core 0.0)` | hs/hs.c:7574 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
+| 1665 | 0:55.5 | handoff | `(print "...core down")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1665 | 0:55.5 | handoff | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 1725 | 0:57.5 | handoff | `(camera_set monitor_inspect_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1725 | 0:57.5 | handoff | `(camera_set monitor_inspect_1b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1725 | 0:57.5 | handoff | `(ai_command_list_by_unit monitor monitor_inspect)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11603-11607 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
+| 1725 | 0:57.5 | handoff | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 1785 | 0:59.5 | handoff | `(sound_impulse_start c40_insert_080_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1785 | 0:59.5 | handoff | `(print "monitor: odd. that wasn\u0092t supposed to happen.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1785 | 0:59.5 | handoff | `(sleep_until (= 2 (ai_command_list_status monitor)) 1)` | hs/hs.c:5785 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep_until: the scene clock) |
+| 1875 | 1:02.5 | handoff | `(object_create_anew cortana)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 1875 | 1:02.5 | handoff | `(unit_set_emotion cortana 1)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 1875 | 1:02.5 | handoff | `(unit_suspended cortana true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 1875 | 1:02.5 | handoff | `(object_set_scale cortana 5.0 60)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 1875 | 1:02.5 | handoff | `(object_beautify cortana true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 1875 | 1:02.5 | handoff | `(object_teleport chief chief_console_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 1875 | 1:02.5 | handoff | `(object_teleport monitor monitor_zap_end)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 1875 | 1:02.5 | handoff | `(camera_set oh_really_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1875 | 1:02.5 | handoff | `(camera_set oh_really_1b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1875 | 1:02.5 | handoff | `(custom_animation cortana c40 "c40-clip01-ohreally" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1875 | 1:02.5 | handoff | `(sound_impulse_start c40_insert_090_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1875 | 1:02.5 | handoff | `(print "cortana: oh really? ")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1875 | 1:02.5 | handoff | `(sleep (sound_impulse_time c40_insert_090_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 43 ticks (hs_runtime.c sleep: the scene clock) |
+| 1918 | 1:03.9 | handoff | `(ai_detach monitor)` | hs/hs.c:7938 ai_scripting_detach_unit_evaluate | - | DEPARTURE | no AI in a baked scene (ai_script.c ai_scripting_detach_unit): the unit is a posed actor |
+| 1918 | 1:03.9 | handoff | `(object_destroy monitor)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(object_create monitor)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(object_teleport monitor monitor_zap_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(custom_animation monitor c40 "c40-clip01-monitorzapped" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(custom_animation chief c40 "c40-clip02-monitorgettingzapped" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(sound_impulse_start bash_monitor <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(fade_out 1.0 1.0 1.0 5)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(device_set_position_immediate core 2.0)` | hs/hs.c:7605 device_set_actual_position_evaluate | DEVICE | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(player_effect_set_max_rotation 0.0 0.4000000059604645 0.4000000059604645)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(player_effect_set_max_rumble 0.5 0.5)` | hs/hs.c:10999 scripted_player_effect_set_rumble_evaluate | RUMBLE | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(player_effect_start 1.0 0.0)` | hs/hs.c:11015 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(player_effect_stop 4.0)` | hs/hs.c:11031 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
+| 1918 | 1:03.9 | handoff | `(sleep 5)` | hs/hs.c:5773 | - | CONFIRMED | waits 5 ticks (hs_runtime.c sleep: the scene clock) |
+| 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_start true)` | hs/hs.c:11393 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
+| 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 0.0)` | hs/hs.c:11440 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
+| 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_set_filter 1.0 0.0 1.0 0.0 true 1.0)` | hs/hs.c:11424 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
+| 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_set_convolution 1 2 10.0 0.0010000000474974513 1.0)` | hs/hs.c:11408 rasterizer_screen_effect_set_convolution_evaluate | - | DEPARTURE | DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only |
+| 1923 | 1:04.1 | handoff | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 1923 | 1:04.1 | handoff | `(camera_set blow_back_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1923 | 1:04.1 | handoff | `(camera_set blow_back_1b 30)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1923 | 1:04.1 | handoff | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 1983 | 1:06.1 | handoff | `(cinematic_screen_effect_stop)` | hs/hs.c:11471 rasterizer_screen_effect_stop_evaluate | 43 | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(object_destroy core)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(object_create_anew chief)` | hs/hs.c:6006 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(object_create_anew cortana)` | hs/hs.c:6006 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(object_create_anew monitor)` | hs/hs.c:6006 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(object_create_anew rifle)` | hs/hs.c:6006 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(object_beautify cortana true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(unit_set_seat chief "alert")` | hs/hs.c:7271 unit_scripting_set_seat_evaluate | ANIMATION | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(object_teleport chief chief_console_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(unit_set_emotion cortana 1)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(unit_suspended cortana true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 1983 | 1:06.1 | chill_woman | `(object_set_scale cortana 5.0 0)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(object_teleport monitor monitor_zap_end)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
+| 1983 | 1:06.1 | chill_woman | `(device_set_position core 0.0)` | hs/hs.c:7574 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(custom_animation chief c40 "c40-clip03-loopidle" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(camera_set cortana_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(camera_set cortana_1b 30)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(sound_impulse_start c40_insert_100_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1983 | 1:06.1 | chill_woman | `(print "chief: cortana!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1983 | 1:06.1 | chill_woman | `(sleep (sound_impulse_time c40_insert_100_chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 21 ticks (hs_runtime.c sleep: the scene clock) |
+| 2004 | 1:06.8 | chill_woman | `(sound_looping_start c40_insertion_music02 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 2004 | 1:06.8 | chill_woman | `(camera_set throats_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2004 | 1:06.8 | chill_woman | `(camera_set throats_1b 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2004 | 1:06.8 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 2004 | 1:06.8 | chill_woman | `(custom_animation cortana c40 "c40-clip02-ivespent" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 2004 | 1:06.8 | chill_woman | `(sound_impulse_start c40_insert_110_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2004 | 1:06.8 | chill_woman | `(print "cortana: i\u0092ve spent the last 12 hours cooped up in here watching you toady about, helping that...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2004 | 1:06.8 | chill_woman | `(sleep (- (sound_impulse_time c40_insert_110_cortana) 30.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 214 ticks (hs_runtime.c sleep: the scene clock) |
+| 2218 | 1:13.9 | chill_woman | `(ai_attach_free monitor monitor)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 2218 | 1:13.9 | chill_woman | `(ai_command_list_by_unit monitor a_little_woozy)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2368 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
+| 2218 | 1:13.9 | chill_woman | `(camera_set a_friend_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2218 | 1:13.9 | chill_woman | `(camera_set a_friend_1b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2218 | 1:13.9 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 2218 | 1:13.9 | chill_woman | `(unit_custom_animation_at_frame chief c40 "c40-clip04-hesafriend" true 15)` | hs/hs.c:7002 unit_custom_animation_at_frame_evaluate -> unit_custom_animation_at_frame units/units.c:2352 | ANIMATION | CONFIRMED |  |
+| 2218 | 1:13.9 | chill_woman | `(sound_impulse_start c40_insert_120_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2218 | 1:13.9 | chill_woman | `(print "chief: hold on--he\u0092s a friend.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2218 | 1:13.9 | chill_woman | `(sleep (- (sound_impulse_time c40_insert_120_chief) 15.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 51 ticks (hs_runtime.c sleep: the scene clock) |
+| 2269 | 1:15.6 | chill_woman | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 2299 | 1:16.6 | chill_woman | `(camera_set cortana_cu_2b 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2299 | 1:16.6 | chill_woman | `(camera_set cortana_cu_2a 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2299 | 1:16.6 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 2299 | 1:16.6 | chill_woman | `(custom_animation cortana c40 "c40-clip03-ohi" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 2299 | 1:16.6 | chill_woman | `(sound_impulse_start c40_insert_130_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2299 | 1:16.6 | chill_woman | `(print "cortana: oh! i didn\u0092t realize. he\u0092s your pal is he? your chum?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2299 | 1:16.6 | chill_woman | `(unit_set_emotion cortana 5)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 2299 | 1:16.6 | chill_woman | `(sleep (sound_impulse_time c40_insert_130_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 147 ticks (hs_runtime.c sleep: the scene clock) |
+| 2446 | 1:21.5 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 2446 | 1:21.5 | chill_woman | `(custom_animation chief c40 "c40-clip05-loopidle" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 2446 | 1:21.5 | chill_woman | `(camera_set that_bastard_1b 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2446 | 1:21.5 | chill_woman | `(camera_set that_bastard_1a 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2446 | 1:21.5 | chill_woman | `(unit_set_emotion cortana 1)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 2446 | 1:21.5 | chill_woman | `(sound_impulse_start c40_insert_140_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2446 | 1:21.5 | chill_woman | `(print "cortana: do you have any idea what that bastard almost made you do?!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2446 | 1:21.5 | chill_woman | `(sleep (- (sound_impulse_time c40_insert_140_cortana) 30.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 82 ticks (hs_runtime.c sleep: the scene clock) |
+| 2528 | 1:24.3 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 2528 | 1:24.3 | chill_woman | `(custom_animation chief c40 "c40yes" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 2528 | 1:24.3 | chill_woman | `(sleep (sound_impulse_time c40_insert_140_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 2558 | 1:25.3 | chill_woman | `(camera_set brought_index_1b 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2558 | 1:25.3 | chill_woman | `(camera_set brought_index_1a 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2558 | 1:25.3 | chill_woman | `(sound_impulse_start c40_insert_150_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2558 | 1:25.3 | chill_woman | `(print "chief: yes. activate halo\u0092s defenses, and destroy the flood. which is why we brought the index...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2558 | 1:25.3 | chill_woman | `(sleep (sound_impulse_time c40_insert_150_chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 238 ticks (hs_runtime.c sleep: the scene clock) |
+| 2796 | 1:33.2 | chill_woman | `(object_create_anew index_holo)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE, VARIANT | CONFIRMED |  |
+| 2796 | 1:33.2 | chill_woman | `(objects_attach cortana "right hand" index_holo "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 2796 | 1:33.2 | chill_woman | `(camera_set you_mean_this_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2796 | 1:33.2 | chill_woman | `(camera_set you_mean_this_1b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2796 | 1:33.2 | chill_woman | `(unit_set_emotion cortana 4)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 2796 | 1:33.2 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 2796 | 1:33.2 | chill_woman | `(custom_animation cortana c40 "c40-clip04-youmean" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 2796 | 1:33.2 | chill_woman | `(sound_impulse_start c40_insert_160_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2796 | 1:33.2 | chill_woman | `(print "cortana: you mean this?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2796 | 1:33.2 | chill_woman | `(sleep (sound_impulse_time c40_insert_160_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 24 ticks (hs_runtime.c sleep: the scene clock) |
+| 2820 | 1:34.0 | chill_woman | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 2850 | 1:35.0 | chill_woman | `(camera_set a_construct_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2850 | 1:35.0 | chill_woman | `(camera_set a_construct_1b 150)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2850 | 1:35.0 | chill_woman | `(ai_command_list_by_unit monitor look_at_cortana)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11603-11607 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
+| 2850 | 1:35.0 | chill_woman | `(sound_impulse_start c40_insert_170_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2850 | 1:35.0 | chill_woman | `(print "monitor: a construct? in the core? that is absolutely unacceptable!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2850 | 1:35.0 | chill_woman | `(sleep (sound_impulse_time c40_insert_170_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 138 ticks (hs_runtime.c sleep: the scene clock) |
+| 2988 | 1:39.6 | chill_woman | `(camera_set sod_off_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2988 | 1:39.6 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 2988 | 1:39.6 | chill_woman | `(custom_animation cortana c40 "c40-clip05-sodoff" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 2988 | 1:39.6 | chill_woman | `(sound_impulse_start c40_insert_180_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2988 | 1:39.6 | chill_woman | `(print "cortana: sod off.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2988 | 1:39.6 | chill_woman | `(sleep (sound_impulse_time c40_insert_180_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 42 ticks (hs_runtime.c sleep: the scene clock) |
+| 3030 | 1:41.0 | chill_woman | `(ai_command_list_by_unit monitor impertinence)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2368 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
+| 3030 | 1:41.0 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 3030 | 1:41.0 | chill_woman | `(recording_play chief monitor_rise_look [recording 10])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | ANIMATION, RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
+| 3030 | 1:41.0 | chill_woman | `(camera_set monitor_up_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3030 | 1:41.0 | chill_woman | `(camera_set monitor_up_1b 90)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3030 | 1:41.0 | chill_woman | `(sound_impulse_start c40_insert_190_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3030 | 1:41.0 | chill_woman | `(print "monitor: what impertinence! i shall purge you at once.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3030 | 1:41.0 | chill_woman | `(sleep (sound_impulse_time c40_insert_190_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 96 ticks (hs_runtime.c sleep: the scene clock) |
+| 3126 | 1:44.2 | chill_woman | `(camera_set you_sure_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3126 | 1:44.2 | chill_woman | `(camera_set you_sure_1b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3126 | 1:44.2 | chill_woman | `(unit_set_emotion cortana 2)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 3126 | 1:44.2 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 3126 | 1:44.2 | chill_woman | `(custom_animation cortana c40 "c40-clip06-yousure" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3126 | 1:44.2 | chill_woman | `(sound_impulse_start c40_insert_200_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3126 | 1:44.2 | chill_woman | `(print "cortana: you sure that\u0092s a good idea?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3126 | 1:44.2 | chill_woman | `(sleep (- (sound_impulse_time c40_insert_200_cortana) 30.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 12 ticks (hs_runtime.c sleep: the scene clock) |
+| 3138 | 1:44.6 | chill_woman | `(object_set_scale index_holo 0.0010000000474974513 30)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 3138 | 1:44.6 | chill_woman | `(effect_new_on_object_marker cyborg chip insertion cortana "right hand")` | hs/hs.c:6189 hs_effect_new_from_object_marker_evaluate | MARKER_EFFECT, SOUND, SOUND_STOP | DEPARTURE | the effect starts at the marker's world position and facing on the frame of the call (objects.c object_get_marker_by_name); OpenCE's effect_new_attached_from_markers attaches it to the node for its lifetime, the port's does not follow the node |
+| 3138 | 1:44.6 | chill_woman | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 3168 | 1:45.6 | chill_woman | `(object_destroy index_holo)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 3168 | 1:45.6 | chill_woman | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 3198 | 1:46.6 | chill_woman | `(camera_set how_dare_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3198 | 1:46.6 | chill_woman | `(camera_set how_dare_1b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3198 | 1:46.6 | chill_woman | `(recording_play chief monitor_angry_look [recording 11])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
+| 3198 | 1:46.6 | chill_woman | `(ai_command_list_by_unit monitor how_dare)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2368 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
+| 3198 | 1:46.6 | chill_woman | `(sound_impulse_start c40_insert_210_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3198 | 1:46.6 | chill_woman | `(print "monitor: how...how dare you?! i\u0092ll--")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3198 | 1:46.6 | chill_woman | `(sleep (- (sound_impulse_time c40_insert_210_monitor) 15.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 112 ticks (hs_runtime.c sleep: the scene clock) |
+| 3310 | 1:50.3 | chill_woman | `(unit_set_emotion cortana 1)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 3310 | 1:50.3 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 3310 | 1:50.3 | chill_woman | `(camera_set do_what_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3310 | 1:50.3 | chill_woman | `(camera_set do_what_1b 150)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3310 | 1:50.3 | chill_woman | `(custom_animation cortana c40 "c40-clip07-dowhat" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3310 | 1:50.3 | chill_woman | `(sound_impulse_start c40_insert_220_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3310 | 1:50.3 | chill_woman | `(print "cortana: do what?! i have the index. you can just float and sputter!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3310 | 1:50.3 | chill_woman | `(sleep (sound_impulse_time c40_insert_220_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 157 ticks (hs_runtime.c sleep: the scene clock) |
+| 3467 | 1:55.6 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 3467 | 1:55.6 | chill_woman | `(unit_custom_animation_at_frame chief c40 "c40-clip06-enough" true 30)` | hs/hs.c:7002 unit_custom_animation_at_frame_evaluate -> unit_custom_animation_at_frame units/units.c:2352 | ANIMATION | CONFIRMED |  |
+| 3467 | 1:55.6 | chill_woman | `(camera_set enough_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3467 | 1:55.6 | chill_woman | `(camera_set enough_1b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3467 | 1:55.6 | chill_woman | `(ai_command_list_by_unit monitor look_at_chief)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11603-11607 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
+| 3467 | 1:55.6 | chill_woman | `(sound_impulse_start c40_insert_230_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3467 | 1:55.6 | chill_woman | `(print "chief: enough!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3467 | 1:55.6 | chill_woman | `(sleep 120)` | hs/hs.c:5773 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
+| 3587 | 1:59.6 | chill_woman | `(camera_set flood_spread_1b 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3587 | 1:59.6 | chill_woman | `(camera_set flood_spread_1a 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3587 | 1:59.6 | chill_woman | `(sound_impulse_start c40_insert_240_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3587 | 1:59.6 | chill_woman | `(print "chief: the flood is spreading. if we activate halo\u0092s defenses we can wipe them out.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3587 | 1:59.6 | chill_woman | `(wake animation_fix_1)` | hs/hs.c:5797 | - | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
+| 3587 | 1:59.6 | animation_fix_1 | `(sleep (unit_get_custom_animation_time chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 148 ticks (hs_runtime.c sleep: the scene clock) |
+| 3587 | 1:59.6 | chill_woman | `(sleep (sound_impulse_time c40_insert_240_chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 151 ticks (hs_runtime.c sleep: the scene clock) |
+| 3738 | 2:04.6 | chill_woman | `(camera_set chief_rev_2a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3738 | 2:04.6 | chill_woman | `(camera_set chief_rev_2b 300)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3738 | 2:04.6 | chill_woman | `(ai_command_list_by_unit monitor monitor_shocked)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11603-11607 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
+| 3738 | 2:04.6 | chill_woman | `(unit_set_emotion cortana 4)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 3738 | 2:04.6 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 3738 | 2:04.6 | chill_woman | `(custom_animation cortana c40 "c40-clip08-youhave" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3738 | 2:04.6 | chill_woman | `(sound_impulse_start c40_insert_250_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3738 | 2:04.6 | chill_woman | `(print "cortana: you have no idea how this ring works do you? why the forerunners built it? halo doesn\u009...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3738 | 2:04.6 | chill_woman | `(sleep (unit_get_custom_animation_time cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 269 ticks (hs_runtime.c sleep: the scene clock) |
+| 4007 | 2:13.6 | chill_woman | `(camera_set equally_edible_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4007 | 2:13.6 | chill_woman | `(camera_set equally_edible_1b 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4007 | 2:13.6 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 4007 | 2:13.6 | chill_woman | `(custom_animation cortana c40 "c40-clip09-humans" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 4007 | 2:13.6 | chill_woman | `(sound_impulse_start c40_insert_260_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 4007 | 2:13.6 | chill_woman | `(print "cortana: humans, covenant--whatever! we\u0092re all equally edible. the only way to stop the flood ...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 4007 | 2:13.6 | chill_woman | `(sleep (unit_get_custom_animation_time cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 253 ticks (hs_runtime.c sleep: the scene clock) |
+| 4260 | 2:22.0 | chill_woman | `(camera_set nice_ass_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4260 | 2:22.0 | chill_woman | `(camera_set cortana_rev_1b 300)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4260 | 2:22.0 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 4260 | 2:22.0 | chill_woman | `(custom_animation cortana c40 "c40-clip10-andthats" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 4260 | 2:22.0 | chill_woman | `(sound_impulse_start c40_insert_270_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 4260 | 2:22.0 | chill_woman | `(print "cortana: and that\u0092s exactly what halo is designed to do: wipe the galaxy clean of all sentient...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 4260 | 2:22.0 | chill_woman | `(sleep (unit_get_custom_animation_time cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 207 ticks (hs_runtime.c sleep: the scene clock) |
+| 4467 | 2:28.9 | chill_woman | `(camera_set ask_him_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4467 | 2:28.9 | chill_woman | `(camera_set ask_him_1b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4467 | 2:28.9 | chill_woman | `(unit_set_emotion cortana 4)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 4467 | 2:28.9 | chill_woman | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 4467 | 2:28.9 | chill_woman | `(custom_animation cortana c40 "c40-clip11-youdont" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 4467 | 2:28.9 | chill_woman | `(sound_impulse_start c40_insert_280_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 4467 | 2:28.9 | chill_woman | `(print "cortana: you don\u0092t believe me? ask him!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 4467 | 2:28.9 | chill_woman | `(sleep (- (sound_impulse_time c40_insert_280_cortana) 30.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 56 ticks (hs_runtime.c sleep: the scene clock) |
+| 4523 | 2:30.8 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 4523 | 2:30.8 | chill_woman | `(custom_animation chief c40 "c40-clip08-isittrue" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 4523 | 2:30.8 | chill_woman | `(sleep (sound_impulse_time c40_insert_280_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 4553 | 2:31.8 | chill_woman | `(sound_impulse_start c40_chief_shuffle <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 4553 | 2:31.8 | chill_woman | `(camera_set true_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4553 | 2:31.8 | chill_woman | `(camera_set true_1b 150)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4553 | 2:31.8 | chill_woman | `(sleep 150)` | hs/hs.c:5773 | - | CONFIRMED | waits 150 ticks (hs_runtime.c sleep: the scene clock) |
+| 4703 | 2:36.8 | chill_woman | `(object_teleport monitor monitor_explain)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 4703 | 2:36.8 | chill_woman | `(ai_attach_free monitor monitor)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 4703 | 2:36.8 | chill_woman | `(ai_command_list_by_unit monitor look_at_chief)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11603-11607 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
+| 4703 | 2:36.8 | chill_woman | `(sound_impulse_start c40_insert_290_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 4703 | 2:36.8 | chill_woman | `(print "chief: is it true?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 4703 | 2:36.8 | chill_woman | `(sleep (sound_impulse_time c40_insert_290_chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 28 ticks (hs_runtime.c sleep: the scene clock) |
+| 4731 | 2:37.7 | revelation | `(object_beautify chief true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 4731 | 2:37.7 | revelation | `(object_beautify monitor true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 4731 | 2:37.7 | revelation | `(unit_set_emotion cortana 1)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 4731 | 2:37.7 | revelation | `(unit_suspended cortana true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 4731 | 2:37.7 | revelation | `(object_set_scale cortana 5.0 0)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 4731 | 2:37.7 | revelation | `(object_pvs_activate chief)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 4731 | 2:37.7 | revelation | `(camera_set monitor_moreorless_1 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4731 | 2:37.7 | revelation | `(camera_set monitor_moreorless_2 500)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4731 | 2:37.7 | revelation | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 4761 | 2:38.7 | revelation | `(sound_impulse_start c40_insert_300_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 4761 | 2:38.7 | revelation | `(print "monitor: more or less. technically this installation\u0092s pulse has a maximum effective radius of...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 4761 | 2:38.7 | revelation | `(sleep (sound_impulse_time c40_insert_300_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 476 ticks (hs_runtime.c sleep: the scene clock) |
+| 5237 | 2:54.6 | revelation | `(camera_set other_shoe_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5237 | 2:54.6 | revelation | `(camera_set other_shoe_1b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5237 | 2:54.6 | revelation | `(sound_impulse_start c40_insert_310_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 5237 | 2:54.6 | revelation | `(print "monitor: but you already knew that.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 5237 | 2:54.6 | revelation | `(sleep (sound_impulse_time c40_insert_310_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 35 ticks (hs_runtime.c sleep: the scene clock) |
+| 5272 | 2:55.7 | revelation | `(sleep 20)` | hs/hs.c:5773 | - | CONFIRMED | waits 20 ticks (hs_runtime.c sleep: the scene clock) |
+| 5292 | 2:56.4 | revelation | `(object_teleport chief chief_othershoe_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 5292 | 2:56.4 | revelation | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 5292 | 2:56.4 | revelation | `(custom_animation chief c40 "c40-clip10-howcouldnt" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 5292 | 2:56.4 | revelation | `(sleep 10)` | hs/hs.c:5773 | - | CONFIRMED | waits 10 ticks (hs_runtime.c sleep: the scene clock) |
+| 5302 | 2:56.7 | revelation | `(camera_set couldnt_you_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5302 | 2:56.7 | revelation | `(camera_set couldnt_you_1b 30)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5302 | 2:56.7 | revelation | `(sound_impulse_start c40_insert_320_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 5302 | 2:56.7 | revelation | `(print "monitor: i mean, how couldn\u0092t you?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 5302 | 2:56.7 | revelation | `(sleep (sound_impulse_time c40_insert_320_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 54 ticks (hs_runtime.c sleep: the scene clock) |
+| 5356 | 2:58.5 | revelation | `(unit_set_emotion cortana 4)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 5356 | 2:58.5 | revelation | `(custom_animation cortana c40 "c40-clip12-leftout" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 5356 | 2:58.5 | revelation | `(sleep 5)` | hs/hs.c:5773 | - | CONFIRMED | waits 5 ticks (hs_runtime.c sleep: the scene clock) |
+| 5361 | 2:58.7 | revelation | `(camera_set little_detail_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5361 | 2:58.7 | revelation | `(camera_set little_detail_1b 90)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5361 | 2:58.7 | revelation | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 5361 | 2:58.7 | revelation | `(custom_animation chief c40 "c40-clip11-loopidle" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 5361 | 2:58.7 | revelation | `(sound_impulse_start c40_insert_330_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 5361 | 2:58.7 | revelation | `(print "cortana: left out that little detail did he?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 5361 | 2:58.7 | revelation | `(sleep (sound_impulse_time c40_insert_330_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 61 ticks (hs_runtime.c sleep: the scene clock) |
+| 5422 | 3:00.7 | revelation | `(camera_set et_tu_chief_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5422 | 3:00.7 | revelation | `(camera_set et_tu_chief_1b 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5422 | 3:00.7 | revelation | `(sound_looping_start c40_insertion_music03 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 5422 | 3:00.7 | revelation | `(sound_impulse_start c40_insert_340_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 5422 | 3:00.7 | revelation | `(print "monitor: we have followed outbreak-containment procedure to the letter....you were with me each ste...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 5422 | 3:00.7 | revelation | `(sleep (sound_impulse_time c40_insert_340_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 197 ticks (hs_runtime.c sleep: the scene clock) |
+| 5619 | 3:07.3 | revelation | `(camera_set movement_1b 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5619 | 3:07.3 | revelation | `(unit_set_emotion cortana 6)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 5619 | 3:07.3 | revelation | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 5619 | 3:07.3 | revelation | `(custom_animation cortana c40 "c40-clip13-chiefim" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 5619 | 3:07.3 | revelation | `(sound_impulse_start c40_insert_350_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 5619 | 3:07.3 | revelation | `(print "cortana: chief, i\u0092m picking up movement...")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 5619 | 3:07.3 | revelation | `(sleep (sound_impulse_time c40_insert_350_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 51 ticks (hs_runtime.c sleep: the scene clock) |
+| 5670 | 3:09.0 | revelation | `(camera_set hesitate_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5670 | 3:09.0 | revelation | `(camera_set hesitate_1b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5670 | 3:09.0 | revelation | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 5670 | 3:09.0 | revelation | `(custom_animation chief c40 "c40-clip11-loopidle" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 5670 | 3:09.0 | revelation | `(sound_impulse_start c40_insert_360_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 5670 | 3:09.0 | revelation | `(print "monitor: why would you hesitate to do what you have already done?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 5670 | 3:09.0 | revelation | `(sleep (sound_impulse_time c40_insert_360_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 78 ticks (hs_runtime.c sleep: the scene clock) |
+| 5748 | 3:11.6 | revelation | `(unit_set_emotion cortana 5)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 5748 | 3:11.6 | revelation | `(camera_set out_right_now_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5748 | 3:11.6 | revelation | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 5748 | 3:11.6 | revelation | `(custom_animation cortana c40 "c40-clip14-weneed" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 5748 | 3:11.6 | revelation | `(sound_impulse_start c40_insert_370_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 5748 | 3:11.6 | revelation | `(print "cortana: we need to go. right now.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 5748 | 3:11.6 | revelation | `(sleep (- (sound_impulse_time c40_insert_370_cortana) 30.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 53 ticks (hs_runtime.c sleep: the scene clock) |
+| 5801 | 3:13.4 | revelation | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(object_teleport chief chief_console_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(custom_animation chief c40 "c40-clip12-chiefimpickin" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(wake chip_insert)` | hs/hs.c:5797 | DESTROY, MARKER_EFFECT, SOUND, SOUND_STOP | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
+| 5801 | 3:13.4 | chip_insert | `(sleep 259)` | hs/hs.c:5773 | - | CONFIRMED | waits 259 ticks (hs_runtime.c sleep: the scene clock) |
+| 6060 | 3:22.0 | chip_insert | `(object_destroy cortana_chip)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 6060 | 3:22.0 | chip_insert | `(effect_new_on_object_marker cyborg chip insertion chief "left hand")` | hs/hs.c:6189 hs_effect_new_from_object_marker_evaluate | MARKER_EFFECT, SOUND, SOUND_STOP | DEPARTURE | the effect starts at the marker's world position and facing on the frame of the call (objects.c object_get_marker_by_name); OpenCE's effect_new_attached_from_markers attaches it to the node for its lifetime, the port's does not follow the node |
+| 5801 | 3:13.4 | revelation | `(object_destroy sentinel_1)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(object_destroy sentinel_2)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(object_destroy sentinel_3)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(object_destroy sentinel_4)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(object_create sentinel_1)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(object_create sentinel_2)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(object_create sentinel_3)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(object_create sentinel_4)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(object_teleport sentinel_1 sentinel_1_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(object_teleport sentinel_2 sentinel_2_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(object_teleport sentinel_3 sentinel_3_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(object_teleport sentinel_4 sentinel_4_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 5801 | 3:13.4 | revelation | `(ai_attach_free sentinel_1 monitor)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 5801 | 3:13.4 | revelation | `(ai_attach_free sentinel_2 monitor)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 5801 | 3:13.4 | revelation | `(ai_attach_free sentinel_3 monitor)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 5801 | 3:13.4 | revelation | `(ai_attach_free sentinel_4 monitor)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 5801 | 3:13.4 | revelation | `(sleep (sound_impulse_time c40_insert_370_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 5831 | 3:14.4 | revelation | `(camera_set sentinels_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5831 | 3:14.4 | revelation | `(sound_impulse_start c40_insert_380_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 5831 | 3:14.4 | revelation | `(print "monitor: last time you asked me: 'if it were my choice, would i do it?' having had considerable tim...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 5831 | 3:14.4 | revelation | `(object_set_scale cortana 0.10000000149011612 15)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 5831 | 3:14.4 | revelation | `(object_set_scale index_holo 0.10000000149011612 15)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 5831 | 3:14.4 | revelation | `(camera_set sentinels_1b 300)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5831 | 3:14.4 | revelation | `(ai_command_list_by_unit sentinel_1 sentinel_1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2368 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
+| 5831 | 3:14.4 | revelation | `(sleep 25)` | hs/hs.c:5773 | - | CONFIRMED | waits 25 ticks (hs_runtime.c sleep: the scene clock) |
+| 5856 | 3:15.2 | revelation | `(object_destroy cortana)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 5856 | 3:15.2 | revelation | `(object_destroy index_holo)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 5856 | 3:15.2 | revelation | `(cinematic_screen_effect_stop)` | hs/hs.c:11471 rasterizer_screen_effect_stop_evaluate | 43 | CONFIRMED |  |
+| 5856 | 3:15.2 | revelation | `(sleep 25)` | hs/hs.c:5773 | - | CONFIRMED | waits 25 ticks (hs_runtime.c sleep: the scene clock) |
+| 5881 | 3:16.0 | revelation | `(ai_command_list_by_unit sentinel_2 sentinel_2)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2368 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
+| 5881 | 3:16.0 | revelation | `(sleep 25)` | hs/hs.c:5773 | - | CONFIRMED | waits 25 ticks (hs_runtime.c sleep: the scene clock) |
+| 5906 | 3:16.9 | revelation | `(sleep 75)` | hs/hs.c:5773 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
+| 5981 | 3:19.4 | revelation | `(camera_set sentinels_1c 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 5981 | 3:19.4 | revelation | `(sleep 70)` | hs/hs.c:5773 | - | CONFIRMED | waits 70 ticks (hs_runtime.c sleep: the scene clock) |
+| 6051 | 3:21.7 | revelation | `(ai_command_list_by_unit sentinel_3 sentinel_3)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2368 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
+| 6051 | 3:21.7 | revelation | `(ai_command_list_by_unit sentinel_4 sentinel_4)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | VPATH | DEPARTURE | the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2368 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced |
+| 6051 | 3:21.7 | revelation | `(object_destroy cortana)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 6051 | 3:21.7 | revelation | `(object_destroy cortana_chip)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 6051 | 3:21.7 | revelation | `(object_destroy index_holo)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 6051 | 3:21.7 | revelation | `(object_create cortana_chip)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE, VARIANT | CONFIRMED |  |
+| 6051 | 3:21.7 | revelation | `(objects_attach chief "left hand" cortana_chip "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 6051 | 3:21.7 | revelation | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 6081 | 3:22.7 | revelation | `(camera_set sentinels_1d 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 6081 | 3:22.7 | revelation | `(sleep (sound_impulse_time c40_insert_380_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 175 ticks (hs_runtime.c sleep: the scene clock) |
+| 6256 | 3:28.5 | revelation | `(camera_set get_us_out_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 6256 | 3:28.5 | revelation | `(camera_set get_us_out_1b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 6256 | 3:28.5 | revelation | `(sound_impulse_start c40_insert_390_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 6256 | 3:28.5 | revelation | `(print "cortana: get-us-out-of-here!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 6256 | 3:28.5 | revelation | `(sleep (sound_impulse_time c40_insert_390_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 78 ticks (hs_runtime.c sleep: the scene clock) |
+| 6334 | 3:31.1 | revelation | `(camera_set unwilling_1b 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 6334 | 3:31.1 | revelation | `(camera_set unwilling_1a 300)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 6334 | 3:31.1 | revelation | `(sound_impulse_start c40_insert_400_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 6334 | 3:31.1 | revelation | `(print "monitor: if you are unwilling to help, i will simply find another. still i must have the index. giv...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 6334 | 3:31.1 | revelation | `(sleep (sound_impulse_time c40_insert_400_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 313 ticks (hs_runtime.c sleep: the scene clock) |
+| 6647 | 3:41.6 | revelation | `(camera_set not_happen_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 6647 | 3:41.6 | revelation | `(camera_set not_happen_1b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 6647 | 3:41.6 | revelation | `(sound_impulse_start c40_insert_410_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 6647 | 3:41.6 | revelation | `(print "chief: that\u0092s not going to happen.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 6647 | 3:41.6 | revelation | `(sleep (sound_impulse_time c40_insert_410_chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 73 ticks (hs_runtime.c sleep: the scene clock) |
+| 6720 | 3:44.0 | revelation | `(camera_set final_words_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 6720 | 3:44.0 | revelation | `(camera_set final_words_1b 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 6720 | 3:44.0 | revelation | `(sound_impulse_start c40_insert_420_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 6720 | 3:44.0 | revelation | `(print "monitor: so be it. ")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 6720 | 3:44.0 | revelation | `(sleep (sound_impulse_time c40_insert_420_monitor))` | hs/hs.c:5773 | - | CONFIRMED | waits 19 ticks (hs_runtime.c sleep: the scene clock) |
+| 6739 | 3:44.6 | revelation | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 6769 | 3:45.6 | revelation | `(object_create_anew monitor_teleport_out)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 6769 | 3:45.6 | revelation | `(sound_impulse_start c40_insert_430_monitor monitor 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 6769 | 3:45.6 | revelation | `(print "monitor: save his head. dispose of the rest.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 6769 | 3:45.6 | revelation | `(sleep (- (sound_impulse_time c40_insert_430_monitor) 30.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 48 ticks (hs_runtime.c sleep: the scene clock) |
+| 6817 | 3:47.2 | revelation | `(device_set_position monitor_teleport_out 1.0)` | hs/hs.c:7574 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
+| 6817 | 3:47.2 | revelation | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 6832 | 3:47.7 | revelation | `(object_set_scale monitor 0.10000000149011612 15)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 6832 | 3:47.7 | revelation | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 6847 | 3:48.2 | revelation | `(object_destroy monitor)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 6847 | 3:48.2 | revelation | `(cinematic_set_near_clip_distance 0.009999999776482582)` | hs/hs.c:11484 rasterizer_set_near_clip_distance_evaluate -> rasterizer_set_near_clip_distance rasterizer/rasterizer_cinematics.c:474 | NEAR | CONFIRMED |  |
+| 6847 | 3:48.2 | revelation | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 6862 | 3:48.7 | revelation | `(camera_set chief_zoom_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 6862 | 3:48.7 | revelation | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 6892 | 3:49.7 | revelation | `(camera_set chief_zoom_1b 30)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 6892 | 3:49.7 | revelation | `(cinematic_screen_effect_start true)` | hs/hs.c:11393 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
+| 6892 | 3:49.7 | revelation | `(cinematic_screen_effect_set_convolution 3 2 1.0 10.0 1.0)` | hs/hs.c:11408 rasterizer_screen_effect_set_convolution_evaluate | - | DEPARTURE | DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only |
+| 6892 | 3:49.7 | revelation | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 6907 | 3:50.2 | revelation | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 6907 | 3:50.2 | revelation | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 6937 | 3:51.2 | revelation | `(cinematic_set_near_clip_distance 0.0625)` | hs/hs.c:11484 rasterizer_set_near_clip_distance_evaluate -> rasterizer_set_near_clip_distance rasterizer/rasterizer_cinematics.c:474 | NEAR | CONFIRMED |  |
+| 6937 | 3:51.2 | revelation | `(camera_control false)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 6937 | 3:51.2 | revelation | `(cinematic_stop)` | hs/hs.c:10162 cinematic_stop_evaluate | NEAR, MODEL_TINT | CONFIRMED |  |
+| 6937 | 3:51.2 | cutscene_insertion | `(camera_control false)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 6937 | 3:51.2 | cutscene_insertion | `(cinematic_stop)` | hs/hs.c:10162 cinematic_stop_evaluate | NEAR, MODEL_TINT | CONFIRMED |  |
+| 6937 | 3:51.2 | cutscene_insertion | `(object_destroy chief)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 6937 | 3:51.2 | cutscene_insertion | `(object_destroy sentinel_1)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 6937 | 3:51.2 | cutscene_insertion | `(object_destroy sentinel_2)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 6937 | 3:51.2 | cutscene_insertion | `(object_destroy sentinel_3)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 6937 | 3:51.2 | cutscene_insertion | `(object_destroy sentinel_4)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 6937 | 3:51.2 | cutscene_insertion | `(object_destroy rifle)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 6937 | 3:51.2 | cutscene_insertion | `(object_teleport (player0) player0_start)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 6937 | 3:51.2 | cutscene_insertion | `(object_teleport (player1) player1_start)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 6937 | 3:51.2 | cutscene_insertion | `(cinematic_screen_effect_stop)` | hs/hs.c:11471 rasterizer_screen_effect_stop_evaluate | 43 | CONFIRMED |  |
+| 6937 | 3:51.2 | cutscene_insertion | `(rasterizer_model_ambient_reflection_tint 0.0 0.0 0.0 0.0)` | hs/hs.c:11349 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
+| 6937 | 3:51.2 | cutscene_insertion | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 6952 | 3:51.7 | cutscene_insertion | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 6952 | 3:51.7 | cutscene_insertion | `(sound_class_set_gain "ambient_nature" 1.0 3)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
 
 ## Sounds
 
@@ -597,7 +597,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 ## Actors and their level of detail
 
-OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
+OpenCE `render/render_objects.c:456 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
 
 | object | model | kind | movie star | speaks |
 | --- | --- | --- | --- | --- |

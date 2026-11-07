@@ -1,6 +1,6 @@
 """Cutscene speech mouth: the 'DCMA' bake (tools/assets/convert_anims.py).
 
-OpenCE units.c:11424-11442 applies the stand seat's mouth-aperture overlay (units.h _unit_seat_animation_mouth_aperture, slot 10) with
+OpenCE units.c:11471-11489 applies the stand seat's mouth-aperture overlay (units.h _unit_seat_animation_mouth_aperture, slot 10) with
 overlay_animation_apply_scaled at frame 0, and that function applies the tag-flagged nodes only (models/model_animations.c:1197-1295).
 `stand talk` has ONE frame, so bake_values' keep-a-node-only-if-it-changes-between-frames rule saw no animated node in it: the baked clip was
 empty and no mouth ever moved.  The mouth clip now keeps the tag's flags (bake_values tag_flag_clips); other overlays keep the old rule."""

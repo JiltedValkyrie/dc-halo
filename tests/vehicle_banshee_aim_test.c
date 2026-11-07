@@ -1,7 +1,7 @@
 /* Host test for 9c BANSHEE_AIM: where the Banshee's bolts and fuel rod go, on the REAL built assets_build/<map> (vehicles.bin, weapons.bin).
  *   vehicle_banshee_aim_test <assets_build/b40>   (tests/test_vehicle_banshee_aim.py; vehicle.c is included, vehweapon.c weapon.c collision.c are linked)
- * OpenCE items/weapons.c:2420-2481 trigger_create_projectiles: the AI pilot is the vehicle's gunner actor, so its shot direction is ai/actor_combat.c:1093
- * actor_aim_projectile: from the trigger marker at the target (projectiles.c:2061 projectile_aim: the bolt and the fuel rod are linear: no ballistic aim flag),
+ * OpenCE items/weapons.c:2477-2538 trigger_create_projectiles: the AI pilot is the vehicle's gunner actor, so its shot direction is ai/actor_combat.c:1093
+ * actor_aim_projectile: from the trigger marker at the target (projectiles.c:2081 projectile_aim: the bolt and the fuel rod are linear: no ballistic aim flag),
  * held within 30 degrees (:233, :1145-1181) of the weapon vector, the hull's forward (`ai weapon cannot rotate`, :418-428). A player pilot keeps the marker's
  * forward (unit_adjust_projectile_ray, use_aiming_vector FALSE, :2440-2445): the Banshee has no aiming screen, so that is the bind pose marker.
  * Prints the misses now (actor_aim_projectile) and before (the marker's forward along the hull) at 10 / 25 / 50 wu, 0 / 6 / 12 degrees off the nose and 3 wu up,

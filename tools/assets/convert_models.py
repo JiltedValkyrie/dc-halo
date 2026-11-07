@@ -23,7 +23,7 @@ Model blob (little endian):
   marker 68B : name[32], node s16, region u8, permutation u8, rotation 4f, translation 3f, pad 4
                permutation markers first (region/permutation 0xFF: always present), then every instance of the model-level
                markers (gbxmodel `markers`, sorted by name as in the tag) with the region and the permutation index local to it:
-               OpenCE models.c:832 model_get_marker_by_name keeps an instance when the region's chosen permutation is that one
+               OpenCE models.c:837 model_get_marker_by_name keeps an instance when the region's chosen permutation is that one
   shader 16B : shader_tag u32, permutation u16, kind u16 (0 opaque, 1 alpha, 2 additive, 3 alpha tested, 4 glass, 5 multiply), base_bitmap_tag u32 (0xFFFFFFFF none),
                flags u32 (bit 0: two sided, drawn without back-face culling; bit 1: numeric digits, a weapon's ammo / compass display,
                picks the base bitmap tag's bitmap by value, counter limit in bits 8..15, digit position = permutation; bit 3 SHADER_CC: the
@@ -140,7 +140,7 @@ DECIMATE = None  # (ratio, max_deviation) for the part being converted: --decima
 MODEL_DECIMATE = {   # decimated even without --decimate: the first-person hands (their fingers are 37 nodes, so no cross-node collapse); the tag has ONE geometry, no Halo LODs
     "characters\\cyborg\\fp\\fp": (0.5, None),   # the armour part; the rubber part (fingers) is HAND_PART_CUTS below
 }
-# The hands' Performance lod0 (her pick 2026-11-01, tracker F158; DCE DEPARTURE from OpenCE, which draws the whole source: first_person_weapons.c:583-596). One budget over
+# The hands' Performance lod0 (her pick 2026-11-01, tracker F158; DCE DEPARTURE from OpenCE, which draws the whole source: first_person_weapons.c:601-614). One budget over
 # the whole part left fingertips of 4 vertices, stakes and flat slabs. Here each finger is cut alone from the source to an equal share. Balanced and Fidelity read the raw source, untouched.
 # path -> (part index, triangles per finger, triangles of the rest of the part)
 HAND_PART_CUTS = {"characters\\cyborg\\fp\\fp": (0, 38, 313)}
@@ -230,7 +230,7 @@ HERO_MODELS = {"characters\\cortana\\cortana", "characters\\cortana\\halo_enhanc
 # fuel"; the far one lost its shins and floated its arms). Slot names as region permutations store them: near (lod0, OBJECT DETAIL Performance),
 # far (lod1), then the OBJECT DETAIL Balanced / Fidelity / Xtreme near geometries (the tier table, src/model_tier.h). Every geometry keeps its own
 # visor (OpenCE models.c render_model draws the parts of the chosen geometry) with its own 4x / 16x tessellations. The far switch is OpenCE's:
-# models.c:1046-1051 drops below the near slot's detail_cutoff_pixels (the Chief's low: 50 px of projected diameter, render_cameras.c:340-354,
+# models.c:1059-1064 drops below the near slot's detail_cutoff_pixels (the Chief's low: 50 px of projected diameter, render_cameras.c:340-354,
 # radius = the biped's bounding radius); level.c draws_models applies it. Dreamcast departure: OpenCE walks every slot by pixels (and a cinematic
 # movie star gets REAL_MAX, super high); here OBJECT DETAIL fixes the near slot, for the SH4's vertex cost. Super high is OpenCE Xtreme.
 # Dreamcast exception (the user, 2026-10-22: the cutscene super high is too many vertices; "Don't need super high anymore. This will be the new
@@ -267,7 +267,7 @@ def halo_lods_of(path):
     return HALO_LODS.get(path) or (HALO_VEHICLE_LODS if path.startswith("vehicles\\") else None)
 # Hero detail tiers (user ruling 2026-10-20, the first person hands): extra near geometries the runtime draws instead of lod0 at OBJECT DETAIL
 # Balanced / Fidelity (level.c hero_tier, src/model_tier.h). Per tier the hands' decimate_part ratio (no cross-node collapse, as MODEL_DECIMATE);
-# None = the undecimated source. Fidelity is OpenCE: the hands draw with 0 pixels (first_person_weapons.c:583-596) over all-zero cutoffs and one
+# None = the undecimated source. Fidelity is OpenCE: the hands draw with 0 pixels (first_person_weapons.c:601-614) over all-zero cutoffs and one
 # geometry, so the whole source. Performance keeps lod0 (HAND_PART_CUTS), a Dreamcast departure for the SH4's vertex cost (PERF_NOTES character
 # LOD). Xtreme falls back to the last tier (model_tier.h).
 HERO_TIERS = {"characters\\cyborg\\fp\\fp": (0.8, None)}
@@ -276,7 +276,7 @@ TIER_LADDER = 0x100   # @92 high half (model_tier.h MODEL_TIER_LADDER): a Halo L
 # Props (scenery, machines / doors, controls, light fixtures, placeholders, sound scenery; user ruling 2026-10-21): Halo's own meshes, never
 # machine decimated. halo-64's rule (near at DEFAULT_BUDGET 800, far at FAR_SHARE of it) cut the single geometry that 137 of 162 props in the
 # five built maps have to 25% of its triangles (the a10 oxy tank, 335 -> 90 triangles, came out as floating shards); OpenCE draws such a model whole at
-# every size until its detail_cutoff_pixels cull (models/models.c:991, :1046-1051). Near = the best geometry, far = Halo's lowest slot, both whole
+# every size until its detail_cutoff_pixels cull (models/models.c:999, :1046-1051). Near = the best geometry, far = Halo's lowest slot, both whole
 # (the same geometry is stored once). Dreamcast exception, PROP_MAX_TRIANGLES: a prop whose near mesh passes it must carry a hand cut from
 # import/3d (tools/assets/blender_decimate_prop.py, each signed off against the real mesh in Blender) or the build stops. The cut ones (the user's
 # list 2026-10-21, measured fps destroyers): scenery lifepod_crashed (a30, 6954 -> 3974, sealed), holo control room display (b30, 2720 -> 852, a 5628
@@ -294,7 +294,7 @@ BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (mai
 # tier: models.pak the Performance one (near = the low cut), models_b.pak Balanced (the medium cut), models_f.pak Fidelity and Xtreme (the high
 # cut; never super high). The far mesh is the same in all three: Halo's lowest geometry, with its own hand cut when import/3d has one (OVERRIDE).
 # No tier table: the runtime (level.c model_row) loads the one blob of the level's tier, so only one is in RAM. A character without the cuts
-# keeps today's bytes. Dreamcast departure from OpenCE models.c:1046-1050 (every slot by detail_cutoff_pixels, every frame): docs/PROP_REDUCTIONS.md
+# keeps today's bytes. Dreamcast departure from OpenCE models.c:1059-1063 (every slot by detail_cutoff_pixels, every frame): docs/PROP_REDUCTIONS.md
 # "Character cuts".
 CHARACTER_TIERS = (("performance", "low"), ("balanced", "medium"), ("fidelity", "high"))
 CHARACTER_TIER_PAKS = {"balanced": "models_b.pak", "fidelity": "models_f.pak"}
@@ -309,7 +309,7 @@ ARENA_ORGANIC = ("scenery\\shrubs\\", "scenery\\rocks\\", "scenery\\bushes\\", "
                  "levels\\c40\\scenery\\c40_snowbush", "levels\\c40\\scenery\\c40_snow")   # plants are NOT here: their far tier is the 4 triangle cross-quad (xfar.py), never a 40 triangle mesh (her 2026-10-29)
 # PLANT_CUT (her order 2026-10-29, "c10 plants far too many polygons"; Halo: DCE DEPARTURE on looks only, SH4 vertex cost; docs/PERF_NOTES.md "Plant cut"): Halo gives these plants ONE LOD
 # (near == far, 280-616 triangles x 135-421 placements), so models.pak stores a machine cut (UV-preserving quadric, the better of uv_cut / decimate_to by uv_stretch) as the near version and
-# FAR_SHARE of it as the far one. OpenCE draws the whole mesh (models.c:1046-1051). False: Halo's mesh whole as before. The cut keeps the shader and UVs; alpha leaf cards can still thin, so
+# FAR_SHARE of it as the far one. OpenCE draws the whole mesh (models.c:1059-1064). False: Halo's mesh whole as before. The cut keeps the shader and UVs; alpha leaf cards can still thin, so
 # the preview in models.json "plant_cut" (uv_stretch_max) is the check before a boot.
 # 343 Guilty Spark "512 VQ and FULL FIDELITY like in the ONI DATABASE" (her ask 2026-10-29): the viewer's cube-map reflection on his monitor shader in
 # the game too (the pass the viewer and the vehicles get: env_reflect.vehicle_env_source, VEHICLE_ENV_SPEC). In gameplay and cutscenes it follows
@@ -377,7 +377,7 @@ LOW_TIER_UNCUT = True
 CHAR_TIER_SLOT = None   # convert(): the Halo slot of the character tier being stored (convert_tiers), None: the budget rules
 # Character near floor (user rulings 2026-10-22: "Far is way too scary for LOD low... never show that up close"; docs/PERF_NOTES.md "Character near
 # floor"): every non-hero biped model (BIPED_MODELS, not HALO_LODS) whose OpenCE super-low cutoff is above 0 carries a far head in its tier table
-# (model_tier.h: one geometry word per permutation, all -1, so no tier geometry): far_pixels = detail_cutoff_pixels[1] (OpenCE models.c:1046-1050
+# (model_tier.h: one geometry word per permutation, all -1, so no tier geometry): far_pixels = detail_cutoff_pixels[1] (OpenCE models.c:1059-1063
 # draws super low, index 0, only below it; halotags names that field "high detail cutoff", the opposite order) and the biped's bounding radius
 # (render_frustum_sphere_diameter_in_pixels measures the bounding sphere). level.c draw_models then draws the near mesh above that projected
 # diameter whatever the port's card, budget and character LOD rules say (character_floor). A model whose cutoff is 0 (one geometry in every
@@ -635,14 +635,14 @@ COUNTDOWN_LIMIT = 255   # numeric limit byte of a countdown display shader (src/
 
 
 def numeric_flags(sh):
-    """Chicago shader with the numeric bit (rasterizer_xbox_transparent_geometry.c:2453, a weapon's ammo and compass digits):
+    """Chicago shader with the numeric bit (rasterizer_xbox_transparent_geometry.c:2459, a weapon's ammo and compass digits):
     flags bit 1 and the numeric counter limit in bits 8..15; the digit position is the shader permutation. 0 for any other shader."""
     if not sh or not getattr(sh, "tag", None) or getattr(sh, "cls", None) != "schi":
         return 0
     n = sh.tag.node
     if not (n["shader transparent chicago flags"] & 128) or not n["maps"]:
         return 0
-    if n["extra flags"] & 2:   # the numeric countdown timer bit (rasterizer_xbox_transparent_geometry.c:2467): the digit comes from the timer, not an animation value (src/level.c numeric_entry)
+    if n["extra flags"] & 2:   # the numeric countdown timer bit (rasterizer_xbox_transparent_geometry.c:2473): the digit comes from the timer, not an animation value (src/level.c numeric_entry)
         return 2 | (COUNTDOWN_LIMIT << 8)
     return 2 | ((int(n["numeric counter limit"]) & 255) << 8)
 
@@ -1318,7 +1318,7 @@ def convert(m, tag, only_low=False):
         far_pixels = float(tag.node[f"{SLOT_NAMES[len(SLOT_NAMES) - 1 - k]} detail cutoff"] or 0.0)
         radius = next((float(t.node["bounding radius"]) for t in m.tags   # the object (biped, vehicle) drawn with this model
                        if t.cls in ("bipd", "vehi") and t.node["model"] and t.node["model"].tag.index == tag.index), 0.0)
-        # OpenCE models.c:1046-1050 walks every slot by its own cutoff; the runtime takes that ladder for the cinematic Chief (model_tier_cinematic)
+        # OpenCE models.c:1059-1063 walks every slot by its own cutoff; the runtime takes that ladder for the cinematic Chief (model_tier_cinematic)
         ladder = [float(tag.node[f"{SLOT_NAMES[len(SLOT_NAMES) - 1 - SLOT_NAMES.index(slot)]} detail cutoff"] or 0.0) for slot in halo_lods[2]]
         tier_words = len(TIER_NAMES)
         sec["tier"] = struct.pack("<5f", far_pixels, radius, *ladder) + b"".join(
@@ -1500,7 +1500,7 @@ def character_tiered(tag):
 
 
 def opence_low_slot(tag):
-    """The lowest slot above super low that OpenCE ever draws for `tag` (models.c:1046-1050 stops at the highest index whose
+    """The lowest slot above super low that OpenCE ever draws for `tag` (models.c:1059-1063 stops at the highest index whose
     detail_cutoff_pixels is 0, at the smallest sizes): Halo's low for the marines, Elites, Grunts, Jackals; the Flood combat forms' medium (their
     low cutoff is 0, so OpenCE never goes below medium). halotags names the cutoffs in the opposite order (index k = field SLOT_NAMES[4 - k])."""
     zero = [k for k in range(1, len(SLOT_NAMES)) if not float(tag.node[f"{SLOT_NAMES[len(SLOT_NAMES) - 1 - k]} detail cutoff"] or 0.0)]

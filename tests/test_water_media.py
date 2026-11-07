@@ -74,7 +74,7 @@ class WaterTest(unittest.TestCase):
 
 
     def test_media_crossing(self):
-        """collisions.c:582-640: the plane shifted by the fog's plane distance, the normal facing the start, water from below."""
+        """collisions.c:583-641: the plane shifted by the fog's plane distance, the normal facing the start, water from below."""
         blob = ew.pack([SEA], [(1, 0.0)])
         out = self.run_lines(blob, ["M -32768 0 0 20 0 0 5",      # down through z = 12.5 at t 0.5
                                     "M -32768 0 0 5 0 0 20",      # up through it: the normal faces the start (down)
@@ -90,7 +90,7 @@ class WaterTest(unittest.TestCase):
         self.assertEqual(self.run_lines(shifted, ["M -32768 0 0 5 0 0 0"])[1], "0.4800 0 0 1 28")
 
     def test_plane_without_material_is_no_media(self):
-        blob = ew.pack([(0.0, 0.0, 1.0, 12.5, 0, -1)], [(1, 0.0)])   # a10's planar smoke has none (collisions.c:357)
+        blob = ew.pack([(0.0, 0.0, 1.0, 12.5, 0, -1)], [(1, 0.0)])   # a10's planar smoke has none (collisions.c:358)
         self.assertEqual(self.run_lines(blob, ["M -32768 0 0 20 0 0 5", "U -32768 0 0 5"])[1:], ["0", "1"])
 
     def test_pretest_never_hides_a_crossing(self):

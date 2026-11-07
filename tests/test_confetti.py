@@ -60,7 +60,7 @@ class ConfettiHook(unittest.TestCase):
         self.assertEqual(1, LEVEL.count("confetti_party(dead)"))
         self.assertNotIn("firefight_mode", cond)   # the campaign-only rule lives in ONE gate (skull_party_on), not per skull
         self.assertNotIn("mp_mode", cond)
-        self.assertNotIn("death_part==GP_PART_HEAD", cond)   # the headshot rule is OpenCE's killed-instantly bit (damage.c:1229-1252), not the part alone
+        self.assertNotIn("death_part==GP_PART_HEAD", cond)   # the headshot rule is OpenCE's killed-instantly bit (damage.c:1238-1268), not the part alone
         self.assertRegex(LEVEL, r"if\(dead\) actor_death_start\(dead_slot,dead,&drop_delay\);\n[^\n]*\n\s+if\(dead && skull_party")   # after the body is in the pool
 
     def test_party_plays_the_fanfare_and_never_counts(self):

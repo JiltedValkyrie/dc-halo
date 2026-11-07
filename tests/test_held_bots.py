@@ -1,5 +1,5 @@
 """Held weapons piece a: the OUTPOST / FIREFIGHT bots (the Chief's rig, placement_t.bot) hold their weapon at the class hand marker like every other armed body
-(OpenCE units.c:7639 unit_ready_desired_weapon -> objects.c:3969 object_attach_to_marker), and the muzzle of it starts their shots. Source pins: a boot cannot run on the host."""
+(OpenCE units.c:7675 unit_ready_desired_weapon -> objects.c:4126 object_attach_to_marker), and the muzzle of it starts their shots. Source pins: a boot cannot run on the host."""
 import re
 import unittest
 from pathlib import Path
@@ -41,7 +41,7 @@ class BotHeldWeapon(unittest.TestCase):
         self.assertIn("Halo: DCE DEPARTURE / Dreamcast port fallback", body)
         self.assertIn("outpost_bodies.py", body)
         self.assertIn("&models[player_body] != m", body)
-        self.assertIn("units.c:7639", body)
+        self.assertIn("units.c:7675", body)
         self.assertIn("the Chief rig's marker is used", body)
 
     def test_the_third_person_player_holds_his_weapon(self):

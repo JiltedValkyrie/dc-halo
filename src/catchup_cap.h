@@ -1,4 +1,4 @@
-/* F-FRAMETIME-CATCHUP: the adaptive catch-up cap (Lead call 2026-11-06, option a). DEPARTURE from OpenCE game_time.c:379-440 (every owed tick runs, up to 7 a frame on a local game, no time dilation):
+/* F-FRAMETIME-CATCHUP: the adaptive catch-up cap (Lead call 2026-11-06, option a). DEPARTURE from OpenCE game_time.c:393-454 (every owed tick runs, up to 7 a frame on a local game, no time dilation):
  * a frame that owes n ticks costs F = R + n*C (R render, C one tick), so on a console already below ~12 fps each extra tick makes the frame that pays for it longer. The port caps the
  * ticks a frame may run (gameplay.h GP_MAX_STEPS: campaign 2, MP 6) and drops the rest; this lowers that cap to half (campaign 1, MP 3) only while the frames are sustained-slow:
  *   enter  every frame of the last CATCHUP_HOLD_US (1 s) took more than CATCHUP_ENTER_US (100 ms, under 10 fps); one frame at or under it starts the second again;

@@ -17,7 +17,7 @@ Host x86-64 only, no behaviour change, src/ untouched. Map note: Truth & Reconci
 | coll_trace | harness main, ai_trace_cb | 26,963 | 14 ms | 0.5 us |
 | coll_point_leaf | floor_pos, cluster_of | 693,923 | 31 ms (3 %) | 0.05 us |
 
-Probes are 3 % of the mover calls but 35 % of the mover time (a probe costs about 17 steps). The walk step is OpenCE's collision_move_pill every tick (bipeds.c:3546-3551, no OpenCE-equivalent sleep for a living biped), so it cannot be skipped exactly.
+Probes are 3 % of the mover calls but 35 % of the mover time (a probe costs about 17 steps). The walk step is OpenCE's collision_move_pill every tick (bipeds.c:3536-3541, no OpenCE-equivalent sleep for a living biped), so it cannot be skipped exactly.
 
 ## Repeat rates (is a cache exact and useful?)
 

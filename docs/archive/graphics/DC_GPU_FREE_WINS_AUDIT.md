@@ -17,7 +17,7 @@ Labels: **[R]** restores a real Xbox/OpenCE feature. **[I]** invented art. **[O]
    - (e) Measure and right-size the TA buffers (up to about 1 MiB more texture pool at 640x480), then spend the pool on cutscene hero textures.
 5. Corrections to the earlier audit:
    - `docs/archive/graphics/DC_VISUAL_WINS_PLAN.md:17,72-76` says a multiply cannot brighten. It can: `level.c:745-761` and `:8233-8236` already ship DESTCOLOR/DESTCOLOR (2ab).
-   - `GP_MAX_STEPS=2` is not a Dreamcast departure. OpenCE clamps frame dt to 1/15 s (`main.c:2697-2704`), which gives at most 2 ticks. The real departure is the port's 0.1 s dt clamp (`level.c:14832`).
+   - `GP_MAX_STEPS=2` is not a Dreamcast departure. OpenCE clamps frame dt to 1/15 s (`main.c:2752-2759`), which gives at most 2 ticks. The real departure is the port's 0.1 s dt clamp (`level.c:14832`).
 6. Several round-1 claims did not survive checking: "truncation darkens every texture", "no re-transform on a second TR pass" (false across lists), "depth test replaces the Xbox flare occlusion query", "PVR vertical filter helps progressive output".
 7. The texel-expansion rule is unverified. Whether the PVR expands 565/4444 by bit replication or zero fill is not in KOS. A boot ramp-texture test settles it. It does not change the ranking of the encoder fixes.
 
@@ -105,7 +105,7 @@ Every option that changes player-visible video behaviour must update `README.md`
 - **Cost:** 0 runtime. **SH4ZAM:** not applicable. **Effort:** S. **Win:** 1 to 2.
 
 ### R1. HUD/menu text: texel-exact  [R]
-- **What:** `hud.c:69-70` maps 15 texels over a 16 px quad (19 over 20), offset 0.5 in, with a BILINEAR header. OpenCE blits glyphs 1:1 (`text/draw_string.c:518-597`).
+- **What:** `hud.c:69-70` maps 15 texels over a 16 px quad (19 over 20), offset 0.5 in, with a BILINEAR header. OpenCE blits glyphs 1:1 (`text/draw_string.c:519-598`).
 - **Fix:** On the exact path (k=1, aspect=1, hud_scale=1), snap the quad origin to integers, use NEAREST, and bias UVs by +0.25 texel (not edge-exact; this survives either pixel-centre convention). Under AA 2X the quad is 2x wide, so NEAREST is exact too.
 - **Scope:** Only the small font and resident pause menu (k=1 via 2/3 x SIZE_BOOST) benefit now. Pickup messages need `MESSAGE_SCALE` 0.7 to 2/3 (`hud_game.c:23`). Also review `level.c:11043` (0.7), `:11044` (0.6) and the right-justified chapter title (`hud_game.c:971-973`). Title/main menu text is CPU-composited and unaffected.
 - **Keep BILINEAR** for widescreen and 320x240.
@@ -194,7 +194,7 @@ Every option that changes player-visible video behaviour must update `README.md`
 Derived from KOS source, not measured. A render starts only after the previous frame has flipped, and the flip happens only in the vblank handler (`pvr_irq.c:78-136`). Frames therefore show for n or n+1 vblanks while sim time advances by wall-clock T. Boot B frames were 30 to 110 ms, so the wobble is likely in nearly every scene. With the double-buffered TA the CPU is mostly back-pressured at vblank multiples; the wobble is purest when CPU-bound with FP_WAIT near 0. Boot F shows wait 0.0.
 
 - **PACE-1, vblank-quantised dt (opt-in VIDEO option "FRAME PACING"):**
-  - OpenCE precedent: `main.c:2472-2800` (dt = vblank index delta x 1/60, adaptive interval, wait loop with 1 s stuck watchdog).
+  - OpenCE precedent: `main.c:2522-2855` (dt = vblank index delta x 1/60, adaptive interval, wait loop with 1 s stuck watchdog).
   - Two variants to A/B:
     - (a) Lock. Wait on a vblank count, reset state on every `pvr_init` (it zeroes `vbl_count`, `pvr_init_shutdown.c:90`). Calibrate the period after every `vid_set_mode` (PAL is 20 ms). Do not use `vid_waitvbl` (busy-spins). Prefer a semaphore from a registered vblank handler; whether handlers survive `vid_set_mode` is unverified. Costs about half a vblank of idle per frame (T=40 ms: 25 to 20 fps, but even).
     - (b) Predicted flip. dt = predicted flip vblank of this frame minus the last, with no waiting and no fps loss. Uncorrect when G/T jump. Not OpenCE.
@@ -212,7 +212,7 @@ Derived from KOS source, not measured. A render starts only after the previous f
   - Do NOT add fields to `vehicle_t` (checkpoint cap 12288 B, `vehicle.h:19`). No quaternions (gcc ICE history, `docs/archive/feature/VEHICLES.md:132`).
   - Exclude held-pose and path-driven vehicles. Keep sim consumers (guns, runover) on the sim pose.
 - **PACE-4, continuous texanim clock:** `texanim_t = texanim_ms*0.001f`. Touches only texanim-record surfaces (BSP water/ripple records, gsky cloud parts, object shaders). Surf and cloud drift already use continuous `fx_time`. Win 1.
-- **PACE-6, 1/15 s dt clamp:** Faithful (`main.c:2697-2704`), but a felt change: below 15 fps look and walk speed drop to 67% of real time. Many consumers read the wall clock (`level.c:6319, 8680, 9359, 10091` …), so it is not one policy. After clamping, `dropped_ticks` goes to 0, so add a separate wall-frame counter. Needs a user ruling. Win 1.
+- **PACE-6, 1/15 s dt clamp:** Faithful (`main.c:2752-2759`), but a felt change: below 15 fps look and walk speed drop to 67% of real time. Many consumers read the wall clock (`level.c:6319, 8680, 9359, 10091` …), so it is not one policy. After clamping, `dropped_ticks` goes to 0, so add a separate wall-frame counter. Needs a user ruling. Win 1.
 - **PACE-7, governor:** Drop (see rejections), except possibly feeding the existing `lod_pressure`/`actor_tris_low` latches from CPU frame time. Only if the PACE-2 histogram shows many frames within 3 ms above a boundary.
 - **Fix the notes:** `gameplay.h:26-31` and `PERF_NOTES.md:607-609` call `GP_MAX_STEPS=2` a Dreamcast departure. It is OpenCE-equivalent.
 - **Order:** PACE-2, then PACE-5 (S) and PACE-3 (M), then PACE-1 A/B, then PACE-4.
@@ -238,7 +238,7 @@ Derived from KOS source, not measured. A render starts only after the previous f
 - **Effort:** M. **Win:** 3 in cutscenes, 2 in gameplay.
 
 ### D1. Draw the map's pre-placed decals (DECALS-BSP)  [R]
-- **What:** The sbsp ships runtime decals (position, type, yaw, pitch). Census (halotags): a10 532 BSP rows across 9 BSPs (max 55 per cluster; x10hangar 59 in 2 clusters), including 171 scratches, about 94+72+45 blood, 57 grenade burns, about 40 signs. None are exported or drawn. OpenCE: `structure_runtime_decals.c:141-230`, `decals.c` (2048 max), drawn in `render.c:349-408`.
+- **What:** The sbsp ships runtime decals (position, type, yaw, pitch). Census (halotags): a10 532 BSP rows across 9 BSPs (max 55 per cluster; x10hangar 59 in 2 clusters), including 171 scratches, about 94+72+45 blood, 57 grenade burns, about 40 signs. None are exported or drawn. OpenCE: `structure_runtime_decals.c:141-230`, `decals.c` (2048 max), drawn in `render.c:353-412`.
 - **Player sees:** Blood trails, grenade char marks, airlock/cryo floor signs and hazard marks in the PoA.
 - **Scope:** Keep blood (0.15 to 0.5 wu), burns (1.0 to 1.25 wu) and the 0.5 wu floor signs. Cull everything under about 4 px radius (scratches, small splats, 0.05 wu labels). c10/d20/b40 are not playable yet, so don't sell the Flood gore.
 - **Mechanics:**
@@ -256,7 +256,7 @@ Derived from KOS source, not measured. A render starts only after the previous f
 - **Effort:** M. **Win:** 3.
 
 ### L1. Lens flares, phase 1  [R + adaptation]
-Merges L2, T3, LENS-GLOW and UI7. OpenCE draws flares with Z OFF (`rasterizer_lights.c:934`, `rasterizer_xbox_widgets.c` ZENABLE from flags). Visibility is one occlusion fraction from a test disc offset toward the viewer (`:842-907`), smoothed per 30 Hz tick: up 25% when the gap is 4 or more, down 50% (`:645-712`). Reflections sit at the same view depth at `corona_position + offset*corona_axis`, `corona_axis = 2*(forward*depth - eye_to_corona)` (`:964-980, 1157-1163`). The draw function is `:923-1225`; the earlier "occlusion curve not recovered" note was wrong.
+Merges L2, T3, LENS-GLOW and UI7. OpenCE draws flares with Z OFF (`rasterizer_lights.c:939`, `rasterizer_xbox_widgets.c` ZENABLE from flags). Visibility is one occlusion fraction from a test disc offset toward the viewer (`:842-907`), smoothed per 30 Hz tick: up 25% when the gap is 4 or more, down 50% (`:645-712`). Reflections sit at the same view depth at `corona_position + offset*corona_axis`, `corona_axis = 2*(forward*depth - eye_to_corona)` (`:964-980, 1157-1163`). The draw function is `:923-1225`; the earlier "occlusion curve not recovered" note was wrong.
 - **Port adaptation (label it):** The PVR has no occlusion query. Use one CPU sight ray per flare (`world_trace_sight`, `level.c:11778`; cost never measured) to a point pulled toward the camera by the occlusion radius, smoothed with OpenCE's law. Multiply the scalar into brightness. Draw ghost reflections with `PVR_DEPTHCMP_ALWAYS`, since per-pixel GEQUAL cuts ghosts while the lamp is visible. The corona may optionally use GEQUAL, pulled forward by the radius (the sun uses `SUN_GLOW_DEPTH`, `level.c:10951`).
 - **Phase 1:** The a10/x10 alert-light flare is the documented gap (`docs/archive/campaign/CAMPAIGN_PRESENTATION.md:1216-1222`). It needs the moving marker's per-frame pose. The port computes light poses once at bind (`level.c:6229-6283`), and machines are skipped by idle loops (`level.c:5129`); whether the node spins in the port is unverified. Then add the lens table and static flares (locklights, beacons).
 - **Later:** BSP shader flares. Markers are heavily clustered (a10a/f 220 in one cluster, x10hangar 2590 in one), so precull per cluster and cap about 8 with hysteresis (V3 in `docs/archive/graphics/DC_VISUAL_WINS_PLAN.md:79-83` caps at 8).
@@ -322,7 +322,7 @@ Merges LQ4 and LQ7. Replace the constant `water_sky` (`level.c:2332-2339`) with 
 - **Key finding:** `dyn_lights_on` (`level.c:6328`, set when ANY light is in the frame) disables the BSP lazy-colour fast path (`xf_argb_exact`) for EVERY visible lit chunk (`level.c:2304`; `PERF_NOTES.md:1804-1808`). Any transient light turns the whole visible BSP onto the slow float path for its duration.
 - **Step 1 (S, [C]):** Run the existing sphere-vs-box reach test (`level.c:2520-2528`) before `xform_chunk` so unreached chunks keep the fast path.
 - **Step 2 (M, [R]):** Transient lights for explosions only.
-  - OpenCE: `effects.c:1763-1778` `light_new_unattached`; duration is in game ticks (`object_lights.c:992-1001`); intensity `(1 - falloff(t/duration)) * scale` (`:1076-1080`).
+  - OpenCE: `effects.c:1763-1778` `light_new_unattached`; duration is in game ticks (`object_lights.c:994-1003`); intensity `(1 - falloff(t/duration)) * scale` (`:1076-1080`).
   - Needs an exporter table (colour, radius, falloff, duration) and a transient pool.
   - Bypass the `dyn_set.light_count==0` early-out (`level.c:6299`) and the `dyn_frame.count>0` gate.
   - Safe object sentinel (`dynlight.c:337` indexes `placement[object]` when DONT_LIGHT_OWN is set).
@@ -401,9 +401,9 @@ Merges LQ4 and LQ7. Replace the constant `water_sky` (`level.c:2332-2339`) with 
   - Needs the near mesh (cards get no flare). The killing shot gives no flare, as in OpenCE.
   - Drive intensity with `objfunc_compute` from `current_shield_damage`; the 3D noise needs a slice extractor.
   - **Effort:** M–L. **Win:** 3.
-- **Camouflage (CAMO-ACTIVE / T4):** a50 only. Step 1 (S, [R]): wire `shadow_intensity`'s camo arg (`level.c:8959` passes 0.0f; OpenCE `render_objects.c:787-789`). Step 2 (M–L, [I]): a ghost via `draw_fade`.
-  - Needs: a flat tint (matg tint recovered in `rasterizer_xbox_active_camouflage.c:477-900`), `force_mesh` (cards are opaque), held weapon alpha, matcap suppressed, and a camo ramp (+1/120 per tick, `units.c:5621-5680`) with a damage dip.
-  - The aim-assist gate (`aim_assist.c:423`) needs the user's word.
+- **Camouflage (CAMO-ACTIVE / T4):** a50 only. Step 1 (S, [R]): wire `shadow_intensity`'s camo arg (`level.c:8959` passes 0.0f; OpenCE `render_objects.c:815-817`). Step 2 (M–L, [I]): a ghost via `draw_fade`.
+  - Needs: a flat tint (matg tint recovered in `rasterizer_xbox_active_camouflage.c:477-900`), `force_mesh` (cards are opaque), held weapon alpha, matcap suppressed, and a camo ramp (+1/120 per tick, `units.c:5657-5716`) with a damage dip.
+  - The aim-assist gate (`aim_assist.c:426`) needs the user's word.
   - **Win:** 2.
 - **Hit flash from `jpt!` (HIT-FLASH):** Fade is `transition_function(fade, zero_scale_factor*time_left/duration)` (`player_effects.c:792-794`). Late curves start dim: very late 0.6 starts at 0.13.
   - Needs `weapons.bin` v7 or a side table, a priority/timer state and a new ONE/INVSRCALPHA header (alpha-0 tags can reuse the additive header).

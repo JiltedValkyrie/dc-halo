@@ -1,6 +1,6 @@
 """Hero detail tiers. The Chief (convert_models.py HALO_LODS, user ruling 2026-10-21): Halo's own levels of detail, never decimated: Performance low
-(lod0), far super low (lod1), Balanced medium, Fidelity high, Xtreme super high, the far switch OpenCE's cutoff (models.c:1046-1051). The first person
-hands (HERO_TIERS, user ruling 2026-10-20): Balanced and Fidelity (the whole Xbox source, first_person_weapons.c:583-596) next to the Performance lod0.
+(lod0), far super low (lod1), Balanced medium, Fidelity high, Xtreme super high, the far switch OpenCE's cutoff (models.c:1059-1064). The first person
+hands (HERO_TIERS, user ruling 2026-10-20): Balanced and Fidelity (the whole Xbox source, first_person_weapons.c:601-614) next to the Performance lod0.
 src/model_tier.h picks one by OBJECT DETAIL (compiled and run on the host), level.c draw_regions / draw_models apply it."""
 import os
 import shutil
@@ -46,7 +46,7 @@ class RuleTests(unittest.TestCase):
         self.assertIn("static inline int cinematic_johnson_high", LEVEL)
         self.assertIn("(cinema_mode && pl->movie_star) || johnson_high", body)
         self.assertIn("const int halo_lod_far = lod_far && !char_floor;", body)   # characters: the near floor (test_character_floor)
-        # OpenCE render_objects.c:454-469: a cinematic movie star never switches (the argument of both calls above, `cinema_mode && pl->movie_star`)
+        # OpenCE render_objects.c:456-471: a cinematic movie star never switches (the argument of both calls above, `cinema_mode && pl->movie_star`)
         self.assertIn("mode = lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;", body)
         # the cinematic Chief (user ruling 2026-10-21): OpenCE's movie star / ladder pick; gameplay and every other model OBJECT DETAIL
         self.assertIn("const unsigned tier = camera_in_hull ? MODEL_TIER_XTREME : johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : cinema_mode && m->chief", body)   # CUTSCENE DETAIL (cine_tier), not OBJECT DETAIL, picks the cutscene Chief (commit e0f5888)

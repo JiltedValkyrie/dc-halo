@@ -30,7 +30,7 @@ static int fly(ffs_t *s, float pos[3], int kind, const float goal[3], const floa
 
 int main(void) {
     const float centre[2] = { 0.0f, 0.0f };
-    /* the flight model: the velocity steps by at most the bipd acceleration a tick and tops out at max velocity (bipeds.c:3866-3903, :2390-2420) */
+    /* the flight model: the velocity steps by at most the bipd acceleration a tick and tops out at max velocity (bipeds.c:3856-3893, :2390-2420) */
     {
         ffs_t s; ffs_init(&s, 1u, 0);
         s.alt = 0.0f;

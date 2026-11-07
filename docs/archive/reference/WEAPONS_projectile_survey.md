@@ -43,7 +43,7 @@ I did not edit or build anything. All tag values below come from `halotags.load_
 **`items/weapons.c`**
 - **`projectile_distribute` :2321:** quirk: with an odd count, index 1 also gets offset 0. No player weapon uses a fan distribution, so this is irrelevant here.
 - **`trigger_create_projectiles` :2373**
-  - Player shots get `first_person_weapon_offset` (:2460) and a target from `player_aim_projectile` (game/aim_assist.c:542). In the port that is `aim_cur.actor`, used as the homing target. Actors take their target and error from `actor_aim_projectile` (:2480).
+  - Player shots get `first_person_weapon_offset` (:2460) and a target from `player_aim_projectile` (game/aim_assist.c:550). In the port that is `aim_cur.actor`, used as the homing target. Actors take their target and error from `actor_aim_projectile` (:2480).
   - **Error (:2531):** `lerp(error_lo, error_hi, trigger->error)` (or the analog primary trigger), then `random_vector_in_cone(inner, error)`. This is skipped when the trigger has use-error-when-unzoomed **and** the weapon is zoomed (:2540). The sniper trigger flags 1032 include bit10, so a zoomed sniper shot has no error.
   - Projectiles-per-shot loop at :2514. Tracer every `rounds_between_tracers` (:2525).
   - Quirk: :2521 always spawns the primary trigger's projectile.
@@ -56,7 +56,7 @@ I did not edit or build anything. All tag values below come from `halotags.load_
   - **Scale (:2565):** `scale = clamp(1 − (d − falloff) / (cutoff − falloff))`. Damage is applied only if scale > 0.
 - **Damage amount (:1471-1478):** `((1 − s)·damage_min + rand(lo, hi)·s) · multiplier`. Area damage is triggered from effects.c:1759.
 
-**Grenade throw (units.c:11870-11920):** velocity is `aim · unit.grenade_velocity / 30`. The cyborg value is **10 wu/s** (elite 15, grunt 10). The origin is the camera plus matg `grenade_origin` (0, 0.05, 0) along forward, up and left. A premature throw scales the power.
+**Grenade throw (units.c:11917-11967):** velocity is `aim · unit.grenade_velocity / 30`. The cyborg value is **10 wu/s** (elite 15, grunt 10). The origin is the camera plus matg `grenade_origin` (0, 0.05, 0) along forward, up and left. A premature throw scales the power.
 
 ## 2. Real tag values
 
@@ -149,7 +149,7 @@ typedef struct {
 - **Definitions:** `gameplay_set_projectile_defs(const wpn_projectile_def_t*, const wpn_response_t*, n)` (`gameplay.c` stays independent of `weapon.c` data).
 - **Trace callback:** add `float (*trace_n)(void*, a, b, radius, float n[3])`; in `level.c`, `world_trace_n` returns the normal of whichever of coll/devices hit first.
 - **Spawn:** `gameplay_fire_projectile(g, def, origin, dir, owner(-1 player | slot), target)`. It is used by:
-  - `level.c` after `weapon_update` when the shot is not hitscan (`level.c:4494` today handles only hitscan). Apply the error cone and loop over `projectiles_per_shot` as at `weapons.c:2514-2556`.
+  - `level.c` after `weapon_update` when the shot is not hitscan (`level.c:4494` today handles only hitscan). Apply the error cone and loop over `projectiles_per_shot` as at `weapons.c:2571-2613`.
   - `attack()` at `gameplay.c:378`, for actors whose trigger is not hitscan. Spawn with the cone in place of the accuracy roll; the target is -1 for the player or the actor slot.
   - `gameplay_throw_grenade(g, type, eye, dir)`, using the matg def and 10 wu/s.
 

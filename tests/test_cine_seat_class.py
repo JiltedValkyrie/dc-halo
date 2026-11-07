@@ -1,4 +1,4 @@
-"""F33 c10 x50 riders: a seated cast unit idles on its seat's weapon class idle BY INDEX (tools/assets/build_cinematics.py seat_class_idle; OpenCE units.c:3118-3127
+"""F33 c10 x50 riders: a seated cast unit idles on its seat's weapon class idle BY INDEX (tools/assets/build_cinematics.py seat_class_idle; OpenCE units.c:3130-3139
 unit_enter_seat -> :8151 unit_set_or_test_seat_and_weapon_label), not on a name built from the seat label. c10's marine graph points the P-riderRB / LB / RM rifle
 class at "P-riderLM rifle idle"; the old name rule found nothing there and the three riders stood on their seats. Needs HALO_XISO (skips without it)."""
 from pathlib import Path

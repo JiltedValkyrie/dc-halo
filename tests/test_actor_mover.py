@@ -127,7 +127,7 @@ class WorldTests(unittest.TestCase):
         self.assertLess(float(ramp.group(2)), 0.999)        # the old xy test refused this walk
 
     def test_the_max_fall_velocity_is_the_tag_value_of_every_map(self):
-        # AMOVE_MAX_FALL_VELOCITY = matg falling damage "maximum falling velocity" (runtime_maximum_falling_velocity, bipeds.c:840), the same 16.5 wu maximum falling distance in all 10 maps
+        # AMOVE_MAX_FALL_VELOCITY = matg falling damage "maximum falling velocity" (runtime_maximum_falling_velocity, bipeds.c:841), the same 16.5 wu maximum falling distance in all 10 maps
         import convert_collision as cc
         import halotags as ht
         header = (ROOT / "src/actor_mover.h").read_text(encoding="utf-8")
@@ -309,7 +309,7 @@ class LevelGlueTests(unittest.TestCase):
         self.assertRegex(LEVEL, r"gameplay_update\(&gameplay,dt,feet,&combat_world\)\);\n(?:[ \t]+[^\n]*\n)*?[ \t]+PROFILE_JOB\(FP_AI, carrier_burst_flush\(\)\);[^\n]*\n[ \t]+PHYS_JOB\(PS_SETTLE, actor_settle\(\)\);")   # PHYS_JOB: PROFILE_JOB(FP_PHYSICS, ...) with the PHYSDIAG part (src/phys_split.h)
 
     def test_actors_that_pass_the_maximum_falling_velocity_are_killed_after_the_update(self):
-        # bipeds.c:837-850 biped_falling_damage's maximum_distance_damage branch; run from actor_settle (after gameplay_update), never inside the actor loop
+        # bipeds.c:838-851 biped_falling_damage's maximum_distance_damage branch; run from actor_settle (after gameplay_update), never inside the actor loop
         kills = LEVEL[LEVEL.index("static void actor_fall_kills(void) {"):]
         kills = kills[:kills.index("\n}\n")]
         self.assertIn("amove_fell((unsigned)i)", kills)
@@ -558,20 +558,20 @@ class HeapReserveTests(unittest.TestCase):
 
 
 class StandUpTests(unittest.TestCase):
-    """K2-C3: the crouch's stand-up gate is OpenCE's own cannot-stand test (bipeds.c:3044), the exact standing pill, not a ring sampled sphere trace."""
+    """K2-C3: the crouch's stand-up gate is OpenCE's own cannot-stand test (bipeds.c:3022), the exact standing pill, not a ring sampled sphere trace."""
 
     def test_level_asks_the_mover_and_keeps_the_trace_only_for_the_fallback(self):
         start = LEVEL.index("int want_crouch=crouch_latched;")
         block = LEVEL[start:LEVEL.index("gameplay.player.crouched=player_head<COLL_HEAD;", start)]
         self.assertIn("amove_player_cannot_stand(base)", block)
-        self.assertIn("want_crouch=1", block)                                # bipeds.c:4038 animation->crouching = TRUE: the blend turns back down
+        self.assertIn("want_crouch=1", block)                                # bipeds.c:4028 animation->crouching = TRUE: the blend turns back down
         self.assertIn("if(desired>player_head && !amove_on())", block)       # the sphere trace is the fallback mover's gate only
         self.assertLess(block.index("amove_player_cannot_stand"), block.index("float target="))
 
     def test_bipmove_runs_the_same_function_for_the_out_flag(self):
         text = (ROOT / "src/bipmove.c").read_text(encoding="utf-8").replace("\r\n", "\n")
         self.assertIn("if (bipmove_cannot_stand(b, p->new_position, p->standing_height, p->collision_radius))", text)
-        self.assertEqual(text.count("features_test_vector(&f, base, standing, &hit)"), 1)   # one implementation of bipeds.c:3052-3087
+        self.assertEqual(text.count("features_test_vector(&f, base, standing, &hit)"), 1)   # one implementation of bipeds.c:3030-3065
 
 
 if __name__ == "__main__":

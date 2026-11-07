@@ -3,7 +3,7 @@
 For: Junior (pure logic `src/mp_oddball.h` + host tests), Senior (ball object, wiring), Lead (gate). Source = OPENCE_SOURCE (config key), paths relative to `source/`. C = read in source today, H = hypothesis, ADAPT / DEPARTURE = port choice. Ticks 30/s. Shares the sound queue, nav goals, mode gate with King and CTF (same folder).
 **v1 menu (Lead ruling 11-04): one row ODDBALL (plain Oddball; Team Oddball = the same row with the existing TEAMS row on).** The other four variants are the SAME code path with different variant numbers (section 2); Junior codes the whole logic (cheap), the menu offers them later.
 
-## 1. The three ball types (C: `oddball_ball_type`, game_engine.h:115-124; game_engine_oddball.c:145-150, :348-381)
+## 1. The three ball types (C: `oddball_ball_type`, game_engine.h:124-133; game_engine_oddball.c:145-150, :348-381)
 | type | name | ball | score | how a ball is gained |
 |---|---|---|---|---|
 | 0 normal | Oddball, Team Oddball | a WEAPON OBJECT (the matg ball) on the map, picked up by touch | TIME: +1 tick per tick per ball carried; `score_to_win` is MINUTES | touch it |
@@ -36,13 +36,13 @@ Port RAM: 4 + 8 x 4 x 2 + 16 x 4 x 2 = about 0.2 KB, + ball object state 16 x ~2
 3. All `current_ball_owner = NONE`.
 4. Type 0: `ball_spawn_timer[i] = 15 s x (i + 1)` cumulative (:716-720): ball 0 appears at tick 450, ball 1 at 900, ... Not read from `ball_spawn_delay`. Types 1, 2: timers 0 and `create_the_ball` is a no-op (no object).
 5. Each tick `oddball_engine_update`: for each ball with `timer > 0`: `--timer == 0` -> play_ball sound (id 0) and `create_the_ball` (:925-939, host only).
-6. `create_the_ball(i)`: the matg `ball` weapon (`get_ball_definition_index`, game_engine.c:5620-5638) placed at `find_position_for_ball(i)`, `owner_team_index = i`, automatic deactivation off.
+6. `create_the_ball(i)`: the matg `ball` weapon (`get_ball_definition_index`, game_engine.c:5788-5806) placed at `find_position_for_ball(i)`, `owner_team_index = i`, automatic deactivation off.
 7. `find_position_for_ball(i)` (:505-592): unless `random_start`, the ball spawn flag whose `team_index == i` (first in tag order); none: count ball-spawn flags and take the `random(0, count)`-th. No flag at all: the first player start. On the CE maps team ids 0 and 1 exist, so balls 0 and 1 use them and balls 2+ (Accumulation, 16) fall to the random branch.
 
-## 5. Per tick (game_engine.c:4817-4844, :8010-8110; C). Order: weapon objects (ball update), then per player, then `oddball_engine_update`.
+## 5. Per tick (game_engine.c:4928-4955, :8010-8110; C). Order: weapon objects (ball update), then per player, then `oddball_engine_update`.
 **A. ball object `oddball_engine_weapon_update` (:831-873)** (type 0):
 1. Nav goal `[owner_team_index]`: the ball position (`item_get_position_even_if_in_inventory`), name "ball_blue", visible to everyone EXCEPT the current carrier (`ignore_player_index = current_ball_owner[i]`, :843-850). (F15.mode9)
-2. Untouched reset: `game_time - last_owned_time > 1200` (40 s, ODDBALL_UNTOUCHED_RESET_TICKS) AND lying on the map unparented: `oddball_show_reset(touched)`: if the `touched` bit is set message "ball was reset" to all; if `ball_spawn_count <= 2` play hill_move sound (id 30); then `reset_ball`: back to its spawn position (`game_engine_flag_reset`, game_engine.c:3684-3697), `touched = FALSE`. `last_owned_time` refreshes every tick while carried (items.c:966-970).
+2. Untouched reset: `game_time - last_owned_time > 1200` (40 s, ODDBALL_UNTOUCHED_RESET_TICKS) AND lying on the map unparented: `oddball_show_reset(touched)`: if the `touched` bit is set message "ball was reset" to all; if `ball_spawn_count <= 2` play hill_move sound (id 30); then `reset_ball`: back to its spawn position (`game_engine_flag_reset`, game_engine.c:3785-3798), `touched = FALSE`. `last_owned_time` refreshes every tick while carried (items.c:965-969).
 **B. per player `oddball_engine_player_update` (:736-829)**
 1. State message cleared; (non-transfer) `update_ball_ownership` (:646-683): clear the player's `current_ball_owner` entries, then if his CURRENT weapon is a flag-weapon object, `current_ball_owner[ball owner_team_index] = player`. Transfer modes: owners change only in the kill hook.
 2. `speed_multiplier = 1.0`; if `ball_count > 0`: camo depower (trait != invisible); speed by section 2.
@@ -53,8 +53,8 @@ Port RAM: 4 + 8 x 4 x 2 + 16 x 4 x 2 = about 0.2 KB, + ball object state 16 x ~2
 **D. `oddball_engine_update` (:911-973)**: at `game_time == 60` (2 s, ODDBALL_START_ANNOUNCEMENT_TICKS) play oddball (id 19) or team_oddball (id 33). Ball timers (section 4.5). Transfer modes: for each ball, no owner: clear goal; owner with a unit: goal `[ball]` at the carrier's bounding-sphere centre, name "target_blue", visible to all but the carrier.
 
 ## 6. Pick up, drop, transfer
-- **Type 0 pickup** (`oddball_weapon_pickup` :875-909; flag-weapon rules as CTF sec 7, `weapon_is_flag` = weapon def flags bit 3, items/weapons.c:731-738): a player ALREADY holding a flag-weapon cannot take another (`!unit_has_weapon_with_flag(unit, must_be_readied)`); otherwise `touched = TRUE` and he carries it. There is NO allow_pick_up hook (oddball NULL :1354) and no pickup message in normal mode (the messages 30-32 exist only inside the transfer branch, which never runs since no object exists: dead code). Autopick is forced only for CTF flags (game_engine.c:5855-5863), so the ball is picked up by the normal autopick rules (`unit_should_autopick_weapon`: players.c:3706-3733: weapon count 0, or fewer than 2 and approved) or the swap button: H, a carrier of two guns and no free slot must swap; port: autopick as the engine, but Senior decides the DC pad rule.
-- **Drop**: death of the carrier drops the ball item (units.c:2830-2842 as the CTF flag); `oddball_weapon_drop` is a no-op. The dropped ball lies where it fell; after 40 s untouched it resets home.
+- **Type 0 pickup** (`oddball_weapon_pickup` :875-909; flag-weapon rules as CTF sec 7, `weapon_is_flag` = weapon def flags bit 3, items/weapons.c:738-745): a player ALREADY holding a flag-weapon cannot take another (`!unit_has_weapon_with_flag(unit, must_be_readied)`); otherwise `touched = TRUE` and he carries it. There is NO allow_pick_up hook (oddball NULL :1354) and no pickup message in normal mode (the messages 30-32 exist only inside the transfer branch, which never runs since no object exists: dead code). Autopick is forced only for CTF flags (game_engine.c:6023-6031), so the ball is picked up by the normal autopick rules (`unit_should_autopick_weapon`: players.c:3807-3834: weapon count 0, or fewer than 2 and approved) or the swap button: H, a carrier of two guns and no free slot must swap; port: autopick as the engine, but Senior decides the DC pad rule.
+- **Drop**: death of the carrier drops the ball item (units.c:2839-2851 as the CTF flag); `oddball_weapon_drop` is a no-op. The dropped ball lies where it fell; after 40 s untouched it resets home.
 - **Transfer (types 1, 2) `oddball_engine_player_killed_player` (:1041-1134)** on every death, only when `killing_player != NONE && !friendly_fire`:
   - dead player had a ball: killer `ball_carrier_kills++`; terminator: `oddball_add_score(killer)` (if can_score).
   - else killer has a ball: `kills_as_ball_carrier++`; terminator: `oddball_add_score(killer)`.

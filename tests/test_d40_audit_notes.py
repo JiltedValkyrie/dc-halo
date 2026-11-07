@@ -1,6 +1,6 @@
 """F-D40-BREAKABLE and F-D40-ENC2-2-SQUAD (Junior 2026-11-05): two d40 runtime_audit.json entries explained, no package change. Source pins: the converter lists
 breakable_surfaces_reset / _enable as explicit substitutions (OpenCE physics/breakable_surfaces.c:153-168; the port has no break system, d40 runs with breaking off) and
-d40 asks for the OpenCE reason next to its unresolved spawn (encounters.c:3128-3234 encounter_place_actor: a NONE actor variant places nothing)."""
+d40 asks for the OpenCE reason next to its unresolved spawn (encounters.c:3129-3247 encounter_place_actor: a NONE actor variant places nothing)."""
 import re
 import unittest
 from pathlib import Path
@@ -33,7 +33,7 @@ class D40AuditNotes(unittest.TestCase):
         self.assertIn("encounter_place_actor :3235 refuses a NONE or invalid actor palette entry", conv)
 
     def test_a_location_variant_overrides_the_squad_type(self):
-        # the rule that gives squad2 one unit: location type first, the squad's second (OpenCE encounters.c:3162-3176)
+        # the rule that gives squad2 one unit: location type first, the squad's second (OpenCE encounters.c:3163-3177)
         conv = read("tools/assets/convert_campaign.py")
         self.assertIn('actor_type = location["actor type"]\n                if actor_type < 0: actor_type = squad["actor type"]', conv.replace("\r\n", "\n"))
 

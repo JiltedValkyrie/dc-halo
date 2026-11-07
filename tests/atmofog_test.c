@@ -93,7 +93,7 @@ int main(void) {
         if (z >= 86.4f) CHECK(table[i] == 1.0f, "no-fog ramp: solid from 90%% of the clip (entry %d)", i);
     }
 
-    /* smoothing (scenario.c:1511-1544): a first frame or a jump of 15 wu or more takes the target whole; a short move steps toward it */
+    /* smoothing (scenario.c:1516-1549): a first frame or a jump of 15 wu or more takes the target whole; a short move steps toward it */
     atmofog_state_t st;
     memset(&st, 0, sizeof(st));
     float c0[3] = { 0, 0, 0 }, c1[3] = { 2, 0, 0 }, c2[3] = { 40, 0, 0 };

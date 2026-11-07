@@ -13,9 +13,9 @@
  *     overheat cycle, :2373 trigger_create_projectiles (an invisible vehicle weapon fires from the VEHICLE's `primary trigger` / `secondary trigger`
  *     markers, :1885; one projectile set per marker when the trigger has `uses weapon origin`, else the first; a gunner's direction is the
  *     marker forward, use_aiming_vector FALSE).
- *   9c AIM_barrel, the shot direction (weapons.c:2420-2481): with a gunner, unit_adjust_projectile_ray keeps the marker's forward (use_aiming_vector FALSE, :2440-2445),
+ *   9c AIM_barrel, the shot direction (weapons.c:2477-2538): with a gunner, unit_adjust_projectile_ray keeps the marker's forward (use_aiming_vector FALSE, :2440-2445),
  *     so a player gunner fires along the POSED barrel; an AI gunner's direction is then replaced by ai/actor_combat.c:1093 actor_aim_projectile: the burst aim vector
- *     (projectiles.c:2061 projectile_aim: ballistic, :1878, for a projectile with the `AI must use ballistic aiming` flag and gravity, else linear, :2022, from the shot's
+ *     (projectiles.c:2081 projectile_aim: ballistic, :1878, for a projectile with the `AI must use ballistic aiming` flag and gravity, else linear, :2022, from the shot's
  *     origin to the burst target), pulled back to within 30 degrees (GRENADE_AIMING_ANGLE, :233) of the weapon vector (:402 actor_get_weapon_vector: the vehicle's
  *     clipped aiming vector, or its forward when `ai weapon cannot rotate`).
  * Dreamcast adaptations and what is not there (docs/archive/feature/WEAPON_AUDIT.md "Vehicle weapons"): without a posed barrel (no aiming screen clip, the model not posable, or no
@@ -65,9 +65,9 @@ typedef struct {
  * 9c AIM: posed_ok[t] = the trigger's markers ride a node the aiming screen moved; posed[t] is that node's posed-over-bind transform in the model frame (row major 3x4:
  * the skin matrix of level.c pose_vehicle), applied to the markers' bind positions so the shot leaves the turned barrel (objects.c object_get_marker_by_name reads the
  * posed node). Zero (as an initializer that names only origin and r leaves it): the bind pose markers, as before. */
-/* aim_line.h (player_aim_projectile, game/aim_assist.c:542-638) for a player gunner: each round leaves its marker toward `point` (the camera ray's trace point), bent toward
+/* aim_line.h (player_aim_projectile, game/aim_assist.c:550-654) for a player gunner: each round leaves its marker toward `point` (the camera ray's trace point), bent toward
  * `target` by `level` (has_target), pinned within `deviation` radians of the barrel's own direction. resolve fills them (1) or says the weapon has no aim assist (0: the barrel's
- * direction, aim_assist.c:563); vehweapon_tick calls it on the first round that fires (asked), so a held trigger that cannot fire (cooldown, chamber, overheat) costs no trace. */
+ * direction, aim_assist.c:571); vehweapon_tick calls it on the first round that fires (asked), so a held trigger that cannot fire (cooldown, chamber, overheat) costs no trace. */
 typedef struct vehweapon_player_aim {
     int (*resolve)(struct vehweapon_player_aim *a);
     const void *user;
@@ -97,7 +97,7 @@ int vehweapon_tick(vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t
                    vehweapon_shot_t *out, int max);
 /* Where the weapon fires from now (the first primary marker, world), and the direction it points (the clipped aim, or the marker forward). */
 void vehweapon_muzzle(const vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, float origin[3], float dir[3]);
-/* 9c AIM_barrel: items/projectiles.c:2061 projectile_aim for trigger `trigger` of weapon `kind`, lob FALSE, no velocity override: the unit launch direction from origin
+/* 9c AIM_barrel: items/projectiles.c:2081 projectile_aim for trigger `trigger` of weapon `kind`, lob FALSE, no velocity override: the unit launch direction from origin
  * that reaches target (ballistic, :1878-1999, when the projectile has the ballistic aim flag and gravity; else the straight line, :2022). Returns 1 when a ballistic or
  * linear solution exists, 0 when the target is out of the projectile's reach (the direction is then the one of the farthest reach, as OpenCE's t_max / v_min). */
 int vehweapon_projectile_aim(unsigned kind, int trigger, const float origin[3], const float target[3], float gravity_scale, float out[3]);

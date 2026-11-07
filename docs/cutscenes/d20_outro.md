@@ -16,30 +16,30 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | thread | statement | OpenCE | port rows | status | note |
 | ---: | ---: | --- | --- | --- | --- | --- | --- |
-| 0 | 0:00.0 | cinematic_outro | `(fade_out 1.0 1.0 1.0 30)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 0 | 0:00.0 | cinematic_outro | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 30 | 0:01.0 | cinematic_outro | `(camera_control true)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 30 | 0:01.0 | cinematic_outro | `(cinematic_start)` | hs/hs.c:10144 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
-| 30 | 0:01.0 | cinematic_outro | `(ai_place outro_cov)` | hs/hs.c:7962 ai_scripting_place_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 30 | 0:01.0 | cinematic_outro | `(camera_set outro_1 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 30 | 0:01.0 | cinematic_outro | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 45 | 0:01.5 | cinematic_outro | `(fade_in 1.0 1.0 1.0 30)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 45 | 0:01.5 | cinematic_outro | `(vehicle_load_magic ending_banshee1 "b-driver" (player0))` | hs/hs.c:7218 vehicle_scripting_load_magic_evaluate -> vehicle_scripting_load_magic units/units.c:5329 | CREATE | CONFIRMED |  |
-| 45 | 0:01.5 | cinematic_outro | `(vehicle_load_magic ending_banshee2 "b-driver" (player1))` | hs/hs.c:7218 vehicle_scripting_load_magic_evaluate -> vehicle_scripting_load_magic units/units.c:5329 | - | DEPARTURE | co-op only: there is no player 1 in the port's single player game (co-op is out of scope), so (player1) is an empty unit list and units/units.c:5329 vehicle_scripting_load_magic seats nobody; player 0 sits in ending_banshee1 |
-| 45 | 0:01.5 | outro_banshees | `(list_count (players))` | hs/hs.c:6152 object_list_count_evaluate | - | CONFIRMED | (players) is the one player of the port's single player game, so the `> 1` branch (co-op: both Banshees) is not taken; the compiler takes the one-player branch (hs/hs.c:6152 object_list_count_evaluate) |
-| 45 | 0:01.5 | outro_banshees | `(vehicle_test_seat_list ending_banshee1 "b-driver" (players))` | hs/hs.c:7091 unit_scripting_vehicle_test_seat_list_evaluate -> unit_scripting_vehicle_test_seat_list units/units.c:1686 | - | CONFIRMED | true for the Banshee the single player was loaded into (units/units.c:1686 unit_scripting_vehicle_test_seat_list: a unit of the list sits in that seat): the compiler answers by the vehicle vehicle_load_magic seated (player0) in, so Banshee 1 plays and Banshee 2 is destroyed |
-| 45 | 0:01.5 | outro_banshee1 | `(object_teleport ending_banshee1 outro_banshee1)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 45 | 0:01.5 | outro_banshee1 | `(recording_play (unit outro_banshee1 [recording 5])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, VPATH | HYPOTHESIS | the recorded controls run through the vehicle physics offline |
-| 45 | 0:01.5 | outro_banshee1 | `(unit ending_banshee1)` | hs/hs.c:5393 | - | CONFIRMED | hs `unit` hands the object's unit on: a scene object is one thing, the compiler takes the object itself |
-| 45 | 0:01.5 | outro_banshees | `(object_destroy ending_banshee2)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 45 | 0:01.5 | cinematic_outro | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 145 | 0:04.8 | cinematic_outro | `(sound_class_set_gain "ambient_machinery" 0.0 3)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
-| 145 | 0:04.8 | cinematic_outro | `(camera_set outro_2 135)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 145 | 0:04.8 | cinematic_outro | `(sleep 180)` | hs/hs.c:5767 | - | CONFIRMED | waits 180 ticks (hs_runtime.c sleep: the scene clock) |
-| 325 | 0:10.8 | cinematic_outro | `(sound_looping_stop d20_06)` | hs/hs.c:10595 scripted_looping_sound_stop_evaluate | MUSIC_STOP | CONFIRMED |  |
-| 325 | 0:10.8 | cinematic_outro | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 355 | 0:11.8 | cinematic_outro | `(fade_out 0.0 0.0 0.0 60)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 355 | 0:11.8 | cinematic_outro | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
+| 0 | 0:00.0 | cinematic_outro | `(fade_out 1.0 1.0 1.0 30)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 0 | 0:00.0 | cinematic_outro | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 30 | 0:01.0 | cinematic_outro | `(camera_control true)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 30 | 0:01.0 | cinematic_outro | `(cinematic_start)` | hs/hs.c:10150 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
+| 30 | 0:01.0 | cinematic_outro | `(ai_place outro_cov)` | hs/hs.c:7968 ai_scripting_place_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 30 | 0:01.0 | cinematic_outro | `(camera_set outro_1 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 30 | 0:01.0 | cinematic_outro | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 45 | 0:01.5 | cinematic_outro | `(fade_in 1.0 1.0 1.0 30)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 45 | 0:01.5 | cinematic_outro | `(vehicle_load_magic ending_banshee1 "b-driver" (player0))` | hs/hs.c:7224 vehicle_scripting_load_magic_evaluate -> vehicle_scripting_load_magic units/units.c:5365 | CREATE | CONFIRMED |  |
+| 45 | 0:01.5 | cinematic_outro | `(vehicle_load_magic ending_banshee2 "b-driver" (player1))` | hs/hs.c:7224 vehicle_scripting_load_magic_evaluate -> vehicle_scripting_load_magic units/units.c:5365 | - | DEPARTURE | co-op only: there is no player 1 in the port's single player game (co-op is out of scope), so (player1) is an empty unit list and units/units.c:5365 vehicle_scripting_load_magic seats nobody; player 0 sits in ending_banshee1 |
+| 45 | 0:01.5 | outro_banshees | `(list_count (players))` | hs/hs.c:6158 object_list_count_evaluate | - | CONFIRMED | (players) is the one player of the port's single player game, so the `> 1` branch (co-op: both Banshees) is not taken; the compiler takes the one-player branch (hs/hs.c:6158 object_list_count_evaluate) |
+| 45 | 0:01.5 | outro_banshees | `(vehicle_test_seat_list ending_banshee1 "b-driver" (players))` | hs/hs.c:7097 unit_scripting_vehicle_test_seat_list_evaluate -> unit_scripting_vehicle_test_seat_list units/units.c:1688 | - | CONFIRMED | true for the Banshee the single player was loaded into (units/units.c:1688 unit_scripting_vehicle_test_seat_list: a unit of the list sits in that seat): the compiler answers by the vehicle vehicle_load_magic seated (player0) in, so Banshee 1 plays and Banshee 2 is destroyed |
+| 45 | 0:01.5 | outro_banshee1 | `(object_teleport ending_banshee1 outro_banshee1)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 45 | 0:01.5 | outro_banshee1 | `(recording_play (unit outro_banshee1 [recording 5])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, VPATH | HYPOTHESIS | the recorded controls run through the vehicle physics offline |
+| 45 | 0:01.5 | outro_banshee1 | `(unit ending_banshee1)` | hs/hs.c:5399 | - | CONFIRMED | hs `unit` hands the object's unit on: a scene object is one thing, the compiler takes the object itself |
+| 45 | 0:01.5 | outro_banshees | `(object_destroy ending_banshee2)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 45 | 0:01.5 | cinematic_outro | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 145 | 0:04.8 | cinematic_outro | `(sound_class_set_gain "ambient_machinery" 0.0 3)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 145 | 0:04.8 | cinematic_outro | `(camera_set outro_2 135)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 145 | 0:04.8 | cinematic_outro | `(sleep 180)` | hs/hs.c:5773 | - | CONFIRMED | waits 180 ticks (hs_runtime.c sleep: the scene clock) |
+| 325 | 0:10.8 | cinematic_outro | `(sound_looping_stop d20_06)` | hs/hs.c:10601 scripted_looping_sound_stop_evaluate | MUSIC_STOP | CONFIRMED |  |
+| 325 | 0:10.8 | cinematic_outro | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 355 | 0:11.8 | cinematic_outro | `(fade_out 0.0 0.0 0.0 60)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 355 | 0:11.8 | cinematic_outro | `(sleep 90)` | hs/hs.c:5773 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
 
 ## Sounds
 
@@ -48,7 +48,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 ## Actors and their level of detail
 
-OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
+OpenCE `render/render_objects.c:456 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
 
 | object | model | kind | movie star | speaks |
 | --- | --- | --- | --- | --- |

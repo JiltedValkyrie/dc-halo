@@ -2,7 +2,7 @@
 
 d40's elite_special carries the plasma rifle (label pr) and the needler (label ne): class `pistol`.  Nothing carries the energy sword (label fb, class `sword`), so its 30 clips (185.6 KB of
 the 562 KB graph) are dead weight on every d40 BSP that loads the elite (bsp 1, 2, 3).  OpenCE: an actor's weapon is made once from its variant (ai/actors.c:2440-2457, major upgrade picks a
-variant before the unit exists: :2695-2705), the player alone picks weapons up (game/players.c:3719), so an actor never changes class.  anims_ff.pak (FIREFIGHT, any bot any weapon) keeps the whole
+variant before the unit exists: :2695-2705), the player alone picks weapons up (game/players.c:3820), so an actor never changes class.  anims_ff.pak (FIREFIGHT, any bot any weapon) keeps the whole
 graph (build_map.py anims-ff: --no-actor-trim).  Source pins always; the graph checks need the Xbox map image (HALO_XISO) and assets_build/d40/tags.pak."""
 from pathlib import Path
 import re

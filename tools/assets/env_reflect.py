@@ -630,7 +630,7 @@ def render_pass(pos, normal, uv, tris, camera, target, focal, size, vertex_pass,
 
 
 # reflection constants of the visor (soso tag) after OpenCE's multiplications (rasterizer_xbox_models.c:1748-1800); light = default_object_lighting
-# reflection tint (object_lights.c:469-482) { alpha 0.5, 1, 1, 1 }: HYPOTHESIS for the port, the lightmap is not exported for objects
+# reflection tint (object_lights.c:471-484) { alpha 0.5, 1, 1, 1 }: HYPOTHESIS for the port, the lightmap is not exported for objects
 LIGHT_TINT = (0.5, 1.0, 1.0, 1.0)   # alpha, r, g, b
 
 
@@ -881,7 +881,7 @@ def world_env_source(shader):
 
 
 # ---- glass (CE fidelity plan Phase D1, docs/CAMPAIGN_PRESENTATION.md "Glass", src/env_reflect.h glass_colour) ----
-# OpenCE rasterizer_xbox_transparent_geometry.c:2840-3159 draws a shader_transparent_glass in up to three passes: the TINT (:2868-2944: frame x
+# OpenCE rasterizer_xbox_transparent_geometry.c:2846-3165 draws a shader_transparent_glass in up to three passes: the TINT (:2868-2944: frame x
 # background tint colour x tint map, SRCBLEND ZERO / DESTBLEND SRCCOLOR, gated on a tint map or a non-black colour), the REFLECTION (:2958-3156:
 # additive, the cube times lerp(parallel, perpendicular, max(N . -forward, 0)^2), gated on either brightness > 0 and a reflection map) and the
 # DIFFUSE (:3158-3290: diffuse x detail x lightmap, alpha blended). A dynamic mirror (:2848-2853) draws nothing without a mirror this frame: the port

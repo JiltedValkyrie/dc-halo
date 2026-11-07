@@ -1,8 +1,8 @@
 /* The needler's needle, the CE shape on the Dreamcast (Halo: DCE port; level.c draw_projectiles, draw_energy_shot, draw_energy_trail, draw_plasma_floor; host tests
  * tests/needle_shape_test.c and tests/energy_glow_test.c, built and run by tests/test_needle_shape.py and tests/test_energy_glow.py, which also pin the level.c glue as source text).
  * OpenCE draws a needle as its model weapons\needler\projectile: 0.180 wu long (the model's X), 0.0136 x 0.0194 wu section, oriented along its velocity
- * (items/projectiles.c:1018-1031), additive with shader `needler luminous` (white vertex colour, the map's own magenta), plus its contrail (effects/contrails.c, render/render_contrails.c:185-231).
- * The projectile has NO light: the needler's pink lights belong to the weapon. A stuck needle stays at the hit point (items/projectiles.c:1800-1846, velocity zeroed at :1831-1832)
+ * (items/projectiles.c:1021-1034), additive with shader `needler luminous` (white vertex colour, the map's own magenta), plus its contrail (effects/contrails.c, render/render_contrails.c:185-231).
+ * The projectile has NO light: the needler's pink lights belong to the weapon. A stuck needle stays at the hit point (items/projectiles.c:1820-1866, velocity zeroed at :1831-1832)
  * and detonates 0.75 s later.
  * Port (DCE): the needle is the shared energy shot (energy_glow.h), drawn along its own axis: NEEDLE_LEN_WU long back along the flight direction, the core at the CE
  * half width NEEDLE_HALF_WU (at least ENERGY_CORE_MIN_PX on screen: DEPARTURE, at 10 wu the 0.0136 wu section is 0.62 px across on the 640x480 frame, focal 457 px), with
@@ -21,7 +21,7 @@
 /* a projectile is drawn as a needle when it is a model projectile that does not explode (the draw chain's needle branch and the plasma floor's candidates) */
 static inline int needle_candidate(unsigned render_class, float area_cutoff) { return render_class == WPN_RENDER_MODEL && area_cutoff <= 0.0f; }
 
-/* the flight direction of a needle, unit length. In flight: along the velocity (items/projectiles.c:1018-1031). Stuck (the velocity is zeroed, :1831-1832): the last
+/* the flight direction of a needle, unit length. In flight: along the velocity (items/projectiles.c:1021-1034). Stuck (the velocity is zeroed, :1831-1832): the last
  * flight direction the draw saw (`last`, kept by level.c per slot with the projectile's serial), else world +X (the model's long axis; a needle that sticks before any draw). */
 static inline void needle_pick_dir(const float vel[3], int attached, const float last[3], int have_last, float out[3]) {
     const shz_vec3_t v = shz_vec3_init(vel[0], vel[1], vel[2]);

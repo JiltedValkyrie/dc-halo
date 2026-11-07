@@ -31,9 +31,9 @@
 
 #include <sh4zam/shz_sh4zam.h>
 
-#define AIM_LINE_LENGTH 128.0f   /* aim_assist.c:607 */
+#define AIM_LINE_LENGTH 128.0f   /* aim_assist.c:615 */
 
-/* aim_assist.c:600-606: where the camera ray's trace starts: the camera moved along its (unit) direction by the camera-to-unit distance. end: the far end. */
+/* aim_assist.c:608-614: where the camera ray's trace starts: the camera moved along its (unit) direction by the camera-to-unit distance. end: the far end. */
 static inline void aim_line_segment(const float cam[3], const float dir[3], const float unit[3], float start[3], float end[3]) {
     const shz_vec3_t c = shz_vec3_init(cam[0], cam[1], cam[2]), d = shz_vec3_init(dir[0], dir[1], dir[2]);
     const float along = shz_sqrtf(shz_vec3_distance_sqr(shz_vec3_init(unit[0], unit[1], unit[2]), c));   /* shz_sqrtf: 0 stays 0 */
@@ -50,7 +50,7 @@ static inline void aim_line_origin_on_camera(const float camera[3], const float 
     out[0] = o.x; out[1] = o.y; out[2] = o.z;
 }
 
-/* aim_assist.c:611-625: the shot from `origin` toward `point` (the camera trace's point), bent toward `target` (NULL: none) by `level`, pinned inside the
+/* aim_assist.c:619-633: the shot from `origin` toward `point` (the camera trace's point), bent toward `target` (NULL: none) by `level`, pinned inside the
  * `deviation` (radians) cone around the weapon's unit direction `dir`. out: unit. */
 static inline void aim_line_converge(const float origin[3], const float dir[3], const float point[3], const float *target, float level, float deviation, float out[3]) {
     const shz_vec3_t o = shz_vec3_init(origin[0], origin[1], origin[2]), direction = shz_vec3_init(dir[0], dir[1], dir[2]);

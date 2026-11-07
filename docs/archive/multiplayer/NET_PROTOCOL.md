@@ -7,7 +7,7 @@ Source of truth: `src/net_proto.h` (pure C: no socket, no clock; host tested by 
 - One host, one guest in v1 (star: the guest talks only to the host). Player count is one constant, `NET_MAX_PLAYERS` (2): nothing on the wire assumes 2 (WELCOME carries the guest's slot and the host's count), so a host for more players (OpenCE allows more machines; LAN with several players is the goal) keeps one session per guest. One UDP socket each side, non-blocking, drained once per frame. Host port 5150, guest port 5151: OpenCE's own (`NETWORK_GAME_SERVER_PORT` 0x141E, `NETWORK_GAME_CLIENT_PORT` 0x141F, `networking/network_game_protocol.h:15-16`); editable on the JOIN / HOST page.
 - Same packets over the BBA (Ethernet, DHCP or static) and the modem (PPP through DreamPi). A host behind a router or DreamPi needs UDP 5150 forwarded to the console.
 - Unreliable datagrams. Every packet carries a sequence number and acks the last 16 it got, so the game can see loss and resend what must arrive (events, later).
-- Why not OpenCE's TCP + UDP pair (`network_connection.c:239-267`): a lost TCP segment stalls everything behind it, which a 33.6k modem cannot hide (F-NET-SNAPSHOT row, DEPARTURE).
+- Why not OpenCE's TCP + UDP pair (`network_connection.c:240-268`): a lost TCP segment stalls everything behind it, which a 33.6k modem cannot hide (F-NET-SNAPSHOT row, DEPARTURE).
 
 ## Header (every packet, 10 B, little-endian)
 
@@ -37,11 +37,11 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 | 7 | INPUT | guest -> host | player u8, weapon s8, grenade s8, zoom s8, tick u32, host_time u32, buttons u16 x 4 (newest first), yaw u16, pitch u16, throttle i / j s8, trigger u8, pad u8 (28 B; see INPUT below) | BBA every tick (30 Hz), modem every 2nd tick (15 Hz); the host takes it once joined |
 | 8 | SNAP | host -> guest | game tick u32, then 37 B a player (see SNAP below; 2 players 78 B) | BBA 30 Hz, modem 10 Hz; the guest takes it once joined, never while joining |
 
-Callsign: the player's profile name, at most 11 characters in a 12 byte field, zero padded, the last byte always 0 (OpenCE's network player name, players.c:1249-1250, max 0xB; Parity 2026-11-03); empty is sent as SPARTAN (CE has no default player name; SPARTAN is the human default of MP_BOT_NAMES.md, Lead 2026-11-03); a byte outside ' '..'~' reads as '?' (the menu font has no glyph for it). Colour: a HUE 0-255 now (outpost_profile.h opp_colour_argb): the team's in team games (RED 0, BLUE 170; OpenCE `game_engine.c:7150`), else the profile's; the sender picks it. The CUSTOMISE slice changes its meaning to an armour index 0-17 (OpenCE profile_color_table) + gender in bit 7: a wire change, so from the first shipped image it bumps `NET_PROTO`, and the receiver then clamps the index to 17 (Parity 2026-11-03). The JOIN page shows the host's game type, map and score limit from WELCOME, before START (a query before joining is a later item).
+Callsign: the player's profile name, at most 11 characters in a 12 byte field, zero padded, the last byte always 0 (OpenCE's network player name, players.c:1255-1256, max 0xB; Parity 2026-11-03); empty is sent as SPARTAN (CE has no default player name; SPARTAN is the human default of MP_BOT_NAMES.md, Lead 2026-11-03); a byte outside ' '..'~' reads as '?' (the menu font has no glyph for it). Colour: a HUE 0-255 now (outpost_profile.h opp_colour_argb): the team's in team games (RED 0, BLUE 170; OpenCE `game_engine.c:7320`), else the profile's; the sender picks it. The CUSTOMISE slice changes its meaning to an armour index 0-17 (OpenCE profile_color_table) + gender in bit 7: a wire change, so from the first shipped image it bumps `NET_PROTO`, and the receiver then clamps the index to 17 (Parity 2026-11-03). The JOIN page shows the host's game type, map and score limit from WELCOME, before START (a query before joining is a later item).
 
 Reasons: 1 old proto, 2 new proto, 3 build differs, 4 full, 5 closed, 6 map data differs, 7 game type, 8 quit (0 = none). Sent today: 1-4 in REJECT, 6 and 8 in BYE; 5 and 7 are reserved (a host that quit answers 4).
 
-The guest compares WELCOME's map crc with its own disc's map data and leaves with BYE 6 on a mismatch. A peer silent for 15 s is dropped (OpenCE `network_client_manager.c:411-414`, `network_server_manager.c:527-532`); the join itself must finish in 10 s.
+The guest compares WELCOME's map crc with its own disc's map data and leaves with BYE 6 on a mismatch. A peer silent for 15 s is dropped (OpenCE `network_client_manager.c:412-415`, `network_server_manager.c:531-536`); the join itself must finish in 10 s.
 
 ## Timers and host states
 
@@ -112,7 +112,7 @@ OpenCE `struct distributed_player_input` (port/linux/game/network_distributed.c:
 | pad | 1 | | 0 |
 | structure_bsp_index | 0 | DEPARTURE | co-op only; MP has one BSP |
 
-The host (player_queues_new.c:1089-1138, 441-463): a tick not newer than the last is dropped whole; else the buttons of every tick since the last (at most 4, the first message its own tick only) are ORed into pending and the action is the newest, held for a tick with no message (so the modem's 15 Hz is OpenCE's own rule). An action out of range (weapon not -1 / 0..3, grenade not -1 / 0..1, zoom below -1) is ignored whole. No input for 10 ticks: the player stands still, buttons and trigger let go, facing kept.
+The host (player_queues_new.c:1096-1145, 441-463): a tick not newer than the last is dropped whole; else the buttons of every tick since the last (at most 4, the first message its own tick only) are ORed into pending and the action is the newest, held for a tick with no message (so the modem's 15 Hz is OpenCE's own rule). An action out of range (weapon not -1 / 0..3, grenade not -1 / 0..1, zoom below -1) is ignored whole. No input for 10 ticks: the player stands still, buttons and trigger let go, facing kept.
 
 ## SNAP (step 5b, src/net_snap.h)
 

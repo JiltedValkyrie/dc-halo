@@ -252,7 +252,7 @@ static float incoming_ref(const dynlight_set_t *s, uint32_t obj, int ref) {   /*
     return 0.0f;
 }
 
-/* object_compute_change_colors (objects.c:5292-5345) for one colour; no scaled_by: white (dynlight.h departure) */
+/* object_compute_change_colors (objects.c:5510-5563) for one colour; no scaled_by: white (dynlight.h departure) */
 static void change_colour(const dynlight_set_t *s, uint32_t obj, int index, float out[3]) {
     out[0] = out[1] = out[2] = 1.0f;
     const dynlight_object_def_t *o = &s->objects[obj];

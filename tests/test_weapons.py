@@ -44,7 +44,7 @@ class HostTests(unittest.TestCase):
         self.assertNotIn("FAIL", out, out)
 
     def test_actor_charge_is_fed_to_the_fire_model(self):
-        # the Hunter's fuel rod charges 37 ticks and fires once on release (items/weapons.c:2910-3378): gameplay.c hands the trigger's charge to ai_fire_step
+        # the Hunter's fuel rod charges 37 ticks and fires once on release (items/weapons.c:2967-3435): gameplay.c hands the trigger's charge to ai_fire_step
         # (shots per second bounded in tests/gameplay_test.c), so an actor's fuel rod is not pulled every 3 ticks
         gameplay = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
         self.assertIn("uint8_t charge_ticks;", (ROOT / "src/ai_fire.h").read_text(encoding="utf-8"))
@@ -316,7 +316,7 @@ class WeaponsBinTests(unittest.TestCase):
     def test_items(self):
         kinds = {m: (i[2], i[3], i[4], i[6]) for m, i in self.items.items()}
         messages = {m: i[7] for m, i in self.items.items()}
-        # hud item message strings: pistol 20, its ammo 21 (+1, hud.c:757), rifle 4 / 5, frag 2, health 36, over shield 38
+        # hud item message strings: pistol 20, its ammo 21 (+1, hud.c:759), rifle 4 / 5, frag 2, health 36, over shield 38
         self.assertEqual([messages[m] for m in (29, 2128, 1165, 1224, 2113, 2096, 2103)], [20, 21, 4, 5, 2, 36, 38])
         self.assertEqual([w[33] for w in self.weapons], [20, 4, 6, 22, 0, 0, 0, 0])
         self.assertEqual(kinds[2128], (ex.ITEM_AMMO, 0, 0xFF, 120))     # pistol ammo: the magazine object's 120 rounds
@@ -349,7 +349,7 @@ class WeaponsBinTests(unittest.TestCase):
         self.assertAlmostEqual(pp[2], 0.8333333, places=5)
         self.assertAlmostEqual(pp[6], 0.1 * ex.GLOBAL_GRAVITY, places=9)
         self.assertEqual((pp[42], pp[40] != 0), (1, True))
-        self.assertAlmostEqual(pp[7], (pp[2] ** 2 - pp[3] ** 2) / (2 * (pp[16] - pp[15])), places=6)   # projectiles.c:1110
+        self.assertAlmostEqual(pp[7], (pp[2] ** 2 - pp[3] ** 2) / (2 * (pp[16] - pp[15])), places=6)   # projectiles.c:1113
         # frag grenade: arming 1.5 s = 45 ticks, timer after the first bounce, area 80 / 120 / 120 inside 1.5 to 2.5 wu, core 0.4
         frag = b.projectiles[b.grenades[0][18]]
         self.assertEqual((frag[0], frag[1], frag[41], frag[42]), (3023, 2, 1, 3))   # timer starts after the first bounce (1)
@@ -513,7 +513,7 @@ class WeaponsBinV4Tests(unittest.TestCase):
                                    (pp, "elite energy shield"): 2.0, (pp, "cyborg armor"): 0.6, (pp, "cyborg energy shield"): 0.6,
                                    (charged, "elite energy shield"): 1.5, (charged, "human armor"): 0.2, (charged, "human skin"): 0.2}.items():
             self.assertAlmostEqual(b.modifier(proj, mat[name]), want, places=5, msg=(proj, name))
-        # impact flags: the headshot bit on the pistol only (damage.c:220), unchanged in the projectile record, equal in the damage record
+        # impact flags: the headshot bit on the pistol only (damage.c:226), unchanged in the projectile record, equal in the damage record
         self.assertEqual([b.projectiles[p][20] for p in (pistol, rifle, pp, charged, pr)], [2, 0, 4, 4, 2052])
         for i, p in enumerate(b.projectiles):
             d = b.projdmg[i][0]
@@ -1085,7 +1085,7 @@ class AllMapsTests(unittest.TestCase):
     def test_jackal_shield_tint(self):
         """P2 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): every map with Jackals has one tint row, the `jackal shield` sotr stage 3 of
         the Jackal model (change colour C, A out = recent shield damage, very early, clip and normalize 0.5..1, flashing to color1 red), shared by
-        the minor (blue) and the major (gold); no other variant has a tint (rasterizer_xbox_transparent_geometry.c:2328-2378)."""
+        the minor (blue) and the major (gold); no other variant has a tint (rasterizer_xbox_transparent_geometry.c:2328-2384)."""
         self.assertEqual([struct.calcsize(f) for f in (ex.APPEAR, ex.TINT)], [16, 72])
         paths = sorted(p for p in (ROOT / "assets_build").glob("*/weapons.bin"))
         if not paths:
@@ -1112,7 +1112,7 @@ class AllMapsTests(unittest.TestCase):
 
     def test_change_colour_palettes(self):
         """Change colours, step 1 (docs/archive/feature/ENEMY_BEHAVIOUR.md): every variant's change colour rows lie in the palette; a unit's permutations keep
-        their rising weights ending at 1 (objects.c:2977-3031); a colour the actv sets is one row of weight 1 (actors.c:2415-2437). a30: the
+        their rising weights ending at 1 (objects.c:3121-3175); a colour the actv sets is one row of weight 1 (actors.c:2415-2437). a30: the
         crewman's uniform A has 8 rows, the armored marine's skin B 2, the Jackal minor's skin A one (the actv's)."""
         self.assertEqual([struct.calcsize(f) for f in (ex.CCPICK, ex.PALETTE)], [8, 8])
         paths = sorted(p for p in (ROOT / "assets_build").glob("*/weapons.bin"))
@@ -1212,7 +1212,7 @@ class AllMapsTests(unittest.TestCase):
             used |= {s for m in b.melee for s in m[8:10] if s != 255}      # the melee jpt!s and their responses
             used |= {b.vehicle_collision} - {0xFFFF}                         # v6: the run-over jpt! (matg falling damage)
             self.assertEqual(used, set(range(len(b.damages))), name)       # no damage effect nothing refers to
-            for w, m in zip(b.weapons, b.melee):                           # the melee block (OpenCE units.c:9153 / bipeds.c:4389)
+            for w, m in zip(b.weapons, b.melee):                           # the melee block (OpenCE units.c:9197 / bipeds.c:4382)
                 if w[0] == NONE:
                     self.assertEqual(m, (NONE, NONE, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0), name)   # a weapon the map lacks has no swing
                     continue
@@ -1279,7 +1279,7 @@ class VehicleWeaponTests(unittest.TestCase):
         self.assertEqual([w[0] for w in b.vehicle_weapons], [w["tag"] for w in info["vehicle_weapons"]])
         for w in b.vehicle_weapons:   # the triggers sit after every player and actor trigger
             self.assertTrue(w[6] >= 9 and w[6] + w[5] <= len(b.triggers))
-        # chamber ticks (weapons.c:1591): fuel rod / tank cannon 4 s, ghost / mortar 0.3 s, the hog gun and the turret none
+        # chamber ticks (weapons.c:1603): fuel rod / tank cannon 4 s, ghost / mortar 0.3 s, the hog gun and the turret none
         self.assertEqual([w[61] for w in b.vehicle_weapons], [0, 120, 120, 0, 9, 9])
         self.assertEqual([w["magazine"] for w in info["vehicle_weapons"]], [[0, 0, 0], [1, 9999, 9999], [1, 9999, 9999], [0, 0, 0], [50, 300, 300], [10, 50, 50]])
 
@@ -1312,7 +1312,7 @@ class VehicleWeaponTests(unittest.TestCase):
         for path in sorted((ROOT / "assets_build").glob("*/weapons.bin")):
             b = Bin(path)
             info = __import__("json").loads((path.parent / "weapons.json").read_text(encoding="utf-8"))
-            self.assertEqual(set(b.trigger_sounds), {NONE}, path.parent.name)   # weapons.c:2915 reads a null tag in every shipped trigger
+            self.assertEqual(set(b.trigger_sounds), {NONE}, path.parent.name)   # weapons.c:2972 reads a null tag in every shipped trigger
             pp = info["weapons"][2]
             if not pp.get("missing"):
                 self.assertNotEqual(pp["charge_sound"], NONE, path.parent.name)

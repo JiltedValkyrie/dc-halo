@@ -8,14 +8,14 @@ Only four `cache_file_read` call sites read a map at runtime:
 
 | read | where | shape |
 |---|---|---|
-| tag data | `source/cache/cache_files.c:1227` (`scenario_tags_load`) | ONE blocking read of `header.tag_data_size` (<= 22 MB, models included) to a fixed address, no relocation |
-| BSP | `cache_files.c:1378` (`scenario_structure_bsp_load`) | ONE blocking read of the BSP blob per `scenario_switch_structure_bsp` (`source/scenario/scenario.c:1053`); a switch reads nothing else |
-| bitmap pixels | `source/cache/xbox_texture_cache.c:844` | lazy, async, LRU texture cache; blocking only from `rasterizer_set_texture_bitmap_data` |
+| tag data | `source/cache/cache_files.c:1266` (`scenario_tags_load`) | ONE blocking read of `header.tag_data_size` (<= 22 MB, models included) to a fixed address, no relocation |
+| BSP | `cache_files.c:1430` (`scenario_structure_bsp_load`) | ONE blocking read of the BSP blob per `scenario_switch_structure_bsp` (`source/scenario/scenario.c:1056`); a switch reads nothing else |
+| bitmap pixels | `source/cache/xbox_texture_cache.c:894` | lazy, async, LRU texture cache; blocking only from `rasterizer_set_texture_bitmap_data` |
 | sound samples | `source/cache/xbox_sound_cache.c:620` | lazy, async, per permutation; music and dialogue are permutation chains read the same way |
 
 - Each Xbox map is self-contained: no shared bitmaps/sounds file (`cache_files_windows.c:1201`; `bitmaps.map` / `sounds.map` are PC Custom Edition, an OpenCE port extension).
-- Before a map loads, `game_precache_new_map` (`source/game/game.c:811`) copies the zlib-compressed DVD map to a Z: utility slot in 128 KB sequential blocks (`cache_files_decompress_windows.c:236-256`); all later reads hit Z:, not the DVD.
-- `predicted_resources` (`source/cache/predicted_resources.c:37-80`) warms textures/sounds early: camera entering a cluster (`source/camera/observer.c:1206`), held weapon (`first_person_weapons.c:901`), `objects_predict` script.
+- Before a map loads, `game_precache_new_map` (`source/game/game.c:816`) copies the zlib-compressed DVD map to a Z: utility slot in 128 KB sequential blocks (`cache_files_decompress_windows.c:236-256`); all later reads hit Z:, not the DVD.
+- `predicted_resources` (`source/cache/predicted_resources.c:37-80`) warms textures/sounds early: camera entering a cluster (`source/camera/observer.c:1206`), held weapon (`first_person_weapons.c:921`), `objects_predict` script.
 - Reads are rounded to 512 B (`cache_files_windows.c:895`); no offset alignment in the runtime (the builder does it).
 - No dependency walker at runtime: the closure is built offline into the map.
 

@@ -155,7 +155,7 @@ class RealA50Tests(unittest.TestCase):
         self.assertLess(rows[0][2], len(json.loads((ROOT / "assets_build/a50/campaign/inventory.json").read_text())["cutscene flags"]))
 
     def test_general_save_is_woken_and_difficulty_is_read(self):
-        """MAP_STARTS P1 / P2: the 24 wakes of general_save (parked by (sleep -1)) are events; the 40 game_difficulty_get reads are difficulty clamped to normal (hs.c:9433)."""
+        """MAP_STARTS P1 / P2: the 24 wakes of general_save (parked by (sleep -1)) are events; the 40 game_difficulty_get reads are difficulty clamped to normal (hs.c:9439)."""
         comp = self.report["compiler"]
         names = [t[3] for t in comp.tracks]
         threads = {n for n, _ in comp.threads}
@@ -168,7 +168,7 @@ class RealA50Tests(unittest.TestCase):
         self.assertEqual(40, sum(1 for p in comp.pred if p[0] == cc.PRED["max"]))
 
     def test_second_starting_location_is_packaged(self):
-        """MAP_STARTS P9. players.c:1275: the scenario's locations are drawn at random; the package carries __startalt_<bsp> = the second location of every BSP that has two."""
+        """MAP_STARTS P9. players.c:1281: the scenario's locations are drawn at random; the package carries __startalt_<bsp> = the second location of every BSP that has two."""
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "x.dccp"

@@ -1,5 +1,5 @@
 """Hit direction arrows and the enemy muzzle flash of OUTPOST FIREFIGHT (src/firefight_hits.h, level.c firefight_hits_draw, fx.c fx_enemy_flash). Halo: DCE DEPARTURE from OpenCE's four fixed
-damage arrows (interface/hud_unit.c:614, effects/player_effects.c:1282). The host test runs the slots, the fade, the bearing and the shapes; the pins cover the wiring and the texts a boot would
+damage arrows (interface/hud_unit.c:628, effects/player_effects.c:1282). The host test runs the slots, the fade, the bearing and the shapes; the pins cover the wiring and the texts a boot would
 miss. Run: python tests/test_firefight_hits.py"""
 import os
 import re
@@ -51,7 +51,7 @@ class Pins(unittest.TestCase):
             self.assertIn(word, header, word)
         for word in ("kos.h", "pvr_", "level.c include"):
             self.assertNotIn(word, header)
-        self.assertIn("interface/hud_unit.c:614", header)   # the OpenCE source it departs from
+        self.assertIn("interface/hud_unit.c:628", header)   # the OpenCE source it departs from
         self.assertIn("player_effects.c:1282", header)
         hold = re.search(r"#define FHIT_HOLD_S ([\d.]+)f", header).group(1)
         life = re.search(r"#define FHIT_LIFE_S ([\d.]+)f", header).group(1)

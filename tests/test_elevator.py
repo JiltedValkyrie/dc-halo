@@ -80,7 +80,7 @@ class HostTests(unittest.TestCase):
     def test_a_rider_goes_down_and_up_with_the_lift(self):
         level = read("src/level.c")
         start = level.index("/* ELEVATORS (src/elevator.h")
-        end = level.index("/* object_create / object_destroy (hs_library_external.c:446")
+        end = level.index("/* object_create / object_destroy (hs_library_external.c:451")
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "level_elevator_block.h").write_text(level[start:end], encoding="utf8")
             exe = Path(tmp) / "elevator_test.exe"

@@ -1,7 +1,7 @@
 /* The a30 torpedo bridge deck's fade (BRIDGE.md): the texanim section the converter wrote for model 1924 (argv[1]: header, object function records, texanim
  * records) evaluated with the device input the runtime (level.c texanim_object) feeds: in_mode of each TEXANIM_IN_DEVICE input through objfunc_device_input
  * at a machine position. OpenCE: devices.c:297-298 device_export_function_values, the `bridge power` function (position, clip and normalize [0.5, 1]) and
- * rasterizer_xbox_transparent_geometry.c:2733-2741 (the fade source scales the output).
+ * rasterizer_xbox_transparent_geometry.c:2739-2747 (the fade source scales the output).
  * Prints "device gain: ok" or the failing line. */
 #include <math.h>
 #include <stdio.h>

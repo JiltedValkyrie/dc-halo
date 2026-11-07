@@ -169,9 +169,9 @@ completeness, not new behaviour.
 
 Dreamcast DEPARTURE from OpenCE. Reason, difference and wiring below; the numbers are a host replay and a host ray trace of level.c's visibility, not a boot.
 
-- **OpenCE.** `structure_visibility_traverse_cluster` (`source/structures/structure_visibility.c:1745-1820`, called from `find_clusters` :1830-1885) floods through every
+- **OpenCE.** `structure_visibility_traverse_cluster` (`source/structures/structure_visibility.c:1747-1822`, called from `find_clusters` :1830-1885) floods through every
   camera facing portal whose neighbour is in the PVS: facing test, convex hull clip, the z_far test (:1790-1793), `clip_bounds` union (:771
-  `grow_clipping_rectangle_by_portal_hull`). The file has no door, machine or occluder input (grep `occlu` finds only lens flares, `render.c:345`). A closed door is an
+  `grow_clipping_rectangle_by_portal_hull`). The file has no door, machine or occluder input (grep `occlu` finds only lens flares, `render.c:349`). A closed door is an
   opaque object, and the depth buffer hides what is behind it.
 - **Platform reason.** The SH4 does all vertex work (no vertex shader, 2-3 us per vertex, PERF_NOTES) and the Z buffer cannot give that time back. The cryo bay start
   (a10a, POS -55.43 0.80 0.62, yaw -0.25, pitch 0.16, widescreen xsq 0.75; the replay reproduces the user's VERBOSE VIS count of 244 chunks, 241 after the 10-29 converter changes) transforms 15154 BSP vertices, of
@@ -252,8 +252,8 @@ Dreamcast DEPARTURE from OpenCE. Reason, difference and wiring below; the number
   - *The door must really be drawn.* A door the object pass drops (vertex budget, list full), or one with a missing texture, is not trusted from the next frame on; for the frame it
     happens in, its opening shows the sky colour instead of the room (the budget drop and the texture upload failure are the cases the gate cannot see ahead of time).
   - *Objects and corpses.* A dynamic object (an actor, a vehicle) behind a shut door is not drawn (`vis_bits`; static objects get the leak rule, dynamic ones none), and a corpse
-    there is not marked seen by `corpse_mark_visible` (a rendered-cluster test, level.c). OpenCE `object_visible_to_any_player` (`objects.c:1694`) does not use the render flood at all: it
-    asks `players_get_combined_pvs` plus a distance and 45 degree aim cone test (`objects.c:1730-1750`; the garbage collector calls it at :4217). So the port was already a looser match
+    there is not marked seen by `corpse_mark_visible` (a rendered-cluster test, level.c). OpenCE `object_visible_to_any_player` (`objects.c:1832`) does not use the render flood at all: it
+    asks `players_get_combined_pvs` plus a distance and 45 degree aim cone test (`objects.c:1868-1888`; the garbage collector calls it at :4217). So the port was already a looser match
     there and the gate only adds corpses behind shut doors to the unseen set: a full corpse pool recycles them sooner.
 - **Diagnostics.** VERBOSE `VIS home H  PVS p  clu a of b  chunks c  walks w  doors k of m  leak l`: PVS = clusters in the home cluster's PVS, clu = clusters left after the portal
   rectangles, doors = portals skipped this frame by a shut door of the BSP's m covered portals, leak = chunks in the list only because of the leak rule.
@@ -265,7 +265,7 @@ Dreamcast DEPARTURE from OpenCE. Reason, difference and wiring below; the number
 
 ## One frame budget: FRAME FAR, draw distance, detail distance (her requests B/C/D, 2026-10-29)
 
-Halo: DCE DEPARTURE. Constraint: SH-4 vertex and PVR fill cost per frame. Adaptation: one controller (`src/dyndist.h`, applied by `level.c dd_frame`) over three port-only knobs instead of two that fought (FRAME FAR's own per-frame rule and the draw distance EMA). Remaining difference: OpenCE draws the full PVS, picks a model's LOD by its size on screen (`models.c:1046-1051`) and detail maps by mip; none of the stages has an OpenCE equivalent.
+Halo: DCE DEPARTURE. Constraint: SH-4 vertex and PVR fill cost per frame. Adaptation: one controller (`src/dyndist.h`, applied by `level.c dd_frame`) over three port-only knobs instead of two that fought (FRAME FAR's own per-frame rule and the draw distance EMA). Remaining difference: OpenCE draws the full PVS, picks a model's LOD by its size on screen (`models.c:1059-1064`) and detail maps by mip; none of the stages has an OpenCE equivalent.
 
 - Down: S1 FRAME FAR (OBJECT DETAIL DYNAMIC; its own controller `src/framefar.h`: step 0 (her ruling 2026-10-29) sheds the first person hands' armour detail pass (`hands_shed` -> `dyndist_s1_shed`, `level.c draw_hero_detail` skipped while `dyndist_s1_active`) on the first slow decision, before any character, and only while that pass is drawn: with ARMOUR DETAIL off, the arms hidden (a vehicle seat, zoomed, FIREFIGHT's third person) or no detail map there is nothing to shed, so the characters go first, saturation does not wait on it and there is no restore step for it (`framefar_step` `hands_drawn`, fed from `level.c fp_arms_detail_pass`); the shed reaches the draw only in campaign play (`frame_far_hands_live`: cleared with OBJECT DETAIL not DYNAMIC, in FIREFIGHT / OUTPOST, paused, in a cutscene or the viewer); then one character a step on the frame's work, the arms last; a sticky far set keyed per character (a static placement's index, a live actor's id, a body's actor and slot; reset at every level load and BSP switch, a gone actor or body leaves the set at once), restores only with headroom over their cost + 1.5 ms, in reverse: the arms first, then the characters, the hand detail LAST (once the far set is empty; its cost `FF_HANDS_COST_US` = `FF_HANDS_TRIS` 990 x 1.75 us, a model number the draw side owns); reports `frame_far_sat`, which now also needs the hand detail shed. Trade-off: it misses slightly more vblanks than the old per-frame rule, about 1-2 % of frames in the `tests/framefar_test.c` replay (18 and 33 of 1800 against 0 and 2), for 10x fewer near/far flips) -> S2 draw distance (DRAW DISTANCE DYNAMIC, only after S1 has been saturated 0.5 s; floor 30 %, 50 % in any vehicle seat) -> S3 detail distance (rides on DRAW DISTANCE DYNAMIC; only with S2 at its floor or pinned; steps `video_detail_distance` down to 3 wu, never OFF because detail textures upload at load only when the distance is above 0; the live `detail_far` slides 4 wu/s so the fade edge moves).
 - Inside S1 the first-person hands' armour detail pass (`draw_hero_detail`) is the first thing shed and the last given back (her ruling 2026-10-29): level.c reports `dyndist_s1_shed` (pending FRAME FAR step 0: nothing reports it yet, so the hands never drop), and the hand pass is skipped while `dyndist_s1_active()` (OBJECT DETAIL DYNAMIC and S1 has shed). Departure: OpenCE draws the hands' detail whenever the hands are drawn; constraint: SH-4 vertex cost (about 990 triangles a frame); remaining difference: the pass is missing only while the frame is over budget.
@@ -277,7 +277,7 @@ Halo: DCE DEPARTURE. Constraint: SH-4 vertex and PVR fill cost per frame. Adapta
 ## Pickups twice as far (her ask 2026-10-29; not booted)
 
 Halo: DCE DEPARTURE. OpenCE has no object draw distance for any object type, items included: `render/render_objects.c` `find_rendered_objects` takes what
-`structure_visibility_find_objects` returns (PVS + per-cluster frustum) and `render_object_list` draws it; the only size cull is `models/models.c:991` `render_model`
+`structure_visibility_find_objects` returns (PVS + per-cluster frustum) and `render_object_list` draws it; the only size cull is `models/models.c:999` `render_model`
 (`detail_cutoff_pixels[0]`). The port's rule before: campaign pickups (`.pl` kinds 3 equipment / 4 weapon, not a card, no editor cull, not in a cutscene) faded out at
 `MODEL_FAR` = 15 wu x DRAW DISTANCE (4.5 wu at 30 %), not OBJECT DISTANCE, and DYNAMIC's S2 shrank it further. Now `level.c pickup_reach` =
 min(`PICKUP_REACH_CAP` 50, `PICKUP_REACH_SCALE` 2 x max(`pickup_far_static`, live `model_far`)); `pickup_far_static` is the MODEL_FAR of the menu's DRAW DISTANCE
@@ -293,9 +293,9 @@ Pickups are small meshes (the rifle's low LOD 36 triangles, the pistol's 40; per
 
 ## Cull leaks (2026-10-29: F1-F3, the C1 probe; F4 not changed; nothing booted)
 
-Source trace (OpenCE, `<OpenCE checkout>/source/structures/`): `structure_visibility_find_camera` (structure_visibility.c:363-380) keeps `render.leaf_index`
+Source trace (OpenCE, `<OpenCE checkout>/source/structures/`): `structure_visibility_find_camera` (structure_visibility.c:365-382) keeps `render.leaf_index`
 when the camera is in no leaf; `structure_visibility_traverse_cluster` (:1745-1820) has no depth or visit cap (visited flags on the stack, neighbours filtered by PVS).
-OpenCE's only cluster limit is `MAXIMUM_RENDERED_CLUSTERS = 128` (`render/render.h:25`, the `rendered_clusters` array; `structure_visibility.c:1679` and `:1951`
+OpenCE's only cluster limit is `MAXIMUM_RENDERED_CLUSTERS = 128` (`render/render.h:25`, the `rendered_clusters` array; `structure_visibility.c:1681` and `:1951`
 raise an error past it). The port has no such limit and does not need one for the walk; its own caps are below.
 
 - **F1, budget overrun, A1 fix** (level.c `portal_walk`, `compute_visibility`). `walk_open[]` marks a cluster entered and not returned normally. `walk_skipped[]` (A1)
@@ -307,7 +307,7 @@ raise an error past it). The port has no such limit and does not need one for th
   depth on the disc). An overrun is over-draw only, never a hide: the PVS clusters the walk did not reach take the whole screen, which OpenCE would not draw if no
   portal reached them. Stated as a departure, not a fidelity claim.
 - **A3, degenerate portal.** A portal with fewer than three corners (no rectangle to project) is walked with the whole screen, not skipped. OpenCE's edge-on portals
-  (`|facing| < 0.1`, `portal_hull_from_portal` returns `_portal_hull_from_portal_degenerate`, `structure_visibility.c:953` and `:1782`) are traversed with the parent's
+  (`|facing| < 0.1`, `portal_hull_from_portal` returns `_portal_hull_from_portal_degenerate`, `structure_visibility.c:955` and `:1782`) are traversed with the parent's
   region, unclipped; the port has no facing test for a two-corner portal, so the whole screen is the conservative superset. Proof: `CullWalkRuntime.test_a3_...`.
 - **F2 / A4, door leak rule** (level.c `draw_models`, `door_gates_portal`). A leaked object (a gated door's leak rule, portal_door.h) skips the cluster test AND the
   rectangle test, as before F2. The F2 narrowing (skip the cluster test only for objects reaching the gated portal's two clusters) was REVERTED (A4): a leaked prop whose

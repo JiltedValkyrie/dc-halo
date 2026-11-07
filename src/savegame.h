@@ -1,6 +1,6 @@
 /* The campaign save (ROADMAP M6, docs/archive/feature/SAVEGAME.md): the last checkpoint written to a VMU file when the player quits to the title or wins a map
- * (OpenCE game_state_save_to_persistent_storage, game_state.c:375), read back by the title's CONTINUE (game_state_try_and_load_from_persistent_storage,
- * game_state.c:989). The format is versioned and written field by field, never a struct dump; zero valued array entries are not stored. The
+ * (OpenCE game_state_save_to_persistent_storage, game_state.c:390), read back by the title's CONTINUE (game_state_try_and_load_from_persistent_storage,
+ * game_state.c:1004). The format is versioned and written field by field, never a struct dump; zero valued array entries are not stored. The
  * (de)serialiser is pure and host-tested (tests/savegame_test.c); the VMU file calls follow under _arch_dreamcast. */
 #ifndef HALO_SAVEGAME_H
 #define HALO_SAVEGAME_H

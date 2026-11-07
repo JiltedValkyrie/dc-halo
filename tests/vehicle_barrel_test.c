@@ -1,11 +1,11 @@
 /* Host test for 9c AIM_barrel: where the vehicle guns' shots go, on the REAL built assets_build/<map> (vehicles.bin v4, models.pak, anims.pak, weapons.bin).
  *   vehicle_barrel_test <assets_build/b40>   (tests/test_vehicle_barrel.py; vehicle.c is included, anim.c vehweapon.c weapon.c collision.c are linked)
- * OpenCE items/weapons.c:2420-2481 trigger_create_projectiles:
+ * OpenCE items/weapons.c:2477-2538 trigger_create_projectiles:
  *  1. a player gunner's shot goes along the POSED `primary trigger` marker (unit_adjust_projectile_ray with use_aiming_vector FALSE, :2440-2445): the test poses the model
  *     the way level.c does (bind orientations + the aiming screen cell of vehicle_aim_pose, anim_world, rig_skin), hands the trigger node's skin matrix to vehweapon
  *     (vehweapon_frame_t.posed) and checks the shot direction against the marker's own posed forward, at rest and at the screen's corners (the Scorpion at full
  *     elevation, the Ghost at full depression, the Wraith at 45 and 90 degrees);
- *  2. an AI gunner's shot goes at its burst target by ai/actor_combat.c:1093 actor_aim_projectile (projectiles.c:2061 projectile_aim: the Wraith mortar's ballistic low
+ *  2. an AI gunner's shot goes at its burst target by ai/actor_combat.c:1093 actor_aim_projectile (projectiles.c:2081 projectile_aim: the Wraith mortar's ballistic low
  *     arc, a straight line for the rest), within 30 degrees of the weapon vector: the gun is turned by vehweapon_aim at the tag's limits toward the aim vector, fires once
  *     aligned (actor_combat.c:2013-2030, 0.97), and the shot (the straight line, or the mortar's parabola under the projectile's gravity) passes the target within
  *     0.15 wu, at 8, 15 and 25 wu and at -2, 0 and +3 wu of height, ahead and (for a turret that yaws) 70 degrees to the left; a target 60 degrees off a gun that cannot
@@ -217,7 +217,7 @@ static void ai_cases(gun_t *g, int yaws) {
                 shots++;
                 if (m > worst) worst = m;
                 printf(" %.0f/%.0f:%.2f", (double)range[ri], (double)height[hi], (double)m);
-                /* the Wraith mortar: projectile_aim solves a parabola, but projectile_update (projectiles.c:857-862, gameplay.c plan_step) holds a rising projectile at
+                /* the Wraith mortar: projectile_aim solves a parabola, but projectile_update (projectiles.c:860-865, gameplay.c plan_step) holds a rising projectile at
                  * 0.99 x its final speed, so the shell carries farther than the solution; OpenCE has the same pair. Its blast is 1.5 / 2.5 wu (b40 area damage). */
                 const float tolerance = strcmp(g->name, "Wraith") ? 0.15f : 3.0f;
                 CHECK(m < tolerance, "%s AI: the shot at %.0f wu, %.0f wu high, yaw %.0f passes the target (miss %.3f wu)", g->name, (double)range[ri], (double)height[hi],

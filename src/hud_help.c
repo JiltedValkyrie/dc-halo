@@ -5,7 +5,7 @@
 #include <string.h>
 #include "hud_layout.h"
 
-/* OpenCE's names (icon_names[], ui_widget.c:1565-1610) the baked help strings use. device: the word for the device the action sits on (controls_device_text), else its
+/* OpenCE's names (icon_names[], ui_widget.c:1569-1614) the baked help strings use. device: the word for the device the action sits on (controls_device_text), else its
  * binding ("R", "L + B"). move / left-stick are the left thumbstick on the Xbox, look / right-stick the right one, primary-trigger the right trigger, throw-grenade the left. */
 static const struct { const char *name; uint8_t action, device; } tokens[] = {
     { "action", ACT_RELOAD, 0 }, { "rotate-weapons", ACT_SWITCH_WEAPON, 0 }, { "use-equipment", ACT_MELEE, 0 }, { "crouch", ACT_ZOOM, 0 },

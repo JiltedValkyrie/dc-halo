@@ -3,8 +3,8 @@ The walks themselves are run on the host in tests/test_visibility.py (CullWalkRu
 
 F1: a portal walk budget overrun keeps the rectangles of the finished walks; the PVS clusters the walk did not finish (or refused, A1) get the
 whole screen. It no longer switches portal_rects_on off for the frame. OpenCE structure_visibility_traverse_cluster
-(structure_visibility.c:1745-1820) has no depth or visit cap; OpenCE's only cap is MAXIMUM_RENDERED_CLUSTERS = 128 (render/render.h:25, checked at
-structure_visibility.c:1679 and :1951). The port's own caps (PORTAL_DEPTH 16, PORTAL_WALK_MAX 4096) are departures.
+(structure_visibility.c:1747-1822) has no depth or visit cap; OpenCE's only cap is MAXIMUM_RENDERED_CLUSTERS = 128 (render/render.h:25, checked at
+structure_visibility.c:1681 and :1951). The port's own caps (PORTAL_DEPTH 16, PORTAL_WALK_MAX 4096) are departures.
 """
 import re
 import unittest

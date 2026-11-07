@@ -4,7 +4,7 @@
  * It asks the LAN "is an Xbox Halo: CE system link game out there?" and records who answers. It NEVER joins, never answers a reply, sends nothing but the search below.
  * Wire = tools/net/xbox_probe.py encode_search (commit 11d5c2e2, the network developer's probe, whose tests pin the same bytes):
  *     16 B = u16 big endian ((16 << 4) | 12), codec 1, reply port u16 (5151), version word u16, nonce 8, message kind 0
- * OpenCE source/networking/network_client_manager.c:585-589 (message_client_broadcast_game_search, 0xC B), sent at :2720-2750 when "now - last_broadcast_search_time > 2000":
+ * OpenCE source/networking/network_client_manager.c:586-590 (message_client_broadcast_game_search, 0xC B), sent at :2720-2750 when "now - last_broadcast_search_time > 2000":
  * broadcast 255.255.255.255:5150 (NETWORK_GAME_SERVER_PORT), reply port NETWORK_GAME_CLIENT_PORT 5151, a fresh transport_get_nonce each time. The one field the OpenCE tree
  * does not hold for the Xbox is the version word (port/linux/include/halo_port_limits.h:54-60), so the probe walks it through 0..8 (version = sends % 9). A reply is a datagram
  * that carries the nonce just sent in its first 64 B (an advert starts with the client's nonce); nonce byte 0 is the version sent, so the reply says which one the Xbox accepted.

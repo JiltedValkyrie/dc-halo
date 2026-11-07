@@ -15,7 +15,7 @@ gain = the permutation gain x the snd!'s gain modifier ("random gain modifier" i
 update_channel_for_impulse_sound :2359 / :2383 and update_channel_for_looping_sound play `permutation gain x gain modifier x the scale and class gain`; the
 runtime (src/dialogue.c) multiplies the entry gain by the loop track's gain. Dialogue snd!s carry 0.85, the cutscene foley loops 0.5, music 1.0.
 Loop: <IIIIHHI (24 bytes): tag, start, loop, stop, gain/256, once, flags.
-once = 1: the lsnd has the "not a loop" flag (OpenCE _looping_sound_fake_impulse_sound_bit, sound_manager.c:3037): after its start sound the
+once = 1: the lsnd has the "not a loop" flag (OpenCE _looping_sound_fake_impulse_sound_bit, sound_manager.c:3056): after its start sound the
 loop sound plays ONCE and the track ends (a10_cryoexit_foley, the cstrng stinger, the cutscene foley and music).
 0xffffffff means absent sound. Only first lsnd track plays; flags=track count.
 Reject broken references in selected music loops instead of writing fake success.
@@ -250,7 +250,7 @@ def build_index(manifest, pak_sizes, mouths=None, modifiers=None, dialogue=None,
         loops.append((sound["tag"], *refs, gain(track.get("gain", 1)),
                       (1 if int(sound.get("flags", 0)) & 2 else 0) | (8 if int(sound.get("flags", 0)) & 4 else 0) | fade_bits(fade_in, fade_out), len(sound["tracks"])))
     loops.sort()
-    alternates = {}   # lsnd tag -> (alt_loop, alt_stop): sound_looping_set_alternate (sound/game_sound.c:688, sound_manager.c:2711)
+    alternates = {}   # lsnd tag -> (alt_loop, alt_stop): sound_looping_set_alternate (sound/game_sound.c:688, sound_manager.c:2730)
     for sound in manifest["loops"]:
         track = sound["tracks"][0] if sound["tracks"] else {}
         alt = tuple(NONE if track.get(key) is None else track[key] for key in ("alt_loop", "alt_stop"))

@@ -5,79 +5,79 @@ Everything below was read-only: no edits and no builds. Tag values come from `ha
 ## 1. How OpenCE does it
 
 **Inventory size**
-- The array holds 4 (`units/units.h:29` `MAXIMUM_WEAPONS_PER_UNIT = 4`), but the player carries 2: `game/players.c:3706` `unit_should_autopick_weapon` stops at `weapon_count < 2`.
-- `unit_get_weapon_count` (`units/units.c:1886`) skips weapons flagged `_weapon_doesnt_count_toward_maximum_bit` (bit 4).
+- The array holds 4 (`units/units.h:29` `MAXIMUM_WEAPONS_PER_UNIT = 4`), but the player carries 2: `game/players.c:3807` `unit_should_autopick_weapon` stops at `weapon_count < 2`.
+- `unit_get_weapon_count` (`units/units.c:1888`) skips weapons flagged `_weapon_doesnt_count_toward_maximum_bit` (bit 4).
 - None of the 8 player weapons has bit 3 (must_be_readied) or bit 4. In practice that means exactly 2 slots.
 
 **Proximity scan, every tick**
-- `player_examine_nearby_objects` (`players.c:4494`): `objects_in_sphere` using the unit's bounding sphere, at most 16 objects.
-- `player_examine_nearby_item` (`players.c:4175`) does three things in order:
-  1. **Ammo is automatic, no button.** `weapon_handle_potential_inventory_item` (`items/weapons.c:1080`):
+- `player_examine_nearby_objects` (`players.c:4595`): `objects_in_sphere` using the unit's bounding sphere, at most 16 objects.
+- `player_examine_nearby_item` (`players.c:4276`) does three things in order:
+  1. **Ammo is automatic, no button.** `weapon_handle_potential_inventory_item` (`items/weapons.c:1092`):
      - A ground weapon of the same kind gives up its `rounds_total` up to the room you have. Its magazine is decremented, and it is deleted only when it reaches 0.
      - A magazine item gives its `ammunition_objects[].rounds`.
      - No ammo is taken from battery weapons (those have no magazine).
-  2. **Grenades are automatic.** `unit_add_grenade_to_inventory` (`units.c:2143`) adds one item at a time, up to matg `maximum count` = 4 per type.
+  2. **Grenades are automatic.** `unit_add_grenade_to_inventory` (`units.c:2145`) adds one item at a time, up to matg `maximum count` = 4 per type.
   3. **Weapons:**
      - The scan is skipped if the item is parented, or if `item.ignore_object_index == player unit` (this is the weapon you just dropped, see item 8).
-     - If `unit_should_autopick_weapon` is true (you have 0 weapons, or fewer than 2 and the kind is not already carried, per `unit_approve_weapon_pickup` `units.c:1912`), the weapon is added immediately: `unit_add_weapon_to_inventory(..., TRUE)`, then `hud_picked_up_weapon`, then `player_control_unzoom`.
-     - Otherwise, if `unit_approve_weapon_swap` (`units.c:1941`) passes, it calls `player_set_action_result(_player_action_result_swap_for_weapon, item)`. That function (`players.c:4033`) keeps the higher-priority result, and for equal priority the closer object.
+     - If `unit_should_autopick_weapon` is true (you have 0 weapons, or fewer than 2 and the kind is not already carried, per `unit_approve_weapon_pickup` `units.c:1914`), the weapon is added immediately: `unit_add_weapon_to_inventory(..., TRUE)`, then `hud_picked_up_weapon`, then `player_control_unzoom`.
+     - Otherwise, if `unit_approve_weapon_swap` (`units.c:1943`) passes, it calls `player_set_action_result(_player_action_result_swap_for_weapon, item)`. That function (`players.c:4134`) keeps the higher-priority result, and for equal priority the closer object.
      - `unit_approve_weapon_swap` rejects a weapon of the same definition as any carried weapon. The one exception is the weapon in hand, if it is a battery weapon whose age is higher than the ground one's (a fresher plasma weapon of the kind you are holding).
 
-**Action results** (`players.h:27`, priority order): reload 0 < pickup_powerup < pickup_weapon < exit_vehicle < swap_for_grenades < swap_for_powerup < **swap_for_weapon 6** < add_weapon_to_inventory 7 < enter_vehicle < … The result is reset to reload every tick (`players.c:3756`).
+**Action results** (`players.h:27`, priority order): reload 0 < pickup_powerup < pickup_weapon < exit_vehicle < swap_for_grenades < swap_for_powerup < **swap_for_weapon 6** < add_weapon_to_inventory 7 < enter_vehicle < … The result is reset to reload every tick (`players.c:3857`).
 
 **Button (Xbox X = `_button_action_reload`)**, in `game/player_control.c`:
 - `:1441` sets `_unit_control_action_bit` while X is held.
 - `:1457` sets `_unit_control_swap_weapons_bit` when X has been held for at least `minimum_weapon_swap_ticks`.
 - Real value: matg `player control` `minimum weapon swap ticks = 7`, which is 0.233 s at 30 Hz.
 
-Then in `players.c:4865`:
+Then in `players.c:4991`:
 - The action bit calls `player_handle_action`. That returns FALSE for swap_for_weapon, so **reload is also requested.** Tapping X next to a weapon reloads.
 - The swap bit calls `player_handle_weapon_swap` once per hold, latched by `player->swapped_weapons` (`:4870-4877`).
 
-**The swap itself**, `player_handle_weapon_swap` (`players.c:3768`): `unit_drop_selected_weapon` (`units.c:7743`), then `unit_add_weapon_to_inventory(…, TRUE)`, then the HUD "picked up" message, then `player_control_unzoom`.
+**The swap itself**, `player_handle_weapon_swap` (`players.c:3869`): `unit_drop_selected_weapon` (`units.c:7779`), then `unit_add_weapon_to_inventory(…, TRUE)`, then the HUD "picked up" message, then `player_control_unzoom`.
 
 **Dropping a weapon**
-- `unit_drop_current_weapon` (`units.c:7707`) and `unit_drop_item` (`units.c:12056`):
+- `unit_drop_current_weapon` (`units.c:7743`) and `unit_drop_item` (`units.c:12103`):
   - The weapon is attached at the `"left hand"` marker and then detached.
   - Velocity is a random direction within a 22.5° (0.3927 rad) cone around the aim vector, at 0.0267–0.040 wu/tick (0.8–1.2 wu/s), plus the unit's velocity.
-  - `ignore_object_index = unit`, cleared when the item lands on structure (`items/items.c:754`).
+  - `ignore_object_index = unit`, cleared when the item lands on structure (`items/items.c:753`).
   - The dropped weapon object keeps its magazine state (rounds loaded and total) and its age.
-- If `!weapon_can_be_fired` (empty, or battery dead), the weapon is deleted instead of dropped (`units.c:7730`, `:7763`).
+- If `!weapon_can_be_fired` (empty, or battery dead), the weapon is deleted instead of dropped (`units.c:7766`, `:7763`).
 
-**Adding a weapon**, `unit_add_weapon_to_inventory` (`units.c:8414`): first free slot. Mode TRUE ("starting") readies the new weapon: `desired_weapon_index = slot`.
+**Adding a weapon**, `unit_add_weapon_to_inventory` (`units.c:8455`): first free slot. Mode TRUE ("starting") readies the new weapon: `desired_weapon_index = slot`.
 
 **Switching weapons**
-- `player_control.c:701` `unit_inventory_next_weapon` on `_player_control_rotate_weapons_bit` (Y), and it sets `zoom_level = NONE`.
-- The unit update (`units.c:5742`) calls `unit_ready_desired_weapon(unit, TRUE)` (`units.c:7639`):
-  - `weapon_put_away(current, immediate=TRUE)` (`weapons.c:676`). This is instant: the put-away animation is never waited on.
-  - Then `weapon_ready` (`weapons.c:658`) sets `state_timer` to the **ready animation's frame count**, not the tag's `ready time`. The weapon cannot fire until that runs out, and the first-person view gets a `ready` message.
-  - Ends with `unit_unzoom` (`units.c:7691`).
+- `player_control.c:709` `unit_inventory_next_weapon` on `_player_control_rotate_weapons_bit` (Y), and it sets `zoom_level = NONE`.
+- The unit update (`units.c:5778`) calls `unit_ready_desired_weapon(unit, TRUE)` (`units.c:7675`):
+  - `weapon_put_away(current, immediate=TRUE)` (`weapons.c:683`). This is instant: the put-away animation is never waited on.
+  - Then `weapon_ready` (`weapons.c:665`) sets `state_timer` to the **ready animation's frame count**, not the tag's `ready time`. The weapon cannot fire until that runs out, and the first-person view gets a `ready` message.
+  - Ends with `unit_unzoom` (`units.c:7727`).
 
 **Grenade selection**
-- `player_control.c:723-740`: `unit_inventory_next_grenade(unit, desired, +1)` (`units.c:2054`) runs on the rotate_grenades bit, **and automatically when the selected type's count is 0.**
-- `unit_add_grenade_type_to_inventory` (`units.c:2112`) also sets `desired_grenade_index` to the added type (starting profile only).
+- `player_control.c:731-748`: `unit_inventory_next_grenade(unit, desired, +1)` (`units.c:2056`) runs on the rotate_grenades bit, **and automatically when the selected type's count is 0.**
+- `unit_add_grenade_type_to_inventory` (`units.c:2114`) also sets `desired_grenade_index` to the added type (starting profile only).
 
 **Zoom**
-- `weapon_rotate_zoom_level` (`weapons.c:1200`): NONE → 0 → … → count−1 → NONE. Unchanged while reloading.
-- Magnification is `min·(max/min)^(lvl/(n−1))` (`weapons.c:1218`). Field of view is divided by the magnification (`weapons.c:1241`).
-- Look sensitivity is scaled by 1/magnification (`player_control.c:1230`, `:1344`).
+- `weapon_rotate_zoom_level` (`weapons.c:1212`): NONE → 0 → … → count−1 → NONE. Unchanged while reloading.
+- Magnification is `min·(max/min)^(lvl/(n−1))` (`weapons.c:1230`). Field of view is divided by the magnification (`weapons.c:1253`).
+- Look sensitivity is scaled by 1/magnification (`player_control.c:1246`, `:1344`).
 - **Unzoom triggers:**
-  - any body or shield damage (`units.c:7206`)
-  - throwing a grenade (`units.c:4569`)
-  - reload, via the first-person message (`interface/first_person_weapons.c:1498`)
-  - weapon change (`units.c:7691`)
-  - pickup or swap (`players.c:3795`, `:4336`)
-  - entering a vehicle (`units.c:3168`)
-  - also, unzooming kills night vision (`units.c:5785`)
+  - any body or shield damage (`units.c:7242`)
+  - throwing a grenade (`units.c:4607`)
+  - reload, via the first-person message (`interface/first_person_weapons.c:1518`)
+  - weapon change (`units.c:7727`)
+  - pickup or swap (`players.c:3896`, `:4336`)
+  - entering a vehicle (`units.c:3180`)
+  - also, unzooming kills night vision (`units.c:5821`)
 
 **First person** (`interface/first_person_weapons.c`)
 - `first_person_weapon_switch_weapons` (`:1591`) rebuilds the hands→graph and gun→graph remap tables for the new weapon's antr. Each weapon has its own graph, and the hands are re-mapped onto every weapon graph.
 - Animation-type mapping is at `:2278`. Enum is `items/weapons.h:120`: ready = 10, put_away = 11, shotgun_enter/exit = 23–25.
 
 **HUD prompt**
-- `interface/hud.c:471`: swap_for_weapon shows state message `_hud_message_swap_weapon` (4) plus the weapon's wphi `messaging_icon`, or its item name as text.
+- `interface/hud.c:473`: swap_for_weapon shows state message `_hud_message_swap_weapon` (4) plus the weapon's wphi `messaging_icon`, or its item name as text.
 - `:514`: add_weapon_to_inventory shows `_hud_message_pickup` (0).
-- These are entries in hudg's hmt **`ui\hud\hud messages`**, looked up by index (`hud_messaging.c:1012`). Names: 0 `pickup`, 4 `swap_weapon`, 5 `remind_to_switch_weapons`.
+- These are entries in hudg's hmt **`ui\hud\hud messages`**, looked up by index (`hud_messaging.c:1029`). Names: 0 `pickup`, 4 `swap_weapon`, 5 `remind_to_switch_weapons`.
 
 ## 2. Real tag values
 
@@ -184,7 +184,7 @@ Then in `players.c:4865`:
 **B. Pickups: `gameplay.h` / `gameplay.c` and `level.c:4524`**
 - Extend `gameplay_pickup_t` and `gameplay_pickup_save_t` with `uint16 loaded; uint8 age_q` (age × 255), or reuse `amount` as the reserve. Persistence grows by about 3 B × 512 (about 1.5 KB).
 - Split collection in two:
-  1. `gameplay_collect_inventory` stays automatic for health, shield, grenades, ammo items **and same-kind weapons drained for ammo** (weapons.c:1080 semantics). Don't delete the weapon pickup until its rounds reach 0; it stays visible.
+  1. `gameplay_collect_inventory` stays automatic for health, shield, grenades, ammo items **and same-kind weapons drained for ammo** (weapons.c:1092 semantics). Don't delete the weapon pickup until its rounds reach 0; it stays visible.
   2. New `gameplay_nearest_weapon(g, pos, &slot)`: the closest weapon pickup in range that isn't ignored. In `level.c`:
      - if `weapon_can_autopick`, take it immediately (unzoom, `hud_game_item`)
      - else if `weapon_can_swap`, store `action_pickup = slot` and show the prompt
@@ -260,4 +260,4 @@ Then in `players.c:4865`:
 - The AR is the only weapon with a put-away animation. OpenCE readies immediately anyway, so put-away isn't needed.
 - The needler's first-person model has 17 nodes. Check against the `ANIM_MAX_NODES` / `rig_t` limits; its graph has 54 nodes.
 - The god-mode and debug `weapon_give(PISTOL/RIFLE)` calls at `level.c:4479-4480` and `4992-4993` must become "refill the carried slots" or they will overwrite the inventory every frame.
-- `give_starting_profile` (`level.c:5024`): a50 (sniper + AR) and c40 (plasma pistol + shotgun) become fully supported once these kinds exist. Primary goes in slot 0 and is readied; secondary goes in slot 1 (`players.c:4625-4650`).
+- `give_starting_profile` (`level.c:5024`): a50 (sniper + AR) and c40 (plasma pistol + shotgun) become fully supported once these kinds exist. Primary goes in slot 0 and is readied; secondary goes in slot 1 (`players.c:4726-4751`).

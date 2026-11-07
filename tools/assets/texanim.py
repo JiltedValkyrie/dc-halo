@@ -11,8 +11,8 @@ CONFIRMED (OpenCE, <OpenCE checkout>/source):
   rasterizer_xbox_models.c:2129-2141: a soso's u_scale = base map scale x map u scale (the port's uv already holds the base map scale).
   rasterizer_xbox_transparent_geometry.c:2081-2104 / :2606-2629: each generic / chicago map: its map scale (x the model's base map scale unless map 0
     is in screen space), map offset, map rotation; :2733-2741 the chicago framebuffer fade source scales the output (generic: :2207-2217).
-  objects.c:5154-5290 object_compute_function_values (the A..D out a source reads, src/objfunc.c), :2323-2393 object_export_function_values,
-    units.c:1130-1215 / devices.c:280-345 / vehicles.c:608-790 the type exports (the incoming values).
+  objects.c:5456-5508 object_compute_function_values (the A..D out a source reads, src/objfunc.c), :2323-2393 object_export_function_values,
+    units.c:1132-1217 / devices.c:280-345 / vehicles.c:608-790 the type exports (the incoming values).
 DREAMCAST ADAPTATION (one texture per shader): the record animates the map convert_bsp.base_map draws (drawn_map). When that map is static and a
 later map of the SAME bitmap animates (the Pelican and Banshee-style thruster stacks: a static multiply mask and its scrolling copy), the record
 takes that map (its scale, offset, rotation and animation): the port then draws the scrolling copy. A sliding map of another bitmap (Cortana's
@@ -34,7 +34,7 @@ assert RECORD.size == 80
 MODEL_HEADER = struct.Struct("<BBH4B4f8x")              # src/texanim.h texanim_model_hdr_t; bytes 24..27 of the pad hold in_mode[4] (the device input modes, set by model_section)
 assert MODEL_HEADER.size == 32
 UV, GAIN, FADE_PARALLEL = 1, 2, 4                         # record flags (TEXANIM_UV, TEXANIM_GAIN, TEXANIM_FADE_PARALLEL)
-# FADE WHEN PARALLEL (her Pelican jets report 2026-10-30, F57): the chicago / generic `framebuffer fade mode` (rasterizer_xbox_transparent_geometry.c:2763-2776) fades an additive
+# FADE WHEN PARALLEL (her Pelican jets report 2026-10-30, F57): the chicago / generic `framebuffer fade mode` (rasterizer_xbox_transparent_geometry.c:2769-2782) fades an additive
 # surface by |N.V|. A shader with the mode and NO fade source (the volume lights: light cone, foglamp, spotlight, holo control vol, teleport ring, ...) gets a record carrying
 # FADE_PARALLEL (the runtime rule for a shader that has a fade source, the Pelican / fighterbomber jets, needs no bit). convert_models.py turns it off for a10 (frozen data).
 FADE_PARALLEL_ON = True

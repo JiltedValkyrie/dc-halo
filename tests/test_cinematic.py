@@ -78,7 +78,7 @@ def path_fixture():
 
 
 def animpath_fixture():
-    """Custom animations that end under a path (OpenCE units.c:10445): actor 5 clip 3 of 10 frames at tick 0 then PATH 0 at tick 20, clip 4 of
+    """Custom animations that end under a path (OpenCE units.c:10492): actor 5 clip 3 of 10 frames at tick 0 then PATH 0 at tick 20, clip 4 of
     30 frames at tick 22; actor 6 clip 3 with no path, then at tick 55 a looping clip 5 of 12 frames (ANIMATION value[2] = 1: the magic seat's idle).
     Uses path_fixture's sidecar: (events bytes, sidecar bytes)."""
     def event(tick, op, arg=0, aux=0, values=()):
@@ -158,7 +158,7 @@ def held_fixture():
 
 
 def reposition_fixture():
-    """d40 x70's seat snap (objects_attach + objects_detach in one tick, OpenCE objects.c:2036-2070): the Chief (obj 30) 555 wu from the fighter (obj 31).
+    """d40 x70's seat snap (objects_attach + objects_detach in one tick, OpenCE objects.c:2180-2214): the Chief (obj 30) 555 wu from the fighter (obj 31).
     Tick 5 attach + detach; tick 10 attach + detach + teleport (the flag wins); tick 12 attach + detach, then the fighter is destroyed."""
     def event(tick, op, arg=0, aux=0, values=()):
         return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
@@ -476,7 +476,7 @@ class CinematicTests(unittest.TestCase):
         self.assertFalse([k for k in compiler.approximations if k.startswith("player_effect")])
 
     def test_game_skip_ticks_mapping(self):
-        """main.c:1639 main_skip: game time runs ahead of the world by the skipped ticks. An event strictly after the call's tick moves earlier by the sum of the calls before it; a
+        """main.c:1650 main_skip: game time runs ahead of the world by the skipped ticks. An event strictly after the call's tick moves earlier by the sum of the calls before it; a
         sound's stop keeps the sound's length (the audio runs on world time)."""
         sys.path.insert(0, str(ROOT / "tools/assets"))
         from build_cinematics import Compiler, FADE, SOUND, SOUND_STOP

@@ -1,5 +1,5 @@
-"""hs numeric_countdown_timer_set / stop / restart in a baked scene and the d40 countdown display (OpenCE shaders/shaders.c:735-840, game.c:972,
-rasterizer_xbox_transparent_geometry.c:2467-2469). The compiler emits OP_COUNTDOWN (42, d40 only; a10 stays frozen); src/cinematic.c keeps the timer;
+"""hs numeric_countdown_timer_set / stop / restart in a baked scene and the d40 countdown display (OpenCE shaders/shaders.c:735-840, game.c:977,
+rasterizer_xbox_transparent_geometry.c:2473-2475). The compiler emits OP_COUNTDOWN (42, d40 only; a10 stays frozen); src/cinematic.c keeps the timer;
 level.c numeric_entry draws the digit on the shaders convert_models.numeric_flags now marks (numeric limit 255 = the countdown display)."""
 import os
 import shutil

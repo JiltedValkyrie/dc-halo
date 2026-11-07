@@ -263,7 +263,7 @@ build when a BSP is over (`tests.test_ambient` asserts under 400 KB per BSP).
 | What | Source (<OpenCE checkout>/source) | Established |
 |---|---|---|
 | Cluster, palette, environment | `structures/structure_bsp_definitions.h` (cluster +0x04 bg index, +0x06 env index; palette entries) and `convert_bsp.py:811` | the DCBS cluster record already carries `bg_sound` / `sound_env`; `level.c` passes them to `ambient_update` |
-| Bed selection | `sound/game_sound.c` `game_sound_update` :820-927 (called per tick, `game/game.c:969`) | bg lsnd NONE stops the loop; a different lsnd (compared by definition, not palette index) stops the old and starts the new at scale 1.0; the same does nothing |
+| Bed selection | `sound/game_sound.c` `game_sound_update` :820-927 (called per tick, `game/game.c:974`) | bg lsnd NONE stops the loop; a different lsnd (compared by definition, not palette index) stops the old and starts the new at scale 1.0; the same does nothing |
 | Environment gate | `scenario/scenario.c` `scenario_get_sound_environment` :1273-1337 | the bed counts only while the cluster also has a valid sound environment (every cluster with a bed has one on the ten maps) |
 | Loop lifecycle | `sound/sound_manager.c` `sound_refresh_looping` :2601-2880 | start: fade in over the track's fade-in if the track has fade-in-at-start (bit0), else full gain; stop: fade out over fade-out, or a stop sound |
 | Loop gain | `sound_manager.c` `update_channel_for_looping_sound` :2882-3080, `sound_scale_value` :1049 | track gain x ((one - zero) x scale + zero) x snd gain modifier x permutation gain x fade; scale is 1.0 for the bed and for an ssce with no function |
@@ -765,7 +765,7 @@ voice blocks feels (seven blocks, one read each). The OpenCE rules are covered b
 ## "Not a loop" looping sounds (2026-10-19)
 
 An `lsnd` with flag bit 1 (the tag editor's "not a loop"; OpenCE `_looping_sound_fake_impulse_sound_bit`, `sound/sound_definitions.h:51`) plays
-its start sound and then its loop sound **once**: `sound/sound_manager.c:3037` ends the track (`_sound_stop_track`) when the permutations run out
+its start sound and then its loop sound **once**: `sound/sound_manager.c:3056` ends the track (`_sound_stop_track`) when the permutations run out
 instead of picking the next one. The port looped every looping sound, so the a10 cryo exit foley (`a10_cryoexit_foley`, 5.9 s), the combat
 stinger `a10_02` (`cstrng1`) and the cutscene foley and music (`x10_*`, `x20_*`, `x30_*`) repeated until the next zone change, and a
 checkpoint reload started them again from `campaign_music`.
@@ -1307,7 +1307,7 @@ OpenCE source of the inputs: `objects/objects.c` :2362 `object_export_function_v
 
 ## Zoom sounds (2026-10-29)
 
-- OpenCE: `units/units.c:5778-5815` (unit_update) plays the weapon tag's `zoom in sound` (level on) or `zoom out sound` (level none) for the local player when current_zoom_level changes, `unspatialized_impulse_sound_new(sound, scale)`, scale = level / (zoom_level_count - 1) when there is more than one level (so the first zoom of the two level sniper is scale 0, silent; the source), else 1; `unit_unzoom` (`units.c:6300-6340`) plays the zoom out sound at scale 1. Tag fields `items/weapon_definitions.h:216-217`.
+- OpenCE: `units/units.c:5814-5851` (unit_update) plays the weapon tag's `zoom in sound` (level on) or `zoom out sound` (level none) for the local player when current_zoom_level changes, `unspatialized_impulse_sound_new(sound, scale)`, scale = level / (zoom_level_count - 1) when there is more than one level (so the first zoom of the two level sniper is scale 0, silent; the source), else 1; `unit_unzoom` (`units.c:6336-6376`) plays the zoom out sound at scale 1. Tag fields `items/weapon_definitions.h:216-217`.
 - Port: weapons.bin v10 (`wpn_def_t` 200 -> 208 bytes: `zoom_in_sound`, `zoom_out_sound`, export_weapons.py), `level.c zoom_sound_frame` (one compare of zoom_level a frame, campaign and OUTPOST), sounds preloaded for the weapons that zoom. The shipped pistol and sniper tags both name `sniper_2x_zoom` (zoom in) and `sniper_10x_zoom` (zoom out).
 - AICA: 2017 + 3361 bytes ADPCM (both already in every map's common sfx group), about 5.4 KB of the 1728 KB budget; a map that cannot fit them loses them first (preload_sound fails quietly), nothing else gives way.
 - Not booted. Needs the weapons.bin rebuild of every map.

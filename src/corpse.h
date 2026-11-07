@@ -65,7 +65,7 @@ typedef struct {
 } corpse_pool_t;
 
 /* The frame_info of one clip frame (animation_get_frame_info): out = {dx, dy, dyaw}, dx forward and dy left in the body's own frame,
- * world units and radians for THIS tick (the caller applies movement_scale, bipeds.c:3709). Return 0 for "this clip has no motion". */
+ * world units and radians for THIS tick (the caller applies movement_scale, bipeds.c:3699). Return 0 for "this clip has no motion". */
 typedef int (*corpse_motion_fn)(void *user, uint32_t model_tag, int clip, int frame, float out[3]);
 
 void corpse_init(corpse_pool_t *p);
@@ -96,8 +96,8 @@ int corpse_find_by_actor(const corpse_pool_t *p, uint32_t actor_id);
 int corpse_find_player(const corpse_pool_t *p);
 const corpse_t *corpse_get(const corpse_pool_t *p, int slot);   /* NULL for a bad or empty slot */
 
-/* Clip time in frames at `tick`: (tick - start_tick), clamped to [0, clip_frames-1] so the last frame is held (units.c:10351-10391).
- * 0 for a body without a clip. A placed body (units.c:4782 death_frame_index) is at MAX(0, clip_frames - 4) at any tick. HYPOTHESIS: OpenCE may hold frame_count-2 because of the decrement; open question, one frame. */
+/* Clip time in frames at `tick`: (tick - start_tick), clamped to [0, clip_frames-1] so the last frame is held (units.c:10398-10438).
+ * 0 for a body without a clip. A placed body (units.c:4820 death_frame_index) is at MAX(0, clip_frames - 4) at any tick. HYPOTHESIS: OpenCE may hold frame_count-2 because of the decrement; open question, one frame. */
 float corpse_pose_time(const corpse_t *c, uint32_t tick);
 
 /* Advances root motion to `tick`: for each body whose clip is not over, consumes the frame_info frames up to corpse_pose_time(tick) in

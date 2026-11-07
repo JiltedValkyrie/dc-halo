@@ -1,7 +1,7 @@
 /* Closed-door portal gate (docs/archive/graphics/CULLING.md "Closed doors"): the pure decision logic, portable (host tested by tests/portal_door_test.c,
  * tests/test_portal_door.py). No KOS, PVR or level.c state in here.
  *
- * Dreamcast DEPARTURE from OpenCE. structure_visibility_traverse_cluster (structure_visibility.c:1745-1820) floods through every
+ * Dreamcast DEPARTURE from OpenCE. structure_visibility_traverse_cluster (structure_visibility.c:1747-1822) floods through every
  * camera facing portal whose neighbour is in the PVS and takes no door input: a closed door is only an opaque object that the depth buffer
  * resolves. The SH4 transforms every vertex (no vertex shader), and the cryo bay start spends about half its BSP vertices on rooms behind
  * four closed doors. So level.c portal_walk does not flood a portal while a closed machine covers it.

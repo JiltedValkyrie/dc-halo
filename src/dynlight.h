@@ -6,12 +6,12 @@
  *   objects.c attachments_new :3300-3340          a ligh attachment -> light_new(definition, object, attachment, primary scale fn - 1, change colour - 1)
  *   object_lights.c light_new :851-918             only a ligh with the dynamic bit (or a lens flare) makes a light; the dynamic bit lights things
  *   object_lights.c light_reconnect_to_map :1927  the light's position / forward / up = the marker's matrix when it (re)connects. Scenery and
- *                                                  devices never reconnect (objects.c:3866-3875 needs _object_dynamic_lighting_recompute_bit, set
+ *                                                  devices never reconnect (objects.c:4020-4029 needs _object_dynamic_lighting_recompute_bit, set
  *                                                  only by items, projectiles and units): their lights stay at the creation pose, a spinning
  *                                                  machine's light does not turn (CONFIRMED: the alert light).
  *   object_lights.c lights_preprocess_scene :961  per frame: intensity = object_get_function_value(object, function) (NONE = 1);
  *                                                  colour = rgb_colors_interpolate_and_scale(lower, upper, change colour or white, intensity)
- *                                                  (bitmap_utilities.c:2745: the bounds' alpha blends toward the change colour, else multiplies);
+ *                                                  (bitmap_utilities.c:2753: the bounds' alpha blends toward the change colour, else multiplies);
  *                                                  radius = (modifier lower x (1 - i) + modifier upper x i) x radius; a black colour or a 0 radius
  *                                                  submits nothing
  *   object_lights.c find_point_light_for_object :1994-2056  per object (its bounding sphere): a light reaches it when distance < r_object +

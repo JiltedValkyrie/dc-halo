@@ -194,10 +194,10 @@ static void kill_tests(model_t *marine, graph_t *g) {
         CHECK(gameplay_actor_dying(a) && !gameplay_actor_death_done(a));
         /* the facing is snapped so that the clip's side is the damage's side: the same kill read again from the new facing */
         unsigned after = gameplay_damage_side(a->death_dir, a->yaw);
-        CHECK(after == sides[s] || after == GP_SIDE_FRONT);   /* FRONT: the clip is the front entry's chain (units.c:6867) */
+        CHECK(after == sides[s] || after == GP_SIDE_FRONT);   /* FRONT: the clip is the front entry's chain (units.c:6903) */
         CHECK(fabsf(c->yaw - a->yaw) < 1e-6f && fabs(c->pos[0] - 10.0f) < 1e-6 && fabs(c->pos[1] - 20.0f) < 1e-6);
         CHECK(corpse_blend[cs].prev_anim == a->anim.base.anim);   /* the pose it blends from: the actor's base clip (never synced here: -1) */
-        CHECK(last_drop_delay >= 1);   /* units.c:6817: drawn from the table clip's frames */
+        CHECK(last_drop_delay >= 1);   /* units.c:6853: drawn from the table clip's frames */
         CHECK(corpse_blend[cs].ticks == DEATH_BLEND_TICKS);
     }
     /* a damage that ran no ping animation leaves the unit dying in the stand seat's landing-dead clip: 6 tick state blend, the weapon falls at once */
@@ -221,7 +221,7 @@ static void snap_tests(void) {
             CHECK(gameplay_damage_side(dir, snapped_yaw(yaw, dir, sides[s])) == sides[s]);
         }
     float none[3] = { 0, 0, 1 };
-    CHECK(snapped_yaw(1.25f, none, GP_SIDE_LEFT) == 1.25f);   /* no 2D direction: no alignment (units.c:6913 needs direction_valid) */
+    CHECK(snapped_yaw(1.25f, none, GP_SIDE_LEFT) == 1.25f);   /* no 2D direction: no alignment (units.c:6949 needs direction_valid) */
 }
 
 static void scripted_kill_tests(model_t *marine) {
@@ -262,7 +262,7 @@ static void body_tests(model_t *marine, graph_t *g) {
     CHECK(fabsf(x - expect_x) < 1e-3f && fabsf(y - expect_y) < 1e-3f);
     CHECK(corpse_get(&corpse_pool, cs)->done);
     CHECK(last_type == ANIM_INFO_NONE || fabsf(last[0]) >= 0.0f);   /* (only checks the last frame is readable) */
-    /* the pose: frame 0 at the start, then the clip's second to last frame forever (units.c:10351-10391) */
+    /* the pose: frame 0 at the start, then the clip's second to last frame forever (units.c:10398-10438) */
     CHECK(corpse_hold_time(marine, c, 10) == 0.0f);
     CHECK(corpse_hold_time(marine, c, 10 + 5) == 5.0f);
     CHECK(corpse_hold_time(marine, c, 10 + frames + 500) == (float)(frames - 2));
@@ -313,7 +313,7 @@ static void player_body_tests(model_t *marine) {
     CHECK(b->pos[0] > 9.5f);                          /* the marine's h-kill back slides forward by 1.7 wu */
 }
 
-/* The fire overlay (units.c:3517 unit_animation_start_overlay_action, 10454 unit_update_animation) over the real a10 DCFA rows. */
+/* The fire overlay (units.c:3555 unit_animation_start_overlay_action, 10454 unit_update_animation) over the real a10 DCFA rows. */
 static void fire_tests(model_t *marine, graph_t *g, model_t *elite) {
     models = marine; model_count = 1;
     reset_all();
@@ -429,7 +429,7 @@ static void chief_body_tests(model_t *chief, graph_t *g, model_t *decoy) {
     reset_all();
     anim_damage_thresholds_t th;
     CHECK(anim_damage_thresholds(&g->damage, 3103, &th) >= 0);
-    CHECK(th.hard_death == 0.0f);   /* cyborg hard_death_threshold 0: the player never takes a hard kill (units.c:6547) */
+    CHECK(th.hard_death == 0.0f);   /* cyborg hard_death_threshold 0: the player never takes a hard kill (units.c:6583) */
     float pos[3] = { 3.0f, 4.0f, 0.5f }, yaw_out;
     float dir[3] = { 1, 0, 0 };   /* the damage travels along +x: a player facing +x was shot from behind */
     gameplay.tick = 40;
@@ -470,7 +470,7 @@ static void animator_tests(model_t *marine, graph_t *g) {
     a->weapon = GP_NO_WEAPON;
     int idle, move;
     actor_locomotion(a, marine, &idle, &move);
-    /* WP7b: the move clip follows the throttle direction (bipeds.c:3607-3635; gameplay.c a->move_dir). The candidate that faces the movement
+    /* WP7b: the move clip follows the throttle direction (bipeds.c:3597-3625; gameplay.c a->move_dir). The candidate that faces the movement
      * rotated +90 degrees (GP_MOVE_FACE_LEFT) moves to its right: move-right; the one facing -90 degrees moves to its left: move-left. */
     CHECK(marine->move_dir_clip[0] >= 0 && marine->move_dir_clip[1] >= 0 && marine->move_dir_clip[2] >= 0);   /* the a10 marine graph has all three */
     a->moving = 1;
@@ -484,7 +484,7 @@ static void animator_tests(model_t *marine, graph_t *g) {
         for (int d = 0; d < 3; d++) bare.move_dir_clip[d] = -1;
         CHECK(actor_move_clip(a, &bare) == move);
     }
-    {   /* the airborne state (bipeds.c:888 airborne_ticks > 3, :2168 biped_update_airborne): a fall of more than 3 ticks plays the class's airborne clip, a shorter one stays a walk */
+    {   /* the airborne state (bipeds.c:889 airborne_ticks > 3, :2168 biped_update_airborne): a fall of more than 3 ticks plays the class's airborne clip, a shorter one stays a walk */
         model_t air = *marine;
         int air_clip = marine->move_dir_clip[0];
         CHECK(air_clip >= 0 && air_clip != move);
@@ -573,7 +573,7 @@ static void soft_ping_tests(model_t *elite, graph_t *g) {
     CHECK(a->ping_kind == GP_PING_NONE && a->soft_age == 255);
 }
 
-/* ---- the AI melee swing over the b30 hunter and elite graphs and b30's weapons.bin (units.c:4334 unit_melee_attack_begin, :10501
+/* ---- the AI melee swing over the b30 hunter and elite graphs and b30's weapons.bin (units.c:4372 unit_melee_attack_begin, :10501
  * unit_animation_set_state, :10312 the key frame): gameplay.c's real swing, the level glue animating it tick by tick ---- */
 static void load_pak(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -756,7 +756,7 @@ static void melee_interrupt(const melee_case_t *c) {
     force_perm = -1;
 }
 
-/* A hard ping that falls inside a multi-tick frame of a swing: `lead` ticks into a frame of `delta` ticks. The swing ends AT the ping's tick (units.c:6683-6720
+/* A hard ping that falls inside a multi-tick frame of a swing: `lead` ticks into a frame of `delta` ticks. The swing ends AT the ping's tick (units.c:6719-6756
  * unit_ping_animation sets the hard_ping state at once; unit_update_animation :10425-10500 then counts every later tick), so the ping clip, its 3 tick blend and its
  * `done` test all run for the (delta - lead) ticks after it. Before the fix actor_melee[slot].active stayed 1 until the second actor_advance had run, which skips the
  * base clip and the blend of a swinging actor: the ping clip lost those ticks and popped (a frame spanning a hard ping always did). */
@@ -788,7 +788,7 @@ static void melee_interrupt_span(const melee_case_t *c, unsigned lead, unsigned 
     int ping_clip = a->anim.base.anim;
     if (a->ping_kind == GP_PING_NONE) {
         /* a graph whose hard ping table has no clip for this hit (the hunter's back / chest row): actor_ping_start frees the gate at once and clears the kind, no animation state
-         * changes (units.c:6786-6805), and gameplay.c's swing (melee_state is still SWING here) goes on: the swing clip, its flag and its pose stay, nothing returns to locomotion */
+         * changes (units.c:6822-6841), and gameplay.c's swing (melee_state is still SWING here) goes on: the swing clip, its flag and its pose stay, nothing returns to locomotion */
         CHECK(anim_damage_head(&g.damage, ANIM_DAMAGE_HARD_PING, GP_SIDE_BACK, GP_PART_CHEST) < 0);
         CHECK(actor_melee[slot].active && ping_clip == clip && !a->anim.base.looping && actor_swinging(a));
         CHECK(fabsf(a->anim.base.t - (float)(a->melee_age > 0 ? a->melee_age - 1 : 0)) < 1.0e-3f);
@@ -812,7 +812,7 @@ static void melee_interrupt_span(const melee_case_t *c, unsigned lead, unsigned 
     force_perm = -1;
 }
 
-/* The weapon overlay: refused in the swing (units.c:3533), allowed after it; and a swing the animator never saw (a restored checkpoint), no clip. */
+/* The weapon overlay: refused in the swing (units.c:3571), allowed after it; and a swing the animator never saw (a restored checkpoint), no clip. */
 static void melee_overlay_and_restore(const melee_case_t *c) {
     uint32_t antr = 0;
     CHECK(melee_graph(c->label, &antr));
@@ -833,7 +833,7 @@ static void melee_overlay_and_restore(const melee_case_t *c) {
     CHECK(a->anim.blend.count == STATE_BLEND_TICKS && a->anim.blend.index == 1);   /* started at the frame's first tick */
     animator_tick = 101;
     actor_fire_start(slot, a);
-    CHECK(!actor_fire[slot].active);                                                /* units.c:3533: a melee unit starts no weapon overlay */
+    CHECK(!actor_fire[slot].active);                                                /* units.c:3571: a melee unit starts no weapon overlay */
     a->melee_age = 39;
     gameplay.tick = 102;
     actor_animate(slot, a, &model, 1);

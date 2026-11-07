@@ -1,6 +1,6 @@
 /* MULTIPLAYER game types the SETUP page offers (menu GAME TYPE row; level_multiplayer's `type`): the retail variants of mp_presets.h, one per row, and the SCORE
  * row of each (mp_settings.h: the spinner values of the type's own unit). Pure and portable (no KOS), host tested by tests/mp_types_test.c.
- * Every value comes from the OpenCE builders (game/game_engine.c:5984-6858) through mp_presets.h; nothing here is a new number. */
+ * Every value comes from the OpenCE builders (game/game_engine.c:6152-7028) through mp_presets.h; nothing here is a new number. */
 #ifndef MP_TYPES_H
 #define MP_TYPES_H
 

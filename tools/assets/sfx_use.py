@@ -31,7 +31,7 @@ Which materials a map can produce (src/gameplay.c find_hit; Halo: DCE port, Open
   water     WATER only when the map has water media (water.json lists a BSP): HIT_MEDIA
 Every projectile of weapons.bin is kept (weapons.bin is already built from the map's own weapon palette and actors; an absent weapon is a
 zeroed record). A material past the 33 rows has no row (response_for -> none). Conservative by design: a sound is skipped only when NO kept
-(projectile, material) row names it. The detonation sound is kept for the world materials too (OpenCE projectiles.c:1465 reads the struck
+(projectile, material) row names it. The detonation sound is kept for the world materials too (OpenCE projectiles.c:1468 reads the struck
 surface's material; the port reads STONE today, and a later fidelity fix must not meet a skipped sound)."""
 import argparse
 import json

@@ -1,28 +1,28 @@
 # MP_SETTINGS_INVENTORY: every custom-game setting of OpenCE (Parity, 2026-11-04, her order via Lead)
 
-Source: OPENCE_SOURCE. UI handlers `interface/ui_widget_event_handler_functions.c` (spinner index -> value; the Xbox editor writes a "playlist profile" = game_variant), `game/game_engine.h:65-160` (struct universal_variant, per-engine variants, game_variant_options), `game/game_engine.c:5984-6858` (the 26 retail builders = default values), `game/game_engine.c:4148` (options default). C = read in source. H = hypothesis. UI wording: the ui.map strings are NOT in the source tree, so labels below are my short names from the handler's own spinner names (the quotes in its error strings); wording is for Gouache + Scholar to write (H for exact Xbox text).
+Source: OPENCE_SOURCE. UI handlers `interface/ui_widget_event_handler_functions.c` (spinner index -> value; the Xbox editor writes a "playlist profile" = game_variant), `game/game_engine.h:65-169` (struct universal_variant, per-engine variants, game_variant_options), `game/game_engine.c:6152-7028` (the 26 retail builders = default values), `game/game_engine.c:4257` (options default). C = read in source. H = hypothesis. UI wording: the ui.map strings are NOT in the source tree, so labels below are my short names from the handler's own spinner names (the quotes in its error strings); wording is for Gouache + Scholar to write (H for exact Xbox text).
 Spinner index order: where a handler maps index 0 to the "on" value the list reads ON, OFF (C by the mapping); the order of other lists = the case order listed.
-Group = the editor screen: PLAYER (playlist_profile_change_player_options :5547), ITEM (:3590), INDICATOR (:3700), and one RULES screen per game type (CTF :3770, RACE :3860, KING :3935, SLAYER :3985, ODDBALL :5420). PC-only extras (game_variant_options, "port: the PC version's gametype options that the Xbox's variant has not", game_engine.h:130-160) are marked PC.
+Group = the editor screen: PLAYER (playlist_profile_change_player_options :5547), ITEM (:3590), INDICATOR (:3700), and one RULES screen per game type (CTF :3770, RACE :3860, KING :3935, SLAYER :3985, ODDBALL :5420). PC-only extras (game_variant_options, "port: the PC version's gametype options that the Xbox's variant has not", game_engine.h:139-169) are marked PC.
 
 ## 1. Fields every game type has (PLAYER / ITEM / INDICATOR screens)
 
 | # | Field | CE group | Spinner list (index -> value) | Default (builders) | Applies | Port today (mp_variant_t) | State bytes | Engine reads it |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Number of lives | PLAYER | 0 -> unlimited(0), 1 -> 1, 2 -> 3, 3 -> 5 (profile+0x38) | 0; Elimination 1; Endurance 5; Invasion 5 | all | MISSING | 1 | game_engine.c:1106-1156 remaining lives = lives - deaths; game_engine_player_is_out_of_lives (:2325, :2600) stops respawns; game over when a side is out (Elimination) |
+| 1 | Number of lives | PLAYER | 0 -> unlimited(0), 1 -> 1, 2 -> 3, 3 -> 5 (profile+0x38) | 0; Elimination 1; Endurance 5; Invasion 5 | all | MISSING | 1 | game_engine.c:1111-1161 remaining lives = lives - deaths; game_engine_player_is_out_of_lives (:2325, :2600) stops respawns; game over when a side is out (Elimination) |
 | 2 | Maximum health | PLAYER | 0.5, 1.0, 1.5, 2.0, 3.0, 4.0 (float x) | 1.0; Iron CTF 2.0 | all | HAVE (health float) | 4 | unit max health at spawn; shields separate |
-| 3 | Shields | PLAYER | 0 -> shields ON (clears no_shields bit 0x8), 1 -> OFF | on | all | MISSING | 1 bit | game_engine.c:3059, :5284 has_shield; HUD shield bar |
+| 3 | Shields | PLAYER | 0 -> shields ON (clears no_shields bit 0x8), 1 -> OFF | on | all | MISSING | 1 bit | game_engine.c:3116, :5284 has_shield; HUD shield bar |
 | 4 | Respawn time | PLAYER | 0, 150, 300, 450 ticks = 0 / 5 / 10 / 15 s (profile+0x30) | Slayer 0, Team Slayer 300, CTF 300, King 150/0/300, Oddball 150 | all | HAVE (respawn_time) | 4 | game_engine_should_spawn_player gate |
 | 5 | Respawn time growth | PLAYER | 0, 150, 300, 450 ticks (profile+0x2C) | 0; Snipers 150; Endurance 300 | all | HAVE | 4 | added per death (consecutive) |
 | 6 | Odd man out | PLAYER | 0 -> ON, 1 -> OFF | OFF; Endurance ON | all | MISSING | 1 | game_engine_player_is_odd_man_out :5717: a dead player without unit waits (spectates) while the game goes on |
-| 7 | Invisible players | PLAYER | 0 -> ON (sets always_invisible bit 0x10), 1 -> OFF | OFF; Phantoms ON | all | MISSING | 1 bit | game_engine.c:3064, :4062 (camouflage on spawn) |
+| 7 | Invisible players | PLAYER | 0 -> ON (sets always_invisible bit 0x10), 1 -> OFF | OFF; Phantoms ON | all | MISSING | 1 bit | game_engine.c:3121, :4062 (camouflage on spawn) |
 | 8 | Suicide penalty | PLAYER | 0, 150, 300, 450 ticks (profile+0x34) (row only shown when the screen has it, `if (list_item)`) | Slayer 300, King 150, Pro 450 | all | HAVE (suicide_penalty) | 4 | respawn delay added after a suicide |
-| 9 | Infinite grenades | ITEM | 0 -> ON (flag 0x4), 1 -> OFF | OFF | all | MISSING | 1 bit | game_engine.c:3614 game_engine_infinite_grenades: no grenade count drop |
-| 10 | Vehicle set | ITEM | 0 default, 1 none, 2 warthog, 3 ghost, 4 tank (profile+0x48; enum _game_engine_vehicles_*) | warthog (Oddball none) | all | MISSING | 1 | game_engine.c:7310, :7759 which map vehicles exist (race spawns by this set) |
-| 11 | Weapon set | ITEM | 0 normal, 1 pistols, 2 assault rifles, 3 plasma weapons, 4 sniping, 5 no sniping, 6 rocket launchers, 7 shotguns, 8 short range, 9 human, 10 no grenades (profile+0x44; PC adds 11 covenant, 12 classic, 13 heavy) | normal; Rockets 6; Snipers 4 | all | MISSING | 1 | game_engine.c:3071, :7807, :9148 which item collection / weapon each map spot gives |
-| 12 | Starting equipment | ITEM | 0 -> the map's (clears generic bit 0x20), 1 -> generic (pistol + AR + grenades by the engine) | map's; Pro / Rockets / Snipers / Team Oddball generic | all | MISSING | 1 bit | game_engine.c:9126 equipment at spawn |
-| 13 | Radar display (goal radar) | INDICATOR | 0 motion tracker, 1 nav point, 2 none (profile+0x24) | Slayer: motion tracker; King/CTF/Oddball/Race: nav point; Accumulation none | all | PARTLY (motion_sensor) | 1 | game_engine.c:5331, :5768 (tracker shows), :5795 (nav points); mp_nav |
+| 9 | Infinite grenades | ITEM | 0 -> ON (flag 0x4), 1 -> OFF | OFF | all | MISSING | 1 bit | game_engine.c:3715 game_engine_infinite_grenades: no grenade count drop |
+| 10 | Vehicle set | ITEM | 0 default, 1 none, 2 warthog, 3 ghost, 4 tank (profile+0x48; enum _game_engine_vehicles_*) | warthog (Oddball none) | all | MISSING | 1 | game_engine.c:7500, :7759 which map vehicles exist (race spawns by this set) |
+| 11 | Weapon set | ITEM | 0 normal, 1 pistols, 2 assault rifles, 3 plasma weapons, 4 sniping, 5 no sniping, 6 rocket launchers, 7 shotguns, 8 short range, 9 human, 10 no grenades (profile+0x44; PC adds 11 covenant, 12 classic, 13 heavy) | normal; Rockets 6; Snipers 4 | all | MISSING | 1 | game_engine.c:3128, :7807, :9148 which item collection / weapon each map spot gives |
+| 12 | Starting equipment | ITEM | 0 -> the map's (clears generic bit 0x20), 1 -> generic (pistol + AR + grenades by the engine) | map's; Pro / Rockets / Snipers / Team Oddball generic | all | MISSING | 1 bit | game_engine.c:9339 equipment at spawn |
+| 13 | Radar display (goal radar) | INDICATOR | 0 motion tracker, 1 nav point, 2 none (profile+0x24) | Slayer: motion tracker; King/CTF/Oddball/Race: nav point; Accumulation none | all | PARTLY (motion_sensor) | 1 | game_engine.c:5462, :5768 (tracker shows), :5795 (nav points); mp_nav |
 | 14 | Other players on radar | INDICATOR | 0 -> ON (bit 0x1 draw object in motion sensor), 1 -> OFF | ON (most); Phantoms/Rockets/Snipers/Juggernaut off | all | HAVE (motion_sensor) | 1 bit | motion sensor draws the unit blips |
-| 15 | Friends on screen | INDICATOR | 0 -> ON (bit 0x2 allow friendly navpoints), 1 -> OFF | ON | team games | HAVE (friendly_navpoints) | 1 bit | game_engine.c:5308; HUD teammate markers |
+| 15 | Friends on screen | INDICATOR | 0 -> ON (bit 0x2 allow friendly navpoints), 1 -> OFF | ON | team games | HAVE (friendly_navpoints) | 1 bit | game_engine.c:5439; HUD teammate markers |
 | 16 | Teams | each RULES screen | 0 -> ON, 1 -> OFF (profile+0x1C) | per type | Slayer, King, Oddball, Race (CTF always teams) | HAVE (teams) | 1 | team_index of players, team score |
 | 17 | Score to win | each RULES screen | per type, see section 3 (profile+0x40) | per type | all | HAVE (score_to_win) | 4 | ends the game |
 
@@ -30,7 +30,7 @@ PC extras (game_variant_options, 28 bytes in OpenCE; defaults :4148):
 
 | # | Field | Values | Default | Port today | State | Engine reads |
 |---|---|---|---|---|---|---|
-| 18 | Time limit | minutes, 0 none | 0 | HAVE (time_limit_min) | 2 | game_engine.c:1164, :5578 ends the game, warning at the end |
+| 18 | Time limit | minutes, 0 none | 0 | HAVE (time_limit_min) | 2 | game_engine.c:1169, :5578 ends the game, warning at the end |
 | 19 | Friendly fire | 0 on, 1 off, 2 shields only, 3 explosives only | on | PARTLY (bool friendly_fire) | 1 | game_engine_friendly_damage :7654 |
 | 20 | Friendly fire penalty (betrayal) | seconds added to a team killer's respawn | 0 | HAVE (betrayal_penalty) | 4 | :5097 |
 | 21 | Vehicle respawn time | seconds, 0 never (Xbox) | 0 | MISSING (F15.v respawn question) | 2 | :4725 |
@@ -74,7 +74,7 @@ Weapons on the map: the weapon set re-picks what each weapon spot gives (row 11)
 |  | laps to win | 1, 3, 5, 10, 15, 25 | Race 3, Rally 15, Team Race 3, Team Rally 5 |
 |  | teams | ON/OFF | Team Race/Rally ON |
 
-The 26 builders (game_engine.c:5984-6858) are the named presets: King, Crazy King, King Pro, Team King; Slayer, Team Slayer, Elimination, Phantoms, Endurance, Rockets, Snipers, Slayer Pro; Oddball, Team Oddball, Reverse Tag, Accumulation, Juggernaut, Stalker; CTF, CTF Pro, Invasion, Iron CTF; Race, Rally, Team Race, Team Rally. Gouache's rule (value of GAME TYPE): preset names are the values; fields below tune them.
+The 26 builders (game_engine.c:6152-7028) are the named presets: King, Crazy King, King Pro, Team King; Slayer, Team Slayer, Elimination, Phantoms, Endurance, Rockets, Snipers, Slayer Pro; Oddball, Team Oddball, Reverse Tag, Accumulation, Juggernaut, Stalker; CTF, CTF Pro, Invasion, Iron CTF; Race, Rally, Team Race, Team Rally. Gouache's rule (value of GAME TYPE): preset names are the values; fields below tune them.
 
 ## 4. Saved variants (Gouache's question): YES
 OpenCE keeps named custom variants as "playlist profiles": `saved games/playlist_profile.c`: playlist_profile_new (:309, name), playlist_profile_save (:472) / playlist_profile_save_with_options (:509, PC options after the signature), playlist_profile_delete (:267), playlist_profile_get_display_name (:432), default profiles written to disk at first run (playlist_profile_create_default_profiles_on_disk :541, count :282). The Xbox editor edits one profile and stores it on the save device. So a SAVE VARIANT row (name + store) is faithful; on DC the store is the VMU/save (cost: one variant ~100 B each; a name and the fields of sections 1 and 3, about 50 B packed). Slot count and VMU blocks are Senior's choice. DC extra: none required.

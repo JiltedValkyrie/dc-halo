@@ -1,6 +1,6 @@
 /* The digit of OpenCE's numeric countdown timer (shaders/shaders.c:745-800 numeric_countdown_timer_get): a countdown display (the d40 `countdown timer` device) is a chicago shader
  * with the numeric countdown extra flag whose base bitmap holds one image per digit; the digit shown on the quad with shader permutation `index` is this value of the timer's
- * milliseconds (rasterizer_xbox_transparent_geometry.c:2467-2469). Portable, host tested by tests/countdown_digit_test.c. */
+ * milliseconds (rasterizer_xbox_transparent_geometry.c:2473-2475). Portable, host tested by tests/countdown_digit_test.c. */
 #ifndef DCE_COUNTDOWN_DIGIT_H
 #define DCE_COUNTDOWN_DIGIT_H
 

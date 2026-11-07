@@ -1,7 +1,7 @@
 /* Vehicle hulls as feature sources of the biped mover (VEHICLES B piece 1, docs/archive/feature/VEHICLES.md "Ship collision").
- * OpenCE: a biped's move (units/bipeds.c:2593-2644 collision_move_pill) collides with _collision_test_for_bipeds_living_flags, which include vehicles
- * (physics/collisions.h); object_get_features_in_sphere (physics/collisions.c:1847-1881) takes a vehicle's features from its coll model, skipping an object
- * with _object_no_collisions_bit (:1794, object_set_collideable false). An attached object has no cluster (objects/objects.c:1843-1850) and is never in the
+ * OpenCE: a biped's move (units/bipeds.c:2571-2622 collision_move_pill) collides with _collision_test_for_bipeds_living_flags, which include vehicles
+ * (physics/collisions.h); object_get_features_in_sphere (physics/collisions.c:1854-1888) takes a vehicle's features from its coll model, skipping an object
+ * with _object_no_collisions_bit (:1794, object_set_collideable false). An attached object has no cluster (objects/objects.c:1987-1994) and is never in the
  * collideable partition: a vehicle carried as cargo is not a feature source.
  * Pak (tools/assets/convert_vehicle_collision.py, next to vehicles.bin; the buffer is 32 byte aligned so the 16 byte aligned DCCB blobs are too):
  *   'DCVC', u32 version 1, u32 type_count (= the DCVH type rows), u32 0
@@ -45,7 +45,7 @@ size_t vehcoll_bytes(const vehcoll_t *vc);   /* files + parts + cache */
  * VEHCOLL_IGNORE_BASE + vi == ignore. Appends to out[count..cap), returns the new count. */
 int vehcoll_gather(const vehcoll_t *vc, const vehicles_t *vs, const vehicle_defs_t *defs, const float center[3], float radius, int ignore,
                    bipmove_object_t *out, int count, int cap);
-/* 1 when `point` is inside the solid of vehicle vi's hull (bsp3d_test_point of its parts): the exit spot test of biped_fix_position (units/bipeds.c:1346-1368
+/* 1 when `point` is inside the solid of vehicle vi's hull (bsp3d_test_point of its parts): the exit spot test of biped_fix_position (units/bipeds.c:1331-1353
  * biped_exit_seat_end fixes the leaving biped against the vehicle it left). 0 for a vehicle that is not solid. */
 /* The nearest hit of a sphere swept a -> b against the solid hulls (the coll models of vehcoll_trace's parts, posed like vehcoll_gather's), for the FALLBACK mover of the flat
  * FIREFIGHT / OUTPOST arenas (collision.c's extra hook: no .dcm, so no bipmove features). Skips vehicle `ignore` (VEHCOLL_IGNORE_BASE + vi, -1 none) and every vi whose bit

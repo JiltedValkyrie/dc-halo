@@ -491,7 +491,7 @@ class TimelineSemantics(unittest.TestCase):
         self.assertIsNone(t.entities_at(250)[0].clip)
 
     def test_a_finished_clip_gives_way_to_the_path(self):
-        """src/cinematic.c end_custom_animations (OpenCE units.c:10445): an actor with a PATH leaves its custom clip at start + frames - 1;
+        """src/cinematic.c end_custom_animations (OpenCE units.c:10492): an actor with a PATH leaves its custom clip at start + frames - 1;
         one without a path, or whose path a MOVE ended, holds the last frame."""
         t = self.tl([create(0, 1, 1), create(0, 2, 1), create(0, 3, 1),
                      (0, F.OP_ANIMATION, 1, 1, 100.0), (0, F.OP_ANIMATION, 2, 1, 100.0), (0, F.OP_ANIMATION, 3, 1, 100.0),

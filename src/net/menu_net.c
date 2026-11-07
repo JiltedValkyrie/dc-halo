@@ -6,7 +6,7 @@
  * its error and CONNECTION LOST stay on the page until the next HOST / JOIN.
  *
  * Who the player is on the wire (HELLO / WELCOME): the callsign is the OUTPOST profile's (m->op.tag, 1-4 characters; "SPARTAN" when there is none, Lead 2026-11-03: CE has no default player name, SPARTAN is the human default of MP_BOT_NAMES.md), the colour
- * the team's in TEAM SLAYER (RED / BLUE, OpenCE game_engine.c:7150 team colour) else the profile's (m->op.colour, a hue, outpost_profile.h opp_colour_argb).
+ * the team's in TEAM SLAYER (RED / BLUE, OpenCE game_engine.c:7320 team colour) else the profile's (m->op.colour, a hue, outpost_profile.h opp_colour_argb).
  * The build hash is FNV-1a of halo_version_long(): two images of different builds refuse each other (NET_R_BUILD).
  * F-MP-XBOX-PROBE: one xbp_t (68 B static) for LOCAL (LAN) JOIN with CROSSPLAY XBOX; it runs only while that page and value stay, and only with no session
  * (xbp_start moves a kept 5150 link to 5151); its outcome is one pop-up: the first answer "This build cannot join Xbox matches.", none, or the link's failure. */

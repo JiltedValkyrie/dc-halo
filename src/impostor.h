@@ -88,7 +88,7 @@ typedef struct {
     int floor_near;      /* a non-hero character inside its near floor (level.c draw_models, model_tier.h model_tier_far: the projected diameter at or
                           * above its own OpenCE super-low cutoff): the near mesh; no card or far mesh from the port's own rules (Performance all_cards
                           * and always_far, the size / distance / budget cards, LOD pressure, the budget half). A forced card, the mesh range
-                          * (beyond_mesh) and a full list still decide. OpenCE models.c:1046-1050 draws super low only below that cutoff. */
+                          * (beyond_mesh) and a full list still decide. OpenCE models.c:1059-1063 draws super low only below that cutoff. */
 } impostor_choice_t;
 #define IMPOSTOR_PIXELS 3.0f      /* Dreamcast: below this projected radius a card replaces a static mesh */
 #define IMPOSTOR_LOD_PIXELS 48.0f /* below this the far mesh (level.c MODEL_LOD_PIXELS, Halo's detail_cutoff_pixels idea) */

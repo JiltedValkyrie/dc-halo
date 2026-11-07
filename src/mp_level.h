@@ -24,7 +24,7 @@ typedef struct {
     mp_attackers_t att[MP_MAX_PLAYERS];     /* unit_record_damage rows of each player's current unit */
     int8_t actor_of[MP_MAX_PLAYERS];        /* the gameplay actor slot of a bot's unit; -1 none (dead, or the human) */
     int8_t player_of_actor[GP_MAX_ACTORS];  /* the reverse map; -1 not a match player */
-    mp_start_t start[MP_LEVEL_MAX_STARTS];  /* the starts of the match's game type (match_game_type, game_engine.c:3569), in scenario order */
+    mp_start_t start[MP_LEVEL_MAX_STARTS];  /* the starts of the match's game type (match_game_type, game_engine.c:3670), in scenario order */
     uint8_t starts;
     uint8_t dropped_starts;                 /* starts of the game type past MP_LEVEL_MAX_STARTS (the load prints it) */
 } mp_match_t;
@@ -37,7 +37,7 @@ static inline int mp_bot_row_linked(const wpn_variant_t *v0, int vlink) {
 
 static inline int mp_faction_of(int player) { return player == 0 ? GP_PLAYER : GP_MP_FACTION0 + player - 1; }
 
-/* game_engine_get_damage_multiplier (game_engine.c:7694): 1 / PIN(variant health, 0.25, 4). */
+/* game_engine_get_damage_multiplier (game_engine.c:7907): 1 / PIN(variant health, 0.25, 4). */
 static inline float mp_damage_multiplier(float health) {
     if (health < 0.25f) health = 0.25f;
     if (health > 4.0f) health = 4.0f;
@@ -51,7 +51,7 @@ static inline int mp_match_player(const mp_match_t *m, int who) {
     return MP_NONE;
 }
 
-/* gameplay.c's damage callback: the hit is recorded on the victim player's attackers (units.c:6349 unit_record_damage, ADAPTATION 2 in the plan: raw amount). */
+/* gameplay.c's damage callback: the hit is recorded on the victim player's attackers (units.c:6385 unit_record_damage, ADAPTATION 2 in the plan: raw amount). */
 static inline void mp_match_on_damage(void *user, int victim, int attacker, float amount) {
     mp_match_t *m = (mp_match_t *)user;
     const int v = mp_match_player(m, victim);
@@ -60,7 +60,7 @@ static inline void mp_match_on_damage(void *user, int victim, int attacker, floa
     mp_record_damage(&m->att[v], a, amount, m->game.tick);   /* own damage too (a grenade at his feet): his own row makes the death a suicide (unit_record_damage keeps it) */
 }
 
-/* The starts of game type `type` (match_game_type over each row's four types, game_engine.c:3569; a start that does not match rates 0 in OpenCE and never
+/* The starts of game type `type` (match_game_type over each row's four types, game_engine.c:3670; a start that does not match rates 0 in OpenCE and never
  * wins find_best_starting_location_index, so leaving it out picks the same start). Returns the count kept. */
 static inline unsigned mp_match_load_starts(mp_match_t *m, const mp_netgame_t *ng, int type) {
     m->starts = m->dropped_starts = 0;
@@ -122,9 +122,9 @@ static inline void mp_match_human_spawned(mp_match_t *m) {
     mp_spawned(&m->game, 0);
 }
 
-/* This tick's respawns (OpenCE game/players.c:4802-4816, players_update with a game engine running): every player without a unit asks
+/* This tick's respawns (OpenCE game/players.c:4928-4942, players_update with a game engine running): every player without a unit asks
  * game_engine_should_spawn_player (mp_should_spawn: the timer, the tick % 32 gate); a yes runs player_spawn, whose start is
- * find_best_starting_location_index (players.c:1427, mp_pick_start). No start rates above 0: the spawn fails and respawn_timer = 1 (players.c:4816), asked
+ * find_best_starting_location_index (players.c:1433, mp_pick_start). No start rates above 0: the spawn fails and respawn_timer = 1 (players.c:4942), asked
  * again next tick. A spawn is seen by the next player's rating in the same tick (OpenCE makes the unit at once): pos / alive are copied and the new unit
  * added. pos / alive: MP_MAX_PLAYERS rows each, by player index (rows past the match count are ignored): the units' origins now. who[k] / start[k]: the k-th spawn (start: index into m->start); the level makes the unit (the human:
  * mp_match_human_spawned, a bot: an actor, then mp_match_bind). *human_sound: the human's countdown sound (MP_SND_*). Returns the spawn count. */

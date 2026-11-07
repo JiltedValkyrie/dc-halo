@@ -172,7 +172,7 @@ def obj(**k):
 
 
 def colour(L, i, cc=(1.0, 1.0, 1.0)):
-    """rgb_colors_interpolate_and_scale (bitmap_utilities.c:2745)."""
+    """rgb_colors_interpolate_and_scale (bitmap_utilities.c:2753)."""
     lo, hi = np.array(L["col_lo"]), np.array(L["col_hi"])
     c = (1 - i) * lo[1:] + i * hi[1:]
     if lo[0] > 0.0001 or hi[0] > 0.0001:

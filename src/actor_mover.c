@@ -5,22 +5,22 @@
  *
  * Dreamcast adaptations (everything else is OpenCE's):
  *   - The animation does not drive the AI: movement_desired is the port's per tick step (kind speed, gameplay.c move_actor), not the clip's frame_info
- *     (bipeds.c:3663-3712 reads dx, dy of the clip). The mover aligns it with the ground plane and presses it into the floor exactly as OpenCE does for the
- *     clip's motion (bipeds.c:2490-2583).
+ *     (bipeds.c:3653-3702 reads dx, dy of the clip). The mover aligns it with the ground plane and presses it into the floor exactly as OpenCE does for the
+ *     clip's motion (bipeds.c:2468-2561).
  *   - A body is stepped only on the ticks it walks (and, while airborne, by the settle pass): OpenCE runs biped_update_physics for every biped every tick,
  *     which on the ground with no motion changes nothing but the ground plane. An idle actor therefore costs no mover time (CPU).
  *   - Other bipeds, machines (door panels) and vehicles are not features of the move (bipmove.h "Objects"): level.c clips the result with the door panels as before
  *     (devices_trace post clip). Placed scenery IS: its coll tag parts are features of the same collision_move_pill pass (src/objcoll.c objcoll_gather -> bipmove.c append_part).
  *   - A fall is only half of OpenCE's: gravity and the landing are the mover's, and a body that passes the tag's maximum falling velocity is reported (amove_fell, level.c
- *     kills it like biped_falling_damage's maximum_distance_damage branch, bipeds.c:837-850). NOT done: the harmful fall damage (collision_velocity against the
+ *     kills it like biped_falling_damage's maximum_distance_damage branch, bipeds.c:838-851). NOT done: the harmful fall damage (collision_velocity against the
  *     minimum / maximum damage velocities, :820-835) and the hard landing freeze (biped_start_landing :893, movement penalty): they need the falling damage tag's damage
  *     effects and the landing state of the actor's animation graph, neither of which is wired. A scope choice, not a Dreamcast limit.
  *   - A body that appears with its sphere centre inside solid (the structure or a prop's hull; 28 compiled spawn rows: feet 0.15-0.3 wu under the floor, chest in the floor) is moved
- *     to the nearest free spot by OpenCE's own collision_fix_pill (bipmove_fix_pill, the repair bipeds.c:1271 uses for a placement), else raised up to 1 wu (my adaptation: the fix needs a free
+ *     to the nearest free spot by OpenCE's own collision_fix_pill (bipmove_fix_pill, the repair bipeds.c:1256 uses for a placement), else raised up to 1 wu (my adaptation: the fix needs a free
  *     offset within two radii and a floor can be thicker), before its first step. Without it gravity never ends. The player's placement repair is biped_fix_position's whole fudge vector
  *     loop (pill_repair, K2-C4).
  *   - The stateless probe (steering) stops at an airborne step that does not land within AMOVE_PROBE_DROP and is bounded to AMOVE_PROBE_MAX_STEPS steps (CPU).
- *   - The PLAYER (amove_player_step, K2): since 2026-10-30 level.c feeds the mover OpenCE's velocity model from the tags (src/player_motion.h: bipeds.c:3775-3864 speeds, acceleration, the sneak
+ *   - The PLAYER (amove_player_step, K2): since 2026-10-30 level.c feeds the mover OpenCE's velocity model from the tags (src/player_motion.h: bipeds.c:3765-3854 speeds, acceleration, the sneak
  *     blend, the jump velocity, the landing freeze). One mover call per rendered frame of `dt` seconds (the displacement is velocity * dt and the gravity g * dt^2: the per-call gravity of
  *     bipmove.c is corrected by pre-adding the difference). Not modelled: the stun penalty (body_stun), movement_penalty. Everything physical is OpenCE's:
  *     the pill (:664), collision_move_pill (:2633), the support rule (:2842), the uphill / downhill speed scales. docs/PERF_NOTES.md "K2" lists every remaining difference.
@@ -103,7 +103,7 @@ size_t amove_memory(void) {
 void amove_reset(unsigned body) { if (body < AMOVE_SLOTS) bodies[body].valid = 0; }
 void amove_reset_all(void) { for (unsigned i = 0; i < AMOVE_SLOTS; i++) bodies[i].valid = 0; }
 int amove_airborne(unsigned body) { return body < AMOVE_BODIES && bodies[body].valid && bodies[body].st.airborne; }
-/* A flying biped is always airborne (bipeds.c:888 biped_flying_through_air excludes it unless dead): only a walker that left the ground is falling. */
+/* A flying biped is always airborne (bipeds.c:889 biped_flying_through_air excludes it unless dead): only a walker that left the ground is falling. */
 int amove_falling(unsigned body) { return amove_airborne(body) && !bodies[body].flying; }
 
 static uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
@@ -222,7 +222,7 @@ int amove_row(uint32_t variant_tag, unsigned gp_kind, bipmove_kind_t *out) {
     return how;
 }
 
-/* biped_update_moving's input for a walking body: the world step rotated into the facing frame (forward, sideways); bipeds.c:3772 REAL_MAX acceleration while on the ground. */
+/* biped_update_moving's input for a walking body: the world step rotated into the facing frame (forward, sideways); bipeds.c:3762 REAL_MAX acceleration while on the ground. */
 static void build_input(bipmove_input_t *in, const bipmove_actor_t *st, const amove_body_t *who, const float delta[3]) {
     bipmove_input_default(in);
     shz_sincos_t sc = shz_sincosf(who->yaw);
@@ -250,7 +250,7 @@ static int differs(const float a[3], const float b[3]) {
 /* A body whose sphere centre is inside solid (the feet under the floor) has no feature to push it out and falls through the world. First OpenCE's own repair,
  * collision_fix_pill (bipmove_fix_pill: the 17 offsets at two radii, the first free one that rests on a floor); when no offset is free (a floor thicker than two radii
  * above the feet) the body is raised in steps of one radius until the centre is free, at most AMOVE_LIFT_MAX (the spawn rows put the feet 0.15-0.3 wu under the floor).
- * Nothing happens for a free body. "Solid" is collision_fix_pill's own test (collisions.c:1031 collision_features_test_point and collision_test_point: the structure AND the objects), so a
+ * Nothing happens for a free body. "Solid" is collision_fix_pill's own test (collisions.c:1038 collision_features_test_point and collision_test_point: the structure AND the objects), so a
  * body whose centre is inside a prop's hull is repaired too (K2-C4; the structure alone was all this tested before). */
 #define AMOVE_LIFT_MAX 1.0f
 static int solid_at(const float p[3]) { return bipmove_point_solid(M.bsp, p) || bipmove_objects_point_solid(p); }
@@ -267,7 +267,7 @@ static void lift_out_of_solid(const bipmove_kind_t *k, float pos[3]) {
     }
 }
 
-/* biped_new for a body that appears or was put somewhere: ground plane depths_of_hell, not airborne; a climbs_anything biped finds its support surface (bipeds.c:4183). */
+/* biped_new for a body that appears or was put somewhere: ground plane depths_of_hell, not airborne; a climbs_anything biped finds its support surface (bipeds.c:4173). */
 static void start_state(body_t *b, const bipmove_kind_t *k, float pos[3]) {
     bipmove_actor_init(&b->st);
     b->fell = 0;
@@ -297,12 +297,12 @@ int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3
     memcpy(pos, origin, sizeof origin);
     memcpy(b->last, origin, sizeof origin);
     b->stamp = now;
-    if (!who->dead && !(k->biped_flags & (BIPMOVE_KIND_FLYING | BIPED_IMMUNE_TO_FALLING_DAMAGE)) && b->st.velocity[2] < -AMOVE_MAX_FALL_VELOCITY) b->fell = 1;   /* bipeds.c:837-850 */
+    if (!who->dead && !(k->biped_flags & (BIPMOVE_KIND_FLYING | BIPED_IMMUNE_TO_FALLING_DAMAGE)) && b->st.velocity[2] < -AMOVE_MAX_FALL_VELOCITY) b->fell = 1;   /* bipeds.c:838-851 */
     frame.moves++; amove_total_moves++;
     return blocked_by_wall(&step, k);
 }
 
-/* The horizontal distance a free step of `length` makes from this ground plane heading `d` (unit): bipeds.c:2490 aligns the motion with the plane (direction d, k = -(d . n_xy) / n_z,
+/* The horizontal distance a free step of `length` makes from this ground plane heading `d` (unit): bipeds.c:2468 aligns the motion with the plane (direction d, k = -(d . n_xy) / n_z,
  * normalised) and :2536-2551 scales the speed by the row's downhill / uphill factor at that direction's k. The mover keeps its speed ALONG the slope, so its xy progress is
  * smaller than the step on any slope: the probe must compare with this, not with the step. */
 static float free_xy(const bipmove_plane_t *plane, const float d[2], const bipmove_kind_t *k, float length) {
@@ -329,7 +329,7 @@ static int probe_mover(const amove_body_t *who, float pos[3], const float delta[
     memset(&tmp, 0, sizeof tmp);
     float p[3] = { pos[0], pos[1], pos[2] };
     const float start[2] = { pos[0], pos[1] };
-    start_state(&tmp, k, p);   /* biped_new's state: only a climbs_anything row finds its floor first (bipeds.c:4183); a normal biped finds it in its first steps */
+    start_state(&tmp, k, p);   /* biped_new's state: only a climbs_anything row finds its floor first (bipeds.c:4173); a normal biped finds it in its first steps */
     frame.probes++;
     float want = length / AMOVE_PROBE_STEP;
     int steps = want >= (float)AMOVE_PROBE_MAX_STEPS ? AMOVE_PROBE_MAX_STEPS : (int)want + 1;   /* a long delta widens the chunk instead of costing more steps */
@@ -450,9 +450,9 @@ float amove_player_radius(void) { return M.on ? M.player.collision_radius : 0.2f
 float amove_player_height(float crouch) {
     const bipmove_kind_t *k = &M.player;
     if (!M.on) return 0.3f - 0.2f * crouch;
-    return k->height_standing + (k->height_crouching - k->height_standing) * crouch - 2.0f * k->collision_radius;   /* bipeds.c:664 biped_get_physics_pill */
+    return k->height_standing + (k->height_crouching - k->height_standing) * crouch - 2.0f * k->collision_radius;   /* bipeds.c:665 biped_get_physics_pill */
 }
-/* bipeds.c:3044 BIPMOVE_OUT_CANNOT_STAND: the exact standing pill against the features (structure AND placed scenery), not a ring sampled sphere trace. A row that is pill centred or spherical
+/* bipeds.c:3022 BIPMOVE_OUT_CANNOT_STAND: the exact standing pill against the features (structure AND placed scenery), not a ring sampled sphere trace. A row that is pill centred or spherical
  * has no such test (OpenCE: only a player pill), and a mover that is off answers 0 (the caller runs its own sweep then). */
 int amove_player_cannot_stand(const float feet[3]) {
     const bipmove_kind_t *k = &M.player;
@@ -477,7 +477,7 @@ void amove_player_on_floor(const float normal[3]) {
     if (!M.on || !b->valid) return;
     b->st.airborne = 0;
     b->st.velocity[0] = b->st.velocity[1] = b->st.velocity[2] = 0.0f;
-    b->st.ground_plane.n[0] = normal[0]; b->st.ground_plane.n[1] = normal[1]; b->st.ground_plane.n[2] = normal[2]; b->st.ground_plane.d = 0.0f;   /* only the normal is read (bipeds.c:2490) */
+    b->st.ground_plane.n[0] = normal[0]; b->st.ground_plane.n[1] = normal[1]; b->st.ground_plane.n[2] = normal[2]; b->st.ground_plane.d = 0.0f;   /* only the normal is read (bipeds.c:2468) */
     b->st.support_surface = -1;
 }
 
@@ -514,16 +514,16 @@ void amove_player_clip(const float start[3], float feet[3], float crouch, amove_
 /* A placed player (spawn, checkpoint, vehicle exit) whose PILL overlaps a feature (the port put it there with its own sphere traces, which let a body rest up to 0.16 wu in a wall) or whose
  * lower sphere centre is inside solid (the structure or a prop's hull) would be pushed or held by the features, or, with the centre below the floor or inside a hull, find no feature to push
  * it out at all (a polygon's slab covers its front side only) and be shoved by the plane intersections of collision_move_point: K2-C4. OpenCE makes a body legal with biped_fix_position
- * (bipeds.c:1115): for each of the first 18 of its 27 fudge vectors (:554; fix_below_new_position FALSE, as players.c:2074 calls it, factor 2.0 * pill_width), the position moved by
+ * (bipeds.c:1100): for each of the first 18 of its 27 fudge vectors (:554; fix_below_new_position FALSE, as players.c:2085 calls it, factor 2.0 * pill_width), the position moved by
  * factor * vector goes through collision_fix_pill at pill_width * 2 with the real pill height (:1271, bipmove_fix_pill), and the first result whose pill is free (collision_test_pill) wins.
  * The port ran the inner repair at the position alone (reach 0.4 wu) and took its answer unchecked; the loop reaches 0.8. Nothing within reach is free: OpenCE returns FALSE there and its
- * callers try another anchor (players.c:2085-2111) or give up, the port has no other anchor, so amove_total_repair_failed counts it and the body gets the first fix_pill answer (the old
+ * callers try another anchor (players.c:2096-2122) or give up, the port has no other anchor, so amove_total_repair_failed counts it and the body gets the first fix_pill answer (the old
  * behaviour); a start deeper inside a hull than 0.8 wu is illegal in OpenCE too. A free pill is left where it is. The gate: the features' deepest overlap over PILL_REPAIR_DEPTH or a centre
  * in solid. DEPARTURE: a spot is accepted when its overlap is under PILL_ACCEPT_DEPTH, not zero as collision_test_pill: OpenCE repairs teleports, never a scenario start (player_spawn), and
  * the authored a30 start overlaps the lifepod's slab by 3 cm; the mover's own depenetration handles a shallow overlap (docs/PERF_NOTES.md "K2-C4"). origin = the object origin, moved in place. */
 #define PILL_REPAIR_DEPTH 0.003f
 #define PILL_ACCEPT_DEPTH 0.1f
-static const float fudge_vectors[18][3] = {   /* bipeds.c:554, the first 18 of 27 */
+static const float fudge_vectors[18][3] = {   /* bipeds.c:555, the first 18 of 27 */
     { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 0.70710677f, 0.0f, 0.70710677f }, { 0.57735026f, 0.57735026f, 0.57735026f }, { 0.57735026f, -0.57735026f, 0.57735026f },
     { 0.70710677f, 0.70710677f, 0.0f }, { 0.70710677f, -0.70710677f, 0.0f }, { 0.0f, 0.70710677f, 0.70710677f }, { 0.0f, -0.70710677f, 0.70710677f }, { -1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f },
     { 0.0f, -1.0f, 0.0f }, { -0.70710677f, -0.70710677f, 0.0f }, { -0.70710677f, 0.70710677f, 0.0f }, { -0.70710677f, 0.0f, 0.70710677f }, { -0.57735026f, -0.57735026f, 0.57735026f },
@@ -551,11 +551,11 @@ static void pill_repair(const bipmove_kind_t *k, float crouch, float origin[3]) 
     if (have_first) { origin[0] = first[0]; origin[1] = first[1]; origin[2] = first[2] - r; }   /* the port's earlier answer: the first fix_pill result, valid or not */
 }
 
-/* biped_update_moving for the player, reduced to its physics call (bipeds.c:3775-3864 builds movement_desired from the control and the player information; here the caller's
+/* biped_update_moving for the player, reduced to its physics call (bipeds.c:3765-3854 builds movement_desired from the control and the player information; here the caller's
  * velocity model builds it). One call stands for `dt` seconds: bipmove works in ticks (a velocity is wu per call), so the call is fed `dt` worth of displacement and the
  * vertical speed is converted wu/s <-> wu per call around it; the gravity the mover subtracts (BIPMOVE_GRAVITY per call) is replaced by the port's g * dt^2 by pre-adding the
  * difference. At dt = 1/30 s and g = BIPMOVE_GRAVITY * 900 that is no correction at all. */
-static float player_crouch_lift;   /* amove_player_crouch_lift: the next step's physics.crouch_velocity (bipeds.c:3955-3963) */
+static float player_crouch_lift;   /* amove_player_crouch_lift: the next step's physics.crouch_velocity (bipeds.c:3945-3953) */
 static float player_last_dt;       /* #50: the seconds of the last exact step (the ground's vertical velocity, wu per call, is rescaled when the call length changes) */
 void amove_player_crouch_lift(float lift) { player_crouch_lift = finite_step(lift, 0.0f) ? lift : 0.0f; }
 
@@ -615,7 +615,7 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
     mi.airborne_acceleration_maximum = in->exact ? in->air_accel * dt * dt : BIPMOVE_REAL_MAX;
     mi.player = 1;
     mi.crouch = in->crouch;
-    if (was_airborne) {   /* bipeds.c:3955-3963: the air only; the pill top lowers by the same amount (biped_get_physics_pill), so the feet rise and the head stays. bipmove.c:1723 adds it before the pill move, :1895 takes it off the velocity */
+    if (was_airborne) {   /* bipeds.c:3945-3953: the air only; the pill top lowers by the same amount (biped_get_physics_pill), so the feet rise and the head stays. bipmove.c:1723 adds it before the pill move, :1895 takes it off the velocity */
         const float full = k->height_standing - k->height_crouching;   /* one whole blend, from the tag */
         mi.crouch_velocity = lift_in > full ? full : (lift_in < -full ? -full : lift_in);
     }
@@ -683,7 +683,7 @@ float amove_origin_lift(const amove_body_t *who) {
     int how;
     if (!M.on) return 0.2f;
     const bipmove_kind_t *k = pick_kind(who->variant_tag, who->kind, &how);
-    return (k->biped_flags & BIPMOVE_KIND_PILL_CENTERED) ? 0.0f : k->collision_radius;   /* bipeds.c:664 biped_get_physics_pill: the base is the origin + radius unless the biped is pill centred at the origin */
+    return (k->biped_flags & BIPMOVE_KIND_PILL_CENTERED) ? 0.0f : k->collision_radius;   /* bipeds.c:665 biped_get_physics_pill: the base is the origin + radius unless the biped is pill centred at the origin */
 }
 
 void amove_moved(unsigned body, const float pos[3]) {

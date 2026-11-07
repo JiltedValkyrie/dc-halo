@@ -6,10 +6,10 @@
  * shotgun, rocket launcher) is put ON the contact point with the marker's up axis along the surface normal, so a rifle lies on its side, not standing on its origin. The marker's
  * forward turns by the shortest arc from the marker's up to the normal (items.c :530-546; a marker pointing straight down uses cross(cross(n, forward), n)), the target matrix is
  * [forward', n x forward', n] at the contact point, and the object matrix is target * inverse(marker matrix). The item starts as object_placement_data_new makes it
- * (objects.c:1204: forward (1,0,0), up (0,0,1); game_engine.c:8896 applies the netgame block's facing only on a custom edition map), so the start rotation is the identity and the marker
+ * (objects.c:1242: forward (1,0,0), up (0,0,1); game_engine.c:9109 applies the netgame block's facing only on a custom edition map), so the start rotation is the identity and the marker
  * in the world is the marker in the model.
  * Dreamcast difference (DEPARTURE F15.itemrest): OpenCE tumbles the item in flight and, at rest, spins it about the marker up by a random angular velocity (items.c :437-459 on the first
- * rest tick, :879-925 each tick), reading the live marker matrix every tick (objects.c:1966-1977). The port has no angular state for a placed pickup and no RNG at the placement: it
+ * rest tick, :879-925 each tick), reading the live marker matrix every tick (objects.c:2110-2121). The port has no angular state for a placed pickup and no RNG at the placement: it
  * is posed once, its yaw FIXED by the marker forward's shortest arc (no tumble, no spin). A slope of 45 degrees or more (n.z <= 0.7071) or no hit: the origin on the floor as before
  * (OpenCE slides the item on; level.c mp_item_rest_pose). No 0.05 wu lift: items.c :697 puts the marker on collision.point; the 0.05 is only the lift-off of a placement (weapon_place)
  * and of an embedded bounce (item_phys.h). */

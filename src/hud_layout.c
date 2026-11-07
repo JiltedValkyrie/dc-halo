@@ -52,7 +52,7 @@ void hud_layout_set_inset(int x, int y) { inset_x = x < 0 ? 0 : x; inset_y = y <
 
 void hud_calculate_point(int corner, int ox, int oy, int *x, int *y) {
     float px, py;
-    if (corner < HUD_ANCHOR_CENTER) {   /* hud_draw.c:1043 */
+    if (corner < HUD_ANCHOR_CENTER) {   /* hud_draw.c:1041 */
         px = (float)ox * ((corner & 1) ? -1.0f : 1.0f) + ((corner & 1) ? (float)(HUD_WIDTH - inset_x) : (float)inset_x);
         py = (float)oy * ((corner & 2) ? -1.0f : 1.0f) + ((corner & 2) ? (float)(HUD_HEIGHT - inset_y) : (float)inset_y);
     } else {
@@ -63,7 +63,7 @@ void hud_calculate_point(int corner, int ox, int oy, int *x, int *y) {
     *y = (int)py;
 }
 
-void hud_bitmap_bounds(int corner, float w, float h, float b[4]) {   /* hud_draw.c:1757 */
+void hud_bitmap_bounds(int corner, float w, float h, float b[4]) {   /* hud_draw.c:1770 */
     switch (corner) {
     case HUD_ANCHOR_TOP_LEFT: b[0] = 0; b[1] = 0; b[2] = w; b[3] = h; break;
     case HUD_ANCHOR_TOP_RIGHT: b[0] = -w; b[1] = 0; b[2] = 0; b[3] = h; break;
@@ -175,7 +175,7 @@ static float fmodf_pos(float a, float b) {   /* floored modulo, non-negative for
 
 int32_t hud_flash_duration(const hud_color_t *c) { return (int32_t)(c->flash_period * 30.0f); }
 
-uint32_t hud_flash_color(const hud_color_t *c, int32_t reference, int32_t now) {   /* hud_draw.c:1124 */
+uint32_t hud_flash_color(const hud_color_t *c, int32_t reference, int32_t now) {   /* hud_draw.c:1122 */
     float base[4], flash[4], out[4];
     float phase = fmodf_pos((float)(now - reference) * (1.0f / HUD_TICKS), c->flash_period);
     int reverse = (c->flash_flags & 1) != 0;   /* _hud_flash_reverse_colors_bit */
@@ -258,7 +258,7 @@ static void draw_static(const hud_sink_t *sink, int corner, const hud_static_t *
 }
 
 static void draw_meter(const hud_sink_t *sink, int corner, const hud_meter_t *m, int min_value, int max_value, int flags,
-                       float reference_time, float reference_value, int32_t now) {   /* hud_draw.c:1863 */
+                       float reference_time, float reference_value, int32_t now) {   /* hud_draw.c:1876 */
     (void)now;
     if (m->bitmap.index == HUD_NONE) return;
     hud_draw_t d;
@@ -312,7 +312,7 @@ static void draw_digit(const hud_sink_t *sink, const hud_digits_t *digits, int f
     sink->draw(sink->user, &d);
 }
 
-/* hud_draw_numbers (hud_draw.c:1985). decimal_value < 0: none. */
+/* hud_draw_numbers (hud_draw.c:2003). decimal_value < 0: none. */
 static void draw_numbers(const hud_sink_t *sink, uint32_t digits_tag, int corner, const hud_number_t *n, int value, int decimal_value,
                          int flags, int32_t reference, int32_t now, float scale) {
     uint32_t size;
@@ -324,7 +324,7 @@ static void draw_numbers(const hud_sink_t *sink, uint32_t digits_tag, int corner
     int kilometers = value > 999;
     float digit_count = (float)(n->digits + (n->fractional_digits && decimal_value >= 0 ? (n->fractional_digits < 4 ? n->fractional_digits : 4) + 1 : 0));
     float decimal_width = (float)(n->fractional_digits ? digits->decimal_point_width : 0);
-    /* scale: hud_draw.c:2065, the caller's override or hud_globals_get_scale (1 in single player); hud_weapon.c:650 / :1849 pass 0 */
+    /* scale: hud_draw.c:2083, the caller's override or hud_globals_get_scale (1 in single player); hud_weapon.c:653 / :1849 pass 0 */
     float sw = (float)digits->screen_width;
     int ox, oy, cx;
     hud_calculate_point(corner, n->placement.x, n->placement.y, &ox, &oy);
@@ -794,7 +794,7 @@ void hud_unit_render(hud_state_t *s, const hud_sink_t *sink, uint32_t unhi, cons
     }
     /* motion sensor panel; blips come from hud.c (motion_sensor.c) */
     if (motion_sensor && !u->hide_motion) {
-        int flags = u->blink_motion ? HUD_DRAW_FLASHING : 0;   /* hud_unit.c:1144: reference NONE for both panels */
+        int flags = u->blink_motion ? HUD_DRAW_FLASHING : 0;   /* hud_unit.c:1160: reference NONE for both panels */
         draw_static(sink, HUD_ANCHOR_BOTTOM_LEFT, &def->motion.background, flags, -1, now);
         draw_static(sink, HUD_ANCHOR_BOTTOM_LEFT, &def->motion.foreground, flags, -1, now);
     }

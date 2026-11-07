@@ -1,5 +1,5 @@
 /* tests/mp_body_test.c (F15.h, her b3 note 4): src/mp_body.h, a match bot's move clip and its weapon in hand. Run by tests/test_mp_engine.py MpBody.
- * OpenCE units/bipeds.c:3607-3635: the move state is the throttle in the unit's own frame (i forward, j left); |i| >= |j| picks front / back, else left / right. */
+ * OpenCE units/bipeds.c:3597-3625: the move state is the throttle in the unit's own frame (i forward, j left); |i| >= |j| picks front / back, else left / right. */
 #include <stdio.h>
 #include "mp_body.h"
 

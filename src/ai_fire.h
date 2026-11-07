@@ -13,14 +13,14 @@
  *                target is that point plus the relative position, which moves by the adjustment every tick
  *   :2320-2361   a blocked line of fire adds a tick to the burst timer and fires nothing
  *   :2364-2406   the trigger: every max(2, 30 / (rate of fire x difficulty x pattern)) ticks (rate 0: every tick)
- *   items/weapons.c:2531-2543   the shot's cone: random angle between the trigger's inner error and the burst error (0: the trigger's error)
+ *   items/weapons.c:2588-2600   the shot's cone: random angle between the trigger's inner error and the burst error (0: the trigger's error)
  *
  * Dreamcast departures (gameplay.c repeats them where they matter):
  *   - no alignment gate (:2010): actors turn instantly (gameplay.c sense() sets the facing), so the weapon vector always equals the aim;
  *   - the berserk pattern only for a berserk Hunter (H2, gameplay.c in.berserk), no bombardment, no special (secondary / overcharge) fire,
  *     no damage_per_second modifier (no shipped variant has a damage_per_second above 0);
  *   - the weapon's own rate limit (aif_weapon, her report 2026-11-05: Elites and needlers fired 2-3x OpenCE) is the trigger's idle-tick test and its runtime rate
- *     ramp, not its whole state machine (no magazine, no heat: weapons.c:2785 never lets an AI weapon overheat). items/weapons.c :3292-3299 an idle trigger that is
+ *     ramp, not its whole state machine (no magazine, no heat: weapons.c:2842 never lets an AI weapon overheat). items/weapons.c :3292-3299 an idle trigger that is
  *     down fires if weapon_trigger_can_fire_again (:1935-1981: idle ticks + 1 >= 30 / rate, rate = initial + (final - initial) x runtime rate), else counts an
  *     idle tick (cap 127; a new weapon starts at 127, :875); :3425-3446 the runtime rate climbs by its acceleration on a down tick, falls by its deceleration on an
  *     up tick. The AI pulls when ITS delay runs out and re-arms it whether the weapon fired or not (actor_combat.c:2382-2402), so a pull the weapon cannot take is
@@ -50,8 +50,8 @@ enum { AIF_F_MOVING = 1, AIF_F_NEW_TARGET = 2, AIF_F_BERSERK = 4 };   /* the pat
 typedef struct {
     int16_t timer;                       /* control.fire_state_timer, ticks */
     uint8_t state, trigger_delay, flags, held;   /* held: ticks into the charge cycle of the trigger held down in this burst (ai_fire_in_t.charge_ticks), 0 = trigger up */
-    uint8_t shot_age;                    /* the weapon trigger's idle_ticks as 127 - idle (weapons.c:3298): 0 (a zeroed actor) is 127, a new weapon (:875). aif_weapon */
-    uint8_t trig_rate;                   /* the trigger's runtime rate_of_fire (weapons.c:3427, 0..1) x 255. Both bytes were padding: ai_fire_t keeps its size */
+    uint8_t shot_age;                    /* the weapon trigger's idle_ticks as 127 - idle (weapons.c:3355): 0 (a zeroed actor) is 127, a new weapon (:875). aif_weapon */
+    uint8_t trig_rate;                   /* the trigger's runtime rate_of_fire (weapons.c:3484, 0..1) x 255. Both bytes were padding: ai_fire_t keeps its size */
     float initial[3], relative[3], adjust[3];   /* burst_initial_position, burst_relative_position, burst_adjustment (per tick) */
     float error;                         /* burst_error, radians; 0: the trigger's own error */
     float damage_mod;                    /* burst_damage_modifier; 0: none */
@@ -185,7 +185,7 @@ static inline void aif_start_burst(ai_fire_t *f, const ai_fire_in_t *in, uint32_
 }
 
 /* The charge a trigger puts on the AI fire model (ai_fire_in_t.charge_ticks). The cycle needs the trigger held (variant rate 0: down every bursting tick, actor_combat.c:2377-2381) on a
- * one-trigger weapon (weapons.c:2912-2930); a two-trigger weapon's trigger fires on release, so one pull stays one shot. weapons.bin has no trigger count for an AI-only weapon: the trigger's
+ * one-trigger weapon (weapons.c:2969-2987); a two-trigger weapon's trigger fires on release, so one pull stays one shot. weapons.bin has no trigger count for an AI-only weapon: the trigger's
  * own rate tells them apart (every map: the plasma pistol's first trigger, two triggers, charging 18, rate 0; the fuel rods, one trigger, charging 37, rate 10; tests/test_weapons.py pins it). */
 static inline uint8_t ai_fire_charge_ticks(const wpn_ai_fire_t *p, const wpn_trigger_def_t *t) {
     if (!t || p->rate_of_fire != 0.0f || !(t->rof_initial > 0.0f || t->rof_final > 0.0f)) return 0;

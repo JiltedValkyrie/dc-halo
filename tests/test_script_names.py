@@ -2,7 +2,7 @@
 
 OpenCE objects.c object_new_from_scenario makes one object of every scenario placement, so co-located placements of one model are separate
 objects: the a10b bridge command display is machine 178 (unnamed, automatic, the display the x10 / x20 bridge shots show) plus x10_display
-(machine 224) and x20_display (244), never created (objects.c:3927-3931). The port used to give every .pl row the FIRST objects.bin row of its kind,
+(machine 224) and x20_display (244), never created (objects.c:4081-4085). The port used to give every .pl row the FIRST objects.bin row of its kind,
 model and place, so all three display rows became x10_display and were hidden. Now each named object claims the nearest free row (an exact one
 first; a tie to the earlier object, then the earlier row). The Python mirror below runs the rule over the real a10 .pl files and objects.bin; the
 C harness runs the very functions of level.c on the same rows and must agree.

@@ -323,7 +323,7 @@ Her animations stay the Halo 1 graph and a10 cinematic clips (OpenCE behaviour);
 ## Collision features (`bsp/<name>.dcm`, DCMF v2, 2026-10-21)
 
 Stage 2 of replacing the port's body mover (`src/collision.c coll_slide_height` step-up redo, ring spheres) by OpenCE's `collision_move_pill`
-(`units/bipeds.c:2633` from `biped_update_physics`; `physics/collisions.c collision_move_pill` / `collision_move_point`;
+(`units/bipeds.c:2611` from `biped_update_physics`; `physics/collisions.c collision_move_pill` / `collision_move_point`;
 `physics/collision_features.c`). The file holds exactly what that move reads from the sbsp collision BSP, next to the `.dcc` it pairs with
 (same leaf and plane index space; the `.dcc` still holds the bsp3d nodes and planes, the `.dcm` repeats only their counts to cross check).
 Writer `tools/assets/collision_features.py` (called by `convert_collision.py`; `--no-features` skips it, `--features-only` writes only the `.dcm`
@@ -337,7 +337,7 @@ keeping a plane stack (`bsp3d_test_sphere_recursive` :1990), and for each leaf r
 centre onto that plane and walks the reference's bsp2d (`bsp2d_test_sphere_recursive` :1783) to surfaces that
 `collision_surface_test_sphere` (:1378) tests exactly (ring vertex inside radius, ring edge hits the sphere, else centre inside the projected
 polygon). Results (vertex, edge, surface indices, 256 entries each, `add_feature` :1354 first occurrence only) become features through
-`collision_features_from_vertex/edge/surface` (`collision_features.c:263/321/426`) with radius + 0.0625 (`collisions.c:875`).
+`collision_features_from_vertex/edge/surface` (`collision_features.c:263/321/426`) with radius + 0.0625 (`collisions.c:880`).
 Verified by exporter assertions on all 68 BSPs of the ten maps: every surface a reference reaches has the reference's full 32 bit plane
 designator (index and flip bit), so the reference is dropped and the bsp2d is flattened into one ordered surface list per leaf; every ring closes
 in 3..8 edges with continuous vertices; no edge has a NONE surface; the owner key below is unique.
@@ -361,8 +361,8 @@ counts invalid edges in OpenCE (no identity here), the runtime caps valid edges,
 | leaf directory | same structure per block of 8 leaves; the state is the surface top (how many surfaces earlier leaves introduced). |
 | leaf bits | per leaf (leaf index = the `.dcc` node leaf index): EG0(count), then per item 1 bit (0 = the next new surface, id = surface top, top++; 1 = EG3(top-1-id)). Item order is query order. |
 | breakable | `{u16 surface, u8 breakable_surface_index, u8 pad}` sorted by surface (OpenCE keeps the index only for flag 8 surfaces; `breakable_surface_flags` runtime state decides which are broken). |
-| climb | `{u16 surface, u16 first}` x climb_count then a sentinel `{0xFFFF, total}`, then `{u16 neighbor surface, u8 ring edge k, u8 reverse}` entries (reverse = the surface is the edge's surface_indices[1]): for every surface the ring edges whose neighbor has the climbable flag, i.e. what `bipeds.c:2731` reads for a non `climbs_anything` biped. |
-| neigh | same layout as `climb` (`{u16 surface, u16 first}` x neigh_count, sentinel, `{u16 neighbour or 0xFFFF none, u8 ring edge k, u8 reverse}`), listing the ring edges where the run time neighbour rule below is not exact: what `bipeds.c:2731` reads for a `climbs_anything` biped (flood forms), which walks **every** ring edge, not only climbable neighbours. Measured on the 68 BSPs: 107,699 entries in 55,654 rows over 3,993,404 ring edges (2.7%), mean 9.6 KB, largest `c10_interiord` 30.4 KB. |
+| climb | `{u16 surface, u16 first}` x climb_count then a sentinel `{0xFFFF, total}`, then `{u16 neighbor surface, u8 ring edge k, u8 reverse}` entries (reverse = the surface is the edge's surface_indices[1]): for every surface the ring edges whose neighbor has the climbable flag, i.e. what `bipeds.c:2709` reads for a non `climbs_anything` biped. |
+| neigh | same layout as `climb` (`{u16 surface, u16 first}` x neigh_count, sentinel, `{u16 neighbour or 0xFFFF none, u8 ring edge k, u8 reverse}`), listing the ring edges where the run time neighbour rule below is not exact: what `bipeds.c:2709` reads for a `climbs_anything` biped (flood forms), which walks **every** ring edge, not only climbable neighbours. Measured on the 68 BSPs: 107,699 entries in 55,654 rows over 3,993,404 ring edges (2.7%), mean 9.6 KB, largest `c10_interiord` 30.4 KB. |
 | phys | biped physics rows, below. |
 
 Bit order: bit i of a stream is bit (i & 7) of byte (i >> 3); a field's first bit is its least significant bit. EGk (Exp-Golomb order k): q one bits, a zero
@@ -406,7 +406,7 @@ then one 128 B row per `bipd` tag in the map's tags.pak (8-19 per map), sorted b
 four sines equal +-sin of the angle fields, crouch velocity = 1/(crouch_transition_time x 30), all to 1e-5. Tags of one GP kind differ (marine 3-4 distinct rows per map), so rows are per tag; the runtime
 needs the actor's unit tag: the **variant table** after the rows, `variant_count` pairs `u32 actv_tag_index, u32 bipd_tag_index` sorted by actv (every `actv` in the map's tags.pak whose `unit` has a row; 14-36 pairs a map, 8 bytes each), is the actv -> unit link of OpenCE (`actor_customize_unit` / `unit_new` take the variant's unit). An actor's spawn row already carries its `variant_tag` (the actv tag index), so the spawn rows did not need a new field and `CAMPAIGN_VERSION` stays; `src/actor_mover.c` looks the row up by the variant and falls back to the first row of the actor's GP kind (a counter on the VERBOSE MOVE row, `fb`) only for an actor without a variant. The reader is strict: it accepts the section only when its size is exactly head + player information + rows + the variant table. Flood infection forms (`flood_infection`, `nopop`) have `climbs_anything`.
 
-**Neighbour across a ring edge, any edge (`neigh` table + run time rule, v2).** `bipeds.c:2713` takes `edge->surface_indices[!reverse]` of every ring edge of the support surface; a
+**Neighbour across a ring edge, any edge (`neigh` table + run time rule, v2).** `bipeds.c:2691` takes `edge->surface_indices[!reverse]` of every ring edge of the support surface; a
 `climbs_anything` biped (44 of the 1,018 biped rows, flags 0x5f9 / 0xdf9) accepts any of them, others only climbable ones (the `climb` table, 5,556 entries). A full adjacency would cost about 1 B per ring entry
 (~60 KB a BSP, not built). `bipmove_surface_neighbour` finds it without that: (1) the `neigh` table above when the edge is listed; (2) otherwise the one other surface whose ring runs end -> start over the same two
 vertex ids (the `.dcm` numbers each bsp vertex once), looked for with a sphere query of radius 0.004 at the edge middle (surfaces, and owners of the feature edges it reports), then in the surface lists of
@@ -420,7 +420,7 @@ only known for listed edges and climbable neighbours; the other edges use the ri
 
 **Still missing for the OpenCE mover (not exported here).** (1) Adjacency: done in v2 (see above). (2) Collision-model surfaces of door machines (`doorcoll.pak` stays a DCCB v3 hull; scenery, controls and light
 fixtures have them since K2-C2, see the next section), other bipeds, vehicles. (3) The matg `physics`/water blocks, `collision_cluster_index_from_leaf`
-(object cluster lookup by collision leaf, `collisions.c:~990`) - the `.dcv` DCLF table maps structure leaves, not collision leaves. (4) Frame-info root motion that decides AI velocity (`bipeds.c:3663`). (5) The loader
+(object cluster lookup by collision leaf, `collisions.c:~990`) - the `.dcv` DCLF table maps structure leaves, not collision leaves. (4) Frame-info root motion that decides AI velocity (`bipeds.c:3653`). (5) The loader
 and C query exist (`src/bipmove.c`, stage 3, host tests only); the game calls it for the gameplay actors (`src/actor_mover.c`, 2026-10-21) and, since K2, for the player's body too (the step-up redo and `device_step` are deleted). (6) Breakable surface runtime flags (the reader takes a bit vector). The exporter's queries
 were first checked against a hand port of OpenCE (`oce.c`, 0 differences in 1,500 a10a queries); the stage 3 tests compare the C reader with OpenCE's own functions compiled on the host (`tests/oracle/`, `tests/test_bipmove.py CompiledOpenCETests`).
 

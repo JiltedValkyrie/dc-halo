@@ -90,7 +90,7 @@ class AiWalkGuards:
         self.assertLess(self.m["walk_longest_still"], 200)
 
     def test_turning_is_rate_limited(self):
-        # bipeds.c:3428-3460: moving_turning_speed per tick (300 deg/s = 10 deg), no snaps from sense() or the goal
+        # bipeds.c:3417-3450: moving_turning_speed per tick (300 deg/s = 10 deg), no snaps from sense() or the goal
         for key in ("walk", "walkm", "walks", "fight", "fightgrunt"):
             self.assertLessEqual(self.m[key + "_yaw_max_deg"], 10.01, key)
             self.assertEqual(self.m[key + "_yaw_ticks_gt30"], 0, key)
@@ -135,7 +135,7 @@ class AiWalkGuards:
         return self.m["shot_%s_%s_gt%d" % (phase, category, over)] / n
 
     def test_held_units_face_the_target_they_shoot(self):
-        # A unit at its firing position turns to its target (action_fight.c:100-122 priority 5/7, bipeds.c:3428-3526). enc: the player jumps to
+        # A unit at its firing position turns to its target (action_fight.c:100-122 priority 5/7, bipeds.c:3417-3516). enc: the player jumps to
         # another spot every 5 s, so a few shots fall inside the turn.
         for phase in ("fight", "fightgrunt", "fighthold"):
             n = self.m["shot_%s_held_n" % phase]
@@ -149,7 +149,7 @@ class AiWalkGuards:
         self.assertLess(self.shot_share("enc", "held", 90), 0.02)
 
     def test_moving_units_aim_with_a_candidate_facing(self):
-        # A moving engaged unit keeps one of the four candidate facings of its movement (actor_moving.c:2854-2929). What stays over 90 degrees is a
+        # A moving engaged unit keeps one of the four candidate facings of its movement (actor_moving.c:2842-2917). What stays over 90 degrees is a
         # unit that was already walking away from the player when it saw him: the hysteresis (:2913-2916) keeps the candidate it faces, as OpenCE.
         for phase in ("fight", "fightgrunt", "fighthold"):
             self.assertLess(self.shot_share(phase, "moving", 90), 0.15, phase)

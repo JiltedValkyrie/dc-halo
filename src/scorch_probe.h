@@ -42,7 +42,7 @@ static inline void scorch_probe_segment(const float pos[3], const float into[3],
  * classifier) with the reach as `ahead`; this turns its hit fraction into the point.
  * SCORCH_BLAST_REACH_WU: the decal part's velocity of every blast effect with a decal (frag, plasma and rocket explosion, scorpion shell, wraith / banshee /
  * ghost death explosion; Parity read the effe tags: lower = upper = 1.0 wu, cone 0, no random): the ray is exactly 1 wu long (effects.c:1707-1727 setup and decal_new
- * call, :2512 effect_random_translational_velocity = magnitude x the marker forward; projectiles.c:1353-1354 the marker names, :1432-1434 marker_forwards[0] the
+ * call, :2512 effect_random_translational_velocity = magnitude x the marker forward; projectiles.c:1356-1357 the marker names, :1432-1434 marker_forwards[0] the
  * object's forward, [1] global_down3d). A gravity blast more than 1 wu above the floor leaves no scorch, as in OpenCE. */
 #define SCORCH_BLAST_REACH_WU 1.0f
 /* The point a -> b at `fraction` (a hit inside the probe: fraction < 1), written to `at`. Returns 1 for a hit, 0 for a miss (nothing to stick to). */
@@ -56,7 +56,7 @@ static inline int scorch_snap_point(const float a[3], const float b[3], float fr
 
 /* A blast's probe direction in the two free floats of GP_EVENT_EXPLOSION (gameplay.c detonate -> level.c fx_scorch_on_structure): the octahedral map of the
  * unit vector with z flipped, so 0 0 is straight down, the probe's old default (no surface struck, or stuck to a unit). OpenCE aims the detonation effect's
- * decal along a marker forward (projectiles.c:1353-1361: "" the projectile's orientation, "gravity" down) for the decal part's velocity; the port has
+ * decal along a marker forward (projectiles.c:1356-1364: "" the projectile's orientation, "gravity" down) for the decal part's velocity; the port has
  * no per-part marker and probes into the last surface the projectile struck instead (Dreamcast adaptation: the struck surface is classified, see above).
  * SH4ZAM has no octahedral map: hand-written (shz_signf gives 0 at 0, the map needs +1). */
 static inline float scorch_sign_nz(float x) { return x < 0.0f ? -1.0f : 1.0f; }

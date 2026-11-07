@@ -17,9 +17,9 @@
 #define SND_BYTES 8u
 #define NO_FOOT 255
 #define TICK (1.0f / 30.0f)
-#define MOVING_MAGNITUDE2 0.25f       /* bipeds.c:2043 magnitude_squared3d(throttle) > 0.25 */
-#define STATE_MAGNITUDE2 0.01f        /* bipeds.c:4300 a throttle under 0.1 is zeroed: the unit is not in a move state */
-#define STOP_TICKS 3                  /* bipeds.c:2089 ++stop_ticks > 3 */
+#define MOVING_MAGNITUDE2 0.25f       /* bipeds.c:2017 magnitude_squared3d(throttle) > 0.25 */
+#define STATE_MAGNITUDE2 0.01f        /* bipeds.c:4293 a throttle under 0.1 is zeroed: the unit is not in a move state */
+#define STOP_TICKS 3                  /* bipeds.c:2063 ++stop_ticks > 3 */
 #define DEFAULT_CLIP_MS 400u          /* a clip whose length the sound index does not know */
 
 typedef struct {
@@ -56,8 +56,8 @@ static struct {
     int clip, frame;              /* the move clip of the hidden foot clock (-1 none) and its frame index */
     int stop_ticks;               /* bipeds.c biped.stop_ticks */
     int land_ticks;               /* ticks until the landing sound, 0 none */
-    int land_hold;                /* ticks left in the landing state: not a move state, bipeds.c:2186 forces land_soft / land_hard */
-    int land_hard;                /* that landing is the hard one (bipeds.c:2198 biped.landing == 1): FIREFIGHT's third person body plays land-hard, else land-soft */
+    int land_hold;                /* ticks left in the landing state: not a move state, bipeds.c:2160 forces land_soft / land_hard */
+    int land_hard;                /* that landing is the hard one (bipeds.c:2172 biped.landing == 1): FIREFIGHT's third person body plays land-hard, else land-soft */
     float land_feet[3];
     footstep_player_t in;
 } player = { .clip = -1 };
@@ -375,7 +375,7 @@ void footstep_vehicle(int event, unsigned material, float scale, const float pos
 
 /* ---- the player ---- */
 
-/* bipeds.c:3624 the move state from the throttle: front/back when |i| >= |j|, else left/right (j is left) */
+/* bipeds.c:3614 the move state from the throttle: front/back when |i| >= |j|, else left/right (j is left) */
 static int player_clip(const footstep_player_t *in) {
     float f = in->throttle[0], l = in->throttle[1];
     int dir = fabsf(f) >= fabsf(l) ? (f >= 0.0f ? 0 : 1) : (l >= 0.0f ? 2 : 3);
@@ -387,7 +387,7 @@ static void player_tick(void) {
     if (player.land_ticks > 0 && --player.land_ticks == 0 && !in->dead)
         emit_both(T.player_foot, FOOT_LAND, player.land_feet);
     if (in->dead) { player.clip = -1; player.stop_ticks = 0; player.land_ticks = 0; return; }
-    if (!in->grounded) { player.clip = -1; player.stop_ticks = 0; player.land_hold = 0; return; }   /* airborne: not a move state, bipeds.c:4343 */
+    if (!in->grounded) { player.clip = -1; player.stop_ticks = 0; player.land_hold = 0; return; }   /* airborne: not a move state, bipeds.c:4336 */
     if (player.land_hold > 0) { player.land_hold--; player.clip = -1; player.stop_ticks = 0; return; }   /* recovering: no steps, no scuff */
     float m2 = in->throttle[0] * in->throttle[0] + in->throttle[1] * in->throttle[1];
     if (m2 >= STATE_MAGNITUDE2) {
@@ -397,14 +397,14 @@ static void player_tick(void) {
         unsigned frames = c[0], left = c[2], right = c[3];
         if (m2 > MOVING_MAGNITUDE2 && frames && (left || right)) {
             if ((unsigned)player.frame == left || (unsigned)player.frame == right)   /* one foot per frame; both feet share a point here */
-                /* the stand seat plays the run event, every other seat the walk event (bipeds.c:2081) */
+                /* the stand seat plays the run event, every other seat the walk event (bipeds.c:2055) */
                 emit(T.player_foot, in->crouched ? FOOT_WALK : FOOT_RUN, in->feet, 1);
         }
         if (frames && ++player.frame >= (int)frames) player.frame = c[1];   /* loop_frame_index, 0 when the clip has none */
         player.stop_ticks = 1;
     } else {
         player.clip = -1;
-        if (player.stop_ticks > 0 && ++player.stop_ticks > STOP_TICKS) {   /* bipeds.c:2089 the stopping scuff, both feet */
+        if (player.stop_ticks > 0 && ++player.stop_ticks > STOP_TICKS) {   /* bipeds.c:2063 the stopping scuff, both feet */
             emit_both(T.player_foot, FOOT_SHUFFLE, in->feet);
             player.stop_ticks = 0;
         }

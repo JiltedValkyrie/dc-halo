@@ -2,7 +2,7 @@
 
 Status: approved 2026-10-15, not started. Tracked in [docs/ROADMAP.md](../../ROADMAP.md). Line numbers are as of 2026-10-16 and drift: re-check before editing. Surveys: [docs/archive/reference/WEAPONS_tag_survey.md](../reference/WEAPONS_tag_survey.md), [docs/archive/reference/WEAPONS_inventory_survey.md](../reference/WEAPONS_inventory_survey.md), [docs/archive/reference/WEAPONS_projectile_survey.md](../reference/WEAPONS_projectile_survey.md).
 
-Nothing was edited or built. I re-checked the key claims against the source, and all of them hold: `export_weapons.py:64-68` (VERSION 2, ORDER of 4, FP_SLOTS of 8, HITSCAN 5.0), `weapon.c:25` (40 B header) and `:100` (`version != 2`, `weapon_count == WPN_TYPES`), and `level.c:1221/1230/1231/1233/1236`, `:3728`, `:3855`, `:3900-3919`, `:4479-4480`, `:4495`, `:4539`, `:4992-4993`. In `gameplay.c` I checked `:378` attack, `:419` explosion, `:442` update_grenades and `:604` throw. In `gameplay.h` I checked `:14` and `:20` (GP_WEAPON_KINDS 4) and the `:97` trace callback, which takes no normal. I also checked `convert_anims.py:46/160`, `build_a10.py:292-327` (raises on missing first-person rigs), `fx.c:7` (sheet tags fixed to a10), `aim_tags.c:9/48`, `hud_game.c:38/258/274` (already loops over WPN_TYPES) and `anim.h:13` (ANIM_MAX_NODES 64, so the needler's 54-node graph fits). In OpenCE I confirmed `projectiles.c:250-251, 521, 665, 757` (guided angle ÷ 30, so the cache stores rad/s), `1337, 1380, 1501`, `weapons.c:2499-2505, 2540` and `player_control.c:1461`.
+Nothing was edited or built. I re-checked the key claims against the source, and all of them hold: `export_weapons.py:64-68` (VERSION 2, ORDER of 4, FP_SLOTS of 8, HITSCAN 5.0), `weapon.c:25` (40 B header) and `:100` (`version != 2`, `weapon_count == WPN_TYPES`), and `level.c:1221/1230/1231/1233/1236`, `:3728`, `:3855`, `:3900-3919`, `:4479-4480`, `:4495`, `:4539`, `:4992-4993`. In `gameplay.c` I checked `:378` attack, `:419` explosion, `:442` update_grenades and `:604` throw. In `gameplay.h` I checked `:14` and `:20` (GP_WEAPON_KINDS 4) and the `:97` trace callback, which takes no normal. I also checked `convert_anims.py:46/160`, `build_a10.py:292-327` (raises on missing first-person rigs), `fx.c:7` (sheet tags fixed to a10), `aim_tags.c:9/48`, `hud_game.c:38/258/274` (already loops over WPN_TYPES) and `anim.h:13` (ANIM_MAX_NODES 64, so the needler's 54-node graph fits). In OpenCE I confirmed `projectiles.c:253-254, 521, 665, 757` (guided angle ÷ 30, so the cache stores rad/s), `1337, 1380, 1501`, `weapons.c:2556-2562, 2540` and `player_control.c:1477`.
 
 Three things the surveys missed:
 - **No aiming error is applied.** `level.c:4462` `fire_dir` is the aim-assist direction; `weapon_t.error` is calculated but never used.
@@ -52,9 +52,9 @@ The checkpoint is copied in RAM by value (`level.c:3831-3846`). Pickup kinds are
 - **API** (remove `weapon_give`):
   - `weapon_has`, `weapon_count`
   - `weapon_can_autopick`: count < 2 and the kind is not carried
-  - `weapon_can_swap`: mirrors `unit_approve_weapon_swap` (`units.c:1941`), including the exception for a fresher battery of the held kind
+  - `weapon_can_swap`: mirrors `unit_approve_weapon_swap` (`units.c:1943`), including the exception for a fresher battery of the held kind
   - `weapon_take(w, kind, loaded, reserve, age)`
-  - `weapon_drop_current(w, &kind, &loaded, &reserve, &age)`: returns 0 when the weapon can't be fired, meaning it is deleted (`units.c:7730`)
+  - `weapon_drop_current(w, &kind, &loaded, &reserve, &age)`: returns 0 when the weapon can't be fired, meaning it is deleted (`units.c:7766`)
   - `weapon_refill(w)` for god mode and debug
 - **Switching:** `weapon_switch` toggles between the slots.
 - **Ready lockout:** replace the flat 0.25 s at `weapon.c:256` with `fp_ticks[WFP_READY]·TICK` (pistol 35, plasma pistol 14, rocket 22, shotgun 23, needler 23, others 29).
@@ -63,12 +63,12 @@ The checkpoint is copied in RAM by value (`level.c:3831-3846`). Pickup kinds are
   - `:4479-4480` and `:4992-4993` (they run every frame) become `weapon_refill`.
   - `:4051`, `:5070-5071` and `:5121` become `weapon_take`.
   - `give_starting_profile` (`:5024`): primary goes in slot 0 and is readied, secondary in slot 1. Plasma "rounds loaded" values of 1 or 100 are ignored, giving age 0.
-- **Shotgun reload:** with rounds reloaded = 1 and magazine flags bit1 set, `finish_reload` loops one shell per cycle until the magazine is full or fire is pressed (`weapons.c:1524`).
+- **Shotgun reload:** with rounds reloaded = 1 and magazine flags bit1 set, `finish_reload` loops one shell per cycle until the magazine is full or fire is pressed (`weapons.c:1536`).
 
 ## Phase 3: pickups, swap, drop, HUD prompt, grenade type
 
 1. **Pickup state:** `gameplay_pickup_t` and `_save_t` (`gameplay.h:65-77`) get `uint16 loaded; uint8 age_q`, about 1.5 KB more across 512 entries. Add `ignore_until_leave`.
-2. **Automatic collection:** `gameplay_collect_inventory` (`gameplay.c:562`) stays automatic for health, shield, grenades and ammo items. It also drains same-kind weapons for ammo (`weapons.c:1080`); such a pickup is removed only once its rounds reach 0.
+2. **Automatic collection:** `gameplay_collect_inventory` (`gameplay.c:562`) stays automatic for health, shield, grenades and ammo items. It also drains same-kind weapons for ammo (`weapons.c:1092`); such a pickup is removed only once its rounds reach 0.
 3. **Weapons:** add `gameplay_nearest_weapon(g, pos, &slot)`. In `level.c:4524` it autopicks, or sets `action_pickup` and shows the prompt. Hold `ACT_RELOAD` for at least 7 ticks, with a getter for `controls_state_t.hold`, and the swap fires once per hold. A tap still reloads.
 4. **Drop:** `gameplay_spawn_pickup(0x20000000|serial, wpn_def(kind)->model_tag, GP_PICKUP_WEAPON+kind, …)`, placed 0.3 wu along camera-forward and then set on the ground with `coll_ground`.
 5. **Actor deaths** (`level.c:3905`): drop the variant's weapon as a weapon pickup when it is a player kind, with `drop_loaded_lo..hi` × magazine and `drop_ammo_lo..hi`. Otherwise drop that weapon's ammo, not pistol ammo.
@@ -81,7 +81,7 @@ The checkpoint is copied in RAM by value (`level.c:3831-3846`). Pickup kinds are
 
 1. **Struct:** `gameplay_projectile_t` as in [docs/archive/reference/WEAPONS_projectile_survey.md](../reference/WEAPONS_projectile_survey.md) §5. Keep `prev[3]` for interpolation and `deferred` for trace-budget overflow. `GP_PROJ_TRACE_BUDGET 16`, `GP_PROJ_MAX_SUBSTEPS 3`, `GP_MAX_DETONATIONS_PER_TICK 2`.
 2. **Trace with normal:** add `trace_n` to `gameplay_world_t` (`gameplay.h:97`). In `level.c`, `world_trace_n` returns the normal from whichever of `coll_trace`'s `t.normal` and the `devices_trace` normal hit first. `world_trace` at `:3855` already has both.
-3. **`update_projectiles`** replaces `update_grenades` (`gameplay.c:442`). It mirrors `projectile_update` (`projectiles.c:665`):
+3. **`update_projectiles`** replaces `update_grenades` (`gameplay.c:442`). It mirrors `projectile_update` (`projectiles.c:668`):
    - timers, with the after-first-bounce case falling through to when-at-rest (`:697-700`)
    - homing at `:757`, scaled by matg "guidance vs player" (0.5, 0.5, 0.75, 1.0 by difficulty)
    - deceleration (`:822-864`), including the disappear-at-vf branch (`:849`)
@@ -106,7 +106,7 @@ The checkpoint is copied in RAM by value (`level.c:3831-3846`). Pickup kinds are
 
 ## Phase 5: player firing (`weapon.c` `fire()` `:363`, `level.c:4462-4496`)
 
-1. **Error cone:** `weapon_update` reports each shot. `level.c` loops `projectiles_per_shot` times (`weapons.c:2514`), applying `random_vector_in_cone(error_inner, lerp(error_lo, error_hi, w->error))` around `fire_dir`. The cone is skipped when the trigger has bit 10 set and `zoom_level >= 0` (`:2540`, sniper).
+1. **Error cone:** `weapon_update` reports each shot. `level.c` loops `projectiles_per_shot` times (`weapons.c:2571`), applying `random_vector_in_cone(error_inner, lerp(error_lo, error_hi, w->error))` around `fire_dir`. The cone is skipped when the trigger has bit 10 set and `zoom_level >= 0` (`:2540`, sniper).
    - Hitscan shots call `gameplay_hitscan(g, origin, dir, proj_def, owner = -1, world)`.
    - Projectile shots call `gameplay_fire_projectile(g, def, muzzle, dir, owner = -1, target = aim_cur.actor or -2)`.
 2. **`gameplay_hitscan`** (`:271`):
@@ -114,7 +114,7 @@ The checkpoint is copied in RAM by value (`level.c:3831-3846`). Pickup kinds are
    - overpenetrates flesh (AR, sniper; the sniper also through the elite shield), at most 3 bodies, ignoring each one already hit
    - the impact fx move out of `weapon.c` `impact()` (`:348`) so all 15 pellets get impacts
    - pellet budget: 15 traces once per second, which fits the 16-trace frame cost
-3. **Zoom:** the sniper has 2 levels at 2x and 8x (`weapons.c:1218`, geometric). Pistol and rocket have 1 level at 2x. `aim_tags` already scales with the number of kinds; `aim_tags.c:52` only requires pistol and AR.
+3. **Zoom:** the sniper has 2 levels at 2x and 8x (`weapons.c:1230`, geometric). Pistol and rocket have 1 level at 2x. `aim_tags` already scales with the number of kinds; `aim_tags.c:52` only requires pistol and AR.
 4. **Plasma pistol charged bolt** (trigger 1): fire it as a guided projectile.
 5. **Rocket:** latched trigger, area damage only.
 

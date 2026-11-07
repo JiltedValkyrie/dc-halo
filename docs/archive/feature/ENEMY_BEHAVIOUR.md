@@ -55,15 +55,15 @@ the held shield blocks. A Hunter's skin is its weak spot and is head-flagged: a 
 
 | # | Kind | OpenCE | Port today | Gap | Code paths |
 |---|---|---|---|---|---|
-| J0 | Jackal | Shield at 0: `damage.c:2643-2671 object_permutation_shield_regions` sets the `shield` region (flags 16, missing when shield is zero) to permutation 1 `~shield_off`; collision follows the region's permutation (`physics/collision_models.c:106` and the other region tests), and the `frame shield` node's permutation-1 BSP is a small box (6 surfaces, 8 vertices; permutation 0 has 54). The broken shield stops blocking | The shield band stays at its full extent with body mult 0 whatever the shield vitality (`gameplay.c:737-752`; no region swap anywhere) | **Bug: a Jackal whose shield is down still takes 0 damage from every hit in the front shield band** until it recharges | `gameplay.c:737-752`, the body band bake |
-| J1 | Jackal | Head material head-flagged, leaks the whole shield; region `shield` flags 16 = missing-when-shield-zero (`damage.c:2644-2675 object_permutation_shield_regions`) | Struck material from baked **height bands per view** (`weapon.c:531 wpn_body_band_material`, `gameplay.c:744`): from the front the shield band runs to 0.972 of the height, so the head is a 2.8% window; shield-at-0 hits on the shield band still do 0 body damage | Head shots near-impossible (WEAPON_AUDIT D1, ROADMAP "Open decision: jackal head shots"); whether OpenCE's broken shield stops blocking is untraced (collision of a missing region) | `gameplay.c:679-807 cause_damage`, `:803-805` headshot, `:446 GP_HEADSHOT_EXTENT`, `weapon.c:531` |
+| J0 | Jackal | Shield at 0: `damage.c:2659-2687 object_permutation_shield_regions` sets the `shield` region (flags 16, missing when shield is zero) to permutation 1 `~shield_off`; collision follows the region's permutation (`physics/collision_models.c:106` and the other region tests), and the `frame shield` node's permutation-1 BSP is a small box (6 surfaces, 8 vertices; permutation 0 has 54). The broken shield stops blocking | The shield band stays at its full extent with body mult 0 whatever the shield vitality (`gameplay.c:737-752`; no region swap anywhere) | **Bug: a Jackal whose shield is down still takes 0 damage from every hit in the front shield band** until it recharges | `gameplay.c:737-752`, the body band bake |
+| J1 | Jackal | Head material head-flagged, leaks the whole shield; region `shield` flags 16 = missing-when-shield-zero (`damage.c:2660-2691 object_permutation_shield_regions`) | Struck material from baked **height bands per view** (`weapon.c:531 wpn_body_band_material`, `gameplay.c:744`): from the front the shield band runs to 0.972 of the height, so the head is a 2.8% window; shield-at-0 hits on the shield band still do 0 body damage | Head shots near-impossible (WEAPON_AUDIT D1, ROADMAP "Open decision: jackal head shots"); whether OpenCE's broken shield stops blocking is untraced (collision of a missing region) | `gameplay.c:679-807 cause_damage`, `:803-805` headshot, `:446 GP_HEADSHOT_EXTENT`, `weapon.c:531` |
 | J2 | Jackal | `actor_type_jackal.c:55-163 jackal_decide_action`: panic handlers (surprise, damage, attached projectile/melee, burning; level 4), active cover seeking (TRUE, TRUE); shield cower/peek (:93-112: cower while shield < `shield_fraction_emerge_attack/pursue`); defensive crouch by actr `defensive_crouch_type` (`actor_perception.c:3604-3620`), hide when shield <= `shield_fraction_hide` (`actions.c:1805`); **no berserk, no grenade throwing** | Generic Covenant fight/fire model only; no Jackal code | Cower / peek / shield crouch / cover missing; check the port does not let Jackals throw grenades or go berserk | `ai.c` fight action, `gameplay.c:1362` fire row |
 | H1 | Hunter | Skin = head-flagged weak spot (table above); armour body 1 with per-weapon modifiers; shield and spikes body 0 | Bands: front/right/back all `hunter armor`, left `hunter shield`; **skin in no band** | Weak spot missing: back hits count as armour, no Hunter headshot (not listed as a gap anywhere; docs/archive/campaign/FULL_GAME_PLAN.md:269 "Hunter: back weak point" undone). `GP_HEADSHOT_EXTENT 1` would make skin count from every side: wrong | bands baked by the weapons/body exporter, `gameplay.c:310` shape (0.90 vs tag 0.8) |
 | H2 | Hunter | `actor_type_hunter.c:53-115`: berserk from damage (`actions.c:1281-1303`: recent body damage > `damage_berserk_amount` and vitality < threshold) or an attached grenade (`actions.c:1672-1704`), level 3; no surprise, panic, cover, vehicle or grenade handlers. **No pairing / partner bond in OpenCE** (not found) | Fuel rod via AI trigger, melee charge/swing (`gameplay.c:1844 melee_hunter`); berserk "not modelled" (`gameplay.c:1785`) | Berserk missing; partner rage must NOT be added (not OpenCE) | `gameplay.c:1785-1870`, `ai.c` charge |
-| I1 | Flood infection | Swarm actor: one actor drives up to 16 units (`actors.c:2545-2558`, `actors.h:266`); `actor_type_infection.c:285-861 infection_swarm_control` (target scoring, 0.8 wu spacing, wander, intermittent jumps every 6-8 s / swarm size, jump after 45 ground ticks); leap aim `:863-1021`; latch: `bipeds.c:4064-4135` -> `units.c:4606-4700 unit_impact_melee_damage` (attach + continuous melee; die on a shielded target with `shields_fry_infection_forms`); detach rules `:480-538`. **No corpse -> combat form conversion in OpenCE** | Charges along portal steering, bites once per delay (`gameplay.c:1861`), stops at contact; chain pops (`infection_pop` :2436-2460) | Swarm, leap, latch / continuous melee, die-on-shield, pass-through-bipeds missing (documented) | `ai.c:650 charge`, `ai.c:658-663`, `gameplay.c:1209, 1819-1821` |
-| F1 | Flood combat form | Leap: generic `action_charge.c:588-640, 950-1030` from actr leap range / chance / velocity; shamble `actor_type_flood.c:160-416`; feign death (`units.c:2610-2619, 7067-7084, 5708-5720`); limb regions (`damage.c:2320-2360`: inhibit melee / ranged / walking, drop weapon) | Fire model when armed, berserk-range charge when weaponless, two melee permutations | Leap, shamble, feign death / getting up, limb destruction, berserk missing | `gameplay.c:161-168, 1855-1859`; leap hook: `actor_mover.h:12,119-133` airborne state |
-| C1 | Flood carrier | Suicide melee inside `berserk.melee_attack_range` / `suicide_sensing_distance` (`action_charge.c:643-660, 1000-1005`); fatal melee (`units.c:4392-4397`), destroy -> `unit_test_spawning` (`units.c:1617-1647`): spawn `random(lower..upper)`, throw `spawn_throw_velocity/30`, `actors_spawn_from_unit` (`actors.c:2852-2975`: random yaw, +0.3 up / out, speed x0.5-1, vertical x0.8-1.5) | Suicide swing, pop damage, 3-6 forms spawned (`level.c:13601, 13639`) | Throw velocity not applied (the actor mover's airborne state now exists, `level.c:12966` still "not thrown"); pop jpt material modifiers; never ran in a level | `gameplay.c:1865, 2411-2421`, `level.c:13601-13660` |
-| S1 | Sentinel | Flying actor (`actors.c:2296`, `actor_moving.c:3366-3372`, `bipeds.c:3982-3986`), fires while flying if the variant allows (`actor_combat.c:1931`); decide action: surprise 1, combat, danger avoidance | Documented Dreamcast adaptation: hovers where placed, turns to face, hitscan beam; pop on death | Flight / pursuit missing (adaptation, documented) | `gameplay.c:1237-1245, 2466-2471` |
+| I1 | Flood infection | Swarm actor: one actor drives up to 16 units (`actors.c:2545-2558`, `actors.h:266`); `actor_type_infection.c:285-861 infection_swarm_control` (target scoring, 0.8 wu spacing, wander, intermittent jumps every 6-8 s / swarm size, jump after 45 ground ticks); leap aim `:863-1021`; latch: `bipeds.c:4054-4125` -> `units.c:4644-4738 unit_impact_melee_damage` (attach + continuous melee; die on a shielded target with `shields_fry_infection_forms`); detach rules `:480-538`. **No corpse -> combat form conversion in OpenCE** | Charges along portal steering, bites once per delay (`gameplay.c:1861`), stops at contact; chain pops (`infection_pop` :2436-2460) | Swarm, leap, latch / continuous melee, die-on-shield, pass-through-bipeds missing (documented) | `ai.c:650 charge`, `ai.c:658-663`, `gameplay.c:1209, 1819-1821` |
+| F1 | Flood combat form | Leap: generic `action_charge.c:588-640, 950-1030` from actr leap range / chance / velocity; shamble `actor_type_flood.c:160-416`; feign death (`units.c:2619-2628, 7067-7084, 5708-5720`); limb regions (`damage.c:2336-2376`: inhibit melee / ranged / walking, drop weapon) | Fire model when armed, berserk-range charge when weaponless, two melee permutations | Leap, shamble, feign death / getting up, limb destruction, berserk missing | `gameplay.c:161-168, 1855-1859`; leap hook: `actor_mover.h:12,119-133` airborne state |
+| C1 | Flood carrier | Suicide melee inside `berserk.melee_attack_range` / `suicide_sensing_distance` (`action_charge.c:643-660, 1000-1005`); fatal melee (`units.c:4430-4435`), destroy -> `unit_test_spawning` (`units.c:1619-1649`): spawn `random(lower..upper)`, throw `spawn_throw_velocity/30`, `actors_spawn_from_unit` (`actors.c:2852-2975`: random yaw, +0.3 up / out, speed x0.5-1, vertical x0.8-1.5) | Suicide swing, pop damage, 3-6 forms spawned (`level.c:13601, 13639`) | Throw velocity not applied (the actor mover's airborne state now exists, `level.c:12966` still "not thrown"); pop jpt material modifiers; never ran in a level | `gameplay.c:1865, 2411-2421`, `level.c:13601-13660` |
+| S1 | Sentinel | Flying actor (`actors.c:2296`, `actor_moving.c:3354-3360`, `bipeds.c:3972-3976`), fires while flying if the variant allows (`actor_combat.c:1931`); decide action: surprise 1, combat, danger avoidance | Documented Dreamcast adaptation: hovers where placed, turns to face, hitscan beam; pop on death | Flight / pursuit missing (adaptation, documented) | `gameplay.c:1237-1245, 2466-2471` |
 | S2 | Monitor | Same type table entry as the sentinel (`actor_types.c:120`), flying, walks its command lists | Hovers: `move_actor` returns before any command-list goal | Contradicts BOOT_CHECKLIST.md:37 ("the monitor's own encounter walks its command lists" on c20) | `gameplay.c:1237-1245` |
 
 Stale comments found (no behaviour change): `gameplay.c:1805` "the actors have no melee clips"; `gameplay.c:2411`, `:2466`
@@ -100,7 +100,7 @@ Lead decisions: method (b), every biped body with a hard per-map floor check, ev
 
 **OpenCE.** `physics/collision_models.c collision_model_test_vector` tests the ray against each collision node's bsp of its region's current
 permutation (:106) and returns the first surface; `objects/damage.c` applies that surface's material (shield leak, body multiplier, the head
-flag of the headshot rule :1229-1249). `damage.c:2643-2671 object_permutation_shield_regions` puts a region flagged "missing when shield is
+flag of the headshot rule :1229-1249). `damage.c:2659-2687 object_permutation_shield_regions` puts a region flagged "missing when shield is
 zero" on its second permutation while the shield is down.
 
 **Port.**
@@ -125,7 +125,7 @@ zero" on its second permutation while the shield is down.
 - The pose is the actor's last drawn placement (`pl`), so a hit within the tick after a move is tested against a pose up to one tick old.
 
 **Gameplay consequences (faithful behaviour, for the testers).** A head hit passes a Jackal's energy shield and a headshot-capable weapon
-(the sniper's bullet on b30) kills it (damage.c:1229-1249); a Jackal whose shield is down no longer blocks with its shield; a Hunter's skin
+(the sniper's bullet on b30) kills it (damage.c:1238-1265); a Jackal whose shield is down no longer blocks with its shield; a Hunter's skin
 (belly gap between the armour plates from the front, the back of the neck) is its head-flagged weak spot. No setting changes; the README
 does not change.
 
@@ -173,7 +173,7 @@ stand as before whatever the data says.
 | Crouch wanted when shield vitality > attacking threshold (0.01) and a visible threat faces me | `actor_perception.c:3581-3680` (`hide_behind_shield`, `cumulative_threats[visible_facing_me]`) | `gameplay.c defensive_crouch_update`, every tick (actor_emotion_update runs every tick, `actors.c:4212-4234`) |
 | Facing me: `facing = -aim . actor_to_prop` > 0.5, or > 0 with miss distance under 1.5 wu | `actor_perception.c:3956-3988`, `:1625-1690` | `threat_facing_me`; the player's aim is the view vector (`gameplay_set_player_aim`, level.c each update), an actor target's is its yaw |
 | Min crouch 1 s (minor) / 3 s (major), min stand 0.01 s -> `(short)0.3` = 0 ticks; 45 ticks when a time is 0 | `actor_perception.c:3581-3680` | `dcrouch_timer`, ticks x 30 |
-| A fighting unit crouches only standing still (`moving_crouch` FALSE) | `action_fight.c:107-120`, `actor_moving.c:3173-3182, :3431-3451` | `GP_DCROUCH_DOWN` = wanted and not moving; the crouch seat idle of the weapon class (`anim_find_in_seat`, "crouch pistol idle") |
+| A fighting unit crouches only standing still (`moving_crouch` FALSE) | `action_fight.c:107-120`, `actor_moving.c:3161-3170, :3431-3451` | `GP_DCROUCH_DOWN` = wanted and not moving; the crouch seat idle of the weapon class (`anim_find_in_seat`, "crouch pistol idle") |
 | Fires while crouched | `action_fight.c:107-120` (fight control at status >= 5) | the fire model runs unchanged |
 | `crouch try not to move`: halt unless moving with no visible facing threat and the target beyond the combat range, or already at the firing position | `action_fight.c:142-193` | `crouch_halts` before the goal walk in `move_actor`; combat range = the firing actv's `desired combat range` upper bound (weapons.bin v7 `combat_range_cwu`) |
 | Fixed crouch facing: fixed where the body faces once aligned (cos > 0.9); the aim leaving the cone (30° minor / 45° major) abandons it and stands for `change facing stand time` (5 s / 2 s) | `actor_looking.c:1868-1919`, `actor_stimulus.c:1099-1124` | `GP_DCROUCH_FIXED`, `dcrouch_yaw` quantised to 256 steps; `face_target` holds the fixed yaw |
@@ -221,8 +221,8 @@ is no cover action of its own: the "cover" is the flee action with panic type no
 | Rule | OpenCE | Port |
 |---|---|---|
 | Try cover on the timeslice, at most once per 30 ticks (stamped before the try), while shield vitality <= `hide shield fraction` (minor 0.8, major 0.1), fighting (action class 3/4, not berserk), combat_status >= 2 | `actor_type_jackal.c:55-163` -> `actions.c:1777-1859 actor_action_handle_active_cover_seeking` | `ai.c cover_tick`, from `squad_tick` (never under a command list); `ai_state_t.cover_last[slot]` |
-| Allowed only with recent body damage >= `cover damage threshold` (0.1 for both); `hide target not visible time` gate (0 for every Jackal actr) | `actions.c:2170-2218 actor_action_allow_cover_seeking` | `a->recent_body_damage` (same decay: hold 2 s, then 1/60 per tick, damage.c:2129-2147) |
-| The cover spot: a firing position of the unit's encounter and squad groups, free, not discarded, within `cover_max_distance` (0 in every Jackal actr -> 6 wu), hidden from the target. The line of sight runs from the crouched head at the spot to the target's last visible head. `clear` and `occluded` are rejected; the nearest of the rest wins | `actions.c:4408-4431`, `action_flee.c:149-260, 184-185`, `actor_firing_position.c:484-527` (range term), `:715-773` (hide), `:1547-1553`, `:1866-1874`, `bipeds.c:1054` | `ai.c pick_cover`: nearest first, at most 4 rays (PICK_TRACE_BUDGET) |
+| Allowed only with recent body damage >= `cover damage threshold` (0.1 for both); `hide target not visible time` gate (0 for every Jackal actr) | `actions.c:2170-2218 actor_action_allow_cover_seeking` | `a->recent_body_damage` (same decay: hold 2 s, then 1/60 per tick, damage.c:2145-2163) |
+| The cover spot: a firing position of the unit's encounter and squad groups, free, not discarded, within `cover_max_distance` (0 in every Jackal actr -> 6 wu), hidden from the target. The line of sight runs from the crouched head at the spot to the target's last visible head. `clear` and `occluded` are rejected; the nearest of the rest wins | `actions.c:4408-4431`, `action_flee.c:149-260, 184-185`, `actor_firing_position.c:484-527` (range term), `:715-773` (hide), `:1547-1553`, `:1866-1874`, `bipeds.c:1039` | `ai.c pick_cover`: nearest first, at most 4 rays (PICK_TRACE_BUDGET) |
 | On the way it still shoots what it sees | `action_flee.c:450-513` (cover case: shoot_at_target while visible) | gameplay.c fires as usual; J2a's `crouch try not to move` halt is off while seeking |
 | Each timeslice on the way, a spot the target can see is dropped for another; none left -> unable to flee -> the fight | `action_flee.c:262-319, 658-664, 672-679`; `actor_type_jackal.c:120-129` | `cover_exposed`; SEEK cleared |
 | A move that fails discards the spot and searches again | `action_flee.c` control | the squad_tick stall (4 s) and steering give-up |
@@ -266,7 +266,7 @@ Kill switch: `-DJACKAL_PANIC=0` (default 1, `src/ai.c`). It is separate from `JA
 | 1 damage (not forced) | hit this decision, recent body damage > `panic damage threshold` (minor 0.2, major 0.8) | `actions.c:1138-1175`, `actor_stimulus.c:653` | `GP_DCROUCH_DAMAGED`, set in `cause_damage`, read and cleared by `ai.c cover_tick` (stimuli last one decision, `actors.c:1962-1963`) |
 | 3 friend killed (not forced) | a non-enemy dies within 8 wu; its killer is visible and faces the actor; roll < `friend killed panic chance` (0.2). `more flags` is 0 in every Jackal actr, so no group panic | `actor_stimulus.c:727-758` | `ai.c panic_from_death`. HYPOTHESIS: the killer counts when it is the actor's one target, which it sees (GP_SIGHT_FRESH) and which faces it (J2a's quantized facing) |
 | 4 no cover (forced) | J2b found no cover spot | `actions.c:1840-1849` | `cover_tick` -> `try_to_panic(4, forced)` |
-| 6 platoon retreat (forced) | the platoon flagged `flee upon maneuvering` maneuvers | `actor_stimulus.c:1068-1097`, `encounters.c:3942-3945` | `ai_op` AI_OP_RETREAT |
+| 6 platoon retreat (forced) | the platoon flagged `flee upon maneuvering` maneuvers | `actor_stimulus.c:1068-1097`, `encounters.c:3955-3958` | `ai_op` AI_OP_RETREAT |
 | 8 leader killed (forced) | a non-enemy of the actr's `leader type` (elite) dies; roll < `leader killed panic chance` (minor 0.4, major 0.2) | `actor_stimulus.c:698-771` | `panic_from_death`. HYPOTHESIS: OpenCE only asks that the leader is one of the actor's props (no distance); the port takes a leader within 18 wu, its sensing range |
 | 10 delayed projectile attached (forced, blind) | a stuck grenade, or needles that will super-detonate | `actions.c:1177-1216`, `actors.c:1792-1804` | `gameplay_actor_attached_delayed` (grenade defs, GP_PF_WILL_SUPER) |
 
@@ -346,7 +346,7 @@ shield: in models.pak `~shield_off` carries flag 1 (cannot be chosen randomly), 
 Full trace: `<scratch>\jackal_shield\FINDINGS.md` (47). The grey colour and the hit flash are P2.
 
 **OpenCE** (CONFIRMED):
-- `objects/damage.c:2644-2672 object_permutation_shield_regions` sets `object->region_permutations[region] = !active` for every
+- `objects/damage.c:2660-2688 object_permutation_shield_regions` sets `object->region_permutations[region] = !active` for every
   collision region flagged `missing when shield is zero` (flags 16) that has more than one permutation. The model draw reads those
   permutations.
 - It runs with FALSE when the shield is depleted (`:652-677 object_deplete_shield`), including on every death (`:549-598
@@ -411,7 +411,7 @@ Kill switch: `-DHUNTER_BERSERK=0` (default 1, `src/gameplay.c`).
 - `actor_action_deny_transition` (a delayed command list, an obey without initiative) is not checked.
 - The end rule uses the port's engaged state for combat_status. The `full shields and below definite` clause is not separate (the Hunter has no shield in the port's data path).
 - The close-range charge is stateless: the Hunter advances while beyond the upper bound, 2 wu. Its bounds are 4 / 2, so OpenCE's hysteresis alternates advance / stop every tick between 2 and 4 wu; the port walks through that band. The weapon's `ai minimum target range` is not read. `vis` stands for the line of sight (as the existing charge).
-- Not modelled: the berserk animation impulse (`actor_moving.c:3453-3489`, `_unit_weapon_class_animation_berserk`), the `berserk` dialogue (`_ai_communication_berserk`) and the death wildfire chance x4 (`actors.c:3316-3323`). `berserk use panic movement` is off for the Hunter (actr flags 0x6080), so there is nothing to do there.
+- Not modelled: the berserk animation impulse (`actor_moving.c:3441-3477`, `_unit_weapon_class_animation_berserk`), the `berserk` dialogue (`_ai_communication_berserk`) and the death wildfire chance x4 (`actors.c:3316-3323`). `berserk use panic movement` is off for the Hunter (actr flags 0x6080), so there is nothing to do there.
 
 **Data.** weapons.bin stays v7 and every size stays the same. The AI fire row's five spare bytes carry the Hunter's numbers:
 - `berserk_threshold_pc` (25) and `berserk_grenade_pc` (70), in hundredths;
@@ -449,16 +449,16 @@ User report (from X): the Jackals' shields look grey.
 - `jackal shield` is a sotr, framebuffer blend add. Stage 3 has `color0 source` C and flag 4 ("A out controls color0 animation").
   - Its colours: lower (a 0, 1, 1, 1), upper (a 1, 1, 1, 1), color1 (a 0, **1, 0, 0**).
   - Its combiner: A = 1 - constant alpha 0, B = constant colour 0, C = constant alpha 0, D = constant colour 1, sum.
-- `rasterizer_xbox_transparent_geometry.c:2328-2378`: constant colour 0 = lerp(lower, upper, A out), and its rgb is multiplied by the
+- `rasterizer_xbox_transparent_geometry.c:2328-2384`: constant colour 0 = lerp(lower, upper, A out), and its rgb is multiplied by the
   object's change colour [source - 1]. `shader_transparent_generic_preprocessor.c:560`: constant colour 1 = color1.
 - So stage 3 = (1 - A) x change colour C + A x red.
 - Change colour C:
   - biped `jackal` = (0.129, 0.212, 1.0), blue; biped `jackal major` = (1.0, 0.678, 0.102), gold;
-  - the actv overrides only colour A, the skin (`objects.c:2977-3031`, `actors.c:2415-2437`).
+  - the actv overrides only colour A, the skin (`objects.c:3121-3175`, `actors.c:2415-2437`).
 - A out is the biped's function 0, `shield hit flash`: one x `a in` = recent shield damage, mapped very early (x^0.25), clip and
-  normalize 0.5..1 (`objects.c:5154-5289`, `periodic_functions.c:356-400`).
-  - The input is `current_shield_damage` (`objects.c:2344-2346`): 1.0 after a non-depleting shield hit, then -1/60 a tick
-    (`damage.c:983-988`, `:2149-2167`).
+  normalize 0.5..1 (`objects.c:5456-5507`, `periodic_functions.c:360-404`).
+  - The input is `current_shield_damage` (`objects.c:2488-2490`): 1.0 after a non-depleting shield hit, then -1/60 a tick
+    (`damage.c:989-994`, `:2149-2167`).
   - The flash: full red at the hit, back to the change colour after about 56 ticks (damage 1/16).
 - Census (`tools/assets/export_weapons.py` Tints): on every map, the only actor-model sotr stage with a change colour source is this
   one (a30, a50, b30, b40, c10, c40, d20; a10, c20, d40 have no Jackals).
@@ -510,9 +510,9 @@ first, CPU is the limit): option C here, option A (tinted bitmap copies behind a
 - The object's colour:
   - `actors.c:2415-2437`: an actv's change colour replaces the unit's: an HSV point between the actv's bounds, drawn from the global
     random seed.
-  - Else `objects.c:2977-3031`: the first of the unit's permutations whose weight is at least the object's position hash, then an HSV
-    point between its bounds (`bitmap_utilities.c:2683-2741` with the conversions at `:2456-2600`).
-  - No permutation: white (`objects.c:1239`).
+  - Else `objects.c:3121-3175`: the first of the unit's permutations whose weight is at least the object's position hash, then an HSV
+    point between its bounds (`bitmap_utilities.c:2683-2749` with the conversions at `:2456-2600`).
+  - No permutation: white (`objects.c:1277`).
 - Who (all ten maps, actor palettes):
   - the Jackal skin (A, its actv: minor blue-grey, major red-grey);
   - the Flood combat human / elite and carrier skins (B, 3 weighted permutations);
@@ -569,7 +569,7 @@ first, CPU is the limit): option C here, option A (tinted bitmap copies behind a
 
 ## Change colours, step 2 (2026-10-22): Elite / Grunt armour (tinted base map copies behind a VRAM guard)
 
-**OpenCE** is the same as step 1 (`rasterizer_xbox_models.c:1994-2016`, `actors.c:2415-2437`, `objects.c:2977-3031`).
+**OpenCE** is the same as step 1 (`rasterizer_xbox_models.c:1994-2016`, `actors.c:2415-2437`, `objects.c:3121-3175`).
 - The colours on these models:
   - Elite minor blue (0.31, 0.30, 0.53), major dark red (0.25, 0.08, 0.09), commander gold, stealth grey;
   - elite_special;

@@ -16,475 +16,475 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | thread | statement | OpenCE | port rows | status | note |
 | ---: | ---: | --- | --- | --- | --- | --- | --- |
-| 0 | 0:00.0 | x70_finale | `(cinematic_suppress_bsp_object_creation true)` | hs/hs.c:10239 cinematic_suppress_bsp_object_creation_evaluate | - | HYPOTHESIS | CODED, baked in window 4 (d40 cinematics.bin), boot pending (the OpenCE side is confirmed: hs.c:10239, cinematics.c:228, objects/object_types.c:1170): scene flag CINEMATIC_SCENE_NO_BSP_OBJECTS (build_cinematics.py option suppress_bsp_objects, d40.py); the baked scene then draws none of the BSP's placed rows (draw_models only), only its own cast |
-| 0 | 0:00.0 | x70_finale | `(player_effect_start 1.0 0.0)` | hs/hs.c:11009 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
-| 0 | 0:00.0 | x70_finale | `(player_effect_set_max_translation 0.0 0.0 0.0)` | hs/hs.c:10961 scripted_player_effect_set_translation_evaluate | SHAKE | CONFIRMED |  |
-| 0 | 0:00.0 | x70_finale | `(player_effect_set_max_rotation 0.0 0.0 0.0)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 0 | 0:00.0 | x70_finale | `(player_effect_set_max_rumble 0.0 0.0)` | hs/hs.c:10993 scripted_player_effect_set_rumble_evaluate | RUMBLE | CONFIRMED |  |
-| 0 | 0:00.0 | x70_finale | `(sound_looping_start x70_music <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 0 | 0:00.0 | x70_finale | `(sound_looping_start x70_foley1 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 0 | 0:00.0 | x70_finale | `(object_destroy_containing "nipple")` | hs/hs.c:6045 hs_object_destroy_containing_evaluate | DESTROY x13 | CONFIRMED |  |
-| 0 | 0:00.0 | x70_finale | `(fade_out 1.0 1.0 1.0 50)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 0 | 0:00.0 | x70_finale | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 30 | 0:01.0 | x70_finale | `(cinematic_start)` | hs/hs.c:10144 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
-| 30 | 0:01.0 | x70_finale | `(camera_control true)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 30 | 0:01.0 | x70_finale | `(switch_bsp 7)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED |  |
-| 30 | 0:01.0 | x70_finale | `(object_teleport (player0) player0_finale_pause)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | DEPARTURE | the player out of view (OpenCE keeps the unit, hidden by the cinematic); the baked scene has no player unit |
-| 30 | 0:01.0 | x70_finale | `(object_teleport (player1) player1_finale_pause)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | DEPARTURE | the player out of view (OpenCE keeps the unit, hidden by the cinematic); the baked scene has no player unit |
-| 30 | 0:01.0 | x70_finale | `(unit_suspended (player0) true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 30 | 0:01.0 | x70_finale | `(unit_suspended (player1) true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 30 | 0:01.0 | hangar_1 | `(object_create_anew_containing "hangar_fire_1")` | hs/hs.c:6030 hs_object_create_anew_containing_evaluate | CREATE x3 | CONFIRMED |  |
-| 30 | 0:01.0 | hangar_1 | `(object_create_anew_containing "hangar_tank")` | hs/hs.c:6030 hs_object_create_anew_containing_evaluate | CREATE x5 | CONFIRMED |  |
-| 30 | 0:01.0 | hangar_1 | `(object_create_anew chief_unarmed)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 30 | 0:01.0 | hangar_1 | `(object_create_anew fighter_hangar)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 30 | 0:01.0 | hangar_1 | `(scenery_animation_start fighter_hangar x70 "stand opening")` | hs/hs.c:6811 scenery_animation_start_evaluate | ANIMATION | CONFIRMED |  |
-| 30 | 0:01.0 | hangar_1 | `(object_teleport chief_unarmed chief_hangar_run_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 30 | 0:01.0 | hangar_1 | `(recording_play chief_unarmed chief_hangar_run [recording 4])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
-| 30 | 0:01.0 | hangar_1 | `(object_pvs_activate chief_unarmed)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 30 | 0:01.0 | hangar_1 | `(camera_set hangar_run_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 30 | 0:01.0 | hangar_1 | `(camera_set hangar_run_1b 90)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 30 | 0:01.0 | hangar_1 | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 30 | 0:01.0 | flood_pursuit | `(object_create_anew_containing "hangar_flood")` | hs/hs.c:6030 hs_object_create_anew_containing_evaluate | CREATE x10 | CONFIRMED |  |
-| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_1 hangar_flood_1_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_2 hangar_flood_2_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_3 hangar_flood_3_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_4 hangar_flood_4_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_5 hangar_flood_5_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_6 hangar_flood_6_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_7 hangar_flood_7_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_8 hangar_flood_8_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_9 hangar_flood_9_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_10 hangar_flood_10_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_1 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_2 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_3 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_4 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_5 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_6 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_7 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_8 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_9 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_10 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_1 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_2 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_3 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_4 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_5 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_6 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_7 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_8 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_9 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_10 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 30 | 0:01.0 | hangar_1 | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
-| 120 | 0:04.0 | hangar_1 | `(camera_set chief_run_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 120 | 0:04.0 | hangar_1 | `(camera_set chief_run_1b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 120 | 0:04.0 | hangar_1 | `(recording_kill chief_unarmed)` | hs/hs.c:6498 recorded_animation_kill_evaluate | RECORDING | CONFIRMED |  |
-| 120 | 0:04.0 | flood_pursuit | `(object_create_anew_containing "hangar_flood")` | hs/hs.c:6030 hs_object_create_anew_containing_evaluate | DESTROY x10, CREATE x10 | CONFIRMED |  |
-| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_1 hangar_flood_1_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_2 hangar_flood_2_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_3 hangar_flood_3_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_4 hangar_flood_4_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_5 hangar_flood_5_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_6 hangar_flood_6_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_7 hangar_flood_7_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_8 hangar_flood_8_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_9 hangar_flood_9_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_10 hangar_flood_10_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_1 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_2 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_3 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_4 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_5 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_6 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_7 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_8 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_9 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_10 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_1 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_2 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_3 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_4 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_5 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_6 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_7 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_8 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_9 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_10 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 120 | 0:04.0 | hangar_1 | `(object_teleport chief_unarmed chief_hangar_run_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 120 | 0:04.0 | hangar_1 | `(recording_play chief_unarmed chief_hangar_run [recording 4])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
-| 120 | 0:04.0 | hangar_1 | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
-| 210 | 0:07.0 | flood_pursuit | `(object_create_anew_containing "hangar_flood")` | hs/hs.c:6030 hs_object_create_anew_containing_evaluate | DESTROY x10, CREATE x10 | CONFIRMED |  |
-| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_1 hangar_flood_1_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_2 hangar_flood_2_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_3 hangar_flood_3_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_4 hangar_flood_4_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_5 hangar_flood_5_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_6 hangar_flood_6_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_7 hangar_flood_7_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_8 hangar_flood_8_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_9 hangar_flood_9_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_10 hangar_flood_10_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_1 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_2 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_3 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_4 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_5 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_6 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_7 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_8 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_9 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_10 captain)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_1 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_2 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_3 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_4 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_5 hangar_flood_run_l1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_6 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_7 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_8 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_9 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_10 hangar_flood_run_r1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 210 | 0:07.0 | hangar_1 | `(objects_attach fighter_hangar "positionchief" chief_unarmed "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 210 | 0:07.0 | hangar_1 | `(objects_detach fighter_hangar chief_unarmed)` | hs/hs.c:6620 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
-| 210 | 0:07.0 | hangar_1 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 210 | 0:07.0 | hangar_1 | `(custom_animation chief_unarmed x70 "x70_5000" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 210 | 0:07.0 | hangar_1 | `(sound_looping_start x70_foley1b <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 210 | 0:07.0 | hangar_1 | `(camera_set gangway_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 210 | 0:07.0 | hangar_1 | `(camera_set gangway_1b 30)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 210 | 0:07.0 | hangar_1 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 240 | 0:08.0 | hangar_1 | `(scenery_animation_start fighter_hangar x70 "stand closing")` | hs/hs.c:6811 scenery_animation_start_evaluate | ANIMATION | CONFIRMED |  |
-| 240 | 0:08.0 | hangar_1 | `(camera_set door_close_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 240 | 0:08.0 | hangar_1 | `(camera_set door_close_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 240 | 0:08.0 | hangar_1 | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 300 | 0:10.0 | hangar_1 | `(sound_impulse_start cor_13 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 300 | 0:10.0 | hangar_1 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 330 | 0:11.0 | hangar_2 | `(object_create_anew chief_unarmed)` | hs/hs.c:6000 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
-| 330 | 0:11.0 | hangar_2 | `(object_pvs_activate chief_unarmed)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 330 | 0:11.0 | hangar_2 | `(object_teleport chief_unarmed chief_5100)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 330 | 0:11.0 | hangar_2 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 330 | 0:11.0 | hangar_2 | `(custom_animation chief_unarmed x70 "x70_5100" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 330 | 0:11.0 | hangar_2 | `(camera_set hall_walk_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 330 | 0:11.0 | hangar_2 | `(camera_set hall_walk_1b 90)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 330 | 0:11.0 | hangar_2 | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 345 | 0:11.5 | hangar_2 | `(player_effect_set_max_rotation 0.0 0.5 0.5)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 345 | 0:11.5 | hangar_2 | `(player_effect_start 1.0 0.0)` | hs/hs.c:11009 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
-| 345 | 0:11.5 | hangar_2 | `(player_effect_stop 2.0)` | hs/hs.c:11025 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
-| 345 | 0:11.5 | hangar_2 | `(sleep 75)` | hs/hs.c:5767 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
-| 420 | 0:14.0 | hangar_2 | `(wake sit_pyrotechnics)` | hs/hs.c:5791 | EFFECT x2, SFX x2 | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
-| 420 | 0:14.0 | sit_pyrotechnics | `(effect_new large explosion sit_down_pyro_1)` | hs/hs.c:6167 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
-| 420 | 0:14.0 | sit_pyrotechnics | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 450 | 0:15.0 | sit_pyrotechnics | `(effect_new medium explosion sit_down_pyro_2)` | hs/hs.c:6167 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
-| 420 | 0:14.0 | hangar_2 | `(unit_stop_custom_animation chief_unarmed)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 420 | 0:14.0 | hangar_2 | `(objects_attach fighter_hangar "positionchief" chief_unarmed "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 420 | 0:14.0 | hangar_2 | `(objects_detach fighter_hangar chief_unarmed)` | hs/hs.c:6620 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
-| 420 | 0:14.0 | hangar_2 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 420 | 0:14.0 | hangar_2 | `(custom_animation chief_unarmed x70 "x70_5100-2" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 420 | 0:14.0 | hangar_2 | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 435 | 0:14.5 | hangar_2 | `(camera_set sit_down_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 435 | 0:14.5 | hangar_2 | `(camera_set sit_down_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 435 | 0:14.5 | hangar_2 | `(sleep (camera_time))` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 495 | 0:16.5 | hangar_2 | `(unit_stop_custom_animation chief_unarmed)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 495 | 0:16.5 | hangar_2 | `(objects_attach fighter_hangar "positionchief" chief_unarmed "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 495 | 0:16.5 | hangar_2 | `(objects_detach fighter_hangar chief_unarmed)` | hs/hs.c:6620 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
-| 495 | 0:16.5 | hangar_2 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 495 | 0:16.5 | hangar_2 | `(custom_animation chief_unarmed x70 "x70_5130" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 495 | 0:16.5 | hangar_2 | `(sound_looping_start x70_foley1c <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 495 | 0:16.5 | hangar_2 | `(camera_set here_we_go_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 495 | 0:16.5 | hangar_2 | `(camera_set here_we_go_1b 90)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 495 | 0:16.5 | hangar_2 | `(sleep (- (unit_get_custom_animation_time chief_unarmed) 90.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 69 ticks (hs_runtime.c sleep: the scene clock) |
-| 564 | 0:18.8 | hangar_2 | `(camera_set here_we_go_2a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 564 | 0:18.8 | hangar_2 | `(camera_set here_we_go_2b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 564 | 0:18.8 | hangar_2 | `(sleep (- (unit_get_custom_animation_time chief_unarmed) 60.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 594 | 0:19.8 | hangar_2 | `(sound_impulse_start che_03 chief_unarmed 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 594 | 0:19.8 | hangar_2 | `(custom_animation chief_unarmed x70 "x70_5140" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 594 | 0:19.8 | hangar_2 | `(sleep (sound_impulse_time che_03))` | hs/hs.c:5767 | - | CONFIRMED | waits 45 ticks (hs_runtime.c sleep: the scene clock) |
-| 639 | 0:21.3 | x70_finale | `(sound_class_set_gain "weapon_fire" 0.0 0)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
-| 639 | 0:21.3 | x70_finale | `(sound_class_set_gain "projectile_detonation" 0.0 0)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
-| 639 | 0:21.3 | x70_finale | `(sound_class_set_gain "projectile_impact" 0.0 0)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
-| 639 | 0:21.3 | x70_finale | `(sound_class_set_gain "unit_dialog" 0.0 0)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
-| 639 | 0:21.3 | hangar_3 | `(wake flood_chase)` | hs/hs.c:5791 | PATH x10 | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
-| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_1 flood_ship_chase_1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_2 flood_ship_chase_2)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_3 flood_ship_chase_1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_4 flood_ship_chase_2)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_5 flood_ship_chase_1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_6 flood_ship_chase_2)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_7 flood_ship_chase_1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_8 flood_ship_chase_2)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_9 flood_ship_chase_1)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
-| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_10 flood_ship_chase_2)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
-| 639 | 0:21.3 | hangar_3 | `(object_create_anew_containing "hangar_fire_2")` | hs/hs.c:6030 hs_object_create_anew_containing_evaluate | CREATE x3 | CONFIRMED |  |
-| 639 | 0:21.3 | hangar_3 | `(player_effect_set_max_rotation 0.0 0.25 0.25)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 639 | 0:21.3 | hangar_3 | `(player_effect_start 1.0 0.0)` | hs/hs.c:11009 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
-| 639 | 0:21.3 | hangar_3 | `(object_destroy chief_unarmed)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 639 | 0:21.3 | hangar_3 | `(object_create_anew fighter_hangar)` | hs/hs.c:6000 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
-| 639 | 0:21.3 | hangar_3 | `(object_pvs_activate fighter_hangar)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 639 | 0:21.3 | hangar_3 | `(object_teleport fighter_hangar fighter_hangar_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 639 | 0:21.3 | hangar_3 | `(scenery_animation_start fighter_hangar x70 "x70_1")` | hs/hs.c:6811 scenery_animation_start_evaluate | ANIMATION | CONFIRMED |  |
-| 639 | 0:21.3 | hangar_3 | `(camera_set takeoff_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 639 | 0:21.3 | hangar_3 | `(camera_set takeoff_1b 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 639 | 0:21.3 | hangar_3 | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 699 | 0:23.3 | hangar_3 | `(wake hangar_pyrotechnics_1)` | hs/hs.c:5791 | EFFECT x2, SFX x2 | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
-| 699 | 0:23.3 | hangar_pyrotechnics_1 | `(effect_new large explosion hangar_pyro_1)` | hs/hs.c:6167 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
-| 699 | 0:23.3 | hangar_pyrotechnics_1 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 729 | 0:24.3 | hangar_pyrotechnics_1 | `(effect_new medium explosion hangar_pyro_2)` | hs/hs.c:6167 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
-| 699 | 0:23.3 | hangar_3 | `(sleep 140)` | hs/hs.c:5767 | - | CONFIRMED | waits 140 ticks (hs_runtime.c sleep: the scene clock) |
-| 839 | 0:28.0 | hangar_3 | `(wake hangar_pyrotechnics_2)` | hs/hs.c:5791 | EFFECT x4, SFX x4 | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
-| 839 | 0:28.0 | hangar_pyrotechnics_2 | `(effect_new large explosion hangar_pyro_3)` | hs/hs.c:6167 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
-| 839 | 0:28.0 | hangar_pyrotechnics_2 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 869 | 0:29.0 | hangar_pyrotechnics_2 | `(effect_new medium explosion hangar_pyro_4)` | hs/hs.c:6167 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
-| 869 | 0:29.0 | hangar_pyrotechnics_2 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 899 | 0:30.0 | hangar_pyrotechnics_2 | `(effect_new large explosion hangar_pyro_5)` | hs/hs.c:6167 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
-| 899 | 0:30.0 | hangar_pyrotechnics_2 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 929 | 0:31.0 | hangar_pyrotechnics_2 | `(effect_new large explosion hangar_pyro_6)` | hs/hs.c:6167 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
-| 839 | 0:28.0 | hangar_3 | `(camera_set takeoff_1c 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 839 | 0:28.0 | hangar_3 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 869 | 0:29.0 | hangar_3 | `(camera_set takeoff_1d 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 869 | 0:29.0 | hangar_3 | `(player_effect_set_max_rotation 0.0 0.4000000059604645 0.4000000059604645)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 869 | 0:29.0 | hangar_3 | `(sleep 65)` | hs/hs.c:5767 | - | CONFIRMED | waits 65 ticks (hs_runtime.c sleep: the scene clock) |
-| 934 | 0:31.1 | hangar_3 | `(fade_out 0.0 0.0 0.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 934 | 0:31.1 | hangar_3 | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 949 | 0:31.6 | hangar_3 | `(object_destroy_containing "hangar_fire")` | hs/hs.c:6045 hs_object_destroy_containing_evaluate | DESTROY x6 | CONFIRMED |  |
-| 949 | 0:31.6 | hangar_3 | `(object_destroy_containing "hangar_tank")` | hs/hs.c:6045 hs_object_destroy_containing_evaluate | DESTROY x5 | CONFIRMED |  |
-| 949 | 0:31.6 | hangar_3 | `(object_destroy fighter_hangar)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 949 | 0:31.6 | hangar_3 | `(player_effect_stop 1.0)` | hs/hs.c:11025 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
-| 949 | 0:31.6 | x70_finale | `(print "happy easter")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 949 | 0:31.6 | x70_finale | `(switch_bsp 8)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED |  |
-| 949 | 0:31.6 | happy_easter | `(object_create_anew x80_johnson)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE, VARIANT | CONFIRMED |  |
-| 949 | 0:31.6 | happy_easter | `(object_create_anew x80_elite)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 949 | 0:31.6 | happy_easter | `(object_create_anew johnson_rifle)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 949 | 0:31.6 | happy_easter | `(object_create_anew_containing "easter_flood")` | hs/hs.c:6030 hs_object_create_anew_containing_evaluate | CREATE x4 | CONFIRMED |  |
-| 949 | 0:31.6 | happy_easter | `(objects_attach x80_johnson "right hand" johnson_rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
-| 949 | 0:31.6 | happy_easter | `(object_beautify x80_johnson true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 949 | 0:31.6 | happy_easter | `(object_beautify x80_elite true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 949 | 0:31.6 | happy_easter | `(object_pvs_activate x80_johnson)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 949 | 0:31.6 | happy_easter | `(object_teleport x80_johnson x80_johnson_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 949 | 0:31.6 | happy_easter | `(object_teleport x80_elite x80_elite_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 949 | 0:31.6 | happy_easter | `(unit_suspended x80_elite true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 949 | 0:31.6 | happy_easter | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 964 | 0:32.1 | happy_easter | `(custom_animation x80_johnson x70 "easter egg_marine" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 964 | 0:32.1 | happy_easter | `(custom_animation x80_elite x70 "easter egg_elite" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 964 | 0:32.1 | happy_easter | `(camera_set x80_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 964 | 0:32.1 | happy_easter | `(camera_set x80_1b 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 964 | 0:32.1 | happy_easter | `(sound_class_set_gain "music" 0.4000000059604645 6)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
-| 964 | 0:32.1 | happy_easter | `(sound_class_set_gain "ambient_machinery" 0.0 0)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
-| 964 | 0:32.1 | happy_easter | `(fade_in 0.0 0.0 0.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 964 | 0:32.1 | happy_easter | `(sleep 5)` | hs/hs.c:5767 | - | CONFIRMED | waits 5 ticks (hs_runtime.c sleep: the scene clock) |
-| 969 | 0:32.3 | happy_easter | `(wake x80_elite_speech)` | hs/hs.c:5791 | SFX x2, SOUND_STOP x2 | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
-| 969 | 0:32.3 | x80_elite_speech | `(sound_impulse_start painminor x80_elite 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
-| 969 | 0:32.3 | x80_elite_speech | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 1029 | 0:34.3 | x80_elite_speech | `(sound_impulse_start hurtenemy x80_elite 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
-| 969 | 0:32.3 | happy_easter | `(sound_looping_start d40_easter_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 969 | 0:32.3 | happy_easter | `(sound_impulse_start sgt_easter_01 x80_johnson 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 969 | 0:32.3 | happy_easter | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 1069 | 0:35.6 | happy_easter | `(player_effect_start 1.0 4.0)` | hs/hs.c:11009 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
-| 1069 | 0:35.6 | happy_easter | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 1169 | 0:39.0 | happy_easter | `(camera_set x80_2a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1169 | 0:39.0 | happy_easter | `(camera_set x80_2b 90)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1169 | 0:39.0 | happy_easter | `(object_create_anew poa_explosion)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 1169 | 0:39.0 | happy_easter | `(sleep 120)` | hs/hs.c:5767 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
-| 1289 | 0:43.0 | happy_easter | `(player_effect_set_max_rotation 0.0 0.30000001192092896 0.30000001192092896)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 1289 | 0:43.0 | happy_easter | `(camera_set x80_3a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1289 | 0:43.0 | happy_easter | `(camera_set x80_3b 150)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1289 | 0:43.0 | happy_easter | `(sound_impulse_start sgt_easter_02 x80_johnson 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1289 | 0:43.0 | happy_easter | `(sleep (sound_impulse_time sgt_easter_02))` | hs/hs.c:5767 | - | CONFIRMED | waits 93 ticks (hs_runtime.c sleep: the scene clock) |
-| 1382 | 0:46.1 | happy_easter | `(camera_set x80_4a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1382 | 0:46.1 | happy_easter | `(camera_set x80_4b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1382 | 0:46.1 | happy_easter | `(player_effect_set_max_rotation 0.0 0.5 0.5)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 1382 | 0:46.1 | happy_easter | `(sound_class_set_gain "music" 1.0 3)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
-| 1382 | 0:46.1 | happy_easter | `(sleep 107)` | hs/hs.c:5767 | - | CONFIRMED | waits 107 ticks (hs_runtime.c sleep: the scene clock) |
-| 1489 | 0:49.6 | happy_easter | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 1489 | 0:49.6 | happy_easter | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 1504 | 0:50.1 | happy_easter | `(object_destroy x80_johnson)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1504 | 0:50.1 | happy_easter | `(object_destroy x80_elite)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1504 | 0:50.1 | happy_easter | `(object_destroy johnson_rifle)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1504 | 0:50.1 | happy_easter | `(object_destroy poa_explosion)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1504 | 0:50.1 | happy_easter | `(object_destroy_containing "easter_flood")` | hs/hs.c:6045 hs_object_destroy_containing_evaluate | DESTROY x4 | CONFIRMED |  |
-| 1504 | 0:50.1 | happy_easter | `(player_effect_stop 0.0)` | hs/hs.c:11025 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
-| 1504 | 0:50.1 | happy_easter | `(switch_bsp 9)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED |  |
-| 1504 | 0:50.1 | x70_finale | `(switch_bsp 9)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED |  |
-| 1504 | 0:50.1 | x70_finale | `(fade_in 0.0 0.0 0.0 0)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 1504 | 0:50.1 | x70_finale | `(rasterizer_model_ambient_reflection_tint 1.0 1.0 1.0 1.0)` | hs/hs.c:11343 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(object_destroy fighter_launch)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(player_effect_set_max_rotation 0.0 0.4000000059604645 0.4000000059604645)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(player_effect_start 1.0 0.0)` | hs/hs.c:11009 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11434 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_set_filter 1.0 0.0 1.0 0.0 true 5.0)` | hs/hs.c:11418 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_set_convolution 1 2 10.0 0.0010000000474974513 5.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | DEPARTURE | DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only |
-| 1504 | 0:50.1 | int_1 | `(object_create_anew fighter_clouds)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(object_pvs_activate fighter_clouds)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 1504 | 0:50.1 | int_1 | `(scenery_animation_start fighter_clouds x70 "x70_3")` | hs/hs.c:6811 scenery_animation_start_evaluate | ANIMATION | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(camera_set haul_ass_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(camera_set haul_ass_1b 90)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
-| 1594 | 0:53.1 | int_1 | `(camera_set count_1c 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1594 | 0:53.1 | int_1 | `(camera_set count_1d 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1594 | 0:53.1 | int_1 | `(object_create_anew chief_unarmed)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 1594 | 0:53.1 | int_1 | `(object_create_anew fighter_space)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 1594 | 0:53.1 | int_1 | `(object_pvs_activate fighter_space)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 1594 | 0:53.1 | int_1 | `(objects_attach fighter_space "positionchief" chief_unarmed "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 1594 | 0:53.1 | int_1 | `(objects_detach fighter_space chief_unarmed)` | hs/hs.c:6620 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
-| 1594 | 0:53.1 | int_1 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 1594 | 0:53.1 | int_1 | `(custom_animation chief_unarmed x70 "x70_5140" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1594 | 0:53.1 | int_1 | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
-| 1684 | 0:56.1 | space_1 | `(object_destroy fighter_clouds)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1684 | 0:56.1 | space_1 | `(object_create_anew halo_1)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 1684 | 0:56.1 | space_1 | `(object_create_anew fighter_flee)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 1684 | 0:56.1 | space_1 | `(object_set_scale fighter_flee 0.10000000149011612 0)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 1684 | 0:56.1 | space_1 | `(object_pvs_activate fighter_flee)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 1684 | 0:56.1 | space_1 | `(scenery_animation_start_at_frame fighter_flee x70 "x70_1" 240)` | hs/hs.c:6827 scenery_animation_start_at_frame_evaluate | ANIMATION | CONFIRMED |  |
-| 1684 | 0:56.1 | space_1 | `(camera_set halo_flee_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1684 | 0:56.1 | space_1 | `(camera_set halo_flee_1b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1684 | 0:56.1 | space_1 | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
-| 1774 | 0:59.1 | space_1 | `(device_set_power halo_1 1.0)` | hs/hs.c:7537 device_set_power_evaluate | DEVICE | CONFIRMED |  |
-| 1774 | 0:59.1 | space_1 | `(sleep 45)` | hs/hs.c:5767 | - | CONFIRMED | waits 45 ticks (hs_runtime.c sleep: the scene clock) |
-| 1819 | 1:00.6 | space_1 | `(sound_looping_start x70_foley2 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 1819 | 1:00.6 | space_1 | `(sleep 45)` | hs/hs.c:5767 | - | CONFIRMED | waits 45 ticks (hs_runtime.c sleep: the scene clock) |
-| 1864 | 1:02.1 | space_1 | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
-| 1864 | 1:02.1 | space_1 | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11434 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
-| 1864 | 1:02.1 | space_1 | `(cinematic_screen_effect_set_filter 0.0 1.0 0.0 1.0 true 1.0)` | hs/hs.c:11418 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
-| 1864 | 1:02.1 | space_1 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 1894 | 1:03.1 | space_1 | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 1894 | 1:03.1 | space_1 | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 1909 | 1:03.6 | x70_finale | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 1909 | 1:03.6 | int_2 | `(object_pvs_activate chief_unarmed)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 1909 | 1:03.6 | int_2 | `(object_create_anew fighter_space)` | hs/hs.c:6000 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
-| 1909 | 1:03.6 | int_2 | `(object_create_anew chief_unarmed)` | hs/hs.c:6000 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
-| 1909 | 1:03.6 | int_2 | `(object_create_anew warning_panel)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 1909 | 1:03.6 | int_2 | `(object_pvs_activate chief_unarmed)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 1909 | 1:03.6 | int_2 | `(objects_attach fighter_space "positionchief" chief_unarmed "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 1909 | 1:03.6 | int_2 | `(objects_detach fighter_space chief_unarmed)` | hs/hs.c:6620 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
-| 1909 | 1:03.6 | int_2 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 1909 | 1:03.6 | int_2 | `(camera_set temp_critical_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1909 | 1:03.6 | int_2 | `(camera_set temp_critical_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1909 | 1:03.6 | int_2 | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
-| 1909 | 1:03.6 | int_2 | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11434 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
-| 1909 | 1:03.6 | int_2 | `(cinematic_screen_effect_set_filter 1.0 0.0 1.0 0.0 true 1.0)` | hs/hs.c:11418 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
-| 1909 | 1:03.6 | int_2 | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 1909 | 1:03.6 | int_2 | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 1969 | 1:05.6 | int_2 | `(sound_impulse_start cor_18 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1969 | 1:05.6 | int_2 | `(unit_stop_custom_animation chief_unarmed)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 1969 | 1:05.6 | int_2 | `(custom_animation chief_unarmed x70 "x70_5110" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1969 | 1:05.6 | int_2 | `(camera_set temp_critical_2a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1969 | 1:05.6 | int_2 | `(camera_set temp_critical_2b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1969 | 1:05.6 | int_2 | `(sleep 120)` | hs/hs.c:5767 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
-| 2089 | 1:09.6 | space_2 | `(object_destroy chief_unarmed)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 2089 | 1:09.6 | space_2 | `(object_destroy warning_panel)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 2089 | 1:09.6 | space_2 | `(object_create_anew fighter_space)` | hs/hs.c:6000 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
-| 2089 | 1:09.6 | space_2 | `(object_create_anew_containing "space_sparks_1")` | hs/hs.c:6030 hs_object_create_anew_containing_evaluate | CREATE x2 | CONFIRMED |  |
-| 2089 | 1:09.6 | space_2 | `(object_set_scale fighter_space 0.25 0)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 2089 | 1:09.6 | space_2 | `(camera_set decel_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2089 | 1:09.6 | space_2 | `(camera_set decel_1b 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2089 | 1:09.6 | space_2 | `(scenery_animation_start_at_frame fighter_space x70 "x70_4" 40)` | hs/hs.c:6827 scenery_animation_start_at_frame_evaluate | ANIMATION | CONFIRMED |  |
-| 2089 | 1:09.6 | space_2 | `(sleep (camera_time))` | hs/hs.c:5767 | - | CONFIRMED | waits 180 ticks (hs_runtime.c sleep: the scene clock) |
-| 2269 | 1:15.6 | space_2 | `(cinematic_screen_effect_stop)` | hs/hs.c:11465 rasterizer_screen_effect_stop_evaluate | 43 | CONFIRMED |  |
-| 2269 | 1:15.6 | space_2 | `(object_destroy_containing "space_sparks_1")` | hs/hs.c:6045 hs_object_destroy_containing_evaluate | DESTROY x2 | CONFIRMED |  |
-| 2269 | 1:15.6 | int_3 | `(player_effect_set_max_rotation 0.0 0.10000000149011612 0.10000000149011612)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 2269 | 1:15.6 | int_3 | `(object_create_anew fighter_space)` | hs/hs.c:6000 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
-| 2269 | 1:15.6 | int_3 | `(object_create_anew chief_unarmed)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 2269 | 1:15.6 | int_3 | `(objects_attach fighter_space "positionchief" chief_unarmed "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 2269 | 1:15.6 | int_3 | `(objects_detach fighter_space chief_unarmed)` | hs/hs.c:6620 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
-| 2269 | 1:15.6 | int_3 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 2269 | 1:15.6 | int_3 | `(custom_animation chief_unarmed x70 "x70_6000" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 2269 | 1:15.6 | int_3 | `(camera_set halo_look_a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2269 | 1:15.6 | int_3 | `(camera_set halo_look_b 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2269 | 1:15.6 | int_3 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 2299 | 1:16.6 | int_3 | `(sound_impulse_start cor_19 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2299 | 1:16.6 | int_3 | `(sleep (- (camera_time) 150.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 2359 | 1:18.6 | int_3 | `(object_create_anew halo_1)` | hs/hs.c:6000 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
-| 2359 | 1:18.6 | int_3 | `(device_set_power halo_1 1.0)` | hs/hs.c:7537 device_set_power_evaluate | DEVICE | CONFIRMED |  |
-| 2359 | 1:18.6 | int_3 | `(sleep (camera_time))` | hs/hs.c:5767 | - | CONFIRMED | waits 150 ticks (hs_runtime.c sleep: the scene clock) |
-| 2509 | 1:23.6 | space_3 | `(player_effect_set_max_rotation 0.0 0.0 0.0)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 2509 | 1:23.6 | space_3 | `(object_destroy fighter_flee)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 2509 | 1:23.6 | space_3 | `(object_destroy fighter_space)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 2509 | 1:23.6 | space_3 | `(object_destroy chief_unarmed)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 2509 | 1:23.6 | space_3 | `(camera_set halo_fucked_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2509 | 1:23.6 | space_3 | `(camera_set halo_fucked_1b 400)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2509 | 1:23.6 | space_3 | `(sleep 200)` | hs/hs.c:5767 | - | CONFIRMED | waits 200 ticks (hs_runtime.c sleep: the scene clock) |
-| 2709 | 1:30.3 | space_3 | `(camera_set halo_fucked_1c 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2709 | 1:30.3 | space_3 | `(sleep 305)` | hs/hs.c:5767 | - | CONFIRMED | waits 305 ticks (hs_runtime.c sleep: the scene clock) |
-| 3014 | 1:40.5 | space_3 | `(sound_impulse_start che_03b chief_unarmed 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3014 | 1:40.5 | space_3 | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
-| 3014 | 1:40.5 | space_3 | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11434 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
-| 3014 | 1:40.5 | space_3 | `(cinematic_screen_effect_set_filter 0.0 1.0 0.0 1.0 true 1.0)` | hs/hs.c:11418 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
-| 3014 | 1:40.5 | space_3 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 3044 | 1:41.5 | space_3 | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 3044 | 1:41.5 | space_3 | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 3059 | 1:42.0 | int_4 | `(player_effect_set_max_rotation 0.0 0.10000000149011612 0.10000000149011612)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 3059 | 1:42.0 | int_4 | `(object_destroy halo_1)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 3059 | 1:42.0 | int_4 | `(object_destroy fighter_flee)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 3059 | 1:42.0 | int_4 | `(object_create_anew fighter_space)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 3059 | 1:42.0 | int_4 | `(object_create_anew chief_unarmed)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 3059 | 1:42.0 | int_4 | `(objects_attach fighter_space "positionchief" chief_unarmed "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 3059 | 1:42.0 | int_4 | `(objects_detach fighter_space chief_unarmed)` | hs/hs.c:6620 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
-| 3059 | 1:42.0 | int_4 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 3059 | 1:42.0 | int_4 | `(object_beautify chief_unarmed true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 3059 | 1:42.0 | int_4 | `(custom_animation chief_unarmed x70 "x70_6010" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3059 | 1:42.0 | int_4 | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
-| 3059 | 1:42.0 | int_4 | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11434 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
-| 3059 | 1:42.0 | int_4 | `(cinematic_screen_effect_set_filter 1.0 0.0 1.0 0.0 true 1.0)` | hs/hs.c:11418 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
-| 3059 | 1:42.0 | int_4 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 3089 | 1:43.0 | int_4 | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 3089 | 1:43.0 | int_4 | `(camera_set anyone_else_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3089 | 1:43.0 | int_4 | `(camera_set anyone_else_1b 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3089 | 1:43.0 | int_4 | `(sound_impulse_start cor_21 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3089 | 1:43.0 | int_4 | `(sleep 210)` | hs/hs.c:5767 | - | CONFIRMED | waits 210 ticks (hs_runtime.c sleep: the scene clock) |
-| 3299 | 1:50.0 | int_4 | `(camera_set chief_resolve_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3299 | 1:50.0 | int_4 | `(camera_set chief_resolve_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3299 | 1:50.0 | int_4 | `(sleep (sound_impulse_time cor_21))` | hs/hs.c:5767 | - | CONFIRMED | waits 49 ticks (hs_runtime.c sleep: the scene clock) |
-| 3348 | 1:51.6 | int_4 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 3378 | 1:52.6 | int_4 | `(sound_impulse_start cor_23 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3378 | 1:52.6 | int_4 | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 3438 | 1:54.6 | int_4 | `(camera_set slight_pull_1a 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3438 | 1:54.6 | int_4 | `(sleep (unit_get_custom_animation_time chief_unarmed))` | hs/hs.c:5767 | - | CONFIRMED | waits 105 ticks (hs_runtime.c sleep: the scene clock) |
-| 3543 | 1:58.1 | int_4 | `(camera_set long_walk_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3543 | 1:58.1 | int_4 | `(camera_set long_walk_1b 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3543 | 1:58.1 | int_4 | `(objects_attach fighter_space "positionchief" chief_unarmed "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 3543 | 1:58.1 | int_4 | `(objects_detach fighter_space chief_unarmed)` | hs/hs.c:6620 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
-| 3543 | 1:58.1 | int_4 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 3543 | 1:58.1 | int_4 | `(custom_animation chief_unarmed x70 "x70_7000" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3543 | 1:58.1 | int_4 | `(sleep (sound_impulse_time cor_23))` | hs/hs.c:5767 | - | CONFIRMED | waits 102 ticks (hs_runtime.c sleep: the scene clock) |
-| 3645 | 2:01.5 | int_4 | `(camera_set its_finished_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3645 | 2:01.5 | int_4 | `(camera_set its_finished_1b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3645 | 2:01.5 | int_4 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 3675 | 2:02.5 | int_4 | `(sound_impulse_start cor_24 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3675 | 2:02.5 | int_4 | `(sleep (sound_impulse_time cor_24))` | hs/hs.c:5767 | - | CONFIRMED | waits 70 ticks (hs_runtime.c sleep: the scene clock) |
-| 3745 | 2:04.8 | int_4 | `(objects_attach fighter_space "positionchief" chief_unarmed "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 3745 | 2:04.8 | int_4 | `(objects_detach fighter_space chief_unarmed)` | hs/hs.c:6620 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
-| 3745 | 2:04.8 | int_4 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 3745 | 2:04.8 | int_4 | `(custom_animation chief_unarmed x70 "x70_7200" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3745 | 2:04.8 | int_4 | `(sound_impulse_start che_05 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3745 | 2:04.8 | int_4 | `(sound_looping_start x70_helmet <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 3745 | 2:04.8 | int_4 | `(wake helmet)` | hs/hs.c:5791 | CREATE, ATTACH | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
-| 3745 | 2:04.8 | helmet | `(sleep 140)` | hs/hs.c:5767 | - | CONFIRMED | waits 140 ticks (hs_runtime.c sleep: the scene clock) |
-| 3885 | 2:09.5 | helmet | `(object_create_anew x70_helmet)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 3885 | 2:09.5 | helmet | `(objects_attach chief_unarmed "right hand" x70_helmet "cyborghelmet")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 3745 | 2:04.8 | int_4 | `(player_effect_stop 10.0)` | hs/hs.c:11025 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
-| 3745 | 2:04.8 | int_4 | `(object_create_anew_containing "space_sparks_2")` | hs/hs.c:6030 hs_object_create_anew_containing_evaluate | CREATE x2 | CONFIRMED |  |
-| 3745 | 2:04.8 | int_4 | `(camera_set pull_back_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3745 | 2:04.8 | int_4 | `(camera_set pull_back_1b 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3745 | 2:04.8 | int_4 | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 3845 | 2:08.2 | int_4 | `(camera_set pull_back_1c 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3845 | 2:08.2 | int_4 | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 3945 | 2:11.5 | int_4 | `(camera_set pull_back_1d 150)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3945 | 2:11.5 | int_4 | `(sleep 75)` | hs/hs.c:5767 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
-| 4020 | 2:14.0 | int_4 | `(camera_set pull_back_1e 150)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4020 | 2:14.0 | int_4 | `(sleep 75)` | hs/hs.c:5767 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
-| 4095 | 2:16.5 | int_4 | `(camera_set pull_back_1f 150)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4095 | 2:16.5 | int_4 | `(sleep 75)` | hs/hs.c:5767 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
-| 4170 | 2:19.0 | int_4 | `(camera_set pull_back_1g 150)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4170 | 2:19.0 | int_4 | `(sleep 75)` | hs/hs.c:5767 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
-| 4245 | 2:21.5 | int_4 | `(camera_set pull_back_1h 150)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4245 | 2:21.5 | int_4 | `(sleep 150)` | hs/hs.c:5767 | - | CONFIRMED | waits 150 ticks (hs_runtime.c sleep: the scene clock) |
-| 4395 | 2:26.5 | int_4 | `(camera_set pull_back_1i 600)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 4395 | 2:26.5 | int_4 | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
-| 4495 | 2:29.8 | x70_finale | `(fade_out 0.0 0.0 0.0 120)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 4495 | 2:29.8 | x70_finale | `(sleep 520)` | hs/hs.c:5767 | - | CONFIRMED | waits 520 ticks (hs_runtime.c sleep: the scene clock) |
-| 5015 | 2:47.2 | x70_finale | `(cinematic_screen_effect_stop)` | hs/hs.c:11465 rasterizer_screen_effect_stop_evaluate | 43 | CONFIRMED |  |
-| 5015 | 2:47.2 | x70_finale | `(rasterizer_model_ambient_reflection_tint 0.0 0.0 0.0 0.0)` | hs/hs.c:11343 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
-| 5015 | 2:47.2 | x70_finale | `(print "cue credits")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 0 | 0:00.0 | x70_finale | `(cinematic_suppress_bsp_object_creation true)` | hs/hs.c:10245 cinematic_suppress_bsp_object_creation_evaluate | - | HYPOTHESIS | CODED, baked in window 4 (d40 cinematics.bin), boot pending (the OpenCE side is confirmed: hs.c:10245, cinematics.c:228, objects/object_types.c:1170): scene flag CINEMATIC_SCENE_NO_BSP_OBJECTS (build_cinematics.py option suppress_bsp_objects, d40.py); the baked scene then draws none of the BSP's placed rows (draw_models only), only its own cast |
+| 0 | 0:00.0 | x70_finale | `(player_effect_start 1.0 0.0)` | hs/hs.c:11015 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
+| 0 | 0:00.0 | x70_finale | `(player_effect_set_max_translation 0.0 0.0 0.0)` | hs/hs.c:10967 scripted_player_effect_set_translation_evaluate | SHAKE | CONFIRMED |  |
+| 0 | 0:00.0 | x70_finale | `(player_effect_set_max_rotation 0.0 0.0 0.0)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 0 | 0:00.0 | x70_finale | `(player_effect_set_max_rumble 0.0 0.0)` | hs/hs.c:10999 scripted_player_effect_set_rumble_evaluate | RUMBLE | CONFIRMED |  |
+| 0 | 0:00.0 | x70_finale | `(sound_looping_start x70_music <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 0 | 0:00.0 | x70_finale | `(sound_looping_start x70_foley1 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 0 | 0:00.0 | x70_finale | `(object_destroy_containing "nipple")` | hs/hs.c:6051 hs_object_destroy_containing_evaluate | DESTROY x13 | CONFIRMED |  |
+| 0 | 0:00.0 | x70_finale | `(fade_out 1.0 1.0 1.0 50)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 0 | 0:00.0 | x70_finale | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 30 | 0:01.0 | x70_finale | `(cinematic_start)` | hs/hs.c:10150 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
+| 30 | 0:01.0 | x70_finale | `(camera_control true)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 30 | 0:01.0 | x70_finale | `(switch_bsp 7)` | hs/hs.c:9785 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED |  |
+| 30 | 0:01.0 | x70_finale | `(object_teleport (player0) player0_finale_pause)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | DEPARTURE | the player out of view (OpenCE keeps the unit, hidden by the cinematic); the baked scene has no player unit |
+| 30 | 0:01.0 | x70_finale | `(object_teleport (player1) player1_finale_pause)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | DEPARTURE | the player out of view (OpenCE keeps the unit, hidden by the cinematic); the baked scene has no player unit |
+| 30 | 0:01.0 | x70_finale | `(unit_suspended (player0) true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 30 | 0:01.0 | x70_finale | `(unit_suspended (player1) true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 30 | 0:01.0 | hangar_1 | `(object_create_anew_containing "hangar_fire_1")` | hs/hs.c:6036 hs_object_create_anew_containing_evaluate | CREATE x3 | CONFIRMED |  |
+| 30 | 0:01.0 | hangar_1 | `(object_create_anew_containing "hangar_tank")` | hs/hs.c:6036 hs_object_create_anew_containing_evaluate | CREATE x5 | CONFIRMED |  |
+| 30 | 0:01.0 | hangar_1 | `(object_create_anew chief_unarmed)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 30 | 0:01.0 | hangar_1 | `(object_create_anew fighter_hangar)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 30 | 0:01.0 | hangar_1 | `(scenery_animation_start fighter_hangar x70 "stand opening")` | hs/hs.c:6817 scenery_animation_start_evaluate | ANIMATION | CONFIRMED |  |
+| 30 | 0:01.0 | hangar_1 | `(object_teleport chief_unarmed chief_hangar_run_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 30 | 0:01.0 | hangar_1 | `(recording_play chief_unarmed chief_hangar_run [recording 4])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
+| 30 | 0:01.0 | hangar_1 | `(object_pvs_activate chief_unarmed)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 30 | 0:01.0 | hangar_1 | `(camera_set hangar_run_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 30 | 0:01.0 | hangar_1 | `(camera_set hangar_run_1b 90)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 30 | 0:01.0 | hangar_1 | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 30 | 0:01.0 | flood_pursuit | `(object_create_anew_containing "hangar_flood")` | hs/hs.c:6036 hs_object_create_anew_containing_evaluate | CREATE x10 | CONFIRMED |  |
+| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_1 hangar_flood_1_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_2 hangar_flood_2_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_3 hangar_flood_3_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_4 hangar_flood_4_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_5 hangar_flood_5_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_6 hangar_flood_6_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_7 hangar_flood_7_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_8 hangar_flood_8_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_9 hangar_flood_9_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 30 | 0:01.0 | flood_pursuit | `(object_teleport hangar_flood_10 hangar_flood_10_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_1 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_2 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_3 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_4 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_5 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_6 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_7 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_8 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_9 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 30 | 0:01.0 | flood_pursuit | `(ai_attach_free hangar_flood_10 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_1 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_2 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_3 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_4 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_5 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_6 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_7 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_8 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_9 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 30 | 0:01.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_10 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 30 | 0:01.0 | hangar_1 | `(sleep 90)` | hs/hs.c:5773 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
+| 120 | 0:04.0 | hangar_1 | `(camera_set chief_run_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 120 | 0:04.0 | hangar_1 | `(camera_set chief_run_1b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 120 | 0:04.0 | hangar_1 | `(recording_kill chief_unarmed)` | hs/hs.c:6504 recorded_animation_kill_evaluate | RECORDING | CONFIRMED |  |
+| 120 | 0:04.0 | flood_pursuit | `(object_create_anew_containing "hangar_flood")` | hs/hs.c:6036 hs_object_create_anew_containing_evaluate | DESTROY x10, CREATE x10 | CONFIRMED |  |
+| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_1 hangar_flood_1_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_2 hangar_flood_2_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_3 hangar_flood_3_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_4 hangar_flood_4_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_5 hangar_flood_5_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_6 hangar_flood_6_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_7 hangar_flood_7_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_8 hangar_flood_8_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_9 hangar_flood_9_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 120 | 0:04.0 | flood_pursuit | `(object_teleport hangar_flood_10 hangar_flood_10_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_1 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_2 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_3 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_4 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_5 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_6 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_7 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_8 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_9 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 120 | 0:04.0 | flood_pursuit | `(ai_attach_free hangar_flood_10 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_1 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_2 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_3 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_4 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_5 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_6 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_7 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_8 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_9 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 120 | 0:04.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_10 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 120 | 0:04.0 | hangar_1 | `(object_teleport chief_unarmed chief_hangar_run_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 120 | 0:04.0 | hangar_1 | `(recording_play chief_unarmed chief_hangar_run [recording 4])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
+| 120 | 0:04.0 | hangar_1 | `(sleep 90)` | hs/hs.c:5773 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
+| 210 | 0:07.0 | flood_pursuit | `(object_create_anew_containing "hangar_flood")` | hs/hs.c:6036 hs_object_create_anew_containing_evaluate | DESTROY x10, CREATE x10 | CONFIRMED |  |
+| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_1 hangar_flood_1_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_2 hangar_flood_2_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_3 hangar_flood_3_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_4 hangar_flood_4_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_5 hangar_flood_5_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_6 hangar_flood_6_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_7 hangar_flood_7_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_8 hangar_flood_8_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_9 hangar_flood_9_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 210 | 0:07.0 | flood_pursuit | `(object_teleport hangar_flood_10 hangar_flood_10_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_1 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_2 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_3 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_4 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_5 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_6 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_7 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_8 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_9 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 210 | 0:07.0 | flood_pursuit | `(ai_attach_free hangar_flood_10 captain)` | hs/hs.c:7922 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
+| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_1 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_2 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_3 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_4 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_5 hangar_flood_run_l1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_6 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_7 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_8 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_9 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 210 | 0:07.0 | flood_pursuit | `(ai_command_list_by_unit hangar_flood_10 hangar_flood_run_r1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 210 | 0:07.0 | hangar_1 | `(objects_attach fighter_hangar "positionchief" chief_unarmed "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 210 | 0:07.0 | hangar_1 | `(objects_detach fighter_hangar chief_unarmed)` | hs/hs.c:6626 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
+| 210 | 0:07.0 | hangar_1 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 210 | 0:07.0 | hangar_1 | `(custom_animation chief_unarmed x70 "x70_5000" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 210 | 0:07.0 | hangar_1 | `(sound_looping_start x70_foley1b <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 210 | 0:07.0 | hangar_1 | `(camera_set gangway_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 210 | 0:07.0 | hangar_1 | `(camera_set gangway_1b 30)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 210 | 0:07.0 | hangar_1 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 240 | 0:08.0 | hangar_1 | `(scenery_animation_start fighter_hangar x70 "stand closing")` | hs/hs.c:6817 scenery_animation_start_evaluate | ANIMATION | CONFIRMED |  |
+| 240 | 0:08.0 | hangar_1 | `(camera_set door_close_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 240 | 0:08.0 | hangar_1 | `(camera_set door_close_1b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 240 | 0:08.0 | hangar_1 | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 300 | 0:10.0 | hangar_1 | `(sound_impulse_start cor_13 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 300 | 0:10.0 | hangar_1 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 330 | 0:11.0 | hangar_2 | `(object_create_anew chief_unarmed)` | hs/hs.c:6006 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
+| 330 | 0:11.0 | hangar_2 | `(object_pvs_activate chief_unarmed)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 330 | 0:11.0 | hangar_2 | `(object_teleport chief_unarmed chief_5100)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 330 | 0:11.0 | hangar_2 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 330 | 0:11.0 | hangar_2 | `(custom_animation chief_unarmed x70 "x70_5100" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 330 | 0:11.0 | hangar_2 | `(camera_set hall_walk_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 330 | 0:11.0 | hangar_2 | `(camera_set hall_walk_1b 90)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 330 | 0:11.0 | hangar_2 | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 345 | 0:11.5 | hangar_2 | `(player_effect_set_max_rotation 0.0 0.5 0.5)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 345 | 0:11.5 | hangar_2 | `(player_effect_start 1.0 0.0)` | hs/hs.c:11015 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
+| 345 | 0:11.5 | hangar_2 | `(player_effect_stop 2.0)` | hs/hs.c:11031 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
+| 345 | 0:11.5 | hangar_2 | `(sleep 75)` | hs/hs.c:5773 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
+| 420 | 0:14.0 | hangar_2 | `(wake sit_pyrotechnics)` | hs/hs.c:5797 | EFFECT x2, SFX x2 | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
+| 420 | 0:14.0 | sit_pyrotechnics | `(effect_new large explosion sit_down_pyro_1)` | hs/hs.c:6173 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
+| 420 | 0:14.0 | sit_pyrotechnics | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 450 | 0:15.0 | sit_pyrotechnics | `(effect_new medium explosion sit_down_pyro_2)` | hs/hs.c:6173 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
+| 420 | 0:14.0 | hangar_2 | `(unit_stop_custom_animation chief_unarmed)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 420 | 0:14.0 | hangar_2 | `(objects_attach fighter_hangar "positionchief" chief_unarmed "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 420 | 0:14.0 | hangar_2 | `(objects_detach fighter_hangar chief_unarmed)` | hs/hs.c:6626 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
+| 420 | 0:14.0 | hangar_2 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 420 | 0:14.0 | hangar_2 | `(custom_animation chief_unarmed x70 "x70_5100-2" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 420 | 0:14.0 | hangar_2 | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 435 | 0:14.5 | hangar_2 | `(camera_set sit_down_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 435 | 0:14.5 | hangar_2 | `(camera_set sit_down_1b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 435 | 0:14.5 | hangar_2 | `(sleep (camera_time))` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 495 | 0:16.5 | hangar_2 | `(unit_stop_custom_animation chief_unarmed)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 495 | 0:16.5 | hangar_2 | `(objects_attach fighter_hangar "positionchief" chief_unarmed "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 495 | 0:16.5 | hangar_2 | `(objects_detach fighter_hangar chief_unarmed)` | hs/hs.c:6626 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
+| 495 | 0:16.5 | hangar_2 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 495 | 0:16.5 | hangar_2 | `(custom_animation chief_unarmed x70 "x70_5130" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 495 | 0:16.5 | hangar_2 | `(sound_looping_start x70_foley1c <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 495 | 0:16.5 | hangar_2 | `(camera_set here_we_go_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 495 | 0:16.5 | hangar_2 | `(camera_set here_we_go_1b 90)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 495 | 0:16.5 | hangar_2 | `(sleep (- (unit_get_custom_animation_time chief_unarmed) 90.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 69 ticks (hs_runtime.c sleep: the scene clock) |
+| 564 | 0:18.8 | hangar_2 | `(camera_set here_we_go_2a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 564 | 0:18.8 | hangar_2 | `(camera_set here_we_go_2b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 564 | 0:18.8 | hangar_2 | `(sleep (- (unit_get_custom_animation_time chief_unarmed) 60.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 594 | 0:19.8 | hangar_2 | `(sound_impulse_start che_03 chief_unarmed 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 594 | 0:19.8 | hangar_2 | `(custom_animation chief_unarmed x70 "x70_5140" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 594 | 0:19.8 | hangar_2 | `(sleep (sound_impulse_time che_03))` | hs/hs.c:5773 | - | CONFIRMED | waits 45 ticks (hs_runtime.c sleep: the scene clock) |
+| 639 | 0:21.3 | x70_finale | `(sound_class_set_gain "weapon_fire" 0.0 0)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 639 | 0:21.3 | x70_finale | `(sound_class_set_gain "projectile_detonation" 0.0 0)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 639 | 0:21.3 | x70_finale | `(sound_class_set_gain "projectile_impact" 0.0 0)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 639 | 0:21.3 | x70_finale | `(sound_class_set_gain "unit_dialog" 0.0 0)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 639 | 0:21.3 | hangar_3 | `(wake flood_chase)` | hs/hs.c:5797 | PATH x10 | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
+| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_1 flood_ship_chase_1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_2 flood_ship_chase_2)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_3 flood_ship_chase_1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_4 flood_ship_chase_2)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_5 flood_ship_chase_1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_6 flood_ship_chase_2)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_7 flood_ship_chase_1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_8 flood_ship_chase_2)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_9 flood_ship_chase_1)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured |
+| 639 | 0:21.3 | flood_chase | `(ai_command_list_by_unit hangar_flood_10 flood_ship_chase_2)` | hs/hs.c:8597 ai_scripting_command_list_by_unit_evaluate | PATH | DEPARTURE | the unit has no walk clip of its own weapon class: the pistol walk |
+| 639 | 0:21.3 | hangar_3 | `(object_create_anew_containing "hangar_fire_2")` | hs/hs.c:6036 hs_object_create_anew_containing_evaluate | CREATE x3 | CONFIRMED |  |
+| 639 | 0:21.3 | hangar_3 | `(player_effect_set_max_rotation 0.0 0.25 0.25)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 639 | 0:21.3 | hangar_3 | `(player_effect_start 1.0 0.0)` | hs/hs.c:11015 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
+| 639 | 0:21.3 | hangar_3 | `(object_destroy chief_unarmed)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 639 | 0:21.3 | hangar_3 | `(object_create_anew fighter_hangar)` | hs/hs.c:6006 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
+| 639 | 0:21.3 | hangar_3 | `(object_pvs_activate fighter_hangar)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 639 | 0:21.3 | hangar_3 | `(object_teleport fighter_hangar fighter_hangar_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 639 | 0:21.3 | hangar_3 | `(scenery_animation_start fighter_hangar x70 "x70_1")` | hs/hs.c:6817 scenery_animation_start_evaluate | ANIMATION | CONFIRMED |  |
+| 639 | 0:21.3 | hangar_3 | `(camera_set takeoff_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 639 | 0:21.3 | hangar_3 | `(camera_set takeoff_1b 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 639 | 0:21.3 | hangar_3 | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 699 | 0:23.3 | hangar_3 | `(wake hangar_pyrotechnics_1)` | hs/hs.c:5797 | EFFECT x2, SFX x2 | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
+| 699 | 0:23.3 | hangar_pyrotechnics_1 | `(effect_new large explosion hangar_pyro_1)` | hs/hs.c:6173 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
+| 699 | 0:23.3 | hangar_pyrotechnics_1 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 729 | 0:24.3 | hangar_pyrotechnics_1 | `(effect_new medium explosion hangar_pyro_2)` | hs/hs.c:6173 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
+| 699 | 0:23.3 | hangar_3 | `(sleep 140)` | hs/hs.c:5773 | - | CONFIRMED | waits 140 ticks (hs_runtime.c sleep: the scene clock) |
+| 839 | 0:28.0 | hangar_3 | `(wake hangar_pyrotechnics_2)` | hs/hs.c:5797 | EFFECT x4, SFX x4 | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
+| 839 | 0:28.0 | hangar_pyrotechnics_2 | `(effect_new large explosion hangar_pyro_3)` | hs/hs.c:6173 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
+| 839 | 0:28.0 | hangar_pyrotechnics_2 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 869 | 0:29.0 | hangar_pyrotechnics_2 | `(effect_new medium explosion hangar_pyro_4)` | hs/hs.c:6173 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
+| 869 | 0:29.0 | hangar_pyrotechnics_2 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 899 | 0:30.0 | hangar_pyrotechnics_2 | `(effect_new large explosion hangar_pyro_5)` | hs/hs.c:6173 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
+| 899 | 0:30.0 | hangar_pyrotechnics_2 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 929 | 0:31.0 | hangar_pyrotechnics_2 | `(effect_new large explosion hangar_pyro_6)` | hs/hs.c:6173 hs_effect_new_evaluate | EFFECT, SFX | CONFIRMED |  |
+| 839 | 0:28.0 | hangar_3 | `(camera_set takeoff_1c 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 839 | 0:28.0 | hangar_3 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 869 | 0:29.0 | hangar_3 | `(camera_set takeoff_1d 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 869 | 0:29.0 | hangar_3 | `(player_effect_set_max_rotation 0.0 0.4000000059604645 0.4000000059604645)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 869 | 0:29.0 | hangar_3 | `(sleep 65)` | hs/hs.c:5773 | - | CONFIRMED | waits 65 ticks (hs_runtime.c sleep: the scene clock) |
+| 934 | 0:31.1 | hangar_3 | `(fade_out 0.0 0.0 0.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 934 | 0:31.1 | hangar_3 | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 949 | 0:31.6 | hangar_3 | `(object_destroy_containing "hangar_fire")` | hs/hs.c:6051 hs_object_destroy_containing_evaluate | DESTROY x6 | CONFIRMED |  |
+| 949 | 0:31.6 | hangar_3 | `(object_destroy_containing "hangar_tank")` | hs/hs.c:6051 hs_object_destroy_containing_evaluate | DESTROY x5 | CONFIRMED |  |
+| 949 | 0:31.6 | hangar_3 | `(object_destroy fighter_hangar)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 949 | 0:31.6 | hangar_3 | `(player_effect_stop 1.0)` | hs/hs.c:11031 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
+| 949 | 0:31.6 | x70_finale | `(print "happy easter")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 949 | 0:31.6 | x70_finale | `(switch_bsp 8)` | hs/hs.c:9785 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED |  |
+| 949 | 0:31.6 | happy_easter | `(object_create_anew x80_johnson)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE, VARIANT | CONFIRMED |  |
+| 949 | 0:31.6 | happy_easter | `(object_create_anew x80_elite)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 949 | 0:31.6 | happy_easter | `(object_create_anew johnson_rifle)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 949 | 0:31.6 | happy_easter | `(object_create_anew_containing "easter_flood")` | hs/hs.c:6036 hs_object_create_anew_containing_evaluate | CREATE x4 | CONFIRMED |  |
+| 949 | 0:31.6 | happy_easter | `(objects_attach x80_johnson "right hand" johnson_rifle "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
+| 949 | 0:31.6 | happy_easter | `(object_beautify x80_johnson true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 949 | 0:31.6 | happy_easter | `(object_beautify x80_elite true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 949 | 0:31.6 | happy_easter | `(object_pvs_activate x80_johnson)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 949 | 0:31.6 | happy_easter | `(object_teleport x80_johnson x80_johnson_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 949 | 0:31.6 | happy_easter | `(object_teleport x80_elite x80_elite_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 949 | 0:31.6 | happy_easter | `(unit_suspended x80_elite true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 949 | 0:31.6 | happy_easter | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 964 | 0:32.1 | happy_easter | `(custom_animation x80_johnson x70 "easter egg_marine" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 964 | 0:32.1 | happy_easter | `(custom_animation x80_elite x70 "easter egg_elite" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 964 | 0:32.1 | happy_easter | `(camera_set x80_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 964 | 0:32.1 | happy_easter | `(camera_set x80_1b 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 964 | 0:32.1 | happy_easter | `(sound_class_set_gain "music" 0.4000000059604645 6)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 964 | 0:32.1 | happy_easter | `(sound_class_set_gain "ambient_machinery" 0.0 0)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 964 | 0:32.1 | happy_easter | `(fade_in 0.0 0.0 0.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 964 | 0:32.1 | happy_easter | `(sleep 5)` | hs/hs.c:5773 | - | CONFIRMED | waits 5 ticks (hs_runtime.c sleep: the scene clock) |
+| 969 | 0:32.3 | happy_easter | `(wake x80_elite_speech)` | hs/hs.c:5797 | SFX x2, SOUND_STOP x2 | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
+| 969 | 0:32.3 | x80_elite_speech | `(sound_impulse_start painminor x80_elite 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
+| 969 | 0:32.3 | x80_elite_speech | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 1029 | 0:34.3 | x80_elite_speech | `(sound_impulse_start hurtenemy x80_elite 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
+| 969 | 0:32.3 | happy_easter | `(sound_looping_start d40_easter_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 969 | 0:32.3 | happy_easter | `(sound_impulse_start sgt_easter_01 x80_johnson 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 969 | 0:32.3 | happy_easter | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 1069 | 0:35.6 | happy_easter | `(player_effect_start 1.0 4.0)` | hs/hs.c:11015 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
+| 1069 | 0:35.6 | happy_easter | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 1169 | 0:39.0 | happy_easter | `(camera_set x80_2a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1169 | 0:39.0 | happy_easter | `(camera_set x80_2b 90)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1169 | 0:39.0 | happy_easter | `(object_create_anew poa_explosion)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 1169 | 0:39.0 | happy_easter | `(sleep 120)` | hs/hs.c:5773 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
+| 1289 | 0:43.0 | happy_easter | `(player_effect_set_max_rotation 0.0 0.30000001192092896 0.30000001192092896)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 1289 | 0:43.0 | happy_easter | `(camera_set x80_3a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1289 | 0:43.0 | happy_easter | `(camera_set x80_3b 150)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1289 | 0:43.0 | happy_easter | `(sound_impulse_start sgt_easter_02 x80_johnson 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1289 | 0:43.0 | happy_easter | `(sleep (sound_impulse_time sgt_easter_02))` | hs/hs.c:5773 | - | CONFIRMED | waits 93 ticks (hs_runtime.c sleep: the scene clock) |
+| 1382 | 0:46.1 | happy_easter | `(camera_set x80_4a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1382 | 0:46.1 | happy_easter | `(camera_set x80_4b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1382 | 0:46.1 | happy_easter | `(player_effect_set_max_rotation 0.0 0.5 0.5)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 1382 | 0:46.1 | happy_easter | `(sound_class_set_gain "music" 1.0 3)` | hs/hs.c:10696 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
+| 1382 | 0:46.1 | happy_easter | `(sleep 107)` | hs/hs.c:5773 | - | CONFIRMED | waits 107 ticks (hs_runtime.c sleep: the scene clock) |
+| 1489 | 0:49.6 | happy_easter | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 1489 | 0:49.6 | happy_easter | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 1504 | 0:50.1 | happy_easter | `(object_destroy x80_johnson)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1504 | 0:50.1 | happy_easter | `(object_destroy x80_elite)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1504 | 0:50.1 | happy_easter | `(object_destroy johnson_rifle)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1504 | 0:50.1 | happy_easter | `(object_destroy poa_explosion)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1504 | 0:50.1 | happy_easter | `(object_destroy_containing "easter_flood")` | hs/hs.c:6051 hs_object_destroy_containing_evaluate | DESTROY x4 | CONFIRMED |  |
+| 1504 | 0:50.1 | happy_easter | `(player_effect_stop 0.0)` | hs/hs.c:11031 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
+| 1504 | 0:50.1 | happy_easter | `(switch_bsp 9)` | hs/hs.c:9785 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED |  |
+| 1504 | 0:50.1 | x70_finale | `(switch_bsp 9)` | hs/hs.c:9785 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED |  |
+| 1504 | 0:50.1 | x70_finale | `(fade_in 0.0 0.0 0.0 0)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 1504 | 0:50.1 | x70_finale | `(rasterizer_model_ambient_reflection_tint 1.0 1.0 1.0 1.0)` | hs/hs.c:11349 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
+| 1504 | 0:50.1 | int_1 | `(object_destroy fighter_launch)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1504 | 0:50.1 | int_1 | `(player_effect_set_max_rotation 0.0 0.4000000059604645 0.4000000059604645)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 1504 | 0:50.1 | int_1 | `(player_effect_start 1.0 0.0)` | hs/hs.c:11015 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
+| 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_start true)` | hs/hs.c:11393 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
+| 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11440 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
+| 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_set_filter 1.0 0.0 1.0 0.0 true 5.0)` | hs/hs.c:11424 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
+| 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_set_convolution 1 2 10.0 0.0010000000474974513 5.0)` | hs/hs.c:11408 rasterizer_screen_effect_set_convolution_evaluate | - | DEPARTURE | DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only |
+| 1504 | 0:50.1 | int_1 | `(object_create_anew fighter_clouds)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 1504 | 0:50.1 | int_1 | `(object_pvs_activate fighter_clouds)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 1504 | 0:50.1 | int_1 | `(scenery_animation_start fighter_clouds x70 "x70_3")` | hs/hs.c:6817 scenery_animation_start_evaluate | ANIMATION | CONFIRMED |  |
+| 1504 | 0:50.1 | int_1 | `(camera_set haul_ass_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1504 | 0:50.1 | int_1 | `(camera_set haul_ass_1b 90)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1504 | 0:50.1 | int_1 | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 1504 | 0:50.1 | int_1 | `(sleep 90)` | hs/hs.c:5773 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
+| 1594 | 0:53.1 | int_1 | `(camera_set count_1c 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1594 | 0:53.1 | int_1 | `(camera_set count_1d 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1594 | 0:53.1 | int_1 | `(object_create_anew chief_unarmed)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 1594 | 0:53.1 | int_1 | `(object_create_anew fighter_space)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 1594 | 0:53.1 | int_1 | `(object_pvs_activate fighter_space)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 1594 | 0:53.1 | int_1 | `(objects_attach fighter_space "positionchief" chief_unarmed "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 1594 | 0:53.1 | int_1 | `(objects_detach fighter_space chief_unarmed)` | hs/hs.c:6626 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
+| 1594 | 0:53.1 | int_1 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 1594 | 0:53.1 | int_1 | `(custom_animation chief_unarmed x70 "x70_5140" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1594 | 0:53.1 | int_1 | `(sleep 90)` | hs/hs.c:5773 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
+| 1684 | 0:56.1 | space_1 | `(object_destroy fighter_clouds)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1684 | 0:56.1 | space_1 | `(object_create_anew halo_1)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 1684 | 0:56.1 | space_1 | `(object_create_anew fighter_flee)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 1684 | 0:56.1 | space_1 | `(object_set_scale fighter_flee 0.10000000149011612 0)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 1684 | 0:56.1 | space_1 | `(object_pvs_activate fighter_flee)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 1684 | 0:56.1 | space_1 | `(scenery_animation_start_at_frame fighter_flee x70 "x70_1" 240)` | hs/hs.c:6833 scenery_animation_start_at_frame_evaluate | ANIMATION | CONFIRMED |  |
+| 1684 | 0:56.1 | space_1 | `(camera_set halo_flee_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1684 | 0:56.1 | space_1 | `(camera_set halo_flee_1b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1684 | 0:56.1 | space_1 | `(sleep 90)` | hs/hs.c:5773 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
+| 1774 | 0:59.1 | space_1 | `(device_set_power halo_1 1.0)` | hs/hs.c:7543 device_set_power_evaluate | DEVICE | CONFIRMED |  |
+| 1774 | 0:59.1 | space_1 | `(sleep 45)` | hs/hs.c:5773 | - | CONFIRMED | waits 45 ticks (hs_runtime.c sleep: the scene clock) |
+| 1819 | 1:00.6 | space_1 | `(sound_looping_start x70_foley2 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 1819 | 1:00.6 | space_1 | `(sleep 45)` | hs/hs.c:5773 | - | CONFIRMED | waits 45 ticks (hs_runtime.c sleep: the scene clock) |
+| 1864 | 1:02.1 | space_1 | `(cinematic_screen_effect_start true)` | hs/hs.c:11393 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
+| 1864 | 1:02.1 | space_1 | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11440 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
+| 1864 | 1:02.1 | space_1 | `(cinematic_screen_effect_set_filter 0.0 1.0 0.0 1.0 true 1.0)` | hs/hs.c:11424 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
+| 1864 | 1:02.1 | space_1 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 1894 | 1:03.1 | space_1 | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 1894 | 1:03.1 | space_1 | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 1909 | 1:03.6 | x70_finale | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 1909 | 1:03.6 | int_2 | `(object_pvs_activate chief_unarmed)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 1909 | 1:03.6 | int_2 | `(object_create_anew fighter_space)` | hs/hs.c:6006 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
+| 1909 | 1:03.6 | int_2 | `(object_create_anew chief_unarmed)` | hs/hs.c:6006 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
+| 1909 | 1:03.6 | int_2 | `(object_create_anew warning_panel)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 1909 | 1:03.6 | int_2 | `(object_pvs_activate chief_unarmed)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 1909 | 1:03.6 | int_2 | `(objects_attach fighter_space "positionchief" chief_unarmed "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 1909 | 1:03.6 | int_2 | `(objects_detach fighter_space chief_unarmed)` | hs/hs.c:6626 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
+| 1909 | 1:03.6 | int_2 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 1909 | 1:03.6 | int_2 | `(camera_set temp_critical_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1909 | 1:03.6 | int_2 | `(camera_set temp_critical_1b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1909 | 1:03.6 | int_2 | `(cinematic_screen_effect_start true)` | hs/hs.c:11393 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
+| 1909 | 1:03.6 | int_2 | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11440 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
+| 1909 | 1:03.6 | int_2 | `(cinematic_screen_effect_set_filter 1.0 0.0 1.0 0.0 true 1.0)` | hs/hs.c:11424 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
+| 1909 | 1:03.6 | int_2 | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 1909 | 1:03.6 | int_2 | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 1969 | 1:05.6 | int_2 | `(sound_impulse_start cor_18 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1969 | 1:05.6 | int_2 | `(unit_stop_custom_animation chief_unarmed)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 1969 | 1:05.6 | int_2 | `(custom_animation chief_unarmed x70 "x70_5110" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1969 | 1:05.6 | int_2 | `(camera_set temp_critical_2a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1969 | 1:05.6 | int_2 | `(camera_set temp_critical_2b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1969 | 1:05.6 | int_2 | `(sleep 120)` | hs/hs.c:5773 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
+| 2089 | 1:09.6 | space_2 | `(object_destroy chief_unarmed)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 2089 | 1:09.6 | space_2 | `(object_destroy warning_panel)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 2089 | 1:09.6 | space_2 | `(object_create_anew fighter_space)` | hs/hs.c:6006 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
+| 2089 | 1:09.6 | space_2 | `(object_create_anew_containing "space_sparks_1")` | hs/hs.c:6036 hs_object_create_anew_containing_evaluate | CREATE x2 | CONFIRMED |  |
+| 2089 | 1:09.6 | space_2 | `(object_set_scale fighter_space 0.25 0)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 2089 | 1:09.6 | space_2 | `(camera_set decel_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2089 | 1:09.6 | space_2 | `(camera_set decel_1b 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2089 | 1:09.6 | space_2 | `(scenery_animation_start_at_frame fighter_space x70 "x70_4" 40)` | hs/hs.c:6833 scenery_animation_start_at_frame_evaluate | ANIMATION | CONFIRMED |  |
+| 2089 | 1:09.6 | space_2 | `(sleep (camera_time))` | hs/hs.c:5773 | - | CONFIRMED | waits 180 ticks (hs_runtime.c sleep: the scene clock) |
+| 2269 | 1:15.6 | space_2 | `(cinematic_screen_effect_stop)` | hs/hs.c:11471 rasterizer_screen_effect_stop_evaluate | 43 | CONFIRMED |  |
+| 2269 | 1:15.6 | space_2 | `(object_destroy_containing "space_sparks_1")` | hs/hs.c:6051 hs_object_destroy_containing_evaluate | DESTROY x2 | CONFIRMED |  |
+| 2269 | 1:15.6 | int_3 | `(player_effect_set_max_rotation 0.0 0.10000000149011612 0.10000000149011612)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 2269 | 1:15.6 | int_3 | `(object_create_anew fighter_space)` | hs/hs.c:6006 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
+| 2269 | 1:15.6 | int_3 | `(object_create_anew chief_unarmed)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 2269 | 1:15.6 | int_3 | `(objects_attach fighter_space "positionchief" chief_unarmed "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 2269 | 1:15.6 | int_3 | `(objects_detach fighter_space chief_unarmed)` | hs/hs.c:6626 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
+| 2269 | 1:15.6 | int_3 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 2269 | 1:15.6 | int_3 | `(custom_animation chief_unarmed x70 "x70_6000" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 2269 | 1:15.6 | int_3 | `(camera_set halo_look_a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2269 | 1:15.6 | int_3 | `(camera_set halo_look_b 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2269 | 1:15.6 | int_3 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 2299 | 1:16.6 | int_3 | `(sound_impulse_start cor_19 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2299 | 1:16.6 | int_3 | `(sleep (- (camera_time) 150.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 2359 | 1:18.6 | int_3 | `(object_create_anew halo_1)` | hs/hs.c:6006 hs_object_create_anew_evaluate | DESTROY, CREATE | CONFIRMED |  |
+| 2359 | 1:18.6 | int_3 | `(device_set_power halo_1 1.0)` | hs/hs.c:7543 device_set_power_evaluate | DEVICE | CONFIRMED |  |
+| 2359 | 1:18.6 | int_3 | `(sleep (camera_time))` | hs/hs.c:5773 | - | CONFIRMED | waits 150 ticks (hs_runtime.c sleep: the scene clock) |
+| 2509 | 1:23.6 | space_3 | `(player_effect_set_max_rotation 0.0 0.0 0.0)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 2509 | 1:23.6 | space_3 | `(object_destroy fighter_flee)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 2509 | 1:23.6 | space_3 | `(object_destroy fighter_space)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 2509 | 1:23.6 | space_3 | `(object_destroy chief_unarmed)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 2509 | 1:23.6 | space_3 | `(camera_set halo_fucked_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2509 | 1:23.6 | space_3 | `(camera_set halo_fucked_1b 400)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2509 | 1:23.6 | space_3 | `(sleep 200)` | hs/hs.c:5773 | - | CONFIRMED | waits 200 ticks (hs_runtime.c sleep: the scene clock) |
+| 2709 | 1:30.3 | space_3 | `(camera_set halo_fucked_1c 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2709 | 1:30.3 | space_3 | `(sleep 305)` | hs/hs.c:5773 | - | CONFIRMED | waits 305 ticks (hs_runtime.c sleep: the scene clock) |
+| 3014 | 1:40.5 | space_3 | `(sound_impulse_start che_03b chief_unarmed 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3014 | 1:40.5 | space_3 | `(cinematic_screen_effect_start true)` | hs/hs.c:11393 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
+| 3014 | 1:40.5 | space_3 | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11440 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
+| 3014 | 1:40.5 | space_3 | `(cinematic_screen_effect_set_filter 0.0 1.0 0.0 1.0 true 1.0)` | hs/hs.c:11424 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
+| 3014 | 1:40.5 | space_3 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 3044 | 1:41.5 | space_3 | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 3044 | 1:41.5 | space_3 | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 3059 | 1:42.0 | int_4 | `(player_effect_set_max_rotation 0.0 0.10000000149011612 0.10000000149011612)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 3059 | 1:42.0 | int_4 | `(object_destroy halo_1)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 3059 | 1:42.0 | int_4 | `(object_destroy fighter_flee)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 3059 | 1:42.0 | int_4 | `(object_create_anew fighter_space)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 3059 | 1:42.0 | int_4 | `(object_create_anew chief_unarmed)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 3059 | 1:42.0 | int_4 | `(objects_attach fighter_space "positionchief" chief_unarmed "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 3059 | 1:42.0 | int_4 | `(objects_detach fighter_space chief_unarmed)` | hs/hs.c:6626 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
+| 3059 | 1:42.0 | int_4 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 3059 | 1:42.0 | int_4 | `(object_beautify chief_unarmed true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 3059 | 1:42.0 | int_4 | `(custom_animation chief_unarmed x70 "x70_6010" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3059 | 1:42.0 | int_4 | `(cinematic_screen_effect_start true)` | hs/hs.c:11393 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
+| 3059 | 1:42.0 | int_4 | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11440 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
+| 3059 | 1:42.0 | int_4 | `(cinematic_screen_effect_set_filter 1.0 0.0 1.0 0.0 true 1.0)` | hs/hs.c:11424 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
+| 3059 | 1:42.0 | int_4 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 3089 | 1:43.0 | int_4 | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 3089 | 1:43.0 | int_4 | `(camera_set anyone_else_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3089 | 1:43.0 | int_4 | `(camera_set anyone_else_1b 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3089 | 1:43.0 | int_4 | `(sound_impulse_start cor_21 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3089 | 1:43.0 | int_4 | `(sleep 210)` | hs/hs.c:5773 | - | CONFIRMED | waits 210 ticks (hs_runtime.c sleep: the scene clock) |
+| 3299 | 1:50.0 | int_4 | `(camera_set chief_resolve_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3299 | 1:50.0 | int_4 | `(camera_set chief_resolve_1b 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3299 | 1:50.0 | int_4 | `(sleep (sound_impulse_time cor_21))` | hs/hs.c:5773 | - | CONFIRMED | waits 49 ticks (hs_runtime.c sleep: the scene clock) |
+| 3348 | 1:51.6 | int_4 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 3378 | 1:52.6 | int_4 | `(sound_impulse_start cor_23 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3378 | 1:52.6 | int_4 | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 3438 | 1:54.6 | int_4 | `(camera_set slight_pull_1a 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3438 | 1:54.6 | int_4 | `(sleep (unit_get_custom_animation_time chief_unarmed))` | hs/hs.c:5773 | - | CONFIRMED | waits 105 ticks (hs_runtime.c sleep: the scene clock) |
+| 3543 | 1:58.1 | int_4 | `(camera_set long_walk_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3543 | 1:58.1 | int_4 | `(camera_set long_walk_1b 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3543 | 1:58.1 | int_4 | `(objects_attach fighter_space "positionchief" chief_unarmed "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 3543 | 1:58.1 | int_4 | `(objects_detach fighter_space chief_unarmed)` | hs/hs.c:6626 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
+| 3543 | 1:58.1 | int_4 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 3543 | 1:58.1 | int_4 | `(custom_animation chief_unarmed x70 "x70_7000" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3543 | 1:58.1 | int_4 | `(sleep (sound_impulse_time cor_23))` | hs/hs.c:5773 | - | CONFIRMED | waits 102 ticks (hs_runtime.c sleep: the scene clock) |
+| 3645 | 2:01.5 | int_4 | `(camera_set its_finished_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3645 | 2:01.5 | int_4 | `(camera_set its_finished_1b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3645 | 2:01.5 | int_4 | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 3675 | 2:02.5 | int_4 | `(sound_impulse_start cor_24 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3675 | 2:02.5 | int_4 | `(sleep (sound_impulse_time cor_24))` | hs/hs.c:5773 | - | CONFIRMED | waits 70 ticks (hs_runtime.c sleep: the scene clock) |
+| 3745 | 2:04.8 | int_4 | `(objects_attach fighter_space "positionchief" chief_unarmed "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 3745 | 2:04.8 | int_4 | `(objects_detach fighter_space chief_unarmed)` | hs/hs.c:6626 objects_scripting_detach_evaluate | DETACH | CONFIRMED |  |
+| 3745 | 2:04.8 | int_4 | `(unit_suspended chief_unarmed true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 3745 | 2:04.8 | int_4 | `(custom_animation chief_unarmed x70 "x70_7200" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3745 | 2:04.8 | int_4 | `(sound_impulse_start che_05 <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3745 | 2:04.8 | int_4 | `(sound_looping_start x70_helmet <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 3745 | 2:04.8 | int_4 | `(wake helmet)` | hs/hs.c:5797 | CREATE, ATTACH | CONFIRMED | the woken script runs inline from this tick (its rows follow, thread = its name) |
+| 3745 | 2:04.8 | helmet | `(sleep 140)` | hs/hs.c:5773 | - | CONFIRMED | waits 140 ticks (hs_runtime.c sleep: the scene clock) |
+| 3885 | 2:09.5 | helmet | `(object_create_anew x70_helmet)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 3885 | 2:09.5 | helmet | `(objects_attach chief_unarmed "right hand" x70_helmet "cyborghelmet")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 3745 | 2:04.8 | int_4 | `(player_effect_stop 10.0)` | hs/hs.c:11031 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
+| 3745 | 2:04.8 | int_4 | `(object_create_anew_containing "space_sparks_2")` | hs/hs.c:6036 hs_object_create_anew_containing_evaluate | CREATE x2 | CONFIRMED |  |
+| 3745 | 2:04.8 | int_4 | `(camera_set pull_back_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3745 | 2:04.8 | int_4 | `(camera_set pull_back_1b 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3745 | 2:04.8 | int_4 | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 3845 | 2:08.2 | int_4 | `(camera_set pull_back_1c 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3845 | 2:08.2 | int_4 | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 3945 | 2:11.5 | int_4 | `(camera_set pull_back_1d 150)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3945 | 2:11.5 | int_4 | `(sleep 75)` | hs/hs.c:5773 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
+| 4020 | 2:14.0 | int_4 | `(camera_set pull_back_1e 150)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4020 | 2:14.0 | int_4 | `(sleep 75)` | hs/hs.c:5773 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
+| 4095 | 2:16.5 | int_4 | `(camera_set pull_back_1f 150)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4095 | 2:16.5 | int_4 | `(sleep 75)` | hs/hs.c:5773 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
+| 4170 | 2:19.0 | int_4 | `(camera_set pull_back_1g 150)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4170 | 2:19.0 | int_4 | `(sleep 75)` | hs/hs.c:5773 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
+| 4245 | 2:21.5 | int_4 | `(camera_set pull_back_1h 150)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4245 | 2:21.5 | int_4 | `(sleep 150)` | hs/hs.c:5773 | - | CONFIRMED | waits 150 ticks (hs_runtime.c sleep: the scene clock) |
+| 4395 | 2:26.5 | int_4 | `(camera_set pull_back_1i 600)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 4395 | 2:26.5 | int_4 | `(sleep 100)` | hs/hs.c:5773 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
+| 4495 | 2:29.8 | x70_finale | `(fade_out 0.0 0.0 0.0 120)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 4495 | 2:29.8 | x70_finale | `(sleep 520)` | hs/hs.c:5773 | - | CONFIRMED | waits 520 ticks (hs_runtime.c sleep: the scene clock) |
+| 5015 | 2:47.2 | x70_finale | `(cinematic_screen_effect_stop)` | hs/hs.c:11471 rasterizer_screen_effect_stop_evaluate | 43 | CONFIRMED |  |
+| 5015 | 2:47.2 | x70_finale | `(rasterizer_model_ambient_reflection_tint 0.0 0.0 0.0 0.0)` | hs/hs.c:11349 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
+| 5015 | 2:47.2 | x70_finale | `(print "cue credits")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
 
 ## Sounds
 
@@ -513,7 +513,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 ## Actors and their level of detail
 
-OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
+OpenCE `render/render_objects.c:456 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
 
 | object | model | kind | movie star | speaks |
 | --- | --- | --- | --- | --- |

@@ -589,7 +589,7 @@ void hud_game_reset(void) {
     hud_game_screen_reset();
 }
 
-/* ---- messages (hud_messaging.c:1361) ---- */
+/* ---- messages (hud_messaging.c:1378) ---- */
 static void to_ascii(const uint16_t *s, int n, char *out, int cap) {
     int k = 0;
     for (int i = 0; i < n && k < cap - 1; i++) {
@@ -605,7 +605,7 @@ static void to_ascii(const uint16_t *s, int n, char *out, int cap) {
 /* The pad is not the Xbox's: an icon the message names becomes this port's control (docs/archive/feature/HUD.md): a stick or D-pad, the
  * face buttons by their letters, a chord for the grenade. */
 static void put_icon(dc_run_t *r, int icon) { r->icon = icon; r->text[0] = 0; }
-/* A messaging icon number (hud_messaging.c:203: 0 A, 1 B, 2 X, 3 Y, 6 left trigger, 7 right trigger, 12 start) as the text a prompt
+/* A messaging icon number (hud_messaging.c:204: 0 A, 1 B, 2 X, 3 Y, 6 left trigger, 7 right trigger, 12 start) as the text a prompt
  * shows for it; NULL for a number no prompt here puts as an icon. */
 static const char *button_label(int icon) {
     switch (icon) {
@@ -708,7 +708,7 @@ static int expand_actions(const int *actions, int n, dc_run_t *out) {
     return 1;
 }
 
-/* A help message names an Xbox control by icon number (hud_messaging.c:203). What it stands for here is what the current scheme binds to
+/* A help message names an Xbox control by icon number (hud_messaging.c:204). What it stands for here is what the current scheme binds to
  * the action the sentence is about: the icon's own sentence decides (the left stick can be "turn left and right" or "move forward and
  * backward"), so the message name is part of the lookup. */
 static int expand_icon(int data, const char *message, dc_run_t *out) {
@@ -802,7 +802,7 @@ static void draw_messages(int now) {
     hud_calculate_point(g->messaging.absolute.corner, g->messaging.placement.x, g->messaging.placement.y, &ox, &oy);
     float y = (float)oy, line = text_line_height();
     int help_shown = 0;
-    /* hud.c:471 _player_action_result_swap_for_weapon: the state message "swap_weapon" (hud message 4) with the weapon as argument 0
+    /* hud.c:473 _player_action_result_swap_for_weapon: the state message "swap_weapon" (hud message 4) with the weapon as argument 0
      * (icon 32). OpenCE shows the weapon's messaging icon; the port names it from the item message strings (the sprite sheet of the
      * messaging icons is not mapped here). It replaces the help text while it is up. */
     /* hud.c _player_action_result_enter_vehicle / exit_vehicle: the state messages "enter_vehicle" (hud message 6: the seat's and the vehicle's
@@ -867,7 +867,7 @@ static void draw_messages(int now) {
                 runs[0].icon = -1;
                 snprintf(runs[0].text, sizeof(runs[0].text), "Flashlight turns on automatically in dark areas");
             }
-            /* hud_messaging.c:1443: flashing help takes get_flash_color of the messaging colour from the flash start */
+            /* hud_messaging.c:1463: flashing help takes get_flash_color of the messaging colour from the flash start */
             uint32_t color = help_flash_on && swap_item < 0 && !skull_name[0] && !veh_prompt ? hud_color_alpha(hud_flash_color(&g->messaging.color, help_flash_start, now))
                                                             : hud_color_alpha(g->messaging.color.color);
             y = draw_runs(runs, count, (float)ox, y, color, g);
@@ -884,7 +884,7 @@ static void draw_messages(int now) {
         }
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (!message[0] && mp_state_text[0]) {   /* hud.c:595: the game engine's state message where no action prompt is up, in the messaging colour; the item log below it */
+    if (!message[0] && mp_state_text[0]) {   /* hud.c:597: the game engine's state message where no action prompt is up, in the messaging colour; the item log below it */
         hud_text((float)ox, y, mp_state_text, MESSAGE_SCALE, 60, hud_color_alpha(g->messaging.color.color));
         y += line;
         help_shown = 1;
@@ -977,7 +977,7 @@ void hud_game_autosave(int begin, int now) {
     const hud_globals_t *hg = gb && size >= sizeof(hud_globals_t) ? (const hud_globals_t *)gb : NULL;
     clear_lines();   /* hud_autosave clears the messages; the SAVING line stays (it outlives "Checkpoint... done" until the write returned) */
     if (!hg) return;
-    if (begin && hg->checkpoint_sound.index != HUD_NONE) sfx_play(hg->checkpoint_sound.index, 255, 128);   /* hud.c:879 unspatialized_impulse_sound_new at scale 1.0: the gain is the sound's own (the index's gain table) */
+    if (begin && hg->checkpoint_sound.index != HUD_NONE) sfx_play(hg->checkpoint_sound.index, 255, 128);   /* hud.c:881 unspatialized_impulse_sound_new at scale 1.0: the gain is the sound's own (the index's gain table) */
     int index = begin ? hg->checkpoint_begin : hg->checkpoint_end;
     if (index >= 0) hud_game_item(index, 0, now);
 }
@@ -1060,7 +1060,7 @@ void hud_game_hit(int ticks, const float source[3], const float eye[3], const fl
     hud_damage_hit(&state, ticks, eye, right, forward, up, source);
 }
 
-/* ---- sounds (hud_unit.c:399 hud_play_unit_sounds, hud_sounds.c:55 hud_play_sound; the portable part is hud_sound.c) ----
+/* ---- sounds (hud_unit.c:418 hud_play_unit_sounds, hud_sounds.c:55 hud_play_sound; the portable part is hud_sound.c) ----
  * OpenCE builds a flag word each frame and the unhi sounds block plays one sound per latched flag: an impulse (shield_hit, re-fired
  * on each new rising edge of its flag) or a loop (lsnd, plays while the flag stays set and is stopped when it clears). Confirmed
  * against a10's ui\hud\cyborg block: flag 1 shield recharging -> shield_charge, 2 shield damage -> shield_hit, 4 shield low ->
@@ -1151,8 +1151,8 @@ void hud_game_screen(int kind, int arg, uint32_t rgb, int now) {
 
 /* cinematics.c:295 cinematic_render: bars of 12.5% of the screen that grow and shrink by a second; the title of the scenario's chapter
  * titles (every campaign title: top 425, right 597, right justified, plain, white clamped to 0.8, a black shadow unless the title's shadow alpha is 0,
- * fade in 30, full until up_time, fade out 30 ticks: cinematics.c:395-502, checked by the converter); player_effects.c screen_fade. */
-/* The chapter title (cinematics.c:395-502): kept apart so a baked scene can draw it too (hud_game_scene_title). Each slot draws in its own layout: from its bounds' left (left
+ * fade in 30, full until up_time, fade out 30 ticks: cinematics.c:395-499, checked by the converter); player_effects.c screen_fade. */
+/* The chapter title (cinematics.c:395-499): kept apart so a baked scene can draw it too (hud_game_scene_title). Each slot draws in its own layout: from its bounds' left (left
  * justified) or to the right edge, the title's own colour (white is clamped to 0.8), a black shadow unless the title's shadow alpha is 0. A fade out time of 0 ends the title at up_time. */
 static void draw_title(int now) {
     uint32_t size;
@@ -1161,7 +1161,7 @@ static void draw_title(int now) {
         if (titles[slot].string < 0) continue;
         float t = (float)(now - titles[slot].start), amount = 1.0f;
         const float up = (float)titles[slot].up, fade_in = (float)titles[slot].fade_in, fade_out = (float)titles[slot].fade_out;
-        if (t >= up + fade_out) { titles[slot].string = -1; continue; }   /* cinematics.c:498: gone at up_time + fade_out_time */
+        if (t >= up + fade_out) { titles[slot].string = -1; continue; }   /* cinematics.c:495: gone at up_time + fade_out_time */
         if (t < fade_in) amount = t / fade_in;
         else if (t > up) amount = 1.0f - (t - up) / fade_out;   /* :417 fades out from up_time */
         amount = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount;
@@ -1239,7 +1239,7 @@ static void draw_screen_effects(int now) {
 
 /* The scope pictures (hud_scope.h): primitives only, no texture. OpenCE's screen effect (interface.c interface_draw_screen :567) runs when the player
  * is zoomed with a weapon that has one; the sniper's (rounded box) and the pistol's (round spot) are drawn. The green is the sniper's integrated night
- * vision, active zoomed with the sniper (level.c, units.c:2432); the pistol's effect has no tint. Drawn under the crosshairs and the rest of the HUD. */
+ * vision, active zoomed with the sniper (level.c, units.c:2441); the pistol's effect has no tint. Drawn under the crosshairs and the rest of the HUD. */
 static void draw_scope(int shape, float full_x0, float full_x1, int night_vision) {
     static hud_scope_t geo[HUD_SCOPE_SHAPES];
     static float built_x0[HUD_SCOPE_SHAPES], built_x1[HUD_SCOPE_SHAPES];
@@ -1296,7 +1296,7 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     }
     next_z = HUD_Z;
     int now = f->ticks;
-    if (f->weapon_kind != last_weapon) {   /* hud_weapon.c:712-720: the crosshair state is cleared only when the unit changes to NO weapon; a swap keeps the latches and flash references */
+    if (f->weapon_kind != last_weapon) {   /* hud_weapon.c:715-723: the crosshair state is cleared only when the unit changes to NO weapon; a swap keeps the latches and flash references */
         if (f->weapon_kind < 0) {
             for (int i = 0; i < HUD_CROSSHAIR_STATES; i++) state.crosshair[i] = -1;
             state.crosshair[XH_AIM] = state.crosshair[XH_ZOOM] = 0;
@@ -1341,7 +1341,7 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     if (wphi == HUD_NONE && f->veh_weapon > 0) wphi = wphi_empty;
     if (wphi != HUD_NONE) hud_weapon_update(&state, &sink, wphi, &weapon_state, now);
     hud_unit_update(&state, &unit_state, now);
-    play_hud_sounds(f);   /* after the update: the flags read the held last_shield (hud.c:1441 vs hud_unit.c:776 order does not change it) */
+    play_hud_sounds(f);   /* after the update: the flags read the held last_shield (hud.c:1510 vs hud_unit.c:790 order does not change it) */
 
     /* motion sensor inputs: moving or shooting units, from the actors' positions once a tick (should_draw_object :1011) */
     uint32_t size;
@@ -1374,7 +1374,7 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     }
 
     prof_lap(HUD_PROF_UPDATE);
-    if (!f->visible || (f->hide & HUD_PIECE_ALL)) { if (!messages_early) draw_messages(now); return; }   /* hud.c:1433, messaging runs either way (:1457) */
+    if (!f->visible || (f->hide & HUD_PIECE_ALL)) { if (!messages_early) draw_messages(now); return; }   /* hud.c:1502, messaging runs either way (:1457) */
     if ((f->weapon_kind == WPN_SNIPER || f->weapon_kind == WPN_PISTOL) && f->zoom_level >= 0) {   /* the scope picture, under the crosshairs */
         const float half = 320.0f + hud_off / hud_scale_x;
         draw_scope(f->weapon_kind == WPN_SNIPER ? HUD_SCOPE_SNIPER : HUD_SCOPE_PISTOL, 320.0f - half / squeeze, 320.0f + half / squeeze, f->weapon_kind == WPN_SNIPER);
@@ -1394,7 +1394,7 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
         hud_sensor_draw(&sensor, &in, &sink, blip_tag, cx, cy, now);
     }
     prof_lap(HUD_PROF_SENSOR);
-    if (f->nav_count > 0) {   /* hud.c:1443: after the unit interface, before the damage indicators */
+    if (f->nav_count > 0) {   /* hud.c:1512: after the unit interface, before the damage indicators */
         hud_nav_view_t view;
         memcpy(view.eye, f->eye, sizeof(view.eye)); memcpy(view.right, f->right, sizeof(view.right));
         memcpy(view.forward, f->forward, sizeof(view.forward)); memcpy(view.up, f->up, sizeof(view.up));
@@ -1441,7 +1441,7 @@ int hud_game_motion_sensor(float *range, float *velocity_sensitivity) {
     return 1;
 }
 
-/* F15.names: hud_get_text_color (interface/hud_messaging.c:1209), whole (hud.c:1111 hud_player_name_color: an ally's name over the head); 0 no globals. */
+/* F15.names: hud_get_text_color (interface/hud_messaging.c:1226), whole (hud.c:1114 hud_player_name_color: an ally's name over the head); 0 no globals. */
 uint32_t hud_game_text_argb(void) {
     uint32_t size;
     const uint8_t *gb = hudg_tag == HUD_NONE ? NULL : tag_blob(NULL, hudg_tag, &size);
@@ -1450,7 +1450,7 @@ uint32_t hud_game_text_argb(void) {
     return argb_of(c);
 }
 
-/* S6 HUD: hud_print_message (interface/hud_messaging.c:1224): a line of the item log (find_free_hud_message: a free line, else the oldest), stamped now. Quiet:
+/* S6 HUD: hud_print_message (interface/hud_messaging.c:1241): a line of the item log (find_free_hud_message: a free line, else the oldest), stamped now. Quiet:
  * the draw prints its one "MSG item shown" row. */
 void hud_game_print(const char *text) {
     if (!text || !text[0] || hud_game_ready() < 0) return;
@@ -1467,7 +1467,7 @@ void hud_game_print(const char *text) {
     diag.item_set++;
 }
 
-/* S6 HUD: hud_enable_custom_state_message + hud_set_state_text (interface/hud.c:595): the state line, NULL or "" none. */
+/* S6 HUD: hud_enable_custom_state_message + hud_set_state_text (interface/hud.c:597): the state line, NULL or "" none. */
 void hud_game_mp_state(const char *text) {
     if (!text) text = "";
     if (strncmp(mp_state_text, text, sizeof(mp_state_text) - 1)) snprintf(mp_state_text, sizeof(mp_state_text), "%s", text);   /* once a frame: a copy only on a change */

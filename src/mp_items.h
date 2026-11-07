@@ -1,7 +1,7 @@
 /* MULTIPLAYER netgame items: the weapons, grenades and powerups on the map (F15; docs/archive/multiplayer/MP_PORT_PLAN.md "netgame items"). Pure and portable
  * (no KOS), host tested by tests/mp_items_test.c (tests/test_mp_engine.py). The level (level.c, MP ELF only) turns a spot into a placement and back.
  *
- * OpenCE game/game_engine.c:8832 game_engine_update_item_spawn, every game tick: each scenario netgame equipment row whose four game types match the game
+ * OpenCE game/game_engine.c:9045 game_engine_update_item_spawn, every game tick: each scenario netgame equipment row whose four game types match the game
  * (match_game_type :3569) has a period: its own spawn time in seconds, else (0) its item collection's spawn time, else 30 s (:8856-8876). When
  * game_time % period is 0 (game time 0 too: the map starts full) a new object of random_item(collection) (:8802, weighted, the global seed) is placed at the
  * row's position (:8896-8899, the Xbox copies no facing), at rest when the row says so, and its last_owned_time is moved on by period - 30 s (:8913) so the
@@ -11,7 +11,7 @@
  * ADAPTATIONS (the port keeps one placement a spot, no object garbage): a spot that still holds its item at the period keeps it (OpenCE swaps it for a fresh
  * roll of the same collection: only a collection of two or more permutations could differ; Blood Gulch and Hang 'Em High have none, ISO 2026-11-03); the
  * roll uses the match's seed, not the global one. A grenade spot cut by the remap roll (level.c mp_item_refill: hidden) reads as taken at the next period:
- * its record forget is a no-op and the remap rolls again, harmless, the same as OpenCE remapping each spawn (game_engine.c:3037). HEADROOM: MP_ITEMS_MAX spots (Hang 'Em High has 45 rows, Zanzibar 65), the rest dropped and counted. */
+ * its record forget is a no-op and the remap rolls again, harmless, the same as OpenCE remapping each spawn (game_engine.c:3094). HEADROOM: MP_ITEMS_MAX spots (Hang 'Em High has 45 rows, Zanzibar 65), the rest dropped and counted. */
 #ifndef MP_ITEMS_H
 #define MP_ITEMS_H
 
@@ -33,7 +33,7 @@ typedef struct {
     mp_item_spot_t spot[MP_ITEMS_MAX];
 } mp_items_t;
 
-/* The row's respawn period in ticks (mp_engine.h mp_item_period, game_engine.c:8855-8876). A negative spawn time (not in the CE maps) counts as its
+/* The row's respawn period in ticks (mp_engine.h mp_item_period, game_engine.c:9068-9089). A negative spawn time (not in the CE maps) counts as its
  * size: OpenCE's game_time % period is 0 at the same ticks either way. */
 static inline int32_t mp_item_spot_period(const mp_netgame_t *ng, const mp_netgame_item_t *it) {
     const int own = it->spawn_time < 0 ? -it->spawn_time : it->spawn_time;
@@ -65,7 +65,7 @@ static inline float mp_item_real_roll(uint32_t *seed) {
     return (float)(*seed >> 16) / 65535.0f;
 }
 
-/* random_item (game_engine.c:8802): seed_random_range(seed, 0, total) (math/random_math.c:202, seed = seed * 1664525 + 1013904223, :68), the total the
+/* random_item (game_engine.c:9015): seed_random_range(seed, 0, total) (math/random_math.c:202, seed = seed * 1664525 + 1013904223, :68), the total the
  * weights summed in OpenCE's long / real steps (:8782 item_collection_get_total); the first permutation that takes the remainder below 0. Its path index
  * (mp_netgame_path), or -1 (no collection, an empty one, weights 0). */
 static inline int mp_item_roll(const mp_netgame_t *ng, int collection, uint32_t *seed) {

@@ -15,7 +15,7 @@ The runtime (src/level.c placed_bodies_*) turns each row into a src/corpse.c bod
 Why this file and not the .pl: the .pl (convert_placements.py) cannot say where the object_create of a name that a script attaches to
 another object puts it, and an a10 .pl must not move a byte. a10 has no bodies.bin (campaign_maps PLACED_DEAD_OBJECTS is a30's).
 
-objects_attach (OpenCE objects.c:3969 object_attach_to_marker): with an empty child marker the child's origin and forward/up take the
+objects_attach (OpenCE objects.c:4126 object_attach_to_marker): with an empty child marker the child's origin and forward/up take the
 parent marker's world transform. This tool bakes that transform once, for a scenery parent, at the parent's bind pose (the pod of
 a30 does not animate): marker (model node chain x marker) rotated by the placement's yaw/pitch/roll, Rz(yaw) Ry(pitch) Rx(roll) like
 src/level.c rotation(). The body's facing is the marker's forward axis (yaw only: corpses turn about Z).

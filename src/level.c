@@ -441,7 +441,7 @@ static const pvr_init_params_t level_pvr = {
  * without any). The PVR's one supersample is KOS fsaa: tiles twice the frame buffer's width (pvr_buffers.c:180), the scaler averaging
  * each horizontal pixel pair on write-back (PVR_SCALER_CFG_FSAA, pvr_init_shutdown.c:117); the frame buffer stays 640 (or 320) wide.
  * Dreamcast departure: horizontal only (OpenCE ssaa2x doubles both axes; no MSAA / FXAA on the PVR), and the HUD is drawn in the same
- * render, so it is supersampled too (OpenCE antialiases the 3D view before the HUD, render.c:415). Every vertex X goes through rscale_x /
+ * render, so it is supersampled too (OpenCE antialiases the 3D view before the HUD, render.c:419-421). Every vertex X goes through rscale_x /
  * hud_scale_x. VRAM: the OPBs scale with the tile count (pvr_buffers.c:221), so 32 / 32 bins over twice the tiles would take ~1 MiB of
  * texture memory; a half-width tile holds about half the primitives, so 16 / 16 keeps the OPB area at the 1x size (only the tile
  * matrix grows, 7 KB a bank). */
@@ -485,7 +485,7 @@ static const char *map_file(const char *rel) {
 }
 static int campaign_valid, checkpoint_valid;
 static char campaign_error[128];
-static float air_time;   /* seconds the player has been airborne: bipeds.c airborne_ticks, past 15 of them a melee blow scales 1.5 (units.c:9254) */
+static float air_time;   /* seconds the player has been airborne: bipeds.c airborne_ticks, past 15 of them a melee blow scales 1.5 (units.c:9301) */
 /* M4 player death (docs/archive/feature/WEAPON_AUDIT.md M4, player death). death_clock: the 92 game tick wait to the revert (src/death_timer.h,
  * main/main.c:main_lost_map_private), started on the tick of the death. dead_cam / dead_view: the OpenCE dead camera (src/deadcam.c), its
  * seed is the LOCAL render seed (dead_camera_new draws with real_local_random_range, never the gameplay stream). dead_view_on: render()
@@ -504,7 +504,7 @@ static void conv_gate_frame(void);
 static float player_head=COLL_HEAD,player_fall;
 static int player_grounded;
 /* mission_a10 shows each objective as a help banner: show_hud_help_text true, hud_set_help_text N, sleep 120, show_hud_help_text false.
- * hud_set_objective_text itself draws nothing in a10 (its hudg objective colour has no up time, hud_messaging.c:1406). */
+ * hud_set_objective_text itself draws nothing in a10 (its hudg objective colour has no up time, hud_messaging.c:1423). */
 #define OBJECTIVE_BANNER_TICKS 120
 static int objective_banner_index = -1, objective_banner_until;
 static int scenario_help_pending = -1;
@@ -558,7 +558,7 @@ static float aim_yaw_accel, aim_pitch_held, aim_yaw_held, aim_autolevel_held;
 static int start_section;   /* (defined with its comment below) level select's start point: RESTART LEVEL goes back to the level's beginning */
 /* The player's walking velocity from the tags (src/player_motion.h; bipeds.c :3775-3864): the world xy velocity in wu/s, the seconds a hard landing still freezes him, the grounded ticks since the last landing or jump (the jump needs more than 5), and last frame's speed in wu a tick (pitch autolevel). */
 static float walk_vel[2], land_freeze, grounded_ticks, walk_speed_ticks;
-static uint64_t pause_lock_until_ms;   /* ui_widgets_disable_pause_game(30) after a revert / reset (main.c:1989, 2008, 2031, 2864; ui_widget.c:8213): START is ignored for 30 ticks */
+static uint64_t pause_lock_until_ms;   /* ui_widgets_disable_pause_game(30) after a revert / reset (main.c:2013, 2008, 2031, 2864; ui_widget.c:8341): START is ignored for 30 ticks */
 static uint32_t last_hit_serial;   /* gameplay.player.hit_serial already shown to the HUD; resynced on level entry */
 static int aim_mouse_last;         /* OpenCE halo_linux_mouse_aiming: the mouse moved after the look stick last did (sticky) */
 #define MOUSE_RADIANS_PER_PIXEL 0.0022f   /* OpenCE port/linux/src/xinput_sdl.c halo_linux_mouse_look, at look speed 5 */
@@ -567,7 +567,7 @@ static uint8_t hud_hide, hud_blink;
 static int ff_keyboard_seen;   /* the last frame's controls_dc_poll saw a keyboard: the FIREFIGHT overlay's CONTROLS tab shows the typing keys only then */
 static int ff_keyboard_port = -1;   /* the Maple port (0 = A) of that keyboard, -1 none: shown beside the typing keys so a keyboard in another port than the pad is seen to be found */
 static const controls_map_t *hud_controls;   /* the bindings of the scheme in use, for the help text */
-/* Scripted player state: player_enable_input (players.c:893: only the look stays), cinematic_start / _stop (cinematics.c:188, :242: input off, letterbox,
+/* Scripted player state: player_enable_input (players.c:899: only the look stays), cinematic_start / _stop (cinematics.c:188, :242: input off, letterbox,
  * no HUD), unit_set_maximum_vitality (unit_scripting_commands.c:21), player0_look_invert_pitch, and camera_control / camera_set (camera_scripting.c:277:
  * a camera at a cutscene camera point of campaign/cameras.bin, DCCM, eased to the next point over the transition by the observer's quintic). */
 typedef struct { char name[32]; float pos[3], yaw, pitch, roll, fov; } camera_point_t;
@@ -795,7 +795,7 @@ static uint8_t *bsp;
 #define BSP_ARENA_WASTE(m) ((m) == MAP_D40 ? BSP_ARENA_WASTE_MAX_D40 : BSP_ARENA_WASTE_MAX)
 #define BSP_ARENA_MAP(m) (BSP_ARENA && (((BSP_ARENA_MAPS) >> (m)) & 1u))
 static int bsp_in_arena;   /* bsp points into the campaign's arena (campaign_bsp_placeholder): unload_bsp leaves it */
-/* What the arena still holds, so the same BSP is not read again (x10's last shot -> a10a gameplay; OpenCE scenario.c:1053, same index, no load). The sum catches anything that wrote the block: mismatch = read. Hand loop: no SH4ZAM word sum. */
+/* What the arena still holds, so the same BSP is not read again (x10's last shot -> a10a gameplay; OpenCE scenario.c:1056, same index, no load). The sum catches anything that wrote the block: mismatch = read. Hand loop: no SH4ZAM word sum. */
 static char arena_bsp_path[96];
 static uint32_t arena_bsp_sum;
 static uint32_t arena_sum(const void *data, size_t n) {
@@ -899,7 +899,7 @@ static pvr_poly_hdr_t space_engine_header;
 static int space_engine_ready;
 static pvr_poly_hdr_t glass_header;
 /* Glass (CE fidelity Phase D1, docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Glass"): OpenCE's tint pass, the frame times the background tint colour
- * (rasterizer_xbox_transparent_geometry.c:2868-2944, SRCBLEND ZERO / DESTBLEND SRCCOLOR; here DESTCOLOR / ZERO, the same product), flat
+ * (rasterizer_xbox_transparent_geometry.c:2874-2950, SRCBLEND ZERO / DESTBLEND SRCCOLOR; here DESTCOLOR / ZERO, the same product), flat
  * vertex colour. glass_rgb: XF_GLASS's and the model glass base pass's colour (the record's tint; the old invented wash without a record). */
 static pvr_poly_hdr_t glass_tint_header;
 static float glass_rgb[3] = { .68f, .78f, .88f };
@@ -1019,7 +1019,7 @@ static float scr_off, scr_mid = 320.0f, view_half_w = 320.0f;
 static int screen_fsaa;
 static float fsaa_x = 1.0f, rscale_x = 1.0f;
 static float frustum_x, frustum_y; /* refreshed with camera, reused per vertex */
-static float right_axis[3], up_axis[3], fwd_axis[3];   /* the camera every DRAW pass sees (set_camera): the player effect's shake included, as OpenCE's one camera (main/main.c:1154-1213 set_window_camera_values, effects/player_effects.c player_effect_get_camera_effect_matrix) */
+static float right_axis[3], up_axis[3], fwd_axis[3];   /* the camera every DRAW pass sees (set_camera): the player effect's shake included, as OpenCE's one camera (main/main.c:1161-1220 set_window_camera_values, effects/player_effects.c player_effect_get_camera_effect_matrix) */
 static float view_eye[3];   /* the eye every DRAW pass sees (set_camera): cam plus the player effect's translation shake, the eye view_mat holds; cam stays the player's eye for aim, rays and distance tests.
  * ACCEPTED (Lead 2026-11-05): a DEPTH dot of a cam based vector with fwd_axis (tier, LOD, sort, fog and cull decisions: enemy_ship_fog, balanced_note, draw_models, firefight_seals_draw,
  * gallery_model_pass, mp_cloth_draw) stays on cam. Its error is dot(eye shift, fwd), under the shake's own size, and a shake must not flip a model between two detail levels.
@@ -1147,7 +1147,7 @@ static int mp_level_carrying(void);   /* the human holds the flag or the ball: i
 static int mp_level_carrying_ball(void);   /* the human holds the ODDBALL ball (not the flag): the ball's weapon fires nothing and throws no grenade, but melees (weapons ball tag: prevents melee not set) */
 #define MP_BALL_HELD() (mp_mode && mp_level_carrying_ball())
 static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, her b3 note 7) */
-static uint8_t mp_score_held;    /* F15.e: START (or Tab) held in a match: the SCOREBOARD over it (OpenCE: BACK held, game_engine.c:4008-4019; mp_start_tap) */
+static uint8_t mp_score_held;    /* F15.e: START (or Tab) held in a match: the SCOREBOARD over it (OpenCE: BACK held, game_engine.c:4109-4120; mp_start_tap) */
 static uint8_t mp_quit;          /* F15.e: the postgame report was left with B (quit: MAIN), not A (pick game: the MULTIPLAYER page); level_mp_quit */
 static int mp_end_frame(void);   /* the postgame report's A / B (below level_multiplayer's run) */
 static uint8_t mp_carnage_open;  /* F15.e: the pause's CARNAGE REPORT is up over it (mp_pause_frame); mp_carnage_prev: the pad when it opened (edges only) */
@@ -1185,8 +1185,8 @@ static const char *mp_vehicles_file(void);   /* the match's vehicles table: the 
 #define MP_VEH_OK(pi) (!mp_mode || (pi) >= 64u || (mp_veh_allowed >> (pi) & 1u))
 #include "mp_colours.h"   /* F15.c: each match player's change colour (team red / blue, else the profile row) */
 static uint8_t mp_colour_row[MP_MAX_PLAYERS];   /* the profile row of player p this match (mp_level_colours) */
-#include "mp_markers.h"   /* F15.names: the teammate triangles, the allies' names, the crosshair's name (OpenCE hud.c:902-1257, game_engine.c:8293) */
-static mpm_target_t mp_target;   /* the human's crosshair name: player_display_index / _count (game_engine.c:8325-8334), a game tick at a time */
+#include "mp_markers.h"   /* F15.names: the teammate triangles, the allies' names, the crosshair's name (OpenCE hud.c:904-1260, game_engine.c:8506) */
+static mpm_target_t mp_target;   /* the human's crosshair name: player_display_index / _count (game_engine.c:8538-8547), a game tick at a time */
 static void mp_markers_draw(void);   /* the frame's markers (below mp_tele_flash_draw) */
 static void mp_hook_attach(void) {   /* campaign_begin_state, right after gameplay_init (which clears the hook, gameplay.c) */
     gameplay_mp_set(mp_live ? &mp_live->hook : NULL);
@@ -1290,7 +1290,7 @@ static int firefight_extra_trace(const float a[3], const float b[3], float radiu
         found = 1;
     }
     /* The flat arenas walk on this hook (coll_set_analytic, no .dcm: the OpenCE mover and its vehcoll features are off), so a body met no vehicle: the Warthog was walk-through
-     * there. OpenCE collision_move_pill collides with every vehicle's coll model (physics/collisions.c:1847-1881): a body moved by the fallback mover meets the hulls here
+     * there. OpenCE collision_move_pill collides with every vehicle's coll model (physics/collisions.c:1854-1888): a body moved by the fallback mover meets the hulls here
      * (only during move_body, hull_body_on: the vehicles' own ground traces, the chase camera and the bullets never do). */
     if (hull_body_on && radius >= FF_PROP_RAY_R && vehicle_hull_trace(a, b, radius, &o) && (!found || o.fraction < t->fraction)) {
         *t = o;
@@ -1522,7 +1522,7 @@ static float flash_sensitivity(void) { return flash_sens; }
 static uint64_t flash_last_ms;       /* 0 after load / pause so the first dt is 0 (OpenCE power only advances on game ticks) */
 /* The regular flashlight term is evaluated at BSP vertices. Big, dark floor and ceiling triangles can have no vertex near the
  * crosshair, so add one cheap, surface-bound splash at the ray hit. It follows the same render-camera forward that OpenCE gives
- * the first-person weapon flashlight marker (first_person_weapons.c:689-720). The ray is cached at 30 Hz: PVR needs the splash
+ * the first-person weapon flashlight marker (first_person_weapons.c:707-741). The ray is cached at 30 Hz: PVR needs the splash
  * because it cannot evaluate a dynamic light per pixel, but a collision trace per submitted frame would be avoidable CPU cost. */
 typedef struct { float pos[3], normal[3]; int hit; } flashlight_aim_t;
 static flashlight_aim_t flash_aim;
@@ -2855,7 +2855,7 @@ static void campaign_fail(const char *text) {
 /* LOADTIME serial rows (docs/PERF_NOTES.md "Resident retry"): the milliseconds since the previous phase mark of this level_view, and since its start.
  * load_phase(NULL) starts the clock. Print only; it changes nothing. */
 /* Resident retry (docs/PERF_NOTES.md "Resident retry"): a death, a pause menu retry or a cinematic skip reverts to the checkpoint INSIDE level_view and
- * reloads only what is per run, as OpenCE does (main.c:968 main_revert_map -> :1999 main_revert_map_private -> game_state_revert, saved games/game_state.c:351:
+ * reloads only what is per run, as OpenCE does (main.c:975 main_revert_map -> :1999 main_revert_map_private -> game_state_revert, saved games/game_state.c:351:
  * game_state_read_from_file puts the game state back in place; no tag, bitmap, model or sound is unloaded and no map is loaded again). Dreamcast: the BSP,
  * its tables and the collision are read again (their derived tables are rebuilt by one code path); textures, VRAM (the PVR is not restarted), models,
  * animations, the model pak and the sound clips stay. 0 = the whole teardown and load of every level_view, as before the switch. */
@@ -2864,7 +2864,7 @@ static void campaign_fail(const char *text) {
 #endif
 static int resident_reload;   /* 1 from the start of an in-place revert's reload to its first frame: load_models keeps the first person models, level_view keeps sfx_init and the area */
 /* KEEP ACROSS BSP (F142, DEBUG COMPARE 'KEEP ACROSS BSP', session only, default OFF: her release ruling 2026-11-01): 1 from a gameplay BSP switch that stayed inside level_view (level_bsp_switch) to the new BSP's first
- * frame. The PVR, the bitmaps and models paks and every model and texture the next BSP needs stay; the rest is freed before the load (OpenCE scenario.c:1053
+ * frame. The PVR, the bitmaps and models paks and every model and texture the next BSP needs stay; the rest is freed before the load (OpenCE scenario.c:1056
  * scenario_switch_structure_bsp swaps only the structure BSP). A freed models[] or graphs[] slot is a hole: tag KEEP_HOLE_TAG, no tag lookup matches it, the next load fills it. */
 static int bsp_switch_keep;
 #define KEEP_HOLE_TAG UINT32_MAX
@@ -3979,7 +3979,7 @@ static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_
                 if (q[k][2] >= 0.0f) { behind = 0; break; }
             if (behind) continue;
         }
-        if (pt->vert_count < 3) {   /* A3: fewer than three corners, no rectangle to project: traversed unclipped, the whole screen (a superset of OpenCE's edge-on pass-through, structure_visibility.c:1782) */
+        if (pt->vert_count < 3) {   /* A3: fewer than three corners, no rectangle to project: traversed unclipped, the whole screen (a superset of OpenCE's edge-on pass-through, structure_visibility.c:1784) */
             nr[0] = -1.0f; nr[1] = -1.0f; nr[2] = 1.0f; nr[3] = 1.0f;
         } else if (pt->vert_count > 16 || !screen_rect((const float (*)[3])q, n, pr)) {
             memcpy(nr, r, sizeof(nr));
@@ -4005,7 +4005,7 @@ static void compute_visibility(void) {
     float best = 1e30f;
     if (leaf_clusters) {
         home = cluster_at(cam);
-        /* F3 (docs/archive/graphics/CULLING.md; OpenCE structure_visibility_find_camera, structure_visibility.c:363-380): a camera in no leaf (a solid
+        /* F3 (docs/archive/graphics/CULLING.md; OpenCE structure_visibility_find_camera, structure_visibility.c:365-382): a camera in no leaf (a solid
          * leaf, a fly camera just outside) keeps the last valid home cluster, not every cluster. Before any valid leaf: all of it, as before. */
         if (home >= 0) cam_home_last = home;
         /* A5: only the normal gameplay camera (walk mode, not a baked cutscene, not the scripted camera scam.on) reuses it. A fly or cutscene
@@ -4610,7 +4610,7 @@ static float draw_ring_gain = 1.0f;   /* draw_ring_part: the Chief glint's REFLE
 static unsigned env_level = ENV_LEVELS, draw_env_level = ENV_LEVELS;
 static unsigned hero_tier = MODEL_TIER_XTREME;   /* OBJECT DETAIL: the near geometry of a model with tiers (model_tier.h), cutscenes too */
 /* User 2026-10-28: OBJECT DETAIL Balanced keeps its far / card rules (hero_tier) but its characters use Halo's low in gameplay (play_tier); the cutscenes take CUTSCENE DETAIL (cine_tier,
- * Performance and Balanced MEDIUM). Dreamcast adaptation (SH4 vertex cost; OpenCE walks every slot by pixels, models.c:1046-1050). Non-hero characters are one blob per load (tier_pak_open):
+ * Performance and Balanced MEDIUM). Dreamcast adaptation (SH4 vertex cost; OpenCE walks every slot by pixels, models.c:1059-1063). Non-hero characters are one blob per load (tier_pak_open):
  * a baked cutscene (cinema_mode, its own load) gets the cutscene tier's pak, an in-level cinematic keeps the level's low pak; the heroes (Chief, Cortana, Johnson) switch live. */
 static unsigned play_tier = MODEL_TIER_XTREME, cine_tier = MODEL_TIER_XTREME;
 /* Her ruling 2026-10-30 ("Chief on High on Balanced ... high when under 5 wu and medium over 5 wu"): at the Balanced preset (OBJECT DETAIL DYNAMIC with CUTSCENE DETAIL MEDIUM) the cutscene
@@ -4676,7 +4676,7 @@ static float cortana_level = CORTANA_DIM;
  * (cortana_hair_apply). No physics: Halo 2 has none for her. 0 leaves her hair still against the head (her Halo 1 clips). */
 #define CORTANA_HAIR 1
 static float fx_time, holo_flicker = 0.45f, engine_gain = 0.6f;
-/* Texture animation clock (texanim.h): OpenCE's game_time_sec is the game tick count / 30 (rasterizer_xbox.c:2204, render.c:611; retail steps at
+/* Texture animation clock (texanim.h): OpenCE's game_time_sec is the game tick count / 30 (rasterizer_xbox.c:2204, render.c:622; retail steps at
  * 30 Hz). DREAMCAST ADAPTATION: the port's simulation does not tick in every mode (cutscene shots, loads), so the clock is the frame time with the
  * pause menu left out, stepped to whole ticks. Once a list (update_glow_time); also evaluates this frame's BSP transforms. */
 static uint64_t texanim_last_ms;
@@ -5560,17 +5560,17 @@ static void player_script_damage(uint32_t lower_bits, float upper);   /* CAMP_PL
 static float script_damage_shield, script_damage_body;   /* CAMP_PLAYER_DAMAGE_SCALE, for the next CAMP_PLAYER_DAMAGE */
 static uint8_t script_damage_scaled;
 
-/* cinematic skip (work item F; OpenCE cutscene/cinematics.c:163 cinematic_skip_start / :201 cinematic_can_be_skipped, game/player_control.c:1804, main/main.c:2013 main_skip_cinematic_private):
+/* cinematic skip (work item F; OpenCE cutscene/cinematics.c:163 cinematic_skip_start / :201 cinematic_can_be_skipped, game/player_control.c:1820, main/main.c:2037 main_skip_cinematic_private):
  * skip_window = cinematic_globals->can_be_skipped, set by CAMP_CAMERA_SKIP. OpenCE reverts the game state at once when accept is pressed in the window. The port reverts through the
  * death revert's path (level_view returns 5, level_campaign restore_checkpoint), which reloads the BSP: a Dreamcast adaptation of the in-place revert. skip_saved: a checkpoint was
  * written since the window opened (the script's own game_save_totally_unsafe), so the revert goes to the right save (OpenCE has a window of a tick or two in which accept would revert to an
  * older one). controls_ui_edges supplies accept edges. Every revert (a skip, a retry from the pause menu, a death) sets campaign.reverted after its restore: game_state_reverted is true on the tick of ANY
- * game_state_revert (game_state.c:442), and the one script that reads it opens the window first, which clears it. */
+ * game_state_revert (game_state.c:457), and the one script that reads it opens the window first, which clears it. */
 static uint8_t skip_window, skip_saved;
 static uint8_t scene_skip_prompt;     /* the running baked scene takes START (play_campaign_scene) */
 static float scene_skip_lock=-1.0f;   /* ... up to this second, -1: its end */
 
-/* CAMP_PLAYER: the script's hand on the player's unit and controls. unit_set_maximum_vitality (object_initialize_vitality, damage.c:414): the
+/* CAMP_PLAYER: the script's hand on the player's unit and controls. unit_set_maximum_vitality (object_initialize_vitality, damage.c:420): the
  * maximums are set and the body and shield start full (a shield maximum of 0 takes the shield away); unit_set_current_vitality
  * (unit_scripting_commands.c:46) sets each as a fraction of its maximum, never above 1. The gameplay health and shield are percentages. */
 static void apply_player_event(const campaign_event_t *e) {
@@ -5612,7 +5612,7 @@ static void apply_player_event(const campaign_event_t *e) {
     }
 }
 
-/* The focal length (pixels, 320 = the half width of the 640 x 480 reference) of a cutscene / scripted camera with OpenCE's projection: main.c:1163-1167
+/* The focal length (pixels, 320 = the half width of the 640 x 480 reference) of a cutscene / scripted camera with OpenCE's projection: main.c:1170-1174
  * set_window_camera_values gives the rasterizer the vertical field of view 2 atan(0.75 * render_camera_get_adjusted_field_of_view_tangent(fov)), that
  * tangent being tan(fov / 2) * 0.85 (render_cameras.c:298-302); render_camera_build_frustum (render_cameras.c:1165-1170) widens it by the viewport's
  * width / height, so at 4:3 the horizontal half tangent is 0.85 tan(fov / 2) and the vertical 0.75 of that. focal = 320 / (0.85 tan(fov / 2)): set_camera
@@ -5758,7 +5758,7 @@ static int is_cortana_model_name(const char *name) {
     return name && (!strcmp(name, CORTANA_MODEL_NAME) || !strcmp(name, CORTANA_ENHANCED_MODEL_NAME));
 }
 /* Enemy ships (user ruling 2026-10-21: "banshees and any enemy ship ... super unfair"; Ghost and Wraith too): as gameplay vehicles they skip OBJECT
- * DISTANCE and the shortened DRAW DISTANCE and are drawn out to map_far, OpenCE's z_far (render.c:473-487: the far clip is the sky fog's opaque
+ * DISTANCE and the shortened DRAW DISTANCE and are drawn out to map_far, OpenCE's z_far (render.c:484-498: the far clip is the sky fog's opaque
  * distance), with OpenCE's per object fog (enemy_ship_fog). */
 #define ENEMY_CARD_PIXELS 32.0f   /* projected diameter under which an enemy ship is its far card (bake_impostors.py 64 px cells: never magnified) */
 static const char *const ENEMY_SHIP_MODELS[] = {
@@ -5923,7 +5923,7 @@ typedef struct {
     anim_mat_t trig_local;
     int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1];   /* per weapon kind, [WPN_TYPES] unarmed; -1: idle/move */
     int16_t stance_crouch[WPN_TYPES + 1];   /* J2a: the crouch seat's idle of that weapon class (anim_find_in_seat "crouch"), -1 none: the defensive crouch pose */
-    int16_t stance_air[WPN_TYPES + 1];   /* the weapon class airborne clip (units.c:10599), -1: none (a10's DCWC has no column: the actor keeps its walk pose in the air) */
+    int16_t stance_air[WPN_TYPES + 1];   /* the weapon class airborne clip (units.c:10646), -1: none (a10's DCWC has no column: the actor keeps its walk pose in the air) */
     /* WP7b: the move-back / move-left / move-right clips in the same seat and weapon class (anim_find_related on the stance idle, units.c
      * unit_animation_set_state), [0] back, [1] left, [2] right; -1: the actor keeps move-front. stance_dir per weapon kind like stance_move. */
     int16_t move_dir_clip[3], stance_dir[WPN_TYPES + 1][3];
@@ -6088,7 +6088,7 @@ static int campaign_enemy_model_name(const char *name) {
     return 0;
 }
 /* Her rule 2026-11-02: CUTSCENE DETAIL is the heroes' (Scholar's list, F-CUTSCENE-DETAIL). A baked scene's other characters load the models.pak blob, vehicles and scenery draw the Performance tier, at every preset
- * (DEPARTURE: OpenCE has no such setting, it walks every slot by pixels, models.c:1046-1050). */
+ * (DEPARTURE: OpenCE has no such setting, it walks every slot by pixels, models.c:1059-1063). */
 static int cine_hero_name(const char *name) {
     static const char *const kinds[] = { "characters\\cyborg", "characters\\cortana", "characters\\captain", "characters\\monitor", "characters\\pilot", "characters\\marine_suicidal", "cinematics\\johnson" };
     for (size_t k = 0; name && k < sizeof(kinds) / sizeof(kinds[0]); k++) if (!strncmp(name, kinds[k], strlen(kinds[k]))) return 1;
@@ -6108,7 +6108,7 @@ _Static_assert(WPN_TYPES == GP_WEAPON_KINDS, "gameplay pickups are indexed by we
 static int16_t held_models[WPN_TYPES] = { -1, -1, -1, -1, -1, -1, -1, -1 };   /* one -1 per kind (WPN_TYPES 8) */
 _Static_assert(WPN_TYPES == 8, "held_models initializer lists one -1 per weapon kind");
 /* A held weapon that is no weapons.bin kind (wpn_variant_t.held_model: the energy sword, the flamethrower, a grunt's fuel rod gun; OpenCE
- * units.c:7639 attaches every variant weapon at its hand marker): its model in this BSP, by tag. A model with an additive shader (the sword's
+ * units.c:7675 attaches every variant weapon at its hand marker): its model in this BSP, by tag. A model with an additive shader (the sword's
  * blade) is drawn as its mesh, never its card: the card bakes opaque surfaces only (docs/archive/graphics/IMPOSTORS.md held weapons). */
 #define HELD_EXTRA_MAX 4
 static struct { uint16_t tag; int16_t model; } held_extra[HELD_EXTRA_MAX];
@@ -6275,7 +6275,7 @@ static int shadow_is_vehicle(uint32_t placement) {
 static void shadow_enqueue(uint32_t placement, float dist2, float diameter) {
     shadow_count = shadow_queue_add(shadow_queue, shadow_count, shadow_cap, SHADOW_VEHICLES, placement, dist2, diameter, shadow_is_vehicle(placement));
 }
-/* Who casts (render_objects.c:1120-1127 skips the first person camera object, a shadowless or an invisible one): Dreamcast adaptation, the
+/* Who casts (render_objects.c:1148-1155 skips the first person camera object, a shadowless or an invisible one): Dreamcast adaptation, the
  * bodies only (characters, actors, corpses, riders) and vehicles. Static scenery and machines are left out: one footprint quad under a cryo
  * tube or a door frame reads as a stain where OpenCE's projected silhouette would not; the player's own first person body is never a placement. */
 static int shadow_caster(const model_t *m, const placement_t *pl) {
@@ -6351,7 +6351,7 @@ static const fairy_figure_t *fairy_figure_of(uint32_t placement) {
 }
 #define MESH_CALIBUR 3            /* our look: shadow.h shadow_calibur_scale, no blue-grey tint, no halo blob under the body */
 #define CALIBUR_LEANS 1           /* CALIBUR's light (her yes 2026-11-03, over 30be8b6a's straight down for CALIBUR only): OpenCE's shadow vector (objlight shadow_dir, light 0's,
-                                   * never past 45 degrees from straight down: object_lights.c:2354-2375), as SoulCalibur leans its per stage light (1ST_READ.BIN 0x8c01fe00 ->
+                                   * never past 45 degrees from straight down: object_lights.c:2392-2413), as SoulCalibur leans its per stage light (1ST_READ.BIN 0x8c01fe00 ->
                                    * 0x8c03da80; its 9.9 degree floor never binds over 45). 0: straight down */
 #define WS_LEANS 1                /* WORLD SERIES's light (her call 2026-11-03 from the leaning sheet, over her 2026-10-23 straight down; F-WS-LEAN DEPARTURE): CALIBUR's vector,
                                    * OpenCE's shadow vector. Brooks' World Series 2K2 has none: it extrudes straight down the screen (Render.c Ren_ShadowStrips :412-497). 0: straight down */
@@ -6463,7 +6463,7 @@ static int graph_count;
 
 /* ---- M4: dead bodies (docs/archive/feature/WEAPON_AUDIT.md M4). The pool (src/corpse.c) keeps up to 16 cosmetic bodies that outlive the gameplay actor
  * slots; it is not checkpointed (restore_checkpoint, campaign_begin_state and unload_models empty it, actor_death_reset). Per slot, level-
- * side and equally runtime only: the pose the death clip blends from (the 3 tick blend of units.c:6804) and the cached cluster reach
+ * side and equally runtime only: the pose the death clip blends from (the 3 tick blend of units.c:6840) and the cached cluster reach
  * of a settled body (a moving one recomputes it every frame). corpse_frame counts sync_actor_models calls: the render frame number
  * corpse_add / corpse_mark_visible compare (a body stays "seen" CORPSE_SEEN_FRAMES frames after it was last drawn). */
 static corpse_pool_t corpse_pool;
@@ -6471,7 +6471,7 @@ typedef struct { int16_t prev_anim; float prev_t; uint8_t ticks; } corpse_blend_
 static corpse_blend_t corpse_blend[CORPSE_MAX];
 typedef struct { uint32_t reach[8]; int16_t cluster; uint8_t valid; } corpse_vis_t;
 static corpse_vis_t corpse_vis[CORPSE_MAX];
-/* The weapon overlay an actor shows (OpenCE unit.animation.overlay_action / overlay_action_animation, units.c:3517 unit_animation_start_
+/* The weapon overlay an actor shows (OpenCE unit.animation.overlay_action / overlay_action_animation, units.c:3555 unit_animation_start_
  * overlay_action): the fire-1 clip of its weapon label, started by the actor's shot. Level-side per actor slot, runtime only like the bodies
  * (restore_checkpoint, campaign_begin_state and unload_models clear it: actor_death_reset). id: the actor it belongs to (a reused slot
  * drops it); head: the chain head the permutation is re-picked from; clip / frame: what is shown; last: the gameplay tick the counter has
@@ -6488,7 +6488,7 @@ static inline float player_drawn_scale(void) { return ff_player_model >= 0 && ou
 static uint32_t corpse_frame;
 /* ---- GRUNT BIRTHDAY PARTY (GitHub #33, her ruling 2026-11-06; src/confetti.h has the pool, the motion and the spec) ----
  * Halo: DCE DEPARTURE (addition): OpenCE has no skulls and no confetti; only the headshot rule it uses is OpenCE's. With the SKULLS > GRUNT BIRTHDAY PARTY option on, a Grunt the player kills with a headshot
- * (GP_HITF_KILLED_INSTANTLY, OpenCE damage.c:1229-1252, the headshot rule) plays the party fanfare and starts a fountain at the head marker (the model's "head" marker, node 12; the marker is
+ * (GP_HITF_KILLED_INSTANTLY, OpenCE damage.c:1238-1268, the headshot rule) plays the party fanfare and starts a fountain at the head marker (the model's "head" marker, node 12; the marker is
  * placed as game_sound.c:546-565 places a speaker). The head is followed while the death clip plays: the draw pass has the corpse's pose and hands the marker's world position over
  * (confetti_track_head); a corpse that is not drawn that frame moves the head with its root motion (confetti_frame). The pool is allocated by the first fountain and freed with the level or when the
  * option goes off: a skull that is off costs one pointer. Opaque, untextured, no collision (one floor plane at the Grunt's feet). Campaign only: never a cutscene, FIREFIGHT or a match. */
@@ -6552,7 +6552,7 @@ static void skull_frame(void) {
 }
 static void confetti_free(void);
 static void to_camera(const float p[3], float out[3]);   /* confetti_draw (defined with dir_to_camera below) */
-/* Scenario bipeds placed dead (OpenCE units.c:4731 unit_place, _scenario_unit_dead_bit): campaign/bodies.bin (tools/assets/placed_bodies.py), one
+/* Scenario bipeds placed dead (OpenCE units.c:4769 unit_place, _scenario_unit_dead_bit): campaign/bodies.bin (tools/assets/placed_bodies.py), one
  * row per body of the whole map; the rows of the loaded BSP whose model is resident are listed in placed_resident (row index, models[] index).
  * Their corpse_pool entries are made by placed_bodies_sync / placed_bodies_pass (apply_scripted_objects) and carry corpse_t.placed. */
 typedef struct { int32_t name; uint32_t model_tag, bsp; float pos[3], yaw; uint32_t flags, graph; char pose[24]; } placed_body_row_t;
@@ -6957,7 +6957,7 @@ static void load_anims_graph(model_t *m, uint32_t key, uint32_t graph_tag) {
         if (dpos >= 0 && dpos < g->set.anim_count) m->device_position_anim = dpos;
         if (dpow >= 0 && dpow < g->set.anim_count) m->device_power_anim = dpow;
     }
-    /* The stand seat's weapon class clips by weapon label (anims.pak DCWC, units.c:8151): an actor holding a rifle stands and
+    /* The stand seat's weapon class clips by weapon label (anims.pak DCWC, units.c:8192): an actor holding a rifle stands and
      * walks in the rifle class. m->idle / m->move stay the defaults (static placements, cutscenes, card bakes use them). */
     static uint8_t stance[1024];
     if (!anim_entry(ANIM_STANCE_KEY | antr, &size, &offset) || size > sizeof(stance) || !read_at(anim_pak, offset, stance, size))
@@ -7452,7 +7452,7 @@ static int actor_held_model(const gameplay_actor_t *a) {
     return tag ? held_extra_model(tag) : -2;
 }
 
-/* units.c:7639 unit_ready_desired_weapon / objects.c:3969 object_attach_to_marker for a spawn: the variant's weapon goes in the
+/* units.c:7675 unit_ready_desired_weapon / objects.c:4126 object_attach_to_marker for a spawn: the variant's weapon goes in the
  * hand marker of its stand weapon class (weapons.bin, export_weapons.py). Resolves that hand on the actor model once and loads
  * the weapon's third person model, whose card (not its mesh: docs/archive/graphics/IMPOSTORS.md held weapons) the actor will hold. */
 static void hold_weapon(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as, model_t *m, uint32_t variant_tag) {
@@ -8446,7 +8446,7 @@ static void lift_carry(float cam_pos[3],const float feet_bottom[3]) {
 }
 
 
-/* object_create / object_destroy (hs_library_external.c:446, :474) on named scenario objects. campaign/objects.bin ('DCOB', count, rows of
+/* object_create / object_destroy (hs_library_external.c:451, :474) on named scenario objects. campaign/objects.bin ('DCOB', count, rows of
  * name, .pl kind, model tag, position, flags; tools/assets/convert_campaign.py object_table) tells which .pl row a name is; the campaign
  * state says whether a script has created or destroyed it, else a placement exists unless it is 'not automatic' (OpenCE objects.c
  * object_new_from_scenario skips those at level load). An absent placement is not drawn, not solid and gives no pickup. */
@@ -8467,7 +8467,7 @@ static int campaign_cryo_model(uint32_t tag) {
 
 /* OpenCE objects.c object_new_from_scenario makes ONE object of every scenario placement, so two placements of one model at one spot are two objects:
  * the a10b command display is machine 178 (unnamed, automatic, the one the bridge shows) plus x10_display (224) and x20_display (244), neither automatic
- * nor ever created (objects.c:3927-3931); the a10 looking panels and their *_success twins; a10b pipe / pipe_x10, cortana_effect / x10_cortana_effect;
+ * nor ever created (objects.c:4081-4085); the a10 looking panels and their *_success twins; a10b pipe / pipe_x10, cortana_effect / x10_cortana_effect;
  * a10a/a10f cryotube_1 and x10_tube (2.8 cm apart). Each named object (objects.bin) claims one .pl row, the nearest free one (an exact one first; a tie
  * goes to the earlier object, then the earlier row), so a row left without a name is an unnamed placement and is always there. Run once per .pl load
  * over the static rows; apply_scripted_objects and the cryo choreography read p->script_name. Out of memory: each row takes the first object of its
@@ -8575,10 +8575,10 @@ static void scripted_objects_load(const char *path) {
 }
 
 /* ---- the placed-dead bodies (bodies.bin) ----
- * OpenCE objects.c object_new_from_scenario -> units.c:4731 unit_place makes a scenario biped with the dead flag a dead unit at load: the soft
+ * OpenCE objects.c object_new_from_scenario -> units.c:4769 unit_place makes a scenario biped with the dead flag a dead unit at load: the soft
  * kill row of the unit damage table for damage direction BACK (angle 0), part 0 = gut, no hard ping (current_body_damage 0), unit_ping_animation
  * 6509-6953 with no alignment vector (the placement's facing stays), the frame set to MAX(0, frame_count - 4) at once (no clip plays, no root
- * motion), weapons and equipment deleted, _object_cannot_be_garbage_bit. A `not placed` one is made by object_create (hs_library_external.c:446),
+ * motion), weapons and equipment deleted, _object_cannot_be_garbage_bit. A `not placed` one is made by object_create (hs_library_external.c:451),
  * and setup_dead then objects_attach'es it to a marker of the lifepod and plays a custom_animation on it: tools/assets/placed_bodies.py baked
  * the marker's world transform and the clip name; the clip is used when this model's own graph is the one the script names (the pilot's
  * cinematic graph is his only graph, `death_pose`), else the kill row (the marines' x30 cinematic graph, antr 2828, is not in a30's anims.pak:
@@ -8613,7 +8613,7 @@ static int placed_body_clip(const model_t *m,const placed_body_row_t *r,uint32_t
     if(!m->graph->has_damage) return -1;
     const anim_damage_t *d=&m->graph->damage;
     int head=anim_damage_head(d,ANIM_DAMAGE_SOFT_KILL,ANIM_DAMAGE_BACK,ANIM_PART_GUT);
-    if(head<0) head=anim_damage_landing_dead(d);   /* units.c:6764-6810: the stand seat's landing-dead clip where the table has none */
+    if(head<0) head=anim_damage_landing_dead(d);   /* units.c:6800-6846: the stand seat's landing-dead clip where the table has none */
     if(head<0) return -1;
     uint32_t h=2166136261u^row;
     const uint8_t *bytes=(const uint8_t *)r->pos;
@@ -8821,7 +8821,7 @@ static void apply_scripted_objects(void) {
         int absent=p->script_name>=0 && !campaign_object_alive(&campaign,(uint32_t)p->script_name,!p->script_manual);
         if(p->absent!=absent) { p->absent=(uint8_t)absent;objcoll_set_hidden_by_placement((int)i,p->hidden||p->absent); }
         if(p->kind==5 && p->device>=0) devices_set_absent(&devices,(unsigned)p->device,absent);   /* an uncreated door is not solid (OpenCE: no object) */
-        else if(p->kind==6 && p->script_name>=0) devices_set_absent(&devices,(unsigned)p->script_name,absent);   /* an uncreated control offers no action (game/players.c:1900 walks objects): a50 extraction_control, c10 lift_a_falling_control */
+        else if(p->kind==6 && p->script_name>=0) devices_set_absent(&devices,(unsigned)p->script_name,absent);   /* an uncreated control offers no action (game/players.c:1908 walks objects): a50 extraction_control, c10 lift_a_falling_control */
     }
     stuck_watch_placements();   /* VERBOSE: the x10 dressing at the start */
 }
@@ -9061,7 +9061,7 @@ static void firefight_vehicles_load(void) {
     printf("FIREFIGHT vehicles: %s, Warthog type %d, Ghost type %d\n", vehicle_ready ? "vehicles.bin loaded" : "no vehicles.bin", (int)ff_veh.hog_type, (int)ff_veh.ghost_type);
 }
 
-/* bipmove_objects_fn's ship part (level_objects_gather): OpenCE collision_move_pill sees every vehicle's coll model (physics/collisions.c:1847-1881, the living biped flags
+/* bipmove_objects_fn's ship part (level_objects_gather): OpenCE collision_move_pill sees every vehicle's coll model (physics/collisions.c:1854-1888, the living biped flags
  * include vehicles); `ignore` is the walker's own vehicle (vehicle_walk_ignore). */
 static int vehicle_objects_gather(const float center[3], float radius, int ignore, bipmove_object_t *out, int count, int cap) {
     if (!vehicle_ready || !vehicle_coll.part_count) return count;   /* FIREFIGHT / OUTPOST too: their Warthog is as solid as the campaign's (the run-through bug) */
@@ -9386,7 +9386,7 @@ static int vehicle_posable(const model_t *m) {
 /* OpenCE vehicle_preprocess_node_orientations: the default node orientations (vehicles have no base animation), then the steering grid cell, the
  * ground-speed overlay and the suspension overlays in that order, each a continuous overlay at full weight; then the graph matrices and the
  * skin as for a machine. The values come from vehicle_node_pose (src/vehicle.c, host tested).
- * 9c AIM: before them the gun turret's aiming screen (units.c:11481-11556 unit_preprocess_node_orientations runs before vehicle_preprocess_node_orientations,
+ * 9c AIM: before them the gun turret's aiming screen (units.c:11528-11603 unit_preprocess_node_orientations runs before vehicle_preprocess_node_orientations,
  * objects/object_types.c:874-886 walks the unit part first): the cell vehicle_aim_pose chose (vehicle_pose_with_aim). */
 static int vehicle_gun_angles(int vi, const vehicle_pose_t *vp, float *yaw, float *pitch);
 /* vehicle_node_pose plus the turret's aiming screen cell at the gun's aiming vector (9c AIM) */
@@ -9959,7 +9959,7 @@ static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {
 }
 
 /* PERF (P1, tester b8 report 2026-10-28, the a10c hall near the lifepod tunnels: Model draw 28.7 ms of a 49 ms frame, eight blast doors in a line = 8064 of 12565 triangles, 1.8 us a vertex):
- * Halo: DCE DEPARTURE. OpenCE trace (render/render_objects.c:471 render_object_list): every visible object is drawn from its own definition's model at the slot chosen by
+ * Halo: DCE DEPARTURE. OpenCE trace (render/render_objects.c:473 render_object_list): every visible object is drawn from its own definition's model at the slot chosen by
  * object_get_level_of_detail_pixels; a door only moves nodes, it never changes model. The `door blast` tag has one geometry in all five LOD slots (no cheaper slot to fall to).
  * Dreamcast constraint: SH4 vertex transform and submit, measured 1.7-1.8 us a vertex; `door blast` is 1008 triangles / 1714 vertices in 7 parts with a glass pane and a reflection.
  * Smallest adaptation: Halo's own `door blast closed` (424 triangles / 678 vertices, 4 parts, the same 2.66 x 1.3 wu box, no glass, no reflection, no decimation) stands in for a door
@@ -10024,8 +10024,8 @@ static const float *pickup_original_pos(unsigned placement, const float pos[3]) 
 }
 #if DCE_MULTIPLAYER
 /* F15.itemrest (her b6 shot: the guns lie half in the ground): a netgame item rests by its model's "ground point" marker, not its origin. OpenCE items.c item_update :689-703 puts the marker
- * ON the contact point (collision.point) with its up along the surface normal (item_align_to_normal_and_point :503-572); the start rotation is the identity (game_engine.c:8896 gives a
- * facing only on a custom edition map). No marker (the gravity rifle, the flag): the origin on the floor as before. DEPARTURE: yaw fixed by the marker forward's arc; no tumble in flight, no random spin at rest (items.c :437-459, objects.c:1966-1977); a slope of 45 degrees or more (n.z <= 0.7071) or no hit keeps the origin on the floor (OpenCE slides the item on).
+ * ON the contact point (collision.point) with its up along the surface normal (item_align_to_normal_and_point :503-572); the start rotation is the identity (game_engine.c:9109 gives a
+ * facing only on a custom edition map). No marker (the gravity rifle, the flag): the origin on the floor as before. DEPARTURE: yaw fixed by the marker forward's arc; no tumble in flight, no random spin at rest (items.c :437-459, objects.c:2110-2121); a slope of 45 degrees or more (n.z <= 0.7071) or no hit keeps the origin on the floor (OpenCE slides the item on).
  * contact: where the drop came to rest. One short trace for the normal, two 3x4 products: once per item at the load, once per refill that rolls another weapon, never per frame. */
 static int mp_item_rest_pose(placement_t *p, const float contact[3]) {
     const model_t *m = &models[p->model];
@@ -10232,7 +10232,7 @@ static int load_models(const char *name) {
         p->ff_terminal = (uint8_t)(firefight_mode && ff_term.on && i == ff_scenery + ff_term.row);   /* the BUY TERMINAL (firefight_ring_rows' last row) */
         p->model = (uint16_t)loaded_as[slot];
         memcpy(p->pos, f, 12);
-        euler_ce_rotation(f[3], f[4], f[5], 0.0f, p->r);   /* #16: OpenCE's orientation for EVERY placement (objects.c:3947 -> matrix_math.c:656-686, euler_ce.h): yaw, then pitch (positive = nose up), then roll about the world axes. rotation() (pitch down positive, roll sign flipped) agreed only with yaw alone or roll alone: pitch or two angles tilted trees, rocks, crashed ships and the c10 door_blast_collision slabs the wrong way, collision and mesh alike. Runtime only, no rebake. */
+        euler_ce_rotation(f[3], f[4], f[5], 0.0f, p->r);   /* #16: OpenCE's orientation for EVERY placement (objects.c:4101 -> matrix_math.c:656-686, euler_ce.h): yaw, then pitch (positive = nose up), then roll about the world axes. rotation() (pitch down positive, roll sign flipped) agreed only with yaw alone or roll alone: pitch or two angles tilted trees, rocks, crashed ships and the c10 door_blast_collision slabs the wrong way, collision and mesh alike. Runtime only, no rebake. */
         p->scale = p->ff_terminal ? FFT_SCALE : 1.0f;   /* the BUY TERMINAL at half width and height (tester report b8) */
         p->script_name=-1;   /* assign_script_names, once every row is in */
         /* DCPL byte 29 (tools/mapeditor profile, written by the placements step): 0 default, 1 mesh, 2 card. Old files hold
@@ -10605,7 +10605,7 @@ static float lamp_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery
 /* CHIEF tuning room (docs/archive/graphics/CHIEF_TUNING_ROOM.md, her-only test image; FEATURE_GAPS F70). The CHLIT / CHL0 / CHARM / CHFX tabs (gallery_ui.h GH_CH_*) read for the Chief only, through tuners_live: the viewer, or the game with
  * DEBUG INFO on after a visit to the ONI DATABASE; a release (DEBUG INFO off) reads the slider defaults, which are today's values (OBJ LIGHT GAIN 1.6 = OBJ_LIGHT_GAIN, the rest 1), so it is unchanged. */
 static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }
-/* WORLD_LOOK #4 (docs/archive/graphics/WORLD_LOOK.md; FEATURE_GAPS F80): OpenCE runs lights_prepare_for_object_dynamic on every object (the two brightest placed point lights, object_lights.c:2283-2320); ROOM LIGHT (the Balanced
+/* WORLD_LOOK #4 (docs/archive/graphics/WORLD_LOOK.md; FEATURE_GAPS F80): OpenCE runs lights_prepare_for_object_dynamic on every object (the two brightest placed point lights, object_lights.c:2311-2358); ROOM LIGHT (the Balanced
  * default) does not, it folds the two brightest lamps into the ambient (lamp_glow_object). CHLIT POINT LIGHTS (default OFF, so a release is unchanged; live with the tuners) runs the placed lights as point lights on the
  * CHARACTERS of a baked cutscene or in-level cinematic at ROOM LIGHT: dyn_frame_update builds the frame list, dyn_object_prepare picks for a character only, the lamp fold is skipped for that character, the world's chunks
  * and the swords' / headlights' folds are untouched (dyn_lights_on stays 0). Cost: per vertex of a lit part only while a light reaches him (none: no pass at all). */
@@ -10795,7 +10795,7 @@ static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, 
 /* Cortana's additive colour is scaled down (the user asked for a darker texture). No extra polygons: the retail shaders are one additive
  * pass (docs/archive/campaign/CAMPAIGN_PRESENTATION.md) and so is this. */
 
-/* ---- The depleted shield on screen (docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield"): OpenCE damage.c:2644-2672 object_permutation_shield_regions puts a
+/* ---- The depleted shield on screen (docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield"): OpenCE damage.c:2660-2688 object_permutation_shield_regions puts a
  * region flagged `missing when shield is zero` on its second permutation when the shield is depleted (:652-677 object_deplete_shield, also on
  * every death: :549-598 object_deplete_body) and back on the first recharging tick (:2079-2103). The Jackal's `shield` region then shows
  * `~shield_off` (the bare arm emitter) instead of the energy shield. The renderer reads object->region_permutations, so the draw swaps it too.
@@ -10821,8 +10821,8 @@ static int script_perm_region_len(const char *entry) {
 }
 
 /* The tinted additive shaders of the actor build_ctx draws next (P2, src/actor_tint.h; weapons.bin v8): OpenCE colours the Jackal shield's sotr
- * with its unit's change colour C (rasterizer_xbox_transparent_geometry.c:2362-2378: blue on a minor, gold on a major) and flashes it to the
- * stage's color1 by A out, the recent shield damage (objects.c:2344-2346, :5154-5289). Live, linked actors only (a corpse's Jackal shield is
+ * with its unit's change colour C (rasterizer_xbox_transparent_geometry.c:2368-2384: blue on a minor, gold on a major) and flashes it to the
+ * stage's color1 by A out, the recent shield damage (objects.c:2488-2490, :5154-5289). Live, linked actors only (a corpse's Jackal shield is
  * ~shield_off); the part is drawn flat, unlit, with that colour (draw_part). JACKAL_SHIELD_VISUAL 0: the old grey. */
 static struct { const model_t *m; uint8_t count, shader[WPN_MAX_TINTS]; float rgb[WPN_MAX_TINTS][3]; } actor_tint;
 static float meter_tint[3] = { 1.0f, 1.0f, 1.0f };   /* the viewer's gauges (MODEL_SHADER_METER): grey 0.25 .. 1.0 breathing, level_gallery sets it each frame */
@@ -10844,7 +10844,7 @@ static void actor_tint_prepare(const model_t *m, const placement_t *pl) {
     for (unsigned k = 0; k < ap->tint_count && actor_tint.count < WPN_MAX_TINTS; k++) {
         const wpn_tint_t *t = wpn_tint_at(ap->tint_first + k);
         if (!t || t->model_tag != m->tag || t->shader >= m->shaders) continue;   /* another model (a swap): no tint */
-        float input = 0.0f;   /* objects.c:2340-2353 the function inputs */
+        float input = 0.0f;   /* objects.c:2484-2497 the function inputs */
         if (t->input == WPN_TINT_IN_SHIELD_DAMAGE) input = a->current_shield_damage;
         else if (t->input == WPN_TINT_IN_SHIELD_VITALITY) input = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;
         else if (t->input == WPN_TINT_IN_BODY_DAMAGE) input = a->current_body_damage;
@@ -10859,7 +10859,7 @@ static void actor_tint_prepare(const model_t *m, const placement_t *pl) {
 /* ---- Change colours, step 1 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Change colours, step 1"): OpenCE rasterizer_xbox_models.c:1994-2016 hands a soso the object's
  * change colour [source - 1] (white without one), which the model pixel shader applies to the base map where the multipurpose map masks it (the
  * Chief's armour bake reads that mask from BLUE, convert_bitmaps.py; HYPOTHESIS for the other models, the same channel). The colour is the actor's
- * (actor_change_colour over its weapons.bin v9 palette rows: actors.c:2415-2437, objects.c:2977-3031). Dreamcast: the mask is per vertex (the pad
+ * (actor_change_colour over its weapons.bin v9 palette rows: actors.c:2415-2437, objects.c:3121-3175). Dreamcast: the mask is per vertex (the pad
  * byte, convert_models.py CC_VERTEX_MODELS: the Jackal skin, every Flood form, the marines' faces, the crewmen), so the lit vertex colour is
  * multiplied by lerp(1, colour, mask) after the lighting (cc_part_vertices): no texture, no pass. Live linked actors and their bodies; a cutscene
  * or placed body has no variant and keeps white. ACTOR_CHANGE_COLOURS 0: the old untinted draw. ---- */
@@ -10886,7 +10886,7 @@ static int mp_cc_player(const model_t *m, const placement_t *pl) {
     }
     return id != CORPSE_NO_ACTOR && id + 1u < (uint32_t)mp_live->game.count ? (int)id + 1 : -1;
 }
-/* game_engine_player_get_change_color (game_engine.c:7149-7176) of that player into all four change colours (players.c:1143-1150, :1464); the vertex
+/* game_engine_player_get_change_color (game_engine.c:7319-7346) of that player into all four change colours (players.c:1149-1156, :1464); the vertex
  * mask (tools/assets/mp_cc.py) puts it on the armour. 0: not a match player's body (the campaign path below). */
 static int mp_cc_prepare(const model_t *m, const placement_t *pl) {
     const int p = mp_cc_player(m, pl);
@@ -11420,7 +11420,7 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
     mstrip_close();
 }
 
-/* SOFT SELF-SHADOW (user request 2026-10-21; NOT OpenCE: OpenCE objects never receive object shadows, render_objects.c:819-892 render_object_shadow_end
+/* SOFT SELF-SHADOW (user request 2026-10-21; NOT OpenCE: OpenCE objects never receive object shadows, render_objects.c:847-920 render_object_shadow_end
  * hands the shadow box to structure_render_shadow, the BSP only). For a cutscene character (shadow_soft_hero), every vertex below a limb along the
  * shadow direction is darkened by a column: full core within HEAD_SS_INNER x the limb sphere's radius of the column's axis, fading to nothing at
  * HEAD_SS_OUTER (a narrow edge), holding over the first HEAD_SS_HOLD of HEAD_SS_LENGTH wu below where the column starts and easing out to nothing at its
@@ -11431,7 +11431,7 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
  * Limbs by OBJECT SHADOWS (menu.h video_shadow_soft, shadow_soft_limbs): 1 (every value but OFF, "16 + SOFT LIMBS") five columns, straight down: the three
  * heroes' head, neck, torso, both arms (sv_four_limbs), another character's five largest node spheres (sv_pick_nodes); 2 ("16 + FULL LIMBS") up to
  * HEAD_SS_MAX: the five plus the largest node spheres, so the legs and forearms shade too; 3 ("16 + LIGHT LIMBS", the top value) the same columns along
- * OpenCE's shadow vector (the room's light, leaning up to 45 degrees from the vertical: object_lights.c:2354-2368, objlight.c shadow_dir) instead of down.
+ * OpenCE's shadow vector (the room's light, leaning up to 45 degrees from the vertical: object_lights.c:2392-2406, objlight.c shadow_dir) instead of down.
  * Cost: up to HEAD_SS_MAX columns per vertex of at most SOFT_CASTERS characters, CPU only; VERBOSE "soft" ms. */
 #define HEAD_SS_NODE 12
 #define HEAD_SS_NECK 9
@@ -11701,7 +11701,7 @@ static __attribute__((noinline)) void dyn_part_vertices(const model_t *m, const 
     }
 }
 
-/* FADE WHEN PARALLEL (her ask 2026-10-30: the Pelican jets "look lame" against the Xbox; F57): the chicago shader's `framebuffer fade mode` (OpenCE rasterizer_xbox_transparent_geometry.c:2763-2776, combiner
+/* FADE WHEN PARALLEL (her ask 2026-10-30: the Pelican jets "look lame" against the Xbox; F57): the chicago shader's `framebuffer fade mode` (OpenCE rasterizer_xbox_transparent_geometry.c:2769-2782, combiner
  * constant 0x05) scales an additive surface by how squarely it faces the eye, so a cone's silhouette dissolves and its middle stays bright. The port read only the fade SOURCE (TEXANIM_GAIN) until now.
  * Runtime route (no models rebake; the lead's ruling): applied to the additive parts that carry a fade source (the Pelican hover / jet thrusters, the fighterbomber afterburners: the only schi
  * with the mode in a10 / a30 / c10), never in a10's baked scenes (x10 stays as b10). |N.V| per vertex, the view-space normal through the vertex's node as dyn_part_vertices takes it. */
@@ -12619,7 +12619,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
  * one of the variant's permutations not flagged "cannot be chosen randomly", else one of variant 0's. OpenCE picks among several
  * at random; the port takes the first, and an object without a variant keeps the region's first permutation. */
 static unsigned region_permutation(const model_t *m, unsigned first, unsigned count, int variant) {
-    if (variant <= 0) {   /* objects.c:4877-4887 with variant NONE: a permutation of variant number below 100 that may be chosen randomly (the first of them here); a region whose first one is a leader look (the monitor's lightning-100) must not show it */
+    if (variant <= 0) {   /* objects.c:5034-5044 with variant NONE: a permutation of variant number below 100 that may be chosen randomly (the first of them here); a region whose first one is a leader look (the monitor's lightning-100) must not show it */
         for (unsigned k = first; k < first + count && k < m->perms; k++) {
             const uint8_t *perm = m->data + m->off[2] + k * 48;
             uint32_t flags;
@@ -12643,9 +12643,9 @@ static unsigned region_permutation(const model_t *m, unsigned first, unsigned co
     return first;
 }
 
-/* models.c:832 model_get_marker_by_name for one instance: the model-level marker `name` (case-insensitive) whose instance's
+/* models.c:837 model_get_marker_by_name for one instance: the model-level marker `name` (case-insensitive) whose instance's
  * region shows that permutation for `variant`. -> its node and the marker's local matrix. 0 when there is none (OpenCE's
- * node 0 fallback, objects.c:1979, only counts for an empty name). */
+ * node 0 fallback, objects.c:2123, only counts for an empty name). */
 static int model_marker(const model_t *m, const char *name, int variant, unsigned *node, anim_mat_t *local) {
     for (unsigned i = 0; i < m->markers; i++) {
         const uint8_t *r = m->data + m->off[3] + i * 68;
@@ -12874,10 +12874,10 @@ static float scenario_local_north(void) {
     return north;
 }
 
-/* A weapon's ammo / compass digit (rasterizer_xbox_transparent_geometry.c:2453, chicago numeric): the base bitmap tag holds one bitmap
+/* A weapon's ammo / compass digit (rasterizer_xbox_transparent_geometry.c:2459, chicago numeric): the base bitmap tag holds one bitmap
  * per digit; numeric_counter (aim.c) gives the bitmap from counter = clamp(floor(limit * value + 0.5), 0, limit). value is the shader
- * animation function 0 (the weapon's ammo, rounds loaded / maximum: weapons.c:991) or, for an 8 bitmap plate, function 3 (the compass:
- * objects.c:2365-2377, 0.5 + signed_angular_difference(scenario local_north, atan2(forward.i, forward.j)) / 2pi pinned to 0..1, the last
+ * animation function 0 (the weapon's ammo, rounds loaded / maximum: weapons.c:1003) or, for an 8 bitmap plate, function 3 (the compass:
+ * objects.c:2509-2521, 0.5 + signed_angular_difference(scenario local_north, atan2(forward.i, forward.j)) / 2pi pinned to 0..1, the last
  * value kept while |forward.k| >= 0.995). The bitmap count is the load-time scan of load_model.
  * Departures (docs/archive/feature/HUD.md): only the held first-person gun and arms show the player's ammo and heading. OpenCE reads each object's own
  * animation values; this port does not track a dropped or placed weapon's rounds_loaded, so every other model (a weapon on the floor,
@@ -12890,7 +12890,7 @@ static int numeric_entry(const model_t *m, unsigned shader) {
     int frames = m->num_frames[shader];
     if (frames <= 0)
         return m->tex[shader];
-    if (m->num_limit[shader] == NUM_LIMIT_COUNTDOWN) {   /* rasterizer_xbox_transparent_geometry.c:2467: numeric_countdown_timer_get(the quad's digit index) */
+    if (m->num_limit[shader] == NUM_LIMIT_COUNTDOWN) {   /* rasterizer_xbox_transparent_geometry.c:2473: numeric_countdown_timer_get(the quad's digit index) */
         const int digit = countdown_digit(cinema_mode ? numeric_countdown_ms : 0, m->num_digit[shader]);
         return m->num_first[shader] + (digit < frames ? digit : frames - 1);
     }
@@ -12947,7 +12947,7 @@ static const uint8_t *env_alt_part(const model_t *m, const uint8_t *part, unsign
 }
 
 /* The lighting reflection tint { alpha, r, g, b } of the placement being drawn (OpenCE render_lighting.reflection_tint_color): from the lightmap under the
- * object when the BSP has an object light grid (objlight.h, object_lights.c:2323-2386), else the OpenCE default (0.5, 1, 1, 1). Bounding sphere = the model
+ * object when the BSP has an object light grid (objlight.h, object_lights.c:2361-2424), else the OpenCE default (0.5, 1, 1, 1). Bounding sphere = the model
  * box's centre and half diagonal (HYPOTHESIS for OpenCE's object bounding sphere; the placement's yaw is ignored). */
 static float draw_env_light[4] = { ENV_LIGHT_ALPHA, ENV_LIGHT_RGB, ENV_LIGHT_RGB, ENV_LIGHT_RGB };
 static int env_light_from_tint;   /* env_light_update took the scene's model tint this placement (cine_armour_mask_on) */
@@ -12957,7 +12957,7 @@ static float object_sphere(const model_t *m, const placement_t *pl, float c[3]) 
     shz_vec3_t d = shz_vec3_init(m->hi[0] - m->lo[0], m->hi[1] - m->lo[1], m->hi[2] - m->lo[2]);
     return 0.5f * shz_sqrtf(shz_vec3_dot(d, d)) * pl->scale;
 }
-/* hs rasterizer_model_ambient_reflection_tint (hs/hs.c:11343, :14765 -> rasterizer_xbox_models.c:543, read at :2155-2175; cutscene/cinematics.c:250 zeroes it at a cutscene's end): while any of its
+/* hs rasterizer_model_ambient_reflection_tint (hs/hs.c:11349, :14765 -> rasterizer_xbox_models.c:543, read at :2155-2175; cutscene/cinematics.c:250 zeroes it at a cutscene's end): while any of its
  * alpha / red / green / blue is above 0, a scene's model shaders take it as their reflection tint in place of each object's own sample (and the specular colour goes to 0). The op is
  * cinematic.c OP_MODEL_TINT, held in cinematic_frame()->model_tint (alpha, red, green, blue). Halo: DCE: the reflection part only; the port draws no per object specular term there. */
 static void env_light_update_own(const model_t *m, const placement_t *pl, const objlight_lighting_t *L) {
@@ -12986,7 +12986,7 @@ static void env_light_update(const model_t *m, const placement_t *pl, const objl
  * placement slot reused by another body, a teleport) takes the new sample whole, as OpenCE's rebuild does. NULL without a grid. */
 #define LIGHT_REQUERY 0.05f
 #define LIGHT_JUMP 2.0f
-/* OpenCE `artificially bright` (object flags bit 2, object_definitions.h _object_artificially_bright_bit; object_lights.c:2594-2596 sets
+/* OpenCE `artificially bright` (object flags bit 2, object_definitions.h _object_artificially_bright_bit; object_lights.c:2632-2634 sets
  * _distant_lighting_brighten_bit from it, :2376-2381 brighten_real_rgb_color :1676-1698: ambient +0.2, light 0 +0.3, light 1 +0.2, reflection tint +0.5). Every weapon tag
  * carries it (census of the ten maps, FEATURE_GAPS F60), and so do the equipment pickups (health pack, over shield, active camouflage, frag and plasma grenades), c10's blood_pool
  * and a10's chair pod (her word 2026-10-30); bipeds, vehicles and other scenery do not. The weapons are read from weapons.bin (no model blob flag, no rebake): the weapon palette's
@@ -13124,8 +13124,8 @@ static int dyn_cluster_visible(int cluster, void *user) {
     return cluster >= 0 && cluster < (int)counts[1] && cluster < 256 && visible[cluster];
 }
 
-/* The held energy sword's light (SH4DER-CORE's blade effect, docs/archive/graphics/SH4DER_DC.md (c)): OpenCE attaches ligh 'energy sword dynamic' to the weapon (objects.c:3295-3340
- * attachments_new -> object_lights.c:851 light_new): omni, radius 0.875, cyan (0, 1, 1), dynamic, no specular, constant (weapon A out = ready = 1). The port
+/* The held energy sword's light (SH4DER-CORE's blade effect, docs/archive/graphics/SH4DER_DC.md (c)): OpenCE attaches ligh 'energy sword dynamic' to the weapon (objects.c:3439-3484
+ * attachments_new -> object_lights.c:853 light_new): omni, radius 0.875, cyan (0, 1, 1), dynamic, no specular, constant (weapon A out = ready = 1). The port
  * exports no weapon light (export_dynamic_lights.py), so each sword held last frame (held_cards: captured while drawing, one frame behind) makes one here.
  * Her rulings 2026-10-26 (departures): it sits just above the grip, not at the marker 'flare' (0.30, 0, 0.0006), and breathes with the blade's pulse
  * (sh4der frame.light, 0.85..1.00). OBJECT LIGHTING LIGHTS and up: a frame light (dynlight_frame_push), so the holder, nearby objects and the walls in its
@@ -13569,7 +13569,7 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
  * between vertices; the coastlines are the mask's. Always drawn: no quality setting (the user's ruling 2026-10-20). */
 #define ARMOUR_BAKED_REFLECTION 0.5f   /* convert_bitmaps.py REFLECT_K: the strength of the reflection baked into the Chief colour map (= the lightmap default tint alpha) */
 /* The Chief armour mask pass: the armour shader's env record (min level FULL) names a grey mask entry (the multipurpose RED, bitmaps.pak data index 0xF0: convert_bitmaps SHEEN_MASKS), the model is
- * drawn in a baked scene: the per pixel mask pass at (the reflection tint alpha - 0.5), the rest being baked. The alpha is the scene's model tint (hs rasterizer_model_ambient_reflection_tint, F56) when the scene sets one (b40, c40, d20, d40: 1.0), else the object's own lighting sample (object_lights.c:2347-2353; a10 x20 0.95, x10 cryo 0.79, x30 0.99, a30 bridge the default 0.5 = nothing beyond the bake): OpenCE draws the reflection in every scene at the object's tint, and the baked half is the same from every camera, so without this pass the a10 / a30 scenes had no glint that moves with the camera (her b6 boot, FEATURE_GAPS F73). Costs 0.8-1.6 ms at the
+ * drawn in a baked scene: the per pixel mask pass at (the reflection tint alpha - 0.5), the rest being baked. The alpha is the scene's model tint (hs rasterizer_model_ambient_reflection_tint, F56) when the scene sets one (b40, c40, d20, d40: 1.0), else the object's own lighting sample (object_lights.c:2385-2391; a10 x20 0.95, x10 cryo 0.79, x30 0.99, a30 bridge the default 0.5 = nothing beyond the bake): OpenCE draws the reflection in every scene at the object's tint, and the baked half is the same from every camera, so without this pass the a10 / a30 scenes had no glint that moves with the camera (her b6 boot, FEATURE_GAPS F73). Costs 0.8-1.6 ms at the
  * Fidelity tier (measured on the High mesh, docs/archive/graphics/CHIEF_ARMOUR_GRAPHICS.md); nothing without the data. */
 static int cine_armour_mask_on(const model_t *m, int shader) {
     /* F85 (her ruling 2026-10-31): the Chief's glint is free, so no CHARACTER SHINE value, QUALITY preset, OBJECT DETAIL tier or DYNDIST step gates it: every Chief (gameplay, in-level scenes, the corpse, the cutscenes) takes it where
@@ -13728,7 +13728,7 @@ static void draw_shield_part(const model_t *m, const uint8_t *part, unsigned sha
 }
 
 /* One model glass part's reflection pass, after its tint and base passes (draw_regions; docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Glass"): OpenCE's additive cube
- * reflection (rasterizer_xbox_transparent_geometry.c:2958-3156). FULL (VEHICLE REFLECTIONS for a vehicle's glass, WALL REFLECTIONS for every other
+ * reflection (rasterizer_xbox_transparent_geometry.c:2964-3162). FULL (VEHICLE REFLECTIONS for a vehicle's glass, WALL REFLECTIONS for every other
  * object's): the baked sphere map (env_header); below FULL the chrome matcap tinted by the map's mean. Shares GLASS_VERTEX_BUDGET with the level's
  * glass; the TR list keeps FX_VERTEX_RESERVE. No pose cull here: the base pass just passed it. */
 static void draw_glass_part(const model_t *m, const uint8_t *part, const model_env_t *ev, int cull) {
@@ -13958,7 +13958,7 @@ static void draw_bump_part(const model_t *m, const uint8_t *part, unsigned shade
 }
 
 /* PERF (P1, tester b8 report 2026-10-28): Halo: DCE DEPARTURE. A lifepod is 4615 triangles / 6828 vertices of which 5123 are interior seen only through the small glass.
- * OpenCE draws every part (one geometry, models.c:1046-1051 picks no cheaper slot). Dreamcast constraint: measured model cost 1.7-1.8 us a vertex. Smallest adaptation: in
+ * OpenCE draws every part (one geometry, models.c:1059-1064 picks no cheaper slot). Dreamcast constraint: measured model cost 1.7-1.8 us a vertex. Smallest adaptation: in
  * gameplay the interior_* groups are left out while the camera is more than LIFEPOD_INTERIOR_WU from the pod; closer, in a cutscene (cinema_mode, cinematic_on) and in
  * the viewer everything draws. draw_hide_mask is the shader bits draw_regions skips. */
 #define LIFEPOD_INTERIOR_WU 5.0f
@@ -14230,7 +14230,7 @@ static void ws_proxy_walk(const model_t *m) {
 }
 
 /* WORLD SERIES (OBJECT SHADOWS value 11): this hero's posed far mesh into ws_hero[] (draw_ctx is its pose, so: in the opaque model pass, right after
- * shadow_hero_capture). The far mesh is OpenCE's shadow LOD (render_objects.c:642-655 draws the shadow pass at 0.3 x the LOD pixels); the light is the one the
+ * shadow_hero_capture). The far mesh is OpenCE's shadow LOD (render_objects.c:666-679 draws the shadow pass at 0.3 x the LOD pixels); the light is the one the
  * shadow ray uses (placement_lighting shadow_dir, shadow_prepare's sc.dir). Returns the slot, -1: no light, no room, nothing lit, or the mesh outgrew shadow_mesh.h's
  * limits (the hero keeps its limb prisms). */
 static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placement, uint8_t prio, float dist2) {
@@ -14283,7 +14283,7 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
 }
 
 /* A biped's idle: its graph's base animation at the placement's time, down the graph's tree, onto the model's nodes. */
-/* F-CINE-ANIM-BLEND (cutscene custom_animation's interpolate flag, units.c:4146 -> objects.c:1452 object_start_interpolation(unit, 6)): the cinematic actor of a placement
+/* F-CINE-ANIM-BLEND (cutscene custom_animation's interpolate flag, units.c:4184 -> objects.c:1490 object_start_interpolation(unit, 6)): the cinematic actor of a placement
  * (placement static_placement_count + i) inside its 6 tick blend gets a row, computed when it is posed (no table). kind 0: prev is a clip of the cinema set, 1: a clip of the model's
  * own graph (the default stance idle, mapped onto the cinema nodes by rig->map); w6 = k + 1 of 6 (0: no blend). */
 typedef struct { int16_t prev; uint8_t kind, w6; float prev_t; } cine_blend_t;
@@ -14297,7 +14297,7 @@ static const cine_blend_t *cine_blend_of(const placement_t *pl) {   /* the blend
     if (!frame || i >= frame->actor_count || i >= CINEMATIC_MAX_ACTORS) return NULL;
     const cinematic_actor_t *a = &frame->actors[i];
     if (!a->blend_on) return NULL;
-    const int k = (int)((frame->elapsed * 30.0f - (float)a->blend_tick) + 0.001f);   /* ticks since the event: the weight (k + 1) / 6 (objects.c:3843, 2623-2640) */
+    const int k = (int)((frame->elapsed * 30.0f - (float)a->blend_tick) + 0.001f);   /* ticks since the event: the weight (k + 1) / 6 (objects.c:3990, 2623-2640) */
     if (k < 0 || k >= 5) return NULL;
     const model_t *m = &models[pl->model];
     row.w6 = 0;
@@ -14315,7 +14315,7 @@ static const cine_blend_t *cine_blend_of(const placement_t *pl) {   /* the blend
     return row.w6 ? &row : NULL;
 }
 static void pose_placement_e(const model_t *m, const animator_t *a, int cinema_anim, float mouth_aperture, int emotion1, anim_mat_t skin[]);
-/* emotion1: hs unit_set_emotion's index + 1 (0 none): the stand seat's emotions overlay at that frame, BEFORE the mouth aperture (units.c:11390-11450: emotion first, then the mouth) */
+/* emotion1: hs unit_set_emotion's index + 1 (0 none): the stand seat's emotions overlay at that frame, BEFORE the mouth aperture (units.c:11437-11497: emotion first, then the mouth) */
 #define pose_placement(m, a, c, mouth, skin) pose_placement_e(m, a, c, mouth, 0, skin)
 static void pose_placement_e(const model_t *m, const animator_t *a, int cinema_anim, float mouth_aperture, int emotion1, anim_mat_t skin[]) {
     pose_placement_b(m, a, cinema_anim, mouth_aperture, emotion1, NULL, skin);
@@ -14327,7 +14327,7 @@ static void pose_placement_b(const model_t *m, const animator_t *a, int cinema_a
     const rig_t *rig = cinema_anim ? m->cinema_rig : m->rig;
     anim_mat_identity(&root);
     anim_orient_base(set, a->anim, a->t, o);
-    if (emotion1 > 0 && m->emotion_anim >= 0 && emotion1 - 1 < anim_frame_count(&m->graph->set, m->emotion_anim)) {   // units.c:11413-11421: only a frame the clip has
+    if (emotion1 > 0 && m->emotion_anim >= 0 && emotion1 - 1 < anim_frame_count(&m->graph->set, m->emotion_anim)) {   // units.c:11460-11468: only a frame the clip has
         if (cinema_anim)
             anim_orient_overlay_mapped(&m->graph->set, m->emotion_anim, emotion1 - 1, 1.0f, m->rig->map, m->nodes, o);
         else
@@ -14339,7 +14339,7 @@ static void pose_placement_b(const model_t *m, const animator_t *a, int cinema_a
         else
             anim_orient_overlay(&m->graph->set, m->mouth_anim, 0, mouth_aperture, o);
     }
-    if (bl && bl->w6 && cinema_anim && set->node_count <= ANIM_MAX_NODES) {   /* the interpolate flag: the frozen pose of the replaced clip, weight (k + 1) / 6 for the new one (objects.c:2623-2640) */
+    if (bl && bl->w6 && cinema_anim && set->node_count <= ANIM_MAX_NODES) {   /* the interpolate flag: the frozen pose of the replaced clip, weight (k + 1) / 6 for the new one (objects.c:2767-2784) */
         anim_orient_t from[ANIM_MAX_NODES];
         int ok = 0;
         if (bl->kind == 0) { anim_orient_base(set, bl->prev, bl->prev_t, from); ok = 1; }
@@ -14357,9 +14357,9 @@ static void pose_placement_b(const model_t *m, const animator_t *a, int cinema_a
 }
 
 /* A biped's layered pose (M4), the order of OpenCE units.c:unit_preprocess_node_orientations (11327): the base clip, the fire overlay
- * (an actor's weapon overlay, actor_fire; -1: none; CONFIRMED apply site units.c:11358, docs/archive/feature/WEAPON_AUDIT.md M4), the soft ping overlay at full weight
+ * (an actor's weapon overlay, actor_fire; -1: none; CONFIRMED apply site units.c:11405, docs/archive/feature/WEAPON_AUDIT.md M4), the soft ping overlay at full weight
  * (overlay_animation_apply, models/model_animations.c:1101, 11368-11376), then the blend against the pose the last state change left
- * (objects.c:2623-2640 interpolate_node_orientations, weight (index + 1) / count; DC: the from pose is recomputed from the frozen
+ * (objects.c:2767-2784 interpolate_node_orientations, weight (index + 1) / count; DC: the from pose is recomputed from the frozen
  * prev clip and time, not snapshotted, so a retrigger inside a running blend blends from the older pose: a labelled approximation).
  * The weight is 1 (no blend) when blend_weight >= 1 or prev_anim < 0. */
 typedef struct {
@@ -14414,7 +14414,7 @@ static void pose_layers(const model_t *m, const pose_layers_t *l, anim_mat_t ski
     anim_orient_base(set, l->base_anim, l->base_t, o);
     if (l->fire_anim >= 0) anim_orient_overlay(set, l->fire_anim, l->fire_frame, 1.0f, o);
     if (l->overlay_anim >= 0) anim_orient_overlay(set, l->overlay_anim, l->overlay_frame, 1.0f, o);
-    if (l->aim_on) anim_orient_overlay_grid(set, l->aim_clip, l->aim_frame, l->aim_yaw_fraction, l->aim_pitch_fraction, o);   /* units.c:11481-11556 aiming_screen_apply, after the ping (:11368) */
+    if (l->aim_on) anim_orient_overlay_grid(set, l->aim_clip, l->aim_frame, l->aim_yaw_fraction, l->aim_pitch_fraction, o);   /* units.c:11528-11603 aiming_screen_apply, after the ping (:11368) */
     if (l->prev_anim >= 0 && l->blend_weight < 1.0f) {
         anim_orient_base(set, l->prev_anim, l->prev_t, from);
         anim_orient_blend(from, o, set->node_count, l->blend_weight);
@@ -14423,7 +14423,7 @@ static void pose_layers(const model_t *m, const pose_layers_t *l, anim_mat_t ski
     rig_skin(m->rig, world, skin);
 }
 
-/* The gameplay animator of a live actor: the blend is (index + 1) / count while count is non-zero (objects.c:3843 index++ per tick,
+/* The gameplay animator of a live actor: the blend is (index + 1) / count while count is non-zero (objects.c:3990 index++ per tick,
  * then the animation is cleared at index >= count). The overlay frame is a whole tick (one frame per 30 Hz tick, no time scaling). */
 /* The aiming vector of an actor (world, not normalised): toward its target's chest when it has one (the player: target -1; an actor slot), else straight ahead of its facing. OpenCE's
  * unit.aiming_vector is the unit's own aim: at its target while it fights, along its facing otherwise (units.c unit_set_aiming_vectors). The eye is the standing 0.8 of its height, 0.55
@@ -14451,7 +14451,7 @@ static void actor_aim_layer(const model_t *m, const gameplay_actor_t *a, pose_la
 }
 
 static void pose_actor(const model_t *m, const gameplay_animator_t *an, const actor_fire_t *fire, const gameplay_actor_t *actor, anim_mat_t skin[]) {
-    int fire_anim = fire && fire->active ? fire->clip : -1;   /* the weapon overlay: after the base clip, before the soft ping (units.c:11358) */
+    int fire_anim = fire && fire->active ? fire->clip : -1;   /* the weapon overlay: after the base clip, before the soft ping (units.c:11405) */
     pose_layers_t l = { an->base.anim, an->base.t, fire_anim, fire_anim >= 0 ? fire->frame : 0, an->overlay.anim, (int)an->overlay.t,
                         an->blend.prev_anim, an->blend.prev_t, 1.0f, .aim_on = 0 };
     if (an->blend.count) l.blend_weight = (float)(an->blend.index + 1u) / (float)an->blend.count;
@@ -14468,7 +14468,7 @@ static void pose_aim_placement(const model_t *m, const placement_t *pl, anim_mat
 }
 
 /* ---- 9c P2: the AI riders' seat clips and seat weapons (docs/archive/feature/VEHICLES.md "Riders' seats and weapons") ----
- * OpenCE: units.c:3075-3127 unit_enter_seat (the seat's enter clip, animations[7], then the seat's weapon class: unit_set_or_test_seat_and_weapon_label with the held weapon's
+ * OpenCE: units.c:3087-3139 unit_enter_seat (the seat's enter clip, animations[7], then the seat's weapon class: unit_set_or_test_seat_and_weapon_label with the held weapon's
  * label, else the first class, and unit_weapon_next_index readies only a weapon the seat can use), :4855 unit_try_and_exit_seat (the exit clip, animations[8], then
  * unit_exit_seat_end), :8151 unit_set_or_test_seat_and_weapon_label, :2390 unit_can_use_weapon, :10051 / :10785 / :11539 the idle state's aiming screen and its bounds,
  * :7543 unit_clip_to_aiming_bounds; ai/actors.c:984 actor_get_weapon (the unit's own weapon unless it is the gunner), :1631 vehicle_passenger.
@@ -14580,7 +14580,7 @@ static const vehicle_rider_row_t *actor_seat_row(const gameplay_actor_t *a, int 
     if (seat_out) *seat_out = seat;
     return vehicle_rider_row(rider_model_of(a), v->type, (unsigned)seat);
 }
-/* The seat marker frame in the world (OpenCE units.c:3099 unit_enter_seat -> object_attach_to_marker; objects.c:2502: the child's frame is the parent's POSED node matrix
+/* The seat marker frame in the world (OpenCE units.c:3111 unit_enter_seat -> object_attach_to_marker; objects.c:2646: the child's frame is the parent's POSED node matrix
  * times the marker): on a posable vehicle the vehicle's pose (vehicle_pose_with_aim: the turret's aiming screen, steering, suspension) skins the marker's node, as the
  * player's seat does (sync_vehicle_placements); else the vehicle's model matrix times the marker at rest. The a30 gunner sat at the turret's rest pose and never turned
  * with it (her report 2026-10-27). The seats' frames are cached per vehicle per rendered frame (seat_pose_frame) in SEAT_POSE_SLOTS slots, only the seat nodes kept
@@ -14643,7 +14643,7 @@ static void seat_world_point(const anim_mat_t *w, const float p[3], float out[3]
     const shz_vec3_t q = shz_mat3x3_transform_vec3((const shz_mat3x3_t *)w->elem, shz_vec3_deref(p));
     out[0] = q.x + w->elem[9]; out[1] = q.y + w->elem[10]; out[2] = q.z + w->elem[11];
 }
-/* The actor's weapon is put away in a seat that cannot use it (units.c:3105-3127: no usable weapon is readied); the seat's class idle is the armed one when it can. */
+/* The actor's weapon is put away in a seat that cannot use it (units.c:3117-3139: no usable weapon is readied); the seat's class idle is the armed one when it can. */
 static int actor_seat_armed(const gameplay_actor_t *a, const vehicle_rider_row_t *r) { return r && a->weapon < WPN_TYPES && (r->weapons >> a->weapon & 1u); }
 static int actor_seat_idle(const gameplay_actor_t *a, const vehicle_rider_row_t *r) { return actor_seat_armed(a, r) && r->armed_idle >= 0 ? r->armed_idle : r->idle; }
 
@@ -14712,7 +14712,7 @@ static int seat_fire_frame(int vi, int seat, const vehicle_rider_row_t *r, gamep
     return 1;
 }
 /* gameplay_gunner_ops_t.passenger (gameplay.c attack): a seated unit that guns nothing fires its own weapon from its seat when the seat can use it, not while a seat transition
- * runs (unit_animation_busy sets _weapon_control_user_busy_bit, units.c:5998), and not the AI driver of a vehicle it flies (actors.c:1631: no passenger). The muzzle is the seat
+ * runs (unit_animation_busy sets _weapon_control_user_busy_bit, units.c:6034), and not the AI driver of a vehicle it flies (actors.c:1631: no passenger). The muzzle is the seat
  * pose's weapon hand (no hand marker: 0.5 wu over the seat marker, HYPOTHESIS); the frame is the seat marker's (object_get_orientation of the attached unit). */
 static int vg_passenger(void *user, int slot, gameplay_seat_fire_t *out) {
     (void)user;
@@ -14766,11 +14766,11 @@ static int player_seat_switch(void) {
 /* ---- J0 / J1 / H1: the actors' collision meshes (src/body_mesh.h, bodymesh.bin from tools/assets/body_mesh.py; docs/archive/feature/ENEMY_BEHAVIOUR.md) ----
  * gameplay.c picks the actor with its capsule and asks here which collision material the shot strikes: this poses that actor as it is drawn
  * (pose_actor, placement_matrix) and runs body_mesh_ray over the region permutations the renderer shows, the shield-swap region on its
- * `~shield_off` permutation while the shield is down (damage.c:2643-2671). OpenCE collision_model_test_vector does the same on the real model. */
+ * `~shield_off` permutation while the shield is down (damage.c:2659-2687). OpenCE collision_model_test_vector does the same on the real model. */
 static body_mesh_set_t body_meshes;   /* a view into body_meshes_data (declared at the top: the BSP load reads it) */
 
 /* The shield swap of the placement build_ctx draws next (above): a live actor whose shield is depleted (shield 0 of a positive maximum: the
- * port's shield_depleted state, cleared by the recharge's first tick as damage.c:2093-2103 clears the bit), its weapons.bin body's region rows;
+ * port's shield_depleted state, cleared by the recharge's first tick as damage.c:2109-2119 clears the bit), its weapons.bin body's region rows;
  * a body (corpse_pool) always (object_deplete_body depletes the shield of every dead unit), the first body of its render model. */
 static void shield_swap_prepare_shield(const model_t *m, const placement_t *pl) {
     shield_swap.m = NULL;
@@ -14896,11 +14896,11 @@ static int body_test_slot(void *user, int slot, unsigned body, const float origi
     return body_mesh_ray(&b, perm, body_node_matrix, &p, origin, dir, length, NULL);
 }
 
-/* A body (corpse_pool slot): the death clip at its pose time, held at frame_count - 2 like the dying biped (units.c:10351-10391:
- * result 2 at the last frame, --frame_index; the pose is built from the counter, objects.c:2529), blended 3 ticks from the pose the
+/* A body (corpse_pool slot): the death clip at its pose time, held at frame_count - 2 like the dying biped (units.c:10398-10438:
+ * result 2 at the last frame, --frame_index; the pose is built from the counter, objects.c:2673), blended 3 ticks from the pose the
  * actor was in when it died. */
-#define DEATH_BLEND_TICKS 3   /* units.c:6804 object_start_interpolation(unit, 3) for a ping / kill */
-#define STATE_BLEND_TICKS 6   /* units.c:10027-10050 unit_animation_compute_interpolation_frame_count: an ordinary state change (idle <-> move, a
+#define DEATH_BLEND_TICKS 3   /* units.c:6840 object_start_interpolation(unit, 3) for a ping / kill */
+#define STATE_BLEND_TICKS 6   /* units.c:10074-10097 unit_animation_compute_interpolation_frame_count: an ordinary state change (idle <-> move, a
                                * hard ping's return to its desired state, the dying state set from the seat's landing-dead clip) */
 static float corpse_hold_time(const model_t *m, const corpse_t *c, uint32_t tick) {
     float t = corpse_pose_time(c, tick);
@@ -15030,7 +15030,7 @@ static void confetti_draw(void) {
 #define CORPSE_PRESSURE_FREE 3
 #define CORPSE_PRESSURE_FADING 4
 static int corpse_never_fades(const corpse_t *c) {
-    if (c->is_player || c->placed)   /* the scenario's placed-dead bodies are _object_cannot_be_garbage (units.c:4786): they stay (budget: docs/archive/campaign/CAMPAIGN_RUNTIME.md) */
+    if (c->is_player || c->placed)   /* the scenario's placed-dead bodies are _object_cannot_be_garbage (units.c:4824): they stay (budget: docs/archive/campaign/CAMPAIGN_RUNTIME.md) */
         return 1;
     const char *name = asset_tag_name(c->model_tag);
     for (unsigned h = 0; name && h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
@@ -15235,7 +15235,7 @@ static float placement_veil(const placement_t *pl) {
     const int s = pl->actor >= 0 && pl->actor < GP_MAX_ACTORS ? pl->actor : pl->corpse ? GP_MAX_ACTORS + pl->corpse - 1 : -1;
     float a = veil_on && s >= 0 && s < VEIL_SLOTS && veil[s].valid ? veil[s].alpha : 1.0f;
     /* A dead actor that is still an actor placement is one with no death clip (a model with no DCDA row: the idle pose rolled 90 degrees, sync_actor_models).
-     * OpenCE deletes a dead unit with no fade (objects.c object_delete, game_engine.c:3670); the dying-corpse fade is the user's departure (rulings
+     * OpenCE deletes a dead unit with no fade (objects.c object_delete, game_engine.c:3771); the dying-corpse fade is the user's departure (rulings
      * 2026-10-19, 2026-10-27, corpse_fade_alpha), so this body leaves the same way: it fades over its dying time instead of vanishing when the slot is released. */
     if (pl->actor >= 0 && pl->actor < GP_MAX_ACTORS) {
         const gameplay_actor_t *d = &gameplay.actors[pl->actor];
@@ -15289,7 +15289,7 @@ static float object_reach(void) {
  * they never pull it under that (a DYNAMIC rise above the start still adds). The far clip fog: map_far >= 90 (export_map_info.py), so at a fixed DRAW
  * DISTANCE step the reach (30 wu x scale) ends before the clip fog starts (0.6 x clip >= 54 wu x scale); under DYNAMIC at its 30% floor the clip can be
  * 27 wu, its fog opaque from 24.3 wu (ATMOFOG_CLIP_OPAQUE), so there pickups past ~16 wu thin and those 24-27 wu out are fogged away. Halo: DCE DEPARTURE: OpenCE has no object reach at all (render_objects.c find_rendered_objects /
- * render_object_list: PVS + frustum only; models.c:991 render_model's detail_cutoff_pixels[0]); SH4 vertex cost (docs/archive/graphics/CULLING.md "Pickups"). */
+ * render_object_list: PVS + frustum only; models.c:999 render_model's detail_cutoff_pixels[0]); SH4 vertex cost (docs/archive/graphics/CULLING.md "Pickups"). */
 #define PICKUP_REACH_SCALE 2.0f
 #define PICKUP_REACH_CAP 50.0f
 static float pickup_far_static = MODEL_FAR_BASE;   /* video_apply_options: model_far at the menu's DRAW DISTANCE, before DYNAMIC */
@@ -15316,8 +15316,8 @@ static float reach_fade(float reach, float dist2) {
     return a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
 }
 
-/* XFAR, the far-far props (her decisions 2026-10-27, docs/PERF_NOTES.md; Halo: DCE DEPARTURE on looks only: OpenCE draws the whole mesh at any size, models.c:991 /
- * :1046-1051, render_objects.c:454-469). Past OBJECT DISTANCE a far scenery placement (far_scenery: trees, rocks; never FIREFIGHT, cutscenes, devices or doors) whose
+/* XFAR, the far-far props (her decisions 2026-10-27, docs/PERF_NOTES.md; Halo: DCE DEPARTURE on looks only: OpenCE draws the whole mesh at any size, models.c:999 /
+ * :1046-1051, render_objects.c:456-471). Past OBJECT DISTANCE a far scenery placement (far_scenery: trees, rocks; never FIREFIGHT, cutscenes, devices or doors) whose
  * model has a far-far form keeps being drawn out to XFAR_WU (min the far clip): a light prop (a size 0 models_x.pak row: xfar_self) its own mesh (object_reach_rule
  * gives it XFAR_WU), her low-poly rock (models_x.pak, a whole DCMD of 5 permutations) or the tree's cross-4
  * card (cross_quads.pak, two textured quads, 128x128 atlas: front | side). The far-far fades in as the real mesh fades out (85-100 % of the reach); it fades over the last REACH_FADE of XFAR_WU. No pose, shadow, matcap, env or fairy capture; nearest-first order puts it last for the
@@ -15402,7 +15402,7 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
         if (pl->actor >= GP_MAX_ACTORS || pl->cull || pl->corpse) return 0.0f;
 #if DCE_MULTIPLAYER
         /* MULTIPLAYER (F15, her b3 item 8): every actor of a match is a player (the bots; mp_maps carry no AI rows), friend or foe, and OpenCE culls none by
-         * range (render_objects.c find_rendered_objects: PVS + frustum; models.c:991 render_model detail_cutoff_pixels[0] only). The far clip, no fade, so a
+         * range (render_objects.c find_rendered_objects: PVS + frustum; models.c:999 render_model detail_cutoff_pixels[0] only). The far clip, no fade, so a
          * team mate is no longer cut at OBJECT DISTANCE; the size switch stays the Halo LOD's pixels (model_tier_far) and the list budget still drops the farthest. */
         if (mp_mode) return far_gameplay;
 #endif
@@ -15459,7 +15459,7 @@ static float placement_reach(const model_t *m, const placement_t *pl, int transl
 }
 
 /* ---- closed doors stop the portal flood (portal_door.h; docs/archive/graphics/CULLING.md "Closed doors") ----
- * Dreamcast DEPARTURE. OpenCE structure_visibility_traverse_cluster (structure_visibility.c:1745-1820) floods through every camera facing portal; a closed
+ * Dreamcast DEPARTURE. OpenCE structure_visibility_traverse_cluster (structure_visibility.c:1747-1822) floods through every camera facing portal; a closed
  * door is just an opaque object the depth buffer resolves, and structure_visibility.c takes no door, machine or occluder input. The SH4 transforms every
  * vertex of the rooms behind it first (the a10a start spends about half its BSP vertices on four closed doors' rooms). Smallest adaptation: skip the
  * portal while a covering machine is shut and was drawn whole last frame, and keep what the camera sees directly next to the door (the leak rule: chunks
@@ -15608,7 +15608,7 @@ static const motion_card_t *placement_motion(const model_t *m, const placement_t
 }
 
 static uint32_t frame_card_missing;
-/* The weapon model's `primary trigger` marker in the weapon's frame (weapons.c:2395 trigger_create_projectiles starts the shot there), looked up once; NULL: the model has none. */
+/* The weapon model's `primary trigger` marker in the weapon's frame (weapons.c:2452 trigger_create_projectiles starts the shot there), looked up once; NULL: the model has none. */
 static const anim_mat_t *weapon_muzzle_local(model_t *wm) {
     if (!wm->trig_state) {
         unsigned node;
@@ -15623,7 +15623,7 @@ static const anim_mat_t *weapon_muzzle_local(model_t *wm) {
     return wm->trig_state == 1 ? &wm->trig_local : NULL;
 }
 
-/* Where an armed body's shots start this tick (held_muzzle.h): a posed hand gives the weapon's `primary trigger` marker (weapons.c:2395), or, a weapon model without
+/* Where an armed body's shots start this tick (held_muzzle.h): a posed hand gives the weapon's `primary trigger` marker (weapons.c:2452), or, a weapon model without
  * it, a point HELD_MUZZLE_PAST_HAND along the weapon past the hand. A bind-pose hand (a card, a far body: arms down at the hip) gives nothing, so gameplay fires from
  * the ready-hands point instead. Enemies keep the old rule (her ruling 2026-10-27: their shots start right): the marker on any hand, nothing without it. */
 static void held_muzzle_capture(model_t *wm, const anim_mat_t *weapon_world, int posed, int actor, unsigned weapon_kind) {
@@ -15651,7 +15651,7 @@ static void held_diag_frame(void) {
     held_armed = held_captured = held_no_hand = held_no_model = held_bots = 0;
 }
 
-/* The hand marker of a body no spawn variant resolved it on (hold_weapon does that for the actors of a BSP): the OUTPOST / FIREFIGHT bots wear the Chief's rig. OpenCE objects.c:3969
+/* The hand marker of a body no spawn variant resolved it on (hold_weapon does that for the actors of a BSP): the OUTPOST / FIREFIGHT bots wear the Chief's rig. OpenCE objects.c:4126
  * object_attach_to_marker with the weapon class's hand marker name; the Chief's class is `right hand` as the marines'. Looked up once; 0: the model has none (the weapon is not drawn). */
 static int model_hand_lazy(model_t *m, const char *name) {
     if (!m->hand_ok && !m->hand_tried) {
@@ -15669,7 +15669,7 @@ static int model_hand_lazy(model_t *m, const char *name) {
             /* Halo: DCE DEPARTURE / Dreamcast port fallback (her boot 2026-10-26: "if there is no socket for the weapon, make one in the hand"): a body on the Chief's rig whose mesh carries no
              * such marker borrows the cyborg's own marker, its node and local matrix, posed by this body's bind. Valid because tools/assets/outpost_bodies.py copies the cyborg's node table and
              * marker records into the OUTPOST bodies (the same node table bytes are checked here, nodes x 44), so in practice it fires only for a body that lost the marker. OpenCE attaches the
-             * weapon at the class hand marker (units.c:7639 unit_ready_desired_weapon, objects.c:3969 object_attach_to_marker); no invented offset. */
+             * weapon at the class hand marker (units.c:7675 unit_ready_desired_weapon, objects.c:4126 object_attach_to_marker); no invented offset. */
             model_node_bind(m, node, &bind);
             anim_mat_mul(&bind, &marker, &m->hand_local);
             m->hand_node = (uint8_t)node;
@@ -15682,14 +15682,14 @@ static int model_hand_lazy(model_t *m, const char *name) {
 }
 
 /* The weapon an armed actor holds, at its hand: world = place * skin[hand] * bind[hand] * marker (bind pose when not posed).
- * The weapon origin is the grip (grip marker "" in every a10 weapon class, objects.c:3969). */
+ * The weapon origin is the grip (grip marker "" in every a10 weapon class, objects.c:4126). */
 static void capture_held(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
     const gameplay_actor_t *a = &gameplay.actors[pl->actor];
     int w = actor_held_model(a);   /* a kind's model, or the variant's held_model (a weapon that is no kind: the energy sword) */
     if (w == -2 || a->state == GP_DEAD || held_count >= GP_MAX_ACTORS) return;
     held_armed++;
-    if (!m->hand_ok && !(mp_mode && model_hand_lazy((model_t *)m, "right hand"))) { held_no_hand++; return; }   /* F15.h: a match bot's variant names no hand: the cyborg class's (objects.c:3969) */
-    if (a->ai_flags & GP_AI_SEATED) {   /* 9c P2: a seat that cannot use the weapon has it put away (units.c:3105-3127); a graph with no row for the seat keeps it in hand */
+    if (!m->hand_ok && !(mp_mode && model_hand_lazy((model_t *)m, "right hand"))) { held_no_hand++; return; }   /* F15.h: a match bot's variant names no hand: the cyborg class's (objects.c:4126) */
+    if (a->ai_flags & GP_AI_SEATED) {   /* 9c P2: a seat that cannot use the weapon has it put away (units.c:3117-3139); a graph with no row for the seat keeps it in hand */
         const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
         if (r && !actor_seat_armed(a, r)) return;
     }
@@ -15711,8 +15711,8 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
 }
 
 /* FIREFIGHT / OUTPOST third person only: the player's body holds the weapon he carries (weapon.kind) at its hand as capture_held composes it, the same card or mesh as an actor's
- * (draw_held_cards; FIREFIGHT / OUTPOST: always the mesh). OpenCE units.c:7639 / objects.c:3969: the weapon at the class hand marker
- * (model_hand_lazy: an OUTPOST body without it borrows the Chief rig's). 9c_hog_passenger_fire: seated, only the weapon his seat lets him fire (units.c:3105-3127: a seat that cannot use
+ * (draw_held_cards; FIREFIGHT / OUTPOST: always the mesh). OpenCE units.c:7675 / objects.c:4126: the weapon at the class hand marker
+ * (model_hand_lazy: an OUTPOST body without it borrows the Chief rig's). 9c_hog_passenger_fire: seated, only the weapon his seat lets him fire (units.c:3117-3139: a seat that cannot use
  * it has it put away); the campaign's seated Chief keeps the seat idle with the weapon away, as before (chase camera, reticle only). */
 static float player_tp_muzzle[3];
 static uint32_t player_tp_muzzle_tick;
@@ -15742,7 +15742,7 @@ static void capture_player_held(model_t *m, const placement_t *pl, const anim_ma
 }
 
 /* Held weapons piece a, OUTPOST / FIREFIGHT bots (Halo: DCE DEPARTURE, OpenCE has no bots): the bot's body is the Chief's rig (firefight_bot_bodies, placement_t.bot), its logic actor carries the weapon.
- * OpenCE gives every armed unit its weapon at the class hand marker (units.c:7639 unit_ready_desired_weapon -> objects.c:3969 object_attach_to_marker); the bots drew none ("the third person Chief
+ * OpenCE gives every armed unit its weapon at the class hand marker (units.c:7675 unit_ready_desired_weapon -> objects.c:4126 object_attach_to_marker); the bots drew none ("the third person Chief
  * has none either"). Same composition as capture_held (place * skin[hand] * bind[hand] * marker), the same card or mesh (draw_held_cards; FIREFIGHT / OUTPOST: always the mesh), the muzzle to the bot's
  * logic actor so its shots start there (held_muzzle.h). A downed or dead bot holds nothing, a seated one is drawn by sync_vehicle_placements. */
 static void capture_bot_held(model_t *m, const placement_t *pl, const anim_mat_t *skin) {
@@ -15833,7 +15833,7 @@ static int character_floor(const model_t *m, const placement_t *pl) {
     return m->character && !m->hero && !pl->vehicle && m->tier.far_pixels > 0.0f;
 }
 
-/* OBJECT DETAIL BALANCED's near set (balanced_near.h, her request 2026-10-27; Dreamcast departure from OpenCE models.c:1046-1051 render_model's
+/* OBJECT DETAIL BALANCED's near set (balanced_near.h, her request 2026-10-27; Dreamcast departure from OpenCE models.c:1059-1064 render_model's
  * detail_cutoff_pixels slot pick, SH4 vertex cost): in gameplay only the aimed hostile and the 2 nearest hostile characters draw their near geometry,
  * the others their far one (Halo's super low). Not the player, allies, bots, heroes, Cortana, vehicles, props; not in a cinematic or the gallery. A
  * model whose far geometry is not lighter (the hunter: model_far_lighter) is never asked and takes no place in the set. The opaque pass's first loop
@@ -15887,7 +15887,7 @@ static void balanced_near_frame(void) {
     memset(bal_eligible, 0, sizeof(bal_eligible));
 }
 /* FRAME FAR (her ruling 2026-10-28, "that's OpenCE, this is a Dreamcast"): Halo: DCE DEPARTURE. OpenCE picks a character's geometry by its size on
- * screen (models.c:1046-1051, lod_far) and that pick stays the base: FRAME FAR only turns a character it draws NEAR into its far geometry while the
+ * screen (models.c:1059-1064, lod_far) and that pick stays the base: FRAME FAR only turns a character it draws NEAR into its far geometry while the
  * frame's own work runs over budget, ONE character a step, the furthest first, and gives one back (the nearest first) only when the headroom covers that
  * character's own cost (framefar.h: the rule, its constraint, adaptation and remaining difference; perf-T 2026-10-29 replaced the wall-time rule that
  * re-ranked every frame and popped characters on a50). Non-hero characters, enemies and allies; never the heroes (Chief, Cortana, HERO_MODELS), riders,
@@ -16268,7 +16268,7 @@ static void cine_watch_row(const model_t *m, uint32_t k, int which, const char *
 #if SERIAL_VERBOSE
 /* CINE CHIEF (PARITYTEST / SERIAL_VERBOSE images only, compiled out of every other image; tracker F-CINE-CHIEF-STAR): one row per CHANGE of the baked scene Chief's movie_star, near tier,
  * draw mode, representation, lod, clip blend (start and end, never each of its 5 ticks), parent (objects_attach / detach) or attached children (a helmet in his hand), never a row a frame
- * (serial 115200 baud). A cinematic OP_CREATE on a live object reuses its slot and zeroes the movie star (cinematic.c OP_CREATE; OpenCE render_objects.c:454 reads the bit per object), so a
+ * (serial 115200 baud). A cinematic OP_CREATE on a live object reuses its slot and zeroes the movie star (cinematic.c OP_CREATE; OpenCE render_objects.c:456 reads the bit per object), so a
  * c40 / d40 object_create_anew chief shows here as star 1 -> 0 and the tier / mode that follows. tick = scene clock * 30; kid = the model tag of the last actor parented to him. */
 #define CINE_ROW_MAX CINEMATIC_MAX_ACTORS   /* every cutscene actor slot: a Chief in a higher slot would print nothing, a false clean */
 static int32_t cine_row_tick;
@@ -16373,8 +16373,8 @@ static void draw_models(int translucent) {
              * narrowing (skip only when it reaches the gated portal's clusters) was reverted: a leaked prop whose reach missed those clusters got the
              * cluster test and POPPED when the door flipped. Pop-free over a little over-draw behind a closed door. */
             /* A cutscene clip actor (a row past static_placement_count, cinematic_models) moves every frame and has no reach (cluster -1): frustum only.
-             * The static rows of a cutscene BSP keep their load reach and take the gameplay cluster and portal tests: OpenCE render_objects.c:423
-             * find_rendered_objects -> structure_visibility.c:723 has no cutscene exception. The a10b bridge facing rear drew 85 objects / 30k
+             * The static rows of a cutscene BSP keep their load reach and take the gameplay cluster and portal tests: OpenCE render_objects.c:425
+             * find_rendered_objects -> structure_visibility.c:725 has no cutscene exception. The a10b bridge facing rear drew 85 objects / 30k
              * triangles of the rooms behind (blast doors, doors, racked rifles) instead of 14 / 2.3k. Outside every cluster a static row still draws. */
             const int cine_actor = cinema_mode && k >= static_placement_count;
             /* outside every cluster: OUTPOST / FIREFIGHT's props, pickups and parked vehicles keep their reach (ff_lowest_tier: a prop whose origin sits just outside a BSP arena's leaves was cut at 20 wu, no fade) */
@@ -16410,7 +16410,7 @@ static void draw_models(int translucent) {
          * the value travels in impostors.pak, so only models with a card know it. Zero for most a10 models. */
         if (!pl->cinema_anim && !shooter && m->card && m->card->cutoff0 > 0.0f && focal * 2.0f * rad < m->card->cutoff0 * (z > 0.1f ? z : 0.1f))
             continue;   /* a shooter is never too small to draw */
-        if (pl->corpse) corpse_mark_visible(&corpse_pool, pl->corpse - 1, corpse_frame);   /* it passed the range, cluster and frustum culls: "seen" (objects.c:4208 object_visible_to_any_player) */
+        if (pl->corpse) corpse_mark_visible(&corpse_pool, pl->corpse - 1, corpse_frame);   /* it passed the range, cluster and frustum culls: "seen" (objects.c:4365 object_visible_to_any_player) */
         placement_order[n].d = dist2;
         placement_order[n++].i = (uint16_t)k;
         if (!translucent) balanced_note(m, pl, dist2);   /* OBJECT DETAIL BALANCED's near set: the hostiles that passed the culls */
@@ -16514,9 +16514,9 @@ static void draw_models(int translucent) {
         /* Cinematics keep meshes and use cards only where an actor asks for one (REPRESENTATION 2).
          * Gameplay retains its normal distance and vertex-budget LOD policy. */
         float size = m->radius * pl->scale * focal;
-        /* A model with Halo LOD tiers (the Chief, the vehicles; model_tier.h): OpenCE models.c:1046-1051 render_model draws the next lower
+        /* A model with Halo LOD tiers (the Chief, the vehicles; model_tier.h): OpenCE models.c:1059-1064 render_model draws the next lower
          * geometry (the far mesh, super low) once the projected diameter drops below the near slot's detail_cutoff_pixels; render_cameras.c:340-354
-         * measures it at the view depth, render_objects.c:454-469 gives a cinematic movie star REAL_MAX. The far mesh is forced rather than a card
+         * measures it at the view depth, render_objects.c:456-471 gives a cinematic movie star REAL_MAX. The far mesh is forced rather than a card
          * or a drop. A gameplay vehicle keeps vehicle_lod, the same cutoff with its occupied / pressure rules. */
         const float lod_depth = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                              shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
@@ -16530,7 +16530,7 @@ static void draw_models(int translucent) {
                                                               : model_tier_far(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high));
         if (floor_far_state && !translucent) *floor_far_state = (uint8_t)lod_far;
         /* The near floor of a non-hero character (user rulings 2026-10-22: "never show that up close"; docs/PERF_NOTES.md "Character near floor"):
-         * its far head (convert_models.py CHARACTER_FLOOR) is OpenCE's own switch to super low, models.c:1046-1050 below detail_cutoff_pixels[1]
+         * its far head (convert_models.py CHARACTER_FLOOR) is OpenCE's own switch to super low, models.c:1059-1063 below detail_cutoff_pixels[1]
          * (the marine 30 px of projected diameter, about 12.2 wu). Inside it the near mesh (impostor_choice_t floor_near: no Performance card or
          * always_far, no budget or pressure far, not the character LOD rule below); past it super low, or a card where the port's rules pick one.
          * Only a full list (list_full) still drops a character inside the floor. */
@@ -16577,7 +16577,7 @@ static void draw_models(int translucent) {
         int mode;
         if (pl->vehicle) {   /* P-B3: OpenCE render_model's cutoffs on the projected diameter (vehicle_lod), never a card */
             const vehicle_t *vv = &vehicles.v[pl->vehicle - 1];
-            /* An enemy ship (ENEMY_SHIP_MODELS) the player is not aboard: OpenCE render_model's pixel cutoffs alone (models.c:1046-1051), not the
+            /* An enemy ship (ENEMY_SHIP_MODELS) the player is not aboard: OpenCE render_model's pixel cutoffs alone (models.c:1059-1064), not the
              * port's "occupied stays near" rule, so a crewed Banshee far off takes its far mesh; under ENEMY_CARD_PIXELS its far card (user ruling
              * 2026-10-21: "at least as a card"; a departure, OpenCE draws the mesh at any size), and a full list keeps the card instead of nothing. */
             const int ship = m->enemy_ship && !cinema_mode && (int)pl->vehicle - 1 != player_vehicle;
@@ -16621,9 +16621,9 @@ static void draw_models(int translucent) {
         if (mode == IMPOSTOR_DRAW_NEAR && ff_lowest_tier(pl))
             mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (her ruling 2026-10-26): props, pickups and vehicles always draw their lowest tier, the OBJECT DETAIL slider is ignored for them; a prop's lowest tier is the arena tier of models_a.pak (one geometry of at most 100 triangles, or her hand cut) when it has one */
         if (mode == IMPOSTOR_DRAW_NEAR && firefight_mode && m->ff_low_far && !cinema_mode)   /* FIREFIGHT only: a resident retry after it never draws a campaign Elite as its far mesh */
-            mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (her rulings 2026-10-27, "All enemies should be lowest tier", "SUPER LOW like they are supposed to be for enemies"; Halo: DCE DEPARTURE, SH4 vertex cost): a roster enemy draws its far geometry, Halo's super low whole (elite_special's from models_a.pak), at every range and OBJECT DETAIL; OpenCE models.c:1046-1050 would pick the slot by projected size. Cards stay where the port's rules pick one. */
+            mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (her rulings 2026-10-27, "All enemies should be lowest tier", "SUPER LOW like they are supposed to be for enemies"; Halo: DCE DEPARTURE, SH4 vertex cost): a roster enemy draws its far geometry, Halo's super low whole (elite_special's from models_a.pak), at every range and OBJECT DETAIL; OpenCE models.c:1059-1063 would pick the slot by projected size. Cards stay where the port's rules pick one. */
         {   /* the editor's per-instance detail for every model (placement_lod.h; Auto keeps the character LOD rule above). Heroes and,
-             * in a cinematic, movie stars are exempt: OpenCE render_objects.c:454-469 gives a movie star the highest LOD */
+             * in a cinematic, movie stars are exempt: OpenCE render_objects.c:456-471 gives a movie star the highest LOD */
             placement_lod_in_t lod_in = {
                 .mode = mode, .lod = placement_lod(pl), .exempt = m->hero || (firefight_mode && m->ff_low_far && !cinema_mode) || (cinema_mode && pl->movie_star) || ff_lowest_tier(pl),   /* OUTPOST / FIREFIGHT: the lowest tier wins over an editor HIGH */
                 .character = m->character && !char_floor,   /* a character with a floor: OpenCE's switch above decides, never the 12 wu / 5000 triangle rule */
@@ -16801,7 +16801,7 @@ static void draw_models(int translucent) {
         /* Tier pick, in order. Johnson: his hand-cut high row. The Chief in a baked cutscene (cinema_mode): the cutscene pick above (F83: an in-level cinematic such as x30 takes the gameplay tier below, as the
          * player's own Chief). The Chief in gameplay, in-level scenes, the player's body and the corpse: Halo's low at every OBJECT DETAIL (F85, her ruling 2026-10-31). Any other character in a scene: cine_tier,
          * else play_tier; anything that is not a character: hero_tier. */
-        /* F-CINEMA-INSIDE (a10 frozen): in a baked scene the camera within a vehicle's or prop's bounding sphere sees its top tier: a lower cut has no interior (x50's Pelican bay). OpenCE picks by projected size, so top level inside a hull (render_objects.c:454, render_cameras.c:340) */
+        /* F-CINEMA-INSIDE (a10 frozen): in a baked scene the camera within a vehicle's or prop's bounding sphere sees its top tier: a lower cut has no interior (x50's Pelican bay). OpenCE picks by projected size, so top level inside a hull (render_objects.c:456, render_cameras.c:340) */
         const int camera_in_hull = cinema_mode && !m->character && m->tier.rows && map_current() != MAP_A10 && camera_in_model_sphere(m, pl, cam);
         const unsigned tier = camera_in_hull ? MODEL_TIER_XTREME : johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : cinema_mode && m->chief
             ? chief_balanced_pick(m->tier.rows ? (int)placement_order[k].i + 1 : 0, dist2, model_tier_cinematic(&m->tier, cine_tier, focal, pl->scale,
@@ -16887,7 +16887,7 @@ static void draw_models(int translucent) {
             }
         }
         /* Planar fog on the model (draw_planar_fog): unless the camera and the whole sphere are on the plane's clear side (OpenCE skips such an
-         * object, render_objects.c:1199-1204) */
+         * object, render_objects.c:1227-1232) */
         if (!translucent && pfog_on && verts_left > 6 && !pose_skip && fade >= 1.0f && pfog_model_count < PFOG_MODEL_MAX &&
             (!posed || pfog_skin_used < PFOG_SKIN_SLOTS)) {
             const float rad = m->radius * pl->scale;
@@ -17053,7 +17053,7 @@ static void draw_held_cards(uint32_t argb) {
         const held_card_t *h = &held_cards[k];
         const model_t *m = &models[h->model];
         const impostor_t *im = m->card;
-        if (k < held_mesh_upto) {   /* FIREFIGHT / OUTPOST hand: OpenCE's attached weapon object is its model (units.c:7639, objects.c:3969), never a card or a sprite */
+        if (k < held_mesh_upto) {   /* FIREFIGHT / OUTPOST hand: OpenCE's attached weapon object is its model (units.c:7675, objects.c:4126), never a card or a sprite */
             const float dx = h->pos[0] - cam[0], dy = h->pos[1] - cam[1], dz = h->pos[2] - cam[2];
             if (dx * dx + dy * dy + dz * dz > FF_HELD_MESH_REACH * FF_HELD_MESH_REACH) continue;
             im = NULL;
@@ -17152,7 +17152,7 @@ static void draw_cards(void) {
 #define CARD_VRAM_RESERVE (768u * 1024u)
 /* NO GUN CARDS in the campaign (her decision 2026-10-27; gameplay and cutscenes): a weapon or grenade model (an armed actor's, weapons.bin's, a grenade's equipment) gets no
  * impostor atlas, so every held, carried, dropped and placed gun draws its real mesh (draw_weapon_mesh / draw_models: the low geometry past WEAPON_MESH_NEAR), as OpenCE
- * draws the weapon object (units.c:7639, objects.c:3969). OUTPOST / FIREFIGHT keep their rules. */
+ * draws the weapon object (units.c:7675, objects.c:4126). OUTPOST / FIREFIGHT keep their rules. */
 static int campaign_gun_model(const model_t *m) {
     if (firefight_mode) return 0;
     if (m->held_card) return 1;
@@ -17502,15 +17502,15 @@ static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
     int shotgun = wd->type == 1;   /* weapon type shotgun (weapon_definitions.h) */
     const int fp_state_before = fp.state;
     fp_set_overheated(&fp, weapon.overheated);
-    fp_set_overcharged(&fp, weapon_overcharged(&weapon));   /* the charged shot's jitter (first_person_weapons.c:1328, :1965) */
+    fp_set_overcharged(&fp, weapon_overcharged(&weapon));   /* the charged shot's jitter (first_person_weapons.c:1348, :1965) */
     if (drew) fp_message(&fp, FP_MSG_READY);
-    if (ev & WPN_EV_CHARGED) fp_message(&fp, FP_MSG_CHARGED);   /* weapons.c:1640 weapon_trigger_fully_charged -> the charged state */
+    if (ev & WPN_EV_CHARGED) fp_message(&fp, FP_MSG_CHARGED);   /* weapons.c:1652 weapon_trigger_fully_charged -> the charged state */
     if (ev & WPN_EV_FIRE) fp_message(&fp, FP_MSG_FIRE);
     if (weapon.trigger_state != WPN_TRIGGER_CHARGED) fp_release_charge(&fp);   /* a charged shot that ended without a fire (a misfire, a dry release) */
     if (ev & WPN_EV_FIRE2) fp_message(&fp, FP_MSG_FIRE2);
     if (ev & WPN_EV_OVERHEAT) fp_message(&fp, FP_MSG_OVERHEATING);
     if (ev & WPN_EV_RELOAD) {
-        if (shotgun) {   /* first_person_weapons.c:1520 the first cycle is the enter animation, the rest the shell animation */
+        if (shotgun) {   /* first_person_weapons.c:1540 the first cycle is the enter animation, the rest the shell animation */
             if (fp_prev_reload <= 0.0f) { fp_shotgun_empty = mag_before == 0; fp_message(&fp, FP_MSG_SHOTGUN_ENTER); }
             else fp_message(&fp, FP_MSG_RELOAD_EMPTY);
         } else fp_message(&fp, mag_before == 0 ? FP_MSG_RELOAD_EMPTY : FP_MSG_RELOAD_FULL);
@@ -17635,7 +17635,7 @@ static void draw_shield_arms(const model_t *arms) {
 #define VIEWMODEL_CAMO_MIN 0.15f
 static float camo_viewmodel_alpha(void) {
 #if DCE_MULTIPLAYER
-    if (mp_mode) return gameplay.player.camo > 0.0f ? 1.0f - gameplay.player.camo * (1.0f - VIEWMODEL_CAMO_MIN) : 1.0f;   /* F15.k: by the value (render_objects.c:560, :787), so a shot's ding shows */
+    if (mp_mode) return gameplay.player.camo > 0.0f ? 1.0f - gameplay.player.camo * (1.0f - VIEWMODEL_CAMO_MIN) : 1.0f;   /* F15.k: by the value (render_objects.c:584, :787), so a shot's ding shows */
 #endif
     return gameplay_camo_view_alpha(gameplay.player.camo_ticks, VIEWMODEL_CAMO_MIN);   /* gameplay.c: the arithmetic, host tested */
 }
@@ -17665,8 +17665,8 @@ static void skull_hand_draw(int arms, int translucent, const objlight_lighting_t
 }
 static void draw_viewmodel(int translucent) {
     if (!translucent) { fp_arms_detail = 0; fp_arms_detail_pass = 0; fp_arms_tier = MODEL_TIER_PERFORMANCE; }   /* F85 (her ruling 2026-10-31: 'you can't even really see his arms'): Halo's low hands at every preset; FRAME FAR's last drop is already taken */
-    /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
-     * director's perspective is first person, and the dead camera is neutral, camera/director.c:300-326) */
+    /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:672 render_update shows it only when the
+     * director's perspective is first person, and the dead camera is neutral, camera/director.c:309-335) */
     if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || (scam.on && scam.have) || player_vehicle >= 0 || chasecam_busy(&chase_cam) || (firefight_mode && chase_view_on) || zoom_level >= 0)   /* FIREFIGHT's third person view shows the Chief, not his hands */
         return;   /* seated: the driver has no weapon (a seat of the Warthog allows none in v1) */
     placement_t pl;
@@ -18282,7 +18282,7 @@ static void draw_proj_streak(unsigned sheet, int add, const float head[3], const
 }
 
 /* ---- FIREFIGHT's held weapons as flat sprites, and the loot list (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; src/ff_sprites.h; since 2026-10-25 only the weapons ACTORS hold are sprites, the loot lying on the ground is the campaign's own cards and models) ----
- * OpenCE draws a pickup and a weapon in a hand as the item's own model (source/items/items.c item_new; units.c:7639 unit_ready_desired_weapon / objects.c:3969 object_attach_to_marker). The port drew them as cards, or as the mesh
+ * OpenCE draws a pickup and a weapon in a hand as the item's own model (source/items/items.c item_new; units.c:7675 unit_ready_desired_weapon / objects.c:4126 object_attach_to_marker). The port drew them as cards, or as the mesh
  * when no atlas was resident (draw_weapon_mesh), and her playtest 2 (build 513) found the ring and the drops heavy and nobody seen holding a gun. Here every one is a flat untextured
  * streak with the weapon's own length and height (the model's bounds, else a table), in a colour by kind, plus a lighter one over it: 8 vertices, no atlas, no VRAM, no mesh. */
 typedef struct { float pos[3], yaw; uint16_t kind; int16_t model; } ff_loot_t;
@@ -18464,7 +18464,7 @@ static void draw_sentinel_beams(void) {
 }
 
 /* A baked scene's Banshees (F-CINE-BANSHEE-RIBBON, her ask 2026-11-05; DEPARTURE: no retail evidence the cutscene Banshee leaves the contrail, OpenCE gives it to every Banshee's tag attachments,
- * objects.c:3272-3370): the gameplay wingtip ribbon (draw_trail_quads, ENERGY_SPEC_WING) on a vehicle actor of the scene whose model has two `wingtip` markers. The gameplay boost (function C,
+ * objects.c:3416-3514): the gameplay wingtip ribbon (draw_trail_quads, ENERGY_SPEC_WING) on a vehicle actor of the scene whose model has two `wingtip` markers. The gameplay boost (function C,
  * vehicles.c:598-775) has no input in a recorded flight, so src/cine_wing.h takes it from the speed of the wingtips over one scene tick. 64 vertices a Banshee, nothing resident; its state shares the gameplay ribbons' block (wing_mem), BSS +1 B (alignment). */
 static void draw_cine_wing_ribbons(void) {
     if (!cinema_mode) return;
@@ -18880,7 +18880,7 @@ static void draw_loot_beacons(void) {
     streak_min_px = old_min;
 }
 
-/* A needle's last flight direction per projectile slot (needle_shape.h needle_pick_dir): a stuck needle's velocity is zeroed (items/projectiles.c:1831-1832), so the draw
+/* A needle's last flight direction per projectile slot (needle_shape.h needle_pick_dir): a stuck needle's velocity is zeroed (items/projectiles.c:1851-1852), so the draw
  * keeps the direction it flew; the serial guards a reused slot. Cosmetic and level-local: gameplay_projectile_t is unchanged. */
 static struct { uint32_t serial; float dir[3]; int have; } needle_last_dir[GP_MAX_PROJECTILES];
 
@@ -18970,9 +18970,9 @@ static void draw_projectiles(void) {
             else draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.14f, 0xffff9a48u);
         } else if (d->area_cutoff <= 0.0f) {
             /* A needle, the CE shape (src/needle_shape.h, src/energy_glow.h). OpenCE draws its model (weapons\needler\projectile: 0.18 wu long, 0.0136 x 0.0194 wu,
-             * oriented along its velocity, items/projectiles.c:1018-1031; shader `needler luminous`, the `needler needles` map) and its `needler contrail`, both additive
+             * oriented along its velocity, items/projectiles.c:1021-1034; shader `needler luminous`, the `needler needles` map) and its `needler contrail`, both additive
              * with WHITE vertex colour: the pink is the maps' own. Dreamcast: the needle is the shared energy shot in the needler's pink (DEPARTURE: a core, a halo and
-             * a tip glow, see energy_glow.h) and, while it flies, its contrail. A stuck needle keeps the direction it flew (its velocity is zeroed, projectiles.c:1831-1832). */
+             * a tip glow, see energy_glow.h) and, while it flies, its contrail. A stuck needle keeps the direction it flew (its velocity is zeroed, projectiles.c:1851-1852). */
             float dir[3];
             const int attached = (p->flags & GP_PF_ATTACHED) != 0;
             const int known = needle_last_dir[i].have && needle_last_dir[i].serial == p->serial;
@@ -19304,7 +19304,7 @@ static void att_cinematic(float dt, float rate, uint32_t ticks) {
         const placement_t *pl = &placements[i];
         if (pl->hidden) continue;
         const cinematic_actor_t *actor = &fr->actors[i - static_placement_count];
-        if (actor->no_emitter) continue;   /* its OWN object tag has no pctl / effe attachment (objects.c:3272-3370 attachments_new runs the object's own tag): a weapon in a hand, a rifle weapon, a scenery shotgun share the scenery rifle's MODEL, not its looping `fire bullet` (F-CINE-HELD-FIRE) */
+        if (actor->no_emitter) continue;   /* its OWN object tag has no pctl / effe attachment (objects.c:3416-3514 attachments_new runs the object's own tag): a weapon in a hand, a rifle weapon, a scenery shotgun share the scenery rifle's MODEL, not its looping `fire bullet` (F-CINE-HELD-FIRE) */
         const uint32_t object = actor->object_index, tag = models[pl->model].tag;
         for (uint32_t d = 0; d < att_insts; d++) {
             const fx_inst_def_t *def = &att_set.insts[d];
@@ -19932,7 +19932,7 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
         /* Every caster, vehicles included (user ruling 2026-10-21, after the boot: "they should all be flat circular bloby things"), casts a ROUND
          * shadow on world axes, radius the geometric mean of its box's half extents (the bind pose box is wide across the arms, so the larger extent
          * alone gave the oval). Direction: straight down (the user's ruling 2026-10-21, a departure from OpenCE's shadow vector which leans up to 45
-         * degrees from the room's light, object_lights.c:2354-2368), or that vector with OBJECT SHADOWS 16 CAST / 8 VOLUME / 16 VOLUME. */
+         * degrees from the room's light, object_lights.c:2392-2406), or that vector with OBJECT SHADOWS 16 CAST / 8 VOLUME / 16 VOLUME. */
         /* Vehicles since the user's next ruling the same day: the feathered box on the vehicle's own axes (shadow_box_texture), straight down.
          * A volume hero's blob (q->volume 2) also falls straight down, centred under the hard limbs ("centre it"). */
         const int round = !vehicle;
@@ -20304,7 +20304,7 @@ static int bump_setup(const bsp_chunk *c) {
 }
 
 #if SHADERS_TEST
-/* GRASS and SNOW (Video > SHADERS, near_ground.h; F-NEAR-GROUND, DEPARTURE, her ask). a30's tufts are a Dreamcast stand-in for OpenCE's detail objects (structures/structure_detail_objects.c:420, render/render.c:410, rasterizer_xbox_detail_objects.c:603; tag fade 3 to 8, F-DETAIL-OBJECTS OPEN); b40's snow crust has no OpenCE source. Near the player: shells, lifted copies of the ground under a tiled grey mask
+/* GRASS and SNOW (Video > SHADERS, near_ground.h; F-NEAR-GROUND, DEPARTURE, her ask). a30's tufts are a Dreamcast stand-in for OpenCE's detail objects (structures/structure_detail_objects.c:420, render/render.c:414, rasterizer_xbox_detail_objects.c:603; tag fade 3 to 8, F-DETAIL-OBJECTS OPEN); b40's snow crust has no OpenCE source. Near the player: shells, lifted copies of the ground under a tiled grey mask
  * (2ab, TR, fade to neutral as detail_fade.h), and tufts, small camera-facing quads on a world grid. GRASS SOFT tufts are 2ab in the TR list; GRASS PT are alpha tested in the PT list, whose
  * bin exists only from level_pvr_start (next level load, a30 only). The near lists and pictures take memory only while a row is on; a picture is refused where it would take VRAM free under the reserve. */
 #define NG_UNDER_RESERVE (8u * 1024u)   /* the test image's SOFT and LOW may take this far under the reserve (Lead 11-01, EXECUTIVEACTIONS.md); SHARP may not */
@@ -20840,7 +20840,7 @@ static float reflection_zoom(void) {
 }
 
 /* One level glass chunk's reflection pass, after its tint and base passes (draw_list; docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Glass"): OpenCE's additive cube
- * reflection (rasterizer_xbox_transparent_geometry.c:2958-3156, gated on a brightness above 0 and a reflection map, :2958-2962). WALL REFLECTIONS FULL:
+ * reflection (rasterizer_xbox_transparent_geometry.c:2964-3162, gated on a brightness above 0 and a reflection map, :2958-2962). WALL REFLECTIONS FULL:
  * the baked sphere map (env_header: ONE / ONE, GEQUAL, no z write, no fog); OFF, BASIC, MEDIUM: the chrome matcap tinted by the map's mean (the user's
  * ruling: glass is never bare). Within GLASS_VERTEX_BUDGET and the list. Nothing when the pak has no sphere map for the row. */
 static void draw_glass_chunk(const bsp_chunk *c, const bsp_world_env *row) {
@@ -20880,7 +20880,7 @@ static void draw_glass_chunk(const bsp_chunk *c, const bsp_world_env *row) {
     world_env_mode = 0;
 }
 
-/* OpenCE's world fog pass (rasterizer_xbox_environment_fog.c:573-738, planarfog.h): every opaque surface the base pass drew, again at equal z
+/* OpenCE's world fog pass (rasterizer_xbox_environment_fog.c:569-734, planarfog.h): every opaque surface the base pass drew, again at equal z
  * (draw_chunk's detail path: the base pass's positions), the fog colour blended over it at the per vertex density (SRCALPHA / INVSRCALPHA; OpenCE
  * ONE / INVSRCALPHA with the colour premultiplied: the same frame). A chunk wholly on the plane's clear side with the camera there too has p = 0
  * everywhere (OpenCE's alpha test drops it): skipped. Never the last DETAIL_RESERVE vertices of the list. */
@@ -21107,7 +21107,7 @@ static void rect_hdr(const pvr_poly_hdr_t *hdr, float x, float y, float w, float
 
 static void rect(float x, float y, float w, float h, uint32_t argb) { rect_hdr(&flat_header, x, y, w, h, argb); }
 
-/* F-X1-SCREEN-FX: the cutscene's cinematic_screen_effect filter (rasterizer_xbox_screen_effect.c:905-975 reads the frame; the PVR cannot), as ONE additive full-screen quad.
+/* F-X1-SCREEN-FX: the cutscene's cinematic_screen_effect filter (rasterizer_xbox_screen_effect.c:1006-1076 reads the frame; the PVR cannot), as ONE additive full-screen quad.
  * ADAPT: light enhancement out = lerp(c, 1 - (1 - c)^4, L) -> + L * SCREEN_FX_LIGHT_K (flat, lifts darks more than the curve); additive desaturation out = c + D * tint * grey
  * with grey the mean of the enhanced colour -> + D * tint * SCREEN_FX_GREY (a scene constant). Both in the one quad: one translucent layer. The convolution (warp / blur)
  * and set_video are not drawn. SCREEN_FX_* are retunable at the boot; the desaturation grey waits for a shot of the original. */
@@ -21124,7 +21124,7 @@ static void screen_fx_draw(const cinematic_frame_t *frame) {
 }
 
 /* F-X1-VIDEO: cinematic_screen_effect_set_video (c10 x50, the whole recorded-footage look 1:00-5:07), the OpenCE video pass as PVR multiplies. OpenCE reads the frame:
- * out = clip(boost * frame * scanline mask * lerp(1, noise, I)) (rasterizer_xbox_screen_effect.c:587-796; boost 1, 2 or 4). Every factor before the boost is <= 1, so the
+ * out = clip(boost * frame * scanline mask * lerp(1, noise, I)) (rasterizer_xbox_screen_effect.c:680-897; boost 1, 2 or 4). Every factor before the boost is <= 1, so the
  * layers below (one clamp per layer) give the same result as the one final clamp.
  *   layer 1 mask: the globals' scanline map (period 4 rows, vignette to clear at the screen edge) = an 8x8 ARGB4444 strip (alpha per row, black) under a 5x5 vertex-alpha
  *           grid, SRCALPHA / INVSRCALPHA. ADAPT: mono (the map's mint cast is dropped).
@@ -22859,7 +22859,7 @@ static int nav_actor_position(uint32_t flag, float pos[3]) {
 static int held_weapon_kind(void) { return campaign_mode && (!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1 : (int)weapon.kind; }
 
 /* F-VMU-LOADOUT (her 11-03; docs/archive/ui/VMU_LOADOUT.md): the guns and grenades the VMU LOADOUT screen draws, read-only from the same state the HUD frame reads.
- * ADDITION, Dreamcast-side: OpenCE has no VMU screens; its HUD shows rounds loaded and rounds remaining apart (interface/hud_weapon.c:227-228), this shows their
+ * ADDITION, Dreamcast-side: OpenCE has no VMU screens; its HUD shows rounds loaded and rounds remaining apart (interface/hud_weapon.c:230-231), this shows their
  * sum (her rule). The width is the weapon's maximum (rounds_loaded_maximum + rounds_total_maximum of weapons.bin); a battery weapon shows its charge %. */
 static void loadout_gun(vmu_loadout_t *l, int line, unsigned kind, int mag, int reserve, float age) {
     const wpn_def_t *d = weapon_def(kind);
@@ -22902,7 +22902,7 @@ static void draw_weapon_effects(void) {
     /* muzzle flash and impacts are particles now (fx.c, draw_fx). The HUD is the OpenCE tag HUD (hud_game.c, docs/archive/feature/HUD.md). */
     hud_frame_t f;
     memset(&f, 0, sizeof(f));
-    f.visible = (!campaign_mode || !gameplay.player.dead) && !(campaign_mode && scam.on && scam.have);   /* hud.c:1433-1450 / first_person_weapons.c:657: only a scripted camera (camera_control true) hides the weapon and the HUD pieces; cinematic_start alone hides nothing, the scripts' show_hud false does (hud_hide) */
+    f.visible = (!campaign_mode || !gameplay.player.dead) && !(campaign_mode && scam.on && scam.have);   /* hud.c:1502-1519 / first_person_weapons.c:675: only a scripted camera (camera_control true) hides the weapon and the HUD pieces; cinematic_start alone hides nothing, the scripts' show_hud false does (hud_hide) */
     f.hide = hud_hide; f.blink = hud_blink; f.controls = hud_controls;
     f.keyboard_mouse = pause_menu && pause_menu->controls.scheme == SCHEME_KEY_MOUSE;
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
@@ -22921,7 +22921,7 @@ static void draw_weapon_effects(void) {
     f.shield = campaign_mode ? gameplay.player.shield / 100.0f : 1.0f;   /* hud_unit.c :925-990: the over shield (up to 3.0) draws extra bars, one colour per full turn */
     f.health = campaign_mode ? gameplay.player.health / 100.0f : 1.0f;
     f.dead = campaign_mode && gameplay.player.dead;
-    f.light_on = flashlight_meter(&flash);   /* hud_unit.c:879: the aux meter shows once integrated_light_power == 1 */
+    f.light_on = flashlight_meter(&flash);   /* hud_unit.c:893: the aux meter shows once integrated_light_power == 1 */
     f.shield_charging =campaign_mode && !gameplay.player.dead && ((gameplay.player.hurt_delay <= 0.0f && gameplay.player.shield < 100.0f) || gameplay.player.over_charging);   /* damage.c :2044-2062 sets the charging bit on every over charge tick too */
     f.grenades = campaign_mode ? (gameplay.player.grenade_type ? gameplay.player.plasma_grenades : gameplay.player.grenades) : 0;   /* the selected type's count */
     f.grenade_type = campaign_mode ? gameplay.player.grenade_type : 0;
@@ -22935,7 +22935,7 @@ static void draw_weapon_effects(void) {
     if (skull_hand_view()) f.seat_no_crosshair = 1;   /* the skull in hand: no reticle (the ball's hud interface is null) */
     f.grenades_total = campaign_mode ? gameplay.player.grenades + gameplay.player.plasma_grenades : 0;
     f.grenade_hidden = f.weapon_kind < 0 || (player_vehicle >= 0 && !player_seat_fire) || f.reloading ||
-                       (weapon_def((unsigned)f.weapon_kind)->flags & WPN_FLAG_PREVENTS_GRENADES);   /* hud_weapon.c:581 + weapons.c:803: no weapon, the sword, a reload, a driver / gunner seat */
+                       (weapon_def((unsigned)f.weapon_kind)->flags & WPN_FLAG_PREVENTS_GRENADES);   /* hud_weapon.c:584 + weapons.c:810: no weapon, the sword, a reload, a driver / gunner seat */
     if (skull_hand_view() && player_vehicle < 0 && !f.reloading) f.grenade_hidden = 0;   /* the skull in hand: grenades still throw (her order), their count shows */
     f.zoom_level = zoom_level;
     f.motion_sensor = campaign_mode;
@@ -22985,7 +22985,7 @@ static void draw_weapon_effects(void) {
             last_hit_serial = gameplay.player.hit_serial;
             if (!firefight_mode && !gameplay.player.hit_ownerless) hud_game_hit(f.ticks, gameplay.player.hit_source, view_eye, right_axis, fwd_axis, up_axis);   /* OUTPOST FIREFIGHT draws its own (firefight_hits_draw): never two sets */
         }
-        /* hud_update_nav_point_local_player (hud_nav_points.c:975): flag nav points to the cutscene flag position plus the script's z
+        /* hud_update_nav_point_local_player (hud_nav_points.c:912): flag nav points to the cutscene flag position plus the script's z
          * offset; hud_get_nav_point_render_type (:639) is occluded when a line-of-sight test from the head hits anything. The hit test
          * has no target object for a flag, and stops 0.5% short so a flag lying on the floor does not occlude itself (hypothesis).
          * An object nav point (CAMP_NAV_OBJECT) sits at the object's bounding sphere centre (nav_object_position); OpenCE does not count a hit on
@@ -22993,7 +22993,7 @@ static void draw_weapon_effects(void) {
          * same trace answers it. Departure: OpenCE deletes the nav point once its object is gone or dead (:1026-1031); a point whose object
          * is not in the vehicle table now is skipped for the frame and kept (a vehicle can be evicted or still absent after a checkpoint
          * restore), a30's scripts all deactivate their object points themselves. */
-        for (int i = 0; i < CAMPAIGN_MAX_NAV && f.nav_count < HUD_MAX_NAV && f.visible; i++) {   /* dead: no nav points (hud.c:1438-1445), so no line-of-sight traces either */
+        for (int i = 0; i < CAMPAIGN_MAX_NAV && f.nav_count < HUD_MAX_NAV && f.visible; i++) {   /* dead: no nav points (hud.c:1507-1514), so no line-of-sight traces either */
             const campaign_nav_t *nav = &campaign.state.nav[i];
             float where[3];
             if (!nav->used) continue;
@@ -23095,7 +23095,7 @@ static void video_apply_options(const video_t *video) {
         if (screen_wide && shape == VIDEO_SHAPE_43) shape = VIDEO_SHAPE_1610;
         xsq = video_xsq(res, shape);
     }
-    frame_interval = frame_pace_interval(video ? video->frame_rate : VIDEO_FPS_CAP30);   /* 30 CAP: a frame every second vblank (OpenCE's throttle, main.c:2500-2506); UNCAPPED: every vblank */
+    frame_interval = frame_pace_interval(video ? video->frame_rate : VIDEO_FPS_CAP30);   /* 30 CAP: a frame every second vblank (OpenCE's throttle, main.c:2550-2556); UNCAPPED: every vblank */
     frame_interval_row = frame_interval;
     frame_pace_auto_init(&pace_auto);   /* AUTO pacing starts at 60 again after a resume or a row change */
     hud_game_set_margin(video ? video->hud_margin : HUD_MARGIN_DEFAULT);
@@ -24117,7 +24117,7 @@ static void sun_occl_update(int rays) {
     sun_occ.visibility = sun_occl_smooth(sun_occ.visibility, latest, ticks);
 }
 
-/* The chain's headers, one lazy upload, once a level. No depth test: OpenCE draws the reflections over the world, only the occlusion fraction gates them (rasterizer_lights.c:923-1192). */
+/* The chain's headers, one lazy upload, once a level. No depth test: OpenCE draws the reflections over the world, only the occlusion fraction gates them (rasterizer_lights.c:928-1197). */
 static pvr_poly_hdr_t sun_flare_hdr[SUN_FLARE_BITMAPS];
 static uint32_t sun_flare_epoch;                   /* entry_epoch the headers were built under */
 static int sun_flare_entry[SUN_FLARE_BITMAPS];     /* the entries behind them, their VRAM address and side then */
@@ -24191,7 +24191,7 @@ static void sun_quad(float v[4][XF_STRIDE], uint32_t argb) {
 /* One additive disc on the sky light (sun_glow.h). Submitted with the sky, on the translucent list, so opaque
  * world depth hides it and alpha-tested limbs, blended in this list and sorted nearer, cover it. Four vertices, flare maps' gameplay eight with the core. No fog: the sky glow is not a world surface. */
 /* d40 x70's cockpit shots (int_2, int_3, int_4: the scenario's empty d40_space BSP, the Chief seated in a posed actor model). OpenCE draws a lens flare only with
- * internal__occlusion_pixels > 0 (rasterizer_lights.c:955), a depth-buffer count of the sun disc over everything drawn; our cinema has no collision rays there and the
+ * internal__occlusion_pixels > 0 (rasterizer_lights.c:960), a depth-buffer count of the sun disc over everything drawn; our cinema has no collision rays there and the
  * forced fraction 1 (cine) draws the chain with depth ALWAYS, so a sun behind the cockpit shows through it (Parity's 138.1 / 139.8 s captures). The cockpit hides the sun in
  * every one of those shots: no flare. Scene seconds = tick / 30 of the script's shot windows; x70_legendary runs 0.5 s later. Data, no RAM. */
 static int cinematic_x70_cockpit(void) {
@@ -24502,8 +24502,8 @@ static uint32_t ff_fade(uint32_t rgb, float alpha) {
     return (uint32_t)(alpha * 255.0f) << 24 | (rgb & 0xffffffu);
 }
 static const mw_sink_t *gallery_mw(void);   /* the menus' widgets through the HUD quads (defined with the viewer) */
-/* FIREFIGHT's pause overlay (src/firefight_overlay.h; Halo: DCE DEPARTURE from OpenCE's solo pause, which stops the game: ui_widget.c:3809-3819 game_time_set_paused). FIREFIGHT is
- * OpenCE's multiplayer case: its pause widgets pause nothing and only the menu's player gets no input (game/player_control.c:606-621 player_control_port_menu_has_controller,
+/* FIREFIGHT's pause overlay (src/firefight_overlay.h; Halo: DCE DEPARTURE from OpenCE's solo pause, which stops the game: ui_widget.c:3856-3869 game_time_set_paused). FIREFIGHT is
+ * OpenCE's multiplayer case: its pause widgets pause nothing and only the menu's player gets no input (game/player_control.c:611-626 player_control_port_menu_has_controller,
  * :655-659 csmemset). START toggles it (level_view); while it is open level_view zeroes the player's controls_out_t and keeps the frame going: gameplay, AI, the director, the
  * bots, the music, the HUD clock. None of resident_pause runs here: no pause_active, no silenced sound, no pvr_wait_ready / render_drain / texture free, no settings_save. */
 static ffo_t ff_overlay;
@@ -24635,8 +24635,8 @@ static int firefight_overlay_frame(void) {
     return 0;
 }
 #if DCE_MULTIPLAYER
-/* A match's pause (her b3 note 7, MP_USER_NOTES_1): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3756-3759, 8268-8293) and only its player gets no input
- * (game/player_control.c:606-621 player_control_port_menu_has_controller, :655-659 csmemset). The pause menu's own pages (PAGE_PAUSE with the MP_PAUSE_* rows, SETTINGS and its pages)
+/* A match's pause (her b3 note 7, MP_USER_NOTES_1): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3803-3806, 8268-8293) and only its player gets no input
+ * (game/player_control.c:611-626 player_control_port_menu_has_controller, :655-659 csmemset). The pause menu's own pages (PAGE_PAUSE with the MP_PAUSE_* rows, SETTINGS and its pages)
  * run over the running game as FIREFIGHT's SETTINGS do (firefight_overlay_frame): the world, the bots, the match clock, the sound go on; none of resident_pause (no pause_active, no
  * silence, no render_drain, no settings_save: HALOCFG's dirty flag waits for the main menu, as FIREFIGHT's). START or B closes it. */
 static void mp_pause_close(void) {
@@ -24649,7 +24649,7 @@ static void mp_pause_close(void) {
     dialogue_set_volumes(255, pause_menu->music_enabled ? pause_menu->music_volume * 255 / 10 : 0);
 }
 /* F15.e: START in a match, as FIREFIGHT's (firefight_chat_input): a tap opens the pause on its release (open: START closes it at once), a hold shows the
- * SCOREBOARD while held (OpenCE: BACK held, game_engine.c:4008-4019; every DC pad button is taken). Keyboard Tab held: the scoreboard too (Halo PC's key). */
+ * SCOREBOARD while held (OpenCE: BACK held, game_engine.c:4109-4120; every DC pad button is taken). Keyboard Tab held: the scoreboard too (Halo PC's key). */
 #define MP_KEY_TAB 0x2b
 static int mp_start_tap(const controls_input_t *in, float dt) {
     static float held;
@@ -24705,7 +24705,7 @@ static void mp_pause_draw(void) {
  * buffer in submission order, 16-primitive bins under AA; the heading, drawn first, survived). Same cure as hud_game_messages_first: they go in before the world's translucent
  * polygons. The PVR sorts by depth only where z differs (text 2000 over rects 1000, the HUD 1100 over both); rects of the same z keep their submission order, so a later one lies
  * over the report: the pause's dim is drawn with the report, and the markers and the jump flash are not drawn while it is up. */
-static int mp_report_up(void) {   /* the pause's report page, the scoreboard (START held, the 7 s outcome) or the postgame report is on screen; OpenCE draws it last over the HUD (interface.c:720-721, game_engine.c:4310-4323) */
+static int mp_report_up(void) {   /* the pause's report page, the scoreboard (START held, the 7 s outcome) or the postgame report is on screen; OpenCE draws it last over the HUD (interface.c:735-736, game_engine.c:4421-4434) */
     return mp_live && (mp_pause_open ? mp_carnage_open : (mp_score_held || mp_live->game.over));
 }
 static void mp_carnage_first(void) {
@@ -24874,7 +24874,7 @@ static void firefight_tags_draw(void) {
 }
 
 /* HIT DIRECTION (src/firefight_hits.h): one red arrow per source direction at its true bearing round the screen edge, in the render camera's frame (the third person camera in third person), 1.5 s.
- * OpenCE's own damage arrows (interface/hud_unit.c:614, fixed top / left / bottom / right, one second) are not drawn in this mode. Flat triangles in the HUD's layout space, a dark outline under each. */
+ * OpenCE's own damage arrows (interface/hud_unit.c:628, fixed top / left / bottom / right, one second) are not drawn in this mode. Flat triangles in the HUD's layout space, a dark outline under each. */
 static void ff_tri(const float x[3], const float y[3], uint32_t argb) {
     pvr_vertex_t v = { 0 };
     v.argb = argb;
@@ -25587,12 +25587,12 @@ static void dd_frame(void) {
                                                                        dd_ctl.detail_on ? dd_ctl.detail : detail_far, !dd_ctl.s1_on ? "off" : dd_ctl.s1_sat ? "saturated" : "dropping", ug_latched, sky_index); }   /* sky: the camera cluster's sky (-1 none), last frame's */
 }
 
-/* The zoom sounds (OpenCE units.c:5778-5815 unit_update: when current_zoom_level changes for the local player, the weapon tag's `zoom out sound` for NONE else its `zoom in sound`,
- * unspatialized_impulse_sound_new(sound, scale) with scale = level / (zoom_level_count - 1) when there is more than one level, else 1; unit_unzoom, units.c:6300-6340, plays the
+/* The zoom sounds (OpenCE units.c:5814-5851 unit_update: when current_zoom_level changes for the local player, the weapon tag's `zoom out sound` for NONE else its `zoom in sound`,
+ * unspatialized_impulse_sound_new(sound, scale) with scale = level / (zoom_level_count - 1) when there is more than one level, else 1; unit_unzoom, units.c:6336-6376, plays the
  * zoom out sound for a zoom that ends by force). One compare a frame, watched here because the port clears zoom_level in a dozen places (reload, hit, melee, weapon switch).
- * Not played on foot only: a seat, a cutscene, a dead player or the pause just move the watch on (units.c:6300 plays on a seat too: a minor departure). The pistol and the sniper
+ * Not played on foot only: a seat, a cutscene, a dead player or the pause just move the watch on (units.c:6336 plays on a seat too: a minor departure). The pistol and the sniper
  * both name sniper_2x_zoom as the zoom in and sniper_10x_zoom as the zoom out sound in the shipped tags, as the sound that plays. The scale is the SOUND's scale, not a volume
- * (sound_manager.c:2341 update_channel_for_impulse_sound: gain x sound_scale_value(zero gain modifier, one gain modifier, scale), :1049 a lerp; the pitch the same with the pitch
+ * (sound_manager.c:2355 update_channel_for_impulse_sound: gain x sound_scale_value(zero gain modifier, one gain modifier, scale), :1049 a lerp; the pitch the same with the pitch
  * modifiers): both zoom sounds carry zero = one = 1.0 for gain and pitch, so every zoom step plays at full gain (her report 2026-10-30: the sniper's 2x step was silent here because
  * the scale 0 of the first step was taken as volume 0; tests/test_zoom_sound.py checks the tags' modifiers). */
 static void zoom_sound_frame(void) {
@@ -25603,7 +25603,7 @@ static void zoom_sound_frame(void) {
     const wpn_def_t *d = weapon_def(weapon.kind);
     const uint32_t snd = d ? (now < 0 ? d->zoom_out_sound : d->zoom_in_sound) : WPN_NONE;
     if (snd == WPN_NONE) return;
-    /* scale = now / (zoom_levels - 1) (units.c:5807-5815) only picks between the snd!'s zero and one modifiers, which are 1.0 for every shipped zoom sound: full gain */
+    /* scale = now / (zoom_levels - 1) (units.c:5843-5851) only picks between the snd!'s zero and one modifiers, which are 1.0 for every shipped zoom sound: full gain */
     sfx_play(snd, 255, 128);
 }
 
@@ -25639,11 +25639,11 @@ static void render_world(void) {
             pvr_set_bg_color(0.0f, 0.0f, 0.0f);
     }
     update_fog();
-    {   /* planar fog (planarfog.h): the camera cluster's (render.c:457-464); indoors its opaque distance stays within the atmospheric one (:466-471) */
+    {   /* planar fog (planarfog.h): the camera cluster's (render.c:468-475); indoors its opaque distance stays within the atmospheric one (:466-471) */
         /* OBJECT DETAIL Fidelity and Xtreme only (user 2026-10-23, after the Covenant decks of a10a looked bad and cost frame time on Performance and
          * Balanced; the same gate as the lightmap layer, lm_layer_on). */
         /* Halo: DCE DEPARTURE (her ruling 2026-10-25, a10 Autumn: the smoke in the deep corners where the Covenant appear is still there; every mode, campaign too): the planar
-         * fog pass and the models' fog are off. OpenCE draws it (render.c:457-464, rasterizer_xbox_environment_fog.c:573-738); the Dreamcast reason is the pass's cost (it
+         * fog pass and the models' fog are off. OpenCE draws it (render.c:468-475, rasterizer_xbox_environment_fog.c:569-734); the Dreamcast reason is the pass's cost (it
          * re-draws every opaque chunk and up to PFOG_MODEL_MAX models) and its look at per vertex density on the decks. The dark area lighting (lightmap, lamps) stays.
          * PLANAR_FOG_ENABLED 1 brings the whole pass back (the exporter's ENABLED_MAPS must list the map for a .dcf to exist). */
         const int has = PLANAR_FOG_ENABLED && sky_cluster >= 0 && (uint32_t)sky_cluster < counts[1] && pfog_set.fog_count && hero_tier >= MODEL_TIER_FIDELITY;
@@ -25738,13 +25738,13 @@ static void render_world(void) {
     }
     if(cinema_mode) {
         const cinematic_frame_t *frame=cinematic_frame();
-        /* the cutscene's fade_in / fade_out (cinematic.c update_fade): render.c:425-426 draws the screen flash after the player's view,
-         * and the letterbox bars come later in the overlay window (render.c:217 interface_draw_fullscreen_overlays), so over the fade */
+        /* the cutscene's fade_in / fade_out (cinematic.c update_fade): render.c:434-435 draws the screen flash after the player's view,
+         * and the letterbox bars come later in the overlay window (render.c:220 interface_draw_fullscreen_overlays), so over the fade */
         if(frame && (frame->screen_light>0 || frame->screen_desat>0)) screen_fx_draw(frame);   /* the screen filter: before the fade (player_effects flash) and the letterbox, after the view */
         if(frame && frame->fade_argb>>24) rect(0,0,640,480,frame->fade_argb);
         rect(0,0,640,44,0xff000000);rect(0,436,640,44,0xff000000);
         hud_text(30,450,frame?frame->title:"",.7f,55,0xffc0d8f0);
-        {   /* the scene's chapter titles (OP_TITLE, hs cinematic_set_title): the campaign's HUD title (cinematics.c:395-502), started when the scene sets one */
+        {   /* the scene's chapter titles (OP_TITLE, hs cinematic_set_title): the campaign's HUD title (cinematics.c:395-499), started when the scene sets one */
             static uint32_t scene_title_serial;
             const int now=(int)(timer_ms_gettime64()*30/1000);
             if(frame && !frame->title_serial) scene_title_serial=0;   /* cinematic_start clears the frame: a new scene counts its titles from 0 again */
@@ -26285,7 +26285,7 @@ static int water_at(const float p[3]) {
     return c >= 0 && (uint32_t)c < counts[1] && water_underwater(&water_set, clusters[c].fog, p);
 }
 
-/* gameplay_world_t.media: collision_test_vector's media test for a projectile segment (collisions.c:582-640, src/water.h water_media). OpenCE reads the
+/* gameplay_world_t.media: collision_test_vector's media test for a projectile segment (collisions.c:583-641, src/water.h water_media). OpenCE reads the
  * fog plane of the cluster the segment ENDS in (collision->location, :573-576); the port asks that cluster, and the start's when the end is in none. */
 static int world_media(void *user,const float from[3],const float to[3],float *fraction,float normal[3]) {
     (void)user;
@@ -26562,7 +26562,7 @@ static int resident_pause(void) {
     return action;
 }
 
-/* display_scenario_help (ui_widget.c:4703 opens ui\shell\solo_game\player_help\player_help_screen_<map> over the paused game): the
+/* display_scenario_help (ui_widget.c:4789 opens ui\shell\solo_game\player_help\player_help_screen_<map> over the paused game): the
  * same modal loop as the pause screen, one page, A or B to continue. */
 static void resident_help_screen(int index) {
     if(!hud_game_help_screen_text(index,pause_menu->help,sizeof(pause_menu->help))) return;
@@ -26593,12 +26593,12 @@ static void resident_help_screen(int index) {
 }
 
 /* One game tick of the checkpoint request: safe when no enemy sees the player, nothing dangerous is flying or dying, and the player is on
- * the ground and alive (game.c:533 game_safe_to_save; no vehicles in a10). "Checkpoint..." when the request is met, the state is written
- * and "Checkpoint... done" shown on the next tick (main.c:3443). */
+ * the ground and alive (game.c:538 game_safe_to_save; no vehicles in a10). "Checkpoint..." when the request is met, the state is written
+ * and "Checkpoint... done" shown on the next tick (main.c:3505). */
 static void save_checkpoint(void);
 static int save_write_ex(int won,int quiet);   /* below, with the VMU save */
 /* #9 (her b3 list: the "starting from the beginning" notice came back on every Continue because the VMU kept the old build's save until a quit wrote a new one; DEPARTURE, OpenCE
- * game_state.c:375 writes the persistent save only on quit): the first checkpoint after a stale Continue replaces that save once. Quiet (no loading screen), at the checkpoint only: a scripted
+ * game_state.c:390 writes the persistent save only on quit): the first checkpoint after a stale Continue replaces that save once. Quiet (no loading screen), at the checkpoint only: a scripted
  * game_save at the moment autosave_frame finds safe (script not busy, player grounded, no vehicle moving near, alive), so a fight can still be going on; the VMU write stalls 1-2 s
  * (SAVEGAME.md), once per stale Continue. One try whatever the result (no VMU, card full, write error: the next Continue says it
  * again, the game never loops on it). Skipped, and kept for the next checkpoint, when the arena has less than STALE_SAVE_MIN_FREE free (save_build's copies are ~240 KB, freed at once). */
@@ -26612,7 +26612,7 @@ static void stale_save_rewrite_now(void) {
     const int ok=save_write_ex(0,1);
     printf("Save: stale save of another build %s at the first checkpoint (%lu KB free before, %lu KB after)\n",ok ? "replaced" : "not replaced",(unsigned long)(free_now/1024),(unsigned long)(sys_free_ram()/1024));
 }
-/* #9 AUTOSAVE (Lead 11-07): every checkpoint also writes the VMU on a SERIAL_VERBOSE image (PARITYTEST), never in a release image (OpenCE game_state.c:375 writes
+/* #9 AUTOSAVE (Lead 11-07): every checkpoint also writes the VMU on a SERIAL_VERBOSE image (PARITYTEST), never in a release image (OpenCE game_state.c:390 writes
  * the persistent save on quit only); the SAVE row gives the hitch. */
 #define AUTOSAVE_VMU SERIAL_VERBOSE
 static int save_vmu_pending;   /* F-SAVING-LINE: the checkpoint's VMU write, done at the top of the NEXT frame so the SAVING line is the picture held through the 1-2 s stall */
@@ -26659,7 +26659,7 @@ static void autosave_frame(float dt) {
             else hud_game_saving(0,ticks);
         }
     }
-    campaign.saving=autosave.saving || autosave.completed;   /* main.c:3443 / :3620: saving_map is cleared when the save is decided, but no game tick runs before the write at the top of the next frame; the port's write is the next tick's, after its scripts, so game_saving stays true until it is done (a script that waits for the save, cinematic_skip_start, then waits at the saved point) */
+    campaign.saving=autosave.saving || autosave.completed;   /* main.c:3505 / :3620: saving_map is cleared when the save is decided, but no game tick runs before the write at the top of the next frame; the port's write is the next tick's, after its scripts, so game_saving stays true until it is done (a script that waits for the save, cinematic_skip_start, then waits at the saved point) */
 }
 
 static void save_checkpoint(void) {
@@ -26691,7 +26691,7 @@ static int restore_checkpoint(void) {
     dmgt_load(map_file("campaign/targets.bin"));   /* the damage targets (d40's detectors) start whole again: their state is not in the snapshot (src/dmgtarget.h) */
     custom_anim_reset();   /* scripted custom animations are not in the snapshot: the restored script plays them again if it runs them again */
     ug_latched = 0;   /* UNDERGROUND (dd_frame): a revert may put the player outside the cave; inside an ENTER volume the next frame latches again */
-    /* main.c:967 main_revert_map / :957 main_reset_map / :976 main_skip_cinematic clear saving_map, and a request from the lost timeline means nothing in the restored one: its script is saved at the
+    /* main.c:974 main_revert_map / :957 main_reset_map / :976 main_skip_cinematic clear saving_map, and a request from the lost timeline means nothing in the restored one: its script is saved at the
      * point AFTER the game_save call (campaign_ack advances the pc first), so a stale request would fire a second "Checkpoint..." at the revert's first safe moment with nobody asking for it. */
     autosave_init(&autosave);campaign.saving=0;
     energy_history_reset();   /* the projectile serials roll back with the copy */
@@ -26721,7 +26721,7 @@ static int restore_checkpoint(void) {
 
 /* ---- the campaign save on the VMU (ROADMAP M6, docs/archive/feature/SAVEGAME.md) ----
  * The last checkpoint is written when the player quits to the title or abandons, and the finished map when it is won (OpenCE
- * game_state_save_to_persistent_storage, game_state.c:375, writes the checkpoint). Continue builds a fresh campaign of the saved
+ * game_state_save_to_persistent_storage, game_state.c:390, writes the checkpoint). Continue builds a fresh campaign of the saved
  * map, puts the saved state where a checkpoint would be and restores it (game_state_try_and_load_from_persistent_storage :989). What is
  * not kept: projectiles, dropped weapons, bodies, the AI's squad state (units restart their command lists and fights from where they stood)
  * and anything in flight (sounds, effects). */
@@ -27051,7 +27051,7 @@ static int body_cluster(int body) {
     }
     return vis_cluster[k];
 }
-/* F103a: the activating object's cluster (objects.c:582-626 objects_get_activating_cluster_index: the object's own cluster each time, so it follows a flying Pelican), -1 none or
+/* F103a: the activating object's cluster (objects.c:620-664 objects_get_activating_cluster_index: the object's own cluster each time, so it follows a flying Pelican), -1 none or
  * unknown; looked up again only once the object moved 0.25 wu or the PVS changed (the body_cluster pattern). */
 static int16_t pvs_act_cluster=-1;
 static float pvs_act_at[3];
@@ -27070,7 +27070,7 @@ static int world_coarse_vis(void *user,int a,int b) {
     (void)user;
     if(!pvs || a<-2 || b<-1 || a>=GP_MAX_ACTORS || b>=GP_MAX_ACTORS) return 1;
     if(vis_cluster_pvs!=pvs) { vis_cluster_pvs=pvs;vis_epoch++; }
-    if(a==-2) {   /* F103a: the players' combined PVS (players.c:1789-1839): the player's row OR the activating object's row; dormancy only, never a sight ray (a == -1) */
+    if(a==-2) {   /* F103a: the players' combined PVS (players.c:1797-1847): the player's row OR the activating object's row; dormancy only, never a sight ray (a == -1) */
         if(world_coarse_vis(user,-1,b)) return 1;
         const int act=activating_cluster(),cb=body_cluster(b);
         return act>=0 && cb>=0 && (uint32_t)act<pvs_count && (uint32_t)cb<pvs_count && (pvs[(uint32_t)act*pvs_words+((uint32_t)cb>>5)]>>((uint32_t)cb&31u)&1u);
@@ -27081,7 +27081,7 @@ static int world_coarse_vis(void *user,int a,int b) {
 }
 
 /* gameplay.c find_hit asks world_trace_n for the hit and its normal, and on a hit asks world_trace_m for the struck surface's material along the SAME segment
- * at once (nothing moves in between): two BSP and device sweeps of one segment. OpenCE answers both from one test (physics/collisions.c:478 collision_test_vector
+ * at once (nothing moves in between): two BSP and device sweeps of one segment. OpenCE answers both from one test (physics/collisions.c:479 collision_test_vector
  * fills the plane AND material_type of its collision_result, :546-555). So world_trace_n keeps what world_trace_m would compute for its segment (same coll_trace,
  * same device sweep, same nearer-wins rule) and the next world_trace_m of exactly that segment takes it instead of tracing again. One-shot: taken or replaced by
  * the next world_trace_n; kept only for a hit (find_hit calls world_trace_m only then). Exact: the answer is bit for bit the one a second trace gives. */
@@ -27104,7 +27104,7 @@ static float world_trace_n(void *user,const float a[3],const float b[3],float ra
     return t.fraction;
 }
 
-/* world_trace plus what was struck, for the player's melee fan (units.c:9062 collision_test_vector): the BSP surface's material type and
+/* world_trace plus what was struck, for the player's melee fan (units.c:9103 collision_test_vector): the BSP surface's material type and
  * the id of the door panel hit first. A door's own collision material is not baked (the coll model tags are traced without one), so a
  * door reports COLL_MATERIAL_NONE: its bash opens it (machine_try_to_open_with_damage) but plays no material sound. */
 static float world_trace_m(void *user,const float a[3],const float b[3],float radius,unsigned *material,int *device) {
@@ -27174,7 +27174,7 @@ static int move_body(float pos[3],const float delta[3],float head) {
  * (move_body + coll_ground below) runs when the BSP has no .dcm or the mover refused to load (amove_load printed why); since K2 it has no step-up.
  * Not features of the move yet (bipmove.h "Objects"): the door panels. They clip the finished step as before (devices_trace, the sphere of the biped's radius), stopping at the
  * contact and sliding the rest of the step along it through the mover once. Door lips are WALLS for an actor on this path (and for the player's: K2-C3 measured how many, tests/door_open_walk_test.c).
- * Placed scenery is a feature source of the mover itself (objcoll.c objcoll_gather -> bipmove.c append_part: stage 6, collisions.c:930-960), no post clip. */
+ * Placed scenery is a feature source of the mover itself (objcoll.c objcoll_gather -> bipmove.c append_part: stage 6, collisions.c:935-967), no post clip. */
 static amove_body_t actor_who(const gameplay_actor_t *a) {
     amove_body_t w={a->id,a->variant_tag,a->kind,0,a->yaw};
     return w;
@@ -27288,7 +27288,7 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
     if(pieces>4) pieces=4;
     const float piece_dt=dt/(float)pieces;
     const float piece_move[3]={move[0]/(float)pieces,move[1]/(float)pieces,move[2]/(float)pieces};
-    /* Crouching in the air lifts the feet (GitHub #19, OpenCE units/bipeds.c:3955-3963): when the blend moved by more than 0.01 in a tick and the biped is airborne, physics.crouch_velocity =
+    /* Crouching in the air lifts the feet (GitHub #19, OpenCE units/bipeds.c:3945-3953): when the blend moved by more than 0.01 in a tick and the biped is airborne, physics.crouch_velocity =
      * (standing - crouching collision height) * that change, added to the velocity before the pill move (:2612) and taken off after (:3042); standing up in the air is the same with the sign
      * the other way. The heights are the biped tag's (amove_player_height); the mover gates it on the air and clips it with the level like any step (a ceiling or a ledge stops it). */
     const float crouch_change=player_crouch_delta;
@@ -27394,8 +27394,8 @@ static void actor_settle(void) {
 /* ---- M4: persistent actor animators, pings, deaths and bodies (docs/archive/feature/WEAPON_AUDIT.md M4) ----
  * OpenCE (CONFIRMED unless marked, paths from OpenCE/source):
  *  - units/units.c:unit_animation_compute_interpolation_frame_count 10027-10050: an ordinary state change (idle <-> move, a hard ping's
- *    return to its desired state, 10440-10450) blends 6 ticks; units.c:6804 object_start_interpolation(unit, 3) for a ping or a kill;
- *    objects/objects.c:1452 object_start_interpolation (a retrigger inside a running blend keeps it when the new count is shorter than
+ *    return to its desired state, 10440-10450) blends 6 ticks; units.c:6840 object_start_interpolation(unit, 3) for a ping or a kill;
+ *    objects/objects.c:1490 object_start_interpolation (a retrigger inside a running blend keeps it when the new count is shorter than
  *    what is left), :3843 the index advances once per tick and the blend ends at index >= count, models/model_animations.c:758 the weight
  *    is (index + 1) / count. DC: the from pose is the frozen (clip, time) of the switch, not a snapshot (pose_layers).
  *  - units.c:unit_ping_animation 6509-6953 picks the clip: soft ping (neither hard nor killed) is an overlay started at frame 0 and cleared
@@ -27405,7 +27405,7 @@ static void actor_settle(void) {
  *    the front entry's chain (6837-6872), and a hard ping or a kill turns the unit to the damage (6902-6950, unit_align_facing) unless the
  *    biped has `don't reface during pings`.
  *  - bipeds.c:biped_update_moving 3643-3774: the clip's frame_info moves a dying biped every tick until the clip's last frame (corpse_motion).
- *  - units.c:6817-6834: the weapon is dropped weapon_drop_delay ticks after the death; everything else at the death (unit_died, 2743).
+ *  - units.c:6853-6870: the weapon is dropped weapon_drop_delay ticks after the death; everything else at the death (unit_died, 2743).
  * DC adaptations: the body is a corpse_pool entry (16 slots, not an object pool) driven by corpse_step + actor_move; the gameplay actor
  * slot stays "dying" for the clip's length (gameplay_set_death_duration) so slot reuse, autosave and the danger test see it; no airborne
  * death (an actor killed in the air plays the landing-dead clip), no limp body physics (CPU), no root motion for a hard ping (gameplay.c keeps moving the actor). */
@@ -27420,19 +27420,19 @@ static uint32_t animator_tick;   /* the gameplay tick the actor animators have b
 typedef struct { uint32_t id, tick; uint8_t pending; } actor_ping_t;
 static actor_ping_t actor_ping[GP_MAX_ACTORS];
 /* ---- AI melee animation (OpenCE, all CONFIRMED unless marked; paths relative to OpenCE/source) ----
- *  - ai/action_charge.c:714 -> units/units.c:4334 unit_melee_attack_begin: a unit not in hard ping, dying, a seat transition, ai impulse, another melee,
+ *  - ai/action_charge.c:714 -> units/units.c:4372 unit_melee_attack_begin: a unit not in hard ping, dying, a seat transition, ai impulse, another melee,
  *    a grenade throw, a resurrect or a leap (4345-4361) takes unit_animation_set_state(_unit_state_melee_attack) (4388), or melee_airborne when its biped
  *    is airborne; melee_attack_state = 1 (4412). gameplay.c melee_try_strike is that call: GP_EVENT_ACTOR_MELEE, melee_state GP_MELEE_SWING, melee_age 0.
- *  - units.c:10501 unit_animation_set_state: the clip is the stand seat's weapon CLASS animation _unit_weapon_class_animation_melee_attack (10611; units.h
+ *  - units.c:10548 unit_animation_set_state: the clip is the stand seat's weapon CLASS animation _unit_weapon_class_animation_melee_attack (10611; units.h
  *    :294, the 40th of the list) of the class unit_set_or_test_seat_and_weapon_label (8151) chose for the unit's weapon label, a permutation drawn with
  *    animation_choose_random_permutation_internal (10753), started at frame 0 with object_start_interpolation(6) (10762 unit_animation_compute_
  *    interpolation_frame_count: 6 for every state but idle/turn <-> idle/turn and the landings). A state with no clip is refused (10739: the melee
  *    states are not in unit_animation_state_can_be_entered_without_animation), which unit_melee_attack_begin reports as no swing.
- *  - units.c:10312-10341 unit_update_animation: one frame a tick; the counter reaching the key frame (animation_update result 1) calls unit_cause_melee_damage
+ *  - units.c:10359-10388 unit_update_animation: one frame a tick; the counter reaching the key frame (animation_update result 1) calls unit_cause_melee_damage
  *    (8840, gameplay.c melee_blow); reaching the last frame (result 2) ends the state and applies the desired state again (10445-10496, 6 tick blend), so
  *    the clip shows frames 0 .. n - 2. The unit state is melee_attack for all of it: a weapon overlay cannot start (3533 anim_overlay_may_start).
  *    unit_preprocess_node_orientations (11327) puts a running weapon overlay and the soft ping over the base clip whatever the state (pose_layers).
- *  - units.c:1342 unit_get_melee_range_and_ticks reads the same slot WITHOUT the permutation pick (the head clip): it times the CHARGE (the strike test,
+ *  - units.c:1344 unit_get_melee_range_and_ticks reads the same slot WITHOUT the permutation pick (the head clip): it times the CHARGE (the strike test,
  *    gameplay.c melee_try_strike reads the head's key tick), while the picked permutation times the swing itself (10312 unit_update_animation).
  * DC adaptations: the clip is the pose of gameplay_actor_t.melee_age, not a counter of its own, so the blow and the animation cannot drift apart and a
  * checkpoint restored in a swing resumes it (melee_state is in the snapshot, the animator is not): base.t = max(melee_age - 1, 0). gameplay.c's
@@ -27445,14 +27445,14 @@ static actor_ping_t actor_ping[GP_MAX_ACTORS];
  * (actor_melee_t.perm); a swing the animator first sees without its event (a checkpoint restored in a swing) takes it from the actor
  * (gameplay_actor_melee_perm: melee_perm is in the gameplay_t snapshot). actor_melee_clip walks the DCMC chain `perm` links from the head
  * (anim_melee_next), the chain animation_choose_random_permutation_internal (model_animations.c:692) walks with gameplay.c's draw in place of its own; a bake
- * that cut the chain plays the head. The melee airborne clip is not played (an actor does not swing in the air). The animation sound (the clip's `sound` reference) and the hit sound (units.c:8802 unit_melee_sound)
+ * that cut the chain plays the head. The melee airborne clip is not played (an actor does not swing in the air). The animation sound (the clip's `sound` reference) and the hit sound (units.c:8843 unit_melee_sound)
  * are not played: the sfx pack carries neither and gameplay.c reports no hit material.
  * Level-side per actor slot, runtime only like actor_ping (actor_death_reset and a new spawn clear it). pending / tick: GP_EVENT_ACTOR_MELEE is in,
  * sync_actor_models starts the clip at that tick; active: the animator's base clip is the swing (clip), the hard ping end and the locomotion follow
  * of actor_advance stand aside. */
 typedef struct { uint32_t id, tick; int16_t clip; uint8_t pending, active, perm, dive; } actor_melee_t;   /* dive: the active base clip is an AI dive / evade (F-PARITY-EVADE), posed from gameplay.c's dive age, not the swing's */
 static actor_melee_t actor_melee[GP_MAX_ACTORS];
-/* A weapon that falls weapon_drop_delay ticks after the death (units.c:6817). */
+/* A weapon that falls weapon_drop_delay ticks after the death (units.c:6853). */
 typedef struct { uint32_t id, due; float pos[3]; unsigned kind, reserve, loaded, age_q; } weapon_drop_t;
 static weapon_drop_t weapon_drops[GP_MAX_ACTORS];
 static unsigned weapon_drop_count;
@@ -27479,14 +27479,14 @@ static const model_t *animated_model(uint32_t tag) {
 
 /* OpenCE biped_update_animation chooses move-front when the throttle is forward; unit_animation_set_state resolves that slot in the
  * same seat / weapon family (the stand seat's weapon class of the weapon label, anims.pak DCWC). */
-/* WP7b: the move clip of the direction the throttle has (gameplay.c a->move_dir: the candidate facing, actor_moving.c:2854-2929). OpenCE
- * bipeds.c:3607-3635 picks move_front / +1 back / +2 left / +3 right from throttle.i / throttle.j, and the candidate "left" (the body faces the
+/* WP7b: the move clip of the direction the throttle has (gameplay.c a->move_dir: the candidate facing, actor_moving.c:2842-2917). OpenCE
+ * bipeds.c:3597-3625 picks move_front / +1 back / +2 left / +3 right from throttle.i / throttle.j, and the candidate "left" (the body faces the
  * movement rotated +90 degrees) has throttle.j = -1 (:2680-2699, the unit moves to its right): the move-RIGHT clip, GP_MOVE_FACE_RIGHT the
  * move-LEFT clip. A slot is 0 back, 1 left, 2 right. */
 static int move_dir_slot(unsigned dir) {
     return dir == GP_MOVE_BACK ? 0 : dir == GP_MOVE_FACE_RIGHT ? 1 : dir == GP_MOVE_FACE_LEFT ? 2 : -1;
 }
-static int move_dir_state(unsigned dir) {   /* the ANIM_UNIT_MOVE_* state bipeds.c:3607-3635 derives */
+static int move_dir_state(unsigned dir) {   /* the ANIM_UNIT_MOVE_* state bipeds.c:3597-3625 derives */
     return dir == GP_MOVE_BACK ? ANIM_UNIT_MOVE_BACK : dir == GP_MOVE_FACE_RIGHT ? ANIM_UNIT_MOVE_LEFT : dir == GP_MOVE_FACE_LEFT ? ANIM_UNIT_MOVE_RIGHT : ANIM_UNIT_MOVE_FRONT;
 }
 
@@ -27502,24 +27502,24 @@ static int actor_move_clip(const gameplay_actor_t *a, const model_t *m) {
 }
 
 static void actor_locomotion(const gameplay_actor_t *a, const model_t *m, int *idle, int *move) {
-    if (a->ai_flags & GP_AI_SEATED) {   /* 9c P2: a rider idles in its seat's weapon class (units.c:3118-3127), it never walks (actor_moving.c:3289) */
+    if (a->ai_flags & GP_AI_SEATED) {   /* 9c P2: a rider idles in its seat's weapon class (units.c:3130-3139), it never walks (actor_moving.c:3277) */
         const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
         if (r && actor_seat_idle(a, r) >= 0) { *idle = actor_seat_idle(a, r); *move = -1; return; }
     }
     int stance = a->weapon < WPN_TYPES ? (int)a->weapon : a->weapon == GP_NO_WEAPON ? WPN_TYPES : -1;   /* the weapon class */
     *idle = stance >= 0 && m->stance_idle[stance] >= 0 ? m->stance_idle[stance] : m->idle;
-    if ((a->dcrouch & GP_DCROUCH_DOWN) && stance >= 0 && m->stance_crouch[stance] >= 0) *idle = m->stance_crouch[stance];   /* J2a: crouched behind the shield (actor_moving.c:3451) */
+    if ((a->dcrouch & GP_DCROUCH_DOWN) && stance >= 0 && m->stance_crouch[stance] >= 0) *idle = m->stance_crouch[stance];   /* J2a: crouched behind the shield (actor_moving.c:3439) */
     *move = actor_move_clip(a, m);
 }
 
 /* The airborne unit state of an actor (OpenCE, CONFIRMED, paths from OpenCE/source):
- *  - units/bipeds.c:4301-4308 airborne_ticks counts the ticks the airborne flag is up, :4340 biped_update_airborne (2113-2171) asks for _unit_state_airborne once
+ *  - units/bipeds.c:4294-4301 airborne_ticks counts the ticks the airborne flag is up, :4340 biped_update_airborne (2113-2171) asks for _unit_state_airborne once
  *    biped_flying_through_air (:888) says airborne_ticks > 3 (a flying biped never, unless dead), so a step off a stair or a slope the mover calls one tick of air stays a walk;
- *  - units.c:10599 the state's clip is the stand seat weapon class animation slot 16 (_unit_weapon_class_animation_airborne), baked into DCWC (convert_anims.py); the state loops (units.c:8025);
- *  - the physics already keep the walking velocity in the air (bipeds.c:3565 airborne acceleration 0 for an AI biped), so the body falls and glides on, now in the airborne pose.
+ *  - units.c:10646 the state's clip is the stand seat weapon class animation slot 16 (_unit_weapon_class_animation_airborne), baked into DCWC (convert_anims.py); the state loops (units.c:8066);
+ *  - the physics already keep the walking velocity in the air (bipeds.c:3555 airborne acceleration 0 for an AI biped), so the body falls and glides on, now in the airborne pose.
  * DC adaptations: the counter adds the ticks of each animation frame (OpenCE counts every tick: at most one frame of difference); landing_soft / landing_hard (biped_update_landing) are
- * not played: the pose goes back to the walk or the idle at the landing; HYPOTHESIS: units.c:3277 (a unit set to airborne by a throw) not traced, the DC actors are not thrown. */
-#define ACTOR_AIR_TICKS 3   /* bipeds.c:888 airborne_ticks > 3 */
+ * not played: the pose goes back to the walk or the idle at the landing; HYPOTHESIS: units.c:3289 (a unit set to airborne by a throw) not traced, the DC actors are not thrown. */
+#define ACTOR_AIR_TICKS 3   /* bipeds.c:889 airborne_ticks > 3 */
 static struct { uint32_t id; uint16_t ticks; } actor_air[GP_MAX_ACTORS];
 static void actor_air_count(int slot, const gameplay_actor_t *a, unsigned ticks) {
     if (actor_air[slot].id != a->id) { actor_air[slot].id = a->id; actor_air[slot].ticks = 0; }
@@ -27535,7 +27535,7 @@ static int actor_air_clip(const gameplay_actor_t *a, const model_t *m) {
 }
 
 /* Starts a base clip. blend > 0 freezes the pose being left and blends into the new one over `blend` ticks, unless a longer blend is
- * still running (objects.c:1466: restart when blend >= count - index). */
+ * still running (objects.c:1504: restart when blend >= count - index). */
 static void animator_start(gameplay_animator_t *an, int anim, int looping, unsigned blend) {
     if (blend && an->base.anim >= 0) {
         unsigned left = an->blend.count ? (unsigned)an->blend.count - an->blend.index : 0u;
@@ -27563,12 +27563,12 @@ static void animator_advance_base(const anim_set_t *set, gameplay_anim_t *b, uns
     b->done = (uint8_t)t.done;
 }
 
-/* The swing gameplay.c is running (melee_swing; a hard ping whose clip exists ends it in the damage tick, units.c:6797 / :7965-7985, and one with no clip leaves it running; a dead actor has a body). */
+/* The swing gameplay.c is running (melee_swing; a hard ping whose clip exists ends it in the damage tick, units.c:6833 / :7965-7985, and one with no clip leaves it running; a dead actor has a body). */
 static int actor_swinging(const gameplay_actor_t *a) {
     return a->melee_state == GP_MELEE_SWING && a->ping_kind != GP_PING_HARD && a->state != GP_DEAD;
 }
 
-/* One actor's animator by `ticks` ticks (the order of objects.c:3843 then units.c:10454 unit_update_animation): the running blend
+/* One actor's animator by `ticks` ticks (the order of objects.c:3990 then units.c:10501 unit_update_animation): the running blend
  * counts first, so one started in this call begins at its first weight; then the base clip (a loop follows the locomotion state with a
  * 6 tick blend, a hard ping that reached its end returns to it), then the soft ping overlay. A swing's base clip (actor_melee[slot].active)
  * is posed from gameplay.c's melee_age by actor_animate and ends with gameplay.c's swing: neither the locomotion follow nor the hard ping end
@@ -27587,13 +27587,13 @@ static void actor_advance(int slot, gameplay_actor_t *a, const model_t *m, int l
     } else if (an->base.looping && locomotion >= 0 && an->base.anim != locomotion)
         animator_start(an, locomotion, 1, STATE_BLEND_TICKS);
     if (!swing) animator_advance_base(set, &an->base, ticks);
-    if (!swing && an->base.anim >= 0 && !an->base.looping && an->base.done) {   /* units.c:10440: the hard ping ended, back to the desired state */
+    if (!swing && an->base.anim >= 0 && !an->base.looping && an->base.done) {   /* units.c:10487: the hard ping ended, back to the desired state */
         gameplay_ping_finished(&gameplay, slot, GP_PING_HARD);
         if (locomotion >= 0) animator_start(an, locomotion, 1, STATE_BLEND_TICKS);
     }
     if (an->overlay.anim >= 0 && ticks) {
         an->overlay.t += (float)ticks;
-        if ((int)an->overlay.t >= anim_frame_count(set, an->overlay.anim) - 1) {   /* units.c:10300: cleared when the counter reaches the last frame */
+        if ((int)an->overlay.t >= anim_frame_count(set, an->overlay.anim) - 1) {   /* units.c:10347: cleared when the counter reaches the last frame */
             an->overlay.anim = -1;
             an->overlay.t = 0.0f;
             gameplay_ping_finished(&gameplay, slot, GP_PING_SOFT);
@@ -27612,25 +27612,25 @@ static void actor_advance(int slot, gameplay_actor_t *a, const model_t *m, int l
  *    (it shows frames 0 .. n - 2), except that a unit in turn_right or move_front (unit_animation_overlay_action_loops, 7951) re-picks the
  *    permutation and plays on: a walking shooter's recoil loops. unit_died (2743) clears the overlay (2844).
  *  - units.c:unit_preprocess_node_orientations 11327: base clip, then this overlay (11358), then the soft ping (11368), both
- *    overlay_animation_apply at full weight, then the blend against the previous pose (objects.c:2623). pose_layers is that order.
+ *    overlay_animation_apply at full weight, then the blend against the previous pose (objects.c:2767). pose_layers is that order.
  * DC adaptations: the shot is gameplay.c's GP_EVENT_ACTOR_SHOT (every actor shoots its primary trigger: ai_trigger is the weapon's first);
  * the unit state OpenCE tests is derived from the animator (dead, a non-looping base = the hard ping, moving = move_front, else idle: DC
  * actors have no melee, grenade or seat animations); the permutation draws the deterministic gameplay stream like every other pick, so a
  * replay and a checkpoint agree. HYPOTHESIS (not traced, at most one tick): whether frame 0 is shown on the tick of the shot. */
 static int actor_unit_state(int slot, const gameplay_actor_t *a) {
     if (a->state == GP_DEAD) return ANIM_UNIT_DYING;
-    if (gameplay_actor_diving(&gameplay, a) >= 0) return ANIM_UNIT_AI_IMPULSE;   /* the dive is an animation impulse (units.c:8678): no weapon overlay */
-    if (actor_swinging(a)) return ANIM_UNIT_MELEE_ATTACK;   /* units.c:4388 (an actor does not swing in the air: no melee_airborne), refuses a weapon overlay */
+    if (gameplay_actor_diving(&gameplay, a) >= 0) return ANIM_UNIT_AI_IMPULSE;   /* the dive is an animation impulse (units.c:8719): no weapon overlay */
+    if (actor_swinging(a)) return ANIM_UNIT_MELEE_ATTACK;   /* units.c:4426 (an actor does not swing in the air: no melee_airborne), refuses a weapon overlay */
     if (a->anim.base.anim >= 0 && !a->anim.base.looping) return ANIM_UNIT_HARD_PING;   /* the only other non-looping base of a living actor */
-    if (actor_in_air(slot, a)) return ANIM_UNIT_AIRBORNE;   /* bipeds.c:2168 biped_update_airborne */
-    return a->moving > 0 ? move_dir_state(a->move_dir) : ANIM_UNIT_IDLE;   /* WP7b: move_dir is the throttle's direction; WP7: from the movement, not the combat state (bipeds.c:3607-3634 derives it from the throttle) */
+    if (actor_in_air(slot, a)) return ANIM_UNIT_AIRBORNE;   /* bipeds.c:2142 biped_update_airborne */
+    return a->moving > 0 ? move_dir_state(a->move_dir) : ANIM_UNIT_IDLE;   /* WP7b: move_dir is the throttle's direction; WP7: from the movement, not the combat state (bipeds.c:3597-3624 derives it from the throttle) */
 }
 
 /* GP_EVENT_ACTOR_SHOT: start the actor's fire-1 overlay at gameplay.tick. A model whose graph has no DCFA row, a weapon label the row does
  * not list, or a weapon type with no fire-1 clip (the elite rifle, sword) changes nothing. */
 static void actor_fire_start(int slot, const gameplay_actor_t *a) {
     actor_fire_t *f = &actor_fire[slot];
-    if (a->ai_flags & GP_AI_SEATED) return;   /* 9c P2: DCFA is the stand seat's; the overlay is the SEAT's weapon type fire-1 (units.c:3517), and no palette vehicle seat has one (W-passenger ar slot 4 is -1) */
+    if (a->ai_flags & GP_AI_SEATED) return;   /* 9c P2: DCFA is the stand seat's; the overlay is the SEAT's weapon type fire-1 (units.c:3555), and no palette vehicle seat has one (W-passenger ar slot 4 is -1) */
     const model_t *m = animated_model(a->model_tag);
     if (!m || !m->graph->fire_blob) return;
     const wpn_def_t *d = a->weapon < WPN_TYPES ? weapon_def(a->weapon) : NULL;
@@ -27649,7 +27649,7 @@ static void actor_fire_start(int slot, const gameplay_actor_t *a) {
     f->action = (uint8_t)action; f->active = 1;
 }
 
-/* The overlay's counter to `now` (units.c:10454): anim_overlay_tick per tick, cleared on reaching the last frame unless the unit walks
+/* The overlay's counter to `now` (units.c:10501): anim_overlay_tick per tick, cleared on reaching the last frame unless the unit walks
  * forward or turns right, which re-picks the permutation from the chain head. */
 static void actor_fire_advance(int slot, const gameplay_actor_t *a, const model_t *m, uint32_t now) {
     actor_fire_t *f = &actor_fire[slot];
@@ -27673,7 +27673,7 @@ static void actor_fire_advance(int slot, const gameplay_actor_t *a, const model_
     }
 }
 
-/* The melee attack clip of this actor's weapon class (units.c:10611): the DCMC row of the weapon label the variant carries, the label
+/* The melee attack clip of this actor's weapon class (units.c:10658): the DCMC row of the weapon label the variant carries, the label
  * unit_get_current_weapon_label hands unit_set_or_test_seat_and_weapon_label (wpn_variant_t.weapon_label, "" unarmed), read through the same variant
  * link gameplay.c's melee_def_of takes its numbers from, then the permutation gameplay.c drew (`perm` links down the chain from the head, 0 the head: see the
  * block above). -1: no row, no such label, a class with no melee animation, or a clip too short to pose. */
@@ -27698,7 +27698,7 @@ static float actor_melee_time(const gameplay_actor_t *a, const model_t *m) {
     return (float)(frame < last ? frame : last);
 }
 
-/* The swing begins (units.c:10501 unit_animation_set_state): the clip of the permutation gameplay.c drew replaces the base clip with a 6 tick blend from
+/* The swing begins (units.c:10548 unit_animation_set_state): the clip of the permutation gameplay.c drew replaces the base clip with a 6 tick blend from
  * the pose it leaves. No clip: the swing stays gameplay.c's timer alone (the unit keeps its locomotion pose). */
 static void actor_melee_start(int slot, gameplay_actor_t *a, const model_t *m, unsigned perm) {
     int clip = actor_melee_clip(a, m, perm);
@@ -27718,9 +27718,9 @@ static void actor_melee_end(int slot, gameplay_actor_t *a, int locomotion) {
 }
 
 /* ---- AI dive and evade (F-PARITY-EVADE, F-AI-GRENADE-DANGER leftover 2) ----
- * OpenCE: ai/actions.c:3495 actor_action_try_to_dive plays an animation impulse (units.c:8517-8553: impulses 8, 9, 10, 11 = the weapon class' diving front / back / left / right, 6, 7 = evade
- * left / right); the unit asks its CURRENT seat's weapon class (units.c:8678-8690 unit_test_animation_impulse), plays the clip as the ai impulse unit state (a weapon overlay is refused,
- * units.c:3527-3540) and biped_update_moving moves and turns it by the clip's frame info every tick (bipeds.c:3643-3774, the corpse_motion convention). gameplay.c owns the state and
+ * OpenCE: ai/actions.c:3495 actor_action_try_to_dive plays an animation impulse (units.c:8558-8594: impulses 8, 9, 10, 11 = the weapon class' diving front / back / left / right, 6, 7 = evade
+ * left / right); the unit asks its CURRENT seat's weapon class (units.c:8719-8731 unit_test_animation_impulse), plays the clip as the ai impulse unit state (a weapon overlay is refused,
+ * units.c:3565-3578) and biped_update_moving moves and turns it by the clip's frame info every tick (bipeds.c:3633-3764, the corpse_motion convention). gameplay.c owns the state and
  * the move (gameplay_actor_dive, "AI dive"); this is the clip and the frame info it asks for.
  * DC adaptations: the clip is found by name from the actor's stand idle (anim_find_related), as every other action; an actor whose graph has no such clip with baked frame info
  * (the DCDA row of tools/assets/convert_anims.py dive_heads: the maps' paks decide, a10's trimmed graphs, b30's DIET_CUT sword class) simply cannot do it (ticks 0) and the AI keeps its
@@ -27807,7 +27807,7 @@ static void actor_set_thresholds(int slot, const gameplay_actor_t *a) {
     gameplay_set_actor_soft_interrupt(&gameplay, slot, th.soft_ticks);
 }
 
-/* units.c:6902-6950: the facing a ping or kill turns the unit to. v is the damage's travel direction in 2D; back keeps it, front reverses it,
+/* units.c:6938-6986: the facing a ping or kill turns the unit to. v is the damage's travel direction in 2D; back keeps it, front reverses it,
  * left / right turn it a quarter (the clip then plays as a hit from that side). A damage with no direction leaves the facing alone. */
 static float snapped_yaw(float yaw, const float dir[3], unsigned side) {
     shz_vec2_t v = shz_vec2_init(dir[0], dir[1]);
@@ -27818,7 +27818,7 @@ static float snapped_yaw(float yaw, const float dir[3], unsigned side) {
     return shz_atan2f(f.y, f.x);
 }
 
-/* gameplay.c asks, in the damage tick, whether a ping has a clip (units.c:6797: the state changes only when the animation is found; a hard ping with none
+/* gameplay.c asks, in the damage tick, whether a ping has a clip (units.c:6833: the state changes only when the animation is found; a hard ping with none
  * leaves a swing running). Same test as actor_ping_start, over every permutation of the chain so the random pick there cannot disagree with this answer. */
 static int level_ping_clip(void *user, int actor, unsigned kind, unsigned side, unsigned part) {
     (void)user;
@@ -27840,7 +27840,7 @@ static int level_ping_clip(void *user, int actor, unsigned kind, unsigned side, 
 
 /* A ping gameplay.c accepted (GP_EVENT_ACTOR_PING), started where its tick falls in this frame's span. A soft ping is the overlay clip
  * (type 1) at frame 0; a hard ping is the base clip with a 3 tick blend and the facing turned to the damage. No clip there (the table
- * entry is NONE) means no animation (units.c:7797): the gate is freed at once. */
+ * entry is NONE) means no animation (units.c:7838): the gate is freed at once. */
 static void actor_ping_start(int slot, gameplay_actor_t *a, const model_t *m) {
     const anim_set_t *set = &m->graph->set;
     const anim_damage_t *d = &m->graph->damage;
@@ -27965,11 +27965,11 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
     if (actor_custom_animate(slot, a, m, delta)) return;
     int idle, move;
     actor_locomotion(a, m, &idle, &move);
-    gameplay_set_clip_speed(slot, move >= 0 && m->graph->has_damage ? anim_damage_move_speed(&m->graph->damage, move) : 0.0f);   /* F-AI-SPEED step 2: the next steps go at this clip's root motion (bipeds.c:3643-3712) */
-    int locomotion = a->moving > 0 && move >= 0 ? move : idle;   /* WP7: the throttle (gameplay.c a->moving), not a->state: a shot sets GP_ATTACK while the legs keep walking (bipeds.c:3607-3634) */
+    gameplay_set_clip_speed(slot, move >= 0 && m->graph->has_damage ? anim_damage_move_speed(&m->graph->damage, move) : 0.0f);   /* F-AI-SPEED step 2: the next steps go at this clip's root motion (bipeds.c:3633-3702) */
+    int locomotion = a->moving > 0 && move >= 0 ? move : idle;   /* WP7: the throttle (gameplay.c a->moving), not a->state: a shot sets GP_ATTACK while the legs keep walking (bipeds.c:3597-3624) */
     actor_air_count(slot, a, delta);
     int air = actor_air_clip(a, m);
-    if (air >= 0 && !(a->ai_flags & GP_AI_SEATED) && actor_in_air(slot, a)) locomotion = air;   /* bipeds.c:2168 the airborne state outranks the walk and the idle (see the block above actor_air) */
+    if (air >= 0 && !(a->ai_flags & GP_AI_SEATED) && actor_in_air(slot, a)) locomotion = air;   /* bipeds.c:2142 the airborne state outranks the walk and the idle (see the block above actor_air) */
     actor_ping_t *pg = &actor_ping[slot];
     actor_melee_t *mg = &actor_melee[slot];
     if (mg->id != a->id) { mg->id = a->id; mg->active = mg->pending = 0; }   /* a reused slot drops the stale swing */
@@ -27988,16 +27988,16 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
     pg->pending = 0;
     unsigned perm = mg->pending ? mg->perm : gameplay_actor_melee_perm(a);   /* the event's draw; a swing seen without its event (a restored checkpoint) reads the actor's */
     mg->pending = 0;
-    actor_advance(slot, a, m, begin ? -1 : locomotion, before);   /* a unit that strikes while walking leaves the walk pose for the swing, not an idle in between (units.c:10501 blends from the pose it is in) */
+    actor_advance(slot, a, m, begin ? -1 : locomotion, before);   /* a unit that strikes while walking leaves the walk pose for the swing, not an idle in between (units.c:10548 blends from the pose it is in) */
     if (ping) actor_ping_start(slot, a, m);
     if (begin) { if (dive) actor_dive_start(slot, a, m); else actor_melee_start(slot, a, m, perm); }
-    /* A hard ping that interrupts the swing ends it AT the ping's tick (units.c:6683-6720 unit_ping_animation sets the hard_ping state at once; the
+    /* A hard ping that interrupts the swing ends it AT the ping's tick (units.c:6719-6756 unit_ping_animation sets the hard_ping state at once; the
      * state then counts every later tick, 10425-10500 unit_update_animation). The swing flag must go before the ticks after the ping are advanced:
      * actor_advance skips the base clip and the blend of a swinging actor, so with the flag still set the ping clip lost those (delta - before)
      * ticks and popped. actor_melee_end leaves a ping clip that replaced the swing alone. */
     if (hard) {
         /* A hard ping with no clip for this hit (actor_ping_start freed the gate and cleared the kind) changes no animation state in OpenCE: unit_ping_animation sets the hard_ping
-         * state only when animation_choose_random_permutation_internal found a clip (units.c:6786-6805), so a swing gameplay.c still runs goes on (actor_swinging again). */
+         * state only when animation_choose_random_permutation_internal found a clip (units.c:6822-6841), so a swing gameplay.c still runs goes on (actor_swinging again). */
         if (actor_swinging(a)) end = 0;
         else if (end) { actor_melee_end(slot, a, locomotion); end = 0; }
     }
@@ -28007,10 +28007,10 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
     actor_fire_advance(slot, a, m, animator_tick + delta);   /* the weapon overlay counts the ticks since its shot, after the base clip's state is known */
 }
 
-/* A dead biped's body (units.c:7029-7292 unit_damage_aftermath: unit_ping_animation, then unit_died), shared by an actor's death and the
+/* A dead biped's body (units.c:7065-7328 unit_damage_aftermath: unit_ping_animation, then unit_died), shared by an actor's death and the
  * player's: the clip is the unit damage table's soft / hard kill row of that direction and part; where the table has none (or the damage
- * ran no ping animation: silent, does_not_ping, units.c:7090, :7099, HYPOTHESIS) the stand seat's landing-dead clip plays (units.c:6764-6810
- * the fallback; airborne-dead is not played: a body killed in the air takes the landing-dead clip, the airborne locomotion pose is actor_air_clip). The facing turns to the damage (units.c:6902-6950)
+ * ran no ping animation: silent, does_not_ping, units.c:7126, :7099, HYPOTHESIS) the stand seat's landing-dead clip plays (units.c:6800-6846
+ * the fallback; airborne-dead is not played: a body killed in the air takes the landing-dead clip, the airborne locomotion pose is actor_air_clip). The facing turns to the damage (units.c:6938-6986)
  * unless the biped does not reorient. The body is a corpse_pool entry that plays the clip from this tick, blending from `from` (the pose
  * the unit was in, advanced to now; NULL: none). m: an animated model with a DCDA row. Returns the corpse slot or -1 (no clip, no room);
  * *out_yaw the turned facing, *out_frames the clip's length, *out_from_table 0 for the seat fallback. */
@@ -28053,7 +28053,7 @@ static int body_start(const model_t *m, uint32_t actor_id, int is_player, const 
         corpse_blend[cs].prev_anim = pose.anim;
         corpse_blend[cs].prev_t = pose.t;
     }
-    corpse_blend[cs].ticks = from_table ? PING_BLEND_TICKS : STATE_BLEND_TICKS;   /* the seat clip is reached by a state change: units.c:10027 */
+    corpse_blend[cs].ticks = from_table ? PING_BLEND_TICKS : STATE_BLEND_TICKS;   /* the seat clip is reached by a state change: units.c:10074 */
     corpse_vis[cs].valid = 0;
     *out_yaw = yaw; *out_frames = frames; *out_from_table = from_table;
     return cs;
@@ -28105,11 +28105,11 @@ static void death_old_row(const gameplay_actor_t *a, const model_t *m, const cha
 
 /* GP_EVENT_ACTOR_DEAD: the kill record is on the actor (death_side, death_part, death_hard, death_flags, death_dir). Returns 1 when a body
  * with a clip started, and sets the actor's dying time to the clip's length (slot reuse, autosave and the danger test follow it) and
- * *drop_delay to the weapon's drop delay (units.c:6817). 0 leaves the old death (the idle pose rolled 90 degrees for the actor's default
+ * *drop_delay to the weapon's drop delay (units.c:6853). 0 leaves the old death (the idle pose rolled 90 degrees for the actor's default
  * dying second): a model with no DCDA row. */
 static int actor_death_start(int slot, gameplay_actor_t *a, unsigned *drop_delay) {
     *drop_delay = 0;
-    actor_fire[slot].active = 0;   /* unit_died (units.c:2844) clears the weapon overlay; the soft ping overlay is NOT cleared (it keeps its counter) */
+    actor_fire[slot].active = 0;   /* unit_died (units.c:2853) clears the weapon overlay; the soft ping overlay is NOT cleared (it keeps its counter) */
     actor_melee[slot].active = actor_melee[slot].pending = 0;   /* and the melee attack state (2846 melee_attack_state = 0); the body blends from the swing's pose */
     const model_t *m = animated_model(a->model_tag);
     if (!m || !m->graph->has_damage) {   /* the old death: say why (her b18 report: marines she killed went straight to the pose) */
@@ -28139,13 +28139,13 @@ static int actor_death_start(int slot, gameplay_actor_t *a, unsigned *drop_delay
     corpse_pool.c[cs].variant1 = a->vlink == GP_VLINK_LINKED ? (uint8_t)(a->variant + 1u) : 0u;   /* its change colours (cc_colour_prepare) */
     a->yaw = yaw;
     gameplay_set_death_duration(&gameplay, slot, (float)frames * (1.0f / ANIM_FPS));
-    /* units.c:6817: the delay is drawn only where the table clip started; the seat fallback leaves weapon_drop_delay_ticks 0 (it falls at once) */
+    /* units.c:6853: the delay is drawn only where the table clip started; the seat fallback leaves weapon_drop_delay_ticks 0 (it falls at once) */
     *drop_delay = from_table ? gameplay_weapon_drop_delay(&gameplay, (unsigned)frames, (a->death_flags & GP_HITF_INSTANT) != 0) : 0u;
     return 1;
 }
 
 /* biped_update_moving for a dying body: frame_info of the clip's frame, dx forward and dy left in world units per tick, dyaw radians. The
- * last frame's info is never applied (units.c:10385 sets ignore_translation when the counter reaches frame_count - 1). A graph with no
+ * last frame's info is never applied (units.c:10432 sets ignore_translation when the counter reaches frame_count - 1). A graph with no
  * DCDA row or a clip with no frame_info does not move. */
 static int corpse_motion(void *user, uint32_t tag, int clip, int frame, float out[3]) {
     (void)user;
@@ -28159,7 +28159,7 @@ static int corpse_motion(void *user, uint32_t tag, int clip, int frame, float ou
 
 /* The bodies' root motion to this tick. corpse_step moves a body freely; the move is taken back and made through the BSP and the door
  * panels like an actor's (actor_move), so a falling body slides to the wall and settles on the floor, never through it. */
-/* A body's slide with the clip's root motion. OpenCE mover: a dead biped runs the same physics (bipeds.c:3643-3774, BIPMOVE_IN_DEAD: no walkable surface) with the row of the
+/* A body's slide with the clip's root motion. OpenCE mover: a dead biped runs the same physics (bipeds.c:3633-3764, BIPMOVE_IN_DEAD: no walkable surface) with the row of the
  * unit it was (found by the actor id: the gameplay slot stays "dying" for the clip); a body whose actor is gone slides as a marine. */
 static void corpse_move(int slot,corpse_t *c,const float delta[3]) {
     if(!amove_on()) { actor_move(NULL,c->pos,delta);return; }
@@ -28183,12 +28183,12 @@ static void corpse_tick(uint32_t now) {
         float delta[3] = { c->pos[0] - before[i][0], c->pos[1] - before[i][1], 0.0f };
         if (!c->used || (delta[0] == 0.0f && delta[1] == 0.0f)) continue;
         memcpy(c->pos, before[i], 12);
-        if (c->is_player) continue;   /* the player's biped uses player physics: its throttle replaces frame_info, its death clip does not slide (bipeds.c:3762-3834) */
+        if (c->is_player) continue;   /* the player's biped uses player physics: its throttle replaces frame_info, its death clip does not slide (bipeds.c:3752-3824) */
         corpse_move(i, c, delta);
     }
 }
 
-/* Weapon drops (units.c:6817-6834): spawned at the body's position when the delay is up, the weapon's own magazine and spare rounds
+/* Weapon drops (units.c:6853-6870): spawned at the body's position when the delay is up, the weapon's own magazine and spare rounds
  * decided at the death (combat_event). A drop with no delay, or with the queue full, falls at once. */
 static void drop_weapon_now(const weapon_drop_t *w) {
     float pos[3] = { w->pos[0], w->pos[1], w->pos[2] };
@@ -28248,7 +28248,7 @@ static void voice_event(unsigned kind,uint32_t id,const float target[3]) {
     else if(kind==GP_EVENT_ACTOR_SCREAM) aivox_scream(&aivox,&who);
     else if(kind==GP_EVENT_ACTOR_DEAD && a->death_kind!=GP_HIT_SCRIPTED && !(a->death_flags&GP_HITF_SILENT)) {
         aivox_death_t how={a->last_seen>0.0f,(a->death_flags&GP_HITF_INSTANT)!=0 || a->death_kind==GP_HIT_EXPLOSION,
-                           (a->death_flags&GP_HITF_KILLED_INSTANTLY)!=0};   /* damage.c:1229 headshot rule (unit_make_damage_sound's killed_instantly) */
+                           (a->death_flags&GP_HITF_KILLED_INSTANTLY)!=0};   /* damage.c:1238 headshot rule (unit_make_damage_sound's killed_instantly) */
         aivox_die(&aivox,&who,&how);
         {   /* ai_handle_death (ai.c:940): hostility of the killer to the dead unit, the killer is a player (-1) or an actor slot; no killer (a fall) is hostility none */
             const int killer=a->death_source;
@@ -28262,7 +28262,7 @@ static void voice_event(unsigned kind,uint32_t id,const float target[3]) {
 
 /* ---- M4 player death (OpenCE; CONFIRMED unless marked; paths relative to OpenCE/source; recorded in docs/archive/feature/WEAPON_AUDIT.md M4) ----
  *  - units/units.c:unit_died 2743 -> game/players.c:player_died 807-832: unit_index = NONE and the control struct is zeroed, so the first
- *    person weapon (first_person_weapons.c:654, perspective neutral), the HUD panels, nav points and damage indicators (interface/hud.c:1433-
+ *    person weapon (first_person_weapons.c:672, perspective neutral), the HUD panels, nav points and damage indicators (interface/hud.c:1502-
  *    1457) and the input stop on the tick of the death; the HUD messages and the motion sensor tick go on (hud_game.c hides by f.visible).
  *  - effects/player_effects.c:player_effect_update 626: while a local player has no unit its damage indicators and per player effect
  *    (screen flash, camera shake and impulse) are cleared and game/player_rumble.c:rumble_player_clear runs: the killing blow's flash and
@@ -28273,8 +28273,8 @@ static void voice_event(unsigned kind,uint32_t id,const float target[3]) {
  *    graph 1393 (player_body_load); where it cannot load the death is camera-only, focused on the creation eye.
  *  - camera/director.c:choose_camera_game 683-746 swaps in the dead camera on the next frame (src/deadcam.c, real frame seconds).
  *  - game/game.c:game_tick 330-403 is unchanged by a death: AI, scripts, effects and the corpse keep simulating (campaign_step and
- *    campaign_events run on; game_safe_to_save is false while any player is dead, game.c:533 / players.c:965, so autosave_frame does not).
- *  - game/players.c:5135 main_lost_map -> main/main.c:2169 main_lost_map_private: 92 GAME ticks after the death game_state_revert (src/
+ *    campaign_events run on; game_safe_to_save is false while any player is dead, game.c:538 / players.c:971, so autosave_frame does not).
+ *  - game/players.c:5277 main_lost_map -> main/main.c:2213 main_lost_map_private: 92 GAME ticks after the death game_state_revert (src/
  *    death_timer.h). Pausing extends the wait. No checkpoint: a full map reset, never a no-op (level_campaign status 5).
  * REMOVED, documented: the "YOU DIED - RETRYING" text, the red full-screen rect of the killing blow, and the real-seconds retry timer. None of
  * them is in OpenCE (gap_traces section 6: no text, fade, flash or slow motion in single player; the 92 ticks are game time). The damage
@@ -28282,7 +28282,7 @@ static void voice_event(unsigned kind,uint32_t id,const float target[3]) {
 static void player_death_reset(void) {
     gameplay.player.shield_damage = 0.0f; gameplay.player.shield_damage_timer = -1;   /* the shield flare ends with the death, a revert or the level exit */
     death_timer_reset(&death_clock);
-    map_lost=0;   /* main.c:2176: lost_map FALSE with the revert */
+    map_lost=0;   /* main.c:2220: lost_map FALSE with the revert */
     deadcam_done(&dead_cam);
     dead_view_on = 0;
     chasecam_reset(&chase_cam);   /* a revert, a death, a BSP unload or the level exit: no ease carries over */
@@ -28294,7 +28294,7 @@ static void player_death_reset(void) {
 /* GP_EVENT_PLAYER_DEAD, in the tick of the death (before anything else reads the new state): `pos` is the player's feet. */
 static void player_died(const float pos[3]) {
     gameplay_player_t *p = &gameplay.player;
-    autosave_cancel(&autosave);campaign.saving=0;   /* players.c:5139 main_lost_map -> main.c:930 sets saving_map FALSE: a checkpoint request in progress dies with the player (game_saving is false from here) */
+    autosave_cancel(&autosave);campaign.saving=0;   /* players.c:5281 main_lost_map -> main.c:937 sets saving_map FALSE: a checkpoint request in progress dies with the player (game_saving is false from here) */
     p->damage_flash = 0.0f;   /* player_effect_update: the flash is wiped (the red rect drawn from it is gone) */
     rumble_clear();
     death_timer_start(&death_clock, gameplay.tick);
@@ -28308,7 +28308,7 @@ static void player_died(const float pos[3]) {
         printf("Player death: no body model, camera-only dead camera\n");
         return;
     }
-    /* units.c:7090-7150: the damage travels from its source to the unit; a damage with no source (hit_source == the player) has no direction
+    /* units.c:7126-7186: the damage travels from its source to the unit; a damage with no source (hit_source == the player) has no direction
      * (angle 0, BACK, no facing alignment) */
     float dir[3] = { pos[0] - p->hit_source[0], pos[1] - p->hit_source[1], 0.0f };
     unsigned side = gameplay_damage_side(dir, yaw);
@@ -28320,7 +28320,7 @@ static void player_died(const float pos[3]) {
     gameplay_anim_t from = { (int16_t)bm->idle, 1, 0, 0.0f };
     float body_yaw;
     int frames, from_table;
-    /* Killed in the air: OpenCE switches the dying biped to _unit_state_dying_airborne (units.c:6751-6757) and the biped keeps its physics, so
+    /* Killed in the air: OpenCE switches the dying biped to _unit_state_dying_airborne (units.c:6787-6793) and the biped keeps its physics, so
      * it falls and lands. The DC does not play the airborne-dead fall clip for the player (docs/archive/feature/WEAPON_AUDIT.md, 'No airborne death'); the
      * ground clip plays on a body snapped to the floor under the death point, as drop_weapon grounds a dropped weapon (a sphere trace down). */
     float body_pos[3] = { pos[0], pos[1], pos[2] + COLL_RADIUS };
@@ -28379,7 +28379,7 @@ static void script_dead_camera_frame(float dt) {
 }
 
 /* One frame of the dead camera in REAL seconds (0 while paused: the modal pause never gets here), focused on the body's bounding-sphere centre
- * (objects.c:2941: node 0, 'bip01 pelvis', times the bounding offset (-0.02, 0, 0)), or the creation eye when the body is gone. The trace is
+ * (objects.c:3085: node 0, 'bip01 pelvis', times the bounding offset (-0.02, 0, 0)), or the creation eye when the body is gone. The trace is
  * the level's world trace (BSP, scenery, door panels; no bipeds, as OpenCE's ray set). Sets dead_view_on for render(). */
 static void dead_camera_frame(float dt) {
     dead_view_on = 0;
@@ -28491,7 +28491,7 @@ static void device_sound(const float pos[3],uint32_t sound,int volume,float min_
 }
 
 /* ---- Carrier burst: GP_EVENT_CARRIER_BURST (OpenCE, CONFIRMED, paths relative to OpenCE/source) ----
- *  - units/units.c:10374 unit_update_animation (the dying animation has ended) -> unit_destroy (2689): object_destroy(unit) first (objects/damage.c:623: the `body destroyed
+ *  - units/units.c:10421 unit_update_animation (the dying animation has ended) -> unit_destroy (2689): object_destroy(unit) first (objects/damage.c:629: the `body destroyed
  *    effect`, then object_delete, so the carrier's body is gone), then unit_test_spawning (1617): once (unit flag _unit_spawned_actors_bit), `spawned actor count`
  *    forms = random_range(lower, upper + 1) (3 .. 6 for characters\floodcarrier), actors_spawn_from_unit (ai/actors.c:2866) with the bipd's `spawned actor` variant
  *    (characters\flood_infection\flood_infection) and `spawned velocity` * 0.033333335. gameplay.c carrier_pop is the pop and the count draw.
@@ -28712,7 +28712,7 @@ static void firefight_drop_loot(uint32_t row, unsigned loot, unsigned wk, const 
 }
 /* A SUPPLY crate taken (src/ff_loot.h): OUTPOST's SUPPLY grows by its amount at the run's end (firefight_outpost_award, with the run's own; a quit mid-wave records the run and pays it too),
  * a callout says so, and the assault rifle's own pickup sound plays (weapon tag `pickup sound`, sound\sfx\weapons\weapon_pickup_ammo\ar_ammo, which OpenCE plays on taking rounds from
- * a weapon, weapons.c:1114; unspatialized at full volume like equipment.c:64), else the frag grenade's pickup sound when this host's pak lacks it. Without OUTPOST (OUTPOST_RELEASE 0) there is
+ * a weapon, weapons.c:1126; unspatialized at full volume like equipment.c:64), else the frag grenade's pickup sound when this host's pak lacks it. Without OUTPOST (OUTPOST_RELEASE 0) there is
  * no SUPPLY counter: a crate is a resupply then, one magazine for every weapon carried and one grenade of the type in hand. */
 static void firefight_take_supply(unsigned amount) {
     char t[28];
@@ -29459,7 +29459,7 @@ static void firefight_allies_frame(float dt) {
         ff_allies.player_state = FFA_DEAD;
         ffa_event(&ff_allies, FFA_E_PLAYER_DEAD, 0, 0.0f);
     }
-    /* the revive's sound: OpenCE's shield recharge clip (sound\sfx\ui\shield_charge, hud_unit.c:435-468 -> hud_sounds.c:55) retriggered while a friend works, once more, louder, when it is done */
+    /* the revive's sound: OpenCE's shield recharge clip (sound\sfx\ui\shield_charge, hud_unit.c:454-489 -> hud_sounds.c:55) retriggered while a friend works, once more, louder, when it is done */
     int working = 0;
     for (unsigned b = 0; b <= FFA_BOTS; b++) {
         const ffv_t *v = b == 0 ? &ff_allies.player_v : &ff_allies.bot_v[b - 1];
@@ -30277,7 +30277,7 @@ static void firefight_tick(float dt, int accept, int back) {
     firefight_hunt_tick(dt, live);   /* the wave's last few close in (before the routes, which steer whoever chases) */
     if ((ff_ros.groups >> FF_GROUP_SENTINEL & 1u) && firefight_sentinels_alive()) firefight_sentinels_tick(dt);   /* O10: the sentinels fly, whenever a wave has one alive */
     firefight_routes_tick(dt);   /* a BSP arena: the chasing units walk the level's portals round its walls (A2) */
-    firefight_separate();   /* the bodies keep apart (bipeds.c:2600 biped-biped pill) */
+    firefight_separate();   /* the bodies keep apart (bipeds.c:2578 biped-biped pill) */
     firefight_unseen_tick(dt);   /* the enemies she has not met for a while get a marker (firefight_wave_plate_draw) */
     firefight_lost_tick();   /* ... and in the last wave a long-LOST one is moved (or killed): every unit must die, none can hold the run */
     ff_order_t orders[FF_MAYHEM_LIVE_CAP];
@@ -30384,16 +30384,16 @@ static void projectile_impact_fx(uint32_t id,const float pos[3],const float norm
         fx_impact_r(&fx_pool,pos,normal,(id>>13&3u) || !fx_scorch_on_structure(pos,into) ? 0.0f : bullet_decal_radius(id&8191u,id>>15&63u,pos));   /* F-DECAL-SIZES: bits 15-20 the material */
         frame_count++;
     } else if(d->render_class==WPN_RENDER_MODEL && d->area_cutoff<=0.0f && !(id>>13&1u)) {   /* a needle on the world (not a body: that is GP_EVENT_BODY_IMPACT):
-        the CE material effect (projectiles.c:1578-1613) is approximated by the bullet's spark and dust, no scorch. APPROXIMATION */
+        the CE material effect (projectiles.c:1581-1616) is approximated by the bullet's spark and dust, no scorch. APPROXIMATION */
         fx_impact_ex(&fx_pool,pos,normal,0);
         frame_count++;
     }
 }
-/* GP_EVENT_BODY_IMPACT (gameplay.c emit_body_impact): a round hit a body; OpenCE projectiles.c:1578-1613 makes the struck material's response effect at the
+/* GP_EVENT_BODY_IMPACT (gameplay.c emit_body_impact): a round hit a body; OpenCE projectiles.c:1581-1616 makes the struck material's response effect at the
  * hit, white (effects.c:1565 colour NULL), its particles and its decal part. The material is the port's (gameplay.c emit_body_impact: the shield-aware actor
- * material, which differs from OpenCE damage.c:1852-1868 when shield damage <= body damage). The particles here are the effect's tag tints on the smoke sprite
+ * material, which differs from OpenCE damage.c:1868-1884 when shield damage <= body damage). The particles here are the effect's tag tints on the smoke sprite
  * (weapons.bin wpn_spatter_t; the blood bitmaps would cost VRAM, Dreamcast departure), inside the PARTICLES ring. The decal follows CE decals.c:2305-2328:
- * a ray from the hit along the part's marker (0 incident, 1 negative incident, 2 gravity, 3 normal, 4 reflection: projectiles.c:1751-1757) for the part's
+ * a ray from the hit along the part's marker (0 incident, 1 negative incident, 2 gravity, 3 normal, 4 reflection: projectiles.c:1771-1777) for the part's
  * velocity upper bound (wu, sp->decal_reach; no random speed, cone or front-facing test), against the STRUCTURE only: coll_trace_vision, the BSP's solid
  * hull with no placed scenery (objcoll) and no doors. DEPARTURE: the two-sided sheets (glass, grates, foliage) are skipped too, because the BSP-only sweep
  * that exists skips them; coll_trace would add the scenery hook. The splat lands in the one decal pool (fx_blood_decal: the bullet scorches' cap, life,
@@ -30477,19 +30477,19 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
          * nothing a player can use. An actor the table does not know keeps the old pistol ammo box. */
         gameplay_actor_t *dead=NULL;int dead_slot=-1;
         for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) { dead=&gameplay.actors[i];dead_slot=i;break; }
-        /* M4: the death clip, the body and the weapon's drop delay (units.c:6817). No clip (a model with no DCDA row): the weapon falls at once. */
+        /* M4: the death clip, the body and the weapon's drop delay (units.c:6853). No clip (a model with no DCDA row): the weapon falls at once. */
         unsigned drop_delay=0;
         if(dead) actor_death_start(dead_slot,dead,&drop_delay);
-        /* GRUNT BIRTHDAY PARTY (issue #33): the player's headshot kill of a Grunt, skull on, campaign gameplay only. The headshot rule is OpenCE's own (damage.c:1229-1252, GP_HITF_KILLED_INSTANTLY), not the part alone. */
+        /* GRUNT BIRTHDAY PARTY (issue #33): the player's headshot kill of a Grunt, skull on, campaign gameplay only. The headshot rule is OpenCE's own (damage.c:1238-1268, GP_HITF_KILLED_INSTANTLY), not the part alone. */
         if(dead && skull_party_on() && dead->kind==GP_GRUNT && (dead->death_flags&GP_HITF_KILLED_INSTANTLY) && dead->death_source==-1 && !cinema_mode && !cinematic_on) confetti_party(dead);
         const wpn_variant_t *v=dead ? weapon_variant(dead->variant_tag) : NULL;
-        /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE from units.c:6817-6834, which always drops the weapon; her ask 2026-10-27): one roll of src/ff_loot.h's table, 50 % nothing */
+        /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE from units.c:6853-6870, which always drops the weapon; her ask 2026-10-27): one roll of src/ff_loot.h's table, 50 % nothing */
         const int armed=dead && v && dead->weapon<WPN_TYPES && weapon_def(dead->weapon)->tag!=WPN_NONE;
         unsigned loot=firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS ? fflt_roll(gameplay_random_unit(&gameplay)) : FFLT_WEAPON;   /* the SHOOTING RANGE pays nothing (firefight_record_run): its targets drop as before */
         if(loot==FFLT_WEAPON && firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS && !armed) loot=FFLT_AMMO;   /* no gun to drop (unarmed, or a unit the table does not know): its ammo roll instead */
-        if(id<campaign.spawn_count && (campaign.state.spawn_flags[id]&CAMPAIGN_SPAWN_F_NO_DROP)) { /* unit_doesnt_drop_items (units.c:12104) */ }
+        if(id<campaign.spawn_count && (campaign.state.spawn_flags[id]&CAMPAIGN_SPAWN_F_NO_DROP)) { /* unit_doesnt_drop_items (units.c:12151) */ }
 #if DCE_MULTIPLAYER
-        else if(mp_mode) { /* F15.h: a match bot drops nothing yet (OPEN: units.c:6817 drops its weapon; the match's dropped-weapon rows are not ported) */ }
+        else if(mp_mode) { /* F15.h: a match bot drops nothing yet (OPEN: units.c:6853 drops its weapon; the match's dropped-weapon rows are not ported) */ }
 #endif
         else if(loot!=FFLT_WEAPON) { if(loot!=FFLT_NOTHING) firefight_drop_loot(id,loot,armed ? dead->weapon : WPN_TYPES,v,pos); }
         else if(!v) gameplay_spawn_pickup(&gameplay,0x10000u+id,0,GP_PICKUP_AMMO,24,pos);
@@ -30509,15 +30509,15 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             if(!battery && !set_loaded && set_loaded==0 && v->drop_loaded_hi<=0) frac=0;
             if(!battery && reserve>(unsigned)d->rounds_total_maximum) reserve=(unsigned)d->rounds_total_maximum;
             if(firefight_mode && !battery) { loaded=(unsigned)d->rounds_loaded_maximum; reserve=(unsigned)d->rounds_total_maximum/2u; }   /* FIREFIGHT: a dropped gun is full (its whole magazine) and carries half its maximum in reserve */
-            unsigned age_q=battery ? (set_loaded && !firefight_mode ? (unsigned)((1.0f-frac)*255.0f+0.5f) : 0u) : 0u;   /* weapons.c:1330: a battery's loaded amount is 1 - age (FIREFIGHT: a fresh battery) */
+            unsigned age_q=battery ? (set_loaded && !firefight_mode ? (unsigned)((1.0f-frac)*255.0f+0.5f) : 0u) : 0u;   /* weapons.c:1342: a battery's loaded amount is 1 - age (FIREFIGHT: a fresh battery) */
             if(skull_on(SKULL_FAMINE)) { loaded/=2u; reserve/=2u; if(battery) age_q=255u-(255u-age_q)/2u; }   /* FAMINE (#33): what an enemy drops holds half the rounds, a battery half its charge */
             if(firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS) ff.loot_pending[id]=1;   /* src/ff_loot.h: the rolled weapon's 30 s start when it lands (firefight_drops_trim) */
             actor_drop_weapon(id,drop_delay,kind,reserve,loaded,age_q,pos);   /* unit_died also rolls the death wildfire: not ported (docs/archive/feature/WEAPON_AUDIT.md M4 adaptations); the grenades are dropped below */
         }
-        /* units.c:2840 unit_drop_grenades (unit_died): every grenade the unit carries falls as an item of its own. The unit's count is the actor's (`grenades`, given at its spawn from
+        /* units.c:2849 unit_drop_grenades (unit_died): every grenade the unit carries falls as an item of its own. The unit's count is the actor's (`grenades`, given at its spawn from
          * the variant's range, actors.c:2459-2468), zeroed by the death roll (actors.c:3361-3370: a roll under the variant's `dont drop grenades chance`; the port draws that roll here from the
          * actor's id, stable across a reload). ONE pickup of the whole count, taken as the matg maximum allows (gameplay.c gameplay_collect_inventory). Campaign only (FIREFIGHT / OUTPOST
-         * rolls its own loot); not for a unit that drops no items (units.c:12104). Halo: DCE DEPARTURES: one pickup for the count, the position is the body's. Plasma grenades from every
+         * rolls its own loot); not for a unit that drops no items (units.c:12151). Halo: DCE DEPARTURES: one pickup for the count, the position is the body's. Plasma grenades from every
          * Covenant unit that carries them (her boot report 2026-10-29: "no plasma grenade found in any level"). */
         if(!firefight_mode && dead && v && dead->grenade_type<GP_GRENADE_TYPES && dead->grenades && !(id<campaign.spawn_count && (campaign.state.spawn_flags[id]&CAMPAIGN_SPAWN_F_NO_DROP))) {
             const uint32_t hg=(id*2246822519u)^0x85ebca6bu;
@@ -30541,7 +30541,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             break;
         }
     }
-    if(kind==GP_EVENT_ACTOR_MELEE) {   /* a swing began (units.c:4334 unit_melee_attack_begin): sync_actor_models starts its clip at this tick (actor_animate) */
+    if(kind==GP_EVENT_ACTOR_MELEE) {   /* a swing began (units.c:4372 unit_melee_attack_begin): sync_actor_models starts its clip at this tick (actor_animate) */
         for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) {
             if(actor_melee[i].id!=id) actor_melee[i].active=0;
             actor_melee[i].id=id;actor_melee[i].tick=gameplay.tick;actor_melee[i].pending=1;
@@ -30557,8 +30557,8 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         }
     }
     if(kind==GP_EVENT_SNIPER_TRAIL) add_sniper_trail(pos,target);
-    if(kind==GP_EVENT_ACTOR_SHOT) {   /* the shooter's own weapon: its trigger's firing effect sound (weapons.c:2591) */
-        /* weapons.c:2802 weapon_fire -> units.c:3590 unit_handle_weapon_state_change -> unit_animation_start_overlay_action: the shot starts the
+    if(kind==GP_EVENT_ACTOR_SHOT) {   /* the shooter's own weapon: its trigger's firing effect sound (weapons.c:2648) */
+        /* weapons.c:2859 weapon_fire -> units.c:3628 unit_handle_weapon_state_change -> unit_animation_start_overlay_action: the shot starts the
          * weapon type's fire-1 overlay (actor_fire_start: the restart priority, the refused states, the DCFA clip by weapon label; the pose
          * order and the per tick counter are in pose_actor / actor_fire_advance; docs/archive/feature/WEAPON_AUDIT.md M4 fire overlay) */
         uint32_t sound=weapon_trigger(WPN_PISTOL,0) ? weapon_trigger(WPN_PISTOL,0)->effects[0].fire_sound : WPN_NONE;
@@ -30592,7 +30592,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
          * F-DECAL-CENTRE: the ray sees the structure only and the quad shrinks to fit the surface (fx_blast) */
         fx_blast(pos,into,target[0]>0 ? target[0] : 2.5f);
     }
-    if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2689 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
+    if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2698 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
     if(kind==GP_EVENT_PLAYER_DEAD) player_died(pos);   /* M4: detach the first person view, wipe the flash and rumble, the body and the dead camera, the 92 tick clock */
 }
@@ -30634,10 +30634,10 @@ static void player_fall_damage(float impact) {
     printf("FALL: landed at %.1f wu/s after %.1f s, damage %.0f\n", (double)impact, (double)air_time, (double)damage);
     gameplay_damage_player(&gameplay, damage, &combat_world);
 }
-/* #14 (her b3 list: c10, a fall through a hole in the collision never ends). OpenCE units/bipeds.c:4191-4220 biped_check_discard (called from biped_update, :4417), campaign only
- * (game_engine_running false): a biped that is outside the map (object_outside_of_map_bit or no cluster, objects.c:1860-1880) AND below z -2000 wu is object_delete'd, the player's included
- * (no exclusion). objects.c players_handle_deleted_object (game/players.c:4473-4491) -> player_died (:807-834) sets all_dead, players_update (:5135) main_lost_map -> main.c:2169
- * main_lost_map_private: 92 game ticks later game_state_revert, the last checkpoint (players_respawn_coop, players.c:2401, is the co-op respawn beside a teammate: it needs one and
+/* #14 (her b3 list: c10, a fall through a hole in the collision never ends). OpenCE units/bipeds.c:4181-4213 biped_check_discard (called from biped_update, :4417), campaign only
+ * (game_engine_running false): a biped that is outside the map (object_outside_of_map_bit or no cluster, objects.c:2004-2024) AND below z -2000 wu is object_delete'd, the player's included
+ * (no exclusion). objects.c players_handle_deleted_object (game/players.c:4574-4592) -> player_died (:807-834) sets all_dead, players_update (:5135) main_lost_map -> main.c:2213
+ * main_lost_map_private: 92 game ticks later game_state_revert, the last checkpoint (players_respawn_coop, players.c:2418, is the co-op respawn beside a teammate: it needs one and
  * main_respawn runs only while not all_dead, so it is not this path). Between (outside the map, z above -2000) OpenCE does nothing. Port: the player is killed with the maximum
  * damage (gameplay_damage_player, as c20's fall_killer does), so the same death clock (death_clock, 92 ticks) reverts to the checkpoint. DEPARTURE: the body and the dead camera play
  * for those ticks (OpenCE deletes the unit, no corpse); a GODMODE or unarmed (campaign_armed 0) player is invulnerable here as everywhere and keeps falling. The eye (cam) stands for the
@@ -30646,11 +30646,11 @@ static void player_fall_damage(float impact) {
 static void player_outside_map_kill(void) {
     if(!campaign_mode || firefight_mode || mp_mode || cinema_mode || cinematic_on || !walk_mode || player_vehicle>=0 || gameplay.player.dead || cam[2]>=PLAYER_DISCARD_Z) return;
     if(cluster_at(cam)>=0) return;
-    printf("OUTSIDE MAP: the player fell to (%.1f, %.1f, %.1f), outside every cluster below z %.0f: killed (bipeds.c:4191 biped_check_discard)\n",(double)cam[0],(double)cam[1],(double)cam[2],(double)PLAYER_DISCARD_Z);
+    printf("OUTSIDE MAP: the player fell to (%.1f, %.1f, %.1f), outside every cluster below z %.0f: killed (bipeds.c:4181 biped_check_discard)\n",(double)cam[0],(double)cam[1],(double)cam[2],(double)PLAYER_DISCARD_Z);
     gameplay_damage_player(&gameplay,10000,&combat_world);
 }
 static void actor_fall_kills(void) {
-    for(int i=0;i<GP_MAX_ACTORS;i++) {   /* bipeds.c:837-850 biped_falling_damage: a biped that falls faster than the tag's maximum falling velocity takes the maximum distance damage (a kill), so an
+    for(int i=0;i<GP_MAX_ACTORS;i++) {   /* bipeds.c:838-851 biped_falling_damage: a biped that falls faster than the tag's maximum falling velocity takes the maximum distance damage (a kill), so an
                                           * actor over a hole in the collision does not fall forever and stay in the living count. Run after gameplay_update, not inside the actor loop. Departure: only this
                                           * branch of the fall (no harmful fall damage, no hard landing freeze), see actor_mover.c */
         if(!amove_fell((unsigned)i)) continue;
@@ -30873,7 +30873,7 @@ static int player_seat_camera(float out[3]) {
 }
 static void player_unit_origin(float out[3]);   /* the player's unit position (OpenCE object.position), below with the seat's eye */
 /* What is under the reticle is what is hit: the camera ray (player_view_ray along aim_fwd) is traced from abreast of the body (aim_line_segment: the camera-to-unit distance along it,
- * aim_assist.c:600-606, the unit's object.position = player_unit_origin, so nothing between the camera and the body counts) for 128 wu to P through what one of his shots would strike
+ * aim_assist.c:608-614, the unit's object.position = player_unit_origin, so nothing between the camera and the body counts) for 128 wu to P through what one of his shots would strike
  * (gameplay_player_aim_point: the world, water, the bodies, the hulls), and the shot leaves the EYE toward P (fftp_converge: a P under FF_TP_MIN_AHEAD ahead of the eye keeps the eye's
  * forward, the bend is at most 25 degrees). 0: first person (the eye ray, unchanged). hit: P. */
 static int ff_tp_aim(float out[3], float hit[3]) {
@@ -30889,7 +30889,7 @@ static int ff_tp_aim(float out[3], float hit[3]) {
 }
 /* The body's weapon class: the weapon kind's stance columns, [WPN_TYPES] unarmed. */
 static int ff_tp_class(void) { return campaign_armed && weapon.kind < WPN_TYPES ? (int)weapon.kind : WPN_TYPES; }
-/* The Chief's melee: weapon-type slot 8, "stand <class> <label> melee" (OpenCE bipeds.c:4373 unit_animation_start_action(_unit_animation_action_melee), units.c:3454-3465). -1 when the graph lacks it. */
+/* The Chief's melee: weapon-type slot 8, "stand <class> <label> melee" (OpenCE bipeds.c:4366 unit_animation_start_action(_unit_animation_action_melee), units.c:3492-3503). -1 when the graph lacks it. */
 static int ff_tp_clip_melee(const model_t *m) {
     const int k = ff_tp_class();
     if (k >= WPN_TYPES || m->stance_idle[k] < 0) return -1;
@@ -30899,7 +30899,7 @@ static int ff_tp_clip_melee(const model_t *m) {
     snprintf(act, sizeof(act), "%.4s melee", d->label);
     return anim_find_related(&m->graph->set, m->stance_idle[k], act);
 }
-/* A one-shot on the third person body from this tick: the melee (cosmetic: the blow's timing is the first person swing's, OpenCE bipeds.c:4389-4411) or the throw (class slot 20, units.c:10594). No clip in the
+/* A one-shot on the third person body from this tick: the melee (cosmetic: the blow's timing is the first person swing's, OpenCE bipeds.c:4382-4404) or the throw (class slot 20, units.c:10641). No clip in the
  * graph: the body keeps its pose (the lean d40 / b30 body graph has no melee; TP2b's FIREFIGHT clips bring them). */
 static void ff_tp_action_start(int action) {
     if (!ff_tp_active() || player_body < 0 || (unsigned)player_body >= model_count || !models[player_body].graph) return;
@@ -30910,8 +30910,8 @@ static void ff_tp_action_start(int action) {
     ff_tp_action_tick = gameplay.tick;
 }
 
-/* The blow of the player's melee, on the tick the swing's key frame lands (bipeds.c:4410 -> units.c:8996 unit_cause_player_melee_damage).
- * The damage scale is units.c:9237-9257: the forward speed over the run speed, 0 to 1 (the port's player moves by its throttle, 1 is the
+/* The blow of the player's melee, on the tick the swing's key frame lands (bipeds.c:4403 -> units.c:9037 unit_cause_player_melee_damage).
+ * The damage scale is units.c:9284-9304: the forward speed over the run speed, 0 to 1 (the port's player moves by its throttle, 1 is the
  * run: a Dreamcast adaptation, there is no translational velocity object), and 1.5 once airborne more than 15 ticks. A door struck
  * opens when it was placed "opened by melee" (machine_try_to_open_with_damage); the material's melee_hit_sound and the damage effect's
  * sound play when a material was struck (unit_melee_sound, :8802). */
@@ -31513,7 +31513,7 @@ static void firefight_bots_steer(float dt) {
     }
 }
 
-/* The bodies keep apart (her OUTPOST C01 boot: the wave stood in one heap). OpenCE collides a living biped with the other bipeds as a pill (bipeds.c:2600-2606, collision_move_pill
+/* The bodies keep apart (her OUTPOST C01 boot: the wave stood in one heap). OpenCE collides a living biped with the other bipeds as a pill (bipeds.c:2578-2584, collision_move_pill
  * :2633; gameplay.c contact_goal); the port's actor move sweeps the world only, so two units walking at one point end inside each other. Once a frame, every pair of walking FIREFIGHT
  * bodies (wave units and bots, not seated, not flying) closer in xy than their two radii, at about one height, is pushed apart: half the overlap each, at most FF_SEP_STEP a frame,
  * through the actor's own stateless probe (the walls, the props and the doors still stop it). Halo: DCE DEPARTURE (the smallest stand-in for the biped-biped pill). */
@@ -32059,7 +32059,7 @@ static void sync_actor_models(void) {
         /* the spawn's dce-map-editor LOD (campaign spawn flags bits 1-2; spawn id == row index, campaign.c validate) */
         if(a->id<campaign.spawn_count && campaign.spawns && campaign.spawns[a->id].id==a->id) {
             p->lod=(uint8_t)((campaign.spawns[a->id].flags&CAMPAIGN_SPAWN_LOD_MASK)>>CAMPAIGN_SPAWN_LOD_SHIFT);
-            /* F35: a marine squad's unique leader (ai/encounters.c:2220-2264, variant number 100..102) shows its variant's region permutations (objects.c:4867-4913: region_permutation) */
+            /* F35: a marine squad's unique leader (ai/encounters.c:2220-2264, variant number 100..102) shows its variant's region permutations (objects.c:5024-5070: region_permutation) */
             p->variant=(int16_t)campaign_spawn_leader_variant(campaign.spawns[a->id].flags,a->id);
         }
         /* a dead actor with no death clip (a model with no DCDA row) keeps the old death: the idle pose rolled 90 degrees */
@@ -32269,11 +32269,11 @@ static void pickup_census_row(const char *where) {
 #else
 static void pickup_census_row(const char *where) { (void)where; }
 #endif
-/* The shot just fired by the player (weapons.c:2373 trigger_create_projectiles): one hitscan or projectile per
+/* The shot just fired by the player (weapons.c:2430 trigger_create_projectiles): one hitscan or projectile per
  * projectiles_per_shot, each turned by the trigger's error. Hitscan projectiles are traced now with the distance damage scale and
  * the overpenetration of their response table; the others enter the pool with the aim assist target to home on. */
-/* origin: NULL on foot (the shot leaves the eye); 9c_hog_passenger_fire: a seated player's leaves the seat pose's hand moved onto the seat camera's line (weapons.c:2405-2445,
- * units.c:4992-5002). muzzle: where its tracer starts (the hand), NULL the first person gun's barrel tip. */
+/* origin: NULL on foot (the shot leaves the eye); 9c_hog_passenger_fire: a seated player's leaves the seat pose's hand moved onto the seat camera's line (weapons.c:2462-2502,
+ * units.c:5030-5040). muzzle: where its tracer starts (the hand), NULL the first person gun's barrel tip. */
 /* Where the player's flash and tracer start on foot: first person, the gun's barrel tip as before; third person (TP2), the posed body's muzzle (capture_player_held) while
  * fresh, else just past the hands of the aim pose ahead of the chest (her ruling 2026-10-27: never the hip; it was 0.30 wu under the eye). */
 static void player_hand_muzzle(float out[3]) {
@@ -32309,7 +32309,7 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
     const wpn_trigger_def_t *t=weapon_trigger(weapon.kind,weapon.last_trigger);
     const float *from=origin_in ? origin_in : cam;
     if(!t) return;
-    gameplay_note_shot(&gameplay,-1,t->firing_noise);   /* F21-S3: an enemy within hearing may notice the shot (weapons.c:2813), compiled in only with PERCEPTION_ON (a macro that does nothing otherwise) */
+    gameplay_note_shot(&gameplay,-1,t->firing_noise);   /* F21-S3: an enemy within hearing may notice the shot (weapons.c:2870), compiled in only with PERCEPTION_ON (a macro that does nothing otherwise) */
     if(firefight_mode && weapon.kind<WPN_TYPES) ff.shots[weapon.kind]++;   /* FIREFIGHT: the favourite weapon is the one fired most */
     if(mp_mode) MP_HUMAN_FIRED();
     float dirs[16][3];
@@ -32337,7 +32337,7 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
         } else {
             float origin[3]={cam[0]+dirs[i][0]*0.3f,cam[1]+dirs[i][1]*0.3f,cam[2]+dirs[i][2]*0.3f},dir[3]={dirs[i][0],dirs[i][1],dirs[i][2]};
             if(origin_in) memcpy(origin,origin_in,sizeof(origin));
-            else if(ff_tp_active()) {   /* Halo: DCE DEPARTURE (third person only; OpenCE's cyborg fires from the camera, weapons.c:2436 unit_adjust_projectile_ray): a bolt (plasma pistol, needler,
+            else if(ff_tp_active()) {   /* Halo: DCE DEPARTURE (third person only; OpenCE's cyborg fires from the camera, weapons.c:2493 unit_adjust_projectile_ray): a bolt (plasma pistol, needler,
                                          * rocket ...) leaves the hands, not the head (her ruling 2026-10-27), aimed at where the eye's ray meets the world (40 wu at most) so it still lands on the reticle */
                 float far[3],hit[3];
                 coll_trace_t ct;
@@ -32354,18 +32354,18 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
                     if(l2>0.25f) { const float s=shz_inv_sqrtf(l2); dir[0]=d.x*s; dir[1]=d.y*s; dir[2]=d.z*s; }   /* a wall closer than 0.5 wu: keep the eye's direction */
                 }
             }
-            gameplay_fire_projectile_from(&gameplay,t->projectile_def,origin,dir,-1,aim_has ? aim_cur.actor : GP_TARGET_NONE,&combat_world);   /* his vehicle taken now (projectiles.c:540-541) */
+            gameplay_fire_projectile_from(&gameplay,t->projectile_def,origin,dir,-1,aim_has ? aim_cur.actor : GP_TARGET_NONE,&combat_world);   /* his vehicle taken now (projectiles.c:543-544) */
         }
     }
 }
 #if DCE_MULTIPLAYER
 /* MULTIPLAYER B7 (Lead ruling 2026-11-03, shape per Senior; DEPARTURE, no OpenCE source: OpenCE has no bots): one shot of a bot. ONLY the trigger's projectile
- * spawn of fire_player_shot (weapons.c:2373 trigger_create_projectiles): each pellet a hitscan (gameplay_hitscan_def) or a projectile into the pool
+ * spawn of fire_player_shot (weapons.c:2430 trigger_create_projectiles): each pellet a hitscan (gameplay_hitscan_def) or a projectile into the pool
  * (gameplay_fire_projectile_from), the owner the bot's actor slot (its faction: the match's team; its damage the player's 1.0, the match's one multiplier
  * gameplay_mp_t.damage_scale, gameplay.c). NOT the player singleton path: no view model, HUD, recoil, camera, listener, tracer or the player's weapon_t.
  * The pellets and their spread are weapon_shot_directions on a scratch weapon_t (kind, trigger, error 1 = a held automatic at the end of its ramp, 0 = a latched
  * gun's press: HYPOTHESIS, the player's error ramp is not run for a bot), seeded by the caller. The rounds and the reload are the bot's (mp_bot_gun.h).
- * The world impact is the player's hitscan impact (fx_impact_ex), no new look. The shot's SOUND is the trigger's firing effect sound at the muzzle (weapons.c:2591, as the
+ * The world impact is the player's hitscan impact (fx_impact_ex), no new look. The shot's SOUND is the trigger's firing effect sound at the muzzle (weapons.c:2648, as the
  * vehicle guns' vehicle_gun_shots: world_sound, 200, the distance fades it): b6 had none, so a bot's gun was silent and only its impacts were heard. Once a shot, not a pellet.
  * Returns the pellets fired. */
 static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[3], const float dir[3], int slot, uint32_t seed, int automatic) {
@@ -32382,13 +32382,13 @@ static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[
             gameplay_shot_t shot;
             gameplay_hitscan_def(&gameplay, t->projectile_def, origin, dirs[i], slot, &combat_world, &shot);
             if (shot.hit_world) fx_impact_r(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, dirs[i]) ? bullet_decal_radius(t->projectile_def, shot.material, shot.point) : 0.0f);
-        } else gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:540-541) */
+        } else gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:543-544) */
     }
     return n;
 }
 #endif
 
-/* ---- weapon swap and drops (players.c:4261 player_examine_nearby_item, :3768 player_handle_weapon_swap, units.c:7743) ----
+/* ---- weapon swap and drops (players.c:4362 player_examine_nearby_item, :3768 player_handle_weapon_swap, units.c:7779) ----
  * A weapon on the ground the player cannot pick up (two are carried) is offered with the swap prompt. The action button (the reload
  * button, hud icon 18) held for SWAP_HOLD_TICKS swaps: the weapon in hand drops at the player's feet and the new one is readied;
  * a tap still reloads (the reload command is the release of a short press while a swap is on offer). */
@@ -32554,11 +32554,11 @@ static void update_weapon_swap(const float feet[3]) {
  * a seated player) and only the picture is the chase camera (render()). */
 #define VEHICLE_SEAT_EYE 0.30f   /* wu above the seat marker: the seated Chief's eye. HYPOTHESIS (not read), only the AI's and the volumes' view of him */
 
-/* aim_line.h: the player's unit position, OpenCE unit->object.position, which aim_assist.c:600-606 measures the trace's start from. On foot the biped's origin: bipeds.c
+/* aim_line.h: the player's unit position, OpenCE unit->object.position, which aim_assist.c:608-614 measures the trace's start from. On foot the biped's origin: bipeds.c
  * biped_get_sight_position :1013-1064 puts the eye at the origin + the standing (crouching) camera height, and the port's eye is the sole + coll_eye_offset + COLL_RADIUS (0.62 wu
  * standing, 0.35 crouched, COLL_EYE_STAND / COLL_EYE_CROUCH), so the origin is the sole (gameplay.player_pos, taken here from this frame's eye). Seated: the unit is attached at its
  * seat marker (units.c unit_enter_seat), the port's eye is that marker + VEHICLE_SEAT_EYE x the vehicle's up (vehicle_player_frame). A gunner aims with the vehicle instead
- * (units.c:4026), whose object.position is the centre of mass (physics.c physics_instance_new :562-571 moves object.position back by the centre of mass to the model origin): v->com. */
+ * (units.c:4064), whose object.position is the centre of mass (physics.c physics_instance_new :562-571 moves object.position back by the centre of mass to the model origin): v->com. */
 static void player_unit_origin(float out[3]) {
     memcpy(out, cam, 3 * sizeof(float));
     if (player_vehicle >= 0 && player_vehicle < VEHICLE_MAX && vehicles.v[player_vehicle].created) {
@@ -32586,7 +32586,7 @@ static void vehicle_body_centre(float centre[3]) {
 }
 
 /* 9c P1: the riders of vehicle vi as the player's seat test sees them (vehicle.h vehicle_entrant_t). evictable: ai/ai.c:876 ai_try_vehicle_eviction(occupant, player, FALSE) = the
- * entrant is a player and not an enemy of the actor's team (the player's team is GP_PLAYER, game team 1, players.c:1258). enemy_aboard: units.c:2984 unit_can_enter_seat, a child unit of a team
+ * entrant is a player and not an enemy of the actor's team (the player's team is GP_PLAYER, game team 1, players.c:1264). enemy_aboard: units.c:2993 unit_can_enter_seat, a child unit of a team
  * hostile to the player. Only the resident actors are known: a reserved squad seat whose unit is not resident (vehicle_ride_bind) is neither (it is far from the player). */
 static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) {
     memset(rule, 0, sizeof(*rule));
@@ -32632,7 +32632,7 @@ static void vehicle_offer_update(float dt, const float feet[3]) {
         vehicle_player_rule(i, &rule);
         vehicle_examine_player_for(&vehicle_defs, v, i, vehicle_seat_marker[v->type], centre, speed2, &rule, &vehicle_offer);
     }
-    if (vehicle_offer.result == VEH_ACT_ENTER_VEHICLE || vehicle_offer.result == VEH_ACT_EVICT_VEHICLE) {   /* hud.c:557: one message (_hud_message_enter_vehicle, seat + vehicle) for both */
+    if (vehicle_offer.result == VEH_ACT_ENTER_VEHICLE || vehicle_offer.result == VEH_ACT_EVICT_VEHICLE) {   /* hud.c:559: one message (_hud_message_enter_vehicle, seat + vehicle) for both */
         const vehicle_t *v = &vehicles.v[vehicle_offer.object];
         const dcvh_type_t *ty = &vehicle_defs.types[v->type];
         hud_game_swap_prompt(-1);
@@ -32925,7 +32925,7 @@ static void vehicle_player_enter(int vi, int seat) {
     printf("Vehicle: entered %s seat %d (slot %d)\n", vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + seat].label, seat, vi);
 }
 
-/* 9c P1, players.c:1932-1959 player_handle_action, _enter_vehicle and _evict_from_vehicle alike: unit_can_enter_seat -> unit_enter_seat; else an occupant that is an actor gets
+/* 9c P1, players.c:1940-1967 player_handle_action, _enter_vehicle and _evict_from_vehicle alike: unit_can_enter_seat -> unit_enter_seat; else an occupant that is an actor gets
  * ai_try_vehicle_eviction(.., TRUE) (the stimulus; the rider gets out on its next decision, vehicle_riders_tick). No swap: the seat is free for the NEXT press. Any seat, the driver's too. */
 static void vehicle_player_action(void) {
     const int vi = vehicle_offer.object, seat = vehicle_offer.seat;
@@ -32951,7 +32951,7 @@ static int vehicle_exit_hint(unsigned type, int seat, float out[3]) {
 }
 
 /* The body test of vehicle_exit_position: a floor under the point, head room, and nothing solid between the seat and the spot (the BSP), and since VEHICLES B
- * the body's two spheres outside the hull of the vehicle it leaves (units/bipeds.c:1346-1368 biped_exit_seat_end: biped_fix_position against that vehicle).
+ * the body's two spheres outside the hull of the vehicle it leaves (units/bipeds.c:1331-1353 biped_exit_seat_end: biped_fix_position against that vehicle).
  * ctx is the seat's world position and the vehicle slot. feet = the feet sphere's centre on the floor. */
 static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
     const vehicle_exit_ctx_t *c = ctx;
@@ -32970,7 +32970,7 @@ static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
 }
 
 /* unit_exit_seat_end's spot for seat `seat` of vehicle vi (feet sphere centre): vehicle_exit_position with the full body test, then (biped_fix_position's search,
- * units/bipeds.c:1346-1368, finds a clear spot even where the seat side is walled) the same spots without the seat-to-spot BSP ray, then the seat as before. The
+ * units/bipeds.c:1331-1353, finds a clear spot even where the seat side is walled) the same spots without the seat-to-spot BSP ray, then the seat as before. The
  * second pass is a Dreamcast adaptation of the port's own seat ray: a spot that has floor, head room and is outside the hull beats the seat, which is inside the hull
  * (the exit-inside-the-Warthog crush bug). Always 1 (the caller checked the vehicle and the seat). */
 static int vehicle_exit_spot_of(int vi, int seat, const float hint[3], float feet[3]) {
@@ -33011,7 +33011,7 @@ static int vehicle_player_exit_point(float feet[3]) {
     return vehicle_exit_spot_of(player_vehicle, player_seat, vehicle_exit_hint(v->type, player_seat, hint) ? hint : NULL, feet);
 }
 
-/* units.c:10403-10411 animation_get_root_velocity on the exit clip's last frame: the root's step, wu/tick, seat marker frame. */
+/* units.c:10450-10458 animation_get_root_velocity on the exit clip's last frame: the root's step, wu/tick, seat marker frame. */
 static int vehicle_exit_root_step(unsigned type, int seat, float out[3]) {
     if (seat >= VEHICLE_SEATS_DRAWN || !vehicle_seat_draw[type][seat].ok || player_body < 0 || !models[player_body].graph) return 0;
     int clip = vehicle_seat_draw[type][seat].exit;
@@ -33042,7 +33042,7 @@ static void vehicle_player_leave(void) {
     else { feet[0] = cam[0]; feet[1] = cam[1]; feet[2] = cam[2] - eye; }
     cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
     walk_vel[0] = fly[0]; walk_vel[1] = fly[1];   /* the walk's ground and air acceleration bleed it (a knock rides the same speed) */
-    player_fall = -fly[2]; player_grounded = 0;   /* units.c:3275-3281 unit_exit_seat_end: airborne */
+    player_fall = -fly[2]; player_grounded = 0;   /* units.c:3287-3293 unit_exit_seat_end: airborne */
     pitch = pitch > 1.4f ? 1.4f : pitch < -1.4f ? -1.4f : pitch;
     reload_hold = 0; swap_latched = 1; swap_slot = -1;
     zoom_level = -1;
@@ -33158,7 +33158,7 @@ static void vehicle_player_frame(float feet[3]) {
     for (int k = 0; k < 3; k++) cam[k] = seat_w[k] + v->up[k] * VEHICLE_SEAT_EYE;
     const int settled = v->seat_phase == VEHICLE_PHASE_SEATED;
     if (!seat_view_follows(vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + player_seat].flags, settled) && vehicle_cam_marker[v->type][player_seat].ok)
-        vehicle_model_to_world(&vehicle_defs, v, vehicle_cam_marker[v->type][player_seat].pos, cam);   /* first_person_camera: units.c:7377 unit_get_camera_position, the seat's camera marker (a Pelican rider's eyes) */
+        vehicle_model_to_world(&vehicle_defs, v, vehicle_cam_marker[v->type][player_seat].pos, cam);   /* first_person_camera: units.c:7413 unit_get_camera_position, the seat's camera marker (a Pelican rider's eyes) */
     feet[0] = cam[0]; feet[1] = cam[1]; feet[2] = cam[2] - coll_eye_offset(player_head) - COLL_RADIUS;
     player_fall = 0.0f; player_grounded = 1;
     /* exit_vehicle: only when the press exits (not busy: unit_animation_busy; the input on: no cinematic_start / player_enable_input false; no scripted camera) */
@@ -33431,7 +33431,7 @@ static void vehicle_actor_leave(int slot) {
     rider_phase_clear(slot, a);
 }
 
-/* units.c:4855 unit_try_and_exit_seat for an actor: refused while it is busy (an enter or exit clip runs); the seat's exit clip plays (9c P2) and unit_exit_seat_end follows at
+/* units.c:4893 unit_try_and_exit_seat for an actor: refused while it is busy (an enter or exit clip runs); the seat's exit clip plays (9c P2) and unit_exit_seat_end follows at
  * its end (vehicle_riders_tick); a seat with no exit clip ends at once. Returns 1 when the exit began. */
 static int vehicle_actor_begin_exit(int slot) {
     gameplay_actor_t *a = &gameplay.actors[slot];
@@ -33445,7 +33445,7 @@ static int vehicle_actor_begin_exit(int slot) {
     }
     return 0;
 }
-/* units.c:4868-4906: a seat whose graph row has no exit clip (exit -1: marine pelican driver; elite warthog, wraith) is never left by choice. No row (not baked): as before. */
+/* units.c:4906-4944: a seat whose graph row has no exit clip (exit -1: marine pelican driver; elite warthog, wraith) is never left by choice. No row (not baked): as before. */
 static int rider_no_exit_clip(const gameplay_actor_t *a) {
     const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
     return r && r->exit < 0;
@@ -33456,7 +33456,7 @@ static int vehicle_actor_try_exit(int slot) {
 }
 
 /* 9c P1, riders get out. One 30 Hz tick (vehicle_boarding_tick, before the AI tick), for every resident AI rider:
- * - units/bipeds.c:4252-4256 biped_update: rider_ejection (TRUE) and the vehicle upside down (up.k < 0) on the ground: unit_exit_seat_end at once, any biped (vehicle_ejects_riders).
+ * - units/bipeds.c:4245-4249 biped_update: rider_ejection (TRUE) and the vehicle upside down (up.k < 0) on the ground: unit_exit_seat_end at once, any biped (vehicle_ejects_riders).
  *   The seated player too: the seat phase ends (VEHICLE_PHASE_EXIT_DONE) and vehicle_player_frame puts him beside the vehicle this frame, as the end of an exit clip does.
  * - ai/actions.c:4185 actor_action_handle_vehicle_exit, run by the decision of the marine, grunt, jackal and elite types (actor_type_*.c :74-80; not braindead: actor_braindead
  *   :3444 stops the decision loop): want_exit for an acknowledged enemy PLAYER prop in the same vehicle (forced), the eviction stimulus (vehicle_t.evict), or a passenger (not the
@@ -33558,7 +33558,7 @@ static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
     out->max_body = t->body_vitality; out->body_mult = t->hull_body_mult; out->child_fraction = t->child_damage_fraction; out->resist_flags = t->coll_flags;
     out->material = t->hull_material; out->driven = (uint8_t)vehicle_driven(v); out->player_aboard = (uint8_t)(player_vehicle == vi); out->accel_scale = (float)t->accel_milli * 0.001f;
     out->driver = (int16_t)(driver >= 0 && driver < GP_MAX_ACTORS && gameplay.actors[driver].occupied ? driver : -1);
-    out->faction = out->driver >= 0 ? gameplay.actors[out->driver].faction : (v->driver == 0 ? GP_PLAYER_FACTION : GP_NEUTRAL);   /* units.c:5553: the driver's team */
+    out->faction = out->driver >= 0 ? gameplay.actors[out->driver].faction : (v->driver == 0 ? GP_PLAYER_FACTION : GP_NEUTRAL);   /* units.c:5589: the driver's team */
     return 1;
 }
 /* OpenCE effects.c:1727 decal_new -> decals.c:2305 collision_test_vector tests the structure and media only, never an object: a bullet or blast on a vehicle leaves
@@ -33697,7 +33697,7 @@ static void fx_blast(const float pos[3], const float into[3], float radius) {
 static int vc_damage(void *user, int vi, float fraction) {
     (void)user;
     if (vi >= VEHICLE_MAX) return dmgt_damage(vi - VEHICLE_MAX, fraction);
-    if (vi >= 0 && vi < 64 && (gameplay.vehicle_no_damage >> vi & 1u)) return 0;   /* damage.c:1229: the body takes none */
+    if (vi >= 0 && vi < 64 && (gameplay.vehicle_no_damage >> vi & 1u)) return 0;   /* damage.c:1238: the body takes none */
     return vehicle_ready ? vehicle_damage(&vehicles, &vehicle_defs, vi, fraction) : 0;
 }
 /* 53 VF1: the death blast of a vehicle whose body was just depleted (objects/damage.c object_deplete_body :549 -> the collision model's body depleted effect -> effects.c :1739
@@ -33714,7 +33714,7 @@ static int vc_death(void *user, int vi, gameplay_vehicle_blast_t *out) {
     out->flags = e.blast.flags;
     return 1;
 }
-static int vc_seat_of(void *user, int slot) {   /* slot -1: the player (his shots skip his own vehicle, projectiles.c:541) */
+static int vc_seat_of(void *user, int slot) {   /* slot -1: the player (his shots skip his own vehicle, projectiles.c:544) */
     (void)user;
     if (slot == -1) return player_vehicle >= 0 && player_vehicle < VEHICLE_MAX ? player_vehicle : -1;
     return slot >= 0 && slot < GP_MAX_ACTORS && actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1;
@@ -33855,7 +33855,7 @@ static void vehicle_gun_frame(const vehicle_t *v, vehweapon_frame_t *f) {
     memcpy(f->r, vp.r, sizeof(f->r));
 }
 
-/* 9c AIM: the trigger markers on the turned barrel. weapons.c:1885 trigger_create_projectiles takes the marker of the posed object (objects.c object_get_marker_by_name
+/* 9c AIM: the trigger markers on the turned barrel. weapons.c:1897 trigger_create_projectiles takes the marker of the posed object (objects.c object_get_marker_by_name
  * reads the node matrices the aiming screen moved), so a shot leaves the barrel where it points, not the barrel's rest position. The vehicle is posed once (pose_vehicle,
  * the draw's own sequence) and each trigger takes the skin matrix (posed x inverse bind) of its marker's node. Only while a trigger is held on a vehicle with an aiming
  * screen: about one vehicle pose (~20 nodes of anim_world) per firing frame. */
@@ -33889,7 +33889,7 @@ static int vehicle_ai_gunner(const vehicle_t *v) {
     return v->gunner - 1;
 }
 
-/* 9c AIM: the gun's aiming vector relative to the vehicle (units.c:11505-11524), for the turret overlay. A gun nobody used yet (another serial) is at rest along forward.
+/* 9c AIM: the gun's aiming vector relative to the vehicle (units.c:11552-11571), for the turret overlay. A gun nobody used yet (another serial) is at rest along forward.
  * Returns 0 for a vehicle without a weapon (yaw / pitch 0: the aiming screen's rest cell, as OpenCE's aiming_vector = forward). */
 static int vehicle_gun_angles(int vi, const vehicle_pose_t *vp, float *yaw, float *pitch) {
     const vehicle_t *v = &vehicles.v[vi];
@@ -33984,15 +33984,15 @@ static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int t
                                                ffb_color(owner >= 0 && owner < GP_MAX_ACTORS && gameplay_factions_hostile(&gameplay, GP_PLAYER_FACTION, gameplay.actors[owner].faction)));
                 else add_tracer(s[i].origin, end, 0.07f, 0.012f, 0xffffe0a0u);
             }
-        } else gameplay_fire_projectile_from(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, target, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:540-541) */
+        } else gameplay_fire_projectile_from(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, target, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:543-544) */
     }
 }
 
-/* aim_line.h: the player gunner's shots go where the reticle is (weapons.c:2445-2476: the barrel's direction, then aim_assist.c:542-638 player_aim_projectile). vehweapon_tick calls
+/* aim_line.h: the player gunner's shots go where the reticle is (weapons.c:2502-2533: the barrel's direction, then aim_assist.c:550-654 player_aim_projectile). vehweapon_tick calls
  * this on the first round that fires in a frame (vehweapon_player_aim_t: a trigger held through a cooldown, a chamber or an overheat costs nothing; at most once a frame, so up to the
  * gun's own rate: the Warthog gun's 8 -> 15 rounds a second); the camera is the seat's chase camera of this frame (player_view_ray -> vehicle_view_position: OpenCE
  * following_camera_deterministic), the trace starts at the
- * camera-to-vehicle distance along the ray (units.c:4026 unit_get_aiming_unit_index: a gunner seat aims with the vehicle), the aim assist parameters are the vehicle weapon's
+ * camera-to-vehicle distance along the ray (units.c:4064 unit_get_aiming_unit_index: a gunner seat aims with the vehicle), the aim assist parameters are the vehicle weapon's
  * (unit_get_aim_assist_parameters of the aiming unit; b40 tags: the Warthog gun's cone is max(10 deviation, 6 autoaim) = 10 degrees, Scorpion 20, Ghost / Banshee 45). Each shot then
  * leaves its own marker toward that point within the cone (vehweapon.c direction). Before, the shot went along the barrel, which points along the camera's direction but sits below and
  * ahead of the camera: parallel to the reticle's ray, it struck below the reticle by the barrel's offset (the Warthog aim issue). A weapon without aim assist keeps the barrel (:563). */
@@ -34011,7 +34011,7 @@ static int vehicle_gun_player_converge(vehweapon_player_aim_t *a) {
     gameplay_player_aim_point(&gameplay, start, end, &combat_world, a->point);
     vehicle_gun_aim_traces++;
     aim_target_t t;
-    a->has_target = (uint8_t)(aim_find_c(&gameplay, aim_tags_control(), &ap, view, dir, &combat_world, &t) != 0);   /* aim_assist.c:578 from the camera */
+    a->has_target = (uint8_t)(aim_find_c(&gameplay, aim_tags_control(), &ap, view, dir, &combat_world, &t) != 0);   /* aim_assist.c:586 from the camera */
     if (a->has_target) { memcpy(a->target, t.position, sizeof(a->target)); a->level = t.autoaim; }
     else a->level = 0.0f;
     a->deviation = ap.deviation_angle;
@@ -34085,8 +34085,8 @@ static void vehicle_guns_frame(float dt) {
             wants = vehicle_fighter_wants_fire(&vehicles, &vehicle_defs, vi, target, &aim_dot), strafe = v->fly_mode == VEH_FLY_STRAFE;
         if (!player && ai < 0 && pilot < 0) {
             vehicle_pilot_reset(vi);
-            /* 9c AIM, nobody at the gun: OpenCE units.c:5514-5517 sets a unit that is not actively controlled to desired_aiming_vector = object.forward every tick, and a
-             * vehicle never is (units.c:8313-8331 unit_set_actively_controlled: the bit follows an actor or a player of the unit itself); only a gunner's copy (:5578-5592)
+            /* 9c AIM, nobody at the gun: OpenCE units.c:5550-5553 sets a unit that is not actively controlled to desired_aiming_vector = object.forward every tick, and a
+             * vehicle never is (units.c:8354-8372 unit_set_actively_controlled: the bit follows an actor or a player of the unit itself); only a gunner's copy (:5578-5592)
              * overrides it. So an empty turret swings back to the hull's forward at its aiming limits (:5833-5876) and then follows the hull. The weapon's triggers do not
              * tick here (the port's earlier rule: the state holds). Settled (the aim along forward): nothing to do, no cost. */
             if (!(m->flags & WPN_MOUNT_AIM_SCREEN) || (m->flags & WPN_MOUNT_NO_AIMING)) continue;
@@ -34112,8 +34112,8 @@ static void vehicle_guns_frame(float dt) {
             } else if (ai >= 0) {
                 owner = ai;
                 if (vehicle_gun_has_aim[vi]) {
-                    /* 9c AIM_barrel: the gunner's aim is its burst aim vector (actor_combat.c:1891-1900 weapon_aim -> projectiles.c:2061 projectile_aim: the Wraith mortar's
-                     * ballistic low arc, a straight line for the rest) from the muzzle to the burst target; the vehicle's aim follows it (units.c:5590), so the mortar lifts */
+                    /* 9c AIM_barrel: the gunner's aim is its burst aim vector (actor_combat.c:1891-1900 weapon_aim -> projectiles.c:2081 projectile_aim: the Wraith mortar's
+                     * ballistic low arc, a straight line for the rest) from the muzzle to the burst target; the vehicle's aim follows it (units.c:5626), so the mortar lifts */
                     float o[3], d[3], wv[3];
                     f.ai = 0;
                     vehweapon_muzzle(w, m, &f, o, d);
@@ -34133,8 +34133,8 @@ static void vehicle_guns_frame(float dt) {
             } else {   /* the AI pilot of a fighter: fixed guns along the hull, fired when the target is in range and aligned */
                 owner = pilot;
                 held = vehicle_pilot_fire(vi, v, pilot, wpn_vehicle_ai_fire(m->weapon), wants, aim_dot >= VEHICLE_GUN_ALIGNED, strafe);
-                /* 9c BANSHEE_AIM: the pilot is the vehicle's gunner actor, so its shots go through weapons.c:2477 -> ai/actor_combat.c:1093 actor_aim_projectile like a gunner's
-                 * (vehweapon.c ai_direction): from the trigger marker straight at the target (the bolt and the fuel rod are not ballistic: projectiles.c:2061 linear), held
+                /* 9c BANSHEE_AIM: the pilot is the vehicle's gunner actor, so its shots go through weapons.c:2534 -> ai/actor_combat.c:1093 actor_aim_projectile like a gunner's
+                 * (vehweapon.c ai_direction): from the trigger marker straight at the target (the bolt and the fuel rod are not ballistic: projectiles.c:2081 linear), held
                  * within 30 degrees of the weapon vector, which for the Banshee (`ai weapon cannot rotate`, actor_combat.c:418-428) is the hull's forward. It was the marker's
                  * forward along the hull. The target is the flight's (vehicle_fighter_wants_fire): the port's pilot has no burst geometry (as before). */
                 f.ai = held != 0;
@@ -34186,7 +34186,7 @@ static int vehicle_pill_hits_hull(int vi, const float base[3], float height, flo
 static void vehicle_runover_frame(void) {
     float amount[3];
     if (!vehicle_ready || !wpn_vehicle_collision(amount)) return;
-    const float damage = 0.5f * (amount[1] + amount[2]);   /* damage.c:1471 with scale 1: random(lo, hi); the data has lo == hi */
+    const float damage = 0.5f * (amount[1] + amount[2]);   /* damage.c:1487 with scale 1: random(lo, hi); the data has lo == hi */
     for (int vi = 0; vi < VEHICLE_MAX; vi++) {
         const vehicle_t *v = &vehicles.v[vi];
         if (!v->created || v->at_rest || v->parent || v->type >= vehicle_defs.type_count || !vehicle_runs_over(&vehicle_defs.types[v->type])) continue;   /* VEHICLES B: the Banshee too */
@@ -34240,7 +34240,7 @@ static void vehicle_lost_riders(void) {
     }
 }
 
-/* damage.c:577-595 object_deplete_body: a vehicle whose body is depleted kills every seated biped (unit_kill: the AI driver, the gunner, the riders, the player). Run the frame after the
+/* damage.c:583-601 object_deplete_body: a vehicle whose body is depleted kills every seated biped (unit_kill: the AI driver, the gunner, the riders, the player). Run the frame after the
  * depletion (vehicle_damage queued the slot): the kill goes through the one damage chain, so the actor's death plays as any other. */
 static void vehicle_riders_die(int vi) {
     int actors[VEHICLE_MAX_SEATS+2],player=0;
@@ -34550,7 +34550,7 @@ static void campaign_step(float dt,const float player[3]) {
     for(int k=0;k<GP_MAX_ACTORS;k++)
         if(gameplay.actors[k].occupied && gameplay.actors[k].id<rows) {
             memcpy(campaign_spawn_pos[gameplay.actors[k].id],gameplay.actors[k].pos,12);
-            campaign_spawn_pos[gameplay.actors[k].id][2]+=gameplay.actors[k].height*0.5f;   /* F98: the body centre, not the feet (scenario.c:898 tests the unit's bounding sphere centre) */
+            campaign_spawn_pos[gameplay.actors[k].id][2]+=gameplay.actors[k].height*0.5f;   /* F98: the body centre, not the feet (scenario.c:901 tests the unit's bounding sphere centre) */
         }
     campaign.spawn_pos=rows ? (const float (*)[3])campaign_spawn_pos : NULL;
     memcpy(campaign.view_eye,cam,12); memcpy(campaign.view_dir,aim_fwd,12);
@@ -34558,26 +34558,26 @@ static void campaign_step(float dt,const float player[3]) {
     campaign.player_shield=gameplay.player.shield*0.01f;   /* gameplay.c shield is 0..100 */
     campaign.allegiance_broken=(uint8_t)(gameplay_allegiance_broken(&gameplay,0) | gameplay_allegiance_broken(&gameplay,1)<<1);   /* ai_allegiance_broken */
     campaign.player_health=gameplay.player.dead ? 0.0f : gameplay.player.health*0.01f;   /* unit_get_health: body vitality, gameplay.c health is 0..100 */
-    /* players.c:815 player_died sets unit_index NONE and hs_players (hs_library_external.c:184-203) lists only players with a unit: a dead
+    /* players.c:821 player_died sets unit_index NONE and hs_players (hs_library_external.c:187-208) lists only players with a unit: a dead
      * player is inside no volume and sees nothing, so the frozen death eye (cam) must not trip a switch volume or a script volume test. */
     campaign.player_absent=gameplay.player.dead;
     campaign.look_inverted=look_inverted_now;campaign.joystick_normal=joystick_normal_now;
-    campaign.busy=gameplay_enemies_endanger_player(&gameplay) || gameplay_danger_near_player(&gameplay);   /* !game_all_quiet (game.c:518) */
-    /* game_safe_to_save (game.c:533) is the test autosave_frame applies to a checkpoint request: nothing endangers the player or flies, nothing is dying,
+    campaign.busy=gameplay_enemies_endanger_player(&gameplay) || gameplay_danger_near_player(&gameplay);   /* !game_all_quiet (game.c:523) */
+    /* game_safe_to_save (game.c:538) is the test autosave_frame applies to a checkpoint request: nothing endangers the player or flies, nothing is dying,
      * the player is on the ground and alive, and no vehicle moves near an on-foot player (P-B5). Not in the port yet: dangerous items and effects near the player (no data).
-     * game_safe_to_speak (game.c:590): a projectile near the player, or the player dead. */
+     * game_safe_to_speak (game.c:595): a projectile near the player, or the player dead. */
     campaign.unsafe_save=campaign.busy || !player_grounded || gameplay.player.dead || vehicle_moving_near_player();
     campaign.vehicle_query=vehicle_campaign_query;campaign.vehicle_user=NULL;   /* CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5) */
     campaign.unsafe_speak=gameplay_projectiles_near_player(&gameplay) || gameplay.player.dead;
     campaign.game_ticks=gameplay.tick;   /* game_time */
-    /* unit_has_weapon_readied (unit_scripting_commands.c:274) and units.c:2432 unit_solo_player_integrated_night_vision_is_active: a zoomed unit whose current weapon has the
+    /* unit_has_weapon_readied (unit_scripting_commands.c:274) and units.c:2441 unit_solo_player_integrated_night_vision_is_active: a zoomed unit whose current weapon has the
      * integrated night vision flag (_weapon_enables_unit_integrated_night_vision_bit, the sniper rifle alone in the campaign); the port's zoom_level >= 0 is current_zoom_level != NONE */
     campaign.player_weapon=(campaign_armed && !gameplay.player.dead) ? (int)weapon.kind+1 : 0;
     campaign.night_vision=campaign.player_weapon && zoom_level>=0 && weapon.kind==WPN_SNIPER;
     campaign.camera_ticks=scam.timer>0.0f ? scam.timer*30.0f : 0.0f;   /* camera_time: the scripted camera transition's ticks left (script_camera_set / script_camera_update) */
     for(uint32_t k=0;k<campaign.group_count && k<CAMPAIGN_MAX_GROUPS && k<devices.group_count;k++) campaign.group_value[k]=devices_group_get(&devices,k);   /* device_group_get */
     placed_bodies_tick();   /* MAP_STARTS P5a: the ordered try pass of the placed bodies once a script object events are quiet */
-    /* F109: the player's volume tests (CAMP_P_VOLUME, the switch volumes, players.c:5085) use the unit's bounding sphere centre (scenario.c:898; the bip01 pelvis, objects.c:2941), not the eye: down by the crouch aware eye height over
+    /* F109: the player's volume tests (CAMP_P_VOLUME, the switch volumes, players.c:5227) use the unit's bounding sphere centre (scenario.c:901; the bip01 pelvis, objects.c:3085), not the eye: down by the crouch aware eye height over
      * it (0.226 standing, crouched UNVERIFIED). Seated in a vehicle the eye is the vehicle's seat view: unchanged (its own predicates read the vehicle). */
     float centre[3]={player[0],player[1],player[2]};
     if(player_vehicle<0) centre[2]-=coll_eye_over_body_centre(player_head);
@@ -34585,8 +34585,8 @@ static void campaign_step(float dt,const float player[3]) {
 }
 
 /* units_set_current_vitality on an actor (unit_scripting_commands.c:93): the absolute value over the UNSCALED maximum (the variant's
- * vitality, damage.c:414), capped at 1, as a fraction of the object; gameplay.c keeps health as an absolute amount of the SCALED
- * maximum (variant x enemy/friend row, damage.c:449), so the result is min(value, unscaled) x row. An actor whose variant the bin
+ * vitality, damage.c:420), capped at 1, as a fraction of the object; gameplay.c keeps health as an absolute amount of the SCALED
+ * maximum (variant x enemy/friend row, damage.c:455), so the result is min(value, unscaled) x row. An actor whose variant the bin
  * does not list keeps the plain value. */
 static float scripted_actor_health(const campaign_spawn_t *s,float value) {
     int index=weapon_defs_loaded() ? gameplay_variant_index(spawn_variant_tag(s)) : -1;
@@ -34621,7 +34621,7 @@ static void ai_teleport_start_event(uint32_t ref, uint32_t only_unsupported) {
     }
 }
 
-/* damage.c:803 object_set_melee_attack_inhibited on the nth living unit of an ai reference (list_get (ai_actors ref) n): extra bit 0 = on / off, bits 8.. = n + 1. The flag lives in the unit row
+/* damage.c:809 object_set_melee_attack_inhibited on the nth living unit of an ai reference (list_get (ai_actors ref) n): extra bit 0 = on / off, bits 8.. = n + 1. The flag lives in the unit row
  * (AI_U2_NO_MELEE) so a dormant unit keeps it; a unit that does not exist yet is OpenCE's empty list element: nothing happens. */
 static void ai_no_melee_event(uint32_t ref, uint32_t extra) {
     const unsigned nth = (extra >> 8) & 0xffu;
@@ -34647,7 +34647,7 @@ static void apply_actor_op(const campaign_event_t *e) {
     }
 }
 
-/* hs effect_new at a cutscene flag (hs_library_external.c:717): one fireball of the effect's damage radius and the effect's sound,
+/* hs effect_new at a cutscene flag (hs_library_external.c:722): one fireball of the effect's damage radius and the effect's sound,
  * louder and panned by where the flag lies from the camera. The effect's shock wave, decals, debris and damage are not played:
  * the a10 scripts kill the staged crew themselves (ai_kill) and the port has no decal or debris system (docs/archive/campaign/CAMPAIGN_RUNTIME.md). */
 static void scripted_effect(const float pos[3],uint32_t sound,float radius) {
@@ -34664,7 +34664,7 @@ static void scripted_effect(const float pos[3],uint32_t sound,float radius) {
 typedef struct { uint32_t primary; int16_t primary_loaded, primary_reserved; uint32_t secondary; int16_t secondary_loaded, secondary_reserved; uint8_t frag, plasma; uint16_t pad; } start_profile_t;
 _Static_assert(sizeof(start_profile_t) == 20, "profiles.bin row (tools/assets/convert_campaign.py PROFILE_ROW)");
 #define START_PROFILES_MAX 8
-static start_profile_t start_profiles[START_PROFILES_MAX];   /* campaign/profiles.bin: the scenario's starting profiles (players.c:4593 player_add_equipment names one) */
+static start_profile_t start_profiles[START_PROFILES_MAX];   /* campaign/profiles.bin: the scenario's starting profiles (players.c:4694 player_add_equipment names one) */
 static unsigned start_profile_count;
 static void start_profiles_load(const char *path) {
     uint32_t head[2];
@@ -34676,11 +34676,11 @@ static void start_profiles_load(const char *path) {
     fclose(f);
 }
 
-/* players.c:4593 player_add_equipment: reset_equipment deletes the weapons and grenades first, then the profile's primary and secondary weapon and grenades are added. */
+/* players.c:4694 player_add_equipment: reset_equipment deletes the weapons and grenades first, then the profile's primary and secondary weapon and grenades are added. */
 static void give_start_profile(const start_profile_t *p, int reset, int armed) {
     int first = -1;
-    /* A reset deletes the weapons and grenades first (players.c:4619-4624). A player who is not armed yet holds only weapon_init's hidden pistol, no real weapon: the slots are cleared like a reset, the grenades are kept.
-     * Otherwise (a profile added to a live inventory) the weapon in hand stays in hand with its ammo: OpenCE readies the primary only with reset_equipment (players.c:4632). */
+    /* A reset deletes the weapons and grenades first (players.c:4720-4725). A player who is not armed yet holds only weapon_init's hidden pistol, no real weapon: the slots are cleared like a reset, the grenades are kept.
+     * Otherwise (a profile added to a live inventory) the weapon in hand stays in hand with its ammo: OpenCE readies the primary only with reset_equipment (players.c:4733). */
     const int clear = reset || !armed;
     if (clear) {
         for (unsigned k = 0; k < WPN_TYPES; k++) weapon.slots[k].owned = 0;
@@ -34693,7 +34693,7 @@ static void give_start_profile(const start_profile_t *p, int reset, int armed) {
         int k = slot[i].tag == WPN_NONE ? -1 : weapon_kind_for_tag(slot[i].tag);
         if (k < 0) continue;
         if (first < 0) { first = k; if (clear) weapon.kind = (unsigned)k; }
-        weapon_give_raw(&weapon, (unsigned)k, (unsigned)slot[i].loaded, (unsigned)slot[i].reserved);   /* players.c:4547 create_weapon: rounds raw, no cap (a10 bridge0 pistol 6/48); pickups keep weapon_add_ammo's cap */
+        weapon_give_raw(&weapon, (unsigned)k, (unsigned)slot[i].loaded, (unsigned)slot[i].reserved);   /* players.c:4648 create_weapon: rounds raw, no cap (a10 bridge0 pistol 6/48); pickups keep weapon_add_ammo's cap */
     }
     unsigned g = gameplay.player.grenades + p->frag, pg = gameplay.player.plasma_grenades + p->plasma;
     gameplay.player.grenades = g > GP_GRENADE_MAX ? GP_GRENADE_MAX : g;
@@ -34842,7 +34842,7 @@ static int campaign_events(float dt) {
             if(start_hold_rows<4) { start_hold_rows++;printf("START POINT HOLD: teleport ignored (script, point %lu, BSP %lu)\n",(unsigned long)e.arg,(unsigned long)campaign.points[e.arg].bsp); }
             continue;
         }
-        /* A dead player's world keeps running (game.c:330-403) but the 92 tick wait ends in game_state_revert (main.c:2169), never in a BSP
+        /* A dead player's world keeps running (game.c:331-404) but the 92 tick wait ends in game_state_revert (main.c:2213), never in a BSP
          * switch, cutscene or mission end that the corpse tripped. These stay pending (unacked) until the revert replaces the state
          * (a script's own switch_bsp/cutscene/win can stall its track for those <= 92 ticks: the only departure). */
         if(gameplay.player.dead && (e.type==CAMP_MOVIE || e.type==CAMP_BSP || e.type==CAMP_WIN || e.type==CAMP_TELEPORT)) return 0;
@@ -34861,7 +34861,7 @@ static int campaign_events(float dt) {
             if(e.arg>=campaign.point_count) return -1;
             const campaign_point_t *p=&campaign.points[e.arg];
             if(p->bsp!=CAMPAIGN_NONE && p->bsp!=(unsigned)loading_bsp) { vehicle_switch_save(); return 2; }
-            if(player_vehicle>=0) vehicle_player_leave();   /* hs_object_orient (hs_library_external.c:941): a seated unit leaves the seat first (unit_exit_seat_end), the vehicle stays */
+            if(player_vehicle>=0) vehicle_player_leave();   /* hs_object_orient (hs_library_external.c:956): a seated unit leaves the seat first (unit_exit_seat_end), the vehicle stays */
             memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);yaw=p->yaw;pitch=p->pitch;
             player_fall=0;player_grounded=0;walk_vel[0]=walk_vel[1]=0.0f;   /* object_reset */
             cryo_choreo_stop_exits();
@@ -34888,7 +34888,7 @@ static int campaign_events(float dt) {
         } else if(e.type==CAMP_EQUIPMENT) {
             const int was_armed=campaign_armed;
             campaign_armed=1;
-            if(e.arg<start_profile_count) give_start_profile(&start_profiles[e.arg],e.aux!=0,was_armed);   /* players.c:4593 player_add_equipment (unit, profile, reset_equipment): the profile the script names (c20 easy_start, a10 bridge0_profile) */
+            if(e.arg<start_profile_count) give_start_profile(&start_profiles[e.arg],e.aux!=0,was_armed);   /* players.c:4694 player_add_equipment (unit, profile, reset_equipment): the profile the script names (c20 easy_start, a10 bridge0_profile) */
             else {   /* no profiles.bin (an old package): the old fixed gift */
                 weapon_give(&weapon,WPN_PISTOL,60);
                 gameplay.player.grenades=2;
@@ -34899,7 +34899,7 @@ static int campaign_events(float dt) {
              * player_effect_screen_fade_out :448) sets the screen_fade globals only, no unit is touched, so the exit clip plays through the fade. The
              * old stop cut the Chief at 170 of the 250 exit frames (Normal, fade at script tick 185) and 205 (Fast, fade at 265) as the fade began.
              * The teleport and cinematic_stop stops stay: both fall under the black screen (docs/archive/campaign/CUTSCENE_CENSUS.md "a10 cryo exit"). */
-            if(e.aux==CAMP_SCREEN_HUD) { if(e.arg) hud_hide&=(uint8_t)~HUD_PIECE_ALL; else hud_hide|=HUD_PIECE_ALL; }   /* show_hud (hud.c:299) */
+            if(e.aux==CAMP_SCREEN_HUD) { if(e.arg) hud_hide&=(uint8_t)~HUD_PIECE_ALL; else hud_hide|=HUD_PIECE_ALL; }   /* show_hud (hud.c:301) */
             else hud_game_screen((int)e.aux,(int)e.arg,(uint32_t)e.value,now);
         } else if(e.type==CAMP_CONVERSATION) {
             if(e.aux==0 && ai_data.storage && e.arg<CAMPAIGN_MAX_CONVERSATIONS) {
@@ -34989,7 +34989,7 @@ static int campaign_events(float dt) {
         }
         uint8_t placed_fresh[CAMPAIGN_MAX_SPAWNS/8];
         memset(placed_fresh,0,sizeof(placed_fresh));
-        /* object_destroy (list_get (ai_actors ref) n) (hs_library_external.c:474 hs_object_destroy -> object_delete; list_get :596): the unit
+        /* object_destroy (list_get (ai_actors ref) n) (hs_library_external.c:479 hs_object_destroy -> object_delete; list_get :596): the unit
          * is chosen before the ack, which marks it gone, and freed after it. The a30 cont_*_kill scripts delete a leftover wave unit the player
          * cannot see so it stops holding one of the GP_MAX_ACTORS slots. No death, no body and no weapon drop (OpenCE deletes the unit and
          * its weapon with it). */
@@ -35049,7 +35049,7 @@ static int campaign_events(float dt) {
                 campaign_spawn_matches(&campaign.spawns[gameplay.actors[i].id],e.arg)) {
                 gameplay.actors[i].flags&=(uint8_t)~GP_ACTOR_INVULNERABLE;   /* ai_kill is not damage (OpenCE kills the unit directly) */
                 /* ai_kill -> unit_kill (units.c) is the real death: unit_died runs the corpse, the death clip and the weapon drop. The combat
-                 * world carries GP_EVENT_ACTOR_DEAD to combat_event (scripted context: SCRIPTED hit, BACK, no facing snap, units.c:7115). */
+                 * world carries GP_EVENT_ACTOR_DEAD to combat_event (scripted context: SCRIPTED hit, BACK, no facing snap, units.c:7151). */
                 gameplay_damage_actor(&gameplay,i,10000,&combat_world);
             }
         }
@@ -35096,7 +35096,7 @@ static void settle_in_volume(const campaign_volume_t *v) {
 }
 
 /* ---- resident retry (LEVEL_RESIDENT_RETRY, docs/PERF_NOTES.md "Resident retry") ----
- * OpenCE (CONFIRMED, paths relative to OpenCE/source): main/main.c:968 main_revert_map only sets revert_map; :1999 main_revert_map_private calls
+ * OpenCE (CONFIRMED, paths relative to OpenCE/source): main/main.c:975 main_revert_map only sets revert_map; :1999 main_revert_map_private calls
  * saved games/game_state.c:351 game_state_revert, which runs the before-load procs, game_state_read_from_file (the saved game state memory comes back in
  * place) and the after-load procs. Nothing is unloaded and no map or tag is read again; game_state_dispose_from_old_map (:313) is empty and only a
  * map change reaches the tag unloads. main_skip_cinematic_private (main.c:~2022) reverts the same way. The Dreamcast level_view used to return to
@@ -35116,7 +35116,7 @@ static int pvr_mode_matches(const video_t *v) {
 
 /* ---- KEEP ACROSS BSP (F142, docs/PERF_NOTES.md "Keep across BSP") ----
  * A gameplay BSP switch (campaign_events status 2) used to leave level_view: the cleanup freed every model, graph and texture and restarted the PVR, and the next level_view read them
- * all again (b15 a30_a -> a30_b: 5 MB of models, most of them the same). OpenCE scenario.c:1053 scenario_switch_structure_bsp (caller main.c:2134 main_switch_structure_bsp) unloads and
+ * all again (b15 a30_a -> a30_b: 5 MB of models, most of them the same). OpenCE scenario.c:1056 scenario_switch_structure_bsp (caller main.c:2178 main_switch_structure_bsp) unloads and
  * loads the structure BSP only; the object tags stay. Here the switch stays inside level_view (as the resident revert): the BSP side is freed and read as on any load, the models the
  * next BSP needs (keep set K: its .pl rows, its spawn and placed-body rows, the vehicles, the held weapons and grenades, the first person guns and hands, the player's body, the owners of
  * shared meshes and far doors) stay with their graphs and textures, and everything else is freed BEFORE the load, so the peak is never above a fresh load's. Any failure, or a texture
@@ -35763,7 +35763,7 @@ resident_fallback:
                 if (x->empty_sound!=WPN_NONE) preload_weapon_sound(x->empty_sound);
             }
             for (unsigned s=0;s<WFP_COUNT;s++) if (s!=WFP_PUT_AWAY && s!=WFP_OVERCHARGED && d->fp_sound[s]!=WPN_NONE) preload_weapon_sound(d->fp_sound[s]);   /* the reloads and the other first person animation sounds (ready, overheating, ...: weapon_fp_state_sound) */
-            if (campaign_mode && d->tag!=WPN_NONE && k<WPN_TYPES) {   /* the player's melee: the swing's sound and the damage effect's (units.c:8821) */
+            if (campaign_mode && d->tag!=WPN_NONE && k<WPN_TYPES) {   /* the player's melee: the swing's sound and the damage effect's (units.c:8862) */
                 const wpn_melee_t *mel=weapon_melee(k);
                 if (mel->fp_ticks) {
                     if (mel->anim_sound!=WPN_NONE) preload_sound(mel->anim_sound);
@@ -35773,8 +35773,8 @@ resident_fallback:
         }
         {   /* Everything else gameplay emits as GP_EVENT_SOUND, which sfx_play only plays when resident: the actors' own weapons (a hunter's
              * fuel rod, an elite's needler: wpn_variant_t.ai_trigger, weapons.c weapon_trigger_fire), every projectile's detonation and
-             * detonation-started sounds and its material responses' bounce / detonation sounds (projectiles.c:1435, :1608, :1747), and the
-             * grenades' explosion, throw and pickup sounds (units.c:4575, equipment.c:64). A sound many rows share loads once. */
+             * detonation-started sounds and its material responses' bounce / detonation sounds (projectiles.c:1438, :1608, :1747), and the
+             * grenades' explosion, throw and pickup sounds (units.c:4613, equipment.c:64). A sound many rows share loads once. */
             static uint32_t seen[192]; unsigned nseen=0;
             #define PRELOAD_ONCE(t_) do { uint32_t t__=(t_); if (t__!=WPN_NONE) { unsigned k__=0; while (k__<nseen && seen[k__]!=t__) k__++; \
                 if (k__==nseen) { if (nseen<sizeof(seen)/sizeof(seen[0])) seen[nseen++]=t__; preload_weapon_sound(t__); } } } while (0)
@@ -35785,8 +35785,8 @@ resident_fallback:
             }
             const wpn_projectile_def_t *pd; const wpn_response_t *rs; unsigned pn=0, rn=0;
             weapon_projectile_tables(&pd,&pn,&rs,&rn);
-            for (unsigned i=0;i<pn;i++) { PRELOAD_ONCE(pd[i].detonation_sound); PRELOAD_ONCE(pd[i].started_sound); PRELOAD_ONCE(wpn_projectile_super_sound(&pd[i])); }   /* v6: + the needle's super detonation (projectiles.c:1410) */
-            for (unsigned k=0;k<WPN_TYPES;k++) { const wpn_def_t *zd=sfx_use_skips_kind(&sfx_use,k) ? NULL : weapon_def(k); if (zd && zd->zoom_levels) { PRELOAD_ONCE(zd->zoom_in_sound); PRELOAD_ONCE(zd->zoom_out_sound); } }   /* v10: the zoom sounds (units.c:5807), about 5 KB for the sniper and the pistol together */
+            for (unsigned i=0;i<pn;i++) { PRELOAD_ONCE(pd[i].detonation_sound); PRELOAD_ONCE(pd[i].started_sound); PRELOAD_ONCE(wpn_projectile_super_sound(&pd[i])); }   /* v6: + the needle's super detonation (projectiles.c:1413) */
+            for (unsigned k=0;k<WPN_TYPES;k++) { const wpn_def_t *zd=sfx_use_skips_kind(&sfx_use,k) ? NULL : weapon_def(k); if (zd && zd->zoom_levels) { PRELOAD_ONCE(zd->zoom_in_sound); PRELOAD_ONCE(zd->zoom_out_sound); } }   /* v10: the zoom sounds (units.c:5843), about 5 KB for the sniper and the pistol together */
             for (unsigned k=0;k<WPN_TYPES;k++) if (!sfx_use_skips_kind(&sfx_use,k)) PRELOAD_ONCE(weapon_charge_sound(k));   /* v6: the plasma pistol's charge start (its lsnd attachment, weapon_charge_sound) */
             for (unsigned k=WPN_TYPES;k<WPN_TYPES+wpn_vehicle_weapon_count();k++) {   /* v6: the vehicle weapons' fire sounds (vehicle_guns_frame) */
                 const wpn_def_t *vd=weapon_def_any(k);
@@ -35982,17 +35982,17 @@ resident_fallback:
         const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame; HOLD B takes B out of cin.pad first */
         PROFILE_JOB(FP_INPUT, controls_eval(scheme_map,ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():controls_keyboard_mouse_extra_map(),&cin,&cstate,dt,&co));
         if(perf_pad_poll(st)) memset(&co,0,sizeof(co));   /* VERBOSE perf overlay chord (hold L + R, X next view, Y freeze): the game gets no input while it is held */
-        const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1805) */
+        const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1821) */
         look_diag(&raw,&cin,ctl->scheme,dt);
-        if(campaign_mode && player_input_off) {   /* players.c:4856: player_enable_input false - the player can still free-look, but nothing else */
+        if(campaign_mode && player_input_off) {   /* players.c:4982: player_enable_input false - the player can still free-look, but nothing else */
             controls_input_off(&co);
         }
         const int ff_overlay_was_open=ff_overlay.open || ff_term_menu.open;   /* the BUY TERMINAL's menu too: while it is open and on the frame it closes, no held button is the player's */
-        if(firefight_mode && (ff.report_on || !ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));   /* ... and none behind the CARNAGE REPORT (after VICTORY he is alive) */   /* FIREFIGHT's overlay holds the pad: none of the player's input, look included (OpenCE player_control.c:655-659 csmemset) */
+        if(firefight_mode && (ff.report_on || !ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));   /* ... and none behind the CARNAGE REPORT (after VICTORY he is alive) */   /* FIREFIGHT's overlay holds the pad: none of the player's input, look included (OpenCE player_control.c:663-667 csmemset) */
         if(firefight_mode && ff_term_menu.open) memset(&co,0,sizeof(co));   /* BUY TERMINAL: its menu holds the pad as the overlay does (during a wave the world runs on) */
 #if DCE_MULTIPLAYER
         const int mp_pause_was_open=mp_pause_open;
-        if(mp_pause_open) memset(&co,0,sizeof(co));   /* a match's pause holds the pad, the match runs on (player_control.c:655-659 csmemset) */
+        if(mp_pause_open) memset(&co,0,sizeof(co));   /* a match's pause holds the pad, the match runs on (player_control.c:663-667 csmemset) */
 #endif
         pitch_sign=(look_invert_script>=0 ? look_invert_script : ctl->invert_y) ? -1.0f : 1.0f;
         look_inverted_now=pitch_sign<0.0f;
@@ -36035,7 +36035,7 @@ resident_fallback:
                 fps_acc=0;fps_frames=0;
                 continue;
             }
-            if(campaign_mode) {   /* player_control.c:1804 player_control_action_test_check_reset_input_blob: accept while the cinematic can be skipped is main_skip_cinematic. Accept is the pad's A or Enter / Space, the menus' accept (controls_dc.c); an edge, so a button held through the opening does not skip it */
+            if(campaign_mode) {   /* player_control.c:1820 player_control_action_test_check_reset_input_blob: accept while the cinematic can be skipped is main_skip_cinematic. Accept is the pad's A or Enter / Space, the menus' accept (controls_dc.c); an edge, so a button held through the opening does not skip it */
                 const unsigned ui_edges=controls_ui_edges(&cin,&campaign_ui_previous);
                 const int accept_edge=(ui_edges&CONTROLS_UI_ACCEPT)!=0;
                 /* OpenCE player_control_action_test_check_reset_input_blob latches the same accept used for cinematic skip. */
@@ -36046,11 +36046,11 @@ resident_fallback:
             int start_edge = cin.start && !previous_start;
             previous_start = cin.start;
 #if DCE_MULTIPLAYER
-            if (mp_mode && pause_menu && pause_draw) {   /* a match: START opens or closes the match pause over the running game, never resident_pause (player_control.c:606-621) */
+            if (mp_mode && pause_menu && pause_draw) {   /* a match: START opens or closes the match pause over the running game, never resident_pause (player_control.c:611-626) */
                 if (mp_start_tap(&cin, dt) && walk_mode && code_progress != 10) mp_pause_toggle();
             } else
 #endif
-            if (firefight_mode && pause_menu && pause_draw) {   /* FIREFIGHT: START's tap (firefight_chat_input: a hold may be the chat wheel) opens the overlay, never resident_pause (OpenCE's multiplayer pause, player_control.c:606-621) */
+            if (firefight_mode && pause_menu && pause_draw) {   /* FIREFIGHT: START's tap (firefight_chat_input: a hold may be the chat wheel) opens the overlay, never resident_pause (OpenCE's multiplayer pause, player_control.c:611-626) */
                 if (ff_start_tap && walk_mode && code_progress != 10) { if (ff_term_menu.open) fft_close(&ff_term_menu); else firefight_overlay_start(); }   /* START closes the terminal's menu first */
             } else if (start_edge && walk_mode && code_progress != 10 && timer_ms_gettime64() >= pause_lock_until_ms) {
                 if(pause_menu && pause_draw) {
@@ -36087,7 +36087,7 @@ resident_fallback:
             if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;   /* F15.e: the postgame report's A or B (no timeout) */
             if(mp_pause_was_open && !mp_pause_open) { previous=~0u;controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0; }
 #endif
-            if(campaign_mode && gthrow_busy(&player_throw) && (gameplay.player.dead || player_vehicle>=0)) {   /* the throw left early: a seat releases a grenade in the hand at its power (units.c:5963-5965, 11903-11916); a death cancels it (2847-2848) */
+            if(campaign_mode && gthrow_busy(&player_throw) && (gameplay.player.dead || player_vehicle>=0)) {   /* the throw left early: a seat releases a grenade in the hand at its power (units.c:5999-6001, 11903-11916); a death cancels it (2847-2848) */
                 const float power=gthrow_interrupt(&player_throw,gameplay.tick);
                 if(power>=0.0f && !gameplay.player.dead) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,aim_fwd,power); }
             }
@@ -36095,11 +36095,11 @@ resident_fallback:
             player_crouch_delta=0.0f;   /* #19 leftover: this frame's change only; a frame without the walk (a seat, a scene) drops it instead of lifting a later one */
             if(campaign_mode && player_vehicle<0) {
                 /* shared crouch/swap button (controls.c): tap crouches (toggle), hold swaps. Dedicated crouch also toggles. */
-                if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }   /* not during a throw (units.c:5742-5743) */
+                if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }   /* not during a throw (units.c:5778-5779) */
                 if((co.pressed>>ACT_CROUCH)&1) crouch_latched=(uint8_t)!crouch_latched;
                 /* OpenCE bipeds.c ~3925: crouch moves toward its target by runtime_crouch_transition_velocity, the pill height and
                  * camera height following it (a10 cyborg: 0.2 s). A body that cannot stand stays crouched: on the OpenCE mover that is the exact standing pill against the features
-                 * (bipeds.c:3044 BIPMOVE_OUT_CANNOT_STAND, which sets animation->crouching :4038, so the blend turns back down); the fallback mover keeps its head sphere trace. */
+                 * (bipeds.c:3022 BIPMOVE_OUT_CANNOT_STAND, which sets animation->crouching :4038, so the blend turns back down); the fallback mover keeps its head sphere trace. */
                 int want_crouch=crouch_latched;
                 float eye=coll_eye_offset(player_head),feet_z=cam[2]-eye;
                 if(!want_crouch && player_head<COLL_HEAD && amove_on()) {
@@ -36119,14 +36119,14 @@ resident_fallback:
             if(campaign_mode && campaign_armed && player_vehicle<0) {
                 /* Melee, grenade and zoom are actions of the control scheme (controls.c): by default a melee tap, the melee button
                  * with L for a grenade, and L alone for the OpenCE zoom control (_button_scope_zoom). */
-                /* bipeds.c:4355: the swing starts when none is under way, the weapon allows it and the unit is not zoomed; the first
+                /* bipeds.c:4348: the swing starts when none is under way, the weapon allows it and the unit is not zoomed; the first
                  * person weapon plays its melee animation and the blow lands at the animation's key frame (player_melee_blow) */
                 if(((co.pressed>>ACT_MELEE)&1) && (!MP_CARRYING() || MP_BALL_HELD()) && (BALL_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,&ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0))) {   /* the flag refuses a melee, the ball does not (its tag: prevents melee not set); the ball swings its own 28 frames */
                     if(fp_ready) fp_message(&fp,FP_MSG_MELEE);   /* the skull in hand too: the weapon's melee clip swings the arms and the skull rides the grip (F-SKULL-HELD-FIX) */
-                    ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4373) */
+                    ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4366) */
                 }
                 if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && gthrow_begin(&player_throw,gameplay.tick)) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw */
-                    /* units.c:4482-4596 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
+                    /* units.c:4520-4634 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
                     unsigned thrown_type=gameplay.player.grenade_type&1u;
                     if(!(thrown_type ? gameplay.player.plasma_grenades : gameplay.player.grenades)) thrown_type^=1u;   /* the selected type is out: the other one is thrown (gameplay_throw_grenade) */
                     zoom_level=-1;
@@ -36135,7 +36135,7 @@ resident_fallback:
                     if(gd && gd->throw_sound!=WPN_NONE) sfx_play(gd->throw_sound,200,128);
                     ff_tp_action_start(FF_TP_ACT_THROW);   /* FIREFIGHT third person: the body's throw clip from the press (nothing otherwise) */
                 }
-                if(gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE) {   /* units.c:10319-10324: the throw clip's key frame releases it, the aim read now (units.c:11877) */
+                if(gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE) {   /* units.c:10366-10371: the throw clip's key frame releases it, the aim read now (units.c:11924) */
                     set_camera();
                     float dir[3];
                     if(!ff_tp_aim(dir,NULL)) memcpy(dir,aim_fwd,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle; else the eye's forward */
@@ -36148,7 +36148,7 @@ resident_fallback:
                 }
                 hud_throw=(co.held>>ACT_GRENADE)&1;
             }
-            if(campaign_mode) {   /* player_control_action_test_note (player_control.c:1740): what the scripts' action tests latch, armed or not */
+            if(campaign_mode) {   /* player_control_action_test_note (player_control.c:1756): what the scripts' action tests latch, armed or not */
                 uint32_t bits=0;
                 if((raw.held>>ACT_FIRE)&1) bits|=CAMP_ACT_PRIMARY;
                 if((raw.pressed>>ACT_GRENADE)&1) bits|=CAMP_ACT_GRENADE;
@@ -36182,7 +36182,7 @@ resident_fallback:
             if(campaign_mode && player_vehicle<0 && !gameplay.player.dead && control_offer<0 && vehicle_offer.result==VEH_ACT_FLIP_VEHICLE && ((co.pressed>>ACT_RELOAD)&1))
                 vehicle_flip(&vehicles,&vehicle_defs,vehicle_offer.object,(const float[3]){cam[0],cam[1],cam[2]-coll_eye_offset(player_head)});   /* CE fidelity G / V2: players.c player_handle_action :1962 flip_vehicle (the player's origin: his feet) */
             if(campaign_mode && player_vehicle>=0) {   /* seated (vehicles spec D8, D10): no walking; the look turns the facing, the sticks drive; a seat that can use the weapon fires it (after_input) */
-                if(player_seat_fire && ((co.pressed>>ACT_SWITCH_WEAPON)&1) && player_seat_switch()) zoom_level=-1;   /* 9c_hog_passenger_fire: the next weapon, a usable one only (units.c:7829) */
+                if(player_seat_fire && ((co.pressed>>ACT_SWITCH_WEAPON)&1) && player_seat_switch()) zoom_level=-1;   /* 9c_hog_passenger_fire: the next weapon, a usable one only (units.c:7870) */
                 vehicle_seated_input(&co,dt,look_scale,pitch_sign,entered_now);
                 walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;   /* the walk starts again from rest after the seat (unit_exit_vehicle: the biped's timer ran on in the seat) */
                 previous=st->buttons;
@@ -36208,7 +36208,7 @@ resident_fallback:
             float move_f = co.value[ACT_FORWARD] - co.value[ACT_BACK], move_s = co.value[ACT_STRAFE_RIGHT] - co.value[ACT_STRAFE_LEFT];
             ff_tp_stick[0] = move_f; ff_tp_stick[1] = move_s;   /* TP2: the legs' directional clip (firefight_player_body) */
             if (walk_mode && aim_tags_load() == 0) {
-                /* OpenCE player_control.c:1131-1361: the look input goes through the matg look function (fine near the centre, up to
+                /* OpenCE player_control.c:1147-1377: the look input goes through the matg look function (fine near the centre, up to
                  * 120/60 degrees a second, yaw accelerating while it is pegged), is slowed by the zoom, bent by the target's
                  * magnetism and eased back to level by the autocenter. A look bound to a button or key (the D-pad, W A S D) gives
                  * a full-scale input that ramps up while held (aim_pitch_input); a look bound to a stick gives the stick's own
@@ -36254,7 +36254,7 @@ resident_fallback:
                 }
                 yaw += look[0] * dt * 30.0f + mouse[0];
                 pitch += look[1] * dt * 30.0f + mouse[1];
-                pitch = aim_autolevel(ac, &aim_autolevel_held, pitch, move_f, pin != 0 || mouse[1] != 0, aim_has && !aim_mouse_last ? aim_cur.magnetism : 0.0f,   /* player_control.c:1289: mouse aim zeroes magnetism_level */
+                pitch = aim_autolevel(ac, &aim_autolevel_held, pitch, move_f, pin != 0 || mouse[1] != 0, aim_has && !aim_mouse_last ? aim_cur.magnetism : 0.0f,   /* player_control.c:1305: mouse aim zeroes magnetism_level */
                                       walk_speed_ticks > 0.0f ? walk_speed_ticks : 1.6f / 30.0f * fabsf(move_f), dt);   /* player_control.c :2086: the unit's translational speed a tick */
             } else if (walk_mode) {   /* no aim tags: plain rates */
                 yaw -= (co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT]) * 1.8f * look_scale * dt + co.mouse_look[0] * MOUSE_RADIANS_PER_PIXEL * look_scale;
@@ -36323,7 +36323,7 @@ resident_fallback:
             }
             float lift = debug ? 0 : ((st->buttons & CONT_A) ? 1 : 0) - ((st->buttons & CONT_B) ? 1 : 0);
             set_camera();
-            if (walk_mode && campaign_mode && player_suspended) {   /* units.c:2299 unit_suspended: bipeds.c:4013 holds the biped where it is (no fall, no walk); the look above still turns */
+            if (walk_mode && campaign_mode && player_suspended) {   /* units.c:2308 unit_suspended: bipeds.c:4003 holds the biped where it is (no fall, no walk); the look above still turns */
                 fall_speed = 0;
             } else if (walk_mode && coll_loaded()) {
                 /* body = two spheres (feet at pos, head COLL_HEAD above; the eye is OpenCE's camera height, coll_eye_offset); walls and ceilings
@@ -36444,16 +36444,16 @@ after_input:
             const int seated_fire = player_vehicle >= 0;   /* the player fires from his seat (player_seat_fire): no first person weapon, the seat's muzzle and aiming screen */
             int mag_before = weapon.mag;
             const seat_fire_ammo_t ammo_before = { weapon.mag, weapon.reserve, weapon.age };
-            int fire_held = ((co.held >> ACT_FIRE) & 1u) && !gthrow_busy(&player_throw) && !MP_CARRYING() && !SKULL_NO_FIRE();   /* the weapon is busy while a grenade is thrown (units.c:6007-6010); MULTIPLAYER: the flag or ball in his hands is the weapon and fires nothing */
+            int fire_held = ((co.held >> ACT_FIRE) & 1u) && !gthrow_busy(&player_throw) && !MP_CARRYING() && !SKULL_NO_FIRE();   /* the weapon is busy while a grenade is thrown (units.c:6043-6046); MULTIPLAYER: the flag or ball in his hands is the weapon and fires nothing */
             hud_trigger = fire_held;
-            /* player_aim_projectile (aim_assist.c:542): the shot bends toward the autoaim target, within the deviation cone */
+            /* player_aim_projectile (aim_assist.c:550): the shot bends toward the autoaim target, within the deviation cone */
             float fire_dir[3] = { aim_fwd[0], aim_fwd[1], aim_fwd[2] }, tp_hit[3];
             const int tp_aim = ff_tp_aim(fire_dir, tp_hit);   /* TP2: from the eye toward what is under the reticle (FIREFIGHT third person); first person: the eye's forward */
             float view[3];   /* aim_line.h: where the reticle's ray starts (the eye on foot, the shoulder camera); it runs along aim_fwd. Seated, the reticle's target of every frame uses the last
                               * drawn camera (no trace); a shot takes the seat's chase camera of this frame (player_view_ray, one camera trace) below */
             if (seated_fire) memcpy(view, chase_view_on ? chase_view_pos : cam, sizeof(view)); else player_view_ray(view);
-            float seat_origin[3] = { cam[0], cam[1], cam[2] };   /* seated: where the shot starts (below: on the seat camera's line, units.c:4992-5002) */
-            if (seated_fire) {   /* units.c:7543: the aiming vector clipped to the seat's aiming screen; the reticle's target is looked for every frame, as on foot (aim_find_c) */
+            float seat_origin[3] = { cam[0], cam[1], cam[2] };   /* seated: where the shot starts (below: on the seat camera's line, units.c:5030-5040) */
+            if (seated_fire) {   /* units.c:7579: the aiming vector clipped to the seat's aiming screen; the reticle's target is looked for every frame, as on foot (aim_find_c) */
                 seat_fire_clip_dir(&player_seat_aim, fire_dir);
                 memcpy(seat_origin, player_seat_aim.muzzle, sizeof(seat_origin));
                 const aim_weapon_t *aw = aim_tags_load() == 0 ? aim_tags_weapon(weapon.kind) : NULL;
@@ -36464,7 +36464,7 @@ after_input:
             if (campaign_mode && fire_held && weapon.cooldown <= 0 && (weapon.mag > 0 || weapon_mag_capacity(&weapon) == 0) && weapon.reload_t <= 0 && aim_tags_load() == 0) {
                 const aim_weapon_t *aw = aim_tags_weapon(weapon.kind);
                 aim_params_t ap;
-                if (seated_fire) {   /* the cyborg `fires from camera` (unit flags bit 3): the hand's origin moves onto the line of the seat's camera marker along the aim (units.c:4992-5002) */
+                if (seated_fire) {   /* the cyborg `fires from camera` (unit flags bit 3): the hand's origin moves onto the line of the seat's camera marker along the aim (units.c:5030-5040) */
                     float marker[3];
                     player_view_ray(view);
                     if (player_seat_camera(marker)) aim_line_origin_on_camera(marker, aim_base, player_seat_aim.muzzle, seat_origin);
@@ -36489,7 +36489,7 @@ after_input:
                     }
                 }
             }
-            /* players.c:4858-4866: the action press reloads only a unit on foot (parent_object_index NONE); seated it is the exit, the magazine reloads itself when empty */
+            /* players.c:4984-4992: the action press reloads only a unit on foot (parent_object_index NONE); seated it is the exit, the magazine reloads itself when empty */
             int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt), seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
             if (seat_fire_unlimited(firefight_mode, seated_fire)) seat_fire_keep_ammo(&ammo_before, &weapon.mag, &weapon.reserve, &weapon.age);   /* Halo: DCE DEPARTURE (FIREFIGHT, her playtest 2 item 5): a passenger's ammo is unlimited */
             int melee_ev = weapon_melee_update(&weapon, dt);
@@ -36498,7 +36498,7 @@ after_input:
             if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
                 if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
                 rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* a subtle kick per round: Halo 2's trigger envelope, campaign and FIREFIGHT (Halo: DCE DEPARTURE, src/rumble_fire.h, docs/archive/feature/RUMBLE.md) */
-                float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest; seated: the seat pose's hand, weapons.c:2440-2445) */
+                float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest; seated: the seat pose's hand, weapons.c:2497-2502) */
                 if (seated_fire) memcpy(muzzle, player_seat_aim.muzzle, sizeof(muzzle));
                 else player_hand_muzzle(muzzle);
                 fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
@@ -36508,7 +36508,7 @@ after_input:
                     fx_impact_ex(&fx_pool, im->pos, im->normal, fx_scorch_on_structure(im->pos, fire_dir));   /* the free view's coll_trace meets the scenery hook too */
                 }
             }
-            /* player_control_unzoom (players.c:4338): a reload, a hit on the player, a grenade throw, a pickup or swap and a weapon
+            /* player_control_unzoom (players.c:4439): a reload, a hit on the player, a grenade throw, a pickup or swap and a weapon
              * switch end the zoom (the last three where they happen) */
             static uint32_t zoom_serial;
             if ((ev & WPN_EV_RELOAD) || gameplay.player.hit_serial != zoom_serial) zoom_level = -1;
@@ -36521,7 +36521,7 @@ after_input:
             if (!seated_fire) PROFILE_JOB(FP_ANIMATION, viewmodel_update(dt, ev, mag_before, !was_walking));   /* seated: no first person weapon */
         }
         if (!walk_mode || (player_vehicle >= 0 && !player_seat_fire) || (campaign_mode && (!campaign_armed || gameplay.player.dead))) weapon_audio_silence();
-        {   /* OpenCE weapons.c:3082/3113: vent while overheated, stop at recovery.
+        {   /* OpenCE weapons.c:3139/3113: vent while overheated, stop at recovery.
              * DC cap: 12 puffs/sec, authored plasma-overheat sheet; no extra emitter bank. */
             static float vent_time;
             if (walk_mode && !cinema_mode && !cinematic_on && !(scam.on && scam.have) && player_vehicle < 0 &&
@@ -36564,7 +36564,7 @@ after_input:
                     const gameplay_actor_t *a=&gameplay.actors[i];
                     if(!a->occupied || a->state==GP_DEAD) continue;
                     memcpy(list[listed].centre,a->pos,12);list[listed].radius=DEVICE_BIPED_RADIUS;
-                    list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction);listed++;   /* device_machines.c:259 !game_team_is_enemy(_game_team_player, unit owner team) */
+                    list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction);listed++;   /* device_machines.c:255 !game_team_is_enemy(_game_team_player, unit owner team) */
                 }
                 lift_contact(feet,campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0,grounded);   /* the sole (feet[2] is the ground under him); a lift: the old touch, a d40 piston: standing on it */
                 PHYS_JOB(PS_DEVICES, devices_update(&devices,dt,list,listed));
@@ -36638,7 +36638,7 @@ after_input:
             if(campaign_armed && player_vehicle<0 && gameplay_collect_inventory(&gameplay,feet,&room,&pickup,&combat_world)) {
                 {   /* hud_add_item_message: hud_item_messages strings of the picked up item */
                     int ticks=(int)(timer_ms_gettime64()*30/1000),amount=(int)pickup.amount;
-                    /* the item's hud_message_index (weapons.bin): weapons their own, ammo its weapon's + 1 (hud.c:757). Health 36,
+                    /* the item's hud_message_index (weapons.bin): weapons their own, ammo its weapon's + 1 (hud.c:759). Health 36,
                      * over shield 38, frag 2 / plasma 40 (+1 for several) are the a10 equipment tags' indices. */
                     unsigned k=pickup.kind;
                     if(k>=GP_PICKUP_GRENADE && k<GP_PICKUP_WEAPON) {
@@ -36664,16 +36664,16 @@ after_input:
             if(firefight_mode) firefight_terminal_offer(feet);   /* ... and the BUY TERMINAL outranks both (FIREFIGHT has no control) */
             update_weapon_swap(feet);
             update_weapon_remind();
-            /* main.c:2169 main_lost_map_private / main_death_timer_expired: 92 GAME ticks after the death (gameplay.tick, started by player_died
+            /* main.c:2213 main_lost_map_private / main_death_timer_expired: 92 GAME ticks after the death (gameplay.tick, started by player_died
              * on the death tick, never real seconds) the game state reverts: status 5 restores the checkpoint, or resets the map when none
              * was saved (level_campaign), never a no-op. A pause extends it (advance 0; the modal pause never ticks the game anyway). */
-            if(gameplay.player.dead || map_lost) {   /* map_lost: main.c:2169 main_lost_map_private reverts a mission the scripts failed the same way */
+            if(gameplay.player.dead || map_lost) {   /* map_lost: main.c:2213 main_lost_map_private reverts a mission the scripts failed the same way */
                 death_timer_start(&death_clock,gameplay.tick);   /* no-op once player_died started it */
                 if(!firefight_mode && !mp_mode && death_timer_expired(&death_clock,gameplay.tick,!pause_active)) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }   /* FIREFIGHT: the CARNAGE REPORT ends the run (ff.leave), not the revert; a match: the respawn (mp_level_tick) */
             }
-            /* OpenCE keeps the world running while the player is dead (game.c:330-403 game_tick has no death gate): scripts, encounters and
+            /* OpenCE keeps the world running while the player is dead (game.c:331-404 game_tick has no death gate): scripts, encounters and
              * the AI go on. The old port skipped them (a departure, removed). Autosave stays blocked: game_safe_to_save is false while any
-             * player is dead (game.c:533, players.c:965 any_player_is_dead). */
+             * player is dead (game.c:538, players.c:971 any_player_is_dead). */
             UPD_MARK("player+hud");
             if(opening_quiet) {   /* F-START-POINT-OPENING: the whole opening before the first gameplay tick: globals, wakes, objectives, allegiance, spawns as scripted, nothing shown */
                 const uint32_t quiet_t0=(uint32_t)timer_ms_gettime64();
@@ -36845,7 +36845,7 @@ static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t sta
     return 0;
 }
 
-/* hs camera_set_relative's focus (OpenCE camera_scripting.c scripted_camera_update: object->bounding_sphere_center; objects.c:2941 node 0's matrix
+/* hs camera_set_relative's focus (OpenCE camera_scripting.c scripted_camera_update: object->bounding_sphere_center; objects.c:3085 node 0's matrix
  * applied to the tag's bounding offset): the posed cinematic actor's placement (cinematic_models), node 0 animated like cinematic_mount does a parent's.
  * Returns 0 when the object is not in the scene. */
 static int cinematic_focus(const cinematic_frame_t *frame,float out[3]) {
@@ -36880,7 +36880,7 @@ static int cinematic_focus(const cinematic_frame_t *frame,float out[3]) {
     return 1;
 }
 
-/* The idle of a biped's own stand weapon class (units.c:8151 unit_set_or_test_seat_and_weapon_label with unit_get_current_weapon_label :10163):
+/* The idle of a biped's own stand weapon class (units.c:8192 unit_set_or_test_seat_and_weapon_label with unit_get_current_weapon_label :10163):
  * the class of the weapon it holds (the actor CINEMATIC_HELD_BASE + its index, build_cinematics.py attach_held_weapons), "unarmed" without one.
  * A model whose graph has no such row (anims.pak DCWC) keeps its default idle, which prefers the pistol class. */
 static int cinematic_stance_idle(const cinematic_frame_t *frame,const cinematic_actor_t *a,const model_t *m) {
@@ -36916,7 +36916,7 @@ static int cine_held_card_test(uint32_t child_model, uint32_t parent_model) {
 }
 
 #if SERIAL_VERBOSE
-/* F-LIPSYNC-DIAG (Junior's lip sync note B, 2026-11-05; OpenCE units.c:2677 unit_set_mouth_aperture, :11424-11441 the stand-seat mouth overlay): one row per dialogue line of a baked
+/* F-LIPSYNC-DIAG (Junior's lip sync note B, 2026-11-05; OpenCE units.c:2686 unit_set_mouth_aperture, :11424-11441 the stand-seat mouth overlay): one row per dialogue line of a baked
  * scene, SERIAL LOG = FULL only (nothing is kept or sent otherwise), 48 rows a scene: which link of speaker object -> actor -> model mouth overlay -> aperture breaks.
  * CINE MOUTH tag T obj O actor 0/1 mouth_anim N raw R shown S in X s moved|silent: actor = the speaker object is in the scene's actor list, mouth_anim = the model's DCMA mouth overlay clip (-1 none),
  * raw = the peak of the dialogue's mouth bytes (dialogue_mouth_aperture), shown = the peak the actor's smoothed aperture reached; the row prints when the mouth first moves (shown > 0.05) or
@@ -36992,7 +36992,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         if(a->parent_object!=UINT32_MAX)   /* a weapon in a non-hero's hand is the gameplay held card (draw_models -> capture_cine_held) */
             for(uint32_t j=0;j<frame->actor_count;j++)
                 if(frame->actors[j].object_index==a->parent_object) { p->cine_held=(uint8_t)cine_held_card_test(a->model_tag,frame->actors[j].model_tag);break; }
-        if(frame->fp_object!=UINT32_MAX && (a->object_index==frame->fp_object || a->parent_object==frame->fp_object)) p->hidden=1;   /* render_objects.c:488: not the first person unit, nor what it carries */
+        if(frame->fp_object!=UINT32_MAX && (a->object_index==frame->fp_object || a->parent_object==frame->fp_object)) p->hidden=1;   /* render_objects.c:497: not the first person unit, nor what it carries */
         p->mouth_aperture=a->mouth_aperture;p->emotion1=a->emotion1;   /* hs unit_set_emotion */
         /* a card request the model could not satisfy was degraded to its mesh at load (resolve_card_requests) */
         p->card_far=(uint8_t)(a->representation==2 && models[model].card_degraded);   /* the editor's card, deprecated 2026-10-29: drawn as the model's far mesh, not the full near mesh (cutscene frame cost: x10) */
@@ -37045,7 +37045,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
     return 0;
 }
 
-/* hs effect_new_on_object_marker (OpenCE hs_library_external.c:748 hs_effect_new_from_object_marker: objects.c object_get_marker_by_name, then effects.c
+/* hs effect_new_on_object_marker (OpenCE hs_library_external.c:753 hs_effect_new_from_object_marker: objects.c object_get_marker_by_name, then effects.c
  * effect_new_attached_from_markers at the marker's world position and forward): the marker is resolved on the posed actor of this frame (node world matrix of the
  * animated skeleton times the marker's own matrix, as cinematic_mount does for an attachment) and the effect is started there once. Dreamcast departure: the effect
  * does not follow the node afterwards (OpenCE attaches it to the marker for its lifetime); a one-shot flash at a hand is short. Queued by the event loop, started
@@ -37094,7 +37094,7 @@ static int cinematic_actor_marker(const cinematic_frame_t *frame,uint32_t object
 }
 
 /* A baked scene's weapon bursts (OP_FIRE: a command list shoot atom, OpenCE ai/action_obey.c:2139-2152 shoot_target + shoot_burst_length): from its first tick the actor's weapon fires every tick
- * for the burst, from the `primary trigger` marker of its model (weapons.c:2395; the sentinel's weapon has no model of its own, so the unit's) to the point; the sentinel's beam is one
+ * for the burst, from the `primary trigger` marker of its model (weapons.c:2452; the sentinel's weapon has no model of its own, so the unit's) to the point; the sentinel's beam is one
  * hitscan ribbon a tick (src/sentinel_beam.h), the slot of the burst is its index here. Departure: no impact effect at the point and no damage (a baked scene has neither). */
 typedef struct { uint32_t object, start, ticks; int node; float target[3], pos[3]; uint8_t live; } cine_fire_t;
 static cine_fire_t cine_fire[8];
@@ -37557,7 +37557,7 @@ static void cinematic_dialogue_space(const cinematic_frame_t *frame) {
     dialogue_spatial_update(cam,fwd,right,cinematic_head,(void *)frame);
 }
 
-/* hs camera_set_first_person (cinematic.h fp_object; OpenCE first_person_camera.c:159 first_person_camera_for_unit_and_vector, units.c:7377 unit_get_camera_position):
+/* hs camera_set_first_person (cinematic.h fp_object; OpenCE first_person_camera.c:159 first_person_camera_for_unit_and_vector, units.c:7413 unit_get_camera_position):
  * the eye on the posed unit, its look track or facing; up from forward in the seat's vehicle frame (:215), world up when standing. 0 when the unit is not in the scene. */
 static int cinematic_first_person(const cinematic_frame_t *frame,float eye[3],float *out_yaw,float *out_pitch,float *out_roll) {
     unsigned i=0;
@@ -37579,7 +37579,7 @@ static int cinematic_first_person(const cinematic_frame_t *frame,float eye[3],fl
         }
     } else {
         const placement_t *p=&placements[static_placement_count+i];
-        eye[0]=p->pos[0];eye[1]=p->pos[1];eye[2]=p->pos[2]+frame->fp_height;   /* bipeds.c:995 biped_get_sight_position: the origin up the standing camera height */
+        eye[0]=p->pos[0];eye[1]=p->pos[1];eye[2]=p->pos[2]+frame->fp_height;   /* bipeds.c:992 biped_get_sight_position: the origin up the standing camera height */
     }
     float f[3];
     if(frame->fp_look) memcpy(f,frame->fp_forward,12);
@@ -37599,7 +37599,7 @@ static float cine_class_before[SNDCLASS_COUNT];   /* the class gains in force be
 static uint8_t cine_class_saved;
 static int play_campaign_scene(unsigned scene,const video_t *video) {
     if(cinematic_start(scene)<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u start failed",scene);campaign_fail(text);return -1; }
-    cine_suppress_bsp_objects=cinematic_scene_suppresses_bsp_objects(scene);   /* OpenCE cinematic_suppress_bsp_object_creation (hs.c:10239): set again by every scene; read only while cinema_mode */
+    cine_suppress_bsp_objects=cinematic_scene_suppresses_bsp_objects(scene);   /* OpenCE cinematic_suppress_bsp_object_creation (hs.c:10245): set again by every scene; read only while cinema_mode */
     const int skippable=cinematic_scene_skippable(scene);   /* a scene without cinematic_skip_start in OpenCE (d40's x70) plays to its end */
     scene_skip_prompt=(uint8_t)skippable;
     const float lock_at=scene_skip_lock=cinematic_scene_lock_seconds(scene);   /* a10's x20 carries the Keyes handover on its end: outside OpenCE's skip window, START does nothing from there */
@@ -37875,7 +37875,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     return result;
 }
 
-/* Past the last campaign map: the credits (src/credits.h; OpenCE main.c:1923 main_roll_credits, attract_mode.c:222 game_end_credits_start), then the title.
+/* Past the last campaign map: the credits (src/credits.h; OpenCE main.c:1934 main_roll_credits, attract_mode.c:222 game_end_credits_start), then the title.
  * The campaign's sound streams go first: the roll owns the stream system for its music. */
 /* The roll's music: <disc root>/credits.dcm (staged on both discs, tools/assets/build_map.py), else the d40 folder's copy of an older stage; silent when neither
  * is on the disc (credits_roll skips a missing file). */
@@ -38032,7 +38032,7 @@ static void level_set_map_folder(unsigned map, const char *folder) {
     campaign_valid = checkpoint_valid = 0;
 }
 
-/* game/players.c:1491-1510: a single player spawns with the scenario's starting profile 0 (map.bin): the weapons by tag from the map's weapons.bin
+/* game/players.c:1497-1516: a single player spawns with the scenario's starting profile 0 (map.bin): the weapons by tag from the map's weapons.bin
  * (loaded before this runs, level_campaign), rounds raw. A tag the table does not know is logged and skipped. */
 static void give_starting_profile(void) {
     const map_data_t *d = map_data();
@@ -38048,7 +38048,7 @@ static void give_starting_profile(void) {
             continue;
         }
         if (first < 0) { first = k; weapon.kind = (unsigned)k; }
-        weapon_give_raw(&weapon, (unsigned)k, (unsigned)slot[i].loaded, (unsigned)slot[i].reserved);   /* players.c:4547 create_weapon: rounds raw, no cap (a50 sniper 4/64) */
+        weapon_give_raw(&weapon, (unsigned)k, (unsigned)slot[i].loaded, (unsigned)slot[i].reserved);   /* players.c:4648 create_weapon: rounds raw, no cap (a50 sniper 4/64) */
     }
     if (first < 0) { weapon.kind = WPN_PISTOL; weapon_give(&weapon, WPN_PISTOL, WPN_MAG + WPN_RESERVE); }
     gameplay.player.grenades = d->frag > GP_GRENADE_MAX ? GP_GRENADE_MAX : d->frag;
@@ -38141,11 +38141,11 @@ static void campaign_headless_opening(void) {
 static int campaign_begin_state(unsigned difficulty) {
     campaign_start(&campaign,difficulty);diag_diffctl_row("start");
     opening_headless=0;
-    autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
+    autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:964); a new map starts with no request */
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
     energy_history_reset();gameplay_init(&gameplay,difficulty,7);pickups_physics_reset();aifire_map_reset();if(mp_mode) mp_hook_attach();gameplay_set_ping_clip_query(level_ping_clip,NULL);gameplay_set_dive_ops(&level_dive_ops);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
-    gameplay.friendly_damage=1;   /* game_engine_friendly_damage (game_engine.c:7676): no game engine, the campaign hurts allies too; FIREFIGHT / OUTPOST do not start here and keep their ally rule */
+    gameplay.friendly_damage=1;   /* game_engine_friendly_damage (game_engine.c:7889): no game engine, the campaign hurts allies too; FIREFIGHT / OUTPOST do not start here and keep their ally rule */
     diag_difficulty_row();   /* F-SPAWN-DIAG: one DIFF row per level start */
     gameplay.player.god_mode=0;
     gameplay.player.invulnerable=0;   /* GODMODE comes back per frame from god_active (campaign only) */
@@ -38187,7 +38187,7 @@ static int campaign_begin_state(unsigned difficulty) {
     }
     const campaign_point_t *p=campaign_start_point(&campaign,0);
     if(!p) return -1;
-    if(start_section==0) {   /* game/players.c:1275 find_best_starting_location_index: with no game engine every location is eligible at rating 1 (game_engine.c:3598), so the single player starts at
+    if(start_section==0) {   /* game/players.c:1281 find_best_starting_location_index: with no game engine every location is eligible at rating 1 (game_engine.c:3699), so the single player starts at
                               * one of the scenario's two with equal chance, and main_reset_map (a death before any save) draws again. Not the campaign seed: scripts keep their own random stream. */
         const campaign_point_t *alt=campaign_start_alt(&campaign,p->bsp);
         if(alt && alt->bsp==p->bsp && (((uint32_t)timer_ms_gettime64()*2654435761u)>>31)) p=alt;
@@ -38201,9 +38201,9 @@ static int campaign_begin_state(unsigned difficulty) {
                q && q->bsp!=CAMPAIGN_NONE ? "start point" : "has none: the map's start");   /* F-DEBUG-START-POINTS: one row a dev start */
     }
     if(map_data()->primary!=WPN_NONE || map_data()->secondary!=WPN_NONE) {
-        /* players.c:1491 player_add_equipment: a single player spawns with the scenario's starting profile. a10's is empty (its pistol comes from the
+        /* players.c:1497 player_add_equipment: a single player spawns with the scenario's starting profile. a10's is empty (its pistol comes from the
          * cryo script's player_add_equipment, CAMP_EQUIPMENT: since MAP_STARTS P2b the scenario's bridge0_profile (mission_shoot, after the x20 scene: the old gift at the end of x20 is gone, so a watched x20 and a skipped one reach the event in the same unarmed state), pistol 6/48 = 54 rounds and no grenades, as OpenCE; before it 60 rounds and 2 grenades;
-         * the rounds are written raw (weapon_give_raw, players.c:4547 create_weapon: 6/48, a50 sniper 4/64); the grenade count clamps at GP_GRENADE_MAX 4: one small departure); a30's is the assault rifle and the pistol, and no a30 script hands out weapons, so the player starts armed. */
+         * the rounds are written raw (weapon_give_raw, players.c:4648 create_weapon: 6/48, a50 sniper 4/64); the grenade count clamps at GP_GRENADE_MAX 4: one small departure); a30's is the assault rifle and the pistol, and no a30 script hands out weapons, so the player starts armed. */
         campaign_armed=1;
         give_starting_profile();
     }
@@ -38537,7 +38537,7 @@ begin_map:
             scene_merged_done=scene_skipped ? -1 : cinematic_scene_merged(scene);   /* a skipped x20 is followed by the handover as a scene of its own, as OpenCE */
             if(map_current()!=MAP_A10) cinematic_unload();
             /* a scene inside a skip window (c40's opening: (if (cinematic_skip_start) (cutscene_insertion))) skipped with START: OpenCE main_skip_cinematic
-             * (player_control.c:1804, main.c:2013) reverts to the save cinematic_skip_start made, and the script resumes with game_reverted true, so the body's
+             * (player_control.c:1820, main.c:2037) reverts to the save cinematic_skip_start made, and the script resumes with game_reverted true, so the body's
              * campaign statements after the scene do not run either. The revert is the death revert's (status 5); a10's movies open no window and go on. */
             if(scene_skipped && skip_window && skip_saved && checkpoint_valid) { forced_status=5;goto revert; }
             if(campaign_ack(&campaign,event_id)<0) { campaign_fail("Campaign movie event not acknowledged");goto done; }
@@ -38586,7 +38586,7 @@ begin_map:
             continue;
         }
         /* status 4: the map is won. main.c main_won_map_private saves the level completed (player_profile_save_level_completed), takes level+1 in
-         * scenario_paths order (main.c:712) and ui_set_next_level starts it (main_set_map_name); past the last level it rolls the credits (main_roll_credits).
+         * scenario_paths order (main.c:717) and ui_set_next_level starts it (main_set_map_name); past the last level it rolls the credits (main_roll_credits).
          * Here the next map in map.h order begins at the same difficulty when it is a compiled campaign (a10 -> .. -> d40); past the last one the credits roll
          * (campaign_credits) and the title is back, as main_roll_credits ends on the main menu. */
         if(status==4 && campaign_mode) profile_map_won(map_current(),campaign.state.difficulty);   /* #23: the mission (and on d40 the campaign finish) is earned here */
@@ -41539,7 +41539,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 /* ---- MULTIPLAYER: the match level (docs/archive/multiplayer/MP_PORT_PLAN.md S5b; tracker F15; MP ELF only) ----
  * level_multiplayer hosts one match the way level_firefight hosts a run: a synthetic package (campaign_synth) whose rows are the bots' units, the map's own
  * BSP, the human as the campaign player. The rules are OpenCE's (mp_engine.h / mp_level.h: game_engine.c, game_engine_slayer.c, game_statistics.c,
- * players.c:4802-4816 respawns). The bots are the DEPARTURE (OpenCE has no bots; her ask 2026-11-02), per the Lead's ruling 2026-11-03 "A1 as data":
+ * players.c:4928-4942 respawns). The bots are the DEPARTURE (OpenCE has no bots; her ask 2026-11-02), per the Lead's ruling 2026-11-03 "A1 as data":
  *   - a bot's unit is the actor of its row (campaign_synth_unit + populate_actors, the FIREFIGHT bot's path: populate_actors keeps only row actors and
  *     load_models makes a row's model resident), made a match player at once: faction GP_MP_FACTION0 + p - 1 (gameplay_spawn takes campaign factions only,
  *     so the row is GP_HUMAN until here), linked to the synthetic variant row (MP_BOT_VARIANT_TAG: cyborg_mp's body, 75 / 75 at normal; the match runs at
@@ -41571,14 +41571,14 @@ static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death soun
 #define MP_LEVEL_DANGERS 8          /* live grenades the bots test a tick (mp_bot_avoid; the rest are not seen) */
 #define MP_TELE_MAX 32               /* F15.tele: 'teleport from' flags kept a map (Chiron TL-34 has 30 pairs, the most); more: the load row says how many were dropped */
 #define MP_TELE_FLASH_TICKS 30      /* game_engine_update_teleporter's screen flash: duration 1.0 s */
-#define MP_LEVEL_TURN (5.894f / 30.0f)   /* radians a tick a bot turns at most: cyborg_mp bipd moving_turning_speed 5.894 rad/s (338 deg/s, bipeds.c:3428-3460, Parity read the tag 11-03). CONFIRMED:
-                                         * OpenCE aiming velocity 0, the aim vector snaps within +-90 deg (units.c:5835-5846). NOT DONE: the port has ONE vector, the body (yaw and
+#define MP_LEVEL_TURN (5.894f / 30.0f)   /* radians a tick a bot turns at most: cyborg_mp bipd moving_turning_speed 5.894 rad/s (338 deg/s, bipeds.c:3417-3450, Parity read the tag 11-03). CONFIRMED:
+                                         * OpenCE aiming velocity 0, the aim vector snaps within +-90 deg (units.c:5871-5882). NOT DONE: the port has ONE vector, the body (yaw and
                                          * pitch turn here, the shot goes along them, the fire gate is the body facing within MP_BOT_FIRE_COS): 90 deg off = 8 ticks, slower than OpenCE, never faster */
-/* The end of a match (F15.e): OpenCE game_engine_end_game holds the outcome 7 s (game_engine.c:5684-5687 postgame_timer 7, game_engine_mode_postgame_delay;
+/* The end of a match (F15.e): OpenCE game_engine_end_game holds the outcome 7 s (game_engine.c:5852-5855 postgame_timer 7, game_engine_mode_postgame_delay;
  * the score line says it), then the carnage report (:4876 rasterize delay 5 s, then postgame_rasterize until the shell's postgame menu). The port shows the
  * report from 7 s and leaves 10 s later (no postgame menu; HYPOTHESIS: long enough to read 8 rows). */
 #define MP_LEVEL_POSTGAME_DELAY_TICKS 210
-#define MP_LEVEL_PROMPT_TICKS (MP_LEVEL_POSTGAME_DELAY_TICKS + 150)   /* game_engine.c:5215-5220 rasterize_delay 5 s: the report, its prompt not yet up */
+#define MP_LEVEL_PROMPT_TICKS (MP_LEVEL_POSTGAME_DELAY_TICKS + 150)   /* game_engine.c:5342-5347 rasterize_delay 5 s: the report, its prompt not yet up */
 #define MP_LEVEL_FILE_MAX (256u * 1024u)
 
 typedef struct {
@@ -41618,15 +41618,15 @@ typedef struct {
     uint32_t item_model[MP_ITEMS_MAX];     /* each spot's model tag now (WPN_NONE: no row, its item or model is not on this map) */
     uint8_t items_bound;                   /* the spots know their placements (the match's first tick) */
     mp_item_t bot_item[MP_ITEMS_MAX];      /* F15.r: the spots as the bots' brain reads them (mp_bot_items.h), rebuilt each game tick */
-    float bot_camo[MP_LEVEL_BOTS];         /* F15.camo: each bot body's unit.active_camouflage (units.c:5612-5670), 0 at a spawn (unit_new) */
+    float bot_camo[MP_LEVEL_BOTS];         /* F15.camo: each bot body's unit.active_camouflage (units.c:5648-5706), 0 at a spawn (unit_new) */
     uint16_t bot_camo_ticks[MP_LEVEL_BOTS];   /* ... the powerup's ticks left (players.c powerup_durations[0]: the camouflage flag is on while it runs) */
     uint8_t bot_camo_cause[MP_LEVEL_BOTS];    /* ... unit.cause_for_camo_regrowth (mp_camo.h) */
-    /* F15.tele (game_engine.c:4391 game_engine_update_teleporter): each 'teleport from' flag in flag order, its 'teleport to' flag (-1 none) and both ends' nav
+    /* F15.tele (game_engine.c:4502 game_engine_update_teleporter): each 'teleport from' flag in flag order, its 'teleport to' flag (-1 none) and both ends' nav
      * nodes (UINT16_MAX no nav); each player's teleporter_index (the source flag it stands on after a jump, -1 none); the human's flash; blocked_message_delay */
     int16_t tele_from[MP_TELE_MAX], tele_to[MP_TELE_MAX];
     uint16_t tele_node_from[MP_TELE_MAX], tele_node_to[MP_TELE_MAX];
     int16_t tele_idx[MP_MAX_PLAYERS];
-    uint8_t tele_frag[MP_MAX_PLAYERS];     /* players.c:5031-5065 telefrag_timeout: ticks a player has blocked a target (one down a tick it does not), 90: killed */
+    uint8_t tele_frag[MP_MAX_PLAYERS];     /* players.c:5161-5195 telefrag_timeout: ticks a player has blocked a target (one down a tick it does not), 90: killed */
     uint8_t tele_blocking;                 /* bit p: is_blocking_teleporter this tick (cleared after players_update's pass) */
     uint32_t tele_flash_tick;              /* gameplay.tick of the human's last jump (0: none) */
     uint8_t tele_n, tele_blocked_delay, tele_failed_said;
@@ -41641,7 +41641,7 @@ typedef struct {
 static mp_run_t *mp_run;
 static unsigned mp_ach_map;   /* #51: the match map index (MAP_MP_FIRST + this) of the running match, for the MULTIPLAYER achievement rows */
 /* F15.e: the CARNAGE REPORT and the SCOREBOARD of the running match (src/mp_carnage.h, MP_CARNAGE_SPEC.md): in_pause the pause row's report; else the match's
- * end (game_engine.c:4008-4019, :4310-4376): the scoreboard with the outcome for the 7 s delay, then the report (its prompt after 5 s); in play the scoreboard
+ * end (game_engine.c:4109-4120, :4310-4376): the scoreboard with the outcome for the 7 s delay, then the report (its prompt after 5 s); in play the scoreboard
  * while START is held. */
 static void mp_carnage_frame_draw(int in_pause) {
     if (!mp_live || !hud_text_ready()) return;
@@ -41655,7 +41655,7 @@ static void mp_carnage_frame_draw(int in_pause) {
     else if (mp_live->game.over || mp_score_held) mp_scoreboard_draw(gallery_mw(), &mp_live->game, theme);
     mw_mp_saira = 0;
 }
-/* Once a frame: the postgame report's prompt is up and A (pick game: the MULTIPLAYER page) or B (quit: MAIN, mp_quit) was pressed (game_engine.c:5222-5238,
+/* Once a frame: the postgame report's prompt is up and A (pick game: the MULTIPLAYER page) or B (quit: MAIN, mp_quit) was pressed (game_engine.c:5349-5369,
  * no timeout). 1: leave. */
 static int mp_end_frame(void) {
     static unsigned prev = ~0u;
@@ -41670,7 +41670,7 @@ static int mp_end_frame(void) {
 int level_mp_quit(void) { const int q = mp_quit; mp_quit = 0; return q; }   /* read once: a match that did not start reads 0 */
 #define MP_ITEM_PATHS 32
 
-/* ---- netgame items (mp_items.h; OpenCE game/game_engine.c:8832 game_engine_update_item_spawn) ----
+/* ---- netgame items (mp_items.h; OpenCE game/game_engine.c:9045 game_engine_update_item_spawn) ----
  * Each Slayer spot is one placement (kind 4 weapon, 3 equipment) that load_models adds after the map's own rows (mp_item_rows), so populate_pickups, the pickup
  * residency, the swap and the drawing are the campaign's. Every period (the start too) the spot is refilled: a taken item comes back (its taken record goes), a
  * collection of two or more rolls again, and a grenade with 5 or more players stays only on game_engine_remap_equipment's roll (:3037, :3093-3101; mp_engine.h
@@ -41715,7 +41715,7 @@ static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *ro
         r->item_model[s] = model;
         if (model == WPN_NONE) continue;
         const wpn_item_t *wi = weapon_item(model);
-        const float f[6] = { it->pos[0], it->pos[1], it->pos[2], 0.0f, 0.0f, 0.0f };   /* the Xbox copies no facing (game_engine.c:8896-8899) */
+        const float f[6] = { it->pos[0], it->pos[1], it->pos[2], 0.0f, 0.0f, 0.0f };   /* the Xbox copies no facing (game_engine.c:9109-9112) */
         uint8_t *row = rows + count * PL_ROW_BYTES;
         memset(row, 0, PL_ROW_BYTES);
         memcpy(row, &model, 4);
@@ -41772,7 +41772,7 @@ static int mp_art_put(int model, const float pos[3], float rise, float yaw) {   
  * hung between the model's markers "flag top" / "flag bottom", flag_render_proper :731-747 its owner team's shader: red for red, blue for any other team). ADAPTATION: no cloth
  * simulation and no bitmap (flag_red / flags_blue not loaded, 0 VRAM): a strip of 8 columns, 0.40 wu out from the pole (16 cells of 0.025), a slow wave, flat colour per team shaded
  * 0.9 to 1.0 by its slope (RED 220 40 32, BLUE 40 92 232, Gouache 11-05); the wave and its direction are ADAPTATION / HYPOTHESIS (no cloth physics). The pole model (base map 1604, gold) is drawn as it is.
- * CTF colours by the flag's loop index (team t): right for the standard two-flag game; a single-flag / reverse variant must follow the owner (game_engine_ctf.c:668-680 flips
+ * CTF colours by the flag's loop index (team t): right for the standard two-flag game; a single-flag / reverse variant must follow the owner (game_engine_ctf.c:721-733 flips
  * owner_team_index), not built. Race: OpenCE creates no flag object (game_engine_race.c): the track flags are port art, blue as flags.c's default for a non-red team. */
 #define MP_CLOTH_COLS 8
 #define MP_CLOTH_LEN 0.40f
@@ -41889,7 +41889,7 @@ static void mp_cloth_draw(void) {
     }
     draw_alpha = was_alpha;
 }
-/* F15.camo: a bot takes the spot's item as the human does (players.c:4470 object_delete): the placement is hidden, the resident pickup (if the human was near enough for populate_pickups
+/* F15.camo: a bot takes the spot's item as the human does (players.c:4571 object_delete): the placement is hidden, the resident pickup (if the human was near enough for populate_pickups
  * to have put it down) goes and its record reads taken, so nobody takes the same camouflage twice; mp_item_refill brings the spot back at its next period. */
 static void mp_item_take(uint32_t i, placement_t *p) {
     uint32_t id = 2166136261u;
@@ -41959,8 +41959,8 @@ static void mp_items_tick(mp_run_t *r) {
         if (r->items.spot[s].placement >= 0 && mp_item_spot_due(&r->items.spot[s], r->match.game.tick)) mp_item_refill(r, s);
 }
 
-/* F15.v: game_engine_vehicle_placement_allowed (object_types.c:1180-1240, game_engine.c:7617-7648; src/mp_vehicles.h) over this map's vehicles.bin placements, by the
- * type of each palette row's vehi tag name. The set: MP_LEVEL_VEHICLE_SET (Slayer / Team Slayer: the warthog, game_engine.c:6058 / :6094). The Default set (all
+/* F15.v: game_engine_vehicle_placement_allowed (object_types.c:1180-1240, game_engine.c:7819-7850; src/mp_vehicles.h) over this map's vehicles.bin placements, by the
+ * type of each palette row's vehi tag name. The set: MP_LEVEL_VEHICLE_SET (Slayer / Team Slayer: the warthog, game_engine.c:6226 / :6094). The Default set (all
  * 8 on Blood Gulch: ghost + scorpion models +355 KB RAM, +120 KB VRAM) is a test only until a boot row passes the gate (Lead 2026-11-03). One row a BSP load. */
 #ifndef MP_LEVEL_VEHICLE_SET
 #define MP_LEVEL_VEHICLE_SET (-1)   /* -1: the variant's own (mp_vehicle_set_slayer); a test image may build it with MP_VEH_SET_DEFAULT */
@@ -42011,7 +42011,7 @@ static float mp_level_rand(void *user) {   /* the start picker's random (xorshif
     return (float)(x >> 8) * (1.0f / 16777216.0f);
 }
 
-/* game_engine_get_damage_multiplier (OpenCE game/game_engine.c:7694-7716, called from objects/damage.c:1506 for every hit between two players): x1.5 when the attacker has the EXTRA DAMAGE trait
+/* game_engine_get_damage_multiplier (OpenCE game/game_engine.c:7907-7929, called from objects/damage.c:1522 for every hit between two players): x1.5 when the attacker has the EXTRA DAMAGE trait
  * (game_engine_test_trait(attacker, 2)), x0.5 when the victim has DAMAGE RESISTANT (trait 3). Oddball's traits are the holder's WITH BALL and everyone else's WITHOUT BALL (mp_oddball_trait). The 1 / health part
  * is hook.damage_scale (mp_damage_multiplier). A hit with no player on one side (a bot-less actor, a vehicle, the world) gets no trait. */
 static float mp_level_trait_scale(void *user, int victim, int attacker) {
@@ -42054,7 +42054,7 @@ static int mp_level_bot_slot(int p) {   /* the live actor of bot p's row, -1 non
     return a->occupied && a->id == (uint32_t)(p - 1) && a->state != GP_DEAD ? s : -1;
 }
 
-/* The human's spawn loadout (players.c player_spawn + the variant's starting equipment: game_variant_options_default, game/game_engine.c:4155-4156, primary the
+/* The human's spawn loadout (players.c player_spawn + the variant's starting equipment: game_variant_options_default, game/game_engine.c:4264-4265, primary the
  * assault rifle, secondary the pistol; the frag grenades the globals' 2 under game_engine_postspawn_player_update's cap, mp_spawn_grenade_max, HYPOTHESIS the 2). */
 static void mp_level_human_loadout(void) {
     mp_loadout_give(&weapon, WPN_RIFLE, WPN_PISTOL);   /* both owned, the rifle in hand, a new weapon's rounds (src/mp_loadout.h: her b3 note 15, the rifle's slot was never owned) */
@@ -42078,7 +42078,7 @@ static void mp_level_human_spawn(const mp_start_t *s) {
     mp_match_human_spawned(mp_live);
 }
 
-/* game_engine.c:5378-5417 game_engine_weapon_fired, one shot of the human's weapon (weapons.c:2755-2765): the radar's firing tick (motion_sensor.c:1018) and the camo ding of the weapon in hand. */
+/* game_engine.c:5512-5551 game_engine_weapon_fired, one shot of the human's weapon (weapons.c:2812-2822): the radar's firing tick (motion_sensor.c:1018) and the camo ding of the weapon in hand. */
 static void mp_level_human_fired(void) {
     mp_human_fired = (int32_t)gameplay.tick;
     const unsigned k = weapon.kind;
@@ -42088,7 +42088,7 @@ static void mp_level_human_fired(void) {
 
 /* F15.c: each player's profile row for the match (game_engine_player_get_change_color reads it in a free for all): the bots their persona's row
  * (src/mp_colours.h, DEPARTURE), the human his CUSTOMISE ARMOUR row (UI-09; player_profile_get_rgb_color, a shared shade is allowed as in CE), with none
- * get_unique_random_color against them (network_server_manager.c:4138-4175, a profile colour NONE). One row a match. */
+ * get_unique_random_color against them (network_server_manager.c:4443-4480, a profile colour NONE). One row a match. */
 static void mp_level_colours(mp_run_t *r, int human_row) {
     uint32_t used = 0;
     const int n = r->match.game.count < MP_MAX_PLAYERS ? r->match.game.count : MP_MAX_PLAYERS;
@@ -42114,7 +42114,7 @@ static void mp_level_camo_load(mp_run_t *r) {
 }
 
 /* player_spawn of bot p: its row's unit at the start, a match player at once (the block's head). 0 made; -1 no actor (the 32 slots were full: asked again
- * next tick, players.c:4816). */
+ * next tick, players.c:4942). */
 static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     const uint32_t row = (uint32_t)(p - 1);
     forget_actor(row);   /* the old body (OpenCE leaves the corpse; v1 takes it with the new unit) */
@@ -42277,7 +42277,7 @@ static void mp_deathvox_report(void) {
     printf("MP DEATHVOX: male voice %d (%u slots), female voice %d (%u slots)%s\n", m, m >= 0 ? (unsigned)aivox.voices[m].count : 0u, f,
            f >= 0 ? (unsigned)aivox.voices[f].count : 0u, m < 0 && f < 0 ? " (no table: silent)" : m < 0 ? " (male not resident: male bodies silent)" : f == m ? " = male fallback" : "");
 }
-/* Every match tick, after the deaths are taken: each living player's body fraction into the recent damage record (damage.c:1293-1300, :2128-2147). */
+/* Every match tick, after the deaths are taken: each living player's body fraction into the recent damage record (damage.c:1309-1316, :2128-2147). */
 static void mp_deathvox_sample(const mp_run_t *r) {
     const mp_match_t *m = &r->match;
     if (m->game.p[0].alive && !gameplay.player.dead) mp_dv_sample(&mp_dv, 0, gameplay.player.health * 0.01f);
@@ -42300,22 +42300,22 @@ static void mp_level_died(mp_run_t *r, int p) {
                            credited >= 0 ? (long)mp_score(&r->match.game, credited, 1) : 0L);
 }
 
-/* A weapon's firing noise (its first trigger's, weapon_definitions.h:126; weapons.c:2813 hands it to ai_handle_unit_effect): an OpenCE ai sound volume. */
+/* A weapon's firing noise (its first trigger's, weapon_definitions.h:126; weapons.c:2870 hands it to ai_handle_unit_effect): an OpenCE ai sound volume. */
 static uint8_t mp_level_noise(unsigned kind) {
     const wpn_trigger_def_t *t = kind < WPN_TYPES ? weapon_trigger(kind, 0) : NULL;
     return t ? t->firing_noise : (uint8_t)MP_SOUND_SILENT;
 }
 
 /* F15.camo, once a game tick (mp_level_step, after mp_items_tick): a bot body's active camouflage as OpenCE's unit has it. OpenCE trace: items/equipment pickup
- * players.c:4398-4470 player_handle_powerup_equipment (duration = the tag's powerup time x 30; the camouflage tag's 45 s, GP_CAMO_TICKS as the human's) -> player_handle_powerup
+ * players.c:4499-4571 player_handle_powerup_equipment (duration = the tag's powerup time x 30; the camouflage tag's 45 s, GP_CAMO_TICKS as the human's) -> player_handle_powerup
  * :3818-3845 (refused while the unit is already camouflaged: the spot keeps the item; else the timer starts and player_powerup_on :3985 sets _unit_active_camouflaged_bit and
- * cause_for_camo_regrowth default) -> units/units.c:5612-5670 each tick the value climbs 1/120 while the flag is on (above 0.5 AI and the names lose the body), the timer ends the flag
- * (players.c:2336-2351 player_update_powerups, player_powerup_off :4020) and it falls 1/120 to 0. A shot dings it (game_engine.c:5378-5417, mp_level_bot_act). DEPARTURE (no bots in
+ * cause_for_camo_regrowth default) -> units/units.c:5648-5706 each tick the value climbs 1/120 while the flag is on (above 0.5 AI and the names lose the body), the timer ends the flag
+ * (players.c:2353-2368 player_update_powerups, player_powerup_off :4020) and it falls 1/120 to 0. A shot dings it (game_engine.c:5512-5551, mp_level_bot_act). DEPARTURE (no bots in
  * OpenCE): the brain walks to the spot (mp_bot_items.h MP_ITEM_POWER) and the take is the same touch it marks done (mp_bot_item_reach), the first bot up takes it. A dead body: none (unit_new). */
 static float mp_player_camo(const mp_run_t *r, int i);   /* below, with the markers */
 /* F-MP-BOT-TAKE / F-MP-BOT-AMMO, once a game tick for bot b (body slot s), after the camouflage: a bot that touches a netgame item takes it as the human would, the same touch as the camouflage
- * (mp_bot_item_reach), the first body up takes it and the human first when he stands in reach too (no tick race). OpenCE: players.c:4398-4470 player_handle_powerup_equipment, a health pack is
- * damage.c:515 object_restore_body (the body to full, refused at full: the spot stays), players.c:3706 unit_should_autopick_weapon, items/weapons.c:1080-1084 ammo up to the room.
+ * (mp_bot_item_reach), the first body up takes it and the human first when he stands in reach too (no tick race). OpenCE: players.c:4499-4571 player_handle_powerup_equipment, a health pack is
+ * damage.c:521 object_restore_body (the body to full, refused at full: the spot stays), players.c:3807 unit_should_autopick_weapon, items/weapons.c:1092-1096 ammo up to the room.
  * DEPARTURE (no bots in OpenCE): two guns and the rank rule of mp_bot_inv.h, ammo and a same-kind gun are used up whole, no gun is dropped; the over shield is not taken (ruling B 2026-11-03).
  * One take a tick; BOTTAKE rows are capped (16 a boot). */
 static void mp_bot_take(mp_run_t *r, int b, int s) {
@@ -42343,7 +42343,7 @@ static void mp_bot_take(mp_run_t *r, int b, int s) {
         case WPN_ITEM_WEAPON:
             if (wi->weapon_kind < WPN_TYPES) {
                 unsigned loaded, reserve;
-                mp_loadout_rounds(wi->weapon_kind, &loaded, &reserve);   /* a new weapon's rounds (weapons.c:863-864) */
+                mp_loadout_rounds(wi->weapon_kind, &loaded, &reserve);   /* a new weapon's rounds (weapons.c:870-871) */
                 const mp_bot_persona_t *pr = mp_bot_persona_row(r->bot[b].persona);
                 took = mp_inv_take_weapon(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, pr ? pr->pref : NULL, wi->weapon_kind, (int)loaded, (int)reserve) > 0;
             }
@@ -42362,9 +42362,9 @@ static void mp_bots_camo_tick(mp_run_t *r) {
     for (int b = 0; b + 1 < n; b++) {
         const int s = mp_level_bot_slot(b + 1);
         if (s < 0) { r->bot_camo[b] = 0.0f; r->bot_camo_ticks[b] = 0; r->bot_camo_cause[b] = 0; continue; }
-        mp_camo_hit(&r->bot_camo[b], r->bot_camo_ticks[b], gameplay.actor_camo_damage[s]);   /* units.c:7050: the hits since the last tick (gameplay.c cause_damage) */
+        mp_camo_hit(&r->bot_camo[b], r->bot_camo_ticks[b], gameplay.actor_camo_damage[s]);   /* units.c:7086: the hits since the last tick (gameplay.c cause_damage) */
         gameplay.actor_camo_damage[s] = 0.0f;
-        if (!r->bot_camo_ticks[b] && r->items_bound) {   /* players.c:3830: a camouflaged unit does not take another */
+        if (!r->bot_camo_ticks[b] && r->items_bound) {   /* players.c:3931: a camouflaged unit does not take another */
             for (unsigned k = 0; k < r->items.count; k++) {
                 const mp_item_spot_t *sp = &r->items.spot[k];
                 if (sp->placement < 0) continue;
@@ -42408,7 +42408,7 @@ static void mp_level_bodies(mp_run_t *r) {
     }
 }
 
-/* ---- F15.tele: the teleporters (OpenCE game/game_engine.c:4391-4598 game_engine_update_teleporter, every player every tick, :4833) ----
+/* ---- F15.tele: the teleporters (OpenCE game/game_engine.c:4502-4709 game_engine_update_teleporter, every player every tick, :4833) ----
  * A player whose feet come within 0.5 wu of a 'teleport from' flag (find_netgame_flags :5469, the first in flag order) goes to the first 'teleport to' flag of the
  * same team index (mp_netgame_teleport_to), its heading turned by the two flags' facings; teleporter_index (the source flag at the landing, if any) keeps it from
  * going straight back until it is more than 1 wu from that flag. The local player hears teleporter_activate and sees a green flash (0.35, 1, 0.35, alpha 0.5, 1 s).
@@ -42494,7 +42494,7 @@ static void mp_level_teleport(mp_run_t *r) {
         for (unsigned j = 0; j < r->tele_n && land < 0; j++) if (mp_tele_d2(fl[r->tele_from[j]].pos, dst->pos) <= 1.0f) land = r->tele_from[j];
         r->tele_idx[p] = (int16_t)land;
     }
-    for (int p = 0; p < n; p++) {   /* players.c:5031-5065 players_update: a blocker 90 ticks on is killed (unit_kill: no killer, no score); ADAPT: no telefrag screen effect */
+    for (int p = 0; p < n; p++) {   /* players.c:5161-5195 players_update: a blocker 90 ticks on is killed (unit_kill: no killer, no score); ADAPT: no telefrag screen effect */
         if (!(r->tele_blocking >> p & 1u)) { if (r->tele_frag[p]) r->tele_frag[p]--; continue; }
         if (r->tele_frag[p] < 90 || !r->body[p].alive) continue;
         r->tele_frag[p] = 0;
@@ -42527,11 +42527,11 @@ static void mp_tele_flash_draw(void) {
 }
 
 /* F15.names (src/mp_markers.h): the match's players as the markers see them: a body in the world, its feet, its name, its camo; the team_index (free for all: the player's own
- * slot, game_engine.c:7440-7452, so nobody is an ally: no triangle, an enemy's name only in range, uncamouflaged and in sight). */
-static float mp_player_camo(const mp_run_t *r, int i) {   /* the unit's active_camouflage (hud.c:1155 reads it for every player) */
+ * slot, game_engine.c:7636-7648, so nobody is an ally: no triangle, an enemy's name only in range, uncamouflaged and in sight). */
+static float mp_player_camo(const mp_run_t *r, int i) {   /* the unit's active_camouflage (hud.c:1158 reads it for every player) */
     const mp_game_t *g = &r->match.game;
     if (!i) return gameplay.player.camo;   /* the human's: the pickup, a shot's ding, the regrowth (F15.k) */
-    /* A bot's: its own body's value (mp_bots_camo_tick: the camouflage pickup, the timer, a shot's ding), and full under the rules (game_engine.c:4062
+    /* A bot's: its own body's value (mp_bots_camo_tick: the camouflage pickup, the timer, a shot's ding), and full under the rules (game_engine.c:4163
      * game_engine_update_player_always_invis, mp_level_mode_units): the variant's always invisible and the ball carrier's invisible trait. CTF's depower is 0.5, not above it. */
     const int invisible = g->v.always_invisible || (g->v.mode == MP_MODE_ODDBALL && mp_oddball_trait(&r->mode_st.oddball, i) == MP_TRAIT_INVISIBLE);
     return invisible ? 1.0f : r->bot_camo[i - 1];
@@ -42556,7 +42556,7 @@ static int mp_markers_players(const mp_run_t *r, mpm_player_t out[MP_MAX_PLAYERS
     }
     return g->count < MP_MAX_PLAYERS ? g->count : MP_MAX_PLAYERS;
 }
-/* The line of sight of hud_player_name_in_sight (hud.c:1071-1099) and autoaim's aim_assist_clear_line_of_sight (aim_assist.c:238-262): collision_test_vector from the camera to the
+/* The line of sight of hud_player_name_in_sight (hud.c:1074-1102) and autoaim's aim_assist_clear_line_of_sight (aim_assist.c:241-265): collision_test_vector from the camera to the
  * point with _collision_test_for_line_of_sight_flags 0xC2AD (physics/collisions.h:75: front facing surfaces, two sided and invisible ones ignored, the structure, objects of the
  * vehicle, scenery and machine types; NOT bipeds, NOT media, and the ignore-breakable bit clear, so a pane of glass blocks), the viewer's unit ignored; in sight when nothing is hit or
  * the first hit is the target's vehicle. Ours: coll_trace_vision (the solid hull without two-sided sheets), placed scenery (objcoll), the doors and machines (devices_trace) and the
@@ -42583,7 +42583,7 @@ static int mp_los(const float to[3], int slot) {
 #define MP_SIGHT_TICKS 4
 static struct { uint32_t at; uint8_t valid, seen; } mp_sight[MP_MAX_PLAYERS];
 static void mp_sight_reset(void) { memset(mp_sight, 0, sizeof(mp_sight)); }
-static int mp_names_seen(void *user, int p) {   /* hud_player_name_in_sight (hud.c:1071-1099), the head */
+static int mp_names_seen(void *user, int p) {   /* hud_player_name_in_sight (hud.c:1074-1102), the head */
     const mpm_player_t *pl = user;
     if (p < 0 || p >= MP_MAX_PLAYERS) return 0;
     if (!mp_sight[p].valid || gameplay.tick - mp_sight[p].at >= MP_SIGHT_TICKS) {
@@ -42594,12 +42594,12 @@ static int mp_names_seen(void *user, int p) {   /* hud_player_name_in_sight (hud
     }
     return mp_sight[p].seen;
 }
-static int mp_markers_seen(void *user, int p) {   /* autoaim_compute_target's line of sight (aim_assist.c:388, :238-262): the body's middle from the camera */
+static int mp_markers_seen(void *user, int p) {   /* autoaim_compute_target's line of sight (aim_assist.c:391, :238-262): the body's middle from the camera */
     const mpm_player_t *pl = user;
     const float mid[3] = { pl[p].feet[0], pl[p].feet[1], pl[p].feet[2] + MPM_HEAD * 0.5f };
     return mp_los(mid, p ? mp_level_bot_slot(p) : -1);
 }
-/* Each game tick (mp_level_step): the crosshair's target (find_closest_player_index, game_engine.c:2966-3035): the aim assist's target while it has one, else the cone. */
+/* Each game tick (mp_level_step): the crosshair's target (find_closest_player_index, game_engine.c:3023-3092): the aim assist's target while it has one, else the cone. */
 static void mp_target_step(const mp_run_t *r) {
     mpm_player_t pl[MP_MAX_PLAYERS];
     const int n = mp_markers_players(r, pl);
@@ -42614,7 +42614,7 @@ static void mp_target_step(const mp_run_t *r) {
     mpm_target_tick(&mp_target, target);
 }
 static void mpm_tri(void *user, const float x[3], const float y[3], uint32_t argb) { (void)user; ff_tri(x, y, argb); }
-/* The frame's markers (hud_draw_screen, hud.c:1411-1419, then game_engine_post_rasterize's target name): drawn inside render_world, like firefight_tags_draw. */
+/* The frame's markers (hud_draw_screen, hud.c:1473-1481, then game_engine_post_rasterize's target name): drawn inside render_world, like firefight_tags_draw. */
 static void mp_markers_draw(void) {
     if (!mp_run || mp_run->match.game.over || cinema_mode || !hud_text_ready()) return;
     fft_view_t v;
@@ -42628,10 +42628,10 @@ static void mp_markers_draw(void) {
     static const uint32_t teams[2] = { MP_CARNAGE_RED, MP_CARNAGE_BLUE };
     const uint32_t text = hud_game_text_argb();
     mw_mp_saira = 1;   /* F-MP-SAIRA: the names on Saira while the match holds the pak */
-    const int names = !var->motion_sensor || !text ? MPM_NAMES_NONE : var->teams && var->radar_players == 1 ? MPM_NAMES_FRIENDS : MPM_NAMES_ALL;   /* game_engine.c:5299-5318 */
+    const int names = !var->motion_sensor || !text ? MPM_NAMES_NONE : var->teams && var->radar_players == 1 ? MPM_NAMES_FRIENDS : MPM_NAMES_ALL;   /* game_engine.c:5430-5449 */
     float range = 0.0f, speed;
-    if (!hud_game_motion_sensor(&range, &speed)) range = 0.0f;   /* hud.c:1102-1105: no hud globals, no enemy names */
-    mpm_draw(gallery_mw(), mpm_tri, NULL, &v, pl, n, 0, var->teams && var->friendly_navpoints, names, teams, text, range, mp_names_seen, pl);   /* game_engine.c:5245-5252 */
+    if (!hud_game_motion_sensor(&range, &speed)) range = 0.0f;   /* hud.c:1105-1108: no hud globals, no enemy names */
+    mpm_draw(gallery_mw(), mpm_tri, NULL, &v, pl, n, 0, var->teams && var->friendly_navpoints, names, teams, text, range, mp_names_seen, pl);   /* game_engine.c:5376-5383 */
     mpm_draw_target(gallery_mw(), &mp_target, pl, n);
     mw_mp_saira = 0;
 }
@@ -42668,7 +42668,7 @@ static int mp_level_hop_room(const gameplay_actor_t *a, const mp_bot_out_t *o) {
 static float mp_level_mode_speed(const mp_run_t *r, int p);   /* the game type's walking speed (below, with the type's other helpers) */
 static void mp_level_bot_act(mp_run_t *r, int p) {
     const int s = mp_level_bot_slot(p), b = p - 1;
-    if (s < 0) { r->hop[b] = 0; r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE; return; }   /* a death in the wind-up cancels the throw (units.c:2847-2848) */
+    if (s < 0) { r->hop[b] = 0; r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE; return; }   /* a death in the wind-up cancels the throw (units.c:2856-2857) */
     gameplay_actor_t *a = &gameplay.actors[s];
     const mp_bot_out_t *o = &r->out[b];
     a->target = -2; a->last_seen = 0.0f;   /* no campaign target, ever (firefight_range_spawn) */
@@ -42693,7 +42693,7 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         const float was[3] = { a->pos[0], a->pos[1], a->pos[2] };
         actor_move_slot(NULL, s, a->pos, delta);
         for (int k = 0; k < 3; k++) a->vel[k] = a->pos[k] - was[k];   /* per tick: the lead of shots at it, the walk clip */
-        a->move_dir = mp_body_move_dir(delta[0], delta[1], a->yaw);   /* F15.h: the throttle against the facing (bipeds.c:3607-3635): a strafe plays move-left / right */
+        a->move_dir = mp_body_move_dir(delta[0], delta[1], a->yaw);   /* F15.h: the throttle against the facing (bipeds.c:3597-3625): a strafe plays move-left / right */
         a->state = GP_MOVE;
         a->moving = 1;   /* control.moving for one tick (GP_MOVING_TICKS, gameplay.c: 1 with GP_MOVE_GROUPS 1) */
     } else a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
@@ -42705,7 +42705,7 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         if (amove_on()) amove_moved((unsigned)s, a->pos);
     }
     /* the frag (F15 bot grenades): the brain asks (o->grenade: its band, cooldown, the 30 degree facing and no body damage), the cyborg's throw clock releases it at the key frame
-     * aimed at where the target is known then (units.c:11877); the weapon is busy meanwhile, no shot (units.c:6007-6010). DEPARTURE: no throw clip is drawn (as the actors') */
+     * aimed at where the target is known then (units.c:11924); the weapon is busy meanwhile, no shot (units.c:6043-6046). DEPARTURE: no throw clip is drawn (as the actors') */
     gthrow_t *gt = &r->gthrow[b];
     const uint32_t now = (uint32_t)r->match.game.tick;
     if (o->grenade && r->gren[b] && !gthrow_busy(gt)) gthrow_begin(gt, now);
@@ -42723,14 +42723,14 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         const shz_sincos_t y = shz_sincosf(a->yaw), pt = shz_sincosf(r->pitch[b]);
         const float dir[3] = { pt.cos * y.cos, pt.cos * y.sin, pt.sin };   /* where it looks: the skill's aim error is in aim_at */
         const wpn_def_t *gdef = gk < WPN_TYPES ? weapon_def(gk) : NULL;
-        for (int k = 0; k < shots; k++) mp_camo_fired(&r->bot_camo[b], &r->bot_camo_cause[b], mp_camo_decrease(gk < WPN_TYPES ? r->camo_ding[gk] : 0.0f, gdef ? gdef->flags : 0u));   /* game_engine.c:5378-5417, per shot */
+        for (int k = 0; k < shots; k++) mp_camo_fired(&r->bot_camo[b], &r->bot_camo_cause[b], mp_camo_decrease(gk < WPN_TYPES ? r->camo_ding[gk] : 0.0f, gdef ? gdef->flags : 0u));   /* game_engine.c:5512-5551, per shot */
         for (int k = 0; k < shots; k++) mp_fire_as_actor(gk, 0, eye, dir, s, (uint32_t)gameplay.tick * 2654435761u + (uint32_t)p * 40503u + (uint32_t)k, r->guns[gk].automatic);
     }
 }
 
 /* Issue #18 (match bots stand inside each other and inside the human): once a frame after the bots walked, mp_separate_push (src/mp_separate.h) gives each live bot its step out of
  * every body it overlaps, through the actor's own stateless probe as firefight_separate does (the walls, the props and the doors still stop it). The human is a fixed body there: only a
- * bot yields. Halo: DCE DEPARTURE (OpenCE bipeds.c:2600-2606 blocks both sides; here the human can still walk into a bot). A bot that is dead, seated or in the air is not moved. */
+ * bot yields. Halo: DCE DEPARTURE (OpenCE bipeds.c:2578-2584 blocks both sides; here the human can still walk into a bot). A bot that is dead, seated or in the air is not moved. */
 static void mp_level_separate(mp_run_t *r, int n) {
     mp_sep_body_t body[MP_SEP_MAX];
     int slot[MP_SEP_MAX];
@@ -42767,7 +42767,7 @@ static void mp_level_separate(mp_run_t *r, int n) {
 
 /* F15.mode: the game type's rules (OpenCE order: item scan and touches, player updates, engine update; the type's sounds go through the announcer queue like
  * game_engine_play_multiplayer_sound). A match of a type with no hill / flag / ball on its map plays on as Slayer's clock would (the load row says so). */
-#define MP_LEVEL_TOUCH_WU 2.0f   /* ADAPT: the nearby-item sphere a flag / ball is picked up in (players.c:4493-4540 reads the unit's bounding sphere); 2 wu on the floor */
+#define MP_LEVEL_TOUCH_WU 2.0f   /* ADAPT: the nearby-item sphere a flag / ball is picked up in (players.c:4594-4641 reads the unit's bounding sphere); 2 wu on the floor */
 
 static void mp_level_mode_sounds(mp_run_t *r, const uint8_t *id, unsigned n) {
     for (unsigned k = 0; k < n; k++) mp_level_sound(r, id[k]);
@@ -42931,7 +42931,7 @@ static void mp_level_mode_units(mp_run_t *r) {
         if (g->v.no_shields) gameplay.player.shield = 0.0f;
         if (g->v.infinite_grenades) gameplay.player.grenades = (uint8_t)mp_spawn_grenade_max(g->count, 2);
     }
-    for (int b = 0; b + 1 < g->count; b++)   /* the carrier of the flag / ball: a bot's pickup camouflage down to 0.5 (game_engine.c:3830) */
+    for (int b = 0; b + 1 < g->count; b++)   /* the carrier of the flag / ball: a bot's pickup camouflage down to 0.5 (game_engine.c:3931) */
         if ((depower >> (b + 1) & 1u) && r->bot_camo[b] > 0.5f) r->bot_camo[b] = 0.5f;
     for (int b = 0; b + 1 < g->count && (g->v.no_shields || g->v.infinite_grenades); b++) {
         const int s = mp_level_bot_slot(b + 1);
@@ -43074,7 +43074,7 @@ static void mp_playtrace_tick(const mp_run_t *r) {
 }
 #endif
 
-/* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
+/* One game tick of the match: deaths, respawns (players.c:4928-4942), the bots' brains and bodies, then the rules' clock (mp_tick). */
 static void mp_level_step(mp_run_t *r) {
     mp_match_t *m = &r->match;
     const int n = m->game.count;
@@ -43100,7 +43100,7 @@ static void mp_level_step(mp_run_t *r) {
     for (int p = 1; p < n; p++) if (m->game.p[p].alive && mp_level_bot_slot(p) < 0) mp_level_died(r, p);
     mp_deathvox_sample(r);
     mp_level_bodies(r);
-    mp_target_step(r);   /* F15.names: the crosshair's name, a tick at a time (game_engine.c:8318-8334) */
+    mp_target_step(r);   /* F15.names: the crosshair's name, a tick at a time (game_engine.c:8531-8547) */
     mp_level_teleport(r);   /* game_engine_update: game_engine_update_teleporter per player, before the respawns' spawn test reads the bodies */
     float pos[MP_MAX_PLAYERS][3];
     uint8_t alive[MP_MAX_PLAYERS];
@@ -43195,7 +43195,7 @@ static void mp_level_step(mp_run_t *r) {
 static void mp_level_tick(void) {
     mp_run_t *r = mp_run;
     if (!r || !mp_live) return;
-    gameplay.player.camo_regrowth = weapon.kind < WPN_TYPES ? r->camo_rate[weapon.kind] : 0.0f;   /* F15.k: units.c:5631-5645 reads the weapon in hand each tick */
+    gameplay.player.camo_regrowth = weapon.kind < WPN_TYPES ? r->camo_rate[weapon.kind] : 0.0f;   /* F15.k: units.c:5667-5681 reads the weapon in hand each tick */
     if (gameplay_mp_get() != &mp_live->hook) { printf("MP: match hook lost, put back\n"); gameplay_mp_set(&mp_live->hook); }
     if (!r->ready) {   /* the first frame: the map's tags are in */
         r->ready = 1;
@@ -43224,7 +43224,7 @@ static void mp_level_tick(void) {
         printf("MP HITCH: %lu ticks in one frame, match ticks %.2f ms (%.2f a tick), %lu game ticks dropped so far\n", (unsigned long)due, ms, ms / (double)due,
                (unsigned long)gameplay.dropped_ticks);
     }
-    char state[96];   /* S6 HUD: the state line (hud.c:595 game_engine_get_state_message), once a frame */
+    char state[96];   /* S6 HUD: the state line (hud.c:597 game_engine_get_state_message), once a frame */
     if (!mp_level_mode_state(r, state, sizeof(state))) mp_hud_state_line(state, sizeof(state), &r->match.game, 0, r->match.game.p[0].alive && !gameplay.player.dead);   /* the type's line first */
     hud_game_mp_state(state);
 }
@@ -43310,7 +43310,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         ai_free(&ai_data);   /* no ai.bin: nothing of the campaign's AI runs */
         mp_live = &r->match;
         if (campaign_begin_state(1) < 0) { campaign_fail("MULTIPLAYER start state failed (actor tables)"); break; }   /* normal: the bots' 75 / 75 */
-        gameplay.friendly_damage = r->match.game.v.friendly_fire;   /* the variant's friendly fire (Lead ruling 2026-11-03: ON, OpenCE game/game_engine.c:4151-4153, :7654-7691; free for all: everyone is an enemy anyway) */
+        gameplay.friendly_damage = r->match.game.v.friendly_fire;   /* the variant's friendly fire (Lead ruling 2026-11-03: ON, OpenCE game/game_engine.c:4260-4262, :7654-7691; free for all: everyone is an enemy anyway) */
         campaign_valid = 1;
         for (unsigned k = 0; k < WPN_TYPES; k++) mp_bot_gun_fill(&r->guns[k], k, weapon_def(k), weapon_trigger(k, 0));   /* the refused kinds fill too: class REFUSED */
         const wpn_def_t *gd = weapon_def(WPN_RIFLE);

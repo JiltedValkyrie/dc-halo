@@ -1,7 +1,7 @@
 /* placement_lod.h: the dce-map-editor per-instance detail choice applied to one draw decision of src/level.c draw_models.
  *
  * Dreamcast departure (docs/PERF_NOTES.md "Per-instance detail for every model", user decision 2026-10-19). OpenCE picks a
- * model's level of detail from its projected size alone (models.c:1046-1050, render_objects.c object_get_level_of_detail_pixels).
+ * model's level of detail from its projected size alone (models.c:1059-1063, render_objects.c object_get_level_of_detail_pixels).
  * The port also lowers models for its vertex budget: impostor_choose (projected size, the object share of the list, LOD pressure,
  * VIDEO MORE always_far), the far scenery LOD line, vehicle_lod, and the character LOD rule (a character past ACTOR_LOW_DISTANCE or
  * over the triangle line). The editor lets the user pin one instance of any model (profile 'lod'; .pl byte 29 bits 2-3, OP_LOD,
@@ -12,7 +12,7 @@
  *   LOW   a near mesh becomes the far mesh
  * Cards and 'nothing' are never changed: the representation choice decides cards, the budget decides drops. Hero models
  * (HERO_MODELS) and, while a cinematic plays, movie stars are exempt (OpenCE draws a movie star at its highest LOD,
- * render_objects.c:454-469). The LOD values equal src/level.c PLACEMENT_LOD_AUTO / _HIGH / _LOW. */
+ * render_objects.c:456-471). The LOD values equal src/level.c PLACEMENT_LOD_AUTO / _HIGH / _LOW. */
 #ifndef PLACEMENT_LOD_H
 #define PLACEMENT_LOD_H
 

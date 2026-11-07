@@ -36,8 +36,8 @@ NET <r> end: heap <KB> free, VRAM <KB>, UPFAIL <n>, net bytes sent <n> recv <n>
 | T5 | Turn + aim | spin 360 deg in 2 s, aim at B | stand | yaw error, aim vector replicated (aim is the damage truth) |
 | T6 | Shoot | fire 3 s at B on a clear line | stand in the line | host `ev dmg`/`kill` equals B's `ev`; shield/health match; B dies once, respawns once; score 1-0 both |
 | T7 | Shoot back + trade | fire | fire | both die/respawn, scores match, no double kill, kill order the same on both |
-| T8 | Pickup | walks to a weapon spawn, picks it up | walks to the same spawn 1 s later | the host awards one pickup, B's copy disappears, respawn timer same on both (game_engine.c:8845-8925 item spawn is a host rule) |
-| T9 | Camo + cloak | takes camo, fires | watches | camo state replicated (engine: game_engine.c:5378-5419 ding), B draws A faded |
+| T8 | Pickup | walks to a weapon spawn, picks it up | walks to the same spawn 1 s later | the host awards one pickup, B's copy disappears, respawn timer same on both (game_engine.c:9058-9138 item spawn is a host rule) |
+| T9 | Camo + cloak | takes camo, fires | watches | camo state replicated (engine: game_engine.c:5512-5553 ding), B draws A faded |
 | T10 | Soak | scripted loop 10 min | scripted loop 10 min | tick drift does not grow, heap flat, no net buffer growth, Hitch cap holds, `lost` low |
 | T11 | Loss | no change | no change | optional: drop 5 % at the Flycast side if possible, or bounce the link: recovery without desync; H: Flycast gives no loss control, so we only note natural loss |
 

@@ -1,6 +1,6 @@
 /* MULTIPLAYER CARNAGE REPORT and SCOREBOARD (F15.e; her order 11-04 "copy how OpenCE does its carnage report"; docs/archive/multiplayer/MP_CARNAGE_SPEC.md).
  * Two screens, one data (spec sec. 1), both full screen:
- *   the postgame CARNAGE REPORT: game/game_engine.c:2671-2964 game_engine_post_rasterize_post_game, absolute 640x480 places: in a team game the two team rows at
+ *   the postgame CARNAGE REPORT: game/game_engine.c:2724-3021 game_engine_post_rasterize_post_game, absolute 640x480 places: in a team game the two team rows at
  *   y 72 / 90, the winner first (:2741-2776, "Red Team" / "Blue Team" strings 65 / 66, the team score at x 200); the header at y 126 (Place, Name, the score
  *   name, Kills, Assists, Deaths: strings 67-71) on the tab stops 50 / 125 / 250 / 350 / 410 / 500; one row a player from y 144, 18 apart, in ranking order
  *   (:2823); the names in their team's colour (:2843-2858); the best of a column in the hilite colour (postgame_statistic_get_rating == 0, :2864-2904: every
@@ -20,12 +20,12 @@
 #include "mp_types.h"   /* mp_type_names */
 #include "menu_widgets.h"
 
-#define MP_CARNAGE_RED 0xffcc6666u    /* game_engine.c:2846-2849 */
+#define MP_CARNAGE_RED 0xffcc6666u    /* game_engine.c:2899-2902 */
 #define MP_CARNAGE_BLUE 0xff6666ccu   /* :2850-2853 */
 #define MP_CARNAGE_YOU 0x1fffffffu    /* the human's row: white 12 % (Gouache 11-04; OpenCE: his place text yellow, :2832-2835) */
 #define MP_CARNAGE_PAPER_FEET 0xffa4b0b8u      /* the table's text, FEET FIRST (Gouache 11-04: one step under the menus' white, so the white best reads) */
 #define MP_CARNAGE_PAPER_DOSSIER 0xffb4bec8u   /* ... DOSSIER */
-#define MP_SCOREBOARD_BG 0x96101010u           /* game_engine.c:1747-1787 display.scoreboard_background 16 / 16 / 16 / 150 */
+#define MP_SCOREBOARD_BG 0x96101010u           /* game_engine.c:1754-1794 display.scoreboard_background 16 / 16 / 16 / 150 */
 enum { MP_CARNAGE_PAUSE, MP_CARNAGE_WAIT, MP_CARNAGE_PROMPT };   /* the pause's (B back); the postgame's first 5 s (no prompt, :5215-5220); then its prompt */
 
 typedef struct { int8_t player; uint8_t place, tied; } mp_carnage_row_t;

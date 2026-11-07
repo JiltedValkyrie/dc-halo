@@ -1,7 +1,7 @@
 /* OpenCE's object orientation from a scenario rotation (yaw, pitch, roll), as a rotation matrix with the object's axes as columns (the layout of level.c rotation()).
  *
  * OpenCE (<OpenCE checkout>/source), CONFIRMED:
- *   - objects/objects.c:3947 object_new_from_scenario: vectors3d_from_euler_angles3d(&forward, &up, &scenario_object->rotation)
+ *   - objects/objects.c:4101 object_new_from_scenario: vectors3d_from_euler_angles3d(&forward, &up, &scenario_object->rotation)
  *   - math/real_math.c:391 vectors3d_from_euler_angles3d -> math/matrix_math.c:656-686 matrix4x3_rotation_from_angles: forward = n[0], left = n[1], up = n[2],
  *       n = { { cy cp,  sy cr - cy sp sr,  cy sp cr + sy sr },
  *             { -sy cp, sy sp sr + cy cr,  cy sr - sy sp cr },

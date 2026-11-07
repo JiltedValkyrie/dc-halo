@@ -251,7 +251,7 @@ int main(void) {
         CHECK(corpse_count(&a) > 0);
     }
 
-    /* placed-dead bodies (OpenCE units.c:4731 unit_place): rest frame MAX(0, frames - 4) from the first tick, no motion, evicted last */
+    /* placed-dead bodies (OpenCE units.c:4769 unit_place): rest frame MAX(0, frames - 4) from the first tick, no motion, evicted last */
     {
         corpse_pool_t p;
         rec_t r = {0, -1, 1, 0};

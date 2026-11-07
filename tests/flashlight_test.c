@@ -19,7 +19,7 @@ static void test_ramp(float dt, int up_steps, int down_steps) {
     flashlight_t f; flashlight_reset(&f);
     for (int i = 0; i < up_steps - 1; i++) frame(&f, dt, 1, 16, 0.0f);
     CHECK(f.power < 1.0f - 0.01f);
-    CHECK(!flashlight_meter(&f));                  /* hud_unit.c:879: meter only at power == 1 */
+    CHECK(!flashlight_meter(&f));                  /* hud_unit.c:893: meter only at power == 1 */
     frame(&f, dt, 1, 16, 0.0f);
     CHECK(f.power >= 1.0f - EPS);
     frame(&f, dt, 1, 16, 0.0f);                    /* float drift may leave 0.99999 for one frame; then the clamp gives 1.0 */

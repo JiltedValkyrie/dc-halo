@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 r"""MULTIPLAYER team colours, bake half (F15.c, Lead ruling 2026-11-03 "Option B"): the Spartan's armour takes the match colour from a per vertex mask.
 
-OpenCE game/game_engine.c:7149-7176 game_engine_player_get_change_color: Team games red (team 0) / blue (team 1), free for all the profile colour; players.c
+OpenCE game/game_engine.c:7319-7346 game_engine_player_get_change_color: Team games red (team 0) / blue (team 1), free for all the profile colour; players.c
 puts it in the unit's change colours, and rasterizer_xbox_models.c:1994-2016 multiplies the soso's base map by change colour [source - 1] where the
 multipurpose map masks it (BLUE, the channel convert_bitmaps.py's Chief tint reads). The campaign bakes the Chief's olive INTO the armour base map
 (convert_bitmaps.py TINT, his tag colour); a match needs every colour, so on an MP map:

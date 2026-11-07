@@ -1,5 +1,5 @@
 /* FIREFIGHT's loot and held weapons as flat sprites (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only). OpenCE draws a pickup and a held weapon as the item's
- * own model (source/items/items.c item_new: an item is an object with its own model; units.c:7639 unit_ready_desired_weapon / objects.c:3969 object_attach_to_marker: the weapon on the hand marker); the Dreamcast port drew them as impostor cards, or as the mesh when no atlas was
+ * own model (source/items/items.c item_new: an item is an object with its own model; units.c:7675 unit_ready_desired_weapon / objects.c:4126 object_attach_to_marker: the weapon on the hand marker); the Dreamcast port drew them as impostor cards, or as the mesh when no atlas was
  * resident (draw_weapon_mesh), and in her playtests (build 513) the ring and the drops were heavy and nobody was seen holding a gun. A sprite is ONE untextured
  * quad (plus a lighter one over it) with the weapon's own length and height, in a colour by kind, standing in the hand along the weapon's own axis or lying
  * on the floor along a yaw: 8 vertices, no atlas, no VRAM, no mesh. The numbers and the colours in one place, host tested (tests/ff_sprites_test.c). */

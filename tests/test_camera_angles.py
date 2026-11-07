@@ -116,7 +116,7 @@ int main(void) {
 
 
 class CutsceneFocalTests(unittest.TestCase):
-    """OpenCE main.c:1163-1167 + render_cameras.c:298-302 / :1165-1170: at 4:3 a camera point of fov f is drawn with the horizontal half tangent
+    """OpenCE main.c:1170-1174 + render_cameras.c:298-302 / :1165-1170: at 4:3 a camera point of fov f is drawn with the horizontal half tangent
     0.85 tan(f / 2) and the vertical 0.75 of it. level.c cutscene_focal must give exactly that frustum, and be what the cutscene and the in-level
     scripted camera use (the player's own view keeps BASE_HALF_FOV)."""
     def level(self):
@@ -161,7 +161,7 @@ class CutsceneFocalTests(unittest.TestCase):
             want = 0.85 * math.tan(fov * 0.5)
             self.assertAlmostEqual(fx / want, 1.0, delta=2e-3)
             self.assertAlmostEqual(fy / (0.75 * want), 1.0, delta=2e-3)
-            vertical = 2.0 * math.atan(fy)                          # main.c:1165: 2 atan(0.75 * adjusted tangent)
+            vertical = 2.0 * math.atan(fy)                          # main.c:1172: 2 atan(0.75 * adjusted tangent)
             self.assertAlmostEqual(vertical, 2.0 * math.atan(0.75 * 0.85 * math.tan(fov * 0.5)), delta=2e-3)
 
 

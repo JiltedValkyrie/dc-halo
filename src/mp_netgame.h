@@ -75,7 +75,7 @@ static inline mp_start_t mp_netgame_start(const mp_netgame_t *ng, int i) {
 }
 
 /* The 'teleport to' flag a 'teleport from' flag sends to: the first target flag whose team index (invader 'usage id') is the source's
- * (game/game_engine.c:4426-4453 game_engine_update_teleporter over :5469 find_netgame_flags, maximum 1), or -1. */
+ * (game/game_engine.c:4537-4564 game_engine_update_teleporter over :5469 find_netgame_flags, maximum 1), or -1. */
 static inline int mp_netgame_teleport_to(const mp_netgame_t *ng, int from) {
     if (from < 0 || from >= ng->h->flags || ng->flag[from].type != MP_FLAG_TELEPORT_FROM) return -1;
     for (int i = 0; i < ng->h->flags; i++)

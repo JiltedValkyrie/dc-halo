@@ -8,7 +8,7 @@ fog region index: the region-only 'fully fogged' mode). This file carries what t
 
 DCPF (little endian):
   header 32 B: 'DCPF', version u32 (1), plane count u32, region count u32, fog count u32, 12 B pad
-  plane  20 B: normal xyz f32, d f32 (s(P) = n . P - d; the fogged side is s < 0, scenario.c:629), region u32
+  plane  20 B: normal xyz f32, d f32 (s(P) = n . P - d; the fogged side is s < 0, scenario.c:632), region u32
   region  4 B: fog index u32 (0xFFFFFFFF: a palette entry without a fog tag)
   fog    32 B: colour rgb f32, maximum density f32 (<= 0 reads 1, rasterizer_xbox.c:900-901), opaque distance f32, opaque depth f32,
               flags u32 (bit 0 is water, bit 1 atmosphere dominant, bit 2 fog screen only), 4 B pad

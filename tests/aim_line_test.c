@@ -87,7 +87,7 @@ static void first_person(void) {
     const float marker[3] = { eye[0] + f[0] * 0.4f + 0.08f, eye[1] + f[1] * 0.4f - 0.05f, eye[2] + f[2] * 0.4f - 0.07f };   /* a weapon marker below and right of the eye */
     float origin[3];
     aim_line_origin_on_camera(eye, f, marker, origin);
-    CHECK(ray_miss(eye, f, origin) < 1e-5f, "first person: the origin is moved onto the eye's line (units.c:4992-5002)");
+    CHECK(ray_miss(eye, f, origin) < 1e-5f, "first person: the origin is moved onto the eye's line (units.c:5030-5040)");
     for (int i = 0; i < RANGES; i++) {
         float p[3], d[3];
         plane_point(eye, f, feet, ranges[i], p);
@@ -156,7 +156,7 @@ static void passenger(void) {
     plane_point(cam, f, unit, 1000.0f, p);
     float start[3], end[3];
     aim_line_segment(cam, f, unit, start, end);
-    CHECK(fabsf(p[0] - end[0]) < 1e-4f && fabsf(p[1] - end[1]) < 1e-4f && fabsf(p[2] - end[2]) < 1e-4f, "nothing struck: the far end (aim_assist.c:607, 128 wu)");
+    CHECK(fabsf(p[0] - end[0]) < 1e-4f && fabsf(p[1] - end[1]) < 1e-4f && fabsf(p[2] - end[2]) < 1e-4f, "nothing struck: the far end (aim_assist.c:615, 128 wu)");
     /* the autoaim target: level 1 aims at the target, inside the cone */
     const float target[3] = { origin[0] + 10.0f, origin[1] + 0.3f, origin[2] };
     plane_point(cam, f, unit, 40.0f, p);
@@ -192,7 +192,7 @@ static void gunner(void) {
         forward_of(yaw + DEG(4), DEG(-6), dir);   /* the reticle a little left of the hull's forward, a little down */
         vehweapon_t w;
         vehweapon_reset(&w, 3, m->weapon, dir);
-        for (int t = 0; t < 120; t++) vehweapon_aim(&w, m, &f, dir);   /* the barrel settles along the facing (units.c:5590) */
+        for (int t = 0; t < 120; t++) vehweapon_aim(&w, m, &f, dir);   /* the barrel settles along the facing (units.c:5626) */
         float p[3];
         plane_point(cam, dir, com, ranges[i] + 3.2f, p);
         vehweapon_shot_t s[VEHWEAPON_MAX_SHOTS];
@@ -303,7 +303,7 @@ static void aim_point(void) {
     game.actors[a].state = GP_DEAD;
     gameplay_player_aim_point(&game, start, end, &world, p);
     CHECK(fabsf(p[0] - 20.0f) < 1e-3f, "a dead body is not struck (%.3f)", p[0]);
-    /* the player's own vehicle (the shot starts inside its hull sphere): skipped, as projectiles.c:541 skips the owner's ultimate parent */
+    /* the player's own vehicle (the shot starts inside its hull sphere): skipped, as projectiles.c:544 skips the owner's ultimate parent */
     gameplay_set_vehicle_ops(&vops);
     world.user = NULL;
     own_vehicle = -1;
@@ -330,7 +330,7 @@ static void aim_point(void) {
     own_vehicle = 0;
     gameplay_player_aim_point(&game, start, end, &world, p);
     CHECK(p[0] > 5.0f && p[0] < 6.0f, "the same marine on foot is struck (%.3f)", p[0]);
-    /* a projectile keeps the vehicle its shooter sat in when it was made (projectiles.c:540-541), not the seat of a later tick */
+    /* a projectile keeps the vehicle its shooter sat in when it was made (projectiles.c:543-544), not the seat of a later tick */
     {
         static wpn_projectile_def_t one;   /* a plain projectile definition: only that it exists matters here */
         memset(&one, 0, sizeof(one));

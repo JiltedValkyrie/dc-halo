@@ -428,7 +428,7 @@ int main(int argc,char **argv) {
     campaign.pending=(campaign_event_t){902,CAMP_EQUIPMENT,0,0,0};
     assert(campaign_events(0)==0 && !campaign.pending_valid && campaign_armed && gameplay.player.grenades==2);
     campaign.pending_valid=1;campaign.pending=(campaign_event_t){903,CAMP_CHECKPOINT,0,0,0};
-    /* a checkpoint is a request (main.c:1609): the state is written once the world is safe, four checks 11 ticks apart (34 ticks) */
+    /* a checkpoint is a request (main.c:1616): the state is written once the world is safe, four checks 11 ticks apart (34 ticks) */
     gameplay.rng=77;assert(campaign_events(0)==0 && !campaign.pending_valid && autosave.saving && checkpoint.combat.rng!=77);
     player_grounded=1;campaign.busy=0;
     for(int tick=0;tick<33;tick++) autosave_frame(1.0f/30.0f);

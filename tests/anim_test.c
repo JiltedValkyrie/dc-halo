@@ -201,7 +201,7 @@ static void synthetic_rider(void) {
 }
 
 /* ---- the speech mouth overlay on synthetic data (no assets): `stand talk`, ONE frame, jaw rotation + lip translation, the root unflagged.
- * OpenCE units.c:11424-11442 overlay_animation_apply_scaled(clip, 0, mouth_aperture); model_animations.c:1197-1295 applies the flagged nodes only,
+ * OpenCE units.c:11471-11489 overlay_animation_apply_scaled(clip, 0, mouth_aperture); model_animations.c:1197-1295 applies the flagged nodes only,
  * rotation lerped from the identity by the scale (overlay * orientation), translation added times the scale.  tools/assets/convert_anims.py bake_mouth
  * writes the 'DCMA' row; src/anim.c anim_orient_overlay_mapped puts the graph's delta on a retargeted cinematic clip's model nodes. ---- */
 static void synthetic_mouth(void) {
@@ -466,7 +466,7 @@ static void synthetic_damage(void) {
     CHECK(fabsf(anim_damage_angle(a90, fwd) - 1.5707964f) < 1e-3f && fabsf(anim_damage_angle(travel, zero)) == 0.0f, "signed angle");
 }
 
-/* ---- one-shots that ignore `next` and the dying hold (units.c:10351-10391) on a synthetic DCN2 ---- */
+/* ---- one-shots that ignore `next` and the dying hold (units.c:10398-10438) on a synthetic DCN2 ---- */
 static void synthetic_hold(void) {
     static uint8_t blob[256] __attribute__((aligned(4)));
     memset(blob, 0, sizeof(blob));
@@ -664,7 +664,7 @@ static void synthetic_melee(void) {
     sm_chain(blob, 3, 0, 95, -1, 1.0f, 20); sm_chain(blob, 3, 1, 121, 122, 0.5f, 15); sm_chain(blob, 3, 2, 122, -1, 1.0f, 13);   /* the sword: 121 -> 122 */
     int16_t clip = -7;
     CHECK(anim_melee_find(blob, sizeof(blob), "pr", 2, &clip) == 0 && clip == 95, "melee: pr");
-    CHECK(anim_melee_find(blob, sizeof(blob), "FB", 2, &clip) == 0 && clip == 121, "melee: labels are case-insensitive (units.c:8151 _stricmp)");
+    CHECK(anim_melee_find(blob, sizeof(blob), "FB", 2, &clip) == 0 && clip == 121, "melee: labels are case-insensitive (units.c:8192 _stricmp)");
     CHECK(anim_melee_find(blob, sizeof(blob), "fbXX", 2, &clip) == 0 && clip == 121, "melee: an unterminated label is cut at label_len");
     CHECK(anim_melee_find(blob, sizeof(blob), "", 0, &clip) == 0 && clip == -1 && anim_melee_find(blob, sizeof(blob), NULL, 0, &clip) == 0, "melee: the unarmed label has a row with no clip");
     CHECK(anim_melee_find(blob, sizeof(blob), "f", 1, &clip) == -1 && anim_melee_find(blob, sizeof(blob), "fbb", 3, &clip) == -1 &&
@@ -717,7 +717,7 @@ static void synthetic_fire(void) {
     sf_chain(blob, 3, 0, 5, 6, 0.5f); sf_chain(blob, 3, 1, 6, -1, 1.0f); sf_chain(blob, 3, 2, 7, -1, 1.0f); sf_chain(blob, 3, 3, 9, 9, 0.25f);   /* 9 loops on itself */
     int16_t c[6];
     CHECK(anim_fire_find(blob, sizeof(blob), "ar", 2, c) == 0 && memcmp(c, ar, 12) == 0, "fire: ar clips");
-    CHECK(anim_fire_find(blob, sizeof(blob), "AR", 2, c) == 0 && c[0] == 5, "fire: labels are case-insensitive (units.c:8151 _stricmp)");
+    CHECK(anim_fire_find(blob, sizeof(blob), "AR", 2, c) == 0 && c[0] == 5, "fire: labels are case-insensitive (units.c:8192 _stricmp)");
     CHECK(anim_fire_find(blob, sizeof(blob), "arXX", 2, c) == 0 && c[1] == 7, "fire: an unterminated label is cut at label_len");
     CHECK(anim_fire_find(blob, sizeof(blob), "", 0, c) == 0 && memcmp(c, none, 12) == 0 && anim_fire_find(blob, sizeof(blob), NULL, 0, c) == 0, "fire: the unarmed label");
     CHECK(anim_fire_find(blob, sizeof(blob), "s", 1, c) == -1 && anim_fire_find(blob, sizeof(blob), "sgg", 3, c) == -1 &&
@@ -729,7 +729,7 @@ static void synthetic_fire(void) {
           anim_fire_clip(c, ANIM_OVERLAY_PRIMARY_CHARGED) == -1 && anim_fire_clip(c, ANIM_OVERLAY_PRIMARY_CHAMBER) == 9 &&
           anim_fire_clip(c, ANIM_OVERLAY_SECONDARY_CHAMBER) == -1 && anim_fire_clip(c, ANIM_OVERLAY_ACTIONS) == -1 && anim_fire_clip(c, -1) == -1,
           "fire: clips are indexed by overlay_action - 1");
-    CHECK(ANIM_OVERLAY_PRIMARY_RECOIL == 1 && ANIM_OVERLAY_SECONDARY_CHAMBER == 6 && ANIM_FIRE_CLIPS == ANIM_OVERLAY_ACTIONS - 1, "fire: overlay_action values (units.c:719)");
+    CHECK(ANIM_OVERLAY_PRIMARY_RECOIL == 1 && ANIM_OVERLAY_SECONDARY_CHAMBER == 6 && ANIM_FIRE_CLIPS == ANIM_OVERLAY_ACTIONS - 1, "fire: overlay_action values (units.c:721)");
 
     /* bad blobs: magic, a count that does not fit, every truncation */
     uint8_t bad[sizeof(blob)];
@@ -754,7 +754,7 @@ static void synthetic_fire(void) {
     CHECK(anim_fire_pick(blob, sizeof(blob), -1, 0.1f) == -1, "fire: no head, no clip");
     CHECK(anim_fire_pick(blob, sizeof(blob), 5, 2.0f) == 6 && anim_fire_pick(blob, sizeof(blob), 5, NAN) == 6, "fire: r past the last weight gives the last clip");
 
-    /* the restart rule: units.c:3523 overlay_action >= current */
+    /* the restart rule: units.c:3561 overlay_action >= current */
     int ok = 1;
     for (int cur = 0; cur < ANIM_OVERLAY_ACTIONS; cur++)
         for (int next = 0; next < ANIM_OVERLAY_ACTIONS; next++)
@@ -769,9 +769,9 @@ static void synthetic_fire(void) {
           anim_overlay_for_weapon_state(ANIM_WEAPON_PRIMARY_CHARGED) == ANIM_OVERLAY_PRIMARY_CHARGED && anim_overlay_for_weapon_state(ANIM_WEAPON_SECONDARY_CHARGED) == ANIM_OVERLAY_SECONDARY_CHARGED &&
           anim_overlay_for_weapon_state(ANIM_WEAPON_IDLE) == 0 && anim_overlay_for_weapon_state(ANIM_WEAPON_PRIMARY_RELOAD) == 0 && anim_overlay_for_weapon_state(ANIM_WEAPON_SECONDARY_RELOAD) == 0 &&
           anim_overlay_for_weapon_state(9) == 0 && anim_overlay_for_weapon_state(10) == 0 && anim_overlay_for_weapon_state(-1) == 0,
-          "weapon state -> overlay action (units.c:3590)");
+          "weapon state -> overlay action (units.c:3628)");
 
-    /* the refuse-to-start states (units.c:3527-3540) and the loop rule (units.c:7951), over every unit state */
+    /* the refuse-to-start states (units.c:3565-3578) and the loop rule (units.c:7992), over every unit state */
     static const int refused[] = { ANIM_UNIT_HARD_PING, ANIM_UNIT_DYING_AIRBORNE, ANIM_UNIT_DYING, ANIM_UNIT_ENTERING_SEAT, ANIM_UNIT_EXITING_SEAT,
                                    ANIM_UNIT_AI_IMPULSE, ANIM_UNIT_MELEE_ATTACK, ANIM_UNIT_MELEE_AIRBORNE, ANIM_UNIT_MELEE_CONTINUOUS, ANIM_UNIT_THROW_GRENADE,
                                    ANIM_UNIT_RESURRECT_FRONT, ANIM_UNIT_RESURRECT_BACK, ANIM_UNIT_LEAP_START, ANIM_UNIT_LEAP_MELEE };
@@ -792,7 +792,7 @@ static void synthetic_fire(void) {
     n = shown_until_cleared(2, 0, ANIM_UNIT_IDLE, 10, shown);
     CHECK(n == 1 && shown[0] == 0, "overlay of 2 frames shows only frame 0");
     n = shown_until_cleared(1, 0, ANIM_UNIT_IDLE, 10, shown);
-    CHECK(n == -1, "overlay of 1 frame restarts every tick and is never cleared (results 3, units.c:10478 only clears 2 and 4)");
+    CHECK(n == -1, "overlay of 1 frame restarts every tick and is never cleared (results 3, units.c:10525 only clears 2 and 4)");
     n = shown_until_cleared(4, 0, ANIM_UNIT_MOVE_FRONT, 40, shown);
     CHECK(n == -1, "overlay while moving forward is never cleared");
     int frame = 0, r, seq[12], i;
@@ -826,7 +826,7 @@ static void synthetic_fire(void) {
     frame = 5;
     CHECK(anim_step(0, 0, &frame) == ANIM_STEP_RESTARTED && frame == 0 && anim_overlay_tick(0, 0, ANIM_UNIT_IDLE, &frame) == ANIM_OVERLAY_CLEARED, "a clip without frames");
 
-    /* soft ping overlay (units.c:10300-10310): same counter, result 2 only, no state gate, no loop exemption */
+    /* soft ping overlay (units.c:10347-10357): same counter, result 2 only, no state gate, no loop exemption */
     frame = 0;
     for (n = 0; n < 40 && anim_soft_ping_tick(10, 0, &frame) != ANIM_OVERLAY_CLEARED; n++) {}
     CHECK(n == 8 && frame == 9, "soft ping of 10 frames: shown 0 .. 8, cleared when the counter hits 9 (tick %d, frame %d)", n + 1, frame);
@@ -972,7 +972,7 @@ static void fire_real(void) {
     CHECK(ticks + 1 == 9 && frame == 9, "marine soft ping 107 is cleared on tick 9 (the counter hits frame 9), after showing frames 0 .. 8");
 }
 
-/* F-PARITY-EVADE: the dive clip names are units.c:8537-8553's six slots in gameplay.h GP_DIVE_* order, found from the weapon class' idle; the clip is frame_count - 1 ticks, its pose is the frame whose motion just ran. */
+/* F-PARITY-EVADE: the dive clip names are units.c:8578-8594's six slots in gameplay.h GP_DIVE_* order, found from the weapon class' idle; the clip is frame_count - 1 ticks, its pose is the frame whose motion just ran. */
 static void synthetic_dive(void) {
     CHECK(strcmp(anim_dive_action(0), "dive-front") == 0 && strcmp(anim_dive_action(1), "dive-back") == 0 && strcmp(anim_dive_action(2), "dive-left") == 0 &&
           strcmp(anim_dive_action(3), "dive-right") == 0 && strcmp(anim_dive_action(4), "evade-left") == 0 && strcmp(anim_dive_action(5), "evade-right") == 0 && !anim_dive_action(6),

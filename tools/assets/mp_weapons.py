@@ -4,7 +4,7 @@
   python tools/assets/mp_weapons.py --map bloodgulch    (build_map.steps: the MP maps' "weapons" step)
 
 mpcamo.bin holds each weap tag's `active camo ding` and `active camo regrowth rate` (OpenCE items/weapon_definitions.h:219-220), which a match reads for the shot's
-camo decrease and the regrowth after it (game/game_engine.c:5378-5417 game_engine_weapon_fired, units/units.c:5621-5670; src/mp_camo.h). The flag
+camo decrease and the regrowth after it (game/game_engine.c:5512-5551 game_engine_weapon_fired, units/units.c:5657-5706; src/mp_camo.h). The flag
 _weapon_does_not_depower_active_camo_bit (:41, bit 13) is already in weapons.bin (wpn_def_t.flags). Format: "DCMC", u32 row count, rows of u32 weap tag index,
 f32 ding, f32 regrowth rate (little endian); only the tags with a non-zero field (a missing tag reads 0 / 0, OpenCE's own fallback 0.1 / 1/120).
 

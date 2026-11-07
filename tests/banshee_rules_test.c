@@ -9,7 +9,7 @@
  *      (:1290-1340), has a clear 3D line from the ship (:589) and, engaged, a line of sight to the target (:827), and no other fighter holds it.
  *   F2 a position is chosen again only when the timer ran out (90 + (slot & 7) ticks engaged, 240 + (slot & 7) searching), 15 ticks after arriving within
  *      `ai destination radius` (5 wu, actors.c:1485), when stuck, or when the avoidance ray dropped it.
- *   M1 a flying driver never stops (actor_moving.c:2226-2243, 3251-3270); with nowhere to go it flies 3 wu ahead along its facing (a straight line).
+ *   M1 a flying driver never stops (actor_moving.c:2214-2231, 3251-3270); with nowhere to go it flies 3 wu ahead along its facing (a straight line).
  *   W1 the fire hook is on exactly while engaged with the target within the 35 wu maximum firing distance.
  * Real files: assets_build/a30 vehicles.bin (the Banshee's tag numbers) + vehpaths.bin. Synthetic world: a floor at z = 0, an optional pillar, a sight function that blocks
  * listed positions. Prints "UNPROVEN ..." lines for what a host harness cannot settle. vehicle.c is included, not linked.

@@ -992,7 +992,7 @@ void vehicle_door(vehicles_t *vs, int vi, int open) {
     if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created) return;
     vehicle_t *v = &vs->v[vi];
     const uint8_t want = open ? VEH_DOOR_OPENING : VEH_DOOR_CLOSING;
-    if (v->door_state == want) return;                   /* units.c:10551: new_state != the current state, else nothing restarts */
+    if (v->door_state == want) return;                   /* units.c:10598: new_state != the current state, else nothing restarts */
     v->door_prev = v->door_state; v->door_prev_tick = v->door_tick;
     v->door_state = want; v->door_tick = 0;
 }
@@ -1073,7 +1073,7 @@ int vehicles_update_budget(vehicles_t *vs, const vehicle_defs_t *defs, const veh
                            int *budget) {
     sim_t sim = { world, 0 };
     vs->tick++;
-    vehicle_exit_expire(vs);                             /* the run-over grace rows whose 90 ticks ended (units.c:3233-3234 / physics.c:1136-1139) */
+    vehicle_exit_expire(vs);                             /* the run-over grace rows whose 90 ticks ended (units.c:3245-3246 / physics.c:1136-1139) */
     if (focus) { memcpy(vs->focus, focus, 12); vs->has_focus = 1; }
     kinematic_pass(vs, defs, world);                     /* P-C2: the ships' baked paths first, then the cargo on their seats */
     player_fighter_pass(vs, defs, ctl, world);           /* a Banshee whose driver seat the player holds flies on his throttle and look (c40 / d20 / d40 / b40), a vacated one falls */
@@ -1179,7 +1179,7 @@ int vehicle_create(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_wor
     v->type = pl->type; v->placement = (uint16_t)placement;
     v->created = 1; v->enterable = 1; v->driver = -1; v->gunner = -1; v->parent_seat = -1;
     v->serial = ++vs->serial_next;
-    v->body = 1.0f;                                      /* CE fidelity F: object_initialize_vitality; units.c:4737 a placement's body vitality > 0 replaces it */
+    v->body = 1.0f;                                      /* CE fidelity F: object_initialize_vitality; units.c:4775 a placement's body vitality > 0 replaces it */
     if (pl->body_vitality > 0.0f && pl->body_vitality != 1.0f) { v->body = pl->body_vitality; v->flags |= VEH_F_DAMAGED; }
     v->fly_list = v->fly_pos = -1;
     if (vehicle_type_fixed(t)) {                         /* work item J2b: a gun turret settles once (vehicle_new raises it, physics_update drops it on its four mass points) and stays */
@@ -1396,8 +1396,8 @@ int vehicle_seat_points(const vehicle_defs_t *defs, const vehicle_t *v, int seat
     return 1;
 }
 
-/* units.c:2984 unit_can_enter_seat (filled: a unit holds the seat, or the port's driver / gunner slot of that seat is taken; a player is refused at every seat while an
- * enemy rides), then units.c:5196-5216: a seat it cannot enter whose occupant is an AI actor ai_try_vehicle_eviction accepts is OCCUPIED. */
+/* units.c:2993 unit_can_enter_seat (filled: a unit holds the seat, or the port's driver / gunner slot of that seat is taken; a player is refused at every seat while an
+ * enemy rides), then units.c:5232-5252: a seat it cannot enter whose occupant is an AI actor ai_try_vehicle_eviction accepts is OCCUPIED. */
 int vehicle_seat_state(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_entrant_t *entrant) {
     const dcvh_seat_t *row = seat_row(defs, v, seat);
     if (!row || seat < 0 || seat >= VEHICLE_MAX_SEATS) return VEHICLE_SEAT_NONE;
@@ -1411,7 +1411,7 @@ int vehicle_find_seat(const vehicle_defs_t *defs, const vehicle_t *v, const vehi
     return vehicle_find_seat_for(defs, v, markers, centre, NULL, seat, distance);
 }
 
-/* units.c:5132 unit_find_nearby_seat.  The comparison keeps OpenCE's `||` (:5228: a closer seat replaces the best one even when its state is lower, so a nearer
+/* units.c:5168 unit_find_nearby_seat.  The comparison keeps OpenCE's `||` (:5228: a closer seat replaces the best one even when its state is lower, so a nearer
  * occupied seat wins over a farther free one; the 1.5 scale applies once the best so far is a driver seat). */
 int vehicle_find_seat_for(const vehicle_defs_t *defs, const vehicle_t *v, const vehicle_marker_t markers[], const float centre[3], const vehicle_entrant_t *entrant,
                           int *seat, float *distance) {
@@ -1482,7 +1482,7 @@ int vehicle_evict_request(vehicles_t *vs, int vi, int seat) {   /* ai/ai.c:896 a
     return 1;
 }
 
-int vehicle_ejects_riders(const vehicle_t *v) {   /* units/bipeds.c:4252-4256: rider_ejection && vehicle->object.up.k < 0 && _object_on_ground_bit */
+int vehicle_ejects_riders(const vehicle_t *v) {   /* units/bipeds.c:4245-4249: rider_ejection && vehicle->object.up.k < 0 && _object_on_ground_bit */
     return v && v->created && v->up[2] < 0.0f && v->ground_points > 0;
 }
 
@@ -1493,7 +1493,7 @@ void vehicle_exit_expire(vehicles_t *vs) {
         if (vs->exited[i].spawn && (int16_t)(uint16_t)((uint16_t)vs->tick - vs->exited[i].until) > 0) vs->exited[i].spawn = 0;
 }
 
-void vehicle_exit_note(vehicles_t *vs, unsigned spawn, int vi) {   /* units.c:3233-3234 */
+void vehicle_exit_note(vehicles_t *vs, unsigned spawn, int vi) {   /* units.c:3245-3246 */
     if (!vs || vi < 0 || vi >= VEHICLE_MAX || spawn >= 0xffffu || !vs->v[vi].created) return;
     const uint16_t now = (uint16_t)vs->tick;
     int row = -1;
@@ -1696,7 +1696,7 @@ int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int se
     cand[n++] = vframe_world(&f, shz_vec3_init(marker->pos[0], -reach, marker->pos[2]));     /* right */
     cand[n++] = vframe_world(&f, shz_vec3_init(marker->pos[0], marker->pos[1], marker->pos[2] + defs->types[v->type].bounding_radius));   /* above (may stand on the hull's footprint) */
     if (body->hull) {   /* VEHICLES B: a solid hull (the caller's fit refuses a spot inside it) wider than the seat's offset: beside the bounding sphere, left then right
-                         * (biped_fix_position's search around the vehicle it left, units/bipeds.c:1346-1368) */
+                         * (biped_fix_position's search around the vehicle it left, units/bipeds.c:1331-1353) */
         const float wide = defs->types[v->type].bounding_radius + body->radius + 0.1f;
         cand[n++] = vframe_world(&f, shz_vec3_init(marker->pos[0], wide, marker->pos[2]));
         cand[n++] = vframe_world(&f, shz_vec3_init(marker->pos[0], -wide, marker->pos[2]));
@@ -2881,17 +2881,17 @@ int vehicle_damage(vehicles_t *vs, const vehicle_defs_t *defs, int vi, float fra
     if (vi < 0 || vi >= VEHICLE_MAX || !vehicle_hittable(defs, &vs->v[vi]) || !(fraction > 0.0f)) return 0;
     vehicle_t *v = &vs->v[vi];
     const dcvh_type_t *t = &defs->types[v->type];
-    if (!(t->body_vitality > 0.0f)) return 0;            /* damage.c:1193-1197: a maximum of 0 is an inverse of 0, no body damage (a hull that only passes its rider fraction) */
+    if (!(t->body_vitality > 0.0f)) return 0;            /* damage.c:1202-1206: a maximum of 0 is an inverse of 0, no body damage (a hull that only passes its rider fraction) */
     if (!(v->flags & VEH_F_DAMAGED)) v->body = 1.0f;     /* a row that was not made by vehicle_create (a host table) starts whole */
-    v->body -= fraction;                                 /* damage.c:1253 body_vitality -= actual_damage */
+    v->body -= fraction;                                 /* damage.c:1269 body_vitality -= actual_damage */
     v->flags |= VEH_F_DAMAGED;
-    if (t->body_destroyed_threshold < 0.0f && v->body < t->body_destroyed_threshold) {   /* damage.c:1338 object_destroy: the object and its children go */
+    if (t->body_destroyed_threshold < 0.0f && v->body < t->body_destroyed_threshold) {   /* damage.c:1354 object_destroy: the object and its children go */
         for (int i = 0; i < 4; i++) if (vs->gone[i] < 0) { vs->gone[i] = (int16_t)v->placement; break; }
         vehicle_delete(vs, vi);
         return 1;
     }
     if (v->body >= 0.0f) return 0;
-    v->flags |= VEH_F_DEAD;                              /* damage.c:1346 body_vitality < 0 -> object_deplete_body: _object_dead_bit */
+    v->flags |= VEH_F_DEAD;                              /* damage.c:1362 body_vitality < 0 -> object_deplete_body: _object_dead_bit */
     for (int i = 0; i < 4; i++) if (vs->rider_kill[i] < 0) { vs->rider_kill[i] = (int16_t)vi; break; }   /* :577-595 every seated biped is killed (the level, next frame) */
     v->flags &= ~VEH_F_FLY_LIST;
     v->fly_mode = VEH_FLY_NONE;
@@ -3180,7 +3180,7 @@ static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const 
         }
         if (v->fly_pos >= 0) goal = v->fly_goal;
     }
-    if (!goal) {                                         /* actor_moving.c:2226: a flying driver with nowhere to go moves 3 wu ahead along its facing */
+    if (!goal) {                                         /* actor_moving.c:2214: a flying driver with nowhere to go moves 3 wu ahead along its facing */
         vput(ahead, shz_vec3_add(vget(v->com), shz_vec3_scale(vget(v->forward), VEHICLE_FIGHTER_AHEAD)));
         goal = ahead;
     }

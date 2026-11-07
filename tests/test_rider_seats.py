@@ -1,6 +1,6 @@
 """9c P2: the AI riders' seat clips and seat weapons (docs/archive/feature/VEHICLES.md "Riders' seats and weapons").
 
-* The bake (tools/assets/convert_anims.py bake_riders, the DCVS kind 1 extension rows) over the a30 marine and grunt graphs, against the OpenCE rules: units.c:8151
+* The bake (tools/assets/convert_anims.py bake_riders, the DCVS kind 1 extension rows) over the a30 marine and grunt graphs, against the OpenCE rules: units.c:8192
   unit_set_or_test_seat_and_weapon_label (a weapon class of the seat with the weapon's type label), :10051 the idle state's aiming screen (weapon class slot 25,
   aiming still) and :11539 its bounds. Needs HALO_XISO and assets_build/a30/tags.pak (skips without them).
 * The C reader (src/anim.c anim_rider_find) over the real baked blob, compiled on the host.

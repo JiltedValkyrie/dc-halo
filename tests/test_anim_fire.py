@@ -51,7 +51,7 @@ class BakeTests(unittest.TestCase):
         return ca.bake_fire(node, clips, fields, ca.usable_index(clips))
 
     def test_the_six_slots_are_the_six_overlay_actions(self):
-        """units.c:3555-3562: overlay_action 1..6 -> _unit_weapon_class_animation_diving_front .. turning_right = 4 5 6 7 2 3"""
+        """units.c:3593-3600: overlay_action 1..6 -> _unit_weapon_class_animation_diving_front .. turning_right = 4 5 6 7 2 3"""
         self.assertEqual(ca.OVERLAY_SLOTS, (4, 5, 6, 7, 2, 3))
         clips = [Clip(f"c{i}") for i in range(10)]
         node = graph(("stand", [[("ar", list(range(10)))]]))   # slot k holds clip k
@@ -72,7 +72,7 @@ class BakeTests(unittest.TestCase):
         clips = [Clip("a")]
         node = graph(("stand", [[("pr", [-1, -1, -1, -1, 0]), ("sr", []), ("ne", [None, 0])]]))
         rows = ca.read_fire(self.bake(node, clips)[0])["labels"]
-        self.assertEqual(rows["pr"], [0, -1, -1, -1, -1, -1])   # a block shorter than the slot is none (units.c:3563 anim_slot < count)
+        self.assertEqual(rows["pr"], [0, -1, -1, -1, -1, -1])   # a block shorter than the slot is none (units.c:3601 anim_slot < count)
         self.assertEqual(rows["sr"], [-1] * 6)
         self.assertEqual(rows["ne"], [-1] * 6)
 
@@ -80,7 +80,7 @@ class BakeTests(unittest.TestCase):
         clips = [Clip("stand clip"), Clip("crouch clip")]
         node = graph(("crouch", [[("ar", [-1, -1, -1, -1, 1])]]), ("STAND", [[("AR", [-1, -1, -1, -1, 0]), ("", [])]]))
         rows = ca.read_fire(self.bake(node, clips)[0])["labels"]
-        self.assertEqual(sorted(rows), ["", "ar"])               # units.c:8151 _stricmp on the seat label, the exporter stores lower case
+        self.assertEqual(sorted(rows), ["", "ar"])               # units.c:8192 _stricmp on the seat label, the exporter stores lower case
         self.assertEqual(rows["ar"][0], 0)                       # not the crouch seat's clip
         self.assertEqual(rows[""], [-1] * 6)
 
@@ -291,7 +291,7 @@ class RealTagTests(unittest.TestCase):
             self.assertEqual(fresh, self.pak[ca.FIRE_KEY | antr])
 
     def test_no_stand_seat_class_repeats_a_label(self):
-        """DCWC keeps the last of a class's repeated labels, units.c:8151 the first: retail data has none, so the two tables agree"""
+        """DCWC keeps the last of a class's repeated labels, units.c:8192 the first: retail data has none, so the two tables agree"""
         for antr in (MARINE, ELITE, GRUNT, CYBORG):
             node = self.by_index[antr].node
             for seat in node["units"]:

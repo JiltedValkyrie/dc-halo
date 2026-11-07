@@ -11,9 +11,9 @@
  * that). His colour (the 0.41 / 0.41 / 0.45 face colour) and his softer grey are kept (level.c WS_SHADE_MIN, ws_tint, ws_inside).
  *
  * OpenCE (source/), CONFIRMED:
- *   render/render_objects.c:642-655   the shadow pass draws the model at 0.3 x its level-of-detail pixels: a LOWER LOD, so the volumes come from the far mesh
+ *   render/render_objects.c:666-679   the shadow pass draws the model at 0.3 x its level-of-detail pixels: a LOWER LOD, so the volumes come from the far mesh
  *                                     (the Chief's is 153 triangles, docs/archive/campaign/CAMPAIGN_PRESENTATION.md), never the near tier.
- *   render/render_objects.c:819-892   the shadow is applied along the shadow vector down to a receiver; only the BSP receives. Volumes follow that vector
+ *   render/render_objects.c:847-920   the shadow is applied along the shadow vector down to a receiver; only the BSP receives. Volumes follow that vector
  *                                     (objlight L->shadow_dir) and stop past the floor plane the caster's shadow ray hit.
  * Dreamcast adaptation (the user's ruling: WORLD SERIES, 2026-10-22; the object self-shadow is the port's labelled departure, shadow_volume.h):
  *   - the far mesh must fit the caps below, and most characters' far LODs do not (Keyes 208 lit triangles, the Chief 162 against 160, the Halo 2 Chief 4253 vertices: measured

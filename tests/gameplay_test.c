@@ -144,11 +144,11 @@ static void multiplayer_teams(void) {
         CHECK(mp_seen.calls == 1 && mp_seen.victim == bot && mp_seen.attacker == -1 && mp_seen.amount > 0.0f, "hook: the player's hit on the bot");
         const float full = mp_seen.amount;
         game.actors[bot].health = 100.0f; game.actors[bot].shield = 0.0f;
-        mp.damage_scale = 0.5f;   /* variant health 2: game_engine_get_damage_multiplier 1 / 2 (game_engine.c:7694) */
+        mp.damage_scale = 0.5f;   /* variant health 2: game_engine_get_damage_multiplier 1 / 2 (game_engine.c:7907) */
         gameplay_hitscan(&game, eye, direction, 50, 20, &w);
         CHECK(mp_seen.calls == 2 && mp_seen.amount > 0.0f && mp_seen.amount < full * 0.5f + 0.001f && mp_seen.amount > full * 0.5f - 0.001f, "damage_scale: every hit x the match multiplier");
         mp.damage_scale = 1.0f;
-        mp.trait_scale = mp_trait_seen;   /* game_engine_get_damage_multiplier's traits (game_engine.c:7706-7715): the callback's product multiplies the hit; it is told victim and attacker */
+        mp.trait_scale = mp_trait_seen;   /* game_engine_get_damage_multiplier's traits (game_engine.c:7919-7928): the callback's product multiplies the hit; it is told victim and attacker */
         mp_trait_factor = 1.5f; mp_trait_args[0] = mp_trait_args[1] = -99;
         game.actors[bot].health = 100.0f; game.actors[bot].shield = 0.0f;
         gameplay_hitscan(&game, eye, direction, 50, 20, &w);
@@ -371,7 +371,7 @@ static void pickups_and_grenades(void) {
     gameplay_update_pickup_residency(&game, remote, 4.0f);
     CHECK(gameplay_collect(&game, remote, 5, &got, NULL) && got.amount == 5, "drop survives BSP unload");
 
-    /* players.c:4229: a grenade pickup adds one, per type, up to the matg maximum count (4) */
+    /* players.c:4330: a grenade pickup adds one, per type, up to the matg maximum count (4) */
     gameplay_clear_actors(&game);
     game.player.grenades = 3; game.player.plasma_grenades = 0;
     gameplay_spawn_pickup(&game, 300, 1, GP_PICKUP_GRENADE, 1, player);
@@ -464,7 +464,7 @@ static void weapons_on_ground(void) {
     slot = gameplay_spawn_pickup(&game, 0x30, 99, GP_PICKUP_WEAPON + 1, 180, player);
     CHECK(slot >= 0 && game.pickups[slot].loaded == GP_LOADED_FULL && game.pickups[slot].amount == 181, "placed weapon: reserve 180");
     memset(&room, 0, sizeof(room));
-    room.carried[1] = 1; room.ammo[1] = 100;   /* weapons.c:1080: a carried kind is drained, the pickup stays */
+    room.carried[1] = 1; room.ammo[1] = 100;   /* weapons.c:1092: a carried kind is drained, the pickup stays */
     CHECK(gameplay_collect_inventory(&game, player, &room, &got, NULL) && got.kind == GP_PICKUP_AMMO + 1 && got.amount == 100 &&
           game.pickups[slot].occupied && game.pickups[slot].amount == 81, "a carried kind gives ammo up to the room");
     room.ammo[1] = 1000;
@@ -583,7 +583,7 @@ static void grenade_given_back(void) {
     CHECK(game.player.grenades == 1 && returned_events == 0, "a grenade that lands is not given back (%d, %d)", game.player.grenades, returned_events);
 }
 
-/* OpenCE collisions.c:582-640 media test, projectiles.c projectile_collision: a projectile crossing the water plane gets a media hit with the water material
+/* OpenCE collisions.c:583-641 media test, projectiles.c projectile_collision: a projectile crossing the water plane gets a media hit with the water material
  * (28): its response row decides (the frag grenade overpenetrates by default and bounces by chance), the effect and the splash sound go out as events. */
 static float water_z;
 static int water_events, water_sounds, water_mine, water_which = -1, water_def = -1;
@@ -628,7 +628,7 @@ static void projectile_water(void) {
     gameplay_set_media(NULL);
 }
 
-static void grenade_power(void) {   /* units.c:11903-11916: a grenade thrown early (the throw left before its key frame) flies at power x the throw speed + (1 - power) x 0.6..1.4 wu/s */
+static void grenade_power(void) {   /* units.c:11950-11963: a grenade thrown early (the throw left before its key frame) flies at power x the throw speed + (1 - power) x 0.6..1.4 wu/s */
     bind_weapon_tables();
     gameplay_init(&game, 1, 3);
     game.player.grenades = 2; game.player.plasma_grenades = 0;
@@ -804,7 +804,7 @@ static void impact_sounds(void) {
 }
 
 /* GP_EVENT_BODY_IMPACT from collide() (a projectile, not a ray): a plasma bolt into a grunt sends its impact once, with the bolt's definition, the grunt's
- * material (11), the travel direction along the shot and a normal that faces the shooter (gameplay.c collide -> emit_body_impact; projectiles.c:1731-1763). */
+ * material (11), the travel direction along the shot and a normal that faces the shooter (gameplay.c collide -> emit_body_impact; projectiles.c:1751-1783). */
 static void body_impact_projectile(void) {
     bind_weapon_tables();
     pfixture_t f = { 0 };
@@ -824,7 +824,7 @@ static void body_impact_projectile(void) {
     float n[3];
     gameplay_impact_normal(p_body_id, n);
     CHECK(n[0] < -0.5f, "the normal faces the shooter (%f)", n[0]);
-    /* a frag grenade into the grunt sends the same event: no grenade exception (projectiles.c:1731-1763 runs for every projectile) */
+    /* a frag grenade into the grunt sends the same event: no grenade exception (projectiles.c:1751-1783 runs for every projectile) */
     gameplay_init(&game, 1, 32);
     game.player.grenades = 2;
     a = gameplay_spawn(&game, 43, 1, 1, GP_GRUNT, GP_COVENANT, enemy, 0);
@@ -851,7 +851,7 @@ static void hitscan_defs(void) {
     p_body_count = 0;
     int hit = gameplay_hitscan_def(&game, def_of(WPN_PISTOL, 0), muzzle, direction, -1, &w, &shot);
     CHECK(hit == a && shot.bodies == 1 && game.actors[a].health == 975.0f && game.actors[b].health == 1000.0f, "a pistol round stops at the first grunt");
-    {   /* the blood: GP_EVENT_BODY_IMPACT with the pistol round, the grunt material (11), default effect, the travel direction (projectiles.c:1578-1613) */
+    {   /* the blood: GP_EVENT_BODY_IMPACT with the pistol round, the grunt material (11), default effect, the travel direction (projectiles.c:1581-1616) */
         CHECK(p_body_count == 1 && (p_body_id & 8191u) == def_of(WPN_PISTOL, 0) && !(p_body_id >> 13 & 1u) && (p_body_id >> 14 & 63u) == 11u && p_body_dir[0] > 0.99f,
               "a body hit sends its impact effect (%d events, id 0x%x)", p_body_count, (unsigned)p_body_id);
         {   /* the encoded normal decodes to the hit's own normal (the real encoder, emit_body_impact -> gameplay_impact_normal) */
@@ -981,7 +981,7 @@ static void projectiles_c40(void) {
     pticks(60, &ow);
     CHECK(p_explosions >= 1 && fabsf(p_cutoff - 1.0f) < 1e-4f, "the super combine explosion has the needle's 1.0 wu radius (%d, %f)", p_explosions, p_cutoff);
     CHECK(p_blast_dir[2] < -0.99f, "stuck in a unit: no struck surface, the probe points down (%f)", p_blast_dir[2]);
-    {   /* weapons.bin v6: the super detonation effect's sound replaces the detonation's (projectiles.c:1410 effect_definition_index) */
+    {   /* weapons.bin v6: the super detonation effect's sound replaces the detonation's (projectiles.c:1413 effect_definition_index) */
         const wpn_projectile_def_t *nd = weapon_projectile(needle);
         uint32_t super = wpn_projectile_super_sound(nd);
         CHECK(super != WPN_NONE && p_heard(super), "the needles' super detonation sound plays (%u)", (unsigned)super);
@@ -1057,7 +1057,7 @@ static void death_context(void) {
         CHECK(game.actors[s].state == GP_DEAD && game.actors[s].death_part == bands[i].part && game.actors[s].death_kind == GP_HIT_BULLET,
               "hit height %.2f -> part %u (got %u)", bands[i].z, bands[i].part, game.actors[s].death_part);
     }
-    /* the side of the same +x shot for four facings (units.c:6593: signed angle of the direction to the forward) */
+    /* the side of the same +x shot for four facings (units.c:6629: signed angle of the direction to the forward) */
     static const struct { float yaw; unsigned side; } sides[] = { {0.0f, GP_SIDE_BACK}, {3.14159265f, GP_SIDE_FRONT}, {1.5707963f, GP_SIDE_LEFT}, {-1.5707963f, GP_SIDE_RIGHT} };
     for (unsigned i = 0; i < 4; i++) {
         s = death_actor(GP_MARINE, &f);
@@ -1080,7 +1080,7 @@ static void damage_sides_and_drop_delay(void) {
     }
     float zero[3] = {0, 0, 1};
     CHECK(gameplay_damage_side(zero, 1.0f) == GP_SIDE_BACK && gameplay_damage_side(NULL, 0.0f) == GP_SIDE_BACK,
-          "no 2D direction: the angle stays 0, BACK (units.c:7115)");
+          "no 2D direction: the angle stays 0, BACK (units.c:7151)");
     /* weapon_drop_delay_ticks: [n/4, n/2 + n/4), at least 1, 0 when instantaneous */
     gameplay_init(&game, 1, 5);
     int lo = 1000, hi = 0;
@@ -1103,7 +1103,7 @@ static void null_wrapper_and_scripted_kill(void) {
     CHECK(a->death_kind == GP_HIT_SCRIPTED && f.kind_at_death == GP_HIT_SCRIPTED, "a context-free kill is GP_HIT_SCRIPTED");
     CHECK(near3(a->death_dir, 0, 0, 0, 1e-6f) && a->death_part == GP_PART_GUT && a->death_source == GP_TARGET_NONE && a->death_flags == 0,
           "no direction, gut, no source");
-    CHECK(a->death_side == GP_SIDE_BACK, "damage without a direction is BACK in OpenCE (angle 0, units.c:7115)");
+    CHECK(a->death_side == GP_SIDE_BACK, "damage without a direction is BACK in OpenCE (angle 0, units.c:7151)");
     CHECK(a->death_hard == 1, "the accumulated damage (clamped 1.0) is over the 0.7 hard death threshold");
     /* the wrapper is exactly the NULL-context call */
     static gameplay_t one, two;   /* gameplay_copy: the record pool is a pointer */
@@ -1181,7 +1181,7 @@ static void ping_classification(void) {
     s = death_actor(GP_MARINE, &f); gameplay_set_actor_thresholds(&game, s, 0.1f, 0.5f, 0.0f, 9, 0);
     shoot(s, 500, 0, &w);
     CHECK(game.actors[s].state == GP_DEAD && game.actors[s].death_hard == 0, "hard_death_threshold 0: never a hard kill");
-    /* units.c:6582 force_hard_ping applies after the killed branch: a lethal hit that depletes the shield (UNIT_DAMAGE_AFTERMATH_ANIMATION_FLAGS_MASK
+    /* units.c:6618 force_hard_ping applies after the killed branch: a lethal hit that depletes the shield (UNIT_DAMAGE_AFTERMATH_ANIMATION_FLAGS_MASK
      * :771) or carries GP_HITF_FORCE_HARD is a hard kill whatever the hard death threshold */
     s = death_actor(GP_ELITE, &f); gameplay_set_actor_thresholds(&game, s, 0.1f, 0.5f, 0.0f, 9, 0);
     shoot(s, 500, 0, &w);   /* shield 70 depleted by the hit that kills */
@@ -1288,7 +1288,7 @@ static void dying_duration(void) {
     CHECK(!gameplay_danger_near_player(&game) && !gameplay_actor_dying(&game.actors[0]), "nothing dying yet");
     gameplay_damage_actor(&game, 0, 10000, &w);
     gameplay_damage_actor(&game, 1, 10000, &w);    /* slot 1 keeps the default */
-    CHECK(gameplay_actor_dying(&game.actors[0]) && gameplay_danger_near_player(&game), "a dying unit is danger (units.c:2322)");
+    CHECK(gameplay_actor_dying(&game.actors[0]) && gameplay_danger_near_player(&game), "a dying unit is danger (units.c:2331)");
     ticks(25, &w);
     CHECK(gameplay_spawn(&game, 500, 1, 1, GP_MARINE, GP_HUMAN, extra, 0) == GP_SPAWN_FULL, "0.83 s: both bodies still hold their slots");
     ticks(10, &w);    /* 1.17 s: slot 1 (1 s) is done, slot 0 (2 s) is not */
@@ -1732,7 +1732,7 @@ static void player_hit_table(void) {
     }
     /* Normal is not Legendary: the same elite bolt hurts 1.8 times as much on Legendary */
     CHECK(wpn_difficulty(WPN_DIFF_ENEMY_DAMAGE, 3) / wpn_difficulty(WPN_DIFF_ENEMY_DAMAGE, 1) == 1.8f, "Legendary / Normal = 1.8");
-    /* falling and scripted damage: not scaled by the enemy-damage row nor by the friend vitality row (damage.c:836, :1186) */
+    /* falling and scripted damage: not scaled by the enemy-damage row nor by the friend vitality row (damage.c:842, :1186) */
     float first_health = 0, first_shield = 0;
     for (int d = 0; d < 4; d++) {
         gameplay_init(&game, (unsigned)d, 5);
@@ -1755,7 +1755,7 @@ static void ally_and_friendly_hits(void) {
     const wpn_projectile_def_t *ar = weapon_projectile(def_of(WPN_RIFLE, 0));
     float shield_loss[4], body_loss[4], player_loss_[4], grunt_loss[4];
     for (int d = 0; d < 4; d++) {
-        /* an elite's AR-style bullet on a marine: scaled by the enemy-damage row like a shot at the player (damage.c:1510 tests the attacker) */
+        /* an elite's AR-style bullet on a marine: scaled by the enemy-damage row like a shot at the player (damage.c:1526 tests the attacker) */
         gameplay_init(&game, (unsigned)d, 7);
         float mpos[3] = {3, 0, 0}, epos[3] = {8, 0, 0};
         int m = spawn_variant(marine, 1, GP_HUMAN, mpos, 0);
@@ -1773,7 +1773,7 @@ static void ally_and_friendly_hits(void) {
         s0 = game.actors[m].shield;
         gameplay_hitscan_def(&game, def_of(WPN_RIFLE, 0), eye_, fwd, -1, &pw, NULL);
         player_loss_[d] = s0 - game.actors[m].shield;
-        /* a grunt hit by an elite (friendly fire): the enemy-damage row is multiplied in and divided out again (damage.c:1203-1209) */
+        /* a grunt hit by an elite (friendly fire): the enemy-damage row is multiplied in and divided out again (damage.c:1212-1218) */
         gameplay_init(&game, (unsigned)d, 9);
         game.friendly_fire = 1;
         float gpos[3] = {3, 0, 0};
@@ -1806,7 +1806,7 @@ static void ally_and_friendly_hits(void) {
     CHECK(body_loss[1] > 0.0f && NEAR(body_loss[1], leak_expect, 1e-3f), "a marine's body takes the leak: %f vs %f", body_loss[1], leak_expect);
 }
 
-/* ---- headshots (damage.c:1229-1252) ---- */
+/* ---- headshots (damage.c:1238-1268) ---- */
 static int head_kill(unsigned weapon_kind, int variant, float z_fraction, float yaw, int *flagged, float *health) {
     pfixture_t pf = {0};
     gameplay_world_t pw = pworld(&pf);
@@ -1900,7 +1900,7 @@ static void headshots_c40(void) {
     } else puts("SKIP sniper head test: no sniper rifle in this weapons.bin");
 }
 
-/* ---- shield stun and recharge (damage.c:1003, :2080-2126), per difficulty ---- */
+/* ---- shield stun and recharge (damage.c:1009, :2080-2126), per difficulty ---- */
 static void recharge_rules(void) {
     const wpn_body_t *cyborg = wpn_player_body();
     for (int d = 0; d < 4; d++) {
@@ -1911,7 +1911,7 @@ static void recharge_rules(void) {
         CHECK(game.player.shield == 0.0f && game.player.shield_stun == 180, "stun 6 s = 180 ticks (%u)", game.player.shield_stun);
         ticks(179, NULL);
         CHECK(game.player.shield == 0.0f, "no recharge during the stun at %d", d);
-        /* a hit on the empty shield restarts the delay (damage.c:1003 shield_vitality == 0) */
+        /* a hit on the empty shield restarts the delay (damage.c:1009 shield_vitality == 0) */
         gameplay_damage_player(&game, 1.0f, NULL);
         CHECK(game.player.shield_stun == 180, "restarted by a hit while the shield is 0 (%u)", game.player.shield_stun);
         ticks(180, NULL);
@@ -2001,7 +2001,7 @@ static void fire_machine(void) {
     CHECK(n >= 3 && pulls[2] - pulls[1] == 7, "rate 4.4: rint(6.82) = a pull every 7 ticks (%d)", n >= 3 ? pulls[2] - pulls[1] : -1);
     p.rate_of_fire = 5.0f;
     in.rows.rate_of_fire = 1.0f;
-    /* the weapon's own limit (items/weapons.c:1935-1981 can_fire_again, actor_combat.c:2382-2402): the AI pulls every 6 ticks and re-arms whether the weapon fired
+    /* the weapon's own limit (items/weapons.c:1947-1993 can_fire_again, actor_combat.c:2382-2402): the AI pulls every 6 ticks and re-arms whether the weapon fired
      * or not; a weapon of 30 / 9 shots a second takes a pull 9 ticks after its shot at the earliest, so the pull at 6 is lost and the next shot is at 12 (was 9) */
     in.rof_initial = in.rof_final = 30.0f / 9.0f; in.rof_accel = in.rof_decel = 255;
     memset(&f, 0, sizeof(f)); n = 0;
@@ -2061,7 +2061,7 @@ static void fire_machine(void) {
     for (int t = 0; t < 40; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
     CHECK(n >= 5 && pulls[2] - pulls[1] == 2 && pulls[3] - pulls[2] == 2, "rate 0, no weapon limit: every 2 ticks (the floor)");
     p.rate_of_fire = 5.0f;
-    /* a charging trigger (the Hunter's fuel rod, items/weapons.c:2863-3010, 3283, 3425; ai_fire.h header): rate 0 would pull every tick and the trigger rate
+    /* a charging trigger (the Hunter's fuel rod, items/weapons.c:2920-3067, 3283, 3425; ai_fire.h header): rate 0 would pull every tick and the trigger rate
      * 10 / s every 3, but the weapon charges 37 ticks and then shoots once per cycle of charge + 1 + interval = 41 ticks while the trigger stays down; the first
      * press shoots nothing. A burst of 60 ticks holds it for one shot. Bounded by the weapon cycle, not by the rate. */
     p.rate_of_fire = 0.0f;
@@ -2243,7 +2243,7 @@ static void hit_rates(void) {
     CHECK(lm.hits / lm.shots > 0.9 && em.hits / em.shots < nm.hits / nm.shots && nm.hits / nm.shots < 0.75, "hit rate climbs with the difficulty");
     CHECK(lm.damage > nm.damage * 2.5 && nm.damage > em.damage * 3.5, "damage per second: Legendary > 2.5 x Normal > 8.75 x Easy (%.1f %.1f %.1f)", lm.damage, nm.damage, em.damage);
     /* the digest's complaint: Normal must not hurt like Legendary. The elite minor's bolt costs the shield 13 on Normal and 23.4 on Legendary, hits .62 / .94.
-     * Its shot rate is the same on both (2026-11-05, ai_fire.h aif_weapon, items/weapons.c:1935-1981 + actor_combat.c:2382-2402): Legendary's faster AI pull
+     * Its shot rate is the same on both (2026-11-05, ai_fire.h aif_weapon, items/weapons.c:1947-1993 + actor_combat.c:2382-2402): Legendary's faster AI pull
      * (every 3 ticks) meets the plasma rifle's 30 / 7 = 4.3 tick gate, so every other pull is lost, a shot every 6 ticks as on Normal (the old max() model fired
      * Legendary twice as often). The dps ratio is the product: 13 / 23.4 x .62 / .94 = .37 */
     CHECK(nm.damage / lm.damage > 0.28 && nm.damage / lm.damage < 0.45, "Normal != Legendary: dps ratio %.2f (about .37)", nm.damage / lm.damage);
@@ -2406,7 +2406,7 @@ static void combat_a10(void) {
     fight_determinism();
 }
 
-/* ---- AI melee (hunters, energy sword elites; ai/actions.c:2255, ai/action_charge.c:519, units/units.c:8840), against the b30 weapons.bin ---- */
+/* ---- AI melee (hunters, energy sword elites; ai/actions.c:2255, ai/action_charge.c:519, units/units.c:8881), against the b30 weapons.bin ---- */
 enum { B30_ELITE_RIFLE = 2526, B30_HUNTER = 2532, B30_SWORD = 2827 };
 static float player_loss(void) {   /* absolute tag damage the cyborg (75 shield, 75 body) has taken */
     return (100.0f - game.player.shield) * 0.75f + (100.0f - game.player.health) * 0.75f;
@@ -2596,7 +2596,7 @@ static void seated(void) {
     float health = game.actors[grunt].health, shield = game.actors[grunt].shield;
     gameplay_damage_actor(&game, grunt, 5, &w);
     CHECK(game.actors[grunt].health < health || game.actors[grunt].shield < shield, "damage still applies to a rider");
-    /* units.c:6710-6721 (OpenCE): a rider takes no hard ping (no clip, no state change); a soft ping still plays (units.c:6676) */
+    /* units.c:6746-6757 (OpenCE): a rider takes no hard ping (no clip, no state change); a soft ping still plays (units.c:6712) */
     dfixture_t df;
     gameplay_init(&game, 1, 3);
     grunt = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, start, 0);
@@ -2699,7 +2699,7 @@ static void seated_gunner(void) {
     gameplay_set_gunner_ops(NULL);
 }
 
-/* 9c P2: units.c:7543 unit_clip_to_aiming_bounds over the seat frame (gameplay_seat_clip_aim), no assets */
+/* 9c P2: units.c:7579 unit_clip_to_aiming_bounds over the seat frame (gameplay_seat_clip_aim), no assets */
 static void seat_aim_clip(void) {
     gameplay_seat_fire_t s;
     memset(&s, 0, sizeof(s));
@@ -2723,7 +2723,7 @@ static void seat_aim_clip(void) {
 }
 
 /* 9c P2: a seated unit that guns nothing fires its own weapon through the normal actor fire path when the level's passenger rule allows it (ai/actors.c:984 actor_get_weapon,
- * units.c:2390 unit_can_use_weapon), from the muzzle the level gives (the seat pose's hand), clipped to the seat's aiming screen. */
+ * units.c:2399 unit_can_use_weapon), from the muzzle the level gives (the seat pose's hand), clipped to the seat's aiming screen. */
 static int ps_allow = 1, ps_slot = -1;
 static float ps_forward[3] = { -1.0f, 0.0f, 0.0f };
 static uint8_t ps_aim;
@@ -2786,7 +2786,7 @@ static void seated_passenger(void) {
     gameplay_set_gunner_ops(NULL);
 }
 
-/* ---- the player's melee fan (units.c:8996): gameplay_melee ---- */
+/* ---- the player's melee fan (units.c:9037): gameplay_melee ---- */
 typedef struct { float fraction; unsigned material; int device; } mworld_t;
 static float m_trace_m(void *user, const float from[3], const float to[3], float radius, unsigned *material, int *device) {
     const mworld_t *m = user;
@@ -2810,8 +2810,8 @@ static float melee_loss(unsigned kind, unsigned faction, const float at[3], floa
     if (actor_out) *actor_out = r.actor == s ? s : r.actor;
     return before - game.actors[s].health;
 }
-/* F-PARITY-EVADE: the dive. OpenCE actions.c:3495 actor_action_try_to_dive starts the unit's animation impulse, the clip's frame info then moves and turns it (bipeds.c:3643-3774:
- * turn by dyaw first, then dx forward / dy left in the new frame; units.c:10385 the last frame's info is never applied). The clip's length and frame info are the level's (ops). */
+/* F-PARITY-EVADE: the dive. OpenCE actions.c:3495 actor_action_try_to_dive starts the unit's animation impulse, the clip's frame info then moves and turns it (bipeds.c:3633-3764:
+ * turn by dyaw first, then dx forward / dy left in the new frame; units.c:10432 the last frame's info is never applied). The clip's length and frame info are the level's (ops). */
 typedef struct { int shots, dives, seen[64], nseen; unsigned kind; uint32_t id; float to[3], at[3]; } dive_fixture_t;
 static unsigned dive_ticks_fn(void *user, int actor, unsigned kind) { (void)user; (void)actor; return kind == GP_DIVE_LEFT ? 12u : kind == GP_DIVE_FRONT ? 40u : 0u; }
 static int dive_motion_fn(void *user, int actor, unsigned kind, unsigned frame, float out[3]) {
@@ -2914,7 +2914,7 @@ static void melee_fan(void) {
     CHECK(actor >= 0 && standing > 0.0f, "a standing blow strikes the hunter in reach (loss %f)", standing);
     float running = melee_loss(GP_HUNTER, GP_COVENANT, near_hunter, 1.0f, &m, NULL, &actor);
     float airborne = melee_loss(GP_HUNTER, GP_COVENANT, near_hunter, 1.5f, &m, NULL, &actor);
-    CHECK(standing / running > 0.6f && standing / running < 0.85f, "damage.c:1471 scale 0 is the lower bound 40, scale 1 is 50..60 (%f vs %f)", standing, running);
+    CHECK(standing / running > 0.6f && standing / running < 0.85f, "damage.c:1487 scale 0 is the lower bound 40, scale 1 is 50..60 (%f vs %f)", standing, running);
     CHECK(airborne > running + 3.0f, "the airborne scale 1.5 hits harder than a run (%f vs %f)", airborne, running);
     float miss = melee_loss(GP_HUNTER, GP_COVENANT, far_hunter, 1.0f, &m, NULL, &actor);
     CHECK(actor == -1 && miss == 0.0f, "an actor past 0.8 wu is not struck");
@@ -2936,7 +2936,7 @@ static void melee_fan(void) {
     w.user = &open;
     r = gameplay_melee(&game, eye, direction, &m, 1.0f, &w);
     CHECK(r.actor == -1 && r.device == -1 && !r.hit && r.material == 0xFFFFu, "open air strikes nothing");
-    /* the nearest of two actors, a biped over a farther one (units.c:9099-9110) */
+    /* the nearest of two actors, a biped over a farther one (units.c:9143-9154) */
     gameplay_init(&game, 1, 31);
     int far_s = gameplay_spawn(&game, 1, 1, 1, GP_HUNTER, GP_COVENANT, (const float[3]){0.7f, 0, 0}, 0);
     int near_s = gameplay_spawn(&game, 2, 1, 1, GP_HUNTER, GP_COVENANT, (const float[3]){0.45f, 0, 0}, 0);
@@ -2950,7 +2950,7 @@ static void melee_fan(void) {
 /* ---- PERF_PLAN phases 6 and 7: the PVS gate, the sheet-free sight ray, the friend-pill line of fire, the catch-up cap, dormancy ---- */
 static int pvs_deny, pvs_activated, sight_calls;
 static float sight_cb(void *user, const float a[3], const float b[3]) { (void)user; (void)a; (void)b; sight_calls++; return 1.0f; }
-static int pvs_cb(void *user, int a, int b) { (void)user; (void)b; return !pvs_deny || (a == -2 && pvs_activated); }   /* -2: the players' combined PVS (dormancy), which a script-activated object's cluster joins (players.c:1789-1839); -1 (sight) never does */
+static int pvs_cb(void *user, int a, int b) { (void)user; (void)b; return !pvs_deny || (a == -2 && pvs_activated); }   /* -2: the players' combined PVS (dormancy), which a script-activated object's cluster joins (players.c:1797-1847); -1 (sight) never does */
 static gameplay_world_t pvs_world(fixture_t *f) {
     gameplay_world_t w = { world_trace, world_move, event, f, NULL, NULL, sight_cb, pvs_cb };
     return w;
@@ -3363,8 +3363,8 @@ static void flood_c40(void) {
     fixture_t o = {0}; gameplay_world_t ow = world(&o);
     ticks(300, &ow);
     CHECK(game.actors[inf].pos[0] < 12.0f && game.actors[inf].pos[0] > 0.0f, "the infection form runs at the player (x %f)", game.actors[inf].pos[0]);
-    /* the carrier charges inside 4.5 wu and swings (melee_attack_is_fatal, units.c:4395 sets the unit's state to dying at the strike, so the key frame reaches no
-     * unit_cause_melee_damage, units.c:10325): it hurts no one until its swing ends, then it is destroyed (units.c:10374 unit_destroy): the body destroyed effect's
+    /* the carrier charges inside 4.5 wu and swings (melee_attack_is_fatal, units.c:4433 sets the unit's state to dying at the strike, so the key frame reaches no
+     * unit_cause_melee_damage, units.c:10372): it hurts no one until its swing ends, then it is destroyed (units.c:10421 unit_destroy): the body destroyed effect's
      * area damage (jpt charactersloodcarrierdoy destroyed, 40 / 70..85 inside 1 wu) and the burst of infection forms */
     gameplay_init(&game, 1, 57);
     int c = spawn_tag(1, GP_CARRIER, GP_FLOOD, C40_CARRIER, (const float[3]){ 3.0f, 0, 0 }, 3.14159f);
@@ -3425,7 +3425,7 @@ static void flood_c40(void) {
     }
 }
 
-/* ---- the melee attack permutation (model_animations.c:692 animation_choose_random_permutation_internal, units.c:10753), the charge rule and the pops ---- */
+/* ---- the melee attack permutation (model_animations.c:692 animation_choose_random_permutation_internal, units.c:10800), the charge rule and the pops ---- */
 static void charge_rule(void) {
     gameplay_init(&game, 1, 61);
     static const struct { unsigned kind, faction; int unarmed, attacking, defending; } t[] = {
@@ -3512,7 +3512,7 @@ static void flood_permutation(void) {
     CHECK(one_strike(5, GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, 1.0f, &s) && s.perm == 0 && s.swing_ticks == 50 && s.blow_age == 16, "the human form has one clip (%u, %d, %d)", s.perm, s.swing_ticks, s.blow_age);
 }
 
-/* a dead carrier / infection form pops at the end of its death clip, once (units.c:10374 unit_destroy), and the burst forms are thrown by gameplay_burst_form */
+/* a dead carrier / infection form pops at the end of its death clip, once (units.c:10421 unit_destroy), and the burst forms are thrown by gameplay_burst_form */
 static int dead_actor(int slot) { return game.actors[slot].state == GP_DEAD; }
 static void flood_pops(void) {
     int idx = gameplay_variant_index(C40_CARRIER);
@@ -3536,7 +3536,7 @@ static void flood_pops(void) {
         CHECK(popped_at >= 14 && popped_at <= 16, "seed %u: it pops when the 0.5 s clip has run (tick %d)", seed, popped_at);
         float loss = flood_loss();
         CHECK(loss >= 68.0f && loss <= 87.0f, "seed %u: 70..85 to the player (%f)", seed, loss);
-        CHECK(game.actors[mate].health < mate_health || dead_actor(mate), "seed %u: its team is hurt too (jpt flags 32 spare no friend, damage.c:2513)", seed);
+        CHECK(game.actors[mate].health < mate_health || dead_actor(mate), "seed %u: its team is hurt too (jpt flags 32 spare no friend, damage.c:2529)", seed);
         CHECK(f.bursts == 1 && game.actors[c].pop_done && f.burst_id == 1, "seed %u: one burst event", seed);
         int n = (int)f.burst_count;
         CHECK(n >= GP_BURST_FORMS_MIN && n <= GP_BURST_FORMS_MAX && (float)n == f.burst_count, "seed %u: 3 to 6 forms (%f)", seed, f.burst_count);
@@ -3601,7 +3601,7 @@ static void flood_pops(void) {
 
 /* ---- lane A, 2026-10-20 ---------------------------------------------------------------------------------------------------------------------------------------------
  * 1. the Flood body stops where the pills touch (gameplay.c contact_goal): it used to walk onto the player (closest 0.02 .. 0.05 wu);
- * 2. a hard ping ends a melee swing only when the ping has a clip (units.c:6797 unit_ping_animation, :7965 unit_animation_state_interruptable), and never the carrier's;
+ * 2. a hard ping ends a melee swing only when the ping has a clip (units.c:6833 unit_ping_animation, :7965 unit_animation_state_interruptable), and never the carrier's;
  * 3. the sentinel's shot volume (body_volume) and its death explosion (jpt! characters\sentinel\explosion).
  * ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ */
 static float flat_dist(const float a[3], const float b[3]) { return sqrtf((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])); }
@@ -3761,7 +3761,7 @@ static void ping_vs_swing(void) {
         sp_run_t b1 = sp_go(GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, near_by, 1, SP_CLIP, 1, 58), b2 = sp_go(GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, near_by, 2, SP_CLIP, 1, 58);
         sp_same_story("clip", &b1, &b2, 58);
     }
-    /* the carrier's swing is its dying state (units.c:4393-4398): a hard ping, clip or not, is not accepted, and it pops at the end of its 40 frames */
+    /* the carrier's swing is its dying state (units.c:4431-4436): a hard ping, clip or not, is not accepted, and it pops at the end of its 40 frames */
     for (int frame = 1; frame <= 2; frame++) {
         sp_run_t c = sp_go(GP_CARRIER, GP_FLOOD, C40_CARRIER, near_by, frame, SP_CLIP, 1, 80);
         CHECK(c.pings == 0 && c.hard_frames == 0 && c.hard_age == 255, "carrier, %d tick frames: the hard ping is refused (%d, %d)", frame, c.pings, c.hard_frames);
@@ -3785,7 +3785,7 @@ static void hunter_ping_swing(void) {
         /* with a clip: the swing ends in the tick of the ping and nothing lands while the 20 tick ping runs */
         sp_run_t clip = sp_go(GP_HUNTER, GP_COVENANT, B30_HUNTER, near_by, frame, SP_CLIP, 1, 20);
         CHECK(clip.pings == 1 && clip.swing_ticks == 0 && clip.loss == 0.0f && clip.melees == 1, "hunter, clip, %d tick frames: the swing ends and there is no blow (%d, %d, %f)", frame, clip.pings, clip.swing_ticks, clip.loss);
-        /* its charge goes on, but unit_melee_attack_begin refuses a unit in the hard ping state (units.c:4347): the next swing is the tick after the ping was freed (tick 22) */
+        /* its charge goes on, but unit_melee_attack_begin refuses a unit in the hard ping state (units.c:4385): the next swing is the tick after the ping was freed (tick 22) */
         sp_run_t again = sp_go(GP_HUNTER, GP_COVENANT, B30_HUNTER, near_by, frame, SP_CLIP, 1, 30);
         CHECK(again.melees == 2 && again.t2 == again.t1 + 21, "and the next strike waits for the ping to end: swings at %u and %u", again.t1, again.t2);
     }
@@ -3822,7 +3822,7 @@ static void sentinel_volume(void) {
 static float raw_loss(void) { return shield_raw() + body_raw(); }   /* absolute tag damage the player took, whatever the pools */
 static void sentinel_pop_test(void) {
     /* unit flag bit 1: destroyed after dying. jpt characters\sentinel\explosion: 0.3 / 1.0 wu, lower 30, upper 60..60: (1 - s) 30 + 60 s with s 1 inside 0.3 falling to 0 at 1.0
-     * (damage.c:1471). The Normal enemy damage row scales all of them alike, so the rows are tested as ratios of the first. */
+     * (damage.c:1487). The Normal enemy damage row scales all of them alike, so the rows are tested as ratios of the first. */
     static const struct { float x, ratio; } rows[] = { { 0.2f, 1.0f }, { 0.65f, 0.75f }, { 0.95f, 0.535f }, { 1.5f, 0.0f } };
     float full = 0.0f;
     for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
@@ -3842,7 +3842,7 @@ static void sentinel_pop_test(void) {
         ticks(60, &w);
         CHECK(raw_loss() == loss, "x %.2f: once", rows[i].x);
     }
-    /* nobody is spared (jpt flags 32, damage.c:2507-2517 tests only the owner / friends bits): the other sentinel and an allied player are hurt */
+    /* nobody is spared (jpt flags 32, damage.c:2523-2533 tests only the owner / friends bits): the other sentinel and an allied player are hurt */
     gameplay_init(&game, 1, 82);
     int s = gameplay_spawn(&game, 1, 1, 1, GP_SENTINEL_K, GP_SENTINEL, (const float[3]){ 0.2f, 0, 0.275f }, 0);
     int mate = gameplay_spawn(&game, 2, 1, 1, GP_SENTINEL_K, GP_SENTINEL, (const float[3]){ 0.4f, 0.2f, 0.275f }, 0);
@@ -3893,7 +3893,7 @@ static void body_test_cap(void) {
 }
 
 /* ---- J2a, the Jackal's defensive crouch (docs/archive/feature/ENEMY_BEHAVIOUR.md "J2a"; actor_perception.c:3581-3680, :1625-1690, :3956-3988, action_fight.c:107-193,
- * actor_moving.c:3173-3182, :3431-3451, actor_looking.c:1868-1919, actor_stimulus.c:1099-1124), against the b30 weapons.bin v7 defense rows ---- */
+ * actor_moving.c:3161-3170, :3431-3451, actor_looking.c:1868-1919, actor_stimulus.c:1099-1124), against the b30 weapons.bin v7 defense rows ---- */
 #ifndef JACKAL_CROUCH
 #define JACKAL_CROUCH 1
 #endif
@@ -4138,10 +4138,10 @@ static void body_impact_normal(void) {
     }
 }
 
-/* OpenCE projectile_handle_parent_destroyed (items/projectiles.c:432-446), reached from object_destroy's notify of the children (objects/damage.c:604-646):
+/* OpenCE projectile_handle_parent_destroyed (items/projectiles.c:435-449), reached from object_destroy's notify of the children (objects/damage.c:610-652):
  * a needle stuck to a DESTROYED unit (the carrier, a destroyed-after-dying kind) is detached and goes off on the next ticks, alone: no super combine (seven
  * needles would make one) and no attached damage. A needle stuck to a DEAD unit (the hunter) stays on the body: object_deplete_body only sets the dead bit
- * (damage.c:549-562). The fuse is unchanged: a stuck needle goes off 22.5 ticks (0.75 s) after it sticks (items/projectiles.c:544-558, :695-723). */
+ * (damage.c:555-568). The fuse is unchanged: a stuck needle goes off 22.5 ticks (0.75 s) after it sticks (items/projectiles.c:547-561, :695-723). */
 static int needle_stuck_on(int h) {
     int n = 0;
     for (int i = 0; i < GP_MAX_PROJECTILES; i++) n += game.projectiles[i].active && (game.projectiles[i].flags & GP_PF_ATTACHED) && game.projectiles[i].attached == h;
@@ -4258,7 +4258,7 @@ static void backstab(void) {
     CHECK(result[0] > result[1] + 10.0f, "a blow from behind kills outright, one from the front only hurts (%f vs %f)", result[0], result[1]);
 }
 
-/* damage.c:917, :1222, :1824: a script's effect through its cyborg modifiers. */
+/* damage.c:923, :1222, :1824: a script's effect through its cyborg modifiers. */
 static void player_damage_scaled(void) {
     gameplay_t game;
     gameplay_init(&game, 1, 7);

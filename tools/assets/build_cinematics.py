@@ -84,7 +84,7 @@ SCREEN_FX = 43   # hs cinematic_screen_effect_start (arg 0, aux the clear flag) 
 NEAR = 23   # hs cinematic_set_near_clip_distance: value[0] the distance (0 = the default); cinematic_stop resets it (OpenCE cinematics.c:257)
 FADE = 24   # hs fade_in (arg 0) / fade_out (arg 1): aux ticks, value[0..2] the colour (OpenCE player_effects.c:432-460)
 HIDE = 25   # editor override 'Hide in cutscene': aux 1, the actor is never drawn (src/cinematic.c actor->hidden)
-TITLE = 37  # hs cinematic_set_title: arg the title's string index (the help text), aux up_time ticks | 4096 when the title has no shadow (OpenCE cinematics.c:395-486; the HUD layout of convert_campaign's screen title)
+TITLE = 37  # hs cinematic_set_title: arg the title's string index (the help text), aux up_time ticks | 4096 when the title has no shadow (OpenCE cinematics.c:395-483; the HUD layout of convert_campaign's screen title)
 EMOTION = 39   # hs unit_set_emotion <unit> <emotion>: arg the actor, aux the emotion index (src/cinematic.c OP_EMOTION -> the stand seat's emotions overlay clip at that frame)
 SOUND_CLASS = 38   # hs sound_class_set_gain "<class substring>" <gain> <ticks>: arg the index in SCENE_SOUND_CLASSES, aux the ticks, value[0] the gain (src/cinematic.c OP_SOUND_CLASS -> level.c sndclass_set_gain)
 SCENE_SOUND_CLASSES = ("", "ambient", "ambient_nature", "ambient_machinery", "unit_dialog", "unit_footsteps", "weapon_fire", "vehicle_engine", "projectile_impact",
@@ -93,7 +93,7 @@ HERO = 36   # editor override 'Hero shadow': aux 1 force the hero shadow volume 
 OFFSET = 26   # editor override 'Offset': aux 1, value[0..2] wu and value[3] yaw radians added to the drawn pose (src/cinematic.c actor->offset)
 # hs camera_set_relative: emitted just before its CAMERA, same tick. arg = the object, value[0..2] = the object tag's "bounding offset". OpenCE
 # camera_scripting.c:380-433 scripted_camera_update: every tick the camera point is placed relative to the object's bounding sphere centre
-# (objects.c:2941: node 0's matrix applied to the bounding offset), world axes, the point's own orientation (the director undoes its offset rotation).
+# (objects.c:3085: node 0's matrix applied to the bounding offset), world axes, the point's own orientation (the director undoes its offset rotation).
 FOCUS = 27
 # hs effect_new <effect> <cutscene flag> (effects.c effect_new_from_point_vector at the flag): arg the effe tag index, value[0..2] the flag position,
 # value[3..4] its facing (yaw, pitch). src/cinematic.c hands it to level.c, which starts the effect's scripted instance of the BSP's .att (fx.c:
@@ -112,20 +112,20 @@ VELOCITY = 29
 # player_effect_start (value[0] maximum intensity, value[1] attack time in SECONDS as the script gives it: :687 ticks = attack_time * 30), aux 2 player_effect_stop (value[0]
 # duration, :711). src/cinematic.c hands them to level.c as CINEMATIC_PLAYER_EFFECT, where the same code as the in-level scripted effect runs (shake in set_camera, rumble.c).
 SHAKE, RUMBLE = 30, 31
-# hs device_set_position <machine> <value> (aux 0; OpenCE hs.c:7568 device_set_desired_position_evaluate -> devices.c) and device_set_power (aux 1; devices.c device_set_power): arg the machine's
+# hs device_set_position <machine> <value> (aux 0; OpenCE hs.c:7574 device_set_desired_position_evaluate -> devices.c) and device_set_power (aux 1; devices.c device_set_power): arg the machine's
 # scenario object name index, value[0] the target position / the power, 0..1.
 # src/cinematic.c hands it to level.c as CINEMATIC_DEVICE, which sets the campaign device's desired position and runs devices_update on the scene clock, so a machine that moves in
 # the shot (a30's torpedo bridge in cutscene_bridge) is posed by the same code as in play. Only on a map that is not a10 (a10's movies draw machines at their bind pose).
 DEVICE = 32
-# hs effect_new_on_object_marker <effect> <object> <marker> (OpenCE hs_library_external.c:748 hs_effect_new_from_object_marker -> objects.c object_get_marker_by_name, effects.c
+# hs effect_new_on_object_marker <effect> <object> <marker> (OpenCE hs_library_external.c:753 hs_effect_new_from_object_marker -> objects.c object_get_marker_by_name, effects.c
 # effect_new_attached_from_markers): arg the effe tag index, aux the object, value[0..7] the marker in its node as Markers.attachment_models gives it (local xyz, quaternion xyzw, node
-# index; a missing marker is node 0, objects.c:1979). src/cinematic.c hands it to level.c as CINEMATIC_EFFECT_MARKER, which resolves the marker on the posed actor and starts the effect
+# index; a missing marker is node 0, objects.c:2123). src/cinematic.c hands it to level.c as CINEMATIC_EFFECT_MARKER, which resolves the marker on the posed actor and starts the effect
 # there (att_effect_start). The effect's sounds ride along as the volume 0 preload rows of effect_new.
 MARKER_EFFECT = 33
 # hs camera_set_first_person <unit> (OpenCE camera_scripting.c:225 scripted_camera_set_first_person; each update :488 first_person_camera_fake ->
-# first_person_camera.c:159 first_person_camera_for_unit_and_vector): the camera is at the unit's camera position (units.c:7377 unit_get_camera_position: a biped's
-# sight position, its origin raised by the standing camera height, bipeds.c:995; a seated unit's parent seat camera marker, or the vehicle origin when the seat names
-# none), looking along the unit's aiming vector, up from forward, 70 degrees; render_objects.c:488 draws neither the unit nor its children. arg the unit, aux the look
+# first_person_camera.c:159 first_person_camera_for_unit_and_vector): the camera is at the unit's camera position (units.c:7413 unit_get_camera_position: a biped's
+# sight position, its origin raised by the standing camera height, bipeds.c:992; a seated unit's parent seat camera marker, or the vehicle origin when the seat names
+# none), looking along the unit's aiming vector, up from forward, 70 degrees; render_objects.c:497 draws neither the unit nor its children. arg the unit, aux the look
 # track (a DCVP path in cinematic_vpaths.bin whose quaternion is the aiming vector, origin zero) or NONE (the unit's facing), value[0] the camera height, value[1..3]
 # the camera marker in its node and value[4] the node (-1: the parent's origin), value[5] 1 when seated. A later CAMERA ends it (scripted_camera_set sets the mode).
 FIRST_PERSON = 35
@@ -256,7 +256,7 @@ KINDS = {"scenery": ("scenery", "scenery palette", 0), "biped": ("bipeds", "bipe
 
 
 _motion_cache = {}
-BASE_SEATS = ("asleep", "alert", "stand", "crouch", "flee", "flaming")   # OpenCE units.c:7770 base_seat_labels; any other label makes magic_seat_index NONE (:7779 seat_label_to_base_seat_index)
+BASE_SEATS = ("asleep", "alert", "stand", "crouch", "flee", "flaming")   # OpenCE units.c:7811 base_seat_labels; any other label makes magic_seat_index NONE (:7779 seat_label_to_base_seat_index)
 NO_EMITTER = 32   # CREATE value[7] bit (src/cinematic.h CINEMATIC_NO_EMITTER): the actor's OWN object tag has no pctl / effe attachment
 HELD_BASE = 0x8000   # src/cinematic.h CINEMATIC_HELD_BASE: object index of the weapon a biped holds = this + the biped's (cinematic.c destroys it with the holder)
 _held_cache = {}
@@ -283,16 +283,16 @@ def map_tags():
 
 
 def own_emitters(tag):
-    """True when an object tag has a pctl / effe attachment (OpenCE objects.c:3272-3370 attachments_new makes every attachment from the object's OWN tag; export_attachments.py
+    """True when an object tag has a pctl / effe attachment (OpenCE objects.c:3416-3514 attachments_new makes every attachment from the object's OWN tag; export_attachments.py
     emits the owner_kind 4 templates by MODEL tag, so objects of other tags on that model (a weapon, a shotgun on the scenery rifle's model) must not run them)."""
     return any(a["type"] is not None and a["type"].cls in ("pctl", "effe") for a in tag.node["attachments"])
 
 
 def held_weapon(tag):
     """-> (weapon model tag object, weapon class name, hand marker) of the first initial weapon of a bipd tag that its stand seat can
-    hold, else None (unarmed). OpenCE units.c:2633 unit_new -> unit_add_initial_weapons (:2457) puts the bipd's `initial weapons` in the
+    hold, else None (unarmed). OpenCE units.c:2642 unit_new -> unit_add_initial_weapons (:2457) puts the bipd's `initial weapons` in the
     inventory; unit_add_weapon_to_inventory (:8414) refuses one the stand seat has no weapon class for (unit_set_or_test_seat_and_weapon_label
-    :8151, the last matching class wins); units.c:7639 attaches the ready weapon to the class's hand marker. The class name is also the
+    :8151, the last matching class wins); units.c:7675 attaches the ready weapon to the class's hand marker. The class name is also the
     clip family ("stand rifle idle"): the weapon label of unit_get_current_weapon_label (:10163), "unarmed" without one."""
     sync_map_caches()
     if tag in _held_cache:
@@ -315,7 +315,7 @@ def held_weapon(tag):
                         found = cls
             model = weapon.tag.node["model"]
             if found is not None and (found["hand marker"] or "") and model:
-                result = (model.tag, found["name"].lower(), found["hand marker"], label, weapon.tag)   # label: weapon_get_label (weapons.c:765), for seat_class_idle
+                result = (model.tag, found["name"].lower(), found["hand marker"], label, weapon.tag)   # label: weapon_get_label (weapons.c:772), for seat_class_idle
                 break
     except (KeyError, ValueError, AttributeError):
         result = None
@@ -343,7 +343,7 @@ def weapon_fire_sound(weapon):
 
 
 def seat_class_idle(tag, seat_label):
-    """-> the antr animation name a unit idles with in a vehicle seat, else None. OpenCE unit_enter_seat (units.c:3118-3127) -> unit_set_or_test_seat_and_weapon_label
+    """-> the antr animation name a unit idles with in a vehicle seat, else None. OpenCE unit_enter_seat (units.c:3130-3139) -> unit_set_or_test_seat_and_weapon_label
     (:8151): in the unit's graph the seat of that label (_stricmp) and the weapon class one of whose weapon types has the weapon's label ("unarmed": an empty type
     label); none: again with no label (any class with a type); the last match wins. The idle is that class's animation slot 0 BY INDEX, so a seat may idle on
     another seat's clip: c10's marine P-riderRB / LB / RM rifle class points at "P-riderLM rifle idle"."""
@@ -412,7 +412,7 @@ def biped_motion(tag, catalog):
 
 
 def object_bounding_offsets(root):
-    """{object tag index: (x, y, z)} the obje "bounding offset" of every object tag in tags.pak (OpenCE objects.c:2941 bounding_sphere_center)."""
+    """{object tag index: (x, y, z)} the obje "bounding offset" of every object tag in tags.pak (OpenCE objects.c:3085 bounding_sphere_center)."""
     blob = (root / "tags.pak").read_bytes()
     if blob[:4] != b"DCTG":
         raise ValueError("missing DCTG object pack")
@@ -524,7 +524,7 @@ class Compiler:
 
     def none_speaker(self, tag):
         """F-CINE-MOUTH-SPEAKER (ADDITION, not OpenCE): a dialogue line whose script source is `none` (sound_impulse_start ... none: scripted_sound_new game_sound.c:525-583 plays it unspatialized,
-        sound_manager.c:3657-3666 moves no mouth) gets the speaker its tag names (`..._030_chief`, `..._310_monitor`) when exactly one object of that character exists in the scene, else -1 (no mouth).
+        sound_manager.c:3701-3710 moves no mouth) gets the speaker its tag names (`..._030_chief`, `..._310_monitor`) when exactly one object of that character exists in the scene, else -1 (no mouth).
         a10 too (her order 2026-11-05)."""
         match = re.search(r"_\d+_([a-z]+)$", self.dialogue_paths.get(tag, ""))
         model = SPEAKER_SUFFIX_MODELS.get(match.group(1)) if match else None
@@ -598,7 +598,7 @@ class Compiler:
         for table in (getattr(self, "animation_end", {}), getattr(self, "animation_name", {})):
             table.pop(index, None)   # a new object plays no user animation
         for table in (getattr(self, "seats", {}), getattr(self, "seat_loop", {}), getattr(self, "seated", {}), getattr(self, "aim", {}), getattr(self, "recording_live", {})):
-            table.pop(index, None)   # nor has it a magic seat (units.c:2554 unit_new: magic_seat_index NONE), a seat in a vehicle or an aim of its own
+            table.pop(index, None)   # nor has it a magic seat (units.c:2563 unit_new: magic_seat_index NONE), a seat in a vehicle or an aim of its own
         template = self.templates.get(index)
         if template:
             model, values, variant = template
@@ -671,7 +671,7 @@ class Compiler:
         if len(controls) < 2:
             return None
         # a custom animation still playing (x10_crew_salute_1/_2: stand_salute, then recording_play at once) holds the unit until its last
-        # frame (units.c:8013, :10445): the controls of those ticks change nothing but the clock (recorded_paths.simulate_biped `held`)
+        # frame (units.c:8054, :10445): the controls of those ticks change nothing but the clock (recorded_paths.simulate_biped `held`)
         held = max(0, min(len(controls), self.animation_end.get(index, self.tick) - self.tick))
         user = user_frame = None
         if held:
@@ -681,7 +681,7 @@ class Compiler:
             self.approximations["recorded_biped_held_by_custom_animation"] += 1
             if user is None:
                 self.approximations["recorded_biped_custom_animation_without_root_motion"] += 1
-        seat = self.seats.get(index)   # unit_set_seat: the base seat of the clip family the controls play in (units.c:10269)
+        seat = self.seats.get(index)   # unit_set_seat: the base seat of the clip family the controls play in (units.c:10316)
         key = (recording, self.object_tags[index], round(pose[3], 3), skip, held, user.name if user else None, user_frame, seat)
         if key not in self.path_keys:
             if len(self.paths) >= MAX_PATHS: return None
@@ -727,8 +727,8 @@ class Compiler:
 
     def command_list_fly(self, index, number):
         """hs ai_command_list_by_unit on a FLYING biped of the scene (c40's monitor: bipd flags bit _biped_flying_bit, units/biped_definitions.h:27) -> (VPATH number,
-        ticks) or None. OpenCE units/bipeds.c:3889 gives a flying biped the desired velocity flying_velocity x throttle / 30 per tick along its facing and changes its
-        velocity by at most flying_acceleration / 30 per tick (bipeds.c:2390, the flying branch of biped_physics_update; flying_deceleration while it slows). Baked
+        ticks) or None. OpenCE units/bipeds.c:3879 gives a flying biped the desired velocity flying_velocity x throttle / 30 per tick along its facing and changes its
+        velocity by at most flying_acceleration / 30 per tick (bipeds.c:2368, the flying branch of biped_physics_update; flying_deceleration while it slows). Baked
         here: full throttle toward each "go to" point, facing it, slowing so as to stop on it (the AI's own throttle easing is not reproduced: an approximation,
         counted), then each "wait" of a time standing still; the poses go into cinematic_vpaths.bin (a 6 degree of freedom path: the flight has height)."""
         lists = self.inventory.get("command lists") or []
@@ -945,7 +945,7 @@ class Compiler:
                 controls += [control((0.0, 0.0), controls[-1].facing)] * round(atom["parameter1"] * 30)
             elif moves and kind == "move immediate":
                 # OpenCE ai/action_obey.c:1959 starts a direct movement for parameter1 seconds (pause_timer, done at :2527), its vector the actor's facing
-                # (:1619 action_obey_directmovement_update_facing, atom modifier forwards), followed through actor_moving.c:3052 override_movement_direction_vector.
+                # (:1619 action_obey_directmovement_update_facing, atom modifier forwards), followed through actor_moving.c:3040 override_movement_direction_vector.
                 # A list that is only this atom is the whole walk (back_r, back_l); the run before and after a route (the other lists) is not baked.
                 if self.command_list_run_only(number) and atom.get("atom modifier", 0) == 0 and atom.get("parameter1", 0) > 0:
                     controls += [control((1.0, 0.0), (math.cos(pose[3]), math.sin(pose[3]), 0.0))] * round(atom["parameter1"] * 30)
@@ -986,7 +986,7 @@ class Compiler:
         return out
 
     def aim_simulation(self, index, recording, aim):
-        """-> the unit's aiming vector each tick of the recording from `aim`: recorded_animations.c:333 unit_control sets the desired aiming vector, units.c:5869 the
+        """-> the unit's aiming vector each tick of the recording from `aim`: recorded_animations.c:333 unit_control sets the desired aiming vector, units.c:5905 the
         update turns the aiming vector toward it with real_math.c angular_accelerate_to_position at the unit's aiming velocity / acceleration maximum (x casual aiming
         modifier at aiming speed casual, :5825), per tick. HYPOTHESIS: a unit whose animation has an aiming screen runs unit_euler_aiming_update (:5848) instead, the same
         limits on yaw and pitch, its screen bounds not clipped here."""
@@ -1077,7 +1077,7 @@ class Compiler:
         if index in self.seated:
             parent, seat = self.seated[index]
             seated = 1.0
-            values = self.markers.attachment(parent, seat["camera marker name"], index, "", absent_ok=True)   # units.c:7415: no camera marker name is the vehicle origin (node -1)
+            values = self.markers.attachment(parent, seat["camera marker name"], index, "", absent_ok=True)   # units.c:7451: no camera marker name is the vehicle origin (node -1)
             marker = (values[0], values[1], values[2], values[7])
         look = self.first_person_look(index)
         self.emit(FIRST_PERSON, index, NONE if look is None else look, (height, *marker, seated))
@@ -1087,7 +1087,7 @@ class Compiler:
         """vehicle_load_magic -> unit_enter_seat (units.c :3050): a seated biped plays the seat's idle clip of its own graph ("W-driver unarmed idle", "W-passenger
         rifle idle", "W-gunner fixed idle"), not the stand idle. The port draws it as a constant 2 sample DCRP path (the clip at frame 0): src/cinematic.c hands the
         clip name to level.c, and cinematic_mount puts the unit on the seat marker whatever the path says about the position. The clip is the seat's weapon class
-        idle by index (seat_class_idle, units.c:8151), not a name built from the seat label: c10 x50's riders in P-riderRB / LB / RM idle on "P-riderLM rifle idle"."""
+        idle by index (seat_class_idle, units.c:8192), not a name built from the seat label: c10 x50's riders in P-riderRB / LB / RM idle on "P-riderLM rifle idle"."""
         template = self.templates.get(child)
         if not template or template[1][7] != 1.0 or self.animations is None:
             return
@@ -1120,7 +1120,7 @@ class Compiler:
 
     def seat_idle(self, index):
         """-> the ANIMATION loop row's clip and frame count for a unit whose magic seat (unit_set_seat) is not the default, else None.
-        OpenCE units.c:10269 unit_update_animation: magic_seat_index replaces the desired base seat, units.c:8151 unit_set_or_test_seat_and_weapon_label then
+        OpenCE units.c:10316 unit_update_animation: magic_seat_index replaces the desired base seat, units.c:8192 unit_set_or_test_seat_and_weapon_label then
         plays '<seat> <weapon> idle' (the weapon label is unit_get_current_weapon_label, :10163) and the idle state loops (:8038 unit_animation_state_loops).
         The weapon falls back as biped_motion does (the unit's real class, pistol, rifle, unarmed); a permutation of the name is the first one (the port has
         no random permutation choice here: the captain's 'alert unarmed idle%1' / '%2' are both an alert stance)."""
@@ -1150,7 +1150,7 @@ class Compiler:
             return None
 
     def busy_with_clip(self, index):
-        """A custom animation or a recording owns the unit's pose now (units.c:8013 unit_animation_state_interruptable refuses a state change out of a user animation)."""
+        """A custom animation or a recording owns the unit's pose now (units.c:8054 unit_animation_state_interruptable refuses a state change out of a user animation)."""
         return self.animation_end.get(index, -1) > self.tick or self.recording_end.get(index, (0, 0, False))[0] > self.tick
 
     def apply_seat(self, index):
@@ -1426,7 +1426,7 @@ class Compiler:
                         self.emit(VPATH, index, number)
                         self.approximations["recorded_vehicle_teleported_mid_recording"] += 1
         elif name in ("objects_attach", "vehicle_load_magic", "unit_enter_vehicle"):
-            # unit_enter_vehicle <unit> <vehicle> <seat> (units.c:4799 unit_scripting_enter_vehicle -> unit_enter_seat, at once, as vehicle_load_magic <vehicle> <seat> <unit>)
+            # unit_enter_vehicle <unit> <vehicle> <seat> (units.c:4837 unit_scripting_enter_vehicle -> unit_enter_seat, at once, as vehicle_load_magic <vehicle> <seat> <unit>)
             enter = name == "unit_enter_vehicle"
             parent = val(1) if enter else val(0)
             child = val(0) if enter else val(2)
@@ -1448,7 +1448,7 @@ class Compiler:
                 if name != "objects_attach":
                     seat = self.markers.seat_row(parent, parent_marker)
                     seat_label, parent_marker = seat['label'] or '', seat['marker name']
-                self.emit(ATTACH, child, parent, self.markers.attachment(parent, parent_marker, child, child_marker, absent_ok=name == "objects_attach"))   # objects.c:1979: an absent marker is node 0, in every scene
+                self.emit(ATTACH, child, parent, self.markers.attachment(parent, parent_marker, child, child_marker, absent_ok=name == "objects_attach"))   # objects.c:2123: an absent marker is node 0, in every scene
                 if seat_label is not None:
                     self.seat_pose(child, seat_label)
                     if enter:
@@ -1493,12 +1493,12 @@ class Compiler:
                     self.emit(VARIANT, index, number & 0xFFFF)
                     self.approximations["permutation_is_object_variant"] += 1
         elif name == "unit_set_emotion":   # a10 too (F155: Keyes / Cortana faces, her order 2026-11-05)
-            # units.c:4051 unit_set_emotion: unit.animation.emotion_index; units.c:11390-11420 overlays frame `emotion` of the stand seat's emotions clip (Cortana, the captain)
+            # units.c:4089 unit_set_emotion: unit.animation.emotion_index; units.c:11437-11467 overlays frame `emotion` of the stand seat's emotions clip (Cortana, the captain)
             index, emotion = val(0), int(val(1))
             if index in self.templates and 0 <= emotion < 4096:
                 self.emit(EMOTION, index, emotion)
         elif name in ("numeric_countdown_timer_set", "numeric_countdown_timer_stop", "numeric_countdown_timer_restart") and MAP == "d40":   # (the d40 countdown display only; a10 frozen)
-            # shaders.c:735-840: set stores the milliseconds and the running flag, stop / restart change the flag, update (game.c:972) subtracts the game time while it runs
+            # shaders.c:735-840: set stores the milliseconds and the running flag, stop / restart change the flag, update (game.c:977) subtracts the game time while it runs
             if name == "numeric_countdown_timer_set":
                 self.emit(COUNTDOWN, 0, 0, (float(val(0)), 1.0 if val(1) else 0.0))
             else:
@@ -1512,12 +1512,12 @@ class Compiler:
             if index in self.templates:
                 model = self.active_models.get(index, self.templates[index][0])
                 clip, frames = self.animations.request(self.scene_index, model, graph, animation)
-                # units.c:2352-2362 unit_scripting_custom_animation_at_frame: unit_start_user_animation, then frame_index = frame when 0 <= frame < frame_count (else the clip starts at 0);
+                # units.c:2361-2371 unit_scripting_custom_animation_at_frame: unit_start_user_animation, then frame_index = frame when 0 <= frame < frame_count (else the clip starts at 0);
                 # ANIMATION value[1] is the start frame (as scenery_animation_start_at_frame below)
                 start = int(val(4)) if name == "unit_custom_animation_at_frame" else 0
                 if not 0 <= start < frames:
                     start = 0
-                # val(3) = interpolate (units.c:4146: object_start_interpolation(unit, 6) before the clip; F-CINE-ANIM-BLEND): ANIMATION value[3] = 1, the engine blends the replaced pose in over 6 ticks
+                # val(3) = interpolate (units.c:4184: object_start_interpolation(unit, 6) before the clip; F-CINE-ANIM-BLEND): ANIMATION value[3] = 1, the engine blends the replaced pose in over 6 ticks
                 interpolate = 1.0 if len(args) > 3 and val(3) else 0.0
                 self.emit(ANIMATION, index, clip, (float(frames), float(start), 0.0, interpolate) if interpolate else (float(frames), float(start)) if start else (float(frames),))
                 self.animation_end[index] = self.tick + frames - start - 1
@@ -1528,7 +1528,7 @@ class Compiler:
                 self.animation_name[index] = (animation, self.tick - start)   # a recording started under it waits for its end (simulate_recording)
                 self.seat_loop.pop(index, None)
         elif name in ("unit_open", "unit_close") and self.animations:
-            # units.c:5436 unit_open / :5448 unit_close: unit_animation_set_state(_unit_state_opening / _closing), the clip "<unit label> opening" / "closing" of the unit's own graph
+            # units.c:5472 unit_open / :5448 unit_close: unit_animation_set_state(_unit_state_opening / _closing), the clip "<unit label> opening" / "closing" of the unit's own graph
             # (a10 x30's lifepod_docked graph: stand opening, stand closing, stand fixed idle); it plays once and holds its last frame like any user animation
             index = val(0)
             found = self.unit_state_clip(index, "opening" if name == "unit_open" else "closing") if index in self.templates else None
@@ -1543,7 +1543,7 @@ class Compiler:
             else:
                 self.approximations[name + "_without_clip"] += 1
         elif name == "unit_set_seat":
-            # units.c:3639 unit_scripting_set_seat: magic_seat_index = the base seat of the label (any label that is none of asleep, alert, stand, crouch, flee, flaming
+            # units.c:3677 unit_scripting_set_seat: magic_seat_index = the base seat of the label (any label that is none of asleep, alert, stand, crouch, flee, flaming
             # clears it, :7779). A recording or custom animation in progress decides the pose until it ends: the recording's walk is simulated in the seat's clip family
             # (simulate_recording), a custom animation holds its last frame as before.
             index, label = val(0), str(val(1)).lower()
@@ -1557,7 +1557,7 @@ class Compiler:
                 else:
                     self.apply_seat(index)
         elif name == "game_skip_ticks":
-            # main.c:1639 main_skip -> :2045 main_skip_private: game_time_update runs `ticks` more times at the end of this tick, so game time (every script's sleep) is `ticks`
+            # main.c:1650 main_skip -> :2045 main_skip_private: game_time_update runs `ticks` more times at the end of this tick, so game time (every script's sleep) is `ticks`
             # ahead of the world (animations, recordings, camera moves); main_skip refuses more than 15. compile_scene maps the events after this tick earlier by it.
             ticks = int(val(0))
             if 0 < ticks <= 15:
@@ -1744,7 +1744,7 @@ class Compiler:
             # level.c hud_game_screen kind 2): white, right justified in 425..597, fade in 30, up for up_time, fade out 30
             title = self.inventory["cutscene titles"][int(val(0)) & 0xffff]
             up = max(0, min(4095, int(round(title["up time"]))))
-            b = title["text bounds"]   # [top, left, bottom, right]; cinematics.c:395-502 draws the title in its own bounds, justification, colour and fades
+            b = title["text bounds"]   # [top, left, bottom, right]; cinematics.c:395-499 draws the title in its own bounds, justification, colour and fades
             standard = (b[0] == 425 and b[1] == 0 and b[3] == 597 and b[2] > b[0] and title["justification"] == "right" and title["text style"] == "plain"
                         and title["fade in time"] == 30.0 and title["fade out time"] == 30.0 and list(title["text color"][:3]) == [255, 255, 255])
             if standard:
@@ -1775,7 +1775,7 @@ class Compiler:
             else:
                 self.emit(SCREEN_FX, 3, 0, tuple(min(1.0, max(0.0, float(val(i)))) for i in range(3)))
         elif name == "cinematic_screen_effect_set_video":
-            # rasterizer_cinematics.c:409-461 (hs.c:11445: short overbright 0 none / 1 2x / 2 4x, real noise; the code order, not the help text's): noise pinned 0..1 (the c10 x50 scripts pass 2.0)
+            # rasterizer_cinematics.c:409-461 (hs.c:11451: short overbright 0 none / 1 2x / 2 4x, real noise; the code order, not the help text's): noise pinned 0..1 (the c10 x50 scripts pass 2.0)
             self.emit(SCREEN_FX, 4, max(0, min(2, int(val(0)))), (min(1.0, max(0.0, float(val(1)))),))
         elif name == "cinematic_screen_effect_set_filter":
             # rasterizer_cinematics.c:246: light lo / hi, desaturation lo / hi, additive, seconds. Every scripted call is additive; a non-additive one is not compiled
@@ -1785,7 +1785,7 @@ class Compiler:
                 self.approximations[name] += 1
         elif name in ("device_set_position", "device_set_power") or (name == "device_set_position_immediate" and MAP != "a10"):   # (a10 frozen, as above)
             index = val(0)
-            # aux 2: device_set_position_immediate (hs.c:7599 device_set_actual_position -> devices.c: the machine is at the value at once, no travel)
+            # aux 2: device_set_position_immediate (hs.c:7605 device_set_actual_position -> devices.c: the machine is at the value at once, no travel)
             self.emit(DEVICE, index, 1 if name == "device_set_power" else 2 if name == "device_set_position_immediate" else 0, (min(1.0, max(0.0, float(val(1)))),))
             for sound in self.device_sounds(index):   # the machine's effect sounds (devices.c device_effect_new) play from the scene: volume 0 rows put their samples in the scene's preload list
                 self.emit(SFX, sound, 0)
@@ -1804,7 +1804,7 @@ class Compiler:
         return 0
 
     def attach_held_weapons(self, events):
-        """OpenCE unit_new gives every biped its tag's initial weapons (units.c:2633 unit_add_initial_weapons) and units.c:7639 holds the
+        """OpenCE unit_new gives every biped its tag's initial weapons (units.c:2642 unit_add_initial_weapons) and units.c:7675 holds the
         ready one at the stand weapon class's hand marker, so a cutscene marine carries his rifle. The weapon is an actor of its own, made
         right after its holder (object index HELD_BASE + holder), mounted on the holder's hand node like objects_attach and destroyed by
         src/cinematic.c with him. Only a biped made from its own placement and model; a profile model override is the author's choice."""
@@ -1994,7 +1994,7 @@ class Compiler:
         self.path_later = []         # simulate_recording: the later segments of the walk it just baked
         self.first_person = None     # camera_set_first_person's unit until the next camera_set
         self.player_vehicle = None   # the vehicle vehicle_load_magic seated (player0) in: vehicle_test_seat_list answers by it
-        self.seated = {}             # unit -> (vehicle, seat row): unit_enter_vehicle / vehicle_load_magic (units.c:3050 unit_enter_seat)
+        self.seated = {}             # unit -> (vehicle, seat row): unit_enter_vehicle / vehicle_load_magic (units.c:3059 unit_enter_seat)
         self.aim, self.recording_live, self.aim_tracks = {}, {}, {}   # aiming vector at the end of the last baked track; unit -> (recording, start tick, start aim)
         self.approximations, self.visited, self.peak = Counter(), set(), 0
         self.game_skips, self.stop_origin = [], {}

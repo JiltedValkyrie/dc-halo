@@ -1,5 +1,5 @@
-"""F-CINE-ANIM-BLEND: custom_animation's interpolate flag. OpenCE units.c:4146 (unit_custom_animation: object_start_interpolation(unit, 6) before the clip), objects.c:1452
-(the current node orientations become the from pose), objects.c:3843 / 2623-2640 (weight (index + 1) / count per tick). build_cinematics.py emits ANIMATION value[3] = 1, cinematic.c
+"""F-CINE-ANIM-BLEND: custom_animation's interpolate flag. OpenCE units.c:4184 (unit_custom_animation: object_start_interpolation(unit, 6) before the clip), objects.c:1490
+(the current node orientations become the from pose), objects.c:3990 / 2623-2640 (weight (index + 1) / count per tick). build_cinematics.py emits ANIMATION value[3] = 1, cinematic.c
 records the replaced clip, level.c blends it in over 6 ticks. The runtime record is also run by tests/cinematic_test.c "animblend" (tests/test_cinematic.py). Host test, no bake."""
 import unittest
 from pathlib import Path

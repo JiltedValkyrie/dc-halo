@@ -48,8 +48,8 @@ class ParentDestroyed(unittest.TestCase):
         helper = helper[:helper.index("\n}\n") + 3]
         self.assertIn("p->flags = (uint8_t)((p->flags & ~GP_PF_ATTACHED) | GP_PF_COUNTING);", helper)
         self.assertIn("p->attached = GP_TARGET_NONE;", helper)
-        self.assertIn("p->arming = 1.0f;", helper)                              # projectiles.c:434-435
-        self.assertIn("p->timer = 1.0f;", helper)                               # projectiles.c:435
+        self.assertIn("p->arming = 1.0f;", helper)                              # projectiles.c:437-438
+        self.assertIn("p->timer = 1.0f;", helper)                               # projectiles.c:438
 
     def test_a_dead_unit_does_not_detach(self):
         gp = (ROOT / "src/gameplay.c").read_text(encoding="utf8")
@@ -58,7 +58,7 @@ class ParentDestroyed(unittest.TestCase):
 
     def test_the_super_combine_still_needs_a_parent_and_skips_the_player(self):
         gp = (ROOT / "src/gameplay.c").read_text(encoding="utf8")
-        # OpenCE projectiles.c:1380 needs the parent biped to be an AI unit or a running game engine (game_engine_running is false in campaign:
+        # OpenCE projectiles.c:1383 needs the parent biped to be an AI unit or a running game engine (game_engine_running is false in campaign:
         # game_engine_list.c index 0 is NULL); the port keeps the skip of the player (parent -1).
         self.assertIn("if ((d->flags & 8u) && !(p->flags & GP_PF_SUPER_DONE) && parent >= 0) {", gp)
 

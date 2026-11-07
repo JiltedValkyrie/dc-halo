@@ -60,7 +60,7 @@ static void warthog(void) {
     for (int i = 0; i < 90; i++) vehweapon_aim(&w, m, &ident, up);
     vehweapon_local_angles(&ident, w.aim, &yaw, &pitch);
     CHECK(NEAR(pitch, DEG(35), 1e-3f), "pitch clipped at +35 degrees (%.3f)", pitch);
-    /* the fire cadence ramps 8 -> 15 a second while held (weapons.c:1935, rof_accel per tick) */
+    /* the fire cadence ramps 8 -> 15 a second while held (weapons.c:1947, rof_accel per tick) */
     vehweapon_reset(&w, 7, m->weapon, fwd);
     int pulls = hold(&w, m, 1, 30, NULL, NULL);
     int later = hold(&w, m, 1, 30, NULL, NULL);

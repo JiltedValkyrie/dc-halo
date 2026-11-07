@@ -1,4 +1,4 @@
-/* outpost_killz.h: the kill floor numbers (OpenCE bipeds.c:840-870 / objects.c:1860-1880), and the REAL chunk-table loop of level.c's BSP loader
+/* outpost_killz.h: the kill floor numbers (OpenCE bipeds.c:841-871 / objects.c:2004-2024), and the REAL chunk-table loop of level.c's BSP loader
  * (tests/test_outpost_killz.py copies bsp_chunk and the loop out of src/level.c into a generated file that #includes this one with CHUNK_CODE). */
 #include <stdio.h>
 #include <stdlib.h>

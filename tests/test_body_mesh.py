@@ -182,7 +182,7 @@ class B30(unittest.TestCase):
             self.assertTrue(all(m != head for m in said), f"the front bands call every ducked head hit another material ({said})")
 
     def test_j0_broken_jackal_shield_stops_blocking(self):
-        """J0 regression: OpenCE damage.c:2643-2671 swaps the `shield` region to `~shield_off` at 0 shield; collision follows (collision_models.c:106)."""
+        """J0 regression: OpenCE damage.c:2659-2687 swaps the `shield` region to `~shield_off` at 0 shield; collision follows (collision_models.c:106)."""
         up, want_up, coll, _, _ = self.cast("characters\\jackal\\jackal", 3.0, -1.0, False)
         down, want_down, _, _, _ = self.cast("characters\\jackal\\jackal", 3.0, -1.0, True)
         self.assert_matches_oracle(up, want_up)
@@ -206,7 +206,7 @@ class B30(unittest.TestCase):
         return [(int(out[2 + 2 * i]), int(out[3 + 2 * i])) for i in range(n)], unit, coll, model_tag
 
     def test_jackal_shield_drawn_broken(self):
-        """Jackal shield on screen: at 0 shield the renderer shows the `shield` region's `~shield_off` (OpenCE damage.c:2644-2672 sets the object's
+        """Jackal shield on screen: at 0 shield the renderer shows the `shield` region's `~shield_off` (OpenCE damage.c:2660-2688 sets the object's
         region_permutations, which the model draw reads). level.c shield_swap_prepare takes these pairs from body_mesh_shield_swaps."""
         pairs, unit, coll, tag = self.swaps("characters\\jackal\\jackal")
         regions = unit["model"].tag.node["regions"]

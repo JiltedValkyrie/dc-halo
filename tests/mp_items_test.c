@@ -1,5 +1,5 @@
 /* Host test of src/mp_items.h (MULTIPLAYER netgame items, F15): the Slayer spots of a synthetic mpgame.bin, their periods (own time, the collection's,
- * 30 s), the refill ticks, and random_item's weighted roll (game_engine.c:8802, math/random_math.c:202). Run by tests/test_mp_engine.py. */
+ * 30 s), the refill ticks, and random_item's weighted roll (game_engine.c:9015, math/random_math.c:202). Run by tests/test_mp_engine.py. */
 #include <stdio.h>
 #include <string.h>
 #include "mp_items.h"

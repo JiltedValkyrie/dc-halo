@@ -129,7 +129,7 @@ class SceneStatementTests(unittest.TestCase):
         HandoverTests.setUpClass.__func__(cls)
 
     def test_x30_lifepod_doors_play_their_clips(self):
-        # units.c:5436 unit_open / :5448 unit_close: unit_animation_set_state(opening / closing); lifepod_docked's graph has "stand opening" (18 frames) and "stand closing" (11)
+        # units.c:5472 unit_open / :5448 unit_close: unit_animation_set_state(opening / closing); lifepod_docked's graph has "stand opening" (18 frames) and "stand closing" (11)
         rows, duration, bsp, report = self.compiler.compile_scene("x30")
         pods = {i for i, n in enumerate(self.inventory["object names"]) if n["name"].startswith("lifeboat")}
         doors = [(r[0], r[4]) for r in rows if r[1] == self.bc.ANIMATION and r[2] in pods and r[4] in (18.0, 11.0)]
@@ -138,7 +138,7 @@ class SceneStatementTests(unittest.TestCase):
         self.assertNotIn("unit_close_without_clip", report["approximations"])
 
     def test_game_skip_ticks_moves_later_script_events_earlier_by_the_skipped_ticks(self):
-        # main.c:1639 main_skip / :2045 main_skip_private: game time runs `ticks` ahead of the world after the call. x10 calls it twice, 5 ticks each (hangar_2, ticks 4262 and 4696)
+        # main.c:1650 main_skip / :2045 main_skip_private: game time runs `ticks` ahead of the world after the call. x10 calls it twice, 5 ticks each (hangar_2, ticks 4262 and 4696)
         rows, duration, _, _ = self.compiler.compile_scene("x10")
         self.assertEqual([(4262, 5), (4696, 5)], self.compiler.game_skips)
         self.compiler.apply_game_skips = lambda: None          # the same compile without the mapping
@@ -162,7 +162,7 @@ class SceneStatementTests(unittest.TestCase):
         self.assertTrue(all(moved.values()), moved)           # some events before, between and after the two calls
 
     def test_unit_set_seat_loops_the_seats_idle_and_the_recording_takes_the_pose_over(self):
-        # units.c:3639 unit_scripting_set_seat -> magic_seat_index, :10269 the desired base seat, :8151 '<seat> <weapon> idle' (the idle state loops, :8038): ANIMATION value[2] = 1
+        # units.c:3677 unit_scripting_set_seat -> magic_seat_index, :10269 the desired base seat, :8151 '<seat> <weapon> idle' (the idle state loops, :8038): ANIMATION value[2] = 1
         rows, duration, _, report = self.compiler.compile_scene("x10")
         names = [n["name"] for n in self.inventory["object names"]]
         anim = lambda who: [(r[0], r[3] == self.bc.NONE, r[6]) for r in rows if r[1] == self.bc.ANIMATION and r[2] == names.index(who)]   # noqa: E731
@@ -186,7 +186,7 @@ class SceneStatementTests(unittest.TestCase):
         self.assertNotIn("unit_set_seat_without_clip", counted)
 
     def test_unit_set_seat_alert_family_is_the_walk_of_a_recording_with_the_seat(self):
-        # recorded_paths.simulate_biped magic_seat: the clip family of the magic seat, the force alert control bit still wins (units.c:10273)
+        # recorded_paths.simulate_biped magic_seat: the clip family of the magic seat, the force alert control bit still wins (units.c:10320)
         import recorded_paths as rp
         clip = lambda name: rp.Clip(name, 4, 0, [(0.0, 0.0, 0.0)] * 4)   # noqa: E731
         clips = {n: clip(n) for n in ("stand pistol idle", "alert pistol idle")}
@@ -202,7 +202,7 @@ class SceneStatementTests(unittest.TestCase):
         self.assertEqual({c[3] for c in seated}, {"alert pistol idle"})
 
     def test_x20_chip_insertion_effect_is_on_the_chiefs_left_hand_marker(self):
-        # hs effect_new_on_object_marker (hs_library_external.c:748): the effect on the marker 'left hand' of the cyborg model (node 17, characters\cyborg\cyborg), with the effect's sound as the preload row
+        # hs effect_new_on_object_marker (hs_library_external.c:753): the effect on the marker 'left hand' of the cyborg model (node 17, characters\cyborg\cyborg), with the effect's sound as the preload row
         rows, duration, _, report = self.compiler.compile_scene("x20")
         names = [n["name"] for n in self.inventory["object names"]]
         marker = [r for r in rows if r[1] == self.bc.MARKER_EFFECT]

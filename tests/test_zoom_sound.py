@@ -1,7 +1,7 @@
 """Zoom in / zoom out sounds (weapons.bin v10 zoom_in_sound / zoom_out_sound, level.c zoom_sound_frame).
 
-OpenCE: units.c:5778-5815 (unit_update plays the weapon tag's `zoom in sound` / `zoom out sound` when the local player's zoom level changes,
-scale = level / (zoom_level_count - 1)), units.c:6300-6340 (unit_unzoom: the zoom out sound); tag fields items/weapon_definitions.h:216-217.
+OpenCE: units.c:5814-5851 (unit_update plays the weapon tag's `zoom in sound` / `zoom out sound` when the local player's zoom level changes,
+scale = level / (zoom_level_count - 1)), units.c:6336-6376 (unit_unzoom: the zoom out sound); tag fields items/weapon_definitions.h:216-217.
 """
 import re
 import unittest
@@ -40,7 +40,7 @@ class ZoomSoundTests(unittest.TestCase):
         self.assertIn("if (zd && zd->zoom_levels) { PRELOAD_ONCE(zd->zoom_in_sound); PRELOAD_ONCE(zd->zoom_out_sound); }", lv)
 
     def test_every_zoom_sound_has_unit_modifiers(self):
-        # sound_manager.c:2341 / :1049: gain x lerp(zero gain modifier, one gain modifier, scale); full gain at every zoom step needs both to be 1 (pitch too)
+        # sound_manager.c:2355 / :1049: gain x lerp(zero gain modifier, one gain modifier, scale); full gain at every zoom step needs both to be 1 (pitch too)
         import sys
         sys.path.insert(0, str(ROOT / "tools" / "assets"))
         try:

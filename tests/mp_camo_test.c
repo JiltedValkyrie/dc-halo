@@ -1,5 +1,5 @@
-/* tests/mp_camo_test.c (F15.k, her camo check: "shooting must reveal the player over a gradient"): src/mp_camo.h against OpenCE game/game_engine.c:5378-5417 and
- * units/units.c:5621-5670, with Blood Gulch's tag numbers (assault rifle ding 0.25 / regrowth 0.04, pistol 0.65 / 0.01, sniper 0.55 / 0). Run by tests/test_mp_engine.py MpCamo. */
+/* tests/mp_camo_test.c (F15.k, her camo check: "shooting must reveal the player over a gradient"): src/mp_camo.h against OpenCE game/game_engine.c:5512-5551 and
+ * units/units.c:5657-5706, with Blood Gulch's tag numbers (assault rifle ding 0.25 / regrowth 0.04, pistol 0.65 / 0.01, sniper 0.55 / 0). Run by tests/test_mp_engine.py MpCamo. */
 #include <stdio.h>
 #include "mp_camo.h"
 
@@ -33,7 +33,7 @@ int main(void) {
         CHECK(NEAR(camo, expect[i]) && cause == MP_CAMO_CAUSE_SHOT);
     }
     CHECK(!seen(0.75f) && seen(0.5f) && seen(0.05f));
-    /* under the floor nothing happens (game_engine.c:5408: only while >= 0.05) */
+    /* under the floor nothing happens (game_engine.c:5542: only while >= 0.05) */
     float low = 0.04f; uint8_t lc = 0;
     mp_camo_fired(&low, &lc, 0.25f);
     CHECK(NEAR(low, 0.04f) && lc == 0);
@@ -76,7 +76,7 @@ int main(void) {
     CHECK(mp_camo_find(&blob, sizeof(blob), 160, &d, &r) == 1 && d == 0.0f && NEAR(r, 0.04f));
     CHECK(mp_camo_find(NULL, 0, 160, &d, &r) == -1);
 
-    /* F15.camo, a bot body's pickup (players.c:3818-3845, units.c:5612-5670): the 45 s timer, the climb 1/120 a tick, the end, the fall 1/120 to 0 */
+    /* F15.camo, a bot body's pickup (players.c:3919-3946, units.c:5648-5706): the 45 s timer, the climb 1/120 a tick, the end, the fall 1/120 to 0 */
     {
         float bc = 0.0f; uint16_t bt = 45u * 30u; uint8_t bcause = 0;
         int tick = 0, over_half = 0, full = 0;
@@ -98,7 +98,7 @@ int main(void) {
         CHECK(NEAR(bc, 0.6f - 1.0f / 120.0f));
     }
 
-    /* F15.camo, the cloak's look and a hit (units.c:7050): CLOAK_MIN_ALPHA 0.20 at full camo, linear up from none; a hit lowers a camouflaged unit only */
+    /* F15.camo, the cloak's look and a hit (units.c:7086): CLOAK_MIN_ALPHA 0.20 at full camo, linear up from none; a hit lowers a camouflaged unit only */
     CHECK(NEAR(CLOAK_MIN_ALPHA, 0.20f));
     CHECK(mp_camo_cloak_alpha(0.0f) == 1.0f && mp_camo_cloak_alpha(-0.5f) == 1.0f);
     CHECK(NEAR(mp_camo_cloak_alpha(1.0f), 0.20f) && NEAR(mp_camo_cloak_alpha(2.0f), 0.20f));

@@ -1,6 +1,6 @@
 """Character near floor (user rulings 2026-10-22: "Far is way too scary for LOD low... never show that up close"; docs/PERF_NOTES.md "Character
 near floor"). A non-hero character draws its far mesh (super low) only below its own OpenCE super-low cutoff, detail_cutoff_pixels[1] of the
-projected bounding sphere (models.c:1046-1050): convert_models.py CHARACTER_FLOOR writes that cutoff and the biped's bounding radius as a far head in
+projected bounding sphere (models.c:1059-1063): convert_models.py CHARACTER_FLOOR writes that cutoff and the biped's bounding radius as a far head in
 the model's tier table, level.c draw_models (character_floor) keeps the near mesh above it against the port's card, budget and character LOD rules.
 Also CUT_REJECTS: the armoured marine's far cut of the two cap heads (the "pointy white hat") is left out for Halo's own super low."""
 import os

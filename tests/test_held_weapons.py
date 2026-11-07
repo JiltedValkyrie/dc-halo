@@ -55,7 +55,7 @@ int main(void) {
     row(0, "ar", 151, 155); row(1, "hp", 126, 130); row(2, "", 55, 130);
     int16_t idle = -9, move = -9;
     assert(anim_stance_find(blob, sizeof(blob), "ar", 2, &idle, &move) == 0 && idle == 151 && move == 155);
-    char label[4] = { 'H', 'P', 0, 0 };   /* wpn_def_t.label: case-insensitive like units.c:8151 */
+    char label[4] = { 'H', 'P', 0, 0 };   /* wpn_def_t.label: case-insensitive like units.c:8192 */
     assert(anim_stance_find(blob, sizeof(blob), label, sizeof(label), &idle, &move) == 0 && idle == 126);
     char full[4] = { 'a', 'r', 'x', 'y' };   /* unterminated within its length */
     assert(anim_stance_find(blob, sizeof(blob), full, sizeof(full), &idle, &move) < 0);
@@ -221,7 +221,7 @@ int main(int argc, char **argv) {
     fseek(f, 0, SEEK_END); pak_size = ftell(f); fseek(f, 0, SEEK_SET);
     pak = malloc(pak_size); assert(fread(pak, 1, pak_size, f) == (size_t)pak_size); fclose(f);
     check(420, "right hand", 19);         /* marine */
-    check(208, "RIGHT HAND", 19);         /* crewman, case-insensitive like models.c:763 */
+    check(208, "RIGHT HAND", 19);         /* crewman, case-insensitive like models.c:768 */
     check(2415, "right hand elite", 21);  /* elite */
     check(2651, "right hand", 16);        /* grunt */
     puts("hands ok");
@@ -257,7 +257,7 @@ int main(int argc, char **argv) {
 
 class HeldModelTests(unittest.TestCase):
     """A weapon that is no weapons.bin kind still goes in the hand (the lead's go 2026-10-26, her report that the sword elites hold nothing):
-    the variant record carries the weapon's third person model (wpn_variant_t.held_model, was pad), OpenCE units.c:7639
+    the variant record carries the weapon's third person model (wpn_variant_t.held_model, was pad), OpenCE units.c:7675
     unit_ready_desired_weapon attaching every variant weapon at its hand marker. b30's elite commander holds the energy sword."""
 
     def test_the_variant_record_carries_the_held_model(self):
@@ -305,7 +305,7 @@ class HeldModelTests(unittest.TestCase):
 
 
 class HeldExtraRuntimeTests(unittest.TestCase):
-    """level.c held_extra_*: a variant weapon that is no WPN_* kind is held by its held_model (OpenCE units.c:7639); the energy sword's
+    """level.c held_extra_*: a variant weapon that is no WPN_* kind is held by its held_model (OpenCE units.c:7675); the energy sword's
     additive blade makes it a mesh (held_mesh). The functions are copied from src/level.c and run against stubs."""
 
     def test_variant_record_field(self):
@@ -419,7 +419,7 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
     """User ruling 2026-10-22 (cutscenes only; "this is already true for gameplay"): a baked scene's weapon in a non-hero's hand is the gameplay held card
     (level.c capture_cine_held -> held_cards -> draw_held_cards). The gameplay functions are pinned: a later change to them is a decision, not a side effect."""
 
-    # capture_held: 9c P2 (b6d2c20) added the seated-rider guard (a seat that cannot use the weapon puts it away, units.c:3105-3127); gameplay riders only, no cutscene change
+    # capture_held: 9c P2 (b6d2c20) added the seated-rider guard (a seat that cannot use the weapon puts it away, units.c:3117-3139); gameplay riders only, no cutscene change
     # held weapons pieces a + b: capture_held counts the armed bodies (the HELD console row) and also hands the weapon's `primary trigger` muzzle to gameplay (tests/test_held_muzzle.py); the card, its matrix and the cutscene path are unchanged
     # held weapons that are no kind (the energy sword, 2026-10-26): hold_weapon loads the variant's held_model, capture_held takes it through
     # actor_held_model, draw_held_cards draws a held_mesh model (an additive blade) as its mesh; the kinds' path and the cutscene path are unchanged
@@ -430,7 +430,7 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
     # 2026-10-27 NO GUN CARDS (her decision): draw_held_cards stops a campaign gun mesh at FF_HELD_MESH_REACH too (the rocket launcher has no low geometry); gameplay only
     # 2026-10-28 her follow-up: held_card_t.lod, the carrier's map editor LOD (capture_held / capture_cine_held), passed to draw_weapon_mesh
     # 2026-11-03 F15.h 90a7252b: capture_held takes the cyborg right hand for a match bot (mp_mode only, campaign object identical); the pin stays a decision (Parity)
-    GAMEPLAY = {"capture_held": "8585b1d69bcbe803", "capture_held_card": "d541028585941c5a", "draw_held_cards": "e1b0708bbf6f8383",
+    GAMEPLAY = {"capture_held": "bf9d0d6c51162594", "capture_held_card": "d541028585941c5a", "draw_held_cards": "487d575b59287336",
                 "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "eb897e1ca5e3ecad"}   # 2026-10-28 her b7 boot: a campaign gun is its lowest geometry at every distance; draw_held_cards 2026-10-29 (185ca1b): a dead unit's grenades show their equipment model
 
     def test_the_gameplay_held_weapon_code_is_unchanged(self):

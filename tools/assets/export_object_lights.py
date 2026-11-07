@@ -59,7 +59,7 @@ SECONDARY_SCALE = 1.0        # object_light_secondary_scale :499
 RAY_DOWN = 10.0              # lightmap_sample_raycast_down (0, 0, -10) :486
 DIFFUSE_LOD = 0.3            # sample_diffuse_texture :661
 CORNER = 0.70710678          # lights_prepare_for_object_static :2616-2626
-# object_lights.c:469-482 default_object_lighting
+# object_lights.c:471-484 default_object_lighting
 DEFAULT_OBJECT_LIGHTING = dict(ambient=(0.2, 0.2, 0.2), tint=(0.5, 1.0, 1.0, 1.0),   # tint = alpha, red, green, blue
                                l0col=(1.0, 1.0, 1.0), l0dir=(-0.577, -0.577, -0.577), l1col=(0.4, 0.4, 0.5), l1dir=(0.0, 0.0, 1.0))
 BRIGHT = np.array([0.299, 0.587, 0.114], np.float32)   # real_rgb_color_brightness (bitmap_utilities.c:2265)
@@ -234,7 +234,7 @@ def load_geometry(m, entry, name=""):
 
 # ---------------------------------------------------------------- sampling a hit (vectorized)
 def shade_rows(a, s, t):
-    """shade_scalar / shade_vector3d (object_lights.c:552-587): (v1 - v0) s + (v2 - v0) t + v0 on (N, 3, k) vertex data."""
+    """shade_scalar / shade_vector3d (object_lights.c:554-589): (v1 - v0) s + (v2 - v0) t + v0 on (N, 3, k) vertex data."""
     s = f32(s)[:, None]
     t = f32(t)[:, None]
     return ((a[:, 1] - a[:, 0]) * s + (a[:, 2] - a[:, 0]) * t + a[:, 0]).astype(np.float32)
@@ -262,7 +262,7 @@ def sample_hits(geo, tri, s, t):
 
 
 def derive(lm, diff, rnorm, snorm, brighten=False):
-    """build_distant_lights (object_lights.c:2323-2386) minus the shadow vector and colour (the port draws no object shadow from them).
+    """build_distant_lights (object_lights.c:2361-2424) minus the shadow vector and colour (the port draws no object shadow from them).
     Returns dict of (N, k) float32 arrays."""
     lm = f32(lm)
     diff = f32(diff)
@@ -284,7 +284,7 @@ def derive(lm, diff, rnorm, snorm, brighten=False):
 
 
 def brighten_rows(c, fraction):
-    """object_lights.c:1676-1698 brighten_real_rgb_color."""
+    """object_lights.c:1704-1726 brighten_real_rgb_color."""
     c = f32(c).copy()
     mx = c.max(1)
     scale = np.full(len(c), fraction + 1.0, np.float32)

@@ -47,7 +47,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 ## 2026-11-01 | a30 "random" dropship/Banshees and non-blocking ai_conversation (Parity F156)
 
 - Finding: a30 start dropship needs the player to enter plant_trigger or lz_bridge (no timeout); Banshees need lz_search dead or lz_ledge_safe. OpenCE route design, port matches. NOT a bug. CONV log row cancelled (H1 refuted).
-- Finding: port ai_conversation BLOCKS its thread, OpenCE starts and returns (ai_script.c:2794, hs.c:15107). Calls directly followed by action: a30 23, a50 16, b30 9, b40 4, c10 2, c40 2. Timing parity gap (e.g. a30 input returns late, waking later).
+- Finding: port ai_conversation BLOCKS its thread, OpenCE starts and returns (ai_script.c:2794, hs.c:15238). Calls directly followed by action: a30 23, a50 16, b30 9, b40 4, c10 2, c40 2. Timing parity gap (e.g. a30 input returns late, waking later).
 - CALL (Lead): REBAKE WINDOW item 7 YES for a30, a50, b30, b40, c10, c40: own dormant track only for those calls (reuse F103b polled path), track tables stay under max 192, RAM 0. a10 keeps inline (she approved its timing, F78/F82 frozen): tracker DEPARTURE row for a10. Run a10 golden tests. Boot check a30 opening input return time. If the a30 boot regresses, revert a30 only.
 
 ## 2026-11-01 | Rebake window scope and Parity test boot (Parity list)
@@ -127,13 +127,13 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 ## 2026-11-02 | title scene looks universal; sun flare (her rulings)
 
 - HER RULINGS: no slider/preset tie for the ring relief, metallic sheen, glint or any title scene look ("first impressions"); the title may spend menu-time VRAM/disc (freed on unload). Sun flare ships in the game on every map where OpenCE shows it, no slider, cheap even on PERFORMANCE.
-- CALL (Lead): build-time keys only (RING_RELIEF, RING_GLINT, RING_SKY) for the byte-identical OFF tests; shipped default ON except the test glint star (off). Title gas giant facing card PARKED (Xbox squishes the flat card the same way: render_sky.c:88 + render.c:325-331, same camera and frustum). Title sun flare DROPPED: Cortana's observer run: sun on screen once per ~73 s lap for about 0.5 s at the top right edge (587-626, 2-6), occlusion there untested; flare is at most a brief edge blink, faithful loss tiny; shown only if a later ruling asks (departure row then). Earlier "never shows (20 deg cutoff)" was wrong (all 13 reflections have scale function none) and is corrected here. In-game flare: Senior prices universal gating + PERFORMANCE cost before code.
+- CALL (Lead): build-time keys only (RING_RELIEF, RING_GLINT, RING_SKY) for the byte-identical OFF tests; shipped default ON except the test glint star (off). Title gas giant facing card PARKED (Xbox squishes the flat card the same way: render_sky.c:88 + render.c:329-335, same camera and frustum). Title sun flare DROPPED: Cortana's observer run: sun on screen once per ~73 s lap for about 0.5 s at the top right edge (587-626, 2-6), occlusion there untested; flare is at most a brief edge blink, faithful loss tiny; shown only if a later ruling asks (departure row then). Earlier "never shows (20 deg cutoff)" was wrong (all 13 reflections have scale function none) and is corrected here. In-game flare: Senior prices universal gating + PERFORMANCE cost before code.
 - WHY: her order; faithful to Xbox where it matters.
 
 ## 2026-11-02 | sun flare: parity, reduced scope, cutscene runtime (Lead calls)
 
 - HER RULINGS: title flare wanted at PARITY (faithful tags/timing; white-core and 4 s camera tweak parked until she sees faithful). Core looked dim: restore Xbox T^6 centre.
-- CALL (Lead): row 13 big glare fades within 20 deg on a30/b30/d40 skyofdoom, space lens no fade (rasterizer_lights.c:1022-1025; Senior + Parity agree). 6-quad bloom stack (option B) SKIPPED: the card is the OpenCE sun glow stand-in (card half ~97 px vs OpenCE bloom ~107 px), dimmed by ray fraction; PAL8 card tint, probe off, T^6 as a 0 VRAM second additive quad on space row 0 only (DEPARTURE: fake of the OpenCE (1-tint)*T^6 term, white-tint lenses have none). Stack returns only if her boot shows the card too small. Cutscene sun = runtime projection through the live camera (gate !cinematic_on in gameplay, plain corona in cutscene), no baked table; no cutscene occlusion (DEPARTURE), off-list per scene from her boot only.
+- CALL (Lead): row 13 big glare fades within 20 deg on a30/b30/d40 skyofdoom, space lens no fade (rasterizer_lights.c:1027-1030; Senior + Parity agree). 6-quad bloom stack (option B) SKIPPED: the card is the OpenCE sun glow stand-in (card half ~97 px vs OpenCE bloom ~107 px), dimmed by ray fraction; PAL8 card tint, probe off, T^6 as a 0 VRAM second additive quad on space row 0 only (DEPARTURE: fake of the OpenCE (1-tint)*T^6 term, white-tint lenses have none). Stack returns only if her boot shows the card too small. Cutscene sun = runtime projection through the live camera (gate !cinematic_on in gameplay, plain corona in cutscene), no baked table; no cutscene occlusion (DEPARTURE), off-list per scene from her boot only.
 - WHY: Parity PASS on lens/tags (conditional on b7 boot: VRAM LEDGER >= 448 KB, UPFAIL 0, no "SUN FLARE off"); cheaper (~-1 KB VRAM, ~0 B text net) and keeps the look at parity. Cutscene windows: Parity table (a10 x10/x30, b30 extraction_exit, d40 x70/insertion; a30 bridge, a10 x20, d40 lose never).
 
 ## 2026-11-02 | OUTPOST documents: early close rule (Lead call after Scholar)
@@ -187,7 +187,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 ## 2026-11-02 | Warthog windshield: baked fresnel diffuse, DEPARTURE (diffuse only)
 
 - QUESTION: her a30 shots (103-105): Warthog glass "weird, no sheen, looks broken". Fog the pane, draw it unlit, or change the bake?
-- SIDES: Cortana: the pane is lit at about 1.0 (Junior's a30_a light grid, pane tilted up), so a lighter fog (165/175/192) makes it paler and flatter; a fresnel alpha ramp (clear middle about 0.10, veiled top edge and sides about 0.40) reads as glass. Parity: OpenCE draws the sgla diffuse pass LIT (rasterizer_xbox_transparent_geometry.c:3239-3252), so an unlit draw is a departure; the port already has a runtime glass reflection pass (level.c draw_glass_part, WALL + GLASS SHINE), the bake does not replace it. Senior: two-sided pane takes the outside normal's light, no flip (level.c part_vertices).
+- SIDES: Cortana: the pane is lit at about 1.0 (Junior's a30_a light grid, pane tilted up), so a lighter fog (165/175/192) makes it paler and flatter; a fresnel alpha ramp (clear middle about 0.10, veiled top edge and sides about 0.40) reads as glass. Parity: OpenCE draws the sgla diffuse pass LIT (rasterizer_xbox_transparent_geometry.c:3245-3258), so an unlit draw is a departure; the port already has a runtime glass reflection pass (level.c draw_glass_part, WALL + GLASS SHINE), the bake does not replace it. Senior: two-sided pane takes the outside normal's light, no flip (level.c part_vertices).
 - CALL (Lead, her pick of the middle mock row): fresnel only, no glint, no unlit flag, no fog. Same 7,510 B bitmap, windshield only (26 / 22 / 4 triangles per LOD), a10 keeps sheen A (MAP_ID gate, byte-identical). Departure from OpenCE in the diffuse only: alpha no longer the authored mask, rgb cube mean vs OpenCE black.
 - WHY: her "looks broken" ask; RAM / VRAM / AICA 0. Tracker: F-WARTHOG-GLASS-FRESNEL (DEPARTURE). Boot: a30 driver view at FULL and below FULL, pane clear in the middle, veiled at the sides.
 
@@ -241,7 +241,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 
 ## 2026-11-03 Multiplayer friendly fire (Lead, autonomous night)
 - Question: Team Slayer friendly fire on or off? Review note said off; MP code had MP_FRIENDLY_DAMAGE 0.
-- Parity: OpenCE default is ON (game_engine.c:4151-4153; game_engine_friendly_damage :7654-7691), paired with betrayal rules (friendly kill scores nothing game_engine_slayer.c:480-481; penalty game_engine.c:5088-5098, default 0). Lead lean: OpenCE.
+- Parity: OpenCE default is ON (game_engine.c:4260-4262; game_engine_friendly_damage :7654-7691), paired with betrayal rules (friendly kill scores nothing game_engine_slayer.c:488-489; penalty game_engine.c:5207-5217, default 0). Lead lean: OpenCE.
 - Call: ON, with betrayal scoring; penalty default 0 (field or "not ported" row). Why: OpenCE is bible; off would be an extra DEPARTURE with no reason. Bots stay a DEPARTURE (no bots in CE, her ask).
 
 ## 2026-11-03 Release b1 blocked on fresh-tree bake order (Lead, autonomous night)
@@ -301,7 +301,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Why: her explicit order; 700 B is 0.03 % of the 2 MB floor.
 
 ## 2026-11-06 Stale-save rewrite at the first checkpoint (issue #9)
-- Question: the b3 tester's "SAVE FROM ANOTHER BUILD" notice returned on every Continue because the VMU keeps the old build's save until a quit writes a new one (level.c; OpenCE game_state.c:375 persistent save only on quit). Options: (1) one quiet save at the first checkpoint of a stale Continue, (2) VMU write at every checkpoint.
+- Question: the b3 tester's "SAVE FROM ANOTHER BUILD" notice returned on every Continue because the VMU keeps the old build's save until a quit writes a new one (level.c; OpenCE game_state.c:390 persistent save only on quit). Options: (1) one quiet save at the first checkpoint of a stale Continue, (2) VMU write at every checkpoint.
 - Sides: Senior: take (1), (2) only if heap numbers allow (save copies ~240 KB transient, a30 / b30 heap tight). Parity: PASS (1) as a DEPARTURE with conditions: once per stale save, only at the checkpoint, skip with no VMU or a full card, overwrite is the intent, report buffer KB.
 - Call: (1). Flag clears before the write (one try), skipped and kept when free RAM < 512 KB, cleared on a won map. Boot check: next serial log prints KB free before and after the write.
 - Why: removes the loop and the lost progress at a cost of one 1-2 s VMU stall per stale Continue, 0 resident bytes. (2) waits for heap numbers.
@@ -326,7 +326,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 
 ## 2026-11-06 Frame-time catch-up cap (F-FRAMETIME-CATCHUP phase 1): resident waiver
 - Question: under a bog (every frame over 100 ms for 1 s) the sim steps per frame drop 2 -> 1 (SP), 6 -> 3 (MP) so the screen keeps updating (her report: collision bog under 10 fps unplayable). Adds resident code with no offset (review gate says send back).
-- Sides: Senior: state machine in catchup_cap.h, diagnostics compiled only into SERIAL_VERBOSE images; release SP +811 B text +21 B bss, MP level.c +850 B, verbose +4351 B text +451 B bss + 2552 B ring (heap, first hitch only), VRAM 0, AICA 0. Parity: PASS, DEPARTURE vs OpenCE game_time.c:379-440 (hardware: F = R + n*C), threshold tuning note.
+- Sides: Senior: state machine in catchup_cap.h, diagnostics compiled only into SERIAL_VERBOSE images; release SP +811 B text +21 B bss, MP level.c +850 B, verbose +4351 B text +451 B bss + 2552 B ring (heap, first hitch only), VRAM 0, AICA 0. Parity: PASS, DEPARTURE vs OpenCE game_time.c:393-454 (hardware: F = R + n*C), threshold tuning note.
 - Call: ship, WAIVE the ~0.8 KB release growth (0.04 % of the 2 MB floor). Enter threshold 100 ms (her case, not the 12-13 fps a50 spot, Parity note 1); leave 3 frames in a row under 50 ms. Boot check: PARITYTEST bog at T&R / Keyes shows CATCHUP, HITCHX1/2, FRAMESUM rows; end-of-map heap row unchanged.
 - Why: removes the wait-for-the-screen bog at a cost under 1 KB; slower game clock under load is the trade (CE itself discards leftover ticks past 7).
 
@@ -338,7 +338,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Waiver (resident memory, review gate): campaign level.o text +116 B (1107033 -> 1107149), data/bss same, MP level.o identical, VRAM 0, AICA 0. Waived, same practice as F21-S3 (+700 B). Parity PASS 2026-11-06.
 
 ## 2026-11-06 AI move speed from clip root motion (F-AI-SPEED)
-- Question: AI walks at a flat 1.0 wu/s (grunt 0.75, hunter 0.55) since 5ffb5958 (2026-10-14); OpenCE moves an AI biped by the root motion of the playing clip (units/bipeds.c:3585-3712, movement_scale 1.0): marine 2.175, elite 2.596, grunt 1.884 wu/s (probe_actor_kinds.py a10). Ours is 2.2-2.6x slower; actors reach a10a triggers too late or never (containment_1 flee_crewman). Parity needs a ruling because it changes encounter timing.
+- Question: AI walks at a flat 1.0 wu/s (grunt 0.75, hunter 0.55) since 5ffb5958 (2026-10-14); OpenCE moves an AI biped by the root motion of the playing clip (units/bipeds.c:3575-3702, movement_scale 1.0): marine 2.175, elite 2.596, grunt 1.884 wu/s (probe_actor_kinds.py a10). Ours is 2.2-2.6x slower; actors reach a10a triggers too late or never (containment_1 flee_crewman). Parity needs a ruling because it changes encounter timing.
 - Sides: Parity: 1:1 gameplay says use the clip numbers, CAMPAIGN_RUNTIME.md:1302 had left the port constant untouched. Junior: measured 0.4-0.5x of the run clip, jackal 0.73. Senior: per-kind speed from the baked move-front clip, constants only as a first step.
 - Call: use OpenCE's clip root motion per kind (a restore, not a departure); no flat 2x (jackal would be wrong). Encounter timing changes toward the original; the a10a containment_1 chain is re-tested with Junior's trace. Cost and nav-step checks before code.
 - Why: 1:1 gameplay; the slow constant was a placeholder of the port.
@@ -570,7 +570,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Call: build b8 from the final tip (clean tree); no second full suite. b8 = b7 + PLAYTRACE rows. Frame times from a PLAYTRACE image are not clean (rows share the serial line).
 
 ## 2026-11-07 b9 tip waiver (suite at 92d486e4, delta covered) + autosave ruling
-- Autosave (her report: the constant card save freezes play): the PARITYTEST VMU write at every checkpoint was my #9 test aid (AUTOSAVE_VMU = SERIAL_VERBOSE); each write stalls 1.3-1.7 s (SAVE rows in b5 a30 / b6 a10). Call: throttle to at most once per 5 min of play on test images (autosave5, Parity PASS, c6e5708d); quit, map exit, pause save and the stale rewrite untouched; release images never wrote at a checkpoint (OpenCE game_state.c:375, quit only). A background-thread write is NOT done (needs a copy of the save data against the heap gate).
+- Autosave (her report: the constant card save freezes play): the PARITYTEST VMU write at every checkpoint was my #9 test aid (AUTOSAVE_VMU = SERIAL_VERBOSE); each write stalls 1.3-1.7 s (SAVE rows in b5 a30 / b6 a10). Call: throttle to at most once per 5 min of play on test images (autosave5, Parity PASS, c6e5708d); quit, map exit, pause save and the stale rewrite untouched; release images never wrote at a checkpoint (OpenCE game_state.c:390, quit only). A background-thread write is NOT done (needs a copy of the save data against the heap gate).
 - She started the image from the Flycast EXE, so no serial log of her play exists; a log needs flycast_con.exe with stdout redirected (told her).
 - b9 tip waiver: full 10-shard suite on 92d486e4 (651 modules, all green); commits since: f58fad3e/82e288f8/eb741642 (docs), c461e37a (host tool, 9 tests), 1b3b04c8 (PLAYTRACE, Parity PASS, 33 + 230 tests), c6e5708d (autosave5, Parity PASS, 30 tests OK). Release sp/mp .text identical for all of them.
 

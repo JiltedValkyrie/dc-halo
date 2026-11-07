@@ -38,7 +38,7 @@
  * DYNAMIC) = 30-90 %, a step down after DYN_STRONG_DOWN_S and DYN_STRONG_LERP_S a 5 % step (twice as fast). Both cap the top at DYN_MODE_TOP_PCT; dyndist_reset alone keeps the
  * v42 rule (30 % floor, the ceiling as top) for the tests that drive it bare.
  * Constraint: SH-4 vertex and PVR fill cost per frame. Adaptation: one budget controller over port-only knobs. Remaining difference: OpenCE draws the full PVS,
- * picks LOD by size on screen (models.c:1046-1051) and detail maps by mip; none of the three stages has an OpenCE equivalent. */
+ * picks LOD by size on screen (models.c:1059-1064) and detail maps by mip; none of the three stages has an OpenCE equivalent. */
 #include <string.h>
 
 #define DYN_START_PCT 90.0f

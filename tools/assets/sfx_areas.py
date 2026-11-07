@@ -627,7 +627,7 @@ MP_PINNED_SOUNDS = tuple(sorted(set(MP_RESPAWN_SOUNDS).union(*MP_MODE_SOUNDS.val
 
 def mp_hud_sound_tags(m):
     """MULTIPLAYER (F15 S6 HUD): the sounds src/level.c mp_level_sounds_load pins at a match load, the matg multiplayer_information[0].sounds rows
-    MP_PINNED_SOUNDS (the respawn countdown and the respawn; OpenCE plays them from those rows, game_engine.c:9341-9356), resolved from the map, no path
+    MP_PINNED_SOUNDS (the respawn countdown and the respawn; OpenCE plays them from those rows, game_engine.c:9557-9572), resolved from the map, no path
     written here. A solo scenario (type 0) pins nothing: its plan stays byte for byte. Returns {row: tag index}."""
     scn = m.by_id[m.scenario_id].node
     kind = scn["type"]   # halotags decodes an enum to its option string (export_weapons.enum)

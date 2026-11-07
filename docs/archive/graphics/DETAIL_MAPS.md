@@ -377,7 +377,7 @@ Port:
 Departures (Dreamcast):
 
 - First person hands (shed first under load: FRAME FAR step 0, framefar.h; back last): OpenCE applies the shader's detail stage to the hands in their single draw
-  (`interface/first_person_weapons.c:583` render_model(hands); render/render_objects.c:344-366). The PVR has no second texture
+  (`interface/first_person_weapons.c:601` render_model(hands); render/render_objects.c:344-366). The PVR has no second texture
   stage, so the hands are transformed a second time on the translucent list (1042 vertices, 990 triangles a frame). The
   dynamic controller sheds that first: while `dyndist_s1_active(&dd_ctl)` is 1 (OBJECT DETAIL DYNAMIC and S1 shedding, dyndist.h) the
   pass is skipped, and it returns last, after every character and the arms are back (framefar.h: dwell, hold and back-off, plus

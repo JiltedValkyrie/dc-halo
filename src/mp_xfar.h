@@ -1,5 +1,5 @@
 /* MULTIPLAYER XFAR Spartan (tracker F15.f, her b3 note: far players draw the full body): pure rule, no state. Included only in the MP ELF
- * (level.c under DCE_MULTIPLAYER). DEPARTURE (Dreamcast vertex budget, 7 bots): OpenCE has no third mesh; models.c:1046-1051 render_model
+ * (level.c under DCE_MULTIPLAYER). DEPARTURE (Dreamcast vertex budget, 7 bots): OpenCE has no third mesh; models.c:1059-1064 render_model
  * switches near -> super low (lod1) at detail_cutoff_pixels, and the port adds one coarser step for a match player under MP_XFAR_PIXELS:
  * Cortana's hand cut of the cyborg (84 tris, 64 positions, same 19 nodes and skin; tools/assets/mp_xfar.py into models_x.pak). */
 #ifndef MP_XFAR_H

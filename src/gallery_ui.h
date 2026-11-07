@@ -446,7 +446,7 @@ static inline void gallery_hsv_rgb(float hue, float s, float out[3]) {   /* valu
 }
 static inline void gallery_hue_rgb(float hue, float out[3]) { gallery_hsv_rgb(hue, 0.6f, out); }
 #include <math.h>
-/* The shadow vector: the key's travel direction, leant at most 45 degrees from straight down (OpenCE's own limit, object_lights.c:2354-2368). to_light: the
+/* The shadow vector: the key's travel direction, leant at most 45 degrees from straight down (OpenCE's own limit, object_lights.c:2392-2406). to_light: the
  * direction TOWARD the key (any length). With the key lower than 45 degrees above the floor the shadow stays at that lean while the lighting and the bump
  * pass go on following the key (docs/archive/feature/DREAMCAST_MAGIC.md KEY LIGHT). */
 static inline void gallery_shadow_dir_of(const float to_light[3], float out[3]) {

@@ -83,7 +83,7 @@ static void test_host_checks(void) {
     CHECK(!h.valid);                                                  /* nothing taken by a refused input */
     CHECK(net_input_host_take(&h, &in, 1, 100));
     CHECK(h.current.weapon == 3 && h.current.grenade == 1 && h.current.zoom == 1);
-    {   /* zoom 127 passes the check as in OpenCE (PQ:1075-1085 bounds only below): the host bounds it at use (weapons.c:1226), net_input.h says so */
+    {   /* zoom 127 passes the check as in OpenCE (PQ:1075-1085 bounds only below): the host bounds it at use (weapons.c:1238), net_input.h says so */
         net_input_host_t z; net_input_host_reset(&z);
         net_input_t big = in; big.zoom = 127;
         CHECK(net_input_valid(&big) && net_input_host_take(&z, &big, 1, 100) && z.current.zoom == 127);

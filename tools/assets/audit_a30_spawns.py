@@ -14,7 +14,7 @@ placements.json, weapons.json) and prints one section per object class with an O
   bipeds       the 21 scenario bipeds: placed dead -> bodies.bin, the named ones the module attaches to a squad (a30 gunner, work item E) -> a spawn row of that squad, living ones the
                port has no unit object for (shotgun, chief ...)
   vehicles     the 31 scenario vehicles: whether any script creates each one, and whether the port simulates its type
-  encounters   squads with no actor type (OpenCE encounters.c:3208 encounter_place_actor places nothing for them), encounters no script places
+  encounters   squads with no actor type (OpenCE encounters.c:3209 encounter_place_actor places nothing for them), encounters no script places
                and that are not initially created, encounters OpenCE creates at map load that the port places only when a script does
 
 --strict exits 1 when a GAP is found that is not on the KNOWN list (each KNOWN entry carries its cause). Nothing is written.
@@ -40,7 +40,7 @@ KNOWN = {
     "scenery:469": "palette type -1: OpenCE objects.c object_new_from_scenario creates no object for a placement with no palette entry (not a missing spawn)",
     "bipeds:shotgun": "a living scripted biped (the tutorial shotgun marine of a cutscene prop): no unit object in the port",
     "bipeds:chief": "the cinematic Chief of cutscene_intro (a unit in a pod): the port draws the player's own body there, no placed unit",
-    "encounters:the_last_stand": "flags 'not initially created' and no script ever ai_places it; its only squad `wolf` has no actor type (encounters.c:3208-3262: nothing is placed, OpenCE only prints a warning)",
+    "encounters:the_last_stand": "flags 'not initially created' and no script ever ai_places it; its only squad `wolf` has no actor type (encounters.c:3209-3275: nothing is placed, OpenCE only prints a warning)",
 }
 
 

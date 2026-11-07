@@ -7,8 +7,8 @@ Source = OPENCE_SOURCE (config key). All path below relative to it. Tag: **C** c
 
 | Screen | OpenCE | When | Layout |
 |---|---|---|---|
-| IN-GAME SCOREBOARD | `game/game_engine.c:2037 game_engine_rasterize_scoreboard` (called :2531 from :2508 `rasterize_in_game_score`, from :3990-4027 `game_engine_post_rasterize_in_game`) | BACK held (:4008-4019), OR whole `postgame_delay` 7 s (:4010) | full screen, centred, text 0.75 scale (:1736 SCOREBOARD_SCALE) |
-| POSTGAME CARNAGE REPORT | `game/game_engine.c:2671 game_engine_post_rasterize_post_game` (via :4310-4331 and :4355-4376) | `postgame_state` rasterize_delay + rasterize (after the 7 s) | absolute 640x480 coords, bitmap behind |
+| IN-GAME SCOREBOARD | `game/game_engine.c:2056 game_engine_rasterize_scoreboard` (called :2531 from :2508 `rasterize_in_game_score`, from :3990-4027 `game_engine_post_rasterize_in_game`) | BACK held (:4008-4019), OR whole `postgame_delay` 7 s (:4010) | full screen, centred, text 0.75 scale (:1736 SCOREBOARD_SCALE) |
+| POSTGAME CARNAGE REPORT | `game/game_engine.c:2724 game_engine_post_rasterize_post_game` (via :4310-4331 and :4355-4376) | `postgame_state` rasterize_delay + rasterize (after the 7 s) | absolute 640x480 coords, bitmap behind |
 
 C: the 6-row top-left block (:2508-2648, tab stops 80/125/200 narrow, 130/195/315 wide, :1413-1418) is the **Xbox original** in-game score, used only when `local_player_count() > 1`. The full-screen scoreboard (:1471-2506) is a `port:` addition of OpenCE for one view. DC = one human, so DC copies :2037 (her ruling = full screen). Both are OpenCE.
 Other: "Hold BACK for score" = string 100, `_game_engine_message_press_back_for_score`, shown in the HUD state line while `game_time < 15 s` (:9241-9249; format :8735-8745). Port already swaps in the score line (mp_hud.h:22).
@@ -19,7 +19,7 @@ Other: "Hold BACK for score" = string 100, `_game_engine_message_press_back_for_
 2. 7 s: HUD gone to scoreboard at once (fade rule below), title row = OUTCOME (strings 55-59, :1181-1265). Last 2 s: sound class gains down (:4860-4868).
 3. timer <= 0 (:4870-4877): `postgame_progress = 0`, state `rasterize_delay`, `postgame_timer = 5.0`, every player unit killed (:4887).
 4. rasterize_delay 5 s (:5215-5220): report drawn, prompt alpha = progress = 0 (invisible). Then state `rasterize`.
-5. rasterize (:5222-5238): `postgame_progress` rises to 1 over 1 s (prompt fades in). Wait for button: A (button 0/12) = host `network_game_server_reset_to_pregame`; B (1/13) = `network_game_abort`. No timeout. Postgame menu widget over it (`interface/ui_widget.c:4651-4700 network_game_reset_to_pregame_ui`, `render_ui_widgets_postgame` :7213).
+5. rasterize (:5222-5238): `postgame_progress` rises to 1 over 1 s (prompt fades in). Wait for button: A (button 0/12) = host `network_game_server_reset_to_pregame`; B (1/13) = `network_game_abort`. No timeout. Postgame menu widget over it (`interface/ui_widget.c:4737-4786 network_game_reset_to_pregame_ui`, `render_ui_widgets_postgame` :7213).
 6. `game_engine_switch_to_postgame` (:5648): no server -> straight to state `rasterize` (skips 7 s + 5 s). Only network paths call it (:4911 and client manager). **H**: local match uses end_game (:4855).
 Fade of the scoreboard (:4007-4024): 2.0 per second in and out (0.5 s), alpha = `linear_to_non_linear_alpha` (curve **H**).
 
@@ -59,7 +59,7 @@ Laid out in virtual space `width = screen / 0.75 = 853`, drawn scaled 0.75 about
 ## 5. Per gametype columns and sort (C)
 
 Sort = `sort_statistic_buffer_ranking` (:3128-3154): rank score desc, then kills desc, deaths ASC, assists desc. Rank score = `adjust_score_for_ranking(get_player_score)` (:8755-8780): score clamped >= -1000, +1000, bit 0x40000000 if deaths < lives limit, 0x20000000 if not quit. Place = index, a tie (rank compare == 0) sets bit 31 on both and shares the index (:1574-1588). Port `mp_rank_compare/place` = same (mp_hud.h:262-283).
-Score column text and header (`format_player_score` / `format_score_name`; engine fields at game_engine.h:272-276):
+Score column text and header (`format_player_score` / `format_score_name`; engine fields at game_engine.h:328-332):
 | Gametype | Player score text | Header | Cite |
 |---|---|---|---|
 | Slayer | `individual_score` "%d" | str 154 "Score" (0x9A) | slayer.c:292-314 |

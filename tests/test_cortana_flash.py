@@ -1,6 +1,6 @@
 """Cortana's holo emitter flash (hs effect_new `cortana on off`, emit up and emit down) in the baked cutscenes.
 
-OpenCE: hs/hs.c:6167 hs_effect_new_evaluate -> hs_library_external.c:717 -> effects/effects.c effect_new (one event of 1.5 s, one
+OpenCE: hs/hs.c:6173 hs_effect_new_evaluate -> hs_library_external.c:722 -> effects/effects.c effect_new (one event of 1.5 s, one
 particle block of count 5, `cortana projections` sprites, self illuminated, additive, and snd! cortana_appear).
 Port: tools/assets/build_cinematics.py OP_EFFECT -> cinematic.c -> level.c att_effect_start (the scripted instance of the .att).
 

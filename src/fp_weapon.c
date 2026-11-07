@@ -62,8 +62,8 @@ static int state_slot(int state) {
         case FP_STATE_SHOTGUN_EXIT_EMPTY: return ANIM_SLOT_SHOTGUN_EXIT_EMPTY;
         case FP_STATE_SHOTGUN_EXIT_FULL: return ANIM_SLOT_SHOTGUN_EXIT_FULL;
         case FP_STATE_MELEE: return ANIM_SLOT_MELEE;
-        case FP_STATE_CHARGED: return ANIM_SLOT_OVERCHARGED;   /* first_person_weapons.c:2287 */
-        case FP_STATE_THROW_GRENADE: return ANIM_SLOT_THROW_GRENADE;   /* first_person_weapons.c:2313-2316 */
+        case FP_STATE_CHARGED: return ANIM_SLOT_OVERCHARGED;   /* first_person_weapons.c:2307 */
+        case FP_STATE_THROW_GRENADE: return ANIM_SLOT_THROW_GRENADE;   /* first_person_weapons.c:2333-2336 */
         default: return ANIM_SLOT_READY;
     }
 }
@@ -82,7 +82,7 @@ static void set_state(fp_weapon_t *fp, int state) {
     int anim = anim_slot(fp->set, state_slot(state));
     if (anim < 0)
         return;
-    /* first_person_weapons.c:1031: overheated, melee and ready cross-fade over no frames */
+    /* first_person_weapons.c:1051: overheated, melee and ready cross-fade over no frames */
     int frames = state == FP_STATE_READY || state == FP_STATE_OVERHEATED || state == FP_STATE_OVERHEATING_AGAIN || state == FP_STATE_MELEE ? 0 :
                  state == FP_STATE_FIRE || state == FP_STATE_SECONDARY_FIRE ? 3 : 6;
     if (frames > 0)
@@ -137,13 +137,13 @@ void fp_message(fp_weapon_t *fp, int message) {
         case FP_MSG_SHOTGUN_EXIT_FULL:
             set_state(fp, FP_STATE_SHOTGUN_EXIT_FULL);
             break;
-        case FP_MSG_MELEE:   /* first_person_weapons.c:2251: any state may start the swing; it returns to idle (:1731) */
+        case FP_MSG_MELEE:   /* first_person_weapons.c:2271: any state may start the swing; it returns to idle (:1731) */
             set_state(fp, FP_STATE_MELEE);
             break;
-        case FP_MSG_CHARGED:   /* first_person_weapons.c:2265, sent by weapons.c:1640 weapon_trigger_fully_charged */
+        case FP_MSG_CHARGED:   /* first_person_weapons.c:2285, sent by weapons.c:1652 weapon_trigger_fully_charged */
             set_state(fp, FP_STATE_CHARGED);
             break;
-        case FP_MSG_THROW_GRENADE:   /* first_person_weapons.c:2269-2270 (units.c:4568 sends it at the throw's start); render only: nothing is timed by it (:1870-1873); it returns to idle */
+        case FP_MSG_THROW_GRENADE:   /* first_person_weapons.c:2289-2290 (units.c:4606 sends it at the throw's start); render only: nothing is timed by it (:1870-1873); it returns to idle */
             set_state(fp, FP_STATE_THROW_GRENADE);
             break;
     }
@@ -168,7 +168,7 @@ static void tick(fp_weapon_t *fp, float throttle_i, float throttle_j, int airbor
     /* the state animation: on its last frame (and not looping) the weapon goes on to idle */
     int frames = anim_frame_count(set, fp->anim);
     if (fp->state == FP_STATE_CHARGED && fp->frame + 1 >= frames) {
-        /* no next state for charged (first_person_weapons.c:1690-1790): the last frame holds until a fire, a reload or the release changes the state */
+        /* no next state for charged (first_person_weapons.c:1710-1810): the last frame holds until a fire, a reload or the release changes the state */
     } else if (fp->frame + 1 >= frames && anim_loop_frame(set, fp->anim) == 0) {
         /* overheating ends in the overheated loop while the weapon stays hot, which leaves through the exit animation; everything
          * else goes on to idle */

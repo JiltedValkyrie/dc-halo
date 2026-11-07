@@ -5,7 +5,7 @@
 
 OpenCE tests a shot against the unit's collision model (physics/collisions.c collision_model_test_vector, the model's regions), which stands as tall as the
 drawn model: `top` here is the highest vertex of the biped's collision model in the bind pose. The damage material is read at the struck z
-(objects/damage.c:1229-1252, _damage_material_head_bit); weapons.bin's height bands (export_weapons.py Bodies) are fractions of the bipd `standing collision
+(objects/damage.c:1238-1268, _damage_material_head_bit); weapons.bin's height bands (export_weapons.py Bodies) are fractions of the bipd `standing collision
 height` (`ref`). The head region's bind pose box is printed for reference (x forward). tests/test_head_volume.py asserts the constants against these numbers.
 """
 import gc

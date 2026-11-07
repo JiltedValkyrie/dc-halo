@@ -4,7 +4,7 @@
  * - The aim (fftp_converge): the shot leaves the eye toward what the camera ray through the reticle hits, so what is under the reticle is what is hit; a point too close or behind the eye
  *   falls back to the eye's forward, and the bend is limited (a shot never points back past the body).
  * - The legs (fftp_turn_step): the body faces the aim (Halo's rule); standing, a turn faster than FFTP_TURN_RATE plays the weapon class's turn clip (OpenCE units.c class slots 2 / 3, 7 frames,
- *   not looping, interruptible to idle: units.c:8001-8005, 8033-8034), and fftp_move_slot picks the directional move clip of the stick against the body. */
+ *   not looping, interruptible to idle: units.c:8042-8046, 8033-8034), and fftp_move_slot picks the directional move clip of the stick against the body. */
 #ifndef DCE_FIREFIGHT_TP_H
 #define DCE_FIREFIGHT_TP_H
 

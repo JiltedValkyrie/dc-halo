@@ -683,7 +683,7 @@ static const uint8_t *damage_clip(const anim_damage_t *d, int clip) {
 
 int anim_damage_head(const anim_damage_t *d, int type, int direction, int part) {
     int i = anim_damage_index(type, direction, part);
-    if (!d || !d->blob || i < 0 || i >= d->table_count) return -1;   /* OpenCE: an index past the block is none (units.c:6646) */
+    if (!d || !d->blob || i < 0 || i >= d->table_count) return -1;   /* OpenCE: an index past the block is none (units.c:6682) */
     int16_t clip;
     memcpy(&clip, d->blob + d->table_off + (size_t)i * 2, 2);
     return clip >= 0 && clip < d->clip_count ? clip : -1;
@@ -800,7 +800,7 @@ float anim_damage_move_speed(const anim_damage_t *d, int clip) {
     return 0.0f;
 }
 
-/* UNIT_DAMAGE_REAR_CONE_ANGLE 0.7853981852531433 and UNIT_DAMAGE_FRONT_CONE_ANGLE 2.159845009446144 (units.c:760), as cosines */
+/* UNIT_DAMAGE_REAR_CONE_ANGLE 0.7853981852531433 and UNIT_DAMAGE_FRONT_CONE_ANGLE 2.159845009446144 (units.c:762), as cosines */
 #define COS_REAR_CONE 0.7071067657322372f
 #define COS_FRONT_CONE (-0.5555702829935534f)
 
@@ -813,7 +813,7 @@ int anim_damage_direction_from_angle(float angle) {
 
 int anim_damage_direction(const float damage_xy[2], const float forward_xy[2], int *valid) {
     shz_vec2_t a = shz_vec2_init(damage_xy[0], damage_xy[1]), b = shz_vec2_init(forward_xy[0], forward_xy[1]);
-    int ok = shz_vec2_magnitude_sqr(a) > 0.0f && shz_vec2_magnitude_sqr(b) > 0.0f;   /* units.c:7116 normalize2d(..) > 0 */
+    int ok = shz_vec2_magnitude_sqr(a) > 0.0f && shz_vec2_magnitude_sqr(b) > 0.0f;   /* units.c:7152 normalize2d(..) > 0 */
     if (valid) *valid = ok;
     if (!ok) return ANIM_DAMAGE_BACK;   /* angle stays 0.f */
     a = shz_vec2_normalize(a);
@@ -855,7 +855,7 @@ int anim_fire_find(const void *blob, size_t size, const char *label, size_t labe
     unsigned count, chains;
     while (label && n < label_len && n < sizeof(want) && label[n]) n++;
     if (n == sizeof(want) || !fire_counts(b, size, &count, &chains)) return -1;
-    for (size_t i = 0; i < n; i++) want[i] = (char)(label[i] >= 'A' && label[i] <= 'Z' ? label[i] + 32 : label[i]);   /* units.c:8151 _stricmp */
+    for (size_t i = 0; i < n; i++) want[i] = (char)(label[i] >= 'A' && label[i] <= 'Z' ? label[i] + 32 : label[i]);   /* units.c:8192 _stricmp */
     for (unsigned i = 0; i < count; i++) {
         const uint8_t *row = b + FIRE_HEADER + (size_t)i * FIRE_LABEL;
         size_t len = 0;
@@ -914,7 +914,7 @@ int anim_melee_find(const void *blob, size_t size, const char *label, size_t lab
     memcpy(&chains, b + 6, 2);
     size_t rest = size - MELEE_HEADER;
     if (rest / MELEE_LABEL < count || (rest - (size_t)count * MELEE_LABEL) / MELEE_CHAIN < chains) return -1;
-    for (size_t i = 0; i < n; i++) want[i] = (char)(label[i] >= 'A' && label[i] <= 'Z' ? label[i] + 32 : label[i]);   /* units.c:8151 _stricmp */
+    for (size_t i = 0; i < n; i++) want[i] = (char)(label[i] >= 'A' && label[i] <= 'Z' ? label[i] + 32 : label[i]);   /* units.c:8192 _stricmp */
     for (unsigned i = 0; i < count; i++) {
         const uint8_t *row = b + MELEE_HEADER + (size_t)i * MELEE_LABEL;
         size_t len = 0;
@@ -970,7 +970,7 @@ int anim_melee_next(const void *blob, size_t size, int clip, int16_t *next) {
 }
 
 int anim_overlay_for_weapon_state(int weapon_state) {
-    switch (weapon_state) {   /* units.c:3590 unit_handle_weapon_state_change; states 5 and 6 are action animations (reloads) there */
+    switch (weapon_state) {   /* units.c:3628 unit_handle_weapon_state_change; states 5 and 6 are action animations (reloads) there */
     case ANIM_WEAPON_PRIMARY_RECOIL: return ANIM_OVERLAY_PRIMARY_RECOIL;
     case ANIM_WEAPON_SECONDARY_RECOIL: return ANIM_OVERLAY_SECONDARY_RECOIL;
     case ANIM_WEAPON_PRIMARY_CHAMBER: return ANIM_OVERLAY_PRIMARY_CHAMBER;
@@ -982,7 +982,7 @@ int anim_overlay_for_weapon_state(int weapon_state) {
 }
 
 int anim_overlay_restarts(int current_action, int new_action) {
-    return new_action >= ANIM_OVERLAY_PRIMARY_RECOIL && new_action < ANIM_OVERLAY_ACTIONS && new_action >= current_action;   /* units.c:3523 */
+    return new_action >= ANIM_OVERLAY_PRIMARY_RECOIL && new_action < ANIM_OVERLAY_ACTIONS && new_action >= current_action;   /* units.c:3561 */
 }
 
 const char *anim_dive_action(unsigned kind) {
@@ -1000,7 +1000,7 @@ int anim_dive_pose_frame(unsigned age, int frame_count) {
 }
 
 int anim_overlay_may_start(int unit_state) {
-    switch (unit_state) {   /* units.c:3527-3540 */
+    switch (unit_state) {   /* units.c:3565-3578 */
     case ANIM_UNIT_HARD_PING: case ANIM_UNIT_DYING_AIRBORNE: case ANIM_UNIT_DYING: case ANIM_UNIT_ENTERING_SEAT:
     case ANIM_UNIT_EXITING_SEAT: case ANIM_UNIT_AI_IMPULSE: case ANIM_UNIT_MELEE_ATTACK: case ANIM_UNIT_MELEE_AIRBORNE:
     case ANIM_UNIT_MELEE_CONTINUOUS: case ANIM_UNIT_THROW_GRENADE: case ANIM_UNIT_RESURRECT_FRONT: case ANIM_UNIT_RESURRECT_BACK:
@@ -1012,7 +1012,7 @@ int anim_overlay_may_start(int unit_state) {
 }
 
 int anim_overlay_loops(int unit_state) {
-    return unit_state >= ANIM_UNIT_TURN_RIGHT && unit_state <= ANIM_UNIT_MOVE_FRONT;   /* units.c:7951 */
+    return unit_state >= ANIM_UNIT_TURN_RIGHT && unit_state <= ANIM_UNIT_MOVE_FRONT;   /* units.c:7992 */
 }
 
 int anim_step(int frame_count, int loop_frame, int *frame) {
@@ -1041,7 +1041,7 @@ int anim_overlay_tick(int frame_count, int loop_frame, int unit_state, int *fram
     switch (anim_step(frame_count, loop_frame, frame)) {
     case ANIM_STEP_WILL_RESTART:
     case ANIM_STEP_LOOPED:
-        return anim_overlay_loops(unit_state) ? ANIM_OVERLAY_RUNNING : ANIM_OVERLAY_CLEARED;   /* units.c:10478-10484 results 2 and 4 */
+        return anim_overlay_loops(unit_state) ? ANIM_OVERLAY_RUNNING : ANIM_OVERLAY_CLEARED;   /* units.c:10525-10531 results 2 and 4 */
     case ANIM_STEP_RESTARTED:
         return ANIM_OVERLAY_REPICK;
     default:
@@ -1056,7 +1056,7 @@ int anim_soft_ping_tick(int frame_count, int loop_frame, int *frame) {
     }
     switch (anim_step(frame_count, loop_frame, frame)) {
     case ANIM_STEP_WILL_RESTART:
-        return ANIM_OVERLAY_CLEARED;   /* units.c:10306-10309 result 2 only */
+        return ANIM_OVERLAY_CLEARED;   /* units.c:10353-10356 result 2 only */
     case ANIM_STEP_RESTARTED:
         return ANIM_OVERLAY_REPICK;
     default:

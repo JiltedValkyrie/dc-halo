@@ -29,7 +29,7 @@ int main(void) {
     CHECK(NEAR(sndclass_gain(SNDCLASS_VEHICLE_ENGINE), 0.25f), "past the time: the desired gain");
     sndclass_set_gain("vehicle_engine", 7.0f, 0); sndclass_update(1);
     CHECK(NEAR(sndclass_gain(SNDCLASS_VEHICLE_ENGINE), 1.0f), "pinned to 1");
-    sndclass_set_gain("", 0.5f, 0); sndclass_update(1);       /* "" matches every class with a name (game_engine.c:4863) */
+    sndclass_set_gain("", 0.5f, 0); sndclass_update(1);       /* "" matches every class with a name (game_engine.c:4974) */
     CHECK(NEAR(sndclass_gain(4), 0.5f) && NEAR(sndclass_gain(2), 1.0f), "the empty string hits every named class, not an unused slot");
     sndclass_reset();
     CHECK(NEAR(sndclass_gain(4), 1.0f) && NEAR(sndclass_gain(999), 1.0f), "reset; out of range is 1");

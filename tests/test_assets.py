@@ -220,7 +220,7 @@ class ModelTests(unittest.TestCase):
         self.assertEqual([struct.unpack_from("<h", blob, perms + 48 * i + 44)[0] for i in range(2)], [0, 100])
 
     def test_model_level_markers_keep_every_instance(self):
-        """gbxmodel markers (OpenCE models.c:832 model_get_marker_by_name): every instance with its region and the region's
+        """gbxmodel markers (OpenCE models.c:837 model_get_marker_by_name): every instance with its region and the region's
         permutation; permutation markers come first and are always present (0xFF)."""
         verts = np.zeros(3, dtype=models.VOUT)
         verts["p"] = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]

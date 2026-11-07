@@ -1,4 +1,4 @@
-"""Held weapons piece b: an armed actor's shot starts at the weapon's `primary trigger` marker (OpenCE items/weapons.c:2395 trigger_create_projectiles),
+"""Held weapons piece b: an armed actor's shot starts at the weapon's `primary trigger` marker (OpenCE items/weapons.c:2452 trigger_create_projectiles),
 composed on the hand matrix (src/held_muzzle.h), used by gameplay.c actor fire while fresh and near the body. Seated actors and vehicles keep their own paths."""
 import importlib.util
 import re
@@ -74,7 +74,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("if (ally && !posed) return;", cap)   # a bind-pose hand (a card: arms down) never gives the muzzle
         self.assertIn("held_muzzle_world(weapon_world, trigger, muzzle)", cap)
         marker = re.search(r"^static const anim_mat_t \*weapon_muzzle_local\(.*?^\}", level, re.M | re.S).group()
-        self.assertIn('"primary trigger"', marker)   # OpenCE weapons.c:2395 trigger_marker_names[0]
+        self.assertIn('"primary trigger"', marker)   # OpenCE weapons.c:2452 trigger_marker_names[0]
         seat = re.search(r"^static void capture_player_held\(.*?^\}", level, re.M | re.S).group()   # renamed 2026-10-26: the seat and the third person player on foot
         self.assertIn("if (skin && !seated)", seat)   # third person on foot only: the seated Chief and the vehicle paths are unchanged
 

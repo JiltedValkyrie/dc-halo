@@ -1,4 +1,4 @@
-"""hs rasterizer_model_ambient_reflection_tint in a baked scene (OpenCE hs/hs.c:14765, rasterizer_xbox_models.c:543 and :2155-2175): while the scene's tint is nonzero the model
+"""hs rasterizer_model_ambient_reflection_tint in a baked scene (OpenCE hs/hs.c:14896, rasterizer_xbox_models.c:543 and :2155-2175): while the scene's tint is nonzero the model
 env pass takes it as the reflection tint (alpha, red, green, blue) in place of the object's own sample. cinematic.c OP_MODEL_TINT holds it in cinematic_frame()->model_tint."""
 import unittest
 from pathlib import Path

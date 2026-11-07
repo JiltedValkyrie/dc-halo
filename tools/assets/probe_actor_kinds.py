@@ -11,9 +11,9 @@ constants in gameplay.c against the same functions, so a number that drifts from
   health, shield:           actv `body vitality`, `shield vitality` (ai/actors.c:2400 actor_customize_unit)
   speed:                    the stand seat's move-front clip, units/units.h _unit_weapon_class_animation_moving_front: root motion dx summed over the frames
                             x 30 / frame count, over the marines' (the port walks a marine at 1.0 wu/s)
-  turn:                     bipd `moving turning speed` (units/bipeds.c:3428)
-  melee jpt:                bipd `melee damage` (units/units.c:8840 unit_cause_melee_damage): `damage lower bound`, `damage upper bound`, `radius`
-  melee animation:          units/units.c:1342 unit_get_melee_range_and_ticks: the weapon class' _unit_weapon_class_animation_melee_attack clip, its key
+  turn:                     bipd `moving turning speed` (units/bipeds.c:3417)
+  melee jpt:                bipd `melee damage` (units/units.c:8881 unit_cause_melee_damage): `damage lower bound`, `damage upper bound`, `radius`
+  melee animation:          units/units.c:1344 unit_get_melee_range_and_ticks: the weapon class' _unit_weapon_class_animation_melee_attack clip, its key
                             frame (private_key_frame_index), frame count and models/model_animations.c:387 animation_get_x_offsets (the sum of dx through the
                             key frame, and over all frames)
   melee actr:               actor definition `melee fudge factor` (berserk.melee_attack_range), `melee charge time` (berserk.melee_attack_charge_timer),
@@ -23,9 +23,9 @@ constants in gameplay.c against the same functions, so a number that drifts from
   permutations:             the melee attack clip chains of a graph ('next animation' and the cumulative normalized weight of antr, model_animations.c:692
                             animation_choose_random_permutation_internal): melee_chains(); src/gameplay.c melee_sword_b / melee_flood_elite_b
   pop (destroyed after dying): unit flag bit 1 (_unit_is_destroyed_after_dying_bit), bipd `spawned actor` / `spawned actor count` / `spawned velocity`
-                            (units.c:1617 unit_test_spawning), the collision model's `body destroyed effect` damage part (objects/damage.c:623
+                            (units.c:1619 unit_test_spawning), the collision model's `body destroyed effect` damage part (objects/damage.c:629
                             object_destroy -> effects.c:1741): pop_facts(); src/gameplay.c carrier_pop / infection_pop
-  infection toughness:      matg difficulty `<level> infection forms` (objects/damage.c:2530): infection_toughness(); src/gameplay.c infection_toughness[]
+  infection toughness:      matg difficulty `<level> infection forms` (objects/damage.c:2546): infection_toughness(); src/gameplay.c infection_toughness[]
   hover volume:             the biped flags (flying, pill centered at origin, spherical) and the collision model's z extent about the biped origin (bind
                             pose): collision_z(); docs/CAMPAIGN_RUNTIME.md "Lane C 2026-10-20" item 4
 """
@@ -133,7 +133,7 @@ BIPED_FLAGS = ("turns_without_animating", "uses_player_physics", "flying", "pill
 
 
 def pop_facts(unit_node):
-    """The damage part of the unit's collision model `body destroyed effect` (objects/damage.c:623 object_destroy plays it when the unit is destroyed; the effect's
+    """The damage part of the unit's collision model `body destroyed effect` (objects/damage.c:629 object_destroy plays it when the unit is destroyed; the effect's
     jpt! part is area_of_effect_cause_damage at the object origin, effects/effects.c:1741): {effect, jpt, radius (falloff, cutoff), lower, upper (lo, hi), flags}.
     None when the unit has no collision model, no such effect or no damage part."""
     coll = unit_node["collision model"]

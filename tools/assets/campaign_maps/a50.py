@@ -1,6 +1,6 @@
 """a50 (Halo) as a campaign map: the module of the generic compiler (work item J1 of the a30/a50 plan, vehicles spec D1).
 
-a50 is Truth and Reconciliation, the map after a30 in OpenCE main.c:712 scenario_paths. Nothing is hand-built. The tracks are the automatic entry points of
+a50 is Truth and Reconciliation, the map after a30 in OpenCE main.c:717 scenario_paths. Nothing is hand-built. The tracks are the automatic entry points of
 the scenario scripts (1 startup, 18 continuous in the 2026-10-19 inventory): `mission_a50` starts with the map, the continuous ones loop. Every other
 script is woken by them. Flags 0: a50 has no stage gates on BSP switches (3 bsp switch volumes: 1->2, 2->3, 3->2). Its in-level cutscene cutscene_rescue is skipped and
 logged (spec D3b); the ending cutscene_extraction is a baked scene (CINEMATIC_SCENES).
@@ -54,7 +54,7 @@ NAMED_BIPEDS = {
 # snd! longest permutation length): the compiler takes that length from the audio manifest's `source_sound_duration_ms` instead, so the scripts wait as they do in OpenCE,
 # ai_conversation_status runs 1 then 6, and only the voice is missing (docs/CAMPAIGN_RUNTIME.md "a50 conversations").
 # SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40"), conversation lines take the clip lengths of the index
-# 2026-10-30 flow audit: a50 is one of the two retail maps with a game_lost (script game_lost_script: Captain Keyes dies -> the level is lost, hs.c:10273 main_lost_map_evaluate).
+# 2026-10-30 flow audit: a50 is one of the two retail maps with a game_lost (script game_lost_script: Captain Keyes dies -> the level is lost, hs.c:10279 main_lost_map_evaluate).
 # The wait on his health was already compiled (convert_campaign.py object_health) but the game_lost itself was skipped because only d40 opted in. camera_set_dead is compiled (CAMP_CAMERA_DEAD, 2026-10-30).
 GAME_LOST = True
 # 2026-10-30 hs custom_animation (units.c unit_start_user_animation): the jailed marines sit in their cells (a50cellsit, the celebrate clips when they are freed) and Captain Keyes sits
@@ -95,7 +95,7 @@ CINEMATIC_SCENES = (("extraction", "cutscene_extraction", {"bsp": 2, "skippable"
                                                              "vm": ("ai_allegiance", "ai_erase_all", "volume_teleport_players_not_inside", "object_teleport")}))
 # game_lost_script (woken by mission_prison) is `(sleep_until (<= (unit_get_health captain_keyes) 0))` then the lost sequence (conversation, letterbox, input off, camera): it is
 # CAPTAIN KEYES's health, not the player's (the compiled argument is object name index 49, captain_keyes, one of NAMED_BIPEDS above -- an earlier note here wrongly assumed
-# `(unit (list_get (players) 0))`). OpenCE: hs/hs.c:7333 unit_get_health_definition -> units/unit_scripting_commands.c:171 unit_scripting_get_health (the body vitality fraction
+# `(unit (list_get (players) 0))`). OpenCE: hs/hs.c:7339 unit_get_health_definition -> units/unit_scripting_commands.c:171 unit_scripting_get_health (the body vitality fraction
 # [0,1], -1 for no unit). unit_get_health is a real compiler case now (convert_campaign.py: player0/players -> CAMP_P_PLAYER_HEALTH, a NAMED_BIPEDS biped or a SIMULATED_VEHICLES
 # vehicle -> CAMP_P_OBJ_HEALTH), so this is no longer skipped and SKIP_VALUES is not needed: src/campaign.c object_health reads Keyes's real spawn-row body vitality each tick
 # (campaign_set_body_vitality follows his damage).

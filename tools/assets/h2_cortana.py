@@ -595,7 +595,7 @@ C2_H2_TINT = (0.41, 0.06, 1.0)        # Halo 2 shad cortana_body colour constant
 C2_TINT_MIX = 0.5           # flesh x (white mixed half way to the tint): violet-blue
 C2_FLESH_ALPHA = 0.55       # translucent flesh: 55 % her. Alpha = Halo 2 alpha x this, so the circuit bands (H2 alpha 0) are clear,
                             # as in Halo 2's transparent\cortana_default_transparent_one_sided alpha-blend body pass (dce_notes h2_cortana_shader)
-# CE's glint: lens flare 'he lense flare' of ligh 'characters\cortana\halo_enhanced\he light' (OpenCE rasterizer_lights.c:1054-1140):
+# CE's glint: lens flare 'he lense flare' of ligh 'characters\cortana\halo_enhanced\he light' (OpenCE rasterizer_lights.c:1059-1145):
 # reflection 0, bitmap 5 of effects\particles\lens flare\bitmaps\soft flares (32 px), tint (rgb of its ARGB). The brightness (0.4, by
 # camera depth) is the runtime's vertex colour (sh4der_core.h sh4der_glint, the shared glint), so the tile holds the tinted bitmap at full.
 GLINT_BITMAP = "effects\\particles\\lens flare\\bitmaps\\soft flares"

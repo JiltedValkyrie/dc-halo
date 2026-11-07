@@ -395,7 +395,7 @@ static void eye_regression(void) {
     CHECK(fabsf(coll_eye_offset(COLL_HEAD)+COLL_RADIUS-.62f)<1e-5f,"standing eye %.4f",coll_eye_offset(COLL_HEAD)+COLL_RADIUS);
     CHECK(fabsf(coll_eye_offset(COLL_CROUCH_HEAD)+COLL_RADIUS-.35f)<1e-5f,"crouched eye");
     CHECK(fabsf(coll_eye_offset(mid)+COLL_RADIUS-.485f)<1e-5f,"half crouched eye");
-    /* F109: the body's bounding sphere centre is the bip01 pelvis (objects.c:2941, 0.394 over the floor at rest): the eye is 0.62 - 0.394 = 0.226 above it standing; crouched 0.10 (UNVERIFIED) */
+    /* F109: the body's bounding sphere centre is the bip01 pelvis (objects.c:3085, 0.394 over the floor at rest): the eye is 0.62 - 0.394 = 0.226 above it standing; crouched 0.10 (UNVERIFIED) */
     CHECK(fabsf(coll_eye_over_body_centre(COLL_HEAD)-.226f)<1e-5f,"standing eye over centre %.4f",coll_eye_over_body_centre(COLL_HEAD));
     CHECK(fabsf(coll_eye_over_body_centre(COLL_CROUCH_HEAD)-.10f)<1e-5f,"crouched eye over centre %.4f",coll_eye_over_body_centre(COLL_CROUCH_HEAD));
     CHECK(fabsf(coll_eye_over_body_centre(mid)-.163f)<1e-5f,"half crouched eye over centre");

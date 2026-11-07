@@ -1,4 +1,4 @@
-"""OVERNIGHT_QUEUE item 6 (FEATURE_GAPS F87): `cinematic_suppress_bsp_object_creation` (OpenCE hs/hs.c:10239, cinematics.c:228, objects/object_types.c:1170). d40's x70 finale (both variants) calls it
+"""OVERNIGHT_QUEUE item 6 (FEATURE_GAPS F87): `cinematic_suppress_bsp_object_creation` (OpenCE hs/hs.c:10245, cinematics.c:228, objects/object_types.c:1170). d40's x70 finale (both variants) calls it
 with true: the BSPs the scene loads place none of their scenario objects. The baked scene carries a flag; the runtime draws only the scene's own cast (the rows past the .pl's static ones).
 The flag reaches the game with a d40 cinematics rebake; an old pak simply has no bit."""
 import re

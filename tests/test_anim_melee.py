@@ -51,7 +51,7 @@ def bake(node, clips, weights=None, keys=None):
 
 class BakeTests(unittest.TestCase):
     def test_the_slot_is_the_opence_melee_attack_entry(self):
-        """units.h: the weapon class animation list; unit_animation_set_state (units.c:10611) reads _unit_weapon_class_animation_melee_attack"""
+        """units.h: the weapon class animation list; unit_animation_set_state (units.c:10658) reads _unit_weapon_class_animation_melee_attack"""
         if UNITS_H is None:
             self.skipTest(UNAVAILABLE)
         text = UNITS_H.read_text(encoding="utf-8", errors="replace")
@@ -70,7 +70,7 @@ class BakeTests(unittest.TestCase):
         self.assertEqual(report["with_clips"], 3)
 
     def test_only_the_stand_seat_and_the_last_class_with_a_label_win(self):
-        node = graph(("crouch", [(1, ["pr"])]), ("Stand", [(2, ["pr", "ne"]), (3, ["pr"])]))   # units.c:8151: a later class replaces; case-insensitive seat
+        node = graph(("crouch", [(1, ["pr"])]), ("Stand", [(2, ["pr", "ne"]), (3, ["pr"])]))   # units.c:8192: a later class replaces; case-insensitive seat
         blob, _ = bake(node, [Clip(f"c{i}") for i in range(5)])
         self.assertEqual(ca.read_melee(blob)["labels"], {"pr": 3, "ne": 2})
 

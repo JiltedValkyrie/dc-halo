@@ -1,4 +1,4 @@
-/* A scripted actor's flashlight (hs units_set_desired_flashlight_state, units.c:1562: a50's marines at night), as one frame light per unit.
+/* A scripted actor's flashlight (hs units_set_desired_flashlight_state, units.c:1564: a50's marines at night), as one frame light per unit.
  * The light is characters\marine_armored\flashlight_marine: radius 3.0 wu, falloff 20 degrees, cutoff 45 degrees, white (the dump of the tag), pushed like the Warthog's spot.
  * Halo: DCE DEPARTURES: no gel and no lens flare (a plain cone, per vertex, VRAM 0), the light sits at chest height along the facing (no marker, no aim pitch), at most
  * ACTOR_FLASHLIGHTS_MAX a frame, nearest first, OBJECT LIGHTING LIGHTS and up. A lit unit is not brighter to enemy perception (actor_perception.c:4142, :4216). Pure, host tested. */

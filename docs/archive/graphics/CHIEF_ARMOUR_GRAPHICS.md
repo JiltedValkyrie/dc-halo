@@ -10,7 +10,7 @@ Status: RECOMMENDATION ONLY. No code, no bake, no image. Her pick first.
 low contrast), perpendicular and parallel brightness 1, tints (1, 1, 1) (no fresnel change), change colour source `c` (the armour colour), detail map `detail corroded metal light` at scale 10,
 detail function double biased multiply, detail mask = reflection mask, shader model flag 1 = detail after reflection. Visor: gold cube, parallel tint (0.447, 0.439, 0.561).
 OpenCE rasterizer_xbox_models.c:2020-2330 (set_environment_shader_pixel_shader): per PIXEL, colour = base x detail x lighting + cube(R) x tint x multipurpose RED. RED is a sparse mask (mean 44.5 of 255, 58 % of the
-texels under 30, only 2.3 % over 200; docs/archive/campaign/CAMPAIGN_PRESENTATION.md). The tint is the object's lightmap reflection tint (object_lights.c:2347-2353; default alpha 0.5). So on the Xbox the armour is mostly MATTE
+texels under 30, only 2.3 % over 200; docs/archive/campaign/CAMPAIGN_PRESENTATION.md). The tint is the object's lightmap reflection tint (object_lights.c:2385-2391; default alpha 0.5). So on the Xbox the armour is mostly MATTE
 base colour with small, narrow glints; the dark texels of the colour map reflect only where the RED mask is on. The scuffs (corroded metal detail) only appear where the reflection mask is on: they are
 the same mask as the glints.
 

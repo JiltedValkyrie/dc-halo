@@ -785,7 +785,7 @@ class EditorState:
 
     def _movie_stars(self, scene) -> frozenset:
         """Object indices a cutscene makes a movie star (OP_BEAUTIFY, OpenCE object_beautify): src/level.c draws them in their
-        high version in that cutscene whatever the detail choice (render_objects.c:454-469)."""
+        high version in that cutscene whatever the detail choice (render_objects.c:456-471)."""
         if scene not in self._movie_cache:
             stars = set()
             try:

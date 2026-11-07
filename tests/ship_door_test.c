@@ -121,7 +121,7 @@ int main(int argc, char **argv) {
     CHECK(vp.door_clip == st->door_close - 1 && vp.door_frame == 0.0f && vp.door_prev_clip == -1, "pose: the closing clip at frame 0, previous pose = the default orientations");
     CHECK(fabsf(vp.door_blend - 1.0f / 6.0f) < 1e-6f, "blend weight (tick + 1) / 6 = %.4f", vp.door_blend);
     vehicle_door(&vs, vi, 0);
-    CHECK(v->door_tick == 0 && v->door_prev == VEH_DOOR_IDLE, "unit_close on a closing unit changes nothing (units.c:10551)");
+    CHECK(v->door_tick == 0 && v->door_prev == VEH_DOOR_IDLE, "unit_close on a closing unit changes nothing (units.c:10598)");
     for (int i = 0; i < 3; i++) vehicles_update(&vs, &defs, &world, NULL, NULL);
     vehicle_node_pose(&defs, v, &vp);
     CHECK(v->door_tick == 3 && vp.door_frame == 3.0f && fabsf(vp.door_blend - 4.0f / 6.0f) < 1e-6f, "3 ticks later: frame 3, weight 4/6 (tick %u, weight %.4f)", v->door_tick, vp.door_blend);
@@ -153,7 +153,7 @@ int main(int argc, char **argv) {
     vehicle_node_pose(&defs, v, &vp);
     memcpy(pose, bind, sizeof(pose));
     anim_orient_state(&set, vp.door_clip, vp.door_frame, vp.door_prev_clip, vp.door_prev_frame, vp.door_blend, pose);
-    CHECK(same_rotation(pose[1].rot, last[1].rot), "the opening clip holds its last frame (units.c:10419)");
+    CHECK(same_rotation(pose[1].rot, last[1].rot), "the opening clip holds its last frame (units.c:10466)");
     vehicle_door(&vs, vi, 0);
     vehicle_node_pose(&defs, v, &vp);
     CHECK(vp.door_prev_clip == st->door_open - 1 && v->door_prev_tick >= 200, "unit_close after unit_open blends from the held opening pose");

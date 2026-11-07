@@ -1,10 +1,10 @@
 /* MULTIPLAYER bots: what a bot carries and takes (F-MP-BOT-AMMO, F-MP-BOT-TAKE). Pure (mp_bot_gun.h, no KOS), host tested by tests/mp_bot_inv_test.c.
  * DEPARTURE, no OpenCE source for bots; the rules it copies are the human's:
- *   - two guns, as the human's spawn loadout (players.c:1357 player_spawn, the rifle and the pistol; mp_loadout.h): kind[0] in hand with the bot's mp_bot_trigger_t (level.c
- *     r->trig), kind[1] holstered with `other`. unit_should_autopick_weapon players.c:3706 (MAXIMUM_WEAPONS_PER_UNIT 2).
+ *   - two guns, as the human's spawn loadout (players.c:1363 player_spawn, the rifle and the pistol; mp_loadout.h): kind[0] in hand with the bot's mp_bot_trigger_t (level.c
+ *     r->trig), kind[1] holstered with `other`. unit_should_autopick_weapon players.c:3807 (MAXIMUM_WEAPONS_PER_UNIT 2).
  *   - never stands dry: a gun with no round and no reserve is put away for the other while that one has rounds (swap delay MP_INV_SWAP_TICKS, HYPOTHESIS: the ready
  *     animation, no shot meanwhile). Both dry: `low` 2 to the brain (mp_bot.h walks to ammo).
- *   - ammo of one of its guns: rounds up to rounds_total_maximum (weapons.c:1080-1084 gives rounds up to the room left); no room: refused, the spot stays.
+ *   - ammo of one of its guns: rounds up to rounds_total_maximum (weapons.c:1092-1096 gives rounds up to the room left); no room: refused, the spot stays.
  *   - a weapon of a kind it carries gives its rounds the same way; another kind replaces the lower scored gun (class + the persona's pref place) when it scores more
  *     or that gun is dry. The dropped gun is not dropped (DEPARTURE: counters only, no litter). Refused kinds (heat, charge, sniper: mp_bot_gun_class) are never taken. */
 #ifndef MP_BOT_INV_H

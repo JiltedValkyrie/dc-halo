@@ -64,7 +64,7 @@ typedef struct {
     float feet[3];        /* the floor under the player's feet (not the sphere centre) */
     float throttle[2];    /* forward, left in -1..1: OpenCE unit throttle i, j (the stick before speed) */
     uint8_t grounded;     /* standing on a floor (not jumping or falling) */
-    uint8_t crouched;     /* the crouch seat: the walk event, else the stand seat's run event (bipeds.c:2081) */
+    uint8_t crouched;     /* the crouch seat: the walk event, else the stand seat's run event (bipeds.c:2055) */
     uint8_t armed;        /* holds a weapon: the armed move clips, else the unarmed ones */
     uint8_t dead;         /* no steps */
 } footstep_player_t;

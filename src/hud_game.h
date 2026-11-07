@@ -36,9 +36,9 @@ typedef struct {
     int grenades, grenades_total;   /* the selected type's count; the count of every type (hud_weapon.c threw_with_no_grenade tests all of them) */
     int veh_weapon;   /* the weapon record + 1 of the vehicle gun the player works from a gunner seat (hud_weapon.c :1913-2090: the HUD is the vehicle weapon's), 0 none; mag / heat / overheated describe it */
     int seat_no_crosshair;   /* hud_weapon.c :2010-2090 hud_render_weapon_interface: seated with no weapon in hand, a unit that carries weapons gets no default crosshair (seat_disallows_hud) */
-    int grenade_hidden;   /* hud_weapon.c:581 render_grenade_hud: weapon_prevents_grenade_throwing (no weapon, flag bit 6, reloading) or a vehicle seat */
+    int grenade_hidden;   /* hud_weapon.c:584 render_grenade_hud: weapon_prevents_grenade_throwing (no weapon, flag bit 6, reloading) or a vehicle seat */
     int grenade_type;   /* the selected grenade type (matg grenades index): its hud interface shows the count */
-    int light_on;                /* flashlight power reached 1 (hud_unit.c:879; level.c flashlight_meter) */
+    int light_on;                /* flashlight power reached 1 (hud_unit.c:893; level.c flashlight_meter) */
     /* aiming */
     float autoaim_level;         /* 1.0: target locked (crosshair state aim) */
     float target_distance, target_height;   /* metres, valid while locked */
@@ -67,7 +67,7 @@ void hud_game_release(void);
 void hud_game_each_texture(void (*fn)(uint32_t tag, unsigned data_index, void *user), void *user);
 /* Updates the OpenCE HUD state and queues its quads. Call inside the translucent list. */
 void hud_game_frame(const hud_frame_t *frame);
-/* The scripted HUD timer over the frame (interface.c:384 interface_draw_fullscreen_overlays -> hud_render_timer: drawn whether the HUD is shown or not); the level calls it only
+/* The scripted HUD timer over the frame (interface.c:392 interface_draw_fullscreen_overlays -> hud_render_timer: drawn whether the HUD is shown or not); the level calls it only
  * while campaign_hud_timer_frame says the timer is shown (a10 .. b40 never set one). */
 void hud_game_timer(int ticks, int flash, int time_up, int corner, int x, int y, int reference, int now);
 /* Diagnosis: microseconds per hud_game_frame section and in the meter pips, and the pips drawn, since the last call (then zeroed). */
@@ -99,12 +99,12 @@ void hud_game_clear(void);
 /* hud_set_help_text / hud_set_objective_text pass an index into the level's hmt messages: show that message as the help text (-1
  * clears), or copy its plain text (icons dropped, the leading marker removed) for the pause screen. 0 when there is no such message. */
 void hud_game_help_message(int index);
-/* enable_hud_help_flash: the help text takes the messaging colour's flash (hud_messaging.c:629); `now` is the game tick of the call */
+/* enable_hud_help_flash: the help text takes the messaging colour's flash (hud_messaging.c:643); `now` is the game tick of the call */
 void hud_game_help_flash(int on, int now);
-/* hud_autosave (hud.c:867): clears the messages, and when a checkpoint begins plays its sound; prints "Checkpoint..." (begin) or
+/* hud_autosave (hud.c:869): clears the messages, and when a checkpoint begins plays its sound; prints "Checkpoint..." (begin) or
  * "Checkpoint... done" (end) from the hudg checkpoint string indices. */
 void hud_game_autosave(int begin, int now);
-/* F-SAVING-LINE (#9, Cortana's spec; DEPARTURE: OpenCE hud.c:867 has no second line, her order): "SAVING" on the line under the message log, from the checkpoint's
+/* F-SAVING-LINE (#9, Cortana's spec; DEPARTURE: OpenCE hud.c:869 has no second line, her order): "SAVING" on the line under the message log, from the checkpoint's
  * begin (1) until the VMU write returned (0; -1 drops it at once), at least HUD_SAVING_MIN_TICKS, then the message fade. hud_game_clear clears it; hud_game_autosave does not. */
 #define HUD_SAVING_MIN_TICKS 30   /* 1.0 s at the 30 Hz game tick */
 #define HUD_SAVING_DIM 0.6f       /* the line's alpha against the message item's (Gouache 11-07: dim) */
@@ -127,7 +127,7 @@ void hud_game_screen_reset(void);
  * that frame. The picture is the same (the PVR sorts translucent polygons by depth, the text is the nearest, z 2000). 0 = the messages are drawn last as before. */
 #define HUD_MESSAGES_FIRST 1
 void hud_game_messages_first(void);
-/* The text of the level's player help screen (display_scenario_help, ui_widget.c:4703) string `index`, with the Xbox control names
+/* The text of the level's player help screen (display_scenario_help, ui_widget.c:4789) string `index`, with the Xbox control names
  * replaced by what the current scheme binds. 0 when there is no such string. */
 int hud_game_help_screen_text(int index, char *out, int cap);
 int hud_game_message_text(int index, char *out, int cap);

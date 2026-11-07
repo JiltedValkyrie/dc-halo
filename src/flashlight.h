@@ -44,7 +44,7 @@ static inline void flashlight_sample(flashlight_t *f, float x, float y, float z,
 }
 
 /* Once a frame after the world is drawn.  active = campaign walk mode, alive, not a cinematic.  Inactive (or dt 0 while paused)
- * resets the switch; active ramps power like units.c:6238 does per 30 Hz tick (+1/6 while on, -1/24 while off). */
+ * resets the switch; active ramps power like units.c:6274 does per 30 Hz tick (+1/6 while on, -1/24 while off). */
 void flashlight_update(flashlight_t *f, float dt, int active);   /* sensitivity 1.0 */
 void flashlight_update_scaled(flashlight_t *f, float dt, int active, float sensitivity);   /* thresholds x sensitivity (clamped to 0.25 .. 4; NaN or infinite reads as 1.0) */
 
@@ -70,7 +70,7 @@ static inline void flashlight_floor(float *r, float *g, float *b) {
     *r *= k; *g *= k; *b *= k;
 }
 
-/* The HUD meter condition: OpenCE hud_unit.c:879 sets the aux flag when integrated_light_power == 1.0. */
+/* The HUD meter condition: OpenCE hud_unit.c:893 sets the aux flag when integrated_light_power == 1.0. */
 static inline int flashlight_meter(const flashlight_t *f) { return f->power >= 1.0f; }
 
 #endif

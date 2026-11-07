@@ -339,7 +339,7 @@ static void test_extraction_revert(campaign_t *c) {
 }
 
 /* docs/archive/campaign/CUTSCENE_CENSUS.md C1: the player presses accept while the extraction's skip window is open. The script has loaded the player into the Pelican, opened the window (CAMP_CAMERA_SKIP)
- * and asked for the totally unsafe save; the level writes it and, on accept, restores it and sets game_reverted. OpenCE (cinematics.c:163, player_control.c:1804, main.c:2013): the script
+ * and asked for the totally unsafe save; the level writes it and, on accept, restores it and sets game_reverted. OpenCE (cinematics.c:163, player_control.c:1820, main.c:2037): the script
  * resumes after the save with game_reverted true, so the takeoff cutscene (camera shots, recording 6) is not run, cinematic_skip_stop closes the window and game_won ends the map. */
 static void test_extraction_skip(campaign_t *c) {
     unsigned movies[3] = { 0 }, checkpoints = 0;

@@ -3,7 +3,7 @@
 
   python tools/assets/export_credits_audio.py [--map d40] [--source credits.bik]
 
-OpenCE plays bink/credits.bik past the last level (main.c:1923 main_roll_credits, attract_mode.c:222 game_end_credits_start). The Dreamcast draws the
+OpenCE plays bink/credits.bik past the last level (main.c:1934 main_roll_credits, attract_mode.c:222 game_end_credits_start). The Dreamcast draws the
 picture in engine (src/credits_play.c) and streams only the sound: <map>/audio/credits.dcm (staged to the ROOT of every disc by build_map.stage_credits), DCM1 like the title music (16-byte header 'DCM1' | 22050 |
 loop byte 0 | payload bytes, then 22.05 kHz stereo signed 16-bit little endian PCM), played once. About 15 MB for the movie's 2:55. Only the last campaign
 map (d40) carries it. A failed decode never replaces an existing file.

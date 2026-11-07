@@ -35,7 +35,7 @@ class Wiring(unittest.TestCase):
         layers = body("static void pose_layers(const model_t *m, const pose_layers_t *l, anim_mat_t skin[]) {")
         self.assertIn("if (l->aim_on) anim_orient_overlay_grid(set, l->aim_clip, l->aim_frame, l->aim_yaw_fraction, l->aim_pitch_fraction, o);", layers)
         self.assertLess(layers.index("l->overlay_anim"), layers.index("l->aim_on"))     # units.c: the base, the fire overlay, the ping, then the aiming screen (:11358, :11368, :11481)
-        self.assertLess(layers.index("l->aim_on"), layers.index("anim_orient_blend"))   # the interpolation against the last state comes after (objects.c:2623)
+        self.assertLess(layers.index("l->aim_on"), layers.index("anim_orient_blend"))   # the interpolation against the last state comes after (objects.c:2767)
         typedef = LEVEL[LEVEL.index("typedef struct {\n    int base_anim; float base_t;"):]
         typedef = typedef[:typedef.index("} pose_layers_t;")]
         self.assertTrue(typedef.rstrip().endswith("int16_t aim_frame[4]; float aim_yaw_fraction, aim_pitch_fraction;"))   # at the end: the positional initialisers leave it off
@@ -50,7 +50,7 @@ class Wiring(unittest.TestCase):
         for needle in ('anim_find_related(&m->graph->set, idle, "aim-still")', 'anim_find_related(&m->graph->set, idle, "aim-move")', "aimscr_angles(body_yaw, aim, &yaw, &pitch);",
                        "aimscr_cell(&e->row, yaw, pitch, &cell)", "aim_cache[", "anim_aim_find(m->graph->aim_blob"):
             self.assertIn(needle, helper, needle)
-        # moving falls back to aim-still when the class has no aim-move (OpenCE has the clip or none: units.c:10772-10800)
+        # moving falls back to aim-still when the class has no aim-move (OpenCE has the clip or none: units.c:10819-10847)
         self.assertIn("moving && e->moving >= 0 ? e->moving : e->still", helper)
 
     def test_the_header_is_sh4zam_only(self):

@@ -89,7 +89,7 @@ int main(int argc, char **argv) {
     }
     if (argc == 3 && !strcmp(argv[2], "reposition")) {
         /* tests/test_cinematic.py reposition_fixture: d40 x70's attach + detach of one tick keeps the parent until the next drawn pose (level.c cinematic_mount ->
-         * cinematic_actor_pose), which puts the Chief on the seat marker and detaches (OpenCE objects.c:2036-2070); a teleport after it wins; a destroyed parent ends it */
+         * cinematic_actor_pose), which puts the Chief on the seat marker and detaches (OpenCE objects.c:2180-2214); a teleport after it wins; a destroyed parent ends it */
         const float seat[3] = { 1, 2, 4 };
         assert(cinematic_start(0) == 0);
         assert(cinematic_update(6.0f / 30.0f) == 1);
@@ -152,7 +152,7 @@ int main(int argc, char **argv) {
     }
     if (argc == 3 && !strcmp(argv[2], "animpath")) {
         /* tests/test_cinematic.py animpath_fixture: actor 5 plays clip 3 (10 frames) from tick 0 and gets PATH 0 at tick 20 (OpenCE: the user animation ended
-         * at tick 9, units.c:10445, the recording's move clip drives it); actor 6 plays the same clip with no path and holds it; actor 5 plays clip 4
+         * at tick 9, units.c:10492, the recording's move clip drives it); actor 6 plays the same clip with no path and holds it; actor 5 plays clip 4
          * (30 frames) from tick 22 while it walks (a new user animation interrupts) and leaves it at tick 51 */
         assert(cinematic_start(0) == 0);
         assert(cinematic_update(5.0f / 30.0f) == 1);   /* tick 5 */
@@ -357,7 +357,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (argc == 3 && !strcmp(argv[2], "animblend")) {
-        /* tests/test_cinematic.py anim_blend_fixture: ANIMATION value[3] = 1 records the replaced clip's frozen pose (OpenCE units.c:4146 object_start_interpolation(unit, 6)) */
+        /* tests/test_cinematic.py anim_blend_fixture: ANIMATION value[3] = 1 records the replaced clip's frozen pose (OpenCE units.c:4184 object_start_interpolation(unit, 6)) */
         assert(cinematic_start(0) == 0);
         assert(actor_of(5) && !actor_of(5)->blend_on);
         assert(cinematic_update(2.0f / 30.0f) == 1);                          /* tick 2: clip 7 with the flag, from the default stance idle */

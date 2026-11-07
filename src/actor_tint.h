@@ -2,10 +2,10 @@
  * host tested by tests/actor_tint_test.c (tests/test_actor_tint.py).
  *
  * OpenCE, CONFIRMED:
- *   - objects/objects.c:5154-5289 object_compute_function_values: the unit function (here "one" scaled by its input) -> transition_function_evaluate
- *     (math/periodic_functions.c:283-330 over the :356-400 tables: linear, x^0.5, x^0.25, x^2, x^4, (sin(x pi - pi/2) + 1) / 2) -> x `scale by` ->
+ *   - objects/objects.c:5456-5507 object_compute_function_values: the unit function (here "one" scaled by its input) -> transition_function_evaluate
+ *     (math/periodic_functions.c:287-334 over the :356-400 tables: linear, x^0.5, x^0.25, x^2, x^4, (sin(x pi - pi/2) + 1) / 2) -> x `scale by` ->
  *     the bounds: scale to fit, or clip (an output at or under lower + _real_epsilon is the lower bound) and, for clip and normalize, (out - lower) / range.
- *   - rasterizer/xbox/rasterizer_xbox_transparent_geometry.c:2328-2378: constant colour 0 = lerp(lower, upper, f), its rgb x the change colour [source - 1].
+ *   - rasterizer/xbox/rasterizer_xbox_transparent_geometry.c:2328-2384: constant colour 0 = lerp(lower, upper, f), its rgb x the change colour [source - 1].
  *   - shader_transparent_generic_preprocessor.c:560: constant colour 1 = the stage's color1. The exporter keeps a stage only when its combiner is
  *     A = 1 - constant alpha 0, B = constant colour 0, C = constant alpha 0, D = constant colour 1, sum: (1 - c0.a) x c0.rgb + c0.a x c1.rgb.
  * Dreamcast: the result is the part's flat vertex colour (the additive pass over its map, as the port draws any additive part); the other stages
@@ -59,8 +59,8 @@ static inline void actor_tint_colour(const wpn_tint_t *t, const uint8_t change_c
 }
 
 /* ---- Change colours (weapons.bin v9 palettes; docs/archive/feature/ENEMY_BEHAVIOUR.md "Change colours, step 1") ----
- * OpenCE, CONFIRMED: objects.c:2977-3031 object_choose_random_change_colors walks the unit's permutations and takes the first whose weight is at
- * least the object's weight value, then interpolates between its bounds (rgb_colors_interpolate with the HSV bit, bitmap_utilities.c:2683-2741 over
+ * OpenCE, CONFIRMED: objects.c:3121-3175 object_choose_random_change_colors walks the unit's permutations and takes the first whose weight is at
+ * least the object's weight value, then interpolates between its bounds (rgb_colors_interpolate with the HSV bit, bitmap_utilities.c:2683-2749 over
  * :2456-2600's conversions); actors.c:2415-2437 replaces a colour the actv sets with an HSV point between the actv's bounds. Dreamcast: both random
  * values come from the actor's persistent id (objects.c hashes the spawn position, actors.c draws the global random seed), so an actor, its
  * checkpoint copy and its body keep one colour. */
@@ -121,7 +121,7 @@ static inline unsigned actor_change_row(const wpn_palette_t *rows, unsigned coun
     return k;
 }
 
-/* The object's change colour from its palette rows (count of them, first at rows): white without rows (objects.c:1239). */
+/* The object's change colour from its palette rows (count of them, first at rows): white without rows (objects.c:1277). */
 static inline void actor_change_colour(const wpn_palette_t *rows, unsigned count, uint32_t id, unsigned index, float rgb[3]) {
     rgb[0] = rgb[1] = rgb[2] = 1.0f;
     if (!rows || !count) return;

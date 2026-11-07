@@ -1,4 +1,4 @@
-"""AI dive and evade (FEATURE_GAPS F-PARITY-EVADE; OpenCE ai/actions.c:3495 actor_action_try_to_dive, units/units.c:8517-8553, :8678): the logic is host tested where it
+"""AI dive and evade (FEATURE_GAPS F-PARITY-EVADE; OpenCE ai/actions.c:3495 actor_action_try_to_dive, units/units.c:8558-8594, :8678): the logic is host tested where it
 lives (tests/gameplay_test.c ai_dive, tests/anim_test.c synthetic_dive, tools test_anim_damage for the bake); level.c needs the KOS and the models, so its wiring is pinned
 here as source: the clip names agree across the bake, the enum and the lookup, and the level gives gameplay.c the ops, the event, the unit state and the pose."""
 import re
@@ -27,7 +27,7 @@ class Dive(unittest.TestCase):
         self.assertEqual(kinds, ["GP_DIVE_FRONT", "GP_DIVE_BACK", "GP_DIVE_LEFT", "GP_DIVE_RIGHT", "GP_DIVE_EVADE_LEFT", "GP_DIVE_EVADE_RIGHT", "GP_DIVE_KINDS"])
         names = re.search(r"names\[\] = \{ (.*?) \};", function(ANIM_C, "const char *anim_dive_action"), re.S).group(1)
         self.assertEqual(re.findall(r'"([a-z-]+)"', names), ["dive-front", "dive-back", "dive-left", "dive-right", "evade-left", "evade-right"])
-        # units.c:8537-8553: impulses 8 9 10 11 -> weapon class slots 4 5 6 7 (diving front back left right), 6 7 -> 30 31 (evade left right): the bake's slot order is the enum's
+        # units.c:8578-8594: impulses 8 9 10 11 -> weapon class slots 4 5 6 7 (diving front back left right), 6 7 -> 30 31 (evade left right): the bake's slot order is the enum's
         self.assertEqual(ca.DIVE_SLOTS, (4, 5, 6, 7, 30, 31))
 
     def test_level_wires_the_ops_the_event_the_unit_state_and_the_pose(self):
@@ -40,7 +40,7 @@ class Dive(unittest.TestCase):
         self.assertIn("if (dive) actor_dive_start(slot, a, m); else actor_melee_start(slot, a, m, perm);", animate)
         self.assertIn("mg->dive ? actor_dive_time(a, m) : actor_melee_time(a, m)", animate)
         state = function(LEVEL, "static int actor_unit_state(int slot")
-        self.assertLess(state.index("ANIM_UNIT_AI_IMPULSE"), state.index("ANIM_UNIT_MELEE_ATTACK"))   # the dive refuses a weapon overlay (units.c:3527-3540)
+        self.assertLess(state.index("ANIM_UNIT_AI_IMPULSE"), state.index("ANIM_UNIT_MELEE_ATTACK"))   # the dive refuses a weapon overlay (units.c:3565-3578)
 
     def test_a_clip_without_baked_frame_info_cannot_dive(self):
         """the per-actor clip test the AI keys on (P4) is the baked pak: no clip by name, a clip of under 3 frames, or no frame info = ticks 0, so a10's grunts and b30's sword class keep the walk-off"""
@@ -50,7 +50,7 @@ class Dive(unittest.TestCase):
         self.assertIn("!anim_dive_ticks(anim_frame_count(&m->graph->set, clip))", clip)
         self.assertIn("!m->graph->has_damage", clip)
         motion = function(LEVEL, "static int level_dive_motion(")
-        self.assertIn("(int)frame >= anim_frame_count(&m->graph->set, clip) - 1", motion)   # the last frame's info is never applied (units.c:10385)
+        self.assertIn("(int)frame >= anim_frame_count(&m->graph->set, clip) - 1", motion)   # the last frame's info is never applied (units.c:10432)
         self.assertIn("out[0] = info[0]; out[1] = info[1]; out[2] = info[3];", motion)       # dx forward, dy left, dyaw: the corpse_motion convention
 
     def test_the_bake_adds_no_clip_to_a_trimmed_graph(self):

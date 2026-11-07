@@ -62,7 +62,7 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_settings_test.c", "mp_settings")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_settings_test.c", "mp_settings")
 
-    def test_presets_are_opence(self):   # the 26 rows are generated from OpenCE's builders (game/game_engine.c:5984-6858)
+    def test_presets_are_opence(self):   # the 26 rows are generated from OpenCE's builders (game/game_engine.c:6152-7028)
         src = opence_file("game/game_engine.c")
         if src is None:
             self.skipTest(UNAVAILABLE)
@@ -181,7 +181,7 @@ class MpEngineHost(unittest.TestCase):
 
 
 class MpCamo(MpEngineHost):
-    """F15.k (her camo check: shooting reveals the player over a gradient): src/mp_camo.h on the host (game_engine.c:5378-5417, units.c:5621-5670), the MP-only
+    """F15.k (her camo check: shooting reveals the player over a gradient): src/mp_camo.h on the host (game_engine.c:5512-5551, units.c:5657-5706), the MP-only
     wiring in gameplay.c / level.c, and tools/assets/mp_weapons.py's mpcamo.bin rows (retail maps, HALO_XISO; skipped without them)."""
 
     def test_ding_and_regrowth(self):
@@ -209,13 +209,13 @@ class MpCamo(MpEngineHost):
         self.assertIn('table["weapons"] = [T + "mp_weapons.py"] + table["weapons"][1:]', bm)
         self.assertIn('"mpcamo.bin"', bm)   # staged to disc 3
 
-    def test_bot_camo_wiring(self):   # F15.camo: a bot that reaches the camouflage spot wears it (players.c:3818-3845, units.c:5612-5670), MP ELF only
+    def test_bot_camo_wiring(self):   # F15.camo: a bot that reaches the camouflage spot wears it (players.c:3919-3946, units.c:5648-5706), MP ELF only
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         mp = lv[lv.index('#if DCE_MULTIPLAYER\n#include "mp_level.h"'):]
         tick = mp[mp.index("static void mp_bots_camo_tick(mp_run_t *r) {"):]
         tick = tick[:tick.index("\n}\n")]
         self.assertIn("if (s < 0) { r->bot_camo[b] = 0.0f; r->bot_camo_ticks[b] = 0; r->bot_camo_cause[b] = 0; continue; }", tick)   # a dead body: none
-        self.assertIn("if (!r->bot_camo_ticks[b] && r->items_bound)", tick)   # players.c:3830: a camouflaged unit takes no second
+        self.assertIn("if (!r->bot_camo_ticks[b] && r->items_bound)", tick)   # players.c:3931: a camouflaged unit takes no second
         self.assertIn("mp_bot_item_is_camo(weapon_item(models[pl->model].tag))", tick)
         self.assertIn("mp_bot_item_reach(gameplay.actors[s].pos, r->ng.item[sp->item].pos)", tick)
         self.assertIn("r->bot_camo_ticks[b] = GP_CAMO_TICKS;", tick)   # the human's 45 s
@@ -228,7 +228,7 @@ class MpCamo(MpEngineHost):
         self.assertIn("gameplay.pickups[k].occupied = 0;", take)
         self.assertIn("    mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */\n    mp_bots_camo_tick(r);", mp)
         self.assertIn("b->camo = mp_player_camo(r, p) > 0.5f;", mp)   # the other bots' eyes (actor_perception.c:4066)
-        self.assertIn("return invisible ? 1.0f : r->bot_camo[i - 1];", mp)   # the names (hud.c:1155) read the same value
+        self.assertIn("return invisible ? 1.0f : r->bot_camo[i - 1];", mp)   # the names (hud.c:1158) read the same value
         self.assertIn("mp_camo_fired(&r->bot_camo[b], &r->bot_camo_cause[b], mp_camo_decrease(", mp)   # a bot's shot dings it
         self.assertIn("if ((depower >> (b + 1) & 1u) && r->bot_camo[b] > 0.5f) r->bot_camo[b] = 0.5f;", mp)
         self.assertIn("r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0;", mp)   # a new unit
@@ -240,7 +240,7 @@ class MpCamo(MpEngineHost):
         take = mp[mp.index("static void mp_bot_take(mp_run_t *r, int b, int s) {"):]
         take = take[:take.index("\n}\n")]
         self.assertIn("(human_here && mp_bot_item_reach(gameplay.player_pos, at))", take)   # the human first when he stands in reach too
-        self.assertIn("if (a->health < a->max_body) { a->health = a->max_body; took = 1; }", take)   # damage.c:515 object_restore_body: refused at full
+        self.assertIn("if (a->health < a->max_body) { a->health = a->max_body; took = 1; }", take)   # damage.c:521 object_restore_body: refused at full
         self.assertIn("mp_inv_take_ammo(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, wi->weapon_kind,", take)
         self.assertIn("mp_inv_take_weapon(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, pr ? pr->pref : NULL, wi->weapon_kind,", take)
         self.assertIn("if (rows < 16)", take)   # BOTTAKE rows are capped
@@ -252,7 +252,7 @@ class MpCamo(MpEngineHost):
         self.assertIn("mp_inv_usable((uint8_t)kind, guns, kinds)", inv)   # refused kinds are never taken
         self.run_c([], test="mp_bot_inv_test.c", tag="mp_bot_inv")
 
-    def test_bot_cloak_draw_and_hits(self):   # F15.camo: the cloaked body on the translucent list (ENEMY HIDE veil) and units.c:7050, MP ELF only
+    def test_bot_cloak_draw_and_hits(self):   # F15.camo: the cloaked body on the translucent list (ENEMY HIDE veil) and units.c:7086, MP ELF only
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         veil = lv[lv.index("static float placement_veil(const placement_t *pl) {"):]
         veil = veil[:veil.index("\n}\n")]
@@ -361,7 +361,7 @@ class MpVideo(unittest.TestCase):
 
 
 class MpCarnage(MpEngineHost):
-    """F15.e (her b3 item 6): the match's CARNAGE REPORT (src/mp_carnage.h, OpenCE game/game_engine.c:2671-2900), the pause's first row and the postgame screen."""
+    """F15.e (her b3 item 6): the match's CARNAGE REPORT (src/mp_carnage.h, OpenCE game/game_engine.c:2724-2953), the pause's first row and the postgame screen."""
 
     def test_report(self):
         self.run_c([], test="mp_carnage_test.c", tag="mp_carnage", sources=("src/menu_widgets.c",))
@@ -384,9 +384,9 @@ class MpCarnage(MpEngineHost):
         self.assertLess(lv.index("if(!pause_active) mp_carnage_first();"), lv.index("    draw_space_detail();\n    draw_sun();"))
         self.assertEqual(lv.count("mp_carnage_frame_draw(0)"), 1)   # only mp_carnage_first draws the scoreboard / postgame report
         self.assertIn("if (mp_start_tap(&cin, dt) && walk_mode && code_progress != 10) mp_pause_toggle();", lv)   # START: a tap the pause, a hold the scoreboard
-        self.assertIn("if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;", lv)   # the report waits for A / B (game_engine.c:5222-5238)
+        self.assertIn("if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;", lv)   # the report waits for A / B (game_engine.c:5349-5369)
         self.assertNotIn("MP_LEVEL_END_TICKS", lv)   # no timeout
-        self.assertIn("#define MP_LEVEL_POSTGAME_DELAY_TICKS 210\n", lv)   # game_engine.c:5684-5687: postgame_timer 7 s
+        self.assertIn("#define MP_LEVEL_POSTGAME_DELAY_TICKS 210\n", lv)   # game_engine.c:5852-5855: postgame_timer 7 s
         body = lv[lv.index("static void mp_pause_close(void) {"):]
         self.assertIn("mp_carnage_open = 0;", body[:body.index("\n}\n")])
         for at in ("static uint8_t mp_carnage_open;", "static void mp_carnage_frame_draw(int in_pause) {"):
@@ -422,7 +422,7 @@ class MpCarnage(MpEngineHost):
 
 
 class MpVehicles(MpEngineHost):
-    """F15.v (her b3 item 13): src/mp_vehicles.h (game_engine.c:7548-7588, :7617-7648) on the host, level.c's MP-only filter, and the MP vehicle maps' bake steps."""
+    """F15.v (her b3 item 13): src/mp_vehicles.h (game_engine.c:7750-7790, :7617-7648) on the host, level.c's MP-only filter, and the MP vehicle maps' bake steps."""
 
     def test_sets_and_names(self):
         self.run_c([], test="mp_vehicles_test.c", tag="mp_vehicles")
@@ -472,7 +472,7 @@ class MpLoadout(unittest.TestCase):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         body = lv[lv.index("static void mp_level_human_loadout(void) {"):]
         body = body[:body.index("\n}\n")]
-        self.assertIn("mp_loadout_give(&weapon, WPN_RIFLE, WPN_PISTOL);", body)   # game_engine.c:4155-4156 primary / secondary
+        self.assertIn("mp_loadout_give(&weapon, WPN_RIFLE, WPN_PISTOL);", body)   # game_engine.c:4264-4265 primary / secondary
         self.assertNotIn("weapon.kind =", body)   # the bug: the rifle in hand with its slot never owned
 
 
@@ -519,15 +519,15 @@ class MpBody(MpEngineHost):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         spawn = lv[lv.index("static int mp_level_bot_spawn("):]
         spawn = spawn[:spawn.index("\n}\n")]
-        self.assertIn("a->weapon = mp_body_weapon(WPN_RIFLE,", spawn)   # players.c:1357 player_spawn: the loadout in hand (the rifle; mp_level_bot_act follows a swap)
+        self.assertIn("a->weapon = mp_body_weapon(WPN_RIFLE,", spawn)   # players.c:1363 player_spawn: the loadout in hand (the rifle; mp_level_bot_act follows a swap)
         self.assertIn("mp_inv_arm(&r->inv[p - 1], &r->trig[p - 1], WPN_RIFLE,", spawn)   # F-MP-BOT-AMMO: rifle in hand, pistol holstered
         self.assertNotIn("a->weapon = GP_NO_WEAPON", spawn)              # the bug: an unarmed body (no held weapon, the unarmed class)
         act = lv[lv.index("static void mp_level_bot_act("):]
         act = act[:act.index("\n}\n")]
-        self.assertIn("a->move_dir = mp_body_move_dir(delta[0], delta[1], a->yaw);", act)   # bipeds.c:3607-3635
+        self.assertIn("a->move_dir = mp_body_move_dir(delta[0], delta[1], a->yaw);", act)   # bipeds.c:3597-3625
         held = lv[lv.index("static void capture_held("):]
         held = held[:held.index("\n}\n")]
-        self.assertIn('mp_mode && model_hand_lazy((model_t *)m, "right hand")', held)   # objects.c:3969: the class's hand marker
+        self.assertIn('mp_mode && model_hand_lazy((model_t *)m, "right hand")', held)   # objects.c:4126: the class's hand marker
         text = (ROOT / "src/mp_body.h").read_text(encoding="utf-8")
         self.assertIn("sh4zam/shz_sh4zam.h", text)
         self.assertIsNone(re.search(r"\b(sinf|cosf|sqrtf)\(", text), "SH4ZAM first")
@@ -536,7 +536,7 @@ class MpBody(MpEngineHost):
 
 class MpHearing(unittest.TestCase):
     """The bots hear a shot (OpenCE actor_perception.c:2601 actor_audibility_at_point; src/mp_bot.h mp_bot_hears, tests/mp_bot_test.c): level.c hands the brain the
-    hearing distance and each body's gun noise (its first trigger's firing_noise, weapons.c:2813)."""
+    hearing distance and each body's gun noise (its first trigger's firing_noise, weapons.c:2870)."""
 
     def test_level_wiring(self):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
@@ -581,7 +581,7 @@ class MpBotGrenade(unittest.TestCase):
 
 
 class MpFrameSkip(unittest.TestCase):
-    """A hitch in a match keeps the game time (her ask 2026-11-03, Lead phase 1 D; OpenCE game_time.c:419-420, up to 7 ticks a frame on a local game; :414-417 a network game, TICKS_PER_SECOND): the MP ELF runs up to 6 ticks a frame and the
+    """A hitch in a match keeps the game time (her ask 2026-11-03, Lead phase 1 D; OpenCE game_time.c:433-434, up to 7 ticks a frame on a local game; :414-417 a network game, TICKS_PER_SECOND): the MP ELF runs up to 6 ticks a frame and the
     match every tick gameplay ran, the frame's walk / look covers the same 200 ms; the campaign keeps 2 and 0.1 s."""
 
     def test_caps(self):
@@ -617,7 +617,7 @@ class MpAudioOrder(unittest.TestCase):
 
 
 class MpTeleporters(unittest.TestCase):
-    """F15.tele (Lead 2026-11-04: Chiron TL-34 and Boarding Action need them): OpenCE game_engine.c:4391-4598 game_engine_update_teleporter, every player every
+    """F15.tele (Lead 2026-11-04: Chiron TL-34 and Boarding Action need them): OpenCE game_engine.c:4502-4709 game_engine_update_teleporter, every player every
     game tick: the 0.5 wu source sphere, the first target of the same team index, the facing turn, teleporter_index cleared past 1 wu, blocked message every 120
     ticks, the local player's sound and 1 s green flash. MP ELF only."""
 
@@ -634,7 +634,7 @@ class MpTeleporters(unittest.TestCase):
         self.assertIn("const float turn = dst->facing - src->facing;", tp)
         self.assertIn("<= 1.0f) land = r->tele_from[j];", tp)   # :4585 find_netgame_flag(position, 1.0, source)
         self.assertIn("r->tele_blocking |= (uint8_t)(1u << blocked);", tp)   # :4508-4509 is_blocking_teleporter, telefrag_timeout++
-        self.assertIn("if (r->tele_frag[p] < 90 || !r->body[p].alive) continue;", tp)   # players.c:5039 telefrag_ticks >= 90: unit_kill
+        self.assertIn("if (r->tele_frag[p] < 90 || !r->body[p].alive) continue;", tp)   # players.c:5169 telefrag_ticks >= 90: unit_kill
         self.assertIn("if (r->tele_frag[p]) r->tele_frag[p]--;", tp)   # :5033-5034 not blocking: one down
         self.assertEqual(tp.count("printf("), 1)   # no per-tick row: the one failure row, once a match
         self.assertIn('if (!r->tele_failed_said) { r->tele_failed_said = 1; printf("MP teleport: flag %d has no target', tp)
@@ -756,8 +756,8 @@ class MpEngineSource(unittest.TestCase):
         self.text = (ROOT / "src/mp_engine.h").read_text(encoding="utf-8")
 
     def test_cites_opence(self):
-        for cite in ("game_engine.c:6046 build_game_variant_slayer", "game_engine.c:4978 game_engine_player_killed", "game_engine.c:9298 game_engine_should_spawn_player",
-                     "players.c:1273 find_best_starting_location_index", "game_engine_slayer.c", "game_statistics.c", "game_engine.c:8832 game_engine_update_item_spawn"):
+        for cite in ("game_engine.c:6214 build_game_variant_slayer", "game_engine.c:5089 game_engine_player_killed", "game_engine.c:9514 game_engine_should_spawn_player",
+                     "players.c:1279 find_best_starting_location_index", "game_engine_slayer.c", "game_statistics.c", "game_engine.c:9045 game_engine_update_item_spawn"):
             self.assertIn(cite, self.text)
 
     def test_pure_and_sh4zam(self):
@@ -782,7 +782,7 @@ class MpHudSource(unittest.TestCase):
                          'const char *const mp_hud_bot_names[MP_MAX_PLAYERS - 1] = { "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango" };'],
                          "only the words and the names are static data; every state is the caller's")
         self.assertIn('#define MP_HUD_HUMAN_NAME "Spartan"', self.text)   # Scholar's pick, docs/archive/multiplayer/MP_BOT_NAMES.md
-        for cite in ("text/text_group.c fallback_multiplayer_game_text_strings", "game/game_engine.c:5103-5200", "game/game_engine.c:9188 game_engine_get_state_message",
+        for cite in ("text/text_group.c fallback_multiplayer_game_text_strings", "game/game_engine.c:5224-5327", "game/game_engine.c:9404 game_engine_get_state_message",
                      "game_engine_generate_title_string", "game/game_engine_multiplayer_sounds.c", "DEPARTURES", "MP_BOT_NAMES.md"):
             self.assertIn(cite, self.text)
 
@@ -903,7 +903,7 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertEqual(body.count("b->camo"), 2)   # F15.camo: and a bot body carries its own (the pickup, the variant, the ball trait), the next line
         self.assertIn("b->camo = mp_player_camo(r, p) > 0.5f;", body)
 
-    def test_match_pause_never_stops_the_match(self):   # her b3 note 7: OpenCE's multiplayer pause pauses nothing (ui_widget.c:3756-3759), only its player's input is cleared (player_control.c:606-621, :655-659)
+    def test_match_pause_never_stops_the_match(self):   # her b3 note 7: OpenCE's multiplayer pause pauses nothing (ui_widget.c:3803-3806), only its player's input is cleared (player_control.c:611-626, :655-659)
         lv = self.lv
         start = lv.index("if (mp_mode && pause_menu && pause_draw) {")
         self.assertLess(start, lv.index("if (firefight_mode && pause_menu && pause_draw) {   /* FIREFIGHT: START's tap"))
@@ -1015,7 +1015,7 @@ class LevelMatchWiring(unittest.TestCase):
                      "mp_inv_step(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, o->fire && !throwing, r->match.game.tick);", "mp_fire_as_actor(gk, 0, eye, dir, s,",
                      "mp_bots_think(", "mp_match_respawns(", "if (mp_bot_row_linked(wpn_variant_at(0), a->vlink)) printf(\"MP bot variant linked:",
                      "printf(\"MP bot variant NOT linked (vlink", "r->row_checked = 0;", "mp_match_bind(&r->match, p, slot);", "campaign_begin_state(1)",
-                     "gameplay.friendly_damage = r->match.game.v.friendly_fire;", "game/game_engine.c:4151-4153"):
+                     "gameplay.friendly_damage = r->match.game.v.friendly_fire;", "game/game_engine.c:4260-4262"):
             self.assertIn(used, body)
         for banned in ("gameplay_set_spartan_actors", "gameplay_set_waypoints", "GP_AI_OBEY", "a->goal_valid = 1", "gameplay_spawn("):
             self.assertNotIn(banned, body, banned)
@@ -1058,8 +1058,8 @@ class LevelMatchWiring(unittest.TestCase):
 
     def test_glue_is_pure(self):
         self.assertNotRegex(self.ml, r"#include <(kos|dc/|arch/)")
-        self.assertIn("game_engine.c:3569", self.ml)
-        self.assertIn("game_engine.c:7694", self.ml)
+        self.assertIn("game_engine.c:3670", self.ml)
+        self.assertIn("game_engine.c:7907", self.ml)
 
 
 if __name__ == "__main__":

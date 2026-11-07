@@ -9,7 +9,7 @@ A hosted Halo 2 map (MP_H2_HOSTED: MIDSHIP in hangemhigh, her pick; Halo: DCE DE
   - mp-nav-<h2>:  tools/assets/mp_nav_bake.py --map <host> --arena <h2> -> <host>/mpnav_<h2>.bin (over assets_build/h2/<h2>/<h2>.dcc, convert_h2bsp.py);
   the BSP files themselves are staged as FIREFIGHT's Halo 2 arenas are (stage_h2_arena.py), S5b with the level's MP map table (S7).
 BODY ALIAS (S5, CODED): in a game engine the player unit is matg `multiplayer information` unit, characters\\cyborg_mp\\cyborg_mp on both CE maps (CONFIRMED,
-  ISO 2026-11-03; OpenCE game/players.c:1357 player_spawn); export_weapons.mp_player_body adds its body to a multiplayer scenario's weapons.bin (a solo
+  ISO 2026-11-03; OpenCE game/players.c:1363 player_spawn); export_weapons.mp_player_body adds its body to a multiplayer scenario's weapons.bin (a solo
   scenario: nothing, byte for byte). Its collision model is the cyborg's (same 75 / 75 vitality).
 Bot fire (B7, RULED 2026-11-03 Lead): no actor variant row and no copy of a campaign actv. A bot fires like the player (the weapon tag's trigger, damage
   1.0) through mp_fire_as_actor (level.c, S5b); its rounds / reload are src/mp_bot_gun.h. Bot ACTOR (Lead ruling 2026-11-03 "A1 as data"): export_weapons

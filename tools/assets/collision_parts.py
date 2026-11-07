@@ -8,7 +8,7 @@ skips it when its bsp3d has no nodes, and tests it in that node's space (inverse
 collision_model_instance_new sets node_count = min(coll nodes, the object's node matrices).
 
 Dreamcast departure: the bsp taken is always bsps[0] (permutation 0), as the renderer draws permutation 0 of every region.
-OpenCE picks a random permutation per region at object creation (objects.c:3627 object_new ->
+OpenCE picks a random permutation per region at object creation (objects.c:3771 object_new ->
 object_choose_random_region_permutations). The two agree on any node with a single bsp; convert_object_collision.py's census
 counts the nodes with more than one.
 

@@ -15,14 +15,14 @@ Costs: RAM only from struct sizes read; object / VRAM / AICA = owed (tag data, n
 ### 1.1 Engine enum and table
 - `game/game_engine.h:33-46` enum game_engine_type: none 0, ctf 1, slayer 2, oddball 3, king 4, race 5, terminator 6, stub 7; usable = ctf..race (:44-45). C.
 - `game/game_engine_list.c:33-43` game_engines[]: NULL, ctf, slayer, oddball, king, race, stub, NULL. Slot 6 (terminator id) holds stub_engine; slot 7 (stub id) NULL. C.
-- `game/game_engine.c:7223` game_engine_variant_cleanup pins game_engine_index to 1..5: terminator / stub never run. C. `game_engine.c:7366-7371` initialize picks game_engines[cleaned index]. C.
+- `game/game_engine.c:7400` game_engine_variant_cleanup pins game_engine_index to 1..5: terminator / stub never run. C. `game_engine.c:7560-7565` initialize picks game_engines[cleaned index]. C.
 - `game_engine_terminator.c`, `game_engine_bomb.c`, `game_engine_defend.c`: 5 lines each, "no symbols in this file". C. `game_engine_stub.c:130-190`: every callback empty. C.
-- Port enum `mp_engine.h:38` MP_GT_* = scenario game type values (ctf 1 .. race 5, all 12/13/14 = `game_engine.c:630-635`). C.
+- Port enum `mp_engine.h:38` MP_GT_* = scenario game type values (ctf 1 .. race 5, all 12/13/14 = `game_engine.c:635-640`). C.
 
 ### 1.2 Built-in variants (retail default playlist profiles)
 - `saved games/playlist_profile.c:105` NUMBER_OF_DEFAULT_PLAYLIST_PROFILES = 26; table `:199-226`; written to disk first time `:541-615` (name from tag `ui\default_multiplayer_game_setting_names` by index `:549-551`, `:573-575`; flags |= index << 8 `:586`). C. Display names = tag strings, not in source: names below are builder names (H for exact text).
-- `game_engine.c:7053-7094` game_engine_get_variant_by_name: 14 names (race, team_race, rally, slayer, team_slayer, elimination, stalker, team_oddball, accumulation, oddball, ctf, ironctf, king, team_king); caller `game/game.c:1017-1027` game_set_game_variant_from_name. C.
-- Playlist: `game_engine.c:5548-5568` game_engine_playlist_next = map name (default `levels\test\carousel\carousel`) + player_ui variant only; no rotation. `:5542-5546` autogenerate globals unused. `:3732-3738` initialize = next(0,0,2). C. No built-in playlists in source. C.
+- `game_engine.c:7223-7264` game_engine_get_variant_by_name: 14 names (race, team_race, rally, slayer, team_slayer, elimination, stalker, team_oddball, accumulation, oddball, ctf, ironctf, king, team_king); caller `game/game.c:1022-1032` game_set_game_variant_from_name. C.
+- Playlist: `game_engine.c:5682-5709` game_engine_playlist_next = map name (default `levels\test\carousel\carousel`) + player_ui variant only; no rotation. `:5542-5546` autogenerate globals unused. `:3732-3738` initialize = next(0,0,2). C. No built-in playlists in source. C.
 
 All 26 builders (game_engine.c) set friendly navpoints ON, infinite grenades OFF, no shields OFF, flags word = 1. C. Columns: T teams; Win = score_to_win (unit by engine, sec 3); Resp / Sui / Grow = respawn_time / suicide_penalty / respawn_time_growth in s; L lives (0 = inf); OMO odd man out; HP health; W weapon set; V vehicle set; Rad goal_radar (trk motion tracker, nav nav point, none); MS = draw-in-motion-sensor bit; Inv = always invisible bit; Gen = generic starting equipment bit.
 
@@ -56,8 +56,8 @@ All 26 builders (game_engine.c) set friendly navpoints ON, infinite grenades OFF
 | 26 | team_slayer :6079 | slayer | 1 | 50 | 10 | 10 | 0 | 0 | 0 | 1.0 | normal | warthog | trk | 1 | 0 | 0 | - |
 
 Notes (C unless marked):
-- team_oddball builder `game_engine.c:6317` has NO `= { 0 }` (all 25 others do): name, pad, upper flag bits, game_engine_variant pad left from stack. Port: zero it (ADAPT, retail effect H).
-- No builder sets human_readable_game_description; names come only from the disk write (`playlist_profile.c:581-585`).
+- team_oddball builder `game_engine.c:7228` has NO `= { 0 }` (all 25 others do): name, pad, upper flag bits, game_engine_variant pad left from stack. Port: zero it (ADAPT, retail effect H).
+- No builder sets human_readable_game_description; names come only from the disk write (`playlist_profile.c:626-631`).
 - Port mp_engine.h:21 "Slayer uses neither [lives / odd man out]": true for #1 / #26 only; #3 elimination (lives 1) and #5 endurance (lives 5, OMO) need both.
 
 ## 2. Variant options
@@ -66,8 +66,8 @@ Notes (C unless marked):
 - game_variant 0x68 B (`:141-150`): description wchar[12], game_engine_index, universal_variant, engine union, flags word.
 - universal_variant (`:66-86`): teams, flags (bits `:22-31`), goal_radar, odd_man_out, respawn_time_growth, respawn_time, suicide_penalty, lives, health (real), score_to_win, weapon_set, vehicle_set.
 - engine union (`:88-139`): ctf {assault, reset_on_capture, flag_must_reset, flag_at_home_to_score, single_flag_time}; slayer {no_death_bonus, no_kill_penalty, kill_in_order}; king {moving_hill}; oddball {random_start, ball_spawn_delay, speed_with_ball, trait_with_ball, trait_without_ball, oddball_ball_type, ball_spawn_count}; race {race_type, team_scoring}.
-- game_variant_options (`:217-239`, 0x1C B): PORT ONLY, "the PC version's gametype options that the Xbox's variant has not" (`:152-156`). Xbox play = `game_engine.c:4148-4164` game_variant_options_default: all 0 except friendly_fire ON, loadout category, AR / pistol, radar_players from MS bit, vehicle_set[2] = variant's.
-- Enums (`game_engine.c:668-703`): weapon sets 0..10 Xbox (normal, pistols, assault rifles, plasma, sniping, no sniping, rockets, shotguns, short range, human, no grenades) + 11..13 PC (covenant, classic, heavy); goal_radar 0 tracker, 1 nav point, 2 none; vehicle sets 0 default, 1 none, 2 warthog, 3 ghost, 4 tank.
+- game_variant_options (`:217-239`, 0x1C B): PORT ONLY, "the PC version's gametype options that the Xbox's variant has not" (`:152-156`). Xbox play = `game_engine.c:4257-4275` game_variant_options_default: all 0 except friendly_fire ON, loadout category, AR / pistol, radar_players from MS bit, vehicle_set[2] = variant's.
+- Enums (`game_engine.c:673-708`): weapon sets 0..10 Xbox (normal, pistols, assault rifles, plasma, sniping, no sniping, rockets, shotguns, short range, human, no grenades) + 11..13 PC (covenant, classic, heavy); goal_radar 0 tracker, 1 nav point, 2 none; vehicle sets 0 default, 1 none, 2 warthog, 3 ghost, 4 tank.
 
 ### 2.2 Option x use x port
 Use cites game_engine.c unless named. Port = grep of wt-mp src 11-03.
@@ -92,7 +92,7 @@ Use cites game_engine.c unless named. Port = grep of wt-mp src 11-03.
 | weapon_set | 11 Xbox | :7785-7930 remap_weapon, :3071 grenades, :9148 spawn grenades | NOT (normal implied) |
 | vehicle_set | 5 | :7720-7783 remap_vehicle, :7310 predict, race.c:388 | NOT (no vehicles: F15.v) |
 | slayer no_death_bonus / no_kill_penalty | bool | slayer.c:350-390, :599-615 | PORTED mp_engine.h:131-143, :305-306; not in menu |
-| slayer kill_in_order | bool | slayer.c:405-466, :488-493, :617-664, game_engine.c:5333-5334 tracker | NOT (field kept 0, mp_engine.h:55) |
+| slayer kill_in_order | bool | slayer.c:405-466, :488-493, :617-664, game_engine.c:5464-5465 tracker | NOT (field kept 0, mp_engine.h:55) |
 | PC time_limit | min, 0 none | :5578-5582 end, :1164-1179 title | FIELD mp_engine.h:58, :309, default 0 = Xbox |
 | PC friendly_fire | 4 modes (h:157-164) | :7654-7691 | PORTED on/off only (mp_engine.h:60; level.c:38586), default ON = Xbox |
 | PC friendly_fire_penalty | s | :5088-5098 | PORTED 0 (mp_engine.h:59, :199-201) = Xbox |
@@ -104,12 +104,12 @@ Use cites game_engine.c unless named. Port = grep of wt-mp src 11-03.
 | PC no_map_weapons | bool | :8887 | NOT; default 0 = Xbox |
 
 ### 2.3 Correction: vehicle respawn
-`game_engine.c:4722-4730` game_engine_update_vehicle_respawn returns when vehicle_respawn_time <= 0; header `game_engine.h:224` "0: never (the Xbox game's)"; default options csmemset 0 (`:4152`). So Xbox play: game engine never respawns vehicles. C. MP_PARITY_GAPS A1 row "Vehicle respawn MISSING" = not owed for Xbox parity; only if Lead wants PC option (DEPARTURE). Other respawn path (object / scenario) not traced: H.
+`game_engine.c:4833-4841` game_engine_update_vehicle_respawn returns when vehicle_respawn_time <= 0; header `game_engine.h:254` "0: never (the Xbox game's)"; default options csmemset 0 (`:4152`). So Xbox play: game engine never respawns vehicles. C. MP_PARITY_GAPS A1 row "Vehicle respawn MISSING" = not owed for Xbox parity; only if Lead wants PC option (DEPARTURE). Other respawn path (object / scenario) not traced: H.
 
 ## 3. Per mode
 
 ### 3.0 Map data (needs vs mpgame.bin)
-OpenCE map check `game_engine.c:8192-8291` game_engine_verify_current_map (errors silent, not fatal): ctf flag team 0 + 1, no duplicate, range 0..1 (:8195-8211); hill team 0 + 1 (:8213-8220); oddball spawn 0 + 1 (:8221-8228); race track 0 + 1, no duplicate (:8229-8240); >= 4 starts per engine type (:8242-8272); >= 1 equipment per type (:8274-8288). C.
+OpenCE map check `game_engine.c:8405-8504` game_engine_verify_current_map (errors silent, not fatal): ctf flag team 0 + 1, no duplicate, range 0..1 (:8195-8211); hill team 0 + 1 (:8213-8220); oddball spawn 0 + 1 (:8221-8228); race track 0 + 1, no duplicate (:8229-8240); >= 4 starts per engine type (:8242-8272); >= 1 equipment per type (:8274-8288). C.
 Flag team_index = invader "usage id" (export_netgame.py:122; port mp_netgame.h:77-82). Exporter writes all 9 types (`FLAG_TYPES` export_netgame.py:37 = OpenCE scenario_definitions.h:47-59 order). C. Reader keeps every row (mp_netgame.h:46); names only CTF / teleport (:13). C.
 Bake read 11-03 (disc3 mpgame.bin, this session, C):
 
@@ -119,13 +119,13 @@ Bake read 11-03 (disc3 mpgame.bin, this session, C):
 | Hang 'Em High | 2 (0,1) | 5 (0-4) | 11 (0-10) | 0 | 74 (14 ids 0-13) | 0 | all 5; race on foot only |
 | Midship (H2) | 0 | 0 | 0 | 0 | 0 | 0 | Slayer only (DEPARTURE unless flags authored) |
 
-BG hill ids 0 (34 rows), 1 (21), 7 (15), 9 (19), 12 (29) exceed MAXIMUM_HILL_POINTS 12 (king.c:111): find_hill asks max 12 (king.c:858-866), find_netgame_flags keeps first 12 in tag order (game_engine.c:5514-5515). Same on Xbox = parity, no action. C.
+BG hill ids 0 (34 rows), 1 (21), 7 (15), 9 (19), 12 (29) exceed MAXIMUM_HILL_POINTS 12 (king.c:111): find_hill asks max 12 (king.c:858-866), find_netgame_flags keeps first 12 in tag order (game_engine.c:5648-5649). Same on Xbox = parity, no action. C.
 
 ### 3.1 Slayer / Team Slayer (port has)
 - Score: enemy kill +1 killer (+team), team kill / betrayal -1 (slayer.c:468-504). Suicide: no score (killing_player = self is friendly? H; port treats as friendly, mp_engine.h:155). Win: slayer_player_update score_team >= score_to_win (slayer.c:666-672). Speed: :350-390.
 - Kill in order (phantoms): only the target kill scores (:488-493); target random eligible enemy (:405-466); target nav point "target_blue" (:637-644); new target message (:459-462). NOT ported.
-- Spawn: any team's start (slayer_test_flag only flag 1, slayer.c:277-290; default rate game_engine.c:3510-3522 checks test_flag(0)). Port same (mp_engine.h:390-397). C.
-- HUD: score "place, kills of max" (slayer.c:554-583); start sound slayer 0x15 / team slayer 0x23 (slayer.c:246-255; port MP_SOUND_SLAYER 21 / TEAM 35 mp_hud.h:173). Tracker hidden unless MS bit: hud_draw_motion_sensor slayer w/o kill_in_order default FALSE (game_engine.c:5333-5334). C.
+- Spawn: any team's start (slayer_test_flag only flag 1, slayer.c:277-290; default rate game_engine.c:3611-3623 checks test_flag(0)). Port same (mp_engine.h:390-397). C.
+- HUD: score "place, kills of max" (slayer.c:554-583); start sound slayer 0x15 / team slayer 0x23 (slayer.c:246-255; port MP_SOUND_SLAYER 21 / TEAM 35 mp_hud.h:173). Tracker hidden unless MS bit: hud_draw_motion_sensor slayer w/o kill_in_order default FALSE (game_engine.c:5464-5465). C.
 
 ### 3.2 King of the Hill / Team King
 - Hill: netgame flags type hill, same team_index = one hill; convex hull 2D of first 12 points, 1 point -> 2x2 wu square (king.c:845-925); inside = bounding sphere centre z in [min-0.1, max+0.8] and in hull (:927-957). Hill ids collected at load (:399-438), start hill id 0 (:440). C.
@@ -134,17 +134,17 @@ BG hill ids 0 (34 rows), 1 (21), 7 (15), 9 (19), 12 (29) exceed MAXIMUM_HILL_POI
 - Contested: NO scoring gate. hill_state (contested / controlled / uncontrolled) only drives sounds (:959-1068: contested sound when hill was held > 10 s :989-990, controlled sound at 10 s held :1064-1065). C. (Halo memory "contested = nobody scores" is not OpenCE: H, Scholar check retail.)
 - Sounds: king 0x24 / team king 0x20 start (:362-371); 60 / 30 s left, red / blue variants (:484-511); tick every 5 s held (:512-517); hill move 0x1E; contested 0x27; controlled 0x28 (:122-136). C.
 - HUD: state message "you are on the hill" (:521); score = time string (:373-397); nav point "crown_blue" at hill centre for players NOT on it (:771-778, :811-816); hill boundary drawn as dynamic quads 0.8 wu tall, globals hill_shader, u tiled per wu (:238-321). C.
-- Spawn: king table test_flag + starting_location_rating NULL (:1122, :1127; slot order game_engine.h:243-316) -> any start (NULL test_flag reads FALSE: H, game_engine_test_flag body not read); no engine rating. C. Starts must match type king (game_engine.c:7528).
+- Spawn: king table test_flag + starting_location_rating NULL (:1122, :1127; slot order game_engine.h:299-372) -> any start (NULL test_flag reads FALSE: H, game_engine_test_flag body not read); no engine rating. C. Starts must match type king (game_engine.c:7725-7728).
 - Kills: king_engine_player_killed_player empty (:331-338): kills score nothing. C.
 
 ### 3.3 Oddball family (oddball, team oddball, reverse tag, accumulation, juggernaut, stalker)
-- Ball = weapon object from globals multiplayer_information.ball (game_engine.c:5614-5628); owner_team_index = ball index (oddball.c:613). C.
+- Ball = weapon object from globals multiplayer_information.ball (game_engine.c:5782-5796); owner_team_index = ball index (oddball.c:613). C.
 - Ball types (:145-150): normal 0 = pick up, score by time; magic 1 = passed by killing ("it"), score by time; terminator 2 = passed by killing, score = kills (:348-381). C.
 - Spawn: normal balls created after 15 s each, cumulative (ball 2 at 30 s ...) (:711-721, :127); kill-transfer types: no object, ball_spawn_timer 0 (:722-731). `ball_spawn_delay` set by builders only, never read (grep game/ + interface/). C.
 - Position: flag type oddball, team_index = ball index unless random_start; else random oddball flag (:505-592). C.
 - Reset: ball untouched 40 s on the map -> back to spawn, message "ball reset" if touched, sound hill move if <= 2 balls (:127-131, :623-644, :854-870). C.
 - Score (time): per tick per ball held +1 individual + team (:775-783, :440-446); win team score >= score_to_win x 1800 ticks (minutes) (:699-701, :480-481). Kill-transfer types (magic, terminator): terminator carrier kill or kill as carrier +1 (:1062-1073); any kill +1 while a ball is free (:1075-1078); killer takes the free / dead carrier's ball (:1080-1122). C.
-- Carrier: speed 0.75 slow / 1.0 normal / 1.25 faster (:755-772); camo depowered unless trait invisible (:758-759); ball ammo counter = seconds held (:810-824). Traits (:159-165, :1151-1166): invisible (game_engine.c:4062-4067), extra damage x1.5, damage resistant x0.5 (game_engine.c:7703-7714). C.
+- Carrier: speed 0.75 slow / 1.0 normal / 1.25 faster (:755-772); camo depowered unless trait invisible (:758-759); ball ammo counter = seconds held (:810-824). Traits (:159-165, :1151-1166): invisible (game_engine.c:4163-4168), extra damage x1.5, damage resistant x0.5 (game_engine.c:7916-7927). C.
 - Sounds: oddball 0x13 / team oddball 0x21 at 2 s (:917-923); play ball 0 on spawn (:935); 1 min / 30 s to win, red / blue variants (:448-478); tick every 5 s (:815-821). C.
 - HUD: messages you / ally / enemy has the ball, you are it ... (:167-179); score = time or count (:990-1039); nav "ball_blue" on each ball (:843-850), "target_blue" on carrier in kill-transfer types (:941-969). C.
 - Spawn rule: oddball_test_flag only flag 1 (:1136-1149) -> any start. C.
@@ -161,19 +161,19 @@ BG hill ids 0 (34 rows), 1 (21), 7 (15), 9 (19), 12 (29) exceed MAXIMUM_HILL_POI
 - Needs F15.v vehicles on BG (HEH has 0 race vehicle flags = on foot). C (data).
 
 ### 3.5 Capture the Flag (ctf, invasion, iron ctf, ctf pro)
-- Teams forced ON (game_engine.c:7243; error if not, ctf.c:459-462). Flag = globals multiplayer_information.flag weapon (game_engine.c:5598-5612); one per team at ctf flag (team_index) rows (ctf.c:471-520, :1146-1188). C.
+- Teams forced ON (game_engine.c:7420; error if not, ctf.c:459-462). Flag = globals multiplayer_information.flag weapon (game_engine.c:5766-5780); one per team at ctf flag (team_index) rows (ctf.c:471-520, :1146-1188). C.
 - Capture: carrier of enemy flag within 1.0 wu of own flag point (:608); with flag_at_home_to_score (and not single flag) own flag must be unhandled (:612-619) else failure sound every 4 s (:142, :628, :1306-1318). Score team +1, player flag_scores +1 (:1199-1228). Win any team >= score_to_win (:823-831). C.
 - Own flag: cannot pick up own unhandled flag (:401-423); touching own handled flag returns it (+flag_returns) unless flag_must_reset (:759-781); untouched 17 s on map -> auto return (:143, :684-707). Enemy pick: flag_grabs, "team has the flag" warning (:784-800); repeat warning every 20 s (:141, :1390-1408). C.
 - Assault (invasion): flag slots swapped: attack the other base (:483-484); no grab warning (:788). Single flag (single_flag_time > 0): one random flag, sides swap when timer ends and flag not carried, messages defense / attack (:501-513, :656-681, :1190-1197). C.
 - Carrier: camo depowered (:576-577). Nav: "flag_blue" on each flag for the other team (:713-721), "default" on the capture point for the carrier (:722-738). C.
-- Spawn: ctf_test_flag(0) TRUE = own team's starts only (:1133-1142 + game_engine.c:3517-3522); assault rating favours starts near enemy flag after 1 s (:1100-1131); start nearer enemy flag than own marked bad team 3 at load (:524-565). C.
+- Spawn: ctf_test_flag(0) TRUE = own team's starts only (:1133-1142 + game_engine.c:3618-3623); assault rating favours starts near enemy flag after 1 s (:1100-1131); start nearer enemy flag than own marked bad team 3 at load (:524-565). C.
 - Sounds: capture the flag 0x16 start (:392-399); red / blue has the flag, returned, score 0x8-0xD; flag failure 0x1C; red / blue team ctf 0x25 / 0x26 (single flag) (:154-166). C.
 - Kills: ctf_engine_player_killed_player :363 (body not read: H nothing scores; flag drop is item code, H).
 
 ### 3.6 Shared
 - Announcer table 44 ids, queue 5, first delay 2 s (`game_engine_multiplayer_sounds.c:35-88`). C. Port MP_SOUND_COUNT 44 (mp_hud.h:174). C.
-- Goal slots `global_goal` (game_engine.c:918) feed nav points (:5791-5833) and tracker objectives (:5760-5789). Port MP HUD has no nav point code (grep mp_hud.h "nav" 0 hits); campaign nav point renderer exists (level.c:21110-21252) = reuse candidate. C.
-- Predict at load: flag / ball weapon only for ctf / oddball, vehicles by set (game_engine.c:7304-7339). C.
+- Goal slots `global_goal` (game_engine.c:923) feed nav points (:5791-5833) and tracker objectives (:5760-5789). Port MP HUD has no nav point code (grep mp_hud.h "nav" 0 hits); campaign nav point renderer exists (level.c:21110-21252) = reuse candidate. C.
+- Predict at load: flag / ball weapon only for ctf / oddball, vehicles by set (game_engine.c:7494-7533). C.
 
 ## 4. Setup UI
 
@@ -185,7 +185,7 @@ BG hill ids 0 (34 rows), 1 (21), 7 (15), 9 (19), 12 (29) exceed MAXIMUM_HILL_POI
 - multiplayer_game_set_text_box_for_number_of_players :2816-2847; multiplayer_edit_profile_set_ruleset_textbox_string_index :2849-2895. C.
 - Variant list: mutliplayer_settings_select_list_update_displayed_items :3235 (3-wide spinner, descriptions tag `ui\shell\strings\game_variant_descriptions`), game_options_menu_update_text_desc :2273-2344, _pic_desc :2346-2407. C.
 
-### 4.2 Variant editor (Xbox), interface/ui_widget_event_handler_functions.c (profile byte offsets = game_variant layout, game_engine.h:141-148)
+### 4.2 Variant editor (Xbox), interface/ui_widget_event_handler_functions.c (profile byte offsets = game_variant layout, game_engine.h:150-157)
 | Screen (init fn, line) | Rows -> field (values) |
 |---|---|
 | player options :5279 | lives 0x38 (inf/1/3/5 :5299-5304); max health 0x3C (50/100/150/200/300/400 % :5314-5322, write :5582-5587); shields bit3 (:5332); respawn time 0x30 (0/5/10/15 s :5345-5350); respawn growth 0x2C (0/5/10/15 s :5360); odd man out 0x28 (:5370); invisible players bit4 (:5383); suicide penalty 0x34 (0/5/10/15 s :5396-5405) |
@@ -219,16 +219,16 @@ Bots: every new mode needs bot goals (hill, ball, flags, track) = DEPARTURE work
 
 ## 6. Proposed tracker rows (text for FEATURE_GAPS.md; F15.m is MIDSHIP, so suffix numbers)
 - F15.mode1 | MP modes + settings parity doc vs game_engine*.c | DONE 11-03 doc, LIVING | MP_MODES_PARITY.md | parity
-- F15.mode2 | MP universal options missing: lives, odd man out, no shields, infinite grenades, always invisible, weapon set, goal radar, generic starting eq | OPEN | game_engine.h:22-31, :66-86; game_engine.c:5744-5758, :5711-5742, :5278-5287, :3609, :4057, :7785, :5768, :9126
-- F15.mode3 | MP Slayer built-in variants 2-7 (Slayer Pro, Elimination, Phantoms, Endurance, Rockets, Snipers) | OPEN, needs F15.mode2 (+ F15.mode9 for Phantoms) | game_engine.c:6112-6275, :6559; playlist_profile.c:199-226
+- F15.mode2 | MP universal options missing: lives, odd man out, no shields, infinite grenades, always invisible, weapon set, goal radar, generic starting eq | OPEN | game_engine.h:22-31, :66-86; game_engine.c:5912-5926, :5711-5742, :5278-5287, :3609, :4057, :7785, :5768, :9126
+- F15.mode3 | MP Slayer built-in variants 2-7 (Slayer Pro, Elimination, Phantoms, Endurance, Rockets, Snipers) | OPEN, needs F15.mode2 (+ F15.mode9 for Phantoms) | game_engine.c:6280-6443, :6559; playlist_profile.c:206-233
 - F15.mode4 | MP SCORE menu 10/15/25/50 vs Xbox kills to win 5/10/15/25/50 | OPEN (add 5) or DEPARTURE (reason) | ui_widget_event_handler_functions.c:4967-4973; menu.h:627
-- F15.mode5 | MP King of the Hill + Team King (King, King Pro, Crazy King, Team King) | OPEN | game_engine_king.c:399-1130; game_engine.c:5984-6044, :6497-6557
-- F15.mode6 | MP Oddball family (Oddball, Reverse Tag, Accumulation, Juggernaut, Stalker, Team Oddball) | OPEN | game_engine_oddball.c:337-1166; game_engine.c:6277-6495
-- F15.mode7 | MP Race family (Race, Rally, Team Race, Team Rally) | OPEN, needs F15.v (BG vehicles) | game_engine_race.c:364-1541; game_engine.c:6732-6858
-- F15.mode8 | MP Capture the Flag (CTF, Invasion, Iron CTF, CTF Pro) | OPEN | game_engine_ctf.c:392-1228; game_engine.c:6592-6730
-- F15.mode9 | MP goal nav points + objective tracker (crown, ball, flag, target) + King hill boundary quads | OPEN | game_engine.c:5760-5833; king.c:238-321
+- F15.mode5 | MP King of the Hill + Team King (King, King Pro, Crazy King, Team King) | OPEN | game_engine_king.c:454-1335; game_engine.c:6152-6212, :6497-6557
+- F15.mode6 | MP Oddball family (Oddball, Reverse Tag, Accumulation, Juggernaut, Stalker, Team Oddball) | OPEN | game_engine_oddball.c:337-1166; game_engine.c:6445-6665
+- F15.mode7 | MP Race family (Race, Rally, Team Race, Team Rally) | OPEN, needs F15.v (BG vehicles) | game_engine_race.c:364-1541; game_engine.c:6902-7028
+- F15.mode8 | MP Capture the Flag (CTF, Invasion, Iron CTF, CTF Pro) | OPEN | game_engine_ctf.c:441-1287; game_engine.c:6762-6900
+- F15.mode9 | MP goal nav points + objective tracker (crown, ball, flag, target) + King hill boundary quads | OPEN | game_engine.c:5928-6001; king.c:238-321
 - F15.mode10 | MP per-mode announcer samples (King 12, Oddball +3, Race 7, CTF 10 ids) | OPEN, AICA KB owed from bake | game_engine_multiplayer_sounds.c:35-82
-- F15.mode11 | Midship has 0 netgame flags: Slayer / Team Slayer only | DEPARTURE (data: H2 map, no CE flags) unless Cortana authors flags | mpgame_midship.bin read 11-03; game_engine.c:8192-8291
+- F15.mode11 | Midship has 0 netgame flags: Slayer / Team Slayer only | DEPARTURE (data: H2 map, no CE flags) unless Cortana authors flags | mpgame_midship.bin read 11-03; game_engine.c:8405-8504
 - F15.mode12 | MP variant editor screens (player / item / indicator / per-mode rules) as DC menu rows | OPEN, ADAPT (pad list) | ui_widget_event_handler_functions.c:4556-5405
-- F15.mode13 | Correction to F15.v: game-engine vehicle respawn is PC option, Xbox default never | DONE note; F15.v respawn part = DEPARTURE only if wanted | game_engine.c:4722-4730; game_engine.h:224
-- F15.mode14 | team_oddball builder not zero-initialised in OpenCE: port must zero | OPEN (with F15.mode6), ADAPT | game_engine.c:6314-6349
+- F15.mode13 | Correction to F15.v: game-engine vehicle respawn is PC option, Xbox default never | DONE note; F15.v respawn part = DEPARTURE only if wanted | game_engine.c:4833-4841; game_engine.h:254
+- F15.mode14 | team_oddball builder not zero-initialised in OpenCE: port must zero | OPEN (with F15.mode6), ADAPT | game_engine.c:6482-6519

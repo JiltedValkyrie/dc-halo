@@ -1,4 +1,4 @@
-/* Host test for 9c AIM: the vehicle gun turrets' aiming screen (OpenCE models/model_animations.c:1756 aiming_screen_apply, units/units.c:11481-11556) on the REAL built
+/* Host test for 9c AIM: the vehicle gun turrets' aiming screen (OpenCE models/model_animations.c:1756 aiming_screen_apply, units/units.c:11528-11603) on the REAL built
  * assets_build/<map> data: vehicles.bin v4 (the aim rows), models.pak (the nodes, the trigger markers) and anims.pak (the baked vehicle graphs).
  *   vehicle_aim_test <assets_build/b40>   (tests/test_vehicle_aim.py builds it with src/anim.c and the SH4ZAM software matrix; vehicle.c is included, not linked)
  * Checks: the v4 rows load; vehicle_aim_pose picks aiming_screen_apply's cell (the clamps at the grid ends, the fraction below 0 moving to the cell before); and, posing

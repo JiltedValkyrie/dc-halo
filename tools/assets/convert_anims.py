@@ -41,7 +41,7 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
 'DCWC': 'DCWC', count u16, pad u16, count x {weapon type label char[16] (NUL padded, "" = unarmed), idle s16, move s16}: for each
         weapon type label of the `stand` seat's weapon classes, the class's idle (slot 0) and move-front (slot 8, units.h) clip as
         DCN2 animation indices (-1 none). The pad word 1 (a map that ports the airborne state, the MELEE_MAPS set: a10 stays as it was)
-        makes each row 22 B with a third clip, airborne (slot 16, units.c:10599: bipeds.c:2168 biped_update_airborne). A label in several classes keeps the last class (units.c:8151
+        makes each row 22 B with a third clip, airborne (slot 16, units.c:10646: bipeds.c:2142 biped_update_airborne). A label in several classes keeps the last class (units.c:8192
         unit_set_or_test_seat_and_weapon_label). The runtime picks an actor's stance from its weapon's label (src/anim.c
         anim_stance_find).
 'DCDA' (little endian; M4 death / ping; reader src/anim.c anim_damage_init): the biped graph's `unit damage` block and what a
@@ -65,13 +65,13 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
             OpenCE units/bipeds.c biped_update_moving: per tick, in the unit's own frame (dx forward i, dy left j, dz up k).
   moves:    (flag bit 1, F-AI-SPEED step 2) row_count x 4 {clip s16, speed u16}, ascending clip, then row_count u16 and 'MV' (0x564D u16) as the blob's last 4 bytes:
             the root motion speed of every move-front / back / left / right clip of an AI actor's graph, milli world units a second (the frame info's
-            |dx, dy| summed over the clip's frames, x 30 / frames: bipeds.c:3643-3712 makes the playing clip's dx / dy the unit's velocity every tick).
+            |dx, dy| summed over the clip's frames, x 30 / frames: bipeds.c:3633-3702 makes the playing clip's dx / dy the unit's velocity every tick).
             A clip with no frame info or none of it horizontal has no row (the runtime keeps the kind's speed for it).
 'DCFA' (little endian; M4 fire overlay; reader src/anim.c anim_fire_find / anim_fire_pick): what units.c unit_animation_start_overlay_action
         looks up when a unit's weapon changes state, per weapon type label of the `stand` seat.  Every animation index is a DCN2 index.
   0 'DCFA', 4 label_count u16, 6 chain_count u16, then label_count x 28 {label char[16] (lower case, NUL padded, "" = unarmed), clips s16[6]}
   then chain_count x 8 {clip s16, next s16, weight f32}.
-  clips[k] is the weapon type animation of overlay_action k + 1 (units.c:719 _unit_weapon_overlay_*): [0] primary recoil = slot 4 fire-1,
+  clips[k] is the weapon type animation of overlay_action k + 1 (units.c:721 _unit_weapon_overlay_*): [0] primary recoil = slot 4 fire-1,
         [1] secondary recoil = slot 5 fire-2, [2] primary charged = slot 6 charged-1, [3] secondary charged = slot 7 charged-2,
         [4] primary chamber = slot 2 chamber-1, [5] secondary chamber = slot 3 chamber-2.  The slot is the code's own mapping (the
         overlay_action switch picks _unit_weapon_class_animation_diving_front.. turning_right, whose values 4 5 6 7 2 3 index the weapon
@@ -79,7 +79,7 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
         permutation chain (animation_choose_random_permutation_internal(TRUE, ..)).
   chains: every clip reachable from a head through next, once each: next (DCN2 index, -1 end) and runtime_normalized_weight (cumulative,
         'relative weight').  The walk is the one of DCDA: the first clip whose weight is >= r.
-  A label that several weapon classes of the stand seat share keeps the LAST class (units.c:8151 unit_set_or_test_seat_and_weapon_label
+  A label that several weapon classes of the stand seat share keeps the LAST class (units.c:8192 unit_set_or_test_seat_and_weapon_label
   continues over the classes) and the FIRST type of one class (it breaks out of that class's type loop on a match); DCWC keeps the last
   of a class's duplicates, which retail data never has (tests/test_anim_fire.py pins that).
 'DCMC' (little endian; AI melee, MELEE_MAPS or --melee only, so a10's anims.pak keeps its bytes; readers src/anim.c anim_melee_find / anim_melee_next):
@@ -92,7 +92,7 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
         key 16 -> '%1' 37 frames key 16, both with a 0.5 head weight), gameplay.c's melee_def_t numbers being the baked ones (tests/test_anim_melee.py).
   0 'DCMC', 4 label_count u16, 6 chain_count u16, then label_count x 20 {label char[16] (lower case, NUL padded, "" = unarmed), attack s16 (the DCN2
   index of the slot's head clip, -1 none), 2 spare bytes (0)} then chain_count x 12 {clip s16, next s16, weight f32 (cumulative), key_frame u16 (the antr
-  `key frame index`: the tick the blow lands, units.c:10326), 2 spare bytes (0)}: every clip reachable from a head through next, once each.
+  `key frame index`: the tick the blow lands, units.c:10373), 2 spare bytes (0)}: every clip reachable from a head through next, once each.
   A label that several classes share keeps the LAST class and the FIRST type of one class, as DCFA does.  Only the attack slot (the airborne and the
   continuous melee, the leap melee are not ported).
 'DCVS' (little endian; --vehicles, a map whose campaign module declares VEHICLES; vehicles spec D5; src/vehicle.c reads it in phase P-B3):
@@ -111,14 +111,14 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
          9c P2: then count x 72 extension rows, in the same order (a v1 reader that ignores the ext word reads the 48 B rows as before):
          {armed_idle s16, aim s16 (DCN2 indices, -1 none), flags u16 (bit 0: the seat has an armed weapon class), type_count u8, pad u8,
          x0 x1 y0 y1 f32 (radians), types[12][4]}.  The armed class is the LAST weapon class of the seat with a non-empty weapon type label
-         (units.c:8151 unit_set_or_test_seat_and_weapon_label walks every class and, with change_flag, the last match sets the animation); its
-         animations[0] (idle) and [25] (_unit_weapon_class_animation_aiming_still: units.c:10051 the idle state's aiming screen) and its aiming screen
-         bounds (units.c:11539-11549: x0 = -(negative yaw frames * delta) = -(right frame count * right yaw per frame), x1 = left, y0 = -down, y1 = up).
+         (units.c:8192 unit_set_or_test_seat_and_weapon_label walks every class and, with change_flag, the last match sets the animation); its
+         animations[0] (idle) and [25] (_unit_weapon_class_animation_aiming_still: units.c:10098 the idle state's aiming screen) and its aiming screen
+         bounds (units.c:11586-11596: x0 = -(negative yaw frames * delta) = -(right frame count * right yaw per frame), x1 = left, y0 = -down, y1 = up).
          #4: ext word bit 15 (0x8000) set: then count x 16 sound rows {enter_snd u32, exit_snd u32 (the `snd!` tag index, 0xFFFFFFFF none), enter_frame s16,
          exit_frame s16, 4 pad}: the antr animation's `sound` reference and `sound frame index` of the seat's enter / exit clip (units.c
          unit_animation_update plays it with object_impulse_sound_new at that frame).
          types = the lower case weapon type labels of every armed class of the seat (the weapon tag `label` a unit can use there: unit_can_use_weapon,
-         units.c:2390; a seat with only the unarmed '' type has none, so a unit seated there puts its weapon away).
+         units.c:2399; a seat with only the unarmed '' type has none, so a unit seated there puts its weapon away).
 Compressed animations (the cinematic graphs) are skipped.
 Machine graphs (every `scnr` machine palette entry with a model and an animation graph: doors, platforms, lights, cryotubes): a
 door's antr has no node list of its own, OpenCE poses the model's own nodes (devices.c device_preprocess_node_orientations: the
@@ -171,12 +171,12 @@ AIM_KEY = 0x70000000
 AIM_HEAD = struct.Struct("<4sHH")        # 'DCAI', version u16 (1), count u16
 AIM_ROW = struct.Struct("<h2x4B4f")      # 24 B: idle clip s16 (the class' idle, DCN2 index), 2 pad, yaw_neg yaw_pos pitch_neg pitch_pos frame counts u8, the four deltas f32 (radians per frame)
 SEAT_CLASS_AIMING_MOVING = 26            # units/units.h _unit_weapon_class_animation_aiming_moving
-STANCE_IDLE, STANCE_MOVE, STANCE_AIRBORNE = 0, 8, 16   # weapon class animation slots: idle, move-front, airborne (units/units.h unit weapon animations; units.c:10599 state airborne -> slot 16)
+STANCE_IDLE, STANCE_MOVE, STANCE_AIRBORNE = 0, 8, 16   # weapon class animation slots: idle, move-front, airborne (units/units.h unit weapon animations; units.c:10646 state airborne -> slot 16)
 DAMAGE_TYPES, DAMAGE_DIRECTIONS, DAMAGE_PARTS = 4, 4, 11   # models/model_animations.c; the table is 176 shorts
 DAMAGE_TABLE = DAMAGE_TYPES * DAMAGE_DIRECTIONS * DAMAGE_PARTS
 SEAT_AIRBORNE_DEAD, SEAT_LANDING_DEAD = 0, 1   # units/units.h _unit_seat_animation_*
 INFO_FLOATS = {0: 0, 1: 2, 2: 3, 3: 4}   # frame_info_type -> floats per frame (dx dy [dyaw] / dx dy dz dyaw)
-DIVE_SLOTS = (4, 5, 6, 7, 30, 31)   # units/units.h _unit_weapon_class_animation_diving_front / back / left / right, evade_left / right (units.c:8537-8553 impulses 8, 9, 10, 11, 6, 7)
+DIVE_SLOTS = (4, 5, 6, 7, 30, 31)   # units/units.h _unit_weapon_class_animation_diving_front / back / left / right, evade_left / right (units.c:8578-8594 impulses 8, 9, 10, 11, 6, 7)
 DAMAGE_HEAD = struct.Struct("<4sHHhhHHIIII")   # 32 bytes
 DAMAGE_CLIP = struct.Struct("<fhhBBHI")        # 16 bytes
 DAMAGE_VARIANT = struct.Struct("<IfffHHI")     # 24 bytes
@@ -184,7 +184,7 @@ DAMAGE_MOVE = struct.Struct("<hH")             # 4 bytes: DCN2 clip, milli-wu a 
 DAMAGE_MOVE_TAIL = struct.Struct("<HH")        # row count, 'MV'
 DAMAGE_MOVE_MAGIC, DAMAGE_FLAG_MOVES = 0x564D, 2
 MOVE_SUFFIXES = ("move-front", "move-back", "move-left", "move-right")   # units/units.h _unit_weapon_class_animation_move_* (the clip names of every seat / class)
-# OpenCE units.c unit_animation_start_overlay_action: overlay_action 1..6 (units.c:719 _unit_weapon_overlay_primary_recoil, secondary_recoil,
+# OpenCE units.c unit_animation_start_overlay_action: overlay_action 1..6 (units.c:721 _unit_weapon_overlay_primary_recoil, secondary_recoil,
 # primary_charged, secondary_charged, primary_chamber, secondary_chamber) -> the weapon type animation slot (weapon_type_animation_list:
 # 0 reload-1, 1 reload-2, 2 chamber-1, 3 chamber-2, 4 fire-1, 5 fire-2, 6 charged-1, 7 charged-2, 8 melee, 9 overheat)
 OVERLAY_SLOTS = (4, 5, 6, 7, 2, 3)
@@ -249,7 +249,7 @@ def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flag
     overlay_offsets would turn every node into an offset equal to its own bind pose: children flung out to twice their distance (the Warthog's
     wheels and turret drawn away from the body).
     tag_flag_clips (biped graphs): antr animation indices of overlay clips that get the tag_flags rule alone.  The `stand` seat's mouth clip
-    (stand talk, OpenCE units.c:11424-11442 overlay_animation_apply_scaled at frame 0) has ONE frame, so the change-between-frames rule
+    (stand talk, OpenCE units.c:11471-11489 overlay_animation_apply_scaled at frame 0) has ONE frame, so the change-between-frames rule
     above sees no animated node in it and the bake was an empty overlay: no mouth ever moved.  Only that clip: the other biped overlays
     (aim-still, look, ping, fire) keep the rule they were tuned and booted with.
     keep: antr animation indices to bake (None: every usable clip).  A clip's `next` must be kept with it (body_keep closes the set), a dropped one reads -1."""
@@ -315,7 +315,7 @@ def bake_aim(antr, index):
     """antr node (units -> `stand` and `crouch` seats -> weapon classes) + usable_index -> 'DCAI' blob + rows [(seat, class label, idle, still, moving)].
 
     OpenCE units.c unit_preprocess_node_orientations (:11481-11556): an armed biped's idle / move pose gets the AIMING SCREEN on top (aiming_screen_apply, models/model_animations.c:1756):
-    the weapon class' aiming_still (idle states) or aiming_moving (move states) overlay (class animation slots 25 / 26, units.c:10772-10800), a grid of (negative + positive yaw frames + 1) x
+    the weapon class' aiming_still (idle states) or aiming_moving (move states) overlay (class animation slots 25 / 26, units.c:10819-10847), a grid of (negative + positive yaw frames + 1) x
     (negative + positive pitch frames + 1) frames blended at the aiming vector relative to the body, with the class' animation_aiming_screen_bounds (model_animation_definitions.h:115: the
     frame counts and the radians per frame; negative = right yaw / down pitch).  The runtime finds the CLIPS by name from the class idle (anim_find_related "aim-still" / "aim-move": they may
     live in ffbody.bin, appended after this table was made), so a row is just the class' idle clip and its bounds.  A class with no idle in `index`, or with no aiming clip at all, has no row."""
@@ -362,7 +362,7 @@ def bake_stances(antr, index, airborne=False):
 
 
 MOUTH_SLOT = 10   # OpenCE units.h _unit_seat_animation_mouth_aperture
-EMOTION_SLOT = 11   # units.h _unit_seat_animation_emotions: an overlay clip whose FRAME is the emotion (units.c:11390-11420 unit_preprocess_node_orientations; hs unit_set_emotion)
+EMOTION_SLOT = 11   # units.h _unit_seat_animation_emotions: an overlay clip whose FRAME is the emotion (units.c:11437-11467 unit_preprocess_node_orientations; hs unit_set_emotion)
 
 
 def mouth_source_clip(antr):
@@ -397,7 +397,7 @@ def bake_mouth(antr, index, emotion=False):
 
 def fire_labels(antr):
     """antr node (units -> stand seat -> weapon classes -> weapon types) -> {weapon type label (lower case): the antr animation index of
-    each OVERLAY_SLOTS slot, -1 none}.  Resolved as units.c:8151 unit_set_or_test_seat_and_weapon_label does (its change_flag branch stores
+    each OVERLAY_SLOTS slot, -1 none}.  Resolved as units.c:8192 unit_set_or_test_seat_and_weapon_label does (its change_flag branch stores
     the indices): every seat labelled `stand` (case-insensitive), every weapon class, the FIRST weapon type of a class whose label matches
     (the type loop breaks), a later class with the same label replaces an earlier one."""
     rows = {}
@@ -467,7 +467,7 @@ def read_fire(blob):
 
 def melee_labels(antr):
     """antr node (units -> stand seat -> weapon classes -> weapon types) -> {weapon type label (lower case): the antr animation index of the class's
-    melee attack animation (weapon class animation slot MELEE_SLOT), -1 none}.  The label resolution is fire_labels' (units.c:8151): the FIRST type of
+    melee attack animation (weapon class animation slot MELEE_SLOT), -1 none}.  The label resolution is fire_labels' (units.c:8192): the FIRST type of
     a class whose label matches, a later class with the same label replaces an earlier one.  Unlike the fire clips this slot belongs to the class,
     not to the weapon type (unit_animation_set_state reads weapon_class->animations)."""
     rows = {}
@@ -489,7 +489,7 @@ def melee_labels(antr):
 
 
 def clip_keys(blob):
-    """antr blob -> the `key frame index` of every antr animation (the tick the unit's key frame event fires, units.c:10326)"""
+    """antr blob -> the `key frame index` of every antr animation (the tick the unit's key frame event fires, units.c:10373)"""
     count, offset, _ = struct.unpack_from("<III", blob, al.RF["animations"][0])
     return [struct.unpack_from("<h", blob, offset + al.ANIM_SIZE * k + al.AF["key frame index"][0])[0] for k in range(count)]
 
@@ -590,7 +590,7 @@ def damage_variant(tag_index, node):
 
 def dive_heads(antr, labels):
     """The `stand` seat's dive and evade clips (DIVE_SLOTS) of the weapon classes whose weapon types name one of `labels` ('' = unarmed is always in), as antr animation indices.
-    OpenCE: actions.c:3495 actor_action_try_to_dive picks among them (global_dive_animation_table :673) and units.c:8678 unit_test_animation_impulse asks the unit's own weapon class;
+    OpenCE: actions.c:3495 actor_action_try_to_dive picks among them (global_dive_animation_table :673) and units.c:8719 unit_test_animation_impulse asks the unit's own weapon class;
     biped_update_moving applies their frame info.  The port (F-PARITY-EVADE step 2) finds them by name from the weapon class' idle (anim_find_related) and moves the unit by the DCDA frame info."""
     out = []
     want = set(labels) | {""}
@@ -606,7 +606,7 @@ def dive_heads(antr, labels):
 
 
 def move_speed(a):
-    """The root motion speed of one clip in wu a second: |dx, dy| of its frame info summed, x 30 / frames (bipeds.c:3643-3712: the playing clip's dx / dy per tick
+    """The root motion speed of one clip in wu a second: |dx, dy| of its frame info summed, x 30 / frames (bipeds.c:3633-3702: the playing clip's dx / dy per tick
     are the unit's velocity), or None when the clip has no frame info that fits it."""
     floats = INFO_FLOATS.get(a.info_type)
     if not floats or not a.frames or len(a.info) != a.frames * floats * 4:
@@ -791,9 +791,9 @@ def vehicle_aim(antr, anims, index):
     """9c AIM: the vehicle's own aiming screen (the gun turret overlay) from the antr node, its anim_lib.load_antr clips and usable_index -> dict(clip (DCN2, -1 none),
     yaw_neg, yaw_pos, pitch_neg, pitch_pos (frame counts), yaw_neg_delta, yaw_pos_delta, pitch_neg_delta, pitch_pos_delta (radians per frame), note).
 
-    OpenCE: units.c:2628 unit_new -> unit_set_or_test_seat_and_weapon_label(unit, "stand", NULL, TRUE) (:8151): every weapon class of the `stand` seat that has a weapon
-    type matches a NULL label and the LAST match sets animation.seat_index / weapon_index (the loop does not stop); units.c:10772-10800 unit_animation_set_state: the
-    idle states' aiming screen is the class' animations[25] (_unit_weapon_class_animation_aiming_still, :10051); units.c:11481-11556 unit_preprocess_node_orientations
+    OpenCE: units.c:2637 unit_new -> unit_set_or_test_seat_and_weapon_label(unit, "stand", NULL, TRUE) (:8151): every weapon class of the `stand` seat that has a weapon
+    type matches a NULL label and the LAST match sets animation.seat_index / weapon_index (the loop does not stop); units.c:10819-10847 unit_animation_set_state: the
+    idle states' aiming screen is the class' animations[25] (_unit_weapon_class_animation_aiming_still, :10051); units.c:11528-11603 unit_preprocess_node_orientations
     applies it with aiming_screen_apply (models/model_animations.c:1756) at the aiming vector relative to the object, with the class' aiming screen bounds
     (model_animation_definitions.h:115: negative = right yaw / down pitch).  aiming_screen_apply does nothing for a clip that is not an overlay or has fewer frames than
     the grid (:1797), so such a clip is dropped here with a note."""
@@ -854,7 +854,7 @@ def seat_clips(seat, index):
 
 
 def seat_weapons(seat, index):
-    """9c P2: the armed weapon class of one antr unit seat (units.c:8151 unit_set_or_test_seat_and_weapon_label): -> dict(armed_idle, aim (DCN2, -1), armed (0 / 1),
+    """9c P2: the armed weapon class of one antr unit seat (units.c:8192 unit_set_or_test_seat_and_weapon_label): -> dict(armed_idle, aim (DCN2, -1), armed (0 / 1),
     types (lower case weapon type labels a unit can use in the seat), bounds (x0, x1, y0, y1 radians of the armed class' aiming screen))"""
     pick = lambda a: index.get(a, -1) if a is not None and a >= 0 else -1  # noqa: E731
     out = {"armed_idle": -1, "aim": -1, "armed": 0, "types": [], "bounds": (0.0, 0.0, 0.0, 0.0)}
@@ -1149,7 +1149,7 @@ def actor_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, la
     """The clips of an AI actor's graph the port can ever play, as antr animation indices (a set).  `index` is the FULL graph's usable_index, `labels` the lower case weapon
     labels the map's actors of this graph carry (the actor palette's actv `weapon` label; '' = unarmed is always in).  OpenCE: an actor is created as its actv's unit
     (actors/actor_definitions.c; units.c unit_new reads the bipd's animation graph) and holds the actv's weapon (actors.c:2440 actor_customize_unit); the unit's animation is chosen by
-    units.c unit_animation_set_state from the seat (stand / alert / crouch / a vehicle seat) and the weapon class whose weapon types name the weapon's label (units.c:8151).
+    units.c unit_animation_set_state from the seat (stand / alert / crouch / a vehicle seat) and the weapon class whose weapon types name the weapon's label (units.c:8192).
     The port plays, for an actor, only what its loaders resolve (src/level.c load_anims_graph, and the spawn weapon is the variant's: a campaign map never changes it):
       1. the unit seats of the map's vehicle palette (`seat_labels`), whole (the rider rows DCVS: the same rule as body_keep), with or without VEHICLES;
       2. the unit damage table and the stand seat's airborne / landing death clips (DCDA);
@@ -1292,7 +1292,7 @@ def actor_graph_labels(scn, rows=None):
 # (reader_keep).  The clips stay byte identical; FIREFIGHT reads anims_ff.pak, which this never touches (--out-name).  tests/test_heap_diet.py resolves every reader on the lean graph.
 DIET_MAPS = frozenset({"a30", "b30", "b40"})   # b40 since 2026-11-05 (F-HEAP-GATE: b40_a and b40_b under the 2 MB gate; Lead: reader_keep narrowing, no DIET_CUT)
 SHARE_CLIP_MAPS = frozenset({"a30", "b40"})   # F-HEAP-GATE: a30_b / b40 under the 2 MB gate; byte-equal clips stored once
-# The AI's action clips.  The port plays none of them yet, OpenCE does (ai/actions.c:3495, :673, :3466, :1601; units/units.c:8532-8545): kept for F-PARITY-EVADE (Lead: held in the pak).
+# The AI's action clips.  The port plays none of them yet, OpenCE does (ai/actions.c:3495, :673, :3466, :1601; units/units.c:8573-8586): kept for F-PARITY-EVADE (Lead: held in the pak).
 HELD_ACTIONS = ("dive-", "evade-", "surprise-", "throw-grenade", "land-", "celebrate", "signal-", "warn", "berserk", "melee-airborne", "panic")
 # The base-graph clips other data names by exact name, per graph: cinematic_paths.bin (build_cinematics.py fails on a name that is not here), bodies.bin poses, customanim.bin.
 # DEPARTURE (RAM, Lead, b30 only, F-PARITY-EVADE): these held clips leave b30's campaign pak, what the map needs over the gate.  OpenCE plays them, the port plays none today: if F-PARITY-EVADE codes them, this list and b30's offset come back to the Lead.
@@ -1418,7 +1418,7 @@ def base_name(name):
 
 
 def used_actor_rows(scn):
-    """The actor palette rows a squad names, and the rows its starting locations override it with (convert_campaign.py package: k < max(counts), squad_location_row; encounters.c:3218): a row in neither never
+    """The actor palette rows a squad names, and the rows its starting locations override it with (convert_campaign.py package: k < max(counts), squad_location_row; encounters.c:3219): a row in neither never
     carries its weapon on this map."""
     rows = set()
     for enc in scn["encounters"]:
@@ -1461,7 +1461,7 @@ def pak_clip_names(path):
 # headroom is untouched (the lead's ruling 2026-10-25). Maps: FIREFIGHT's hosts (src/level.c ff_hosts; ffmaw copies d40's folder).
 FIREFIGHT_BODY_MAPS = frozenset({"c40", "d40", "b30", "a10", "a30", "a50", "b40", "c10", "c20", "d20"})   # the hosts + the OUTPOST contract maps (build_map.py ANIMS_FF_MAPS; bug report b8)
 FFBODY_FILE = "ffbody.bin"
-FFBODY_MELEE_CLASSES = ("rifle", "pistol", "missile", "support")   # the stand seat weapon classes: "stand <class> <label> melee" (weapon type slot 8, OpenCE bipeds.c:4373)
+FFBODY_MELEE_CLASSES = ("rifle", "pistol", "missile", "support")   # the stand seat weapon classes: "stand <class> <label> melee" (weapon type slot 8, OpenCE bipeds.c:4366)
 FFBODY_TURN_CLASSES = ("rifle", "pistol", "missile")               # "stand <class> turn-left / turn-right" (class slots 2 / 3)
 FFBODY_CROUCH_CLASSES = ("rifle", "pistol")                        # (the loadout classes; +30.6 KB on d40, all three classes +46 KB; a rocket launcher crouches in its crouch idle) "crouch <class> move-front / back / left / right" (the crouch base seat, OpenCE units.c unit_animation_set_state :10236)
 FFBODY_LAND_CLASSES = ("rifle", "pistol")                         # the loadout classes: +30.7 KB on d40 / b30 / ffmaw (6 clips: stand rifle and pistol, crouch rifle; lead 2026-10-25); the missile class and the unarmed column play on with the legs; add "missile" for its landings

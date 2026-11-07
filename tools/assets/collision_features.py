@@ -326,7 +326,7 @@ def build_model(bsp, objects=False):
             raise ValueError("breakable index on a surface without the breakable flag")
         if sp_["brk"] > 255:
             raise ValueError("breakable index above 255")
-    # climbable neighbors: for every surface, ring edges whose neighbor has the climbable flag (bipeds.c:2731 with the flag only)
+    # climbable neighbors: for every surface, ring edges whose neighbor has the climbable flag (bipeds.c:2709 with the flag only)
     climb = []
     for sid, s in enumerate(order):
         row = []
@@ -340,7 +340,7 @@ def build_model(bsp, objects=False):
     if objects:     # a coll tag part of a placed object (convert_object_collision.py): no biped sticks to it or climbs it, so the neighbour tables stay empty (the surfaces, rings, vertices and leaves are the same)
         m.climb, m.neigh, m.neigh_unreachable = [], [], 0
         return m
-    # Neighbours a runtime vertex-pair lookup cannot give (climbs_anything, bipeds.c:2731 walks EVERY ring edge). The runtime finds the neighbour across ring edge
+    # Neighbours a runtime vertex-pair lookup cannot give (climbs_anything, bipeds.c:2709 walks EVERY ring edge). The runtime finds the neighbour across ring edge
     # (start -> end) of S as the one other surface whose ring runs end -> start, looking at the surfaces around the edge middle (bipmove.c neighbour_across: a tiny
     # sphere query, then the surface lists of the leaves a sphere of NEIGH_LEAF_RADIUS visits). That is exact when exactly one such surface exists, it is the edge's
     # other surface, and a leaf that sphere visits lists it. Every other ring edge is listed here with the true neighbour (0xFFFF = NONE: an open edge).

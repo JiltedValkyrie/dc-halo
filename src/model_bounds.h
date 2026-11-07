@@ -8,8 +8,8 @@
  * sphere wholly beyond one plane proves that every vertex it moves is beyond that plane. A part, or a whole placement, whose nodes share such a plane has
  * every triangle rejected by the outcode test already: skipping it changes no pixel, only the SH4 work.
  *
- * OpenCE: objects.c:2941-2942 (inside object_compute_node_matrices, which starts at 2457) puts the bounding sphere at node 0's animated matrix
- * (bounding_offset) with the tag's radius times the object scale, objects.h:524 object_get_render_bounding_sphere, structures/structure_visibility.c:723
+ * OpenCE: objects.c:3085-3086 (inside object_compute_node_matrices, which starts at 2457) puts the bounding sphere at node 0's animated matrix
+ * (bounding_offset) with the tag's radius times the object scale, objects.h:532 object_get_render_bounding_sphere, structures/structure_visibility.c:725
  * structure_visibility_find_objects culls the object by that one sphere per rendered cluster, and the Xbox GPU clips the rest. OpenCE has no per node or per part test; this is exact (same pixels), so it is not a departure
  * from what is drawn. Dreamcast reason for doing it at all: the CPU transforms the vertices a GPU would clip for free.
  *

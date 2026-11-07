@@ -309,7 +309,7 @@ def posts_scene(count=24, spacing=0.3, post=0.05, offset=0.06, x0=0.5, half=6.0,
 class SheetRoom(Scene):
     """The box room whose bsp3d also holds a thin solid sheet z in [lo, hi] above the floor that has NO collision surfaces (a hole in the surface list): a point of
     the free space above it that probes down to the floor's expanded plane (z = width) lands inside the sheet, which is what collision_fix_pill_nudge_collision
-    backs out of (collisions.c:1908)."""
+    backs out of (collisions.c:1915)."""
 
     def __init__(self, lo=0.19, hi=0.21, half=3.0, height=3.0):
         faces = box_faces((-half, -half, 0.0), (half, half, height))

@@ -1,5 +1,5 @@
 """Hunter pin (QA, campaign pass): the OpenCE numbers the Hunter's fuel rod gun is built from, read from the baked weapons.json of every map that has one. Parity's sources (2026-11-01):
-items/weapons.c:2906-2928 (the charge cycle of a one-trigger weapon), projectiles.c:1556 (the area damage), the difficulty scales of globals. The fire-rate behaviour itself (first rod on the 41st tick of a
+items/weapons.c:2963-2985 (the charge cycle of a one-trigger weapon), projectiles.c:1559 (the area damage), the difficulty scales of globals. The fire-rate behaviour itself (first rod on the 41st tick of a
 burst, 41 ticks between rods, no 10 a second) is pinned by tests/gameplay_test.c melee_ai (Senior, F144); this file pins the DATA under it, so a rebake or an exporter change that moves a number shows here.
 A map whose weapons.json is not built is skipped."""
 import json

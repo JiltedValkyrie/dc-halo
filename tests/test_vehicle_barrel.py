@@ -1,9 +1,9 @@
-"""9c AIM_barrel: where the vehicle guns' shots go (OpenCE items/weapons.c:2420-2481 trigger_create_projectiles).
+"""9c AIM_barrel: where the vehicle guns' shots go (OpenCE items/weapons.c:2477-2538 trigger_create_projectiles).
 
 * tests/vehicle_barrel_test.c on the built b40 / c40 (skipped without them): a player gunner's shot leaves along the POSED barrel (unit_adjust_projectile_ray,
   use_aiming_vector FALSE, :2440-2445) at rest and at the screen's corners; an AI gunner's shot goes at its burst target by actor_aim_projectile
-  (ai/actor_combat.c:1093; projectiles.c:2061 projectile_aim, the Wraith mortar's ballistic low arc) within 30 degrees of the weapon vector, and passes the target
-  at 8 / 15 / 25 wu and -2 / 0 / +3 wu of height (the mortar within 3 wu: OpenCE's speed hold of a rising projectile, projectiles.c:857-862, carries it past the
+  (ai/actor_combat.c:1093; projectiles.c:2081 projectile_aim, the Wraith mortar's ballistic low arc) within 30 degrees of the weapon vector, and passes the target
+  at 8 / 15 / 25 wu and -2 / 0 / +3 wu of height (the mortar within 3 wu: OpenCE's speed hold of a rising projectile, projectiles.c:860-865, carries it past the
   parabola the aim solved).
 * level.c wiring: the AI branch aims with vehweapon_projectile_aim and hands the burst target to the shot; the barrel is posed every tick a trigger is held.
 Nothing here touches a user directory: the harness lives in a temporary directory and assets_build is only read.
@@ -61,7 +61,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("memcpy(f.ai_target, vehicle_gun_aim[vi], 12);", body)
         self.assertIn("if (held) vehicle_gun_posed(vi, &f);", body)
         source = (ROOT / "src/vehweapon.c").read_text()
-        self.assertIn("else if (f->posed_ok[trigger & 1]) memcpy(out, marker_fwd, 12);", source)   # weapons.c:2440-2445
+        self.assertIn("else if (f->posed_ok[trigger & 1]) memcpy(out, marker_fwd, 12);", source)   # weapons.c:2497-2502
         self.assertIn("#define VEHWEAPON_AI_CONE_COS 0.8660254f", source)                          # actor_combat.c:233
 
 

@@ -1,6 +1,6 @@
 /* MULTIPLAYER bots: the item list their brain reads (mp_bot_world_t.item, src/mp_bot.h mp_item_t) and their persona row (F15.r wiring). Pure (weapon.h record
  * types, no KOS), host tested by tests/mp_bot_items_test.c. DEPARTURE (no bots in OpenCE); the items are OpenCE's netgame spots (mp_items.h,
- * game_engine.c:8832 game_engine_update_item_spawn), the classes the weapons.bin item record's (export_weapons.py: health pack, over shield, grenade,
+ * game_engine.c:9045 game_engine_update_item_spawn), the classes the weapons.bin item record's (export_weapons.py: health pack, over shield, grenade,
  * weapon, ammo, camo powerup).
  *   - kind: MP_ITEM_HEALTH a health pack; MP_ITEM_POWER the rocket launcher, the sniper rifle, the over shield, the active camouflage (Lead 2026-11-03, the only item a bot takes: F15.camo;
  *     the power weapons Scholar's MP_BOT_PERSONALITIES.md names, timed 90 / 120 / 60 / 180 s on Blood Gulch); MP_ITEM_WEAPON the other weapons, grenades, ammo.
@@ -49,8 +49,8 @@ static inline void mp_bot_item_row(mp_item_t *out, const wpn_item_t *wi, const f
     if (!present && period > 0 && tick >= 0) out->respawn_tick = (tick / period + 1) * period;   /* the next tick with game_time % period == 0 */
 }
 
-/* F15.camo: the item record is the active camouflage (equipment powerup type 3, level.c populate_pickups). The only item a bot takes: players.c:3818 player_handle_powerup
- * starts the 45 s camouflage timer on the body, the spot is used up (players.c:4455-4470 object_delete). The rest stay the brain's mask (Lead ruling B 2026-11-03). */
+/* F15.camo: the item record is the active camouflage (equipment powerup type 3, level.c populate_pickups). The only item a bot takes: players.c:3919 player_handle_powerup
+ * starts the 45 s camouflage timer on the body, the spot is used up (players.c:4556-4571 object_delete). The rest stay the brain's mask (Lead ruling B 2026-11-03). */
 static inline int mp_bot_item_is_camo(const wpn_item_t *wi) { return wi && wi->kind == WPN_ITEM_POWERUP && wi->powerup == 3; }
 
 /* F15.camo: a bot standing at `feet` touches the item at `pos`: mp_bot_items_touch's test (MP_BOT_NODE_WU in 2D, within MP_BOT_EYE_WU in height). */

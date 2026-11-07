@@ -94,9 +94,9 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
   - Pin the weapon atlases whenever armed actors are resident.
   - Re-bake the weapon atlases at 64 px cells; 32 px is blurry up close.
 - **Stance and crew:**
-  - Idle and move clips are chosen by weapon class (rifle or pistol) from the weapon label. OpenCE `units.c:7639 unit_ready_desired_weapon`, `:8151`.
+  - Idle and move clips are chosen by weapon class (rifle or pistol) from the weapon label. OpenCE `units.c:7675 unit_ready_desired_weapon`, `:8151`.
   - Crew carrying pistols may fire. Remove the `GP_CREW` gate at `gameplay.c:377` when the variant has a weapon.
-- **Departure:** OpenCE attaches a mesh (`objects.c:3969 object_attach_to_marker`). The sprite saves about 650 tris per armed actor against `OBJECT_VERTEX_BUDGET` at 16 fps. It is labelled in `docs/archive/graphics/IMPOSTORS.md`.
+- **Departure:** OpenCE attaches a mesh (`objects.c:4126 object_attach_to_marker`). The sprite saves about 650 tris per armed actor against `OBJECT_VERTEX_BUDGET` at 16 fps. It is labelled in `docs/archive/graphics/IMPOSTORS.md`.
 
 ### M3 weapons, grenades, projectiles, effects (~2 wk)
 - **Player weapons:**
@@ -104,7 +104,7 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
   - Plasma rifle.
   - Load all FP rigs.
   - Only the held weapon plus the swap target stay resident in RAM.
-- **FP states:** throw-grenade, melee, overheat, put-away (`fp_weapon.c` `state_slot`/`set_state`). OpenCE `first_person_weapons.c:2269`.
+- **FP states:** throw-grenade, melee, overheat, put-away (`fp_weapon.c` `state_slot`/`set_state`). OpenCE `first_person_weapons.c:2289`.
 - **Projectile pool:** generalise `gameplay_grenade_t`, capped at 16 live projectiles.
   - Plasma bolts are real projectiles. OpenCE `projectiles.c projectile_update` 665 / `projectile_collision` 1501.
   - The rifle and pistol stay hitscan, with a cosmetic tracer.
@@ -121,19 +121,19 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
   - Impact chosen by material.
   - Contrail 1232 as a tracer sprite.
   - A small decal ring.
-- **Drops:** dead actors drop their real weapon with randomised rounds (OpenCE `actors.c:3282 actor_died`, `units.c:2698`).
+- **Drops:** dead actors drop their real weapon with randomised rounds (OpenCE `actors.c:3282 actor_died`, `units.c:2707`).
 - **Enemy fire:** actors fire their variant weapon (projectile or hitscan per tag) and play its fire sound and muzzle effect.
 
 ### M4 death, ping, overlays (~5 d)
 - **Persistent per-actor animator:** stop clobbering it in `sync_actor_models`, and add a 3-tick blend.
 - **Damage context:** pass hit direction and body part (head or gut sphere) from `gameplay.c:248`.
 - **Death selection:**
-  - Bake the `unit_damage_animations` index table in `convert_anims.py` and select death and ping clips the OpenCE way. OpenCE `units.c:6509 unit_ping_animation`, `model_animations.c:365`.
+  - Bake the `unit_damage_animations` index table in `convert_anims.py` and select death and ping clips the OpenCE way. OpenCE `units.c:6545 unit_ping_animation`, `model_animations.c:365`.
   - Hold the last frame; play the airborne death when airborne.
 - **Corpse pool:**
   - 16 entries, separate from the 32 actors.
   - Skin frozen after the clip ends.
-  - Garbage-collect only off-screen bodies (OpenCE `objects.c:4104` keeps bodies unless memory pressure).
+  - Garbage-collect only off-screen bodies (OpenCE `objects.c:4261` keeps bodies unless memory pressure).
 - **Overlays:** the s-ping overlay and the fire overlay on shot. The aiming screen (`aiming_screen_apply`) is ported.
 - **Skipped:** limp-noodle physics. That is a CPU departure, documented.
 - **Status (2026-10-16): coded, host tested, goes into the dev image at the next rebuild and waits for the user's boot test.** Not
@@ -143,17 +143,17 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
 - **Scope added by the user on 2026-10-16:** the full OpenCE player death (the Chief's body plays its death clip, dead camera, revert after 92
   ticks), death plus hard and soft ping plus the fire overlay, a cosmetic (not checkpointed) corpse pool, OpenCE `weapon_drop_delay`.
 - **Corrections found while tracing (the bullets above were the first guess):**
-  - The blend is **6 ticks** for an ordinary state change (idle <-> move, a hard ping's return: `units.c:10027-10050`) and **3 ticks** only for a
-    ping or a kill (`units.c:6804`). The "3-tick blend" above would have been wrong for idle <-> move.
+  - The blend is **6 ticks** for an ordinary state change (idle <-> move, a hard ping's return: `units.c:10074-10097`) and **3 ticks** only for a
+    ping or a kill (`units.c:6840`). The "3-tick blend" above would have been wrong for idle <-> move.
   - The `unit damage` table is 176 entries, `((type*4+dir)*11+part)`, and each entry is the head of a weighted permutation chain (0.5 / 1.0 for
     marine, elite, grunt; 1/3, 2/3, 1 for the cyborg); it is baked as `DCDA`, not a name lookup, because the data has fallbacks a name lookup
     cannot reproduce (marine h-ping back head is "h-ping back chest"; elite and grunt h-kill left / right reuse the s-kill clips; a grunt's h-kill
     right is "s-kill front gut"; grunts have no soft ping at all; the cyborg has no hard ping).
-  - A dying biped holds frame **count - 2**, never the last frame (`units.c:10351-10391`), and its root motion (`frame_info`, world units per
+  - A dying biped holds frame **count - 2**, never the last frame (`units.c:10398-10438`), and its root motion (`frame_info`, world units per
     tick) is applied for frames 0..count-2 (`bipeds.c:biped_update_moving`).
   - The soft ping is an **overlay** (the s-ping clips are overlay clips), the hard ping replaces the base and returns to locomotion at the end of
     its clip. Marines hard ping on any body damage (threshold 0), elites at 0.3 or when the shield breaks, grunts at 0.25.
-  - Hit part: OpenCE reads it from the struck collision node (`damage.c:1712`); the node -> part table is in the cache ('name thing' at node offset
+  - Hit part: OpenCE reads it from the struck collision node (`damage.c:1728`); the node -> part table is in the cache ('name thing' at node offset
     50) and is identical for marine, elite, grunt and cyborg. The Dreamcast still takes the part from the hit height (0.78 head, 0.50 chest); see
     docs/archive/feature/WEAPON_AUDIT.md.
   - The damage direction is the damage's **travel** direction (source -> target), so a shot along the unit's facing is "back".
@@ -178,7 +178,7 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
   - Only voices spawned in the current BSP stay pinned; keep 1-2 marine voices.
   - Budget: 1800 KB.
 - **`src/ai_vox.c`** ports:
-  - `unit_make_damage_sound` (`units.c:733`);
+  - `unit_make_damage_sound` (`units.c:735`);
   - `unit_scream` (:895);
   - `unit_speak` (`unit_dialogue.c:607`);
   - a subset of `ai_communication_event` (`ai_communication.c:5770`): sighted enemy, grenade throw/sighted, alert, lost contact, with team timers.
@@ -189,8 +189,8 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
   - Header: magic, version, map id, difficulty, `package_id`, CRC.
   - Body: `campaign_snapshot_t`, a compact `gameplay_t`, device values only, `weapon_t`, and tutorial state (currently missing from checkpoints).
 - **File:** `HALOSAV`, with a 32x32 icon from `make_vmu_icon.py`. Messages for "card full" and "no VMU".
-- **Writes:** on abandon or quit to menu (OpenCE `game_state_save_to_persistent_storage`, `game_state.c:375`, writes the last checkpoint) and on map won.
-- **Continue:** a title "Continue" reads the header, loads that map, deserialises into `checkpoint`, then restores (OpenCE `game_state_try_and_load_from_persistent_storage`, `game_state.c:989`).
+- **Writes:** on abandon or quit to menu (OpenCE `game_state_save_to_persistent_storage`, `game_state.c:390`, writes the last checkpoint) and on map won.
+- **Continue:** a title "Continue" reads the header, loads that map, deserialises into `checkpoint`, then restores (OpenCE `game_state_try_and_load_from_persistent_storage`, `game_state.c:1004`).
 - Tests: round trip, bad CRC, package mismatch, size cap.
 
 ### M7 multi-map pipeline, 2-disc layout, Alpha (~2 wk)
@@ -208,7 +208,7 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
 - **Menu:**
   - Map select (`menu.c:110` PAGE_CAMPAIGN, `main.c:208`).
   - An "ALPHA" banner on map select and on `loading_show` for any non-a10 map.
-  - Next-map progression on win (OpenCE `main.c:2341 main_won_map_private`) replaces `campaign_thanks`.
+  - Next-map progression on win (OpenCE `main.c:2384 main_won_map_private`) replaces `campaign_thanks`.
 - **Verify:** each disc's size report, and a10 output unchanged.
 
 ### M8 perf gate (~1 wk; blocks MP and outdoor maps)

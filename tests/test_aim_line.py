@@ -109,7 +109,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("weapon_def_any(WPN_TYPES + k)", tags)   # the vehicle guns' weap tags: their aim assist block (the Warthog gun's 10 degree cone)
 
     def test_the_unit_origin(self):
-        """aim_assist.c:600-606 measures the trace's start from the unit's object.position: the biped's origin (the sole), the seat marker, the vehicle's centre of mass."""
+        """aim_assist.c:608-614 measures the trace's start from the unit's object.position: the biped's origin (the sole), the seat marker, the vehicle's centre of mass."""
         unit = function("player_unit_origin")
         self.assertIn("out[k] = cam[k] - v->up[k] * VEHICLE_SEAT_EYE;", unit)
         self.assertIn("out[2] = cam[2] - coll_eye_offset(campaign_mode ? player_head : COLL_HEAD) - COLL_RADIUS;", unit)
@@ -122,10 +122,10 @@ class WiringTests(unittest.TestCase):
         g = read("src/gameplay.c")
         self.assertIn("return vehicle_ops->seat_of(world->user, owner);", function("shooter_vehicle", g))
         hit = function("find_hit", g)
-        self.assertIn("vehicle_ops->seat_of(world->user, i) == skip_vehicle) continue;   /* a rider of the shooter's vehicle */", hit)   # collisions.c:1686-1768
+        self.assertIn("vehicle_ops->seat_of(world->user, i) == skip_vehicle) continue;   /* a rider of the shooter's vehicle */", hit)   # collisions.c:1693-1775
         self.assertIn("vehicle_ops->ray(world->user, from, dir, hit->dist, radius, skip_vehicle, &d, n);", hit)
-        self.assertIn("find_hit(g, p->owner, p->ignore, (int)p->skip_vehicle - 1, p->pos, step.to, d->collision_radius, world, 1, 1, &hit);", g)   # projectiles.c:540-541: kept
-        self.assertIn("const int skip_vehicle = shooter_vehicle(world, owner);   /* once per round, at its creation (projectiles.c:540-541) */", g)
+        self.assertIn("find_hit(g, p->owner, p->ignore, (int)p->skip_vehicle - 1, p->pos, step.to, d->collision_radius, world, 1, 1, &hit);", g)   # projectiles.c:543-544: kept
+        self.assertIn("const int skip_vehicle = shooter_vehicle(world, owner);   /* once per round, at its creation (projectiles.c:543-544) */", g)
         self.assertIn("gameplay_fire_projectile_from(&gameplay,t->projectile_def,origin,dir,-1,", function("fire_player_shot"))   # dir: the eye's, or (third person) the hands' aim at the eye's hit
         self.assertIn("gameplay_fire_projectile_from(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, target, &combat_world);", function("vehicle_gun_shots"))
         self.assertIn("vehicle_camera_command(&vehicle_defs, v, player_seat, &vehicle_cam_marker[v->type][player_seat], pitch, &cmd);", function("player_seat_camera"))

@@ -7,7 +7,7 @@ Output: assets_build/<map>/map.bin ('DCMI'), map.json (the same, readable)
 
 The runtime used to carry a10's tag numbers (hud warning sounds, the hud messages tag); tag indices differ per map, so they are
 resolved here by tag path. The starting profile is the scenario's `player starting profile` 0, which OpenCE applies when a
-single player spawns (game/players.c:1491-1510 player_add_equipment).
+single player spawns (game/players.c:1497-1516 player_add_equipment).
 
 Layout (little endian, NONE = 0xFFFFFFFF), 484 bytes:
   'DCMI', version u16 (3; 2 was 228 bytes with 20 byte skies, still read: no fog), flags u16 (bit 0: Alpha map: no scripts / AI / vehicles yet; a10 and a30 are compiled campaigns, bit 0 clear),

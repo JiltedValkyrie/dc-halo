@@ -184,7 +184,7 @@ class MapInfoTests(unittest.TestCase):
         skies = struct.unpack_from("<I", data, 64)[0]
         models = [struct.unpack_from(mi.SKY, data, 68 + 20 * i)[0] for i in range(skies)]
         self.assertTrue(skies >= 2 and all(m != 0xFFFFFFFF for m in models[1:]))   # a30 skydusk0 / skydusk1
-        self.assertEqual((v[4], v[5], v[7], v[8]), (60, 120, 12, 64))   # AR 60/120, pistol 12/64 (players.c:1491)
+        self.assertEqual((v[4], v[5], v[7], v[8]), (60, 120, 12, 64))   # AR 60/120, pistol 12/64 (players.c:1497)
         self.assertNotIn(0xFFFFFFFF, v[14:19])                            # every hud warning sound resolved on a30
 
 

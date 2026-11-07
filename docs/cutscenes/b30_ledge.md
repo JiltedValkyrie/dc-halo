@@ -16,54 +16,54 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | thread | statement | OpenCE | port rows | status | note |
 | ---: | ---: | --- | --- | --- | --- | --- | --- |
-| 0 | 0:00.0 | cutscene_ledge | `(wake ledge_music)` | hs/hs.c:5791 | MUSIC | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | ledge_music | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
-| 90 | 0:03.0 | ledge_music | `(sound_looping_start b30_ledge_music <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_ledge | `(ai false)` | hs/hs.c:5372 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_ledge | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_ledge | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 15 | 0:00.5 | cutscene_ledge | `(switch_bsp 1)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_ledge | `(cinematic_start)` | hs/hs.c:10144 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
-| 15 | 0:00.5 | cutscene_ledge | `(camera_control true)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 15 | 0:00.5 | cutscene_ledge | `(object_teleport (player0) player0_ledge_wait)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_ledge | `(object_teleport (player1) player1_ledge_wait)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_ledge | `(object_create_anew chief)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_ledge | `(object_create_anew rock_kick)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_ledge | `(object_create_anew rock_still)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_ledge | `(object_create_anew rifle)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_ledge | `(unit_set_seat chief "alert")` | hs/hs.c:7265 unit_scripting_set_seat_evaluate | ANIMATION | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_ledge | `(object_beautify chief true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_ledge | `(camera_set ledge_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_ledge | `(camera_set ledge_1b 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_ledge | `(object_teleport chief ledge_walk)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_ledge | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
-| 15 | 0:00.5 | cutscene_ledge | `(recording_play chief chief_ledge_walk [recording 30])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | ANIMATION, RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
-| 15 | 0:00.5 | cutscene_ledge | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 30 | 0:01.0 | cutscene_ledge | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 30 | 0:01.0 | cutscene_ledge | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
-| 120 | 0:04.0 | cutscene_ledge | `(camera_set ledge_1c 210)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 120 | 0:04.0 | cutscene_ledge | `(sleep 210)` | hs/hs.c:5767 | - | CONFIRMED | waits 210 ticks (hs_runtime.c sleep: the scene clock) |
-| 330 | 0:11.0 | cutscene_ledge | `(object_teleport chief ledge_look)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE, PATH | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 330 | 0:11.0 | cutscene_ledge | `(custom_animation chief b30 "b30ledge" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 330 | 0:11.0 | cutscene_ledge | `(scenery_animation_start rock_kick cutscene_small_rock "clip01-rockfalling")` | hs/hs.c:6811 scenery_animation_start_evaluate | ANIMATION | CONFIRMED |  |
-| 330 | 0:11.0 | cutscene_ledge | `(camera_set ledge_2a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 330 | 0:11.0 | cutscene_ledge | `(camera_set ledge_2b 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 330 | 0:11.0 | cutscene_ledge | `(sound_looping_start b30_ledge_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 330 | 0:11.0 | cutscene_ledge | `(sleep (- (camera_time) 15.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 225 ticks (hs_runtime.c sleep: the scene clock) |
-| 555 | 0:18.5 | cutscene_ledge | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 555 | 0:18.5 | cutscene_ledge | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 570 | 0:19.0 | cutscene_ledge | `(object_teleport (player0) player0_ledge_done)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 570 | 0:19.0 | cutscene_ledge | `(object_teleport (player1) player1_ledge_done)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 570 | 0:19.0 | cutscene_ledge | `(object_destroy chief)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 570 | 0:19.0 | cutscene_ledge | `(object_destroy rock_kick)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 570 | 0:19.0 | cutscene_ledge | `(object_destroy rifle)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 570 | 0:19.0 | cutscene_ledge | `(show_hud true)` | hs/hs.c:10737 scripted_show_hud_evaluate -> scripted_show_hud interface/hud.c:286 | - | DEPARTURE | the HUD is never drawn in a baked scene (level.c: hud_game_frame needs walk mode, not cinema_mode); a show_hud true is ignored, a false is what the port does anyway |
-| 570 | 0:19.0 | cutscene_ledge | `(camera_control false)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 570 | 0:19.0 | cutscene_ledge | `(cinematic_stop)` | hs/hs.c:10156 cinematic_stop_evaluate | NEAR, MODEL_TINT | CONFIRMED |  |
-| 570 | 0:19.0 | cutscene_ledge | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 570 | 0:19.0 | cutscene_ledge | `(ai true)` | hs/hs.c:5372 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 570 | 0:19.0 | cutscene_ledge | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 585 | 0:19.5 | cutscene_ledge | `(game_save)` | hs/hs.c:10337 main_save_map_safe_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_ledge | `(wake ledge_music)` | hs/hs.c:5797 | MUSIC | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | ledge_music | `(sleep 90)` | hs/hs.c:5773 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
+| 90 | 0:03.0 | ledge_music | `(sound_looping_start b30_ledge_music <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_ledge | `(ai false)` | hs/hs.c:5378 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_ledge | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_ledge | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 15 | 0:00.5 | cutscene_ledge | `(switch_bsp 1)` | hs/hs.c:9785 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_ledge | `(cinematic_start)` | hs/hs.c:10150 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
+| 15 | 0:00.5 | cutscene_ledge | `(camera_control true)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 15 | 0:00.5 | cutscene_ledge | `(object_teleport (player0) player0_ledge_wait)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_ledge | `(object_teleport (player1) player1_ledge_wait)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_ledge | `(object_create_anew chief)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_ledge | `(object_create_anew rock_kick)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_ledge | `(object_create_anew rock_still)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_ledge | `(object_create_anew rifle)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_ledge | `(unit_set_seat chief "alert")` | hs/hs.c:7271 unit_scripting_set_seat_evaluate | ANIMATION | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_ledge | `(object_beautify chief true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_ledge | `(camera_set ledge_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_ledge | `(camera_set ledge_1b 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_ledge | `(object_teleport chief ledge_walk)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_ledge | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
+| 15 | 0:00.5 | cutscene_ledge | `(recording_play chief chief_ledge_walk [recording 30])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | ANIMATION, RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
+| 15 | 0:00.5 | cutscene_ledge | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 30 | 0:01.0 | cutscene_ledge | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 30 | 0:01.0 | cutscene_ledge | `(sleep 90)` | hs/hs.c:5773 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
+| 120 | 0:04.0 | cutscene_ledge | `(camera_set ledge_1c 210)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 120 | 0:04.0 | cutscene_ledge | `(sleep 210)` | hs/hs.c:5773 | - | CONFIRMED | waits 210 ticks (hs_runtime.c sleep: the scene clock) |
+| 330 | 0:11.0 | cutscene_ledge | `(object_teleport chief ledge_look)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE, PATH | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 330 | 0:11.0 | cutscene_ledge | `(custom_animation chief b30 "b30ledge" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 330 | 0:11.0 | cutscene_ledge | `(scenery_animation_start rock_kick cutscene_small_rock "clip01-rockfalling")` | hs/hs.c:6817 scenery_animation_start_evaluate | ANIMATION | CONFIRMED |  |
+| 330 | 0:11.0 | cutscene_ledge | `(camera_set ledge_2a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 330 | 0:11.0 | cutscene_ledge | `(camera_set ledge_2b 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 330 | 0:11.0 | cutscene_ledge | `(sound_looping_start b30_ledge_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 330 | 0:11.0 | cutscene_ledge | `(sleep (- (camera_time) 15.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 225 ticks (hs_runtime.c sleep: the scene clock) |
+| 555 | 0:18.5 | cutscene_ledge | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 555 | 0:18.5 | cutscene_ledge | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 570 | 0:19.0 | cutscene_ledge | `(object_teleport (player0) player0_ledge_done)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 570 | 0:19.0 | cutscene_ledge | `(object_teleport (player1) player1_ledge_done)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 570 | 0:19.0 | cutscene_ledge | `(object_destroy chief)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 570 | 0:19.0 | cutscene_ledge | `(object_destroy rock_kick)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 570 | 0:19.0 | cutscene_ledge | `(object_destroy rifle)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 570 | 0:19.0 | cutscene_ledge | `(show_hud true)` | hs/hs.c:10743 scripted_show_hud_evaluate -> scripted_show_hud interface/hud.c:288 | - | DEPARTURE | the HUD is never drawn in a baked scene (level.c: hud_game_frame needs walk mode, not cinema_mode); a show_hud true is ignored, a false is what the port does anyway |
+| 570 | 0:19.0 | cutscene_ledge | `(camera_control false)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 570 | 0:19.0 | cutscene_ledge | `(cinematic_stop)` | hs/hs.c:10162 cinematic_stop_evaluate | NEAR, MODEL_TINT | CONFIRMED |  |
+| 570 | 0:19.0 | cutscene_ledge | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 570 | 0:19.0 | cutscene_ledge | `(ai true)` | hs/hs.c:5378 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 570 | 0:19.0 | cutscene_ledge | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 585 | 0:19.5 | cutscene_ledge | `(game_save)` | hs/hs.c:10343 main_save_map_safe_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 
 ## Sounds
 
@@ -74,7 +74,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 ## Actors and their level of detail
 
-OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
+OpenCE `render/render_objects.c:456 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
 
 | object | model | kind | movie star | speaks |
 | --- | --- | --- | --- | --- |

@@ -1,14 +1,14 @@
 /* Object shadows: OpenCE's shadow fade and colour, drawn as one multiplied quad per object. Portable C (no KOS), host tested by tests/shadow_test.c.
  *
  * OpenCE (source/):
- *   render/render.c:339-413 render_window           order: objects, BSP lightmap pass, render_object_shadows, ... diffuse texture multiply: the shadow
+ *   render/render.c:343-417 render_window           order: objects, BSP lightmap pass, render_object_shadows, ... diffuse texture multiply: the shadow
  *                                                   darkens the BSP's light, and only the BSP receives it (objects were drawn before it).
- *   render/render_objects.c:1117-1157 render_object no shadow for the first person camera object, a shadowless object (object tag flag
+ *   render/render_objects.c:1145-1185 render_object no shadow for the first person camera object, a shadowless object (object tag flag
  *                                                   _object_does_not_cast_shadow_bit) or an invisible one without children. Intensity = size x darkness:
  *                                                   size = clamp((lod pixels - 30) / 15), lod pixels the projected bounding sphere DIAMETER
  *                                                   (render_frustum_sphere_diameter_in_pixels, :454-469; a movie star in a cinematic counts as huge);
  *                                                   darkness = clamp((1 - brightness(shadow colour) - 0.19) / 0.11), brightness 0.299 r + 0.587 g + 0.114 b.
- *   render_objects.c:759-803 render_object_shadow_begin   the shadow colour lerps to white by 1 - intensity (and active camouflage scales intensity).
+ *   render_objects.c:787-831 render_object_shadow_begin   the shadow colour lerps to white by 1 - intensity (and active camouflage scales intensity).
  *   rasterizer/xbox/rasterizer_xbox_shadows.c 208-334, 558-840   a 128 x 128 orthographic view along the shadow vector, then the BSP triangles in a box
  *                                                   from 0.5 r above to 4 r below the centre along it (r: bounding radius), drawn with ZFUNC EQUAL and
  *                                                   SRCBLEND ZERO / DESTBLEND INVSRCCOLOR: dst *= 1 - src. A corner fade texture (scales 1 / 4r, 1 / 0.5r)

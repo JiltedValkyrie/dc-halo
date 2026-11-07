@@ -1,5 +1,5 @@
-"""9c BANSHEE_AIM: the AI Banshee pilot's bolts go at its target (OpenCE ai/actor_combat.c:1093 actor_aim_projectile, via items/weapons.c:2477), within 30 degrees
-of the hull's forward (`ai weapon cannot rotate`, actor_combat.c:418-428); a player pilot keeps the marker's forward (weapons.c:2440-2445).
+"""9c BANSHEE_AIM: the AI Banshee pilot's bolts go at its target (OpenCE ai/actor_combat.c:1093 actor_aim_projectile, via items/weapons.c:2534), within 30 degrees
+of the hull's forward (`ai weapon cannot rotate`, actor_combat.c:418-428); a player pilot keeps the marker's forward (weapons.c:2497-2502).
 tests/vehicle_banshee_aim_test.c on the built b40 / c40 (skipped without them) prints the misses now vs before and checks the clip and the player's rule.
 Nothing here touches a user directory: the harness lives in a temporary directory and assets_build is only read.
 """

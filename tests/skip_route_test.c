@@ -6,7 +6,7 @@
  *            (its camera points), the window closes (CAMP_CAMERA_SKIP 0);
  *   skipped: the same up to the written save; then the player presses accept: the level restores that save (campaign_restore) and sets campaign.reverted. The script resumes at
  *            the wait, `not game_reverted` is false, the body is not run (no camera point, no pod), the window closes, reverted is false again, the mission goes on.
- * OpenCE: cutscene/cinematics.c:163 cinematic_skip_start, :171 cinematic_skip_stop, :201 cinematic_can_be_skipped; game/player_control.c:1804; main/main.c:2013
+ * OpenCE: cutscene/cinematics.c:163 cinematic_skip_start, :171 cinematic_skip_stop, :201 cinematic_can_be_skipped; game/player_control.c:1820; main/main.c:2037
  * main_skip_cinematic_private; saved games/game_state.c game_state_reverted. */
 #include <stdarg.h>
 #define main campaign_test_main

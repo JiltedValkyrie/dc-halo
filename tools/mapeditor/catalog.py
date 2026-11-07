@@ -11,7 +11,7 @@
   cat.timeline('x10') -> CutsceneTimeline  (timeline.py)
 
 OpenCE evidence for what is drawn how (AGENTS.md): placements are scenario_object_datum rows (scenario_definitions.h:73-85)
-created by object_new_from_scenario (objects/objects.c:3911-3956); their orientation is
+created by object_new_from_scenario (objects/objects.c:4065-4110); their orientation is
 vectors3d_from_euler_angles3d -> matrix4x3_rotation_from_angles (math/matrix_math.c:656-686); the Dreamcast draws the first
 permutation per region (src/level.c:1857-1874, region_permutation).
 """

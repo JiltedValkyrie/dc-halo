@@ -1,7 +1,7 @@
 """b40 opening Pelican: the players' seats of pelican_up (docs/cutscenes/b40_insertion.md, 2026-11-05).
 
 `(unit_enter_vehicle (player0) insertion_pelican "p-riderlf")` and `(player1) ... "p-riderrf"` are statements of the woken script pelican_up. The baked scene has no player unit; the campaign VM runs
-the wake after the movie (CINEMATIC_SCENES option vm), where convert_campaign.py makes player 0's seat the vehicle event `enter` (OpenCE units/units.c:4799 unit_scripting_enter_vehicle) and notes that
+the wake after the movie (CINEMATIC_SCENES option vm), where convert_campaign.py makes player 0's seat the vehicle event `enter` (OpenCE units/units.c:4837 unit_scripting_enter_vehicle) and notes that
 player 1 does not exist (single player; co-op is out of scope). The table rows read DEPARTURE for both (tools/assets/cinematic_table.py).
 Needs the built b40 campaign (skips without it)."""
 import sys

@@ -15,47 +15,47 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | thread | statement | OpenCE | port rows | status | note |
 | ---: | ---: | --- | --- | --- | --- | --- | --- |
-| 0 | 0:00.0 | cutscene_map | `(sound_looping_start b30_map_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_map | `(ai false)` | hs/hs.c:5372 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_map | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_map | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 15 | 0:00.5 | cutscene_map | `(switch_bsp 1)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_map | `(cinematic_start)` | hs/hs.c:10144 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
-| 15 | 0:00.5 | cutscene_map | `(camera_control true)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 15 | 0:00.5 | cutscene_map | `(object_teleport (player0) player0_map_wait)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_map | `(object_teleport (player1) player1_map_wait)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_map | `(object_destroy chief)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_map | `(object_destroy rifle)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_map | `(object_create chief)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_map | `(object_create rifle)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_map | `(unit_set_seat chief "alert")` | hs/hs.c:7265 unit_scripting_set_seat_evaluate | ANIMATION | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_map | `(object_beautify chief true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_map | `(object_teleport chief chief_map_activate)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_map | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
-| 15 | 0:00.5 | cutscene_map | `(unit_custom_animation_at_frame chief b30 "b30holomap" true 130)` | hs/hs.c:6996 unit_custom_animation_at_frame_evaluate -> unit_custom_animation_at_frame units/units.c:2343 | ANIMATION | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_map | `(camera_set map_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_map | `(camera_set map_1b 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_map | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_map | `(sleep 50)` | hs/hs.c:5767 | - | CONFIRMED | waits 50 ticks (hs_runtime.c sleep: the scene clock) |
-| 65 | 0:02.2 | cutscene_map | `(device_set_position holohalo_1 1.0)` | hs/hs.c:7568 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
-| 65 | 0:02.2 | cutscene_map | `(sound_impulse_start b30_580_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 65 | 0:02.2 | cutscene_map | `(print "cortana: analyzing...halo's control center is located there. that structure appears to be some sort...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 65 | 0:02.2 | cutscene_map | `(sleep 75)` | hs/hs.c:5767 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
-| 140 | 0:04.7 | cutscene_map | `(camera_set map_1c 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 140 | 0:04.7 | cutscene_map | `(sleep 125)` | hs/hs.c:5767 | - | CONFIRMED | waits 125 ticks (hs_runtime.c sleep: the scene clock) |
-| 265 | 0:08.8 | cutscene_map | `(camera_set map_1d 150)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 265 | 0:08.8 | cutscene_map | `(sleep (- (camera_time) 15.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 135 ticks (hs_runtime.c sleep: the scene clock) |
-| 400 | 0:13.3 | cutscene_map | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 400 | 0:13.3 | cutscene_map | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 415 | 0:13.8 | cutscene_map | `(object_teleport (player0) player0_map_done)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 415 | 0:13.8 | cutscene_map | `(object_teleport (player1) player1_map_done)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 415 | 0:13.8 | cutscene_map | `(object_destroy chief)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 415 | 0:13.8 | cutscene_map | `(camera_control false)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 415 | 0:13.8 | cutscene_map | `(cinematic_stop)` | hs/hs.c:10156 cinematic_stop_evaluate | NEAR, MODEL_TINT | CONFIRMED |  |
-| 415 | 0:13.8 | cutscene_map | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 415 | 0:13.8 | cutscene_map | `(game_save)` | hs/hs.c:10337 main_save_map_safe_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 415 | 0:13.8 | cutscene_map | `(ai_conversation shaftA_switch)` | hs/hs.c:9209 ai_scripting_conversation_evaluate -> ai_scripting_conversation ai/ai_script.c:2794 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 415 | 0:13.8 | cutscene_map | `(ai true)` | hs/hs.c:5372 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_map | `(sound_looping_start b30_map_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_map | `(ai false)` | hs/hs.c:5378 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_map | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_map | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 15 | 0:00.5 | cutscene_map | `(switch_bsp 1)` | hs/hs.c:9785 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_map | `(cinematic_start)` | hs/hs.c:10150 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
+| 15 | 0:00.5 | cutscene_map | `(camera_control true)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 15 | 0:00.5 | cutscene_map | `(object_teleport (player0) player0_map_wait)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_map | `(object_teleport (player1) player1_map_wait)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_map | `(object_destroy chief)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_map | `(object_destroy rifle)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_map | `(object_create chief)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_map | `(object_create rifle)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_map | `(unit_set_seat chief "alert")` | hs/hs.c:7271 unit_scripting_set_seat_evaluate | ANIMATION | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_map | `(object_beautify chief true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_map | `(object_teleport chief chief_map_activate)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_map | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
+| 15 | 0:00.5 | cutscene_map | `(unit_custom_animation_at_frame chief b30 "b30holomap" true 130)` | hs/hs.c:7002 unit_custom_animation_at_frame_evaluate -> unit_custom_animation_at_frame units/units.c:2352 | ANIMATION | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_map | `(camera_set map_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_map | `(camera_set map_1b 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_map | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_map | `(sleep 50)` | hs/hs.c:5773 | - | CONFIRMED | waits 50 ticks (hs_runtime.c sleep: the scene clock) |
+| 65 | 0:02.2 | cutscene_map | `(device_set_position holohalo_1 1.0)` | hs/hs.c:7574 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
+| 65 | 0:02.2 | cutscene_map | `(sound_impulse_start b30_580_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 65 | 0:02.2 | cutscene_map | `(print "cortana: analyzing...halo's control center is located there. that structure appears to be some sort...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 65 | 0:02.2 | cutscene_map | `(sleep 75)` | hs/hs.c:5773 | - | CONFIRMED | waits 75 ticks (hs_runtime.c sleep: the scene clock) |
+| 140 | 0:04.7 | cutscene_map | `(camera_set map_1c 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 140 | 0:04.7 | cutscene_map | `(sleep 125)` | hs/hs.c:5773 | - | CONFIRMED | waits 125 ticks (hs_runtime.c sleep: the scene clock) |
+| 265 | 0:08.8 | cutscene_map | `(camera_set map_1d 150)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 265 | 0:08.8 | cutscene_map | `(sleep (- (camera_time) 15.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 135 ticks (hs_runtime.c sleep: the scene clock) |
+| 400 | 0:13.3 | cutscene_map | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 400 | 0:13.3 | cutscene_map | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 415 | 0:13.8 | cutscene_map | `(object_teleport (player0) player0_map_done)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 415 | 0:13.8 | cutscene_map | `(object_teleport (player1) player1_map_done)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 415 | 0:13.8 | cutscene_map | `(object_destroy chief)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 415 | 0:13.8 | cutscene_map | `(camera_control false)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 415 | 0:13.8 | cutscene_map | `(cinematic_stop)` | hs/hs.c:10162 cinematic_stop_evaluate | NEAR, MODEL_TINT | CONFIRMED |  |
+| 415 | 0:13.8 | cutscene_map | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 415 | 0:13.8 | cutscene_map | `(game_save)` | hs/hs.c:10343 main_save_map_safe_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 415 | 0:13.8 | cutscene_map | `(ai_conversation shaftA_switch)` | hs/hs.c:9215 ai_scripting_conversation_evaluate -> ai_scripting_conversation ai/ai_script.c:2794 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 415 | 0:13.8 | cutscene_map | `(ai true)` | hs/hs.c:5378 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 
 ## Sounds
 
@@ -66,7 +66,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 ## Actors and their level of detail
 
-OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
+OpenCE `render/render_objects.c:456 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
 
 | object | model | kind | movie star | speaks |
 | --- | --- | --- | --- | --- |

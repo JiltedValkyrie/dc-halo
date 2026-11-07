@@ -953,9 +953,9 @@ static void test_examine_preconditions(void) {
     CHECK(!vehicle_action_offer(&a, VEH_ACT_SWAP_WEAPON, 11, -1, 0.1f) && a.result == VEH_ACT_ENTER_VEHICLE, "vehicle first, then the weapon: the vehicle stays");
 }
 
-/* 9c P1, riders get out: units.c:5132 unit_find_nearby_seat (an occupied seat whose AI occupant ai_try_vehicle_eviction accepts is _unit_nearby_seat_occupied), units.c:2984
- * unit_can_enter_seat (an enemy rider refuses the player every seat), players.c :4117-4155 (EVICT_VEHICLE 9 outranks ENTER_VEHICLE 8), players.c:1953 / ai.c:896 the stimulus,
- * units/bipeds.c:4252 rider_ejection, ai/actions.c:4232 / :3778 the 180 tick ignore window. */
+/* 9c P1, riders get out: units.c:5168 unit_find_nearby_seat (an occupied seat whose AI occupant ai_try_vehicle_eviction accepts is _unit_nearby_seat_occupied), units.c:2993
+ * unit_can_enter_seat (an enemy rider refuses the player every seat), players.c :4117-4155 (EVICT_VEHICLE 9 outranks ENTER_VEHICLE 8), players.c:1961 / ai.c:896 the stimulus,
+ * units/bipeds.c:4245 rider_ejection, ai/actions.c:4232 / :3778 the 180 tick ignore window. */
 static void test_eviction(void) {
     fresh();
     vehicle_marker_t mk[VEHICLE_MAX_SEATS];
@@ -1828,7 +1828,7 @@ static void test_accelerate(void) {
     fresh();
 }
 
-/* E2: objects.c:2061-2062 the vehicle's velocity, units.c:10403-10416 plus the clip's root step, turned by marker and vehicle */
+/* E2: objects.c:2205-2206 the vehicle's velocity, units.c:10450-10463 plus the clip's root step, turned by marker and vehicle */
 static void test_exit_velocity(void) {
     fresh();
     vehicle_t *pv = &vs.v[spawn(10.0f, 5.0f, 0.7f)];

@@ -55,7 +55,7 @@ typedef struct { ffh_plan_t bot[FFA_BOTS]; uint8_t driver_hold; } ffh_out_t;
 
 /* Riders do not leave a moving Warthog (her report 2026-10-26: "ally jumped out when I did while it was still rolling and got ran over").
  * OpenCE: physics.c:1136-1142 a biped the vehicle touches is hurt when the vehicle's speed is over 0.0667 wu a tick (2 wu a second) or the two move apart faster than
- * 0.033 wu a tick, unless it left THAT vehicle less than 90 ticks ago (units.c:3233-3234 last_vehicle_index / game_time_at_last_vehicle_exit). OpenCE's AI has no rule
+ * 0.033 wu a tick, unless it left THAT vehicle less than 90 ticks ago (units.c:3245-3246 last_vehicle_index / game_time_at_last_vehicle_exit). OpenCE's AI has no rule
  * against leaving a moving vehicle (ai/actions.c:4185 only wants out for an enemy player prop, the eviction stimulus, a delayed attached projectile); the port's
  * FIREFIGHT bots leave when the player does (ffh_assign), so this is a Halo: DCE DEPARTURE (FIREFIGHT / OUTPOST only): a bot's exit waits until the vehicle is at the
  * run-over speed or slower, unless the vehicle is unusable (destroyed, flipped: the rider is ejected there anyway), and never longer than FFH_EXIT_FORCE_TICKS (5 s: a hog

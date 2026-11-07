@@ -3,7 +3,7 @@
  *
  * OpenCE physics/collision_models.c collision_model_test_vector tests the ray against every collision node's bsp of its region's current
  * permutation (:106) and returns the first surface; objects/damage.c then applies that surface's material (shield leak, body multiplier, the
- * head flag of the headshot rule :1229-1249). damage.c:2643-2671 object_permutation_shield_regions puts a region flagged `missing when shield
+ * head flag of the headshot rule :1229-1249). damage.c:2659-2687 object_permutation_shield_regions puts a region flagged `missing when shield
  * is zero` on its second permutation while the shield is down (the jackal's `~shield_off`: a 6-surface box instead of the 54-surface shield).
  *
  * Dreamcast: the mesh is resident per map (int16 node-local vertices, u8 triangles); gameplay.c still picks the actor with its capsule, then
@@ -16,7 +16,7 @@
 
 #define BODY_MESH_REGION_PERMS 8
 #define BODY_MESH_MAX_REGIONS 8
-#define BODY_MESH_SHIELD_SWAP 1u          /* region flags: missing when shield is zero (damage.c:170) */
+#define BODY_MESH_SHIELD_SWAP 1u          /* region flags: missing when shield is zero (damage.c:176) */
 #define BODY_MESH_NONE 0xFFu
 
 typedef struct {
@@ -48,7 +48,7 @@ int body_mesh_body(const body_mesh_set_t *set, unsigned index, body_mesh_t *out)
  * renderer chose for that render region, BODY_MESH_NONE: unknown -> 0), then the shield swap when shield_down. perm[] gets region_count entries. */
 void body_mesh_choose_permutations(const body_mesh_t *b, const uint8_t *render_perm_of_region, int shield_down, uint8_t perm[]);
 
-/* The render side of the shield swap (damage.c:2644-2672 object_permutation_shield_regions: a region flagged `missing when shield is zero` with
+/* The render side of the shield swap (damage.c:2660-2688 object_permutation_shield_regions: a region flagged `missing when shield is zero` with
  * more than one permutation shows its second while the shield is depleted): body `index` (index < 0: the first body of render model `model_tag`)
  * -> up to `max` pairs (render region, the render model's local permutation of collision permutation 1). Only the region rows are read (the load
  * checked the body). -> the pair count; 0 when the body is unknown or of another model, or swaps nothing. */

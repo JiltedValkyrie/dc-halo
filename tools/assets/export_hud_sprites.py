@@ -20,7 +20,7 @@ Layout (little endian):
       { xl0, xr0, y0, xl1, xr1, y1 f32, alpha u16, coverage u16 }                            (28 bytes)
 
 Meter bitmaps (hud_unit_meters, hud_ammo_meters, a8y8) carry the fill threshold in the texel intensity (byte 0) and the shape
-coverage in the texel alpha (byte 1). OpenCE's meter combiner (hud_draw_meter, interface/hud_draw.c:1863;
+coverage in the texel alpha (byte 1). OpenCE's meter combiner (hud_draw_meter, interface/hud_draw.c:1876;
 rasterizer_xbox_dynavobgeom.c:422-481, stage 0 compares min_alpha with T0.rgb, stage 3 muxes on T0.blue + 0.5 - max_alpha, the
 final combiner multiplies by T0.alpha) lights a texel when its intensity is below the alpha computed from the meter value
 (alpha_multiplier * value + alpha_bias), colours it by its intensity, and scales it by its coverage. The PVR cannot test per

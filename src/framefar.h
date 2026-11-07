@@ -2,7 +2,7 @@
 #define FRAMEFAR_H
 /* FRAME FAR controller (VIDEO > OBJECTS > OBJECT DETAIL = DYNAMIC; Halo: DCE DEPARTURE, her ruling 2026-10-28; this rule perf-T 2026-10-29).
  *
- * OpenCE picks a character's geometry by its size on screen (models.c:1046-1051, lod_far) and nothing else; that pick stays the base here. This
+ * OpenCE picks a character's geometry by its size on screen (models.c:1059-1064, lod_far) and nothing else; that pick stays the base here. This
  * controller only turns a character OpenCE draws NEAR into its FAR geometry while the frame's own work runs over budget. Pure arithmetic, no level
  * state: level.c notes the characters it drew near last frame (character key, distance, restore cost), feeds the frame's work time once a frame and asks
  * framefar_in() per character.

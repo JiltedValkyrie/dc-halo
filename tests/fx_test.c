@@ -355,7 +355,7 @@ static void trail_cases(void) {
     CHECK(FX_TRAIL_PUFFS_PER_SECOND * FX_TRAIL_REF_LIFE > 0.25f * 32.0f, "0.6 s at 32 slots would exceed a quarter");
 }
 
-/* fx_needle_detonate (OpenCE `needle detonate`, projectiles.c:1431-1447): the lowest pool (32 slots) makes 8 particles (a flash, 6 spikes, 1 puff);
+/* fx_needle_detonate (OpenCE `needle detonate`, projectiles.c:1434-1450): the lowest pool (32 slots) makes 8 particles (a flash, 6 spikes, 1 puff);
  * the others 7 to 11 (a flash, 5-8 spikes, 2 puffs). The scorch is one decal only when asked. Lifetimes: the flash 0.12 s, debris 0.3-0.5 s, smoke 0.9-1.3 s. */
 static void needle_detonate_cases(void) {
     static const unsigned tiers[4] = { 32, 64, 128, 256 };

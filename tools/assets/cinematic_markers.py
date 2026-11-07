@@ -59,7 +59,7 @@ class Markers:
                 for mk in perm['markers']:
                     if mk['name'].lower() == key:
                         return mk['node index'], matrix(mk['rotation'], mk['translation'])
-        if absent_ok:   # objects.c:1979 object_get_marker_by_name: no such marker -> node 0, identity node matrix, the object's own node 0 frame
+        if absent_ok:   # objects.c:2123 object_get_marker_by_name: no such marker -> node 0, identity node matrix, the object's own node 0 frame
             return 0, np.eye(4)
         raise ValueError(f'{model.path}: attachment marker {name!r} absent')
 

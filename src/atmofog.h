@@ -2,7 +2,7 @@
  *
  * OpenCE (source/):
  *   scenario/sky_definitions.h:25-41            sky tag: outdoor_fog and indoor_fog, each { color, maximum_density, start_distance, opaque_distance }
- *   scenario/scenario.c:1404-1570               scenario_get_atmospheric_fog: a cluster with a sky uses that sky's outdoor fog; a cluster without one
+ *   scenario/scenario.c:1409-1575               scenario_get_atmospheric_fog: a cluster with a sky uses that sky's outdoor fog; a cluster without one
  *     (scenario_get_atmospheric_fog)            uses the indoor fog of the scenario's sky 0. When the camera moved under 15 world units since the last
  *                                               frame (and both the stored and the new opaque distance are nonzero) the stored values move toward the
  *                                               new ones by at most the distance moved (start, opaque) and 0.05 x it (density, colour); otherwise they

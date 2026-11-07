@@ -23,18 +23,18 @@ the next compiled map, or the last compiled map again; it never drops the player
 | d20 | Keyes | 2 | 5 |
 | d40 | The Maw | 2 | 10 |
 
-The map order and ids are OpenCE's (`main/main.c:712` scenario_paths, `interface/ui_widget.c:1520`). The runtime table is
+The map order and ids are OpenCE's (`main/main.c:717` scenario_paths, `interface/ui_widget.c:1524`). The runtime table is
 `src/map.c`. The dev image holds every map on one CD; the release build splits them over two discs (see below).
 
 ## What an Alpha map does
 
 **It has:**
 - every BSP, with the scenario's own BSP switch volumes. OpenCE switches BSP when the player stands in a switch volume of the
-  current BSP (`game/players.c:5072-5114`); this is engine behaviour, not script, so it works on Alpha maps from the first tick.
+  current BSP (`game/players.c:5202-5256`); this is engine behaviour, not script, so it works on Alpha maps from the first tick.
 - the placed scenery, machines, doors (from the scenario device groups), weapons and equipment, minus the objects only
   scripts create (`placement_flags` bit 0; OpenCE `objects.c` object_new_from_scenario skips them at level load).
 - pickups for the supported weapon kinds, ammo, frag grenades and health.
-- the starting profile 0 of the scenario (`game/players.c:1491-1510` player_add_equipment): weapons, rounds, grenades.
+- the starting profile 0 of the scenario (`game/players.c:1497-1516` player_add_equipment): weapons, rounds, grenades.
 - the HUD, motion sensor, damage, death and respawn at the chosen start point.
 - the map's own sky model (below) and area sound effects.
 
@@ -45,7 +45,7 @@ point), dialogue, music, vehicles, an ending.
 
 The campaign page has LEVEL (all ten maps, in OpenCE order), DIFFICULTY and START POINT. On a10 the start point is the existing
 campaign section. On a30, a50, b30 and b40 (compiled campaigns) it is the start BSP: the first entry is the map's beginning, the others are developer teleports to the BSP's own start point (a50's muster has none, so it is not offered); the scripts run from their beginning. On an Alpha map it is the BSP the map starts in. That stands in for OpenCE's `switch_bsp` developer command
-(`hs/hs.c:14990`); OpenCE itself always starts at BSP 0 (`scenario/scenario.c:1211`). Some BSPs are joined only by scripts
+(`hs/hs.c:15121`); OpenCE itself always starts at BSP 0 (`scenario/scenario.c:1216`). Some BSPs are joined only by scripts
 (a50 0->1, d20 0/1->2, d40 7->8->9), so START POINT is the only way into them until the script milestones land. a50 is a compiled campaign since J1:
 its script `switch_bsp` is a real op (`mission_area5` switches to the muster BSP).
 
@@ -214,7 +214,7 @@ The port (`convert_bsp.py water_env` / `water_ripple_layers` / `river_flow`, `le
 8. **No sbsp on the disc** (see Build).
 9. **Starting profile**: the map's `weapons.bin` is loaded before the start state (`level_campaign`), so every profile weapon
    resolves (a50 sniper 4/64 + assault rifle 60/360, c40 plasma pistol + shotgun). The profile writes its rounds raw, as
-   OpenCE `create_weapon` does (players.c:4547); pickups keep the tag's ammo cap. A weapon the table still cannot resolve
+   OpenCE `create_weapon` does (players.c:4648); pickups keep the tag's ammo cap. A weapon the table still cannot resolve
    logs `Start profile: weapon tag N is not in this map's weapons.bin`.
 
 ## Tests

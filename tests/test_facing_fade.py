@@ -1,4 +1,4 @@
-"""FADE WHEN PARALLEL (F57, her Pelican jets report 2026-10-30): OpenCE's chicago `framebuffer fade mode` (rasterizer_xbox_transparent_geometry.c:2763-2776) fades an additive surface
+"""FADE WHEN PARALLEL (F57, her Pelican jets report 2026-10-30): OpenCE's chicago `framebuffer fade mode` (rasterizer_xbox_transparent_geometry.c:2769-2782) fades an additive surface
 by |N.V|. level.c facing_fade_vertices does it at runtime on the additive parts that carry a fade source (no models rebake), never in a10's baked scenes (x10 stays as b10)."""
 import unittest
 from pathlib import Path

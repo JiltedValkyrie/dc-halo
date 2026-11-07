@@ -257,13 +257,13 @@ static void test_meter_fill(void) {
     CHECK(hit.shield.alpha_lit < full.shield.alpha_lit);
     CHECK(hit.shield.alpha_flash > hit.shield.alpha_lit);
     CHECK(hit.shield.alpha_flash == full.shield.alpha_flash);          /* the ghost reaches back to the remembered full shield */
-    CHECK((hit.shield.argb_flash & 0xffffff) != 0);                     /* and is drawn in a visible colour (hud_draw.c:1908) */
+    CHECK((hit.shield.argb_flash & 0xffffff) != 0);                     /* and is drawn in a visible colour (hud_draw.c:1921) */
     hud_unit_update(&s, &u, 11 + 15);   /* the memory catches up: no ghost left */
     meters_t after = render_meters(&u, &s, 26);
     CHECK(after.shield.alpha_flash == after.shield.alpha_lit);
 }
 
-/* shield 0.6 * value_scale 198 = 118.8: fast_ftol rounds to 119, a truncating cast would give 118 (hud_unit.c:1012-1019) */
+/* shield 0.6 * value_scale 198 = 118.8: fast_ftol rounds to 119, a truncating cast would give 118 (hud_unit.c:1026-1033) */
 static void test_meter_rounding(void) {
     hud_state_t s;
     hud_state_init(&s);
@@ -637,7 +637,7 @@ static void test_sound_flags(void) {
     CHECK(hud_sound_flags(&in) == 16u);
     in = alive(0.4f, 1.0f); in.last_shield = 1.0f;                  /* hit: the held memory above the shield */
     CHECK(hud_sound_flags(&in) == 2u);
-    in.last_shield = -1.0f;                                         /* no memory yet: no shield flags (hud_unit.c:435) */
+    in.last_shield = -1.0f;                                         /* no memory yet: no shield flags (hud_unit.c:454) */
     CHECK(hud_sound_flags(&in) == 0);
 
     in = alive(0.0f, 0.1f); in.shield_charging = 1; in.last_shield = 1.0f;   /* everything at once, then each gate */

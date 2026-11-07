@@ -91,7 +91,7 @@ unsigned body_mesh_shield_swaps(const body_mesh_set_t *set, int index, uint32_t 
     unsigned n = 0;
     for (unsigned r = 0; r < p[14] && n < max; r++) {
         const uint8_t *rg = p + BODY_HEADER_BYTES + r * REGION_BYTES;
-        if ((rg[2] & BODY_MESH_SHIELD_SWAP) && rg[1] > 1 && rg[0] != BODY_MESH_NONE && rg[5] != BODY_MESH_NONE) {   /* damage.c:2666-2670 */
+        if ((rg[2] & BODY_MESH_SHIELD_SWAP) && rg[1] > 1 && rg[0] != BODY_MESH_NONE && rg[5] != BODY_MESH_NONE) {   /* damage.c:2682-2686 */
             region[n] = rg[0];
             perm[n] = rg[5];
             n++;
@@ -107,7 +107,7 @@ void body_mesh_choose_permutations(const body_mesh_t *b, const uint8_t *render_p
         uint8_t want = rg[0] != BODY_MESH_NONE && render_perm_of_region ? render_perm_of_region[r] : BODY_MESH_NONE;
         for (unsigned k = 0; want != BODY_MESH_NONE && k < rg[1]; k++)
             if (rg[4 + k] == want) { chosen = (uint8_t)k; break; }
-        if ((rg[2] & BODY_MESH_SHIELD_SWAP) && shield_down && rg[1] > 1)   /* damage.c:2666-2670: region_permutations = !active */
+        if ((rg[2] & BODY_MESH_SHIELD_SWAP) && shield_down && rg[1] > 1)   /* damage.c:2682-2686: region_permutations = !active */
             chosen = 1;
         perm[r] = chosen;
     }

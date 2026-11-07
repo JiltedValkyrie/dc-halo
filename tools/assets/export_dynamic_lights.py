@@ -4,10 +4,10 @@
   python tools/assets/export_dynamic_lights.py [--map a10] [--assets DIR]
 
 What OpenCE does (docs/CAMPAIGN_PRESENTATION.md "Dynamic lights", the full trace in src/dynlight.h):
-  objects.c attachments_new :3300-3340 makes a light for every ligh attachment of an object (light_new, object_lights.c:851-918); only a ligh with the
+  objects.c attachments_new :3300-3340 makes a light for every ligh attachment of an object (light_new, object_lights.c:853-920); only a ligh with the
   dynamic flag (bit 0) lights anything (the others exist for their lens flare). The light sits at its attachment marker as the object was made
   (light_reconnect_to_map :1927; scenery and devices never reconnect), its colour and radius follow the attachment's primary scale function
-  (object functions, objects.c:5154-5290, fed by the device function modes, devices.c:273-350), its change colour the object's change colours.
+  (object functions, objects.c:5456-5508, fed by the device function modes, devices.c:273-350), its change colour the object's change colours.
 
 This tool walks every .pl row of the kinds the campaign loads that can hold such a light (scenery, machine, control, light fixture; placements.json
 from convert_placements.py) and writes per BSP:
@@ -15,7 +15,7 @@ from convert_placements.py) and writes per BSP:
            tools/assets/object_functions.py), the incoming sources (device modes, else a constant) and their change colours
   lights   per dynamic ligh attachment: the ligh fields (radius, radius modifiers, cone, colour bounds, interpolation flags, gel + yaw / pitch / roll
            functions), the function and change colour it follows, the marker name. A name the model does not have is NOT an error for a light:
-           OpenCE's object_get_marker_by_name (objects.c:1952-1990) then gives node 0's matrix and light_reconnect_to_map uses it, so the row is
+           OpenCE's object_get_marker_by_name (objects.c:2096-2134) then gives node 0's matrix and light_reconnect_to_map uses it, so the row is
            written with no marker (node 0) and listed in lights.json "marker_missing" (d20: b30's hologram light on the small end door)
   gels     the ligh's primary cube map, 16 x 16 per face (box filtered from the base mip)
   lit shaders  every sotr / schi / scex tag of the map with the transparent-lit bit (shaders.c :298, :332): the runtime draws the others unlit
@@ -261,7 +261,7 @@ def export(m, records, shorts):
                 marker = a["marker"] or ""
                 if marker and marker.lower() not in markers:
                     # CONFIRMED objects.c object_get_marker_by_name :1952-1990: no such marker fills markers[0] with node 0's matrix, and
-                    # light_reconnect_to_map (object_lights.c:1927) uses markers[0] whatever the count: the light sits at the object's node 0.
+                    # light_reconnect_to_map (object_lights.c:1955) uses markers[0] whatever the count: the light sits at the object's node 0.
                     # d20's small end door carries b30's hologram light this way. Written as '' (node 0, identity) and reported.
                     report["marker_missing"].append({"placement": r["id"], "object": obj_tag.path, "ligh": a["type"].path, "marker": marker})
                     marker = ""

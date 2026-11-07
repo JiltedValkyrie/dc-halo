@@ -251,7 +251,7 @@ static int settle_slot_of(void *user, unsigned body, amove_slot_t *out) {
     return 1;
 }
 
-/* level.c actor_fall_kills: a body past the tag's maximum falling velocity is killed (bipeds.c:837-850), after the update. */
+/* level.c actor_fall_kills: a body past the tag's maximum falling velocity is killed (bipeds.c:838-851), after the update. */
 static unsigned long fell_kills;
 static void fall_kills(gameplay_t *g) {
     for (int i = 0; i < GP_MAX_ACTORS; i++)

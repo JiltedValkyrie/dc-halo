@@ -45,7 +45,7 @@ class PlayerDeathWiring(unittest.TestCase):
         self.assertNotRegex(source, r"\bdeath_timer\s*[+=]")
         self.assertNotRegex(source, r"static float death_timer")
         self.assertNotIn("92.0f/30.0f", source)
-        loop = source[source.index("main.c:2169 main_lost_map_private / main_death_timer_expired"):]
+        loop = source[source.index("main.c:2213 main_lost_map_private / main_death_timer_expired"):]
         self.assertIn("death_timer_start(&death_clock,gameplay.tick)", loop[:1200])
         self.assertIn("death_timer_expired(&death_clock,gameplay.tick,!pause_active)", loop[:1200])
         self.assertIn("if(level_resident_ok(video)) goto resident_revert;paused=5;break; }", loop[:1800])   # the revert: status 5 (the quick in place retry first when LEVEL_RESIDENT_RETRY allows it)
@@ -59,7 +59,7 @@ class PlayerDeathWiring(unittest.TestCase):
 
     def test_the_world_keeps_running_while_dead_but_autosave_does_not(self):
         source = level_source()
-        loop = source[source.index("main.c:2169 main_lost_map_private / main_death_timer_expired"):]
+        loop = source[source.index("main.c:2213 main_lost_map_private / main_death_timer_expired"):]
         window = loop[:4800]   # (F-START-POINT-OPENING ef84bbe added the quiet opening block, window 3400 -> 4400; F15 the MULTIPLAYER tick block, 4400 -> 4800) the FIREFIGHT tick block (firefight_tick, leave, retry) sits between campaign_step and campaign_events
         self.assertIn("PROFILE_JOB(FP_SCRIPT, campaign_step(dt,cam))", window)
         self.assertIn("PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt))", window)
@@ -70,7 +70,7 @@ class PlayerDeathWiring(unittest.TestCase):
         self.assertIn("gameplay.player.dead", function(source, "save_checkpoint"))   # and a checkpoint is refused while dead
 
     def test_a_death_and_a_revert_end_the_checkpoint_request(self):
-        # OpenCE main.c:930 main_lost_map (called by players.c:5139 when every player is dead) and main_revert_map / main_reset_map / main_skip_cinematic all clear saving_map: a request
+        # OpenCE main.c:937 main_lost_map (called by players.c:5281 when every player is dead) and main_revert_map / main_reset_map / main_skip_cinematic all clear saving_map: a request
         # in progress does not survive the death, and none outlives the revert (the restored script sits after its game_save). The host half is test_campaign_integration.
         source = level_source()
         died = function(source, "player_died")
@@ -98,7 +98,7 @@ class PlayerDeathWiring(unittest.TestCase):
 
     def test_a_dead_player_is_in_no_volume_and_triggers_no_transition(self):
         source = level_source()
-        # players.c:815 unit_index NONE, hs_players (hs_library_external.c:184-203): the campaign sees no player while dead
+        # players.c:821 unit_index NONE, hs_players (hs_library_external.c:187-208): the campaign sees no player while dead
         self.assertIn("campaign.player_absent=gameplay.player.dead;", function(source, "campaign_step"))
         events = function(source, "campaign_events")
         gate = events[:events.index("if(e.type==CAMP_MOVIE) return 3;")]

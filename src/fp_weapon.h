@@ -26,7 +26,7 @@ typedef struct {
     int ticks_idle, ticks_until_pose;
     float last_yaw, last_pitch, tick_accum;
     int have_last, moving_prev;
-    int jitter_anim;                 /* the overcharged jitter overlay (slot 15) while CHARGED, else -1 (first_person_weapons.c:1940-1980) */
+    int jitter_anim;                 /* the overcharged jitter overlay (slot 15) while CHARGED, else -1 (first_person_weapons.c:1960-2000) */
     float jitter_frame, overcharged; /* its frame; weapon.overcharged 0..1 (fp_set_overcharged) */
     int overheated;                  /* the weapon is overheated: OVERHEATING ends in OVERHEATED, which leaves through OVERHEATED_EXIT */
     uint32_t rng;
@@ -37,9 +37,9 @@ void fp_message(fp_weapon_t *fp, int message);
 /* The weapon's overheated flag, every frame (first_person_weapons.c :946, :1015): a ready weapon that is overheated plays
  * overheating-again, and the overheated loop ends with the exit animation when it cools. */
 void fp_set_overheated(fp_weapon_t *fp, int overheated);
-/* weapon.weapon.overcharged, every frame (weapons.c:3354: 1 - the held charge's timer / charged_time): scales and advances the jitter overlay while the state is CHARGED. */
+/* weapon.weapon.overcharged, every frame (weapons.c:3411: 1 - the held charge's timer / charged_time): scales and advances the jitter overlay while the state is CHARGED. */
 void fp_set_overcharged(fp_weapon_t *fp, float overcharged);
-/* The charge ended without a fire (a misfire, a dry release, a reload that took the trigger): OpenCE plays the misfire state (first_person_weapons.c:1729); the port leaves CHARGED for idle so the held frame and the jitter do not stay. */
+/* The charge ended without a fire (a misfire, a dry release, a reload that took the trigger): OpenCE plays the misfire state (first_person_weapons.c:1749); the port leaves CHARGED for idle so the held frame and the jitter do not stay. */
 void fp_release_charge(fp_weapon_t *fp);
 /* throttle: forward / left in -1..1; yaw, pitch in radians. */
 void fp_update(fp_weapon_t *fp, float dt, float throttle_forward, float throttle_left, int airborne, float yaw, float pitch);

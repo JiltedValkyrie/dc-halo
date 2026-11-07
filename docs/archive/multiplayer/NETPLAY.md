@@ -204,16 +204,16 @@ At 10 Hz that is 1.6 KB/s, inside 3 KB/s. MAYHEM's 16 enemies: +28 B, which is 1
 - The net layer runs on game ticks (30 Hz), not frames.
 - 60 fps mode (FRAME RATE row) only changes presentation: interpolation already decouples it, and a client may run 60 while the host runs 30.
 - Dropped ticks on the host (under 15 fps) slow the host's game time, and the clients follow the host's tick numbers. A client that drops ticks catches up by snapping to snapshots.
-- The START overlay was built for this: it never pauses (`src/firefight_overlay.h`, OpenCE's multiplayer pause, `ui_widget.c:3758-3759`, `player_control.c:606-621`). The player's input is zeroed while it is open, which is exactly the input the client sends.
+- The START overlay was built for this: it never pauses (`src/firefight_overlay.h`, OpenCE's multiplayer pause, `ui_widget.c:3805-3806`, `player_control.c:611-626`). The player's input is zeroed while it is open, which is exactly the input the client sends.
 - QUIT RUN on a client = leave; on the host = end the session for all.
 
 ## 3. OpenCE: how Halo CE did it, and what we reuse
 
 **Halo CE on Xbox was deterministic input lockstep with the host as relay.**
-- Clients send `player_action`s; every 30 Hz tick the host sends every machine every player's input (`message_server_game_update`, `OCE/source/networking/network_client_manager.c:570`; client side `message_client_game_update`, `network_server_manager.c:633`; message list `network_messages.h:19-55`). There are no object or position messages at all.
+- Clients send `player_action`s; every 30 Hz tick the host sends every machine every player's input (`message_server_game_update`, `OCE/source/networking/network_client_manager.c:570`; client side `message_client_game_update`, `network_server_manager.c:638`; message list `network_messages.h:19-55`). There are no object or position messages at all.
 - The host builds the update in `update_server_build_server_update` (`OCE/source/game/player_queues_new.c:472`).
 - The host ran at most 128 ticks ahead of the slowest client and stalled for it.
-- The only out-of-sync check was the global random seed compared per update ("out of sync: client/server random seed mismatch", pre-removal `network_client_manager.c:1650-1695`; seed shared at join, `network_game_globals.c:327`).
+- The only out-of-sync check was the global random seed compared per update ("out of sync: client/server random seed mismatch", pre-removal `network_client_manager.c:1678-1743`; seed shared at join, `network_game_globals.c:327`).
 - Encoding: `OCE/source/memory/data_packets.c` / `data_packet_groups.c`, byte-granular fields, no quantisation, no deltas, no relevancy, no bandwidth throttle.
 - The original had no prediction: a client saw its own input a round trip late.
 

@@ -13,7 +13,7 @@ Also her call: MULTIPLAYER row live in the REGULAR build (not only Disc 3). Lead
 | 4 | Bots hold no weapon, run-forward anim while strafing | MP | P0 | animation state: weapon-holding graph + strafe/aim clips; OpenCE actor locomotion cite |
 | 5 | Bots must roam, hunt players, unique personalities, vehicles maybe (Outpost AI) | MP + Scholar (research) | P1 | Scholar: how humans play Slayer (routes, weapon priority, camping, retreat) -> personality table (data). Senior: nav roam + target seek in mp_bot.h. Vehicles later, check Outpost AI |
 | 6 | Carnage report reachable from menu, first option | MP | P1 | pause menu first row + post-match; OpenCE interface cite (Parity) |
-| 7 | Pause must not pause the game in MP | MP | P0 | OpenCE multiplayer pause = overlay, no stop (player_control.c:606-621 / 655-659, already cited in CONTROLS) |
+| 7 | Pause must not pause the game in MP | MP | P0 | OpenCE multiplayer pause = overlay, no stop (player_control.c:611-626 / 655-659, already cited in CONTROLS) |
 | 8 | No view limit on other players (see across map) | MP + Senior | P1 | campaign AI/object draw distance caps must not hide players; cost per far player; XFAR (item 11) |
 | 9 | Red vs Blue: nobody is red or blue | MP | P0 | team colours missing in Team Slayer: OpenCE player color / team armour cite |
 | 10 | Spartan customisation: shade, name (Outpost name entry), Male / Female | MP + Scholar + Cortana | P2 | OpenCE player colour (player_profile). Female Spartan model: source? Scholar + Cortana say what exists (CE has none; H2 library has assets); asset + VRAM cost before code. HALOCFG v43 334 B: session or save? say numbers |

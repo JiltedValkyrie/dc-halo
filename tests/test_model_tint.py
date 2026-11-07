@@ -1,5 +1,5 @@
 """hs rasterizer_model_ambient_reflection_tint alpha red green blue as OP_MODEL_TINT (40) -> cinematic_frame_t.model_tint (not a10, frozen).
-OpenCE: hs/hs.c:11343 -> rasterizer/xbox/rasterizer_xbox_models.c:543-557 stores the four values; :2155-2175 the model pass, while any is > 0, replaces the reflection tint
+OpenCE: hs/hs.c:11349 -> rasterizer/xbox/rasterizer_xbox_models.c:543-557 stores the four values; :2155-2175 the model pass, while any is > 0, replaces the reflection tint
 (and drops the specular); cutscene/cinematics.c:250 zeroes it when a scene ends. The scene renderer's use of the field is level.c's (graphics)."""
 import unittest
 from pathlib import Path

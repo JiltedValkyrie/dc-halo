@@ -286,7 +286,7 @@ static float body_strength(const campaign_t *c, uint32_t datum) {
     return vitality>0.0f ? vitality : 0.0f;
 }
 
-/* unit_get_health of a named object (hs.c:7333 -> units/unit_scripting_commands.c:171 unit_scripting_get_health): -1 when the object does not exist, 0 once it is dead, else its body
+/* unit_get_health of a named object (hs.c:7339 -> units/unit_scripting_commands.c:171 unit_scripting_get_health): -1 when the object does not exist, 0 once it is dead, else its body
  * vitality. A named biped is its spawn row (placed by object_create, so before that it does not exist; the row's vitality follows the damage, campaign_set_body_vitality); any other
  * name is a vehicle, answered by the level (CAMP_VQ_HEALTH, thousandths; no callback, no vehicle: -1). */
 static float object_health(const campaign_t *c, uint32_t name) {
@@ -302,7 +302,7 @@ static float object_health(const campaign_t *c, uint32_t name) {
     }
 }
 
-/* volume_test_objects (hs_library_external.c:205) over the living units of an ai reference: any of them inside the volume, or every
+/* volume_test_objects (hs_library_external.c:210) over the living units of an ai reference: any of them inside the volume, or every
  * one (_all). An empty list is FALSE for any and TRUE for all. `index` >= 0 selects the nth living unit (list_get). */
 static uint32_t av_inside, av_total, av_row_tick;   /* the last actors_in_volume count, for ACTORSVOL */
 static float actors_in_volume(const campaign_t *c, uint32_t datum, uint32_t code) {
@@ -332,7 +332,7 @@ static void actors_volume_row(const campaign_t *c, const campaign_predicate_t *p
            result != 0.0f ? "TRUE" : "false", (unsigned)av_inside, (unsigned)av_total);
 }
 
-/* hs_unit_can_see_object / _flag -> unit_can_see_point (units.c:2927): the direction from the head to the point against the looking
+/* hs_unit_can_see_object / _flag -> unit_can_see_point (units.c:2936): the direction from the head to the point against the looking
  * vector, inside the cone of `degrees`; no line of sight test, no range. An unresolvable target (a machine that is not in the package,
  * a unit that is dead or not placed) is not seen, except that a missing machine counts as seen so a wait on it cannot hang. */
 static float can_see(const campaign_t *c, uint32_t target, uint32_t code) {
@@ -565,7 +565,7 @@ static int validate(campaign_t *c) {
             if (in->op>CAMP_OP_JUMP || !finite_float(in->value)) return 0;
             if ((in->op==CAMP_OP_WAIT || in->op==CAMP_OP_DELAY || in->op==CAMP_OP_BRANCH) &&
                 !validate_expression(c,in->a,in->b)) return 0;
-            if (in->op==CAMP_OP_WAIT && in->c>32767u) return 0;   /* the period is a short in OpenCE (hs_runtime.c:2559) */
+            if (in->op==CAMP_OP_WAIT && in->c>32767u) return 0;   /* the period is a short in OpenCE (hs_runtime.c:2564) */
             if (in->op==CAMP_OP_SET && (in->a>=c->global_count || !validate_expression(c,in->b,in->c))) return 0;
             if (in->op==CAMP_OP_BRANCH && (in->c<t->start || in->c>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_JUMP && (in->a<t->start || in->a>=t->start+t->count)) return 0;
@@ -748,7 +748,7 @@ void campaign_synth_unit(campaign_t *c, uint32_t id, uint32_t model_tag, uint32_
     bit_set(c->state.spawn_active, id, 1);
 }
 
-int campaign_hud_timer_ticks(const campaign_t *c) {   /* hud_messaging.c:808 */
+int campaign_hud_timer_ticks(const campaign_t *c) {   /* hud_messaging.c:822 */
     const campaign_snapshot_t *s=&c->state;
     if (!s->timer_enabled) return 0;
     if (s->timer_ticks==-1) return -1;
@@ -838,7 +838,7 @@ void campaign_update(campaign_t *c, float dt, const float player_center[3]) {
             switch (in->op) {
             case CAMP_OP_WAIT:
                 if (in->c) {
-                    /* sleep_until with its period (PERF_PLAN phase 6 item 6), OpenCE hs/hs_runtime.c:2492-2568 hs_evaluate_sleep_until, re-verified
+                    /* sleep_until with its period (PERF_PLAN phase 6 item 6), OpenCE hs/hs_runtime.c:2497-2573 hs_evaluate_sleep_until, re-verified
                      * 2026-10-19: the period defaults to 30 ticks (:2518), the condition is evaluated and the thread sleeps
                      * MAX(1, period) ticks (:2555-2559, at most until the timeout, :2560-2563), and only then is the result read (:2548). So the
                      * condition is evaluated once per period, first one period after the wait began; the timeout ends the wait whatever the
@@ -871,7 +871,7 @@ void campaign_update(campaign_t *c, float dt, const float player_center[3]) {
                 if (in->a==CAMPAIGN_GLOBAL_STAGE) c->state.stage=(uint32_t)value;
                 break;
             case CAMP_OP_EVENT:
-                /* scenario.c:1053 scenario_switch_structure_bsp: a switch to the BSP that is loaded does nothing (no reload, the track goes on) */
+                /* scenario.c:1056 scenario_switch_structure_bsp: a switch to the BSP that is loaded does nothing (no reload, the track goes on) */
                 if (in->a==CAMP_BSP && in->b==c->state.bsp) break;
                 c->pending.id=pc+1; c->pending.type=in->a; c->pending.arg=in->b;
                 c->pending.aux=in->c; c->pending.value=in->value;
@@ -888,7 +888,7 @@ void campaign_update(campaign_t *c, float dt, const float player_center[3]) {
         }
 blocked: ;
     }
-    /* players.c:5072-5114: the player inside a switch volume of the current BSP switches BSP. a10's port gates them by its
+    /* players.c:5202-5256: the player inside a switch volume of the current BSP switches BSP. a10's port gates them by its
      * cryo / bridge stages; an Alpha package (no scripts) switches from the start, as OpenCE does. */
     int gated=(c->flags&CAMPAIGN_FLAG_A10_STAGES)!=0;
     if (gated && !c->state.stage) return;
@@ -1000,7 +1000,7 @@ int campaign_ack(campaign_t *c, uint32_t id) {
         break;
     }
     case CAMP_OBJECT:
-        if (event->aux==CAMP_OBJECT_PVS_SET || event->aux==CAMP_OBJECT_PVS_CLEAR) {   /* F103a: one activating object, a set replaces it (objects.c:512, :575) */
+        if (event->aux==CAMP_OBJECT_PVS_SET || event->aux==CAMP_OBJECT_PVS_CLEAR) {   /* F103a: one activating object, a set replaces it (objects.c:550, :575) */
             c->state.pvs_object=(uint16_t)(event->aux==CAMP_OBJECT_PVS_SET && event->arg<CAMPAIGN_MAX_OBJECTS ? event->arg+1u : 0u);
             break;
         }
