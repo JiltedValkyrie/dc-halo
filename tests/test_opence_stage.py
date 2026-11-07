@@ -107,6 +107,11 @@ class RuntimeContent(unittest.TestCase):
                             "-o", str(exe)], check=True, timeout=60)
             cls.exes.append(exe)
 
+    def run_c_any(self, args):
+        codes = {subprocess.run([str(exe), *map(str, args)], capture_output=True, text=True, timeout=60).returncode for exe in self.exes}
+        self.assertEqual(len(codes), 1)
+        return codes.pop()
+
     def run_c(self, args, expect=0):
         results = []
         for exe in self.exes:
@@ -115,35 +120,46 @@ class RuntimeContent(unittest.TestCase):
             results.append(result.stdout.strip())
         return results
 
-    def test_sha_vectors_padding_and_stream_boundaries(self):
+    def test_sidecars_refuse_and_cancel_without_a_crash(self):
         with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "hash.bin"
-            for value in (b"", b"abc", b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", b"a" * 1000000):
-                path.write_bytes(value)
-                self.assertEqual(self.run_c(["--hash", path]), [hashlib.sha256(value).hexdigest()] * 3)
-        for length in (1, 55, 56, 63, 64, 65, 127, 128, 2047, 2048, 2049, 8193):
-            expected = hashlib.sha256(bytes((i * 37 + 11) & 255 for i in range(length))).hexdigest()
-            for chunk in (1, 7, 63, 64, 65, 2048):
-                self.assertEqual(self.run_c(["--stream", length, chunk]), [expected] * 3)
-
-    def test_actual_files_required_records_and_cancellation(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp); folder = files(root); provision(folder); output = manifest.build(root, MAP)
+            root = Path(temp); folder = files(root); provision(folder); manifest.build(root, MAP)
             completed = self.run_c([root, MAP])
             count = int(completed[0].split("calls=")[1])
             for cancel_at in range(1, count + 1):
                 self.run_c([root, MAP, cancel_at], 4)
             self.run_c([root, "../bloodgulch"], 2)
-            raw = output.read_bytes()
-            for name in (stage.CONTENT_NAME, stage.IDENTITY_NAME):
-                output.write_bytes(raw); rehash_manifest(output, f"{MAP}/{name}")
-                self.run_c([root, MAP], 2)
-            output.write_bytes(raw)
-            original = (folder / "weapons.bin").read_bytes()
-            (folder / "weapons.bin").write_bytes(b"X" * len(original))
-            self.run_c([root, MAP], 3)
-            rehash_manifest(output)  # valid DPM CRC cannot excuse OCCT hash mismatch
-            self.run_c([root, MAP], 3)
+            for name in (stage.CONTENT_NAME, stage.IDENTITY_NAME, manifest.MANIFEST_NAME):
+                path = folder / name; raw = path.read_bytes(); path.unlink()
+                self.assertNotIn(self.run_c_any([root, MAP]), (0, 97, 98, 99), name)   # a missing one is a refusal
+                path.write_bytes(raw[:7])
+                self.assertIn(self.run_c_any([root, MAP]), (2, 3), name)   # as is a cut one
+                path.write_bytes(raw)
+            self.run_c([root, MAP])
+
+    def test_the_console_no_longer_reads_the_big_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); folder = files(root); provision(folder); manifest.build(root, MAP)
+            for name in ("weapons.bin", "tagindex.bin", "map.bin"):
+                (folder / name).unlink()
+            self.run_c([root, MAP])
+
+    def test_image_step_refuses_what_the_console_stopped_checking(self):
+        from tools.net import net_version
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); folder = files(root); provision(folder); output = manifest.build(root, MAP)
+            net_version.check_map(root, MAP)
+            weapons = folder / "weapons.bin"; original = weapons.read_bytes()
+            weapons.write_bytes(b"X" * len(original))
+            with self.assertRaises(net_version.VersionError):   # the manifest row
+                net_version.check_map(root, MAP)
+            raw = output.read_bytes(); rehash_manifest(output)
+            with self.assertRaises(net_version.VersionError):   # a valid manifest cannot excuse the OCCT hash
+                net_version.check_map(root, MAP)
+            weapons.write_bytes(original); output.write_bytes(raw)
+            net_version.check_map(root, MAP)
+            (folder / stage.IDENTITY_NAME).unlink()
+            with self.assertRaises(net_version.VersionError):   # one sidecar without the other
+                net_version.check_map(root, MAP)
 
     def test_independent_source_record_and_sidecar_failure(self):
         with tempfile.TemporaryDirectory() as temp:
