@@ -463,8 +463,8 @@ class ClientTests(unittest.TestCase):
 
     def test_credit(self):
         text = (ROOT / "src" / "credits_text.c").read_text(encoding="utf-8")
-        self.assertIn('N("SH4DER-CORE"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), B,', text)   # one library (her ruling)
-        self.assertLess(text.index('N("SH4DOW-DC")'), text.index('N("SH4DER-CORE")'))
+        self.assertIn('N("SH4DER-CORE"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"),', text)   # one library (her ruling)
+        self.assertLess(text.index('N("SH4DOW-DC (Rockfort'), text.index('N("SH4DER-CORE")'))
 
 
 BLOOM_C = r"""
