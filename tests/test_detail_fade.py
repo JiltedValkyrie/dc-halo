@@ -140,7 +140,7 @@ class DetailFadeTests(unittest.TestCase):
         self.assertLess(part.index("clip_emit(&xf[a * XF_STRIDE]"), part.index("emit_z_scale = outer_z_scale;"))
 
     def test_specular_only_on_detail_headers(self):
-        body = self.body(self.level(), "static void make_headers(")
+        body = self.body(self.level(), "static void make_headers_work(texhdr_work_t *t, const pak_texture *e) {")   # F-BITMAP-HDR-LAZY: the header code, make_headers its slot wrapper
         spec = body.rindex("c.gen.specular = PVR_SPECULAR_ENABLE")
         self.assertEqual(body.count("c.gen.specular"), 2)
         self.assertLess(body.index("pvr_poly_compile(&t->add_full"), spec)

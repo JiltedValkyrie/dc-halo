@@ -86,6 +86,7 @@ static float bump_far;
 static int bump_screens=1;   /* F-BUMP-REMOVE: the BSP holds the a10 monitors screen */
 static struct { unsigned fmt; } entries[3];
 static struct { void *mem; int tried; } *textures;
+#define texture_row_release(t) memset((t), 0, sizeof(*(t)))   /* level.c F-BITMAP-HDR-LAZY: the row reset (its header slot kept, none here) */
 static unsigned entry_count=3, bump_frees, drains;
 static void *bump_basis;
 static void *detail_pool; static int32_t *detail_pool_slot; static uint32_t *detail_pool_stamp, detail_pool_used;
