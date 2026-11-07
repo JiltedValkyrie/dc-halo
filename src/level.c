@@ -1974,6 +1974,17 @@ static sfx_use_t sfx_use;   /* this map's sfxuse.bin (campaign only); empty = sk
 #define AICA_VARIETY_MAX 192u
 static uint32_t aica_variety[AICA_VARIETY_MAX];   /* AICA tiers: the material response sounds whose first permutation tier 1 pinned; their others load after the ambience */
 static unsigned aica_variety_n;
+/* #53 #45 (b13 c40_c: v_elite_c, v_grunt_c, v_jackal_c 67 KB NOT loaded with every rate at its floor; Lead 11-07 option A). Halo: DCE DEPARTURE (sound RAM): on these maps the response
+ * variety keeps VARIETY_CAP_PERMS permutations of a sound and stops once it holds kb KB, so the combat chatter after it fits; the order (variety before chatter) is unchanged. c40: the
+ * whole variety was 86 KB on the b13 boot, the cap holds at most 40 KB + one 8 KB permutation. */
+#define VARIETY_CAP_PERMS 2u
+static const struct { const char *id; uint16_t kb; } variety_cap_table[] = { { "c40", 40 } };
+static uint32_t variety_cap_bytes(void) {   /* 0: no cap */
+    const map_info_t *mi = map_info(map_current());
+    for (unsigned i = 0; mi && mi->id && i < sizeof(variety_cap_table) / sizeof(variety_cap_table[0]); i++)
+        if (!strcmp(mi->id, variety_cap_table[i].id)) return (uint32_t)variety_cap_table[i].kb * 1024u;
+    return 0;
+}
 static void preload_sound(uint32_t tag) {
     char fallback[32];
     const char *name = asset_tag_name(tag);
@@ -33162,7 +33173,7 @@ static void vehicle_offer_update(float dt, const float feet[3]) {
 /* CONTROL NEAR (c10 bridge controls, Junior's static report: 8 are FRONT-ONLY, front = the marker turned by p->r, which #16 changed; PARITYTEST only): one row per control per front-test result the first time the
  * player's body overlaps the control's sphere, whatever the aim does, so a boot names a control that is reached but never offered. front dot > 0 = the aim points along the front marker's forward and
  * the control is refused (device_frontfacing); miss = how far the aim line passes from the control's centre against its radius (the aim test); capped at 48 rows a level.
- * CONTROL AIM (#54, Parity's look keys are coarse): while the body is in reach, one row per CONTROL_AIM_MS with the aim z, the eye z over the centre and the miss, so a boot can land the pitch;
+ * CONTROL AIM (#54, Parity's look keys are coarse): while the body is within twice the reach (b13: one row, then none, the body left the reach), one row per CONTROL_AIM_MS with the aim z, the eye z over the centre and the miss, so a boot can land the pitch;
  * CONTROL_AIM_ROWS a level (about 90 B a row, 2 a second while near). */
 #define CONTROL_AIM_MS 500u
 #define CONTROL_AIM_ROWS 240u
@@ -33175,7 +33186,8 @@ static void control_near_rows(const float body[3]) {
         const device_t *dev = &devices.dev[c->id];
         const float reach = dev->bound_radius + DEVICE_BIPED_RADIUS;
         const float bx = body[0] - dev->centre[0], by = body[1] - dev->centre[1], bz = body[2] - dev->centre[2];
-        if (!(bx * bx + by * by + bz * bz < reach * reach)) continue;
+        const float body2 = bx * bx + by * by + bz * bz;
+        if (!(body2 < 4.0f * reach * reach)) continue;   /* CONTROL AIM: out to twice the reach, so a body pushed out of it still prints */
         const int front_ok = device_control_frontfacing(c, aim_fwd);
         const float ox = cam[0] - dev->centre[0], oy = cam[1] - dev->centre[1], oz = cam[2] - dev->centre[2];
         const float along = ox * aim_fwd[0] + oy * aim_fwd[1] + oz * aim_fwd[2];   /* the eye's offset along the aim */
@@ -33183,10 +33195,11 @@ static void control_near_rows(const float body[3]) {
         if (aim_due) {
             aim_row_ms = now; aim_rows++;
             const float flat = shz_sqrtf(ox * ox + oy * oy);
-            printf("CONTROL AIM %u: name %u aim z %.2f, eye %.2f over the centre %.2f out (aim z %.2f hits it), miss %.2f (radius %.2f), front test %s\n", i, (unsigned)c->id,
-                   (double)aim_fwd[2], (double)oz, (double)flat, (double)(-oz * shz_inv_sqrtf(oz * oz + flat * flat + 1e-6f)), (double)shz_sqrtf(cx * cx + cy * cy + cz * cz),
-                   (double)dev->bound_radius, front_ok ? "PASS" : "BLOCKED");
+            printf("CONTROL AIM %u: name %u body %.2f of reach %.2f, aim z %.2f, eye %.2f over the centre %.2f out (aim z %.2f hits it), miss %.2f (radius %.2f), front test %s\n", i, (unsigned)c->id,
+                   (double)shz_sqrtf(body2), (double)reach, (double)aim_fwd[2], (double)oz, (double)flat, (double)(-oz * shz_inv_sqrtf(oz * oz + flat * flat + 1e-6f)),
+                   (double)shz_sqrtf(cx * cx + cy * cy + cz * cz), (double)dev->bound_radius, front_ok ? "PASS" : "BLOCKED");
         }
+        if (!(body2 < reach * reach)) continue;   /* CONTROL NEAR: in reach only, as before */
         if ((near_bits[front_ok ? 0 : 1] >> i & 1u) || near_rows >= 48u) continue;
         near_bits[front_ok ? 0 : 1] |= 1u << i; near_rows++;
         printf("CONTROL NEAR %u: name %u at (%.1f %.1f %.1f) front-only %d marker %d, front dot %.2f -> front test %s, aim line misses the centre by %.2f (radius %.2f), can change %d, aim (%.2f %.2f %.2f)\n", i,
@@ -36472,7 +36485,11 @@ resident_fallback:
         const uint32_t aica_first = sfx_resident_bytes();
         if (campaign_mode && !firefight_mode) {   /* AICA tiers 3b and 4 (her ruling 2026-10-31: ambience before variety, variety before chatter): the material responses' other permutations, then the
                                                    * units' chatter blocks (aivox.py v_<x>_c: idle, sighted, friend died), both under the same lazy headroom; what does not fit is left out (sfx_play plays resident permutations) */
-            for (unsigned i = 0; i < aica_variety_n; i++) preload_sound(aica_variety[i]);
+            const uint32_t vcap = variety_cap_bytes();
+            for (unsigned i = 0; i < aica_variety_n && (!vcap || sfx_resident_bytes() - aica_first < vcap); i++) {
+                if (vcap) preload_sound_n(aica_variety[i], VARIETY_CAP_PERMS);
+                else preload_sound(aica_variety[i]);
+            }
         }
         const uint32_t aica_var = sfx_resident_bytes();
         if (!details_first) ambient_preload_details();
