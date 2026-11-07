@@ -1543,6 +1543,12 @@ static struct {
 } ff_term;
 static fft_t ff_term_menu;
 static int firefight_ui_cover(void);   /* #81: below, with the overlay */
+#if DCE_MULTIPLAYER
+static int mp_report_up(void);   /* below, with the report */
+#define MP_UI_COVER() mp_report_up()   /* #91 (Gouache): the carnage report / scoreboard is the top layer: no HUD text or bars under it, its title stays */
+#else
+#define MP_UI_COVER() 0
+#endif
 /* O9 SHOOTING RANGE (level_outpost_range): a run with no waves, no score and no record; the side's own units stand (or pace) as targets */
 static struct {
     uint8_t on, started;
@@ -23243,7 +23249,7 @@ static void draw_weapon_effects(void) {
     hud_frame_t f;
     memset(&f, 0, sizeof(f));
     f.visible = (!campaign_mode || !gameplay.player.dead) && !(campaign_mode && scam.on && scam.have);   /* hud.c:1502-1519 / first_person_weapons.c:675: only a scripted camera (camera_control true) hides the weapon and the HUD pieces; cinematic_start alone hides nothing, the scripts' show_hud false does (hud_hide) */
-    f.hide = (uint8_t)(hud_hide | (firefight_ui_cover() ? HUD_PIECE_ALL : 0)); f.blink = hud_blink; f.controls = hud_controls;   /* #81: a FIREFIGHT menu is the top layer */
+    f.hide = (uint8_t)(hud_hide | (firefight_ui_cover() || MP_UI_COVER() ? HUD_PIECE_ALL : 0)); f.blink = hud_blink; f.controls = hud_controls;   /* #81: a FIREFIGHT menu is the top layer */
     f.keyboard_mouse = pause_menu && pause_menu->controls.scheme == SCHEME_KEY_MOUSE;
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
     f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD; a skull in hand: no ammo (the ball's hud interface is null); 9c_hog_passenger_fire: a seat that can use the weapon shows it and its reticle */
@@ -26109,7 +26115,7 @@ static void render_world(void) {
     PROFILE_JOB(FP_SHADOW, draw_shadow_volumes());   /* the opaque modifier list: the shadow volumes the opaque model pass queued (shadow_volume.h) */
     pvr_list_begin(PVR_LIST_TR_POLY);
     screen_fx_video_draw(cinema_mode ? cinematic_frame() : NULL);   /* F-X1-VIDEO: the footage look first in the list (a full bin drops the late polygons); NULL outside a cutscene counts the idle frames that give the VRAM back */
-    hud_game_cover(!pause_active && firefight_ui_cover());   /* #81: no HUD messages under the terminal / START overlay */
+    hud_game_cover(!pause_active && (firefight_ui_cover() || MP_UI_COVER()));   /* #81: no HUD messages under the terminal / START overlay; #91: nor under the MP report */
     if(!pause_active && walk_mode && !cinema_mode) hud_game_messages_first();   /* MSGFIRST (hud_game.h): the HUD messages go in before the world's translucent polygons, the last to be lost on a full TA buffer */
 #if DCE_MULTIPLAYER
     if(!pause_active) mp_carnage_first();   /* F15.e: the match's report and scoreboard likewise (a late list lost their rows) */
