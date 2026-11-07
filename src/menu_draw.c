@@ -2001,7 +2001,7 @@ static void page_mp_opt(page_t *p, const menu_t *m) {
         if (sub == i) {
             const mpo_def_t *d = MPO_IS_DC(ids[i]) ? NULL : mpo_def(ids[i]);
             note = dc_note ? dc_note : d ? d->note : NULL;
-            if (d && !d->live) status = "Not part of the match yet.";
+            if (d && !d->live) status = "Not part of the match.";
             adjust = !(flags & LIST_DIM);
         }
     }
