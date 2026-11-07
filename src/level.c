@@ -35418,8 +35418,9 @@ static void debug_teleport_face_control(void) {
 #if START_POINT_TOOLS
 /* TELEPORT TO CLUSTER, the control picks (Lead 11-07, b5: Parity's keyboard driver cannot steer 70+ wu to the a30_a bridge control or the c10 lift_b one): past the clusters
  * (and the vehicles) come this BSP's bound device controls in table order; A stands the player DEBUG_CONTROL_STAND_WU in front of the pick (its "front" marker, else the
- * machine's forward), on the first floor under that spot (start_floor_column), else at the control's own height, facing it, pitch level. Dev images only. */
+ * machine's forward), on the first floor under that spot (start_floor_column), else another floor near it (debug_teleport_control), facing it, pitch level. Dev images only. */
 #define DEBUG_CONTROL_STAND_WU 1.2f
+#define DEBUG_CONTROL_NEAR_WU 6.0f   /* the farthest cluster floor a control pick stands on (Lead 11-07) */
 int menu_debug_control_first = -1, menu_debug_control_count;   /* menu_draw.c names the picks CONTROL k OF n */
 static int debug_control_pick(int k) {   /* the k-th bound control of this BSP, -1 past the last */
     for (uint32_t i = 0; i < device_controls.count; i++)
@@ -35432,15 +35433,34 @@ static void debug_teleport_control(int i) {
     float fx = f[0], fy = f[1], fl = sqrtf(fx * fx + fy * fy);
     if (fl < 1.0e-3f) { fx = cam[0] - c[0]; fy = cam[1] - c[1]; fl = sqrtf(fx * fx + fy * fy); }   /* a front straight up or down: the side the player is on */
     if (fl < 1.0e-3f) { fx = 1.0f; fy = 0.0f; fl = 1.0f; }
-    const float sx = c[0] + DEBUG_CONTROL_STAND_WU * fx / fl, sy = c[1] + DEBUG_CONTROL_STAND_WU * fy / fl;
-    float z = c[2];
-    const int floor = coll_loaded() && start_floor_column(sx, sy, c[2] + 1.0f, c[2] - 3.0f, &z);
+    fx /= fl; fy /= fl;
+    /* b5: a30_a's front is the open bridge gap, c10 lift_b_cont_a's the open shaft: the player stood in the air and fell to his death. Never in the air now: the front,
+     * behind, either side (the first with a floor), the floor under the control, the nearest cluster floor within DEBUG_CONTROL_NEAR_WU; none: not moved */
+    const float side[5][2] = { { fx, fy }, { -fx, -fy }, { -fy, fx }, { fy, -fx }, { 0.0f, 0.0f } };
+    float sx = 0.0f, sy = 0.0f, z = 0.0f;
+    const char *how = NULL;
+    for (int k = 0; k < 5 && !how && coll_loaded(); k++) {
+        const float r = k < 4 ? DEBUG_CONTROL_STAND_WU : 0.0f, tx = c[0] + r * side[k][0], ty = c[1] + r * side[k][1];
+        if (start_floor_column(tx, ty, c[2] + 1.0f, c[2] - 3.0f, &z)) { sx = tx; sy = ty; how = k == 0 ? "floor" : k < 4 ? "floor, other side" : "floor under it"; }
+    }
+    if (!how && coll_loaded()) {
+        float to[3];
+        if (start_floor_pick(c, (const float (*)[3])cluster_lo, (const float (*)[3])cluster_hi, (int)counts[1], to) >= 0 &&
+            (to[0] - c[0]) * (to[0] - c[0]) + (to[1] - c[1]) * (to[1] - c[1]) + (to[2] - c[2]) * (to[2] - c[2]) <= DEBUG_CONTROL_NEAR_WU * DEBUG_CONTROL_NEAR_WU) {
+            sx = to[0]; sy = to[1]; z = to[2]; how = "cluster floor";
+        }
+    }
+    if (!how) {
+        printf("DEBUG TELEPORT: control %d (name %u) at %.1f %.1f %.1f: no floor within %.0f wu, not moved\n", i, (unsigned)dc->id, (double)c[0], (double)c[1], (double)c[2],
+               (double)DEBUG_CONTROL_NEAR_WU);
+        return;
+    }
     if (player_vehicle >= 0) vehicle_player_leave();
     cam[0] = sx; cam[1] = sy; cam[2] = z + 0.1f + COLL_RADIUS + coll_eye_offset(player_head);
     yaw = atan2f(c[1] - sy, c[0] - sx); pitch = 0.0f;
     player_fall = 0; player_grounded = 0; walk_vel[0] = walk_vel[1] = 0.0f;
     printf("DEBUG TELEPORT: control %d (name %u) at %.1f %.1f %.1f, stand %.1f %.1f %.1f (%s)\n", i, (unsigned)dc->id, (double)c[0], (double)c[1], (double)c[2],
-           (double)sx, (double)sy, (double)z, floor ? "floor" : "no floor: control height");
+           (double)sx, (double)sy, (double)z, how);
 }
 #endif
 
