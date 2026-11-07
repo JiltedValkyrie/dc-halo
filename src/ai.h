@@ -194,6 +194,11 @@ void ai_set_vehicle_danger(ai_vehicle_danger_fn fn);
  * instead of body_trace (same user) when set, and body_trace stays the gate "a body trace is supplied". NULL (the default): body_trace. */
 typedef float (*ai_body_trace_actor_fn)(void *user, const gameplay_actor_t *a, const float from[3], const float to[3]);
 void ai_set_body_trace_actor(ai_body_trace_actor_fn fn);
+/* F-HITCH-PROBES: the corner skip's body probes a tick (0: no budget; default 4, ai.c SKIP_BUDGET), the skips deferred so far, and which steering question the probe in flight answers. */
+void ai_set_skip_budget(int per_tick);
+uint32_t ai_skip_deferred(void);
+enum { AI_PROBE_OTHER, AI_PROBE_SKIP, AI_PROBE_DETOUR, AI_PROBE_REACH, AI_PROBE_CALLERS };
+extern int ai_probe_caller;
 #define AI_PATH_LIFT 0.40f     /* the height over the feet at which ai.c hands the body walk its two points (they are at one height; the callee drops them to the feet) */
 /* FIREFIGHT / OUTPOST: the campaign chase steering for a unit the level drives (ai.c steer_follow): 1 while a->goal is a waypoint or a detour, 0 on the last leg. */
 int ai_chase_steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]);

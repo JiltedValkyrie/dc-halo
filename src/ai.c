@@ -401,6 +401,7 @@ typedef struct {
     uint8_t strikes;        /* stuck detections in a row without a real move in between */
     uint8_t window;         /* ticks since the progress reference was taken */
     uint8_t detour_ticks;   /* > 0: the unit heads for `detour` first */
+    uint8_t skip_wait;      /* F-HITCH-PROBES: ticks its corner skip waited for the tick's probe budget */
     float ref[3];           /* where the unit stood when the window began */
     float seen[3];          /* where it stood at the previous call: a jump of TELEPORT_DIST is a teleport, a checkpoint or a landing, not walking */
     float detour[3];
@@ -441,6 +442,17 @@ static void nav_plan(const ai_world_t *w, nav_cache_t *nc, const gameplay_actor_
 
 static ai_body_trace_actor_fn body_trace_actor_fn;
 void ai_set_body_trace_actor(ai_body_trace_actor_fn fn) { body_trace_actor_fn = fn; }
+/* F-HITCH-PROBES (Lead ruling 2026-11-06, docs/EXECUTIVEACTIONS.md; DEPARTURE, hardware limit): the corner skip's body probes are budgeted per tick. OpenCE smooths a path once,
+ * when it is built (path.c:949), with no body sweep: the skip is the port's construct and a crowd that reaches new waypoints in one tick (d40a: 14 hitches, 70 % in amove_probe)
+ * ran up to 2 x 24 mover chunks each. Past SKIP_BUDGET probes a tick the unit keeps its leg (it walks to the waypoint it has, unsmoothed) and asks again the next tick; after
+ * SKIP_MAX_WAIT ticks it probes whatever the budget, so no unit starves. The stuck detour and the reachability penalty are never budgeted. ai_set_skip_budget(0): no budget. */
+#define SKIP_BUDGET 4
+#define SKIP_MAX_WAIT 4
+static int skip_budget_per_tick = SKIP_BUDGET, skip_budget_left = SKIP_BUDGET;
+static uint32_t skip_deferred_count;
+void ai_set_skip_budget(int per_tick) { skip_budget_per_tick = per_tick > 0 ? per_tick : 0; }
+uint32_t ai_skip_deferred(void) { return skip_deferred_count; }
+int ai_probe_caller;   /* AI_PROBE_*: which steering question the body probe answers (the HITCHM row) */
 static float body_reach(const ai_world_t *w, const gameplay_actor_t *a, const float from[3], const float to[3]) {   /* 0..1: how far the body gets */
     float f[3] = { from[0], from[1], a->pos[2] + AI_PATH_LIFT }, t[3] = { to[0], to[1], a->pos[2] + AI_PATH_LIFT };
     PERF_ADD(trace_steer);
@@ -516,11 +528,19 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
      * reached within 0.15 wu, or 0.25 wu across the next step while movement is thwarted). So the body sweep runs once per waypoint (a new plan
      * or a reached waypoint), never again while the unit walks the same leg; SKIP_PERIOD no longer re-tests. */
     if (w && w->body_trace && nc->index < nc->count && nc->phase == 0) {
-        nc->phase = 1;
-        for (int guard = 0; guard < 2 && nc->index < nc->count; guard++) {
-            const float *next = (unsigned)nc->index + 1u < nc->count ? nc->pts[nc->index + 1] : dest;
-            if (!body_walk(w, a, a->pos, next)) break;
-            nc->index++;
+        if (!skip_budget_per_tick || skip_budget_left > 0 || nc->skip_wait >= SKIP_MAX_WAIT) {
+            nc->phase = 1; nc->skip_wait = 0;
+            ai_probe_caller = AI_PROBE_SKIP;
+            for (int guard = 0; guard < 2 && nc->index < nc->count; guard++) {
+                const float *next = (unsigned)nc->index + 1u < nc->count ? nc->pts[nc->index + 1] : dest;
+                if (skip_budget_left > 0) skip_budget_left--;
+                if (!body_walk(w, a, a->pos, next)) break;
+                nc->index++;
+            }
+            ai_probe_caller = AI_PROBE_OTHER;
+        } else {   /* F-HITCH-PROBES: the tick's budget is spent: the leg it has, the skip next tick */
+            if (nc->skip_wait < 255) nc->skip_wait++;
+            skip_deferred_count++;
         }
     }
     const float *target = nc->index < nc->count ? nc->pts[nc->index] : dest;
@@ -533,7 +553,10 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
             if (nc->strikes < GIVE_UP_STRIKES) {
                 nav_plan(w, nc, a, dest);
                 float detour[3];
-                if (w && w->body_trace && pick_detour(w, a, target, dest, DETOUR_LENGTH * (float)nc->strikes, detour)) {
+                ai_probe_caller = AI_PROBE_DETOUR;
+                const int got_detour = w && w->body_trace && pick_detour(w, a, target, dest, DETOUR_LENGTH * (float)nc->strikes, detour);
+                ai_probe_caller = AI_PROBE_OTHER;
+                if (got_detour) {
                     memcpy(nc->detour, detour, sizeof(detour));
                     nc->detour_ticks = DETOUR_TICKS;
                     memcpy(a->goal, detour, sizeof(a->goal));
@@ -721,7 +744,10 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
     const float reach = escape + DANGER_CLEAR_MARGIN, walk = shz_sqrtf(reach * reach - ez * ez) - hlen;   /* the horizontal step that ends outside the escape radius */
     for (int side = 0; side < 2; side++, ex = -ex, ey = -ey) {   /* the side away from the line first, then the other (:4577 escape_direction NONE: no safe side, stay) */
         float to[3] = { a->pos[0] + ex * walk, a->pos[1] + ey * walk, a->pos[2] };
-        if (w->body_trace && body_reach(w, a, a->pos, to) < 0.999f) continue;
+        ai_probe_caller = AI_PROBE_REACH;
+        const float reach_to = w->body_trace ? body_reach(w, a, a->pos, to) : 1.0f;
+        ai_probe_caller = AI_PROBE_OTHER;
+        if (reach_to < 0.999f) continue;
         memcpy(a->goal, to, sizeof(a->goal));
         a->goal_valid = 1;
         a->ai_flags |= GP_AI_DANGER;   /* the walk outranks a crouching unit's halt (gameplay.c move_actor) */
@@ -1904,6 +1930,7 @@ static void platoon_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c,
 
 void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, const ai_world_t *w) {
     s->tick++;
+    skip_budget_left = skip_budget_per_tick;   /* F-HITCH-PROBES: the tick's corner-skip probes */
     if (!d->storage) return;
     if (s->inactive) {
         /* ai.c:1946-1969 ai_update with ai_active FALSE: no conversations, encounters or actors update; actors_freeze (once) zeroes every actor's control data, so nothing moves,

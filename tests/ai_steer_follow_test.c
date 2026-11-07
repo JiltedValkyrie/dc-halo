@@ -89,7 +89,7 @@ static ai_data_t synthetic(void) {
 
 typedef struct {
     unsigned longest_detour, detour_ticks, hold_ticks, hold_events, plans;
-    float lateral, closest, final_x, final_dist;
+    float lateral, closest, final_x, final_dist, worst_final;   /* worst_final: the farthest any form ends from the player */
 } result_t;
 
 /* `forms` weaponless Flood combat forms start in a row at x 2.5 (y spread), the player moves by `player(t, out)`; the unit's target is refreshed every tick, as sense() does for a moving player. */
@@ -144,6 +144,10 @@ static result_t run(unsigned forms, int with_nav, int with_wall, player_fn playe
     r.plans = ai_nav_path_calls - plans0;
     r.final_x = game.actors[0].pos[0];
     r.final_dist = sqrtf((game.actors[0].pos[0] - P[0]) * (game.actors[0].pos[0] - P[0]) + (game.actors[0].pos[1] - P[1]) * (game.actors[0].pos[1] - P[1]));
+    for (unsigned i = 0; i < forms; i++) {
+        const float *q = game.actors[i].pos, dd = sqrtf((q[0] - P[0]) * (q[0] - P[0]) + (q[1] - P[1]) * (q[1] - P[1]));
+        if (dd > r.worst_final) r.worst_final = dd;
+    }
     return r;
 }
 
@@ -182,6 +186,22 @@ int main(void) {
     if (verbose) printf("running player, %u forms, 900 ticks: %u plans (%.1f per form), closest %.2f\n", forms, cost.plans, (double)cost.plans / (double)forms, cost.closest);
     CHECK(cost.plans <= forms * 20, "plans: %u for %u forms over 900 ticks (one per start, one per change of the player's cluster); a plan every step was %u", cost.plans, forms, forms * 900);
     CHECK(cost.plans >= forms, "every form planned at least once (%u)", cost.plans);
+
+    /* 3. F-HITCH-PROBES: the corner skip's probe budget (4 a tick). A crowd that plans in the same tick goes over it: the rest keep their leg a tick or a few (never more
+     *    than SKIP_MAX_WAIT before they probe anyway) and every form still ends where it ends without a budget. */
+    ai_set_skip_budget(0);
+    const uint32_t d0 = ai_skip_deferred();
+    result_t free_run = run(MAX_FORMS, 1, 0, behind_wall_still, 600);
+    const uint32_t d_free = ai_skip_deferred() - d0;
+    ai_set_skip_budget(4);
+    const uint32_t d1 = ai_skip_deferred();
+    result_t budget_run = run(MAX_FORMS, 1, 0, behind_wall_still, 600);
+    const uint32_t d_budget = ai_skip_deferred() - d1;
+    if (verbose) printf("crowd of %u, 600 ticks: deferred %u (no budget %u), worst end %.2f wu (no budget %.2f), closest %.2f / %.2f, plans %u / %u\n", MAX_FORMS, (unsigned)d_budget,
+                        (unsigned)d_free, budget_run.worst_final, free_run.worst_final, budget_run.closest, free_run.closest, budget_run.plans, free_run.plans);
+    CHECK(d_free == 0, "no budget: nothing deferred (%u)", (unsigned)d_free);
+    CHECK(d_budget > 0, "the crowd went over 4 a tick: some skips deferred (%u)", (unsigned)d_budget);
+    CHECK(fabsf(budget_run.worst_final - free_run.worst_final) < 0.5f, "every form ends where it ends without a budget (worst %.2f vs %.2f wu)", budget_run.worst_final, free_run.worst_final);
 
     printf("ai_steer_follow_test %s\n", failures ? "FAILED" : "ok");
     return failures != 0;
