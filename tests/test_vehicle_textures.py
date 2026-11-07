@@ -125,6 +125,17 @@ class BakeTests(unittest.TestCase):
         self.assertEqual(cbm.estimate_bytes(16), len(cbm.raw_encode([cbm.pack_pixels(np.asarray(l), cbm.FMT_565) for l in
                                                                       cbm.mip_chain(solid((1, 2, 3), size=16), 16)])))
 
+    def test_a30_pod_pair_is_net_zero_vram(self):
+        """F-A30-POD-TEX: lifepod_crashed 128 -> 256 (+16,384 B) is paid for by lifepod_burn 256 -> 128 (-16,384 B)."""
+        crashed = "scenery\\vehicles\\lifepod_crashed\\bitmaps\\lifepod_crashed"
+        burn = "vehicles\\lifepod_entry\\bitmaps\\lifepod_burn"
+        self.assertIn(crashed, cbm.HIRES_BITMAPS)
+        self.assertEqual(cbm.VEHICLE_SIDE_CAP, {burn: 128})
+        grow = cbm.estimate_bytes(256) - cbm.estimate_bytes(128)
+        self.assertEqual(grow, 16384)
+        self.assertEqual(cbm.estimate_bytes(256), 23894)
+        self.assertEqual(cbm.estimate_bytes(128), 7510)
+
     def test_budgets_are_far_under_the_per_bsp_vram_limit(self):
         self.assertLess(sum(cbm.VEHICLE_TEXTURE_BUDGET.values()), 768 * 1024)   # export_vehicles.py LIMIT_VRAM_PER_BSP is 1 MB; the lazy reserve is 768 KB
         self.assertLessEqual(cbm.VEHICLE_TEXTURE_BUDGET["vehicles\\warthog\\warthog"], 256 * 1024)   # the one placed vehicle: 512 px hull
