@@ -205,5 +205,45 @@ class ZanzibarObjectCollision(unittest.TestCase):
         self.assertEqual(cf.Dcm(dcm).nl, rep["leaves"])
 
 
+class CollisionBox(unittest.TestCase):   # #75: a render-bounds box for cover that has no collision in the source data
+    def test_box_is_a_closed_solid(self):
+        t = hc.box_tables(np.array([0.0, 0.0, 0.0]), np.array([2.0, 1.0, 0.5]))
+        cf.Bsp(hc.pack(t), 0).check()
+        self.assertTrue(hc.solid(t, (1.0, 0.5, 0.25)))
+        for p in ((2.1, 0.5, 0.25), (-0.1, 0.5, 0.25), (1.0, 1.1, 0.25), (1.0, -0.1, 0.25), (1.0, 0.5, 0.6), (1.0, 0.5, -0.1)):
+            self.assertFalse(hc.solid(t, p), p)
+        for s in range(6):   # every face loop closes on 4 corners, all on its own plane
+            first, e, ring = t["surf"][s][1], t["surf"][s][1], []
+            while True:
+                st, en, fw, rv, left, _r = t["edge"][e]
+                ring.append(st if left == s else en)
+                e = fw if left == s else rv
+                if e == first or len(ring) > 8:
+                    break
+            self.assertEqual(len(ring), 4)
+            a, b, c, d = t["pl"][s]
+            for v in ring:
+                self.assertAlmostEqual(a * t["vert"][v][0] + b * t["vert"][v][1] + c * t["vert"][v][2], d)
+
+    def test_only_cyclotron_slabs_are_listed(self):
+        self.assertEqual(hc.COLLISION_BOXES, {"scenarios\\multi\\cyclotron\\cyclotron": (16, 41)})
+
+
+@unittest.skipUnless(h2bsp.h2map.find_map("cyclotron.map"), "no cyclotron.map")
+class CyclotronSlabs(unittest.TestCase):   # #75 her report: the broken concrete cover on Ivory Tower is solid
+    def test_slabs_are_solid_and_cost_is_measured(self):
+        b = h2bsp.Bsp(h2bsp.open_map("cyclotron.map"), 0)
+        boxes = hc.collision_boxes(b)
+        self.assertEqual(len(boxes), 11)
+        merged, stats = hc.merged_tables(b)
+        for inst in b.instances:
+            if inst["definition"] in (16, 41):
+                v = np.asarray(b.defs[inst["definition"]]["positions"], float).reshape(-1, 3)
+                centre = ((v.min(0) + v.max(0)) / 2) @ inst["R"] * inst["scale"] + inst["position"]
+                self.assertTrue(hc.solid(merged, centre), inst["position"])
+        dcc, dcm, _rep = c2.collision_files(b)
+        self.assertEqual((len(dcc), len(dcm)), (323412, 214900))   # +10,372 / +4,844 B on 313,040 / 210,056
+
+
 if __name__ == "__main__":
     unittest.main()
