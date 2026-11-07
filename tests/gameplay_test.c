@@ -2501,7 +2501,7 @@ static void melee_ai(void) {
     int r = spawn_melee(83, GP_ELITE, B30_ELITE_RIFLE, near_at, 3.14159f);
     CHECK(r >= 0 && game.actors[r].vlink == GP_VLINK_LINKED, "rifle elite linked");
     fixture_t m = {0}; gameplay_world_t mw = world(&m);
-    ticks(120, &mw);
+    for (int t = 0; t < 120 && !m.melees; t++) ticks(1, &mw);   /* F-AI-SPEED: from the strike on (the delay runs from it, actions.c:2327) */
     CHECK(m.melees >= 1, "a rifle elite 1.5 wu away strikes (%d)", m.melees);
     int first = m.melees;
     ticks(60, &mw);
@@ -3356,7 +3356,7 @@ static void flood_c40(void) {
     for (int t = 0; t < 300 && !bite; t++) { ticks(1, &nw); if (n.melees && game.actors[inf].melee_state == GP_MELEE_NONE) bite = flood_loss(); }
     CHECK(n.melees == 1 && bite >= 2.0f && bite <= 4.0f, "the infection form bites for 3 (%d, %f)", n.melees, bite);
     int first = n.melees;
-    ticks(60, &nw);
+    ticks(40, &nw);   /* F-AI-SPEED: the swing (40 ticks) + 40 < 90 ticks of delay from the strike; at the form's clip speed it is back in reach before 100 */
     CHECK(n.melees == first, "and waits out its melee delay (%d vs %d)", n.melees, first);
     gameplay_init(&game, 1, 56);
     inf = spawn_tag(1, GP_INFECTION, GP_FLOOD, C40_INFECTION, (const float[3]){ 12, 0, 0 }, 3.14159f);
@@ -4084,7 +4084,7 @@ static void hunter_berserk(void) {
     j = spawn_hunter(idx, 951, at);
     a = &game.actors[j];
     int calm = 0;
-    for (int t = 0; t < 30; t++) { ticks(1, &w); calm |= a->melee_state != GP_MELEE_NONE; }
+    for (int t = 0; t < 30; t++) { memcpy(a->pos, at, sizeof(a->pos)); ticks(1, &w); calm |= a->melee_state != GP_MELEE_NONE; }   /* F-AI-SPEED: held at 6 wu (2.32 wu/s walks it inside 4 wu) */
     CHECK(!calm && !gameplay_actor_berserk(a), "6 wu off, calm: no melee (melee range 4 wu)");
     /* the abort: a berserk charge whose target is past the berserk melee abort range (10 wu) ends */
     a->ping_flags |= GP_UNIT_BERSERK;
@@ -4112,6 +4112,7 @@ static void hunter_berserk(void) {
             pr->active = 1; pr->flags = GP_PF_ATTACHED | GP_PF_WILL_SUPER; pr->attached = (int16_t)j; pr->action = GP_PA_NONE;
             pr->target = pr->ignore = pr->owner = GP_TARGET_NONE; pr->def = 0; pr->timer = 0.0f;
             memcpy(pr->pos, a->pos, sizeof(pr->pos));
+            memcpy(a->pos, close_at, sizeof(a->pos));   /* F-AI-SPEED: held at 1.5 / 3 wu (the hunter's clip speed closes 3 wu in 30 ticks) */
             ticks(1, &w);
             went = gameplay_actor_berserk(a);
             if (went) break;

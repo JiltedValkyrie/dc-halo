@@ -167,7 +167,9 @@ int main(void) {
     CHECK(moving.longest_detour >= 10, "a moving player: the detour still lasts (longest %u ticks; it was 1 tick, reset by every new key)", moving.longest_detour);
     CHECK(moving.lateral > 0.5f, "and the form gets away from the wall face (%.2f wu aside)", moving.lateral);
     CHECK(moving.detour_ticks * 3 >= still.detour_ticks && moving.detour_ticks > 20, "about as much detouring as with a still player (%u vs %u ticks)", moving.detour_ticks, still.detour_ticks);
-    CHECK(moving.hold_ticks > 0 && still.hold_ticks > 0, "stuck three times in a row it gives up (GP_AI_HOLD) with either (%u, %u ticks)", moving.hold_ticks, still.hold_ticks);
+    /* F-AI-SPEED: at the combat form's clip speed (1.86 wu/s, was 0.85) the detour reaches round the wall end before the third stuck count: it gets there, or gives up */
+    CHECK((moving.hold_ticks > 0 || moving.closest < 1.0f) && (still.hold_ticks > 0 || still.closest < 1.0f),
+          "stuck three times in a row it gives up (GP_AI_HOLD), unless the detour got it round (hold %u, %u ticks; closest %.2f, %.2f)", moving.hold_ticks, still.hold_ticks, moving.closest, still.closest);
 
     /* a form that gave up behind the wall goes on when the player has moved far (the 5 wu step: past the wall's end) */
     result_t away = run(1, 0, 1, behind_then_away, 900);

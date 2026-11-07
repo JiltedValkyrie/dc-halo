@@ -997,7 +997,7 @@ int main(int argc, char **argv) {
             float before = a->pos[0];
             if (i == 6) a->state = GP_ATTACK;                  /* what actor_shoot does */
             gameplay_update(&game, GP_STEP, far_feet, &stub_world);
-            every_tick &= a->pos[0] > before + 0.03f && a->pos[0] < before + 0.0345f;
+            every_tick &= a->pos[0] > before + 0.07f && a->pos[0] < before + 0.0745f;   /* F-AI-SPEED: a marine's stand move-front clip, 2.175 wu/s = 0.0725 wu a tick (was the flat 1.0) */
             CHECK(a->moving > 0 && a->state == GP_MOVE);
         }
         CHECK(every_tick);

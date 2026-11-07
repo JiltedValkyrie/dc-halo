@@ -28,9 +28,14 @@ class SkillsWiring(unittest.TestCase):
         self.assertEqual(level.count("firefight_bot_apply_skill(i);"), 3)   # the run's start, a revive, a ghost retry
         apply = level[level.index("static void firefight_bot_apply_skill(unsigned i) {"):]
         apply = apply[:apply.index("\n}\n")]
-        for needle in ("gameplay_set_speed_scale(s, k->speed);", "gameplay_set_aim_scale(s, k->aim_error, k->turret_error);", "a->max_body *= k->health;"):
+        for needle in ("gameplay_set_speed_scale(s, k->speed / gameplay_walk_speed(a->kind));", "gameplay_set_aim_scale(s, k->aim_error, k->turret_error);", "a->max_body *= k->health;"):
             self.assertIn(needle, apply)
-        revive = level[level.index("static void firefight_bot_revive(unsigned i) {"):]
+        # F-AI-SPEED (Parity BACK 11-07): a bot with no skill (plain FIREFIGHT) gets the 1.0 wu/s base before the early return, not its kind's clip speed
+        base = "if (!k->skill) { gameplay_set_speed_scale(s, 1.0f / gameplay_walk_speed(a->kind)); return; }"
+        self.assertIn(base, apply)
+        self.assertNotIn("if (!k->skill) return;", apply)
+        self.assertLess(apply.index("gameplay_actor_t *a = &gameplay.actors[s];"), apply.index(base))
+        revive =level[level.index("static void firefight_bot_revive(unsigned i) {"):]
         revive = revive[:revive.index("\n}\n")]
         self.assertLess(revive.index("firefight_bot_apply_skill(i);"), revive.index("a->health = a->max_body * FFV_HEALTH;"))   # the revive's health is a fraction of the scaled maximum
         self.assertIn("ffs_refill_step(&ff_refill[i], &ff_allies.skill[i], dt, to_player, ffa_nearest_enemy(&gameplay, b->pos))", level)

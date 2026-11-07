@@ -62,7 +62,9 @@ class AiWalkGuards:
     or the mover refused to load). Both must keep every guard; the numbers that differ are class attributes with the measured values in their comments."""
     MOVER = "bip"
     HELD_MIN = {"fight": 100, "fightgrunt": 100, "fighthold": 100}   # shot_<phase>_held_n, see test_held_units_face_the_target_they_shoot
-    WALKS_THWARTED_MAX, FIGHT_THWARTED_MAX, FIGHTGRUNT_THWARTED_MAX = 12.0, 14.0, 8.0   # WP7 limits (thwarted moves per 100 moves); bip measured 10.4 / 7.2 / 6.6
+    # thwarted moves per 100 wu walked (F-AI-SPEED 2026-11-07: per move the rate scales with the walk speed, a 2.2x faster move is 2.2x likelier to meet a wall; per wu it is
+    # the same wall). Limits = the old 1.0 wu/s speeds' bip measurement plus ~10%: 114.9 / 92.8 / 96.0; the OpenCE speeds measure 84.6 / 80.2 / 81.6
+    WALKS_THWARTED_MAX, FIGHT_THWARTED_MAX, FIGHTGRUNT_THWARTED_MAX = 125.0, 105.0, 105.0
     WALKS_ARRIVED_MIN = 50          # single-cluster walks that arrive, of 60
     FIGHT_ARRIVED_MIN = 50          # shooting marine legs that arrive, of 61
     WALK_ARRIVED_MIN = 0            # all walk legs that arrive, of 77 (no WP7 guard: the old mover made 68)
@@ -106,10 +108,10 @@ class AiWalkGuards:
     def test_wall_rubbing_does_not_get_worse(self):
         # single-cluster legs between positions with a wall between them cannot be walked (no pathfinding surface); the unit must at least stop
         # pushing at the wall: thwarted moves (a move that made under half its step) per 100 moves, baseline 29.9 walking in one cluster,
-        # 44.0 shooting marine, 36.2 shooting grunt (the baseline's moves are 4 ticks long, so the real drop is 4 times these)
-        self.assertLess(self.m["walks_thwarted_per_100_moves"], self.WALKS_THWARTED_MAX)
-        self.assertLess(self.m["fight_thwarted_per_100_moves"], self.FIGHT_THWARTED_MAX)
-        self.assertLess(self.m["fightgrunt_thwarted_per_100_moves"], self.FIGHTGRUNT_THWARTED_MAX)
+        # 44.0 shooting marine, 36.2 shooting grunt (the baseline's moves are 4 ticks long, so the real drop is 4 times these). Guarded per 100 wu since F-AI-SPEED (class limits)
+        self.assertLess(self.m["walks_thwarted_per_100_wu"], self.WALKS_THWARTED_MAX)
+        self.assertLess(self.m["fight_thwarted_per_100_wu"], self.FIGHT_THWARTED_MAX)
+        self.assertLess(self.m["fightgrunt_thwarted_per_100_wu"], self.FIGHTGRUNT_THWARTED_MAX)
         self.assertGreaterEqual(self.m["walks_arrived"], self.WALKS_ARRIVED_MIN)
         self.assertGreaterEqual(self.m["fight_arrived"], self.FIGHT_ARRIVED_MIN)
         self.assertGreaterEqual(self.m["walk_arrived"], self.WALK_ARRIVED_MIN)
@@ -160,9 +162,10 @@ class AiWalkOldMover(AiWalkGuards, unittest.TestCase):
     removal analysis measured walks 15.1 / fight 14.9 thwarted moves per 100 (was 10.x / 9.x with the redo; the WP7 limits 12 / 14). The limits are the measured values plus a margin,
     not the WP7 ones: the game runs on OpenCE's mover wherever the .dcm loads (every shipped BSP) and these numbers are only the floor of the degraded case."""
     MOVER = "old"
-    WALKS_THWARTED_MAX = 17.0
-    FIGHT_THWARTED_MAX = 17.0
-    FIGHTGRUNT_THWARTED_MAX = 9.0
+    # per 100 wu (F-AI-SPEED): the old speeds measured 537 / 524 / 343 (15.0 / 14.8 / 7.8 per 100 moves under the old 17 / 17 / 9), the same ~13% margin; OpenCE speeds 477 / 505 / 272
+    WALKS_THWARTED_MAX = 600.0
+    FIGHT_THWARTED_MAX = 590.0
+    FIGHTGRUNT_THWARTED_MAX = 385.0
 
     def test_harness_ran_the_old_mover(self):
         self.assertEqual(self.m["mover_bip"], 0)
@@ -185,7 +188,7 @@ class AiWalkBipMover(AiWalkGuards, unittest.TestCase):
 
     def test_the_harness_really_ran_the_new_mover(self):
         self.assertEqual(self.m["mover_bip"], 1)
-        self.assertGreater(self.m["step_calls"], 20000)          # the actor steps went through amove_step
+        self.assertGreater(self.m["step_calls"], 10000)          # the actor steps went through amove_step (16474 at the OpenCE speeds: the legs arrive in half the ticks; 36503 at 1.0 wu/s)
         self.assertGreater(self.m["probe_calls"], 100)           # and the steering probes through amove_probe
         # a reset is a body that appears or was moved by somebody else: one per leg (every leg spawns its actor), never one per tick
         self.assertLess(self.m["mover_resets"], 0.05 * self.m["step_calls"])
@@ -242,17 +245,20 @@ class AiWalkOnProps(unittest.TestCase):
         # K2-C2 measured the actors blocked 1.2% against 15.9% (HEAD) on prop-touching walks. The AI has no prop-aware path (OpenCE's pathfinding surfaces avoid obstacles, the port steers
         # through portal centroids), so with props BOTH movers lose legs and stall encounters (a10a measured, bip / old: walk legs 65 / 56 of 77 where bare they are 77 / 67; encounter stuck
         # ticks 3090 / 3150 where bare they are 60): that is the guard's baseline, the movers are compared with each other and with absolute floors a few legs under the measurement
-        self.assertLess(self.bip["walks_thwarted_per_100_moves"], self.old["walks_thwarted_per_100_moves"])
-        self.assertLess(self.bip["fight_thwarted_per_100_moves"], self.old["fight_thwarted_per_100_moves"])
-        self.assertLess(self.bip["walks_thwarted_per_100_moves"], 12.0)
-        self.assertLess(self.bip["fight_thwarted_per_100_moves"], 14.0)
+        # per 100 wu (F-AI-SPEED): bip / old 201.8 / 503.7 walks, 183.4 / 701.4 fight; the old 1.0 wu/s speeds' bip 354.2 / 179.9 under the limits
+        self.assertLess(self.bip["walks_thwarted_per_100_wu"], self.old["walks_thwarted_per_100_wu"])
+        self.assertLess(self.bip["fight_thwarted_per_100_wu"], self.old["fight_thwarted_per_100_wu"])
+        self.assertLess(self.bip["walks_thwarted_per_100_wu"], 400.0)
+        self.assertLess(self.bip["fight_thwarted_per_100_wu"], 210.0)
         self.assertGreaterEqual(self.bip["walk_arrived"], 60)       # measured 65
         self.assertGreaterEqual(self.bip["walks_arrived"], 54)      # measured 58
         self.assertGreaterEqual(self.bip["fight_arrived"], 46)      # measured 51
         # every actor still moves every tick (0.958). 2026-10-21 0.898: the cluster of a unit is now looked up at body height (ai.c cluster_of; at the feet it was -1 on
         # the floor plane: no route, straight at the target), so the legs follow the portal route and turn in place at its corners (the facing gate); the longest still
-        # run went 18 -> 14 ticks, no stall
-        self.assertGreater(self.bip["walk_moved_ratio"], 0.88)
+        # run went 18 -> 14 ticks, no stall. F-AI-SPEED (OpenCE speeds, 2.2x): the 12 legs that never arrive (the same legs at 1.0 wu/s: no prop-aware path) reach the prop in half
+        # the ticks and press it for the rest of the leg, so the all-leg ratio is 0.799 (0.898 at 1.0 wu/s); the arrived legs stand still LESS: 172 ticks where 1.0 wu/s had 272
+        self.assertGreater(self.bip["walk_moved_ratio"], 0.75)
+        self.assertLessEqual(self.bip["walk_ok_not_moving"], 300)
         self.assertLessEqual(self.bip["walk_longest_still"], 20)
 
     def test_the_mover_with_props_is_never_called_for_a_reset_storm(self):

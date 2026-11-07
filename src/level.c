@@ -29064,9 +29064,9 @@ static void firefight_bot_apply_skill(unsigned i) {
     const int s = firefight_bot_actor(i);
     if (i >= FFA_BOTS || s < 0 || gameplay.actors[s].state == GP_DEAD) return;
     const ffs_bot_t *k = &ff_bot_skill[i];
-    if (!k->skill) return;
     gameplay_actor_t *a = &gameplay.actors[s];
-    gameplay_set_speed_scale(s, k->speed);
+    if (!k->skill) { gameplay_set_speed_scale(s, 1.0f / gameplay_walk_speed(a->kind)); return; }   /* F-AI-SPEED: a bot with no skill keeps the 1.0 wu/s base too */
+    gameplay_set_speed_scale(s, k->speed / gameplay_walk_speed(a->kind));   /* F-AI-SPEED: the Chief bots keep their 1.0 wu/s base (Lead 2026-11-06; FIREFIGHT has no OpenCE clip reference) */
     gameplay_set_aim_scale(s, k->aim_error, k->turret_error);
     if (k->health > 0.0f && k->health != 1.0f) { a->max_body *= k->health; a->max_shield *= k->health; a->health *= k->health; a->shield *= k->health; }
     if (k->grenades_add && a->grenade_type != GP_NO_WEAPON) a->grenades = (uint8_t)(a->grenades + k->grenades_add > GP_GRENADE_MAX ? GP_GRENADE_MAX : a->grenades + k->grenades_add);

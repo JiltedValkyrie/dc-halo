@@ -14,7 +14,7 @@ import export_weapons as ex  # noqa: E402
 
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 GAMEPLAY_C = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
-MARINE_SPEED = (2.1 + 2.25) / 2   # wu/s: the marine's rifle and pistol move-front clips (probe_actor_kinds.py); the port walks a marine at 1.0 wu/s
+MARINE_SPEED = (2.1 + 2.25) / 2   # wu/s: the marine's rifle and pistol move-front clips (probe_actor_kinds.py); the port walks a marine at this speed (F-AI-SPEED, was 1.0)
 
 
 def tags_available(*names):
@@ -226,7 +226,7 @@ class GameplayConstantsTests(unittest.TestCase):
         self.assertEqual(c["armed"], armed, key)
         self.assertEqual((c["aim"] == "GP_AIM_INCONSEQUENTIAL"), bool(f["unit_flags"] >> 19 & 1), key)   # _unit_is_inconsequential_bit
         if "move_front" in f:
-            self.assertAlmostEqual(c["speed"], f["move_front"][2] / MARINE_SPEED, delta=0.02, msg=key)
+            self.assertAlmostEqual(c["speed"], f["move_front"][2], delta=0.03, msg=key)   # F-AI-SPEED: the clip's own wu/s (was over MARINE_SPEED)
         else:
             self.assertEqual(c["speed"], 0.0, key)   # the hovering kinds never walk
         return f, c, a
