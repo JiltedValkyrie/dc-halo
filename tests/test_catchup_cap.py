@@ -162,6 +162,11 @@ class DiagnosticRows(unittest.TestCase):
         end = end[:end.index("\n}\n")]
         self.assertIn("f_us < 33334u ? 0 : f_us < 50000u ? 1 : f_us < 66667u ? 2 : f_us < 100000u ? 3 : 4", end)   # the histogram edges: <33, <50, <67, <100, >=100 ms
         self.assertIn("if (++w->frames >= 120u)", end)
+        # F-FRAMESUM-UNDERFLOW: a map start (gameplay_init) or a revert lowers gameplay.dropped_ticks; the window sums each frame's guarded delta, never a count across frames
+        self.assertIn("w->dropped += ft.clamp;", end)
+        self.assertIn("(unsigned long)w->dropped,", window)
+        self.assertIn("ft.clamp = gameplay.dropped_ticks >= ft.drop0 ? gameplay.dropped_ticks - ft.drop0 : 0u;", LEVEL)
+        self.assertNotIn("w->drop0", LEVEL)
 
     def test_lines_fit_the_slot(self):
         # the longest HITCHX1 with 8 ticks and 7 digit numbers, and HITCHX2 with every part over 1 ms, against the 240 byte slot (the snprintf is bounded at FT_LINE + 64 and cut at FT_LINE)
