@@ -19897,6 +19897,7 @@ static int sun_tex_ready(void) {
             pvr_txr_load(texels, sun_tex, sizeof(texels));
             pvr_set_pal_format(PVR_PAL_ARGB8888);   /* bank map: sun_glow.h */
             for (int i = 0; i < 256; i++) pvr_set_pal_entry(SUN_GLOW_PAL_BANK * 256 + i, ((uint32_t)i << 24) | 0x00ffffffu);
+            menu_hud_dossier_palette();   /* a match's Saira (held from its first frame) was written as 4444: rewrite it in 8888, or it reads alpha 0 to the match's end */
             pvr_poly_cxt_t c;
             pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(SUN_GLOW_PAL_BANK) | PVR_TXRFMT_TWIDDLED,
                              SUN_GLOW_TEX, SUN_GLOW_TEX, sun_tex, PVR_FILTER_BILINEAR);

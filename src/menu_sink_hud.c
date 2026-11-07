@@ -67,6 +67,12 @@ void menu_hud_dossier_close(void) {
     font_dossier_free();
 }
 
+void menu_hud_dossier_palette(void) {
+    if (!mw_dossier_loaded) return;
+    const int wide = (PVR_GET(PVR_PALETTE_CFG) & 3u) == PVR_PAL_ARGB8888;
+    for (unsigned n = 0; n < 16; n++) pvr_set_pal_entry(DOSSIER_PAL_BANK * 16 + n, wide ? (n * 17u) << 24 | 0x00ffffffu : n << 12 | 0x0fffu);   /* linear coverage */
+}
+
 int menu_hud_dossier_open(void) {
     const uint64_t start = timer_ms_gettime64();
     if (pvr_mem_available() < DOSSIER_RESERVE + DOSSIER_VRAM_MAX || font_dossier_load("/cd/dossier_fonts.pak") ||
@@ -78,9 +84,8 @@ int menu_hud_dossier_open(void) {
     /* The entry format is one PVR register (PVR_PALETTE_CFG), shared with the in-level sun ramp (ARGB8888, level.c): write the 16 entries in the format in force and
      * never change it, or the sun would read as ARGB4444 after a pause. Only when no palette format is set yet (1555 / 565: nothing palettised is live then) take ARGB4444. */
     if ((PVR_GET(PVR_PALETTE_CFG) & 3u) != PVR_PAL_ARGB8888 && (PVR_GET(PVR_PALETTE_CFG) & 3u) != PVR_PAL_ARGB4444) pvr_set_pal_format(PVR_PAL_ARGB4444);
-    const int wide = (PVR_GET(PVR_PALETTE_CFG) & 3u) == PVR_PAL_ARGB8888;
-    for (unsigned n = 0; n < 16; n++) pvr_set_pal_entry(DOSSIER_PAL_BANK * 16 + n, wide ? (n * 17u) << 24 | 0x00ffffffu : n << 12 | 0x0fffu);   /* linear coverage */
     mw_dossier_loaded = 1;
+    menu_hud_dossier_palette();
     printf("DOSSIER: pause fonts in %lu ms, VRAM %lu KB free\n", (unsigned long)(timer_ms_gettime64() - start), (unsigned long)(pvr_mem_available() / 1024));
     return 0;
 }
@@ -112,6 +117,7 @@ static void dossier_text(mw_font_t font, int x, float baseline, const char *s, u
 #else   /* DOSSIER v2 (Gouache, 2026-11-03): the Halo fonts; the Saira pause path compiles out (F-DOSSIER-SAIRA PARKED), menu_widgets.h MW_DOSSIER_SAIRA 1 brings it back */
 void menu_hud_dossier_close(void) { mw_dossier_loaded = 0; }
 int menu_hud_dossier_open(void) { return -1; }
+void menu_hud_dossier_palette(void) {}
 #endif
 
 static void hud_rect(void *user, int x, int y, int w, int h, uint32_t argb) {

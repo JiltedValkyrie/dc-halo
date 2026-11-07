@@ -99,6 +99,21 @@ class Lifetime(unittest.TestCase):
         self.assertTrue(call and call[0].lstrip().startswith("if (") and "!= PVR_PAL_ARGB8888" in call[0] and "!= PVR_PAL_ARGB4444" in call[0], "the call sits only in the non-8888 / non-4444 branch")
         self.assertIn("(n * 17u) << 24 | 0x00ffffffu", HUD)
 
+    def test_a_format_change_rewrites_the_loaded_entries(self):
+        # #84: a match holds the pak from its first frame (4444 entries); the sun ramp's 8888 switch came later and every Saira line read alpha 0 to the match's end
+        import re
+        body = HUD[HUD.index("void menu_hud_dossier_palette(void) {"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("if (!mw_dossier_loaded) return;", body)
+        self.assertIn("(n * 17u) << 24 | 0x00ffffffu : n << 12 | 0x0fffu", body)
+        opener = HUD[HUD.index("int menu_hud_dossier_open(void) {"):]
+        self.assertIn("mw_dossier_loaded = 1;\n    menu_hud_dossier_palette();", opener[:opener.index("\n}\n")])
+        self.assertIn("void menu_hud_dossier_palette(void) {}", HUD)   # MW_DOSSIER_SAIRA 0
+        calls = [m.start() for m in re.finditer(r"pvr_set_pal_format\(", LEVEL)]
+        self.assertTrue(calls)
+        for at in calls:   # every in-level format change, then the dossier entries again (before the next frame draws them)
+            self.assertIn("menu_hud_dossier_palette();", LEVEL[at:LEVEL.index("pvr_poly_cxt_txr", at)], LEVEL[at:at + 120])
+
     def test_dossier_entries_clear_of_sun_ramp(self):
         import re
         dossier = int(re.search(r"#define DOSSIER_PAL_BANK (\d+)", HUD).group(1))
