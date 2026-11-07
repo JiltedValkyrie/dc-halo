@@ -230,6 +230,35 @@ if arena_bake:
             return 9.9 <= x <= 10.1 and 0.0 <= y <= 5.0 and z < 5.0
 
 
+if arena_bake:
+    class Deck(arena_bake.Coll):
+        """Yard 10 x 10 wu; a deck at z 1.5 over y 0-4.97 (all x); past its edge a floor at z 0 only for x >= 4.2, void (floor at -10) elsewhere (cells x 5 and up have the floor below at their centre). Past the edge the cell (5, 5) has the floor below under its centre
+        and the deck only under its -y offset (y 4.75); the cell (3, 5) is void under the centre: lockout's deck edges (#40)."""
+        def __init__(self):
+            pass
+
+        def solid(self, p):
+            x, y, z = p
+            if not (0.0 <= x <= 10.0 and 0.0 <= y <= 10.0) or z < -10.0:
+                return True
+            if y <= 4.97:
+                return z < 1.5
+            return x >= 4.2 and z < 0.0
+
+
+@unittest.skipIf(nb is None, "tools/assets/arena_bake.py needs numpy")
+class LedgeCells(unittest.TestCase):
+    def test_a_deck_edge_cell_links_to_its_own_floor_both_ways(self):
+        """#40: the cell past the deck's edge took the first offset with any floor down to a drop (the floor below at its centre, a drop, no way back); it now also links to the point of
+        its own floor, the deck at y 4.75, both ways. The old drop link stays."""
+        nodes, out, _ = nb.build(Deck(), [(4.0, 2.0, 1.5)], nb.standable, steps=(1.0,), ramps=True, offsets=nb.NAV_OFFSETS)
+        edge = [n for n, p in enumerate(nodes) if p[2] > 1.0 and abs(p[0] - 5.0) < 0.1 and p[1] > 4.5]
+        self.assertTrue(edge, "a deck node in the edge cell (5.0, 4.75)")
+        inner = [n for n, p in enumerate(nodes) if p[2] > 1.0 and abs(p[0] - 5.0) < 0.1 and p[1] <= 4.1]
+        walk = lambda a, b: any(t == b and k == nb.LINK_WALK for t, k, _ in out[a])   # noqa: E731
+        self.assertTrue(any(walk(i, edge[0]) and walk(edge[0], i) for i in inner))
+        self.assertTrue(any(k == nb.LINK_DROP and nodes[t][2] < 0.5 for i in inner for t, k, _ in out[i]), "the old drop to the floor below stays")
+
 @unittest.skipIf(nb is None, "tools/assets/arena_bake.py needs numpy")
 class BodyWidth(unittest.TestCase):
     """#40 cause 3 (Senior 2026-11-07): a WALK link the body clips costs NAV_TIGHT_COST x; it is never dropped, so no start-to-item route is lost (Lead 11-07)."""
