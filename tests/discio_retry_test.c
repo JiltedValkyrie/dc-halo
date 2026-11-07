@@ -2,23 +2,26 @@
  * the stdio calls discio.c makes, as newlib answers them on the unbuffered stream disc_fopen leaves (fread goes straight to read with the caller's buffer, an error sets
  * the error bit, glibc's own unbuffered stdio reads a byte at a time so it cannot stand in). The model has the real rule: a read under 32 B on the stream fd asks without blocking and returns once the
  * count is done, the in-progress flag stays set until an interrupt, here the next thd_sleep. Every request while it is set fails ("Previous DMA request") and iso_read says EIO.
- * Usage: discio_retry_test {raw|routed|wrapped-raw|dead}. Prints reads and failures, exit 0 if the bytes came back right. */
+ * Usage: discio_retry_test {raw|routed|wrapped-raw|dead|tail}. Prints reads and failures, exit 0 if the bytes came back right.
+ * tail (F-MP-DISC-TAIL): reads near and past the end of a file whose end falls in the last 31 B of a sector. tail_hangs counts stream tail requests (under 32 B, no
+ * block) staged in the last 32 B of a sector, the request that never came back in KOS; the guard must keep them at 0. */
 #include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <dc/cdrom.h>
 #include <arch/timer.h>
 #include <kos/thread.h>
 
 #define SIZE 65536u
 static uint8_t disc[SIZE];
-static size_t pos;
+static size_t pos, fsize = SIZE;   /* the one file: disc[0, fsize) */
 static int streaming, stream_part, in_progress, use_wrap, dead;
 static uint8_t stream_data[32];
-static unsigned failed_requests, sleeps;
+static unsigned failed_requests, sleeps, tail_hangs;
 
 int __real_cdrom_stream_request(void *buffer, size_t size, bool block);
 int __wrap_cdrom_stream_request(void *buffer, size_t size, bool block);
@@ -39,7 +42,7 @@ static long model_read(void *buf, size_t bytes) {
     uint8_t *out = buf;
     long rv = 0;
     while (bytes > 0) {
-        size_t toread = bytes > SIZE - pos ? SIZE - pos : bytes;
+        size_t toread = pos >= fsize ? 0 : bytes > fsize - pos ? fsize - pos : bytes;
         if (!toread) break;
         if (stream_part > 0) {
             const size_t avail = 32u - (size_t)stream_part, given = toread > avail ? avail : toread;
@@ -55,6 +58,7 @@ static long model_read(void *buf, size_t bytes) {
             if (request(out, toread, true)) goto fail;
         } else if (streaming && toread < 32u) {
             if (toread > thissect) toread = thissect;
+            if (pos % 2048u >= 2016u) tail_hangs++;   /* staged in a sector's last 32 B: KOS never returns (F-MP-DISC-TAIL) */
             if (request(stream_data, 32u, false)) goto fail;
             memcpy(out, stream_data, toread);
             stream_part = (int)(toread & 31u);
@@ -87,6 +91,7 @@ static int model_fseek(FILE *f, long offset, int whence) {
 static long model_ftell(FILE *f) { (void)f; return (long)pos; }
 static int model_ferror(FILE *f) { (void)f; return error_bit; }
 static void model_clearerr(FILE *f) { (void)f; error_bit = 0; }
+static int model_fstat(int fd, struct stat *st) { (void)fd; memset(st, 0, sizeof *st); st->st_size = (off_t)fsize; return 0; }
 #define fread model_fread
 #define fseek model_fseek
 #define ftell model_ftell
@@ -94,10 +99,11 @@ static void model_clearerr(FILE *f) { (void)f; error_bit = 0; }
 #define ferror model_ferror
 #undef clearerr
 #define clearerr model_clearerr
+#define fstat(fd, st) model_fstat(fd, st)
 #include "discio.c"
 #undef fread
 
-static uint8_t buffer[8192] __attribute__((aligned(32)));
+static uint8_t buffer[16384 + 64] __attribute__((aligned(32)));
 static size_t expect_at;
 static unsigned wrong;
 
@@ -109,6 +115,37 @@ static size_t step(FILE *f, size_t n, int routed) {
     return got;
 }
 
+/* F-MP-DISC-TAIL cases: file end 28 B short of a sector, as bloodgulch models.pak (14,308 = 6 x 2,048 + 2,020); plain_end ends mid-sector (control). */
+static const struct { const char *name; size_t fsize, at, n; } tail_cases[] = {
+    { "inside", 14308, 0, 2 * 2048 + 2030 },          /* ends in a sector's last 31 B before end of file */
+    { "at_eof", 14308, 4096, 10212 },                 /* ends exactly at end of file */
+    { "past_100", 14308, 4096, 10212 + 100 },         /* under 1 sector past */
+    { "past_2030", 14308, 4096, 10212 + 2030 },       /* under 1 sector past, more than the last sector's 2,020 B */
+    { "past_5000", 14308, 4096, 10212 + 5000 },       /* over 1 sector past */
+    { "larger_than_left", 14308, 14308 - 5000, 8192 }, /* an 8 KiB chunk with 5,000 B left, misaligned start */
+    { "plain_end", 13288, 4096, 9192 + 3000 },        /* end of file mid-sector: no guard */
+};
+
+static int tail_mode(FILE *f) {
+    unsigned bad = 0, hangs = 0;
+    use_wrap = 1;   /* the MP ELF links the wrap */
+    for (unsigned c = 0; c < sizeof tail_cases / sizeof tail_cases[0]; c++)
+        for (size_t off = 0; off <= 4; off += 4) {   /* 32 B aligned destination streams direct, misaligned through the bounce */
+            fsize = tail_cases[c].fsize; pos = tail_cases[c].at; streaming = stream_part = in_progress = error_bit = 0;
+            const unsigned hangs0 = tail_hangs;
+            const size_t n = tail_cases[c].n, expect = n < fsize - pos ? n : fsize - pos;
+            memset(buffer, 0, sizeof buffer);
+            const size_t got = disc_fread(buffer + off, 1, n, f);
+            const int wrong_bytes = got != expect || memcmp(buffer + off, disc + tail_cases[c].at, expect);
+            printf("case %s dst=%lu got=%lu expect=%lu wrong=%d tail_hangs=%u\n", tail_cases[c].name, (unsigned long)off, (unsigned long)got, (unsigned long)expect,
+                   wrong_bytes, tail_hangs - hangs0);
+            bad += (unsigned)wrong_bytes;
+            hangs += tail_hangs - hangs0;
+        }
+    printf("tail wrong=%u tail_hangs=%u\n", bad, hangs);
+    return bad || hangs;
+}
+
 int main(int argc, char **argv) {
     const char *mode = argc > 1 ? argv[1] : "routed";
     const int routed = !strcmp(mode, "routed") || !strcmp(mode, "dead");
@@ -116,6 +153,7 @@ int main(int argc, char **argv) {
     dead = !strcmp(mode, "dead");
     for (unsigned i = 0; i < SIZE; i++) disc[i] = (uint8_t)(i * 2654435761u >> 13);
     FILE *const f = stdin;   /* a token: the model has one file */
+    if (!strcmp(mode, "tail")) return tail_mode(f);
     /* what a pak's rows do: a stream start, two short reads inside one 32 B stage, then the next request. Twice, then a short read straight after a stage ran out. */
     static const size_t pattern[] = { 64, 16, 16, 64, 16, 16, 8, 24, 2048 };
     unsigned short_reads = 0;
