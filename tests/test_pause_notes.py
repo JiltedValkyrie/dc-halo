@@ -31,7 +31,8 @@ class PauseNotes(unittest.TestCase):
         draw = read("src/menu_draw.c")
         self.assertIn("#define PANEL_NOTE_LINES 3", draw)
         self.assertIn("base + (PANEL_NOTE_LINES - 1) * 14, 100, 70)", draw)
-        self.assertIn("fixed = PANEL_NOTE_LINES * 14 + 8", draw)
+        self.assertIn("fixed = lines_cap * 14 + 8", draw)   # lines_cap = PANEL_NOTE_LINES (+ the ledger lines when a card has one)
+        self.assertIn("lines_cap = PANEL_NOTE_LINES + (has_dim ? PANEL_DIM_LINES : 0)", draw)
         self.assertIn("const int ey = base + (used > fixed ? used : fixed) + 14;", draw)
 
     def test_skulls_line_is_the_notes_last_right_aligned_line(self):
