@@ -872,7 +872,28 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertLess(step.index("mp_items_tick(r);"), step.index("mp_level_died(r, 0)"))   # after the game-over return: no refill once the match is over
         self.assertLess(step.index("if (m->game.over) {"), step.index("mp_items_tick(r);"))
         self.assertIn("mp_items_resolve(r);", self.lv)
+        self.assertIn('_Static_assert(MP_ITEMS_MAX <= MP_BOT_ITEM_BITS,', self.lv)   # every spot has a bit in the bot brain's item mask
+        self.assertIn("((size_t)pcount + MP_ITEMS_MAX + 2) * PL_ROW_BYTES", self.lv)   # the .pl rows follow the cap
         self.assertIn("mp_grenade_pickup_kept((unsigned)r->match.game.count, mp_item_real_roll(&r->rng))", self.lv)   # game_engine_remap_equipment
+
+    def test_item_cap_covers_every_baked_map(self):   # F-MP-ZANZIBAR (#52): MP_ITEMS_MAX 72 keeps all 65 Slayer rows of Zanzibar (the camouflage is the 65th); no map drops one; the bots' mask covers the cap
+        items_h = (ROOT / "src/mp_items.h").read_text(encoding="utf-8")
+        cap = int(re.search(r"#define MP_ITEMS_MAX (\d+)", items_h).group(1))
+        bits = int(re.search(r"#define MP_BOT_ITEM_BITS (\d+)", (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")).group(1))
+        self.assertEqual(cap, 72)
+        self.assertGreaterEqual(bits, cap)
+        self.assertEqual(bits % 32, 0)
+        files = sorted((ROOT / "assets_build").glob("*/mpgame*.bin"))
+        if not files:
+            self.skipTest("no baked mpgame*.bin")
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import export_netgame as en
+        for f in files:
+            items = en.unpack(f.read_bytes())[2]
+            slayer = [x for x in items if x[6] >= 0 and en.match_game_type(en.GT_SLAYER, x[2])]
+            self.assertLessEqual(len(slayer), cap, f.name)
+            if f.name == "mpgame_zanzibar.bin":
+                self.assertEqual(len(slayer), 65)
 
     def test_human_camouflage_reaches_the_bots(self):   # item 14 (her b3 note: "enemy still sees you"), Senior 2026-11-03: the human's camo into the bodies the bots sense
         body = self.lv[self.lv.index("static void mp_level_bodies(mp_run_t *r) {"):]

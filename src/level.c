@@ -41330,6 +41330,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 #include "mp_bot_fill.h"
 #include "mp_hud.h"
 #include "mp_bot_items.h"   /* the bots' item list and persona (F15.r wiring) */
+_Static_assert(MP_ITEMS_MAX <= MP_BOT_ITEM_BITS, "every netgame item spot needs a bit in the bot brain's item mask (mp_bot.h MP_BOT_ITEM_BITS)");
 #include "mp_bot_inv.h"     /* what a bot carries and takes (F-MP-BOT-AMMO, F-MP-BOT-TAKE) */
 #include "mp_carnage.h"   /* the CARNAGE REPORT (F15.e) */
 #include "mp_types.h"     /* the GAME TYPE row: the retail variants and their SCORE rows (F15.mode) */
