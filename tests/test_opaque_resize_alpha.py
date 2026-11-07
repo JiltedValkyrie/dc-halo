@@ -79,7 +79,7 @@ class Branch(unittest.TestCase):
                 '        if cat in ("detail", "bump"):\n')
         self.assertEqual(text.count(gate), 1, "`a` is computed from the image before the format chain")
         m = re.search(r"        elif a\.min\(\) >= 250:\n            fmt = FMT_565\n"
-                      r"        elif opaque_at_runtime\(tag\.index, cat, bi, veh, cc\):\n            fmt = FMT_565\n"
+                      r"        elif opaque_at_runtime\(tag\.index, cat, bi, veh, cc\) or \(cat == \"sky\" and bi == 0 and tag\.index in SKY_DOMES\):\n            fmt = FMT_565\n"
                       r"            img = opaque_flatten\(img\)[^\n]*\n"
                       r"        elif \(\(a < 8\) \| \(a > 247\)\)\.mean\(\) > 0\.98:\n            fmt = FMT_1555\n"
                       r"        else:\n            fmt = FMT_4444\n"

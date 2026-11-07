@@ -194,7 +194,7 @@ int main(void) {
     gameplay_world_t native_world={0};
     g.player.shield=10.0f;g.player.camo_ticks=30;
     g.projectiles[0].active=1;g.projectiles[0].def=UINT8_MAX;
-    memcpy(saved,&g,sizeof g);
+    memcpy(saved,game_bytes,sizeof saved);
     float saved_death_age=g.actors[0].death_age;
     CHECK(!gameplay_update_native_tick(&g,99,&native_world));
     CHECK(memcmp(&g,&saved,sizeof g)==0);

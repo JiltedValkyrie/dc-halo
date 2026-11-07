@@ -16,6 +16,7 @@ typedef struct {
     void *thread;
     crossplay_row_t *rows;
     volatile int cancel, done;
+    int modem;
     int error;
 } job_t;
 
@@ -44,6 +45,7 @@ static void *worker(void *context) {
         j->ca, crossplay_platform_ca(j->ca, sizeof j->ca), job_sink, j
     };
     crossplay_catalog_init(&j->catalog, j->rows, CROSSPLAY_SCAN_MAX, crossplay_route_available(), crossplay_limits());
+    crossplay_catalog_set_modem(&j->catalog, j->modem);
     j->error = crossplay_platform_get(&fetch, &j->stats);
     if (!j->error) {
         const int finish = crossplay_catalog_finish(&j->catalog);
@@ -91,7 +93,7 @@ static void fill_page(void) {
 /* The official row goes first, from the list when it is there, from the pin when not.
  * On a modem every other row is refused, whatever its label says. Takes rows, may be NULL. */
 static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count) {
-    const int modem = crossplay_platform_on_modem();
+    const int modem = crossplay_platform_modem();
     unsigned found = *count;
     for (unsigned i = 0; i < *count; i++) {
         rows[i].official = 0;
@@ -104,13 +106,14 @@ static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count)
         first = rows[found];
         memmove(rows + found, rows + found + 1u, (*count - found - 1u) * sizeof *rows);
         (*count)--;
-        /* The public-list profile refuses a dedicated host; the pin knows this one. */
-        if (first.reason != CP_REASON_FULL && first.reason != CP_REASON_CLOSED) first.reason = CP_REASON_CANDIDATE;
+        /* The public-list profile refuses a dedicated host; the pin knows this one. Every other refusal stands. */
+        if (first.reason == CP_REASON_DEDICATED) first.reason = CP_REASON_CANDIDATE;
     } else {
         memset(&first, 0, sizeof first);
-        snprintf(first.map, sizeof first.map, "bloodgulch");
-        snprintf(first.gametype, sizeof first.gametype, "On foot");
-        first.version = 41; first.engine = 2; first.capacity = 2; first.reason = CP_REASON_CANDIDATE;
+        snprintf(first.map, sizeof first.map, "hangemhigh");
+        snprintf(first.gametype, sizeof first.gametype, "Slayer");
+        first.version = 41; first.engine = 2; first.capacity = 2;
+        first.reason = crossplay_route_available() ? CP_REASON_CANDIDATE : CP_REASON_ROUTE;
     }
     snprintf(first.name, sizeof first.name, "%s", CROSSPLAY_OFFICIAL_NAME);
     /* The pinned invite always; a listed copy of the hash has no say in the token. */
@@ -168,7 +171,8 @@ void crossplay_provider_refresh(void) {
     view.protocol = DB_PROTOCOL_NATIVE;
     if (job && !job->cancel && !job->done) return; /* one fetch at a time */
     /* A list on screen waits for the next press; back out and in waits for the throttle in poll. */
-    if (have_started && (uint32_t)(now - started_ms) < CROSSPLAY_REFRESH_MS && view.state != DB_CANCELLED && view.state != DB_IDLE) return;
+    if (have_started && (uint32_t)(now - started_ms) < CROSSPLAY_REFRESH_MS && view.state != DB_CANCELLED && view.state != DB_IDLE &&
+        view.error != DB_ERR_ENTROPY) return;
     wanted = 1;
     view.state = DB_LOADING; view.error = 0; view.revision++;
     for (unsigned i = 0; i < view.count; i++) view.rows[i].joinable = 0;
@@ -211,6 +215,7 @@ void crossplay_provider_poll(void) {
                 free(job); job = NULL;
                 view.state = DB_ERROR; view.error = DB_ERR_MEMORY; view.revision++; wanted = 0;
             } else {
+                job->modem = crossplay_platform_modem();
                 have_started = 1; started_ms = crossplay_platform_ms(); requests++;
                 poll_max_us = frame_max_us = frames = 0;
                 if (crossplay_platform_start(worker, job, &job->thread)) {

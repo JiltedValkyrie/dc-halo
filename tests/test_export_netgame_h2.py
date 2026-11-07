@@ -26,7 +26,7 @@ class FakeH2:
             struct.pack_into("<iI", buf, rel, len(rows), at if rows else 0)
 
         put_block(h2.START_BLOCK, [struct.pack("<4f10h4I", *pos, fac, team, 0, *types, 0, 0, 0, 0, 0, 0, 0, 0) for pos, fac, team, types in starts])
-        put_block(h2.FLAG_BLOCK, [struct.pack("<4f4h2I", *pos, 0.0, typ, 0, 0, 0, 0, 0) for pos, typ in flags])
+        put_block(h2.FLAG_BLOCK, [struct.pack("<4f4h2I", *r[0], 0.0, r[1], r[2] if len(r) > 2 else 0, r[3] if len(r) > 3 else 0, 0, 0, 0) for r in flags])
         # item collections: one itmc tag each, its permutation rows (weight, 'weap' + datum of an item tag)
         datum = 1
         names = {}
@@ -83,10 +83,10 @@ class H2Rows(unittest.TestCase):
         starts = [((1.0, 2.0, 3.0), 0.5, 8, (12, 0, 0, 0)), ((4.0, 5.0, 6.0), -1.0, 8, (1, 0, 0, 0))]
         items = [((7.0, 8.0, 9.0), 2.0, (12, 0, 0, 0), 90, 0), ((0.0, 1.0, 2.0), 0.0, (12, 0, 0, 0), 15, 1), ((3.0, 3.0, 3.0), 0.5, (12, 0, 0, 0), 30, 2),
                  ((-7.0, 8.0, 9.0), 1.0, (12, 0, 0, 0), 90, 0)]
-        m = FakeH2(starts, [((0.0, 0.0, 0.0), 11), ((1.0, 0.0, 0.0), 0)], items, [[(100.0, BR)], [(100.0, SWORD)], [(100.0, NADE)]])
+        m = FakeH2(starts, [], items, [[(100.0, BR)], [(100.0, SWORD)], [(100.0, NADE)]])
         s, f, i, c, p = h2.from_h2(m)
         self.assertEqual([(x[0], x[1], x[2], x[4]) for x in s], [((1.0, 2.0, 3.0), 0.5, 8, (12, 0, 0, 0)), ((4.0, 5.0, 6.0), -1.0, 8, (1, 0, 0, 0))])
-        self.assertEqual(f, [])   # hill / ctf markers: not Slayer rows
+        self.assertEqual(f, [])
         self.assertEqual(p, ["weapons\\pistol\\pistol", "weapons\\shotgun\\shotgun", "weapons\\plasma grenade\\plasma grenade"])   # Scholar's swap
         self.assertEqual([(x[0], x[1], x[4], x[6]) for x in i], [((7.0, 8.0, 9.0), 2.0, 90, 0), ((0.0, 1.0, 2.0), 0.0, 15, 1), ((3.0, 3.0, 3.0), 0.5, 30, 2),
                                                                   ((-7.0, 8.0, 9.0), 1.0, 90, 0)])
@@ -94,6 +94,41 @@ class H2Rows(unittest.TestCase):
         data = en.pack(s, f, i, c, p)
         self.assertEqual(en.unpack(data)[0][0][4], (12, 0, 0, 0))   # the same mpgame.bin v1 the CE maps get
         self.assertEqual(sum(1 for x in s if en.slayer_start(x)), 1)
+
+    def test_mode_flags(self):
+        ring = [((float(x), float(y), 1.0), 12) for x, y in ((0, 0), (2, 0), (2, 2), (0, 2))]
+        rows = [((1.0, 1.0, 1.0), 0, 0), ((2.0, 1.0, 1.0), 0, 1), ((3.0, 1.0, 1.0), 0, 8), ((1.0, 1.0, 1.0), 1, 0), ((4.0, 1.0, 1.0), 2, 0), ((5.0, 1.0, 1.0), 4, 8), ((6.0, 1.0, 1.0), 4, 8),
+                ((7.0, 1.0, 1.0), 10, 0)] + ring + [((1.0, 1.0, 0.5), 12, 0, 1)]
+        _, f, *_ = h2.from_h2(FakeH2([], rows, [], []))
+        self.assertEqual([(x[2], x[3]) for x in f], [(0, 0), (0, 1), (2, 0), (2, 1)] + [(8, 1)] * 4)   # neutral flag, bomb, return, territory, the lone id 1 point: out
+
+    def test_start_team_by_nearer_flag(self):
+        starts = [((1.0, 0.0, 0.0), 0.0, 8, (12, 0, 0, 0)), ((9.0, 0.0, 0.0), 0.0, 8, (12, 0, 0, 0))]
+        s, *_ = h2.from_h2(FakeH2(starts, [((0.0, 0.0, 0.0), 0, 1), ((10.0, 0.0, 0.0), 0, 0)], [], []))
+        self.assertEqual([x[2] for x in s], [1, 0])
+        s, *_ = h2.from_h2(FakeH2(starts, [], [], []))
+        self.assertEqual([x[2] for x in s], [8, 8])   # no flags: rows as they are
+
+    def test_type_mask(self):
+        self.assertEqual(h2.type_mask([]), 0x03)   # no rows: Slayer, Team Slayer
+        self.assertEqual(h2.type_mask([(0, 0, 0, 0)]), 0x03)   # one flag is no CTF
+        self.assertEqual(h2.type_mask([(0, 0, 0, 0), (0, 0, 0, 1), (0, 0, 8, 0), (0, 0, 2, 0)]), 0x3F)
+        self.assertEqual(h2.type_mask([(0, 0, 8, 1)]), 0x03)   # King starts on hill 0
+
+    def test_header_matches_maps(self):
+        import h2map
+        if not all(h2map.find_map(n + ".map") for n in h2.H2_MAPS):
+            self.skipTest("Halo 2 maps not extracted")
+        self.assertEqual((ROOT / "src" / "mp_h2_types.h").read_text(), h2.types_header(h2.map_masks()))
+
+    def test_hill_cut_to_ce_limit(self):
+        import math
+        ring = [(math.cos(i / 16 * math.tau), math.sin(i / 16 * math.tau), 0.0) for i in range(16)]
+        cut = h2.hill_points(ring)
+        self.assertEqual(len(cut), 12)
+        self.assertTrue(set(cut) <= set(ring))
+        self.assertEqual(h2.hill_points(ring[:12]), ring[:12])
+        self.assertEqual(len(h2.hill_points(ring + ring[:4])), 12)   # doubled corners
 
     def test_unmapped_item_and_teleporter_refused(self):
         m = FakeH2([], [], [((0.0, 0.0, 0.0), 0.0, (12, 0, 0, 0), 30, 0)], [[(100.0, "objects\\weapons\\unknown\\gun")]])
@@ -150,7 +185,9 @@ class HerMidship(unittest.TestCase):
             s, f, i, c, p = h2.from_h2(m)
         self.assertEqual(len(s), 48)
         self.assertEqual(sum(1 for x in s if en.slayer_start(x)), 48)   # every row "all games" (12): the 48 vs Scholar's 16 is all game types
-        self.assertEqual(len(f), 0)
+        self.assertEqual(sorted((x[2], x[3]) for x in f if x[2] != 8), [(0, 0), (0, 1), (2, 0), (2, 1), (2, 2)])
+        self.assertEqual(sorted({x[3] for x in f if x[2] == 8}), [0, 1, 2, 3])   # four hills, 38 ring rows
+        self.assertEqual({x[2] for x in s}, {0, 1})   # each start on the side of the nearer flag (CTF)
         self.assertEqual(len(i), 21)
         self.assertEqual(sorted(set(p)), sorted({"weapons\\pistol\\pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\shotgun\\shotgun",
                                                  "weapons\\needler\\needler", "weapons\\plasma pistol\\plasma pistol", "weapons\\frag grenade\\frag grenade",

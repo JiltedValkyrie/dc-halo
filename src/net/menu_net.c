@@ -25,7 +25,7 @@
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 #include "crossplay_provider.h"
 #include "crossplay_route.h"
-static const menu_t *xplist_menu; /* set each tick, defined below */
+static const menu_t *xplist_menu; /* menu_net_tick is first to use it */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 #include "pubaddr.h"
@@ -116,6 +116,10 @@ static void online_poll(menu_t *m) {
 #endif
     if(v->state!=DSET_READY)return;
     const unsigned action=online_action;online_action=0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if(action==1&&menu_mp_crossplay_on(m)){crossplay_provider_refresh();return;}
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     if(action==1)directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
     else if(!host_open(m)){m->page=PAGE_MP_HOST;m->mp_start_wait=0;}
 }
@@ -362,6 +366,16 @@ int mp_net_next_round(const mp_net_ticket_t *t) {
     return 1;
 }
 int mp_net_round_heard(void) { return lobby.round_next != 0; }
+/* F-MP-ROOM-RULES: SET UP MATCH's DONE, in a room back from a match. */
+static int menu_net_match_vehicles(const menu_t *m);
+int menu_net_round_rules(menu_t *m) {
+    const int score = mp_type_score_value(m->mp_type, m->mp_score);
+    const int r = mp_lobby_round_rules(&lobby, (unsigned)m->mp_map, (unsigned)m->mp_type, (unsigned)(score > 255 ? 255 : score), (unsigned)menu_net_match_vehicles(m));
+    if (r < 0) return r;   /* the old rules stay, all of them */
+    lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots);
+    lobby.late_wanted = (uint8_t)(m->mp_late != 0);
+    return 0;
+}
 int menu_net_room(void) {
     if (!np.started || !np.opened || np.link != NET_L_UP || net_link_state() != NET_L_UP) return 0;
     return np.role == NET_ROLE_HOST ? 1 : net_play_joined(&np) ? 2 : 0;
@@ -439,7 +453,8 @@ static void native_tick(menu_t *m) {
         if (native->probe_taken) return; /* loader/world borrower still owns this loan */
 #endif
         if (native->failure) {
-            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? MENU_NATIVE_REJECTED : MENU_NATIVE_CONNECTION;
+            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? MENU_NATIVE_REJECTED :
+                native->transport_error == OPENCE_TRANSPORT_IN_GAME ? MENU_NATIVE_GAME_RUNNING : MENU_NATIVE_CONNECTION;
             v->status = native->failure == OPENCE_LOBBY_REFUSED ? NET_PLAY_REFUSED : NET_PLAY_LOST;
             v->lost = native->failure != OPENCE_LOBBY_DATA; v->ind.state = v->lost ? NET_IND_LOST : NET_IND_NONE;
         }
@@ -536,7 +551,8 @@ void menu_net_tick(menu_t *m) {
     v->ip = up && m->mp_kind == MP_KIND_LAN ? net_link_ip() : 0;   /* only a LOCAL (LAN) host's page draws it: a listed host hides it, a typed-direct host shows the public one */
     v->port = up ? net_link_port() : 0;
     if (np.started) v->reason = (uint8_t)net_play_reason(&np);
-    v->match = np.role == NET_ROLE_GUEST && net_play_joined(&np) ? *net_play_match(&np) : (net_match_t){ 0 };
+    v->match = np.started && (np.role == NET_ROLE_HOST || net_play_joined(&np)) ? *net_play_match(&np) : (net_match_t){ 0 };
+    v->round_room = (uint8_t)(np.role == NET_ROLE_HOST && lobby.round_again && net_play_guests(&np));
     v->players = (uint8_t)net_play_slots(&np, v->slots);
     v->capacity = (uint8_t)net_play_capacity(&np);
     v->vehicles = (uint8_t)(np.role == NET_ROLE_HOST ? np.vehicles : lobby.roster.valid && (lobby.roster.flags & NET_LIMIT_VEHICLES));
@@ -673,8 +689,13 @@ void menu_directory_refresh(menu_t *m) {
     if(native)return;
 #endif
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-    /* The public list only; no DCE enrollment, directory or VMU identity. */
-    if (menu_mp_crossplay_on(m)) { crossplay_provider_refresh(); return; }
+    /* The public list. Its TLS needs the VMU's seed: a card without one takes the same setup as the DCE list, then fetches. */
+    if (menu_mp_crossplay_on(m)) {
+        const directory_browser_view_t *xv = crossplay_provider_view();
+        if ((online_action || xv->error == DB_ERR_ENTROPY) && online_begin(m, 1)) return;
+        crossplay_provider_refresh();
+        return;
+    }
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
     if(!online_begin(m,1))directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
@@ -688,8 +709,8 @@ void menu_directory_cancel(void) {
 #endif /* POC-ONLY END */
 }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-static const menu_t *xplist_menu;
 const struct directory_browser_view *menu_directory_view(void) { return xplist_menu && menu_mp_crossplay_on(xplist_menu) ? crossplay_provider_view() : directory_runtime_view(); }
+int menu_directory_modem(const menu_t *m) { return m&&menu_mp_crossplay_on(m)&&crossplay_platform_modem(); }
 int menu_directory_page(menu_t *m,int delta) { return m&&menu_mp_crossplay_on(m)?crossplay_provider_page(delta):0; }
 #else /* POC-ONLY BASELINE */
 const struct directory_browser_view *menu_directory_view(void) { return directory_runtime_view(); }

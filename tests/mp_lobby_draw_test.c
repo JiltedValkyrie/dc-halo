@@ -35,6 +35,14 @@ int main(void) {
         m.mp_kind = MP_KIND_LAN; text[0] = 0;
         CHECK(menu_draw_page(&sink, &m, &info) == 1);
         CHECK(strstr(text,"CROSSPLAY") && strstr(text,"JOIN") && strstr(text,"HOST"));
+        /* F-MP-ROOM-RULES: first setup keeps CROSSPLAY, the room's setup has none and reads DONE */
+        m.page = PAGE_MP; m.mp_row = MP_ROW_TYPE; m.mp_round_edit = 0; text[0] = 0;
+        CHECK(menu_draw_page(&sink, &m, &info) == 1);
+        CHECK(strstr(text,"CROSSPLAY") && strstr(text,"START") && !strstr(text,"DONE"));
+        m.mp_round_edit = 1; text[0] = 0;
+        CHECK(menu_draw_page(&sink, &m, &info) == 1);
+        CHECK(!strstr(text,"CROSSPLAY") && strstr(text,"DONE"));
+        m.mp_round_edit = 0;
         const menu_page_t pages[] = {PAGE_MP_HOST,PAGE_MP_JOIN};
         for (unsigned i=0; i<2; i++) {
             m.page=pages[i]; m.mp_join_row=MP_JOIN_GO;

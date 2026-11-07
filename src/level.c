@@ -424,8 +424,10 @@ static uint32_t verts_left;
 #if DCE_MULTIPLAYER
 /* F-MP-VRAM-TA (MP ELF, a match only): the vertex bank 128 KB smaller, 256 KB more texture RAM (KOS lays out both banks twice in the 64-bit view); the Warthog's pictures take about 94 KB of it. Both lists' whole budget still fits with room for
  * 1,400 polygon headers; a frame never gets near it: Blood Gulch peaks about 8,400 vertices (Flycast) against 60,000. The budget is unchanged, so what draws is unchanged. */
-#define MP_VERTEX_BUF (2u * 1024u * 1024u - 128u * 1024u)
-_Static_assert(MP_VERTEX_BUF >= 2u * LIST_VERTEX_BUDGET * 32u + 44u * 1024u, "both list budgets and their headers fit");
+#define MP_VERTEX_BUF (2u * 1024u * 1024u - 192u * 1024u)
+/* F-MP-VRAM-VEH: 64 KB less again, 128 KB more texture RAM: a match's translucent list gives up 2,100 of its 30,000 vertices. The opaque list keeps its budget (the LOD pressure reads it). The row MULTIPLAYER TA peak shows what a run used. */
+#define MP_TR_VERTEX_BUDGET 27900u
+_Static_assert(MP_VERTEX_BUF >= (LIST_VERTEX_BUDGET + MP_TR_VERTEX_BUDGET) * 32u + 44u * 1024u, "both list budgets and their headers fit");
 static uint32_t level_vtx_bytes = 2u * 1024u * 1024u;
 #define LEVEL_VTX_BYTES level_vtx_bytes
 #else
@@ -1047,6 +1049,7 @@ static int firefight_mode;
 #include "mp_motion.h"
 #include "mp_weapon.h"
 #include "mp_snapshot.h"
+#include "mp_drops.h"
 #include "mp_authority.h"
 #include "mp_guest.h"
 #include "mp_net_modes.h"   /* CTF and Oddball online */
@@ -1085,6 +1088,7 @@ static int mp_leave;             /* the match is over and its end shown: level_v
 static int32_t mp_human_fired;   /* gameplay tick of the human's last shot: a firing unit shows on the bots' radar (motion_sensor.c:1018) */
 static float mp_move_scale = 1.0f;   /* the human's walk speed scale of the game type (Oddball's ball, Race's catch-up), set each match tick (mp_level_mode_units) */
 static void mp_fx_blast(const float pos[3], float radius);   /* an explosion, to the guests */
+static void mp_level_death_drops(const gameplay_actor_t *dead, unsigned delay, const float pos[3]);   /* F15.b, below with mp_level_died */
 static void mp_fx_note(int slot, unsigned which);   /* the shot, swing and throw counters on SNAP (F-NET-SHOT-FX); slot -1 the local human */
 static void mp_level_human_fired(void);   /* fire_player_shot: the radar tick and the camo ding (F15.k, below mp_level_bot_spawn) */
 #define MP_HUMAN_FIRED() mp_level_human_fired()
@@ -1880,16 +1884,18 @@ static size_t vram_free_now(void) {
 
 #if DCE_MULTIPLAYER
 /* The lowest free VRAM since the match began, so the lazy-load peak can be read (PARITYTEST image / DEBUG SERIAL LOG only: a QUIET release image never samples). One row every 5 s, 40 at most, one at the match's end. */
-static uint32_t mp_vram_min_kb = 0xffffffffu, mp_vram_t0_ms;
+static uint32_t mp_vram_min_kb = 0xffffffffu, mp_vram_t0_ms, mp_ta_peak[2];
 static uint8_t mp_vram_rows;
 static void mp_vram_min_reset(void) { mp_vram_min_kb = 0xffffffffu; mp_vram_rows = 0; }
 static void mp_vram_min_sample(void) {
     const uint32_t now = (uint32_t)timer_ms_gettime64(), kb = (uint32_t)(vram_free_now() / 1024);   /* the per-frame copy: no second free-list walk */
+    if (mp_vram_min_kb == 0xffffffffu) mp_ta_peak[0] = mp_ta_peak[1] = 0;
     if (mp_vram_min_kb == 0xffffffffu) mp_vram_t0_ms = now;
     if (kb < mp_vram_min_kb) mp_vram_min_kb = kb;
     if (mp_vram_rows < 40 && now - mp_vram_t0_ms >= 5000u * (mp_vram_rows + 1u)) {
         mp_vram_rows++;
         printf("MULTIPLAYER VRAM min free %lu KB (%lu s)\n", (unsigned long)mp_vram_min_kb, (unsigned long)((now - mp_vram_t0_ms) / 1000u));
+        printf("MULTIPLAYER TA peak opaque %lu translucent %lu of %u, %u\n", (unsigned long)mp_ta_peak[0], (unsigned long)mp_ta_peak[1], LIST_VERTEX_BUDGET, MP_TR_VERTEX_BUDGET);
     }
 }
 static void mp_vram_min_end(void) {
@@ -9783,6 +9789,10 @@ static int load_models(const char *name) {
         p->ff_terminal = (uint8_t)(firefight_mode && ff_term.on && i == ff_scenery + ff_term.row);   /* the BUY TERMINAL (firefight_ring_rows' last row) */
         p->model = (uint16_t)loaded_as[slot];
         memcpy(p->pos, f, 12);
+#if DCE_MULTIPLAYER
+        if (mp_mode) euler_ce_rotation(f[3], f[4], f[5], 0.0f, p->r);   /* issue 16: a match's placements take OpenCE's order (objects.c:3947, euler_ce.h), drawn and collided; a campaign row keeps rotation() */
+        else
+#endif
         rotation(f[3], f[4], f[5], p->r);
         p->scale = p->ff_terminal ? FFT_SCALE : 1.0f;   /* the BUY TERMINAL at half width and height (tester report b8) */
         p->script_name=-1;   /* assign_script_names, once every row is in */
@@ -19995,7 +20005,12 @@ static void draw_planar_fog(void) {
 /* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup) */
 static void draw_list(int translucent) {
     /* the modifier list (draw_shadow_volumes, between the two) shares the TA vertex buffer: the translucent list gives up what it took */
+#if DCE_MULTIPLAYER
+    const uint32_t list_budget = translucent && mp_mode ? MP_TR_VERTEX_BUDGET : LIST_VERTEX_BUDGET;
+    verts_left = translucent && mod_vertex_charge < LIST_VERTEX_BUDGET / 4 ? list_budget - mod_vertex_charge : list_budget;
+#else
     verts_left = translucent && mod_vertex_charge < LIST_VERTEX_BUDGET / 4 ? LIST_VERTEX_BUDGET - mod_vertex_charge : LIST_VERTEX_BUDGET;
+#endif
     update_glow_time();
     ta_model = NULL;   /* texanim.h: the object values of the last list's placements are not this list's */
     glass_left = GLASS_VERTEX_BUDGET;   /* the glass reflections of this list (draw_glass_chunk, draw_glass_part) */
@@ -20112,6 +20127,9 @@ static void draw_list(int translucent) {
     }
     if (verts_left <= 6)
         prof_budget_hits++;   /* this list ran out of vertex budget: geometry was dropped */
+#if DCE_MULTIPLAYER
+    if (list_budget - verts_left > mp_ta_peak[translucent != 0]) mp_ta_peak[translucent != 0] = list_budget - verts_left;
+#endif
     if (!translucent) {
         uint32_t used = LIST_VERTEX_BUDGET - verts_left;
         if (verts_left <= 6 || used > LOD_PRESSURE_ON) {
@@ -22733,6 +22751,10 @@ static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsig
     gp->hdr = t->add_full;   /* ONE / ONE: mask x vertex colour added */
 }
 
+/* 0: a match's clouds stay still. The composite's cover mask slides with the picture (convert_bsp.sky_composite_period), so past about 5 s of drift it crosses the cloud mesh's open edges and shows a hard line (F-MP-SKY-DOME). 1 keeps the drift. User's pick. */
+#ifndef MP_SKY_CLOUD_DRIFT
+#define MP_SKY_CLOUD_DRIFT 0
+#endif
 static void gsky_load(int sky) {
     gsky_free();
     sky_skipped = 0;
@@ -22802,6 +22824,9 @@ static void gsky_load(int sky) {
             /* bits 24..31: the seconds one repeat of the cloud picture's slide takes (convert_bsp.py sky_composite_period); the composite holds the
              * picture `scale` times (data index SKY_COMPOSITE_BASE + scale) over its uv, so it drifts 1 / (period x scale) of its width per second */
             gp->slide = 0.0f;
+#if DCE_MULTIPLAYER && !MP_SKY_CLOUD_DRIFT
+            if (!mp_mode)
+#endif
             if (base != WPN_NONE && (base >> 24) && ((base >> 16) & 255u) > SKY_COMPOSITE_BASE)
                 gp->slide = 1.0f / ((float)(base >> 24) * (float)(((base >> 16) & 255u) - SKY_COMPOSITE_BASE));
             gp->v0 = (uint16_t)nv;
@@ -22836,9 +22861,25 @@ static void gsky_load(int sky) {
     }
     free(d);
     if (radius <= 0.0f || !ni) { gsky_free(); gsky.sky = sky; return; }
+#if DCE_MULTIPLAYER
+    /* A match: each part to its own unit radius. z = 1 / view z x the part's order (sky_depth.h), so with one shared scale a large mesh sorted behind a small one whatever its order: Threshold (radius 86575, order 2) behind the dome (27777 or less, order 1), hidden once the dome is solid (F-MP-SKY-DOME). Same directions, uniform per part, so the picture does not change. */
+    if (mp_mode) {
+        for (unsigned p = 0; p < gsky.np; p++) {
+            const gsky_part_t *gp = &gsky.part[p];
+            if (gp->sheen) continue;   /* its ring's vertices */
+            float r2 = 0.0f;
+            for (unsigned i = gp->v0; i < (unsigned)gp->v0 + gp->vn; i++) { shz_vec3_t q = shz_vec3_init(gsky.v[i][0], gsky.v[i][1], gsky.v[i][2]); const float d = shz_vec3_dot(q, q); if (d > r2) r2 = d; }
+            const float part_inv = r2 > 0.0f ? shz_invf(shz_sqrtf(r2)) : 0.0f;
+            for (unsigned i = gp->v0; i < (unsigned)gp->v0 + gp->vn; i++) for (int c = 0; c < 3; c++) gsky.v[i][c] *= part_inv;
+        }
+    } else {
+#endif
     float inv = shz_invf(radius);
     for (unsigned i = 0; i < nv; i++)
         for (int c = 0; c < 3; c++) gsky.v[i][c] *= inv;
+#if DCE_MULTIPLAYER
+    }
+#endif
     gsky.nv = (uint16_t)nv;
     gsky.ni = (uint16_t)ni;
     {   /* the console log of the sky that will draw (the SKY row in VERBOSE has the per frame numbers) */
@@ -26422,12 +26463,26 @@ static void corpse_tick(uint32_t now) {
 
 /* Weapon drops (units.c:6817-6834): spawned at the body's position when the delay is up, the weapon's own magazine and spare rounds
  * decided at the death (combat_event). A drop with no delay, or with the queue full, falls at once. */
+#if DCE_MULTIPLAYER
+/* F15.b: a match's death drops (src/mp_drops.h): a fresh id each, the record goes when its time is up */
+static mp_drops_t mp_drops;
+static void firefight_forget_drop(uint32_t id);
+static uint32_t mp_drop_id(void) {
+    uint32_t evict;
+    const uint32_t id = mp_drops_add(&mp_drops, gameplay.tick, &evict);
+    if (evict) firefight_forget_drop(evict);
+    return id;
+}
+#endif
 static void drop_weapon_now(const weapon_drop_t *w) {
     float pos[3] = { w->pos[0], w->pos[1], w->pos[2] };
     int slot = corpse_find_by_actor(&corpse_pool, w->id);
     const corpse_t *c = slot >= 0 ? corpse_get(&corpse_pool, slot) : NULL;
     if (c) memcpy(pos, c->pos, 12);
     pos[2] += PICKUP_DROP_HEIGHT;   /* F124: from the hand, it falls to the floor (pickups_physics_frame) */
+#if DCE_MULTIPLAYER
+    if (mp_mode) { gameplay_spawn_weapon_pickup(&gameplay, mp_drop_id(), 0, w->kind, w->reserve, w->loaded, w->age_q, pos); return; }
+#endif
     gameplay_spawn_weapon_pickup(&gameplay, 0x10000u + w->id, 0, w->kind, w->reserve, w->loaded, w->age_q, pos);
 }
 
@@ -28705,7 +28760,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         if(loot==FFLT_WEAPON && firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS && !armed) loot=FFLT_AMMO;   /* no gun to drop (unarmed, or a unit the table does not know): its ammo roll instead */
         if(id<campaign.spawn_count && (campaign.state.spawn_flags[id]&CAMPAIGN_SPAWN_F_NO_DROP)) { /* unit_doesnt_drop_items (units.c:12104) */ }
 #if DCE_MULTIPLAYER
-        else if(mp_mode) { /* F15.h: a match bot drops nothing yet (OPEN: units.c:6817 drops its weapon; the match's dropped-weapon rows are not ported) */ }
+        else if(mp_mode) { if(dead) mp_level_death_drops(dead,drop_delay,pos); }   /* F15.b: units.c:6817, :2698, :2853 */
 #endif
         else if(loot!=FFLT_WEAPON) { if(loot!=FFLT_NOTHING) firefight_drop_loot(id,loot,armed ? dead->weapon : WPN_TYPES,v,pos); }
         else if(!v) gameplay_spawn_pickup(&gameplay,0x10000u+id,0,GP_PICKUP_AMMO,24,pos);
@@ -40214,13 +40269,14 @@ static void mp_level_human_spawn(const mp_start_t *s) {
 /* The guest's own shot on foot, late by the round trip: its sound and first-person flash, as the local frame's own (WPN_EV_FIRE). One a SNAP. Dry fire and melee are not shown. */
 static void mp_level_guest_own_shot(void) {
     const wpn_trigger_def_t *t = weapon_trigger(weapon.kind, 0);
-    if (!t || player_vehicle >= 0) return;
+    /* issue 29: a passenger fires this weapon too (mp_level_remote_passenger_fire), and its counter on SNAP is not read for it. At a gun the events show the gun's shots instead. */
+    if (!t || (player_vehicle >= 0 && vehicles.v[player_vehicle].gunner == 0)) return;
     if (t->effects[0].fire_sound != WPN_NONE) sfx_play(t->effects[0].fire_sound, 220, 128);
     float muzzle[3];
     player_hand_muzzle(muzzle);
     fx_muzzle(&fx_pool, muzzle, !t->hitscan);
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
-    printf("GUEST own shot kind=%u mag=%d heat=%.3f\n", weapon.kind, weapon.mag, (double)weapon.heat);
+    printf("GUEST own shot kind=%u mag=%d heat=%.3f veh=%d\n", weapon.kind, weapon.mag, (double)weapon.heat, player_vehicle);
 #endif
 }
 /* game_engine.c:5378-5417 game_engine_weapon_fired, one shot of the human's weapon (weapons.c:2755-2765): the radar's firing tick (motion_sensor.c:1018) and the camo ding of the weapon in hand. */
@@ -40452,6 +40508,46 @@ static void mp_deathvox_sample(const mp_run_t *r) {
 }
 
 static void mp_level_mode_died(mp_run_t *r, int p, int killer);   /* the game type's death hook (below mp_level_step's helpers) */
+/* F15.b, host and offline only: what a dead unit leaves. The held weapon after its delay, the others at once (a spent one deleted), the grenades as one pickup a type (the campaign's
+ * one-pickup departure). Not carried to a guest yet (F-NET-GUEST-ITEMS). */
+static void mp_drop_grenades(unsigned type, unsigned count, const float pos[3]) {
+    if (!count) return;
+    const float at[3] = { pos[0] + 0.12f + 0.12f * (float)type, pos[1] + 0.12f, pos[2] };
+    gameplay_spawn_pickup(&gameplay, mp_drop_id(), 0, GP_PICKUP_GRENADE + type, count, at);
+}
+static void mp_drop_arms(const weapon_t *w, uint32_t body, unsigned delay, const float pos[3]) {
+    for (unsigned k = 0; k < WPN_TYPES; k++) {
+        const int held = k == w->kind;
+        if (!held && !w->slots[k].owned) continue;
+        const wpn_def_t *d = weapon_def(k);
+        if (!d || d->tag == WPN_NONE) continue;
+        const int battery = d->rounds_loaded_maximum <= 0, mag = held ? w->mag : w->slots[k].mag, reserve = held ? w->reserve : w->slots[k].reserve;
+        const float age = held ? w->age : w->slots[k].age;
+        if (!mp_drop_worth(battery, mag, reserve, age)) continue;
+        const float at[3] = { pos[0], pos[1] + (held ? 0.0f : -0.15f), pos[2] };
+        actor_drop_weapon(body, held ? delay : 0u, k, battery ? 0u : (unsigned)reserve, battery ? 0u : (unsigned)mag, battery ? (unsigned)(age * 255.0f + 0.5f) : 0u, at);
+    }
+}
+static void mp_level_death_drops(const gameplay_actor_t *dead, unsigned delay, const float pos[3]) {
+    mp_run_t *r = mp_run;
+    if (!r || mp_level_guest()) return;
+    const int slot = (int)(dead - gameplay.actors);
+    const int p = r->match.player_of_actor[slot];
+    if (p < 1 || p >= r->match.game.count) return;
+    const mp_remote_t *o = mp_level_remote(r, p);
+    if (o) {   /* a guest's human: the host holds its arms */
+        mp_drop_arms(&o->arms.weapon, dead->id, delay, pos);
+        mp_drop_grenades(0, r->online.authority.player[p].grenades, pos);
+        mp_drop_grenades(1, r->online.authority.player[p].plasma, pos);
+        return;
+    }
+    const mp_bot_trigger_t *t = &r->trig[p - 1];
+    const wpn_def_t *d = r->gun_kind < WPN_TYPES ? weapon_def(r->gun_kind) : NULL;
+    if (d && d->tag != WPN_NONE && mp_drop_worth(d->rounds_loaded_maximum <= 0, t->rounds, t->reserve, 0.0f))
+        actor_drop_weapon(dead->id, delay, r->gun_kind, d->rounds_loaded_maximum <= 0 ? 0u : (unsigned)t->reserve, d->rounds_loaded_maximum <= 0 ? 0u : (unsigned)t->rounds, 0u, pos);
+    mp_drop_grenades(0, r->gren[p - 1], pos);
+}
+
 static void mp_level_died(mp_run_t *r, int p) {
     int credited = MP_NONE;
     const mp_kill_msgs_t msgs = mp_match_died(&r->match, p, r->blow[p], &credited);
@@ -40463,6 +40559,11 @@ static void mp_level_died(mp_run_t *r, int p) {
             r->online.dead_flags[p] |= NET_SNAP_KILLED_BY_VEHICLE;   /* NDc:3383 */
     }
     r->blow[p] = GP_TARGET_NONE;
+    if (p == 0) {   /* F15.b: the host's own human; no death clip here to time the held weapon by, so it falls at once */
+        mp_drop_arms(&weapon, GP_INVALID_ID, 0u, gameplay.player_pos);
+        mp_drop_grenades(0, gameplay.player.grenades, gameplay.player_pos);
+        mp_drop_grenades(1, gameplay.player.plasma_grenades, gameplay.player_pos);
+    }
     if (p == 0) mp_deathvox_play(0, mp_dv_voc(gameplay.player.hit_ownerless, 0, 0, mp_dv_severe(&mp_dv, 0)), cam, 1);   /* F15.y: the human's (a bot's: voice_event) */
     mp_level_kill_feed(r, &msgs, p, credited);
     mp_level_mode_died(r, p, credited);
@@ -42295,6 +42396,7 @@ static void mp_level_step(mp_run_t *r) {
     if (mp_mode == 2)   /* a guest gone: its body and row go, the rest play on */
         for (unsigned g = 1; g < r->online.ticket.humans; g++)
             if (m->game.p[g].in_game && !mp_net_slot_live(&r->online.ticket, g)) mp_level_gone(r, (int)g);
+    for (uint32_t gone; (gone = mp_drops_expired(&mp_drops, gameplay.tick)) != 0; ) firefight_forget_drop(gone);   /* F15.b: game_engine_update_purge */
     mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */
     mp_bots_camo_tick(r);   /* F15.camo: a bot that reached the camouflage spot wears it (bot rows; a network match's remote human is not a bot: no local powerup authority yet) */
     if (m->game.p[0].alive && gameplay.player.dead) mp_level_died(r, 0);
@@ -42451,9 +42553,11 @@ static void mp_level_net_row(void) {
         if (sl >= 0) for (uint32_t k = static_placement_count; k < placement_count; k++) if (placements[k].actor == sl) pi = (int)k;
         const gameplay_actor_t *ba = sl >= 0 ? &gameplay.actors[sl] : NULL;
         const placement_t *bp = pi >= 0 ? &placements[pi] : NULL;
-        printf("NET body row=%d slot=%d st=%d fl=%x tag=%lu pl=%d model=%d hid=%d clus=%d veil=%.2f pos=%.1f,%.1f,%.1f drawn me=%lu other=%lu\n", q, sl, ba ? ba->state : -1, ba ? (unsigned)ba->ai_flags : 0u, ba ? (unsigned long)ba->model_tag : 0ul,
+        int ahead = 0;   /* issue 31: within about 40 degrees of the view and 60 wu, so a draw count that stops while this is 1 means a body that should show and does not (walls not judged) */
+        if (ba) { const float vx = ba->pos[0] - cam[0], vy = ba->pos[1] - cam[1], vz = ba->pos[2] - cam[2], d2 = vx * vx + vy * vy + vz * vz, dot = vx * fwd_axis[0] + vy * fwd_axis[1] + vz * fwd_axis[2]; ahead = d2 < 3600.0f && dot > 0.0f && dot * dot > 0.587f * d2; }
+        printf("NET body row=%d slot=%d st=%d fl=%x tag=%lu pl=%d model=%d hid=%d clus=%d veil=%.2f pos=%.1f,%.1f,%.1f ahead=%d drawn me=%lu other=%lu\n", q, sl, ba ? ba->state : -1, ba ? (unsigned)ba->ai_flags : 0u, ba ? (unsigned long)ba->model_tag : 0ul,
                pi, bp ? (int)bp->model : -1, bp ? bp->hidden : -1, bp ? bp->cluster : -9, bp ? (double)placement_veil(bp) : -1.0, ba ? (double)ba->pos[0] : 0.0, ba ? (double)ba->pos[1] : 0.0, ba ? (double)ba->pos[2] : 0.0,
-               (unsigned long)mp_body_drawn[0], (unsigned long)mp_body_drawn[q]);
+               ahead, (unsigned long)mp_body_drawn[0], (unsigned long)mp_body_drawn[q]);
     }
     float v[2][5]; memset(v, 0, sizeof v);
     const int guest = r->online.ticket.role == NET_ROLE_GUEST, slot = mp_level_bot_slot(guest ? (int)mp_level_me(r) : 1);
@@ -43365,6 +43469,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         if (campaign_begin_state(1) < 0) { campaign_fail("MULTIPLAYER start state failed (actor tables)"); break; }   /* normal: the bots' 75 / 75 */
         gameplay.friendly_damage = r->match.game.v.friendly_fire;   /* the variant's friendly fire (Lead ruling 2026-11-03: ON, OpenCE game/game_engine.c:4151-4153, :7654-7691; free for all: everyone is an enemy anyway) */
         campaign_valid = 1;
+        memset(&mp_drops, 0, sizeof mp_drops);
         r->gun_kind = WPN_RIFLE;
         mp_bot_gun_fill(&r->gun, r->gun_kind, weapon_def(r->gun_kind), weapon_trigger(r->gun_kind, 0));
         const wpn_def_t *gd = weapon_def(r->gun_kind);

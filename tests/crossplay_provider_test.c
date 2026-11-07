@@ -10,6 +10,9 @@
 #include <unistd.h>
 
 static int failures;
+#define INV4 "4444444444444444444444444444444444444444444444444444444444444444"
+#define INV6 "6666666666666666666666666666666666666666666666666666666666666666"
+#define INV5 "5555555555555555555555555555555555555555555555555555555555555555"
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); failures++; } } while (0)
 
 /* Mock platform. */
@@ -19,9 +22,10 @@ static volatile int blocking, in_fetch;
 static const char *reply;
 static size_t reply_size;
 static unsigned threads_live;
+static int modem_on;
+int crossplay_platform_modem(void) { return modem_on; }
 int crossplay_route_available(void) { return route_on; }
 int crossplay_route_join(void *m, const crossplay_row_t *r) { (void)m; (void)r; return 0; }
-int crossplay_platform_on_modem(void) { return 0; }
 int crossplay_platform_link(void) { link_opens++; return link_state; }
 void crossplay_platform_link_close(void) { link_closes++; }
 uint32_t crossplay_platform_ms(void) { return now_ms; }
@@ -275,6 +279,16 @@ static void provider_tests(void) {
         CHECK(v->state == DB_READY && v->total == CROSSPLAY_SCAN_MAX && v->partial);
         free(many);
     }
+    {   /* Modem: rows over the shared table stay listed, not joinable, each with its reason. Broadband ignores it. */
+        static const char *const list = INV4 "\tVeh\tbloodgulch\t2\t1\t2\t1\t41\n" INV5 "\tBig\tbloodgulch\t2\t1\t16\t1\t41\n" INV6 "\tCtf\twizard\t1\t1\t2\t1\t41\n";
+        reset(); route_on = 1; modem_on = 1; set_reply(list); crossplay_provider_refresh(); drain();
+        CHECK(v->total == 3 && v->rows[0].reason == CP_REASON_MODEM_PLAYERS && !strcmp(v->rows[0].name, "Big"));
+        CHECK(v->rows[1].reason == CP_REASON_MODEM_MODE && v->rows[2].reason == CP_REASON_MODEM_VEHICLES);
+        CHECK(!v->rows[0].joinable && !v->rows[1].joinable && !v->rows[2].joinable);
+        reset(); route_on = 1; modem_on = 0; set_reply(list); crossplay_provider_refresh(); drain();
+        CHECK(v->rows[0].joinable && !strcmp(v->rows[0].name, "Veh"));
+        route_on = 0;
+    }
     /* Everything released at the end. */
     crossplay_provider_cancel();
     for (int i = 0; i < 20000 && !crossplay_provider_drained(); i++) { crossplay_provider_poll(); usleep(50); }
@@ -303,6 +317,26 @@ static void official_tests(void) {
     crossplay_provider_refresh(); drain();
     CHECK(v->count == 1 && v->rows[0].official && v->feed_down);
     ca_present = 1;
+    crossplay_provider_cancel();
+    while (!crossplay_provider_drained()) crossplay_provider_poll();
+    /* Both dedicated, same list fields: only the key hash in the invite earns the row. */
+    { static char two[800]; const char *tail = "\t2\t0\t2\t1\t41\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+      snprintf(two, sizeof two, "%s\tHalo Dreamcast\thangemhigh%s%s\t" CROSSPLAY_OFFICIAL_NAME "\thangemhigh%s",
+               CROSSPLAY_OFFICIAL_INVITE, tail, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", tail);
+      fetch(two);
+      CHECK(v->count == 2 && !v->feed_down);
+      CHECK(v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh"));
+      CHECK(!v->rows[1].official && !v->rows[1].joinable && v->rows[1].reason == CP_REASON_DEDICATED); }
+    /* No list: the pin itself names what the server plays. */
+    now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL;
+    crossplay_provider_refresh(); drain();
+    CHECK(v->count == 1 && !strcmp(v->rows[0].map, "hangemhigh"));
+    mock_error = 0;
+    /* No route: the pin does not make the row joinable. */
+    now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL; route_on = 0;
+    crossplay_provider_refresh(); drain();
+    CHECK(v->count == 1 && v->rows[0].official && !v->rows[0].joinable && v->rows[0].reason == CP_REASON_ROUTE);
+    route_on = 1; mock_error = 0;
     crossplay_provider_cancel();
     while (!crossplay_provider_drained()) crossplay_provider_poll();
     (void)stranger;
