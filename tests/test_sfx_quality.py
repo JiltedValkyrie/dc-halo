@@ -192,6 +192,19 @@ class Plan(unittest.TestCase):
         self.assertEqual(plan["worst"], 1150 * 1024)
         self.assertEqual(plan["skipped"][0]["cost_bytes"], 70 * 1024)
 
+    def test_voices_before_upgrades(self):   # #53 (Lead 2026-11-07): A steps on the floor plus 100 KB of chatter / allies / details blocks; "floor" alone decides "over"
+        floor = self.total_for()
+        def f(rates, tier="A"):
+            extra = 300 if tier == "S" else 0 if tier == "floor" else 100
+            return {k: v + extra * 1024 for k, v in floor(rates).items()}
+        plan = sq.plan_quality(self.t, f, 1200 * 1024)   # 100 KB of room after the blocks: fire A (70) and reload (20) fit, footsteps (60) does not
+        self.assertEqual([r["class"] + r["tier"] for r in plan["applied"]], ["weapon fireA", "weapon reloadA", "object impactsA"])
+        self.assertFalse(plan["over"])
+        plan = sq.plan_quality(self.t, f, 1050 * 1024)   # the blocks alone are past the line: no upgrade, not over (they never fail a build)
+        self.assertEqual(plan["applied"], [])
+        self.assertFalse(plan["over"])
+        self.assertTrue(sq.plan_quality(self.t, f, 900 * 1024)["over"])   # the floor itself past the line
+
 
 class Gate(unittest.TestCase):
     """tools/assets/sfx_areas.py: residency at class rates and the status of a map."""
@@ -235,10 +248,10 @@ class Gate(unittest.TestCase):
         metas = {(1, "p"): self.meta(FIRE), (2, "p"): self.meta(IMPACT), (3, "p"): self.meta(FIRE)}
         groups, play = self.groups(), self.play()
         flat = self.sa.runtime_report(groups, ["a", "b"], play, {1, 3}, 10 ** 6, metas=metas)
-        self.assertEqual(flat["a"], dict(play=800 + 200, pinned=1000 + 500, total=2500, floor=2500, **{"yield": 0}))   # tag 2 is not resident; the loop block is area a only
-        self.assertEqual(flat["b"], dict(play=800, pinned=1000, total=1800, floor=1800, **{"yield": 0}))
+        self.assertEqual(flat["a"], dict(play=800 + 200, pinned=1000 + 500, total=2500, floor=2500, blocks=0, **{"yield": 0}))   # tag 2 is not resident; the loop block is area a only
+        self.assertEqual(flat["b"], dict(play=800, pinned=1000, total=1800, floor=1800, blocks=0, **{"yield": 0}))
         up = self.sa.runtime_report(groups, ["a", "b"], play, {1, 3}, 10 ** 6, self.sa.rates_sizer(self.t, {"weapon fire": 22050, "unit footsteps": 16538}, 11025), metas)
-        self.assertEqual(up["a"], dict(play=1200 + 200, pinned=2000 + 1000, total=4400, floor=4400, **{"yield": 0}))   # footsteps 800 -> 1200, fire doubles, the loop block keeps its size
+        self.assertEqual(up["a"], dict(play=1200 + 200, pinned=2000 + 1000, total=4400, floor=4400, blocks=0, **{"yield": 0}))   # footsteps 800 -> 1200, fire doubles, the loop block keeps its size
         self.assertEqual(up["b"]["total"], 1200 + 2000)
 
     def test_an_unplayable_clip_is_not_resident(self):
