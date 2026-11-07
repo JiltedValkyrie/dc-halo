@@ -155,7 +155,7 @@ class LevelGlue(unittest.TestCase):
         self.assertLess(view.index("ambient_init(name,"), campaign)
         self.assertEqual(view.count("vehsound_load("), 3)
         vs = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
-        self.assertIn("if (!MASKED && !VS_DEFER) vs_preload_shots();", vs)               # a masked load: loops only; the campaign's load keeps its one-shots
+        self.assertIn("if (!MASKED && !VS_DEFER && !vs_no_vehicles) vs_preload_shots();", vs)   # a masked load: loops only; the campaign's load keeps its one-shots (#45: on a BSP with a vehicle)
         self.assertIn("vs_loaded_bytes = 0;\n    vehsound_shutdown();", vs)       # a refused load prints 0 B, not the last load's bytes
         frame = body(self.level, "static void vehicle_sound_frame(float dt) {")
         self.assertIn("if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count) continue;", frame)   # FIREFIGHT's Warthog and Ghosts, any driver

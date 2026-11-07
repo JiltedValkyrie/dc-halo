@@ -9157,6 +9157,16 @@ static void vehicle_switch_clear(void) {
     vehicle_switch_slot = vehicle_switch_seat = -1;
 }
 
+/* #45: the loading BSP has a vehicle: a placement of it (vehicle_models_load's test) or one a BSP switch carries in. OpenCE plays a vehicle's suspension / crash
+ * one-shots and the horn from the vehicle object (units/vehicles.c; objects.c attachments_new for its loops): a BSP with none never plays them. */
+static int vehicle_bsp_wanted(void) {
+    if (!vehicle_ready || vehicle_switch_carry) return vehicle_ready;
+    for (unsigned p = 0; p < vehicle_defs.placement_count; p++) {
+        const dcvh_placement_t *pl = &vehicle_defs.placements[p];
+        if (pl->bsp_mask != 0xFFFF && loading_bsp >= 0 && loading_bsp < 16 && (pl->bsp_mask >> loading_bsp & 1)) return 1;
+    }
+    return 0;
+}
 static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {
     const int carry = vehicle_switch_carry;   /* a gameplay BSP switch: the table is kept (vehicle_switch_save); level_view clears it once the new BSP is in (a fallback reload of the same BSP keeps it) */
     for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;
@@ -35447,6 +35457,7 @@ resident_fallback:
          * (loaded last, as the campaign does) found no room: the Warthog drove silent. The engine loop is gameplay (OpenCE attachments_new) and never gives way; the
          * one-shots come after the weapons (vehsound_preload_shots below). The campaign's order is unchanged. */
         int ff_vs_ok = -1, camp_vs_early = 0;
+        vehsound_set_no_vehicles(campaign_mode && !firefight_mode && !mp_mode && !vehicle_bsp_wanted());   /* #45: a BSP with no vehicle loads its machine and sentinel loops, no vehicle one-shot or horn */
         if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* a sentinel run's host without vehicles still has the sentinels' hum */
             loading_show("Loading vehicle sound","vehsfx.bin");
             ff_vs_ok = vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
@@ -35631,6 +35642,7 @@ resident_fallback:
             if (firefight_mode) printf("FIREFIGHT vehicle sound: %s, %lu B of loop and impulse clips (AICA %lu of %lu B resident)\n", vs_ok == 0 ? "loaded" : "none",
                                        (unsigned long)vehsound_loaded_bytes(), (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());   /* FFVEH4: no vehicles.bin */
         }
+        vehsound_set_no_vehicles(0);
         /* Halo: DCE DEPARTURE (OUTPOST, docs/archive/outpost/OUTPOST.md 2.3): the characters' voices come LAST, after the weapons, the vehicle loops and the footsteps: a voice loads only when its
          * block plus 16 KB still fits the AICA budget left, so a voice that does not fit is dropped and never the engine loop or the tyre sounds. No table (no Halo 2 import) or no cast
          * (the OUTPOST layer sets one with ov_set_cast before the load) = nothing loads and nothing speaks; FIREFIGHT outside OUTPOST is unchanged. */

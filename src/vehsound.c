@@ -117,6 +117,8 @@ static uint32_t vs_type_mask;                   /* FFVEH4: vehsound_set_types; 0
 static uint32_t vs_loaded_bytes;                /* what the last vehsound_load made resident; 0 after a refused load */
 void vehsound_set_types(uint32_t mask) { vs_type_mask = mask; }
 void vehsound_set_actors(int on) { vs_actor_loops = on != 0; }
+static int vs_no_vehicles;                      /* #45: vehsound_set_no_vehicles, this BSP has no vehicle: its loops load, no vehicle one-shot and no horn */
+void vehsound_set_no_vehicles(int on) { vs_no_vehicles = on != 0; }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 static int vs_defer_shots;                      /* MULTIPLAYER (F15.aica): vehsound_defer_shots, the one-shots come last (vehsound_preload_shots) like a FIREFIGHT run's */
 void vehsound_defer_shots(int on) { vs_defer_shots = on != 0; }
@@ -626,7 +628,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
         }
     }
     if (!resident && !(vs_actor_loops && vs_actor_n)) goto fail;   /* no vehicle of this BSP has a clip: nothing to play (the sentinels' come later, vehsound_preload_actors) */
-    if (!MASKED && !VS_DEFER) vs_preload_shots();                    /* 9c FFVSND: with a mask the loops come first and the one-shots last (vehsound_preload_shots) */
+    if (!MASKED && !VS_DEFER && !vs_no_vehicles) vs_preload_shots();                    /* 9c FFVSND: with a mask the loops come first and the one-shots last (vehsound_preload_shots) */
     if (marker_local)
         for (uint32_t i = 0; i < vs_type_rows; i++)
             for (unsigned a = 0; a < vs_types[i].att_count; a++) {
@@ -639,7 +641,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
          * for a sentinel hum (vehsound_preload_actors runs after this load); the Warthog's horn is a campaign sound there (docs/archive/audio/AUDIO.md) */
         /* both blocks are found before either is preloaded: a set with one block missing keeps the other's AICA bytes free. A budget that holds "in" but not
          * the loop still leaves "in" resident (no unload here); the horn then stays off (vs_horn_loop < 0 below) and the bytes are the known residual. */
-        if (!MASKED && sfx_block_find(HORN_IN_BLOCK, &hi) >= 0 && hi.count == 1 && sfx_block_find(HORN_LOOP_BLOCK, &hl) >= 0 && hl.count == 1 &&
+        if (!MASKED && !vs_no_vehicles && sfx_block_find(HORN_IN_BLOCK, &hi) >= 0 && hi.count == 1 && sfx_block_find(HORN_LOOP_BLOCK, &hl) >= 0 && hl.count == 1 &&
             sfx_preload_block(hi.first, 1) == 1 && sfx_preload_block(hl.first, 1) == 1) {
             vs_horn_in = (int)hi.first;
             vs_horn_loop = (int)hl.first;

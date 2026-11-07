@@ -97,6 +97,9 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
  * gameplay and never gives way: a FIREFIGHT run's weapon, projectile and response sounds fill the AICA budget on c40 / d40 and left the loops no room), then
  * vehsound_preload_shots after them for the masked types' suspension / crash one-shots, best effort. */
 void vehsound_set_types(uint32_t mask);
+/* #45 (d40b-e: 75 KB of suspension / crash one-shots and the horn resident with no vehicle in the BSP): on, the next vehsound_load makes this BSP's loop blocks resident
+ * (machines, the sentinels) and no vehicle one-shot and no horn (no object of this BSP can play them: OpenCE plays them from a vehicle object). The caller sets it per load. */
+void vehsound_set_no_vehicles(int on);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 void vehsound_defer_shots(int on);      /* MULTIPLAYER: vehsound_load leaves the one-shots (like a mask does) for vehsound_preload_shots, called after the other sounds (F15.aica) */
 #else
