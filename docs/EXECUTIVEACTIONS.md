@@ -524,3 +524,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: gate says BACK if VRAM free under reserve. Senior: lazy uploads draw on the reserve by design (F-VRAM-LAZY, same as the 11-07 VRAM lazy row waiver).
 - Call: MP gate = ledger end of load >= 448 KB free; mid-match "MULTIPLAYER VRAM min free" floor 256 KB, no Texture upload failed, no NOT resident. 317 KB passes. BACK only below 256 KB or on an upload failure. Campaign gate unchanged.
 - Why: the reserve exists for lazy uploads; the load-time ledger proves the start state, and the in-match floor with no failed upload proves the play state.
+
+## 2026-11-07 F-BITMAP-HDR-LAZY vs the frozen F82 text: option B
+- Question: the lazy header split changes `prim_world(&t->detail_mul2)` in draw_self_illum (F82, body hash pinned by test_a10_displays_locked and test_a10_frozen_golden) to a slab accessor; A = update both hash pins (row 256 -> 16 B, 30-50 KB per map more free than B), B = keep detail_mul2 inline in gpu_texture (row 64 B), frozen text untouched.
+- Sides: Senior recommends A (display bytes proven identical by test_texture_headers goldens). Lead: F78/F82 are frozen by her word; editing the lock tests is touching the lock.
+- Call: B for now. A stays in the tracker row as a follow-up that needs her yes.
+- Why: the saving difference is 30-50 KB per map; breaking the freeze overnight is not worth it.
