@@ -2148,8 +2148,10 @@ static int fit_shrink_one(void) {
 #define LAZY_RESERVE_MAX (448u * 1024u)
 static uint32_t lazy_reserve = FIT_SLACK;   /* set per load by lazy_reserve_decide */
 #define LAZY_EXTRA (lazy_reserve - FIT_SLACK)
+static uint8_t lazy_vram_rows;   /* F-VRAM-LAZY-LOG: rows printed this load (reset in lazy_reserve_decide) */
 static uint32_t lazy_reserve_decide(void) {
     uint32_t sum = 0;
+    lazy_vram_rows = 0;
     if (!cinema_mode)
         for (uint32_t i = 0; i < entry_count; i++) {
             if (textures[i].mem || textures[i].tried || !entries[i].size) continue;
@@ -2232,9 +2234,15 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         frame_upload_us += (uint32_t)(timer_us_gettime64() - t0);
         if (loading_textures) load_kind_add(LOAD_KIND_TEXTURES, entries[entry].tag, t0, entries[entry].size);   /* F141 */
         prof_uploads++;
-        if (t->mem)
+        if (t->mem) {
             make_headers(t, &entries[entry]);
-        else {
+            if (serial_verbose && !loading_textures && lazy_vram_rows < 32) {   /* F-VRAM-LAZY-LOG (Lead 2026-11-07): what a lazy upload in play took, so the MULTIPLAYER VRAM min free steps can be read; 32 rows a load, FULL serial only */
+                const char *lname = asset_tag_name(entries[entry].tag);
+                lazy_vram_rows++;
+                pvr_free_valid = 0;
+                printf("VRAM lazy: +%s %lu KB, %lu KB free\n", lname ? lname : "?", (unsigned long)((entries[entry].size + 31u) / 1024u), (unsigned long)(vram_free_now() / 1024u));
+            }
+        } else {
             prof_upload_fails++;
             pvr_free_valid = 0;
             t->fail_free = (uint32_t)vram_free_now();
