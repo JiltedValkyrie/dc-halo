@@ -332,6 +332,14 @@ static void official_tests(void) {
     crossplay_provider_refresh(); drain();
     CHECK(v->count == 1 && !strcmp(v->rows[0].map, "hangemhigh"));
     mock_error = 0;
+    /* A modem sees the row and cannot join it, with the feed down or up. */
+    now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL; modem_on = 1;
+    crossplay_provider_refresh(); drain();
+    CHECK(v->count == 1 && v->rows[0].official && !v->rows[0].joinable && v->rows[0].reason == CP_REASON_MODEM);
+    { crossplay_row_t none; CHECK(!crossplay_provider_select(0, &none)); }
+    modem_on = 0; mock_error = 0;
+    crossplay_provider_cancel();
+    while (!crossplay_provider_drained()) crossplay_provider_poll();
     /* No route: the pin does not make the row joinable. */
     now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL; route_on = 0;
     crossplay_provider_refresh(); drain();

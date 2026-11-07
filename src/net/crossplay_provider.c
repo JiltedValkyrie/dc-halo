@@ -91,7 +91,7 @@ static void fill_page(void) {
     view.partial = partial;
 }
 /* The official row goes first, from the list when it is there, from the pin when not.
- * On a modem every other row is refused, whatever its label says. Takes rows, may be NULL. */
+ * On a modem every row is refused, this one too: crossplay is broadband only. Takes rows, may be NULL. */
 static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count) {
     const int modem = crossplay_platform_modem();
     unsigned found = *count;
@@ -119,8 +119,7 @@ static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count)
     /* The pinned invite always; a listed copy of the hash has no say in the token. */
     memcpy(first.invite, CROSSPLAY_OFFICIAL_INVITE, sizeof first.invite);
     first.official = 1;
-    if (modem && first.reason == CP_REASON_CANDIDATE &&
-        crossplay_modem_row(1, first.capacity, first.engine, first.map) != CROSSPLAY_MODEM_OK) first.reason = CP_REASON_MODEM;
+    if (modem && first.reason == CP_REASON_CANDIDATE) first.reason = CP_REASON_MODEM;
     crossplay_row_t *out = malloc((*count + 1u) * sizeof *out);
     if (!out) { free(rows); *count = 0; return NULL; }
     out[0] = first;
