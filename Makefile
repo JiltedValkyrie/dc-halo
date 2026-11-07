@@ -114,7 +114,7 @@ $(SERIAL_STAMP): FORCE
 	@mkdir -p build
 	@echo "$(SERIAL_VERBOSE)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
-build/level.o build/sfx.o build/menu_draw.o build/collision.o build/objcoll.o build/devices.o: $(SERIAL_STAMP)
+build/level.o build/sfx.o build/menu_draw.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o: $(SERIAL_STAMP)
 build/level.o build/sfx.o build/menu_draw.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
 # F15.exec PARITYTEST switch (MP_PORT_PLAN.md sec 12, Parity condition 3): a PARITYTEST image (SERIAL_VERBOSE 1, same stamp) takes the release disc's prompt path on a single image too; release images compile it out
 build/exec_hop.o: $(SERIAL_STAMP)

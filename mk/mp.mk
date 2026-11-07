@@ -119,8 +119,8 @@ $(MP_SERIAL_STAMP): FORCE
 	@mkdir -p build/mp
 	@echo "$(MP_SERIAL_VERBOSE)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
-build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o: $(MP_SERIAL_STAMP)
-build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
+build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o: $(MP_SERIAL_STAMP)
+build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
 $(DIRECTORY_SERIAL_OBJS): $(MP_SERIAL_STAMP)
 # F15.exec PARITYTEST switch (src/exec_hop.c): a PARITYTEST MP image takes the way back's prompt path on a single image too
 build/mp/exec_hop.o: $(MP_SERIAL_STAMP)
@@ -247,7 +247,7 @@ build/mp/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
 
 $(MP_TARGET): $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) build/mp/libdirectory-tls.a
 	@mkdir -p $(DC_OUT)
-	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign) -Wl,--wrap=cdrom_stream_request -o $@ $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) $(MP_LIBS)
+	kos-cc $(if $(filter 1,$(SHADERS_TEST) $(MP_SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) -Wl,--wrap=cdrom_stream_request -o $@ $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) $(MP_LIBS)
 
 mp-elf: $(MP_TARGET)
 
