@@ -2884,16 +2884,25 @@ static int page_banner(const page_t *p, int level) {
     return 1;
 }
 
-/* LEVEL SELECT (her 2026-11-03 order: the START POINT row is gone, it did not work right; menu.c keeps start_section at 0). Idle rows: START, LEVEL, DIFFICULTY;
- * a game in progress (the pause): RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL, DIFFICULTY, ABANDON TO TITLE. */
+/* LEVEL SELECT (her 2026-11-03 order: the START POINT row is gone for players, it did not work right; menu.c keeps start_section at 0). Idle rows: START, LEVEL, DIFFICULTY;
+ * a game in progress (the pause): RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL, DIFFICULTY, ABANDON TO TITLE. A dev image (F-DEBUG-START-POINTS) has START POINT under
+ * DIFFICULTY: a10's section names, a compiled or Alpha map's BSP names (engineering text, dev rows only). */
 static void page_campaign(page_t *p, const menu_t *m) {
     const map_info_t *level = map_info((unsigned)m->level);
     if (!level) level = map_info(MAP_A10);
-    char disc[40], note[96];
+    char disc[40], note[96], section[40];
     snprintf(disc, sizeof(disc), "Disc %d.", level->disc);
-    const int active = m->campaign_active;
-    const int rows = active ? 6 : 3;
-    const int level_row = active ? 3 : 1, diff_row = active ? 4 : 2;
+    const int active = m->campaign_active, dev = menu_dev_image != 0;
+    const int rows = (active ? 6 : 3) + dev;
+    const int level_row = active ? 3 : 1, diff_row = active ? 4 : 2, section_row = dev ? diff_row + 1 : -1;
+    if (dev) {
+        if (m->level == MAP_A10) snprintf(section, sizeof(section), "%s", p->info->section_name ? p->info->section_name((unsigned)m->start_section) : "");
+        else {
+            const unsigned bsp = map_start_bsp((unsigned)m->level, (unsigned)m->start_section);
+            snprintf(section, sizeof(section), "%s", level->bsps[bsp < level->bsp_count ? bsp : 0]);
+            for (char *ch = section; *ch; ch++) if (*ch >= 'a' && *ch <= 'z') *ch = (char)(*ch - 32);   /* upper case like the menu font */
+        }
+    }
     static const char *const active_labels[6] = { "RESUME", "RESTART CHECKPOINT", "NEW CAMPAIGN", "LEVEL", "DIFFICULTY", "ABANDON TO TITLE" };
     static const char *const active_notes[6] = { "Back to the level.", "Reload the last checkpoint.", "Start again with the options below.", "", "", "Leave the campaign for the title." };
     /* her 2026-10-29 ruling: CONTINUE moved to PAGE_CAMPAIGN_START; this page's idle rows are always LEVEL SELECT's own list now
@@ -2907,8 +2916,10 @@ static void page_campaign(page_t *p, const menu_t *m) {
     char level_number[16];
     snprintf(level_number, sizeof(level_number), "%02d", m->level + 1);   /* the campaign order, 01-10 */
     for (int i = 0; i < rows; i++) {
-        const char *label = i == level_row ? level->title : active ? active_labels[i] : i == 0 ? "START" : "DIFFICULTY";
-        items[i] = (list_item_t){ label, i == diff_row ? difficulty_names[m->difficulty & 3] : i == level_row ? level_number : NULL, 0, i == diff_row || i == level_row ? LIST_ADJUST : 0 };   /* UI-11: both rows step with LEFT / RIGHT */
+        const int at = dev && i > section_row ? i - 1 : i;   /* ABANDON TO TITLE under START POINT */
+        const char *label = i == section_row ? "START POINT" : i == level_row ? level->title : active ? active_labels[at] : i == 0 ? "START" : "DIFFICULTY";
+        const char *value = i == diff_row ? difficulty_names[m->difficulty & 3] : i == level_row ? level_number : i == section_row ? section : NULL;
+        items[i] = (list_item_t){ label, value, 0, i == diff_row || i == level_row || i == section_row ? LIST_ADJUST : 0 };   /* UI-11: these rows step with LEFT / RIGHT */
     }
     const int r = m->campaign_row < 0 || m->campaign_row >= rows ? 0 : m->campaign_row;   /* a stale row (the list shrank) reads as the first row */
     list_rows(p, items, rows, r);
@@ -2931,8 +2942,12 @@ static void page_campaign(page_t *p, const menu_t *m) {
             "Your enemies are as numerous as they are ferocious; their attacks are devastating. Survival is not guaranteed.",
             "You face opponents who have never known defeat, who laugh in alien tongues at your efforts to survive. This is suicide." };
         c.note = difficulty_notes[m->difficulty & 3];
+    } else if (r == section_row) {
+        c.name = "START POINT"; c.value = section; c.adjustable = 1;
+        c.note = m->level == MAP_A10 ? "Begin later in the mission." : "Start in another area; the story begins again.";
     } else if (active) {
-        c.name = active_labels[r]; c.note = active_notes[r];
+        const int at = dev && r > section_row ? r - 1 : r;
+        c.name = active_labels[at]; c.note = active_notes[at];
     } else {
         c.name = level->title; c.note = level->alpha ? "Preview only: this level is unfinished." : "Begin the level with the options below.";
     }

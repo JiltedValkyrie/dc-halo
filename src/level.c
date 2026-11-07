@@ -35228,6 +35228,13 @@ static void debug_teleport_frame(void) {
     cam[0] = cx; cam[1] = cy; cam[2] = z + 0.1f + COLL_RADIUS + coll_eye_offset(player_head);
     player_fall = 0; player_grounded = 0;
     printf("DEBUG TELEPORT: cluster %d at (%.1f %.1f %.1f)\n", c, (double)cx, (double)cy, (double)z);
+    /* F-DEBUG-START-POINTS (Parity 11-07: a teleport in a10's cryo intro left the screen black, the HUD off, the look tutorial up 30 s): the opening ends as a level select
+     * section counts it done (campaign_end_opening), and the screen, HUD, input and scripted camera are what campaign_begin_state gives a start past it. Dev images only. */
+    if (campaign_mode && campaign_end_opening(&campaign)) {
+        hud_game_screen_reset(); hud_game_clear(); hud_hide = 0;
+        player_input_off = player_suspended = 0; memset(&scam, 0, sizeof(scam)); cryo_choreo_reset();
+        printf("DEBUG TELEPORT: a10 opening ended (screen, HUD, input back)\n");
+    }
 }
 
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
@@ -37817,6 +37824,8 @@ static int campaign_begin_state(unsigned difficulty) {
     if(start_section>0 && map_current()!=MAP_A10) {   /* level select on a compiled map: the BSP's own start point, a developer teleport like an Alpha map's (docs/archive/campaign/MAPS.md); its scripts run from their beginning */
         const campaign_point_t *q=campaign_start_point(&campaign,map_start_bsp(map_current(),(unsigned)start_section));
         if(q && q->bsp!=CAMPAIGN_NONE) { p=q; campaign.state.bsp=q->bsp; }
+        printf("START POINT: %u of %u, BSP %u %s\n",(unsigned)start_section,map_start_count(map_current()),map_start_bsp(map_current(),(unsigned)start_section),
+               q && q->bsp!=CAMPAIGN_NONE ? "start point" : "has none: the map's start");   /* F-DEBUG-START-POINTS: one row a dev start */
     }
     if(map_data()->primary!=WPN_NONE || map_data()->secondary!=WPN_NONE) {
         /* players.c:1491 player_add_equipment: a single player spawns with the scenario's starting profile. a10's is empty (its pistol comes from the

@@ -165,15 +165,16 @@ class Wiring(unittest.TestCase):
         self.assertIn("if (s->image) s->image(s->user, MW_IMAGE_BEGIN", draw)
         self.assertIn("if (s->image) s->image(s->user, MW_IMAGE_END", draw)
 
-    def test_start_point_row_is_gone_from_the_menu(self):
+    def test_start_point_row_is_gone_from_the_release_menu(self):
+        # her 11-03 order: no START POINT for players; F-DEBUG-START-POINTS (Lead 11-07): a dev image (menu_dev_image) only, menu_test.c drives both
         draw = read("src/menu_draw.c")
-        self.assertNotIn('"START POINT"', draw)
-        self.assertNotIn("section_row", draw)
+        self.assertIn("section_row = dev ? diff_row + 1 : -1;", draw)
+        self.assertIn("const int rows = (active ? 6 : 3) + dev;", draw)
         menu = read("src/menu.c")
-        self.assertNotIn("section_row", menu)
-        self.assertNotIn("sections-1", menu)
-        self.assertIn("m->start_section=0;", menu)
-        self.assertIn("level_set_start_section(menu.start_section);", read("src/main.c"))   # kept: always 0
+        self.assertIn("const int dev=menu_dev_image!=0;", menu)
+        self.assertIn("section_row=dev?difficulty_row+1:-1;", menu)
+        self.assertIn("if(!dev || m->start_section<0 || m->start_section>=sections) m->start_section=0;", menu)
+        self.assertIn("level_set_start_section(menu.start_section);", read("src/main.c"))   # 0 on a release image
 
     def test_makefile_builds_the_banner_object(self):
         self.assertIn("build/menu_banner.o", read("Makefile"))

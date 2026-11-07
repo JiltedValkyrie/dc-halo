@@ -489,7 +489,8 @@ typedef struct {
     char objective[160];             /* the current objective's text (the level sets it when the pause screen opens), empty: none. 160: a30's dia_* objectives run 100-139
                                       * characters (her a30b pause, 2026-11-02: cut at 95 after "> W"); every other map's are 73 or under */
     int level;                       /* level select: map.h index (OpenCE main.c:712 order), session only */
-    int start_section;               /* always 0 (her 2026-11-03 order: START POINT row removed): the map's first section; main.c:630 still hands it to level_set_start_section, session only */
+    int start_section;               /* 0 on a release image (her 2026-11-03 order: START POINT row removed): the map's first section; a dev image's START POINT row (F-DEBUG-START-POINTS)
+                                      * picks a10's section or a map's BSP start (map_start_count); main.c hands it to level_set_start_section, session only */
     controls_t controls;
     video_t video;
     int dirty;                 /* a persistent setting changed; main() saves it and clears the flag */

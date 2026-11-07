@@ -1629,6 +1629,32 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     assert(m.launch_level == 1 && m.page == PAGE_MAIN);
     m.launch_level = 0;
+    {   /* F-DEBUG-START-POINTS: a dev image has START POINT under DIFFICULTY (a10 sections, a map's BSP starts); a new level drops it; idle and in a game */
+        menu_t d = m;
+        menu_dev_image = 1;
+        d.page = PAGE_CAMPAIGN; d.campaign_row = 0; d.level = 0; d.start_section = 0;
+        tap(&d, INPUT_DOWN); tap(&d, INPUT_DOWN); tap(&d, INPUT_DOWN);
+        assert(d.campaign_row == 3);
+        tap(&d, INPUT_RIGHT); tap(&d, INPUT_RIGHT);
+        assert(d.start_section == 2);
+        tap(&d, INPUT_LEFT); tap(&d, INPUT_LEFT); tap(&d, INPUT_LEFT);
+        assert(d.start_section == (int)map_start_count(0) - 1);   /* wraps */
+        tap(&d, INPUT_ACCEPT);
+        assert(!d.launch_level && d.page == PAGE_CAMPAIGN);    /* the row never launches */
+        tap(&d, INPUT_DOWN);
+        assert(d.campaign_row == 0 && d.start_section == (int)map_start_count(0) - 1);   /* four idle rows */
+        tap(&d, INPUT_DOWN); tap(&d, INPUT_RIGHT);
+        assert(d.level == 1 && d.start_section == 0);           /* the next map's start points */
+        d.campaign_active = 1; d.campaign_row = 0;
+        for (int i = 0; i < 6; i++) tap(&d, INPUT_DOWN);
+        assert(d.campaign_row == 6);
+        tap(&d, INPUT_ACCEPT);
+        assert(d.launch_level == 4);                            /* ABANDON under START POINT */
+        menu_dev_image = 0;
+        d.page = PAGE_CAMPAIGN; d.campaign_row = 0; d.campaign_active = 0; d.start_section = 3; d.launch_level = 0;
+        tap(&d, INPUT_DOWN);
+        assert(d.start_section == 0);                           /* a release image: always the beginning */
+    }
     m.campaign_active = 1;
     /* a game in progress: RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL, DIFFICULTY, ABANDON */
     tap(&m, INPUT_ACCEPT);

@@ -1259,6 +1259,17 @@ static void wake_track(campaign_t *c, const char *name) {   /* CAMP_WAKE of a do
         if (!strncmp(c->tracks[i].name, name, 32) && bit_get(c->state.dormant, i)) bit_set(c->state.dormant, i, 0);
 }
 
+int campaign_end_opening(campaign_t *c) {
+    if (!c->storage || !(c->flags & CAMPAIGN_FLAG_A10_STAGES)) return 0;
+    for (uint32_t i = 0; i < c->track_count; ++i)
+        if (!strncmp(c->tracks[i].name, "dc_opening", 32) && c->tracks[i].count) {
+            if (c->state.pc[i] == c->tracks[i].start + c->tracks[i].count - 1) return 0;   /* already at its END */
+            finish_track(c, "dc_opening"); wake_track(c, "x10_post");   /* as campaign_begin_at: the doors x10_post creates */
+            return 1;
+        }
+    return 0;
+}
+
 const campaign_point_t *campaign_begin_at(campaign_t *c, unsigned section) {
     if (!c->storage || section == 0 || section >= CAMPAIGN_SECTIONS || !(c->flags & CAMPAIGN_FLAG_A10_STAGES)) return NULL;   /* the sections are a10's developer teleports; a30 has only its beginning */
     const campaign_point_t *p = NULL;
