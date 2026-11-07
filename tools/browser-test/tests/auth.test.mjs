@@ -48,12 +48,31 @@ test('only authenticated runtime frame allows same-origin embedding',async()=>{
  for(const path of ['/runtime-frame.html','/runtime-frame'])assert.match((await worker.fetch(request(path,{headers}),e)).headers.get('Content-Security-Policy'),/script-src 'self' 'wasm-unsafe-eval' blob:;/);
  for(const path of ['/index.html','/signin'])assert.match((await worker.fetch(request(path,{headers}),e)).headers.get('Content-Security-Policy'),/script-src 'self' 'wasm-unsafe-eval';/);
 });
-test('PUBLIC_ACCESS opens the page and files, hands out a session, and stays off by default',async()=>{
+test('committed configuration is private; files need a session in public mode',async()=>{
+ const text=await readFile(new URL('../wrangler.jsonc',import.meta.url),'utf8');
+ assert.match(text,/"vars": \{ "PUBLIC_ACCESS": "0" \}/);
+ const e={...env(),PUBLIC_ACCESS:'1',TEST_FILES:{async get(){return null},async head(){return null}}};
+ assert.equal((await worker.fetch(request('/files/none.cdi'),e)).status,401);
+ assert.equal((await worker.fetch(request('/files/none.cdi',{method:'HEAD'}),e)).status,401);
+ assert.equal((await worker.fetch(request('/files/none.cdi',{headers:{Cookie:'halo_test_session=forged'}}),e)).status,401);
+});
+test('new public sessions are limited per client; IPv6 counts by /64',async()=>{
+ const e={...env(),PUBLIC_ACCESS:'1'};
+ const visit=address=>worker.fetch(request('/',{headers:{Accept:'text/html','CF-Connecting-IP':address}}),e);
+ for(let n=0;n<20;n++)assert.equal((await visit(`2001:db8:1:2::${(n+1).toString(16)}`)).status,200);
+ const refused=await visit('2001:db8:1:2:ffff::1');assert.equal(refused.status,429);assert.equal(refused.headers.get('Set-Cookie'),null);
+ assert.equal((await visit('2001:db8:1:3::1')).status,200);
+ assert.equal((await visit('198.51.100.7')).status,200);
+ let asked=null;
+ const bound={...e,SESSION_LIMIT:{async limit({key}){asked=key;return{success:false};}}};
+ assert.equal((await worker.fetch(request('/',{headers:{Accept:'text/html','CF-Connecting-IP':'198.51.100.8'}}),bound)).status,429);assert.equal(asked,'198.51.100.8');
+});
+test('PUBLIC_ACCESS opens the page, hands out a session, and stays off by default',async()=>{
  const e={...env(),PUBLIC_ACCESS:'1',TEST_FILES:{async get(){return null},async head(){return null}}};
  const nav=await worker.fetch(request('/signin'),e);assert.equal(nav.status,302);assert.equal(nav.headers.get('Location'),'/');
  const page=await worker.fetch(request('/',{headers:{Accept:'text/html'}}),e);assert.equal(page.status,200);
  const field=page.headers.get('Set-Cookie');for(const expected of ['HttpOnly','Secure','SameSite=Strict'])assert.ok(field.includes(expected));
- assert.equal((await worker.fetch(request('/app.mjs'),e)).status,200);assert.equal((await worker.fetch(request('/files/none.cdi'),e)).status,404);
+ assert.equal((await worker.fetch(request('/app.mjs'),e)).status,200);assert.equal((await worker.fetch(request('/files/none.cdi',{headers:{Cookie:field.split(';')[0]}}),e)).status,404);
  assert.equal((await worker.fetch(request('/api/guest-network/x'),e)).status,401);
  const again=await worker.fetch(request('/',{headers:{Accept:'text/html',Cookie:field.split(';')[0]}}),e);assert.equal(again.headers.get('Set-Cookie'),null);
  assert.equal((await worker.fetch(request('/files/none.cdi'),{...env(),PUBLIC_ACCESS:'0'})).status,401);
