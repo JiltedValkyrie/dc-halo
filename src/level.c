@@ -604,6 +604,7 @@ static struct {
     float head,fall;
     int grounded;
     uint8_t hud_hide,hud_blink;
+    uint8_t skull_held;                 /* F-SKULL-CARRY: the skull in hand + 1 when saved (0 from a saved game: the skull is at its place) */
     int player_input_off,cinematic_on,look_invert_script,player_suspended;
     float player_max_body,player_max_shield;
     script_camera_t scam;
@@ -6375,8 +6376,11 @@ static confetti_world_t *confetti_pool;
 /* #33 HELD SKULL (her order via Lead 2026-11-06; Halo: DCE DEPARTURE, OpenCE has no skulls): the action button picks a skull up (a weapon swap's reach and sight test, never by walking into it); it is then HELD
  * beside the weapon (route A: no weapon slot, no model, the prompt is the HUD), the weapon stays fully usable. While it is held the player's melee is the ball's own (ball_melee: 80 damage, 28-frame swing, blow at key
  * frame 6; Halo 2 / 3 give a skull no melee bonus: Scholar; the CE ball's numbers decide, Lead 2026-11-06). The action button HELD (SWAP_HOLD_TICKS) drops it at the feet (item_phys drop, a fresh pickup id, the found bit stays and
- * is never awarded twice); death drops it where the player died. The held flag and the drops are not in the checkpoint: a revert gives the skull back at its place (skull_pickups_populate). */
+ * is never awarded twice); death drops it where the player died. F-SKULL-CARRY (her b1 report, Lead ruling): the held skull is carried player state like the weapons: it stays in hand
+ * across a BSP switch, a cutscene and a scene return inside the map (skull_carry_map) and comes back with a checkpoint revert (checkpoint.skull_held, the pickup rows are the
+ * checkpoint's own); a new map, a saved game (Continue) and any non-campaign load start with the skull at its place. */
 static uint8_t skull_held;   /* the skull in hand + 1, 0 none */
+static int8_t skull_carry_map = -1;   /* the map the held skull was taken on (a load of another map puts it back) */
 static uint32_t skull_drop_serial;
 static uint8_t skull_drop_seen;   /* PERF #9: 1 once a skull was dropped this session (skull_drop spawned a 'T' pickup); no 'T' row with rounds left can exist before that, so skull_free skips its scan of pickup_save */
 /* The ball's own melee (weapons ball melee, OpenCE tags read by Parity 2026-11-06): jpt `weapons ball melee` 80 damage (lower = upper), first person melee animation 28 frames, blow at key frame 6 (the
@@ -11518,6 +11522,25 @@ static __attribute__((noinline)) void cc_part_vertices(const uint8_t *src, uint3
     }
 }
 
+/* #33 WORLD SKULL LIGHT (option B, Gouache passed, Lead 2026-11-06; Halo: DCE addition, the skull is ours): the bone never sinks under SKULL_LIGHT_FLOOR of its own colour and a rim (1 - N.V)^2 x
+ * SKULL_LIGHT_RIM lifts its outline, so a skull in a dark corner still reads. The skull model only (draw_part), after the lit pass; every other model is drawn as before. Unskinned: node 0 is the view. */
+#define SKULL_LIGHT_FLOOR 0.45f
+#define SKULL_LIGHT_RIM 0.6f
+static __attribute__((noinline)) void skull_part_vertices(const uint8_t *src, uint32_t vertex_count) {
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    const float *e = draw_ctx.node[0].elem, floor_k = SKULL_LIGHT_FLOOR * brightness, rim_k = SKULL_LIGHT_RIM * brightness;
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const int8_t *n = (const int8_t *)(src + i * 24 + 12);
+        float *o = &xf[i * XF_STRIDE];
+        const shz_vec3_t nv = shz_vec3_normalize_safe(shz_vec3_init(e[0] * n[0] + e[3] * n[1] + e[6] * n[2], e[1] * n[0] + e[4] * n[1] + e[7] * n[2], e[2] * n[0] + e[5] * n[1] + e[8] * n[2]));
+        const shz_vec3_t to_eye = shz_vec3_normalize_safe(shz_vec3_init(-o[0], -o[1], -o[2]));
+        const float t = 1.0f - shz_saturatef(shz_vec3_dot(nv, to_eye)), rim = rim_k * t * t;
+        o[5] = shz_fmaxf(o[5], floor_k) + rim; o[6] = shz_fmaxf(o[6], floor_k) + rim; o[7] = shz_fmaxf(o[7], floor_k) + rim;
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
+            xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+    }
+}
+
 /* Dynamic lights on a model part (OBJECT LIGHTING value 2, src/dynlight.h): after part_vertices' base pass, the object's two lights (dyn_obj, view
  * space, dyn_object_prepare) added per vertex: the normal through the vertex's first node, as the lighting does. OpenCE's model point lights carry
  * no gel (rasterizer_xbox.c :1092-1150). Only lit parts call it (draw_part: not the flat glass, glow or screen colours). */
@@ -12243,6 +12266,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         body_part_vertices(m, part, src, vertex_count);
         if (dyn_obj.count && mode != PV_FLAT) dyn_part_vertices(m, src, vertex_count);   /* OBJECT LIGHTING value 2: the object's dynamic lights */
         if (draw_cc && mode != PV_FLAT) cc_part_vertices(src, vertex_count, draw_cc);   /* step 1: the change colour over the lit colour */
+        if (skull_art_model >= 0 && m == &models[skull_art_model] && mode != PV_FLAT && !c->skinned) skull_part_vertices(src, vertex_count);   /* #33 the skull's floor + rim (option B) */
         if (head_ss.on && mode != PV_FLAT) head_ss_part_vertices(m, src, vertex_count);   /* experimental soft head self-shadow of a volume hero */
         if (draw_sh4der) sh4der_part_vertices(m, src, vertex_count);   /* SH4DER-DC: the sword blade's glow replaces the colour */
         if (CORTANA2 && m->cortana && draw_kind == 1) cortana2_part_vertices(src, vertex_count);   /* CORTANA2: her chest light and breath */
@@ -17405,6 +17429,35 @@ static void weapon_effect_position(const char *name, float out[3]) {
     out[0]=p.x; out[1]=p.y; out[2]=p.z;
 }
 static int fp_skin_ready;
+/* F-SKULL-HELD-FIX (#39, Lead GO 2026-11-06; no ball bake, no new clips): the held skull rides the weapon's grip in the posed first-person rig, the gun's `primary trigger` marker (where the
+ * right hand's finger is in every fp clip, melee included), else the gun's root node. Camera space out (x forward, y left, z up); 0: no rig. */
+static int skull_hand_grip(float local[3]) {
+    if (!viewmodel || !fp_ready || !viewmodel->rig) return 0;
+    unsigned node;
+    anim_mat_t marker, posed;
+    const anim_mat_t *at = NULL;
+    if (model_marker(viewmodel, "primary trigger", 0, &node, &marker) && viewmodel->rig->map[node] < ANIM_MAX_NODES) {
+        anim_mat_mul(&fp_world[viewmodel->rig->map[node]], &marker, &posed);
+        at = &posed;
+    } else if (viewmodel->rig->map[0] < ANIM_MAX_NODES) at = &fp_world[viewmodel->rig->map[0]];
+    if (!at || at->elem[9] < 0.05f) return 0;   /* behind or at the eye: not a usable grip */
+    memcpy(local, at->elem + 9, 12);
+    return 1;
+}
+/* The skull's centre at the grip, facing the player, SKULL_HAND_SPAN screen pixels tall at the grip's distance (Gouache's size, any field of view). */
+static void skull_hand_at(placement_t *pl, const model_t *m, const float local[3]) {
+    const float k = local[0] / focal;
+    float extent = 0.0f;
+    for (int a = 0; a < 3; a++) if (m->hi[a] - m->lo[a] > extent) extent = m->hi[a] - m->lo[a];
+    pl->scale = SKULL_HAND_SPAN * k / (extent > 1.0e-4f ? extent : 0.08f);
+    const float c[3] = { (m->lo[0] + m->hi[0]) * 0.5f * pl->scale, (m->lo[1] + m->hi[1]) * 0.5f * pl->scale, (m->lo[2] + m->hi[2]) * 0.5f * pl->scale };
+    for (int i = 0; i < 3; i++) {
+        pl->r[i * 3 + 0] = -fwd_axis[i];   /* the face turned to the player, as skull_hand_place */
+        pl->r[i * 3 + 1] = right_axis[i];
+        pl->r[i * 3 + 2] = up_axis[i];
+        pl->pos[i] = view_eye[i] + fwd_axis[i] * (local[0] + c[0]) + right_axis[i] * (-local[1] - c[1]) + up_axis[i] * (local[2] - c[2]);
+    }
+}
 /* The rig's placement: exactly at the eye, rig x -> forward, y -> left, z -> up (draw_viewmodel, and draw_hero_detail for the same z). */
 static void viewmodel_place(placement_t *pl) {
     pl->scale = 1.0f;
@@ -17449,6 +17502,30 @@ static float camo_viewmodel_alpha(void) {
 #endif
     return gameplay_camo_view_alpha(gameplay.player.camo_ticks, VIEWMODEL_CAMO_MIN);   /* gameplay.c: the arithmetic, host tested */
 }
+/* F-SKULL-HELD-FIX (#39): the held skull, after the arms (draw_viewmodel): at the posed grip with a rig, else the screen spot and its own arc. A clean placement: the tint / colour / shield
+ * prepares read its actor and variant. */
+static void skull_hand_draw(int arms, int translucent, const objlight_lighting_t *light) {
+    model_t *sk = &models[skull_art_model];
+    placement_t spl;
+    memset(&spl, 0, sizeof(spl));
+    spl.model = (uint16_t)skull_art_model; spl.actor = -1; spl.device = -1; spl.script_name = -1; spl.anim.anim = -1;
+    float hand[3];
+    const int grip = arms && skull_hand_grip(hand);
+    if (grip) skull_hand_at(&spl, sk, hand);
+    else skull_hand_place(&spl, sk);
+    draw_tier = hero_tier;
+    viewmodel_env(sk, &spl, light);
+    build_ctx(sk, &spl, NULL, light);
+    draw_regions(sk, 0, translucent, 0);
+#if SERIAL_VERBOSE
+    static uint8_t skull_hand_logged;
+    if (!skull_hand_logged && !translucent) {   /* once a boot: proves the draw (her b1: nothing showed) */
+        skull_hand_logged = 1;
+        const float *e = draw_ctx.node[0].elem;
+        printf("SKULL hand: arms %d grip %d scale %.3f view %.3f %.3f %.3f regions %u\n", arms, grip, (double)spl.scale, (double)e[9], (double)e[10], (double)e[11], (unsigned)sk->regions);
+    }
+#endif
+}
 static void draw_viewmodel(int translucent) {
     if (!translucent) { fp_arms_detail = 0; fp_arms_detail_pass = 0; fp_arms_tier = MODEL_TIER_PERFORMANCE; }   /* F85 (her ruling 2026-10-31: 'you can't even really see his arms'): Halo's low hands at every preset; FRAME FAR's last drop is already taken */
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
@@ -17488,22 +17565,19 @@ static void draw_viewmodel(int translucent) {
         lamp_glow_object(cam, 0.25f, &fp_lit, 0);   /* live_lights 0: the first person gun takes the lamp fold, never the live point lights */
         light = &fp_lit;
     }
-    if (skull_hand_view()) {   /* #33: the held skull in the right hand, no gun, no hands */
-        model_t *sk = &models[skull_art_model];
-        skull_hand_place(&pl, sk);
-        viewmodel_env(sk, &pl, light);
-        build_ctx(sk, &pl, NULL, light);
-        draw_regions(sk, 0, translucent, 0);
-    } else if (fp_ready) {
+    const int skull = skull_hand_view();   /* #33 / #39 (F-SKULL-HELD-FIX): the held skull at the right hand, the ARMS posed by the weapon's own clips (melee too), no gun */
+    if (fp_ready) {
         const int arms = armsmodel && armsmodel->rig;
         if (!fp_skin_ready) {
             rig_skin(viewmodel->rig, fp_world, fp_skin_gun);
             if (arms) rig_skin(armsmodel->rig, fp_world, fp_skin_arms);
             fp_skin_ready = 1;
         }
-        viewmodel_env(viewmodel, &pl, light);
-        build_ctx(viewmodel, &pl, fp_skin_gun, light);
-        draw_regions(viewmodel, 0, translucent, 0);
+        if (!skull) {
+            viewmodel_env(viewmodel, &pl, light);
+            build_ctx(viewmodel, &pl, fp_skin_gun, light);
+            draw_regions(viewmodel, 0, translucent, 0);
+        }
         if (arms) {
             viewmodel_env(armsmodel, &pl, light);
             build_ctx(armsmodel, &pl, fp_skin_arms, light);
@@ -17514,7 +17588,9 @@ static void draw_viewmodel(int translucent) {
             if (!translucent) fp_arms_detail = armsmodel->detail && armour_detail && verts_left > 6 && !dyndist_s1_active(&dd_ctl);   /* drawn whole: draw_hero_detail lays them again; shed while S1 sheds load (dyndist.h; FRAME FAR step 0 sheds the hands' detail first) */
             draw_tier = hero_tier;
         }
-    } else {   /* no animations on the disc: the bare gun in front of the camera, bind pose */
+        if (skull) skull_hand_draw(arms, translucent, light);
+    } else if (skull) skull_hand_draw(0, translucent, light);
+    else {   /* no animations on the disc: the bare gun in front of the camera, bind pose */
         pl.scale = 1.5f;
         for (int i = 0; i < 3; i++)
             pl.pos[i] = view_eye[i] + fwd_axis[i] * 0.30f + right_axis[i] * 0.11f - up_axis[i] * 0.085f;
@@ -26401,7 +26477,7 @@ static void save_checkpoint(void) {
     checkpoint_valid=1;
     checkpoint.music=campaign_music;checkpoint.music_volume=campaign_music_volume;checkpoint.music_alt=campaign_music_alt;
     checkpoint.head=player_head;checkpoint.fall=player_fall;checkpoint.grounded=player_grounded;
-    checkpoint.hud_hide=hud_hide;checkpoint.hud_blink=hud_blink;
+    checkpoint.hud_hide=hud_hide;checkpoint.hud_blink=hud_blink;checkpoint.skull_held=skull_held;
     checkpoint.player_input_off=player_input_off;checkpoint.cinematic_on=cinematic_on;checkpoint.look_invert_script=look_invert_script;checkpoint.player_suspended=player_suspended;
     checkpoint.player_max_body=player_max_body;checkpoint.player_max_shield=player_max_shield;checkpoint.scam=scam;
     if(skip_window) skip_saved=1;   /* the save cinematic_skip_start asked for is written: accept may revert to it now */
@@ -26437,6 +26513,7 @@ static int restore_checkpoint(void) {
     campaign_music=checkpoint.music;campaign_music_volume=checkpoint.music_volume;campaign_music_alt=checkpoint.music_alt;
     player_head=checkpoint.head;player_fall=checkpoint.fall;player_grounded=checkpoint.grounded;
     hud_hide=checkpoint.hud_hide;hud_blink=checkpoint.hud_blink;
+    skull_held=checkpoint.skull_held;if(skull_held) skull_carry_map=(int8_t)map_current();   /* F-SKULL-CARRY: in hand at the checkpoint, in hand again */
     player_input_off=checkpoint.player_input_off;cinematic_on=checkpoint.cinematic_on;look_invert_script=checkpoint.look_invert_script;player_suspended=checkpoint.player_suspended;
     player_max_body=checkpoint.player_max_body;player_max_shield=checkpoint.player_max_shield;scam=checkpoint.scam;sdead_active=sdead_on=0;   /* a revert ends camera_set_dead's camera with the timeline it belonged to */
     apply_scripted_objects();   /* the created / destroyed objects come back with the campaign state */
@@ -26679,7 +26756,7 @@ static int save_apply(const save_t *s) {
     memcpy(checkpoint.eye,s->eye,12);checkpoint.yaw=s->yaw;checkpoint.pitch=s->pitch;checkpoint.armed=s->armed;
     checkpoint.head=s->head>0.0f ? s->head : COLL_HEAD;checkpoint.fall=0;checkpoint.grounded=0;
     checkpoint.music=s->music;checkpoint.music_volume=s->music_volume;checkpoint.music_alt=(int)s->music_alt;
-    checkpoint.hud_hide=s->hud_hide;checkpoint.hud_blink=s->hud_blink;
+    checkpoint.hud_hide=s->hud_hide;checkpoint.hud_blink=s->hud_blink;checkpoint.skull_held=0;
     checkpoint.player_input_off=s->input_off;checkpoint.player_suspended=0;checkpoint.cinematic_on=s->cinematic_on;checkpoint.look_invert_script=s->look_invert;
     gameplay.dialogue_triggers_off=(uint8_t)(s->cinematic_on!=0);   /* gameplay_init above reset it: a save made inside a cinematic resumes with the triggers off, as cinematic_start left them */
     checkpoint.player_max_body=s->max_body>0.0f ? s->max_body : 75.0f;checkpoint.player_max_shield=s->max_shield;
@@ -31875,6 +31952,7 @@ static void skull_taken(unsigned skull) {
     const int found = prf_find(&profile, 1, skull);
     printf("SKULL %u taken: %s\n", skull, found ? "found, new" : "already found");
     skull_held = (uint8_t)(skull + 1u);
+    skull_carry_map = (int8_t)map_current();
     heap_new_row("skull pickup");   /* F-D40C-LOAD: the chunks the pickup (toast, profile write, held view) left */
 }
 static void populate_pickups(void) {
@@ -35149,7 +35227,8 @@ full_start:
     if (wide_note) { wide_note=0;loading_show_now("768x480 not used","Does not fit this map: 640x480");thd_sleep(2500); }   /* long enough to read */
 reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
-    skull_held=0;skull_offer=0;   /* #33: a (re)loaded scene holds nothing: the skull lies at its place */
+    if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) skull_held=0;   /* F-SKULL-CARRY: a BSP switch, a scene or a revert inside the map keeps it in hand; another map puts it back */
+    skull_offer=0;
     controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;walk_speed_ticks=0.0f;
     zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {
@@ -35651,7 +35730,7 @@ resident_fallback:
                 /* bipeds.c:4355: the swing starts when none is under way, the weapon allows it and the unit is not zoomed; the first
                  * person weapon plays its melee animation and the blow lands at the animation's key frame (player_melee_blow) */
                 if(((co.pressed>>ACT_MELEE)&1) && (!MP_CARRYING() || MP_BALL_HELD()) && (BALL_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,&ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0))) {   /* the flag refuses a melee, the ball does not (its tag: prevents melee not set); the ball swings its own 28 frames */
-                    if(fp_ready && !skull_hand_view()) fp_message(&fp,FP_MSG_MELEE);   /* the skull in hand draws its own arc (skull_hand_place) */
+                    if(fp_ready) fp_message(&fp,FP_MSG_MELEE);   /* the skull in hand too: the weapon's melee clip swings the arms and the skull rides the grip (F-SKULL-HELD-FIX) */
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4373) */
                 }
                 if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && gthrow_begin(&player_throw,gameplay.tick)) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw */
@@ -37649,6 +37728,7 @@ static int campaign_begin_state(unsigned difficulty) {
     actor_death_reset(0);   /* M4: a new game or a map reset has no bodies; gameplay_init zeroed the tick the animators count from */
     campaign_armed=0;weapon.melee_ticks=0;air_time=0;
     player_death_reset();   /* M4: a new game or a map reset: no revert clock, no dead camera */
+    skull_held=0;skull_carry_map=-1;   /* F-SKULL-CARRY: New Game, Continue, RESTART LEVEL start with no skull in hand (only a death revert's checkpoint gives it back); BSP switches and scenes never come here */
     hud_hide=hud_blink=0;
     player_input_off=cinematic_on=player_suspended=0;world_near_z=near_z=NEAR_Z_WORLD;look_invert_script=-1;player_max_body=player_max_shield=75.0f;gameplay_set_player_max(&gameplay,-1.0f,-1.0f);memset(&scam,0,sizeof(scam));sdead_active=sdead_on=0;
     hud_game_screen_reset();

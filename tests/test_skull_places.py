@@ -132,6 +132,11 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("skull_held=checkpoint.skull_held;", restore[:restore.index("\n}\n")])
         load = level[level.index("reload_scene:"):]
         self.assertLess(load.index("skull_carry_map!=(int)map_current()) skull_held=0;"), load.index("load_assets_chief2(name)"))
+        # Parity: a fresh start (New Game, Continue, RESTART LEVEL = status 5 with no checkpoint) runs campaign_begin_state and puts it back; BSP switches and scenes never run it
+        begin = level[level.index("static int campaign_begin_state(unsigned difficulty) {"):]
+        self.assertIn("skull_held=0;skull_carry_map=-1;", begin[:begin.index("\n}\n")])
+        self.assertIn("if(action==14) { checkpoint_valid=0;", level)   # RESTART LEVEL drops the checkpoint, so restore_checkpoint fails into campaign_begin_state
+        self.assertNotIn("skull_held=0;skull_carry_map=-1;", level[level.index("full_start:"):level.index("reload_scene:")])   # status 2 / 3 re-enter here: the skull stays in hand
         self.assertIn("static int skull_free(unsigned skull) {", level)
         self.assertIn("#define SKULL_DROP_ID(skull, serial) (0x54000000u", level)
         # her FINAL word 2026-11-06: the held skull (right hand, it bashes) stops the gun and nothing else: no slow walk, grenades and reload stay
@@ -146,9 +151,22 @@ class SkullPlaces(unittest.TestCase):
         level, weapon = read("src/level.c"), read("src/weapon.c")
         self.assertIn("static inline int skull_hand_view(void) { return skull_held && skull_world_ok() && skull_art_model >= 0; }", level)   # no model: the gun stays, fire still blocked
         draw = level[level.index("static void draw_viewmodel(int translucent) {"):level.index("/* ---- weapon/impact/explosion particles")]
-        self.assertIn("if (skull_hand_view()) {", draw)
-        self.assertLess(draw.index("if (skull_hand_view()) {"), draw.index("} else if (fp_ready) {"))   # the skull replaces the gun and the hands
-        self.assertIn("build_ctx(sk, &pl, NULL, light);", draw)
+        self.assertIn("const int skull = skull_hand_view();", draw)
+        self.assertIn("if (!skull) {\n            viewmodel_env(viewmodel, &pl, light);", draw.replace("\r\n", "\n"))   # the skull replaces the gun, the arms stay (F-SKULL-HELD-FIX #39)
+        self.assertIn("if (skull) skull_hand_draw(arms, translucent, light);", draw)
+        self.assertIn("} else if (skull) skull_hand_draw(0, translucent, light);", draw)   # no rig: the screen spot and its arc
+        draw = level[level.index("static void skull_hand_draw(int arms, int translucent, const objlight_lighting_t *light) {"):level.index("static void draw_viewmodel(int translucent) {")]
+        self.assertIn("build_ctx(sk, &spl, NULL, light);", draw)   # a clean placement (memset): the tint / colour prepares read its actor
+        self.assertIn("memset(&spl, 0, sizeof(spl));", draw)
+        self.assertIn("const int grip = arms && skull_hand_grip(hand);\n    if (grip) skull_hand_at(&spl, sk, hand);", draw.replace("\r\n", "\n"))   # the skull rides the grip of the posed rig
+        # world skull light option B (Gouache passed): floor 0.45 of the bone + rim (1 - N.V)^2 x 0.6, the skull model only
+        self.assertIn("#define SKULL_LIGHT_FLOOR 0.45f", level)
+        self.assertIn("#define SKULL_LIGHT_RIM 0.6f", level)
+        self.assertIn("const float t = 1.0f - shz_saturatef(shz_vec3_dot(nv, to_eye)), rim = rim_k * t * t;", level)
+        self.assertIn("if (skull_art_model >= 0 && m == &models[skull_art_model] && mode != PV_FLAT && !c->skinned) skull_part_vertices(src, vertex_count);", level)
+        self.assertIn("draw_tier = hero_tier;\n    viewmodel_env(sk, &spl, light);", draw.replace("\r\n", "\n"))
+        grip = level[level.index("static int skull_hand_grip(float local[3]) {"):][:900]
+        self.assertIn('model_marker(viewmodel, "primary trigger", 0, &node, &marker)', grip)
         place = level[level.index("static void skull_hand_place(placement_t *pl, const model_t *m) {"):level.index("static void skull_hand_place(placement_t *pl, const model_t *m) {") + 2200]
         self.assertIn("weapon.melee_elapsed", place)          # the arc follows the swing's own tick
         self.assertIn("e < 6.0f", place)                       # the strike takes CE's key frame 6
@@ -159,7 +177,7 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("pl->scale = SKULL_HAND_SPAN * k /", place)  # the scale is worked from the model's own bounds, not a fixed number
         self.assertNotIn("SKULL_HAND_SCALE", level)
         self.assertNotIn("gameplay.tick", place)               # no bob, no spin
-        self.assertIn("if(fp_ready && !skull_hand_view()) fp_message(&fp,FP_MSG_MELEE);", level)   # the skull draws its own arc, not the gun's melee
+        self.assertIn("if(fp_ready) fp_message(&fp,FP_MSG_MELEE);", level)   # F-SKULL-HELD-FIX: the weapon's melee clip swings the arms, the skull rides the grip (the arc only without a rig)
         self.assertIn("(!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1", level)   # no ammo
         self.assertIn("if (skull_hand_view()) f.seat_no_crosshair = 1;", level)                                         # no reticle
         self.assertIn("if (skull_hand_view() && player_vehicle < 0 && !f.reloading) f.grenade_hidden = 0;", level)       # grenades still show
