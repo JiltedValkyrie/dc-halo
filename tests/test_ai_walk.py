@@ -95,6 +95,15 @@ class AiWalkGuards:
             self.assertLessEqual(self.m[key + "_yaw_max_deg"], 10.01, key)
             self.assertEqual(self.m[key + "_yaw_ticks_gt30"], 0, key)
 
+    def test_airborne_ends_land(self):
+        # #46 (F-AI-SPEED airborne finding): a leg that ends in the air lands within 2 s on the settle pass alone. The a10a cases (4 walk legs at the OpenCE speeds) are
+        # coasts off small lips and two bodies on a 45 degree corner facet beside a wall (normal k 0.577: unsupported, OpenCE bipeds.c physics), 32-34 ticks to slide off.
+        if self.MOVER != "bip":
+            self.skipTest("the settle pass is the biped mover's")
+        for key in ("walk", "walks", "fight", "fightgrunt"):
+            self.assertEqual(self.m[key + "_end_unlanded"], 0, key)
+        self.assertLess(self.m["coast_drop_max"], 0.25)   # measured 0.136 wu: a coast, never a fall
+
     def test_walk_clip_follows_the_throttle(self):
         # level.c reads a->moving: the legs show idle only on the ticks the unit has no throttle (a turn in place at the facing gate). The old
         # rule (a->state == GP_MOVE) is reported next to it: a shot sets GP_ATTACK, the baseline showed idle legs for 674 of 4766 travelling ticks

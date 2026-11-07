@@ -352,7 +352,8 @@ typedef struct {
     long slide_by_update;       /* of those: gameplay_update moved it (a body moved without its throttle: a slide bug) */
     long slide_by_settle;       /* of those: the settle pass moved it (an airborne body coasting off an edge, biped_update_physics every tick) */
     long end_airborne;          /* legs that end with the body still in the air (the arrival tick fell inside a coast) */
-    long end_unlanded;          /* of those: still in the air 1 s later (no throttle, the settle pass only) */
+    long end_unlanded;          /* of those: still in the air 2 s later (no throttle, the settle pass only). #46: the a10a ones sit on a 45 degree corner facet (normal k 0.577, under
+                                 * minimum_normal_k: unsupported) beside a wall that clips the fall, OpenCE's biped physics (bipmove.c); they slide off in 32-34 ticks */
     long state_flips;           /* GP_MOVE <-> GP_ATTACK changes while travelling */
     long windows, crawl_windows;   /* 8 tick windows of travel, and those that covered under 40% of the distance the actor's speed allows */
     long travel_ticks;          /* ticks with a goal set and the leg not yet done */
@@ -523,7 +524,7 @@ static void run_leg(const float A[3], const float B[3], const float *player, uns
     if (still_run > m->longest_still) m->longest_still = still_run;
     if (amove_on() && amove_falling(0)) {
         m->end_airborne++;
-        for (int k = 0; k < 30 && amove_falling(0); k++) { game.tick++; amove_settle(game.tick, settle_slot_of, NULL); }
+        for (int k = 0; k < 60 && amove_falling(0); k++) { game.tick++; amove_settle(game.tick, settle_slot_of, NULL); }
         m->end_unlanded += amove_falling(0);
     }
     m->ticks += t;
