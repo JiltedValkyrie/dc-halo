@@ -141,6 +141,10 @@ void amove_reset(unsigned body);
 void amove_reset_all(void);
 int amove_airborne(unsigned body);    /* the body's state says it is in the air (tests, overlay) */
 int amove_falling(unsigned body);     /* airborne and not a flying biped (level.c: the airborne unit state of an actor, bipeds.c:889) */
+#if DCE_MULTIPLAYER
+int amove_velocity(unsigned body, float out[3]);     /* #77 an AI body's velocity (wu/s); 0 for none or a human's body */
+void amove_push(unsigned body, const float dv[3]);       /* #77 add dv (wu/s) to an AI body's velocity; upward lifts it off the floor */
+#endif
 
 /* ---- the player on the same mover (bipeds.c biped_update_moving :3775-3864 is the player branch OpenCE runs through the same biped_update_physics) ----
  * The caller (level.c, src/player_motion.h) decides the desired velocity from the matg tags since 2026-10-30 (run 2.25 / 2.0 / 2.0 wu/s, the sneak blend, acceleration 0.32 and airborne 0.035 a tick); it was (speed * dt along the facing and the strafe: 1.6 wu/s, crouch x0.55, instant, no

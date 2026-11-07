@@ -113,6 +113,21 @@ size_t amove_memory(void) {
 void amove_reset(unsigned body) { if (body < AMOVE_SLOTS) bodies[body].valid = 0; }
 void amove_reset_all(void) { for (unsigned i = 0; i < AMOVE_SLOTS; i++) bodies[i].valid = 0; }
 int amove_airborne(unsigned body) { return body < AMOVE_BODIES && bodies[body].valid && bodies[body].st.airborne; }
+#if DCE_MULTIPLAYER
+static body_t *ai_body(unsigned body) { return body < AMOVE_BODIES && bodies[body].valid && bodies[body].kind_gp != AMOVE_HUMAN_KIND ? &bodies[body] : NULL; }
+int amove_velocity(unsigned body, float out[3]) {
+    const body_t *b = ai_body(body);
+    if (!b) return 0;
+    for (int k = 0; k < 3; k++) out[k] = b->st.velocity[k] * 30.0f;   /* wu a tick -> wu/s */
+    return 1;
+}
+void amove_push(unsigned body, const float dv[3]) {   /* #77 a gravity lift: the push lifts the body off the floor (bipmove_actor_step flies an airborne body on its velocity) */
+    body_t *b = ai_body(body);
+    if (!b) return;
+    for (int k = 0; k < 3; k++) b->st.velocity[k] += dv[k] * (1.0f / 30.0f);
+    if (b->st.velocity[2] > 0.0f) b->st.airborne = 1;
+}
+#endif
 /* A flying biped is always airborne (bipeds.c:889 biped_flying_through_air excludes it unless dead): only a walker that left the ground is falling. */
 int amove_falling(unsigned body) { return amove_airborne(body) && !bodies[body].flying; }
 

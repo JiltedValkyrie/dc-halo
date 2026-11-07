@@ -1300,6 +1300,9 @@ static int skull_art_wanted(void);   /* load_models: this map's BSP has a skull 
 static uint32_t skull_art_row(const uint32_t *table, uint32_t mcount, uint8_t *row);   /* load_models: the skull model's parked row */
 static void skull_art_sync(void);   /* sync_actor_models: the skulls as placements */
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
+#include "mp_h2_lifts.h"  /* #77 the gravity lifts of midship, lockout, cyclotron (DEPARTURE: Halo 2 phantoms, mp_lift.h) */
+static const mp_lift_t *mp_lift_rows;   /* the running match's lifts (level_multiplayer_run), mp_lift_n of them; none off the three arenas */
+static unsigned mp_lift_n;
 #define MP_DRAW_OPTION VIDEO_DRAW_MP   /* F15.d (her b3 item 2), 100 % since F-MP-DRAW-100 (her order 2026-11-06; menu.h VIDEO_DRAW_MP); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
 static void mp_level_seat_rule(int vi, int entrant, vehicle_entrant_t *rule);   /* who may enter: units.c:2993 */
@@ -27579,6 +27582,12 @@ static int bip_step(unsigned body,const amove_body_t *who,float pos[3],const flo
     if(mk.live) mk.far=mover_far((int)body,pos);
     float origin[3];memcpy(origin,pos,12);
     bipmove_set_ignore_object(vehicle_walk_ignore(who->id,(int)body));   /* VEHICLES B: not the hull of the vehicle it boards or rides */
+#if DCE_MULTIPLAYER
+    if(mp_mode&&mp_lift_n&&!who->dead) {   /* #77 a gravity lift carries a bot (mp_lift.h; the mover's velocity, one tick) */
+        float vel[3],dv[3];
+        if(amove_velocity(body,vel)&&mp_lift_push(mp_lift_rows,mp_lift_n,pos,vel,1.0f/30.0f,dv)) amove_push(body,dv);
+    }
+#endif
     int blocked=amove_step(body,who,gameplay.tick,pos,delta);
     float radius=amove_radius(who),lift=amove_origin_lift(who),n[3];
     float f=bip_world_clip_t(&mk,origin,pos,radius,lift,n);
@@ -36936,6 +36945,16 @@ resident_fallback:
                 if (gameplay.player.knock[2] > 0.0f) { fall_speed -= gameplay.player.knock[2]; grounded = 0; }
                 gameplay.player.knock[0] = gameplay.player.knock[1] = gameplay.player.knock[2] = 0.0f;
             }
+#if DCE_MULTIPLAYER
+            if (pm_tags && mp_mode && mp_lift_n && !gameplay.player.dead) {   /* #77 a gravity lift carries him (mp_lift.h) */
+                const float vel[3] = { walk_vel[0], walk_vel[1], -fall_speed };
+                float dv[3];
+                if (mp_lift_push(mp_lift_rows, mp_lift_n, gameplay.player_pos, vel, dt, dv)) {
+                    walk_vel[0] += dv[0]; walk_vel[1] += dv[1]; fall_speed -= dv[2];
+                    if (fall_speed < 0.0f) { grounded = 0; grounded_ticks = 0.0f; }
+                }
+            }
+#endif
             float fwd = walk_mode ? move_f * speed : -deadzone(st->joyy) * speed;   /* fly mode keeps the raw stick */
             float strafe = walk_mode ? move_s * speed : (ctl->scheme == SCHEME_DUAL_STICK ? deadzone(st->joyx) * speed : 0);
             if (pm_tags) {   /* OpenCE's velocity model: the tag speeds per direction, the crouch blend, acceleration on the ground and in the air, the diagonal throttle scaled back to 1 */
@@ -44802,6 +44821,14 @@ static void mp_level_remote_move(mp_run_t *r, mp_remote_t *o, int p, const net_a
         o->prediction.pending.valid = 0;
         o->prediction.echo_valid = 0;
     }
+    if (mp_lift_n) {   /* #77 a gravity lift carries a remote human too (mp_lift.h; one tick of 1/30 s) */
+        const float vel[3] = { o->motion.velocity[0], o->motion.velocity[1], -o->motion.fall };
+        float dv[3];
+        if (mp_lift_push(mp_lift_rows, mp_lift_n, a->pos, vel, 1.0f / 30.0f, dv)) {
+            o->motion.velocity[0] += dv[0]; o->motion.velocity[1] += dv[1]; o->motion.fall -= dv[2];
+            if (o->motion.fall < 0.0f) { o->motion.grounded = 0; o->motion.grounded_ticks = 0.0f; }
+        }
+    }
     mp_motion_stun_tick(&o->motion, gameplay.tick);
     if (o->motion.stun > 0.0f) {
         o->prediction.pending.valid = 0;
@@ -46588,6 +46615,11 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     release_menu_buffers();
     const unsigned map = MAP_MP_FIRST + mp_index;
     mp_ach_map = mp_index;
+    mp_lift_n = 0;
+    if (mp_index >= MP_H2_FIRST_MAP && mp_index < MP_H2_FIRST_MAP + 3u) {
+        mp_lift_rows = &mp_h2_lifts[mp_h2_lift_first[mp_index - MP_H2_FIRST_MAP]];
+        mp_lift_n = mp_h2_lift_first[mp_index - MP_H2_FIRST_MAP + 1u] - mp_h2_lift_first[mp_index - MP_H2_FIRST_MAP];
+    }
     const map_mp_t *mm = map_mp(map);
     if (!mm) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no match map %u", mp_index); return -1; }
     const unsigned entry_map = map_current();
