@@ -104,6 +104,16 @@ void hud_game_help_flash(int on, int now);
 /* hud_autosave (hud.c:867): clears the messages, and when a checkpoint begins plays its sound; prints "Checkpoint..." (begin) or
  * "Checkpoint... done" (end) from the hudg checkpoint string indices. */
 void hud_game_autosave(int begin, int now);
+/* F-SAVING-LINE (#9, Cortana's spec; DEPARTURE: OpenCE hud.c:867 has no second line, her order): "SAVING" on the line under the message log, from the checkpoint's
+ * begin (1) until the VMU write returned (0; -1 drops it at once), at least HUD_SAVING_MIN_TICKS, then the message fade. hud_game_clear clears it; hud_game_autosave does not. */
+#define HUD_SAVING_MIN_TICKS 30   /* 1.0 s at the 30 Hz game tick */
+#define HUD_SAVING_DIM 0.6f       /* the line's alpha against the message item's (Gouache 11-07: dim) */
+void hud_game_saving(int begin, int now);
+/* the ticks the line stays up before its fade, from its start: the write's own time, at least the minimum (done < 0: still writing) */
+static inline int hud_game_saving_up(int start, int done) {
+    const int held = done < 0 ? 0 : done - start;
+    return held > HUD_SAVING_MIN_TICKS ? held : HUD_SAVING_MIN_TICKS;
+}
 /* Screen effects drawn over everything the HUD draws, shown even when the HUD is hidden: the cinematic letterbox (kind CAMP_SCREEN_LETTERBOX, arg on / off),
  * a chapter title (CAMP_SCREEN_TITLE, arg the help text string index) and the screen fade (CAMP_SCREEN_FADE_IN / _OUT, arg ticks, rgb the colour). */
 void hud_game_screen(int kind, int arg, uint32_t rgb, int now);

@@ -71,6 +71,7 @@ static int swap_item = -1;   /* items string of the weapon the player may swap f
 #define PROMPT_FALLBACK "activate"
 static int veh_prompt, veh_arg0 = -1, veh_arg1 = -1;   /* hud_game_vehicle_prompt: 0 none, 1 enter_vehicle, 2 exit_vehicle, 3 custom_device, 4 touch_device, 5 flip_vehicle, and the alternate icon text strings of its arguments */
 static struct { char text[192]; int start, valid, announced; } log_lines[MAX_LOG];
+static struct { int on, start, done; } saving;   /* F-SAVING-LINE (#9): the SAVING line, hud_game_saving; done -1 while the VMU write runs */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 static char mp_state_text[96];   /* MULTIPLAYER: the game engine's state text (hud_set_state_text), hud_game_mp_state; MP ELF only */
 #endif
@@ -921,6 +922,21 @@ static void draw_messages(int now) {
         hud_text((float)ox, line_top, log_lines[i].text, MESSAGE_SCALE, 60, argb_of(c));
         line_top += g->messaging.spacing * line;
     }
+    if (saving.on) {   /* F-SAVING-LINE: the second line of the log (under "Checkpoint... done"), the item's font, colour and fade */
+        const float up = (float)hud_game_saving_up(saving.start, saving.done), fade_ticks = g->messaging.fade_time * HUD_TICKS;
+        const float elapsed = (float)(now - saving.start);
+        float alpha = g->messaging.text_color[0] * HUD_SAVING_DIM;   /* Gouache: a whisper under the checkpoint line, never louder than it */
+        if (saving.done >= 0 && elapsed > up) {
+            float f = 1.0f - (elapsed - up) / (fade_ticks > 0.0f ? fade_ticks : 1.0f);
+            f = f < 0 ? 0 : f > 1 ? 1 : f;
+            alpha *= powf(f, 1.9f);
+            if (f <= 0.0f) saving.on = 0;
+        }
+        if (saving.on) {
+            float c[4] = { alpha, g->messaging.text_color[1], g->messaging.text_color[2], g->messaging.text_color[3] };
+            hud_text((float)ox, (float)oy + g->messaging.spacing * line, "SAVING", MESSAGE_SCALE, 60, argb_of(c));   /* fixed: the log's origin + one line step, never moved by the log (Cortana / Gouache) */
+        }
+    }
 }
 
 void hud_game_swap_prompt(int string_index) { swap_item = string_index; swap_remind = 0; }
@@ -940,16 +956,26 @@ void hud_game_help(const char *name) {
     help_name[sizeof(help_name) - 1] = 0;
 }
 
-void hud_game_clear(void) {
+static void clear_lines(void) {
     help_name[0] = 0;
     memset(log_lines, 0, sizeof(log_lines));
+}
+void hud_game_clear(void) {
+    clear_lines();
+    saving.on = 0;
+}
+
+void hud_game_saving(int begin, int now) {
+    if (begin < 0) saving.on = 0;   /* a load dropped the write: no line */
+    else if (begin) { saving.on = 1; saving.start = now; saving.done = -1; }
+    else if (saving.on && saving.done < 0) saving.done = now;
 }
 
 void hud_game_autosave(int begin, int now) {
     uint32_t size;
     const uint8_t *gb = hud_game_ready() < 0 || hudg_tag == HUD_NONE ? NULL : tag_blob(NULL, hudg_tag, &size);
     const hud_globals_t *hg = gb && size >= sizeof(hud_globals_t) ? (const hud_globals_t *)gb : NULL;
-    hud_game_clear();
+    clear_lines();   /* hud_autosave clears the messages; the SAVING line stays (it outlives "Checkpoint... done" until the write returned) */
     if (!hg) return;
     if (begin && hg->checkpoint_sound.index != HUD_NONE) sfx_play(hg->checkpoint_sound.index, 255, 128);   /* hud.c:879 unspatialized_impulse_sound_new at scale 1.0: the gain is the sound's own (the index's gain table) */
     int index = begin ? hg->checkpoint_begin : hg->checkpoint_end;
