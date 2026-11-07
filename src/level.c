@@ -35286,6 +35286,24 @@ static const dcvh_placement_t *debug_vehicle_placement(int k, int *count, int *i
 }
 static int debug_pick_ok(int c) { return c >= (int)counts[1] ? c < menu_debug_clusters : debug_cluster_ok(c); }
 #endif
+/* DEBUG TELEPORT (Lead 11-07, Parity's keyboard driver cannot aim at the c10 lift_b control 2.3 wu off at 47 degrees): face the nearest control within
+ * DEBUG_FACE_CONTROL_WU of the eye, yaw toward its centre, pitch level; none that near: the facing stays. Dev images with START_POINT_TOOLS only. */
+#define DEBUG_FACE_CONTROL_WU 6.0f
+static void debug_teleport_face_control(void) {
+    int best = -1;
+    float best_d2 = DEBUG_FACE_CONTROL_WU * DEBUG_FACE_CONTROL_WU;
+    for (uint32_t i = 0; i < device_controls.count; i++) {
+        const float *c = devices.dev[device_controls.c[i].id].centre;
+        const float dx = c[0] - cam[0], dy = c[1] - cam[1], dz = c[2] - cam[2], d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < best_d2) { best = (int)i; best_d2 = d2; }
+    }
+    if (best < 0) return;
+    const float *c = devices.dev[device_controls.c[best].id].centre;
+    yaw = atan2f(c[1] - cam[1], c[0] - cam[0]); pitch = 0.0f;
+    printf("DEBUG TELEPORT: facing control %d (name %u) at (%.1f %.1f %.1f), %.1f wu\n", best, (unsigned)device_controls.c[best].id, (double)c[0], (double)c[1], (double)c[2],
+           (double)sqrtf(best_d2));
+}
+
 static void debug_teleport_frame(void) {
     menu_debug_clusters = menu_dev_image && !cinema_mode && !mp_mode ? (int)counts[1] : 0;   /* never in a match */
     menu_debug_cluster_valid = debug_cluster_ok;
@@ -35320,6 +35338,7 @@ static void debug_teleport_frame(void) {
     cam[0] = cx; cam[1] = cy; cam[2] = z + 0.1f + COLL_RADIUS + coll_eye_offset(player_head);
     player_fall = 0; player_grounded = 0;
     printf("DEBUG TELEPORT: cluster %d at (%.1f %.1f %.1f)\n", c, (double)cx, (double)cy, (double)z);
+    if (START_POINT_TOOLS) debug_teleport_face_control();
     /* F-DEBUG-START-POINTS (Parity 11-07: a teleport in a10's cryo intro left the screen black, the HUD off, the look tutorial up 30 s): the opening ends as a level select
      * section counts it done (campaign_end_opening), and the screen, HUD, input and scripted camera are what campaign_begin_state gives a start past it. Dev images only. */
     if (campaign_mode && campaign_end_opening(&campaign)) {
