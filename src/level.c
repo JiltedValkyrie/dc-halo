@@ -14486,7 +14486,7 @@ typedef struct {
     float bounds[4], hand[3], hint[3];      /* aiming screen x0 x1 y0 y1; the weapon hand and the exit end in the seat marker frame */
 } vehicle_rider_row_t;
 static vehicle_rider_row_t vehicle_rider_rows[VEHICLE_RIDER_ROWS];
-static void world_sound(const float pos[3], uint32_t sound, int volume);   /* defined with the effects below */
+static int world_sound(const float pos[3], uint32_t sound, int volume);   /* defined with the effects below; the channel sfx_play gave, -1 none */
 static unsigned vehicle_rider_row_count;
 enum { RIDER_PHASE_NONE = 0, RIDER_PHASE_ENTERING = 1, RIDER_PHASE_EXITING = 2 };
 typedef struct { uint32_t id; uint8_t phase, shown; uint16_t ticks, frames; int16_t clip; } rider_anim_t;
@@ -28408,14 +28408,14 @@ static void dead_camera_frame(float dt) {
 /* A sound at a world point: louder the nearer the camera, panned by which side of it the point lies (scripted_effect's law). OpenCE
  * plays effect sounds as spatial impulse sounds (effects.c effect_new -> sound_new at the effect's location); the port has no
  * distance model beyond this one. */
-static void world_sound(const float pos[3],uint32_t sound,int volume) {
-    if(sound==WPN_NONE) return;
+static int world_sound(const float pos[3],uint32_t sound,int volume) {
+    if(sound==WPN_NONE) return -1;
     float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
     float dist=sqrtf(dx*dx+dy*dy+dz*dz);
     float near=1.0f-dist*(1.0f/45.0f);
     near=near<0.15f ? 0.15f : near>1.0f ? 1.0f : near;
     float side=dist>1e-3f ? (dx*aim_right[0]+dy*aim_right[1]+dz*aim_right[2])/dist : 0.0f;
-    sfx_play(sound,(int)((float)volume*near),128+(int)(side*90.0f));
+    return sfx_play(sound,(int)((float)volume*near),128+(int)(side*90.0f));
 }
 
 /* The powerups' pickup sounds (OpenCE equipment.c :64 equipment_handle_pickup: the equipment tag's `pickup sound`, unspatialized, volume 1): health pack `pickup_health`, over shield
@@ -37116,6 +37116,35 @@ static void cinematic_fire_beams(const cinematic_frame_t *frame) {
     }
 }
 
+/* #58: a recorded unit's held trigger runs (OP_FIRE_SOUND; recorded_animation_playback.c:570 apply_control_flags sets the primary trigger, weapons.c:1967-1982 fires once a shot period,
+ * weapons.c:2648 each shot plays the trigger's firing effect). Here the effect's sound only, at the shooter, as the gameplay AI shot (GP_EVENT_ACTOR_SHOT: volume 100). One slot a shooter,
+ * CINE_SHOTS at most (a run beyond them is dropped); a shot stops the shooter's last one while it still sounds, so a shooter holds one AICA channel. DEPARTURE: no projectile, tracer,
+ * impact, damage or muzzle flash (a baked scene has no world and no AI). */
+#define CINE_SHOTS 5
+typedef struct { uint32_t object, sound, start, ticks, last; float period; int shots, chan; uint8_t live; } cine_shot_t;
+static cine_shot_t cine_shot[CINE_SHOTS];
+static void cinematic_fire_sounds(const cinematic_frame_t *frame) {
+    static float last_elapsed = -1.0f;
+    if (frame->elapsed < last_elapsed) memset(cine_shot, 0, sizeof(cine_shot));   /* a new scene or a restart */
+    last_elapsed = frame->elapsed;
+    const uint32_t tick = frame->elapsed > 0.0f ? (uint32_t)(frame->elapsed * 30.0f) : 0u;
+    for (unsigned n = 0; n < CINE_SHOTS; n++) {
+        cine_shot_t *f = &cine_shot[n];
+        if (!f->live) continue;
+        if (f->start == UINT32_MAX) f->start = tick;
+        if (tick < f->start || tick - f->start >= f->ticks) { f->live = 0; continue; }
+        const int due = (int)((float)(tick - f->start) / f->period) + 1;   /* the first shot on the run's first tick */
+        if (due <= f->shots) continue;
+        f->shots = due;   /* a long frame plays one shot, not the ones it skipped */
+        unsigned i = 0;
+        while (i < frame->actor_count && frame->actors[i].object_index != f->object) i++;
+        if (i >= frame->actor_count || static_placement_count + i >= placement_count) continue;   /* the shooter is gone */
+        if (f->chan >= 0 && (tick - f->last) * 1000u < sfx_duration_ms(f->sound) * 30u) sfx_stop(f->chan);   /* still sounding: its channel, not a new one */
+        f->chan = world_sound(placements[static_placement_count + i].pos, f->sound, 100);
+        f->last = tick;
+    }
+}
+
 /* The two wingtip markers of the models of a scene's vehicles in model space (bind[node] * marker, the gameplay wing_marker_find), found once a model (its data address is the key). */
 static const wing_marks_t *cine_wing_marks_of(const model_t *m) {
     for (unsigned i = 0; i < 4; i++) if (cine_wing_marks[i].data == m->data) return &cine_wing_marks[i];
@@ -37695,6 +37724,12 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 for(unsigned k=0;k<8;k++) if(cine_fire[k].live && cine_fire[k].object==event.source_object) cine_fire[k].live=0;   /* one burst an actor: a new shoot replaces the old (action_obey.c:2149-2151) */
                 for(unsigned k=0;k<8;k++) if(!cine_fire[k].live) { cine_fire[k]=(cine_fire_t){event.source_object,UINT32_MAX,event.tag,event.volume,{event.pos[0],event.pos[1],event.pos[2]},{event.quat[0],event.quat[1],event.quat[2]},1};break; }
             }
+            else if(event.type==CINEMATIC_FIRE_SOUND) {   /* #58: a held trigger run (cinematic_fire_sounds): the shooter's slot, else a free one, else none */
+                unsigned k=0;
+                while(k<CINE_SHOTS && !(cine_shot[k].live && cine_shot[k].object==event.source_object)) k++;
+                if(k==CINE_SHOTS) { k=0; while(k<CINE_SHOTS && cine_shot[k].live) k++; }
+                if(k<CINE_SHOTS) cine_shot[k]=(cine_shot_t){event.source_object,event.tag,UINT32_MAX,(uint32_t)event.volume,0,event.pos[0],0,cine_shot[k].live?cine_shot[k].chan:-1,1};
+            }
             else if(event.type==CINEMATIC_DEVICE) {   /* hs device_set_position / device_set_power (devices.c device_set_desired_position, device_set_power): the CAMP_DOOR events of a script */
                 if(cinema_devices) { if(event.volume==2) devices_set_actual_position(&devices,event.tag,event.pos[0]); else if(event.volume) devices_set_power(&devices,event.tag,event.pos[0]); else devices_set_desired_position(&devices,event.tag,event.pos[0]); }   /* volume 2: device_set_position_immediate */
             }
@@ -37726,7 +37761,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 #endif
         numeric_countdown_ms = frame->countdown_ms;
         int model_result;PROFILE_JOB(FP_ACTORS, model_result=cinematic_models(frame));
-        if(model_result>=0) { cinematic_marker_effects(frame); cinematic_fire_beams(frame); cinematic_wing_ribbons(frame); cine_ship_update(frame); }
+        if(model_result>=0) { cinematic_marker_effects(frame); cinematic_fire_beams(frame); cinematic_fire_sounds(frame); cinematic_wing_ribbons(frame); cine_ship_update(frame); }
         else { cine_marker_fx_count=0; cinematic_wing_release(); memset(cine_ship,0,sizeof(cine_ship)); }
         if(!CPERF_OFF(CP_FX)) {   /* CINEMA PERF */
         PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* the effects of the scene (scripted effect_new) and the placed objects' attachments, as gameplay */

@@ -19,6 +19,7 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_OFFSET = 26,  /* dce-map-editor 'Offset': aux 1, value[0..2] world units added to the drawn position, value[3] radians added to
                          * the drawn yaw (level.c cinematic_models, after the floor snap). OpenCE draws the object where the scenario /
                          * recording says; a Dreamcast departure for an actor that sits in a bad spot. CREATE resets it */
+       OP_FIRE_SOUND = 44, /* #58: a recorded unit holds its primary trigger: arg the held weapon's fire sound, aux the shooter, value[0] the run's ticks, value[1] the shot period (CINEMATIC_FIRE_SOUND) */
        OP_SCREEN_FX = 43, /* hs cinematic_screen_effect_*: arg 0 start (aux 1 = clear the tint), 1 stop, 2 set_filter (value[0..3] light lo hi, desaturation lo hi, value[4] additive 1,
                          * value[5] seconds), 3 set_filter_desaturation_tint (value[0..2]), 4 set_video (aux the overbright 0 none 1 2x 2 4x, value[0] the noise 0..1); cinematic_frame_t.screen_light / screen_desat / screen_tint / screen_video. Convolution is not compiled */
        OP_COUNTDOWN = 42, /* hs numeric_countdown_timer_set (aux 0: value[0] the milliseconds, value[1] 1 = start now), _stop (aux 1), _restart (aux 2); cinematic_frame_t.countdown_ms (shaders.c:735-840) */
@@ -377,7 +378,8 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON && e->op != OP_HERO && e->op != OP_TITLE && e->op != OP_SOUND_CLASS && e->op != OP_EMOTION && e->op != OP_MODEL_TINT && e->op != OP_FIRE && e->op != OP_COUNTDOWN && e->op != OP_SCREEN_FX) || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON && e->op != OP_HERO && e->op != OP_TITLE && e->op != OP_SOUND_CLASS && e->op != OP_EMOTION && e->op != OP_MODEL_TINT && e->op != OP_FIRE && e->op != OP_COUNTDOWN && e->op != OP_SCREEN_FX && e->op != OP_FIRE_SOUND) || e->tick > 108000) return 0;
+    if (e->op == OP_FIRE_SOUND && (e->arg >= 65536 || e->aux >= 65536 || !(e->value[0] >= 1.0f && e->value[0] <= 3600.0f) || !(e->value[1] >= 1.0f && e->value[1] <= 60.0f))) return 0;
     if (e->op == OP_COUNTDOWN && (e->arg || e->aux > 2 || !(e->value[0] >= 0.0f && e->value[0] <= 16000000.0f) || !(e->value[1] >= 0.0f && e->value[1] <= 1.0f))) return 0;
     if (e->op == OP_FIRE && (e->arg >= 65536 || e->aux < 1 || e->aux > 3600 || !(e->value[3] >= 0.0f && e->value[3] < 256.0f) || !(e->value[0] > -100000.0f && e->value[0] < 100000.0f) ||
                              !(e->value[1] > -100000.0f && e->value[1] < 100000.0f) || !(e->value[2] > -100000.0f && e->value[2] < 100000.0f) || !(e->value[4] > -100.0f && e->value[4] < 100.0f) ||
@@ -900,6 +902,10 @@ static int apply(const event_t *e) {
     case OP_FIRE:   /* a shoot atom: handed to level.c, which draws the actor's beam from its muzzle marker to the point for the burst */
         if (pending_write - pending_read >= 64) pending_read++;
         pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_FIRE, e->aux, e->arg, (int)e->value[3], { e->value[0], e->value[1], e->value[2] }, 0, 0, { e->value[4], e->value[5], e->value[6], 0.0f }};
+        break;
+    case OP_FIRE_SOUND:   /* a held trigger run: handed to level.c, which plays the weapon's fire sound at the shooter once a shot period */
+        if (pending_write - pending_read >= 64) pending_read++;
+        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_FIRE_SOUND, e->arg, e->aux, (int)e->value[0], { e->value[1], 0, 0 }, 0, 0, { 0, 0, 0, 0 }};
         break;
     case OP_MODEL_TINT: memcpy(frame.model_tint, e->value, sizeof(frame.model_tint)); break;   /* rasterizer_model_ambient_reflection_tint: alpha red green blue */
     case OP_NEAR: frame.near_clip = e->value[0]; break;   /* rasterizer_set_near_clip_distance; 0 restores the default */
