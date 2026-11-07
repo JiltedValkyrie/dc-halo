@@ -8,7 +8,7 @@ root=$(cd "$(dirname "$0")/../../.." && pwd)
 mkdir "$out"
 cp "$root"/tools/net-relay/kit/*.service "$root"/tools/net-relay/kit/*.sh "$root"/tools/net-relay/kit/cutover/*.sh "$root"/tools/net-relay/kit/Caddyfile "$out"/
 mkdir -p "$out"/payload/gateway "$out"/payload/relay
-cp "$root"/tools/browser-test/gateway/{server.py,directory_catalog.py,enrollment.py,directory_proxy.py} "$out"/payload/gateway/
+cp "$root"/tools/browser-test/gateway/{server.py,directory_catalog.py,enrollment.py,enrollment_policy.py,directory_proxy.py} "$out"/payload/gateway/
 cp "$root"/tools/net-relay/relay.py "$root"/tools/net-relay/public_enroll.py "$root"/tools/net-relay/revoke_key.py "$out"/payload/relay/
 cp "$directory" "$out"/payload/dce-directory
 cp "$helper" "$out"/payload/gateway/gateway

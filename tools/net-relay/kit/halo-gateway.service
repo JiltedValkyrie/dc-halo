@@ -12,6 +12,10 @@ Environment=HALO_GATEWAY_MODE=room
 Environment=HALO_GATEWAY_MAX_LEASES=16
 Environment=HALO_GATEWAY_RELAY=RELAY_ADDRESS:5400
 Environment=HALO_GATEWAY_COUNTERS_FILE=/var/lib/halo/gateway-counters.jsonl
+# The browser sign-up route obeys the same policy as halo-enroll; keep these three equal to that unit.
+Environment=HALO_PUBLIC_ENROLL_STATE=/var/lib/halo/public-enroll.json
+Environment=HALO_PUBLIC_ENROLL_REVOKED=/var/lib/halo/private/revoked.txt
+Environment=HALO_PUBLIC_ENROLL_DAILY=100
 ExecStart=/usr/bin/python3 /opt/halo/gateway/server.py
 Restart=on-failure
 NoNewPrivileges=true

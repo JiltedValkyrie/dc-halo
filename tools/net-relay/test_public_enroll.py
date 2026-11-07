@@ -98,7 +98,7 @@ class Public(unittest.TestCase):
             s = self.service(d)
             s.relay.created = False
             self.run_(s, 'register', '198.51.100.1', {'publicKey': key(1)})
-            self.assertEqual(s.count, 0)
+            self.assertEqual(s.policy.locked_count(), 0)
 
     def test_no_address_on_disk(self):
         with tempfile.TemporaryDirectory() as d:

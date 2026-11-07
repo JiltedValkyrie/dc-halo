@@ -153,7 +153,7 @@ class EnrollmentRelay:
             raise EnrollmentError(502)
         return value
 
-    async def handle(self,action,session,session_expiry,body):
+    async def handle(self,action,session,session_expiry,body,client=None):
         if action not in LIMITS or not re.fullmatch('[0-9a-f]{64}',session):raise EnrollmentError(400)
         now=time.monotonic();self.rate(session,action,now)
         if action=='config':

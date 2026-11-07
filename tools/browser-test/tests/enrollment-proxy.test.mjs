@@ -80,3 +80,11 @@ test("shared Basic identity cannot enroll a device",async()=>{
    Authorization:"Basic "+btoa(settings.TEST_USERNAME+":"+settings.TEST_PASSWORD)}}),settings);
  assert.equal(result.status,401);
 });
+
+test("client tag reaches the gateway, an invalid one does not",async()=>{
+ const headers=[];
+ const capture=async(_,init)=>{headers.push(init.headers.get("X-Halo-Client"));return new Response("{}",{status:429});};
+ await proxyDeviceEnrollment(request("challenge",{publicKey}),env(),{...session(),client:"1".repeat(32)},capture);
+ await proxyDeviceEnrollment(request("challenge",{publicKey}),env(),{...session(),client:"bad"},capture);
+ assert.deepEqual(headers,["1".repeat(32),null]);
+});
