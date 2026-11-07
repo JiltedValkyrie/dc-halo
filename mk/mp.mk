@@ -239,8 +239,7 @@ mp-disc: $(MP_TARGET)
 	@test ! -e "$(MP_CDI_OUT)" || { echo "mp-disc: $(MP_CDI_OUT) exists; give another MP_CDI_OUT (an image is never overwritten)"; exit 1; }
 	@test -f "$(MP_DISC_ASSETS)/hangemhigh/mpgame.bin" -o -f "$(MP_DISC_ASSETS)/bloodgulch/mpgame.bin" || { echo "mp-disc: $(MP_DISC_ASSETS) holds no MP map (python tools/stage_discs.py after the MP bake, plan section 13)"; exit 1; }
 	"$(PYTHON)" tools/devmode.py "$(MP_DISC_ASSETS)"
-	"$(PYTHON)" tools/make_licenses.py "$(MP_DISC_ASSETS)" --crossplay $(MP_CHUPATHINGY) $(if $(BUILD_HASH),--commit $(BUILD_HASH))
-	"$(PYTHON)" tools/verify_build_inputs.py "$(MP_DISC_ASSETS)" --cdi "$(MP_CDI_OUT)" --crossplay $(MP_CHUPATHINGY)
+	"$(PYTHON)" tools/verify_build_inputs.py "$(MP_DISC_ASSETS)" --cdi "$(MP_CDI_OUT)"
 	"$(PYTHON)" tools/scrub_build_identity.py "$(MP_TARGET)"
 	"$(PYTHON)" tools/net/net_version.py "$(MP_TARGET)" "$(MP_DISC_ASSETS)"   # the connect check is the version only: the staged bytes are checked here, once
 	@mkdir -p build/mp

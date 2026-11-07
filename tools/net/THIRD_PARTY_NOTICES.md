@@ -8,5 +8,3 @@ The multiplayer image links two libraries built from source. Their code is not c
 | Monocypher | Signatures, and the crossplay tunnel when built with `MP_CHUPATHINGY=1` | BSD-2-Clause OR CC0-1.0 | `third_party/licenses/monocypher-LICENCE.md` (its upstream `LICENCE.md`) |
 
 Any image or source package that ships these libraries carries these texts with it.
-
-All third-party notices: `THIRD_PARTY_NOTICES.md` at the repository root; discs carry the texts in `LICENSES.TXT`.
