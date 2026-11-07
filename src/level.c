@@ -3073,7 +3073,14 @@ size_t release_menu_buffers(void) {
 }
 /* One serial row per load stage (loading_set_stage_hook): the free RAM when the stage STARTS, i.e. after the stage before it, so one boot gives every number the RAM ladder
  * (docs/archive/campaign/RAM_DEGRADE_LADDER.md) needs: LOADRAM <free KB>, arena free <KB>, <stage>: <asset>. */
+#if SERIAL_VERBOSE
+void alloc_owner_stage(const char *stage, const char *asset);   /* alloc_tag.c: the HEAPOWNER rows name the stage a chunk was taken in (PARITYTEST images only) */
+void alloc_owner_rows(const char *where);
+#endif
 static void load_ram_row(const char *stage,const char *asset) {
+#if SERIAL_VERBOSE
+    alloc_owner_stage(stage,asset);
+#endif
     struct mallinfo mi=mallinfo();
     char frag[112];
     heap_frag_text(frag,sizeof(frag));   /* D0: largest block and fragmentation, after the stage text so old log readers still match */
@@ -36527,6 +36534,9 @@ resident_fallback:
         /* DOSSIER VIDEO's MEMORY: one set, one moment (Parity 11-03: level_pvr_start also runs for the credits, OUTPOST intro / reader, cutscenes, so the pool is taken here, from vram_pool, never there) */
         menu_memory=(menu_memory_t){ (uint32_t)(ram_free/1024), (uint32_t)(vram_pool/1024), (uint32_t)(pvr_mem_available()/1024) };
         heap_census_load("after load");   /* log only: names the chunks at the gate row (F-PARITY-BOOT-B23) */
+#if SERIAL_VERBOSE
+        alloc_owner_rows("after load");   /* b40_a gate (Lead 2026-11-07): the live chunks of 16 KB or more by the LOADRAM stage that took them, once a load */
+#endif
     }
 #if DCE_MULTIPLAYER
     if (online
