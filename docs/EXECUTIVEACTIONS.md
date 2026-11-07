@@ -484,3 +484,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Senior: row only when menu_dev_image is set (up/up/down/down code), release rows unchanged; starts load their BSP through campaign.state.bsp (the real start path), a10 sections start past cryo, dev TELEPORT ends the a10 opening. Cost resident text +977 B, bss +4 B, VRAM 0, AICA 0. Open: scripts on later BSPs start from their beginning, no mission flags from earlier parts set.
 - Call: ALLOW on dev images only; release players never see the row (her 11-03 order stands for them). WAIVE the +977 B text / +4 B bss against the 2 MB gate. Playtest results from a skipped-part start are judged with that caveat (an encounter gated on a skipped part can differ).
 - Why: the playtest is blocked without it; dev-only gating keeps her ruling for players.
+
+## 2026-11-07 b3 resident-cost waivers (menu ledger, hitch probes)
+- Question: two b3 changes grow resident text with no offset: contract ledger dimming/fit (F-CONTRACT-LEDGER-DIM, menu_draw.c / menu_widgets.c: about +0.6 KB text, +224 B stack) and F-HITCH-PROBES (ai.o +232 B text, +16 B data/bss in release; verbose level.o +393 B / +88 B bss only on SERIAL_VERBOSE images).
+- Sides: Parity PASS on both, asked for the waiver lines. Same class as the 11-06 menu-text ruling and the #9 / #8 waivers earlier today.
+- Call: WAIVE (total release growth for b3 from today's six commits: text about +0.6 + 0.23 + 1.49 + 0.98 + 0.3(verbose only) KB, data/bss under 150 B; heap gate 2 MB unaffected, VRAM 0, AICA 0). The HITCH probe budget closes the gap that F-AI-SPEED (c017ad55) shipped in b2 without the 4b014113 budget.
+- Why: each is inside the gates, tested, Parity PASSed; boot checks listed in the tracker rows.
