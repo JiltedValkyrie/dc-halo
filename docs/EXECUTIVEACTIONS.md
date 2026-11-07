@@ -535,3 +535,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Full 10-shard suite on 1202331e (644 modules, 05:45-05:56): green except two pins broken by earlier-committed work, both fixed since: test_mp_announcer_audio (F-VEH-SND-GATE vs_no_vehicles) and test_firefight (F-AI-SPEED actor_clip_speed reset). Both modules rerun green.
 - Commits after the suite start: ea701c62 (F-BITMAP-HDR-LAZY test, passes), 2468eb2a (START_POINT_TOOLS gate; test_start_floor, test_campaign_integration, test_debug_start_points, test_start_point_opening, test_serial_tier, test_no_local_paths: 23 OK), docs rows, the two pin fixes. Their touched modules are green.
 - Call: build b4 from the final tip (clean tree); no second full suite (same ruling as the b2 and b3 tip waivers). The next image runs the full suite again.
+
+## 2026-11-07 b5 tip waiver (suite at 2dee704a, delta covered)
+- Full 10-shard suite on 2dee704a (650 modules, 07:19-07:31): nine shards green, shard 5 one red: test_profile_pages (TELEPORT TO CONTROL added a prf_cheat and a menu_debug_teleport reset the pin did not count). Pin fixed in c285f895, module green.
+- Commits after the suite start: 0ec00ae4 (percent row, docs), 348a3960 (F-A10-CREW-FLEE pinned test, 5 OK), c285f895 (pin fix), bfee964f (navheur40, Parity PASS: test_mp_engine, test_mp_bot_stuck, test_mp_nav_bake, test_no_local_paths, test_serial_tier + mp_nav_test: 254 OK). Their touched modules are green.
+- Call: build b5 from the final tip (clean tree); no second full suite (same ruling as b2-b4). The next image runs the full suite again.
