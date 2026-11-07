@@ -71,6 +71,8 @@ HIRES_BITMAPS = {
     "levels\\a10\\bitmaps\\panel strip",
     "levels\\a10\\bitmaps\\panel generic",
     "levels\\a10\\bitmaps\\tech rack plate",
+    # a30 landing zone pod (Cortana 2026-11-07, F-A30-POD-TEX): the crashed pod the player starts beside, 12.5 wu from the intro camera; paid for by VEHICLE_SIDE_CAP's lifepod_burn.
+    "scenery\\vehicles\\lifepod_crashed\\bitmaps\\lifepod_crashed",
 }
 
 # Her quality picks of 2026-10-29 ("we can afford it": the impostor card reserve is gone, docs/PERF_NOTES.md "Impostors deprecated"; Halo: DCE DEPARTURE
@@ -254,6 +256,9 @@ VEHICLE_TEXTURE_BUDGET = {
     "vehicles\\lifepod_entry\\lifepod_entry": 80 * 1024,
 }
 VEHICLE_DEFAULT_BUDGET = 64 * 1024
+# Per-bitmap side cap below the budget loop's pick (F-A30-POD-TEX, Cortana + Lead 2026-11-07): the descending intro pod stays >= 67 wu from every named intro camera, so 128 px (7,510 B)
+# instead of 256 px (23,894 B) pays for the crashed pod's 256 px map (the same 16,384 B, net 0 VRAM). The a10 bake already has it at 128.
+VEHICLE_SIDE_CAP = {"vehicles\\lifepod_entry\\bitmaps\\lifepod_burn": 128}
 GALLERY_RAW = set()   # build_gallery.py: bitmap tag indices stored as uncompressed twiddled 16 bit (full mip chain) instead of VQ
 VEHICLE = {}          # base bitmap tag index -> {side, bake (the shader's multipurpose row or None), models}
 VEHICLE_BASES = {}    # vehicle model path -> every base bitmap tag index its shaders name (all classes), for the budget gate
@@ -1501,7 +1506,7 @@ def convert_tag(m, tag, cc=None):
             cat, limit = "env", er.SPHERE_SIDE
         veh = VEHICLE.get(tag.index) if cat == "default" else None
         if veh:
-            limit = veh["side"]
+            limit = min(veh["side"], VEHICLE_SIDE_CAP.get(tag.path.lower(), veh["side"]))
         if cat is None:
             sub["skipped"] = f"{bd['type']} {bd['format']} {node['usage']}"
             info.setdefault("data", []).append(sub)
