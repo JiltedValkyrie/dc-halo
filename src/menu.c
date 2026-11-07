@@ -505,6 +505,9 @@ const mpo_def_t mpo_defs[] = {
 };
 _Static_assert(sizeof(mpo_defs) / sizeof(mpo_defs[0]) == MPO_DEF_COUNT, "menu_mp_opt.h MPO_DEF_COUNT");
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static uint8_t menu_mp_opt_keep[MP_SET_COUNT];   /* F-MP-ROOM-RULES: the options to put back on B in CHANGE GAME */
+#endif
 uint8_t menu_mp_opt_store[MP_SET_COUNT];   /* GAME OPTIONS: 0 = the type's own, else 1 + the index; session only (menu_mp_opt.h) */
 
 /* GAME OPTIONS (UI-12). The hub: MPO_HUB_* rows; a page: its rows (mpo_page_rows, DREAMCAST: mpo_dc_rows) then RESTORE DEFAULTS. A row the engine does not read is faint and the
@@ -1327,6 +1330,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_MP) {   /* SET UP MATCH back to the HOST row it came from; a START waiting for the link to close is cancelled */
             m->mp_start_wait = 0;
             if (m->mp_round_edit) {   /* F-MP-ROOM-RULES: back in the room, nothing changed */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+                memcpy(menu_mp_opt_store, menu_mp_opt_keep, sizeof menu_mp_opt_store);   /* VEHICLES and GAME OPTIONS too */
+#endif
                 m->mp_type = m->mp_round_keep[0]; m->mp_map = m->mp_round_keep[1]; m->mp_bots = m->mp_round_keep[2]; m->mp_score = m->mp_round_keep[3]; m->mp_late = m->mp_round_keep[4];
                 m->mp_round_edit = 0; m->page = PAGE_MP_HOST;
                 return MENU_BACK;
@@ -1906,6 +1912,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (!(pressed & INPUT_ACCEPT) || m->mp_start_wait) return MENU_SILENT;
         if (m->mp_host_row) {   /* F-MP-ROOM-RULES: CHANGE GAME: SET UP MATCH, whose START reads DONE */
             m->mp_round_keep[0] = m->mp_type; m->mp_round_keep[1] = m->mp_map; m->mp_round_keep[2] = m->mp_bots; m->mp_round_keep[3] = m->mp_score; m->mp_round_keep[4] = m->mp_late;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            memcpy(menu_mp_opt_keep, menu_mp_opt_store, sizeof menu_mp_opt_keep);
+#endif
             m->mp_round_edit = 1; m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE;
             return MENU_ACCEPT;
         }
