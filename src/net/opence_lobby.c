@@ -38,7 +38,6 @@ int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char 
     l->generation = generation; l->host_ip = XP_ROUTE_IP; l->host_port = XP_GAME_PORT; l->route_invite = invite;
     if (!opence_transport_init(&l->transport, &l->session, xp_route_io(), NULL, "Halo DCE", player,
             l->udp, sizeof l->udp)) return -1;
-    { extern int net_link_on_modem(void); l->transport.slow_line = (uint8_t)net_link_on_modem(); }
     /* The host names the map in its settings: content is checked then (settings()). */
     l->map = -1;
     if (net_link_open(0, NULL) < 0) {
@@ -298,6 +297,8 @@ int opence_lobby_poll(opence_lobby_t *l) {
         l->link_error = (uint8_t)net_link_error(); fail(l, OPENCE_LOBBY_NETWORK);
         return l->phase;
     }
+    /* Before the link is up no modem has started: only now can this know. */
+    if (l->phase == OPENCE_LOBBY_LINK && link == NET_L_UP) { extern int net_link_on_modem(void); l->transport.slow_line = (uint8_t)net_link_on_modem(); }
     if (l->phase == OPENCE_LOBBY_LINK && link == NET_L_UP && l->route_invite) {
         if (xp_route_start(l->route_invite) < 0) { fail(l, OPENCE_LOBBY_TRANSPORT); return l->phase; }
         l->phase = OPENCE_LOBBY_ROUTE;
