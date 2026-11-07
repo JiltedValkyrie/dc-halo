@@ -442,17 +442,12 @@ static int faction_hostile_to_player(unsigned faction) {
     return gameplay_factions_hostile(&gameplay, faction, GP_PLAYER_FACTION);
 }
 #if DCE_MULTIPLAYER
-/* F-MP-OFFSET (MP ELF only): the machines and the checkpoint are off the BSS, 465 KB. A match and a FIREFIGHT run build from campaign_synth: door_count 0, so no device is valid, no
- * box exists and no placement gets a device (load_models). They see devices_none, devices_t's head (devices.h), and never reach past it: `if (DEVICES_RESIDENT)` guards
- * what walks the table by name or writes it. level_campaign takes the real block on the heap (campaign_resident, below the checkpoint); the disc swap to a campaign disc needs it. */
-static uint32_t devices_none[4];
-static devices_t *devices_at = (devices_t *)devices_none;
-#define devices (*devices_at)
-#define DEVICES_RESIDENT (devices_at != (devices_t *)devices_none)
-_Static_assert(offsetof(devices_t, dev) == sizeof(devices_none), "devices_none is devices_t's head");
-#else
-static devices_t devices;
+/* F-MP-OFFSET (MP ELF only): the checkpoint is off the BSS. A match and a FIREFIGHT run build from campaign_synth: door_count 0, so no device is valid, no box exists and no placement
+ * gets a device (load_models). The machine table stays a real block (a smaller stand-in took zero writes past its end, PR55 S1-1). `if (DEVICES_RESIDENT)` only skips the walks of its
+ * 640 rows in a match; devices_clear_area on a map change is safe either way. */
+#define DEVICES_RESIDENT (campaign_resident != NULL)
 #endif
+static devices_t devices;
 static int cinema_devices;   /* a baked scene on a map other than a10 draws and runs the campaign's machines (a30 cutscene_bridge: the torpedo bridge slides out in the shots); a10's movies draw them at the bind pose */
 static device_controls_t device_controls;   /* campaign/controls.bin: the ctrl placements' behaviour (devices.h); empty when the map has none */
 static int control_offer = -1;              /* device_controls index the player's aim offers this frame (players.c touch_device action result), -1 none */
@@ -611,14 +606,13 @@ static struct {
 } checkpoint_t;
 /* F-MP-OFFSET: a match and a FIREFIGHT run write no checkpoint (no script, so no autosave request) and revert to none (checkpoint_valid 0): no block, and campaign_begin_state makes no
  * copy of the actor tables. Same RAM as the BSS it replaces for a campaign on the MP ELF; level_multiplayer_run and level_firefight give it back. */
-static struct { devices_t devices_block; checkpoint_t checkpoint_block; } *campaign_resident;
+static struct { checkpoint_t checkpoint_block; } *campaign_resident;
 #define checkpoint (campaign_resident->checkpoint_block)
 static int campaign_resident_take(void) {
     if (campaign_resident) return 0;
     campaign_resident = memalign(32, sizeof(*campaign_resident));
     if (!campaign_resident) return -1;
     memset(campaign_resident, 0, sizeof(*campaign_resident));
-    devices_at = &campaign_resident->devices_block;
     return 0;
 }
 static void campaign_resident_give(void) {
@@ -626,7 +620,7 @@ static void campaign_resident_give(void) {
     gameplay_release(&checkpoint.combat); ai_state_release(&checkpoint.ai);
     free(campaign_resident);
     campaign_resident = NULL;
-    devices_at = (devices_t *)devices_none;
+    memset(&devices, 0, sizeof devices);   /* the guards skip this table from here on: a match must not inherit a campaign's machines or their box pointers */
 }
 #else
 } checkpoint;
@@ -35821,7 +35815,7 @@ static int campaign_begin_state(unsigned difficulty) {
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
-#if DCE_MULTIPLAYER   /* F-MP-OFFSET: no table on the head. Macros, not a split: the campaign's long line stays whole (splitting it reordered 14 B in lamp_bake_apply, SH-4) */
+#if DCE_MULTIPLAYER   /* F-MP-OFFSET: no machines in a match. Macros, not a split: the campaign's long line stays whole (splitting it reordered 14 B in lamp_bake_apply, SH-4) */
 #define devices_init(d) do { if (DEVICES_RESIDENT) (devices_init)(d); } while (0)
 #define devices_load_scenario(...) do { if (DEVICES_RESIDENT) (devices_load_scenario)(__VA_ARGS__); } while (0)
 #endif

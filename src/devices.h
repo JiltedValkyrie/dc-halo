@@ -44,16 +44,6 @@ typedef struct {
     uint8_t open_hidden;         /* a graph-less door's model box: its mesh is hidden once the device is fully open (level.c door_open_hidden), so the box is gone too (devices_box_open_passable) */
 } device_box_t;
 typedef struct {
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    /* F-MP-OFFSET: the head first. No machine in a match or a FIREFIGHT run (level.c devices_none): those read only these four words */
-    unsigned group_count;
-    unsigned count;
-    float accumulator;
-    uint32_t tick;
-    device_t dev[DEVICE_NAMES];
-    device_group_t groups[DEVICE_GROUPS];
-    device_box_t boxes[DEVICE_MAX];
-#else
     device_t dev[DEVICE_NAMES];
     device_group_t groups[DEVICE_GROUPS];
     unsigned group_count;
@@ -61,7 +51,6 @@ typedef struct {
     unsigned count;
     float accumulator;
     uint32_t tick;
-#endif
 } devices_t;
 typedef struct { float centre[3], radius; uint8_t enemy; } device_biped_t;
 void devices_init(devices_t *d);
