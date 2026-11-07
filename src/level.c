@@ -150,6 +150,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "countdown_digit.h"   /* the d40 countdown display: numeric_countdown_timer_get (OpenCE shaders.c) */
 #include "contrail_tail.h"   /* the Scorpion shell contrail length (FEATURE_GAPS F6; the plasma bolt has no tail since 2026-10-30) */
 #include "aica_tiers.h"     /* the per-map exceptions to the sound tier order (#45: the d40 BSPs load chatter first) */
+#include "start_floor.h"    /* #54: a dev START POINT's floor check (collision BSP) */
 #include "elevator.h"       /* the lifts carry the bipeds on them (OpenCE bipeds.c elevator_object_index, device_machines.c) */
 #include "spatial.h"   /* spatial_gains: the DirectSound 3D law (device sounds) */
 #include "planarfog.h"
@@ -34678,6 +34679,10 @@ static void script_spawn_actor(uint32_t ref) {
 static int scene_merged_done;   /* defined with level_campaign's scene state below */
 static int opening_quiet_result;   /* what the burst's campaign_events returned, handed to the frame's transition */
 static uint8_t opening_quiet;   /* F-START-POINT-OPENING: level select past the beginning, set by campaign_begin_state, ended by the burst in level_view */
+/* #54 (F-DEBUG-START-POINTS, dev images only; developer tool, not gameplay): a START POINT load holds the chosen BSP against the scripts' switches (d40e: its mission chain
+ * d40e -> terrain -> d40a switched at once, the player never had control there) until the player walks through a switch volume himself; and its point is checked against
+ * the floor once the BSP is in (start_floor.h). Both set by campaign_begin_state, 0 for every normal start. */
+static uint8_t start_hold, start_hold_rows, start_floor_pending;
 static int campaign_events(float dt) {
     for(int budget=0;budget<24;budget++) {
         const campaign_event_t *event=campaign_event(&campaign);
@@ -34688,6 +34693,16 @@ static int campaign_events(float dt) {
             if(quiet<0) return -1;
             if(quiet==2) opening_quiet=0;
             if(quiet) { campaign_step(0,cam);continue; }
+        }
+        if(start_hold && e.type==CAMP_BSP) {   /* #54: a script's switch away is acked in place (the BSP stays, as campaign_quiet_ack); the player's own volume switch ends the hold */
+            if(e.id&0x80000000u) start_hold=0;   /* campaign.c: a switch volume's event id */
+            else if(e.arg!=campaign.state.bsp) {
+                const uint32_t keep=campaign.state.bsp;
+                if(campaign_ack(&campaign,e.id)<0) return -1;
+                campaign.state.bsp=keep;campaign.state.transition_latch=0;
+                if(start_hold_rows<4) { start_hold_rows++;printf("START POINT HOLD: bsp switch ignored (script, to BSP %lu)\n",(unsigned long)e.arg); }   /* capped: a chain of switches is a few rows */
+                continue;
+            }
         }
         /* A dead player's world keeps running (game.c:330-403) but the 92 tick wait ends in game_state_revert (main.c:2169), never in a BSP
          * switch, cutscene or mission end that the corpse tripped. These stay pending (unacked) until the revert replaces the state
@@ -35301,6 +35316,22 @@ static void debug_teleport_frame(void) {
         player_input_off = player_suspended = 0; memset(&scam, 0, sizeof(scam)); cryo_choreo_reset();
         printf("DEBUG TELEPORT: a10 opening ended (screen, HUD, input back)\n");
     }
+}
+
+/* #54: a START POINT's point more than START_FLOOR_MAX_DROP over the floor, or in solid, moves to the nearest cluster centre with a floor (start_floor_pick). Once a load. */
+static void start_floor_fix(void) {
+    const float eye = COLL_RADIUS + coll_eye_offset(COLL_HEAD);   /* campaign_begin_state's lift from the point */
+    const float feet[3] = { cam[0], cam[1], cam[2] - eye };
+    float z = 0.0f, to[3] = { 0.0f, 0.0f, 0.0f };
+    const int bad = coll_loaded() ? start_floor_check(feet, &z) : START_FLOOR_OK;
+    if (bad == START_FLOOR_OK) return;
+    const int c = start_floor_pick(feet, (const float (*)[3])cluster_lo, (const float (*)[3])cluster_hi, (int)counts[1], to);
+    printf("START POINT FLOOR: (%.1f %.1f %.1f) %s, %s\n", (double)feet[0], (double)feet[1], (double)feet[2], bad == START_FLOOR_SOLID ? "in solid" : "no floor within 2 wu",
+           c >= 0 ? "moved to a cluster centre" : "no cluster with a floor: kept");
+    if (c < 0) return;
+    printf("START POINT FLOOR: cluster %d at (%.1f %.1f %.1f)\n", c, (double)to[0], (double)to[1], (double)to[2]);
+    cam[0] = to[0]; cam[1] = to[1]; cam[2] = to[2] + 0.1f + eye;
+    player_fall = 0; player_grounded = 0;
 }
 
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
@@ -36428,6 +36459,7 @@ after_input:
                 printf("START POINT: opening ran quiet, %u ticks, %s, %lu ms\n",quiet_tick,opening_quiet ? "cap" : "ended",(unsigned long)((uint32_t)timer_ms_gettime64()-quiet_t0));
                 opening_quiet=0;
             }
+            if(start_floor_pending) { start_floor_pending=0;start_floor_fix(); }   /* #54: after the quiet opening (its teleports), before the first step */
             PROFILE_JOB(FP_SCRIPT, campaign_step(dt,cam));
             UPD_MARK("campaign_step");
             if(firefight_mode) {   /* FIREFIGHT: the director's frame; B / Esc on the victory screen leaves */
@@ -37899,9 +37931,10 @@ static int campaign_begin_state(unsigned difficulty) {
         if(alt && alt->bsp==p->bsp && (((uint32_t)timer_ms_gettime64()*2654435761u)>>31)) p=alt;
     }
     opening_quiet=(uint8_t)(start_section>0 && map_current()!=MAP_A10);
+    start_hold=start_hold_rows=start_floor_pending=0;   /* #54: a normal start has none */
     if(start_section>0 && map_current()!=MAP_A10) {   /* level select on a compiled map: the BSP's own start point, a developer teleport like an Alpha map's (docs/archive/campaign/MAPS.md); its scripts run from their beginning */
         const campaign_point_t *q=campaign_start_point(&campaign,map_start_bsp(map_current(),(unsigned)start_section));
-        if(q && q->bsp!=CAMPAIGN_NONE) { p=q; campaign.state.bsp=q->bsp; }
+        if(q && q->bsp!=CAMPAIGN_NONE) { p=q; campaign.state.bsp=q->bsp; start_hold=start_floor_pending=(uint8_t)(menu_dev_image!=0); }
         printf("START POINT: %u of %u, BSP %u %s\n",(unsigned)start_section,map_start_count(map_current()),map_start_bsp(map_current(),(unsigned)start_section),
                q && q->bsp!=CAMPAIGN_NONE ? "start point" : "has none: the map's start");   /* F-DEBUG-START-POINTS: one row a dev start */
     }
@@ -38149,6 +38182,7 @@ begin_map:
         heap_class_row("level loaded");   /* #8: the size classes at the load end; heap_class_tick repeats it every 60 s of play */
         (void)prf_save_point(&profile,0);   /* #9 save point, level load (in play: after PRF_MAX_FAILS failures only a menu retries) */
         if(loaded) opening_quiet=0;
+        if(loaded) start_hold=start_floor_pending=0;   /* #54: a saved game is no START POINT */
         if(loaded) opening_headless=0;   /* a saved game replaces the beginning: no opening to pump */
         if(loaded && save_apply(loaded)<0) {
             /* written by another build of this map's package (its package_id: the header's hash of the .dccp, which every rebuild changes, e.g. the per-difficulty
