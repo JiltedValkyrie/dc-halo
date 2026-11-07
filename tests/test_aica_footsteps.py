@@ -30,8 +30,8 @@ class AmbientLeavesHeadroom(unittest.TestCase):
         at = LEVEL.index("sfx_set_preload_headroom(mp_mode ? 0u : AICA_LAZY_HEADROOM);")   # F15.a: a match sets 0 (the ambience is its rule), gameplay the lazy headroom
         self.assertLess(at, LEVEL.index("ambient_init(name, map_file(\"sfx/ambient.bin\"), cluster_at);"))
         end = LEVEL.index("sfx_set_preload_headroom(0);", at)   # AICA tiers: the headroom spans the ambience (T3), the response variety and the chatter (T4), then ends
-        self.assertLess(LEVEL.index("if (campaign_mode && aivox.loaded) aivox_prepare_chatter(&aivox);", at), end)
-        self.assertLess(end - LEVEL.index("aivox_prepare_chatter(&aivox);", at), 80)
+        self.assertLess(LEVEL.index("if (campaign_mode && aivox.loaded && !chatter_first) aivox_prepare_chatter(&aivox);", at), end)
+        self.assertLess(end - LEVEL.index("!chatter_first) aivox_prepare_chatter(&aivox);", at), 80)   # both chatter calls (d40 early, #45) sit inside the headroom
 
 
 if __name__ == "__main__":
