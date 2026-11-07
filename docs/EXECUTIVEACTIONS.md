@@ -493,3 +493,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 
 ## 2026-11-07 VRAM lazy row waiver
 - F-VRAM-LAZY-LOG (Parity PASS): release level.o text +160 B, bss +1 B, VRAM 0, AICA 0; the row prints only on SERIAL_VERBOSE images, 32 per load. Call: WAIVE (same class as today's other small resident-text growth; 2 MB heap gate unaffected). Reason: the bloodgulch MP VRAM min-free question (349/320 KB vs 521 KB ledger) needs the lazy uploads named.
+
+## 2026-11-07 b3 tip waiver (suite at 4e74533f, delta covered by its tests)
+- Full 10-shard suite ran on 4e74533f (638 modules, 6,429 tests, 04:06-04:22): green except test_pause_notes (pinned the old note-room expression after the contract ledger change; pin updated in 863deaa7, module passes).
+- Commits after the suite start: FRAMESUM guard (4a676b68), MP name (c8c99f75), percent row (3bceadbf), the test pin (863deaa7). Their touched modules (test_pause_notes, test_catchup_cap, test_hitch_probes, test_mp_engine, test_outpost_story, test_profile_pages, test_no_local_paths: 270 tests) ran green at 863deaa7 in the bake tree.
+- Call: build b3 from 863deaa7 plus the BUILDS-row commit; no second full suite (same ruling as the b2 tip waiver). The next image runs the full suite again.
