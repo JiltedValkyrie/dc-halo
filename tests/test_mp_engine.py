@@ -1118,6 +1118,16 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertIn("game_engine.c:7907", self.ml)
 
 
+class MpGuestPowerupReset(unittest.TestCase):   # #68 (Parity S3): a new body starts with no over shield fill / camo taken, on its own slot
+    def test_spawn_clears_the_new_slot(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8").replace("\r\n", "\n")
+        spawn = lv[lv.index("static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {"):]
+        spawn = spawn[:spawn.index("\n}\n")]
+        self.assertLess(spawn.index("gameplay.over_charging[slot] = 0;"), spawn.index("mp_match_bind(&r->match, p, slot);"))
+        self.assertNotIn("over_charging[mp_level_bot_slot(", lv)   # the old body's slot before the bind
+        self.assertNotIn("const int s = mp_level_bot_slot(p); if (s >= 0) gameplay.over_charging[s] = 0;", spawn)
+
+
 class MpHeadshot(unittest.TestCase):   # #67 (PR55 S2-4, the dev's 0786da49): damage.c:1240-1259, game_engine_running() kills players too
     def test_headshot_rule(self):
         gc = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
