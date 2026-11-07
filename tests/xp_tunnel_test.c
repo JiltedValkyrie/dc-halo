@@ -214,6 +214,7 @@ static void t_connect_and_stream(void) {
     assert(xp_open_tcp(&T, 0x08080808, 5150) == -1); /* only the route */
     assert(xp_open_tcp(&T, XP_ROUTE_IP, 5151) == -1);
     assert(xp_open_tcp(&T, XP_ROUTE_IP, 5150) == 1);
+    assert(T.kcp->rcv_wnd == 32); /* PR55 S2-1: not ikcp_wndsize's floor of 128, which is heap while the game thread is busy */
     assert(xp_open_udp(&T, XP_ROUTE_IP, 5150, 0, &bound) == 2 && bound == 5151);
     assert(xp_ready(&T, 1) == 1);
     assert(xp_send(&T, 1, "hello", 5) == 5);
