@@ -244,6 +244,7 @@ mp-disc: $(MP_TARGET)
 	"$(PYTHON)" tools/net/net_version.py "$(MP_TARGET)" "$(MP_DISC_ASSETS)"   # the connect check is the version only: the staged bytes are checked here, once
 	@mkdir -p build/mp
 	"$(PYTHON)" tools/mp_exec_image.py --disc "$(MP_DISC_ASSETS)" build/mp/exec --mp-elf "$(MP_TARGET)" > build/mp/exec_files.txt   # F15.exec: MP.BIN on release disc 3 (the hop from disc 1); none on the MULTIPLAYER-only single image
+	$(PYTHON) tools/check_disc_tail.py "$(MP_DISC_ASSETS)"
 	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite $$(cat build/mp/exec_files.txt)
 	mv -f "$(MP_CDI_TMP)" "$(MP_CDI_OUT)"
 
