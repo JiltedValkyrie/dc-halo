@@ -490,3 +490,6 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity PASS on both, asked for the waiver lines. Same class as the 11-06 menu-text ruling and the #9 / #8 waivers earlier today.
 - Call: WAIVE (total release growth for b3 from today's six commits: text about +0.6 + 0.23 + 1.49 + 0.98 + 0.3(verbose only) KB, data/bss under 150 B; heap gate 2 MB unaffected, VRAM 0, AICA 0). The HITCH probe budget closes the gap that F-AI-SPEED (c017ad55) shipped in b2 without the 4b014113 budget.
 - Why: each is inside the gates, tested, Parity PASSed; boot checks listed in the tracker rows.
+
+## 2026-11-07 VRAM lazy row waiver
+- F-VRAM-LAZY-LOG (Parity PASS): release level.o text +160 B, bss +1 B, VRAM 0, AICA 0; the row prints only on SERIAL_VERBOSE images, 32 per load. Call: WAIVE (same class as today's other small resident-text growth; 2 MB heap gate unaffected). Reason: the bloodgulch MP VRAM min-free question (349/320 KB vs 521 KB ledger) needs the lazy uploads named.
