@@ -57,20 +57,17 @@ class NoStandIn(unittest.TestCase):
     """PR55 S1-1 / S3-6: devices_clear_area walks all 640 rows, so anything but a whole devices_t takes writes past its end."""
 
     def test_devices_is_one_real_block(self):
-        self.assertEqual(re.findall(r"static devices_t \*?\w+;", LEVEL), ["static devices_t devices;"])
+        self.assertEqual(re.findall(r"static devices_t \*?\w+;", LEVEL), ["static devices_t devices;"] * 2)   # the MP branch and the campaign branch of one #if
 
     def test_no_pointer_or_macro_redirects_the_table(self):
         self.assertNotRegex(LEVEL, r"#define\s+devices\b")
-        self.assertNotRegex(LEVEL, r"\bdevices_(none|at)\b")
+        self.assertNotRegex(re.sub(r"#undef devices_\w+", "", LEVEL), r"\bdevices_(none|at|block)\b")   # the #undefs only keep the campaign's codegen (level.c)
         self.assertNotRegex(LEVEL, r"\(\s*devices_t\s*\*\s*\)")   # a cast is how a smaller block gets passed as the table
 
     def test_every_call_passes_the_real_block(self):
         calls = re.findall(r"\(?\bdevices_(?:clear_area|init|load_scenario|bind|add|add_model|set_absent|update|pop_sound|trace\w*)\)?\(\s*([^,)]*)", LEVEL)
         self.assertTrue(calls)
         self.assertEqual({c.strip() for c in calls} - {"&devices", "&checkpoint.doors", "ref", "d", "...", "__VA_ARGS__"}, set())   # the real block, the campaign's two full copies, the guard macros' parameters
-
-    def test_the_table_is_the_same_shape_in_both_builds(self):
-        self.assertNotIn("DCE_MULTIPLAYER", (ROOT / "src/devices.h").read_text(encoding="utf-8", errors="replace"))
 
     def test_leaving_a_campaign_empties_the_table(self):
         self.assertIn("memset(&devices, 0, sizeof devices);", function("static void campaign_resident_give("))

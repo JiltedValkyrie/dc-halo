@@ -444,10 +444,16 @@ static int faction_hostile_to_player(unsigned faction) {
 #if DCE_MULTIPLAYER
 /* F-MP-OFFSET (MP ELF only): the checkpoint is off the BSS. A match and a FIREFIGHT run build from campaign_synth: door_count 0, so no device is valid, no box exists and no placement
  * gets a device (load_models). The machine table stays a real block (a smaller stand-in took zero writes past its end, PR55 S1-1). `if (DEVICES_RESIDENT)` only skips the walks of its
- * 640 rows in a match; devices_clear_area on a map change is safe either way. */
+ * 640 rows in a match; devices_clear_area on a map change is safe either way.
+ * Campaign ELF byte-identity: the preprocessor interns identifiers even in a skipped #if, and GCC's SH-4 scheduling shifts with that table (lamp_bake_apply). The #undefs keep the names of the old stand-in interned. */
+#undef devices_none
+#undef devices_at
 #define DEVICES_RESIDENT (campaign_resident != NULL)
-#endif
 static devices_t devices;
+#undef devices_block
+#else
+static devices_t devices;
+#endif
 static int cinema_devices;   /* a baked scene on a map other than a10 draws and runs the campaign's machines (a30 cutscene_bridge: the torpedo bridge slides out in the shots); a10's movies draw them at the bind pose */
 static device_controls_t device_controls;   /* campaign/controls.bin: the ctrl placements' behaviour (devices.h); empty when the map has none */
 static int control_offer = -1;              /* device_controls index the player's aim offers this frame (players.c touch_device action result), -1 none */
@@ -613,6 +619,7 @@ static int campaign_resident_take(void) {
     campaign_resident = memalign(32, sizeof(*campaign_resident));
     if (!campaign_resident) return -1;
     memset(campaign_resident, 0, sizeof(*campaign_resident));
+    /* the machine table is the BSS block, emptied by campaign_resident_give */
     return 0;
 }
 static void campaign_resident_give(void) {
