@@ -23466,6 +23466,9 @@ static void video_apply_options(const video_t *video) {
     object_detail = &impostor_detail_levels[video_object_tier(video ? video->object_detail : -1)];
     far_props_on = firefight_mode || (video && video->far_props);   /* FAR PROPS: OUTPOST / FIREFIGHT always (user ruling 2026-10-28); the campaign by the option, default ON */
     frame_far_on = video && video_object_dynamic(video->object_detail);   /* frame_far_frame clears its state while off */
+#if DCE_MULTIPLAYER
+    if (mp_mode) frame_far_on = 0;   /* her order 11-07: no dynamic stepping in a match (S1 FRAME FAR; S2 / S3 are off with MP_DRAW_OPTION): OBJECT DETAIL DYNAMIC is the Balanced tier, fixed */
+#endif
     frame_far_hold_aim = video && video->object_detail == VIDEO_OBJECT_DYNAMIC;   /* v43 DYNAMIC: the aim target stays near; DYNAMIC (STRONG) takes it too */
     {
         const int cd = video ? video->cutscene_detail : IMPOSTOR_DETAIL_LEVELS - 1;
