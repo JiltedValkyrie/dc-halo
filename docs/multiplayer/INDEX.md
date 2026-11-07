@@ -4,6 +4,8 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|
+| MP-ROADMAP | Multiplayer roadmap | Open build items and owner decisions | LIVING | 2026-11-07 | [MP_ROADMAP.md](../plans/MP_ROADMAP.md) |
+| MP-BROWSER-TEST | Browser test utility | Browser Flycast test page, Worker and gateway | LIVING | 2026-11-07 | [BROWSER_TEST_UTILITY.md](../archive/multiplayer/BROWSER_TEST_UTILITY.md) |
 | F-PVP-DCE-DIRECTORY | DCE authenticated directory response | Typed response + actual native crypto provider, unlinked; TLS/UI open | PARTLY | 2026-11-04 | [Checkpoint](../archive/multiplayer/DCE_DIRECTORY_REQUEST.md) |
 | F-PVP-VMU-LEADERBOARD | VMU match leaderboard | Readable live kills, deaths and K/D in the existing VMU art direction; separate demo track | CODED | 2026-11-04 | [Plan](../archive/multiplayer/PVP_MODERN_PLAN.md#separate-track-vmu-multiplayer-leaderboard-2026-11-04) |
 | MP-01 | H2b: Halo 2 multiplayer maps as OUTPOST arenas (WAR GAMES) | Halo 2 multiplayer maps as OUTPOST arenas (departure) | LIVING | 2026-10-27 | [H2B_WAR_GAMES.md](../archive/multiplayer/H2B_WAR_GAMES.md) |

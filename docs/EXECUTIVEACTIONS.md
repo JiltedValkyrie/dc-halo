@@ -264,18 +264,6 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: hold the push for a gameplay boot, or push on her standing order?
 - Call: pushed origin main ee050f2..80738d5 (merge 8ae4256, no force). Why: her order of 2026-11-02 ("go ahead and push changes to main"), she knows nobody can test while she sleeps; the title boot is clean; revert is one commit; tested on host (10 shards green) and by Senior's data audits. Morning report: b1 is NOT gameplay-booted; she boots out/halo-dce-v0.5.5-b1.cdi (quiet) first; an unattended Parity autoplay hook (PARITYTEST only) needs her go and a build.
 
-
-## 2026-11-04 - prioritize current multiplayer feature completeness
-
-User: "lets implement the changes and we'll raise them in the final pull request";
-"for now aim for feature completeness". Lead applies this to the active BBA,
-menu, native networking, directory and browser feature work: measured resident
-increases no longer require an offset before feature integration. Preserve
-measurements and disclose costs, actual fit evidence and unresolved risks in
-the final PR. This supersedes the earlier pending BBA9324B and menu1982B holds.
-It does not establish hardware fit or gameplay acceptance, authorize private
-asset publication, permit a main merge, or release desktop control. Split-screen
-is explicitly out of scope. Parity/Scholar behavioral review remains required.
 ## 2026-11-05 Gate 3 cap 1,200 -> 1,400 B (UI-11 E)
 - Question: campaign text growth of the MAIN panel shrink + bottom-right logo (menu_draw.o +220 B, main.o +16 B) over the 1,200 B cap (used 1,162 B).
 - Sides: Senior took the cheap offset (shared logo_words, -78 B), no more trimmable; Parity: no cheaper way, MEMORY is Lead's call, wants census proof.

@@ -47,8 +47,8 @@ Fixes that made it playable:
 - Graphics memory: match vertex bank down to 1,920 KB, half-size sky in matches. Lowest free 522 KB with 5 bots on Blood Gulch in a short Flycast fight, above the 448 KB reserve. Main RAM: about 583 KB back.
 
 Known issues:
-- Warthog gun as a guest: the AI may fire it, and the sound was silent in one console run. Fix for Build 14.
-- A guest can see a few black frames at first spawn. Fix for Build 14.
+- Warthog gun as a guest: the AI may fire it, and the sound was silent in one console run.
+- A guest can see a few black frames at first spawn.
 - Missing textures on a guest (minimap, fort sides): seen once on a real Dreamcast, gone on the next load. Cause unknown.
 - Graphics memory has only been measured in short fights, and only on Blood Gulch since the half-size sky. Maps with skies that can't be halved keep them full size.
 - A human can share a shade with a bot. Cobalt reads pale on the body.

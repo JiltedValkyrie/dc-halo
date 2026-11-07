@@ -1,16 +1,5 @@
 # M8 perf decision log
 
-## Private MP b6 boot (2026-11-04)
-
-User explicitly authorized private Flycast demo testing for this contributor
-branch. Clean image source `3821f3cd`, Blood Gulch only, b6 SHA-256
-`2371a48085a3ca1c33892b8e797513fa0b45b4008d8702177e3a9a70e69445f4`.
-Isolated HLE/OpenGL Flycast, neural mode OFF, BBA enabled and DCNet/UPnP OFF:
-title screen and multiplayer setup page captured with correct version.
-No level/match timing, after-load heap, VRAM reserve, UPFAIL or AICA acceptance
-yet. Host audio underruns were logged during menu replay; they are not a
-Dreamcast frame-rate measurement. No physical-console or WAN evidence.
-
 Running log for [plans/PERF_PLAN.md](plans/PERF_PLAN.md). One entry per boot or decision: what landed, what the user reported, what moved,
 what did not. Numbers are the user's Demul/hardware reports; the agent never boots the emulator.
 
