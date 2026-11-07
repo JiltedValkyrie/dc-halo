@@ -85,7 +85,23 @@ class SavingLine(unittest.TestCase):
         frame = body(LEVEL, "static void autosave_frame(float dt) {")
         self.assertIn("if(autosave_writes_vmu()) hud_game_saving(1,ticks);", frame)
         self.assertIn("else hud_game_saving(0,ticks);", frame)
-        self.assertIn("(stale_save_rewrite || AUTOSAVE_VMU) && sys_free_ram()>=STALE_SAVE_MIN_FREE", LEVEL)
+        self.assertIn("(stale_save_rewrite || AUTOSAVE_VMU_DUE) && sys_free_ram()>=STALE_SAVE_MIN_FREE", LEVEL)
+
+    def test_autosave_once_per_five_minutes_of_play(self):
+        """Lead 11-07 (her b8 play, a 1-2 s freeze every checkpoint): the AUTOSAVE VMU write at most once per 5 min of play, from the load; SERIAL_VERBOSE images only."""
+        gate = LEVEL[LEVEL.index("#define AUTOSAVE_VMU SERIAL_VERBOSE"):]
+        block = gate[gate.index("#if AUTOSAVE_VMU"):gate.index("#endif")]
+        self.assertIn("#define AUTOSAVE_VMU_MIN_TICKS (5*60*30)", block)
+        self.assertIn("#define AUTOSAVE_VMU_DUE (autosave_vmu_ticks>=AUTOSAVE_VMU_MIN_TICKS)", block)
+        self.assertIn("#else\n#define AUTOSAVE_VMU_DUE 0\n#endif", gate)   # a release image: never due, as before
+        frame = body(LEVEL, "static void autosave_frame(float dt) {")
+        self.assertIn("for(autosave_acc+=dt;autosave_acc>=GP_STEP;autosave_acc-=GP_STEP) {\n#if AUTOSAVE_VMU\n        if(autosave_vmu_ticks<AUTOSAVE_VMU_MIN_TICKS) autosave_vmu_ticks++;\n#endif", frame)   # play ticks only
+        write = body(LEVEL, "static void autosave_vmu_write(void) {")
+        self.assertIn("if(stale_save_rewrite) stale_save_rewrite_now();", write)   # the stale rewrite is not throttled
+        self.assertIn("else if(AUTOSAVE_VMU_DUE && checkpoint_valid) {\n#if AUTOSAVE_VMU\n        autosave_vmu_ticks=0;\n#endif", write)
+        self.assertIn("save_vmu_pending=0;hud_game_saving(-1,0);   /* #9: a load between the checkpoint and its VMU write drops the write (a stale rewrite stays armed for the next checkpoint) */\n#if AUTOSAVE_VMU\n    autosave_vmu_ticks=0;", LEVEL)   # the window starts at the load
+        self.assertEqual(LEVEL.count("autosave_vmu_ticks=0;"), 2)
+        self.assertNotIn("AUTOSAVE_VMU_DUE", body(LEVEL, "static int save_write_ex(int won,int quiet) {"))   # quit / exit / pause save untouched
 
     def test_profile_save_points(self):
         self.assertIn("(void)prf_save_point(&profile,0);   /* #9 save point, level load", LEVEL)
