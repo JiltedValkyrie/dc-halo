@@ -41,6 +41,17 @@ class TunnelJoiner(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn("PASS", out.stdout)
 
+    def test_route_failures_do_not_read_as_transport_errors(self):
+        """XP_FAIL_HOST_LEFT and OPENCE_TRANSPORT_IN_GAME are both 8: a host leaving must not show GAME ALREADY RUNNING."""
+        lobby = (ROOT / "src/net/opence_lobby.c").read_text(encoding="utf8")
+        self.assertEqual(lobby.count("l->transport_error = OPENCE_LOBBY_ROUTE_ERROR(xp_route_failure());"), 2)
+        self.assertNotIn("(uint8_t)xp_route_failure()", lobby)
+        menu = (ROOT / "src/net/menu_net.c").read_text(encoding="utf8")
+        self.assertIn("transport_error == OPENCE_LOBBY_ROUTE_ERROR(XP_FAIL_ENTROPY)", menu)
+        self.assertIn("transport_error == OPENCE_TRANSPORT_IN_GAME", menu)
+        header = (ROOT / "src/net/opence_lobby.h").read_text(encoding="utf8")
+        self.assertIn("128u + (unsigned)(xp_fail)", header)
+
     def test_route_only_behind_the_feature(self):
         make = (ROOT / "mk/mp.mk").read_text(encoding="utf8")
         depth, inside = 0, False
