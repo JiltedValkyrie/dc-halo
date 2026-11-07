@@ -377,7 +377,7 @@ static void world_tests(void) {
 /* ---- the player on the same mover (amove_player_step): the port's velocity model (1.6 wu/s, instant, gravity 3.2, jump 1.4 wu/s) must not depend on the frame time ---- */
 typedef struct { float feet[3], fall; int grounded; float impact, apex, landed_at; int landed_frame; } pl_t;
 static void pl_run(pl_t *s, float dt, int frames, float speed, float hx, float hy, float crouch) {
-    amove_player_in_t in = { { hx * speed * dt, hy * speed * dt }, { hx, hy }, dt, crouch, 0, 0 };
+    amove_player_in_t in = { { hx * speed * dt, hy * speed * dt }, { hx, hy }, dt, crouch, 0, 0, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
     amove_player_out_t out;
     s->apex = s->feet[2]; s->impact = 0; s->landed_frame = -1;
     for (int f = 0; f < frames; f++) {
@@ -422,6 +422,53 @@ static void player_tests(void) {
         for (int d = 0; d < 4; d++) CHECK(fabsf(walked[d] - walked[1]) < 0.02f * walked[1] && walked[d] > 1.45f && walked[d] < 1.61f, "dt %.4f walked %.3f wu/s vs %.3f at 1/30 (1.6 wu/s on the level)", dts[d], walked[d], walked[1]);
         printf("player_walk_speed %.3f %.3f %.3f %.3f\n", walked[0], walked[1], walked[2], walked[3]);
     }
+    /* #50 exact: the body keeps its own velocity and the mover moves it toward the desired one by run_acceleration (bipeds.c :3840, 0.32 a tick = 9.6 wu/s^2) on the ground and by
+     * airborne_acceleration (:3848-3849, 0.035 a tick = 1.05 wu/s^2) in the air; the velocity read back is the clipped one (:3033) */
+    if (heading >= 0) {
+        float hx = cosf(heading * 0.785398f), hy = sinf(heading * 0.785398f), gone[4] = { 0 }, first = 0.0f;
+        for (int d = 0; d < 4; d++) {
+            pl_t s = { { world_column[0], world_column[1], world_column[2] + R + 0.02f }, 0, 0, 0, 0, 0, 0 };
+            amove_reset_all();
+            pl_run(&s, dts[d], 12, 0.0f, hx, hy, 0.0f);   /* settle onto the floor */
+            const float x0 = s.feet[0], y0 = s.feet[1];
+            amove_player_in_t in = { { hx * 2.25f * dts[d], hy * 2.25f * dts[d] }, { hx, hy }, dts[d], 0.0f, 0.0f, 0, 1, 9.6f, 1.05f, { 0.0f, 0.0f } };
+            amove_player_out_t out;
+            const int frames = (int)(0.5f / dts[d] + 0.5f);
+            for (int f = 0; f < frames; f++) {
+                in.fall_speed = s.fall; in.airborne = !s.grounded;
+                CHECK(amove_player_step(&in, s.feet, &out) == 0, "exact: the mover is off");
+                s.fall = out.fall_speed; s.grounded = out.grounded;
+                in.velocity[0] = out.velocity[0]; in.velocity[1] = out.velocity[1];
+                if (d == 1 && f == 0) first = hypotf(out.velocity[0], out.velocity[1]);
+            }
+            gone[d] = hypotf(s.feet[0] - x0, s.feet[1] - y0);
+            /* the ground velocity runs along the floor's plane (bipeds.c :2557-2580, 3D): on the column's sloped floor its xy part is a little under 2.25 */
+            CHECK(hypotf(in.velocity[0], in.velocity[1]) > 2.15f && hypotf(in.velocity[0], in.velocity[1]) < 2.26f, "dt %.4f exact: xy speed %.3f after 0.5 s (2.25 along the floor)", dts[d], hypotf(in.velocity[0], in.velocity[1]));
+        }
+        CHECK(fabsf(first - 0.32f) < 0.03f, "exact: the first tick's speed %.3f (run_acceleration 0.32 a tick)", first);
+        /* 0.5 s from rest at 9.6 wu/s^2 to 2.25 wu/s: 2.25 * 0.5 - 2.25^2 / (2 * 9.6) = 0.861 wu (the tick sum is a little over) */
+        for (int d = 0; d < 4; d++) CHECK(gone[d] > 0.80f && gone[d] < 0.95f && fabsf(gone[d] - gone[1]) < 0.05f, "dt %.4f exact: walked %.3f wu in 0.5 s (%.3f at 1/30)", dts[d], gone[d], gone[1]);
+        printf("player_exact_ramp first %.3f gone %.3f %.3f %.3f %.3f\n", first, gone[0], gone[1], gone[2], gone[3]);
+        /* the air: a jump from rest holding forward gains 1.05 wu/s^2 at most (OpenCE's slow air control, no instant step) */
+        {
+            pl_t s = { { world_column[0], world_column[1], world_column[2] + R + 0.02f }, 0, 0, 0, 0, 0, 0 };
+            amove_reset_all();
+            pl_run(&s, dts[1], 12, 0.0f, hx, hy, 0.0f);
+            s.fall = -2.1f; s.grounded = 0;
+            amove_player_in_t in = { { hx * 2.25f * dts[1], hy * 2.25f * dts[1] }, { hx, hy }, dts[1], 0.0f, 0.0f, 0, 1, 9.6f, 1.05f, { 0.0f, 0.0f } };
+            amove_player_out_t out;
+            float air_t = 0.0f, air_v = 0.0f;
+            for (int f = 0; f < 60 && !s.grounded; f++) {
+                in.fall_speed = s.fall; in.airborne = !s.grounded;
+                CHECK(amove_player_step(&in, s.feet, &out) == 0, "exact air: the mover is off");
+                s.fall = out.fall_speed; s.grounded = out.grounded;
+                in.velocity[0] = out.velocity[0]; in.velocity[1] = out.velocity[1];
+                if (!out.grounded) { air_t += dts[1]; air_v = hypotf(out.velocity[0], out.velocity[1]); }
+            }
+            CHECK(air_t > 0.5f && air_v <= 1.05f * air_t + 0.02f && air_v > 0.8f * 1.05f * air_t, "exact air: %.3f wu/s after %.3f s in the air (1.05 wu/s^2)", air_v, air_t);
+            printf("player_exact_air t %.3f v %.3f\n", air_t, air_v);
+        }
+    }
     /* a fall of 10 wu: the port's gravity 3.2 wu/s^2 whatever the frame time: lands after sqrt(2 * 10 / 3.2) = 2.5 s at 8 wu/s */
     float t_land[4] = { 0 }, v_land[4] = { 0 };
     for (int d = 0; d < 4; d++) {
@@ -461,7 +508,7 @@ static void player_tests(void) {
             pl_run(&s, dts[d], 12, 0.0f, hx, hy, 0.0f);
             amove_frame_read_reset(&fr);
             float x0 = s.feet[0], y0 = s.feet[1];
-            amove_player_in_t in = { { hx * 1.6f * dts[d], hy * 1.6f * dts[d] }, { hx, hy }, dts[d], 0, 0, 1 };
+            amove_player_in_t in = { { hx * 1.6f * dts[d], hy * 1.6f * dts[d] }, { hx, hy }, dts[d], 0, 0, 1, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
             amove_player_out_t out;
             int frames = 0;
             s.fall = -1.4f; s.grounded = 0;
@@ -510,7 +557,7 @@ static void player_tests(void) {
     /* the mover off (no .dcm): the step declines at once and touches nothing, the caller runs its old path */
     amove_unload();
     {
-        amove_player_in_t in = { { 0.05f, 0 }, { 1, 0 }, 1.0f / 30.0f, 0, 0.5f, 1 };
+        amove_player_in_t in = { { 0.05f, 0 }, { 1, 0 }, 1.0f / 30.0f, 0, 0.5f, 1, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
         amove_player_out_t out;
         float feet[3] = { 1, 2, 3 };
         CHECK(amove_player_step(&in, feet, &out) == -1 && feet[0] == 1 && feet[1] == 2 && feet[2] == 3 && out.fall_speed == 0.5f && !out.grounded, "the mover off: declines");
@@ -561,7 +608,7 @@ static void clip_tests(void) {
         amove_reset_all();
         pl_run(&s, 1.0f / 30.0f, 12, 0.0f, hx, hy, 0.0f);   /* settle */
         lip_t w = { { s.feet[0], s.feet[1], s.feet[2] }, { hx, hy }, 0.5f, s.feet[2] - R + tops[c] };   /* heading along the contour: the floor is level under the wall */
-        amove_player_in_t in = { { hx * 1.6f / 30.0f, hy * 1.6f / 30.0f }, { hx, hy }, 1.0f / 30.0f, 0.0f, 0.0f, 0 };
+        amove_player_in_t in = { { hx * 1.6f / 30.0f, hy * 1.6f / 30.0f }, { hx, hy }, 1.0f / 30.0f, 0.0f, 0.0f, 0, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
         amove_player_out_t out;
         for (int f = 0; f < 60; f++) {
             amove_clip_t clip;
@@ -652,7 +699,7 @@ static void nan_tests(void) {
     for (int t = 0; t < 20; t++) amove_step(0, &who, (uint32_t)t + 1, pos, t & 1 ? bad : inf);
     CHECK(isfinite(pos[0]) && isfinite(pos[1]) && isfinite(pos[2]) && fabsf(pos[0] - open_place[0]) < 1.0f, "an actor stepped by NaN / infinity ends at %f %f %f", pos[0], pos[1], pos[2]);
     float feet[3] = { open_place[0], open_place[1], open_place[2] + R + 0.02f };
-    amove_player_in_t in = { { NAN, INFINITY }, { NAN, 0.0f }, NAN, 0.0f, NAN, 0 };
+    amove_player_in_t in = { { NAN, INFINITY }, { NAN, 0.0f }, NAN, 0.0f, NAN, 0, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
     amove_player_out_t out;
     amove_reset(AMOVE_PLAYER_BODY);
     for (int t = 0; t < 20; t++) {
@@ -739,7 +786,7 @@ static void wall_walk(float x, float y, float z, float heading_deg) {
         pl_run(&s, dt, 12, 0.0f, hx, hy, 0.0f);   /* settle onto the floor */
         float z0 = s.feet[2], top = z0, x0 = s.feet[0], y0 = s.feet[1];
         int frames = (int)(4.0f * fps_list[d]);
-        amove_player_in_t in = { { hx * 1.6f * dt, hy * 1.6f * dt }, { hx, hy }, dt, 0, 0, 0 };
+        amove_player_in_t in = { { hx * 1.6f * dt, hy * 1.6f * dt }, { hx, hy }, dt, 0, 0, 0, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
         amove_player_out_t out;
         for (int f = 0; f < frames; f++) {
             in.fall_speed = s.fall; in.airborne = !s.grounded;

@@ -32,7 +32,7 @@ static void tick(body_t *b, float throttle_f, int jump, float target, int lift_o
     b->crouch = was < target ? fminf(was + step, target) : fmaxf(was - step, target);
     const float change = b->crouch - was;
     if (lift_on && !b->grounded && (change > 0.01f || change < -0.01f)) amove_player_crouch_lift((amove_player_height(0.0f) - amove_player_height(1.0f)) * change);
-    amove_player_in_t in = { { b->vel[0] * DT, b->vel[1] * DT }, { 1.0f, 0.0f }, DT, b->crouch, b->fall, !b->grounded };
+    amove_player_in_t in = { { b->vel[0] * DT, b->vel[1] * DT }, { 1.0f, 0.0f }, DT, b->crouch, b->fall, !b->grounded, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
     const float aim[3] = { 1.0f, 0.0f, 0.0f };
     amove_player_step_aim(&in, aim, b->feet, out);
     b->fall = out->fall_speed; b->grounded = out->grounded;

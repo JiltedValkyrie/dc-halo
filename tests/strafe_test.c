@@ -42,7 +42,7 @@ static void walk(const float start[3], float yaw, float throttle_f, float thrott
     const float dl = sqrtf(dir[0] * dir[0] + dir[1] * dir[1]);
     dir[0] /= dl; dir[1] /= dl;
     for (unsigned t = 0; t < 40; t++) {   /* land on the floor first, standing still */
-        amove_player_in_t in = { { 0, 0 }, { hx, hy }, dt, 0.0f, fall, !grounded };
+        amove_player_in_t in = { { 0, 0 }, { hx, hy }, dt, 0.0f, fall, !grounded, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
         amove_player_out_t out;
         const float aim[3] = { hx, hy, 0.0f };
         if (amove_player_step_aim(&in, aim, feet, &out)) return;
@@ -66,7 +66,7 @@ static void walk(const float start[3], float yaw, float throttle_f, float thrott
             const float fwd = (vel[0] * hx + vel[1] * hy) * dt, strafe = (vel[0] * rx + vel[1] * ry) * dt;
             for (unsigned q = 0; q < pieces; q++) {
                 float move[2] = { (hx * fwd + rx * strafe) / (float)pieces, (hy * fwd + ry * strafe) / (float)pieces };
-                amove_player_in_t in = { { move[0], move[1] }, { hx, hy }, dt / (float)pieces, 0.0f, fall, !grounded };
+                amove_player_in_t in = { { move[0], move[1] }, { hx, hy }, dt / (float)pieces, 0.0f, fall, !grounded, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
                 const float aim[3] = { hx, hy, 0.0f };
                 const int was = grounded;
                 if (amove_player_step_aim(&in, aim, feet, &out)) return;
@@ -90,7 +90,7 @@ static void walk(const float start[3], float yaw, float throttle_f, float thrott
             pm_velocity_step(vel, desired, ground_accel ? accel : pm_accel_air(&pi), sdt);
             const float fwd = (vel[0] * hx + vel[1] * hy) * sdt, strafe = (vel[0] * rx + vel[1] * ry) * sdt;
             float move[2] = { hx * fwd + rx * strafe, hy * fwd + ry * strafe };   /* level.c: heading * fwd + right_axis * strafe */
-            amove_player_in_t in = { { move[0], move[1] }, { hx, hy }, sdt, 0.0f, fall, !grounded };
+            amove_player_in_t in = { { move[0], move[1] }, { hx, hy }, sdt, 0.0f, fall, !grounded, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
             const float aim[3] = { hx, hy, 0.0f };
             const int was = grounded;
             if (amove_player_step_aim(&in, aim, feet, &out)) return;

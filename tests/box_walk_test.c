@@ -32,7 +32,7 @@ static int airborne;
 
 static int step(float dx, float dy, amove_player_out_t *out) {
     float len = sqrtf(dx * dx + dy * dy), hx = len > 1e-6f ? dx / len : 1.0f, hy = len > 1e-6f ? dy / len : 0.0f;
-    amove_player_in_t in = { { dx, dy }, { hx, hy }, 1.0f / 30.0f, 0.0f, fall_speed, airborne };
+    amove_player_in_t in = { { dx, dy }, { hx, hy }, 1.0f / 30.0f, 0.0f, fall_speed, airborne, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
     int rc = amove_player_step_aim(&in, NULL, feet, out);
     fall_speed = out->fall_speed;
     airborne = !out->grounded;

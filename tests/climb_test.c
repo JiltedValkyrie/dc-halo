@@ -32,7 +32,7 @@ static void tick(body_t *b, float throttle_f, int jump, amove_player_out_t *out)
         b->fall = old_feel ? -1.4f : -2.1f;
         b->grounded = 0; b->grounded_ticks = 0.0f;
     }
-    amove_player_in_t in = { { b->vel[0] * DT, b->vel[1] * DT }, { 1.0f, 0.0f }, DT, 0.0f, b->fall, !b->grounded };
+    amove_player_in_t in = { { b->vel[0] * DT, b->vel[1] * DT }, { 1.0f, 0.0f }, DT, 0.0f, b->fall, !b->grounded, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
     const float aim[3] = { 1.0f, 0.0f, 0.0f };
     amove_player_step_aim(&in, aim, b->feet, out);
     b->fall = out->fall_speed; b->grounded = out->grounded;

@@ -192,7 +192,10 @@ class WallClimbTests(unittest.TestCase):
     def test_the_guard_is_the_only_air_control_change(self):
         # the jump and the air speed on open ground are asserted by actor_mover_test.c --world (player_jump_air_speed 1.6 wu/s at every dt, no wall redos); here only the source contract
         src = (ROOT / "src/actor_mover.c").read_text(encoding="utf-8")
-        self.assertIn("mi.airborne_acceleration_maximum = BIPMOVE_REAL_MAX;", src)   # instant air control stays: OpenCE's 0.035 / 30 would change the jump steering
+        # #50 (her rule: the Chief exactly like the Xbox): level.c passes exact, so the player gets OpenCE's 0.035 / 30 air control (bipeds.c :3848-3849) and no redo; host callers that
+        # fill the struct by position (exact 0) keep the old instant air control and the guard
+        self.assertIn("mi.airborne_acceleration_maximum = in->exact ? in->air_accel * dt * dt : BIPMOVE_REAL_MAX;", src)
+        self.assertIn("if (in->exact || !was_airborne || pass >= AMOVE_WALL_REDOS", src)
         self.assertIn("AMOVE_WALL_REDOS", src)
 
 

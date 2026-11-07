@@ -26977,7 +26977,9 @@ static float player_clip(void *user,const float a[3],const float b[3],float heig
 /* One frame of the walking player. feet = the lower sphere's centre. move = the world xy step (the port's desired velocity times dt). Updates fall_speed (wu/s down) and grounded;
  * *impact is the landing speed (wu/s) when this frame landed, else 0. Returns the mover's "blocked by a wall". Call only while amove_on(). */
 static float player_crouch_delta;   /* the crouch blend's change this frame (+ crouching, - standing), set where the head moves, read and cleared by player_walk_bip */
-static int player_walk_bip(float feet[3],const float move[3],const float heading[2],const float aiming[3],float dt,float head,float *fall_speed,int *grounded,float *impact) {
+/* #50 limits (wu/s^2: ground, air; NULL: the old instant velocity) and vel (wu/s, the body's horizontal velocity, level.c walk_vel): each piece starts from vel and leaves the mover's clipped
+ * velocity in it (OpenCE bipeds.c :3562 / :3033), the mover clamping the change to the limits (:2557-2580, :2432-2456). */
+static int player_walk_bip(float feet[3],const float move[3],const float heading[2],const float aiming[3],float dt,float head,float *fall_speed,int *grounded,float *impact,const float *limits,float vel[2]) {
     uint64_t t0=timer_us_gettime64();
     mp_mark_t mk;mover_mark(&mk);   /* the Mover tab's player move: every piece of the frame and the door panel clip */
     float crouch=shz_clampf((COLL_HEAD-head)*shz_invf(COLL_HEAD-COLL_CROUCH_HEAD),0.0f,1.0f);
@@ -27000,7 +27002,8 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
     float worst=0.0f;
     for(unsigned piece=0;piece<pieces;piece++) {
         const float before[3]={feet[0],feet[1],feet[2]};
-        amove_player_in_t in={{piece_move[0],piece_move[1]},{heading[0],heading[1]},piece_dt,crouch,*fall_speed,!*grounded};
+        amove_player_in_t in={{piece_move[0],piece_move[1]},{heading[0],heading[1]},piece_dt,crouch,*fall_speed,!*grounded,0,0.0f,0.0f,{0.0f,0.0f}};
+        if(limits) { in.exact=1;in.accel=limits[0];in.air_accel=limits[1];in.velocity[0]=vel[0];in.velocity[1]=vel[1]; }
         amove_player_out_t out;
         float origin[3];
         *impact=0.0f;
@@ -27008,8 +27011,14 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
         if(amove_player_step_aim(&in,aiming,feet,&out)) { mover_end(&mk,MK_PLAYER);return 0; }
         memcpy(origin,out.start,12);   /* the clip sweeps from where the step started (a placement may have been lifted out of a wall first) */
         *fall_speed=out.fall_speed;*grounded=out.grounded;*impact=out.impact;
+        if(limits) { vel[0]=out.velocity[0];vel[1]=out.velocity[1]; }
         amove_clip_t clip;   /* the door panels clip the finished step (the props are features of the mover) */
+        const float moved[2]={feet[0],feet[1]};
         amove_player_clip(origin,feet,crouch,player_clip,NULL,&clip);
+        if(limits && (feet[0]!=moved[0] || feet[1]!=moved[1])) {   /* #50: a panel is a machine's feature in OpenCE (collisions.c :1778+), so its clip is the velocity's clip too: what the step really moved */
+            const float inv=shz_invf(piece_dt);
+            vel[0]=(feet[0]-origin[0])*inv;vel[1]=(feet[1]-origin[1])*inv;
+        }
         if(clip.on_floor) {   /* a floor the mover does not know: a panel, the bridge */
             if(!out.grounded) *impact=*fall_speed>0.0f ? *fall_speed : 0.0f;
             *fall_speed=0.0f;*grounded=1;
@@ -35115,7 +35124,7 @@ full_start:
 reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
     skull_held=0;skull_offer=0;   /* #33: a (re)loaded scene holds nothing: the skull lies at its place */
-    controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=0.0f;walk_speed_ticks=0.0f;
+    controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;walk_speed_ticks=0.0f;
     zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {
         if (resident_reload || bsp_switch_keep) { resident_why = bsp_switch_keep ? "the kept switch could not load the level" : "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
@@ -35583,7 +35592,7 @@ resident_fallback:
                 const float power=gthrow_interrupt(&player_throw,gameplay.tick);
                 if(power>=0.0f && !gameplay.player.dead) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,aim_fwd,power); }
             }
-            if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;weapon.melee_ticks=0;crouch_latched=0;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=0.0f;previous=st->buttons;goto after_input; }
+            if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;weapon.melee_ticks=0;crouch_latched=0;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;previous=st->buttons;goto after_input; }
             if(campaign_mode && player_vehicle<0) {
                 /* shared crouch/swap button (controls.c): tap crouches (toggle), hold swaps. Dedicated crouch also toggles. */
                 if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }   /* not during a throw (units.c:5742-5743) */
@@ -35675,7 +35684,7 @@ resident_fallback:
             if(campaign_mode && player_vehicle>=0) {   /* seated (vehicles spec D8, D10): no walking; the look turns the facing, the sticks drive; a seat that can use the weapon fires it (after_input) */
                 if(player_seat_fire && ((co.pressed>>ACT_SWITCH_WEAPON)&1) && player_seat_switch()) zoom_level=-1;   /* 9c_hog_passenger_fire: the next weapon, a usable one only (units.c:7829) */
                 vehicle_seated_input(&co,dt,look_scale,pitch_sign,entered_now);
-                walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=0.0f;   /* the walk starts again from rest after the seat */
+                walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;   /* the walk starts again from rest after the seat (unit_exit_vehicle: the biped's timer ran on in the seat) */
                 previous=st->buttons;
                 goto after_input;
             }
@@ -35772,6 +35781,7 @@ resident_fallback:
             }
             bipmove_player_info_t pm_info;
             bipmove_kind_t pm_kind;
+            float pm_limits[2]={0.0f,0.0f};   /* #50: the ground and air acceleration limits the mover clamps the body's velocity with (wu/s^2) */
             const int pm_tags = walk_mode && amove_on() && amove_player_tags(&pm_info, &pm_kind);   /* the mover's .dcm carries matg player_information and the cyborg row */
             if (land_freeze > 0.0f) land_freeze -= dt;
             if (pm_tags && (gameplay.player.knock[0] != 0.0f || gameplay.player.knock[1] != 0.0f || gameplay.player.knock[2] != 0.0f)) {   /* damage.c :1040-1110 biped_accelerate: a blast or a blow throws the Chief */
@@ -35796,11 +35806,13 @@ resident_fallback:
                 const float hx = cosf(yaw), hy = sinf(yaw), rx = sinf(yaw), ry = -cosf(yaw);   /* the facing and its right (set_camera's axes) */
                 if (land_freeze > 0.0f) des_f = des_s = 0.0f;   /* bipeds.c :3583-3589 a hard landing */
                 const float desired[2] = { hx * des_f + rx * des_s, hy * des_f + ry * des_s };
-                pm_velocity_step(walk_vel, desired, grounded ? accel : pm_accel_air(&pm_info), dt);
-                fwd = (walk_vel[0] * hx + walk_vel[1] * hy) * dt;
-                strafe = (walk_vel[0] * rx + walk_vel[1] * ry) * dt;
+                /* #50 (her rule: the Chief exactly like the Xbox): the desired velocity is the mover's movement_desired (bipeds.c :3842-3846) and the mover moves the body's own velocity toward it,
+                 * clamped (:3840, :3848-3849); walk_vel is that velocity, read back clipped (:3033). The port's own acceleration of walk_vel, never clipped by a wall, is gone. */
+                fwd = (desired[0] * hx + desired[1] * hy) * dt;
+                strafe = (desired[0] * rx + desired[1] * ry) * dt;
+                pm_limits[0] = accel; pm_limits[1] = pm_accel_air(&pm_info);
                 walk_speed_ticks = sqrtf(walk_vel[0] * walk_vel[0] + walk_vel[1] * walk_vel[1] + fall_speed * fall_speed) * (1.0f / PM_TICKS);
-                if (grounded && land_freeze <= 0.0f) grounded_ticks += dt * PM_TICKS;
+                if (grounded && land_freeze <= 0.0f && grounded_ticks < PM_JUMP_TIMER_MAX) grounded_ticks += dt * PM_TICKS;   /* bipeds.c :2234-2238 jump_recovery_timer */
                 throttle_forward = move_f;
                 throttle_left = -move_s;
             } else {
@@ -35832,7 +35844,7 @@ resident_fallback:
                 int was_grounded = grounded;   /* footsteps: a landing is the frame that turns this on again */
                 if (((co.pressed >> ACT_JUMP) & 1u) && grounded && (!pm_tags || pm_can_jump(grounded_ticks, land_freeze > 0.0f))) {   /* bipeds.c :1879-1907, :2225-2250: the tag's jump velocity (0.07 a tick = 2.1 wu/s, about 0.69 wu high), more than 5 grounded ticks, no hard landing */
                     fall_speed = pm_tags ? -pm_jump_speed(&pm_kind) * (1.0f - pm_info.stun_turning_penalty * gameplay.player.body_stun) : -1.4f;   /* bipeds.c :1889 reads the TURNING penalty for the jump */
-                    grounded = 0; grounded_ticks = 0.0f;
+                    grounded = 0; grounded_ticks = 0.0f;   /* bipeds.c :1931: only the jump resets the recovery timer */
                     if (!cinema_mode) {   /* bipeds.c biped_jump: the jump event on both feet, at the floor under them */
                         float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
                         footstep_player_jump(floor_feet);
@@ -35846,11 +35858,11 @@ resident_fallback:
                         heading[0] = aim_fwd[0] * inv_flat; heading[1] = aim_fwd[1] * inv_flat;
                         move[0] = heading[0] * fwd + aim_right[0] * strafe; move[1] = heading[1] * fwd + aim_right[1] * strafe;
                     }
-                    PERF_ADD(trace_player);PHYS_JOB(PS_PLAYER, player_walk_bip(feet, move, heading, aim_fwd, dt, head, &fall_speed, &grounded, &impact));
+                    PERF_ADD(trace_player);PHYS_JOB(PS_PLAYER, player_walk_bip(feet, move, heading, aim_fwd, dt, head, &fall_speed, &grounded, &impact, pm_tags ? pm_limits : NULL, walk_vel));
                     if (!was_grounded && grounded && !cinema_mode) {
                         float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
                         footstep_player_land(impact, floor_feet);
-                        player_fall_damage(impact); if(pm_tags) { land_freeze=pm_landing_seconds(&pm_kind,impact); grounded_ticks=0.0f; }   /* bipeds.c :893-940: a hard landing freezes him */
+                        player_fall_damage(impact); if(pm_tags) land_freeze=pm_landing_seconds(&pm_kind,impact);   /* bipeds.c :893-940: a hard landing freezes him (the jump timer runs on: :2234-2242) */
                     }
                 } else {
                 fall_speed += AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale() * dt;
@@ -35866,7 +35878,7 @@ resident_fallback:
                 if (!was_grounded && grounded && !cinema_mode) {
                     float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
                     footstep_player_land(impact, floor_feet);
-                    player_fall_damage(impact); if(pm_tags) { land_freeze=pm_landing_seconds(&pm_kind,impact); grounded_ticks=0.0f; }   /* bipeds.c :893-940: a hard landing freezes him */
+                    player_fall_damage(impact); if(pm_tags) land_freeze=pm_landing_seconds(&pm_kind,impact);   /* bipeds.c :893-940: a hard landing freezes him (the jump timer runs on: :2234-2242) */
                 }
                 }
                 {   /* JUMP row (her b14 report 'super high on a tap'): one line a jump, take-off to landing. OpenCE bipeds.c :1879-1907: 0.07 wu a tick, apex about 0.69 wu, about 39 ticks */
