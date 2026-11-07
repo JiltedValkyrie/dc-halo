@@ -74,6 +74,15 @@ test("private files fail closed when unbound or missing", async () => {
   assert.equal((await worker.fetch(req, env)).status, 404);
   assert.equal(env.calls, 0);
 });
+test("pins.json matches the core patch files", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { createHash } = await import("node:crypto");
+  const folder = new URL("../core-patches/", import.meta.url);
+  const pins = JSON.parse(await readFile(new URL("pins.json", folder), "utf8"));
+  for (const section of [pins.patchSha256, pins.adapterSha256])
+    for (const [name, sum] of Object.entries(section))
+      assert.equal(createHash("sha256").update(await readFile(new URL(name, folder))).digest("hex"), sum, name);
+});
 test("configuration authenticates every asset and disables alternate preview URLs", async () => {
   const config = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
   assert.equal(config.assets.run_worker_first, true);

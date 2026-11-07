@@ -5,6 +5,8 @@ const encoder = new TextEncoder();
 const SESSION = "halo_test_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 const SIGNIN_ASSETS = new Set(["/signin.html", "/signin.css", "/signin.mjs"]);
+const SESSIONS_PER_MINUTE = 20, SESSION_BUCKETS = 4096;
+const sessionBuckets = new Map();
 
 const encode64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 function decode64(value) {
@@ -14,6 +16,30 @@ function decode64(value) {
 async function sessionKey(env) {
   return crypto.subtle.importKey("raw", encoder.encode(`${env.TEST_USERNAME}:${env.TEST_PASSWORD}`),
     { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+// One client: an IPv4 address, or an IPv6 /64, since one IPv6 customer holds a whole /64.
+function clientGroup(request) {
+  const address = request.headers.get("CF-Connecting-IP") ?? "";
+  if (!address.includes(":")) return address || "local";
+  const [head, tail = ""] = address.toLowerCase().split("::");
+  const left = head ? head.split(":") : [], right = tail ? tail.split(":") : [];
+  const words = address.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  return words.slice(0, 4).map(word => word.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+// The platform limiter when bound; else one bucket per Worker instance, which still stops a loop from one client.
+async function sessionAllowed(request, env, now = Date.now()) {
+  const key = clientGroup(request);
+  if (env.SESSION_LIMIT?.limit) return (await env.SESSION_LIMIT.limit({ key })).success;
+  let bucket = sessionBuckets.get(key);
+  if (!bucket || now - bucket.start >= 60000) {
+    if (!bucket && sessionBuckets.size >= SESSION_BUCKETS) {
+      for (const [old, value] of sessionBuckets) if (now - value.start >= 60000) sessionBuckets.delete(old);
+      if (sessionBuckets.size >= SESSION_BUCKETS) return false;
+    }
+    bucket = { start: now, count: 0 };
+    sessionBuckets.set(key, bucket);
+  }
+  return ++bucket.count <= SESSIONS_PER_MINUTE;
 }
 async function sessionValid(request, env) {
   const cookies = request.headers.get("Cookie") ?? "";
@@ -124,13 +150,18 @@ export default {
       const token = field.slice(SESSION.length + 1);
       const digest = await crypto.subtle.sign("HMAC", await sessionKey(env), encoder.encode("guest-network-session:" + token));
       const id = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
-      const identity = { id, expiresAt: Number(token.split(".")[1]) * 1000 };
+      const clientDigest = await crypto.subtle.sign("HMAC", await sessionKey(env), encoder.encode("guest-network-client:" + clientGroup(request)));
+      // The gateway limits leases per client from this tag and never sees the address.
+      const client = [...new Uint8Array(clientDigest)].slice(0, 16).map(byte => byte.toString(16).padStart(2, "0")).join("");
+      const identity = { id, expiresAt: Number(token.split(".")[1]) * 1000, client };
       return url.pathname.startsWith("/api/device-enrollment")
         ? proxyDeviceEnrollment(request, env, identity) : proxyGuestNetwork(request, env, identity);
     }
     if (!["GET", "HEAD"].includes(request.method)) return reply("Method not allowed", 405, { Allow: "GET, HEAD" });
     // Private object binding optional. Its bucket must have no public/custom-domain endpoint.
     if (url.pathname.startsWith("/files/")) {
+      // Public mode opens the page, not the bucket: files take the session the page hands out.
+      if (open && !await sessionValid(request, env)) return reply("Open the page first", 401);
       if (!/^\/files\/[A-Za-z0-9._/-]+$/.test(url.pathname) || url.pathname.includes("..")) return reply("Not found", 404);
       if (!env.TEST_FILES) return reply("Test files not configured", 503);
       const key = url.pathname.slice(7);
@@ -161,8 +192,10 @@ export default {
     // Static Assets may canonicalize .html to its extensionless URL.
     const page = secure(await env.ASSETS.fetch(new Request(request, { headers })),
       url.pathname === "/runtime-frame.html" || url.pathname === "/runtime-frame");
-    if (open && (url.pathname === "/" || url.pathname === "/index.html") && !await sessionValid(request, env))
+    if (open && (url.pathname === "/" || url.pathname === "/index.html") && !await sessionValid(request, env)) {
+      if (!await sessionAllowed(request, env)) return reply("Too many new sessions from this address", 429, { "Retry-After": "60" });
       page.headers.append("Set-Cookie", await newSession(env, url.protocol === "https:"));
+    }
     return page;
   }
 };

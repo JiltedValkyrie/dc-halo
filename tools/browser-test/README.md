@@ -10,15 +10,19 @@ Node 22+: `npm test`. No runtime dependencies or install needed.
 
 Optional actual workerd/R2 check: set `MINIFLARE_MODULE` to an installed Miniflare entry-point file URL, then `node tests/runtime-smoke.mjs`. This test uses synthetic bytes and disposes its local workers. `MINIFLARE_DATE` optionally selects an older local binary's supported date; report that limitation rather than claiming production-date acceptance.
 
-Public access: `PUBLIC_ACCESS` in wrangler.jsonc set to `1` removes the password (user 2026-11-06, for now). Remove it and deploy to bring the password back; the secrets stay in place.
+Public access: the committed `wrangler.jsonc` sets `PUBLIC_ACCESS` to `0`, so a plain deploy asks for the password. A public deployment opts in on its own deploy line: `npx wrangler@4.131.1 deploy --config wrangler.jsonc --var PUBLIC_ACCESS:1`. Wrangler replaces the Worker's plain variables on every deploy, so **a deployment that is public today must use that line on each deploy, or it goes private**. The secrets stay in place either way.
+
+With `PUBLIC_ACCESS=1` the page needs no password and hands each browser a session. New sessions are limited to 20 a minute per IPv4 address or IPv6 /64 (`SESSION_LIMIT` binding, or a per-instance count if it is absent). `/files/*` still needs a valid session cookie. The gateway allows 2 leases per client and 10 new leases a minute per client (`HALO_GATEWAY_LEASES_PER_CLIENT`, `HALO_GATEWAY_LEASE_RATE`). These limits slow anonymous use of the bucket; they do not make it private: anyone who opens the page can read what the page reads. Upload only files you are willing to serve to any visitor while public.
 
 Cloudflare packaging: installed Wrangler `deploy --dry-run --config wrangler.jsonc --outdir .wrangler/qualification`. No deployment performed by tests. Wrangler local preview needs ignored `.dev.vars` with `TEST_USERNAME` and `TEST_PASSWORD`; username uses 1–64 letters/digits/underscore/dash, password uses 16–256 printable ASCII characters. Use unique randomly generated deployment password. No default credentials. Browser presents a shared username/password sign-in form backed by a secure HttpOnly session cookie; HTTP Basic remains fallback.
+
+When a server update lands, anonymous sign-ups go in the directory's public key pool. The gateway marks its keys `public` unless the launcher sets `HALO_ENROLLMENT_CLASS=operator`.
 
 ## Private deployment preparation
 
 Lead supplies approved hostname, secret values and private files before deployment. Keep secrets in Wrangler secrets, never public configuration. Rotate shared password when team access changes. Basic fallback credentials may remain until the browser profile/session closes; this utility does not offer individual accounts or revocation.
 
-`assets.run_worker_first: true` makes login run before **every** static route. User-approved workers.dev hosting enabled; preview URLs disabled. Worker also gates `/files/*`; optional `TEST_FILES` R2 binding must point at a private bucket with public access/custom-domain access disabled. Do not add public object URLs. Deployment configuration binds TEST_FILES to the dedicated private halo-dce-private-test bucket. Verify r2.dev access remains disabled and no bucket custom domain exists before uploading private files. Runtime files and private images never belong in Git.
+`assets.run_worker_first: true` makes login run before **every** static route. User-approved workers.dev hosting enabled; preview URLs disabled. Worker also gates `/files/*` in both modes: Basic or a session when private, a session when public; optional `TEST_FILES` R2 binding must point at a private bucket with public access/custom-domain access disabled. Do not add public object URLs. Deployment configuration binds TEST_FILES to the dedicated private halo-dce-private-test bucket. Verify r2.dev access remains disabled and no bucket custom domain exists before uploading private files. Runtime files and private images never belong in Git.
 
 Upload an approved `build.json` to that private bucket only after exact-image qualification. Schema:
 

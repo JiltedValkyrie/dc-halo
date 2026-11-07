@@ -6,9 +6,13 @@ task_root=$(realpath "$HALO_GATEWAY_BUILD_ROOT")
 source_dir="$task_root/libslirp"
 deps="$task_root/deps"
 here=$(cd "$(dirname "$0")" && pwd)
+# The deps tree must come from exactly these packages. Unpack only after they pass.
+: "${HALO_GATEWAY_DEBS:?Set the directory holding the private .deb files}"
+python3 "$here/verify-debs.py" "$here/dependencies.json" "$HALO_GATEWAY_DEBS"
 pin=9c744e1e52aa0d9646ed91d789d588696292c21e
 test "$(git -C "$source_dir" rev-parse HEAD)" = "$pin"
 test -z "$(git -C "$source_dir" status --porcelain)"
+for package in "$HALO_GATEWAY_DEBS"/*.deb; do dpkg-deb -x "$package" "$deps"; done
 export PKG_CONFIG_LIBDIR="$deps/usr/lib/x86_64-linux-gnu/pkgconfig"
 export PKG_CONFIG_SYSROOT_DIR="$deps"
 if [ ! -f "$task_root/build/build.ninja" ]; then
