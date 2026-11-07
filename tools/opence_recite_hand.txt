@@ -1,0 +1,15 @@
+# Hand-resolved cites (Junior, 2026-11-07, proposals): OPENCE_FILE:OLD_LINE[-END] => NEW_LINE[-END], in the 899219cc tree. Used by tools/opence_recite.py --hand FILE.
+# Gameplay-critical rows (aim_assist, bipeds, models.c, first_person_weapons, render, game_engine, game_time, damage, playlist_profile) wait for Parity's list before use.
+render/render.c:415 => 419-421                    # the port's 3D-view post pass (now also tone mapped), `if (rasterizer_target == ...)` at 421
+models/models.c:991 => 999                        # the detail cut test, now `level_of_detail_pixels*halo_model_detail_scale(FALSE) >= detail_cutoff_pixels[0]` (port scale, stock at 1)
+units/bipeds.c:3429-3430 => 3418-3420             # `biped_state_moving || turns_without_animating || throwing_turn || airborne_turn`: airborne_turn is NEW in OpenCE
+render/render_objects.c:664 => 690-692            # the widgets' animation values now come from object_function_values_for_render (the tick's functions moved into the frame)
+interface/first_person_weapons.c:689-720 => 707-741   # first_person_weapon_center_flashlight, now a longer body that returns `centered`
+game/aim_assist.c:542 => 550                      # player_aim_projectile, now a wrapper over player_aim_projectile_preview (550)
+game/aim_assist.c:542-638 => 550-654              # preview (550) + wrapper (646-654)
+saved games/playlist_profile.c:581-585 => 626-631 # the display-name copy, now only for the default playlist profiles
+game/game_engine.c:7528 => 7725-7728              # starting-location rating: `match_game_type(game_engine_get_type(), 4, ->game_types)`
+game/game_time.c:466-472 => 495-501               # the server-time clamp, now `else if client` ... `else update_client_get_maximum_possible_server_time()`
+objects/damage.c:157-160 => 162-166               # objects_update_shields(object_index): clients ALSO update static targets (network_damage_static_target): the doc row 2.19 needs a look
+game/game_engine.h:217-241 => 247-295             # struct game_variant_options grew 0x1C -> 0x2C (16 bytes of new options)
+main/main.c:2096 => 2134                          # `ticks_until_next_save_check-- <= 0` (the old cite hit a stray brace; the line was 2098)

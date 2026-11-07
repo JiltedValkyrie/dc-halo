@@ -104,6 +104,29 @@ class Recite(unittest.TestCase):
         self.assertEqual(out[5], "foreign other.c:7 is not OpenCE")
         self.assertEqual(out[6], "trivial ai/actions.c:10 brace")
 
+    def test_skip_patterns_keep_the_pr_files_out(self):
+        for rel in ("src/net/opence_codec.c", "src/net_proto.h", "src/net_snap.h", "src/mp_motion.h", "docs/multiplayer/INDEX.md", "tests/test_opence_wire.py"):
+            self.assertTrue(rc.skipped(rel, rc.DEFAULT_SKIP), rel)
+        for rel in ("src/level.c", "docs/PERF_NOTES.md", "src/mp_markers.h", "tests/test_mp_engine.py"):
+            self.assertFalse(rc.skipped(rel, rc.DEFAULT_SKIP), rel)
+        listed = set(rc.scan_files())
+        self.assertNotIn("src/net_proto.h", listed)
+        self.assertNotIn("tools/opence_recite.py", listed)
+
+    def test_hand_list_ours_list_and_bare_names(self):
+        copy = Path(self.tmp.name) / "hand"
+        (copy / "docs").mkdir(parents=True, exist_ok=True)
+        (copy / "docs/h.md").write_text("\n".join(("gone ai/actions.c:4 hand", "ours main.c:3 ours", "bare main.c:3 mine", "")), encoding="utf-8")
+        counts = rc.recite(self.tree(), ["docs/h.md"], {"actions.c"}, root=copy, apply=True, report=[], hand={"ai/actions.c:4": "6-7"},
+                           bare_opence=True, ours={"docs/h.md:2"})
+        out = (copy / "docs/h.md").read_text(encoding="utf-8").split("\n")
+        self.assertEqual(out[0], "gone ai/actions.c:6-7 hand")   # the hand list answers what the text search cannot
+        self.assertEqual(counts["gone"], 0)
+        self.assertEqual(counts["nofile"], 2)                    # main.c is no OpenCE file in the throwaway tree: untouched
+        self.assertEqual(out[1:3], ["ours main.c:3 ours", "bare main.c:3 mine"])
+        shipped = rc.ROOT / "tools/opence_recite_hand.txt"
+        self.assertTrue(shipped.exists() and "=>" in shipped.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -57,7 +57,7 @@ Key fact first (C, port/linux/NETCODE.md:3-13): RETAIL = deterministic **lockste
 | 2.16 | Host alone decides damage, deaths, spawns, pickups, scores, objects | C (doc) | port/linux/NETCODE.md:87-89, 446-448 |
 | 2.17 | Client guard `network_game_distributed_client()` = game_connection()==network_client | C | source/networking/network_game_globals.c:296-301 |
 | 2.18 | Client: no AI update, no actor spawn | C | source/game/game.c:358-362; source/ai/actors.c:2227-2228, 2689-2690 |
-| 2.19 | Client: no pickups decided, no shield update | C | source/game/players.c:310-313; source/objects/damage.c:157-160 |
+| 2.19 | Client: no pickups decided; no shield update except for static targets (objects_update_shields(object_index) is `!distributed_client \|\| network_damage_static_target(object_index)` at OpenCE 899219cc; before it was `!distributed_client`) | C | source/game/players.c:310-313; source/objects/damage.c:157-160 |
 | 2.20 | Client: no player spawn (takes host's unit), shows respawn countdown only | C | source/game/players.c:4806-4820 |
 | 2.21 | Messages kinds (all in game "data" message type): player_prediction, unit_states, player_statistics, inventories, object_changes (rel), object_states, game_state (rel), objects_synchronized (rel), client_ready (rel), damage_events, hit_reports (rel), vehicle_prediction, pickups (rel), player_inputs, relayed_actions, batch, notice, client_identity, pings; co-op/voice/map-share 64+ | C | port/linux/game/network_distributed.h:21-127 |
 | 2.22 | Header 8 B: message_header u16, type u8, count u8, game_time s32 (sender tick) | C | port/linux/game/network_distributed.h:166-187 |
