@@ -122,7 +122,16 @@ class SkullPlaces(unittest.TestCase):
         entry = level[level.index("    if (skull_held) {   /* #33: a seat is not on foot"):]
         self.assertLess(entry.index("skull_drop(stood);"), entry.index("player_vehicle = vi; player_seat = seat;"))   # entering a vehicle puts the skull down first
         self.assertIn("if(reload_hold>=SWAP_HOLD_TICKS*GP_STEP) { swap_latched=1; skull_drop(feet); hud_game_skull_prompt(NULL,0); }", level)   # the held button drops it
-        self.assertIn("skull_held=0;skull_offer=0;", level)   # a (re)loaded scene holds nothing: the skull is back at its place
+        # F-SKULL-CARRY: carried player state. A load inside the map (BSP switch, scene, scene return, revert) keeps it; another map or a non-campaign load puts it back
+        self.assertIn("if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) skull_held=0;", level)
+        self.assertIn("skull_carry_map = (int8_t)map_current();", level[level.index("static void skull_taken(unsigned skull) {"):])   # the map it was taken on
+        self.assertIn("checkpoint.skull_held=skull_held;", level)                                  # a checkpoint saves it
+        self.assertIn("skull_held=checkpoint.skull_held;if(skull_held) skull_carry_map=(int8_t)map_current();", level)   # a revert gives it back in hand
+        self.assertIn("checkpoint.hud_blink=s->hud_blink;checkpoint.skull_held=0;", level)         # a saved game (Continue) starts with it at its place
+        restore = level[level.index("static int restore_checkpoint(void) {"):]
+        self.assertIn("skull_held=checkpoint.skull_held;", restore[:restore.index("\n}\n")])
+        load = level[level.index("reload_scene:"):]
+        self.assertLess(load.index("skull_carry_map!=(int)map_current()) skull_held=0;"), load.index("load_assets_chief2(name)"))
         self.assertIn("static int skull_free(unsigned skull) {", level)
         self.assertIn("#define SKULL_DROP_ID(skull, serial) (0x54000000u", level)
         # her FINAL word 2026-11-06: the held skull (right hand, it bashes) stops the gun and nothing else: no slow walk, grenades and reload stay

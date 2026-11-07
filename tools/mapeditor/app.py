@@ -1455,6 +1455,7 @@ class DetailsPanel(QWidget):
     heroChanged = Signal(object)        # the Hero shadow choice: None (Automatic), 'on' or 'off'
     offsetChanged = Signal(str, float)  # axis 'x' | 'y' | 'z' (wu) | 'yaw' (degrees) | 'reset' (all four to 0)
     haloChanged = Signal(str, object)   # field name ('brightness'|'size'|'feather'|'depth'|'hue'|'x'|'y'|'z'|'top') and its new value, or ('reset', None)
+    skullFieldChanged = Signal(str, float)   # the selected skull place: 'x' | 'y' | 'z' (wu) | 'bsp' (index)
     haloCopyRequested = Signal()
     haloPasteRequested = Signal()
     bakeRequested = Signal(object)
@@ -1702,6 +1703,36 @@ class DetailsPanel(QWidget):
         db.addWidget(self.dc_note)
         self.lay.addWidget(self.dc_box)
         self.dc_box.setVisible(False)
+        # SKULL PLACE (GitHub #33, her b1 report): where the selected skull rests, typed or nudged; every change is saved to skull_places.json and src/skull_places.h
+        from . import skulls as SK
+        self.skull_box = QWidget()
+        kb = QtWidgets.QGridLayout(self.skull_box)
+        kb.setContentsMargins(0, 0, 0, 0)
+        kb.setSpacing(4)
+        skull_title = make_label("SKULL PLACE", "section")
+        skull_title.setToolTip("Where this skull rests. Type a number, press the arrows for one small step, or drag the label. Each change is saved at once.")
+        kb.addWidget(skull_title, 0, 0, 1, 4)
+        self.skull_spins = {}
+        for col, (field_name, title, lo, hi, step, decimals) in enumerate((
+                ("x", "X", -SK.FIELD_LIMIT, SK.FIELD_LIMIT, SK.STEP, 2), ("y", "Y", -SK.FIELD_LIMIT, SK.FIELD_LIMIT, SK.STEP, 2),
+                ("z", "Z (up)", -SK.FIELD_LIMIT, SK.FIELD_LIMIT, SK.STEP, 2), ("bsp", "BSP", 0.0, 255.0, 1.0, 0))):
+            spin = ScrubDoubleSpinBox()
+            spin.setRange(lo, hi)
+            spin.setDecimals(decimals)
+            spin.setSingleStep(step)
+            spin.setSuffix(" wu" if field_name != "bsp" else "")
+            spin.setKeyboardTracking(False)
+            spin.valueChanged.connect(lambda value, f=field_name: self._skull_field_changed(f, value))
+            self.skull_spins[field_name] = spin
+            label = make_label(title, "dim")
+            label.setToolTip("Drag sideways to change it (Shift: finer, Ctrl: 10 steps at a time). In the box: Alt + drag.")
+            spin.attach_scrub_label(label)
+            kb.addWidget(label, 1, col)
+            kb.addWidget(spin, 2, col)
+        self.skull_reach = make_label("", "dim", wrap=True)
+        kb.addWidget(self.skull_reach, 3, 0, 1, 4)
+        self.lay.addWidget(self.skull_box)
+        self.skull_box.setVisible(False)
         # FX: Dreamcast-only per-object effects (a camera-facing glow disc today; more may follow under this heading)
         self.fx_box = QWidget()
         fb = QVBoxLayout(self.fx_box)
@@ -1839,6 +1870,23 @@ class DetailsPanel(QWidget):
         spin = self.offset_spins[axis]
         if not self._updating and value > spin.minimum() + 1e-9:     # the lowest step is the "mixed" display
             self.offsetChanged.emit(axis, float(value))
+
+    def _skull_field_changed(self, field_name, value):
+        if not self._updating:
+            self.skullFieldChanged.emit(field_name, float(value))
+
+    def show_skull(self, place, reach_text=""):
+        """The SKULL PLACE boxes for one skull place (a skull_places.json row), or hidden for None. The boxes are filled without saving."""
+        self.skull_box.setVisible(place is not None)
+        if place is None:
+            return
+        self._updating = True
+        try:
+            for field_name, spin in self.skull_spins.items():
+                spin.setValue(float(place[field_name]))
+            self.skull_reach.setText(reach_text)
+        finally:
+            self._updating = False
 
     def _glow_toggled(self, on):
         self.glow_box.setEnabled(on)
@@ -3335,6 +3383,7 @@ class MainWindow(QMainWindow):
         d.cullChanged.connect(self.slot_arg(lambda v: self._report(self.state.set_cull_distance(self.state.selection, v))))
         d.enabledChanged.connect(self.slot_arg(self._enabled_chosen))
         d.offsetChanged.connect(self.slot_arg(lambda axis, v: self._report(self._set_offset(axis, v))))
+        d.skullFieldChanged.connect(self.slot_arg(self.set_skull_field))
         d.haloChanged.connect(self.slot_arg(lambda field, v: self._report(self._set_halo(field, v))))
         d.haloCopyRequested.connect(self.slot_arg(lambda: self._copy_halo()))
         d.haloPasteRequested.connect(self.slot_arg(lambda: self._report(self.state.paste_halo(self.state.selection))))
@@ -4173,7 +4222,50 @@ class MainWindow(QMainWindow):
 
     def _refresh_details(self):
         self.details.show_fields(self.state.shared_fields(), self._show_all_models)
+        self._refresh_skull_box()
         self._refresh_reflections()
+
+    def _selected_skull(self):
+        """(Entity, skull_places.json row) of the one selected skull place, else (None, None)."""
+        from . import skulls as SK
+        keys = list(self.state.selection)
+        if len(keys) != 1 or not keys[0].startswith("gp:skull:"):
+            return None, None
+        _skulls, places = SK.load()
+        skull = keys[0][len("gp:skull:"):]
+        place = next((p for p in places if p["skull"] == skull and p["map"] == self._map_id()), None)
+        return (self.state.lookup(keys[0]), place) if place else (None, None)
+
+    def _refresh_skull_box(self):
+        e, place = self._selected_skull()
+        reach = ""
+        if e is not None and e.marker is not None:
+            rows = dict(e.marker.details)
+            reach = f"Floor under it: {rows.get('Floor under it', 'unknown')}.  Pickup reach: {rows.get('Pickup reach', 'unknown')}."
+        self.details.show_skull(place, reach)
+
+    def set_skull_field(self, field_name, value):
+        """Details > SKULL PLACE: one of x, y, z, bsp of the selected skull place; validated and saved through tools/mapeditor/skulls.py
+        (skull_places.json, then the generated src/skull_places.h)."""
+        from . import skulls as SK
+        e, place = self._selected_skull()
+        if place is None:
+            return None
+        skulls, places = SK.load()
+        place = next(p for p in places if p["skull"] == place["skull"] and p["map"] == place["map"])
+        try:
+            row = SK.with_field(place, field_name, value)
+            if row == place:
+                return row
+            SK.save(skulls, [row if p is place else p for p in places])
+        except SK.SkullError as error:
+            self.ui.error(self, "Skull place not saved", str(error))
+            self._refresh_skull_box()
+            return None
+        self.state.refresh_gameplay()
+        self._refresh_details()
+        self.say(f"{e.label} saved at {row['x']:g} {row['y']:g} {row['z']:g}, BSP {row['bsp']}; skull_places.json and src/skull_places.h rewritten")
+        return row
 
     # -- per-material reflections (build-time opt-out; Catalog.reflective_materials / set_reflection)
     def _reflection_rows(self, scope, key):

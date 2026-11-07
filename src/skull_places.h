@@ -14,7 +14,7 @@ typedef struct { char map[4]; uint8_t skull, bsp, pad[2]; float pos[3]; } skull_
 static const skull_place_t skull_places[SKULL_PLACE_COUNT] = {
     { "b30", 0, 1, { 0, 0 }, { 15.25f, -29.25f, -11.1f } },   /* Bandanna: the end of the side duct off the shaft A control chamber (floor -11.95, ceiling -10.65; Junior's reach check) */
     { "d40", 1, 1, { 0, 0 }, { -1.58f, 0.73f, 0.08f } },   /* Grunt Birthday Party: beside the flood spawn #143 (enc2_5_flood/sacrifices) in the d40b flood pit, 1.5 wu south of it (her order; the pit is not walkable by the static collision, see source) */
-    { "a10", 2, 0, { 0, 0 }, { -62.0f, -2.2f, 0.6f } },   /* Iron: cryo deck, back of the room */
+    { "a10", 2, 0, { 0, 0 }, { -62.42f, -0.7f, 0.4f } },   /* Iron: cryo deck, back of the room (placed by her 2026-11-06) */
     { "a30", 3, 0, { 0, 0 }, { 57.04f, -51.17f, 57.6f } },   /* Mythic: behind the large boulder toward the waterfall */
     { "a30", 4, 0, { 0, 0 }, { -99.4f, -60.1f, 72.7f } },   /* Boom: the hill above the underground entrance, 18 wu from it (floor 72.19; Junior's walk-flood from the a30 start) */
     { "b30", 5, 0, { 0, 0 }, { -34.3f, 44.5f, 6.6f } },   /* Famine: the corner of the three shrubs on the Pelican hill */

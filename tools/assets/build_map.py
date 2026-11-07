@@ -1243,7 +1243,8 @@ def stage_a10_disc():
         import body_mesh   # floor fit before staging (body_mesh.fit: drops the largest non-hero body mesh over the tripwire)
         body_mesh.fit("a10")
     for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cutscene_cards.pak", "anims.pak", 
-                 "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin"):
+                 "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin",
+                 "ffbody.bin"):   # F-A10-BODY-LOCO: the Chief's FIREFIGHT clips (stand moves, turns, crouch, landings, aim, melee) for an a10 OUTPOST contract body; level.c ff_body_merge, firefight_mode only: the campaign never opens it
         if (a / name).exists():
             copy(a / name, A10 / name)
     arenas = ROOT / "tools" / "assets" / "outpost_arenas" / "a10.bin"   # OUTPOST contracts 1 and 2 (MESS HALL, LIFEBOAT BAY): stage_map copies this for every other map; a10 is staged here, so without this line the b2 disc had no arenas.bin and contract 1 could not start
