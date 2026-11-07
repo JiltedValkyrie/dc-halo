@@ -449,3 +449,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: after the Turf blocker, she typed to Scholar: "Oh then skip extra map".
 - Call: Turf and New Mombasa dropped, no morning A/B line needed; Zanzibar stays (infantry/Slayer first, CE Warthog + Ghost); How Did We Get Here? covers Midship, Lockout, Ivory Tower and Zanzibar once Zanzibar is playable.
 - Why: her word.
+
+## 2026-11-07 Push authorised at a good point (her words, logging out)
+- Question: she is logging out: "you stay active and keep assigning work after and between parity tests -- push when you reach a good point".
+- Call: feature/campaign may be pushed (never main, never a force push, no history rewrite). A good point = committed tree, full 10-shard suite green, numbered PARITYTEST image built with its BUILDS row, Parity's playtest of that image reports no S1 blocker, tracker + issues current. Pushing earlier is not done. Lead keeps assigning work between Parity's tests.
+- Why: her order replaces the earlier "no push" for this branch only; main stays hers.
