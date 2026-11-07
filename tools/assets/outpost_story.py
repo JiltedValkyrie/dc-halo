@@ -24,7 +24,7 @@ from pathlib import Path
 
 BIN_NAME = "outpost_story.bin"
 DEFAULT_DIR = Path(__file__).resolve().parent / "outpost_story"
-DOC_MAX_LINES = 160           # the reader's buffer (src/outpost_story.h OST_MAX_LINES)
+DOC_MAX_LINES = 232           # the reader's buffer (src/outpost_story.h OST_MAX_LINES)
 DOC_WIDTH = 34                # characters in the reader's column
 SHORT_WIDTH = 38              # the chat's width
 CONTRACTS = 27               # outpost_chain.h OPC_CONTRACTS
