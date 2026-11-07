@@ -24,7 +24,7 @@ static void rotation(float yaw, float pitch, float roll, float *r) {
     r[6] = -sp;     r[7] = cp * sr;                r[8] = cp * cr;
 }
 static void step(ps_t *s, float hx, float hy, float speed) {
-    amove_player_in_t in = { { hx * speed * DT, hy * speed * DT }, { hx, hy }, DT, 0.0f, s->fall, !s->grounded };
+    amove_player_in_t in = { { hx * speed * DT, hy * speed * DT }, { hx, hy }, DT, 0.0f, s->fall, !s->grounded, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
     amove_player_out_t out;
     amove_player_step(&in, s->feet, &out);
     s->fall = out.fall_speed;

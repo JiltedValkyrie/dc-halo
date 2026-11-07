@@ -23,7 +23,7 @@ typedef struct { char map[16], bsp[32]; float x, y, z, heading, pon, poff; char 
 static float walk_player(const float start[3], float hx, float hy, float speed, int ticks) {
     float feet[3] = { start[0], start[1], start[2] + COLL_RADIUS + 0.02f }, fall = 0.0f, dt = 1.0f / 30.0f;
     int grounded = 0;
-    amove_player_in_t in = { { 0.0f, 0.0f }, { hx, hy }, dt, 0.0f, 0.0f, 1 };
+    amove_player_in_t in = { { 0.0f, 0.0f }, { hx, hy }, dt, 0.0f, 0.0f, 1, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
     amove_player_out_t out;
     amove_reset_all();
     for (int k = 0; k < 12 && !grounded; k++) {

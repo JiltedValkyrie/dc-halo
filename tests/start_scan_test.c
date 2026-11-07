@@ -73,7 +73,7 @@ static walk_t walk_player(const float f0[3], float hx, float hy, int frames) {
     float feet[3] = { f0[0], f0[1], f0[2] }, prev[3] = { f0[0], f0[1], f0[2] }, fall = 0.0f, step = speed * dt;
     int grounded = 0;
     amove_reset(AMOVE_PLAYER_BODY);
-    amove_player_in_t in = { { 0, 0 }, { hx, hy }, dt, 0.0f, 0.0f, 1 };
+    amove_player_in_t in = { { 0, 0 }, { hx, hy }, dt, 0.0f, 0.0f, 1, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
     amove_player_out_t out;
     for (int k = 0; k < 12 + frames; k++) {
         in.delta[0] = k < 12 ? 0.0f : hx * step; in.delta[1] = k < 12 ? 0.0f : hy * step; in.fall_speed = fall; in.airborne = !grounded;

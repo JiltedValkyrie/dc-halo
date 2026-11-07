@@ -184,7 +184,7 @@ int main(int argc, char **argv) {
             int grounded = 0, airborne_on_deck = 0;
             amove_reset(AMOVE_PLAYER_BODY);
             for (int it = 0; it < (int)(60.0f / step); it++) {
-                amove_player_in_t in = { { step, 0.0f }, { 1.0f, 0.0f }, dt, 0.0f, fall, !grounded };
+                amove_player_in_t in = { { step, 0.0f }, { 1.0f, 0.0f }, dt, 0.0f, fall, !grounded, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
                 amove_player_out_t out;
                 if (amove_player_step(&in, feet, &out)) break;
                 float origin[3];
@@ -222,7 +222,7 @@ int main(int argc, char **argv) {
                 for (int it = 0; it < 90 + 2 * frames; it++) {
                     int walking = settled_at >= 0 && it >= settled_at + frames;
                     float dir = spots[si] > 0.0f ? -1.0f : 1.0f;
-                    amove_player_in_t in = { { walking ? dir * speed * dt : 0.0f, 0.0f }, { dir, 0.0f }, dt, 0.0f, fall, !grounded };
+                    amove_player_in_t in = { { walking ? dir * speed * dt : 0.0f, 0.0f }, { dir, 0.0f }, dt, 0.0f, fall, !grounded, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
                     amove_player_out_t out;
                     if (amove_player_step(&in, feet, &out)) break;
                     float origin[3];

@@ -24,7 +24,16 @@ class PlayerMotion(unittest.TestCase):
 
     def test_level_uses_the_tags(self):
         self.assertIn("amove_player_tags(&pm_info, &pm_kind)", LEVEL)
-        self.assertIn("pm_velocity_step(walk_vel, desired, grounded ? accel : pm_accel_air(&pm_info), dt);", LEVEL)
+        # #50: the mover clamps the body's own clipped velocity (bipeds.c :3033, :3840, :3848-3849); level.c no longer accelerates walk_vel itself
+        self.assertNotIn("pm_velocity_step(walk_vel", LEVEL)
+        self.assertIn("pm_limits[0] = accel; pm_limits[1] = pm_accel_air(&pm_info);", LEVEL)
+        self.assertIn("player_walk_bip(feet, move, heading, aim_fwd, dt, head, &fall_speed, &grounded, &impact, pm_tags ? pm_limits : NULL, walk_vel)", LEVEL)
+        self.assertIn("if(limits) { vel[0]=out.velocity[0];vel[1]=out.velocity[1]; }", LEVEL)
+        # the jump recovery timer (bipeds.c :2234-2242, :1931, :4175): only the jump resets it, a landing does not, it starts at 127
+        self.assertIn("grounded_ticks < PM_JUMP_TIMER_MAX) grounded_ticks += dt * PM_TICKS;", LEVEL)
+        self.assertNotIn("grounded_ticks=0.0f", LEVEL)
+        self.assertEqual(1, LEVEL.count("grounded_ticks = 0.0f"))
+        self.assertEqual(3, LEVEL.count("grounded_ticks=PM_JUMP_TIMER_MAX"))
         self.assertIn("fall_speed = pm_tags ? -pm_jump_speed(&pm_kind) * (1.0f - pm_info.stun_turning_penalty * gameplay.player.body_stun) : -1.4f;", LEVEL)
         self.assertIn("pm_can_jump(grounded_ticks, land_freeze > 0.0f)", LEVEL)
         self.assertEqual(2, LEVEL.count("land_freeze=pm_landing_seconds(&pm_kind,impact)"))

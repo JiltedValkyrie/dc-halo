@@ -53,7 +53,7 @@ int main(int argc, char **argv) {
             float hx = cosf(ang), hy = sinf(ang), fall = 0.0f;
             int grounded = 0;
             amove_reset_all();
-            amove_player_in_t in = { { 0, 0 }, { hx, hy }, 1.0f / 30.0f, 0.0f, 0.0f, 1 };
+            amove_player_in_t in = { { 0, 0 }, { hx, hy }, 1.0f / 30.0f, 0.0f, 0.0f, 1, 0, 0.0f, 0.0f, { 0.0f, 0.0f } };
             amove_player_out_t out;
             for (int k = 0; k < 12 + 150; k++) {   /* 12 frames to land on the floor, then 8 wu at the game's 1.6 wu/s */
                 in.delta[0] = k < 12 ? 0.0f : hx * 1.6f / 30.0f; in.delta[1] = k < 12 ? 0.0f : hy * 1.6f / 30.0f;

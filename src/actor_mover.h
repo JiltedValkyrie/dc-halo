@@ -154,6 +154,12 @@ typedef struct {
     float crouch;        /* 0 standing .. 1 crouched: the pill height (the row's standing / crouching heights) */
     float fall_speed;    /* wu/s DOWNWARD, the port's vertical speed (a jump is negative); only read while airborne */
     int airborne;        /* the body starts this step in the air: the last step said so, a jump (fall_speed carries it) or a level that just started */
+    /* #50 OpenCE's own velocity (exact != 0; her rule: the Chief feels exactly like the Xbox): the body keeps its translational velocity between ticks (bipeds.c :3562 physics.velocity = the object's,
+     * :3033 new_velocity = the clipped velocity) and the mover's own clamps move it toward delta (movement_desired): the ground :2557-2580 by accel, the air :2432-2456 by air_accel (:3840, :3848-3849:
+     * run_acceleration / airborne_acceleration of the matg player information, a tick each). exact 0: the port's old instant velocity (host tests that fill the struct by position). */
+    int exact;
+    float accel, air_accel;   /* wu/s^2: the tag's per tick value x 30 (src/player_motion.h pm_desired, pm_accel_air) */
+    float velocity[2];        /* wu/s: the body's horizontal velocity at the start of the step (level.c walk_vel) */
 } amove_player_in_t;
 typedef struct {
     float fall_speed;    /* wu/s downward after the step (0 on the ground) */
@@ -162,6 +168,7 @@ typedef struct {
     int landed;          /* airborne before, supported now */
     int blocked;         /* a wall (a hit below the row's walkable normal) stopped part of the step */
     float start[3];      /* where the step started: the feet as passed in, or the spot a restarted body was lifted / repaired to (a placement inside a feature: collision_fix_pill); the caller's door clip sweeps from here */
+    float velocity[2];   /* wu/s: the horizontal velocity the step left (exact: the clipped new_velocity, the next step's start velocity) */
 } amove_player_out_t;
 /* `feet` = the centre of the lower sphere (level.c: origin + the row's radius), moved in place. Returns 0, or -1 when the mover is off (the caller runs its old path).
  * While airborne the part of delta that pushes into a face steeper than the walkable limit (n.z > 0) is dropped (the step is redone, AMOVE_WALL_REDOS at most): with the instant air control the

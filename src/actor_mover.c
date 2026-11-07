@@ -556,6 +556,7 @@ static void pill_repair(const bipmove_kind_t *k, float crouch, float origin[3]) 
  * vertical speed is converted wu/s <-> wu per call around it; the gravity the mover subtracts (BIPMOVE_GRAVITY per call) is replaced by the port's g * dt^2 by pre-adding the
  * difference. At dt = 1/30 s and g = BIPMOVE_GRAVITY * 900 that is no correction at all. */
 static float player_crouch_lift;   /* amove_player_crouch_lift: the next step's physics.crouch_velocity (bipeds.c:3955-3963) */
+static float player_last_dt;       /* #50: the seconds of the last exact step (the ground's vertical velocity, wu per call, is rescaled when the call length changes) */
 void amove_player_crouch_lift(float lift) { player_crouch_lift = finite_step(lift, 0.0f) ? lift : 0.0f; }
 
 int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out) {
@@ -587,6 +588,13 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
     if (!was_airborne || origin[2] < b->air_low) b->air_low = origin[2];
     if (was_airborne)   /* the vertical speed in wu per call, with the gravity of this dt: the mover subtracts BIPMOVE_GRAVITY, so add what that is too much */
         b->st.velocity[2] = -fall_in * dt + (BIPMOVE_G - AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale() * dt * dt);   /* both scaled by the arena's gravity (bipmove.h) */
+    else if (in->exact && player_last_dt > 0.0f)
+        b->st.velocity[2] *= dt / player_last_dt;   /* the ground velocity along the slope, wu per call of this length */
+    if (in->exact) {   /* #50 bipeds.c :3562: the step starts from the body's own velocity (the last step's clipped one, level.c walk_vel), wu per call */
+        b->st.velocity[0] = finite_step(in->velocity[0], in->velocity[1]) ? in->velocity[0] * dt : 0.0f;
+        b->st.velocity[1] = finite_step(in->velocity[0], in->velocity[1]) ? in->velocity[1] * dt : 0.0f;
+        player_last_dt = dt;
+    }
     bipmove_input_t mi;
     bipmove_input_default(&mi);
     float hx = in->heading[0], hy = in->heading[1];
@@ -601,8 +609,10 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
     mi.aiming[0] = ax;
     mi.aiming[1] = ay;
     mi.aiming[2] = az;
-    mi.acceleration_maximum = BIPMOVE_REAL_MAX;            /* the port's instant velocity (level.c always set the speed at once) on the ground ... */
-    mi.airborne_acceleration_maximum = BIPMOVE_REAL_MAX;   /* ... and in the air (a jump kept its full air control) */
+    /* #50 exact: OpenCE's limits (bipeds.c :3840 run_acceleration / 30, :3848-3849 airborne_acceleration / 30 a tick; a call of dt seconds changes the velocity, wu per call, by a * dt^2).
+     * Otherwise the port's old instant velocity on the ground and in the air (host callers that predate the fields). */
+    mi.acceleration_maximum = in->exact ? in->accel * dt * dt : BIPMOVE_REAL_MAX;
+    mi.airborne_acceleration_maximum = in->exact ? in->air_accel * dt * dt : BIPMOVE_REAL_MAX;
     mi.player = 1;
     mi.crouch = in->crouch;
     if (was_airborne) {   /* bipeds.c:3955-3963: the air only; the pill top lowers by the same amount (biped_get_physics_pill), so the feet rise and the head stays. bipmove.c:1723 adds it before the pill move, :1895 takes it off the velocity */
@@ -627,7 +637,7 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
         mi.movement_desired[0] = md.x;
         mi.movement_desired[1] = md.y;
         bipmove_actor_step(M.bsp, &b->st, k, &mi, origin, &step);
-        if (!was_airborne || pass >= AMOVE_WALL_REDOS || !(origin[2] > b->air_low + AMOVE_WALL_BUDGET)) break;   /* the budget: below it the step is OpenCE's own */
+        if (in->exact || !was_airborne || pass >= AMOVE_WALL_REDOS || !(origin[2] > b->air_low + AMOVE_WALL_BUDGET)) break;   /* the budget: below it the step is OpenCE's own; exact: OpenCE's slow air control, no redo (#50) */
         int pushed = 0;
         for (int i = 0; i < step.hit_count; i++) {
             const float *n = step.hits[i].plane.n;
@@ -651,6 +661,8 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
     out->fall_speed = out->grounded ? 0.0f : -b->st.velocity[2] / vdt;
     if (out->landed) out->impact = step.landing_velocity / vdt;
     out->blocked = blocked_by_wall(&step, k);
+    out->velocity[0] = b->st.velocity[0] / dt;   /* bipeds.c :3033: the clipped velocity, wu/s */
+    out->velocity[1] = b->st.velocity[1] / dt;
     frame.moves++; frame.player_steps++; amove_total_moves++;
     return 0;
 }
