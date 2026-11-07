@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import build_menu_banners as bmb  # noqa: E402
 import build_credits_art as bca  # noqa: E402
 
-SH4ZAM = ROOT / "third_party" / "sh4zam" / "include"
+SH4ZAM = Path(os.environ.get("SH4ZAM", str(ROOT / "third_party" / "sh4zam"))) / "include"
 
 
 def read(path):

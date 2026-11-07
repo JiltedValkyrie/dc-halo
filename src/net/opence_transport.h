@@ -1,0 +1,108 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Native OpenCE v41 socket owner, linked only by explicit MP_OPENCE=1.
+ * OpenCE 899219cc: networking/network_client_manager.c (search/join),
+ * network_server_message_handler.c (advertisement and UDP return address),
+ * network_connection.c (nonblocking reliable/datagram connection).
+ * Uses an already-up link; never initializes/dials/stops the shared network.
+ */
+#ifndef DCE_OPENCE_TRANSPORT_H
+#define DCE_OPENCE_TRANSPORT_H
+#include "opence_session.h"
+
+#define OPENCE_TRANSPORT_TX_BYTES 760u /* the client build message: 756 B */
+#define OPENCE_TRANSPORT_UDP_BYTES 1201u /* native 1200 B cap + truncation sentinel */
+#define OPENCE_TRANSPORT_STORAGE_MAX 1050u
+#define OPENCE_TRANSPORT_IO_BUDGET 16u
+#define OPENCE_TRANSPORT_BYTE_BUDGET 2048u /* receive bytes per poll */
+#define OPENCE_TRANSPORT_EVENT_BUDGET 4u
+#define OPENCE_TRANSPORT_TIME_BUDGET_MS 2u
+
+enum opence_transport_phase { OPENCE_TRANSPORT_IDLE, OPENCE_TRANSPORT_SEARCH,
+    OPENCE_TRANSPORT_CONNECT, OPENCE_TRANSPORT_STREAM, OPENCE_TRANSPORT_CLOSED,
+    OPENCE_TRANSPORT_FAILED };
+enum opence_transport_error { OPENCE_TRANSPORT_OK, OPENCE_TRANSPORT_ARGUMENT,
+    OPENCE_TRANSPORT_SOCKET, OPENCE_TRANSPORT_TIMEOUT, OPENCE_TRANSPORT_PROTOCOL,
+    OPENCE_TRANSPORT_SESSION, OPENCE_TRANSPORT_STALE, OPENCE_TRANSPORT_PEER_CLOSED, OPENCE_TRANSPORT_IN_GAME };
+enum opence_transport_medium { OPENCE_TRANSPORT_TCP, OPENCE_TRANSPORT_UDP };
+
+/* Explicit POSIX test seam, also used by the real KOS/POSIX backend below.
+ * open_udp binds local_port (zero allowed), then connects to exactly ip:port;
+ * it returns the actual bound port. open_tcp starts a NONBLOCKING connect.
+ * ready: 1 connected, 0 pending, -1 failed. send/recv: -2 would-block/interrupted,
+ * -1 failure, >=0 byte count. recv zero means EOF for TCP, empty packet for UDP.
+ * Backend operations must not wait. IP is host-order IPv4; no DNS/broadcast.
+ * Caller keeps ops and context alive until close. No callback re-entry.
+ */
+typedef struct {
+    uint32_t (*now_ms)(void *context);
+    int (*open_udp)(void *context, uint32_t ip, uint16_t port,
+                    uint16_t local_port, uint16_t *bound_port);
+    int (*open_tcp)(void *context, uint32_t ip, uint16_t port);
+    int (*ready)(void *context, int fd);
+    int (*send)(void *context, int fd, const void *data, size_t size);
+    int (*recv)(void *context, int fd, void *data, size_t size);
+    void (*close)(void *context, int fd);
+} opence_transport_io_t;
+
+typedef struct {
+    opence_session_t *session;
+    const opence_transport_io_t *io;
+    void *io_context;
+    uint8_t *udp_workspace;
+    size_t udp_capacity;
+    uint8_t tx[OPENCE_TRANSPORT_TX_BYTES], nonce[8];
+    uint32_t server_ip, started, next_search, tx_started, last_receive, frame_started, tx_revision;
+    uint32_t received_bytes, sent_bytes, ignored_datagrams;
+    uint32_t connection_generation; /* caller-owned monotonic admission identity */
+    uint16_t server_port, local_port, tx_size, tx_used;
+    int tcp_fd, udp_fd;
+    uint8_t phase, error, searches, tx_session, polling, session_error, slow_line;
+} opence_transport_t;
+
+typedef void (*opence_transport_callback_t)(void *context, unsigned medium,
+                                           const opence_session_event_t *event);
+/* All event bytes are borrowed until callback return. Callback must not poll,
+ * reset, free state, or close it. It may queue a session request. No tick filter
+ * lives here: equal host ticks and full salted IDs remain visible to consumers.
+ * Initialize fresh storage or a previously closed instance, never a live one.
+ * External session and optional UDP workspace must outlive the transport.
+ * Nonce is caller-generated per attempt; not a host-authentication credential.
+ */
+int opence_transport_init(opence_transport_t *t, opence_session_t *session,
+                          const opence_transport_io_t *io, void *io_context,
+                          const char *machine, const char *player,
+                          void *udp_workspace, size_t udp_capacity);
+int opence_transport_start(opence_transport_t *t, uint32_t ip, uint16_t port,
+                           uint16_t local_udp_port, const uint8_t nonce[8],
+                           uint32_t connection_generation);
+/* Caller advances nonzero connection_generation for EACH new admission and
+ * retains its counter outside resettable session/transport storage. Revision
+ * alone cannot distinguish a stale load ticket from a different connection.
+ */
+/* Cooperative budget excludes callback/backend execution time. Caller invokes
+ * during lobby, loading and match; no timer thread or blocking wait is owned.
+ * Policy: discovery3 s/3 sends, admission10 s, partial frame/write3 s, idle30 s.
+ * These deliberately bounded spike deadlines are not native gameplay timers.
+ */
+int opence_transport_poll(opence_transport_t *t, opence_transport_callback_t callback,
+                          void *callback_context);
+int opence_transport_request(opence_transport_t *t, unsigned request);
+/* These accept already-encoded native type-2 frames (header type bits 0b10,
+ * shifted into low nibble 8 with flags0) only after real LOADED. Caller first
+ * validates direction/transport/kind using the distributed codec; this layer
+ * checks outer framing only and does not accept/apply gameplay semantics.
+ * Reliable bytes are retained across partial writes; UDP is one bounded attempt
+ * (1 sent, 0 backpressure, -1 failure). Neither API invents ready/input/ticks.
+ */
+int opence_transport_reliable(opence_transport_t *t, const void *frame, size_t size);
+int opence_transport_datagram(opence_transport_t *t, const void *frame, size_t size);
+void opence_transport_close(opence_transport_t *t);
+const opence_transport_io_t *opence_transport_socket_io(void);
+
+/* Adapter storage is bounded; kernel socket queues are NOT included here.
+ * Current KOS TCP connect peak: 2*65535 B, then 4096+2048 B after connection.
+ * KOS UDP queue is currently uncapped. Neither figure is a SH4 heap acceptance.
+ */
+_Static_assert(sizeof(opence_transport_t) <= OPENCE_TRANSPORT_STORAGE_MAX,
+               "OpenCE transport exceeds reserved control budget");
+#endif

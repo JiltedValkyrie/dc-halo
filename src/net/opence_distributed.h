@@ -1,0 +1,283 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Native OpenCE 899219cc distributed wire subset; NOT linked into the game.
+ * No sockets, allocation, object table, clocks, readiness or gameplay authority.
+ * Header/entry layouts cite the pinned upstream source in the implementation.
+ */
+#ifndef DCE_OPENCE_DISTRIBUTED_H
+#define DCE_OPENCE_DISTRIBUTED_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define OPENCE_DIST_TCP_MAX 4095u
+#define OPENCE_DIST_UDP_MAX 1200u
+#define OPENCE_DIST_OBJECT_BYTES 132u
+#define OPENCE_DIST_UNIT_MAX 63u
+#define OPENCE_DIST_INPUT_BYTES 52u
+#define OPENCE_DIST_HIT_BYTES 108u
+
+enum opence_dist_result {
+    OPENCE_DIST_INVALID = -1, OPENCE_DIST_ROUTE = -2,
+    OPENCE_DIST_UNSUPPORTED = -3, OPENCE_DIST_END = 0, OPENCE_DIST_OK = 1
+};
+enum opence_dist_transport { OPENCE_DIST_TCP, OPENCE_DIST_UDP };
+enum opence_dist_direction { OPENCE_DIST_FROM_HOST, OPENCE_DIST_FROM_CLIENT };
+enum opence_dist_kind {
+    OPENCE_DIST_PREDICTION = 1, OPENCE_DIST_UNITS = 2,
+    OPENCE_DIST_STATISTICS = 3, OPENCE_DIST_INVENTORIES = 4,
+    OPENCE_DIST_OBJECTS = 5, OPENCE_DIST_OBJECT_STATES = 6,
+    OPENCE_DIST_RULES = 7, OPENCE_DIST_SYNCHRONIZED = 8,
+    OPENCE_DIST_READY = 9, OPENCE_DIST_DAMAGE = 10, OPENCE_DIST_HITS = 11,
+    OPENCE_DIST_FIRE_ORIGINS = 12, OPENCE_DIST_PICKUPS = 13,
+    OPENCE_DIST_INPUTS = 14, OPENCE_DIST_ACTIONS = 15,
+    OPENCE_DIST_BATCH = 16, OPENCE_DIST_NOTICE = 17, OPENCE_DIST_PINGS = 19,
+    OPENCE_DIST_AIM_ASSIST = 90, OPENCE_DIST_SHIELD_EFFECTS = 91,
+    OPENCE_DIST_CLIENT_BUILD = 92
+};
+enum opence_unit_flag {
+    OPENCE_UNIT_ALIVE = 1, OPENCE_UNIT_PLACED = 2,
+    OPENCE_UNIT_FRIENDLY_FIRE = 4, OPENCE_UNIT_VEHICLE_KILL = 8,
+    OPENCE_UNIT_DEPLETED = 16, OPENCE_UNIT_CHARGING = 32,
+    OPENCE_UNIT_OVERCHARGING = 64, OPENCE_UNIT_PREDICTED = 128
+};
+enum opence_unit_part {
+    OPENCE_UNIT_RIDING = 1, OPENCE_UNIT_UP = 2, OPENCE_UNIT_DAMAGE = 4,
+    OPENCE_UNIT_POWERUPS = 8, OPENCE_UNIT_CAMOUFLAGE = 16,
+    OPENCE_UNIT_KILLER = 32
+};
+
+typedef struct {
+    const uint8_t *entries;
+    size_t size;
+    int32_t tick;
+    uint8_t kind, count;
+} opence_dist_view_t;
+
+typedef struct {
+    const uint8_t *frame;
+    size_t size, cursor;
+    int32_t tick; /* Outer tick; each batch entry retains its own tick too. */
+    uint8_t batch, transport, direction, failed;
+} opence_dist_iter_t;
+
+typedef struct {
+    uint8_t change, flags, owner_player, shader_permutation;
+    int32_t object_id, definition_id; /* Full native IDs, including salt. */
+    int16_t owner_team, variant;
+    float position[3], forward[3], up[3], velocity[3], angular_velocity[3];
+    float colors[4][3];
+    uint8_t region_permutations[8];
+} opence_object_change_t;
+
+/* Quantized fields stay lossless. Position is float; normals /32767,
+ * velocity /1024 world units per tick, vitality/damage /16384,
+ * camouflage /255. Flags/parts preserve whether a value was transmitted.
+ * Defaults below are native codec defaults, NEVER inferred weapon timers.
+ * No dead unit ID exists on this wire. Caller resolves life through objects.
+ */
+typedef struct {
+    int32_t unit_id, vehicle_id;
+    float position[3];
+    int16_t velocity[3], forward[3], up[3], seat, predicted_tick;
+    uint16_t body, shield, damage[4];
+    int16_t powerup_ticks[2];
+    uint8_t player, flags, parts, killer, unit_flags, camouflage;
+} opence_unit_state_t;
+
+typedef struct {
+    uint8_t player, bsp, coop_no_friendly_fire;
+    int32_t client_tick, observed_host_tick;
+    uint32_t controls;
+    float yaw, pitch, throttle[2], trigger;
+    int16_t weapon, grenade, zoom;
+    uint16_t buttons[4]; /* newest first; real completed ticks only */
+} opence_player_input_t;
+
+typedef struct {
+    int32_t definition_id;
+    uint32_t flags;
+    uint8_t owner_player;
+    int16_t owner_team;
+    int32_t owner_object_id;
+    float origin[3], epicenter[3], direction[3];
+    float scale, multiplier, material_effect_scale;
+    int16_t material_type;
+} opence_damage_t;
+
+typedef struct {
+    int32_t target_id;
+    opence_damage_t damage;
+    float target_position[3], normal[3];
+    int16_t node, region, material;
+    uint8_t has_normal;
+    int32_t observed_host_tick;
+} opence_hit_report_t;
+
+/* Native has four slots and TWO magazines per slot. No reload, cooldown,
+ * charge, heat or overheat timers are sent. age /65535 is not a timer. */
+typedef struct {
+    int32_t unit_id, weapon_ids[4];
+    int16_t rounds_total[4][2], rounds_loaded[4][2];
+    uint16_t age[4];
+    int8_t grenades[2], current_weapon;
+} opence_inventory_t;
+
+typedef struct {
+    int16_t player, sort_key, games_played, games_won, kills_in_a_row;
+    int16_t multiple_kills, last_kill_time, kills[4], assists[4];
+    int16_t friendly_fire_kills, deaths, suicides;
+    int32_t shots_fired, shots_hit, seconds_online;
+    int16_t killed_teammate_since_death, custom_data_size;
+    uint8_t multiplayer[6]; /* Native game-type union; not a new kill event. */
+} opence_player_statistics_t;
+
+/* Host update is separate from sender tick. Angles retain low16 turn units:
+ * yaw unsigned /65536 turns, pitch signed /65536 turns. Throttle /127,
+ * trigger /255. Button histories inherit newer entry where parts omit them. */
+typedef struct {
+    int32_t host_update;
+    uint16_t buttons[4];
+    int16_t yaw, pitch;
+    int8_t weapon, grenade, zoom, throttle[2];
+    uint8_t player, parts, trigger;
+} opence_relayed_action_t;
+
+typedef struct {
+    int32_t object_id;
+    float position[3];
+    int16_t forward[3], up[3], velocity[3], angular_velocity[3];
+    int16_t predicted_tick;
+    uint8_t flags; /* bit4 says light state transmitted; bit5 says on */
+} opence_object_state_t;
+
+enum opence_damage_event_kind {
+    OPENCE_DAMAGE_PLAYER_EFFECT, OPENCE_DAMAGE_AFTERMATH,
+    OPENCE_DAMAGE_KILL, OPENCE_DAMAGE_STATIC
+};
+typedef struct {
+    uint8_t kind, player, kill_flags;
+    int32_t object_id;
+    opence_damage_t damage;
+    uint32_t being_damaged_flags;
+    float shield_damage, body_damage, body_multiplier, total_damage;
+    int16_t body_part, node, region, material;
+    int32_t killer_score;
+} opence_damage_event_t;
+
+enum opence_rules_context { OPENCE_RULES_UNKNOWN, OPENCE_RULES_STANDARD_SLAYER };
+typedef struct {
+    int32_t postgame_state, team_score, individual_score;
+    uint16_t speed; /* /16384; zero means no player, not speed zero */
+    uint8_t target; /* 255 NONE */
+} opence_slayer_player_t;
+typedef struct { uint16_t milliseconds; uint8_t player; } opence_player_ping_t;
+typedef struct { uint16_t block_mouse; } opence_aim_assist_policy_t;
+enum opence_shield_effect {
+    OPENCE_SHIELD_STOCK, OPENCE_SHIELD_GLOW, OPENCE_SHIELD_LIGHT_SHOW,
+    OPENCE_SHIELD_OVERSHIELD, OPENCE_SHIELD_GLOW_OVERSHIELD,
+    OPENCE_SHIELD_LIGHT_SHOW_OVERSHIELD, OPENCE_SHIELD_PLAYERS
+};
+typedef struct { uint16_t effects; } opence_shield_effects_policy_t;
+enum opence_pickup_kind {
+    OPENCE_PICKUP_WEAPON, OPENCE_PICKUP_AMMUNITION, OPENCE_PICKUP_GRENADE,
+    OPENCE_PICKUP_EQUIPMENT, OPENCE_PICKUP_POWERUP
+};
+typedef struct {
+    int32_t definition_id;
+    int16_t count;
+    uint8_t player, kind;
+} opence_pickup_t;
+typedef struct { char text[160]; } opence_host_notice_t;
+/* network_damage.c362-369: offset from the actual unit camera, scale4096.
+ * Host accepts only owned player and distance<=0.4wu. Native client sends
+ * changed offsets immediately, unchanged every8ticks, BEFORE hit reports. */
+typedef struct { uint8_t player; int16_t offset[3]; } opence_fire_origin_t;
+
+/* One COMPLETE TCP frame or UDP datagram, not an arbitrary TCP chunk.
+ * init validates all framing/routes/shapes, including every batch submessage,
+ * before returning OK. Only the explicitly enumerated subset is supported.
+ * Input bytes must stay immutable/alive until iteration ends. next is bounded
+ * by datagram/frame size; no recursive batch and no tick rejection here.
+ * Peer identity, admission, sender clock windows, per-kind ordering and all
+ * gameplay/content validation belong to the caller. A view is not acceptance.
+ */
+int opence_dist_init(opence_dist_iter_t *it, const void *frame, size_t size,
+                     enum opence_dist_transport transport,
+                     enum opence_dist_direction direction);
+int opence_dist_next(opence_dist_iter_t *it, opence_dist_view_t *view);
+
+/* Decode a selected fixed-size object entry. Output unchanged on failure. */
+int opence_dist_object(const opence_dist_view_t *view, size_t index,
+                       opence_object_change_t *out);
+/* Decode one unit at *offset; increment only on success. Initialize offset=0,
+ * call exactly view.count times, then require offset==view.size. Whole unit
+ * sequence shape is prevalidated by init, fields by this decoder. Output and
+ * offset unchanged on failure. kind1 predictions use the same native layout.
+ */
+int opence_dist_unit(const opence_dist_view_t *view, size_t *offset,
+                     opence_unit_state_t *out);
+
+/* Fixed-entry readers preserve wire values and leave output unchanged on
+ * failure. Actual native tag/model/magazine bounds remain caller validation.
+ * All four weapon slots, both magazines and all statistic fields retained. */
+int opence_dist_inventory(const opence_dist_view_t *view, size_t index,
+                          opence_inventory_t *out);
+int opence_dist_statistics(const opence_dist_view_t *view, size_t index,
+                           opence_player_statistics_t *out);
+int opence_dist_object_state(const opence_dist_view_t *view, size_t index,
+                             opence_object_state_t *out);
+int opence_dist_damage(const opence_dist_view_t *view, size_t index,
+                       opence_damage_event_t *out);
+int opence_dist_ping(const opence_dist_view_t *view, size_t index,
+                     opence_player_ping_t *out);
+/* Mandatory host choices, decoded only; renderer/input policy application
+ * remains explicit. Before receipt native uses block_mouse=1 and stock
+ * shields; codec does NOT synthesize those as host-received policy. */
+int opence_dist_aim_assist(const opence_dist_view_t *view, opence_aim_assist_policy_t *out);
+int opence_dist_shield_effects(const opence_dist_view_t *view, opence_shield_effects_policy_t *out);
+int opence_dist_pickup(const opence_dist_view_t *view, size_t index, opence_pickup_t *out);
+/* Native presentation text only; not instructions, commands or game state.
+ * Nonprintable/non-ASCII bytes become '?' like native. No logging/UI here. */
+int opence_dist_notice(const opence_dist_view_t *view, opence_host_notice_t *out);
+/* Start offset=0; first successful action consumes the message's four-byte
+ * host-update prefix too. Read count entries and require offset==view.size. */
+int opence_dist_action(const opence_dist_view_t *view, size_t *offset,
+                       opence_relayed_action_t *out);
+/* No128-slot copies. Caller explicitly establishes standard Slayer through
+ * validated session/content settings; kind7/size alone CANNOT prove game mode
+ * or exclude Infection/mods. UNKNOWN fails. Team and player indices separate.
+ * This selects one row without synthesizing postgame/respawn countdowns. */
+int opence_dist_slayer(const opence_dist_view_t *view, unsigned player_index,
+                       unsigned team_index, enum opence_rules_context context,
+                       opence_slayer_player_t *out);
+
+/* Entry encoders return exactly 52/108, or zero without writing on failure.
+ * Typed inputs must not overlap destination bytes.
+ * Hit input MUST come from an actual collision/damage event with verified tag
+ * and life mapping. Encoding checks numbers/shape; it cannot establish native
+ * ownership, hit geometry, weapon rate, history, tag group or host acceptance.
+ */
+size_t opence_dist_encode_input(void *dst, size_t cap,
+                                const opence_player_input_t *input);
+/* Native client on-foot prediction body. Actual living unit/pose only; no
+ * riding, host prediction echo or invented vitality. Optional parts derive
+ * from nondefault values exactly as distributed_unit_state_write1769-1844.
+ * Quantized axes/velocity are caller's actual state; no normalization here. */
+size_t opence_dist_encode_prediction(void *dst, size_t cap,
+                                     const opence_unit_state_t *unit);
+size_t opence_dist_encode_hit(void *dst, size_t cap,
+                              const opence_hit_report_t *hit);
+/* Exactly8bytes, pad zero, signed quantized offset. UDP client route only.
+ * Caller checks unquantized reach and packs real camera-to-shot offset. */
+size_t opence_dist_encode_fire_origin(void *dst, size_t cap,
+                                      const opence_fire_origin_t *origin);
+/* Wrap validated entry bytes in one native frame; count ready=1 requests
+ * native object retry without entries. Does not encode UDP batches. Supports
+ * payload==dst+8 via memmove. Do not alias iterator/typed structs with output.
+ */
+size_t opence_dist_frame(void *dst, size_t cap, uint8_t kind, uint8_t count,
+                         int32_t tick, const void *payload, size_t size,
+                         enum opence_dist_transport transport,
+                         enum opence_dist_direction direction);
+
+#endif

@@ -1117,6 +1117,23 @@ Not booted, not heard: the joins on the AICA, the stream margins of a 22050 Hz D
 
 ## Music streaming for the model viewer (2026-10-22, coded, host tested, not booted, not heard)
 
+**2026-11-04, F-MUSIC-STDIO (CODED; timing/ear check open):** `audio.c::music_fopen`
+sets `_IONBF` immediately after opening, before the probe seeks or reads. KOS
+`fs_iso9660.c::iso_stat` reports a 512-byte stdio block; its `iso_read` direct
+multi-sector path needs a sector boundary, at least 2048 bytes and a 32-byte
+aligned destination. Installed newlib 4.6.0 `fread` uses the caller's buffer for
+an unbuffered stream. This preserves the existing 64 KiB aligned ring requests
+instead of dividing them through stdio's small buffer. No shared disc bounce
+buffer, new thread, resident state or VRAM/AICA allocation. DCM1, DCM2,
+`MUSIC_READAHEAD=0`, PCM bytes, rates, loop points and stream timing stay intact.
+Failed buffer configuration closes the file and reports the existing open
+failure. `test_music_stdio` checks setup before reads, cleanup, both formats,
+both read-ahead modes and aligned 64 KiB caller requests; existing music tests
+check loops, fades and accounting. These host tests do not measure CD commands
+or fix acceptance. OpenCE `port/linux/src/dsound_sdl.c` keeps music in real-rate
+DirectSound PCM packets and completes packets through `DirectSoundDoWork`;
+this Dreamcast I/O fix changes neither submitted sound nor playback policy.
+
 User request: the title music keeps looping through the DREAMCAST MAGIC loads ("Don't clear it while loading between models. Let it loop."), later a second song, "Under Cover of Night", at full fidelity. Findings and the census behind it: `<scratch>/gallery_music/FINDINGS.md` (scratch, not in the repo). Departure: OpenCE has no model viewer and no music change on request; the stream is a port construct (the title music was never an OpenCE sound).
 
 **What changed (`src/musicstream.[ch]` new, `src/audio.[ch]`, `src/credits_play.c`, `src/assets.c`, `src/loading.c`, `src/main.c`).**

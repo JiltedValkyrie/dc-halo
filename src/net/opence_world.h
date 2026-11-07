@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Native world ownership, OpenCE899219cc network_objects.c:2370-2520 and
+ * network_distributed.c:2608-2740. No allocation, I/O, sockets or simulation.
+ * Lives in the match-only navigation union. All object handles come from
+ * successful real game constructors, never receipt of a network create alone. */
+#ifndef DCE_OPENCE_WORLD_H
+#define DCE_OPENCE_WORLD_H
+#include "opence_content.h"
+#include "opence_player_state.h"
+
+#define OPENCE_WORLD_OBJECTS 128u
+#define OPENCE_WORLD_DEFINITIONS 64u
+enum opence_world_kind { OPENCE_WORLD_BIPED=1, OPENCE_WORLD_WEAPON,
+    OPENCE_WORLD_EQUIPMENT, OPENCE_WORLD_VEHICLE };
+enum opence_world_result { OPENCE_WORLD_OK=1, OPENCE_WORLD_IGNORED=0,
+    OPENCE_WORLD_INVALID=-1, OPENCE_WORLD_CAPACITY=-2,
+    OPENCE_WORLD_CONTENT=-3, OPENCE_WORLD_CONSTRUCT=-4,
+    OPENCE_WORLD_UNSUPPORTED=-5, OPENCE_WORLD_CLOCK=-6 };
+typedef struct {
+    int32_t native_id;
+    uint32_t dce_tag;
+    uint8_t kind, reserved[3];
+} opence_world_definition_t;
+typedef struct {
+    int32_t native_id, definition_id;
+    uint32_t generation, created_tick, changed_tick, state_tick;
+    uint16_t local_unit;
+    uint8_t kind, owner, flags, active, state_clock, reserved;
+} opence_world_object_t;
+typedef struct {
+    /* create returns1 ONLY after actual construction and full definition
+     * validation. local_unit is the real local actor/item/vehicle handle.
+     * It must undo any partial construction before returning another value. */
+    int (*create)(void *, const opence_world_definition_t *,
+                  const opence_object_change_t *, uint16_t *local_unit);
+    int (*change)(void *, const opence_world_object_t *, const opence_object_change_t *);
+    int (*destroy)(void *, const opence_world_object_t *);
+    int (*state)(void *, const opence_world_object_t *, const opence_object_state_t *);
+    int (*unit)(void *, unsigned slot, const opence_player_inbox_t *);
+    /* Optional complete gameplay route. NULL keeps explicit probe omissions.
+     * Called only after codec and sender-clock validation; no retained view. */
+    int (*record)(void *, const opence_dist_view_t *, int batched);
+    void (*stream_rebase)(void *);
+} opence_world_ops_t;
+typedef struct {
+    opence_load_ticket_t ticket;
+    opence_player_state_t players;
+    opence_world_object_t object[OPENCE_WORLD_OBJECTS];
+    opence_world_definition_t definition[OPENCE_WORLD_DEFINITIONS];
+    opence_world_ops_t ops;
+    void *user;
+    uint32_t next_generation, host_tick, object_tick, sender_tick;
+    uint32_t unapplied[3]; /* explicit probe-only omissions, kinds0..95 */
+    uint16_t definitions, objects;
+    uint8_t active, synchronized, host_clock, object_clock;
+    int8_t failure;
+    uint8_t retry_objects, sender_clock, reserved;
+} opence_world_t;
+
+/* Loader-only: stream the verified immutable OCCT once, keeping only object
+ * classes (Blood Gulch has34, not1806 rows). No FILE/callback retained.
+ * Ticket must already be validated against the current admitted session.
+ * Output is unusable on failure; no real objects exist until take(). */
+int opence_world_begin(opence_world_t *, const opence_load_ticket_t *,
+                       const opence_content_t *, opence_content_read_fn,
+                       void *read_user, const opence_world_ops_t *, void *user);
+/* After peer/admission validation, on the game thread, borrowed complete frame.
+ * No reentry. A failed callback closes this world and blocks synchronization.
+ * Unsupported gameplay records are explicit failures, never silently accepted.
+ * A missing unit object is retryable: returns0 and clears synchronization. */
+int opence_world_take(opence_world_t *, const void *, size_t,
+                      enum opence_dist_transport);
+/* Destroy actual objects before loader/model/session storage is released.
+ * Returns0 if a destructor failed; caller must still tear down the whole map. */
+int opence_world_close(opence_world_t *);
+/* Full ID and generation remain visible to input/hit adapters. */
+const opence_world_object_t *opence_world_find(const opence_world_t *, int32_t);
+int opence_world_resolve(void *, int32_t, opence_player_object_t *);
+
+_Static_assert(sizeof(opence_world_object_t)==32, "native object binding budget");
+_Static_assert(sizeof(opence_world_definition_t)==12, "native definition budget");
+_Static_assert(sizeof(opence_world_t)<=5632, "native world nav-union budget");
+#endif

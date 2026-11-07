@@ -603,6 +603,9 @@ typedef struct {
     uint8_t falling;              /* damage.c:836: falling damage on the player skips the friend vitality / shield rows */
     uint8_t raw;                  /* no collision materials (scripted and API damage) */
     uint8_t has_z;                /* point_z is the world height of the hit (a body hit); else the indirect damage material */
+#if DCE_MULTIPLAYER
+    uint8_t player_backstab;      /* host-verified human melee; uses existing padding, no resident state */
+#endif
     const wpn_projectile_def_t *proj;
     const wpn_damage_def_t *def;  /* a damage effect named directly (the player's melee jpt!): else `proj`'s damage for `slot` */
     float point_z;
@@ -614,11 +617,40 @@ typedef struct {
     const float *point;           /* the hit on the actor's capsule (a shot or a blow): the per-shot mesh test starts here (body_test); NULL: the bands */
     uint8_t scaled;               /* a script's effect on the player: its cyborg material modifiers (damage.c:917, :1222; only_hurts_shields :1824 is body_scale 0) */
     float shield_scale, body_scale;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+    uint8_t native_authorized, native_kill;
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 } dmg_t;
 static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, const gameplay_hit_t *hit, const gameplay_world_t *world);
 static void vehicle_death_blast(gameplay_t *g, int vehicle, const gameplay_vehicle_info_t *vi, const gameplay_world_t *world);   /* below, with area_damage */
 static int (*media_fn)(void *user, const float from[3], const float to[3], float *fraction, float normal[3]);   /* gameplay.h gameplay_set_media, NULL none */
 static const gameplay_vehicle_ops_t *vehicle_ops;   /* CE fidelity F (gameplay.h gameplay_set_vehicle_ops): the vehicles in the combat world, NULL none */
+
+#if DCE_MULTIPLAYER
+/* objects/damage.c object_damage_aftermath -> units/bipeds.c biped_accelerate:
+ * damage direction + 0.45 up, cyborg acceleration scale, half for a living
+ * biped. Local storage is wu/s, remote knock_actor is wu/tick. No allocation.
+ * The campaign keeps its existing damage/mover behavior. */
+static void human_damage_knock(float into[3], const float pos[3], const float source[3],
+        const dmg_t *d, const wpn_damage_def_t *def, int alive, float units) {
+    shz_vec3_t dir;
+    if (d->dir && valid_pos(d->dir)) dir = shz_vec3_init(d->dir[0], d->dir[1], d->dir[2]);
+    else {
+        dir = shz_vec3_sub(shz_vec3_init(pos[0], pos[1], pos[2]), shz_vec3_init(source[0], source[1], source[2]));
+        const float length2 = shz_vec3_dot(dir, dir);
+        dir = length2 > 1e-8f ? shz_vec3_scale(dir, shz_inv_sqrtf(length2)) : shz_vec3_init(0, 0, 0);
+    }
+    dir.z += 0.45f;
+    const float length2 = shz_vec3_dot(dir, dir);
+    if (length2 <= 1e-8f) return;
+    const float scale = def->instantaneous_acceleration * GP_PLAYER_ACCELERATION_SCALE * (alive ? 0.5f : 1.0f) * units;
+    dir = shz_vec3_scale(dir, shz_inv_sqrtf(length2) * scale);
+    into[0] += dir.x; into[1] += dir.y; into[2] += dir.z;
+}
+#endif
 
 static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay_hit_t *hit, const float source[3],
                          uint32_t rumble_source, const gameplay_world_t *world);
@@ -687,13 +719,21 @@ int gameplay_set_player_max(gameplay_t *g, float body, float shield) {
 }
 
 void gameplay_damage_player(gameplay_t *g, float damage, const gameplay_world_t *world) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    dmg_t d = { .scale = 1.0f, .amount = damage, .attacker = GP_TARGET_NONE, .falling = 1, .raw = 1 };
+#else /* POC-ONLY BASELINE */
     dmg_t d = { .amount = damage, .attacker = GP_TARGET_NONE, .falling = 1, .raw = 1 };
+#endif /* POC-ONLY END */
     cause_damage(g, -1, &d, NULL, NULL, GP_INVALID_ID, world);
 }
 
 /* object_cause_damage of a non-falling effect from a script: the pools keep the friend rows (damage.c:836 tests the falling category), no causer, so no friendly bit. */
 void gameplay_damage_player_scaled(gameplay_t *g, float damage, float shield_scale, float body_scale, const gameplay_world_t *world) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    dmg_t d = { .scale = 1.0f, .amount = damage, .attacker = GP_TARGET_NONE, .raw = 1, .scaled = 1, .shield_scale = shield_scale, .body_scale = body_scale };
+#else /* POC-ONLY BASELINE */
     dmg_t d = { .amount = damage, .attacker = GP_TARGET_NONE, .raw = 1, .scaled = 1, .shield_scale = shield_scale, .body_scale = body_scale };
+#endif /* POC-ONLY END */
     cause_damage(g, -1, &d, NULL, NULL, GP_INVALID_ID, world);
 }
 
@@ -925,6 +965,23 @@ static void detach_destroyed_needles(gameplay_t *g, int unit) {
 
 static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay_hit_t *hit, const float source[3],
                          uint32_t rumble_source, const gameplay_world_t *world) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+    extern int gameplay_native_damage(const gameplay_t *, const gameplay_native_damage_t *,
+                                     const gameplay_world_t *) __attribute__((weak));
+    if (mp_match && gameplay_native_damage && !d->native_authorized) {
+        const gameplay_native_damage_t report={
+            .definition=d->def?d->def:wpn_projectile_damage(d->proj,d->slot),
+            .hit=hit, .source=source, .point=hit?hit->point:d->point,
+            .direction=hit?hit->dir:d->dir, .owner=d->attacker, .target=body,
+            .scale=d->scale,
+            .area=d->area, .weapon=d->weapon, .bypass=d->bypass
+        };
+        if (gameplay_native_damage(g,&report,world)!=GP_HIT_NOT_NATIVE) return;
+    }
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     gameplay_player_t *pl = &g->player;
     gameplay_actor_t *a = NULL;
     if (body < 0) {
@@ -963,7 +1020,15 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     if (__builtin_expect(mp_match != NULL, 0)) total *= mp_match->damage_scale;   /* game_engine_get_damage_multiplier (game_engine.c:7694) */
     if (body < 0 && enemy_attack) total *= player_damage_scale;   /* FIREFIGHT's early waves: the player takes less (Halo: DCE DEPARTURE; 1 in the campaign) */
     if (!(total > 0.0f)) return;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (mp_match && mp_match->damage
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+        && !d->native_authorized
+#endif
+        ) mp_match->damage(mp_match->user, body, d->attacker, total);   /* native host statistics arrive separately */
+#else /* POC-ONLY BASELINE */
     if (mp_match && mp_match->damage) mp_match->damage(mp_match->user, body, d->attacker, total);   /* MULTIPLAYER kill credit (unit_record_damage); NULL outside a match */
+#endif /* POC-ONLY END */
     /* Phase 7: damage wakes a dormant actor this tick. Dreamcast stand-in: OpenCE wakes it through the stimulus of the player's shooting
      * (actors.c:3501-3507, actors_handle_unit_effect: a player prop heard shooting) and through the damage's own stimuli; the port has neither. */
     if (a) gameplay_actor_wake(a);
@@ -1048,6 +1113,15 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     /* ---- the body step (damage.c:1158) ---- */
     float body_loss = 0.0f, body_fraction = 0.0f;
     int killed_instantly = 0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+    killed_instantly=d->native_authorized && d->native_kill;
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+#if DCE_MULTIPLAYER
+    if (!a && mp_match && d->player_backstab) killed_instantly = 1;
+#endif
     /* damage.c :1765-1789 + units.c :12421 unit_unsuspecting: a jpt with the side effect `lethal to the unsuspecting` kills outright (shield and difficulty ignored) a biped that looks away from the
      * epicentre: dot(centre - epicentre, looking vector) > 0. Every weapon's melee jpt carries it (the pistol-butt backstab). Hypothesis: the `never unsuspecting` unit flag is not exported; a
      * Hunter is the one unit whose armour a blow from behind must not kill, so it is left out. */
@@ -1076,14 +1150,22 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         pl->hit_ownerless = source == NULL;
         pl->hit_serial++;
         if (def && def->instantaneous_acceleration > 0.0f && source && valid_pos(source)) {
-            /* damage.c :1040-1070: direction = normalize(damage direction + (0, 0, 0.45)); acceleration = the jpt's x the object's `acceleration scale` / 30 a tick. The cyborg's scale is 0.7
-             * (characters\cyborg\cyborg); the damage direction runs from the epicentre to the object. */
-            float dir[3] = { g->player_pos[0] - source[0], g->player_pos[1] - source[1], g->player_pos[2] - source[2] };
-            const float l2 = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
-            if (l2 > 1e-8f) { const float inv = shz_inv_sqrtf(l2); dir[0] *= inv; dir[1] *= inv; dir[2] *= inv; } else { dir[0] = dir[1] = 0.0f; dir[2] = 0.0f; }
-            dir[2] += 0.45f;
-            const float k = shz_inv_sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) * def->instantaneous_acceleration * GP_PLAYER_ACCELERATION_SCALE;
-            for (int i = 0; i < 3; i++) pl->knock[i] += dir[i] * k;
+#if DCE_MULTIPLAYER
+            if (mp_match) human_damage_knock(pl->knock, g->player_pos, source, d, def,
+                !killed_instantly && pl->health > body_fraction * 100.0f, 1.0f);
+            else {
+#endif
+                /* damage.c :1040-1070: direction = normalize(damage direction + (0, 0, 0.45)); acceleration = the jpt's x the object's `acceleration scale` / 30 a tick. The cyborg's scale is 0.7
+                 * (characters\cyborg\cyborg); the damage direction runs from the epicentre to the object. */
+                float dir[3] = { g->player_pos[0] - source[0], g->player_pos[1] - source[1], g->player_pos[2] - source[2] };
+                const float l2 = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
+                if (l2 > 1e-8f) { const float inv = shz_inv_sqrtf(l2); dir[0] *= inv; dir[1] *= inv; dir[2] *= inv; } else { dir[0] = dir[1] = 0.0f; dir[2] = 0.0f; }
+                dir[2] += 0.45f;
+                const float k = shz_inv_sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) * def->instantaneous_acceleration * GP_PLAYER_ACCELERATION_SCALE;
+                for (int i = 0; i < 3; i++) pl->knock[i] += dir[i] * k;
+#if DCE_MULTIPLAYER
+            }
+#endif
         }
         if (def) {
             if (pl->camo > 0.0f && def->camo_damage > 0.0f) { pl->camo -= def->camo_damage; if (pl->camo < 0.0f) pl->camo = 0.0f; }   /* units.c :7050 the active camouflage falls by the damage's `active camouflage damage` */
@@ -1110,6 +1192,10 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
             pl->shield_stun = (uint16_t)(seconds * 30.0f);
             pl->hurt_delay = (float)pl->shield_stun * GP_STEP;
         }
+#if DCE_MULTIPLAYER
+        if (killed_instantly) { pl->health = 0.0f; pl->shield = 0.0f; }
+        else
+#endif
         if (body_loss > 0.0f && max_body > 0.0f) pl->health -= body_loss * 100.0f / max_body;
         emit_player_hurt(g, world, rumble_source, d->scale > 0.0f ? d->scale : 1.0f);
         if (pl->health <= 0.0f) {
@@ -1120,16 +1206,44 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     }
 
     if (def && def->instantaneous_acceleration > 0.0f && source && valid_pos(source) && !(a->flags & GP_ACTOR_INVULNERABLE)) {   /* damage.c :1040-1110 biped_accelerate */
-        /* direction = normalize(centre - epicentre) + (0, 0, 0.45), normalised; acceleration = the jpt's x the biped's `acceleration scale` / 30 a tick. The scale is a tag field the port does not export per actor: 0.6 for the Elite (characters\elite\elite), 1.0 for the rest of a10's bipeds except the cyborg's 0.7. The vertical part is not applied (the mover has no impulse input): the push is along the ground. */
-        float dir[3] = { a->pos[0] - source[0], a->pos[1] - source[1], 0.0f };
-        const float l2 = dir[0] * dir[0] + dir[1] * dir[1];
-        if (l2 > 1e-8f) {
-            const float scale = a->kind == GP_ELITE ? 0.6f : 1.0f;
-            const float inv = shz_inv_sqrtf(l2), k = def->instantaneous_acceleration * scale * (1.0f / 30.0f);
-            g->knock_actor[body][0] += dir[0] * inv * k; g->knock_actor[body][1] += dir[1] * inv * k;
+#if DCE_MULTIPLAYER
+        if (mp_match && (a->ai_flags & GP_AI_REMOTE_HUMAN)) {
+            if (!(a->ai_flags & GP_AI_IMPERVIOUS)) {
+                float impulse[3] = {0};
+                human_damage_knock(impulse, a->pos, source, d, def,
+                    !killed_instantly && a->health > body_loss, 1.0f / 30.0f);
+                const float *pending = g->knock_actor[body];
+                const shz_vec3_t total = shz_vec3_add(shz_vec3_init(pending[0], pending[1], pending[2]),
+                    shz_vec3_init(impulse[0], impulse[1], impulse[2]));
+                memcpy(g->knock_actor[body], total.e, sizeof impulse);
+                emit(g, world, GP_EVENT_HUMAN_IMPULSE, a->id, a->pos, impulse);
+            }
+        } else {
+#endif
+            /* direction = normalize(centre - epicentre) + (0, 0, 0.45), normalised; acceleration = the jpt's x the biped's `acceleration scale` / 30 a tick. The scale is a tag field the port does not export per actor: 0.6 for the Elite (characters\elite\elite), 1.0 for the rest of a10's bipeds except the cyborg's 0.7. The vertical part is not applied (the mover has no impulse input): the push is along the ground. */
+            float dir[3] = { a->pos[0] - source[0], a->pos[1] - source[1], 0.0f };
+            const float l2 = dir[0] * dir[0] + dir[1] * dir[1];
+            if (l2 > 1e-8f) {
+                const float scale = a->kind == GP_ELITE ? 0.6f : 1.0f;
+                const float inv = shz_inv_sqrtf(l2), k = def->instantaneous_acceleration * scale * (1.0f / 30.0f);
+                g->knock_actor[body][0] += dir[0] * inv * k; g->knock_actor[body][1] += dir[1] * inv * k;
+            }
+#if DCE_MULTIPLAYER
         }
+#endif
     }
 #if DCE_MULTIPLAYER
+    if (mp_match && (a->ai_flags & GP_AI_REMOTE_HUMAN) && def && def->stun > 0.0f) {
+        const float hit_scale = d->scale > 0.0f ? d->scale : 1.0f;
+        const float reaction[3] = {def->stun * hit_scale, def->maximum_stun * hit_scale, def->stun_time};
+        emit(g, world, GP_EVENT_HUMAN_STUN, a->id, a->pos, reaction);
+    }
+    if (mp_match && (a->ai_flags & GP_AI_REMOTE_HUMAN)) {
+        const float reaction[3] = {d->scale > 0.0f ? d->scale : 1.0f,
+            source == NULL, killed_instantly || a->health <= body_loss};
+        g->mp_hurt_id = a->id;
+        emit(g, world, GP_EVENT_HUMAN_HURT, rumble_source, source ? source : a->pos, reaction);
+    }
     if (def && def->camo_damage > 0.0f && body >= 0 && body < GP_MAX_ACTORS) g->actor_camo_damage[body] += def->camo_damage;   /* units.c :7050: a cloaked body loses that much camo (the level applies it) */
 #endif
     a->hurt = 0.2f;
@@ -1252,7 +1366,11 @@ static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, cons
 /* A damage with no attacker and no collision material (scripts, the API, the tests): shield first, the rest to the body, the fractions of
  * the SCALED maximum. The weapons' shots do not come through here: they carry their owner, their damage effect and the hit height. */
 void gameplay_damage_actor_ex(gameplay_t *g, int slot, float damage, const gameplay_hit_t *hit, const gameplay_world_t *world) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    dmg_t d = { .scale = 1.0f, .amount = damage, .attacker = GP_TARGET_NONE, .raw = 1 };
+#else /* POC-ONLY BASELINE */
     dmg_t d = { .amount = damage, .attacker = GP_TARGET_NONE, .raw = 1 };
+#endif /* POC-ONLY END */
     cause_damage(g, slot, &d, hit, NULL, GP_INVALID_ID, world);
 }
 
@@ -1427,7 +1545,11 @@ int gameplay_hitscan_kind(gameplay_t *g, const float origin[3], const float dire
             float point[3] = { origin[0] + dir[0] * nearest, origin[1] + dir[1] * nearest, origin[2] + dir[2] * nearest };
             gameplay_hit_t ctx;
             fill_hit(&ctx, kind <= GP_HIT_SCRIPTED ? kind : GP_HIT_BULLET, dir, point, body_part(point[2], a->pos, gameplay_actor_pill_height(a)), -1);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            dmg_t shot = { .scale = 1.0f, .amount = damage, .attacker = -1, .attacker_faction = GP_PLAYER_FACTION, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
+#else /* POC-ONLY BASELINE */
             dmg_t shot = { .amount = damage, .attacker = -1, .attacker_faction = GP_PLAYER_FACTION, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
+#endif /* POC-ONLY END */
                            .has_z = 1, .point_z = point[2], .dir = dir, .point = point };
             cause_damage(g, hit, &shot, &ctx, g->player_pos, GP_INVALID_ID, world);
             if (a->state != GP_DEAD && hostile(g, GP_PLAYER_FACTION, a->faction)) {
@@ -2113,7 +2235,11 @@ static void flat_shot(gameplay_t *g, gameplay_actor_t *a, int slot, const float 
         if (d < nearest) { nearest = d; hit = i; }
     }
     float point[3] = { from[0] + dir[0] * nearest, from[1] + dir[1] * nearest, from[2] + dir[2] * nearest };
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    dmg_t d = { .scale = 1.0f, .amount = damage, .attacker = slot, .attacker_faction = a->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
+#else /* POC-ONLY BASELINE */
     dmg_t d = { .amount = damage, .attacker = slot, .attacker_faction = a->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
+#endif /* POC-ONLY END */
                 .has_z = 1, .point_z = point[2], .dir = dir, .point = point };
     if (hit == -1 && (hostile(g, a->faction, GP_PLAYER_FACTION) || friendly_damage_on(g))) {
         cause_damage(g, -1, &d, NULL, a->pos, a->variant_tag, world);
@@ -2346,6 +2472,9 @@ int gameplay_seat_clip_aim(const gameplay_seat_fire_t *s, const float from[3], f
 static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
     gameplay_seat_fire_t seat;
     int seated = 0;
+#if DCE_MULTIPLAYER
+    if (a->ai_flags & GP_AI_REMOTE_HUMAN) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* a guest's human fires by its INPUT alone (paired run 11-05: seated, it was firing as a bot) */
+#endif
     if (a->ai_flags & GP_AI_SEATED) {   /* the gunner fires its vehicle's weapon (CE fidelity G / V1, gunner_attack); 9c P2: a passenger its own, when its seat allows it */
         if (gunner_attack(g, a, slot, world)) return;
         if (!gunner_ops || !gunner_ops->passenger || !gunner_ops->passenger(world->user, slot, &seat)) { ai_fire_reset(&a->fire); a->vis = 0; return; }
@@ -2459,6 +2588,15 @@ static float frand(gameplay_t *g) { return (float)(random_next(g) >> 8) * (1.0f 
 
 /* objects/damage.c:1471: ((1 - s) * lower + random(lo, hi) * s), s the speed or distance scale. */
 static float damage_amount(gameplay_t *g, float lower, float lo, float hi, float scale) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+    extern int gameplay_native_client(const gameplay_t *) __attribute__((weak));
+    /* network_damage_deals precedes the host's random damage roll. A client
+     * reports definition+scale; do not consume its shot/projectile RNG here. */
+    if (mp_match && gameplay_native_client && gameplay_native_client(g)) return 1.0f;
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     return (1.0f - scale) * lower + (lo + (hi - lo) * frand(g)) * scale;
 }
 
@@ -2488,10 +2626,20 @@ static unsigned melee_body_material(const gameplay_actor_t *a, const float dir[3
 }
 
 /* units.c:9040-9125: the 5 x 5 fan. perpendicular3d (real_math.c:145) picks the axis with the smallest component, cross = facing x perpendicular. */
+#if DCE_MULTIPLAYER
+static gameplay_melee_t melee_owner(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
+                                    const gameplay_world_t *world, int owner, float player_yaw) {
+#else
 gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
                                 const gameplay_world_t *world) {
+#endif
     gameplay_melee_t out = { -1, -1, 0, 0xFFFFu };
     if (!g || !melee || !valid_pos(origin) || !valid_pos(aim) || !finite_float(scale)) return out;
+#if DCE_MULTIPLAYER
+    const unsigned faction = owner >= 0 ? g->actors[owner].faction : GP_PLAYER_FACTION;
+    const float *source = owner >= 0 ? g->actors[owner].pos : g->player_pos;
+    int best_player = 0;
+#endif
     float d2 = length2(aim);
     if (d2 < 1.0e-8f || !finite_float(d2)) return out;
     shz_vec3_t facing = shz_vec3_scale(shz_vec3_init(aim[0], aim[1], aim[2]), shz_inv_sqrtf(d2));
@@ -2518,16 +2666,43 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
             int hit = -1;
             for (int k = 0; k < GP_MAX_ACTORS; k++) {
                 const gameplay_actor_t *a = &g->actors[k];
+#if DCE_MULTIPLAYER
+                if (k == owner) continue;
+#endif
                 if (!a->occupied || a->state == GP_DEAD || g->actor_veiled[k]) continue;   /* the player's melee: a hidden enemy is not there (ENEMY HIDE) */
                 volume_t v = body_volume(a);
                 float t = body_hit(origin, dir, v.feet, v.height, v.radius, nearest, NULL);
                 if (t < nearest) { nearest = t; hit = k; }
             }
+#if DCE_MULTIPLAYER
+            if (owner >= 0 && !g->player.dead) {
+                const float t = body_hit(origin, dir, g->player_pos, player_eye_height(g) + GP_PLAYER_RADIUS,
+                                         GP_PLAYER_RADIUS, nearest, NULL);
+                if (t < nearest) { nearest = t; hit = GP_MAX_ACTORS; }
+            }
+#endif
             if (hit >= 0) {   /* a biped beats whatever was struck before it, and a nearer biped beats a farther one (:9099-9110) */
                 float t = nearest / len;
+#if DCE_MULTIPLAYER
+                if ((out.actor < 0 && !best_player) || t < best_t) {
+                    best_player = hit == GP_MAX_ACTORS;
+                    out.actor = best_player ? -1 : hit; best_t = t;
+#else
                 if (out.actor < 0 || t < best_t) {
                     out.actor = hit; best_t = t;
+#endif
                     for (int c = 0; c < 3; c++) { best_point[c] = origin[c] + dir[c] * nearest; best_dir[c] = dir[c]; }
+#if DCE_MULTIPLAYER
+                    if (best_player) {
+                        const wpn_body_t *bt = wpn_player_body();
+                        const float height = player_eye_height(g) + GP_PLAYER_RADIUS;
+                        int band = bt ? wpn_body_band_material(bt, gameplay_damage_side(dir, player_yaw),
+                            shz_divf(best_point[2] - g->player_pos[2], height)) : -1;
+                        if (band < 0 && bt && bt->indirect_material != 0xFFu) band = bt->indirect_material;
+                        const wpn_body_material_t *mat = band >= 0 ? wpn_body_material(bt, (unsigned)band) : NULL;
+                        out.material = mat ? mat->type : WPN_MAT_CYBORG;
+                    } else
+#endif
                     out.material = melee_body_material(&g->actors[hit], dir, best_point[2]);
                 }
                 object = 1; out.hit = 1;
@@ -2542,13 +2717,57 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
             }
         }
     }
+#if DCE_MULTIPLAYER
+    if (out.actor >= 0 || best_player) {
+        out.device = -1;
+        gameplay_actor_t *a = best_player ? NULL : &g->actors[out.actor];
+        const unsigned victim_faction = a ? a->faction : GP_PLAYER_FACTION;
+        if (hostile(g, faction, victim_faction) || friendly_damage_on(g)) {
+            const float *feet = a ? a->pos : g->player_pos;
+            const float height = a ? gameplay_actor_pill_height(a) : player_eye_height(g) + GP_PLAYER_RADIUS;
+            gameplay_hit_t ctx;
+            fill_hit(&ctx, GP_HIT_MELEE, best_dir, best_point, body_part(best_point[2], feet, height), owner);
+            dmg_t blow = { .amount = damage_amount(g, melee->damage_min, melee->damage_lo, melee->damage_hi, scale), .attacker = owner,
+                           .attacker_faction = (uint8_t)faction, .slot = WPN_DAMAGE_IMPACT, .def = tables_on() ? wpn_damage_at(melee->damage) : NULL,
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+                           .has_z = 1, .point_z = best_point[2], .dir = best_dir, .point = best_point, .scale = scale };
+#else /* POC-ONLY BASELINE */
+                           .has_z = 1, .point_z = best_point[2], .dir = best_dir, .point = best_point };
+#endif /* POC-ONLY END */
+            if (best_player && blow.def && blow.def->side_effect == WPN_SIDE_EFFECT_LETHAL_TO_THE_UNSUSPECTING) {
+                const shz_sincos_t look = shz_sincosf(player_yaw);
+                blow.player_backstab = shz_vec2_dot(shz_vec2_init(feet[0] - source[0], feet[1] - source[1]),
+                                                   shz_vec2_init(look.cos, look.sin)) > 0.0f;
+            }
+            cause_damage(g, out.actor, &blow, &ctx, source, GP_INVALID_ID, world);
+            if (a && a->state != GP_DEAD && hostile(g, faction, a->faction)) {
+                a->target = owner; a->last_seen = 2.0f;
+                memcpy(a->last_target, source, sizeof(a->last_target));
+            }
+        }
+    }
+    if (out.hit && melee->response_hi > 0.0f && owner >= 0) {
+        /* Same response as the existing local swing, applied to its actual owner. */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        dmg_t response = { .scale = 1.0f, .amount = damage_amount(g, melee->response_min, melee->response_lo, melee->response_hi, 1.0f),
+#else /* POC-ONLY BASELINE */
+        dmg_t response = { .amount = damage_amount(g, melee->response_min, melee->response_lo, melee->response_hi, 1.0f),
+#endif /* POC-ONLY END */
+                           .attacker = GP_TARGET_NONE, .falling = 1, .raw = 1 };
+        cause_damage(g, owner, &response, NULL, NULL, GP_INVALID_ID, world);
+    } else
+#else
     if (out.actor >= 0) {
         out.device = -1;
         gameplay_actor_t *a = &g->actors[out.actor];
         if (hostile(g, GP_PLAYER_FACTION, a->faction) || friendly_damage_on(g)) {   /* :9260 only a biped takes the blow */
             gameplay_hit_t ctx;
             fill_hit(&ctx, GP_HIT_MELEE, best_dir, best_point, body_part(best_point[2], a->pos, gameplay_actor_pill_height(a)), -1);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            dmg_t blow = { .scale = 1.0f, .amount = damage_amount(g, melee->damage_min, melee->damage_lo, melee->damage_hi, scale), .attacker = -1,
+#else /* POC-ONLY BASELINE */
             dmg_t blow = { .amount = damage_amount(g, melee->damage_min, melee->damage_lo, melee->damage_hi, scale), .attacker = -1,
+#endif /* POC-ONLY END */
                            .attacker_faction = GP_PLAYER_FACTION, .slot = WPN_DAMAGE_IMPACT, .def = tables_on() ? wpn_damage_at(melee->damage) : NULL,
                            .has_z = 1, .point_z = best_point[2], .dir = best_dir, .point = best_point };
             cause_damage(g, out.actor, &blow, &ctx, g->player_pos, GP_INVALID_ID, world);
@@ -2558,10 +2777,26 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
             }
         }
     }
+#endif
     if (out.hit && melee->response_hi > 0.0f)   /* :9279 the swing's response damage on the swinger */
         gameplay_damage_player(g, damage_amount(g, melee->response_min, melee->response_lo, melee->response_hi, 1.0f), world);
     return out;
 }
+#if DCE_MULTIPLAYER
+gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
+                                const gameplay_world_t *world) {
+    return melee_owner(g, origin, aim, melee, scale, world, -1, 0.0f);
+}
+
+gameplay_melee_t gameplay_mp_human_melee(gameplay_t *g, int owner, const float origin[3], const float aim[3],
+                                        const wpn_melee_t *melee, float scale, float player_yaw, const gameplay_world_t *world) {
+    const gameplay_melee_t miss = {-1, -1, 0, 0xFFFFu};
+    if (!g || !mp_match || owner < 0 || owner >= GP_MAX_ACTORS || !finite_float(player_yaw)) return miss;
+    const gameplay_actor_t *a = &g->actors[owner];
+    if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_REMOTE_HUMAN)) return miss;
+    return melee_owner(g, origin, aim, melee, scale, world, owner, player_yaw);
+}
+#endif
 
 /* ---- AI melee: the charge action's melee goal and the unit's melee swing (hunters, elites) ----
  * OpenCE (re-read 2026-10-20), source/ai and source/units:
@@ -2911,6 +3146,9 @@ static int grenade_consider(gameplay_t *g, gameplay_actor_t *a, int slot, const 
 
 /* damage.c :1040-1110 biped_accelerate: a blast or a blow pushes the actor; the velocity wears off by the run acceleration (matg 0.32 / 30 a tick a tick, bipeds.c :3820). */
 static void actor_knock(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
+#if DCE_MULTIPLAYER
+    if (mp_match && (a->ai_flags & GP_AI_REMOTE_HUMAN)) return; /* consumed once by mp_level_remote_move */
+#endif
     float *v = g->knock_actor[slot];
     const float speed2 = v[0] * v[0] + v[1] * v[1];
     if (speed2 < 1e-8f) { v[0] = v[1] = v[2] = 0.0f; return; }
@@ -3143,6 +3381,30 @@ void gameplay_impact_normal(uint32_t id, float normal[3]) {
     normal[0] = n.x; normal[1] = n.y; normal[2] = n.z;
 }
 
+#if DCE_MULTIPLAYER
+extern int gameplay_native_hitscan_hit(const gameplay_t *, const gameplay_native_hit_t *,
+                                        const gameplay_world_t *) __attribute__((weak));
+/* No retained pointer/state: the native adapter owns authority and live binding.
+ * Keep this observation outside cause_damage so a native hit cannot roll local
+ * harm, claim kill credit or wake an AI before the host's actual aftermath. */
+static int native_hitscan_hit(const gameplay_t *g, unsigned def, int owner,
+        const hit_t *hit, const float muzzle[3], const float dir[3], float distance,
+        float scale, const gameplay_world_t *world) {
+    if (!mp_match || !gameplay_native_hitscan_hit) return GP_HIT_NOT_NATIVE;
+    const gameplay_native_hit_t report = {
+        .muzzle = muzzle, .direction = dir, .point = hit->point, .normal = hit->normal,
+        .owner_actor_id = owner >= 0 && owner < GP_MAX_ACTORS ? g->actors[owner].id : GP_INVALID_ID,
+        .target_actor_id = hit->kind == HIT_BODY && hit->body >= 0 ? g->actors[hit->body].id : GP_INVALID_ID,
+        .projectile_index = def, .projectile_tag = pdef(def)->tag,
+        .owner = owner, .target = hit->body, .distance = distance, .scale = scale,
+        .node = -1, .region = -1, .material = -1, .surface_type = (uint16_t)hit_surface(hit),
+        .target_kind = hit->kind == HIT_VEHICLE ? GP_NATIVE_HIT_VEHICLE : GP_NATIVE_HIT_BODY,
+        .body_part = hit->kind == HIT_BODY ? hit->part : GP_PART_UNKNOWN
+    };
+    return gameplay_native_hitscan_hit(g, &report, world);
+}
+#endif
+
 int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], const float direction[3], int owner,
                          const gameplay_world_t *world, gameplay_shot_t *shot) {
     const wpn_projectile_def_t *d = pdef(def);
@@ -3182,11 +3444,21 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
             if (!friendly && d->impact_hi > 0.0f) {
                 float scale = 1.0f;
                 if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - fminf(fmaxf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f), 1.0f);
+#if DCE_MULTIPLAYER
+                if (native_hitscan_hit(g, def, owner, &hit, origin, dir, at, scale, world) == GP_HIT_NOT_NATIVE) {
+#endif
                 gameplay_hit_t ctx;
                 fill_hit(&ctx, GP_HIT_BULLET, dir, hit.point, GP_PART_UNKNOWN, owner);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+                dmg_t dm = { .scale = 1.0f, .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, scale), .attacker = owner,
+#else /* POC-ONLY BASELINE */
                 dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, scale), .attacker = owner,
+#endif /* POC-ONLY END */
                              .attacker_faction = (uint8_t)faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .proj = d, .point_z = hit.point[2], .dir = dir };
                 vehicle_cause_damage(g, hit.body, &dm, &ctx, world);
+#if DCE_MULTIPLAYER
+                }
+#endif
             }
             memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
             shot->hit_world = 1;   /* the impact effect at the hull */
@@ -3198,9 +3470,16 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
         if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - fminf(fmaxf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f), 1.0f);
         int friendly = !hostile(g, faction, body_faction(g, hit.body)) && !friendly_damage_on(g);
         if (!friendly && d->impact_hi > 0.0f) {
+#if DCE_MULTIPLAYER
+            if (native_hitscan_hit(g, def, owner, &hit, origin, dir, at, scale, world) == GP_HIT_NOT_NATIVE) {
+#endif
             gameplay_hit_t ctx;
             fill_hit(&ctx, GP_HIT_BULLET, dir, hit.point, hit.part, owner);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            dmg_t dm = { .scale = 1.0f, .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, scale), .attacker = owner,
+#else /* POC-ONLY BASELINE */
             dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, scale), .attacker = owner,
+#endif /* POC-ONLY END */
                          .attacker_faction = (uint8_t)faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .has_z = 1, .proj = d,
                          .point_z = hit.point[2], .dir = dir, .point = hit.point };
             cause_damage(g, hit.body, &dm, &ctx, owner_origin(g, owner, hit.point), GP_INVALID_ID, world);
@@ -3209,6 +3488,9 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
                 a->target = -1; a->last_seen = 2.0f;
                 memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
             }
+#if DCE_MULTIPLAYER
+            }
+#endif
         }
         if (!got) { first = hit.body; got = 1; }
         shot->bodies++;
@@ -3259,6 +3541,13 @@ int gameplay_fire_projectile(gameplay_t *g, unsigned def, const float origin[3],
     p->attached = GP_TARGET_NONE;
     p->faction = (uint8_t)(owner == -1 ? GP_PLAYER_FACTION : owner >= 0 ? g->actors[owner].faction : GP_NEUTRAL);
     p->serial = ++g->projectile_serial;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+    extern void gameplay_native_projectile_created(const gameplay_t *, const gameplay_projectile_t *) __attribute__((weak));
+    if (mp_match && gameplay_native_projectile_created) gameplay_native_projectile_created(g,p);
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     /* projectile_new :544-562: the detonation timer lasts the lower bound with "max time if attached", else a random time between the
      * bounds; the export holds 1 / ticks for each (0: no timer) */
     float lo_ticks = d->timer_delta_lo > 0.0f ? 1.0f / d->timer_delta_lo : 0.0f, hi_ticks = d->timer_delta_hi > 0.0f ? 1.0f / d->timer_delta_hi : 0.0f;
@@ -3576,7 +3865,11 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
             into[0] = pa->pos[0] - at[0]; into[1] = pa->pos[1] - at[1]; into[2] = pa->pos[2] + pa->height * 0.5f - at[2];
         }
         fill_hit(&ctx, GP_HIT_PROJECTILE, into, at, GP_PART_UNKNOWN, p->owner);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        dmg_t dm = { .scale = 1.0f, .amount = damage_amount(g, d->attached_min, d->attached_lo, d->attached_hi, 1.0f), .attacker = p->owner,
+#else /* POC-ONLY BASELINE */
         dmg_t dm = { .amount = damage_amount(g, d->attached_min, d->attached_lo, d->attached_hi, 1.0f), .attacker = p->owner,
+#endif /* POC-ONLY END */
                      .attacker_faction = p->faction, .slot = WPN_DAMAGE_ATTACHED, .weapon = 1, .proj = d };   /* projectiles.c:1455: from weapon */
         cause_damage(g, parent, &dm, &ctx, owner_origin(g, p->owner, at), GP_INVALID_ID, world);
     }
@@ -3601,7 +3894,11 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
             fill_hit(&ctx, GP_HIT_PROJECTILE, travel, hit->point, GP_PART_UNKNOWN, p->owner);
             dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, damage_scale), .attacker = p->owner,
                          .attacker_faction = p->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .proj = d, .point_z = hit->point[2], .dir = ctx.dir,
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+                         .scale = damage_scale };   /* projectiles.c:1536-1557 damage.scale; the stun block reads 0 as 1 */
+#else /* POC-ONLY BASELINE */
                          .scale = damage_scale > 0.0f ? damage_scale : 1.0e-6f };   /* projectiles.c:1536-1557 damage.scale; the stun block reads 0 as 1 */
+#endif /* POC-ONLY END */
             vehicle_cause_damage(g, hit->body, &dm, &ctx, world);
         }
     }
@@ -3615,7 +3912,11 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
             dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, damage_scale), .attacker = p->owner,
                          .attacker_faction = p->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .has_z = 1, .proj = d,
                          .point_z = hit->point[2], .dir = ctx.dir, .point = hit->point,
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+                         .scale = damage_scale };   /* projectiles.c:1556: from weapon; :1536-1557 damage.scale scales the stun increment and maximum (the amount is already scaled by damage_amount: no double scaling) */
+#else /* POC-ONLY BASELINE */
                          .scale = damage_scale > 0.0f ? damage_scale : 1.0e-6f };   /* projectiles.c:1556: from weapon; :1536-1557 damage.scale scales the stun increment and maximum (the amount is already scaled by damage_amount: no double scaling) */
+#endif /* POC-ONLY END */
             cause_damage(g, hit->body, &dm, &ctx, owner_origin(g, p->owner, p->pos), GP_INVALID_ID, world);
             if (hit->body >= 0 && g->actors[hit->body].state != GP_DEAD && p->owner == -1 && hostile(g, GP_PLAYER_FACTION, g->actors[hit->body].faction)) {
                 gameplay_actor_t *a = &g->actors[hit->body];
@@ -3839,6 +4140,13 @@ int gameplay_actor_attached_delayed(const gameplay_t *g, int slot) {
 #define GP_GRENADE_LOST_FALL 0.15f    /* wu per tick downward (4.5 wu/s: about a second of free fall) */
 #define GP_GRENADE_LOST_DEPTH 60.0f   /* no ground this far below: out of the world (no campaign room is that deep) */
 static int grenade_lost(gameplay_t *g, const gameplay_projectile_t *p, const gameplay_world_t *world) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+    extern int gameplay_native_client(const gameplay_t *) __attribute__((weak));
+    if (mp_match && gameplay_native_client && gameplay_native_client(g)) return 0;
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     if (p->owner != -1 || (p->flags & (GP_PF_ATTACHED | GP_PF_AT_REST)) || p->vel[2] > -GP_GRENADE_LOST_FALL || (g->tick + p->serial) % 15u)
         return 0;
     float below[3] = { p->pos[0], p->pos[1], p->pos[2] - GP_GRENADE_LOST_DEPTH };
@@ -3972,13 +4280,37 @@ __attribute__((noinline)) static void update_projectiles(gameplay_t *g, const ga
             if (p->active && ((late >> i & 1ull) != 0) == (pass == 0)) {
                 const int grenade = p->def == grenade_defs[0] || p->def == grenade_defs[1];   /* the perf overlay's Collision page: a grenade or a round, by definition */
                 CP_SET(grenade ? CW_GRENADE : CW_PROJ, (grenade ? CP_ENT_GRENADE0 : CP_ENT_PROJ0) + p->def);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+                extern void gameplay_native_projectile_scope(const gameplay_t *, const gameplay_projectile_t *) __attribute__((weak));
+                if (mp_match && gameplay_native_projectile_scope) gameplay_native_projectile_scope(g,p);
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
                 update_projectile(g, p, world, &budget, &detonations);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+                if (mp_match && gameplay_native_projectile_scope) gameplay_native_projectile_scope(g,NULL);
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
             }
         }
 }
 
 int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float direction[3]) { return gameplay_throw_grenade_power(g, eye, direction, 1.0f); }
 
+#if DCE_MULTIPLAYER
+static int throw_grenade_owner(gameplay_t *g, const float eye[3], const float direction[3], float power,
+                               int owner, uint8_t *frags, uint8_t *plasmas, uint8_t *selected) {
+    if (!valid_pos(eye) || !valid_pos(direction) || !finite_float(power)) return 0;
+    unsigned type = *selected < GP_GRENADE_TYPES ? *selected : 0;
+    uint8_t *count = type == 0 ? frags : plasmas;
+    if (!*count) {
+        type ^= 1u; count = type == 0 ? frags : plasmas;
+        if (!*count) return 0;
+    }
+#else
 int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float direction[3], float power) {
     if (g->player.dead || !valid_pos(eye) || !valid_pos(direction)) return 0;
     unsigned type = g->player.grenade_type < GP_GRENADE_TYPES ? g->player.grenade_type : 0;
@@ -3988,6 +4320,7 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
         count = type == 0 ? &g->player.grenades : &g->player.plasma_grenades;
         if (!*count) return 0;
     }
+#endif
     float origin[3] = { eye[0], eye[1], eye[2] };
     {   const float flat = direction[0] * direction[0] + direction[1] * direction[1];
         if (flat > 1e-8f) { const float inv = shz_inv_sqrtf(flat) * GP_GRENADE_RISE; origin[0] -= direction[1] * inv; origin[1] += direction[0] * inv; }   /* cross((0, 0, 1), forward) is (-fy, fx, 0) */
@@ -3996,7 +4329,11 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
     int slot = free_projectile_slot(g);
     if (slot < 0 || !d) return 0;
     /* a grenade carries no initial velocity of its own (the thrower gives it): spawn it, then set the throw speed */
+#if DCE_MULTIPLAYER
+    int made = gameplay_fire_projectile(g, grenade_defs[type], origin, direction, owner, GP_TARGET_NONE);
+#else
     int made = gameplay_fire_projectile(g, grenade_defs[type], origin, direction, -1, GP_TARGET_NONE);
+#endif
     if (made < 0) return 0;
     float d2 = length2(direction), inv = shz_inv_sqrtf(d2);
     gameplay_projectile_t *p = &g->projectiles[made];
@@ -4007,12 +4344,31 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
     }
     for (int k = 0; k < 3; k++) p->vel[k] = direction[k] * inv * speed;
     (*count)--;
+#if DCE_MULTIPLAYER
+    *selected = (uint8_t)type;
+    if (!*count && (type == 0 ? *plasmas : *frags)) *selected = (uint8_t)(type ^ 1u);
+#else
     g->player.grenade_type = (uint8_t)type;
     if (!*count && (type == 0 ? g->player.plasma_grenades : g->player.grenades)) g->player.grenade_type = (uint8_t)(type ^ 1u);   /* switch on empty */
+#endif
     return 1;
 }
 
 #if DCE_MULTIPLAYER
+int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float direction[3], float power) {
+    if (!g || g->player.dead) return 0;
+    return throw_grenade_owner(g, eye, direction, power, -1, &g->player.grenades, &g->player.plasma_grenades, &g->player.grenade_type);
+}
+
+int gameplay_mp_human_throw(gameplay_t *g, int owner, const float eye[3], const float direction[3], float power,
+                            uint8_t *frags, uint8_t *plasmas, uint8_t *selected) {
+    if (!g || !mp_match || owner < 0 || owner >= GP_MAX_ACTORS || !frags || !plasmas || !selected ||
+            *frags > GP_GRENADE_MAX || *plasmas > GP_GRENADE_MAX || *selected >= GP_GRENADE_TYPES) return 0;
+    const gameplay_actor_t *a = &g->actors[owner];
+    if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_REMOTE_HUMAN)) return 0;
+    return throw_grenade_owner(g, eye, direction, power, owner, frags, plasmas, selected);
+}
+
 /* MP bot slot's frag at the release (units.c:11837-11947 unit_throw_grenade_release, the aim read then): the unit's grenade velocity (the cyborg's 10 wu/s, GP_GRENADE_SPEED,
  * the human's throw) on the low arc to `to` (projectiles.c:1878 projectile_aim, as the actors' grenade_arc), else straight at it when the speed does not reach.
  * The owner is the bot's slot (its kills). 1 thrown. */
@@ -4189,6 +4545,18 @@ static void tick_dormancy(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
     if (++a->dormant_ticks >= GP_DORMANT_TICKS) { a->dormant = 1; a->state = GP_IDLE; }   /* no unit control while dormant */
 }
 
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+extern void gameplay_native_tick_boundary(const gameplay_t *, unsigned, unsigned,
+                                           uint32_t, uint32_t) __attribute__((weak));
+/* Observation only; no callback pointer, clock, heap or game state allocation. */
+static void native_tick_boundary(const gameplay_t *g, unsigned phase, unsigned kind) {
+    if (gameplay_native_tick_boundary) {
+        const uint32_t pre = phase == GP_NATIVE_TICK_BEFORE ? g->tick : g->tick - 1u;
+        gameplay_native_tick_boundary(g, phase, kind, pre, pre + 1u);
+    }
+}
+#endif
+
 void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gameplay_world_t *world) {
     if (!valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
     float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
@@ -4199,6 +4567,9 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
     g->accumulator += dt;
     unsigned steps = 0;
     while (g->accumulator + 0.000001f >= GP_STEP && steps++ < GP_MAX_STEPS) {
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+        native_tick_boundary(g, GP_NATIVE_TICK_BEFORE, GP_NATIVE_TICK_SIMULATION);
+#endif
         g->accumulator -= GP_STEP;
         if (g->accumulator < 0.0f) g->accumulator = 0.0f;
         g->tick++;
@@ -4244,9 +4615,163 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
         }
         CP_SET(CW_OTHER, CP_ENT_NONE);
         update_projectiles(g, world);
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+        native_tick_boundary(g, GP_NATIVE_TICK_AFTER, GP_NATIVE_TICK_SIMULATION);
+#endif
     }
     CP_POP();
 }
+
+#if DCE_MULTIPLAYER
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if defined(DCE_OPENCE) && DCE_OPENCE
+void gameplay_native_forget_body(gameplay_t *g,int body) {
+    if (!g || body < -1 || body>=GP_MAX_ACTORS) return;
+    /* network_objects.c:2155-2225 deletes the object and its attached
+     * children. This is not damage-driven object_destroy's detach lifecycle. */
+    for (unsigned i=0;i<GP_MAX_PROJECTILES;i++) {
+        gameplay_projectile_t *p=&g->projectiles[i];
+        if (!p->active) continue;
+        if ((p->flags&GP_PF_ATTACHED) && p->attached==body) {p->active=0;continue;}
+        if (p->owner==body) p->owner=GP_TARGET_NONE;
+        if (p->ignore==body) p->ignore=GP_TARGET_NONE;
+        if (p->target==body) p->target=GP_TARGET_NONE;
+    }
+}
+int gameplay_native_kill_fallback(gameplay_t *g,int body,const gameplay_world_t *world) {
+    if (!g || !world || body < -1 || body>=GP_MAX_ACTORS) return -1;
+    if (body==-1) {
+        if (g->player.dead) return 0;
+        g->player.health=g->player.shield=0;g->player.dead=1;
+        emit(g,world,GP_EVENT_PLAYER_DEAD,GP_INVALID_ID,g->player_pos,g->player_pos);
+    } else {
+        gameplay_actor_t *a=&g->actors[body];
+        if (!a->occupied || a->state==GP_DEAD) return 0;
+        a->health=a->shield=0;a->state=GP_DEAD;a->target=GP_TARGET_NONE;
+        record_death(a,NULL,1);
+        emit(g,world,GP_EVENT_ACTOR_DEAD,a->id,a->pos,a->pos);
+    }
+    return 1;
+}
+int gameplay_native_replay(gameplay_t *g,const gameplay_native_replay_t *r,const gameplay_world_t *world) {
+    if (!g || !r || !r->definition || !world || !valid_pos(r->origin) || !valid_pos(r->epicenter) ||
+        !valid_pos(r->hit.dir) || !finite_float(r->scale) || r->scale<0.0f ||
+        !finite_float(r->total) || !finite_float(r->body_damage) || !finite_float(r->shield_damage) ||
+        r->target < -1 || r->target>=GP_MAX_ACTORS || r->kind>GP_NATIVE_REPLAY_KILL) return -1;
+    gameplay_actor_t *a=r->target>=0?&g->actors[r->target]:NULL;
+    if (a && !a->occupied) return 0;
+    if (r->kind==GP_NATIVE_REPLAY_EFFECT) {
+        if (a) return 0;
+        g->player.damage_flash=0.5f;
+        memcpy(g->player.hit_source,r->origin,12);
+        g->player.hit_ownerless=r->owner==GP_TARGET_NONE;
+        g->player.hit_serial++;
+        emit_player_hurt(g,world,GP_INVALID_ID,r->scale);
+        return 1;
+    }
+    if (a?a->state==GP_DEAD:g->player.dead) return 0;
+    dmg_t damage={.amount=r->total>0.0f?r->total:1.0f,.attacker=r->owner,
+        .attacker_faction=(uint8_t)(r->owner==-1?GP_PLAYER_FACTION:
+            r->owner>=0 && r->owner<GP_MAX_ACTORS?g->actors[r->owner].faction:GP_NEUTRAL),
+        .def=r->definition,.dir=r->hit.dir,.point=r->origin,.point_z=r->origin[2],.has_z=1,
+        .scale=r->scale,.area=(r->damage_flags&1)!=0,.weapon=(r->damage_flags&8)!=0,
+        .bypass=(r->damage_flags&32)!=0,.native_authorized=1,.native_kill=1};
+    if (r->kind==GP_NATIVE_REPLAY_KILL) {
+        cause_damage(g,r->target,&damage,&r->hit,r->epicenter,GP_INVALID_ID,world);
+        return a?a->state==GP_DEAD:g->player.dead;
+    }
+    /* damage.c:2744 and network_damage.c:2710: strip depletion/instant-kill;
+     * health/shield and their damage accumulators arrive only in kind2. */
+    if (r->definition->instantaneous_acceleration>0.0f) {
+        float *into=a?g->knock_actor[r->target]:g->player.knock;
+        human_damage_knock(into,a?a->pos:g->player_pos,r->epicenter,&damage,
+            r->definition,1,a?1.0f/30.0f:1.0f);
+        if (a) emit(g,world,GP_EVENT_HUMAN_IMPULSE,a->id,a->pos,into);
+    }
+    if (!a) {
+        const float inc=r->definition->stun*r->scale;
+        const float maximum=shz_clampf(r->definition->maximum_stun*r->scale,0.0f,1.0f);
+        if (inc>0.0f) {
+            g->player.body_stun=shz_fminf(maximum,g->player.body_stun+inc);
+            unsigned lo=(unsigned)(stun_min_seconds*30.0f),hi=(unsigned)(stun_max_seconds*30.0f);
+            unsigned ticks=g->player.stun_ticks>lo?g->player.stun_ticks:lo;
+            ticks+=(unsigned)(r->definition->stun_time*30.0f);
+            g->player.stun_ticks=(uint16_t)(ticks>hi?hi:ticks);
+        }
+        if (g->player.camo_ticks) g->player.camo=shz_fmaxf(0.0f,g->player.camo-r->definition->camo_damage);
+    } else {
+        gameplay_hit_t hit=r->hit;
+        hit.flags&=(uint8_t)~GP_HITF_KILLED_INSTANTLY;
+        if (r->damage_flags&16u) hit.flags|=GP_HITF_SILENT;
+        if (r->aftermath_flags&128u) hit.flags|=GP_HITF_FORCE_HARD;
+        a->hurt=0.2f;
+        const float reaction[3]={r->definition->stun*r->scale,r->definition->maximum_stun*r->scale,r->definition->stun_time};
+        if (reaction[0]>0.0f) emit(g,world,GP_EVENT_HUMAN_STUN,a->id,a->pos,reaction);
+        if (r->body_damage>0.0f || r->shield_damage>0.0f) emit_hurt(g,a,r->body_damage,&hit,world);
+        classify_ping(g,a,&hit,(r->aftermath_flags&8u)!=0,world);
+    }
+    return 1;
+}
+int gameplay_update_native_tick(gameplay_t *g, uint32_t pre_tick, const gameplay_world_t *world) {
+    if (!g || !world || g->tick!=pre_tick) return 0;
+    if (g->player.dead || (g->player.stun_ticks && !--g->player.stun_ticks)) {
+        g->player.stun_ticks=0; g->player.body_stun=0.0f;
+    }
+    if (g->player.damage_flash>0.0f) g->player.damage_flash=fmaxf(0.0f,g->player.damage_flash-GP_STEP);
+    for (unsigned i=0;i<GP_MAX_ACTORS;i++) {
+        gameplay_actor_t *a=&g->actors[i];
+        if (!a->occupied) continue;
+        if (a->state==GP_DEAD) a->death_age+=GP_STEP;
+        if (a->flash>0.0f) a->flash=fmaxf(0.0f,a->flash-GP_STEP);
+        if (a->hurt>0.0f) a->hurt=fmaxf(0.0f,a->hurt-GP_STEP);
+    }
+    update_projectiles(g,world);
+    return 1;
+}
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+/* OpenCE damage.c:159-166 does not run client shield simulation; distributed
+ * clients advance presentation independently of received game/rules state.
+ * Keep this separate from gameplay_update so no combat callback slips through. */
+void gameplay_guest_own_body(gameplay_t *g, float dt, const float feet[3]) {
+    if (g->player.dead || !valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
+    const float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
+    memcpy(g->player_pos, feet, sizeof(g->player_pos));
+    if (dt > GP_STEP * GP_MAX_STEPS) dt = GP_STEP * GP_MAX_STEPS;
+    if (g->tick) track_player_velocity(g, previous, dt);
+}
+
+void gameplay_update_guest(gameplay_t *g, float dt) {
+    if (!finite_float(dt) || dt <= 0.0f) return;
+    if (dt > GP_STEP * GP_MAX_STEPS) { g->dropped_ticks++; dt = GP_STEP * GP_MAX_STEPS; }
+    g->accumulator += dt;
+    unsigned steps = 0;
+    while (g->accumulator + 0.000001f >= GP_STEP && steps++ < GP_MAX_STEPS) {
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+        native_tick_boundary(g, GP_NATIVE_TICK_BEFORE, GP_NATIVE_TICK_PRESENTATION);
+#endif
+        g->accumulator -= GP_STEP;
+        if (g->accumulator < 0.0f) g->accumulator = 0.0f;
+        g->tick++;
+        /* The host owns harm; the guest only ages an already accepted reaction. */
+        if (g->player.dead || (g->player.stun_ticks && !--g->player.stun_ticks)) {
+            g->player.stun_ticks = 0; g->player.body_stun = 0.0f;
+        }
+        if (g->player.damage_flash > 0.0f) g->player.damage_flash = fmaxf(0.0f, g->player.damage_flash - GP_STEP);
+        for (unsigned i = 0; i < GP_MAX_ACTORS; i++) {
+            gameplay_actor_t *a = &g->actors[i];
+            if (!a->occupied) continue;
+            if (a->state == GP_DEAD) a->death_age += GP_STEP;
+            if (a->flash > 0.0f) a->flash = fmaxf(0.0f, a->flash - GP_STEP);
+            if (a->hurt > 0.0f) a->hurt = fmaxf(0.0f, a->hurt - GP_STEP);
+        }
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+        native_tick_boundary(g, GP_NATIVE_TICK_AFTER, GP_NATIVE_TICK_PRESENTATION);
+#endif
+    }
+}
+#endif
 
 static int is_weapon_pickup(unsigned kind) { return kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_AMMO; }
 
@@ -4329,7 +4854,25 @@ int gameplay_nearest_weapon(const gameplay_t *g, const float pos[3], float reach
     return best;
 }
 
+#if DCE_MULTIPLAYER
+static int pickup_point_valid(const float pos[3]) {
+    if (!pos) return 0;
+    /* Inspect storage before float arguments/arithmetic under fast-math. */
+    for (unsigned k = 0; k < 3; ++k) {
+        uint32_t bits; memcpy(&bits, &pos[k], sizeof bits);
+        if ((bits & UINT32_C(0x7f800000)) == UINT32_C(0x7f800000)) return 0;
+    }
+    return 1;
+}
+static int pickup_outside(const float item[3], const float pos[3], const float (*peer)[3], unsigned peers, float radius2) {
+    if (distance2(item, pos) <= radius2) return 0;
+    for (unsigned k = 0; k < peers; k++) if (distance2(item, peer[k]) <= radius2) return 0;
+    return 1;
+}
+static void pickup_residency(gameplay_t *g, const float pos[3], const float (*peer)[3], unsigned peers, float range) {
+#else
 void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float range) {
+#endif
     if (!valid_pos(pos) || !finite_float(range) || range <= 0.0f) return;
     float radius2 = range * range;
     const float pack_range = g->pickup_pack_range > range ? g->pickup_pack_range : range, pack2 = pack_range * pack_range;   /* packs reach further (FIREFIGHT bots) */
@@ -4337,7 +4880,11 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         if (!g->pickups[i].occupied) continue;
         const int pack = g->pickups[i].kind == GP_PICKUP_HEALTH || g->pickups[i].kind == GP_PICKUP_SHIELD;
+#if DCE_MULTIPLAYER
+        if (pickup_outside(g->pickups[i].pos, pos, peer, peers, pack ? pack2 : radius2) ||
+#else
         if (distance2(g->pickups[i].pos, pos) > (pack ? pack2 : radius2) ||
+#endif
             (!g->pickups[i].model_tag && drops == GP_MAX_DROP_RESIDENT))
             g->pickups[i].occupied = 0;
         else if (!g->pickups[i].model_tag) drops++;
@@ -4346,13 +4893,30 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
      * lack a placement list, so those need their own small persisted position. */
     for (unsigned i = 0; i < g->pickup_save_count && drops < GP_MAX_DROP_RESIDENT; i++) {
         const gameplay_pickup_save_t *p = &g->pickup_save[i];
+#if DCE_MULTIPLAYER
+        if (p->model_tag || !p->remaining || pickup_outside(p->pos, pos, peer, peers, p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD ? pack2 : radius2)) continue;
+#else
         if (p->model_tag || !p->remaining || distance2(p->pos, pos) > (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD ? pack2 : radius2)) continue;
+#endif
         int present = 0;
         for (int k = 0; k < GP_MAX_PICKUPS; k++) present |= g->pickups[k].occupied && g->pickups[k].id == p->id;
         if (!present && spawn_pickup(g, p->id, p->model_tag, p->kind, is_weapon_pickup(p->kind) ? p->remaining - 1u : p->remaining,
                                      p->loaded, p->age_q, p->pos) >= 0) drops++;
     }
 }
+
+#if DCE_MULTIPLAYER
+void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float range) {
+    pickup_residency(g, pos, NULL, 0, range);
+}
+void gameplay_update_pickup_residency_pair(gameplay_t *g, const float pos[3], const float peer[3], float range) {
+    pickup_residency(g, pos, pickup_point_valid(peer) ? (const float (*)[3])peer : NULL, pickup_point_valid(peer) ? 1u : 0u, range);
+}
+/* Every host-simulated human keeps what lies near it resident. The caller passes checked points only. */
+void gameplay_update_pickup_residency_peers(gameplay_t *g, const float pos[3], const float (*peer)[3], unsigned peers, float range) {
+    pickup_residency(g, pos, peer, peers, range);
+}
+#endif
 
 unsigned gameplay_actor_take_pickup(gameplay_t *g, int actor, int pickup) {
     if (!g || actor < 0 || actor >= GP_MAX_ACTORS || pickup < 0 || pickup >= GP_MAX_PICKUPS) return 0;
@@ -4385,12 +4949,24 @@ int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
     return gameplay_collect_inventory(g, pos, &room, out, world);
 }
 
+#if DCE_MULTIPLAYER
+typedef struct { const float *eye; uint8_t *frags, *plasmas; } pickup_inventory_peer_t;
+static int collect_inventory(gameplay_t *g, const float pos[3], const gameplay_inventory_room_t *room,
+                                gameplay_collected_t *out, const gameplay_world_t *world, const pickup_inventory_peer_t *peer) {
+    if (!valid_pos(pos) || !out || !room || (!peer && g->player.dead)) return 0;
+#else
 int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay_inventory_room_t *room,
                                 gameplay_collected_t *out, const gameplay_world_t *world) {
     if (!valid_pos(pos) || !out || !room || g->player.dead) return 0;
+#endif
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         gameplay_pickup_t *p = &g->pickups[i];
         if (!p->occupied) continue;
+#if DCE_MULTIPLAYER
+        /* Inventory only. Human vitality/camo need their own authoritative
+         * state, not the AI pack helper or a temporary global-player swap. */
+        if (peer && (p->kind < GP_PICKUP_GRENADE || p->kind >= GP_PICKUP_SUPPLY)) continue;
+#endif
         if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD || p->kind == GP_PICKUP_CAMO) {
             /* players.c:4494 player_examine_nearby_objects: objects_in_sphere (objects.c:2234) hands over the powerup whose bounding
              * sphere touches the unit's, no sight test, and player_handle_powerup_equipment takes it at once (no button): cyborg 0.45
@@ -4403,6 +4979,9 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
         } else {
             if (distance2(pos, p->pos) > 0.55f * 0.55f) continue;
             float from[3] = { pos[0], pos[1], pos[2] + player_eye_height(g) };
+#if DCE_MULTIPLAYER
+            if (peer) memcpy(from, peer->eye, sizeof from);
+#endif
             float to[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.12f };
             if (trace(world, from, to, 0.0f) < 0.999f) continue;
         }
@@ -4451,6 +5030,9 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             if (take > room_left) take = room_left;
         } else if (p->kind >= GP_PICKUP_GRENADE) {   /* players.c:4229: one at a time below the matg maximum count */
             uint8_t *count = p->kind == GP_PICKUP_GRENADE ? &g->player.grenades : &g->player.plasma_grenades;
+#if DCE_MULTIPLAYER
+            if (peer) count = p->kind == GP_PICKUP_GRENADE ? peer->frags : peer->plasmas;
+#endif
             unsigned room_left = *count < GP_GRENADE_MAX ? GP_GRENADE_MAX - *count : 0;
             if (take > room_left) take = room_left;
             *count += (uint8_t)take;
@@ -4473,4 +5055,20 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
     }
     return 0;
 }
+
+#if DCE_MULTIPLAYER
+int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay_inventory_room_t *room,
+                                gameplay_collected_t *out, const gameplay_world_t *world) {
+    return collect_inventory(g, pos, room, out, world, NULL);
+}
+int gameplay_mp_human_collect_inventory(gameplay_t *g, int owner, const float eye[3], uint8_t *frags, uint8_t *plasmas,
+                                const gameplay_inventory_room_t *room, gameplay_collected_t *out, const gameplay_world_t *world) {
+    if (!g || !mp_match || owner < 0 || owner >= GP_MAX_ACTORS || !frags || !plasmas ||
+            *frags > GP_GRENADE_MAX || *plasmas > GP_GRENADE_MAX || !pickup_point_valid(eye)) return 0;
+    const gameplay_actor_t *a = &g->actors[owner];
+    if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_REMOTE_HUMAN) || !pickup_point_valid(a->pos)) return 0;
+    const pickup_inventory_peer_t peer = {eye, frags, plasmas};
+    return collect_inventory(g, a->pos, room, out, world, &peer);
+}
+#endif
 

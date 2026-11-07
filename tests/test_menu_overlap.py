@@ -25,6 +25,9 @@ class MenuOverlap(unittest.TestCase):
     def test_no_overlap_multiplayer(self):   # the MP ELF's menu (F15 S7): the MULTIPLAYER page and the live main row
         self.run_overlap(["-DDCE_MULTIPLAYER=1"])
 
+    def test_no_overlap_multiplayer_native(self):
+        self.run_overlap(["-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1"])
+
     def run_overlap(self, flags):
         cc = shutil.which(os.environ.get("CC", "gcc")) or (str(MSYS_GCC) if MSYS_GCC.exists() else None)   # gcc not on PATH but msys is installed: use it, never skip silently
         if not cc:

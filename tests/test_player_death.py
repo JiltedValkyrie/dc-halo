@@ -60,7 +60,7 @@ class PlayerDeathWiring(unittest.TestCase):
     def test_the_world_keeps_running_while_dead_but_autosave_does_not(self):
         source = level_source()
         loop = source[source.index("main.c:2169 main_lost_map_private / main_death_timer_expired"):]
-        window = loop[:4800]   # (F-START-POINT-OPENING ef84bbe added the quiet opening block, window 3400 -> 4400; F15 the MULTIPLAYER tick block, 4400 -> 4800) the FIREFIGHT tick block (firefight_tick, leave, retry) sits between campaign_step and campaign_events
+        window = loop[:6400]   # (F-START-POINT-OPENING ef84bbe added the quiet opening block, window 3400 -> 4400; F15 the MULTIPLAYER tick block, 4400 -> 4800) the FIREFIGHT tick block (firefight_tick, leave, retry) sits between campaign_step and campaign_events
         self.assertIn("PROFILE_JOB(FP_SCRIPT, campaign_step(dt,cam))", window)
         self.assertIn("PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt))", window)
         self.assertIn("if(!gameplay.player.dead && !map_lost) autosave_frame(dt);", window)

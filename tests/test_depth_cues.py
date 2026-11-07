@@ -3,6 +3,7 @@ fog table (src/atmofog.c), object shadows (src/shadow.c), object lighting from t
 VIDEO MORE rows, and map.bin version 3's sky fog."""
 import os
 import re
+from functools import lru_cache
 import shutil
 import struct
 import subprocess
@@ -28,15 +29,86 @@ def build_and_run(test, sources):
         return result.stdout
 
 
-def function(name):
-    m = re.search(r"\n(?:static )?[^\n;]*\b" + name + r"\([^;{]*\)\s*\{", LEVEL)
+@lru_cache(maxsize=2)
+def _c_code(text):
+    """Blank comments and literals without moving source offsets or newlines."""
+    tokens = r'//(?:\\\n|[^\n])*|/\*[\s\S]*?\*/|"(?:\\[\s\S]|[^"\\])*"|\'(?:\\[\s\S]|[^\'\\])*\''
+    return re.sub(tokens, lambda m: re.sub(r"[^\n]", " ", m.group()), text)
+
+
+def function(name, text=LEVEL):
+    """Extract a definition, balancing alternative preprocessor arms separately."""
+    clean = _c_code(text)
+    m = re.search(r"^(?:static )?[^\n;{}#]*\b" + re.escape(name) + r"\([^;{]*\)\s*\{", clean, re.M)
     assert m, name
-    depth, i = 0, LEVEL.index("{", m.end() - 1)
-    for j in range(i, len(LEVEL)):
-        depth += {"{": 1, "}": -1}.get(LEVEL[j], 0)
+    depth, branches = 0, []
+    # A directive (including continued macro lines) contributes no C braces.
+    tokens = re.compile(r"^[ \t]*#(?:[^\\\n]|\\[\s\S])*|[{}]", re.M)
+    for token in tokens.finditer(clean, m.end() - 1):
+        value = token.group()
+        if value.lstrip().startswith("#"):
+            directive = re.match(r"\s*#\s*(\w+)", value)
+            kind = directive[1] if directive else ""
+            if kind in ("if", "ifdef", "ifndef"):
+                branches.append((depth, []))
+            elif kind in ("else", "elif") and branches:
+                start, ends = branches[-1]
+                ends.append(depth)
+                depth = start
+            elif kind == "endif" and branches:
+                _, ends = branches.pop()
+                assert all(end == depth for end in ends), f"{name}: unequal conditional brace depths"
+            continue
+        depth += 1 if value == "{" else -1
         if depth == 0:
-            return LEVEL[m.start():j + 1]
+            return text[m.start():token.end()]
     raise AssertionError(name)
+
+
+class FunctionExtractionTests(unittest.TestCase):
+    def test_comments_literals_and_nested_blocks(self):
+        source = r'''
+/* void target(void) { fake(); } */
+void target(void);
+void target(void) {
+    const char *s = "escaped \" } /*";
+    char c = '}'; /* { */
+    // }
+    if (c) { call(s); }
+}
+void after(void) { wrong(); }
+'''
+        body = function("target", source)
+        self.assertIn("call(s)", body)
+        self.assertNotIn("fake()", body)
+        self.assertNotIn("after", body)
+
+    def test_conditional_arms_share_one_open_block(self):
+        source = '''
+void target(void) {
+#define UNUSED_BRACE { \\
+    {
+#if FIRST
+    if (first) {
+#elif SECOND
+    if (second) {
+#else
+    if (third) {
+#endif
+        work();
+    }
+}
+void after(void) { wrong(); }
+'''
+        body = function("target", source)
+        self.assertIn("if (first)", body)
+        self.assertIn("if (second)", body)
+        self.assertIn("if (third)", body)
+        self.assertNotIn("after", body)
+
+    def test_unclosed_definition_fails(self):
+        with self.assertRaises(AssertionError):
+            function("target", 'void target(void) { const char *s = "}";')
 
 
 class HostTests(unittest.TestCase):

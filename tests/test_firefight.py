@@ -178,11 +178,19 @@ class FirefightPins(unittest.TestCase):
                        "aim_line_segment(o, fwd_axis, unit, start, end);", "gameplay_player_aim_point(&gameplay, start, end, &combat_world, p);",
                        "fftp_converge(cam, fwd_axis, p, FF_TP_MIN_AHEAD, FF_TP_BEND_COS, out);",
                        "const int tp_aim = ff_tp_aim(fire_dir, tp_hit);", "if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));",
-                       "ff_tp_action_start(FF_TP_ACT_MELEE);", "ff_tp_action_start(FF_TP_ACT_THROW);", "gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE",
+                       "ff_tp_action_start(FF_TP_ACT_MELEE);", "ff_tp_action_start(FF_TP_ACT_THROW);", "player_throw_step((co.held>>ACT_GRENADE)&1)==GTHROW_EV_RELEASE",
                        'anim_find(&m->graph->set, "stand rifle throw-grenade")', 'snprintf(act, sizeof(act), "%.4s melee", d->label);',
                        '"turn-left"', '"turn-right"', "fftp_pose_in_t pose_in = {", "int clip = fftp_pose(&pose_in, &one_shot), looping = !one_shot;",   # the pose is firefight_tp.h's (tests/test_firefight_tp_pose.py)
                        "units.c:10319-10324", "bipeds.c:4373", "ff_tp_reset();"):
             self.assertIn(needle, level, needle)
+        # The online held-button rule must leave the offline throw clock unchanged.
+        throw_step = level[level.index("static int player_throw_step(int held) {"):]
+        throw_step = throw_step[:throw_step.index("\n}") + 2]
+        self.assertEqual(re.sub(r"\s+", "", throw_step),
+                         "staticintplayer_throw_step(intheld){"
+                         "if(mp_mode==2)returngthrow_step_online(&player_throw,gameplay.tick,held);"
+                         "returngthrow_step(&player_throw,gameplay.tick);}")
+        self.assertIn("#define player_throw_step(held) gthrow_step(&player_throw,gameplay.tick)", level)
         body = level[level.index("static void firefight_player_body(void) {"):]
         self.assertIn("if (!ff_tp_active()", body[:300])   # no frame of waiting for chase_view_on
         tp = level[level.index("static int ff_tp_aim(float out[3], float hit[3]) {"):]

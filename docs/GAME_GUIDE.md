@@ -412,48 +412,55 @@ MAIN MENU > MULTIPLAYER starts the multiplayer half: from disc 1 or 2 it asks fo
 
 | Row | What it does |
 |---|---|
-| FIND MATCH | internet matches: PC CROSSPLAY (OFF / ON, saved), JOIN, HOST (SET UP MATCH, no bots); JOIN and HOST's START show "This build has no online match service." |
-| LOCAL (LAN) | consoles on the same network: CROSSPLAY (NONE: Dreamcast consoles only, bots and every map; PC: no bots, only maps PC players have; XBOX, EXPERIMENTAL: no bots, the 13 Halo maps, HOST faint, "This build cannot host for Xbox consoles."; saved, its own), JOIN (JOIN BY ADDRESS: type the other console's address; with XBOX it searches your network for Xbox consoles for 30 seconds over the broadband adapter and shows the addresses that answered, then "This build cannot join Xbox matches.", or "No Xbox answered."), HOST (SET UP MATCH) |
-| HEAD-TO-HEAD (IP) | one other console by its address: ADDRESS, PORT, JOIN, HOST (SET UP MATCH) |
+| FIND MATCH | internet matches: JOIN (the match list: REFRESH, DIRECT CONNECT, the open matches; a listed match shows no address), HOST (SET UP MATCH, no bots; lists your match, needs the online setup on a VMU) |
+| LOCAL (LAN) | consoles on the same network: CROSSPLAY (NONE: Dreamcast consoles only, bots and every map; PC: no bots, only maps PC players have; saved, its own), JOIN (JOIN BY ADDRESS: type the other console's address), HOST (SET UP MATCH; the HOST page shows this console's address on your network) |
+| HEAD-TO-HEAD (IP) | one other console by its address: ADDRESS, PORT, JOIN, HOST (SET UP MATCH; the HOST page asks your router, then a public address service, for your public address) |
 | CUSTOMISE | opens your page: NAME (up to 8 characters, its own: your OUTPOST callsign is not changed; SPARTAN when empty), COLOUR (WHITE, BLACK, RED, BLUE, GRAY, YELLOW, GREEN, PINK, PURPLE, CYAN, COBALT, ORANGE, TEAL, SAGE, BROWN, TAN, MAROON, SALMON; team games use the team colour; default a random one of the first three), SEX (MALE, FEMALE: your voice and build; its own, change it any time; it starts as your OUTPOST profile's, which it never changes), DONE. The name and colour are saved |
 | GAME OPTIONS | DEFAULT or CUSTOM: opens the hub (below) |
 
 A faint row takes the cursor but A and LEFT / RIGHT do nothing on it. The multiplayer version is at the bottom right of every multiplayer page.
 
-**SET UP MATCH** (HOST on LOCAL (LAN) or HEAD-TO-HEAD (IP); B goes back to HOST):
+**SET UP MATCH** (HOST on FIND MATCH, LOCAL (LAN) or HEAD-TO-HEAD (IP); B goes back to HOST):
 
 | Row | Values | Default |
 |---|---|---|
 | GAME TYPE | SLAYER (every player for themselves), TEAM SLAYER (Red against Blue) | SLAYER |
 | MAP | BATTLE CREEK, SIDEWINDER, DAMNATION, RAT RACE, PRISONER, HANG 'EM HIGH, CHILL OUT, DERELICT, BOARDING ACTION, BLOOD GULCH, WIZARD, CHIRON TL34, LONGEST (Halo's own list order), then MIDSHIP, LOCKOUT, IVORY TOWER (from Halo 2: some weapons swapped for their closest match) | BLOOD GULCH |
-| CROSSPLAY | NONE, PC, XBOX (LOCAL (LAN) only: the same choice as on its page). PC or XBOX: no bots, only the 13 Halo maps; XBOX: START faint | NONE |
+| CROSSPLAY | NONE, PC (LOCAL (LAN) only: the same choice as on its page). PC: no bots, only the 13 Halo maps | NONE |
 | BOTS | 0 to 7 (up to 8 players); 0 and faint with crossplay (your count is kept) | 3 |
 | TEAM | RED, BLUE (TEAM SLAYER only; bots split across both teams) | RED |
 | SCORE | 10, 15, 25, 50 kills to win; a new GAME TYPE takes its standard: SLAYER 15, TEAM SLAYER 50 | 15 |
 | BOT SKILL | EASY (react in 0.8 s), NORMAL (0.5 s), HEROIC (0.33 s), LEGENDARY (0.23 s); faint with BOTS | NORMAL |
+| VEHICLES | ON, OFF; faint on a map without vehicles. Same choice as GAME OPTIONS, VEHICLE SET. With a dial-up console in the match: ON holds 2 players, OFF holds 4, bots count | the game type's own |
+| JOIN IN PROGRESS | ON (new players can join while the match runs), OFF; faint in a match with no network rules or with crossplay. A dropped player may come back within 120 s either way | ON |
 | GAME OPTIONS | DEFAULT or CUSTOM: the same hub as on MULTIPLAYER | DEFAULT |
 | START | opens the match on HOST and waits for a player | |
 
-With crossplay (PC or XBOX), MAP steps over MIDSHIP, LOCKOUT and IVORY TOWER (a PC does not have them); one already set shows faint, "Not available during crossplay.", and START does nothing until you pick another.
+With crossplay (PC), MAP steps over MIDSHIP, LOCKOUT and IVORY TOWER (a PC does not have them); one already set shows faint, "Not available during crossplay.", and START does nothing until you pick another.
 
-On HOST, START with nobody joined is a match against bots on this console ("Alone, it is you and the bots."; with crossplay, no bots: "Nobody has joined."): the connection closes first, then it asks for disc 3 if another disc is in the drive. With a player joined START is faint: the two-console match is not in this build.
+On HOST, START with nobody joined is a match against bots on this console ("Alone, it is you and the bots."; with crossplay, no bots: "Nobody has joined."): the connection closes first, then it asks for disc 3 if another disc is in the drive. With a player joined START is faint until both consoles have checked their game files, then it starts the two-console match.
+
+A network match plays SLAYER, TEAM SLAYER, CTF, ODDBALL, KING, CRAZY KING or RACE, with a listed score, on any match map, with the standard rules (GAME OPTIONS apply to bot matches only). Any other setup: START on LOCAL (LAN) or HEAD-TO-HEAD (IP) goes straight to a match against bots; on FIND MATCH it is faint and says why.
 
 **GAME OPTIONS** (kept until the console is switched off or the disc is changed; not saved): the hub lists the game type's rules (SLAYER), PLAYERS, ITEMS, INDICATORS, DREAMCAST and RESTORE DEFAULTS (A restores every page; each page has its own). A opens a page; LEFT / RIGHT change a row at once; B goes back to the row you left. A row shown faint with one value does nothing in a match and is skipped.
 PLAYERS: LIVES (INFINITE, 1, 3, 5), HEALTH (50 to 400 %), RESPAWN TIME (INSTANT, 5, 10, 15 S), RESPAWN GROWTH, ODD MAN OUT, SUICIDE PENALTY (SHIELDS and INVISIBLE PLAYERS are faint). SLAYER: DEATH BONUS, KILL PENALTY, KILLS TO WIN (the same as SCORE) and TEAM PLAY (the same as GAME TYPE). ITEMS and INDICATORS are all faint. DREAMCAST: OBJECT DETAIL, DRAW DISTANCE, OBJECT DISTANCE, DETAIL DISTANCE, OBJECT SHADOWS, PARTICLES, VEHICLE PARTICLES: the SETTINGS > VIDEO rows, one value in two places.
 
 **Network play (two consoles, a departure: Halo lists the games on the local network; here you type the host's address).** Needs a Broadband Adapter
-or the modem (dial-up, through a DreamPi). START on SET UP MATCH starts the connection at once (dial-up: about 30 seconds) and the HOST page shows this console's ADDRESS and port
-(5150); the other player types them on JOIN BY ADDRESS or HEAD-TO-HEAD (IP): ADDRESS and PORT are digits (A to edit, up/down the digit, left/right the next one, A or B when done), then
+or the modem (dial-up, through a DreamPi). START on SET UP MATCH starts the connection at once (dial-up: about 30 seconds). On HEAD-TO-HEAD (IP) the HOST page shows your public ADDRESS and the port (5150): it asks your router first, and if that fails sends one small request to a public address service (Cloudflare, then Google), which sees only your public address. On LOCAL (LAN) it shows this console's address on your network. A match listed on FIND MATCH shows no address. The other player types them on JOIN BY ADDRESS or HEAD-TO-HEAD (IP): ADDRESS and PORT are digits (A to edit, up/down the digit, left/right the next one, A or B when done), then
 A on JOIN. The address typed lasts until the console is switched off (it is not saved). Over the internet the host's router must pass port 5150 to the host console. Two players, no bots; the game type, map and score are the
 host's, and the JOIN page shows them once joined.
 
 The dot at the top right while connected: green, amber or red with 1 to 3 bars is how good the connection is (BBA: under 80 ms green, under 200 ms
 amber; dial-up: under 250 ms, under 450 ms), with the round trip in ms. It blinks while connecting or joining. CONNECTION LOST (red) when the line
 drops or the other console goes silent for 15 seconds: nothing retries by itself, HOST or JOIN again. Every failure shows a box with the reason (CANNOT JOIN, NO NETWORK, CANNOT HOST or CONNECTION LOST: a wrong address or port, no answer, a refused join, a different version, no adapter, no dial tone, the port in use); A or B closes it. On the HOST page a plate per player: callsign
-(your OUTPOST profile's, SPARTAN when there is none), colour (your team's in TEAM SLAYER), HOST, and the other player's ping.
+(your CUSTOMISE name, else your OUTPOST profile's, SPARTAN when there is none), colour (your team's in TEAM SLAYER), HOST, and the other player's ping.
 
 B on HOST or JOIN ends that game but keeps the connection (no second dial). B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER:
 STAY CONNECTED, or DISCONNECT (hangs up; the other player's game ends too). While connected on dial-up the phone line is busy.
+
+With CROSSPLAY on, FIND MATCH > JOIN lists public games, joinable first: left and right change page. Each row says why it cannot be joined. On a modem the title shows BROADBAND ONLY: the rows stay visible and none can be joined, the official one included. Crossplay needs a broadband adapter; modem players use DCE netcode (HOST and JOIN by address).
+
+Private native test images built with `MP_OPENCE=1` include CROSSPLAY on FIND MATCH, initially OFF. ON connects to the entered native OpenCE PC host for game-file verification, admission and roster display. Shared gameplay is still pending; the page says so and cannot start a match. HOST requires OFF, and ordinary DC mode remains available in the same image. Disconnect before changing modes. B cancels a native connection; returning to MAIN waits for cleanup. This is not retail Halo PC or MCC compatibility, and no native gameplay, WAN or DreamPi acceptance is claimed.
 
 In a match, a tap of START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes. Hold START (or Tab on a keyboard) to see the scores while you play: every player's place, name and score, in TEAM SLAYER red on the left and blue on the right.
 
@@ -495,11 +502,11 @@ Controls: [CONTROLS.md](CONTROLS.md#discography-controls).
 
 ## VMU screens (SETTINGS > CONSOLE > VMU SCREENS)
 
-Two VMUs: VMU 1 is the first VMU found (port A first), VMU 2 the next. Each shows one screen while you play; LEFT / RIGHT or A picks it, RESTORE DEFAULTS puts back LOADOUT and CORTANA. Saved with the settings.
+Two VMUs: VMU 1 is the first VMU found (port A first), VMU 2 the next. Each shows one screen while you play; LEFT / RIGHT or A picks it, RESTORE DEFAULTS puts back LEADERBOARD and CORTANA. Saved with the settings.
 
 | Screen | What it shows |
 |---|---|
-| LOADOUT (VMU 1 default) | Your guns, ammo and grenades: the gun in hand on a dark bar, the other gun under it, then your frag and plasma grenades (FG-3, PG-4; the type you throw on a dark cell). Ammo is all you carry for that gun (magazine and spare), with leading zeros (AR 459, SPNKR 08); a plasma gun shows its charge (PR 87%). In a vehicle seat without your gun, or while a cutscene camera runs, the gun lines are empty. Changes show within a quarter of a second. |
+| LOADOUT | Your guns, ammo and grenades: the gun in hand on a dark bar, the other gun under it, then your frag and plasma grenades (FG-3, PG-4; the type you throw on a dark cell). Ammo is all you carry for that gun (magazine and spare), with leading zeros (AR 459, SPNKR 08); a plasma gun shows its charge (PR 87%). In a vehicle seat without your gun, or while a cutscene camera runs, the gun lines are empty. Changes show within a quarter of a second. |
 | CORTANA (VMU 2 default) | Cortana keeps you company. |
 | FPS COUNTER | Frames a second, big digits. |
 
@@ -528,3 +535,13 @@ There are no dev builds. SETTINGS > DEBUG (tabs INFO, RENDER, COMPARE, TOOLS; DE
 | TOOLS: GODMODE | You take no damage. At once. Campaign only: never in OUTPOST or FIREFIGHT. |
 | TOOLS: FREEZE AI | Every character stands still and does not think or shoot. At once. |
 | UPFAILS | Lists every texture, picture, model, buffer or file that failed to load or upload: its name and size, the space left and the reason, on screen (pages turn every 3 seconds) and on the serial log. While it is on the names of the map's files stay loaded. |
+
+
+### Multiplayer VMU leaderboard
+
+SETTINGS > CONSOLE > VMU SCREENS offers LEADERBOARD. It rotates through
+players in match ranking order every three seconds, showing rank, callsign,
+kills, deaths and K/D. YOU marks your player. Zero deaths show a dash for
+the ratio; long names end with a dash. Outside a match it shows LOADOUT.
+LEADERBOARD and CORTANA are the defaults. Native OpenCE score
+display is pending its statistics integration.

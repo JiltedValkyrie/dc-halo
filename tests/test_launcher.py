@@ -110,7 +110,7 @@ class EmulatorChoiceTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="emu choice ")
         self.root = Path(self.tmp.name)
-        self.fly = self.root / "flycast" / "flycast.exe"
+        self.fly = self.root / "flycast" / ("flycast.exe" if os.name == "nt" else "flycast")
         self.demul = self.root / "demul" / "demul.exe"
         for exe in (self.fly, self.demul):
             exe.parent.mkdir()

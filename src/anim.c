@@ -4,7 +4,7 @@
 
 /* DCN2 (tools/assets/convert_anims.py):
  *   0 'DCN2', 4 node_count u16, 6 anim_count u16, 8 slots int16[28], 64 parents int16[node_count] (padded to 4),
- *   then anim_count x 48: name[32], frames u16, loop u16, next s16, type u16 (0 base, 1 overlay), data_offset u32, left_foot u8, right_foot u8, 2 spare.
+ *   then anim_count x 48: name[32], frames u16, loop u16, next s16, type u16 (0 base, 1 overlay), data_offset u32, left_foot u8, right_foot u8, 2 spare (MP throw: primary key+1; class idle: 0x8000 | (throw index+1); otherwise 0).
  *   animation data: node flags (1 byte per node, padded to 4: bit0 rotation animated, bit1 translation animated),
  *   defaults per node {int16 quat x4, f32 pos x3} (20 bytes), then per frame the animated nodes' {rotation 8 B, translation 12 B}. */
 typedef struct { char name[32]; uint16_t frames, loop; int16_t next; uint16_t type; uint32_t offset; uint8_t left_foot, right_foot; uint16_t spare; } entry_t;
@@ -212,6 +212,21 @@ int anim_find_in_seat(const anim_set_t *s, int idle, const char *seat) {
 int anim_frame_count(const anim_set_t *s, int anim) {
     return anim >= 0 && anim < s->anim_count ? entry(s, anim)->frames : 0;
 }
+
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+int anim_class_throw(const anim_set_t *s, int idle) {
+    if (!s || idle < 0 || idle >= s->anim_count) return -1;
+    const unsigned word = entry(s, idle)->spare;
+    const int clip = (int)(word & 0x7fffu) - 1;
+    return (word & 0x8000u) && clip >= 0 && clip < s->anim_count ? clip : -1;
+}
+
+int anim_primary_key_frame(const anim_set_t *s, int anim) {
+    if (!s || anim < 0 || anim >= s->anim_count) return -1;
+    const entry_t *e = entry(s, anim);
+    return e->spare && e->spare <= 256 && e->spare <= e->frames ? (int)e->spare - 1 : -1;
+}
+#endif
 
 int anim_loop_frame(const anim_set_t *s, int anim) {
     return anim >= 0 && anim < s->anim_count ? entry(s, anim)->loop : 0;

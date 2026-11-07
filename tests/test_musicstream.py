@@ -35,6 +35,10 @@ class RingTests(unittest.TestCase):
         out = build_run(["musicstream.c"], "tests/musicstream_test.c", [])
         self.assertEqual((out.returncode, out.stdout.strip()), (0, "ok"), out.stdout)
 
+    def test_loop_boundary_io_stays_multi_sector(self):
+        out = build_run([], "tests/music_loop_boundary_test.c", [])
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, "ok"), out.stdout + out.stderr)
+
     def test_kill_switch_reads_straight_from_the_file(self):
         out = build_run(["musicstream.c"], "tests/musicstream_test.c", ["-DMUSIC_READAHEAD=0"])
         self.assertEqual((out.returncode, out.stdout.strip()), (0, "ok"), out.stdout)
@@ -155,7 +159,8 @@ class SourceTests(unittest.TestCase):
         loading = (SRC / "loading.c").read_text(encoding="utf-8")
         self.assertIn("asset_set_read_tick(tick);", loading)
         assets = (SRC / "assets.c").read_text(encoding="utf-8")
-        self.assertIn("if (read_tick) read_tick();", assets)
+        self.assertIn("loading_service(read_tick);", assets)
+        self.assertIn("if (audio_tick) audio_tick();", (SRC / "loading_service.h").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

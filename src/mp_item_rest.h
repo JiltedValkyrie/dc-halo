@@ -23,7 +23,7 @@
 static inline void mp_item_rest(const float marker[12], const float contact[3], const float n[3], float r[9], float pos[3]) {
     const shz_vec3_t mf = shz_vec3_init(marker[0], marker[1], marker[2]), ml = shz_vec3_init(marker[3], marker[4], marker[5]), mu = shz_vec3_init(marker[6], marker[7], marker[8]);
     const shz_vec3_t nn = shz_vec3_init(n[0], n[1], n[2]);
-    const float scale = sqrtf(2.0f * (shz_vec3_dot(mu, nn) + 1.0f));
+    const float scale = shz_sqrtf(2.0f * (shz_vec3_dot(mu, nn) + 1.0f));
     shz_vec3_t nf;
     if (scale > 0.01f) {   /* items.c :532: q = (up x n / scale, scale / 2), applied to the forward */
         const shz_vec3_t qv = shz_vec3_scale(shz_vec3_cross(mu, nn), 1.0f / scale);

@@ -1,0 +1,191 @@
+KOS GD-ROM: hang fixes and DMA completion, carried from the RE4 Dreamcast port's two patches, applied at the MP link (F-MP-DMA-STUCK).
+diff --git a/kernel/arch/dreamcast/hardware/cdrom.c b/kernel/arch/dreamcast/hardware/cdrom.c
+index 116c500..c05fd8a 100644
+--- a/kernel/arch/dreamcast/hardware/cdrom.c
++++ b/kernel/arch/dreamcast/hardware/cdrom.c
+@@ -13,6 +13,8 @@
+ 
+ #include <dc/asic.h>
+ #include <dc/cdrom.h>
++#include <arch/timer.h>
++#include <arch/irq.h>
+ #include <dc/g1ata.h>
+ #include <dc/memory.h>
+ #include <dc/syscalls.h>
+@@ -65,6 +67,38 @@ static bool dma_in_progress = false;
+ static bool dma_blocking = false;
+ static bool dma_auto_unlock = false;
+ static semaphore_t dma_done = SEM_INITIALIZER(0);
++
++/* RE4DC KOS_DMA_DONE_FIX (lane discread 10-15, LinkOrder console stops; part of KOS_DISC_FIX since test 14).
++   cdrom_read_sectors_dma_irq() returned at once when the BIOS already reported the DMA read completed after the
++   start poll, taking a dma_done count only if one was there at that moment. On a console the GD-DMA end interrupt
++   (or the vblank check) signals dma_done afterwards: that count was left over, and the NEXT DMA wait (a sector
++   read or a blocking stream request) returned as soon as its command started, before any of its data had landed.
++   A failed DMA read on that branch also left dma_in_progress set (later stream requests refused). Flycast lands a
++   DMA inside the syscall and raises its interrupt there, so the count was always taken.
++   Fix: no DMA starts with a count left over (drained: re4dc_cdrom_stale_done), and a DMA read returns only with the
++   GD-DMA engine idle (SB_GDST, 1 s bound) and nothing left to signal (an open completion is closed here:
++   re4dc_cdrom_early_done). Both counters are shown on the crash screen. */
++unsigned re4dc_cdrom_stale_done, re4dc_cdrom_early_done;
++static void re4dc_dma_drain(void) {
++    int old = irq_disable();
++    if(!dma_in_progress)
++        while(sem_count(&dma_done) > 0 && sem_trywait(&dma_done) == 0)
++            ++re4dc_cdrom_stale_done;
++    irq_restore(old);
++}
++static void re4dc_dma_settle(void) {
++    uint64_t t0 = timer_us_gettime64();
++    while((*(volatile uint32_t *)0xa05f7418 & 1) && timer_us_gettime64() - t0 < 1000000)
++        thd_pass();
++    int old = irq_disable();
++    if(dma_in_progress) {
++        dma_in_progress = false;
++        dma_blocking = false;
++        ++re4dc_cdrom_early_done;
++    }
++    irq_restore(old);
++    re4dc_dma_drain();
++}
+ static asic_evt_handler_entry_t old_dma_irq = {NULL, NULL};
+ static int vblank_hnd = -1;
+ 
+@@ -173,16 +207,23 @@ int cdrom_exec_cmd(cd_cmd_code_t cmd, void *param) {
+ }
+ 
+ int cdrom_exec_cmd_timed(cd_cmd_code_t cmd, void *param, uint32_t timeout) {
++    int rv;
+ 
+-    sem_wait_scoped(&_g1_ata_sem);
++    /* RE4DC: an explicit lock instead of sem_wait_scoped. On a timeout the G1 ATA
++       semaphore is released before cdrom_abort_cmd(), which takes it again itself
++       (no DMA is in progress here): with the scoped lock the abort waited on the
++       semaphore this thread held, forever. */
++    sem_wait(&_g1_ata_sem);
+     cmd_hnd = cdrom_req_cmd(cmd, param);
+ 
+     if(cmd_hnd <= 0) {
++        sem_signal(&_g1_ata_sem);
+         return ERR_SYS;
+     }
+ 
+     /* Start the process of executing the command. */
+     if(cdrom_poll(&cmd_hnd, timeout, cdrom_check_cmd_done) == ERR_TIMEOUT) {
++        sem_signal(&_g1_ata_sem);
+         cdrom_abort_cmd(1000, true);
+         return ERR_TIMEOUT;
+     }
+@@ -192,19 +233,23 @@ int cdrom_exec_cmd_timed(cd_cmd_code_t cmd, void *param, uint32_t timeout) {
+     }
+ 
+     if(cmd_response == CD_CMD_COMPLETED || cmd_response == CD_CMD_STREAMING) {
+-        return ERR_OK;
++        rv = ERR_OK;
+     }
+     else if(cmd_response == CD_CMD_NOT_FOUND) {
+-        return ERR_NO_ACTIVE;
++        rv = ERR_NO_ACTIVE;
+     }
+     else if(cmd_status.err1 == 2) {
+-        return ERR_NO_DISC;
++        rv = ERR_NO_DISC;
+     }
+     else if(cmd_status.err1 == 6) {
+-        return ERR_DISC_CHG;
++        rv = ERR_DISC_CHG;
++    }
++    else {
++        rv = ERR_SYS;
+     }
+ 
+-    return ERR_SYS;
++    sem_signal(&_g1_ata_sem);
++    return rv;
+ }
+ 
+ int cdrom_abort_cmd(uint32_t timeout, bool abort_dma) {
+@@ -234,6 +279,10 @@ int cdrom_abort_cmd(uint32_t timeout, bool abort_dma) {
+         rv = ERR_TIMEOUT;
+         syscall_gdrom_reset();
+         syscall_gdrom_init();
++        /* RE4DC: let the drive settle before the next command. GDEMU clones were
++           left with an invalid TOC when CMD_INIT followed a reset too soon (KOS
++           PR #957). */
++        thd_sleep(100);
+     }
+ 
+     cmd_hnd = 0;
+@@ -330,11 +379,13 @@ int cdrom_reinit(void) {
+ 
+ /* Enhanced cdrom_reinit, takes the place of the old 'sector_size' function */
+ int cdrom_reinit_ex(cd_read_sec_part_t sector_part, int cdxa, int sector_size) {
+-    int r;
++    int r, tries = 0;
+ 
++    /* RE4DC: a drive (or disc emulator) that keeps reporting a disc change
++       looped here forever; give it 8 tries. */
+     do {
+         r = cdrom_exec_cmd_timed(CD_CMD_INIT, NULL, 10000);
+-    } while(r == ERR_DISC_CHG);
++    } while(r == ERR_DISC_CHG && ++tries < 8);
+ 
+     if(r == ERR_NO_DISC || r == ERR_SYS || r == ERR_TIMEOUT) {
+         return r;
+@@ -356,6 +407,7 @@ int cdrom_read_toc(cd_toc_t *toc_buffer, bool high_density) {
+ static int cdrom_read_sectors_dma_irq(cd_read_params_t *params) {
+ 
+     sem_wait_scoped(&_g1_ata_sem);
++    re4dc_dma_drain();
+     cmd_hnd = cdrom_req_cmd(CD_CMD_DMAREAD, params);
+ 
+     if(cmd_hnd <= 0) {
+@@ -383,6 +435,7 @@ static int cdrom_read_sectors_dma_irq(cd_read_params_t *params) {
+             sem_wait(&dma_done);
+         }
+     }
++    re4dc_dma_settle();
+ 
+     cmd_hnd = 0;
+ 
+@@ -544,6 +597,7 @@ int cdrom_stream_request(void *buffer, size_t size, bool block) {
+     sem_wait(&_g1_ata_sem);
+ 
+     if(stream_dma) {
++        re4dc_dma_drain();
+         dma_in_progress = true;
+         dma_blocking = block;
+         dma_auto_unlock = !block;
+@@ -561,6 +615,7 @@ int cdrom_stream_request(void *buffer, size_t size, bool block) {
+             return ERR_OK;
+         }
+         sem_wait(&dma_done);
++        re4dc_dma_settle();
+     }
+     else {
+         rs = syscall_gdrom_pio_transfer(cmd_hnd, &params);
+@@ -599,6 +654,9 @@ int cdrom_stream_progress(size_t *size) {
+ 
+     if(stream_dma) {
+         rv = syscall_gdrom_dma_check(cmd_hnd, &check_size);
++        /* RE4DC: still in progress while the G1 GD-DMA engine (SB_GDST) moves bytes (see cdrom_vblank). */
++        if(rv != 1 && (*(volatile uint32_t *)0xa05f7418 & 1))
++            rv = 1;
+     }
+     else {
+         rv = syscall_gdrom_pio_check(cmd_hnd, &check_size);
+@@ -696,7 +754,13 @@ static void cdrom_vblank(uint32_t evt, void *data) {
+         syscall_gdrom_exec_server();
+         cmd_response = syscall_gdrom_check_command(cmd_hnd, &cmd_status);
+ 
+-        if(cmd_response != CD_CMD_PROCESSING && cmd_response != CD_CMD_BUSY && cmd_response != CD_CMD_STREAMING) {
++        /* RE4DC: a command the BIOS reports finished (completed / not found) is not a finished DMA: the G1 GD-DMA
++           engine (SB_GDST bit 0) can still be moving its last bytes to RAM. Signalled here, the reader went on, read
++           the buffer's tail from RAM before it landed and kept those stale bytes in the operand cache (console only;
++           Flycast ends the DMA with the command). The DMA end interrupt (g1_dma_irq_hnd) completes it then; a failed
++           command still ends the wait at once. */
++        if(cmd_response != CD_CMD_PROCESSING && cmd_response != CD_CMD_BUSY && cmd_response != CD_CMD_STREAMING &&
++           (cmd_response <= CD_CMD_FAILED || !(*(volatile uint32_t *)0xa05f7418 & 1))) {
+             dma_in_progress = false;
+ 
+             if(dma_blocking) {

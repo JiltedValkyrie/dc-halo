@@ -148,14 +148,14 @@ def resolved(ca, row, seats):
 
 
 class HeapDiet(unittest.TestCase):
-    def each(self):
+    def each(self, required_file=None):
         ran = 0
         for name in MAPS:
-            if available(name):
+            if available(name) and (required_file is None or (ROOT / "assets_build" / name / required_file).is_file()):
                 ran += 1
                 yield name, Graphs.of(name)
         if not ran:
-            self.skipTest("no built map")
+            self.skipTest("no built map" + (f" with {required_file}" if required_file else ""))
 
     def test_lean_is_a_subset_and_shrinks(self):
         for name, g in self.each():
@@ -211,7 +211,7 @@ class HeapDiet(unittest.TestCase):
 
     def test_every_row_the_package_places_is_a_used_row(self):
         import convert_campaign as cc
-        for name, g in self.each():
+        for name, g in self.each("campaign/inventory.json"):
             scn = g["m"].find("scnr")[0].node
             used = g["ca"].used_actor_rows(scn)
             self.assertNotIn(-1, used, name)

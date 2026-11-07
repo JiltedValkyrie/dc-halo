@@ -154,6 +154,11 @@ class OpenDoorTests(unittest.TestCase):
                 if (ROOT / "assets_build" / m / "models.pak").exists() and (ROOT / "assets_build" / m / "anims.pak").exists()]
         if not maps:
             self.skipTest("doorcoll.pak / models.pak / anims.pak not baked (tools/assets/convert_door_collision.py)")
+        # The aggregate door count and bridge assertions need both campaign maps;
+        # a multiplayer-only bake has no doors and cannot exercise this coverage.
+        missing = sorted({"a10", "a30"} - set(maps))
+        if missing:
+            self.skipTest("campaign door/bridge coverage not baked: " + ", ".join(missing))
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "door_open_walk_test.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Dmemalign(a,n)=malloc(n)",

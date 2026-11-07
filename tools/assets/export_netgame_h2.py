@@ -10,8 +10,14 @@ Halo 2 Xbox scnr layout (cache version 8), decoded 2026-11-03 from midship.map (
          f32 pos[3] (+0x40), f32 yaw pitch roll (+0x4C), itmc tagref (+0x58)
   itmc +0x00 permutations, 16 B: f32 weight, weap / eqip tagref (+0x04)
 Game type values: the 48 Midship starts and 21 equipment rows all hold 12 (CE's "all games", game_engine.c:632 _game_engine_all), so the CE enum is kept as is.
-Flag types kept: none for Slayer on Midship (no teleporter rows; the CE flag set only knows teleport from / to as Slayer rows). H2 types 0-4, 10-14 (flag / bomb /
-ball / territory / hill markers) are dropped; a type in H2_TELEPORT_TYPES (HYPOTHESIS, unseen on Midship) is refused until it is decoded.
+Flag type enum (XboxChaos Assembly Plugins/Halo2/scnr.xml, Netgame Flags; agrees with the rows of midship, lockout, cyclotron): 0 CTF flag spawn, 1 CTF flag return,
+2 bomb spawn, 3 bomb return, 4 oddball spawn, 5 unknown, 6 race checkpoint, 7 / 8 teleporter source / destination, 9 headhunter bin, 10 territories flag, 11-18 King hill 0-7.
+Team: 0 red, 1 blue, 8 neutral. Flags bit 2: neutral flag / bomb game (dropped: CE CTF has two teams).
+Kept as CE rows: flag spawn of team 0 / 1 -> ctf flag, usage team; oddball spawn -> ball spawn, usage = its order (H2 ids are all 0; CE usage = ball index);
+King hill k, identifier 0 -> hill flag, usage k. A hill is a ring of floor points, the shape CE hills have (no trigger volume), so find_hill reads it as is.
+CE reads at most 12 points of a hill: a ring over that is cut to its convex hull, then the corners that lose least area go (hill_points). Identifier 1 of a hill type
+is one lone point inside the ring (midship, cyclotron), not ring: dropped, purpose not decoded. Dropped: bomb, flag return, territories. No map here has a race checkpoint,
+so Race stays without a track: F-MP-RACE-NOFLAGS. A teleporter row is refused: the pairing is not decoded.
 Weapons: Scholar's swap (MP_DISC3_MAP_PICKS.md "MIDSHIP weapon swap") maps each Halo 2 item path onto the HOST map's CE tag path (H2_TO_CE); an unmapped path fails.
 Run: python tools/assets/export_netgame_h2.py <midship> <out mpgame.bin>   (the map from DCE_H2_MAPS / export/h2/maps, h2map.find_map)"""
 import struct
@@ -26,7 +32,10 @@ FLAG_BLOCK, FLAG_SIZE = 0x118, 0x20
 EQUIP_BLOCK, EQUIP_SIZE = 0x120, 0x90
 EQUIP_SPAWN, EQUIP_POS, EQUIP_ITMC = 0x0E, 0x40, 0x58
 NONE = 0xFFFFFFFF   # an empty tag reference
-H2_TELEPORT_TYPES = (7, 8)   # HYPOTHESIS (H2EK order: race checkpoint 6, teleporter source 7, destination 8); no Midship row has one
+H2_TELEPORT_TYPES = (7, 8)   # no row on the three hosted maps
+H2_FLAG_SPAWN, H2_BALL_SPAWN, H2_HILL_FIRST, H2_HILL_LAST = 0, 4, 11, 18
+CE_FLAG_CTF, CE_FLAG_BALL, CE_FLAG_RACE, CE_FLAG_HILL = 0, 2, 3, 8   # export_netgame.FLAG_TYPES
+CE_HILL_POINTS = 12   # src/mp_king.h MP_KING_MAX_POINTS
 H2_TO_CE = {   # Scholar 2026-11-02 (MP_DISC3_MAP_PICKS.md), Lead ratified; Halo 2 weapon / equipment tag path -> CE tag path in the host map
     "objects\\weapons\\rifle\\battle_rifle\\battle_rifle": "weapons\\pistol\\pistol",
     "objects\\weapons\\rifle\\smg\\smg": "weapons\\assault rifle\\assault rifle",
@@ -52,6 +61,31 @@ def i16(mm, off):
     return struct.unpack_from("<h", mm, off)[0]
 
 
+def hill_points(rows):
+    """A hill's (x, y, z) rows, at most CE_HILL_POINTS: as they are when they fit, else the convex hull, then the corner cutting the smallest triangle goes, in turn."""
+    if len(rows) <= CE_HILL_POINTS:
+        return list(rows)
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    def half(pts):
+        out = []
+        for p in pts:
+            while len(out) >= 2 and cross(out[-2], out[-1], p) <= 0:
+                out.pop()
+            out.append(p)
+        return out[:-1]
+
+    pts = sorted(set(rows), key=lambda p: (p[0], p[1]))
+    hull = half(pts) + half(pts[::-1])
+    while len(hull) > CE_HILL_POINTS:
+        n = len(hull)
+        cut = min(range(n), key=lambda i: abs(cross(hull[i - 1], hull[i], hull[(i + 1) % n])))
+        del hull[cut]
+    return hull
+
+
 def from_h2(m):
     """The mpgame.bin rows (export_netgame.pack order) of an h2map.H2Map's scenario."""
     scn = next(t for t in m.tags if t[0] == "scnr")
@@ -63,13 +97,27 @@ def from_h2(m):
         pos = struct.unpack_from("<3f", mm, e)
         facing, = struct.unpack_from("<f", mm, e + 0x0C)
         starts.append((pos, facing, i16(mm, e + 0x10), i16(mm, e + 0x12), tuple(i16(mm, e + 0x14 + 2 * j) for j in range(4))))
-    flags = []
+    flags, balls, hills = [], 0, {}
     n, a = m.block(o, FLAG_BLOCK)
     for k in range(n):
         e = a + FLAG_SIZE * k
-        typ = i16(mm, e + 0x10)
+        typ, team, ident = i16(mm, e + 0x10), i16(mm, e + 0x12), i16(mm, e + 0x14)
+        pos = struct.unpack_from("<3f", mm, e)
+        facing, = struct.unpack_from("<f", mm, e + 0x0C)
         if typ in H2_TELEPORT_TYPES:
-            raise ValueError(f"netgame flag {k}: Halo 2 type {typ} (teleporter HYPOTHESIS) is not decoded: check it before a map with teleporters ships")
+            raise ValueError(f"netgame flag {k}: Halo 2 type {typ} (teleporter pairing) is not decoded: check it before a map with teleporters ships")
+        if typ == H2_FLAG_SPAWN and team in (0, 1):
+            flags.append((pos, facing, CE_FLAG_CTF, team))
+        elif typ == H2_BALL_SPAWN:
+            flags.append((pos, facing, CE_FLAG_BALL, balls))
+            balls += 1
+        elif H2_HILL_FIRST <= typ <= H2_HILL_LAST and ident == 0:
+            hills.setdefault(typ - H2_HILL_FIRST, []).append(pos)
+    for hill in sorted(hills):
+        flags += [(p, 0.0, CE_FLAG_HILL, hill) for p in hill_points(hills[hill])]
+    homes = {f[3]: f[0] for f in reversed(flags) if f[2] == CE_FLAG_CTF}
+    if len(homes) == 2:   # DEPARTURE: Halo 2 starts carry no usable team (midship all neutral, lockout / cyclotron all red) and CE CTF spawns a team only at its own starts
+        starts = [(p, fa, min(homes, key=lambda t: sum((p[j] - homes[t][j]) ** 2 for j in range(3))), b, ty) for p, fa, _, b, ty in starts]   # team_bound reads it, only CTF: nearer own flag
     paths, path_index, collections, coll_index, items = [], {}, [], {}, []
 
     def path_id(p):
@@ -110,7 +158,45 @@ def from_h2(m):
     return starts, flags, items, collections, paths
 
 
+def type_mask(flags):
+    """Bit per MP_TYPE_* (src/mp_types.h) the rows can run: both CTF flags, hill 0, a ball spawn, a race track; Slayer always."""
+    kinds = {(f[2], f[3]) for f in flags}
+    mask = 3
+    if {(CE_FLAG_CTF, 0), (CE_FLAG_CTF, 1)} <= kinds:
+        mask |= 1 << 2
+    if (CE_FLAG_HILL, 0) in kinds:
+        mask |= 3 << 3
+    if any(k == CE_FLAG_BALL for k, _ in kinds):
+        mask |= 1 << 5
+    if any(k == CE_FLAG_RACE for k, _ in kinds):
+        mask |= 1 << 6
+    return mask
+
+
+H2_MAPS = ("midship", "lockout", "cyclotron")   # mp_maps rows 13, 14, 15
+
+
+def types_header(masks):
+    rows = ", ".join(f"0x{m:02X}u" for m in masks)
+    return ("/* GENERATED: python tools/assets/export_netgame_h2.py --types src/mp_h2_types.h. Bit per MP_TYPE_* each Halo 2 map's netgame rows can run; "
+            f"rows 13-15 = {', '.join(H2_MAPS)}. tests/test_export_netgame_h2.py checks it against the maps. */\n"
+            "#ifndef MP_H2_TYPES_H\n#define MP_H2_TYPES_H\n#define MP_H2_FIRST_MAP 13\n"
+            f"static const unsigned char mp_h2_types[3] = {{ {rows} }};\n#endif\n")
+
+
+def map_masks():
+    import h2map
+    out = []
+    for name in H2_MAPS:
+        with h2map.H2Map(h2map.require_maps(name + ".map")[name + ".map"]) as m:
+            out.append(type_mask(from_h2(m)[1]))
+    return out
+
+
 def main(argv):
+    if len(argv) == 2 and argv[0] == "--types":
+        Path(argv[1]).write_text(types_header(map_masks()), newline="\n")
+        return 0
     if len(argv) != 2:
         print(__doc__)
         return 2

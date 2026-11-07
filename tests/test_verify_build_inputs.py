@@ -166,6 +166,10 @@ class Fixture:
 
 class VerifyBuildInputsTests(unittest.TestCase):
     def setUp(self):
+        # Ambient developer maps must not satisfy this synthetic fixture.
+        env = mock.patch.dict(os.environ, {"DCE_H2_MAPS": ""})
+        env.start()
+        self.addCleanup(env.stop)
         self.tmpdir = tempfile.TemporaryDirectory()
         self.fx = Fixture(Path(self.tmpdir.name))
 
@@ -193,6 +197,21 @@ class VerifyBuildInputsTests(unittest.TestCase):
         self.assertLess(time.time() - t, 10)
 
     # 1. Cortana
+    def test_cortana_package_path_accepts_windows_and_posix_separators(self):
+        for path in (vbi.PACKAGE, vbi.PACKAGE_REL, vbi.PACKAGE.replace("\\prefer\\", "/prefer/")):
+            with self.subTest(path=path):
+                for m in ("a10", "c40"):
+                    self.fx.cortana_rows(m, preferred=path)
+                self.assertEqual(self.fx.check(release=True), ([], []))
+
+    def test_cortana_package_path_refuses_alternate_or_nonrelative_values(self):
+        for path in (None, 42, {}, "other.dcactor", "/" + vbi.PACKAGE_REL,
+                     "../" + vbi.PACKAGE_REL, "import/prefer/../prefer/characters/cortana/cortana.dcactor",
+                     vbi.PACKAGE_REL + ".other", "X:/" + vbi.PACKAGE_REL):
+            with self.subTest(path=path):
+                self.fx.cortana_rows("a10", preferred=path)
+                self.assertRefused("a10: models.pak: characters\\cortana\\cortana is the HALO CE Cortana")
+
     def test_halo_ce_cortana_is_refused(self):
         self.fx.cortana_rows("c40", preferred=None)
         self.assertRefused("c40: models.pak: characters\\cortana\\halo_enhanced\\halo_enhanced is the HALO CE Cortana")

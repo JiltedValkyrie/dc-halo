@@ -1,0 +1,12 @@
+{
+  "source": "OpenCommunityEdition/opence-master-server testdata/vectors.json @ a38bbbf7add066bce3ec429cc97717db75e0194c",
+  "master_public_key": "ed25519:3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  "master_key_id": "39f713d0a644253f",
+  "list": {
+    "body": "{\"protocol\":1,\"master\":{\"name\":\"OpenCE Master 1\",\"key_id\":\"39f713d0a644253f\",\"time\":1760900000},\"servers\":[]}",
+    "signature_header": "ed25519=18dmQnIfmRnC+wUwRJ/loxAH1VfASRBVnZgCfRuHrAw/2uo4thTibWnNQFScgRju+5lQtt709blK86BLT0fYCw==",
+    "signature_key_header": "39f713d0a644253f",
+    "signature_time_header": "1760900000",
+    "etag": "\"cd755a50c5cfc457\""
+  }
+}

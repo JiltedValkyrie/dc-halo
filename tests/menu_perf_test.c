@@ -1,5 +1,8 @@
 /* tests/menu_perf_test <fonts.pak>: what makes the title menu fast on the SH4 (docs/archive/ui/MENU_LAYOUT.md "Speed"): no division in a per pixel loop, an exact rect blend, the glow
  * outside the frame, a cache that redraws only what changed, and a redraw cost that stays small. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

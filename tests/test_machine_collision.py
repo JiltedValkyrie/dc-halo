@@ -31,10 +31,15 @@ class Audit(unittest.TestCase):
         import convert_campaign as cc
         import campaign_maps
         import halotags as ht
+        built = tuple(name for name in MAPS if (ROOT / "assets_build" / name / "tags.pak").exists())
+        if os.environ.get("HALO_TESTS_REQUIRE_ASSETS") and len(built) != len(MAPS):
+            self.fail("machine collision audit: maps not built: " + ", ".join(sorted(set(MAPS) - set(built))))
+        if len(built) != len(MAPS):
+            print("LOUD SKIP test_machine_collision: audit covers %d of %d maps" % (len(built), len(MAPS)), file=sys.stderr)
+        if not built:
+            self.skipTest("no campaign tags.pak built for the machine collision audit")
         gaps = {}
-        for name in MAPS:
-            if not (ROOT / "assets_build" / name / "tags.pak").exists():
-                continue
+        for name in built:
             pack = cc.Pack(ROOT / "assets_build" / name)
             scn = next(pack.node(i) for i, t in pack.tags.items() if t.cls == "scnr")
             module = campaign_maps.load(name)
@@ -50,7 +55,8 @@ class Audit(unittest.TestCase):
                     gaps.setdefault(name, set()).add(path.lower())
         # what is left out on purpose: effects of the cinematics (a light, a flash) and the module's own departure list
         expected = {"b30": {P("cinematics", "effects", "lights", "shaft open lens", "shaft open lens")}, "c20": {P("levels", "c20", "devices", "door_mainshaft", "door_mainshaft")}}
-        self.assertEqual(expected, {k: v for k, v in gaps.items()}, gaps)
+        # A partial bake still gets the exact gap census for every map it contains.
+        self.assertEqual({name: paths for name, paths in expected.items() if name in built}, gaps)
 
     def test_the_machines_the_report_names(self):
         import convert_campaign as cc
