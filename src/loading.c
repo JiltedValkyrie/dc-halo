@@ -4,7 +4,11 @@
 #include <string.h>
 #include <math.h>
 #include "loading.h"
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "loading_service.h"
+#else
+#define loading_service(tick) do { if (tick) (tick)(); } while (0)
+#endif
 #include "assets.h"
 #include "hud.h"
 #include "font.h"

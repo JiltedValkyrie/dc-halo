@@ -4,6 +4,7 @@
  * string engine, write through stdio to the same stream. newlib's vfprintf member is then never linked. No KOS change.
  * Both engines are one source file in newlib (vfprintf.c, STRING_ONLY), so the bytes are the same, floats included.
  * A row over 256 B formats again in a bigger buffer, so nothing is ever cut unless the heap fails on a row over 2 KB. */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* MP ELF only: the campaign ELF keeps newlib's printf */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -65,3 +66,4 @@ int fprintf(FILE *stream, const char *fmt, ...) {
     va_end(ap);
     return n;
 }
+#endif
