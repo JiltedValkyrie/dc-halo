@@ -47,6 +47,13 @@ def now_ms():
     return int(time.time()*1000)
 
 
+def unmask(raw,mask):
+    # One big-int XOR in C. A per-byte Python loop on full frames at the frame cap would stall every other lease on this event loop (S3-23).
+    n=len(raw)
+    repeated=(mask*(n//4+1))[:n]
+    return (int.from_bytes(raw,'little')^int.from_bytes(repeated,'little')).to_bytes(n,'little')
+
+
 class ClientLimit(Exception):
     pass
 
@@ -496,7 +503,7 @@ class GatewayServer:
                     raise ValueError('invalid_ws_size')
                 mask=await asyncio.wait_for(reader.readexactly(4),1)
                 raw=await asyncio.wait_for(reader.readexactly(n),1)
-                payload=bytes(v^mask[i%4] for i,v in enumerate(raw))
+                payload=unmask(raw,mask)
                 now=time.monotonic()
                 if now-epoch>=1:
                     epoch,count=now,0
