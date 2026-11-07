@@ -28,13 +28,13 @@ export EMCC_CORES=2 BINARYEN_CORES=2
 SOURCE_DIR="${SOURCE_DIR:-$(pwd)/source}"
 BUILD_DIR="${BUILD_DIR:-$SOURCE_DIR/build-wasm-prod}"
 EJS_RA="${EJS_RA:-$(pwd)/EJS-RetroArch}"
-STUBS="${STUBS:-$(pwd)/build/flycast_stubs.o}"
 GL_OVERRIDE="${GL_OVERRIDE:-$(pwd)/build/gl_override.js}"
 OUT_DIR="${OUT_DIR:-$(pwd)/out}"
 
-# Upstream ships this object prebuilt, with no source: refuse any other bytes than the ones qualified.
-stubs_pin=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["prebuiltSha256"]["flycast_stubs.o"])' "$(dirname "$(readlink -f "$0")")/pins.json")
-echo "$stubs_pin  $STUBS" | sha256sum -c --quiet - || { echo "flycast_stubs.o is not the pinned object" >&2; exit 1; }
+# Our source, not upstream's prebuilt object, so every linked object has its source here (GPL; NOTICE.md).
+mkdir -p "$OUT_DIR"
+STUBS="$OUT_DIR/flycast_stubs.o"
+emcc -O2 -flto -fvisibility=hidden -c "$(dirname "$(readlink -f "$0")")/flycast_stubs.c" -o "$STUBS"
 
 echo "=== STEP 0: Ensure git submodules ==="
 # The upstream clone must have its submodules (core/deps/*) checked out;

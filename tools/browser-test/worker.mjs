@@ -4,7 +4,9 @@ import { proxyDirectory } from "./directory-proxy.mjs";
 const encoder = new TextEncoder();
 const SESSION = "halo_test_session";
 const SESSION_SECONDS = 8 * 60 * 60;
-const SIGNIN_ASSETS = new Set(["/signin.html", "/signin.css", "/signin.mjs"]);
+const SIGNIN_ASSETS = new Set(["/signin.html", "/signin.css", "/signin.mjs",
+  // Reachable without signing in: the GPL source offer is for anyone the page reaches.
+  "/licenses", "/licenses.html", "/licenses.mjs", "/source.json", "/LICENSE-GPL-2.0.txt", "/LICENSE-EJS-GPL-3.0.txt"]);
 const SESSIONS_PER_MINUTE = 20, SESSION_BUCKETS = 4096;
 const sessionBuckets = new Map();
 
