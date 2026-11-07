@@ -1,10 +1,16 @@
-# Bare main.c / hud.c cites that name OUR src/main.c or src/hud*.c, not OpenCE's (file:line of the CITING text, 2026-11-07, Junior).
+# Bare main.c / hud.c cites that name OUR src/main.c or src/hud*.c, not OpenCE's (Junior, 2026-11-07). Format: file|cite text (stable when lines move above it).
 # tools/opence_recite.py --bare-opence rewrites every other bare main.c / hud.c as OpenCE's; these it leaves alone.
-docs/EXECUTIVEACTIONS.md:142
-docs/archive/campaign/FULL_GAME_PLAN.md:209
-docs/archive/campaign/RAM_DEGRADE_LADDER.md:163
-docs/archive/graphics/DC_GPU_FREE_WINS_AUDIT.md:108
-docs/plans/FEATURE_GAPS.md:75
-docs/plans/FEATURE_GAPS.md:77
-docs/plans/FEATURE_GAPS.md:291
-docs/plans/FEATURE_GAPS.md:476
+docs/EXECUTIVEACTIONS.md|main.c:556
+docs/archive/campaign/FULL_GAME_PLAN.md|main.c:208
+docs/archive/campaign/RAM_DEGRADE_LADDER.md|main.c:203
+docs/archive/campaign/RAM_DEGRADE_LADDER.md|main.c:368
+docs/archive/graphics/DC_GPU_FREE_WINS_AUDIT.md|hud.c:69-70
+docs/plans/FEATURE_GAPS.md|main.c:485
+docs/plans/FEATURE_GAPS.md|main.c:556
+docs/plans/FEATURE_GAPS.md|main.c:193
+docs/plans/FEATURE_GAPS.md|main.c:282
+docs/plans/FEATURE_GAPS.md|main.c:517
+docs/plans/FEATURE_GAPS.md|main.c:684
+docs/plans/FEATURE_GAPS.md|main.c:697
+docs/plans/FEATURE_GAPS.md|main.c:647-650
+docs/plans/FEATURE_GAPS.md|main.c:663
