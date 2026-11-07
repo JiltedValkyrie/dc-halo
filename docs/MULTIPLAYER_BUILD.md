@@ -20,6 +20,7 @@ Halo: DCE is a port of Halo CE (Xbox) to the Dreamcast on KallistiOS, following 
 
 - Your own original Xbox Halo CE and Halo 2 discs (XISO or extracted folders). No game data is in the repo; all assets are converted from your discs at build time.
 - The install list in the top-level `README.md` (Python 3 and `requirements.txt`, MSYS2 with make and git, FFmpeg, KallistiOS with the sh-elf toolchain, mkdcdisc 0.0.4, Flycast).
+- Set `OPENCE_SOURCE` to an OpenCE checkout that holds commit `899219cc` (the project's OpenCE pin). The MP ELF takes its directory TLS and signature code from that commit; without it `make mp-elf` stops. To add the commit to an older clone: `git -C <OpenCE checkout> fetch origin 899219cc0a14b03bc12f0517a1e9ee4c37158af8`. Check with `make directory-deps`.
 - Set `HALO_XISO` and `HALO2_XISO` (Halo CE and Halo 2 discs). `python launcher/launcher.py status`, `doctor` and `setup` walk through paths and tell you what is missing. Paths live in `config/config.local` (git-ignored).
 - Run `make` from an MSYS2 shell (`tools/build-game.ps1` starts one) or from Windows Python / PowerShell. Never from Git Bash: two msys runtimes, and MSYS2's make started from Git Bash loses its arguments and environment.
 

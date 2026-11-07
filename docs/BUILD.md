@@ -16,6 +16,7 @@ Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
    ```text
    HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; DCE needs maps/01b_spacestation.map for Cortana.
    ```
+   The MULTIPLAYER ELF, and the image with both halves, also need `OPENCE_SOURCE` set to an OpenCE checkout holding commit 899219cc (directory TLS and signatures; `docs/MULTIPLAYER_BUILD.md`).
 
    This extracts/converts menu audio and graphics before compiling. Set `HALO_XISO` to your Halo CE Xbox XISO or extracted disc.
    Install the Python packages with `python -m pip install -r requirements.txt` if needed (Numba is optional and makes the bake several times faster; `tools/build-game.ps1` installs it for you when it is missing).
