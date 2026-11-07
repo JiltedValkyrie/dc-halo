@@ -25,7 +25,9 @@ def function(signature):
 
 class StaleSaveRewriteTests(unittest.TestCase):
     def test_flag_is_set_with_stale_save_and_cleared_at_the_level_start(self):
-        self.assertEqual(1, LEVEL.count("stale_save=1;stale_save_rewrite=1;"))
+        # #9 (Lead 11-07): the notice and its SAVE OTHER BUILD row once a boot; the rewrite is armed on every stale Continue
+        self.assertEqual(1, LEVEL.count("stale_save=!other_build_seen;other_build_seen=1;\n            stale_save_rewrite=1;"))
+        self.assertIn("if(!other_build_seen) printf(\"SAVE OTHER BUILD: package", LEVEL)
         self.assertRegex(LEVEL, r"int stale_save=0;\n    stale_save_rewrite=0;")
 
     def test_write_is_quiet_once_and_needs_a_checkpoint_and_free_ram(self):
@@ -41,8 +43,15 @@ class StaleSaveRewriteTests(unittest.TestCase):
 
     def test_it_runs_after_the_autosave_checkpoint_only(self):
         body = function("static void autosave_frame(float dt) {")
-        self.assertRegex(body, r"save_checkpoint\(\);\n\s+hud_game_autosave\(0,ticks\);\n\s+stale_save_rewrite_now\(\);")
+        # F-SAVING-LINE (#9): the checkpoint's VMU write waits one frame (the SAVING line is the picture held through the stall), then autosave_vmu_write runs it
+        self.assertRegex(body, r"save_checkpoint\(\);\n\s+hud_game_autosave\(0,ticks\);\n\s+if\(autosave_writes_vmu\(\)\) save_vmu_pending=1;")
+        self.assertLess(body.index("if(save_vmu_pending) autosave_vmu_write();"), body.index("for(autosave_acc+=dt;"))   # at the top of the next frame's call
+        write = function("static void autosave_vmu_write(void) {")
+        self.assertIn("if(stale_save_rewrite) stale_save_rewrite_now();", write)
+        self.assertIn("hud_game_saving(0,", write)   # done after the write returned
         self.assertEqual(1, LEVEL.count("stale_save_rewrite_now();"))   # the call; the headless opening's save_checkpoint calls none
+        self.assertIn("#define AUTOSAVE_VMU SERIAL_VERBOSE", LEVEL)   # Lead 11-07: every checkpoint on a PARITYTEST image only, no menu row
+        self.assertIn("save_vmu_pending=0;hud_game_saving(-1,0);", LEVEL[LEVEL.index("reload_scene:"):])   # a load drops a pending write
 
 
 HARNESS = r'''

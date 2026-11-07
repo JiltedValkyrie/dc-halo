@@ -178,6 +178,11 @@ static int scenario_help_pending = -1;
 static autosave_t autosave;
 static int stale_save_rewrite;   /* level.c #9: the first checkpoint after a stale Continue writes one quiet VMU save; the harness has no VMU */
 static void stale_save_rewrite_now(void) {}
+static int save_vmu_pending;   /* level.c F-SAVING-LINE: the checkpoint's VMU write, next frame; the harness writes none */
+static int autosave_writes_vmu(void) { return 0; }
+static void autosave_vmu_write(void) { save_vmu_pending = 0; }
+static void hud_game_saving(int begin, int now) { (void)begin; (void)now; }
+#define prf_save_point(state, in_menu) 0   /* level.c #9: the profile save point at the level load; the harness has no profile */
 static uint8_t skip_window, skip_saved;   /* level.c: the cinematic skip (work item F; skip_accept_prev is the frame loop's) */
 static uint8_t opening_headless;   /* level.c F61: set by campaign_begin_state; the pump is not under test here (tests/test_opening_load_chain.py mirrors it) */
 static void campaign_headless_opening(void) {}
