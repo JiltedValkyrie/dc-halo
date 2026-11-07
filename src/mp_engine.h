@@ -28,6 +28,7 @@
 #include "sh4zam/shz_sh4zam.h"
 
 #define MP_MAX_PLAYERS 8             /* her cap: the player and 7 bots */
+#define MP_HUMAN_NAME_CHARS 8        /* menu.h MENU_MP_NAME_LEN */
 #define MP_TICKS_PER_SECOND 30       /* OpenCE TICKS_PER_SECOND */
 #define MP_RESPAWN_MIN_TICKS 90      /* game_engine.c game_engine_player_killed: MAX(respawn_timer, 90) */
 #define MP_MULTI_KILL_TICKS 120      /* game_statistics.c: assist_time = game_time - 120, the multi-kill window */
@@ -106,6 +107,7 @@ typedef struct {
     uint8_t count;                            /* players in the game, slots 0..count-1 */
     uint8_t over;                             /* game_engine_end_game called */
     int32_t tick;                             /* game_time */
+    char human[MP_HUMAN_NAME_CHARS + 1];      /* player 0's name (the CUSTOMISE NAME; OpenCE: the profile name); empty: mp_hud.h MP_HUD_HUMAN_NAME */
 } mp_game_t;
 
 /* mp_variant_t.mode. Only SLAYER scores a kill (slayer_engine_player_killed_player); the other types score by their own rules (mp_king.h ...). */

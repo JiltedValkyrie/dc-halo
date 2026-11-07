@@ -107,6 +107,16 @@ static void names(void) {   /* Scholar's pick (docs/archive/multiplayer/MP_BOT_N
     static const char *const ffa[8] = { "Spartan", "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango" };
     game(&g, 0, 8);
     for (int p = 0; p < 8; p++) SAME(mp_hud_name(&g, p), ffa[p], "free for all: row = slot");
+    /* #41: the CUSTOMISE NAME is the human's (8 characters at most); empty or none: Spartan */
+    mp_hud_set_human_name(&g, "VALKYRIE");
+    SAME(mp_hud_name(&g, 0), "VALKYRIE", "her name");
+    SAME(mp_hud_name(&g, 1), "Zealot", "the bots keep theirs");
+    mp_hud_set_human_name(&g, "ABCDEFGHIJ");
+    SAME(mp_hud_name(&g, 0), "ABCDEFGH", "8 characters at most");
+    mp_hud_set_human_name(&g, "");
+    SAME(mp_hud_name(&g, 0), "Spartan", "no name: Spartan");
+    mp_hud_set_human_name(&g, "VALKYRIE"); mp_hud_set_human_name(&g, NULL);
+    SAME(mp_hud_name(&g, 0), "Spartan", "none: Spartan");
     mp_variant_t v;
     int8_t team[MP_MAX_PLAYERS];
     mp_variant_slayer(&v, 1);
