@@ -205,7 +205,7 @@ build/mp/xp_tunnel.o: src/net/xp_tunnel.c src/net/xp_tunnel.h $(DIRECTORY_TLS)/p
 	kos-cc $(OPTFLAGS) -O2 -Wall -Wextra -Ithird_party/kcp -I$(DIRECTORY_NATIVE) -Isrc/net -MMD -MP -c $< -o $@
 build/mp/xp_route_kos.o: src/net/xp_route_kos.c src/net/xp_route.h src/net/xp_tunnel.h $(DIRECTORY_TLS)/provenance.json
 	@mkdir -p build/mp
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -I$(DIRECTORY_NATIVE) -Isrc/net -Os -MMD -MP -c $< -o $@
+	kos-cc $(if $(XP_OWN_BROKER_HOST),-DXP_OWN_BROKER_HOST=\"$(XP_OWN_BROKER_HOST)\") $(OPTFLAGS) -Wall -Wextra $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -I$(DIRECTORY_NATIVE) -Isrc/net -Os -MMD -MP -c $< -o $@
 build/mp/crossplay_%.o: src/net/crossplay_%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -Isrc/net -Os -MMD -MP -c $< -o $@

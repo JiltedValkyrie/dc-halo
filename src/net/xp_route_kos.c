@@ -132,7 +132,11 @@ static void report(const route_t *r, const char *what) {
 #define XP_MODEM_RECEIVE_WINDOW 3
 static void *worker(void *arg) {
     route_t *r = arg; xp_servers_t s; uint32_t utc; unsigned reported = XP_IDLE;
+    #ifdef XP_OWN_BROKER_HOST   /* web image: our broker, which the gateway answers for; the public ones stay out of a guest's reach there */
+    static const char *const brokers[XP_MAX_ENDPOINTS] = {XP_OWN_BROKER_HOST, "broker.emqx.io", "test.mosquitto.org"};
+#else
     static const char *const brokers[XP_MAX_ENDPOINTS] = {"mqtt.chupathingy.org", "broker.emqx.io", "test.mosquitto.org"};
+#endif
     unsigned i;
     memset(&s, 0, sizeof s);
     if (directory_platform_seed(r->seed, &utc)) { r->failure = XP_FAIL_ENTROPY; r->state = XP_FAILED; report(r, "seed"); goto wait; }
