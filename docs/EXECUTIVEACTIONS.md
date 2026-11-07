@@ -530,3 +530,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Senior recommends A (display bytes proven identical by test_texture_headers goldens). Lead: F78/F82 are frozen by her word; editing the lock tests is touching the lock.
 - Call: B for now. A stays in the tracker row as a follow-up that needs her yes.
 - Why: the saving difference is 30-50 KB per map; breaking the freeze overnight is not worth it.
+
+## 2026-11-07 b4 tip waiver (suite at 1202331e, delta covered)
+- Full 10-shard suite on 1202331e (644 modules, 05:45-05:56): green except two pins broken by earlier-committed work, both fixed since: test_mp_announcer_audio (F-VEH-SND-GATE vs_no_vehicles) and test_firefight (F-AI-SPEED actor_clip_speed reset). Both modules rerun green.
+- Commits after the suite start: ea701c62 (F-BITMAP-HDR-LAZY test, passes), 2468eb2a (START_POINT_TOOLS gate; test_start_floor, test_campaign_integration, test_debug_start_points, test_start_point_opening, test_serial_tier, test_no_local_paths: 23 OK), docs rows, the two pin fixes. Their touched modules are green.
+- Call: build b4 from the final tip (clean tree); no second full suite (same ruling as the b2 and b3 tip waivers). The next image runs the full suite again.
