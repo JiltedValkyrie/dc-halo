@@ -1,4 +1,4 @@
-/* F-MP-OFFSET: devices_t's head alone (level.c devices_none) answers every devices.c call a match can reach, with nothing past the head read or written.
+/* F-MP-OFFSET: devices_t's head alone (level.c: a match reads only the head; since PR #55 S1-1 the block is real BSS) answers every devices.c call a match can reach, with nothing past the head read or written.
  *   gcc -std=gnu17 -Wall -Wextra -Werror -DDCE_MULTIPLAYER=1 -Isrc -Ithird_party/sh4zam/include tests/mp_offset_test.c src/devices.c -lm */
 #include <assert.h>
 #include <stddef.h>

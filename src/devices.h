@@ -45,7 +45,7 @@ typedef struct {
 } device_box_t;
 typedef struct {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    /* F-MP-OFFSET: the head first. No machine in a match or a FIREFIGHT run (level.c devices_none): those read only these four words */
+    /* F-MP-OFFSET: the head first. No machine in a match or a FIREFIGHT run (level.c DEVICES_RESIDENT): those read only these four words of the real block */
     unsigned group_count;
     unsigned count;
     float accumulator;

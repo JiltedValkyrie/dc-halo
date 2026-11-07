@@ -1,4 +1,4 @@
-"""F-MP-OFFSET: the machines, the checkpoint and the dialogue stream buffers are off the MP ELF's BSS.
+"""F-MP-OFFSET: the checkpoint and the dialogue stream buffers are off the MP ELF's BSS; the machines are a real BSS block again (PR #55 S1-1, #61).
 
   - tests/devices_test.c and tests/dialogue_test.c pass in the MP layout (-DDCE_MULTIPLAYER=1): devices_t head first, stream buffers on the heap;
   - a match's devices_t head alone answers every call a match reaches (tests/mp_offset_test.c);
@@ -66,6 +66,20 @@ class LevelGuards(unittest.TestCase):
                      "for(device_sound_t machine_sound;devices_pop_sound(&devices,&machine_sound);) device_sound(machine_sound.pos,machine_sound.tag,200,machine_sound.min_dist,machine_sound.max_dist);   /* devices.c",
                      "if (vehsound_machine_count()) {   /* the machines and controls"):
             self.assertRegex(LEVEL, self.GUARD + re.escape(call))
+
+    def test_every_clear_area_call_is_guarded(self):   # PR #55 S1-1 (#61): one guarded site passed the old regex while level_set_map_folder's ran unguarded
+        calls = LEVEL.count("devices_clear_area(&devices)")   # every call, bare or in the macro
+        self.assertGreaterEqual(calls, 2)
+        guarded = len(re.findall(self.GUARD + re.escape("devices_clear_area(&devices);"), LEVEL)) + LEVEL.count("DEVICES_IF_RESIDENT(devices_clear_area(&devices));")
+        self.assertEqual(guarded, calls)
+        self.assertIn("#define DEVICES_IF_RESIDENT(call) do { if (DEVICES_RESIDENT) call; } while (0)", LEVEL)
+        self.assertIn("#else\nstatic devices_t devices;\n#define DEVICES_IF_RESIDENT(call) call\n#endif", LEVEL)   # the campaign ELF: the bare call
+
+    def test_machines_are_a_real_block(self):   # S1-1: no 16 B head stand-in; a missed guard lands in zeroed machines
+        self.assertIn("static devices_t devices;\n#define DEVICES_RESIDENT (campaign_resident != NULL)", LEVEL)
+        self.assertNotIn("devices_none", LEVEL)
+        for name in ("static int campaign_resident_take(", "static void campaign_resident_give("):
+            self.assertIn("memset(&devices, 0, sizeof(devices));", function(name))
 
     def test_begin_state_builds_no_table_on_the_head(self):
         self.assertIn("#define devices_init(d) do { if (DEVICES_RESIDENT) (devices_init)(d); } while (0)", LEVEL)
