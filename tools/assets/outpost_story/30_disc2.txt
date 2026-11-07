@@ -35,6 +35,12 @@ N marsh. I am afraid of deep
 N water. The water was deep.
 N I wrote that down first.
 -
+N The trees stand in it up to
+N their knees and do not mind.
+N The fog sits on the water
+N like a lid. Somewhere in it
+N the building hums, low, the
+N way the override room did.
 N Wave three. They came out of
 N the reeds, low and fast, in
 N fog. The small ones pop. The
@@ -54,6 +60,12 @@ N He said he knew men who went
 N into this marsh once. He did
 N not say more.
 -
+N He did not need to. He stood
+N there with the water round
+N his shins and the fog on his
+N shoulders and looked at the
+N open door, and I wrote: Kiln
+N is still. Then: Kiln is Kiln.
 N The new one, Hasp, kept asking
 N when the next wave was. Then it
 N came, and he stopped asking.
@@ -81,14 +93,20 @@ N THE OPEN DOOR.
 N RESULT: HELD FOR TEN WAVES.
 N THE RIGGERS WELDED IT SHUT.
 N NOTE: SENTINELS HUNG OVER THE
-N TREES AND DID NOT JOIN IN. THE
-N SURVEY AI DOES NOT LIKE IT.
+N TREES AND BURNED STRAGGLERS.
+N THEY LEFT US ALONE. FOR NOW.
 -
 H DIARY OF BISCUIT
 N Biscuit. Cook, survey team.
 N Three days in a tree. That is
 N not a figure of speech.
 -
+N From a tree you see things.
+N The fog comes and goes like
+N breathing. The door in the
+N stone stays open, black, and
+N what comes out of it comes
+N out slow, as if it has time.
 N Our team came to count the
 N building. The salvagers came
 N to rob it. All of us found out
@@ -101,14 +119,20 @@ N down. Paper looked at my hands
 N and wrote something about them.
 -
 N There were floating machines in
-N the trees. They watched us.
-N They watched the Flood. They
-N did nothing. Paper wrote "yet".
+N the trees. They burned the
+N strays. They left us alone.
+N Paper wrote "yet".
 -
 N I had one tin of biscuits left
 N in the pack. I gave it to the
 N detachment. It went in a breath.
 -
+N {TAG} took the last one and
+N broke it in half and gave me
+N the half. I had not eaten in
+N a day. I ate it slowly, by
+N the welded door, in the light
+N off the torches. Best meal.
 N I asked to stay. They need a
 N cook. I need a kitchen with a
 N door that shuts.
@@ -145,6 +169,12 @@ N lights sleep until you walk
 N past. Then they wake. Then the
 N Flood wakes too.
 -
+N The halls are tall and the
+N light, when it comes, is the
+N colour of water seen from
+N below. The dark between the
+N lights is the oldest dark I
+N have stood in. It has a weight.
 N I put a lamp at every corner.
 N Paper counted them. Quill wrote
 N the count down. That is two of
@@ -156,6 +186,10 @@ N said "still here" on the net
 N every few seconds. I did not
 N ask for that. I needed it.
 -
+N Still here. Two words. I have
+N them written on the inside
+N of my glove now. {TAG} does
+N not know. Now {TAG} does.
 N The floor is ours. My lamps are
 N still lit. I asked to stay with
 N the detachment. They said yes
@@ -196,6 +230,13 @@ N ledge round a hole. Something
 N was kept in the middle once.
 N Now there is only the drop.
 -
+N Standing at the edge you feel
+N the shaft breathe. Air comes
+N up it, cool, from a long way
+N down. Something was kept here
+N that mattered more than all
+N of us, and it is gone, and the
+N wind does not know.
 N My rule is simple: go to the
 N one who is down. Today the rule
 N was harder. Down meant the edge.
@@ -209,6 +250,11 @@ N them go. I watched my patient.
 N Nobody fell. Nobody stayed down.
 N I wrote "good day" in Paper's
 N book. He underlined it.
+N Then he wrote under it, small:
+N she did not look down once.
+N I did look. Once. I am
+N writing it here so that it is
+N true, since he will read this.
 
 @brief 19
 L SIMULATOR RUN. A FACILITY IN ICE.
@@ -240,6 +286,13 @@ N The core hums under the deck.
 N You step into a grey room, and
 N the room turns into snow.
 -
+N The snow is the realest thing
+N the core has made. It squeaks.
+N There is a bridge of ice over
+N a drop, and a wind that goes
+N through the suit I am not
+N wearing. I stood in it a while
+N before the first wave.
 N The range AI says the place is
 N real, or was. Elite allies
 N walked it once, far from here,
@@ -256,6 +309,11 @@ N again. Reef asked the AI to
 N run it once more. It did.
 N We did better.
 -
+N On the second run, in the
+N quiet between waves, Reef
+N looked out over the drop and
+N said, to nobody, "Bram would
+N love this." Then: "Again."
 N The next site is not a room.
 
 @brief 20
@@ -294,6 +352,12 @@ N the ice, so the drop knew where
 N the ground was. The ice is very
 N good at lying.
 -
+N From the ledge the flares
+N made a line of small red
+N suns on the ice, and the drop
+N came down along them like
+N something that had been told
+N where home was. I did that.
 N Then everything came at once.
 N The Flood from the dark, the
 N remnant from the sky, and the
@@ -305,6 +369,14 @@ N the rocks. I did, mostly. I am
 N small and fast. Mostly is good
 N for me.
 -
+N In the lull before ten, {TAG}
+N sat down behind my rock, not
+N the big one, mine, and we
+N shared a ration bar and
+N watched the guards drift over
+N the canyon with their beams
+N off. They were beautiful. I
+N said so. {TAG} did not argue.
 N I kept one flare for luck. I
 N asked Reef if I could stay.
 N She said they are short.
@@ -349,6 +421,12 @@ N Flood, and for a moment I just
 N watched them argue. Kiln said
 N "eyes up". Fair.
 -
+N The snow in the bowl was so
+N bright I could not look at it
+N straight. Everything that fell
+N on it left a mark. By wave six
+N the bowl was a page somebody
+N had written on in a hurry.
 N {TAG} called targets and I hit
 N them. Good arrangement. I told
 N Reef I would like to stay for
@@ -356,6 +434,12 @@ N the next one. She said there
 N is always a next one.
 -
 N The snow is black now. I grin.
+N Reef did not grin. She stood
+N at the rim after and looked
+N at the black snow a long time,
+N like somebody who has to
+N clean it. Then she put her
+N hand on my shoulder. Twice.
 
 @brief 22
 L THE MACHINE WOKE AGAIN. SHUT IT DOWN.
@@ -396,6 +480,13 @@ N three sides came in at once.
 N It was very loud. I approve
 N of loud, in moderation.
 -
+N The column of light does not
+N flicker. It stands in the
+N middle of the room like
+N something that has been
+N standing there since before
+N there were rooms, and does not
+N care who came in.
 N {TAG} held the foot of the ramp
 N while Tallow worked on the
 N core. I threw grenades where
@@ -408,6 +499,12 @@ N count its machine, whole. It
 N stays where it is. My charges
 N are still in the bag. I asked
 N to stay, in case of next time.
+N When the light went out the
+N room went blue, then grey, and
+N the sentinels came down soft
+N as leaves. Tallow put her
+N hand on the dead core. "Sleep,"
+N she said. I did not laugh.
 
 @brief 23
 L THE CRUISER AGAIN. THE WELDS BROKE.
@@ -451,10 +548,24 @@ N {TAG} put me on the mount by
 N the bay doors and left me
 N there. Best order of my life.
 -
+N From the mount you see the
+N whole hangar at once, the
+N slant of light, the dropship
+N still half cut, the welded
+N doors standing open now like
+N a mouth. I did not look at
+N them. I looked at the sights.
 N The remnant wanted the ship's
 N drive. The Flood wanted us.
 N They both got the barrel.
 -
+N There is a quiet after the
+N tenth wave that is not like
+N any other quiet. The barrel
+N ticks as it cools. {TAG} came
+N up and stood on the step
+N beside the mount, said nothing,
+N and I was glad of that.
 N I asked to stay. Reef said
 N Holler needs someone to shout
 N back at. I can do that.
@@ -495,6 +606,11 @@ N marines who went down into the
 N swamp with the captain. I will
 N not write the rest.
 -
+N The deck is cold. Colder than
+N the rest of the ship. I do
+N not think that is the air. I
+N think it is the room keeping
+N what it saw.
 N The deck is a high room of
 N purple light. The Flood came up
 N the ramps. The remnant came
@@ -511,6 +627,12 @@ N After, the engineers packed up
 N and took nothing. I stood where
 N he died, a minute. I tapped
 N Anja's charm. It held.
+N On the way out I stopped at
+N the door and looked back once.
+N The light had come round to
+N the place I had stood. It lay
+N there a minute. Then we went.
+N Anja, I was somewhere today.
 
 @brief 25
 L SIMULATOR RUN. A PARK IN A TOWER.
@@ -526,8 +648,8 @@ H WAR GAMES 4 / QUARANTINE
 N SITE: THE TRAINING CORE. AN
 N INDOOR PARK HIGH IN A TOWER IN
 N NEW MOMBASA, EARTH, FROM WAR
-N GAMES RECORDS. THE FIRST
-N SPARTANS TRAINED ON THIS ONE.
+N GAMES RECORDS. SPARTANS HAVE
+N TRAINED ON THIS ONE.
 N FOE: SIMULATED QUARANTINE. THE
 N RANGE AI ADDED SENTINELS. IT
 N SAYS THE REAL SITE HAS THEM.
@@ -552,22 +674,37 @@ N has none I could find. Someone
 N rich lived here once. Then it
 N was a park. Now it is a record.
 -
+N The water runs in stone
+N channels with no engine
+N behind it, and the light comes
+N down between the leaves in
+N pieces. It is the first place
+N the core has built that I
+N would sit in. I did. Ten
+N seconds. Nobody saw.
 N The AI put in the Flood, and
 N the remnant, and then the
 N sentinels too, and said the
 N real wreck will have them all.
 N I believe it. It has not lied.
 -
-N It said the first Spartans ran
-N this same record once. I
-N told the others after. They
-N ran it well anyway.
+N It said Spartans ran this
+N record once. I told the
+N others after. They ran it
+N well anyway.
 -
 N {TAG} knew the halls by the
 N third wave and was waiting at
 N every corner before they came.
 N I told {TAG} so. Kindly.
 -
+N It is a thing to watch, a
+N volunteer learning a place.
+N The first wave you run. By the
+N third you are standing where
+N the fight will be before the
+N fight knows it. By the tenth
+N you are the place.
 N After, a packet came from the
 N office. Sealed. Not for now.
 N Bram, the long job is nearly
@@ -622,10 +759,24 @@ N hole. I did not write how I
 N felt. I wrote the waves. It is
 N easier.
 -
+N There is a light in the hall.
+N I do not know from where. It
+N comes down from the burnt roof
+N in one line and lands on the
+N floor by the hole, and the
+N hole is darker for it. I
+N wrote that. It is not a wave.
 N {TAG} found a plate on a rail
 N with the ship's name on it. We
 N left it where it was.
 -
+N {TAG} wiped the dust off it
+N with a glove, so the name
+N showed, and stood up, and
+N went back to the line. Kiln
+N saw. Kiln did not say
+N anything. Kiln took his helmet
+N off for a second. In there.
 N Wave ten. Sentinels, Flood and
 N remnant, all at once. Kiln was
 N very quiet. Then very loud.
@@ -672,6 +823,13 @@ N from here once, at the very
 N end. Nobody says more than
 N that. Nobody needs to.
 -
+N The hangar is open to the
+N stars at one end. Where the
+N fighter went out there is
+N nothing now but the dark and
+N the bend of what is left,
+N going up and away, very far,
+N very slow.
 N Wave ten was all of it. The
 N Flood, the remnant, the guards.
 N Reef held. Kiln held. Quill
@@ -683,6 +841,14 @@ N at last. Not to break the
 N wreck. To close it. He cried
 N a little. So did I.
 -
+N We stood on the pad and
+N watched the charges take the
+N road. The dust came out of
+N the hangar mouth in a slow
+N grey breath and hung there,
+N and the stars came through
+N it, and Reef hummed, one bar,
+N and stopped.
 N Back on the platform the core
 N had a new run waiting: a combat
 N simulation of the Chief's

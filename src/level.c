@@ -23,6 +23,7 @@
 #include "grenade_throw.h"
 #include "firefight_mix.h"      /* FIREFIGHT's wave composer: each unit's kind and weapon by the wave (the director keeps the count and the timing) */      /* the player's grenade throw: wind-up, the hand at frame 2, the release at the clip's key frame (OpenCE units.c) */       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
 #include "outpost_intro.h"   /* the OUTPOST opening and its reader (level_outpost_intro) */
+#include "outpost_ach.h"     /* OUTPOST achievements: oach_mask (#51) */
 #include "outpost_run.h"     /* OUTPOST: what a finished run earns, and what a first clear unlocks (orun_award) */
 #include "outpost_team.h"    /* ... the seated team, and what a bot knows (ot_mem) */
 #include "outpost_files.h"   /* the lines image on the disc */
@@ -28820,6 +28821,7 @@ static void firefight_mission_clear(void) {
 static void firefight_mission_record(void) {
     if (ff.contract) {   /* M3: a chain contract: the run counts, the file is written once (the mask and the best score went in with the award) */
         if (outpost.runs < UINT16_MAX) outpost.runs++;
+        profile_outpost_award(oach_mask(&outpost), 1);   /* #51: the OUTPOST rows, OUTPOST-only */
         if (outpost_store() < 0) printf("OUTPOST: no VMU, the progress stays in this session\n");
         return;
     }
@@ -28827,6 +28829,7 @@ static void firefight_mission_record(void) {
     ops_note_wave(&outpost, (unsigned)ff.mission, ff.dir.wave > 0 ? (unsigned)ff.dir.wave : 0u);
     if (outpost.runs < UINT16_MAX) outpost.runs++;
     if (!ff.mission_cleared) { outpost.last_arena = (uint8_t)ff.mission; outpost.last_side = (uint8_t)ff.side; outpost.last_result = OPS_RESULT_LOST; }
+    profile_outpost_award(oach_mask(&outpost), 1);   /* #51 */
     if (outpost_store() < 0) printf("OUTPOST: no VMU, the progress stays in this session\n");
 }
 
@@ -28878,6 +28881,7 @@ static void firefight_outpost_award(uint32_t score, int won) {
     const unsigned contract = ff.mission >= 0 ? opr_contract((unsigned)ff.mission, (unsigned)ff.side) : 0u;
     const opc_contract_t *chain = ff.contract ? opc_get(ff.contract) : NULL;   /* M3: a chain contract unlocks by its own table (outpost_chain.h) */
     if (chain && ff.mission_cleared) ops_chain_clear(&outpost, ff.contract, score, ff.dir.step);   /* the mask, the best score and the step it was made at */
+    if (chain && ff.mission_cleared && ff.contract_level == FF_DIFF_LEGENDARY) ops_chain_legend(&outpost, ff.contract);   /* #51: the Legendary clears (The Weld Holds) */
     orun_award_unlock(&outpost, score, (unsigned)ff.dir.wave, won, 0u, chain ? ff.mission_cleared && ff.mission_first : ff.mission >= 0 && ff.mission_first, chain ? chain->unlock : opr_unlock_of(contract), &r);
     if (ff.loot_supply) {   /* the SUPPLY crates taken this run (src/ff_loot.h): the BALANCE and EARNED, as the run's own SUPPLY; the BUY TERMINAL spent ff_term.loot_spent of them already */
         const uint32_t kept = ff.loot_supply > ff_term.loot_spent ? ff.loot_supply - ff_term.loot_spent : 0u;

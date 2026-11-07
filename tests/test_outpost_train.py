@@ -38,7 +38,7 @@ class OutpostTrain(unittest.TestCase):
         save = read("src/outpost_save.h")
         self.assertIn("#define OPS_TRAIN_OFF 540", save)
         self.assertIn("#define OPS_TRAIN_BYTES 8", save)
-        self.assertIn("#define OPS_USED_BYTES (OPS_TRAIN_OFF + OPS_TRAIN_BYTES)", save)
+        self.assertIn("#define OPS_TRAIN_END (OPS_TRAIN_OFF + OPS_TRAIN_BYTES)", save)   # 548; #51 put the Legendary mask after it (OPS_USED_BYTES 552)
         self.assertIn("vchr_store_t train;", save)
 
     def test_hub_row_and_note(self):

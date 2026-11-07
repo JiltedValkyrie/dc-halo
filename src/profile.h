@@ -41,6 +41,11 @@ static inline int profile_ach_at(unsigned row) { return profile_nth_bit(PRF_SHOW
 static inline int profile_skull_at(unsigned row) { return profile_nth_bit(PRF_SKULL_SHIPPED, row); }
 static inline unsigned profile_skull_rows(void) { return (unsigned)__builtin_popcount(PRF_SKULL_SHIPPED); }
 static inline int profile_may_earn(void) { return profile.p.skulls_selected == 0u; }
+/* #51 the OUTPOST rows: `mask` is outpost_ach.h oach_mask(&outpost) (row bit i = ach2 row PRF_A2_OUTPOST0 + i). `in_outpost` is the OUTPOST-only allowed flag: only an OUTPOST call site passes 1 (the save writes in level.c's run end and main.c's menu write), so no other mode can earn them; a skull ON and the debug lock still stop it (prf_open). */
+static inline void profile_outpost_award(uint32_t mask, int in_outpost) {
+    const int allowed = in_outpost && profile_may_earn();
+    for (unsigned i = 0; i < PRF_A2_OUTPOSTS; i++) if (mask >> i & 1u) prf_unlock2(&profile, allowed, PRF_A2_OUTPOST0 + i);
+}
 
 /* #51 the OUTPOST and MULTIPLAYER blocks of the ACHIEVEMENTS page (ach2 rows 0..10 and 11..21, profile_save.h): words and points by ach2 row (menu_draw.c, Gouache's final copy). The page is
  * one list: the shown campaign rows, then a header row OUTPOST and its 11 rows, then a header row MULTIPLAYER and its 11 rows. profile_page_row maps a list row to what it shows. */

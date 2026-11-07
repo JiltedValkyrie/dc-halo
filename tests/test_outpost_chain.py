@@ -49,7 +49,8 @@ class Wiring(unittest.TestCase):
         self.assertIn("#define OPC_CONTRACTS 27", header)
         save = read("src/outpost_save.h")
         self.assertIn("#define OPS_CHAIN_END (OPS_CHAIN_OFF + 4 + 5 * OPS_CHAIN)", save)
-        self.assertIn("#define OPS_USED_BYTES (OPS_TRAIN_OFF + OPS_TRAIN_BYTES)", save)
+        self.assertIn("#define OPS_TRAIN_END (OPS_TRAIN_OFF + OPS_TRAIN_BYTES)", save)
+        self.assertIn("#define OPS_USED_BYTES (OPS_LEGEND_OFF + 4)", save)   # #51: the Legendary mask after the training store
         self.assertIn("#define OPS_CHAIN_OFF 400", save)
         self.assertIn("static inline int ops_chain_clear(", save)
         level = read("src/level.c")

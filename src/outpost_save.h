@@ -37,7 +37,9 @@
 #define OPS_CHAIN_END (OPS_CHAIN_OFF + 4 + 5 * OPS_CHAIN)   /* 539: the chain block's end; a file that stops before it (272 or 400 used) reads with an empty chain */
 #define OPS_TRAIN_OFF 540         /* the FIELD OPS training store (vmu_char.h vchr_store_t), field by field: levels u16 (five 3 bit levels) | xp u16 | day u16 | counter u8 | merged u8 (docs/archive/feature/VMU_MINIGAME.md) */
 #define OPS_TRAIN_BYTES 8
-#define OPS_USED_BYTES (OPS_TRAIN_OFF + OPS_TRAIN_BYTES)   /* 548: what this build writes and the crc covers; a file that stops before 540 reads with no training */
+#define OPS_TRAIN_END (OPS_TRAIN_OFF + OPS_TRAIN_BYTES)   /* 548: the end of the training store; a file that stops before it reads with no training */
+#define OPS_LEGEND_OFF OPS_TRAIN_END   /* #51 OUTPOST achievements: u32, contract n = bit n - 1, set when the contract was cleared on LEGENDARY (the rows The Weld Holds and Hold the Door) */
+#define OPS_USED_BYTES (OPS_LEGEND_OFF + 4)   /* 552: what this build writes and the crc covers; a file that stops at 548 (or before 540) reads with no legend mask (or no training) */
 #define OPS_CHAIN_STEPS 7         /* firefight_difficulty.h: steps 0..6 */
 #define OPS_CHAIN_SCORE_MAX 99999999u
 #define OPS_FILE_BYTES 896        /* 128 + 896 = 1024 = two VMU blocks; the unused tail is zero */
@@ -124,6 +126,7 @@ typedef struct {
     uint32_t chain;
     uint32_t chain_best[OPS_CHAIN];
     uint8_t chain_step[OPS_CHAIN];
+    uint32_t legend;   /* #51: the chain contracts cleared on LEGENDARY (bit n - 1); body 548..551 */
     vchr_store_t train;   /* FIELD OPS (VMU): this character's training as merged from its VMU card (outpost_train.h); body 540..547 */
 } ops_t;
 
@@ -260,6 +263,7 @@ static inline void ops_sanitize(ops_t *o) {
     if (o->mission_difficulty >= FF_DIFFS) o->mission_difficulty = FF_DIFF_NORMAL;
     o->contracts &= (1u << OPS_CONTRACTS) - 1u;
     o->chain &= (1u << OPS_CHAIN) - 1u;
+    o->legend &= o->chain;   /* a contract cannot be cleared on LEGENDARY without being cleared */
     for (int i = 0; i < OPS_CHAIN; i++) {
         if (o->chain_best[i] > OPS_CHAIN_SCORE_MAX) o->chain_best[i] = OPS_CHAIN_SCORE_MAX;
         if (o->chain_step[i] >= OPS_CHAIN_STEPS) o->chain_step[i] = 3;   /* a step out of range reads as today's tuning */
@@ -353,6 +357,7 @@ static inline unsigned ops_pack(const ops_t *src, uint8_t *out) {
         ops_put16(b + OPS_TRAIN_OFF, levels); ops_put16(b + OPS_TRAIN_OFF + 2, o.train.xp); ops_put16(b + OPS_TRAIN_OFF + 4, o.train.day);
         b[OPS_TRAIN_OFF + 6] = o.train.counter; b[OPS_TRAIN_OFF + 7] = o.train.merged ? 1 : 0;
     }
+    ops_put32(b + OPS_LEGEND_OFF, o.legend);
     memcpy(out, OPS_MAGIC, 4);
     out[4] = OPS_VERSION;
     ops_put16(out + 6, OPS_USED_BYTES);
@@ -403,12 +408,13 @@ static inline int ops_unpack(ops_t *o, const uint8_t *d, unsigned size) {
         o->chain = ops_get32(b + OPS_CHAIN_OFF);
         for (int i = 0; i < OPS_CHAIN; i++) { o->chain_best[i] = ops_get32(b + OPS_CHAIN_OFF + 4 + 4 * i); o->chain_step[i] = b[OPS_CHAIN_OFF + 4 + 4 * OPS_CHAIN + i]; }
     }
-    if (used >= OPS_USED_BYTES) {   /* the FIELD OPS training store; a file written before it has none (ops_default: all zero) */
+    if (used >= OPS_TRAIN_END) {   /* the FIELD OPS training store; a file written before it has none (ops_default: all zero) */
         const uint16_t levels = ops_get16(b + OPS_TRAIN_OFF);
         for (int i = 0; i < VCHR_SKILLS; i++) o->train.level[i] = (uint8_t)((levels >> (3 * i)) & VCHR_LEVEL_MAX);
         o->train.xp = ops_get16(b + OPS_TRAIN_OFF + 2); o->train.day = ops_get16(b + OPS_TRAIN_OFF + 4);
         o->train.counter = b[OPS_TRAIN_OFF + 6]; o->train.merged = b[OPS_TRAIN_OFF + 7] ? 1 : 0;
     }
+    if (used >= OPS_USED_BYTES) o->legend = ops_get32(b + OPS_LEGEND_OFF);   /* a file from before it has none */
     ops_sanitize(o);
     return 0;
 }
@@ -435,6 +441,8 @@ static inline int ops_chain_clear(ops_t *o, unsigned n, uint32_t score, unsigned
     if (first || score > o->chain_best[n - 1u]) { o->chain_best[n - 1u] = score; o->chain_step[n - 1u] = (uint8_t)(step < OPS_CHAIN_STEPS ? step : 3u); }
     return first;
 }
+/* #51: contract n was cleared on LEGENDARY (call with the run's level after ops_chain_clear). */
+static inline void ops_chain_legend(ops_t *o, unsigned n) { if (n >= 1u && n <= OPS_CHAIN && ops_chain_done(o, n)) o->legend |= 1u << (n - 1u); }
 static inline int ops_arena_cleared(const ops_t *o, unsigned arena) { return arena < OPS_ARENAS && (o->contracts >> (arena * OPS_SIDES) & 7u) != 0; }
 static inline unsigned ops_arenas_cleared(const ops_t *o) { unsigned n = 0; for (unsigned a = 0; a < OPS_ARENAS; a++) n += (unsigned)ops_arena_cleared(o, a); return n; }
 static inline void ops_note_wave(ops_t *o, unsigned arena, unsigned wave) { if (arena < OPS_ARENAS && wave > o->best_wave[arena]) o->best_wave[arena] = (uint8_t)(wave > 99 ? 99 : wave); }
