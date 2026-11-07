@@ -503,7 +503,7 @@ class MpSeparate(MpEngineHost):
         bot = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8").replace("\r\n", "\n")
         engage = bot[bot.index("static inline void mp_bot_engage("):]
         engage = engage[:engage.index("\n}\n")]
-        self.assertEqual(2, engage.count("if (d > MP_BOT_MELEE_WU) mp_bot_go(b, w, b->known, o);"))   # the charge and the hunt
+        self.assertEqual(2, engage.count("if (d > MP_BOT_MELEE_WU && w->tick >= b->wall_until) mp_bot_go(b, w, b->known, o);"))   # the charge and the hunt
 
 
 class MpBody(MpEngineHost):

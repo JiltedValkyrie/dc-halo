@@ -122,6 +122,7 @@ static inline mp_bot_skill_t mp_bot_skill(int skill) {
 #define MP_BOT_WATCH_TICKS 150         /* a cautious persona (aggression < 50) that lost sight holds and watches this long (5 s), then hunts: the radar kept the target known for ever */
 #define MP_BOT_STUCK_TICKS 60          /* alive, not SPAWN, and no 0.5 wu of progress for 2 s: a stand-still (mp_bot_stuck) */
 #define MP_BOT_STUCK_WU 0.5f
+#define MP_BOT_WALL_HOLD_TICKS 150      /* #40: a chase that was BLOCKED stands and fires this long (5 s) before it walks at the target again: the target is where no route goes (a deck above, a pocket below) */
 #define MP_BOT_UNSTICK_TICKS 20        /* a blocked walk: the route and goal are dropped and it walks 2 wu one random way for 0.67 s, then plans again */
 enum { MP_STUCK_NONE, MP_STUCK_BLOCKED, MP_STUCK_FOLLOW, MP_STUCK_WATCH, MP_STUCK_HOLD };   /* why it stood still (the level's BOT stuck row); only BLOCKED is a fault it recovers from */
 enum { MP_STICK_NONE, MP_STICK_FOLLOW, MP_STICK_LEAD };
@@ -229,7 +230,7 @@ typedef struct {
     /* quirks (mp_bot_killed / mp_bot_teabag, mp_bot_think): 12 + 24 + 1 = 37 B, 40 with the alignment */
     float tb_pos[3];                /* the corpse it teabags */
     int32_t tb_tick, tb_end, tb_cool;   /* the tick the toggles began (-1 still walking to the corpse); the sequence is over by here; no new sequence before here */
-    int32_t hold_until, hop_tick, blind_until;
+    int32_t hold_until, hop_tick, blind_until, wall_until;   /* wall_until: #40, no hunt walk before this tick (a BLOCKED chase) */
     uint8_t tb_n;                   /* crouch pairs still to do (0 = no sequence) */
     uint8_t stuck_why;              /* #40: MP_STUCK_* of the stand-still now (NONE while it makes progress); stuck_n: blocked recoveries this life */
     uint8_t stuck_n, stuck_walk;    /* stuck_walk: ticks it walked since the last progress (a hold before a walk does not count) */
@@ -735,14 +736,14 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
     const int fresh = w->tick - b->eyes_tick <= MP_BOT_FIRE_FRESH_TICKS;
     mp_bot_hop_roll(b, w->tick, o);
     if (mp_bot_q(b, MP_Q_CHARGE)) {   /* a zerger: straight at where it was sensed, to melee reach, no standoff, no back-off, no strafe */
-        if (d > MP_BOT_MELEE_WU) mp_bot_go(b, w, b->known, o);
+        if (d > MP_BOT_MELEE_WU && w->tick >= b->wall_until) mp_bot_go(b, w, b->known, o);
         return;
     }
     if (!fresh || d > s->range || d > s->fight * 1.5f) {
         const mp_bot_persona_t *p = mp_bot_persona(b);
         const int32_t lost = w->tick - (b->eyes_tick > b->state_tick ? b->eyes_tick : b->state_tick);
         if (!fresh && p && p->aggression < 50 && lost < MP_BOT_WATCH_TICKS) return;   /* lost sight, a cautious persona: holds and watches where it was, for MP_BOT_WATCH_TICKS (#40) */
-        if (d > MP_BOT_MELEE_WU) mp_bot_go(b, w, b->known, o);   /* hunt: to where it was last sensed, and stop at melee reach (issue #18: not onto it, into its body) */
+        if (d > MP_BOT_MELEE_WU && w->tick >= b->wall_until) mp_bot_go(b, w, b->known, o);   /* hunt: to where it was last sensed, and stop at melee reach (issue #18: not onto it, into its body); not while a BLOCKED chase stands (wall_until) */
         return;
     }
     const shz_vec3_t to = shz_vec3_normalize_safe(shz_vec3_sub(mp_bot_v(b->known), mp_bot_v(me)));
@@ -839,6 +840,7 @@ static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
     b->stuck_walk = 0;
     b->stuck_why = MP_STUCK_BLOCKED;
     if (b->stuck_n < 255) b->stuck_n++;
+    if (b->state == MP_BOT_ENGAGE) b->wall_until = w->tick + MP_BOT_WALL_HOLD_TICKS;   /* #40 (her three recorded matches: 50 of 72 BOT stuck rows were a chase, route 0/0): the walk at the target found no route, each recovery cleared the failed plan and the bot walked at the wall again, 22 recoveries a match; it now holds and fires 5 s */
     if (b->goal_item >= 0 && b->goal_item < w->item_count && b->goal_item < MP_BOT_ITEM_BITS) {
         const float *ip = w->item[b->goal_item].pos;
         if (shz_vec2_distance_sqr(shz_vec2_init(ip[0], ip[1]), shz_vec2_init(me[0], me[1])) <= 4.0f * MP_BOT_NODE_WU * MP_BOT_NODE_WU)   /* it stands at the spot but cannot touch it (a height
@@ -864,7 +866,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         b->state = MP_BOT_DEAD; b->target = MP_NONE; b->route_n = b->route_i = 0; b->need_route = b->route_more = b->plan_failed = 0;
         b->goal_node = MP_NAV_NONE; b->goal_item = b->skip_item = -1;
         memset(b->items_unreach, 0, sizeof(b->items_unreach));   /* a new spawn: another place, other routes */
-        b->tb_n = 0; b->hold_until = 0;   /* a death ends a teabag and a cover hold */
+        b->tb_n = 0; b->hold_until = 0; b->wall_until = 0;   /* a death ends a teabag, a cover hold and a wall hold */
         b->stuck_why = MP_STUCK_NONE; b->stuck_n = 0; b->unstick_until = 0;
         return;
     }
