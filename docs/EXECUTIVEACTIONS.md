@@ -438,3 +438,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Scholar (lore: infantry first, no H2 vehicle models; New Mombasa unclear), Lead (frozen scope for the next image, bakes needed).
 - Call: tracked as an issue and a tracker row (OPEN), not part of tonight's PARITYTEST image; Zanzibar cost survey after the current items (map pack, bake, RAM/VRAM, MP list entry, bot nav); New Mombasa waits for her to say which map (nobody asks her tonight). Both count for How Did We Get Here? once playable.
 - Why: new maps need assets and a bake window; building them now would delay the image and the Parity playtest.
+
+## 2026-11-07 Turf for the New Mombasa slot: blocked on the map file
+- Question: her pick: "Bring in Turf then." Turf is a downloadable map (Killtacular Pack), not on the original H2 disc; export/h2/maps has no turf.map.
+- Sides: Scholar (facts; blocker). Lead: she is asleep, no prompts tonight.
+- Call: nothing built; morning list gets one line: she supplies turf.map (A) or we cut a Turf-inspired block from the 03a_oldmombasa campaign geometry (B). Zanzibar survey continues after the image items.
+- Why: the source file does not exist on disk and a hand-made block is a design choice she should see first.
