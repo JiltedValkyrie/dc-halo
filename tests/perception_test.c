@@ -22,6 +22,10 @@ int main(void) {
     wpn_percep_t p = grunt(), marine = grunt();
     marine.peripheral_distance = 0.0f;
     float full, partial;
+    /* F21-DIFF: the tag perception starts on EASY only (0); NORMAL..LEGENDARY keep the flat sight; the debug row forces it; never a match; off when the image has it off */
+    CHECK(perception_starts_on(0, 1, 0, 0) && !perception_starts_on(0, 1, 0, 1) && !perception_starts_on(0, 1, 0, 2) && !perception_starts_on(0, 1, 0, 3), "easy only");
+    CHECK(perception_starts_on(1, 1, 0, 3) && perception_starts_on(1, 0, 0, 2) && perception_starts_on(1, 0, 1, 1), "the debug row forces it");
+    CHECK(!perception_starts_on(0, 1, 1, 0) && !perception_starts_on(0, 0, 0, 0), "never a match, off when the image is off");
     /* knowledge factors scale the maximum: noncombat 0.4, guard 0.6, searching 0.8, definite 1.0 */
     CHECK(NEAR(perception_max_distance(&p, PERCEPTION_NONCOMBAT), 16.0f) && NEAR(perception_max_distance(&p, PERCEPTION_GUARD), 24.0f) &&
           NEAR(perception_max_distance(&p, PERCEPTION_SEARCHING), 32.0f) && NEAR(perception_max_distance(&p, PERCEPTION_DEFINITE), 40.0f), "knowledge factors");

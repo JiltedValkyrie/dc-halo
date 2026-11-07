@@ -60,7 +60,7 @@ class MpDebugOff(unittest.TestCase):
                        "bipmove_set_surface_reject(!(dbg_bits & MENU_DBG_REJECT_OFF))", "objcoll_set_mover_hulls((dbg_bits & MENU_DBG_BOULDER_HULLS) != 0)"):
             self.assertIn(reader, level)
         # F21: the flag also comes on by the compile time PERCEPTION_ON (1 in the campaign image, never in a match: !mp_mode here and PERCEPTION_ON 0 in the MP objects); the debug row still comes from dbg_bits only
-        self.assertIn("#define PERCEPTION_NOW() (((dbg_bits & MENU_DBG_PERCEPTION) != 0) || (PERCEPTION_ON && !mp_mode))", level)
+        self.assertIn("#define PERCEPTION_NOW() perception_starts_on((dbg_bits & MENU_DBG_PERCEPTION) != 0, PERCEPTION_ON, mp_mode, gameplay.difficulty)", level)
         self.assertEqual(len(re.findall(r"video->debug_bits|\.debug_bits|->debug_bits", level)), 1)   # level.c reads the saved set once, at video_apply_options
         # the viewer's fly code needs !campaign_mode, and a match sets campaign_mode
         self.assertIn("if (pressed && !campaign_mode) {   /* viewer-only fly code", level)

@@ -99,6 +99,7 @@
 #include "fp_weapon.h"
 #include "campaign.h"
 #include "gameplay.h"
+#include "perception.h"   /* perception_starts_on: the F21 flag by difficulty (F21-DIFF) */
 #include "item_phys.h"   /* F124: dropped pickups fall (OpenCE items.c item_update) */
 #define PICKUP_DROP_HEIGHT 0.5f   /* a drop leaves the unit's hand this high over its feet (port: the hand marker is not read) */
 #define PICKUP_DROP_SPEED 0.0333f  /* units.c unit_drop_item: real_random_range(0.0267, 0.040) wu a tick, the middle */
@@ -224,7 +225,7 @@ static int dbg_capture_on;
 static void dbg_capture(const char *text);
 static int level_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 /* PERCEPTION_ON (default 0 in gameplay.h, which gameplay.c shares; Makefile var PERCEPTION_ON is 1 for the campaign ELF and mk/mp.mk passes 0, tracker F21): 1 starts every campaign level with the ENEMY EYES FROM TAGS flag on, as the DEBUG COMPARE row does for one session, and compiles the F21-S3 hearing in */
-#define PERCEPTION_NOW() (((dbg_bits & MENU_DBG_PERCEPTION) != 0) || (PERCEPTION_ON && !mp_mode))   /* the F21 tag perception flag: the session debug row, or the campaign image (PERCEPTION_ON 1, never a match) */
+#define PERCEPTION_NOW() perception_starts_on((dbg_bits & MENU_DBG_PERCEPTION) != 0, PERCEPTION_ON, mp_mode, gameplay.difficulty)   /* the F21 tag perception flag: the session debug row, or the campaign image (PERCEPTION_ON 1) on EASY only (F21-DIFF), never a match */
 static int serial_verbose = SERIAL_VERBOSE;   /* F-SERIAL-TIER: 0 QUIET, 1 FULL (the image's default, DEBUG SERIAL LOG flips it: video_apply_options) */
 static uint8_t serial_row_open, serial_row_quiet;   /* a row built by several printf calls keeps the tier of its first */
 /* LOGSPAM (FULL only): more than LOGSPAM_BYTES of serial a frame for LOGSPAM_FRAMES frames in a row names the last row sent; at most LOGSPAM_ROWS such rows a session. */
