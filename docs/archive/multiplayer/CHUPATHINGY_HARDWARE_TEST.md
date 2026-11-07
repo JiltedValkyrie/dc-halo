@@ -25,8 +25,8 @@ RAM and 448 KiB free VRAM. These load checks do not establish sustained fit.
 | Item | First test |
 |---|---|
 | Peer | One PC player-host and one DCE client; native gameplay network 41 |
-| Content | The same original Xbox Blood Gulch map on both sides; DCE's verified conversion |
-| Match | Slayer, two advertised slots, on-foot profile, AR/pistol starting weapons, no map weapons or vehicles |
+| Content | The same original Xbox stock map on both sides; DCE's verified conversion |
+| Match | Slayer, two advertised slots; see "Stock maps and map weapons" for the accepted rules |
 | Link | Direct LAN native TCP and UDP, selected host port (normally 5150); BBA / Flycast BBA first |
 | Excluded | Join-in-progress, host migration, native dedicated servers, custom maps, other modes, internet invites/tunnels, modem qualification |
 
@@ -38,6 +38,33 @@ that is outside this initial native profile even if it has only two players.
 
 The host-side admission tool understands 32 and 41. The playable runtime remains
 41-only. A successful 32 lobby probe is NOT permission to run 32 gameplay.
+
+## Stock maps and map weapons (Build 15 content lane)
+
+Native join covers the 13 stock match maps in `tools/assets/mp_maps.py`, chosen by the host's settings. The lobby links first,
+reads the map's tag path from the settings, then runs the content check for that map. A map outside the table (custom pack, other
+game version) starts no disc read and shows UNSUPPORTED MATCH: DCE has no bake of it and no way to make one on the console.
+
+| Host rules | Accepted when |
+|---|---|
+| Default Slayer, vehicles on | The map places no vehicle (11 maps). Blood Gulch and Sidewinder wait for vehicle support |
+| Slayer, vehicles none, map weapons on | Any stock map except Carousel |
+| Slayer, vehicles none, AR/pistol, no map weapons | Any stock map |
+
+Carousel has a Slayer flamethrower row and the Dreamcast has no flamethrower weapon record, so map weapons on it are refused.
+Rat Race's field generators have a 100 point shield the Dreamcast does not track: the host owns them and the shield stays drawn.
+Weapon sets, teams and other modes stay refused by the exact rules check.
+
+Stage every map at once; each needs its original map file and its bake's `weapons.json`:
+
+```sh
+python -m tools.net.chupathingy_testkit prepare --stage "<existing-staged-disc>" --out "<new-private-poc-stage>" \
+  --maps all --source-maps "<folder of original .map files>" \
+  --bake "<assets_build>" --image "out/$IMAGE"
+```
+
+Each map adds its OCCT sidecar (about 21 KB), a 48 B OCID and a rebuilt DPM1 on the private stage. No original map goes on the disc.
+`python -m tools.net.opence_map_audit` lists what each map asks of the client.
 
 ## 1. Prepare a fresh private stage
 

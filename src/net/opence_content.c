@@ -31,6 +31,34 @@ static int session_valid(const opence_session_t *s) {
  * Slayer rules with vehicles NONE, custom AR/pistol, no map weapons. It is not
  * native default Slayer and does NOT remove grenades or equipment (:9100).
  */
+static const opence_stock_map_t stock_maps[OPENCE_STOCK_MAPS] = {
+#include "opence_stock_maps.inc"
+};
+const opence_stock_map_t *opence_content_stock_map(unsigned index) {
+    return index < OPENCE_STOCK_MAPS ? &stock_maps[index] : NULL;
+}
+const opence_stock_map_t *opence_content_folder_map(const char *folder) {
+    if (folder) for (unsigned i = 0; i < OPENCE_STOCK_MAPS; ++i)
+        if (!strcmp(folder, stock_maps[i].folder)) return &stock_maps[i];
+    return NULL;
+}
+const opence_stock_map_t *opence_content_source_map(const uint8_t digest[32]) {
+    if (digest) for (unsigned i = 0; i < OPENCE_STOCK_MAPS; ++i)
+        if (!memcmp(digest, stock_maps[i].source_sha256, 32)) return &stock_maps[i];
+    return NULL;
+}
+const opence_stock_map_t *opence_content_session_map(const opence_session_t *s) {
+    if (!session_valid(s) || le32(s->settings.map_rules)) return NULL;
+    /* Whole 128 B name: exact path, then all zero. Never a prefix or a display name. */
+    const char *name = (const char *)s->settings.map_rules + 4;
+    for (unsigned i = 0; i < OPENCE_STOCK_MAPS; ++i) {
+        const size_t n = strlen(stock_maps[i].scenario) + 1;
+        if (memcmp(name, stock_maps[i].scenario, n)) continue;
+        for (unsigned k = 4 + (unsigned)n; k < 132; ++k) if (s->settings.map_rules[k]) return NULL;
+        return &stock_maps[i];
+    }
+    return NULL;
+}
 static int rules_match(const opence_settings_t *s, unsigned profile) {
     static const uint8_t variant[80] = {
         [0] = 2, [8] = 3, [28] = 0x2c, [29] = 1,
@@ -43,32 +71,40 @@ static int rules_match(const opence_settings_t *s, unsigned profile) {
     };
     for (unsigned i = 0; i < sizeof(variant); ++i) {
         uint8_t wanted = variant[i];
-        if (profile == OPENCE_PROFILE_ON_FOOT && i == 48) wanted = 1;
+        if (profile != OPENCE_PROFILE_SLAYER && i == 48) wanted = 1;
         if (s->map_rules[156 + i] != wanted) return 0;
     }
     for (unsigned i = 0; i < sizeof(options); ++i) {
         uint8_t wanted = options[i];
         if (profile == OPENCE_PROFILE_ON_FOOT &&
             (i == 10 || i == 11 || i == 24 || i == 27)) wanted = 1;
+        if (profile == OPENCE_PROFILE_ON_FOOT_WEAPONS) {
+            /* game_engine.h:247: vehicle_set[2] NONE, no_map_weapons off, loadout
+             * category or custom. The host owns every object it then creates. */
+            if (i == 10 || i == 11) wanted = 1;
+            if (i == 24 && s->ending[8 + i] == 1) wanted = 1;
+        }
         if (s->ending[8 + i] != wanted) return 0;
     }
-    return s->map_rules[236] == 0 && s->map_rules[237] <= 2 &&
-        s->map_rules[238] == 2 && s->map_rules[239] <= 2 &&
+    /* network_game_manager.h: [236] co-op flags, of which only "dedicated" (bit 2) may be set;
+     * a dedicated host is a machine with no player, so one more machine. [238] is what the
+     * host would admit, not who is here: the roster check below holds the match to 2 players. */
+    const unsigned dedicated = s->map_rules[236] == 4;
+    return (s->map_rules[236] == 0 || dedicated) && s->map_rules[237] <= 2 &&
+        s->map_rules[238] >= 2 && s->map_rules[238] <= 128 && s->map_rules[239] <= 2 &&
         le16(s->map_rules + 240) <= 3 &&
-        le16(s->map_rules + 242) >= 1 && le16(s->map_rules + 242) <= 2;
+        le16(s->map_rules + 242) >= 1 && le16(s->map_rules + 242) <= 2u + dedicated;
 }
 int opence_content_profile(const opence_session_t *s, unsigned profile,
                            uint32_t implemented, opence_profile_t *out) {
-    static const char map[] = "levels\\test\\bloodgulch\\bloodgulch";
     if (!out) return OPENCE_CONTENT_BAD_STATE;
     memset(out, 0, sizeof(*out));
     if (!session_valid(s)) return OPENCE_CONTENT_BAD_STATE;
     const opence_settings_t *v = &s->settings;
-    if (le32(v->map_rules) || memcmp(v->map_rules + 4, map, sizeof(map)))
-        return OPENCE_CONTENT_BAD_MAP;
-    for (unsigned i = 4 + sizeof(map); i < 132; ++i)
-        if (v->map_rules[i]) return OPENCE_CONTENT_BAD_MAP;
-    if ((profile != OPENCE_PROFILE_SLAYER && profile != OPENCE_PROFILE_ON_FOOT) ||
+    const opence_stock_map_t *map = opence_content_session_map(s);
+    if (!map) return OPENCE_CONTENT_BAD_MAP;
+    if ((profile != OPENCE_PROFILE_SLAYER && profile != OPENCE_PROFILE_ON_FOOT &&
+         profile != OPENCE_PROFILE_ON_FOOT_WEAPONS) ||
         !rules_match(v, profile)) return OPENCE_CONTENT_BAD_RULES;
     if (v->player_count != 2 || s->player_count != 2 || s->machine >= 128)
         return OPENCE_CONTENT_BAD_ROSTER;
@@ -85,7 +121,13 @@ int opence_content_profile(const opence_session_t *s, unsigned profile,
     out->required = OPENCE_CAP_ALL;
     if (profile == OPENCE_PROFILE_ON_FOOT)
         out->required &= ~(OPENCE_CAP_MAP_WEAPONS | OPENCE_CAP_VEHICLES);
+    /* A map with no placed vehicle needs no vehicle code, whatever the variant's set. */
+    if (profile == OPENCE_PROFILE_ON_FOOT_WEAPONS || !map->vehicles)
+        out->required &= ~OPENCE_CAP_VEHICLES;
     out->missing = out->required & ~implemented;
+    /* A map weapon with no Dreamcast record can be picked up: same refusal as an absent capability. */
+    if (map->map_weapon_gap && (out->required & OPENCE_CAP_MAP_WEAPONS))
+        out->missing |= OPENCE_CAP_MAP_WEAPONS;
     return out->missing ? OPENCE_CONTENT_MISSING_CAPABILITY : OPENCE_CONTENT_OK;
 }
 static uint32_t damage_offset(const opence_content_t *v) { return 128u + v->tags * 12u; }

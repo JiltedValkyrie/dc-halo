@@ -44,6 +44,28 @@ class TestKit(unittest.TestCase):
         return kit.prepare(self.source,self.out,self.map,self.weapon,self.image,
                            root=self.root,exporter=exporter)
 
+    def test_several_maps_each_get_their_own_inputs(self):
+        other=self.source/'hangemhigh'; other.mkdir()
+        for name in ('map.bin','mpgame.bin','tagindex.bin','weapons.bin'):
+            (other/name).write_bytes(b'synthetic')
+        (self.source/kit.MAP/'opence_source.bin').write_bytes(b'stale')
+        maps=self.root/'maps'; maps.mkdir()
+        (maps/'bloodgulch.map').write_bytes(b'a'); (maps/'hangemhigh.map').write_bytes(b'b')
+        bake=self.root/'bake'
+        for name in ('bloodgulch','hangemhigh'):
+            (bake/name).mkdir(parents=True); (bake/name/'weapons.json').write_text('{}')
+        seen={}
+        def exporter(stage,name,source,weapons):
+            seen[name]=(source.name,weapons.parent.name)
+            for file in kit.NATIVE_FILES: (stage/name/file).write_bytes(b'fresh')
+            return {'fixture_only':True}
+        r=kit.prepare(self.source,self.out,None,None,self.image,root=self.root,exporter=exporter,
+                      maps=('bloodgulch','hangemhigh'),source_maps=maps,bakes=[bake])
+        self.assertEqual(seen,{'bloodgulch':('bloodgulch.map','bloodgulch'),'hangemhigh':('hangemhigh.map','hangemhigh')})
+        self.assertEqual(r['maps'],['bloodgulch','hangemhigh'])
+        self.assertEqual((self.out/kit.MAP/'opence_source.bin').read_bytes(),b'fresh')
+        self.assertFalse(r['gameplay_accepted'])
+
     def test_new_stage_and_explicit_flags(self):
         r=self.prepare()
         self.assertFalse(r['gameplay_accepted'])

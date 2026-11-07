@@ -110,8 +110,8 @@ static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count)
         if (first.reason != CP_REASON_FULL && first.reason != CP_REASON_CLOSED) first.reason = CP_REASON_CANDIDATE;
     } else {
         memset(&first, 0, sizeof first);
-        snprintf(first.map, sizeof first.map, "bloodgulch");
-        snprintf(first.gametype, sizeof first.gametype, "On foot");
+        snprintf(first.map, sizeof first.map, "hangemhigh");
+        snprintf(first.gametype, sizeof first.gametype, "Slayer");
         first.version = 41; first.engine = 2; first.capacity = 2; first.reason = CP_REASON_CANDIDATE;
     }
     snprintf(first.name, sizeof first.name, "%s", CROSSPLAY_OFFICIAL_NAME);

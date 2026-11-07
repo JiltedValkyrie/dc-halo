@@ -200,6 +200,12 @@ static int mp_native_frame(const controls_t *ctl,float dt) {
     hud_controls=map;
     controls_eval(map,ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():controls_keyboard_mouse_extra_map(),
         &input,&n->controls,dt,&controls);
+    /* A dead body is the host's object until the host deletes it: never "death done", which would
+     * let populate_actors or a new spawn take its slot from under the world binding. */
+    for (unsigned qd=0;qd<GP_MAX_ACTORS;qd++) {
+        gameplay_actor_t *d=&gameplay.actors[qd];
+        if (d->occupied && d->state==GP_DEAD && d->death_age>d->death_duration) d->death_age=d->death_duration;
+    }
     const int blocked=controller_missing||was_open||mp_pause_open||player_input_off;
     if (!blocked) {
         const float sensitivity=(float)ctl->look_sens/5.0f,sign=ctl->invert_y?-1.0f:1.0f;

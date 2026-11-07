@@ -418,7 +418,11 @@ static void native_tick(menu_t *m) {
         if (s->settings_valid) {
             const int profile = -(int)native->profile_result;
             v->reason = profile == OPENCE_CONTENT_BAD_ROSTER || profile == OPENCE_CONTENT_BAD_STATE ? MENU_NATIVE_WAIT_PLAYER :
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+                profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
+#else /* POC-ONLY BASELINE */
                 profile == OPENCE_CONTENT_MISSING_CAPABILITY ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
+#endif /* POC-ONLY END */
             v->players = s->settings.player_count > NET_MAX_HUMANS ? NET_MAX_HUMANS : s->settings.player_count;
             for (unsigned i = 0; i < v->players; i++) {
                 net_play_slot_t *sl = &v->slots[i];
@@ -432,11 +436,15 @@ static void native_tick(menu_t *m) {
             }
             /* Show setup only after the exact native profile was recognized. */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-            if (profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK) {
+            if (native->map >= 0 && (profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK)) {
 #else /* POC-ONLY BASELINE */
             if (profile == OPENCE_CONTENT_MISSING_CAPABILITY) {
 #endif /* POC-ONLY END */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+                v->match.map = native->map; v->match.gametype = 0; v->match.score = 15;
+#else /* POC-ONLY BASELINE */
                 v->match.map = MAP_MP_DEFAULT; v->match.gametype = 0; v->match.score = 15;
+#endif /* POC-ONLY END */
             }
         }
     }
@@ -445,7 +453,8 @@ static void native_tick(menu_t *m) {
         if (native->probe_taken) return; /* loader/world borrower still owns this loan */
 #endif
         if (native->failure) {
-            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? MENU_NATIVE_REJECTED : MENU_NATIVE_CONNECTION;
+            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? MENU_NATIVE_REJECTED :
+                native->transport_error == OPENCE_TRANSPORT_IN_GAME ? MENU_NATIVE_GAME_RUNNING : MENU_NATIVE_CONNECTION;
             v->status = native->failure == OPENCE_LOBBY_REFUSED ? NET_PLAY_REFUSED : NET_PLAY_LOST;
             v->lost = native->failure != OPENCE_LOBBY_DATA; v->ind.state = v->lost ? NET_IND_LOST : NET_IND_NONE;
         }

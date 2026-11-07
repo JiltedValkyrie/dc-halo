@@ -48,7 +48,7 @@ static void *entry(void *arg) {
     return 0;
 }
 kthread_t *thd_create_ex(const kthread_attr_t *attr, void *(*fn)(void *), void *arg) {
-    CHECK(!attr->create_detached && attr->stack_size==16*1024 && attr->prio==PRIO_DEFAULT+1);
+    CHECK(!attr->create_detached && attr->stack_size==16*1024 && attr->prio==PRIO_DEFAULT);
     CHECK(live_threads==0);
     if (fail_create) return NULL;
     kthread_t *thread=calloc(1,sizeof *thread); if (!thread) return NULL;
@@ -93,7 +93,7 @@ int main(int argc, char **argv) {
     CHECK(opence_content_verify(root,"bloodgulch",&native,count_continue,NULL)==0);
     CHECK(reference_calls>=32); /* native fixture exercises voluntary sleep */
     CHECK(mp_data_begin_native(-1,&native)==-1 && mp_data_begin_native(13,&native)==-1);
-    CHECK(mp_data_begin_native(0,&native)==-1 && mp_data_begin_native(MAP_MP_DEFAULT,NULL)==-1);
+    CHECK(mp_data_begin_native(13,&native)==-1 && mp_data_begin_native(MAP_MP_DEFAULT,NULL)==-1);
     fail_create=1; CHECK(mp_data_begin_native(MAP_MP_DEFAULT,&native)==-1); fail_create=0;
     CHECK(live_threads==0 && joins==0);
     for (unsigned i=0;i<3;++i) {

@@ -141,16 +141,11 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
         return 1;
     }
     if (v->kind==OPENCE_DIST_SYNCHRONIZED) {
-        unsigned humans=0;
-        for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) {
-            const opence_world_object_t *b=&w->object[i];
-            if (!b->active || b->kind!=OPENCE_WORLD_BIPED) continue;
-            if (b->owner==w->ticket.slots[0]) humans|=1;
-            if (b->owner==w->ticket.slots[1]) humans|=2;
-        }
-        if (humans!=3) return fail(w,OPENCE_WORLD_CONSTRUCT);
+        /* A player waiting to spawn has no biped yet; the match start waits for both poses. */
         w->synchronized=1; return 1;
     }
+    /* opence_distributed.c shape(): host presentation, no game state. */
+    if (v->kind==75||v->kind==79||v->kind==81||v->kind==82||v->kind==84||v->kind==85||v->kind==88||v->kind==89) return 0;
     if (w->ops.record) {
         int result=w->ops.record(w->user,v,batched);
         return result<0?fail(w,OPENCE_WORLD_UNSUPPORTED):result;

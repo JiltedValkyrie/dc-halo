@@ -48,7 +48,7 @@ static int mp_native_pickup(void *ctx,unsigned slot,const opence_pickup_t *v) {
     if (v->kind==OPENCE_PICKUP_WEAPON || v->kind==OPENCE_PICKUP_AMMUNITION) {
         if (d->kind!=OPENCE_WORLD_WEAPON) return -1;
         const int kind=weapon_kind_for_tag(d->dce_tag);
-        if (kind!=WPN_PISTOL && kind!=WPN_RIFLE) return -1;
+        if (kind<0 || kind>=WPN_TYPES) return -1;
         const wpn_def_t *w=weapon_def((unsigned)kind);
         message=w->pickup_message;
         if (v->kind==OPENCE_PICKUP_AMMUNITION) { message++; quantity=v->count; sound=w->pickup_sound; }
@@ -117,14 +117,11 @@ static int mp_native_damage_indices(const opence_damage_event_t *v,int body) {
     return 1;
 }
 static int mp_native_static_inapplicable(const mp_run_t *r) {
-    /* Audited source map: all19 scenery definitions have body/shield maxima0;
-     * no device definitions. Native static_target(network_damage.c606) cannot
-     * select any. Exact source identity is mandatory; other maps fail closed. */
-    static const uint8_t source[32]={0x50,0xfe,0x52,0x40,0x6f,0x07,0x5d,0x97,
-        0x5e,0x24,0x10,0x0a,0x65,0xb2,0x6f,0xf6,0x96,0x45,0x80,0x23,0xdd,0x35,0x09,0x87,
-        0x89,0x53,0x05,0x2a,0xb0,0xef,0x85,0x8f};
-    return r->native->world.ticket.profile==OPENCE_PROFILE_ON_FOOT &&
-        !memcmp(r->native->world.ticket.source_sha256,source,sizeof source);
+    /* Audited stock map (tools/net/opence_map_audit.py, exact source identity; another map
+     * fails closed). Twelve have no scenery or device native static_target can select
+     * (network_damage.c:606). Rat Race's c_field_generator has a 100 shield: the host owns it;
+     * the Dreamcast keeps no state for it, so the shield stays drawn. DEPARTURE, tracked. */
+    return opence_content_source_map(r->native->world.ticket.source_sha256)!=NULL;
 }
 static int mp_native_damage(void *ctx,const opence_damage_event_t *v,const opence_authority_object_t *target) {
     mp_run_t *r=ctx;
