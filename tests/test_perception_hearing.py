@@ -103,8 +103,9 @@ class PerceptionOnImage(unittest.TestCase):
         level = read("src/level.c")
         self.assertNotIn("#define PERCEPTION_ON 0", level)   # the default lives in gameplay.h, one source for gameplay.c and level.c
         self.assertIn("#ifndef PERCEPTION_ON\n#define PERCEPTION_ON 0", read("src/gameplay.h"))
-        self.assertIn("#define PERCEPTION_NOW() (((dbg_bits & MENU_DBG_PERCEPTION) != 0) || (PERCEPTION_ON && !mp_mode))", level)   # no SERIAL_VERBOSE in it: the campaign release image carries it
+        self.assertIn("#define PERCEPTION_NOW() perception_starts_on((dbg_bits & MENU_DBG_PERCEPTION) != 0, PERCEPTION_ON, mp_mode, gameplay.difficulty)", level)   # no SERIAL_VERBOSE in it: the campaign release image carries it
         self.assertNotIn("SERIAL_VERBOSE && PERCEPTION_ON", level)
+        self.assertIn("return debug_row || (image_on && !match && difficulty == 0u);", read("src/perception.h"))   # F21-DIFF: EASY only (her word 2026-11-06)
         self.assertEqual(1, level.count("gameplay_set_perception("))
         self.assertEqual(2, level.count('PERCEPTION_NOW() ? "on" : "off"'))   # the serial row tells what the flag really is
 
