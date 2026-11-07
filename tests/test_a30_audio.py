@@ -25,7 +25,9 @@ A30_AUDIO_LIMIT_MB = 40  # dialog + music + cutscene of a30 at the disc budget (
 class BuildTableTests(unittest.TestCase):
     def test_a30_builds_every_audio_category_then_stitches_and_indexes(self):
         table = bm.steps("a30")
-        self.assertEqual(table["audio"][-2:], ["--map", "a30"])           # no --categories sfx: music, dialog, cutscene and aivox too
+        at = table["audio"].index("--map")
+        self.assertEqual(table["audio"][at:at + 2], ["--map", "a30"])           # no --categories sfx: music, dialog, cutscene and aivox too (--aivox-rate may follow)
+        self.assertNotIn("--categories", table["audio"])
         order = list(table)
         self.assertEqual(order[order.index("audio") + 1:order.index("audio") + 3], ["stitch-music", "dialogue"])
         self.assertLess(order.index("dialogue"), order.index("aivox"))

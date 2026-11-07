@@ -104,6 +104,9 @@ int mp_net_round_heard(void) { return 0; }
 /* the death cry pick: not this test */
 #define mp_dv_wire(v) 0
 #define mp_dv_voc(a,b,c,d) 0
+#include "mp_lift.h"   /* #77: the generated mover carries a remote human on a lift; no lifts in this test */
+static const mp_lift_t *mp_lift_rows;
+static unsigned mp_lift_n;
 #include "mp_remote_level_generated.h"
 #endif
 

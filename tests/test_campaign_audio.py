@@ -31,7 +31,9 @@ class BuildTableTests(unittest.TestCase):
         for name in MAPS:
             self.assertIn(name, bm.DIALOGUE_MAPS)
             table = bm.steps(name)
-            self.assertEqual(table["audio"][-2:], ["--map", name], name)       # no --categories sfx: music, dialog, cutscene and aivox too
+            at = table["audio"].index("--map")
+            self.assertEqual(table["audio"][at:at + 2], ["--map", name], name)       # no --categories sfx: music, dialog, cutscene and aivox too (--aivox-rate may follow)
+            self.assertNotIn("--categories", table["audio"], name)
             order = list(table)
             self.assertEqual(order[order.index("audio") + 1:order.index("audio") + 3], ["stitch-music", "dialogue"], name)
             self.assertLess(order.index("dialogue"), order.index("aivox"), name)
