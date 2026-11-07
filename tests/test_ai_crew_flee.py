@@ -1,0 +1,87 @@
+"""F-A10-CREW-FLEE (#11, OPEN): a10 containment_1's flee_crewman never leaves its spawn (tests/ai_crew_flee_test.c).
+
+The squad's initial state is "fleeing" with no command list and no move positions; the mission script waits for it to stand inside volume containment_1_trigger_3
+(`volume_test_objects_all`, instr 193, no timeout) before the door closes. The port's crew has no flee action (src/ai.c squad_mask / squad_tick / cover_tick), so it stands
+at the spawn, 3.8 wu south of the box. This pins the CURRENT behaviour over the real a10a BSP, ai.bin and src/ai.c + src/gameplay.c. When Senior lands the crew flee
+action the C test fails on "stood still": flip the expectation to "reaches the box" and move the tracker row to DONE."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+BSP = ROOT / "assets_build/a10/bsp"
+AIBIN = ROOT / "assets_build/a10/campaign/ai.bin"
+INVENTORY = ROOT / "assets_build/a10/campaign/inventory.json"
+SPAWN_SQUAD = "flee_crewman"
+
+
+def volume_and_spawn():
+    inv = json.loads(INVENTORY.read_text(encoding="utf-8"))
+    vol = next(v for v in inv["trigger volumes"] if v["name"] == "containment_1_trigger_3")
+    assert vol["rotation vector forward"] == [1.0, 0.0, 0.0] and vol["rotation vector up"] == [-0.0, -0.0, 1.0], "the volume is axis aligned"
+    lo = vol["starting corner"]
+    hi = [a + b for a, b in zip(lo, vol["ending corner offset"])]
+    squad = next(s for e in inv["encounters"] for s in e["squads"] if s["name"] == SPAWN_SQUAD)
+    return lo, hi, squad
+
+
+def run_harness():
+    compiler = shutil.which(os.environ.get("CC", "gcc"))
+    if not compiler and os.name == "nt":
+        candidate = Path("C:/msys64/mingw64/bin/gcc.exe")
+        if candidate.exists():
+            compiler = str(candidate)
+    if not compiler:
+        raise unittest.SkipTest("host C compiler missing")
+    for need in (BSP / "a10a.dcc", BSP / "a10a.dcb", BSP / "a10a.dcv", BSP / "a10a.dcm", AIBIN, INVENTORY):
+        if not need.exists():
+            raise unittest.SkipTest("built a10 assets missing: %s" % need)
+    lo, hi, squad = volume_and_spawn()
+    spawn = squad["starting locations"][0]["position"]
+    env = os.environ.copy()
+    env["PATH"] = str(Path(compiler).parent) + os.pathsep + env.get("PATH", "")
+    with tempfile.TemporaryDirectory() as temp:
+        binary = Path(temp) / ("ai_crew_flee" + (".exe" if os.name == "nt" else ""))
+        subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)",
+                        "tests/ai_crew_flee_test.c", "src/ai.c", "src/ai_nav.c", "src/campaign.c", "src/gameplay.c", "src/weapon.c", "src/collision.c",
+                        "src/actor_mover.c", "src/bipmove.c", "src/objcoll.c", "-lm", "-o", str(binary)], cwd=ROOT, env=env, check=True)
+        args = [str(BSP / "a10a.dcc"), str(BSP / "a10a.dcb"), str(BSP / "a10a.dcv"), str(AIBIN)] + ["%.4f" % v for v in (*spawn, *lo, *hi)]
+        out = subprocess.run([str(binary), *args], cwd=ROOT, env=env, capture_output=True, text=True)
+    return out, lo, hi, spawn
+
+
+class CrewFlee(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.out, cls.lo, cls.hi, cls.spawn = run_harness()
+        cls.values = {}
+        for line in cls.out.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 2:
+                try:
+                    cls.values[parts[0]] = [float(x) for x in parts[1:]]
+                except ValueError:
+                    pass
+
+    def test_the_harness_passes_over_real_data(self):
+        self.assertEqual(self.out.returncode, 0, self.out.stdout + self.out.stderr)
+        self.assertIn("ok", self.out.stdout)
+
+    def test_the_spawn_is_outside_the_box_the_script_waits_for(self):
+        # source pin: the spawn is south of the volume's lower y (3.8 wu, the evidence in #11); if the data moves, the row needs a look
+        self.assertLess(self.spawn[1], self.lo[1] - 3.0)
+        self.assertGreater(self.hi[1], self.lo[1] + 8.0)
+
+    def test_current_behaviour_the_crew_stands_still(self):
+        v = self.values
+        self.assertEqual(v["crew_path"][0], 0.0, "it walked: the crew flee landed, flip this test and the F-A10-CREW-FLEE row")
+        self.assertEqual(v["crew_inside_tick"][0], -1.0)
+        self.assertEqual(v["crew_dead"][0], 0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
