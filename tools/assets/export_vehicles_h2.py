@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""MULTIPLAYER: the vehicles of a Halo 2 map hosted in a CE folder (mp_maps.MP_H2_HOSTED, Zanzibar in bloodgulch; #52) -> <host>/vehicles_<h2>.bin.
+
+The host's vehicles.bin (export_vehicles.py, Blood Gulch's Warthog, Scorpion and Ghost types) is read back and its placements replaced by the Halo 2 map's own spawns,
+swapped onto the host's types (H2_VEHICLE_SWAP, Scholar 2026-11-07): the type table, physics and seats stay byte for byte, so the model, hull and sound loads are a CE map's
+(level.c load_models only loads the types a placement uses). The match places them through its variant set as every vehicle (src/mp_vehicles.h: Slayer places the Warthog
+only, game_engine.c:6058), so the Ghosts stand on sets that allow them. level.c mp_vehicles_file reads this file through map_mp_t vehicles.
+Run: python tools/assets/export_vehicles_h2.py <zanzibar> <assets_build/bloodgulch/vehicles.bin> <out vehicles_zanzibar.bin>   (the map from DCE_H2_MAPS / export/h2/maps)"""
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import export_netgame_h2 as en2  # noqa: E402
+import export_vehicles as ev  # noqa: E402
+
+BS = chr(92)
+EQUIP_ITMC_DATUM = en2.EQUIP_ITMC + 4
+# Halo 2 vehicle spawn (netgame equipment row naming a vehc) -> the host's vehicle type path(s), first present wins; None = dropped (Scholar's final rows 2026-11-07).
+H2_VEHICLE_SWAP = {
+    BS.join(("multiplayer", "single_vehicles", "warthog_gauss")): (BS.join(("vehicles", "rwarthog", "rwarthog")), BS.join(("vehicles", "warthog", "warthog"))),   # the rocket Warthog if the host has it, else the chain gun
+    BS.join(("multiplayer", "single_vehicles", "warthog")): (BS.join(("vehicles", "warthog", "warthog")),),
+    BS.join(("multiplayer", "single_vehicles", "ghost")): (BS.join(("vehicles", "ghost", "ghost_mp")),),
+    BS.join(("multiplayer", "single_vehicles", "h_turret_ap")): None,
+}
+
+
+def from_h2(m, host_blob):
+    """(vehicles.bin bytes, [(h2 vehicle, host type path, pos, yaw)]) of an h2map.H2Map and the host's vehicles.bin bytes."""
+    model = ev.unpack(host_blob)
+    by_path = {t["path"]: i for i, t in enumerate(model["types"])}
+    scn = next(t for t in m.tags if t[0] == "scnr")
+    o, mm = m.off(scn[2]), m.m
+    n, a = m.block(o, en2.EQUIP_BLOCK)
+    placements, report = [], []
+    for k in range(n):
+        e = a + en2.EQUIP_SIZE * k
+        if mm[e + en2.EQUIP_ITMC:e + en2.EQUIP_ITMC + 4][::-1] != b"vehc":
+            continue
+        datum, = struct.unpack_from("<I", mm, e + EQUIP_ITMC_DATUM)
+        name = m.ref_name(datum)
+        if name not in H2_VEHICLE_SWAP:
+            raise ValueError(f"netgame equipment {k}: Halo 2 vehicle {name!r} has no CE swap (H2_VEHICLE_SWAP)")
+        want = H2_VEHICLE_SWAP[name]
+        if want is None:
+            continue
+        path = next((p for p in want if p in by_path), None)
+        if path is None:
+            raise ValueError(f"{name}: none of {want} is a vehicle type of the host (vehicles.bin has {sorted(by_path)})")
+        pos = struct.unpack_from("<3f", mm, e + en2.EQUIP_POS)
+        yaw, = struct.unpack_from("<f", mm, e + en2.EQUIP_POS + 12)
+        placements.append({"block_index": len(placements), "type": by_path[path], "name_index": -1, "flags": 0, "variant": 0, "team": 0, "pos": pos,
+                           "rot": (yaw, 0.0, 0.0), "body_vitality": 0.0, "bsp_mask": 1})   # bsp_mask 1: the hosted map is its folder's one BSP (map.c bsps[0])
+        report.append((name, path, pos, yaw))
+    model["placements"] = placements
+    return ev.pack(model), report
+
+
+def main(argv):
+    if len(argv) != 3:
+        print(__doc__)
+        return 2
+    import h2map
+    path = h2map.require_maps(argv[0] + ".map")[argv[0] + ".map"]
+    host = Path(argv[1]).read_bytes()
+    with h2map.H2Map(path) as m:
+        blob, report = from_h2(m, host)
+    Path(argv[2]).write_bytes(blob)
+    print(f"export_vehicles_h2: {argv[0]}: {len(report)} placements ({', '.join(sorted({r[1].rsplit(BS, 1)[-1] for r in report}))}) -> {argv[2]} {len(blob)} B")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

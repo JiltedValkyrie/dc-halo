@@ -1088,6 +1088,8 @@ static void skull_art_sync(void);   /* sync_actor_models: the skulls as placemen
 #define MP_DRAW_OPTION VIDEO_DRAW_MP   /* F15.d (her b3 item 2), 100 % since F-MP-DRAW-100 (her order 2026-11-06; menu.h VIDEO_DRAW_MP); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
 static void mp_vehicles_filter(void);   /* vehicle_models_load, before its models: the variant set's placements (below level_multiplayer) */
+static const char *mp_vehicles_file(void);   /* the match's vehicles table: the folder's vehicles.bin, or a hosted Halo 2 map's own (map_mp_t vehicles; Zanzibar in bloodgulch, #52) */
+#define VEHICLES_FILE() (mp_mode ? mp_vehicles_file() : map_file("vehicles.bin"))
 #define MP_VEH_OK(pi) (!mp_mode || (pi) >= 64u || (mp_veh_allowed >> (pi) & 1u))
 #include "mp_colours.h"   /* F15.c: each match player's change colour (team red / blue, else the profile row) */
 static uint8_t mp_colour_row[MP_MAX_PLAYERS];   /* the profile row of player p this match (mp_level_colours) */
@@ -1109,6 +1111,7 @@ static inline void mp_hook_attach(void) {}
 #define MP_VEH_OK(pi) 1
 #endif
 #if !DCE_MULTIPLAYER
+#define VEHICLES_FILE() map_file("vehicles.bin")   /* the campaign ELF: the folder's table (#52) */
 #define MP_CARRYING() 0
 #define MP_BALL_HELD() 0
 #define MP_ART_PLACE 0
@@ -38131,7 +38134,7 @@ begin_map:
         controls_load(map_file("campaign/controls.bin"));   /* missing: the map has no control */
         blips_load(map_file("campaign/blips.bin"));
         devfx_load(map_file("campaign/devfx.bin"));   /* missing: the machines are silent */
-        vehicle_defs_load(map_file("vehicles.bin"),map_file("vehicle_preview.flag"),map_file("vehpaths.bin"));   /* missing: no gameplay vehicles (a10, every map without VEHICLES) */
+        vehicle_defs_load(VEHICLES_FILE(),map_file("vehicle_preview.flag"),map_file("vehpaths.bin"));   /* missing: no gameplay vehicles (a10, every map without VEHICLES) */
         vehicle_coll_load(map_file("vehcoll.pak"),map_file("vehfeat.pak"));   /* after bipmove_set_objects above: the hulls register level_objects_gather too */
         camera_points_load(map_file("campaign/cameras.bin"));
         ai_free(&ai_data);
@@ -41662,6 +41665,10 @@ static void mp_items_tick(mp_run_t *r) {
 #ifndef MP_LEVEL_VEHICLE_SET
 #define MP_LEVEL_VEHICLE_SET (-1)   /* -1: the variant's own (mp_vehicle_set_slayer); a test image may build it with MP_VEH_SET_DEFAULT */
 #endif
+static const char *mp_vehicles_file(void) {
+    const map_mp_t *mm = map_mp(map_current());
+    return map_file(mm && mm->vehicles ? mm->vehicles : "vehicles.bin");   /* NULL: every CE map as before */
+}
 static void mp_vehicles_filter(void) {
     const int set = MP_LEVEL_VEHICLE_SET >= 0 ? MP_LEVEL_VEHICLE_SET : mp_vehicle_set_slayer(mp_live ? mp_live->game.v.teams : 0);
     unsigned kept = 0, unnamed = 0, per[MP_VEH_TYPES + 1] = { 0 };

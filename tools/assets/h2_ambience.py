@@ -54,11 +54,12 @@ OUT_DIR = "h2_ambience"
 OWN_BLOCK = re.compile(r"^h2[ad]\d+$")
 BED_RATE = 11025
 BS = chr(92)
-# arena -> the bed lsnd its scenario names (scnr / sbsp refs, 2026-11-04). Block ids follow this order: h2a0 / h2d0 Midship, h2a1 / h2d1 Lockout, h2a2 / h2d2 Cyclotron.
+# arena -> the bed lsnd its scenario names (scnr / sbsp refs, 2026-11-04). Block ids follow this order: h2a0 / h2d0 Midship, h2a1 / h2d1 Lockout, h2a2 / h2d2 Cyclotron, h2a3 / h2d3 Zanzibar.
 BEDS = {
     "midship": BS.join(("sound", "ambience", "midship", "midship")),
     "lockout": BS.join(("sound", "ambience", "lockout", "lockout", "lockout")),
     "cyclotron": BS.join(("sound", "ambience", "cyclotron", "cyclotron", "cyclotron")),
+    "zanzibar": BS.join(("sound", "ambience", "zanzibar", "zanzibar")),   # #52, host bloodgulch (h2a3 / h2d3); the ocean loop and shaft are sound scenery: not baked
 }
 TRACK_BYTES, DETAIL_BYTES = 0x58, 0x34
 ENC_CHANNELS = {0: 1, 1: 2}     # snd! encoding byte: mono, stereo

@@ -1734,7 +1734,11 @@ def mp_hosted_item_tags(m):
         if t.cls in ("weap", "eqip"):
             by_path.setdefault(t.path, t)
     out = []
-    for path in dict.fromkeys(export_netgame_h2.H2_TO_CE.values()):
+    wanted = []
+    for h2, host in mp_maps.MP_H2_HOSTED.items():   # per hosted map (Zanzibar in bloodgulch: its 11 paths, not hangemhigh's table)
+        if host == scenario:
+            wanted += export_netgame_h2.H2_MAP_TARGETS.get(h2, export_netgame_h2.H2_COMMON_TARGETS)
+    for path in dict.fromkeys(wanted):
         if path not in by_path:   # a swap target the host lacks left its spots empty and silent (Lockout rocket ammo, Senior review 2026-11-03)
             raise SystemExit(f"MULTIPLAYER: H2_TO_CE target {path!r} is not a weap / eqip tag of {scenario}")
         out.append(by_path[path])

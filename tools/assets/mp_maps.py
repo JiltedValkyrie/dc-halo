@@ -20,7 +20,8 @@ Disc 3 staging: tools/stage_discs.py (DISC_MP, these folders + the root files ev
 DISC_MP = 3
 MP_MAPS = {"beavercreek": DISC_MP, "sidewinder": DISC_MP, "damnation": DISC_MP, "ratrace": DISC_MP, "prisoner": DISC_MP, "hangemhigh": DISC_MP, "chillout": DISC_MP, "carousel": DISC_MP, "boardingaction": DISC_MP, "bloodgulch": DISC_MP, "wizard": DISC_MP, "putput": DISC_MP, "longest": DISC_MP}   # map name (her ISO maps/<name>.map) -> disc; the folder is the name
 BODY_PATHS = ("characters\\cyborg_mp\\cyborg_mp", "characters\\cyborg\\cyborg")   # the MP player unit (matg multiplayer information, CONFIRMED) first, the campaign Chief's second
-MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh"}   # Halo 2 map -> its CE host folder (Scholar 2026-11-02, plan section 1)
+MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch"}   # Halo 2 map -> its CE host folder (Scholar 2026-11-02, plan section 1)
+MP_H2_VEHICLES = ("zanzibar",)   # the hosted Halo 2 maps that place vehicles: <host>/vehicles_<h2>.bin (export_vehicles_h2.py, map_mp_t vehicles; #52)
 MP_STEPS = ("netgame", "mp-nav")
 
 
@@ -34,4 +35,6 @@ def mp_step_commands(name, tools="tools/assets/"):
         if host == name:
             steps[f"netgame-{h2}"] = [tools + "export_netgame_h2.py", h2, f"assets_build/{name}/mpgame_{h2}.bin"]
             steps[f"mp-nav-{h2}"] = [tools + "mp_nav_bake.py", "--map", name, "--arena", h2]
+            if h2 in MP_H2_VEHICLES:   # after the host's own vehicles step (it reads the host's vehicles.bin)
+                steps[f"vehicles-{h2}"] = [tools + "export_vehicles_h2.py", h2, f"assets_build/{name}/vehicles.bin", f"assets_build/{name}/vehicles_{h2}.bin"]
     return steps

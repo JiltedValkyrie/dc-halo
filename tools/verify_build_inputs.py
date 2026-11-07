@@ -48,7 +48,8 @@ import disc_profile  # noqa: E402  (the disc-space cuts and what they were baked
 
 ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
-MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh"}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal)
+MP_H2_VEHICLES = ("zanzibar",)   # mirror of mp_maps.MP_H2_VEHICLES
+MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch"}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal)
 MP_CE_MAPS = ("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel", "boardingaction", "bloodgulch", "wizard", "putput", "longest")   # mp_maps.MP_MAPS (tests/test_mp_dco_touch.py keeps them equal)
 MP_HOSTED_BSP_FILES =(".dcb", ".dco", ".dcn", ".dcc", ".dcm", ".h2bm", ".pl")   # build_map.stage_mp_hosted: what level.c opens of a hosted match map
 DISC_OF = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}   # tools/assets/build_map.py MAPS
@@ -563,6 +564,7 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     for h2, host in MP_H2_HOSTED.items():
         if (disc / host / "mpgame.bin").is_file():
             gone = [h2 + s for s in MP_HOSTED_BSP_FILES if not (disc / host / "bsp" / (h2 + s)).is_file()]
+            gone += [f for f in (f"mpgame_{h2}.bin", f"mpnav_{h2}.bin", *((f"vehicles_{h2}.bin",) if h2 in MP_H2_VEHICLES else ())) if not (disc / host / f).is_file()]   # the match files: no nav = bots stand still (Parity 2026-11-07, #52: Zanzibar does not ship without mpnav_zanzibar.bin)
             pl = disc / host / "bsp" / (h2 + ".pl")
             if not gone and (pl.read_bytes()[:4] != b"DCPL" or (pl.stat().st_size - 8) % 48):
                 gone.append(h2 + ".pl (not a DCPL file of 48-byte rows)")
