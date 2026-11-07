@@ -320,10 +320,13 @@ class ConversionTests(unittest.TestCase):
     def test_real_package_source_final_gates(self):
         directory=ROOT/'assets_build/a10'
         if not (directory/'campaign/scripts.json').exists(): self.skipTest('local scenario not extracted')
-        target,counts,approx=cc.package(directory)
-        first=target.read_bytes()
-        cc.package(directory)
-        self.assertEqual(first,target.read_bytes())
+        with tempfile.TemporaryDirectory() as temp:   # a copy named a10 (the audio folder follows the name): a real write would touch the mtimes test_campaign_split snapshots
+            copy=Path(temp)/'a10'
+            shutil.copytree(directory,copy,ignore=shutil.ignore_patterns('bitmaps.pak','models*.pak','anims*.pak','impostors.pak','cutscene_cards.pak','hud_sprites.pak','credits_art.pak','shadow_proxy.pak','cross_quads.pak'))
+            target,counts,approx=cc.package(copy)
+            first=target.read_bytes()
+            cc.package(copy)
+            self.assertEqual(first,target.read_bytes())
         header=struct.unpack_from('<4s15I',first)
         self.assertEqual((header[0],header[2],header[3]),(b'DCAM',len(first)-4,cc.fnv1a(first[64:-4])))
         self.assertEqual(counts[0:2],[126,12])
@@ -435,10 +438,13 @@ class DeviceRowTests(unittest.TestCase):
         self.assertEqual((pkg["version"], len(pkg["doors"][0]), pkg["groups"]), (3, 12, []))
 
     def test_real_a10_machine_rows(self):
-        path = ROOT / "assets_build/a10/campaign/a10.dccp"
         if not (ROOT / "assets_build/a10/campaign/scripts.json").exists(): self.skipTest("local scenario not extracted")
-        cc.package(ROOT / "assets_build/a10")
-        pkg = cc.read_package(path)
+        report = {}
+        cc.package(ROOT / "assets_build/a10", dry_run=True, report=report)   # dry run: this test never rewrites the real a10 campaign files (test_campaign_split snapshots their mtimes)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "a10.dccp"
+            path.write_bytes(report["files"]["a10.dccp"])
+            pkg = cc.read_package(path)
         self.assertEqual(pkg["version"], cc.VERSION)
         self.assertEqual(cc.VERSION, 7)   # 7: the spawn waypoints in a table (Fix B); P-A3: CAMP_WAKE, dormant tracks, 64 conversations; 6: 192 tracks, the sixth faction, the blind / deaf ops (a10 differs from version 5 by the version word only)
         self.assertEqual(len(pkg["groups"]), 9)
