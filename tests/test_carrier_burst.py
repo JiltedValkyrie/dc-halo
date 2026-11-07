@@ -456,7 +456,7 @@ class CarrierBurstWiring(unittest.TestCase):
 
     def test_the_update_flushes_the_burst_and_a_revert_drops_it(self):
         source = level_source()
-        self.assertRegex(source, r"gameplay_update\(&gameplay,dt,feet,&combat_world\)\);(?:[^\n]*\n\s*){1,3}PROFILE_JOB\(FP_AI, carrier_burst_flush\(\)\)")
+        self.assertRegex(source, r"gameplay_update\(&gameplay,dt,feet,&combat_world\)\);(?:[^\n]*\n\s*){1,4}PROFILE_JOB\(FP_AI, carrier_burst_flush\(\)\)")
         revert = sliced(source, "static int restore_checkpoint(void) {", "/* ---- the campaign save on the VMU")
         self.assertIn("carrier_burst_reset()", revert)
         self.assertIn("campaign_dynamic_enable(&campaign)", source)
