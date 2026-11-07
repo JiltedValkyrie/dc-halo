@@ -8211,11 +8211,15 @@ static int device_posed(const model_t *m, const placement_t *pl) {
  * load_models or a checkpoint restore). to_node = to_node_bind * inverse(skin of the part's node), D5. Cost: only devices
  * that moved this frame. SH4ZAM has only shz_mat4x4_inverse; skin is rigid, so its inverse is the transpose and -R^T t
  * (the rig_init rule). */
+/* F-LIFT-TOP-ONLY (#36, her order 2026-11-06: "dozens of lifts, a few piston shafts: make the pistons a special case"): only d40's six engine pistons (enc5_1_pistons1-3 / pistonn1-3, the d40
+ * campaign devices 0-5, model 'engine piston') take the stand-on-the-top rule (src/elevator.h elevator_top_touching); every other lift keeps OpenCE's touch (d40's elevator, device 16, too). */
+static int lift_top_only(int device) { return map_current() == MAP_D40 && device >= 0 && device <= 5; }
 /* ELEVATORS (src/elevator.h; OpenCE device_machines.c machine_update :304-345, bipeds.c :3003-3030, :4000-4010). The lift machines (tag name lift / elevator, devices with a collision box) move their
  * platform by the pose; the bodies standing on one are carried by what the platform moved, so a platform that descends faster than gravity pulls never leaves its rider behind (the port had no carry:
  * the Chief fell behind c10's lift_a, landed on it at 5 to 8 wu/s, bounced and fell through to his death). The elevators are the machines whose tag has _machine_is_elevator_bit
  * (machine flags 4: c10 lift / falling lift, b40 lift1600 / lift4800, d40 elevator; b40_towerlift and the doors do not). lift_delta: the displacement of the platform box's centre since the last carry. */
 static uint8_t lift_dev[DEVICE_NAMES];
+#define LIFT_TOP(id) (lift_dev[id] && lift_top_only((int)(id)))   /* a d40 piston: the top-only rule (0 B: worked out, not stored) */
 static float lift_delta[DEVICE_NAMES][3];
 static elevator_rider_t player_lift={-1,0};
 static void devices_refresh_poses(int all) {
@@ -8253,17 +8257,20 @@ static void devices_refresh_poses(int all) {
     }
     if(all) memset(lift_delta,0,sizeof(lift_delta));   /* a load or a restore moves the platform from its bind pose to its state: nobody rides that */
 }
-/* Before the devices move: is the player's body STANDING on a lift's top (OpenCE: his collision touched the machine this tick; ours is stricter, src/elevator.h)? feet_bottom = the sole; a fresh contact needs him grounded. */
-static void lift_contact(const float feet_bottom[3],int touching_allowed) {
+/* Before the devices move: is the player's body on a lift (OpenCE: his collision touched the machine this tick)? feet_bottom = the sole. A lift: the old touch, the feet a radius under the sole
+ * (feet_bottom - COLL_RADIUS, as every build before d57637e4); a d40 piston: STANDING on its top, a fresh contact needs him grounded (src/elevator.h). */
+static void lift_contact(const float feet_bottom[3],int touching_allowed,int grounded) {
     int touched=-1;
+    const float feet_low[3]={feet_bottom[0],feet_bottom[1],feet_bottom[2]-COLL_RADIUS};
     if(touching_allowed && devices.count)
         for(unsigned b=0;b<devices.count && touched<0;b++) {
             const device_box_t *box=&devices.boxes[b];
-            if(box->id<DEVICE_NAMES && lift_dev[box->id] && devices.dev[box->id].valid && !devices.dev[box->id].absent && elevator_touching(feet_bottom,COLL_RADIUS,box->world_lo,box->world_hi)) touched=box->id;
+            if(box->id>=DEVICE_NAMES || !lift_dev[box->id] || !devices.dev[box->id].valid || devices.dev[box->id].absent) continue;
+            if(LIFT_TOP(box->id) ? grounded && elevator_top_touching(feet_bottom,COLL_RADIUS,box->world_lo,box->world_hi) : elevator_touching(feet_low,COLL_RADIUS,box->world_lo,box->world_hi)) touched=box->id;
         }
     elevator_update(&player_lift,touched);
 }
-/* After the devices moved: carry what stands on a lift by what the platform moved (the player while he remembers it AND still rides it, an actor by its feet). feet_bottom = the player's sole before the carry. */
+/* After the devices moved: carry what stands on a lift by what the platform moved (the player while he remembers it, an actor by its feet; on a d40 piston only while still over its top). feet_bottom = the player's sole before the carry. */
 static int lift_rider_over(unsigned id,const float feet_bottom[3],const float d[3]) {
     for(unsigned b=0;b<devices.count;b++) {
         const device_box_t *box=&devices.boxes[b];
@@ -8277,16 +8284,16 @@ static void lift_carry(float cam_pos[3],const float feet_bottom[3]) {
     for(unsigned id=0;id<DEVICE_NAMES;id++) {
         const float *d=lift_delta[id];
         if(!lift_dev[id] || (d[0]==0.0f && d[1]==0.0f && d[2]==0.0f)) continue;
-        if(elevator_carries(&player_lift,(int)id) && lift_rider_over(id,feet_bottom,d)) { cam_pos[0]+=d[0];cam_pos[1]+=d[1];cam_pos[2]+=d[2]; }   /* beside it or below its top: the memory does not drag him */
+        if(elevator_carries(&player_lift,(int)id) && (!LIFT_TOP(id) || lift_rider_over(id,feet_bottom,d))) { cam_pos[0]+=d[0];cam_pos[1]+=d[1];cam_pos[2]+=d[2]; }   /* a piston: beside it or below its top, the memory does not drag him */
         for(int s=0;s<GP_MAX_ACTORS;s++) {
             gameplay_actor_t *a=&gameplay.actors[s];
             if(!a->occupied || a->state==GP_DEAD || (a->ai_flags&GP_AI_SEATED)) continue;
-            if(amove_on() && amove_airborne((unsigned)s)) continue;   /* standing on it: a body in the air is not carried */
+            if(LIFT_TOP(id) && amove_on() && amove_airborne((unsigned)s)) continue;   /* a piston: standing on it, a body in the air is not carried */
             for(unsigned b=0;b<devices.count;b++) {
                 const device_box_t *box=&devices.boxes[b];
                 if(box->id!=id) continue;
                 const float old_lo[3]={box->world_lo[0]-d[0],box->world_lo[1]-d[1],box->world_lo[2]-d[2]},old_hi[3]={box->world_hi[0]-d[0],box->world_hi[1]-d[1],box->world_hi[2]-d[2]};
-                if(elevator_touching(a->pos,0.3f,old_lo,old_hi)) {   /* standing on the platform where it was */
+                if(LIFT_TOP(id) ? elevator_top_touching(a->pos,0.3f,old_lo,old_hi) : elevator_touching(a->pos,0.3f,old_lo,old_hi)) {   /* on the platform where it was */
                     for(int k=0;k<3;k++) a->pos[k]+=d[k];
                     if(amove_on()) amove_moved((unsigned)s,a->pos);
                     break;
@@ -36033,7 +36040,7 @@ after_input:
                     memcpy(list[listed].centre,a->pos,12);list[listed].radius=DEVICE_BIPED_RADIUS;
                     list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction);listed++;   /* device_machines.c:259 !game_team_is_enemy(_game_team_player, unit owner team) */
                 }
-                lift_contact(feet,campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0 && grounded);   /* the sole (feet[2] is the ground under him); a fresh contact needs him standing */
+                lift_contact(feet,campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0,grounded);   /* the sole (feet[2] is the ground under him); a lift: the old touch, a d40 piston: standing on it */
                 PHYS_JOB(PS_DEVICES, devices_update(&devices,dt,list,listed));
                 for(device_sound_t machine_sound;devices_pop_sound(&devices,&machine_sound);) device_sound(machine_sound.pos,machine_sound.tag,200,machine_sound.min_dist,machine_sound.max_dist);   /* devices.c device_effect_new: the impulse sound at the device */
                 devices_refresh_poses(0);
