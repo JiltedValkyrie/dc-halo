@@ -1,8 +1,8 @@
 /* HEAP GATE (docs/plans/FEATURE_GAPS.md F-HEAP-GATE, test images only; empty in a release object). The link wraps malloc, calloc, realloc, aligned_alloc, memalign and free (Makefile).
  * SHADERS_TEST=1: names the caller of the 27,152 B chunks that pile up over plays (her b3 log, HEAPCENSUS: 1, 2, 6). One serial row per call in the size window, at most
  * ALLOC_TAG_LOAD_ROWS a load and ALLOC_TAG_ROWS for the whole boot; the address goes through sh-elf-addr2line with the image's ELF.
- * SERIAL_VERBOSE=1 (a PARITYTEST image; b40_a heap census, Lead 2026-11-07): every live chunk of ALLOC_OWNER_MIN bytes or more remembers the LOADRAM stage it was taken in
- * (alloc_owner_stage, level.c load_ram_row), and alloc_owner_rows prints the owners at the HEAP after load row: once per load, ALLOC_OWNER_PRINT rows at most. */
+ * SERIAL_VERBOSE=1 (a PARITYTEST image; b40_a heap census, Lead 2026-11-07): every live chunk of ALLOC_OWNER_MIN bytes or more remembers the loading screen asset it was taken
+ * for and its caller (alloc_owner_stage, loading.c loading_show), and alloc_owner_rows prints the owners at the HEAP after load row: once per load, ALLOC_OWNER_PRINT rows at most. */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -43,25 +43,32 @@ static void tag(const char *kind, size_t n, void *caller, void *p) {
 #define ALLOC_OWNER_LABELS 128u   /* a ring: a chunk whose stage text was overwritten prints as an older load's */
 #define ALLOC_OWNER_TEXT 64u
 #define ALLOC_OWNER_PRINT 24u
-typedef struct { uintptr_t p; uint32_t size; uint16_t label, gen; } owner_chunk_t;
+typedef struct { uintptr_t p, caller; uint32_t size; uint16_t label, gen; } owner_chunk_t;
 static owner_chunk_t owner_chunk[ALLOC_OWNER_CHUNKS];
 static unsigned owner_n;
 static char owner_text[ALLOC_OWNER_LABELS][ALLOC_OWNER_TEXT];
 static uint16_t owner_text_gen[ALLOC_OWNER_LABELS], owner_gen;
 static unsigned owner_label = ALLOC_OWNER_LABELS;   /* none yet: "before the first stage" */
+static char owner_pending[ALLOC_OWNER_TEXT];   /* the asset loading now; it takes a ring label only when a chunk of ALLOC_OWNER_MIN lands under it (most assets take none) */
+static int owner_pending_set;
 static uintptr_t owner_lo = UINTPTR_MAX, owner_hi;
 
-void alloc_owner_stage(const char *stage, const char *asset) {
-    owner_label = (owner_label + 1) % ALLOC_OWNER_LABELS;
-    owner_text_gen[owner_label] = ++owner_gen;
+void alloc_owner_stage(const char *stage, const char *asset) {   /* loading.c loading_show: every asset */
     const size_t room = ALLOC_OWNER_TEXT - 1, need = strlen(stage) + 2 + strlen(asset);
     if (need > room) asset += need - room < strlen(asset) ? need - room : strlen(asset);   /* a long path keeps its end: the tag name */
-    snprintf(owner_text[owner_label], ALLOC_OWNER_TEXT, "%s: %s", stage, asset);
+    snprintf(owner_pending, ALLOC_OWNER_TEXT, "%s: %s", stage, asset);
+    owner_pending_set = 1;
 }
 
-static void owner_add(void *p, size_t n) {
+static void owner_add(void *p, size_t n, void *caller) {
     if (!p || n < ALLOC_OWNER_MIN || owner_n >= ALLOC_OWNER_CHUNKS) return;
-    owner_chunk[owner_n++] = (owner_chunk_t){ (uintptr_t)p, (uint32_t)n, (uint16_t)owner_label, owner_label < ALLOC_OWNER_LABELS ? owner_text_gen[owner_label] : 0 };
+    if (owner_pending_set) {
+        owner_pending_set = 0;
+        owner_label = (owner_label + 1) % ALLOC_OWNER_LABELS;
+        owner_text_gen[owner_label] = ++owner_gen;
+        memcpy(owner_text[owner_label], owner_pending, ALLOC_OWNER_TEXT);
+    }
+    owner_chunk[owner_n++] = (owner_chunk_t){ (uintptr_t)p, (uintptr_t)caller, (uint32_t)n, (uint16_t)owner_label, owner_label < ALLOC_OWNER_LABELS ? owner_text_gen[owner_label] : 0 };
     if ((uintptr_t)p < owner_lo) owner_lo = (uintptr_t)p;
     if ((uintptr_t)p > owner_hi) owner_hi = (uintptr_t)p;
 }
@@ -73,16 +80,20 @@ static void owner_drop(void *p) {
         if (owner_chunk[i].p == a) { owner_chunk[i] = owner_chunk[--owner_n]; return; }
 }
 
-/* HEAPOWNER rows: the live chunks of ALLOC_OWNER_MIN bytes or more summed by the stage that took them, largest first, then a total row. */
+/* HEAPOWNER rows: the live chunks of ALLOC_OWNER_MIN bytes or more summed by the asset that took them, largest first, with the largest chunk's caller (sh-elf-addr2line with the
+ * image's ELF names the function), then the chunks with no asset one by one (taken before the first loading screen, or under an older load's text), then a total row. */
+#define ALLOC_OWNER_LOOSE 12u
 void alloc_owner_rows(const char *where) {
-    static uint32_t sum[ALLOC_OWNER_LABELS + 1];
+    static uint32_t sum[ALLOC_OWNER_LABELS + 1], big[ALLOC_OWNER_LABELS + 1];
+    static uintptr_t big_caller[ALLOC_OWNER_LABELS + 1];
     static uint16_t count[ALLOC_OWNER_LABELS + 1];
-    memset(sum, 0, sizeof sum); memset(count, 0, sizeof count);
+    memset(sum, 0, sizeof sum); memset(big, 0, sizeof big); memset(count, 0, sizeof count);
     uint32_t total = 0;
     for (unsigned i = 0; i < owner_n; i++) {
         const owner_chunk_t *c = &owner_chunk[i];
         const unsigned k = c->label < ALLOC_OWNER_LABELS && owner_text_gen[c->label] == c->gen ? c->label : ALLOC_OWNER_LABELS;
         sum[k] += c->size; count[k]++; total += c->size;
+        if (c->size > big[k]) { big[k] = c->size; big_caller[k] = c->caller; }
     }
     tag_busy = 1;
     for (unsigned row = 0; row < ALLOC_OWNER_PRINT; row++) {
@@ -90,15 +101,22 @@ void alloc_owner_rows(const char *where) {
         for (unsigned k = 0; k <= ALLOC_OWNER_LABELS; k++)
             if (sum[k] && (best > ALLOC_OWNER_LABELS || sum[k] > sum[best])) best = k;
         if (best > ALLOC_OWNER_LABELS) break;
-        printf("HEAPOWNER %s: %lu KB in %u chunks, %s\n", where, (unsigned long)(sum[best] / 1024), (unsigned)count[best],
-               best < ALLOC_OWNER_LABELS ? owner_text[best] : "before the first stage or an older load");
+        printf("HEAPOWNER %s: %lu KB in %u chunks, %s, largest %lu KB from %08lx\n", where, (unsigned long)(sum[best] / 1024), (unsigned)count[best],
+               best < ALLOC_OWNER_LABELS ? owner_text[best] : "before the first stage or an older load", (unsigned long)(big[best] / 1024), (unsigned long)big_caller[best]);
         sum[best] = 0;
+    }
+    unsigned loose = 0;
+    for (unsigned i = 0; i < owner_n && loose < ALLOC_OWNER_LOOSE; i++) {
+        const owner_chunk_t *c = &owner_chunk[i];
+        if (c->label < ALLOC_OWNER_LABELS && owner_text_gen[c->label] == c->gen) continue;
+        printf("HEAPOWNER %s: no asset: %lu KB from %08lx\n", where, (unsigned long)(c->size / 1024), (unsigned long)c->caller);
+        loose++;
     }
     printf("HEAPOWNER %s: %lu KB in %u chunks of %u B or more%s\n", where, (unsigned long)(total / 1024), owner_n, ALLOC_OWNER_MIN, owner_n >= ALLOC_OWNER_CHUNKS ? " (table full)" : "");
     tag_busy = 0;
 }
 #else
-#define owner_add(p, n) ((void)0)
+#define owner_add(p, n, caller) ((void)0)
 #define owner_drop(p) ((void)0)
 #endif
 
@@ -111,14 +129,14 @@ void alloc_tag_new_load(void) {   /* level.c load_assets */
 void *__wrap_malloc(size_t n) {
     void *p = __real_malloc(n);
     tag("malloc", n, __builtin_return_address(0), p);
-    owner_add(p, n);
+    owner_add(p, n, __builtin_return_address(0));
     return p;
 }
 
 void *__wrap_calloc(size_t count, size_t size) {
     void *p = __real_calloc(count, size);
     tag("calloc", count * size, __builtin_return_address(0), p);
-    owner_add(p, count * size);
+    owner_add(p, count * size, __builtin_return_address(0));
     return p;
 }
 
@@ -126,21 +144,21 @@ void *__wrap_realloc(void *old, size_t n) {
     owner_drop(old);
     void *p = __real_realloc(old, n);
     tag("realloc", n, __builtin_return_address(0), p);
-    owner_add(p, n);
+    owner_add(p, n, __builtin_return_address(0));
     return p;
 }
 
 void *__wrap_aligned_alloc(size_t align, size_t n) {
     void *p = __real_aligned_alloc(align, n);
     tag("aligned_alloc", n, __builtin_return_address(0), p);
-    owner_add(p, n);
+    owner_add(p, n, __builtin_return_address(0));
     return p;
 }
 
 void *__wrap_memalign(size_t align, size_t n) {
     void *p = __real_memalign(align, n);
     tag("memalign", n, __builtin_return_address(0), p);
-    owner_add(p, n);
+    owner_add(p, n, __builtin_return_address(0));
     return p;
 }
 
