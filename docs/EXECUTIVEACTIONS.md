@@ -540,3 +540,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Full 10-shard suite on 2dee704a (650 modules, 07:19-07:31): nine shards green, shard 5 one red: test_profile_pages (TELEPORT TO CONTROL added a prf_cheat and a menu_debug_teleport reset the pin did not count). Pin fixed in c285f895, module green.
 - Commits after the suite start: 0ec00ae4 (percent row, docs), 348a3960 (F-A10-CREW-FLEE pinned test, 5 OK), c285f895 (pin fix), bfee964f (navheur40, Parity PASS: test_mp_engine, test_mp_bot_stuck, test_mp_nav_bake, test_no_local_paths, test_serial_tier + mp_nav_test: 254 OK). Their touched modules are green.
 - Call: build b5 from the final tip (clean tree); no second full suite (same ruling as b2-b4). The next image runs the full suite again.
+
+## 2026-11-07 b6 tip waiver (suite at 3f702aa4, delta covered)
+- Full 10-shard suite on 3f702aa4 (651 modules, 08:21-08:32): all ten shards green.
+- Commits after the suite start: 9ff69932 (unreach40) and the nearest40 commit (Parity PASS both; test_mp_engine, test_mp_bot_stuck, test_no_local_paths, test_mp_ach_bots + mp_bot_test: 241 OK). b6 also carries crewflee11 (14b851a3, 99 tests incl. a10 locks) and the mp-nav rebake (16 graphs, 112 s, effort 0).
+- #40 cause 4 (node cap over 512) stays OPEN by the 11-03 heap ruling; F-C10-INITIAL-FLEE stays OPEN for her yes.
+- Call: build b6 from the final tip (clean tree); no second full suite. The next image runs the full suite again.
