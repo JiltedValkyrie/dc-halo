@@ -23,7 +23,7 @@ from pathlib import Path
 MP_NAV_MAX = 1024   # src/mp_nav.h MP_NAV_MAX (tests/test_mp_nav_bake.py holds them equal)
 LINK_WALK, LINK_DROP, LINK_JUMP, LINK_TELEPORT = 0, 1, 2, 3
 MAP_NODE_CAP = {   # a map's own node cap under MP_NAV_MAX: the nav file sits on the heap for the match (Lead 2026-11-03)
-    "bloodgulch": 512,   # 469 nodes at 5.0 wu, 31.7 KB, reach 97 %: 3.5 wu (869 nodes, 61.8 KB) reaches no more, 30 KB heap on the tightest map
+    "bloodgulch": 560,   # 524 nodes at 5.0 wu, 36.7 KB with the #40 ledge links (469 nodes, 31.7 KB before; 512 would coarsen it to 6.0 wu), reach 97 %: 3.5 wu (978 nodes, 71.6 KB) reaches no more (Lead 11-07)
     # "sidewinder": 512,   # the fallback if the boot's end-load heap < 2 MB (Slayer vehicles, both bodies): 383 nodes at 5.0 wu, 24.2 KB, reach 90 %
 }
 STEP_UP = 0.6        # wu a walk link may rise or fall between neighbour cells (HYPOTHESIS: biped step + slope at 2 wu cells)

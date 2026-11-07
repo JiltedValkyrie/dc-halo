@@ -41,7 +41,7 @@ class Glue(unittest.TestCase):
         self.assertIn("if (!walk_mode || cinema_mode || !campaign_mode) return;", self.body("static void draw_projectiles(void) {"))
 
     def test_the_update_runs_with_the_scene_frame(self):
-        self.assertIn("cinematic_fire_beams(frame); cinematic_wing_ribbons(frame);", self.level)
+        self.assertIn("cinematic_fire_beams(frame); cinematic_fire_sounds(frame); cinematic_wing_ribbons(frame);", self.level)
 
     def test_a_failed_model_frame_releases_every_slot(self):
         """cinematic_models returns -1 (a model not resident, placements full): the update is skipped, so the release must run, or draw_cine_wing_ribbons keeps drawing the last heads of a

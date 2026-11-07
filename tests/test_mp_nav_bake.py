@@ -197,8 +197,8 @@ class NavRules(unittest.TestCase):
         self.assertEqual(int(re.search(r"#define MP_NAV_MAX (\d+)", h).group(1)), nb.MP_NAV_MAX)
 
     def test_map_node_cap(self):
-        """Blood Gulch keeps its 512 cap (Lead 11-03: the finer grid reaches no more, 30 KB heap); a hosted arena reads its own name; never over the reader's."""
-        self.assertEqual(nb.node_cap(Path("assets_build/bloodgulch/mpnav.bin")), 512)
+        """Blood Gulch keeps its 560 cap (Lead 11-03 512, 11-07 560 for the #40 ledge links: 5.0 wu, the finer grid reaches no more, 36.7 KB heap); a hosted arena reads its own name; never over the reader's."""
+        self.assertEqual(nb.node_cap(Path("assets_build/bloodgulch/mpnav.bin")), 560)
         self.assertEqual(nb.node_cap(Path("assets_build/sidewinder/mpnav.bin")), nb.MP_NAV_MAX)
         self.assertEqual(nb.node_cap(Path("assets_build/hangemhigh/mpnav_midship.bin")), nb.MP_NAV_MAX)
         self.assertTrue(all(c <= nb.MP_NAV_MAX for c in nb.MAP_NODE_CAP.values()))
