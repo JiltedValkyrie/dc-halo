@@ -102,6 +102,11 @@ test("the licence page opens without signing in, and pages link to it", async ()
   for (const page of ["index.html", "signin.html"])
     assert.match(await readFile(new URL("../public/" + page, import.meta.url), "utf8"), /href="\/licenses\.html">Source and licences</);
   const licences = await readFile(new URL("../public/licenses.html", import.meta.url), "utf8");
+  for (const file of ["licenses.html", "licenses.mjs"]) {
+    const text = await readFile(new URL("../public/" + file, import.meta.url), "utf8");
+    assert.ok(text.includes("github.com/lamb2k/dce-web-tool"), file);
+    assert.ok(!text.includes("dc-halo"), file);
+  }
   const pins = JSON.parse(await readFile(new URL("../core-patches/pins.json", import.meta.url), "utf8"));
   for (const commit of [pins.flycast, pins.wasmFoundation, pins.ejsRetroArch]) assert.ok(licences.includes(commit), commit);
 });
