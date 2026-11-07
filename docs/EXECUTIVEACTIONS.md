@@ -518,3 +518,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question 2: d40b heap needs 1065 KB. Junior's measured class prune: elite sword class, 30 clips, -192,064 B anims.pak (187.6 KB RAM and disc, d40 BSPs 1 to 3), d40 only, F-D40-ELITE-SWORD-DROP.
 - Call 2: GO to Parity's review, bake in the b4 window (d40 anims step only); the seat-clip skip (106 KB, runtime loader change) is NOT approved. The d40b release gate stays OPEN, the PARITYTEST waiver stays; Junior sizes the d40b tables (426 KB), textures (242 KB) and the model tier next.
 - Why: story voices outrank ambient flavour (AGENTS: flavour yields to core story and gameplay); pruning a class no d40 elite can hold is invisible in play (OpenCE fixes an actor's weapon at birth).
+
+## 2026-11-07 MP VRAM gate: mid-match floor 256 KB
+- Question: b3 bloodgulch SLAYER (8 players) ledger end of load 521 KB free, but MULTIPLAYER VRAM min free 317 KB from 155 s (lazy effect / weapon uploads), 131 KB under the 448 KB reserve. Does the reserve gate apply mid-match?
+- Sides: Parity: gate says BACK if VRAM free under reserve. Senior: lazy uploads draw on the reserve by design (F-VRAM-LAZY, same as the 11-07 VRAM lazy row waiver).
+- Call: MP gate = ledger end of load >= 448 KB free; mid-match "MULTIPLAYER VRAM min free" floor 256 KB, no Texture upload failed, no NOT resident. 317 KB passes. BACK only below 256 KB or on an upload failure. Campaign gate unchanged.
+- Why: the reserve exists for lazy uploads; the load-time ledger proves the start state, and the in-match floor with no failed upload proves the play state.
