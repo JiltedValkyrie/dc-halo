@@ -80,7 +80,7 @@ F78 (a10 command display layers) and F82 (a10 nav wall screens) DONE. Never touc
 
 ## Disc profiles
 
-GDemu and emulator = full quality. Cut made only to fit CD-R (cutscene voice 33 kHz, fewer voice, lower music rate) apply ONLY when PLAY_MODE is `gdrom`. `emulator`/`gdemu` build single image full quality. One setting from PLAY_MODE, kept in bake record so mode switch stale output. Unset = full quality. Say MB saved. Write every cut in docs/BUILD.md. Memory/speed cut apply all modes.
+GDemu and emulator = full quality. Cut made only to fit CD-R (cutscene voice 33 kHz, fewer voice, lower music rate) apply ONLY when PLAY_MODE is `gdrom`. `emulator`/`gdemu` build single image full quality; `build` (launcher Just build) counts as `emulator` for cuts and the bake record. One setting from PLAY_MODE, kept in bake record so mode switch stale output. Unset = full quality. Say MB saved. Write every cut in docs/BUILD.md. Memory/speed cut apply all modes.
 
 ## Version and image
 
