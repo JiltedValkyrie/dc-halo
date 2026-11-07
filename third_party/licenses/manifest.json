@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "entries": [
+    {"id": "kallistios", "name": "KallistiOS", "use": "Kernel and drivers, including the PPP addon", "licence": "KOS License (BSD-3-Clause style)", "text": "third_party/licenses/kos-LICENSE.KOS", "images": ["campaign", "mp", "crossplay"], "links": ["KallistiOS", "-lkallisti", "-lppp", "tools/kos-patches"]},
+    {"id": "newlib", "name": "newlib", "use": "C library from the KOS toolchain", "licence": "Per-file notices, collected in COPYING.NEWLIB", "text": "third_party/licenses/newlib-COPYING.NEWLIB", "images": ["campaign", "mp", "crossplay"], "links": ["-lc", "-lm"]},
+    {"id": "sh4zam", "name": "SH4ZAM", "use": "SH-4 math", "licence": "MIT", "text": "third_party/licenses/sh4zam-LICENSE", "images": ["campaign", "mp", "crossplay"], "links": ["sh4zam", "tools/sh4zam_lib.mk"]},
+    {"id": "sh4dow-dc", "name": "SH4DOW-DC", "use": "Soft self-shadow", "licence": "MIT", "text": "third_party/sh4dow-dc/LICENSE", "images": ["campaign", "mp", "crossplay"], "links": ["sh4dow-dc"]},
+    {"id": "sh4der-core", "name": "SH4DER-CORE", "use": "Effect library", "licence": "MIT", "text": "third_party/sh4der-core/LICENSE", "images": ["campaign", "mp", "crossplay"], "links": ["sh4der-core"]},
+    {"id": "saira", "name": "Saira Semi Condensed", "use": "Menu font, converted at build time", "licence": "SIL Open Font License 1.1", "text": "third_party/saira-semi-condensed/OFL.txt", "images": ["campaign", "mp", "crossplay"], "links": ["saira-semi-condensed"]},
+    {"id": "mbedtls", "name": "Mbed TLS", "use": "TLS to the directory", "licence": "Apache-2.0 (upstream offers Apache-2.0 OR GPL-2.0-or-later; used under Apache-2.0)", "text": "third_party/licenses/mbedtls-LICENSE.txt", "images": ["mp", "crossplay"], "links": ["libdirectory-tls.a", "directory-tls"]},
+    {"id": "monocypher", "name": "Monocypher", "use": "Signatures, and the crossplay tunnel", "licence": "BSD-2-Clause (upstream offers BSD-2-Clause OR CC0-1.0)", "text": "third_party/licenses/monocypher-LICENCE.md", "images": ["mp", "crossplay"], "links": ["directory_monocypher.o", "directory_ed25519.o", "directory_native_crypto.o"]},
+    {"id": "kcp", "name": "KCP", "use": "Crossplay tunnel", "licence": "MIT", "text": "third_party/kcp/LICENSE", "images": ["crossplay"], "links": ["kcp", "ikcp.o"]},
+    {"id": "gpl-3.0", "name": "GNU General Public License v3", "use": "Crossplay tunnel code, derived from ChupathingyCE", "licence": "GPL-3.0-or-later", "text": "third_party/licenses/GPL-3.0.txt", "images": ["crossplay"], "links": []},
+    {"id": "agpl-3.0", "name": "GNU Affero General Public License v3", "use": "Crossplay code modelled on OpenCE. A crossplay image is AGPL-3.0 as a whole", "licence": "AGPL-3.0-or-later", "text": "third_party/licenses/AGPL-3.0.txt", "images": ["crossplay"], "links": []}
+  ],
+  "pins": {
+    "OpenCE": {"commit": "899219cc0a14b03bc12f0517a1e9ee4c37158af8", "url": "https://github.com/OpenCommunityEdition/OpenCE"},
+    "ChupathingyCE": {"commit": "396e6958dc8cba4b38318781b9cab9b2027dc533", "url": "https://github.com/ChupathingyCE/chupathingyce"},
+    "ChupathingyCE tunnel sources": {"commit": "a693af691945cf3941dd8e7a7c2242e783e8fdbd", "url": "https://github.com/ChupathingyCE/chupathingyce"}
+  },
+  "repository": "https://github.com/lamb2k/dc-halo"
+}

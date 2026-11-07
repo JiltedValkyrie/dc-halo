@@ -6,7 +6,7 @@ Run by `make disc` before the ELF is scrubbed and the image is written, so every
 Read only: it never writes a file.
 
 usage:
-  verify_build_inputs.py <disc assets dir> [assets_build dir] [--root DIR] [--cdi IMAGE] [--release] [--gallery-only]
+  verify_build_inputs.py <disc assets dir> [assets_build dir] [--root DIR] [--cdi IMAGE] [--release] [--gallery-only] [--crossplay 0|1]
   verify_build_inputs.py --gallery-status [--root DIR] [--built DIR] [--cdi IMAGE] [--release]
       exit 0 gallery.pak current, 3 stale (build-game.ps1 then runs build_gallery.py), 1 a release build lacks the Halo 2 scene maps
 
@@ -27,6 +27,7 @@ Each failure names the map, the file, why, and the exact command that fixes it. 
      current (gallery_status), story_art.pak = assets_build/story_art.pak and newer than docs/images/outpost (absent folder: warning).
   6a. Disc profile (tools/assets/disc_profile.py): the map audio (audio_manifest.json encoding.profile) and the songs (profile_record.json) were
      baked with the cuts the build is made with (DISC_CUTS, PLAY_MODE); a switch needs the audio steps run again. Nothing recorded is "full".
+  7. LICENSES.TXT (and SOURCE.TXT on a crossplay disc) is there and current: tools/make_licenses.py. Checked in main(), so check()'s fixtures stay as they are.
   6. A release (numbered) image (--release, or --cdi named halo-dce-v<NN>-b<N>...cdi, or DCE_RELEASE=1): the Halo 2 maps of her
      scene clips (H2_SCENE_MAPS, in DCE_H2_MAPS or export/h2/maps).  Any other build: a warning.
 """
@@ -40,6 +41,9 @@ import sys
 import time
 import zipfile
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import make_licenses  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import devmode  # noqa: E402  (the dev flag file: /devmode.bin)
@@ -699,10 +703,10 @@ def profile_problems(disc: Path, built: Path, root: Path) -> list:
 
 
 def parse(argv):
-    opts = {"root": ROOT, "cdi": None, "release": False, "gallery_only": False, "gallery_status": False, "built": None}
+    opts = {"root": ROOT, "cdi": None, "release": False, "gallery_only": False, "gallery_status": False, "built": None, "crossplay": "0"}
     pos, it = [], iter(argv)
     for a in it:
-        if a in ("--root", "--cdi", "--built"):
+        if a in ("--root", "--cdi", "--built", "--crossplay"):
             opts[a[2:]] = next(it, None)
         elif a == "--release":
             opts["release"] = True
@@ -743,6 +747,8 @@ def main(argv) -> int:
     built = Path(pos[1]) if len(pos) > 1 else (Path(o["built"]) if o["built"] else root / "assets_build")
     t0 = time.time()
     bad, warn = check(disc, built, root, release, o["gallery_only"])
+    if not o["gallery_only"]:
+        bad = list(bad) + make_licenses.problems(disc, o["crossplay"] == "1")
     for line in warn:
         print("verify_build_inputs: WARNING: " + line)
     if bad:

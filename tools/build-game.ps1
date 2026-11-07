@@ -236,6 +236,7 @@ if ($DryRun) { Write-Host "[dry run] make $($MakeArgs -join ' ') with CDI_OUT=$(
 $preDisc = Join-Path $root "assets_build\disc"
 if (($MakeArgs -contains "disc") -and (Test-Path (Join-Path $preDisc "a10\map.bin"))) {
     & $py (Join-Path $root "tools\devmode.py") $preDisc
+    & $py (Join-Path $root "tools\make_licenses.py") $preDisc
     $preArgs = @((Join-Path $root "tools\verify_build_inputs.py"), $preDisc)
     if ($cdiTarget) { $preArgs += @("--cdi", $cdiTarget) }
     & $py @preArgs
