@@ -390,3 +390,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: label true in the normal case, not OpenCE (MCC saves at checkpoints), no departure row; exact fix would route QUIT through launch_level 8 (0 B, behaviour change, ask her). Gouache's text stands.
 - Call: keep as is tonight, no behaviour change in the quit path; revisit if she reports a lost save. Junior confirms the label is on the campaign pause page only.
 - Why: the note is true in the normal case, and a changed quit path is untestable without a boot.
+
+## 2026-11-07 Saves (#9): message once, SAVING indicator, autosave behind a debug row
+- Question: #9 (S1): "Save from another build" repeats, the game saves only on exit, no indicator, no menu save. Needs a ruling before Senior starts.
+- Sides: Senior: not coded, design question. Parity: SAVE AND QUIT saves the last checkpoint via save_write(0) (level.c ~38097), no VMU still quits with a message. Gouache: SAVING indicator spec (bottom right, same slab, one mute word, no spinner, min 500 ms, never moves). OpenCE / retail: saves at checkpoints automatically.
+- Call: (1) the another-build message shows once per boot, (2) the SAVING indicator on every save_write, (3) autosave at a checkpoint behind a DEBUG row AUTOSAVE, default ON only in PARITYTEST/verbose builds, OFF in release; Parity measures the VMU write hitch (HITCH row around save_write); the release default is decided from that data. SAVE AND QUIT stays as ruled.
+- Why: a save-write hitch cannot be judged without a boot; the debug row lets the playtest measure it overnight without changing the release behaviour.
