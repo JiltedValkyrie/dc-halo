@@ -174,10 +174,10 @@ build/mp/opence_%.o: src/net/opence_%.c $(SHADERS_STAMP)
 build/mp/ikcp.o: third_party/kcp/ikcp.c
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -O2 -w -Ithird_party/kcp -c $< -o $@
-build/mp/xp_tunnel.o: src/net/xp_tunnel.c src/net/xp_tunnel.h $(DIRECTORY_TLS)/provenance.json
+build/mp/xp_tunnel.o: src/net/xp_tunnel.c src/net/xp_tunnel.h $(DIRECTORY_TLS)/provenance.json $(DIRECTORY_NATIVE)/directory_native_crypto.c
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -O2 -Wall -Wextra -Ithird_party/kcp -I$(DIRECTORY_NATIVE) -Isrc/net -MMD -MP -c $< -o $@
-build/mp/xp_route_kos.o: src/net/xp_route_kos.c src/net/xp_route.h src/net/xp_tunnel.h $(DIRECTORY_TLS)/provenance.json
+build/mp/xp_route_kos.o: src/net/xp_route_kos.c src/net/xp_route.h src/net/xp_tunnel.h $(DIRECTORY_TLS)/provenance.json $(DIRECTORY_NATIVE)/directory_native_crypto.c
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -I$(DIRECTORY_NATIVE) -Isrc/net -Os -MMD -MP -c $< -o $@
 build/mp/crossplay_%.o: src/net/crossplay_%.c $(SHADERS_STAMP)
