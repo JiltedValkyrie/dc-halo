@@ -179,7 +179,10 @@ static int mp_native_note_position(mp_run_t *r) {
         !opence_prediction_pack(state.forward,forward,32767) || !opence_prediction_pack(state.up,up,32767)) return 0;
     uint8_t bytes[128];
     const size_t n=opence_prediction_take(&r->native->prediction,&state,inbox->local_generation,bytes,sizeof bytes);
-    return n && opence_transport_datagram(&r->native->lobby->transport,bytes,n)>=0;
+    if (!n) return 0;
+    /* A modem sends where it is every 3rd tick, with its input: 30 a second is over the line. */
+    if (r->native->lobby->transport.slow_line && gameplay.tick%3u) return 1;
+    return opence_transport_datagram(&r->native->lobby->transport,bytes,n)>=0;
 }
 static int mp_native_frame(const controls_t *ctl,float dt) {
     mp_run_t *r=mp_run;mp_native_t *n=r->native;
