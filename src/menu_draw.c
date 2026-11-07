@@ -88,6 +88,7 @@ enum { PANEL_OFF, PANEL_PAGE, PANEL_MAIN };
 #define PANEL_ROW_OFF 14      /* bar top to the cap-10 baseline: (18 - 10) / 2 + 10 */
 #define PANEL_ROWS_TOP 150
 #define PANEL_NOTE_RULE 400    /* the list may reach 386; the note sits under the last row (md_rows_end + 4 hairline, + 22 first line) */
+#define PANEL_DIM_LINES 2       /* F-CONTRACT-LEDGER-DIM: two more note lines reserved under a card that has a dim ledger run (measured with the real briefings, tests/ledger_fit_test.c: contract 1 is 5 lines at 100 %, no contract needs more; a longer pair shrinks together to 70 %) */
 #define PANEL_NOTE_LINES 3     /* #48: the note lines reserved under every card (the third is where a page puts its own last line) */
 #define PANEL_FOOT_RULE 442
 #define PANEL_FOOT_BASE 456
@@ -135,6 +136,7 @@ typedef struct {
     int option_count, option_current;
     int slider_max, slider_value;   /* a number slider under the value (AGE): 0..slider_max, slider_max 0 = none */
     const char *note;            /* SMALL, wrapped */
+    const char *note_dim;        /* F-CONTRACT-LEDGER-DIM (Gouache): a second note run drawn right after the note in the mute colour (a contract brief's Enemy / Hold ledger under the order lines) */
     const char *extra_title, *extra;   /* a second block under the note (the pause menu's objective) */
     const char *status;          /* the last line of the card, faint (the VMU save result) */
     uint32_t status_colour;
@@ -528,9 +530,11 @@ static void card_draw(const page_t *p, const card_t *c) {
         }
         const int rule = md_rows_end + 4, base = rule + 18, warn = c->status && c->status[0];
         s->rect(s->user, 0, rule, PANEL_PAGE_W, 1, mw_theme->hair);
-        const int note_h = c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + (PANEL_NOTE_LINES - 1) * 14, 100, 70) : 0;
+        const int has_dim = c->note_dim && c->note_dim[0], lines_cap = PANEL_NOTE_LINES + (has_dim ? PANEL_DIM_LINES : 0);   /* a ledger run gets its own lines (5 in all) */
+        const int note_h = has_dim ? mw_wrap_fit2(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, c->note_dim, MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + (lines_cap - 1) * 14, 100, 70)
+                         : c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + (PANEL_NOTE_LINES - 1) * 14, 100, 70) : 0;
         const int status_n = warn ? status_lines(s, PANEL_TEXT_X, base + note_h + 2, c->status, c->status_colour ? c->status_colour : MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8) : 0;
-        const int used = note_h + (warn ? 20 + (status_n - 1) * 14 : 8), fixed = PANEL_NOTE_LINES * 14 + 8;   /* #48: three note lines are reserved, so the OBJECTIVE sits at one place whatever the note says */
+        const int used = note_h + (warn ? 20 + (status_n - 1) * 14 : 8), fixed = lines_cap * 14 + 8;   /* #48: three note lines are reserved, so the OBJECTIVE sits at one place whatever the note says */
         const int ey = base + (used > fixed ? used : fixed) + 14;
         if (c->extra && c->extra[0] && ey + 16 + 14 <= PANEL_FOOT_RULE - 4) {   /* no room under a full list: the block goes (the note and the footer keep theirs) */
             const int y = ey;
@@ -588,9 +592,10 @@ static void card_draw(const page_t *p, const card_t *c) {
         y += 14;
     } else y += 2;   /* no chips: the names would not fit two rows of the card even at the smallest (the value line above has the name) */
     y += 18;
-    if (c->note && c->note[0]) {
-        const int bottom = c->foot ? c->foot : CARD_BOTTOM;
-        y += mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, y, c->note, MW_BODY, CARD_W, 20, c->extra && c->extra[0] ? bottom - 70 : bottom - 26, 100, 70) + 6;   /* the whole note, smaller if it must be */
+    if ((c->note && c->note[0]) || (c->note_dim && c->note_dim[0])) {
+        const int bottom = c->foot ? c->foot : CARD_BOTTOM, limit = c->extra && c->extra[0] ? bottom - 70 : bottom - 26;
+        if (c->note_dim && c->note_dim[0]) y += mw_wrap_fit2(s, MW_FONT_SMALL, CARD_X, y, c->note, MW_BODY, c->note_dim, MW_MUTE, CARD_W, 20, limit, 100, 70) + 6;   /* the order and the ledger one step dimmer, one fit */
+        else y += mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, y, c->note, MW_BODY, CARD_W, 20, limit, 100, 70) + 6;   /* the whole note, smaller if it must be */
     }
     if (c->extra && c->extra[0]) {
         if (c->extra_title) { mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra_title, MW_MUTE, CARD_W, 100, 80, 0); y += 22; }
@@ -1946,16 +1951,18 @@ static void best_text(const menu_t *m, unsigned n, char *out, size_t cap) {
     if (!m->op.chain_best[n - 1u]) { out[0] = 0; return; }
     snprintf(out, cap, "Best %lu on %s.", (unsigned long)m->op.chain_best[n - 1u], step >= 0 && step < FF_DIFFS ? ff_diff_names[step] : ff_diff_names[FF_DIFF_NORMAL]);
 }
-/* the briefing as a card note: the story's two lines, the enemy, the objective */
-static void brief_text(const menu_t *m, unsigned n, char *out, size_t cap) {
+/* the briefing as a card note: the story's two lines (the order), then the ledger (the enemy, the objective); ledger NULL: one run, as the OBJECTIVE block shows it */
+static void brief_split(const menu_t *m, unsigned n, char *out, size_t cap, char *ledger, size_t lcap) {
     const opc_contract_t *c = opc_get(n);
     const char *lines[3] = { 0, 0, 0 };
     const int k = m->story ? ost_brief(m->story, n, lines) : 0;
     size_t at = 0;
     out[0] = 0;
     for (int i = 0; i < k && i < 2; i++) { at += (size_t)snprintf(out + at, cap - at, "%s ", lines[i] ? lines[i] : ""); if (at >= cap) at = cap - 1u; }   /* snprintf returns the length it wanted: never past the buffer */
-    snprintf(out + at, cap - at, "Enemy: %s. Hold %s for 10 waves%s.", c ? opc_side_names[c->side] : "?", c ? c->place : "?", c && (c->flags & OPC_F_MAYHEM) ? "; the last wave is MAYHEM" : "");
+    if (ledger) { if (at) out[at - 1u] = 0; at = 0; } else { ledger = out + at; lcap = cap - at; }
+    snprintf(ledger, lcap, "Enemy: %s. Hold %s for 10 waves%s.", c ? opc_side_names[c->side] : "?", c ? c->place : "?", c && (c->flags & OPC_F_MAYHEM) ? "; the last wave is MAYHEM" : "");
 }
+static void brief_text(const menu_t *m, unsigned n, char *out, size_t cap) { brief_split(m, n, out, cap, NULL, 0); }
 /* the card's last line for a contract that cannot start as it is (NULL: nothing to say): locked, or open but on the other disc (START then asks for that disc) */
 /* pass 2 (Gouache): the warning colour only for a failure; a lock or a disc to insert is a fact, muted */
 static uint32_t refusal_colour(const char *refusal) { return !strncmp(refusal, "NOT ON", 6) ? MW_WARN : MW_MUTE; }
@@ -1972,7 +1979,7 @@ static const char *contract_refusal(const menu_t *m, unsigned n, char *buf, size
 }
 static void page_op_story(page_t *p, const menu_t *m, int contracts) {
     const unsigned next = opc_next(m->op.chain);
-    char refusal[64], best[48], brief[240], count[16], nextv[16];
+    char refusal[64], best[48], brief[240], ledger[128], count[16], nextv[16];
     snprintf(count, sizeof(count), "%u OF %u", opc_cleared_count(m->op.chain), (unsigned)OPC_CONTRACTS);
     if (next) snprintf(nextv, sizeof(nextv), "%u", next); else snprintf(nextv, sizeof(nextv), "ALL CLEARED");
     card_t c = { 0 };
@@ -1988,9 +1995,9 @@ static void page_op_story(page_t *p, const menu_t *m, int contracts) {
             c.note = "Every contract is cleared. CONTRACTS lists them; any of them can be played again for a better score.";
         } else {
             const opc_contract_t *k = opc_get(next);
-            brief_text(m, next, brief, sizeof(brief));
+            brief_split(m, next, brief, sizeof(brief), ledger, sizeof(ledger));
             c.name = k->place; c.value = k->level;
-            c.note = brief;
+            c.note = brief; c.note_dim = ledger;
             c.status = contract_refusal(m, next, refusal, sizeof(refusal));
             if (c.status) c.status_colour = refusal_colour(c.status);
             c.badge = contract_badge(k->stars);
@@ -2019,10 +2026,10 @@ static void page_op_story(page_t *p, const menu_t *m, int contracts) {
     begin(p, "CONTRACTS", 0, 0);
     list_rows(p, items, OPC_CONTRACTS, row);
     const opc_contract_t *k = opc_get(n);
-    brief_text(m, n, brief, sizeof(brief));
+    brief_split(m, n, brief, sizeof(brief), ledger, sizeof(ledger));
     best_text(m, n, best, sizeof(best));
     c.name = k->place; c.value = k->level;
-    c.note = brief;
+    c.note = brief; c.note_dim = ledger;
     if (best[0]) { c.extra_title = "BEST"; c.extra = best; }
     c.status = contract_refusal(m, n, refusal, sizeof(refusal));
     if (c.status) c.status_colour = refusal_colour(c.status);
@@ -2037,12 +2044,13 @@ static void page_op_briefing(page_t *p, const menu_t *m) {
     const unsigned n = (unsigned)(m->brief_n >= 1 && m->brief_n <= OPC_CONTRACTS ? m->brief_n : 1);
     const opc_contract_t *k = opc_get(n);
     const unsigned level = ops_mission_difficulty(&m->op), step = ff_step_of(k->stars, level);
-    char title[24], brief[240], note[260], best[48], refusal[64];
+    char title[24], brief[240], story[160], ledger[128], note[260], best[48], refusal[64];
     snprintf(title, sizeof(title), "CONTRACT %u", n);
     begin(p, title, 0, 0);
     list_row(p, 0, "DIFFICULTY", ff_diff_names[level], m->brief_row == BRIEF_ROW_DIFFICULTY);
     list_row(p, 1, "START", NULL, m->brief_row != BRIEF_ROW_DIFFICULTY);
     brief_text(m, n, brief, sizeof(brief));
+    brief_split(m, n, story, sizeof(story), ledger, sizeof(ledger));
     best_text(m, n, best, sizeof(best));
     card_t c = { 0 };
     static const char *const words[FF_DIFFS] = { "EASY", "NORMAL", "HEROIC", "LEGENDARY" };
@@ -2053,7 +2061,7 @@ static void page_op_briefing(page_t *p, const menu_t *m) {
         c.note = note;
     } else {
         c.name = k->place; c.value = k->level;
-        c.note = brief;
+        c.note = story; c.note_dim = ledger;
         c.status = contract_refusal(m, n, refusal, sizeof(refusal));
         if (c.status) c.status_colour = refusal_colour(c.status);
         else if (best[0]) c.status = best;

@@ -301,6 +301,22 @@ int mw_wrap_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const c
     return n * pitch;
 }
 
+/* Two runs under one fit (F-CONTRACT-LEDGER-DIM): text then dim, one scale for both, the last line of the pair at or above bottom, else both shrink together to the floor. Returns the height of both. */
+int mw_wrap_fit2(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, const char *dim, uint32_t dim_argb, int max_w, int lead, int bottom, int pct, int floor_pct) {
+    int p = pct, pitch = lead, n = 0, d = 0;
+    for (;; p -= 5) {
+        if (p < floor_pct) p = floor_pct;
+        pitch = lead * p / 100;
+        if (pitch < mw_cap_height(font, p) + 3) pitch = mw_cap_height(font, p) + 3;
+        n = text && text[0] ? mw_wrap_lines(s, font, text, max_w, p) : 0;
+        d = dim && dim[0] ? mw_wrap_lines(s, font, dim, max_w, p) : 0;
+        if (baseline + (n + d - 1) * pitch <= bottom || p == floor_pct) break;
+    }
+    if (n) wrap(s, font, x, baseline, text, argb, max_w, pitch, 64, p, 1);
+    if (d) wrap(s, font, x, baseline + n * pitch, dim, dim_argb, max_w, pitch, 64, p, 1);
+    return (n + d) * pitch;
+}
+
 int mw_fit_scale(const mw_sink_t *s, mw_font_t font, const char *text, int max_width, int pct, int floor_pct) {
     for (int p = pct; p > floor_pct; p -= 5) if (text_w(s, font, text, p) <= max_width) return p;
     return floor_pct;

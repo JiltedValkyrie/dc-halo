@@ -154,6 +154,7 @@ int mw_text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const c
 /* A block of wrapped text that must show whole: the largest scale from `pct` down to `floor_pct` (steps of 5, the line pitch scaled with it but never under the capitals + 3)
  * at which its last baseline is at or above `bottom`; at the floor it is drawn whole anyway (a line is never dropped). Returns the height used (lines x pitch). */
 int mw_wrap_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int bottom, int pct, int floor_pct);
+int mw_wrap_fit2(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, const char *dim, uint32_t dim_argb, int max_w, int lead, int bottom, int pct, int floor_pct);   /* two runs, one fit: the second in its own colour (a contract brief's ledger) */
 
 /* ---- text */
 #define MW_HARD_SPACE '\x1f'   /* in wrapped text: a space the wrap never breaks at, drawn as ' ' (MW_HARD_SPACE_S in a string literal: "John" MW_HARD_SPACE_S "Brooks."); only in text drawn by mw_wrap / mw_wrap_fit (a stray \x1f shows as a glyph elsewhere) */
