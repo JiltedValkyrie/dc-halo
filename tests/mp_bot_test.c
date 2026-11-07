@@ -461,6 +461,35 @@ int main(void) {
     }
     grid();   /* links back */
 
+    /* #40 cause 6: beside a wall the plan starts at the nearest node the bot sees, not the nearest one through the wall */
+    reset(2);
+    body[1].alive = 0;
+    grid();
+    world.nav = &nav;
+    wall_on = 1; wall_x = 4.5f;   /* between the grid's x 4 and x 6 columns */
+    body[0].pos[0] = 4.6f; body[0].pos[1] = 10.0f;
+    CHECK(mp_nav_nearest(&nav, body[0].pos) == 5 * GW + 2, "the straight nearest node: x 4, through the wall");
+    rays_cast = 0;
+    CHECK(mp_bot_nearest_seen(&world, body[0].pos) == 5 * GW + 3, "the seen one: x 6, its own side");
+    CHECK(rays_cast >= 1 && rays_cast <= MP_BOT_NEAR_TRIES, "at most MP_BOT_NEAR_TRIES rays");
+    rays_cast = 0;
+    CHECK(mp_bot_nearest_seen(&world, nodes[7].pos) == 7 && rays_cast == 0, "a node at the point: no ray");
+    wall_x = 100.0f;
+    CHECK(mp_bot_nearest_seen(&world, body[0].pos) == 5 * GW + 2, "no wall: the nearest, as mp_nav_nearest");
+    wall_x = 4.5f;
+    world.los = NULL;
+    CHECK(mp_bot_nearest_seen(&world, body[0].pos) == 5 * GW + 2, "no ray hook: the nearest");
+    world.los = los;
+    mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+    b.self = 0; b.goal_pos[0] = 20.0f; b.goal_pos[1] = 10.0f; b.goal_pos[2] = 0.0f;
+    b.goal_node = (int16_t)mp_nav_nearest(&nav, b.goal_pos);
+    CHECK(mp_bot_plan(&b, &world, &work, 0) > 0, "planned");
+    int west = 0;
+    for (int i = 0; i < b.route_n; i++) west += nodes[b.route[i]].pos[0] < wall_x;
+    CHECK(west == 0, "the route never crosses back to the wall's far side");
+    CHECK(b.route_n > 0 && nodes[b.route[0]].pos[0] > 7.0f, "it starts at x 6 (the start is not in the route): its first node is x 8, not x 6 from the x 4 start");
+    wall_on = 0;
+
     /* one A* a tick for the match, turning start */
     mp_bot_t team[3];
     for (int i = 0; i < 3; i++) { mp_bot_init(&team[i], 0, MP_SKILL_NORMAL, 1); team[i].need_route = 1; team[i].goal_node = 5; }
