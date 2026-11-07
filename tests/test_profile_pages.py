@@ -98,10 +98,10 @@ class WiringTests(unittest.TestCase):
         self.assertIn("if(status==4 && campaign_mode) profile_map_won(map_current(),campaign.state.difficulty);", level)
         self.assertIn("const int allowed = profile_may_earn();", level)   # a skull in hand does not stop the earn (her word 2026-11-06); only a skull ON does
         self.assertIn("static inline int profile_may_earn(void) { return profile.p.skulls_selected == 0u; }", header)
-        self.assertEqual(level.count("prf_cheat(&profile)"), 4)   # video_apply_options (MENU_DBG_CHEAT), TELEPORT to a vehicle, TELEPORT / NEXT cluster, GIVE
+        self.assertEqual(level.count("prf_cheat(&profile)"), 5)   # video_apply_options (MENU_DBG_CHEAT), TELEPORT to a vehicle, TELEPORT / NEXT cluster, TELEPORT to a control, GIVE
         tele = level[level.index("static void debug_teleport_frame(void) {"):level.index("int level_view(const char *name")]
-        self.assertEqual(tele.count("prf_cheat(&profile)"), 2)   # every teleport branch locks the profile
-        self.assertEqual(tele.count("menu_debug_teleport = -1;"), 2)   # the two branches that move the player (vehicle, cluster): each is followed by prf_cheat
+        self.assertEqual(tele.count("prf_cheat(&profile)"), 3)   # every teleport branch locks the profile
+        self.assertEqual(tele.count("menu_debug_teleport = -1;"), 3)   # the three branches that move the player (vehicle, cluster, control): each is followed by prf_cheat
         vehicle_branch = tele[tele.index("if (v >= 0 && vp && menu_dev_image"):tele.index("const float side")]
         self.assertIn("prf_cheat(&profile);", vehicle_branch)
         self.assertIn("if (dbg_bits & MENU_DBG_CHEAT) prf_cheat(&profile);", level)
