@@ -53,10 +53,7 @@ Exact pinned b8 object list relinked, replacing only `net_kos.o`:
 
 Baseline relink section sizes match original b8; raw binary differs only in
 65 KOS build-identification bytes. Private relink needs existing build-string
-sanitization before any publication. This source correction has **no resident
-offset**. User authorization to implement for feature completeness supersedes
-the earlier no-offset integration hold; it does not establish measured memory
-fit. Final PR must disclose the growth and remaining runtime qualification.
+sanitization before any publication. Offset and measured fit: FEATURE_GAPS F-MP-MEMORY.
 Full corrected image/link and loaded-map acceptance remain OPEN.
 
 The prior 132 KiB bring-up estimate omitted the BBA RX worker. KOS
