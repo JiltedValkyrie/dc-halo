@@ -40,4 +40,4 @@ Remaining: Lead runtime configuration and real guest TLS/list/
 join test, directory production origin/key/CA selection, authorized host mapping,
 registry challenge proof and user-operated two-device gameplay. No WAN/gameplay
 acceptance inferred from fixtures. Current DCE directory service commit reference:
-e9b36f53 in Halo tools/dce-directory-server; public service not deployed.
+e9b36f53 in the directory server, then at tools/dce-directory-server and since moved to its own repository; public service not deployed.
