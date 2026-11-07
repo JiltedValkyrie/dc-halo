@@ -63,8 +63,11 @@
       "supersededBy": "reconnect-r2"
     }
   ],
+  "prebuiltSha256": {
+    "flycast_stubs.o": "35cac15b1336cb8d17aedf479bddcbbf1b132badb5d121b14a84e7cb32f6e816"
+  },
   "adapterSha256": {
-    "adapter/browser-ethernet.mjs": "ec9a433798b736154dabcd91463095ee8bbd9d23be29996b79289a429fcbfd94",
+    "adapter/browser-ethernet.mjs": "ed011e7c5b71e8f5926785dc217e9e0f75bd2163a4879e0adf6330616bbfdfb2",
     "adapter/app-integration.patch": "83a8c3dc0b6c984bffc3bf8d3513d16680d4e4cfbe2f013539ab2d94bfa3e4e9"
   }
 }

@@ -32,6 +32,10 @@ STUBS="${STUBS:-$(pwd)/build/flycast_stubs.o}"
 GL_OVERRIDE="${GL_OVERRIDE:-$(pwd)/build/gl_override.js}"
 OUT_DIR="${OUT_DIR:-$(pwd)/out}"
 
+# Upstream ships this object prebuilt, with no source: refuse any other bytes than the ones qualified.
+stubs_pin=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["prebuiltSha256"]["flycast_stubs.o"])' "$(dirname "$(readlink -f "$0")")/pins.json")
+echo "$stubs_pin  $STUBS" | sha256sum -c --quiet - || { echo "flycast_stubs.o is not the pinned object" >&2; exit 1; }
+
 echo "=== STEP 0: Ensure git submodules ==="
 # The upstream clone must have its submodules (core/deps/*) checked out;
 # a plain clone + checkout does not do this automatically.
