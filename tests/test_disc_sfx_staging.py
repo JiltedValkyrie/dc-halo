@@ -50,7 +50,7 @@ class DiscSfxFilesTests(unittest.TestCase):
                 self.assertNotIn(name, path.read_text(encoding="utf-8"), path.name)
         sfx = (ROOT / "src" / "sfx.c").read_text(encoding="utf-8")
         opens = re.findall(r"fopen\(", sfx)
-        self.assertEqual(len(opens), 2)   # the index and group_stream: a group pak is opened only through an entry's or a block's group
+        self.assertEqual(len(opens), 3)   # the index (disc_fopen in a match, fopen in the campaign) and group_stream: a group pak is opened only through an entry's or a block's group
         self.assertIn('"%s/sfx/sfx_%s.bin", map_root(), group_names[group]', sfx)
 
     def test_both_stagers_use_it(self):
