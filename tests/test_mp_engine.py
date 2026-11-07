@@ -187,6 +187,18 @@ class MpEngineHost(unittest.TestCase):
             self.assertIn(word, t)
 
 
+class MpGuestPowerupReset(unittest.TestCase):
+    """A new body starts with no over shield fill and no camouflage pending: cleared on its own slot. Before mp_match_bind the row still names the old body."""
+
+    def test_respawn_clears_the_new_slot(self):
+        src = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        bind = src.index("mp_match_bind(&r->match, p, slot);")
+        line = src[src.rindex("
+", 0, bind - 1):bind]
+        self.assertIn("gameplay.over_charging[slot] = 0;", line)
+        self.assertNotIn("mp_level_bot_slot", line)
+
+
 class MpCamo(MpEngineHost):
     """F15.k (her camo check: shooting reveals the player over a gradient): src/mp_camo.h on the host (game_engine.c:5378-5417, units.c:5621-5670), the MP-only
     wiring in gameplay.c / level.c, and tools/assets/mp_weapons.py's mpcamo.bin rows (retail maps, HALO_XISO; skipped without them)."""

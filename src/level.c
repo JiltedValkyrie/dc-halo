@@ -40354,7 +40354,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);   /* as the human (mp_level_human_loadout) */
     memset(&r->gthrow[p - 1], 0, sizeof(r->gthrow[p - 1]));
     gameplay.actor_camo_damage[slot] = 0.0f;
-    r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0; r->bot_camo_cause[p - 1] = 0;   /* a new unit: no camouflage (units.c unit_new) */ { const int s = mp_level_bot_slot(p); if (s >= 0) gameplay.over_charging[s] = 0; }
+    r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0; r->bot_camo_cause[p - 1] = 0;   /* a new unit: no camouflage (units.c unit_new) */ gameplay.over_charging[slot] = 0;   /* the new body's own slot: before mp_match_bind the row still names the old body */
     mp_match_bind(&r->match, p, slot);
     r->blow[p] = GP_TARGET_NONE;
     mp_bot_trigger_arm(&r->trig[p - 1], r->gun.magazine, r->gun_reserve);
