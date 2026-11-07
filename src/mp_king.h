@@ -52,7 +52,7 @@ typedef struct {
     uint8_t sound[MP_KING_MAX_SOUNDS];
 } mp_king_t;
 
-/* ---- the four builders (game_engine.c:5984 King, :6015 Crazy King, :6497 King Pro, :6528 Team King), plus game_variant_options_default: the rows of mp_presets.h ---- */
+/* ---- the four builders (game_engine.c:6152 King, :6015 Crazy King, :6497 King Pro, :6528 Team King), plus game_variant_options_default: the rows of mp_presets.h ---- */
 
 static inline void mp_variant_king(mp_variant_t *v, int kind) { mp_variant_preset(v, MP_PRESET_KING + kind); }   /* mp_presets.h: the OpenCE rows */
 static inline int mp_king_moving(int kind) { return kind == MP_KING_CRAZY || kind == MP_KING_TEAM; }
@@ -64,7 +64,7 @@ static inline int32_t mp_king_minutes_to_ticks(int minutes) { return (int32_t)mi
 static inline int mp_king_start_sound(int kind) { return kind == MP_KING_TEAM ? MP_KING_SND_TEAM_KING : MP_KING_SND_KING; }
 static inline int mp_king_start_sound_v(const mp_variant_t *v) { return v->teams ? MP_KING_SND_TEAM_KING : MP_KING_SND_KING; }   /* the variant's own (teams on) */
 
-/* ---- find_hill (game_engine_king.c:845-925) ---- */
+/* ---- find_hill (game_engine_king.c:929-1009) ---- */
 
 /* 2D convex hull by gift wrapping from the lowest-y point, counter-clockwise (math/geometry.c:711 convex_hull2d). Returns the hull size, 0 when the points
  * are in one dimension (collinear, or all the same). Collinear points on an edge are dropped (the inside test does not care: HYPOTHESIS for which of them
@@ -222,7 +222,7 @@ static inline void mp_king_hill_state(mp_king_t *k, const mp_game_t *g) {
     if (k->controlled_count == MP_KING_CONTROL_TICKS) mp_king_sound(k, MP_KING_SND_CONTROLLED);
 }
 
-/* One game tick, before mp_tick: king_engine_player_update for every player in slot order, then king_engine_update once (game_engine.c:4817-4844).
+/* One game tick, before mp_tick: king_engine_player_update for every player in slot order, then king_engine_update once (game_engine.c:4928-4955).
  * pos[i]: player i's unit sphere centre (wu); alive[i]: the player has a unit. rnd: 0..1 (the match's random). k->sound[0..nsound) / k->moved are this tick's
  * outputs. Ends the game (g->over) at score_to_win; nothing scores once it is over (game_engine_can_score). */
 static inline void mp_king_tick(mp_king_t *k, mp_game_t *g, const mp_netgame_t *ng, const float (*pos)[3], const uint8_t *alive, float (*rnd)(void *), void *user) {

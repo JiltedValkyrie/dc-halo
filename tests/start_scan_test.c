@@ -7,7 +7,7 @@
  * scan: for every scenery instance, a 0.1 wu lattice around its bounds (1.3 wu margin), the floor dropped with the props off, the sphere centre put at rest height (floor + radius + 5 mm) and
  * sorted into three families by what OpenCE would say about the pill standing there (the player's pill: radius 0.2, height 0.3 between the sphere centres):
  *   legal    the centre and the head sphere centre are in free space (no structure or prop hull) and the features' deepest overlap is under 3 mm (bipmove_test_point, the check
- *            collision_fix_pill makes first, collisions.c:1031). `dist` = the horizontal distance to the nearest prop hull, 0.1 .. 1.0 wu by default.
+ *            collision_fix_pill makes first, collisions.c:1038). `dist` = the horizontal distance to the nearest prop hull, 0.1 .. 1.0 wu by default.
  *   overlap  the centre is free but the pill overlaps a feature (a wall slab, a hull's skirt): collision_fix_pill's first test fails. dist 0.02 .. 1.0.
  *   inside   the centre is inside a prop's hull; dist = how far inside (the smallest horizontal ring with a free point), 0.02 .. 1.0.
  * `sink` (default 0) puts the start that far UNDER its rest height, as the compiled spawn rows do (feet 0.15 - 0.3 wu under the floor; actor_mover.c lift_out_of_solid).

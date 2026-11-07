@@ -36,17 +36,17 @@ _Static_assert(GP_MAX_ACTORS % GP_SENSE_BUDGET == 0, "a sense() visit period is 
 #define GP_MOVING_TICKS (GP_MOVE_GROUPS > 1 ? 2 * GP_MOVE_GROUPS : 1)   /* control.moving (a bool in OpenCE, set the tick the throttle is non zero): ticks the flag stays up */
 /* GP_MAX_STEPS (the catch-up cap) is in gameplay.h: level.c's AI tick loop shares it (PERF_PLAN phase 6 item 7). */
 
-/* Damage parts: OpenCE takes the part from the struck collision node (damage.c:1712 collision_node->runtime_damage_part; the node ->
+/* Damage parts: OpenCE takes the part from the struck collision node (damage.c:1728 collision_node->runtime_damage_part; the node ->
  * part table is tag data, not in the source). The Dreamcast has no per-region collision, so the part is a band of the hit point's
  * height over the body (DC adaptation; HYPOTHESIS: a biped's head is its top fifth, the chest the band under it down to mid body,
  * everything lower is gut; the limb parts 3..10 are never produced). */
 #define GP_PART_HEAD_FRAC 0.78f    /* hit height / body height at or above: head (part 2) */
 #define GP_PART_CHEST_FRAC 0.50f   /* at or above: chest (part 1), below: gut (part 0) */
 #define GP_PART_COUNT 11           /* OpenCE unit damage parts per direction row (model_animations.c:365) */
-/* objects/damage.c:2129 object_damage_update: current damage falls 1/60 per tick from the tick after a hit, recent damage after 2 s */
+/* objects/damage.c:2145 object_damage_update: current damage falls 1/60 per tick from the tick after a hit, recent damage after 2 s */
 #define GP_DAMAGE_DECAY 0.016666668f
 #define GP_RECENT_DECAY_TICKS 60   /* TICKS_PER_SECOND * 2 */
-/* units.c:768 UNIT_DAMAGE_REAR_CONE_ANGLE / FRONT_CONE_ANGLE */
+/* units.c:770 UNIT_DAMAGE_REAR_CONE_ANGLE / FRONT_CONE_ANGLE */
 #define GP_SIDE_REAR_CONE 0.7853981852531433f
 #define GP_SIDE_FRONT_CONE 2.159845009446144f
 #define GP_AGE_NONE 255
@@ -249,17 +249,17 @@ static float player_eye_height(const gameplay_t *g) {
 /* ---- the Flood, sentinel and monitor kinds (OpenCE tag facts read from the c10, c20, c40, d20 and d40 cache tags by tools/assets/actor_kinds.py
  * and the evidence tool tools/assets/probe_actor_kinds.py; every number below prints from that tool) ----
  * health / shield: the actv `body vitality` / `shield vitality` of the commonest variant (actors.c:2400 actor_customize_unit hands the variant's pair to
- * damage.c:414 object_initialize_vitality whenever either is above zero, the collision model's maxima only otherwise): these are the numbers an actor
+ * damage.c:420 object_initialize_vitality whenever either is above zero, the collision model's maxima only otherwise): these are the numbers an actor
  * has before gameplay_set_actor_variant links its weapons.bin row, which replaces them (host tests without a bin, an actor whose variant the bin lacks).
  * height / radius: the biped tag's `standing collision height` and `collision radius` (the capsule stands for the standing height, see cause_damage), the
  * collision model's top for a unit with no standing height (infection, sentinel, monitor: export_weapons.py Bodies takes the model's top as the height the
- * body bands are fractions of, when the unit has none). autoaim: `autoaim width` (bipeds.c:1070). speed: the move-front clip's root motion over its length (antr frame info dx
+ * body bands are fractions of, when the unit has none). autoaim: `autoaim width` (bipeds.c:1055). speed: the move-front clip's root motion over its length (antr frame info dx
  * summed, x 30 / frames), in wu/s (F-AI-SPEED 2026-11-06: no longer over the marines' 2.175, the port walks a marine at the clip's own speed now): combat
  * form 1.875 / 1.842 -> 1.86, infection 1.293, carrier 1.0. turn: `moving turning speed` in radians per second. aim: the unit flag bits the
  * aim assist reads (infection 0xc7ca2 holds bit 19, inconsequential). Dreamcast: the sentinel never moves (move_actor), the monitor flies only a command list's destination (monitor_fly: bipd tag numbers), so neither has a walk speed. */
 typedef struct { float health, shield, height, radius, autoaim, speed, turn; uint8_t aim_flags, armed; } kind_def_t;
 /* F-AI-SPEED (2026-11-06; Parity / Junior measured, her "everyone runs very slowly to their marker points"): OpenCE moves an AI biped by its clip's root motion
- * (units/bipeds.c:3585-3712, 3762-3772: the frame info dx / dy per tick become the velocity; models/model_animations.c:525 steps one frame a tick). The port's walk
+ * (units/bipeds.c:3575-3702, 3762-3772: the frame info dx / dy per tick become the velocity; models/model_animations.c:525 steps one frame a tick). The port's walk
  * was a flat 1.0 wu/s (grunt 0.75, hunter 0.55) since 5ffb5958: 2.2-2.6x too slow. These are the stand move-front clips' root motion over their length (antr frame
  * info summed, x 30 / frames; a50 / a10 graphs): marine 2.175 (rifle 2.10, pistol 2.25), elite 2.60 (pistol; sword 2.99), grunt 1.88, jackal 1.37, hunter 2.32
  * (stand unarmed). The crewman has the marine graph (anims.json: characters\crewman\crewman antr 239) and no unarmed clip of its own: the marine number.
@@ -317,7 +317,7 @@ static float actor_max_body_health(unsigned kind) {
 
 float gameplay_actor_body_vitality(const gameplay_actor_t *actor) {
     if (!actor || !actor->occupied || actor->state == GP_DEAD || !finite_float(actor->health)) return 0.0f;
-    float maximum = actor->max_body > 0.0f ? actor->max_body : actor_max_body_health(actor->kind);   /* damage.c:449: the scaled maximum */
+    float maximum = actor->max_body > 0.0f ? actor->max_body : actor_max_body_health(actor->kind);   /* damage.c:455: the scaled maximum */
     if (maximum <= 0.0f || actor->health <= 0.0f) return 0.0f;
     float fraction = actor->health / maximum;
     return fraction < 1.0f ? fraction : 1.0f;
@@ -539,8 +539,8 @@ int gameplay_enemies_endanger_player(const gameplay_t *g) {
     return 0;
 }
 
-/* dangerous_projectiles_near_player: any projectile object at all (projectiles.c:450). any_unit_is_dangerous: a unit in its dying
- * animation (units.c:2322; the dying time is the actor's death_duration, the death clip's length once level.c sets it, one second
+/* dangerous_projectiles_near_player: any projectile object at all (projectiles.c:453). any_unit_is_dangerous: a unit in its dying
+ * animation (units.c:2331; the dying time is the actor's death_duration, the death clip's length once level.c sets it, one second
  * before that: hypothesis) or throwing a grenade (the grenade is a projectile from the release, which the first test covers). */
 int gameplay_danger_near_player(const gameplay_t *g) {
     for (int i = 0; i < GP_MAX_PROJECTILES; i++)
@@ -550,7 +550,7 @@ int gameplay_danger_near_player(const gameplay_t *g) {
     return 0;
 }
 
-/* dangerous_projectiles_near_player alone (game.c:590 game_safe_to_speak tests it and the player's death, not the dying units). */
+/* dangerous_projectiles_near_player alone (game.c:595 game_safe_to_speak tests it and the player's death, not the dying units). */
 int gameplay_projectiles_near_player(const gameplay_t *g) {
     for (int i = 0; i < GP_MAX_PROJECTILES; i++)
         if (g->projectiles[i].active) return 1;
@@ -564,7 +564,7 @@ int gameplay_living_count(const gameplay_t *g, uint16_t encounter) {
     return count;
 }
 
-/* Unit travel direction of `in` (units.c:7117 normalize2d keeps the vector; the 3D unit vector is stored): zero for a null or zero vector. */
+/* Unit travel direction of `in` (units.c:7153 normalize2d keeps the vector; the 3D unit vector is stored): zero for a null or zero vector. */
 static void unit_dir(const float in[3], float out[3]) {
     float l2 = in && valid_pos(in) ? length2(in) : 0.0f;
     if (l2 < 1.0e-12f) { out[0] = out[1] = out[2] = 0.0f; return; }
@@ -572,10 +572,10 @@ static void unit_dir(const float in[3], float out[3]) {
     out[0] = in[0] * inv; out[1] = in[1] * inv; out[2] = in[2] * inv;
 }
 
-static uint8_t resolve_part(unsigned part) { return part < GP_PART_COUNT ? (uint8_t)part : GP_PART_GUT; }   /* NONE -> 0 (units.c:6588) */
+static uint8_t resolve_part(unsigned part) { return part < GP_PART_COUNT ? (uint8_t)part : GP_PART_GUT; }   /* NONE -> 0 (units.c:6624) */
 
 /* The kill, recorded before GP_EVENT_ACTOR_DEAD (units.c unit_damage_aftermath: unit_ping_animation runs before unit_died). hit NULL is
- * a scripted kill: OpenCE's unit_kill / actor_kill set the act-of-god bit and objects_update (damage.c:1983) deals the falling-damage
+ * a scripted kill: OpenCE's unit_kill / actor_kill set the act-of-god bit and objects_update (damage.c:1999) deals the falling-damage
  * effect with kill_instantly and a zeroed damage_data, so no direction (angle 0: BACK), body_part NONE (gut). */
 static void record_death(gameplay_actor_t *a, const gameplay_hit_t *hit, int shield_depleted) {
     unit_dir(hit ? hit->dir : NULL, a->death_dir);
@@ -584,7 +584,7 @@ static void record_death(gameplay_actor_t *a, const gameplay_hit_t *hit, int shi
     a->death_flags = hit ? hit->flags : 0;
     a->death_source = hit ? hit->source : GP_TARGET_NONE;
     a->death_side = (uint8_t)gameplay_damage_side(a->death_dir, a->yaw);
-    /* units.c:6542-6560: a killed unit is a hard kill only with a hard_death_threshold and more current body damage than it; then :6582
+    /* units.c:6578-6596: a killed unit is a hard kill only with a hard_death_threshold and more current body damage than it; then :6582
      * unit_ping_animation applies force_hard_ping AFTER the killed branch, so a lethal hit whose damage flags carry the shield depletion or
      * force_hard_ping (UNIT_DAMAGE_AFTERMATH_ANIMATION_FLAGS_MASK :771, animation_flag :7141) is a hard kill too. A scripted kill (hit NULL) has
      * no such flags here (HYPOTHESIS: damage.c kill_instantly may still deplete a shield, not traced; unchanged). */
@@ -611,16 +611,16 @@ unsigned gameplay_take_events(gameplay_t *g) {
 }
 
 /* ---- difficulty tables, vitality and the one damage chain (OpenCE objects/damage.c; weapons.bin v4 through weapon.c's wpn_* readers) ---- */
-#define GP_EPSILON 1.0e-4f                         /* _real_epsilon (damage.c:925) */
+#define GP_EPSILON 1.0e-4f                         /* _real_epsilon (damage.c:931) */
 #define GP_DMGF_ONLY_HURTS_SHIELDS (1u << 6)       /* damage.c _damage_only_hurts_shields_bit */
 #define GP_DMGF_SKIPS_SHIELDS (1u << 9)            /* _damage_skips_shields_bit */
 #define GP_RES_ALWAYS_SHIELDS_FRIENDLY (1u << 2)   /* _damage_resistance_always_shields_friendly_damage_bit */
 #define GP_RES_TAKES_BODY_FOR_CHILDREN (1u << 1)   /* CE fidelity F: _damage_resistance_takes_body_damage_for_children_bit (== vehicle.h DCVH_RESIST_*) */
-#define GP_RES_CHILDREN_TAKE_AREA (1u << 3)        /* _damage_resistance_children_take_area_damage_bit (damage.c:2607) */
+#define GP_RES_CHILDREN_TAKE_AREA (1u << 3)        /* _damage_resistance_children_take_area_damage_bit (damage.c:2623) */
 #define GP_RES_ONLY_HURT_BY_EXPLOSIVES (1u << 5)   /* :1826 */
 #define GP_RES_ONLY_HURT_WHILE_OCCUPIED (1u << 6)  /* :1179 */
-#define GP_RES_PARENT_NEVER_TAKES_BODY (1u << 4)   /* CE fidelity F: _damage_resistance_parent_never_takes_body_damage_for_us_bit (damage.c:1569) */
-#define GP_DMGF_DETONATES_EXPLOSIVES (1u << 5)     /* CE fidelity F: _damage_detonates_explosives_bit (damage.c:1826, the vehicles `only damaged by explosives`) */
+#define GP_RES_PARENT_NEVER_TAKES_BODY (1u << 4)   /* CE fidelity F: _damage_resistance_parent_never_takes_body_damage_for_us_bit (damage.c:1585) */
+#define GP_DMGF_DETONATES_EXPLOSIVES (1u << 5)     /* CE fidelity F: _damage_detonates_explosives_bit (damage.c:1842, the vehicles `only damaged by explosives`) */
 #define GP_LEGACY_STUN 4.0f                        /* seconds: the old fixed recharge delay, used only without the cyborg table */
 #define GP_LEGACY_RECHARGE (1.0f / 120.0f)         /* per tick: the old flat 25 percent a second (= the cyborg's, 4 s) */
 #ifndef GP_HEADSHOT_EXTENT
@@ -629,12 +629,12 @@ unsigned gameplay_take_events(gameplay_t *g) {
 
 /* One damage, as damage.c's object_cause_damage sees it. */
 typedef struct {
-    float amount;                 /* the rolled damage ((1 - s) * minimum + random * s, damage.c:1471), before any modifier */
+    float amount;                 /* the rolled damage ((1 - s) * minimum + random * s, damage.c:1487), before any modifier */
     int attacker;                 /* the owner object: -1 the player, an actor slot, GP_TARGET_NONE nobody (falling, scripts) */
-    uint8_t attacker_faction;     /* the owner team: GP_NEUTRAL = none (damage.c:1510 `owner_team_index != NONE`) */
+    uint8_t attacker_faction;     /* the owner team: GP_NEUTRAL = none (damage.c:1526 `owner_team_index != NONE`) */
     uint8_t slot;                 /* WPN_DAMAGE_*: which of the projectile's four damage effects `proj` stands for */
     uint8_t weapon;               /* _damage_from_weapon_bit: projectile impact and attached detonation damage, not an area blast */
-    uint8_t falling;              /* damage.c:836: falling damage on the player skips the friend vitality / shield rows */
+    uint8_t falling;              /* damage.c:842: falling damage on the player skips the friend vitality / shield rows */
     uint8_t raw;                  /* no collision materials (scripted and API damage) */
     uint8_t has_z;                /* point_z is the world height of the hit (a body hit); else the indirect damage material */
     const wpn_projectile_def_t *proj;
@@ -642,11 +642,11 @@ typedef struct {
     float point_z;
     const float *dir;             /* travel direction of the damage: the side of the body it arrives from */
     float scale;                  /* area blasts: the falloff scale (rumble); 0: 1 */
-    uint8_t area;                 /* CE fidelity F: _damage_area_of_effect_bit (area_damage): no parents walk, no vehicle pass-through (damage.c:1519, :1588) */
-    uint8_t bypass;               /* CE fidelity F: _damage_bypasses_shields_bit (the pass-through to an AI driver, damage.c:1612) */
+    uint8_t area;                 /* CE fidelity F: _damage_area_of_effect_bit (area_damage): no parents walk, no vehicle pass-through (damage.c:1535, :1588) */
+    uint8_t bypass;               /* CE fidelity F: _damage_bypasses_shields_bit (the pass-through to an AI driver, damage.c:1628) */
     uint8_t no_route;             /* CE fidelity F: already the vehicle's share (a pass-through): not walked to the parent again */
     const float *point;           /* the hit on the actor's capsule (a shot or a blow): the per-shot mesh test starts here (body_test); NULL: the bands */
-    uint8_t scaled;               /* a script's effect on the player: its cyborg material modifiers (damage.c:917, :1222; only_hurts_shields :1824 is body_scale 0) */
+    uint8_t scaled;               /* a script's effect on the player: its cyborg material modifiers (damage.c:923, :1222; only_hurts_shields :1824 is body_scale 0) */
     float shield_scale, body_scale;
 } dmg_t;
 static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, const gameplay_hit_t *hit, const gameplay_world_t *world);
@@ -670,13 +670,13 @@ static float team_row(const gameplay_t *g, unsigned row, int enemy) {
 }
 
 /* The player's team is GP_PLAYER (game team 1; the marines are GP_HUMAN, team 2, friends of the player at the start). A faction reads the enemy rows of the difficulty tables when game_team_is_enemy says
- * so (damage.c:1511 game_team_is_enemy(owner team, _game_team_player)): the sentinels, once no script has allied them with the player, do. */
+ * so (damage.c:1527 game_team_is_enemy(owner team, _game_team_player)): the sentinels, once no script has allied them with the player, do. */
 static int enemy_of_player(const gameplay_t *g, unsigned faction) { return hostile(g, faction, GP_PLAYER_FACTION); }
 
 /* The collision body (materials, head, bands, shield stun and recharge) of a linked actor. */
 /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE): an actor the level names (its bots) takes the PLAYER's body for its resistance (gameplay_set_spartan_actors). The bots stand in for
  * Spartans on stand-in actors (marine_armored on b30, floodcombat_human on the Flood hosts, whose shield vitality is 0: their shields could never come back, her boot 2026-10-25).
- * With the cyborg's body they recharge as OpenCE recharges any unit (damage.c:2080-2120 object_damage_update: the stun, then the collision model's recharge velocity x the friend
+ * With the cyborg's body they recharge as OpenCE recharges any unit (damage.c:2096-2136 object_damage_update: the stun, then the collision model's recharge velocity x the friend
  * recharge row), with the cyborg's maxima (75 / 75 before the friend rows), shield stun and materials. NULL: every actor its own body (the campaign). */
 static int (*spartan_actor_fn)(const gameplay_actor_t *a);
 void gameplay_set_spartan_actors(int (*fn)(const gameplay_actor_t *a)) { spartan_actor_fn = fn; }
@@ -695,8 +695,8 @@ _Static_assert(sizeof(gameplay_actor_t) == 424, "gameplay_actor_t size (J2a uses
 _Static_assert(offsetof(gameplay_actor_t, dcrouch) == 89 && offsetof(gameplay_actor_t, dcrouch_timer) == 106 &&
                offsetof(gameplay_actor_t, dcrouch_yaw) == 265, "the J2a fields sit in the former padding");
 
-/* damage.c:449-473 the player's maximum body / shield: the cyborg 75 / 75 (or gameplay_set_player_max) x the friend vitality / shield
- * rows; falling damage skips the rows (damage.c:836-841, :1186-1191). A player without a shield (the a10 tutorial) has 0. */
+/* damage.c:455-479 the player's maximum body / shield: the cyborg 75 / 75 (or gameplay_set_player_max) x the friend vitality / shield
+ * rows; falling damage skips the rows (damage.c:842-847, :1186-1191). A player without a shield (the a10 tutorial) has 0. */
 static void player_pools(const gameplay_t *g, int falling, float *body, float *shield) {
     const gameplay_player_t *p = &g->player;
     const wpn_body_t *c = tables_on() ? wpn_player_body() : NULL;
@@ -725,7 +725,7 @@ void gameplay_damage_player(gameplay_t *g, float damage, const gameplay_world_t 
     cause_damage(g, -1, &d, NULL, NULL, GP_INVALID_ID, world);
 }
 
-/* object_cause_damage of a non-falling effect from a script: the pools keep the friend rows (damage.c:836 tests the falling category), no causer, so no friendly bit. */
+/* object_cause_damage of a non-falling effect from a script: the pools keep the friend rows (damage.c:842 tests the falling category), no causer, so no friendly bit. */
 void gameplay_damage_player_scaled(gameplay_t *g, float damage, float shield_scale, float body_scale, const gameplay_world_t *world) {
     dmg_t d = { .amount = damage, .attacker = GP_TARGET_NONE, .raw = 1, .scaled = 1, .shield_scale = shield_scale, .body_scale = body_scale };
     cause_damage(g, -1, &d, NULL, NULL, GP_INVALID_ID, world);
@@ -734,7 +734,7 @@ void gameplay_damage_player_scaled(gameplay_t *g, float damage, float shield_sca
 unsigned gameplay_damage_side(const float dir[3], float yaw) {
     if (!dir || !valid_pos(dir) || !finite_float(yaw)) return GP_SIDE_BACK;
     shz_vec2_t d = shz_vec2_init(dir[0], dir[1]);
-    if (shz_vec2_magnitude_sqr(d) < 1.0e-12f) return GP_SIDE_BACK;   /* direction_valid FALSE: the angle stays 0 (units.c:7115) */
+    if (shz_vec2_magnitude_sqr(d) < 1.0e-12f) return GP_SIDE_BACK;   /* direction_valid FALSE: the angle stays 0 (units.c:7151) */
     shz_sincos_t sc = shz_sincosf(yaw);
     shz_vec2_t forward = shz_vec2_init(sc.cos, sc.sin);
     d = shz_vec2_normalize(d);
@@ -791,7 +791,7 @@ int gameplay_set_death_duration(gameplay_t *g, int slot, float seconds) {
     return 1;
 }
 
-/* Per tick, before anything else: objects/damage.c:2129 object_damage_update. The decay timer counts ticks since the last hit
+/* Per tick, before anything else: objects/damage.c:2145 object_damage_update. The decay timer counts ticks since the last hit
  * (a hit sets it to 0); once it is >= 0 current damage falls 1/60 per tick, recent damage after 60 ticks; both zero: stops (NONE).
  * The shield side keeps only the current damage (the ping rule reads no recent shield damage). The ping ages count too. */
 static void tick_damage(gameplay_actor_t *a) {
@@ -818,7 +818,7 @@ static gameplay_ping_clip_fn ping_clip_query;   /* gameplay_set_ping_clip_query 
 static void *ping_clip_user;
 void gameplay_set_ping_clip_query(gameplay_ping_clip_fn query, void *user) { ping_clip_query = query; ping_clip_user = user; }
 
-/* units.c:6564 unit_ping_animation for a hit that did not kill. ping: current body or shield damage over the soft threshold; hard:
+/* units.c:6600 unit_ping_animation for a hit that did not kill. ping: current body or shield damage over the soft threshold; hard:
  * current body damage over the hard threshold, dropped by resists_pings / ignore_hard_pings; a depleted shield or a forced hard ping
  * make both true (:6582). A soft ping is dropped while the previous one is at most soft_interrupt ticks old (:6630); a hard ping while
  * a hard ping is at most hard_interrupt ticks old (:6703 with unit_animation_state_interruptable :7965: a unit in the hard ping
@@ -826,7 +826,7 @@ void gameplay_set_ping_clip_query(gameplay_ping_clip_fn query, void *user) { pin
  * the level's to veto: it just does not play the clip.
  * A hard ping and the unit's melee swing (CONFIRMED, units.c re-read 2026-10-20): unit_animation_state_interruptable (:7965-8018) lets a hard ping replace the
  * melee_attack state (:7973-7985: only a desired state other than hard_ping refuses), but a unit whose state is dying is not interruptable (:7987-7996,
- * hard_ping sorts before dying_airborne in units.h:172-174) and unit_melee_attack_begin puts the suicide striker, the carrier, in exactly that state (units.c:4393-4398,
+ * hard_ping sorts before dying_airborne in units.h:172-174) and unit_melee_attack_begin puts the suicide striker, the carrier, in exactly that state (units.c:4431-4436,
  * melee_attack_is_fatal): the hit is dropped whole (:6697-6702 apply_animation FALSE, :6725 return), the carrier's swing and its pop go on. For the others the swing ends in the tick of the
  * ping, but only when the ping has a clip: the state change is under `animation_index != NONE` (:6797-6808; :6683 hard branch). A hit whose table entry is empty
  * (the ping clip query answers 0, e.g. b30's hunter, back / chest) changes no state, plays nothing and takes no interrupt gate: it is dropped here and the swing goes
@@ -839,7 +839,7 @@ static void classify_ping(gameplay_t *g, gameplay_actor_t *a, const gameplay_hit
     int hard = a->current_body_damage > a->hard_ping;
     if (resists || (a->ping_flags & GP_UNIT_IGNORE_HARD_PINGS)) hard = 0;
     if (shield_depleted || (hit->flags & GP_HITF_FORCE_HARD)) ping = hard = 1;   /* UNIT_DAMAGE_AFTERMATH_ANIMATION_FLAGS_MASK :771 */
-    if (hard && (a->ai_flags & GP_AI_SEATED)) return;   /* OpenCE units/units.c:6710-6721 (read 2026-10-29): the not-killed hard branch returns when parent_object_index != NONE, so a seated unit takes no hard ping; the soft ping still plays (:6676) */
+    if (hard && (a->ai_flags & GP_AI_SEATED)) return;   /* OpenCE units/units.c:6746-6757 (read 2026-10-29): the not-killed hard branch returns when parent_object_index != NONE, so a seated unit takes no hard ping; the soft ping still plays (:6676) */
     if (!ping) return;
     if (hard ? a->hard_age <= a->hard_interrupt : a->soft_age <= a->soft_interrupt) return;
     float dir[3];
@@ -849,7 +849,7 @@ static void classify_ping(gameplay_t *g, gameplay_actor_t *a, const gameplay_hit
         if (swing_is_fatal(a)) return;   /* the dying state of a suicide strike is not interruptable (:7987-7996): no hard ping, and no soft one either (a hard_ping verdict never takes the soft branch, :6628) */
         if (ping_clip_query && !ping_clip_query(ping_clip_user, (int)(a - g->actors), GP_PING_HARD, side, part)) return;   /* :6797 no clip: nothing happens */
         if (a->melee_state == GP_MELEE_SWING) melee_end(a);   /* :6797-6808 the hard_ping state replaces melee_attack; the key frame event (:10325) is a switch on that state: no blow */
-        g->dive[a - g->actors].kind = 0; g->dive[a - g->actors].age = 0;   /* the hard ping state replaces a dive animation too (HYPOTHESIS: units.c:6797 sets it whatever the unit was playing) */
+        g->dive[a - g->actors].kind = 0; g->dive[a - g->actors].age = 0;   /* the hard ping state replaces a dive animation too (HYPOTHESIS: units.c:6833 sets it whatever the unit was playing) */
     }
     memcpy(a->ping_dir, dir, sizeof(dir));
     a->ping_kind = hard ? GP_PING_HARD : GP_PING_SOFT;
@@ -861,7 +861,7 @@ static void classify_ping(gameplay_t *g, gameplay_actor_t *a, const gameplay_hit
     emit(g, world, GP_EVENT_ACTOR_PING, a->id, a->pos, a->ping_dir);
 }
 
-/* GP_EVENT_ACTOR_HURT: units.c:7195 unit_make_damage_sound runs for every damage that is not silent (_damage_silent_bit) and hurt the body
+/* GP_EVENT_ACTOR_HURT: units.c:7231 unit_make_damage_sound runs for every damage that is not silent (_damage_silent_bit) and hurt the body
  * or the shield; this is its alive branch (src/aivox.c aivox_hurt reads recent body damage and this hit's body damage fraction). */
 static void emit_hurt(gameplay_t *g, const gameplay_actor_t *a, float body_fraction, const gameplay_hit_t *hit, const gameplay_world_t *world) {
     if (hit && (hit->flags & GP_HITF_SILENT)) return;
@@ -915,7 +915,7 @@ static void aim_scale_rows(ai_fire_rows_t *r, int slot, int turret) {   /* OUTPO
 static float gravity_scale = 1.0f;
 void gameplay_set_gravity_scale(float scale) { gravity_scale = scale > 0.0f && scale < 16.0f ? scale : 1.0f; }
 static float player_damage_scale = 1.0f;   /* FIREFIGHT's early waves (gameplay_set_player_damage_scale); 1 elsewhere */
-/* game_engine_friendly_damage (game/game_engine.c:7676): with no game engine (the campaign) friendly damage is ON for everyone: the player's bullets, grenades and blasts hurt marines, a Covenant bolt hurts the next Covenant; the unit's own friendly_damage_resistance is the only reduction (damage.c:1199-1211). friendly_fire (the old test switch) and friendly_damage (the campaign) both only decide whether a hit on an ally does damage: who an actor wants to shoot is chosen elsewhere. */
+/* game_engine_friendly_damage (game/game_engine.c:7889): with no game engine (the campaign) friendly damage is ON for everyone: the player's bullets, grenades and blasts hurt marines, a Covenant bolt hurts the next Covenant; the unit's own friendly_damage_resistance is the only reduction (damage.c:1208-1220). friendly_fire (the old test switch) and friendly_damage (the campaign) both only decide whether a hit on an ally does damage: who an actor wants to shoot is chosen elsewhere. */
 static inline int friendly_damage_on(const gameplay_t *g) { return g->friendly_fire || g->friendly_damage; }
 static float stun_min_seconds = 0.0f, stun_max_seconds = 1.25f;
 void gameplay_set_stun_limits(float lo, float hi) { if (lo >= 0.0f && hi >= lo && hi < 10.0f) { stun_min_seconds = lo; stun_max_seconds = hi; } }
@@ -941,13 +941,13 @@ static int body_test(const gameplay_t *g, int slot, const gameplay_actor_t *a, c
     return body_test_fn(world->user, slot, (unsigned)(bt - wpn_body_at(0)), from, dir, length);
 }
 
-/* OpenCE projectile_handle_parent_destroyed (items/projectiles.c:432-446), reached from object_destroy's notify of the children (objects/damage.c:604-618,
+/* OpenCE projectile_handle_parent_destroyed (items/projectiles.c:435-449), reached from object_destroy's notify of the children (objects/damage.c:610-624,
  * :646): a needle stuck to a unit that is DESTROYED is detached. Arming and detonation timer go to 1.0, the attached bit goes, and the needle goes off on the
  * next tick where it hangs. Detached it has no parent, so no super combine and no attached damage (projectile_detonate :1357, :1449 test the parent). A dead
- * body keeps its needles: OpenCE's death only sets the dead bit (damage.c:549-562); only object_destroy (damage.c:623) detaches them. The port destroys the
- * destroyed-after-dying kinds (carrier, infection, sentinel: unit_destroy, units.c:2689, at the kill, :6896, or at the end of the dying clip, :10374): their
+ * body keeps its needles: OpenCE's death only sets the dead bit (damage.c:555-568); only object_destroy (damage.c:629) detaches them. The port destroys the
+ * destroyed-after-dying kinds (carrier, infection, sentinel: unit_destroy, units.c:2698, at the kill, :6896, or at the end of the dying clip, :10374): their
  * kill and suicide call this (DEPARTURE in timing: the port makes the pop at the end of the clip, so the needle goes off at the kill).
- * Which kinds: that list is a GUESS, not verified. OpenCE also destroys a unit when its body_vitality falls under a threshold (objects/damage.c:1338-1342; the
+ * Which kinds: that list is a GUESS, not verified. OpenCE also destroys a unit when its body_vitality falls under a threshold (objects/damage.c:1354-1358; the
  * tag data is not checked here), so other kinds may detach there too. */
 static int destroyed_after_dying_kind(const gameplay_actor_t *a) { return a->kind == GP_CARRIER || a->kind == GP_INFECTION || a->kind == GP_SENTINEL_K; }
 static void detach_destroyed_needles(gameplay_t *g, int unit) {
@@ -974,7 +974,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         if (!a->occupied || a->state == GP_DEAD || (a->flags & GP_ACTOR_INVULNERABLE)) return;
     }
     if (!finite_float(d->amount) || d->amount <= 0.0f) return;
-    /* CE fidelity F: a direct hit on a seated rider walks to its vehicle (damage.c:1517-1543, outermost first :1678): a vehicle that takes body damage for its children takes the
+    /* CE fidelity F: a direct hit on a seated rider walks to its vehicle (damage.c:1533-1559, outermost first :1678): a vehicle that takes body damage for its children takes the
      * whole body damage and the walk ends there (:1815-1848), so the rider is not hurt (unless its own coll says the parent never takes body damage for it, :1569). Not for area
      * damage (:1519 the area bit: the object alone), not for the scripts' raw damage. */
     if (a && vehicle_ops && vehicle_ops->seat_of && vehicle_ops->info && world && !d->raw && !d->area && !d->no_route && (a->ai_flags & GP_AI_SEATED)) {
@@ -996,11 +996,11 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         if (d->weapon && k->fire.damage_mod > 0.0f) total *= k->fire.damage_mod;   /* ai.c:636 the burst's damage modifier */
         if (k->ai_flags & GP_AI_PLAYFIGHT) total *= 0.3f;                          /* ai.c:643 */
     }
-    int enemy_attack = !mp_match && d->attacker_faction != GP_NEUTRAL && enemy_of_player(g, d->attacker_faction);   /* a match: no difficulty scale (damage.c:1504) */
+    int enemy_attack = !mp_match && d->attacker_faction != GP_NEUTRAL && enemy_of_player(g, d->attacker_faction);   /* a match: no difficulty scale (damage.c:1520) */
     float enemy_damage = 1.0f;
-    if (enemy_attack) { enemy_damage = team_row(g, WPN_DIFF_ENEMY_DAMAGE, 1); total *= enemy_damage; }   /* damage.c:1513 */
+    if (enemy_attack) { enemy_damage = team_row(g, WPN_DIFF_ENEMY_DAMAGE, 1); total *= enemy_damage; }   /* damage.c:1529 */
     if (__builtin_expect(mp_match != NULL, 0)) {
-        total *= mp_match->damage_scale;   /* game_engine_get_damage_multiplier (game_engine.c:7694) */
+        total *= mp_match->damage_scale;   /* game_engine_get_damage_multiplier (game_engine.c:7907) */
         if (mp_match->trait_scale) total *= mp_match->trait_scale(mp_match->user, body, d->attacker);   /* :7706-7715 the traits of the two players */
     }
     if (body < 0 && enemy_attack) total *= player_damage_scale;   /* FIREFIGHT's early waves: the player takes less (Halo: DCE DEPARTURE; 1 in the campaign) */
@@ -1013,7 +1013,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     if (by_player) allegiance_provoke(g, a->faction);
 
     unsigned victim_faction = a ? a->faction : GP_PLAYER_FACTION;
-    int friendly = d->attacker_faction != GP_NEUTRAL && !hostile(g, d->attacker_faction, victim_faction);   /* damage.c:1723: owner team not an enemy of the victim */
+    int friendly = d->attacker_faction != GP_NEUTRAL && !hostile(g, d->attacker_faction, victim_faction);   /* damage.c:1739: owner team not an enemy of the victim */
     const wpn_damage_def_t *def = d->def ? d->def : d->proj && tables_on() ? wpn_projectile_damage(d->proj, d->slot) : NULL;
     const wpn_body_t *bt = NULL;   /* the victim's resistance: shield stun, failure, friendly resistance; its materials only when the damage is not raw */
     if (tables_on()) bt = a ? actor_body(a) : wpn_player_body();
@@ -1028,7 +1028,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         feet_z = g->player_pos[2]; height = player_eye_height(g) + GP_PLAYER_RADIUS;
     }
 
-    /* the struck collision material (damage.c:1742 material_index, else :1747 the indirect material, else the default one) */
+    /* the struck collision material (damage.c:1758 material_index, else :1747 the indirect material, else the default one) */
     float leak = 0.0f, shield_mult = 1.0f, body_mult = 1.0f;
     unsigned material_type = 0xFFFFu;
     int head = 0;
@@ -1053,7 +1053,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
 
     if (d->scaled) { shield_mult = d->shield_scale; body_mult = d->body_scale; }
 
-    /* ---- the shield step (damage.c:816) ---- */
+    /* ---- the shield step (damage.c:822) ---- */
     float shield_new = shield_abs, shield_damage = 0.0f;
     int shield_hit = 0, shield_depleted = 0, stun = 0;
     if (max_shield > 0.0f && !(def && (def->flags & GP_DMGF_SKIPS_SHIELDS)) && !d->bypass) {
@@ -1087,7 +1087,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         stun = shield_damage >= minimum_stun || shield_new <= 0.0f;                      /* :1003 */
     }
 
-    /* ---- the body step (damage.c:1158) ---- */
+    /* ---- the body step (damage.c:1167) ---- */
     float body_loss = 0.0f, body_fraction = 0.0f;
     int killed_instantly = 0;
     /* damage.c :1765-1789 + units.c :12421 unit_unsuspecting: a jpt with the side effect `lethal to the unsuspecting` kills outright (shield and difficulty ignored) a biped that looks away from the
@@ -1142,7 +1142,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
             }
         }
         if (max_shield > 0.0f) pl->shield = shield_new * 100.0f / max_shield;
-        if (shield_hit || shield_depleted) {   /* the actor rule below (damage.c:988): the hit that depleted the shield does not set the damage */
+        if (shield_hit || shield_depleted) {   /* the actor rule below (damage.c:994): the hit that depleted the shield does not set the damage */
             pl->shield_damage_timer = 0;
             if (shield_hit) pl->shield_damage = 1.0f;
         }
@@ -1193,7 +1193,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         if (a->current_body_damage > 1.0f) a->current_body_damage = 1.0f;
         if (a->recent_body_damage > 1.0f) a->recent_body_damage = 1.0f;
     }
-    a->body_decay_timer = 0;   /* damage.c:1294: every damage that reaches the body step restarts the decay clock */
+    a->body_decay_timer = 0;   /* damage.c:1310: every damage that reaches the body step restarts the decay clock */
     if (a->health <= 0.0f) {
         a->health = 0.0f; a->shield = 0.0f; a->state = GP_DEAD; a->target = -2;
         if (by_player) allegiance_incident(g, a);
@@ -1209,7 +1209,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         record_death(a, death, shield_depleted);
         emit(g, world, GP_EVENT_ACTOR_DEAD, a->id, a->pos, a->pos);
     } else {
-        berserk_from_damage(a);   /* H2: the stimulus of this damage, before its ping: a unit that goes berserk ignores hard pings (units.c:6575) */
+        berserk_from_damage(a);   /* H2: the stimulus of this damage, before its ping: a unit that goes berserk ignores hard pings (units.c:6611) */
         emit_hurt(g, a, body_fraction, hit, world);
         if (hit) classify_ping(g, a, hit, shield_depleted, world);
     }
@@ -1256,7 +1256,7 @@ static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, cons
         gameplay_actor_t *driver = vi.driver >= 0 && vi.driver < GP_MAX_ACTORS ? &g->actors[vi.driver] : NULL;
         if (driver && driver->occupied) gameplay_actor_wake(driver);   /* the damage wakes the crew this tick (cause_damage's phase 7 stand-in) */
         depleted = vehicle_ops->damage(world->user, vehicle, fraction);
-        if (depleted) vehicle_death_blast(g, vehicle, &vi, world);   /* damage.c:1366-1368 object_deplete_body: the body depleted effect (the death explosion) */
+        if (depleted) vehicle_death_blast(g, vehicle, &vi, world);   /* damage.c:1382-1384 object_deplete_body: the body depleted effect (the death explosion) */
     }
     if (vehicle_ops->accelerate && def && def->instantaneous_acceleration > 0.0f && vi.accel_scale > 1.0e-4f) {   /* damage.c :1043-1113: direction + 0.45 up, x the jpt's x the object's scale / 30; a detonating damage doubles it on a vehicle */
         float dir[3] = { d->dir ? d->dir[0] : 0.0f, d->dir ? d->dir[1] : 0.0f, d->dir ? d->dir[2] + 0.45f : 0.45f };
@@ -1303,7 +1303,7 @@ int gameplay_variant_index(uint32_t variant_tag) {
     return v && base ? (int)(v - base) : -1;
 }
 
-/* actors.c:2400 actor_customize_unit hands the variant's body and shield to damage.c:414 object_initialize_vitality (weapons.bin v4 resolved
+/* actors.c:2400 actor_customize_unit hands the variant's body and shield to damage.c:420 object_initialize_vitality (weapons.bin v4 resolved
  * them: the collision model's where the variant has none), then every use multiplies by the team row (:449). */
 int gameplay_set_actor_variant(gameplay_t *g, int slot, int index) {
     if (slot < 0 || slot >= GP_MAX_ACTORS || !g->actors[slot].occupied) return 0;
@@ -1410,7 +1410,7 @@ static float body_hit(const float origin[3], const float dir[3], const float fee
 }
 
 /* The volume a shot or a blow tests an actor against: its feet, height and radius as body_hit takes them. For every kind it is the actor's own pill. The sentinel
- * is the exception: its `pos` is the CENTRE of its model (bipd flags flying + pill_centered_at_origin + spherical, bipeds.c:664-693 puts the physics sphere at the origin, :952
+ * is the exception: its `pos` is the CENTRE of its model (bipd flags flying + pill_centered_at_origin + spherical, bipeds.c:665-694 puts the physics sphere at the origin, :952
  * does not lift a flying biped), the collision model spans z -0.200 .. +0.233 about it (x -0.34 .. 0.45, y +-0.26: probe_actor_kinds.py), while `height` 0.233 and `radius`
  * 0.38 stand on `pos` like a biped's: body_hit's spheres then sat at 0.38, 0.117, -0.147 above pos, a column from -0.53 to +0.76 (docs/archive/campaign/CAMPAIGN_RUNTIME.md, lane C item 4: three
  * times the model's height, 0.38 wide for a body 0.52 wide), so a shot a hand above or below a sentinel hit it. Dreamcast adaptation of OpenCE's per-region collision model
@@ -1632,7 +1632,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     float to[3], from[3] = { a->pos[0], a->pos[1], a->pos[2] + actor_height_now(a) * 0.7f };
     if (target_position(g, a, to) && sight_clear(world, (int)(a - g->actors), target, from, to)) {   /* PVS gate, then the sheet-free sight ray */
         a->last_seen = 2.0f;
-        if (a->encounter < GP_ENCOUNTER_SEEN) g->enemy_seen[a->encounter] = g->tick + 1u;   /* encounter->enemy_visible_timer = 0 (encounters.c:3248) */
+        if (a->encounter < GP_ENCOUNTER_SEEN) g->enemy_seen[a->encounter] = g->tick + 1u;   /* encounter->enemy_visible_timer = 0 (encounters.c:3261) */
         memcpy(a->last_target, to, sizeof(to));
         /* WP7: sense() no longer writes the facing. It snapped the body to the target here, and move_actor snapped it back to the goal on the
          * actor's next move slot: the yaw flip-flop. The facing has one owner now, move_actor (turn rate limited, below). */
@@ -1640,8 +1640,8 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
 }
 
 /* ---- facing and the throttle gate (WP7) ----
- * OpenCE: a biped under throttle turns at its tag's moving_turning_speed per second (bipeds.c:3428-3460, the step is that / TICKS_PER_SECOND)
- * toward the desired facing; actor_move_throttle (actor_moving.c:2411-2682) opens the throttle only when the facing is within
+ * OpenCE: a biped under throttle turns at its tag's moving_turning_speed per second (bipeds.c:3417-3450, the step is that / TICKS_PER_SECOND)
+ * toward the desired facing; actor_move_throttle (actor_moving.c:2399-2670) opens the throttle only when the facing is within
  * begin_movement_angle of the desired movement direction (facing_allows_movement = facing_dot > minimum_facing_dot, default cos 30 deg :2416,
  * the tag's begin_movement_angle cosine beyond 0.8 wu :2482; 0.95 when a wall lies within 0.4 wu ahead :2613-2636).
  * Dreamcast values: the tags' own are not exported to the port. 300 deg/s is the a10 cyborg's moving_turning_speed (docs/archive/campaign/CAMPAIGN_PRESENTATION.md
@@ -1652,7 +1652,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
 #define GP_BEGIN_MOVE_ANGLE 0.5235988f                /* acos(0.8660254) */
 #define GP_BEGIN_MOVE_ANGLE_WALL 0.3175604f           /* acos(0.95) */
 
-/* WP7b per kind turning speed (bipeds.c:3428-3460 moving_turning_speed / TICKS_PER_SECOND). Values as read from the a10 bipd tags by the
+/* WP7b per kind turning speed (bipeds.c:3417-3450 moving_turning_speed / TICKS_PER_SECOND). Values as read from the a10 bipd tags by the
  * investigation behind this change (cyborg and elite 5.894 rad/s = 338 deg/s, marine / crewman / captain 5.236 = 300, grunt 3.1416 = 180);
  * I did not re-read the tags. The port has no cyborg or captain kind: GP_MARINE stands for the marine, captain and armored marine (300).
  * Jackal and hunter: not read, they keep the old 300 (HYPOTHESIS). */
@@ -1662,7 +1662,7 @@ static float turn_step_of(int kind) {
     return kind == GP_ELITE ? 5.894f * (1.0f / 30.0f) : kind == GP_GRUNT ? 3.1416f * (1.0f / 30.0f) : GP_TURN_STEP;
 }
 
-/* actr flags standing_must_move_forward (bit 14) / crouching_must_move_forward (bit 15): actor_moving.c:3350-3361 clears moving_forced_by_aiming
+/* actr flags standing_must_move_forward (bit 14) / crouching_must_move_forward (bit 15): actor_moving.c:3338-3349 clears moving_forced_by_aiming
  * for the one that matches the stance (`crouch ? crouching : standing`). action_fight.c:104 sets moving_crouch FALSE, so a fighting unit reads the
  * STANDING bit. As read by the investigation behind this change (the actr tags were not re-read by me): elite, grunt and the armored marine have
  * neither bit, the captain has both, the crewman the crouching bit only, so only the captain turns to its movement and plays move-front. The port
@@ -1688,7 +1688,7 @@ static float turn_toward(float *yaw, float want, float max_step) {
 static void face_target(gameplay_actor_t *a) {
     if (a->last_seen <= 0.0f || a->target == -2) return;
     float want = shz_atan2f(a->last_target[1] - a->pos[1], a->last_target[0] - a->pos[0]);
-    if (a->dcrouch & GP_DCROUCH_FIXED) want = (float)a->dcrouch_yaw * (6.2831853f / 256.0f) - 3.14159265f;   /* actor_moving.c:3414-3420: the fixed stationary facing */
+    if (a->dcrouch & GP_DCROUCH_FIXED) want = (float)a->dcrouch_yaw * (6.2831853f / 256.0f) - 3.14159265f;   /* actor_moving.c:3402-3408: the fixed stationary facing */
     turn_toward(&a->yaw, want, turn_step_of(a->kind));
 }
 
@@ -1858,7 +1858,7 @@ int gameplay_actor_threat_facing(const gameplay_t *g, const gameplay_actor_t *a)
 uint32_t gameplay_random(gameplay_t *g) { return random_next(g); }
 float gameplay_random_unit(gameplay_t *g) { return aif_unit(&g->rng); }
 
-/* actor_emotion_update's defensive crouch (actor_perception.c:3581-3680) for `hide behind shield`, then the unit's crouch (actor_moving.c:3173-3182,
+/* actor_emotion_update's defensive crouch (actor_perception.c:3581-3680) for `hide behind shield`, then the unit's crouch (actor_moving.c:3161-3170,
  * :3431-3451: a fighting unit's moving_crouch is FALSE, action_fight.c:109-110, so it crouches only standing still) and the fixed facing
  * (actor_looking.c:1868-1919, actor_stimulus.c:1099-1124). Every tick, as OpenCE's emotion update. Dreamcast: the defending threshold is not used
  * (the port has no currently_defending emotion; the Jackals' two thresholds are equal, 0.01); abandoning the facing does not raise perceived_danger
@@ -1949,7 +1949,7 @@ static int engaged_armed(const gameplay_actor_t *a) {
     return a->weapon != GP_NO_WEAPON && a->last_seen > 0.0f && a->target != -2;
 }
 
-/* actor_move_calculate_controlled_by_aiming (ai/actor_moving.c:2854-2929), exactly, in 2D. m is the unit movement vector, aim the unit vector to
+/* actor_move_calculate_controlled_by_aiming (ai/actor_moving.c:2842-2917), exactly, in 2D. m is the unit movement vector, aim the unit vector to
  * the target, face the current facing (cos yaw, sin yaw). The candidates are front m, back -m, "left" (-m.j, m.i) and "right" (m.j, -m.i)
  * (:2872-2882, directions[2] and [3]); the first is taken, then each later one replaces the best when
  *   aim_dot > best_aim_dot ? (face_dot > best_face_dot || best_face_dot < 0.5) : (face_dot > best_face_dot && aim_dot > 0.5)   (:2913-2916)
@@ -1971,10 +1971,10 @@ static int pick_move_facing(shz_vec2_t m, shz_vec2_t aim, shz_vec2_t face, shz_v
 
 /* Where a unit that walks AT its target prop stops: the two body pills touch, in 2D (the pill is a vertical capsule; heights are not compared).
  * OpenCE (CONFIRMED, re-read 2026-10-20): a charging unit has no stand-off distance of its own. action_charge.c:752-775 sends it with actor_move_to_prop(prop, MAX(1.5,
- * target_range)) and actor_move_keep_moving_past_destination (actor_moving.c:467) so it keeps walking until the strike (:540 distance < 0.8, else the danger range
- * + fudge test :673), and what stops it from walking INTO the player is the biped physics: bipeds.c:2600-2606 collides a living biped with other bipeds
+ * target_range)) and actor_move_keep_moving_past_destination (actor_moving.c:465) so it keeps walking until the strike (:540 distance < 0.8, else the danger range
+ * + fudge test :673), and what stops it from walking INTO the player is the biped physics: bipeds.c:2578-2584 collides a living biped with other bipeds
  * (_collision_test_for_bipeds_living_flags 0x20C3A0 holds the bipeds bit; collisions.h:76) as a pill of width biped_get_physics_pill's collision radius
- * (bipeds.c:664-693, collision_move_pill :2633), unless the biped tag sets passes_through_bipeds (bipeds.c:3988). The port's actors do not collide with the player
+ * (bipeds.c:665-694, collision_move_pill :2633), unless the biped tag sets passes_through_bipeds (bipeds.c:3978). The port's actors do not collide with the player
  * (level.c actor_move is a body sweep against the world), so the touch distance is applied here: a->radius + the target's radius, the sum the pills would keep.
  * Difference: the infection form's tag sets passes_through_bipeds (probe_actor_kinds.py, c10 / c40: flood_infection) and in OpenCE it leaps onto the player and
  * attaches (actor_type_infection.c infection_swarm_control; docs/archive/campaign/CAMPAIGN_RUNTIME.md "AI melee"): the port has no attach, so the form bites from the pill's edge
@@ -2000,8 +2000,8 @@ static int world_move(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t
     return world->move ? world->move(world->user, a->pos, delta) : 0;
 }
 
-/* The monitor flying a command list's destination. OpenCE units/bipeds.c:3889 gives a flying biped the desired velocity flying_velocity x throttle / 30 per tick, and
- * bipeds.c:2390 (the flying branch of biped_physics_update) changes its velocity by at most flying_acceleration / 30 per tick, flying_deceleration while it slows. The
+/* The monitor flying a command list's destination. OpenCE units/bipeds.c:3879 gives a flying biped the desired velocity flying_velocity x throttle / 30 per tick, and
+ * bipeds.c:2368 (the flying branch of biped_physics_update) changes its velocity by at most flying_acceleration / 30 per tick, flying_deceleration while it slows. The
  * monitor bipd tag (c10 c20 d40, tools/assets/campaign flying read): max velocity 4.0, acceleration 0.2, deceleration 0.25 (wu/s, wu/s per tick). Same step as the baked
  * flight (tools/assets/build_cinematics.py command_list_fly): straight at the point in 3D, stopping on it. DEPARTURE: no flying path navigation, no flying collision
  * (Dreamcast correctness + CPU); the list points are authored in free air. */
@@ -2058,7 +2058,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
         a->state = a->state == GP_ATTACK ? GP_ATTACK : GP_IDLE;   /* holds its place; it still shoots (attack()) */
         /* WP7b: a unit that holds its place (src/ai.c sets GP_AI_HOLD only while engaged) faces what it perceives at its turning rate. WP7 had removed
          * the yaw write from sense() and left this branch without a turn, so a unit that arrived kept its walking heading and shot from it. OpenCE:
-         * action_fight_control priority 5/7 aims at the target (action_fight.c:100-122) and the biped turns toward the aim (bipeds.c:3428-3526).
+         * action_fight_control priority 5/7 aims at the target (action_fight.c:100-122) and the biped turns toward the aim (bipeds.c:3417-3516).
          * A command list unit (OBEY) does the same only while it perceives a target and is armed (action_obey.c:1170-1176 targets then), and not
          * while a go-to-and-face order owns the facing (GP_AI_KEEP_YAW: action_obey.c:1146-1160 exact_facing, which src/ai.c cl_perform writes). */
         if ((a->ai_flags & GP_AI_HOLD) || (engaged_armed(a) && !(a->ai_flags & GP_AI_KEEP_YAW))) face_target(a);
@@ -2092,8 +2092,8 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     float inv = shz_inv_sqrtf(d2);
     if (step * step > d2) step = d2 * inv;
     float delta[3] = { dx * inv * step, dy * inv * step, 0.0f };
-    /* The desired facing. Unengaged, or under a command list order: the movement heading (actor_moving.c:2538-2545, `facing_vector = desired_movement_vector`).
-     * Engaged: moving_forced_by_aiming (actor_looking.c:1961-1988; actor_moving.c:2529-2538) picks one of the four candidate facings of the
+    /* The desired facing. Unengaged, or under a command list order: the movement heading (actor_moving.c:2526-2533, `facing_vector = desired_movement_vector`).
+     * Engaged: moving_forced_by_aiming (actor_looking.c:1961-1988; actor_moving.c:2517-2526) picks one of the four candidate facings of the
      * movement vector by the aim (pick_move_facing). The world movement `delta` stays along the movement vector either way. */
     float desired;
     int dir = GP_MOVE_FRONT;
@@ -2107,19 +2107,19 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
             desired = shz_atan2f(want.y, want.x);
         } else desired = shz_atan2f(dy, dx);
     } else desired = shz_atan2f(dy, dx);
-    float left = turn_toward(&a->yaw, desired, turn_step_of(a->kind));   /* bipeds.c:3428-3460: the body turns toward the desired facing at the turning rate */
-    if ((left < 0.0f ? -left : left) > (a->blocked ? GP_BEGIN_MOVE_ANGLE_WALL : GP_BEGIN_MOVE_ANGLE)) {   /* actor_moving.c:2682 facing_allows_movement: no throttle yet (measured against the desired facing) */
+    float left = turn_toward(&a->yaw, desired, turn_step_of(a->kind));   /* bipeds.c:3417-3450: the body turns toward the desired facing at the turning rate */
+    if ((left < 0.0f ? -left : left) > (a->blocked ? GP_BEGIN_MOVE_ANGLE_WALL : GP_BEGIN_MOVE_ANGLE)) {   /* actor_moving.c:2670 facing_allows_movement: no throttle yet (measured against the desired facing) */
         if (a->state != GP_ATTACK) a->state = GP_IDLE;
         return;
     }
-    a->move_dir = (uint8_t)dir;   /* bipeds.c:3607-3635 reads the throttle: level.c picks move-front / back / left / right from it */
+    a->move_dir = (uint8_t)dir;   /* bipeds.c:3597-3625 reads the throttle: level.c picks move-front / back / left / right from it */
     a->state = GP_MOVE;
     a->moving = GP_MOVING_TICKS;   /* control.moving: the burst pattern (ai_fire) and the walk clip (level.c) read it */
     for (int k = 0; k < 3; k++) a->vel[k] = delta[k] * (1.0f / GP_MOVE_GROUPS);
     if (world && world->move) {
         /* WP7: no sidestep shove. It fired on every wall touch (coll_slide_height reports a blocked move even when it slid along the wall) and pushed
          * the body 90 degrees off its heading; the slide already carries it along the wall, as the biped's own collision does in OpenCE. A move that
-         * made under half its step counts toward a->blocked (control.movement_thwarted, actor_moving.c:2169): the facing gate gets
+         * made under half its step counts toward a->blocked (control.movement_thwarted, actor_moving.c:2157): the facing gate gets
          * stricter and src/ai.c's stuck detector reads it. */
         float before[2] = { a->pos[0], a->pos[1] };
         world_move(g, a, world, delta);
@@ -2135,7 +2135,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
  * (a trigger pull every max(2, 30 / rate) ticks at a burst target that starts off the target by the burst origin radius and returns by
  * the return length, tracking and leading it) -> pausing (burst separation), with the new-target and moving patterns and the difficulty
  * rows of the actor's team (allies read Normal). The shot's direction is the burst target turned by the weapon's cone (inner error to the
- * burst error, weapons.c:2543). A hit is then an actual hit: a bolt, a bullet ray or the flat fallback ray meeting the body. There is no
+ * burst error, weapons.c:2600). A hit is then an actual hit: a bolt, a bullet ray or the flat fallback ray meeting the body. There is no
  * accuracy roll and no hit probability anywhere: a miss is geometry (actor_combat.c / digest), as in OpenCE.
  * Dreamcast adaptations (CONFIRMED where it is the code, HYPOTHESIS marked):
  *   - actors turn instantly (sense() sets the facing), so OpenCE's alignment gate (:2010, weapon vector . aim >= 0.97, relaxed under 1.5 wu)
@@ -2143,7 +2143,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
  *   - the firing decision (target in range, line of sight) is sampled every fourth tick (staggered by the slot) while not bursting (PVS-gated,
  *     two-sided surfaces ignored: phase 6). The line of fire to the burst target is OpenCE's: friend pills only, every bursting tick, no world
  *     trace (fire_line_clear). A blocked line extends the burst timer;
- *   - the weapon's own cadence is its trigger's idle-tick test and runtime rate ramp (ai_fire.h aif_weapon), no heat (weapons.c:2785: an AI weapon never overheats), no battery, no magazine for actors;
+ *   - the weapon's own cadence is its trigger's idle-tick test and runtime rate ramp (ai_fire.h aif_weapon), no heat (weapons.c:2842: an AI weapon never overheats), no battery, no magazine for actors;
  *   - berserk only for the Hunter (H2, berserk_update), no bombardment or special fire; the position of the firing hand is the head position (no gun offset);
  *   - a trigger with an error of 0 (the burst error is 0: jackal major) uses the middle of the trigger's error range, not its ramp. */
 #define GP_FLAT_REACH 14.3f   /* the flat hitscan fallback's reach: the old 14 wu firing range and 0.3 more */
@@ -2222,7 +2222,7 @@ static float segment_distance2(shz_vec3_t p, shz_vec3_t u, shz_vec3_t q, shz_vec
 /* ai_test_line_of_fire (OpenCE ai/ai.c:2209-2284, re-verified 2026-10-19; PERF_PLAN phase 6 item 3): the muzzle -> burst target vector is tested
  * against the pills of the shooter's friends ONLY, never against the world. ai_find_line_of_fire_friend_pills (:2138-2207) takes the other actors
  * of its encounter (not in a vehicle) and every acknowledged, living, non-enemy biped prop; ai_generate_line_of_fire_pill (:2118-2136) widens the
- * physics pill by 0.15 wu. bipeds.c:664-693 biped_get_physics_pill: base = origin + collision radius; height = standing (crouch-blended) height
+ * physics pill by 0.15 wu. bipeds.c:665-694 biped_get_physics_pill: base = origin + collision radius; height = standing (crouch-blended) height
  * - 2 radius for a PLAYER, 0 for an AI biped (so an AI friend is a sphere, LINE_OF_FIRE_PILL_SPHERE_RADIUS = width, :330). The world is left to
  * the 4-tick sight sample of attack() (doors and walls). Dreamcast: the port has no props, so a friend is every living, non-hostile body
  * (hostile()), with no acknowledgement state; the 32 pill limit is the 32 actor slots. */
@@ -2305,7 +2305,7 @@ int gameplay_aifire_worst(uint16_t *shots) {
     return aifire_worst_slot;
 }
 
-/* projectile_aim (items/projectiles.c:2061) -> projectile_aim_ballistic (:1878), low arc: a projectile with the aim ballistic flag and gravity (the fuel rod) leaves on the arc through the
+/* projectile_aim (items/projectiles.c:2081) -> projectile_aim_ballistic (:1878), low arc: a projectile with the aim ballistic flag and gravity (the fuel rod) leaves on the arc through the
  * burst target at its initial velocity, deceleration not counted, so it can land short as in OpenCE (actor_combat.c:2296 weapon_aim, :1125 burst_aim_by_vector). Anything else flies straight.
  * Never the lob: actor_combat.c:1882 needs a weapon_super_ballistic_range, no shipped fuel rod variant has one (not exported). */
 static shz_vec3_t ballistic_forward(const wpn_projectile_def_t *d, const float from[3], const float to[3], shz_vec3_t straight) {
@@ -2331,7 +2331,7 @@ static shz_vec3_t ballistic_forward(const wpn_projectile_def_t *d, const float f
     return m2 > 1.0e-12f ? shz_vec3_scale(arc, shz_inv_sqrtf(m2)) : straight;
 }
 
-/* One trigger pull (weapons.c:2480 actor_aim_projectile, :2514 projectile loop): projectiles_per_shot shots, each the burst target's
+/* One trigger pull (weapons.c:2537 actor_aim_projectile, :2514 projectile loop): projectiles_per_shot shots, each the burst target's
  * direction turned by a random angle between the trigger's inner error and the burst error. A hitscan trigger traces its bullet now,
  * a projectile trigger enters the pool (homing on the target), no trigger is the flat fallback ray. */
 static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const float from[3], const float aim[3],
@@ -2339,7 +2339,7 @@ static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const floa
     a->flash = 0.12f; a->state = GP_ATTACK;
     if (slot >= 0 && slot < GP_MAX_ACTORS && aifire_shots[slot] < 0xFFFFu) aifire_shots[slot]++;
     emit(g, world, GP_EVENT_ACTOR_SHOT, a->id, from, aim);
-    gameplay_note_shot(g, slot, t ? t->firing_noise : PERCEPTION_NOISE_LOUD);   /* F21-S3: the trigger's firing noise (weapons.c:2813); the flat fallback ray is loud (HYPOTHESIS) */
+    gameplay_note_shot(g, slot, t ? t->firing_noise : PERCEPTION_NOISE_LOUD);   /* F21-S3: the trigger's firing noise (weapons.c:2870); the flat fallback ray is loud (HYPOTHESIS) */
     float toward[3] = { aim[0] - from[0], aim[1] - from[1], aim[2] - from[2] };
     float l2 = length2(toward);
     if (l2 < 1.0e-8f) return;
@@ -2349,7 +2349,7 @@ static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const floa
     if (t && !t->hitscan && t->projectile_def != WPN_NO_PROJECTILE) forward = ballistic_forward(pdef(t->projectile_def), from, aim, forward);
 #endif
     float error = a->fire.error, inner = t ? t->error_inner : 0.0f;
-    if (error == 0.0f && t) error = (t->error_lo + t->error_hi) * 0.5f;   /* weapons.c:2531: the trigger's own error */
+    if (error == 0.0f && t) error = (t->error_lo + t->error_hi) * 0.5f;   /* weapons.c:2588: the trigger's own error */
     int n = t && t->projectiles_per_shot > 0 ? t->projectiles_per_shot : 1;
     if (n > 4) n = 4;
     int hitscan = t && t->hitscan && t->projectile_def != WPN_NO_PROJECTILE && pdef(t->projectile_def);
@@ -2392,7 +2392,7 @@ static int melee_only_weapon(const gameplay_actor_t *a) {
 /* CE fidelity G / V1 (gameplay.h gameplay_set_gunner_ops): a seated unit that guns its vehicle. OpenCE ai/actors.c :1595-1630 sets input.vehicle_gunner
  * when the vehicle's gunner_object_index is the actor's unit; actor_get_weapon (:984) is then the VEHICLE's current weapon and
  * actor_combat_get_firing_variant_definition (actor_combat.c:441) that weapon's `actor firing parameters`; the rest is the normal combat fire model
- * (target, burst, line of fire), and the trigger control goes to the vehicle (units.c:5570-5600), whose weapon fires at its own cadence. Port:
+ * (target, burst, line of fire), and the trigger control goes to the vehicle (units.c:5606-5636), whose weapon fires at its own cadence. Port:
  * the burst model below decides when the trigger is pulled and where the burst aims; the level turns the vehicle's aim toward it and runs the
  * weapon (vehweapon.c). Dreamcast difference: the pull is one tick per AI shot interval (as every port actor), not a held trigger. */
 static const gameplay_gunner_ops_t *gunner_ops;
@@ -2483,7 +2483,7 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     return 1;
 }
 
-int gameplay_seat_clip_aim(const gameplay_seat_fire_t *s, const float from[3], float aim[3]) {   /* units.c:7543-7614 */
+int gameplay_seat_clip_aim(const gameplay_seat_fire_t *s, const float from[3], float aim[3]) {   /* units.c:7579-7650 */
     if (!s || !s->aim) return 0;
     const shz_vec3_t d = shz_vec3_sub(shz_vec3_deref(aim), shz_vec3_deref(from));
     const float len2 = shz_vec3_magnitude_sqr(d);
@@ -2565,8 +2565,8 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     fire_line_t line = { g, slot, { from[0], from[1], from[2] } };
     float aim[3];
     if (ai_fire_step(&a->fire, &in, &g->rng, fire_line_clear, &line, aim)) {
-        if (seated) gameplay_seat_clip_aim(&seat, from, aim);   /* 9c P2: units.c:5844 the aiming vector is clipped to the seat's aiming screen; the shot goes where the unit can aim */
-        float muzzle[3];   /* weapons.c:2395: the shot starts at the weapon's `primary trigger` marker, the aim point stays the burst target's */
+        if (seated) gameplay_seat_clip_aim(&seat, from, aim);   /* 9c P2: units.c:5880 the aiming vector is clipped to the seat's aiming screen; the shot goes where the unit can aim */
+        float muzzle[3];   /* weapons.c:2452: the shot starts at the weapon's `primary trigger` marker, the aim point stays the burst target's */
         const int at_muzzle = !seated && slot >= 0 && slot < GP_MAX_ACTORS &&
             held_muzzle_usable(g->tick, g->actor_muzzle_tick[slot], g->actor_muzzle_weapon[slot], a->weapon, g->actor_muzzle[slot], from);
         if (at_muzzle) memcpy(muzzle, g->actor_muzzle[slot], sizeof(muzzle));
@@ -2580,9 +2580,9 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
 /* ---- projectiles (OpenCE items/projectiles.c; docs/archive/feature/WEAPONS_SPEC.md W4, docs/archive/feature/WEAPON_AUDIT.md W4) ----
  * One pool carries every player shot, actor shot and grenade. Velocities are world units per 30 Hz tick, so one update is OpenCE's
  * time_remaining = 1 loop. The definitions are weapons.bin records (weapon.h), set by the caller. */
-#define GP_GRENADE_SPEED (10.0f / 30.0f)   /* units.c:11870: aim * unit grenade velocity / 30; the cyborg's is 10 world units per second */
+#define GP_GRENADE_SPEED (10.0f / 30.0f)   /* units.c:11917: aim * unit grenade velocity / 30; the cyborg's is 10 world units per second */
 #define GP_GRENADE_RISE 0.05f              /* matg grenade_origin (0, 0.05, 0): units.c :11876 applies it along (forward, X, Y) where Y is cross(global_up, forward) = the camera's LEFT, not world up */
-#define GP_COMBINE_MAX 6                   /* projectiles.c:250 MAXIMUM_COMBINING_PROJECTILES */
+#define GP_COMBINE_MAX 6                   /* projectiles.c:253 MAXIMUM_COMBINING_PROJECTILES */
 #define GP_MAT_STONE 2                     /* the world's surface: the BSP carries no material yet (docs/archive/feature/WEAPON_AUDIT.md) */
 
 /* materials of the projectile response table (damage_effect order: dirt, sand, stone, snow, wood, metal hollow / thin / thick,
@@ -2616,7 +2616,7 @@ static const wpn_response_t *response_for(const wpn_projectile_def_t *d, unsigne
 
 static float frand(gameplay_t *g) { return (float)(random_next(g) >> 8) * (1.0f / 16777216.0f); }
 
-/* objects/damage.c:1471: ((1 - s) * lower + random(lo, hi) * s), s the speed or distance scale. */
+/* objects/damage.c:1487: ((1 - s) * lower + random(lo, hi) * s), s the speed or distance scale. */
 static float damage_amount(gameplay_t *g, float lower, float lo, float hi, float scale) {
     return (1.0f - scale) * lower + (lo + (hi - lo) * frand(g)) * scale;
 }
@@ -2634,7 +2634,7 @@ static unsigned actor_material(const gameplay_actor_t *a) {
 }
 
 /* The material type of the struck collision surface of an actor for the melee sound: the body's band material at the hit height (the one
- * cause_damage reads, damage.c:1742), else the unit kind's. */
+ * cause_damage reads, damage.c:1758), else the unit kind's. */
 static unsigned melee_body_material(const gameplay_actor_t *a, const float dir[3], float z) {
     const wpn_body_t *bt = actor_body(a);
     if (bt && a->height > 0.0f) {
@@ -2646,7 +2646,7 @@ static unsigned melee_body_material(const gameplay_actor_t *a, const float dir[3
     return actor_material(a);
 }
 
-/* units.c:9040-9125: the 5 x 5 fan. perpendicular3d (real_math.c:145) picks the axis with the smallest component, cross = facing x perpendicular. */
+/* units.c:9081-9169: the 5 x 5 fan. perpendicular3d (real_math.c:145) picks the axis with the smallest component, cross = facing x perpendicular. */
 gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
                                 const gameplay_world_t *world) {
     gameplay_melee_t out = { -1, -1, 0, 0xFFFFu };
@@ -2729,18 +2729,18 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
  *     charge with the melee goal, at most once every melee delay: (difficulty scale * actr `melee attack delay` + difficulty base) seconds after
  *     emotions.last_melee_attack_time, checked every 10 ticks (last_melee_check_time).
  *   ai/action_charge.c:925-1060 action_charge_setup + :154-195 find_target_range: the strike condition's numbers come from the unit's melee attack
- *     animation, unit_get_melee_range_and_ticks (units.c:1342): melee_ticks_until_dangerous = its key frame index, melee_danger_range = the root
+ *     animation, unit_get_melee_range_and_ticks (units.c:1344): melee_ticks_until_dangerous = its key frame index, melee_danger_range = the root
  *     motion x offset after the key frame (animation_get_x_offsets, model_animations.c:387: the whole sum minus the sum through the key frame).
  *   ai/action_charge.c:519-735 action_charge_perform: every tick it updates last_melee_attack_time (so the delay runs from the end of the charge), and
  *     strikes when the target is closer than 0.8, else when the distance to the target's led position (velocity * a lead fraction * key ticks) is below
  *     melee_danger_range + the actr `melee fudge factor` (berserk.melee_attack_range), and the body faces it within 30 degrees (0.866 in 2D; else the
- *     actor keeps turning). The strike is unit_melee_attack_begin (units.c:4334): the unit faces the target and plays the animation. The charge gives
+ *     actor keeps turning). The strike is unit_melee_attack_begin (units.c:4372): the unit faces the target and plays the animation. The charge gives
  *     up when `melee charge time` (berserk.melee_attack_charge_timer) has passed without a strike (:744). The abort range (:360-393) applies only to a
  *     berserk or weaponless actor: H2 models the berserk one (the weaponless one is not). Leaping (the elite commander's melee leap) is not modelled.
- *   units/units.c:10325 the animation's key frame event calls unit_cause_melee_damage (:8840): area_of_effect_cause_damage of the unit definition's
+ *   units/units.c:10372 the animation's key frame event calls unit_cause_melee_damage (:8840): area_of_effect_cause_damage of the unit definition's
  *     `melee damage` jpt! (the weapon's own only with _weapon_non_players_use_melee_damage_bit: no hunter or elite weapon sets it) at the "melee" marker,
  *     objects_in_sphere of the jpt's radius, damage scale 1 inside the radius (damage.c area_of_effect_cause_damage_to_object: radius delta 0), the roll
- *     (1 - s) * lower + random(lo, hi) * s (damage.c:1471), then the ordinary damage chain (enemy damage row, shield, materials).
+ *     (1 - s) * lower + random(lo, hi) * s (damage.c:1487), then the ordinary damage chain (enemy damage row, shield, materials).
  * Dreamcast adaptations (docs/archive/campaign/CAMPAIGN_RUNTIME.md "AI melee"):
  *   - the numbers below are read from the b30 tags (halotags: actr, unit `melee damage` jpt!, antr melee attack animation of the stand seat's weapon
  *     class) and compiled in: weapons.bin carries only the actv's melee ranges and delay (wpn_ai_fire_t), and exporting the rest would change a10's
@@ -2751,7 +2751,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
  *     sphere of its half height (the bounding sphere stand-in) and the line from the body's centre must be clear (the area-of-effect collision test).
  *   - the area damage reaches hostile bodies only (or any with friendly_fire); OpenCE's does not exclude allies in the sphere (the jpt only spares
  *     the owner).
- *   - no knockback (the jpt's instantaneous acceleration pushes the victim; here it only marks the death as instant, units.c:7063).
+ *   - no knockback (the jpt's instantaneous acceleration pushes the victim; here it only marks the death as instant, units.c:7099).
  * The Flood forms (floodcombat elite / human, infection, carrier; same machinery, numbers read from the c10, c20, c40, d20 and d40 tags by
  * tools/assets/probe_actor_kinds.py, which prints every constant below):
  *   - a weaponless actor charges with the BERSERK melee range (actions.c:2255-2350 `!actor_has_ranged_weapon -> use_berserk_range`; weapons.bin has
@@ -2762,12 +2762,12 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
  *     (0.2 / 3..3), 'stand unarmed melee' 40 frames key 0, fudge 1.0. DIFFERENCE: OpenCE's infection form attacks by LEAPING (swarm_actor, actor_type_infection.c
  *     infection_swarm_control: impact melee, attach, melee_continuous, die on a shield) and the combat forms leap too (actr melee leap range 2..4.5,
  *     action_charge.c _charge_goal_melee_leaping): the port walks up and bites once per melee delay. Not modelled, like the elite commander's leap.
- *   - the carrier is suicidal (actr flag suicidal_melee_attack -> state_data->melee_suicide, unit flag melee_attack_is_fatal, units.c:4395): it strikes when
+ *   - the carrier is suicidal (actr flag suicidal_melee_attack -> state_data->melee_suicide, unit flag melee_attack_is_fatal, units.c:4433): it strikes when
  *     closer than 0.8 or `melee fudge factor` (0.1), or inside `suicide sensing distance` (3.7) while the target is moving away from it faster than it
  *     closes (action_charge.c:643-660), skips the alignment test (:680). CONFIRMED (re-read 2026-10-20, lane C): unit_melee_attack_begin sets the unit's animation state to
- *     dying at the strike (units.c:4395-4399), so the key frame event reaches no unit_cause_melee_damage (:10325: a switch on that state) and the jpt floodcombat elite\melee
+ *     dying at the strike (units.c:4433-4437), so the key frame event reaches no unit_cause_melee_damage (:10325: a switch on that state) and the jpt floodcombat elite\melee
  *     below is never applied to the carrier; the swing's last frame ends the dying state and the unit is destroyed (:10374 unit_destroy): the body destroyed effect (the
- *     area damage of carrier_pop) and the burst of 3 to 6 infection forms (GP_EVENT_CARRIER_BURST; the level spawns them, units.c:1617 / actors.c:2851). See suicide_end. */
+ *     area damage of carrier_pop) and the burst of 3 to 6 infection forms (GP_EVENT_CARRIER_BURST; the level spawns them, units.c:1619 / actors.c:2851). See suicide_end. */
 #define GP_MELEE_MARKER_REACH 0.35f
 #define GP_MELEE_POINT_BLANK 0.8f           /* action_charge.c:540: the strike is unconditional this close */
 #define GP_MELEE_ALIGN_DOT 0.8660254f       /* :694 minimum_alignment on the ground */
@@ -2814,13 +2814,13 @@ static const melee_def_t *melee_def_of(const gameplay_actor_t *a) {
     if (a->kind == GP_CARRIER) return &melee_carrier;
     if (a->kind != GP_ELITE) return NULL;   /* no other unit of the campaigns has a `melee damage` jpt!: nothing to strike with */
     const wpn_variant_t *v = a->vlink == GP_VLINK_LINKED ? wpn_variant_at(a->variant) : NULL;
-    /* the melee attack animation is the weapon CLASS' (units.c:10611): the elite graph's sword class holds the weapon types fb, pb and 'c needler' in every map's
+    /* the melee attack animation is the weapon CLASS' (units.c:10658): the elite graph's sword class holds the weapon types fb, pb and 'c needler' in every map's
      * graph (a10 .. d40, tools/assets/convert_anims.py melee_labels; tests/test_actor_kinds.py), the pistol class pr, hp, pp, ne */
     return v && (strcmp(v->weapon_label, "fb") == 0 || strcmp(v->weapon_label, "pb") == 0 || strcmp(v->weapon_label, "c needler") == 0) ? &melee_sword : &melee_elite;
 }
 
 /* The permutation chains (animation_choose_random_permutation_internal, model_animations.c:692): the walk takes the first link whose cumulative normalized weight
- * is >= a draw in [0, 1) from the game-state stream (the head is 0.5 on both chains, the second 1.0). The strike test (action_charge.c:154-195 via units.c:1342
+ * is >= a draw in [0, 1) from the game-state stream (the head is 0.5 on both chains, the second 1.0). The strike test (action_charge.c:154-195 via units.c:1344
  * unit_get_melee_range_and_ticks) reads the HEAD clip, so `head` times the charge and the picked link times the swing and the blow. Only the chains draw: a
  * single clip needs no number (OpenCE draws one for every animation set; the port draws where the draw decides something). */
 #define GP_MELEE_HEAD_WEIGHT 0.5f
@@ -2828,7 +2828,7 @@ static const melee_def_t *melee_next(const melee_def_t *head) {
     return head == &melee_sword ? &melee_sword_b : head == &melee_flood_elite ? &melee_flood_elite_b : NULL;
 }
 static const melee_def_t *melee_picked(const melee_def_t *head, unsigned perm) { return perm == 1 && melee_next(head) ? melee_next(head) : head; }
-/* The striker is in the dying state (units.c:4393-4398 melee_attack_is_fatal): the carrier's swing, which nothing interrupts but its death. */
+/* The striker is in the dying state (units.c:4431-4436 melee_attack_is_fatal): the carrier's swing, which nothing interrupts but its death. */
 static int swing_is_fatal(const gameplay_actor_t *a) {
     if (a->melee_state != GP_MELEE_SWING) return 0;
     const melee_def_t *def = melee_def_of(a);
@@ -2855,7 +2855,7 @@ static int melee_target(const gameplay_t *g, const gameplay_actor_t *a, melee_ta
     return 0;
 }
 
-/* The blow (units.c:8840 unit_cause_melee_damage on the key frame). */
+/* The blow (units.c:8881 unit_cause_melee_damage on the key frame). */
 static void melee_blow(gameplay_t *g, gameplay_actor_t *a, int slot, const melee_def_t *def, const gameplay_world_t *world) {
     shz_sincos_t sc = shz_sincosf(a->yaw);
     float centre[3] = { a->pos[0] + sc.cos * GP_MELEE_MARKER_REACH, a->pos[1] + sc.sin * GP_MELEE_MARKER_REACH, a->pos[2] + a->height * 0.5f };
@@ -2880,7 +2880,7 @@ static void melee_blow(gameplay_t *g, gameplay_actor_t *a, int slot, const melee
         if (has_volume) { sphere[2] = volume.feet[2] + volume.height * 0.5f; bound = volume.radius > volume.height * 0.5f ? volume.radius : volume.height * 0.5f; }   /* the sentinel's sphere (body_volume); the hit point and the part band keep the actor's pill */
         float reach = def->radius + bound;
         if (distance2(centre, sphere) > reach * reach) continue;
-        if (world && trace(world, epicentre, middle, 0.0f) < 0.999f) continue;   /* damage.c:640 collision_blocked: the epicentre cannot see the body */
+        if (world && trace(world, epicentre, middle, 0.0f) < 0.999f) continue;   /* damage.c:646 collision_blocked: the epicentre cannot see the body */
         float dir[3] = { middle[0] - epicentre[0], middle[1] - epicentre[1], middle[2] - epicentre[2] };
         unit_dir(dir, dir);
         dmg_t d = { .amount = damage_amount(g, def->damage_lower, def->damage_lo, def->damage_hi, 1.0f), .attacker = slot,
@@ -2889,7 +2889,7 @@ static void melee_blow(gameplay_t *g, gameplay_actor_t *a, int slot, const melee
         else {
             gameplay_hit_t ctx;
             fill_hit(&ctx, GP_HIT_MELEE, dir, middle, body_part(middle[2], pos, height), slot);
-            ctx.flags |= GP_HITF_INSTANT;   /* the jpt's instantaneous acceleration is 9 (hunter) / 2.5 (elite): at least 2 (units.c:7063) */
+            ctx.flags |= GP_HITF_INSTANT;   /* the jpt's instantaneous acceleration is 9 (hunter) / 2.5 (elite): at least 2 (units.c:7099) */
             cause_damage(g, i, &d, &ctx, a->pos, a->variant_tag, world);
         }
     }
@@ -2903,8 +2903,8 @@ static void melee_end(gameplay_actor_t *a) {
 static void carrier_pop(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world);   /* below, with area_damage */
 
 /* ---- AI dive and evade (F-PARITY-EVADE; the declarations in gameplay.h say what the level supplies) ----
- * OpenCE: actions.c:3495 actor_action_try_to_dive starts the unit's animation impulse, the clip's frame info then moves and turns the biped every tick (bipeds.c:3643-3774
- * biped_update_moving, dx forward / dy left / dyaw, turn first and then the offset in the new frame; the last frame's info is never applied, units.c:10385). The clip plays one frame
+ * OpenCE: actions.c:3495 actor_action_try_to_dive starts the unit's animation impulse, the clip's frame info then moves and turns the biped every tick (bipeds.c:3633-3764
+ * biped_update_moving, dx forward / dy left / dyaw, turn first and then the offset in the new frame; the last frame's info is never applied, units.c:10432). The clip plays one frame
  * a 30 Hz tick, so the dive age is the frame. Dreamcast: the move goes through the world's move at every tick (the groups of move_actor would apply a fraction of the clip), the
  * actor is busy for the whole clip (the loop in gameplay_update skips its step, shot and throw) and the body does not turn to a target: the clip's dyaw is all the turn it gets. */
 static const gameplay_dive_ops_t *dive_ops;
@@ -2925,7 +2925,7 @@ unsigned gameplay_actor_dive_age(const gameplay_t *g, const gameplay_actor_t *a)
 int gameplay_actor_dive(gameplay_t *g, gameplay_actor_t *a, unsigned kind, const gameplay_world_t *world) {
     if (!actor_slot_ok(g, a) || !a->occupied || a->state == GP_DEAD || a->dormant || g->dive[a - g->actors].kind) return 0;
     if (a->ai_flags & (GP_AI_SEATED | GP_AI_BRAINDEAD) || a->melee_state != GP_MELEE_NONE) return 0;   /* a swing or a charge owns the body (the charge is faithful, actions.c:4770; a charging actor does not dive) */
-    if (a->dcrouch & GP_DCROUCH_DOWN) return 0;   /* OpenCE asks the unit's CURRENT seat (units.c:8678-8690 unit_test_animation_impulse); the port bakes the stand seat's clips only, so a crouched actor does not dive (DEPARTURE until the crouch seat's slots are read) */
+    if (a->dcrouch & GP_DCROUCH_DOWN) return 0;   /* OpenCE asks the unit's CURRENT seat (units.c:8719-8731 unit_test_animation_impulse); the port bakes the stand seat's clips only, so a crouched actor does not dive (DEPARTURE until the crouch seat's slots are read) */
     const int slot = (int)(a - g->actors);
     if (g->gren[slot].wind) return 0;   /* in the wind-up of a throw */
     if (!gameplay_actor_dive_ticks(g, a, kind)) return 0;
@@ -2945,7 +2945,7 @@ static void dive_update(gameplay_t *g, gameplay_actor_t *a, int slot, const game
     float m[3] = { 0.0f, 0.0f, 0.0f };
     float delta[3] = { 0.0f, 0.0f, 0.0f };
     if (dive_ops->motion && dive_ops->motion(dive_ops->user, slot, kind, g->dive[slot].age, m) && finite_float(m[0]) && finite_float(m[1]) && finite_float(m[2])) {
-        a->yaw += m[2];   /* bipeds.c:3719-3741: turn first, then the offset in the new forward / left frame */
+        a->yaw += m[2];   /* bipeds.c:3709-3731: turn first, then the offset in the new forward / left frame */
         shz_sincos_t sc = shz_sincosf(a->yaw);
         delta[0] = m[0] * sc.cos - m[1] * sc.sin;
         delta[1] = m[0] * sc.sin + m[1] * sc.cos;
@@ -2962,13 +2962,13 @@ static void dive_update(gameplay_t *g, gameplay_actor_t *a, int slot, const game
     if (g->dive[slot].age >= ticks) { g->dive[slot].kind = 0; g->dive[slot].age = 0; a->vel[0] = a->vel[1] = a->vel[2] = 0.0f; }   /* the clip's last tick */
 }
 
-/* units.c:4395 melee_attack_is_fatal: the strike sets the unit's animation state to dying at once, so the key frame event of the swing (units.c:10325, a switch on
+/* units.c:4433 melee_attack_is_fatal: the strike sets the unit's animation state to dying at once, so the key frame event of the swing (units.c:10372, a switch on
  * that state) reaches no unit_cause_melee_damage; the swing's last frame ends the state (:10345 result 2) and a unit destroyed after dying is destroyed (:10374
  * unit_destroy): the pop is the body destroyed effect (the area damage of carrier_pop) and the burst of infection forms. The carrier is alive until then and can
  * be shot dead (the ordinary death, its pop at the end of the death clip). */
 static void suicide_end(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
     a->health = a->shield = 0.0f; a->state = GP_DEAD; a->target = -2;
-    detach_destroyed_needles(g, slot);   /* a carrier: destroyed at its swing's end (units.c:10374, see detach_destroyed_needles) */
+    detach_destroyed_needles(g, slot);   /* a carrier: destroyed at its swing's end (units.c:10421, see detach_destroyed_needles) */
     melee_end(a);
     record_death(a, NULL, 0);
     emit(g, world, GP_EVENT_ACTOR_DEAD, a->id, a->pos, a->pos);
@@ -2978,7 +2978,7 @@ static void suicide_end(gameplay_t *g, gameplay_actor_t *a, int slot, const game
 
 /* The swing, one frame a tick: root motion, the blow on the key frame, the end on the last. */
 static void melee_swing(gameplay_t *g, gameplay_actor_t *a, int slot, const melee_def_t *def, const gameplay_world_t *world) {
-    /* No ping test here. A hard ping that has a clip ends the swing in the tick it is classified (classify_ping: units.c:6797-6808 replaces the melee_attack state,
+    /* No ping test here. A hard ping that has a clip ends the swing in the tick it is classified (classify_ping: units.c:6833-6844 replaces the melee_attack state,
      * :7973-7985 unit_animation_state_interruptable allows it), one with no clip leaves it running (the state is only changed under `animation_index != NONE`), and
      * the carrier's dying-state swing is not interruptable at all (:7987-7996). ping_kind HARD at this point is the level's animation state, not a verdict. */
     a->melee_last = g->tick;
@@ -3034,7 +3034,7 @@ static int melee_try_strike(gameplay_t *g, gameplay_actor_t *a, const melee_def_
     int has_face = shz_vec2_magnitude_sqr(face) > 1.0e-12f;
     shz_sincos_t sc = shz_sincosf(a->yaw);
     if (strike && !def->suicide && has_face && shz_vec2_dot(shz_vec2_normalize(face), shz_vec2_init(sc.cos, sc.sin)) < GP_MELEE_ALIGN_DOT) strike = 0;   /* alignment_incorrect: keep turning (:690, not for melee_suicide) */
-    if (!strike || a->ping_kind == GP_PING_HARD) return 0;   /* unit_melee_attack_begin refuses a unit whose state is hard_ping (units.c:4347-4361); ping_kind HARD is that state: classify_ping never sets it for a hit with no clip */
+    if (!strike || a->ping_kind == GP_PING_HARD) return 0;   /* unit_melee_attack_begin refuses a unit whose state is hard_ping (units.c:4385-4399); ping_kind HARD is that state: classify_ping never sets it for a hit with no clip */
     if (has_face) a->yaw = shz_atan2f(face.y, face.x);        /* unit_align_facing */
     a->melee_state = GP_MELEE_SWING; a->melee_age = 0;
     a->melee_perm = melee_next(def) && frand(g) > GP_MELEE_HEAD_WEIGHT ? 1 : 0;   /* unit_animation_set_state :10753: the permutation drawn as the swing begins */
@@ -3229,12 +3229,12 @@ static void melee_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
 
 /* kind 0 none, 1 world, 2 body; part: GP_PART_* of a body hit (the height band, GP_PART_UNKNOWN for the player); sphere: body_hit's */
 typedef struct { float dist, point[3], normal[3]; int kind, body; unsigned material; uint8_t part, sphere; unsigned surface; } hit_t;
-enum { HIT_NONE, HIT_WORLD, HIT_BODY, HIT_VEHICLE, HIT_MEDIA };   /* HIT_MEDIA: a water plane (collisions.c:618 _collision_result_media), material water */   /* HIT_VEHICLE (CE fidelity F): `body` is the vehicle id of gameplay_vehicle_ops_t */
+enum { HIT_NONE, HIT_WORLD, HIT_BODY, HIT_VEHICLE, HIT_MEDIA };   /* HIT_MEDIA: a water plane (collisions.c:619 _collision_result_media), material water */   /* HIT_VEHICLE (CE fidelity F): `body` is the vehicle id of gameplay_vehicle_ops_t */
 /* The material row an IMPACT EFFECT uses (53 VF2b): a world hit's response row (behaviour) is still the stone row (GP_MAT_STONE), but the sound of the struck BSP surface comes from
  * the world's material trace (gameplay_world_t.trace_m) when it has one; every other hit's effect row is its response row. */
 static unsigned hit_surface(const hit_t *h) { return h->kind == HIT_WORLD ? h->surface : h->material; }
 
-/* The vehicle the shooter sits in (the player is -1), -1 none: OpenCE items/projectiles.c:541 ignore_object_index = object_get_ultimate_parent(owner). */
+/* The vehicle the shooter sits in (the player is -1), -1 none: OpenCE items/projectiles.c:544 ignore_object_index = object_get_ultimate_parent(owner). */
 static int shooter_vehicle(const gameplay_world_t *world, int owner) {
     if (!vehicle_ops || !vehicle_ops->seat_of || !world || !(owner == -1 || (owner >= 0 && owner < GP_MAX_ACTORS))) return -1;
     return vehicle_ops->seat_of(world->user, owner);
@@ -3272,7 +3272,7 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
             else for (int k = 0; k < 3; k++) hit->normal[k] = -dir[k];
         }
     }
-    if (media && media_fn) {   /* collisions.c:582: after the structure, a nearer media hit wins; the bodies below test against what is left */
+    if (media && media_fn) {   /* collisions.c:583: after the structure, a nearer media hit wins; the bodies below test against what is left */
         float end[3] = { from[0] + dir[0] * hit->dist, from[1] + dir[1] * hit->dist, from[2] + dir[2] * hit->dist }, fraction, mn[3];
         if (media_fn(world ? world->user : NULL, from, end, &fraction, mn) && finite_float(fraction) && fraction >= 0.0f && fraction < 1.0f) {
             float nl = length2(mn);
@@ -3300,7 +3300,7 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
         }
     }
     if (vehicle_ops && vehicle_ops->ray && world) {   /* CE fidelity F: the hulls (vehicle.c vehicle_hull_ray); the shooter's own vehicle is not tested */
-        /* the player's (owner -1) too: OpenCE items/projectiles.c:541, a projectile ignores the ultimate parent of its owner (a gunner's or passenger's vehicle).
+        /* the player's (owner -1) too: OpenCE items/projectiles.c:544, a projectile ignores the ultimate parent of its owner (a gunner's or passenger's vehicle).
          * Without it a shot from inside a hull sphere hit its own vehicle at 0 wu (the player Banshee's bolt markers sit 0.04 wu inside its sphere 10) */
         float d = hit->dist, n[3];
         const int vid = vehicle_ops->ray(world->user, from, dir, hit->dist, radius, skip_vehicle, &d, n);
@@ -3356,11 +3356,11 @@ static void hitscan_sound(gameplay_t *g, const gameplay_world_t *world, const wp
     if (rs->default_sound != WPN_NONE) emit(g, world, GP_EVENT_SOUND, rs->default_sound, hit->point, hit->point);
 }
 
-/* GP_EVENT_BODY_IMPACT: projectiles.c:1578-1613 projectile_effect_new of the struck body material's response effect (default or potential), attached to the body; the
- * level draws its particles and decal. Every projectile makes it (grenades too: projectiles.c:1731-1763 has no grenade exception). The normal rides in id bits 20-31,
+/* GP_EVENT_BODY_IMPACT: projectiles.c:1581-1616 projectile_effect_new of the struck body material's response effect (default or potential), attached to the body; the
+ * level draws its particles and decal. Every projectile makes it (grenades too: projectiles.c:1751-1783 has no grenade exception). The normal rides in id bits 20-31,
  * octahedral 6+6 (no SH4ZAM equivalent).
  * Material: the port's find_hit material, the shield-aware actor material (actor_material: a Jackal or Elite with shield > 0 BEFORE the hit takes its shield material;
- * the player: MAT_CYBORG_SHIELD when shield > 0 before the hit). OpenCE damage.c:1852-1868 instead picks the shield material when the shield damage is more than the
+ * the player: MAT_CYBORG_SHIELD when shield > 0 before the hit). OpenCE damage.c:1868-1884 instead picks the shield material when the shield damage is more than the
  * body damage, so a shot that is mostly body damage on a shielded unit uses the flesh/armour material here. The port does not compute that split at this point. */
 static void emit_body_impact(gameplay_t *g, const gameplay_world_t *world, unsigned def, const hit_t *hit, const float dir[3], int potential) {
     const wpn_projectile_def_t *d = pdef(def);
@@ -3399,7 +3399,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
     float from[3] = { origin[0], origin[1], origin[2] };
     float travelled = 0.0f;
     int first = -1, got = 0, ignore = owner;
-    const int skip_vehicle = shooter_vehicle(world, owner);   /* once per round, at its creation (projectiles.c:540-541) */
+    const int skip_vehicle = shooter_vehicle(world, owner);   /* once per round, at its creation (projectiles.c:543-544) */
     for (int pass = 0; pass < 3; pass++) {   /* at most three bodies per shot */
         float to[3] = { from[0] + dir[0] * (range - travelled), from[1] + dir[1] * (range - travelled), from[2] + dir[2] * (range - travelled) };
         hit_t hit;
@@ -3433,7 +3433,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
             hitscan_sound(g, world, d, &hit);
             break;
         }
-        /* a body: projectile_collision :1545 impact damage, scaled for distance (damage range, projectiles.c:1110) */
+        /* a body: projectile_collision :1545 impact damage, scaled for distance (damage range, projectiles.c:1113) */
         float scale = 1.0f;
         if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - fminf(fmaxf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f), 1.0f);
         int friendly = !hostile(g, faction, body_faction(g, hit.body)) && !friendly_damage_on(g);
@@ -3511,7 +3511,7 @@ int gameplay_fire_projectile(gameplay_t *g, unsigned def, const float origin[3],
 
 int gameplay_fire_projectile_from(gameplay_t *g, unsigned def, const float origin[3], const float direction[3], int owner, int target, const gameplay_world_t *world) {
     const int slot = gameplay_fire_projectile(g, def, origin, direction, owner, target);
-    if (slot >= 0 && world) {   /* projectiles.c:540-541: ignore_object_index is set once, here; a later seat change does not move it */
+    if (slot >= 0 && world) {   /* projectiles.c:543-544: ignore_object_index is set once, here; a later seat change does not move it */
         gameplay_projectile_t *p = &g->projectiles[slot];
         const int sv = shooter_vehicle(world, owner);
         p->skip_vehicle = (uint8_t)(sv >= 0 && sv < 255 ? sv + 1 : 0);
@@ -3567,7 +3567,7 @@ static shz_vec3_t cone_about(gameplay_t *g, shz_vec3_t v, float angle) {
 /* Area damage around `at` (objects/damage.c area_of_effect_cause_damage :1929 and ..._to_object :2369): each body inside the cutoff
  * takes ((1 - s) * lower + random(lo, hi) * s) with s falling from 1 at the falloff radius to 0 at the cutoff, if one line of sight
  * reaches it (OpenCE casts 8 rays past a unit's core radius; the port tries the direct ray and one offset by the core). */
-/* internal flag (not a jpt bit): the jpt flags alone decide who is spared (damage.c:2507-2517 tests only does_not_hurt_owner / _friends), so the port's
+/* internal flag (not a jpt bit): the jpt flags alone decide who is spared (damage.c:2523-2533 tests only does_not_hurt_owner / _friends), so the port's
  * friendly-fire gate below is skipped. Used by the unit pops, whose jpts (flags 32) spare nobody. */
 #define GP_AD_JPT_ONLY 0x80000000u
 __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsigned faction, const wpn_projectile_def_t *def, const float at[3],
@@ -3588,8 +3588,8 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
             const gameplay_actor_t *a = &g->actors[body];
             if (!a->occupied || a->state == GP_DEAD) continue;
             if ((a->ai_flags & GP_AI_SEATED) && vehicle_ops && vehicle_ops->seat_of && vehicle_ops->info && world) {
-                /* CE fidelity F: a rider is attached to its vehicle and has no cluster, so objects_in_sphere never finds it (objects.c:1843-1850); it takes the blast only
-                 * through a vehicle that passes area damage to its children (damage.c:2600-2615) */
+                /* CE fidelity F: a rider is attached to its vehicle and has no cluster, so objects_in_sphere never finds it (objects.c:1987-1994); it takes the blast only
+                 * through a vehicle that passes area damage to its children (damage.c:2616-2631) */
                 const int vid = vehicle_ops->seat_of(world->user, body);
                 gameplay_vehicle_info_t vi;
                 if (vid >= 0 && vehicle_ops->info(world->user, vid, &vi) && !(vi.resist_flags & GP_RES_CHILDREN_TAKE_AREA)) continue;
@@ -3622,18 +3622,18 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
             }
             if (!seen) continue;
         }
-        /* damage.c:2560: the direction is the epicenter -> the body centre, normalized (travel away from the blast); the part is NONE (gut) */
+        /* damage.c:2576: the direction is the epicenter -> the body centre, normalized (travel away from the blast); the part is NONE (gut) */
         float away[3] = { centre[0] - at[0], centre[1] - at[1], centre[2] - at[2] };
         gameplay_hit_t ctx;
         fill_hit(&ctx, GP_HIT_EXPLOSION, away, at, GP_PART_UNKNOWN, owner);
         /* the blast is not "from weapon" (ai.c:636 is for impacts and attached detonations): only the enemy-damage row reaches it; no struck
-         * node, so the body's indirect damage material (damage.c:1747) */
+         * node, so the body's indirect damage material (damage.c:1763) */
         dmg_t dm = { .amount = damage_amount(g, lower, lo, hi, scale), .attacker = owner, .attacker_faction = faction, .slot = (uint8_t)damage_slot,
                      .proj = def, .scale = scale, .area = 1 };
         cause_damage(g, body, &dm, &ctx, owner_origin(g, owner, at), source, world);
     }
     /* CE fidelity F: the hittable vehicles in the sphere (objects_in_sphere finds the vehicle itself), measured to the nearest hull sphere. DIFFERENCE: no line of sight test for a
-     * hull (damage.c:640 collision_blocked); the port's hulls are flying Banshees */
+     * hull (damage.c:646 collision_blocked); the port's hulls are flying Banshees */
     if (vehicle_ops && vehicle_ops->distance && world) {
         for (int vid = 0; vid < vehicle_ops->count; vid++) {
             const float dist = vehicle_ops->distance(world->user, vid, at);
@@ -3657,10 +3657,10 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
 }
 
 /* ---- units destroyed after dying (unit flag _unit_is_destroyed_after_dying_bit, bit 1): the carrier and the infection form ----
- * OpenCE (read 2026-10-20, paths relative to OpenCE/source): units/units.c:10374 unit_update_animation, the dying state's animation ending (or :6896 unit_ping_animation,
- * a kill with no death animation) calls unit_destroy (:2689): objects/damage.c:623 object_destroy plays the collision model's `body destroyed effect` on the unit
+ * OpenCE (read 2026-10-20, paths relative to OpenCE/source): units/units.c:10421 unit_update_animation, the dying state's animation ending (or :6896 unit_ping_animation,
+ * a kill with no death animation) calls unit_destroy (:2689): objects/damage.c:629 object_destroy plays the collision model's `body destroyed effect` on the unit
  * (damage_effect_new_on_object -> effects/effects.c:1741 the effect's damage part, area_of_effect_cause_damage at the object origin, owner = the unit), deletes it, and
- * units.c:1617 unit_test_spawning spawns `spawned actor count` forms once (flag _unit_spawned_actors_bit). The port: a dead unit pops when its death clip has run
+ * units.c:1619 unit_test_spawning spawns `spawned actor count` forms once (flag _unit_spawned_actors_bit). The port: a dead unit pops when its death clip has run
  * (death_age >= death_duration, level.c sets the clip's length; one second before that), once (pop_done). The corpse is gone with the pop (object_delete): the burst
  * event tells the level so for the carrier; the infection form's body is a corpse the level already fades.
  * carrier: collision model characters\floodcarrier\floodcarrier `body destroyed effect` -> jpt! characters\floodcarrier\bdoy destroyed: radius 1.0 / 2.0, damage lower
@@ -3685,7 +3685,7 @@ void gameplay_burst_form(gameplay_t *g, float offset[3], float velocity[3]) {
 }
 
 /* infection form: collision model flood_infection `body destroyed effect` -> jpt! characters\flood_infection\body destroyed: radius 0.5 / 0.75, damage 1.0 / 1.0..1.0,
- * flags 4096 = infection_form_pop (objects/damage.c:2517): it hurts only OTHER units with the inconsequential bit (the infection forms) inside the cutoff, and no one
+ * flags 4096 = infection_form_pop (objects/damage.c:2533): it hurts only OTHER units with the inconsequential bit (the infection forms) inside the cutoff, and no one
  * else. matg difficulty `infection forms` (-0.4 easy, 0 normal, 0.5 hard, 1.0 impossible; read from the c40 matg, the same table in every map) is the toughness: above
  * 0 only the first form struck is hurt (flag _damage_damaged_one_object_bit; the objects_in_sphere order is the actor slot order here) and each form escapes with
  * toughness * 0.25. The pop of a form that dies pops the next: the chain a clump of them dies in. */
@@ -3719,9 +3719,9 @@ static void infection_pop(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
 /* A vehicle whose body was depleted (objects/damage.c object_damage_body :1346-1368 -> object_deplete_body :549 -> the collision model's `body depleted effect`, an effect whose
  * damage part runs area_of_effect_cause_damage at the object, effects/effects.c :1739-1759; export_vehfx.py / vehfx.h hold the numbers: the Ghost / Wraith / Banshee death
  * explosion is jpt radius 1.5 / 2.5, damage 55 + 0..10, flags 0 = it hurts the owner and the friends too). The owner is the vehicle's driver (the effect's owner object is the
- * vehicle, its player / team are the driver's, units.c:5553), the faction its team; the jpt's flags decide who is spared (GP_AD_JPT_ONLY: the port's friendly fire gate is
+ * vehicle, its player / team are the driver's, units.c:5589), the faction its team; the jpt's flags decide who is spared (GP_AD_JPT_ONLY: the port's friendly fire gate is
  * skipped, as the pops do). The blast of a blast: a vehicle in the sphere that dies in it blows in turn (OpenCE does the same), to GP_BLAST_DEPTH levels. The vehicle itself is
- * dead and no longer hittable. The riders' deaths (damage.c:577-595 unit_kill) and every effect are the level's (GP_EVENT_VEHICLE_DEATH). */
+ * dead and no longer hittable. The riders' deaths (damage.c:583-601 unit_kill) and every effect are the level's (GP_EVENT_VEHICLE_DEATH). */
 #define GP_BLAST_DEPTH 3
 static int blast_depth;
 static void vehicle_death_blast(gameplay_t *g, int vehicle, const gameplay_vehicle_info_t *vi, const gameplay_world_t *world) {
@@ -3737,12 +3737,12 @@ static void vehicle_death_blast(gameplay_t *g, int vehicle, const gameplay_vehic
 }
 
 /* sentinel: unit flags 0x8002 hold bit 1, _unit_is_destroyed_after_dying_bit (probe_actor_kinds.py c10 / c40: `destroyed after dying True`), so it is destroyed like the
- * carrier (units.c:10346-10375, unit_destroy :2689 -> objects/damage.c:623 object_destroy): collision model characters\sentinel\sentinel `body destroyed effect` ->
+ * carrier (units.c:10393-10422, unit_destroy :2689 -> objects/damage.c:629 object_destroy): collision model characters\sentinel\sentinel `body destroyed effect` ->
  * characters\sentinel\effects\death -> jpt! characters\sentinel\explosion: radius 0.3 / 1.0, damage lower 30, upper 60..60, flags 32 (detonates explosives only: it
  * does not spare the owner or friends). All CONFIRMED from the tags by the probe. The effect location is the object origin, which for the sentinel is the CENTRE of the
  * model (pill_centered_at_origin, :674; the collision model spans z -0.20 .. +0.23 about it), so no lift: the epicentre is `pos`. Dreamcast: (1) the explosion rule spares
  * the allies of the sentinel (friendly fire off), OpenCE does not: DEPARTURE, a popped sentinel does not hurt the sentinels around it; (2) the jpt's material modifiers
- * are not applied (weapons.bin carries no jpt, like the carrier pop); (3) HYPOTHESIS: a sentinel killed in the air is dying_airborne in OpenCE (bipeds.c:1961-1970) and is
+ * are not applied (weapons.bin carries no jpt, like the carrier pop); (3) HYPOTHESIS: a sentinel killed in the air is dying_airborne in OpenCE (bipeds.c:1935-1944) and is
  * destroyed once the limp body has come to rest (:10347-10356); the port, which hovers, pops where it hangs when the clip has run; (4) the effect's particles and sound,
  * and the deletion of the body (object_delete), are the level's: nothing is emitted for them here (no event), the wreck stays as a corpse like a shot-dead one. */
 static void sentinel_pop(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
@@ -3789,14 +3789,14 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
         float info[3] = { cutoff, 0.0f, 0.0f };
         if (parent == GP_TARGET_NONE) scorch_dir_pack(p->into, info + 1);   /* into the surface it last struck (collide); stuck to a unit or combined: 0 0, down */
         emit(g, world, GP_EVENT_EXPLOSION, p->def, at, info);
-    } else if (d->render_class == WPN_RENDER_MODEL) {   /* a needle that goes off alone (no area): the level's needle detonate (fx_needle_detonate, projectiles.c:1431-1447).
+    } else if (d->render_class == WPN_RENDER_MODEL) {   /* a needle that goes off alone (no area): the level's needle detonate (fx_needle_detonate, projectiles.c:1434-1450).
         target[0] 0 = free, its direction into the struck surface in target[1..2] as a blast's (0 0 down); target[0] -1 = stuck to a unit (no scorch: CE decals
         land on structure only, decals.c decal_new) */
         float info[3] = { parent != GP_TARGET_NONE ? -1.0f : 0.0f, 0.0f, 0.0f };
         if (parent == GP_TARGET_NONE) scorch_dir_pack(p->into, info + 1);
         emit(g, world, GP_EVENT_EXPLOSION, p->def, at, info);
     }
-    {   /* projectiles.c:1410 / :1435: the effect is the super detonation's when the needles combined (weapons.bin v6 sound), else the detonation effect's */
+    {   /* projectiles.c:1413 / :1435: the effect is the super detonation's when the needles combined (weapons.bin v6 sound), else the detonation effect's */
         uint32_t boom = super_done ? wpn_projectile_super_sound(d) : d->detonation_sound;
         if (boom != WPN_NONE) emit(g, world, GP_EVENT_SOUND, boom, at, at);
     }
@@ -3809,7 +3809,7 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
         }
     }
     if (!super_done && parent != GP_TARGET_NONE && (d->attached_hi > 0.0f || d->attached_lo > 0.0f)) {   /* :1449 attached damage goes to the parent */
-        /* projectiles.c:1456: the damage direction is the projectile's orientation, flying into the parent; an attached projectile has no
+        /* projectiles.c:1459: the damage direction is the projectile's orientation, flying into the parent; an attached projectile has no
          * velocity left, so the port uses the line from where it stuck to the parent's centre (HYPOTHESIS) */
         gameplay_hit_t ctx;
         float into[3] = { 0.0f, 0.0f, 0.0f };
@@ -3819,7 +3819,7 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
         }
         fill_hit(&ctx, GP_HIT_PROJECTILE, into, at, GP_PART_UNKNOWN, p->owner);
         dmg_t dm = { .amount = damage_amount(g, d->attached_min, d->attached_lo, d->attached_hi, 1.0f), .attacker = p->owner,
-                     .attacker_faction = p->faction, .slot = WPN_DAMAGE_ATTACHED, .weapon = 1, .proj = d };   /* projectiles.c:1455: from weapon */
+                     .attacker_faction = p->faction, .slot = WPN_DAMAGE_ATTACHED, .weapon = 1, .proj = d };   /* projectiles.c:1458: from weapon */
         cause_damage(g, parent, &dm, &ctx, owner_origin(g, p->owner, at), GP_INVALID_ID, world);
     }
 }
@@ -3843,21 +3843,21 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
             fill_hit(&ctx, GP_HIT_PROJECTILE, travel, hit->point, GP_PART_UNKNOWN, p->owner);
             dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, damage_scale), .attacker = p->owner,
                          .attacker_faction = p->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .proj = d, .point_z = hit->point[2], .dir = ctx.dir,
-                         .scale = damage_scale > 0.0f ? damage_scale : 1.0e-6f };   /* projectiles.c:1536-1557 damage.scale; the stun block reads 0 as 1 */
+                         .scale = damage_scale > 0.0f ? damage_scale : 1.0e-6f };   /* projectiles.c:1539-1560 damage.scale; the stun block reads 0 as 1 */
             vehicle_cause_damage(g, hit->body, &dm, &ctx, world);
         }
     }
     if (hit_unit && d->impact_hi > 0.0f) {
         int friendly = !hostile(g, p->faction, body_faction(g, hit->body)) && !friendly_damage_on(g);
         if (!friendly) {
-            /* projectiles.c:1563: damage.direction = the velocity into the surface (travel), before the response changes it */
+            /* projectiles.c:1566: damage.direction = the velocity into the surface (travel), before the response changes it */
             gameplay_hit_t ctx;
             float travel[3] = { velocity->x, velocity->y, velocity->z };
             fill_hit(&ctx, GP_HIT_PROJECTILE, travel, hit->point, hit->part, p->owner);
             dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, damage_scale), .attacker = p->owner,
                          .attacker_faction = p->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .has_z = 1, .proj = d,
                          .point_z = hit->point[2], .dir = ctx.dir, .point = hit->point,
-                         .scale = damage_scale > 0.0f ? damage_scale : 1.0e-6f };   /* projectiles.c:1556: from weapon; :1536-1557 damage.scale scales the stun increment and maximum (the amount is already scaled by damage_amount: no double scaling) */
+                         .scale = damage_scale > 0.0f ? damage_scale : 1.0e-6f };   /* projectiles.c:1559: from weapon; :1536-1557 damage.scale scales the stun increment and maximum (the amount is already scaled by damage_amount: no double scaling) */
             cause_damage(g, hit->body, &dm, &ctx, owner_origin(g, p->owner, p->pos), GP_INVALID_ID, world);
             if (hit->body >= 0 && g->actors[hit->body].state != GP_DEAD && p->owner == -1 && hostile(g, GP_PLAYER_FACTION, g->actors[hit->body].faction)) {
                 gameplay_actor_t *a = &g->actors[hit->body];
@@ -3924,7 +3924,7 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
         effect_scale = fminf(fmaxf(effect_scale, 0.0f), 1.0f);
         emit(g, world, GP_EVENT_PROJECTILE_WATER, GP_WATER_ID(p->def, p->owner == -1, potential, effect_scale), hit->point, info);
     }
-    if (d->render_class == WPN_RENDER_GRENADE) {   /* the grenade's own sounds (the port plays no other projectile's impact effects): projectiles.c:1685-1722 */
+    if (d->render_class == WPN_RENDER_GRENADE) {   /* the grenade's own sounds (the port plays no other projectile's impact effects): projectiles.c:1705-1742 */
         uint32_t bounce = potential ? r->potential_sound : r->default_sound;
         if (impact_velocity > 1.0f / 120.0f && bounce != WPN_NONE) emit(g, world, GP_EVENT_SOUND, bounce, hit->point, hit->point);
         if (!(p->flags & GP_PF_COUNTING) && ((p->flags & GP_PF_STOPPED) || response == WPN_RESP_ATTACH) && d->started_sound != WPN_NONE)
@@ -3965,16 +3965,16 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
 }
 
 /* One tick of one projectile: projectile_update :665. `budget` is the world traces left this tick; `detonations` the area scans. */
-/* projectiles.c:753-814 homing: the velocity turned toward the target by the definition's guided angular velocity. */
+/* projectiles.c:756-817 homing: the velocity turned toward the target by the definition's guided angular velocity. */
 __attribute__((noinline)) static void steer(gameplay_t *g, const gameplay_projectile_t *p, const wpn_projectile_def_t *d, shz_vec3_t v, shz_vec3_t *new_v) {
     float tp[3];
     if (p->target != GP_TARGET_NONE && d->guided_rad_per_tick > 0.0f && homing_point(g, p->target, tp)) {
         static const float guidance[4] = { 0.5f, 0.5f, 0.75f, 1.0f };   /* matg guidance vs player, a10 by difficulty: the fallback without a weapons.bin */
-        float vs_player = tables_on() ? wpn_difficulty(WPN_DIFF_GUIDANCE_VS_PLAYER, g->difficulty) : guidance[g->difficulty & 3u];   /* projectiles.c:769 */
+        float vs_player = tables_on() ? wpn_difficulty(WPN_DIFF_GUIDANCE_VS_PLAYER, g->difficulty) : guidance[g->difficulty & 3u];   /* projectiles.c:772 */
         float angular = d->guided_rad_per_tick * (p->target == -1 ? vs_player : 1.0f);
         float dx = tp[0] - p->pos[0], dy = tp[1] - p->pos[1], dz = tp[2] - p->pos[2];
         float distance = shz_sqrtf(dx * dx + dy * dy + dz * dz), wander_scale = distance > 10.0f ? 1.0f : distance > 2.0f ? (distance - 2.0f) * 0.125f : 0.0f;
-        /* the wander is a deterministic function of the tick and the projectile (projectiles.c:790 uses periodic_function wander) */
+        /* the wander is a deterministic function of the tick and the projectile (projectiles.c:793 uses periodic_function wander) */
         float phase_a = (float)((g->tick + 3u * p->serial) & 0xffffu) * (1.0f / 90.0f), phase_b = (float)((g->tick + 7u * p->serial) & 0xffffu) * (1.0f / 90.0f);
         float pitch = 3.14159265f - shz_sinf(phase_a * 6.2831853f) * 1.5707963f, yaw = shz_sinf(phase_b * 6.2831853f) * 6.2831853f;
         float cp = shz_cosf(pitch), sp = shz_sinf(pitch), cy = shz_cosf(yaw), sy = shz_sinf(yaw);
@@ -4281,7 +4281,7 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
     float d2 = length2(direction), inv = shz_inv_sqrtf(d2);
     gameplay_projectile_t *p = &g->projectiles[made];
     float speed = GP_GRENADE_SPEED;
-    if (power < 1.0f) {   /* units.c:11910: velocity * power + aim * random(0.02, 0.046666667) * (1 - power), per tick */
+    if (power < 1.0f) {   /* units.c:11957: velocity * power + aim * random(0.02, 0.046666667) * (1 - power), per tick */
         if (power < 0.0f) power = 0.0f;
         speed = GP_GRENADE_SPEED * power + (0.02f + aif_unit(&g->rng) * 0.026666667f) * (1.0f - power);
     }
@@ -4293,8 +4293,8 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
 }
 
 #if DCE_MULTIPLAYER
-/* MP bot slot's frag at the release (units.c:11837-11947 unit_throw_grenade_release, the aim read then): the unit's grenade velocity (the cyborg's 10 wu/s, GP_GRENADE_SPEED,
- * the human's throw) on the low arc to `to` (projectiles.c:1878 projectile_aim, as the actors' grenade_arc), else straight at it when the speed does not reach.
+/* MP bot slot's frag at the release (units.c:11884-11994 unit_throw_grenade_release, the aim read then): the unit's grenade velocity (the cyborg's 10 wu/s, GP_GRENADE_SPEED,
+ * the human's throw) on the low arc to `to` (projectiles.c:1898 projectile_aim, as the actors' grenade_arc), else straight at it when the speed does not reach.
  * The owner is the bot's slot (its kills). 1 thrown. */
 int gameplay_mp_bot_throw(gameplay_t *g, int slot, const float origin[3], const float to[3]) {
     const wpn_projectile_def_t *d = pdef(grenade_defs[0]);
@@ -4367,12 +4367,12 @@ static void track_player_velocity(gameplay_t *g, const float previous[3], float 
     for (int k = 0; k < 3; k++) g->player_vel[k] = g->player_vel[k] * 0.5f + v[k] * 0.5f;
 }
 
-/* damage.c:2080-2126 object_damage_update, the shield half, for the player: after the stun the shield gains the cyborg's recharge velocity
+/* damage.c:2096-2142 object_damage_update, the shield half, for the player: after the stun the shield gains the cyborg's recharge velocity
  * (1/120 of its maximum a tick) x the friend recharge row (:2084-2089); the stun counts down only while the shield is below full. */
 static void tick_player_shield(gameplay_t *g) {
     gameplay_player_t *p = &g->player;
     float body, shield;
-    if (p->shield_damage_timer >= 0) {   /* damage.c:2149-2167: ++timer, current_shield_damage -= 1/60, floor 0, the timer ends at 0 */
+    if (p->shield_damage_timer >= 0) {   /* damage.c:2165-2183: ++timer, current_shield_damage -= 1/60, floor 0, the timer ends at 0 */
         if (p->shield_damage_timer < INT16_MAX) p->shield_damage_timer++;
         p->shield_damage -= GP_DAMAGE_DECAY;
         if (p->shield_damage <= 0.0f) { p->shield_damage = 0.0f; p->shield_damage_timer = -1; }
@@ -4383,7 +4383,7 @@ static void tick_player_shield(gameplay_t *g) {
     if (p->stun_ticks) { p->stun_ticks--; if (!p->stun_ticks) p->body_stun = 0.0f; }   /* units.c :5692 */
     if (p->dead) { p->stun_ticks = 0; p->body_stun = 0.0f; }
 #if DCE_MULTIPLAYER
-    if (p->camo_ticks) { p->camo_ticks--; mp_camo_grow(&p->camo, &p->camo_cause, p->camo_regrowth); }   /* F15.k: units.c:5627-5665, the regrowth of the weapon in hand after a shot (src/mp_camo.h) */
+    if (p->camo_ticks) { p->camo_ticks--; mp_camo_grow(&p->camo, &p->camo_cause, p->camo_regrowth); }   /* F15.k: units.c:5663-5701, the regrowth of the weapon in hand after a shot (src/mp_camo.h) */
 #else
     if (p->camo_ticks) { p->camo_ticks--; p->camo += 1.0f / 120.0f; if (p->camo > 1.0f) p->camo = 1.0f; }
 #endif
@@ -4420,7 +4420,7 @@ static void tick_actor_vitality(gameplay_t *g, gameplay_actor_t *a, int slot) {
 }
 
 /* ---- actor dormancy outside the player's PVS (PERF_PLAN phase 7), OpenCE re-verified 2026-10-19 ----
- * encounters.c:2300-2304 encounters_update calls encounters_test_activation once a second (time % TICKS_PER_SECOND); :4112 hands the players'
+ * encounters.c:2301-2305 encounters_update calls encounters_test_activation once a second (time % TICKS_PER_SECOND); :4112 hands the players'
  * combined PVS to encounter_compute_activation_cluster_bit_vector, which sets each encounter actor's dormant_desire = its unit's cluster is not
  * in that PVS (:704-716, :778; an unknown cluster leaves the desire TRUE). actors.c:3972-4034 actor_general_update, every tick: no desire or
  * force_active (ai_force_active: encounter->force_active) -> actor_set_dormant(FALSE); else an awake actor that may sleep counts
@@ -4428,14 +4428,14 @@ static void tick_actor_vitality(gameplay_t *g, gameplay_actor_t *a, int slot) {
  * the port: the target is the player and still perceived) [the transitory-action and path-destination exceptions, :3987, :4006-4025, have no
  * port state: not modelled]. actor_set_dormant (:2978-3043) resets the timer only when the actor wakes. A dormant actor skips
  * actor_action_control .. actor_unit_control (actors.c:4217-4236: no movement, no firing), its perception refresh (actor_perception.c:6178), and
- * its unit is deactivated (object_deactivate, :3030): objects.c:4505-4523 updates active objects only, so no damage decay or shield recharge.
+ * its unit is deactivated (object_deactivate, :3030): objects.c:4662-4680 updates active objects only, so no damage decay or shield recharge.
  * Dreamcast: a cluster the port cannot find counts as visible (coarse_vis returns 1), so an actor whose feet probe lands in solid never sleeps;
  * squad disable_dormant (encounters.c:776) is not in ai.bin. */
 #define GP_DORMANT_TICKS 60     /* actors.c:4030 */
-#define GP_DORMANT_REFRESH 30   /* encounters.c:2300 TICKS_PER_SECOND */
+#define GP_DORMANT_REFRESH 30   /* encounters.c:2301 TICKS_PER_SECOND */
 /* ENEMY SLEEP (Halo: DCE DEPARTURE, her decision 2026-10-27, docs/PERF_NOTES.md): OpenCE's desire is the PVS alone; the Dreamcast adds distance for the player's enemies:
  * past awake_range from the player an idle one wants to sleep too, so a big open map's far encounters stop thinking. Idle: no target (a far fight with allies goes on: 1:1
- * gameplay), not seated (a crew follows its vehicle), no goal (a squad the script migrates keeps walking, as OpenCE wakes an actor that starts a move, actor_moving.c:576).
+ * gameplay), not seated (a crew follows its vehicle), no goal (a squad the script migrates keeps walking, as OpenCE wakes an actor that starts a move, actor_moving.c:574).
  * The OpenCE rules on top stay (it may not sleep while fighting the player, damage wakes it, force active never sleeps). */
 static float awake_range;
 void gameplay_set_awake_range(float wu) { awake_range = finite_float(wu) && wu > 0.0f ? wu : 0.0f; }
@@ -4713,7 +4713,7 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
         gameplay_pickup_t *p = &g->pickups[i];
         if (!p->occupied || p->kind == GP_PICKUP_SKULL) continue;   /* #33: a skull is taken by the action button (gameplay_nearest_skull), never by walking into it */
         if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD || p->kind == GP_PICKUP_CAMO) {
-            /* players.c:4494 player_examine_nearby_objects: objects_in_sphere (objects.c:2234) hands over the powerup whose bounding
+            /* players.c:4595 player_examine_nearby_objects: objects_in_sphere (objects.c:2378) hands over the powerup whose bounding
              * sphere touches the unit's, no sight test, and player_handle_powerup_equipment takes it at once (no button): cyborg 0.45
              * about node 0 (the pelvis), health pack 0.17, over shield 0.10 (a10 tags). The port has no node 0 for the player: the pill
              * middle stands in (level.c vehicle_body_centre). A kit on a wall or shelf is taken by walking up to it. */
@@ -4731,7 +4731,7 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
         if (is_weapon_pickup(p->kind)) {
             unsigned k = p->kind - GP_PICKUP_WEAPON;
             unsigned reserve = p->amount - 1u, magazine = p->loaded == GP_LOADED_FULL ? 0u : p->loaded;
-            if (room->carried[k]) {   /* weapons.c:1080: a weapon of a kind the player carries gives its rounds, and stays until empty */
+            if (room->carried[k]) {   /* weapons.c:1092: a weapon of a kind the player carries gives its rounds, and stays until empty */
                 unsigned pool = reserve + magazine, grab = pool < room->ammo[k] ? pool : room->ammo[k];
                 if (!grab) continue;
                 unsigned from_reserve = grab < reserve ? grab : reserve;
@@ -4767,10 +4767,10 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             g->player.shield_stun = 0;
         } else if (p->kind == GP_PICKUP_SUPPLY) {
             /* FIREFIGHT / OUTPOST loot (Halo: DCE DEPARTURE, src/ff_loot.h): taken whole, the level pays the SUPPLY */
-        } else if (p->kind >= GP_PICKUP_AMMO) {   /* weapons.c:1084: the magazine object's rounds, up to the room left */
+        } else if (p->kind >= GP_PICKUP_AMMO) {   /* weapons.c:1096: the magazine object's rounds, up to the room left */
             unsigned room_left = room->ammo[p->kind - GP_PICKUP_AMMO];
             if (take > room_left) take = room_left;
-        } else if (p->kind >= GP_PICKUP_GRENADE) {   /* players.c:4229: one at a time below the matg maximum count */
+        } else if (p->kind >= GP_PICKUP_GRENADE) {   /* players.c:4330: one at a time below the matg maximum count */
             uint8_t *count = p->kind == GP_PICKUP_GRENADE ? &g->player.grenades : &g->player.plasma_grenades;
             unsigned room_left = *count < GP_GRENADE_MAX ? GP_GRENADE_MAX - *count : 0;
             if (take > room_left) take = room_left;

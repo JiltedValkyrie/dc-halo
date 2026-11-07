@@ -19,10 +19,10 @@ The tag values were read from the a50 map with `tools/assets/halotags.py`. OpenC
 | Model `weapons\energy sword\energy sword` (a50 tag 2779) | 2 nodes: `frame handle` (root) and `frame blades` (child, at +0.00805 z). 3 shaders: `es handle` (soso, kind 0), `es blade top` and `es blade bottom` (schi, kind 2 additive). Near geometry: hilt 32 + top 50 + bottom 46 = 128 tris. Far: 24 + 12 + 10 = 46. | models.pak dump |
 | Blade layout (node `frame blades`) | Grip along z at x ≈ 0 (±0.018). Top prong to z +0.085, bottom prong to z −0.069. Both tips at x 0.35. Thickness y ±0.007. | models.pak dump |
 | Markers (all on node 1) | `flare` (0.30, 0, 0.0006). `glow 1` ×5 (top), `glow 2` ×5 (bottom), `ground point`. | models.pak dump |
-| Blade shaders | transparent_chicago, framebuffer blend `add`. One map, the sword bitmap 2781 (128² DXT1). u/v/rotation animation all `one`, source none: **static, no scroll, no pulse.** | schi tags; OpenCE `rasterizer_xbox_transparent_geometry.c:2619`, `shaders.c:563-700` |
-| Light `energy sword dynamic` at marker `flare` | Omni, radius 0.875, colour cyan (0, 1, 1) (lower = upper), flags dynamic + no specular. Driven by weapon A out = `ready` = 1.0 at all times: **constant, no flicker.** | weap/ligh tags; `items/weapons.c:945`; `objects.c:3295-3340` `attachments_new` → `object_lights.c:851` `light_new` |
-| Light under camo | Colour × (1 − active camouflage); the stealth Elite's sword light fades with him. | `object_lights.c:1103-1135` |
-| Light reach | Attenuation 1 − d²/r². The 2 brightest lights per object. Diffuse only for this light (no specular). | `object_lights.c:1669`, `:1994-2056`, `render.h:22`, `:1815` |
+| Blade shaders | transparent_chicago, framebuffer blend `add`. One map, the sword bitmap 2781 (128² DXT1). u/v/rotation animation all `one`, source none: **static, no scroll, no pulse.** | schi tags; OpenCE `rasterizer_xbox_transparent_geometry.c:2625`, `shaders.c:563-700` |
+| Light `energy sword dynamic` at marker `flare` | Omni, radius 0.875, colour cyan (0, 1, 1) (lower = upper), flags dynamic + no specular. Driven by weapon A out = `ready` = 1.0 at all times: **constant, no flicker.** | weap/ligh tags; `items/weapons.c:957`; `objects.c:3439-3484` `attachments_new` → `object_lights.c:853` `light_new` |
+| Light under camo | Colour × (1 − active camouflage); the stealth Elite's sword light fades with him. | `object_lights.c:1105-1137` |
+| Light reach | Attenuation 1 − d²/r². The 2 brightest lights per object. Diffuse only for this light (no specular). | `object_lights.c:1697`, `:1994-2056`, `render.h:22`, `:1815` |
 | Where CE's "life" comes from | Two glw! widgets, `c energy sword glow` (markers `glow 1`) and `... lower` (`glow 2`). 64 particles each, size 0.05–0.11, rotational velocity 1, translational velocity 0.05, colour (0, .357, .357) → (0, .086, .110). | glw! tags; OpenCE `objects/widgets/glow.c` (`glow_new` :398, `glow_render` :541) |
 
 ### Port today

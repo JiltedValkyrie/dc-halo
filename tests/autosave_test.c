@@ -18,7 +18,7 @@ int main(void) {
     autosave_t a;
     int result;
 
-    /* safe world: a check on tick 1 and every 11th after it (the counter is post-decremented, main.c:2096); the fourth safe check saves */
+    /* safe world: a check on tick 1 and every 11th after it (the counter is post-decremented, main.c:2134); the fourth safe check saves */
     autosave_init(&a);
     autosave_request(&a, AUTOSAVE_SAFE);
     CHECK(a.saving);

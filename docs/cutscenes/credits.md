@@ -7,8 +7,8 @@ scene). Status: CONFIRMED the port does what OpenCE does; DEPARTURE done differe
 
 | step | OpenCE | port | status | note |
 | --- | --- | --- | --- | --- |
-| 1 | `main/main.c:1923 main_roll_credits`: `error(_error_silent, "congratulations, you won the game!")` | - | CONFIRMED | a silent log line: nothing on screen |
-| 2 | `main_menu_load()` (main.c:1927): the main menu is loaded under the movie | `level.c level_campaign` returns to `main.c`, which rebuilds the title after the roll | CONFIRMED | the title is what follows, as in OpenCE |
+| 1 | `main/main.c:1934 main_roll_credits`: `error(_error_silent, "congratulations, you won the game!")` | - | CONFIRMED | a silent log line: nothing on screen |
+| 2 | `main_menu_load()` (main.c:1938): the main menu is loaded under the movie | `level.c level_campaign` returns to `main.c`, which rebuilds the title after the roll | CONFIRMED | the title is what follows, as in OpenCE |
 | 3 | `interface/attract_mode.c:222 game_end_credits_start`: `ui_stop_main_menu_music()`, `sound_stop_all()` | `level.c campaign_credits`: `dialogue_stop`, `dialogue_music_kill`, `dialogue_shutdown` | CONFIRMED | every campaign sound stream stops before the roll |
 | 4 | `bink_playback_start(attract_mode_get_localized_movie_path(_bink_outro_movie), 0x2e)`: `<credits video folder><language>.bik` (attract_mode.c:149) | `credits_roll` (src/credits_play.c) | DEPARTURE | user ruling 2026-10-22: no full-motion video on the Dreamcast disc (space); the movie is recreated in engine (below) |
 | 5 | flags 0x2e (`bink/bink_playback.h`): button_click_stops_movie, prevent_events_to_ui, dont_render_ui, return_to_main_menu_when_finished; not full screen, not looping | the roll owns the screen and the input until it ends | CONFIRMED | |

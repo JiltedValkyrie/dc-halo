@@ -556,7 +556,7 @@ class CompiledOpenCETests(unittest.TestCase):
     def walker_fuzz(self, map_name, bsp, walkers, ticks, seed, climber_fraction=0.5):
         """Chained random walks, the port's state fed back each tick, against the compiled OpenCE biped_update_physics on the same input. Climbers (climbs_anything,
         in_flags 512) start on a ring edge of a random surface (hover at 1 to 1.4 widths, support surface set like biped_find_nearby_support_surface) and walk
-        along / off the edge, so the bipeds.c:2731 stick across ring edges (not only the climbable ones) happens. The rest are AI ground / airborne walkers.
+        along / off the edge, so the bipeds.c:2709 stick across ring edges (not only the climbable ones) happens. The rest are AI ground / airborne walkers.
         Returns counters plus the first few differing lines."""
         dcc, dcm_path = files(map_name, bsp)
         _, planes = read_dcc(dcc)
@@ -619,7 +619,7 @@ class CompiledOpenCETests(unittest.TestCase):
         return stats
 
     def test_walkers_equal_compiled_opence(self):
-        """Chained climbs_anything and AI walks against biped_update_physics: the stick to a neighbouring surface across EVERY ring edge (bipeds.c:2731, flood forms)
+        """Chained climbs_anything and AI walks against biped_update_physics: the stick to a neighbouring surface across EVERY ring edge (bipeds.c:2709, flood forms)
         is found at run time (bipmove.c neighbour_across), so no stick tick of OpenCE is missed and none is invented."""
         total = dict(ticks=0, climber_ticks=0, stuck=0, stick_missed=0, stick_extra=0, stick_surface_diff=0, bad=0, flag_bad=0, soft_bad=0)
         examples = []
@@ -672,7 +672,7 @@ class CompiledOpenCETests(unittest.TestCase):
             min_k = rng.choice([0.5, 0.70710677])
             existing_oce, existing_mine = -1, -1
             if mode != 4 and climb_edges and i % 4 == 0:
-                # hover beside the ring edge shared with a climbable neighbour, clear of every feature, drifting away from the neighbour: bipeds.c:2659 may stick to it
+                # hover beside the ring edge shared with a climbable neighbour, clear of every feature, drifting away from the neighbour: bipeds.c:2637 may stick to it
                 sid, nb, k = rng.choice(climb_edges)
                 ds, dn = dcm.surface(sid), dcm.surface(nb)
                 ps, pn = planes[ds[0] & 0x7FFFFFFF], planes[dn[0] & 0x7FFFFFFF]
@@ -823,7 +823,7 @@ class CompiledOpenCETests(unittest.TestCase):
         self.assertLessEqual(vel_bad * 200, total, "airborne velocities differ from OpenCE by more than 1e-5")
 
     def test_climbable_approach_equals_compiled_opence(self):
-        """Surfaces with the climbable flag approached with every facing: the support rule's walkable branch (bipeds.c:2845, facing.n > 0.5 is not chosen) and the DEAD term."""
+        """Surfaces with the climbable flag approached with every facing: the support rule's walkable branch (bipeds.c:2823, facing.n > 0.5 is not chosen) and the DEAD term."""
         total = bad = supported = 0
         for map_name, bsp in self.CLIMB_BSPS:
             dcc, dcm_path = files(map_name, bsp)
@@ -853,7 +853,7 @@ class CompiledOpenCETests(unittest.TestCase):
                 in_flags = rng.choice([1, 1, 0, 128 | 1, 128, 512 | 1])
                 gn = n if rng.random() < 0.5 else [0.0, 0.0, 1.0]
                 if i % 2 == 0 and horizontal > 0.3:
-                    # standing against the surface (ground branch, ground plane = the surface) facing so that n . facing is 0.3 .. 0.8: the 0.5 rule of bipeds.c:2845
+                    # standing against the surface (ground branch, ground plane = the surface) facing so that n . facing is 0.3 .. 0.8: the 0.5 rule of bipeds.c:2823
                     # only sees the facing the ground branch computes (the airborne branch leaves it zero)
                     ang = base + rng.choice([-1.0, 1.0]) * float(np.arccos(min(1.0, rng.uniform(0.3, 0.8) / horizontal)))
                     in_flags, gn, md = rng.choice([0, 0, 128]), n, [rng.uniform(0.005, 0.04), 0.0, 0.0]
@@ -876,7 +876,7 @@ class CompiledOpenCETests(unittest.TestCase):
         self.assertLessEqual(bad * 200, total)
 
     def test_stick_boundaries_equal_compiled_opence(self):
-        """bipeds.c:2659 stick surface near its limits: velocity . neighbour normal around 1.6 / 30, the distance to the neighbour plane around the +-0.5 width windows, the edge
+        """bipeds.c:2637 stick surface near its limits: velocity . neighbour normal around 1.6 / 30, the distance to the neighbour plane around the +-0.5 width windows, the edge
         distance around 2 widths. Exact velocity through absolute movement (in_flags 32), hovering beside a ring edge: climbers (512) over every edge, others over climbable ones."""
         total = bad = stuck = stuck_climber = 0
         for map_name, bsp in self.CLIMB_BSPS:
@@ -1002,7 +1002,7 @@ class CompiledOpenCETests(unittest.TestCase):
         self.assertLessEqual(bad * 500, clean)
 
     def test_fix_pill_nudge_equals_compiled_opence(self):
-        """collision_fix_pill_nudge_collision (collisions.c:1908): the contact of the ground probe lies in solid space (a thin solid sheet without surfaces just above the
+        """collision_fix_pill_nudge_collision (collisions.c:1915): the contact of the ground probe lies in solid space (a thin solid sheet without surfaces just above the
         floor's expanded plane), so the contact is backed out in steps of 1/32 of the probe. None of 36,000 fix_pill repairs on real maps iterates that loop."""
         scene = fx.SheetRoom()
         rng = random.Random(8)
@@ -1130,7 +1130,7 @@ class CompiledOpenCETests(unittest.TestCase):
 
 
 def neighbour_truth(raw, model):
-    """int32 per ring entry in .dcm surface order: the .dcm id of OpenCE's edge->surface_indices[!reverse] (bipeds.c:2713), -1 for none."""
+    """int32 per ring entry in .dcm surface order: the .dcm id of OpenCE's edge->surface_indices[!reverse] (bipeds.c:2691), -1 for none."""
     rings = cf.rings_of(raw)
     edges = raw.edge.tolist()
     out = []
@@ -1143,13 +1143,13 @@ def neighbour_truth(raw, model):
 
 class ActorTests(unittest.TestCase):
     def test_actor_step_in_flags(self):
-        """bipmove_actor_step keeps ABSOLUTE_MOVEMENT, derives CROUCHED from crouch != 0 and only then TRYING_TO_STAND (bipeds.c:3966), ignores a CROUCHED from the caller."""
+        """bipmove_actor_step keeps ABSOLUTE_MOVEMENT, derives CROUCHED from crouch != 0 and only then TRYING_TO_STAND (bipeds.c:3956), ignores a CROUCHED from the caller."""
         dcc, dcm = files("a10", "a10a")
         verdict(self, run("actorflags", dcc, dcm), "actor in_flags")
 
 
 class NeighbourTests(unittest.TestCase):
-    """climbs_anything bipeds stick to the neighbour across ANY ring edge (bipeds.c:2731): bipmove_surface_neighbour (the .dcm 'neigh' table for the edges a vertex
+    """climbs_anything bipeds stick to the neighbour across ANY ring edge (bipeds.c:2709): bipmove_surface_neighbour (the .dcm 'neigh' table for the edges a vertex
     pair cannot give, a sphere query at the edge middle for the rest) against the neighbours of the raw edge records, EVERY ring edge."""
 
     BSPS = (("a10", "a10a"), ("a30", "a30_a"), ("b30", "b30a"), ("c10", "c10_interiord"), ("d40", "d40h"))

@@ -1,4 +1,4 @@
-"""A cutscene object runs only the emitters of its OWN object tag (F-CINE-HELD-FIRE; OpenCE objects.c:3272-3370 attachments_new): the owner_kind 4 templates of export_attachments.py are keyed by
+"""A cutscene object runs only the emitters of its OWN object tag (F-CINE-HELD-FIRE; OpenCE objects.c:3416-3514 attachments_new): the owner_kind 4 templates of export_attachments.py are keyed by
 MODEL tag, and the scenery rifle's looping `fire bullet` (primary scale none = always on) shares model 106 with the weapon rifle, the held rifles and the scenery shotgun. The baker marks an actor whose
 own tag has no pctl / effe attachment (CREATE value[7] bit 32) and level.c att_cinematic skips it; the runtime flag is asserted in tests/test_cinematic.py (emitter fixture, host gcc)."""
 import json

@@ -16,7 +16,7 @@
  * Objects (stage 6, collision_get_features_in_sphere's object pass :930-960 + collision_model_get_features_in_sphere): the coll tag parts of placed STATIC
  * scenery are features of the same list as the structure's, found through a provider (bipmove_set_objects: src/objcoll.c) and resolved in the same
  * collision_move_pill pass. Not modelled: other bipeds, machines (door panels move and clip the finished step in level.c), vehicles, the elevator /
- * bumped object bookkeeping. climbs_anything bipeds (flood forms) stick to the neighbour across ANY ring edge like bipeds.c:2731
+ * bumped object bookkeeping. climbs_anything bipeds (flood forms) stick to the neighbour across ANY ring edge like bipeds.c:2709
  * (found at run time, see bipmove_surface_neighbour); the .dcm lists the neighbours across climbable edges only for the other bipeds.
  *
  * Reading the result (bipmove_update_physics / bipmove_actor_step): a consumer must read BIPMOVE_OUT_AIRBORNE to know whether the biped is
@@ -31,7 +31,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define BIPMOVE_MAX_HITS 16            /* biped_update_physics passes 16 to collision_move_pill (bipeds.c:2642) */
+#define BIPMOVE_MAX_HITS 16            /* biped_update_physics passes 16 to collision_move_pill (bipeds.c:2620) */
 #define BIPMOVE_MAX_FEATURES 256       /* MAXIMUM_COLLISION_FEATURES_PER_TEST (physics/collision_features.h:20), per feature kind */
 #define BIPMOVE_REAL_MAX 3.402823466e38f
 #define BIPMOVE_GRAVITY 0.0035651792f  /* physics/physics.c:287 global_gravity, wu per tick^2 (3.2087 wu/s^2 at 30 Hz) */
@@ -156,7 +156,7 @@ void bipmove_decode_bench(const bipmove_bsp_t *b, unsigned n, uint64_t (*clock)(
 int bipmove_leaf_surfaces(bipmove_bsp_t *b, uint32_t leaf, uint16_t *out, int cap);   /* count (may exceed cap), query order */
 void bipmove_plane(const bipmove_bsp_t *b, uint16_t plane16, bipmove_plane_t *out);  /* OpenCE bsp3d_get_plane_from_designator */
 int bipmove_point_solid(const bipmove_bsp_t *b, const float p[3]);                   /* bsp3d_test_point == NONE (collision_test_point, structure only) */
-/* The surface across ring edge `ring_edge` (vertex k -> k+1) of `surface`: OpenCE edge->surface_indices[!reverse] (bipeds.c:2713) for ANY edge, not only
+/* The surface across ring edge `ring_edge` (vertex k -> k+1) of `surface`: OpenCE edge->surface_indices[!reverse] (bipeds.c:2691) for ANY edge, not only
  * climbable ones. .dcm "neigh" table for the 2.4% of the ring edges where a vertex pair is shared by 4 surfaces (or the edge is open), else a sphere query
  * at the edge middle (about 1 tiny query). -1 = none / out of range. */
 int32_t bipmove_surface_neighbour(bipmove_bsp_t *b, uint32_t surface, unsigned ring_edge);
@@ -204,11 +204,11 @@ int bipmove_move_pill(bipmove_bsp_t *b, const float position[3], const float vel
  * (t = depth) or 0. Feature query radius = height / 2 + query_distance + width (collision_fix_pill's). */
 int bipmove_test_point(bipmove_bsp_t *b, const float point[3], float height, float width, float query_distance, bipmove_hit_t *deepest);
 
-/* collision_fix_pill (collisions.c:986, structure only): the nearest of 17 offsets at `distance` where the pill is free and rests on
+/* collision_fix_pill (collisions.c:993, structure only): the nearest of 17 offsets at `distance` where the pill is free and rests on
  * a floor steeper than 40 degrees from vertical, else a fallback. Returns 1 when new_position was set. */
 int bipmove_fix_pill(bipmove_bsp_t *b, const float old_position[3], float distance, float height, float width, float new_position[3]);
 
-/* The cannot-stand test of biped_update_physics (bipeds.c:3044-3087), callable alone: 1 when a player pill whose lower sphere centre is `base` cannot stand up to `standing_height`
+/* The cannot-stand test of biped_update_physics (bipeds.c:3022-3065), callable alone: 1 when a player pill whose lower sphere centre is `base` cannot stand up to `standing_height`
  * (the row's height_standing) because a feature (structure or placed scenery) is in the way. The same code bipmove_update_physics runs for BIPMOVE_OUT_CANNOT_STAND. */
 int bipmove_cannot_stand(bipmove_bsp_t *b, const float base[3], float standing_height, float collision_radius);
 
@@ -252,17 +252,17 @@ void bipmove_kind_default(bipmove_kind_t *k, float radius);
 
 /* ---- biped_update_physics --------------------------------------------------------------------------------------------------------- */
 
-enum {   /* struct biped_physics in_flags (bipeds.c:315) */
+enum {   /* struct biped_physics in_flags (bipeds.c:314) */
     BIPMOVE_IN_AIRBORNE = 1 << 0, BIPMOVE_IN_SLIPPING = 1 << 1, BIPMOVE_IN_CROUCHED = 1 << 2, BIPMOVE_IN_TRYING_TO_STAND = 1 << 3,
     BIPMOVE_IN_FLYING = 1 << 4, BIPMOVE_IN_ABSOLUTE_MOVEMENT = 1 << 5, BIPMOVE_IN_NO_COLLISION = 1 << 6, BIPMOVE_IN_DEAD = 1 << 7,
     BIPMOVE_IN_PASS_THROUGH_BIPEDS = 1 << 8, BIPMOVE_IN_CLIMB_ANYTHING = 1 << 9
 };
-enum {   /* out_flags (bipeds.c:332) */
+enum {   /* out_flags (bipeds.c:331) */
     BIPMOVE_OUT_AIRBORNE = 1 << 0, BIPMOVE_OUT_SLIPPING = 1 << 1, BIPMOVE_OUT_CANNOT_STAND = 1 << 2, BIPMOVE_OUT_SPLATTER = 1 << 3,
     BIPMOVE_OUT_VOLATILE_COLLISION = 1 << 4
 };
 
-/* struct biped_physics (bipeds.c:397) without the object bookkeeping. Fill the inputs, call bipmove_update_physics, read the outputs. */
+/* struct biped_physics (bipeds.c:396) without the object bookkeeping. Fill the inputs, call bipmove_update_physics, read the outputs. */
 typedef struct {
     uint16_t in_flags;
     float position[3];             /* the pill base: object origin + (0, 0, radius) unless the pill is centred at the origin */
@@ -280,7 +280,7 @@ typedef struct {
     float downhill_k0, downhill_k1, downhill_velocity_scale, uphill_k0, uphill_k1, uphill_velocity_scale;
     bipmove_plane_t ground_plane;  /* in: the stored ground plane; out: the new one (depths_of_hell when airborne) */
     int32_t existing_support_surface;
-    float standing_height, collision_radius;   /* the cannot-stand test (bipeds.c:3044): only for players with BIPMOVE_IN_CROUCHED | TRYING_TO_STAND */
+    float standing_height, collision_radius;   /* the cannot-stand test (bipeds.c:3022): only for players with BIPMOVE_IN_CROUCHED | TRYING_TO_STAND */
     uint8_t check_stand;
     /* outputs */
     uint16_t out_flags;
@@ -306,14 +306,14 @@ typedef struct {
 typedef struct {
     float forward[3];              /* facing */
     float aiming[3];
-    float movement_desired[3];     /* animation root motion dx, dy, dz for AI (bipeds.c:3663-3712); throttle * speed / 30 for the player */
+    float movement_desired[3];     /* animation root motion dx, dy, dz for AI (bipeds.c:3653-3702); throttle * speed / 30 for the player */
     float movement_penalty;
-    float acceleration_maximum;    /* BIPMOVE_REAL_MAX for AI that is neither airborne nor slipping (bipeds.c:3772), player run_acceleration / 30 */
+    float acceleration_maximum;    /* BIPMOVE_REAL_MAX for AI that is neither airborne nor slipping (bipeds.c:3762), player run_acceleration / 30 */
     float airborne_acceleration_maximum;
     float crouch;                  /* biped->biped.crouch 0..1 (pill height only for players) */
     float crouch_velocity;
     uint16_t flags;                /* BIPMOVE_IN_DEAD | NO_COLLISION | PASS_THROUGH_BIPEDS | ABSOLUTE_MOVEMENT | TRYING_TO_STAND (the rest comes from the actor;
-                                      CROUCHED is derived from crouch != 0 like bipeds.c:3966, TRYING_TO_STAND is the caller's `!animation->crouching` and only counts when crouch != 0) */
+                                      CROUCHED is derived from crouch != 0 like bipeds.c:3956, TRYING_TO_STAND is the caller's `!animation->crouching` and only counts when crouch != 0) */
     uint8_t player;                /* biped->unit.player_index != NONE: the pill has height, cannot-stand applies */
     float ground_tangential_velocity_max, ground_tangential_angle;
 } bipmove_input_t;
@@ -321,10 +321,10 @@ void bipmove_input_default(bipmove_input_t *in);
 
 /* biped_new + biped_reset: ground plane depths_of_hell, not airborne (the biped flags are zero), no support surface. */
 void bipmove_actor_init(bipmove_actor_t *a);
-/* biped_find_nearby_support_surface (bipeds.c:2307, called by biped_new only for climbs_anything bipeds): sets the support surface and
+/* biped_find_nearby_support_surface (bipeds.c:2285, called by biped_new only for climbs_anything bipeds): sets the support surface and
  * ground plane to the nearest surface plane under `origin`. Returns 1 when one was found. */
 int bipmove_actor_find_support(bipmove_bsp_t *b, bipmove_actor_t *a, const bipmove_kind_t *k, const float origin[3]);
-/* biped_get_physics_pill (bipeds.c:664): base, height, width for an origin. */
+/* biped_get_physics_pill (bipeds.c:665): base, height, width for an origin. */
 void bipmove_pill(const bipmove_kind_t *k, const bipmove_input_t *in, const float origin[3], float base[3], float *height, float *width);
 /* One tick of biped_update_moving's physics part for the actor at `origin`: runs bipmove_update_physics and applies its outputs
  * (translational velocity, ground plane, support surface, airborne / slipping flags, origin = new_position - (0, 0, radius)).

@@ -3,7 +3,7 @@
  *   ./head_volume_test assets_build/a10/weapons.bin [assets_build/c40/weapons.bin [assets_build/b30/weapons.bin]]
  * OpenCE tests a shot against the unit's collision model, which stands as tall as the drawn model (`top`), and reads the struck material from the model's z.
  * weapons.bin's height bands are fractions of the biped tag's standing collision height. A pistol shot at the visible head must hit, read the head band and kill
- * (the pistol's damage can cause headshots, damage.c:1229-1252); a shot well above the model must not. The numbers below are tag facts
+ * (the pistol's damage can cause headshots, damage.c:1238-1268); a shot well above the model must not. The numbers below are tag facts
  * (tools/assets/probe_head_volumes.py prints them, tests/test_head_volume.py pins them to the tags). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,7 +61,7 @@ static int shoot(int variant, float z, int bare, int *dead, int *instant) {
     int s = spawn_variant(variant, where, 3.14159265f);
     if (s < 0) return -1;
     gameplay_actor_t *a = &game.actors[s];
-    if (bare) a->shield = 0.0f;   /* an elite's shield takes the whole hit (its head leaks none, damage.c:859): the headshot rule needs damage to reach the body */
+    if (bare) a->shield = 0.0f;   /* an elite's shield takes the whole hit (its head leaks none, damage.c:865): the headshot rule needs damage to reach the body */
     int got = gameplay_hitscan_def(&game, pistol_def(), muzzle, dir, -1, &pw, NULL);
     *dead = a->state == GP_DEAD;
     *instant = (a->death_flags & GP_HITF_KILLED_INSTANTLY) != 0;

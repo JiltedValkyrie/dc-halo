@@ -128,7 +128,7 @@ int main(int argc, char **argv) {
     if (a < 0 || p < 0 || c2 < 0) return 1;
     const corpse_t *body = corpse_get(&corpse_pool, a);
     CHECK(body->placed && body->done && !body->is_player && body->model_tag == 347 && body->start_tick == 123);
-    CHECK(anim_damage_main(&marine_graph.damage, body->clip) == head);                          /* the soft kill row, direction back, part gut (units.c:4744) */
+    CHECK(anim_damage_main(&marine_graph.damage, body->clip) == head);                          /* the soft kill row, direction back, part gut (units.c:4782) */
     CHECK(body->clip_frames == anim_frame_count(&marine_graph.set, body->clip) && body->clip_frames > 4);
     CHECK(corpse_pose_time(body, 0) == (float)(body->clip_frames - 4) && corpse_pose_time(body, 99999) == (float)(body->clip_frames - 4));   /* MAX(0, frames - 4) */
     CHECK(body->pos[0] == 10.0f && body->pos[1] == 20.0f && body->pos[2] == 60.0f && body->yaw == 0.5f);
@@ -392,7 +392,7 @@ class PlacedBodiesHarness(unittest.TestCase):
             "marine_antr": marine_antr,
             "graph_typedef": graph.group(),
             "corpse_state": blend + "static uint32_t corpse_frame;",
-            "placed_state": sliced(source, "/* Scenario bipeds placed dead (OpenCE units.c:4731 unit_place", "#define PLACED_SETTLE_FRAMES 3") + "#define PLACED_SETTLE_FRAMES 3\nstatic float cam[3];",
+            "placed_state": sliced(source, "/* Scenario bipeds placed dead (OpenCE units.c:4769 unit_place", "#define PLACED_SETTLE_FRAMES 3") + "#define PLACED_SETTLE_FRAMES 3\nstatic float cam[3];",
             "placed_block": sliced(source, "static void placed_bodies_free(void)", "/* ---- STUCK hunt (VERBOSE / DEBUG INFO 2+ only;")   # the debug hunt (her a10 report 2026-10-25) sits between the bodies and apply_scripted_objects and is not part of the placed bodies,
         }
         with tempfile.TemporaryDirectory() as tmp:

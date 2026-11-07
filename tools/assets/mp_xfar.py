@@ -14,7 +14,7 @@ added to (or replaces the cyborg's row in) the map's models_x.pak, base crc = th
 match only (level.c mp_xfar_load) and draws it for a match player below MP_XFAR_PIXELS of projected diameter (src/mp_xfar.h); the campaign never reads it
 (xfar_load_meshes skips characters).
 
-DEPARTURE (Dreamcast vertex cost): OpenCE draws Halo's super low (models.c:1046-1051 render_model) at any range; the port draws this 76 vertex figure below the pixel
+DEPARTURE (Dreamcast vertex cost): OpenCE draws Halo's super low (models.c:1059-1064 render_model) at any range; the port draws this 76 vertex figure below the pixel
 line instead of the 507 vertex super low (SH-4 2.4-3.2 us a model vertex, docs/PERF_NOTES.md). Every check is a stop (SystemExit): no half-built row."""
 import json
 import struct

@@ -125,7 +125,7 @@ typedef struct {
     uint16_t link[3];        /* ai_link_activation (encounters.c:1418 encounter_link_activation): up to 3 linked encounters, encounter + 1, 0 none */
     int32_t pvs_until;       /* the tick until which the encounter counts as active: an actor of it wanted to be awake (in the players' PVS) at tick - ENCOUNTER_REMAIN_ACTIVE_TIME (150, encounters.c:334) */
     uint32_t follow_ref;     /* encounter->follow_target_ai_index (ai_follow_target_ai, ai_script.c:1581): the ai reference whose living actors the squads follow, when follow == 2 */
-    float follow_distance;   /* encounter->follow_target_distance (ai_follow_distance, ai_script.c:1508): the tolerance of the follow migration (encounters.c:3849); 0 unset, 2 wu */
+    float follow_distance;   /* encounter->follow_target_distance (ai_follow_distance, ai_script.c:1508): the tolerance of the follow migration (encounters.c:3862); 0 unset, 2 wu */
 } ai_encounter_state_t;
 /* J2c: the panic types src/ai.c raises (OpenCE actions.c:264 _actor_panic_*; 4 has no name in the source: J2b's no-cover fallback) and the forced flee
  * (action_flee.c:343-395 forced_flee_ticks = 6 x 30) */
@@ -190,7 +190,7 @@ typedef struct {
 typedef int (*ai_vehicle_danger_fn)(void *user, const float pos[3], float out[7]);
 void ai_set_vehicle_danger(ai_vehicle_danger_fn fn);
 /* OpenCE biped mover (src/actor_mover.c): the same walk question as ai_world_t.body_trace asked for ONE actor, so level.c can answer it with a stateless probe of that actor's own
- * biped row (pill radius, slope limit: biped_get_physics_pill, bipeds.c:664). Registered here and not as a member (every positional ai_world_t initialiser would break); used
+ * biped row (pill radius, slope limit: biped_get_physics_pill, bipeds.c:665). Registered here and not as a member (every positional ai_world_t initialiser would break); used
  * instead of body_trace (same user) when set, and body_trace stays the gate "a body trace is supplied". NULL (the default): body_trace. */
 typedef float (*ai_body_trace_actor_fn)(void *user, const gameplay_actor_t *a, const float from[3], const float to[3]);
 void ai_set_body_trace_actor(ai_body_trace_actor_fn fn);
@@ -211,7 +211,7 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_FORCE_ACTIVE, AI_OP_FREE, AI_OP_MIGRATE, AI_OP_DEFEND, AI_OP_ATTACK, AI_OP_RETREAT, AI_OP_FOLLOW, AI_OP_TIMER_EXPIRE,
        AI_OP_COMMAND_LIST, AI_OP_ADVANCE, AI_OP_COMMAND_LIST_UNIT,
        AI_OP_DISREGARD,         /* ai_disregard (ai_script.c:4044 ai_scripting_ignore): extra 0 / 1, the units are ignored by every actor's perception (_unit_ignored_by_actors_bit, actor_perception.c:3806) */
-       AI_OP_MANEUVER_ENABLE,   /* ai_maneuver_enable (ai_script.c:1232): extra 0 / 1, platoon->maneuver_disable = !extra; a disabled platoon does not maneuver (encounters.c:3927) */
+       AI_OP_MANEUVER_ENABLE,   /* ai_maneuver_enable (ai_script.c:1232): extra 0 / 1, platoon->maneuver_disable = !extra; a disabled platoon does not maneuver (encounters.c:3940) */
        AI_OP_LAND,              /* the dropship interim (vehicles spec P-A5): not an OpenCE order; ai_land puts the squad at a cutscene flag (aux), the stand-in for unloading a dropship */
        AI_OP_ACTIVE,            /* hs `ai` (ai.c:556 ai_globals_ai_active): the ref is unused, extra 0 / 1; while off, ai_update does nothing and every actor is frozen (ai.c:1946-1969) */
        AI_OP_AUTO_MIGRATION,    /* ai_automatic_migration_target (ai_script.c:1462): extra 0 / 1, squad->automatic_migration_target of every squad of the reference (work item J2a) */
@@ -220,18 +220,18 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_SET_BLIND,         /* ai_set_blind (ai_script.c:1707 -> encounters.c:1097 encounter_set_blind): extra 0 / 1, the reference's ENCOUNTER (ai_reference & 0xffff, a squad or platoon reference means its encounter) cannot see */
        AI_OP_SET_DEAF,          /* ai_set_deaf (ai_script.c:1681 -> encounters.c:1107 encounter_set_deaf): extra 0 / 1, the encounter hears nothing */
        AI_OP_SPAWN_ACTOR,       /* ai_spawn_actor (ai_script.c:3013): one more unit in the reference's squad; the level makes it (campaign_dynamic_spawn_actor, ai_place_clone), ai_op ignores it */
-       AI_OP_TELEPORT,          /* object_teleport of a named biped (a free actor, campaign_maps FREE_ACTORS; hs_object_teleport, hs_library_external.c:1037): the units of the reference go to
+       AI_OP_TELEPORT,          /* object_teleport of a named biped (a free actor, campaign_maps FREE_ACTORS; hs_object_teleport, hs_library_external.c:1052): the units of the reference go to
                                  * cutscene flag `aux` (ai_teleport); the level calls it, ai_op ignores it */
        AI_OP_FOLLOW_DISTANCE,   /* ai_follow_distance (ai_script.c:1508 -> encounter->follow_target_distance, :1521): extra = the float bits of the distance in wu, stored
-                                 * per encounter (a & 0xffff) as ai_encounter_state_t.follow_distance; the follow migration's tolerance (encounters.c:3849) */
-       AI_OP_LINK_ACTIVATION,   /* ai_link_activation (ai_script.c:3732): the encounter of the reference stays active while the encounter in `extra` is (encounters.c:4134-4146) */
+                                 * per encounter (a & 0xffff) as ai_encounter_state_t.follow_distance; the follow migration's tolerance (encounters.c:3862) */
+       AI_OP_LINK_ACTIVATION,   /* ai_link_activation (ai_script.c:3732): the encounter of the reference stays active while the encounter in `extra` is (encounters.c:4147-4159) */
        AI_OP_TELEPORT_START,    /* ai_teleport_to_starting_location (extra 0) / _if_unsupported (extra 1) (ai_script.c:4102): every unit of the reference goes to its squad's starting location (the spawn row's position and
                                  * facing), the unsupported variant only a unit with no floor under it; the level calls it, ai_op ignores it */
        AI_OP_IMPERVIOUS,        /* unit_impervious of (ai_actors ref) (unit_scripting_commands.c:225): extra 0 / 1, the units show no ping reaction to a hit */
        AI_OP_PREFER_TARGET,     /* ai_prefer_target of (ai_actors ref) (ai_script.c:4073): extra 0 / 1, the units are preferred targets of their enemies (_unit_preferred_target_bit) */
-       AI_OP_NO_MELEE,          /* object_set_melee_attack_inhibited of (list_get (ai_actors ref) n) (damage.c:803, _object_melee_attack_inhibited_bit): extra bit 0 = inhibited, bits 8.. = n + 1; the level sets it on that unit's row */
+       AI_OP_NO_MELEE,          /* object_set_melee_attack_inhibited of (list_get (ai_actors ref) n) (damage.c:809, _object_melee_attack_inhibited_bit): extra bit 0 = inhibited, bits 8.. = n + 1; the level sets it on that unit's row */
        AI_OP_BERSERK,           /* ai_berserk of an ai reference (ai_script.c:1261, actor_perception.c:2968): extra 0 / 1; the emotion stays on until the script turns it off */
-       AI_OP_FOLLOW_AI,         /* ai_follow_target_ai (ai_script.c:1556): the reference's encounter (a & 0xffff) follows the living actors of the ai reference in `extra` (encounters.c:3635
+       AI_OP_FOLLOW_AI,         /* ai_follow_target_ai (ai_script.c:1556): the reference's encounter (a & 0xffff) follows the living actors of the ai reference in `extra` (encounters.c:3648
                                  * _follow_target_ai); extra CAMPAIGN_NONE = no follow target (_follow_target_none, :1576) */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
@@ -239,7 +239,7 @@ void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint3
 /* A unit made by another unit's destruction (campaign.h runtime rows; OpenCE actors.c:2866 actors_spawn_from_unit -> actor_create_for_unit into the carrier's encounter and squad):
  * the squad's start state, no command list and no squad delay (those belong to a starting location placed by ai_place). */
 void ai_place_spawned(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);
-/* The unit state of a runtime row ai_spawn_actor cloned from package row `parent`: encounters.c:3128 encounter_place_actor -> actor_place at that starting location, so the squad's
+/* The unit state of a runtime row ai_spawn_actor cloned from package row `parent`: encounters.c:3129 encounter_place_actor -> actor_place at that starting location, so the squad's
  * initial state and the location's command list (as ai_place_unit gives the parent), no squad delay (the delay belongs to encounter_create). */
 void ai_place_clone(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn, uint32_t parent);
 /* a and b are ai references (campaign.h encoding), `extra` an on/off flag, a command list, or (list | (n + 1) << 16) for _UNIT. */

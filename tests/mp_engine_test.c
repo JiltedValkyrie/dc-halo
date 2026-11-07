@@ -71,7 +71,7 @@ static void kills(void) {
     CHECK(v.friendly_fire == 1 && v.betrayal_penalty == 0 && g.betrayal[0] == 0, "game_variant_options_default: friendly fire on, betrayal penalty 0");
     m = mp_player_killed(&g, 1, 0);
     CHECK(g.team_score[1] == 1 && g.p[0].respawn_timer == 300, "team kill: respawn 300");
-    /* the betrayal penalty (game_engine.c:5088-5098): friendly_fire_penalty 5 s */
+    /* the betrayal penalty (game_engine.c:5207-5217): friendly_fire_penalty 5 s */
     v.betrayal_penalty = 5 * MP_TICKS_PER_SECOND;
     mp_game_init(&g, &v, 4, NULL);
     mp_player_killed(&g, 0, 2);   /* red kills red */

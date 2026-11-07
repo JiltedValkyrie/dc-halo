@@ -11,9 +11,9 @@
  *   build_distant_lights :2323-2386               ambient = lightmap * 0.4 + 0.03; light 0 = lightmap colour along -radiosity normal; light 1 = diffuse *
  *                                                 brightness along the surface normal; reflection tint alpha = clamp(1.5 brightness + 0.25), rgb =
  *                                                 clamp(3 diffuse + 0.5) * clamp(2 lightmap + 0.25)
- *   render_objects.c:949-1020                     the object's lighting moves toward the new sample by at most 0.03 per component per refresh
+ *   render_objects.c:977-1048                     the object's lighting moves toward the new sample by at most 0.03 per component per refresh
  * Dreamcast departure: the ray is precomputed per grid column (a vertical line through every grid point) and the 4 neighbouring columns are blended;
- * OpenCE's ray hits at the object's exact x, y.  Without a file every call returns default_object_lighting (object_lights.c:469-482), as OpenCE
+ * OpenCE's ray hits at the object's exact x, y.  Without a file every call returns default_object_lighting (object_lights.c:471-484), as OpenCE
  * does for a ray that misses and a BSP without default lighting. */
 #ifndef OBJLIGHT_H
 #define OBJLIGHT_H
@@ -24,7 +24,7 @@
 #define OBJLIGHT_VERSION 1
 #define OBJLIGHT_HEADER_BYTES 144
 #define OBJLIGHT_LAYER_BYTES 12
-#define OBJLIGHT_RAY 10.0f             /* lightmap_sample_raycast_down (0, 0, -10), object_lights.c:486 */
+#define OBJLIGHT_RAY 10.0f             /* lightmap_sample_raycast_down (0, 0, -10), object_lights.c:488 */
 #define OBJLIGHT_CORNER 0.70710678f    /* lights_prepare_for_object_static :2616-2626 */
 #define OBJLIGHT_MAX_DELTA 0.03f       /* OBJECT_LIGHTING_MAXIMUM_COLOR_DELTA, render_objects.c:152 */
 #define OBJLIGHT_SHADOW_DELTA 0.012f   /* OBJECT_LIGHTING_MAXIMUM_SHADOW_VECTOR_DELTA, render_objects.c:153 */
@@ -43,7 +43,7 @@ typedef struct {
     float shadow_dir[3], shadow_color[3];
 } objlight_lighting_t;
 
-/* The model vertex colour OpenCE's vertex program forms from the lighting (rasterizer_set_model_lighting, rasterizer_xbox.c:2896): ambient plus each
+/* The model vertex colour OpenCE's vertex program forms from the lighting (rasterizer_set_model_lighting, rasterizer_xbox.c:2911): ambient plus each
  * distant light's colour by max(0, n . -direction). The directions are the way the light travels (light 0 = -radiosity normal, which points up off a
  * lit floor in every a10 and a30 grid; light 1 = the floor's normal, the bounce from below), hence the minus.  The vertex program itself is NV2A
  * microcode, not readable source: the formula is the standard Xbox fixed light model the constants feed (HYPOTHESIS, docs/archive/campaign/CAMPAIGN_PRESENTATION.md).
@@ -67,7 +67,7 @@ typedef struct {
     int primed;
 } objlight_state_t;
 
-/* default_object_lighting (object_lights.c:469-482) */
+/* default_object_lighting (object_lights.c:471-484) */
 void objlight_default_object(objlight_lighting_t *out);
 
 /* Validate and map a DCOL file already in memory (the grid points into `data`, which must outlive it).  0 on success; any damage (magic, version,
@@ -91,7 +91,7 @@ void objlight_object(const objlight_grid_t *g, const float center[3], float radi
  * alpha * rgb: rasterizer_xbox_models.c:1748-1800).  Default lighting tint when there is no grid. */
 void objlight_reflection_tint(const objlight_grid_t *g, const float center[3], float radius, float out[4]);
 
-/* render_objects.c:983-1020 interpolate_real_rgb_color / interpolate_real_argb_color / interpolate_normal: the stored lighting moves toward `desired` by
+/* render_objects.c:1011-1048 interpolate_real_rgb_color / interpolate_real_argb_color / interpolate_normal: the stored lighting moves toward `desired` by
  * at most OBJLIGHT_MAX_DELTA * steps per component (steps = refreshes since the last call, >= 1), directions renormalized.  The first call (not
  * primed) takes `desired` whole (render_objects.c "rebuild"). */
 void objlight_state_update(objlight_state_t *s, const objlight_lighting_t *desired, unsigned steps);

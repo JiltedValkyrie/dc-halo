@@ -846,7 +846,7 @@ void dialogue_poll(void) {
             if (kind == CH_LOOP && music_loop[k] && mstopping_was) { music_stop_slot_now(k); }
             else if (kind == CH_LOOP && music_loop[k]) {
                 uint32_t next = current_loop_sound(k);
-                /* sound_manager.c:3037: a "not a loop" looping sound ends when its loop sound has played (its start sound first, if it has
+                /* sound_manager.c:3056: a "not a loop" looping sound ends when its loop sound has played (its start sound first, if it has
                  * one); every other one restarts the loop. Without this the cryo exit foley, the combat stinger and the cutscene music
                  * repeated until the next zone change. */
                 if ((music_loop[k]->reserved & LOOP_ONCE) && ended && ended->tag == next) {

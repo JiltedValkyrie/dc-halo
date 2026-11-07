@@ -48,9 +48,9 @@ Corners are exactly the tags' `absolute_placement.corner`.
 
 ## Script flags: what the a10 opening hides and when it shows each piece
 
-OpenCE has flags the level scripts set: `show_hud` (`hud.c:260`, default true), the crosshair flag (`hud_weapon.c:477`, default on), and
-per unit panel a show and a blink flag (`hud_unit.c:319-385`). A hidden panel is not drawn at all, background included
-(`hud_unit.c:918, 1038, 1129`); a blinking one draws with the flash colour. a10's own scripts (`campaign/scripts.json`):
+OpenCE has flags the level scripts set: `show_hud` (`hud.c:262`, default true), the crosshair flag (`hud_weapon.c:480`, default on), and
+per unit panel a show and a blink flag (`hud_unit.c:320-386`). A hidden panel is not drawn at all, background included
+(`hud_unit.c:932, 1038, 1129`); a blinking one draws with the flash colour. a10's own scripts (`campaign/scripts.json`):
 
 | Script | HUD calls |
 | --- | --- |
@@ -75,7 +75,7 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
    bound to a button or key (CLASSIC (STICK MOVES) face buttons) gets a full-scale input that ramps 0.3 -> 1.0 over half a second held
    (`aim_pitch_input`), so a tap is a fine adjustment and a hold is full speed; the ramp constants are mine, not OpenCE's. OpenCE
    autocenter (walking forward with no pitch input and no magnetism) eases the view level, which takes load off the D-pad.
-2. **Meters.** OpenCE's meter combiner (`hud_draw.c:1863 hud_draw_meter`, register words at `rasterizer_xbox_dynavobgeom.c:422-481`,
+2. **Meters.** OpenCE's meter combiner (`hud_draw.c:1876 hud_draw_meter`, register words at `rasterizer_xbox_dynavobgeom.c:422-481`,
    decoded with the NV2A combiner layout) works per texel of the `a8y8` meter bitmap, with I = byte 0 (intensity) and C = byte 1
    (coverage):
    - **Lit test, stage 3 mux on `I + 0.5 - max_alpha`.** A texel is lit when I < max_alpha, else it is background. The intensity byte
@@ -124,7 +124,7 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
    count lights exactly that many rounds in one colour.
 
    **Rounding.** The shield, maximum shield and flashlight meter values round to nearest like OpenCE's `fast_ftol`
-   (`hud_unit.c:1012`, `:1315`). Health truncates like `fast_ftol_C` (`hud_unit.c:1102`; its body is a stub in the OpenCE listing,
+   (`hud_unit.c:1026`, `:1315`). Health truncates like `fast_ftol_C` (`hud_unit.c:1116`; its body is a stub in the OpenCE listing,
    so the truncation is assumed).
 
    The sprite size of a meter comes from `level_hud_size` (no texture upload): a meter never depends on its bitmap's VRAM copy.
@@ -133,22 +133,22 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
    (backgrounds 0xdc, scope label 0x3c) are used as is. Unverified (the Xbox combiner was not decoded); one `hud_color_alpha` to change.
 4. **Blending.** `alpha_multiply_add` is drawn as PVR source-alpha/one (`add` header of `level.c`), modulated with the vertex colour.
 5. **Autoaim body.** Actors are capsules (gameplay.h), not biped pelvis/head nodes: the pill is 30%..85% of the actor height; its
-   width is the biped tag's `autoaim_width` (`bipeds.c:1070`; elite/grunt .07, marine .06 read from a10, others fall back to the hit
+   width is the biped tag's `autoaim_width` (`bipeds.c:1055`; elite/grunt .07, marine .06 read from a10, others fall back to the hit
    radius), not the hit radius (an earlier version used the radius, ~2.5x too wide). The line of sight tests the world only
-   (`world_trace`), not other units. Magnetism follows OpenCE's `local_player_aim_assist` (`aim_assist.c:674`): the target's own
+   (`world_trace`), not other units. Magnetism follows OpenCE's `local_player_aim_assist` (`aim_assist.c:694`): the target's own
    velocity minus the player's, per tick (`dt * 30`), taken from the actor position, not from the autoaim point (that point rides the
    aim ray, so tracking it fed the view's own turn back: 1.33x input, running away below ~21 fps; `tests/aim_test.c`
    `test_magnetism_no_feedback`). The magnetism velocity is per tick, so it is frame-rate independent (`test_magnetism_rate_independent`);
    a frame in which the eye or the actor moved more than 0.25 wu per tick (teleport, stall; `level.c` clamps dt to 0.1 so dt cannot
    show it) counts as first sight. That reset is a Dreamcast adaptation: OpenCE reads the physics-step velocity and has no frame diff.
-   Target filters (`aim_assist.c:359-363`, `:421-431`): ignored-by-autoaiming actors are skipped and the matg inconsequential scale
+   Target filters (`aim_assist.c:362-366`, `:421-431`): ignored-by-autoaiming actors are skipped and the matg inconsequential scale
    multiplies the magnetism of flagged actors (`aim_find_c`, `gameplay_actor_t.aim_flags`, bits 21 and 19 of the biped tag's unit flags
    at 0x17c; the control block is passed in at both `level.c` call sites). Verified against the a10 tags with `tools/assets/halotags.py` (Biped "unit flags"): elite 0x440000, grunt 0x40000,
    marine_armored 0x1840000, cyborg 0x448008, crewman and pilot 0x40000; none sets either bit, so in a10 the flags are 0 for every
    actor and these filters change nothing there. Only the cinematic wounded marines (0x100200, "special") differ and they are not
    hostile. Hunters stay targets: OpenCE's biped mask includes them. Not applied: camouflage and invisible, since the port has no
    active-camouflage state and no a10 hostile unit uses it.
-   Mouse aiming (`player_control.c:1283-1293`) zeroes `magnetism_level`: the look bend is skipped and the autocenter's magnetism
+   Mouse aiming (`player_control.c:1299-1309`) zeroes `magnetism_level`: the look bend is skipped and the autocenter's magnetism
    gate stays open. OpenCE's `halo_linux_mouse_aiming` (`xinput_sdl.c:238-257`) is sticky, true once the mouse moved after the look stick
    last was deflected past 0.25 and until it is again; `level.c aim_mouse_last` does the same (D-pad and keys are not the stick). OpenCE's
    `input.mouse_aim_assist` option (default off) has no counterpart.
@@ -188,7 +188,7 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
     damage arrows. NONE is OpenCE's own placement. The crosshair at the centre is not moved.
 11. **Player death (M4).** While the player is dead (`gameplay.player.dead`) the HUD panels, nav points and damage arrows are not
     drawn and the first person weapon is hidden; the HUD messages go on and the shield and health warning loops stop (`hud_game.c` draws the messages either way: OpenCE
-    `interface/hud.c:1433-1457` draws the panels only while the player has a unit, `first_person_weapons.c:654` shows the viewmodel only in first
+    `interface/hud.c:1502-1526` draws the panels only while the player has a unit, `first_person_weapons.c:672` shows the viewmodel only in first
     person). The port's "YOU DIED - RETRYING" text and the red rectangle of the lethal hit are removed: OpenCE has neither (a non-lethal hit's
     flash stays). The dead camera, body and 92-tick revert are in docs/archive/feature/WEAPON_AUDIT.md "M4 (2026-10-16)".
 12. **Player pools and shield recharge (2026-10-17).** The shield and health meters still show the percent of the player's SCALED maxima
@@ -222,7 +222,7 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
 ## Not implemented, or unverified
 
 * **HUD warning sounds** are done for shield hit/charge/low/depleted and the low-health heartbeat (`play_hud_sounds`, `hud_game.c`;
-  OpenCE `hud_unit.c:399`, `hud_sounds.c:55`; the five `snd!` tags are in the `common` sfx group). The tag numbers below are a10's
+  OpenCE `hud_unit.c:418`, `hud_sounds.c:55`; the five `snd!` tags are in the `common` sfx group). The tag numbers below are a10's
   (the built-in default in `hud_sound.c`); every map's own five come from `map.bin` (`hud_sounds`, set by `hud_sound_set_tags` in
   `level.c`), as do the HUD messages tag (docs/archive/campaign/MAPS.md). The flag word and the per-flag player
   are portable and host tested (`hud_sound.c`, `tests/hud_test.c`). Confirmed against OpenCE and a10's `ui\hud\cyborg` unhi sounds
@@ -240,8 +240,8 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   traced. Not done: the checkpoint sound (null in a10's `hudg`), pickup sounds (2101, 2111; belong to the pickup path), health empty
   and minor/major damage flags (a10's block has no entries for them).
 * **Weapon-mounted ammo display** (the rifle's `numbers` and `compass` parts): `convert_models.py` exports the chicago numeric flag and
-  counter limit, `level.c numeric_entry` picks the digit bitmap as `rasterizer_xbox_transparent_geometry.c:2453` does
-  (`numeric_counter`, `aim.c`), from rounds loaded / maximum. The compass is `objects.c:2365-2377` (`_object_function_compass`):
+  counter limit, `level.c numeric_entry` picks the digit bitmap as `rasterizer_xbox_transparent_geometry.c:2459` does
+  (`numeric_counter`, `aim.c`), from rounds loaded / maximum. The compass is `objects.c:2509-2521` (`_object_function_compass`):
   `0.5 + signed_angular_difference(scenario local_north, atan2(forward.i, forward.j)) / 2pi` pinned to 0..1 (`real_math.h:936,965`),
   the previous value kept while `|forward.k| >= 0.995`. `local_north` is read from the scenario blob in `tags.pak` (byte 76,
   `scenario_definitions.h:253`) once; a10's is 0.0. Departures: (1) OpenCE reads each object's own animation values, but the port
@@ -252,14 +252,14 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   bitmaps are not in data index order falls back to its static bitmap), `trim_scene_textures` keeps them resident so showing a new
   digit never uploads mid-frame after a trim, and a failed digit upload draws the static bitmap. The pistol's display is not
   verified in game.
-* **Flashlight:** see docs/archive/campaign/CAMPAIGN_RUNTIME.md, "Flashlight". Its HUD meter shows (full) once the light power reaches 1 (`hud_unit.c:879`), not when the switch trips.
+* **Flashlight:** see docs/archive/campaign/CAMPAIGN_RUNTIME.md, "Flashlight". Its HUD meter shows (full) once the light power reaches 1 (`hud_unit.c:893`), not when the switch trips.
 * Waypoints: the cutscene-flag kind (a10 `mission_tunnel`: flag `tunnel_flag_1`, arrow 1, z offset 0) and, since a30 work item C, the object
-  kind (`activate/deactivate_team_nav_point_object`, hs.c:14684 -> `hud_nav_points.c` :506, :565; a30: the `jeep` of `objective_cave` at arrow 1
+  kind (`activate/deactivate_team_nav_point_object`, hs.c:14815 -> `hud_nav_points.c` :506, :565; a30: the `jeep` of `objective_cave` at arrow 1
   z 0.5, `foehammer_cliff/rubble/river` of the extractions at arrow 1 z 1.0). Identity is (type, reference) as in OpenCE (:286, :383): the
   event word is `CAMP_NAV_OBJECT | object name`, so object 12 and flag 12 are two points. The point sits at the object's bounding sphere
   centre plus the z offset (:934-945, :961): `level.c nav_object_position` reads a scenario vehicle from the vehicle table
   (`vehicle_bounding_centre`, the volume tests' point), else a row of `campaign/objects.bin` (placement origin; departure: no bounding
-  sphere for scenery, a30 has none) while `campaign_object_alive` says it exists. A team other than the player's (1, `players.c:1258`)
+  sphere for scenery, a30 has none) while `campaign_object_alive` says it exists. A team other than the player's (1, `players.c:1264`)
   reaches no player, so `convert_campaign.py` emits nothing for it (:331). The line of sight, the arrow scale, the clamp and the
   distance digits are the flag path unchanged (a hit on the referenced object does not occlude, :661-663; `coll_trace` sees the level
   and scenery, not vehicles, so one trace answers it). Departure: OpenCE deletes an object's nav point when the object is gone or dead
@@ -310,7 +310,7 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
 * OpenCE: `interface/interface.c` `interface_draw_screen` :567 takes the readied weapon's wphi `screen effect` [0]; zoomed (or the mask flag clear) the
   mask bitmap becomes the effect's convolution mask; `rasterizer/xbox/rasterizer_xbox_screen_effect.c` `_rasterizer_screen_effect` :462 blurs (warp
   radius by fov: sniper 0..11, pistol 0..15, 0 at 2x) and tints through it, the sniper also desaturating and lighting green through the mask (night
-  vision, `units.c:2432`, zoomed with the sniper; the pistol's tint is (0,0,0)). Each mask is two channels: ALPHA the blur strength (a soft window
+  vision, `units.c:2441`, zoomed with the sniper; the pistol's tint is (0,0,0)). Each mask is two channels: ALPHA the blur strength (a soft window
   of zero blur in the middle), RGB the picture of the window on grey: `sniper_scope_mask2` (512x256) a black rounded rectangle, texels 63,8 .. 449,248,
   corner radius 14; `pistol_scope_mask` (256x256) a black disc, radius 119; both with a 2 px white ring just outside the black. Mapped 1 texel to
   1 pixel, centred at 640x480 (set_texture_transforms uses the texel size). Hypothesis: the combiner words (not decoded), the exact dim and green levels.
@@ -347,7 +347,7 @@ Her order (2026-10-25): shots must land where the screen-centre cursor is, on fo
 | --- | --- |
 | `items/weapons.c` `trigger_create_projectiles` :2405-2481 | The shot starts at the weapon's `primary trigger` marker with its forward. A gunner seat's vehicle weapon keeps the marker's forward, the posed barrel (`use_aiming_vector` FALSE, :2440-2443); otherwise the unit's aiming vector. A player's shot then goes through `player_aim_projectile` (:2476). |
 | `units/units.c` `unit_adjust_projectile_ray` :4974-5012, `unit_get_camera_position` :7377 | A unit with `fires from camera` (the cyborg: unit flags 0x448008, bit 3, read from the b40 bipd) moves the origin onto the line through its camera position along the aim: the eye on foot, the seat's camera marker seated. |
-| `game/aim_assist.c` `player_aim_projectile` :542-638 | The camera is `director_camera_deterministic`; the trace starts on its ray at the camera-to-aiming-unit distance (:600-606; `units.c:4026` `unit_get_aiming_unit_index`: the vehicle for a gunner seat), runs 128 wu (:607) with the projectile flags (structure, media, objects) ignoring the player's unit; nothing struck: the far end (`physics/collisions.c` :692-697). The shot turns from its origin toward that point (:611-615), toward the autoaim target by its autoaim level (`fast_normals_interpolate`), pinned inside the deviation cone around the weapon's own direction (`pin_normal_to_cone3d`). The cone is max(deviation, autoaim angle) / zoom (`unit_get_aim_assist_parameters` :170-203); a weapon with no aim assist at this zoom is not bent (:563). |
+| `game/aim_assist.c` `player_aim_projectile` :542-638 | The camera is `director_camera_deterministic`; the trace starts on its ray at the camera-to-aiming-unit distance (:600-606; `units.c:4064` `unit_get_aiming_unit_index`: the vehicle for a gunner seat), runs 128 wu (:607) with the projectile flags (structure, media, objects) ignoring the player's unit; nothing struck: the far end (`physics/collisions.c` :692-697). The shot turns from its origin toward that point (:611-615), toward the autoaim target by its autoaim level (`fast_normals_interpolate`), pinned inside the deviation cone around the weapon's own direction (`pin_normal_to_cone3d`). The cone is max(deviation, autoaim angle) / zoom (`unit_get_aim_assist_parameters` :170-203); a weapon with no aim assist at this zoom is not bent (:563). |
 | `camera/director.c` :1071, `camera/following_camera.c` `following_camera_deterministic` :152-189, `camera/observer.c` `observer_postcheck` :1183-1200 | On foot the camera is the eye along the aim; in a third person seat the seat's camera marker plus the camera track offset at the aim's pitch. The drawn camera sits on that same ray (focus - forward x distance; the wall pull moves it along the ray). |
 | `interface/hud_weapon.c` `crosshairs_draw` :1018, `interface/hud_draw.c` `hud_calculate_bitmap_bounds` | The reticle is centre anchored at its tag offset, the sprite centred on the point. Every aim crosshair in the b40 wphi tags has offset (0, 0) (the Warthog gun's too). |
 | `items/projectiles.c` :541 | A projectile ignores the ultimate parent of its owner: a gunner's or passenger's shot never strikes his own vehicle. |
@@ -358,7 +358,7 @@ b40 aim assist cones (weap 0x3e4-0x3f4): assault rifle 6 deg, pistol 3, plasma r
 **What caused the mismatch (trace log).**
 1. Warthog (and every player gunner): `vehweapon.c direction` fired along the posed barrel and stopped there; `player_aim_projectile` was not ported
    (docs/archive/feature/VEHICLES.md "Where the shots go" said so). The barrel aims along the camera's direction (`level.c vehicle_seated_input`: the desired aim is
-   `fwd_axis`, `units.c:5590`) but hangs below and ahead of the chase camera, so its line runs parallel to the reticle's ray and lands below it by that
+   `fwd_axis`, `units.c:5626`) but hangs below and ahead of the chase camera, so its line runs parallel to the reticle's ray and lands below it by that
    offset at every range. CONFIRMED in code; the size, 1.04 wu in the host test's camera, is the test's geometry (the b40 track: 2.75 wu back, 0.68 up
    from the camera marker; where that marker sits is a HYPOTHESIS in the test).
 2. Warthog passenger with his own weapon: the shot left the seat pose's hand along the clipped aim, bent only when an autoaim target was found: parallel to
@@ -374,7 +374,7 @@ b40 aim assist cones (weap 0x3e4-0x3f4): assault rifle 6 deg, pistol 3, plasma r
    not booted.
 
 **Port.**
-* `aim_line.h` (portable, SH4ZAM): `aim_line_segment` (:600-607), `aim_line_origin_on_camera` (units.c:4992-5002), `aim_line_converge` (:611-625; `aim.c
+* `aim_line.h` (portable, SH4ZAM): `aim_line_segment` (:600-607), `aim_line_origin_on_camera` (units.c:5030-5040), `aim_line_converge` (:611-625; `aim.c
   aim_projectile` now calls it, one implementation). `gameplay.c gameplay_player_aim_point`: what one of the player's shots would strike on that segment
   (`find_hit`: world and doors, water, living bodies, hulls; the player, his vehicle and the units seated in it skipped). `aim_tags.c` also loads the vehicle
   guns' weap tags.
@@ -388,26 +388,26 @@ b40 aim assist cones (weap 0x3e4-0x3f4): assault rifle 6 deg, pistol 3, plasma r
   tracer still leaves the hand (`fire_player_shot`'s third argument).
 * FIREFIGHT third person: `ff_tp_aim` traces `player_view_ray` from abreast of the body through `gameplay_player_aim_point`; the bend rule is TP2's
   (`fftp_converge`, 25 deg). The red reticle's target search uses the same ray.
-* The trace's start (aim_assist.c:600-606: the camera-to-unit distance, to `unit->object.position`): `level.c player_unit_origin`. On foot the biped's origin,
+* The trace's start (aim_assist.c:608-614: the camera-to-unit distance, to `unit->object.position`): `level.c player_unit_origin`. On foot the biped's origin,
   the sole (bipeds.c `biped_get_sight_position` :1013-1064: eye = origin + the standing / crouching camera height; the port's eye is the sole + 0.62 wu standing,
   0.35 crouched, `COLL_EYE_STAND` / `COLL_EYE_CROUCH`); seated the seat marker (the eye minus `VEHICLE_SEAT_EYE` 0.30 wu along the vehicle's up); a gunner
   the vehicle's `com` (physics.c `physics_instance_new` :562-571: object.position is the centre of mass). v1 measured from the eye: the start sat 0.62 /
   0.35 / 0.30 wu nearer the camera along the ray (the gunner was already right). Seated, `cam` is last frame's seat eye (vehicle_player_frame runs after the
   shot), so the start lags the vehicle's travel of one frame along the ray; the trace's point does not move with it.
 * `gameplay.c find_hit(.., skip_vehicle, ..)` / `level.c vc_seat_of(-1)`: a player-owned (or an actor's) hitscan or projectile skips the shooter's vehicle
-  (projectiles.c:541: `ignore_object_index = object_get_ultimate_parent(owner)`) and the units seated in it (physics/collisions.c `object_test_vector`
+  (projectiles.c:544: `ignore_object_index = object_get_ultimate_parent(owner)`) and the units seated in it (physics/collisions.c `object_test_vector`
   :1686-1768 tests an object's children inside the test of the object itself, so the ignored parent takes its riders with it). A projectile keeps the vehicle
-  from its creation (projectiles.c:540-541 sets it once): `gameplay_fire_projectile_from` stores it in `gameplay_projectile_t.skip_vehicle` (the old pad
+  from its creation (projectiles.c:543-544 sets it once): `gameplay_fire_projectile_from` stores it in `gameplay_projectile_t.skip_vehicle` (the old pad
   byte, no layout change); one made by `gameplay_fire_projectile` (no world: the grenade, an AI's bolt) takes it at its first step, the next tick, before it has moved. v1 read the
   seat live at every step, and its body test could strike the shooter's own riders (a Warthog gunner's round aimed low ahead crosses the driver's seat; not seen on a boot).
 
 **Departures.**
-* The camera trace skips the player's own vehicle and its riders (OpenCE's ignores only his biped, aim_assist.c:609): the port's hulls are solid spheres a
-  ray starting inside strikes at 0 wu, OpenCE's are collision model surfaces; the shot itself skips that vehicle and its riders in both (projectiles.c:541),
+* The camera trace skips the player's own vehicle and its riders (OpenCE's ignores only his biped, aim_assist.c:617): the port's hulls are solid spheres a
+  ray starting inside strikes at 0 wu, OpenCE's are collision model surfaces; the shot itself skips that vehicle and its riders in both (projectiles.c:544),
   so a point on them could never be hit, and the converge would bend the round onto a friend it then passes.
 * FIREFIGHT third person (no OpenCE counterpart): its own camera, and its 25 deg bend instead of the weapon's cone (a rocket's 0 deg cone would leave
   every rocket 0.45 wu beside the reticle, the shoulder offset).
-* The first person origin stays the eye: `first_person_weapon_offset` (weapons.c:2460-2474) is not exported. The point and the direction are the same,
+* The first person origin stays the eye: `first_person_weapon_offset` (weapons.c:2517-2531) is not exported. The point and the direction are the same,
   only a projectile's first frame starts at the eye.
 
 **What stays as OpenCE (expected, not bugs).** A point closer than the cone allows is not reached: the assault rifle's 6 deg from a Warthog passenger, the

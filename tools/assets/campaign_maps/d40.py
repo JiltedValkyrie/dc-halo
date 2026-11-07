@@ -6,9 +6,9 @@ Unsupported operations are skipped and logged (spec D1). VEHICLES is True for th
 NAME = "d40"
 PLAYABLE = True
 STRICT = False
-NOTE_UNRESOLVED = True  # the one squad with a NONE actor palette entry (enc2_2_cov/squad2: squad type -1, 2 of its 3 starting locations -1): runtime_audit.json says why OpenCE places nothing for those (encounters.c:3234)
+NOTE_UNRESOLVED = True  # the one squad with a NONE actor palette entry (enc2_2_cov/squad2: squad type -1, 2 of its 3 starting locations -1): runtime_audit.json says why OpenCE places nothing for those (encounters.c:3247)
 PRUNE_UNUSED_GLOBALS = True
-PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2570-2650 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
+PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2575-2655 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
 # The escape: the scenario places 8 Warthogs (trench_jeep1..4, asspain_1..3 and one unnamed); OpenCE's finale is a drive through the trench. The runtime simulates the Warthog
 # (docs/VEHICLES.md P-B, the same tag as a30 / b30), so it is placed and drivable. The Banshees, banshee_cinematic, pelican_crashing, c_dropship and gun turrets are not
 # simulated here: their script ops are skipped and logged (as b40 / c40 / d20).
@@ -36,7 +36,7 @@ OPENCE_ZERO_COUNT = True
 INLINE_DORMANT = ()
 MOVIES = ()
 # SILENT_CONVERSATIONS is gone (2026-10-30): d40 streams its dialogue, the scenes' audio with lip sync, music and unit vocals (build_map.py DIALOGUE_MAPS).
-# The ending: endgame_cinematics calls (cinematic_finale) -> (x70_finale), then (game_won), and past the last level main.c:1923 main_roll_credits (src/credits.h).
+# The ending: endgame_cinematics calls (cinematic_finale) -> (x70_finale), then (game_won), and past the last level main.c:1934 main_roll_credits (src/credits.h).
 # x70_finale (hsc) plays hangar_1..3 in d40h (BSP 7), then by game_difficulty_get_real: easy .. heroic launch_1 / launch_2 in d40_terrain (8), legendary happy_easter
 # there instead (the Legendary ending, before the credits as in OpenCE), then int_1..4 / space_1..3 in d40_space (9: no surfaces, its sky only, convert_bsp.py
 # convert_set) and "cue credits". It is baked as two scenes (build_cinematics.py), one per branch; the compiler replaces the call by the scene of the player's
@@ -46,7 +46,7 @@ MOVIES = ()
 # -> x70_bridge (switch_bsp 1, 4, 1), endgame_cinematics' cinematic_time_up -> cutscene_lose (switch_bsp 8; no skip window: locked).
 D40_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "object_create", "object_create_anew", "object_destroy", "set", "game_won", "game_lost")
 SKIPPABLE_BODIES = ("cinematic_intro", "cinematic_bridge")
-# "suppress_bsp_objects": x70_finale starts with `(cinematic_suppress_bsp_object_creation true)` (OpenCE hs.c:10239): the BSPs it loads place none of their scenario objects
+# "suppress_bsp_objects": x70_finale starts with `(cinematic_suppress_bsp_object_creation true)` (OpenCE hs.c:10245): the BSPs it loads place none of their scenario objects
 CINEMATIC_SCENES = (("x70", "x70_finale", {"difficulty": (0, 1, 2), "suppress_bsp_objects": True}), ("x70_legendary", "x70_finale", {"difficulty": (3,), "suppress_bsp_objects": True}),
                     ("insertion", "cutscene_insertion", {"skippable": True, "vm": D40_SCENE_VM, "movie_at": "cinematic_start"}),
                     ("bridge", "x70_bridge", {"skippable": True, "vm": D40_SCENE_VM, "movie_at": "cinematic_start"}),
@@ -59,7 +59,7 @@ CINEMATIC_WAKE_VM_SKIP = ("insertion_music", "bridge_music_1")   # the VM woke t
 SKIPPED_STATICS = {}
 strict_starts = False
 # The escape's time limit is OpenCE's: the HUD timer (hud_set_timer_time, show / pause_hud_timer, hud_get_timer_ticks; interface/hud_messaging.c :696-910) runs, and when it is out
-# endgame_cinematics plays the lost ending (cinematic_time_up -> cutscene_lose) whose game_lost reverts to the last checkpoint 92 game ticks later (main.c:2169), as a death does.
+# endgame_cinematics plays the lost ending (cinematic_time_up -> cutscene_lose) whose game_lost reverts to the last checkpoint 92 game ticks later (main.c:2213), as a death does.
 GAME_LOST = True
 # enc5_1's manifold detectors are `invisible damage detector` bipeds (collision model: 125 body vitality, no shield): weapons and blasts damage them, unit_get_health reads them and
 # object_can_take_damage / object_cannot_take_damage switch them (the oven pistons). The port keeps them as damage targets, spheres of the biped's bounding sphere in the combat

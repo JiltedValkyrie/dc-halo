@@ -20,7 +20,7 @@ def wait_rows(compiler):
 
 
 class SleepPeriodTests(unittest.TestCase):
-    """hs_runtime.c:2492-2568 hs_evaluate_sleep_until: (sleep_until condition [period [timeout]]), period 30 ticks by default, MAX(1, period)."""
+    """hs_runtime.c:2497-2573 hs_evaluate_sleep_until: (sleep_until condition [period [timeout]]), period 30 ticks by default, MAX(1, period)."""
 
     def test_default_period_is_30_ticks(self):
         self.assertEqual(wait_rows(compiled(["sleep_until", ["game_all_quiet"]])), [(30, -1.0)])

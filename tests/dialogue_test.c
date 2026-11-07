@@ -93,7 +93,7 @@ int main(int argc, char **argv) {
     assert(channels[3].entry->tag == 14 && !music_alternate[3]);
     clock_ms += 200; dialogue_poll();
     assert(!channels[3].active);
-    /* a "not a loop" lsnd plays its start sound, then its loop sound ONCE, and the track ends (sound_manager.c:3037) */
+    /* a "not a loop" lsnd plays its start sound, then its loop sound ONCE, and the track ends (sound_manager.c:3056) */
     assert(dialogue_music_take_finished() == 0xFFFFFFFFu);
     int before = starts[3];
     assert(dialogue_music_start(22, 255) == DIALOGUE_OK && channels[3].entry->tag == 12 && starts[3] == before + 1);

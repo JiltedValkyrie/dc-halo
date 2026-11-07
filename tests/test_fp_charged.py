@@ -1,4 +1,4 @@
-"""F42: the charged / overcharged first-person states (OpenCE interface/first_person_weapons.c: _first_person_weapon_state_charged :154, the message from weapons.c:1640
+"""F42: the charged / overcharged first-person states (OpenCE interface/first_person_weapons.c: _first_person_weapon_state_charged :154, the message from weapons.c:1652
 weapon_trigger_fully_charged, the state's animation = _first_person_weapon_animation_overcharged :2287, the overcharged jitter overlay :1328-1343 and :1940-1980).
 Wiring checks of the port: fp_weapon.c holds CHARGED on its last frame, a fire may leave it, the jitter overlay is dropped when the state leaves; level.c sends the message on
 WPN_EV_CHARGED and the overcharge fraction every frame; weapon.c weapon_overcharged is 1 - charge time left / charged time."""

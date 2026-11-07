@@ -1,5 +1,5 @@
 /* HIT DIRECTION arrows for OUTPOST FIREFIGHT (Halo: DCE DEPARTURE from OpenCE's four fixed arrows). OpenCE shows where damage came from with four arrows at the middle of the screen's edges
- * (interface/hud_unit.c:614 hud_render_damage_indicators, drawn from interface/hud.c:1444; set in effects/player_effects.c:1282-1358: the attacker's position against the head in the camera's
+ * (interface/hud_unit.c:628 hud_render_damage_indicators, drawn from interface/hud.c:1513; set in effects/player_effects.c:1282-1358: the attacker's position against the head in the camera's
  * frame, top / bottom when the vertical part is over 0.5, left / right when the attacker is beside or behind, nothing for an attacker in front; each shows while its tick count is under one
  * second, a new hit restarts it). That is what the campaign HUD (hud_layout.c hud_damage_hit / hud_damage_render) does. Her first playtest of OUTPOST FIREFIGHT: she could not tell where she was
  * being shot from, in a crowd of enemies that all shoot, from the front as well. So here each source gets ONE red arrow at its true bearing round the screen edge (front, back, every angle),

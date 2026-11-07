@@ -3,16 +3,16 @@
  * File: bsp/<name>.dcw (tools/assets/export_water.py); the clusters' designators are in the .dcb (bsp_cluster.fog).
  *
  * CONFIRMED (OpenCE source, <OpenCE checkout>/source):
- *   scenario/scenario.c:587-644  scenario_get_fog_region_index: the cluster's fog_reference NONE -> no region; bit 15 a fog plane (a plane the BSP
+ *   scenario/scenario.c:590-647  scenario_get_fog_region_index: the cluster's fog_reference NONE -> no region; bit 15 a fog plane (a plane the BSP
  *                                does not have: none): the plane's region when plane_distance(P) + (the fog's `distance to water plane` when its
  *                                flag bit 0 is set, else 0) < 0; else the reference is a region alone; a region the BSP does not have: none
- *   scenario/scenario.c:646-693  scenario_location_underwater: that region -> its fog palette entry -> fog tag flags bit 0 (`is water`)
+ *   scenario/scenario.c:649-696  scenario_location_underwater: that region -> its fog palette entry -> fog tag flags bit 0 (`is water`)
  *   math/real_math.h:1555-1560   plane3d_distance_to_point = n . P - d
  *   effects/effects.c:2595-2631  effect_allowed_by_environment: anywhere always, air = !underwater, water = underwater, vacuum never
  *   effects/material_effects.c:179-184  a foot's material is 28 (_material_effect_underwater_material_type) when the hit point is underwater
  *   (a vehicle's tyre material is the floor surface's, units/vehicles.c:1865: no override there)
- *   physics/collisions.c:582-640 collision_test_vector's media test (projectiles, point physics): the segment against the cluster's fog plane
- *                                (collisions.c:327-385 collision_cluster_fog_plane: the cluster's fog_reference has bit 15, the plane has a
+ *   physics/collisions.c:583-641 collision_test_vector's media test (projectiles, point physics): the segment against the cluster's fog plane
+ *                                (collisions.c:328-386 collision_cluster_fog_plane: the cluster's fog_reference has bit 15, the plane has a
  *                                runtime_material_type, its region -> palette -> fog), the plane shifted by the fog's plane_distance
  *                                (:600-601 plane.d -= fog->plane_distance); crossed when (distance > 0) != (n . vector > 0) and
  *                                |distance| < |n . vector| and |n . vector| >= _real_epsilon; t = -distance / (n . vector); the normal faces

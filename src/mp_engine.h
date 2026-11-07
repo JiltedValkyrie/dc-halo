@@ -2,19 +2,19 @@
  * Plan: docs/archive/multiplayer/MP_PORT_PLAN.md (slice S1). Tracker F15.
  *
  * OpenCE is the reference, 1:1 (paths relative to OPENCE_SOURCE):
- *   variants          game/game_engine.c:6046 build_game_variant_slayer, :6079 build_game_variant_team_slayer, :4148 game_variant_options_default
- *   team join         game/game_engine.c:7413 game_engine_player_added (team: next_team_index alternates 0/1; free for all: team = player slot)
+ *   variants          game/game_engine.c:6214 build_game_variant_slayer, :6079 build_game_variant_team_slayer, :4148 game_variant_options_default
+ *   team join         game/game_engine.c:7609 game_engine_player_added (team: next_team_index alternates 0/1; free for all: team = player slot)
  *   kill credit       game/game_statistics.c:100-230 (friendly = no killer or not an enemy team; multi-kill window 120 ticks; suicide counted)
  *   score + speed     game/game_engine_slayer.c slayer_engine_player_killed_player, update_speed_for_score, slayer_engine_adjust_score
  *   win               game/game_engine_slayer.c slayer_player_update (team score >= score_to_win)
- *   respawn timer     game/game_engine.c:4978 game_engine_player_killed (penalty + respawn_time, + suicide_penalty unless an enemy kill, at least 90 ticks)
- *   kill messages     game/game_engine.c:4978 (killed by player / self / friendly / unknown; killer: double, triple, multi, five in a row, every tenth)
- *   spawn gate        game/game_engine.c:9298 game_engine_should_spawn_player (countdown sounds 90 / 60 / 30 / 1, spawn tick game_time % 32 == player % 32)
- *   spawn rating      game/players.c:1273 find_best_starting_location_index (rating x sqrt(random)), game/game_engine.c:7474
+ *   respawn timer     game/game_engine.c:5089 game_engine_player_killed (penalty + respawn_time, + suicide_penalty unless an enemy kill, at least 90 ticks)
+ *   kill messages     game/game_engine.c:5089 (killed by player / self / friendly / unknown; killer: double, triple, multi, five in a row, every tenth)
+ *   spawn gate        game/game_engine.c:9514 game_engine_should_spawn_player (countdown sounds 90 / 60 / 30 / 1, spawn tick game_time % 32 == player % 32)
+ *   spawn rating      game/players.c:1279 find_best_starting_location_index (rating x sqrt(random)), game/game_engine.c:7670
  *                     game_engine_get_distance_rating_for_spawn, :3472 game_engine_get_friendly_bonus, :3569 match_game_type
- *   item respawn      game/game_engine.c:8832 game_engine_update_item_spawn (period: the row's spawn time, else the item collection's, else 30 s)
- *   grenades          game/game_engine.c:3037 game_engine_remap_equipment (5+ players keep a grenade pickup 55 %, 9+ 30 %), :9073 postspawn (5+: 2 max)
- *   friendly fire     game/game_engine.c:4151-4153 game_variant_options_default (friendly_fire ON; friendly_fire_penalty 0: the csmemset), :7654-7691
+ *   item respawn      game/game_engine.c:9045 game_engine_update_item_spawn (period: the row's spawn time, else the item collection's, else 30 s)
+ *   grenades          game/game_engine.c:3094 game_engine_remap_equipment (5+ players keep a grenade pickup 55 %, 9+ 30 %), :9073 postspawn (5+: 2 max)
+ *   friendly fire     game/game_engine.c:4260-4262 game_variant_options_default (friendly_fire ON; friendly_fire_penalty 0: the csmemset), :7654-7691
  *                     game_engine_friendly_damage; betrayal penalty :5088-5098 (a team kill sets the killer's penalty, friendly_fire_penalty x 30 ticks; it is
  *                     added to his respawn timer at his next death)
  * Port differences (no network, at most MP_MAX_PLAYERS in one machine): no quit players, no distributed client,
@@ -57,8 +57,8 @@ typedef struct {
     int32_t score_to_win;
     int32_t respawn_time, respawn_time_growth, suicide_penalty;   /* ticks */
     int32_t time_limit_min;           /* game_variant_options.time_limit: 0 none */
-    int32_t betrayal_penalty;         /* game_variant_options.friendly_fire_penalty x TICKS_PER_SECOND (game_engine.c:5097); 0 by default (:4147 csmemset) */
-    uint8_t friendly_fire;            /* game_variant_options.friendly_fire: a team mate's hit does damage (game_engine.c:4153 _friendly_fire_on, :7654 game_engine_friendly_damage) */
+    int32_t betrayal_penalty;         /* game_variant_options.friendly_fire_penalty x TICKS_PER_SECOND (game_engine.c:5216); 0 by default (:4147 csmemset) */
+    uint8_t friendly_fire;            /* game_variant_options.friendly_fire: a team mate's hit does damage (game_engine.c:4262 _friendly_fire_on, :7654 game_engine_friendly_damage) */
     float health;
     uint8_t mode;                     /* MP_MODE_*: whose rules run (0 = Slayer, what mp_variant_slayer's memset gives) */
     uint8_t team_bound;               /* a player spawns only at the starts of his own team (ctf_test_flag: game_engine_test_flag(0), CTF) */
@@ -103,7 +103,7 @@ typedef struct {
     mp_variant_t v;
     mp_player_t p[MP_MAX_PLAYERS];
     int32_t team_score[MP_MAX_PLAYERS];       /* slayer_globals.team_score: team index (free for all: the slot) */
-    int32_t betrayal[MP_MAX_PLAYERS];         /* game_engine_betrayal_penalty (game_engine.c:4976): ticks added to the player's next respawn timer */
+    int32_t betrayal[MP_MAX_PLAYERS];         /* game_engine_betrayal_penalty (game_engine.c:5087): ticks added to the player's next respawn timer */
     uint8_t count;                            /* players in the game, slots 0..count-1 */
     uint8_t over;                             /* game_engine_end_game called */
     int32_t tick;                             /* game_time */
@@ -126,7 +126,7 @@ static inline void mp_variant_slayer(mp_variant_t *v, int teams) {
     v->motion_sensor = 1;
     v->friendly_navpoints = 1;
     v->health = 1.0f;
-    v->friendly_fire = 1;   /* game_variant_options_default (game_engine.c:4153): ON; betrayal_penalty 0 (:4147) */
+    v->friendly_fire = 1;   /* game_variant_options_default (game_engine.c:4262): ON; betrayal_penalty 0 (:4147) */
     v->suicide_penalty = 300;
     v->respawn_time = teams ? 300 : 0;
     v->score_to_win = teams ? 50 : 15;
@@ -232,7 +232,7 @@ static inline mp_kill_msgs_t mp_player_killed(mp_game_t *g, int killer, int dead
         }
     }
     if (!player_kill) d->respawn_timer += g->v.suicide_penalty;
-    d->respawn_timer += g->betrayal[dead];   /* game_engine.c:5088-5098: his own waiting penalty, then the team killer's new one */
+    d->respawn_timer += g->betrayal[dead];   /* game_engine.c:5207-5217: his own waiting penalty, then the team killer's new one */
     g->betrayal[dead] = 0;
     if (friendly && killer != MP_NONE && !same && g->v.teams) g->betrayal[killer] = g->v.betrayal_penalty;
     if (d->respawn_timer < MP_RESPAWN_MIN_TICKS) d->respawn_timer = MP_RESPAWN_MIN_TICKS;
@@ -252,7 +252,7 @@ static inline mp_kill_msgs_t mp_player_killed(mp_game_t *g, int killer, int dead
     return m;
 }
 
-/* ---- who gets the kill (units/units.c:6349 unit_record_damage, game/game_statistics.c:100-230 game_statistics_record_kill) ---- */
+/* ---- who gets the kill (units/units.c:6385 unit_record_damage, game/game_statistics.c:100-230 game_statistics_record_kill) ---- */
 
 #define MP_ATTACKERS 4               /* units.h MAXIMUM_ATTACKERS_PER_UNIT */
 #define MP_CREDIT_RECENT_TICKS 180   /* game_statistics.c: recent_kill_time = game_time - 180 */
@@ -266,7 +266,7 @@ static inline void mp_attackers_clear(mp_attackers_t *u) {   /* a new unit: ever
 
 /* unit_record_damage (the part the kill reads): the attacker's row gets the damage and the time; a new attacker takes a free row, else replaces the oldest row
  * but the one with the most damage. attacker: a player slot. Damage with no player (a fall, the world) is not recorded here (HYPOTHESIS: OpenCE's
- * object-index match for it, units.c:6380-6390, is not traced to a caller; the kill rule below needs only the players' rows). */
+ * object-index match for it, units.c:6416-6426, is not traced to a caller; the kill rule below needs only the players' rows). */
 static inline void mp_record_damage(mp_attackers_t *u, int attacker, float amount, int32_t tick) {
     if (attacker == MP_NONE) return;
     int found = 0;
@@ -331,13 +331,13 @@ static inline void mp_record_assists(mp_game_t *g, const mp_attackers_t *u, int 
     }
 }
 
-/* ---- lives, odd man out, the last side standing (game_engine.c:5711-5757, :6903 multiple_teams_alive, :5565 game_engine_should_end_game) ---- */
+/* ---- lives, odd man out, the last side standing (game_engine.c:5879-5925, :6903 multiple_teams_alive, :5565 game_engine_should_end_game) ---- */
 
 /* no unit and as many deaths as he has lives (lives 0: unlimited) */
 static inline int mp_player_out_of_lives(const mp_game_t *g, int i) {
     return g->v.lives > 0 && !g->p[i].alive && g->p[i].deaths >= g->v.lives;
 }
-/* lives left (0 unlimited is reported as MP_NONE): lives - deaths, the HUD's count (game_engine.c:1106-1156) */
+/* lives left (0 unlimited is reported as MP_NONE): lives - deaths, the HUD's count (game_engine.c:1111-1161) */
 static inline int mp_lives_left(const mp_game_t *g, int i) {
     if (g->v.lives <= 0) return MP_NONE;
     const int left = g->v.lives - (int)g->p[i].deaths;
@@ -370,7 +370,7 @@ static inline int mp_multiple_teams_alive(const mp_game_t *g) {
     return 0;
 }
 
-/* friendly fire modes (game_engine.h:159) and what a team mate's hit does (game_engine_friendly_damage :7684-7691) */
+/* friendly fire modes (game_engine.h:168) and what a team mate's hit does (game_engine_friendly_damage :7684-7691) */
 enum { MP_FF_ON = 0, MP_FF_OFF, MP_FF_SHIELDS_ONLY, MP_FF_EXPLOSIVES_ONLY };
 enum { MP_FRIENDLY_DAMAGE_NONE = 0, MP_FRIENDLY_DAMAGE_SHIELDS, MP_FRIENDLY_DAMAGE_ALL };
 static inline void mp_variant_set_friendly_fire(mp_variant_t *v, int mode) { v->friendly_fire_mode = (uint8_t)mode; v->friendly_fire = mode != MP_FF_OFF; }
@@ -447,7 +447,7 @@ static inline int mp_place(const mp_game_t *g, int i, int team_score) {
     return place;
 }
 
-/* The score as a time (ticks_to_unicode_time_string, game/game_engine.c:3702): "m:ss". DEPARTURE (Lead 11-04, her "Tied with a time?"): OpenCE prints a BLANK for 0 minutes (" :05"), which
+/* The score as a time (ticks_to_unicode_time_string, game/game_engine.c:3803): "m:ss". DEPARTURE (Lead 11-04, her "Tied with a time?"): OpenCE prints a BLANK for 0 minutes (" :05"), which
  * reads as a bug on the Dreamcast; the port prints "0:05". 1:05, 10:00 as OpenCE. out: 8 bytes. */
 static inline void mp_time_string(int32_t ticks, char out[8]) {
     int32_t s = ticks / MP_TICKS_PER_SECOND, m = s / 60;
@@ -464,7 +464,7 @@ static inline void mp_time_string(int32_t ticks, char out[8]) {
 
 /* ---- spawn points ---- */
 
-/* match_game_type with a game engine running (game_engine.c:3569). */
+/* match_game_type with a game engine running (game_engine.c:3670). */
 static inline int mp_match_game_type(int type, unsigned count, const int16_t *types) {
     int r = 0;
     for (unsigned k = 0; k < count; k++) {
@@ -523,7 +523,7 @@ static inline int mp_mode_start_type(int mode) {
  * near_vehicle: the start has a vehicle on it (nearby_vehicle; the caller tests it, 0 when it has none). */
 static inline float mp_start_rating(const mp_game_t *g, int player, const mp_start_t *s, const float (*pos)[3], const uint8_t *alive, int near_vehicle) {
     if (!mp_match_game_type(mp_mode_start_type(g->v.mode), 4, s->types) || near_vehicle) return 0.0f;
-    if (g->v.team_bound && s->team != g->p[player].team) return 0.0f;   /* default_starting_location_rate_function: team_index != player's team (game_engine.c:3508-3541) */
+    if (g->v.team_bound && s->team != g->p[player].team) return 0.0f;   /* default_starting_location_rate_function: team_index != player's team (game_engine.c:3565-3642) */
     float r = mp_distance_rating(g, player, s->pos, pos, alive);
     if (r > 0.0f && g->v.teams) r *= mp_friendly_bonus(g, player, s->pos, pos, alive);
     return r;

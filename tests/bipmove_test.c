@@ -16,7 +16,7 @@
  *   bench <dcc> <dcm> <starts> <ticks> <min_k>     host timing, free / blocked, against the same path
  *   neighbours <dcc> <dcm> <truth.bin>   bipmove_surface_neighbour of EVERY ring edge against the neighbours of the raw edge records (int32 per ring entry, surface order)
  *   climbbench <dcc> <dcm> <walkers> <ticks>   host timing of chained climbs_anything walkers (bipmove_update_physics with the stick across every ring edge)
- *   actorflags <dcc> <dcm>               bipmove_actor_step's in_flags: ABSOLUTE_MOVEMENT passes, CROUCHED derives from crouch != 0 (bipeds.c:3966)
+ *   actorflags <dcc> <dcm>               bipmove_actor_step's in_flags: ABSOLUTE_MOVEMENT passes, CROUCHED derives from crouch != 0 (bipeds.c:3956)
  *   golden <dcc> <dcm> <cases>           answers the case lines of tests/oracle/opence_oracle_main.c (Q query, T depth, M move, F fix_pill, P physics)
  */
 #include <math.h>
@@ -247,7 +247,7 @@ static int load_syn(const char *dir, const char *name) {
     return load(a, b);
 }
 
-/* an AI tick: world aligned movement (dx, dy) per tick, facing +x, acceleration unlimited like animation driven AI (bipeds.c:3772) */
+/* an AI tick: world aligned movement (dx, dy) per tick, facing +x, acceleration unlimited like animation driven AI (bipeds.c:3762) */
 static int ai_tick(bipmove_actor_t *a, const bipmove_kind_t *k, float origin[3], float dx, float dy, bipmove_physics_t *step) {
     bipmove_input_t in;
     bipmove_input_default(&in);
@@ -436,7 +436,7 @@ static void synth_lips(const char *dir) {
 }
 
 /* A sphere on a ramp: below the kind's slope limit (minimum_normal_k = cos of the maximum slope angle) the ground branch holds it where it
- * is; above it the support rule says unsupported and gravity slides it down (bipeds.c:2909). Grunts and elites (60 degrees, k 0.5) stand on
+ * is; above it the support rule says unsupported and gravity slides it down (bipeds.c:2887). Grunts and elites (60 degrees, k 0.5) stand on
  * what a marine or the Chief (45 degrees, k 0.7071) cannot. */
 static void ramp_run(const char *dir, int degrees, float min_k, int *airborne_ticks, float *drift_x, float *final_nk, int *end_airborne) {
     char name[32];
@@ -710,7 +710,7 @@ static int mode_depth(const char *oceb, int positions) {
 /* ---- mode cap: the 16 collision limit -------------------------------------------------------------------------------------------- */
 
 /* Random long moves from vertices of the BSP (a10a: 0.45 % of them use all 16 collisions). bipmove never writes more than 16, the oracle agrees on the
- * cases that reach it, and bipmove_update_physics raises the splatter flag at 16 (bipeds.c:2657). */
+ * cases that reach it, and bipmove_update_physics raises the splatter flag at 16 (bipeds.c:2635). */
 static int mode_cap(const char *oceb, int moves) {
     if (ora_load(oceb)) { printf("FAIL: oracle load %s\n", oceb); return 1; }
     int hist[BIPMOVE_MAX_HITS + 1] = { 0 };
@@ -1022,7 +1022,7 @@ static int mode_climbbench(int count, int ticks) {
     return 0;
 }
 
-/* ---- mode actorflags: the in_flags bipmove_actor_step hands biped_update_physics (bipeds.c:3966-3990) ----------------------------------------------------- */
+/* ---- mode actorflags: the in_flags bipmove_actor_step hands biped_update_physics (bipeds.c:3956-3980) ----------------------------------------------------- */
 
 static int mode_actorflags(void) {
     static const uint16_t sets[] = { 0, BIPMOVE_IN_ABSOLUTE_MOVEMENT, BIPMOVE_IN_CROUCHED, BIPMOVE_IN_TRYING_TO_STAND, BIPMOVE_IN_CROUCHED | BIPMOVE_IN_TRYING_TO_STAND,

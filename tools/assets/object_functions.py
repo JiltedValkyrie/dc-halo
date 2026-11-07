@@ -14,7 +14,7 @@ BOUNDS = ["clip", "clip and normalize", "scale to fit"]
 REFS = ["none", "a in", "b in", "c in", "d in", "a out", "b out", "c out", "d out"]
 RECORD = struct.Struct("<If4b3fhbbff4b4f8x")
 assert RECORD.size == 64
-MAX_FUNCTIONS = 4   # NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS: objects.c:5163 computes only the first 4
+MAX_FUNCTIONS = 4   # NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS: objects.c:5465 computes only the first 4
 
 
 def _enum(value, names, what):

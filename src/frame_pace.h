@@ -1,7 +1,7 @@
 /* Frame pacing (the user, 2026-10-22: "Cap the model viewer to 30 fps", "a 30fps cap or uncapped option", "Default game to 30").
- * OpenCE runs its game at 30 ticks a second (TICKS_PER_SECOND, game_time_update(1 / TICKS_PER_SECOND), main.c:2054) and throttles the frame
- * to a vertical-blank interval: requested_interval = 60 / 30 = 2 (main.c:2500-2506), the frame waits for the vblank index of its target
- * (main.c:2735-2770). The Dreamcast cap is the same rule: a frame is presented only every second vblank of the 60 Hz display ("swap interval 2").
+ * OpenCE runs its game at 30 ticks a second (TICKS_PER_SECOND, game_time_update(1 / TICKS_PER_SECOND), main.c:2078) and throttles the frame
+ * to a vertical-blank interval: requested_interval = 60 / 30 = 2 (main.c:2550-2556), the frame waits for the vblank index of its target
+ * (main.c:2790-2825). The Dreamcast cap is the same rule: a frame is presented only every second vblank of the 60 Hz display ("swap interval 2").
  * UNCAPPED is the Dreamcast-only departure: interval 1, a frame whenever the PVR can flip (KOS flips at a vblank, so 60 at most).
  *
  * The logic is portable and host tested (tests/frame_pace_test.c); the KOS part counts vblanks through vblank_handler_add. The wait goes just before
@@ -23,7 +23,7 @@ unsigned frame_pace_remaining(uint32_t vbl_now, uint32_t vbl_last, unsigned inte
 float frame_pace_dt(unsigned interval, float measured);
 
 /* AUTO pacing (FIREFIGHT / OUTPOST at FRAME RATE 60; Halo: DCE DEPARTURE, the user 2026-10-27: "it's a slog when it goes between 30-60 in demanding
- * moments"). OpenCE has no 60 mode at all (it is always interval 2, main.c:2500-2506), so the steady fallback IS OpenCE's cadence. Uncapped, a frame
+ * moments"). OpenCE has no 60 mode at all (it is always interval 2, main.c:2550-2556), so the steady fallback IS OpenCE's cadence. Uncapped, a frame
  * that misses its vblank shows for two, so a busy wave alternates 60 / 30 every few frames (judder). The rule: present every vblank until
  * FRAME_PACE_DROP_MISSES frames of a FRAME_PACE_WINDOW frame window took more than one vblank, then lock to every second vblank (a steady 30); go back
  * to every vblank only after `hold` locked frames in a row whose work (CPU without the PVR wait, and the last render's GPU time) was under

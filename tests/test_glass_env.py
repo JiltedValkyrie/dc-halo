@@ -2,7 +2,7 @@
 convert_bsp.py glass_env_row, src/env_reflect.h glass_colour / glass_sphere_uv, src/matcap.h matcap_glass_uv, src/env_levels.h glass_refl_mode,
 level.c load_model_env glass records and the draw wiring.
 
-OpenCE: rasterizer_xbox_transparent_geometry.c:2840-3290 (tint :2868-2944, reflection :2958-3156, diffuse :3158-3290; dynamic mirror skipped without a
+OpenCE: rasterizer_xbox_transparent_geometry.c:2846-3296 (tint :2868-2944, reflection :2958-3156, diffuse :3158-3290; dynamic mirror skipped without a
 mirror :2848-2853). The reflection combiners are read with port/linux/src/nv2a_psh.c: f = max(N . -forward, 0)^2, lerp(parallel, perpendicular, f)
 rgb and alpha, out = rgb x alpha added (the cube^8 term is the port's departure). The last class reads the real tags (skipped without the game data)."""
 import os

@@ -1,6 +1,6 @@
 # MP map inventory: every Xbox CE MP map on her ISO + the Halo 2 maps we hold (Scholar, 2026-11-03; MP_PHASE2 sec 1). Data, no code.
 
-Source: her CE ISO `maps/` (halotags XIso walk, sizes as on disc), each scenario read through export_netgame.from_scenario (starts, Slayer-rated starts per OpenCE game_engine.c:3569, teleporter pairs :4426, netgame equipment rows, vehicle placements + palette). H2: H2B_WAR_GAMES.md sec 2 (her four maps measured 2026-10-26) and assets_build/h2 / export/h2/maps on disk. Nav node counts only where a bake exists (mpnav.bin header: BG 334 nodes 1,842 links, HEH 173 / 723, Midship 38 / 93; cap MP_NAV_MAX 512).
+Source: her CE ISO `maps/` (halotags XIso walk, sizes as on disc), each scenario read through export_netgame.from_scenario (starts, Slayer-rated starts per OpenCE game_engine.c:3670, teleporter pairs :4426, netgame equipment rows, vehicle placements + palette). H2: H2B_WAR_GAMES.md sec 2 (her four maps measured 2026-10-26) and assets_build/h2 / export/h2/maps on disk. Nav node counts only where a bake exists (mpnav.bin header: BG 334 nodes 1,842 links, HEH 173 / 723, Midship 38 / 93; cap MP_NAV_MAX 512).
 
 ## Xbox CE multiplayer maps (13; all one BSP)
 
@@ -20,7 +20,7 @@ Source: her CE ISO `maps/` (halotags XIso walk, sizes as on disc), each scenario
 | Sidewinder | sidewinder | 8-16 | 23.7 | 76 (16) | 4 | 47 | warthog 2, ghost_mp 4, scorpion_mp 2 | sniper 2, rockets 2, shotgun 4, needler 4, OS 2, camo 1 | ice canyon, two bases + tunnels; biggest file, same vehicle set as BG |
 | Wizard | wizard | 2-6 | 18.8 | 48 (16) | 4 | 44 | none | rockets 2, shotgun 2, needler 2, OS 2, camo 4 | four-way symmetric arena; Midship's ancestor (H2 Warlock remake) |
 
-ISO MB is the whole cache map (shared tags inside), not the BSP: all 13 sit in 18.8-23.7 MB, so bake output will track triangle count, not this column. Vehicle rule: a placement spawns by the variant's vehicle set (game_engine.c:7620); Xbox Slayer / Team Slayer set = Warthogs (:6058, :6094), so on BG and Sidewinder only the 2 Warthogs stand in retail Slayer. "Default" set (map's own) is what custom games pick for all 8.
+ISO MB is the whole cache map (shared tags inside), not the BSP: all 13 sit in 18.8-23.7 MB, so bake output will track triangle count, not this column. Vehicle rule: a placement spawns by the variant's vehicle set (game_engine.c:7822); Xbox Slayer / Team Slayer set = Warthogs (:6058, :6094), so on BG and Sidewinder only the 2 Warthogs stand in retail Slayer. "Default" set (map's own) is what custom games pick for all 8.
 
 ## Halo 2 maps we hold
 

@@ -261,7 +261,7 @@ static void probe_tests(void) {
     float p[3] = { open_place[0], open_place[1], open_place[2] }, reach = 1.0f, nan3[3] = { NAN, 0.0f, 0.0f }, inf3[3] = { INFINITY, 1.0f, 0.0f };
     CHECK(amove_probe_reach(&marine, p, nan3, &reach) == 1 && reach == 0.0f && p[0] == open_place[0] && p[2] == open_place[2], "NaN delta: blocked, reach %.3f", reach);
     CHECK(amove_probe_reach(&marine, p, inf3, &reach) == 1 && reach == 0.0f && p[0] == open_place[0], "infinite delta: blocked, reach %.3f", reach);
-    /* the probe seeds the floor under it only for a climbs_anything row (bipeds.c:4183): a marine next to a wall is not turned into a wall walker, so it does not stall
+    /* the probe seeds the floor under it only for a climbs_anything row (bipeds.c:4173): a marine next to a wall is not turned into a wall walker, so it does not stall
      * at once where the same body walks on (the nearest surface by plane distance is often a wall) */
     int stalls = 0;
     for (int h = 0; h < 8; h++) {
@@ -299,7 +299,7 @@ static void spawn_tests(void) {
 static const float world_column[3] = { 42.201f, 49.967f, 4.597f };   /* b30a: 30 wu of open air above a floor */
 
 static void world_tests(void) {
-    /* bipeds.c:837-850: a body that passes the tag's maximum falling velocity (0.343 wu/tick: 96 ticks of gravity) is reported once; a short fall and a corpse are not */
+    /* bipeds.c:838-851: a body that passes the tag's maximum falling velocity (0.343 wu/tick: 96 ticks of gravity) is reported once; a short fall and a corpse are not */
     amove_body_t marine = { 41, GP_INVALID_ID, GP_MARINE, 0, 0.0f };
     float zero[3] = { 0.0f, 0.0f, 0.0f }, p[3] = { world_column[0], world_column[1], world_column[2] + 28.0f };
     amove_reset_all();
@@ -361,7 +361,7 @@ static void world_tests(void) {
         printf("steep_reach %.4f steep_xy %.3f steep_dz %.3f\n", reach, made, p3[2] - a[2]);
     }
 
-    /* the probe seeds the floor under it only for a climbs_anything row (bipeds.c:4183): seeded with the NEAREST surface (a wall here) this marine's probe stalls at once (0.003
+    /* the probe seeds the floor under it only for a climbs_anything row (bipeds.c:4173): seeded with the NEAREST surface (a wall here) this marine's probe stalls at once (0.003
      * of 2 wu) while the same body walks on */
     {
         float a[3] = { 36.669f, -18.613f, 4.520f }, d[3] = { cosf(1.5708f) * 2.0f, sinf(1.5708f) * 2.0f, 0.0f }, p4[3] = { a[0], a[1], a[2] }, reach = 0.0f;
@@ -626,7 +626,7 @@ static void clip_tests(void) {
 }
 
 /* a10a: a player placed with its pill 0.1 wu inside a wall (the port's own sphere traces used to leave bodies that deep) is repaired by OpenCE's collision_fix_pill when the state
- * restarts (biped_fix_position, bipeds.c:1271: pill_width * 2, the real pill height), and a free placement is left alone */
+ * restarts (biped_fix_position, bipeds.c:1256: pill_width * 2, the real pill height), and a free placement is left alone */
 static void player_embed_tests(void) {
     static bipmove_bsp_t lb;
     const float R = amove_player_radius(), height = amove_player_height(0.0f);
@@ -662,7 +662,7 @@ static void player_embed_tests(void) {
     bipmove_free(&lb);
 }
 
-/* a10a (low ceilinged rooms): the cannot-stand test (bipeds.c:3044, amove_player_cannot_stand) is the exact standing pill against the features. Over a lattice of floor spots whose
+/* a10a (low ceilinged rooms): the cannot-stand test (bipeds.c:3022, amove_player_cannot_stand) is the exact standing pill against the features. Over a lattice of floor spots whose
  * crouched pill is free it must agree with an independent query (the lower sphere of the pill moved straight up the standing height with collision_move_pill: a hit = cannot stand), and
  * the lattice must contain both answers, spots where the crouched pill fits but the standing one does not among them (the ring sampled head sphere trace let 15.7% of those stand). */
 static void stand_tests(void) {

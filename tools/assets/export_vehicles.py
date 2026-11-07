@@ -32,12 +32,12 @@ vehicles.bin (little endian, NONE = 0xFFFFFFFF, every table 4-byte aligned, offs
               `hud text message index`: a string of the globals' alternate icon text, the vehicle's name in the enter prompt; P-B4, was a pad);
               lod_cutoff[5] f32 (the model's detail_cutoff_pixels by INDEX, k = 0 super low .. 4 super high; halotags names them reversed);
               v2 (CE fidelity F, type row 244, docs/VEHICLES.md "Banshee combat and damage"): body_vitality f32 (coll `maximum body vitality`, 0 = never
-              hurt: damage.c:1193-1211 inverse maximum 0), body_destroyed_threshold f32 (coll; < 0: object_destroy below it, damage.c:1338),
-              child_damage_fraction f32 (the unit's `rider damage fraction`, damage.c:1597 pass-through), coll_flags u32 (the coll resistance flags,
-              damage.c:234), hull_body_mult f32 (`body damage multiplier` of the hull material: the indirect damage material, else material 0, else 1),
+              hurt: damage.c:1202-1220 inverse maximum 0), body_destroyed_threshold f32 (coll; < 0: object_destroy below it, damage.c:1354),
+              child_damage_fraction f32 (the unit's `rider damage fraction`, damage.c:1613 pass-through), coll_flags u32 (the coll resistance flags,
+              damage.c:240), hull_body_mult f32 (`body damage multiplier` of the hull material: the indirect damage material, else material 0, else 1),
               hull_material u16 (its OpenCE material type 0..32, 0xFFFF none), first_sphere, sphere_count u16, pad u16; the AI pilot's numbers:
               ai_destination_radius, ai_avoidance_distance, ai_strafing_stop_range (Invader `ai strafing abort range`), ai_charge_repeat_time (s)
-              f32 (vehi tag, actors.c:1485, actor_moving.c:1061, actions.c:2378 / :2479), then ai_fire_range, ai_combat_lo, ai_combat_hi,
+              f32 (vehi tag, actors.c:1485, actor_moving.c:1049, actions.c:2378 / :2479), then ai_fire_range, ai_combat_lo, ai_combat_hi,
               ai_melee_range f32 (the first weapon's `actor firing parameters` actv: maximum firing distance, desired combat range, melee range;
               actor_combat.c:441; 0 when the vehicle has no weapon or the weapon no actv)
   physics 152 one per type: mass, moment_scale, com[3], density, gravity_scale, ground_friction, ground_depth, ground_damp, ground_k1,
@@ -68,7 +68,7 @@ vehicles.bin (little endian, NONE = 0xFFFFFFFF, every table 4-byte aligned, offs
   driver 24   (v3, VEHICLES P4) one per type: the AI driver numbers (dcvh_driver_t)
   aim 24      (v4, 9c AIM) one per type: clip s16 (DCN2 index of the `stand` seat's last armed weapon class' aim-still overlay in the baked vehicle graph, -1 none),
               yaw_neg, yaw_pos, pitch_neg, pitch_pos u8 (the class' right / left / down / up frame counts), 2 pad, yaw_neg_delta, yaw_pos_delta, pitch_neg_delta,
-              pitch_pos_delta f32 (radians per frame). OpenCE units.c:2628 + :8151 (the class), :10772-10800 (animations[25] is the idle states' aiming screen),
+              pitch_pos_delta f32 (radians per frame). OpenCE units.c:2637 + :8151 (the class), :10772-10800 (animations[25] is the idle states' aiming screen),
               :11481-11556 + models/model_animations.c:1756 aiming_screen_apply (the grid). convert_anims.vehicle_aim
   sphere 16   (v2) pos[3] f32 in the vehicle MODEL frame at the bind pose, radius f32: the coll tag's `pathfinding spheres` (node-relative centre
               composed with the model node's bind matrix; coll node index = model node index, as export_weapons.bind_triangles). The runtime's hull
@@ -131,7 +131,7 @@ PLAYER_BIPED = "characters\\cyborg\\cyborg"
 # objects_disconnect_from_structure_bsp); the smallest adaptation is a per-map margin around each BSP's clusters (campaign_maps VEHICLE_BSP_MARGIN, c40 6.5 wu instead of 0.5): a vehicle parked at the edge of a BSP also exists in its neighbour.
 VEHICLE_BSP_MARGIN = 0.5   # the default; a map module may set a larger VEHICLE_BSP_MARGIN (c40: 6.5)
 REQUIRED_ENTERABLE = {"vehicles\\warthog\\warthog": ("w-driver", "w-passenger", "w-gunner")}
-# Dreamcast departure (the user, 2026-10-21; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"): OpenCE models.c:1046-1051 render_model never leaves the
+# Dreamcast departure (the user, 2026-10-21; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"): OpenCE models.c:1059-1064 render_model never leaves the
 # near slot of these models, their detail_cutoff_pixels are all 0 and Halo ships ONE geometry in every slot. The port draws a hand cut far mesh
 # (tools/assets/blender_cut_vehicle.py, <name>_far.obj in import/3d) below this projected diameter, written as lod_cutoff[VEHICLE_NEAR_SLOT]
 # (vehicle.c vehicle_lod, pixels of a 640 wide frame, focal 457). Picked per model radius so the far cut's worst surface error stays near 3 px
@@ -369,7 +369,7 @@ def _placement_from(r):
 
 def actor_seat_kinds(m):
     """9c P3: {lower case seat label: bit mask of the port actor kinds (actor_kinds.unit_kind, gameplay.h GP_*)} whose actor biped can enter a seat of that label: OpenCE
-    units/units.c:2953 unit_has_animation_to_enter_seat -> unit_set_or_test_seat_and_weapon_label (:8151) asks the unit's animation graph for a `units` entry of the seat's label (_stricmp).
+    units/units.c:2962 unit_has_animation_to_enter_seat -> unit_set_or_test_seat_and_weapon_label (:8151) asks the unit's animation graph for a `units` entry of the seat's label (_stricmp).
     The bipeds are the `unit` of the map's actor variants (actv), the ones campaign spawns are made of; a kind is set when ANY of its bipeds has the label (the port keys the rule by kind)."""
     masks = {}
     for t in m.tags:
@@ -478,7 +478,7 @@ def damage_and_ai(v, coll, model, spheres):
     import collision_parts as cp
     out = {k: 0.0 for k in V2_BODY_KEYS + V2_AI_KEYS + DRIVER_KEYS}
     out.update(coll_flags=0, hull_body_mult=1.0, hull_material=0xFFFF, first_sphere=len(spheres), sphere_count=0)
-    out["accel_milli"] = max(0, min(65535, round(float(v["acceleration scale"]) * 1000.0)))   # the object's `acceleration scale` (damage.c:1043-1111 vehicle_accelerate), in thousandths; 0 (the ships) takes no knock
+    out["accel_milli"] = max(0, min(65535, round(float(v["acceleration scale"]) * 1000.0)))   # the object's `acceleration scale` (damage.c:1049-1117 vehicle_accelerate), in thousandths; 0 (the ships) takes no knock
     out["child_damage_fraction"] = float(v["rider damage fraction"])
     out["ai_destination_radius"] = float(v["ai destination radius"])
     out["ai_avoidance_distance"] = float(v["ai avoidance distance"])

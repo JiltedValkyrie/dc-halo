@@ -20,7 +20,7 @@ static float rdf(const uint8_t *p) {
     return f;
 }
 
-/* object_lights.c:469-482 default_object_lighting */
+/* object_lights.c:471-484 default_object_lighting */
 void objlight_default_object(objlight_lighting_t *o) {
     static const objlight_lighting_t d = {
         { 0.2f, 0.2f, 0.2f },
@@ -167,7 +167,7 @@ static shz_vec3_t oct_decode(uint8_t bx, uint8_t by) {
     return shz_vec3_normalize_safe(shz_vec3_init(x, y, z));
 }
 
-/* object_lights.c:2354-2375 with radiosity accuracy 1: the shadow vector is light 0's direction with its horizontal part kept and its vertical part
+/* object_lights.c:2392-2413 with radiosity accuracy 1: the shadow vector is light 0's direction with its horizontal part kept and its vertical part
  * -sqrt(1 - h^2), or, past 45 degrees from straight down (h >= 0.707), the horizontal part scaled to 0.707 and k = -0.707; the shadow colour is
  * 1 - 1.3 x light 0's colour, pinned to [object_light_ambient_base 0.03, 1]. */
 static void shadow_from_light0(objlight_lighting_t *o) {
@@ -187,7 +187,7 @@ static void shadow_from_light0(objlight_lighting_t *o) {
         o->shadow_color[k] = shz_clampf(1.0f - o->light0_color[k] * 1.3f, 0.03f, 1.0f);
 }
 
-/* object_lights.c:1676-1698 brighten_real_rgb_color */
+/* object_lights.c:1704-1726 brighten_real_rgb_color */
 static void brighten(float c[3], float fraction) {
     float mx = shz_fmaxf(c[0], shz_fmaxf(c[1], c[2])), scale = fraction + 1.0f, scaled = scale * mx;
     if (scaled > 1.0f)
@@ -198,7 +198,7 @@ static void brighten(float c[3], float fraction) {
         c[k] *= scale;
 }
 
-/* build_distant_lights, object_lights.c:2323-2386.  The grid keeps the radiosity normal unit length (its length, the radiosity accuracy, is not
+/* build_distant_lights, object_lights.c:2361-2424.  The grid keeps the radiosity normal unit length (its length, the radiosity accuracy, is not
  * exported), so accuracy is 1 here: the shadow vector is light 0's direction and the shadow colour gets no (1 - accuracy) / 2 lift (:2354, :2369). */
 static void layer_lighting(const uint8_t *r, unsigned flags, objlight_lighting_t *o) {
     float lm[3], df[3];
@@ -321,7 +321,7 @@ int objlight_point(const objlight_grid_t *g, const float p[3], unsigned flags, o
     return 1;
 }
 
-/* object_lights.c:2574-2693 */
+/* object_lights.c:2612-2731 */
 void objlight_object(const objlight_grid_t *g, const float center[3], float radius, unsigned flags, objlight_lighting_t *out) {
     objlight_lighting_t sum, s;
     memset(&sum, 0, sizeof(sum));
@@ -380,7 +380,7 @@ void objlight_reflection_tint(const objlight_grid_t *g, const float center[3], f
     memcpy(out, l.reflection_tint, 4 * sizeof(float));
 }
 
-/* ---------------------------------------------------------------- temporal smoothing (render_objects.c:683-760, 983-1020) */
+/* ---------------------------------------------------------------- temporal smoothing (render_objects.c:711-788, 983-1020) */
 static void step_values(float *c, const float *d, int n, float delta) {
     for (int i = 0; i < n; i++)
         c[i] += shz_clampf(d[i] - c[i], -delta, delta);

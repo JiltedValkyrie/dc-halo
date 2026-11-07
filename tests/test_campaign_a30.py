@@ -193,8 +193,8 @@ class RealA30Tests(unittest.TestCase):
         return rows
 
     def test_object_nav_points_are_real_work_item_c(self):
-        """activate / deactivate_team_nav_point_object (hs.c:14684 -> hud_nav_points.c:506, :565): the jeep of objective_cave and the three foehammers of the
-        extractions, team 1 (the player's, players.c:1258), the hudg arrow 1 and the script's z offset; each activation is undone by its own deactivation."""
+        """activate / deactivate_team_nav_point_object (hs.c:14815 -> hud_nav_points.c:506, :565): the jeep of objective_cave and the three foehammers of the
+        extractions, team 1 (the player's, players.c:1264), the hudg arrow 1 and the script's z offset; each activation is undone by its own deactivation."""
         rows = [r for r in self.nav_events() if r[2][0] == "object"]
         self.assertEqual({("objective_cave", "on", ("object", "jeep"), 1, 0.5), ("objective_cave", "off", ("object", "jeep"), 0, 0.0),
                           ("mission_extraction_cliff", "on", ("object", "foehammer_cliff"), 1, 1.0), ("mission_extraction_cliff", "off", ("object", "foehammer_cliff"), 0, 0.0),

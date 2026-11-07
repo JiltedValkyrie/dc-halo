@@ -2,10 +2,10 @@
 #define OUTPOST_KILLZ_H
 /* OUTPOST kill floor (her report 2026-10-26: "I knocked an enemy underground and now can't finish the wave").
  *
- * OpenCE: a unit that leaves the BSP is flagged _object_outside_of_map (objects.c:1860-1880: no cluster at its position), takes the falling
- * damage of its maximum fall (bipeds.c:840-847, game_globals falling damage) and a non-player biped that fell outside is erased
- * (bipeds.c:850-870 "fell outside world and was erased"; bipeds.c:4197 biped_check_discard, position.z < -2000). The player is never erased:
- * an outside player is simply not in the map (players.c:927).
+ * OpenCE: a unit that leaves the BSP is flagged _object_outside_of_map (objects.c:2004-2024: no cluster at its position), takes the falling
+ * damage of its maximum fall (bipeds.c:841-848, game_globals falling damage) and a non-player biped that fell outside is erased
+ * (bipeds.c:851-871 "fell outside world and was erased"; bipeds.c:4189 biped_check_discard, position.z < -2000). The player is never erased:
+ * an outside player is simply not in the map (players.c:933).
  *
  * Halo: DCE DEPARTURE: the port has no outside-of-map test (its mover keeps a body that clipped through a floor on the void side), so a map's
  * floor is the lowest rendered BSP chunk that touches the arena's circle minus OKZ_MARGIN_WU (okz_lowest_circle, level.c firefight_killz_floor). A body below it:

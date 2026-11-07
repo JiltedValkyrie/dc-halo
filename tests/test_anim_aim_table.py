@@ -1,6 +1,6 @@
 """The biped aiming screen data (tools/assets/convert_anims.py bake_aim, 'DCAI', AIM_KEY; FIREFIGHT pose, Halo: DCE DEPARTURE for the mode, the overlay is OpenCE's).
 
-OpenCE units.c unit_preprocess_node_orientations (:11481-11556) lays the weapon class' aiming screen (class animation slots 25 aiming_still / 26 aiming_moving, units.c:10772-10800) over an
+OpenCE units.c unit_preprocess_node_orientations (:11481-11556) lays the weapon class' aiming screen (class animation slots 25 aiming_still / 26 aiming_moving, units.c:10819-10847) over an
 armed biped's idle / move pose with aiming_screen_apply (models/model_animations.c:1756) and the class' animation_aiming_screen_bounds (model_animation_definitions.h:115). Without it the arms
 stay in the base clip: everyone fires from the hip (her second playtest, item 2). The table is the class idle clip and the four frame counts and deltas; the clips are found by name."""
 import struct

@@ -16,228 +16,228 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | thread | statement | OpenCE | port rows | status | note |
 | ---: | ---: | --- | --- | --- | --- | --- | --- |
-| 0 | 0:00.0 | cutscene_extraction | `(wake extraction_music)` | hs/hs.c:5791 | MUSIC | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | extraction_music | `(sleep 40)` | hs/hs.c:5767 | - | CONFIRMED | waits 40 ticks (hs_runtime.c sleep: the scene clock) |
-| 40 | 0:01.3 | extraction_music | `(sound_looping_start b40_extraction_music <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_extraction | `(objects_predict chief)` | hs/hs.c:6694 hs_objects_predict_evaluate | - | DEPARTURE | a resource prefetch only (hs_library_external.c:684 hs_objects_predict -> objects.c:640 object_predict): no visible effect; the port loads the scene's models before the scene starts |
-| 0 | 0:00.0 | cutscene_extraction | `(objects_predict cortana)` | hs/hs.c:6694 hs_objects_predict_evaluate | - | DEPARTURE | a resource prefetch only (hs_library_external.c:684 hs_objects_predict -> objects.c:640 object_predict): no visible effect; the port loads the scene's models before the scene starts |
-| 0 | 0:00.0 | cutscene_extraction | `(object_beautify chief true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_extraction | `(rasterizer_model_ambient_reflection_tint 1.0 1.0 1.0 1.0)` | hs/hs.c:11343 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_extraction | `(cinematic_start)` | hs/hs.c:10144 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
-| 0 | 0:00.0 | cutscene_extraction | `(camera_control true)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 0 | 0:00.0 | cutscene_extraction | `(switch_bsp 2)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_extraction | `(object_teleport (player0) player0_extraction_safe)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_extraction | `(object_teleport (player1) player1_extraction_safe)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_extraction | `(camera_set chief_zoom_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_extraction | `(camera_set chief_zoom_1b 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_extraction | `(object_destroy chief)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_extraction | `(object_destroy rifle)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_extraction | `(object_create chief)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_extraction | `(object_create rifle)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_extraction | `(unit_set_seat chief "alert")` | hs/hs.c:7265 unit_scripting_set_seat_evaluate | ANIMATION | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_extraction | `(object_teleport chief chief_walk_1_start)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_extraction | `(object_beautify chief true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_extraction | `(object_pvs_activate chief)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 0 | 0:00.0 | cutscene_extraction | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
-| 0 | 0:00.0 | cutscene_extraction | `(recording_play chief chief_walk_1 [recording 21])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | ANIMATION, RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
-| 0 | 0:00.0 | cutscene_extraction | `(sleep 5)` | hs/hs.c:5767 | - | CONFIRMED | waits 5 ticks (hs_runtime.c sleep: the scene clock) |
-| 5 | 0:00.2 | cutscene_extraction | `(fade_in 1.0 1.0 1.0 30)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 5 | 0:00.2 | cutscene_extraction | `(sleep 180)` | hs/hs.c:5767 | - | CONFIRMED | waits 180 ticks (hs_runtime.c sleep: the scene clock) |
-| 185 | 0:06.2 | cutscene_extraction | `(sound_impulse_start b40_extract_010_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 185 | 0:06.2 | cutscene_extraction | `(print "cortana: this is it. halo's control center.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 185 | 0:06.2 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_010_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 57 ticks (hs_runtime.c sleep: the scene clock) |
-| 242 | 0:08.1 | cutscene_extraction | `(camera_set chief_walk_rev_1b 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 242 | 0:08.1 | cutscene_extraction | `(camera_set chief_walk_rev_1a 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 242 | 0:08.1 | cutscene_extraction | `(sleep 180)` | hs/hs.c:5767 | - | CONFIRMED | waits 180 ticks (hs_runtime.c sleep: the scene clock) |
-| 422 | 0:14.1 | cutscene_extraction | `(camera_set control_crane_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 422 | 0:14.1 | cutscene_extraction | `(camera_set control_crane_1b 500)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 422 | 0:14.1 | cutscene_extraction | `(sleep 450)` | hs/hs.c:5767 | - | CONFIRMED | waits 450 ticks (hs_runtime.c sleep: the scene clock) |
-| 872 | 0:29.1 | cutscene_extraction | `(camera_set cortana_insert_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 872 | 0:29.1 | cutscene_extraction | `(camera_set cortana_insert_1b 300)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 872 | 0:29.1 | cutscene_extraction | `(object_teleport chief chief_walk_1_stop)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 872 | 0:29.1 | cutscene_extraction | `(recording_play chief chief_walk_2 [recording 22])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
-| 872 | 0:29.1 | cutscene_extraction | `(sleep (- (recording_time chief) 15.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 317 ticks (hs_runtime.c sleep: the scene clock) |
-| 1189 | 0:39.6 | cutscene_extraction | `(camera_set plugin_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1189 | 0:39.6 | cutscene_extraction | `(camera_set plugin_1b 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1189 | 0:39.6 | cutscene_extraction | `(sound_looping_start b40_extraction_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 1189 | 0:39.6 | cutscene_extraction | `(custom_animation chief b40 "b40-clip01-thisisit" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1189 | 0:39.6 | cutscene_extraction | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 1249 | 0:41.6 | cutscene_extraction | `(sound_impulse_start b40_extract_020_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1249 | 0:41.6 | cutscene_extraction | `(print "cortana: that terminal. try there.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1249 | 0:41.6 | cutscene_extraction | `(sleep 84)` | hs/hs.c:5767 | - | CONFIRMED | waits 84 ticks (hs_runtime.c sleep: the scene clock) |
-| 1333 | 0:44.4 | cutscene_extraction | `(effect_new_on_object_marker cyborg chip insertion chief "left hand")` | hs/hs.c:6183 hs_effect_new_from_object_marker_evaluate | MARKER_EFFECT, SOUND, SOUND_STOP | DEPARTURE | the effect starts at the marker's world position and facing on the frame of the call (objects.c object_get_marker_by_name); OpenCE's effect_new_attached_from_markers attaches it to the node for its lifetime, the port's does not follow the node |
-| 1333 | 0:44.4 | cutscene_extraction | `(object_destroy cortana_chip)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1333 | 0:44.4 | cutscene_extraction | `(object_create cortana_chip)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 1333 | 0:44.4 | cutscene_extraction | `(objects_attach chief "left hand" cortana_chip "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 1333 | 0:44.4 | cutscene_extraction | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 1363 | 0:45.4 | cutscene_extraction | `(object_destroy cortana_chip)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1363 | 0:45.4 | cutscene_extraction | `(sleep (camera_time))` | hs/hs.c:5767 | - | CONFIRMED | waits 6 ticks (hs_runtime.c sleep: the scene clock) |
-| 1369 | 0:45.6 | cutscene_extraction | `(camera_set cortana_appearance_1b 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1369 | 0:45.6 | cutscene_extraction | `(camera_set cortana_appearance_1a 90)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1369 | 0:45.6 | cutscene_extraction | `(object_destroy cortana)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 1369 | 0:45.6 | cutscene_extraction | `(object_create cortana)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 1369 | 0:45.6 | cutscene_extraction | `(object_beautify cortana true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 1369 | 0:45.6 | cutscene_extraction | `(unit_suspended cortana true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 1369 | 0:45.6 | cutscene_extraction | `(object_set_scale cortana 7.0 60)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 1369 | 0:45.6 | cutscene_extraction | `(unit_set_emotion cortana 2)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 1369 | 0:45.6 | cutscene_extraction | `(custom_animation cortana b40 "clip00-intronodialoge" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1369 | 0:45.6 | cutscene_extraction | `(sleep (unit_get_custom_animation_time cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 65 ticks (hs_runtime.c sleep: the scene clock) |
-| 1434 | 0:47.8 | cutscene_extraction | `(sound_impulse_start b40_extract_030_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1434 | 0:47.8 | cutscene_extraction | `(print "chief: you alright?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1434 | 0:47.8 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_030_chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 28 ticks (hs_runtime.c sleep: the scene clock) |
-| 1462 | 0:48.7 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 1462 | 0:48.7 | cutscene_extraction | `(custom_animation cortana b40 "clip01-neverbeen" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1462 | 0:48.7 | cutscene_extraction | `(camera_set cant_imagine_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1462 | 0:48.7 | cutscene_extraction | `(camera_set cant_imagine_1b 250)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1462 | 0:48.7 | cutscene_extraction | `(sound_impulse_start b40_extract_040_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1462 | 0:48.7 | cutscene_extraction | `(print "cortana: never been better.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1462 | 0:48.7 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_040_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 52 ticks (hs_runtime.c sleep: the scene clock) |
-| 1514 | 0:50.5 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 1514 | 0:50.5 | cutscene_extraction | `(custom_animation chief b40 "b40-clip04-loop" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1514 | 0:50.5 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 1514 | 0:50.5 | cutscene_extraction | `(custom_animation cortana b40 "clip02-youcantimagine" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1514 | 0:50.5 | cutscene_extraction | `(sound_impulse_start b40_extract_050_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1514 | 0:50.5 | cutscene_extraction | `(print "cortana: you can't imagine the wealth of information--the knowledge! so much! so fast! it's gloriou...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1514 | 0:50.5 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_050_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 182 ticks (hs_runtime.c sleep: the scene clock) |
-| 1696 | 0:56.5 | cutscene_extraction | `(camera_set what_sort_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1696 | 0:56.5 | cutscene_extraction | `(camera_set what_sort_1b 90)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1696 | 0:56.5 | cutscene_extraction | `(object_set_scale cortana 5.0 0)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 1696 | 0:56.5 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 1696 | 0:56.5 | cutscene_extraction | `(custom_animation chief b40 "b40-clip02-sowhatsort" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1696 | 0:56.5 | cutscene_extraction | `(sound_impulse_start b40_extract_060_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1696 | 0:56.5 | cutscene_extraction | `(print "chief: so, what sort of weapon is it?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1696 | 0:56.5 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_060_chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 85 ticks (hs_runtime.c sleep: the scene clock) |
-| 1781 | 0:59.4 | cutscene_extraction | `(unit_set_emotion cortana 4)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 1781 | 0:59.4 | cutscene_extraction | `(camera_set what_talking 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1781 | 0:59.4 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 1781 | 0:59.4 | cutscene_extraction | `(custom_animation cortana b40 "clip03-whatareyou" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1781 | 0:59.4 | cutscene_extraction | `(sound_impulse_start b40_extract_070_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1781 | 0:59.4 | cutscene_extraction | `(print "cortana: what are you talking about?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1781 | 0:59.4 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_070_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 37 ticks (hs_runtime.c sleep: the scene clock) |
-| 1818 | 1:00.6 | cutscene_extraction | `(camera_set how_do_we_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1818 | 1:00.6 | cutscene_extraction | `(camera_set how_do_we_1b 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1818 | 1:00.6 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 1818 | 1:00.6 | cutscene_extraction | `(custom_animation chief b40 "b40-clip03-letsstayfocused" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1818 | 1:00.6 | cutscene_extraction | `(sound_impulse_start b40_extract_080_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1818 | 1:00.6 | cutscene_extraction | `(print "chief: let's stay focused. halo. how do we use it against the covenant?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1818 | 1:00.6 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_080_chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 146 ticks (hs_runtime.c sleep: the scene clock) |
-| 1964 | 1:05.5 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 1964 | 1:05.5 | cutscene_extraction | `(custom_animation chief b40 "b40-clip04-loop" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1964 | 1:05.5 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 1964 | 1:05.5 | cutscene_extraction | `(custom_animation cortana b40 "clip04thisringisnt" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 1964 | 1:05.5 | cutscene_extraction | `(camera_set chief_rev_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1964 | 1:05.5 | cutscene_extraction | `(camera_set chief_rev_1b 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 1964 | 1:05.5 | cutscene_extraction | `(sound_impulse_start b40_extract_090_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 1964 | 1:05.5 | cutscene_extraction | `(print "cortana: this ring isn't a cudgel, you barbarian. it's something else...something much more importa...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 1964 | 1:05.5 | cutscene_extraction | `(sleep (- (sound_impulse_time b40_extract_090_cortana) 120.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 72 ticks (hs_runtime.c sleep: the scene clock) |
-| 2036 | 1:07.9 | cutscene_extraction | `(unit_set_emotion cortana 6)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 2036 | 1:07.9 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_090_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
-| 2156 | 1:11.9 | cutscene_extraction | `(camera_set cortana_cu_2a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2156 | 1:11.9 | cutscene_extraction | `(camera_set access_cu 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2156 | 1:11.9 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 2156 | 1:11.9 | cutscene_extraction | `(custom_animation cortana b40 "clip05theconvenent" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 2156 | 1:11.9 | cutscene_extraction | `(sound_impulse_start b40_extract_100_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2156 | 1:11.9 | cutscene_extraction | `(print "cortana: the covenant were right! this ring...it's forerunner! give me a second to access...yes! th...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2156 | 1:11.9 | cutscene_extraction | `(camera_set cortana_rev_2a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2156 | 1:11.9 | cutscene_extraction | `(camera_set cortana_rev_2b 390)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2156 | 1:11.9 | cutscene_extraction | `(sleep 390)` | hs/hs.c:5767 | - | CONFIRMED | waits 390 ticks (hs_runtime.c sleep: the scene clock) |
-| 2546 | 1:24.9 | cutscene_extraction | `(unit_set_emotion cortana 8)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 2546 | 1:24.9 | cutscene_extraction | `(camera_set wait_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2546 | 1:24.9 | cutscene_extraction | `(camera_set wait_1b 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2546 | 1:24.9 | cutscene_extraction | `(sleep (unit_get_custom_animation_time cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 103 ticks (hs_runtime.c sleep: the scene clock) |
-| 2649 | 1:28.3 | cutscene_extraction | `(unit_set_emotion cortana 5)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 2649 | 1:28.3 | cutscene_extraction | `(camera_set oh_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2649 | 1:28.3 | cutscene_extraction | `(camera_set oh_1b 30)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2649 | 1:28.3 | cutscene_extraction | `(unit_set_emotion cortana 3)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 2649 | 1:28.3 | cutscene_extraction | `(sound_impulse_start b40_extract_101_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2649 | 1:28.3 | cutscene_extraction | `(print "cortana: ohh!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2649 | 1:28.3 | cutscene_extraction | `(custom_animation cortana b40 "clip06-ohhh" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 2649 | 1:28.3 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_101_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 14 ticks (hs_runtime.c sleep: the scene clock) |
-| 2663 | 1:28.8 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 2663 | 1:28.8 | cutscene_extraction | `(custom_animation cortana b40 "clip07-thosecovenant" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 2663 | 1:28.8 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_101_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 0 ticks (hs_runtime.c sleep: the scene clock) |
-| 2663 | 1:28.8 | cutscene_extraction | `(sound_impulse_start b40_extract_110_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2663 | 1:28.8 | cutscene_extraction | `(print "cortana: those covenant fools! they must have known! there must have been signs!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2663 | 1:28.8 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_110_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 97 ticks (hs_runtime.c sleep: the scene clock) |
-| 2760 | 1:32.0 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 2760 | 1:32.0 | cutscene_extraction | `(custom_animation chief b40 "b40-clip05-slowdownyour" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 2760 | 1:32.0 | cutscene_extraction | `(camera_set slow_down_1b 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2760 | 1:32.0 | cutscene_extraction | `(camera_set slow_down_1a 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2760 | 1:32.0 | cutscene_extraction | `(sound_impulse_start b40_extract_120_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2760 | 1:32.0 | cutscene_extraction | `(print "chief: slow down. you're losing me.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2760 | 1:32.0 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_120_chief))` | hs/hs.c:5767 | - | CONFIRMED | waits 71 ticks (hs_runtime.c sleep: the scene clock) |
-| 2831 | 1:34.4 | cutscene_extraction | `(camera_set cortana_cu_2a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2831 | 1:34.4 | cutscene_extraction | `(camera_set cortana_cu_2b 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 2831 | 1:34.4 | cutscene_extraction | `(unit_set_emotion cortana 6)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 2831 | 1:34.4 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 2831 | 1:34.4 | cutscene_extraction | `(custom_animation cortana b40 "clip08-thecovenant" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 2831 | 1:34.4 | cutscene_extraction | `(sound_impulse_start b40_extract_130_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 2831 | 1:34.4 | cutscene_extraction | `(print "cortana: the covenant found something. buried in this ring. something horrible. and now...they're a...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 2831 | 1:34.4 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_130_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 191 ticks (hs_runtime.c sleep: the scene clock) |
-| 3022 | 1:40.7 | cutscene_extraction | `(camera_set something_buried_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3022 | 1:40.7 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 3022 | 1:40.7 | cutscene_extraction | `(custom_animation chief b40 "b40-clip06-somethingburied" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3022 | 1:40.7 | cutscene_extraction | `(sound_impulse_start b40_extract_140_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3022 | 1:40.7 | cutscene_extraction | `(print "chief: something buried? where?")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3022 | 1:40.7 | cutscene_extraction | `(sleep (- (sound_impulse_time b40_extract_140_chief) 15.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 45 ticks (hs_runtime.c sleep: the scene clock) |
-| 3067 | 1:42.2 | cutscene_extraction | `(camera_set the_captain_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3067 | 1:42.2 | cutscene_extraction | `(camera_set the_captain_1b 30)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3067 | 1:42.2 | cutscene_extraction | `(unit_set_emotion cortana 5)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 3067 | 1:42.2 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 3067 | 1:42.2 | cutscene_extraction | `(custom_animation cortana b40 "clip09-thecaptin" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3067 | 1:42.2 | cutscene_extraction | `(sound_impulse_start b40_extract_150_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3067 | 1:42.2 | cutscene_extraction | `(print "cortana: the captain! we've got to stop the captain!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3067 | 1:42.2 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_150_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 63 ticks (hs_runtime.c sleep: the scene clock) |
-| 3130 | 1:44.3 | cutscene_extraction | `(camera_set chief_captain_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3130 | 1:44.3 | cutscene_extraction | `(camera_set chief_captain_1b 30)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3130 | 1:44.3 | cutscene_extraction | `(object_set_scale cortana 7.0 0)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 3130 | 1:44.3 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 3130 | 1:44.3 | cutscene_extraction | `(custom_animation chief b40 "b40-clip07-keys" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3130 | 1:44.3 | cutscene_extraction | `(sound_impulse_start b40_extract_160_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3130 | 1:44.3 | cutscene_extraction | `(print "chief: keyes? what--")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3130 | 1:44.3 | cutscene_extraction | `(sleep (- (sound_impulse_time b40_extract_160_chief) 15.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 32 ticks (hs_runtime.c sleep: the scene clock) |
-| 3162 | 1:45.4 | cutscene_extraction | `(camera_set keyes_what 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3162 | 1:45.4 | cutscene_extraction | `(camera_set keyes_what_1b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3162 | 1:45.4 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 3162 | 1:45.4 | cutscene_extraction | `(custom_animation cortana b40 "clip10-theweapons" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3162 | 1:45.4 | cutscene_extraction | `(sound_impulse_start b40_extract_170_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3162 | 1:45.4 | cutscene_extraction | `(print "cortana: the weapons cache he's looking for, it's not really--we can't let him get inside!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3162 | 1:45.4 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_170_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 132 ticks (hs_runtime.c sleep: the scene clock) |
-| 3294 | 1:49.8 | cutscene_extraction | `(camera_set dont_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3294 | 1:49.8 | cutscene_extraction | `(camera_set dont_1b 30)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3294 | 1:49.8 | cutscene_extraction | `(object_set_scale cortana 5.0 0)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 3294 | 1:49.8 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 3294 | 1:49.8 | cutscene_extraction | `(custom_animation chief b40 "b40-clip08-idontunder" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3294 | 1:49.8 | cutscene_extraction | `(sound_impulse_start b40_extract_180_chief chief 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3294 | 1:49.8 | cutscene_extraction | `(print "chief: i don't--")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3294 | 1:49.8 | cutscene_extraction | `(sleep (- (sound_impulse_time b40_extract_180_chief) 15.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 44 ticks (hs_runtime.c sleep: the scene clock) |
-| 3338 | 1:51.3 | cutscene_extraction | `(camera_set final_run_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3338 | 1:51.3 | cutscene_extraction | `(camera_set final_run_1b 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3338 | 1:51.3 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 3338 | 1:51.3 | cutscene_extraction | `(custom_animation cortana b40 "clip11-theresnotime" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3338 | 1:51.3 | cutscene_extraction | `(sound_impulse_start b40_extract_190_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3338 | 1:51.3 | cutscene_extraction | `(print "cortana: there's no time! get out of here! find keyes! stop him!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3338 | 1:51.3 | cutscene_extraction | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 3353 | 1:51.8 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 3353 | 1:51.8 | cutscene_extraction | `(custom_animation chief b40 "b40-clip09-theresnotime" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3353 | 1:51.8 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_190_cortana))` | hs/hs.c:5767 | - | CONFIRMED | waits 108 ticks (hs_runtime.c sleep: the scene clock) |
-| 3461 | 1:55.4 | cutscene_extraction | `(camera_set too_late_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3461 | 1:55.4 | cutscene_extraction | `(camera_set too_late_1b 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 3461 | 1:55.4 | cutscene_extraction | `(unit_set_emotion cortana 3)` | hs/hs.c:7043 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
-| 3461 | 1:55.4 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 3461 | 1:55.4 | cutscene_extraction | `(custom_animation cortana b40 "clip12-beforeitstoolate" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 3461 | 1:55.4 | cutscene_extraction | `(sound_impulse_start b40_extract_200_cortana cortana 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 3461 | 1:55.4 | cutscene_extraction | `(print "cortana: before it's too late!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
-| 3461 | 1:55.4 | cutscene_extraction | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
-| 3551 | 1:58.4 | cutscene_extraction | `(fade_out 0.0 0.0 0.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 3551 | 1:58.4 | cutscene_extraction | `(sleep 92)` | hs/hs.c:5767 | - | CONFIRMED | waits 92 ticks (hs_runtime.c sleep: the scene clock) |
-| 3643 | 2:01.4 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
-| 3643 | 2:01.4 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6949 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
-| 3643 | 2:01.4 | cutscene_extraction | `(object_destroy chief)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 3643 | 2:01.4 | cutscene_extraction | `(object_destroy cortana)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 3643 | 2:01.4 | cutscene_extraction | `(object_destroy rifle)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 3643 | 2:01.4 | cutscene_extraction | `(rasterizer_model_ambient_reflection_tint 0.0 0.0 0.0 0.0)` | hs/hs.c:11343 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
-| 3643 | 2:01.4 | cutscene_extraction | `(game_won)` | hs/hs.c:10265 main_won_map_evaluate | - | CONFIRMED | the level's win: OpenCE main/main.c:922 main_won_map sets won_map; the campaign script game_win_script runs the one `win` event right after the scene (convert_campaign.py game_won, campaign_maps/b40.py), the same moment as this last statement |
+| 0 | 0:00.0 | cutscene_extraction | `(wake extraction_music)` | hs/hs.c:5797 | MUSIC | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | extraction_music | `(sleep 40)` | hs/hs.c:5773 | - | CONFIRMED | waits 40 ticks (hs_runtime.c sleep: the scene clock) |
+| 40 | 0:01.3 | extraction_music | `(sound_looping_start b40_extraction_music <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_extraction | `(objects_predict chief)` | hs/hs.c:6700 hs_objects_predict_evaluate | - | DEPARTURE | a resource prefetch only (hs_library_external.c:689 hs_objects_predict -> objects.c:678 object_predict): no visible effect; the port loads the scene's models before the scene starts |
+| 0 | 0:00.0 | cutscene_extraction | `(objects_predict cortana)` | hs/hs.c:6700 hs_objects_predict_evaluate | - | DEPARTURE | a resource prefetch only (hs_library_external.c:689 hs_objects_predict -> objects.c:678 object_predict): no visible effect; the port loads the scene's models before the scene starts |
+| 0 | 0:00.0 | cutscene_extraction | `(object_beautify chief true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_extraction | `(rasterizer_model_ambient_reflection_tint 1.0 1.0 1.0 1.0)` | hs/hs.c:11349 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_extraction | `(cinematic_start)` | hs/hs.c:10150 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
+| 0 | 0:00.0 | cutscene_extraction | `(camera_control true)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 0 | 0:00.0 | cutscene_extraction | `(switch_bsp 2)` | hs/hs.c:9785 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_extraction | `(object_teleport (player0) player0_extraction_safe)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_extraction | `(object_teleport (player1) player1_extraction_safe)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_extraction | `(camera_set chief_zoom_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_extraction | `(camera_set chief_zoom_1b 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_extraction | `(object_destroy chief)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_extraction | `(object_destroy rifle)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_extraction | `(object_create chief)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_extraction | `(object_create rifle)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_extraction | `(unit_set_seat chief "alert")` | hs/hs.c:7271 unit_scripting_set_seat_evaluate | ANIMATION | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_extraction | `(object_teleport chief chief_walk_1_start)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_extraction | `(object_beautify chief true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_extraction | `(object_pvs_activate chief)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 0 | 0:00.0 | cutscene_extraction | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
+| 0 | 0:00.0 | cutscene_extraction | `(recording_play chief chief_walk_1 [recording 21])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | ANIMATION, RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
+| 0 | 0:00.0 | cutscene_extraction | `(sleep 5)` | hs/hs.c:5773 | - | CONFIRMED | waits 5 ticks (hs_runtime.c sleep: the scene clock) |
+| 5 | 0:00.2 | cutscene_extraction | `(fade_in 1.0 1.0 1.0 30)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 5 | 0:00.2 | cutscene_extraction | `(sleep 180)` | hs/hs.c:5773 | - | CONFIRMED | waits 180 ticks (hs_runtime.c sleep: the scene clock) |
+| 185 | 0:06.2 | cutscene_extraction | `(sound_impulse_start b40_extract_010_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 185 | 0:06.2 | cutscene_extraction | `(print "cortana: this is it. halo's control center.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 185 | 0:06.2 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_010_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 57 ticks (hs_runtime.c sleep: the scene clock) |
+| 242 | 0:08.1 | cutscene_extraction | `(camera_set chief_walk_rev_1b 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 242 | 0:08.1 | cutscene_extraction | `(camera_set chief_walk_rev_1a 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 242 | 0:08.1 | cutscene_extraction | `(sleep 180)` | hs/hs.c:5773 | - | CONFIRMED | waits 180 ticks (hs_runtime.c sleep: the scene clock) |
+| 422 | 0:14.1 | cutscene_extraction | `(camera_set control_crane_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 422 | 0:14.1 | cutscene_extraction | `(camera_set control_crane_1b 500)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 422 | 0:14.1 | cutscene_extraction | `(sleep 450)` | hs/hs.c:5773 | - | CONFIRMED | waits 450 ticks (hs_runtime.c sleep: the scene clock) |
+| 872 | 0:29.1 | cutscene_extraction | `(camera_set cortana_insert_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 872 | 0:29.1 | cutscene_extraction | `(camera_set cortana_insert_1b 300)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 872 | 0:29.1 | cutscene_extraction | `(object_teleport chief chief_walk_1_stop)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 872 | 0:29.1 | cutscene_extraction | `(recording_play chief chief_walk_2 [recording 22])` | hs/hs.c:6456 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
+| 872 | 0:29.1 | cutscene_extraction | `(sleep (- (recording_time chief) 15.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 317 ticks (hs_runtime.c sleep: the scene clock) |
+| 1189 | 0:39.6 | cutscene_extraction | `(camera_set plugin_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1189 | 0:39.6 | cutscene_extraction | `(camera_set plugin_1b 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1189 | 0:39.6 | cutscene_extraction | `(sound_looping_start b40_extraction_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 1189 | 0:39.6 | cutscene_extraction | `(custom_animation chief b40 "b40-clip01-thisisit" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1189 | 0:39.6 | cutscene_extraction | `(sleep 60)` | hs/hs.c:5773 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
+| 1249 | 0:41.6 | cutscene_extraction | `(sound_impulse_start b40_extract_020_cortana <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1249 | 0:41.6 | cutscene_extraction | `(print "cortana: that terminal. try there.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1249 | 0:41.6 | cutscene_extraction | `(sleep 84)` | hs/hs.c:5773 | - | CONFIRMED | waits 84 ticks (hs_runtime.c sleep: the scene clock) |
+| 1333 | 0:44.4 | cutscene_extraction | `(effect_new_on_object_marker cyborg chip insertion chief "left hand")` | hs/hs.c:6189 hs_effect_new_from_object_marker_evaluate | MARKER_EFFECT, SOUND, SOUND_STOP | DEPARTURE | the effect starts at the marker's world position and facing on the frame of the call (objects.c object_get_marker_by_name); OpenCE's effect_new_attached_from_markers attaches it to the node for its lifetime, the port's does not follow the node |
+| 1333 | 0:44.4 | cutscene_extraction | `(object_destroy cortana_chip)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1333 | 0:44.4 | cutscene_extraction | `(object_create cortana_chip)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 1333 | 0:44.4 | cutscene_extraction | `(objects_attach chief "left hand" cortana_chip "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 1333 | 0:44.4 | cutscene_extraction | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 1363 | 0:45.4 | cutscene_extraction | `(object_destroy cortana_chip)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1363 | 0:45.4 | cutscene_extraction | `(sleep (camera_time))` | hs/hs.c:5773 | - | CONFIRMED | waits 6 ticks (hs_runtime.c sleep: the scene clock) |
+| 1369 | 0:45.6 | cutscene_extraction | `(camera_set cortana_appearance_1b 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1369 | 0:45.6 | cutscene_extraction | `(camera_set cortana_appearance_1a 90)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1369 | 0:45.6 | cutscene_extraction | `(object_destroy cortana)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 1369 | 0:45.6 | cutscene_extraction | `(object_create cortana)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 1369 | 0:45.6 | cutscene_extraction | `(object_beautify cortana true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 1369 | 0:45.6 | cutscene_extraction | `(unit_suspended cortana true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 1369 | 0:45.6 | cutscene_extraction | `(object_set_scale cortana 7.0 60)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 1369 | 0:45.6 | cutscene_extraction | `(unit_set_emotion cortana 2)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 1369 | 0:45.6 | cutscene_extraction | `(custom_animation cortana b40 "clip00-intronodialoge" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1369 | 0:45.6 | cutscene_extraction | `(sleep (unit_get_custom_animation_time cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 65 ticks (hs_runtime.c sleep: the scene clock) |
+| 1434 | 0:47.8 | cutscene_extraction | `(sound_impulse_start b40_extract_030_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1434 | 0:47.8 | cutscene_extraction | `(print "chief: you alright?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1434 | 0:47.8 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_030_chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 28 ticks (hs_runtime.c sleep: the scene clock) |
+| 1462 | 0:48.7 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 1462 | 0:48.7 | cutscene_extraction | `(custom_animation cortana b40 "clip01-neverbeen" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1462 | 0:48.7 | cutscene_extraction | `(camera_set cant_imagine_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1462 | 0:48.7 | cutscene_extraction | `(camera_set cant_imagine_1b 250)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1462 | 0:48.7 | cutscene_extraction | `(sound_impulse_start b40_extract_040_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1462 | 0:48.7 | cutscene_extraction | `(print "cortana: never been better.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1462 | 0:48.7 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_040_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 52 ticks (hs_runtime.c sleep: the scene clock) |
+| 1514 | 0:50.5 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 1514 | 0:50.5 | cutscene_extraction | `(custom_animation chief b40 "b40-clip04-loop" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1514 | 0:50.5 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 1514 | 0:50.5 | cutscene_extraction | `(custom_animation cortana b40 "clip02-youcantimagine" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1514 | 0:50.5 | cutscene_extraction | `(sound_impulse_start b40_extract_050_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1514 | 0:50.5 | cutscene_extraction | `(print "cortana: you can't imagine the wealth of information--the knowledge! so much! so fast! it's gloriou...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1514 | 0:50.5 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_050_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 182 ticks (hs_runtime.c sleep: the scene clock) |
+| 1696 | 0:56.5 | cutscene_extraction | `(camera_set what_sort_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1696 | 0:56.5 | cutscene_extraction | `(camera_set what_sort_1b 90)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1696 | 0:56.5 | cutscene_extraction | `(object_set_scale cortana 5.0 0)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 1696 | 0:56.5 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 1696 | 0:56.5 | cutscene_extraction | `(custom_animation chief b40 "b40-clip02-sowhatsort" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1696 | 0:56.5 | cutscene_extraction | `(sound_impulse_start b40_extract_060_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1696 | 0:56.5 | cutscene_extraction | `(print "chief: so, what sort of weapon is it?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1696 | 0:56.5 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_060_chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 85 ticks (hs_runtime.c sleep: the scene clock) |
+| 1781 | 0:59.4 | cutscene_extraction | `(unit_set_emotion cortana 4)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 1781 | 0:59.4 | cutscene_extraction | `(camera_set what_talking 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1781 | 0:59.4 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 1781 | 0:59.4 | cutscene_extraction | `(custom_animation cortana b40 "clip03-whatareyou" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1781 | 0:59.4 | cutscene_extraction | `(sound_impulse_start b40_extract_070_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1781 | 0:59.4 | cutscene_extraction | `(print "cortana: what are you talking about?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1781 | 0:59.4 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_070_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 37 ticks (hs_runtime.c sleep: the scene clock) |
+| 1818 | 1:00.6 | cutscene_extraction | `(camera_set how_do_we_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1818 | 1:00.6 | cutscene_extraction | `(camera_set how_do_we_1b 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1818 | 1:00.6 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 1818 | 1:00.6 | cutscene_extraction | `(custom_animation chief b40 "b40-clip03-letsstayfocused" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1818 | 1:00.6 | cutscene_extraction | `(sound_impulse_start b40_extract_080_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1818 | 1:00.6 | cutscene_extraction | `(print "chief: let's stay focused. halo. how do we use it against the covenant?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1818 | 1:00.6 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_080_chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 146 ticks (hs_runtime.c sleep: the scene clock) |
+| 1964 | 1:05.5 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 1964 | 1:05.5 | cutscene_extraction | `(custom_animation chief b40 "b40-clip04-loop" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1964 | 1:05.5 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 1964 | 1:05.5 | cutscene_extraction | `(custom_animation cortana b40 "clip04thisringisnt" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 1964 | 1:05.5 | cutscene_extraction | `(camera_set chief_rev_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1964 | 1:05.5 | cutscene_extraction | `(camera_set chief_rev_1b 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 1964 | 1:05.5 | cutscene_extraction | `(sound_impulse_start b40_extract_090_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 1964 | 1:05.5 | cutscene_extraction | `(print "cortana: this ring isn't a cudgel, you barbarian. it's something else...something much more importa...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 1964 | 1:05.5 | cutscene_extraction | `(sleep (- (sound_impulse_time b40_extract_090_cortana) 120.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 72 ticks (hs_runtime.c sleep: the scene clock) |
+| 2036 | 1:07.9 | cutscene_extraction | `(unit_set_emotion cortana 6)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 2036 | 1:07.9 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_090_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
+| 2156 | 1:11.9 | cutscene_extraction | `(camera_set cortana_cu_2a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2156 | 1:11.9 | cutscene_extraction | `(camera_set access_cu 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2156 | 1:11.9 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 2156 | 1:11.9 | cutscene_extraction | `(custom_animation cortana b40 "clip05theconvenent" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 2156 | 1:11.9 | cutscene_extraction | `(sound_impulse_start b40_extract_100_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2156 | 1:11.9 | cutscene_extraction | `(print "cortana: the covenant were right! this ring...it's forerunner! give me a second to access...yes! th...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2156 | 1:11.9 | cutscene_extraction | `(camera_set cortana_rev_2a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2156 | 1:11.9 | cutscene_extraction | `(camera_set cortana_rev_2b 390)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2156 | 1:11.9 | cutscene_extraction | `(sleep 390)` | hs/hs.c:5773 | - | CONFIRMED | waits 390 ticks (hs_runtime.c sleep: the scene clock) |
+| 2546 | 1:24.9 | cutscene_extraction | `(unit_set_emotion cortana 8)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 2546 | 1:24.9 | cutscene_extraction | `(camera_set wait_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2546 | 1:24.9 | cutscene_extraction | `(camera_set wait_1b 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2546 | 1:24.9 | cutscene_extraction | `(sleep (unit_get_custom_animation_time cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 103 ticks (hs_runtime.c sleep: the scene clock) |
+| 2649 | 1:28.3 | cutscene_extraction | `(unit_set_emotion cortana 5)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 2649 | 1:28.3 | cutscene_extraction | `(camera_set oh_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2649 | 1:28.3 | cutscene_extraction | `(camera_set oh_1b 30)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2649 | 1:28.3 | cutscene_extraction | `(unit_set_emotion cortana 3)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 2649 | 1:28.3 | cutscene_extraction | `(sound_impulse_start b40_extract_101_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2649 | 1:28.3 | cutscene_extraction | `(print "cortana: ohh!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2649 | 1:28.3 | cutscene_extraction | `(custom_animation cortana b40 "clip06-ohhh" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 2649 | 1:28.3 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_101_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 14 ticks (hs_runtime.c sleep: the scene clock) |
+| 2663 | 1:28.8 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 2663 | 1:28.8 | cutscene_extraction | `(custom_animation cortana b40 "clip07-thosecovenant" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 2663 | 1:28.8 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_101_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 0 ticks (hs_runtime.c sleep: the scene clock) |
+| 2663 | 1:28.8 | cutscene_extraction | `(sound_impulse_start b40_extract_110_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2663 | 1:28.8 | cutscene_extraction | `(print "cortana: those covenant fools! they must have known! there must have been signs!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2663 | 1:28.8 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_110_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 97 ticks (hs_runtime.c sleep: the scene clock) |
+| 2760 | 1:32.0 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 2760 | 1:32.0 | cutscene_extraction | `(custom_animation chief b40 "b40-clip05-slowdownyour" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 2760 | 1:32.0 | cutscene_extraction | `(camera_set slow_down_1b 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2760 | 1:32.0 | cutscene_extraction | `(camera_set slow_down_1a 60)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2760 | 1:32.0 | cutscene_extraction | `(sound_impulse_start b40_extract_120_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2760 | 1:32.0 | cutscene_extraction | `(print "chief: slow down. you're losing me.")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2760 | 1:32.0 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_120_chief))` | hs/hs.c:5773 | - | CONFIRMED | waits 71 ticks (hs_runtime.c sleep: the scene clock) |
+| 2831 | 1:34.4 | cutscene_extraction | `(camera_set cortana_cu_2a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2831 | 1:34.4 | cutscene_extraction | `(camera_set cortana_cu_2b 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 2831 | 1:34.4 | cutscene_extraction | `(unit_set_emotion cortana 6)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 2831 | 1:34.4 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 2831 | 1:34.4 | cutscene_extraction | `(custom_animation cortana b40 "clip08-thecovenant" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 2831 | 1:34.4 | cutscene_extraction | `(sound_impulse_start b40_extract_130_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 2831 | 1:34.4 | cutscene_extraction | `(print "cortana: the covenant found something. buried in this ring. something horrible. and now...they're a...` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 2831 | 1:34.4 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_130_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 191 ticks (hs_runtime.c sleep: the scene clock) |
+| 3022 | 1:40.7 | cutscene_extraction | `(camera_set something_buried_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3022 | 1:40.7 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 3022 | 1:40.7 | cutscene_extraction | `(custom_animation chief b40 "b40-clip06-somethingburied" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3022 | 1:40.7 | cutscene_extraction | `(sound_impulse_start b40_extract_140_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3022 | 1:40.7 | cutscene_extraction | `(print "chief: something buried? where?")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3022 | 1:40.7 | cutscene_extraction | `(sleep (- (sound_impulse_time b40_extract_140_chief) 15.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 45 ticks (hs_runtime.c sleep: the scene clock) |
+| 3067 | 1:42.2 | cutscene_extraction | `(camera_set the_captain_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3067 | 1:42.2 | cutscene_extraction | `(camera_set the_captain_1b 30)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3067 | 1:42.2 | cutscene_extraction | `(unit_set_emotion cortana 5)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 3067 | 1:42.2 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 3067 | 1:42.2 | cutscene_extraction | `(custom_animation cortana b40 "clip09-thecaptin" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3067 | 1:42.2 | cutscene_extraction | `(sound_impulse_start b40_extract_150_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3067 | 1:42.2 | cutscene_extraction | `(print "cortana: the captain! we've got to stop the captain!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3067 | 1:42.2 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_150_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 63 ticks (hs_runtime.c sleep: the scene clock) |
+| 3130 | 1:44.3 | cutscene_extraction | `(camera_set chief_captain_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3130 | 1:44.3 | cutscene_extraction | `(camera_set chief_captain_1b 30)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3130 | 1:44.3 | cutscene_extraction | `(object_set_scale cortana 7.0 0)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 3130 | 1:44.3 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 3130 | 1:44.3 | cutscene_extraction | `(custom_animation chief b40 "b40-clip07-keys" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3130 | 1:44.3 | cutscene_extraction | `(sound_impulse_start b40_extract_160_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3130 | 1:44.3 | cutscene_extraction | `(print "chief: keyes? what--")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3130 | 1:44.3 | cutscene_extraction | `(sleep (- (sound_impulse_time b40_extract_160_chief) 15.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 32 ticks (hs_runtime.c sleep: the scene clock) |
+| 3162 | 1:45.4 | cutscene_extraction | `(camera_set keyes_what 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3162 | 1:45.4 | cutscene_extraction | `(camera_set keyes_what_1b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3162 | 1:45.4 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 3162 | 1:45.4 | cutscene_extraction | `(custom_animation cortana b40 "clip10-theweapons" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3162 | 1:45.4 | cutscene_extraction | `(sound_impulse_start b40_extract_170_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3162 | 1:45.4 | cutscene_extraction | `(print "cortana: the weapons cache he's looking for, it's not really--we can't let him get inside!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3162 | 1:45.4 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_170_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 132 ticks (hs_runtime.c sleep: the scene clock) |
+| 3294 | 1:49.8 | cutscene_extraction | `(camera_set dont_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3294 | 1:49.8 | cutscene_extraction | `(camera_set dont_1b 30)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3294 | 1:49.8 | cutscene_extraction | `(object_set_scale cortana 5.0 0)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
+| 3294 | 1:49.8 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 3294 | 1:49.8 | cutscene_extraction | `(custom_animation chief b40 "b40-clip08-idontunder" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3294 | 1:49.8 | cutscene_extraction | `(sound_impulse_start b40_extract_180_chief chief 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3294 | 1:49.8 | cutscene_extraction | `(print "chief: i don't--")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3294 | 1:49.8 | cutscene_extraction | `(sleep (- (sound_impulse_time b40_extract_180_chief) 15.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 44 ticks (hs_runtime.c sleep: the scene clock) |
+| 3338 | 1:51.3 | cutscene_extraction | `(camera_set final_run_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3338 | 1:51.3 | cutscene_extraction | `(camera_set final_run_1b 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3338 | 1:51.3 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 3338 | 1:51.3 | cutscene_extraction | `(custom_animation cortana b40 "clip11-theresnotime" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3338 | 1:51.3 | cutscene_extraction | `(sound_impulse_start b40_extract_190_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3338 | 1:51.3 | cutscene_extraction | `(print "cortana: there's no time! get out of here! find keyes! stop him!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3338 | 1:51.3 | cutscene_extraction | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 3353 | 1:51.8 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 3353 | 1:51.8 | cutscene_extraction | `(custom_animation chief b40 "b40-clip09-theresnotime" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3353 | 1:51.8 | cutscene_extraction | `(sleep (sound_impulse_time b40_extract_190_cortana))` | hs/hs.c:5773 | - | CONFIRMED | waits 108 ticks (hs_runtime.c sleep: the scene clock) |
+| 3461 | 1:55.4 | cutscene_extraction | `(camera_set too_late_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3461 | 1:55.4 | cutscene_extraction | `(camera_set too_late_1b 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 3461 | 1:55.4 | cutscene_extraction | `(unit_set_emotion cortana 3)` | hs/hs.c:7049 unit_set_emotion_evaluate | EMOTION | CONFIRMED |  |
+| 3461 | 1:55.4 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 3461 | 1:55.4 | cutscene_extraction | `(custom_animation cortana b40 "clip12-beforeitstoolate" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 3461 | 1:55.4 | cutscene_extraction | `(sound_impulse_start b40_extract_200_cortana cortana 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 3461 | 1:55.4 | cutscene_extraction | `(print "cortana: before it's too late!")` | hs/hs.c:5885 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
+| 3461 | 1:55.4 | cutscene_extraction | `(sleep 90)` | hs/hs.c:5773 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
+| 3551 | 1:58.4 | cutscene_extraction | `(fade_out 0.0 0.0 0.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 3551 | 1:58.4 | cutscene_extraction | `(sleep 92)` | hs/hs.c:5773 | - | CONFIRMED | waits 92 ticks (hs_runtime.c sleep: the scene clock) |
+| 3643 | 2:01.4 | cutscene_extraction | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
+| 3643 | 2:01.4 | cutscene_extraction | `(unit_stop_custom_animation cortana)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION | CONFIRMED |  |
+| 3643 | 2:01.4 | cutscene_extraction | `(object_destroy chief)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 3643 | 2:01.4 | cutscene_extraction | `(object_destroy cortana)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 3643 | 2:01.4 | cutscene_extraction | `(object_destroy rifle)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 3643 | 2:01.4 | cutscene_extraction | `(rasterizer_model_ambient_reflection_tint 0.0 0.0 0.0 0.0)` | hs/hs.c:11349 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
+| 3643 | 2:01.4 | cutscene_extraction | `(game_won)` | hs/hs.c:10271 main_won_map_evaluate | - | CONFIRMED | the level's win: OpenCE main/main.c:929 main_won_map sets won_map; the campaign script game_win_script runs the one `win` event right after the scene (convert_campaign.py game_won, campaign_maps/b40.py), the same moment as this last statement |
 
 ## Sounds
 
@@ -270,7 +270,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 ## Actors and their level of detail
 
-OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
+OpenCE `render/render_objects.c:456 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
 
 | object | model | kind | movie star | speaks |
 | --- | --- | --- | --- | --- |

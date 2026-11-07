@@ -1,5 +1,5 @@
 /* Host test: every control scheme turns the camera and latches the four look directions the a10 tutorial waits for (player_action_test_look_relative_*, OpenCE
- * player_control.c:1740 player_control_action_test_note), also with player_enable_input false (tutorial_setup: players.c:4856 free-look stays). It drives the real controls_eval
+ * player_control.c:1756 player_control_action_test_note), also with player_enable_input false (tutorial_setup: players.c:4982 free-look stays). It drives the real controls_eval
  * the way level.c does (the scheme's own map plus the keyboard / mouse extra map) with a synthetic pad, half a second per direction.
  *   gcc -std=c11 -Wall -Wextra -Werror -Isrc tests/look_latch_test.c src/controls.c -o look_latch_test */
 #include <stdio.h>

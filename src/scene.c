@@ -107,7 +107,7 @@ static pvr_ptr_t glint_data;
 static pvr_poly_hdr_t glint_header;
 static float glint_point[3];
 
-/* F-TITLE-SUN, when scene.bin carries it: sky_ui light 0's lens, render_sky.c:218-232, rasterizer_lights.c:923-1192, on the menu's heap (no level carries it). The 7 bitmaps are scene textures from `first`.
+/* F-TITLE-SUN, when scene.bin carries it: sky_ui light 0's lens, render_sky.c:218-232, rasterizer_lights.c:928-1197, on the menu's heap (no level carries it). The 7 bitmaps are scene textures from `first`.
  * A row: mirror position, half size at unit depth, alpha, rgb | bitmap << 24; the exporter resolved reflection 0's brightness, the tints and the T^6 centre (last row, DEPARTURE: no such PVR combiner). */
 #define FLARE_BITMAPS 7
 #define FLARE_ROWS 14

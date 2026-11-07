@@ -15,49 +15,49 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | thread | statement | OpenCE | port rows | status | note |
 | ---: | ---: | --- | --- | --- | --- | --- | --- |
-| 0 | 0:00.0 | cutscene_bridge | `(ai false)` | hs/hs.c:5372 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_bridge | `(player_enable_input false)` | hs/hs.c:9477 player_input_enable_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 0 | 0:00.0 | cutscene_bridge | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_bridge | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 15 | 0:00.5 | cutscene_bridge | `(object_teleport (player0) player0_bridge_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_bridge | `(object_teleport (player1) player1_bridge_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_bridge | `(object_destroy chief)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_bridge | `(object_destroy rifle)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_bridge | `(object_create chief)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_bridge | `(object_create rifle)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_bridge | `(object_teleport chief chief_push_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_bridge | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
-| 15 | 0:00.5 | cutscene_bridge | `(object_beautify chief true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_bridge | `(custom_animation chief b30 "b30holomapshort" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_bridge | `(camera_control true)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 15 | 0:00.5 | cutscene_bridge | `(cinematic_start)` | hs/hs.c:10144 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
-| 15 | 0:00.5 | cutscene_bridge | `(camera_set bridge_glory_2a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_bridge | `(camera_set bridge_glory_2b 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_bridge | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_bridge | `(sleep 120)` | hs/hs.c:5767 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
-| 135 | 0:04.5 | cutscene_bridge | `(sound_looping_start a30_bridge_music <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 135 | 0:04.5 | cutscene_bridge | `(camera_set bridge_glory_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 135 | 0:04.5 | cutscene_bridge | `(device_set_position bridge 1.0)` | hs/hs.c:7568 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
-| 135 | 0:04.5 | cutscene_bridge | `(camera_set bridge_glory_1b 300)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 135 | 0:04.5 | cutscene_bridge | `(sleep 150)` | hs/hs.c:5767 | - | CONFIRMED | waits 150 ticks (hs_runtime.c sleep: the scene clock) |
-| 285 | 0:09.5 | cutscene_bridge | `(camera_set bridge_glory_1c 300)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 285 | 0:09.5 | cutscene_bridge | `(sleep 150)` | hs/hs.c:5767 | - | CONFIRMED | waits 150 ticks (hs_runtime.c sleep: the scene clock) |
-| 435 | 0:14.5 | cutscene_bridge | `(camera_set bridge_glory_1d 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 435 | 0:14.5 | cutscene_bridge | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
-| 525 | 0:17.5 | cutscene_bridge | `(camera_set bridge_glory_1e 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 525 | 0:17.5 | cutscene_bridge | `(sleep (- (camera_time) 15.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 165 ticks (hs_runtime.c sleep: the scene clock) |
-| 690 | 0:23.0 | cutscene_bridge | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 690 | 0:23.0 | cutscene_bridge | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 705 | 0:23.5 | cutscene_bridge | `(object_destroy chief)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 705 | 0:23.5 | cutscene_bridge | `(object_destroy rifle)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 705 | 0:23.5 | cutscene_bridge | `(object_teleport (player0) player0_bridge_done)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 705 | 0:23.5 | cutscene_bridge | `(object_teleport (player1) player1_bridge_done)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 705 | 0:23.5 | cutscene_bridge | `(camera_control false)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 705 | 0:23.5 | cutscene_bridge | `(cinematic_stop)` | hs/hs.c:10156 cinematic_stop_evaluate | NEAR, MODEL_TINT | CONFIRMED |  |
-| 705 | 0:23.5 | cutscene_bridge | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 705 | 0:23.5 | cutscene_bridge | `(wake save_cave_bridge)` | hs/hs.c:5791 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 705 | 0:23.5 | cutscene_bridge | `(player_enable_input true)` | hs/hs.c:9477 player_input_enable_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 705 | 0:23.5 | cutscene_bridge | `(ai true)` | hs/hs.c:5372 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_bridge | `(ai false)` | hs/hs.c:5378 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_bridge | `(player_enable_input false)` | hs/hs.c:9483 player_input_enable_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_bridge | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_bridge | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 15 | 0:00.5 | cutscene_bridge | `(object_teleport (player0) player0_bridge_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_bridge | `(object_teleport (player1) player1_bridge_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_bridge | `(object_destroy chief)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_bridge | `(object_destroy rifle)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_bridge | `(object_create chief)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_bridge | `(object_create rifle)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_bridge | `(object_teleport chief chief_push_base)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_bridge | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
+| 15 | 0:00.5 | cutscene_bridge | `(object_beautify chief true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_bridge | `(custom_animation chief b30 "b30holomapshort" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_bridge | `(camera_control true)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 15 | 0:00.5 | cutscene_bridge | `(cinematic_start)` | hs/hs.c:10150 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
+| 15 | 0:00.5 | cutscene_bridge | `(camera_set bridge_glory_2a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_bridge | `(camera_set bridge_glory_2b 120)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_bridge | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_bridge | `(sleep 120)` | hs/hs.c:5773 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
+| 135 | 0:04.5 | cutscene_bridge | `(sound_looping_start a30_bridge_music <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 135 | 0:04.5 | cutscene_bridge | `(camera_set bridge_glory_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 135 | 0:04.5 | cutscene_bridge | `(device_set_position bridge 1.0)` | hs/hs.c:7574 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
+| 135 | 0:04.5 | cutscene_bridge | `(camera_set bridge_glory_1b 300)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 135 | 0:04.5 | cutscene_bridge | `(sleep 150)` | hs/hs.c:5773 | - | CONFIRMED | waits 150 ticks (hs_runtime.c sleep: the scene clock) |
+| 285 | 0:09.5 | cutscene_bridge | `(camera_set bridge_glory_1c 300)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 285 | 0:09.5 | cutscene_bridge | `(sleep 150)` | hs/hs.c:5773 | - | CONFIRMED | waits 150 ticks (hs_runtime.c sleep: the scene clock) |
+| 435 | 0:14.5 | cutscene_bridge | `(camera_set bridge_glory_1d 180)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 435 | 0:14.5 | cutscene_bridge | `(sleep 90)` | hs/hs.c:5773 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
+| 525 | 0:17.5 | cutscene_bridge | `(camera_set bridge_glory_1e 200)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 525 | 0:17.5 | cutscene_bridge | `(sleep (- (camera_time) 15.0))` | hs/hs.c:5773 | - | CONFIRMED | waits 165 ticks (hs_runtime.c sleep: the scene clock) |
+| 690 | 0:23.0 | cutscene_bridge | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 690 | 0:23.0 | cutscene_bridge | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 705 | 0:23.5 | cutscene_bridge | `(object_destroy chief)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 705 | 0:23.5 | cutscene_bridge | `(object_destroy rifle)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 705 | 0:23.5 | cutscene_bridge | `(object_teleport (player0) player0_bridge_done)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 705 | 0:23.5 | cutscene_bridge | `(object_teleport (player1) player1_bridge_done)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 705 | 0:23.5 | cutscene_bridge | `(camera_control false)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 705 | 0:23.5 | cutscene_bridge | `(cinematic_stop)` | hs/hs.c:10162 cinematic_stop_evaluate | NEAR, MODEL_TINT | CONFIRMED |  |
+| 705 | 0:23.5 | cutscene_bridge | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 705 | 0:23.5 | cutscene_bridge | `(wake save_cave_bridge)` | hs/hs.c:5797 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 705 | 0:23.5 | cutscene_bridge | `(player_enable_input true)` | hs/hs.c:9483 player_input_enable_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 705 | 0:23.5 | cutscene_bridge | `(ai true)` | hs/hs.c:5378 | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 
 ## Sounds
 
@@ -67,7 +67,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 ## Actors and their level of detail
 
-OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
+OpenCE `render/render_objects.c:456 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
 
 | object | model | kind | movie star | speaks |
 | --- | --- | --- | --- | --- |

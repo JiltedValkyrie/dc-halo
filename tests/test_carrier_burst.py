@@ -2,7 +2,7 @@
 
 level.c needs KOS and the PVR, so this copies the real corpse state and the real carrier burst block out of it into a small harness and drives it with gameplay.c's
 own pop (a carrier shot dead pops at the end of its clip and emits the event), campaign.c's runtime rows, ai.c's unit state and savegame.c's pack / unpack.  What it pins
-(OpenCE units.c:10374 unit_update_animation -> unit_destroy :2689 -> object_destroy then unit_test_spawning :1617 -> ai/actors.c:2866 actors_spawn_from_unit ->
+(OpenCE units.c:10421 unit_update_animation -> unit_destroy :2689 -> object_destroy then unit_test_spawning :1617 -> ai/actors.c:2866 actors_spawn_from_unit ->
 actor_create_for_unit -> encounters.c:2068 encounter_attach_actor / :2138 original_count++):
   * the carrier's body (its corpse) is gone with the pop;
   * a carrier whose spawn row has no encounter or squad (actors.c:2897), or that has no spawn row, makes no form and draws nothing from the gameplay stream;

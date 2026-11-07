@@ -1,10 +1,10 @@
 """MULTIPLAYER map data (docs/archive/multiplayer/MP_PORT_PLAN.md S4; tracker F15): the scenario's netgame rows as mpgame.bin, read by src/mp_netgame.h.
 
 What OpenCE reads from the scenario for a game engine, kept 1:1 (field names as invader's scenario.json):
-  - player starting locations: position, facing, team index, bsp index, type 0-3 (game/players.c:1273 find_best_starting_location_index,
-    game/game_engine.c:3569 match_game_type);
+  - player starting locations: position, facing, team index, bsp index, type 0-3 (game/players.c:1279 find_best_starting_location_index,
+    game/game_engine.c:3670 match_game_type);
   - netgame flags: position, facing, type (ctf flag ... teleport from, teleport to, hill flag), usage id (a teleporter pair's channel; a flag's team);
-  - netgame equipment: flags, type 0-3, team index, spawn time, position, facing, item collection (game/game_engine.c:8832 game_engine_update_item_spawn);
+  - netgame equipment: flags, type 0-3, team index, spawn time, position, facing, item collection (game/game_engine.c:9045 game_engine_update_item_spawn);
   - the item collections those name: default spawn time, permutations (weight, item tag path).
 Item tag paths are kept as text (64 B rows): the level maps them to its weapon / equipment slots at load (S6). No starting equipment yet (S5 check).
 
@@ -150,7 +150,7 @@ GT_CTF, GT_SLAYER, GT_RACE, GT_ALL, GT_ALL_NON_TEAM, GT_ALL_NORMAL = 1, 2, 5, 12
 
 
 def match_game_type(game_type, types):
-    """OpenCE game/game_engine.c:3569 match_game_type with a game engine running (src/mp_engine.h mp_match_game_type, the runtime's copy)."""
+    """OpenCE game/game_engine.c:3670 match_game_type with a game engine running (src/mp_engine.h mp_match_game_type, the runtime's copy)."""
     r = False
     for e in types:
         r |= e == game_type
@@ -164,13 +164,13 @@ def match_game_type(game_type, types):
 
 
 def slayer_start(start):
-    """A start row a Slayer match may rate (game_engine.c:7528: a start whose types miss the game type rates 0)."""
+    """A start row a Slayer match may rate (game_engine.c:7725-7728: a start whose types miss the game type rates 0)."""
     return match_game_type(GT_SLAYER, start[4])
 
 
 def teleporter_pairs(flags):
     """[(from flag index, to flag index)]: each 'teleport from' to the first 'teleport to' of the same usage id (OpenCE's team_index:
-    game/game_engine.c:4426-4453 game_engine_update_teleporter, :5469 find_netgame_flags with maximum 1)."""
+    game/game_engine.c:4537-4564 game_engine_update_teleporter, :5469 find_netgame_flags with maximum 1)."""
     to = {}
     for i, (_, _, typ, usage) in enumerate(flags):
         if typ == FLAG_TELEPORT_TO:

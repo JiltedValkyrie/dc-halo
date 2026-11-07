@@ -2,10 +2,10 @@
  * weapon.h record types only, no KOS), host tested by tests/mp_bot_gun_test.c. DEPARTURE, no OpenCE source (no bots); the numbers it reads are the player's:
  *   - rate (HYPOTHESIS, Senior 2026-11-03): the trigger's SUSTAINED rate, rof_final (the AR ramps rof_initial -> rof_final, weapons.c trigger_update; a bot holds the trigger, so it fires at the
  *     end of the ramp; a trigger with rof_final 0 takes rof_initial). Senior 2026-11-03.
- *   - automatic: not WPN_TRIGGER_LATCHED (items/weapon_definitions.h:52 _weapon_trigger_latched_bit; items/weapons.c:1972: a latched trigger of a player's
+ *   - automatic: not WPN_TRIGGER_LATCHED (items/weapon_definitions.h:52 _weapon_trigger_latched_bit; items/weapons.c:1984: a latched trigger of a player's
  *     weapon fires again only after a release, mp_bot_trigger's press / let go).
- *   - magazine: rounds_loaded_maximum; reload: the reload-while-empty animation length - 1 ticks (weapon.c start_reload, weapons.c:1738 / :1351), 67 - 1
- *     when it has none (the pistol's); the shotgun (wpn_def_t type 1) reloads one shell a cycle (weapons.c:1519-1566): per_round, the same ticks a shell (HYPOTHESIS: the shell cycle
+ *   - magazine: rounds_loaded_maximum; reload: the reload-while-empty animation length - 1 ticks (weapon.c start_reload, weapons.c:1750 / :1351), 67 - 1
+ *     when it has none (the pistol's); the shotgun (wpn_def_t type 1) reloads one shell a cycle (weapons.c:1531-1578): per_round, the same ticks a shell (HYPOTHESIS: the shell cycle
  *     length read as the reload-empty animation's; Senior 2026-11-03).
  *   - heat_per_round, charging_ticks, zoom_levels: mp_bot_gun_class's refusals (heat, charge, the sniper's two zoom levels).
  *   - projectiles_per_shot pellets are fire_as_actor's (level.c), one round a shot (rounds_per_shot as the trigger says). */

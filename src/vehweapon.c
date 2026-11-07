@@ -45,7 +45,7 @@ static shz_vec3_t vector_of(float yaw, float pitch) {   /* vector3d_from_euler_a
 }
 
 static int screen(const wpn_mount_t *m) { return m && (m->flags & WPN_MOUNT_AIM_SCREEN); }
-static int yaw_wraps(const wpn_mount_t *m) { return (m->yaw_hi - m->yaw_lo) - TWO_PI_F > -1.0e-4f; }   /* units.c:9745 */
+static int yaw_wraps(const wpn_mount_t *m) { return (m->yaw_hi - m->yaw_lo) - TWO_PI_F > -1.0e-4f; }   /* units.c:9792 */
 
 void vehweapon_local_angles(const vehweapon_frame_t *f, const float v[3], float *yaw, float *pitch) { angles_of(to_local(f, v), yaw, pitch); }
 
@@ -74,7 +74,7 @@ void vehweapon_reset(vehweapon_t *w, uint32_t serial, unsigned kind, const float
         w->rounds = (int16_t)(loaded > 0 ? loaded : d->rounds_loaded_maximum);
         w->mag_state = VEHWEAPON_MAG_IDLE;
     }
-    w->idle[0] = w->idle[1] = 127;   /* weapons.c:875 weapon_new */
+    w->idle[0] = w->idle[1] = 127;   /* weapons.c:882 weapon_new */
 }
 
 /* One axis of unit_euler_aiming_update's acceleration plan: approach `target` with |velocity| <= vmax and |change of velocity| <= accel per tick,
@@ -104,11 +104,11 @@ void vehweapon_aim(vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t
     float yaw, pitch, want_yaw, want_pitch;
     angles_of(to_local(f, w->aim), &yaw, &pitch);
     angles_of(to_local(f, desired), &want_yaw, &want_pitch);
-    if (screen(m)) {   /* units.c:9745-9780: the desired angles inside the bounds (a wrapping yaw keeps its value) */
+    if (screen(m)) {   /* units.c:9792-9827: the desired angles inside the bounds (a wrapping yaw keeps its value) */
         if (!yaw_wraps(m)) want_yaw = shz_clampf(want_yaw, m->yaw_lo, m->yaw_hi);
         want_pitch = shz_clampf(want_pitch, m->pitch_lo, m->pitch_hi);
     }
-    if (m->aim_velocity == 0.0f && m->aim_accel == 0.0f) {   /* units.c:5840: aiming = desired, clipped */
+    if (m->aim_velocity == 0.0f && m->aim_accel == 0.0f) {   /* units.c:5876: aiming = desired, clipped */
         yaw = want_yaw; pitch = want_pitch; w->aim_vel[0] = w->aim_vel[1] = 0.0f;
     } else {
         float target = (screen(m) && !yaw_wraps(m)) ? want_yaw : yaw + wrap_pi(want_yaw - yaw);   /* bounded yaw never goes the short way round through the gap */
@@ -211,8 +211,8 @@ static void ai_direction(const vehweapon_t *w, const wpn_mount_t *m, const vehwe
 }
 
 static void direction(const vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, int trigger, const float origin[3], const float marker_fwd[3], float out[3]) {
-    if (f->ai) ai_direction(w, m, f, trigger, origin, out);                  /* actor_aim_projectile (weapons.c:2477) */
-    else if (f->posed_ok[trigger & 1]) memcpy(out, marker_fwd, 12);         /* weapons.c:2440-2445: the posed barrel's forward */
+    if (f->ai) ai_direction(w, m, f, trigger, origin, out);                  /* actor_aim_projectile (weapons.c:2534) */
+    else if (f->posed_ok[trigger & 1]) memcpy(out, marker_fwd, 12);         /* weapons.c:2497-2502: the posed barrel's forward */
     else if (screen(m)) vehweapon_clip(m, f, w->aim, out);                  /* no posed barrel: the clipped aim stands for it */
     else memcpy(out, marker_fwd, 12);                                        /* no aiming screen: the gun does not move (the Banshee) */
     const shz_vec3_t d = shz_vec3_init(out[0], out[1], out[2]);
@@ -220,7 +220,7 @@ static void direction(const vehweapon_t *w, const wpn_mount_t *m, const vehweapo
     if (l2 < 1.0e-12f) { out[0] = f->r[0]; out[1] = f->r[3]; out[2] = f->r[6]; return; }
     const shz_vec3_t n = shz_vec3_scale(d, shz_inv_sqrtf(l2));
     out[0] = n.x; out[1] = n.y; out[2] = n.z;
-    /* weapons.c:2476 -> aim_assist.c:542 player_aim_projectile: the gunner is a player, the barrel's direction bends toward what is under the reticle */
+    /* weapons.c:2533 -> aim_assist.c:550 player_aim_projectile: the gunner is a player, the barrel's direction bends toward what is under the reticle */
     if (!f->ai && f->player) {
         vehweapon_player_aim_t *a = f->player;
         if (!a->asked) { a->asked = 1; a->ok = (uint8_t)(a->resolve && a->resolve(a) != 0); }   /* the first round that fires: the level traces the camera ray now */
@@ -254,14 +254,14 @@ int vehweapon_tick(vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t
     const wpn_def_t *d = w->kind != 0xFFFFu ? weapon_def_any(w->kind) : NULL;
     if (!d || !m) return 0;
     int made = 0;
-    /* weapons.c:3067-3110 heat: falls every tick; overheated until it is below the recovery threshold */
+    /* weapons.c:3124-3167 heat: falls every tick; overheated until it is below the recovery threshold */
     if (w->heat > 0.0f) {
         if (d->heat_overheated > 0.0f && w->heat >= d->heat_overheated) w->overheated = 1;
         w->heat -= d->heat_loss_per_second * (1.0f / 30.0f);
         if (w->heat < 0.0f) w->heat = 0.0f;
         if (w->overheated && w->heat < d->heat_recovery) w->overheated = 0;
     }
-    /* the magazine (weapons.c:3195-3215): a chamber runs down; an empty magazine reloads at once (no first person reload animation: 0 ticks,
+    /* the magazine (weapons.c:3252-3272): a chamber runs down; an empty magazine reloads at once (no first person reload animation: 0 ticks,
      * :1735; the reserve of a vehicle weapon is never spent, :1546) and is unchambered, which starts the chamber */
     if (w->mag_state == VEHWEAPON_MAG_CHAMBERING) {
         if (w->mag_timer > 0) w->mag_timer--;
@@ -277,9 +277,9 @@ int vehweapon_tick(vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t
         const wpn_trigger_def_t *t = weapon_trigger_any(w->kind, ti);
         if (!t) continue;
         int down = (held >> ti) & 1u;
-        ramp(&w->rate[ti], down ? t->rof_accel : -t->rof_decel);   /* weapons.c:3425 the ramps while the trigger is held */
+        ramp(&w->rate[ti], down ? t->rof_accel : -t->rof_decel);   /* weapons.c:3482 the ramps while the trigger is held */
         ramp(&w->error[ti], down ? t->error_accel : -t->error_decel);
-        /* weapons.c:3291-3299: a trigger that is down and may fire again begins firing, else its idle ticks count up (to 127) */
+        /* weapons.c:3348-3356: a trigger that is down and may fire again begins firing, else its idle ticks count up (to 127) */
         float rof = t->rof_initial + (t->rof_final - t->rof_initial) * w->rate[ti];
         float required = rof > 0.0001f ? 30.0f / rof : 0.0f;   /* weapon_trigger_can_fire_again: ticks_since_fire + 1 >= required */
         int magazine = t->magazine >= 0 && d->rounds_loaded_maximum > 0;

@@ -84,10 +84,10 @@ class StagingTests(unittest.TestCase):
 
 class ContractTests(unittest.TestCase):
     def test_player_shield_damage_follows_damage_c(self):
-        self.assertIn("if (shield_hit) pl->shield_damage = 1.0f;", GAMEPLAY)   # damage.c:988: not set by the hit that depleted the shield
+        self.assertIn("if (shield_hit) pl->shield_damage = 1.0f;", GAMEPLAY)   # damage.c:994: not set by the hit that depleted the shield
         tick = body("tick_player_shield", GAMEPLAY)
-        self.assertIn("p->shield_damage -= GP_DAMAGE_DECAY;", tick)             # damage.c:2153-2154
-        self.assertIn("p->shield_damage_timer = -1", tick)                       # damage.c:2162-2166
+        self.assertIn("p->shield_damage -= GP_DAMAGE_DECAY;", tick)             # damage.c:2169-2170
+        self.assertIn("p->shield_damage_timer = -1", tick)                       # damage.c:2178-2182
 
     def test_flare_costs_nothing_at_rest(self):
         view = body("draw_viewmodel")

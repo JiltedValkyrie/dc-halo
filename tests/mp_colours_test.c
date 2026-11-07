@@ -1,5 +1,5 @@
-/* tests/mp_colours_test.c (F15.c, Option B): src/mp_colours.h against OpenCE game/game_engine.c:7149-7176, "saved games/player_profile.c":199-219 / :328-343
- * and networking/network_server_manager.c:4138-4175. Run by tests/test_mp_colours.py. */
+/* tests/mp_colours_test.c (F15.c, Option B): src/mp_colours.h against OpenCE game/game_engine.c:7319-7346, "saved games/player_profile.c":199-219 / :328-343
+ * and networking/network_server_manager.c:4443-4480. Run by tests/test_mp_colours.py. */
 #include <stdio.h>
 #include "mp_colours.h"
 

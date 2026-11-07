@@ -54,7 +54,7 @@ Source: OpenCE game/game_engine_multiplayer_sounds.c:35 enum multiplayer_informa
 | King | 2 / 3 | one_minute_to_win / 30_seconds_to_win | a FFA player 60 s / 30 s from the hill time (king.c:509, :495, :1185, :1170) | optional (nice: the lead warning) |
 | King | 4-7 | red / blue team minute / 30 seconds | same, teams (king.c:488, :502, :1163, :1178) | optional |
 | King | 42 | countdown_timer_end (sfx) | hill time reached, game end tick (king.c:516, :1191) | MUST |
-| King | 1 | game_over | game_engine.c:5687 every mode | shared, on disc |
+| King | 1 | game_over | game_engine.c:5855 every mode | shared, on disc |
 | CTF | 22 | capture_the_flag | match start (ctf.c:395); no team variant, CTF is always teams | MUST |
 | CTF | 11 / 8 | red / blue_team_has_the_flag | a player grabs the enemy flag (ctf.c:1258, the carrier's team); repeated every CTF_WARNING_SOUND_INTERVAL while held (ctf.c:1397, the OTHER team's clip: warning to the owners) | MUST |
 | CTF | 13 / 10 | red / blue_team_score | a capture (ctf.c:1236) | MUST |
@@ -73,7 +73,7 @@ Source: OpenCE game/game_engine_multiplayer_sounds.c:35 enum multiplayer_informa
 | Race | 26 | countdown_timer (sfx) | each lap flag touched (race.c:748, :1675) | MUST |
 | Race | 42 | countdown_timer_end (sfx) | a lap completed (race.c:606) | MUST |
 | Race | 1 | game_over | shared | shared |
-| all | 29 / 31 / 26 / 27 / 14-18 / 21 / 35 | respawn ticks, timer, teleporter, multi-kill, Slayer names | game_engine.c:9289-9355, :4543, :8537-8663 | on Disc 3 already (Slayer set) |
+| all | 29 / 31 / 26 / 27 / 14-18 / 21 / 35 | respawn ticks, timer, teleporter, multi-kill, Slayer names | game_engine.c:9505-9571, :4543, :8537-8663 | on Disc 3 already (Slayer set) |
 
 ### AICA cost per mode (new rows only; the Slayer set of 15 rows is already resident: 29.3 s = 161 KB at 11 kHz / 323 KB at 22 kHz)
 

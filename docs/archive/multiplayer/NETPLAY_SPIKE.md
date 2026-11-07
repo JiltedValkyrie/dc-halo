@@ -112,7 +112,7 @@ Serial KOS side, for the record: `scif.c` 1,725 B text + 1,044 B bss; `scif_writ
 
 `<OPENCE_SOURCE>/networking/network_server_manager.c`:
 - Client sends `message_client_game_update { update_number, player_count, struct player_action actions[] }` (line 633). `struct player_action` is **0x20 B** (`game/players.h:64`).
-- Server broadcasts `message_server_game_update { update_number, random_seed, game_time, player_count, player_updates[N * PLAYER_UPDATE_SIZE 0x20] }` every tick (lines 641-649, `PLAYER_UPDATE_SIZE = 0x20` at 505; `network_client_manager.c:664` asserts size `0x10 + MAXIMUM_NUMBER_OF_PLAYERS * 0x20`). The sequence number mask comment at line 507: "the top bit was the lockstep netcode's out of sync, which clients no longer set".
+- Server broadcasts `message_server_game_update { update_number, random_seed, game_time, player_count, player_updates[N * PLAYER_UPDATE_SIZE 0x20] }` every tick (lines 641-649, `PLAYER_UPDATE_SIZE = 0x20` at 505; `network_client_manager.c:680` asserts size `0x10 + MAXIMUM_NUMBER_OF_PLAYERS * 0x20`). The sequence number mask comment at line 507: "the top bit was the lockstep netcode's out of sync, which clients no longer set".
 - Model: **input replication, server-ordered, every machine simulates the whole world** (random_seed in the update). Not state snapshots.
 - OpenCE 2 players: client 8 + 32 = 40 B, server 16 + 64 = 80 B per tick. Close to the budget above (14 / 76).
 

@@ -50,7 +50,7 @@ class LookTicks(unittest.TestCase):
 
     def test_doc_timeline(self):
         text = DOC.read_text(encoding="utf-8")
-        self.assertIn("(sleep_until (= 2 (ai_command_list_status monitor)) 1)` | hs/hs.c:5779 | - | CONFIRMED | waits 90 ticks", text)   # handoff, after monitor_inspect
+        self.assertIn("(sleep_until (= 2 (ai_command_list_status monitor)) 1)` | hs/hs.c:5785 | - | CONFIRMED | waits 90 ticks", text)   # handoff, after monitor_inspect
         self.assertIn("| chill_woman | `(object_create_anew index_holo)`", text)
         self.assertTrue(any(l.startswith("| 2796 |") and "object_create_anew index_holo" in l for l in text.splitlines()))   # was 2706
 

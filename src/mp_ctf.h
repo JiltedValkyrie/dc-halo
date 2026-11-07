@@ -29,7 +29,7 @@ enum {
     MP_CTF_SND_RED_HAS_FLAG = 11, MP_CTF_SND_RED_RETURNED = 12, MP_CTF_SND_RED_SCORE = 13,
     MP_CTF_SND_START = 22, MP_CTF_SND_FLAG_FAILURE = 28
 };
-/* ui\multiplayer_game_text string ids (game_engine_ctf.c:188-205) */
+/* ui\multiplayer_game_text string ids (game_engine_ctf.c:192-209) */
 enum {
     MP_CTF_STR_SCORES = 140, MP_CTF_STR_YOU_SCORED, MP_CTF_STR_ENEMY_SCORED, MP_CTF_STR_ALLY_SCORED, MP_CTF_STR_YOU_RETURNED,
     MP_CTF_STR_ENEMY_HAS_FLAG, MP_CTF_STR_ENEMY_RETURNED, MP_CTF_STR_ALLY_HAS_FLAG, MP_CTF_STR_ALLY_RETURNED,
@@ -60,7 +60,7 @@ typedef struct {
     mp_ctf_msg_t msg[MP_CTF_MAX_MSGS];
 } mp_ctf_t;
 
-/* ---- the builders (game_engine.c:6592 CTF, :6627 CTF Pro, :6697 Iron CTF), plus game_variant_options_default ---- */
+/* ---- the builders (game_engine.c:6762 CTF, :6627 CTF Pro, :6697 Iron CTF), plus game_variant_options_default ---- */
 
 static inline void mp_variant_ctf(mp_variant_t *v, int kind) { mp_variant_preset(v, kind == MP_CTF_CTF ? MP_PRESET_CTF : kind == MP_CTF_PRO ? MP_PRESET_CTF_PRO : MP_PRESET_IRON_CTF); }   /* mp_presets.h */
 static inline int mp_ctf_generic_start_eq(int kind) { return kind == MP_CTF_PRO; }
@@ -196,7 +196,7 @@ static inline void mp_ctf_unit_died(mp_ctf_t *c, int player, const float pos[3])
     memcpy(c->pos[f], pos, sizeof(c->pos[f]));   /* last_owned stops being refreshed: the 17 s run from the last carried tick */
 }
 
-/* ---- per tick (game_engine.c:4817-4844, :8010-8110) ---- */
+/* ---- per tick (game_engine.c:4928-4955, :8010-8110) ---- */
 
 /* One game tick, before mp_tick: A the flag objects (auto return), B every player (capture), C the end and the warning sounds. pos[i] / alive[i]: the units. */
 static inline void mp_ctf_tick(mp_ctf_t *c, mp_game_t *g, const float (*pos)[3], const uint8_t *alive) {

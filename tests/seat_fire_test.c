@@ -1,5 +1,5 @@
 /* 9c_hog_passenger_fire: src/seat_fire.h, the player's own weapon in a vehicle seat (run by tests/test_seat_fire.py, which prepends gameplay.c's gameplay_seat_clip_aim).
- * The seat rule (units.c:2390 / :8151 / :3105-3127), the aim clip (units.c:7543) and FIREFIGHT's unlimited ammo with the campaign's spending unchanged (weapons.c:1546, :2636, :2793). */
+ * The seat rule (units.c:2399 / :8151 / :3105-3127), the aim clip (units.c:7579) and FIREFIGHT's unlimited ammo with the campaign's spending unchanged (weapons.c:1558, :2636, :2793). */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -24,7 +24,7 @@ static void seat_rule(void) {
     CHECK(!seat_fire_allowed(passenger, K_RIFLE, 1, 0, 1), "at the wheel: no own weapon, whatever the row");
     CHECK(!seat_fire_allowed(gunner, K_RIFLE, 0, 1, 1), "gunner seat: the vehicle gun, not his own");
     CHECK(!seat_fire_allowed(passenger, K_RIFLE, 0, 1, 1), "on the gun: no own weapon, whatever the row");
-    CHECK(!seat_fire_allowed(passenger, K_RIFLE, 0, 0, 0), "the enter / exit clip runs: busy (units.c:5998)");
+    CHECK(!seat_fire_allowed(passenger, K_RIFLE, 0, 0, 0), "the enter / exit clip runs: busy (units.c:6034)");
     CHECK(!seat_fire_allowed(passenger, 16u, 0, 0, 1) && !seat_fire_can_use(0xffffu, 99u), "no weapon / out of range: no fire");
     /* unit_weapon_next_index at the seat */
     CHECK(seat_fire_ready(marine_passenger, K_RIFLE, K_PISTOL) == K_RIFLE, "the weapon in hand first when usable");
@@ -63,8 +63,8 @@ static void aim_clip(void) {
 typedef struct { int mag, reserve; float age; } gun_t;
 static gun_t frame(gun_t g, int firefight, int seated_fire, int fire, int reload) {
     const seat_fire_ammo_t before = { g.mag, g.reserve, g.age };
-    if (fire && g.mag > 0) { g.mag--; g.age += 0.01f; }                  /* weapons.c:2636 rounds_loaded, :2793 a player's weapon ages */
-    if (reload) { int n = g.reserve < 32 ? g.reserve : 32; g.reserve -= n - g.mag; g.mag = n; }   /* weapons.c:1546 rounds_total */
+    if (fire && g.mag > 0) { g.mag--; g.age += 0.01f; }                  /* weapons.c:2693 rounds_loaded, :2793 a player's weapon ages */
+    if (reload) { int n = g.reserve < 32 ? g.reserve : 32; g.reserve -= n - g.mag; g.mag = n; }   /* weapons.c:1558 rounds_total */
     if (seat_fire_unlimited(firefight, seated_fire)) seat_fire_keep_ammo(&before, &g.mag, &g.reserve, &g.age);
     return g;
 }

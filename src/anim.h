@@ -59,9 +59,9 @@ int anim_find_idle(const anim_set_t *set);                           /* best sta
  * Returns -1 when that exact family has no clip; %N permutations are accepted. */
 int anim_find_related(const anim_set_t *set, int idle, const char *action);
 /* F-PARITY-EVADE: the AI dive and evade clips of an actor's weapon class, found from its stand idle with anim_find_related. kind is gameplay.h GP_DIVE_* (tools/assets/convert_anims.py
- * DIVE_SLOTS order: front, back, left, right, evade left, evade right; units.c:8537-8553); NULL out of range. */
+ * DIVE_SLOTS order: front, back, left, right, evade left, evade right; units.c:8578-8594); NULL out of range. */
 const char *anim_dive_action(unsigned kind);
-/* A dive clip of `frame_count` frames runs one frame a 30 Hz tick and its last frame carries no motion (units.c:10385 ignore_translation, the corpse rule), so it is frame_count - 1
+/* A dive clip of `frame_count` frames runs one frame a 30 Hz tick and its last frame carries no motion (units.c:10432 ignore_translation, the corpse rule), so it is frame_count - 1
  * ticks long; 0 for a clip of under 3 frames (nothing to move by). anim_dive_pose_frame: the frame to show after `age` ticks of it have run (the one whose motion was just applied;
  * 0 before the first tick, the last shown frame frame_count - 2 when it outlasts the clip). */
 unsigned anim_dive_ticks(int frame_count);
@@ -70,16 +70,16 @@ int anim_dive_pose_frame(unsigned age, int frame_count);
  * pistol idle). -1 when the graph has no such clip; %N permutations are accepted. */
 int anim_find_in_seat(const anim_set_t *set, int idle, const char *seat);
 /* 'DCWC' (tools/assets/convert_anims.py, anims.pak key ANIM_STANCE_KEY | antr tag): the `stand` seat's weapon class idle and
- * move-front clips for a weapon type label ("" = unarmed), as units.c:8151 unit_set_or_test_seat_and_weapon_label matches it
+ * move-front clips for a weapon type label ("" = unarmed), as units.c:8192 unit_set_or_test_seat_and_weapon_label matches it
  * (case-insensitive). label may be unterminated within label_len. 0 found, -1 absent or malformed. */
 #define ANIM_STANCE_KEY 0xC0000000u
 int anim_stance_find(const void *blob, size_t size, const char *label, size_t label_len, int16_t *idle, int16_t *move);
-/* The same row with the class's airborne clip (units.c:10599 _unit_state_airborne -> weapon class slot 16): -1 when the blob is a v0 one (a10) or the class has none. */
+/* The same row with the class's airborne clip (units.c:10646 _unit_state_airborne -> weapon class slot 16): -1 when the blob is a v0 one (a10) or the class has none. */
 int anim_stance_find_air(const void *blob, size_t size, const char *label, size_t label_len, int16_t *idle, int16_t *move, int16_t *airborne);
 /* 'DCMA': the stand seat's OpenCE mouth-aperture overlay, as a DCN2 index. */
 #define ANIM_MOUTH_KEY 0x60000000u
 int anim_mouth_find(const void *blob, size_t size, int16_t *mouth);
-/* The same blob's emotion overlay (the spare word, DCN2 index + 1; 0 and a10's blob: none): the stand seat's emotions clip, whose frame is the emotion index (units.c:11390-11420). -1 none. */
+/* The same blob's emotion overlay (the spare word, DCN2 index + 1; 0 and a10's blob: none): the stand seat's emotions clip, whose frame is the emotion index (units.c:11437-11467). -1 none. */
 int anim_emotion_find(const void *blob, size_t size, int16_t *emotion);
 /* 'DCDV' (convert_anims.py, anims.pak key ANIM_DEVICE_KEY | antr tag): a machine graph's device animations (antr devices[0]) as DCN2
  * indices, -1 none: `position` (overlay on the position) and `power` (overlay on power).  0 found, -1 absent or malformed. */
@@ -87,8 +87,8 @@ int anim_emotion_find(const void *blob, size_t size, int16_t *emotion);
 int anim_device_find(const void *blob, size_t size, int16_t *position, int16_t *power);
 /* 9c P2: 'DCVS' kind 1 (convert_anims.py bake_riders, the same key as DCDV, told apart by the magic): a biped graph's seat row for a vehicle seat label (case-insensitive,
  * units.c unit_get_seat_entrance_point's _stricmp), with the extension row when the blob has one (ext word 72). Clips are DCN2 indices of the biped's own graph, -1 none.
- * types: the lower case weapon type labels (4 bytes, unterminated when 4 long) a unit can use in the seat (units.c:8151 unit_set_or_test_seat_and_weapon_label);
- * bounds: the armed class' aiming screen x0 x1 (yaw, radians, right negative) y0 y1 (pitch), meaningful when aim >= 0 (units.c:10051 the idle state's aiming screen). */
+ * types: the lower case weapon type labels (4 bytes, unterminated when 4 long) a unit can use in the seat (units.c:8192 unit_set_or_test_seat_and_weapon_label);
+ * bounds: the armed class' aiming screen x0 x1 (yaw, radians, right negative) y0 y1 (pitch), meaningful when aim >= 0 (units.c:10098 the idle state's aiming screen). */
 #define ANIM_RIDER_TYPES 12
 typedef struct {
     int16_t enter, exit, idle, armed_idle, aim;
@@ -123,15 +123,15 @@ enum {   /* the antr part names; only gut, chest and head have clips of their ow
     ANIM_PART_R_ARM, ANIM_PART_R_HAND, ANIM_PART_R_LEG, ANIM_PART_R_FOOT, ANIM_DAMAGE_PARTS
 };
 enum {   /* anim_damage_thresholds_t.flags */
-    ANIM_DAMAGE_RESISTS_PINGS = 1,         /* unit flag `resists pings` (units.c:7128) */
-    ANIM_DAMAGE_DOES_NOT_REORIENT = 2,     /* unit flag `don't reface during pings` (units.c:6906) */
-    ANIM_DAMAGE_NO_DYING_AIRBORNE = 4      /* biped flag `has no dying airborne` (units.c:6748, 10368) */
+    ANIM_DAMAGE_RESISTS_PINGS = 1,         /* unit flag `resists pings` (units.c:7164) */
+    ANIM_DAMAGE_DOES_NOT_REORIENT = 2,     /* unit flag `don't reface during pings` (units.c:6942) */
+    ANIM_DAMAGE_NO_DYING_AIRBORNE = 4      /* biped flag `has no dying airborne` (units.c:6784, 10368) */
 };
 enum { ANIM_INFO_NONE, ANIM_INFO_DX_DY, ANIM_INFO_DX_DY_DYAW, ANIM_INFO_DX_DY_DZ_DYAW };   /* animation frame_info_type */
 
 typedef struct {
     uint32_t biped_tag;                     /* the bipd tag index these belong to */
-    float soft_ping, hard_ping, hard_death; /* thresholds on the unit's current_body_damage, 0..1 (units.c:6547-6573) */
+    float soft_ping, hard_ping, hard_death; /* thresholds on the unit's current_body_damage, 0..1 (units.c:6583-6609) */
     uint16_t soft_ticks, hard_ticks;        /* soft / hard ping minimum interrupt ticks (the cache's runtime fields, seconds x 30) */
     uint32_t flags;                         /* ANIM_DAMAGE_* */
 } anim_damage_thresholds_t;
@@ -160,7 +160,7 @@ float anim_damage_weight(const anim_damage_t *d, int clip);   /* runtime_normali
 int anim_damage_next(const anim_damage_t *d, int clip);       /* next_animation_index, -1 */
 int anim_damage_main(const anim_damage_t *d, int clip);       /* runtime_parent_animation_index: the chain head, -1 */
 int anim_damage_is_clip(const anim_damage_t *d, int clip);    /* 1 for a clip of the table / its chains / the stand seat's death clips */
-/* units.c:6837-6872: a left / right / back clip that resolves to the front entry's chain counts as front (fallen_on_front stays
+/* units.c:6873-6908: a left / right / back clip that resolves to the front entry's chain counts as front (fallen_on_front stays
  * clear and the facing is not turned for it).  1 when main(clip) == head(type, front, part). */
 int anim_damage_is_front_clip(const anim_damage_t *d, int type, int part, int clip);
 int anim_damage_airborne_dead(const anim_damage_t *d);   /* the `stand` seat's airborne-dead clip, -1 */
@@ -172,14 +172,14 @@ int anim_damage_thresholds_shared(const anim_damage_t *d);
 /* Per-frame root motion of a damage clip (units/bipeds.c biped_update_moving).  out = dx, dy, dz, dyaw as authored: dx forward and
  * dy left in the unit's own frame, per tick, world units (CONFIRMED in biped_update_moving); dyaw radians per tick.  Returns the
  * clip's frame_info_type (ANIM_INFO_*) with the values for `frame`, or ANIM_INFO_NONE and zeros when the clip has none or frame is
- * outside it.  Apply frames 0 .. frame_count - 2, one per 30 Hz tick (biped_update_moving, bipeds.c:4333, runs before
- * unit_update_animation, :4420, steps the frame; units.c:10385 sets ignore_translation when the counter reaches frame_count - 1, so the
- * last frame's info is never applied).  dx / dy become the biped's velocity directly (bipeds.c:3768, acceleration unlimited); dyaw turns
- * its forward about up (bipeds.c:3714).  A player-physics biped (the cyborg, biped flag `uses player physics`) overwrites dx / dy with
- * its throttle (bipeds.c:3762-3834): its death clip does not slide. */
+ * outside it.  Apply frames 0 .. frame_count - 2, one per 30 Hz tick (biped_update_moving, bipeds.c:4326, runs before
+ * unit_update_animation, :4420, steps the frame; units.c:10432 sets ignore_translation when the counter reaches frame_count - 1, so the
+ * last frame's info is never applied).  dx / dy become the biped's velocity directly (bipeds.c:3758, acceleration unlimited); dyaw turns
+ * its forward about up (bipeds.c:3704).  A player-physics biped (the cyborg, biped flag `uses player physics`) overwrites dx / dy with
+ * its throttle (bipeds.c:3752-3824): its death clip does not slide. */
 int anim_damage_frame_info(const anim_damage_t *d, int clip, int frame, float out[4]);
 /* F-AI-SPEED step 2: the root motion speed of an AI graph's move-front / back / left / right clip, wu a second (the DCDA moves trailer, header flag
- * ANIM_DAMAGE_BLOB_MOVES: the clip's frame info |dx, dy| summed, x 30 / frames; bipeds.c:3643-3712 makes the playing clip's dx / dy the unit's velocity).
+ * ANIM_DAMAGE_BLOB_MOVES: the clip's frame info |dx, dy| summed, x 30 / frames; bipeds.c:3633-3702 makes the playing clip's dx / dy the unit's velocity).
  * 0 when the blob has no trailer or no row for the clip (the caller keeps its kind's speed). */
 #define ANIM_DAMAGE_BLOB_MOVES 2u   /* anim_damage_t.flags (the header's), not anim_damage_thresholds_t.flags */
 float anim_damage_move_speed(const anim_damage_t *d, int clip);
@@ -189,8 +189,8 @@ float anim_damage_move_speed(const anim_damage_t *d, int clip);
  * negative when cross(damage, forward) < 0); |angle| < 0.785398185 is BACK, > 2.159845009 FRONT, else angle > 0 LEFT, else RIGHT.
  * A zero vector gives angle 0 (BACK) and *valid = 0 (no facing alignment then).  Cones are tested on the dot product, which is the
  * same classification without the trig.  Pass the damage vector as the damage TRAVELS (CONFIRMED: damage_data->direction is the
- * projectile's normalised velocity, items/projectiles.c:1562; the area damage vector from the epicentre to the object,
- * objects/damage.c:2563; melee the attacker's aim, units/units.c:9210; and the same field pushes the victim, damage.c:1046). */
+ * projectile's normalised velocity, items/projectiles.c:1565; the area damage vector from the epicentre to the object,
+ * objects/damage.c:2579; melee the attacker's aim, units/units.c:9257; and the same field pushes the victim, damage.c:1052). */
 int anim_damage_direction(const float damage_xy[2], const float forward_xy[2], int *valid);
 float anim_damage_angle(const float damage_xy[2], const float forward_xy[2]);   /* the signed angle itself, radians */
 int anim_damage_direction_from_angle(float angle);                                /* the cone test on an angle */
@@ -208,7 +208,7 @@ int anim_damage_direction_from_angle(float angle);                              
  * anim_orient_overlay(set, clip, frame, 1.0f, o) is that apply.  Absent key or label: no overlay plays (the caller's old behaviour). */
 #define ANIM_FIRE_KEY 0xE0000000u
 #define ANIM_FIRE_CLIPS 6   /* the overlay actions below, overlay_action - 1 */
-enum {   /* units.c:719 _unit_weapon_overlay_*: unit.animation.overlay_action; 0 = none; the priority of the restart rule */
+enum {   /* units.c:721 _unit_weapon_overlay_*: unit.animation.overlay_action; 0 = none; the priority of the restart rule */
     ANIM_OVERLAY_NONE,
     ANIM_OVERLAY_PRIMARY_RECOIL,       /* weapon type animation slot 4, fire-1 */
     ANIM_OVERLAY_SECONDARY_RECOIL,     /* slot 5, fire-2 */
@@ -275,17 +275,17 @@ int anim_aim_find(const void *blob, size_t size, int idle, anim_aim_t *out);   /
  * the chain ends (a bake that lost the next clip plays the head: the swing then outlasts its clip and holds the last frame, as an unlisted clip does). */
 int anim_melee_next(const void *blob, size_t size, int clip, int16_t *next);
 
-/* unit_handle_weapon_state_change (units.c:3590): the overlay action a weapon state starts, ANIM_OVERLAY_NONE for the states that start
+/* unit_handle_weapon_state_change (units.c:3628): the overlay action a weapon state starts, ANIM_OVERLAY_NONE for the states that start
  * none (idle, reloads: a reload is an action animation, not an overlay; ready, put away). */
 int anim_overlay_for_weapon_state(int weapon_state);
-/* units.c:3523 `overlay_action >= unit.animation.overlay_action`: a new overlay restarts the running one only at equal or higher priority
+/* units.c:3561 `overlay_action >= unit.animation.overlay_action`: a new overlay restarts the running one only at equal or higher priority
  * (the current action is ANIM_OVERLAY_NONE while nothing runs, so any action starts then).  A refused request leaves the running overlay
  * untouched.  0 too for new_action ANIM_OVERLAY_NONE or out of range (no clip is looked up for it). */
 int anim_overlay_restarts(int current_action, int new_action);
-/* units.c:3525-3541: the unit states that refuse to start a weapon overlay: hard ping, dying (both), entering / exiting a seat, ai impulse,
+/* units.c:3563-3579: the unit states that refuse to start a weapon overlay: hard ping, dying (both), entering / exiting a seat, ai impulse,
  * melee (attack, airborne, continuous), throw grenade, resurrect (front, back), leap start, leap melee.  1 = may start. */
 int anim_overlay_may_start(int unit_state);
-/* units.c:7951 unit_animation_overlay_action_loops: state >= turn_right && state <= move_front, i.e. exactly ANIM_UNIT_TURN_RIGHT and
+/* units.c:7992 unit_animation_overlay_action_loops: state >= turn_right && state <= move_front, i.e. exactly ANIM_UNIT_TURN_RIGHT and
  * ANIM_UNIT_MOVE_FRONT.  A weapon overlay that ends in one of them is not cleared: it re-picks a permutation and plays again. */
 int anim_overlay_loops(int unit_state);
 /* The frame counter of models/model_animations.c animation_update_internal, one 30 Hz tick: *frame + 1; past the last frame with a loop
@@ -293,14 +293,14 @@ int anim_overlay_loops(int unit_state);
  * caller re-picks the permutation from the chain head, anim_fire_pick); on frame_count - 1 without a loop frame it answers WILL_RESTART.
  * A clip of one frame therefore restarts every tick.  frame_count < 1: *frame = 0, RESTARTED. */
 int anim_step(int frame_count, int loop_frame, int *frame);
-/* units.c:10469-10485: the weapon overlay of a unit in unit_state, one tick.  The counter advances with anim_step, then the overlay is
+/* units.c:10516-10532: the weapon overlay of a unit in unit_state, one tick.  The counter advances with anim_step, then the overlay is
  * cleared (ANIM_OVERLAY_CLEARED: overlay_action 0, no clip) on WILL_RESTART or LOOPED unless anim_overlay_loops(unit_state); RESTARTED
  * answers ANIM_OVERLAY_REPICK (the clip is a new permutation of the same chain at frame 0, the overlay stays); else RUNNING.  So a clip
  * of n frames shows frames 0 .. n - 2 and is gone when the counter hits n - 1; while the unit turns right or moves forward it shows
  * 0 .. n - 1 and repeats.  frame_count < 1 clears.  Order inside the tick (fire before or after this update) moves the first shown
  * frame by one tick: HYPOTHESIS, not traced.  Pose frame = *frame after the call, unless CLEARED. */
 int anim_overlay_tick(int frame_count, int loop_frame, int unit_state, int *frame);
-/* units.c:10300-10310, the soft ping overlay (units.c:6676 starts it at frame 0, no state gate, no loop exemption): same counter, cleared
+/* units.c:10347-10357, the soft ping overlay (units.c:6712 starts it at frame 0, no state gate, no loop exemption): same counter, cleared
  * only when anim_step answers WILL_RESTART (the counter hits n - 1), so it shows frames 0 .. n - 2 at full weight, also on a dead unit
  * (unit_died, 2743, clears only the action overlay, 2844).  RESTARTED (a clip of one frame) answers REPICK.  Not cleared on LOOPED. */
 int anim_soft_ping_tick(int frame_count, int loop_frame, int *frame);
@@ -318,9 +318,9 @@ void anim_update(const anim_set_t *set, animator_t *a, float dt);
 /* One-shots that never follow the clip's baked `next` (anim_update does): a death or ping clip is picked up front with the
  * permutation weights (anim_damage_pick) and its `next` is only the permutation chain.  Both hold and set done; neither loops.
  * anim_update_oneshot holds the last frame (t = frame_count - 1).  anim_update_dying holds where OpenCE's dying biped rests:
- * the frame counter reaches frame_count - 1, models/model_animations.c:543 answers "will restart" and units/units.c:10351-10391
+ * the frame counter reaches frame_count - 1, models/model_animations.c:543 answers "will restart" and units/units.c:10398-10438
  * (unit_update_animation, case _unit_state_dying) sets ignore_translation and decrements the counter, so the pose settles
- * on frame_count - 2 and never shows the last frame (CONFIRMED by the arithmetic; the pose is built from that counter, objects.c:2529). */
+ * on frame_count - 2 and never shows the last frame (CONFIRMED by the arithmetic; the pose is built from that counter, objects.c:2673). */
 void anim_update_oneshot(const anim_set_t *set, animator_t *a, float dt);
 void anim_update_dying(const anim_set_t *set, animator_t *a, float dt);
 int anim_dying_hold_frame(const anim_set_t *set, int anim);   /* frame_count - 2, at least 0; -1 for a bad clip */
@@ -347,7 +347,7 @@ void anim_orient_bind(const uint8_t *model_nodes, int count, anim_orient_t out[]
 void anim_orient_blend(const anim_orient_t from[], anim_orient_t io[], int count, float f);
 /* A unit state's base clip as the whole pose (units.c unit_preprocess_node_orientations with a base animation; the vehicle door of unit_open / unit_close, work item F): io becomes the clip at
  * `frame` (held at the last frame past its end), blended with the pose the state before it left, (prev_anim at prev_frame, or io as it stands when prev_anim < 0: the model's default orientations)
- * by weight (objects.c:2623 interpolate_node_orientations, (index + 1) / count). weight >= 1 skips the blend. */
+ * by weight (objects.c:2767 interpolate_node_orientations, (index + 1) / count). weight >= 1 skips the blend. */
 void anim_orient_state(const anim_set_t *set, int anim, float frame, int prev_anim, float prev_frame, float weight, anim_orient_t io[]);
 /* Matrices of the graph's nodes: the tree walked from `root` (OpenCE animation_graph_node_matrices_from_orientations). */
 void anim_world(const anim_set_t *set, const anim_orient_t o[], const anim_mat_t *root, anim_mat_t world[]);

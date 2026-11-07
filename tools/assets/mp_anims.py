@@ -3,7 +3,7 @@
 
   python tools/assets/mp_anims.py --map hangemhigh [convert_anims.py arguments]    (build_map.steps: the MP maps' "anims" step)
 
-The match's player unit is matg `multiplayer information` unit (OpenCE game/players.c:1442-1448 player_spawn: game_engine_running -> multiplayer_information[0].unit,
+The match's player unit is matg `multiplayer information` unit (OpenCE game/players.c:1448-1454 player_spawn: game_engine_running -> multiplayer_information[0].unit,
 else player_information.player_unit): characters\\cyborg_mp\\cyborg_mp on Blood Gulch and Hang 'Em High, whose model is the cyborg mode and whose graph is the
 cyborg antr. convert_anims.py pairs a model with its graph only through the biped palette, BIPEDS and the actor palette; Hang 'Em High's biped palette is empty,
 so its anims.pak had the cyborg graph but no rig map (DCAR) for the model, and the human's body and the bots (actor_body = cyborg_mp, export_weapons.mp_bot_rows)
@@ -23,7 +23,7 @@ SCENARIO_MULTIPLAYER = 1   # scenario `type`: singleplayer 0, multiplayer 1, use
 
 
 def mp_player_unit_pairs(m, scn):
-    """{model tag: graph tag} of the match's player unit (OpenCE game/players.c:1442-1448), {} for a solo scenario or a map without the unit."""
+    """{model tag: graph tag} of the match's player unit (OpenCE game/players.c:1448-1454), {} for a solo scenario or a map without the unit."""
     kind = scn["type"]
     if isinstance(kind, str):
         _, _, f = scn.f["type"]

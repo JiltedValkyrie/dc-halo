@@ -67,7 +67,7 @@ CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2, "skip": 3, "near_clip": 4,
 SCREEN_FLASH = 5                                                                                                   # CAMP_SCREEN_FLASH
 NAV_OBJECT = 0x80000000   # src/campaign.h CAMP_NAV_OBJECT: a nav event whose reference is a scenario object name, not a cutscene flag
 NAV_ACTOR = 0x40000000    # src/campaign.h CAMP_NAV_ACTOR: ... the first living unit of an ai reference: kind in bits 24-25, the reference's low 24 bits
-PLAYER_TEAM = 1           # players.c:1258 player->team_index = 1 (game.h _game_team_player): the team the one player is on
+PLAYER_TEAM = 1           # players.c:1264 player->team_index = 1 (game.h _game_team_player): the team the one player is on
 # game.h _game_team_* -> the port's faction (src/gameplay.h GP_*, gameplay.c gameplay_faction_of_team; tests/test_campaign_allegiance.py pins the two together): the player is GP_PLAYER (6, appended
 # after GP_UNUSED6 so spawn rows keep their numbers), human GP_HUMAN (1, the marines), covenant 2, flood 3, sentinel 4, unused6 5 (GP_UNUSED6: marine_suicidal, hostile to every team);
 # default (0) and unused7..9 are GP_NEUTRAL (0), nobody's enemy and nobody's friend
@@ -81,8 +81,8 @@ STAGING_NOTES = {
     "unit_open": "Only the a10 cryotube source hatch animation is rendered",
     "unit_close": "The cryotube graph has no closing clip; its source closing state returns to the bind pose",
     "object_beautify": "The visible Chief body is rendered by the cryotube exit choreography; object_beautify itself has no separate render state",
-    "player_camera_control": "Only gates the zoom rotation (player_control.c:743), which input control already disables",
-    "game_skip_ticks": "main.c:1639 skips up to 15 ticks at once to hide the stutter of a cinematic start: nothing to hide here",
+    "player_camera_control": "Only gates the zoom rotation (player_control.c:759), which input control already disables",
+    "game_skip_ticks": "main.c:1650 skips up to 15 ticks at once to hide the stutter of a cinematic start: nothing to hide here",
     "cinematic_screen_effect_start": "The light and desaturation filter is drawn in a baked cutscene only (src/cinematic.c OP_SCREEN_FX, one additive quad; a10 keeps none); in play it is not drawn",
     "cinematic_screen_effect_stop": "The light and desaturation filter is drawn in a baked cutscene only (src/cinematic.c OP_SCREEN_FX, one additive quad; a10 keeps none); in play it is not drawn",
     "cinematic_screen_effect_set_filter": "The light and desaturation filter is drawn in a baked cutscene only (src/cinematic.c OP_SCREEN_FX, one additive quad; a10 keeps none); in play it is not drawn",
@@ -131,7 +131,7 @@ MAX_CONVERSATIONS = 64   # src/campaign.h CAMPAIGN_MAX_CONVERSATIONS (32 until C
 TRACK_DORMANT = 0x100    # src/campaign.h CAMPAIGN_TRACK_DORMANT: bit 8 of a track's gate, a dormant script that runs only after a CAMP_WAKE of it
 SAVE_AUX = {"game_save": 0, "game_save_no_timeout": 1, "game_save_totally_unsafe": 2, "game_save_cancel": 3}
 HELP_AUX = {"show_hud_help_text": 0, "enable_hud_help_flash": 1, "hud_set_help_text": 2, "display_scenario_help": 3, "player_action_test_reset": 4}
-# player_control.c:1665-1740: the action bits src/campaign.h CAMP_ACT_*
+# player_control.c:1681-1756: the action bits src/campaign.h CAMP_ACT_*
 ACTION_TESTS = {"player_action_test_primary_trigger": 1, "player_action_test_grenade_trigger": 2, "player_action_test_jump": 4,
                 "player_action_test_action": 8, "player_action_test_zoom": 16, "player_action_test_look_relative_left": 32,
                 "player_action_test_look_relative_right": 64, "player_action_test_look_relative_up": 128,
@@ -414,7 +414,7 @@ def squad_location_row(squad, k):
 
 
 def squad_locations(squad):
-    """The squad's starting locations in the order its actors take them: the REQUIRED ones (flag bit 0, squad->required_locations, encounters.c:2455) first, then the others
+    """The squad's starting locations in the order its actors take them: the REQUIRED ones (flag bit 0, squad->required_locations, encounters.c:2456) first, then the others
     (encounters.c:1552 encounter_get_actor_starting_location). Stable inside each group (OpenCE picks at random there; the port keeps the tag's order)."""
     return sorted(squad["starting locations"], key=lambda location: not location["flags"] & 1)
 
@@ -661,7 +661,7 @@ class Compiler:
         raise ValueError(error)
 
     def sleep_period(self, datum, args):
-        """The sleep_until period in ticks for the WAIT's c field (PERF_PLAN phase 6 item 6). OpenCE hs_runtime.c:2492-2568: the arguments are
+        """The sleep_until period in ticks for the WAIT's c field (PERF_PLAN phase 6 item 6). OpenCE hs_runtime.c:2497-2573: the arguments are
         (condition [period [timeout]]), the period defaults to 30 ticks (:2518) and the thread sleeps MAX(1, period) between evaluations (:2559)."""
         if len(args) < 2:
             return 30
@@ -683,7 +683,7 @@ class Compiler:
         self.wake_patches.append((self.event("wake", NONE), script))
 
     def thread_parks(self, script):
-        """Whether the thread script's body calls (sleep -1) anywhere: such a thread is asleep until a `wake` (hs_evaluate_sleep, hs_runtime.c:2570-2645)."""
+        """Whether the thread script's body calls (sleep -1) anywhere: such a thread is asleep until a `wake` (hs_evaluate_sleep, hs_runtime.c:2575-2650)."""
         stack = [self.roots[script]["root"]]
         seen = set()
         while stack:
@@ -703,7 +703,7 @@ class Compiler:
         return False
 
     def park_targets(self):
-        """The scripts that some script parks with (sleep -1 <script>) on a PARK_THREADS map (hs_evaluate_sleep, hs_runtime.c:2570-2645): a (wake) of such a thread must reach the VM, because the thread is
+        """The scripts that some script parks with (sleep -1 <script>) on a PARK_THREADS map (hs_evaluate_sleep, hs_runtime.c:2575-2650): a (wake) of such a thread must reach the VM, because the thread is
         asleep (the dormant bit) although its own body never calls (sleep -1). Without this a wake of a parked thread was noted as "already a running track" and compiled to nothing: b40's 15 wakes of its
         parked turret, ghost and jeep threads (kill_all_continuous parks them at tick 0) never resumed them."""
         if self._park_targets is None:
@@ -744,7 +744,7 @@ class Compiler:
         return self.constant(datum)
 
     def placed_body_call(self, name, args, datum):
-        """objects_attach (hs objects_scripting_attach, objects.c:4056) / custom_animation (unit_scripting_custom_animation) on a biped the scenario
+        """objects_attach (hs objects_scripting_attach, objects.c:4213) / custom_animation (unit_scripting_custom_animation) on a biped the scenario
         places dead: the transform and the pose are baked into campaign/bodies.bin (placed_bodies.py) instead of emitted. True when handled; False
         for any other call (the caller then reports it as unsupported, as before)."""
         if not self.dead_names or self.owner not in getattr(self.map, "PLACED_DEAD_SCRIPTS", ()):
@@ -936,7 +936,7 @@ class Compiler:
         return True
 
     def set_permutation(self, args, datum):
-        """hs object_set_permutation <object> "<region>" "<permutation>" (hs_library_external.c:633 -> objects.c object_permute_region) on a scenario object name or one unit of an ai
+        """hs object_set_permutation <object> "<region>" "<permutation>" (hs_library_external.c:638 -> objects.c object_permute_region) on a scenario object name or one unit of an ai
         reference ((list_get (ai_actors ref) n)): CAMP_PERM, value = the module PERMUTATIONS entry's index in campaign/customanim.bin (after CUSTOM_CLIPS) | (n + 1) << 8. True when compiled."""
         pairs = [(r.lower(), p.lower()) for r, p in getattr(self.map, "PERMUTATIONS", ())]
         want = ((self.nodes[args[1]].get("text") or "").lower(), (self.nodes[args[2]].get("text") or "").lower())
@@ -1333,7 +1333,7 @@ class Compiler:
             if self.parse(args[1])[0] not in ("players", "player0", "player1"):
                 # F98: always the real test (OpenCE sleeps until the units are inside). It used to be approximated complete outside `or` / `not` while command lists
                 # and migrations moved no unit; both walk now (gameplay.c a->goal) and level.c feeds the live positions (campaign_spawn_pos), so a wait ends on arrival.
-                # hs_library_external.c:205 over the living units of an ai reference; `list_get n` picks the nth of them
+                # hs_library_external.c:210 over the living units of an ai reference; `list_get n` picks the nth of them
                 target, target_args, _ = self.parse(args[1])
                 index = -1
                 if target == "list_get":
@@ -1341,8 +1341,8 @@ class Compiler:
                     target, target_args, _ = self.parse(target_args[0])
                 if target in ("players", "player0", "player1"):
                     # F110 (c20 fall_killerz, d40 enc5_*): (list_get (players) n) is the nth player, not an ai reference. One local player: n 0 is the real player test (the body centre,
-                    # F109), n >= 1 names no object: nothing is inside (FALSE: scenario.c:898), except volume_test_objects_all, whose result starts TRUE over a list with no entries
-                    # (hs_library_external.c:205; the NONE-to-empty-list step is medium confidence). It compiled as a constant TRUE for all before and hit the player every tick.
+                    # F109), n >= 1 names no object: nothing is inside (FALSE: scenario.c:901), except volume_test_objects_all, whose result starts TRUE over a list with no entries
+                    # (hs_library_external.c:210; the NONE-to-empty-list step is medium confidence). It compiled as a constant TRUE for all before and hit the player every tick.
                     if index >= 1: self.token("const", value=1 if name == "volume_test_objects_all" else 0)
                     else: self.token("volume", self.nodes[args[0]]["data"] & 0xffff)
                     return
@@ -1359,11 +1359,11 @@ class Compiler:
             else:
                 self.token("volume", self.nodes[args[0]]["data"] & 0xffff)
         elif name == "structure_bsp_index": self.token("bsp")
-        elif name == "game_difficulty_get_real": self.token("difficulty")   # hs.c:9448 game_difficulty_level_get_evaluate: the actual setting, easy included
-        elif name == "game_difficulty_get":   # hs.c:9433 game_difficulty_level_get_ignore_easy_evaluate: "lies to you and will never return easy, instead returning normal"
+        elif name == "game_difficulty_get_real": self.token("difficulty")   # hs.c:9454 game_difficulty_level_get_evaluate: the actual setting, easy included
+        elif name == "game_difficulty_get":   # hs.c:9439 game_difficulty_level_get_ignore_easy_evaluate: "lies to you and will never return easy, instead returning normal"
             self.token("difficulty"); self.token("const", value=1); self.token("max")
         elif name == "ai_living_count": self.token("living", self.nodes[args[0]]["data"])
-        elif name == "hud_get_timer_ticks": self.token("hud_timer")   # hud_messaging.c:808 scripted_hud_get_timer_ticks (CAMP_P_HUD_TIMER)
+        elif name == "hud_get_timer_ticks": self.token("hud_timer")   # hud_messaging.c:822 scripted_hud_get_timer_ticks (CAMP_P_HUD_TIMER)
         elif name == "ai_nonswarm_count": self.token("nonswarm", self.nodes[args[0]]["data"])   # ai_script.c:2014: the living units that are not infection forms (CAMP_P_NONSWARM)
         elif name == "ai_strength": self.token("strength", self.nodes[args[0]]["data"])
         elif name == "device_get_position": self.token("device", self.nodes[args[0]]["data"] & 0xffff)
@@ -1382,7 +1382,7 @@ class Compiler:
             self.note(datum, "Earlier explicit close makes repeated device_set_position return false; automatic reopen still approximated")
             self.token("const", value=0)
         elif name in ("objects_can_see_object", "objects_can_see_flag"):
-            # hs_library_external.c:307-360: the player's head and looking vector against the point (units.c:2927 unit_can_see_point)
+            # hs_library_external.c:312-365: the player's head and looking vector against the point (units.c:2936 unit_can_see_point)
             if self.parse(args[0])[0] not in ("players", "player0"):
                 raise ValueError(f"{self.owner}: {name} from something other than the player at {datum}")
             degrees = int(round(self.constant(args[2])))
@@ -1414,7 +1414,7 @@ class Compiler:
             if self.parse(args[0])[0] not in ("player0", "players"): raise ValueError(f"{self.owner}: shield of a non-player at {datum}")
             self.token("shield")
         elif name == "unit_get_health":
-            # hs.c:7333 -> units/unit_scripting_commands.c:171 unit_scripting_get_health: -1 for no object, 0 once dead, else the body vitality (0..1). The player; a named biped of the
+            # hs.c:7339 -> units/unit_scripting_commands.c:171 unit_scripting_get_health: -1 for no object, 0 once dead, else the body vitality (0..1). The player; a named biped of the
             # module's NAMED_BIPEDS (its spawn row: not placed yet = no object); a simulated named vehicle (the level answers, CAMP_VQ_HEALTH). Any other object is skipped.
             target, target_args, _ = self.parse(args[0])
             if target == "unit" and self.parse(target_args[0])[0] == "list_get":   # (unit (list_get (players) 0)): the first player
@@ -1465,7 +1465,7 @@ class Compiler:
         elif name in ACTION_TESTS:
             self.token("action", ACTION_TESTS[name])
         elif name == "game_all_quiet":
-            self.token("quiet")   # game.c:518, published by the level
+            self.token("quiet")   # game.c:523, published by the level
         elif name == "cinematic_skip_start":
             self.note(datum, "Presentation witness/safety test approximated true")
             self.token("const", value=1)
@@ -1504,13 +1504,13 @@ class Compiler:
             if group >= len(self.inv["device groups"]): raise ValueError(f"{self.owner}: device group {group} does not exist at {datum}")
             self.token("group", group)
         elif name == "game_safe_to_save":
-            self.token("safe_save")   # game.c:533, published by the level from the conditions the port has data for (docs/archive/campaign/CAMPAIGN_RUNTIME.md)
+            self.token("safe_save")   # game.c:538, published by the level from the conditions the port has data for (docs/archive/campaign/CAMPAIGN_RUNTIME.md)
         elif name == "game_safe_to_speak":
-            self.token("safe_speak")   # game.c:590
+            self.token("safe_speak")   # game.c:595
         elif name == "ai_living_fraction":
             self.token("living_fraction", self.nodes[args[0]]["data"])   # ai_script.c:2026
         elif name == "ai_status":
-            self.token("ai_status", self.nodes[args[0]]["data"])   # ai_script.c:2988 ai_scripting_status (hs.c:14238): the maximum ai_scripting_assess_status of the reference's actors; the level answers (src/ai.c ai_status)
+            self.token("ai_status", self.nodes[args[0]]["data"])   # ai_script.c:2988 ai_scripting_status (hs.c:14369): the maximum ai_scripting_assess_status of the reference's actors; the level answers (src/ai.c ai_status)
         elif name == "game_time":
             self.token("game_time")
         elif name == "unit_has_weapon_readied":
@@ -1521,7 +1521,7 @@ class Compiler:
             if path.lower() not in WEAPON_KINDS: raise ValueError(f"{self.owner}: readied weapon {path} is not a port weapon at {datum}")
             self.token("weapon_readied", WEAPON_KINDS.index(path.lower()))
         elif name == "unit_solo_player_integrated_night_vision_is_active":
-            self.token("night_vision")   # units.c:2432, published by the level (zoomed with the sniper rifle)
+            self.token("night_vision")   # units.c:2441, published by the level (zoomed with the sniper rifle)
         elif name == "camera_time":
             self.token("camera_time")   # camera_scripting.c scripted_camera_time: the ticks left of the camera_set transition (P-C2: the extraction cutscenes sleep on it); the level publishes it
         elif name in self.statics and name in self.roots and self.statics[name].get("return type") != "void":
@@ -1551,7 +1551,7 @@ class Compiler:
         elif name == "if" and self.skippable_body(args):
             # work item F. The scenario's static script `cinematic_skip_start` is (begin (cinematic_skip_start_internal) (game_save_totally_unsafe) (sleep_until (not (game_saving)) 1)
             # (not (game_reverted))): the window opens (cinematics.c:163), the game saves right away, and when the player presses accept in the window main_skip_cinematic reverts to that
-            # save (player_control.c:1804, main.c:2013); the script then resumes after the save with game_reverted true, so the body is not run (the else of the if is empty).
+            # save (player_control.c:1820, main.c:2037); the script then resumes after the save with game_reverted true, so the body is not run (the else of the if is empty).
             self.event("camera", 1, CAMERA_AUX["skip"])
             self.event("checkpoint", 0, SAVE_AUX["game_save_totally_unsafe"])
             start = len(self.pred); self.token("saving"); self.token("not")
@@ -1602,7 +1602,7 @@ class Compiler:
                                        "passes": bool(value), "deadlock_risk": not value and timeout < 0})
         elif name == "sleep":
             if len(args) > 1:
-                # (sleep N <script>): hs_evaluate_sleep (hs_runtime.c:2570-2645) puts ANOTHER thread to sleep. Only -1 (until woken) has users (b40's kill_all_continuous and dialog_*_clear): a map whose module sets
+                # (sleep N <script>): hs_evaluate_sleep (hs_runtime.c:2575-2650) puts ANOTHER thread to sleep. Only -1 (until woken) has users (b40's kill_all_continuous and dialog_*_clear): a map whose module sets
                 # PARK_THREADS gets a CAMP_WAKE aux 1 = the target's dormant bit (a later wake clears it, as hs_wake ends the sleep). Every other map keeps the bridge adaptation (the cancellation is skipped).
                 try: forever = self.constant(args[0]) == -1
                 except ValueError: forever = False   # a non-constant argument keeps the bridge adaptation (a note), it does not roll the operation back
@@ -1627,11 +1627,11 @@ class Compiler:
             # ai_script.c ai_scripting_kill_internal(ref, silent) (:624): actor_kill of every actor of the reference; the silent form only leaves out the death vocalisation (units have none here)
             self.event({"ai_place":"spawn", "ai_erase":"erase", "ai_kill":"kill", "ai_kill_silent":"kill"}[name], self.nodes[args[0]]["data"])
         elif name in SAVE_AUX:
-            # main.c:1609 / :1624 / :987 / :915. The save itself happens when the world is safe (game_safe_to_save), not here.
+            # main.c:1616 / :1624 / :987 / :915. The save itself happens when the world is safe (game_safe_to_save), not here.
             self.event("checkpoint", 0, SAVE_AUX[name])
         elif name in DEVICE_AUX:
             # aux: 0 set_position (group change), 1 set_power, 2 operates_automatically_set, 3 set_position_immediate (group snap),
-            # 4 device_group_set (arg = group index), 5 device_group_set_immediate. hs.c:7594-7648.
+            # 4 device_group_set (arg = group index), 5 device_group_set_immediate. hs.c:7600-7654.
             device = self.nodes[args[0]]["data"] & 0xffff
             target, target_args, _ = self.parse(args[1])
             if target == "real_random_range" and name in ("device_set_position", "device_set_position_immediate"):
@@ -1656,19 +1656,19 @@ class Compiler:
                 self.event("door", device, DEVICE_AUX[name], self.constant(args[1]))
         elif name == "player_add_equipment":
             if self.parse(args[0])[0] == "player0":
-                # players.c:4593 player_add_equipment (unit, profile, reset_equipment): aux 1 = reset_equipment (the unit's weapons and grenades are deleted first)
+                # players.c:4694 player_add_equipment (unit, profile, reset_equipment): aux 1 = reset_equipment (the unit's weapons and grenades are deleted first)
                 profile = self.nodes[args[1]]["data"] & 0xffff
                 if profile >= MAX_PROFILES: raise ValueError(f"{self.owner}: player_add_equipment profile {profile} past the {MAX_PROFILES} the runtime keeps at {datum}")
                 self.event("equipment", profile, int(len(args) > 2 and self.constant(args[2]) != 0))
         elif name == "ai_conversation" and (self.nodes[args[0]]["data"] & 0xffff) in self.polled_conversations():
-            # F103b: hs.c:9209 / ai_script.c:2794 ai_conversation does not block its thread; the conversation runs on its own (OpenCE ai_communication). Only a conversation whose
+            # F103b: hs.c:9215 / ai_script.c:2794 ai_conversation does not block its thread; the conversation runs on its own (OpenCE ai_communication). Only a conversation whose
             # line some statement polls (ai_conversation_line) gets its own dormant track: the others keep running inline (their status waits read the same either way).
             k = self.nodes[args[0]]["data"] & 0xffff
             self.set_constant(self.conv_line_slot(k), -1.0)
             self.wake_script(f"conversation:{k}")
             self.note(datum, "polled conversation runs in its own track (non-blocking, as OpenCE); ai_conversation_line reads its scratch global")
         elif name == "ai_conversation" and (self.nodes[args[0]]["data"] & 0xffff) in self.nonblocking_conversations():
-            # hs.c:15107 / ai_script.c:2794 ai_conversation starts the conversation and returns: the statement after it runs now, the lines run in the conversation's own dormant track. The begin
+            # hs.c:15238 / ai_script.c:2794 ai_conversation starts the conversation and returns: the statement after it runs now, the lines run in the conversation's own dormant track. The begin
             # stays here, so ai_conversation_status reads as OpenCE's the same tick. A second start of a running one does not restart it (ai_communication.c:5157 a new datum, overwrite only of a
             # full table; its participants are refused already conversing, :3414; status is the MAX of the datums, :2570): the first keeps playing.
             k = self.nodes[args[0]]["data"] & 0xffff
@@ -1690,7 +1690,7 @@ class Compiler:
         elif name == "sound_looping_stop": self.event("music",self.sound_tag(args[0],True),1)
         elif name == "sound_looping_set_alternate": self.event("music",self.sound_tag(args[0],True),2,float(self.constant(args[1]) != 0))
         elif name == "game_lost" and getattr(self.map, "GAME_LOST", False):
-            self.event("lost")   # hs.c:10273 main_lost_map_evaluate: the revert 92 game ticks later (main.c:2169); the map module opts in (d40's timer)
+            self.event("lost")   # hs.c:10279 main_lost_map_evaluate: the revert 92 game ticks later (main.c:2213); the map module opts in (d40's timer)
         elif name in TIMER_OPS:
             # interface/hud_messaging.c :696 / :715 / :723 / :736 / :784, the scripted HUD timer (d40's escape): CAMP_HUD_TIMER, applied to the snapshot by campaign_ack
             op = TIMER_OPS[name]
@@ -1721,7 +1721,7 @@ class Compiler:
         elif name.startswith("hud_blink_") and name[10:] in HUD_PIECES:
             self.event("player", HUD_PIECES[name[10:]], PLAYER_AUX["hud_blink"], float(self.constant(args[0]) != 0))
         elif name in ("unit_set_maximum_vitality", "unit_set_current_vitality") and self.named_biped(args[0]) is None:
-            # unit_scripting_commands.c:21 / :46 on the player: body and shield absolute (maximum: object_initialize_vitality, damage.c:414)
+            # unit_scripting_commands.c:21 / :46 on the player: body and shield absolute (maximum: object_initialize_vitality, damage.c:420)
             if self.parse(args[0])[0] not in ("player0", "players"): raise ValueError(f"{self.owner}: {name} on a non-player at {datum}")
             body, shield = self.constant(args[1]), self.constant(args[2])
             if not (0 <= body <= 65535 and shield == int(shield) and 0 <= shield <= 65535): raise ValueError(f"{self.owner}: vitality {body} {shield} at {datum}")
@@ -1833,22 +1833,22 @@ class Compiler:
             else:
                 self.note(datum, f"unit_set_maximum_vitality of the named biped {self.named_bipeds[self.named_biped(args[0])]['object']}: no body regeneration in the port, the current vitality set next is what shows")
         elif name == "unit_impervious" and self.parse(args[0])[0] == "ai_actors":
-            # unit_scripting_commands.c:225: _unit_impervious_bit on the units of an ai reference (AI_OP_IMPERVIOUS: no ping reaction to a hit, units.c:7096)
+            # unit_scripting_commands.c:225: _unit_impervious_bit on the units of an ai reference (AI_OP_IMPERVIOUS: no ping reaction to a hit, units.c:7132)
             self.event("ai", self.nodes[self.parse(args[0])[1][0]]["data"], int(self.constant(args[1]) != 0), AI_OPS["unit_impervious"])
         elif name == "ai_prefer_target" and self.parse(args[0])[0] in ("ai_actors", "players"):
             # ai_script.c:4073 ai_scripting_prefer_target: _unit_preferred_target_bit on the units of the list (actor_perception.c:3816 prop->preferred_target, preferred_weight 2)
             if self.parse(args[0])[0] == "players": self.event("player", int(self.constant(args[1]) != 0), PLAYER_AUX["preferred"])
             else: self.event("ai", self.nodes[self.parse(args[0])[1][0]]["data"], int(self.constant(args[1]) != 0), AI_OPS["ai_prefer_target"])
         elif name == "object_set_melee_attack_inhibited" and self.parse(args[0])[0] == "list_get" and self.parse(self.parse(args[0])[1][0])[0] == "ai_actors":
-            # damage.c:803 on one unit of an ai reference (list_get (ai_actors ref) n): AI_OP_NO_MELEE, extra = on | (n + 1) << 8; the unit never starts a melee charge (action_charge.c:939)
+            # damage.c:809 on one unit of an ai reference (list_get (ai_actors ref) n): AI_OP_NO_MELEE, extra = on | (n + 1) << 8; the unit never starts a melee charge (action_charge.c:939)
             _, lg, _ = self.parse(args[0]); _, owner_args, _ = self.parse(lg[0]); n = int(self.constant(lg[1]))
             if not 0 <= n < 255: raise ValueError(f"{self.owner}: list_get index {n} at {datum}")
             self.event("ai", self.nodes[owner_args[0]]["data"], int(self.constant(args[1]) != 0) | (n + 1) << 8, AI_OPS["object_set_melee_attack_inhibited"])
         elif name == "garbage_collect_now":
-            # objects.c:476 garbage_collect_now: force_garbage_collection, the next pass deletes every garbage object not seen by a player (a body that is not placed dead)
+            # objects.c:514 garbage_collect_now: force_garbage_collection, the next pass deletes every garbage object not seen by a player (a body that is not placed dead)
             self.event("gc")
         elif name == "unit_suspended" and self.parse(args[0])[0] in ("player0", "player1", "players"):
-            # units.c:2299 unit_scripting_suspended: SET_FLAG(_unit_suspended_bit), the velocity zeroed; bipeds.c:4013 then holds the biped at its position (no fall, no walk). (player1) is NONE in single player.
+            # units.c:2308 unit_scripting_suspended: SET_FLAG(_unit_suspended_bit), the velocity zeroed; bipeds.c:4003 then holds the biped at its position (no fall, no walk). (player1) is NONE in single player.
             if self.parse(args[0])[0] == "player1":
                 self.note(datum, "Single player: player1 does not exist, unit_suspended of NONE does nothing")
             else:
@@ -2109,7 +2109,7 @@ class Compiler:
             self.set_expression(RUMBLE_TEMP_LOW,args[0])
             self.event("rumble_stop",RUMBLE_TEMP_LOW)
         elif name in ("activate_team_nav_point_flag", "deactivate_team_nav_point_flag"):
-            # hs.c:14672-14690. activate [navpoint (hudg arrow index), team, cutscene flag, real z offset]; deactivate [team, flag]. The
+            # hs.c:14803-14821. activate [navpoint (hudg arrow index), team, cutscene flag, real z offset]; deactivate [team, flag]. The
             # player is the only team the port draws for, and flags are exported in scenario order (campaign points 0..n-1).
             if name.startswith("activate"):
                 arrow=self.nodes[args[0]]["data"] & 0xffff; flag=self.nodes[args[2]]["data"] & 0xffff
@@ -2117,9 +2117,9 @@ class Compiler:
             else:
                 self.event("nav_off",self.nodes[args[1]]["data"] & 0xffff)
         elif name in ("activate_team_nav_point_object", "deactivate_team_nav_point_object"):
-            # hs.c:14684 hud_activate_team_nav_point_with_object_evaluate [navpoint (hudg arrow index), team, object, real z offset] and the deactivate
+            # hs.c:14815 hud_activate_team_nav_point_with_object_evaluate [navpoint (hudg arrow index), team, object, real z offset] and the deactivate
             # [team, object] -> hud_nav_points.c:506 / :565 -> hud_activate_team_nav_point :317: only the players whose team_index equals the script's
-            # team get the point; the one player's team_index is 1 (players.c:1258 = _game_team_player, game.h:38). The object is a scenario object name
+            # team get the point; the one player's team_index is 1 (players.c:1264 = _game_team_player, game.h:38). The object is a scenario object name
             # (hs object_name datum, a leaf): its index is resolved when the script runs (NONE when nothing of that name exists: hud_activate_nav_point
             # :276 then adds nothing), the port resolves it each frame in the level (vehicle table, then campaign/objects.bin). The event reference is
             # CAMP_NAV_OBJECT | name, the type half of OpenCE's (type, reference_index) identity (:286).
@@ -2146,13 +2146,13 @@ class Compiler:
             else:
                 self.event("nav_off", NAV_OBJECT | index)
         elif name == "players_unzoom_all":
-            self.event("player", 0, PLAYER_AUX["unzoom"])   # hs.c:4785, player_control.c:917: zoom_level NONE
+            self.event("player", 0, PLAYER_AUX["unzoom"])   # hs.c:4791, player_control.c:933: zoom_level NONE
         elif name == "cinematic_show_letterbox":
             self.event("screen", int(self.constant(args[0]) != 0), 0)
         elif name == "show_hud":
             self.event("screen", int(self.constant(args[0]) != 0), 1)
         elif name == "cinematic_set_title":
-            # scenario cutscene_chapter_titles: the string of the title in the help text. cutscene/cinematics.c:395-486 cinematic_render: the title is drawn in its bounds (top 425, right 597 for
+            # scenario cutscene_chapter_titles: the string of the title in the help text. cutscene/cinematics.c:395-483 cinematic_render: the title is drawn in its bounds (top 425, right 597 for
             # every campaign title; the bottom edge only differs 444..450), plain, white clamped to 0.8, fade in over fade_in_time, full until up_time, fade out over fade_out_time, gone at
             # up_time + fade_out_time; the shadow alpha is the title's shadow colour alpha (0: no shadow, a30's two titles). The HUD draws that layout: arg = the string, value = up_time | no_shadow << 12 (campaign.c validate: arg <= 65535, value < 8192).
             index = self.nodes[args[0]]["data"] & 0xffff
@@ -2193,7 +2193,7 @@ class Compiler:
             else:
                 raise ValueError(f"{self.owner}: {name} of an object list other than ai_actors at {datum}")
         elif name == "volume_teleport_players_not_inside":
-            # hs_library_external.c:1066: every player unit that is NOT inside the trigger volume is oriented to the cutscene flag (a teleport)
+            # hs_library_external.c:1081: every player unit that is NOT inside the trigger volume is oriented to the cutscene flag (a teleport)
             start = len(self.pred); self.token("volume", self.nodes[args[0]]["data"] & 0xffff); self.token("not")
             outside = self.emit("branch", start, 2)   # a false condition (the player is inside) jumps past the teleport
             self.event("teleport", self.nodes[args[1]]["data"] & 0xffff)
@@ -2207,7 +2207,7 @@ class Compiler:
             self.event("ai", CAMP_AI_NAMED | named, self.nodes[args[1]]["data"], AI_OPS["ai_migrate"])
             self.note(datum, f"ai_migrate_by_unit of the named biped {self.named_bipeds[named]['object']}: its spawn row migrates to the target")
         elif name == "ai_detach" and self.parse(args[0])[0] == "player0":
-            # ai_script.c:1925 ai_scripting_detach_unit: actor_delete of the unit's actor, if it has one. The player's unit has none (units.c:2530 NONE; only
+            # ai_script.c:1925 ai_scripting_detach_unit: actor_delete of the unit's actor, if it has one. The player's unit has none (units.c:2539 NONE; only
             # actor_create_for_unit, for AI squads, makes one), so OpenCE detaches nothing
             self.note(datum, "ai_detach of the player: the player's unit has no actor, so there is nothing to detach (ai_script.c:1925)")
         elif name in AI_OPS and not (name == "ai_berserk" and self.strict):   # a10 (strict) keeps its four ai_berserk false calls omitted: they clear an emotion the playfight actors never had, the package stays frozen
@@ -2253,7 +2253,7 @@ class Compiler:
                 else: self.event("object", i, 1)
             self.note(datum, f"{name} {text}: {len(hits)} scenario object names contain it, each destroyed as object_destroy")
         elif name in ("object_create_containing", "object_create_anew_containing"):
-            # hs_library_external.c:580 / :933 hs_object_iterate_names_containing (:549): strstr over every scenario object name in order, then hs_object_create (:446) /
+            # hs_library_external.c:585 / :933 hs_object_iterate_names_containing (:549): strstr over every scenario object name in order, then hs_object_create (:446) /
             # hs_object_create_anew (:916). Each match is the same CAMP_OBJECT create event as object_create on that name; a biped match is not supported (a named biped is a squad row)
             text = self.nodes[args[0]].get("text")
             if not text: raise ValueError(f"{self.owner}: {name} without a name string at {datum}")
@@ -2270,7 +2270,7 @@ class Compiler:
                 self.event("object", i, 0)
             self.note(datum, f"{name} {text}: {len(hits)} scenario object names contain it, each created as object_create")
         elif name in ("object_create", "object_create_anew", "object_destroy"):
-            # hs_library_external.c:446 / :916 / :474 on a named scenario object; campaign/objects.bin says what the name is
+            # hs_library_external.c:451 / :916 / :474 on a named scenario object; campaign/objects.bin says what the name is
             target, target_args, _ = self.parse(args[0])
             if name == "object_destroy" and target == "list_get":
                 # (object_destroy (list_get (ai_actors <ref>) n)): hs_object_destroy (:474) -> object_delete of the nth unit of the reference's object
@@ -2304,24 +2304,24 @@ class Compiler:
         elif name == "player_action_test_reset":
             self.event("help", 0, HELP_AUX[name])
         elif name in ACTOR_AUX:
-            # damage.c:758, units.c:2268, unit_scripting_commands.c:103 on (ai_actors <ai reference>). Only ai references are used by a10;
+            # damage.c:764, units.c:2277, unit_scripting_commands.c:103 on (ai_actors <ai reference>). Only ai references are used by a10;
             # any other object list would be a silent miss, so it is rejected. Health is absolute, shield must be zero.
             if name in ("object_cannot_take_damage", "object_can_take_damage") and self.damage_target(args[0]) is not None:
                 self.event("target", self.damage_target(args[0]), int(name == "object_can_take_damage"))   # a d40 damage detector (src/dmgtarget.h)
                 return
             target,target_args,_=self.parse(args[0])
             if self.sim_vehicle(args[0]) is not None and name in ("object_cannot_take_damage", "object_can_take_damage"):
-                self.veh_event("no_damage", self.sim_vehicle(args[0]), int(name == "object_cannot_take_damage"))   # damage.c:774 / :758 on a simulated vehicle
+                self.veh_event("no_damage", self.sim_vehicle(args[0]), int(name == "object_cannot_take_damage"))   # damage.c:780 / :758 on a simulated vehicle
                 return
             if target == "players" and name in ("object_cannot_take_damage", "object_can_take_damage"):
-                self.event("player", int(name == "object_cannot_take_damage"), PLAYER_AUX["no_damage"])   # damage.c:774 / :758 on the player units (the port has the one player)
+                self.event("player", int(name == "object_cannot_take_damage"), PLAYER_AUX["no_damage"])   # damage.c:780 / :758 on the player units (the port has the one player)
                 return
             if target!="ai_actors": raise ValueError(f"{self.owner}: {name} on a non-ai object list at {datum}")
             value=0.0
             if name=="units_set_current_vitality":
                 if self.constant(args[2])!=0.0: raise ValueError(f"{self.owner}: nonzero shield vitality at {datum}")
                 value=self.constant(args[1])
-            if name=="units_set_desired_flashlight_state": value=float(self.constant(args[1])!=0)   # units.c:1562
+            if name=="units_set_desired_flashlight_state": value=float(self.constant(args[1])!=0)   # units.c:1564
             self.event("actor",self.nodes[target_args[0]]["data"],ACTOR_AUX[name],value)
         elif name == "wake":
             # A script already running as a track (a THREADS entry waits on its own conditions) needs nothing; any other becomes a dormant
@@ -2344,7 +2344,7 @@ class Compiler:
                 self.wake_script(script)
                 self.note(datum, f"Dormant script {script} compiled as a dormant track; the wake is a CAMP_WAKE event")
         elif name == "effect_new":
-            # hs_library_external.c:717 effect_new_unattached_from_markers at a cutscene flag. The effect's own sound and its damaging
+            # hs_library_external.c:722 effect_new_unattached_from_markers at a cutscene flag. The effect's own sound and its damaging
             # jpt! cutoff radius (the fireball size) are resolved here; the port draws one explosion and plays the sound.
             flag=self.nodes[args[1]]["data"] & 0xffff
             node = self.nodes[args[0]]
@@ -2395,14 +2395,14 @@ class Compiler:
         elif name == "cinematic_skip_stop" and getattr(self.map, "SKIPPABLE_BODIES", ()):
             self.event("camera", 0, CAMERA_AUX["skip"])   # cinematic_skip_stop_internal (cinematics.c:171): the window closes
         elif name in ("object_pvs_set_object", "object_pvs_activate", "object_pvs_clear"):
-            # F103a: objects.c:512 object_pvs_set_object / :575 object_pvs_clear keep ONE activating object; players.c:1789-1839 ORs its cluster's PVS into the combined PVS that
-            # gates AI dormancy (encounters.c:4010-4113). hs.c:4649 object_pvs_activate is the same set. A NONE object (data 0xFFFFFFFF, b40) clears. Nothing extra is drawn.
+            # F103a: objects.c:550 object_pvs_set_object / :575 object_pvs_clear keep ONE activating object; players.c:1797-1847 ORs its cluster's PVS into the combined PVS that
+            # gates AI dormancy (encounters.c:4023-4126). hs.c:4655 object_pvs_activate is the same set. A NONE object (data 0xFFFFFFFF, b40) clears. Nothing extra is drawn.
             data = self.nodes[args[0]]["data"] if name != "object_pvs_clear" and args else 0xFFFFFFFF
             index = data & 0xffff
             if name == "object_pvs_clear" or data == 0xFFFFFFFF or index >= MAX_OBJECTS: self.event("object", 0, OBJECT_PVS_CLEAR)
             else: self.event("object", index, OBJECT_PVS_SET)
         elif name == "switch_bsp":
-            # hs.c:14974 scenario_switch_structure_bsp_evaluate -> scenario.c:1053 scenario_switch_structure_bsp(index): loads the structure BSP `index`, and does nothing for the
+            # hs.c:15105 scenario_switch_structure_bsp_evaluate -> scenario.c:1056 scenario_switch_structure_bsp(index): loads the structure BSP `index`, and does nothing for the
             # BSP that is loaded (:1060 `index != global_structure_bsp_index`). The runtime acks a CAMP_BSP of the loaded BSP at once (campaign.c CAMP_OP_EVENT). a50 only
             # (mission_area5 switch_bsp 1, ini_prison_cleanup / ini_post_rescue switch_bsp 3); a10 and a30 have no call.
             self.event("bsp", self.constant(args[0]))
@@ -2415,7 +2415,7 @@ class Compiler:
                         # J1 (a50), console and loading hints with no gameplay effect: hs.c "cls" (terminal_clear_evaluate, clears console text), "inspect" (hs_evaluate_inspect,
                         # prints a value for debugging), "object_type_predict" (object_definition_predict_evaluate, loads the textures of an object about to come on screen)
                         "cls", "inspect", "object_type_predict",
-                        # d40 (mission, cutscene_insertion, x70_bridge): hs.c:14161 / :14283 breakable_surfaces_reset / _enable -> physics/breakable_surfaces.c:153-168 (globals->enabled; reset = initialize_for_new_map).
+                        # d40 (mission, cutscene_insertion, x70_bridge): hs.c:14292 / :14283 breakable_surfaces_reset / _enable -> physics/breakable_surfaces.c:153-168 (globals->enabled; reset = initialize_for_new_map).
                         # d40 mission calls reset then enable false: no glass breaks in the level. The port has no break at all (bipmove.c breakable_flags is never set, every breakable surface stays solid), so
                         # the level state is the same as OpenCE's with nothing to compile; x70_bridge enable true runs in a baked scene (no damage). cinematic_table.py already ruled both DEPARTURE.
                         "breakable_surfaces_reset", "breakable_surfaces_enable"}
@@ -2886,7 +2886,7 @@ MAX_PROFILES = 8
 
 
 def profile_blob(inv):
-    """campaign/profiles.bin ('DCPF' | count u32 | count x PROFILE_ROW): the scenario's starting profiles, so a script's player_add_equipment (players.c:4593) gives the profile it names
+    """campaign/profiles.bin ('DCPF' | count u32 | count x PROFILE_ROW): the scenario's starting profiles, so a script's player_add_equipment (players.c:4694) gives the profile it names
     (c20 easy_start: shotgun 12/48, pistol 12/60, 4 frags; a10 bridge0_profile) and not a fixed pistol. The health / shield modifiers are not carried: 1.0 in the player profiles; a10's bridge profiles are 0.0 (a no-reset call adds 0, so nothing changes), c20 easy_start resets with 1.0."""
     rows = []
     for p in inv.get("player starting profile", [])[:MAX_PROFILES]:
@@ -3202,7 +3202,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         placed, leaders = 0, 0   # encounter->original_count / unique_leader_count while encounter_create walks the squads (ai/encounters.c:2233)
         for si, squad in enumerate(encounter["squads"]):
             # encounters.c:1552 encounter_get_actor_starting_location takes the squad's REQUIRED locations first (flag bit 0 of the starting location, squad->required_locations from
-            # encounters.c:2455), then the unused ones: the required ones come first here, in the first cycle only (squad_location_row; their order among themselves, like the others, is the tag's: OpenCE picks at random)
+            # encounters.c:2456), then the unused ones: the required ones come first here, in the first cycle only (squad_location_row; their order among themselves, like the others, is the tag's: OpenCE picks at random)
             locations = squad["starting locations"]
             # OpenCE ai/encounters.c:2205 encounter_create: the squad places min_count actors on easy and normal ("normal diff count"), (min_count + max_count) / 2 on hard
             # and max_count on impossible ("insane diff count"), one encounter_place_actor each, so a 0/0 squad places nothing (a30 wave_2_grunt). Each actor takes a starting
@@ -3355,7 +3355,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             pos=[v["starting corner"][j]+sum(axis[j]*size*0.5 for axis,size in zip((f,left,u),v["ending corner offset"])) for j in range(3)]
             yaw=math.atan2(f[1],f[0])
         points.append(struct.pack("<32s5fI", name32(f"__start_{bsp}"), *pos, yaw, 0.0, bsp))
-        if starts and len(starts) > 1 and module.NAME != "a10":   # players.c:1275: the single player starts at one of the scenario's locations at random; the level draws between this and __start_<bsp>
+        if starts and len(starts) > 1 and module.NAME != "a10":   # players.c:1281: the single player starts at one of the scenario's locations at random; the level draws between this and __start_<bsp>
             points.append(struct.pack("<32s5fI", name32(f"__startalt_{bsp}"), *starts[1]["position"], starts[1]["facing"], 0.0, bsp))
     for number, (volume_name, flag_name, bsp) in sorted(getattr(module, "SECTION_TRIGGERS", {}).items()):
         points.append(struct.pack("<32s5fI", name32(f"__section_{number}"), *section_start(inv, volume_name, flag_name), bsp))
@@ -3462,7 +3462,7 @@ def bsp_names(pack, scn):
 
 
 def alpha_package(directory, name):
-    """A scriptless map's package (docs/archive/campaign/MAPS.md, Alpha maps): its trigger and BSP switch volumes (players.c:5072 switches BSP on
+    """A scriptless map's package (docs/archive/campaign/MAPS.md, Alpha maps): its trigger and BSP switch volumes (players.c:5202 switches BSP on
     its own), its doors from the scenario device groups, one start point per BSP and a single track that ends at once. No
     spawns, no scripts. Flags 0: BSP switches are not held by a10's stages."""
     source = directory / "campaign"

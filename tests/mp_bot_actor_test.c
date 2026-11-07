@@ -1,7 +1,7 @@
 /* Host test of the MULTIPLAYER bot actor on a built MP weapons.bin (Lead ruling 2026-11-03 "A1 as data"; tools/assets/export_weapons.py mp_bot_rows):
  * the loader takes the synthetic variant (tag 0, index 0), gameplay_set_actor_variant(slot, 0) links it to cyborg_mp's body (75 / 75 at normal: the match runs
  * at normal, the other difficulty rows scale an actor's vitality), the shield path is the human's, and the match's team table alone says who is hostile.
- * An enemy's hit lands. Friendly fire (Lead ruling 2026-11-03: ON, OpenCE's default variant options, game/game_engine.c:4151-4153, :7654-7691): the level
+ * An enemy's hit lands. Friendly fire (Lead ruling 2026-11-03: ON, OpenCE's default variant options, game/game_engine.c:4260-4262, :7654-7691): the level
  * sets gameplay_t.friendly_damage from the variant (mp_variant_t.friendly_fire 1), so a team mate's round hurts; off (the flag 0) it does not, both pinned.
  * mp_bot_row_linked (Senior note 4): the level's one serial row a match; true on an MP weapons.bin, false on a solo one (its index 0 is a real actor variant).
  * Run by tests/test_mp_engine.py: ./t <MP weapons.bin> prints "mp_bot_actor: 0 failures"; ./t <solo weapons.bin> solo prints "mp_bot_actor solo: 0 failures". */

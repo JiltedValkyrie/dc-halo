@@ -1,4 +1,4 @@
-/* GitHub #19: crouching in the air lifts the feet (OpenCE units/bipeds.c:3925-3963 crouch_velocity, :2612 added before the pill move, :3042 taken off after; Parity PASS on the issue).
+/* GitHub #19: crouching in the air lifts the feet (OpenCE units/bipeds.c:3915-3953 crouch_velocity, :2612 added before the pill move, :3042 taken off after; Parity PASS on the issue).
  *
  * level.c's pipeline as player_walk_bip / the crouch block run it, at 30 Hz: the crouch blend moves 1/6 a tick toward its target (COLL_CROUCH_TIME 0.2 s), the pill and the mover get the blend, and
  * while airborne a blend change over 0.01 a tick calls amove_player_crouch_lift((standing - crouching pill height) * change). Standing up in the air is the same with the sign the other way.

@@ -1,5 +1,5 @@
 """Chapter titles inside baked scenes (her ask 2026-10-30: c10's x50 has five cinematic_set_title rows the port dropped). build_cinematics emits TITLE (op 37), cinematic.c
-carries it in the frame, level.c starts the campaign's HUD title and draws it in the scene overlay (hud_game_scene_title). OpenCE cinematics.c:395-502."""
+carries it in the frame, level.c starts the campaign's HUD title and draws it in the scene overlay (hud_game_scene_title). OpenCE cinematics.c:395-499."""
 import sys
 import unittest
 from pathlib import Path
@@ -36,7 +36,7 @@ class SceneTitles(unittest.TestCase):
 
 
 class NonStandardTitles(unittest.TestCase):
-    """c10 x50's HALT / INCAPACITATION / TERMINATED (cinematics.c:395-502): left justified from the bounds' left, teal or blue, fade in 30 / 0, up 150 / 90, no shadow."""
+    """c10 x50's HALT / INCAPACITATION / TERMINATED (cinematics.c:395-499): left justified from the bounds' left, teal or blue, fade in 30 / 0, up 150 / 90, no shadow."""
 
     def test_layout_values_are_written_for_a_non_standard_title(self):
         text = (ROOT / "tools" / "assets" / "build_cinematics.py").read_text(encoding="utf-8")

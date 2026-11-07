@@ -6,14 +6,14 @@
  *   - the words: ui\multiplayer_game_text on the disc holds only the shell's 36 strings; OpenCE serves indices 36..183 from its own table
  *     (text/text_group.c fallback_multiplayer_game_text_strings, FIRST_FALLBACK_MULTIPLAYER_GAME_TEXT_STRING 36). The 36..101 the HUD reads are kept here as
  *     they are there (tests/test_mp_engine.py compares them when OPENCE_SOURCE is set).
- *   - the kill messages: game/game_engine.c:5103-5200 game_engine_player_killed (which message to whom: mp_player_killed), :8356 internal_rasterize_score
+ *   - the kill messages: game/game_engine.c:5224-5327 game_engine_player_killed (which message to whom: mp_player_killed), :8356 internal_rasterize_score
  *     (the words and their arguments; Slayer's rasterize_score flag, game/game_engine_slayer.c slayer_test_flag, turns the killer's messages into the
  *     *_with_score ones, the score get_player_score(killer, TRUE)), the kill sounds played there.
- *   - the state line: game/game_engine.c:9188 game_engine_get_state_message (respawn timer / waiting for space; "Hold BACK for score" the first 15 s),
- *     drawn by interface/hud.c:595 as the state text.
+ *   - the state line: game/game_engine.c:9404 game_engine_get_state_message (respawn timer / waiting for space; "Hold BACK for score" the first 15 s),
+ *     drawn by interface/hud.c:597 as the state text.
  *   - the score line: game/game_engine.c game_engine_generate_title_string (the scoreboard's title: "In 1st place with 3", "Red leads Blue 12 to 9", the
  *     outcome once the game is over), slayer's format_player_score / format_team_name (slayer_get_score_string, slayer_get_team_score_string: "%d").
- *   - the place: populate_statistic_buffer + sort_statistic_buffer_ranking (game/game_engine.c:1503-1585, :3127; adjust_score_for_ranking :8755),
+ *   - the place: populate_statistic_buffer + sort_statistic_buffer_ranking (game/game_engine.c:1510-1592, :3127; adjust_score_for_ranking :8755),
  *     get_place_string (36 + place), game_engine_did_player_win_default :6995.
  *   - the sounds: game/game_engine_multiplayer_sounds.c (the matg multiplayer_information[0].sounds index enum, sound_is_queueable, the queue).
  *
@@ -360,7 +360,7 @@ static inline int mp_rank_compare(const mp_game_t *g, int a, int b) {
     if (sa != sb) return sa > sb ? -1 : 1;
     if (g->p[a].kills != g->p[b].kills) return g->p[a].kills > g->p[b].kills ? -1 : 1;
     if (g->p[a].deaths != g->p[b].deaths) return g->p[a].deaths > g->p[b].deaths ? 1 : -1;
-    if (g->p[a].assists != g->p[b].assists) return g->p[a].assists > g->p[b].assists ? -1 : 1;   /* game_engine.c:3128-3154: assists last */
+    if (g->p[a].assists != g->p[b].assists) return g->p[a].assists > g->p[b].assists ? -1 : 1;   /* game_engine.c:3185-3211: assists last */
     return 0;
 }
 

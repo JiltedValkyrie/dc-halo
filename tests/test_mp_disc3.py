@@ -235,7 +235,7 @@ class MpPlayerUnitPairs(unittest.TestCase):
 class MpPlayerUnitPairsRetail(unittest.TestCase):
     """mp_anims.mp_player_unit_pairs on her retail maps (HALO_XISO in config/config.local; skipped without it or the invader defs). Solo scenarios give {} (and the
     campaign maps never run mp_anims: their anims step is convert_anims.py, untouched). Blood Gulch's pair is
-    already in its biped palette (its anims.pak unchanged); Hang 'Em High's is the missing rig map (OpenCE game/players.c:1442-1448 player_spawn, the game engine unit pick)."""
+    already in its biped palette (its anims.pak unchanged); Hang 'Em High's is the missing rig map (OpenCE game/players.c:1448-1454 player_spawn, the game engine unit pick)."""
 
     def setUp(self):
         cfg = ROOT / "config/config.local"

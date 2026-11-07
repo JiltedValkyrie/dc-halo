@@ -1,4 +1,4 @@
-"""GitHub #19: crouching in the air lifts the feet (OpenCE units/bipeds.c:3925-3963 physics.crouch_velocity = (standing - crouching collision height) * the blend's change, air only,
+"""GitHub #19: crouching in the air lifts the feet (OpenCE units/bipeds.c:3915-3953 physics.crouch_velocity = (standing - crouching collision height) * the blend's change, air only,
 added to the velocity before the pill move :2612 and taken off after :3042; standing up in the air is the reverse). Parity's conditions (issue comment): the tag's heights, the delta
 clamped, air only, the velocity unchanged, through the collision, the negative direction kept, exactly CE and no more.
 
@@ -72,7 +72,7 @@ class CrouchLiftSource(unittest.TestCase):
     def test_level_feeds_the_lift_from_the_blend_change_in_the_air(self):
         body = function(LEVEL, "static int player_walk_bip(")
         self.assertIn("player_crouch_delta=0.0f;", body)                                   # read once, cleared
-        self.assertIn("tick_change>0.01f || tick_change<-0.01f", body)                    # bipeds.c:3955 the 0.01 a tick, both directions
+        self.assertIn("tick_change>0.01f || tick_change<-0.01f", body)                    # bipeds.c:3945 the 0.01 a tick, both directions
         self.assertIn("amove_player_height(0.0f)-amove_player_height(1.0f)", body)        # the tag's heights, no constant
         self.assertIn("if(lift_total!=0.0f && !*grounded) amove_player_crouch_lift(", body)   # air only
         self.assertRegex(LEVEL, r"player_crouch_delta=\(player_head-desired\)\*shz_invf\(COLL_HEAD-COLL_CROUCH_HEAD\);\s*/\*[^\n]*\*/\n\s+player_head=desired;")

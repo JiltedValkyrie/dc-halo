@@ -24,7 +24,7 @@ class UnitInterface(unittest.TestCase):
 
 
 class WeaponHud(unittest.TestCase):
-    def test_grenade_hud_hides_like_opence(self):   # hud_weapon.c:581, weapons.c:803
+    def test_grenade_hud_hides_like_opence(self):   # hud_weapon.c:584, weapons.c:810
         self.assertIn("if (!f->grenade_hidden) hud_grenade_render(", HUDGAME)
         self.assertIn("(weapon_def((unsigned)f.weapon_kind)->flags & WPN_FLAG_PREVENTS_GRENADES)", LEVEL)
         self.assertIn("(player_vehicle >= 0 && !player_seat_fire) || f.reloading", LEVEL)
@@ -32,7 +32,7 @@ class WeaponHud(unittest.TestCase):
     def test_no_grenade_flash_counts_every_type(self):   # hud_weapon.c threw_with_no_grenade
         self.assertIn("f->grenades_total == 0 && !f->throw_pending", HUDGAME)
 
-    def test_a_swap_keeps_the_crosshair_latches(self):   # hud_weapon.c:712-720
+    def test_a_swap_keeps_the_crosshair_latches(self):   # hud_weapon.c:715-723
         self.assertIn("if (f->weapon_kind < 0) {\n            for (int i = 0; i < HUD_CROSSHAIR_STATES", HUDGAME.replace("\r\n", "\n"))
 
 
@@ -40,7 +40,7 @@ MENU = (ROOT / "src" / "menu.c").read_text(encoding="utf-8", errors="replace")
 
 
 class PauseAndDifficulty(unittest.TestCase):
-    def test_pause_is_locked_after_a_revert(self):   # main.c:1989/2008/2031, ui_widget.c:8213
+    def test_pause_is_locked_after_a_revert(self):   # main.c:2013/2008/2031, ui_widget.c:8341
         self.assertIn("pause_lock_until_ms=timer_ms_gettime64()+1000;", LEVEL)
         self.assertIn("start_edge && walk_mode && code_progress != 10 && timer_ms_gettime64() >= pause_lock_until_ms", LEVEL)
 

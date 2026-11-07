@@ -1,4 +1,4 @@
-"""MAP_STARTS P2b: player_add_equipment gives the scenario profile the script names (players.c:4593).
+"""MAP_STARTS P2b: player_add_equipment gives the scenario profile the script names (players.c:4694).
 
 The REAL level.c block (start_profile_t, start_profiles_load, give_start_profile) runs on the host with the real weapon.c and the maps' weapons.bin, on the
 profiles.bin the converter writes: a10 bridge0_profile (no reset, an unarmed player: pistol 6/48 = 54 rounds, no grenades) and c20 easy_start (reset: shotgun
@@ -41,7 +41,7 @@ int main(int argc, char **argv) {   /* argv: a10 weapons.bin, a10 profiles.bin, 
     memset(&gameplay, 0, sizeof gameplay);
     give_start_profile(&start_profiles[3], 0, 0);
     CHECK(owned_count() == 1 && weapon.slots[WPN_PISTOL].owned && weapon.kind == WPN_PISTOL);
-    CHECK(weapon.mag == 6 && weapon.reserve == 48);     /* players.c:4547 create_weapon: rounds raw, exactly 6/48 */
+    CHECK(weapon.mag == 6 && weapon.reserve == 48);     /* players.c:4648 create_weapon: rounds raw, exactly 6/48 */
     CHECK(gameplay.player.grenades == 0 && gameplay.player.plasma_grenades == 0);
     /* an armed player, no reset: the weapon in hand keeps its ammo and stays in hand */
     weapon_init(&weapon);

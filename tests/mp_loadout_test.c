@@ -1,5 +1,5 @@
 /* tests/mp_loadout_test.c (F15, her b3 note 15): the match's spawn loadout through the real weapon.c, over a multiplayer map's weapons.bin (argv[1], Blood Gulch).
- * The two-slot cycle (units.c:7696 unit_inventory_next_weapon) returns to the primary; the old loadout (weapon.kind set by hand) is shown to lose the rifle.
+ * The two-slot cycle (units.c:7732 unit_inventory_next_weapon) returns to the primary; the old loadout (weapon.kind set by hand) is shown to lose the rifle.
  * Run by tests/test_mp_engine.py MpLoadout. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,18 +29,18 @@ int main(int argc, char **argv) {
     CHECK(weapon_switch(&w) && w.kind == WPN_PISTOL);
     CHECK(!weapon_switch(&w) && w.kind == WPN_PISTOL);   /* her bug: no way back to the rifle */
 
-    /* the fix: primary the assault rifle, secondary the pistol (game_engine.c:4155-4156) */
+    /* the fix: primary the assault rifle, secondary the pistol (game_engine.c:4264-4265) */
     CHECK(mp_loadout_give(&w, WPN_RIFLE, WPN_PISTOL) == 2);
     CHECK(w.kind == WPN_RIFLE && weapon_has(&w, WPN_RIFLE) && weapon_has(&w, WPN_PISTOL) && w.cooldown == 0.0f);
     const wpn_def_t *rifle = weapon_def(WPN_RIFLE), *pistol = weapon_def(WPN_PISTOL);
-    CHECK(w.mag + w.reserve == rifle->rounds_total_initial && w.mag <= rifle->rounds_loaded_maximum && w.mag > 0);   /* weapons.c:863-864 weapon_new */
+    CHECK(w.mag + w.reserve == rifle->rounds_total_initial && w.mag <= rifle->rounds_loaded_maximum && w.mag > 0);   /* weapons.c:870-871 weapon_new */
     CHECK(w.slots[WPN_PISTOL].mag + w.slots[WPN_PISTOL].reserve == pistol->rounds_total_initial && w.slots[WPN_PISTOL].mag <= pistol->rounds_loaded_maximum);
     for (int k = 0; k < 6; k++) {   /* the two-slot cycle: rifle -> pistol -> rifle ... */
         CHECK(weapon_switch(&w));
         CHECK(w.kind == ((k & 1) ? WPN_RIFLE : WPN_PISTOL));
     }
     CHECK(w.kind == WPN_RIFLE && weapon_count(&w) == 2);
-    /* a picked up weapon takes the one in hand's place and the cycle still has two (weapon_can_swap, units.c:1941) */
+    /* a picked up weapon takes the one in hand's place and the cycle still has two (weapon_can_swap, units.c:1943) */
     CHECK(weapon_can_swap(&w, WPN_SNIPER, 0.0f) || weapon_def(WPN_SNIPER)->tag == WPN_NONE);
 
     /* neither is the pistol: two weapons, no pistol */

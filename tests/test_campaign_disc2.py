@@ -54,7 +54,7 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(["insertion", "bridge", "lose"], [r[0] for r in campaign_maps.cinematic_scenes(campaign_maps.load("d40"))][2:])   # 2026-10-30
         self.assertEqual(("d40_space",), campaign_maps.load("d40").EMPTY_BSPS)
         self.assertFalse(hasattr(campaign_maps.load("d40"), "SKIP_VALUES"))   # the HUD timer is real: the escape has OpenCE's time limit
-        self.assertTrue(campaign_maps.load("d40").GAME_LOST)                    # and game_lost reverts (main.c:2169)
+        self.assertTrue(campaign_maps.load("d40").GAME_LOST)                    # and game_lost reverts (main.c:2213)
 
     def test_compiled_in_every_table(self):
         import aivox
@@ -164,7 +164,7 @@ class _MapCase:
             self.assertEqual(self.DIFFICULTY_PREDS, sum(1 for p in comp.pred if p[0] == cc.PRED["difficulty"]))
 
     def test_second_starting_location_is_packaged(self):
-        """MAP_STARTS P9. players.c:1275: the scenario's locations are drawn at random; the package carries __startalt_<bsp> = the second location of every BSP that has two (never a10)."""
+        """MAP_STARTS P9. players.c:1281: the scenario's locations are drawn at random; the package carries __startalt_<bsp> = the second location of every BSP that has two (never a10)."""
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "x.dccp"
@@ -302,7 +302,7 @@ class RealC40Tests(_MapCase, unittest.TestCase):
         self.assertGreater(ticks, 6500)              # 228.7 s; the monitor's command list waits end with its baked flights
         self.assertLess(ticks, 7200)
         self.assertTrue((ROOT / "assets_build/c40/campaign/cinematic_vpaths.bin").is_file())
-        # START in a scene inside an open skip window reverts to the window's save (OpenCE main_skip_cinematic, main.c:2013) through the death revert's status 5
+        # START in a scene inside an open skip window reverts to the window's save (OpenCE main_skip_cinematic, main.c:2037) through the death revert's status 5
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("if(scene_skipped && skip_window && skip_saved && checkpoint_valid) { forced_status=5;goto revert; }", level)
         self.assertIn("status=forced_status ? forced_status : level_view(name,controls,video,1);", level)
@@ -383,7 +383,7 @@ class RealC10Tests(_MapCase, unittest.TestCase):
     # unit_get_health is gone (was 1): the call is a real CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH predicate now (2026-10-29).
 
     def test_the_placed_dead_bipeds_are_bodies(self):
-        """MAP_STARTS P5a. units.c:4731 unit_place: a scenario biped with the dead flag is a dead unit at load; bsp_biped_recycler's object_create_anew_containing "bsp0_biped" (the 25 of swamp A) and
+        """MAP_STARTS P5a. units.c:4769 unit_place: a scenario biped with the dead flag is a dead unit at load; bsp_biped_recycler's object_create_anew_containing "bsp0_biped" (the 25 of swamp A) and
         its object_destroy_containing "biped" are events on the bodies of campaign/bodies.bin (60 B rows, 67 of them: bsp 0 25, bsp 1 21, bsp 2 6, bsp 3 6, bsp 4 9)."""
         import collections
         import placed_bodies
@@ -448,7 +448,7 @@ class RealC20Tests(_MapCase, unittest.TestCase):
         self.assertFalse([t for t in tests if len(t) == 1 and t[0][0] == cc.PRED["const"] and t[0][2] == 1.0])
 
     def test_easy_start_is_a_profile_the_equipment_event_names(self):
-        """MAP_STARTS P2b. diff_control: (if (= easy (game_difficulty_get_real)) ... (player_add_equipment (player0) easy_start true)): OpenCE players.c:4593 deletes the unit's weapons and
+        """MAP_STARTS P2b. diff_control: (if (= easy (game_difficulty_get_real)) ... (player_add_equipment (player0) easy_start true)): OpenCE players.c:4694 deletes the unit's weapons and
         grenades (reset_equipment) and gives profile 2: shotgun 12/48, pistol 12/60, 4 frags. campaign/profiles.bin carries the three scenario profiles; the event names index 2, aux 1 = reset."""
         import struct
         comp = self.report["compiler"]
@@ -480,7 +480,7 @@ class RealC20Tests(_MapCase, unittest.TestCase):
 
     def test_the_intro_is_a_skip_window_with_the_tick_0_save(self):
         """MAP_STARTS P3. mission: (if (cinematic_skip_start) (begin (set cinematic_ran true) (wake intro_cutscene_aux) (cinematic_intro))): the window opens, the unsafe save is written
-        at tick 0 (cinematics.c:163, main.c:2013), the VM waits for it and tests game_reverted; the close is cinematic_skip_stop."""
+        at tick 0 (cinematics.c:163, main.c:2037), the VM waits for it and tests game_reverted; the close is cinematic_skip_stop."""
         comp = self.report["compiler"]
         track = next(t for t in comp.tracks if t[3] == "mission")
         code = comp.code[track[0]:track[0] + track[1]]
@@ -582,7 +582,7 @@ if __name__ == "__main__":
 @needs("d40")
 class D40Warthog(unittest.TestCase):
     """d40's escape: the Warthog is simulated (VEHICLES, SIMULATED_VEHICLES ("warthog",)), its 8 placements are in vehicles.bin and the 14 vehicle_test_seat_list tests of the
-    scripts compile (units.c:1686 unit_scripting_vehicle_test_seat_list); every other vehicle class is skipped and logged (docs/archive/campaign/CAMPAIGN_RUNTIME.md "d40 Warthog")."""
+    scripts compile (units.c:1688 unit_scripting_vehicle_test_seat_list); every other vehicle class is skipped and logged (docs/archive/campaign/CAMPAIGN_RUNTIME.md "d40 Warthog")."""
     def test_module_and_build(self):
         m = campaign_maps.load("d40")
         self.assertEqual(("warthog", "banshee", "c gun turret"), m.SIMULATED_VEHICLES)   # the Banshees and gun turrets since 2026-10-29

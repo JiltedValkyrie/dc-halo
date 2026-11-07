@@ -1,4 +1,4 @@
-"""hs unit_set_emotion as a per-actor overlay in baked scenes (not a10, frozen). OpenCE units.c:4051 unit_set_emotion sets unit.animation.emotion_index; units.c:11390-11420
+"""hs unit_set_emotion as a per-actor overlay in baked scenes (not a10, frozen). OpenCE units.c:4089 unit_set_emotion sets unit.animation.emotion_index; units.c:11437-11467
 unit_preprocess_node_orientations lays frame `emotion` of the stand seat's emotions clip (units.h _unit_seat_animation_emotions) over the pose, before the mouth aperture.
 Checks the compiler, the DCMA spare word, the runtime op and the census (no MISSING row of the kind)."""
 import unittest
@@ -33,7 +33,7 @@ class Emotion(unittest.TestCase):
         lv = read("src/level.c")
         self.assertIn("emotion1 - 1 < anim_frame_count(", lv)
         pose = lv[lv.index("static void pose_placement_e(const model_t *m, const animator_t *a, int cinema_anim, float mouth_aperture, int emotion1, anim_mat_t skin[]) {"):]
-        self.assertLess(pose.index("m->emotion_anim"), pose.index("m->mouth_anim"))   # units.c:11390-11450: the emotion, then the mouth   # only a frame the clip has (units.c:11413-11421)
+        self.assertLess(pose.index("m->emotion_anim"), pose.index("m->mouth_anim"))   # units.c:11437-11497: the emotion, then the mouth   # only a frame the clip has (units.c:11460-11468)
 
     def test_census_has_no_missing_emotion_row(self):
         for f in sorted((ROOT / "docs/cutscenes").glob("*.md")):

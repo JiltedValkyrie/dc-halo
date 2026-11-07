@@ -98,7 +98,7 @@ float deadcam_ease(float u);
 void deadcam_start(deadcam_t *cam, uint32_t *rng_seed, const float eye[3], const float forward[3], float fov);
 
 /* dead_camera_update + observer_update + observer_postcheck for one frame. real_dt is the frame's REAL seconds. focus_pos is the
- * unit's bounding-sphere centre (pelvis node 0 matrix * (-0.02, 0, 0), objects.c:2941), or NULL when the corpse is gone, in which case
+ * unit's bounding-sphere centre (pelvis node 0 matrix * (-0.02, 0, 0), objects.c:3085), or NULL when the corpse is gone, in which case
  * the creation eye is used. A non-finite focus keeps the previous one. dt <= 0, NaN or inf does not advance the camera (the view
  * of the current state is still produced). trace may be NULL (no world). Returns 1 and fills *out when the camera is active, 0
  * (out untouched) if deadcam_start was never called or deadcam_done ran. */

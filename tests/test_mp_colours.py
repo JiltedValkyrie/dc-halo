@@ -1,5 +1,5 @@
 """F15.c team colours, Option B (Lead ruling 2026-11-03): tools/assets/mp_cc.py (the MP maps' models / bitmaps step patches; convert_models.py and
-convert_bitmaps.py untouched), src/mp_colours.h (tests/mp_colours_test.c) and its level.c wiring (MP ELF only). OpenCE game/game_engine.c:7149-7176."""
+convert_bitmaps.py untouched), src/mp_colours.h (tests/mp_colours_test.c) and its level.c wiring (MP ELF only). OpenCE game/game_engine.c:7319-7346."""
 import subprocess
 import sys
 import tempfile

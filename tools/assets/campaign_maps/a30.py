@@ -62,7 +62,7 @@ COLLIDING_MACHINES = ("levels\\a30\\devices\\torpedo_bridge\\torpedo_bridge",)
 FLAGS = 0
 MOVIES = ()
 # Work item F. The in-level cutscene bodies the player may skip: `(if (cinematic_skip_start) (body))` of mission_a30 and of the three extractions. OpenCE skips by reverting the game to the save that
-# cinematic_skip_start makes (player_control.c:1804 -> main.c:2013 main_skip_cinematic -> game_state_revert; game_reverted then makes the `if` false), and the script goes on to
+# cinematic_skip_start makes (player_control.c:1820 -> main.c:2037 main_skip_cinematic -> game_state_revert; game_reverted then makes the `if` false), and the script goes on to
 # cinematic_skip_stop and, in an extraction, game_won. docs/CUTSCENE_CENSUS.md piece C1: the three extraction bodies (mission_extraction_*_skip, which end the map) are skippable too. The revert puts back
 # the state of the save, the Pelican in flight with the player seated (vehicle_load_magic runs before the window opens): it is restored the way a death in the extraction is
 # (tests/pelican_route_test.c test_extraction_revert) and the script ends the map at once, so nothing of that world is ever shown.

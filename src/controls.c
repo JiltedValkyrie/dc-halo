@@ -468,7 +468,7 @@ void controls_input_off(controls_out_t *out) {
 unsigned controls_look_latch(const controls_out_t *out, float threshold) {
     unsigned bits = 0;
     for (int a = ACT_LOOK_UP; a <= ACT_LOOK_RIGHT; a++) if (out->value[a] > threshold) bits |= 1u << (a - ACT_LOOK_UP);
-    /* a look bound to the mouse reads in mouse_look (pixels, right and down positive), not in value: facing_delta of any size counts (player_control.c:1760-1777: > 0 / < 0) */
+    /* a look bound to the mouse reads in mouse_look (pixels, right and down positive), not in value: facing_delta of any size counts (player_control.c:1776-1793: > 0 / < 0) */
     if (out->mouse_look[0] > 0.0f) bits |= 1u << (ACT_LOOK_RIGHT - ACT_LOOK_UP);
     if (out->mouse_look[0] < 0.0f) bits |= 1u << (ACT_LOOK_LEFT - ACT_LOOK_UP);
     if (out->mouse_look[1] > 0.0f) bits |= 1u << (ACT_LOOK_DOWN - ACT_LOOK_UP);

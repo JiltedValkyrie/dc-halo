@@ -88,4 +88,4 @@ Synthetic world: 2 bodies, flat nav, a stub los. Bot 0 kills (the test calls `mp
 
 ## Parity / OpenCE notes
 
-OpenCE has no bots and no teabag; the crouch uses the same defensive-crouch state OpenCE actors use (actor_moving.c:3173-3182, already ported as J2a). Everything here is a flavour HYPOTHESIS; the chat/voice stays off.
+OpenCE has no bots and no teabag; the crouch uses the same defensive-crouch state OpenCE actors use (actor_moving.c:3161-3170, already ported as J2a). Everything here is a flavour HYPOTHESIS; the chat/voice stays off.

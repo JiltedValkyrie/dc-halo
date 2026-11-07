@@ -123,7 +123,7 @@ static void test_target(void) {
     CHECK(!aim_find(&g, &p, eye, dir, NULL, &t));
     spawn_elite(40.0f, 0.0f, 0.5f - 0.72f * 0.5f);
     CHECK(!aim_find(&g, &p, eye, dir, NULL, &t));
-    /* aim_assist.c:430 game_team_is_enemy(player team, object team) through the allegiance table: a sentinel is a target until a script allies it (c10, c20 ai_allegiance),
+    /* aim_assist.c:433 game_team_is_enemy(player team, object team) through the allegiance table: a sentinel is a target until a script allies it (c10, c20 ai_allegiance),
      * the Flood are targets, the marines (GP_HUMAN) and the neutral monitor never */
     spawn_elite(10.0f, 0.0f, 0.5f - 0.72f * 0.5f);
     g.actors[0].faction = GP_SENTINEL;
@@ -140,7 +140,7 @@ static void test_target(void) {
     CHECK(!aim_find(&g, &p, eye, dir, NULL, &t));
 }
 
-/* aim_assist.c:359-363, :421-431: ignored-by-autoaiming actors are skipped, inconsequential ones have their magnetism scaled by matg,
+/* aim_assist.c:362-366, :421-431: ignored-by-autoaiming actors are skipped, inconsequential ones have their magnetism scaled by matg,
  * hunters (also bipeds) stay targets. */
 static void test_unit_flags(void) {
     aim_params_t p;
@@ -253,7 +253,7 @@ static void test_magnetism_no_feedback(void) {
     }
 }
 
-/* Magnetism velocity is per tick (aim_assist.c:674-691, object_get_velocities), so a constant 0.05 wu per tick must give the same
+/* Magnetism velocity is per tick (aim_assist.c:694-711, object_get_velocities), so a constant 0.05 wu per tick must give the same
  * adhesion at 60, 30 and 15 fps. A jump (teleport, stall) is first sight: no one-frame kick. */
 static void test_magnetism_rate_independent(void) {
     const float rates[3] = { 1.0f / 60.0f, 1.0f / 30.0f, 1.0f / 15.0f };

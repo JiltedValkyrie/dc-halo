@@ -41,10 +41,10 @@
 
 _Static_assert(NET_INPUT_BYTES <= NET_MAX_PAYLOAD, "INPUT fits one packet");
 
-/* control_flags: OpenCE's unit control bits (units/units.h:103-119), set from the buttons by player_control.c:1403-1477 */
+/* control_flags: OpenCE's unit control bits (units/units.h:103-119), set from the buttons by player_control.c:1419-1493 */
 enum {
     NET_INPUT_CROUCH = 1u << 0, NET_INPUT_JUMP = 1u << 1, NET_INPUT_LIGHT = 1u << 4, NET_INPUT_ACTION = 1u << 6,
-    NET_INPUT_MELEE = 1u << 7,   /* _unit_control_use_equipment_bit: the melee button sets it (player_control.c:1470-1473) */
+    NET_INPUT_MELEE = 1u << 7,   /* _unit_control_use_equipment_bit: the melee button sets it (player_control.c:1486-1489) */
     NET_INPUT_RELOAD = 1u << 10, NET_INPUT_FIRE = 1u << 11, NET_INPUT_SECONDARY = 1u << 12, NET_INPUT_GRENADE = 1u << 13, NET_INPUT_SWAP = 1u << 14
 };
 
@@ -166,7 +166,7 @@ static inline int net_weapon_valid(int8_t w) { return w == NET_INPUT_NONE || (w 
 
 /* distributed_action_valid (PQ:1075-1085) on what the wire can carry (the floats are made from integers: always finite). Zoom has no upper bound here, as in
  * OpenCE: a guest may send 0..127. The HOST MUST BOUND IT AT USE against the held weapon's zoom level count, as weapon_get_zoom_magnification does
- * (items/weapons.c:1226: a level past the weapon's count is magnification 1, unzoomed). Never index a table with it unchecked. */
+ * (items/weapons.c:1238: a level past the weapon's count is magnification 1, unzoomed). Never index a table with it unchecked. */
 static inline int net_input_valid(const net_input_t *in) {
     return net_weapon_valid(in->weapon) &&
            (in->grenade == NET_INPUT_NONE || (in->grenade >= 0 && in->grenade < NET_INPUT_GRENADES)) &&

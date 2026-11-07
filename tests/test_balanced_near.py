@@ -34,7 +34,7 @@ class RuleTests(unittest.TestCase):
         header = (ROOT / "src" / "balanced_near.h").read_text(encoding="utf-8")
         self.assertIn("#define BALANCED_NEAR_MAX 2u", header)
         self.assertIn("#define BALANCED_NEAR_HOLD_TICKS 15u", header)   # 0.5 s at 30 Hz
-        self.assertIn("models.c:1046-1051", header)                       # the OpenCE pick it departs from
+        self.assertIn("models.c:1059-1064", header)                       # the OpenCE pick it departs from
 
 
 class WiringTests(unittest.TestCase):

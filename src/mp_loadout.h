@@ -1,8 +1,8 @@
 /* MULTIPLAYER spawn loadout (F15, her b3 note 15: "cannot switch back to the assault rifle after the pistol"). MP ELF only (level.c mp_level_human_loadout).
- * OpenCE players.c:1357 player_spawn gives the variant's starting equipment (game_variant_options_default, game/game_engine.c:4155-4156: primary the assault rifle,
- * secondary the pistol) as two new weapon objects in the unit's inventory (MAXIMUM_WEAPONS_PER_UNIT 2), the primary in hand; units.c:7696 unit_inventory_next_weapon
+ * OpenCE players.c:1363 player_spawn gives the variant's starting equipment (game_variant_options_default, game/game_engine.c:4264-4265: primary the assault rifle,
+ * secondary the pistol) as two new weapon objects in the unit's inventory (MAXIMUM_WEAPONS_PER_UNIT 2), the primary in hand; units.c:7732 unit_inventory_next_weapon
  * (unit_weapon_next_index) then cycles the carried ones, so the next-weapon press walks primary -> secondary -> primary. A new weapon's magazine
- * (items/weapons.c:863-864 weapon_new): loaded = MIN(rounds total initial, rounds loaded maximum), the rest of the initial rounds in reserve.
+ * (items/weapons.c:870-871 weapon_new): loaded = MIN(rounds total initial, rounds loaded maximum), the rest of the initial rounds in reserve.
  * The bug: the loadout set weapon.kind to the rifle after weapon_init, which owns only the pistol (weapon.c), so the rifle's slot was never owned: the first press
  * readied the pistol, and weapon_select refused the rifle from then on (its reserve top-up was refused too: weapon_ammo_room needs an owned slot).
  * Here both are claimed through weapon.c's own inventory calls (weapon_give_raw, weapon_select). */
@@ -11,7 +11,7 @@
 
 #include "weapon.h"
 
-/* weapons.c:863-864: a new weapon's loaded and reserve rounds */
+/* weapons.c:870-871: a new weapon's loaded and reserve rounds */
 static inline void mp_loadout_rounds(unsigned kind, unsigned *loaded, unsigned *reserve) {
     const wpn_def_t *d = weapon_def(kind);
     const int initial = d->rounds_total_initial > 0 ? d->rounds_total_initial : 0, cap = d->rounds_loaded_maximum > 0 ? d->rounds_loaded_maximum : 0;

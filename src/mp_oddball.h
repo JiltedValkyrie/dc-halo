@@ -70,7 +70,7 @@ typedef struct {
     mp_oddball_msg_t msg[MP_ODDBALL_MAX_MSGS];
 } mp_oddball_t;
 
-/* ---- the six builders (game_engine.c:6277 Oddball, :6314 Team Oddball, :6351 Reverse Tag, :6388 Accumulation, :6424 Juggernaut, :6460 Stalker) ---- */
+/* ---- the six builders (game_engine.c:6445 Oddball, :6314 Team Oddball, :6351 Reverse Tag, :6388 Accumulation, :6424 Juggernaut, :6460 Stalker) ---- */
 
 static inline int mp_oddball_type(int kind) { return kind <= MP_ODDBALL_TEAM ? MP_BALL_NORMAL : kind <= MP_ODDBALL_ACCUMULATION ? MP_BALL_MAGIC : MP_BALL_TERMINATOR; }
 static inline int mp_oddball_default_balls(int kind) { return kind == MP_ODDBALL_ACCUMULATION ? 16 : 1; }
@@ -210,7 +210,7 @@ static inline int mp_oddball_touch(mp_oddball_t *o, const mp_game_t *g, int play
     return MP_ODDBALL_TAKE;
 }
 
-/* A player died at `pos`. killer: the credited player or MP_NONE. Type 0: a held ball drops there (units.c:2830-2842), the 40 s run on. Types 1 / 2: the token passes
+/* A player died at `pos`. killer: the credited player or MP_NONE. Type 0: a held ball drops there (units.c:2839-2851), the 40 s run on. Types 1 / 2: the token passes
  * (oddball_engine_player_killed_player :1041-1134) and the kill may score. Call after mp_player_killed for every death, a suicide too. */
 static inline void mp_oddball_player_killed(mp_oddball_t *o, mp_game_t *g, int killer, int dead, const float pos[3]) {
     if (dead < 0 || dead >= g->count) return;
@@ -250,7 +250,7 @@ static inline void mp_oddball_player_killed(mp_oddball_t *o, mp_game_t *g, int k
     for (int i = 0; i < o->ball_count; i++) if (o->owner[i] == dead) o->owner[i] = MP_NONE;   /* a suicide / team kill leaves the ball free */
 }
 
-/* ---- per tick (game_engine.c:4817-4844, :8010-8110) ---- */
+/* ---- per tick (game_engine.c:4928-4955, :8010-8110) ---- */
 
 /* One game tick, before mp_tick: A the ball objects, B every player, D the start call and the spawn timers. pos[i]: the players' unit positions (a held ball is at its
  * holder), spawn positions come from ng. mp_oddball_speed(o, i), o->state[i], o->depower, o->sound[], o->msg[] are this tick's outputs. */

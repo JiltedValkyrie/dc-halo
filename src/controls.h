@@ -96,9 +96,9 @@ void controls_state_reset(controls_state_t *state);
 /* One frame. extra may be NULL. dt in seconds. */
 void controls_eval(const controls_map_t *map, const controls_map_t *extra, const controls_input_t *in, controls_state_t *state,
                    float dt, controls_out_t *out);
-/* player_enable_input false (OpenCE players.c:4856: "the player can still free-look, but nothing else"): drops every action but the four look ones from one frame's output. */
+/* player_enable_input false (OpenCE players.c:4982: "the player can still free-look, but nothing else"): drops every action but the four look ones from one frame's output. */
 void controls_input_off(controls_out_t *out);
-/* The look actions a frame deflects past `threshold` (OpenCE player_control.c:1740 player_control_action_test_note latches them for the scripts' look tests): bit 0 up, 1 down, 2 left, 3 right. */
+/* The look actions a frame deflects past `threshold` (OpenCE player_control.c:1756 player_control_action_test_note latches them for the scripts' look tests): bit 0 up, 1 down, 2 left, 3 right. */
 unsigned controls_look_latch(const controls_out_t *out, float threshold);
 /* DUAL STICK looks with the second analog stick. A pad that has none (a standard Dreamcast pad) could never turn the camera, so there DUAL STICK is played as CLASSIC (stick moves,
  * D-pad looks): the DUAL STICK map's own D-pad is the grenade / grenade type / crouch, so the D-pad cannot simply be added to it. The player's maps, REMAP and BUTTON GUIDE are unchanged;

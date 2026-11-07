@@ -18,11 +18,11 @@ and `assets_build/<m>/campaign/runtime_audit.json`; OpenCE (OPENCE_SOURCE) `cuts
 | `camera_set_relative` | :1820 (only on simulated vehicles, else MapSkip) | `script_camera_set_relative` :21041 | ok where the object is simulated |
 | `camera_set_first_person` | :1766 (only CAMERA_UNITS seated; a30 `chief`) | :21023 | other maps: x50 statics only (baked) |
 | `camera_set_dead` | NO handler: rejected | - | a50 `game_lost_script` (below) |
-| `player_enable_input` | :1583 | `player_input_off`; :29188 `controls_input_off` keeps free look | CONFIRMED (players.c:4856 gate) |
-| `player_camera_control` | :1947 note only (STAGING_NOTES :82) | none | OpenCE player_control.c:445/:743 gates zoom only: no-op is CONFIRMED equivalent |
+| `player_enable_input` | :1583 | `player_input_off`; :29188 `controls_input_off` keeps free look | CONFIRMED (players.c:4982 gate) |
+| `player_camera_control` | :1947 note only (STAGING_NOTES :82) | none | OpenCE player_control.c:450/:743 gates zoom only: no-op is CONFIRMED equivalent |
 | `cinematic_show_letterbox` / `show_hud` / `cinematic_set_title` / `fade_*` | :1988-2004 SCREEN events | :28559 (show_hud = hud_hide all), `hud_game_screen` | ok. Title layout validated at compile (:1999). |
-| HUD while `cinematic_on` | - | :18750 `f.visible = ... && !cinematic_on` | OpenCE hud.c:1433-1450 hides the unit HUD only on `show_hud false` or scripted perspective, NOT on cinematic_in_progress. Port hides more. |
-| first-person weapon while `cinematic_on` | - | :14981 / :15951 hide viewmodel when `cinematic_on` | OpenCE render has no cinematic_in_progress gate on the FP weapon (grep of render/: only LOD movie star, render_objects.c:460). HYPOTHESIS: port hides the gun where OpenCE shows it. |
+| HUD while `cinematic_on` | - | :18750 `f.visible = ... && !cinematic_on` | OpenCE hud.c:1502-1519 hides the unit HUD only on `show_hud false` or scripted perspective, NOT on cinematic_in_progress. Port hides more. |
+| first-person weapon while `cinematic_on` | - | :14981 / :15951 hide viewmodel when `cinematic_on` | OpenCE render has no cinematic_in_progress gate on the FP weapon (grep of render/: only LOD movie star, render_objects.c:462). HYPOTHESIS: port hides the gun where OpenCE shows it. |
 | `cinematic_screen_effect_*` | :1947 note only (:84-88) | none | Dreamcast departure (post pass cost), documented. |
 | `unit_enter_vehicle` / `unit_exit_vehicle` on player | :1785 / :1737 (simulated vehicles), a10 cryo :1943/:1739 | vehicle events | player1 = no-op (single player). Non-simulated carrier = MapSkip (none found on player in these scripts). |
 | `unit_set_enterable_by_player` | :1881 (simulated only) | vehicle event | ok |
@@ -37,7 +37,7 @@ and `assets_build/<m>/campaign/runtime_audit.json`; OpenCE (OPENCE_SOURCE) `cuts
 2. **FIXED 2026-10-30 (gameplay_projectiles_delete_all in the cinematic-on branch).** **`projectiles_delete_all` on `cinematic_start` missing** (cinematics.c:196). A grenade or plasma bolt in flight survives into every
    in-level cutscene (a10 cryo, a30 intro/extractions, a50 insertion, b30 map/shaftb/insertion, c10 insertion, x50 entry). CONFIRMED missing.
    Fix: call the projectile purge in the CAMP_CAMERA cinematic-on branch.
-3. **FIXED 2026-10-30 (OpenCE hud.c:1433-1450, first_person_weapons.c:657: only a scripted camera hides the gun and the HUD pieces; confirmed). Was: Viewmodel + HUD hidden by `cinematic_on`** (level.c:14981, :15951, :18750). Visible where a script returns the camera but keeps the
+3. **FIXED 2026-10-30 (OpenCE hud.c:1502-1519, first_person_weapons.c:675: only a scripted camera hides the gun and the HUD pieces; confirmed). Was: Viewmodel + HUD hidden by `cinematic_on`** (level.c:14981, :15951, :18750). Visible where a script returns the camera but keeps the
    cinematic running: a30 `mission_a30` (~5 s hold after the intro, input off), b30 `cutscene_shaftb_goal` (input ON, title, ~5 s with
    no gun), c10 `mission_control` after x50 (until `cinematic_stop`). HUD part is mostly masked by `show_hud false` in the scripts;
    the gun part is HYPOTHESIS (trace OpenCE first_person_weapons render path to confirm). Fix: gate viewmodel/HUD on `scam.on && scam.have`

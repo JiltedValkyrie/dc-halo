@@ -1,5 +1,5 @@
 /* Host test for src/map.c: gcc -Isrc tests/map_test.c src/map.c && ./a.out [assets_build]
- * The campaign map table (OpenCE main.c:712 order), the per-map folder, start points and map.bin parsing. */
+ * The campaign map table (OpenCE main.c:717 order), the per-map folder, start points and map.bin parsing. */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

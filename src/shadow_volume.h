@@ -2,10 +2,10 @@
  * level.c draw_shadow_volumes sends them; docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Shadow volumes" has the whole trace and the boot checks.
  *
  * OpenCE (source/), CONFIRMED:
- *   render/render_objects.c:819-892 render_object_shadow_end   the shadow is applied inside a BOX along the shadow vector (shadow_matrix.up): from
+ *   render/render_objects.c:847-920 render_object_shadow_end   the shadow is applied inside a BOX along the shadow vector (shadow_matrix.up): from
  *                                                   0.5 r above the centre to 4 r below it, r wide on the two other axes (r: the shadow bounding
  *                                                   radius), handed to structure_render_shadow: only the BSP receives (objects are never drawn into it).
- *   render/render_objects.c:642-655                 the shadow pass draws the model at 0.3 x its level of detail pixels (a lower LOD).
+ *   render/render_objects.c:666-679                 the shadow pass draws the model at 0.3 x its level of detail pixels (a lower LOD).
  *   devices/devices.c:268                           devices are shadowless.
  * Dreamcast adaptation (the user's ruling 2 of docs/archive/graphics/CE_FIDELITY_PLAN.md, 2026-10-21, overriding docs/archive/graphics/DC_VISUAL_WINS_PLAN.md "shadow volumes
  * deferred"): no silhouette texture (render to texture was measured slower and removed). The PVR's cheap shadow darkens every opaque pixel that a

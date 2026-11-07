@@ -538,7 +538,7 @@ float coll_eye_offset(float head) {
     return shz_lerpf(COLL_EYE_STAND, COLL_EYE_CROUCH, crouch) - COLL_RADIUS;
 }
 
-/* F109: the unit's bounding sphere centre is its bip01 pelvis node (objects.c:2941); OpenCE cyborg eye height 0.62 (bipeds.c:1063), pelvis at rest 0.394 over the floor: standing the eye is
+/* F109: the unit's bounding sphere centre is its bip01 pelvis node (objects.c:3085); OpenCE cyborg eye height 0.62 (bipeds.c:1048), pelvis at rest 0.394 over the floor: standing the eye is
  * 0.62 - 0.394 = 0.226 above the centre. Crouched 0.10 is UNVERIFIED (the pelvis comes from the crouch animation; 0.35 - 0.25 = the pill's half height); blended with the crouch like the eye. */
 #define COLL_EYE_OVER_CENTRE_STAND 0.226f
 #define COLL_EYE_OVER_CENTRE_CROUCH 0.10f
@@ -634,7 +634,7 @@ static int slide(float pos[3], const float delta[3], float head, float hit_n[3])
 }
 
 /* Slide the two-sphere body along the level. There is NO step-up here (it used to redo a blocked move COLL_STEP higher and drop back onto whatever was there: an invention,
- * OpenCE has no step code). OpenCE climbs a low lip with the sphere / edge cylinder features of collision_move_pill (physics/collisions.c:1553): src/bipmove.c, which the player
+ * OpenCE has no step code). OpenCE climbs a low lip with the sphere / edge cylinder features of collision_move_pill (physics/collisions.c:1560): src/bipmove.c, which the player
  * and the actors use when the BSP's .dcm loaded. This function is only the FALLBACK mover (no .dcm, a stale one, a short heap) and the clearance traces; a lip is a wall to it.
  * Returns 1 when a wall (a hit whose normal.z is 0.7 or less) stopped it. */
 int coll_slide_height(float pos[3], const float delta[3], float head) {

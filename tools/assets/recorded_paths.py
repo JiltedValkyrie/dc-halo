@@ -1,7 +1,7 @@
 """Recorded animations of the scenario (cutscene/recorded_animation_playback.c, recorded_animation_initialize.c) decoded into unit controls.
 
 A recording is an initial unit control plus an event stream; each tick of the recording sets the unit's throttle, facing / aiming / looking
-vectors, control flags and animation state (recorded_animations.c recorded_animations_update -> unit_control, units.c:11814). The positions a
+vectors, control flags and animation state (recorded_animations.c recorded_animations_update -> unit_control, units.c:11861). The positions a
 unit then takes come from its own simulation (units/bipeds.c biped_update_moving); this module decodes the controls and
 `simulate_biped` (below) integrates the root motion of the biped's walk clips along them.
 
@@ -175,14 +175,14 @@ def simulate_biped(controls, x, y, yaw, clips, label, turn_speed, cosine_thresho
     clips: {name: Clip} of the unit's graph; label: the weapon type label ("pistol"); turn_speed: biped `moving turning speed`
     (radians per second); cosine_threshold: biped `cosine stationary turning threshold`.
     held: the first `held` ticks the unit is still in a custom (user) animation the recording started under (x10_crew_salute_1/_2: stand_salute,
-    then recording_play at once): units.c:8013 unit_animation_state_interruptable refuses every state change out of _unit_state_user_animation,
-    so the controls only take effect when the clip ends (units.c:10445 / :10491, the update its frame reaches frame_count - 1). Meanwhile
-    biped.state is unknown (bipeds.c:4280-4296), so biped_update_turning neither turns a moving unit nor asks for a turn clip (bipeds.c:3428,
-    :3511); the root motion is the user clip's own frame info (bipeds.c:3643, object.animation.state is that clip): `user` (a Clip, None for
-    none) from its frame `user_frame`. On the last held tick the unit takes the throttle's state (bipeds.c:3604-3636) at frame 0. These held
+    then recording_play at once): units.c:8054 unit_animation_state_interruptable refuses every state change out of _unit_state_user_animation,
+    so the controls only take effect when the clip ends (units.c:10492 / :10491, the update its frame reaches frame_count - 1). Meanwhile
+    biped.state is unknown (bipeds.c:4273-4289), so biped_update_turning neither turns a moving unit nor asks for a turn clip (bipeds.c:3417,
+    :3511); the root motion is the user clip's own frame info (bipeds.c:3633, object.animation.state is that clip): `user` (a Clip, None for
+    none) from its frame `user_frame`. On the last held tick the unit takes the throttle's state (bipeds.c:3594-3626) at frame 0. These held
     samples carry the seat's idle clip name; the runtime draws the custom animation over them. HYPOTHESIS (unverified): the crew biped has
-    neither _biped_turns_without_animating_bit nor a throwing turn (bipeds.c:3429-3430), which would turn it while held.
-    magic_seat: the base seat label unit_set_seat gave the unit (units.c:3639); units.c:10269 makes it the desired base seat whatever the controls say (the
+    neither _biped_turns_without_animating_bit nor a throwing turn (bipeds.c:3418-3420), which would turn it while held.
+    magic_seat: the base seat label unit_set_seat gave the unit (units.c:3677); units.c:10316 makes it the desired base seat whatever the controls say (the
     force alert control bit, :10273, still wins), so every clip is of that seat's family; None: the controls decide (stand, or alert with the force alert bit)."""
     def clip_for(seat, state):
         for s in dict.fromkeys((seat, "alert" if seat == "stand" else "stand")):
@@ -281,7 +281,7 @@ def simulate_biped(controls, x, y, yaw, clips, label, turn_speed, cosine_thresho
 #   vehicle_update (:2449) -> update_human_plane_physics (:1492) -> physics_update (physics.c:2232) -> physics_update_old (physics.c:1669)
 # and in free flight it is closed form per tick: a magic force and torque from the controls plus the air friction of the mass points.
 # What it does NOT have (confirmed, each cited in the SPEC appendix): no powered mass points (so no antigrav probe), no swept collision
-# (object_translate, objects.c:3416, just moves the object), no vehicle floor / ceiling in a30 (both 0 on both BSPs). What it has and this
+# (object_translate, objects.c:3560, just moves the object), no vehicle floor / ceiling in a30 (both 0 on both BSPs). What it has and this
 # port leaves out: the ground spring of a mass point whose sphere touches the BSP (compute_ground_plane, physics.c:671) and the water of a
 # mass point under media. Both are zero in free flight (a path that nears the ground is a hazard the appendix lists).
 #
@@ -352,9 +352,9 @@ def euler_vector(yaw, pitch):
 
 
 def pose_state(position, forward, dtype=np.float32):
-    """The state after object_teleport / object_create: object_reset zeroes both velocities (objects.c:1192), object_set_position takes the
-    forward and builds up = cross((fj, -fi, 0) normalised, forward) (objects.c:3399); the vehicle's own speed, hover and thrust start at 0
-    and its desired facing is the forward (hs_library_external.c:1009)."""
+    """The state after object_teleport / object_create: object_reset zeroes both velocities (objects.c:1230), object_set_position takes the
+    forward and builds up = cross((fj, -fi, 0) normalised, forward) (objects.c:3543); the vehicle's own speed, hover and thrust start at 0
+    and its desired facing is the forward (hs_library_external.c:1024)."""
     s = PlaneState()
     f = np.array(forward, dtype=dtype)
     right = np.array([f[1], -f[0], 0.0], dtype=dtype)
@@ -450,7 +450,7 @@ def plane_tick(m, s, c, f=np.float32, trig=None, ground=None):
     thr_i = f(c.throttle[0])
     reverse = m.reverse_flag and ((thr_i > 0 and s.speed < 0) or (thr_i < 0 and s.speed > 0))
     flag3 = jump or reverse                                                      # vehicles.c:2482
-    s.desired = np.array(c.facing, dtype=f)                                       # units.c:11814 unit_control
+    s.desired = np.array(c.facing, dtype=f)                                       # units.c:11861 unit_control
     s.speed = speed_seek(s.speed, m, f(0.0) if flag3 else thr_i, f)               # :2569 (the slide and turn variables only animate)
     if s.frozen:                                                                  # :1502 hover: mass points zeroed, no physics_update
         return

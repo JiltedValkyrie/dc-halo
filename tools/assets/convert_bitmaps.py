@@ -486,7 +486,7 @@ def apply_tint(m, img, tint):
 
 # CHIEF ARMOUR REFLECTION, BAKED (her pick OPTION 1, 2026-10-30; docs/plans/CHIEF_ARMOUR_GRAPHICS.md and CHIEF_ARMOUR_PARITY.md): OpenCE adds, per pixel, cube(R) x tint x the multipurpose RED
 # (rasterizer_xbox_models.c:2020-2330). The port's per VERTEX mask bled across triangles (vertical streaks, reflective black spots). The per-texel version is baked into the Chief's
-# colour map AFTER the change-colour tint: colour += REFLECT_K x (the cube bitmap's mean colour) x RED. REFLECT_K 0.5 = the default object lighting reflection tint alpha (object_lights.c:469-482)
+# colour map AFTER the change-colour tint: colour += REFLECT_K x (the cube bitmap's mean colour) x RED. REFLECT_K 0.5 = the default object lighting reflection tint alpha (object_lights.c:471-484)
 # the gameplay lightmap tint gives; the view dependence of the (soft, low contrast) cube is not kept. Maps and shaders: the armour soso under TINT_SHADERS only (not the visor). level.c env_texture
 # stops the armour pass in gameplay (ARMOUR_REFLECTION_BAKED); cutscenes keep their pass until the mask pass replaces it. REFLECT: base bitmap tag index -> (multipurpose tag, cube mean rgb 0..255).
 REFLECT_K = 0.5
@@ -1173,7 +1173,7 @@ def apply_windshield_sheen(m, img):
 # read as a flat pale veil. Every map but the frozen a10 (which keeps sheen A byte for byte) keeps sheen A's colour (the dark gray cube's mean, OpenCE's reflection colour) and
 # bakes a fresnel into the alpha in BOTH directions of the pane: clear at its lower middle, denser at its top edge and its sides. The pane's uv (raw x the model's base map scale,
 # wrapped; the same in every LOD): u runs from WINDSHIELD_U[0] (the middle) to WINDSHIELD_U[1] (both sides), v from WINDSHIELD_V[0] (the front, low edge) to WINDSHIELD_V[1] (the
-# top edge by the driver). Alpha = min(mask, the fresnel target): the hand mask (0.06 at the lower middle, 0.64 at the sides) caps it, never above it and zero where it is. Drawn LIT like OpenCE's sgla (rasterizer_xbox_transparent_geometry.c:3239-3252).
+# top edge by the driver). Alpha = min(mask, the fresnel target): the hand mask (0.06 at the lower middle, 0.64 at the sides) caps it, never above it and zero where it is. Drawn LIT like OpenCE's sgla (rasterizer_xbox_transparent_geometry.c:3245-3258).
 # This is the BASE diffuse only: the runtime glass shine (level.c draw_glass_part, after the diffuse; WALL + GLASS SHINE, REFLECTION DISTANCE) still draws over it.
 # Leftover vs OpenCE: the diffuse holds the cube's mean colour and a fresnel alpha instead of OpenCE's black rgb + hand alpha (Parity 2026-11-02: DEPARTURE, small, logged).
 WINDSHIELD_V = (0.338, 0.597)

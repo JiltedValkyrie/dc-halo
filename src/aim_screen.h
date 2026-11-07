@@ -3,7 +3,7 @@
  * OpenCE units.c unit_preprocess_node_orientations (:11481-11556): an armed biped (not a vehicle seat, no overlay action running, states other than hard ping .. resurrect, units.c
  * unit_animation_aiming_screen :9990) gets the weapon class' aiming screen laid over its pose: aiming_still on the idle, turn, airborne and landing states, aiming_moving on the move and slide
  * states (unit_animation_state_get_aiming_screen_index :10051-10090; class animation slots 25 / 26). aiming_screen_apply (models/model_animations.c:1756-1866) picks the cell of the
- * (negative + positive yaw frames + 1) x (negative + positive pitch frames + 1) grid from the aiming vector in the unit's own frame: units.c:11509-11524 inverse transforms unit.aiming_vector by
+ * (negative + positive yaw frames + 1) x (negative + positive pitch frames + 1) grid from the aiming vector in the unit's own frame: units.c:11556-11571 inverse transforms unit.aiming_vector by
  * the object's forward / left / up matrix and euler_angles2d_from_vector3d (math/real_math.c:2474: yaw = atan2(j, i), pitch = atan2(k, sqrt(i*i + j*j)); yaw positive to the LEFT, pitch positive
  * UP). The class' animation_aiming_screen_bounds (model_animation_definitions.h:115) are the frame counts and radians per frame; negative = right yaw / down pitch. Without it the arms keep the
  * base clip: the rifle stays at the hip. The four-frame blend itself is anim.c anim_orient_overlay_grid (9c AIM, shared with the vehicle turrets). */
@@ -48,7 +48,7 @@ static inline int aimscr_cell(const anim_aim_t *a, float yaw, float pitch, aimsc
     return 1;
 }
 
-/* The aiming vector (world, any length but not zero) in the body's frame: forward (cos yaw, sin yaw, 0), left (-sin yaw, cos yaw, 0), up (0, 0, 1) (the matrix of units.c:11509-11516:
+/* The aiming vector (world, any length but not zero) in the body's frame: forward (cos yaw, sin yaw, 0), left (-sin yaw, cos yaw, 0), up (0, 0, 1) (the matrix of units.c:11556-11563:
  * left = up x forward). SH4ZAM atan2 and sqrt (sqrt is safe at zero). A zero vector gives 0, 0. */
 static inline void aimscr_angles(float body_yaw, const float aim[3], float *yaw, float *pitch) {
     const shz_sincos_t sc = shz_sincosf(body_yaw);

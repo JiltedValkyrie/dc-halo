@@ -88,7 +88,7 @@ class HeaderGuards(unittest.TestCase):
 
     def test_opence_citation_names_the_real_function(self):
         self.assertNotIn("object_compute_bounding_sphere_from_nodes", self.HEADER)
-        self.assertIn("objects.c:2941-2942 (inside object_compute_node_matrices", self.HEADER)
+        self.assertIn("objects.c:3085-3086 (inside object_compute_node_matrices", self.HEADER)
 
     def test_comment_says_contraction_not_rotation(self):
         self.assertNotIn("builds a pure rotation", self.HEADER)

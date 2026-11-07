@@ -67,7 +67,7 @@ class RealB30Tests(unittest.TestCase):
         self.assertEqual(self.before, {p.name: p.stat().st_mtime_ns for p in SOURCE.iterdir()})
 
     def test_a_polled_conversation_runs_in_its_own_track(self):
-        """F103b: mission_beach_lz polls (ai_conversation_line jeep_load); OpenCE's ai_conversation does not block (hs.c:9209, ai_script.c:2794). The call wakes the conversation's
+        """F103b: mission_beach_lz polls (ai_conversation_line jeep_load); OpenCE's ai_conversation does not block (hs.c:9215, ai_script.c:2794). The call wakes the conversation's
         own track; the line goes -1 at the call, 0.. per line, 999 at the end (ai_communication.c:2691, :5216, :5681) in a scratch global the poll reads."""
         comp = self.report["compiler"]
         names = [t[3] for t in comp.tracks]

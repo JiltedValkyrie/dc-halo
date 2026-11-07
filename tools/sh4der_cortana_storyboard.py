@@ -42,7 +42,7 @@ CORE_INNER = 0.010      # full core within this distance (wu): the breastbone
 CORE_OUTER = 0.055      # no core from here: shoulders, waist, chin (she is 0.18 wu tall)
 LEVELS = 64             # weight steps a vertex stores (the per frame colour table)
 # CE's glint (lens flare 'he lense flare' of ligh 'he light'): soft flares bitmap 5, radius 0.025 wu, brightness 0.4, tint (rgb of the
-# ARGB), fade full within 3 wu and gone past 6.5 wu (OpenCE rasterizer_lights.c:983-990)
+# ARGB), fade full within 3 wu and gone past 6.5 wu (OpenCE rasterizer_lights.c:988-995)
 GLINT = dict(radius=0.025, brightness=0.4, tint=(0.208, 0.475, 0.361), bitmap=5,
              scale=(4.0, 6.0),   # the flare's corona scale (horizontal, vertical): reflection 0's quad is radius x this
              near=3.0, far=6.5, offset=0.0075)   # fade distances; occlusion offset toward the viewer
@@ -254,7 +254,7 @@ def backdrop(w, h):
 
 
 def add_glint(img, flare, cx, cy, half_w_px, half_h_px):
-    """CE's glint (OpenCE rasterizer_lights.c:1054-1140): reflection 0 is a quad of radius x the flare's corona scale (world units:
+    """CE's glint (OpenCE rasterizer_lights.c:1059-1145): reflection 0 is a quad of radius x the flare's corona scale (world units:
     flag 'not scaled by distance' unset), the soft flare bitmap tinted x brightness, added (ONE+ONE) at the light's marker."""
     from PIL import Image
     w, h = max(2, int(2 * half_w_px)), max(2, int(2 * half_h_px))

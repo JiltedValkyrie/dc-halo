@@ -302,7 +302,7 @@ int main(void) {
     /* callsign + colour both ways (HELLO -> host, WELCOME -> guest), a byte without a glyph read as '?', the host's player count */
     {
         setup(&h, &g, BUILD);
-        const net_player_t hm = { 7, "ALPHA" }, gm = { 2, "BR\001VO-LONGNA" };   /* 12 characters: cut to OpenCE's 11 (players.c:1249-1250) */
+        const net_player_t hm = { 7, "ALPHA" }, gm = { 2, "BR\001VO-LONGNA" };   /* 12 characters: cut to OpenCE's 11 (players.c:1255-1256) */
         net_session_set_me(&h.s, &hm); net_session_set_me(&g.s, &gm);
         run(&h, &g, 0, 1000, 0);
         CHECK(h.s.state == NET_S_JOINED && g.s.state == NET_S_JOINED);

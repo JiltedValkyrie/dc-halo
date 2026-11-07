@@ -245,7 +245,7 @@ driver never gets the armor. Old paks keep working (no table / no alternatives /
 | tint constants | `rasterizer_xbox_models.c:2082-2127` | perpendicular rgb = shader tint x `lighting.reflection_tint.rgb`, alpha = fraction x brightness x `lighting.reflection_tint.alpha`; same for parallel; `c[-81]` = perpendicular - parallel, `c[-80]` = parallel. `rasterizer_model_ambient_reflection_tint` (hs `rasterizer_model_ambient_reflection_tint`) would replace both by a flat tint (:2155-2175); a10 and x10 scripts do not call it |
 | vertex program | `rasterizer_xbox_vertex_shaders_data.inc`, program 9 at byte offset 0x918 (45 instructions; programs are one header dword `count << 16 \| 0x2078`, `count` x 4 dwords, one pad dword), decoded with `port/linux/src/nv2a_vsh.c` (a throwaway harness around `nv2a_vertex_shader_to_glsl`) | world position and world normal through the node matrices; `E = c[-92].xyz - position` (camera, w = 2.0, `rasterizer_xbox.c:2806-2810`); `oT3 = R = 2 (N.E) N - E` in WORLD space, not normalised; `cos = dot(N, E/|E|)`; `oD1 = cos * (perp - para) + para` (rgb and alpha), clamped by the rasteriser. Programs 10 (point lights) and 17 (planar fog), which `_rasterizer_model_draw` picks instead near point lights or in planar fog (:2030-2062), also write `oT3` and `oD1` (not traced further: HYPOTHESIS that they are the same maths) |
 | pixel shader | `rasterizer_xbox_models.c:729-1064` `set_environment_shader_pixel_shader`, called for a soso at :2319 | texture modes 2D, 2D, 2D, CUBEMAP. Stage 0 dots the multipurpose map with `0x00FF0000` (red, the reflection mask) into R1 and with `0x0000FF00` (green, self illumination) into R0. Stage 2 alpha: `R1.a = R1.b * V1.alpha`. Stage 4: `T3 = cube(oT3) * V1.rgb`. Stage 7: `colour = base * detail * V0 + T3 * R1.a`. So the reflection added to the lit base is **cube(R) x V1.rgb x (RED x V1.alpha)**. (An earlier note guessed the weight also takes V1.alpha: confirmed.) |
-| default lighting tint | `source/objects/object_lights.c:469-482`, :2347-2353 | `default_object_lighting.reflection_tint_color` = { alpha 0.5, 1, 1, 1 }; with lightmap samples alpha = clamp(1.5 x lightmap brightness + 0.25), rgb = clamp(3 x diffuse + 0.5) x clamp(2 x lightmap + 0.25) |
+| default lighting tint | `source/objects/object_lights.c:471-484`, :2347-2353 | `default_object_lighting.reflection_tint_color` = { alpha 0.5, 1, 1, 1 }; with lightmap samples alpha = clamp(1.5 x lightmap brightness + 0.25), rgb = clamp(3 x diffuse + 0.5) x clamp(2 x lightmap + 0.25) |
 | cube data layout | `source/cache/xbox_texture_cache.c`, `port/linux/src/xbox_textures.c:205-210, 760-766` | native Xbox texture memory: face major, D3D face order **+X -X +Y -Y +Z -Z**, mip chain per face, each face padded to `D3DTEXTURE_CUBEFACE_ALIGNMENT` 128 bytes (64x64 DXT1, 7 levels = 2744 B -> 2816; 6 faces = 16896 B = the tag's `pixel data size`) |
 | cube lookup | `port/linux/src/nv2a_psh.c:391` `_mode_cubemap` | `texture(samplerCube, xT3.xyz)`: the raw `oT3`, the standard cube table (OpenGL 4.6 table 8.19 = Direct3D), no flip, no normalisation |
 
@@ -409,7 +409,7 @@ total is a runtime number (VERBOSE PEAK on a30 and x10), not derivable from the 
 | Sphere map instead of a cube map | Dreamcast departure | the PVR has no cube maps; one 128 px sphere map of the world direction, per vertex uv (linear across a triangle, OpenCE interpolates `R` and looks up per pixel); pole -Z has a singular uv for a triangle that spans straight down (fixed by the pole fade, next row) |
 | Pole fade (port) | Dreamcast departure | `env_vertex` multiplies the weight by `saturate((R.z/L + start) * slope)`: base mesh and armor start 0.97, width 0.17 (0 at R.z/L = -0.97, 1 from -0.80); since the upgrade the tessellations use 0.99 / 0.05 and 0.995 / 0.03 (`env_shade_pole`, table above), so the cap around the -Z pole (the cube's dark -Z face, mean 0.21 against about 0.6) is dropped. Without it the linear uv of two vertices on opposite sides of the rim runs through the bright +Z centre: on the real 104 triangle visor, 288 cameras (4 distances 0.6-4, 6 elevations -60 to 80, 12 azimuths), cameras with a uv error above 0.1: 0 of 48 at elevation <= 30, 16 of 48 at 60, 48 of 48 at 80 (worst 0.51, 0.64). With the fade none, largest weighted error 0.044 (`test_pole_fade_removes_the_sphere_map_streaks`). OpenCE has no such fade (it looks the cube up per pixel); review 1 of 2026-10-19 found it |
 | Mask per vertex instead of per pixel | Dreamcast departure | no second texture on the PVR; numbers above |
-| Lighting reflection tint = the default (0.5, 1, 1, 1) | SUPERSEDED by the object light grid (section "Object lighting grid" below: the tint now comes from the lightmap under the Chief when the BSP has a `.dcl`; this row is the no-file behaviour) | (earlier analysis, kept:) the port exports no lightmap sample for objects (`object_lights.c:2347-2353` would give alpha 0.7 to 1.0 in a lit room), so the reflection may differ from a lit Xbox object. Review 1 said 1.4 to 2 times dim; that counted only alpha (`1.5 b + 0.25`) and not the rgb factor (`clamp(3 diffuse + 0.5) x clamp(2 lightmap + 0.25)`, same lines): the reflection multiplies alpha x rgb, which for a grey lightmap brightness b and a diffuse of 0.1 (the object's diffuse is not known here, HYPOTHESIS) is about 0.3 at b 0.2, 0.5 at b 0.3, 0.8 from b 0.5, against the constant 0.5, so the default sits in the middle and is not changed. `_object_artificially_bright_bit` (`object_lights.c:2596`) would give alpha 1. The knob is `ENV_LIGHT_ALPHA` / `ENV_LIGHT_RGB` in `src/env_reflect.h` |
+| Lighting reflection tint = the default (0.5, 1, 1, 1) | SUPERSEDED by the object light grid (section "Object lighting grid" below: the tint now comes from the lightmap under the Chief when the BSP has a `.dcl`; this row is the no-file behaviour) | (earlier analysis, kept:) the port exports no lightmap sample for objects (`object_lights.c:2385-2391` would give alpha 0.7 to 1.0 in a lit room), so the reflection may differ from a lit Xbox object. Review 1 said 1.4 to 2 times dim; that counted only alpha (`1.5 b + 0.25`) and not the rgb factor (`clamp(3 diffuse + 0.5) x clamp(2 lightmap + 0.25)`, same lines): the reflection multiplies alpha x rgb, which for a grey lightmap brightness b and a diffuse of 0.1 (the object's diffuse is not known here, HYPOTHESIS) is about 0.3 at b 0.2, 0.5 at b 0.3, 0.8 from b 0.5, against the constant 0.5, so the default sits in the middle and is not changed. `_object_artificially_bright_bit` (`object_lights.c:2634`) would give alpha 1. The knob is `ENV_LIGHT_ALPHA` / `ENV_LIGHT_RGB` in `src/env_reflect.h` |
 | Sphere map mips | Dreamcast departure, now done | OpenCE's cube has 6 mips (CONFIRMED 64x64 DXT1, mipmap count 6); the sphere map has the full box filtered chain (8 levels, +10.9 KB over the plain map), because the convex visor minifies it 2 to 30 texels per pixel (table in "Why not 256 px"). OpenCE's mip selection is per pixel on the cube; the PVR's is per pixel on the sphere map, so the filtered area differs near the pole |
 | Sphere map size 128, not 256 | Dreamcast departure, by measurement | 256 px measured 3.13 against 3.18 rms for 4x the VRAM (174,768 B); rebuildable with one constant |
 | Tessellated visor | Dreamcast departure | OpenCE interpolates `R` and looks up the cube per pixel; the PVR interpolates a per vertex uv and mask, so the reflection quality scales with the vertex count. The visor part is subdivided offline (flat, 4x and 16x, `er.subdivide`) and the alternative meshes are drawn instead of the part by the quality level; the surface is the same, the normals are interpolated (a Phong style smooth normal over flat triangles, as the base mesh's lighting already is) |
@@ -662,8 +662,8 @@ per-object set-up, never a new per-vertex pass on the SH4 (the CPU is the limit,
 
 **Halo: DCE DEPARTURE, her ruling 2026-10-25 (a10 Autumn, every mode, campaign too): the planar fog is off.** The smoke in the deep corners where the Covenant appear is gone; `level.c PLANAR_FOG_ENABLED` is 0 (no fog pass, no model fog queue), `export_planar_fog.py ENABLED_MAPS` is empty (no .dcf is written), the OBJECT DETAIL gate below no longer matters. The dark area lighting (lightmap layer, lamps) is unchanged. OpenCE does draw this fog; the code below stays for a later return (set both back). What follows is how it worked.
 
-OpenCE (CONFIRMED, citations in `src/planarfog.h`): one planar fog per window, the CAMERA cluster's (`render.c:457-464`, `structures.c:937-1104`:
-designator NONE / bit 15 a fog plane / a region alone = fully fogged); world surfaces get a separate pass (`rasterizer_xbox_environment_fog.c:573-738`,
+OpenCE (CONFIRMED, citations in `src/planarfog.h`): one planar fog per window, the CAMERA cluster's (`render.c:468-475`, `structures.c:937-1104`:
+designator NONE / bit 15 a fog plane / a region alone = fully fogged); world surfaces get a separate pass (`rasterizer_xbox_environment_fog.c:569-734`,
 ZFUNC EQUAL, no Z write, ONE / INVSRCALPHA) with p = Pmax ((1 - Pe) g(u) g(v) + Pe g(u)), u = view depth / opaque distance, v = depth past the plane /
 opaque depth, Pe the camera's own depth, g(t) = sin^2(pi t / 2) (the globals' 'planar fog density' bitmap, decoded); the colour Cp (1 - Ae a) with the
 atmospheric fog a. Models fog in their own shader per vertex (`rasterizer_xbox_models.c:689-705`, program 17).
@@ -673,7 +673,7 @@ Port: `tools/assets/export_planar_fog.py` writes bsp/<name>.dcf (planes, regions
 with `pfog_fill`'s per vertex density as the vertex alpha (`pack_color`) and SRCALPHA / INVSRCALPHA, fog off (the base pass carried the table fog).
 a10a: the 'smoke' fog (colour 0.35 0.36 0.25, at most 50%, opaque 6 wu away and 5 wu past the plane y = -23.35) in 15 of its 33 clusters.
 Models: the opaque model pass queues each model drawn whole that the fog reaches (`pfog_model`, its pose, LOD and tier; skipped when the
-camera and its whole sphere are on the clear side, as OpenCE's `render_objects.c:1199-1204`), and `draw_planar_fog` draws their opaque parts
+camera and its whole sphere are on the clear side, as OpenCE's `render_objects.c:1227-1232`), and `draw_planar_fog` draws their opaque parts
 again through `draw_part`'s detail path with `planarfog_density_view` (the plane in view space, `planarfog_view`; OpenCE evaluates the
 models' fog per vertex too). Dreamcast departures: per vertex, not per pixel (the walls' fog follows their triangles); a second pass instead
 of the model shader's own term (same colour); at most PFOG_MODEL_MAX 24 models (nearest first) and PFOG_SKIN_SLOTS 6 posed ones a frame;
@@ -701,7 +701,7 @@ put. Cost: one ray per moved caster, 4 vertices each, 2 KB VRAM.
 footprint was the bind-pose model box on the model's own axes (wide across the arms, turning with the body), slid along a vector that leans up to 45 degrees
 onto one plane. Now characters and bodies cast a round, feathered disc on world axes (radius the geometric mean of the box's half extents; smoothstep 0.2 to
 1.0 of the radius); vehicles keep their box footprint. Direction: straight down for OBJECT SHADOWS 4 / 8 / 16 (the user's ruling, a departure from OpenCE's
-shadow vector, `object_lights.c:2354-2368`), OpenCE's vector for the new value 16 CAST (Fidelity and Xtreme presets; HALOCFG v20 migrates a saved Fidelity /
+shadow vector, `object_lights.c:2392-2406`), OpenCE's vector for the new value 16 CAST (Fidelity and Xtreme presets; HALOCFG v20 migrates a saved Fidelity /
 Xtreme preset). The height fade along the ray is unchanged (a jumping character's shadow fades). The hardware shadow volume is plan phase H.
 
 ## Assets to build (nothing was built into `assets_build`)
@@ -774,10 +774,10 @@ heroes and the round prisms. Presets: Balanced 4 VOLUME, Fidelity 8 VOLUME, Xtre
 User ruling 2 (`docs/archive/graphics/CE_FIDELITY_PLAN.md`): PVR modifier volumes reopened for ground shadows and hero self-shadow (overrides `docs/archive/graphics/DC_VISUAL_WINS_PLAN.md` "shadow volumes deferred", recorded there). Code: `src/shadow_volume.c/.h` (portable), `src/level.c` `draw_shadow_volumes`, `sv_send`, `shadow_prepare`, `shadow_hero_of`, `shadow_hero_capture`, `level_pvr_start`, `prim_world`.
 
 **OpenCE (CONFIRMED, `<OpenCE checkout>/source`).**
-- `render/render_objects.c:819-892 render_object_shadow_end`: the shadow is applied inside a box along the shadow vector (`shadow_matrix.up`), from 0.5 r above the centre to 4 r below, r wide on the two other axes, handed to `structure_render_shadow` (`structures/structure_render.c:1085`): only the BSP receives. Objects never receive object shadows.
-- `render/render_objects.c:642-655`: the shadow pass draws the model at 0.3 x its level-of-detail pixels (a lower LOD). The port has no silhouette pass; the limb prisms come from the node spheres (`model_bounds.h`), which need no LOD.
+- `render/render_objects.c:847-920 render_object_shadow_end`: the shadow is applied inside a box along the shadow vector (`shadow_matrix.up`), from 0.5 r above the centre to 4 r below, r wide on the two other axes, handed to `structure_render_shadow` (`structures/structure_render.c:1085`): only the BSP receives. Objects never receive object shadows.
+- `render/render_objects.c:666-679`: the shadow pass draws the model at 0.3 x its level-of-detail pixels (a lower LOD). The port has no silhouette pass; the limb prisms come from the node spheres (`model_bounds.h`), which need no LOD.
 - `devices/devices.c:268`: devices are shadowless (`shadow_caster` already skips machines).
-- Fade and colour as the disc (`shadow.h`: `render_objects.c:1117-1157`, `:759-803`).
+- Fade and colour as the disc (`shadow.h`: `render_objects.c:1145-1185`, `:759-803`).
 
 **What the port does (DREAMCAST ADAPTATION).**
 - OBJECT SHADOWS keeps one byte: value 4 `16 CAST` (Fidelity) now also opens the opaque modifier list for the heroes; new value 5 `16 VOLUME` (Xtreme, HALOCFG v23, `old_preset_values` migration). `menu.c video_shadow_volume` = 0 / 1 heroes / 2 everything.
@@ -801,7 +801,7 @@ User ruling 2 (`docs/archive/graphics/CE_FIDELITY_PLAN.md`): PVR modifier volume
 
 **What his code does (`Render.c`, read for this change).** `Ren_ShadowNonMorph` (:1066-1170) skins every segment of the player (the same transform as the drawn mesh, a lower LOD) and hands each segment's triangle strips to `Ren_ShadowStrips` (:379-990). Per strip, one modifier volume (`KMY_OBJ_NORMAL_MODIFIER` ... last triangle `KMY_OBJ_LAST_MODIFIER | KMY_VOLUME_INSIDE_LAST`, culling none): every strip triangle as it is, and for each new strip vertex a triangle from the new edge to ONE apex, `fShadowX` = the strip's first vertex x, `fShadowY` = 100000240 (1e8 px below the 240 line), `fShadowZ` = the object's reference vertex 1/w; every 1/w (triangles and apex) times `fShadowZScale` = 499 / 500. No lit test: every triangle casts. The volume is thus a column swept from each triangle straight down the screen at the triangle's own depth: it darkens what lies below it on screen AND at the body's depth (the body under an arm, the field at the feet), nothing behind. The receivers are two-volume polygons (`KMY_OBJ_SHADOW_POLYGON`, intensity mode): inside a volume the second intensity is the ambient alone (`Ren_fAmbient` 0.40, :1940), so a shadowed surface keeps 40-100% of its lit brightness and its texture colour (the "softer grey"), with the in-shadow face colour 0.41 / 0.41 / 0.45 (the colour).
 
-**OpenCE (CONFIRMED).** `render/render_objects.c:642-655`: the shadow pass draws a lower LOD: the volumes come from the far mesh (the Chief's: 153 triangles), never the near tier. `render_objects.c:819-892`: the shadow follows the shadow vector (objlight `shadow_dir`). OpenCE objects never receive object shadows; the body self-shadow is the port's labelled departure (shadow_volume.h), as in every HEDGEHOG value.
+**OpenCE (CONFIRMED).** `render/render_objects.c:666-679`: the shadow pass draws a lower LOD: the volumes come from the far mesh (the Chief's: 153 triangles), never the near tier. `render_objects.c:847-920`: the shadow follows the shadow vector (objlight `shadow_dir`). OpenCE objects never receive object shadows; the body self-shadow is the port's labelled departure (shadow_volume.h), as in every HEDGEHOG value.
 
 **What the port does (`src/shadow_mesh.c/.h`, derived and labelled; `level.c ws_capture` / `ws_part` / `ws_send` / `sv_emit_screen`).**
 - Capture: the opaque model pass walks the hero's far geometry (`draw_regions` with `ws_cur`), `ws_part` skins it to view space and welds by bind position (a texture seam is not an edge). Every triangle belongs to the one posed-body volume. OpenCE renders the shadow model as one draw; this also avoids splitting a blended skin at its first-corner bone, which made modifier-parity strips.
@@ -824,7 +824,7 @@ User boot of the dev image: the x10 cryo room camera was far too low (the Chief 
 Cause (CONFIRMED by source and by the shipped data): a cutscene camera point stores OpenCE's (yaw, pitch, roll). `camera/camera_scripting.c:288 scripted_camera_set` builds forward and up with `vectors3d_from_euler_angles3d` (`math/real_math.c:391`) -> `matrix4x3_rotation_from_angles` (`math/matrix_math.c:656-686`): forward = (cy cp, sy cr - cy sp sr, cy sp cr + sy sr), up = (-sp, -cp sr, cp cr). The port read the three numbers as a plain yaw / pitch / roll (`level.c set_camera`: forward (cp cy, cp sy, sp), roll about forward), which is another rotation: it differs by 56 degrees on average in the cryo BSP (hangar 12, bridge 15), 92 of the 292 points by over 20 degrees. At the cryo exit the port pointed 25 to 35 degrees too low.
 Fix: `cinematic_camera_angles` (`src/cinematic.c`) converts once at load, for every `OP_CAMERA` event and every `cameras.bin` row (`level.c camera_points_load`), to the angles `set_camera` reads, giving the same forward and up. The files keep OpenCE's angles because the map editor reads them. Interpolation stays linear in the converted angles (OpenCE eases forward and up with a quintic: the documented departure).
 Tests: `tests/camera_angles_test.c` + `tests/test_camera_angles.py` (20000 random poses and all 292 points, worst error 1.5e-5; the cryo, booth and tutorial exit shots frame their targets with OpenCE's reading and miss with the old one).
-Open decisions, not done: the field of view (done 2026-10-19, see "x10 cutscene fixes" below); `camera_set_relative` for x30: done 2026-10-21. OpenCE camera_scripting.c scripted_camera_update places the camera point relative to the object's bounding sphere centre (objects.c:2941, node 0's matrix applied to the tag's bounding offset) EVERY tick, world axes, the point's own orientation. The old bake rotated point and orientation by the actor's yaw once, at the call, and never moved: x30's shots of the flying lifepod and the Autumn (483, 1515-1635, 1907-2053) showed the planet. Now `build_cinematics.py` emits OP_FOCUS (27: the object, its bounding offset) before the CAMERA, `cinematic.c` carries it in the frame and `level.c cinematic_focus` resolves the centre on the posed actor each frame (one-frame pose lag none: after cinematic_models). The map editor's timeline still previews those points as absolute. (`cinematic_set_near_clip_distance`: done, next section.)
+Open decisions, not done: the field of view (done 2026-10-19, see "x10 cutscene fixes" below); `camera_set_relative` for x30: done 2026-10-21. OpenCE camera_scripting.c scripted_camera_update places the camera point relative to the object's bounding sphere centre (objects.c:3085, node 0's matrix applied to the tag's bounding offset) EVERY tick, world axes, the point's own orientation. The old bake rotated point and orientation by the actor's yaw once, at the call, and never moved: x30's shots of the flying lifepod and the Autumn (483, 1515-1635, 1907-2053) showed the planet. Now `build_cinematics.py` emits OP_FOCUS (27: the object, its bounding offset) before the CAMERA, `cinematic.c` carries it in the frame and `level.c cinematic_focus` resolves the centre on the posed actor each frame (one-frame pose lag none: after cinematic_models). The map editor's timeline still previews those points as absolute. (`cinematic_set_near_clip_distance`: done, next section.)
 Boot checklist: the cryo shots show the Chief in the tube, the technicians' booth shows both technicians, the tube exit shows the Chief, close-ups are over the shoulder and not inside heads.
 
 ## Cutscene near clip, screen fades, scene clock across a BSP load, Keyes' walks (2026-10-19)
@@ -842,11 +842,11 @@ distance (the first-person rig already draws at 0.0117); the floor is `NEAR_Z_CI
 compares 1/w as float).
 
 **2. Screen fades (x20 `final_words`, tick 3968).** `fade_out 1 1 1 30` turns the screen white for the last 218 ticks; the port drew no fade, so the camera (on the back of the Chief's helmet, 0.005 wu)
-showed the cut-open helmet for 188 ticks. OpenCE (CONFIRMED): hs `fade_in` / `fade_out` (`hs/hs.c:10108-10138`, :14563-14605) -> `player_effect_screen_fade_in` / `_out` (`effects/player_effects.c:432-460`:
+showed the cut-open helmet for 188 ticks. OpenCE (CONFIRMED): hs `fade_in` / `fade_out` (`hs/hs.c:10114-10144`, :14563-14605) -> `player_effect_screen_fade_in` / `_out` (`effects/player_effects.c:432-460`:
 colour, short ticks, direction, start = game time); `player_effect_get_screen_flash` (:755-771) draws it while `ticks != NONE` and (fading out, or within `ticks`) as a lighten flash of intensity = the cosine
-transition (`math/periodic_functions.c:387`, (1 - cos(pi x)) / 2) of elapsed / ticks (1 when ticks is 0), 1 - that for a fade in; a finished fade in clears `ticks` (a fade out holds its colour until the
-next fade). The lighten blend (`rasterizer_xbox_screen_effect.c:1259`: ONE, INVSRCALPHA, colour premultiplied by the intensity) equals a plain alpha blend at alpha = intensity. Drawn after the 3D view
-(`render/render.c:425-426`), under the letterbox bars (`render.c:217` overlays window). Port: `OP_FADE` (op 24: arg 0 in / 1 out, aux ticks <= 32767, value[0..2] colour 0..1, clamped by the compiler) ->
+transition (`math/periodic_functions.c:391`, (1 - cos(pi x)) / 2) of elapsed / ticks (1 when ticks is 0), 1 - that for a fade in; a finished fade in clears `ticks` (a fade out holds its colour until the
+next fade). The lighten blend (`rasterizer_xbox_screen_effect.c:1361`: ONE, INVSRCALPHA, colour premultiplied by the intensity) equals a plain alpha blend at alpha = intensity. Drawn after the 3D view
+(`render/render.c:434-435`), under the letterbox bars (`render.c:220` overlays window). Port: `OP_FADE` (op 24: arg 0 in / 1 out, aux ticks <= 32767, value[0..2] colour 0..1, clamped by the compiler) ->
 `cinematic.c update_fade` -> `cinematic_frame_t.fade_argb` (0 none) -> one full screen `rect` before the bars in `level.c` render (cinema mode). a10 has 10 fades in x10 (the opening black fade in at tick 60 over
 90 ticks, black dips at the bridge switch 1290-1340, the 0.8 0 1 magenta flash at the hangar switch 3367-3412, black at the cryo switch 5839-5869, white at the end 6759), 3 in x20 (white in at 30, white out at
 3968 held to the end) and 5 in x30 (white in at 0, black cut at 483, white out at 2238). Omitted (counted in `cinematics_report.json`): `cinematic_screen_effect_*` (the convolution blur and the
@@ -888,8 +888,8 @@ overrides: its 60 REPRESENTATION and 21 LOD events are the pin's, not these fixe
 
 **1. Keyes slides up the bridge ramp as a statue.** Actor 206 plays `how_did_they` (clip 0, 184 frames) from 1510; `keyes_walk_1` (RECORDING + PATH) starts at 1706. The port cleared
 `animation_index` only on ANIMATION NONE or CREATE and `level.c cinematic_models` shows the path's clip only when `animation_index < 0`, so from 1694 he held frame 183 and slid along the path.
-OpenCE (CONFIRMED): a user animation does not loop (`units/units.c:8038 unit_animation_state_loops`) and cannot be interrupted (`:8013`); the update on which its frame reaches frame_count - 1
-(`models/model_animations.c:539`, result 2 `_animation_will_restart_on_next_frame`, enum `:174-181`) sets `apply_state` (`units.c:10441-10445`) and `:10491-10495 unit_animation_set_state(desired)`: the
+OpenCE (CONFIRMED): a user animation does not loop (`units/units.c:8079 unit_animation_state_loops`) and cannot be interrupted (`:8013`); the update on which its frame reaches frame_count - 1
+(`models/model_animations.c:539`, result 2 `_animation_will_restart_on_next_frame`, enum `:174-181`) sets `apply_state` (`units.c:10488-10492`) and `:10491-10495 unit_animation_set_state(desired)`: the
 recording's throttle state (move-front) takes over at start + frames - 1. Port: `cinematic_actor_t.animation_end` = tick + ANIMATION value[0] (frames, already bounded 1..65535 by `validate_event`) - 1;
 `cinematic.c end_custom_animations` (each update, after `update_paths`) sets `animation_index = -1` for an actor with `path >= 0` once the tick reaches it. Dreamcast reduction (the remaining difference):
 only actors with a baked path leave their clip; an actor without one keeps the last frame, because the port's fallback would be the stand idle where OpenCE's next state is seat aware (the bridge crew's
@@ -897,15 +897,15 @@ only actors with a baked path leave their clip; an actor without one keeps the l
 Editor: `timeline.py` keeps "has a path" (OP_PATH, cleared by CREATE, a free MOVE, recording_kill) and shows no clip once it ended for such an actor.
 
 **1b. Crew salutes.** `x10_crew_salute_1` / `_2` call `custom_animation ... stand_salute` (128 frames) and then `unit_get_custom_animation_time` WITHOUT a sleep, so the recording starts at once; in OpenCE
-the unit stays in the user animation (`units.c:8013`) while the recording's clock runs. `bipeds.c:4280-4296`: biped.state is unknown, so `biped_update_turning` neither turns (`:3428`) nor asks for a turn
+the unit stays in the user animation (`units.c:8054`) while the recording's clock runs. `bipeds.c:4273-4289`: biped.state is unknown, so `biped_update_turning` neither turns (`:3428`) nor asks for a turn
 (`:3511`), and the root motion is the current (user) clip's frame info (`:3643`). The compiler baked the walk as if idle: the PATH moved 127 ticks too early. Now `build_cinematics.simulate_recording` holds
-`animation_end - tick` samples (`recorded_paths.simulate_biped held / user / user_frame`), then the throttle's state at frame 0 (`bipeds.c:3604-3636`); the first move of both salute paths is sample 128 (was 10
+`animation_end - tick` samples (`recorded_paths.simulate_biped held / user / user_frame`), then the throttle's state at frame 0 (`bipeds.c:3594-3626`); the first move of both salute paths is sample 128 (was 10
 and 5). Counters `recorded_biped_held_by_custom_animation` 2 and `recorded_biped_custom_animation_without_root_motion` 2: `stand_salute` is not a clip of the crewman's own graph under that name, so the hold
-has no root motion (the salute is in place). HYPOTHESIS (unverified): the crew biped has neither `_biped_turns_without_animating_bit` nor a throwing turn (`bipeds.c:3429-3430`), which would let it turn while
+has no root motion (the salute is in place). HYPOTHESIS (unverified): the crew biped has neither `_biped_turns_without_animating_bit` nor a throwing turn (`bipeds.c:3418-3420`), which would let it turn while
 held. A re-created object drops its old user animation in the compiler (a new object has none).
 
 **3a. The bridge command display is missing (a10b).** OpenCE draws machine 178 (unnamed, automatic, at (1.1237, -0.0019, 0.3610), a10b .pl row 144). `x10_display` (machine 224) and `x20_display` (244)
-stand on the same spot, are not automatic and no script creates them (`objects/objects.c:3927-3931`), so they never exist. `level.c apply_scripted_objects` matched every .pl row to the FIRST objects.bin row of
+stand on the same spot, are not automatic and no script creates them (`objects/objects.c:4081-4085`), so they never exist. `level.c apply_scripted_objects` matched every .pl row to the FIRST objects.bin row of
 its kind + model within 0.001 wu^2: rows 144, 146 and 151 all became x10_display and were hidden; `scripted_object_for_placement` (p->script_name) had the same many to one rule, and the device binding bound
 all three rows to machine 178's device (the last row's absence won). Fix: `level.c assign_script_names`, once per .pl load over the static rows: every (distance, object, row) pair within the tolerance, nearest
 first (exact first; a tie to the earlier object, then the earlier row), each object and each row once (OpenCE: one object per placement, `object_new_from_scenario`). `p->script_name` + new `p->script_manual`
@@ -922,7 +922,7 @@ keys `machine` / `control`, the inventory's object types are `device machine` (a
 fixture table exists in the a10 inventory, so kind 7 is not compiled. Runtime: a cinematic machine is a placement with kind 5 and no device, drawn at its bind pose (`device_posed` needs a device), as a mesh
 unless the profile asks for a card; `cinematic_models` hides a static row of the same model within 0.1 wu while the actor lives.
 
-**4. Cutscene field of view (user approved).** OpenCE (CONFIRMED): `main/main.c:1163-1167 set_window_camera_values` gives the rasterizer the vertical field of view 2 atan(0.75 x
+**4. Cutscene field of view (user approved).** OpenCE (CONFIRMED): `main/main.c:1170-1174 set_window_camera_values` gives the rasterizer the vertical field of view 2 atan(0.75 x
 `render_camera_get_adjusted_field_of_view_tangent(fov)`), that tangent = tan(fov/2) x 0.85 (`render/render_cameras.c:298-302`); `render_camera_build_frustum` (`:1165-1170`) scales the horizontal by the
 viewport's width / height, so at 4:3 the horizontal half tangent is 0.85 tan(fov/2). The port drew focal = 320 / tan(fov/2) (a picture 1.18 times wider). Now `level.c cutscene_focal(fov)` = 320 / (0.85
 tan(fov/2)) (`OPENCE_FOV_TANGENT_SCALE`) for `play_campaign_scene` and for the in-level scripted camera (`render`, scam: its camera point fov goes through the same `set_window_camera_values`); `set_camera`
@@ -1067,7 +1067,7 @@ The count is rounded at random (floor(c x k + random)) so the average holds. 24 
   unchanged (no row = silent). Counter: `matfx_stats()->dust_default`.
 - Sliding (event 2) is not raised: the port's player mover does not hand slipping to the feet (`bipeds.c :368`, `:2215-2216`). Landing in
   a cutscene is skipped as OpenCE (`bipeds.c :2189`; the port runs no feet in cinema mode at all).
-- Biped cull: the port measures the 10 wu from the foot point, OpenCE from the biped's bounding sphere centre (`bipeds.c:1997`).
+- Biped cull: the port measures the 10 wu from the foot point, OpenCE from the biped's bounding sphere centre (`bipeds.c:1971`).
 - PVS: one test per effect at its point (the camera cluster's PVS row, `level.c matfx_pvs`); OpenCE also tests each new particle
   (`particles.c :861-865`).
 - Particles: one random sprite of the part's sequence (no sprite animation); drawn screen facing (`sparks trail`, `glass breakable` are
@@ -1211,12 +1211,12 @@ her PULSE / HUE / TINT stay on the base layer. Census (texanim.py census-device,
 - `:699-731 shader_environment_texture_animation_evaluate`: a senv's u / v offset (function, period, scale; no phase, no source, no rotation).
 - Callers: `rasterizer_xbox_models.c:2129-2141` (soso: su = base map scale x map u scale), `rasterizer_xbox_transparent_geometry.c:2081-2104`
   (generic maps) and `:2606-2629` (chicago maps: map scale, map offset, map rotation; a first map in screen space has no surface uv).
-- Fade: `rasterizer_xbox_transparent_geometry.c:2733-2741` (chicago) and `:2207-2217` (generic): the framebuffer fade source scales the output by the
+- Fade: `rasterizer_xbox_transparent_geometry.c:2739-2747` (chicago) and `:2207-2217` (generic): the framebuffer fade source scales the output by the
   object's function value. That is what turns the Pelican's thrusters on and off: `hover thrusters` fade = A out (hover), `jet thrusters` = B out (thrust).
-- Values: `render/render_objects.c:664` + `models/models.c:1236`: an object's render animation = its outgoing function values (A..D out,
-  `objects.c:5154-5290 object_compute_function_values`); `rasterizer_xbox_environment.c:3184`: a BSP transparent has none (inputs 1, no fade);
+- Values: `render/render_objects.c:690-692` + `models/models.c:1252`: an object's render animation = its outgoing function values (A..D out,
+  `objects.c:5456-5508 object_compute_function_values`); `rasterizer_xbox_environment.c:3184`: a BSP transparent has none (inputs 1, no fade);
   `render/render_sky.c:270`: the sky has none either.
-- Time: `rasterizer_xbox.c:2204` game_time_sec from `render.c:611`; retail = game ticks / 30 (the linux port's render interpolation is not retail).
+- Time: `rasterizer_xbox.c:2204` game_time_sec from `render.c:622`; retail = game ticks / 30 (the linux port's render interpolation is not retail).
   `math/periodic_functions.c`: index = t x 25.6 into a 1024 entry table of 28 cycles, so a function repeats every period / 0.7 seconds (kept).
 - Vehicles: `vehicles.c:754-759` exports hover (33) and thrust (34) into the incoming values (the enum is not authentic, comment `:558-560`);
   `recorded_animations.c:747 unit_set_actively_controlled` at playback start powers the seat, so a recording's ship has its jets on.
@@ -1281,14 +1281,14 @@ and C, `tests/objfunc_test.c`), `tools/assets/export_dynamic_lights.py` (build s
 
 ## What OpenCE does (CONFIRMED, `<OpenCE checkout>/source`)
 
-- `objects.c attachments_new :3300-3340`: every ligh attachment of an object makes a light (`light_new`, `object_lights.c:851-918`) with the attachment's
+- `objects.c attachments_new :3300-3340`: every ligh attachment of an object makes a light (`light_new`, `object_lights.c:853-920`) with the attachment's
   primary scale function - 1 and change colour - 1; only a ligh with flags bit 0 (dynamic) lights anything (the others exist for a lens flare).
 - `object_lights.c light_reconnect_to_map :1927`: the light's position / forward / up = the marker's matrix. A missing marker is NOT "no light":
   `objects.c object_get_marker_by_name :1952-1990` fills markers[0] with node 0's matrix, and the light sits there (d20's small end door carries b30's
   hologram light this way). Lights reconnect only for objects with `_object_dynamic_lighting_recompute_bit` (items, projectiles, units: `items.c:164`,
-  `projectiles.c:536`, `units.c:2607`, tested at `objects.c:3866-3875`): scenery and devices keep the creation pose.
-- `lights_preprocess_scene :961-1320`: intensity = `object_get_function_value` (NONE = 1, `objects.c:1548`); colour = `rgb_colors_interpolate_and_scale`
-  (`bitmap_utilities.c:2745`: the bounds' alpha blends toward the change colour, else multiplies by it; no change colour = white); radius = (modifier
+  `projectiles.c:539`, `units.c:2616`, tested at `objects.c:4020-4029`): scenery and devices keep the creation pose.
+- `lights_preprocess_scene :961-1320`: intensity = `object_get_function_value` (NONE = 1, `objects.c:1676`); colour = `rgb_colors_interpolate_and_scale`
+  (`bitmap_utilities.c:2753`: the bounds' alpha blends toward the change colour, else multiplies by it; no change colour = white); radius = (modifier
   lower x (1 - i) + upper x i) x radius; black or radius 0 submits nothing.
 - `find_point_light_for_object :1994-2056`: reach distance < r_object + r_light, attenuation 1 - d^2 / r^2 (`:1669`), intensity = (0.299 r + 0.587 g +
   0.114 b) x attenuation, the 2 brightest kept (`render.h:22` MAXIMUM_RENDERED_POINT_LIGHTS), `dont_light_own_object` (flags bit 2) skips its own object.
@@ -1507,7 +1507,7 @@ Covenant fire "should stop on the Autumn when it gets hit, not go through it".
 
 **The plane.** `cinematics\scenery\planets\halo_closeup` (tag 1896) is a 26.8 wu quad (4 vertices, normal +Y in model space, texture `blastoff1` 512x512). x30 creates it twice:
 `halo_closeup` at tick 2053 at (610.75, -503, -50), scale 8.25, rotation (yaw -1.57, pitch 1.57, roll 0), and `halo_closeup_2` at tick 2178 at (499, -510, 0), rotation (0, 1.57, 0).
-CONFIRMED: `objects/objects.c:3947 object_new_from_scenario` takes forward and up from `vectors3d_from_euler_angles3d` -> `math/matrix_math.c:656-686 matrix4x3_rotation_from_angles`
+CONFIRMED: `objects/objects.c:4101 object_new_from_scenario` takes forward and up from `vectors3d_from_euler_angles3d` -> `math/matrix_math.c:656-686 matrix4x3_rotation_from_angles`
 (the same function the cutscene camera uses, see "Camera angles" above). The port posed cutscene actors with `level.c rotation()` = Rz(yaw) Ry(pitch) Rx(roll), pitch down positive,
 which is another rotation whenever two angles are not zero. For the first plane the model's normal comes out as +X (a vertical wall 12 wu to the side of the camera, seen from behind and
 culled) with `rotation()` and as +Z (a flat plane lying under the pod) with OpenCE's matrix, 120 degrees apart. The second plane's normal is +Y both ways, but its picture was turned 180 degrees.

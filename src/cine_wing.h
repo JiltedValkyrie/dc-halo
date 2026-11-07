@@ -1,6 +1,6 @@
 /* The wingtip ribbons of a baked cutscene's Banshee (F-CINE-BANSHEE-RIBBON; host test tests/cine_wing_test.c, run by tests/test_cine_wing.py).
  *
- * OpenCE: a Banshee makes `vehicles\banshee\banshee wingtip contrail` from its own tag's attachments (objects.c:3272-3370 attachments_new), scaled by function C (the tag's
+ * OpenCE: a Banshee makes `vehicles\banshee\banshee wingtip contrail` from its own tag's attachments (objects.c:3416-3514 attachments_new), scaled by function C (the tag's
  * `wingtip contrail new` = _vehicle_function_boost, vehicles.c:598-775 + :1019-1033). A cutscene Banshee is a recorded animation with no thrust input, so no boost value exists.
  * DEPARTURE (her ask 2026-11-05, no retail evidence of the contrail in the cutscene): the boost is taken from the flight, the speed of the wingtips' centre over one scene tick
  * (CINE_WING_SPEED_LO .. + CINE_WING_SPEED_RANGE wu/s -> 0 .. 1), and a step longer than CINE_WING_TELEPORT_WU per scene tick (a MOVE, a cut, a loop back) restarts the history.

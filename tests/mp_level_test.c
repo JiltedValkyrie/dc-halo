@@ -124,7 +124,7 @@ static void match(void) {
 
 static float half(void *user) { (void)user; return 0.5f; }
 
-/* players.c:4802-4816: who spawns this tick, where, and the retry when no start rates */
+/* players.c:4928-4942: who spawns this tick, where, and the retry when no start rates */
 static void respawns(void) {
     static mp_match_t m;
     memset(&m, 0, sizeof(m));

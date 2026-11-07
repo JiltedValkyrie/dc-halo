@@ -57,9 +57,9 @@ typedef struct {
                                                          * a v2 or v3 file has no aim table (defs->aims NULL: no gun turns, as before 9c AIM) */
 /* v3: the vehi fields OpenCE's ground driver reads (ai/actor_moving.c actor_move_update :3184-3248, actor_path_input_new :543-552); radians and wu as the tag */
 typedef struct { float sideslip, steering_max, throttle_max, oversteer_lo, oversteer_hi, pathfinding_radius; } dcvh_driver_t;   /* 24 */
-/* v4 (9c AIM): the vehicle's own aiming screen, the gun turret overlay (tools/assets/convert_anims.py vehicle_aim). OpenCE units.c:2628 unit_new sets the `stand` seat and,
- * with a NULL weapon label, the LAST weapon class that has a weapon type (units.c:8151 unit_set_or_test_seat_and_weapon_label); the idle states' aiming screen is that
- * class' animations[25] (units.c:10051 / :10772-10800); units.c:11481-11556 applies it with models/model_animations.c:1756 aiming_screen_apply at the aiming vector relative
+/* v4 (9c AIM): the vehicle's own aiming screen, the gun turret overlay (tools/assets/convert_anims.py vehicle_aim). OpenCE units.c:2637 unit_new sets the `stand` seat and,
+ * with a NULL weapon label, the LAST weapon class that has a weapon type (units.c:8192 unit_set_or_test_seat_and_weapon_label); the idle states' aiming screen is that
+ * class' animations[25] (units.c:10098 / :10772-10800); units.c:11528-11603 applies it with models/model_animations.c:1756 aiming_screen_apply at the aiming vector relative
  * to the object. The counts and deltas are the class' animation_aiming_screen_bounds (model_animation_definitions.h:115: negative = right yaw, down pitch). */
 typedef struct {
     int16_t clip;                                       /* DCN2 clip of the aim-still overlay in the baked vehicle graph, -1 none */
@@ -86,17 +86,17 @@ typedef struct {
     int16_t marker_engine, marker_headlight, marker_taillight, icon_text;   /* icon_text: the object's `hud text message index`, a string of the globals' alternate icon text (the vehicle's name in the enter prompt), -1 none */
     float lod_cutoff[5];
     /* v2 (CE fidelity F, docs/archive/feature/VEHICLES.md "Banshee combat and damage"; tools/assets/export_vehicles.py damage_and_ai): the body (coll resistance, unit) and the AI pilot's numbers */
-    float body_vitality;                                /* coll `maximum body vitality`; 0: no body damage at all (damage.c:1193-1211 inverse maximum 0: the campaign Warthog) */
-    float body_destroyed_threshold;                     /* coll; < 0: object_destroy once the body falls below it (damage.c:1338) */
-    float child_damage_fraction;                        /* the unit's `rider damage fraction`: damage.c:1597 pass-through (1 - jpt vehicle_passthrough_penalty) x this */
+    float body_vitality;                                /* coll `maximum body vitality`; 0: no body damage at all (damage.c:1202-1220 inverse maximum 0: the campaign Warthog) */
+    float body_destroyed_threshold;                     /* coll; < 0: object_destroy once the body falls below it (damage.c:1354) */
+    float child_damage_fraction;                        /* the unit's `rider damage fraction`: damage.c:1613 pass-through (1 - jpt vehicle_passthrough_penalty) x this */
     uint32_t coll_flags;                                /* coll resistance flags, DCVH_RESIST_* */
     float hull_body_mult;                               /* `body damage multiplier` of the hull material (the indirect damage material, else material 0) */
-    uint16_t hull_material, first_sphere, sphere_count, accel_milli;   /* hull_material: OpenCE material type 0..32, 0xFFFF none; accel_milli: the object's `acceleration scale` x 1000 (damage.c:1040-1111; was a zero pad, an older file reads 0: no knock) */
+    uint16_t hull_material, first_sphere, sphere_count, accel_milli;   /* hull_material: OpenCE material type 0..32, 0xFFFF none; accel_milli: the object's `acceleration scale` x 1000 (damage.c:1046-1117; was a zero pad, an older file reads 0: no knock) */
     float ai_destination_radius, ai_avoidance_distance, ai_strafing_stop_range, ai_charge_repeat_time;   /* vehi ai fields: wu, wu, wu, seconds */
     float ai_fire_range, ai_combat_lo, ai_combat_hi, ai_melee_range;  /* the first weapon's actor firing parameters (actor_combat.c:441): wu; 0 none */
 } dcvh_type_t;                                          /* 244 */
 typedef struct { float pos[3], radius; } dcvh_sphere_t; /* 16: a hull sphere in the model frame (the coll `pathfinding spheres` at the bind pose) */
-/* damage.c:234 _damage_resistance_* bits of coll_flags */
+/* damage.c:240 _damage_resistance_* bits of coll_flags */
 #define DCVH_RESIST_TAKES_BODY_DAMAGE_FOR_CHILDREN (1u << 1)
 #define DCVH_RESIST_CHILDREN_TAKE_AREA_DAMAGE (1u << 3)
 #define DCVH_RESIST_ONLY_HURT_BY_EXPLOSIVES (1u << 5)
@@ -124,7 +124,7 @@ typedef struct {
     float yaw_rate, pitch_rate, pitch_autolevel, pitch_min, pitch_max, yaw_min, yaw_max;
     int16_t camera_track;
     uint16_t ai_kinds;                                  /* 9c P3: bit k = an actor biped of campaign kind k (gameplay.h GP_*) has this seat's label in its animation graph's units block
-                                                         * (units.c:2953 unit_has_animation_to_enter_seat -> unit_set_or_test_seat_and_weapon_label :8151); was a zero pad, so an older
+                                                         * (units.c:2962 unit_has_animation_to_enter_seat -> unit_set_or_test_seat_and_weapon_label :8151); was a zero pad, so an older
                                                          * vehicles.bin reads 0: no actor enters any seat on its own (scripted boarding does not read it) */
     uint32_t weapon_tag;
     float enter_offset[3];
@@ -250,15 +250,15 @@ typedef struct {
     uint16_t path_index, path_tick, path_key;           /* index + 1 into defs->path_rows (0 none), the next tick to apply, the key the cursor stands on */
     float path_kpos[3], path_off[3];                    /* the cursor key's position (before the offset), the translation of the whole path */
     uint8_t pilot, pilot_seat;                          /* P-C4: VEH_PILOT_*; the seat the pilot of a fighter holds (valid while pilot != 0) */
-    /* work item F: unit_open / unit_close (units.c unit_animation_set_state opening / closing). The clip plays once from frame 0, one frame a tick, and holds its last frame (units.c:10419
-     * `--frame_index`); the pose blends in from the pose the previous state left over 6 ticks (units.c:10033 unit_animation_compute_interpolation_frame_count). */
+    /* work item F: unit_open / unit_close (units.c unit_animation_set_state opening / closing). The clip plays once from frame 0, one frame a tick, and holds its last frame (units.c:10466
+     * `--frame_index`); the pose blends in from the pose the previous state left over 6 ticks (units.c:10080 unit_animation_compute_interpolation_frame_count). */
     uint8_t door_state, door_prev;                      /* VEH_DOOR_*: the current and the previous state */
     uint16_t door_tick, door_prev_tick;                 /* ticks the current state has run (its frame), and how long the previous one had run when it was left */
     uint8_t driver_seat, gunner_seat;                   /* work item E: seat index + 1 of the driver / gunner seat a NON-player unit holds (0 none); `driver` / `gunner` is then its actor slot + 1, or
                                                          * VEHICLE_RESERVED_SLOT while a boarded squad unit is not resident (vehicle_ride_bind keeps it true) */
     /* CE fidelity F (docs/archive/feature/VEHICLES.md "Banshee combat and damage"): the body, and the AI pilot of a fighter (vehicle_fighter_*) */
-    float body;                                         /* object.body_vitality: 1 full, depleted below 0 (damage.c:1253 / :1346); VEH_F_DAMAGED while it is not 1 */
-    float fly_goal[3];                                  /* where the AI pilot flies now: a go to point, a firing position, the target (strafing), or 3 wu ahead (actor_moving.c:2226) */
+    float body;                                         /* object.body_vitality: 1 full, depleted below 0 (damage.c:1269 / :1346); VEH_F_DAMAGED while it is not 1 */
+    float fly_goal[3];                                  /* where the AI pilot flies now: a go to point, a firing position, the target (strafing), or 3 wu ahead (actor_moving.c:2214) */
     float fly_radius;                                   /* the live command list's `set radius` (action_obey.c), 0 none */
     int16_t fly_list, fly_pos;                          /* the live command list (scenario command list index, -1 none); the firing position held (candidate id, -1 none) */
     int16_t fly_discard[2];                             /* the positions it left last (actor_discard_firing_position, actor_firing_position.c:1078; id + 1, 0 none) */
@@ -276,11 +276,11 @@ typedef struct {
 /* CE fidelity F: vehicle_t.flags bits (above the datum bits; the save writes the conditional fields only when they are set, so a SAVE_VERSION 6 file reads unchanged) */
 #define VEH_F_DAMAGED (1u << 6)                         /* body != 1: the save writes `body` */
 #define VEH_F_FLY_LIST (1u << 7)                        /* a live command list flies the fighter: the save writes fly_list, fly_atom, fly_radius */
-#define VEH_F_DEAD (1u << 8)                            /* the body was depleted (damage.c:563 object_deplete_body: _object_dead_bit); no more damage */
+#define VEH_F_DEAD (1u << 8)                            /* the body was depleted (damage.c:569 object_deplete_body: _object_dead_bit); no more damage */
 #define VEH_F_PLAYER_FLOWN (1u << 9)                    /* the player drove this alien fighter (his driver seat, vehicle_player_fighter_pass); when he leaves it loses its antigrav and falls (seat_power 0) */
 enum { VEH_FLY_NONE = 0, VEH_FLY_LIST = 1, VEH_FLY_FIGHT = 2, VEH_FLY_STRAFE = 3 };
 enum { VEH_DOOR_IDLE = 0, VEH_DOOR_OPENING = 1, VEH_DOOR_CLOSING = 2 };
-#define VEHICLE_DOOR_BLEND_TICKS 6                      /* units.c:10027-10050 unit_animation_compute_interpolation_frame_count: every state change but idle <-> turn blends over 6 ticks */
+#define VEHICLE_DOOR_BLEND_TICKS 6                      /* units.c:10074-10097 unit_animation_compute_interpolation_frame_count: every state change but idle <-> turn blends over 6 ticks */
 #define VEHICLE_RESERVED_SLOT 99                        /* v->driver / v->gunner of a seat held by a reserved (spawn id) rider that has no actor slot right now: any value >= 0 but 0 (the player) */
 
 /* ---- marines walking to a seat (work item E, ai_go_to_vehicle, docs/archive/feature/VEHICLES.md "Marines boarding") ---- */
@@ -341,7 +341,7 @@ typedef struct { int16_t spawn, slot; } vehicle_lost_t; /* spawn id + 1 (0 none)
 #define VEHICLE_IGNORE_MAX 16
 #define VEHICLE_IGNORE_TICKS 180
 typedef struct { uint16_t spawn, pad; uint32_t serial, until; } vehicle_ignore_t;   /* spawn id + 1 (0 a free row), the vehicle's serial, vs->tick it ends at */
-/* physics.c:1136-1139 for every unit, not only the player: the units that left a vehicle in the last 90 ticks (units.c:3233-3234 last_vehicle_index / game_time_at_last_vehicle_exit), keyed by the
+/* physics.c:1136-1139 for every unit, not only the player: the units that left a vehicle in the last 90 ticks (units.c:3245-3246 last_vehicle_index / game_time_at_last_vehicle_exit), keyed by the
  * unit's spawn id and the vehicle's SERIAL (a reused table slot is another vehicle), with the tick the grace ends. In vehicles_t, so vehicles_init clears it and the checkpoint copies it:
  * 6 rows of 6 B = 36 of the 40 B VEHICLES_T_MAX_BYTES had left (13,272 -> 13,308 of 13,312). */
 #define VEHICLE_EXIT_MAX 6
@@ -357,7 +357,7 @@ typedef struct {
     int8_t has_focus;
     float focus[3];                                     /* where the simulation set is centred (the player), set by vehicles_update */
     int16_t pilot_kill[4];                              /* P-C4: vehicle slots whose flight ended with `the pilot dies` (VEH_REC_PILOT_DIES), -1 free; the level kills the pilot (vehicle_pop_pilot_kill) */
-    int16_t rider_kill[4];                              /* 53 VF1: vehicle slots whose body was depleted (vehicle_damage), -1 free; the level kills every seated unit (vehicle_pop_rider_kill, damage.c:577-595 object_deplete_body unit_kill) */
+    int16_t rider_kill[4];                              /* 53 VF1: vehicle slots whose body was depleted (vehicle_damage), -1 free; the level kills every seated unit (vehicle_pop_rider_kill, damage.c:583-601 object_deplete_body unit_kill) */
     int16_t gone[4];                                    /* P-C2: placements whose recording_play_and_delete ended (the vehicle is destroyed), -1 free; the level reads and clears them (vehicle_pop_gone) */
     vehicle_board_t board[VEHICLE_BOARD_MAX];           /* work item E: units walking to a seat (the checkpoint keeps them with the table) */
     vehicle_lost_t lost[VEHICLE_LOST_MAX];              /* work item E: the riders of a vehicle object_delete removed (objects.c object_delete_recursive deletes the children too) */
@@ -444,7 +444,7 @@ typedef struct {
 } vehicle_pose_t;
 void vehicle_node_pose(const vehicle_defs_t *defs, const vehicle_t *v, vehicle_pose_t *out);
 /* 9c AIM: models/model_animations.c:1756-1866 aiming_screen_apply's cell for the type's aiming screen (defs->aims) at yaw / pitch, the aiming vector relative to the vehicle
- * (radians: yaw left positive, pitch up positive; units.c:11505-11524 matrix4x3_inverse_transform_normal + euler_angles2d_from_vector3d). Writes aim_clip (-1 when the type
+ * (radians: yaw left positive, pitch up positive; units.c:11552-11571 matrix4x3_inverse_transform_normal + euler_angles2d_from_vector3d). Writes aim_clip (-1 when the type
  * has no aiming screen, or the grid would be skipped) and the cell into out; the rest of out is untouched. Returns 1 when an overlay is to be applied. */
 int vehicle_aim_pose(const vehicle_defs_t *defs, const vehicle_t *v, float yaw, float pitch, vehicle_pose_t *out);
 
@@ -502,10 +502,10 @@ enum { VEHICLE_SEAT_NONE = 0, VEHICLE_SEAT_OCCUPIED = 1, VEHICLE_SEAT_AVAILABLE 
 #define VEHICLE_EXAMINE_SPEED2 0.01f       /* wu^2/tick^2: the player's and the vehicle's (rad/tick) squared speed must be below this */
 /* 9c P1: what the level knows about the units aboard, for the player who looks at a seat (the port's vehicle table has no teams).
  * evictable: bit s = seat s holds an AI actor that ai/ai.c:876 ai_try_vehicle_eviction(occupant, player, FALSE) accepts (the entrant is a player and NOT an enemy of the actor's team).
- * enemy_aboard: a unit of a team hostile to the player rides this vehicle: units.c:2984 unit_can_enter_seat is FALSE for a player at every seat (the occupant of a seat is still
+ * enemy_aboard: a unit of a team hostile to the player rides this vehicle: units.c:2993 unit_can_enter_seat is FALSE for a player at every seat (the occupant of a seat is still
  * reported, so a friendly rider's seat can still be evicted). NULL = nobody evictable, no enemy aboard. */
 typedef struct { uint32_t evictable; uint8_t enemy_aboard; } vehicle_entrant_t;
-/* units.c:2984 unit_can_enter_seat for the player plus the eviction test of unit_find_nearby_seat (units.c:5196-5216), for one seat of the type, without the reach test:
+/* units.c:2993 unit_can_enter_seat for the player plus the eviction test of unit_find_nearby_seat (units.c:5232-5252), for one seat of the type, without the reach test:
  * VEHICLE_SEAT_AVAILABLE (the seat may be entered now), VEHICLE_SEAT_OCCUPIED (taken by an evictable AI rider), VEHICLE_SEAT_NONE. */
 int vehicle_seat_state(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_entrant_t *entrant);
 /* unit_find_nearby_seat for the player. markers: one per seat of the vehicle's type (seat index within the type). `centre` is the player's bounding
@@ -522,9 +522,9 @@ int vehicle_examine_player(const vehicle_defs_t *defs, const vehicle_t *v, int o
                            float player_speed2, vehicle_action_t *action);
 int vehicle_examine_player_for(const vehicle_defs_t *defs, const vehicle_t *v, int object, const vehicle_marker_t markers[], const float centre[3],
                                float player_speed2, const vehicle_entrant_t *entrant, vehicle_action_t *action);
-/* players.c:1953 ai_try_vehicle_eviction(occupant, player, TRUE): the AI rider of `seat` gets the eviction stimulus (vehicle_t.evict). Returns 0 when the seat holds no actor. */
+/* players.c:1961 ai_try_vehicle_eviction(occupant, player, TRUE): the AI rider of `seat` gets the eviction stimulus (vehicle_t.evict). Returns 0 when the seat holds no actor. */
 int vehicle_evict_request(vehicles_t *vs, int vi, int seat);
-/* 9c P1, rider_ejection (units/bipeds.c:536, an hs global, TRUE by default; no map script sets it) in biped_update (:4252-4256): every biped seated in a vehicle whose up.k < 0 and
+/* 9c P1, rider_ejection (units/bipeds.c:537, an hs global, TRUE by default; no map script sets it) in biped_update (:4252-4256): every biped seated in a vehicle whose up.k < 0 and
  * that is on the ground (_object_on_ground_bit, physics.c:1653: a mass point on the ground, the port's ground_points) leaves at once (unit_exit_seat_end, no exit clip). */
 int vehicle_ejects_riders(const vehicle_t *v);
 /* actor_action_handle_vehicle_exit (ai/actions.c:4185) is the level's (it knows the props); this is its bookkeeping: the unit `spawn` left vehicle vi, it ignores it for
@@ -591,7 +591,7 @@ typedef struct {
 int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_marker_t *marker, const float hint[3], const vehicle_body_t *body,
                           float out[3]);
 
-/* unit_exit_seat_end's speed, wu/s: objects.c:2061-2062 object_detach takes the vehicle's velocity; units.c:10403-10416 adds the exit clip's root step of its last frame, turned by the seated unit's frame.
+/* unit_exit_seat_end's speed, wu/s: objects.c:2205-2206 object_detach takes the vehicle's velocity; units.c:10450-10463 adds the exit clip's root step of its last frame, turned by the seated unit's frame.
  * root_step: that step in the seat marker's frame, wu/tick, NULL when no clip played. */
 void vehicle_exit_velocity(const vehicle_defs_t *defs, const vehicle_t *v, const vehicle_marker_t *marker, const float root_step[3], float out[3]);
 
@@ -629,7 +629,7 @@ enum { VEH_PILOT_NONE = 0, VEH_PILOT_SEATED = 1, VEH_PILOT_LOST = 2 };
 #define VEHICLE_WRECK_RADIUS 0.6f   /* the sphere swept by a falling wreck: the centre of mass of the Banshee stands 0.6 wu above its hull's lowest point */
 /* The slot of the next vehicle whose flight ended with the pilot's death, -1 none (the level kills the actor in the driver seat; the ship is already falling). */
 int vehicle_pop_pilot_kill(vehicles_t *vs);
-/* 53 VF1: the next vehicle slot whose body was depleted since the last call, -1 none (the level kills its riders). OpenCE damage.c:577-595: object_deplete_body kills every seated biped
+/* 53 VF1: the next vehicle slot whose body was depleted since the last call, -1 none (the level kills its riders). OpenCE damage.c:583-601: object_deplete_body kills every seated biped
  * of a vehicle (unit_kill; a player too unless deathless), not only a fighter's pilot. */
 int vehicle_pop_rider_kill(vehicles_t *vs);
 /* Who sits in vehicle `v`: the actor slots of the driver, the gunner and the actor riders (deduplicated, at most VEHICLE_MAX_SEATS + 2) in `actors`, returns their count;
@@ -855,12 +855,12 @@ int vehicle_hull_ray(const vehicles_t *vs, const vehicle_defs_t *defs, const flo
                      float *dist, float normal[3]);
 /* Distance from `point` to the nearest hull sphere surface of vehicle vi (0 inside one); -1 when it is not hittable. Area damage measures to it. */
 float vehicle_hull_distance(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float point[3]);
-/* 1 when a driver sits in it: the player at the wheel, an AI driver, or the seated pilot of a fighter (units.c unit.driver_object_index, damage.c:1179). */
+/* 1 when a driver sits in it: the player at the wheel, an AI driver, or the seated pilot of a fighter (units.c unit.driver_object_index, damage.c:1188). */
 int vehicle_driven(const vehicle_t *v);
-/* The actor slot of the AI driver (the bound pilot of a fighter, or an actor in the driver seat), -1 none: the pass-through target of damage.c:1612. */
+/* The actor slot of the AI driver (the bound pilot of a fighter, or an actor in the driver seat), -1 none: the pass-through target of damage.c:1628. */
 int vehicle_driver_actor(const vehicle_t *v);
 /* object_damage_body of a vehicle: the body loses `fraction` (the caller already divided by the difficulty scaled maximum and applied the material modifier,
- * damage.c:1211-1222). Below 0 it dies (object_deplete_body): VEH_F_DEAD, the pilot of a fighter is lost (the ship falls: fall_tick) and queued in pilot_kill
+ * damage.c:1220-1231). Below 0 it dies (object_deplete_body): VEH_F_DEAD, the pilot of a fighter is lost (the ship falls: fall_tick) and queued in pilot_kill
  * (the level kills him: unit_kill); a vehicle with body_destroyed_threshold < 0 below it is destroyed (vehicle_delete). Returns 1 when this call depleted the
  * body, 0 else (no effect on a dead or unhittable vehicle, or a fraction that is not > 0). */
 int vehicle_damage(vehicles_t *vs, const vehicle_defs_t *defs, int vi, float fraction);

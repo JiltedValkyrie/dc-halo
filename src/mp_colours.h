@@ -1,11 +1,11 @@
 /* MULTIPLAYER team colours (F15.c, Lead ruling 2026-11-03 "Option B"): the change colour of each match player's Spartan. MP ELF only (level.c
  * mp_level_colours, cc_colour_prepare). Pure: no globals.
  *
- * OpenCE game/game_engine.c:7149-7176 game_engine_player_get_change_color: a team game gives team 0 global_real_rgb_red (1, 0, 0) and team 1
+ * OpenCE game/game_engine.c:7319-7346 game_engine_player_get_change_color: a team game gives team 0 global_real_rgb_red (1, 0, 0) and team 1
  * global_real_rgb_blue (0, 0, 1) (cseries/cseries.c:171-215); free for all the player's profile primary colour, "saved games/player_profile.c":199
  * profile_color_table through player_profile_get_rgb_color (:328-343, the index clamped to 0..17).
  * The human: a profile with no colour (primary_color_index NONE, interface/player_ui.c:245) gets get_unique_random_color (networking/
- * network_server_manager.c:2495, :4138-4175): up to 10 tries a "good" colour (rows 0..2, NUMBER_OF_GOOD_RANDOM_COLORS, player_profile.c:131), then any of
+ * network_server_manager.c:2691, :4138-4175): up to 10 tries a "good" colour (rows 0..2, NUMBER_OF_GOOD_RANDOM_COLORS, player_profile.c:131), then any of
  * rows 0..16 (NUMBER_OF_RANDOM_COLORS), up to 64 tries, until no other player has it. The port has no profile colour: the human always takes that path.
  * The bots (DEPARTURE: OpenCE has none): a fixed row per persona, Scholar's list (docs/archive/multiplayer/MP_SPARTAN_COLOURS.md, MP_BOT_NAMES.md order). */
 #ifndef DCE_MP_COLOURS_H
@@ -16,7 +16,7 @@
 #define MP_PROFILE_COLOURS 18           /* NUMBER_OF_AVAILABLE_PRIMARY_COLORS */
 #define MP_GOOD_RANDOM_COLOURS 3        /* player_profile.c:131 */
 #define MP_RANDOM_COLOURS 17            /* :132 */
-#define MP_GOOD_COLOUR_TRIES 10         /* network_server_manager.c:506 MAXIMUM_GOOD_COLOR_ATTEMPTS */
+#define MP_GOOD_COLOUR_TRIES 10         /* network_server_manager.c:510 MAXIMUM_GOOD_COLOR_ATTEMPTS */
 #define MP_UNIQUE_COLOUR_TRIES 64       /* :510 MAXIMUM_UNIQUE_COLOR_ATTEMPTS */
 
 /* player_profile.c:199-219 */

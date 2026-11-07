@@ -7,7 +7,7 @@ NAME = "d20"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
-PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2570-2650 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
+PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2575-2655 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
 # dc-halo-vehicles 2026-10-29 (lead order: every vehicle on every map): the palette is simulated as on c40 (9c P5a): the Banshee and its recorded-playback variant (the two ending
 # banshees, the enc3_3 / enc3_9 pairs), the Ghost, the covenant gun turret. The c_dropship (enc5_7_dropship, outro_dropship) needs traced recordings (recorded_paths.py chains) and stays
 # unsimulated: its ops are skipped and logged as before. The ending gates (enc7_2 game_won on vehicle_test_seat_list, banshee_safety_net) now wait on a real banshee
@@ -20,7 +20,7 @@ SIMULATED_VEHICLES = ("banshee", "banshee_oldplayback", "ghost", "c gun turret",
 SEAT_LABELS = {"banshee": ("B-driver",), "banshee_oldplayback": ("B-driver",), "ghost": ("G-driver", "G-driver elite"), "c gun turret": ("GT-gunner",),
                "c_dropship": ("c_dropship driver", "CD-passengerL01", "CD-passengerL02", "CD-passengerL03", "CD-passengerL04", "CD-passengerR01", "CD-passengerR02", "CD-passengerR03",
                               "CD-passengerR04", "gunseat", "cargo_ghost01", "cargo_ghost02", "cargo_ghost03", "cargo_wraith")}   # the d20 tags' seats (checked against vehicles.json)
-# object_set_permutation: the skin divers (and the enc1_2 unit) show the "~damaged" permutation of their head / left arm / every region (hs_library_external.c:633, objects.c object_permute_region)
+# object_set_permutation: the skin divers (and the enc1_2 unit) show the "~damaged" permutation of their head / left arm / every region (hs_library_external.c:638, objects.c object_permute_region)
 PERMUTATIONS = (("head", "~damaged"), ("left arm", "~damaged"), ("right arm", "~damaged"), ("", "~damaged"))
 FLAGS = 0
 BANSHEE_LIST_PILOTS = True   # ending_banshees: enc7_4/elites1 and elites2 (one unit each) fly ending_banshee1 / 2 and leave at recording_time
@@ -35,7 +35,7 @@ MOVIES = ()
 SKIPPED_STATICS = {}
 # The four in-level cutscenes, each a static with cinematic_start inside, called through cinematic_intro (mission), cinematic_lift (enc3_8), cinematic_drop (section1) and
 # cinematic_captain (enc6_3). Only the opening has a skip window: mission runs `(if (cinematic_skip_start) (begin (set ...) (wake intro_cutscene_aux) (cinematic_intro)))` then `(cinematic_skip_stop)`;
-# OpenCE cinematic_skip_start (cutscene/cinematics.c:163) opens it and saves, accept reverts to that save (main.c:2013) and game_reverted keeps the body from running again, after a skip or a death.
+# OpenCE cinematic_skip_start (cutscene/cinematics.c:163) opens it and saves, accept reverts to that save (main.c:2037) and game_reverted keeps the body from running again, after a skip or a death.
 # Same compile as c20 (SKIPPABLE_BODIES). The other scenes cannot be skipped (CINEMATIC_SCENE_LOCKED), as in OpenCE. Each is a baked scene (build_cinematics.py)
 # and the campaign VM runs, in the script's order around it, what the gameplay after the scene keeps (option vm, dc-halo-01's C3): the BSP switch, the players' teleports,
 # the woken scripts, the objects the script creates or destroys (they stay in the world after the scene), the globals it sets, the saves and the AI it places or erases.

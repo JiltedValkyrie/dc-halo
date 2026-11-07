@@ -132,7 +132,7 @@ static inline int perception_sight(const wpn_percep_t *p, int knowledge, float y
 /* 1 when the target is seen at all (full or partial). */
 static inline int perception_sees(const wpn_percep_t *p, int knowledge, float yaw, const float eye[3], const float to[3]) { return perception_sight(p, knowledge, yaw, eye, to) != PERCEPTION_NONE; }
 
-/* Stage 3, hearing a shot (OpenCE: weapons.c:2813 ai_handle_unit_effect(owner, shooting, the trigger's firing_noise) -> ai.c:1433 -> actors.c:4041 actors_handle_unit_effect ->
+/* Stage 3, hearing a shot (OpenCE: weapons.c:2870 ai_handle_unit_effect(owner, shooting, the trigger's firing_noise) -> ai.c:1433 -> actors.c:4041 actors_handle_unit_effect ->
  * :3466 actor_handle_unit_effect: a listener that hears it makes the shooter's prop UNMISTAKABLE (:3501-3507 prop->perception; actor_perception.c:4256 audibility for a shooting prop), which the
  * acknowledgement table above turns into awareness like a sighting. The shooter must be heard twice, actor_audibility_at_point (actor_perception.c:2602-2705) at the unit's origin and at the
  * prop's body (actors.c:4094-4121): hearing_distance of the actr, x 0.8 when the source is behind the facing, x 0.7 for an alert listener (state.mode 2) / x 0.4 asleep (mode 1, the macro

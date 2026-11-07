@@ -43,7 +43,7 @@ static void magazine_weapons(void) {
     CHECK(weapon_update(&w, TICK, 1, 0, eye, dir) & WPN_EV_DRY, "dry fire when empty after a new pull");
     CHECK(weapon_empty_sound(&w) == 2199, "pistol empty sound");
 
-    /* weapons.c:1713/1524: the reload lasts the empty-reload animation's frames minus one (pistol 67 -> 66 ticks) */
+    /* weapons.c:1725/1524: the reload lasts the empty-reload animation's frames minus one (pistol 67 -> 66 ticks) */
     weapon_init(&w);
     w.mag = 0;
     weapon_update(&w, TICK, 0, 0, eye, dir);
@@ -179,7 +179,7 @@ static void v3_tables(void) {
     const wpn_grenade_def_t *g = weapon_grenade(0);
     p = g ? weapon_projectile(g->projectile_def) : NULL;
     CHECK(p && p->tag == 3023 && fabsf(p->arming_delta - 1.0f / 45.0f) < 1e-6f && p->timer_starts == 1 && p->render_class == WPN_RENDER_GRENADE,
-          "frag grenade: 45 tick arming, timer starts after the first bounce (runs as when-at-rest, projectiles.c:697)");
+          "frag grenade: 45 tick arming, timer starts after the first bounce (runs as when-at-rest, projectiles.c:700)");
     CHECK(p && p->area_lo == 120.0f && p->area_hi == 120.0f && p->area_min == 80.0f && p->area_falloff == 1.5f && p->area_cutoff == 2.5f &&
           fabsf(p->area_core - 0.4f) < 1e-6f, "frag explosion: 120 inside 1.5 wu, 80 at 2.5 wu");
     r = weapon_projectile_response(p, 2);
@@ -404,7 +404,7 @@ static int row_is(unsigned row, float e, float n, float h, float i) {
 }
 
 static void v4_difficulty(void) {
-    CHECK(row_is(WPN_DIFF_ENEMY_DAMAGE, 0.3f, 1.0f, 1.4f, 1.8f), "enemy damage 0.3 1 1.4 1.8 (matg: damage.c:1513)");
+    CHECK(row_is(WPN_DIFF_ENEMY_DAMAGE, 0.3f, 1.0f, 1.4f, 1.8f), "enemy damage 0.3 1 1.4 1.8 (matg: damage.c:1529)");
     CHECK(row_is(WPN_DIFF_ENEMY_VITALITY, 0.6f, 1.0f, 1.2f, 1.4f) && row_is(WPN_DIFF_ENEMY_SHIELD, 0.6f, 1.0f, 1.2f, 1.4f), "enemy vitality / shield");
     CHECK(row_is(WPN_DIFF_ENEMY_RECHARGE, 0.5f, 1.0f, 1.5f, 2.0f) && row_is(WPN_DIFF_FRIEND_RECHARGE, 0.5f, 1.0f, 1.5f, 2.0f), "recharge rows");
     CHECK(row_is(WPN_DIFF_FRIEND_VITALITY, 0.8f, 1.0f, 1.2f, 1.4f) && row_is(WPN_DIFF_FRIEND_SHIELD, 0.8f, 1.0f, 1.2f, 1.4f), "friend vitality / shield");
@@ -509,7 +509,7 @@ static void v4_damage(void) {
           "the impact flags in the projectile record and the damage record agree");
     CHECK(pistol->impact_flags == 0x2u && wpn_can_cause_headshots(pistol), "pistol bullet: impact_flags 0x2, can cause headshots");
     CHECK(!wpn_can_cause_headshots(rifle) && rifle->impact_flags == 0 && !wpn_can_cause_headshots(pbolt) && !wpn_can_cause_headshots(rbolt),
-          "the assault rifle and the plasma bolts cannot (the plasma rifle bolt's 0x804 is the multiplayer headshot bit, damage.c:1241)");
+          "the assault rifle and the plasma bolts cannot (the plasma rifle bolt's 0x804 is the multiplayer headshot bit, damage.c:1257)");
     CHECK(NEAR(wpn_material_modifier(pistol, WPN_MAT_ELITE_ENERGY_SHIELD), 0.8f) && NEAR(wpn_material_modifier(pistol, WPN_MAT_JACKAL_ENERGY_SHIELD), 0.0f) &&
           NEAR(wpn_material_modifier(pistol, WPN_MAT_CYBORG), 1.5f) && NEAR(wpn_material_modifier(pistol, WPN_MAT_ELITE), 1.0f) &&
           NEAR(wpn_material_modifier(pistol, WPN_MAT_CYBORG_ENERGY_SHIELD), 1.0f) && NEAR(wpn_material_modifier(pistol, WPN_MAT_GLASS), 4.0f),
@@ -893,7 +893,7 @@ static void synthetic(void) {
 
 static int fires(int ev) { return ev & (WPN_EV_FIRE | WPN_EV_FIRE2); }
 
-/* bipeds.c:4355-4413 the player's swing: length = the animation's frames less a quarter, the blow `key frame` ticks in (frames - key frame
+/* bipeds.c:4348-4406 the player's swing: length = the animation's frames less a quarter, the blow `key frame` ticks in (frames - key frame
  * counted from the end, less the same quarter), the weapon busy meanwhile. Same numbers for the built-in pistol and a10's weapons.bin. */
 static void melee_swing(void) {
     weapon_t w;
@@ -903,9 +903,9 @@ static void melee_swing(void) {
           m->anim_sound == 2148, "pistol melee: 45 frames, key frame 4, jpt 40 / 50-60, sounds 2142 / 2148");
     CHECK(weapon_melee(WPN_RIFLE)->fp_ticks == 37 && weapon_melee(WPN_RIFLE)->key_frame == 3 && weapon_melee(WPN_SNIPER)->fp_ticks == 0 && weapon_melee(99)->fp_ticks == 0,
           "rifle 37 / 3; a weapon the map lacks and a bad kind have no swing");
-    CHECK(weapon_melee_begin(&w, 1) == 0 && !weapon_melee_busy(&w), "no swing while zoomed (bipeds.c:4369 current_zoom_level == NONE)");
+    CHECK(weapon_melee_begin(&w, 1) == 0 && !weapon_melee_busy(&w), "no swing while zoomed (bipeds.c:4362 current_zoom_level == NONE)");
     w.trigger_state = WPN_TRIGGER_CHARGING;
-    CHECK(weapon_melee_begin(&w, 0) == 0, "no swing while the trigger charges (weapons.c:749 weapon_overcharged)");
+    CHECK(weapon_melee_begin(&w, 0) == 0, "no swing while the trigger charges (weapons.c:756 weapon_overcharged)");
     w.trigger_state = WPN_TRIGGER_IDLE;
     w.mag = 5; w.reserve = 30;
     CHECK(weapon_update(&w, TICK, 0, 1, eye, dir) & WPN_EV_RELOAD && w.reload_t > 0.0f, "a reload is under way");
@@ -913,7 +913,7 @@ static void melee_swing(void) {
     CHECK(w.melee_ticks == 34 && w.melee_attack_tick == 30, "45 frames: 45 - 11 = 34 ticks, the blow at 45 - 4 - 11 = 30 (%d, %d)", w.melee_ticks, w.melee_attack_tick);
     CHECK(weapon_melee_begin(&w, 0) == 0, "no second swing while one is under way");
     int fired = weapon_update(&w, TICK, 1, 0, eye, dir) & WPN_EV_FIRE;
-    CHECK(!fired, "a held trigger fires nothing during the swing (units.c:6011 user busy)");
+    CHECK(!fired, "a held trigger fires nothing during the swing (units.c:6047 user busy)");
     int hits = 0, sounds = 0, hit_call = 0, calls = 0;
     while (weapon_melee_busy(&w) && calls < 100) {
         int ev = weapon_melee_update(&w, TICK);
@@ -966,7 +966,7 @@ static void v5_melee(void) {
 
 static void plasma(void) {
     weapon_t w;
-    /* plasma pistol: a tap fires one bolt on release (weapons.c:3325: charging, let go early) */
+    /* plasma pistol: a tap fires one bolt on release (weapons.c:3382: charging, let go early) */
     weapon_init(&w);
     CHECK(weapon_give(&w, WPN_PLASMA_PISTOL, 0) == 1 && weapon_select(&w, WPN_PLASMA_PISTOL), "plasma pistol in hand");
     CHECK(weapon_mag_capacity(&w) == 0 && weapon_ammo_room(&w, WPN_PLASMA_PISTOL) == 0, "a battery weapon takes no ammo");
@@ -976,7 +976,7 @@ static void plasma(void) {
     CHECK((ev & WPN_EV_FIRE) && !weapon_hitscan(&w), "release fires a bolt, a projectile not hitscan");
     CHECK(fabsf(w.heat - 0.16f) < 0.01f && fabsf(w.age - 0.002f) < 1e-5f, "heat .16 / battery .002 per shot (%f %f)", w.heat, w.age);
     CHECK(weapon_fire_sound(&w) == 2596, "plasma fire sound");
-    /* heat .16 per shot, overheated at 1.0, and it cools .65/s every tick (weapons.c:3085): a tap every 2 ticks nets .117, so
+    /* heat .16 per shot, overheated at 1.0, and it cools .65/s every tick (weapons.c:3142): a tap every 2 ticks nets .117, so
      * the 9th tap overheats; then nothing fires until it cools below .25 */
     weapon_init(&w); weapon_give(&w, WPN_PLASMA_PISTOL, 0); weapon_select(&w, WPN_PLASMA_PISTOL); w.cooldown = 0;
     int shots = 0, overheat_at = 0;
@@ -1024,7 +1024,7 @@ static void plasma(void) {
     printf("plasma rifle: first gap %d ticks, late gap %d, %d shots to overheat\n", first_gap, late_gap, n);
     CHECK(first_gap == 5 && late_gap == 4 && n == 25, "plasma rifle cadence %d/%d, %d shots", first_gap, late_gap, n);
     CHECK(weapon_fire_sound(&w) == 2596, "plasma rifle fire sound");
-    /* a dead battery (age 1, "cannot fire at maximum age"): weapons.c:2620 leaves fired FALSE, so the empty effect (the overheat sound) plays and the trigger locks; no bolt */
+    /* a dead battery (age 1, "cannot fire at maximum age"): weapons.c:2677 leaves fired FALSE, so the empty effect (the overheat sound) plays and the trigger locks; no bolt */
     weapon_init(&w); weapon_give(&w, WPN_PLASMA_PISTOL, 0); weapon_select(&w, WPN_PLASMA_PISTOL); w.cooldown = 0; w.age = 1.0f;
     {
         const int e1 = step(&w, 1), e2 = step(&w, 0);
@@ -1052,7 +1052,7 @@ static void inventory(void) {
     CHECK(weapon_pickup_room(&w, WPN_PISTOL) == weapon_ammo_room(&w, WPN_PISTOL) && weapon_ammo_room(&w, WPN_PISTOL) == 72,
           "a carried kind still takes ammo (pistol reserve 48 of 120)");
     CHECK(weapon_switch(&w) && w.kind == WPN_PISTOL && fabsf(w.cooldown - 35 * TICK) < 1e-4f, "switching readies the pistol: 35 ticks");
-    /* units.c:1941: a kind not carried is swappable; a carried kind only if it is in hand, its battery is used and the pickup is fresher */
+    /* units.c:1943: a kind not carried is swappable; a carried kind only if it is in hand, its battery is used and the pickup is fresher */
     CHECK(weapon_can_swap(&w, WPN_PLASMA_PISTOL, 0.0f) && !weapon_can_swap(&w, WPN_SNIPER, 0.0f), "swap for a kind not carried");
     CHECK(!weapon_can_swap(&w, WPN_RIFLE, 0.0f) && !weapon_can_swap(&w, WPN_PISTOL, 0.0f), "not for a carried kind");
     weapon_t b;   /* plasma pistol + pistol: the battery rule */
@@ -1062,7 +1062,7 @@ static void inventory(void) {
           !weapon_can_swap(&b, WPN_PLASMA_PISTOL, 0.5f), "a fresher battery of the kind in hand may swap in");
     weapon_switch(&b);   /* pistol in hand: the carried plasma pistol is not the current weapon */
     CHECK(!weapon_can_swap(&b, WPN_PLASMA_PISTOL, 0.2f), "only the weapon in hand takes a battery swap");
-    /* units.c:7743 drop the weapon in hand: the other one is ready; a spent battery is deleted (weapons.c:1452) */
+    /* units.c:7779 drop the weapon in hand: the other one is ready; a spent battery is deleted (weapons.c:1464) */
     unsigned kind; int loaded, reserve; float age;
     CHECK(weapon_drop_current(&w, &kind, &loaded, &reserve, &age) == 1 && kind == WPN_PISTOL && loaded == 12 && reserve == 48 &&
           w.kind == WPN_RIFLE && w.mag == 30 && w.reserve == 100 && weapon_count(&w) == 1 && !weapon_has(&w, WPN_PISTOL),
@@ -1083,7 +1083,7 @@ static void inventory(void) {
     CHECK(b.mag == 60 && b.reserve == 600 && b.slots[WPN_PISTOL].mag == 12 && b.slots[WPN_PISTOL].reserve == 120, "refill: every carried weapon full");
 }
 
-/* W2: a shotgun reloads one shell per cycle (weapons.c:1524 weapon_magazine_finish_reload) until the magazine is full or the trigger
+/* W2: a shotgun reloads one shell per cycle (weapons.c:1536 weapon_magazine_finish_reload) until the magazine is full or the trigger
  * is held; the first cycle plays the enter animation. Needs a map with the shotgun (c40). */
 static void shotgun(const char *path) {
     CHECK(weapon_defs_load_file(path) == 0, "load %s", path);
@@ -1116,7 +1116,7 @@ static void shotgun(const char *path) {
         if (w.mag == 1 && held_mag < 0) held_mag = w.reload_t > 0;
     }
     CHECK(held_mag == 0, "no second cycle starts while the trigger is held (reload_t after shell 1: %d)", held_mag);
-    /* weapons.c:2514 the shot's directions: fifteen pellets in the 10 degree cone; the zoomed sniper has no error at all */
+    /* weapons.c:2571 the shot's directions: fifteen pellets in the 10 degree cone; the zoomed sniper has no error at all */
     weapon_init(&w);
     weapon_take(&w, WPN_SHOTGUN, 12, 20, 0.0f);
     w.error = 1.0f;

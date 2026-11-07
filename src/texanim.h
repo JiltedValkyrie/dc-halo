@@ -12,10 +12,10 @@
  *   rasterizer_xbox_models.c:2129-2141 (soso): u_scale = base map scale x map u scale, offsets and rotation 0. rasterizer_xbox_transparent_geometry.c
  *     :2094-2104 / :2619-2629 (generic / chicago maps): u_scale = map u scale (x the model's base map scale), u_offset = map u offset, r_offset =
  *     map rotation. The port's uv already carries the model's base map scale, so the record's map_scale is the map's own scale.
- *   rasterizer_xbox_transparent_geometry.c:2733-2741: the chicago framebuffer fade source scales the whole output by the object's function value
+ *   rasterizer_xbox_transparent_geometry.c:2739-2747: the chicago framebuffer fade source scales the whole output by the object's function value
  *     (gain); rasterizer_xbox_environment.c:3184 a BSP transparent has no render animation (inputs 1, no fade).
- *   render/render_objects.c:664 + models/models.c:1236: the render animation values of an object are its outgoing function values (A..D out).
- *   rasterizer_xbox.c:2204 + render.c:611: time = game time in seconds; retail = ticks / 30 (the linux port's render_interpolation is not retail).
+ *   render/render_objects.c:690-692 + models/models.c:1252: the render animation values of an object are its outgoing function values (A..D out).
+ *   rasterizer_xbox.c:2204 + render.c:622: time = game time in seconds; retail = ticks / 30 (the linux port's render_interpolation is not retail).
  *   math/periodic_functions.c periodic_function_evaluate: src/objfunc.c objfunc_periodic (time x 25.6 per table entry, 28 cycles per 1024 entries,
  *     so a function's own period is 1 / 0.7 of the tag's number: OpenCE's, kept).
  * DREAMCAST ADAPTATION: one texture per shader (convert_bsp.base_map's map; when that map is static the first animated map of the SAME bitmap,

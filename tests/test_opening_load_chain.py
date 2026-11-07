@@ -3,7 +3,7 @@
 tests/campaign_playthrough_test.c with PLAYTHROUGH_TRACE=<ticks> prints every event the VM raises (type, arg, aux) in tick order. c40's opening is exactly: tick 4 CAMP_BSP 2 (cutscene_insertion's
 switch_bsp 2, run by the VM before the scene, convert_campaign scene_with_vm), tick 19 CAMP_MOVIE 0 (the baked insertion, after the 12 tick movie_settle), and no other BSP switch or scene before
 the player has moved. So the VM does NOT chain scenes or repeat switches; the load screens come from the level glue (level.c campaign loop): the start BSP (0, the scenario's start location), the
-VM's switch to BSP 2, the cinematics.bin load, and the scene's own BSP / actor load. OpenCE does the same switch (scenario.c:1053 scenario_switch_structure_bsp), hidden behind fade_out 0.
+VM's switch to BSP 2, the cinematics.bin load, and the scene's own BSP / actor load. OpenCE does the same switch (scenario.c:1056 scenario_switch_structure_bsp), hidden behind fade_out 0.
 A map whose package is not built is skipped; without a host compiler the test skips."""
 import os
 import shutil

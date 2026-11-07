@@ -1,6 +1,6 @@
 /* MULTIPLAYER bot separation (GitHub issue #18: match bots stand inside each other and inside the human). MP ELF only (level.c mp_level_separate). Pure, host tested by
  * tests/mp_separate_test.c.
- * - OpenCE collides a living biped with the other bipeds as a pill (bipeds.c:2600-2606, collision_move_pill :2633); the port's actor move sweeps the world only (the same gap
+ * - OpenCE collides a living biped with the other bipeds as a pill (bipeds.c:2578-2584, collision_move_pill :2633); the port's actor move sweeps the world only (the same gap
  *   firefight_separate fills for the wave). This is that function's pair rule for a match: every pair of live bodies closer in xy than their two radii, at about one height
  *   (|dz| <= MP_SEP_DZ_WU), is pushed apart, the push of a body summed over its pairs, at most MP_SEP_STEP a frame.
  * - Halo: DCE DEPARTURE: OpenCE blocks BOTH sides; here only a bot yields. The human body (fixed) is never moved by this, so a bot pair splits half and half, a bot against the

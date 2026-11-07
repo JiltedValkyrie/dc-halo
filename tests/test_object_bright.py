@@ -1,5 +1,5 @@
 """OpenCE `artificially bright` object flag (object flags bit 2): every weapon tag carries it, so a weapon's lighting is brightened (ambient +0.2, light 0 +0.3, light 1 +0.2,
-reflection tint +0.5; object_lights.c:2376-2381, :2594-2596, :1676-1698). The port had the function (objlight.c brighten) but never passed OBJLIGHT_BRIGHTEN. The flag is read
+reflection tint +0.5; object_lights.c:2414-2419, :2594-2596, :1676-1698). The port had the function (objlight.c brighten) but never passed OBJLIGHT_BRIGHTEN. The flag is read
 from weapons.bin (weapon items and the WPN_* model tags), no model blob flag, no rebake. The equipment pickups (health pack, over shield, active camouflage, frag and plasma grenades), c10's blood_pool
 and a10's chair pod carry the bit too and are brightened by model tag name (her word 2026-10-30)."""
 import unittest

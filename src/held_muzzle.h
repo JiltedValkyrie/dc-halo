@@ -1,6 +1,6 @@
 /* Where an armed actor's shot starts (Halo: DCE, held weapons piece b).
- * OpenCE items/weapons.c:2395 trigger_create_projectiles: a shot starts at the weapon's `primary trigger` marker (position, forward), the weapon object
- * being attached to the hand marker of its holder (units.c:7639 unit_ready_desired_weapon, objects.c:3969 object_attach_to_marker); actor_aim_projectile
+ * OpenCE items/weapons.c:2452 trigger_create_projectiles: a shot starts at the weapon's `primary trigger` marker (position, forward), the weapon object
+ * being attached to the hand marker of its holder (units.c:7675 unit_ready_desired_weapon, objects.c:4126 object_attach_to_marker); actor_aim_projectile
  * (:2480) then only aims the ray. The port draws the weapon at the hand (level.c capture_held: hand world matrix) and composes the weapon model's own
  * `primary trigger` marker (bind[node] * marker, model space) onto it: the muzzle. level.c hands the point to gameplay (gameplay_set_actor_muzzle) every
  * frame the armed body is drawn; gameplay.c actor fire uses it while it is fresh and near the body, else the ready-hands point (held_ready_point, below).
@@ -23,7 +23,7 @@ static inline void held_muzzle_world(const anim_mat_t *weapon_world, const anim_
 }
 
 /* Halo: DCE DEPARTURE / Dreamcast port fallback (her ruling 2026-10-27: "don't fall back to the hip ... just past the hands in aim/ready posture"). OpenCE always has the
- * `primary trigger` marker (weapons.c:2395); the port can lack it: a weapon model without the marker, a body drawn as a card (bind-pose hand, arms down), a body not
+ * `primary trigger` marker (weapons.c:2452); the port can lack it: a weapon model without the marker, a body drawn as a card (bind-pose hand, arms down), a body not
  * drawn this tick. Then the shot leaves a point just past the hands of the aim pose, never the hip or the bare body axis. */
 #define HELD_READY_HANDS 0.80f        /* share of the body height now (crouch included): the hands in the aim / ready pose */
 #define HELD_READY_REACH 0.30f        /* wu from the body axis along the aim: arms out plus a gun's length */

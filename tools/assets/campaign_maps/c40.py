@@ -7,7 +7,7 @@ NAME = "c40"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
-PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2570-2650 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
+PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2575-2655 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
 # 9c P5a: the palette is simulated as in OpenCE: the Ghost and the Wraith (alien scout, G solver, P4 drivers), the Banshee (alien fighter, P-C4 pilots on baked command list flights), the gun
 # turrets (fixed), the Warthog. c40 places no c_dropship (it is in the palette only).
 VEHICLES = True
@@ -25,9 +25,9 @@ MOVIES = ()
 # The opening cinematic: mission_c40 runs `(if (cinematic_skip_start) (cutscene_insertion))` then `(cinematic_skip_stop)`. cutscene_insertion is the frame (switch_bsp 2, the
 # players to flag 33, cinematic_start, the four scenes return / handoff / chill_woman / revelation, cinematic_stop, the players to flags 35 / 36, sleep 15, fade_in) around 88
 # camera shots, the Chief's, Cortana's and Keyes' custom animations and the monitor (an ai_attach_free actor) flying its command lists. It is baked as one scene
-# (build_cinematics.py: the monitor's flights from OpenCE's flying biped physics, units/bipeds.c:2390 / :3889; ai_command_list_status from the baked end of each list)
+# (build_cinematics.py: the monitor's flights from OpenCE's flying biped physics, units/bipeds.c:2368 / :3889; ai_command_list_status from the baked end of each list)
 # and the campaign VM runs the frame's switch_bsp, the players' teleports, the sleep and the fade_in around it (option vm, dc-halo-01's C3). OpenCE wraps it in a skip
-# window (cinematics.c:163): SKIPPABLE_BODIES compiles the window, the save and the revert test, START in the scene reverts to that save (level.c CAMP_MOVIE, main.c:2013)
+# window (cinematics.c:163): SKIPPABLE_BODIES compiles the window, the save and the revert test, START in the scene reverts to that save (level.c CAMP_MOVIE, main.c:2037)
 # and the body's statements after the scene are not run, as in OpenCE.
 # The ending (2026-10-30, the census of in-level cutscenes neither compiled nor baked): `end` runs `(if (cinematic_skip_start) (cutscene_extraction))`, then game_won;
 # cutscene_extraction wakes extraction_music, switches to BSP 5, then plays its shots and lines. The a50 / b40 pattern: a skippable baked scene, the music thread inline.

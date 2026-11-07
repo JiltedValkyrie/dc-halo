@@ -6,7 +6,7 @@ Kind: the first token found in the lower-cased unit (bipd) tag path.  The Flood,
 human ones ("characters\\floodcombat elite\\floodcombat elite" also contains "elite": before this rule it became a covenant elite, and
 "floodcombat_human" a friendly crewman).
 
-Faction (OpenCE ai/actors.c:3687 / 3820, units/units.c:2622): an actor's team is its encounter's team (encounters.c:2558), and an
+Faction (OpenCE ai/actors.c:3687 / 3820, units/units.c:2631): an actor's team is its encounter's team (encounters.c:2559), and an
 encounter that says "default by unit" takes the team of the unit tag (`default team`, units/unit_definitions.h:127).  The port has no
 separate player team: the player and the marines are GP_HUMAN.  That tag rule is used for the Flood, sentinel and monitor kinds; the older
 kinds (crew .. hunter) keep the kind rule they were compiled with, EXCEPT the unused6 team (characters\\marine_suicidal, c10): OpenCE leaves unused6

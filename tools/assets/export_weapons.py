@@ -52,23 +52,23 @@ difficulty + damage data, v3 the weapon expansion, W1; an older file is refused 
       timer_starts u8, projectile_flags u16, arming_time, timer_lo, timer_hi, gravity_scale f32, detonation_effect,
       attached_damage, explosion_damage u32, radius_lo, radius_hi, damage_min, damage_lo, damage_hi f32, explosion_sound u32,
       projectile_def u16, model u16 (the equipment's model tag, the thrown grenade's card; 0xFFFF none),
-      throw_sound (matg throwing effect, units.c:4575), pickup_sound (equipment pickup sound, equipment.c:64) u32
+      throw_sound (matg throwing effect, units.c:4613), pickup_sound (equipment pickup sound, equipment.c:64) u32
   variant 144B (wpn_variant_t), sorted by variant_tag: variant_tag, major_tag, unit_tag, weapon_tag u32, grenade_type,
       grenade_equipment u32 (NONE: no grenades), grenade_min, grenade_max u16, dont_drop_grenades, drop_loaded_lo,
       drop_loaded_hi f32, drop_ammo_lo, drop_ammo_hi u16, body_vitality, shield_vitality f32, dialogue_count u32,
       dialogue u32[6] (udlg of dialogue variant 0, else every entry; released maps use at most 6, unit_dialogue.c:1124),
       ai_trigger u16 (first trigger of the variant's weapon, 0xFFFF unarmed), held_model u16 (the weapon's third person model tag
       when it goes in a hand marker, 0xFFFF none: held_model_of; was pad, so 0 in an older file is none too), unit_grenade_velocity f32 (the unit tag's
-      `grenade velocity`, world units per second: units.c:11870 throws at aim * velocity / 30),
+      `grenade velocity`, world units per second: units.c:11917 throws at aim * velocity / 30),
       weapon_label char[24], hand_marker char[32] ("" with a weapon: an integrated weapon, hunter / sentinel: no held card)
-      (OpenCE actors.c:2388 actor_customize_unit; units.c:7639 unit_ready_desired_weapon -> the hand marker of the `stand`
-       seat's weapon class whose weapon type label matches the weapon label, the last match winning as in units.c:8151)
+      (OpenCE actors.c:2388 actor_customize_unit; units.c:7675 unit_ready_desired_weapon -> the hand marker of the `stand`
+       seat's weapon class whose weapon type label matches the weapon label, the last match winning as in units.c:8192)
   item 16B (wpn_item_t), one per weapon / equipment palette object, sorted by model_tag: model_tag, object_tag u32,
       kind u8 (0 health, 1 shield, 2 grenade, 3 weapon, 4 ammo, 5 other powerup), weapon_kind u8 (0xFF), grenade_type u8
-      (0xFF), powerup u8 (EquipmentPowerupType), amount u16 (weapon: rounds beyond the first magazine, weapons.c:845
-      weapon_new; ammo: magazine object rounds, weapons.c:1084; grenade: 1, players.c:4229; health: 100),
+      (0xFF), powerup u8 (EquipmentPowerupType), amount u16 (weapon: rounds beyond the first magazine, weapons.c:852
+      weapon_new; ammo: magazine object rounds, weapons.c:1096; grenade: 1, players.c:4330; health: 100),
       message u16 (the hud item message string: the object's hud_message_index; ammo: its weapon's + 1, the message_offset of
-      hud.c:757 hud_picked_up_ammunition)
+      hud.c:759 hud_picked_up_ammunition)
   projectile 200B (wpn_projectile_def_t), one per distinct projectile tag the player weapons, matg grenades and actor weapons
       use (items/projectiles.c projectile_new :521, projectile_calculate_deceleration :1165):
       tag, flags (projectile flags: 0 oriented, 1 ballistic aim, 2 max time if attached, 3 super combining, 4 combine with
@@ -100,9 +100,9 @@ Version 4 blocks (the data of the difficulty, AI fire and damage model; every nu
       grenade chance / check time / encounter timeout; defense u32 (v7: the low byte is the actr's defense row, 0xFF none; was reserved). Which actv: the weapon's `actor firing parameters` when set, else
       the variant (ai/actor_combat.c:441 actor_combat_get_firing_variant_definition) for the ranged combat fields; melee and grenade
       fields are the variant's (actions.c:2089,3378). Vitality: actors.c:2400 actor_customize_unit hands the variant's body AND shield
-      to damage.c:414 object_initialize_vitality when either is above zero, else the unit's collision model values stay.
+      to damage.c:420 object_initialize_vitality when either is above zero, else the unit's collision model values stay.
   damage 140B (wpn_damage_def_t), one per distinct jpt! the projectiles use: side effect u8, category u8, pad 2, damage flags u32 (bit 1
-      can cause headshots, damage.c:220), material_modifiers f32[33] in MATERIAL_NAMES order (game_globals.h; the tag holds 40 slots, the
+      can cause headshots, damage.c:226), material_modifiers f32[33] in MATERIAL_NAMES order (game_globals.h; the tag holds 40 slots, the
       shipped types are 0-32; a type past 32 has no modifier).
   projdmg 4B, one per projectile record, same index: the damage record index (0xFF none) of the projectile's impact damage, attached
       detonation damage, detonation effect's first damaging jpt! and super detonation's.
@@ -111,7 +111,7 @@ Version 4 blocks (the data of the difficulty, AI fire and damage model; every nu
       rate` = runtime_shield_recharge_velocity per tick, recharge time, stun time, minimum stun damage, shield failure threshold, failing
       shield leak, friendly damage resistance, standing and crouching collision height), resistance flags u32, then shield material
       type, indirect damage material, shield failure function, material count, head material (first material with the head bit,
-      0xFF none) u8, pad 3, band count u8[4]; 8 materials x 24B {type u8, flags u8 (bit 0 head, damage.c:181), pad 2, shield leak,
+      0xFF none) u8, pad 3, band count u8[4]; 8 materials x 24B {type u8, flags u8 (bit 0 head, damage.c:187), pad 2, shield leak,
       shield multiplier, body multiplier, z_lo, z_hi f32}; 4 views x 8 bands x 8B {z_lo f32, material u8, pad 3}. z are fractions of
       the unit's standing collision height (the model's top when a unit has none) in the BIND POSE (cp.node_world); z_lo / z_hi per
       material are the exact vertical extent of its collision surfaces (first bsp of each collision node). The bands are a height-only
@@ -126,10 +126,10 @@ Version 5 block (the player's melee, OpenCE units/units.c unit_cause_player_mele
       animation), then six f32: damage {lower bound, lo, hi} and response {lower bound, lo, hi} (`player melee damage` / `player melee
       response` jpt! damage bounds; response is damage the swinger takes on a hit, :9279), damage u8 and response u8 (damage record
       index of the two jpt!s, 0xFF none), fp_ticks u16 (frame count of fp slot 13, the melee animation; 0 absent), key_frame u16 (that
-      animation's `key frame index`: the tick of the swing the blow lands on, weapons.c:1387), sound_frame u16 (that animation's
+      animation's `key frame index`: the tick of the swing the blow lands on, weapons.c:1399), sound_frame u16 (that animation's
       `sound frame index`: the tick anim_sound plays on). The prevents-melee flag is
-      bit 9 of the weapon's `flags` (weapons.c:821).
-  material table: u32[33], snd! tag index of each material's `melee hit sound` (matg materials, units.c:8810), NONE for none.
+      bit 9 of the weapon's `flags` (weapons.c:828).
+  material table: u32[33], snd! tag index of each material's `melee hit sound` (matg materials, units.c:8851), NONE for none.
   The melee block has the eight player kinds only (WPN_TYPES rows), also in version 6.
 
 Version 6 (CE fidelity G / V1, the vehicle weapons; docs/WEAPON_AUDIT.md "Vehicle weapons"):
@@ -141,40 +141,40 @@ Version 6 (CE fidelity G / V1, the vehicle weapons; docs/WEAPON_AUDIT.md "Vehicl
       entry, palette order, one record per weap tag), packed like a player weapon; their triggers follow the AI variant triggers in the trigger
       block. wpn_def_t's last u32 (reserved before v6) is charge_sound: the start snd! of the weapon's lsnd attachment whose primary scale is
       an object function fed by `primary charged` / `secondary charged` (the plasma pistol's `plasma rifle\\charging`: objects.c attachments_new,
-      weapons.c:1049 weapon_export_function_values; no shipped trigger has a `charging effect`, weapons.c:2915 reads a null tag), NONE none.
-  damage 144B: the v5 140 bytes + vehicle passthrough penalty f32 (jpt! `damage vehicle passthrough penalty`, damage.c:1597).
+      weapons.c:1061 weapon_export_function_values; no shipped trigger has a `charging effect`, weapons.c:2972 reads a null tag), NONE none.
+  damage 144B: the v5 140 bytes + vehicle passthrough penalty f32 (jpt! `damage vehicle passthrough penalty`, damage.c:1613).
   vfire, at vfire_off: vehicle_weapon_count x 192B wpn_ai_fire_t (same layout as the aifire block): the weapon's `actor firing parameters`
       actv (ai/actor_combat.c:441 actor_combat_get_firing_variant_definition: a gunner fires with its vehicle weapon's firing variant);
       firing_tag NONE and zeros when the weapon has none (the gunner's own variant applies).
   mounts, at mount_off: mount_count x 228B (wpn_mount_t), one per vehicle palette type that has a weapon, sorted by vehi tag:
       vehi_tag u32, weapon u16 (weapon record index, 8..), marker_count u8[2] (primary / secondary trigger), flags u32 (bit 0 the weapon class
-      has an aiming screen: units.c:11497 aiming_with_euler_screen; bit 1 vehi `ai weapon cannot rotate` (actor_combat.c:424); bit 2 unit `has no
-      aiming`; bit 3 unit `fires from camera`), yaw_lo, yaw_hi, pitch_lo, pitch_hi f32 (radians, units.c:11539: -(right frames x right delta),
+      has an aiming screen: units.c:11544 aiming_with_euler_screen; bit 1 vehi `ai weapon cannot rotate` (actor_combat.c:424); bit 2 unit `has no
+      aiming`; bit 3 unit `fires from camera`), yaw_lo, yaw_hi, pitch_lo, pitch_hi f32 (radians, units.c:11586: -(right frames x right delta),
       left frames x left delta, -(down frames x down delta), up frames x up delta of the vehicle antr's `stand` seat weapon class whose weapon types
       hold the weapon label), aim_velocity f32 (unit `aiming velocity maximum` / 30, rad per tick), aim_accel f32 (`aiming acceleration maximum`
       / 900, rad per tick^2), then 2 triggers x 4 markers x {pos[3], forward[3]} f32: the vehicle model's `primary trigger` / `secondary
-      trigger` markers (permutation 0, duplicates dropped) at the bind pose in the model frame (weapons.c:2395 trigger_create_projectiles:
+      trigger` markers (permutation 0, duplicates dropped) at the bind pose in the model frame (weapons.c:2452 trigger_create_projectiles:
       an invisible vehicle weapon's effect object is the vehicle, weapon_get_effect_object_index :1885).
   sounds, at sound_off: trigger_count x u32 (the trigger's `charging effect` snd!, NONE) then projectile_count x u32 (the projectile's
-      `super detonation` effect snd!, projectiles.c:1410; NONE).
+      `super detonation` effect snd!, projectiles.c:1413; NONE).
 
 Version 8 (docs/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): header 132B = the v7 120 bytes + appear_off, tint_off u32, tint_count u16, pad u16;
   after the defense block:
-  appear 16B (wpn_appear_t), one per variant, same index: change colours 4 x rgb888 (objects.c:2977-3031: the unit's first permutation,
+  appear 16B (wpn_appear_t), one per variant, same index: change colours 4 x rgb888 (objects.c:3121-3175: the unit's first permutation,
       (lower + upper) / 2, else white; actors.c:2415-2437: the actv's change colours replace them, (lower + upper) / 2), tint_first u8 (0xFF none),
       tint_count u8, pad 2.
   tint 72B (wpn_tint_t), MAX_TINTS rows, shared by the variants of one unit model: model_tag u32, shader u8 (model shader index), source u8
       (change colour 0-3), input u8 (TINT_INPUTS), map u8 (transition function), bounds u8 (TINT_BOUNDS), pad 3, lower, upper, color1 f32[4]
       (a r g b), fn_lower, fn_upper, fn_scale f32. One row per additive sotr stage of the unit's model whose color0 source is a change colour and
       whose combiner is (1 - c0.a) x c0 + c0.a x c1 (TINT_PATTERN), with the unit function A out (functions[0]) feeding it when the stage flag
-      "A out controls color0 animation" is set (rasterizer_xbox_transparent_geometry.c:2328-2378, objects.c:5154-5289). A stage, function or
+      "A out controls color0 animation" is set (rasterizer_xbox_transparent_geometry.c:2328-2384, objects.c:5456-5507). A stage, function or
       change colour the runtime cannot evaluate (src/actor_tint.h) gives no row and is printed.
 
 Version 9 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1"): header 144B = the v8 132 bytes + pick_off, palette_off u32, palette_count u16,
   pad u16; after the tint block (every v8 block byte-identical):
   pick 8B (wpn_ccpick_t), one per variant, same index: per change colour 0-3 the first palette row u8 (0xFF none: white) and its row count u8.
   palette 8B (wpn_palette_t), MAX_PALETTE rows: weight u16 (x 65535), lower rgb888, upper rgb888. A change colour the actv sets is one row
-      (weight 1, the actv's bounds: actors.c:2415-2437, its random pick between them); else the unit's permutations (objects.c:2977-3031: the
+      (weight 1, the actv's bounds: actors.c:2415-2437, its random pick between them); else the unit's permutations (objects.c:3121-3175: the
       first whose weight is at least the object's hash, then a random point between its bounds). Rows are shared by equal sequences.
 
 Version 11 (the blood an impact puts on a character, OpenCE items/projectiles.c :1578-1613 material responses, effects/effects.c :1706-1735
@@ -287,18 +287,18 @@ SPATTER = "<H10B"               # wpn_spatter_row_t (12 B): tint565 u16; burst, 
 SPATTER_LINK = "<2B"            # one per projectile x body column: default_spatter, potential_spatter (NO_SPATTER 0xFF none)
 NO_SPATTER = 0xFF
 MAX_SPATTER = 128               # src/weapon.c MAX_SPATTER: the largest shipped map (c40) has 84 records after the quantise + dedupe (13 body columns)
-# the body materials that get a blood column (gameplay.c actor_material and the player's MAT_CYBORG_*; OpenCE projectiles.c:1578 material responses)
+# the body materials that get a blood column (gameplay.c actor_material and the player's MAT_CYBORG_*; OpenCE projectiles.c:1581 material responses)
 SPATTER_COLUMN_MATERIALS = (11, 12, 14, 15, 16, 19, 20, 21, 22, 24, 25, 26, 30)
 SPATTER_COLUMNS = len(SPATTER_COLUMN_MATERIALS)   # src/weapon.h WPN_SPATTER_COLUMNS
 NO_COLUMN = 0xFF
 SPATTER_COLUMN = [SPATTER_COLUMN_MATERIALS.index(m) if m in SPATTER_COLUMN_MATERIALS else NO_COLUMN for m in range(RESPONSES)]   # src/weapon.c wpn_spatter_column
 SPATTER_BURST_CAP, SPATTER_TRAIL_CAP = 2, 12   # the caps of the record fields (src/weapon.h WPN_SPATTER_BURST_MAX, WPN_SPATTER_TRAIL_MAX)
 RADIUS_STEP, SPEED_STEP, TIME_STEP, REACH_STEP = 100, 20, 50, 50   # u8 units: radii in 1/100 wu, trail speed in 1/20 wu/s, life in 1/50 s, decal reach in 1/50 wu (src/weapon.h)
-DECAL_MARKERS = ("incident", "negative incident", "gravity", "normal", "reflection")   # OpenCE projectiles.c:330-337 marker names
+DECAL_MARKERS = ("incident", "negative incident", "gravity", "normal", "reflection")   # OpenCE projectiles.c:333-340 marker names
 DECAL_MARKER_UNKNOWN = 3        # a deca whose marker is not one of those names (also the blank marker)
 DECAL_MARKER_NONE = 0xFF        # no deca part
 CHANGE_COLORS = 4               # objects.h NUMBER_OF_OBJECT_CHANGE_COLORS
-TINT_INPUTS = {"recent shield damage": 1, "shield vitality": 2, "recent body damage": 3, "body vitality": 4}   # src/weapon.h WPN_TINT_IN_* (objects.c:2340-2353)
+TINT_INPUTS = {"recent shield damage": 1, "shield vitality": 2, "recent body damage": 3, "body vitality": 4}   # src/weapon.h WPN_TINT_IN_* (objects.c:2484-2497)
 TINT_MAPS = ("linear", "early", "very early", "late", "very late", "cosine")   # periodic_functions.c:175-183 transition functions (src/actor_tint.h)
 TINT_BOUNDS = ("clip", "clip and normalize", "scale to fit")                  # WPN_TINT_BOUNDS_*
 TINT_PATTERN = ("constant alpha 0", "1 clamp x", "constant color 0", "clamp x", "constant alpha 0", "clamp x", "constant color 1", "clamp x")
@@ -320,7 +320,7 @@ MOUNT_MARKERS = 4               # src/weapon.h WPN_MOUNT_MARKERS: trigger marker
 MOUNT = "<IH2BI4f2f" + "6f" * (2 * MOUNT_MARKERS)
 MAX_VEHICLE_WEAPONS = 8         # src/weapon.h WPN_MAX_VEHICLE_WEAPONS
 MAX_MOUNTS = 12                 # src/weapon.h WPN_MAX_MOUNTS (== level.c VEHICLE_TYPES_MAX)
-AIM_STILL = 25                  # units/units.h _unit_weapon_class_animation_aiming_still (units.c:10051 the aiming screen of the idle states)
+AIM_STILL = 25                  # units/units.h _unit_weapon_class_animation_aiming_still (units.c:10098 the aiming screen of the idle states)
 VEHICLE_AI_WEAPON_CANNOT_ROTATE = 1 << 8   # vehi `vehicle flags` (ai/actor_combat.c:178)
 UNIT_FIRES_FROM_CAMERA = 1 << 3            # unit flags (units/unit_definitions.h)
 UNIT_HAS_NO_AIMING = 1 << 10
@@ -334,10 +334,10 @@ ITEM_HEALTH, ITEM_SHIELD, ITEM_GRENADE, ITEM_WEAPON, ITEM_AMMO, ITEM_POWERUP = r
 
 # matg `difficulty` rows the runtime needs, in src/weapon.h WPN_DIFF_* order; each is a tag row `<level> <name>` for the levels
 # easy / normal / hard / imposs (game/game_globals.c game_difficulty_get_value_by_difficulty reads values[type][level]).
-# Consumers (OpenCE): enemy damage damage.c:1513; vitality / shield damage.c:457,470 via game_difficulty_get_team_value; recharge
-# damage.c:2087; rate of fire actor_combat.c:2390; projectile error :1270; burst error :1400,1406; new target delay :1231; burst
-# separation :603; guidance vs player projectiles.c:769; grenade chance actions.c:3379; grenade timer :2090; melee delay actions.c:2299,2301;
-# major upgrade ai.c:608,613,618. NOT exported, dead or unused in OpenCE: friend damage (never read: damage.c:1513 tests the attacker's
+# Consumers (OpenCE): enemy damage damage.c:1529; vitality / shield damage.c:463,470 via game_difficulty_get_team_value; recharge
+# damage.c:2103; rate of fire actor_combat.c:2390; projectile error :1270; burst error :1400,1406; new target delay :1231; burst
+# separation :603; guidance vs player projectiles.c:772; grenade chance actions.c:3379; grenade timer :2090; melee delay actions.c:2299,2301;
+# major upgrade ai.c:608,613,618. NOT exported, dead or unused in OpenCE: friend damage (never read: damage.c:1529 tests the attacker's
 # team only), target tracking / target leading (only gate a fraction that is then used unmodified, actor_combat.c:2169-2212), overcharge
 # chance and special fire delay (computed, never read: actor_combat.c:1771,1780), infection forms (flood only).
 DIFF_ROWS = ("enemy damage", "enemy vitality", "enemy shield", "enemy recharge", "friend vitality", "friend shield", "friend recharge",
@@ -565,7 +565,7 @@ def fp_slots(weap):
 
 def melee_animation(weap):
     """(frame count, key frame index, sound tag, sound frame) of the first person melee animation (slot 13), zeros / NONE when the weapon has none.
-    OpenCE weapons.c:1351 weapon_get_first_person_animation_time: the frame count and the animation's private_key_frame_index."""
+    OpenCE weapons.c:1363 weapon_get_first_person_animation_time: the frame count and the animation's private_key_frame_index."""
     anims = weap["first person animations"]
     if not anims:
         return 0, 0, NONE, 0
@@ -588,7 +588,7 @@ def melee_animation(weap):
 
 
 def melee_record(weap, reg):
-    """One wpn_melee_t: the `player melee damage` / `player melee response` jpt!s (units.c:9153-9156) and the melee animation."""
+    """One wpn_melee_t: the `player melee damage` / `player melee response` jpt!s (units.c:9197-9200) and the melee animation."""
     dmg, resp = weap["player melee damage"], weap["player melee response"]
     ticks, key, anim_sound, sound_frame = melee_animation(weap)
     sound = NONE
@@ -603,7 +603,7 @@ def missing_melee():
 
 
 def melee_materials(m):
-    """matg materials[type].melee hit sound -> u32[33] (units.c:8810 unit_melee_sound); NONE for a material without one."""
+    """matg materials[type].melee hit sound -> u32[33] (units.c:8851 unit_melee_sound); NONE for a material without one."""
     mats = m.find("matg")[0].node["materials"]
     return struct.pack(MELEE_MATERIALS, *[idx(mats[t]["melee hit sound"]) if t < len(mats) else NONE for t in range(RESPONSES)])
 
@@ -647,7 +647,7 @@ class Damages:
 
     OpenCE objects/damage.c object_damage_shield :918 scales the shield part by material_modifiers[the unit's shield material type]
     and object_damage_body :1222 the body part by material_modifiers[the struck collision material's type]; a type past the table
-    has no modifier. The flags carry bit 1 `can cause headshots` (damage.c:220 _damage_can_cause_headshots_bit)."""
+    has no modifier. The flags carry bit 1 `can cause headshots` (damage.c:226 _damage_can_cause_headshots_bit)."""
 
     def __init__(self):
         self.records, self.infos, self.by_tag = [], [], {}
@@ -662,7 +662,7 @@ class Damages:
         mods = [float(d[name]) for name in MATERIAL_NAMES]
         side, category, flags = enum(d, "damage side effect"), enum(d, "damage category"), int(d["damage flags"])
         self.by_tag[dep.tag.index] = len(self.records)
-        passthrough = float(d["damage vehicle passthrough penalty"])   # v6: damage.c:1597 (1 - penalty) x the vehicle's rider damage fraction
+        passthrough = float(d["damage vehicle passthrough penalty"])   # v6: damage.c:1613 (1 - penalty) x the vehicle's rider damage fraction
         extra = [float(d[n]) for n in ("damage active camouflage damage", "damage stun", "damage maximum stun", "damage stun time")] + [float(d["damage instantaneous acceleration"][0])]   # v12; the tag reads the acceleration as (acceleration, zero scale factor, unused): damage_effect_definitions.h:57
         self.records.append(struct.pack(DAMAGE, side, category, flags, *mods, passthrough, *extra))
         self.infos.append(dict(tag=dep.tag.index, path=dep.tag.path, side_effect=side, category=category, flags=flags,
@@ -680,7 +680,7 @@ class Projectiles:
         self.links, self.spatter, self.spatter_by = [], [], {}   # v11: per projectile x body column (default, potential) spatter index; the spatter records
         self.damage = Damages()
         self.damage_rows = []   # projdmg block: per projectile record, the damage indices of its impact / attached / area / super jpt!
-        self.super_sounds = []  # v6 sounds block: per projectile record, the snd! of its `super detonation` effect (projectiles.c:1410)
+        self.super_sounds = []  # v6 sounds block: per projectile record, the snd! of its `super detonation` effect (projectiles.c:1413)
         self.trigger_sounds = []   # v6 sounds block: per trigger record (in trigger block order), its `charging effect` snd!
 
     def spatter_index(self, dep):
@@ -741,7 +741,7 @@ class Projectiles:
                 light = kind.tag.node["color lower bound"][1:4]   # a, r, g, b
         gravity = float(p["air gravity scale"]) * GLOBAL_GRAVITY
         model = idx(p["model"])
-        # thrown grenades have no initial velocity: the thrower gives it (units.c:11870)
+        # thrown grenades have no initial velocity: the thrower gives it (units.c:11917)
         render = 3 if v0 < 0.01 and model != NONE else 1 if light is not None else 2 if model != NONE else 0
         # 53 VF2 (render class 4, a tracer): an EXPLOSIVE projectile with no model and no light whose tag draws itself through its attachments only (the Scorpion's tank
         # shell: a `cont` contrail; the Wraith's mortar: an effect, a looping sound and a light volume widget). Halo draws the contrail / effect / widget; the port
@@ -752,7 +752,7 @@ class Projectiles:
         responses = [self.response(r) for r in p["projectile material response"]]
         if len(responses) > RESPONSES:
             raise ValueError(f"{dep.tag.path}: {len(responses)} material responses")
-        # a material past the block's count uses default_projectile_material_response (projectiles.c:1579-1589,
+        # a material past the block's count uses default_projectile_material_response (projectiles.c:1582-1592,
         # projectile_definitions.c:26): all zero, disappear
         responses += [self.zero_response()] * (RESPONSES - len(responses))
         if max(responses) > 255:
@@ -850,9 +850,9 @@ def weapon_records(m, ammo_rounds, reg):
 
 
 def charge_sound(w):
-    """The plasma pistol's charge sound (v6 wpn_def_t.charge_sound). No shipped trigger has a `charging effect` (weapons.c:2915 would start it); the
+    """The plasma pistol's charge sound (v6 wpn_def_t.charge_sound). No shipped trigger has a `charging effect` (weapons.c:2972 would start it); the
     sound is an lsnd ATTACHMENT (objects.c attachments_new) whose `primary scale` is an object function (`a out`..`d out`) scaled by an input the
-    weapon exports as `primary charged` / `secondary charged` (weapons.c:1049 weapon_export_function_values). -> its first track's start snd!
+    weapon exports as `primary charged` / `secondary charged` (weapons.c:1061 weapon_export_function_values). -> its first track's start snd!
     (the loop when there is no start), NONE when the weapon has none. The plasma pistol: `sound\\sfx\\weapons\\plasma rifle\\charging`, function d
     (index 3) scaled by `b in` = weapon b in `primary charged`, start `plasma rifle\\startcharge`."""
     functions = list(w["functions"]) if "functions" in w.keys() else []
@@ -898,7 +898,7 @@ def pack_weapon(tag, path, kind, triggers, reg, ammo_rounds=None):
     zoom = pair(w["zoom magnification range"])
     label = (w["label"] or "").encode("latin-1")[:4]
     ri = lambda f: int(mag[f]) if mag is not None else 0
-    chamber = int(round(float(mag["chamber time"]) * TICKS)) if mag is not None else 0   # weapons.c:1591 weapon_magazine_start_chamber timer
+    chamber = int(round(float(mag["chamber time"]) * TICKS)) if mag is not None else 0   # weapons.c:1603 weapon_magazine_start_chamber timer
     if chamber > 255:
         raise ValueError(f"{path}: chamber time {chamber} ticks does not fit u8")
     charge = charge_sound(w)
@@ -977,7 +977,7 @@ def aim_class(vehi, label):
 
 def mount_record(vehi_tag, weapon_index, weap_tag):
     """One wpn_mount_t: where a vehicle's weapon fires from and how its aim moves (OpenCE units.c :5833-5880 unit_update aiming,
-    :7543 unit_clip_to_aiming_bounds, :11497-11550 the aiming screen bounds; weapons.c:2373 trigger_create_projectiles markers)."""
+    :7543 unit_clip_to_aiming_bounds, :11497-11550 the aiming screen bounds; weapons.c:2430 trigger_create_projectiles markers)."""
     v = vehi_tag.node
     label = weap_tag.node["label"] or ""
     cls = aim_class(v, label)
@@ -1083,10 +1083,10 @@ def grenade_records(m, reg):
 
 
 def hand_marker(unit, label):
-    """units.c:8151 unit_set_or_test_seat_and_weapon_label for the unseated `stand` seat: the weapon class whose weapon types
+    """units.c:8192 unit_set_or_test_seat_and_weapon_label for the unseated `stand` seat: the weapon class whose weapon types
     hold the label (case-insensitive; no label = 'unarmed'); the last matching class wins (the break leaves only the type loop).
     -> the class's hand marker ("" for an integrated weapon: a class without one), or None when no class takes the label:
-    then unit_can_use_weapon fails and units.c:8443 unit_add_weapon_to_inventory refuses the weapon (the actor is unarmed)."""
+    then unit_can_use_weapon fails and units.c:8484 unit_add_weapon_to_inventory refuses the weapon (the actor is unarmed)."""
     graph = unit["animation graph"]
     if not graph:
         return None
@@ -1311,7 +1311,7 @@ class Bodies:
         materials, minfo, head = [], [], 0xFF
         for i, mat in enumerate(coll["materials"]):
             flags = int(mat["flags"]) & 0xFF
-            if flags & 1 and head == 0xFF:   # damage.c:181 _damage_material_head_bit
+            if flags & 1 and head == 0xFF:   # damage.c:187 _damage_material_head_bit
                 head = i
             lo, hi = extents.get(i, (1.0, 0.0))   # lo > hi: no surface uses it
             row = (enum(mat, "material type"), flags, float(mat["shield leak percentage"]),
@@ -1371,7 +1371,7 @@ def ai_fire_record(variant, firing, unit_path, body):
     damage modifier, first burst delay and tracking / leading all come from it (actor_start_burst :1196, actor_combat_get_firing_parameters
     :466). Melee and grenade settings stay the variant's own (actions.c:2089,3378 read the actor's variant_definition). Vitality is the
     variant's: actors.c:2400 actor_customize_unit replaces BOTH the unit collision model's maximum body and shield with the variant's
-    pair when either is above zero (damage.c:414 object_initialize_vitality), else the collision model's stay."""
+    pair when either is above zero (damage.c:420 object_initialize_vitality), else the collision model's stay."""
     a, f = variant.node, firing.node
     bv, sv = float(a["body vitality"]), float(a["shield vitality"])
     if not (bv > 0.0 or sv > 0.0) and body is not None:
@@ -1460,7 +1460,7 @@ def rgb888(color):
 
 
 def change_colors(actv, unit):
-    """[rgb888] x 4: objects.c:2977-3031 (the unit's permutation: its first, at (lower + upper) / 2; white without one), then actors.c:2415-2437
+    """[rgb888] x 4: objects.c:3121-3175 (the unit's permutation: its first, at (lower + upper) / 2; white without one), then actors.c:2415-2437
     (the actv's change colours replace them: (lower + upper) / 2 of OpenCE's random HSV pick). Dreamcast: no per-object random pick."""
     out = [[255, 255, 255] for _ in range(CHANGE_COLORS)]
     if unit is not None:
@@ -1480,7 +1480,7 @@ class Palette:
         self.records, self.by_rows = [], {}
 
     def rows(self, actv, unit, index):
-        """(first, count) for change colour `index` of this variant, (0xFF, 0) none (white, objects.c:1239)."""
+        """(first, count) for change colour `index` of this variant, (0xFF, 0) none (white, objects.c:1277)."""
         actv_ccs = list(actv["change colors"])[:CHANGE_COLORS]
         if index < len(actv_ccs):   # actors.c:2415-2437: the actv's colour replaces the unit's
             cc = actv_ccs[index]
@@ -1558,7 +1558,7 @@ class Tints:
         source = "abcd".index(st["color0 source"])
         ccs = list(unit["change colors"])
         if source < len(ccs) and (ccs[source]["scale by"] != "none" or ccs[source]["darken by"] != "none"):
-            print(f"{where}: change colour {source} is scaled at run time (objects.c:5291-5340): no tint")
+            print(f"{where}: change colour {source} is scaled at run time (objects.c:5509-5558): no tint")
             return None
         lower, upper, color1 = list(st["color0 animation lower bound"]), list(st["color0 animation upper bound"]), list(st["color1"])
         if any(not 0.0 <= v <= 1.0 for v in lower + upper + color1):
@@ -1629,7 +1629,7 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
         label = (weap.tag.node["label"] or "") if weap else ""
         hand = hand_marker(unit, label) if (unit is not None and weap) else ""
         if weap and hand is None:   # no stand class takes it: the unit cannot use the weapon, the actor is unarmed
-            print(f"  {m.tags[tag_index].path}: no stand weapon class for {label!r}: unarmed (units.c:8443)")
+            print(f"  {m.tags[tag_index].path}: no stand weapon class for {label!r}: unarmed (units.c:8484)")
             weap, label, hand = None, "", ""
         if hand and unit is not None and hand not in model_marker_names(unit):
             raise ValueError(f"{m.tags[tag_index].path}: hand marker {hand!r} not in the unit model")
@@ -1684,7 +1684,7 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
 
 def mp_item_objects(m):
     """MULTIPLAYER netgame items (F15; src/mp_items.h, level.c mp_item_rows): the objects a multiplayer scenario's netgame equipment rows name through their
-    item collections (OpenCE game/game_engine.c:8832 game_engine_update_item_spawn, :8802 random_item), as (weapon deps, equipment deps) not in the palettes,
+    item collections (OpenCE game/game_engine.c:9045 game_engine_update_item_spawn, :8802 random_item), as (weapon deps, equipment deps) not in the palettes,
     first-seen order. A CE multiplayer map has empty weapon / equipment palettes (Blood Gulch, Hang 'Em High, ISO 2026-11-03): without these rows the runtime
     finds no item for a spot. A solo scenario returns nothing, so its weapons.bin stays byte for byte."""
     scn = m.by_id[m.scenario_id].node
@@ -1794,7 +1794,7 @@ SCENARIO_MULTIPLAYER = 1   # scenario `type`: singleplayer 0, multiplayer 1, use
 
 def mp_player_body(m, bodies):
     """MULTIPLAYER (F15 S5 body alias; docs/archive/multiplayer/MP_PORT_PLAN.md S4 deferred row): in a game engine the player unit is matg `multiplayer
-    information` unit (OpenCE game/players.c:1357 player_spawn; characters\\cyborg_mp\\cyborg_mp on Blood Gulch and Hang 'Em High, ISO 2026-11-03), so a
+    information` unit (OpenCE game/players.c:1363 player_spawn; characters\\cyborg_mp\\cyborg_mp on Blood Gulch and Hang 'Em High, ISO 2026-11-03), so a
     multiplayer scenario's weapons.bin carries its body too (the human and the bots are hit on it). A solo scenario adds nothing: the campaign's weapons.bin
     stays byte for byte. Returns the body index, NO_DEF for none."""
     scn = m.by_id[m.scenario_id].node

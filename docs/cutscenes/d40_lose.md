@@ -15,38 +15,38 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | thread | statement | OpenCE | port rows | status | note |
 | ---: | ---: | --- | --- | --- | --- | --- | --- |
-| 0 | 0:00.0 | cutscene_lose | `(sound_looping_stop d40_07)` | hs/hs.c:10595 scripted_looping_sound_stop_evaluate | MUSIC_STOP | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_lose | `(sound_looping_stop d40_08)` | hs/hs.c:10595 scripted_looping_sound_stop_evaluate | MUSIC_STOP | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_lose | `(sound_looping_start d40_lose_music <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_lose | `(sound_looping_start d40_lose_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10579 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_lose | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_lose | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
-| 15 | 0:00.5 | cutscene_lose | `(camera_control true)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 15 | 0:00.5 | cutscene_lose | `(cinematic_start)` | hs/hs.c:10144 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
-| 15 | 0:00.5 | cutscene_lose | `(unit_suspended (player0) true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 15 | 0:00.5 | cutscene_lose | `(unit_suspended (player1) true)` | hs/hs.c:7446 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
-| 15 | 0:00.5 | cutscene_lose | `(switch_bsp 8)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_lose | `(camera_set game_lose_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_lose | `(camera_set game_lose_1c 300)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_lose | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_lose | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 45 | 0:01.5 | cutscene_lose | `(object_destroy poa_explosion)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 45 | 0:01.5 | cutscene_lose | `(object_create poa_explosion)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 45 | 0:01.5 | cutscene_lose | `(object_pvs_activate poa_explosion)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
-| 45 | 0:01.5 | cutscene_lose | `(sleep 120)` | hs/hs.c:5767 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
-| 165 | 0:05.5 | cutscene_lose | `(player_effect_set_max_rotation 0.0 0.5 0.5)` | hs/hs.c:10977 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
-| 165 | 0:05.5 | cutscene_lose | `(player_effect_start 1.0 2.0)` | hs/hs.c:11009 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
-| 165 | 0:05.5 | cutscene_lose | `(sleep 120)` | hs/hs.c:5767 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
-| 285 | 0:09.5 | cutscene_lose | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
-| 285 | 0:09.5 | cutscene_lose | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11434 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
-| 285 | 0:09.5 | cutscene_lose | `(cinematic_screen_effect_set_filter 0.0 1.0 0.0 1.0 true 1.0)` | hs/hs.c:11418 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
-| 285 | 0:09.5 | cutscene_lose | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 315 | 0:10.5 | cutscene_lose | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 315 | 0:10.5 | cutscene_lose | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 345 | 0:11.5 | cutscene_lose | `(cinematic_screen_effect_stop)` | hs/hs.c:11465 rasterizer_screen_effect_stop_evaluate | 43 | CONFIRMED |  |
-| 345 | 0:11.5 | cutscene_lose | `(player_effect_stop 4.0)` | hs/hs.c:11025 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
-| 345 | 0:11.5 | cutscene_lose | `(object_destroy poa_explosion)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 345 | 0:11.5 | cutscene_lose | `(game_lost)` | hs/hs.c:10277 main_lost_map_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 0 | 0:00.0 | cutscene_lose | `(sound_looping_stop d40_07)` | hs/hs.c:10601 scripted_looping_sound_stop_evaluate | MUSIC_STOP | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_lose | `(sound_looping_stop d40_08)` | hs/hs.c:10601 scripted_looping_sound_stop_evaluate | MUSIC_STOP | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_lose | `(sound_looping_start d40_lose_music <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_lose | `(sound_looping_start d40_lose_foley <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10585 scripted_looping_sound_start_evaluate | MUSIC | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_lose | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 0 | 0:00.0 | cutscene_lose | `(sleep 15)` | hs/hs.c:5773 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
+| 15 | 0:00.5 | cutscene_lose | `(camera_control true)` | hs/hs.c:9276 director_script_camera_evaluate -> director_script_camera camera/director.c:685 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
+| 15 | 0:00.5 | cutscene_lose | `(cinematic_start)` | hs/hs.c:10150 cinematic_start_evaluate | - | CONFIRMED | the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene) |
+| 15 | 0:00.5 | cutscene_lose | `(unit_suspended (player0) true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 15 | 0:00.5 | cutscene_lose | `(unit_suspended (player1) true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
+| 15 | 0:00.5 | cutscene_lose | `(switch_bsp 8)` | hs/hs.c:9785 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 15 | 0:00.5 | cutscene_lose | `(camera_set game_lose_1a 0)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_lose | `(camera_set game_lose_1c 300)` | hs/hs.c:9291 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_lose | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_lose | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 45 | 0:01.5 | cutscene_lose | `(object_destroy poa_explosion)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 45 | 0:01.5 | cutscene_lose | `(object_create poa_explosion)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 45 | 0:01.5 | cutscene_lose | `(object_pvs_activate poa_explosion)` | hs/hs.c:6772 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
+| 45 | 0:01.5 | cutscene_lose | `(sleep 120)` | hs/hs.c:5773 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
+| 165 | 0:05.5 | cutscene_lose | `(player_effect_set_max_rotation 0.0 0.5 0.5)` | hs/hs.c:10983 scripted_player_effect_set_rotation_evaluate | SHAKE | CONFIRMED |  |
+| 165 | 0:05.5 | cutscene_lose | `(player_effect_start 1.0 2.0)` | hs/hs.c:11015 scripted_player_effect_start_evaluate | RUMBLE | CONFIRMED |  |
+| 165 | 0:05.5 | cutscene_lose | `(sleep 120)` | hs/hs.c:5773 | - | CONFIRMED | waits 120 ticks (hs_runtime.c sleep: the scene clock) |
+| 285 | 0:09.5 | cutscene_lose | `(cinematic_screen_effect_start true)` | hs/hs.c:11393 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
+| 285 | 0:09.5 | cutscene_lose | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11440 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
+| 285 | 0:09.5 | cutscene_lose | `(cinematic_screen_effect_set_filter 0.0 1.0 0.0 1.0 true 1.0)` | hs/hs.c:11424 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
+| 285 | 0:09.5 | cutscene_lose | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 315 | 0:10.5 | cutscene_lose | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 315 | 0:10.5 | cutscene_lose | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 345 | 0:11.5 | cutscene_lose | `(cinematic_screen_effect_stop)` | hs/hs.c:11471 rasterizer_screen_effect_stop_evaluate | 43 | CONFIRMED |  |
+| 345 | 0:11.5 | cutscene_lose | `(player_effect_stop 4.0)` | hs/hs.c:11031 scripted_player_effect_stop_evaluate -> scripted_player_effect_stop effects/player_effects.c:711 | RUMBLE | CONFIRMED |  |
+| 345 | 0:11.5 | cutscene_lose | `(object_destroy poa_explosion)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
+| 345 | 0:11.5 | cutscene_lose | `(game_lost)` | hs/hs.c:10283 main_lost_map_evaluate | - | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 
 ## Sounds
 
@@ -57,7 +57,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 ## Actors and their level of detail
 
-OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
+OpenCE `render/render_objects.c:456 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
 
 | object | model | kind | movie star | speaks |
 | --- | --- | --- | --- | --- |

@@ -5,7 +5,7 @@
 
 #define CINEMATIC_MAX_ACTORS 128
 /* The weapon a biped holds is an actor of object index CINEMATIC_HELD_BASE + the holder's (build_cinematics.py attach_held_weapons):
- * made and attached to the hand marker right after him, destroyed with him (units.c:2457 unit_add_initial_weapons, :7639 unit_ready_desired_weapon). */
+ * made and attached to the hand marker right after him, destroyed with him (units.c:2466 unit_add_initial_weapons, :7639 unit_ready_desired_weapon). */
 #define CINEMATIC_HELD_BASE 0x8000u
 #define CINEMATIC_NO_EMITTER 32u /* CREATE value[7] bit: the actor's OWN object tag has no pctl / effe attachment (tools/assets/build_cinematics.py NO_EMITTER) */
 typedef struct {
@@ -26,7 +26,7 @@ typedef struct {
     uint8_t shadow_hero;    /* dce-map-editor 'Hero shadow' (OP_HERO): 0 the rules, 1 force the hero volume, 2 force none; level.c placement_t.shadow_hero */
     uint8_t hidden;         /* dce-map-editor 'Hide in cutscene' (OP_HIDE): lives, moves and carries children but is never drawn */
     uint8_t detach_pending; /* OP_DETACH seen, parent_object kept for one more level.c cinematic_mount: its cinematic_actor_pose writes the marker's world pose and detaches
-                             * (OpenCE objects.c:2036-2070 object_detach; x70's attach + detach of one tick). Sits in the padding before offset: the struct keeps its size */
+                             * (OpenCE objects.c:2180-2214 object_detach; x70's attach + detach of one tick). Sits in the padding before offset: the struct keeps its size */
     float offset[4];        /* dce-map-editor 'Offset' (OP_OFFSET): x y z wu and yaw radians added to the drawn pose (level.c cinematic_models); position is left alone, PATH copies it */
     /* A biped under a recorded unit control (docs/archive/campaign/CAMPAIGN_PRESENTATION.md, tools/assets/recorded_paths.py): position and yaw follow the
      * baked root motion; locomotion_clip names the clip of its own graph to show at locomotion_frame (NULL: the model's idle). */
@@ -41,15 +41,15 @@ typedef struct {
     int16_t vpath;
     float vpath_start;
     /* The scene tick of the custom animation's last frame (ANIMATION value[0] = its frame count: start + frames - 1). A user animation does not loop
-     * (units.c:8038 unit_animation_state_loops); on the update its frame reaches frame_count - 1 (model_animations.c:539 result 2) units.c:10445
+     * (units.c:8079 unit_animation_state_loops); on the update its frame reaches frame_count - 1 (model_animations.c:539 result 2) units.c:10492
      * applies the desired state (:10491 unit_animation_set_state), so a unit under a recording walks on in its move clip. Only an actor with a path
      * (path >= 0) leaves its clip there (cinematic.c end_custom_animations); the others hold the last frame (docs/archive/campaign/CAMPAIGN_PRESENTATION.md). */
     float animation_end;
-    /* ANIMATION value[2] = 1: the clip loops (a unit's idle in its magic seat, units.c:10269 with :8038 unit_animation_state_loops: the idle state loops). animation_end is then
+    /* ANIMATION value[2] = 1: the clip loops (a unit's idle in its magic seat, units.c:10316 with :8038 unit_animation_state_loops: the idle state loops). animation_end is then
      * never reached and level.c wraps the frame; 0: a user animation, played once and held. */
     uint8_t animation_loops;
-    /* ANIMATION value[3] = 1 (custom_animation's interpolate flag, units.c:4146 -> objects.c:1452 object_start_interpolation(unit, 6)): the pose of the clip it replaced, frozen at
-     * blend_tick, is blended into the new clip over 6 ticks (weight (k + 1) / 6, objects.c:3843). blend_prev is that clip (-1 none, -2 the default stance idle),
+    /* ANIMATION value[3] = 1 (custom_animation's interpolate flag, units.c:4184 -> objects.c:1490 object_start_interpolation(unit, 6)): the pose of the clip it replaced, frozen at
+     * blend_tick, is blended into the new clip over 6 ticks (weight (k + 1) / 6, objects.c:3990). blend_prev is that clip (-1 none, -2 the default stance idle),
      * blend_prev_t its frame number (whole: both tick clocks are, raw: level.c clamps / wraps it with blend_prev_loops; for -2 the tick the idle was replaced on), blend_tick the event's scene tick. A retrigger inside a running
      * blend keeps the older pose (labelled approximation, as the gameplay actors' blend). blend_on 0: no blend. */
     int16_t blend_prev;
@@ -97,7 +97,7 @@ typedef struct {
     uint32_t screen_video, screen_video_tick;
     float screen_noise;
     /* hs camera_set_relative (OP_FOCUS): UINT32_MAX = an absolute camera, eye as above. Else the camera point (focus_point, the shot's offset) is relative to
-     * that object's bounding sphere centre, its node 0 matrix applied to focus_offset (the tag's bounding offset; OpenCE objects.c:2941), every tick
+     * that object's bounding sphere centre, its node 0 matrix applied to focus_offset (the tag's bounding offset; OpenCE objects.c:3085), every tick
      * (camera_scripting.c scripted_camera_update): level.c resolves it on the posed actor, eye = focus_from + (centre + focus_point - focus_from) * focus_t,
      * and reports the eye back with cinematic_note_eye (the next shot's transition starts there). The object gone: the eye holds (OpenCE breaks out). */
     uint32_t focus_object;
@@ -112,10 +112,10 @@ typedef struct {
     uint32_t camera_cut_serial;
     float camera_cut[7];
     /* hs camera_set_first_person (OP_FIRST_PERSON; OpenCE camera_scripting.c:488 -> first_person_camera.c:159 first_person_camera_for_unit_and_vector): UINT32_MAX = none,
-     * else the camera is that unit's (units.c:7377 unit_get_camera_position): standing, its origin raised by fp_height (bipeds.c:995 biped_get_sight_position); seated
+     * else the camera is that unit's (units.c:7413 unit_get_camera_position): standing, its origin raised by fp_height (bipeds.c:992 biped_get_sight_position); seated
      * (fp_seated), the parent's seat camera marker (fp_marker in node fp_node of the parent; node -1: the parent's origin). It looks along fp_forward (the unit's
      * aiming vector, the baked look track) when fp_look, else along the unit's facing; up from forward in the seat's vehicle frame (first_person_camera.c:215),
-     * 70 degrees. The unit and its children are not drawn (render_objects.c:488). A later CAMERA ends it. */
+     * 70 degrees. The unit and its children are not drawn (render_objects.c:497). A later CAMERA ends it. */
     uint32_t fp_object;
     float fp_height, fp_marker[3], fp_forward[3];
     int32_t fp_node;
@@ -161,7 +161,7 @@ void cinematic_unload(void);
 #define CINEMATIC_MAX_SCENES 8
 #define CINEMATIC_SCENE_BSP 0xffu
 #define CINEMATIC_SCENE_LOCKED 0x100u
-/* The scene calls `cinematic_suppress_bsp_object_creation true` (OpenCE hs.c:10239, cinematics.c:228): while it runs object_types_reconnect_to_structure_bsp places no scenario object of the BSP
+/* The scene calls `cinematic_suppress_bsp_object_creation true` (OpenCE hs.c:10245, cinematics.c:228): while it runs object_types_reconnect_to_structure_bsp places no scenario object of the BSP
  * it loads (objects/object_types.c:1170), so a baked scene draws none of that BSP's placed rows, only its own cast (d40's x70 finale, both variants). */
 #define CINEMATIC_SCENE_NO_BSP_OBJECTS 0x200u
 /* A scene whose timeline carries another scene baked onto its end (campaign_maps option "merge": a10's x20 and the Keyes handover, DEPARTURE for the

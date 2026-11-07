@@ -1,6 +1,6 @@
 # MP_MODE_RACE (F15.mode7) - implementation spec from OpenCE
 
-Parity, 2026-11-04. Source: OPENCE_SOURCE `game/game_engine_race.c` (C), `game/game_engine.c:6732-6858` (builders), `interface/ui_widget_event_handler_functions.c:3893-3911` (laps spinner). C = read in source. H = hypothesis. ADAPT = port adaptation.
+Parity, 2026-11-04. Source: OPENCE_SOURCE `game/game_engine_race.c` (C), `game/game_engine.c:6902-7028` (builders), `interface/ui_widget_event_handler_functions.c:3893-3911` (laps spinner). C = read in source. H = hypothesis. ADAPT = port adaptation.
 
 ## 1. Variants (builders, game_engine.c)
 

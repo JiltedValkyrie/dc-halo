@@ -162,7 +162,7 @@ class NavRules(unittest.TestCase):
         self.assertFalse(nb.walkable(Ramp(), (16.0, 2.0, 0.0), (16.0, 5.0, 2.0)), "a 2 wu wall is no ramp")
 
     def test_slope_is_the_bipeds(self):
-        """45 degrees walks, 50 does not (cyborg_mp maximum_slope_angle 0.7854; OpenCE units/bipeds.c:2843-2884, Parity 11-03): NAV_RISE per NAV_SAMPLE."""
+        """45 degrees walks, 50 does not (cyborg_mp maximum_slope_angle 0.7854; OpenCE units/bipeds.c:2821-2862, Parity 11-03): NAV_RISE per NAV_SAMPLE."""
         class Slope(arena_bake.Coll):
             def __init__(self, k):
                 self.k = k

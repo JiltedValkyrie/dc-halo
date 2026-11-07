@@ -89,7 +89,7 @@ class CatchupMachine(unittest.TestCase):
     def test_thresholds_are_the_ones_lead_called(self):
         for line in ("#define CATCHUP_ENTER_US 100000u", "#define CATCHUP_HOLD_US 1000000u", "#define CATCHUP_LEAVE_US 50000u", "#define CATCHUP_LEAVE_FRAMES 3u", "#define CATCHUP_LOAD_US 1000000u"):
             self.assertIn(line, HEADER)
-        self.assertIn("OpenCE game_time.c:379-440", HEADER)   # the DEPARTURE is named where it is made
+        self.assertIn("OpenCE game_time.c:393-454", HEADER)   # the DEPARTURE is named where it is made
 
 
 class CatchupWiring(unittest.TestCase):

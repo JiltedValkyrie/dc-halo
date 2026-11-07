@@ -133,8 +133,8 @@ The model is OpenCE's port netcode, `port/linux/game/network_distributed.c` (und
 
 | # | Gap | Estimated cost | OpenCE / where | Note |
 |---|---|---|---|---|
-| 1 | Weapon swap | +0.3-0.5 KB text, about 100 B per guest | `units.c:7696` | |
-| 2 | Pickups | +0.6-1 KB text | `game_engine.c:8832` | |
+| 1 | Weapon swap | +0.3-0.5 KB text, about 100 B per guest | `units.c:7732` | |
+| 2 | Pickups | +0.6-1 KB text | `game_engine.c:9045` | |
 | 3 | Melee | +0.4-0.8 KB text | `melee_try_strike`, `gameplay.c:2786` | Check that the `cyborg_mp` model has the melee animation. |
 | 4 | Crouch | +0.5-1 KB text | | A separate multiplayer path, not a parameter on the shared one. |
 | 5 | Jump | +1-2 KB text | the player mover's step, on the guest's body only | Read `docs/plans/PERF_PLAN.md` first. |
@@ -145,7 +145,7 @@ The model is OpenCE's port netcode, `port/linux/game/network_distributed.c` (und
 
 Senior's code review passed the encoders (2026-11-03). These notes are for whoever wires them into the match:
 
-- **Zoom (medium).** `net_input_valid` checks zoom exactly as OpenCE does (`player_queues_new.c:1075-1085`): -1 for none, otherwise 0 or more, with no upper bound, so a guest can send up to 127. OpenCE bounds it where it is used: `weapon_get_zoom_magnification` (`items/weapons.c:1226`) treats a level past the weapon's zoom level count as unzoomed. Do the same: bound it against the held weapon before it reaches any table. A test pins the current behaviour.
+- **Zoom (medium).** `net_input_valid` checks zoom exactly as OpenCE does (`player_queues_new.c:1082-1092`): -1 for none, otherwise 0 or more, with no upper bound, so a guest can send up to 127. OpenCE bounds it where it is used: `weapon_get_zoom_magnification` (`items/weapons.c:1238`) treats a level past the weapon's zoom level count as unzoomed. Do the same: bound it against the held weapon before it reaches any table. A test pins the current behaviour.
 - **Player ids and packet size (medium).** A snapshot entry's player id must be below `NET_MAX_PLAYERS` (2 today), and one snapshot holds at most 5 entries (200-byte payload cap). A network match with bots needs either an id range for them or a second packet, plus a `NET_PROTO` bump. Decide that before network play and bots meet.
 - **Pitch (low).** The input carries pitch from -pi to pi. On the host, clamp it to the unit's look limits before it drives a body.
 - **Vitality range (low).** The wire can read up to 3.99 for both values. At use, clamp body to at most 1 and shield to at most 3.

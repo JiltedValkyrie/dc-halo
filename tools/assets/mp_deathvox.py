@@ -5,7 +5,7 @@ r"""MULTIPLAYER death voices (F15.y, her order 2026-11-03): the "aivox" step of 
 
 A match has no actor palette and no campaign audit, so aivox.py writes no table for an MP map ("the map spawns no actors yet"). This step writes the same
 three files aivox.py writes (sfx/aivox.bin DCAV, sfx/play_blocks_aivox.json, aivox/clips.dat), holding two voices with only the death slots:
-  v_mp_male    the match's player unit's own dialogue (matg multiplayer information unit, OpenCE game/players.c:1442-1448; characters\cyborg_mp\cyborg_mp
+  v_mp_male    the match's player unit's own dialogue (matg multiplayer information unit, OpenCE game/players.c:1448-1454; characters\cyborg_mp\cyborg_mp
                -> sound\dialog\chief\chief): every permutation of its death sounds (her order: the FULL set), at the aivox pak rate (convert_audio.py
                --aivox-rate, 11025 Hz). The udlg fills 5 of its vocalization slots, all deaths: 14 quiet (deathquiet, 7 permutations), 15 violent, 16
                falling, 18 instant, 19 flying (deathviolent, 16 permutations).

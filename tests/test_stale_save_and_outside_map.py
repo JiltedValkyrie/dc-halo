@@ -5,7 +5,7 @@
 * it is tried in autosave_frame right after save_checkpoint (the checkpoint tick at a safe moment; a fight can still be going on), quiet, and only with a checkpoint and enough free RAM;
 * a won map's save_write(1) clears it (it replaced the stale file), so the next map's first checkpoint writes nothing;
 * the headless opening's checkpoint (the level is not up) does not write.
-#14 OpenCE biped_check_discard (bipeds.c:4191-4220): campaign, outside every cluster and below z -2000 wu, the player is killed (the 92 tick revert); nowhere else.
+#14 OpenCE biped_check_discard (bipeds.c:4181-4213): campaign, outside every cluster and below z -2000 wu, the player is killed (the 92 tick revert); nowhere else.
 """
 import os
 import re

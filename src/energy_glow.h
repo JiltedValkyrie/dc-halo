@@ -2,7 +2,7 @@
  * tests/test_energy_glow.py). ONE path for the needler's needle (src/needle_shape.h) and the plasma pistol and rifle bolts: the colour is the only
  * difference between them (the needle ENERGY_NEEDLER_RGB, a bolt its projectile's own exported light colour).
  *
- * OpenCE: the needle is its model weapons\needler\projectile, 0.18 wu long, oriented along its velocity (items/projectiles.c:1018-1031), with its contrail:
+ * OpenCE: the needle is its model weapons\needler\projectile, 0.18 wu long, oriented along its velocity (items/projectiles.c:1021-1034), with its contrail:
  * full width 0.040 wu at the head fading to 0.008 wu (OpenCE halves it: render/render_contrails.c:185-231, half width at :264; 30 points a second,
  * effects/contrails.c:760-773). A bolt is a streak of its tag's size (level.c draw_projectiles). Neither has a halo or a tip.
  * DEPARTURE (Dreamcast, no shaders, 480p): the energy shot is drawn as a CORE quad (the CE width, at least ENERGY_CORE_MIN_PX half width, near white),

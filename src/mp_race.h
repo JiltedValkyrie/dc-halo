@@ -1,4 +1,4 @@
-/* MULTIPLAYER Race / Rally / Team Race / Team Rally rules, OpenCE 1:1: game/game_engine_race.c and the builders of game/game_engine.c:6732-6858. Spec and every
+/* MULTIPLAYER Race / Rally / Team Race / Team Rally rules, OpenCE 1:1: game/game_engine_race.c and the builders of game/game_engine.c:6902-7028. Spec and every
  * line number: docs/archive/multiplayer/MP_MODE_RACE.md. Pure and portable (no KOS, no level.c, no malloc, no printf), host tested by tests/mp_race_test.c
  * (tests/test_mp_engine.py). The level owns the flag markers, the vehicles (type-4 flags; on foot in v1) and the lap line; this header owns the lap state.
  * Score is mirrored: g->team_score[t] = laps of team t (free for all: of the slot), g->p[i].score = laps*33 + flags this lap (teams: the team's laps),
@@ -205,7 +205,7 @@ static inline int mp_race_find(const mp_race_t *r, const mp_netgame_t *ng, const
         const mp_netgame_flag_t *f = &ng->flag[r->slot_index[s]];
         const float dx = pos[0] - f->pos[0], dy = pos[1] - f->pos[1], dz = pos[2] - f->pos[2];
         if (zwin > 0.0f && (dz > zwin || dz < -zwin)) continue;
-        const float d = dx * dx + dy * dy + dz * dz;   /* distance_squared3d <= radius^2 AND |dz| <= height (game_engine.c:5469-5510) */
+        const float d = dx * dx + dy * dy + dz * dz;   /* distance_squared3d <= radius^2 AND |dz| <= height (game_engine.c:5603-5644) */
         if (d <= bd) { bd = d; best = s; }
     }
     return best;

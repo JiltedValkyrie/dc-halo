@@ -2,7 +2,7 @@
 
 For a30, a50, b30, b40, c10, c20, c40, d20, d40 (a10 has its own harness): every script of the retail scenario that calls `game_won` / `game_lost` must be a compiled track that emits the
 win / lost event, or a static script a compiled win / lost track calls (transitively); and a map must compile a `lost` only where OpenCE has a game_lost (a50: game_lost_script when
-Captain Keyes dies; d40: cutscene_lose). Pins the compiled track names. OpenCE: hs.c main_won_map / main_lost_map_evaluate (the level reverts 92 ticks after a loss, main.c:2169).
+Captain Keyes dies; d40: cutscene_lose). Pins the compiled track names. OpenCE: hs.c main_won_map / main_lost_map_evaluate (the level reverts 92 ticks after a loss, main.c:2213).
 Reads assets_build/<map>/campaign (scripts.json, inventory.json) and compiles each package (dry run); skipped for a map that is not built."""
 import json
 import sys

@@ -11,7 +11,7 @@ static int failures;
 
 int main(void) {
     const float black[3] = { 0.03f, 0.03f, 0.03f }, light[3] = { 0.85f, 0.85f, 0.85f }, mid[3] = { 0.75f, 0.75f, 0.75f };
-    /* render_objects.c:1136-1150: nothing at or under 30 px or 0.19 darkness, full from 45 px and 0.30 */
+    /* render_objects.c:1164-1178: nothing at or under 30 px or 0.19 darkness, full from 45 px and 0.30 */
     CHECK(shadow_intensity(30.0f, black, 0.0f) == 0.0f, "30 px: none");
     CHECK(NEAR(shadow_intensity(37.5f, black, 0.0f), 0.5f, 1e-5f), "37.5 px: half (%g)", shadow_intensity(37.5f, black, 0.0f));
     CHECK(shadow_intensity(400.0f, black, 0.0f) == 1.0f, "big and dark: full");

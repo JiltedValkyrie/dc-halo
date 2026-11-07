@@ -23,7 +23,7 @@ void autosave_request(autosave_t *a, int mode) {
 void autosave_cancel(autosave_t *a) { a->saving = 0; }
 
 int autosave_tick(autosave_t *a, int safe_now) {
-    if (a->completed) {   /* main.c:3443, at the top of the next game loop */
+    if (a->completed) {   /* main.c:3505, at the top of the next game loop */
         a->completed = 0;
         return AUTOSAVE_WRITE;
     }

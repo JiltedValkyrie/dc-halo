@@ -116,8 +116,8 @@ class SimulationTests(unittest.TestCase):
         self.assertGreater(far[-1][2], math.radians(100))
 
     def test_a_custom_animation_holds_the_recording_until_its_last_frame(self):
-        """x10_crew_salute_1/_2: stand_salute, then recording_play at once. units.c:8013 keeps the unit in the user animation until its last
-        frame (units.c:10445); the held ticks neither walk nor turn (bipeds.c:3428, :3511) and move by the user clip's own root motion only."""
+        """x10_crew_salute_1/_2: stand_salute, then recording_play at once. units.c:8054 keeps the unit in the user animation until its last
+        frame (units.c:10492); the held ticks neither walk nor turn (bipeds.c:3417, :3511) and move by the user clip's own root motion only."""
         free = self.run_sim(self.controls(20, throttle=(1.0, 0.0), yaw=math.radians(60)))
         salute = rp.Clip("stand_salute", 8, 0, [(0.0, 0.0, 0.0)] * 6 + [(0.01, 0.0, 0.0)] * 2)   # held 5 = 8 - 1 - 2: frames 2..6
         held = rp.simulate_biped(self.controls(20, throttle=(1.0, 0.0), yaw=math.radians(60)), 0.0, 0.0, 0.0, self.clips, "pistol", 5.2359877, 0.0,

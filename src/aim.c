@@ -8,7 +8,7 @@
 #define PI_F 3.14159265f
 #define MAX_CANDIDATES 32
 
-/* aim_assist.c:430 game_team_is_enemy(the weapon holder's team, the object's team): the player's team is GP_PLAYER in the port (GP_PLAYER_FACTION). The allegiance table gameplay.c
+/* aim_assist.c:433 game_team_is_enemy(the weapon holder's team, the object's team): the player's team is GP_PLAYER in the port (GP_PLAYER_FACTION). The allegiance table gameplay.c
  * reads (gameplay_factions_hostile): Covenant, Flood and sentinel are enemies of the player until a script allies them (ai_allegiance), so an allied sentinel
  * draws no aim assist. */
 static int hostile_to_player(const gameplay_t *g, unsigned faction) {
@@ -57,7 +57,7 @@ int aim_control_from_tag(const uint8_t *b, uint32_t size, aim_control_t *out) { 
     return out->look_count >= 2;
 }
 
-float aim_zoom_magnification(const aim_weapon_t *w, int zoom_level) {   /* weapons.c:1218 */
+float aim_zoom_magnification(const aim_weapon_t *w, int zoom_level) {   /* weapons.c:1230 */
     if (zoom_level < 0 || zoom_level >= w->zoom_levels) return 1.0f;
     float fraction = w->zoom_levels > 1 ? (float)zoom_level / (float)(w->zoom_levels - 1) : 0.0f;
     float lo = w->zoom_min > 0.0f ? w->zoom_min : 1.0f, hi = w->zoom_max > 0.0f ? w->zoom_max : 1.0f;
@@ -71,13 +71,13 @@ float aim_zoom_magnification(const aim_weapon_t *w, int zoom_level) {   /* weapo
     return memo_value;
 }
 
-int aim_zoom_rotate(const aim_weapon_t *w, int zoom_level, int reloading) {   /* weapons.c:1200 */
+int aim_zoom_rotate(const aim_weapon_t *w, int zoom_level, int reloading) {   /* weapons.c:1212 */
     if (reloading) return zoom_level;
     if (zoom_level >= 0 && zoom_level < w->zoom_levels - 1) return zoom_level + 1;
     return zoom_level == w->zoom_levels - 1 ? -1 : 0;
 }
 
-float aim_field_of_view(const aim_weapon_t *w, float fov, int zoom_level) {   /* weapons.c:1241 */
+float aim_field_of_view(const aim_weapon_t *w, float fov, int zoom_level) {   /* weapons.c:1253 */
     float magnification = aim_zoom_magnification(w, zoom_level);
     if (magnification != 1.0f) {
         float zoomed = fov / magnification;
@@ -86,7 +86,7 @@ float aim_field_of_view(const aim_weapon_t *w, float fov, int zoom_level) {   /*
     return fov;
 }
 
-int aim_parameters(const aim_weapon_t *w, int zoom_level, aim_params_t *out) {   /* aim_assist.c:170 */
+int aim_parameters(const aim_weapon_t *w, int zoom_level, aim_params_t *out) {   /* aim_assist.c:173 */
     if (!w || (zoom_level < 0 && w->only_zoomed)) return 0;
     float magnification = aim_zoom_magnification(w, zoom_level), inverse = 1.0f / magnification;
     out->autoaim_angle = w->autoaim_angle * inverse;
@@ -97,7 +97,7 @@ int aim_parameters(const aim_weapon_t *w, int zoom_level, aim_params_t *out) {  
     return 1;
 }
 
-float aim_attenuation(float variable, float maximum) {   /* aim_assist.c:142 */
+float aim_attenuation(float variable, float maximum) {   /* aim_assist.c:145 */
     float half = maximum * 0.5f;
     if (variable >= maximum) return 0.0f;
     if (variable <= half) return 1.0f;
@@ -200,7 +200,7 @@ int aim_find(const gameplay_t *g, const aim_params_t *p, const float eye[3], con
 }
 
 void aim_projectile(const aim_params_t *p, const aim_target_t *target, const float origin[3], const float dir[3],
-                    const float collision_point[3], float out[3]) {   /* aim_assist.c:542; the maths is aim_line.h aim_line_converge (:611-625) */
+                    const float collision_point[3], float out[3]) {   /* aim_assist.c:550; the maths is aim_line.h aim_line_converge (:611-625) */
     aim_line_converge(origin, dir, collision_point, target ? target->position : NULL, target ? target->autoaim : 0.0f, p->deviation_angle, out);
 }
 
@@ -212,7 +212,7 @@ int numeric_counter(int limit, float value, int digit, int frames) {
     return counter % frames;
 }
 
-float aim_look_function(const aim_control_t *c, float input) {   /* player_control.c:567 */
+float aim_look_function(const aim_control_t *c, float input) {   /* player_control.c:572 */
     int count = c->look_count;
     if (count < 2) return input;
     int negate = input < 0.0f;
@@ -225,7 +225,7 @@ float aim_look_function(const aim_control_t *c, float input) {   /* player_contr
     return negate ? -result : result;
 }
 
-float aim_look_rate(const aim_control_t *c, int axis, float input, float *accel_time, float dt) {   /* player_control.c:1192, 1256 */
+float aim_look_rate(const aim_control_t *c, int axis, float input, float *accel_time, float dt) {   /* player_control.c:1208, 1256 */
     float rate = (axis == 0 ? c->yaw_rate : c->pitch_rate) * (PI_F / 180.0f) * (1.0f / 30.0f);
     float delta = aim_look_function(c, input) * rate;
     if (axis == 0 && accel_time) {

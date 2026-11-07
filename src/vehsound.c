@@ -820,7 +820,7 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
 }
 
 /* CE fidelity Phase C (texanim.h): a live vehicle's outgoing object function values A..D (object.outgoing_function_values: the shader sources
- * and the Pelican's thruster fade read them, render_objects.c:664). 1 and out filled while this vehicle has a sound state (a type with sound
+ * and the Pelican's thruster fade read them, render_objects.c:690-692). 1 and out filled while this vehicle has a sound state (a type with sound
  * attachments, the table loaded); else 0. */
 int vehsound_function_outputs(uint32_t serial, float out[4]) {
     if (!vs_ready) return 0;

@@ -16,7 +16,7 @@ bodymesh.bin, little endian (src/body_mesh.h):
   body       : u32 coll tag, u32 model tag (the unit's render model: the runtime refuses another), f32 vertex scale (world units per int16 step),
                u16 piece_count, u8 region_count, u8 pad, then
                region_count x 12 B : u8 render region (0xFF none), u8 permutation count, u8 flags (1: missing when shield is zero,
-                                     damage.c:2666), u8 pad, u8 render permutation per collision permutation [8] (local index, 0xFF none)
+                                     damage.c:2682), u8 pad, u8 render permutation per collision permutation [8] (local index, 0xFF none)
                piece_count x 20 B  : u8 render node, u8 region, u8 permutation, u8 pad, u16 first vertex, u16 vertex count,
                                      u16 first triangle, u16 triangle count, int16 bounding sphere centre x y z, u16 radius (node local,
                                      x scale: a ray that misses it skips the piece's triangles)
@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MAGIC, VERSION = b"DCBK", 1
 REGION_PERMS = 8               # damage regions keep <= 8 permutations (the jackal head and shield: 2)
 MAX_REGIONS = 8                # OpenCE MAXIMUM_REGIONS_PER_OBJECT (collision_parts.py)
-FLAG_SHIELD_SWAP = 1           # damage.c:170 _object_region_missing_when_shield_is_zero_bit (bit 4 of the region flags)
+FLAG_SHIELD_SWAP = 1           # damage.c:176 _object_region_missing_when_shield_is_zero_bit (bit 4 of the region flags)
 REGION_MISSING_WHEN_SHIELD_ZERO = 1 << 4
 STEP = 1.0 / 8192.0            # int16 vertex step: +-4 world units, 0.12 mm
 FLOOR_CEILING = int(11.0 * 1048576)   # == tests/test_anims_alpha_maps.py FLOOR_CEILING (tests/test_body_mesh.py checks): the tripwire, never raised by --fit

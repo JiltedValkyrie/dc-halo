@@ -61,7 +61,7 @@ class GrenadeDrops(unittest.TestCase):
     """Item 7: OpenCE's units drop their grenades (units.c unit_drop_grenades); the port did not."""
 
     def test_death_drops_the_carried_grenades(self):
-        i = LEVEL.index("units.c:2840 unit_drop_grenades (unit_died)")
+        i = LEVEL.index("units.c:2849 unit_drop_grenades (unit_died)")
         block = LEVEL[i:i + 2600]
         self.assertIn("!firefight_mode && dead && v && dead->grenade_type<GP_GRENADE_TYPES && dead->grenades", block)
         self.assertIn("CAMPAIGN_SPAWN_F_NO_DROP", block)                 # unit_doesnt_drop_items

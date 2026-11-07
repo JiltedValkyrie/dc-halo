@@ -25,7 +25,7 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_COUNTDOWN = 42, /* hs numeric_countdown_timer_set (aux 0: value[0] the milliseconds, value[1] 1 = start now), _stop (aux 1), _restart (aux 2); cinematic_frame_t.countdown_ms (shaders.c:735-840) */
        OP_FIRE = 41, /* a command list shoot atom: arg the actor, aux the burst's ticks, value[0..2] the target point, value[3] the muzzle node, value[4..6] the marker in it (CINEMATIC_FIRE) */
        OP_MODEL_TINT = 40, /* hs rasterizer_model_ambient_reflection_tint alpha red green blue: value[0..3], arg = aux = 0; cinematic_frame_t.model_tint (rasterizer_xbox_models.c:543; all 0 = off) */
-       OP_EMOTION = 39, /* hs unit_set_emotion: arg the actor, aux the emotion index (a frame of the emotions overlay clip, units.c:11413) */
+       OP_EMOTION = 39, /* hs unit_set_emotion: arg the actor, aux the emotion index (a frame of the emotions overlay clip, units.c:11460) */
        OP_SOUND_CLASS = 38, /* hs sound_class_set_gain: arg the index of the class string (scene_sound_class), aux the ticks, value[0] the gain 0..1; handed to level.c as CINEMATIC_SOUND_CLASS */
        OP_TITLE = 37,   /* hs cinematic_set_title: arg the string index, aux up_time | 4096 no shadow (build_cinematics.py TITLE) */
        OP_HERO = 36,    /* dce-map-editor 'Hero shadow': aux 1 force the hero volume on, 2 force it off (shadow.h shadow_actor_t.override, level.c placement_t.shadow_hero); CREATE resets it to the rules */
@@ -629,7 +629,7 @@ static cinematic_actor_t *find_actor(uint32_t object_index) {
     return NULL;
 }
 
-/* The world pose level.c cinematic_mount drew an attached actor at: kept, so a detach leaves it there (OpenCE objects.c:2036-2070 object_detach converts the
+/* The world pose level.c cinematic_mount drew an attached actor at: kept, so a detach leaves it there (OpenCE objects.c:2180-2214 object_detach converts the
  * parent-local pose to world with the parent's node matrix). A pending detach (OP_DETACH) ends here, on the first pose drawn after it. */
 void cinematic_actor_pose(uint32_t object, const float position[3], float yaw, float pitch, float roll) {
     cinematic_actor_t *a=find_actor(object);
@@ -815,7 +815,7 @@ static int apply(const event_t *e) {
         }
         break;
     case OP_DETACH:
-        /* OpenCE objects.c:2036-2070 object_detach (from objects_detach :3036, hs.c:6620): the child's parent-local pose becomes WORLD with the parent's node matrix
+        /* OpenCE objects.c:2180-2214 object_detach (from objects_detach :3036, hs.c:6626): the child's parent-local pose becomes WORLD with the parent's node matrix
          * at this tick. d40 x70 snaps the Chief onto the fighter's "positionchief" marker by objects_attach + objects_detach in ONE tick (docs/cutscenes/d40_x70.md
          * :150-151, :181-182, :190-191, :398-399, :428-429, :458-459, :491-492): clearing the parent here drew him where he stood before (her b4: 555 wu off).
          * The parent is kept for the next level.c cinematic_mount; its cinematic_actor_pose places him and detaches. ADAPTATION: the parent's pose of that drawn
@@ -826,7 +826,7 @@ static int apply(const event_t *e) {
     case OP_ANIMATION:
         actor = find_actor(e->arg);
         if (actor) {
-            /* value[3] = 1: object_start_interpolation(unit, 6) before the new clip (units.c:4146): the replaced clip's pose at this tick is the blend's from pose */
+            /* value[3] = 1: object_start_interpolation(unit, 6) before the new clip (units.c:4184): the replaced clip's pose at this tick is the blend's from pose */
             if (e->aux != UINT32_MAX && e->value[3] == 1.0f && e->tick <= 65535u) {   /* (a scene past 65535 ticks, 36 minutes, has none) */
                 if (!(actor->blend_on && e->tick - actor->blend_tick < 5u)) {   /* not inside a running blend (ticks 0 .. 4 after its event, level.c cine_blend_of k < 5): that one keeps its older pose */
                     const float frames_in = ((float)e->tick / 30.0f - actor->animation_start) * 30.0f;
@@ -1051,8 +1051,8 @@ static __attribute__((noinline)) void vpath_pose(const vpath_t *p, float t, floa
     *roll = atan2_refined(lz, uz);
 }
 
-/* OpenCE units.c:10441-10445 / :10491: the update on which a user (custom) animation reaches its last frame (model_animations.c:539, frame_index + 1 ==
- * frame_count, result 2) sets the unit's desired state, the move clip of the recording's throttle (units.c:8013: never sooner, a user animation is not
+/* OpenCE units.c:10488-10492 / :10491: the update on which a user (custom) animation reaches its last frame (model_animations.c:539, frame_index + 1 ==
+ * frame_count, result 2) sets the unit's desired state, the move clip of the recording's throttle (units.c:8054: never sooner, a user animation is not
  * interruptable). Dreamcast reduction: only a unit with a baked path (a recording, or a seat clip) takes it here, its path's clip being that state; a unit
  * without one keeps the last frame (its source idle would be seat aware: the bridge crew's pchair idles, the cryo Chief's CT-driver idle). */
 static void end_custom_animations(float ticks) {
@@ -1073,9 +1073,9 @@ static void update_vpaths(float ticks) {
 }
 
 /* player_effects.c:755-771 player_effect_get_screen_flash: while ticks != NONE and (fading out, or the fade has not run its ticks), a lighten
- * flash of the colour at intensity = the cosine transition (periodic_functions.c:387, (sin(pi x - pi/2) + 1) / 2 = (1 - cos(pi x)) / 2) of
+ * flash of the colour at intensity = the cosine transition (periodic_functions.c:391, (sin(pi x - pi/2) + 1) / 2 = (1 - cos(pi x)) / 2) of
  * the elapsed fraction, 1 - that for a fade in; ticks 0: intensity 1. A finished fade in clears ticks to NONE. The lighten blend
- * (rasterizer_xbox_screen_effect.c:1259: ONE, INVSRCALPHA with the colour premultiplied by the intensity) is the plain alpha blend of
+ * (rasterizer_xbox_screen_effect.c:1361: ONE, INVSRCALPHA with the colour premultiplied by the intensity) is the plain alpha blend of
  * the colour at alpha = intensity, which is what level.c draws. */
 /* rasterizer_cinematics.c:286-385: while the script has control, fraction = pin((now - t0) / (t1 - t0)) with the game clock (ticks / 30), time 0 = at once; light
  * and desaturation = (1 - f) lo + f hi, 0..1; a black tint reads as green (global_real_rgb_green); both at 0 once the ramp has ended = no filter. */

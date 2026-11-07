@@ -4,9 +4,9 @@
  *   - a shot on a seated rider of a vehicle that takes body damage for its children goes to the vehicle, the rider is not hurt (:1517-1543, :1815-1848);
  *     without that bit the rider is hurt as before;
  *   - only_hurt_while_occupied: no driver, no body damage (:1179);
- *   - an area blast damages the hull and never a rider unless the vehicle passes area damage to its children (objects.c:1843-1850, damage.c:2600);
+ *   - an area blast damages the hull and never a rider unless the vehicle passes area damage to its children (objects.c:1987-1994, damage.c:2616);
  *   - the pass-through (1 - jpt penalty) x child_damage_fraction reaches an AI driver with its shield bypassed (:1588-1630).
- *   - 53 VF1, the death blast: a body that this hit depletes runs the jpt of the vehicle's body depleted effect (damage.c:1346-1368 object_deplete_body, effects.c:1739-1759
+ *   - 53 VF1, the death blast: a body that this hit depletes runs the jpt of the vehicle's body depleted effect (damage.c:1362-1384 object_deplete_body, effects.c:1739-1759
  *     area_of_effect_cause_damage: radius 1.5 / 2.5, damage 55..65, flags 0 = the owner and friends are hurt too), once, with GP_EVENT_VEHICLE_DEATH; a type with no effect
  *     (the Warthog) or a hit that does not deplete blasts nothing.
  * Host: gcc -std=gnu17 -O2 -Isrc -Ithird_party/sh4zam/include -Dmemalign(a,n)=malloc(n) tests/vehicle_damage_test.c src/gameplay.c src/weapon.c src/collision.c -lm
@@ -127,7 +127,7 @@ static void test_shots(void) {
     /* only hurt while occupied: nobody drives, no body damage */
     reset(0x42u, 0);
     gameplay_hitscan_def(&game, (unsigned)hitscan_def, eye, ahead, -1, &world, &shot);
-    CHECK(damage_calls == 0 && shot.hit_world, "an empty Banshee blocks the shot but takes nothing (damage.c:1179)");
+    CHECK(damage_calls == 0 && shot.hit_world, "an empty Banshee blocks the shot but takes nothing (damage.c:1188)");
     /* friendly fire off: a covenant shot on a covenant Banshee does nothing */
     reset(0x42u, 1);
     const float from[3] = { 0.0f, 0.0f, 0.5f };
@@ -243,7 +243,7 @@ static void test_death_blast(void) {
     CHECK(death_calls == 1, "the type's death data is asked once (%d)", death_calls);
     CHECK(pools(a) < pa, "the friend 1.0 wu away is hurt: flags 0 spare nobody (%.1f -> %.1f)", pa, pools(a));
     CHECK(pools(h) < ph, "the human 1.2 wu away too (%.1f -> %.1f)", ph, pools(h));
-    /* damage = (1 - s) * lower + random(lo, hi) * s with s 1 inside the falloff and 0 at the cutoff (damage.c:2548-2570, weapons damage_amount): the jpt's lower bound is 55, so the
+    /* damage = (1 - s) * lower + random(lo, hi) * s with s 1 inside the falloff and 0 at the cutoff (damage.c:2564-2586, weapons damage_amount): the jpt's lower bound is 55, so the
      * one at 2.2 wu (s about 0.2) still takes 55 to 57 and the near one 55 to 65: both in [55, 65] */
     CHECK(pb - pools(b) >= 54.9f && pb - pools(b) <= 65.1f && pa - pools(a) >= 54.9f && pa - pools(a) <= 65.1f, "both take 55 to 65 (%.2f at 2.2 wu, %.2f near)", pb - pools(b), pa - pools(a));
     CHECK(pools(c) == pc, "past the 2.5 cutoff nobody is hurt");

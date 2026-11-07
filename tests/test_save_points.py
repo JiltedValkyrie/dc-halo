@@ -1,6 +1,6 @@
 """#9 saves (Lead ruling 2026-11-07; F-SAVING-LINE): the SAVING line's hold, the profile's save points, the SAVE row.
 
-* SAVING (Cortana's spec, DEPARTURE: OpenCE hud.c:867 has no second line): from the checkpoint's begin until the VMU write returned, at least 1.0 s, then the
+* SAVING (Cortana's spec, DEPARTURE: OpenCE hud.c:869 has no second line): from the checkpoint's begin until the VMU write returned, at least 1.0 s, then the
   message fade; hud_game_clear clears it, hud_game_autosave does not (it clears the log between "Checkpoint..." and "Checkpoint... done").
 * prf_save_point (src/profile_save.h) re-arms a failed or card-less profile write at the level load (in play), the pause open and the map end (menus); after
   PRF_MAX_FAILS failures in play only a menu re-arms it, never a write a frame.

@@ -1,14 +1,14 @@
 /* Hero detail tiers (OBJECT DETAIL): the pure rule shared by level.c draw_regions / draw_models and the host test. No SH4ZAM, no KOS.
  * tools/assets/convert_models.py stores, besides lod0 (Performance), more near geometries per permutation:
  * - HALO_LODS, the Chief (user ruling 2026-10-21): Halo's own levels of detail, never machine decimated. Performance low (lod0), Balanced medium,
- *   Fidelity high, Xtreme super high (since 2026-10-22 a hand cut of it, tools/assets/blender_cut_chief.py); lod1 is super low. The far switch is OpenCE's (models.c:1046-1051 render_model: below the near slot's
- *   detail_cutoff_pixels the next lower geometry; render_cameras.c:340-354 the projected diameter; render_objects.c:454-469 a movie star in a
+ *   Fidelity high, Xtreme super high (since 2026-10-22 a hand cut of it, tools/assets/blender_cut_chief.py); lod1 is super low. The far switch is OpenCE's (models.c:1059-1064 render_model: below the near slot's
+ *   detail_cutoff_pixels the next lower geometry; render_cameras.c:340-354 the projected diameter; render_objects.c:456-471 a movie star in a
  *   cinematic gets REAL_MAX). Dreamcast departure: OBJECT DETAIL fixes the near slot instead of OpenCE walking all five by pixels (SH4 vertex cost).
  *   In a cinematic at OBJECT DETAIL Balanced and up (user rulings 2026-10-21, capped 2026-10-22) the Chief takes OpenCE's own pick, never above the
  *   setting: the movie star the highest slot the setting allows, any other cinematic Chief the detail_cutoff_pixels ladder (model_tier_cinematic).
  *   Balanced stops at medium, Fidelity at high, only Xtreme reaches super high. Performance keeps lod0 there too.
  * - HERO_TIERS, the first person hands (user ruling 2026-10-20): Balanced 0.8 of the source, Fidelity the whole source (OpenCE
- *   first_person_weapons.c:583-596: 0 pixels over all-zero cutoffs), Performance lod0 (the halved hands). Xtreme takes the last tier, Fidelity.
+ *   first_person_weapons.c:601-614: 0 pixels over all-zero cutoffs), Performance lod0 (the halved hands). Xtreme takes the last tier, Fidelity.
  *
  * DCMD header @88 tier_off u32, @92 tier_count u32 (both 0 in every blob without tiers): low 16 bits = perms, high 16 bits = geometries per row
  * (0: the two of a hands row), plus MODEL_TIER_LADDER. Rows of 0: per permutation s16 balanced, s16 fidelity. Rows of 3: far_pixels f32, radius
@@ -99,8 +99,8 @@ static inline int model_tier_far_hold(const model_tier_t *t, float focal, float 
 
 /* The near tier of the Chief in a cinematic. OBJECT DETAIL Performance (and a table without Halo LODs) keeps `setting`. Else OpenCE's pick,
  * capped at `setting` (user ruling 2026-10-22, Dreamcast vertex cost: Balanced cutscenes use Halo's medium, high is Fidelity's and super high
- * Xtreme's only): render_objects.c:454-465 object_get_level_of_detail_pixels gives a movie star REAL_MAX, so the highest slot (super high);
- * any other object walks models.c:1046-1050 from the highest slot down while the projected diameter is below the slot's detail_cutoff_pixels
+ * Xtreme's only): render_objects.c:456-467 object_get_level_of_detail_pixels gives a movie star REAL_MAX, so the highest slot (super high);
+ * any other object walks models.c:1059-1063 from the highest slot down while the projected diameter is below the slot's detail_cutoff_pixels
  * (the cyborg: super high 400, high 250, medium 120 px), below the medium cutoff Halo's low (lod0); model_tier_far still drops to super low
  * below far_pixels. A table without the ladder (an older pak) keeps `setting` for a non-star. Same diameter as model_tier_far. */
 static inline unsigned model_tier_cinematic(const model_tier_t *t, unsigned setting, float focal, float scale, float depth, int movie_star) {
@@ -117,17 +117,17 @@ static inline unsigned model_tier_cinematic(const model_tier_t *t, unsigned sett
 /* The Chief riding a gameplay vehicle or lying dead (user ruling 2026-10-24: "use Low H1 model for vehicles in gameplay ... Warthog/ghost/banshee all
  * other player-driven vehicles and death get low LOD for Chief"; "when he is in in-game cinematic you can bump it up LOD like pelican/drop-ship"):
  * Halo's low (lod0, 653 triangles) at every OBJECT DETAIL; a cinematic keeps `tier` (model_tier_cinematic's pick). Dreamcast departure: OpenCE
- * draws the seated or dead unit at the slot its projected size picks (models.c:1046-1050); here a seated Chief is drawn on top of the vehicle he
+ * draws the seated or dead unit at the slot its projected size picks (models.c:1059-1063); here a seated Chief is drawn on top of the vehicle he
  * rides (the a30 Warthog scene's triangle gate, test_vehicle_draw) and a death body under the dead camera, both SH4 vertex cost the player
  * rarely sees up close. */
 static inline unsigned model_tier_rider(unsigned tier, int seated_or_dead, int cinematic) {   /* also FIREFIGHT's Chief bots (level.c: placement_t.bot, her rule 2026-10-25: bots are always low) */
     return seated_or_dead && !cinematic ? MODEL_TIER_PERFORMANCE : tier;
 }
 
-/* FIREFIGHT's Chief bots (her rule 2026-10-25): drawn at Halo's low near tier (model_tier_rider) and NEVER on the far mesh (the far LOD is OpenCE's switch below far_pixels, models.c:1046-1051; a
+/* FIREFIGHT's Chief bots (her rule 2026-10-25): drawn at Halo's low near tier (model_tier_rider) and NEVER on the far mesh (the far LOD is OpenCE's switch below far_pixels, models.c:1059-1064; a
  * low projected size is not a reason here: the third person camera is close to them and the far models' arms break up close). The far mesh is allowed, only not up close: see
  * model_tier_far_allowed below. */
-#define MODEL_TIER_FAR_MIN_WU 12.2f   /* the marine's near floor: OpenCE's super low cutoff of 30 px of projected diameter (models.c:1046-1050), about 12.2 wu (convert_models.py CHARACTER_FLOOR) */
+#define MODEL_TIER_FAR_MIN_WU 12.2f   /* the marine's near floor: OpenCE's super low cutoff of 30 px of projected diameter (models.c:1059-1063), about 12.2 wu (convert_models.py CHARACTER_FLOOR) */
 /* Her refinement (2026-10-25): the far mesh may be used, but never up close: a Chief bot or an enemy takes it only at or past MODEL_TIER_FAR_MIN_WU from the camera (squared distance in,
  * the world distance, not the view depth). The player's own body is not asked. level.c draw_models: lod_far for a bot, floor_near for an enemy without a far head of its own. */
 static inline int model_tier_far_allowed(float dist2) { return dist2 >= MODEL_TIER_FAR_MIN_WU * MODEL_TIER_FAR_MIN_WU; }
@@ -135,8 +135,8 @@ static inline int model_tier_far_allowed(float dist2) { return dist2 >= MODEL_TI
 /* Character tier side paks (tools/assets/convert_models.py CHARACTER_TIERS, user rulings 2026-10-22): a non-hero character with hand cuts of
  * Halo's low, medium and high slots is three whole blobs without a tier table; models.pak holds the Performance one (the low cut), models_b.pak
  * the Balanced one (the medium cut), models_f.pak the Fidelity and Xtreme one (the high cut, never super high). A side pak is 'DCMT' | count |
- * count x {tag, offset, size, crc32 of the tag's models.pak blob} | blobs. Dreamcast departure: OpenCE models.c:1046-1050 walks every slot by
- * detail_cutoff_pixels each frame (render_objects.c:454-465 the pixels); here each load (level_view) reads one slot's blob for OBJECT DETAIL, so one
+ * count x {tag, offset, size, crc32 of the tag's models.pak blob} | blobs. Dreamcast departure: OpenCE models.c:1059-1063 walks every slot by
+ * detail_cutoff_pixels each frame (render_objects.c:456-467 the pixels); here each load (level_view) reads one slot's blob for OBJECT DETAIL, so one
  * blob per character is in RAM (16 MB) and the SH4 transforms the hand cut, never super high. */
 #define MODEL_TIER_PAK_NONE 0u       /* every model from models.pak */
 #define MODEL_TIER_PAK_BALANCED 1u   /* models_b.pak */

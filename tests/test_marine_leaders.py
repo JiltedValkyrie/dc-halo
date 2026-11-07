@@ -1,6 +1,6 @@
 """Marine unique leaders (FEATURE_GAPS F35). OpenCE ai/encounters.c:2220-2264 encounter_create: a marine squad of unique leader type `normal` makes the first leader when the encounter's
 actors placed so far plus the squad's count reach 4 and the second at 10; `random` always; sgt johnson / sgt lehto are variant number 100 / 101 (random: 100 + random(0..2)); the variant goes
-to the FIRST actor placed (:2265-2267) and selects the model region permutations (objects.c:4867-4913). convert_campaign.py marks the squad's first spawn row (flags bits 18-19,
+to the FIRST actor placed (:2265-2267) and selects the model region permutations (objects.c:5024-5070). convert_campaign.py marks the squad's first spawn row (flags bits 18-19,
 src/campaign.h CAMPAIGN_SPAWN_LEADER_SHIFT); level.c sets the actor placement's variant, which draw_regions / region_permutation read.
 Needs the built a30 / b40 campaigns."""
 import sys

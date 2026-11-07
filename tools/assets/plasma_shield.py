@@ -2,16 +2,16 @@
 """The Chief's shield flare (the unit's modifier shader) as shield.bin, next to map.bin (export_map_info.py writes it; src/plasma_shield.h reads it).
 
 OpenCE facts this exports (<OpenCE checkout>/source):
-  render/render_objects.c:530-545    the unit tag's `modifier shader` (a shader_transparent_plasma, spla) is drawn over the model; its values are the
+  render/render_objects.c:550-569    the unit tag's `modifier shader` (a shader_transparent_plasma, spla) is drawn over the model; its values are the
                                      object's outgoing function values (a function block output per slot: A out = function 0, B out = function 1 ...).
-  objects/objects.c:5154-5289        object_compute_function_values: value = periodic(function) * scale_function_by input, then the transition
+  objects/objects.c:5456-5507        object_compute_function_values: value = periodic(function) * scale_function_by input, then the transition
                                      (`map to`), then the bounds.  The cyborg biped's function 1 is `one` x `a in` with `map to very early`; `a in` is
-                                     recent shield damage (objects.c:2345, damage.c:988 sets it to 1.0 on a shield hit, damage.c:2149-2167 takes 1/60 per tick).
-  math/periodic_functions.c:375-380  very early = value ^ 0.25 (early 0.5, late 2, very late 4).
-  rasterizer/xbox/rasterizer_xbox_plasma_energy.c:200-317
+                                     recent shield damage (objects.c:2489, damage.c:994 sets it to 1.0 on a shield hit, damage.c:2165-2183 takes 1/60 per tick).
+  math/periodic_functions.c:379-384  very early = value ^ 0.25 (early 0.5, late 2, very late 4).
+  rasterizer/xbox/rasterizer_xbox_plasma_energy.c:209-334
                                      intensity = out ^ intensity_exponent, offset = out ^ offset_exponent * offset_amount, two noise maps scrolled by
                                      game_time / period * direction at `noise map scale`, additive SRCALPHA / ONE, colour lerp parallel .. perpendicular.
-  interface/first_person_weapons.c:551-572 ("port:" block, OpenCE's own addition to the matched Xbox code): the hands draw the same shader.
+  interface/first_person_weapons.c:568-590 ("port:" block, OpenCE's own addition to the matched Xbox code): the hands draw the same shader.
   rasterizer_xbox_models.c:1648-1667 the overlay is skipped while the intensity source's value is exactly 0.
 
 The noise map is a 32x32x32 a8y8 volume (bitmap type 3d texture); the Dreamcast has no 3D textures, so slice z = 0 is written as one ARGB4444 tile.

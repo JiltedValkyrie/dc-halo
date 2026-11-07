@@ -785,7 +785,7 @@ int main(int argc, char **argv) {
     assert(campaign_spawn_alive(&campaign, 0) && campaign_spawn_alive(&campaign, 2));     /* the others are untouched */
     assert(forgotten_count == 2 && forgotten[0] + forgotten[1] == 4);
     assert(!(ai_state.unit[1].flags & AI_U_BOARD) && !(ai_state.unit[3].flags & AI_U_BOARD));
-    /* 11. 9c P1, riders get out (units.c:5132 unit_find_nearby_seat, players.c:1932-1959 player_handle_action, ai/actions.c:4185 actor_action_handle_vehicle_exit, units/bipeds.c:4252
+    /* 11. 9c P1, riders get out (units.c:5168 unit_find_nearby_seat, players.c:1940-1967 player_handle_action, ai/actions.c:4185 actor_action_handle_vehicle_exit, units/bipeds.c:4245
      * biped_update rider_ejection, ai/ai_script.c:3840 ai_exit_vehicle). The player is offered the marine's driver seat (EVICT_VEHICLE), the press gives the rider the stimulus (no
      * swap), its next decision takes it out beside the hog and it ignores the hog for 180 ticks; the next press enters. */
     reset();
@@ -823,7 +823,7 @@ int main(int argc, char **argv) {
     vehicle_offer_update(1.0f / 30.0f, pfeet);
     vehicle_offer_update(1.0f / 30.0f, pfeet);
     assert(vehicle_offer.result == VEH_ACT_EVICT_VEHICLE && vehicle_offer.object == slot && vehicle_offer.seat == 0);   /* the driver's seat too */
-    assert(last_prompt_kind == 1 && last_prompt_a0 == vehicle_defs.seats[vehicle_defs.types[0].first_seat].icon_text);   /* hud.c:557: the enter message for both */
+    assert(last_prompt_kind == 1 && last_prompt_a0 == vehicle_defs.seats[vehicle_defs.types[0].first_seat].icon_text);   /* hud.c:559: the enter message for both */
     {
         vehicle_entrant_t rule;
         vehicle_player_rule(slot, &rule);

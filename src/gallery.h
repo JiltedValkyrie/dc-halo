@@ -178,7 +178,7 @@ static inline int gallery_entry_clip_kept(unsigned index, const char *label) {
     return 0;
 }
 /* The held weapon of an entry (her ask 2026-10-26: "Master Chief gets an assault rifle", "the Elite gets his energy sword"; no other entry holds one): the weapon's
- * tag, and the hand marker it sits at on the model (the class hand of objects.c:3969: the Chief's "right hand"; the Elite's sword "right hand elite", node 21,
+ * tag, and the hand marker it sits at on the model (the class hand of objects.c:4126: the Chief's "right hand"; the Elite's sword "right hand elite", node 21,
  * docs/IMPOSTORS.md). NULL: none. The viewer loads the weapon (its gallery.pak row, else the map's models.pak) and draws it at that marker (level.c gallery_held_pass).
  * EVERY Elite entry holds the sword (her gallery boot 2026-10-26: "the energy sword never appears in the Elite Spec Ops hand": the table named the plain Elite's tag
  * only). Both Elite models carry "right hand elite" on node 21 (gallery.pak rows of catalog 12 and 13, read 2026-10-26); Minor / Major / Ultra are the plain Elite's
@@ -483,7 +483,7 @@ static inline void gallery_floor_match(const float colour[3], float out[3]) {
  * The seven values the VIDEO menu offers (menu.c video_shadow_order). The viewer no longer has a SHADOW row (her ask 2026-10-26): it draws GALLERY_SHADOW_DEFAULT, FOGGY HILL (HIGH),
  * and the names stay for the serial log. They need the FLOOR (the receiver the shadows fall on;
  * the shadow code ray traces a BSP in the game, a plane here); with the floor off the shadow draws nothing (gallery_shadow_passes). The light is the KEY of LIGHTS: its direction leant to at most
- * 45 degrees from the vertical, as OpenCE's shadow vector is (object_lights.c:2354-2368). KEY + FILL and SUN alike: the shadow follows the key. */
+ * 45 degrees from the vertical, as OpenCE's shadow vector is (object_lights.c:2392-2406). KEY + FILL and SUN alike: the shadow follows the key. */
 #define GALLERY_SHADOWS VIDEO_SHADOW_MENU
 #define GALLERY_SHADOW_DEFAULT 4   /* the position of ROCKFORT (HIGH) (FOGGY_HILL_HIGH) in video_shadow_order: the viewer's shadow, fixed (her ask 2026-10-26: no SHADOW row; was CALIBUR) */
 static const char *const gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "CHAO", "FAIRY", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "CALIBUR", "WORLD SERIES", "YOKOSUKA" };

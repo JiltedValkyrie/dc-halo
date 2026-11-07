@@ -217,7 +217,7 @@ def main():
             tracks.append(dict(gain=struct.unpack_from("<f", m.data, t_ + 4)[0], start=ref(0x30), loop=ref(0x40), stop=ref(0x50),
                                fade_in=struct.unpack_from("<f", m.data, t_ + 8)[0], fade_out=struct.unpack_from("<f", m.data, t_ + 12)[0],   # fade in / out duration (sound_manager.c ~2700-2790)
                                alt_loop=ref(0x80), alt_stop=ref(0x90)))
-        # lsnd flags (bit 1: OpenCE _looping_sound_fake_impulse_sound_bit, tag name "not a loop"): the loop sound plays once, sound_manager.c:3037
+        # lsnd flags (bit 1: OpenCE _looping_sound_fake_impulse_sound_bit, tag name "not a loop"): the loop sound plays once, sound_manager.c:3056
         loops.append(dict(tag=idx, name=name, flags=m.u32(o), tracks=tracks))
 
     for c, blob in paks.items():

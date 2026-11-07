@@ -86,8 +86,8 @@
 #define BSP_REFLECT_Z_BIAS 1.0000025f
 #define BSP_GLASS_Z_BIAS 1.0000035f
 
-/* object_lights.c:469-482 default_object_lighting.reflection_tint_color { alpha, red, green, blue }. HYPOTHESIS for the port: the real value comes
- * from the object's lightmap samples (object_lights.c:2347-2353), which this port does not export; the default is what OpenCE uses without one. */
+/* object_lights.c:471-484 default_object_lighting.reflection_tint_color { alpha, red, green, blue }. HYPOTHESIS for the port: the real value comes
+ * from the object's lightmap samples (object_lights.c:2385-2391), which this port does not export; the default is what OpenCE uses without one. */
 #define ENV_LIGHT_ALPHA 0.5f
 #define ENV_LIGHT_RGB 1.0f
 
@@ -175,7 +175,7 @@ static inline void env_vertex_colour(shz_vec3_t n, shz_vec3_t e, const env_shade
 }
 
 /* ---- Glass (docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Glass") ----
- * OpenCE rasterizer_xbox_transparent_geometry.c:2958-3156, the reflection pass of a shader_transparent_glass (flat cube map; the decode below uses
+ * OpenCE rasterizer_xbox_transparent_geometry.c:2964-3162, the reflection pass of a shader_transparent_glass (flat cube map; the decode below uses
  * port/linux/src/nv2a_psh.c's combiner reading):
  *   stage 0: R0 = dot(expand(T2), expand(C0)), C0 = 0.5 - camera forward / 2 (:3108-3118), so R0 = N . -forward;  R1 = cube x cube
  *   stage 1: R0 = max(R0, 0)^2 (input mapping unsigned identity);  stage 2: R1 = R1^2 (so cube^8)

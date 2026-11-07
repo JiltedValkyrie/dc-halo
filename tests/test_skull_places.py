@@ -191,8 +191,8 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("if (mp_match->trait_scale) total *= mp_match->trait_scale(mp_match->user, body, d->attacker);", gameplay)
         fn = level[level.index("static float mp_level_trait_scale(void *user, int victim, int attacker) {"):]
         fn = fn[:fn.index("\n}\n")]
-        self.assertIn("== MP_TRAIT_EXTRA_DAMAGE) scale *= 1.5f;", fn)        # game_engine.c:7706-7709
-        self.assertIn("== MP_TRAIT_DAMAGE_RESISTANT) scale *= 0.5f;", fn)     # game_engine.c:7711-7714
+        self.assertIn("== MP_TRAIT_EXTRA_DAMAGE) scale *= 1.5f;", fn)        # game_engine.c:7919-7922
+        self.assertIn("== MP_TRAIT_DAMAGE_RESISTANT) scale *= 0.5f;", fn)     # game_engine.c:7924-7927
         self.assertIn("r->match.hook.trait_scale = mp_level_trait_scale;", level)
 
     def test_effects_sit_behind_the_one_gate(self):

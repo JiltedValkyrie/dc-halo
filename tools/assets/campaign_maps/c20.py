@@ -8,7 +8,7 @@ NAME = "c20"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
-PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2570-2650 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
+PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2575-2655 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
 VEHICLES = False
 # Halo: DCE DEPARTURE (her decision 2026-10-29): c20's door_mainshaft stays walkable. OpenCE collides every machine's coll tag (the tag-name door rule of convert_campaign.machine_collides
 # would too), but this door opens by turning a 1.4 wu square plug 90 degrees in place: its footprint never opens, and the Dreamcast collider only follows a door's pose by position
@@ -21,7 +21,7 @@ INLINE_DORMANT = ()
 MOVIES = ()
 # The opening intro is skippable: mission runs `(if (cinematic_skip_start) (begin (set cinematic_ran true) (wake intro_cutscene_aux) (cinematic_intro)))` then `(cinematic_skip_stop)`.
 # OpenCE cinematic_skip_start (cutscene/cinematics.c:163) opens the skip window and saves at tick 0 (game_save_totally_unsafe); accept in the window reverts to that save
-# (player_control.c:1804, main.c:2013 main_skip_cinematic -> game_state_revert) and the body does not run (game_reverted). Same compile as a30 cutscene_intro / c40 cutscene_insertion.
+# (player_control.c:1820, main.c:2037 main_skip_cinematic -> game_state_revert) and the body does not run (game_reverted). Same compile as a30 cutscene_intro / c40 cutscene_insertion.
 SKIPPABLE_BODIES = ("cinematic_intro",)
 # The two cutscenes (2026-10-30, the census of in-level cutscenes neither compiled nor baked): cinematic_intro (the skip window above) calls cutscene_insertion
 # (cinematic_start, switch_bsp 0, the shots); enc7_10 calls cutscene_extraction with no skip window, which ends in game_won. Both are baked scenes; the VM runs

@@ -1,7 +1,7 @@
 """9c_hog_passenger_fire: the PLAYER's own weapon in a vehicle seat (her playtest 2, item 5; docs/archive/feature/VEHICLES.md "The player's weapon in a seat").
 
 * src/seat_fire.h on the host (tests/seat_fire_test.c, with gameplay.c's gameplay_seat_clip_aim copied in): the seat rule picks fire / no fire per seat and weapon class
-  (units.c:2390 / :8151 / :3105-3127), the aim clip (units.c:7543) and FIREFIGHT's unlimited ammo with the campaign's spending unchanged (weapons.c:1546, :2636, :2793).
+  (units.c:2399 / :8151 / :3105-3127), the aim clip (units.c:7579) and FIREFIGHT's unlimited ammo with the campaign's spending unchanged (weapons.c:1558, :2636, :2793).
 * The cyborg's (the player's) a30 seat rows from the real graph (needs HALO_XISO and assets_build/a30/tags.pak; skips without them).
 * The level.c wiring as source rules (level.c cannot be built on the host).
 """
@@ -69,7 +69,7 @@ class CyborgSeats(unittest.TestCase):
             self.assertIn(label, p["types"], label)
         self.assertEqual(1, p["armed"])
         self.assertGreaterEqual(p["armed_idle"], 0)                            # the rifle class' idle (the first armed class with clips; the empty flamethrower class is last)
-        self.assertGreaterEqual(p["aim"], 0)                                   # an aiming screen: the shot is clipped to it (units.c:10051)
+        self.assertGreaterEqual(p["aim"], 0)                                   # an aiming screen: the shot is clipped to it (units.c:10098)
         x0, x1, y0, y1 = p["bounds"]
         self.assertAlmostEqual(x0, -1.5707963, 5); self.assertAlmostEqual(x1, 1.5707963, 5)   # right / left 90 degrees
         self.assertAlmostEqual(y0, -0.3839724, 5); self.assertAlmostEqual(y1, 0.5235988, 5)   # the rifle class: down 22, up 30
@@ -100,11 +100,11 @@ class LevelWiring(unittest.TestCase):
         self.assertLess(view.index("player_seat_switch()"), view.index("vehicle_seated_input(&co,dt,look_scale,pitch_sign,entered_now);"))
         start = view.index("if (walk_mode && (player_vehicle<0 || player_seat_fire)")
         block = view[start:view.index("weapon_audio_silence();", start)]
-        self.assertIn("seat_fire_clip_dir(&player_seat_aim, fire_dir);", block)                                    # units.c:7543
+        self.assertIn("seat_fire_clip_dir(&player_seat_aim, fire_dir);", block)                                    # units.c:7579
         self.assertIn("aim_projectile(&ap, &aim_cur, cam, aim_base, hit, fire_dir);", block)                      # the autoaim bends the clipped aim
-        self.assertIn("!control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt)", block)                                               # players.c:4858-4866: seated, the action press is the exit
+        self.assertIn("!control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt)", block)                                               # players.c:4984-4992: seated, the action press is the exit
         self.assertIn("seated_fire ? player_seat_aim.muzzle : cam, fire_dir)", block)
-        # weapons.c:2405-2445 + units.c:4992-5002: the shot leaves the hand moved onto the seat camera's line (the cyborg fires from camera), its tracer the hand
+        # weapons.c:2462-2502 + units.c:5030-5040: the shot leaves the hand moved onto the seat camera's line (the cyborg fires from camera), its tracer the hand
         self.assertIn("fire_player_shot(fire_dir, seated_fire ? seat_origin : NULL, seated_fire ? player_seat_aim.muzzle : NULL);", block)
         self.assertIn("aim_line_origin_on_camera(marker, aim_base, player_seat_aim.muzzle, seat_origin);", block)
         self.assertIn("aim_projectile(&ap, aim_has ? &aim_cur : NULL, seat_origin, aim_base, point, fire_dir);", block)   # aim_line.h: always toward the reticle's point

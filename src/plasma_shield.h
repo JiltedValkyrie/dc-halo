@@ -2,13 +2,13 @@
  * Data: shield.bin (tools/assets/plasma_shield.py, which lists the OpenCE traces); level.c draw_shield_arms draws it.
  *
  * OpenCE (<OpenCE checkout>/source), CONFIRMED:
- *   - objects/objects.c:5154-5289 / math/periodic_functions.c:375-380: the cyborg's B out = (recent shield damage) ^ 0.25 (`map to very early`);
- *     the damage is 1.0 after a shield hit and loses 1/60 a tick (damage.c:988, :2149-2167; gameplay_player_t.shield_damage).
- *   - rasterizer_xbox_plasma_energy.c:200-317: intensity = B ^ intensity_exponent; offset = B ^ offset_exponent * offset_amount; the colour is
+ *   - objects/objects.c:5456-5507 / math/periodic_functions.c:379-384: the cyborg's B out = (recent shield damage) ^ 0.25 (`map to very early`);
+ *     the damage is 1.0 after a shield hit and loses 1/60 a tick (damage.c:994, :2149-2167; gameplay_player_t.shield_damage).
+ *   - rasterizer_xbox_plasma_energy.c:209-334: intensity = B ^ intensity_exponent; offset = B ^ offset_exponent * offset_amount; the colour is
  *     parallel .. perpendicular; each of the two noise maps scrolls game_time_sec / animation_period * animation_direction at its noise map scale;
  *     blend SRCALPHA / ONE, no z write, no culling.
  *   - rasterizer_xbox_models.c:1648-1667: nothing is drawn while B is exactly 0 (so the pass costs one compare a frame at rest).
- *   - interface/first_person_weapons.c:551-572: the hands draw the unit's modifier shader. That block is marked "port:" - OpenCE's own addition to the
+ *   - interface/first_person_weapons.c:568-590: the hands draw the unit's modifier shader. That block is marked "port:" - OpenCE's own addition to the
  *     matched Xbox code (display.viewmodel_shield) - and plasma_energy.c:54,187-194 caps the offset to 0.0075 wu on the arms.
  * There is NO OpenCE flare for the shield coming back: this shader reads recent shield damage only (the recharge is a damage effect and the HUD).
  *

@@ -135,7 +135,7 @@ class StartScan(unittest.TestCase):
 
     def test_starts_inside_a_hull_are_counted_when_nothing_within_reach_is_free(self):
         """A centre inside a prop's hull (the reviewer's case). OpenCE's biped_fix_position reaches 0.8 wu (0.4 fudge + 0.4 collision_fix_pill) and returns FALSE past it; the port has no other anchor
-        to try (players.c:2085), so it leaves the body and counts it (amove_total_repair_failed). What the loop can free walks like a legal start: at most 3% of the repaired ones are bad."""
+        to try (players.c:2096), so it leaves the body and counts it (amove_total_repair_failed). What the loop can free walks like a legal start: at most 3% of the repaired ones are bad."""
         (case, n, skipped), = self.scan((("a30", "a30_b"),), "inside", 12, 40, 0.02, 1.0)
         if skipped:
             self.skipTest(str(skipped))
@@ -165,7 +165,7 @@ class StartScan(unittest.TestCase):
 
 
 class FidelityChecks(unittest.TestCase):
-    """The fudge vectors and the loop are OpenCE's (bipeds.c:554 fudge_vectors, :1115 biped_fix_position)."""
+    """The fudge vectors and the loop are OpenCE's (bipeds.c:555 fudge_vectors, :1115 biped_fix_position)."""
 
     def test_fudge_vector_table_is_opence_first_18(self):
         if OPENCE is None or not (OPENCE / "units/bipeds.c").exists():
@@ -182,7 +182,7 @@ class FidelityChecks(unittest.TestCase):
         self.assertEqual(len(want), 81)
         self.assertEqual(got, want[:54])
         self.assertIn("biped_fix_position", ours)
-        # the factor and the distance: maximum_radius_fudge_factor 2.0 * pill_width (players.c:2074 passes 2.f with use_radius_as_multiplier) and collision_fix_pill at pill_width * 2 (:1271)
+        # the factor and the distance: maximum_radius_fudge_factor 2.0 * pill_width (players.c:2085 passes 2.f with use_radius_as_multiplier) and collision_fix_pill at pill_width * 2 (:1271)
         self.assertIn("2.0f * r * fudge_vectors[i][0]", ours)
         self.assertIn("bipmove_fix_pill(M.bsp, at, 2.0f * r, height, r, fixed)", ours)
 

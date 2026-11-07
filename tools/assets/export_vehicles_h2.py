@@ -4,7 +4,7 @@
 The host's vehicles.bin (export_vehicles.py, Blood Gulch's Warthog, Scorpion and Ghost types) is read back and its placements replaced by the Halo 2 map's own spawns,
 swapped onto the host's types (H2_VEHICLE_SWAP, Scholar 2026-11-07): the type table, physics and seats stay byte for byte, so the model, hull and sound loads are a CE map's
 (level.c load_models only loads the types a placement uses). The match places them through its variant set as every vehicle (src/mp_vehicles.h: Slayer places the Warthog
-only, game_engine.c:6058), so the Ghosts stand on sets that allow them. level.c mp_vehicles_file reads this file through map_mp_t vehicles.
+only, game_engine.c:6226), so the Ghosts stand on sets that allow them. level.c mp_vehicles_file reads this file through map_mp_t vehicles.
 Run: python tools/assets/export_vehicles_h2.py <zanzibar> <assets_build/bloodgulch/vehicles.bin> <out vehicles_zanzibar.bin>   (the map from DCE_H2_MAPS / export/h2/maps)"""
 import struct
 import sys

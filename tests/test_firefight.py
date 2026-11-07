@@ -181,7 +181,7 @@ class FirefightPins(unittest.TestCase):
                        "ff_tp_action_start(FF_TP_ACT_MELEE);", "ff_tp_action_start(FF_TP_ACT_THROW);", "gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE",
                        'anim_find(&m->graph->set, "stand rifle throw-grenade")', 'snprintf(act, sizeof(act), "%.4s melee", d->label);',
                        '"turn-left"', '"turn-right"', "fftp_pose_in_t pose_in = {", "int clip = fftp_pose(&pose_in, &one_shot), looping = !one_shot;",   # the pose is firefight_tp.h's (tests/test_firefight_tp_pose.py)
-                       "units.c:10319-10324", "bipeds.c:4373", "ff_tp_reset();"):
+                       "units.c:10366-10371", "bipeds.c:4366", "ff_tp_reset();"):
             self.assertIn(needle, level, needle)
         body = level[level.index("static void firefight_player_body(void) {"):]
         self.assertIn("if (!ff_tp_active()", body[:300])   # no frame of waiting for chase_view_on
@@ -297,7 +297,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("firefight_overlay_test: ok", FirefightHost.run_c(self, ["tests/firefight_overlay_test.c"]))
 
     def test_overlay_does_not_pause(self):
-        """START in FIREFIGHT opens the overlay over the running game (OpenCE's multiplayer pause: player_control.c:606-621 / 655-659), never resident_pause; the player's input is
+        """START in FIREFIGHT opens the overlay over the running game (OpenCE's multiplayer pause: player_control.c:611-626 / 655-659), never resident_pause; the player's input is
         zeroed; the frame goes on; nothing is saved, silenced, drained or freed."""
         level = read("src/level.c")
         loop = level[level.index("int level_view(const char *name"):]

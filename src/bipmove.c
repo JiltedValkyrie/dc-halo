@@ -41,7 +41,7 @@ float bipmove_gravity_scale(void) { return gravity_scale; }
 #define MAX_TRAVERSAL_DEPTH 128              /* physics/bsp3d.h:25 MAXIMUM_BSP3D_TRAVERSAL_DEPTH */
 #define PRISM_POINTS 8                       /* MAXIMUM_POINTS_PER_COLLISION_PRISM */
 #define MAXF BIPMOVE_MAX_FEATURES
-#define QUERY_MARGIN 0.0625f                 /* collisions.c:903 radius += 0.0625f */
+#define QUERY_MARGIN 0.0625f                 /* collisions.c:908 radius += 0.0625f */
 
 bipmove_stats_t bipmove_stats;
 int bipmove_surface_reject = 1;
@@ -834,7 +834,7 @@ static void build_features(bipmove_bsp_t *b, float height, float width, flist_t 
     f->p = prisms; f->np = np;
 }
 
-/* ---- placed objects: the parts of static scenery are feature sources of the same list (collisions.c:930-960 object_get_features_in_sphere ->
+/* ---- placed objects: the parts of static scenery are feature sources of the same list (collisions.c:935-967 object_get_features_in_sphere ->
  * collision_models.c:295 collision_model_get_features_in_sphere -> collision_features.c:473 collision_bsp_get_features_in_sphere with the node matrix) ---- */
 static bipmove_objects_fn g_obj_fn;
 static void *g_obj_user;
@@ -976,7 +976,7 @@ int bipmove_objects_point_solid(const float point[3]) {
 }
 static int point_solid_all(const bipmove_bsp_t *b, const float *p) { return bipmove_point_solid(b, p) || bipmove_objects_point_solid(p); }
 
-/* collision_get_features_in_sphere (collisions.c:875): the structure, then the objects near the sphere, one list */
+/* collision_get_features_in_sphere (collisions.c:880): the structure, then the objects near the sphere, one list */
 static int get_features(bipmove_bsp_t *b, const float *center, float radius, float height, float width, flist_t *f) {
     uint64_t t0 = BM_T0();
     run_query(b, center, radius + QUERY_MARGIN, height, width);
@@ -1204,7 +1204,7 @@ static int features_test_point(const flist_t *f, const float *pt, bipmove_hit_t 
 }
 
 /* ======================================================================================================================================== */
-/* collision_move_point / collision_move_pill (collisions.c:1213-1607)                                                                      */
+/* collision_move_point / collision_move_pill (collisions.c:1220-1614)                                                                      */
 
 static void clip_velocity_to_plane(const float *v, const bipmove_plane_t *pl, float *out) {   /* :1227 */
     float distance = -dot3(v, pl->n);
@@ -1392,7 +1392,7 @@ int bipmove_test_point(bipmove_bsp_t *b, const float point[3], float height, flo
     return features_test_point(&f, point, deepest);
 }
 
-/* collisions.c:1908 collision_fix_pill_nudge_collision (structure only) */
+/* collisions.c:1915 collision_fix_pill_nudge_collision (structure only) */
 static void fix_pill_nudge(const bipmove_bsp_t *b, const float *point, const float *vector, bipmove_hit_t *collision) {
     if (collision->t > 0.0f) {
         float *contact = collision->point;
@@ -1409,7 +1409,7 @@ static void fix_pill_nudge(const bipmove_bsp_t *b, const float *point, const flo
 }
 
 int bipmove_fix_pill(bipmove_bsp_t *b, const float old_position[3], float distance, float height, float width, float new_position[3]) {
-    static const float offsets[17][3] = {   /* collisions.c:999 */
+    static const float offsets[17][3] = {   /* collisions.c:1006 */
         { -1.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { 0.0f, 1.0f, 0.0f },
         { -0.70710677f, -0.70710677f, 0.0f }, { 0.70710677f, 0.70710677f, 0.0f }, { 0.70710677f, -0.70710677f, 0.0f }, { -0.70710677f, 0.70710677f, 0.0f },
         { 0.0f, 0.0f, 1.0f }, { -0.70710677f, 0.0f, 0.70710677f }, { 0.70710677f, 0.0f, 0.70710677f }, { 0.0f, -0.70710677f, 0.70710677f },
@@ -1498,7 +1498,7 @@ void bipmove_kind_default(bipmove_kind_t *k, float radius) {
 }
 
 /* ======================================================================================================================================== */
-/* biped_update_physics (bipeds.c:2371-3097)                                                                                                */
+/* biped_update_physics (bipeds.c:2349-3075)                                                                                                */
 
 static void flying_axes(const float *forward, float *left, float *up) {   /* biped_build_flying_axes :1436 */
     up[0] = 0.0f; up[1] = 0.0f; up[2] = 1.0f;
@@ -1512,7 +1512,7 @@ static void flying_axes(const float *forward, float *left, float *up) {   /* bip
     normalize3(up);
 }
 
-/* squared distance from `point` to the segment v0 -> v1, written like bipeds.c:2755 (t along vertex0 -> vertex1, clamped to the end points) */
+/* squared distance from `point` to the segment v0 -> v1, written like bipeds.c:2733 (t along vertex0 -> vertex1, clamped to the end points) */
 static float edge_distance2(const float *point, const float *v0, const float *v1) {
     float edge_vector[3], closest[3], dd[3];
     sub3(v1, v0, edge_vector);
@@ -1524,7 +1524,7 @@ static float edge_distance2(const float *point, const float *v0, const float *v1
     return mag2(dd);
 }
 
-/* The surface across ring edge k of surface `es` (bipeds.c:2713 edge->surface_indices[!reverse]) without a baked adjacency of every edge.
+/* The surface across ring edge k of surface `es` (bipeds.c:2691 edge->surface_indices[!reverse]) without a baked adjacency of every edge.
  *   1. The .dcm "neigh" table lists the ring edges where the rule below is not exact (about 2.4% of the ring edges: 4 surfaces on one vertex pair, an open edge,
  *      a neighbour that no leaf reaches): neighbour and `reverse` (es is the edge's surface_indices[1]) come from there.
  *   2. Any other ring edge: the one other surface whose ring runs end -> start over the same two vertices (vertex ids are the edge's own: the .dcm numbers each
@@ -1744,7 +1744,7 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
             bipmove_plane(b, sf.plane16, &plane);
             float distance = -(plane.n[0] * clipped_position[0] + plane.n[1] * clipped_position[1] + plane.n[2] * clipped_position[2] - plane.d);
             float point[3] = { plane.n[0] * distance + clipped_position[0], plane.n[1] * distance + clipped_position[1], plane.n[2] * distance + clipped_position[2] };
-            /* DC: bipeds.c:2731 walks every ring edge of the support surface. The .dcm keeps the neighbours across edges only for the climbable ones
+            /* DC: bipeds.c:2709 walks every ring edge of the support surface. The .dcm keeps the neighbours across edges only for the climbable ones
              * (about 1 B per ring entry more would cost 60 KB per BSP): a normal biped (neighbour must be climbable) reads that baked list,
              * a climbs_anything biped (flood forms) finds the neighbour across each ring edge at run time (neighbour_across). */
             if (climbing) {
@@ -1763,7 +1763,7 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
                     if (nb < 0)
                         continue;
                     if (reverse)
-                        d2 = edge_distance2(point, v1, v0);            /* the record runs vertex0 = this ring edge's end (bipeds.c:2742) */
+                        d2 = edge_distance2(point, v1, v0);            /* the record runs vertex0 = this ring edge's end (bipeds.c:2720) */
                     if (!(d2 < best_d2))
                         continue;
                     bipmove_surface_t ns;
@@ -1901,7 +1901,7 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
     }
 }
 
-/* bipeds.c:3052-3087, the test itself: the features of a sphere of half the standing height around the middle of the standing pill, with the biped's own radius as the width,
+/* bipeds.c:3030-3065, the test itself: the features of a sphere of half the standing height around the middle of the standing pill, with the biped's own radius as the width,
  * and the line the pill's lower sphere centre would travel standing up (height - 2 radius) against them. */
 int bipmove_cannot_stand(bipmove_bsp_t *b, const float base[3], float standing_height, float collision_radius) {
     float radius = standing_height * 0.5f;
@@ -1921,13 +1921,13 @@ void bipmove_input_default(bipmove_input_t *in) {
     memset(in, 0, sizeof *in);
     in->forward[0] = 1.0f;
     in->aiming[0] = 1.0f;
-    in->acceleration_maximum = 0.0053333333f;   /* bipeds.c:3564 */
+    in->acceleration_maximum = 0.0053333333f;   /* bipeds.c:3554 */
     in->ground_tangential_velocity_max = BIPMOVE_REAL_MAX;
 }
 
 void bipmove_actor_init(bipmove_actor_t *a) {
     memset(a, 0, sizeof *a);
-    a->ground_plane = bipmove_depths_of_hell;   /* bipeds.c:4174 biped_new, :645 biped_reset */
+    a->ground_plane = bipmove_depths_of_hell;   /* bipeds.c:4164 biped_new, :645 biped_reset */
     a->support_surface = -1;
 }
 
@@ -1942,7 +1942,7 @@ void bipmove_pill(const bipmove_kind_t *k, const bipmove_input_t *in, const floa
     *width = k->collision_radius;
 }
 
-int bipmove_actor_find_support(bipmove_bsp_t *b, bipmove_actor_t *a, const bipmove_kind_t *k, const float origin[3]) {   /* bipeds.c:2307 */
+int bipmove_actor_find_support(bipmove_bsp_t *b, bipmove_actor_t *a, const bipmove_kind_t *k, const float origin[3]) {   /* bipeds.c:2285 */
     bipmove_input_t in;
     bipmove_input_default(&in);
     float base[3], height, width;
@@ -1975,7 +1975,7 @@ static int actor_tick(bipmove_bsp_t *b, bipmove_actor_t *a, const bipmove_kind_t
     float base[3];
     bipmove_pill(k, in, origin, base, &p->height, &p->width);
     uint16_t fl = (uint16_t)(in->flags & (BIPMOVE_IN_DEAD | BIPMOVE_IN_NO_COLLISION | BIPMOVE_IN_PASS_THROUGH_BIPEDS | BIPMOVE_IN_ABSOLUTE_MOVEMENT));
-    if (in->crouch != 0.0f) {                       /* bipeds.c:3966: crouched whenever biped.crouch != 0, trying to stand when the animation is not crouching */
+    if (in->crouch != 0.0f) {                       /* bipeds.c:3956: crouched whenever biped.crouch != 0, trying to stand when the animation is not crouching */
         fl |= BIPMOVE_IN_CROUCHED;
         fl |= (uint16_t)(in->flags & BIPMOVE_IN_TRYING_TO_STAND);
     }
@@ -2016,7 +2016,7 @@ int bipmove_actor_step(bipmove_bsp_t *b, bipmove_actor_t *a, const bipmove_kind_
     a->slipping = (out & BIPMOVE_OUT_SLIPPING) != 0;
     copy3(origin, p->new_position);
     if (!(k->biped_flags & BIPMOVE_KIND_PILL_CENTERED))
-        origin[2] -= p->width;                  /* bipeds.c:4029 */
+        origin[2] -= p->width;                  /* bipeds.c:4019 */
     return out;
 }
 

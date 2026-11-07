@@ -56,7 +56,7 @@ Status: WORKING (rows confirmed, voices heard or a10-b40 stream), SILENT (rows p
 | d20 | `chapter_d20_1..3`; `enc3_8 enc6_3 enc7_2 section1` triggers | WORKING | none | 0 |
 | d40 | `timer_begin`, Warthog run, `trench_pelican_thread` Echo 419 shoot-down | CODED option A (wt-hookup 4152faa, 11-03), waits its bake + boot | options in D40_TRENCH_PELICAN.md; F151 | 0 (bake) |
 | d40 | `bridge_1` / `chief_duck` Cortana holo flash | sound only, no sprite | CUTSCENE_CENSUS "Cortana's holo flash" | S |
-| all | `unit_set_emotion` faces | CODED (Senior triage 11-03); only a10 gate left (F78/F82 frozen: byte-identical proof before a10 on) | OpenCE units.c:4051 emotion animation overlay | S (a10 gate) |
+| all | `unit_set_emotion` faces | CODED (Senior triage 11-03); only a10 gate left (F78/F82 frozen: byte-identical proof before a10 on) | OpenCE units.c:4089 emotion animation overlay | S (a10 gate) |
 | all | `cinematic_screen_effect_*` | MISSING everywhere | Dreamcast departure (post pass), b1 owner | PARKED |
 
 ## Ranked for Senior (effort x her pain)

@@ -308,9 +308,9 @@ Actors hold their weapon as a card at the hand.
 
 **What OpenCE does.**
 - `ai/actors.c:2440 actor_customize_unit` creates the variant's weapon.
-- `units/units.c:7639 unit_ready_desired_weapon` attaches it: `object_attach_to_marker(unit, weapon_class->hand_marker_name, weapon,
-  weapon_class->grip_marker_name)` (`objects/objects.c:3969`).
-- The hand marker comes from the seat's weapon class whose weapon type label matches the weapon's label (`units.c:8151`, the last
+- `units/units.c:7675 unit_ready_desired_weapon` attaches it: `object_attach_to_marker(unit, weapon_class->hand_marker_name, weapon,
+  weapon_class->grip_marker_name)` (`objects/objects.c:4126`).
+- The hand marker comes from the seat's weapon class whose weapon type label matches the weapon's label (`units.c:8192`, the last
   matching class wins).
 - Every a10 class has an empty grip marker, so the weapon's origin sits at the hand marker.
 
@@ -320,7 +320,7 @@ Actors hold their weapon as a card at the hand.
   - elite: `right hand elite`, node 21
   - grunt: `right hand`, node 16
 - At BSP load, `level.c hold_weapon`:
-  - resolves that marker on the actor model (`model_marker`, OpenCE `models.c:832 model_get_marker_by_name`);
+  - resolves that marker on the actor model (`model_marker`, OpenCE `models.c:837 model_get_marker_by_name`);
   - stores `bind[node] * marker`;
   - loads the weapon's third person model and makes its atlas resident (`load_cards`, `held_card`). The mesh textures stay
     unloaded unless a pickup of that weapon lies in the BSP.
@@ -338,19 +338,19 @@ Actors hold their weapon as a card at the hand.
 2. **Bias 0.** The card sits at the weapon's own depth and is depth-tested against the body, so parts behind the torso are hidden.
    Static cards are pulled forward by `CARD_BIAS`; held cards are not.
 3. **Lighting.** The sun is baked into the atlas in weapon space, so it turns with the gun. There is no flashlight term.
-4. **No weapon card on a dead actor.** OpenCE keeps the weapon in the hand until `weapon_drop_delay_ticks` and then drops it (`units.c:2842`,
+4. **No weapon card on a dead actor.** OpenCE keeps the weapon in the hand until `weapon_drop_delay_ticks` and then drops it (`units.c:2851`,
    :5703); the port drops the pickup after that delay (M3/M4) but the held card is gone at the instant of death (docs/archive/feature/WEAPON_AUDIT.md M4).
 5. **No weapon when the body is not drawn** (culled, beyond reach, or the object list is full).
 6. **Stand seat only.** The hand marker and the stance always come from the stand seat; OpenCE uses the current seat (alert, crouch
    and flee classes may differ). The class clip is played as is, with no random permutation (`model_animations.c:692`).
-7. **A missing marker draws no card.** OpenCE falls back to node 0 (`objects.c:1979`). Only model-level markers are matched, as in
+7. **A missing marker draws no card.** OpenCE falls back to node 0 (`objects.c:2123`). Only model-level markers are matched, as in
    OpenCE.
 8. **64 px cells.** Held weapons get 512 px atlases with 64 px cells (`bake_impostors.py held_weapon_models`, from
    `weapons.json`); other small props keep 256 px atlases with 32 px cells.
 
 **Weapons that are no weapons.bin kind (2026-10-26).** The held weapon code knew only the eight kinds (`weapon.h` WPN_*), so a variant
 whose weapon is none of them held nothing: the sword elites (`elite commander energy sword`, `stealth elite major energy sword`), the
-flamethrower carriers and the grunts' fuel rod guns. OpenCE attaches every variant weapon the same way (`units.c:7639`).
+flamethrower carriers and the grunts' fuel rod guns. OpenCE attaches every variant weapon the same way (`units.c:7675`).
 - `weapons.bin` variant `held_model` (u16, was pad; `export_weapons.py held_model_of`): the weapon's third person model when it goes in a
   hand marker, 0xFFFF none (an integrated weapon: hunter fuel rod, sentinel beam). Kinds carry it too; their path is unchanged.
 - `bake_impostors.py held_weapon_models` gives those models the held 512 atlas (64 px cells).
@@ -388,7 +388,7 @@ flamethrower carriers and the grunts' fuel rod guns. OpenCE attaches every varia
 - Triangles saved (assault rifle 636 each, the only weapon model in the a10, a30, c10, c40 and d40 scenes): a10 x10 37 rifles, up to 13 at once (8,268), x30 2 (1,272), a30 bridge 1, c40 insertion 2 (1 at once), c10 x50 and extraction 1 each, d20 insertion / lift / fall 1 each and captain 2, d40 x70 legendary 1; x20 and the handover none. Cost: the rifle atlas, 89 KB of video memory per weapon kind in the scene (impostors.pak has a row for the assault rifle, pistol, plasma pistol, plasma rifle and the two grenades on a10; the others on each map's own pak); a weapon whose atlas does not fit is its mesh. Not booted.
 
 **Thrown grenades and dropped weapons (2026-10-19).**
-- OpenCE: a thrown grenade is a projectile object with the equipment's model (matg grenades); a dropped weapon is its model on the floor (`units.c:6817-6834`). The port had a 0.022 wu dark ball for the frag grenade and no card for weapons the BSP did not give an actor.
+- OpenCE: a thrown grenade is a projectile object with the equipment's model (matg grenades); a dropped weapon is its model on the floor (`units.c:6853-6870`). The port had a 0.022 wu dark ball for the frag grenade and no card for weapons the BSP did not give an actor.
 - Dreamcast departure, as the held weapons: a card of the model. The `weapons.bin` grenade record carries the equipment's model tag (`wpn_grenade_def_t.model`, was pad; re-export needed, 0 in an old file keeps the old ball/glow). `level.c draw_grenade_card` draws it spinning about the vertical on the translucent list.
 - Every weapon model the BSP already has (carried or placed) gets a resident card, so a swapped or dead-actor drop is visible. `load_cards` loads held weapon and grenade atlases before scenery atlases (they have no placement uses to rank by, so scenery cards could take the VRAM first).
 - Not verified on screen: the user boots the dev image.
@@ -399,7 +399,7 @@ flamethrower carriers and the grunts' fuel rod guns. OpenCE attaches every varia
 - A weapon or grenade without a resident card is drawn as its mesh (`level.c draw_weapon_mesh`: `draw_regions` on the translucent list at fade 0.996, so every part, nearly opaque; near geometry within 14 wu, the low one past it). The mesh textures upload lazily from the slack `fit_room` leaves; a part whose texture cannot upload draws nothing (`draw_part_missing`). `capture_held` no longer needs the card; it needs the model.
 - An armed actor drawn as its own card now has its weapon too (`capture_held_card`: the bind pose hand, as a far body in the bind pose).
 - A weapon lying on the ground (a drop of a dead actor or the player, `model_tag` 0) is drawn out to 60 wu (was 20), card or mesh.
-- Not changed (departure 4 stays): a dying actor's weapon is not in its hand during the death clip; it appears on the floor at the drop delay (`units.c:6817`). OpenCE also drops the carried grenades at death (`unit_died`); not ported (docs/archive/feature/WEAPON_AUDIT.md M4).
+- Not changed (departure 4 stays): a dying actor's weapon is not in its hand during the death clip; it appears on the floor at the drop delay (`units.c:6853`). OpenCE also drops the carried grenades at death (`unit_died`); not ported (docs/archive/feature/WEAPON_AUDIT.md M4).
 - Boot: look at armed enemies and marines at 5, 15, 30 wu; a dead elite's rifle on the floor; a thrown frag and plasma grenade; serial lines `Object card skipped (VRAM)` say which atlas still fell back.
 
 ## Cortana card (2026-10-19)

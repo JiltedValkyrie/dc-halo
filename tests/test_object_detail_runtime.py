@@ -146,7 +146,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
 
     def test_hands_detail_pass_gated_by_s1(self):
         """Her ruling 2026-10-29 (via the lead): the first person hands keep their armour detail pass (a Dreamcast departure: OpenCE applies the
-        detail stage in the hands' one draw, interface/first_person_weapons.c:583 render_model(hands)). It is dropped ONLY while the dynamic
+        detail stage in the hands' one draw, interface/first_person_weapons.c:601 render_model(hands)). It is dropped ONLY while the dynamic
         controller's S1 sheds load (dyndist_s1_active, dyndist.h), and only with OBJECT DETAIL DYNAMIC (frame_far_on). FRAME FAR's ramp step 0
         (hands, framefar.h hands_shed) reports it, and the hands are the FIRST thing S1 sheds."""
         text = self.level()

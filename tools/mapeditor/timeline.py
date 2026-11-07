@@ -8,7 +8,7 @@ editor shows at tick N is what cinematic_update has applied by then:
   5 MOVE          position + angles                         6 SCALE
   7-9, 11 audio   ignored here                              10 CLEAR   every actor removed
   12 ANIMATION    clip index (aux, 0xFFFFFFFF stops) from this tick, v0 = frames; an actor with a PATH (19) leaves it after its
-                  last frame (src/cinematic.c end_custom_animations, OpenCE units.c:10445), the others hold that frame
+                  last frame (src/cinematic.c end_custom_animations, OpenCE units.c:10492), the others hold that frame
   13 ATTACH       child follows parent's node (cinematic_mount)   14 DETACH
   15 VARIANT      permutation variant (s16 of aux)          16 RECORDING  sets the destroy token
   17 BEAUTIFY     movie-star flag                           18 REPRESENTATION  1 mesh / 2 card (editor override, build output)
@@ -63,7 +63,7 @@ class CameraState:
 
     @property
     def opence_vertical_fov(self):
-        """OpenCE's vertical field of view for this camera value (main.c:1163-1167 set_window_camera_values:
+        """OpenCE's vertical field of view for this camera value (main.c:1170-1174 set_window_camera_values:
         2 * atan(0.75 * 0.85 * tan(fov / 2)), render_cameras.c:298-302 'adjusted field of view tangent'). The port draws the
         same projection in cutscenes and scripted cameras (src/level.c cutscene_focal = 320 / (0.85 tan(fov / 2))): at 4:3 its
         horizontal angle is opence_horizontal_fov(). `fov` is the camera point's raw value."""
@@ -432,7 +432,7 @@ class CutsceneTimeline:
         clip = clip_frame = clip_frames = None
         clip_index = None
         if a.anim >= 0 and a.path and a.anim_frames and tick >= a.anim_tick + a.anim_frames - 1:
-            pass   # src/cinematic.c end_custom_animations (OpenCE units.c:10445): a unit with a path leaves its finished clip; the editor shows its idle
+            pass   # src/cinematic.c end_custom_animations (OpenCE units.c:10492): a unit with a path leaves its finished clip; the editor shows its idle
         elif a.anim >= 0:
             clip_index = a.anim
             nm, frames = self.catalog.cinematic_clip(self.scene_index, a.model, a.anim)

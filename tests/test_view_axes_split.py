@@ -1,7 +1,7 @@
 """One camera for every draw pass (F-VIEW-SHAKE, 2026-11-05). level.c keeps two sets of view axes: right_axis / up_axis / fwd_axis are the camera the frame DRAWS (set_camera: the player
 effect's shake included, the axes view_mat holds), aim_right / aim_up / aim_fwd are the same camera WITHOUT the shake (aim, fire, walk, collision rays, the audio listener). OpenCE has one
-shaken camera for every draw (main/main.c:1154-1213 set_window_camera_values; sky render/render_sky.c:216-278; first person weapon first_person_weapons.c:1141; HUD markers
-interface/hud.c:923) and the listener takes the observer (sound/game_sound.c:955). Source pins: the number of reader lines of each set in each function is listed below, so a new reader
+shaken camera for every draw (main/main.c:1161-1220 set_window_camera_values; sky render/render_sky.c:216-278; first person weapon first_person_weapons.c:1161; HUD markers
+interface/hud.c:925) and the listener takes the observer (sound/game_sound.c:955). Source pins: the number of reader lines of each set in each function is listed below, so a new reader
 fails until it is classified on purpose. The scanner matches braces (comments, strings and preprocessor lines do not count), so a function with a signature over several lines is its own function."""
 from pathlib import Path
 import re

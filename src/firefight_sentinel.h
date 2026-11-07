@@ -1,7 +1,7 @@
 /* FIREFIGHT's sentinels (QUARANTINE's third group): they fly (OUTPOST O10; Halo: DCE DEPARTURE for the mode, the flight is OpenCE's). Portable, host tested by tests/firefight_sentinel_test.c; level.c
  * firefight_sentinels_tick drives it, FIREFIGHT only: the campaign's sentinel still hovers where it was placed (gameplay.c move_actor, hovers()).
  *
- * The flight model is OpenCE's flying biped, one tick at a time (units/bipeds.c:3866-3903 biped_update_moving, the flying throttle; :2390-2420 biped_update_physics, the flying velocity step;
+ * The flight model is OpenCE's flying biped, one tick at a time (units/bipeds.c:3856-3893 biped_update_moving, the flying throttle; :2390-2420 biped_update_physics, the flying velocity step;
  * :1436 biped_build_flying_axes; src/bipmove.c has the same physics for the mover): the throttle (forward, sideways, up, each -1..1) times `max velocity` (forward) and `max sidestep velocity`
  * (sideways and up) is the desired velocity on the flying axes, and the velocity moves toward it by at most a mix of `acceleration` and `deceleration` per tick (deceleration when the throttle
  * is small). No gravity. The numbers are the c40 / d40 sentinel bipd's (tools/assets/probe_actor_kinds.py reads the same tag): max velocity 2.25, max sidestep velocity 1.8, acceleration 0.06,
@@ -57,7 +57,7 @@ static inline void ffs_init(ffs_t *s, uint32_t seed, unsigned row) {
     s->ready = 1;
 }
 
-/* The flying axes of a horizontal forward (fx, fy) (bipeds.c:1436 with global up): left = up x forward. */
+/* The flying axes of a horizontal forward (fx, fy) (bipeds.c:1421 with global up): left = up x forward. */
 static inline void ffs_axes(float fx, float fy, float left[2]) { left[0] = -fy; left[1] = fx; }
 
 /* The throttle (forward, sideways, up) of one tick and the forward it is on. pos: the sentinel's centre; goal: what it flies at (kind FFS_GOAL_*); centre: the arena's;
@@ -80,7 +80,7 @@ static inline void ffs_throttle(const ffs_t *s, const float pos[3], int kind, co
     thr[2] = ffs_clamp1((want - pos[2]) * FFS_UP_GAIN);
 }
 
-/* One tick of the flight (bipeds.c:3866-3903 then :2390-2420): the velocity steps toward the throttle's, the displacement of the tick is returned in delta (wu). */
+/* One tick of the flight (bipeds.c:3856-3893 then :2390-2420): the velocity steps toward the throttle's, the displacement of the tick is returned in delta (wu). */
 static inline void ffs_step(ffs_t *s, const float thr[3], const float fwd[2], float delta[3]) {
     float left[2];
     ffs_axes(fwd[0], fwd[1], left);

@@ -101,7 +101,7 @@ class ReflectionWiringTests(unittest.TestCase):
         self.assertLess(regions.index("draw_env_part(m, part"), regions.index("draw_matcap_part(m, part, (unsigned)shader);"))
         part = function("draw_matcap_part")
         self.assertIn("env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff)", part)   # OpenCE's falloff / cutoff
-        self.assertIn("fraction <= 0.0f", part)                                                     # models.c:2046: no pass at 0
+        self.assertIn("fraction <= 0.0f", part)                                                     # models.c:2063: no pass at 0
         self.assertIn("verts_left <= FX_VERTEX_RESERVE + vertex_count", part)
         self.assertIn("env_mode = 3;", part)
         verts = function("matcap_vertices")

@@ -1,4 +1,4 @@
-"""F103a: object_pvs_set_object / object_pvs_activate / object_pvs_clear (objects.c:512, :575; players.c:1789-1839) compile to CAMP_OBJECT aux PVS_SET / PVS_CLEAR, the campaign keeps
+"""F103a: object_pvs_set_object / object_pvs_activate / object_pvs_clear (objects.c:550, :575; players.c:1797-1847) compile to CAMP_OBJECT aux PVS_SET / PVS_CLEAR, the campaign keeps
 one activating object in the revert snapshot, and the level's coarse_vis -2 (dormancy) is the player's PVS row OR that object's row; a sight test (-1) never takes it."""
 import unittest
 from pathlib import Path

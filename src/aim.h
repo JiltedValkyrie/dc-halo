@@ -70,7 +70,7 @@ float aim_composite_attenuation(float distance, float maximum_distance, float an
 
 /* aim_assist: best enemy in the cones with a clear line from the eye (world->trace). dir must be unit length.
  * aim_find_c also applies the matg inconsequential-target scale to the magnetism of actors flagged GP_AIM_INCONSEQUENTIAL
- * (aim_assist.c:359) and orders by the scaled level, as OpenCE does; c may be NULL (scale 1). aim_find is aim_find_c with c NULL.
+ * (aim_assist.c:362) and orders by the scaled level, as OpenCE does; c may be NULL (scale 1). aim_find is aim_find_c with c NULL.
  * Actors flagged GP_AIM_IGNORED are never targets. */
 int aim_find_c(const gameplay_t *g, const aim_control_t *c, const aim_params_t *p, const float eye[3], const float dir[3],
                const gameplay_world_t *world, aim_target_t *out);
@@ -81,7 +81,7 @@ int aim_find(const gameplay_t *g, const aim_params_t *p, const float eye[3], con
 void aim_projectile(const aim_params_t *p, const aim_target_t *target, const float origin[3], const float dir[3],
                     const float collision_point[3], float out[3]);
 
-/* A numeric display's digit (rasterizer_xbox_transparent_geometry.c:2453, chicago numeric: a weapon's ammo, the compass), the index of
+/* A numeric display's digit (rasterizer_xbox_transparent_geometry.c:2459, chicago numeric: a weapon's ammo, the compass), the index of
  * the bitmap to show. counter = clamp(floor(limit * value + 0.5), 0, limit), divided by frames (the bitmaps of the base bitmap tag)
  * once per digit position, bitmap = counter % frames. value 0..1. Lives here because it is portable and host tested; level.c's
  * numeric_entry calls it. frames <= 0 gives 0. */
@@ -94,11 +94,11 @@ float aim_look_function(const aim_control_t *c, float input);
 float aim_look_rate(const aim_control_t *c, int axis, float input, float *accel_time, float dt);
 /* The DC pad's D-pad pitch as the analog input the look function expects: 0.3 at first, full after half a second held. */
 float aim_pitch_input(float held_seconds);
-/* Magnetism (player_control.c:1294): friction on the player's own look, adhesion toward the target's angular motion.
+/* Magnetism (player_control.c:1310): friction on the player's own look, adhesion toward the target's angular motion.
  * look_delta: yaw, pitch rad/tick. Returns the new look_delta. */
 void aim_magnetism(const aim_control_t *c, aim_tracker_t *t, const aim_target_t *target, const float eye[3], float look_delta[2], float dt);
 void aim_tracker_reset(aim_tracker_t *t);
-/* Autocenter (player_control.c:762, 2067): while walking forward without pitch input or magnetism for a few ticks the view
+/* Autocenter (player_control.c:778, 2067): while walking forward without pitch input or magnetism for a few ticks the view
  * eases back to level, faster the faster the player moves. held: running tick count, kept by the caller. speed: world units
  * per tick. Returns the new pitch. */
 float aim_autolevel(const aim_control_t *c, float *held, float pitch, float forward, int pitch_input, float magnetism, float speed, float dt);

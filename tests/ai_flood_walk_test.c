@@ -307,7 +307,7 @@ int main(int argc, char **argv) {
     CHECK(defending_ok * 10 >= runs * 8, "and the weaponless form of a defending platoon (%u of %u)", defending_ok, runs);
     CHECK(armed_ok * 10 >= runs * 8, "the armed form comes into its weapon range and shoots (%u of %u)", armed_ok, runs);
     CHECK(form_pos == 0 && inf_pos == 0 && armed_pos == 0, "and none of them holds a firing position while it sees the player");
-    /* the Flood body stops at the touch of the pills (gameplay.c contact_goal: OpenCE bipeds.c:2600-2633 collides a living biped with the player's pill): human form 0.18 + 0.2,
+    /* the Flood body stops at the touch of the pills (gameplay.c contact_goal: OpenCE bipeds.c:2578-2611 collides a living biped with the player's pill): human form 0.18 + 0.2,
      * infection form 0.12 + 0.2. Before it walked onto the player's xy: closest 0.02 .. 0.05 wu, inside the first person camera. */
     printf("closest approach: weaponless form %.2f, infection form %.2f, defending weaponless form %.2f\n", form_closest, inf_closest, defending_closest);
     CHECK(form_closest >= 0.25f && inf_closest >= 0.25f && defending_closest >= 0.25f, "no Flood body walks onto the player: closest %.2f / %.2f / %.2f wu", form_closest, inf_closest, defending_closest);

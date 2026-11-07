@@ -916,7 +916,7 @@ int main(int argc, char **argv) {
     ai_op(&state, &d, &campaign, &game, AI_OP_DISREGARD, 0x80010000u, 0, 0);
     CHECK(!(state.unit[2].flags & AI_U_IGNORED) && !(game.actors[2].ai_flags & GP_AI_IGNORED));
 
-    /* ai_maneuver_enable (ai_script.c:1232): a platoon with maneuver_disable does not take its maneuver squad (encounters.c:3927) */
+    /* ai_maneuver_enable (ai_script.c:1232): a platoon with maneuver_disable does not take its maneuver squad (encounters.c:3940) */
     setup();
     ai_reset(&state, &campaign, &d);
     ai_op(&state, &d, &campaign, &game, AI_OP_MANEUVER_ENABLE, 0x40000000u, 0, 0);   /* left platoon 0 off */
@@ -988,7 +988,7 @@ int main(int argc, char **argv) {
     /* ---- WP7: movement (docs/PERF_NOTES.md "AI movement (WP7)") ---- */
     {
         const float turn = 5.2359878f / 30.0f;   /* 300 degrees a second, per tick */
-        /* every actor moves every 30 Hz tick (ai/actors.c:4200-4243), the walk flag stays up through a shot (bipeds.c:3607-3634 reads the throttle) */
+        /* every actor moves every 30 Hz tick (ai/actors.c:4200-4243), the walk flag stays up through a shot (bipeds.c:3597-3624 reads the throttle) */
         setup();
         gameplay_actor_t *a = &game.actors[0];
         a->goal_valid = 1; a->goal[0] = 10.0f; a->goal[1] = 0.0f; a->goal[2] = 0.0f; a->yaw = 0.0f;
@@ -1002,7 +1002,7 @@ int main(int argc, char **argv) {
         }
         CHECK(every_tick);
 
-        /* a body facing away turns at the turning rate and does not move until it is within 30 degrees of the goal (actor_moving.c:2682) */
+        /* a body facing away turns at the turning rate and does not move until it is within 30 degrees of the goal (actor_moving.c:2670) */
         setup();
         a = &game.actors[0];
         a->goal_valid = 1; a->goal[0] = 10.0f; a->goal[1] = 0.0f; a->goal[2] = 0.0f; a->yaw = 3.14159265f;
@@ -1377,7 +1377,7 @@ int main(int argc, char **argv) {
         ai_set_vehicle_danger(NULL);
     }
 
-    /* ---- WP7b: facing while fighting (ai/actor_moving.c:2854-2929 candidate facings, ai/action_fight.c:100-122, bipeds.c:3428-3526) ---- */
+    /* ---- WP7b: facing while fighting (ai/actor_moving.c:2842-2917 candidate facings, ai/action_fight.c:100-122, bipeds.c:3417-3516) ---- */
     {
         const float pi = 3.14159265f;
         /* a unit that holds its place faces the target it perceives, at its turning rate (WP7 left the held body on its walking heading) */
@@ -1549,7 +1549,7 @@ int main(int argc, char **argv) {
         CHECK(state.encounter[0].defending == 0);
 
         /* phase 7 in ai.c: a dormant unit gets no firing position; ai_force_active marks the encounter's actors; a command list that moves the
-         * unit wakes it (actor_moving.c:2270) */
+         * unit wakes it (actor_moving.c:2258) */
         setup();
         ai_reset(&state, &campaign, &d);
         game.actors[0].pos[0] = 12;
@@ -1589,7 +1589,7 @@ int main(int argc, char **argv) {
         CHECK(!(game.actors[0].ai_flags & GP_AI_FORCE_ACTIVE));                                     /* the window is over: it may sleep */
     }
 
-    {   /* work item J2a: ai_status (ai_script.c:2988 / :4578), the named biped reference, ai_automatic_migration_target and the follow rule (encounters.c:3594), ai_renew, ai_allow_dormant */
+    {   /* work item J2a: ai_status (ai_script.c:2988 / :4578), the named biped reference, ai_automatic_migration_target and the follow rule (encounters.c:3607), ai_renew, ai_allow_dormant */
         setup();
         ai_reset(&state, &campaign, &d);
         CHECK(ai_status(&state, &campaign, &game, 0x00000000u) == 1);                  /* nobody has met an enemy: idle (mode below combat) */
@@ -1603,7 +1603,7 @@ int main(int argc, char **argv) {
         CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 1);                  /* stood down it still knows a target: the mode test comes first (ai_script.c:4586) */
         game.actors[0].dormant = 1;
         campaign.state.spawn_dead[0] |= 0x2u | 0x8u;                                    /* the rest of the squad gone: only the dormant unit reads */
-        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 0);                  /* out of the players' PVS: deactivated (encounters.c:2707-2722), status 0 */
+        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 0);                  /* out of the players' PVS: deactivated (encounters.c:2708-2723), status 0 */
         campaign.state.spawn_dead[0] &= ~(0x2u | 0x8u);
         game.actors[0].dormant = 0;
         game.actors[0].unseen = 0;
@@ -1734,7 +1734,7 @@ int main(int argc, char **argv) {
         CHECK(state.unit[0].squad == 0 && state.unit[2].squad == 0);                    /* the player came back: group 0 is nearest */
     }
 
-    /* ai_follow_distance (ai_script.c:1508 -> encounter->follow_target_distance, :1521): the tolerance of the follow migration (encounters.c:3849). Squad 0 holds the unit
+    /* ai_follow_distance (ai_script.c:1508 -> encounter->follow_target_distance, :1521): the tolerance of the follow migration (encounters.c:3862). Squad 0 holds the unit
      * 48 wu from the player, group 1 is 2 wu away: a 50 wu tolerance keeps the unit (2 < 48 - 50 is false); unset (0) is the 2 wu default and the unit moves */
     {
         ai_data_t am = d;

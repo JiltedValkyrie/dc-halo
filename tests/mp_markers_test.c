@@ -1,5 +1,5 @@
-/* tests/mp_markers_test.c (F15.names): src/mp_markers.h, the teammate triangles, the allies' names and the crosshair's name (OpenCE interface/hud.c:902-1257,
- * game/game_engine.c:2966-3035, :8293-8352). Run by tests/test_mp_markers.py. With `fonts.pak outdir` it also writes the look shots (mp_markers_<n>.ppm, 640 x 480)
+/* tests/mp_markers_test.c (F15.names): src/mp_markers.h, the teammate triangles, the allies' names and the crosshair's name (OpenCE interface/hud.c:904-1260,
+ * game/game_engine.c:3023-3092, :8293-8352). Run by tests/test_mp_markers.py. With `fonts.pak outdir` it also writes the look shots (mp_markers_<n>.ppm, 640 x 480)
  * through menu_sink_frame.c, the menus' own text path; with `fonts.pak outdir dossier_fonts.pak` also shot 3, the names on Saira (F-MP-SAIRA, MPM_NAME_SAIRA_PX). Built with DCE_MULTIPLAYER=1. */
 #include <math.h>
 #include <stdio.h>
@@ -91,14 +91,14 @@ int main(int argc, char **argv) {
     const fft_view_t v = view();
     static const uint32_t teams[2] = { 0xffd94c4cu, 0xff4c7fd9u };
 
-    /* the depth crop (hud.c:938-946): whole at the near plane, half and a bit (0.5375) from about 9.5 wu out */
+    /* the depth crop (hud.c:940-948): whole at the near plane, half and a bit (0.5375) from about 9.5 wu out */
     CHECK(fabsf(mpm_tri_keep(MPM_Z_NEAR) - 1.0f) < 1e-4f);
     CHECK(fabsf(mpm_tri_keep(5.0f) - (1.0f - (5.0f - MPM_Z_NEAR) * 100.0f / (MPM_Z_FAR - MPM_Z_NEAR) * 0.5f)) < 1e-3f);
     CHECK(fabsf(mpm_tri_keep(40.0f) - 0.5375f) < 1e-4f);
-    /* the allies' names (hud.c:1188): whole to 15 wu, 0.4 from 51 */
+    /* the allies' names (hud.c:1191): whole to 15 wu, 0.4 from 51 */
     CHECK(mpm_name_alpha(10.0f) == 1.0f && fabsf(mpm_name_alpha(45.0f) - 0.5f) < 1e-4f && mpm_name_alpha(100.0f) == 0.4f);
 
-    /* the hold (game_engine.c:8325-8334): a new target waits for the old to count down; the alpha (hold/10)^1.9 / 2 */
+    /* the hold (game_engine.c:8538-8547): a new target waits for the old to count down; the alpha (hold/10)^1.9 / 2 */
     mpm_target_t t;
     mpm_target_reset(&t);
     mpm_target_tick(&t, 3);
@@ -115,7 +115,7 @@ int main(int argc, char **argv) {
     mpm_target_tick(&t, MPM_NONE);
     CHECK(t.shown == MPM_NONE);
 
-    /* the cone (game_engine.c:2979-3030): living, not the viewer, within 7.5 degrees, nearer than 20 wu, seen; any team */
+    /* the cone (game_engine.c:3036-3087): living, not the viewer, within 7.5 degrees, nearer than 20 wu, seen; any team */
     mpm_player_t p[5] = {
         { "Me", { 0, 0, 0 }, 0, 1, 0 }, { "Zealot", { 10, 0.5f, -0.6f }, 0, 1, 0 }, { "Ranger", { 10, 3, -0.6f }, 1, 1, 0 }, { "Ultra", { 25, 0, -0.6f }, 1, 1, 0 }, { "Kilo", { 8, -0.3f, -0.6f }, 1, 0, 0 } };
     const float eye[3] = { 0, 0, 0 }, fwd[3] = { 1, 0, 0 };
@@ -142,7 +142,7 @@ int main(int argc, char **argv) {
     texts = tris = 0;
     CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, 1, teams, 0xffb4c8dcu, 0.0f, NULL, NULL) == 0 && tris == 0);   /* behind the camera */
     p[1].feet[0] = 10.0f;
-    /* the names as OpenCE (her order 11-05, hud.c:1224-1257): an enemy's name in red, only within the motion sensor's range, uncamouflaged and in sight, whole to four fifths
+    /* the names as OpenCE (her order 11-05, hud.c:1227-1260): an enemy's name in red, only within the motion sensor's range, uncamouflaged and in sight, whole to four fifths
      * of the range (:1151-1157, :1194); an ally's needs no range or sight; the radar off: none; friends only: allies */
     CHECK(mpm_enemy_alpha(10.0f, 25.0f) == 1.0f && fabsf(mpm_enemy_alpha(22.5f, 25.0f) - 0.5f) < 1e-4f && mpm_enemy_alpha(25.0f, 25.0f) == 0.0f);
     texts = tris = 0;
@@ -153,7 +153,7 @@ int main(int argc, char **argv) {
     p[2].camo = 1; texts = 0;
     CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 1);   /* camouflaged: no name */
     p[2].camo = 0.5f; texts = 0;
-    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 2);   /* camo 0.5 is not above it (hud.c:1155): named */
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 2);   /* camo 0.5 is not above it (hud.c:1158): named */
     p[2].camo = 0.51f; texts = 0;
     CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 1);   /* a shot's ding below 0.5 shows it, 0.51 hides it */
     asked = 0; texts = 0;
@@ -164,7 +164,7 @@ int main(int argc, char **argv) {
     CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_FRIENDS, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 1 && !strcmp(said[0], "Zealot"));   /* friends only */
     texts = tris = 0;
     CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_NONE, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 0 && tris == 1 && texts == 0);   /* the radar off: no names */
-    {   /* free for all: each player his own team (game_engine.c:7440-7452): no triangle, every name an enemy's, by the same rules */
+    {   /* free for all: each player his own team (game_engine.c:7636-7648): no triangle, every name an enemy's, by the same rules */
         mpm_player_t f[5];
         memcpy(f, p, sizeof f);
         for (int i = 0; i < 5; i++) f[i].team = (int8_t)i;

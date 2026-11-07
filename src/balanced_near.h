@@ -3,8 +3,8 @@
  * (tests/test_balanced_near.py). No SH4ZAM (no vector math here: the caller passes squared distances), no KOS.
  *
  * Dreamcast departure (SH4 vertex cost, docs/PERF_NOTES.md "Balanced near set"). OpenCE picks every object's slot from its projected size alone:
- * models.c:1046-1051 render_model walks down while the projected diameter is below the slot's detail_cutoff_pixels (render_cameras.c:340-354 the
- * diameter, render_objects.c:454-469 object_get_level_of_detail_pixels). At OBJECT DETAIL BALANCED in gameplay the port instead draws a hostile
+ * models.c:1059-1064 render_model walks down while the projected diameter is below the slot's detail_cutoff_pixels (render_cameras.c:340-354 the
+ * diameter, render_objects.c:456-471 object_get_level_of_detail_pixels). At OBJECT DETAIL BALANCED in gameplay the port instead draws a hostile
  * character's near geometry only when it is in this set; every other hostile character takes its far geometry (Halo's super low) whatever its size.
  * The set: the player's aim assist target (aim.c aim_find_c, level.c aim_cur.actor while aim_has) when it is hostile, then the nearest eligible
  * hostiles (a sight ray reached it lately, or it is within the near range) until BALANCED_NEAR_MAX. An actor that leaves the set keeps its near

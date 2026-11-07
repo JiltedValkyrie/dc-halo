@@ -1,4 +1,4 @@
-/* tests/mp_vehicles_test.c (F15.v): src/mp_vehicles.h against OpenCE game/game_engine.c:7548-7588 (the type by name) and :7617-7648 (placement allowed), with Blood
+/* tests/mp_vehicles_test.c (F15.v): src/mp_vehicles.h against OpenCE game/game_engine.c:7750-7790 (the type by name) and :7617-7648 (placement allowed), with Blood
  * Gulch's 8 placements (2 vehicles\warthog\warthog, 4 vehicles\ghost\ghost_mp, 2 vehicles\scorpion\scorpion_mp). Run by tests/test_mp_engine.py MpVehicles. */
 #include <stdio.h>
 #include "mp_vehicles.h"
@@ -30,7 +30,7 @@ int main(void) {
     CHECK(mp_vehicle_type_of_name("vehicles\\pelican\\pelican") == MP_VEH_NONE);
     CHECK(mp_vehicle_type_of_name(NULL) == MP_VEH_NONE);
 
-    /* the sets (game_engine.c:7635-7648) */
+    /* the sets (game_engine.c:7837-7850) */
     CHECK(mp_vehicle_placement_allowed(MP_VEH_SET_WARTHOG, MP_VEH_WARTHOG) && !mp_vehicle_placement_allowed(MP_VEH_SET_WARTHOG, MP_VEH_GHOST));
     CHECK(mp_vehicle_placement_allowed(MP_VEH_SET_GHOST, MP_VEH_GHOST) && !mp_vehicle_placement_allowed(MP_VEH_SET_GHOST, MP_VEH_SCORPION));
     CHECK(mp_vehicle_placement_allowed(MP_VEH_SET_TANK, MP_VEH_SCORPION) && !mp_vehicle_placement_allowed(MP_VEH_SET_TANK, MP_VEH_WARTHOG));

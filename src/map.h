@@ -1,4 +1,4 @@
-/* The campaign maps (OpenCE main/main.c:712 scenario_paths, interface/ui_widget.c:1520 order) and the one being played: its title,
+/* The campaign maps (OpenCE main/main.c:717 scenario_paths, interface/ui_widget.c:1524 order) and the one being played: its title,
  * disc, BSP names and the /cd/<map> folder its assets live in. Pure tables, host tested (tests/map_test.c). docs/archive/campaign/MAPS.md. */
 #ifndef DCE_MAP_H
 #define DCE_MAP_H
@@ -43,7 +43,7 @@ unsigned map_start_bsp(unsigned map, unsigned index);
 int map_has_dialogue(unsigned map);
 int map_has_cinematics(unsigned map);
 
-/* map.bin (tools/assets/export_map_info.py): the current map's starting profile (players.c:1491 player_add_equipment) and the
+/* map.bin (tools/assets/export_map_info.py): the current map's starting profile (players.c:1497 player_add_equipment) and the
  * tags the runtime used to hard-code for a10. */
 typedef struct {
     int loaded, alpha;

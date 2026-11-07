@@ -285,7 +285,7 @@ static void test_actor_flags(void) {
     campaign_set_dead(&c,1);
     nav_event(&c,35,CAMP_SPAWN,0x80010001u,0,0);    /* placed again: a fresh unit */
     CHECK(c.state.spawn_flags[1]==0);
-    nav_event(&c,36,CAMP_ACTOR,1u,CAMP_ACTOR_FLASHLIGHT,1.0f);   /* the encounter: only its living units (units.c:1562 walks the object list) */
+    nav_event(&c,36,CAMP_ACTOR,1u,CAMP_ACTOR_FLASHLIGHT,1.0f);   /* the encounter: only its living units (units.c:1564 walks the object list) */
     CHECK(c.state.spawn_flags[1]==CAMPAIGN_SPAWN_F_FLASHLIGHT && !c.state.spawn_flags[0] && !c.state.spawn_flags[2]);
     campaign_save(&c,&saved);
     nav_event(&c,37,CAMP_ACTOR,1u,CAMP_ACTOR_FLASHLIGHT,0.0f);
@@ -382,7 +382,7 @@ static int view_wait_fires(campaign_predicate_t predicate,const float eye[3],con
     return fired;
 }
 
-/* objects_can_see_flag / _object (units.c:2927): inside the cone of the looking vector, no range or line of sight; game_all_quiet. */
+/* objects_can_see_flag / _object (units.c:2936): inside the cone of the looking vector, no range or line of sight; game_all_quiet. */
 static void test_can_see_and_quiet(void) {
     static const float units[3][3]={{10,0,0},{0,10,0},{0,0,10}};
     const float eye[3]={-5,0,0}, ahead[3]={1,0,0}, behind[3]={-1,0,0}, tilted[3]={.9063f,.4226f,0};   /* 25 degrees off */
@@ -401,7 +401,7 @@ static void test_can_see_and_quiet(void) {
     CHECK(!view_wait_fires(quiet,eye,ahead,1,units));
 }
 
-/* players.c:815 player_died: unit_index NONE, so hs_players (hs_library_external.c:184-203) lists nobody and every volume test over the player
+/* players.c:821 player_died: unit_index NONE, so hs_players (hs_library_external.c:187-208) lists nobody and every volume test over the player
  * and every can-see predicate is false while the player is dead (campaign_t.player_absent, set by the level's campaign_step). */
 static int absent_wait_fires(campaign_predicate_t predicate,const float player[3],int absent) {
     static campaign_predicate_t predicates[1];
@@ -434,7 +434,7 @@ static void test_player_absent(void) {
     CHECK(!absent_wait_fires(volume,inside,1));       /* the frozen death eye is inside the volume, a dead player is not */
     CHECK(absent_wait_fires(flag,inside,0));
     CHECK(!absent_wait_fires(flag,inside,1));
-    fixture(&c);                                      /* the BSP switch volume (players.c:5072) */
+    fixture(&c);                                      /* the BSP switch volume (players.c:5202) */
     c.state.stage=1;c.state.pc[0]=3;c.state.pc[1]=10;
     c.player_absent=1;
     campaign_update(&c,.1f,in_switch);
@@ -502,7 +502,7 @@ static void test_conversation_variants(void) {
     CHECK(conv_wait_fires(st,3,(uint8_t)(seed|1u)) && !conv_wait_fires(st,3,(uint8_t)(seed|6u)));   /* the seed bits never change the status */
 }
 
-/* player0_look_pitch_is_inverted and player_action_test_accept / _back (player_control.c:1621, :1816) */
+/* player0_look_pitch_is_inverted and player_action_test_accept / _back (player_control.c:1637, :1816) */
 static void test_player_input_predicates(void) {
     campaign_predicate_t inverted={CAMP_P_LOOK_INVERTED,0,0}, accept={CAMP_P_ACTION,CAMP_ACT_ACCEPT,0}, back={CAMP_P_ACTION,CAMP_ACT_BACK,0};
     CHECK(input_wait_fires(inverted,1,0) && !input_wait_fires(inverted,0,0));
@@ -979,7 +979,7 @@ static void test_a30_predicates(void) {
     CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_GROUP,3,0},CAMP_P_GT,0.4f,setup_group));
     CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_GROUP,3,0},CAMP_P_GT,0.5f,setup_group));
     CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_GROUP,3,0},CAMP_P_GT,0.0f,setup_none));   /* never published: 0, as the old table constant */
-    /* game.c:533 / :590, published as the inverse so that an unset field is safe */
+    /* game.c:538 / :590, published as the inverse so that an unset field is safe */
     CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_SAFE_SAVE,0,0},CAMP_P_EQ,1.0f,setup_none));
     CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_SAFE_SAVE,0,0},CAMP_P_EQ,1.0f,setup_unsafe_save));
     CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_SAFE_SPEAK,0,0},CAMP_P_EQ,1.0f,setup_unsafe_save));   /* the two are independent */
@@ -1003,7 +1003,7 @@ static void test_a30_predicates(void) {
 #define WPN_PISTOL_PLUS_ONE 1   /* src/weapon.h WPN_PISTOL 0 (+1: campaign_t.player_weapon) */
 #define WPN_SNIPER_PLUS_ONE 5   /* WPN_SNIPER 4 */
 /* tutorial_sniper (a30): sleep_until the sniper is readied, show the help, sleep_until it is not (or night vision is off), hide it, loop. Before the predicates were real both
- * waits passed at once and the help was shown on every pass of the continuous script. unit_scripting_has_weapon_readied (unit_scripting_commands.c:274), units.c:2432 */
+ * waits passed at once and the help was shown on every pass of the continuous script. unit_scripting_has_weapon_readied (unit_scripting_commands.c:274), units.c:2441 */
 static void test_tutorial_sniper_help(void) {
     static campaign_predicate_t predicates[]={ {CAMP_P_WEAPON_READIED,4u,0}, {CAMP_P_WEAPON_READIED,4u,0}, {CAMP_P_NOT,0,0}, {CAMP_P_NIGHT_VISION,0,0}, {CAMP_P_OR,0,0} };
     static campaign_instruction_t code[]={ {CAMP_OP_WAIT,0,1,0,-1}, {CAMP_OP_EVENT,CAMP_OBJECTIVE,7,0,0}, {CAMP_OP_WAIT,1,4,0,-1}, {CAMP_OP_EVENT,CAMP_OBJECTIVE,8,0,0}, {CAMP_OP_JUMP,0,0,0,0} };
@@ -1068,7 +1068,7 @@ static void test_ai_status_predicate(void) {
     CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_AI_STATUS,0x80000007u,0},CAMP_P_EQ,6.0f,setup_none));
 }
 
-/* Work item J2a: a script's switch_bsp (OpenCE hs.c:14974 scenario_switch_structure_bsp_evaluate -> scenario.c:1053 scenario_switch_structure_bsp): a switch to the BSP that is loaded does nothing and
+/* Work item J2a: a script's switch_bsp (OpenCE hs.c:15105 scenario_switch_structure_bsp_evaluate -> scenario.c:1056 scenario_switch_structure_bsp): a switch to the BSP that is loaded does nothing and
  * the track goes on at once; another BSP is one event that the level answers by loading it (campaign_ack sets state.bsp and the transition latch, so the switch volume the player stands in does not
  * switch back). OpenCE moves nobody (the objects keep their positions, the script's next object_teleport places the player); the campaign neither reads nor writes a position for it. */
 static void test_script_switch_bsp(void) {
@@ -1694,7 +1694,7 @@ static void test_named_spawns(void) {
     package_spawns=NULL;package_spawn_count=0;
 }
 
-/* PERF_PLAN phase 6 item 6: a WAIT with a period (sleep_until, hs_runtime.c:2492-2568) evaluates its condition once per period, first one
+/* PERF_PLAN phase 6 item 6: a WAIT with a period (sleep_until, hs_runtime.c:2497-2573) evaluates its condition once per period, first one
  * period after the wait began; the timeout ends it on time whatever the condition; c == 0 keeps the every-frame poll. */
 static void test_wait_period(void) {
     static campaign_predicate_t predicates[]={ {CAMP_P_VOLUME,0,0} };   /* the player inside volume 0 */

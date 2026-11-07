@@ -8,11 +8,11 @@ Nothing was booted for this; everything below is from the code, the built a10 da
 Wired, at b97 and at HEAD, the same code: `git diff 281ba47 HEAD -- src/hud_game.c` touches no message function (only `hud_off`, a timer entry, the discio include), and the
 `src/hud_layout.c` message code, the `campaign.c` help ops and the level.c call sites are unchanged. So every symptom of the message layer that exists at HEAD existed at b97.
 
-- Checkpoint: OpenCE `interface/hud.c:871-880` (`hud_autosave`: `checkpoint_begin_index` / `checkpoint_end_index` into the item messages, the checkpoint sound). Port: `level.c autosave_frame` ->
+- Checkpoint: OpenCE `interface/hud.c:873-882` (`hud_autosave`: `checkpoint_begin_index` / `checkpoint_end_index` into the item messages, the checkpoint sound). Port: `level.c autosave_frame` ->
   `hud_game_autosave` -> `hud_game_item` (items string 44 "Checkpoint... ", 45 "Checkpoint... done" in a10, read back from the built tags.pak by `tests/test_hud_message_diag.py`).
-- Tutorial / objective banners: `show_hud_help_text`, `hud_set_help_text` (`hs.c`, `hud_messaging.c:610, 629`) -> `campaign.c` CAMP_HELP_SHOW / CAMP_HELP_TEXT -> `level.c draw_weapon_effects`
+- Tutorial / objective banners: `show_hud_help_text`, `hud_set_help_text` (`hs.c`, `hud_messaging.c:624, 629`) -> `campaign.c` CAMP_HELP_SHOW / CAMP_HELP_TEXT -> `level.c draw_weapon_effects`
   -> `hud_game_help_message` -> `draw_messages` (the level's hmt tag; a10 holds tutorial_introduction_1, tutorial_looking_1, tutorial_action_1, ...: all present in the built data).
-- State prompts (swap weapon, enter / exit vehicle, touch device): `hud.c:471, 580`, `draw_messages` (default hmt).
+- State prompts (swap weapon, enter / exit vehicle, touch device): `hud.c:473, 580`, `draw_messages` (default hmt).
 - Placement and colour read from a10's hudg: top left corner, offset (0, 60), colour 0x8075baff, text colour alpha 0.5, up 2 s + fade 2 s: all sane. HUD MARGIN default 2 puts it at (24, 78).
 
 ## What is wrong at HEAD (and was at b97)

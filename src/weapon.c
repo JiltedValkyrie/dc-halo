@@ -579,7 +579,7 @@ const wpn_damage_def_t *wpn_vehicle_collision(float damage[3]) {
 uint32_t weapon_charge_sound(unsigned kind) {
     const wpn_def_t *d = weapon_def_any(kind);
     if (!d || !table.loaded) return WPN_NONE;
-    for (unsigned t = 0; t < d->trigger_count; t++) {   /* weapons.c:2915 the trigger's charging effect first */
+    for (unsigned t = 0; t < d->trigger_count; t++) {   /* weapons.c:2972 the trigger's charging effect first */
         uint32_t s = wpn_trigger_charging_sound((unsigned)d->first_trigger + t);
         if (s != WPN_NONE) return s;
     }
@@ -663,7 +663,7 @@ float wpn_difficulty(unsigned row, int difficulty) {   /* game_globals.c:166 gam
 float wpn_difficulty_team(unsigned row, int difficulty, int team_is_enemy_of_player) {   /* game_globals.c:203 game_difficulty_get_team_value */
     if (team_is_enemy_of_player) return wpn_difficulty(row, difficulty);
     switch (row) {   /* global_difficulty_friend_settings: only enemy damage / vitality / shield / recharge have a friend row */
-    case WPN_DIFF_ENEMY_DAMAGE: return 1.0f;   /* the friend damage row, which no OpenCE caller reads (damage.c:1513 tests the attacker's team only) */
+    case WPN_DIFF_ENEMY_DAMAGE: return 1.0f;   /* the friend damage row, which no OpenCE caller reads (damage.c:1529 tests the attacker's team only) */
     case WPN_DIFF_ENEMY_VITALITY: return wpn_difficulty(WPN_DIFF_FRIEND_VITALITY, difficulty);
     case WPN_DIFF_ENEMY_SHIELD: return wpn_difficulty(WPN_DIFF_FRIEND_SHIELD, difficulty);
     case WPN_DIFF_ENEMY_RECHARGE: return wpn_difficulty(WPN_DIFF_FRIEND_RECHARGE, difficulty);
@@ -759,7 +759,7 @@ static int has_magazine(unsigned kind) { return weapon_def(kind)->rounds_loaded_
 
 int weapon_mag_capacity(const weapon_t *w) { return weapon_def(w->kind)->rounds_loaded_maximum; }
 
-float weapon_damage(const weapon_t *w) {   /* objects/damage.c:1470 rolls lo..hi; the port takes the middle (a10 bullets: lo == hi) */
+float weapon_damage(const weapon_t *w) {   /* objects/damage.c:1486 rolls lo..hi; the port takes the middle (a10 bullets: lo == hi) */
     const wpn_trigger_def_t *t = weapon_trigger(w->kind, w->last_trigger);
     return t ? (t->damage_lo + t->damage_hi) * 0.5f : 0.0f;
 }
@@ -842,7 +842,7 @@ static void store_slot(weapon_t *w) {
 
 static int finish_reload(weapon_t *w, int fire_held);
 
-/* weapons.c:757 weapon_stop_reload -> :2174 weapon_reset: a reload past its halfway point completes, any other is dropped; the triggers reset. */
+/* weapons.c:764 weapon_stop_reload -> :2174 weapon_reset: a reload past its halfway point completes, any other is dropped; the triggers reset. */
 static void stop_reload(weapon_t *w) {
     if (w->reload_t > 0 && w->reload_total > 0 && 2.0f * w->reload_t < w->reload_total) finish_reload(w, 1);
     w->reload_t = 0;
@@ -878,10 +878,10 @@ unsigned weapon_count(const weapon_t *w) {
 
 static int kind_exists(unsigned kind) { return kind < WPN_TYPES && weapon_def(kind)->tag != WPN_NONE; }
 
-/* players.c:4318 unit_should_autopick_weapon: a free slot and a weapon of another definition. */
+/* players.c:4419 unit_should_autopick_weapon: a free slot and a weapon of another definition. */
 int weapon_can_autopick(const weapon_t *w, unsigned kind) { return kind_exists(kind) && !weapon_has(w, kind) && weapon_count(w) < MAX_CARRIED; }
 
-/* units.c:1941 unit_approve_weapon_swap: any weapon the unit does not carry; a carried kind only when it is the one in hand, its
+/* units.c:1943 unit_approve_weapon_swap: any weapon the unit does not carry; a carried kind only when it is the one in hand, its
  * battery is used (age > 0) and the pickup's is fresher. */
 int weapon_can_swap(const weapon_t *w, unsigned kind, float age) {
     if (!kind_exists(kind) || !weapon_count(w)) return 0;
@@ -905,12 +905,12 @@ int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age) 
         w->reload_t = w->charge_t = 0.0f; w->trigger_state = WPN_TRIGGER_IDLE; w->melee_ticks = 0;
         return 1;
     }
-    weapon_select(w, kind);   /* units.c:8464 mode "starting": the new weapon is the one in hand */
+    weapon_select(w, kind);   /* units.c:8505 mode "starting": the new weapon is the one in hand */
     return 1;
 }
 
 int weapon_drop_current(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age) {
-    if (weapon_count(w) < 2) return -1;   /* the only weapon stays (players.c:3783 swaps one for another) */
+    if (weapon_count(w) < 2) return -1;   /* the only weapon stays (players.c:3884 swaps one for another) */
     store_slot(w);
     unsigned dropped = w->kind;
     const weapon_slot_t *s = &w->slots[dropped];
@@ -918,13 +918,13 @@ int weapon_drop_current(weapon_t *w, unsigned *kind, int *loaded, int *reserve, 
     if (loaded) *loaded = s->mag;
     if (reserve) *reserve = s->reserve;
     if (age) *age = s->age;
-    int fireable = s->age < 1.0f;   /* weapons.c:1452 weapon_can_be_fired: a spent battery is deleted (units.c:7760) */
+    int fireable = s->age < 1.0f;   /* weapons.c:1464 weapon_can_be_fired: a spent battery is deleted (units.c:7801) */
     for (unsigned k = 0; k < WPN_TYPES; k++) if (k != dropped && w->slots[k].owned) { weapon_select(w, k); break; }
     w->slots[dropped].owned = 0;
     return fireable;
 }
 
-/* players.c :4321-4362 + units.c:1941: a unit with ONE weapon may swap it for the same kind with a fresher battery; the held weapon is dropped whole (the swap then takes the
+/* players.c :4321-4362 + units.c:1943: a unit with ONE weapon may swap it for the same kind with a fresher battery; the held weapon is dropped whole (the swap then takes the
  * pickup, weapon_take puts it in hand). Returns what weapon_drop_current returns (1 drop it, 0 a spent battery is deleted), -1 unless exactly one weapon is carried. */
 int weapon_drop_last(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age) {
     if (weapon_count(w) != 1) return -1;
@@ -960,7 +960,7 @@ int weapon_switch(weapon_t *w) {
 }
 
 /* BANDANNA (GitHub #33; Halo: DCE DEPARTURE, default OFF, single-player campaign only, level.c skull_frame): no weapon runs dry. Once a frame every carried gun's reserve is put back to its
- * maximum and a battery weapon's age to 0, so the magazine still empties and the reload still plays (weapons.c:1524 finish_reload, unchanged), it just never finds the reserve short. The
+ * maximum and a battery weapon's age to 0, so the magazine still empties and the reload still plays (weapons.c:1536 finish_reload, unchanged), it just never finds the reserve short. The
  * heat (the plasma weapons' overheat) is a rate limit, not ammunition, and stays. Cost: one pass over WPN_TYPES a frame, no state. */
 void weapon_bandanna_refill(weapon_t *w) {
     for (unsigned k = 0; k < WPN_TYPES; k++) {
@@ -1007,7 +1007,7 @@ unsigned weapon_give(weapon_t *w, unsigned kind, unsigned rounds) {
     if (!weapon_can_autopick(w, kind)) return 0;   /* two weapons at most */
     weapon_slot_t *s = &w->slots[kind];
     s->owned = 1; s->heat = 0.0f; s->age = 0.0f; s->mag = s->reserve = s->overheated = 0;
-    if (!has_magazine(kind)) {   /* weapons.c:845 weapon_new: a fresh battery */
+    if (!has_magazine(kind)) {   /* weapons.c:852 weapon_new: a fresh battery */
         if (kind == w->kind) { w->mag = w->reserve = 0; w->heat = w->age = 0.0f; }
         return 1;
     }
@@ -1018,10 +1018,10 @@ unsigned weapon_give(weapon_t *w, unsigned kind, unsigned rounds) {
     return magazine + weapon_add_ammo(w, kind, rounds - magazine);
 }
 
-/* players.c:4547 create_weapon writes rounds_loaded and rounds_total raw, with no clamp to the tag's maximum (a50 sniper 4/64 where the pickup
+/* players.c:4648 create_weapon writes rounds_loaded and rounds_total raw, with no clamp to the tag's maximum (a50 sniper 4/64 where the pickup
  * cap is 24, a10 bridge0 pistol 6/48). Only the starting profile (level.c give_starting_profile / give_start_profile) calls this; every pickup
  * goes through weapon_give / weapon_add_ammo and keeps the cap. A weapon already held gets loaded + reserved added to its reserve, uncapped:
- * DEPARTURE (OpenCE makes a second weapon object, units.c:8414; the port has one slot per kind). */
+ * DEPARTURE (OpenCE makes a second weapon object, units.c:8455; the port has one slot per kind). */
 unsigned weapon_give_raw(weapon_t *w, unsigned kind, unsigned loaded, unsigned reserved) {
     if (!kind_exists(kind)) return 0;
     if (w->slots[kind].owned) {
@@ -1064,21 +1064,21 @@ static void ramp(float *value, float per_tick, float dt) {
 
 #define WPN_TYPE_SHOTGUN 1   /* weapon_definitions.h weapon type */
 
-/* initial: the player's reload command, not a chained cycle (weapons.c:1713 `unknown`). */
+/* initial: the player's reload command, not a chained cycle (weapons.c:1725 `unknown`). */
 static int start_reload(weapon_t *w, int initial) {
     const wpn_def_t *d = weapon_def(w->kind);
-    int ticks = d->fp_ticks[WFP_RELOAD_EMPTY];   /* weapons.c:1738: the timer is always the reload-while-empty length */
-    /* weapons.c:1519-1566 a shotgun's first cycle plays the enter animation, every chained one the shell animation */
+    int ticks = d->fp_ticks[WFP_RELOAD_EMPTY];   /* weapons.c:1750: the timer is always the reload-while-empty length */
+    /* weapons.c:1531-1578 a shotgun's first cycle plays the enter animation, every chained one the shell animation */
     if (d->type == WPN_TYPE_SHOTGUN)
         ticks = initial && d->fp_ticks[WFP_SHOTGUN_ENTER] > 1 ? d->fp_ticks[WFP_SHOTGUN_ENTER] : d->fp_ticks[WFP_RELOAD_EMPTY];
     if (ticks <= 1) ticks = 67;   /* no first person reload animation: the pistol's */
-    /* weapons.c:1351: the timer is the reload animation's length; finish_reload runs when state_timer - 1 reaches 0 */
+    /* weapons.c:1363: the timer is the reload animation's length; finish_reload runs when state_timer - 1 reaches 0 */
     w->reload_total = w->reload_t = (float)(ticks - 1) * TICK;
     w->trigger_state = WPN_TRIGGER_IDLE;
     return WPN_EV_RELOAD;
 }
 
-/* weapons.c:1524 weapon_magazine_finish_reload: rounds reloaded per reload, out of the reserve; then, with rounds left to load, the
+/* weapons.c:1536 weapon_magazine_finish_reload: rounds reloaded per reload, out of the reserve; then, with rounds left to load, the
  * magazine not "wastes rounds" (flag 0) and no trigger held, the next cycle starts (a shotgun loads one shell per cycle). */
 static int finish_reload(weapon_t *w, int fire_held) {
     const wpn_def_t *d = weapon_def(w->kind);
@@ -1106,13 +1106,13 @@ static void impact(weapon_t *w, const float eye[3], const float dir[3], float ra
     *ev |= WPN_EV_HIT;
 }
 
-/* weapons.c:2591 weapon_trigger_fire for one trigger. */
+/* weapons.c:2648 weapon_trigger_fire for one trigger. */
 static int fire(weapon_t *w, unsigned trigger, const float eye[3], const float dir[3]) {
     const wpn_def_t *d = weapon_def(w->kind);
     const wpn_trigger_def_t *t = weapon_trigger(w->kind, trigger);
     if (!t) return 0;
     int ev = 0, magazine = t->magazine >= 0 && d->rounds_loaded_maximum > 0;
-    if ((d->flags & WPN_FLAG_CANNOT_FIRE_AT_MAXIMUM_AGE) && w->age >= 1.0f) {   /* weapons.c:2620-2622 the age gate leaves fired FALSE: the empty effect (the plasma weapons' overheat sound) and the trigger locks (:2843) */
+    if ((d->flags & WPN_FLAG_CANNOT_FIRE_AT_MAXIMUM_AGE) && w->age >= 1.0f) {   /* weapons.c:2677-2679 the age gate leaves fired FALSE: the empty effect (the plasma weapons' overheat sound) and the trigger locks (:2843) */
         w->trigger_state = WPN_TRIGGER_LOCKED;
         return WPN_EV_DRY;
     }
@@ -1151,7 +1151,7 @@ static int fire(weapon_t *w, unsigned trigger, const float eye[3], const float d
 float weapon_overcharged(const weapon_t *w) {
     const wpn_trigger_def_t *t0 = weapon_trigger(w->kind, 0);
     if (!t0 || w->trigger_state != WPN_TRIGGER_CHARGED || t0->charged_ticks == 0) return 0.0f;
-    const float total = (float)t0->charged_ticks * TICK, f = 1.0f - w->charge_t / total;   /* weapons.c:3354 */
+    const float total = (float)t0->charged_ticks * TICK, f = 1.0f - w->charge_t / total;   /* weapons.c:3411 */
     return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
 }
 
@@ -1159,7 +1159,7 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
     const wpn_def_t *d = weapon_def(w->kind);
     const wpn_trigger_def_t *t0 = weapon_trigger(w->kind, 0);
     int ev = 0;
-    if (w->melee_ticks > 0) fire_held = 0;   /* units.c:6011 a melee swing sets the weapon's user busy bit: weapons.c:3124 no trigger is down */
+    if (w->melee_ticks > 0) fire_held = 0;   /* units.c:6047 a melee swing sets the weapon's user busy bit: weapons.c:3181 no trigger is down */
     for (int i = 0; i < WPN_IMPACTS; i++)
         w->impacts[i].age += dt;
     w->kick -= 8.0f * dt;
@@ -1173,13 +1173,13 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
         if (w->cooldown < 0.000001f) w->cooldown = 0;
     }
     if (w->recoil_t > 0) { w->recoil_t -= dt; if (w->recoil_t < 0.000001f) w->recoil_t = 0; }
-    /* weapons.c:3085: heat falls every tick, except while a charged shot is held (overcharged != 0) */
+    /* weapons.c:3142: heat falls every tick, except while a charged shot is held (overcharged != 0) */
     if (w->heat > 0.0f && d->heat_loss_per_second > 0.0f && !(w->trigger_state == WPN_TRIGGER_CHARGED && fire_held)) {
         w->heat -= d->heat_loss_per_second * (1.0f - w->age * d->age_heat_recovery_penalty) * dt;
         if (w->heat < 0.0f) w->heat = 0.0f;
     }
     if (w->overheated && w->heat < d->heat_recovery) w->overheated = 0;
-    if (t0) {   /* weapons.c:3425 the trigger's rate of fire and error ramp while it is held */
+    if (t0) {   /* weapons.c:3482 the trigger's rate of fire and error ramp while it is held */
         ramp(&w->rate_of_fire, fire_held ? t0->rof_accel : -t0->rof_decel, dt);
         ramp(&w->error, fire_held || w->cooldown > 0 ? t0->error_accel : -t0->error_decel, dt);   /* :3455-3470: the error also climbs while the trigger recovers from a shot */
     }
@@ -1193,7 +1193,7 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
     }
     if (has_magazine(w->kind) && w->reserve > 0) {
         if (reload_pressed && w->mag < d->rounds_loaded_maximum) return ev | start_reload(w, 1);
-        /* weapons.c:3277 an empty magazine reloads on its own once the weapon is idle (after the recoil) */
+        /* weapons.c:3334 an empty magazine reloads on its own once the weapon is idle (after the recoil) */
         if (w->mag == 0 && w->recoil_t <= 0) return ev | start_reload(w, 1);
     }
     if (!t0) return ev;
@@ -1201,7 +1201,7 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
         case WPN_TRIGGER_LOCKED:
             if (!fire_held) w->trigger_state = WPN_TRIGGER_IDLE;
             return ev;
-        case WPN_TRIGGER_CHARGING:   /* weapons.c:3325 let go early: trigger 0 fires; held through: charged */
+        case WPN_TRIGGER_CHARGING:   /* weapons.c:3382 let go early: trigger 0 fires; held through: charged */
             if (!fire_held) { w->trigger_state = WPN_TRIGGER_IDLE; return ev | fire(w, 0, eye, dir); }
             w->charge_t -= dt;
             if (w->charge_t <= 0.000001f) {
@@ -1222,7 +1222,7 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
     }
     if (!fire_held || w->cooldown > 0 || w->overheated) return ev;
     if ((t0->flags & WPN_TRIGGER_LATCHED) && w->trigger_state == WPN_TRIGGER_LOCKED) return ev;
-    /* weapons.c:2904 weapon_trigger_begin_firing: a charging trigger of a two-trigger weapon charges first and fires nothing */
+    /* weapons.c:2961 weapon_trigger_begin_firing: a charging trigger of a two-trigger weapon charges first and fires nothing */
     if (t0->charging_ticks > 0 && d->trigger_count > 1 &&
         !((d->flags & WPN_FLAG_CANNOT_FIRE_AT_MAXIMUM_AGE) && w->age >= 1.0f)) {
         w->trigger_state = WPN_TRIGGER_CHARGING;
@@ -1241,7 +1241,7 @@ float weapon_lowered(const weapon_t *w) {
     return p < 0.25f ? p / 0.25f : p > 0.75f ? (1.0f - p) / 0.25f : 1.0f;
 }
 
-/* ---- melee (bipeds.c:4355 the player's swing) ---- */
+/* ---- melee (bipeds.c:4348 the player's swing) ---- */
 int weapon_melee_busy(const weapon_t *w) { return w->melee_ticks > 0; }
 
 /* The swing of `m` (a carried object's own melee, weapons ball melee: its fp animation frames and key frame; the gun's flags and triggers do not gate it) or, when m is NULL, the weapon's own. */

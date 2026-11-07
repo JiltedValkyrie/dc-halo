@@ -15,25 +15,25 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | thread | statement | OpenCE | port rows | status | note |
 | ---: | ---: | --- | --- | --- | --- | --- | --- |
-| 0 | 0:00.0 | ? | `(fade_out 1.0 1.0 1.0 0)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
-| 0 | 0:00.0 | ? | `(sleep 5)` | hs/hs.c:5767 | - | CONFIRMED | waits 5 ticks (hs_runtime.c sleep: the scene clock) |
-| 5 | 0:00.2 | ? | `(switch_bsp 1)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED |  |
-| 5 | 0:00.2 | ? | `(object_teleport (player0) chief_basea10)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | DEPARTURE | the player out of view (OpenCE keeps the unit, hidden by the cinematic); the baked scene has no player unit |
-| 5 | 0:00.2 | ? | `(object_teleport (player1) player1_playona10)` | hs/hs.c:6072 hs_object_teleport_evaluate | - | DEPARTURE | the player out of view (OpenCE keeps the unit, hidden by the cinematic); the baked scene has no player unit |
-| 5 | 0:00.2 | ? | `(object_create_anew keyesa10)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 5 | 0:00.2 | ? | `(object_create_anew pistola10)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
-| 5 | 0:00.2 | ? | `(object_create pilot_1)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
-| 5 | 0:00.2 | ? | `(object_teleport keyesa10 keyes_pistol_basea10)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 5 | 0:00.2 | ? | `(objects_attach keyesa10 "right hand" pistola10 "keyes grip")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
-| 5 | 0:00.2 | ? | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 35 | 0:01.2 | ? | `(fade_in 1.0 1.0 1.0 30)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 35 | 0:01.2 | ? | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 65 | 0:02.2 | ? | `(sound_impulse_start a10_flavor_290_captkeyes keyesa10 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
-| 65 | 0:02.2 | ? | `(custom_animation keyesa10 x20 "give_weapon" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
-| 65 | 0:02.2 | ? | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 95 | 0:03.2 | ? | `(object_destroy pistola10)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 95 | 0:03.2 | ? | `(sleep_until (< (unit_get_custom_animation_time keyesa10) 57))` | hs/hs.c:5779 | - | CONFIRMED | waits 33 ticks (hs_runtime.c sleep_until: the scene clock) |
-| 128 | 0:04.3 | ? | `(sleep (sound_impulse_time a10_flavor_290_captkeyes))` | hs/hs.c:5767 | - | CONFIRMED | waits 58 ticks (hs_runtime.c sleep: the scene clock) |
+| 0 | 0:00.0 | ? | `(fade_out 1.0 1.0 1.0 0)` | hs/hs.c:10135 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
+| 0 | 0:00.0 | ? | `(sleep 5)` | hs/hs.c:5773 | - | CONFIRMED | waits 5 ticks (hs_runtime.c sleep: the scene clock) |
+| 5 | 0:00.2 | ? | `(switch_bsp 1)` | hs/hs.c:9785 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED |  |
+| 5 | 0:00.2 | ? | `(object_teleport (player0) chief_basea10)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | DEPARTURE | the player out of view (OpenCE keeps the unit, hidden by the cinematic); the baked scene has no player unit |
+| 5 | 0:00.2 | ? | `(object_teleport (player1) player1_playona10)` | hs/hs.c:6078 hs_object_teleport_evaluate | - | DEPARTURE | the player out of view (OpenCE keeps the unit, hidden by the cinematic); the baked scene has no player unit |
+| 5 | 0:00.2 | ? | `(object_create_anew keyesa10)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 5 | 0:00.2 | ? | `(object_create_anew pistola10)` | hs/hs.c:6006 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
+| 5 | 0:00.2 | ? | `(object_create pilot_1)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
+| 5 | 0:00.2 | ? | `(object_teleport keyesa10 keyes_pistol_basea10)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
+| 5 | 0:00.2 | ? | `(objects_attach keyesa10 "right hand" pistola10 "keyes grip")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 5 | 0:00.2 | ? | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 35 | 0:01.2 | ? | `(fade_in 1.0 1.0 1.0 30)` | hs/hs.c:10119 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
+| 35 | 0:01.2 | ? | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 65 | 0:02.2 | ? | `(sound_impulse_start a10_flavor_290_captkeyes keyesa10 1.0)` | hs/hs.c:10524 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
+| 65 | 0:02.2 | ? | `(custom_animation keyesa10 x20 "give_weapon" true)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |
+| 65 | 0:02.2 | ? | `(sleep 30)` | hs/hs.c:5773 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
+| 95 | 0:03.2 | ? | `(object_destroy pistola10)` | hs/hs.c:5991 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
+| 95 | 0:03.2 | ? | `(sleep_until (< (unit_get_custom_animation_time keyesa10) 57))` | hs/hs.c:5785 | - | CONFIRMED | waits 33 ticks (hs_runtime.c sleep_until: the scene clock) |
+| 128 | 0:04.3 | ? | `(sleep (sound_impulse_time a10_flavor_290_captkeyes))` | hs/hs.c:5773 | - | CONFIRMED | waits 58 ticks (hs_runtime.c sleep: the scene clock) |
 
 ## Sounds
 
@@ -43,7 +43,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 ## Actors and their level of detail
 
-OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
+OpenCE `render/render_objects.c:456 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.
 
 | object | model | kind | movie star | speaks |
 | --- | --- | --- | --- | --- |

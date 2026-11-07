@@ -182,7 +182,7 @@ class ConversionTests(unittest.TestCase):
             compiler.expression(1)
 
     def test_team_nav_point_flags_compile_to_events(self):
-        # hs.c:14672-14690: activate [navpoint, team, flag, real]; deactivate [team, flag]. Values match a10's mission_tunnel nodes.
+        # hs.c:14803-14821: activate [navpoint, team, flag, real]; deactivate [team, flag]. Values match a10's mission_tunnel nodes.
         def arg(datum,nxt,type_id,data): return {'datum':datum,'flags':9,'next':nxt,'type_id':type_id,'data':data,'index_union':type_id}
         def call(datum,child,name,first): return [{'datum':datum,'flags':0,'child':child,'index_union':0},
                                                    {'datum':child,'flags':1,'text':name,'next':first}]
@@ -197,7 +197,7 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(len(events),2)
 
     def test_team_nav_point_objects_compile_to_object_events(self):
-        # hs.c:14684: activate [navpoint, team, object, real]; deactivate [team, object]. Values match a30's objective_cave (the jeep, object name 12, z 0.5).
+        # hs.c:14815: activate [navpoint, team, object, real]; deactivate [team, object]. Values match a30's objective_cave (the jeep, object name 12, z 0.5).
         # The reference is NAV_OBJECT | name; a team other than the player's (1) reaches no player (hud_activate_team_nav_point :331) and emits nothing.
         def arg(datum,nxt,type_id,data,flags=9): return {'datum':datum,'flags':flags,'next':nxt,'type_id':type_id,'data':data,'index_union':type_id}
         def call(datum,child,name,first): return [{'datum':datum,'flags':0,'child':child,'index_union':0},

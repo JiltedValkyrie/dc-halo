@@ -69,7 +69,7 @@ static void test_tag_numbers(void) {
     CHECK(t->ai_destination_radius == 5.0f && t->ai_avoidance_distance == 8.0f && fabsf(t->ai_strafing_stop_range - 5.5f) < 1e-4f && t->ai_charge_repeat_time == 9.0f,
           "vehi ai numbers");
     CHECK(t->ai_fire_range == 35.0f && t->ai_combat_lo == 25.0f && t->ai_combat_hi == 50.0f && t->ai_melee_range == 17.0f, "banshee pilot actv: 35 / 25-50 / 17");
-    CHECK(defs.types[WARTHOG].body_vitality == 0.0f, "the campaign Warthog has no body (indestructible, damage.c:1193)");
+    CHECK(defs.types[WARTHOG].body_vitality == 0.0f, "the campaign Warthog has no body (indestructible, damage.c:1202)");
 }
 
 static void test_hull_ray(void) {
@@ -110,10 +110,10 @@ static void test_body(void) {
     CHECK(vehicle_driven(v) && vehicle_driver_actor(v) == 7, "the bound pilot drives it (actor slot 7)");
     CHECK(vehicle_damage(&vs, &defs, vi, 0.0f) == 0 && v->body == 1.0f, "no damage, no change");
     CHECK(vehicle_damage(&vs, &defs, vi, 0.4f) == 0 && fabsf(v->body - 0.6f) < 1e-6f && (v->flags & VEH_F_DAMAGED), "40 percent off");
-    CHECK(vehicle_damage(&vs, &defs, vi, 0.6f) == 0 && fabsf(v->body) < 1e-6f && !(v->flags & VEH_F_DEAD), "at 0 it is not dead yet (damage.c:1346 < 0)");
+    CHECK(vehicle_damage(&vs, &defs, vi, 0.6f) == 0 && fabsf(v->body) < 1e-6f && !(v->flags & VEH_F_DEAD), "at 0 it is not dead yet (damage.c:1362 < 0)");
     CHECK(vehicle_damage(&vs, &defs, vi, 0.01f) == 1 && (v->flags & VEH_F_DEAD), "below 0: depleted");
     CHECK(v->pilot == VEH_PILOT_LOST && vehicle_pop_pilot_kill(&vs) == vi && vehicle_pop_pilot_kill(&vs) < 0, "the pilot is lost and queued for the level to kill (unit_kill)");
-    /* 53 VF1: object_deplete_body kills EVERY seated biped (damage.c:577-595), so the level is told once and asks who sits in it */
+    /* 53 VF1: object_deplete_body kills EVERY seated biped (damage.c:583-601), so the level is told once and asks who sits in it */
     int seated[VEHICLE_MAX_SEATS + 2], player = -1;
     CHECK(vehicle_pop_rider_kill(&vs) == vi && vehicle_pop_rider_kill(&vs) < 0, "the depleted body queues its riders' deaths once");
     CHECK(vehicle_seated(v, seated, &player) == 1 && seated[0] == 7 && player == 0, "the bound pilot (actor slot 7) is seated, the player is not");
@@ -200,7 +200,7 @@ static void test_live_list(void) {
     CHECK(!(w->flags & VEH_F_FLY_LIST) && w->fly_mode == VEH_FLY_FIGHT && !(w->flags & VEH_F_HOVER), "the list ended: fight mode, no hover");
     const float p0[3] = { w->com[0], w->com[1], w->com[2] };
     for (int k = 0; k < 90; k++) vehicles_update(&vs, &defs, &world, NULL, NULL);
-    CHECK(dist3(p0, w->com) > 10.0f && w->speed > 0.2f, "no positions, no target: it flies on 3 wu ahead (actor_moving.c:2226), %.1f wu in 3 s", dist3(p0, w->com));
+    CHECK(dist3(p0, w->com) > 10.0f && w->speed > 0.2f, "no positions, no target: it flies on 3 wu ahead (actor_moving.c:2214), %.1f wu in 3 s", dist3(p0, w->com));
     /* no ops: the P-C4 behaviour, a baked path */
     vehicle_set_fighter_ops(NULL);
     CHECK(vehicle_fighter_command(&vs, &defs, vj, 1) == 0, "no ops, no live list");

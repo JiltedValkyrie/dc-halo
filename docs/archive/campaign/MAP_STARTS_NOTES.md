@@ -4,7 +4,7 @@ Companion to [docs/archive/campaign/MAP_STARTS.md](MAP_STARTS.md). Each item say
 
 ## P7b: a50 flashlight (ruling, hers)
 
-OpenCE `units_set_desired_flashlight_state` (hs.c:7469, a50: 4 calls in `mission_a50`, `ini_area4_marine_reins`, `ini_area5_pelican`) switches the unit's flashlight on or off.
+OpenCE `units_set_desired_flashlight_state` (hs.c:7475, a50: 4 calls in `mission_a50`, `ini_area4_marine_reins`, `ini_area5_pelican`) switches the unit's flashlight on or off.
 **Departure (hers, 2026-10-26):** the Dreamcast pad has no spare button for OpenCE's toggle, so the Chief's light comes on by itself when the scene around him is too dark
 (`src/flashlight.h`: on below a baked luminance of 0.12, off above 0.22, smoothed). The script calls stay unported; do not add a start-on state or an OpenCE-style toggle.
 The converter keeps them in the skip census (`units_set_desired_flashlight_state`); this note is the label for that departure.

@@ -43,23 +43,23 @@ PREDICATES = {"camera_time", "sound_impulse_time", "unit_get_custom_animation_ti
 NOT_EMITTED = {
     "cinematic_start": ("CONFIRMED", "the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene)"),
     "cinematic_stop": ("CONFIRMED", "the scene's end; its near clip reset is the NEAR 0 row"),
-    # b40 extraction (2026-11-05, F86): OpenCE main/main.c:922 main_won_map only sets won_map (and clears saving_map); the scene's last statement and game_win_script's own
+    # b40 extraction (2026-11-05, F86): OpenCE main/main.c:929 main_won_map only sets won_map (and clears saving_map); the scene's last statement and game_win_script's own
     # (game_won) after `(if (cinematic_skip_start) (cutscene_extraction))` are the same moment, so the one campaign event "win" (convert_campaign.py: game_won -> event win,
     # campaign_maps/b40.py SKIPPABLE_BODIES) is the OpenCE result (tests/test_campaign_b40.py test_game_won_is_reachable). c20's scene row is run by the VM instead (its option vm).
-    "game_won": ("CONFIRMED", "the level's win: OpenCE main/main.c:922 main_won_map sets won_map; the campaign script game_win_script runs the one `win` event right after the scene (convert_campaign.py game_won, campaign_maps/b40.py), the same moment as this last statement"),
+    "game_won": ("CONFIRMED", "the level's win: OpenCE main/main.c:929 main_won_map sets won_map; the campaign script game_win_script runs the one `win` event right after the scene (convert_campaign.py game_won, campaign_maps/b40.py), the same moment as this last statement"),
     "camera_control": ("CONFIRMED", "the scene's camera is the scripted camera throughout"),
     "print": ("CONFIRMED", "a console print: nothing on screen in OpenCE either"),
     "object_pvs_activate": ("DEPARTURE", "the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach)"),
-    # d20 insertion pvs_rifle (2026-11-05): OpenCE objects.c:512 only sets the ACTIVATING cluster (objects.c:582 objects_get_activating_cluster_index -> players.c:1807
+    # d20 insertion pvs_rifle (2026-11-05): OpenCE objects.c:550 only sets the ACTIVATING cluster (objects.c:620 objects_get_activating_cluster_index -> players.c:1815
     # players_compute_combined_pvs): which objects update, not what is drawn (render.c structure_visibility_find_camera uses the camera's own leaf)
-    "object_pvs_set_object": ("DEPARTURE", "object activation only (objects.c:512 -> :582 objects_get_activating_cluster_index -> players.c:1807 combined PVS: which objects update, not what is drawn); a baked scene updates every actor"),
+    "object_pvs_set_object": ("DEPARTURE", "object activation only (objects.c:550 -> :582 objects_get_activating_cluster_index -> players.c:1815 combined PVS: which objects update, not what is drawn); a baked scene updates every actor"),
     "unit_suspended": ("DEPARTURE", "no unit physics in a baked scene: the units are posed by their clips and paths"),
     "ai_attach_free": ("DEPARTURE", "no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks"),
     # d20 cinematic_outro / outro_banshees (2026-11-05): `(if (> (list_count (players)) 1) both Banshees, else (if (vehicle_test_seat_list ending_banshee1 "b-driver" (players)) Banshee 1, destroy 2; else Banshee 2, destroy 1))`.
     # The port is a single player game (co-op is out of scope), so the one-player branch is the OpenCE result: the compiler takes it (build_cinematics.py: list_count is not folded, 0 or 1 is not > 1;
     # vehicle_test_seat_list answers by the vehicle vehicle_load_magic seated (player0) in) and the scene plays ending_banshee1 and destroys ending_banshee2.
-    "list_count": ("CONFIRMED", "(players) is the one player of the port's single player game, so the `> 1` branch (co-op: both Banshees) is not taken; the compiler takes the one-player branch (hs/hs.c:6152 object_list_count_evaluate)"),
-    "vehicle_test_seat_list": ("CONFIRMED", "true for the Banshee the single player was loaded into (units/units.c:1686 unit_scripting_vehicle_test_seat_list: a unit of the list sits in that seat): the compiler answers by the vehicle vehicle_load_magic seated (player0) in, so Banshee 1 plays and Banshee 2 is destroyed"),
+    "list_count": ("CONFIRMED", "(players) is the one player of the port's single player game, so the `> 1` branch (co-op: both Banshees) is not taken; the compiler takes the one-player branch (hs/hs.c:6158 object_list_count_evaluate)"),
+    "vehicle_test_seat_list": ("CONFIRMED", "true for the Banshee the single player was loaded into (units/units.c:1688 unit_scripting_vehicle_test_seat_list: a unit of the list sits in that seat): the compiler answers by the vehicle vehicle_load_magic seated (player0) in, so Banshee 1 plays and Banshee 2 is destroyed"),
     "unit": ("CONFIRMED", "hs `unit` hands the object's unit on: a scene object is one thing, the compiler takes the object itself"),
     "cinematic_screen_effect_start": ("MISSING", "screen filters: owned by session b1"),
     "cinematic_screen_effect_stop": ("MISSING", "screen filters: owned by session b1"),
@@ -68,10 +68,10 @@ NOT_EMITTED = {
     "cinematic_screen_effect_set_convolution": ("DEPARTURE", "DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only"),
     "rasterizer_model_ambient_reflection_tint": ("HYPOTHESIS", "OP_MODEL_TINT -> cinematic_frame_t.model_tint (alpha red green blue; rasterizer_xbox_models.c:543, used by the model pass :2155-2175 while any is > 0); the scene renderer's env pass reading it is dc-halo-graphics' (level.c)"),
     "device_set_power": ("MISSING", "devices do not run inside a baked scene"),
-    "unit_set_emotion_unused": ("DEPARTURE", "a10 only: the face keeps its neutral pose and the mouth follows the voice (a10 is frozen, its cinematics pak must stay byte-identical, so build_cinematics.py skips unit_set_emotion there). Every other map bakes OP_EMOTION (src/cinematic.c, OpenCE units.c:4051 unit_set_emotion: the stand seat's emotions overlay clip at that frame)"),
-    "vehicle_hover": ("DEPARTURE", "a baked scene poses its vehicles from the recorded path / animation and runs no vehicle physics: OpenCE vehicle_hover (hs.c:10721, units/vehicles.c:371 vehicle_hover, flag 1 skips the physics and holds the pose) has nothing to change here: false before a recording releases a hold nothing applies, true after one holds the last pose, which is what the baked track already does; the jets / hover texanim inputs read 1 while a clip poses the ship (level.c)"),
+    "unit_set_emotion_unused": ("DEPARTURE", "a10 only: the face keeps its neutral pose and the mouth follows the voice (a10 is frozen, its cinematics pak must stay byte-identical, so build_cinematics.py skips unit_set_emotion there). Every other map bakes OP_EMOTION (src/cinematic.c, OpenCE units.c:4089 unit_set_emotion: the stand seat's emotions overlay clip at that frame)"),
+    "vehicle_hover": ("DEPARTURE", "a baked scene poses its vehicles from the recorded path / animation and runs no vehicle physics: OpenCE vehicle_hover (hs.c:10727, units/vehicles.c:371 vehicle_hover, flag 1 skips the physics and holds the pose) has nothing to change here: false before a recording releases a hold nothing applies, true after one holds the last pose, which is what the baked track already does; the jets / hover texanim inputs read 1 while a clip poses the ship (level.c)"),
     "unit_set_seat": ("MISSING", "not compiled: the object is not a biped actor of the scene"),
-    "cinematic_suppress_bsp_object_creation": ("HYPOTHESIS", "CODED, baked in window 4 (d40 cinematics.bin), boot pending (the OpenCE side is confirmed: hs.c:10239, cinematics.c:228, objects/object_types.c:1170): scene flag CINEMATIC_SCENE_NO_BSP_OBJECTS (build_cinematics.py option suppress_bsp_objects, d40.py); the baked scene then draws none of the BSP's placed rows (draw_models only), only its own cast"),
+    "cinematic_suppress_bsp_object_creation": ("HYPOTHESIS", "CODED, baked in window 4 (d40 cinematics.bin), boot pending (the OpenCE side is confirmed: hs.c:10245, cinematics.c:228, objects/object_types.c:1170): scene flag CINEMATIC_SCENE_NO_BSP_OBJECTS (build_cinematics.py option suppress_bsp_objects, d40.py); the baked scene then draws none of the BSP's placed rows (draw_models only), only its own cast"),
     "effect_new_on_object_marker": ("MISSING", "not compiled: the object is not an actor of the scene"),
     "cinematic_show_letterbox": ("DEPARTURE", "a baked scene always draws its fixed letterbox bars (level.c play_campaign_scene); the argument is ignored"),
     "show_hud": ("DEPARTURE", "the HUD is never drawn in a baked scene (level.c: hud_game_frame needs walk mode, not cinema_mode); a show_hud true is ignored, a false is what the port does anyway"),
@@ -90,36 +90,36 @@ NOT_EMITTED = {
     "breakable_surfaces_enable": ("DEPARTURE", "no damage in a baked scene: nothing breaks a BSP surface, so enabling or disabling breaking has no visible effect there (the level's own glass state is not touched)"),
     "breakable_surfaces_reset": ("DEPARTURE", "no damage in a baked scene: no surface is broken to restore; the level's broken glass is not restored by the scene (not verified)"),
     "object_pvs_clear": ("DEPARTURE", "the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach), so clearing the PVS camera has nothing to undo"),
-    "object_type_predict": ("DEPARTURE", "a resource prefetch only (objects.c:628 object_definition_predict -> predicted_resources_precache): no visible effect; the port loads the scene's models before the scene starts (preload_scene_models)"),
-    "objects_predict": ("DEPARTURE", "a resource prefetch only (hs_library_external.c:684 hs_objects_predict -> objects.c:640 object_predict): no visible effect; the port loads the scene's models before the scene starts"),
-    "game_skip_ticks": ("CONFIRMED", "main.c:1639 main_skip -> :2045 main_skip_private: game time runs N ticks ahead of the world, so every later script event is N ticks earlier (build_cinematics apply_game_skips); the tick column is script time"),
+    "object_type_predict": ("DEPARTURE", "a resource prefetch only (objects.c:666 object_definition_predict -> predicted_resources_precache): no visible effect; the port loads the scene's models before the scene starts (preload_scene_models)"),
+    "objects_predict": ("DEPARTURE", "a resource prefetch only (hs_library_external.c:689 hs_objects_predict -> objects.c:678 object_predict): no visible effect; the port loads the scene's models before the scene starts"),
+    "game_skip_ticks": ("CONFIRMED", "main.c:1650 main_skip -> :2045 main_skip_private: game time runs N ticks ahead of the world, so every later script event is N ticks earlier (build_cinematics apply_game_skips); the tick column is script time"),
     "object_pvs_set_camera": ("DEPARTURE", "the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach)"),
     "rasterizer_lights_reset_for_new_map": ("DEPARTURE", "clears OpenCE's rasterizer light list for the new map; the port builds the scene's lights again at every BSP load"),
-    "render_lights": ("MISSING", "object lights (objects/object_lights.c:843 lights_enable) are not switched by the scene: the port's dynamic lights exist only at OBJECT LIGHTING 'ROOM + ALL LAMPS' and stay on there"),
+    "render_lights": ("MISSING", "object lights (objects/object_lights.c:845 lights_enable) are not switched by the scene: the port's dynamic lights exist only at OBJECT LIGHTING 'ROOM + ALL LAMPS' and stay on there"),
     "ai_detach": ("DEPARTURE", "no AI in a baked scene (ai_script.c ai_scripting_detach_unit): the unit is a posed actor"),
     "time_code_show": ("CONFIRMED", "a debug time code: off in OpenCE release builds"),
     "time_code_start": ("CONFIRMED", "a debug time code: off in OpenCE release builds"),
-    "ai_command_list_by_unit": ("DEPARTURE", "no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified"),
+    "ai_command_list_by_unit": ("DEPARTURE", "no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11603-11607 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified"),
 }
 APPROXIMATED = {   # approximation counters of a statement that did emit rows -> (status, reason)
     "permutation_is_object_variant": ("DEPARTURE", "object_set_permutation becomes the actor's variant number (the permutation's own, objects.c object_permute_region): that variant's permutation in every region, variant 0 shows the region's first ordinary permutation again"),
     "permutation_not_in_model": ("MISSING", "the model has no permutation of that name"),
     "command_list_walked_without_ai": ("DEPARTURE", "the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured"),
     "command_list_walk_clip_of_another_weapon": ("DEPARTURE", "the unit has no walk clip of its own weapon class: the pistol walk"),
-    "command_list_flown_without_ai": ("DEPARTURE", "the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2390 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced"),
+    "command_list_flown_without_ai": ("DEPARTURE", "the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2368 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced"),
     "recorded_biped_root_motion_replayed": ("HYPOTHESIS", "the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips)"),
     "recorded_vehicle_path_replayed": ("HYPOTHESIS", "the recorded controls run through the vehicle physics offline"),
     "recorded_ground_vehicle_idle_not_baked": ("DEPARTURE", "a recording of zero controls: the vehicle stands where it was teleported (OpenCE lets the vehicle physics settle its suspension on the floor; the port draws the placed pose)"),
     "recorded_unit_controls_not_replayed": ("MISSING", "the recording is not replayed: the unit holds its pose"),
-    "held_weapon": ("DEPARTURE", "the unit's initial weapon is an attached object at the hand marker in OpenCE (units.c:7639 unit_ready_desired_weapon, objects.c:3969); the port draws the weapon's impostor card there, as for a gameplay actor (user ruling 2026-10-22: no 3D weapons for non-hero characters, level.c capture_cine_held -> draw_held_cards, docs/IMPOSTORS.md held weapons)"),
+    "held_weapon": ("DEPARTURE", "the unit's initial weapon is an attached object at the hand marker in OpenCE (units.c:7675 unit_ready_desired_weapon, objects.c:4126); the port draws the weapon's impostor card there, as for a gameplay actor (user ruling 2026-10-22: no 3D weapons for non-hero characters, level.c capture_cine_held -> draw_held_cards, docs/IMPOSTORS.md held weapons)"),
     "weapon_in_non_hero_hand_is_a_card": ("DEPARTURE", "a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards)"),
-    "first_person_camera": ("HYPOTHESIS", "the camera at the unit's camera position (units.c:7377: standing, the origin up the standing camera height; seated, the seat's camera marker), looking along its aiming vector baked from the recording's aim controls with units.c:5869 angular_accelerate_to_position (OpenCE turns a unit with an aiming screen by unit_euler_aiming_update, :5848, same limits), up from forward, 70 degrees; the unit and what it carries are not drawn (render_objects.c:488)"),
+    "first_person_camera": ("HYPOTHESIS", "the camera at the unit's camera position (units.c:7413: standing, the origin up the standing camera height; seated, the seat's camera marker), looking along its aiming vector baked from the recording's aim controls with units.c:5905 angular_accelerate_to_position (OpenCE turns a unit with an aiming screen by unit_euler_aiming_update, :5848, same limits), up from forward, 70 degrees; the unit and what it carries are not drawn (render_objects.c:497)"),
     "recorded_seated_unit_aim_only": ("DEPARTURE", "a seated unit: the recording turns its aim (the first person look track) and the body keeps its seat idle; OpenCE also plays the seat's aim pose"),
-    "seated_unit_without_seat_clip": ("DEPARTURE", "the unit's graph has no seat of this label with a weapon class idle (units.c:8151 unit_set_or_test_seat_and_weapon_label, by index: build_cinematics.py seat_class_idle), or the clip is not in the baked set: it sits on the seat marker in its stand idle"),
+    "seated_unit_without_seat_clip": ("DEPARTURE", "the unit's graph has no seat of this label with a weapon class idle (units.c:8192 unit_set_or_test_seat_and_weapon_label, by index: build_cinematics.py seat_class_idle), or the clip is not in the baked set: it sits on the seat marker in its stand idle"),
     "effect_on_marker_not_followed": ("DEPARTURE", "the effect starts at the marker's world position and facing on the frame of the call (objects.c object_get_marker_by_name); OpenCE's effect_new_attached_from_markers attaches it to the node for its lifetime, the port's does not follow the node"),
     "effect_on_marker_object_parts_not_made": ("DEPARTURE", "the effect has object (proj) parts: the port makes none for an effect on a marker"),
-    "unit_set_seat_idle_loop": ("CONFIRMED", "units.c:3639 unit_scripting_set_seat -> magic_seat_index, :10269 the desired base seat, :8151 '<seat> <weapon> idle' looping (ANIMATION value[2] = 1)"),
-    "unit_set_seat_default_idle": ("CONFIRMED", "units.c:3639: the seat is the default stand (or none: 'combat' is not a base seat label, :7779), so the unit keeps / returns to its stand idle"),
+    "unit_set_seat_idle_loop": ("CONFIRMED", "units.c:3677 unit_scripting_set_seat -> magic_seat_index, :10269 the desired base seat, :8151 '<seat> <weapon> idle' looping (ANIMATION value[2] = 1)"),
+    "unit_set_seat_default_idle": ("CONFIRMED", "units.c:3677: the seat is the default stand (or none: 'combat' is not a base seat label, :7779), so the unit keeps / returns to its stand idle"),
     "unit_set_seat_without_clip": ("DEPARTURE", "the unit's graph has no '<seat> <weapon> idle' clip for it: the unit keeps its stand idle (not verified against OpenCE's unit_set_or_test_seat_and_weapon_label for a label the graph lacks)"),
     "unit_set_seat_while_clip_plays": ("DEPARTURE", "a recording or custom animation owns the pose: a recording is walked in the seat's clip family (recorded_paths.simulate_biped magic_seat); a custom animation holds its last frame and the seat idle does not resume (OpenCE returns to the seat's idle at its end)"),
 }
@@ -212,7 +212,7 @@ def status(row, vm=()):
     if name == "object_teleport" and re.match(r"\(object_teleport \(player[01]\)", row["text"]):
         return "DEPARTURE", "the player out of view (OpenCE keeps the unit, hidden by the cinematic); the baked scene has no player unit", ""
     if name == "vehicle_load_magic" and not ops and row["text"].endswith(" (player1))"):
-        return "DEPARTURE", "co-op only: there is no player 1 in the port's single player game (co-op is out of scope), so (player1) is an empty unit list and units/units.c:5329 vehicle_scripting_load_magic seats nobody; player 0 sits in ending_banshee1", ""
+        return "DEPARTURE", "co-op only: there is no player 1 in the port's single player game (co-op is out of scope), so (player1) is an empty unit list and units/units.c:5365 vehicle_scripting_load_magic seats nobody; player 0 sits in ending_banshee1", ""
     if name in ("sleep", "sleep_until"):
         return "CONFIRMED", f"waits {row['end'] - row['tick']} ticks (hs_runtime.c {name}: the scene clock)", ""
     if name == "wake":
@@ -227,14 +227,14 @@ def status(row, vm=()):
     seat = re.match(r"\(unit_enter_vehicle \(player([01])\) ", row["text"]) if name == "unit_enter_vehicle" and not ops else None
     if seat:
         # b40 insertion (2026-11-05): pelican_up seats the players in the Pelican. The campaign VM runs the wake of pelican_up after the movie (scene option vm), where convert_campaign.py
-        # compiles player 0's seat to the vehicle event `enter` (units/units.c:4799 unit_scripting_enter_vehicle) and notes that player 1 does not exist.
+        # compiles player 0's seat to the vehicle event `enter` (units/units.c:4837 unit_scripting_enter_vehicle) and notes that player 1 does not exist.
         if seat.group(1) == "1":
             return "DEPARTURE", "co-op only: there is no player 1 in the port's single player game (co-op is out of scope), so no unit takes the seat (convert_campaign.py notes it)", ""
-        return "DEPARTURE", "the baked scene has no player unit, so the Chief is not drawn in the Pelican for the scene's remaining ticks; the campaign VM runs this wake after the movie and seats player 0 there (convert_campaign.py unit_enter_vehicle -> vehicle event enter, units/units.c:4799 unit_scripting_enter_vehicle), the gameplay ride starts seated", ""
+        return "DEPARTURE", "the baked scene has no player unit, so the Chief is not drawn in the Pelican for the scene's remaining ticks; the campaign VM runs this wake after the movie and seats player 0 there (convert_campaign.py unit_enter_vehicle -> vehicle event enter, units/units.c:4837 unit_scripting_enter_vehicle), the gameplay ride starts seated", ""
     if ops:
         return "CONFIRMED", "", ""
     if name == "object_create" and "object_without_renderable_model" not in delta:
-        return "CONFIRMED", "the object already exists: hs_object_create keeps it (hs_library_external.c:446 hs_object_create, a console warning)", ""
+        return "CONFIRMED", "the object already exists: hs_object_create keeps it (hs_library_external.c:451 hs_object_create, a console warning)", ""
     if name in NOT_EMITTED:
         return NOT_EMITTED[name][0], NOT_EMITTED[name][1], ""
     if name in ("sound_impulse_start", "sound_looping_start"):
@@ -353,8 +353,8 @@ def main(argv=None):
                  ""]
         held = report["approximations"].get("held_weapon", 0)
         if held:
-            lines += [f"Weapon departure outside the table: the {held} initial weapons of the scene's units (OpenCE `units.c:7639` unit_ready_desired_weapon attaches the weapon object at the hand "
-                      "marker, `objects.c:3969`) are drawn as the weapon's impostor card there, as for a gameplay actor (user ruling 2026-10-22: no 3D weapons for non-hero characters; "
+            lines += [f"Weapon departure outside the table: the {held} initial weapons of the scene's units (OpenCE `units.c:7675` unit_ready_desired_weapon attaches the weapon object at the hand "
+                      "marker, `objects.c:4126`) are drawn as the weapon's impostor card there, as for a gameplay actor (user ruling 2026-10-22: no 3D weapons for non-hero characters; "
                       "`level.c` capture_cine_held -> draw_held_cards, docs/IMPOSTORS.md held weapons). A weapon whose card is not resident is drawn as its mesh.", ""]
         counts = Counter(status(r, vm)[0] for r in rows)
         lines += ["## Summary", "", "| status | statements |", "| --- | ---: |"] + [f"| {k} | {v} |" for k, v in sorted(counts.items())] + [""]
@@ -375,7 +375,7 @@ def main(argv=None):
                 heard = ("yes" if e[1] == bc.SFX or playing_dialogue else "NO: the map has no dialogue / music stream yet (sound session 4d)")
                 lines.append(f"| {e[0]} | {clock(e[0])} | `{sound_paths.get(e[2], tag_paths.get(e[2], e[2]))}` | {kind} | {heard} |")
         lines += ["", "## Actors and their level of detail", "",
-                  "OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) "
+                  "OpenCE `render/render_objects.c:456 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) "
                   "takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that "
                   "speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.",
                   "", "| object | model | kind | movie star | speaks |", "| --- | --- | --- | --- | --- |"]

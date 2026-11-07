@@ -1,4 +1,4 @@
-/* tests/mp_carnage_test.c (F15.e): src/mp_carnage.h, the match's CARNAGE REPORT (OpenCE game/game_engine.c:2671-2964) and SCOREBOARD (:2037), with
+/* tests/mp_carnage_test.c (F15.e): src/mp_carnage.h, the match's CARNAGE REPORT (OpenCE game/game_engine.c:2724-3021) and SCOREBOARD (:2037), with
  * src/menu_widgets.c and a sink that records the text. Run by tests/test_mp_engine.py MpCarnage. */
 #include <stdio.h>
 #include <string.h>
@@ -52,7 +52,7 @@ int main(void) {
     CHECK(mp_carnage_rows(&g, r) == 3 && !r[2].tied);
     g.p[2].in_game = 1;
 
-    /* the postgame report: OpenCE's places (game_engine.c:2779-2904) */
+    /* the postgame report: OpenCE's places (game_engine.c:2832-2957) */
     reset();
     mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PROMPT, 0);
     CHECK(find("CARNAGE REPORT") >= 0 && find("SLAYER    BLOOD GULCH    GAME OVER") < 0 && find("SLAYER    BLOOD GULCH    IN PROGRESS") >= 0);

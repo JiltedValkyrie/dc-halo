@@ -213,7 +213,7 @@ static void device_value(float *slot, const campaign_instruction_t *wait) {
     for (unsigned k = 0; k < 3; k++) { *slot = TRY[k]; if (evaluate(&c, wait->a, wait->b)) return; }
 }
 
-/* route: a door that operates automatically (machine flag bit 0 clear, campaign.h campaign_door_t) and has power opens when the player is at it (OpenCE devices/device_machines.c:221-286 machine_update: every 4 ticks, any biped in the activation radius; a scenario group does not stop it; a script is a second opener). Modelled as the player reaching the door: logic only, the walk does not prove the geometry gets the player there */
+/* route: a door that operates automatically (machine flag bit 0 clear, campaign.h campaign_door_t) and has power opens when the player is at it (OpenCE devices/device_machines.c:217-282 machine_update: every 4 ticks, any biped in the activation radius; a scenario group does not stop it; a script is a second opener). Modelled as the player reaching the door: logic only, the walk does not prove the geometry gets the player there */
 static int auto_door(uint32_t object) {
     for (uint32_t d = 0; d < c.door_count; d++) {
         if (c.doors[d].object_name != object) continue;

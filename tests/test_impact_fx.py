@@ -97,7 +97,7 @@ class BodyImpactWiring(unittest.TestCase):
     def test_emit_body_impact_has_no_grenade_exception(self):
         gp = (ROOT / "src/gameplay.c").read_text(encoding="utf8")
         emit = _body(gp, "static void emit_body_impact(", "void gameplay_impact_normal(")
-        self.assertIn("if (!d || def >= 8192u || material >= WPN_MATERIALS) return;", emit)   # projectiles.c:1731-1763: every projectile
+        self.assertIn("if (!d || def >= 8192u || material >= WPN_MATERIALS) return;", emit)   # projectiles.c:1751-1783: every projectile
         self.assertNotIn("WPN_RENDER_GRENADE", emit)
 
 

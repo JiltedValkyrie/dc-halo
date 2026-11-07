@@ -1,5 +1,5 @@
 """F15.y (her order 2026-11-03): MULTIPLAYER death voices. tools/assets/mp_deathvox.py (the MP maps' aivox step; aivox.py and h2snd.py untouched),
-src/mp_deathvox.h (tests/mp_deathvox_test.c) and its level.c wiring (MP ELF only). OpenCE units/unit_dialogue.c:733-809, objects/damage.c:1293-1300, :2133-2145."""
+src/mp_deathvox.h (tests/mp_deathvox_test.c) and its level.c wiring (MP ELF only). OpenCE units/unit_dialogue.c:733-809, objects/damage.c:1309-1316, :2133-2145."""
 import os
 import re
 import subprocess

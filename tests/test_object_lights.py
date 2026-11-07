@@ -1,6 +1,6 @@
 """Object light grid (tools/assets/export_object_lights.py, src/objlight.c, tests/objlight_test.c): OpenCE's per object lightmap sample
 (objects/object_lights.c lights_prepare_for_object_static :2574-2693, lights_distant_lighting_at_point :2388-2572, build_distant_lights :2323-2386,
-render_objects.c:949-1020) answered from a precomputed grid.
+render_objects.c:977-1048) answered from a precomputed grid.
 
 Synthetic fixtures for everything but the last class, which reads the real a10 tags (read only; skipped without the game data) and writes only to
 temp folders: the exporter against a brute force scalar re-implementation of the OpenCE ray and formulas, at many positions of a10a, a10b and x10hangar."""
@@ -57,7 +57,7 @@ def scalar_build(lm, diff, rn, sn, brighten=False):
 
 
 def smooth_reference(state, desired, steps):
-    """render_objects.c:683-760 with the delta scaled by the refreshes."""
+    """render_objects.c:711-788 with the delta scaled by the refreshes."""
     if state is None:
         return {k: list(v) for k, v in desired.items()}
     delta = 0.03 * max(steps, 1)
@@ -178,7 +178,7 @@ class FormulaTests(unittest.TestCase):
                     np.testing.assert_allclose(got[k][i], want[k], atol=2e-6, err_msg=f"{k} brighten {brighten}")
 
     def test_the_three_documented_tint_values(self):
-        # object_lights.c:2347-2353: alpha = 1.5 brightness + 0.25, rgb = clamp(3 diffuse + 0.5) * clamp(2 lightmap + 0.25)
+        # object_lights.c:2385-2391: alpha = 1.5 brightness + 0.25, rgb = clamp(3 diffuse + 0.5) * clamp(2 lightmap + 0.25)
         d = eol.derive(np.array([[0.2, 0.2, 0.2]]), np.array([[0.1, 0.1, 0.1]]), np.zeros((1, 3)), np.array([[0, 0, 1.0]]))
         np.testing.assert_allclose(d["tint"][0], [0.55, 0.8 * 0.65, 0.8 * 0.65, 0.8 * 0.65], atol=1e-6)
         d = eol.derive(np.array([[1.0, 1.0, 1.0]]), np.array([[0.5, 0.5, 0.5]]), np.zeros((1, 3)), np.array([[0, 0, 1.0]]))
@@ -251,7 +251,7 @@ class GridTests(unittest.TestCase):
         self.assertLessEqual(bad, 2, "an exact grid point is the OpenCE ray's answer (8 bit quantisation and ramp merging aside)")
 
     def test_sample_hits_is_a_scalar_opence_port(self):
-        """sample_lightmap / sample_diffuse_texture / the normals (object_lights.c:591-665, 2476-2540) written out per hit, python floats."""
+        """sample_lightmap / sample_diffuse_texture / the normals (object_lights.c:593-667, 2476-2540) written out per hit, python floats."""
         geo, rng = self.geo, np.random.default_rng(14)
 
         def shade(a, b, c, s, t):

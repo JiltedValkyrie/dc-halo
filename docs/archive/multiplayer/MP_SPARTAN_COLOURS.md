@@ -23,7 +23,7 @@
 | 16 | Maroon | 9D0B0E |
 | 17 | Salmon | F5999E |
 
-Rule (game_engine.c:7150 game_engine_player_get_change_color): Team game = Red (team 0) / Blue (team 1) from the globals, player colour IGNORED; free-for-all = the profile primary colour above. The colour is the cyborg's change-colour channel (armour plates), visor and undersuit stay. So her note 9 "nobody is red or blue" = the port not applying the team change colour; note 10 shade pick = this 18-row list, nothing new. Bots: give each bot row a colour from the pool (MP_BOT_NAMES.md order: Zealot Maroon, Ultra White, Ranger Sage, Bravo Orange, Echo Pink, Kilo Yellow, Tango Purple) in free-for-all; teams override.
+Rule (game_engine.c:7320 game_engine_player_get_change_color): Team game = Red (team 0) / Blue (team 1) from the globals, player colour IGNORED; free-for-all = the profile primary colour above. The colour is the cyborg's change-colour channel (armour plates), visor and undersuit stay. So her note 9 "nobody is red or blue" = the port not applying the team change colour; note 10 shade pick = this 18-row list, nothing new. Bots: give each bot row a colour from the pool (MP_BOT_NAMES.md order: Zealot Maroon, Ultra White, Ranger Sage, Bravo Orange, Echo Pink, Kilo Yellow, Tango Purple) in free-for-all; teams override.
 
 ## Female Spartan
 

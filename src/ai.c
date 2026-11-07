@@ -10,7 +10,7 @@
 #define TICKS 30
 #define MAX_PATH 8
 #define ARRIVE_RADIUS 0.12f          /* the smallest destination tolerance: a set radius atom widens it */
-#define PATH_ARRIVE 0.15f            /* a path waypoint is passed this close (actor_moving.c:2162 step_reached: 0.15 wu; was 0.35) */
+#define PATH_ARRIVE 0.15f            /* a path waypoint is passed this close (actor_moving.c:2150 step_reached: 0.15 wu; was 0.35) */
 #define SKIP_PERIOD 8                /* unused since PERF_PLAN phase 6 item 4: the corner skip sweeps once per waypoint (steer) */
 #define PLAN_RETRY_TICKS 15          /* a path search that found no route is made again after half a second (it was cached for good) */
 #define STUCK_WINDOW 30              /* ticks between the progress checks of a unit that is told to go somewhere */
@@ -32,7 +32,7 @@
 #define SETTLE_TICKS 10              /* action_obey.c:2574: a go to that must stop waits 10 ticks of stillness */
 #define MAGIC_REFRESH_TICKS 30
 #define MAGIC_LIFETIME_TICKS (60 * TICKS)
-/* PERF_PLAN phase 6 item 5, OpenCE encounters.c:2292-2326 encounters_update (re-verified 2026-10-19): phase = time % ENCOUNTER_UPDATE_INTERVAL
+/* PERF_PLAN phase 6 item 5, OpenCE encounters.c:2293-2327 encounters_update (re-verified 2026-10-19): phase = time % ENCOUNTER_UPDATE_INTERVAL
  * (:335, TICKS_PER_SECOND / 2 = 15) and an encounter runs its status, timers, squads, platoons and FOLLOW update (:2315-2321) only on the tick
  * whose phase equals its absolute index % 15. So every encounter keeps a 15 tick cadence and the work is spread over the 15 ticks. OpenCE
  * differs from the plan here: follow runs at the same 15 tick cadence (encounter_update_follow, :2320), not the port's old 45. */
@@ -390,9 +390,9 @@ static void cl_tick(const ai_data_t *d, ai_state_t *s, gameplay_t *g, const ai_w
 /* ---- steering along the BSP's portals ----
  * WP7 (docs/PERF_NOTES.md "AI movement (WP7)"): path smoothing with the body, a 0.15 wu waypoint reach, a failed plan retried soon instead of
  * cached for ever, a replan when the stored path ran out short, and a progress-based stuck detector with a local detour. Confirmed OpenCE
- * behaviour: waypoint reach 0.15 (actor_moving.c:2162), path smoothing with a pill (path_smoothing.c:587), the movement-thwarted pass-over
+ * behaviour: waypoint reach 0.15 (actor_moving.c:2150), path smoothing with a pill (path_smoothing.c:587), the movement-thwarted pass-over
  * (:2169). The detour probe is a Dreamcast substitute (HYPOTHESIS, not OpenCE): OpenCE steers round obstacles with avoidance rays
- * (actor_moving.c:1380-1470) and a pathfinding surface that this port does not have (no sbsp export), so inside one cluster a unit can only go
+ * (actor_moving.c:1368-1458) and a pathfinding surface that this port does not have (no sbsp export), so inside one cluster a unit can only go
  * straight; when that is blocked it probes sideways with the body sweep and tries again. */
 typedef struct {
     uint32_t key;
@@ -524,7 +524,7 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
      * destination). WP7: this swept a zero radius ray before, which cut corners the 0.2 wu body then rubbed against. Dreamcast: tested once on
      * every new waypoint and then every SKIP_PERIOD ticks, not every tick (PERF_PLAN phase 7 item 4), and only while a body trace is supplied.
      * PERF_PLAN phase 6 item 4 (OpenCE re-verified 2026-10-19): OpenCE smooths a path once, when it is built (path.c:949 path_smooth, on the
-     * pathfinding surface, no ray), and its per-tick steering is 2D math only (actor_moving.c:2116-2176 actor_destination_update: a step is
+     * pathfinding surface, no ray), and its per-tick steering is 2D math only (actor_moving.c:2104-2164 actor_destination_update: a step is
      * reached within 0.15 wu, or 0.25 wu across the next step while movement is thwarted). So the body sweep runs once per waypoint (a new plan
      * or a reached waypoint), never again while the unit walks the same leg; SKIP_PERIOD no longer re-tests. */
     if (w && w->body_trace && nc->index < nc->count && nc->phase == 0) {
@@ -658,7 +658,7 @@ static int grenade_zone(const ai_world_t *w, gameplay_t *g, const gameplay_actor
  * should_dive (:4707-4731): a projectile when a clear side exists and urgency < 7, or urgent (urgency 0 and < 20 ticks to go); a vehicle only when urgent (urgency < 30). try_to_dive
  * (:3495) scores the six clips against the evade direction (global_dive_animation_table :673, best > -0.5, the first of a tie), turns the body along the clip and starts it.
  * DEPARTURES: the probe is the walk of the body to the evade point (body_reach), not the pill test, no height-delta rule, no ledge dive (dive_off_ledges: 0 / 8 wu, the bit is not exported);
- * the body takes the alignment facing at once (OpenCE snaps it too: units.c:8782-8790, :9309-9340, no turn rate); a back dive faces away from the evade direction so the clip moves along it
+ * the body takes the alignment facing at once (OpenCE snaps it too: units.c:8823-8831, :9309-9340, no turn rate); a back dive faces away from the evade direction so the clip moves along it
  * (OpenCE passes the evade vector for front AND back, actions.c:3633-3644: an ADAPTATION, not motion-equal if the back clip moves backward; the tag is unread); the roll is one per notice byte, OpenCE rolls once per danger zone and a nearer different grenade rebuilds the zone (actor_perception.c:5389-5408) and rolls again; no path_re_enters_danger; an actor with no such clip (a10's trimmed graphs, b30's sword class, a crouched actor: gameplay_actor_dive_ticks 0) keeps the walk-off. */
 static float zone_urgency(const gameplay_actor_t *a, const float zone[8], int flying) {   /* ticks until the line reaches the body's sphere: 0 inside, 1e30 never */
     const float px = zone[0] - a->pos[0], py = zone[1] - a->pos[1], pz = flying ? zone[2] - a->pos[2] : 0.0f;
@@ -895,7 +895,7 @@ static void chase(const ai_world_t *w, gameplay_actor_t *a, int slot, int engage
 /* The charge action (ai/action_charge.c, goal close range) of a unit that OpenCE does not fight with (gameplay_actor_charges: the Flood: infection form and carrier
  * always_charge, the combat forms charge_in_attacking_mode while their platoon attacks, and weaponless). Confirmed (OpenCE re-read 2026-10-20):
  *   - action_charge.c never selects a firing position; only action_fight_perform (:211), action_avoid (:86) and action_uncover (:137) call
- *     actor_active_select_firing_position, and actor_move_to_prop (actor_moving.c:2352) clears current_position_index (:2360). The unit leaves its position.
+ *     actor_active_select_firing_position, and actor_move_to_prop (actor_moving.c:2340) clears current_position_index (:2360). The unit leaves its position.
  *   - a weaponless charger always advances (action_charge.c:463 `!actor_has_ranged_weapon -> advancing`), toward its target prop (actor_move_to_prop with the accept radius
  *     MAX(1.5, target_range), target_range 0 without a ranged weapon, :773 / find_target_range :155-205): here the same steering along the portals until the target is
  *     inside that radius, then gameplay.c move_actor's straight approach to the pills' touch distance (its melee charge follows the steered goal too, for a weaponless
@@ -946,7 +946,7 @@ static void charge(const ai_world_t *w, ai_unit_t *u, gameplay_actor_t *a, int s
 #define COVER_RETRY_TICKS 30       /* actions.c:1820-1825: a cover attempt at most once a second */
 #define COVER_DEFAULT_RANGE 6.0f   /* action_flee.c:184-185: maximum_search_range = cover_max_distance, 6 when the actr gives 0 (every Jackal actr) */
 
-/* Whether the spot is in sight of the target: a ray from the crouched head at the spot (bipeds.c:1054 _unit_estimate_head_crouching, here the port's crouched eye)
+/* Whether the spot is in sight of the target: a ray from the crouched head at the spot (bipeds.c:1039 _unit_estimate_head_crouching, here the port's crouched eye)
  * to where the unit last saw its target (prop->last_visible_head_position, flee_from_last_visible_location TRUE, actor_firing_position.c:1866-1874; the port keeps
  * the point it last saw, a->last_target). post_evaluator_hide (actor_firing_position.c:715-773) rejects `clear` (and `occluded`); the port has one verdict. */
 static int cover_exposed(const ai_world_t *w, const gameplay_actor_t *a, const float spot[3]) {
@@ -1367,7 +1367,7 @@ static void squad_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const a
     }
 }
 
-/* encounters.c:3268 encounter_test_rule: whether a platoon's rule has fired. dead / total over the units the platoon holds now. */
+/* encounters.c:3281 encounter_test_rule: whether a platoon's rule has fired. dead / total over the units the platoon holds now. */
 static int rule_fired(int rule, int dead, int total) {
     if (total <= 0) return 0;
     switch (rule) {
@@ -1384,7 +1384,7 @@ static int rule_fired(int rule, int dead, int total) {
     }
 }
 
-/* Whether a squad is an automatic migration target now (encounters.c:2626 squad->automatic_migration_target): the definition bit (_squad_automatic_migration_bit), flipped by the
+/* Whether a squad is an automatic migration target now (encounters.c:2627 squad->automatic_migration_target): the definition bit (_squad_automatic_migration_bit), flipped by the
  * squads' ai_automatic_migration_target orders (ai_script.c:1462). The state keeps the flip, so a zeroed state is the definition. */
 static int squad_auto_target(const ai_state_t *s, const ai_squad_t *sq, uint32_t e, uint32_t q) {
     int flipped = q < 64u && ((s->encounter[e].auto_flip[q >> 5] >> (q & 31u)) & 1u);
@@ -1402,7 +1402,7 @@ static int squad_selected(const ai_squad_t *sq, uint32_t q, uint32_t kind, uint3
 static int unit_force_active(const ai_state_t *s, const ai_unit_t *u) {
     if (u->encounter >= CAMPAIGN_MAX_ENCOUNTERS) return 0;
     const ai_encounter_state_t *e = &s->encounter[u->encounter];
-    /* ai_link_activation: an encounter that is not active itself stays active while a linked one is (encounters.c:4131-4146: link_encounter->remain_active_timer > 0) */
+    /* ai_link_activation: an encounter that is not active itself stays active while a linked one is (encounters.c:4144-4159: link_encounter->remain_active_timer > 0) */
     for (unsigned k = 0; k < 3 && e->link[k]; k++)
         if (e->link[k] - 1u < CAMPAIGN_MAX_ENCOUNTERS && s->encounter[e->link[k] - 1u].pvs_until > s->tick) return 1;
     return e->force_active || (u->squad < 64u && ((e->dormant_off[u->squad >> 5] >> (u->squad & 31u)) & 1u));
@@ -1542,9 +1542,9 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
     case AI_OP_RETREAT:
         platoon_bits(d, a, &bits, &enc);
         if (enc >= d->encounter_count || enc >= CAMPAIGN_MAX_ENCOUNTERS) return;
-        bits &= (uint8_t)~s->encounter[enc].maneuver_off;   /* encounters.c:3927: a platoon with maneuver_disable does not maneuver */
+        bits &= (uint8_t)~s->encounter[enc].maneuver_off;   /* encounters.c:3940: a platoon with maneuver_disable does not maneuver */
         s->encounter[enc].maneuvering |= bits;
-        for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {   /* encounters.c:3899: to the squad's maneuver squad */
+        for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {   /* encounters.c:3912: to the squad's maneuver squad */
             ai_unit_t *u = &s->unit[i];
             if (!campaign_spawn_alive(c, i) || u->encounter != enc || u->platoon >= 8 || !((bits >> u->platoon) & 1u)) continue;
             const ai_squad_t *q = squad_of(d, u);
@@ -1713,7 +1713,7 @@ int ai_command_list_status(const ai_state_t *s, const ai_data_t *d, const campai
  * 0 inactive, 1 mode below combat, 2 combat mode without combat status, 3 no target above an orphan, 4 a target that is not visible, 5 a visible enemy, 6 and it shoots.
  * Stand down: no enemy seen for ENCOUNTER_ENEMY_MEMORY_TICKS 450 + post_combat_delay_timer 120 ticks (encounters.c:337, :1030-1067, :3119) -> encounter_stand_down :2027 -> alert action
  * (actions.c:2595-2602, :2035-2038) -> mode below combat, status 1, before any target test (ai_script.c:4586). DIFFERENCE: per unit, not per encounter (a member that sees keeps its
- * whole encounter active there); the maximum over a reference comes to the same once all are unseen. Dormant: its encounter out of the players' PVS is deactivated (encounters.c:4101-4135,
+ * whole encounter active there); the maximum over a reference comes to the same once all are unseen. Dormant: its encounter out of the players' PVS is deactivated (encounters.c:4114-4148,
  * :2707-2722), meta.active FALSE, status 0. DIFFERENCE: the port's dormancy is per unit (its body's cluster), so it can read 0 a little earlier: never a soft lock. */
 #define GP_STAND_DOWN_TICKS 570u
 static int actor_status(const gameplay_actor_t *a) {
@@ -1854,11 +1854,11 @@ static void magic_sight(ai_state_t *s, gameplay_t *g) {
     }
 }
 
-/* encounters.c:3594 encounter_update_follow, follow_target_players with one player (the port has no second one, no ai follow target): the units of the squads that carry the definition's
+/* encounters.c:3607 encounter_update_follow, follow_target_players with one player (the port has no second one, no ai follow target): the units of the squads that carry the definition's
  * automatic migration bit ("present") move to the migrating squad (automatic_migration_target set) whose firing positions are nearest the player. The groups a squad is measured by are
  * its platoon's attacking or defending ones (all three of: plain, search, guard); distances are 3D from the firing position to the player's feet (object_get_origin). The migration
  * needs a living unit in a present squad and at least one group, and it happens when no migrating squad has a unit left, or the best squad is nearer than the farthest living
- * migrating one by the tolerance (encounter->follow_target_distance: ai_follow_distance, AI_OP_FOLLOW_DISTANCE; encounters.c:3849, 2 wu when unset). */
+ * migrating one by the tolerance (encounter->follow_target_distance: ai_follow_distance, AI_OP_FOLLOW_DISTANCE; encounters.c:3862, 2 wu when unset). */
 static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, uint32_t phase) {
     for (uint32_t e = phase; e < d->encounter_count && e < CAMPAIGN_MAX_ENCOUNTERS; e += ENCOUNTER_UPDATE_INTERVAL) {
         if (!s->encounter[e].follow || (s->encounter[e].follow == 1 && g->player.dead)) continue;
@@ -1887,7 +1887,7 @@ static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, 
         float group_d2[32];
         for (int k = 0; k < 32; k++) group_d2[k] = 1.0e30f;
         shz_vec3_t follow = shz_vec3_init(g->player_pos[0], g->player_pos[1], g->player_pos[2]);
-        if (s->encounter[e].follow == 2) {   /* _follow_target_ai (encounters.c:3635-3648, :3736-3774): every living actor of the reference is a target, and with several the last one found (a present squad exists, so every distance is finite) wins */
+        if (s->encounter[e].follow == 2) {   /* _follow_target_ai (encounters.c:3648-3661, :3736-3774): every living actor of the reference is a target, and with several the last one found (a present squad exists, so every distance is finite) wins */
             int found = 0;
             for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
                 const gameplay_actor_t *ta;
@@ -1913,7 +1913,7 @@ static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, 
             if (current_count[q] && squad_d2 > current) { current = squad_d2; current_squad = (int)q; }
         }
         if (best_squad < 0) continue;
-        const float tolerance = s->encounter[e].follow_distance > 0.0f ? s->encounter[e].follow_distance : 2.0f;   /* encounters.c:3849 */
+        const float tolerance = s->encounter[e].follow_distance > 0.0f ? s->encounter[e].follow_distance : 2.0f;   /* encounters.c:3862 */
         if (current_squad >= 0 && !(shz_sqrtf(best) < shz_sqrtf(current) - tolerance)) continue;
         for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
             ai_unit_t *u = &s->unit[i];
@@ -1936,7 +1936,7 @@ static void platoon_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c,
                 total++;
                 dead += !campaign_spawn_alive(c, i);
             }
-            if (rule_fired(pl->defend_rule, dead, total)) {   /* encounters.c:3514: the platoon changes between attacking and defending */
+            if (rule_fired(pl->defend_rule, dead, total)) {   /* encounters.c:3527: the platoon changes between attacking and defending */
                 s->encounter[e].defending ^= (uint8_t)(1u << p);
                 s->encounter[e].rule_done |= (uint8_t)(1u << p);
             }
@@ -1991,7 +1991,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
         if (a->state == GP_DEAD) { a->goal_valid = 0; grenade_ack[k] = 0; continue; }
         a->ai_flags &= GP_AI_SEATED;   /* the seat belongs to the vehicle table (level.c), not to the squad logic */
         mirror_flags(u, a);
-        if (!a->dormant_desire && u->encounter < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[u->encounter].pvs_until = s->tick + ENCOUNTER_REMAIN_ACTIVE_TIME;   /* in the players' PVS: the encounter is active (encounters.c:4120-4123) */
+        if (!a->dormant_desire && u->encounter < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[u->encounter].pvs_until = s->tick + ENCOUNTER_REMAIN_ACTIVE_TIME;   /* in the players' PVS: the encounter is active (encounters.c:4133-4136) */
         if (unit_force_active(s, u)) a->ai_flags |= GP_AI_FORCE_ACTIVE;
         a->ai_flags |= unit_senses(s, u);   /* ai_set_blind / ai_set_deaf of the unit's encounter */
         if (a->ai_flags & GP_AI_SEATED) { a->goal_valid = 0; continue; }   /* a rider takes no orders: no command list, no firing position, no chase (units.c unit_enter_seat) */
@@ -2009,7 +2009,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
             const int walk = w && w->board_dest ? w->board_dest(w->user, a->id, dest) : 0;
             if (walk == 1) {
                 a->ai_flags |= GP_AI_OBEY;   /* gameplay.c does not chase a target while a unit is ordered */
-                gameplay_actor_wake(a);      /* actor_moving.c:2262-2270: an order to move wakes a dormant actor */
+                gameplay_actor_wake(a);      /* actor_moving.c:2250-2258: an order to move wakes a dormant actor */
                 steer(w, a, k, dest);
                 continue;
             }
@@ -2028,7 +2028,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
             a->ai_flags |= GP_AI_OBEY;
             if (u->cl.flags & AI_CL_FACE) a->ai_flags |= GP_AI_KEEP_YAW;   /* cl_perform writes the yaw (go to and face): move_actor must not turn the unit to its target */
             if ((u->cl.flags & AI_CL_DEST) && !(u->cl.flags & AI_CL_ARRIVED)) {
-                gameplay_actor_wake(a);   /* actor_moving.c:2262-2270 actor_move_to_*: an order to move wakes a dormant actor (phase 7) */
+                gameplay_actor_wake(a);   /* actor_moving.c:2250-2258 actor_move_to_*: an order to move wakes a dormant actor (phase 7) */
                 if (a->kind == GP_MONITOR) { memcpy(a->goal, u->cl.dest, sizeof(a->goal)); a->goal_valid = 1; }   /* flies (gameplay.c monitor_fly): no ground path */
                 else steer(w, a, k, u->cl.dest);
             } else a->goal_valid = 0;

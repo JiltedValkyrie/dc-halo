@@ -19,7 +19,7 @@
 
 #include <stdint.h>
 
-#define OBJFUNC_MAX 4                 /* NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS: only the first 4 are computed (objects.c:5163-5168) */
+#define OBJFUNC_MAX 4                 /* NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS: only the first 4 are computed (objects.c:5465-5473) */
 #define OBJFUNC_RECORD_BYTES 64       /* on-disk record (tools/assets/export_dynamic_lights.py pack_object_function) */
 
 enum {   /* periodic_functions.c :102-117 (Invader WaveFunction) */

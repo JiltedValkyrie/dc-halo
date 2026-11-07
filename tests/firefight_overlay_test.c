@@ -1,4 +1,4 @@
-/* Host test of src/firefight_overlay.h (FIREFIGHT's pause overlay; Halo: DCE DEPARTURE from OpenCE's solo pause, OpenCE's multiplayer pause: player_control.c:606-621 / 655-659).
+/* Host test of src/firefight_overlay.h (FIREFIGHT's pause overlay; Halo: DCE DEPARTURE from OpenCE's solo pause, OpenCE's multiplayer pause: player_control.c:611-626 / 655-659).
  * gcc -std=c11 -Wall -Wextra -Werror -I src tests/firefight_overlay_test.c -lm */
 #include <stdio.h>
 #include "firefight_overlay.h"

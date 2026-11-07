@@ -12,7 +12,7 @@ int atmofog_select(int sky_index, unsigned sky_count, const atmofog_params_t *ou
     if (sky_index >= 0 && (unsigned)sky_index < sky_count)
         *out = outdoor[sky_index];
     else
-        *out = indoor[0];   /* an indoor cluster: the indoor fog of the scenario's sky 0 (scenario.c:1485-1501) */
+        *out = indoor[0];   /* an indoor cluster: the indoor fog of the scenario's sky 0 (scenario.c:1490-1506) */
     return 1;
 }
 

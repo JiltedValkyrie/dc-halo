@@ -1,4 +1,4 @@
-/* MULTIPLAYER retail game types: the 26 variants OpenCE builds (game/game_engine.c:5984-6858 build_game_variant_*), as one table. Pure and portable (no KOS), host
+/* MULTIPLAYER retail game types: the 26 variants OpenCE builds (game/game_engine.c:6152-7028 build_game_variant_*), as one table. Pure and portable (no KOS), host
  * tested by tests/mp_settings_test.c; tests/test_mp_engine.py regenerates the table from OPENCE_SOURCE and compares (the table is OpenCE's, not ours). The menu's GAME TYPE
  * values are these names; every other row tunes a copy of the variant (mp_settings.h holds the spinner tables).
  * score is in OpenCE's unit (kills, minutes, captures, laps, points); mp_variant_preset turns the time types' minutes into ticks (x1800, the engine's unit). */

@@ -1,4 +1,4 @@
-"""hs object_set_permutation (a50's prison cell doors, d20's skin divers; OpenCE hs_library_external.c:633 hs_object_set_permutation -> objects.c object_permute_region).
+"""hs object_set_permutation (a50's prison cell doors, d20's skin divers; OpenCE hs_library_external.c:638 hs_object_set_permutation -> objects.c object_permute_region).
 
 * convert_campaign.py: the op compiles to CAMP_PERM events whose value indexes the region|permutation entries that follow CUSTOM_CLIPS in campaign/customanim.bin.
 * The built a50 / d20 models carry the permutations the scripts ask for (the baker keeps every region permutation), which draw_regions reads through shield_swap_permutation.

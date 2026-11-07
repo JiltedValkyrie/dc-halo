@@ -1,4 +1,4 @@
-"""#16: every scenario placement is oriented the OpenCE way (objects/objects.c:3947 object_new_from_scenario -> math/matrix_math.c:656-686
+"""#16: every scenario placement is oriented the OpenCE way (objects/objects.c:4101 object_new_from_scenario -> math/matrix_math.c:656-686
 matrix4x3_rotation_from_angles; src/euler_ce.h), not by level.c rotation() (Rz(yaw) Ry(pitch) Rx(roll), pitch down positive). The two agree for yaw alone or roll alone;
 a pitch or two angles tilted trees, rocks, crashed ships and the c10 door_blast_collision slabs the wrong way (collision and mesh, objcoll takes the same p->r).
 The a10 command displays (F78, machines 'command display') have no angle at all: their matrix is identical under both, proven here from the baked scenario when it is present."""

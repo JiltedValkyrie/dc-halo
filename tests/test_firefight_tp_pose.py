@@ -2,9 +2,9 @@
 
 Her playtest (2026-10-25): the crouch never showed, a slow strafe showed nothing, a jump showed the run or nothing. The causes, all in the old firefight_player_body:
 * it never looked at the crouch (the bots' body did), so the crouch seat's idle and moves were unreachable;
-* 'walking' was the distance the eye moved in a tick (0.02 wu) and the stick had to pass a 0.2 dead zone: OpenCE picks the move state from the THROTTLE alone (bipeds.c:3601-3634), so a gentle push is
+* 'walking' was the distance the eye moved in a tick (0.02 wu) and the stick had to pass a 0.2 dead zone: OpenCE picks the move state from the THROTTLE alone (bipeds.c:3591-3624), so a gentle push is
   already a move clip, and a body pushing a wall still runs;
-* it never looked at the air: OpenCE's biped_update_airborne / landing (bipeds.c:4329-4346) overwrite the move state, a jump is the airborne clip (class slot airborne) and a landing the land-soft / land-hard.
+* it never looked at the air: OpenCE's biped_update_airborne / landing (bipeds.c:4322-4339) overwrite the move state, a jump is the airborne clip (class slot airborne) and a landing the land-soft / land-hard.
 The host test of the picker is tests/firefight_tp_test.c; the landing state is footstep.c's (tests/footstep_test.c)."""
 import re
 import subprocess

@@ -28,7 +28,7 @@ enum { HUD_ANCHOR_TOP_LEFT, HUD_ANCHOR_TOP_RIGHT, HUD_ANCHOR_BOTTOM_LEFT, HUD_AN
 /* hud_draw_flags (hud_draw.h:22) */
 enum { HUD_DRAW_FLASHING = 1, HUD_DRAW_DISABLED = 2, HUD_DRAW_IN_MULTIPLAYER = 4 };
 
-/* weapon_crosshair_type (hud_weapon.c:99) */
+/* weapon_crosshair_type (hud_weapon.c:102) */
 enum {
     XH_AIM, XH_ZOOM, XH_CHARGE, XH_FLASH_AMMO, XH_FLASH_HEAT, XH_FLASH_TOTAL_AMMO, XH_FLASH_TOTAL_BATTERY, XH_RELOAD,
     XH_FIRED_NO_AMMO, XH_THREW_NO_GRENADE, XH_FLASH_AMMO_NONE_FOR_RELOAD, XH_FLASH_SECONDARY_AMMO,
@@ -134,7 +134,7 @@ typedef struct {
 /* ---- runtime state ---- */
 typedef struct { uint32_t group; int32_t sequence_count; } hud_sheet_t;
 
-/* weapon_interface_state (hud_weapon.c:233), primary magazine only plus an optional secondary */
+/* weapon_interface_state (hud_weapon.c:236), primary magazine only plus an optional secondary */
 typedef struct {
     int reloading, can_fire;
     int rounds_loaded, rounds_loaded_max, rounds_remaining, rounds_remaining_max;
@@ -265,7 +265,7 @@ typedef struct {
 void hud_unit_update(hud_state_t *s, const hud_unit_state_t *u, int32_t now);
 void hud_unit_render(hud_state_t *s, const hud_sink_t *sink, uint32_t unhi, const hud_unit_state_t *u, int32_t now, int motion_sensor);
 
-/* ---- damage arrows (hud_unit.c:614, player_effects.c:1282) ---- */
+/* ---- damage arrows (hud_unit.c:628, player_effects.c:1282) ---- */
 enum { HUD_DAMAGE_TOP, HUD_DAMAGE_LEFT, HUD_DAMAGE_BOTTOM, HUD_DAMAGE_RIGHT };
 /* An attack from `source`: the arrow(s) to show, from the attacker's place relative to the view (right x forward x up are unit axes). */
 void hud_damage_hit(hud_state_t *s, int32_t now, const float eye[3], const float right[3], const float forward[3], const float up[3],
@@ -300,7 +300,7 @@ int hud_message_name(const uint8_t *hmt, uint32_t size, int index, char name[33]
 
 /* ustr (string list) tag: string `index` as UTF-16 (the tag's terminating 0 not counted). Returns 0 when absent. */
 int hud_string_get(const uint8_t *ustr, uint32_t size, int index, const uint16_t **text, int *length);
-/* Argument 0 of swap_weapon / remind_to_switch_weapons is the weapon's messaging icon in OpenCE (hud.c:471-499); the port names it from the item's
+/* Argument 0 of swap_weapon / remind_to_switch_weapons is the weapon's messaging icon in OpenCE (hud.c:473-501); the port names it from the item's
  * hud_item_messages string, which is the pickup line ("Picked up a plasma pistol"): the units to skip so the prompt reads "... swap for a plasma pistol".
  * 0 when the string does not start with "Picked up " (shown whole). */
 int hud_item_name_skip(const uint16_t *text, int length);

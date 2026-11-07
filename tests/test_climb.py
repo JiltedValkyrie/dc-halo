@@ -1,6 +1,6 @@
 """The player climbing onto things (her report: jumping on top of things must work as in CE).
 
-There is no step-up code in the port: collision_move_pill's sphere / edge cylinder features (src/bipmove.c, OpenCE physics/collisions.c:1553) roll a walker over a lip, and the jump is
+There is no step-up code in the port: collision_move_pill's sphere / edge cylinder features (src/bipmove.c, OpenCE physics/collisions.c:1560) roll a walker over a lip, and the jump is
 the tag's 2.1 wu/s under gravity 3.2087 (apex 0.69 wu). tests/climb_test.c runs level.c's player pipeline (pm_desired, pm_velocity_step, the jump, amove_player_step_aim at 30 Hz)
 into a box of every height 0.10 .. 1.00 wu in a hand built room: a walk into it, a standing jump from several gaps, a running jump from eleven take-off distances.
 Measured 2026-10-30 (tag feel): walking climbs 0.10 only (the lip rule bipmove_test pins against the compiled OpenCE function); a standing or running jump lands on top of a box up to

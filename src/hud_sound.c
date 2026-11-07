@@ -9,9 +9,9 @@ uint32_t hud_sound_tags[HUD_SOUND_COUNT] = { 1418, 1416, 1420, 1422, 1424 };
 
 void hud_sound_set_tags(const uint32_t tags[HUD_SOUND_COUNT]) { memcpy(hud_sound_tags, tags, sizeof(hud_sound_tags)); }
 
-uint32_t hud_sound_flags(const hud_sound_in_t *in) {   /* hud_unit.c:435-468 */
+uint32_t hud_sound_flags(const hud_sound_in_t *in) {   /* hud_unit.c:454-489 */
     uint32_t flags = 0;
-    if (!in->visible || in->dead || in->hide_all) return 0;   /* dead: body_vitality <= 0 (:430); hidden: show_hud FALSE (hud.c:1454) */
+    if (!in->visible || in->dead || in->hide_all) return 0;   /* dead: body_vitality <= 0 (:430); hidden: show_hud FALSE (hud.c:1523) */
     if (in->last_shield != -1.0f && !in->hide_shield) {       /* :435-444, game_engine_has_shield is always true in a campaign */
         if (in->shield_charging) flags |= 1u << 0;
         if (in->last_shield > in->shield) flags |= 1u << 1;   /* the held memory, not last frame's value: one rising edge per burst */

@@ -34,7 +34,7 @@ a10b after load: 921 KB main RAM free at the end of the load (HEAP after load: f
 
 ## F103b b30 ai_conversation non-blocking (marines head for the Pelican when line 2 begins)
 
-OpenCE (scholar): ai_conversation does not block its thread (hs.c:9209, ai_script.c:2794); ai_conversation_line (ai_communication.c:2691) answers the line index of the first live
+OpenCE (scholar): ai_conversation does not block its thread (hs.c:9215, ai_script.c:2794); ai_conversation_line (ai_communication.c:2691) answers the line index of the first live
 conversation with that scenario index, else 999; -1 while queued (:5216), +1 per line (:5681); status 0..4 (:2570). b30 mission_beach_lz does (sleep_until (< 1 (ai_conversation_line lz_conv))).
 
 - State needed: per live conversation, its scenario index (u8), current line (s8: -1..n, 999 as a sentinel), status (u8), the line's start tick (u32): 8 B a conversation;

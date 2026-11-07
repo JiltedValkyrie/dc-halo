@@ -11,9 +11,9 @@ Output (next to vehicles.bin, a map with VEHICLES only):
 Types are in scenario `vehicle palette` order = the DCVH type rows of vehicles.bin (export_vehicles.collect). to_node takes the vehicle MODEL frame
 (the frame of vehicle.c vehicle_model_to_world, the frame of the DCVH hull spheres) at the bind pose into the coll node's space.
 
-OpenCE (traced, docs/VEHICLES.md "Ship collision"): a biped's move collision_move_pill (units/bipeds.c:2593-2644) uses
+OpenCE (traced, docs/VEHICLES.md "Ship collision"): a biped's move collision_move_pill (units/bipeds.c:2571-2622) uses
 _collision_test_for_bipeds_living_flags (physics/collisions.h: structure, objects, bipeds, vehicles, scenery, machines), and
-object_get_features_in_sphere (physics/collisions.c:1847-1881) takes a vehicle's features from its coll model (collision_models.c, per coll node
+object_get_features_in_sphere (physics/collisions.c:1854-1888) takes a vehicle's features from its coll model (collision_models.c, per coll node
 with a valid region, one bsp in that node's space; collision_parts.py). So every vehicle hull is a feature source of the biped mover, like the
 door panels (convert_door_collision.py) and the placed scenery (convert_object_collision.py).
 

@@ -76,7 +76,7 @@ static void self_checks(void) {
     objlight_lighting_t l;
     float p[3] = { 0.0f, 0.0f, 1.0f }, tint[4];
 
-    /* no grid: default_object_lighting (object_lights.c:469-482) */
+    /* no grid: default_object_lighting (object_lights.c:471-484) */
     CHECK(objlight_point(NULL, p, 0, &l) == 0, "NULL grid finds nothing");
     CHECK(NEAR(l.reflection_tint[0], 0.5f, 1e-6f) && NEAR(l.reflection_tint[1], 1.0f, 1e-6f), "default tint %g %g", l.reflection_tint[0], l.reflection_tint[1]);
     CHECK(NEAR(l.ambient[0], 0.2f, 1e-6f) && NEAR(l.light0_dir[0], -0.577f, 1e-6f) && NEAR(l.light1_color[2], 0.5f, 1e-6f), "default lights");
@@ -355,7 +355,7 @@ static void shadow_and_vertex_checks(void) {
     CHECK(objlight_parse(&g, file, size) == 0 && objlight_point(&g, at, 0, &l) == 1 && NEAR(l.shadow_color[2], 0.03f, 1e-6f), "shadow colour floor 0.03");
     free(file);
 
-    /* smoothing: the shadow vector moves at most 0.012 per step (render_objects.c:1011-1014) */
+    /* smoothing: the shadow vector moves at most 0.012 per step (render_objects.c:1039-1042) */
     objlight_state_t st;
     memset(&st, 0, sizeof(st));
     objlight_lighting_t a, b;

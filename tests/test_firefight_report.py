@@ -1,5 +1,5 @@
 """FIREFIGHT's CARNAGE REPORT (src/firefight_report.h, the hooks in level.c / gameplay.c / main.c, docs/archive/firefight/FIREFIGHT.md). A Halo: DCE DEPARTURE, not OpenCE: OpenCE's
-counterpart is the multiplayer postgame carnage report (source/game/game_engine.c:2671). The screen is flat quads and text: no bitmap. Run: python tests/test_firefight_report.py"""
+counterpart is the multiplayer postgame carnage report (source/game/game_engine.c:2724). The screen is flat quads and text: no bitmap. Run: python tests/test_firefight_report.py"""
 import os
 import re
 import shutil

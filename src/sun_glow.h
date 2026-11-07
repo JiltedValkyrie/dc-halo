@@ -35,7 +35,7 @@ int sun_glow_eval(unsigned map, int sky, const float right[3], const float up[3]
 /* Twiddled PAL8 white disc: each byte is the alpha, 255 at the centre and 0 at the rim; 256 levels, the 16 of ARGB4444 showed as rings on the 6x stretched card. `side` is the width, a power of 2 (SUN_GLOW_TEX at runtime). */
 void sun_glow_texture(unsigned char *out, unsigned side);
 
-/* The sun's lens flare chain, each sky light's own tag (a30 quoted here) (F-LENSFLARE; lens tags sky\sky_a30\skydusk0\sun, sky\dusk\sun; rasterizer_lights.c:923-1192), bitmap flares_generic. */
+/* The sun's lens flare chain, each sky light's own tag (a30 quoted here) (F-LENSFLARE; lens tags sky\sky_a30\skydusk0\sun, sky\dusk\sun; rasterizer_lights.c:928-1197), bitmap flares_generic. */
 #define SUN_FLARE_ROWS 14
 #define SUN_FLARE_BITMAPS 7
 /* flares_generic in each map's bitmaps.json; tests/test_sun_glow.py pins them to the name */

@@ -42,7 +42,7 @@ class LookLatchTests(unittest.TestCase):
                 out = subprocess.run([str(exe), str(DCCP), dt, "1"], capture_output=True, text=True, check=True).stdout
                 help_lines = [l for l in out.splitlines() if "HELP TEXT" in l]
                 self.assertTrue(help_lines, out)
-                for line in help_lines:   # the look prompt: the camera script holds nothing (the free look stays with the input off, players.c:4856)
+                for line in help_lines:   # the look prompt: the camera script holds nothing (the free look stays with the input off, players.c:4982)
                     self.assertIn("cinematic_on=0 scam.on=0", line)
 
 

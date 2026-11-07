@@ -59,4 +59,4 @@ Numbers line required: fill, tris, reads, VRAM, RAM. Gate log carries MUST CHANG
 
 - Mock backdrop is stand-in, not a30 render.
 - Mock bloom clips white over about 45 px radius: brightness sum 3.38 at centre; OpenCE blend and bitmap may land softer. Retune on real shot.
-- HUD and weapon over the window read as cover; OpenCE masks before them (render.c:345).
+- HUD and weapon over the window read as cover; OpenCE masks before them (render.c:349).

@@ -36,7 +36,7 @@ file. The values below are a10's:
     over (:3277).
 - **Changes a player notices:** rifle reload 2.87 s (was 2.5), bullet range 40 world units (projectile `maximum range`; was 80/55),
   the rifle's own dry-fire sound 1382, ammo boxes give their magazine object's rounds (pistol 120, rifle 240; was 12/60), a grenade
-  pickup gives one (players.c:4229; was 2), and enemy shots play their own weapon's fire sound (plasma 2596; was the pistol for all).
+  pickup gives one (players.c:4330; was 2), and enemy shots play their own weapon's fire sound (plasma 2596; was the pistol for all).
 - **Actors:** `weapons.bin` also holds the 14 a10 actor variants (weapon, hand marker of the `stand` seat's weapon class, grenade
   type and count, drop values, dialogue). `populate_actors` gives each actor its variant's weapon and grenades (`actors.c:2440`
   actor_customize_unit; the count is drawn from the spawn id instead of a random seed, so a revisit gives the same count). An
@@ -47,7 +47,7 @@ file. The values below are a10's:
   - Plasma bolts are not fired yet: the weapon logic (heat, battery, charge) runs and is tested, but a bolt needs the projectile
     pool (phase W4 of the weapon expansion, docs/ROADMAP.md). Bullets stay hitscan: a projectile at 10 world units per tick (300 per second) crosses any a10 room in a tick or two
     (`HITSCAN_VELOCITY` 5 in `export_weapons.py`).
-  - `weapon_damage` takes the middle of the damage range (OpenCE rolls it, `damage.c:1470`); a10 bullets have lo = hi.
+  - `weapon_damage` takes the middle of the damage range (OpenCE rolls it, `damage.c:1486`); a10 bullets have lo = hi.
   - The plasma first person rigs are not loaded yet (`FP_KINDS` 2 in `level.c`): they need anims.pak entries and the RAM budget (phase W6).
   - Timers still step with the capped frame `dt`, as before.
 - **Tests:** `tests/weapon_test.c` (cadence, reload, auto reload, dry fire per pull, the file against the built-in table, plasma
@@ -94,7 +94,7 @@ pick up the first four kinds (`WPN_PLAYABLE` in `level.c`; lifted in W7 once the
     option order. The exported area damage is the detonation effect's first damaging `jpt!` (radius pair = falloff / cutoff,
     `damage aoe core radius`), which gives the rocket its 80 / 300..330 damage inside 0.5 to 2.0 wu (core 0.6); before this the
     rocket exported no damage at all.
-  - Grenade throw speed `unit.grenade_velocity / 30` per tick (`units.c:11870`): exported per variant (cyborg 10 wu/s, elite 15,
+  - Grenade throw speed `unit.grenade_velocity / 30` per tick (`units.c:11917`): exported per variant (cyborg 10 wu/s, elite 15,
     sentinel 5). The matg `grenade_origin` (0, 0.05, 0) is not in the file; W4 hard-codes it with this citation.
 - **Dreamcast departures and adaptations:**
   - `HITSCAN_VELOCITY` goes from 5.0 to 4.0 wu/tick so the shotgun's 15 pellets (4.667) stay hitscan instead of becoming 15 pool
@@ -121,7 +121,7 @@ on hardware. OpenCE sources are under `<OpenCE checkout>/source`.
 
 - **OpenCE evidence.** `units/units.c` `MAXIMUM_WEAPONS_PER_UNIT` 2; `unit_approve_weapon_swap` :1941 (a kind not carried is
   swappable; a carried kind only if it is the one in hand, its battery is used and the pickup's is fresher); `unit_drop_selected_weapon`
-  :7743 and `weapon_can_be_fired` weapons.c:1452 (a spent battery, age >= 1, is deleted instead of dropped);
+  :7743 and `weapon_can_be_fired` weapons.c:1464 (a spent battery, age >= 1, is deleted instead of dropped);
   `unit_add_weapon_to_inventory` :8414 mode "starting" (the new weapon is the one in hand); `weapon_magazine_finish_reload` :1524 and
   `weapon_magazine_start_reload` :1713 (rounds reloaded per cycle, the next cycle starts while rounds remain, the magazine flag
   "wastes rounds" is clear and no trigger is held; a shotgun's first cycle plays the enter animation, the rest the shell animation).
@@ -204,12 +204,12 @@ on hardware. OpenCE sources are under `<OpenCE checkout>/source`.
   tick, grenades as sprites (frag: a dark ball, plasma: a pulsing blue glow). AR and sniper rounds leave a 0.07 s tracer.
   Explosions use the projectile's damage cutoff radius. The four particle sheets are resolved by tag path per map (`fx_set_sheet_tag`;
   a10's tag indices were hard-coded, so every other map used the wrong bitmaps). Rocket trail puffs (src/fx_trail.h) share the one FX particle ring with blood and impacts: at the 32 tier two rockets fill about half of it.
-- **Energy shots (2026-10-29, `src/energy_glow.h`, `src/needle_shape.h`, `level.c` draw_energy_shot / draw_energy_trail / draw_streak / draw_plasma_floor).** The entry above is superseded for the needler and the plasma bolts. One path, her pick (variant A: a fatter additive ribbon with a soft halo): a CORE quad (the CE width, at least 2 px half width, the shot's colour mixed 0.6 toward white), an additive HALO quad on the same axis (2.5 x the core, at least 4.5 px half width, the shot's colour) and a TIP glow at the head (the halo's size). The colour is the only difference: the needle's pink `0xffc060b8`; a bolt its own exported light colour (`d->light_rgb565`; pistol and rifle each carry theirs). OpenCE draws the needle's model (`items/projectiles.c:1018-1031`) and its contrail (`render/render_contrails.c:185-231`: 0.04 wu white at the head fading to 0.008 wu, halved at `:264`); a bolt is a streak of its tag's size. Neither has a halo or a tip: those are DEPARTURES (Dreamcast, no shaders, 480p). The core is the flash sprite, so the needler's own map is no longer drawn (0 VRAM).
+- **Energy shots (2026-10-29, `src/energy_glow.h`, `src/needle_shape.h`, `level.c` draw_energy_shot / draw_energy_trail / draw_streak / draw_plasma_floor).** The entry above is superseded for the needler and the plasma bolts. One path, her pick (variant A: a fatter additive ribbon with a soft halo): a CORE quad (the CE width, at least 2 px half width, the shot's colour mixed 0.6 toward white), an additive HALO quad on the same axis (2.5 x the core, at least 4.5 px half width, the shot's colour) and a TIP glow at the head (the halo's size). The colour is the only difference: the needle's pink `0xffc060b8`; a bolt its own exported light colour (`d->light_rgb565`; pistol and rifle each carry theirs). OpenCE draws the needle's model (`items/projectiles.c:1021-1034`) and its contrail (`render/render_contrails.c:185-231`: 0.04 wu white at the head fading to 0.008 wu, halved at `:264`); a bolt is a streak of its tag's size. Neither has a halo or a tip: those are DEPARTURES (Dreamcast, no shaders, 480p). The core is the flash sprite, so the needler's own map is no longer drawn (0 VRAM).
   END-ON (a shot flying straight at the camera, projected axis under 0.5 px) is a round glow at the middle, never a stick. The old fallback forced a vertical width normal: a 3 px vertical stick for a flying needle or bolt within about 2-10 deg of the view axis, and for the stuck pulse, the charge flare and the grenade glow (head equals tail). `draw_streak` now draws the same round glow there, at least 1.5 px half width.
   A flying needle has a contrail: the head and three history points, one every 6 ticks (0.6 s, 2.4 wu at 4 wu/s), three tapered additive quads, full width 0.040 -> 0.008 wu (half 0.020 at the head). A stuck needle keeps the direction it flew (its velocity is zeroed, `:1831-1832`) and has no trail.
   Gates (verts left of the frame's list): the core while more than 12; the halo, the tip and the contrail while more than 400 (they go first). A full shot is 12 vertices (core 4, halo 4, tip 4), 8 without the tip; a flying needle adds its contrail, 12 more (three quads), so 24, and 64 flying needles = 1536 (a stuck one has no contrail: 64 stuck = 768). VERBOSE row `ENERGY` (shots, verts, drops by gate); the VB row cap rose from 45 to 50 so the row is not the one cut.
   The plasma floor light (two slots) takes the same colour path: the shot's colour scaled by the fraction left.
-  Needle pop (2026-10-29): a needle that detonates draws `fx_needle_detonate` (flash, 5-8 spikes, smoke, scorch on a structure; 8 particles at the lowest PARTICLES tier), OpenCE `projectiles.c:1431-1447`. A needle that hits the world gets an approximate spark (`:1578-1613`). Parent dies: only a carrier, infection form or sentinel detaches its needles and detonates them one tick later (`projectiles.c:432-446`, called from `object_destroy`, `damage.c:604-646`); an ordinary death keeps them on the corpse (`damage.c:549-562`). The kind list is a GUESS: OpenCE also destroys an object when `body_vitality` falls under a tag threshold (`damage.c:1338-1342`) and those tags were not checked. Needles still do not ride the struck body node (`:1837`; the port keeps a feet-frame offset; a node index would need a `gameplay.h` struct change), a departure. The player's own needles do not super-combine in the campaign (`:1379-1380` needs a running game engine and the campaign has none), which the port matches. `GP_EVENT` bit 13 is shared by three separate events (needle body hit, `BODY_IMPACT` potential, `PROJECTILE_WATER` player-fired); they never meet in one handler.
+  Needle pop (2026-10-29): a needle that detonates draws `fx_needle_detonate` (flash, 5-8 spikes, smoke, scorch on a structure; 8 particles at the lowest PARTICLES tier), OpenCE `projectiles.c:1434-1450`. A needle that hits the world gets an approximate spark (`:1578-1613`). Parent dies: only a carrier, infection form or sentinel detaches its needles and detonates them one tick later (`projectiles.c:435-449`, called from `object_destroy`, `damage.c:610-652`); an ordinary death keeps them on the corpse (`damage.c:555-568`). The kind list is a GUESS: OpenCE also destroys an object when `body_vitality` falls under a tag threshold (`damage.c:1354-1358`) and those tags were not checked. Needles still do not ride the struck body node (`:1837`; the port keeps a feet-frame offset; a node index would need a `gameplay.h` struct change), a departure. The player's own needles do not super-combine in the campaign (`:1379-1380` needs a running game engine and the campaign has none), which the port matches. `GP_EVENT` bit 13 is shared by three separate events (needle body hit, `BODY_IMPACT` potential, `PROJECTILE_WATER` player-fired); they never meet in one handler.
   FIREFIGHT: the core is FFB_SIZE_K wider (src/ff_bullets.h), with no white core of its own.
   FIREFIGHT's flat streak (`draw_solid_streak`, held weapons and loot sprites) follows the same end-on rule since 2026-10-30: under 0.5 px projected length it is a square of the streak's half width at the middle, not the forced vertical stick (untextured, so a square, not the round glow).
 - Departures: grenades and the rocket are sprites, not their models (the models are not in the pak budget); the plasma grenade HUD
@@ -234,7 +234,7 @@ eviction, hitscan overpenetration, rocket radius, needle super combine, charged 
 
 ## M4 (2026-10-16): death, ping, fire overlay, corpses, player death
 
-(2026-10-19: scenario bipeds placed dead, `units.c:4731 unit_place`, are bodies of the same pool with `corpse_t.placed`: [docs/archive/campaign/CAMPAIGN_RUNTIME.md](../campaign/CAMPAIGN_RUNTIME.md) "a30: things that did not spawn".)
+(2026-10-19: scenario bipeds placed dead, `units.c:4769 unit_place`, are bodies of the same pool with `corpse_t.placed`: [docs/archive/campaign/CAMPAIGN_RUNTIME.md](../campaign/CAMPAIGN_RUNTIME.md) "a30: things that did not spawn".)
 
 Status: coded and host tested; goes into the dev image at the next rebuild, waiting for the user's boot test. Nothing here was run in game
 or on hardware; the SH4 cross compile was a `-fsyntax-only` check of `level.c`, the new modules were compiled on the host. Paths below are
@@ -254,21 +254,21 @@ relative to `OpenCE/source`. CONFIRMED means read in code or dumped from the a10
     = `((type*4 + dir)*11 + part)`, type {s-ping, h-ping, s-kill, h-kill}, dir {front, left, right, back}, part {gut 0, chest 1, head 2,
     l-arm 3, l-hand 4, l-leg 5, l-foot 6, r-arm 7, r-hand 8, r-leg 9, r-foot 10}; the entry heads a permutation chain,
     `animation_choose_random_permutation_internal` :692-749 (first clip with `random <= weight`, else `next`).
-  - Direction (CONFIRMED: `damage_data.direction` is the damage's **travel** direction, source -> target): `items/projectiles.c:1563`, `:1625`
-    (projectile velocity), `damage.c:2563` (area damage: epicenter -> victim centre), `units.c:9210` (melee: the aiming vector),
-    `projectiles.c:1456` (attached: the projectile's forward). `units.c:7090-7150`: angle = `math/real_math.c:signed_angle_between_vectors2d`
+  - Direction (CONFIRMED: `damage_data.direction` is the damage's **travel** direction, source -> target): `items/projectiles.c:1566`, `:1625`
+    (projectile velocity), `damage.c:2579` (area damage: epicenter -> victim centre), `units.c:9257` (melee: the aiming vector),
+    `projectiles.c:1459` (attached: the projectile's forward). `units.c:7126-7186`: angle = `math/real_math.c:signed_angle_between_vectors2d`
     :2158 of the 2D damage direction against the unit's forward (acos of the dot, negated when the cross is negative); |angle| < 0.7853982
     back, |angle| > 2.159845 front, else angle > 0 left, else right. A shot along the unit's facing is therefore BACK. A zero direction
-    (act-of-god kills: `damage.c:1983-2027`) leaves `direction_valid` false and the angle 0, so BACK, part NONE = 0, no facing snap.
-  - Facing: `units.c:6902-6950` (`unit_align_facing` :9309), for a hard ping or a kill, unless the unit has `don't reface during pings`:
+    (act-of-god kills: `damage.c:1999-2043`) leaves `direction_valid` false and the angle 0, so BACK, part NONE = 0, no facing snap.
+  - Facing: `units.c:6938-6986` (`unit_align_facing` :9309), for a hard ping or a kill, unless the unit has `don't reface during pings`:
     back v, front -v, left (-v.y, v.x), right (v.y, -v.x), v = the damage direction. The direction falls back to FRONT when the chosen
     clip is the front entry's chain (:6837-6872).
   - Playback: one-shot with `object_start_interpolation(unit, 3)` (:6804) for a ping or a kill; an ordinary state change blends **6** ticks
     (`unit_animation_compute_interpolation_frame_count` :10027-10050, also a hard ping's return to its desired state :10440-10450); the
-    blend weight is (index + 1) / count, index + 1 per tick (`objects/objects.c:3843`, `model_animations.c:758`, restart rule
-    `objects.c:1452-1476`). A dying unit holds frame **count - 2**, not count - 1 (`animation_update_internal` :481-554 returns "will
-    restart" at count - 1, then `units.c:10351-10391` does `--frame_index` and sets `ignore_translation`; CONFIRMED by the arithmetic).
-    `biped_start_limp_body_physics` runs only after that (`bipeds.c:707-729`).
+    blend weight is (index + 1) / count, index + 1 per tick (`objects/objects.c:3990`, `model_animations.c:758`, restart rule
+    `objects.c:1490-1514`). A dying unit holds frame **count - 2**, not count - 1 (`animation_update_internal` :481-554 returns "will
+    restart" at count - 1, then `units.c:10398-10438` does `--frame_index` and sets `ignore_translation`; CONFIRMED by the arithmetic).
+    `biped_start_limp_body_physics` runs only after that (`bipeds.c:708-730`).
   - Root motion: `units/bipeds.c:biped_update_moving` :3535-3774 reads the current base clip's `frame_info` while `ignore_translation` is
     clear (dx forward, dy left, dz, dyaw radians; types 1 = dx dy, 2 = dx dy dyaw, 3 = dx dy dz dyaw), **world units per 30 Hz tick**, as the
     unit's velocity with unlimited acceleration; it runs before `unit_update_animation` in a tick, so frames 0..count-2 apply once each and
@@ -293,28 +293,28 @@ relative to `OpenCE/source`. CONFIRMED means read in code or dumped from the a10
     (:11358-11366), inside the blended pose. The `alert` seat has no fire clip in the marine, elite, grunt and cyborg graphs, so an AI in
     the alert seat plays none. a10 clips: marine ar fire-1 139 (4 frames) / fire-2 140 (15), sg 158 (14), hp 124 (12); elite pistol 100 (6);
     grunt pr 82 (9), pp 80 (9), ne 79 (8); cyborg ar 163 (4), hp 143 (9), rl 133 (25); jackal 65 (6). Elite rifles, needler and sword have none.
-  - Weapon drop: `units.c:6817-6834`: `weapon_drop_delay_ticks = max(1, random_range(n >> 2, (n >> 1) + (n >> 2)))` with n the clip's frames, 0
+  - Weapon drop: `units.c:6853-6870`: `weapon_drop_delay_ticks = max(1, random_range(n >> 2, (n >> 1) + (n >> 2)))` with n the clip's frames, 0
     when `instantaneous_acceleration >= 2` (stored in a signed char); `random_range(lo, hi) = lo + (((hi - lo) * u16) >> 16)`, so `hi` is
-    exclusive (`math/random_math.c:202`, CONFIRMED). Other items drop at the death (`ai/actors.c:actor_died`, `units.c:2698`).
-  - Corpse lifetime: `objects/objects.c:4104-4252` collects garbage only under pressure (50 active garbage objects per 16 players triggers it,
+    exclusive (`math/random_math.c:202`, CONFIRMED). Other items drop at the death (`ai/actors.c:actor_died`, `units.c:2707`).
+  - Corpse lifetime: `objects/objects.c:4261-4409` collects garbage only under pressure (50 active garbage objects per 16 players triggers it,
     target 30), invisible bodies first, oldest first, never one a player can see. Dead bipeds are out of walking collision
-    (`physics/collisions.c:1795`, `physics.c:1339`), aim assist (`game/aim_assist.c:428`), the motion sensor (`interface/motion_sensor.c:981`),
-    nav points, AI props and door opening (`devices/device_machines.c:251`); projectiles and hitscan still hit them (`collisions.c:1671` has no
+    (`physics/collisions.c:1802`, `physics.c:1339`), aim assist (`game/aim_assist.c:431`), the motion sensor (`interface/motion_sensor.c:981`),
+    nav points, AI props and door opening (`devices/device_machines.c:247`); projectiles and hitscan still hit them (`collisions.c:1678` has no
     dead test).
   - Player: `units.c:unit_died` -> `game/players.c:player_died` :807-832 (`dead_unit_index = unit_index; unit_index = NONE`; the weapon, HUD
-    and input stop that tick), `players.c:5135-5143` `players_update_after_game` -> `main/main.c:main_lost_map` :930 ->
+    and input stop that tick), `players.c:5277-5285` `players_update_after_game` -> `main/main.c:main_lost_map` :930 ->
     `main_lost_map_private` :2169 / `main_death_timer_expired` :2145-2166: the timer counts game ticks (not while paused) and expires on the
     **92nd** 30 Hz update, then `game_state_revert` (no checkpoint: `main_reset_map`). `game/game.c:game_tick` :330-403 is not gated by the
     death, so AI, scripts and the body's clip keep running. `game_safe_to_save` :533-600 is false while any player is dead. Nothing in the
     source draws "You died", a fade or a red rectangle.
   - Dead camera: `camera/dead_camera.c` (:73-77 constants, `dead_camera_new` ~:84-118, `dead_camera_update` ~:121-157), `camera/director.c`
     :683-746, `camera/observer.c` :712-976 (a quintic fit per parameter) and :1038-1261 (`observer_check_penetration`, 0.02 spare),
-    `objects/objects.c:2941` (the focus: `bounding_sphere_center`, node 0 `bip01 pelvis` times the bounding offset (-0.02, 0, 0)). Draw order of
+    `objects/objects.c:3085` (the focus: `bounding_sphere_center`, node 0 `bip01 pelvis` times the bounding offset (-0.02, 0, 0)). Draw order of
     the local random seed (LCG 1664525 / 1013904223, `real_seed_random` = u16 / 65535, inclusive): distance 2..6, yaw 0..2 pi, pitch
     -(0.47123894..1.0995574) (27..63 degrees down); FOV 70 degrees; `dead_timer` 3.0; the first frame (`timer == 3.0` exactly) snaps the
-    distance to 0.5; the focus snaps to the body every frame; the camera takes no look input. `interface/hud.c:1438-1445` draws the weapon
+    distance to 0.5; the focus snaps to the body every frame; the camera takes no look input. `interface/hud.c:1507-1514` draws the weapon
     panel, unit panel, nav points and damage indicators only while the player has a unit (messages and the motion sensor tick go on);
-    `first_person_weapons.c:654` shows the viewmodel only in first person.
+    `first_person_weapons.c:672` shows the viewmodel only in first person.
 
 | biped (antr) | soft | hard | hard death | soft ticks | hard ticks | max body / shield |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -331,11 +331,11 @@ vs captain_fatigues hard 0 vs 0.5; grunt vs grunt specops hard 0.25 vs 0.3), so 
 back to row 0.
 
 - **Collision node -> damage part (CONFIRMED, not used).** The map exists in the cache: the collision node field `name thing` at node offset
-  50 is OpenCE's `collision_node.runtime_damage_part` (`physics/collision_bsp_definitions.h:94`, read at `damage.c:1712`), identical for
+  50 is OpenCE's `collision_node.runtime_damage_part` (`physics/collision_bsp_definitions.h:94`, read at `damage.c:1728`), identical for
   marine, crewman, elite, grunt and cyborg: pelvis and spine = 0 gut; spine1 = 1 chest; neck, neck1, head, mandibles = 2 head; l clavicle and
   upperarm = 3; l forearm and hand = 4; l thigh, calf, foot, horselink = 6; r clavicle and upperarm = 7; r forearm and hand = 8; r thigh,
   calf, foot, horselink (and the marine ponytail) = 10; parts 5 and 9 never occur; damage with no node (area damage, a melee blow with no
-  node) has part NONE = 0 (`units.c:6588`). A better mapping than the one the port uses is therefore possible. The port does not use it:
+  node) has part NONE = 0 (`units.c:6624`). A better mapping than the one the port uses is therefore possible. The port does not use it:
   its hit test is three overlapping spheres per actor (`gameplay.c:body_hit`), with no per-region or per-node collision against the posed
   skeleton. Using the table means testing each shot against the target's posed collision model (CPU on the SH4, every shot of every
   weapon) and baking the node table; see the part adaptation below.
@@ -392,7 +392,7 @@ back to row 0.
     (clip, time) of the switch plus index and count and re-evaluates it for the 3-6 ticks: pointer free (it sits in the checkpointed actor),
     28 B instead of about 1.8 KB, identical for a single transition. A retrigger inside a running blend blends from the older pose, and a body
     blends from the actor's base clip only (a running overlay or an earlier blend is not carried over).
-  - **Idle <-> move blend is 6 ticks.** The first plan said 3; 3 is only for a ping or a kill (`units.c:6804`), 6 for the ordinary state change
+  - **Idle <-> move blend is 6 ticks.** The first plan said 3; 3 is only for a ping or a kill (`units.c:6840`), 6 for the ordinary state change
     (:10027-10050). Loops follow the clip's loop frame (`anim_update`), which changes how the a10 idle and move loops look compared with the old
     `tick % frames`; each clip starts at frame 0 on a switch (actors spawned together stay in lockstep, as the old global phase did).
   - **Hard ping root motion is not applied.** OpenCE applies `frame_info` through a hard ping. `gameplay.c` keeps walking the actor during the
@@ -400,27 +400,27 @@ back to row 0.
     the clip's dx / dy.
   - **No airborne death.** The DC actors are always grounded (`actor_move` grounds them with `coll_ground`); `airborne-dead` is baked and unused.
     Whether any retail a10 actor could be airborne (dropship drops) is unknown (HYPOTHESIS: rare). The **player** can be airborne (a jump, a
-    ledge): OpenCE switches a dying airborne biped to `_unit_state_dying_airborne` (`units.c:6751-6757`) and its physics lets it fall and land.
+    ledge): OpenCE switches a dying airborne biped to `_unit_state_dying_airborne` (`units.c:6787-6793`) and its physics lets it fall and land.
     The port's dead player skips the walk physics (`goto after_input`), so `player_died` snaps the Chief's body to the floor under the death point
     (`coll_ground`, the way `drop_weapon` grounds a weapon; up to 8 wu) and plays the ground row there. The airborne-dead clip and the fall are
     not played for the player: that needs the player's fall physics to keep running for the corpse (the baked clip is there).
   - **A body carries no soft ping and no fire overlay.** OpenCE keeps a soft ping running on a dead unit (:10300) and clears only the fire overlay
     at death. Cosmetic: a flinch in flight at the kill is dropped.
-  - **Dead bodies take no hits.** OpenCE's projectiles and hitscan still hit corpses (`collisions.c:1671`, `projectiles.c:1274`); the port's
+  - **Dead bodies take no hits.** OpenCE's projectiles and hitscan still hit corpses (`collisions.c:1678`, `projectiles.c:1277`); the port's
     `find_hit` skips dead actors and the pool has no collision. Reason: no per-pose collision on the pool (CPU). Walking, aim, AI and doors ignore
     bodies as in OpenCE.
   - **Scripted kills** (`ai_kill`, `CAMP_KILL`, `AI_ATOM_DIE`): the NULL-context wrapper records a scripted kill, side BACK, gut, no facing snap
-    (CONFIRMED against `damage.c:1983-2027`; the plan said front). Whether the falling-damage effect adds body damage is unknown (HYPOTHESIS:
+    (CONFIRMED against `damage.c:1999-2043`; the plan said front). Whether the falling-damage effect adds body damage is unknown (HYPOTHESIS:
     the code adds none). Both callers now pass the level's real combat world (`CAMP_KILL` in `campaign_events`, `AI_ATOM_DIE` through
     `ai_world_t.combat`), so `GP_EVENT_ACTOR_DEAD` reaches `combat_event` and a scripted death gets the corpse, the death clip and the weapon
     drop, as `ai_kill` -> `unit_kill` -> `unit_died` does (`units.c`); before, the NULL world dropped the event and the actor was the old idle pose
     rolled over, gone after 1 s. `gameplay_remove_encounter(killed=1)` (a whole encounter removed dead) still emits no event (no body).
     Whether `damage.c` `kill_instantly` also depletes a shield (it would force a hard kill row, as below) is not traced (HYPOTHESIS: no); the
     scripted kill is never forced hard here.
-  - **A lethal hit that depletes the shield or carries `force_hard_ping` is a hard kill** (CONFIRMED, `units.c:6541-6586`: the killed branch sets
+  - **A lethal hit that depletes the shield or carries `force_hard_ping` is a hard kill** (CONFIRMED, `units.c:6577-6622`: the killed branch sets
     `hard_ping` from `hard_death_threshold`, then `force_hard_ping` is applied after it; `animation_flag` is any bit of
     `UNIT_DAMAGE_AFTERMATH_ANIMATION_FLAGS_MASK` :771, :7141). `record_death` takes `shield_depleted` and `GP_HITF_FORCE_HARD`. Tested in `tests/gameplay_test.c`.
-  - **A dead player is in no volume** (CONFIRMED, `players.c:815` `unit_index = NONE`, `hs_library_external.c:184-203` `hs_players` lists only
+  - **A dead player is in no volume** (CONFIRMED, `players.c:821` `unit_index = NONE`, `hs_library_external.c:187-208` `hs_players` lists only
     players with a unit). `campaign_t.player_absent` (set by `campaign_step` while `gameplay.player.dead`) makes `CAMP_P_VOLUME`, the BSP switch
     volumes and the can-see predicates false; the frozen death eye cannot trip them. `campaign_events` leaves a `CAMP_MOVIE`, `CAMP_BSP`,
     `CAMP_WIN` or `CAMP_TELEPORT` pending (unacked) while the player is dead, so a script's own switch_bsp, cutscene or mission end waits for the
@@ -440,18 +440,18 @@ back to row 0.
     now means these scaled maxima.
   - **Death wildfire not ported** (`actors.c:3291-3356` `actor_died`): a dying actor in combat rolls `death_wildfire_chance` (0.1..0.6, up to 4x when
     berserk or the target is within 3 wu) and fires its primary trigger for 0.8-1.3 s (`unit_persistent_control`, every 7th tick,
-    `units.c:5527-5542`), which also overwrites `weapon_drop_delay_ticks`. Not ported: the dead body carries no fire overlay or weapon (below), and a
+    `units.c:5563-5578`), which also overwrites `weapon_drop_delay_ticks`. Not ported: the dead body carries no fire overlay or weapon (below), and a
     firing corpse also needs the variant's wildfire chance and time baked. Remaining difference: no last burst, the weapon drops at the clip based delay.
   - **Carried grenades are not dropped** (`units.c` `unit_died` -> `unit_drop_grenades` :2840, :2853-2894: one grenade item per carried grenade
     after the `dont_drop_grenades_chance` roll, `actors.c:3366-3370`). The port keeps one grenade count and type per actor
     (`gameplay_actor_t.grenades`) and spawns no pickup for it. Not ported; it needs `v->dont_drop_grenades` in a roll and one `GP_PICKUP_GRENADE`
     spawn per grenade at the body. Remaining difference: the player loses that grenade resupply.
   - **Invulnerable actors skip all damage bookkeeping** (`GP_ACTOR_INVULNERABLE`, `object_cannot_take_damage`). OpenCE's
-    `_object_cannot_take_damage_bit` only blocks the vitality subtraction (`damage.c:955`, `:1229`); the damage fractions, `unit_damage_aftermath`
+    `_object_cannot_take_damage_bit` only blocks the vitality subtraction (`damage.c:961`, `:1229`); the damage fractions, `unit_damage_aftermath`
     and so the ping still run. The port returns before the bookkeeping, so an invulnerable a10 squad never flinches or speaks when hit. Remaining
     difference: no ping, hurt voice or fraction on those units (the shield limit in CAMPAIGN_RUNTIME 'only ai_actors lists, shield must be 0' stays).
   - **A dying actor's held weapon card disappears at the instant of death.** `capture_held` skips dead actors and the body is a corpse placement,
-    so the card is gone while OpenCE keeps the weapon in the hand until `weapon_drop_delay_ticks` (`units.c:5703`); the pickup appears after the
+    so the card is gone while OpenCE keeps the weapon in the hand until `weapon_drop_delay_ticks` (`units.c:5739`); the pickup appears after the
     drop delay. Reason: the held weapon is a card (vertex budget, docs/archive/graphics/IMPOSTORS.md) bound to the live actor's pose; a held card on the corpse needs a
     second pose lookup per body. At most about 1.5 s of difference, cosmetic.
   - **Attached needles** use the direction from where the needle stuck to the parent's centre (HYPOTHESIS; OpenCE uses the projectile's forward
@@ -509,7 +509,7 @@ back to row 0.
   - The world goes on: `campaign_step` and `campaign_events` run while the player is dead (the port skipped them before), with the player absent
     from every volume and can-see test and the BSP / movie / win / teleport events held until the revert (below); `autosave_frame` does
     not (`game_safe_to_save`). Input, the first person weapon and the HUD panels stop at once
-    (`f.visible = !dead`); HUD messages and the motion sensor tick go on (`hud_game.c` draws messages either way, `hud.c:1433`, :1457).
+    (`f.visible = !dead`); HUD messages and the motion sensor tick go on (`hud_game.c` draws messages either way, `hud.c:1502`, :1457).
   - Removed: "YOU DIED - RETRYING", the red full-screen rectangle of the lethal hit and the real-seconds retry timer. A non-lethal hit's damage flash
     stays (stand-in for the damage effect's screen flash, `docs/archive/feature/HUD.md`).
   - Remaining differences: the real-time camera and the 92-tick clock can drift by about 0.07 s plus any pause (as in OpenCE); the player's health is a percent of the scaled cyborg maxima (since 2026-10-17 OpenCE's 75 / 75 times the friend rows: 60 / 75 / 90 / 105 on Easy .. Legendary; the a10 Normal tutorial script sets 100 / 75), so the lethal thresholds follow the tag; the
@@ -810,16 +810,16 @@ no block rules. It now follows OpenCE; weapons.bin is **version 5** (v4 files ar
 
 | What | Source |
 | --- | --- |
-| Start: no swing under way (`player_melee_ticks == 0`), the melee button (`_unit_control_use_equipment_bit`), the weapon does not prevent it (weapon flag bit 9 `prevents melee attack`, or trigger 0 charging / charged = `weapon_overcharged`), `current_zoom_level == NONE` | `units/bipeds.c:4355-4369`, `items/weapons.c:821,749` |
-| The swing stops a reload (`weapon_stop_reload` -> `weapon_reset`: a reload past half completes, the triggers reset) and sends the first person `melee` message | `bipeds.c:4385-4388`, `items/weapons.c:757,2174` |
-| Length = the melee first person animation's frame count (slot 13); the blow lands `key frame index` ticks in; both lose a quarter of the frames (`>> 2`) | `bipeds.c:4389-4404`, `items/weapons.c:1351,1387` |
-| Per tick: `ticks == attack_tick` -> `unit_cause_player_melee_damage`, then `--ticks` | `bipeds.c:4408-4413` |
-| While `player_melee_ticks > 0` the weapon is user-busy: no trigger is down (no firing) | `units/units.c:6011`, `items/weapons.c:3124` |
-| First person melee state: any state may enter it, cross-fade 0 frames, returns to idle | `interface/first_person_weapons.c:1031,1731,2251,2299` |
-| Blow: 5 x 5 rays from the head, `aim * 0.8 + (i * cross + j * perpendicular) * 0.1`, i, j in -2..2; a biped beats a non-biped, a nearer biped beats a farther one; a structure gives only its material while nothing was struck | `units.c:8996-9125` |
-| Damage = the weapon's `player melee damage` jpt!, `damage_data.scale` = forward speed * 30 / run forward speed (0..1), 1.5 airborne more than 15 ticks; only a biped takes it; a machine struck calls `machine_try_to_open_with_damage`; the `player melee response` jpt! hurts the swinger | `units.c:9153-9300` |
+| Start: no swing under way (`player_melee_ticks == 0`), the melee button (`_unit_control_use_equipment_bit`), the weapon does not prevent it (weapon flag bit 9 `prevents melee attack`, or trigger 0 charging / charged = `weapon_overcharged`), `current_zoom_level == NONE` | `units/bipeds.c:4348-4362`, `items/weapons.c:828,749` |
+| The swing stops a reload (`weapon_stop_reload` -> `weapon_reset`: a reload past half completes, the triggers reset) and sends the first person `melee` message | `bipeds.c:4378-4381`, `items/weapons.c:764,2174` |
+| Length = the melee first person animation's frame count (slot 13); the blow lands `key frame index` ticks in; both lose a quarter of the frames (`>> 2`) | `bipeds.c:4382-4397`, `items/weapons.c:1363,1387` |
+| Per tick: `ticks == attack_tick` -> `unit_cause_player_melee_damage`, then `--ticks` | `bipeds.c:4401-4406` |
+| While `player_melee_ticks > 0` the weapon is user-busy: no trigger is down (no firing) | `units/units.c:6047`, `items/weapons.c:3181` |
+| First person melee state: any state may enter it, cross-fade 0 frames, returns to idle | `interface/first_person_weapons.c:1051,1731,2251,2299` |
+| Blow: 5 x 5 rays from the head, `aim * 0.8 + (i * cross + j * perpendicular) * 0.1`, i, j in -2..2; a biped beats a non-biped, a nearer biped beats a farther one; a structure gives only its material while nothing was struck | `units.c:9037-9169` |
+| Damage = the weapon's `player melee damage` jpt!, `damage_data.scale` = forward speed * 30 / run forward speed (0..1), 1.5 airborne more than 15 ticks; only a biped takes it; a machine struck calls `machine_try_to_open_with_damage`; the `player melee response` jpt! hurts the swinger | `units.c:9197-9347` |
 | `machine_try_to_open_with_damage`: a machine with flag bit 3 `opened by melee attack` -> `device_set_actual_position(1.0)` | `devices/device_machines.c:170` |
-| Sound when a material was struck: that material's `melee hit sound`, then the damage effect's `sound` | `units.c:8802-8839` (`unit_melee_sound`) |
+| Sound when a material was struck: that material's `melee hit sound`, then the damage effect's `sound` | `units.c:8843-8880` (`unit_melee_sound`) |
 
 **Where it lives:** `weapon.c` (`weapon_melee_begin` / `weapon_melee_update`, the `wpn_melee_t` record), `fp_weapon.c` (`FP_STATE_MELEE`),
 `gameplay.c` (`gameplay_melee`, the damage chain with the jpt! passed directly), `devices.c` (`devices_trace_hit`, `devices_melee_open`),
@@ -841,19 +841,19 @@ a10 values: pistol jpt 40 / 50-60, 45 frames, key frame 4 (34 ticks, the blow on
 
 **Not done / evidence missing:**
 
-* A vehicle struck is not shoved (`vehicle_accelerate`, `units.c:9183`): the player's vehicles are driven by the chief only seated, and no case needed it.
+* A vehicle struck is not shoved (`vehicle_accelerate`, `units.c:9227`): the player's vehicles are driven by the chief only seated, and no case needed it.
 * A door's collision material is not baked (`coll_model_trace` reports none), so bashing a door opens it but plays no material sound. The BSP surfaces do carry one.
-* The unit tag's `melee damage` fallback (a weapon with no `player melee damage`, `units.c:9160`) and the port's unarmed melee are not wired: every shipped player weapon has a melee jpt!.
+* The unit tag's `melee damage` fallback (a weapon with no `player melee damage`, `units.c:9204`) and the port's unarmed melee are not wired: every shipped player weapon has a melee jpt!.
 * Not verified on hardware: user boot test pending (dev image only).
 
 ## Grenade sounds (2026-10-19)
 
 Confirmed in OpenCE:
-- Throw: `units/units.c:4575 unit_throw_grenade_begin` plays the matg grenade's `throwing effect` at the thrower (`weapons\frag grenade\effects	hrow` -> `throwgren`; the plasma grenade uses the same sound).
+- Throw: `units/units.c:4613 unit_throw_grenade_begin` plays the matg grenade's `throwing effect` at the thrower (`weapons\frag grenade\effects	hrow` -> `throwgren`; the plasma grenade uses the same sound).
 - Pickup: `items/equipment.c:64 equipment_handle_pickup` plays the equipment's `pickup sound` unspatialized at volume 1 (`grenade_ammo`, `grenade_plas_ammo`).
-- Bounce: `items/projectiles.c:1685-1722` (`projectile_collision`) plays the material response's default (or potential) effect when the impact velocity is above 1/120; frag has dirt / metal / energy / water sounds, plasma has dirthits / med_splash.
-- Detonation started (plasma, `detonation started` effect `dirthits`): `projectiles.c:1713`, once the grenade stops or sticks and its timer is not yet running.
-- Explosion: `projectiles.c:1435` the projectile's `effect` (`expl`, `plasmagrenexpl`); `:1465` the struck material's `detonation effect`.
+- Bounce: `items/projectiles.c:1705-1742` (`projectile_collision`) plays the material response's default (or potential) effect when the impact velocity is above 1/120; frag has dirt / metal / energy / water sounds, plasma has dirthits / med_splash.
+- Detonation started (plasma, `detonation started` effect `dirthits`): `projectiles.c:1733`, once the grenade stops or sticks and its timer is not yet running.
+- Explosion: `projectiles.c:1438` the projectile's `effect` (`expl`, `plasmagrenexpl`); `:1465` the struck material's `detonation effect`.
 
 Port: `export_weapons.py` writes these sounds into weapons.bin (grenade throw / pickup sound, projectile started sound, response default / potential / detonation sound; records now 76 / 200 / 60 B, version 5 kept: it has not shipped). `gameplay.c collide / detonate` emit `GP_EVENT_SOUND`; `level.c world_sound` plays it louder when near and panned by side (the port has no OpenCE sound distance model). The explosion sound plays for every exploding projectile (rocket included), bounce / started / material sounds only for grenades.
 
@@ -882,7 +882,7 @@ Caveman summary: vehicle guns shoot now. weapons.bin **v6**. Warthog chaingun, g
 
 **Runtime.** `src/vehweapon.c/.h` (portable): per vehicle slot the aim (yaw / pitch acceleration plan inside the bounds), trigger ramps, idle ticks, magazine / chamber, heat, and the shots (origin at the marker, direction = the clipped aim when there is an aiming screen, else the marker forward; error cone). `src/level.c vehicle_guns_frame` (30 Hz, after the vehicles ran): the seated player in a gunner seat aims with his facing, fire = primary trigger, grenade = secondary (Banshee fuel rod, tank machine gun); an AI gunner (`gameplay.c gunner_attack`, registered by `gameplay_set_gunner_ops`) runs the combat fire model with the vehicle weapon's firing variant and pulls through the level; a fighter's AI pilot (phase F) fires the bolts while `vehicle_fighter_wants_fire` and aligned (0.97), the fuel rod on a strafing run when its firing variant's special fire mode is the secondary trigger. Shots: hitscan -> `gameplay_hitscan_def`, else `gameplay_fire_projectile` (owner -1 the player, else the actor slot). The fire sound plays at the muzzle (`world_sound`). Armed gun turrets are enterable by the player now (`vehicle_defs_t.armed_mask`, `vehicle_find_seat`). Preload: vehicle weapon fire sounds, the charge start, the super detonation (`level.c` sound preload); the sfx gate (`sfx_areas.py`) also checks `charge_sound` / `super_sound` (all ten maps already pack them: no sfx rebuild needed).
 
-**Dreamcast adaptations / not done (honest).** (1) Since 9c AIM (docs/archive/feature/VEHICLES.md "Gun turrets turn") the gun nodes are posed by the aiming screen and a held trigger fires from the posed marker; since 9c AIM_barrel a player shot goes along the posed barrel (`weapons.c:2440-2445`) and an AI shot at its burst target by `actor_aim_projectile` (ballistic for the Wraith mortar, within 30 deg of the weapon vector; docs/archive/feature/VEHICLES.md "Where the shots go"). (2) Since aim_line (2026-10-25, docs/archive/feature/HUD.md "Where the shot goes") a player gunner's rounds go through `player_aim_projectile`: toward what is under the reticle, bent to the autoaim target, within the weapon's cone. (3) Projectiles do not inherit the vehicle's velocity along the shot (`unit_adjust_projectile_ray` :5007). (4) The weapon state is not checkpointed (a revert gives a fresh, loaded gun). (5) The AI pulls the trigger one tick per AI shot interval (the port's actor model), not a held trigger. (6) The charge plays the lsnd start only; its loop (`charge`) needs a loop voice (SFX_MAX_LOOPS 8: ambient 6 + vehicles 2). (7) Banshee fuel rod: the special fire situation and chance are not exported (HYPOTHESIS: strafing runs only). (8) `shz_atan2f` is 0.01 rad off; vehweapon refines it with one Newton step so the aim does not creep.
+**Dreamcast adaptations / not done (honest).** (1) Since 9c AIM (docs/archive/feature/VEHICLES.md "Gun turrets turn") the gun nodes are posed by the aiming screen and a held trigger fires from the posed marker; since 9c AIM_barrel a player shot goes along the posed barrel (`weapons.c:2497-2502`) and an AI shot at its burst target by `actor_aim_projectile` (ballistic for the Wraith mortar, within 30 deg of the weapon vector; docs/archive/feature/VEHICLES.md "Where the shots go"). (2) Since aim_line (2026-10-25, docs/archive/feature/HUD.md "Where the shot goes") a player gunner's rounds go through `player_aim_projectile`: toward what is under the reticle, bent to the autoaim target, within the weapon's cone. (3) Projectiles do not inherit the vehicle's velocity along the shot (`unit_adjust_projectile_ray` :5007). (4) The weapon state is not checkpointed (a revert gives a fresh, loaded gun). (5) The AI pulls the trigger one tick per AI shot interval (the port's actor model), not a held trigger. (6) The charge plays the lsnd start only; its loop (`charge`) needs a loop voice (SFX_MAX_LOOPS 8: ambient 6 + vehicles 2). (7) Banshee fuel rod: the special fire situation and chance are not exported (HYPOTHESIS: strafing runs only). (8) `shz_atan2f` is 0.01 rad off; vehweapon refines it with one Newton step so the aim does not creep.
 
 **Tests.** `tests/vehweapon_test.c` (b40 bin: hog aim speed / bounds / cadence 8..15, Banshee 2 bolts + a rod every 4 s, tank shell every 4 s and machine gun 15/s, ghost reload, turret 3 markers, mortar), `tests/test_weapons.py VehicleWeaponTests` (records, fire rows, mounts, charge / super sounds on every map), `tests/weapon_test.c` (v6 synthetic blob and its breaks, `WPN_EV_CHARGING`), `tests/gameplay_test.c seated_gunner` (c40 turret gun: pulls, aims at the player, a passenger never fires) and the super detonation sound.
 
@@ -894,7 +894,7 @@ Audited against OpenCE with four read-only traces (weapons, damage model, player
 - **Player movement** from the tags (`src/player_motion.h`, bipeds.c :3775-3864, :893-940, :2225-2250, :1879-1907; docs/CONTROLS.md "How the Chief moves").
 - **Weapons.bin v12/v13**: the damage record carries camo damage, stun, maximum stun, stun time and instantaneous acceleration (164 B); the AI fire record carries the actv grenade decision (224 B). v10 to v12 files still load.
 - **Player stun** (units.c :7231-7290): speed, turning and jump x(1 - 0.8 stun), clamped by the matg stun times. **Camo** falls by a damage's `active camouflage damage` (:7050). **Knock-back**: a hit's instantaneous acceleration x the cyborg's acceleration scale 0.7 throws the player (damage.c :1040-1110; actors and vehicles are NOT pushed yet).
-- **Friendly damage** is on in the campaign (`gameplay_t.friendly_damage`, game_engine.c:7676); FIREFIGHT / OUTPOST keep their ally rule.
+- **Friendly damage** is on in the campaign (`gameplay_t.friendly_damage`, game_engine.c:7889); FIREFIGHT / OUTPOST keep their ally rule.
 - **Major upgrades** (ai.c :586-624, encounters.c :3216): ai.bin carries each squad's `major upgrade`; level.c rolls it per spawn row from the id and difficulty (no error diffusion).
 - **AI grenades** (actions.c :2066-3352, actor_combat.c :805-999): the decision chain in `gameplay.c` (`grenade_update`), the wind-up is the clip's key frame (37 ticks, grunt 29), no clip is played; `ai_grenades` is a script switch (CAMP_PLAYER_GRENADES).
 - **Fall damage** is the capped `globals\falling` damage (155), not a kill; the **over shield** does not decay in the campaign (damage.c :2056).

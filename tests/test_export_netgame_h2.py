@@ -1,5 +1,5 @@
 """MULTIPLAYER S4b (docs/archive/multiplayer/MP_PORT_PLAN.md; tracker F15): the Halo 2 netgame rows (tools/assets/export_netgame_h2.py) on a synthetic scnr, the
-Slayer start filter (export_netgame.match_game_type = OpenCE game/game_engine.c:3569), and her Midship when DCE_H2_MAPS / export/h2/maps has midship.map.
+Slayer start filter (export_netgame.match_game_type = OpenCE game/game_engine.c:3670), and her Midship when DCE_H2_MAPS / export/h2/maps has midship.map.
 The body alias of S5 (export_weapons.mp_player_body) on stand-in tags. Run: python -m unittest tests.test_export_netgame_h2"""
 import struct
 import sys
@@ -125,7 +125,7 @@ class H2Rows(unittest.TestCase):
 
 
 class SlayerFilter(unittest.TestCase):
-    def test_match_game_type(self):   # game_engine.c:3569 + :632 (_game_engine_all 12, all non team 13, all normal 14)
+    def test_match_game_type(self):   # game_engine.c:3670 + :632 (_game_engine_all 12, all non team 13, all normal 14)
         slayer = lambda *t: en.match_game_type(en.GT_SLAYER, t)
         self.assertTrue(slayer(12, 0, 0, 0) and slayer(13, 0, 0, 0) and slayer(14, 0, 0, 0) and slayer(2, 0, 0, 0) and slayer(1, 2, 0, 0))
         self.assertFalse(slayer(1, 0, 0, 0) or slayer(5, 0, 0, 0) or slayer(0, 0, 0, 0))

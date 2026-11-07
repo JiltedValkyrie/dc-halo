@@ -1,5 +1,5 @@
 /* src/actor_tint.h on the host (tests/test_actor_tint.py runs it): the Jackal shield's tint row as the b30 weapons.bin v8 carries it, and the
- * function's other modes. OpenCE: objects.c:5154-5289, periodic_functions.c:356-400, rasterizer_xbox_transparent_geometry.c:2328-2378. */
+ * function's other modes. OpenCE: objects.c:5456-5507, periodic_functions.c:360-404, rasterizer_xbox_transparent_geometry.c:2328-2384. */
 #include "actor_tint.h"
 
 #include <math.h>
@@ -55,10 +55,10 @@ int main(void) {
         u.map = (uint8_t)k;
         CHECK(NEAR(actor_tint_function(&u, x), want[k]), "transition %u (%g, want %g)", k, actor_tint_function(&u, x), want[k]);
     }
-    /* ---- change colours, step 1 (v9 palettes): OpenCE objects.c:2977-3031 / actors.c:2415-2437 ---- */
+    /* ---- change colours, step 1 (v9 palettes): OpenCE objects.c:3121-3175 / actors.c:2415-2437 ---- */
     float c[3];
     actor_change_colour(NULL, 0, 7, 0, c);
-    CHECK(c[0] == 1.0f && c[1] == 1.0f && c[2] == 1.0f, "no rows: white (objects.c:1239)");
+    CHECK(c[0] == 1.0f && c[1] == 1.0f && c[2] == 1.0f, "no rows: white (objects.c:1277)");
     const wpn_palette_t one = { 65535, { 33, 54, 255 }, { 33, 54, 255 } };
     actor_change_colour(&one, 1, 12345, 2, c);
     CHECK(NEAR(c[0], 33 / 255.0f) && NEAR(c[1], 54 / 255.0f) && NEAR(c[2], 1.0f), "equal bounds: that colour (%g %g %g)", c[0], c[1], c[2]);

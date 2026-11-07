@@ -1,6 +1,6 @@
 /* Host test of the character near floor (level.c draw_models character_floor, user rulings 2026-10-22: "never show that up close"): a non-hero
  * character's far head (convert_models.py CHARACTER_FLOOR) read by src/model_tier.h, the OpenCE far switch at each model's own super-low cutoff
- * (models.c:1046-1050, the bounding sphere's projected diameter), src/impostor.c floor_near, and the retired character LOD rule (placement_lod.h).
+ * (models.c:1059-1063, the bounding sphere's projected diameter), src/impostor.c floor_near, and the retired character LOD rule (placement_lod.h).
  * decide() is draw_models' order: impostor_choose, then OpenCE's switch for a model with far_pixels (not when the list is full), then the
  * editor / character LOD rule with `character` off for a character with a floor. */
 #include <math.h>

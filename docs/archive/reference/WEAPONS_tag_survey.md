@@ -60,7 +60,7 @@ My size estimate uses the DCN2 bake formula from `convert_anims.py:71`. It match
    - Rockets: detonation-effect area damage only.
    - Charged plasma bolt: homing.
    - Rough pool sizing: a needle can live 150 ticks (range 20 / 0.133), so one player needler at 10 rounds/s can have about 50 alive, plus shotgun bursts of 15 and AI plasma bolts. 64–128 slots looks right.
-4. **Zoom:** OpenCE `weapons.c:1218` `weapon_get_zoom_magnification` is geometric, so the sniper gives 2x then 8x. `weapon_rotate_zoom_level` :1200 cycles back to unzoomed after the last level.
+4. **Zoom:** OpenCE `weapons.c:1230` `weapon_get_zoom_magnification` is geometric, so the sniper gives 2x then 8x. `weapon_rotate_zoom_level` :1200 cycles back to unzoomed after the last level.
 5. **Weapon type enum:** it only reads needler, plasma pistol, plasma rifle or shotgun; human weapons are "undefined". Use the label instead (hp, ar, pp, pr, ne, sr, sg, rl).
 6. **Starting profiles:** a50 starts with sniper 4/64 and AR 60/360. c40 starts with plasma pistol plus shotgun 12/48. c20 has an "easy_start" profile with shotgun and pistol. Plasma weapon profiles give "rounds loaded" of 1 or 100, which is battery, not rounds.
 7. **Other OpenCE references:** `projectile_new` :521, `projectile_accelerate` :611, `projectile_update` :665 (timer :698–718, collided-once :934, attached :951), `projectile_collision` :1501, `projectile_aim_ballistic` :1878. In `weapons.c`, `weapon_trigger_fire` :2591 with the projectiles-per-shot count at :2499–2505. Flag bits are in `weapon_definitions.h` (weapon flags around :27, trigger flags :47).

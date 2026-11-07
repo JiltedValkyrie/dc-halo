@@ -189,20 +189,20 @@ trace in change description (AGENTS.md).
    gameplay_world_t gains a `coarse_vis` callback (NULL = always visible, so host tests are unchanged); level.c implements it
    via the cached actor cluster (actors move every 4th tick) + PVS bits. Call in `sense()` and `attack()` before tracing.
 2. **Sight/LOS skips two-sided sheets** [F — OCE sight/aim flags 0xC2AD exclude two-sided surfaces: `physics/collisions.h:75`,
-   `ai/ai.c:2334-2335`, `game/aim_assist.c:249`]: collision.c `coll_trace_vision()` = point trace without `trace_sheets`;
+   `ai/ai.c:2334-2335`, `game/aim_assist.c:252`]: collision.c `coll_trace_vision()` = point trace without `trace_sheets`;
    level.c `world_trace_sight()` = that + `devices_trace` (doors still block sight). Wire into sense/attack/pick_position. AI
    seeing through glass/foliage IS OpenCE behavior.
 3. **Line of fire = friendly capsules, not a world trace** [F — OCE `ai_test_line_of_fire`, `ai/ai.c:2209-2262`, never traces
    the world]: gameplay.c `fire_line_clear()` ~:953 → capsule tests against same-faction actors between muzzle and target; drop
    the world trace. 4-tick vis sample (now PVS-gated and sheet-free) keeps doors honest. Note: ai_fire.h:202-205 currently
    world-traces every bursting tick, even before the trigger-delay check — dies with this item.
-4. **Steer without per-tick traces** [F — OCE `actor_moving.c:2116-2140` steers with 2D math only]: ai.c `steer()` :326-330
+4. **Steer without per-tick traces** [F — OCE `actor_moving.c:2104-2128` steers with 2D math only]: ai.c `steer()` :326-330
    drops the per-tick corner-cut world trace; waypoints advance on arrive radius; the path cache stays.
    **WP7 note (2026-10-19, docs/PERF_NOTES.md "AI movement (WP7)")**: the zero radius corner-cut ray is gone as planned, and the skip is tested once per new waypoint (phase 6 item 4),
    but with the real body move (`level.c ai_body_trace`), not a ray: a ray that cuts a corner the body then rubs was the user's "runs into walls". Waypoint reach is OpenCE's 0.15.
-5. **Encounter tick phasing** [F — OCE `encounters.c:2305-2321` phases encounter processing]: ai.c :701-703 `platoon_tick`
+5. **Encounter tick phasing** [F — OCE `encounters.c:2306-2322` phases encounter processing]: ai.c :701-703 `platoon_tick`
    per-encounter phase `(tick + e) % 15` (same for follow 45 / magic sight). Same cadence per encounter; spikes spread.
-6. **Script WAIT period** [F — OCE `hs/hs_runtime.c:2518,2559`: sleep_until evaluates on a 30-tick default period]:
+6. **Script WAIT period** [F — OCE `hs/hs_runtime.c:2523,2559`: sleep_until evaluates on a 30-tick default period]:
    `tools/assets/convert_campaign.py` (~:486-502, currently drops the arg) emits the period into the WAIT instruction's spare
    `c` field (campaign.h:129 `{op,a,b,c;value}` — verified free; confirm OCE arg order first); campaign.c :457-458 evaluates
    the predicate only at period boundaries; the timeout via `value` is unchanged. 88 a10 predicates × every frame → about once
@@ -221,8 +221,8 @@ rows vs baseline.
 ## Phase 7 — actor dormancy outside the PVS [F] (M)
 
 OCE trace (re-verify at implementation): actors outside the players' PVS go dormant after 60 ticks unless engaged — OCE
-`ai/encounters.c:4066-4076`, `ai/actors.c:3978-4034`; dormant actors skip perception/movement/combat — `actors.c:4217`,
-`actor_perception.c:6178`; objects outside the PVS are deactivated — `objects/objects.c:4459-4523`. Today all 32 resident
+`ai/encounters.c:4079-4089`, `ai/actors.c:3978-4034`; dormant actors skip perception/movement/combat — `actors.c:4217`,
+`actor_perception.c:6178`; objects outside the PVS are deactivated — `objects/objects.c:4616-4680`. Today all 32 resident
 actors run AI + sight + vitality + movement + attack every tick, visible or not (level.c:5960-6010, ai.c:704-723,
 gameplay.c:1831-1851) — the biggest OpenCE-backed sim lever.
 
@@ -231,7 +231,7 @@ gameplay.c:1831-1851) — the biggest OpenCE-backed sim lever.
    dormant_ticks; at 60 → dormant: skip sense / track_sight / move_actor / attack. Confirm at OCE `actors.c:4217` exactly which
    subsystems keep ticking while dormant (vitality? shields?) and keep that set.
 2. Wake: PVS re-entry (cheap cluster test per tick), damage (same tick), command-list activity (ai.c cl_tick), squad engaged
-   (any member fighting wakes the squad — OCE `encounters.c:4066-4076` scope).
+   (any member fighting wakes the squad — OCE `encounters.c:4079-4089` scope).
 3. ai.c `ai_update` skips dormant actors' squad_tick/steer. `populate_actors` unchanged (residency is a different axis).
 4. VERBOSE SIM row gains `dorm N` (live visibility that it works).
 
@@ -385,20 +385,20 @@ a10 data: 233 spawns, 39 encounters, 2381 firing positions (up to 195/encounter,
 1. **Collision core** (collision.c): radius sweeps descend the BSP at 14 points (:194, :264-299); every trace — rays included —
    linearly scans ALL sheets (`trace_sheets` :202-237), up to 73 KB per call; `world_trace` adds a linear door-box walk
    (devices.c:279-334) and two timer reads (level.c:5302-5314). OCE cuts: sight/aim LOS ignore two-sided surfaces (OCE
-   `physics/collisions.h:75` flags 0xC2AD, `ai/ai.c:2334-2335`, `game/aim_assist.c:249`); OCE rejects AI sight by cluster PVS
+   `physics/collisions.h:75` flags 0xC2AD, `ai/ai.c:2334-2335`, `game/aim_assist.c:252`); OCE rejects AI sight by cluster PVS
    before any raycast (`ai/ai.c:2314`) — the port already has PVS and per-actor clusters (level.c:261, :606, :2165).
 2. **No dormancy**: the 32 resident actors (nearest by 3D distance) run everything every tick (level.c:5960-6010,
-   ai.c:704-723, gameplay.c:1831-1851). OCE dormancy: `ai/encounters.c:4066-4076`, `ai/actors.c:3978-4034`, `:4217`,
-   `ai/actor_perception.c:6178`, `objects/objects.c:4459-4523`.
+   ai.c:704-723, gameplay.c:1831-1851). OCE dormancy: `ai/encounters.c:4079-4089`, `ai/actors.c:3978-4034`, `:4217`,
+   `ai/actor_perception.c:6178`, `objects/objects.c:4616-4680`.
 3. **Actor movement**: 8 actors move per tick × ≥3 sphere sweeps each (≈42 BSP descents + 3 sheet scans + 2 door scans); a
    blocked actor costs 3-6×; moving corpses go through `actor_move` every frame (level.c:5714).
 4. **AI traces**: line-of-fire world-traces every bursting tick (ai_fire.h:202-205) vs OCE capsules-only
    (`ai/ai.c:2209-2262`); `pick_position` does one world trace per candidate with the whole encounter reselecting on the same
    tick (ai.c:346-398) vs OCE timeslicing + best-first (`ai/actors.c:1381-1419`, `ai/actor_firing_position.c:2362-2424`);
-   `steer` traces every tick while actors move every 4th (ai.c:326-330) vs OCE 2D math (`ai/actor_moving.c:2116-2140`);
-   `platoon_tick` updates all encounters on the same tick every 15 (ai.c:673-701) vs OCE phasing (`ai/encounters.c:2305-2321`).
+   `steer` traces every tick while actors move every 4th (ai.c:326-330) vs OCE 2D math (`ai/actor_moving.c:2104-2128`);
+   `platoon_tick` updates all encounters on the same tick every 15 (ai.c:673-701) vs OCE phasing (`ai/encounters.c:2306-2322`).
 5. **Script WAITs are polled every render frame** (campaign.c:445-489); 88 a10 predicates scan all 233 spawns. OCE
-   `sleep_until` evaluates on a 30-tick default period (`hs/hs_runtime.c:2518`, `:2559`); the converter drops the period arg
+   `sleep_until` evaluates on a 30-tick default period (`hs/hs_runtime.c:2523`, `:2559`); the converter drops the period arg
    (convert_campaign.py:499-502); the WAIT instruction's `c` field is free (campaign.h:129).
 6. **Pose per render pass**: recomputed in OP and TR (:3192-3200); FP arms twice (:3660-3666); doors twice (:2293, :3193);
    `anim_orient_base` re-walks every node to compute the frame stride on each call (anim.c:233-243).
