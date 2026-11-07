@@ -78,6 +78,16 @@ class CrouchLiftSource(unittest.TestCase):
         self.assertRegex(LEVEL, r"player_crouch_delta=\(player_head-desired\)\*shz_invf\(COLL_HEAD-COLL_CROUCH_HEAD\);\s*/\*[^\n]*\*/\n\s+player_head=desired;")
         self.assertEqual(1, len(re.findall(r"player_crouch_delta=\(player_head-desired\)", LEVEL)))   # one place moves the head
 
+    def test_a_frame_without_the_walk_drops_its_change(self):
+        # #19 leftover: the change is cleared every frame before the crouch block, so a seat / scene frame (no player_walk_bip) never lifts a later frame
+        reset = LEVEL.index("player_crouch_delta=0.0f;   /* #19 leftover:")
+        crouch = LEVEL.index("if((co.pressed>>ACT_CROUCH)&1) crouch_latched=(uint8_t)!crouch_latched;")
+        walk = LEVEL.index("pm_blocked = player_walk_bip(")
+        self.assertLess(reset, crouch)
+        self.assertLess(crouch, walk)
+        self.assertLess(crouch - reset, 1000)   # right before the on-foot block, outside its player_vehicle gate
+        self.assertIn("player_crouch_delta=0.0f;   /* #19 leftover: this frame's change only; a frame without the walk (a seat, a scene) drops it instead of lifting a later one */\n            if(campaign_mode && player_vehicle<0) {", LEVEL)
+
     def test_mover_gates_clamps_and_feeds_bipmove(self):
         step = function(MOVER, "int amove_player_step_aim(")
         self.assertIn("player_crouch_lift = 0.0f;", step)                                   # one call only

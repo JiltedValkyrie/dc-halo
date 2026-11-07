@@ -35901,6 +35901,7 @@ resident_fallback:
                 if(power>=0.0f && !gameplay.player.dead) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,aim_fwd,power); }
             }
             if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;weapon.melee_ticks=0;crouch_latched=0;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;previous=st->buttons;goto after_input; }
+            player_crouch_delta=0.0f;   /* #19 leftover: this frame's change only; a frame without the walk (a seat, a scene) drops it instead of lifting a later one */
             if(campaign_mode && player_vehicle<0) {
                 /* shared crouch/swap button (controls.c): tap crouches (toggle), hold swaps. Dedicated crouch also toggles. */
                 if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }   /* not during a throw (units.c:5742-5743) */
