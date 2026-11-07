@@ -1092,6 +1092,9 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
                     }
                 }
             }
+#if DCE_MULTIPLAYER
+            if (a && (g->over_charging[body] & 1u)) shield_damage = total;
+#endif
             if (!a && pl->over_charging) shield_damage = total;                          /* :878 an over charging shield takes the whole damage, no leak */
             if (shield_damage < 0.0f) shield_damage = 0.0f;
             total -= shield_damage;                                                     /* :890 */
@@ -4957,7 +4960,7 @@ int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
 }
 
 #if DCE_MULTIPLAYER
-typedef struct { const float *eye; uint8_t *frags, *plasmas; } pickup_inventory_peer_t;
+typedef struct { const float *eye; uint8_t *frags, *plasmas; gameplay_actor_t *actor; int owner; } pickup_inventory_peer_t;
 static int collect_inventory(gameplay_t *g, const float pos[3], const gameplay_inventory_room_t *room,
                                 gameplay_collected_t *out, const gameplay_world_t *world, const pickup_inventory_peer_t *peer) {
     if (!valid_pos(pos) || !out || !room || (!peer && g->player.dead)) return 0;
@@ -4970,16 +4973,19 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
         gameplay_pickup_t *p = &g->pickups[i];
         if (!p->occupied) continue;
 #if DCE_MULTIPLAYER
-        /* Inventory only. Human vitality/camo need their own authoritative
-         * state, not the AI pack helper or a temporary global-player swap. */
-        if (peer && (p->kind < GP_PICKUP_GRENADE || p->kind >= GP_PICKUP_SUPPLY)) continue;
+        /* players.c player_examine_nearby_objects runs for every player. FIREFIGHT's SUPPLY is the host's alone. */
+        if (peer && p->kind == GP_PICKUP_SUPPLY) continue;
 #endif
         if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD || p->kind == GP_PICKUP_CAMO) {
             /* players.c:4494 player_examine_nearby_objects: objects_in_sphere (objects.c:2234) hands over the powerup whose bounding
              * sphere touches the unit's, no sight test, and player_handle_powerup_equipment takes it at once (no button): cyborg 0.45
              * about node 0 (the pelvis), health pack 0.17, over shield 0.10 (a10 tags). The port has no node 0 for the player: the pill
              * middle stands in (level.c vehicle_body_centre). A kit on a wall or shelf is taken by walking up to it. */
+#if DCE_MULTIPLAYER
+            float centre[3] = { pos[0], pos[1], pos[2] + COLL_RADIUS + 0.5f * (!peer && g->player.crouched ? COLL_CROUCH_HEAD : COLL_HEAD) };
+#else
             float centre[3] = { pos[0], pos[1], pos[2] + COLL_RADIUS + 0.5f * (g->player.crouched ? COLL_CROUCH_HEAD : COLL_HEAD) };
+#endif
             float reach = 0.45f + (p->kind == GP_PICKUP_HEALTH ? 0.17f : 0.10f);
             if (distance2(centre, p->pos) > reach * reach) continue;
             if (gameplay_pickup_trace) printf("PICKUP contact: kind %u in the reach\n", p->kind);   /* DEBUG INFO >= 2 (level.c populate_pickups sets the flag) */
@@ -5021,8 +5027,20 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             return 1;
         }
         if (p->kind == GP_PICKUP_CAMO) {   /* players.c :4455 player_handle_powerup: the camo timer; the pickup is used up whole */
+#if DCE_MULTIPLAYER
+            if (peer) g->over_charging[peer->owner] |= 2u; else
+#endif
             g->player.camo_ticks = GP_CAMO_TICKS;
         } else if (p->kind == GP_PICKUP_SHIELD) {   /* players.c :4422 -> damage.c :531: only at a shield vitality of 1 or less */
+#if DCE_MULTIPLAYER
+            if (peer) {
+                gameplay_actor_t *body = peer->actor;
+                if (body->max_shield <= 0.0f || body->shield > body->max_shield) continue;
+                g->over_charging[peer->owner] |= 1u;
+                if (body->shield <= 0.0f) body->shield = 0.01f * body->max_shield;
+                body->shield_stun = 0;
+            } else {
+#endif
             if (g->player.shield > 100.0f || g->player.shield_off) {
                 if (gameplay_pickup_trace) printf("PICKUP refused: over shield gate (shield %.1f, shield_off %d)\n", (double)g->player.shield, (int)g->player.shield_off);
                 continue;
@@ -5030,6 +5048,9 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             g->player.over_charging = 1;
             if (g->player.shield <= 0.0f) g->player.shield = 1.0f;   /* 0.01 of the maximum */
             g->player.shield_stun = 0;
+#if DCE_MULTIPLAYER
+            }
+#endif
         } else if (p->kind == GP_PICKUP_SUPPLY) {
             /* FIREFIGHT / OUTPOST loot (Halo: DCE DEPARTURE, src/ff_loot.h): taken whole, the level pays the SUPPLY */
         } else if (p->kind >= GP_PICKUP_AMMO) {   /* weapons.c:1084: the magazine object's rounds, up to the room left */
@@ -5044,12 +5065,23 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             if (take > room_left) take = room_left;
             *count += (uint8_t)take;
         } else if (p->kind == GP_PICKUP_HEALTH) {
+#if DCE_MULTIPLAYER
+            if (peer) {   /* the actor's vitality is absolute, the pack's amount a percent */
+                gameplay_actor_t *body = peer->actor;
+                if (body->health >= body->max_body) continue;
+                body->health += (float)take * 0.01f * body->max_body;
+                if (body->health > body->max_body) body->health = body->max_body;
+            } else {
+#endif
             if (g->player.health >= 100.0f) {
                 if (gameplay_pickup_trace) printf("PICKUP refused: health gate (health %.1f, full)\n", (double)g->player.health);
                 continue;
             }
             g->player.health += take;
             if (g->player.health > 100.0f) g->player.health = 100.0f;
+#if DCE_MULTIPLAYER
+            }
+#endif
         }
         if (!take) continue;
         p->amount -= (uint16_t)take;
@@ -5058,6 +5090,9 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             if (g->pickup_save[k].id == p->id) { g->pickup_save[k].remaining = p->amount; break; }
         out->kind = p->kind; out->amount = take; out->id = p->id; out->loaded = 0; out->age_q = 0;
         emit(g, world, GP_EVENT_PICKUP, p->id, p->pos, p->pos);
+#if DCE_MULTIPLAYER
+        if (peer && (p->kind < GP_PICKUP_GRENADE || p->kind == GP_PICKUP_CAMO)) return 0;   /* vitality or camo, already on the body: nothing for mp_level_remote_pickup to hand over */
+#endif
         return 1;
     }
     return 0;
@@ -5072,9 +5107,18 @@ int gameplay_mp_human_collect_inventory(gameplay_t *g, int owner, const float ey
                                 const gameplay_inventory_room_t *room, gameplay_collected_t *out, const gameplay_world_t *world) {
     if (!g || !mp_match || owner < 0 || owner >= GP_MAX_ACTORS || !frags || !plasmas ||
             *frags > GP_GRENADE_MAX || *plasmas > GP_GRENADE_MAX || !pickup_point_valid(eye)) return 0;
-    const gameplay_actor_t *a = &g->actors[owner];
+    gameplay_actor_t *a = &g->actors[owner];
     if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_REMOTE_HUMAN) || !pickup_point_valid(a->pos)) return 0;
-    const pickup_inventory_peer_t peer = {eye, frags, plasmas};
+    if (a->max_shield > 0.0f) {   /* once a tick for a living guest: its over shield, damage.c:2043-2075, as tick_player_shield */
+        if ((g->over_charging[owner] & 1u) && a->shield > 0.0f) {
+            a->shield += a->max_shield / 30.0f;
+            if (a->shield >= 3.0f * a->max_shield) { a->shield = 3.0f * a->max_shield; g->over_charging[owner] &= (uint8_t)~1u; }
+        } else if (a->shield > a->max_shield && overshield_decays) {
+            a->shield -= a->max_shield * 0.00074074074f;
+            if (a->shield < a->max_shield) a->shield = a->max_shield;
+        }
+    }
+    const pickup_inventory_peer_t peer = {eye, frags, plasmas, a, owner};
     return collect_inventory(g, a->pos, room, out, world, &peer);
 }
 #endif
