@@ -442,16 +442,16 @@ static int faction_hostile_to_player(unsigned faction) {
     return gameplay_factions_hostile(&gameplay, faction, GP_PLAYER_FACTION);
 }
 #if DCE_MULTIPLAYER
-/* F-MP-OFFSET (MP ELF only): the machines and the checkpoint are off the BSS, 465 KB. A match and a FIREFIGHT run build from campaign_synth: door_count 0, so no device is valid, no
- * box exists and no placement gets a device (load_models). They see devices_none, devices_t's head (devices.h), and never reach past it: `if (DEVICES_RESIDENT)` guards
- * what walks the table by name or writes it. level_campaign takes the real block on the heap (campaign_resident, below the checkpoint); the disc swap to a campaign disc needs it. */
-static uint32_t devices_none[4];
-static devices_t *devices_at = (devices_t *)devices_none;
-#define devices (*devices_at)
-#define DEVICES_RESIDENT (devices_at != (devices_t *)devices_none)
-_Static_assert(offsetof(devices_t, dev) == sizeof(devices_none), "devices_none is devices_t's head");
+/* F-MP-OFFSET (MP ELF only): the checkpoint is off the BSS. A match and a FIREFIGHT run build from campaign_synth: door_count 0, so no device is valid, no box exists and no
+ * placement gets a device (load_models); `if (DEVICES_RESIDENT)` (a campaign holds campaign_resident) still skips what walks the table by name or writes it, as before.
+ * PR #55 S1-1 (#61, Parity 2026-11-07): the machines are a real BSS block again (devices_t, 189,200 B on SH-4), not a 16 B head, so a call that misses its guard lands in zeroed
+ * machines, never in gameplay (level_set_map_folder's clear wrote 1,280 B past the head on every match entry and exit). Zeroed when a campaign takes and gives it. */
+static devices_t devices;
+#define DEVICES_RESIDENT (campaign_resident != NULL)
+#define DEVICES_IF_RESIDENT(call) do { if (DEVICES_RESIDENT) call; } while (0)   /* one line, so the campaign ELF's line numbers (and its code) stay as they were */
 #else
 static devices_t devices;
+#define DEVICES_IF_RESIDENT(call) call
 #endif
 static int cinema_devices;   /* a baked scene on a map other than a10 draws and runs the campaign's machines (a30 cutscene_bridge: the torpedo bridge slides out in the shots); a10's movies draw them at the bind pose */
 static device_controls_t device_controls;   /* campaign/controls.bin: the ctrl placements' behaviour (devices.h); empty when the map has none */
@@ -611,14 +611,14 @@ static struct {
 } checkpoint_t;
 /* F-MP-OFFSET: a match and a FIREFIGHT run write no checkpoint (no script, so no autosave request) and revert to none (checkpoint_valid 0): no block, and campaign_begin_state makes no
  * copy of the actor tables. Same RAM as the BSS it replaces for a campaign on the MP ELF; level_multiplayer_run and level_firefight give it back. */
-static struct { devices_t devices_block; checkpoint_t checkpoint_block; } *campaign_resident;
+static struct { checkpoint_t checkpoint_block; } *campaign_resident;   /* the machines: the BSS block above (S1-1) */
 #define checkpoint (campaign_resident->checkpoint_block)
 static int campaign_resident_take(void) {
     if (campaign_resident) return 0;
     campaign_resident = memalign(32, sizeof(*campaign_resident));
     if (!campaign_resident) return -1;
     memset(campaign_resident, 0, sizeof(*campaign_resident));
-    devices_at = &campaign_resident->devices_block;
+    memset(&devices, 0, sizeof(devices));
     return 0;
 }
 static void campaign_resident_give(void) {
@@ -626,7 +626,7 @@ static void campaign_resident_give(void) {
     gameplay_release(&checkpoint.combat); ai_state_release(&checkpoint.ai);
     free(campaign_resident);
     campaign_resident = NULL;
-    devices_at = (devices_t *)devices_none;
+    memset(&devices, 0, sizeof(devices));   /* a match reads the head (count, group_count) unguarded: 0, as the old 16 B head */
 }
 #else
 } checkpoint;
@@ -35718,7 +35718,7 @@ static void level_set_map_folder(unsigned map, const char *folder) {
     vehicle_defs_free();
     door_collision_free();   /* F128: the old map's doorcoll.pak + bipmove cache stood pinned in the heap until the next map's load replaced it */
     camera_points_free();
-    devices_clear_area(&devices);   /* its boxes point into door_coll_models: none left dangling for the next path's traces */
+    DEVICES_IF_RESIDENT(devices_clear_area(&devices));   /* its boxes point into door_coll_models: none left dangling for the next path's traces (S1-1 #61: guarded like the other writes) */
     ai_free(&ai_data);
     hud_game_release();
     hud_sound_set_tags(hud_sound_default_tags);   /* the old map's shield / heart sound tags would be silent in the next map */
