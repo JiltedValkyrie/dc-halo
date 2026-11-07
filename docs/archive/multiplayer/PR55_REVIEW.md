@@ -51,7 +51,7 @@ But one new memory-corruption bug runs on every multiplayer match start and exit
 4. **What belongs in this repo?**
    - The four `chupathingy-*.yml` spike workflows. Two of them self-commit and push.
    - The `.patch.gz` design checkpoint.
-   - The browser test utility and VPS kit, including committed production hostnames (`halodce.retronetplay.com`, `directory.retronetplay.com`) and an R2 bucket name.
+   - The browser test utility and VPS kit, including committed production hostnames and an R2 bucket name.
    - The second roadmap file (`docs/plans/MP_ROADMAP.md`) and the BUILDS rows the PR adds itself.
 5. **What memory gate applies to crossplay ON images and to the offset design?**
    - The default MP image is measured: all 16 maps keep heap at 6,409 KB or more after load with the BBA link up.
