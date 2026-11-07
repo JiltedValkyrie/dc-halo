@@ -16,6 +16,7 @@
 
 #define MP_NAV_MAX 1024   /* was 512 (Lead 2026-11-03): the reader's cap; a map's own cap is the bake's (mp_nav_bake.py MAP_NODE_CAP: Blood Gulch 512); work arrays 17 KB, heap, one per match */
 #define MP_NAV_NONE (-1)
+#define MP_NAV_TEL_MAX 16   /* #40: teleporter links the heuristic knows (CE maps: at most a few pairs); more: plain Dijkstra */
 #define MP_NAV_Z_WEIGHT 3.0f   /* mp_nav_nearest: height counts 3x (a node on the floor above or below is not "near") */
 
 enum { MP_LINK_WALK = 0, MP_LINK_DROP = 1, MP_LINK_JUMP = 2, MP_LINK_TELEPORT = 3 };
@@ -32,6 +33,11 @@ typedef struct {   /* the search's work arrays: MP_NAV_MAX x 17 B = 17 KB, the c
     uint8_t state[MP_NAV_MAX];     /* 0 unseen, 1 open, 2 closed */
     uint16_t route[MP_NAV_MAX];    /* the caller's whole route buffer (mp_bot_plan: off the stack, 2 KB) */
     int expanded, partial;         /* last search: nodes closed; 1 when the expansion cap stopped it (the route then ends at the node nearest the goal) */
+    /* #40 teleporter-aware heuristic (mp_nav_tel_prepare): the graph's teleporter links, found once per graph, and per search each exit's lower bound to the goal */
+    const mp_nav_link_t *tel_links;   /* the graph they were found in (with tel_nodes, tel_count): another graph finds them again */
+    uint16_t tel_nodes, tel_count;
+    int tel_n;                        /* -1: more than MP_NAV_TEL_MAX (the search then runs as plain Dijkstra) */
+    float tel_src[MP_NAV_TEL_MAX][3], tel_dst[MP_NAV_TEL_MAX][3], tel_cost[MP_NAV_TEL_MAX], tel_lb[MP_NAV_TEL_MAX];
 } mp_nav_work_t;
 
 static inline float mp_nav_dist(const float a[3], const float b[3]) { return shz_vec3_distance(shz_vec3_init(a[0], a[1], a[2]), shz_vec3_init(b[0], b[1], b[2])); }
@@ -76,11 +82,50 @@ static inline void mp_nav_heap_down(mp_nav_work_t *w, int n, int i) {
     mp_nav_heap_set(w, i, node);
 }
 
+/* #40 (Junior's cause 1: teleports = 1 made every bot plan plain Dijkstra, so a 256-node capped plan to a goal 15-70 wu off ended PARTIAL at a wall-side dead end on
+ * 26-112 of 120 pairs): the lower bound of the travel from p to the goal in the graph relaxed to straight lines plus its teleporters, so it stays admissible and
+ * consistent with them. Per search, each teleporter exit's bound to the goal (tel_lb: Dijkstra over the exits, at most MP_NAV_TEL_MAX^2 steps); then
+ * h(p) = min(|p goal|, min over k of |p src_k| + cost_k + tel_lb[k]). With no teleporter it is the straight distance. */
+static inline void mp_nav_tel_prepare(const mp_nav_t *nav, mp_nav_work_t *w, const float goal[3]) {
+    if (w->tel_links != nav->links || w->tel_nodes != nav->node_count || w->tel_count != nav->link_count) {
+        w->tel_links = nav->links; w->tel_nodes = nav->node_count; w->tel_count = nav->link_count; w->tel_n = 0;
+        for (unsigned i = 0; i < nav->node_count && w->tel_n >= 0; i++)
+            for (unsigned k = nav->nodes[i].first; k < (unsigned)nav->nodes[i].first + nav->nodes[i].count && k < nav->link_count; k++) {
+                if (nav->links[k].kind != MP_LINK_TELEPORT) continue;
+                if (w->tel_n == MP_NAV_TEL_MAX) { w->tel_n = -1; break; }
+                memcpy(w->tel_src[w->tel_n], nav->nodes[i].pos, 12); memcpy(w->tel_dst[w->tel_n], nav->nodes[nav->links[k].to].pos, 12);
+                w->tel_cost[w->tel_n++] = nav->links[k].cost;
+            }
+    }
+    uint8_t done[MP_NAV_TEL_MAX] = { 0 };
+    for (int k = 0; k < w->tel_n; k++) w->tel_lb[k] = mp_nav_dist(w->tel_dst[k], goal);
+    for (int it = 0; it < w->tel_n; it++) {
+        int m = -1;
+        for (int k = 0; k < w->tel_n; k++) if (!done[k] && (m < 0 || w->tel_lb[k] < w->tel_lb[m])) m = k;
+        done[m] = 1;
+        for (int j = 0; j < w->tel_n; j++) {   /* exit j walks to teleporter m's mouth, rides it, then m's bound */
+            const float via = mp_nav_dist(w->tel_dst[j], w->tel_src[m]) + w->tel_cost[m] + w->tel_lb[m];
+            if (!done[j] && via < w->tel_lb[j]) w->tel_lb[j] = via;
+        }
+    }
+}
+static inline float mp_nav_tel_h(const mp_nav_work_t *w, const float p[3], const float goal[3]) {
+    float h = mp_nav_dist(p, goal);
+    for (int k = 0; k < w->tel_n; k++) {
+        const float via = mp_nav_dist(p, w->tel_src[k]) + w->tel_cost[k] + w->tel_lb[k];
+        if (via < h) h = via;
+    }
+    return h;
+}
+static inline float mp_nav_heur(const mp_nav_work_t *w, int teleports, int dijkstra, const float p[3], const float goal[3]) {
+    return dijkstra ? 0.0f : teleports ? mp_nav_tel_h(w, p, goal) : mp_nav_dist(p, goal);
+}
+
 /* A* from node `from` to node `to`: writes the node indices of the route after `from` up to and including the end into out (at most max), returns their
  * count; 0 when from == to, -1 when there is no route (or a bad index, or a route longer than max). Heuristic: straight distance (admissible: every walk or
- * drop link costs at least its length; a teleporter's cost may be under it, so for a graph with teleporters the caller passes teleports = 1: plain Dijkstra).
- * max_expand > 0 caps the closed nodes (the per-plan CPU bound); when it stops the search, w->partial = 1 and the route goes to the closed node nearest
- * the goal (the bot walks that far and plans again). */
+ * drop link costs at least its length); a graph with teleporters (a teleporter's cost may be under its length): the caller passes teleports = 1 and the
+ * heuristic counts them (mp_nav_tel_h), plain Dijkstra only past MP_NAV_TEL_MAX of them. max_expand > 0 caps the closed nodes (the per-plan CPU bound); when
+ * it stops the search, w->partial = 1 and the route goes to the closed node with the least heuristic (the bot walks that far and plans again). */
 static inline int mp_nav_route_capped(const mp_nav_t *nav, mp_nav_work_t *w, int from, int to, int teleports, uint16_t *out, int max, int max_expand) {
     const int n = nav->node_count;
     w->expanded = 0;
@@ -91,8 +136,10 @@ static inline int mp_nav_route_capped(const mp_nav_t *nav, mp_nav_work_t *w, int
     const float *goal = nav->nodes[to].pos;
     int heap_n = 0, end = MP_NAV_NONE;
     float end_h = 3.4e38f;
+    if (teleports) mp_nav_tel_prepare(nav, w, goal);
+    const int dijkstra = teleports && w->tel_n < 0;
     w->g[from] = 0.0f;
-    w->f[from] = teleports ? 0.0f : mp_nav_dist(nav->nodes[from].pos, goal);
+    w->f[from] = mp_nav_heur(w, teleports, dijkstra, nav->nodes[from].pos, goal);
     w->parent[from] = MP_NAV_NONE;
     w->state[from] = 1;
     mp_nav_heap_set(w, heap_n++, (uint16_t)from);
@@ -102,7 +149,7 @@ static inline int mp_nav_route_capped(const mp_nav_t *nav, mp_nav_work_t *w, int
         w->state[cur] = 2;
         w->expanded++;
         if (cur == to) { end = to; break; }
-        const float h = mp_nav_dist(nav->nodes[cur].pos, goal);
+        const float h = dijkstra ? mp_nav_dist(nav->nodes[cur].pos, goal) : w->f[cur] - w->g[cur];   /* its heuristic; plain Dijkstra: the straight distance */
         if (h < end_h) { end_h = h; end = cur; }
         if (max_expand > 0 && w->expanded >= max_expand) { w->partial = 1; break; }
         const mp_nav_node_t *c = &nav->nodes[cur];
@@ -112,8 +159,8 @@ static inline int mp_nav_route_capped(const mp_nav_t *nav, mp_nav_work_t *w, int
             if (nx >= n || w->state[nx] == 2) continue;
             const float g = w->g[cur] + l->cost;
             if (w->state[nx] == 1 && g >= w->g[nx]) continue;
+            w->f[nx] = g + (w->state[nx] == 1 ? w->f[nx] - w->g[nx] : mp_nav_heur(w, teleports, dijkstra, nav->nodes[nx].pos, goal));   /* an open node keeps its heuristic */
             w->g[nx] = g;
-            w->f[nx] = g + (teleports ? 0.0f : mp_nav_dist(nav->nodes[nx].pos, goal));
             w->parent[nx] = (int16_t)cur;
             if (w->state[nx] == 1) mp_nav_heap_up(w, w->heappos[nx]);   /* decrease-key */
             else { w->state[nx] = 1; mp_nav_heap_set(w, heap_n, (uint16_t)nx); mp_nav_heap_up(w, heap_n); heap_n++; }
