@@ -127,6 +127,9 @@ void hud_game_screen_reset(void);
  * that frame. The picture is the same (the PVR sorts translucent polygons by depth, the text is the nearest, z 2000). 0 = the messages are drawn last as before. */
 #define HUD_MESSAGES_FIRST 1
 void hud_game_messages_first(void);
+/* #81 (OUTPOST / FIREFIGHT): a menu over the running game (the terminal, START's overlay) is the top layer. The HUD's text is z 2000 and the menus' panels z 1000, so the HUD lines drew
+ * in front of the panels: on, hud_game draws no messages (level.c also hides the rest of the HUD pieces and the FIREFIGHT plate). Off by default; level.c sets it each frame. */
+void hud_game_cover(int on);
 /* The text of the level's player help screen (display_scenario_help, ui_widget.c:4789) string `index`, with the Xbox control names
  * replaced by what the current scheme binds. 0 when there is no such string. */
 int hud_game_help_screen_text(int index, char *out, int cap);

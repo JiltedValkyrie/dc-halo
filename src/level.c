@@ -1407,6 +1407,7 @@ static struct {
     char note[40]; float note_left;           /* the menu's last line (bought, too little SUPPLY ...) and its seconds */
 } ff_term;
 static fft_t ff_term_menu;
+static int firefight_ui_cover(void);   /* #81: below, with the overlay */
 /* O9 SHOOTING RANGE (level_outpost_range): a run with no waves, no score and no record; the side's own units stand (or pace) as targets */
 static struct {
     uint8_t on, started;
@@ -22903,7 +22904,7 @@ static void draw_weapon_effects(void) {
     hud_frame_t f;
     memset(&f, 0, sizeof(f));
     f.visible = (!campaign_mode || !gameplay.player.dead) && !(campaign_mode && scam.on && scam.have);   /* hud.c:1502-1519 / first_person_weapons.c:675: only a scripted camera (camera_control true) hides the weapon and the HUD pieces; cinematic_start alone hides nothing, the scripts' show_hud false does (hud_hide) */
-    f.hide = hud_hide; f.blink = hud_blink; f.controls = hud_controls;
+    f.hide = (uint8_t)(hud_hide | (firefight_ui_cover() ? HUD_PIECE_ALL : 0)); f.blink = hud_blink; f.controls = hud_controls;   /* #81: a FIREFIGHT menu is the top layer */
     f.keyboard_mouse = pause_menu && pause_menu->controls.scheme == SCHEME_KEY_MOUSE;
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
     f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD; a skull in hand: no ammo (the ball's hud interface is null); 9c_hog_passenger_fire: a seat that can use the weapon shows it and its reticle */
@@ -24507,6 +24508,8 @@ static const mw_sink_t *gallery_mw(void);   /* the menus' widgets through the HU
  * :655-659 csmemset). START toggles it (level_view); while it is open level_view zeroes the player's controls_out_t and keeps the frame going: gameplay, AI, the director, the
  * bots, the music, the HUD clock. None of resident_pause runs here: no pause_active, no silenced sound, no pvr_wait_ready / render_drain / texture free, no settings_save. */
 static ffo_t ff_overlay;
+/* #81: START's overlay or the BUY TERMINAL is open over the running game: it is the top layer (the HUD text is z 2000, the menus' panels z 1000: the HUD lines drew in front of them) */
+static int firefight_ui_cover(void) { return firefight_mode && !ff.report_on && (ff_overlay.open || ff_term_menu.open); }
 static void firefight_terminal_draw(void);   /* BUY TERMINAL: the prompt and the menu (with the terminal's code, after the vehicles) */
 /* The other FIREFIGHT pieces the tabs read, once they are in the level: d2's allies (ff_allies), 83's chat (level_firefight_chat) and live report (level_firefight_report_now).
  * NULL / 0 until those hooks land: the tabs then say there is nothing to show. */
@@ -25040,6 +25043,7 @@ static void firefight_hud(void) {
         if (ff.gameover_buttons) ffgo_draw(gallery_mw(), &ff_gameover);
         return;
     }
+    if (firefight_ui_cover()) return;   /* #81: the terminal / START overlay is the top layer: no wave plate, callouts, tags or chat behind it (the overlay draws its own chat tab) */
     firefight_hits_draw();   /* where the shots come from */
     firefight_tags_draw();   /* name tags and typing dots over the allies */
     firefight_pickup_tags_draw();   /* an icon and a name over every pickup */
@@ -25707,6 +25711,7 @@ static void render_world(void) {
     PROFILE_JOB(FP_SHADOW, draw_shadow_volumes());   /* the opaque modifier list: the shadow volumes the opaque model pass queued (shadow_volume.h) */
     pvr_list_begin(PVR_LIST_TR_POLY);
     screen_fx_video_draw(cinema_mode ? cinematic_frame() : NULL);   /* F-X1-VIDEO: the footage look first in the list (a full bin drops the late polygons); NULL outside a cutscene counts the idle frames that give the VRAM back */
+    hud_game_cover(!pause_active && firefight_ui_cover());   /* #81: no HUD messages under the terminal / START overlay */
     if(!pause_active && walk_mode && !cinema_mode) hud_game_messages_first();   /* MSGFIRST (hud_game.h): the HUD messages go in before the world's translucent polygons, the last to be lost on a full TA buffer */
 #if DCE_MULTIPLAYER
     if(!pause_active) mp_carnage_first();   /* F15.e: the match's report and scoreboard likewise (a late list lost their rows) */
