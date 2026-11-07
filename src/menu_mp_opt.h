@@ -23,8 +23,8 @@ extern uint8_t menu_mp_opt_store[MP_SET_COUNT];
 #define MPO_IS_DC(id) ((id) >= MPO_DC_BASE && (id) < MPO_DC_BASE + 8)
 
 /* DREAMCAST: the video options that act inside a match, MIRRORS of VIDEO (menu.c mpo_dc_step steps the same stored value through the VIDEO handler, one value, two places).
- * FAR PROPS is campaign only (level.c xfar_on) and stays out. */
-static const uint8_t mpo_dc_rows[] = { VROW_OBJECT_DETAIL, VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_SHADOWS, VROW_PARTICLES, VROW_VEHICLE_PARTICLES };
+ * FAR PROPS is campaign only (level.c xfar_on) and stays out; DRAW DISTANCE is fixed at 100 % in a match (level.c MP_DRAW_OPTION), no row. */
+static const uint8_t mpo_dc_rows[] = { VROW_OBJECT_DETAIL, VROW_OBJECT_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_SHADOWS, VROW_PARTICLES, VROW_VEHICLE_PARTICLES };
 #define MPO_DC_ROWS ((int)sizeof(mpo_dc_rows))
 
 enum { MPO_HUB_MODE, MPO_HUB_PLAYERS, MPO_HUB_ITEMS, MPO_HUB_INDICATORS, MPO_HUB_DREAMCAST, MPO_HUB_RESTORE, MPO_HUB_ROWS };

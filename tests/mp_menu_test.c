@@ -309,10 +309,10 @@ int main(void) {
     tap(&m, INPUT_BACK);
     m.mp_opt_row = MPO_HUB_DREAMCAST; tap(&m, INPUT_ACCEPT);
     CHECK(m.page == PAGE_MP_OPTP && m.mp_opt_page == MPO_PAGE_DREAMCAST && m.mp_opt_sub == 0);
-    { const int far_before = m.video.far_props; for (int k = 0; k < 7; k++) { int d0 = m.video.object_distance, p0 = m.video.particles; (void)d0; (void)p0; tap(&m, INPUT_DOWN); }
+    { const int far_before = m.video.far_props; for (int k = 0; k < 6; k++) { int d0 = m.video.object_distance, p0 = m.video.particles; (void)d0; (void)p0; tap(&m, INPUT_DOWN); }
       CHECK(m.mp_opt_sub < MPO_DC_ROWS && m.video.far_props == far_before && m.page == PAGE_MP_OPTP); }
-    m.mp_opt_sub = 5;   /* PARTICLES */
-    { const int p0 = m.video.particles; tap(&m, INPUT_RIGHT); CHECK(m.video.particles != p0 && m.page == PAGE_MP_OPTP && m.mp_opt_sub == 5); }
+    m.mp_opt_sub = 4;   /* PARTICLES */
+    { const int p0 = m.video.particles; tap(&m, INPUT_RIGHT); CHECK(m.video.particles != p0 && m.page == PAGE_MP_OPTP && m.mp_opt_sub == 4); }
     mpo_restore_all(); m.page = PAGE_MP; m.mp_row = MP_ROW_START;
 
     /* F15.exec R1: the campaign half runs in the campaign ELF: CAMPAIGN and OUTPOST ask main.c for the hop back (launch 19, HALO.BIN) */
