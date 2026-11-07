@@ -42965,6 +42965,60 @@ static int mp_level_mode_state(const mp_run_t *r, char *out, int cap) {
     }
 }
 
+#if SERIAL_VERBOSE
+/* F-MP-PLAYTRACE (her go 2026-11-07, #40): the human's play as serial rows for tools/assets/mp_playtrace.py (the row format lives there): a PT sample every MP_PLAYTRACE_TICKS
+ * (4.3 a second: tick, feet at 1/16 wu, yaw, pitch, flags, grounded) and a PE row on each edge (F a burst starts, J jump, C crouch toggle, L land, D death, S spawn). A sample is
+ * 36 B, ~3 ms of UART (serial_tier.h), so this image's frame times are not clean. Capped a match. PARITYTEST / FULL images only: a release image has none of it. */
+#define MP_PLAYTRACE_TICKS 7
+#define MP_PLAYTRACE_PT_MAX 3000
+#define MP_PLAYTRACE_PE_MAX 600
+#define MP_PLAYTRACE_BURST 4   /* ticks between two shots that still make one burst (an automatic's rate): one F row */
+enum { MP_PT_CROUCH = 1, MP_PT_FIRING = 2, MP_PT_VEHICLE = 4 };   /* the PT flags (tools/assets/mp_playtrace.py: "buttons") */
+static struct { const mp_run_t *run; int32_t prev, next, fired; uint16_t pt, pe; uint8_t alive, grounded, crouch, capped; } playtrace;
+static void mp_playtrace_edge(int32_t t, char kind) {
+    if (playtrace.pe >= MP_PLAYTRACE_PE_MAX) return;
+    playtrace.pe++;
+    printf("PE %04x %c\n", (unsigned)t & 0xFFFFu, kind);
+}
+static unsigned mp_playtrace_q(float v, float step, int lo, int hi, unsigned mask) {   /* round to the nearest step, clamped, two's complement in mask */
+    float s = v / step;
+    s = s < (float)lo ? (float)lo : s > (float)hi ? (float)hi : s;
+    return (unsigned)(int)floorf(s + 0.5f) & mask;
+}
+static void mp_playtrace_tick(const mp_run_t *r) {
+    const int32_t t = r->match.game.tick;
+    const mp_body_t *b = &r->body[0];
+    const uint8_t alive = b->alive, grounded = player_grounded != 0, crouch = crouch_latched != 0;
+    if (playtrace.run != r || t < playtrace.prev) {   /* a new match: no edges against the last one */
+        memset(&playtrace, 0, sizeof(playtrace));
+        playtrace.run = r; playtrace.next = t; playtrace.fired = mp_human_fired;
+        playtrace.alive = alive; playtrace.grounded = grounded; playtrace.crouch = crouch;
+    }
+    playtrace.prev = t;
+    if (alive != playtrace.alive) mp_playtrace_edge(t, alive ? 'S' : 'D');
+    else if (alive) {
+        if (grounded && !playtrace.grounded) mp_playtrace_edge(t, 'L');
+        if (!grounded && playtrace.grounded && b->vel[2] > 0.5f) mp_playtrace_edge(t, 'J');   /* off the floor going up: a jump, not a walk off a ledge */
+        if (crouch != playtrace.crouch) mp_playtrace_edge(t, 'C');
+        if (mp_human_fired != playtrace.fired && mp_human_fired - playtrace.fired > MP_PLAYTRACE_BURST) mp_playtrace_edge(t, 'F');
+    }
+    playtrace.fired = mp_human_fired; playtrace.alive = alive; playtrace.grounded = grounded; playtrace.crouch = crouch;
+    if (t < playtrace.next || !alive) return;
+    playtrace.next = t + MP_PLAYTRACE_TICKS;
+    if (playtrace.pt >= MP_PLAYTRACE_PT_MAX) {
+        if (!playtrace.capped) { playtrace.capped = 1; printf("PLAYTRACE capped at %u samples, %u edges (tick %ld)\n", (unsigned)playtrace.pt, (unsigned)playtrace.pe, (long)t); }
+        return;
+    }
+    playtrace.pt++;
+    const float turn = shz_fmodf(yaw, 6.2831853f);
+    const unsigned flags = (crouch ? MP_PT_CROUCH : 0u) | (b->firing ? MP_PT_FIRING : 0u) | (player_vehicle >= 0 ? MP_PT_VEHICLE : 0u);
+    printf("PT %04x %04x %04x %04x %02x %02x %04x %u\n", (unsigned)t & 0xFFFFu, mp_playtrace_q(b->pos[0], 0.0625f, -32768, 32767, 0xFFFFu),
+           mp_playtrace_q(b->pos[1], 0.0625f, -32768, 32767, 0xFFFFu), mp_playtrace_q(b->pos[2], 0.0625f, -32768, 32767, 0xFFFFu),
+           mp_playtrace_q(turn < 0.0f ? turn + 6.2831853f : turn, 6.2831853f / 256.0f, 0, 255, 0xFFu), mp_playtrace_q(pitch, 1.5707963f / 127.0f, -127, 127, 0xFFu),
+           flags, (unsigned)grounded);
+}
+#endif
+
 /* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
 static void mp_level_step(mp_run_t *r) {
     mp_match_t *m = &r->match;
@@ -43007,6 +43061,9 @@ static void mp_level_step(mp_run_t *r) {
         else mp_level_bot_spawn(r, who[k], &m->start[at[k]]);
     }
     if (spawns) mp_level_bodies(r);
+#if SERIAL_VERBOSE
+    mp_playtrace_tick(r);   /* F-MP-PLAYTRACE: her play for the bots' paths; PARITYTEST / FULL images only */
+#endif
     for (int b = 0; b + 1 < n; b++) {   /* the bot's own numbers (mp_bot_self_t) */
         mp_bot_self_t *sf = &r->self[b];
         const int s = mp_level_bot_slot(b + 1);

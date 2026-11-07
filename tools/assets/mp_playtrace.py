@@ -1,6 +1,6 @@
 """MULTIPLAYER play trace -> bot nav findings (F-MP-PLAYTRACE, #40; her ask 2026-11-07: does recording her own play help the bots' paths). PC side only.
 
-Input: a serial log with the PLAYTRACE rows of a PARITYTEST match (the in-game rows are OPEN, awaiting her go; this tool fixes their format):
+Input: a serial log with the PLAYTRACE rows of a PARITYTEST match (src/level.c mp_playtrace_tick, SERIAL_VERBOSE images only; this tool fixes their format):
   PT tttt xxxx yyyy zzzz YY PP bbbb g    one sample (about 4 Hz): tick u16, feet x y z int16 at 1/16 wu (two's complement), yaw u8 (2 pi / 256),
                                          pitch int8 (PITCH_STEP rad), buttons u16, grounded 0 / 1; all hex
   PE tttt k                              an edge: F fire, J jump, C crouch, L land, D death, S spawn
