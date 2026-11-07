@@ -61,6 +61,24 @@ class Extra(unittest.TestCase):
         # the loadout classes only (the missile class crouches in its crouch idle and lands with the legs); the landings of the loadout classes ride with them (land-soft / land-hard, stand and crouch)
         self.assertEqual(got[-3:], ["stand rifle land-soft", "stand pistol land-hard", "crouch rifle land-soft"])
 
+    def test_a10_alone_bakes_the_stand_moves_and_crouch_idles_of_the_weapon_classes(self):
+        """F-A10-BODY-LOCO: a10 has no anims_ff.pak and a lean campaign graph (no move clips, no crouch idles), so its contract body walks on ffbody.bin's clips; other maps read them from their own graph."""
+        names = ["stand rifle idle", "stand rifle move-front", "stand rifle move-back%1", "stand rifle move-left", "stand rifle move-right", "stand pistol move-front",
+                 "stand pistol move-back", "stand pistol move-left", "stand pistol move-right", "stand missile move-front", "stand unarmed move-front", "crouch rifle airborne",
+                 "stand rifle airborne", "stand rifle move-front-fast", "crouch rifle idle", "crouch pistol idle%2", "crouch missile idle", "crouch unarmed idle", "crouch support idle"]
+        anims = [SimpleNamespace(name=n, data=b"x", frames=7) for n in names]
+        off = [names[i] for i in self.ca.firefight_body_extra(anims, {0}, set())]
+        self.assertEqual(off, [])   # the default: nothing changes for every other map
+        got = [names[i] for i in self.ca.firefight_body_extra(anims, {0}, set(), stand_moves=True)]
+        self.assertEqual(got, ["stand rifle move-front", "stand rifle move-back%1", "stand rifle move-left", "stand rifle move-right", "stand pistol move-front",
+                               "stand pistol move-back", "stand pistol move-left", "stand pistol move-right", "stand missile move-front",
+                               "crouch rifle idle", "crouch pistol idle%2", "crouch missile idle"])
+        self.assertEqual(self.ca.FFBODY_STAND_MOVE_MAPS, frozenset({"a10"}))
+        self.assertEqual(self.ca.FFBODY_STAND_MOVE_CLASSES, ("rifle", "pistol", "missile"))   # Parity 2026-11-06: rocket launchers appear from wave 5-6
+        self.assertEqual(self.ca.FFBODY_CROUCH_IDLE_CLASSES, ("rifle", "pistol", "missile"))
+        keep = {i for i, n in enumerate(names) if "move" in n or "idle" in n}
+        self.assertEqual(self.ca.firefight_body_extra(anims, keep, set(), stand_moves=True), [])   # a graph that has them (safe / whole) adds nothing
+
 
 class Wiring(unittest.TestCase):
     def test_level(self):
@@ -77,3 +95,12 @@ class Wiring(unittest.TestCase):
         self.assertIn('"audio/dialogue_index.bin", "audio/music.bin", "ffbody.bin",', bm)   # ffmaw too (the FFVEH files follow)
         ca = read("tools/assets/convert_anims.py")
         self.assertNotIn("ffbody.unlink", ca)   # AGENTS.md: no script deletes a file
+
+    def test_a10_stage_carries_ffbody(self):
+        """F-A10-BODY-LOCO: stage_a10_disc copies ffbody.bin (only firefight_mode reads it; the campaign never opens the file)."""
+        text = read("tools/assets/build_map.py")
+        at = text.index("def stage_a10_disc")
+        block = text[at:at + 6000]
+        self.assertIn('"ffbody.bin"', block)
+        self.assertNotIn('"anims_ff.pak"', block)   # no whole graph copy for a10: +434 KB on the tightest map (F-A10-BODY-LOCO)
+

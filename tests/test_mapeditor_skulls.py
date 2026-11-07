@@ -43,7 +43,7 @@ class Skulls(unittest.TestCase):
 
     def test_save_writes_json_and_the_matching_header(self):
         rows = [dict(p) for p in self.places]
-        rows[2]["x"], rows[2]["z"] = -61.5, 0.7
+        rows[2]["x"], rows[2]["y"], rows[2]["z"] = -61.5, -2.2, 0.7   # all three set: her saved places (the shipped json) move the untouched ones
         text = S.save(self.skulls, rows, self.json, self.header)
         self.assertEqual(text, self.header.read_text(encoding="utf-8"))
         self.assertEqual(json.loads(self.json.read_text(encoding="utf-8"))["places"][2]["x"], -61.5)
@@ -129,6 +129,44 @@ class Layer(unittest.TestCase):
         self.assertIn("skulls", dict(GP.LAYERS))
         self.assertEqual(ST.LAYER_CATEGORY["skulls"], "Skull places")
         self.assertIn("Skull places", ST.CATEGORIES)
+
+
+class InspectorFields(unittest.TestCase):
+    """The SKULL PLACE boxes of the details panel (app.py set_skull_field) edit one field through S.with_field, then S.save."""
+    place = {"map": "d40", "skull": "grunt_birthday_party", "bsp": 1, "x": -1.58, "y": 0.73, "z": 0.08, "confidence": "low", "source": "test"}
+
+    def test_a_field_changes_alone_and_rounds_to_a_hundredth(self):
+        row = S.with_field(self.place, "x", -1.5849999)
+        self.assertEqual((row["x"], row["y"], row["z"], row["bsp"]), (-1.58, 0.73, 0.08, 1))
+        self.assertEqual(S.with_field(self.place, "z", 0.081 + 0.05)["z"], 0.13)
+        self.assertEqual(S.with_field(self.place, "bsp", 2.0)["bsp"], 2)
+        self.assertEqual(self.place["x"], -1.58)   # the argument is never changed
+
+    def test_bad_values_are_refused(self):
+        for field, value in (("x", float("nan")), ("y", float("inf")), ("z", 4001.0), ("bsp", 256.0), ("bsp", -1.0), ("bsp", 1.5), ("skull", 1.0), ("map", 2.0)):
+            with self.assertRaises(S.SkullError, msg=(field, value)):
+                S.with_field(self.place, field, value)
+
+    def test_the_arrow_step_is_one_small_nudge(self):
+        self.assertEqual(S.STEP, 0.05)
+        self.assertEqual(S.with_field(self.place, "z", self.place["z"] + S.STEP)["z"], 0.13)
+
+    def test_an_edited_row_saves_and_the_header_follows(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        path, header = d / "skull_places.json", d / "skull_places.h"
+        shutil.copy(S.E.PLACES, path)
+        skulls, places = S.load(path)
+        old = next(p for p in places if p["skull"] == "grunt_birthday_party")
+        new = S.with_field(old, "y", 1.25)
+        S.save(skulls, [new if p is old else p for p in places], path, header)
+        self.assertEqual(next(p for p in S.load(path)[1] if p["skull"] == "grunt_birthday_party")["y"], 1.25)
+        self.assertIn("1.25f", header.read_text(encoding="utf-8"))
+
+    def test_the_inspector_wires_the_boxes(self):
+        text = (ROOT / "tools" / "mapeditor" / "app.py").read_text(encoding="utf-8")
+        for needle in ("skullFieldChanged", "def show_skull", "def set_skull_field", "_refresh_skull_box()", 'self.skull_spins[field_name] = spin'):
+            self.assertIn(needle, text)
 
 
 if __name__ == "__main__":

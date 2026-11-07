@@ -1397,11 +1397,16 @@ FFBODY_CROUCH_CLASSES = ("rifle", "pistol")                        # (the loadou
 FFBODY_LAND_CLASSES = ("rifle", "pistol")                         # the loadout classes: +30.7 KB on d40 / b30 / ffmaw (6 clips: stand rifle and pistol, crouch rifle; lead 2026-10-25); the missile class and the unarmed column play on with the legs; add "missile" for its landings
 FFBODY_MOVES = ("move-front", "move-back", "move-left", "move-right")
 FFBODY_AIM_CLASSES = ("rifle", "pistol", "missile")             # "stand|crouch <class> aim-still / aim-move": the aiming screen overlays (9 to 15 frame grids) of the loadout classes (OpenCE slots 25 / 26)
+# F-A10-BODY-LOCO: a10 hosts OUTPOST contracts but has no anims_ff.pak (A10_STEPS has no anims-ff step) and its campaign pak keeps the Chief's graph lean (no move clips: a10 BODY_TRIM_MAPS, F116),
+# so the player's body stood in its idle pose and slid (her b1 report). Only a10 bakes the stand moves here: every other FIREFIGHT map reads them from its own whole / safe graph.
+FFBODY_STAND_MOVE_MAPS = frozenset({"a10"})
+FFBODY_STAND_MOVE_CLASSES = ("rifle", "pistol", "missile")      # "stand <class> move-front / back / left / right" (Parity 2026-11-06: rocket launchers appear in FIREFIGHT from wave 5-6; the missile class is +11,952 B on a10)
+FFBODY_CROUCH_IDLE_CLASSES = ("rifle", "pistol", "missile")      # "crouch <class> idle": the lean graph keeps no crouch idle, and without it the crouch seat has no clip at all (level.c ff_tp_seat_get: stance_crouch -1), so the crouch moves above never play
 
 
-def firefight_body_extra(anims, keep, labels):
+def firefight_body_extra(anims, keep, labels, stand_moves=False):
     """antr indices of the FIREFIGHT clips the lean graph (keep) lacks: the melee of each weapon label the map carries, the stand turns, the crouch seat's moves and the landings of both seats
-    (the third person pose, src/firefight_tp.h fftp_pose); usable clips only, in antr order."""
+    (the third person pose, src/firefight_tp.h fftp_pose), and with stand_moves (FFBODY_STAND_MOVE_MAPS) the stand seat's moves and the crouch idles of the weapon classes; usable clips only, in antr order."""
     want = []
     for i, a in enumerate(anims):
         if a.data is None or a.frames <= 0 or (keep is not None and i in keep):
@@ -1412,7 +1417,9 @@ def firefight_body_extra(anims, keep, labels):
         crouch = len(words) == 3 and words[0] == "crouch" and words[1] in FFBODY_CROUCH_CLASSES and words[2] in FFBODY_MOVES
         land = len(words) == 3 and words[0] in ("stand", "crouch") and words[1] in FFBODY_LAND_CLASSES and words[2] in ("land-soft", "land-hard")
         aim = len(words) == 3 and words[0] in ("stand", "crouch") and words[1] in FFBODY_AIM_CLASSES and words[2] in ("aim-still", "aim-move")
-        if melee or turn or crouch or land or aim:
+        stand_move = stand_moves and len(words) == 3 and words[0] == "stand" and words[1] in FFBODY_STAND_MOVE_CLASSES and words[2] in FFBODY_MOVES
+        crouch_idle = stand_moves and len(words) == 3 and words[0] == "crouch" and words[1] in FFBODY_CROUCH_IDLE_CLASSES and words[2] == "idle"
+        if melee or turn or crouch or land or aim or stand_move or crouch_idle:
             want.append(i)
     return want
 
@@ -1749,7 +1756,7 @@ def main(argv):
         for at in sorted(player_graphs):
             if at not in pak or keep_of.get(at) is None:
                 continue   # no lean graph: the whole graph is baked, nothing to add
-            extra = firefight_body_extra(clips_of(at), keep_of[at], labels)
+            extra = firefight_body_extra(clips_of(at), keep_of[at], labels, stand_moves=name in FFBODY_STAND_MOVE_MAPS)
             if not extra:
                 continue
             blob, count, _ = bake_graph(pak[at][1], keep=set(extra))

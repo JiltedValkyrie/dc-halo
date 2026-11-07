@@ -80,6 +80,29 @@ def save(skulls, places, path=E.PLACES, header=G.HEADER):
     return G.write(path, header)
 
 
+FIELD_LIMIT = 4000.0    # wu: far past any map (the inspector boxes stop here)
+STEP = 0.05             # wu: one arrow press in the inspector's X / Y / Z boxes
+
+
+def with_field(place, field, value):
+    """A copy of `place` with x, y, z or bsp set (the inspector boxes): SkullError for any other field, a non-finite number or a bsp outside 0..255.
+    Floats are rounded to 0.01 wu, as place_from_ray does, so a nudge never leaves float noise in the json."""
+    if field not in ("x", "y", "z", "bsp"):
+        raise SkullError(f"cannot edit {field!r}")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise SkullError(f"{field} must be a finite number")
+    row = dict(place)
+    if field == "bsp":
+        if value != int(value) or not 0 <= int(value) <= 255:
+            raise SkullError("bsp must be an integer 0..255")
+        row["bsp"] = int(value)
+    else:
+        if abs(value) > FIELD_LIMIT:
+            raise SkullError(f"{field} must be within {FIELD_LIMIT:g} wu")
+        row[field] = round(float(value), 2)
+    return row
+
+
 def reach(place, floor_z):
     """(floor z, distance from the pill middle in wu, ok) for a place; `floor_z` is the collision floor under it (None: no floor found)."""
     if floor_z is None:
