@@ -534,6 +534,7 @@ class MpSeparate(MpEngineHost):
         sep = lv[lv.index("static void mp_level_separate("):]
         sep = sep[:sep.index("\n}\n")]
         self.assertIn("body[0].fixed = 1;", sep)                      # the human is never moved by this
+        self.assertIn("body[p].fixed = (a->ai_flags & GP_AI_REMOTE_HUMAN) != 0;", sep)   # #88: nor an online guest's body (its own move is the guest's); mp_separate_test covers fixed
         self.assertIn("bip_probe(&who, u->pos, delta, NULL);", sep)   # the walls, props and doors still stop the push (firefight_separate's path)
         self.assertIn("amove_airborne(", sep)
         self.assertNotIn("printf", sep)                                # no per-frame serial

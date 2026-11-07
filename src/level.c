@@ -44680,6 +44680,7 @@ static void mp_level_separate(mp_run_t *r, int n) {
         if (s < 0) continue;
         const gameplay_actor_t *a = &gameplay.actors[s];
         body[p].live = r->match.game.p[p].alive && !(a->ai_flags & GP_AI_SEATED);
+        body[p].fixed = (a->ai_flags & GP_AI_REMOTE_HUMAN) != 0;   /* #88: an online guest is a human, as body 0: bots step off it, the host never pushes the guest's own move */
         memcpy(body[p].pos, a->pos, 12);
         body[p].radius = a->radius;
     }
