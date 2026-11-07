@@ -62,13 +62,17 @@ class ChatterFirst(unittest.TestCase):
     def test_level_order(self):
         text = (ROOT / "src/level.c").read_text(encoding="utf-8")
         early = text.index("if (chatter_first) aivox_prepare_chatter(&aivox);")
-        variety = text.index("for (unsigned i = 0; i < aica_variety_n; i++) preload_sound(aica_variety[i]);")
+        variety = text.index("for (unsigned i = 0; i < aica_variety_n && (!vcap || sfx_resident_bytes() - aica_first < vcap); i++) {")
         late = text.index("if (campaign_mode && aivox.loaded && !chatter_first) aivox_prepare_chatter(&aivox);")
         self.assertLess(early, variety)   # d40: chatter, then the variety
         self.assertLess(variety, late)    # every other map: the variety, then the chatter (AUDIO_TIERS.md)
         self.assertEqual(text.count("aivox_prepare_chatter(&aivox);"), 2)
         self.assertIn("const int chatter_first = map_tier_chatter_first(name) && campaign_mode && aivox.loaded;", text)
         self.assertIn("sfx_resident_bytes() - aica_ally + aica_chat_early", text)   # the AICA TIERS row still counts the early chatter as chatter
+        # #53 #45 b13: c40's variety keeps 2 permutations a sound and stops at 40 KB (order unchanged), so its combat chatter fits
+        self.assertIn('variety_cap_table[] = { { "c40", 40 } };', text)
+        self.assertIn("if (vcap) preload_sound_n(aica_variety[i], VARIETY_CAP_PERMS);", text)
+        self.assertIn("#define VARIETY_CAP_PERMS 2u", text)
 
 
 if __name__ == "__main__":
