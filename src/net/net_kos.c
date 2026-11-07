@@ -630,7 +630,8 @@ int net_link_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) {
      * Ordinary DCE packets and socket ownership retain the existing path. */
     extern int directory_publish_intercept(const void *,unsigned,uint32_t,uint16_t) __attribute__((weak));
     /* An intercepted datagram is not the end of the queue: 0 here ends net_play_poll's drain for the frame, so a stranger's 121 B "DCEDIR1" stream could hold the
-     * game's packets back until guests drop (PR #55 S2-6, #69). Step past up to NET_LINK_INTERCEPT_SKIP of them, then 0: the frame never spins. */
+     * game's packets back until guests drop (PR #55 S2-6, #69). Step past up to NET_LINK_INTERCEPT_SKIP of them, then NET_LINK_RX_JUNK: the call never spins, and
+     * net_play_poll calls again while junk is queued (bounded a frame). */
     for (unsigned k = 0; k < NET_LINK_INTERCEPT_SKIP; k++) {
         struct sockaddr_in a;
         socklen_t al = sizeof a;
@@ -639,7 +640,7 @@ int net_link_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) {
         *ip = ntohl(a.sin_addr.s_addr); *port = ntohs(a.sin_port);
         if (!(directory_publish_intercept && directory_publish_intercept(buf, (unsigned)n, *ip, *port))) return (int)n;
     }
-    return 0;
+    return NET_LINK_RX_JUNK;
 }
 
 /* The PPP thread's share of the CPU since the last call, in 1/1000 (the boot check: it must not eat the game's frame time). -1 when not on the modem. */

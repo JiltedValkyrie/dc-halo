@@ -24,6 +24,7 @@
 #include "net_proto.h"
 #include "net_limits.h"
 
+#define NET_PLAY_JUNK_CALLS 8u   /* net_link_recv calls a frame that may return NET_LINK_RX_JUNK: at most 8 x NET_LINK_INTERCEPT_SKIP (64) directory datagrams read past a frame, so a junk flood neither starves the game's packets nor spins the frame (#69) */
 #define NET_PLAY_RX_PER_FRAME (8u * NET_MAX_HUMANS)   /* datagrams drained a frame at most: each guest sends 1-2 a tick, a frame can run 6 ticks; the rest waits for the next frame */
 #define NET_PLAY_BYE_COPIES 3u        /* BYE is not acked: three copies (net_proto.h net_session_bye) */
 #define NET_PLAY_ROW_MS 1000u         /* the 1 Hz window: the traffic row and the link quality */
@@ -465,9 +466,11 @@ static inline int net_play_poll(net_play_t *p, net_play_data_fn on_data, void *u
         p->win_rx = p->win_lost = 0; p->win_drop = net_link_tx_dropped();
     }
     const int was_joined = p->s.state == NET_S_JOINED;
+    unsigned junk = 0;
     for (unsigned i = 0; i < NET_PLAY_RX_PER_FRAME; i++) {
         uint32_t ip; uint16_t port;
-        const int n = net_link_recv(p->rx, sizeof p->rx, &ip, &port);
+        int n;
+        do n = net_link_recv(p->rx, sizeof p->rx, &ip, &port); while (n == NET_LINK_RX_JUNK && ++junk < NET_PLAY_JUNK_CALLS);
         if (n <= 0) break;
         p->row_rx_bytes += (uint32_t)n;
 #ifdef NET_PLAY_KIND_COUNTS
