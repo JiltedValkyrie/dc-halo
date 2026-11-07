@@ -425,7 +425,7 @@ A faint row takes the cursor but A and LEFT / RIGHT do nothing on it. The multip
 | Row | Values | Default |
 |---|---|---|
 | GAME TYPE | SLAYER (every player for themselves), TEAM SLAYER (Red against Blue) | SLAYER |
-| MAP | BATTLE CREEK, SIDEWINDER, DAMNATION, RAT RACE, PRISONER, HANG 'EM HIGH, CHILL OUT, DERELICT, BOARDING ACTION, BLOOD GULCH, WIZARD, CHIRON TL34, LONGEST (Halo's own list order), then MIDSHIP, LOCKOUT, IVORY TOWER (from Halo 2: some weapons swapped for their closest match) | BLOOD GULCH |
+| MAP | BATTLE CREEK, SIDEWINDER, DAMNATION, RAT RACE, PRISONER, HANG 'EM HIGH, CHILL OUT, DERELICT, BOARDING ACTION, BLOOD GULCH, WIZARD, CHIRON TL34, LONGEST (Halo's own list order), then MIDSHIP, LOCKOUT, IVORY TOWER, ZANZIBAR (from Halo 2: some weapons swapped for their closest match) | BLOOD GULCH |
 | CROSSPLAY | NONE, PC, XBOX (LOCAL (LAN) only: the same choice as on its page). PC or XBOX: no bots, only the 13 Halo maps; XBOX: START faint | NONE |
 | BOTS | 0 to 7 (up to 8 players); 0 and faint with crossplay (your count is kept) | 3 |
 | TEAM | RED, BLUE (TEAM SLAYER only; bots split across both teams) | RED |
@@ -434,7 +434,7 @@ A faint row takes the cursor but A and LEFT / RIGHT do nothing on it. The multip
 | GAME OPTIONS | DEFAULT or CUSTOM: the same hub as on MULTIPLAYER | DEFAULT |
 | START | opens the match on HOST and waits for a player | |
 
-With crossplay (PC or XBOX), MAP steps over MIDSHIP, LOCKOUT and IVORY TOWER (a PC does not have them); one already set shows faint, "Not available during crossplay.", and START does nothing until you pick another.
+With crossplay (PC or XBOX), MAP steps over MIDSHIP, LOCKOUT, IVORY TOWER and ZANZIBAR (a PC does not have them); one already set shows faint, "Not available during crossplay.", and START does nothing until you pick another.
 
 On HOST, START with nobody joined is a match against bots on this console ("Alone, it is you and the bots."; with crossplay, no bots: "Nobody has joined."): the connection closes first, then it asks for disc 3 if another disc is in the drive. With a player joined START is faint: the two-console match is not in this build.
 

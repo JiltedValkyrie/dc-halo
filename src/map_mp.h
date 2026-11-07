@@ -11,7 +11,7 @@
 
 #include "map.h"
 
-#define MAP_MP_COUNT 16
+#define MAP_MP_COUNT 17
 #define MAP_MP_DEFAULT 9   /* BLOOD GULCH (Xbox list index 9): the MAP row's first value, the baked and tested map (Lead 2026-11-03) */
 #define MAP_MP_FIRST MAP_COUNT
 #define MAP_ALL_COUNT (MAP_COUNT + MAP_MP_COUNT)
@@ -20,6 +20,7 @@ typedef struct {
     map_info_t info;            /* id, title, disc 3, one BSP */
     const char *folder;         /* /cd/<folder> */
     const char *netgame, *nav;  /* the match's starts / items and the bot graph, in the folder */
+    const char *vehicles;       /* the match's own vehicles table in the folder (a hosted Halo 2 map's placements), NULL: the folder's vehicles.bin */
 } map_mp_t;
 
 const map_mp_t *map_mp(unsigned map);   /* map: MAP_MP_FIRST + i; NULL for a campaign map or past the list */

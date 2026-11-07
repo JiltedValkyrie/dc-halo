@@ -1636,7 +1636,7 @@ static void page_mp(page_t *p, const menu_t *m) {
         "Bots react in 0.8 s and miss often.", "Bots react in 0.5 s.", "Bots react in 0.33 s and aim well.", "Bots react in 0.23 s and rarely miss."
     };
     static const char *const bot_counts[MENU_MP_BOTS_MAX + 1] = { "0", "1", "2", "3", "4", "5", "6", "7" };
-    static const char *const map_notes[MAP_MP_COUNT] = {   /* map.c mp_maps order. Scholar checked all 16 (2026-11-03) */
+    static const char *const map_notes[MAP_MP_COUNT] = {   /* map.c mp_maps order. Scholar checked 16 (2026-11-03), ZANZIBAR text Gouache 2026-11-07 */
         "A small canyon with a creek between two bases.",
         "A frozen canyon that bends between two bases.",
         "A Covenant plant of ledges, lifts and a waterfall.",
@@ -1652,7 +1652,8 @@ static void page_mp(page_t *p, const menu_t *m) {
         "A long narrow hall with a room at each end.",
         "A small Covenant hall around a raised centre.",
         "A snowy tower of walkways and long drops.",
-        "A tall white tower of floors joined by lifts."
+        "A tall white tower of floors joined by lifts.",
+        "A seaside base facing a beach under a great wheel."
     };
     const char *const *const types = mp_type_names;
     const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, tg = mp_type_teams(type), map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;

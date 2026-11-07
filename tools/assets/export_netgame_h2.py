@@ -45,6 +45,15 @@ H2_TO_CE = {   # Scholar 2026-11-02 (MP_DISC3_MAP_PICKS.md), Lead ratified; Halo
     "objects\\weapons\\support_high\\rocket_launcher\\rocket_launcher": "weapons\\rocket launcher\\rocket launcher",
     "objects\\powerups\\over_shield\\over_shield": "powerups\\over shield",
     "objects\\powerups\\rocket_launcher_ammo\\rocket_launcher_ammo": "powerups\\rocket launcher ammo\\rocket launcher ammo",
+    # Zanzibar (#52), host bloodgulch: camo, same pattern as over_shield (the CE eqip is powerups\active camouflage); the vehicle itmc rows wait for Scholar
+    "objects\\powerups\\active_camouflage\\active_camouflage": "powerups\\active camouflage",
+}
+H2_ZANZIBAR_ONLY = ("objects\\powerups\\active_camouflage\\active_camouflage",)   # Zanzibar's host (bloodgulch) has the camo eqip, hangemhigh does not
+H2_COMMON_TARGETS = tuple(dict.fromkeys(v for k, v in H2_TO_CE.items() if k not in H2_ZANZIBAR_ONLY))   # Midship \\ Lockout \\ Ivory Tower (hangemhigh)
+H2_MAP_TARGETS = {   # the CE paths a hosted map's mpgame rows name = what the host's weapons.bin must carry (export_weapons.mp_hosted_item_tags); Zanzibar: the 11 its export lists (#52)
+    "zanzibar": ("weapons\\pistol\\pistol", "weapons\\shotgun\\shotgun", "weapons\\needler\\needler", "weapons\\plasma rifle\\plasma rifle", "weapons\\rocket launcher\\rocket launcher",
+                 "weapons\\assault rifle\\assault rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\frag grenade\\frag grenade", "weapons\\plasma grenade\\plasma grenade",
+                 "powerups\\rocket launcher ammo\\rocket launcher ammo", "powerups\\active camouflage"),
 }
 
 
@@ -79,12 +88,15 @@ def from_h2(m):
         return path_index[p]
 
     n, a = m.block(o, EQUIP_BLOCK)
-    empty = 0
+    empty = vehicles = 0
     for k in range(n):
         e = a + EQUIP_SIZE * k
         datum, = struct.unpack_from("<I", mm, e + EQUIP_ITMC + 4)
         if datum == NONE or not m.ref_name(datum):   # an equipment row naming no collection (Lockout has 2): nothing to spawn, skipped
             empty += 1
+            continue
+        if mm[e + EQUIP_ITMC:e + EQUIP_ITMC + 4][::-1] == b"vehc":   # a vehicle spawn (Zanzibar has 7): the host's vehicles.bin / vehpaths.bin carry vehicles, not mpgame (#52, Scholar's vehicle swap)
+            vehicles += 1
             continue
         if mm[e + EQUIP_ITMC:e + EQUIP_ITMC + 4][::-1] != b"itmc":
             raise ValueError(f"netgame equipment {k}: no itmc reference at +0x{EQUIP_ITMC:x}")
@@ -107,6 +119,8 @@ def from_h2(m):
                       struct.unpack_from("<I", mm, e)[0] & 0xFFFF, coll_index[itmc]))
     if empty:
         print(f"export_netgame_h2: skipped {empty} empty itmc")
+    if vehicles:
+        print(f"export_netgame_h2: skipped {vehicles} vehicle spawns (vehc)")
     return starts, flags, items, collections, paths
 
 

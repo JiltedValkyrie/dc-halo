@@ -733,18 +733,19 @@ class MpItemObjects(unittest.TestCase):
     def test_blood_gulch_and_solo(self):
         w, e = self.ew.mp_item_objects(self.ht.load_map("bloodgulch"))
         self.assertEqual(sorted(d.path for d in w), sorted(["weapons\\shotgun\\shotgun", "weapons\\assault rifle\\assault rifle", "weapons\\plasma rifle\\plasma rifle",
-                                                           "weapons\\pistol\\pistol", "weapons\\rocket launcher\\rocket launcher", "weapons\\sniper rifle\\sniper rifle"]))
+                                                           "weapons\\pistol\\pistol", "weapons\\rocket launcher\\rocket launcher", "weapons\\sniper rifle\\sniper rifle", "weapons\\needler\\needler"]))   # + Zanzibar's needler (#52, hosted: H2_MAP_TARGETS)
         self.assertEqual(sorted(d.path for d in e), sorted(["powerups\\active camouflage", "powerups\\over shield", "powerups\\health pack",
-                                                           "weapons\\frag grenade\\frag grenade", "weapons\\plasma grenade\\plasma grenade"]))
+                                                           "weapons\\frag grenade\\frag grenade", "weapons\\plasma grenade\\plasma grenade", "powerups\\rocket launcher ammo\\rocket launcher ammo"]))
         self.assertEqual(self.ew.mp_item_objects(self.ht.load_map("a30")), ([], []))   # solo: weapons.bin byte for byte
 
     def test_host_gets_its_hosted_maps_swapped_items(self):   # MIDSHIP in hangemhigh: its plasma pistol row (MP bake 2026-11-03, 20 of 21 spots before)
-        self.assertEqual(self.ew.mp_hosted_item_tags(self.ht.load_map("bloodgulch")), [])   # hosts nothing: Blood Gulch's weapons.bin as before
+        import export_netgame_h2
+        bg = [x.path for x in self.ew.mp_hosted_item_tags(self.ht.load_map("bloodgulch"))]   # hosts Zanzibar (#52): its 11 paths only, camo included, none of hangemhigh's others
+        self.assertEqual(bg, list(export_netgame_h2.H2_MAP_TARGETS["zanzibar"]))
         heh = self.ht.load_map("hangemhigh")
         hosted = [t.path for t in self.ew.mp_hosted_item_tags(heh)]
         self.assertIn("weapons\\plasma pistol\\plasma pistol", hosted)
-        import export_netgame_h2
-        self.assertEqual(sorted(hosted), sorted(set(export_netgame_h2.H2_TO_CE.values())))   # every swap target is a real weap / eqip path of the host (mp_hosted_item_tags raises on a miss)
+        self.assertEqual(sorted(hosted), sorted(export_netgame_h2.H2_COMMON_TARGETS))   # every swap target is a real weap / eqip path of the host (mp_hosted_item_tags raises on a miss)
         w, e = self.ew.mp_item_objects(heh)
         self.assertIn("weapons\\plasma pistol\\plasma pistol", [d.path for d in w])
         self.assertEqual(len({d.tag.index for d in w + e}), len(w) + len(e))   # each object once

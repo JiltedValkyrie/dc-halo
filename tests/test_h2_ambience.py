@@ -45,7 +45,8 @@ class Tables(unittest.TestCase):
     def test_arenas_are_the_hosted_maps(self):
         self.assertEqual(set(h2a.BEDS), set(mp_maps.MP_H2_HOSTED))
         self.assertEqual(h2a.hosted(HOST), list(ARENAS))
-        self.assertEqual(h2a.hosted("bloodgulch"), [])
+        self.assertEqual(h2a.hosted("bloodgulch"), ["zanzibar"])   # Zanzibar (#52); the rest host nothing
+        self.assertEqual(h2a.hosted("wizard"), [])
         for lsnd in h2a.BEDS.values():
             self.assertTrue(lsnd.startswith(f"sound{BS}ambience{BS}"))
 
@@ -162,7 +163,7 @@ class Wiring(unittest.TestCase):
         self.assertLess(order.index("ambient"), order.index("h2-ambience"))
         self.assertLess(order.index("h2-ambience"), order.index("sfx"))
         self.assertEqual(build_map.steps(HOST)["h2-ambience"][-2:], ["--map", HOST])
-        self.assertNotIn("h2-ambience", build_map.steps("bloodgulch"))   # a host with no Halo 2 map
+        self.assertNotIn("h2-ambience", build_map.steps("wizard"))   # a host with no Halo 2 map
         self.assertNotIn("h2-ambience", build_map.steps("a10"))   # the campaign: untouched
         self.assertIn("h2-ambience", build_map.SFX_REENCODE_STEPS)   # a quality re-encode reruns ambient, which rewrites ambient.bin: the arenas go back in
 
@@ -180,7 +181,7 @@ class Wiring(unittest.TestCase):
         self.assertEqual(sfx_areas.hosted_areas("ambl0", [HOST], HOST), [HOST])   # the host's bed stays its own
         self.assertEqual(sfx_areas.hosted_areas("ambd3", [HOST], HOST), [HOST])
         self.assertEqual(sfx_areas.hosted_areas("h2a0", ["midship"], HOST), ["midship"])   # the arena's own blocks name the arena only
-        self.assertEqual(sfx_areas.hosted_areas("vehl0", ["bloodgulch"], "bloodgulch"), ["bloodgulch"])   # a host with no Halo 2 map
+        self.assertEqual(sfx_areas.hosted_areas("vehl0", ["wizard"], "wizard"), ["wizard"])   # a host with no Halo 2 map
         src = (ROOT / "tools" / "assets" / "sfx_areas.py").read_text(encoding="utf-8")
         self.assertIn("per_bsp[arena] = set(per_bsp[name])", src)
         self.assertIn("bsps = hosted_areas(b[\"name\"], b.get(\"bsps\"), base.name)", src)

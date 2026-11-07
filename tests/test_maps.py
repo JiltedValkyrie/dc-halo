@@ -47,9 +47,9 @@ class MapTableTests(unittest.TestCase):
         whole = (ROOT / "src/map.c").read_text(encoding="utf-8")
         block = whole[whole.index("static const map_mp_t mp_maps[MAP_MP_COUNT]"):]
         block = block[:block.index("};")]
-        rows = re.findall(r'\{ \{ "(\w+)", "[^"]+", (\d), 0, 1, \{ "(\w+)" \} \}, "(\w+)", "(\w+\.bin)", "(\w+\.bin)" \}', block)
-        want = [(m, str(d), m, m, "mpgame.bin", "mpnav.bin") for m, d in mp_maps.MP_MAPS.items()]
-        want += [(h2, str(mp_maps.MP_MAPS[host]), h2, host, f"mpgame_{h2}.bin", f"mpnav_{h2}.bin") for h2, host in mp_maps.MP_H2_HOSTED.items()]
+        rows = re.findall(r'\{ \{ "(\w+)", "[^"]+", (\d), 0, 1, \{ "(\w+)" \} \}, "(\w+)", "(\w+\.bin)", "(\w+\.bin)", (NULL|"\w+\.bin") \}', block)
+        want = [(m, str(d), m, m, "mpgame.bin", "mpnav.bin", "NULL") for m, d in mp_maps.MP_MAPS.items()]
+        want += [(h2, str(mp_maps.MP_MAPS[host]), h2, host, f"mpgame_{h2}.bin", f"mpnav_{h2}.bin", f'"vehicles_{h2}.bin"' if h2 in mp_maps.MP_H2_VEHICLES else "NULL") for h2, host in mp_maps.MP_H2_HOSTED.items()]
         self.assertEqual(rows, want)
         self.assertIn(f"#define MAP_MP_COUNT {len(want)}", (ROOT / "src/map_mp.h").read_text(encoding="utf-8"))
         self.assertFalse(set(mp_maps.MP_MAPS) & set(bm.MAPS))   # never in the campaign build list

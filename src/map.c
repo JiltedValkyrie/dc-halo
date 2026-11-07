@@ -30,22 +30,23 @@ static const map_info_t maps[MAP_COUNT] = {
  * Xbox map list index i and its title that list's name (OpenCE port/assets/menus/ce/strings.xml main_menu/mp_map_list :247-259; the scenario name -> index
  * map: interface/ui_widget_game_data_input_functions.c:2431-2493). Rows 13-15: the Halo 2 maps (DEPARTURE, F15.n). */
 static const map_mp_t mp_maps[MAP_MP_COUNT] = {
-    { { "beavercreek", "BATTLE CREEK", 3, 0, 1, { "beavercreek" } }, "beavercreek", "mpgame.bin", "mpnav.bin" },
-    { { "sidewinder", "SIDEWINDER", 3, 0, 1, { "sidewinder" } }, "sidewinder", "mpgame.bin", "mpnav.bin" },
-    { { "damnation", "DAMNATION", 3, 0, 1, { "damnation" } }, "damnation", "mpgame.bin", "mpnav.bin" },
-    { { "ratrace", "RAT RACE", 3, 0, 1, { "ratrace" } }, "ratrace", "mpgame.bin", "mpnav.bin" },
-    { { "prisoner", "PRISONER", 3, 0, 1, { "prisoner" } }, "prisoner", "mpgame.bin", "mpnav.bin" },
-    { { "hangemhigh", "HANG 'EM HIGH", 3, 0, 1, { "hangemhigh" } }, "hangemhigh", "mpgame.bin", "mpnav.bin" },
-    { { "chillout", "CHILL OUT", 3, 0, 1, { "chillout" } }, "chillout", "mpgame.bin", "mpnav.bin" },
-    { { "carousel", "DERELICT", 3, 0, 1, { "carousel" } }, "carousel", "mpgame.bin", "mpnav.bin" },
-    { { "boardingaction", "BOARDING ACTION", 3, 0, 1, { "boardingaction" } }, "boardingaction", "mpgame.bin", "mpnav.bin" },
-    { { "bloodgulch", "BLOOD GULCH", 3, 0, 1, { "bloodgulch" } }, "bloodgulch", "mpgame.bin", "mpnav.bin" },
-    { { "wizard", "WIZARD", 3, 0, 1, { "wizard" } }, "wizard", "mpgame.bin", "mpnav.bin" },
-    { { "putput", "CHIRON TL34", 3, 0, 1, { "putput" } }, "putput", "mpgame.bin", "mpnav.bin" },
-    { { "longest", "LONGEST", 3, 0, 1, { "longest" } }, "longest", "mpgame.bin", "mpnav.bin" },
-    { { "midship", "MIDSHIP", 3, 0, 1, { "midship" } }, "hangemhigh", "mpgame_midship.bin", "mpnav_midship.bin" },   /* Halo 2 arena in the host's bsp/ (stage_h2_arena.py) */
-    { { "lockout", "LOCKOUT", 3, 0, 1, { "lockout" } }, "hangemhigh", "mpgame_lockout.bin", "mpnav_lockout.bin" },
-    { { "cyclotron", "IVORY TOWER", 3, 0, 1, { "cyclotron" } }, "hangemhigh", "mpgame_cyclotron.bin", "mpnav_cyclotron.bin" },
+    { { "beavercreek", "BATTLE CREEK", 3, 0, 1, { "beavercreek" } }, "beavercreek", "mpgame.bin", "mpnav.bin", NULL },
+    { { "sidewinder", "SIDEWINDER", 3, 0, 1, { "sidewinder" } }, "sidewinder", "mpgame.bin", "mpnav.bin", NULL },
+    { { "damnation", "DAMNATION", 3, 0, 1, { "damnation" } }, "damnation", "mpgame.bin", "mpnav.bin", NULL },
+    { { "ratrace", "RAT RACE", 3, 0, 1, { "ratrace" } }, "ratrace", "mpgame.bin", "mpnav.bin", NULL },
+    { { "prisoner", "PRISONER", 3, 0, 1, { "prisoner" } }, "prisoner", "mpgame.bin", "mpnav.bin", NULL },
+    { { "hangemhigh", "HANG 'EM HIGH", 3, 0, 1, { "hangemhigh" } }, "hangemhigh", "mpgame.bin", "mpnav.bin", NULL },
+    { { "chillout", "CHILL OUT", 3, 0, 1, { "chillout" } }, "chillout", "mpgame.bin", "mpnav.bin", NULL },
+    { { "carousel", "DERELICT", 3, 0, 1, { "carousel" } }, "carousel", "mpgame.bin", "mpnav.bin", NULL },
+    { { "boardingaction", "BOARDING ACTION", 3, 0, 1, { "boardingaction" } }, "boardingaction", "mpgame.bin", "mpnav.bin", NULL },
+    { { "bloodgulch", "BLOOD GULCH", 3, 0, 1, { "bloodgulch" } }, "bloodgulch", "mpgame.bin", "mpnav.bin", NULL },
+    { { "wizard", "WIZARD", 3, 0, 1, { "wizard" } }, "wizard", "mpgame.bin", "mpnav.bin", NULL },
+    { { "putput", "CHIRON TL34", 3, 0, 1, { "putput" } }, "putput", "mpgame.bin", "mpnav.bin", NULL },
+    { { "longest", "LONGEST", 3, 0, 1, { "longest" } }, "longest", "mpgame.bin", "mpnav.bin", NULL },
+    { { "midship", "MIDSHIP", 3, 0, 1, { "midship" } }, "hangemhigh", "mpgame_midship.bin", "mpnav_midship.bin", NULL },   /* Halo 2 arena in the host's bsp/ (stage_h2_arena.py) */
+    { { "lockout", "LOCKOUT", 3, 0, 1, { "lockout" } }, "hangemhigh", "mpgame_lockout.bin", "mpnav_lockout.bin", NULL },
+    { { "cyclotron", "IVORY TOWER", 3, 0, 1, { "cyclotron" } }, "hangemhigh", "mpgame_cyclotron.bin", "mpnav_cyclotron.bin", NULL },
+    { { "zanzibar", "ZANZIBAR", 3, 0, 1, { "zanzibar" } }, "bloodgulch", "mpgame_zanzibar.bin", "mpnav_zanzibar.bin", "vehicles_zanzibar.bin" },   /* Halo 2 arena hosted in bloodgulch (vehicles.bin, vehicle audio) */
 };
 #define MAP_ROOT_BYTES 24   /* "/cd/boardingaction" + NUL = 19 (the campaign ELF: 16, unchanged) */
 _Static_assert(sizeof("/cd/boardingaction") <= MAP_ROOT_BYTES, "map.c root holds every MP folder");
