@@ -67,6 +67,11 @@ class AllocOwner(unittest.TestCase):
         self.assertIn("build/mp/mp_data_kos.o build/mp/alloc_tag.o: $(MP_SERIAL_STAMP)", mp)
         self.assertRegex(mp, r"\$\(if \$\(filter 1,\$\(SHADERS_TEST\) \$\(MP_SERIAL_VERBOSE\)\),-Wl\$\(comma\)--wrap=malloc.*--wrap=free\)")
         self.assertIn("build/devices.o build/alloc_tag.o: $(SERIAL_STAMP)", mk)
+        # b12 again: an empty alloc_tag.o newer than an unchanged serial stamp was linked with the wraps; its own stamp holds the link's wrap condition
+        self.assertIn('@echo "$(SHADERS_TEST) $(SERIAL_VERBOSE)" > $@.tmp', mk)
+        self.assertIn("build/alloc_tag.o: $(ALLOC_WRAP_STAMP)", mk)
+        self.assertIn('@echo "$(SHADERS_TEST) $(MP_SERIAL_VERBOSE)" > $@.tmp', mp)
+        self.assertIn("build/mp/alloc_tag.o: $(MP_ALLOC_WRAP_STAMP)", mp)
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("#if SERIAL_VERBOSE\n    alloc_owner_stage(stage,asset);\n#endif", level)
         self.assertIn('#if SERIAL_VERBOSE\n        alloc_owner_rows("after load");', level)
