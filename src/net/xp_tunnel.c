@@ -536,7 +536,7 @@ static void signal_update(xp_tunnel_t *t) {
     } else if (over(t, t->offered, PUNCH_LIMIT_MS)) { fail(t, XP_FAIL_NAT); return; }
     stun_update(t);
     if (!stun_settled(s)) return;
-    for (i = 0; i < BROKERS && t->state == XP_REACHING; i++) {
+    for (i = 0; i < BROKERS && i < s->servers.broker_count && t->state == XP_REACHING; i++) { /* same client id: one link per listed broker */
         broker_update(t, &s->brokers[i]);
         ready |= s->brokers[i].state == B_READY;
     }
