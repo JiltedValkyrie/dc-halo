@@ -88,7 +88,8 @@ static void test_frames(void)
     memcpy(p, copy, n); p[3] = 2;
     CHECK(opence_dist_init(&it, p, n, OPENCE_DIST_UDP, OPENCE_DIST_FROM_CLIENT) < 0);
     header(p, 8, 18, 0, 1);
-    CHECK(opence_dist_init(&it, p, 8, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) == OPENCE_DIST_UNSUPPORTED);
+    CHECK(opence_dist_init(&it, p, 8, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) == OPENCE_DIST_OK);   /* PR55 S3-17 */
+    CHECK(opence_dist_init(&it, p, 8, OPENCE_DIST_UDP, OPENCE_DIST_FROM_CLIENT) == OPENCE_DIST_UNSUPPORTED);
     header(p, 8, 9, 1, -1);
     CHECK(opence_dist_init(&it, p, 8, OPENCE_DIST_TCP, OPENCE_DIST_FROM_CLIENT) == 1);
     CHECK(opence_dist_init(&it, p, 8, OPENCE_DIST_UDP, OPENCE_DIST_FROM_CLIENT) == OPENCE_DIST_ROUTE);
