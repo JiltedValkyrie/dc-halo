@@ -2326,7 +2326,11 @@ static gpu_texture *cc_copy_texture(int base, unsigned row, int scope) {
     const int e = find_entry(entries[base].tag, (int)(CC_COPY_DATA_INDEX + row));
     if (e < 0) return NULL;
     if (!textures[e].mem) {   /* a lazy upload: never into the weapons' slack */
+#if DCE_MULTIPLAYER
+        if (textures[e].tried && !textures[e].mem && !textures[e].read_fails && vram_free_now() <= textures[e].fail_free) return NULL;   /* while read_fails is set fail_free is a time */
+#else
         if (textures[e].tried && !textures[e].mem && vram_free_now() <= textures[e].fail_free) return NULL;
+#endif
         if (vram_free_now() < ((entries[e].size + 31u) & ~31u) + CC_COPY_MARGIN) { cc_copies.denied++; return NULL; }
     }
     return texture_for_scope(e, scope);
