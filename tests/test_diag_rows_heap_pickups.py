@@ -40,6 +40,8 @@ class DiagRowTests(unittest.TestCase):
         near = span("static void control_near_rows(const float body[3]) {", "static void fall_watch")
         self.assertIn("near_rows >= 48u", near)   # capped a level
         self.assertIn("front test %s", near)
+        self.assertIn("aim_rows < CONTROL_AIM_ROWS && now - aim_row_ms >= CONTROL_AIM_MS", near)   # #54 CONTROL AIM: one per 0.5 s while near, capped a level
+        self.assertIn("#define CONTROL_AIM_MS 500u", LEVEL)
         self.assertIn('front_ok ? "PASS" : "BLOCKED"', near)
         fall = span("#define FALL_WATCH_DROP 30.0f", "static void control_offer_update(void) {")
         self.assertIn("armed = 0;", fall)   # once per fall

@@ -9417,11 +9417,13 @@ static uint32_t offered_bits;
 static unsigned offered_rows;
 static uint32_t near_bits[2];   /* control_near_rows: bit i of [0] = a row with the front test passed, [1] = failed, printed for control i */
 static unsigned near_rows;
+static uint32_t aim_row_ms;   /* control_near_rows: CONTROL AIM rows, one per CONTROL_AIM_MS while the body is in a control's reach, capped a level */
+static unsigned aim_rows;
 #endif
 static void controls_load(const char *path) {
     memset(&device_controls, 0, sizeof(device_controls));
 #if SERIAL_VERBOSE
-    offered_bits = 0; offered_rows = 0; near_bits[0] = near_bits[1] = 0; near_rows = 0;
+    offered_bits = 0; offered_rows = 0; near_bits[0] = near_bits[1] = 0; near_rows = 0; aim_rows = 0;
 #endif
     control_offer = -1;
     control_latch = 0;
@@ -33163,8 +33165,14 @@ static void vehicle_offer_update(float dt, const float feet[3]) {
 #if SERIAL_VERBOSE
 /* CONTROL NEAR (c10 bridge controls, Junior's static report: 8 are FRONT-ONLY, front = the marker turned by p->r, which #16 changed; PARITYTEST only): one row per control per front-test result the first time the
  * player's body overlaps the control's sphere, whatever the aim does, so a boot names a control that is reached but never offered. front dot > 0 = the aim points along the front marker's forward and
- * the control is refused (device_frontfacing); miss = how far the aim line passes from the control's centre against its radius (the aim test); capped at 48 rows a level. */
+ * the control is refused (device_frontfacing); miss = how far the aim line passes from the control's centre against its radius (the aim test); capped at 48 rows a level.
+ * CONTROL AIM (#54, Parity's look keys are coarse): while the body is in reach, one row per CONTROL_AIM_MS with the aim z, the eye z over the centre and the miss, so a boot can land the pitch;
+ * CONTROL_AIM_ROWS a level (about 90 B a row, 2 a second while near). */
+#define CONTROL_AIM_MS 500u
+#define CONTROL_AIM_ROWS 240u
 static void control_near_rows(const float body[3]) {
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    const int aim_due = aim_rows < CONTROL_AIM_ROWS && now - aim_row_ms >= CONTROL_AIM_MS;
     for (unsigned i = 0; i < device_controls.count && i < 32; i++) {
         const device_control_t *c = &device_controls.c[i];
         if (!c->bound || c->id >= DEVICE_NAMES || !devices.dev[c->id].valid || !devices.dev[c->id].bound || devices.dev[c->id].absent) continue;
@@ -33173,11 +33181,18 @@ static void control_near_rows(const float body[3]) {
         const float bx = body[0] - dev->centre[0], by = body[1] - dev->centre[1], bz = body[2] - dev->centre[2];
         if (!(bx * bx + by * by + bz * bz < reach * reach)) continue;
         const int front_ok = device_control_frontfacing(c, aim_fwd);
-        if ((near_bits[front_ok ? 0 : 1] >> i & 1u) || near_rows >= 48u) continue;
-        near_bits[front_ok ? 0 : 1] |= 1u << i; near_rows++;
         const float ox = cam[0] - dev->centre[0], oy = cam[1] - dev->centre[1], oz = cam[2] - dev->centre[2];
         const float along = ox * aim_fwd[0] + oy * aim_fwd[1] + oz * aim_fwd[2];   /* the eye's offset along the aim */
         const float cx = ox - along * aim_fwd[0], cy = oy - along * aim_fwd[1], cz = oz - along * aim_fwd[2];
+        if (aim_due) {
+            aim_row_ms = now; aim_rows++;
+            const float flat = shz_sqrtf(ox * ox + oy * oy);
+            printf("CONTROL AIM %u: name %u aim z %.2f, eye %.2f over the centre %.2f out (aim z %.2f hits it), miss %.2f (radius %.2f), front test %s\n", i, (unsigned)c->id,
+                   (double)aim_fwd[2], (double)oz, (double)flat, (double)(-oz * shz_inv_sqrtf(oz * oz + flat * flat + 1e-6f)), (double)shz_sqrtf(cx * cx + cy * cy + cz * cz),
+                   (double)dev->bound_radius, front_ok ? "PASS" : "BLOCKED");
+        }
+        if ((near_bits[front_ok ? 0 : 1] >> i & 1u) || near_rows >= 48u) continue;
+        near_bits[front_ok ? 0 : 1] |= 1u << i; near_rows++;
         printf("CONTROL NEAR %u: name %u at (%.1f %.1f %.1f) front-only %d marker %d, front dot %.2f -> front test %s, aim line misses the centre by %.2f (radius %.2f), can change %d, aim (%.2f %.2f %.2f)\n", i,
                (unsigned)c->id, (double)dev->centre[0], (double)dev->centre[1], (double)dev->centre[2], !(c->flags & DEVICE_CONTROL_BOTH_SIDES), c->has_front,
                (double)(aim_fwd[0] * c->front[0] + aim_fwd[1] * c->front[1] + aim_fwd[2] * c->front[2]), front_ok ? "PASS" : "BLOCKED", (double)shz_sqrtf(cx * cx + cy * cy + cz * cz),

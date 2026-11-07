@@ -21,7 +21,7 @@ SHAKEN = {
 }
 # reader lines of aim_right / aim_up / aim_fwd (the unshaken camera) per function: aim, fire, walk, collision rays, the audio listener, occlusion rays, cut detection
 AIM = {
-    "ambient_frame": 1, "att_part": 1, "campaign_step": 1, "control_near_rows": 5, "control_offer_update": 1, "device_sound": 1, "drop_weapon": 2, "ff_tp_aim": 2, "firefight_player_body": 1,
+    "ambient_frame": 1, "att_part": 1, "campaign_step": 1, "control_near_rows": 6, "control_offer_update": 1, "device_sound": 1, "drop_weapon": 2, "ff_tp_aim": 2, "firefight_player_body": 1,
     "firefight_spawn_spot": 2, "flashlight_aim_update": 1, "level_view": 20, "mp_deathvox_play": 1, "mp_target_step": 1, "player_died": 1, "player_hand_muzzle": 1,
     "player_melee_blow": 1, "script_camera_set_dead": 1, "scripted_effect": 1, "skull_drop": 2, "sun_cam_cut": 2, "sun_ray_clear": 1, "vehicle_seated_input": 3, "vehicle_sound_frame": 1,
     "voice_frame": 1, "world_sound": 1,
