@@ -15,6 +15,7 @@ int gameplay_pickup_trace;   /* DEBUG INFO >= 2: the pickup contact / refusal li
 #include "scorch_probe.h"   /* scorch_dir_pack: the blast's probe direction in GP_EVENT_EXPLOSION */
 
 static float actor_speed_scale[GP_MAX_ACTORS];   /* per actor slot (gameplay_set_speed_scale); 0 reads as 1: a zeroed table is the old behaviour */
+static float actor_clip_speed[GP_MAX_ACTORS];    /* F-AI-SPEED step 2: the playing move clip's root motion, wu/s (gameplay_set_clip_speed); 0: the kind's speed */
 static float actor_aim_scale[GP_MAX_ACTORS][2];  /* per actor slot (gameplay_set_aim_scale): [0] on foot, [1] a vehicle gun; 0 reads as 1 */
 #include "collision.h"
 #include "perf_counters.h"
@@ -463,7 +464,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     bombard_miss[slot] = 0;   /* a reused slot: no stale 0x80 */
     memset(a, 0, sizeof(*a));
     perception_forget(slot);
-    actor_speed_scale[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
+    actor_speed_scale[slot] = actor_clip_speed[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
     memset(&g->gren[slot], 0, sizeof(g->gren[slot]));
     g->dive[slot].kind = g->dive[slot].age = 0;
     memset(g->knock_actor[slot], 0, sizeof(g->knock_actor[slot]));
@@ -901,6 +902,7 @@ void gameplay_set_perception(int on) { perception_on = on != 0; }
 void gameplay_set_perception_rows(const wpn_percep_t *rows, unsigned count) { perception_rows_override = rows; perception_rows_override_count = rows ? count : 0; }
 float gameplay_walk_speed(unsigned kind) { const kind_def_t *kd = kind_def(kind); return kd ? kd->speed : kind < GP_FLOODCOMBAT ? walk_speed[kind] : GP_WALK_MARINE; }
 void gameplay_set_speed_scale(int slot, float scale) { if (slot >= 0 && slot < GP_MAX_ACTORS) actor_speed_scale[slot] = scale > 0.05f && scale < 8.0f ? scale : 0.0f; }
+void gameplay_set_clip_speed(int slot, float wu_per_s) { if (slot >= 0 && slot < GP_MAX_ACTORS) actor_clip_speed[slot] = wu_per_s > 0.05f && wu_per_s < 10.0f ? wu_per_s : 0.0f; }
 void gameplay_set_aim_scale(int slot, float foot, float turret) {
     if (slot < 0 || slot >= GP_MAX_ACTORS) return;
     actor_aim_scale[slot][0] = foot > 0.05f && foot < 8.0f ? foot : 0.0f;
@@ -2085,6 +2087,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     float speed = gameplay_walk_speed(a->kind);
     const int own_slot = (int)(a - g->actors);
     if (own_slot >= 0 && own_slot < GP_MAX_ACTORS && actor_speed_scale[own_slot] > 0.0f) speed *= actor_speed_scale[own_slot];
+    else if (own_slot >= 0 && own_slot < GP_MAX_ACTORS && actor_clip_speed[own_slot] > 0.0f) speed = actor_clip_speed[own_slot];   /* F-AI-SPEED step 2: the clip it plays (a scale, FIREFIGHT's bots and giants, wins) */
     float step = speed * (GP_STEP * GP_MOVE_GROUPS);
     float inv = shz_inv_sqrtf(d2);
     if (step * step > d2) step = d2 * inv;

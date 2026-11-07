@@ -625,7 +625,7 @@ int anim_rider_weapon_ok(const anim_rider_t *r, const char *label, size_t label_
  * clips_off, variants_off, info_off u32.  table: s16 x table_count.  clips: 16 each {weight f32, next s16, main s16, info_type u8,
  * flags u8, info_frames u16, info_off u32}.  variants: 24 each {tag u32, soft f32, hard f32, death f32, soft_ticks u16,
  * hard_ticks u16, flags u32}.  info: float32 per frame (2, 3 or 4 floats for info_type 1, 2, 3). */
-enum { DAMAGE_HEADER = 32, DAMAGE_CLIP = 16, DAMAGE_VARIANT = 24, DAMAGE_MAX_CLIPS = 4096 };
+enum { DAMAGE_HEADER = 32, DAMAGE_CLIP = 16, DAMAGE_VARIANT = 24, DAMAGE_MAX_CLIPS = 4096, DAMAGE_MOVES_MAGIC = 0x564D };   /* 'MV': the moves trailer (F-AI-SPEED step 2) */
 
 /* [off, off + count * stride) lies inside size, without overflowing */
 static int span_ok(size_t size, uint32_t off, size_t count, size_t stride) {
@@ -658,6 +658,11 @@ int anim_damage_init(anim_damage_t *d, const void *blob, size_t size, int anim_c
         return -1;
     if (t.airborne_dead < -1 || t.airborne_dead >= (int)t.clip_count || t.landing_dead < -1 || t.landing_dead >= (int)t.clip_count)
         return -1;
+    if (t.flags & ANIM_DAMAGE_BLOB_MOVES) {   /* the moves trailer: rows, then count u16 and 'MV' as the last 4 bytes; a bad one is dropped, the rest of the blob stays */
+        uint16_t n = 0, magic = 0;
+        if (size >= (size_t)t.info_off + 4u) { memcpy(&n, b + size - 4, 2); memcpy(&magic, b + size - 2, 2); }
+        if (magic != DAMAGE_MOVES_MAGIC || (size_t)n * 4u > size - 4u - t.info_off) t.flags &= (uint16_t)~ANIM_DAMAGE_BLOB_MOVES;
+    }
     t.blob = b;
     t.size = size;
     *d = t;
@@ -776,6 +781,23 @@ int anim_damage_frame_info(const anim_damage_t *d, int clip, int frame, float ou
     if (kind == ANIM_INFO_DX_DY_DYAW) out[3] = v[2];
     if (kind == ANIM_INFO_DX_DY_DZ_DYAW) { out[2] = v[2]; out[3] = v[3]; }
     return kind;
+}
+
+float anim_damage_move_speed(const anim_damage_t *d, int clip) {
+    if (!d || !d->blob || !(d->flags & ANIM_DAMAGE_BLOB_MOVES) || clip < 0) return 0.0f;   /* init checked the trailer */
+    uint16_t n;
+    memcpy(&n, d->blob + d->size - 4, 2);
+    const uint8_t *rows = d->blob + d->size - 4 - (size_t)n * 4;
+    int lo = 0, hi = (int)n - 1;
+    while (lo <= hi) {   /* rows ascend by clip */
+        const int mid = (lo + hi) >> 1;
+        int16_t c;
+        uint16_t milli;
+        memcpy(&c, rows + (size_t)mid * 4, 2);
+        if (c == clip) { memcpy(&milli, rows + (size_t)mid * 4 + 2, 2); return (float)milli * 0.001f; }
+        if (c < clip) lo = mid + 1; else hi = mid - 1;
+    }
+    return 0.0f;
 }
 
 /* UNIT_DAMAGE_REAR_CONE_ANGLE 0.7853981852531433 and UNIT_DAMAGE_FRONT_CONE_ANGLE 2.159845009446144 (units.c:760), as cosines */

@@ -178,6 +178,11 @@ int anim_damage_thresholds_shared(const anim_damage_t *d);
  * its forward about up (bipeds.c:3714).  A player-physics biped (the cyborg, biped flag `uses player physics`) overwrites dx / dy with
  * its throttle (bipeds.c:3762-3834): its death clip does not slide. */
 int anim_damage_frame_info(const anim_damage_t *d, int clip, int frame, float out[4]);
+/* F-AI-SPEED step 2: the root motion speed of an AI graph's move-front / back / left / right clip, wu a second (the DCDA moves trailer, header flag
+ * ANIM_DAMAGE_BLOB_MOVES: the clip's frame info |dx, dy| summed, x 30 / frames; bipeds.c:3643-3712 makes the playing clip's dx / dy the unit's velocity).
+ * 0 when the blob has no trailer or no row for the clip (the caller keeps its kind's speed). */
+#define ANIM_DAMAGE_BLOB_MOVES 2u   /* anim_damage_t.flags (the header's), not anim_damage_thresholds_t.flags */
+float anim_damage_move_speed(const anim_damage_t *d, int clip);
 
 /* OpenCE units.c UNIT_DAMAGE_REAR_CONE_ANGLE / FRONT_CONE_ANGLE and unit_damage_aftermath (7100-7155): the 2D direction the damage
  * travels (damage_data->direction) against the unit's forward.  angle = signed_angle_between_vectors2d(damage, forward) (acos of the dot,
