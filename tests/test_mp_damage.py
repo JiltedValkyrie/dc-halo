@@ -33,7 +33,7 @@ class HumanDamage(unittest.TestCase):
                     run = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)
                     self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                     self.assertIn("PASS damage campaign", run.stdout)
-                    self.assertIn(f"gameplay state {45048 + 144 * mp} B", run.stdout)  # existing MP camouflage fields
+                    self.assertIn(f"gameplay state {45048 + 176 * mp} B", run.stdout)  # existing MP camouflage fields
                     outputs.append(run.stdout.split(";")[0])
                     print(f"fast={int(fast)}, mp={mp}: {run.stdout.strip()}")
                 self.assertEqual(outputs[0], outputs[1], "campaign impulse/update trace differs across MP builds")

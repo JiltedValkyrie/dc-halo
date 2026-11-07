@@ -222,7 +222,7 @@ class MpCamo(MpEngineHost):
         tick = mp[mp.index("static void mp_bots_camo_tick(mp_run_t *r) {"):]
         tick = tick[:tick.index("\n}\n")]
         self.assertIn("if (s < 0) { r->bot_camo[b] = 0.0f; r->bot_camo_ticks[b] = 0; r->bot_camo_cause[b] = 0; continue; }", tick)   # a dead body: none
-        self.assertIn("if (!r->bot_camo_ticks[b] && r->items_bound)", tick)   # players.c:3830: a camouflaged unit takes no second
+        self.assertIn("(int)mp_level_humans(r) && !r->bot_camo_ticks[b] && r->items_bound)", tick)   # players.c:3830: a camouflaged unit takes no second
         self.assertIn("mp_bot_item_is_camo(weapon_item(models[pl->model].tag))", tick)
         self.assertIn("mp_bot_item_reach(gameplay.actors[s].pos, r->ng.item[sp->item].pos)", tick)
         self.assertIn("r->bot_camo_ticks[b] = GP_CAMO_TICKS;", tick)   # the human's 45 s
@@ -265,7 +265,7 @@ class MpCamo(MpEngineHost):
         self.assertIn("#if DCE_MULTIPLAYER", gc[gc.rindex("\n#", 0, at):at])
         self.assertIn("def->camo_damage > 0.0f && body >= 0 && body < GP_MAX_ACTORS", gc[at - 120:at])
         gh = (ROOT / "src/gameplay.h").read_text(encoding="utf-8")
-        self.assertIn("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n    float actor_camo_damage[GP_MAX_ACTORS];", gh)
+        self.assertIn("    float actor_camo_damage[GP_MAX_ACTORS];", gh)
         ch = (ROOT / "src/mp_camo.h").read_text(encoding="utf-8")
         self.assertEqual(ch.count("CLOAK_MIN_ALPHA 0.20f"), 1)     # ONE constant (Cortana 11-05), no player setting
         self.assertNotIn("CLOAK_MIN_ALPHA", lv.replace("mp_camo.h CLOAK_MIN_ALPHA", ""))   # level.c only names it in a comment

@@ -68,11 +68,11 @@ class NativeHitAdapter(unittest.TestCase):
         keep=os.environ.get('OPENCE_HIT_TEST_OUTPUT')
         with tempfile.TemporaryDirectory(prefix='opence-hit-',dir=keep) as tmp:
             exe=Path(tmp)/'hit.exe'
-            cmd=[cc,'-std=c11','-O2','-Wall','-Wextra','-Werror',*flags,'-DDCE_MULTIPLAYER=1',
-                 '-I',str(ROOT/'src'),*(str(ROOT/p) for p in (
+            cmd=[cc,'-std=gnu11','-O2','-Wall','-Wextra','-Werror',*flags,'-DDCE_MULTIPLAYER=1',
+                 '-isystem',str(ROOT/'third_party/sh4zam/include'),'-I',str(ROOT/'src'),*(str(ROOT/p) for p in (
                     'src/net/opence_hit.c','src/net/opence_content.c','src/net/opence_session.c',
                     'src/net/opence_distributed.c','tests/opence_hit_test.c')),
-                 '-o',str(exe)]
+                 '-lm','-o',str(exe)]
             build=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True,timeout=90)
             if keep: (Path(keep)/(mode+'-build.log')).write_text(build.stdout+build.stderr)
             self.assertEqual(build.returncode,0,build.stdout+build.stderr)
@@ -94,11 +94,11 @@ class NativeHitAdapter(unittest.TestCase):
             tmp=Path(tmp); native=tmp/'native.c'; native.write_text(native_oracle(source))
             if keep: (Path(keep)/'native-source-oracle.c').write_text(native.read_text())
             oracle=tmp/'native.exe'
-            subprocess.run([cc,'-std=c11','-O2','-Wall','-Wextra','-Werror',str(native),'-o',str(oracle)],check=True,timeout=60)
+            subprocess.run([cc,'-std=gnu11','-O2','-Wall','-Wextra','-Werror',str(native),'-o',str(oracle)],check=True,timeout=60)
             adapter=tmp/'adapter.exe'
-            subprocess.run([cc,'-std=c11','-O2','-Wall','-Wextra','-Werror','-DDCE_MULTIPLAYER=1','-I',str(ROOT/'src'),
+            subprocess.run([cc,'-std=gnu11','-O2','-Wall','-Wextra','-Werror','-DDCE_MULTIPLAYER=1','-isystem',str(ROOT/'third_party/sh4zam/include'),'-I',str(ROOT/'src'),
                 *(str(ROOT/p) for p in ('src/net/opence_hit.c','src/net/opence_content.c','src/net/opence_session.c',
-                   'src/net/opence_distributed.c','tests/opence_hit_test.c')),'-o',str(adapter)],check=True,timeout=60)
+                   'src/net/opence_distributed.c','tests/opence_hit_test.c')),'-lm','-o',str(adapter)],check=True,timeout=60)
             actual=subprocess.check_output([str(adapter),'--wire'],timeout=30)
             expected=subprocess.check_output([str(oracle)],timeout=30)
             self.assertEqual(len(actual),108); self.assertEqual(actual,expected)

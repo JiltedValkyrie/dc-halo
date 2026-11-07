@@ -16,11 +16,11 @@ class NativePlayerState(unittest.TestCase):
             self.skipTest("needs a host C compiler")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "opence_player_state.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                            "-I", str(ROOT / "src"),
+            subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                            "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                             str(ROOT / "src/net/opence_distributed.c"),
                             str(ROOT / "src/net/opence_player_state.c"),
-                            str(ROOT / "tests/opence_player_state_test.c"), "-o", str(exe)],
+                            str(ROOT / "tests/opence_player_state_test.c"), "-lm", "-o", str(exe)],
                            check=True, timeout=60)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

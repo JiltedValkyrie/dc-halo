@@ -14,9 +14,9 @@ class NativeWorld(unittest.TestCase):
         if not CC:self.skipTest('needs host C compiler')
         with tempfile.TemporaryDirectory() as tmp:
             exe=Path(tmp)/'world.exe'
-            subprocess.run([CC,'-std=c11','-O2','-Wall','-Wextra','-Werror',*flags,'-I',str(ROOT/'src'),
+            subprocess.run([CC,'-std=gnu11','-O2','-Wall','-Wextra','-Werror',*flags,'-isystem',str(ROOT/'third_party/sh4zam/include'),'-I',str(ROOT/'src'),
                 *(str(ROOT/p) for p in ('src/net/opence_world.c','src/net/opence_player_state.c','src/net/opence_distributed.c','tests/opence_world_test.c')),
-                '-o',str(exe)],check=True,timeout=60)
+                '-lm','-o',str(exe)],check=True,timeout=60)
             run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=30)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
             self.assertIn('opence_world: 0 failures',run.stdout)

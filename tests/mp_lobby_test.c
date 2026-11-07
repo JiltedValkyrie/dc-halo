@@ -104,6 +104,7 @@ int main(void) {
     send_game(0); send_game(1); frames(10);
     CHECK(game_rx[0]==1 && game_rx[1]==1); /* same session delivers gameplay after RUN */
     /* A guest back with a new nonce in a running match: its old session is dropped and it returns to its held slot by name and colour (F-NET-REJOIN). */
+    lobbies[0].play.late=1;   /* PR55 S3-15: name and colour claim a held seat only with late join on */
     lobbies[1].play.opened=lobbies[1].play.started=0; CHECK(open_peer(1)==0); frames(60);
     CHECK(lobbies[1].play.s.state==NET_S_JOINED);
     CHECK(lobbies[0].play.peer[0].state==NET_S_JOINED);
