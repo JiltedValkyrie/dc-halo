@@ -51,13 +51,13 @@ class BlueDeckTests(unittest.TestCase):
 
     def test_the_blue_tint_replaces_the_unlit_level_for_the_bridge_alone(self):
         self.assertIn("static const float bridge_blue_tint[3] = { 0.30f, 0.75f, 1.00f };", LEVEL)
-        self.assertIn("draw_tint = kind == 2 ? (m->bridge_always ? bridge_blue_tint : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;", LEVEL)
+        self.assertIn("draw_tint = kind == 2 ? (m->energy_deck ? bridge_blue_tint : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;", LEVEL)
         # draw_part reads draw_tint before the unlit screen level, so the deck never takes SCREEN_GLOW
         self.assertLess(LEVEL.index("else if (draw_tint) {"), LEVEL.index("else if (draw_unlit) fr = fg = fb = brightness * (draw_holo_screen"))
 
     def test_no_facing_fade_and_no_hue_tint_on_the_deck(self):
-        self.assertIn("draw_kind == 2 && !m->bridge_always && !(cinema_mode && map_current() == MAP_A10)) facing_fade_vertices(", LEVEL)
-        self.assertIn("if (h[GH_B_TINT] > 0.0f && !m->bridge_always) {", LEVEL)
+        self.assertIn("draw_kind == 2 && !m->energy_deck && !(cinema_mode && map_current() == MAP_A10)) facing_fade_vertices(", LEVEL)
+        self.assertIn("if (h[GH_B_TINT] > 0.0f && !m->energy_deck) {", LEVEL)
         # the fade by position (0 until the span is half out) is still the deck's gain: the energy appears as the bridge extends
         self.assertIn("t->gain *= 1.0f - h[GH_B_AMOUNT] * 0.5f * (1.0f - shz_cosf(6.2831853f * (turns + h[GH_B_PHASE])));", LEVEL)
 

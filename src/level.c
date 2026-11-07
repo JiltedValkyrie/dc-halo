@@ -5945,6 +5945,7 @@ typedef struct {
     uint8_t xfar_self;   /* XFAR: a light prop whose own mesh reaches XFAR_WU (a size 0 row of models_x.pak) */
     uint8_t low_pinned;  /* drawn at its far (low) mesh at every distance in gameplay (load_slot: the a30 crashed lifepod at OBJECT DETAIL Balanced) */
     uint8_t bridge_always;    /* a30 torpedo bridge machine: drawn out to the far clip, in a baked scene too (her ruling 2026-10-30; no reach rule, no MODEL_FAR cull) */
+    uint8_t energy_deck;      /* F122 / #59: a machine whose deck is the a30 `torpedo bridge` shader (a30 torpedo_bridge, c10 bridge): no facing fade, no hue tint, bridge_blue_tint */
     uint8_t door_named;       /* its tag's last path part contains "door" (load_models, a machine row): door_open_hidden may hide it fully open */
     uint8_t door_airlock;     /* its tag's last path part is "door airlock" (load_models, a machine row): door_airlock_hidden */
     uint8_t blast_gate;       /* its tag's last path part starts "door blast": a shut one gates its portal despite the window (portal_doors_build) */
@@ -10253,6 +10254,7 @@ static int load_models(const char *name) {
         if (p->kind == 5) {   /* door_open_hidden: names are read here, while the tag index still has them */
             const char *dn = asset_tag_name(models[p->model].tag), *slash = dn ? strrchr(dn, '\\') : NULL;
             models[p->model].bridge_always = dn && strstr(dn, "torpedo_bridge\\torpedo_bridge") != NULL;
+            models[p->model].energy_deck = models[p->model].bridge_always || (dn && !strcmp(dn, "levels\\c10\\devices\\bridge\\bridge"));   /* #59: c10's bridges draw the a30 deck shader */
             models[p->model].door_named = slash && strstr(slash + 1, "door") != NULL;
             models[p->model].blast_gate = slash && !strncmp(slash + 1, "door blast", 10);
             models[p->model].door_airlock = slash && !strcmp(slash + 1, "door airlock");
@@ -10780,7 +10782,7 @@ static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, 
             t->u[2] += gallery_on ? gallery_flow_u : u - shz_floorf(u);
             ta_force_uv = 1;
         }
-        if (h[GH_B_TINT] > 0.0f && !m->bridge_always) {   /* the a30 deck keeps bridge_blue_tint, not the viewer's hue */
+        if (h[GH_B_TINT] > 0.0f && !m->energy_deck) {   /* the a30 / c10 deck keeps bridge_blue_tint, not the viewer's hue */
             gallery_hue_rgb(h[GH_B_HUE], rgb);
             for (int a = 0; a < 3; a++) rgb[a] = 1.0f + h[GH_B_TINT] * (rgb[a] - 1.0f);
             ta_rgb = rgb;
@@ -12406,7 +12408,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         if (CORTANA2 && m->cortana && draw_kind == 1) cortana2_part_vertices(src, vertex_count);   /* CORTANA2: her chest light and breath */
         texanim_xf_t ta_xf;
         const texanim_rec_t *ta_rec = m->ta ? texanim_part(m, part, &ta_xf) : NULL;
-        if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && jet_knob(GH_PJ_VOL) > 0.5f)) && draw_kind == 2 && !m->bridge_always && !(cinema_mode && map_current() == MAP_A10)) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);   /* FADE MODE: the data-bit volumes only with VOLUMES on */   /* FADE WHEN PARALLEL (F57): the jets' soft edge */
+        if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && jet_knob(GH_PJ_VOL) > 0.5f)) && draw_kind == 2 && !m->energy_deck && !(cinema_mode && map_current() == MAP_A10)) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);   /* FADE MODE: the data-bit volumes only with VOLUMES on */   /* FADE WHEN PARALLEL (F57): the jets' soft edge */
         if (holo_flip_active && holo_flip_part == part && !ta_layer_rec) {   /* HOLO FLIPBOOKS: the atlas area into the frame */
             if (!ta_rec) { const texanim_xf_t id = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, 1.0f }; ta_xf = id; }
             holo_flip_uv(&ta_xf, holo_flip_active - 1u);
@@ -14132,7 +14134,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_sd_screen = kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_is_sd(m, shader);   /* d40's countdown panel: the texture's own level, lit or not */
             draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo(m, shader)) || viewer_holo;
             if (draw_holo_screen) chk_holo++;   /* gameplay only: a baked scene keeps b10's screen look (x10 unchanged) */
-            draw_tint = kind == 2 ? (m->bridge_always ? bridge_blue_tint : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
+            draw_tint = kind == 2 ? (m->energy_deck ? bridge_blue_tint : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && !(m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m ? cc_colour.rgb[(m->cc[shader] & 15u) - 1] : NULL;   /* step 1 */
             if (sh4) {   /* this instance's tubes, blocker and pulse (a few FSCA), its phase from draw_weapon_mesh */
                 sh4der_blade_prepare(&sh4der_fr, sh4der_blade_params_now(), sh4der_tick() + sh4der_phase, 1.0f);   /* fade 1: the port has no active camouflage */

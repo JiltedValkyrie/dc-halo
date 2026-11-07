@@ -46,7 +46,14 @@ class SharedPathSource(unittest.TestCase):
         self.assertEqual(len(assigns), 1, assigns)
         self.assertIn('strstr(dn, "torpedo_bridge\\\\torpedo_bridge")', assigns[0])
         uses = [l.strip() for l in LEVEL.splitlines() if "bridge_always" in l and "uint8_t bridge_always" not in l and "bridge_always =" not in l]
-        self.assertEqual(len(uses), 8, uses)   # bind block, device pose, reach (13686), the F122 row print, the scene bind test, and (F122 blue deck) the draw_tint pick, the hue tint skip, the facing fade skip
+        self.assertEqual(len(uses), 6, uses)   # bind block, device pose, reach (13686), the F122 row print, the scene bind test, energy_deck's own assignment (the blue deck's three sites read energy_deck)
+
+    def test_energy_deck_is_the_two_bridge_machines_alone(self):
+        """#59: the blue deck (no facing fade, no hue tint, bridge_blue_tint) is the a30 torpedo bridge and the c10 bridge machine, by tag name; the display (tag 1704) takes neither."""
+        assigns = re.findall(r"[\w\[\]\->.]*energy_deck\s*=[^=][^;]*;", LEVEL)
+        self.assertEqual(assigns, [r'models[p->model].energy_deck = models[p->model].bridge_always || (dn && !strcmp(dn, "levels\\c10\\devices\\bridge\\bridge"));'])
+        uses = [l.strip() for l in LEVEL.splitlines() if "energy_deck" in l and "uint8_t energy_deck" not in l and "energy_deck =" not in l]
+        self.assertEqual(len(uses), 3, uses)   # the draw_tint pick, the hue tint skip, the facing fade skip
 
     def test_f122_scene_bind_is_a10_excluded_and_bridge_only(self):
         at = LEVEL.index("if(campaign_mode && cinema_mode && map_current()!=MAP_A10)")
