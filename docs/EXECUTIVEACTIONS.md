@@ -460,3 +460,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Junior (report, diagnosis); F78/F82 rule (displays frozen, lock test replaces the whole-a10 byte compare, 2026-11-04).
 - Call: keep the rebake (the diffs fit the skull-model step); safety copies stay until her boot; Junior diffs only the display data against them; the tooling one-liner is fixed with a pin test (an empty step list builds nothing); the a10 audio chain is rebaked correctly after it.
 - Why: the display lock is the contract, a restore would cost another full a10 bake, and the cause is a tooling bug now pinned.
+
+## 2026-11-07 b2 image tip: suite on db2a07af, delta 8ac6990f covered by its own tests
+- Question: the full 10-shard suite runs at db2a07af; Parity PASSed #43 (female shell) and the decal follow-ups while it ran and they were committed as 8ac6990f. Rerun the whole suite (about 25 min) or build from 8ac6990f?
+- Sides: rule "full suite before an image build" vs one image instead of two for the playtest night.
+- Call: build b2 from the docs commit on top of 8ac6990f; the suite result at db2a07af plus the delta's own tests (test_scorch_structure, test_impact_fx, test_mp_engine, test_no_local_paths: 255 OK) stand in; the delta touches level.c MP draw paths (campaign object code identical to HEAD by objdump), scorch_probe.h and their tests only. WAIVER for this image only; the next image reruns the whole suite.
+- Why: Parity plays until 9am; a second image would cost the same suite again and cut the playtest window.
