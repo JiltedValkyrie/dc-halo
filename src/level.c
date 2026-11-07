@@ -46855,7 +46855,18 @@ static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facin
         while (s<GP_MAX_ACTORS && !(gameplay.actors[s].occupied && gameplay.actors[s].id==row)) s++;
         if (s==GP_MAX_ACTORS) break;
     }
-    if (row==campaign.spawn_count) return 0;
+    /* Every row holds a body: a respawn takes the oldest corpse's row. Its object stays known
+     * to the world, dropped, so the host's later delete cannot remove the new owner of the row. */
+    if (row==campaign.spawn_count) {
+        unsigned s=0;
+        while (s<GP_MAX_ACTORS && !(gameplay.actors[s].occupied && gameplay.actors[s].state==GP_DEAD)) s++;
+        if (s==GP_MAX_ACTORS) return 0;
+        opence_world_t *w=&r->native->world;
+        for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++)
+            if (w->object[i].active && !w->object[i].dropped && w->object[i].kind==OPENCE_WORLD_BIPED &&
+                w->object[i].local_unit==s) w->object[i].dropped=1;
+        row=gameplay.actors[s].id; gameplay.actors[s].occupied=0; campaign_set_dead(&campaign,row);
+    }
     int slot=mp_native_slot(r,player);
     if (slot<0) return 0;
     campaign_synth_unit(&campaign,row,r->model_tag,MP_BOT_VARIANT_TAG,GP_MARINE,
