@@ -1,7 +1,10 @@
 """DEBUG TELEPORT to a control (Lead 11-07, b5: Parity's keyboard driver cannot steer 70+ wu): TELEPORT TO CLUSTER's picks past the rooms are this BSP's bound device controls;
 src/level.c debug_control_pick / debug_teleport_control, sliced and compiled on the host over stub devices and a stub floor.
-The c10 lift_b control (-16.4 20.6 2.6), front marker toward -x: the player stands 1.2 wu in front, on the floor under that spot (1.9), facing it (yaw 0), pitch level.
-The a30_a control (-178 20.1 35), no front marker, the machine faces +y, no floor in reach: the stand keeps the control's own height. An unbound control (another BSP) is no pick.
+The c10 lift_b control (-16.4 20.6 2.6), front marker toward -x, into the open lift shaft (b5 boot: "no floor", the player in the air); the floor (1.9) is on its +y side only
+(c10_interiorc.dcc probe, Senior 11-07): front, behind, then either side, the first with a floor: the player stands 1.2 wu off on +y, facing it (yaw -90), pitch level.
+The a30_a control (-178 20.1 35), no front marker, the machine faces +y over the open bridge gap (b5: stood in the air, fell 5.8 s, died): no column floor, so the
+nearest cluster floor within 6 wu. A control with floor only under itself stands there. A control with no floor within 6 wu: the row, the player not moved.
+Never in the air (Lead 11-07). An unbound control (another BSP) is no pick.
 Dev images only (START_POINT_TOOLS), so a release level.o is unchanged."""
 import os
 import re
@@ -36,33 +39,49 @@ PROGRAM = r"""
 typedef struct { float centre[3], forward[3]; } device_t;
 static struct { device_t dev[DEVICE_NAMES]; } devices;
 typedef struct { uint32_t id; uint8_t bound, has_front; float front[3]; } device_control_t;
-static struct { uint32_t count; device_control_t c[4]; } device_controls;
+static struct { uint32_t count; device_control_t c[6]; } device_controls;
 static float cam[3], yaw, pitch, player_fall, walk_vel[2], player_head = 1.0f;
 static int player_grounded, player_vehicle = -1, left_seat;
+static float cluster_lo[2][3], cluster_hi[2][3];
+static uint32_t counts[2] = { 0, 2 };
 static float coll_eye_offset(float head) { return 0.42f * head; }
 static int coll_loaded(void) { return 1; }
 static void vehicle_player_leave(void) { left_seat++; player_vehicle = -1; }
-static int start_floor_column(float x, float y, float top, float bottom, float *floor_z) {   /* one floor slab: the c10 shaft room at z 1.9 */
-    (void)y;
-    if (x > -30.0f && 1.9f <= top && 1.9f >= bottom) { *floor_z = 1.9f; return 1; }
+static int start_floor_column(float x, float y, float top, float bottom, float *floor_z) {
+    if (x > -30.0f && y > 21.0f && 1.9f <= top && 1.9f >= bottom) { *floor_z = 1.9f; return 1; }   /* c10 lift_b: floor north of the control, shaft south, wall east */
+    if (fabsf(x + 50.0f) < 0.01f && fabsf(y) < 0.01f) { *floor_z = 2.0f; return 1; }   /* a floor under the control only */
     return 0;
+}
+static int start_floor_pick(const float feet[3], const float (*lo)[3], const float (*hi)[3], int n, float out[3]) {   /* one cluster floor near a30_a, one far from the lone control */
+    (void)lo; (void)hi; (void)n;
+    if (feet[0] < -170.0f) { out[0] = -176.0f; out[1] = 24.0f; out[2] = 34.0f; return 0; }
+    out[0] = feet[0] + 10.0f; out[1] = feet[1]; out[2] = feet[2]; return 1;
 }
 @DEFINE@
 @BODY@
 int main(void) {
-    device_controls.count = 3;
+    device_controls.count = 5;
     device_controls.c[0].id = 9;   /* another BSP: not bound, no pick */
     device_controls.c[1].id = 5; device_controls.c[1].bound = 1; device_controls.c[1].has_front = 1;
-    device_controls.c[1].front[0] = -1.0f;   /* lift_b_cont_a, its front marker toward -x */
+    device_controls.c[1].front[0] = -1.0f;   /* lift_b_cont_a, its front marker toward -x: the shaft */
     devices.dev[5].centre[0] = -16.4f; devices.dev[5].centre[1] = 20.6f; devices.dev[5].centre[2] = 2.6f;
     device_controls.c[2].id = 7; device_controls.c[2].bound = 1;   /* a30_a bridge control: no front marker */
     devices.dev[7].centre[0] = -178.0f; devices.dev[7].centre[1] = 20.1f; devices.dev[7].centre[2] = 35.0f; devices.dev[7].forward[1] = 1.0f;
-    printf("picks %d %d %d\n", debug_control_pick(0), debug_control_pick(1), debug_control_pick(2));
+    device_controls.c[3].id = 8; device_controls.c[3].bound = 1;   /* floor under it only */
+    devices.dev[8].centre[0] = -50.0f; devices.dev[8].centre[2] = 2.6f; devices.dev[8].forward[0] = 1.0f;
+    device_controls.c[4].id = 11; device_controls.c[4].bound = 1;   /* no floor within 6 wu */
+    devices.dev[11].centre[0] = 100.0f; devices.dev[11].centre[2] = 5.0f; devices.dev[11].forward[0] = 1.0f;
+    printf("picks %d %d %d %d %d\n", debug_control_pick(0), debug_control_pick(1), debug_control_pick(2), debug_control_pick(3), debug_control_pick(4));
     player_vehicle = 2; yaw = 2.0f; pitch = 0.4f; walk_vel[0] = 3.0f; player_fall = 5.0f;
     debug_teleport_control(debug_control_pick(0));
     printf("%.2f %.2f %.2f %.2f %.2f %.2f %d %.1f %.1f\n", cam[0], cam[1], cam[2], yaw, pitch, walk_vel[0], left_seat, player_fall, (float)player_grounded);
     debug_teleport_control(debug_control_pick(1));
     printf("%.2f %.2f %.2f %.2f %.2f\n", cam[0], cam[1], cam[2], yaw * 57.29578f, pitch);
+    debug_teleport_control(debug_control_pick(2));
+    printf("%.2f %.2f %.2f\n", cam[0], cam[1], cam[2]);
+    player_vehicle = 3; yaw = 1.0f;
+    debug_teleport_control(debug_control_pick(3));
+    printf("%.2f %.2f %.2f %.2f %d\n", cam[0], cam[1], cam[2], yaw, player_vehicle);
     return 0;
 }
 """
@@ -86,20 +105,28 @@ class TeleportToControl(unittest.TestCase):
             lines = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.splitlines()
         rows = [l for l in lines if l.startswith("DEBUG TELEPORT:")]
         out = [l for l in lines if not l.startswith("DEBUG TELEPORT:")]
-        self.assertEqual(out[0], "picks 1 2 -1")   # the unbound control is skipped
+        self.assertEqual(out[0], "picks 1 2 3 4 -1")   # the unbound control is skipped
         x, y, z, yaw, pitch, vel, left, fall, grounded = map(float, out[1].split())
         eye = 0.1 + 0.2 + 0.42
-        self.assertAlmostEqual(x, -17.6, places=2)   # 1.2 wu along the front marker
-        self.assertAlmostEqual(y, 20.6, places=2)
+        self.assertAlmostEqual(x, -16.4, places=2)   # front (-x) and behind (+x) have no floor: the +y side
+        self.assertAlmostEqual(y, 21.8, places=2)
         self.assertAlmostEqual(z, 1.9 + eye, places=2)   # on the floor under the stand spot
-        self.assertAlmostEqual(yaw, 0.0, places=2)   # facing the control (+x)
+        self.assertAlmostEqual(yaw, -1.57, places=2)   # facing the control (-y)
         self.assertEqual((pitch, vel, left, fall, grounded), (0.0, 0.0, 1.0, 0.0, 0.0))   # level, still, out of the seat
         x, y, z, deg, pitch = map(float, out[2].split())
-        self.assertEqual((x, y), (-178.0, 21.3))   # no front marker: the machine's forward
-        self.assertAlmostEqual(z, 35.0 + eye, places=2)   # no floor in reach: the control's own height
-        self.assertAlmostEqual(deg, -90.0, places=1)
-        self.assertEqual(rows, ["DEBUG TELEPORT: control 1 (name 5) at -16.4 20.6 2.6, stand -17.6 20.6 1.9 (floor)",
-                                "DEBUG TELEPORT: control 2 (name 7) at -178.0 20.1 35.0, stand -178.0 21.3 35.0 (no floor: control height)"])
+        self.assertEqual((x, y), (-176.0, 24.0))   # no column floor round the a30_a control: the cluster floor 4.5 wu off
+        self.assertAlmostEqual(z, 34.0 + eye, places=2)
+        self.assertAlmostEqual(deg, -117.15, places=1)   # facing the control
+        x, y, z = map(float, out[3].split())
+        self.assertEqual((x, y), (-50.0, 0.0))   # the floor under the control
+        self.assertAlmostEqual(z, 2.0 + eye, places=2)
+        x, y, z, yaw, vehicle = out[4].split()
+        self.assertEqual((x, y, yaw, vehicle), ("-50.00", "0.00", "1.00", "3"))   # no floor within 6 wu: not moved, still in the seat, facing kept
+        self.assertEqual(rows, ["DEBUG TELEPORT: control 1 (name 5) at -16.4 20.6 2.6, stand -16.4 21.8 1.9 (floor, other side)",
+                                "DEBUG TELEPORT: control 2 (name 7) at -178.0 20.1 35.0, stand -176.0 24.0 34.0 (cluster floor)",
+                                "DEBUG TELEPORT: control 3 (name 8) at -50.0 0.0 2.6, stand -50.0 0.0 2.0 (floor under it)",
+                                "DEBUG TELEPORT: control 4 (name 11) at 100.0 0.0 5.0: no floor within 6 wu, not moved"])
+        self.assertNotIn("control height", tools_block())   # never the air
 
     def test_picks_follow_the_rooms_on_dev_images_only(self):
         frame = function(LEVEL, "static void debug_teleport_frame(void) {")
