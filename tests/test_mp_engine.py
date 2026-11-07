@@ -193,8 +193,7 @@ class MpGuestPowerupReset(unittest.TestCase):
     def test_respawn_clears_the_new_slot(self):
         src = (ROOT / "src/level.c").read_text(encoding="utf-8")
         bind = src.index("mp_match_bind(&r->match, p, slot);")
-        line = src[src.rindex("
-", 0, bind - 1):bind]
+        line = src[src.rindex(chr(10), 0, bind - 1):bind]
         self.assertIn("gameplay.over_charging[slot] = 0;", line)
         self.assertNotIn("mp_level_bot_slot", line)
 
