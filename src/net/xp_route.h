@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* The invite route's owner on the console (xp_route_kos.c). Only with MP_CHUPATHINGY=1. */
 #ifndef DCE_XP_ROUTE_H
 #define DCE_XP_ROUTE_H

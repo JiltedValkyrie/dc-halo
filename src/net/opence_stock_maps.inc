@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Stock Xbox match maps a native host may run, in tools/assets/mp_maps.py order (index = MAP_MP_FIRST offset).
  * Generated facts from tools/net/opence_map_audit.py over the user's own maps: tag path, SHA-256 of the original map file
  * (identity only, no map bytes), vehicles placed, a Slayer netgame row with no Dreamcast weapon record, a scenery or device

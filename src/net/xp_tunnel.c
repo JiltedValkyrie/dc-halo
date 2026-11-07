@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* See xp_tunnel.h. Wire format from ChupathingyCE a693af69 (GPL-3.0-or-later). */
 #include "xp_tunnel.h"
 #include "ikcp.h"

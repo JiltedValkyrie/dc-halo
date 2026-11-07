@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native content admission, pinned to OpenCE 899219cc; MP_OPENCE=1 only.
  * This validates settings and LOCAL provenance, never peer attestation or
  * actual precache/load completion. The caller retains ownership of the immutable

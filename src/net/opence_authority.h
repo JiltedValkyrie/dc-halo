@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native client authority, OpenCE899219cc network_objects.c:2880-3260,
  * network_distributed.c:2608-2650, network_damage.c:2678-2788.
  * Synchronous game-thread adapter. No allocation, sockets or borrowed frames. */

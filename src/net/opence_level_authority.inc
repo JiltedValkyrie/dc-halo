@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Included by level.c after native inventory callbacks. OpenCE899219cc:
  * network_damage.c2678-2791; network_objects.c3040-3260;
  * source/game/players.c1570; interface/hud.c743; objects/damage.c2733.

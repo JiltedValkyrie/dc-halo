@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Invite tunnel joiner, under opence_transport_io_t. Linked only with MP_CHUPATHINGY=1.
  * Written for this repo; interoperates with ChupathingyCE a693af69 port/linux/src/p2p.c,
  * p2p_signal.c, p2p_crypto.c (GPL-3.0-or-later), whose wire format and key derivation it

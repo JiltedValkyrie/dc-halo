@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Actual hitscan observations only, OpenCE899219cc. No game hook binding,
  * sockets, allocation, static storage or per-frame content reads. */
 #ifndef DCE_OPENCE_HIT_H

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Manual live probe: real sockets, public brokers and STUN, one invite you are allowed to join.
  * usage: xp_live INVITE [seconds]. Reaches the host, opens the stream, runs the native
  * discovery/join framing no further than the first bytes. Prints no keys or tokens. */

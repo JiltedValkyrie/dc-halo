@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native OpenCE 899219cc distributed wire subset; NOT linked into the game.
  * No sockets, allocation, object table, clocks, readiness or gameplay authority.
  * Header/entry layouts cite the pinned upstream source in the implementation.

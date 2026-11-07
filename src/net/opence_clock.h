@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* OpenCE 899219cc packet20 / distributed-client clock prerequisite, unlinked.
  * source/networking/network_messages.c:459-473 (codec),
  * network_server_manager.c:2739-2764 (zero actions),

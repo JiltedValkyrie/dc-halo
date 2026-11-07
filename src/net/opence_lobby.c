@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 /* See opence_lobby.h. Default admission cannot launch a map. The separately
  * gated private world probe grants no gameplay capability. Data verification,

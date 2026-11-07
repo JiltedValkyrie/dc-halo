@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* One actual distributed client tick. OpenCE899219cc game_time.c:393-524,
  * player_queues_new.c:709-715, units.c:11848-11916, weapons.c:3016.
  * The owner completes the clock ONLY after these real phases succeed. */

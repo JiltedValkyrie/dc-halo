@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native client simulation clock, independent of the current unit's life.
  * OpenCE899219cc source/game/game_time.c:176-185,393-524;
  * source/game/player_queues_new.c:709-715;

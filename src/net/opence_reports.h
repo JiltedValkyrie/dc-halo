@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native generic hit queue. OpenCE899219cc network_damage.c:748-805,2872-2901.
  * Owner PLAYER is session scoped, so a thrown grenade survives its old unit.
  * Target generation is revalidated before reliable submission. No allocation. */

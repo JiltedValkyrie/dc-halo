@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "chupathingy_flow.h"
 #include <string.h>
 

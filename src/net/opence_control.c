@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_control.h"
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>

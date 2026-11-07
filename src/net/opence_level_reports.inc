@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Included by level.c after the actual native object adapters.
  * OpenCE899219cc network_damage.c:748-805,2872-2901;
  * units.c:9232-9263. No network callback can grant trusted damage replay. */
