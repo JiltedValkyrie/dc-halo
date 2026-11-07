@@ -473,7 +473,7 @@ class FilesTests(unittest.TestCase):
     def test_the_steam_page_is_the_one_purchase_link(self):
         self.assertEqual(launcher.STEAM_MCC_URL, "https://store.steampowered.com/app/976730/Halo_The_Master_Chief_Collection/")
         text = (ROOT / "launcher/launcher.py").read_text(encoding="utf-8")
-        self.assertEqual(text.count("STEAM_MCC_URL)"), 1)   # one button, opened only on a click
+        self.assertEqual(text.count("STEAM_MCC_URL"), 1)   # the constant only: the window (Cortana's mocks) has no purchase button, the MCC row says "not supported yet", nothing opens the page on its own
 
     def test_unknown_command_prints_help_and_fails(self):
         with patch.object(launcher.sys, "argv", ["launcher.py", "nonsense"]):
@@ -488,12 +488,14 @@ class FilesTests(unittest.TestCase):
     def test_window_opens_without_writing_the_config(self):
         try:
             import tkinter
-            tkinter.Tk().destroy()
+            probe = tkinter.Tk()
+            probe.withdraw()   # never a visible window from a test
+            probe.destroy()
         except Exception:
             self.skipTest("no display or no tkinter")
         with tempfile.TemporaryDirectory(prefix="launcher window ") as directory:
             cfg = Path(directory) / "config.local"
-            with patch.object(launcher, "CFG", cfg), patch.object(tkinter.Tk, "mainloop", lambda self: self.destroy()):
+            with patch.object(launcher, "CFG", cfg), patch.object(launcher, "GUI_HIDDEN", True), patch.object(tkinter.Tk, "mainloop", lambda self: self.destroy()):
                 self.assertEqual(launcher.cmd_gui(None), 0)
             self.assertFalse(cfg.exists())
 

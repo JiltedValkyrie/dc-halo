@@ -22,7 +22,7 @@ ALL_MODES = ("map_mono",)
 GDROM_ONLY = ("music_rates", "voice_rates")
 KNOWN = ALL_MODES + GDROM_ONLY
 DEFAULT_ON = ("map_mono",)   # her 2026-11-01 ruling: map music is mono in every play mode (title / menu music, the Halo 2 theme and the root songs stay stereo: only convert_audio reads this cut)
-PLAY_MODES = ("emulator", "gdemu", "gdrom")
+PLAY_MODES = ("emulator", "gdemu", "gdrom", "build")   # "build" (launcher: Just build) makes the emulator's single full quality image: play_mode() returns "emulator" for it
 SONG_RATE_MAX = 22050     # musicstream.c RATES: 22050 / 32000 / 44100
 DIALOGUE_RATE = 16000
 CUTSCENE_RATE = 33000
@@ -45,7 +45,7 @@ def config_value(name, root=ROOT):
 def play_mode(root=ROOT):
     """PLAY_MODE; anything else (unset, a typo) is the emulator, as launcher.py reads it."""
     value = (config_value("PLAY_MODE", root) or "").strip().lower()
-    return value if value in PLAY_MODES else "emulator"
+    return value if value in PLAY_MODES and value != "build" else "emulator"   # build only = the emulator's image, same cuts, same bake record
 
 
 def cuts(root=ROOT):
