@@ -8,7 +8,7 @@ enum { INVENTORY_INTERVAL=3, INVENTORY_MARGIN=2, RETRY_TICKS=90,
        LATCHED_BUTTONS=0x84d0 };
 
 static int failure(opence_authority_t *s, int why) {
-    if (s) { s->failure=(int8_t)why; s->active=0; }
+    if (s) s->failure=(int8_t)why; /* this fact only: the match's weapons and scores keep running */
     return why;
 }
 static int slot_for(const opence_authority_t *s, unsigned player) {
