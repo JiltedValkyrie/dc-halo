@@ -31,8 +31,8 @@
  * about 67 KB. Plus the work thread's 16 KB while it runs (joined when its state is seen). All of it back at the close (the row says how much).
  * BBA registration audit 2026-11-04: old heap estimate above omitted the BBA RX worker's default 32 KB stack. Known bring-up buffers/stacks total
  * 167,040 B before allocator/thread/socket/DHCP metadata. Old resident estimate also omitted the unreferenced BBA driver. Pinned b8 relink with this
- * fix adds 8,012 B text, 4 B data, 236 B BSS; actual end-of-image growth 9,324 B including alignment. No offset or live fit established.
- * User authorized implementation with budget risk raised in final PR. Prove end-load >=2 MB free without reducing gameplay reserves. VRAM/AICA delta 0 B.
+ * fix adds 8,012 B text, 4 B data, 236 B BSS; actual end-of-image growth 9,324 B including alignment. VRAM/AICA delta 0 B.
+ * Measured end of load, Flycast, QA default image, host: Blood Gulch heap 7,091 KB, VRAM 701 KB; Cyclotron (the lowest) heap 6,217 KB, VRAM 1,101 KB; UPFAIL 0. Gate: heap >= 2 MB, VRAM >= 448 KB. Console owed.
  *
  * Threading: net_link_open(), net_link_state(), net_link_close() and every send / recv are game-thread calls. The work thread (bring-up, then close)
  * writes the link fields, then publishes net.state / work_done last (after a barrier); the game thread reads them first and joins it only once done.
