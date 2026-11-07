@@ -114,8 +114,8 @@ $(SERIAL_STAMP): FORCE
 	@mkdir -p build
 	@echo "$(SERIAL_VERBOSE)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
-build/level.o build/sfx.o build/menu_draw.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o: $(SERIAL_STAMP)
-build/level.o build/sfx.o build/menu_draw.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
+build/level.o build/sfx.o build/menu_draw.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o: $(SERIAL_STAMP)
+build/level.o build/sfx.o build/menu_draw.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
 # alloc_tag.o (HEAP GATE) also has its own stamp holding the link's wrap condition, so the wrappers and the --wrap flags always agree (b12: an empty alloc_tag.o from the
 # older rule was newer than an unchanged serial stamp, so it was not rebuilt)
 ALLOC_WRAP_STAMP = build/alloc_wrap_stamp.txt

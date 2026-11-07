@@ -304,7 +304,13 @@ const char *loading_last_asset(void) { return current_asset; }
 static void (*stage_hook)(const char *stage, const char *asset);
 void loading_set_stage_hook(void (*hook)(const char *stage, const char *asset)) { stage_hook = hook; }
 
+#if SERIAL_VERBOSE
+void alloc_owner_stage(const char *stage, const char *asset);   /* alloc_tag.c HEAPOWNER (PARITYTEST only): the big chunks taken from here on belong to this asset */
+#endif
 void loading_show(const char *stage,const char *asset) {
+#if SERIAL_VERBOSE
+    alloc_owner_stage(stage ? stage : "Loading",asset ? asset : "");   /* every asset, not once per stage: a run of one stage's assets is many owners */
+#endif
     if(stage_hook && strcmp(current_stage,stage ? stage : "Loading")) stage_hook(stage ? stage : "Loading",asset ? asset : "");   /* before current_stage changes: once per stage */
     if(strcmp(current_stage,stage ? stage : "Loading")) vmu_logo_all();   /* F-VMU-LOADOUT: once per stage, written only on an LCD not showing it yet */
     snprintf(current_stage,sizeof(current_stage),"%s",stage ? stage : "Loading");
