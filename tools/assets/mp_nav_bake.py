@@ -112,6 +112,8 @@ def flood(coll, seeds, step, standable, limit, offsets=((0.0, 0.0),), ramps=Fals
     """{(i, j, level): (x, y, z)} cells reachable from the seed points, and [(a, b, kind, cost)] links. level tells floors apart at one (i, j)
     (a base's floors): the cell key is its z rounded to 1 wu. A node sits at the first standable point of its cell (offsets; the default: the centre only).
     ramps: a WALK link is any walkable floor (a ramp up a whole step), not only a rise within STEP_UP. body: a WALK link that fails body_clear costs NAV_TIGHT_COST x.
+    #40: a cell also links to the point of ITS OWN floor (cell_point with a STEP_UP reach down) when the first pick sits on another floor: a ledge or deck narrower than the
+    cell has its point off the cell centre, where the first pick found the floor below (the lockout deck pairs, 2 bots stuck: both cells linked one way only, a drop back). Both links stay.
     Stops early (returns None) past limit nodes."""
     def key(i, j, z):
         return (i, j, round(z))
@@ -132,42 +134,45 @@ def flood(coll, seeds, step, standable, limit, offsets=((0.0, 0.0),), ramps=Fals
         x, y, z = cells[k]
         for di, dj in NEIGHBOURS:
             i, j = k[0] + di, k[1] + dj
-            got = None
-            for above in ((STEP_UP, step) if ramps and step > STEP_UP else (STEP_UP,)):   # the floor at a step's height first, then one a ramp up away
-                p = cell_point(coll, i, j, step, z, standable, offsets, DROP_MAX, above)
-                if p is None:
-                    continue
-                known = cells.get(key(i, j, p[2]))
-                nx, ny, nz = known or p   # a cell already placed keeps its point
-                rise = nz - z
-                a, b = (x, y, z + CHEST), (nx, ny, nz + CHEST)
-                clear = coll.ray_clear(a, b)
-                if ramps and clear and walkable(coll, (x, y, z), (nx, ny, nz)):
-                    got = (nx, ny, nz, LINK_WALK)
-                elif rise > STEP_UP:
-                    continue
-                elif rise >= -STEP_UP:
-                    if clear:
+            gots = []
+            for below in (DROP_MAX, STEP_UP):   # #40: the old pick (any floor down to a drop), then this floor's own point when that is another floor (a ledge beside a floor below)
+                got = None
+                for above in ((STEP_UP, step) if ramps and step > STEP_UP else (STEP_UP,)):   # the floor at a step's height first, then one a ramp up away
+                    p = cell_point(coll, i, j, step, z, standable, offsets, below, above)
+                    if p is None:
+                        continue
+                    known = cells.get(key(i, j, p[2]))
+                    nx, ny, nz = known or p   # a cell already placed keeps its point
+                    rise = nz - z
+                    a, b = (x, y, z + CHEST), (nx, ny, nz + CHEST)
+                    clear = coll.ray_clear(a, b)
+                    if ramps and clear and walkable(coll, (x, y, z), (nx, ny, nz)):
                         got = (nx, ny, nz, LINK_WALK)
-                elif coll.ray_clear(a, (nx, ny, z + CHEST)):   # a drop: the way over the edge is clear; the fall is open air
-                    got = (nx, ny, nz, LINK_DROP)
-                if got:
-                    break
-            if not got:
-                continue
-            nx, ny, nz, kind = got
-            nk = key(i, j, nz)
-            if nk not in cells:
-                if len(cells) >= limit:
-                    return None
-                cells[nk] = (nx, ny, nz)
-                todo.append(nk)
-            cost = math.dist((x, y, z), (nx, ny, nz))
-            if body and kind == LINK_WALK and not body_clear(coll, (x, y, z), (nx, ny, nz)):
-                cost *= NAV_TIGHT_COST
-            if (k, nk) not in seen_links:
-                seen_links.add((k, nk))
-                links.append((k, nk, kind, cost))
+                    elif rise > STEP_UP:
+                        continue
+                    elif rise >= -STEP_UP:
+                        if clear:
+                            got = (nx, ny, nz, LINK_WALK)
+                    elif coll.ray_clear(a, (nx, ny, z + CHEST)):   # a drop: the way over the edge is clear; the fall is open air
+                        got = (nx, ny, nz, LINK_DROP)
+                    if got:
+                        break
+                if got and all(key(i, j, g[2]) != key(i, j, got[2]) for g in gots):
+                    gots.append(got)
+            for got in gots:
+                nx, ny, nz, kind = got
+                nk = key(i, j, nz)
+                if nk not in cells:
+                    if len(cells) >= limit:
+                        return None
+                    cells[nk] = (nx, ny, nz)
+                    todo.append(nk)
+                cost = math.dist((x, y, z), (nx, ny, nz))
+                if body and kind == LINK_WALK and not body_clear(coll, (x, y, z), (nx, ny, nz)):
+                    cost *= NAV_TIGHT_COST
+                if (k, nk) not in seen_links:
+                    seen_links.add((k, nk))
+                    links.append((k, nk, kind, cost))
     return cells, links
 
 
