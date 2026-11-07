@@ -45,3 +45,9 @@ assets_editable/dce-map-editor/
 # Local-only sources (not committed): her story pictures, local agent skills (her OUTPOST song WAVs in import/music are TRACKED since 2026-11-06, her order: OUTPOST needs them)
 /docs/images/outpost/
 /.agents/
+
+# the small .exe launchers: built by tools/build_launcher_exe.py on this PC, never committed (unsigned: SmartScreen / antivirus)
+/dc-halo.exe
+/dc-halo-cli.exe
+/dce-map-editor.exe
+/setup-repos.exe

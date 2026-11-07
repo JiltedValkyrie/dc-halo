@@ -21,6 +21,13 @@ gui = load("launcher_gui_tk", LAUNCHER / "gui_tk.py")
 fakes = load("launcher_controller_fakes", ROOT / "tests" / "test_launcher_controller.py")
 
 
+def quiet_logic(**over):
+    """The fake logic with the first-run update question already answered and no check due: a test window never waits on a dialog."""
+    over.setdefault("update_choice", lambda cfg: False)
+    over.setdefault("update_check_due", lambda cfg, now, boot: False)
+    return fakes.make_logic(**over)
+
+
 def display():
     try:
         import tkinter
@@ -35,7 +42,7 @@ def display():
 @unittest.skipUnless(display(), "no display or no tkinter")
 class Window(unittest.TestCase):
     def make(self, **over):
-        L = fakes.make_logic(**over)
+        L = quiet_logic(**over)
         held = {}
 
         def mk(ui):
@@ -85,7 +92,7 @@ class Size(unittest.TestCase):
     Now Tk's own borderless mode (frame 0, what Windows draws) and a drag that only sets a position."""
 
     def make(self):
-        view = gui.TkView(lambda ui: controller.Controller(fakes.make_logic(), ui, logical=8, clock=lambda t: "21:40"), version_text="v0.62", hidden=True)
+        view = gui.TkView(lambda ui: controller.Controller(quiet_logic(), ui, logical=8, clock=lambda t: "21:40"), version_text="v0.62", hidden=True)
         self.addCleanup(view.root.destroy)
         return view
 
@@ -128,6 +135,9 @@ class Size(unittest.TestCase):
         self.assertTrue(view.root.geometry().startswith("%dx%d" % view.size), view.root.geometry())
         other = type("E", (), {"widget": object(), "width": 5, "height": 5})()
         view._keep_size(other)   # a child widget's event never resizes the window
+        for _ in range(5):   # a desktop that keeps refusing: two resets, then it stops (no resize loop)
+            view._keep_size(event)
+        self.assertEqual(view._resets, 2)
         self.assertTrue(view.root.geometry().startswith("%dx%d" % view.size))
 
     def test_a_dpi_change_is_not_followed(self):
@@ -136,6 +146,54 @@ class Size(unittest.TestCase):
         self.assertNotIn("WM_DPICHANGED", text)
         self.assertNotIn("PostMessageW", text)   # no modal move loop: a drag is geometry("+x+y")
         self.assertNotIn("SendMessageW", text)
+
+
+@unittest.skipUnless(display(), "no display or no tkinter")
+class Fit(unittest.TestCase):
+    """2026-11-06 (her Settings shot: the action row sat under the log drawer at 600 px). Gouache: 1000 x 720, the drawer on BUILD only,
+    the last Settings row at least 40 px above the window bottom. Every page's content ends inside its page at 100, 125 and 150 %."""
+
+    def make(self, scale):
+        view = gui.TkView(lambda ui: controller.Controller(quiet_logic(), ui, logical=8, clock=lambda t: "21:40"), version_text="v0.62", hidden=True, scale=scale)
+        self.addCleanup(view.root.destroy)
+        return view
+
+    def bottoms(self, view, page):
+        view.select_page(page)
+        view.root.update()
+        frame = view.pages[page]
+        bottom = max(w.winfo_y() + w.winfo_reqheight() for w in frame.winfo_children())
+        return bottom, view.size[1] - view.px(view._drawer_h())
+
+    def test_every_page_fits_at_each_scale(self):
+        for scale in (1.0, 1.25, 1.5):
+            view = self.make(scale)
+            self.assertEqual(view.size, (round(1000 * scale), round(720 * scale)))
+            view.c.build_error = ("Build stopped at step 4: Bake the maps.", "Read the log below, fix what it names, then build again.")   # the tallest Build page
+            for page in gui.PAGES:
+                bottom, height = self.bottoms(view, page)
+                self.assertLessEqual(bottom, height, (scale, page))
+            bottom, height = self.bottoms(view, "settings")
+            self.assertLessEqual(bottom, height - view.px(40), (scale, "settings keeps 40 px under its last row"))
+
+    def test_the_drawer_is_on_build_only(self):
+        view = self.make(1.0)
+        for page in gui.PAGES:
+            view.select_page(page)
+            view.root.update()
+            self.assertEqual(bool(view.drawer.place_info()), page == "build", page)
+            self.assertEqual(view.pages[page].winfo_height(), view.size[1] - (view.px(gui.DRAWER_SHUT) if page == "build" else 0), page)
+        view.select_page("build")
+        view.show_log(True)
+        view.root.update()
+        self.assertEqual(view.drawer.winfo_height(), view.px(gui.DRAWER_OPEN))
+
+    def test_a_small_work_area_shrinks_the_window_to_fit(self):
+        self.assertEqual(gui.fit_scale(1.0, (1366, 728)), 1.0)            # a 768 px laptop at 100 %: 720 fits over the taskbar
+        k = gui.fit_scale(1.25, (1366, 728))                              # the same laptop at 125 %
+        self.assertLessEqual(round(720 * k), 728)
+        self.assertLessEqual(round(1000 * k), 1366)
+        self.assertEqual(gui.fit_scale(1.5, (3840, 2100)), 1.5)
 
 
 class Chrome(unittest.TestCase):
@@ -151,7 +209,7 @@ class Chrome(unittest.TestCase):
 
     def test_dark_only_one_palette_with_the_mock_colours(self):
         self.assertEqual((gui.PAL["PAGE"], gui.PAL["ACC"], gui.PAL["ERR"]), ("#15181d", "#8fb8d8", "#e06c6c"))
-        self.assertEqual((gui.W, gui.H, gui.RAIL_W), (1000, 600, 180))
+        self.assertEqual((gui.W, gui.H, gui.RAIL_W), (1000, 720, 180))
 
 
 class Assets(unittest.TestCase):
@@ -160,7 +218,7 @@ class Assets(unittest.TestCase):
             png = LAUNCHER / "assets" / f"logo_title_156_{scale}.png"
             self.assertTrue(png.is_file(), png.name)
             self.assertEqual(png.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
-        self.assertLess(sum(p.stat().st_size for p in (LAUNCHER / "assets").iterdir()), 16 * 1024)
+        self.assertLess(sum(p.stat().st_size for p in (LAUNCHER / "assets").iterdir()), 24 * 1024)   # two logo PNGs 6.2 KB + the H icon 10.5 KB
 
 
 if __name__ == "__main__":

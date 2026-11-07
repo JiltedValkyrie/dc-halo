@@ -57,13 +57,21 @@ def _clamp(value, low, high):
     return max(low, min(high, value))
 
 
-def reserve_for(logical, chosen) -> int:
-    """The BAKE_RESERVE_THREADS value that leaves `chosen` cores to the build (chosen clamped to 1..logical)."""
+def bake_logical_cores(cpu_count=None) -> int:
+    """The count tools/assets/bake_limits.py takes the reserve from (os.cpu_count()): every logical processor, whatever this process's affinity mask says."""
+    n = cpu_count if cpu_count is not None else os.cpu_count()
+    return max(1, int(n or 1))
+
+
+def reserve_for(logical, chosen, bake_logical=None) -> int:
+    """The BAKE_RESERVE_THREADS value that leaves `chosen` cores to the build (chosen clamped to 1..logical). The reserve is counted from
+    bake_logical (bake_limits' os.cpu_count(), default: logical), so that bake_limits.budget() = bake_logical - reserve = chosen exactly."""
     logical = max(1, int(logical))
-    return logical - _clamp(int(chosen), 1, logical)
+    bake = max(logical, int(bake_logical or logical))
+    return bake - _clamp(int(chosen), 1, logical)
 
 
-def chosen_threads(cfg, logical) -> int:
+def chosen_threads(cfg, logical, bake_logical=None) -> int:
     """Cores the settings screen shows: a saved BAKE_RESERVE_THREADS wins (logical - reserve, clamped 1..logical); no key, empty or bad or
     negative text -> recommend_threads. (bake_limits itself reserves 2 when the key is unset; a player with no saved key sees the recommendation.)"""
     logical = max(1, int(logical))
@@ -74,14 +82,14 @@ def chosen_threads(cfg, logical) -> int:
         except ValueError:
             reserve = -1
         if reserve >= 0:
-            return _clamp(logical - reserve, 1, logical)
+            return _clamp(max(logical, int(bake_logical or logical)) - reserve, 1, logical)
     return recommend_threads(logical)
 
 
-def set_threads(cfg, chosen, logical):
+def set_threads(cfg, chosen, logical, bake_logical=None):
     """cfg with RESERVE_KEY set for `chosen` cores; every other key untouched; the argument is not modified."""
     out = dict(cfg or {})
-    out[RESERVE_KEY] = str(reserve_for(logical, chosen))
+    out[RESERVE_KEY] = str(reserve_for(logical, chosen, bake_logical))
     return out
 
 
