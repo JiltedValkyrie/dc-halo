@@ -1,4 +1,4 @@
-"""#80 OUTPOST GEAR (her order 2026-11-07): the buy terminal's third tab, ADRENALINE (250, three a run, auto revive with the over shield) and OVERSHIELD (150, the pickup's state at once).
+"""#80 OUTPOST GEAR (her order 2026-11-07): the buy terminal's third tab, BIOFOAM (code name ADRENALINE; 250, three a run, auto revive with the over shield) and OVERSHIELD (150, the pickup's state at once).
 The rules are host tested by tests/ff_terminal_test.c (test_ff_terminal.py runs it); level.c cannot be built on the host, so these are the source rules of its wiring."""
 import re
 import unittest
@@ -51,6 +51,16 @@ class Gear(unittest.TestCase):
     def test_counters_reset_with_the_run(self):
         self.assertIn("uint8_t adren_bought, adren_used, adren_block;", LEVEL)
         self.assertIn("memset(&ff_term, 0, sizeof(ff_term));", LEVEL)   # level_firefight's run reset zeroes them; nothing in the save
+        award = body("static void firefight_outpost_award(uint32_t score, int won) {")
+        self.assertIn("ff_term.adren_bought = ff_term.adren_used = ff_term.adren_block = 0;", award[award.index("#endif"):])   # Parity S3: the run's end too, every build, as loot_spent
+
+    def test_biofoam_text(self):   # Gouache final 2026-11-07: the player-visible name and the GEAR notes
+        self.assertIn('{ FFT_G_ADRENALINE, FFT_COST_ADRENALINE, "BIOFOAM" }', FFT)
+        self.assertNotIn('"ADRENALINE', LEVEL + FFT)
+        self.assertIn('"BIOFOAM  %u LEFT"', LEVEL)
+        draw = body("static void firefight_terminal_draw(void) {")
+        self.assertIn('"Get back up where you fell. One charge each time, 3 a run." : "A full overshield, at once."', draw)
+        self.assertLess(draw.index("ff_term.note, MW_WARN"), draw.index("Get back up"))   # the warn note wins while shown
 
 
 if __name__ == "__main__":

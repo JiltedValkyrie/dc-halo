@@ -27244,11 +27244,11 @@ static int save_write_ex(int won,int quiet) {
     save_message[0]=0;
     heap_frag_row("vmu save");   /* D0: what save_build's devices_t + save_t + gameplay_t copies (~240 KB) get to take from */
     save_t *s=save_build(won);
-    if(!s) { if(quiet) snprintf(save_message,sizeof(save_message),"Nothing to save yet: game not saved.");return 0; }
+    if(!s) { if(quiet) snprintf(save_message,sizeof(save_message),"No checkpoint reached: game not saved.");return 0; }
     static uint8_t blob[SAVE_MAX_BYTES];
     size_t size=save_pack(s,blob,sizeof(blob));
     free(s);
-    if(!size) { snprintf(save_message,sizeof(save_message),"Game not saved: too much to keep.");return 0; }
+    if(!size) { snprintf(save_message,sizeof(save_message),"Save too large: game not saved.");return 0; }
     if(!quiet) loading_show("Saving game","VMU");
     int ok=0;
     const unsigned blocks=(unsigned)((size+SAVE_FILE_OVERHEAD+SAVE_BLOCK-1)/SAVE_BLOCK);
@@ -27256,9 +27256,9 @@ static int save_write_ex(int won,int quiet) {
     const int r=save_vmu_write(blob,size);
     const unsigned long ms=(unsigned long)(timer_ms_gettime64()-t0);
     switch(r) {
-    case SAVE_VMU_OK: ok=1;snprintf(save_message,sizeof(save_message),won ? "Level complete: saved to VMU." : "Game saved to VMU (%u blocks).",blocks);break;
+    case SAVE_VMU_OK: ok=1;snprintf(save_message,sizeof(save_message),won ? "Level complete: saved to VMU." : "Saved to VMU.");break;
     case SAVE_VMU_NONE: snprintf(save_message,sizeof(save_message),"No VMU: game not saved.");break;
-    case SAVE_VMU_FULL: snprintf(save_message,sizeof(save_message),"VMU full: game not saved.");break;
+    case SAVE_VMU_FULL: snprintf(save_message,sizeof(save_message),"VMU full: game not saved. Needs %u blocks.",blocks);break;
     default: snprintf(save_message,sizeof(save_message),"VMU write failed: game not saved.");break;
     }
     /* #9: one row a write (QUIET images too: a one-line summary) */
@@ -29495,6 +29495,7 @@ static void firefight_outpost_award(uint32_t score, int won) {
 #else
     (void)score; (void)won;
 #endif
+    ff_term.adren_bought = ff_term.adren_used = ff_term.adren_block = 0;   /* #80 (Parity S3): BIOFOAM charges end with the run, as loot_spent; a run restarted in place starts with none */
 }
 
 static void firefight_wave_end(int wave, int by_timer) {
@@ -29839,9 +29840,9 @@ static void firefight_allies_frame(float dt) {
         firefight_player_up();
         gameplay_debug_give(&gameplay, 1, 0);   /* the over shield pickup's own state (gameplay.c GP_PICKUP_SHIELD), no gate; a charge already running is the same flag, not a second one */
         char note[40];
-        snprintf(note, sizeof(note), "ADRENALINE  %u LEFT", (unsigned)(ff_term.adren_bought - ff_term.adren_used));
+        snprintf(note, sizeof(note), "BIOFOAM  %u LEFT", (unsigned)(ff_term.adren_bought - ff_term.adren_used));
         firefight_say(note);
-        printf("OUTPOST ADRENALINE: revived in place, %u of %u charges left\n", (unsigned)(ff_term.adren_bought - ff_term.adren_used), (unsigned)ff_term.adren_bought);
+        printf("OUTPOST BIOFOAM: revived in place, %u of %u charges left\n", (unsigned)(ff_term.adren_bought - ff_term.adren_used), (unsigned)ff_term.adren_bought);
     }
     int res[FFA_BOTS + 1];
     ffa_frame(&gameplay, &ff_allies, dt, ff.dir.clock, gameplay.player.crouched, res);
@@ -33382,6 +33383,10 @@ static void firefight_terminal_draw(void) {
         mw_text_fit(s, MW_FONT_ITEM, 578, base, line, argb, 160, MW_ITEM_SCALE, 70, 1);
     }
     if (ff_term.note[0] && ff_term.note_left > 0.0f) mw_text_fit(s, MW_FONT_SMALL, 54, 396, ff_term.note, MW_WARN, 530, 100, 70, 0);
+    else if (ff_term_menu.tab == FFT_TAB_GEAR && ff_term_menu.row < n) {   /* #80: the selected GEAR row's note (Gouache); the warn note wins while shown */
+        const fft_item_t *it = firefight_terminal_item(FFT_TAB_GEAR, rows[ff_term_menu.row]);
+        mw_text_fit(s, MW_FONT_SMALL, 54, 396, it->item == FFT_G_ADRENALINE ? "Get back up where you fell. One charge each time, 3 a run." : "A full overshield, at once.", MW_MUTE, 530, 100, 70, 0);
+    }
     mw_text_fit(s, MW_FONT_SMALL, 40, 440, "THE GAME GOES ON: YOU CAN BE HIT", MW_WARN, 560, 100, 70, 0);
     mw_text_fit(s, MW_FONT_SMALL, 40, 468, "LT / RT  TABS     UP / DOWN  CHOOSE     A  BUY     B / START  CLOSE", MW_MUTE, 560, 100, 70, 0);
 }

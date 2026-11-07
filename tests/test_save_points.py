@@ -124,5 +124,17 @@ class SavingLine(unittest.TestCase):
         self.assertEqual(paths, {"quit", "pause", "won"})   # every path the row can name; none is an in-play hitch any more
 
 
+
+class SaveResultText(unittest.TestCase):   # #79, Gouache final 2026-11-07: every failure keeps "not saved" (menu_draw.c page_pause warns on it)
+    def test_lines(self):
+        start = LEVEL.index("static int save_write_ex(int won,int quiet) {")
+        body = LEVEL[start:LEVEL.index("\n}\n", start)]
+        for line in ('"No checkpoint reached: game not saved."', '"Save too large: game not saved."', '"Level complete: saved to VMU." : "Saved to VMU."',
+                     '"No VMU: game not saved."', '"VMU full: game not saved. Needs %u blocks.",blocks', '"VMU write failed: game not saved."'):
+            self.assertIn(line, body)
+        for old in ("Game saved to VMU", "Nothing to save yet", "too much to keep"):
+            self.assertNotIn(old, LEVEL)
+
+
 if __name__ == "__main__":
     unittest.main()
