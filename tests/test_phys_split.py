@@ -46,7 +46,8 @@ class Wiring(unittest.TestCase):
         plain = re.findall(r"frame_profile_enter\(&frame_profile,FP_PHYSICS,t0\);(PHYS_ENTER\(PS_\w+,t0\))?", self.level)
         self.assertTrue(plain)
         self.assertTrue(all(plain), "a frame_profile_enter(FP_PHYSICS) site without PHYS_ENTER")
-        for part, site in (("PS_PLAYER", "player_walk_bip(feet"), ("PS_DEVICES", "devices_update(&devices"), ("PS_VEHICLES", "vehicles_frame(dt,feet)"),
+        # #50: PS_PLAYER keeps the blocked answer for the PMOVE row
+        for part, site in (("PS_PLAYER", "pm_blocked = player_walk_bip(feet"), ("PS_DEVICES", "devices_update(&devices"), ("PS_VEHICLES", "vehicles_frame(dt,feet)"),
                            ("PS_SETTLE", "actor_settle()")):
             self.assertIn("PHYS_JOB(%s, %s" % (part, site), self.level)
         for head, part in (("static float world_trace(", "PS_TRACE"), ("static float world_trace_sight(", "PS_SIGHT"), ("static float world_trace_n(", "PS_TRACE"),

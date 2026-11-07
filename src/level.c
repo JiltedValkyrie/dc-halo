@@ -689,7 +689,9 @@ static uint8_t *bsp;
 #define BSP_ARENA 1
 /* F-D40C-LOAD (her v0.62 b1 boot, d40b -> d40c: 'BSP hold: 3497984 of the wanted 3506320 bytes', LOAD FAILED, 11,375 KB free but the biggest hole 3,417 KB, the same survivors splitting it): d40 joins.
  * d40's x70 runs on d40_space (160 B, no surfaces): its own waste cap gives the arena back there (map end) and keeps it on d40_terrain (2,766 KB beyond). */
-#define BSP_ARENA_MAPS ((1u << MAP_A10) | (1u << MAP_D40))
+/* F-C20-LOAD (#8, her 11-05 b3 log: 'COULD NOT LOAD LEVEL c20_3' after long play, the same fragmentation; Lead ruling 2026-11-07): c20 joins. Biggest c20_3 3,501,528 B; the others stay in it
+ * under the common cap (waste c20_1 750 KB, c20_2 198 KB, c20_4 897 KB), its scenes run on these same four BSPs. */
+#define BSP_ARENA_MAPS ((1u << MAP_A10) | (1u << MAP_C20) | (1u << MAP_D40))
 #define BSP_ARENA_WASTE_MAX (3500u * 1024u)
 #define BSP_ARENA_WASTE_MAX_D40 (2900u * 1024u)
 #define BSP_ARENA_WASTE(m) ((m) == MAP_D40 ? BSP_ARENA_WASTE_MAX_D40 : BSP_ARENA_WASTE_MAX)
@@ -2586,6 +2588,9 @@ static void heap_census_walk(const char *where, int list) {
 }
 /* a level exit / swap exit: the list now (SERIAL LOG FULL only), a load screen is up */
 static void heap_census_row(const char *where) { heap_census_walk(where, serial_verbose); }
+#if SERIAL_VERBOSE
+static int heap_retry_rows;   /* #8 (PARITYTEST): a death retry's full reload is under way; load_assets prints its HEAPFRAG right before the BSP block */
+#endif
 /* F-CENSUS-STALL (her PARITYTEST c10 log 2026-11-06: 1.8-2.1 s stalls at level start and respawn = ~200 rows at 94 ms/KB in the first gameplay frame): at a load end the
  * summary row only; the per chunk list waits for HEAP_CENSUS_PLAY gameplay frames (heap_census_tick) and goes once, SERIAL LOG FULL only. */
 #define HEAP_CENSUS_PLAY 90u   /* 3 s at 30 fps */
@@ -3031,6 +3036,9 @@ static int load_assets(const char *name) {
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
+#if SERIAL_VERBOSE
+    if (heap_retry_rows) { heap_frag_row("retry bsp block"); heap_retry_rows = 0; }   /* #8 (PARITYTEST): the death retry's full reload, right before its BSP block */
+#endif
     void *arena = campaign_bsp_arena_take((size_t)n);   /* BSP ARENA: the block held since the campaign start, never returned between BSP loads */
     int bsp_kept = 0;
     if (arena) {
@@ -3061,6 +3069,8 @@ static int load_assets(const char *name) {
         printf("LOAD FAILED: %s: %ld bytes, %s, free RAM %lu KB\n", path, n, bsp ? "read or header" : "no contiguous block for the BSP", (unsigned long)(sys_free_ram() / 1024));
         heap_frag_row("load failed");
         heap_walk_row();
+        heap_census_row("load failed");   /* #8: the owners of the chunks that split the holes (the list in PARITYTEST images, the count line in release) */
+        heap_class_row("load failed");
         fclose(f);
         return -1;
     }
@@ -35164,6 +35174,9 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     if (0) {   /* the quick retry gave up (resident_why): before any frame shows, the full load, as a death did before the quick retry */
 resident_fallback:
         printf("RETRY: %s: full reload\n", resident_why);
+#if SERIAL_VERBOSE
+        heap_frag_row("retry full reload");heap_retry_rows=1;   /* #8 (PARITYTEST): as the death retry's */
+#endif
         loading_show_now("Reloading everything", resident_why);
         render_drain();
         sfx_shutdown();   /* the clips stay otherwise, and the full load runs sfx_init again */
@@ -35858,7 +35871,21 @@ resident_fallback:
                         heading[0] = aim_fwd[0] * inv_flat; heading[1] = aim_fwd[1] * inv_flat;
                         move[0] = heading[0] * fwd + aim_right[0] * strafe; move[1] = heading[1] * fwd + aim_right[1] * strafe;
                     }
-                    PERF_ADD(trace_player);PHYS_JOB(PS_PLAYER, player_walk_bip(feet, move, heading, aim_fwd, dt, head, &fall_speed, &grounded, &impact, pm_tags ? pm_limits : NULL, walk_vel));
+                    int pm_blocked = 0;
+                    PERF_ADD(trace_player);PHYS_JOB(PS_PLAYER, pm_blocked = player_walk_bip(feet, move, heading, aim_fwd, dt, head, &fall_speed, &grounded, &impact, pm_tags ? pm_limits : NULL, walk_vel));
+#if SERIAL_VERBOSE
+                    {   /* #50 PMOVE (PARITYTEST, SERIAL LOG FULL): the Chief's movement state once a second while the stick moves him (bipeds.c :3033 velocity, :3840 / :3848 limits, :2234 timer) */
+                        static uint32_t pmove_ms;
+                        const uint32_t now_ms = (uint32_t)timer_ms_gettime64();
+                        if (serial_verbose && pm_tags && (fwd != 0.0f || strafe != 0.0f) && now_ms - pmove_ms >= 1000u) {
+                            pmove_ms = now_ms;
+                            printf("PMOVE vel %.2f,%.2f (%.2f wu/s) fall %.2f grounded %d accel %.2f air %.3f wu/s^2 jump timer %.0f land freeze %.2f s blocked %d\n", (double)walk_vel[0], (double)walk_vel[1],
+                                   (double)sqrtf(walk_vel[0] * walk_vel[0] + walk_vel[1] * walk_vel[1]), (double)fall_speed, grounded, (double)pm_limits[0], (double)pm_limits[1], (double)grounded_ticks, (double)land_freeze, pm_blocked);
+                        }
+                    }
+#else
+                    (void)pm_blocked;
+#endif
                     if (!was_grounded && grounded && !cinema_mode) {
                         float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
                         footstep_player_land(impact, floor_feet);
@@ -37750,7 +37777,10 @@ static void campaign_bsp_hold_size(size_t want) {
     campaign_bsp_placeholder = memalign(32, size);
     campaign_bsp_placeholder_size = campaign_bsp_placeholder ? size : 0;
     if (!campaign_bsp_placeholder) heap_frag_row("BSP hold");
-    else if (size < want) printf("BSP hold: %lu of the wanted %lu bytes (the largest hole)\n", (unsigned long)size, (unsigned long)want);
+    else if (size < want) {
+        printf("BSP hold: %lu of the wanted %lu bytes (the largest hole)\n", (unsigned long)size, (unsigned long)want);
+        if (serial_verbose) { heap_walk_row(); heap_census_row("bsp hold short"); heap_class_row("bsp hold short"); }   /* #8 (PARITYTEST): who splits the hole, once per short hold */
+    }
 }
 static void campaign_bsp_hold_early(unsigned map) {
     const map_info_t *mi = map_info(map);
@@ -38000,6 +38030,9 @@ begin_map:
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
         if(status==2||status==3||status==5||status==6) { heap_leak_row("swap exit"); heap_new_row("swap exit"); heap_walk_row(); heap_census_row("swap exit"); }   /* which swap or quit shrinks the hole, and who pins it (c40_b, b2 boot); once per exit, HEAPWALK / HEAPCENSUS on SERIAL LOG FULL only (serial_tier.h) */
         campaign_bsp_level_end();   /* load_assets freed it; a level_view that returned before its load (an early failure) must not keep the hole through the next scene (an arena stays: BSP ARENA) */
+#if SERIAL_VERBOSE
+        if (status == 5) { heap_frag_row("retry full reload");heap_retry_rows=1; }   /* #8 (PARITYTEST): the retry's start; its BSP block prints the second row */
+#endif
         forced_status=0;
         if(status==6) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
         if(status==1) { result=1;break; }
