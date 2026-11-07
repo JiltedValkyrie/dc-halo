@@ -21,6 +21,7 @@ import hmac
 import json
 import os
 import re
+import socket
 import time
 
 HOST_MAGIC = b'DCERLY1\0'
@@ -128,6 +129,31 @@ class Allocation:
                                 challenges=self.challenges, acks=self.acks))
 
 
+SIO_UDP_CONNRESET = 0x9800000C   # _WSAIOW(IOC_VENDOR, 12), mswsock.h
+
+
+def udp_socket(bind, port):
+    """A UDP socket that keeps reading after a send to a closed port. Windows reports the ICMP port unreachable as
+    ConnectionResetError on the next receive, and the asyncio proactor stops reading that socket for good (Python 3.12
+    proactor_events _ProactorDatagramTransport._loop_reading): one guest that quit made the allocation deaf to every
+    other guest (#78). SIO_UDP_CONNRESET off (Python's socket.ioctl does not take it: WSAIoctl): no such error. Linux never
+    reports it on an unconnected UDP socket."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        if os.name == 'nt':
+            import ctypes
+            off, returned = ctypes.c_uint32(0), ctypes.c_uint32(0)
+            if ctypes.WinDLL('ws2_32').WSAIoctl(ctypes.c_size_t(sock.fileno()), ctypes.c_uint32(SIO_UDP_CONNRESET), ctypes.byref(off), 4,
+                                                None, 0, ctypes.byref(returned), None, None) != 0:
+                raise OSError('SIO_UDP_CONNRESET refused')
+        sock.bind((bind, port))
+        sock.setblocking(False)
+    except OSError:
+        sock.close()
+        raise
+    return sock
+
+
 class Socket(asyncio.DatagramProtocol):
     def __init__(self, handle):
         self.handle = handle
@@ -150,7 +176,7 @@ class Relay:
 
     async def start(self):
         loop = asyncio.get_running_loop()
-        self.hello, _ = await loop.create_datagram_endpoint(lambda: Socket(self.on_hello), local_addr=(self.bind, self.hello_port))
+        self.hello, _ = await loop.create_datagram_endpoint(lambda: Socket(self.on_hello), sock=udp_socket(self.bind, self.hello_port))
         self.hello_port = self.hello.get_extra_info('sockname')[1]
         self.sweeper = asyncio.create_task(self.sweep_forever())
 
@@ -176,7 +202,7 @@ class Relay:
             holder = {}
             loop = asyncio.get_running_loop()
             transport, _ = await loop.create_datagram_endpoint(lambda: Socket(lambda d, a: self.on_allocation(holder['a'], d, a)),
-                                                               local_addr=(self.bind, port))
+                                                               sock=udp_socket(self.bind, port))
             self.ordinal += 1
             allocation = holder['a'] = Allocation(self, self.ordinal, key, identity, transport.get_extra_info('sockname')[1], transport)
             self.allocations[identity] = allocation
