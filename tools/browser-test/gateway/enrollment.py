@@ -2,6 +2,7 @@
 import asyncio
 import base64
 from collections import deque
+import functools
 import hashlib
 import http.client
 import ipaddress
@@ -61,7 +62,7 @@ def backend_url(value):
     return parts
 
 
-async def operator_request(url,token,action,session,body,master_public):
+async def operator_request(url,token,action,session,body,master_public,enrollment_class='operator'):
     """One killable process; operator credential only in its private environment."""
     payload=json.dumps(body,separators=(',',':')).encode()
     if len(payload)>512 or action not in ('challenge','register'):
@@ -69,7 +70,8 @@ async def operator_request(url,token,action,session,body,master_public):
     try:
         process=await asyncio.create_subprocess_exec(sys.executable,__file__,url,action,session,
             stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.DEVNULL,
-            env={'PATH':'/usr/bin:/bin','LANG':'C','HALO_ENROLLMENT_OPERATOR_TOKEN':token},limit=4096)
+            env={'PATH':'/usr/bin:/bin','LANG':'C','HALO_ENROLLMENT_OPERATOR_TOKEN':token,
+                 'HALO_ENROLLMENT_CLASS':enrollment_class},limit=4096)
     except OSError as exc:
         raise EnrollmentError(503) from exc
     try:
@@ -103,8 +105,12 @@ async def operator_request(url,token,action,session,body,master_public):
 
 
 class EnrollmentRelay:
-    def __init__(self,url,token,master_public,requester=operator_request):
+    def __init__(self,url,token,master_public,requester=operator_request,enrollment_class='operator'):
         backend_url(url)
+        if enrollment_class not in ('operator','public'):
+            raise ValueError('enrollment class is operator or public')
+        if enrollment_class!='operator':
+            requester=functools.partial(requester,enrollment_class=enrollment_class)
         if not re.fullmatch('[0-9a-f]{64,128}',token or '') or len(token)%2:
             raise ValueError('operator token requires 32..64 random bytes encoded as lowercase hex')
         if not valid_public(master_public):
@@ -198,7 +204,7 @@ class EnrollmentRelay:
                 self.pending.pop(session,None)
 
 
-def fetch_operator(url,action,session,body,token):
+def fetch_operator(url,action,session,body,token,enrollment_class='operator'):
     parts=backend_url(url)
     cls=http.client.HTTPSConnection if parts.scheme=='https' else http.client.HTTPConnection
     kwargs={'timeout':4}
@@ -206,7 +212,7 @@ def fetch_operator(url,action,session,body,token):
     connection=cls(parts.hostname,parts.port,**kwargs)
     try:
         connection.request('POST','/v1/dce/enrollment/'+action,body=body,headers={
-            'Authorization':'Bearer '+token,'X-DCE-Enrollment-Session':session,
+            'Authorization':'Bearer '+token,'X-DCE-Enrollment-Session':session,'X-DCE-Enrollment-Class':enrollment_class,
             'Content-Type':'application/json','Accept':'application/json','Accept-Encoding':'identity','Connection':'close'})
         response=connection.getresponse()
         if response.getheader('Content-Encoding','identity')!='identity':raise ValueError('encoding')
@@ -233,6 +239,6 @@ if __name__=='__main__':
         body=sys.stdin.buffer.read(513)
         if len(body)>512:raise ValueError('size')
         token=os.environ['HALO_ENROLLMENT_OPERATOR_TOKEN']
-        print(json.dumps(fetch_operator(sys.argv[1],sys.argv[2],sys.argv[3],body,token),separators=(',',':')))
+        print(json.dumps(fetch_operator(sys.argv[1],sys.argv[2],sys.argv[3],body,token,os.environ.get('HALO_ENROLLMENT_CLASS','operator')),separators=(',',':')))
     except Exception:
         sys.exit(1)

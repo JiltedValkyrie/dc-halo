@@ -41,6 +41,36 @@ class Public(unittest.TestCase):
             self.run_(s, *args)
         return c.exception.status
 
+    def test_ipv6_counts_by_64_and_48(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = self.service(d, daily=1000)
+            for n in range(P.PER_ADDRESS_DAY):
+                self.run_(s, 'register', f'2001:db8:1:1::{n+1:x}', {'publicKey': key(n)})
+            # Same /64, another host part.
+            self.assertEqual(self.refused(s, 'register', '2001:db8:1:1:ffff::9', {'publicKey': key(50)}), 429)
+            # Other /64s of one /48 run out together.
+            n = 100
+            for subnet in range(2, 2+(P.PER_48_DAY-P.PER_ADDRESS_DAY)):
+                self.run_(s, 'register', f'2001:db8:1:{subnet:x}::1', {'publicKey': key(n)})
+                n += 1
+            self.assertEqual(self.refused(s, 'register', '2001:db8:1:ff::1', {'publicKey': key(n)}), 429)
+            self.run_(s, 'register', '2001:db8:2:1::1', {'publicKey': key(n)})
+
+    def test_ipv6_minute_limit_uses_the_64(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = self.service(d)
+            for n in range(P.PER_MINUTE):
+                self.run_(s, 'config', f'2001:db8:1:1::{n+1:x}')
+            self.assertEqual(self.refused(s, 'config', '2001:db8:1:1::ffff'), 429)
+            self.run_(s, 'config', '2001:db8:1:2::1')
+
+    def test_mapped_ipv4_is_the_same_client_and_junk_is_refused(self):
+        self.assertEqual(P.address_groups('::ffff:198.51.100.1')[0][0], '198.51.100.1')
+        self.assertEqual(len(P.address_groups('198.51.100.1')), 1)
+        self.assertEqual(P.address_groups('fe80::1%eth0')[0][0], 'fe80::/64')
+        with self.assertRaises(ValueError):
+            P.address_groups('not an address')
+
     def test_per_address_minute(self):
         with tempfile.TemporaryDirectory() as d:
             s = self.service(d)
@@ -55,19 +85,19 @@ class Public(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             s = self.service(d, daily=4)
             for n in range(P.PER_ADDRESS_DAY):
-                self.run_(s, 'register', 'a', {'publicKey': key(n)})
-            self.assertEqual(self.refused(s, 'register', 'a', {'publicKey': key(9)}), 429)
-            self.run_(s, 'register', 'b', {'publicKey': key(10)})
+                self.run_(s, 'register', '198.51.100.1', {'publicKey': key(n)})
+            self.assertEqual(self.refused(s, 'register', '198.51.100.1', {'publicKey': key(9)}), 429)
+            self.run_(s, 'register', '198.51.100.2', {'publicKey': key(10)})
             s = self.service(d, daily=4)
-            self.assertEqual(self.refused(s, 'register', 'c', {'publicKey': key(11)}), 429)
+            self.assertEqual(self.refused(s, 'register', '198.51.100.3', {'publicKey': key(11)}), 429)
             self.now += 86400
-            self.run_(s, 'register', 'c', {'publicKey': key(11)})
+            self.run_(s, 'register', '198.51.100.3', {'publicKey': key(11)})
 
     def test_repeat_key_costs_nothing(self):
         with tempfile.TemporaryDirectory() as d:
             s = self.service(d)
             s.relay.created = False
-            self.run_(s, 'register', 'a', {'publicKey': key(1)})
+            self.run_(s, 'register', '198.51.100.1', {'publicKey': key(1)})
             self.assertEqual(s.count, 0)
 
     def test_no_address_on_disk(self):
@@ -83,8 +113,8 @@ class Public(unittest.TestCase):
             self.assertEqual(revoke_key.revoke(key_id(key(1)), d), 1)
             self.assertEqual(json.loads((Path(d)/'approved.json').read_text()), [{'public_key': key(2)}])
             s = self.service(d)
-            self.assertEqual(self.refused(s, 'challenge', 'a', {'publicKey': key(1)}), 403)
-            self.run_(s, 'challenge', 'a', {'publicKey': key(2)})
+            self.assertEqual(self.refused(s, 'challenge', '198.51.100.1', {'publicKey': key(1)}), 403)
+            self.run_(s, 'challenge', '198.51.100.1', {'publicKey': key(2)})
 
     def test_only_public_routes(self):
         self.assertFalse(P.ROUTE.fullmatch('/v1/dce/enrollment/register'))
