@@ -8,6 +8,10 @@
  * mask when its pickup and review are done. The mask is the only place that says so: the rows, Headhunter and It's Thinking follow it. */
 #define PRF_SKULL_SHIPPED 0x7Bu
 #define PRF_EGG_SHIPPED 0u   /* Megg, Madrigal, pipe, thirsty Grunt, T-Rex: no egg behaviour is in this build, so no egg row (an egg comes back with its egg build and its hook) */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* #51: Grand Tour counts the match maps of the disc (bit = map - MAP_MP_FIRST); the campaign build keeps profile_save.h's 16 bit fallback (the same value, a pin in tests/test_profile_pages.py) */
+#include "map_mp.h"
+#define PRF_MP_MAPS_ALL ((1u << MAP_MP_COUNT) - 1u)
+#endif
 #include "profile_save.h"
 
 extern prf_state_t profile;   /* the one profile of the session (zero rows until profile_boot ran) */
@@ -37,5 +41,29 @@ static inline int profile_ach_at(unsigned row) { return profile_nth_bit(PRF_SHOW
 static inline int profile_skull_at(unsigned row) { return profile_nth_bit(PRF_SKULL_SHIPPED, row); }
 static inline unsigned profile_skull_rows(void) { return (unsigned)__builtin_popcount(PRF_SKULL_SHIPPED); }
 static inline int profile_may_earn(void) { return profile.p.skulls_selected == 0u; }
+
+/* #51 the OUTPOST and MULTIPLAYER blocks of the ACHIEVEMENTS page (ach2 rows 0..10 and 11..21, profile_save.h): words and points by ach2 row (menu_draw.c, Gouache's final copy). The page is
+ * one list: the shown campaign rows, then a header row OUTPOST and its 11 rows, then a header row MULTIPLAYER and its 11 rows. profile_page_row maps a list row to what it shows. */
+const char *profile_ach2_name(unsigned row);
+const char *profile_ach2_note(unsigned row);
+unsigned profile_ach2_points(unsigned row);
+#define PRF_PAGE_BLOCK_ROWS 11u
+#define PRF_PAGE_ROWS_MAX 64   /* the list's stack items: 24 campaign + 2 x (header + 11) at most */
+enum { PRF_ROW_CAMPAIGN, PRF_ROW_OUTPOST, PRF_ROW_MP, PRF_ROW_HEAD_OUTPOST, PRF_ROW_HEAD_MP };
+static inline unsigned profile_page_rows(void) { return profile_shown_count() + 2u * (1u + PRF_PAGE_BLOCK_ROWS); }
+/* kind = PRF_ROW_*; *index = the campaign bit or the ach2 row (0 for a header) */
+static inline int profile_page_row(unsigned row, unsigned *index) {
+    const unsigned shown = profile_shown_count();
+    if (row < shown) { *index = (unsigned)profile_ach_at(row); return PRF_ROW_CAMPAIGN; }
+    row -= shown;
+    if (row == 0u) { *index = 0; return PRF_ROW_HEAD_OUTPOST; }
+    if (row <= PRF_PAGE_BLOCK_ROWS) { *index = PRF_A2_OUTPOST0 + row - 1u; return PRF_ROW_OUTPOST; }
+    row -= PRF_PAGE_BLOCK_ROWS + 1u;
+    if (row == 0u) { *index = 0; return PRF_ROW_HEAD_MP; }
+    *index = PRF_A2_MP0 + row - 1u;
+    return PRF_ROW_MP;
+}
+static inline unsigned profile_outpost_earned(void) { return (unsigned)__builtin_popcount(profile.p.ach2 & ((1u << PRF_A2_OUTPOSTS) - 1u)); }
+static inline unsigned profile_mp_earned(void) { return (unsigned)__builtin_popcount(profile.p.ach2 >> PRF_A2_MP0 & ((1u << PRF_PAGE_BLOCK_ROWS) - 1u)); }
 
 #endif

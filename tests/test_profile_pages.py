@@ -37,7 +37,7 @@ def host_cc():
 class WiringTests(unittest.TestCase):
     def test_words_are_gouaches_and_short(self):
         draw = read("src/menu_draw.c")
-        body = draw[draw.index("prf_text[PRF_ACH_COUNT]"):draw.index("const char *profile_ach_name")]
+        body = draw[draw.index("prf_text[PRF_ACH_COUNT]"):draw.index("/* #51 the OUTPOST and MULTIPLAYER rows")]
         lit = r'((?:"(?:[^"\\]|\\.)*"\s*)+)'
         rows = [(unc(a), unc(b), p) for a, b, p in re.findall(r"\{ " + lit + ", " + lit + r", (\d+) \}", body)]
         self.assertEqual(len(rows), 30)
@@ -49,6 +49,32 @@ class WiringTests(unittest.TestCase):
             self.assertLessEqual(len(note), 60, note)   # menu note rule: one short sentence
             self.assertTrue(note.endswith("."), note)
         self.assertIn('"Set foot on the ring."', draw)   # row 7 after Parity's fact check
+
+    def test_outpost_and_mp_rows(self):
+        """#51: Gouache's final OUTPOST (11 rows, 370 points) and MULTIPLAYER (11 rows, 190 points) copy; one more 'OF 11' block each; Killtacular four, Running Riot ten (the engine's own messages)."""
+        draw = read("src/menu_draw.c")
+        body = draw[draw.index("prf_text2[PRF_ACH2_COUNT]"):draw.index("const char *profile_ach2_name")]
+        lit = r'((?:"(?:[^"\\]|\\.)*"\s*)+)'
+        rows = [(unc(a), unc(b), int(p)) for a, b, p in re.findall(r"\{ " + lit + ", " + lit + r", (\d+) \}", body)]
+        self.assertEqual(len(rows), 22)
+        self.assertEqual(sum(p for _, _, p in rows[:11]), 370)
+        self.assertEqual(sum(p for _, _, p in rows[11:]), 190)
+        for name, note, _ in rows:
+            self.assertLessEqual(len(note), 60, note)
+            self.assertTrue(note.endswith("."), note)
+        self.assertEqual(rows[17][1], "Kill four enemies in quick succession.")
+        self.assertEqual(rows[18][1], "Kill ten enemies without dying.")
+        self.assertEqual(rows[21][0], "How Did We Get Here?")
+        self.assertIn("Unlock every other campaign achievement.", draw)
+        level = read("src/level.c")
+        self.assertIn("prf_unlock2(&profile, profile_may_earn(), PRF_A2_MP_KILLTACULAR)", level)   # the engine's multiple_kills >= 4 message
+        self.assertIn("kills_in_a_row >= 10u", level)
+        self.assertIn("prf_mp_win(&profile, profile_may_earn(), m->game.v.mode, mp_ach_map)", level)
+        self.assertIn("prf_unlock2(&profile, profile_may_earn(), PRF_A2_MP_H2)", level)
+        self.assertIn("mmp && strcmp(mmp->folder, mmp->info.id)", level)   # a Halo 2 map = its folder is not its id (the map table's origin)
+        self.assertEqual(int(re.search(r"#define MAP_MP_COUNT (\d+)", read("src/map_mp.h")).group(1)), 16)   # PRF_MP_MAPS_ALL 0xFFFF
+        self.assertIn("#define PRF_MP_MAPS_ALL 0xFFFFu", read("src/profile_save.h"))
+        self.assertIn("#define PRF_MP_MAPS_ALL ((1u << MAP_MP_COUNT) - 1u)", read("src/profile.h"))   # the MP build derives it from the table
 
     def test_wiring(self):
         level, main, menu, header = read("src/level.c"), read("src/main.c"), read("src/menu.c"), read("src/profile.h")
