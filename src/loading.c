@@ -1,3 +1,4 @@
+#include "discio.h"
 #include <kos.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -328,7 +329,12 @@ int loading_read(FILE *file,long offset,void *data,size_t bytes) {
         size_t chunk=bytes-done;
         if(chunk>64*1024) chunk=64*1024;
 #endif
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        /* F-MP-DISC-TAIL: Rat Race's sfx_index.bin ends 4 B short of a sector; on a 32 B aligned buffer a raw fread never came back (a guest's load, Flycast). */
+        size_t got=disc_fread((unsigned char *)data+done,1,chunk,file);
+#else
         size_t got=fread((unsigned char *)data+done,1,chunk,file);
+#endif
         done+=got;
         loading_service(loading_tick);   /* audio and MP networking after every 64 KB chunk, even when the screen redraw is throttled */
         uint64_t now=timer_ms_gettime64();
