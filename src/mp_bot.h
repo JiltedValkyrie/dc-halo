@@ -232,6 +232,9 @@ typedef struct {
     float stuck_ref[2];            /* where the last 0.5 wu of progress ended, and when */
     int32_t stuck_tick, unstick_until;
     float unstick_dir[2];
+    float local_ref[2];             /* #40 cause 2 (mp_bot_local_blocked): where the short fight move's last MP_BOT_LOCAL_TICKS window began, when, the last tick it was asked */
+    int32_t local_tick, local_last, side_until;   /* side_until: a back-off into a wall sidesteps until here */
+    uint8_t local_kind, local_flips;   /* MP_LOCAL_* being watched; windows in a row with no progress (0 after one with progress) */
     uint16_t route[MP_BOT_ROUTE];
 } mp_bot_t;
 
@@ -668,6 +671,31 @@ static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const 
     return d;
 }
 
+/* #40 cause 2 (Junior's bot log read: the sidestep 2.5 wu, the back-off 2 wu and the grenade run 3.5 wu steer straight, no wall check, no stuck rule short of
+ * MP_BOT_STUCK_TICKS): a progress watch, no ray. A short fight move held for MP_BOT_LOCAL_TICKS that gained under MP_BOT_LOCAL_WU is blocked; the caller turns it.
+ * A new kind of move, or one not asked last tick, starts a fresh window. Halo: DCE DEPARTURE (OpenCE has no bots; its actors pick a firing position by path, which
+ * the bots' short moves do not). Still bodies (stuck_watch 0, the brain's host tests): never blocked. */
+#define MP_BOT_LOCAL_TICKS 10   /* 1/3 s */
+#define MP_BOT_LOCAL_WU 0.2f    /* under a quarter of the walk in that time (2.25 wu/s x 1/3 s = 0.75 wu) */
+enum { MP_LOCAL_NONE, MP_LOCAL_STRAFE, MP_LOCAL_BACK, MP_LOCAL_AVOID };
+static inline int mp_bot_local_blocked(mp_bot_t *b, const mp_bot_world_t *w, uint8_t kind) {
+    if (!w->stuck_watch) return 0;
+    const float *me = w->body[b->self].pos;
+    const int fresh = kind != b->local_kind || w->tick - b->local_last > 1;
+    b->local_last = w->tick;
+    if (fresh) {
+        if (kind != b->local_kind) b->local_flips = 0;
+        b->local_kind = kind; b->local_tick = w->tick; b->local_ref[0] = me[0]; b->local_ref[1] = me[1];
+        return 0;
+    }
+    if (w->tick - b->local_tick < MP_BOT_LOCAL_TICKS) return 0;
+    const int blocked = shz_vec2_distance_sqr(shz_vec2_init(me[0], me[1]), shz_vec2_init(b->local_ref[0], b->local_ref[1])) < MP_BOT_LOCAL_WU * MP_BOT_LOCAL_WU;
+    b->local_tick = w->tick; b->local_ref[0] = me[0]; b->local_ref[1] = me[1];
+    if (!blocked) b->local_flips = 0;
+    else if (b->local_flips < 255) b->local_flips++;
+    return blocked;
+}
+
 static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, mp_bot_out_t *o) {
     const float *me = w->body[b->self].pos;
     const float d = mp_bot_aim_fire(b, w, s, o);
@@ -685,10 +713,14 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
         return;
     }
     const shz_vec3_t to = shz_vec3_normalize_safe(shz_vec3_sub(mp_bot_v(b->known), mp_bot_v(me)));
-    if (d < MP_BOT_TOO_CLOSE_WU) {   /* back off */
-        o->move = 1;
-        o->move_to[0] = me[0] - to.x * 2.0f; o->move_to[1] = me[1] - to.y * 2.0f; o->move_to[2] = me[2];
-        return;
+    const int avoiding = w->tick < b->avoid_tick;   /* mp_bot_avoid steers this tick: its own watch */
+    if (d < MP_BOT_TOO_CLOSE_WU && w->tick >= b->side_until) {   /* back off */
+        if (!avoiding && mp_bot_local_blocked(b, w, MP_LOCAL_BACK)) b->side_until = w->tick + 3 * MP_BOT_LOCAL_TICKS;   /* #40: backed into a wall: sidestep for 1 s */
+        else {
+            o->move = 1;
+            o->move_to[0] = me[0] - to.x * 2.0f; o->move_to[1] = me[1] - to.y * 2.0f; o->move_to[2] = me[2];
+            return;
+        }
     }
     if (w->tick >= b->repos_tick) {   /* hold a strafe for a random time, then the other way or the same (action_fight.c:84-93) */
         b->strafe = mp_bot_rand(b) < 0.5f ? -1.0f : 1.0f;
@@ -697,7 +729,10 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
         const mp_bot_persona_t *jp = mp_bot_persona(b);
         if (jp && jp->hop) span = span / 3 + 1;   /* a jumper jitters: a third of the strafe segment */
         b->repos_tick = w->tick + span;
+        b->local_kind = MP_LOCAL_NONE;   /* a new strafe: a fresh watch */
     }
+    if (!avoiding && mp_bot_local_blocked(b, w, MP_LOCAL_STRAFE)) b->strafe = -b->strafe;   /* #40: a wall on this side: the other way */
+    if (b->local_kind == MP_LOCAL_STRAFE && b->local_flips >= 2) { o->move = 0; return; }   /* walled both ways: stands and fires until the next strafe */
     o->move = 1;   /* sidestep across the line of fire */
     o->move_to[0] = me[0] - to.y * b->strafe * MP_BOT_STRAFE_WU;
     o->move_to[1] = me[1] + to.x * b->strafe * MP_BOT_STRAFE_WU;
@@ -739,6 +774,9 @@ static inline void mp_bot_avoid(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
     if (shz_vec2_magnitude_sqr(away) < 1.0e-6f) away = shz_vec2_init(b->strafe * (me[1] - b->known[1]), b->strafe * (b->known[0] - me[0]));   /* on the line: sideways to the target */
     if (shz_vec2_magnitude_sqr(away) < 1.0e-6f) away = shz_vec2_init(1.0f, 0.0f);
     away = shz_vec2_normalize(away);
+    mp_bot_local_blocked(b, w, MP_LOCAL_AVOID);   /* #40: running into a wall: turn 90 degrees one way, then the other, then straight away again */
+    const float turn = b->local_flips % 3u == 1u ? 1.0f : b->local_flips % 3u == 2u ? -1.0f : 0.0f;
+    if (turn != 0.0f) away = shz_vec2_init(-away.y * turn, away.x * turn);
     o->move = 1;
     o->move_to[0] = me[0] + away.x * MP_BOT_ESCAPE_WU; o->move_to[1] = me[1] + away.y * MP_BOT_ESCAPE_WU; o->move_to[2] = me[2];
 }
