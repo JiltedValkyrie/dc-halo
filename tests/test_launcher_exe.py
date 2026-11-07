@@ -20,6 +20,9 @@ FAKE = r"""
 #include <stdio.h>
 int wmain(void) {   /* a stand-in interpreter: prints its own path (UTF-8), as the probe asks sys.executable, and exits CODE */
     wchar_t me[MAX_PATH]; char out[4 * MAX_PATH];
+#ifdef HANG
+    Sleep(INFINITE);   /* a probe that never answers and never closes its pipe */
+#endif
     GetModuleFileNameW(NULL, me, MAX_PATH);
     int n = WideCharToMultiByte(CP_UTF8, 0, me, -1, out, sizeof out, NULL, NULL);
     if (CODE == 0) fwrite(out, 1, n - 1, stdout);
@@ -52,10 +55,10 @@ class Exe(unittest.TestCase):
         src = base / "fake.c"
         src.write_text(FAKE, encoding="ascii")
         cls.dirs = {}
-        for key, exe, code in (("py_bad", "py.exe", 9009), ("py_ok", "py.exe", 0), ("python_ok", "python.exe", 0), ("python_bad", "python.exe", 1)):
+        for key, exe, code in (("py_bad", "py.exe", 9009), ("py_ok", "py.exe", 0), ("python_ok", "python.exe", 0), ("python_bad", "python.exe", 1), ("py_hang", "py.exe", "0 -DHANG")):
             d = base / key
             d.mkdir()
-            r = subprocess.run([str(ble.tool("gcc")), "-municode", f"-DCODE={code}", str(src), "-o", str(d / exe)], capture_output=True, creationflags=NO_WINDOW)
+            r = subprocess.run([str(ble.tool("gcc")), "-municode", *f"-DCODE={code}".split(), str(src), "-o", str(d / exe)], capture_output=True, creationflags=NO_WINDOW)
             assert r.returncode == 0, r.stderr
             cls.dirs[key] = d
 
@@ -63,11 +66,12 @@ class Exe(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def run_stub(self, *path_keys, exe="dc-halo-cli.exe", args=(), repo=None):
+    def run_stub(self, *path_keys, exe="dc-halo-cli.exe", args=(), repo=None, extra=None):
         env = {k: v for k, v in os.environ.items() if k.upper() != "PATH"}
+        env.update(extra or {})
         env["PATH"] = ";".join(str(self.dirs[k]) for k in path_keys)
         env["DCE_STUB_DRYRUN"] = "1"
-        r = subprocess.run([str((repo or self.repo) / exe), *args], env=env, capture_output=True, text=True, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
+        r = subprocess.run([str((repo or self.repo) / exe), *args], env=env, capture_output=True, text=True, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL, timeout=60)
         return r.returncode, r.stdout, r.stderr
 
     def test_four_exe_files_small_with_the_right_subsystem(self):
@@ -88,6 +92,19 @@ class Exe(unittest.TestCase):
             code, out, err = self.run_stub(*order)
             self.assertEqual(code, 0, err)
             self.assertIn(f"python: {self.dirs['py_ok'] / 'py.exe'}", out, order)
+
+    def test_a_hanging_probe_is_cut_off_with_its_tree_and_the_next_one_answers(self):
+        # Parity 2026-11-06: the pipe was read to its end before the time limit, so a probe that never closes it hung the stub
+        import time
+        t0 = time.monotonic()
+        code, out, err = self.run_stub("py_hang", "python_ok", extra={"DCE_STUB_PROBE_MS": "1500"})
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"python: {self.dirs['python_ok'] / 'python.exe'}", out)
+        self.assertLess(time.monotonic() - t0, 15)
+        hung = str(self.dirs["py_hang"] / "py.exe").lower()
+        left = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"Name='py.exe'\" | ForEach-Object { $_.ExecutablePath }"],
+                              capture_output=True, text=True, creationflags=NO_WINDOW).stdout.lower()
+        self.assertNotIn(hung, left)   # the job took the hung child with it
 
     def test_no_working_python_says_so(self):
         code, out, err = self.run_stub("py_bad", "python_bad")
@@ -126,6 +143,29 @@ class Exe(unittest.TestCase):
         ble.place(one, dest, say=said.append)   # never overwritten without --replace
         self.assertEqual((dest / "dc-halo.exe").read_bytes(), b"someone else's")
         self.assertIn("left as it is", said[-1])
+
+
+class Recycle(unittest.TestCase):
+    def test_the_path_goes_through_the_environment_not_the_script(self):
+        # Parity 2026-11-06: a path inside a single-quoted PowerShell string broke on an apostrophe in a folder name
+        seen = {}
+
+        def fake(cmd, **kw):
+            seen.update(cmd=cmd, env=kw["env"])
+            return subprocess.CompletedProcess(cmd, 1)
+        path = Path("C:/Users/O'Neill/dc-halo/dc-halo.exe")
+        self.assertFalse(ble.recycle(path, run=fake))
+        self.assertNotIn("O'Neill", " ".join(seen["cmd"]))
+        self.assertEqual(seen["env"][ble.RECYCLE_VAR], str(path))
+        self.assertIn("$env:" + ble.RECYCLE_VAR, ble.RECYCLE_SCRIPT)
+
+    @unittest.skipUnless(os.name == "nt", "Windows PowerShell")
+    def test_powershell_reads_an_apostrophe_path_whole(self):
+        with tempfile.TemporaryDirectory(prefix="it's ") as d:
+            path = str(Path(d) / "dc-halo.exe")
+            env = {**os.environ, ble.RECYCLE_VAR: path}
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", f"[Console]::Out.Write($env:{ble.RECYCLE_VAR})"], env=env, capture_output=True, text=True, creationflags=NO_WINDOW)
+            self.assertEqual(r.stdout, path)
 
 
 class Source(unittest.TestCase):

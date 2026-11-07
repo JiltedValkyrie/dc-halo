@@ -101,12 +101,39 @@ static int on_path(const wchar_t *name, wchar_t *out) {
     return 0;
 }
 
-/* Run a command with no window and its stdout read into `out`; the exit code, or -1 when it could not start or took longer than 20 s. */
+/* The probe's output, read by a thread of its own: the wait below keeps its time limit even when the child never closes the pipe. On the heap,
+ * because a reader stuck after a timeout is left behind (never touching the caller's buffer). */
+typedef struct { HANDLE rd; DWORD got; char text[4096]; } probe_read_t;
+
+static DWORD WINAPI probe_reader(LPVOID arg) {
+    probe_read_t *r = arg;
+    DWORD n;
+    while (r->got + 1 < sizeof r->text && ReadFile(r->rd, r->text + r->got, (DWORD)sizeof r->text - 1 - r->got, &n, NULL) && n) r->got += n;
+    return 0;
+}
+
+static DWORD probe_limit_ms(void) {   /* 20 s; DCE_STUB_PROBE_MS (tests) shortens it */
+    wchar_t v[16];
+    DWORD n = GetEnvironmentVariableW(L"DCE_STUB_PROBE_MS", v, 16);
+    long ms = n && n < 16 ? wcstol(v, NULL, 10) : 0;
+    return ms > 0 ? (DWORD)ms : 20000;
+}
+
+/* Run a command with no window and its stdout read into `out`; the exit code, or -1 when it could not start or took longer than the limit.
+ * The child runs in a job: at the limit the whole tree goes (py.exe starts python.exe, which would keep the pipe open). */
 static int run_quiet(wchar_t *cmd, char *out, DWORD cap) {
     SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
     HANDLE rd, wr;
+    out[0] = 0;
     if (!CreatePipe(&rd, &wr, &sa, 0)) return -1;
     SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+    HANDLE job = CreateJobObjectW(NULL, NULL);
+    if (job) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim;
+        ZeroMemory(&lim, sizeof lim);
+        lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &lim, sizeof lim);
+    }
     STARTUPINFOW si;
     ZeroMemory(&si, sizeof si);
     si.cb = sizeof si;
@@ -115,18 +142,36 @@ static int run_quiet(wchar_t *cmd, char *out, DWORD cap) {
     si.hStdError = wr;
     si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
     PROCESS_INFORMATION pi;
-    BOOL ok = CreateProcessW(NULL, cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, root, &si, &pi);
+    BOOL ok = CreateProcessW(NULL, cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, root, &si, &pi);
     CloseHandle(wr);
-    if (!ok) { CloseHandle(rd); return -1; }
-    DWORD got = 0, n;
-    while (got + 1 < cap && ReadFile(rd, out + got, cap - 1 - got, &n, NULL) && n) got += n;
-    out[got] = 0;
-    CloseHandle(rd);
+    if (!ok) { CloseHandle(rd); if (job) CloseHandle(job); return -1; }
+    if (job) AssignProcessToJobObject(job, pi.hProcess);
+    ResumeThread(pi.hThread);
+    probe_read_t *r = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof *r);
+    HANDLE reader = r ? (r->rd = rd, CreateThread(NULL, 0, probe_reader, r, 0, NULL)) : NULL;
     DWORD code = (DWORD)-1;
-    if (WaitForSingleObject(pi.hProcess, 20000) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
-    else TerminateProcess(pi.hProcess, 1);
+    if (WaitForSingleObject(pi.hProcess, probe_limit_ms()) == WAIT_OBJECT_0) {
+        GetExitCodeProcess(pi.hProcess, &code);
+    } else {   /* too long: the tree goes, and the answer does not count */
+        if (job) TerminateJobObject(job, 1);
+        TerminateProcess(pi.hProcess, 1);
+        code = (DWORD)-1;
+    }
+    if (job) CloseHandle(job);   /* KILL_ON_JOB_CLOSE: anything the child left behind goes with it, so the pipe closes */
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
+    if (reader && WaitForSingleObject(reader, 2000) == WAIT_OBJECT_0) {
+        DWORD n = r->got < cap ? r->got : cap - 1;
+        memcpy(out, r->text, n);
+        out[n] = 0;
+        CloseHandle(reader);
+        CloseHandle(rd);
+        HeapFree(GetProcessHeap(), 0, r);
+    } else {   /* a reader still stuck: left as it is (its memory too); no answer */
+        if (reader) { CancelSynchronousIo(reader); CloseHandle(reader); }
+        if (!r) CloseHandle(rd);
+        code = (DWORD)-1;
+    }
     return (int)code;
 }
 

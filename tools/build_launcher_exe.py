@@ -69,11 +69,16 @@ def build(out_dir, gcc, windres):
     return made
 
 
-def recycle(path):
+RECYCLE_VAR = "DCE_RECYCLE_PATH"
+# the path reaches PowerShell through the environment, never inside the script text: an apostrophe (or any quote) in a folder name cannot end a string there
+RECYCLE_SCRIPT = ("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile("
+                  f"$env:{RECYCLE_VAR}, 'OnlyErrorDialogs', 'SendToRecycleBin')")
+
+
+def recycle(path, run=subprocess.run):
     """To the Recycle Bin (never a delete); False when Windows cannot."""
-    script = ("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile("
-              f"'{path}', 'OnlyErrorDialogs', 'SendToRecycleBin')")
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
+    env = {**os.environ, RECYCLE_VAR: str(path)}
+    r = run(["powershell", "-NoProfile", "-Command", RECYCLE_SCRIPT], capture_output=True, env=env, creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
     return r.returncode == 0 and not Path(path).exists()
 
 
