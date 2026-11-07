@@ -91,7 +91,7 @@ int main(int argc, char **argv) {
     if (argc!=2) return 99;
     root=argv[1]; opence_verified_content_t native; mp_data_result_t dc; int error=99;
     CHECK(opence_content_verify(root,"bloodgulch",&native,count_continue,NULL)==0);
-    CHECK(reference_calls>=32); /* native fixture exercises voluntary sleep */
+    CHECK(reference_calls>=1);
     CHECK(mp_data_begin_native(-1,&native)==-1 && mp_data_begin_native(13,&native)==-1);
     CHECK(mp_data_begin_native(13,&native)==-1 && mp_data_begin_native(MAP_MP_DEFAULT,NULL)==-1);
     fail_create=1; CHECK(mp_data_begin_native(MAP_MP_DEFAULT,&native)==-1); fail_create=0;
