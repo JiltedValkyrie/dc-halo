@@ -114,14 +114,6 @@ static int mp_native_report_current(void *ctx,int32_t id,uint32_t generation) {
 static int mp_native_send(mp_run_t *r) {
     uint8_t bytes[OPENCE_TRANSPORT_TX_BYTES];size_t n;
     opence_transport_t *transport=&r->native->lobby->transport;
-    /* A modem says so once: mods naming dce-modem, which only the official server reads
-     * (an unmodified host stores and logs the text). 12+16+144+64+512 B, all fixed. */
-    if (transport->slow_line && !r->native->lobby->modem_told) {
-        uint8_t told[8+748]={0};
-        memcpy(told+8,"15",2); memcpy(told+8+12,"dce",3); memcpy(told+8+12+16+144+64,"dce-modem",9);
-        n=opence_dist_frame(told,sizeof told,OPENCE_DIST_CLIENT_BUILD,1,(int32_t)gameplay.tick,told+8,748,OPENCE_DIST_TCP,OPENCE_DIST_FROM_CLIENT);
-        if (n && opence_transport_reliable(transport,told,n)>0) r->native->lobby->modem_told=1;
-    }
     /* Fire origin always precedes any reliable reports for this tick. Native
      * camera-origin weapons have a genuine zero camera offset. */
     if ((int64_t)gameplay.tick-r->native->fire_origin_tick>=8) {
@@ -133,9 +125,7 @@ static int mp_native_send(mp_run_t *r) {
         r->native->fire_origin_tick=(int32_t)gameplay.tick;
     }
     n=opence_control_take(&r->native->control,bytes,sizeof bytes);
-    /* A modem sends every 3rd tick: each input carries 4 ticks of buttons, and a host stands a
-     * player still only after 10 silent ticks. 132 B x 30 is over the line (calculated). */
-    if (n && (!transport->slow_line || !(gameplay.tick%3u)) && opence_transport_datagram(transport,bytes,n)<0) return 0;
+    if (n && opence_transport_datagram(transport,bytes,n)<0) return 0;
     opence_reports_receipt_t receipt;
     n=opence_reports_take(&r->native->reports,(int32_t)gameplay.tick,mp_native_report_current,r,bytes,sizeof bytes,&receipt);
     if (n) {
