@@ -34,6 +34,43 @@ class MarkerTests(unittest.TestCase):
         self.assertGreater(abs(matrix(cryo[3:7], cryo[:3])[1, 2]), .99)
         self.assertEqual(cryo[7], 0)
 
+    def test_marker_names_match_without_case(self):
+        """#57: models.c:785 model_find_marker compares with _stricmp. The Pelican seat's camera marker name 'camera P-riderLM' is the model's 'camera p-riderlm':
+        an exact compare fell to node 0 (the hull's root), and x50's seated Jenkins camera stood over the bay, the roof see-through."""
+        class Tag:
+            def __init__(self, node):
+                self.node, self.path = node, 'pelican'
+        model = Tag({'markers': [{'name': 'camera p-riderlm', 'instances': [{'node index': 3, 'rotation': [0, 0, 0, 1], 'translation': [1.0, 0.5, 0.25]}]}],
+                     'regions': [{'permutations': [{'markers': [{'name': 'cd-passengerl01', 'node index': 2, 'rotation': [0, 0, 0, 1], 'translation': [0.0, 1.0, 0.0]}]}]}]})
+        node, m = Markers.marker(None, model, 'camera P-riderLM')
+        self.assertEqual(node, 3)
+        np.testing.assert_allclose(m[:3, 3], [1.0, 0.5, 0.25])
+        self.assertEqual(Markers.marker(None, model, 'CD-passengerL01')[0], 2)   # a region permutation's marker the same way
+        self.assertEqual(Markers.marker(None, model, 'camera P-riderLB', absent_ok=True)[0], 0)   # absent: node 0 (objects.c:1979)
+        with self.assertRaises(ValueError):
+            Markers.marker(None, model, 'camera P-riderLB')
+
+    def test_c10_x50_seated_camera_has_its_marker(self):
+        """The baked x50 row: the seated FIRST_PERSON at 2053 names a node of the Pelican and a marker off its origin (before #57: node 0, marker 0 0 0)."""
+        import struct
+        path = ROOT / 'assets_build/c10/campaign/cinematics.bin'
+        if not path.exists():
+            self.skipTest('c10 not built')
+        d = path.read_bytes()
+        ns = struct.unpack_from('<6I', d, 0)[2]
+        first, count = struct.unpack_from('<2I', d, 24)
+        base = 24 + 16 * ns
+        seated = []
+        for k in range(first, first + count):
+            tick, op = struct.unpack_from('<2I', d, base + 48 * k)
+            v = struct.unpack_from('<8f', d, base + 48 * k + 16)
+            if op == 35 and v[5] == 1.0:
+                seated.append((tick, v))
+        self.assertEqual([t for t, _ in seated], [2053])
+        v = seated[0][1]
+        self.assertGreaterEqual(v[4], 0)
+        self.assertGreater(abs(v[1]) + abs(v[2]) + abs(v[3]), 0.1)   # the seat's camera marker, not the hull origin
+
     def test_actual_mount_resolves_parent_order_and_rejects_cycle(self):
         cc = shutil.which(os.environ.get('CC', 'gcc'))
         if not cc:

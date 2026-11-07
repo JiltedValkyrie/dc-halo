@@ -49,14 +49,15 @@ class Markers:
     def marker(self, model, name, absent_ok=False):
         if not name:
             return -1, np.eye(4)
+        key = name.lower()   # #57: models.c:785 model_find_marker compares with _stricmp (the Pelican seat's 'camera P-riderLM' is the model's 'camera p-riderlm')
         for marker in model.node['markers']:
-            if marker['name'] == name and marker['instances']:
+            if marker['name'].lower() == key and marker['instances']:
                 mk = marker['instances'][0]
                 return mk['node index'], matrix(mk['rotation'], mk['translation'])
         for region in model.node['regions']:
             for perm in region['permutations']:
                 for mk in perm['markers']:
-                    if mk['name'] == name:
+                    if mk['name'].lower() == key:
                         return mk['node index'], matrix(mk['rotation'], mk['translation'])
         if absent_ok:   # objects.c:1979 object_get_marker_by_name: no such marker -> node 0, identity node matrix, the object's own node 0 frame
             return 0, np.eye(4)
