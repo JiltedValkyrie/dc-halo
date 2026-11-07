@@ -24,7 +24,7 @@ int main(int argc, char **argv) {
         const float q[3] = { strtof(argv[a + 3], NULL), strtof(argv[a + 4], NULL), strtof(argv[a + 5], NULL) };
         const int s = mp_nav_nearest(&nav, p), e = mp_nav_nearest(&nav, q);
         uint16_t r[MP_NAV_MAX];
-        const int len = mp_nav_route(&nav, &work, s, e, 1, r, MP_NAV_MAX);   /* teleports in the graph: Dijkstra */
+        const int len = mp_nav_route(&nav, &work, s, e, 1, r, MP_NAV_MAX);   /* teleports 1: the heuristic counts the graph's teleporters (#40) */
         float cost = 0.0f;
         unsigned kinds = 0;
         int cur = s;

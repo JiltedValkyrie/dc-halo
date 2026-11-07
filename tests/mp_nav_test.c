@@ -33,6 +33,9 @@ static int dense_fuzz(int trials, int *fail, int *bad) {
                 const float d = mp_nav_dist(fnodes[i].pos, fnodes[flinks[k].to].pos);
                 if (flinks[k].cost < d) flinks[k].cost = d;
             }
+        if (trial & 1)   /* #40: teleporters, cheaper than their length (the straight distance alone is no longer a bound) */
+            for (int t = 0; t < 1 + trial % MP_NAV_TEL_MAX; t++) { const int k = rand() % nl; flinks[k].kind = MP_LINK_TELEPORT; flinks[k].cost = 0.5f; }
+        work.tel_links = NULL;   /* rebuilt in place: find its teleporters again */
         mp_nav_t nav = { fnodes, flinks, FN, (uint16_t)nl };
         const int s = rand() % FN, e = rand() % FN;
         static float dist[FN]; static char done[FN];
@@ -47,7 +50,7 @@ static int dense_fuzz(int trials, int *fail, int *bad) {
         }
         uint16_t r[FN];
         if (s == e) continue;
-        for (int mode = 0; mode < 2; mode++) {   /* A* and Dijkstra (teleports 1) */
+        for (int mode = trial & 1; mode < 2; mode++) {   /* A* (no teleporters only) and the teleporter-aware A* (teleports 1) */
             const int n = mp_nav_route(&nav, &work, s, e, mode, r, FN);
             const int reachable = dist[e] < 3e38f;
             if (reachable && n < 0) { (*fail)++; continue; }
@@ -129,6 +132,11 @@ int main(void) {
     nav.link_count = (uint16_t)build(10, -5, tp_a, tp_b);
     n = mp_nav_route(&nav, &work, left, right, 1, r, MP_NAV_MAX);
     CHECK(n == 3 && r[0] == tp_a && r[1] == tp_b && r[2] == right, "teleporter: walk 1, teleport, walk 1");
+    /* #40: the heuristic counts the teleporter, so a capped plan goes straight to it: 8 closed nodes reach the far side (plain Dijkstra closes every node within 2 wu first) */
+    n = mp_nav_route_capped(&nav, &work, left, right, 1, r, MP_NAV_MAX, 8);
+    CHECK(work.partial == 0 && n == 3 && r[1] == tp_b && work.expanded <= 5, "teleporter, cap 8: the whole route, a few closed nodes");
+    CHECK(work.tel_n == 1 && work.tel_lb[0] == 1.0f, "one teleporter, its exit 1 wu from the goal");
+    work.tel_links = NULL;
     /* nearest node */
     const float p[3] = { 3.4f, 7.6f, 0.2f };
     CHECK(mp_nav_nearest(&nav, p) == 8 * GW + 3, "nearest node");
