@@ -99,6 +99,8 @@ int main(int argc,char **argv) {
     def lifecycle(self, probe=False, clock=False):
         if not CC:
             self.skipTest("needs host C compiler")
+        if os.name == "nt":
+            self.skipTest("native lobby harness needs a POSIX host: it crashes on Windows (nit-24)")
         source = pinned_opence()
         if not source:
             self.skipTest("needs pinned native source for settings oracle")
