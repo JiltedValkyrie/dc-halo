@@ -597,8 +597,9 @@ class WiringSourceRules(unittest.TestCase):
     def test_vehicles_have_no_card_rule_of_their_own(self):
         self.assertIn("if(campaign_mode && (r[28]==1 || (r[28]==2 && !cryo_unit))) continue;", LEVEL)    # .pl vehicle rows (kinds 1 and 2) stay skipped: gameplay vehicles come from vehicles.bin; only a cryo tube unit of kind 2 is kept (the cryo work changed the text)
         # the "vehicles are cards by default" rule is gone: no name classifier, no per-model vehicle / card_required flags
-        for gone in ("prop_requires_card", "vehicle_card(", "card_required", "m->vehicle", ".vehicle :", "IMPOSTOR_CARD_HIDE"):
+        for gone in ("prop_requires_card", "vehicle_card(", "card_required", ".vehicle :", "IMPOSTOR_CARD_HIDE"):
             self.assertNotIn(gone, LEVEL, gone)
+        self.assertNotRegex(LEVEL, r"m->vehicle")   # the old per-model vehicle flag (mm->vehicles, the match's own vehicles table of #52, is another field)
         self.assertIn("return pl->representation == 2;", function("placement_may_card"))   # Card is the explicit request only (and only in a cutscene: if (!cinema_mode) return 0 above it, her ruling 2026-10-29)
         load = function("vehicle_models_load")
         self.assertIn("m->card_tried = 1;", load)   # a gameplay vehicle never loads an impostor atlas, an enemy ship neither (her ruling 2026-10-29) ...
@@ -659,7 +660,7 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("vehicle_checkpoint_restore();", function("restore_checkpoint"))
         self.assertIn("vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;", function("vehicle_checkpoint_restore"))
         self.assertIn("vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;", function("campaign_begin_state"))
-        self.assertIn('vehicle_defs_load(map_file("vehicles.bin"),map_file("vehicle_preview.flag"),map_file("vehpaths.bin"))', LEVEL)
+        self.assertIn('vehicle_defs_load(VEHICLES_FILE(),map_file("vehicle_preview.flag"),map_file("vehpaths.bin"))', LEVEL)   # VEHICLES_FILE(): the folder's vehicles.bin, or a hosted match's own table (#52)
         self.assertIn("vehicle_defs_free();", function("level_set_map_folder"))   # level_set_map(map) = level_set_map_folder(map, NULL)
 
     def test_only_simulated_and_path_driven_types_are_loaded_and_created(self):

@@ -98,6 +98,8 @@ static void amove_reset_all(void) {}   /* level.c: the OpenCE mover keeps per ac
 static void carrier_burst_reset(void) {}   /* level.c: the forms a carrier burst queued (tests/test_carrier_burst.py runs the real one) */
 static int ug_latched;   /* level.c: F1 UNDERGROUND cave latch (tests/test_cull_leaks.py runs the real one) */
 static uint8_t opening_quiet;   /* level.c: F-START-POINT-OPENING (ef84bbe): the quiet opening's flag, declared before campaign_events */
+int menu_dev_image;   /* menu.h declares it extern: 0 on the host */
+static uint8_t start_hold, start_hold_rows, start_floor_pending;   /* level.c #54: the dev START POINT hold and floor check (tests/test_start_floor.py) */
 static void heap_leak_row(const char *where) { (void)where; }   /* level.c HEAPLEAK diagnostic */
 static void heap_census_row(const char *where) { (void)where; }   /* level.c HEAPCENSUS diagnostic (F128) */
 static void heap_census_load(const char *where) { (void)where; }   /* level.c F-CENSUS-STALL: the load's summary, its list after 3 s of play */
@@ -213,6 +215,7 @@ static float vehicle_accum;
 static uint32_t vehicle_retry_tick;
 static uint64_t vehicle_row_warned, vehicle_drawn_rows;   /* level.c R2 / R6 serial rows: cleared with the vehicles */
 static void vehicle_defs_load(const char *path, const char *preview, const char *paths) { (void)path; (void)preview; (void)paths; }
+#define VEHICLES_FILE() map_file("vehicles.bin")   /* level.c #52: the campaign ELF macro */
 static void vehicle_coll_load(const char *pak, const char *feat) { (void)pak; (void)feat; }   /* VEHICLES B: tests/test_vehcoll.py */
 static void vehicle_defs_free(void) {}
 static void vehicle_player_clear(void) {}   /* P-B4: the player's seat; the harness has none */
