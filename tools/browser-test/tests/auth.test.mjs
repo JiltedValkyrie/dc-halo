@@ -94,3 +94,22 @@ test("password guesses are limited per client, and a right password is refused o
   // Right passwords do not spend the budget.
   for (let n = 0; n < 12; n++) assert.notEqual((await worker.fetch(basic(env.TEST_PASSWORD, "198.51.100.43"), env)).status, 429);
 });
+
+test("the licence page opens without signing in, and pages link to it", async () => {
+  const e = env();
+  for (const path of ["/licenses.html", "/licenses.mjs", "/LICENSE-GPL-2.0.txt", "/LICENSE-EJS-GPL-3.0.txt"])
+    assert.equal((await worker.fetch(request(path), e)).status, 200, path);
+  for (const page of ["index.html", "signin.html"])
+    assert.match(await readFile(new URL("../public/" + page, import.meta.url), "utf8"), /href="\/licenses\.html">Source and licences</);
+  const licences = await readFile(new URL("../public/licenses.html", import.meta.url), "utf8");
+  const pins = JSON.parse(await readFile(new URL("../core-patches/pins.json", import.meta.url), "utf8"));
+  for (const commit of [pins.flycast, pins.wasmFoundation, pins.ejsRetroArch]) assert.ok(licences.includes(commit), commit);
+});
+test("the core is built from source: no prebuilt object is linked by hash", async () => {
+  const script = await readFile(new URL("../core-patches/build-network.sh", import.meta.url), "utf8");
+  assert.match(script, /emcc [^\n]*flycast_stubs\.c/);
+  assert.doesNotMatch(script, /prebuiltSha256/);
+  const stubs = await readFile(new URL("../core-patches/flycast_stubs.c", import.meta.url), "utf8");
+  for (const symbol of ["fill_short_pathname_representation", "fill_short_pathname_representation_noext", "bm_Reset", "__wrap_glGetString", "__real_glGetString"])
+    assert.ok(stubs.includes(symbol), symbol);
+});
