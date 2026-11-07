@@ -15,6 +15,8 @@ static uint32_t mock_now, mock_latency = 20, mock_dial_ms;
 static int mock_fail, mock_port_fail;   /* the bring-up fails (no carrier); the socket move fails (port in use) */
 static mock_dg_t wire[1024];
 static int nwire;
+static int mock_rx_skip;            /* next recvs read as directory datagrams (src/net/net_kos.c); negative: every recv */
+static unsigned mock_rx_skip_seen;
 static const uint32_t IPS[NET_MOCK_CONSOLES] = { 0xC0A80114u, 0xC0A80115u, 0xC0A80116u, 0xC0A80117u, 0xC0A80118u };   /* 192.168.1.20 / .21 */
 static uint32_t mock_ip0;   /* non-zero: side 0's address instead of IPS[0] */
 
@@ -75,6 +77,7 @@ int net_link_send(uint32_t ip, uint16_t port, const void *buf, unsigned len) {
 int net_link_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) {
     mock_link_t *l = &links[mock_cur];
     if (l->state != NET_L_UP) return -1;
+    if (mock_rx_skip && (mock_rx_skip < 0 || mock_rx_skip-- > 0)) { mock_rx_skip_seen++; return NET_LINK_RX_SKIP; }
     for (int i = 0; i < nwire; i++) {
         mock_dg_t *d = &wire[i];
         if (d->to_ip != l->ip || d->to_port != l->port || (int32_t)(d->at - mock_now) > 0) continue;   /* across the clock wrap too */

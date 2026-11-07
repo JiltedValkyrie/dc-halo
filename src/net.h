@@ -64,6 +64,7 @@ int net_link_set_port(uint16_t port);
  * recv cuts a datagram longer than cap without telling: pass cap = NET_MAX_PACKET + 1, so an oversize one reads as too long and net_proto.h drops it. */
 int net_link_send(uint32_t ip, uint16_t port, const void *buf, unsigned len);
 int net_link_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port);
+#define NET_LINK_RX_SKIP (-2)   /* recv took a datagram that was not for the caller (a directory reply): more may wait behind it, read on */
 /* Closes the socket and the link (hang up on the modem), frees the net heap; safe in any state, never blocks: the close runs on a thread (NET_L_CLOSING
  * until a later net_link_state() sees it done, then NET_L_DOWN). Asked during the bring-up it starts once the bring-up is done (a dial: up to 60 s). */
 void net_link_close(void);

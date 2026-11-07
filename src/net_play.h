@@ -468,6 +468,7 @@ static inline int net_play_poll(net_play_t *p, net_play_data_fn on_data, void *u
     for (unsigned i = 0; i < NET_PLAY_RX_PER_FRAME; i++) {
         uint32_t ip; uint16_t port;
         const int n = net_link_recv(p->rx, sizeof p->rx, &ip, &port);
+        if (n == NET_LINK_RX_SKIP) continue;   /* counts toward the frame's bound, but does not end the frame's receive */
         if (n <= 0) break;
         p->row_rx_bytes += (uint32_t)n;
 #ifdef NET_PLAY_KIND_COUNTS

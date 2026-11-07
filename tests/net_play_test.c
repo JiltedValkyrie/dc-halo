@@ -340,6 +340,23 @@ int main(void) {
         CHECK(q.quality == NET_Q_BAD);
     }
 
+    {   /* PR55 S2-6: a directory datagram does not end the frame's receive, and an endless run of them cannot spin it */
+        start(0, 0);
+        frames(500, 0);
+        CHECK(st_host == NET_PLAY_JOINED && st_guest == NET_PLAY_JOINED);
+        const unsigned before = got_host.n;
+        uint8_t p[24] = { 0 };
+        mock_cur = 1; net_play_send(&guest, NET_K_INPUT, p, sizeof p);
+        mock_now += mock_latency + 1;
+        mock_cur = 0; mock_rx_skip = 3; mock_rx_skip_seen = 0;
+        net_play_poll(&host, on_data, &got_host);
+        CHECK(mock_rx_skip_seen == 3 && got_host.n == before + 1);   /* the INPUT behind the junk, this frame */
+        mock_rx_skip = -1; mock_rx_skip_seen = 0;
+        net_play_poll(&host, on_data, &got_host);
+        mock_rx_skip = 0;
+        CHECK(mock_rx_skip_seen == NET_PLAY_RX_PER_FRAME);
+    }
+
     printf("net_play: %d failures\n", failures);
     return failures != 0;
 }

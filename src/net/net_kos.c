@@ -633,7 +633,7 @@ int net_link_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) {
     /* Optional MP directory proof; bounded copy only, crypto stays on worker.
      * Ordinary DCE packets and socket ownership retain the existing path. */
     extern int directory_publish_intercept(const void *,unsigned,uint32_t,uint16_t) __attribute__((weak));
-    if(directory_publish_intercept&&directory_publish_intercept(buf,(unsigned)n,*ip,*port))return 0;
+    if(directory_publish_intercept&&directory_publish_intercept(buf,(unsigned)n,*ip,*port))return NET_LINK_RX_SKIP;
     return (int)n;
 }
 
