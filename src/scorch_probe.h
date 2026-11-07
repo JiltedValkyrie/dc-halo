@@ -92,4 +92,61 @@ static inline int scorch_on_structure(float world, float device, float object) {
     return scorch_on_structure_tie(world, device, object, SCORCH_PROBE_TIE);
 }
 
+/* The decal quad's frame (level.c draw_decals): t and u span the surface along the decal's rotation about its normal n. Corner k is
+ * centre + t * (k & 1 ? s : -s) + u * (k & 2 ? -s : s). */
+static inline void scorch_decal_frame(const float n[3], float rot, float t[3], float u[3]) {
+    const float nx = n[0], ny = n[1], nz = n[2];
+    float rx, ry, rz;
+    if (shz_fabsf(nz) < 0.9f) { rx = -ny; ry = nx; rz = 0.0f; }
+    else { rx = 0.0f; ry = -nz; rz = ny; }
+    const float rl = shz_invf_fsrra(rx * rx + ry * ry + rz * rz);
+    rx *= rl; ry *= rl; rz *= rl;
+    const float bx = ny * rz - nz * ry, by = nz * rx - nx * rz, bz = nx * ry - ny * rx;
+    const shz_sincos_t spin = shz_sincosf(rot);
+    t[0] = rx * spin.cos + bx * spin.sin; t[1] = ry * spin.cos + by * spin.sin; t[2] = rz * spin.cos + bz * spin.sin;
+    u[0] = bx * spin.cos - rx * spin.sin; u[1] = by * spin.cos - ry * spin.sin; u[2] = bz * spin.cos - rz * spin.sin;
+}
+
+/* F-DECAL-CENTRE, shrink to fit (Lead ruling 2026-11-06): a blast scorch is a flat quad. OpenCE clips its polygon to the surface and wraps it over
+ * edges within 40 degrees (effects/decals.c decal_new_from_collision :1559, decal_clip_to_surface :1081-1430); the port has no polygon clipper
+ * (DEPARTURE: a clip fan is ~18 KB of code), so a quad that would overhang a ledge or a pit lip or cut into a wall corner is shrunk instead. Each
+ * corner is traced along the normal, SCORCH_FIT_REACH wu either way; a corner passes when the surface is within SCORCH_FIT_HOVER of the decal plane
+ * (SCORCH_FIT_SLOPE_HOVER where the surface under it turns by more than about 10 degrees). All four pass: that size; else half the size, twice;
+ * else no scorch. hover(): 1 and the signed distance (positive: the surface lies below the plane, the corner hangs in the air) and the surface
+ * normal there; 0 when no surface is within the reach. At most SCORCH_FIT_TRIES x 4 traces. failed: the corners that failed at the last size tried. */
+#define SCORCH_FIT_REACH 0.25f
+#define SCORCH_FIT_HOVER 0.05f
+#define SCORCH_FIT_SLOPE_HOVER 0.1f
+#define SCORCH_FIT_SLOPE_DOT 0.985f
+#define SCORCH_FIT_TRIES 3
+typedef int (*scorch_hover_fn)(void *ctx, const float c[3], const float n[3], float *hover, float hit_n[3]);
+static inline float scorch_fit(const float at[3], const float n[3], float rot, float s, scorch_hover_fn hover_of, void *ctx, float hovers[4], unsigned *failed) {
+    float t[3], u[3];
+    scorch_decal_frame(n, rot, t, u);
+    for (int attempt = 0; attempt < SCORCH_FIT_TRIES; attempt++, s *= 0.5f) {
+        unsigned bad = 0;
+        for (int k = 0; k < 4; k++) {
+            const float sx = (k & 1) ? s : -s, sy = (k & 2) ? -s : s;
+            const float c[3] = { at[0] + t[0] * sx + u[0] * sy, at[1] + t[1] * sx + u[1] * sy, at[2] + t[2] * sx + u[2] * sy };
+            float h = 0.0f, hn[3] = { 0.0f, 0.0f, 0.0f };
+            const int found = hover_of(ctx, c, n, &h, hn);
+            const float tol = hn[0] * n[0] + hn[1] * n[1] + hn[2] * n[2] >= SCORCH_FIT_SLOPE_DOT ? SCORCH_FIT_HOVER : SCORCH_FIT_SLOPE_HOVER;
+            if (hovers) hovers[k] = found ? h : SCORCH_FIT_REACH;
+            if (!found || shz_fabsf(h) > tol) bad |= 1u << k;
+        }
+        if (failed) *failed = bad;
+        if (!bad) return s;
+    }
+    return 0.0f;
+}
+
+/* F-DECAL-EDGE: a decal's cell of a sheet, pulled in by half a texel each side (Cortana's diagnosis: bilinear filtering at the cell's edge read the
+ * neighbour cell, and at 0 the wrap read the opposite edge, a line along the quad's border). Only draw_decals calls it: the sheets are shared with particles. */
+static inline void scorch_uv_inset(float uv[4], unsigned w, unsigned h) {
+    if (!w || !h) return;
+    const float du = 0.5f / (float)w, dv = 0.5f / (float)h;
+    uv[0] += du; uv[2] -= du;
+    uv[1] += dv; uv[3] -= dv;
+}
+
 #endif

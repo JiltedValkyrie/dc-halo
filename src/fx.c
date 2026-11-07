@@ -163,6 +163,21 @@ void fx_enemy_flash(fx_t *fx, const float pos[3], int plasma) {
 void (*fx_decal_hook)(const float pos[3], const float normal[3], int blood);
 
 void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius) {
+    fx_decal_rot(fx, pos, normal, radius, fx_decal_angle(fx));   /* OpenCE random rotation unless the tag sets no_random_rotation */
+}
+
+float fx_decal_angle(fx_t *fx) { return frand(fx) * 6.2831853f; }
+
+float fx_blast_decal_radius(float radius) {
+    float burn = radius * FX_DECAL_BLAST;
+    if (burn < FX_DECAL_BLAST_MIN)
+        burn = FX_DECAL_BLAST_MIN;
+    if (burn > FX_DECAL_BLAST_MAX)
+        burn = FX_DECAL_BLAST_MAX;
+    return burn;
+}
+
+void fx_decal_rot(fx_t *fx, const float pos[3], const float normal[3], float radius, float rot) {
     if (fx_decal_hook) fx_decal_hook(pos, normal, 0);
     unsigned cap = fx->decal_cap ? fx->decal_cap : 1;
     if (cap > FX_DECAL_MAX)
@@ -181,7 +196,7 @@ void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius)
     }
     d->n[0] = nx; d->n[1] = ny; d->n[2] = nz;
     d->radius = radius > 0.01f ? radius : 0.01f;
-    d->rot = frand(fx) * 6.2831853f;   /* OpenCE random rotation unless the tag sets no_random_rotation */
+    d->rot = rot;
     unsigned q = fx->decal_quality;
     if (q >= FX_DECAL_QUALITY_COUNT)
         q = 1;
@@ -292,12 +307,7 @@ void fx_explosion_ex(fx_t *fx, const float pos[3], float radius, int decal) {
 
 void fx_explosion_at(fx_t *fx, const float pos[3], float radius, const float decal_at[3], const float decal_n[3]) {
     static const float up[3] = { 0, 0, 1 };
-    float burn = radius * FX_DECAL_BLAST;
-    if (burn < FX_DECAL_BLAST_MIN)
-        burn = FX_DECAL_BLAST_MIN;
-    if (burn > FX_DECAL_BLAST_MAX)
-        burn = FX_DECAL_BLAST_MAX;
-    if (decal_at) fx_decal(fx, decal_at, decal_n, burn);
+    if (decal_at) fx_decal(fx, decal_at, decal_n, fx_blast_decal_radius(radius));
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, radius * 0.3f, radius * 0.7f);
     tint(f, 1.0f, 0.9f, 0.7f);
     for (int i = 0; i < 6; i++) {   /* fireball puffs */

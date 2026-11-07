@@ -99,7 +99,16 @@ class Wiring(unittest.TestCase):
     def test_only_drops_move_and_the_save_follows(self):
         body = LEVEL[LEVEL.index("static void pickups_physics_frame(void) {"):]
         body = body[:body.index("\n}\n")]
-        self.assertIn("if (!p->occupied || p->model_tag", body)   # placed pickups (model_tag != 0) are drawn from their placement row
+        self.assertIn("if (p->model_tag || (p->kind == GP_PICKUP_SKULL", body)   # placed pickups (model_tag != 0) are drawn from their placement row
+        self.assertIn("if (!p->occupied) { item_phys_slot(&pickup_phys[i], &pickup_phys_id[i], 0, 0, NULL); continue; }", body)   # F-PICKUP-STALE-PHYS: an empty slot forgets its drop
+        self.assertLess(body.index("if (!p->occupied)"), body.index("if (p->model_tag"))
+        reset = LEVEL[LEVEL.index("static void pickups_physics_reset(void) {"):]
+        reset = reset[:reset.index("\n}\n")]
+        self.assertIn("memset(pickup_phys_id, 0, sizeof(pickup_phys_id));", reset)
+        self.assertIn("gameplay_init(&gameplay,difficulty,7);pickups_physics_reset();", LEVEL)   # a level start
+        self.assertIn("actor_death_reset(0);   /* M4", LEVEL)
+        revert = LEVEL[LEVEL.index("actor_death_reset(0);   /* M4"):]
+        self.assertLess(revert.index("pickups_physics_reset();"), 200)                # a revert
         self.assertIn("memcpy(gameplay.pickup_save[k].pos, p->pos, 12);", body)
         self.assertIn("if (steps > 4u) steps = 4u;", body)
 

@@ -109,6 +109,11 @@ void fx_smoke_plume(fx_t *fx, const float pos[3], float radius);
 void fx_plasma_impact(fx_t *fx, const float pos[3], const float normal[3], float r, float g, float b);
 /* One plasma-burn scorch on a hit surface. radius is half-size in wu. */
 void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius);
+/* F-DECAL-CENTRE: a blast's scorch is fitted (level.c) before it is placed, so its rotation is drawn first (fx_decal_angle, the same random draw fx_decal makes) and
+ * handed in; fx_blast_decal_radius is the scorch half size fx_explosion_at gives a blast of `radius`. */
+float fx_decal_angle(fx_t *fx);
+float fx_blast_decal_radius(float radius);
+void fx_decal_rot(fx_t *fx, const float pos[3], const float normal[3], float radius, float rot);
 /* VERBOSE diagnostics only (level.c decal_dist_row, set while the verbose overlay is on): called with every new decal's point and normal. NULL: nothing. */
 extern void (*fx_decal_hook)(const float pos[3], const float normal[3], int blood);
 /* A body hit's blood (GP_EVENT_BODY_IMPACT, the struck material's response effect: weapons.bin wpn_spatter_t). rgb 0..1 the species colour.

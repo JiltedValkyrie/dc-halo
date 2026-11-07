@@ -501,6 +501,8 @@ int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t
     return hit;
 }
 
+int coll_trace_structure(const float a[3], const float b[3], float radius, coll_trace_t *t) { return trace_tree(a, b, radius, t); }
+
 int coll_trace_vision(const float a[3], const float b[3], coll_trace_t *t) {
     t->fraction = 1.0f;
     t->normal[0] = t->normal[1] = t->normal[2] = 0;

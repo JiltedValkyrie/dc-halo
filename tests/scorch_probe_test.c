@@ -23,6 +23,15 @@ static float wall_fraction(const float a[3], const float b[3], float wall) {
     return (wall - a[0]) / (b[0] - a[0]);
 }
 
+/* scorch_fit's corner trace on a floor z = 0 for x < *ledge, nothing past it (the drop is deeper than the reach) */
+static int floor_hover(void *ctx, const float c[3], const float n[3], float *hover, float hit_n[3]) {
+    (void)n;
+    if (c[0] >= *(const float *)ctx) return 0;
+    *hover = c[2];
+    hit_n[0] = 0.0f; hit_n[1] = 0.0f; hit_n[2] = 1.0f;
+    return 1;
+}
+
 int main(void) {
     static devices_t d;
     devices_init(&d);
@@ -120,6 +129,34 @@ int main(void) {
     assert(devices_trace(&d, a, b, 0.0f, n) == 1.0f && floor_f < 1.0f && scorch_on_structure(floor_f, 1.0f, 1.0f));
     scorch_probe_segment(hit, back, a, b);
     assert(!scorch_on_structure(1.0f, devices_trace(&d, a, b, 0.0f, n), 1.0f));
+
+    /* F-DECAL-CENTRE shrink to fit, on a floor z = 0 that ends at x = ledge (a drop past it): a blast scorch 1.0 wu half size at x 0 */
+    {
+        float ledge = 100.0f, hov[4];
+        unsigned failed = 0;
+        const float at[3] = {0.0f, 0.0f, 0.0f}, up[3] = {0.0f, 0.0f, 1.0f};
+        assert(scorch_fit(at, up, 0.3f, 1.0f, floor_hover, &ledge, hov, &failed) == 1.0f && failed == 0);   /* open floor: full size, 4 traces */
+        ledge = 0.5f;   /* at rot 0.3 the corners reach 1.25 s out along x: 1.25 and 0.63 hang past the ledge, at s 0.25 (0.31) they all stand on it */
+        const float s = scorch_fit(at, up, 0.3f, 1.0f, floor_hover, &ledge, hov, &failed);
+        assert(s == 0.25f && failed == 0);
+        ledge = 0.1f;   /* the centre on the lip: no size fits, no scorch (never a quad in the air) */
+        assert(scorch_fit(at, up, 0.3f, 1.0f, floor_hover, &ledge, hov, &failed) == 0.0f && failed != 0);
+        /* the frame is the one draw_decals draws: corners at +-s along t and u, perpendicular, in the surface */
+        float t[3], u[3];
+        scorch_decal_frame(up, 0.3f, t, u);
+        assert(fabsf(t[0] * u[0] + t[1] * u[1] + t[2] * u[2]) < 1e-5f && fabsf(t[2]) < 1e-6f && fabsf(u[2]) < 1e-6f);
+        assert(fabsf(t[0] * t[0] + t[1] * t[1] - 1.0f) < 1e-4f);
+    }
+    /* F-DECAL-EDGE: the decal cell half a texel in; zero size (sheet not loaded) leaves it */
+    {
+        float uv[4] = {0.0f, 0.0f, 0.5f, 0.5f};
+        scorch_uv_inset(uv, 64, 128);
+        assert(fabsf(uv[0] - 0.5f / 64.0f) < 1e-7f && fabsf(uv[2] - (0.5f - 0.5f / 64.0f)) < 1e-7f);
+        assert(fabsf(uv[1] - 0.5f / 128.0f) < 1e-7f && fabsf(uv[3] - (0.5f - 0.5f / 128.0f)) < 1e-7f);
+        float same[4] = {0.0f, 0.0f, 0.5f, 0.5f};
+        scorch_uv_inset(same, 0, 0);
+        assert(same[0] == 0.0f && same[2] == 0.5f);
+    }
 
     printf("scorch probe test passed\n");
     return 0;
