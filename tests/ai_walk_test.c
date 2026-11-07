@@ -703,6 +703,8 @@ int main(int argc, char **argv) {
         gameplay_set_move_actor(w_move_slot);          /* level.c load_assets: registered, w_move_slot falls back to w_move when the mover is off */
         ai_set_body_trace_actor(ai_body_actor_cb);
         printf("mover_bip %d\n", amove_on());
+        const char *budget = getenv("AI_SKIP_BUDGET");   /* F-HITCH-PROBES: the corner skip's probes a tick; 0 = no budget (unset: the game's default) */
+        if (budget) ai_set_skip_budget(atoi(budget));
         if (want && !strcmp(want, "bip")) CHECK(rc == 0);
     }
     shot_game = &game;
@@ -772,6 +774,7 @@ int main(int argc, char **argv) {
     printf("probe_steps_max %lu\nprobe_over_100_steps %lu\nprobe_us_max %.1f\n", probe_steps_max, probe_over_100, probe_us_max);
     printf("step_calls %lu\nstep_us_mean %.2f\nprobe_calls %lu\nprobe_us_mean %.2f\nmover_resets %lu\n", step_timed, step_timed ? step_us_total / (double)step_timed : 0.0,
            probe_timed, probe_timed ? probe_us_total / (double)probe_timed : 0.0, (unsigned long)amove_total_resets);
+    printf("skip_deferred %lu\n", (unsigned long)ai_skip_deferred());   /* F-HITCH-PROBES: corner skips the budget put off a tick */
     printf(failed ? "FAILED\n" : "ok\n");
     return failed != 0;
 }

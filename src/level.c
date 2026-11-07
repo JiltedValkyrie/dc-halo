@@ -25470,6 +25470,10 @@ static void zoom_sound_frame(void) {
     sfx_play(snd, 255, 128);
 }
 
+#if SERIAL_VERBOSE
+static void hitchm_row(void);         /* F-HITCH-PROBES (defined with ai_body_trace_for) */
+static void hitchm_frame_end(void);
+#endif
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     if (X10PERF) ta_layers_on = !CPERF_OFF(CP_LAYERS);   /* CINEMA PERF: every model's extra texanim layers in a baked scene, back on outside one (the gallery sets it around its own draw) */
@@ -25713,8 +25717,14 @@ static void render_world(void) {
                 if(IO_ACC_US(io_prof.last[i])>=1000) n+=snprintf(buf+n,sizeof(buf)-(size_t)n," %s %lu",io_names[i],(unsigned long)(IO_ACC_US(io_prof.last[i])/1000));
         }
         if(frame_profile.hitches<=40) { printf("%s\n",buf); if(FT_ON()) ft_hitch_rows(frame_profile.hitches); }   /* the cap of 40 is shared with the HITCHX rows */
+#if SERIAL_VERBOSE
+        if(frame_profile.hitches<=40 && serial_verbose) hitchm_row();   /* F-HITCH-PROBES: the frame's steering probes, under the same cap */
+#endif
         frame_profile.hitch_new=0;
     }
+#if SERIAL_VERBOSE
+    hitchm_frame_end();
+#endif
     ft_frame_end();
     if(frame_profile.valid) {
         prof_worst_ms=(uint32_t)(frame_profile.worst_ms+.5);
@@ -30818,6 +30828,36 @@ static void probe_census_add(const gameplay_actor_t *a, float length, uint32_t u
     memset(probe_census, 0, sizeof probe_census); memset(probe_census_us, 0, sizeof probe_census_us);
 }
 
+/* HITCHM (F-HITCH-PROBES, Lead ruling 2026-11-06; SERIAL_VERBOSE images, SERIAL LOG FULL): with a Hitch row, the frame's steering body probes by caller (skip / detour / reach /
+ * other: count, mover chunks, ms, blocked), the corner skips the budget deferred, and the worst probe's actor with the live actors within 3 wu of it. Under the Hitch row's cap. */
+#if SERIAL_VERBOSE
+static struct { uint32_t n[AI_PROBE_CALLERS], chunks[AI_PROBE_CALLERS], us[AI_PROBE_CALLERS], blocked[AI_PROBE_CALLERS], worst_us; int worst_slot; float worst_pos[3]; } hitchm;
+static uint32_t hitchm_deferred0;
+static void hitchm_add(const gameplay_actor_t *a, float length, uint32_t us, int blocked) {
+    const unsigned c = ai_probe_caller >= 0 && ai_probe_caller < AI_PROBE_CALLERS ? (unsigned)ai_probe_caller : 0u;
+    hitchm.n[c]++; hitchm.chunks[c] += (uint32_t)(length * (1.0f / AMOVE_PROBE_STEP)) + 1u; hitchm.us[c] += us; hitchm.blocked[c] += blocked != 0;
+    if (us > hitchm.worst_us) { hitchm.worst_us = us; hitchm.worst_slot = (int)(a - gameplay.actors); memcpy(hitchm.worst_pos, a->pos, sizeof(hitchm.worst_pos)); }
+}
+#define HITCHM_ADD(a, length, us, blocked) do { if (serial_verbose) hitchm_add((a), (length), (us), (blocked)); } while (0)
+static void hitchm_row(void) {
+    static const char *const names[AI_PROBE_CALLERS] = { "other", "skip", "detour", "reach" };
+    char buf[200];
+    int n = snprintf(buf, sizeof(buf), "HITCHM #%u:", frame_profile.hitches);
+    for (unsigned c = 0; c < AI_PROBE_CALLERS && n > 0 && n < (int)sizeof(buf); c++)
+        if (hitchm.n[c]) n += snprintf(buf + n, sizeof(buf) - (size_t)n, " %s %lu/%luch/%lums/%lub", names[c], (unsigned long)hitchm.n[c], (unsigned long)hitchm.chunks[c], (unsigned long)(hitchm.us[c] / 1000u), (unsigned long)hitchm.blocked[c]);
+    unsigned crowd = 0;   /* live actors within 3 wu of the worst probe's actor, itself included */
+    for (int k = 0; k < GP_MAX_ACTORS && hitchm.worst_us; k++) {
+        const gameplay_actor_t *f = &gameplay.actors[k];
+        if (f->occupied && f->state != GP_DEAD &&
+            shz_vec3_distance_sqr(shz_vec3_init(f->pos[0], f->pos[1], f->pos[2]), shz_vec3_init(hitchm.worst_pos[0], hitchm.worst_pos[1], hitchm.worst_pos[2])) <= 9.0f) crowd++;
+    }
+    if (n > 0 && n < (int)sizeof(buf)) snprintf(buf + n, sizeof(buf) - (size_t)n, " | deferred %lu | worst %lu us slot %d, %u actors within 3 wu", (unsigned long)(ai_skip_deferred() - hitchm_deferred0), (unsigned long)hitchm.worst_us, hitchm.worst_slot, crowd);
+    printf("%s\n", buf);
+}
+static void hitchm_frame_end(void) { memset(&hitchm, 0, sizeof(hitchm)); hitchm_deferred0 = ai_skip_deferred(); }
+#else
+#define HITCHM_ADD(a, length, us, blocked) ((void)0)
+#endif
 static float ai_body_trace_for(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]) {
     float pos[3]={a[0],a[1],a[2]-AI_PATH_LIFT},delta[3]={b[0]-a[0],b[1]-a[1],0.0f};
     float length=shz_sqrtf(delta[0]*delta[0]+delta[1]*delta[1]);
@@ -30834,6 +30874,7 @@ static float ai_body_trace_for(void *user,const gameplay_actor_t *actor,const fl
         PHYS_LEAVE(t1);frame_profile_enter(&frame_profile,job,t1);cp_ctx=cp_before;
         amove_add_us((uint32_t)(t1-t0));
         if(show_stats==2) probe_census_add(actor,length,(uint32_t)(t1-t0));
+        HITCHM_ADD(actor,length,(uint32_t)(t1-t0),reach<0.999f);
         return reach>=0.999f ? 1.0f : reach;
     } else actor_move(user,pos,delta);
     float made=shz_sqrtf((pos[0]-a[0])*(pos[0]-a[0])+(pos[1]-a[1])*(pos[1]-a[1]));
