@@ -8,4 +8,8 @@
  * `bsp` is the BSP name load_level has (d40a .. d40h, d40_terrain, d40_space), as the details_first rule reads it. */
 static inline int map_tier_chatter_first(const char *bsp) { return bsp && !strncmp(bsp, "d40", 3); }
 
+/* #53 (Lead ruling 2026-11-07; F137 T4a never fit on a30_a: the details' ambd0 37 KB took the room, 38 KB free for 78 KB of allies): the human allies' voices (T4a) load
+ * before the ambient details on the BSP a30_a only (story voices over flavour); the beds stay first and the variety keeps its place. a30_b and every other map: unchanged. */
+static inline int map_tier_allies_first(const char *bsp) { return bsp && !strcmp(bsp, "a30_a"); }
+
 #endif

@@ -35602,6 +35602,10 @@ resident_fallback:
         load_sound_row("ambient beds");
         const uint32_t aica_t3 = sfx_resident_bytes();
         const int details_first = strncmp(name, "a10", 3) && strcmp(name, "x10hangar");   /* her ruling 2026-11-01 (F-AICA-YIELD, no silent moments): the ambient details before the variety; a10 keeps its order (F78 / F82 frozen, everything fits there) */
+        const int allies_first = map_tier_allies_first(name) && campaign_mode && aivox.loaded;   /* #53: a30_a, T4a before the details (aica_tiers.h) */
+        const uint32_t aica_ally0 = sfx_resident_bytes();
+        if (allies_first) aivox_prepare_allies(&aivox);
+        const uint32_t aica_ally_early = sfx_resident_bytes() - aica_ally0;
         if (details_first) { sfx_set_preload_headroom(mp_mode ? 0u : AICA_DETAIL_HEADROOM); ambient_preload_details(); sfx_set_preload_headroom(AICA_LAZY_HEADROOM); }
         /* #45 (Lead ruling 2026-11-07, EXECUTIVEACTIONS; b3 PARITYTEST d40a: variety 264 KB, chatter 0 KB, v_flood_c refused 3 KB short of the headroom): on d40 the units' chatter loads
          * before the variety (up to 99 KB a BSP: v_grunt_c 68, v_elite_c 27, v_flood_c 4), the variety takes what is left; every other map keeps AUDIO_TIERS' variety-then-chatter order. */
@@ -35617,7 +35621,7 @@ resident_fallback:
         const uint32_t aica_var = sfx_resident_bytes();
         if (!details_first) ambient_preload_details();
         const uint32_t aica_ambd = sfx_resident_bytes();
-        if (campaign_mode && aivox.loaded) aivox_prepare_allies(&aivox);   /* T4a: the human allies' voices, the first to give (AUDIO_TIERS.md) */
+        if (campaign_mode && aivox.loaded && !allies_first) aivox_prepare_allies(&aivox);   /* T4a: the human allies' voices, the first to give (AUDIO_TIERS.md) */
         const uint32_t aica_ally = sfx_resident_bytes();
         if (campaign_mode && aivox.loaded && !chatter_first) aivox_prepare_chatter(&aivox);
         sfx_set_preload_headroom(0);
@@ -35629,7 +35633,7 @@ resident_fallback:
         if (campaign_mode)
             printf("AICA TIERS: T1 %lu KB, T2 voices %lu KB, T3 beds %lu KB, variety %lu KB, details %lu KB, T4a allies %lu KB, T4 chatter %lu KB = %lu of %lu KB\n", (unsigned long)(aica_t1 / 1024),
                    (unsigned long)((aica_t2 - aica_t1) / 1024), (unsigned long)((aica_t3 - aica_t2) / 1024), (unsigned long)((aica_var - aica_first) / 1024),
-                   (unsigned long)((aica_first - aica_t3 - aica_chat_early + aica_ambd - aica_var) / 1024), (unsigned long)((aica_ally - aica_ambd) / 1024), (unsigned long)((sfx_resident_bytes() - aica_ally + aica_chat_early) / 1024), (unsigned long)(sfx_resident_bytes() / 1024), (unsigned long)(sfx_budget_bytes() / 1024));
+                   (unsigned long)((aica_first - aica_t3 - aica_chat_early - aica_ally_early + aica_ambd - aica_var) / 1024), (unsigned long)((aica_ally - aica_ambd + aica_ally_early) / 1024), (unsigned long)((sfx_resident_bytes() - aica_ally + aica_chat_early) / 1024), (unsigned long)(sfx_resident_bytes() / 1024), (unsigned long)(sfx_budget_bytes() / 1024));
         /* vehicle sound (docs/archive/audio/AUDIO.md "Vehicle sound"): the lsnd attachments of the gameplay vehicles; the loop clips of this BSP's vehicles in one read
          * each. After ambient: a map that overfills the sound budget loses vehicle sound before gunfire, footsteps and ambience. No table = silent ships. */
         if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* 9c FFVSND: the loops are in (above); the Warthog's and the Ghost's suspension / crash one-shots, then the sentinels' hum, best effort */

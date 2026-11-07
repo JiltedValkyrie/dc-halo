@@ -16,24 +16,48 @@ PROGRAM = r"""
 #include <stdio.h>
 #include "aica_tiers.h"
 int main(int argc, char **argv) {
-    for (int i = 1; i < argc; i++) printf("%s=%d\n", argv[i], map_tier_chatter_first(argv[i]));
-    printf("null=%d\n", map_tier_chatter_first(NULL));
+    for (int i = 1; i < argc; i++) printf("%s=%d%d\n", argv[i], map_tier_chatter_first(argv[i]), map_tier_allies_first(argv[i]));
+    printf("null=%d%d\n", map_tier_chatter_first(NULL), map_tier_allies_first(NULL));
     return 0;
 }
 """
+
+
+def rules():
+    """bsp -> (chatter_first, allies_first) from the compiled helper."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
+        src.write_text(PROGRAM, encoding="utf-8")
+        subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(src), "-o", str(exe)], check=True)
+        out = subprocess.run([str(exe), *MAPS, "a30_b", "a30_a_x", "a30"], capture_output=True, text=True, check=True).stdout
+    return {k: (v[0] == "1", v[1] == "1") for k, v in (line.split("=") for line in out.split())}
 
 
 class ChatterFirst(unittest.TestCase):
     def test_d40_only(self):
         if not CC:
             self.skipTest("needs a host compiler")
-        with tempfile.TemporaryDirectory() as tmp:
-            src, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
-            src.write_text(PROGRAM, encoding="utf-8")
-            subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(src), "-o", str(exe)], check=True)
-            out = subprocess.run([str(exe), *MAPS], capture_output=True, text=True, check=True).stdout
-        got = dict(line.split("=") for line in out.split())
-        self.assertEqual({m for m, v in got.items() if v == "1"}, set(D40))
+        self.assertEqual({m for m, v in rules().items() if v[0]}, set(D40))
+
+    def test_allies_first_a30_a_only(self):
+        """#53: a30_a alone (not a30_b, not a prefix match)."""
+        if not CC:
+            self.skipTest("needs a host compiler")
+        self.assertEqual({m for m, v in rules().items() if v[1]}, {"a30_a"})
+
+    def test_allies_order(self):
+        text = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        early = text.index("if (allies_first) aivox_prepare_allies(&aivox);")
+        details = text.index("if (details_first) { sfx_set_preload_headroom(mp_mode ? 0u : AICA_DETAIL_HEADROOM); ambient_preload_details();")
+        beds = text.index('ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);')
+        late = text.index("if (campaign_mode && aivox.loaded && !allies_first) aivox_prepare_allies(&aivox);")
+        self.assertLess(beds, early)      # the beds stay first
+        self.assertLess(early, details)   # a30_a: allies, then the details
+        self.assertLess(details, late)    # every other map: unchanged
+        self.assertEqual(text.count("aivox_prepare_allies(&aivox);"), 2)
+        self.assertIn("const int allies_first = map_tier_allies_first(name) && campaign_mode && aivox.loaded;", text)
+        self.assertIn("aica_ally - aica_ambd + aica_ally_early", text)   # the AICA TIERS row counts the early allies as T4a, not details
+        self.assertIn("- aica_chat_early - aica_ally_early + aica_ambd - aica_var", text)
 
     def test_level_order(self):
         text = (ROOT / "src/level.c").read_text(encoding="utf-8")
