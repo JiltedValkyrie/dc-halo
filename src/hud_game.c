@@ -40,6 +40,7 @@ static hud_sprites_t spr;   /* hud_sprites.pak, parsed in place */
 static int ready, tried;
 static float squeeze = 1.0f;
 static float next_z;
+static int covered;   /* hud_game_cover: a menu is the top layer, no messages */
 static int messages_early;   /* MSGFIRST: this frame's messages were drawn at the head of the translucent list (hud_game_messages_first) */
 
 static uint32_t wphi_veh[WPN_MAX_VEHICLE_WEAPONS];         /* the vehicle guns' hud interfaces (weapon records WPN_TYPES..), HUD_NONE where the map has none */
@@ -791,6 +792,7 @@ static float draw_runs(const dc_run_t *runs, int count, float x0, float y, uint3
 }
 
 static void draw_messages(int now) {
+    if (covered) return;
     uint32_t size;
     const uint8_t *gb = hudg_tag == HUD_NONE ? NULL : tag_blob(NULL, hudg_tag, &size);
     if (!gb || size < sizeof(hud_globals_t)) {
@@ -1269,6 +1271,8 @@ void hud_game_timer(int ticks, int flash, int time_up, int corner, int x, int y,
     if (!ready) return;
     hud_timer_render(&sink, hudg_tag, digits_tag, ticks, flash, time_up, corner, x, y, reference, now);
 }
+
+void hud_game_cover(int on) { covered = on != 0; }
 
 void hud_game_messages_first(void) {
     if (!HUD_MESSAGES_FIRST || !ready) return;
