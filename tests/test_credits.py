@@ -17,11 +17,13 @@ CC = shutil.which("gcc") or shutil.which("cc")
 class CreditsTest(unittest.TestCase):
     @unittest.skipUnless(CC, "no C compiler")
     def test_timeline_and_table(self):
-        with tempfile.TemporaryDirectory() as t:
-            exe = Path(t) / "credits_test.exe"
-            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            str(ROOT / "tests/credits_test.c"), str(ROOT / "src/credits.c"), str(ROOT / "src/credits_text.c"), "-lm", "-o", str(exe)], check=True)
-            subprocess.run([str(exe)], check=True)
+        # the Licences block (#74) in every build shape: campaign, MP, the crossplay image, and with the disc pointers on
+        for flags in ((), ("-DDCE_MULTIPLAYER=1",), ("-DDCE_MULTIPLAYER=1", "-DMP_CHUPATHINGY=1", "-DDCE_LICENSES_TXT=1"), ("-DDCE_LICENSES_TXT=1",)):
+            with self.subTest(flags=flags), tempfile.TemporaryDirectory() as t:
+                exe = Path(t) / "credits_test.exe"
+                subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                                str(ROOT / "tests/credits_test.c"), str(ROOT / "src/credits.c"), str(ROOT / "src/credits_text.c"), "-lm", "-o", str(exe)], check=True)
+                subprocess.run([str(exe)], check=True)
 
     def test_dcm1(self):
         import export_credits_audio as eca

@@ -4,6 +4,17 @@
 #include <string.h>
 #include "credits.h"
 #include "menu_widgets.h"   /* MW_DOSSIER_SAIRA */
+#ifndef MP_CHUPATHINGY
+#define MP_CHUPATHINGY 0
+#endif
+#ifndef DCE_LICENSES_TXT
+#define DCE_LICENSES_TXT 0
+#endif
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#define DCE_MULTIPLAYER_ON 1
+#else
+#define DCE_MULTIPLAYER_ON 0
+#endif
 
 static int near(float a, float b, float e) { return a - b < e && b - a < e; }
 
@@ -30,7 +41,7 @@ int main(void) {
     {   /* F-DOSSIER-SAIRA-DISC: the Saira credit rolls only when its pak ships (MW_DOSSIER_SAIRA 1) */
         int saira = 0;
         for (unsigned i = 0; i < credits_line_count; i++) saira += !strcmp(credits_lines[i].text, "Saira Semi Condensed");
-        assert(saira == (MW_DOSSIER_SAIRA ? 1 : 0));
+        assert(saira == (MW_DOSSIER_SAIRA ? 2 : 0));   /* the Typeface block and the Licences block, one each */
     }
     int port_end = -1, project_lead = -1, coffee = -1;
     for (unsigned i = 0; i < credits_line_count; i++) {
@@ -46,14 +57,52 @@ int main(void) {
     assert(coffee > 0 && project_lead > coffee && project_lead - port_end == 7);   /* three blank lines between the port and the movie, then the movie's category line and its blank */
     assert(!strcmp(credits_lines[project_lead - 3].text, "Halo: Combat Evolved") && credits_lines[project_lead - 3].kind == CREDITS_HEADER && !strcmp(credits_lines[project_lead - 2].text, "The Original Halo Team"));
     /* the movie's own roll ends on its last name, then two blank lines and the port's closing notices (where the movie put its middleware line: the SH4ZAM and World Series copyright notices) */
-    const unsigned last = credits_line_count - 1, wallace = last - 18;
-    assert(!strcmp(credits_lines[wallace].text, "B. Wallace - Milo, Castle Argh"));
-    assert(credits_lines[wallace + 1].kind == CREDITS_BLANK && credits_lines[wallace + 2].kind == CREDITS_BLANK);
-    assert(!strcmp(credits_lines[wallace + 3].text, "SH4ZAM (c) 2025, 2026") && !strcmp(credits_lines[wallace + 6].text, "SH4DOW-DC") && !strcmp(credits_lines[wallace + 7].text, "(Rockfort/Fairy Shadows)") && !strcmp(credits_lines[wallace + 8].text, "Implementation: Jilted Valkyrie") && !strcmp(credits_lines[wallace + 9].text, "Copyright (c) 2026 Jilted Valkyrie") && !strcmp(credits_lines[wallace + 10].text, "Collaborator: cypressru") && !strcmp(credits_lines[wallace + 12].text, "SH4DER-CORE") && !strcmp(credits_lines[wallace + 13].text, "(Energy Sword/Hologram Glow)") && !strcmp(credits_lines[wallace + 14].text, "Copyright (c) 2026 Jilted Valkyrie") && credits_lines[wallace + 15].kind == CREDITS_BLANK && !strcmp(credits_lines[last].text, "Used with permission by John Brooks"));
+    const unsigned last = credits_line_count - 1;
+    unsigned wallace = 0, lic = 0, n_mbed = 0, n_kcp = 0, n_disc = 0, n_texts = 0;
+    for (unsigned i = 0; i < credits_line_count; i++) {
+        if (!strcmp(credits_lines[i].text, "B. Wallace - Milo, Castle Argh")) wallace = i;
+        if (!strcmp(credits_lines[i].text, "Licences")) lic = i;
+        n_mbed += !strcmp(credits_lines[i].text, "Mbed TLS");
+        n_kcp += !strcmp(credits_lines[i].text, "KCP");
+        n_disc += strstr(credits_lines[i].text, "text on the disc") != NULL;
+        n_texts += strstr(credits_lines[i].text, "LICENSES.TXT") != NULL;
+        assert(!strstr(credits_lines[i].text, "HOLDER") && !strstr(credits_lines[i].text, "TODO") && !strstr(credits_lines[i].text, "XXX"));   /* no placeholder text ever on screen */
+        assert(!strstr(credits_lines[i].text, "Blue Shift") || !strcmp(credits_lines[i].text, "Copyright 2000 Blue Shift, Inc."));   /* the year the code says */
+    }
+    assert(wallace && lic == wallace + 3 && credits_lines[lic].kind == CREDITS_HEADER);   /* the movie's last name, two blanks, the Licences block */
+    assert(credits_lines[wallace + 1].kind == CREDITS_BLANK && credits_lines[wallace + 2].kind == CREDITS_BLANK && credits_lines[lic + 1].kind == CREDITS_BLANK);
+    {   /* every component, in order: name, holder, licence (#74); the Brooks shadows are permission, not a licence; SH4DOW-DC prints no copyright line */
+        static const char *const want[] = { "KallistiOS", "(c) 1997-2024 KallistiOS Contributors", "KOS License (BSD)", "", "SH4ZAM", "(c) 2025, 2026 Falco Girgis", "and SH4ZAM Contributors, MIT License", "",
+                                            "mkdcdisc", "(c) 2022-2026 Simulant", "and contributors, MIT License", "", "newlib", "BSD-style notices", "",
+                                            "SH4DOW-DC (Rockfort/Fairy Shadows)", "Collaborator: cypressru" };
+        for (unsigned k = 0; k < sizeof want / sizeof want[0]; k++) assert(!strcmp(credits_lines[lic + 2 + k].text, want[k]));
+        const unsigned dow = lic + 2 + sizeof want / sizeof want[0];
+        assert(!strstr(credits_lines[dow].text, "Copyright") && !strstr(credits_lines[dow].text, "(c)"));   /* no holder line for SH4DOW-DC until she names it */
+    }
+    {   /* the Brooks entry, whole, and the port's own entry */
+        unsigned w = 0;
+        while (w < credits_line_count && strcmp(credits_lines[w].text, "World Series shadows")) w++;
+        assert(w < credits_line_count - 4 && !strcmp(credits_lines[w + 1].text, "Written by John Brooks") && !strcmp(credits_lines[w + 2].text, "Copyright 2000 Blue Shift, Inc.") &&
+               !strcmp(credits_lines[w + 3].text, "Used with permission") && credits_lines[w + 4].kind == CREDITS_BLANK && !strcmp(credits_lines[w + 5].text, "Dreamcast port code"));
+#if MP_CHUPATHINGY
+        assert(!strcmp(credits_lines[w + 6].text, "This crossplay image as a whole:") && !strcmp(credits_lines[w + 7].text, "GNU AGPL 3.0, source on the disc"));
+#else
+        assert(!strcmp(credits_lines[w + 6].text, "(c) 2026 Jilted Valkyrie, MIT License"));
+#endif
+    }
+    for (unsigned i = 0; i + 2 < credits_line_count; i++) {   /* the holders Parity confirmed (Monocypher: monocypher.c:14) */
+        if (!strcmp(credits_lines[i].text, "Monocypher")) assert(!strcmp(credits_lines[i + 1].text, "(c) 2017-2020 Loup Vaillant") && !strcmp(credits_lines[i + 2].text, "BSD 2-Clause License"));
+        if (!strcmp(credits_lines[i].text, "KCP")) assert(!strcmp(credits_lines[i + 1].text, "(c) 2017 Lin Wei") && !strcmp(credits_lines[i + 2].text, "MIT License"));
+    }
+    /* the gates: MP-only libraries only in the MP ELF (the campaign ELF has no Mbed TLS line), the disc pointers only with DCE_LICENSES_TXT, KCP only on the crossplay image */
+    assert(n_mbed == (DCE_MULTIPLAYER_ON ? 1u : 0u));
+    assert(n_kcp == ((DCE_MULTIPLAYER_ON && MP_CHUPATHINGY) ? 1u : 0u));
+    assert(n_disc == (DCE_LICENSES_TXT ? 2u : 0u) && n_texts == (DCE_LICENSES_TXT ? 1u : 0u));
+    assert(!strcmp(credits_lines[last].text, DCE_LICENSES_TXT ? "LICENSES.TXT on the disc" : MP_CHUPATHINGY ? "GNU AGPL 3.0, source on the disc" : "(c) 2026 Jilted Valkyrie, MIT License"));
 
     /* the scroll: the movie's 37.5 px a second, a little faster for the port's lines */
     float v = credits_speed();
-    assert(v > 37.5f && v < 53.0f);   /* the port's credits and closing notices are about 50 px/s (the music timeline is fixed, so more lines mean faster; 50.4 with the two category lines, 2026-11-02) */
+    assert(v > 37.5f && v < 58.0f);   /* the port's credits and closing notices are about 50 px/s (the music timeline is fixed, so more lines mean faster; 50.4 with the two category lines, 2026-11-02; the Licences block, #74: 54.6 campaign, 57.3 the crossplay image with every pointer line on, 342 -> 360 / 379 lines) */
     assert(near(credits_line_y(0, CREDITS_TEXT_IN), CREDITS_BOTTOM, 0.01f));            /* the first line enters at the bottom at 2.55 s */
     assert(near(credits_line_y(credits_line_count - 1, CREDITS_TEXT_OUT), CREDITS_TOP - CREDITS_PITCH, 0.05f));   /* the last leaves the top at 151 s */
     assert(credits_line_y(5, 50.0f) < credits_line_y(5, 49.0f));
