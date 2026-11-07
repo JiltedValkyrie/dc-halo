@@ -216,6 +216,8 @@ typedef struct {
     int16_t anchor;                 /* nav node its wander centres on (set at each spawn), MP_NAV_NONE */
     uint32_t items_done[MP_BOT_ITEM_BITS / 32];   /* Lead ruling B: bit i = it stood on w->item[i] (a bot takes nothing, the item stays for the human); not
                                                    * wanted again until the spot refills (mp_bots_item_refill). Kept across its deaths: spot state, not unit state */
+    uint32_t items_unreach[MP_BOT_ITEM_BITS / 32];   /* #40 cause 5: bit i = its plan to w->item[i] found no route (one-way drops); not wanted again this life
+                                                      * (skip_item alone forgot it on the next plan, so two such items took turns) */
     uint32_t rng;
     uint16_t dry_ticks;             /* ticks of a dry retreat with no ammo, gun or pack to walk to (MP_BOT_DRY_GIVEUP_TICKS)  */
     uint8_t gun[2], low;            /* the level's mp_bot_self_t.gun / low of this tick (mp_bot_think): ammo asked for, how badly */
@@ -474,7 +476,7 @@ static inline int mp_bot_plan(mp_bot_t *b, const mp_bot_world_t *w, mp_nav_work_
 }
 
 static inline int mp_bot_item_done(const mp_bot_t *b, int i) {
-    return (unsigned)i < MP_BOT_ITEM_BITS && (b->items_done[(unsigned)i >> 5] >> ((unsigned)i & 31u) & 1u);
+    return (unsigned)i < MP_BOT_ITEM_BITS && ((b->items_done[(unsigned)i >> 5] | b->items_unreach[(unsigned)i >> 5]) >> ((unsigned)i & 31u) & 1u);
 }
 /* The level, when spot i refills (mp_item_refill): every bot may want it again. */
 static inline void mp_bots_item_refill(mp_bot_t *bots, int n, int i) {
@@ -558,7 +560,10 @@ static inline void mp_bot_roam(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_
     const int give_up = b->plan_failed && w->tick >= b->plan_tick;   /* no route a second ago: another goal */
     if (give_up) {
         b->plan_failed = 0;
-        if (b->goal_item >= 0) { b->skip_item = b->goal_item; b->goal_item = -1; }
+        if (b->goal_item >= 0) {
+            if (b->goal_item < MP_BOT_ITEM_BITS) b->items_unreach[(unsigned)b->goal_item >> 5] |= 1u << ((unsigned)b->goal_item & 31u);
+            b->skip_item = b->goal_item; b->goal_item = -1;
+        }
     }
     if (b->goal_item < 0) {
         float best = 0.0f;
@@ -830,6 +835,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     if (!w->body[b->self].alive) {
         b->state = MP_BOT_DEAD; b->target = MP_NONE; b->route_n = b->route_i = 0; b->need_route = b->route_more = b->plan_failed = 0;
         b->goal_node = MP_NAV_NONE; b->goal_item = b->skip_item = -1;
+        memset(b->items_unreach, 0, sizeof(b->items_unreach));   /* a new spawn: another place, other routes */
         b->tb_n = 0; b->hold_until = 0;   /* a death ends a teabag and a cover hold */
         b->stuck_why = MP_STUCK_NONE; b->stuck_n = 0; b->unstick_until = 0;
         return;

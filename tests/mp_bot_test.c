@@ -439,6 +439,26 @@ int main(void) {
     CHECK(b.goal_item == -1 && b.skip_item == 0 && b.goal_node >= 0, "after it: item given up, wanders");
     world.tick++; think(&b, 8, &o);
     CHECK(b.goal_item == -1, "the unreachable item stays skipped");
+    {   /* #40 cause 5: two unreachable items (one-way drops) no longer take turns: each failed one is out for this life; a death clears it */
+        mp_item_t two[2] = { far_item, far_item };
+        two[1].pos[0] = 4.0f; two[1].pos[1] = 16.0f;
+        world.item = two; world.item_count = 2;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        world.tick = 0; think(&b, 8, &o);
+        world.tick = MP_BOT_SPAWN_TICKS;
+        int tries[2] = { 0, 0 }, last = -1;
+        for (int t = 0; t < 12 * MP_BOT_PLAN_TICKS; t++, world.tick++) {
+            think(&b, 8, &o);
+            if (b.goal_item >= 0 && b.goal_item != last) tries[b.goal_item]++;
+            last = b.goal_item;
+            if (mp_bot_plan_due(&b, world.tick)) mp_bot_plan(&b, &world, &work, 0);
+        }
+        CHECK(tries[0] == 1 && tries[1] == 1, "each unreachable item tried once in 12 s");
+        CHECK(b.goal_item == -1 && mp_bot_item_done(&b, 0) && mp_bot_item_done(&b, 1) && !b.items_done[0], "both out, not as stood on");
+        body[0].alive = 0; think(&b, 8, &o); body[0].alive = 1;
+        CHECK(!mp_bot_item_done(&b, 0) && !mp_bot_item_done(&b, 1), "a death clears them");
+        world.item = &far_item; world.item_count = 1;
+    }
     grid();   /* links back */
 
     /* one A* a tick for the match, turning start */
