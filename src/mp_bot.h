@@ -42,7 +42,7 @@
 #define MP_BOT_TOO_CLOSE_WU 4.0f     /* FFA_TOO_CLOSE_WU */
 #define MP_BOT_STRAFE_WU 2.5f        /* FFA_STRAFE_WU */
 #define MP_BOT_NODE_WU 1.0f          /* a route node counts as reached this near (2D) */
-#define MP_BOT_ITEM_BITS 64          /* items_done covers w->item[0..63]: MP_ITEMS_MAX (mp_items.h) */
+#define MP_BOT_ITEM_BITS 96          /* items_done covers w->item[0..95], three words: MP_ITEMS_MAX (mp_items.h, 72) must fit (level.c _Static_assert) */
 #define MP_BOT_GRENADE_MIN_WU 6.0f   /* grenade throws between these (HYPOTHESIS) */
 #define MP_BOT_GRENADE_MAX_WU 18.0f
 #define MP_BOT_GRENADE_TICKS 180     /* one throw every 6 s at most (HYPOTHESIS) */

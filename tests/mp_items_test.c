@@ -63,6 +63,42 @@ int main(void) {
     seed = 0;
     CHECK(mp_item_roll(&ng, 1, &seed) == 1 && seed == 1013904223u);
 
+    /* F-MP-ZANZIBAR (#52): the cap. Zanzibar has 65 Slayer rows (the 65th is the active camouflage), every one of them a spot; 72 is the cap, rows past it are dropped and counted */
+    {
+        enum { MANY = 75 };
+        static _Alignas(4) uint8_t big[sizeof(mp_netgame_header_t) + MANY * 32 + 8 + 8 + MP_NETGAME_PATH_BYTES];
+        memset(big, 0, sizeof(big));
+        const mp_netgame_header_t h = { { 'M', 'P', 'G', '1' }, 1, 0, 0, MANY, 1, 1, 1, 0 };
+        memcpy(big, &h, sizeof(h));
+        uint8_t *q = big + sizeof(h);
+        for (int i = 0; i < MANY; i++) {
+            const mp_netgame_item_t it = { { (float)i, 0, 0 }, 0, { i == 70 ? MP_GT_CTF : MP_GT_ALL, 0, 0, 0 }, -1, 30, 0, 0 };   /* item 70: CTF only, not a Slayer row */
+            memcpy(q, &it, sizeof(it)); q += sizeof(it);
+        }
+        const mp_netgame_coll_t coll = { 0, 1, 0, 0 };
+        memcpy(q, &coll, sizeof(coll)); q += sizeof(coll);
+        const mp_netgame_perm_t perm = { 1.0f, 0, 0 };
+        memcpy(q, &perm, sizeof(perm)); q += sizeof(perm);
+        strcpy((char *)q, "weapons\\pistol\\pistol");
+        mp_netgame_t big_ng;
+        CHECK(mp_netgame_parse(big, (uint32_t)sizeof(big), &big_ng) == 0);
+        static mp_items_t m;
+        mp_items_build(&m, &big_ng, MP_GT_SLAYER);
+        CHECK(MP_ITEMS_MAX == 72);
+        CHECK(m.count == MP_ITEMS_MAX && m.dropped == 2);   /* 74 Slayer rows (item 70 is CTF only): 72 kept, 2 dropped */
+        CHECK(m.spot[69].item == 69 && m.spot[70].item == 71 && m.spot[71].item == 72);   /* scenario order, the CTF row skipped */
+        /* a 65-row map (Zanzibar) keeps every row, the last one included */
+        mp_netgame_header_t h65 = h; h65.items = 65;
+        static _Alignas(4) uint8_t small[sizeof(big)];
+        memcpy(small, big, sizeof(big));
+        memcpy(small + sizeof(h) + 65 * 32, big + sizeof(h) + MANY * 32, 8 + 8 + MP_NETGAME_PATH_BYTES);
+        memcpy(small, &h65, sizeof(h65));
+        mp_netgame_t ng65;
+        CHECK(mp_netgame_parse(small, (uint32_t)(sizeof(h) + 65 * 32 + 8 + 8 + MP_NETGAME_PATH_BYTES), &ng65) == 0);
+        mp_items_build(&m, &ng65, MP_GT_SLAYER);
+        CHECK(m.count == 65 && m.dropped == 0 && m.spot[64].item == 64);   /* rows 0..64 are all ALL (the CTF-only row 70 is past them) */
+    }
+
     printf("mp_items: %d failures\n", failures);
     return failures != 0;
 }

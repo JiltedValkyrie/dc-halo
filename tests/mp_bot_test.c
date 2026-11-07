@@ -738,8 +738,8 @@ int main(void) {
         think(&bots[1], 8, &o);
         CHECK(!mp_bot_item_done(&bots[1], 0) && !mp_bot_item_done(&bots[1], 1) && mp_bot_item_done(&bots[1], 2), "floor above / below: not done; its own floor: done");
         world.item = two; world.item_count = 2;
-        CHECK(!mp_bot_item_done(&bots[0], 64), "past 64 items: never masked");
-        mp_bots_item_refill(bots, 2, 64);   /* no-op, no write past the mask */
+        CHECK(!mp_bot_item_done(&bots[0], MP_BOT_ITEM_BITS), "past the mask: never masked");
+        mp_bots_item_refill(bots, 2, MP_BOT_ITEM_BITS);   /* no-op, no write past the mask */
         mp_bots_item_refill(bots, 2, -1);
 
         /* a retreating bot passes over a done health pack */
@@ -752,6 +752,39 @@ int main(void) {
         think(&b, 8, &o);
         CHECK(b.state == MP_BOT_RETREAT && mp_bot_item_done(&b, 0) && !(o.move_to[0] == 0.3f && o.move_to[1] == 0.2f), "retreat: the pack it stands on gives nothing, it flees on");
         self.health = 1.0f; self.shield = 1.0f;
+    }
+    world.item = NULL; world.item_count = 0;
+
+    /* F-MP-ZANZIBAR (#52): MP_ITEMS_MAX 72 spots, Zanzibar's 65th (the camouflage) and up to the 72nd are bot-visible: the mask covers items 64..71 (word 2), refills clear them, 96 is the first bit past it */
+    {
+        enum { SPOTS = 72 };
+        static mp_item_t many[SPOTS];
+        reset(2);
+        body[1].alive = 0; body[1].pos[0] = -100.0f;
+        for (int i = 0; i < SPOTS; i++) { many[i] = (mp_item_t){ { 500.0f + (float)i, 500.0f, 0.0f }, MP_ITEM_WEAPON, 0, 5, WPN_RIFLE, 0 }; }   /* all away, none present */
+        many[70].pos[0] = 0.5f; many[70].pos[1] = 0.0f; many[70].present = 1;   /* under its feet */
+        many[71].pos[0] = 10.0f; many[71].pos[1] = 0.0f; many[71].present = 1;  /* the next goal */
+        world.item = many; world.item_count = SPOTS;
+        mp_bot_t bots[2];
+        mp_bot_init(&bots[0], 0, MP_SKILL_NORMAL, 1);
+        mp_bot_init(&bots[1], 1, MP_SKILL_NORMAL, 2);
+        CHECK(sizeof(bots[0].items_done) * 8 >= SPOTS && MP_BOT_ITEM_BITS >= SPOTS, "the mask covers every spot of MP_ITEMS_MAX");
+        world.tick = MP_BOT_SPAWN_TICKS;
+        think(&bots[0], 8, &o);
+        CHECK(mp_bot_item_done(&bots[0], 70) && !mp_bot_item_done(&bots[0], 71) && !mp_bot_item_done(&bots[0], 64) && !mp_bot_item_done(&bots[0], 6), "item 70: done (word 2); 71, 64 and 6 are not");
+        CHECK(bots[0].items_done[0] == 0u && bots[0].items_done[1] == 0u && bots[0].items_done[2] == 1u << 6, "only bit 70 (word 2, bit 6) is set");
+        world.tick += MP_BOT_SPAWN_TICKS;
+        think(&bots[0], 8, &o);
+        CHECK(bots[0].goal_item == 71 && o.move && o.move_to[0] == 10.0f, "the 72nd spot is a goal");
+        bots[1].items_done[2] = 1u << 7;   /* bot 1 stood on item 71 */
+        mp_bots_item_refill(bots, 2, 70);
+        CHECK(!mp_bot_item_done(&bots[0], 70) && mp_bot_item_done(&bots[1], 71), "refill 70 clears 70 only");
+        mp_bots_item_refill(bots, 2, 71);
+        CHECK(!mp_bot_item_done(&bots[1], 71), "refill 71 clears 71");
+        mp_bots_item_refill(bots, 2, SPOTS);   /* 72..95: inside the mask, no spot: harmless */
+        mp_bots_item_refill(bots, 2, MP_BOT_ITEM_BITS - 1);
+        mp_bots_item_refill(bots, 2, MP_BOT_ITEM_BITS);   /* no-op, no write past the mask */
+        CHECK(bots[0].items_done[2] == 0u && bots[1].items_done[2] == 0u, "the refills left nothing set");
     }
     world.item = NULL; world.item_count = 0;
 

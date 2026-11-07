@@ -11,7 +11,7 @@
  * ADAPTATIONS (the port keeps one placement a spot, no object garbage): a spot that still holds its item at the period keeps it (OpenCE swaps it for a fresh
  * roll of the same collection: only a collection of two or more permutations could differ; Blood Gulch and Hang 'Em High have none, ISO 2026-11-03); the
  * roll uses the match's seed, not the global one. A grenade spot cut by the remap roll (level.c mp_item_refill: hidden) reads as taken at the next period:
- * its record forget is a no-op and the remap rolls again, harmless, the same as OpenCE remapping each spawn (game_engine.c:3037). HEADROOM: MP_ITEMS_MAX spots (Hang 'Em High has 45 rows), the rest dropped and counted. */
+ * its record forget is a no-op and the remap rolls again, harmless, the same as OpenCE remapping each spawn (game_engine.c:3037). HEADROOM: MP_ITEMS_MAX spots (Hang 'Em High has 45 rows, Zanzibar 65), the rest dropped and counted. */
 #ifndef MP_ITEMS_H
 #define MP_ITEMS_H
 
@@ -20,7 +20,7 @@
 #include "mp_engine.h"
 #include "mp_netgame.h"
 
-#define MP_ITEMS_MAX 64
+#define MP_ITEMS_MAX 72   /* Zanzibar has 65 Slayer rows (the active camouflage is the 65th), the CE maps at most 50; MP_BOT_ITEM_BITS (mp_bot.h) must cover it */
 
 typedef struct {
     uint16_t item;        /* the netgame equipment row (mp_netgame_t.item) */
