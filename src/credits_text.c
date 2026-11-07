@@ -5,6 +5,13 @@
 #include "credits.h"
 #include "menu_widgets.h"   /* MW_DOSSIER_SAIRA */
 
+#ifndef MP_CHUPATHINGY
+#define MP_CHUPATHINGY 0        /* the crossplay image (the networking build sets it) */
+#endif
+#ifndef DCE_LICENSES_TXT
+#define DCE_LICENSES_TXT 0      /* 1 once LICENSES.TXT (and SOURCE.TXT) are on the disc: the roll never names a file that is not there */
+#endif
+
 #define H(s) { CREDITS_HEADER, s }
 #define N(s) { CREDITS_NAME, s }
 #define B { CREDITS_BLANK, "" }
@@ -23,7 +30,7 @@ const credits_line_t credits_lines[] = {
     H("Shadow Technique"), N("John Brooks"), N("World Series 2K2 renderer"), N("Used with permission"), B,
     H("Halo Reference"), N("OpenCE by the OpenCE team"), N("bnunu and punpckhdq (halo)"), N("Invader by SnowyMouse and Kavawuvi"), N("Halo 64 by Jack Tulli"), B,
 #if MW_DOSSIER_SAIRA   /* F-DOSSIER-SAIRA-DISC: the typeface lines ship with dossier_fonts.pak only. At 0 Saira is on no theme (FEET FIRST loads nothing, DOSSIER v2 is the Halo fonts), the pak is not on the disc; the credit returns with the flag */
-    H("Typeface"), N("Saira Semi Condensed"), N("The Saira Project Authors"), N("SIL Open Font License 1.1"), B,
+    H("Typeface"), N("Saira Semi Condensed"), N("The Saira Project Authors"), B,
 #endif
     H("Tools"), N("Blender"), N("Blender MCP Server"), N("FFmpeg"), N("Python"), N("Demul"), N("Claude Ultra"), N("ChatGPT Pro"), N("PaintShop Pro"), N("MS Paint"),
     N("VScode"), B,
@@ -88,10 +95,48 @@ const credits_line_t credits_lines[] = {
     N("Lorraine - 4 lettin me join in"), N("John - ConDev"), N("Alex - Laura"), N("Matt - the army"), N("Rick - Sandy,Nathan&Celina"), N("Zach - 1st one, Mom & Dad"),
     N("Eric A. - Joy's love & support"), N("John F. - Kate, M&D, the girls"), N("Chris B. - Jody, Brooklyn"), N("Jaime - Meg, Bugs and the BB's"),
     N("Ryan - MPlayers, Fans, Guz"), N("R. McLees - Family (new and old)"), N("P. Bertone - Family, Marta & Max"), N("B. Wallace - Milo, Castle Argh"), B, B,
-    /* the port's own closing notices: the Xbox movie ends on its middleware line (Bink, left out above), so ours go last too */
-    N("SH4ZAM (c) 2025, 2026"), N("Falco Girgis, MIT License"), B,
-    N("SH4DOW-DC"), N("(Rockfort/Fairy Shadows)"), N("Implementation: Jilted Valkyrie"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"), B,
-    N("SH4DER-CORE"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), B,
-    N("World Series 2K2 renderer"), N("(c) 2000 Blue Shift, Inc."), N("Used with permission by John Brooks"),
+    /* the port's closing notices: one Licences block at the very end (Gouache + Scholar, 2026-11-07, #74), each component two to four lines: name, holder, licence. Licence names only where the
+     * LICENSE file states them; John Brooks is permission, not a licence. The Xbox movie ends on its middleware line (Bink, left out above), so ours go last too. MP-only libraries are gated
+     * so the campaign ELF has no Mbed TLS line; the lines that point at a file on the disc wait for DCE_LICENSES_TXT (the generator that writes LICENSES.TXT lands in the same image). */
+    H("Licences"), B,
+    N("KallistiOS"), N("(c) 1997-2024 KallistiOS Contributors"), N("KOS License (BSD)"), B,
+    N("SH4ZAM"), N("(c) 2025, 2026 Falco Girgis"), N("and SH4ZAM Contributors, MIT License"), B,
+    N("mkdcdisc"), N("(c) 2022-2026 Simulant"), N("and contributors, MIT License"), B,   /* one line "... Simulant and contributors" is 279 px, the column 266 */
+    N("newlib"), N("BSD-style notices"), B,
+    N("SH4DOW-DC (Rockfort/Fairy Shadows)"), N("Collaborator: cypressru"),   /* no copyright line until the holder is named: no placeholder is ever on screen */
+#if DCE_LICENSES_TXT
+    N("Attribution licence, text on the disc"),
+#endif
+    B,
+    N("SH4DER-CORE"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"),
+#if DCE_LICENSES_TXT
+    N("Attribution licence, text on the disc"),
+#endif
+    B,
+#if MW_DOSSIER_SAIRA   /* F-DOSSIER-SAIRA-DISC: the typeface licence rolls only when the typeface ships (see the Typeface block above) */
+    N("Saira Semi Condensed"), N("(c) 2016 The Saira Project Authors"), N("SIL Open Font License 1.1"), B,
+#endif
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    N("Mbed TLS"), N("The Mbed TLS Contributors"), N("Apache License 2.0"), B,
+    N("Monocypher"), N("(c) 2017-2020 Loup Vaillant"), N("BSD 2-Clause License"), B,   /* holder: monocypher.c:14 */
+#if MP_CHUPATHINGY
+    N("KCP"), N("(c) 2017 Lin Wei"), N("MIT License"), B,
+    N("OpenCE, ChupathingyCE"), N("GNU AGPL 3.0, GNU GPL 3.0"),
+#if DCE_LICENSES_TXT
+    N("Source: see SOURCE.TXT on the disc"),
+#endif
+    B,
+#endif
+#endif
+    N("World Series shadows"), N("Written by John Brooks"), N("Copyright 2000 Blue Shift, Inc."), N("Used with permission"), B,
+    N("Dreamcast port code"),
+#if MP_CHUPATHINGY
+    N("This crossplay image as a whole:"), N("GNU AGPL 3.0, source on the disc"),
+#else
+    N("(c) 2026 Jilted Valkyrie, MIT License"),
+#endif
+#if DCE_LICENSES_TXT
+    B, N("Full licence texts:"), N("LICENSES.TXT on the disc"),   /* one line is 290 px, the column 266 */
+#endif
 };
 const unsigned credits_line_count = sizeof(credits_lines) / sizeof(credits_lines[0]);

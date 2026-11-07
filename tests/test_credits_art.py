@@ -175,14 +175,15 @@ class PackTests(unittest.TestCase):
         pack = ROOT / "assets_build" / "menu" / "fonts.pak"
         if not cc or not pack.exists():
             self.skipTest("needs compiler and fonts.pak")
-        with tempfile.TemporaryDirectory() as directory:
-            exe = Path(directory) / "credits_draw_test.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            str(ROOT / "tests/credits_draw_test.c"), *[str(ROOT / "src" / f) for f in ("credits_draw.c", "credits.c", "credits_text.c", "menu_widgets.c", "font.c")],
-                            "-o", str(exe)], check=True)
-            result = subprocess.run([str(exe), str(pack)], capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("credits_draw_test: ok", result.stdout)
+        for flags in ((), ("-DDCE_MULTIPLAYER=1", "-DMP_CHUPATHINGY=1", "-DDCE_LICENSES_TXT=1")):   # the Licences block (#74) in the narrowest and the fullest shape: every line inside the 266 px column
+            with self.subTest(flags=flags), tempfile.TemporaryDirectory() as directory:
+                exe = Path(directory) / "credits_draw_test.exe"
+                subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                                str(ROOT / "tests/credits_draw_test.c"), *[str(ROOT / "src" / f) for f in ("credits_draw.c", "credits.c", "credits_text.c", "menu_widgets.c", "font.c")],
+                                "-o", str(exe)], check=True)
+                result = subprocess.run([str(exe), str(pack)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("credits_draw_test: ok", result.stdout)
 
     def test_built_pack_when_present(self):
         pack = ROOT / "assets_build" / "d40" / "credits_art.pak"
