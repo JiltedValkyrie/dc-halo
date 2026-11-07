@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_distributed.h"
 
+#include <sh4zam/shz_sh4zam.h>
 #include <float.h>
 #include <string.h>
 
@@ -299,9 +300,9 @@ int opence_dist_object(const opence_dist_view_t *view, size_t index,
     for (i = 1; i <= 2; ++i) {
         const float m = vectors[i][0] * vectors[i][0] + vectors[i][1] * vectors[i][1] + vectors[i][2] * vectors[i][2];
         if (m != 0.0f) {
-            /* A native sender's unit vector is 1 within rounding; anything far off is refused. One Newton step of 1/sqrt(m) around 1 needs no libm. */
-            const float s = (3.0f - m) * 0.5f;
+            /* A native sender's unit vector is 1 within rounding; anything far off is refused. Exact normalise, as OpenCE's normalize3d. */
             if (m < 0.5f || m > 1.5f) return OPENCE_DIST_INVALID;
+            const float s = shz_inv_sqrtf(m);
             for (j = 0; j < 3; ++j) vectors[i][j] *= s;
         }
     }
