@@ -1193,6 +1193,36 @@ def actor_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, la
     return keep
 
 
+# F-D40-ELITE-SWORD-DROP (2026-11-07, Lead ruling, #35 d40b heap): the weapon classes of an AI actor's graph that no actor of the map carries and nothing else names.  d40's elite_special
+# carries the plasma rifle and the needler (class `pistol`: DCWC labels pr / ne), never the energy sword (class `sword`, label fb), but actor_keep keeps the sword class whole: the vehicle
+# seats of the palette keep their `animations` slots whole (the dive / evade / surprise / land / throw / melee slots alias the stand sword clips) and the cutscene rule keeps every sword idle /
+# move / turn.  Neither is read for a sword: the rider rows (DCVS) read the enter / exit / idle / aim slots only, and no d40 cinematic path, body pose or custom clip names a sword clip
+# (tests/test_d40_elite_sword_drop.py).  185.6 KB of the 562 KB elite graph (RAM and disc); the campaign pak only, anims_ff.pak (FIREFIGHT: any bot any weapon) keeps the whole graph.
+MAP_CLASS_CUT = {"d40": {"characters\\elite\\elite": ("stand sword ", "crouch sword ", "alert sword ")}}
+
+
+def class_cut(antr, anims, index, keep, seat_labels, prefixes):
+    """`keep` without the clips whose name starts with one of `prefixes` (lower case), but never a clip a reader of the port resolves on its own: the unit damage table and the stand seat's
+    death clips (DCDA), the rider rows of the palette's seats (seat_clips / seat_weapons), the mouth and emotion overlays, and the `next` chain of those.  -> the new set."""
+    inv = {new: old for old, new in index.items()}
+    must = {x["animation"] for x in antr["unit damage"]} | set(stand_seat(antr))
+    for seat in antr["units"]:
+        if (seat["label"] or "").lower() not in seat_labels:
+            continue
+        clips, _ = seat_clips(seat, index)
+        weapons = seat_weapons(seat, index)
+        must.update(inv[c] for c in list(clips.values()) + [weapons["armed_idle"], weapons["aim"]] if c >= 0 and c in inv)
+    must.update(c for c in (mouth_source_clip(antr), emotion_source_clip(antr)) if c >= 0)
+    must = {c for c in must if c is not None and c in index}
+    todo = list(must)
+    while todo:
+        nxt = anims[todo.pop()].next
+        if nxt is not None and nxt in index and nxt not in must:
+            must.add(nxt)
+            todo.append(nxt)
+    return {c for c in keep if c in must or not any(anims[c].name.lower().startswith(p) for p in prefixes)}
+
+
 def actor_graph_labels(scn, rows=None):
     """antr tag index -> the lower case weapon labels the scenario's actor palette (and each variant's major variant) gives actors of that graph; '' (unarmed) is added by the caller.
     rows: only these palette rows (used_actor_rows); None every row.
@@ -1561,6 +1591,10 @@ def main(argv):
             if diet:
                 keep_of[at] &= reader_keep(by_index[at].node, clips_of(at), clip_fields(pak[at][1]), clip_keys(pak[at][1]), usable_index(clips_of(at)), palette_labels,
                                            used_labels.get(at, set()) | {""}, READER_NAMES[name].get(by_index[at].path, ()), False, DIET_CUT.get(name, ()))
+            if by_index[at].path in MAP_CLASS_CUT.get(name, {}) and "--no-actor-trim" not in argv:   # F-D40-ELITE-SWORD-DROP
+                before = len(keep_of[at])
+                keep_of[at] = class_cut(by_index[at].node, clips_of(at), usable_index(clips_of(at)), keep_of[at], palette_labels, MAP_CLASS_CUT[name][by_index[at].path])
+                print(f"  class cut {by_index[at].path}: {before - len(keep_of[at])} clips of the classes no actor carries")
             if A10_TRIM: print(f"  actor trim {by_index[at].path}: keeps {len(keep_of[at])} of {len(clips_of(at))} clips")
         if at not in keep_of:
             lean = (trim and at in player_graphs and len(by_index[at].node["unit damage"])
