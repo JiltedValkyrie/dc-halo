@@ -1656,6 +1656,7 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
     return v->state==DSET_CHECKING?1:2;
 }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+#include "net/crossplay_catalog.h"
 /* Public list wording. 0: the shared DCE wording fits this state. */
 static int public_browser_card(card_t *c, const directory_browser_view_t *v, int selected, char *note, size_t size) {
     static const char *const reasons[] = {   /* enum crossplay_reason */
