@@ -349,6 +349,10 @@ typedef struct {
     long face_off_ticks;        /* moved with the body facing > 60 deg away from the motion */
     long slide_idle_old;        /* moved while state != GP_MOVE: legs show idle under the pre-WP7 clip rule */
     long slide_idle_new;        /* moved while moving == 0: legs show idle under the movement rule */
+    long slide_by_update;       /* of those: gameplay_update moved it (a body moved without its throttle: a slide bug) */
+    long slide_by_settle;       /* of those: the settle pass moved it (an airborne body coasting off an edge, biped_update_physics every tick) */
+    long end_airborne;          /* legs that end with the body still in the air (the arrival tick fell inside a coast) */
+    long end_unlanded;          /* of those: still in the air 1 s later (no throttle, the settle pass only) */
     long state_flips;           /* GP_MOVE <-> GP_ATTACK changes while travelling */
     long windows, crawl_windows;   /* 8 tick windows of travel, and those that covered under 40% of the distance the actor's speed allows */
     long travel_ticks;          /* ticks with a goal set and the leg not yet done */
@@ -367,6 +371,8 @@ static void show(const char *tag, const metrics_t *m) {
     printf("%s_longest_still %ld\n%s_blocked %ld\n%s_blocked_per_100_moved %.1f\n", tag, m->longest_still, tag, m->blocked, tag,
            m->moved_ticks ? 100.0 * (double)m->blocked / (double)m->moved_ticks : 0.0);
     printf("%s_thwarted %ld\n%s_thwarted_per_100_moves %.1f\n", tag, m->thwarted, tag, m->move_calls ? 100.0 * (double)m->thwarted / (double)m->move_calls : 0.0);
+    /* F-AI-SPEED: per distance walked; a move a tick at 2.2x the step halves the moves of the same route, so the per-move rate rose while every wall contact count fell */
+    printf("%s_thwarted_per_100_wu %.1f\n", tag, m->path_len > 0 ? 100.0 * (double)m->thwarted / m->path_len : 0.0);
     printf("%s_yaw_deg_per_leg %.0f\n%s_yaw_max_deg %.1f\n%s_yaw_ticks_gt30 %ld\n%s_yaw_ticks_gt90 %ld\n", tag, m->yaw_total_deg / n, tag, m->yaw_max_deg, tag,
            m->yaw_ticks_gt30, tag, m->yaw_ticks_gt90);
     printf("%s_face_off_ticks %ld\n%s_slide_idle_old %ld\n%s_slide_idle_new %ld\n%s_state_flips %ld\n%s_shots %ld\n", tag, m->face_off_ticks, tag,
@@ -375,6 +381,8 @@ static void show(const char *tag, const metrics_t *m) {
            m->travel_not_moving);
     printf("%s_move_calls %ld\n%s_coll_points_per_tick %.1f\n%s_coll_boxes_per_tick %.1f\n", tag, m->move_calls, tag,
            m->ai_ticks ? (double)m->coll_points / (double)m->ai_ticks : 0.0, tag, m->ai_ticks ? (double)m->coll_boxes / (double)m->ai_ticks : 0.0);
+    printf("%s_slide_by_update %ld\n%s_slide_by_settle %ld\n%s_end_airborne %ld\n", tag, m->slide_by_update, tag, m->slide_by_settle, tag, m->end_airborne);
+    printf("%s_end_unlanded %ld\n", tag, m->end_unlanded);
     printf("%s_ok_travel_ticks %ld\n%s_ok_not_moving %ld\n%s_ok_state_not_move %ld\n", tag, m->ok_travel_ticks, tag, m->ok_not_moving, tag, m->ok_state_not_move);
     printf("%s_windows %ld\n%s_crawl_windows %ld\n", tag, m->windows, tag, m->crawl_windows);
     printf("%s_path_over_straight %.2f\n", tag, m->straight > 0 ? m->path_len / m->straight : 0.0);
@@ -407,6 +415,15 @@ static void new_campaign(unsigned spawn_count, const uint16_t *enc, const uint8_
 }
 
 static const float far_player[3] = { 10000.0f, 10000.0f, 0.0f };
+#define STEP_BINS 400   /* 0.0005 wu bins up to 0.2 wu */
+static long step_hist[GP_FLOODCOMBAT][STEP_BINS];   /* F-AI-SPEED: update steps of a unit under throttle, per kind; the most common one is a free step = the clip's wu/s over 30 */
+static float coast_drop_max;                         /* the deepest a settle-pass coast went under the last ground */
+static float step_mode(unsigned kind) {
+    int best = 1;
+    for (int i = 1; i < STEP_BINS; i++) if (step_hist[kind][i] > step_hist[kind][best]) best = i;
+    return (best + 0.5f) * 0.0005f;
+}
+static int slide_case_shown;             /* the first settle-pass coast is printed once (SLIDE_CASE) */
 
 /* One actor from A to the single firing position B. player: NULL = nobody sees it (a patrol), else the player's feet (engaged, shooting). */
 static void run_leg(const float A[3], const float B[3], const float *player, unsigned kind, metrics_t *m, int phase, int hold_after) {
@@ -434,7 +451,8 @@ static void run_leg(const float A[3], const float B[3], const float *player, uns
     float prev[3] = { a->pos[0], a->pos[1], a->pos[2] }, prev_yaw = a->yaw;
     long leg_travel = 0, leg_not_moving = 0, leg_state_not_move = 0;
     float win_start[3] = { a->pos[0], a->pos[1], a->pos[2] };
-    float speed = kind == GP_HUNTER ? 0.55f : kind == GP_GRUNT ? 0.75f : 1.0f;
+    float speed = gameplay_walk_speed(kind);   /* F-AI-SPEED: the clip's wu/s (was the old relative 0.55 / 0.75 / 1.0 of a 1.0 wu/s walk) */
+    float ground_z = a->pos[2];   /* the height of the last tick under throttle: the drop of a coast is measured from it */
     int prev_state = a->state, still_run = 0, arrived = 0;
     long t;
     m->legs++;
@@ -445,15 +463,27 @@ static void run_leg(const float A[3], const float B[3], const float *player, uns
         }
         ai_update(&state, &d, &campaign, &game, &ai_world_default);
         gameplay_update(&game, GP_STEP, feet, &combat);
+        const float pre_settle[3] = { a->pos[0], a->pos[1], a->pos[2] };
         amove_settle(game.tick, settle_slot_of, NULL);   /* level.c actor_settle */
         fall_kills(&game);
-        float moved = dist2d(a->pos, prev);
+        float moved = dist2d(a->pos, prev), by_update = dist2d(pre_settle, prev);
+        if (a->moving && by_update > 1e-5f && kind < GP_FLOODCOMBAT) step_hist[kind][by_update < 0.2f ? (int)(by_update / 0.0005f) : STEP_BINS - 1]++;
         int travelling = a->goal_valid || a->moving;
         if (moved > 1e-5f) {
             m->moved_ticks++;
             m->path_len += moved;
             m->slide_idle_old += a->state != GP_MOVE;
             m->slide_idle_new += a->moving == 0;
+            if (!a->moving) {
+                if (by_update > 1e-5f) m->slide_by_update++;
+                else {
+                    m->slide_by_settle++;
+                    if (ground_z - a->pos[2] > coast_drop_max) coast_drop_max = ground_z - a->pos[2];
+                    if (!slide_case_shown++)
+                        printf("SLIDE_CASE phase %d A(%.2f %.2f %.2f) t %ld pos(%.3f %.3f %.3f) airborne %d drop %.3f moved %.4f\n", phase, A[0], A[1], A[2], t, a->pos[0], a->pos[1],
+                               a->pos[2], amove_airborne(0), ground_z - a->pos[2], moved);
+                }
+            }
             float heading = atan2f(a->pos[1] - prev[1], a->pos[0] - prev[0]);
             if (fabsf(deg(wrap(a->yaw - heading))) > 60.0f) m->face_off_ticks++;
             if (still_run >= 2) m->hop_runs++;
@@ -481,6 +511,7 @@ static void run_leg(const float A[3], const float B[3], const float *player, uns
             memcpy(win_start, a->pos, sizeof(win_start));
         }
         prev_state = a->state;
+        if (a->moving && !(amove_on() && amove_airborne(0))) ground_z = a->pos[2];
         memcpy(prev, a->pos, sizeof(prev)); prev_yaw = a->yaw;
         if (hold_left >= 0) { if (--hold_left < 0) { t++; break; } continue; }
         if (dist2d(a->pos, B) <= 0.3f) {
@@ -490,6 +521,11 @@ static void run_leg(const float A[3], const float B[3], const float *player, uns
         }
     }
     if (still_run > m->longest_still) m->longest_still = still_run;
+    if (amove_on() && amove_falling(0)) {
+        m->end_airborne++;
+        for (int k = 0; k < 30 && amove_falling(0); k++) { game.tick++; amove_settle(game.tick, settle_slot_of, NULL); }
+        m->end_unlanded += amove_falling(0);
+    }
     m->ticks += t;
     if (arrived) { m->arrived++; m->arrive_ticks += t; m->ok_travel_ticks += leg_travel; m->ok_not_moving += leg_not_moving; m->ok_state_not_move += leg_state_not_move; }
     m->blocked += (long)(blocked_calls - b0);
@@ -513,6 +549,7 @@ static void add(metrics_t *dst, const metrics_t *src) {
     dst->travel_state_not_move += src->travel_state_not_move; dst->ok_travel_ticks += src->ok_travel_ticks; dst->ok_not_moving += src->ok_not_moving; dst->ok_state_not_move += src->ok_state_not_move; dst->travel_not_moving += src->travel_not_moving;
     dst->yaw_ticks_gt30 += src->yaw_ticks_gt30; dst->yaw_ticks_gt90 += src->yaw_ticks_gt90; dst->yaw_total_deg += src->yaw_total_deg;
     dst->face_off_ticks += src->face_off_ticks; dst->slide_idle_old += src->slide_idle_old; dst->slide_idle_new += src->slide_idle_new;
+    dst->slide_by_update += src->slide_by_update; dst->slide_by_settle += src->slide_by_settle; dst->end_airborne += src->end_airborne; dst->end_unlanded += src->end_unlanded;
     dst->state_flips += src->state_flips; dst->shots += src->shots; dst->path_len += src->path_len; dst->straight += src->straight;
     if (src->longest_still > dst->longest_still) dst->longest_still = src->longest_still;
     if (src->yaw_max_deg > dst->yaw_max_deg) dst->yaw_max_deg = src->yaw_max_deg;
@@ -727,6 +764,7 @@ int main(int argc, char **argv) {
     }
     CHECK(runs >= 3);
     printf("fell_kills %lu\n", fell_kills);
+    printf("step_mode_marine %.4f\nstep_mode_grunt %.4f\ncoast_drop_max %.3f\n", step_mode(GP_MARINE), step_mode(GP_GRUNT), coast_drop_max);
 #ifdef BIPMOVE_STATS
     mv_print("step", &mv_step);
     mv_print("probe", &mv_probe);

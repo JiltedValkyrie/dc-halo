@@ -253,14 +253,25 @@ static float player_eye_height(const gameplay_t *g) {
  * height / radius: the biped tag's `standing collision height` and `collision radius` (the capsule stands for the standing height, see cause_damage), the
  * collision model's top for a unit with no standing height (infection, sentinel, monitor: export_weapons.py Bodies takes the model's top as the height the
  * body bands are fractions of, when the unit has none). autoaim: `autoaim width` (bipeds.c:1070). speed: the move-front clip's root motion over its length (antr frame info dx
- * summed, x 30 / frames) over the marines' 2.175 wu/s (mean of the rifle 2.1 and pistol 2.25 clips), because the port walks a marine at 1.0 wu/s: combat
- * form 1.875 / 1.842 -> 0.85, infection 1.293 -> 0.6, carrier 1.0 -> 0.46. turn: `moving turning speed` in radians per second. aim: the unit flag bits the
+ * summed, x 30 / frames), in wu/s (F-AI-SPEED 2026-11-06: no longer over the marines' 2.175, the port walks a marine at the clip's own speed now): combat
+ * form 1.875 / 1.842 -> 1.86, infection 1.293, carrier 1.0. turn: `moving turning speed` in radians per second. aim: the unit flag bits the
  * aim assist reads (infection 0xc7ca2 holds bit 19, inconsequential). Dreamcast: the sentinel never moves (move_actor), the monitor flies only a command list's destination (monitor_fly: bipd tag numbers), so neither has a walk speed. */
 typedef struct { float health, shield, height, radius, autoaim, speed, turn; uint8_t aim_flags, armed; } kind_def_t;
+/* F-AI-SPEED (2026-11-06; Parity / Junior measured, her "everyone runs very slowly to their marker points"): OpenCE moves an AI biped by its clip's root motion
+ * (units/bipeds.c:3585-3712, 3762-3772: the frame info dx / dy per tick become the velocity; models/model_animations.c:525 steps one frame a tick). The port's walk
+ * was a flat 1.0 wu/s (grunt 0.75, hunter 0.55) since 5ffb5958: 2.2-2.6x too slow. These are the stand move-front clips' root motion over their length (antr frame
+ * info summed, x 30 / frames; a50 / a10 graphs): marine 2.175 (rifle 2.10, pistol 2.25), elite 2.60 (pistol; sword 2.99), grunt 1.88, jackal 1.37, hunter 2.32
+ * (stand unarmed). The crewman has the marine graph (anims.json: characters\crewman\crewman antr 239) and no unarmed clip of its own: the marine number.
+ * Adaptation (said, not OpenCE): one number per kind, not the clip the actor plays (weapon stance, alert 0.42-0.67, crouch 0.9-1.0, flee 1.83-2.47): the move clips'
+ * frame info is not in the runtime graphs (only the damage clips', anim_damage_frame_info); the per-clip root motion is F-AI-SPEED's OPEN second step (a bake). */
+#define GP_WALK_MARINE 2.175f
+static const float walk_speed[GP_FLOODCOMBAT] = {
+    [GP_CREW] = GP_WALK_MARINE, [GP_MARINE] = GP_WALK_MARINE, [GP_GRUNT] = 1.884f, [GP_JACKAL] = 1.37f, [GP_ELITE] = 2.596f, [GP_HUNTER] = 2.32f,
+};
 static const kind_def_t kind_defs[GP_KINDS - GP_FLOODCOMBAT] = {
-    [GP_FLOODCOMBAT - GP_FLOODCOMBAT] = { 100.0f, 0.0f, 0.60f, 0.18f, 0.06f, 0.85f, 5.894f, 0, 1 },   /* floodcombat_human: stand 0.6, radius 0.18; the elite form is refined at the variant link */
-    [GP_INFECTION - GP_FLOODCOMBAT]   = { 0.01f, 0.0f, 0.214f, 0.12f, 0.06f, 0.6f, 5.894f, GP_AIM_INCONSEQUENTIAL, 0 },
-    [GP_CARRIER - GP_FLOODCOMBAT]     = { 50.0f, 0.0f, 0.70f, 0.20f, 0.0f, 0.46f, 5.894f, 0, 0 },
+    [GP_FLOODCOMBAT - GP_FLOODCOMBAT] = { 100.0f, 0.0f, 0.60f, 0.18f, 0.06f, 1.86f, 5.894f, 0, 1 },   /* floodcombat_human: stand 0.6, radius 0.18; the elite form is refined at the variant link */
+    [GP_INFECTION - GP_FLOODCOMBAT]   = { 0.01f, 0.0f, 0.214f, 0.12f, 0.06f, 1.293f, 5.894f, GP_AIM_INCONSEQUENTIAL, 0 },
+    [GP_CARRIER - GP_FLOODCOMBAT]     = { 50.0f, 0.0f, 0.70f, 0.20f, 0.0f, 1.0f, 5.894f, 0, 0 },
     [GP_SENTINEL_K - GP_FLOODCOMBAT]  = { 80.0f, 0.0f, 0.233f, 0.38f, 0.18f, 0.0f, 5.236f, 0, 1 },
     [GP_MONITOR - GP_FLOODCOMBAT]     = { 200.0f, 100.0f, 0.182f, 0.20f, 0.15f, 0.0f, 10.472f, 0, 0 },
 };
@@ -888,6 +899,7 @@ static unsigned skull_mask;   /* gameplay_set_skulls: GP_SKULL_* the level asked
 void gameplay_set_skulls(unsigned mask) { skull_mask = mask & (GP_SKULL_MYTHIC | GP_SKULL_BOOM); }
 void gameplay_set_perception(int on) { perception_on = on != 0; }
 void gameplay_set_perception_rows(const wpn_percep_t *rows, unsigned count) { perception_rows_override = rows; perception_rows_override_count = rows ? count : 0; }
+float gameplay_walk_speed(unsigned kind) { const kind_def_t *kd = kind_def(kind); return kd ? kd->speed : kind < GP_FLOODCOMBAT ? walk_speed[kind] : GP_WALK_MARINE; }
 void gameplay_set_speed_scale(int slot, float scale) { if (slot >= 0 && slot < GP_MAX_ACTORS) actor_speed_scale[slot] = scale > 0.05f && scale < 8.0f ? scale : 0.0f; }
 void gameplay_set_aim_scale(int slot, float foot, float turret) {
     if (slot < 0 || slot >= GP_MAX_ACTORS) return;
@@ -2070,8 +2082,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     float dx = goal[0] - a->pos[0], dy = goal[1] - a->pos[1];
     float d2 = dx * dx + dy * dy;
     if (d2 < 0.0025f) { a->blocked = 0; face_target(a); return; }
-    const kind_def_t *kd = kind_def(a->kind);
-    float speed = kd ? kd->speed : a->kind == GP_HUNTER ? 0.55f : a->kind == GP_GRUNT ? 0.75f : 1.0f;
+    float speed = gameplay_walk_speed(a->kind);
     const int own_slot = (int)(a - g->actors);
     if (own_slot >= 0 && own_slot < GP_MAX_ACTORS && actor_speed_scale[own_slot] > 0.0f) speed *= actor_speed_scale[own_slot];
     float step = speed * (GP_STEP * GP_MOVE_GROUPS);

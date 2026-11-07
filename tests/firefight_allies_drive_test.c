@@ -35,6 +35,7 @@ static int add_bot(unsigned slot, float x, float y) {
     const float at[3] = { x, y, 0 };
     const int s = gameplay_spawn(&game, 100 + slot, 1, 1, GP_MARINE, GP_HUMAN, at, 0.0f);
     game.actors[s].cooldown = 0.0f;
+    gameplay_set_speed_scale(s, 1.0f / gameplay_walk_speed(GP_MARINE));   /* as level.c firefight_bot_apply_skill: a Chief bot keeps the 1.0 wu/s base (F-AI-SPEED) */
     allies.bot[slot - 1].actor = (int16_t)s;
     memcpy(allies.bot[slot - 1].pos, at, 12);
     return s;
