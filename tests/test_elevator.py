@@ -33,6 +33,17 @@ class WiringTests(unittest.TestCase):
         restore = level[level.index("devices=checkpoint.doors;weapon=checkpoint.weapon;"):][:400]
         self.assertIn("elevator_clear(&player_lift);", restore)   # the 60 tick memory is not in the snapshot
 
+    def test_the_elev_row_is_once_per_start_and_stop(self):
+        """#36: Parity reads a lift's start / stop from the serial log: one row per transition of an elevator machine, 64 a level, never per frame."""
+        dev = read("src/devices.c")
+        self.assertIn('"ELEV dev %u start pos %.3f -> target %.3f, tick %u' + chr(92) + 'n"', dev)
+        self.assertIn('"ELEV dev %u stop pos %.3f, target %.3f, tick %u' + chr(92) + 'n"', dev)
+        self.assertIn("if (dev->elevator) elevator_log(d, i, dev);", dev)
+        self.assertIn("if (!moving == !was || elev_rows >= 64) return;", dev)   # a row only when the moving state flips
+        self.assertIn("elev_rows = 0;", dev)   # the budget is per level (devices_init)
+        self.assertLess(dev.rindex("#if SERIAL_VERBOSE", 0, dev.index("static void elevator_log")), dev.index("static void elevator_log"))   # the row is behind SERIAL_VERBOSE (PARITYTEST only, Lead 2026-11-07)
+        self.assertIn("#if SERIAL_VERBOSE" + chr(10) + "            if (dev->elevator) elevator_log(d, i, dev);" + chr(10) + "#endif", dev)   # and so is the call
+
     def test_header_constants(self):
         header = read("src/elevator.h")
         self.assertIn("#define ELEVATOR_STICKY_TICKS 60", header)   # bipeds.c :4008

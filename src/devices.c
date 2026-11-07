@@ -181,8 +181,18 @@ static int accelerate_to_position(float *position, float *velocity, float target
     return arrived;
 }
 
+#ifndef SERIAL_VERBOSE
+#define SERIAL_VERBOSE 0
+#endif
+#if SERIAL_VERBOSE   /* ELEV rows (below, elevator_log): PARITYTEST images only, a release image carries neither the state nor the rows. 80 B of state + 1 B count */
+static uint32_t elev_moving[(DEVICE_NAMES + 31) / 32];
+static uint8_t elev_rows;
+#endif
 void devices_init(devices_t *d) {
     memset(d, 0, sizeof(*d));
+#if SERIAL_VERBOSE
+    memset(elev_moving, 0, sizeof(elev_moving)); elev_rows = 0;   /* the ELEV row budget is per level */
+#endif
     for (unsigned i = 0; i < DEVICE_NAMES; i++) { d->dev[i].power_group = d->dev[i].position_group = -1; d->dev[i].power = 1; }
 }
 /* Boxes go, and so does every binding: only machines placed in the loaded BSP may tick their auto-open check. */
@@ -437,6 +447,20 @@ static void machine_tick(devices_t *d, unsigned id, device_t *dev, const device_
     } else dev->door_open_ticks = 0;
 }
 
+#if SERIAL_VERBOSE
+/* ELEV rows (#36, Parity's lift reads): one row per start and per stop of an elevator machine, never per frame, 64 a level. dev = the object name index (c10: lift_a 0, lift_b 1, lift_d 3). 84 B, PARITYTEST only. */
+static void elevator_log(const devices_t *d, unsigned id, const device_t *dev) {
+    const uint32_t bit = 1u << (id & 31), was = elev_moving[id >> 5] & bit;
+    const int moving = dev->position_velocity != 0.0f;
+    if (!moving == !was || elev_rows >= 64) return;
+    elev_moving[id >> 5] ^= bit;
+    elev_rows++;
+    const float target = dev->position_group >= 0 ? d->groups[dev->position_group].value : dev->position;
+    if (moving) printf("ELEV dev %u start pos %.3f -> target %.3f, tick %u\n", id, (double)dev->position, (double)target, (unsigned)d->tick);
+    else printf("ELEV dev %u stop pos %.3f, target %.3f, tick %u\n", id, (double)dev->position, (double)target, (unsigned)d->tick);
+}
+#endif
+
 void devices_update(devices_t *d, float dt, const device_biped_t *bipeds, unsigned n) {
     if (!(dt > 0)) return;
     d->accumulator += dt;
@@ -448,6 +472,9 @@ void devices_update(devices_t *d, float dt, const device_biped_t *bipeds, unsign
             if (!dev->valid) continue;
             device_tick(d, i, dev);
             machine_tick(d, i, dev, bipeds, n);
+#if SERIAL_VERBOSE
+            if (dev->elevator) elevator_log(d, i, dev);
+#endif
         }
         d->tick++;
     }
