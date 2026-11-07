@@ -15,7 +15,7 @@ Calibration: 500,000 `dmulu.l` loops took 15.0 ms (6 cycles a loop, about 4 inst
 | New text | 49.4 KB: p2p 24.0, signal 11.8, crypto 7.4, KCP 6.2 (MEASURED SH-4 BUILD, `-Os`). p2p_probe 3.0 not needed | about 25 KB MODELLED. X25519, Ed25519, SHA-256 already linked (READ from ELF); AEAD functions add 2.7 KB |
 | Static | 130 KB: p2p 71.0 (`.data`), signal 46.5, probe 9.8, other 3.5, at one peer (MEASURED SH-4 BUILD) | about 3 KB resident MODELLED |
 | Signalling, freed once the tunnel is up | in static above; 4 KOS TCP sockets at 2 x 65,535 B each connect = 524 KB peak (READ) | 2 brokers, `SO_RCVBUF`/`SO_SNDBUF` set before connect: about 32 KB MODELLED |
-| KCP heap | 110 KB peak on a 128 x 1 KB burst; 32 KB on 1,000 x 200 B (FLYCAST) | window 32, stream 8 KB: under 52 KB peak, about 12 KB idle MODELLED |
+| KCP heap | 110 KB peak on a 128 x 1 KB burst; 32 KB on 1,000 x 200 B (FLYCAST) | window 32 both ways (receive window set directly, PR #55 S2-1 #64; ikcp_wndsize alone left it 128), stream 8 KB: hard worst rcv_queue + rcv_buf 2 x 32 x (1,375 B + 60 B segment head) = about 92 KB, plus the 8 KB ring; under 52 KB peak, about 12 KB idle MODELLED. ON-image LOADRAM / heap after load: not measured, owed before PASS |
 | Worker stack | deepest crypto call 1,668 B `-Os`, 1,996 B `-O2` (FLYCAST); AEAD 508 B | 16 KB; X25519 needs 800 B or less |
 | VRAM, AICA | 0 | 0 |
 
