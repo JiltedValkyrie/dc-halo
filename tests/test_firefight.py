@@ -219,7 +219,7 @@ class FirefightPins(unittest.TestCase):
         waves = read("src/firefight_waves.h")
         for needle in ("#define FF_MAYHEM_LIVE_CAP 16", "#define FF_MAYHEM_EXTRA_UNITS 12", "#define FF_MAYHEM_BURST 3u", "#define FF_MAYHEM_INTERVAL_K 0.5f"):
             self.assertIn(needle, waves, needle)
-        self.assertIn("actor_speed_scale[slot] = 0.0f;", read("src/gameplay.c"))   # a fresh spawn walks at its kind's speed
+        self.assertIn("actor_speed_scale[slot] = actor_clip_speed[slot] = 0.0f;", read("src/gameplay.c"))   # a fresh spawn walks at its kind's speed (F-AI-SPEED step 2: no clip speed yet)
         self.assertIn("**MAYHEM**", read("docs/GAME_GUIDE.md"))
 
     def test_music_wiring(self):

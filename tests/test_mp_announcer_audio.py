@@ -241,7 +241,7 @@ class WeaponCaps(unittest.TestCase):
         self.assertLess(lv.index("vehsound_defer_shots(mp_mode);"), lv.index("CAMPAIGN vehicle sound first"))
         self.assertLess(lv.index('load_sound_row("variety/chatter");'), lv.index("if (mp_mode && camp_vs_early) {"))
         self.assertIn("vehsound_preload_shots()", lv[lv.index("if (mp_mode && camp_vs_early) {"):][:400])
-        self.assertIn("if (!MASKED && !VS_DEFER) vs_preload_shots();", vs)
+        self.assertIn("if (!MASKED && !VS_DEFER && !vs_no_vehicles) vs_preload_shots();", vs)   # F-VEH-SND-GATE: a BSP with no vehicle skips the one-shots (a match is never gated)
         self.assertIn("if (!vs_ready || !(MASKED || VS_DEFER)) return 0;", vs)
         self.assertIn("#define VS_DEFER 0", vs)                       # the campaign ELF: the constant
         self.assertIn("#define vehsound_defer_shots(on) ((void)0)", hd)   # ... and no call
