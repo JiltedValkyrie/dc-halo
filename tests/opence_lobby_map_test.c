@@ -3,7 +3,7 @@
  * the content check runs for THAT map after the link, a custom map starts no disc read. */
 #include <stdio.h>
 #include <string.h>
-#include "net/opence_lobby.h"
+#include "net/copyleft/opence_lobby.h"
 #include "mp_data.h"
 #include "net.h"
 #define CHECK(c) do {checks++;if(!(c)){failures++;printf("FAIL %d: %s\n",__LINE__,#c);}}while(0)

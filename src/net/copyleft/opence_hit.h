@@ -5,7 +5,7 @@
 #define DCE_OPENCE_HIT_H
 #include "opence_content.h"
 #include "opence_player_state.h"
-#include "../gameplay.h"
+#include "../../gameplay.h"
 
 #if DCE_MULTIPLAYER
 #define OPENCE_HIT_QUEUE 48u

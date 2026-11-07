@@ -14,7 +14,7 @@ ROW = re.compile(r'\{"(\w+)","([^"]+)",\{((?:0x[0-9a-f]{2},?){32})\},(\d+),(\d),
 
 
 def rows():
-    return [m.groups() for m in ROW.finditer((ROOT / "src/net/opence_stock_maps.inc").read_text())]
+    return [m.groups() for m in ROW.finditer((ROOT / "src/net/copyleft/opence_stock_maps.inc").read_text())]
 
 
 class StockMaps(unittest.TestCase):
@@ -33,7 +33,7 @@ class StockMaps(unittest.TestCase):
             self.assertEqual(scenario, f"levels\\\\test\\\\{name}\\\\{name}")
             digests.add(digest)
         self.assertEqual(len(digests), 13)
-        header = (ROOT / "src/net/opence_content.h").read_text()
+        header = (ROOT / "src/net/copyleft/opence_content.h").read_text()
         self.assertIn("#define OPENCE_STOCK_MAPS 13u", header)
 
     def test_audited_flags(self):

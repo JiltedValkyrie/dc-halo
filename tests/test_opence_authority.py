@@ -18,8 +18,8 @@ class NativeAuthority(unittest.TestCase):
             exe = Path(tmp) / "opence_authority.exe"
             subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                             "-I", str(ROOT / "src"),
-                            str(ROOT / "src/net/opence_distributed.c"),
-                            str(ROOT / "src/net/opence_authority.c"),
+                            str(ROOT / "src/net/copyleft/opence_distributed.c"),
+                            str(ROOT / "src/net/copyleft/opence_authority.c"),
                             str(ROOT / "tests/opence_authority_test.c"), "-o", str(exe)],
                            check=True, timeout=90)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)

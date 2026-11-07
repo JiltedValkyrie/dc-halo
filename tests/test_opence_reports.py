@@ -17,8 +17,8 @@ def build(folder, mode, flags):
     subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-DDCE_MULTIPLAYER=1", "-I", str(ROOT / "src"),
                     *(str(ROOT / name) for name in (
-                        "tests/opence_reports_test.c", "src/net/opence_reports.c",
-                        "src/net/opence_content.c", "src/net/opence_session.c", "src/net/opence_distributed.c")),
+                        "tests/opence_reports_test.c", "src/net/copyleft/opence_reports.c",
+                        "src/net/copyleft/opence_content.c", "src/net/copyleft/opence_session.c", "src/net/copyleft/opence_distributed.c")),
                     "-o", str(exe)], capture_output=True, text=True, check=True, timeout=90)
     return exe
 

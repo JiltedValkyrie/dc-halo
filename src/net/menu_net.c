@@ -32,7 +32,7 @@ static const menu_t *xplist_menu; /* menu_net_tick is first to use it */
 _Static_assert(MENU_MP_NET_MAPS == MP_DATA_NET_MAPS, "the setup page's network map test (menu.h menu_mp_net_rules)");
 #include <string.h>
 #if DCE_OPENCE
-#include "opence_lobby.h"
+#include "copyleft/opence_lobby.h"
 #include "../map_mp.h"
 static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
 #endif

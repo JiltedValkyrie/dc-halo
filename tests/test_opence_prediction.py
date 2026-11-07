@@ -18,8 +18,8 @@ def compile_run(source, directory, mode, flags):
     exe = directory / (mode + ".exe")
     subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-I", str(ROOT / "src"), "-I", str(include), str(source),
-                    str(ROOT / "src/net/opence_prediction.c"),
-                    str(ROOT / "src/net/opence_distributed.c"), "-lm", "-o", str(exe)],
+                    str(ROOT / "src/net/copyleft/opence_prediction.c"),
+                    str(ROOT / "src/net/copyleft/opence_distributed.c"), "-lm", "-o", str(exe)],
                    check=True, timeout=90)
     run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
     if run.returncode:
@@ -55,7 +55,7 @@ class NativePrediction(unittest.TestCase):
         end = native.index("\nvoid distributed_vector_unpack(\n", start)
         packing = native[start:end]
         harness = r'''
-#include "net/opence_prediction.h"
+#include "net/copyleft/opence_prediction.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

@@ -1,5 +1,5 @@
 /* Portable constructor seam fixtures: NOT native/Dreamcast gameplay evidence. */
-#include "net/opence_world.h"
+#include "net/copyleft/opence_world.h"
 #include <stdio.h>
 #include <string.h>
 static unsigned checks, failures;

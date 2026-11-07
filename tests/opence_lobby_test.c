@@ -7,7 +7,7 @@
 #include "mp_net.h"
 #include "mp_data.h"
 #include "map_mp.h"
-#include "net/opence_lobby.h"
+#include "net/copyleft/opence_lobby.h"
 static int failures, checks;
 #define CHECK(x) do { ++checks; if (!(x)) { ++failures; printf("FAIL %d: %s\n", __LINE__, #x); } } while (0)
 static int link_state, opens, closes, reaps, releases, loans, active;

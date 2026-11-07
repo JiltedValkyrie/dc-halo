@@ -19,7 +19,7 @@ import struct
 from tools.net import opence_content as content
 from tools.net import pvp_manifest as manifest
 
-# tools/assets/mp_maps.py MP_MAPS order; src/net/opence_stock_maps.inc. Custom maps have no bake and no row.
+# tools/assets/mp_maps.py MP_MAPS order; src/net/copyleft/opence_stock_maps.inc. Custom maps have no bake and no row.
 STOCK_MAPS = ("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel",
               "boardingaction", "bloodgulch", "wizard", "putput", "longest")
 CONTENT_NAME = "opence_content.bin"

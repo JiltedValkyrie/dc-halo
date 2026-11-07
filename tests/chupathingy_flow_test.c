@@ -1,6 +1,6 @@
 /* Synthetic lifecycle tests using the REAL pinned native session C codec.
  * These tests do not instantiate the DCE level/renderer or Chupathingy. */
-#include "chupathingy_flow.h"
+#include "copyleft/chupathingy_flow.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

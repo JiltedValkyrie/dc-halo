@@ -5,7 +5,7 @@
 #ifndef DCE_OPENCE_WEAPONS_H
 #define DCE_OPENCE_WEAPONS_H
 #include "opence_authority.h"
-#include "../weapon.h"
+#include "../../weapon.h"
 
 typedef struct {
     weapon_machine_t machine;

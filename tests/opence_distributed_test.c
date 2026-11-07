@@ -1,6 +1,6 @@
 /* Portable codec fixtures, not gameplay/network acceptance. Native oracle is
  * generated from pinned upstream source by test_opence_distributed.py. */
-#include "net/opence_distributed.h"
+#include "net/copyleft/opence_distributed.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

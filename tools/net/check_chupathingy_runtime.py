@@ -18,7 +18,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 GUARDED = ('src/level.c','src/gameplay.c','src/gameplay.h','src/weapon.c',
-           'src/weapon.h','src/net/opence_lobby.c','src/net/opence_lobby.h',
+           'src/weapon.h','src/net/copyleft/opence_lobby.c','src/net/copyleft/opence_lobby.h',
            'src/menu.c','src/menu.h','src/net/menu_net.c')
 MODULES = ('test_chupathingy_probe','test_chupathingy_flow','test_chupathingy_admission',
            'test_opence_authority','test_opence_prediction','test_opence_reports',

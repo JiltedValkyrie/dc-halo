@@ -34,7 +34,7 @@ class TunnelJoiner(unittest.TestCase):
             exe = Path(temp) / "t"
             subprocess.run([CC, "-g", "-O1", "-Wno-parentheses", f"-I{mono}", f"-I{ROOT / 'third_party/kcp'}",
                             f"-I{ROOT / 'src/net'}", str(ROOT / "tests/xp_tunnel_test.c"),
-                            str(ROOT / "src/net/xp_tunnel.c"), str(ROOT / "third_party/kcp/ikcp.c"),
+                            str(ROOT / "src/net/copyleft/xp_tunnel.c"), str(ROOT / "third_party/kcp/ikcp.c"),
                             str(mono / "monocypher.c"), "-Wl,--wrap=malloc,--wrap=free,--wrap=calloc",
                             "-o", str(exe)], check=True, capture_output=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120)
@@ -58,7 +58,7 @@ class TunnelJoiner(unittest.TestCase):
         self.fail("tunnel objects not listed")
 
     def test_never_the_relay_and_no_row_addresses(self):
-        source = (ROOT / "src/net/xp_route_kos.c").read_text(encoding="utf8")
+        source = (ROOT / "src/net/copyleft/xp_route_kos.c").read_text(encoding="utf8")
         self.assertNotIn("directory_relay", source)
         route = (ROOT / "src/net/crossplay_route.c").read_text(encoding="utf8")
         self.assertIn("row->invite", route)

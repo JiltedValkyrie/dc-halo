@@ -10,7 +10,7 @@
 #endif
 #include "opence_transport.h"
 #include "opence_content_kos.h"
-#include "../menu_native_arena.h"
+#include "../../menu_native_arena.h"
 #if DCE_OPENCE_WORLD_PROBE
 #include "opence_world.h"
 #include "opence_clock.h"

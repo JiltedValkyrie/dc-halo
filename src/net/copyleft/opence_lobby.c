@@ -5,9 +5,9 @@
  * admission, loading, object construction and gameplay remain separate facts. */
 #include "opence_lobby.h"
 #include "xp_route.h"
-#include "../mp_data.h"
-#include "../map_mp.h"
-#include "../net.h"
+#include "../../mp_data.h"
+#include "../../map_mp.h"
+#include "../../net.h"
 #include <string.h>
 
 int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
@@ -343,9 +343,9 @@ int opence_lobby_poll(opence_lobby_t *l) {
  * gated private world probe grants no gameplay capability. Data verification,
  * admission, loading, object construction and gameplay remain separate facts. */
 #include "opence_lobby.h"
-#include "../mp_data.h"
-#include "../map_mp.h"
-#include "../net.h"
+#include "../../mp_data.h"
+#include "../../map_mp.h"
+#include "../../net.h"
 #include <string.h>
 
 int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,

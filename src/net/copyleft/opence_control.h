@@ -7,7 +7,7 @@
 #ifndef DCE_OPENCE_CONTROL_H
 #define DCE_OPENCE_CONTROL_H
 #include "opence_player_state.h"
-#include "../controls.h"
+#include "../../controls.h"
 
 typedef struct {
     uint32_t generation; /* actual connection generation, never zero/reused */

@@ -21,7 +21,7 @@ BASE = 'dc188de0590978573d7d05f16344b165aac621be'
 CHECKPOINT = '30554dafbc34e0cd5de40179639f34bc4ed23caf'
 BUILD14 = '3855458d1c9afa33487b23b2b91b3dfea01f379d'
 RECEIPT = 'tools/net/chupathingy_runtime_receipt.json'
-PATHS = ('mk/mp.mk', 'src/gameplay.c', 'src/gameplay.h', 'src/level.c', 'src/net/opence_authority.c', 'src/net/opence_authority.h', 'src/net/opence_control.c', 'src/net/opence_control.h', 'src/net/opence_distributed.c', 'src/net/opence_distributed.h', 'src/net/opence_level_authority.inc', 'src/net/opence_level_reports.inc', 'src/net/opence_level_tick.inc', 'src/net/opence_lobby.c', 'src/net/opence_lobby.h', 'src/net/opence_player_state.c', 'src/net/opence_prediction.c', 'src/net/opence_prediction.h', 'src/net/opence_reports.c', 'src/net/opence_reports.h', 'src/net/opence_tick.c', 'src/net/opence_tick.h', 'src/net/opence_weapons.c', 'src/net/opence_weapons.h', 'src/net/opence_world.c', 'src/net/opence_world.h', 'src/weapon.c', 'src/weapon.h', 'tests/gameplay_native_tick_test.c', 'tests/opence_authority_test.c', 'tests/opence_control_test.c', 'tests/opence_distributed_test.c', 'tests/opence_level_authority_test.c', 'tests/opence_level_tick_test.c', 'tests/opence_prediction_test.c', 'tests/opence_reports_test.c', 'tests/opence_tick_test.c', 'tests/opence_weapons_test.c', 'tests/opence_world_test.c', 'tests/test_opence_authority.py', 'tests/test_opence_distributed.py', 'tests/test_opence_level_authority.py', 'tests/test_opence_level_tick.py', 'tests/test_opence_prediction.py', 'tests/test_opence_reports.py', 'tests/test_opence_tick.py', 'tests/test_opence_weapons.py')
+PATHS = ('mk/mp.mk', 'src/gameplay.c', 'src/gameplay.h', 'src/level.c', 'src/net/copyleft/opence_authority.c', 'src/net/copyleft/opence_authority.h', 'src/net/copyleft/opence_control.c', 'src/net/copyleft/opence_control.h', 'src/net/copyleft/opence_distributed.c', 'src/net/copyleft/opence_distributed.h', 'src/net/copyleft/opence_level_authority.inc', 'src/net/copyleft/opence_level_reports.inc', 'src/net/copyleft/opence_level_tick.inc', 'src/net/copyleft/opence_lobby.c', 'src/net/copyleft/opence_lobby.h', 'src/net/copyleft/opence_player_state.c', 'src/net/copyleft/opence_prediction.c', 'src/net/copyleft/opence_prediction.h', 'src/net/copyleft/opence_reports.c', 'src/net/copyleft/opence_reports.h', 'src/net/copyleft/opence_tick.c', 'src/net/copyleft/opence_tick.h', 'src/net/copyleft/opence_weapons.c', 'src/net/copyleft/opence_weapons.h', 'src/net/copyleft/opence_world.c', 'src/net/copyleft/opence_world.h', 'src/weapon.c', 'src/weapon.h', 'tests/gameplay_native_tick_test.c', 'tests/opence_authority_test.c', 'tests/opence_control_test.c', 'tests/opence_distributed_test.c', 'tests/opence_level_authority_test.c', 'tests/opence_level_tick_test.c', 'tests/opence_prediction_test.c', 'tests/opence_reports_test.c', 'tests/opence_tick_test.c', 'tests/opence_weapons_test.c', 'tests/opence_world_test.c', 'tests/test_opence_authority.py', 'tests/test_opence_distributed.py', 'tests/test_opence_level_authority.py', 'tests/test_opence_level_tick.py', 'tests/test_opence_prediction.py', 'tests/test_opence_reports.py', 'tests/test_opence_tick.py', 'tests/test_opence_weapons.py')
 
 def recover(root: Path, before: Path, after: Path) -> None:
     for rel in PATHS:
@@ -57,7 +57,7 @@ def recover(root: Path, before: Path, after: Path) -> None:
     s = s.replace('loading_show("PC map test", "Gameplay is incomplete. B / BACKSPACE: cancel");', 'loading_show("CROSSPLAY POC", "Synchronizing players. B / BACKSPACE: cancel");')
     s = s.replace('PC map test:', 'CROSSPLAY POC:')
     p.write_text(s)
-    for rel in ['src/net/opence_level_tick.inc', 'src/net/opence_level_reports.inc', 'src/net/opence_level_authority.inc']:
+    for rel in ['src/net/copyleft/opence_level_tick.inc', 'src/net/copyleft/opence_level_reports.inc', 'src/net/copyleft/opence_level_authority.inc']:
         p = root / rel
         s = p.read_text().replace('r->native.', 'r->native->').replace('mp_run->native.', 'mp_run->native->').replace('mp_native_t *n=&r->native;', 'mp_native_t *n=r->native;')
         p.write_text(s)
@@ -84,11 +84,11 @@ def recover(root: Path, before: Path, after: Path) -> None:
     s = s.replace('@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE)"', '@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE) $(MP_CHUPATHINGY)"')
     s += '\n# Private POC ELF only: no map download, public server or automatic image build.\n.PHONY: chupathingy-poc-elf\nchupathingy-poc-elf:\n\t$(MAKE) mp-elf MP_CHUPATHINGY=1 MP_OPENCE=1 MP_OPENCE_WORLD_PROBE=1\n'
     p.write_text(s)
-    p = R / 'src/net/opence_content.h'
+    p = R / 'src/net/copyleft/opence_content.h'
     s = p.read_text()
     s = s.replace('#define OPENCE_CONTENT_GAME_CAPABILITIES 0u', '#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC\n/* The POC links actual movement, inventory, weapons and report owners.\n * This is implementation selection, NOT a claim of hardware/live acceptance. */\n#define OPENCE_CONTENT_GAME_CAPABILITIES (OPENCE_CAP_ALL & ~(OPENCE_CAP_MAP_WEAPONS | OPENCE_CAP_VEHICLES))\n#else\n#define OPENCE_CONTENT_GAME_CAPABILITIES 0u\n#endif')
     p.write_text(s)
-    p = R / 'src/net/opence_lobby.c'
+    p = R / 'src/net/copyleft/opence_lobby.c'
     s = p.read_text()
     s = s.replace('        result==OPENCE_CONTENT_MISSING_CAPABILITY) l->probe_valid=1;', '#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC\n        result==OPENCE_CONTENT_OK) l->probe_valid=1;\n#else\n        result==OPENCE_CONTENT_MISSING_CAPABILITY) l->probe_valid=1;\n#endif')
     s = s.replace('        if (!opence_content_world_ticket(&l->probe_ticket,&l->session,l->generation,', '#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC\n        if (!opence_content_ticket(&l->probe_ticket,&l->session,l->generation,\n#else\n        if (!opence_content_world_ticket(&l->probe_ticket,&l->session,l->generation,\n#endif')
@@ -160,10 +160,10 @@ def recover(root: Path, before: Path, after: Path) -> None:
     assert needle in s
     s = s.replace(needle, needle + '\n    if (menu_mp_crossplay_on(m)) return; /* Direct POC never queries the DCE directory. */')
     p.write_text(s)
-    p = R / 'src/net/opence_lobby.h'
+    p = R / 'src/net/copyleft/opence_lobby.h'
     s = p.read_text().replace('probe_valid, probe_taken, probe_ready, probe_reserved;', 'probe_valid, probe_taken, probe_ready, finished;')
     p.write_text(s)
-    p = R / 'src/net/opence_lobby.c'
+    p = R / 'src/net/copyleft/opence_lobby.c'
     s = p.read_text()
     s = s.replace('    if (l->failure) return;', '    if (l->failure || l->finished) return;', 1)
     old = '    if (l->probe_taken && e->kind==OPENCE_EVENT_PACKET &&\n        (e->packet_kind==21 || e->packet_kind==22 || e->packet_kind==23 ||\n         e->packet_kind==30 || e->packet_kind==31)) l->failure=OPENCE_LOBBY_DATA;'
@@ -181,7 +181,7 @@ def recover(root: Path, before: Path, after: Path) -> None:
     p = R / 'tests/opence_level_tick_test.c'
     s = p.read_text().replace('printf("ACTUAL_ORDER %s\\n",order);', '')
     p.write_text(s)
-    rels = ['src/level.c', 'src/gameplay.c', 'src/gameplay.h', 'src/weapon.c', 'src/weapon.h', 'src/net/opence_lobby.c', 'src/net/opence_lobby.h', 'src/menu.c', 'src/menu.h', 'src/net/menu_net.c']
+    rels = ['src/level.c', 'src/gameplay.c', 'src/gameplay.h', 'src/weapon.c', 'src/weapon.h', 'src/net/copyleft/opence_lobby.c', 'src/net/copyleft/opence_lobby.h', 'src/menu.c', 'src/menu.h', 'src/net/menu_net.c']
     TOKEN = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.S)
 
     def safe_boundaries(lines):
@@ -283,7 +283,7 @@ def recover(root: Path, before: Path, after: Path) -> None:
         (root / rel).write_text(result)
         print(rel, 'guarded chunks', len(chunks), 'extra lines', len(out) - len(new))
     p = R / 'docs/plans/FEATURE_GAPS.md'
-    row = '| F-PVP-CHUPATHINGY | Optional Chupathingy native POC | PARTLY 2026-11-06. Recovered native movement, weapons, authority, reports and prediction onto Build 14 behind MP_CHUPATHINGY=1 plus session CROSSPLAY. Default 0; DCE v7 retained. Direct two-player Xbox Blood Gulch on-foot Slayer only; no map weapons/vehicles. Runtime match state allocated only for native play, capped at 96 KiB; actual target text/heap and hardware performance UNMEASURED, not accepted. Before LOADED require 2 MiB free main RAM and 448 KiB VRAM. No private assets, release/version credit or merge. Host/synthetic tests do not prove a rendered crossplay match. See docs/archive/multiplayer/CHUPATHINGY_SPIKE.md. | src/net/opence_*, src/level.c, src/menu.*, mk/mp.mk | POC branch | real-host/game/hardware gates open |'
+    row = '| F-PVP-CHUPATHINGY | Optional Chupathingy native POC | PARTLY 2026-11-06. Recovered native movement, weapons, authority, reports and prediction onto Build 14 behind MP_CHUPATHINGY=1 plus session CROSSPLAY. Default 0; DCE v7 retained. Direct two-player Xbox Blood Gulch on-foot Slayer only; no map weapons/vehicles. Runtime match state allocated only for native play, capped at 96 KiB; actual target text/heap and hardware performance UNMEASURED, not accepted. Before LOADED require 2 MiB free main RAM and 448 KiB VRAM. No private assets, release/version credit or merge. Host/synthetic tests do not prove a rendered crossplay match. See docs/archive/multiplayer/CHUPATHINGY_SPIKE.md. | src/net/copyleft/opence_*, src/level.c, src/menu.*, mk/mp.mk | POC branch | real-host/game/hardware gates open |'
     p.write_text(p.read_text() + '\n' + row + '\n')
     p = R / 'docs/multiplayer/INDEX.md'
     p.write_text(p.read_text() + '\n| F-PVP-CHUPATHINGY | Optional native Chupathingy POC | Gated native runtime recovery and direct join; live gameplay and target qualification pending | PARTLY | 2026-11-06 | [POC](../archive/multiplayer/CHUPATHINGY_SPIKE.md) |\n')
@@ -309,7 +309,7 @@ def main() -> int:
         extract(root, BASE, before)
         extract(root, CHECKPOINT, after)
         recover(root, before, after)
-    paths = set(PATHS) | {'src/menu.c','src/menu.h','src/net/menu_net.c','src/net/opence_content.h','tests/test_gameplay_native_tick.py','docs/plans/FEATURE_GAPS.md','docs/multiplayer/INDEX.md'}
+    paths = set(PATHS) | {'src/menu.c','src/menu.h','src/net/menu_net.c','src/net/copyleft/opence_content.h','tests/test_gameplay_native_tick.py','docs/plans/FEATURE_GAPS.md','docs/multiplayer/INDEX.md'}
     receipt = {'input_head':head,'build14':BUILD14,'recovered_checkpoint':CHECKPOINT,'gameplay_accepted':False,'target_qualified':False,'files':{name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in sorted(paths)}}
     (root / RECEIPT).write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
     print('Native runtime recovery written; run tests before committing.')

@@ -7,9 +7,9 @@
 #include "body_mesh.h"
 #include "mp_engine.h"
 #include "mp_motion.h"
-#include "net/opence_world.h"
-#include "net/opence_authority.h"
-#include "net/opence_reports.h"
+#include "net/copyleft/opence_world.h"
+#include "net/copyleft/opence_authority.h"
+#include "net/copyleft/opence_reports.h"
 typedef struct { const uint8_t *data; uint32_t tag; uint16_t nodes; } model_t;
 typedef struct {opence_world_t world;opence_reports_t reports;uint32_t life[2];int32_t life_id[2];
     mp_motion_t motion[2];int8_t desired_zoom;} fixture_native_t;
@@ -75,7 +75,7 @@ static int mp_native_inventory_apply(void *c,const opence_authority_object_t *o,
 static void mp_level_kill_feed(mp_run_t *r,const mp_kill_msgs_t *m,int dead,int killer){
     CHECK(dead==1 && killer==0);feed_calls++;feed_messages=*m;feed_score=r->match.game.p[killer].score;
 }
-#include "net/opence_level_authority.inc"
+#include "net/copyleft/opence_level_authority.inc"
 static mp_run_t run={.native=&native_storage};
 int main(void){
     mp_run_t *r=&run;r->native->world.players.local_slot=1;

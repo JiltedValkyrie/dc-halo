@@ -1,6 +1,6 @@
 /* Actual production queue/content reader/codec, synthetic collision records.
  * No gameplay, sockets, assets or claims that native host accepts a hit. */
-#include "net/opence_reports.h"
+#include "net/copyleft/opence_reports.h"
 #include <stdio.h>
 #include <string.h>
 static unsigned checks,failures,reads,currents;

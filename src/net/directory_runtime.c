@@ -6,7 +6,7 @@
 #include "directory_platform.h"
 #include "directory_setup.h"
 #include "directory_crypto.h"
-#include "opence_session.h"
+#include "copyleft/opence_session.h"
 #include "../net.h"
 #include "../net_limits.h"
 #include "../map_mp.h"

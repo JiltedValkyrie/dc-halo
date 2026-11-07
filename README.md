@@ -75,7 +75,7 @@ version (a bare `make disc` needs a Windows Python with numpy and Pillow). See [
 No Halo game files here. You must own Xbox Halo CE and Halo 2 and supply your own disc images. Halo is Microsoft IP. This project distributes only original code and tools, plus the
 third-party code below, which keeps its own licence and notices.
 
-The repository root is MIT. The crossplay files keep their own licence, named by a `SPDX-License-Identifier` line at the top of each file: `src/net/opence_*` and `chupathingy_flow.*` are AGPL-3.0-or-later, `src/net/xp_*` is GPL-3.0-or-later. An image built with `MP_CHUPATHINGY=1` goes out under GPL-3.0/AGPL-3.0 as a whole, with source offered. See [the crossplay licence list](docs/archive/multiplayer/CROSSPLAY_LICENCES.md).
+The repository root is MIT. The crossplay files keep their own licence, named by a `SPDX-License-Identifier` line at the top of each file: `src/net/copyleft/opence_*` and `chupathingy_flow.*` are AGPL-3.0-or-later, `src/net/copyleft/xp_*` is GPL-3.0-or-later. An image built with `MP_CHUPATHINGY=1` goes out under GPL-3.0/AGPL-3.0 as a whole, with source offered. See [the crossplay licence list](docs/archive/multiplayer/CROSSPLAY_LICENCES.md).
 
 ## Credits and third-party code
 - **SH4ZAM** (`third_party/sh4zam`, fetched by the launcher's `repos` step, not committed here): Dreamcast SH-4 maths library by Falco Girgis, MIT licence. The engine does its vector and matrix maths with it.

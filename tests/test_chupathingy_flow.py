@@ -14,8 +14,8 @@ class FlowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             target=Path(td)/'flow_test'
             subprocess.run([cc,'-std=c11','-Wall','-Wextra','-Werror',*options,
-                '-I',str(ROOT/'src/net'),str(ROOT/'src/net/opence_session.c'),
-                str(ROOT/'src/net/chupathingy_flow.c'),str(ROOT/'tests/chupathingy_flow_test.c'),
+                '-I',str(ROOT/'src/net'),str(ROOT/'src/net/copyleft/opence_session.c'),
+                str(ROOT/'src/net/copyleft/chupathingy_flow.c'),str(ROOT/'tests/chupathingy_flow_test.c'),
                 '-o',str(target)],check=True,capture_output=True,text=True,timeout=60)
             env={**os.environ,'ASAN_OPTIONS':'detect_leaks=1:halt_on_error=1','UBSAN_OPTIONS':'halt_on_error=1'}
             result=subprocess.run([str(target)],capture_output=True,text=True,check=True,timeout=20,env=env)

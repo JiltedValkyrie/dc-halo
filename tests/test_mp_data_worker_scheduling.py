@@ -26,7 +26,7 @@ class WorkerScheduling(unittest.TestCase):
         sources = [ROOT / "tests" / harness, ROOT / "src/net/mp_data_kos.c",
                    ROOT / "src/net/net_manifest_io.c", ROOT / "src/map.c"]
         if native:
-            sources += [ROOT / "src/net/opence_content_kos.c", ROOT / "src/net/opence_content.c"]
+            sources += [ROOT / "src/net/copyleft/opence_content_kos.c", ROOT / "src/net/copyleft/opence_content.c"]
         subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
                         "-D_POSIX_C_SOURCE=200809L", "-DDCE_MULTIPLAYER=1", f"-DDCE_OPENCE={native}",
                         f"-DSERIAL_VERBOSE={verbose}", "-DMP_DATA_ROOT=mp_data_test_root()",

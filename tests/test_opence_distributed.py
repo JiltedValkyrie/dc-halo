@@ -248,7 +248,7 @@ class DistributedCodec(unittest.TestCase):
             self.skipTest("needs host C compiler")
         exe = Path(folder) / "distributed.exe"
         subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                        *flags, "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_distributed.c"),
+                        *flags, "-I", str(ROOT / "src"), str(ROOT / "src/net/copyleft/opence_distributed.c"),
                         str(ROOT / "tests/opence_distributed_test.c"), "-o", str(exe)],
                        check=True, capture_output=True, text=True, timeout=60)
         return exe
@@ -356,7 +356,7 @@ class DistributedCodec(unittest.TestCase):
                 self.assertIn("ifeq ($(MP_OPENCE_WORLD_PROBE),1)", guards)
                 links += 1
         self.assertEqual(links, 1)
-        code = (ROOT / "src/net/opence_distributed.c").read_text()
+        code = (ROOT / "src/net/copyleft/opence_distributed.c").read_text()
         for call in ["malloc(", "calloc(", "realloc(", "socket(", "recv(", "send(", "sleep("]:
             self.assertNotIn(call, code)
 

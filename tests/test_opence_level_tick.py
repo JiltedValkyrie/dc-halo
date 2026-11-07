@@ -20,9 +20,9 @@ class LevelTick(unittest.TestCase):
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
                 with self.subTest(mode=mode):
                     exe = Path(tmp) / mode
-                    sources = ["tests/opence_level_tick_test.c", "src/net/opence_tick.c",
-                               "src/net/opence_clock.c", "src/net/opence_control.c",
-                               "src/net/opence_prediction.c", "src/net/opence_distributed.c"]
+                    sources = ["tests/opence_level_tick_test.c", "src/net/copyleft/opence_tick.c",
+                               "src/net/copyleft/opence_clock.c", "src/net/copyleft/opence_control.c",
+                               "src/net/copyleft/opence_prediction.c", "src/net/copyleft/opence_distributed.c"]
                     subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
                                     "-Wno-unused-parameter", *flags, "-DDCE_MULTIPLAYER=1",
                                     "-DDCE_OPENCE=1", "-DDCE_CHUPATHINGY_POC=1", "-DDCE_OPENCE_WORLD_PROBE=1",

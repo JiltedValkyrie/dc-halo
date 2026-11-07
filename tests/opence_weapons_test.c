@@ -4,7 +4,7 @@
 #include <string.h>
 #include <math.h>
 #include "collision.h"
-#include "net/opence_weapons.h"
+#include "net/copyleft/opence_weapons.h"
 static int checks, failures;
 #define CHECK(c) do { ++checks; if (!(c)) { ++failures; printf("FAIL line%d: %s\n",__LINE__,#c); } } while (0)
 int coll_trace(const float a[3],const float b[3],float radius,coll_trace_t *t) {
