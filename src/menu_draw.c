@@ -4,15 +4,15 @@
  * skull 10, difficulty 10 / 20 / 40 / 60 (Easy .. Legendary), Finish the Fight 20, Headhunter 30, It's Thinking 100. */
 typedef struct { const char *name, *note; uint8_t points; } prf_text_t;
 static const prf_text_t prf_text[PRF_ACH_COUNT] = {
-    { "Megg", "Found the Megg.", 10 }, { "Madrigal D\xe9" "but", "Heard the song.", 10 }, { "No Smoking", "Found the pipe.", 10 }, { "Dry Throat", "Met the thirsty Grunt.", 10 }, { "T-Rex", "Found the T-Rex.", 10 },
-    { "Pillar of Autumn", "Escaped the Pillar of Autumn.", 10 }, { "Halo", "Set foot on the ring.", 10 }, { "Truth and Reconciliation", "Rescued Captain Keyes.", 10 },
-    { "The Silent Cartographer", "Found the map room.", 10 }, { "Assault on the Control Room", "Reached the control room.", 10 }, { "343 Guilty Spark", "Met the Monitor.", 10 },
-    { "The Library", "Took the Index.", 10 }, { "Two Betrayals", "Destroyed the pulse generators.", 10 }, { "Keyes", "Found the Captain.", 10 }, { "The Maw", "Destroyed the Pillar of Autumn.", 10 },
-    { "Finish the Fight", "Finished the campaign on any difficulty.", 20 }, { "Fresh Out of Cryo", "Finished the campaign on Easy.", 10 }, { "Birth of a Spartan", "Finished the campaign on Normal.", 20 },
-    { "Believe in a Hero", "Finished the campaign on Heroic.", 40 }, { "Living Legend", "Finished the campaign on Legendary.", 60 },
-    { "Bandanna", "Found the Bandanna skull.", 10 }, { "Grunt Birthday Party", "Found the Grunt Birthday Party skull.", 10 }, { "Iron", "Found the Iron skull.", 10 }, { "Mythic", "Found the Mythic skull.", 10 },
-    { "Boom", "Found the Boom skull.", 10 }, { "Famine", "Found the Famine skull.", 10 }, { "Pi\xf1" "ata", "Found the Pi\xf1" "ata skull.", 10 },
-    { "Headhunter", "Found every skull.", 30 }, { "It's Thinking", "Unlocked every other achievement.", 100 },
+    { "Megg", "Find the Megg.", 10 }, { "Madrigal D\xe9" "but", "Hear the song.", 10 }, { "No Smoking", "Find the pipe.", 10 }, { "Dry Throat", "Meet the thirsty Grunt.", 10 }, { "T-Rex", "Find the T-Rex.", 10 },
+    { "Pillar of Autumn", "Escape the Pillar of Autumn.", 10 }, { "Halo", "Set foot on the ring.", 10 }, { "Truth and Reconciliation", "Rescue Captain Keyes.", 10 },
+    { "The Silent Cartographer", "Find the map room.", 10 }, { "Assault on the Control Room", "Reach the control room.", 10 }, { "343 Guilty Spark", "Meet the Monitor.", 10 },
+    { "The Library", "Take the Index.", 10 }, { "Two Betrayals", "Destroy the pulse generators.", 10 }, { "Keyes", "Find the Captain.", 10 }, { "The Maw", "Destroy the Pillar of Autumn.", 10 },
+    { "Finish the Fight", "Finish the campaign on any difficulty.", 20 }, { "Fresh Out of Cryo", "Finish the campaign on Easy.", 10 }, { "Birth of a Spartan", "Finish the campaign on Normal.", 20 },
+    { "Believe in a Hero", "Finish the campaign on Heroic.", 40 }, { "Living Legend", "Finish the campaign on Legendary.", 60 },
+    { "Bandanna", "Find the Bandanna skull.", 10 }, { "Grunt Birthday Party", "Find the Grunt Birthday Party skull.", 10 }, { "Iron", "Find the Iron skull.", 10 }, { "Mythic", "Find the Mythic skull.", 10 },
+    { "Boom", "Find the Boom skull.", 10 }, { "Famine", "Find the Famine skull.", 10 }, { "Pi\xf1" "ata", "Find the Pi\xf1" "ata skull.", 10 },
+    { "Headhunter", "Find every skull.", 30 }, { "Time Paradox", "Find the corrupt file in the ONI Database.", 20 }, { "It's Thinking", "Unlock every other achievement.", 100 },
 };
 const char *profile_ach_name(unsigned bit) { return bit < PRF_ACH_COUNT ? prf_text[bit].name : ""; }
 const char *profile_ach_note(unsigned bit) { return bit < PRF_ACH_COUNT ? prf_text[bit].note : ""; }
@@ -1053,7 +1053,7 @@ static void page_achievements(page_t *p, const menu_t *m) {
     const int row = m->ach_row < rows ? m->ach_row : 0;
     for (unsigned i = 0; i < rows; i++) {
         const int bit = profile_ach_at(i), done = bit >= 0 && (profile.p.ach >> bit & 1u);
-        items[i] = (list_item_t){ profile_ach_name((unsigned)bit), done ? "DONE" : NULL, 0, done ? 0 : LIST_DIM };
+        items[i] = (list_item_t){ done ? profile_ach_name((unsigned)bit) : "???", done ? "DONE" : NULL, 0, done ? 0 : LIST_DIM };   /* #49: a locked row shows ??? (dim), the note under the list says what it asks; an unlock names it */
     }
     begin(p, "ACHIEVEMENTS", 0, 0);
     char count[24];

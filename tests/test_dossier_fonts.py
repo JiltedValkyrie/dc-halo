@@ -36,7 +36,7 @@ class Pak(unittest.TestCase):
             pak = Path(directory) / "dossier_fonts.pak"
             cf.write_pak(pak, [cf.build_saira(cf.SAIRA / (name + ".ttf"), size, track) for name, size, track in cf.DOSSIER_FONTS])
             data = pak.read_bytes()
-            self.assertEqual(len(data), 23422)   # Gouache's three Saira Medium rows (17 / 14 / 11 px, tracking 1): the pak on the disc
+            self.assertEqual(len(data), 23482)   # Gouache's three Saira Medium rows (17 / 14 / 11 px, tracking 1): the pak on the disc
             self.assertEqual(struct.unpack_from("<I", data, 4)[0], 3)
             vram = 0
             sizes = []
@@ -49,7 +49,7 @@ class Pak(unittest.TestCase):
                     th *= 2
                 self.assertGreaterEqual(w, th)
                 vram += w * th // 2
-            self.assertEqual(sizes, [(256, 66, 9926), (256, 46, 7366), (256, 36, 6086)])
+            self.assertEqual(sizes, [(256, 66, 9946), (256, 46, 7386), (256, 36, 6106)])
             self.assertEqual(vram, 32 * 1024)   # 256 x 128 + 256 x 64 + 256 x 64 at 4 bits: exactly menu_sink_hud.c DOSSIER_VRAM_MAX
             self.assertLessEqual(vram, 32 * 1024)   # menu_sink_hud.c DOSSIER_VRAM_MAX
             exe = Path(directory) / "t.exe"

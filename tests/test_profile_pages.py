@@ -14,7 +14,7 @@ SOURCES = ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "controls.c", "m
 
 
 SKULL_SHIPPED = 0x7B
-SHOWN_MASK = 0xFFFE0 | 0 | (SKULL_SHIPPED << 20) | (1 << 27) | (1 << 28)   # profile.h: PRF_EGG_SHIPPED 0, PRF_SKULL_SHIPPED 0x7B
+SHOWN_MASK = 0xFFFE0 | 0 | (SKULL_SHIPPED << 20) | (1 << 27) | (1 << 28) | (1 << 29)   # profile.h: PRF_EGG_SHIPPED 0, PRF_SKULL_SHIPPED 0x7B
 
 
 def read(name):
@@ -40,11 +40,11 @@ class WiringTests(unittest.TestCase):
         body = draw[draw.index("prf_text[PRF_ACH_COUNT]"):draw.index("const char *profile_ach_name")]
         lit = r'((?:"(?:[^"\\]|\\.)*"\s*)+)'
         rows = [(unc(a), unc(b), p) for a, b, p in re.findall(r"\{ " + lit + ", " + lit + r", (\d+) \}", body)]
-        self.assertEqual(len(rows), 29)
-        self.assertEqual(sum(int(p) for _, _, p in rows), 500)   # 5 eggs + 10 missions + 7 skulls at 10, 20 + 10/20/40/60, 30, 100
-        shown = [i for i in range(29) if (SHOWN_MASK >> i) & 1]
-        self.assertEqual(len(shown), 23)   # 10 missions + Finish + 4 difficulties + 6 skulls + Headhunter + It's Thinking (Gouache 2026-11-06)
-        self.assertEqual(sum(int(rows[i][2]) for i in shown), 440)
+        self.assertEqual(len(rows), 30)
+        self.assertEqual(sum(int(p) for _, _, p in rows), 520)   # 5 eggs + 10 missions + 7 skulls at 10, 20 + 10/20/40/60, 30, Time Paradox 20, 100
+        shown = [i for i in range(30) if (SHOWN_MASK >> i) & 1]
+        self.assertEqual(len(shown), 24)   # 10 missions + Finish + 4 difficulties + 6 skulls + Headhunter + Time Paradox + It's Thinking (Gouache 2026-11-06)
+        self.assertEqual(sum(int(rows[i][2]) for i in shown), 460)
         for name, note, _ in rows:
             self.assertLessEqual(len(note), 60, note)   # menu note rule: one short sentence
             self.assertTrue(note.endswith("."), note)
@@ -58,6 +58,11 @@ class WiringTests(unittest.TestCase):
         self.assertIn("profile_frame();", main)
         self.assertIn("    PROFILE_JOB(FP_PRESENT, pvr_scene_finish());\n    profile_frame();", level)   # the write is the frame after its SAVING corner was submitted
         self.assertIn("profile_overlay_draw();", level)
+        self.assertIn("else gallery_hud_draw(label, back, map, timer_ms_gettime64());\n    profile_overlay_draw();", level.replace("\r\n", "\n"))   # #49: the ONI DATABASE draws the toast of its own unlock (Time Paradox)
+        self.assertIn("if (gallery_entry_is_egg(list[row])) { prf_unlock(&profile, profile_may_earn(), PRF_A_PARADOX); profile_flush(); }", level)
+        gal = (ROOT / "src" / "gallery.h").read_text(encoding="utf-8")
+        self.assertIn('#define GALLERY_EGG_TAG "characters' + chr(92)*2 + 'masterchief_h2' + chr(92)*2 + 'masterchief_h2"', gal)   # the egg is only the Halo 2 Chief
+        self.assertIn("!strcmp(gallery_catalog[index].tag, GALLERY_EGG_TAG)", gal)
         self.assertIn("if(status==4 && campaign_mode) profile_map_won(map_current(),campaign.state.difficulty);", level)
         self.assertIn("const int allowed = profile_may_earn();", level)   # a skull in hand does not stop the earn (her word 2026-11-06); only a skull ON does
         self.assertIn("static inline int profile_may_earn(void) { return profile.p.skulls_selected == 0u; }", header)

@@ -9,6 +9,7 @@
 #define CELL_W 16
 #define CELL_H 20
 #define CELL_PAD 1       /* pen offset inside a cell so left-bearing ink is not clipped */
+#define HUD_CELL_NTILDE 95   /* the cell after the last ASCII glyph (126 - 32 = 94): the one spare cell of the 16 x 6 atlas holds the n-tilde */
 #define CELL_BASE 14     /* baseline row inside a cell */
 #define ATLAS_W 256
 #define ATLAS_H 128
@@ -25,8 +26,8 @@ static int make_atlas(text_atlas_t *out,font_id_t font) {
     uint16_t *pixels=memalign(32,ATLAS_W*ATLAS_H*2);
     if(!pixels) return -1;
     memset(pixels,0,ATLAS_W*ATLAS_H*2);
-    for(unsigned c=32;c<127;c++) {
-        unsigned cell=c-32;
+    for(unsigned k=32;k<128;k++) {   /* ASCII, then one more cell: n-tilde (HUD_CELL_NTILDE, #49: the Pinata achievement's toast) */
+        const unsigned c=k==127?0xF1u:k,cell=k==127?HUD_CELL_NTILDE:k-32;
         uint16_t tile[CELL_W*CELL_H]={0};
         char text[2]={(char)c,0};
         font_draw(font,FONT_ARGB4444,tile,CELL_W,CELL_W,CELL_H,CELL_PAD,CELL_BASE-font_ascent(font),0xffff,text);
@@ -70,8 +71,9 @@ static void text_draw(int small,float x,float y,const char *text,float scale,uns
     for(;*text && y<480;text++) {
         unsigned c=(unsigned char)*text;
         if(c=='\n' || column==max_columns) { x=left;y+=font_line_height(small?FONT_SMALL:FONT_LARGE)*k;column=0;if(c=='\n') continue; }
-        if(c<32 || c>126) c='?';
-        unsigned cell=c-32;
+        unsigned cell;
+        if(c==0xF1) cell=HUD_CELL_NTILDE;
+        else { if(c<32 || c>126) c='?'; cell=c-32; }
         /* Sample inside glyph cell; bilinear filtering must not bleed neighbours. */
         float u=((cell%16)*CELL_W+.5f)/ATLAS_W,vv=((cell/16)*CELL_H+.5f)/ATLAS_H;
         float du=(CELL_W-1)/(float)ATLAS_W,dv=(CELL_H-1)/(float)ATLAS_H;
