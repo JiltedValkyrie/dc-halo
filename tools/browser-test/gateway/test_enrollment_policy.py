@@ -52,6 +52,12 @@ class Browser(unittest.TestCase):
             self.call(*args, **kw)
         return c.exception.status
 
+    def test_master_key_reaches_the_gateway_start_check(self):
+        relay = Relay()
+        relay.master_public = key(9)
+        guarded = E.GuardedEnrollment(relay, None)
+        self.assertEqual(guarded.master_public, relay.master_public)
+
     def test_revoked_key_cannot_return(self):
         g = self.route()
         (self.d/'revoked.txt').write_text(key_id(key(1))+'\n')
