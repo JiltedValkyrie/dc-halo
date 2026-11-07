@@ -432,3 +432,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Gouache (MP11, bit 21, note "Play a match on a Halo 2 map.", 20 pts, fires at game over, bots count), Scholar (not retail, MP block).
 - Call: ours, her title, kept as written, never described as retail; MULTIPLAYER block (11 rows, 190 pts); Outpost sims do not count; if an H2 campaign map ever becomes playable the same bit covers it.
 - Why: her order; the MP maps are the only playable H2 content.
+
+## 2026-11-07 Zanzibar and New Mombasa as multiplayer maps (her words via Scholar)
+- Question: she typed to Scholar: "I want Zanzibar and New Mombasa in multiplayer maps too." Zanzibar is a real H2 MP map we hold as an Outpost sim arena; "New Mombasa" has no known H2 MP map by that name.
+- Sides: Scholar (lore: infantry first, no H2 vehicle models; New Mombasa unclear), Lead (frozen scope for the next image, bakes needed).
+- Call: tracked as an issue and a tracker row (OPEN), not part of tonight's PARITYTEST image; Zanzibar cost survey after the current items (map pack, bake, RAM/VRAM, MP list entry, bot nav); New Mombasa waits for her to say which map (nobody asks her tonight). Both count for How Did We Get Here? once playable.
+- Why: new maps need assets and a bake window; building them now would delay the image and the Parity playtest.
