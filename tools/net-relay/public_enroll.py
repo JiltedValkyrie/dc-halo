@@ -28,6 +28,7 @@ from enrollment_policy import EnrollmentPolicy
 ROUTE = re.compile(r'/v1/public-enrollment/(config|challenge|register)')
 PER_MINUTE, PER_ADDRESS_DAY, ADDRESSES = 10, 3, 4096
 PER_48_MINUTE, PER_48_DAY = 40, 12
+RELAY_SESSIONS, RELAY_PENDING = 1024, 256   # rows are small; one per client group here, one per browser session on the gateway
 
 
 def address_groups(address):
@@ -80,7 +81,9 @@ class PublicEnrollment:
             raise EnrollmentError(400)
         # Refuse before spending anything once the day's identities are gone.
         self.policy.check(body.get('publicKey'), caps)
-        session = hashlib.sha256(self.session_salt+body['publicKey'].encode()).hexdigest()
+        # One table row per client group, not per key: a stranger's made-up keys cannot fill the tables (S3-26). The widest group
+        # is last, so one IPv6 /48 holds one row. A second device in that group retries if its challenge is replaced.
+        session = hashlib.sha256(self.session_salt+groups[-1][0]).hexdigest()
         value = await self.relay.handle(action, session, int((self.clock()+600)*1000), body)
         if action == 'register':
             self.policy.record(value, caps)
@@ -119,7 +122,7 @@ async def serve(service, reader, writer):
 async def main():
     env = os.environ
     token = Path(env['HALO_ENROLLMENT_TOKEN_FILE']).read_text().strip()
-    relay = EnrollmentRelay(env.get('HALO_ENROLLMENT_URL', 'http://127.0.0.1:18118'), token, env['HALO_ENROLLMENT_MASTER_KEY'], enrollment_class='public')
+    relay = EnrollmentRelay(env.get('HALO_ENROLLMENT_URL', 'http://127.0.0.1:18118'), token, env['HALO_ENROLLMENT_MASTER_KEY'], enrollment_class='public', sessions=RELAY_SESSIONS, pending=RELAY_PENDING)
     service = PublicEnrollment(relay, env['HALO_PUBLIC_ENROLL_STATE'], env['HALO_PUBLIC_ENROLL_REVOKED'], int(env.get('HALO_PUBLIC_ENROLL_DAILY', '100')))
     listener = await asyncio.start_server(lambda r, w: serve(service, r, w), '127.0.0.1', 18120, limit=4096, backlog=16)
     async with listener:

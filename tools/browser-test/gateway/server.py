@@ -708,7 +708,9 @@ async def main():
         with open(token_path,encoding='ascii') as token_file:token=token_file.read(130).strip()
         # An anonymous browser is not an operator: its keys go in the small public pool unless the launcher says so.
         enrollment_class=os.environ.get('HALO_ENROLLMENT_CLASS','public')
-        enrollment=EnrollmentRelay(url,token,master,enrollment_class=enrollment_class)
+        # Browser sessions are free in public mode, 20 a minute per address: the operator's small tables would fill (S3-26).
+        size=dict(sessions=1024,pending=256) if enrollment_class=='public' else {}
+        enrollment=EnrollmentRelay(url,token,master,enrollment_class=enrollment_class,**size)
         if enrollment_class=='public':
             # Same refused list, caps and day total as public_enroll.py. No policy files, no public route: the page reports online setup as unavailable.
             state,revoked=os.environ.get('HALO_PUBLIC_ENROLL_STATE'),os.environ.get('HALO_PUBLIC_ENROLL_REVOKED')
