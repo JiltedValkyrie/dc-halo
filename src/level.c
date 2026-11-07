@@ -35981,7 +35981,7 @@ static void debug_teleport_face_control(void) {
 /* TELEPORT TO CLUSTER, the control picks (Lead 11-07, b5: Parity's keyboard driver cannot steer 70+ wu to the a30_a bridge control or the c10 lift_b one): past the clusters
  * (and the vehicles) come this BSP's bound device controls in table order; A stands the player DEBUG_CONTROL_STAND_WU in front of the pick (its "front" marker, else the
  * machine's forward), on the first floor under that spot (start_floor_column), else another floor near it (debug_teleport_control), facing it, pitch level. Dev images only. */
-#define DEBUG_CONTROL_STAND_WU 1.2f
+#define DEBUG_CONTROL_STAND_WU 1.2f   /* the most; a control's own reach caps it (debug_teleport_control) */
 #define DEBUG_CONTROL_NEAR_WU 6.0f   /* the farthest cluster floor a control pick stands on (Lead 11-07) */
 int menu_debug_control_first = -1, menu_debug_control_count;   /* menu_draw.c names the picks CONTROL k OF n */
 static int debug_control_pick(int k) {   /* the k-th bound control of this BSP, -1 past the last */
@@ -35998,12 +35998,16 @@ static void debug_teleport_control(int i) {
     fx /= fl; fy /= fl;
     /* b5: a30_a's front is the open bridge gap, c10 lift_b_cont_a's the open shaft: the player stood in the air and fell to his death. Never in the air now: the front,
      * behind, either side (the first with a floor), the floor under the control, the nearest cluster floor within DEBUG_CONTROL_NEAR_WU; none: not moved */
-    const float side[5][2] = { { fx, fy }, { -fx, -fy }, { -fy, fx }, { fy, -fx }, { 0.0f, 0.0f } };
+    /* #54 (b11, c10 lift_d_cont_a): 1.2 wu stood outside the offer's reach (bound radius + DEVICE_BIPED_RADIUS, 0.80 wu: devices.c device_control_examine), and the far side faces
+     * the back of a front-only control. The stand is inside the reach now, the sides before the back (a side's aim is square to the front: device_control_frontfacing passes) */
+    const float reach = devices.dev[dc->id].bound_radius + DEVICE_BIPED_RADIUS, stand = reach * 0.7f < DEBUG_CONTROL_STAND_WU ? reach * 0.7f : DEBUG_CONTROL_STAND_WU;
+    const float side[5][2] = { { fx, fy }, { -fy, fx }, { fy, -fx }, { -fx, -fy }, { 0.0f, 0.0f } };
+    static const char *const side_name[5] = { "floor", "floor, left side", "floor, right side", "floor, back side", "floor under it" };
     float sx = 0.0f, sy = 0.0f, z = 0.0f;
     const char *how = NULL;
     for (int k = 0; k < 5 && !how && coll_loaded(); k++) {
-        const float r = k < 4 ? DEBUG_CONTROL_STAND_WU : 0.0f, tx = c[0] + r * side[k][0], ty = c[1] + r * side[k][1];
-        if (start_floor_column(tx, ty, c[2] + 1.0f, c[2] - 3.0f, &z)) { sx = tx; sy = ty; how = k == 0 ? "floor" : k < 4 ? "floor, other side" : "floor under it"; }
+        const float r = k < 4 ? stand : 0.0f, tx = c[0] + r * side[k][0], ty = c[1] + r * side[k][1];
+        if (start_floor_column(tx, ty, c[2] + 1.0f, c[2] - 3.0f, &z)) { sx = tx; sy = ty; how = side_name[k]; }
     }
     if (!how && coll_loaded()) {
         float to[3];

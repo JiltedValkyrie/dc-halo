@@ -1,7 +1,8 @@
 """DEBUG TELEPORT to a control (Lead 11-07, b5: Parity's keyboard driver cannot steer 70+ wu): TELEPORT TO CLUSTER's picks past the rooms are this BSP's bound device controls;
 src/level.c debug_control_pick / debug_teleport_control, sliced and compiled on the host over stub devices and a stub floor.
 The c10 lift_b control (-16.4 20.6 2.6), front marker toward -x, into the open lift shaft (b5 boot: "no floor", the player in the air); the floor (1.9) is on its +y side only
-(c10_interiorc.dcc probe, Senior 11-07): front, behind, then either side, the first with a floor: the player stands 1.2 wu off on +y, facing it (yaw -90), pitch level.
+(c10_interiorc.dcc probe, Senior 11-07): front, either side, then behind, the first with a floor: the player stands on +y inside the offer's reach (#54, b11: 1.2 wu stood
+outside lift_d_cont_a's 0.80 wu; now 0.7 x (bound radius 0.35 + DEVICE_BIPED_RADIUS 0.45) = 0.56 wu), facing it (yaw -90), pitch level.
 The a30_a control (-178 20.1 35), no front marker, the machine faces +y over the open bridge gap (b5: stood in the air, fell 5.8 s, died): no column floor, so the
 nearest cluster floor within 6 wu. A control with floor only under itself stands there. A control with no floor within 6 wu: the row, the player not moved.
 Never in the air (Lead 11-07). An unbound control (another BSP) is no pick.
@@ -36,7 +37,8 @@ PROGRAM = r"""
 #include <stdio.h>
 #define DEVICE_NAMES 64
 #define COLL_RADIUS 0.2f
-typedef struct { float centre[3], forward[3]; } device_t;
+#define DEVICE_BIPED_RADIUS 0.45f
+typedef struct { float centre[3], forward[3], bound_radius; } device_t;
 static struct { device_t dev[DEVICE_NAMES]; } devices;
 typedef struct { uint32_t id; uint8_t bound, has_front; float front[3]; } device_control_t;
 static struct { uint32_t count; device_control_t c[6]; } device_controls;
@@ -64,7 +66,7 @@ int main(void) {
     device_controls.c[0].id = 9;   /* another BSP: not bound, no pick */
     device_controls.c[1].id = 5; device_controls.c[1].bound = 1; device_controls.c[1].has_front = 1;
     device_controls.c[1].front[0] = -1.0f;   /* lift_b_cont_a, its front marker toward -x: the shaft */
-    devices.dev[5].centre[0] = -16.4f; devices.dev[5].centre[1] = 20.6f; devices.dev[5].centre[2] = 2.6f;
+    devices.dev[5].centre[0] = -16.4f; devices.dev[5].centre[1] = 20.6f; devices.dev[5].centre[2] = 2.6f; devices.dev[5].bound_radius = 0.35f;
     device_controls.c[2].id = 7; device_controls.c[2].bound = 1;   /* a30_a bridge control: no front marker */
     devices.dev[7].centre[0] = -178.0f; devices.dev[7].centre[1] = 20.1f; devices.dev[7].centre[2] = 35.0f; devices.dev[7].forward[1] = 1.0f;
     device_controls.c[3].id = 8; device_controls.c[3].bound = 1;   /* floor under it only */
@@ -108,8 +110,8 @@ class TeleportToControl(unittest.TestCase):
         self.assertEqual(out[0], "picks 1 2 3 4 -1")   # the unbound control is skipped
         x, y, z, yaw, pitch, vel, left, fall, grounded = map(float, out[1].split())
         eye = 0.1 + 0.2 + 0.42
-        self.assertAlmostEqual(x, -16.4, places=2)   # front (-x) and behind (+x) have no floor: the +y side
-        self.assertAlmostEqual(y, 21.8, places=2)
+        self.assertAlmostEqual(x, -16.4, places=2)   # front (-x) and the -y side have no floor: the +y side, before the back
+        self.assertAlmostEqual(y, 21.16, places=2)   # 0.56 wu: inside the 0.80 wu reach (devices.c device_control_examine)
         self.assertAlmostEqual(z, 1.9 + eye, places=2)   # on the floor under the stand spot
         self.assertAlmostEqual(yaw, -1.57, places=2)   # facing the control (-y)
         self.assertEqual((pitch, vel, left, fall, grounded), (0.0, 0.0, 1.0, 0.0, 0.0))   # level, still, out of the seat
@@ -122,7 +124,7 @@ class TeleportToControl(unittest.TestCase):
         self.assertAlmostEqual(z, 2.0 + eye, places=2)
         x, y, z, yaw, vehicle = out[4].split()
         self.assertEqual((x, y, yaw, vehicle), ("-50.00", "0.00", "1.00", "3"))   # no floor within 6 wu: not moved, still in the seat, facing kept
-        self.assertEqual(rows, ["DEBUG TELEPORT: control 1 (name 5) at -16.4 20.6 2.6, stand -16.4 21.8 1.9 (floor, other side)",
+        self.assertEqual(rows, ["DEBUG TELEPORT: control 1 (name 5) at -16.4 20.6 2.6, stand -16.4 21.2 1.9 (floor, right side)",
                                 "DEBUG TELEPORT: control 2 (name 7) at -178.0 20.1 35.0, stand -176.0 24.0 34.0 (cluster floor)",
                                 "DEBUG TELEPORT: control 3 (name 8) at -50.0 0.0 2.6, stand -50.0 0.0 2.0 (floor under it)",
                                 "DEBUG TELEPORT: control 4 (name 11) at 100.0 0.0 5.0: no floor within 6 wu, not moved"])
