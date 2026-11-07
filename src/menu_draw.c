@@ -73,8 +73,11 @@ enum { PANEL_OFF, PANEL_PAGE, PANEL_MAIN };
 #define PANEL_ROW_OFF 14      /* bar top to the cap-10 baseline: (18 - 10) / 2 + 10 */
 #define PANEL_ROWS_TOP 150
 #define PANEL_NOTE_RULE 400    /* the list may reach 386; the note sits under the last row (md_rows_end + 4 hairline, + 22 first line) */
+#define PANEL_NOTE_LINES 3     /* #48: the note lines reserved under every card (the third is where a page puts its own last line) */
 #define PANEL_FOOT_RULE 442
 #define PANEL_FOOT_BASE 456
+#define FOOT_VERSION_MARGIN 24   /* #44: the version's right margin, and the clear it keeps from the hints */
+#define FOOT_VERSION_CLEAR 32
 #define MAIN_FOOT_GAP 28       /* MAIN: SETTINGS / CREDITS a pitch + 8 below the rows above */
 #define RD_BOTTOM() (md_panel ? PANEL_FOOT_RULE - 8 : CARD_BOTTOM - 10)   /* the reading text of the two-pane pages stops here */
 #define RD_RIGHT() (md_panel ? PANEL_PAGE_W - 8 : CARD_R)                    /* ... and its scrollbar sits here */
@@ -194,15 +197,6 @@ static int version_which(const menu_t *m) {
     return VERSION_CAMPAIGN;
 }
 
-static void draw_version(const page_t *p) {
-    const mw_sink_t *s = p->s;
-    char version[40];
-    if (version_text(p->info, version_which(p->m), version, sizeof(version))) {
-        mw_text_right(s, MW_FONT_SMALL, CARD_R - 7, 33, version, 0xff000000u, 100);   /* it must read over a bright limb: a shadow, no plate */
-        mw_text_right(s, MW_FONT_SMALL, CARD_R - 8, 32, version, MW_MUTE, 100);   /* the breadcrumb's slate, not row white (Gouache, F-MP-VERSION render 2026-11-03) */
-    }
-}
-
 static int panel_kind(const menu_t *m, int full_width) {
     if (m->page == PAGE_MAIN) return PANEL_MAIN;
     if (full_width) return PANEL_OFF;   /* the text sheets (HELP, the questions) */
@@ -257,7 +251,6 @@ static void begin_tab(page_t *p, const char *title, const char *tab, int full_wi
         s->rect(s->user, LIST_X, 70, CARD_R - LIST_X, 1, MW_MUTE);
     } else {
         s->text(s->user, MW_FONT_SMALL, LIST_X + 3, 32, "HALO DREAMCAST EVOLVED", MW_MUTE, 100);
-        draw_version(p);
     }
     p->header_w = mw_text_fit(s, MW_FONT_HEADER, LIST_X + (dossier ? 0 : 4), dossier ? 60 : HEADER_BASE, title, MW_HEAD, full_width ? 640 - 2 * LIST_X : LIST_W - 8,
                               mw_theme->header_pct, dossier ? 70 : 105, 0);   /* inside the panel: shrunk to fit, 70 % of 150 at the least (DOSSIER: 105 %, the v2 sheet) */
@@ -520,9 +513,10 @@ static void card_draw(const page_t *p, const card_t *c) {
         }
         const int rule = md_rows_end + 4, base = rule + 18, warn = c->status && c->status[0];
         s->rect(s->user, 0, rule, PANEL_PAGE_W, 1, mw_theme->hair);
-        const int note_h = c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + 14, 100, 70) : 0;
+        const int note_h = c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + (PANEL_NOTE_LINES - 1) * 14, 100, 70) : 0;
         const int status_n = warn ? status_lines(s, PANEL_TEXT_X, base + note_h + 2, c->status, c->status_colour ? c->status_colour : MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8) : 0;
-        const int ey = base + note_h + (warn ? 20 + (status_n - 1) * 14 : 8) + 14;
+        const int used = note_h + (warn ? 20 + (status_n - 1) * 14 : 8), fixed = PANEL_NOTE_LINES * 14 + 8;   /* #48: three note lines are reserved, so the OBJECTIVE sits at one place whatever the note says */
+        const int ey = base + (used > fixed ? used : fixed) + 14;
         if (c->extra && c->extra[0] && ey + 16 + 14 <= PANEL_FOOT_RULE - 4) {   /* no room under a full list: the block goes (the note and the footer keep theirs) */
             const int y = ey;
             mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, y, c->extra_title ? c->extra_title : "", MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 100, 70, 0);   /* the longest title (the adapter warning) fits the column */
@@ -600,24 +594,21 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
         char version[40];
         const int version_w = version_text(info, version_which(p->m), version, sizeof(version)) ? tw(s, MW_FONT_SMALL, version, 100) : 0;
         static const char *const words[MW_BTN_COUNT] = { "A", "B", "X", "Y", "L", "R", "START", "UP/DOWN", "LEFT/RIGHT" };
-        int hint_r = PANEL_VALUE_R;
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        if (version_w && version_which(p->m) == VERSION_MP && !p->m->mp_pause) {   /* UI-13: every MULTIPLAYER page, on the footer line at the right (never in the header) */
-            mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, PANEL_FOOT_BASE, version, MW_MUTE, 100);   /* slate, as the DOSSIER breadcrumb (Gouache 11-05) */
-            hint_r -= version_w + 12;
-        } else
-#endif
-        if (version_w && !md_net_shown) mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, 112 + 22, version, MW_FAINT, 100);   /* the page's version, dim, at the header's right end (a link indicator takes that place while it shows) */
+        const int hint_r = PANEL_VALUE_R;
         s->rect(s->user, 0, PANEL_FOOT_RULE, PANEL_PAGE_W, 1, mw_theme->hair);   /* plain dim words, no glyphs: "A SELECT    B BACK" */
-        int hx = PANEL_TEXT_X;
+        int hx = PANEL_TEXT_X, used = PANEL_TEXT_X;
         for (int i = 0; i < count; i++) {
-            if (hx + tw(s, MW_FONT_SMALL, words[hints[i].button], 100) + 6 + tw(s, MW_FONT_SMALL, hints[i].label, 100) > hint_r) break;   /* never past the panel (or the version): the last hints drop */
+            if (hx + tw(s, MW_FONT_SMALL, words[hints[i].button], 100) + 6 + tw(s, MW_FONT_SMALL, hints[i].label, 100) > hint_r) break;   /* never past the panel: the last hints drop */
             s->text(s->user, MW_FONT_SMALL, hx, PANEL_FOOT_BASE, words[hints[i].button], MW_MUTE, 100);
             hx += tw(s, MW_FONT_SMALL, words[hints[i].button], 100) + 6;
             s->text(s->user, MW_FONT_SMALL, hx, PANEL_FOOT_BASE, hints[i].label, MW_MUTE, 100);
-            hx += tw(s, MW_FONT_SMALL, hints[i].label, 100) + 14;
+            used = hx += tw(s, MW_FONT_SMALL, hints[i].label, 100);
+            hx += 14;
         }
-        if (plain) mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, PANEL_FOOT_BASE, plain, MW_MUTE, hint_r - PANEL_TEXT_X, 100, 80, 0);
+        if (plain) { mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, PANEL_FOOT_BASE, plain, MW_MUTE, hint_r - PANEL_TEXT_X, 100, 80, 0); used = PANEL_TEXT_X + tw(s, MW_FONT_SMALL, plain, 100); }
+        /* the one version rule (Gouache, #44): the footer's right end, 24 px in from the panel edge, the hints' font and slate; 32 px clear of the hints or it is dropped. No header copy. */
+        if (version_w && used + FOOT_VERSION_CLEAR <= PANEL_PAGE_W - FOOT_VERSION_MARGIN - version_w)
+            mw_text_right(s, MW_FONT_SMALL, PANEL_PAGE_W - FOOT_VERSION_MARGIN, PANEL_FOOT_BASE, version, MW_MUTE, 100);
         return;
     }
     mw_help_strip(s, hints, count, LIST_X, CARD_R, FOOTER_BASE, STRIP_Y, 640);
@@ -627,7 +618,7 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
     char version[40];
     const int version_w = show_version && version_text(info, VERSION_BOTH, version, sizeof(version)) ? tw(s, MW_FONT_SMALL, version, 100) : 0;   /* the title page: no header has it; both versions */
     if (status) mw_text_right(s, MW_FONT_SMALL, CARD_R - (version_w ? version_w + 12 : 0), FOOTER_BASE, status, MW_FAINT, 100);
-    if (version_w) mw_text_right(s, MW_FONT_SMALL, CARD_R, FOOTER_BASE, version, MW_FAINT, 100);
+    if (version_w) mw_text_right(s, MW_FONT_SMALL, CARD_R, FOOTER_BASE, version, MW_MUTE, 100);
 }
 
 static const char *debug_name(int v) { return v == DEBUG_INFO_KOS ? "KOS" : v == DEBUG_INFO_FOGGY ? "FOGGY" : v == 3 ? "ASSETS" : v == 2 ? "VERBOSE" : v ? "SIMPLE" : "OFF"; }
@@ -1095,7 +1086,7 @@ static void page_skulls(page_t *p, const menu_t *m) {
     char count[24];
     snprintf(count, sizeof(count), "%u OF %u", (unsigned)__builtin_popcount(profile.p.skulls_found & PRF_SKULL_SHIPPED), rows);
     profile_count_head(p, count);
-    if (profile.p.skulls_selected) p->s->text(p->s->user, MW_FONT_SMALL, md_panel ? PANEL_TEXT_X : LIST_X, md_panel ? 152 : 88, "Skulls on, achievements off.", MW_FAINT, 100);
+    if (profile.p.skulls_selected && !md_panel) p->s->text(p->s->user, MW_FONT_SMALL, LIST_X, 88, "Skulls on, achievements off.", MW_FAINT, 100);
     md_tick_only = 1;
     list_rows(p, items, (int)rows, row);
     md_tick_only = 0;
@@ -1104,6 +1095,7 @@ static void page_skulls(page_t *p, const menu_t *m) {
     c.name = found ? items[row].label : NULL;
     c.note = found ? notes[skull] : NULL;
     card_draw(p, &c);
+    if (profile.p.skulls_selected && md_panel) mw_text_right(p->s, MW_FONT_SMALL, PANEL_VALUE_R, md_rows_end + 4 + 18 + (PANEL_NOTE_LINES - 1) * 14, "Skulls on, achievements off.", MW_FAINT, 100);   /* #48: the note's last line, right-aligned, while skulls are on */
     footer(p, hints_select, 2, NULL, 0);
 }
 
@@ -2676,9 +2668,9 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
 }
 
 static void page_pause(page_t *p, const menu_t *m) {
-    static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS", "MAIN MENU", "QUIT TO TITLE" };
+    static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS", "MAIN MENU", "SAVE AND QUIT" };
     static const char *const notes[PAUSE_ROWS] = { "Back to the level.", "Reload the last checkpoint.", "Start the level again.", "Controls, video, audio and console.",
-                                         "Open the main menu.", "Leave the campaign for the title." };   /* MENU_WORDING.md G2 */
+                                         "Opens the main menu while your game waits.", "Saves your last checkpoint, then leaves for the title." };   /* MENU_WORDING.md G2 */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->mp_pause) {   /* a match's pause: the game runs on behind it (menu.h MP_PAUSE_*) */
         static const char *const mp_labels[MP_PAUSE_ROWS] = { "CARNAGE REPORT", "RESUME GAME", "SETTINGS", "QUIT MATCH" };
