@@ -310,7 +310,7 @@ class BspArena(unittest.TestCase):
 
     def test_wiring(self):
         self.assertIn("#define BSP_ARENA 1", LEVEL)
-        self.assertIn("#define BSP_ARENA_MAPS (1u << MAP_A10)", LEVEL)   # a10 only: a50's RAM (F68, the arms) is not touched
+        self.assertIn("#define BSP_ARENA_MAPS ((1u << MAP_A10) | (1u << MAP_D40))", LEVEL)   # a10 and d40 (F-D40C-LOAD): a50's RAM (F68, the arms) is not touched
         self.assertIn("#define BSP_ARENA_WASTE_MAX (3500u * 1024u)", LEVEL)
         load = LEVEL[LEVEL.index("    void *arena = campaign_bsp_arena_take((size_t)n);"):]
         load = load[:load.index("if (!bsp && campaign_body_placeholder_held())")]
@@ -323,7 +323,7 @@ class BspArena(unittest.TestCase):
         self.assertIn("bsp_in_arena = 0;", unload)
         take = LEVEL[LEVEL.index("static void *campaign_bsp_arena_take(size_t n) {"):]
         take = take[:take.index("\n}\n")]
-        self.assertIn("campaign_bsp_placeholder_size >= n && campaign_bsp_placeholder_size - n <= BSP_ARENA_WASTE_MAX", take)
+        self.assertIn("campaign_bsp_placeholder_size >= n && campaign_bsp_placeholder_size - n <= BSP_ARENA_WASTE(map_current())", take)
         self.assertIn("campaign_bsp_placeholder_free();\n    return NULL;", take)   # a BSP that may not use it hands the hold back: the old behaviour
         named = LEVEL[LEVEL.index("static void campaign_bsp_hold_named(const char *bsp_name) {"):]
         named = named[:named.index("\n}\n")]
@@ -339,6 +339,57 @@ class BspArena(unittest.TestCase):
 
     def test_the_size_is_recorded_at_every_hold(self):
         self.assertEqual(LEVEL.count("campaign_bsp_placeholder_size = "), 4)   # the reserve, the exact hold, the page-rounded hold and the free: all keep it in step
+
+
+D40 = {"d40a": 2132624, "d40b": 3462872, "d40c": 3506320, "d40d": 2634776, "d40e": 3281680, "d40f": 2781248, "d40g": 1391360, "d40h": 3062088, "d40_terrain": 673840, "d40_space": 160}
+
+
+def d40_waste_max():
+    return int(re.search(r"#define BSP_ARENA_WASTE_MAX_D40 \((\d+)u \* 1024u\)", LEVEL).group(1)) * KB
+
+
+class D40Arena(unittest.TestCase):
+    """F-D40C-LOAD: her v0.62 b1 boot, d40b -> d40c failed ('BSP hold: 3497984 of the wanted 3506320 bytes', 11,375 KB free, the biggest hole 3,417 KB)."""
+
+    def test_the_hole_that_failed(self):
+        self.assertGreater(D40["d40c"], 3497984)                          # the hold took the biggest hole, 8,336 B short
+        self.assertFalse(Heap([3417 * KB, 2985 * KB, 1616 * KB, 1024 * KB]).alloc("bsp", D40["d40c"]))
+        self.assertTrue(Heap([6540 * KB]).alloc("arena", D40["d40c"]))  # the map start (her log: d40a LOADRAM largest 6,540 KB): the arena is taken there, once
+
+    def test_the_arena_carries_every_gameplay_bsp_of_d40(self):
+        cap = max(D40.values())
+        self.assertEqual(cap, D40["d40c"])
+        for name in ("d40a", "d40b", "d40c", "d40d", "d40e", "d40f", "d40g", "d40h", "d40_terrain"):
+            self.assertTrue(cap >= D40[name] and cap - D40[name] <= d40_waste_max(), name)
+        self.assertGreater(cap - D40["d40_space"], d40_waste_max())         # x70's empty set gives it back (the map's end), its scene keeps the RAM
+
+    def test_waste_caps(self):
+        self.assertIn("#define BSP_ARENA_WASTE_MAX (3500u * 1024u)", LEVEL)            # a10 unchanged
+        self.assertIn("#define BSP_ARENA_WASTE_MAX_D40 (2900u * 1024u)", LEVEL)
+        self.assertIn("#define BSP_ARENA_WASTE(m) ((m) == MAP_D40 ? BSP_ARENA_WASTE_MAX_D40 : BSP_ARENA_WASTE_MAX)", LEVEL)
+        self.assertEqual(d40_waste_max(), 2900 * KB)
+
+    def test_a_failed_bsp_block_retries_once_and_says_how_short(self):
+        load = LEVEL[LEVEL.index("static int load_assets(const char *name) {"):]
+        load = load[:load.index("    fclose(f);\n    if (bsp_kept)")]
+        self.assertLess(load.index("campaign_body_placeholder_free();\n        bsp = memalign"), load.index("if (!bsp && ft_ring_yield())"))
+        self.assertLess(load.index("if (!bsp && ft_ring_yield())"), load.index('printf("LOAD SHORT: %s needs %ld B; %s\\n", path, n, frag);'))
+        self.assertLess(load.index("LOAD SHORT"), load.index("LOAD FAILED"))
+        self.assertIn("#define ft_ring_yield() 0", LEVEL)                               # a QUIET compile has no ring: no retry, the row stays
+
+    def test_heapnew_rows(self):
+        self.assertIn('heap_new_row("skull pickup");', LEVEL)
+        self.assertIn('heap_new_row("swap exit");', LEVEL)
+        after = LEVEL[LEVEL.index('printf("HEAP after load: free %lu KB'):]
+        self.assertLess(after.index("heap_new_mark();"), 400)
+        self.assertIn("#define HEAP_NEW_LINES 16u", LEVEL)
+        self.assertIn("#define heap_new_row(where) ((void)0)", LEVEL)                  # release: no code
+
+    def test_map_id(self):
+        maps = (ROOT / "src" / "map.c").read_text(encoding="utf-8", errors="replace")
+        names = re.findall(r'^    \{ "(\w+)", "', maps, re.M)
+        self.assertEqual(names.index("d40"), 9)
+        self.assertIn("#define MAP_D40 9", (ROOT / "src" / "map.h").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
