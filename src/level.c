@@ -33308,6 +33308,7 @@ static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
     if (vi >= VEHICLE_MAX) {   /* a damage target: a covenant biped's collision model, 125 body vitality, no shield */
         const int ti = vi - VEHICLE_MAX;
         if (ti >= dmgt_count() || !(dmgt_max_body(ti) > 0.0f)) return 0;
+        { static uint32_t dmgt_noted; if (ti < 32 && !(dmgt_noted >> ti & 1u)) { dmgt_noted |= 1u << ti; printf("DMGT detector %d: a hit lands from any weapon (OpenCE flag only-hurt-by-explosives, bit 5, is not read here: DEPARTURE, #10)\n", ti); } }   /* #10: once per detector */
         memset(out, 0, sizeof(*out));
         out->max_body = dmgt_max_body(ti); out->body_mult = 1.0f; out->material = 0xFFFF; out->faction = (uint8_t)gameplay_faction_of_team(3); out->driver = -1;   /* game team 3: the covenant biped of the detector tag */
         return 1;
