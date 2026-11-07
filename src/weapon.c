@@ -848,6 +848,41 @@ static void stop_reload(weapon_t *w) {
     w->reload_t = 0;
 }
 
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+_Static_assert(sizeof(weapon_machine_t) == 80, "native weapon object state budget");
+#define WEAPON_MACHINE_FIELDS(X) \
+    X(mag) X(reserve) X(cooldown) X(reload_t) X(kick) X(flash) X(kind) \
+    X(heat) X(age) X(rate_of_fire) X(error) X(charge_t) X(recoil_t) X(reload_total) \
+    X(seed) X(trigger_state) X(overheated) X(effect_index) X(last_effect) X(last_trigger) \
+    X(melee_ticks) X(melee_attack_tick) X(melee_elapsed) X(melee_accum)
+void weapon_machine_save(weapon_machine_t *out, const weapon_t *w) {
+    memset(out, 0, sizeof *out);
+#define SAVE_FIELD(f) out->f = w->f;
+    WEAPON_MACHINE_FIELDS(SAVE_FIELD)
+#undef SAVE_FIELD
+}
+void weapon_machine_load(weapon_t *w, const weapon_machine_t *in) {
+#define LOAD_FIELD(f) w->f = in->f;
+    WEAPON_MACHINE_FIELDS(LOAD_FIELD)
+#undef LOAD_FIELD
+}
+#undef WEAPON_MACHINE_FIELDS
+void weapon_machine_put_away(weapon_t *w) {
+    /* OpenCE weapon_reset finishes a reload beyond halfway, resets trigger
+     * states/timers. Object heat/age/ammunition remain owned by that object. */
+    stop_reload(w);
+    w->cooldown = w->charge_t = 0.0f;
+    w->trigger_state = WPN_TRIGGER_IDLE;
+}
+void weapon_machine_ready(weapon_t *w) {
+    weapon_machine_put_away(w);
+    w->kick = w->flash = 0.0f;
+    w->melee_ticks = 0; w->melee_accum = 0.0f;
+    w->cooldown = (float)weapon_def(w->kind)->fp_ticks[WFP_READY] * TICK;
+}
+
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 int weapon_select(weapon_t *w, unsigned kind) {
     if (kind >= WPN_TYPES || kind == w->kind || !w->slots[kind].owned) return 0;
     stop_reload(w);

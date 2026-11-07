@@ -75,6 +75,16 @@ static struct {
 
 static size_t (*heap_probe)(void);
 static body_t bodies[AMOVE_SLOTS];   /* the actor slots, the corpse slots, the player */
+#if DCE_MULTIPLAYER
+/* Reuse an actor slot for a remote human. Its existing kind byte marks ownership;
+ * amove_reset releases it before AI/corpse reuse. No additional body pool. */
+#define AMOVE_HUMAN_KIND GP_KINDS
+static body_t *human_body(unsigned body, uint32_t id) {
+    if (body >= GP_MAX_ACTORS || id == GP_INVALID_ID) return NULL;
+    body_t *b = &bodies[body];
+    return b->valid && b->kind_gp == AMOVE_HUMAN_KIND && b->id == id ? b : NULL;
+}
+#endif
 static amove_frame_t frame;
 uint32_t amove_total_moves, amove_total_resets, amove_total_repair_failed;
 
@@ -281,6 +291,9 @@ static int finite_step(float a, float b) { return fabsf(a) < 1.0e6f && fabsf(b) 
 int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3], const float delta_in[3]) {
     if (!M.on || body >= AMOVE_BODIES) return 0;
     body_t *b = &bodies[body];
+#if DCE_MULTIPLAYER
+    if (b->valid && b->kind_gp == AMOVE_HUMAN_KIND) return 1;   /* owned by the human tick, not AI */
+#endif
     const float none[3] = { 0.0f, 0.0f, 0.0f }, *delta = finite_step(delta_in[0], delta_in[1]) ? delta_in : none;
     const bipmove_kind_t *k = kind_of(who->variant_tag, who->kind);
     b->flying = (k->biped_flags & BIPMOVE_KIND_FLYING) != 0;
@@ -459,8 +472,12 @@ int amove_player_cannot_stand(const float feet[3]) {
     if (!M.on || (k->biped_flags & (BIPMOVE_KIND_PILL_CENTERED | BIPMOVE_KIND_SPHERICAL))) return 0;
     return bipmove_cannot_stand(M.bsp, feet, k->height_standing, k->collision_radius);
 }
+#if DCE_MULTIPLAYER
+static void player_moved_body(body_t *b, const float feet[3]) {
+#else
 void amove_player_moved(const float feet[3]) {
     body_t *b = &bodies[AMOVE_PLAYER_BODY];
+#endif
     if (!M.on || !b->valid) return;
     b->last[0] = feet[0]; b->last[1] = feet[1]; b->last[2] = feet[2] - M.player.collision_radius;
 }
@@ -472,8 +489,12 @@ void amove_player_slide(float feet[3], const float rest[3], float crouch) {
     bipmove_move_pill(M.bsp, feet, rest, amove_player_height(crouch), M.player.collision_radius, BIPMOVE_MAX_HITS, clipped, velocity, hits);
     memcpy(feet, clipped, sizeof clipped);
 }
+#if DCE_MULTIPLAYER
+static void player_on_floor_body(body_t *b, const float normal[3]) {
+#else
 void amove_player_on_floor(const float normal[3]) {
     body_t *b = &bodies[AMOVE_PLAYER_BODY];
+#endif
     if (!M.on || !b->valid) return;
     b->st.airborne = 0;
     b->st.velocity[0] = b->st.velocity[1] = b->st.velocity[2] = 0.0f;
@@ -502,14 +523,43 @@ static void clip_walk(const float start[3], const float end_in[3], float height,
     memcpy(end, cur, sizeof cur);
 }
 
+#if DCE_MULTIPLAYER
+static void player_clip_body(body_t *b, const float start[3], float feet[3], float crouch, amove_sweep_fn sweep, void *user, amove_clip_t *res) {
+#else
 void amove_player_clip(const float start[3], float feet[3], float crouch, amove_sweep_fn sweep, void *user, amove_clip_t *res) {
+#endif
     memset(res, 0, sizeof *res);
     if (!M.on) return;
     float height = amove_player_height(crouch), n[3] = { 0, 0, 0 }, mover_end[3] = { feet[0], feet[1], feet[2] };
     if (sweep(user, start, feet, height, n) >= 1.0f) return;
     clip_walk(start, mover_end, height, crouch, sweep, user, feet, res);
+#if DCE_MULTIPLAYER
+    player_moved_body(b, feet);
+#else
     amove_player_moved(feet);
+#endif
 }
+
+#if DCE_MULTIPLAYER
+void amove_player_moved(const float feet[3]) { player_moved_body(&bodies[AMOVE_PLAYER_BODY], feet); }
+void amove_player_on_floor(const float normal[3]) { player_on_floor_body(&bodies[AMOVE_PLAYER_BODY], normal); }
+void amove_player_clip(const float start[3], float feet[3], float crouch, amove_sweep_fn sweep, void *user, amove_clip_t *res) {
+    player_clip_body(&bodies[AMOVE_PLAYER_BODY], start, feet, crouch, sweep, user, res);
+}
+void amove_human_moved(unsigned body, uint32_t id, const float feet[3]) {
+    body_t *b = human_body(body, id);
+    if (b) player_moved_body(b, feet);
+}
+void amove_human_on_floor(unsigned body, uint32_t id, const float normal[3]) {
+    body_t *b = human_body(body, id);
+    if (b) player_on_floor_body(b, normal);
+}
+void amove_human_clip(unsigned body, uint32_t id, const float start[3], float feet[3], float crouch, amove_sweep_fn sweep, void *user, amove_clip_t *res) {
+    body_t *b = human_body(body, id);
+    memset(res, 0, sizeof *res);
+    if (b) player_clip_body(b, start, feet, crouch, sweep, user, res);
+}
+#endif
 
 /* A placed player (spawn, checkpoint, vehicle exit) whose PILL overlaps a feature (the port put it there with its own sphere traces, which let a body rest up to 0.16 wu in a wall) or whose
  * lower sphere centre is inside solid (the structure or a prop's hull) would be pushed or held by the features, or, with the centre below the floor or inside a hull, find no feature to push
@@ -559,14 +609,20 @@ static float player_crouch_lift;   /* amove_player_crouch_lift: the next step's 
 static float player_last_dt;       /* #50: the seconds of the last exact step (the ground's vertical velocity, wu per call, is rescaled when the call length changes) */
 void amove_player_crouch_lift(float lift) { player_crouch_lift = finite_step(lift, 0.0f) ? lift : 0.0f; }
 
+#if DCE_MULTIPLAYER
+static int player_step_body(body_t *b, uint32_t id, uint8_t kind, const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out) {
+#else
 int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out) {
+#endif
     memset(out, 0, sizeof *out);
     const float lift_in = player_crouch_lift;   /* one call only */
     player_crouch_lift = 0.0f;
     out->fall_speed = in->fall_speed;
     if (!M.on) return -1;
     const float fall_in = finite_step(in->fall_speed, 0.0f) ? in->fall_speed : 0.0f;   /* a NaN speed is no speed (the caller's own state is untouched: out->fall_speed is rewritten below) */
+#if !DCE_MULTIPLAYER
     body_t *b = &bodies[AMOVE_PLAYER_BODY];
+#endif
     const bipmove_kind_t *k = &M.player;
     float dt = in->dt;
     if (!(dt > 1.0e-4f)) dt = 1.0e-4f;
@@ -576,10 +632,18 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
     /* A teleport (spawn, checkpoint, vehicle exit) restarts biped_new's state. The caller keeps the CAMERA and rebuilds the feet from it every frame (cam - eye offset), and the eye offset
      * follows the crouch blend: the rebuilt feet may differ from what the mover wrote by float rounding, so the player compares with a millimetre (a walking body never moves that
      * far between two calls unseen), the actors (whose position is stored as it was written) with 1e-5. */
-    if (!b->valid || fabsf(b->last[0] - origin[0]) > 1.0e-3f || fabsf(b->last[1] - origin[1]) > 1.0e-3f || fabsf(b->last[2] - origin[2]) > 1.0e-3f) {
+    if (!b->valid
+#if DCE_MULTIPLAYER
+        || b->id != id || b->kind_gp != kind
+#endif
+        || fabsf(b->last[0] - origin[0]) > 1.0e-3f || fabsf(b->last[1] - origin[1]) > 1.0e-3f || fabsf(b->last[2] - origin[2]) > 1.0e-3f) {
         start_state(b, k, origin);
         pill_repair(k, in->crouch, origin);
+#if DCE_MULTIPLAYER
+        b->id = id; b->variant = GP_INVALID_ID; b->kind_gp = kind; b->valid = 1;
+#else
         b->id = 0; b->variant = GP_INVALID_ID; b->kind_gp = 0; b->valid = 1;
+#endif
         frame.resets++; amove_total_resets++;
     }
     out->start[0] = origin[0]; out->start[1] = origin[1]; out->start[2] = origin[2] + k->collision_radius;
@@ -667,6 +731,24 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
     return 0;
 }
 
+#if DCE_MULTIPLAYER
+int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out) {
+    return player_step_body(&bodies[AMOVE_PLAYER_BODY], 0, 0, in, aiming, feet, out);
+}
+int amove_human_step(unsigned body, uint32_t id, const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out) {
+    if (!M.on || body >= GP_MAX_ACTORS || id == GP_INVALID_ID) {
+        memset(out, 0, sizeof *out);
+        out->fall_speed = in->fall_speed;
+        return -1;
+    }
+    body_t *b = &bodies[body];
+    /* A new occupant/respawn starts like a fresh player body, including the
+     * airborne wall budget and flying-NPC flag left by a previous occupant. */
+    if (!b->valid || b->id != id || b->kind_gp != AMOVE_HUMAN_KIND) memset(b, 0, sizeof *b);
+    return player_step_body(b, id, AMOVE_HUMAN_KIND, in, aiming, feet, out);
+}
+#endif
+
 int amove_player_step(const amove_player_in_t *in, float feet[3], amove_player_out_t *out) {
     const float yaw_aim[3] = { in->heading[0], in->heading[1], 0.0f };
     return amove_player_step_aim(in, yaw_aim, feet, out);
@@ -696,6 +778,9 @@ int amove_settle(uint32_t now, int (*slot_of)(void *user, unsigned body, amove_s
     for (unsigned i = 0; i < AMOVE_BODIES; i++) {
         body_t *b = &bodies[i];
         amove_slot_t s;
+#if DCE_MULTIPLAYER
+        if (b->valid && b->kind_gp == AMOVE_HUMAN_KIND) continue;   /* already stepped by the human tick */
+#endif
         if (!b->valid || !b->st.airborne || b->flying) continue;   /* a flying biped is always airborne: it has no fall to settle, and stepping it every idle tick would cost the mover time an idle actor must not */
         int32_t late = (int32_t)(now - b->stamp);   /* ticks since the body last moved: one gravity tick each (a frame can span several), at most AMOVE_SETTLE_MAX */
         if (late <= 0 || !slot_of(user, i, &s) || differs(b->last, s.pos)) continue;

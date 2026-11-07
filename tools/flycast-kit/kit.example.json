@@ -1,0 +1,7 @@
+{
+  "directory": "https://<directory host>",
+  "master_public": "<64 hex, from the release notes>",
+  "enrollment": {"mode": "endpoint", "url": "https://<directory host>/v1/public-enrollment"},
+  "image": {"source": "url", "url": "<Cloudflare image URL>", "sha256": "<64 hex>"},
+  "flycast": "flycast"
+}

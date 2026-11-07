@@ -215,6 +215,31 @@ static void body_vitality(void) {
           "repeated erase and place reuses persistent record");
 }
 
+/* #82: danger avoidance remains an armed actor action, never a remote-human ownership mark.
+ * OpenCE ai/actor_type_elite.c:82 continues combat after ai/actions.c:4433 danger avoidance. */
+static void danger_movement_and_fire(void) {
+    for (int remote = 0; remote < 2; remote++) {
+#if !DCE_MULTIPLAYER
+        if (remote) break;
+#endif
+        gameplay_init(&game, 1, 3);
+        game.player.invulnerable = 1;
+        const float at[3] = { 10, 0, 0 };
+        const int slot = gameplay_spawn(&game, 1, 0, 1, GP_ELITE, GP_COVENANT, at, 0);
+        CHECK(slot >= 0, "danger fixture spawns");
+        if (slot < 0) continue;
+        gameplay_actor_t *a = &game.actors[slot];
+        a->flags = remote ? 0 : GP_ACTOR_DANGER;
+        a->ai_flags = remote ? GP_AI_REMOTE_HUMAN : 0;
+        a->goal_valid = 1; a->goal[0] = 15; a->goal[1] = 3;
+        fixture_t f = {0}; gameplay_world_t w = world(&f);
+        ticks(180, &w);
+        CHECK(a->pos[0] > at[0] + 1 && a->pos[1] > 1, "danger/remote fixture moves (%g, %g)", a->pos[0], a->pos[1]);
+        CHECK(remote ? f.shots == 0 : f.shots > 0, "danger actor fires; a remote human never fires as AI (remote %d, shots %d)", remote, f.shots);
+        gameplay_release(&game);
+    }
+}
+
 static void ai(void) {
     gameplay_init(&game, 1, 3);
     gameplay_spawn(&game, 1, 0, 1, GP_ELITE, GP_COVENANT, enemy, 0);
@@ -3967,10 +3992,10 @@ static void jackal_crouch(void) {
     float x0 = a->pos[0];
     ticks(5, &w);
     CHECK(a->pos[0] == x0, "crouched behind its shield it does not walk to its firing position (%g -> %g)", x0, a->pos[0]);
-    a->ai_flags |= GP_AI_DANGER;   /* src/ai.c danger_escape: a vehicle's or a grenade's way (actions.c:4433 handle_danger_avoidance runs before the fight action's crouch) */
+    a->flags |= GP_ACTOR_DANGER;   /* src/ai.c danger_escape: a vehicle's or a grenade's way (actions.c:4433 handle_danger_avoidance runs before the fight action's crouch) */
     ticks(5, &w);
     CHECK(a->pos[0] > x0 + 0.05f, "a danger goal outranks the crouch halt: it walks out (%g -> %g)", x0, a->pos[0]);
-    a->ai_flags &= (uint16_t)~GP_AI_DANGER;
+    a->flags &= (uint8_t)~GP_ACTOR_DANGER;
     a->goal_valid = 0;
     /* the fixed facing: the target 45 degrees out of the 30 degree cone -> it stands for its change facing stand time (5 s) */
     a->pos[0] = 3.5355f; a->pos[1] = -3.5355f;
@@ -4295,7 +4320,7 @@ static void bot_grenade_loot(void) {
 int main(int argc, char **argv) {
     player_damage_scaled();
     bot_grenade_loot();
-    vitals(); shooting_and_persistence(); multiplayer_teams(); body_vitality(); ai(); ai_dive(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
+    vitals(); shooting_and_persistence(); multiplayer_teams(); body_vitality(); ai(); danger_movement_and_fire(); ai_dive(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); allegiance_incidents(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
     if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }

@@ -46,6 +46,71 @@ def blank(src):
     return ''.join(out)
 
 
+def poc_branch(text, enabled=False):
+    """Select marked crossplay branch, keeping source offsets and line numbers."""
+    pattern = re.compile(
+        r'^#if [^\n]*/\* POC-ONLY BEGIN \*/\n(.*?)'
+        r'^#else /\* POC-ONLY BASELINE \*/\n(.*?)'
+        r'^#endif /\* POC-ONLY END \*/[^\n]*\n', re.M | re.S)
+    def select(match):
+        group = 1 if enabled else 2
+        begin, end = match.span(group)
+        def blank_part(part):
+            return ''.join('\n' if ch == '\n' else ' ' for ch in part)
+        return (blank_part(text[match.start():begin]) + match.group(group)
+                + blank_part(text[end:match.end()]))
+    return pattern.sub(select, text)
+
+
+def multiplayer_branch(text, enabled=False):
+    """Select known MP guards; preserve offsets, strings and unknown guards."""
+    # A directive may open a multi-line comment. Removing only that directive
+    # would leave an orphan comment tail; blank comments before projecting.
+    original, clean = text, blank(text)
+    chars = list(clean)
+    for literal in re.finditer(r'"[^"]*"|\'[^\']*\'', clean):
+        chars[literal.start():literal.end()] = original[literal.start():literal.end()]
+    text = ''.join(chars)
+    stack, active, output = [], True, []
+    def empty(line):
+        return ''.join('\n' if ch == '\n' else ' ' for ch in line)
+    for line in text.splitlines(keepends=True):
+        match = re.match(r'\s*#\s*(if|ifdef|ifndef|else|elif|endif)\b(.*)', line)
+        if match:
+            op, expression = match.groups()
+            expression = expression.strip()
+            keep = False
+            if op in ('if', 'ifdef', 'ifndef'):
+                condition = None
+                if op == 'if':
+                    normalized = re.sub(r'\s+', '', expression)
+                    if normalized in ('DCE_MULTIPLAYER', 'defined(DCE_MULTIPLAYER)&&DCE_MULTIPLAYER'):
+                        condition = enabled
+                    elif not enabled and normalized.startswith('DCE_MULTIPLAYER&&'):
+                        condition = False
+                elif expression == 'DCE_MULTIPLAYER':
+                    condition = op == 'ifdef'
+                keep = active and condition is None
+                stack.append((active, condition))
+                active = active and condition is not False
+            elif op == 'else' and stack:
+                parent, condition = stack[-1]
+                keep = parent and condition is None
+                active = parent and condition is not True
+            elif op == 'elif' and stack:
+                parent, condition = stack[-1]
+                keep = parent and condition is None
+                active = parent and condition is not True
+                stack[-1] = (parent, None if active else True)
+            elif op == 'endif' and stack:
+                active, condition = stack.pop()
+                keep = active and condition is None
+            output.append(line if keep else empty(line))
+        else:
+            output.append(line if active else empty(line))
+    return ''.join(output)
+
+
 class Item:
     __slots__ = ("kind", "start", "end", "text", "clean", "names", "order")
 

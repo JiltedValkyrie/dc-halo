@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include <malloc.h>   /* memalign: stream_buffers */
+#endif
 #include "audio_diag.h"
 #include "dialogue.h"
 #include "map.h"
@@ -77,7 +80,11 @@ typedef struct {
     uint32_t chains;            /* LOOP_GAPLESS passes joined in this stream since its start */
     uint32_t chained_ms;        /* their length: the prefill may join passes before start_channel sets the end (snd_stream_start_adpcm fills both ring halves) */
     sread_t sr;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    uint8_t *buffer;            /* F-MP-OFFSET: its share of stream_buffers, dialogue_init to dialogue_shutdown (a match never starts this module: 128 KB off the MP ELF's BSS) */
+#else
     uint8_t buffer[CHANNEL_BYTES * 2] __attribute__((aligned(32)));
+#endif
 } channel_t;
 #define STAGE(c) ((c)->buffer + CHANNEL_BYTES)
 enum { CH_FREE = 0, CH_VOICE, CH_LOOP };
@@ -92,6 +99,9 @@ _Static_assert(sizeof(loop_t) == 24, "DCDL loop layout");
 #define STREAMS 4
 #define KEYON_GRACE_MS 250u   /* F93: a -1 poll this soon after the start is the stale AICA position, not a dead stream */
 static channel_t channels[STREAMS];
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static uint8_t *stream_buffers;   /* STREAMS x (CHANNEL_BYTES x 2), 32 byte aligned as the array it replaces (the G2 DMA reads it) */
+#endif
 static adiag_t diag;          /* real hardware diagnostics, shown on the VERBOSE rows (dialogue_diag_line) */
 static unsigned underrun_lines;
 static void *index_blob;
@@ -489,6 +499,11 @@ int dialogue_init(const char *base_dir) {
     /* KOS snd_stream_init_ex(channels PER STREAM, buffer): every stream plays mono (fill takes the left nibbles of a stereo clip), so 1. It was 2,
      * which gave each stream a stereo AICA buffer and a second hardware voice it never used; four mono streams (KOS SND_STREAM_MAX) fit the 64 KB two
      * stereo ones took. Each stream holds its AICA channel from snd_stream_alloc on (snd_sfx_chn_alloc), idle or not: 4 of the 64. */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    stream_buffers = memalign(32, STREAMS * (CHANNEL_BYTES * 2));
+    if (!stream_buffers) { dialogue_shutdown(); return last_error = DIALOGUE_RESOURCE; }
+    for (unsigned i = 0; i < STREAMS; ++i) channels[i].buffer = stream_buffers + i * (CHANNEL_BYTES * 2);
+#endif
     if (snd_stream_init_ex(1, CHANNEL_BYTES) < 0) {
         dialogue_shutdown(); return last_error = DIALOGUE_RESOURCE;
     }
@@ -520,6 +535,10 @@ void dialogue_shutdown(void) {
     }
     memset(channels, 0, sizeof(channels));
     for (unsigned i = 0; i < STREAMS; ++i) channels[i].handle = SND_STREAM_INVALID;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    free(stream_buffers);
+    stream_buffers = NULL;
+#endif
     free(index_blob);
     free(selections);
     index_blob = NULL; entries = NULL; loops = NULL; alts = NULL; mouth_data = NULL; mouth_bytes = 0; music_finished = NO_TAG;

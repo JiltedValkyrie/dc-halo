@@ -1,13 +1,23 @@
 /* Host screenshot renderer for the menu pages: tests/menu_draw_render <fonts.pak> <logo.argb or -> <outdir> [now_ms]
  * Draws every page through menu_draw.c and menu_sink_frame.c (the same files the Dreamcast runs) onto the title backdrop and writes one
  * PPM per scenario; tools/menu_screens.py turns them into PNG sheets. Pure host code. */
+#include "net/pubaddr.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#define MENU_NET_IMPLEMENTATION
 #include "font.h"
 #include "menu.h"
 #include "menu_draw.h"
 #include "menu_sink_frame.h"
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include "net/directory_browser.h"
+#include "net/directory_setup.h"
+static directory_browser_view_t browser_preview;
+static directory_setup_view_t online_preview;
+const struct directory_browser_view *menu_directory_view(void) { return &browser_preview; }
+const struct directory_setup_view *menu_online_view(void) {return &online_preview;}
+#endif
 
 #define W 640
 #define H 480
@@ -138,17 +148,59 @@ int main(int argc, char **argv) {
     mw_sink_t sink;
     menu_frame_t shown = { frame, W, H, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink, &shown);
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "v0.5.5 Build 999 Debug Mode (abcdef0-dirty)", "", section_name, 0 };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "v0.5.5 Build 8 (host-preview)", "", section_name, 0 };
     static menu_t m;
     char name[64];
     static const char help[] = "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.\nPress Y to switch weapons.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.";
-    for (int n = 0; n < 24; n++) {
+    #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const int first = 24, count = 51; /* focused multiplayer previews */
+#else
+    const int first = 0, count = 24;
+#endif
+    for (int n = first; n < count; n++) {
         menu_init(&m);
         m.theme = m.theme_row = getenv("THEME") != NULL;   /* the DOSSIER shots */
         m.controls.look_sens = 5;
         info.level_paused = 0;
         const char *label = "main";
         switch (n) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            case 42: case 43: case 44: case 45: case 46: case 47: case 48: case 49:
+                memset(&online_preview,0,sizeof online_preview);memset(&browser_preview,0,sizeof browser_preview);
+                m.page=n==48?PAGE_MP:PAGE_MP_BROWSER;m.mp_kind=MP_KIND_FIND;m.mp_row=n==48?MP_ROW_START:0;
+                online_preview.state=n==42?DSET_CHECKING:n==43?DSET_NO_CARD:n==44||n==48?DSET_NEEDS_TRANSFER:n==45?DSET_CLOCK:n==46?DSET_FULL:n==49?DSET_RENEW:DSET_CORRUPT;
+                online_preview.unit=1;online_preview.needed=2;
+                label=n==42?"online_checking":n==43?"online_no_vmu":n==44?"online_unavailable":n==45?"online_clock":n==46?"online_full":n==47?"online_corrupt":n==49?"online_renew":"online_host";
+                break;
+            case 24: m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_FIND; label = "mp_hub"; break;
+            case 25: m.page = PAGE_MP_CUSTOM; m.mp_custom_row = MP_CUSTOM_SEX; label = "mp_customise"; break;
+            case 26: m.page = PAGE_MP_OPT; label = "mp_options"; break;
+            case 27: m.page = PAGE_MP_KIND; m.mp_kind = MP_KIND_FIND; m.mp_kind_row = MP_KIND_XPLAY; label = "mp_find_off"; break;
+            case 28: m.page = PAGE_MP_KIND; m.mp_kind = MP_KIND_FIND; m.mp_kind_row = MP_KIND_JOIN; label = "mp_find_join"; break;
+            case 29: m.page = PAGE_MP_KIND; m.mp_kind = MP_KIND_FIND; m.mp_kind_row = MP_KIND_HOST; label = "mp_find_host"; break;
+            case 30: m.page = PAGE_MP_KIND; m.mp_kind = MP_KIND_LAN; m.mp_kind_row = MP_KIND_XPLAY; label = "mp_lan"; break;
+            case 31: m.page = PAGE_MP; m.mp_kind = MP_KIND_LAN; m.mp_row = MP_ROW_START; m.mp_type = MP_TYPE_CTF; m.mp_score = menu_mp_score_default(MP_TYPE_CTF); label = "mp_setup_lan_ctf"; break;
+            case 32: m.page = PAGE_MP; m.mp_kind = MP_KIND_FIND; m.mp_row = MP_ROW_START; label = "mp_setup_find"; break;
+            case 33: m.page = PAGE_MP_JOIN; m.mp_kind = MP_KIND_H2H; label = "mp_join_h2h"; break;
+            case 34: m.page = PAGE_MP_HOST; m.mp_kind = MP_KIND_H2H; m.mp_net.pub_state = PA_OPEN; m.mp_net.pub_ip = 0xC6336401u + 0x01000000u; m.mp_net.status = NET_PLAY_WAITING; label = "mp_host_public"; break;
+            case 35: m.page = PAGE_MP_HOST; m.mp_kind = MP_KIND_FIND; m.mp_net.status = NET_PLAY_WAITING; label = "mp_host_listed"; break;
+            case 36: case 37: case 38: case 39: case 40: case 41: case 50:
+                memset(&browser_preview,0,sizeof browser_preview);
+                m.page=PAGE_MP_BROWSER;m.mp_kind=MP_KIND_FIND;
+                browser_preview.state=n==50?DB_STALE:n==36?DB_LOADING:n==37?DB_EMPTY:n==38?DB_ERROR:DB_READY;
+                browser_preview.error=DB_ERR_VERIFY;
+                label=n==50?"browser_stale":n==36?"browser_loading":n==37?"browser_empty":n==38?"browser_error":n==39?"browser_rows":n==40?"browser_full":"browser_scroll";
+                if(n>=39) {
+                    browser_preview.count=16;m.mp_row=n==50?0:n==41?17:n==40?3:2;
+                    for(unsigned i=0;i<16;i++) {
+                        directory_browser_row_t *r=&browser_preview.rows[i];
+                        snprintf(r->name,sizeof r->name,"Test match %u",i+1);
+                        strcpy(r->map,"Blood Gulch");strcpy(r->mode,"Slayer");
+                        r->players=i==1?2:1;r->capacity=2;r->joinable=i!=1;r->protocol=DB_PROTOCOL_DCE;
+                    }
+                }
+                break;
+#endif
             case 0: m.page = PAGE_TITLE; label = "title"; break;
             case 23: m.page = PAGE_THEME_ASK; label = "theme_ask"; break;
             case 1: m.page = PAGE_MAIN; m.main_row = 5; label = "main"; break;

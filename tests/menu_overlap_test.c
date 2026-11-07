@@ -1,6 +1,7 @@
 /* tests/menu_overlap_test <fonts.pak>: no two texts of a menu page overlap (her playtest: "overlapping text on the FIREFIGHT start menu"). Every page is drawn through a recording sink with the real fonts, in every
  * state that changes its text (every row, side, arena, players, frame rate, profile pick), at 640x480 and at the 768x480 WIDE mode; each text becomes a box (its width at the scale it was drawn, the capitals' height plus
  * a descender) and two boxes that share more than one pixel in both directions fail the test, unless they are the same string drawn twice in the same place. Texts must also stay inside the screen. */
+#include "net/pubaddr.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +18,7 @@
  * The link never comes up here (DOWN), so the pages draw offline. */
 int net_link_open(uint16_t local_port, const net_static_t *static_ip) { (void)local_port; (void)static_ip; return -1; }
 int net_link_state(void) { return NET_L_DOWN; }
+uint32_t net_link_ms(void) { return 0; }
 uint16_t net_link_port(void) { return 0; }
 int net_link_send(uint32_t ip, uint16_t port, const void *buf, unsigned len) { (void)ip; (void)port; (void)buf; (void)len; return -1; }
 #endif
@@ -144,6 +146,100 @@ int main(int argc, char **argv) {
             check_page(&m, wide);
         }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        /* HOST / JOIN / LEAVE use the real fonts in both themes, including the
+         * long DHCP error and peer-quiet status, player plates and edited digits. */
+        static const menu_net_view_t network_states[] = {
+            { .status = NET_PLAY_OFF },
+            { .status = NET_PLAY_CONNECTING, .ind = { .state = NET_IND_CONNECTING }, .trying = NET_LINK_MODEM },
+            { .status = NET_PLAY_LINK_FAILED, .error = NET_E_DHCP },
+            { .checking = 1 },
+            { .checking = 3 },
+            { .data_error = NET_R_GAMETYPE },
+            { .status = NET_PLAY_WAITING, .ind = { .state = NET_IND_WAITING }, .players = 1, .busy = 1 },
+            { .status = NET_PLAY_JOINING, .ind = { .state = NET_IND_JOINING }, .busy = 1 },
+            { .status = NET_PLAY_JOINED, .ind = { .state = NET_IND_ONLINE }, .players = NET_MAX_HUMANS, .busy = 1, .can_start = 1 },
+            { .status = NET_PLAY_PEER_QUIET, .ind = { .state = NET_IND_ONLINE }, .players = NET_MAX_HUMANS, .busy = 1 },
+            { .status = NET_PLAY_REFUSED, .ind = { .state = NET_IND_WAITING }, .reason = NET_R_MAP },
+            { .status = NET_PLAY_NO_ANSWER, .ind = { .state = NET_IND_WAITING } },
+            { .status = NET_PLAY_LOST, .ind = { .state = NET_IND_LOST }, .lost = 1 },
+            { .status = NET_PLAY_ENDED, .ind = { .state = NET_IND_WAITING } },
+            { .status = NET_PLAY_CLOSING, .ind = { .state = NET_IND_LEAVING }, .busy = 1 }
+        };
+        for (int theme = 0; theme < 2; theme++)
+            for (unsigned state = 0; state < sizeof network_states / sizeof network_states[0]; state++) {
+                menu_init(&m);
+                if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                m.theme = theme; m.mp_net = network_states[state];
+                m.mp_net.ip = 0xC8C8C8C8u; m.mp_net.port = 65535;
+                m.mp_net.link = NET_LINK_MODEM; m.mp_net.ind.ping_ms = 999;
+                m.mp_net.match.gametype = 1; m.mp_net.match.score = 50;
+                memset(m.mp_join_digits, 2, sizeof m.mp_join_digits);
+                for (unsigned slot = 0; slot < NET_MAX_HUMANS; slot++) {
+                    net_play_slot_t *sl = &m.mp_net.slots[slot];
+                    sl->present = slot < m.mp_net.players; sl->is_host = slot == 0; sl->is_you = slot == 0;
+                    sl->ping_ms = slot == 0 ? NET_PING_NONE : 999;
+                    memset(sl->name, 'W', NET_NAME_MAX); sl->name[NET_NAME_MAX] = 0;
+                }
+                m.page = PAGE_MP_HOST;
+                snprintf(what, sizeof what, "HOST wide %d theme %d state %u", wide, theme, state);
+                check_page(&m, wide);
+                m.page = PAGE_MP_JOIN;
+                for (unsigned slot = 0; slot < NET_MAX_HUMANS; slot++) m.mp_net.slots[slot].is_you = slot == 1;
+                for (int row = 0; row < MP_JOIN_ROWS; row++)
+                    for (int edit = -1; edit < MENU_MP_JOIN_DIGITS; edit++) {
+                        if (edit >= 0 && row != (edit < MENU_MP_JOIN_ADDR ? MP_JOIN_ADDRESS : MP_JOIN_PORT)) continue;
+                        m.mp_join_row = (uint8_t)row; m.mp_join_edit = edit >= 0; m.mp_join_pos = (uint8_t)(edit < 0 ? 0 : edit);
+                        snprintf(what, sizeof what, "JOIN wide %d theme %d state %u row %d edit %d", wide, theme, state, row, edit);
+                        check_page(&m, wide);
+                    }
+#if DCE_OPENCE
+                m.mp_join_edit = 0; m.mp_native = 1;
+                for (unsigned slot = 0; slot < NET_MAX_HUMANS; slot++) m.mp_net.slots[slot].is_host = 0;
+                for (int reason = MENU_NATIVE_WAIT_PLAYER; reason <= MENU_NATIVE_CONNECTION; reason++)
+                    for (int row = 0; row < MP_JOIN_ROWS; row++) {
+                        m.mp_net.reason = (uint8_t)reason; m.mp_join_row = (uint8_t)row;
+                        snprintf(what, sizeof what, "NATIVE JOIN wide %d theme %d state %u row %d reason %d", wide, theme, state, row, reason);
+                        check_page(&m, wide);
+                    }
+                m.mp_native = 0;
+#endif
+                m.page = PAGE_MP_LEAVE;
+                for (int row = 0; row < MP_LEAVE_ROWS; row++) {
+                    m.mp_leave_row = (uint8_t)row;
+                    snprintf(what, sizeof what, "LEAVE wide %d theme %d state %u row %d", wide, theme, state, row);
+                    check_page(&m, wide);
+                }
+            }
+        /* The hub, FIND MATCH / LOCAL (LAN), the signed list and each host's ADDRESS: both themes, every row. */
+        for (int theme = 0; theme < 2; ++theme) {
+            for (int row = 0; row < MP_HUB_ROWS; ++row) {
+                menu_init(&m); m.page = PAGE_MP_HUB; m.theme = theme; m.mp_hub_row = (uint8_t)row;
+                if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                snprintf(what, sizeof what, "MP HUB theme %d row %d wide %d", theme, row, wide);
+                check_page(&m, wide);
+            }
+            for (int kind = MP_KIND_FIND; kind <= MP_KIND_LAN; ++kind)
+                for (int row = 0; row < MP_KIND_ROWS; ++row) {
+                    menu_init(&m); m.page = PAGE_MP_KIND; m.theme = theme; m.mp_kind = (uint8_t)kind; m.mp_kind_row = (uint8_t)row;
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    snprintf(what, sizeof what, "MP KIND %d theme %d row %d wide %d", kind, theme, row, wide);
+                    check_page(&m, wide);
+                }
+            for (int row = 0; row < 2; ++row) {
+                menu_init(&m); m.page = PAGE_MP_BROWSER; m.theme = theme; m.mp_row = row; m.mp_kind = MP_KIND_FIND;
+                if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                snprintf(what, sizeof what, "MP LIST theme %d row %d wide %d", theme, row, wide);
+                check_page(&m, wide);
+            }
+            for (int kind = MP_KIND_FIND; kind <= MP_KIND_H2H; ++kind)
+                for (unsigned st = PA_IDLE; st <= PA_GATED; ++st) {
+                    menu_init(&m); m.page = PAGE_MP_HOST; m.theme = theme; m.mp_kind = (uint8_t)kind;
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    m.mp_net.pub_state = (uint8_t)st; m.mp_net.pub_ip = st == PA_OPEN || st == PA_UNCONFIRMED ? 0xC8C8C8C8u : 0u; m.mp_net.ip = kind == MP_KIND_LAN ? 0xC0A80164u : 0u;
+                    snprintf(what, sizeof what, "MP HOST kind %d address state %u theme %d wide %d", kind, st, theme, wide);
+                    check_page(&m, wide);
+                }
+        }
         /* SET UP MATCH (F15 S7, UI-13): every row, every game type, every map, 0 / 1 / 7 bots, a release disc and the single image, each kind, PC CROSSPLAY off / on */
         for (int row = 0; row < MP_ROWS; row++)
             for (int type = 0; type < MP_TYPE_COUNT; type++)
@@ -169,10 +265,10 @@ int main(int argc, char **argv) {
                         if (pg == 4 && row > MP_JOIN_HOST) continue;
                         menu_init(&m);
                         if (wide) m.video.res_index = VIDEO_RES_WIDE;
-                        m.theme = theme; m.mp_crossplay = (uint8_t)(v & 1 ? MENU_XPLAY_FIND | (v & 2 ? MENU_XPLAY_LAN_XBOX : MENU_XPLAY_LAN) : 0);
+                        m.theme = theme; m.mp_crossplay = (uint8_t)(v & 1 ? MENU_XPLAY_FIND | (v & 2 ? MENU_XPLAY_LAN : 0) : 0);
                         if (v & 2) { m.mp_net.ind.state = NET_IND_ONLINE; m.mp_net.busy = 1; }
                         if (v & 2) memcpy(m.mp_name, "WWWWWWWW", MENU_MP_NAME_LEN);
-                        if (v == 3) { m.mp_net.xb_state = MENU_XB_DONE; m.mp_net.xb_count = 4; for (int i = 0; i < 4; i++) m.mp_net.xb_ip[i] = 0xFFFFFFF8u + (uint32_t)i; }   /* LAN XBOX JOIN: the count and four widest addresses */
+                        if (v == 3) m.mp_net.pub_ip = 0xFFFFFFF8u;   /* the longest address the HOST page can show */
                         if (pg == 0) { m.page = PAGE_MP_HUB; m.mp_hub_row = (uint8_t)row; }
                         else if (pg < 3) { m.page = PAGE_MP_KIND; m.mp_kind = pg == 1 ? MP_KIND_FIND : MP_KIND_LAN; m.mp_kind_row = (uint8_t)row; }
                         else { m.page = PAGE_MP_JOIN; m.mp_kind = pg == 3 ? MP_KIND_LAN : MP_KIND_H2H; m.mp_join_row = (uint8_t)row; }

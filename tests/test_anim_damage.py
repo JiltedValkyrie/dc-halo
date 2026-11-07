@@ -1,5 +1,6 @@
 """M4 unit damage animations: the 'DCDA' bake (tools/assets/convert_anims.py bake_damage), its key in anims.pak, the real a10 biped
 graphs (table, fallbacks, permutation chains, thresholds, frame info) and the C reader (tests/anim_test.c over src/anim.c)."""
+import os
 import json
 import re
 import shutil
@@ -13,8 +14,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets_build/a10"
 # F116 (2026-11-01): a10's shipped anims.pak is trimmed (clip indices renumbered, the Chief has no DCFA); these tests pin the READERS against the real WHOLE a10 graphs, so they read
-# anims_whole.pak when it exists (`convert_anims.py --map a10 --no-a10-trim --out-name anims_whole.pak`), else the shipped pak.
-A10_ANIMS = ASSETS / "anims_whole.pak" if (ASSETS / "anims_whole.pak").exists() else ASSETS / "anims.pak"
+# anims_whole.pak when it exists (`convert_anims.py --map a10 --no-a10-trim --out-name anims_whole.pak`). Source-index checks and the C real-asset harness require it;
+# checks that resolve clips by name can also read the shipped pak.
+A10_WHOLE_ANIMS = ASSETS / "anims_whole.pak"
+A10_ANIMS = A10_WHOLE_ANIMS if A10_WHOLE_ANIMS.exists() else ASSETS / "anims.pak"
 sys.path.insert(0, str(ROOT / "tools/assets"))
 import convert_anims as ca  # noqa: E402
 
@@ -248,6 +251,7 @@ class RealGraphTests(unittest.TestCase):
                     self.assertIsNotNone(got, f"antr {antr} entry {i}")
                     self.assertTrue(got.startswith(f"{key[0]} {key[1]} "), f"antr {antr} entry {i} {key}: {got}")
 
+    @unittest.skipUnless(A10_WHOLE_ANIMS.is_file(), "needs a10 anims_whole.pak for source clip indices")
     def test_permutation_chains(self):
         for antr, first, second, at, weights in ((MARINE, "s-ping front gut%0", "s-ping front gut%1", (107, 108), (0.5, 1.0)),
                                                   (ELITE, "s-ping back gut%0", "s-ping back gut%1", (71, 72), (0.5, 1.0)),
@@ -370,6 +374,7 @@ class RealTagTests(unittest.TestCase):
             row = next(v for k, v in report.items() if k.startswith("damage ") and v["antr_tag"] == antr)
             self.assertEqual((row["dropped"], row["bad_frame_info"]), ([], []))
 
+    @unittest.skipUnless(A10_WHOLE_ANIMS.is_file(), "needs a10 anims_whole.pak for source clip indices")
     def test_frame_info_is_the_authored_floats(self):
         anims, used, _ = self.damage_clips(MARINE)
         d = ca.read_damage(self.pak[ca.DAMAGE_KEY | MARINE])
@@ -412,7 +417,7 @@ class RealTagTests(unittest.TestCase):
 
 class HostTests(unittest.TestCase):
     def test_anim_c(self):
-        """tests/anim_test.c over src/anim.c: the synthetic DCDA / hold / direction checks, and the a10 graphs when built"""
+        """tests/anim_test.c over src/anim.c: synthetic DCDA / hold / direction checks, plus whole a10 graphs when built"""
         cc = shutil.which("gcc")
         if not cc:
             self.skipTest("host gcc unavailable")
@@ -422,13 +427,18 @@ class HostTests(unittest.TestCase):
                             "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/anim_test.c"), str(ROOT / "src/anim.c"),
                             str(ROOT / "src/fp_weapon.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
                            check=True, cwd=ROOT)
-            out = subprocess.run([str(exe), "assets_build/a10/models.pak", str(A10_ANIMS)], capture_output=True, text=True, cwd=ROOT)
+            out = subprocess.run([str(exe), "assets_build/a10/models.pak", str(A10_WHOLE_ANIMS)], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertNotIn("FAIL", out.stdout)
         self.assertIn("ok", out.stdout.splitlines()[-1])
-        built = (A10_ANIMS).exists() and ca.DAMAGE_KEY | MARINE in read_pak(A10_ANIMS)
+        built = A10_WHOLE_ANIMS.exists() and ca.DAMAGE_KEY | MARINE in read_pak(A10_WHOLE_ANIMS)
         if built:
             self.assertIn("real assets: damage checked", out.stdout)
+        else:
+            if os.environ.get("HALO_TESTS_REQUIRE_ASSETS"):
+                self.fail("anims_whole.pak not built: synthetic checks only")
+            print("LOUD SKIP test_anim_damage: synthetic checks only, anims_whole.pak not built", file=sys.stderr)
+            self.assertIn("synthetic checks only", out.stdout)
 
 
 if __name__ == "__main__":

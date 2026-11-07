@@ -2,6 +2,7 @@
  * Gulch's 8 placements (2 vehicles\warthog\warthog, 4 vehicles\ghost\ghost_mp, 2 vehicles\scorpion\scorpion_mp). Run by tests/test_mp_engine.py MpVehicles. */
 #include <stdio.h>
 #include "mp_vehicles.h"
+#include "mp_types.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -40,7 +41,11 @@ int main(void) {
     CHECK(!mp_vehicle_placement_allowed(MP_VEH_SET_WARTHOG, MP_VEH_ROCKET_WARTHOG));
     CHECK(mp_vehicle_set_slayer(0) == MP_VEH_SET_WARTHOG && mp_vehicle_set_slayer(1) == MP_VEH_SET_WARTHOG);
 
-    /* Blood Gulch: Slayer places the 2 Warthogs, the Default set all 8 */
+    /* F-NET-VEH-ALL: a Warthog-only retail type stands every vehicle; a type with its own set keeps it (Accumulation none) */
+    { mp_variant_t v; mp_type_variant(&v, MP_TYPE_SLAYER); CHECK(v.vehicle_set == MP_VEH_SET_DEFAULT && v.vehicle_set_team[1] == MP_VEH_SET_DEFAULT); }
+    { mp_variant_t v; mp_variant_preset(&v, MP_PRESET_IRON_CTF); CHECK(v.vehicle_set == MP_VEH_SET_TANK); }
+
+    /* Blood Gulch: the retail Slayer set places the 2 Warthogs, the Default set all 8 */
     static const char *const bg[8] = { "vehicles\\warthog\\warthog", "vehicles\\warthog\\warthog", "vehicles\\ghost\\ghost_mp", "vehicles\\ghost\\ghost_mp",
                                        "vehicles\\ghost\\ghost_mp", "vehicles\\ghost\\ghost_mp", "vehicles\\scorpion\\scorpion_mp", "vehicles\\scorpion\\scorpion_mp" };
     unsigned per[MP_VEH_TYPES + 1];

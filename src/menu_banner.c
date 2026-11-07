@@ -100,4 +100,3 @@ pvr_poly_hdr_t *menu_banner_header(int set, int id) {
     if (set != resident || id < 0 || id >= resident_count || !bank[id].memory) return NULL;
     return &bank[id].header;
 }
-

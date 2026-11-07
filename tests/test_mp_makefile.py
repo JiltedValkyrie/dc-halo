@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import atexit
 import unittest
@@ -16,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = "-include mk/mp.mk"
-MP_ONLY = ("build/mp/net_kos.o", "build/mp/menu_net.o", "build/mp/xbox_probe.o", "build/mp/find_hooks.o", "build/mp/pubaddr.o")   # mk/mp.mk MP_ONLY_OBJS
+MP_ONLY = ("build/mp/mp_net_vehicles.o", "build/mp/net_kos.o", "build/mp/menu_net.o", "build/mp/mp_data_kos.o", "build/mp/net_manifest_io.o", "build/mp/pubaddr.o")   # mk/mp.mk MP_ONLY_OBJS
 
 
 def find_make():
@@ -49,7 +50,9 @@ def dry(target, makefile=None, *args):
     if not any(str(a).startswith("DISC_ASSETS=") for a in args):   # a caller's own DISC_ASSETS wins
         args = ("DISC_ASSETS=" + empty_disc_assets(),) + tuple(args)
     # SH4ZAM_LIB: any existing file, so a checkout without third_party/sh4zam still dry-runs (the same in every run compared)
-    cmd = [MAKE, "-n", "-B", "SH4ZAM_LIB=tools/sh4zam_lib.mk", "PROFILE_BAKED=1"] + (["-f", str(makefile)] if makefile else []) + list(args) + [target]
+    # Name/stamp helpers must use this test interpreter, even when `python` is
+    # absent or a build shell exports an interpreter for another platform.
+    cmd = [MAKE, "-n", "-B", f"PYTHON={Path(sys.executable).as_posix()}", "SH4ZAM_LIB=tools/sh4zam_lib.mk", "PROFILE_BAKED=1"] + (["-f", str(makefile)] if makefile else []) + list(args) + [target]
     r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=300,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if r.returncode:
@@ -68,6 +71,22 @@ def compiles(text):
 
 @unittest.skipUnless(MAKE, "GNU make not found")
 class MpMakefile(unittest.TestCase):
+    def test_native_option_keeps_dc_backend_and_is_explicit(self):
+        default = dry("mp-elf")
+        self.assertNotIn("opence_lobby.o", default)
+        self.assertNotIn("-DDCE_OPENCE=1", default)
+        enabled = dry("mp-elf", None, "MP_OPENCE=1")
+        built = compiles(enabled)
+        for name in ("menu", "menu_draw", "main", "menu_net", "mp_data_kos", "net_manifest_io",
+                     "opence_session", "opence_transport", "opence_content", "opence_content_kos", "opence_lobby"):
+            self.assertIn("-DDCE_OPENCE=1", built["build/mp/" + name + ".o"])
+        links = [line for line in enabled.splitlines() if line.startswith("kos-cc") and " -c " not in line]
+        self.assertEqual(len(links), 1)
+        self.assertEqual(links[0].split().count("build/mp/net_manifest_io.o"), 1)
+        for name in ("net_kos", "menu_net", "opence_lobby", "opence_content_kos", "opence_transport"):
+            self.assertIn("build/mp/" + name + ".o", links[0])
+        self.assertIn("opence_stamp.txt", enabled)
+
     def test_makefile_only_change_is_the_last_line(self):
         lines = [l for l in (ROOT / "Makefile").read_text(encoding="utf-8").splitlines() if l.strip()]
         self.assertEqual(lines[-1], INCLUDE)
@@ -88,6 +107,19 @@ class MpMakefile(unittest.TestCase):
         for obj in MP_ONLY:   # the network link: MP ELF only, no campaign counterpart (F-NET-TRANSPORT)
             self.assertIn(" -DDCE_MULTIPLAYER=1 ", mp.pop(obj), obj)
             self.assertNotIn(obj.replace("build/mp/", "build/", 1), camp, obj)
+        directory_objects=[obj for obj in mp if obj.startswith(('build/mp/directory_','build/mp/directory-tls/'))]
+        self.assertTrue(directory_objects)
+        for name in ('runtime','publish','dce','sign','fetch','http','seed','crypto','request','response','listing'):
+            obj='build/mp/directory_'+name+'.o'
+            self.assertIn(obj,directory_objects)
+            self.assertIn(' -DDCE_MULTIPLAYER=1 ',mp[obj])
+        for obj in directory_objects:
+            line=mp.pop(obj)
+            self.assertIn(' -Os ',line)
+            self.assertNotIn('-ffast-math',line) # protocol/crypto has no game math flags
+            self.assertNotIn(obj.replace('build/mp/','build/',1),camp)
+        self.assertIn(" -O2 ",mp.pop("build/mp/kos_cdrom.o")) # F-MP-DMA-STUCK: patched KOS GD-ROM, its own flags, MP only
+        self.assertIn(" -O2 ",mp.pop("build/mp/kos_net_tcp.o")) # F-MP-CONSOLE-FIN: patched KOS TCP, its own flags, MP only
         self.assertEqual(sorted(o.replace("build/", "build/mp/", 1) for o in camp), sorted(mp))
         for obj, line in camp.items():
             mobj = obj.replace("build/", "build/mp/", 1)

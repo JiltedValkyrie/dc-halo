@@ -177,7 +177,9 @@ class DiagnosticRows(unittest.TestCase):
         self.assertIn("strncpy(slot, line, FT_LINE - 1u); slot[FT_LINE - 1u] = 0;", LEVEL)
 
     def test_tick_hook_and_update_site(self):
-        self.assertIn("ft_before_update(dt);\n            PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));\n            ft_after_update();", LEVEL)
+        update = LEVEL[LEVEL.index("            ft_before_update(dt);"):LEVEL.index("            ft_after_update();", LEVEL.index("            ft_before_update(dt);"))]
+        self.assertIn("PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));", update)
+        self.assertIn("if (mp_level_guest()) gameplay_update_guest(&gameplay, dt);", update)
         self.assertIn("gameplay_tick_hook = FT_ON() ? ft_tick_hook : NULL;", LEVEL)   # nothing hooked in a release image's frame
         self.assertIn("if (FT_ON()) ft_phys_sample(fresh);", LEVEL)
 

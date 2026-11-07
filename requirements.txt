@@ -2,6 +2,10 @@ Pillow>=12.3
 numpy
 # Optional: several times faster asset bake, byte-identical output (the bake falls back to NumPy without it).
 numba
+# BSP decimation in a map bake (tools/assets/convert_bsp.py):
+pymeshlab
 # Map editor only:
 # PySide6-Essentials
 # PyOpenGL
+# Directory tests (test_directory_dce, test_directory_runtime) and the identity tool only:
+# cryptography

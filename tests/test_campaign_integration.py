@@ -28,7 +28,7 @@ class CampaignIntegrationTests(unittest.TestCase):
             match = re.search(r"^(?:static )?[^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
             self.assertIsNotNone(match, name)
             functions.append(match.group())
-        checkpoint = re.search(r"^static struct \{\n    campaign_snapshot_t script;.*?^\} checkpoint;", source, re.M | re.S)
+        checkpoint = re.search(r"^    campaign_snapshot_t script;.*?(?=^#if DCE_MULTIPLAYER\n} checkpoint_t;|^} checkpoint;)", source, re.M | re.S)
         self.assertIsNotNone(checkpoint)
         prefix = r'''
 #include <assert.h>
@@ -533,7 +533,7 @@ int main(int argc,char **argv) {
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
             tmp = Path(tmp)
             path = tmp / "integration.c"
-            path.write_text(prefix + checkpoint.group() + "\n" + "\n".join(functions) + main)
+            path.write_text(prefix + "static struct {\n" + checkpoint.group() + "} checkpoint;\n" + "\n".join(functions) + main)
             exe = tmp / "integration.exe"
             subprocess.run([gcc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror",
                             "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), str(path),

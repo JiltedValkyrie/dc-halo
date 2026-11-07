@@ -51,11 +51,14 @@ static void to_stun(pubaddr_t *p, uint32_t now, unsigned server) {
     printf("NET address: asking STUN %s\n", stun_servers[server].name);
 }
 
+int pubaddr_gated(uint32_t ip) { return ip >> 16 == (10u << 8 | 77u); }
+
 void pubaddr_reset(pubaddr_t *p) { memset(p, 0, sizeof *p); }
 
 void pubaddr_start(pubaddr_t *p, uint32_t now) {
     pubaddr_reset(p);
     if (net_link_state() != NET_L_UP) { p->state = PA_NOLINK; return; }
+    if (pubaddr_gated(net_link_ip())) { p->state = PA_GATED; return; }   /* nothing leaves: no NAT-PMP, no STUN */
     p->state = PA_ASKING; p->t_next = now; p->map_port = net_link_port();
     p->gw = net_link_gateway();
     if (p->gw) p->phase = PH_PMP_ADDR; else to_stun(p, now, 0);   /* the modem / DreamPi: no gateway that speaks NAT-PMP */

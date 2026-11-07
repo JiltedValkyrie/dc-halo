@@ -141,7 +141,7 @@ class PlanTests(unittest.TestCase):
 
 class PrerequisiteTests(unittest.TestCase):
     def test_reports_each_missing_thing_with_what_to_do(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", {"HALO_XISO": ""}):
             problems = cb.check_prerequisites(Path(tmp) / "a10", root=Path(tmp))
         text = "\n".join(problems)
         self.assertIn("models.pak", text)

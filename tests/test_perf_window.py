@@ -110,7 +110,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("kp_end(&perf_kp);", close)
         self.assertIn("perf_frozen = 0;", close)
         cleanup = level[level.index("\ncleanup:\n"):]
-        self.assertTrue(cleanup.startswith("\ncleanup:\n    perf_close();"))   # level_view: every way out of a level comes through cleanup
+        self.assertRegex(cleanup, r"^\ncleanup:\n(?:#if DCE_OPENCE_WORLD_PROBE\n    if \(mp_mode==3\) mp_native_unload\(\);[^\n]*\n#endif\n)?    perf_close\(\);")   # level_view: every way out of a level comes through cleanup
         scene = level[level.index("static int play_campaign_scene("):]
         scene = scene[:scene.index("\n}\n")]
         self.assertTrue(scene.endswith("perf_close();   /* the VERBOSE KOS counters stop with the scene */\n    return result;"))

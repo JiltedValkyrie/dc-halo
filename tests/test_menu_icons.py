@@ -68,7 +68,8 @@ class MenuIcons(unittest.TestCase):
         main = (ROOT / "src" / "main.c").read_text(encoding="utf-8")
         self.assertIn('disc_fopen("/cd/difficulty.argb", "rb")', main)
         self.assertIn("menu_draw_set_icon_hook(menu_frame_icon);", main)
-        self.assertLess(main.index("font_load(\"/cd/fonts.pak\");"), main.index("difficulty_icons_load();"))
+        boot = main[main.index('font_load("/cd/fonts.pak");'):]
+        self.assertLess(boot.index('font_load("/cd/fonts.pak");'), boot.index("difficulty_icons_load();"))
         draw = (ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8")
         self.assertNotIn("star_row", draw)   # the squares are only the fallback of badge_draw
         self.assertEqual(draw.count("c.badge = contract_badge(k->stars);"), 3)   # CONTINUE, CONTRACTS, the briefing

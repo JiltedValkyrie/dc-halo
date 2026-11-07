@@ -79,7 +79,7 @@ MULTIPLAYER hub (MP ELF only; cursor OFFLINE (BOTS) first visit, remembered; wra
 | row | value | note |
 |---|---|---|
 | OFFLINE (BOTS) | | You against bots on this console. No network. |
-| FIND MATCH | | Matches on the internet, with Crossplay if you want it. |
+| FIND MATCH | | Play people online. |
 | LOCAL (LAN) | | Consoles on the same network. |
 | HEAD-TO-HEAD (IP) | | One other console, by its address. |
 | hairline | | |
@@ -91,7 +91,7 @@ OFFLINE (BOTS) (Gouache 11-05, her order via Lead): crumb OFFLINE (BOTS) / SET U
 FIND MATCH (crumb MULTIPLAYER / FIND MATCH)
 | row | value | note |
 |---|---|---|
-| PC CROSSPLAY | OFF / ON (saved bit) | No bots. Only maps PC players have. |
+| PC CROSSPLAY | only in an MP_OPENCE image, hidden otherwise (her call 11-05) | |
 | JOIN | | Pick an open match from the list. |
 | HOST | | Set up a match and open it to the internet. |
 No online match service in this build: JOIN / HOST raise the pop-up "This build has no online match service." (CANNOT JOIN / CANNOT HOST).
@@ -119,7 +119,7 @@ SET UP MATCH (crumb <type> / SET UP MATCH; B = the type page on HOST)
 | hairline, START | faint while a greyed map is set | |
 Lobby START alone: bots live "Alone, it is you and the bots." / bots locked "Nobody has joined."
 
-Failure pop-ups (box centred, title CANNOT JOIN / CANNOT HOST / NO NETWORK / CONNECTION LOST, reason, A CLOSE; page dimmed behind): "The address is not valid. Check all four numbers." / "The port must be between 1 and 65535." / "No network link. Check the cable and the adapter." / "The network gave no address. Check the router." / "No dial tone. Check the phone cable." / "The number did not answer." / "The dial-up connection failed." / "The port is in use." / "Not enough memory for the network." / "The network could not start." / "The connection dropped." / "The last connection is still closing. Try again." / "No answer from the host." / "The host refused the join." / "Different version. Both sides need the same build." / "The host stopped answering." / "No Xbox answered." / "The Xbox refused." / "This build cannot join Xbox matches." / "This build has no online match service."
+Failure pop-ups (box centred, title CANNOT JOIN / CANNOT HOST / NO NETWORK / CONNECTION LOST, reason, A CLOSE; page dimmed behind): "The address is not valid. Check all four numbers." / "The port must be between 1 and 65535." / "No network link. Check the cable and the adapter." / "The network gave no address. Check the router." / "No dial tone. Check the phone cable." / "The number did not answer." / "The dial-up connection failed." / "The port is in use." / "Not enough memory for the network." / "The network could not start." / "The connection dropped." / "The last connection is still closing. Try again." / "No answer from the host." / "The host refused the join." / "Your disc does not match the host. Both need the same build.", "This disc's game data does not match the host.", "A player's disc did not match yours. They were not let in." / "The host stopped answering." / "No Xbox answered." / "The Xbox refused." / "This build cannot join Xbox matches." / "This build has no online match service."
 
 Saved: FIND MATCH PC CROSSPLAY bit, LAN CROSSPLAY value, in the MP settings block. Docs word LAN FINDER (F-MP-LAN-FINDER, PARTLY: no broadcast client; OpenCE "LAN" = broadcast 5150). OpenCE parity: LOCAL (LAN) = "LAN", HEAD-TO-HEAD (IP) = "Direct Link", FIND MATCH = the dev's service. Bots: OpenCE has no bot feature in MP (Scholar, full grep), so the locked notes are facts.
 

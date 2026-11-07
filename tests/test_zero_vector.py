@@ -1,4 +1,5 @@
-"""SH4ZAM's vector magnitude is NaN for a zero vector (shz_vec*_magnitude = shz_sqrtf_fsrra(|v|^2) with no zero test: fsrra(0) is +inf, 0 * inf is NaN; shz_sqrtf has the test).
+"""Older SH4ZAM vector magnitude was NaN for a zero vector (shz_vec*_magnitude = shz_sqrtf_fsrra(|v|^2) with no zero test: fsrra(0) is +inf, 0 * inf is NaN; shz_sqrtf has the test).
+Newer SH4ZAM guards the unsuffixed call but exposes the unsafe _fsrra variant. Keep the explicit safe form across dependency revisions.
 A grenade or bolt at rest has a zero velocity, so its length was NaN, its next position NaN, and the grenade fell out of the world (the GRENADE LOST give-back). No source uses the bare
 magnitude calls; the host test of the fix is tests/grenade_loss_test.c."""
 import re
@@ -7,7 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BARE = re.compile(r"shz_vec[234]_magnitude(_inv)?\(")
+BARE = re.compile(r"shz_vec[234]_magnitude(_inv)?(_fsrra)?\(")
 
 
 class ZeroVectorTests(unittest.TestCase):

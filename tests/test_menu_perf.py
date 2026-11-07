@@ -67,12 +67,26 @@ class MenuSpeedTests(unittest.TestCase):
     def test_the_loop_redraws_only_what_changed(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
         self.assertIn("if (!menu_cache_changed(&frame_cache, m, &info)) { scene_hold_ui(); return; }", main)
-        self.assertIn("menu_cache_invalidate(&frame_cache);", main)             # the frame was made again (init and shutdown of the title buffers)
-        self.assertEqual(main.count("menu_cache_invalidate(&frame_cache);"), 2)
+        # Each title-buffer lifecycle invalidates its frame; other owners can too.
+        for signature in ("static int title_buffers_init(void)", "static void title_buffers_shutdown(void)"):
+            body = main.split(signature + " {", 1)[1].split("\n}", 1)[0]
+            self.assertEqual(body.count("menu_cache_invalidate(&frame_cache);"), 1, signature)
         self.assertIn("scene_set_glow(glow_state.glow_on", main)                 # the glow is the scene's quad
         self.assertNotIn("memset(frame,0,W * H * sizeof(*frame));\n    mw_sink_t", main)   # the clear is behind the cache check
         # the resident (pause) menu has no frame and no cache: HUD quads every frame
         self.assertIn("menu_hud_sink(&sink, &hud, level_menu_rect);", main)
+
+    def test_native_arena_release_refreshes_the_title_cache(self):
+        main = (ROOT / "src/main.c").read_text(encoding="utf-8")
+        release = main.split("void menu_native_arena_release(void *arena) {", 1)[1].split("\n}", 1)[0]
+        guard = "if (arena != &native_arena.native || !(native_arena_generation & 0x80000000u)) return;"
+        reload_icons = "difficulty_icons_load();"
+        invalidate = "menu_cache_invalidate(&frame_cache);"
+        self.assertIn(guard, release)
+        self.assertEqual(release.count(reload_icons), 1)
+        self.assertEqual(release.count(invalidate), 1)
+        self.assertLess(release.index(guard), release.index(reload_icons))
+        self.assertLess(release.index(reload_icons), release.index(invalidate))
 
     def test_the_scene_holds_the_frame_and_puts_the_logo_on_top(self):
         scene = (ROOT / "src/scene.c").read_text(encoding="utf-8")

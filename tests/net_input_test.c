@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "net_input.h"
+#include "net_float_fixture.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -48,7 +49,10 @@ static void test_quantise(void) {
     a = act(0, 0.0f, 0.0f, 0.5f, -0.5f, 0.5f);                         /* floor(x * 127 + 0.5): 64, -63; floor(127.5 + 0.5) = 128 */
     net_input_guest_tick(&g, 1, 2, NET_INPUT_NO_TIME, &a, &in);
     CHECK(in.throttle_i == 64 && in.throttle_j == -63 && in.trigger == 128);
-    a = act(0, NAN, INFINITY, NAN, -INFINITY, NAN);                   /* NaN / infinity: 0, never an int cast of a NaN (holds under -ffast-math) */
+    a = act(0, 0, 0, 0, 0, 0);
+    net_test_float_bits(&a.yaw, 0x7FC00000u); net_test_float_bits(&a.pitch, 0x7F800000u);
+    net_test_float_bits(&a.throttle_i, 0x7FC00000u); net_test_float_bits(&a.throttle_j, 0xFF800000u);
+    net_test_float_bits(&a.trigger, 0x7FC00000u);
     net_input_guest_tick(&g, 1, 3, NET_INPUT_NO_TIME, &a, &in);
     CHECK(in.throttle_i == 0 && in.throttle_j == 0 && in.trigger == 0 && in.yaw == 0 && in.pitch == 0);
 }
@@ -144,6 +148,12 @@ static void test_silence(void) {
     net_input_host_action(&h, 111, &out);
     CHECK(out.flags == 0 && out.trigger == 0.0f && out.throttle_i == 0.0f && out.throttle_j == 0.0f);
     CHECK(NEAR(out.yaw, 1.25f, 1e-3f));                               /* faces where it faced */
+    /* The host clock crosses INT32_MAX: the elapsed ticks keep their meaning. */
+    h.received = INT32_MAX - 4;
+    net_input_host_action(&h, INT32_MIN + 5, &out);
+    CHECK(out.flags == 0x0010 && out.trigger == 1.0f);
+    net_input_host_action(&h, INT32_MIN + 6, &out);
+    CHECK(out.flags == 0 && out.trigger == 0.0f);
 }
 
 static void test_rtt(void) {

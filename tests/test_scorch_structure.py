@@ -75,7 +75,7 @@ class Wiring(unittest.TestCase):
             self.assertNotIn("gameplay.pickups", fn)
         # every impact decal of the world goes through the structure probe or is off (0): no site scorches a prop, a panel or a pickup by itself
         calls = re.findall(r"fx_impact_(?:ex|r)\(&fx_pool,\s*[^;]*;", self.level)   # fx_impact_r: the tag's decal size (F-DECAL-SIZES)
-        self.assertEqual(len(calls), 6, calls)
+        self.assertEqual(len(calls), 8, calls)   # includes both native crossplay source branches
         for call in calls:
             self.assertTrue("fx_scorch_on_structure(" in call or call.rstrip(";").rstrip(")").replace(" ", "").endswith(",0"), call)
 

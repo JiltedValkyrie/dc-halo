@@ -2,7 +2,7 @@
  * Host tested by tests/net_snap_test.c. The wire table is docs/archive/multiplayer/NET_PROTOCOL.md: change both together.
  *
  * Who calls it (the MULTIPLAYER match loop, game thread):
- *   host:  each send tick (BBA every tick, modem every 3rd) fills a net_snap_player_t per player -> net_snap_put -> net_play_send(NET_K_SNAP);
+ *   host:  each send tick (BBA every tick, modem every 4th) fills a net_snap_player_t per player -> net_snap_put -> net_play_send(NET_K_SNAP);
  *   guest: net_play_poll hands each SNAP payload over -> net_snap_take (newest tick only) -> net_snap_get_player for i < the count it returned;
  *          predicted_time means something only with NET_SNAP_PREDICTED (as OpenCE). net_snap_guest_reset at each match start: the host's tick starts over.
  *
@@ -21,7 +21,10 @@
  * Our vitality is a PERCENT of the tag maximum (gameplay.h:363-366, overshield to 300): the caller passes percent / 100.
  * Wire (little-endian): game tick u32, then NET_SNAP_PLAYER_BYTES a player: player u8, flags u8, killer u8, unit flags u8, position f32 x 3, velocity s16 x 3,
  * yaw u16, pitch u16, body u16, shield u16, weapon s8, buttons u16, predicted_time u16, camouflage u8, pad u8. The count is the payload length.
- * Memory: net_snap_guest_t 8 B, no heap. SH-4 probe (every entry point): text 1,320 B. */
+ * Adapted from upstream multiplayer 5a23bd34 for the existing DCE v1 session.
+ * NET_PROTO 5: the full entry is the receiving guest's own pose only; every other player goes in the 24 B compact entry (below, NET_PROTO.md "SNAP"). Approximate by design: 1/256 wu, 1/128 wu a tick, u8 vitality; a guest draws those bodies, it never simulates from them.
+ * Memory: net_snap_guest_t 8 B, no heap. Upstream's 1,320 B SH-4 text measurement
+ * has not been repeated for this branch. */
 #ifndef DCE_NET_SNAP_H
 #define DCE_NET_SNAP_H
 
@@ -33,7 +36,7 @@
 
 #define NET_SNAP_HEAD_BYTES 4u
 #define NET_SNAP_PLAYER_BYTES 37u
-#define NET_SNAP_MAX_ENTRIES ((NET_MAX_PAYLOAD - NET_SNAP_HEAD_BYTES) / NET_SNAP_PLAYER_BYTES)   /* 5 in one packet */
+#define NET_SNAP_MAX_ENTRIES ((NET_MAX_PAYLOAD - NET_SNAP_HEAD_BYTES) / NET_SNAP_PLAYER_BYTES)   /* (400 - 4) / 37 = 10 in one packet */
 #define NET_SNAP_NO_PLAYER 0xFFu          /* NO_PLAYER (network_distributed.h:161) */
 #define NET_SNAP_VELOCITY_SCALE 1024.0f   /* DISTRIBUTED_VELOCITY_SCALE (network_distributed.h:262) */
 #define NET_SNAP_VITALITY_SCALE 16384.0f  /* VITALITY_SCALE (NDc:291) */
@@ -41,6 +44,21 @@
 #define NET_SNAP_PART_MAX 32767.0f        /* a vector part's s16 (NDc:801) */
 #define NET_SNAP_VITALITY_MAX 65535.0f    /* NDc:840 */
 #define NET_SNAP_CAMO_MAX 255.0f          /* active_camouflage of 255 (NDc:1398) */
+#define NET_SNAP_COMPACT_BYTES 25u        /* another player's entry, NET_PROTO 6 */
+/* Presentation counters (cosmetic, F-NET-SHOT-FX): low 4 bits shots, then 2 melee swings, 2 grenade throws. Each wraps; a guest shows the change since the last SNAP it took,
+ * so a lost SNAP loses no event and the byte never grows. */
+#define NET_SNAP_EV_SHOT 1u
+#define NET_SNAP_EV_MELEE 16u
+#define NET_SNAP_EV_THROW 64u
+static inline uint8_t net_snap_ev_add(uint8_t ev, unsigned which) {
+    if (which == NET_SNAP_EV_SHOT) return (uint8_t)((ev & 0xF0u) | ((ev + 1u) & 0x0Fu));
+    if (which == NET_SNAP_EV_MELEE) return (uint8_t)((ev & 0xCFu) | ((ev + 16u) & 0x30u));
+    return (uint8_t)(ev + 64u);
+}
+#define NET_SNAP_COMPACT_POS 256.0f       /* s24: the whole +-32768 world at 1/256 wu */
+#define NET_SNAP_COMPACT_VEL 128.0f       /* s8: +-0.99 wu a tick (30 wu/s) */
+#define NET_SNAP_COMPACT_SHIELD 85.0f     /* u8: shield fraction 0..3 */
+#define NET_SNAP_NO_KIND 0xFFu            /* compact: nothing held */
 
 _Static_assert(NET_SNAP_MAX_ENTRIES >= NET_MAX_PLAYERS, "every player's entry fits one SNAP");
 
@@ -55,8 +73,13 @@ enum {
     NET_SNAP_SHIELD_OVER_CHARGING = 1u << 6,
     NET_SNAP_PREDICTED = 1u << 7          /* (alive) predicted_time says at which of the guest's ticks the host had it (step 5c) */
 };
+/* F-MP-GUEST-VOICES, a dead entry only: bits 4..6, which death cry (mp_deathvox.h mp_dv_wire). The shield and predicted bits mean nothing on a dead entry. */
+#define NET_SNAP_DEAD_VOC_SHIFT 4u
+#define NET_SNAP_DEAD_VOC_MASK 7u
 /* unit flags (NDc:226-232) */
 enum { NET_SNAP_CAMOUFLAGED = 1u << 0, NET_SNAP_SUPER_CAMOUFLAGED = 1u << 1 };
+#define NET_SNAP_CARRIER (1u << 4)        /* holds the flag or ball, F-NET-MODES: 0 B, the guest knows at SNAP rate (mp_net_modes.h) */
+#define NET_SNAP_UNIT_GONE (1u << 3)      /* this player's console left: no body, no scoreboard row, never back this match (bit 2 is MP_AUTH_THROWING) */
 
 /* One player as the game uses it. */
 typedef struct {
@@ -65,9 +88,11 @@ typedef struct {
     float vel[3];                                /* wu a tick */
     float yaw, pitch;                            /* radians: yaw 0..2 pi, pitch -pi..pi */
     float body, shield;                          /* OpenCE fraction: body 0..1, shield 0..3 (our percent / 100) */
-    int8_t weapon;                               /* NET_INPUT_NONE or 0..3 */
+    int8_t weapon;                               /* NET_INPUT_NONE or 0..3: the slot in the owner's own block */
+    uint8_t kind;                                /* compact entry: the kind in hand, NET_SNAP_NO_KIND none */
     uint16_t buttons;                            /* the control_flags the host ran this tick */
     uint16_t predicted_time;                     /* the guest tick, low 16 bits (NET_SNAP_PREDICTED) */
+    uint8_t events;                              /* compact entry and own block: NET_SNAP_EV_* counters */
     float camo;                                  /* active camouflage 0..1 */
 } net_snap_player_t;
 
@@ -78,14 +103,16 @@ typedef struct { uint8_t valid; uint32_t tick; } net_snap_guest_t;
 
 static inline int32_t net_snap_round(float x) { return (int32_t)shz_floorf(x + 0.5f); }   /* OpenCE's floor(x + 0.5); x finite and in range */
 
-static inline int16_t net_snap_part_pack(float v, float scale) {   /* distributed_vector_pack, one part */
-    float x = net_finite(v) ? v * scale : 0.0f;
+static inline int16_t net_snap_part_pack(float v, float scale) {   /* finite v, positive scale; clamp before multiply to avoid overflow */
+    v = net_input_pin(v, -NET_SNAP_PART_MAX / scale, NET_SNAP_PART_MAX / scale);
+    float x = v * scale;
     x = x > NET_SNAP_PART_MAX ? NET_SNAP_PART_MAX : x < -NET_SNAP_PART_MAX ? -NET_SNAP_PART_MAX : x;
     return (int16_t)net_snap_round(x);
 }
 
-static inline uint16_t net_snap_vitality_pack(float v) {           /* distributed_vitality_pack */
-    float x = net_finite(v) ? v * NET_SNAP_VITALITY_SCALE : 0.0f;
+static inline uint16_t net_snap_vitality_pack(float v) {           /* finite v; distributed_vitality_pack */
+    v = net_input_pin(v, 0.0f, NET_SNAP_VITALITY_MAX / NET_SNAP_VITALITY_SCALE);
+    float x = v * NET_SNAP_VITALITY_SCALE;
     x = x > NET_SNAP_VITALITY_MAX ? NET_SNAP_VITALITY_MAX : x < 0.0f ? 0.0f : x;
     return (uint16_t)net_snap_round(x);
 }
@@ -95,24 +122,74 @@ static inline float net_get_f32(const uint8_t *b) { const uint32_t u = net_get32
 
 /* ---- host --------------------------------------------------------------------------------------------------------------------------------------------------- */
 
+/* One full entry: e has NET_SNAP_PLAYER_BYTES. */
+static inline void net_snap_put_one(uint8_t *e, const net_snap_player_t *p) {
+    e[0] = p->player; e[1] = p->flags; e[2] = p->killer; e[3] = p->unit_flags;
+    /* Copy position words exactly; the receiver rejects invalid positions. */
+    for (unsigned k = 0; k < 3; k++) { uint32_t u; memcpy(&u, &p->pos[k], 4); net_put32(e + 4 + 4 * k, u); }
+    for (unsigned k = 0; k < 3; k++) net_put16(e + 16 + 2 * k, (uint16_t)net_snap_part_pack(net_f32_or_zero(&p->vel[k]), NET_SNAP_VELOCITY_SCALE));
+    net_put16(e + 22, net_angle_pack(net_f32_or_zero(&p->yaw))); net_put16(e + 24, net_angle_pack(net_f32_or_zero(&p->pitch)));
+    net_put16(e + 26, net_snap_vitality_pack(net_f32_or_zero(&p->body))); net_put16(e + 28, net_snap_vitality_pack(net_f32_or_zero(&p->shield)));
+    e[30] = (uint8_t)p->weapon;
+    net_put16(e + 31, p->buttons); net_put16(e + 33, p->predicted_time);
+    e[35] = (uint8_t)net_snap_round(net_input_pin(net_f32_or_zero(&p->camo), 0.0f, 1.0f) * NET_SNAP_CAMO_MAX);   /* NDc:1397-1398 */
+    e[36] = 0;
+}
+
 /* tick + n entries into b (room for NET_MAX_PAYLOAD); returns the bytes, 0 when n is more than one packet holds */
 static inline unsigned net_snap_put(uint8_t *b, uint32_t tick, const net_snap_player_t *pl, unsigned n) {
     if (n > NET_SNAP_MAX_ENTRIES) return 0;
     net_put32(b, tick);
-    for (unsigned i = 0; i < n; i++) {
-        const net_snap_player_t *p = &pl[i];
-        uint8_t *e = b + NET_SNAP_HEAD_BYTES + i * NET_SNAP_PLAYER_BYTES;
-        e[0] = p->player; e[1] = p->flags; e[2] = p->killer; e[3] = p->unit_flags;
-        for (unsigned k = 0; k < 3; k++) net_put_f32(e + 4 + 4 * k, p->pos[k]);
-        for (unsigned k = 0; k < 3; k++) net_put16(e + 16 + 2 * k, (uint16_t)net_snap_part_pack(p->vel[k], NET_SNAP_VELOCITY_SCALE));
-        net_put16(e + 22, net_angle_pack(p->yaw)); net_put16(e + 24, net_angle_pack(p->pitch));
-        net_put16(e + 26, net_snap_vitality_pack(p->body)); net_put16(e + 28, net_snap_vitality_pack(p->shield));
-        e[30] = (uint8_t)p->weapon;
-        net_put16(e + 31, p->buttons); net_put16(e + 33, p->predicted_time);
-        e[35] = (uint8_t)net_snap_round(net_input_pin(p->camo, 0.0f, 1.0f) * NET_SNAP_CAMO_MAX);   /* NDc:1397-1398 */
-        e[36] = 0;
-    }
+    for (unsigned i = 0; i < n; i++) net_snap_put_one(b + NET_SNAP_HEAD_BYTES + i * NET_SNAP_PLAYER_BYTES, &pl[i]);
     return NET_SNAP_HEAD_BYTES + n * NET_SNAP_PLAYER_BYTES;
+}
+
+static inline uint8_t net_snap_u8_pack(float v, float scale) {   /* finite v */
+    return (uint8_t)net_snap_round(net_input_pin(v * scale, 0.0f, 255.0f));
+}
+static inline uint8_t net_snap_buttons_pack(uint16_t b) {
+    return (uint8_t)((b & (NET_INPUT_CROUCH | NET_INPUT_JUMP | NET_INPUT_LIGHT | NET_INPUT_ACTION | NET_INPUT_MELEE)) |
+        ((b & NET_INPUT_FIRE) ? 4u : 0u) | ((b & NET_INPUT_GRENADE) ? 8u : 0u) | ((b & NET_INPUT_RELOAD) ? 32u : 0u));
+}
+static inline uint16_t net_snap_buttons_unpack(uint8_t b) {
+    return (uint16_t)((b & (NET_INPUT_CROUCH | NET_INPUT_JUMP | NET_INPUT_LIGHT | NET_INPUT_ACTION | NET_INPUT_MELEE)) |
+        ((b & 4u) ? NET_INPUT_FIRE : 0u) | ((b & 8u) ? NET_INPUT_GRENADE : 0u) | ((b & 32u) ? NET_INPUT_RELOAD : 0u));
+}
+
+/* Another player, as a body to draw. life: the low byte of its serial (a change is a new unit). Dead: the camo byte names the killer. */
+static inline void net_snap_compact_put(uint8_t *e, const net_snap_player_t *p, uint8_t life) {
+    e[0] = p->player; e[1] = p->flags; e[2] = life; e[3] = p->unit_flags;
+    for (unsigned k = 0; k < 3; k++) {
+        const int32_t v = net_snap_round(net_input_pin(net_f32_or_zero(&p->pos[k]), -32767.0f, 32767.0f) * NET_SNAP_COMPACT_POS);
+        e[4 + 3 * k] = (uint8_t)v; e[5 + 3 * k] = (uint8_t)(v >> 8); e[6 + 3 * k] = (uint8_t)(v >> 16);
+        e[13 + k] = (uint8_t)(int8_t)net_snap_round(net_input_pin(net_f32_or_zero(&p->vel[k]) * NET_SNAP_COMPACT_VEL, -127.0f, 127.0f));
+    }
+    net_put16(e + 16, net_angle_pack(net_f32_or_zero(&p->yaw)));
+    e[18] = (uint8_t)((net_angle_pack(net_f32_or_zero(&p->pitch)) + 128u) >> 8);
+    e[19] = net_snap_u8_pack(net_f32_or_zero(&p->body), 255.0f);
+    e[20] = net_snap_u8_pack(net_f32_or_zero(&p->shield), NET_SNAP_COMPACT_SHIELD);
+    e[21] = p->kind; e[22] = net_snap_buttons_pack(p->buttons);
+    e[23] = (p->flags & NET_SNAP_ALIVE) ? net_snap_u8_pack(net_f32_or_zero(&p->camo), NET_SNAP_CAMO_MAX) : p->killer;
+    e[24] = p->events;
+}
+
+/* 0: bad player or killer (the whole SNAP is refused by the caller). Position cannot leave the world: s24 at 1/256 wu. */
+static inline int net_snap_compact_get(net_snap_player_t *p, uint8_t *life, const uint8_t *e) {
+    memset(p, 0, sizeof *p);
+    p->player = e[0]; p->flags = e[1]; *life = e[2]; p->unit_flags = e[3];
+    p->killer = (p->flags & NET_SNAP_ALIVE) ? NET_SNAP_NO_PLAYER : e[23];
+    if (p->player >= NET_MAX_PLAYERS || (p->killer != NET_SNAP_NO_PLAYER && p->killer >= NET_MAX_PLAYERS)) return 0;
+    for (unsigned k = 0; k < 3; k++) {
+        const uint32_t u = (uint32_t)e[4 + 3 * k] | (uint32_t)e[5 + 3 * k] << 8 | (uint32_t)e[6 + 3 * k] << 16;
+        p->pos[k] = (float)((int32_t)(u << 8) >> 8) / NET_SNAP_COMPACT_POS;
+        p->vel[k] = (float)(int8_t)e[13 + k] / NET_SNAP_COMPACT_VEL;
+    }
+    p->yaw = net_angle_unpack(net_get16(e + 16), 0); p->pitch = net_angle_unpack((uint16_t)(e[18] << 8), 1);
+    p->body = (float)e[19] / 255.0f; p->shield = (float)e[20] / NET_SNAP_COMPACT_SHIELD;
+    p->weapon = NET_INPUT_NONE; p->kind = e[21]; p->buttons = net_snap_buttons_unpack(e[22]);
+    p->camo = (p->flags & NET_SNAP_ALIVE) ? (float)e[23] / NET_SNAP_CAMO_MAX : 0.0f;
+    p->events = e[24];
+    return 1;
 }
 
 /* ---- guest -------------------------------------------------------------------------------------------------------------------------------------------------- */

@@ -2,6 +2,13 @@
 
 Status: 2026-11-03, branch `feature/multiplayer`. Everything below is host-tested or built; the MP image has been built once (b3, 3 maps) and not yet played end to end by a person. The network layer exists up to the match loop: start with [NET_START_HERE.md](archive/multiplayer/NET_START_HERE.md).
 
+
+Contributor integration: `feature/pvp-modern` merges the newer multiplayer base
+and adds the crossplay/admission work. Its target image and runtime gates remain
+open; use [PVP_MODERN_PLAN.md](archive/multiplayer/PVP_MODERN_PLAN.md) for current
+evidence and recovery steps. The upstream b3 report above does not certify the
+combined branch.
+
 ## 1. What this is
 
 Halo: DCE is a port of Halo CE (Xbox) to the Dreamcast on KallistiOS, following the OpenCE decompilation. Multiplayer here is a separate executable (the "MP ELF") built from the same source with `-DDCE_MULTIPLAYER=1`, shipped on its own disc (Disc 3). It plays Slayer and Team Slayer, offline against up to 7 bots, on 16 maps (13 Halo CE maps plus Midship, Lockout and Ivory Tower from Halo 2). Networking is the next step and is yours.
@@ -13,6 +20,7 @@ Halo: DCE is a port of Halo CE (Xbox) to the Dreamcast on KallistiOS, following 
 
 - Your own original Xbox Halo CE and Halo 2 discs (XISO or extracted folders). No game data is in the repo; all assets are converted from your discs at build time.
 - The install list in the top-level `README.md` (Python 3 and `requirements.txt`, MSYS2 with make and git, FFmpeg, KallistiOS with the sh-elf toolchain, mkdcdisc 0.0.4, Flycast).
+- Set `OPENCE_SOURCE` to an OpenCE checkout that holds commit `899219cc` (the project's OpenCE pin). The MP ELF takes its directory TLS and signature code from that commit; without it `make mp-elf` stops. To add the commit to an older clone: `git -C <OpenCE checkout> fetch origin 899219cc0a14b03bc12f0517a1e9ee4c37158af8`. Check with `make directory-deps`.
 - Set `HALO_XISO` and `HALO2_XISO` (Halo CE and Halo 2 discs). `python launcher/launcher.py status`, `doctor` and `setup` walk through paths and tell you what is missing. Paths live in `config/config.local` (git-ignored).
 - Run `make` from an MSYS2 shell (`tools/build-game.ps1` starts one) or from Windows Python / PowerShell. Never from Git Bash: two msys runtimes, and MSYS2's make started from Git Bash loses its arguments and environment.
 
@@ -38,6 +46,10 @@ Work on branches off `feature/multiplayer`. `main` holds only what has been boot
 | 5 | Build the disc image. Disc 3 boots the MP ELF directly (no hop from the campaign ELF yet). It needs a baked `bloodgulch` or `hangemhigh` in the staged disc. | `make mp-disc` | `out/halo-dce-v<M.m.p>-b<N>-PARITYTEST.cdi` |
 
 Notes:
+- On `feature/pvp-modern`, after final staging and before `make mp-disc`, generate
+  each network map's manifest: `python -m tools.net.pvp_manifest <staged-disc-root> beavercreek`
+  (repeat with the actual CE map folders). Missing/corrupt manifests refuse network
+  admission. Generation is currently explicit, not automatic in the image recipe.
 - The MP image name always ends in `-PARITYTEST` and `make mp-disc` refuses any other name and any existing file: images are never overwritten. A PARITYTEST image prints every serial row (`SERIAL_VERBOSE 1`).
 - `make mp-clean` removes only the MP objects, stamps and ELF; it never touches an image. `make disc` / `make all` build exactly what they built before (`tests/test_mp_makefile.py` compares their `make -n` output).
 - GDemu and emulator get one full-quality image. The CD-R size cuts (lower music rates, `docs/BUILD.md` "Disc profiles") apply only when `PLAY_MODE` is `gdrom`.

@@ -1,4 +1,4 @@
-"""Regenerates the rows of src/mp_presets.h from OpenCE game/game_engine.c (builders :5984-6858). Run: python tests/gen_mp_presets.py <OPENCE_SOURCE dir>; tests/test_mp_engine.py compares."""
+"""Regenerates the rows of src/mp_presets.h from OpenCE game/game_engine.c (the build_game_variant_* builders). Run: python tests/gen_mp_presets.py <OPENCE_SOURCE dir>; tests/test_mp_engine.py compares."""
 import re, os, sys
 
 ORDER = ["king", "crazy_king", "king_pro", "team_king", "slayer", "team_slayer", "elimination", "phantoms", "endurance", "rockets", "snipers", "slayer_pro",
@@ -14,11 +14,10 @@ def parse(os_dir):
     src = open(os.path.join(os_dir, "game", "game_engine.c"), encoding="utf-8", errors="replace").read().split("\n")
     d = {}
     cur = None
-    first = next(i for i, l in enumerate(src) if re.search(r"struct game_variant \*build_game_variant_king\(", l))   # the builders run king ... team_rally; no fixed line window (it moved +168 with OpenCE 899219cc)
-    last = next(i for i, l in enumerate(src) if re.search(r"struct game_variant \*build_game_variant_team_rally\(", l))
-    last = next(i for i in range(last, len(src)) if src[i].startswith("}")) + 1
-    for i in range(first, last):
-        l = src[i]
+    for l in src:   # by name, not line: OpenCE's game_engine.c moves
+        if l.startswith("}"):
+            cur = None
+            continue
         m = re.search(r"struct game_variant \*build_game_variant_(\w+)\(", l)
         if m:
             cur = m.group(1)

@@ -1,6 +1,11 @@
-# NETPLAY: Firefight co-op over the Dreamcast modem (feasibility and design, no code)
+# NETPLAY: Firefight co-op over the Dreamcast modem (design reference)
 
-Status: research and design only, 2026-10-25 (session 40). Nothing here is in an image.
+This is the earlier Firefight co-op feasibility design, not a description of the
+current disc 3 Slayer baseline. The current network lobby targets two humans, no bots; network match play is not available yet.
+Protocol v3 is default with explicit v1/v2 compatibility. Runtime integration,
+OpenCE crossplay and the required DreamPi hardware gate are not yet accepted; see
+`PVP_MODERN_PLAN.md` and `NET_PROTOCOL.md`. Source and host-test integration do not
+establish SH-4, Flycast or physical-hardware behavior.
 
 The ask: join a host by IP address, peer to peer, for Firefight co-op first (PLAYERS up to 4 humans). It must work over the Dreamcast modem (56k on the box, 33.6k in fact). The BBA should work too if it is cheap. The emulators she tests on should work.
 
@@ -94,7 +99,7 @@ The number and login come from the console's saved ISP settings: `flashrom_get_i
 
 - **Flycast:** emulates the modem with PPP built in (no IP setup needed: libretro core post, https://www.libretro.com/?p=46685) and the BBA. DCNet is flyinghead's DreamPi-style VPN for Flycast (https://emulation.gametechwiki.com/index.php/DCNet). Flycast to real hardware works through DCNet, with a desync warning for some games.
 - **Demul:** the same libretro post (dated) says the BBA needs a TAP / OpenVPN setup and the modem was not implemented. Not verified for her version.
-- **Recommendation:** test on Flycast. Real-hardware modem tests need DreamPi (Raspberry Pi + USB modem + line voltage inducer: https://dreamcastlive.net/dreampi-tutorial/).
+- **Requirement:** the requested real Dreamcast compatibility demonstration requires DreamPi (Raspberry Pi + USB modem + line voltage inducer: https://dreamcastlive.net/dreampi-tutorial/). Emulator PPP tests do not replace that gate.
 
 ## 2. The game's simulation
 
@@ -234,19 +239,17 @@ At 10 Hz that is 1.6 KB/s, inside 3 KB/s. MAYHEM's 16 enemies: +28 B, which is 1
 
 ## 4. Connection
 
-- **Topology:** one host, up to 3 clients, UDP on one port (default 5150 = OpenCE NETWORK_GAME_SERVER_PORT 0x141E, networking/network_game_protocol.h:15; the guest binds 5151, :16; decided in src/net_proto.h NET_PORT_DEFAULT), star (clients talk only to the host). No relay or rendezvous server (out of scope). No host migration: host leaves = session ends with the CARNAGE REPORT.
+- **Topology:** one host and one guest in the current DC baseline, using UDP host port 5150 and guest port 5151 in a star. There is no relay, rendezvous service or host migration; if the host leaves, the session ends. The protocol document records v2 as the default and the explicit legacy-v1 mode.
 - **Join by IP:**
-  - The host's NETWORK page shows its address and port.
-  - On PPP that is the address IPCP gave it. Behind DreamPi it is the DreamPi's side of the link, NOT the public IP.
-  - The public IP and port-forward are the host player's job: forward UDP 5150 on the router to the DreamPi / BBA console. DreamPi needs the forward to the Pi plus its own routing; this is to verify on her setup.
+  - The HOST page shows the console address and port.
+  - On PPP, the shown address is the console address assigned by IPCP. Behind DreamPi it is the Dreamcast-side address, not the Pi management address or the public IP.
+  - For a WAN host, the owner must arrange and verify UDP 5150 forwarding through the router / DreamPi path to the Dreamcast. DreamPi's [forwarding code](https://github.com/Kazade/dreampi/blob/master/port_forwarding.py) targets the Dreamcast address; do not assume that the game's port is forwarded automatically. No router settings have been changed.
   - A BBA host on a LAN behind a router needs the same forward. Two consoles on one LAN (BBA, or two Flycasts) need nothing: the first test.
 - **State machine:**
   - **Host:** OFFLINE → LINK (BBA DHCP, or dial + PPP) → HOSTING (listen; shows IP:port; lobby of up to 3) → host presses START → IN GAME (snapshots) → END (CARNAGE REPORT to all) → HOSTING or OFFLINE.
   - **Client:** OFFLINE → LINK → JOINING (send HELLO {version, build hash, name, colour} every 500 ms for 10 s) → LOBBY (host's WELCOME {slot, seed, arena, players, rules}) → READY → IN GAME → END.
   - **Version check:** build hash equal or refuse ("different build").
-- **Drop-in / drop-out:**
-  - Drop-out: timeout 5 s without packets. The slot's Spartan is removed (no bot takes over; decided 2026-10-25). The match goes on with the players who are left.
-  - Drop-in mid-match: the joiner takes a bot's slot at the next wave break. The host sends the full state: seed, wave, all live entities (one full snapshot, over 2-3 packets), then normal. v1 may allow joining only in the lobby.
+- **Reconnect:** the default v2 session carries a nonce so a rejoin inside the peer timeout can restart its receive window. Compatibility v1 keeps its original wire bytes and does not use the nonce fast-rejoin path. Both peers must choose v1 before the first packet; there is no automatic protocol fallback. Build identity, map data and rules still need to match.
 - **Pause:** none (the overlay). The host's QUIT ends it for all.
 
 ## 5. Plan, sizes, risks, tests
@@ -269,7 +272,7 @@ Total about 15-18 days to full 4-player co-op; about 8-10 days to milestone 1 (N
 - **(3)** DreamPi / router port forwarding at her end: the reason join-by-IP is hard for players; out of our hands.
 - **(4)** Animation puppets: the level's animator is driven by gameplay state. Clients need a path that sets anim id + frame without AI. The biggest code risk in N4.
 - **(5)** RAM: Firefight's headroom absorbs 50-150 KB, but MAYHEM + 4 players + effects should be measured (PEAK RAM row).
-- **(6)** Modem line drops: no reconnect in v1; the session ends cleanly with the report.
+- **(6)** Modem line drops: reconnect behavior depends on the explicitly selected protocol mode; WAN / DreamPi reconnect acceptance remains unverified.
 - **(7)** Flycast to real hardware desync warnings (DCNet) are about lockstep games, not ours, but test both.
 
 **Tests:**

@@ -46,8 +46,8 @@ static inline unsigned mp_loadout_give(weapon_t *w, unsigned primary, unsigned s
  * (assets_build/<map>/spartan_f.bin, tools/assets/mp_spartan_f.py) on the cyborg's own 19 nodes, skin and clips; the gender picks the mesh and the death voice only.
  * MP_FEMALE_PERSONAS: a bit per persona row (mp_hud_bot_names order: Zealot, Ultra, Ranger, Bravo, Echo, Kilo, Tango).
  * The human (F-MP-HUMAN-GENDER, 2026-11-03): main.c passes the OUTPOST profile's gender once the profile is finished (OPS_F_CREATED), else male; first person never draws
- * the body, so today the human's gender is its death voice only (mp_player_female(0)); the mesh loads only for a female bot (level.c mp_female_load); the other
- * machine sees it once the wire carries it (part B, held for one NET_PROTO bump: until then a remote human shows male). */
+ * the body, so today the human's gender is its death voice only (mp_player_female(0)); the mesh loads only for a female body another player draws (level.c mp_female_load). Part B (F-NET-SEX, 2026-11-05): the roster's colour byte
+ * carries each human's SEX (net_roster.h net_roster_female_mask), so every console draws and voices each human by their own choice. */
 #define MP_FEMALE_PERSONAS ((1u << 4) | (1u << 5) | (1u << 6))   /* Echo, Kilo, Tango (Scholar's pick, Lead 11-03: Zealot / Ultra / Ranger are Sangheili ranks, Bravo male) */
 
 /* The match's female mask, bit p for player p (0 the human, bot b is player b + 1), from each bot's persona row (MP_PERSONA_NONE or past the table: male). */

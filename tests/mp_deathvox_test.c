@@ -25,7 +25,14 @@ static void table(int with_female, int female_ready) {
     }
 }
 
+static void wire_test(void) {   /* F-MP-GUEST-VOICES: every death cry crosses the wire as itself; not told is quiet */
+    const int vocs[] = { AIVOX_VOC_DEATH_QUIET, AIVOX_VOC_DEATH_VIOLENT, MP_DV_VOC_FALLING, AIVOX_VOC_DEATH_INSTANT, AIVOX_VOC_DEATH_FLYING };
+    for (unsigned i = 0; i < sizeof vocs / sizeof *vocs; i++) { const unsigned c = mp_dv_wire(vocs[i]); CHECK(c && c < 8u && mp_dv_unwire(c) == vocs[i]); }
+    CHECK(mp_dv_unwire(0) == AIVOX_VOC_DEATH_QUIET && mp_dv_unwire(7) == AIVOX_VOC_DEATH_QUIET);
+}
+
 int main(void) {
+    wire_test();
     /* the vocalization: falling first, then instantaneous (flying), then not severe (quiet), then instant / violent */
     CHECK(mp_dv_voc(1, 1, 1, 1) == MP_DV_VOC_FALLING);
     CHECK(mp_dv_voc(0, 1, 1, 1) == AIVOX_VOC_DEATH_FLYING);

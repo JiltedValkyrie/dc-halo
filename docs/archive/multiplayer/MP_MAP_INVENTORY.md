@@ -7,7 +7,7 @@ Source: her CE ISO `maps/` (halotags XIso walk, sizes as on disc), each scenario
 | map | scenario | blurb players | ISO MB | starts (Slayer-rated) | teleporter pairs | items | vehicles placed (palette) | power items | notes |
 |---|---|---|---|---|---|---|---|---|---|
 | Battle Creek | beavercreek | 4-8 | 21.1 | 70 (22) | 2 | 35 | none | sniper 2, rockets 1, needler 3, OS 2, camo 3 | two bases, creek, water shader, trees |
-| Blood Gulch | bloodgulch | 8-16 | 21.5 | 71 (16) | 2 | 35 | warthog 2, ghost_mp 4, scorpion_mp 2 | sniper 2, rockets 1, shotgun 4, OS 1, camo 1 | BAKED (Disc 3). Slayer variant vehicle set = Warthogs: 2 hogs spawn, Ghosts / Scorpions only with their set |
+| Blood Gulch | bloodgulch | 8-16 | 21.5 | 71 (16) | 2 | 35 | warthog 2, ghost_mp 4, scorpion_mp 2 | sniper 2, rockets 1, shotgun 4, OS 1, camo 1 | BAKED (Disc 3). Retail Slayer set = Warthogs; our default stands all 8 (F-NET-VEH-ALL) |
 | Boarding Action | boardingaction | 4-16 | 21.1 | 73 (16) | 8 | 52 | none | sniper 2, rockets 4, shotgun 2, needler 4, OS 2, camo 2 | two ships, teleporters only link, long sniper lanes; big item count |
 | Derelict | carousel | 2-8 | 19.3 | 63 (27) | 4 | 37 | none | sniper 3, rockets 1, shotgun 2, flamethrower 1 (cut weapon, OpenCE remaps :7790), OS 3, camo 3 | round Covenant deck, two tiers; cheapest 8-player BSP |
 | Chill Out | chillout | 2-6 | 19.4 | 58 (25) | 3 | 33 | none | sniper 1, rockets 1, shotgun 1, needler 2, OS 1, camo 2 | small Forerunner rooms; the classic 1v1 / 2v2 map |

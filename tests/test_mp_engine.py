@@ -16,6 +16,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from opence_path import UNAVAILABLE, opence_file  # noqa: E402
 
 
+def active_cpp_guards(text, end):
+    """Track enclosing branches, so nested feature guards cannot hide an escape."""
+    stack = []
+    for line in text[:end].splitlines():
+        directive = re.match(r"\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)", line)
+        if not directive:
+            continue
+        kind, condition = directive.groups()
+        if kind in ("if", "ifdef", "ifndef"):
+            stack.append((kind, condition.strip()))
+        elif kind in ("else", "elif"):
+            stack[-1] = (kind, condition.strip())
+        else:
+            stack.pop()
+    return stack
+
+
 def sh4zam_include():
     for candidate in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
         if (candidate / "sh4zam/shz_sh4zam.h").exists():
@@ -28,6 +45,13 @@ class MpEngineHost(unittest.TestCase):
         inc = sh4zam_include()
         if not CC or not inc:
             self.skipTest("needs a host compiler and SH4ZAM (third_party/sh4zam or SH4ZAM)")
+        flags = list(flags)
+        if "-ffast-math" in flags:
+            version = subprocess.check_output([CC, "--version"], text=True, timeout=30).lower()
+            if "clang" in version:
+                # SH4ZAM's unused complex helpers name INFINITY. Retain fast-math
+                # and Werror; suppress only Clang's warning for that declaration.
+                flags.append("-Wno-nan-infinity-disabled")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
             subprocess.run([CC, "-std=c11", "-O2", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc),
@@ -41,6 +65,16 @@ class MpEngineHost(unittest.TestCase):
 
     def test_rules_dc_math_flags(self):
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"])
+
+    def test_death_drops(self):   # src/mp_drops.h, issue 30
+        self.run_c([], "mp_drops_test.c", "mp_drops")
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="surrogateescape")
+        self.assertIn("else if(mp_mode) { if(dead) mp_level_death_drops(dead,drop_delay,pos); }", level)
+        self.assertIn("mp_drops_expired(&mp_drops, gameplay.tick)", level)
+
+    def test_match_placements_euler(self):   # issue 16
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="surrogateescape")
+        self.assertIn("        euler_ce_rotation(f[3], f[4], f[5], 0.0f, p->r);", level)   # #16 now fixes all placements, including MP
 
     def test_king_of_the_hill(self):   # src/mp_king.h, docs/archive/multiplayer/MP_MODE_KING.md
         self.run_c([], "mp_king_test.c", "mp_king")
@@ -62,7 +96,7 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_settings_test.c", "mp_settings")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_settings_test.c", "mp_settings")
 
-    def test_presets_are_opence(self):   # the 26 rows are generated from OpenCE's builders (game/game_engine.c:6152-7028)
+    def test_presets_are_opence(self):   # the 26 rows are generated from OpenCE's builders (game/game_engine.c build_game_variant_*)
         src = opence_file("game/game_engine.c")
         if src is None:
             self.skipTest(UNAVAILABLE)
@@ -134,7 +168,7 @@ class MpEngineHost(unittest.TestCase):
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "mp_menu_test.c", "mp_menu", ("src/menu.c", "src/controls.c", "src/map.c"))
 
     def test_mp_net_pages(self):   # F-NET-JOIN-UI: HOST / JOIN / LEAVE MULTIPLAYER through the real menu.c and src/net/menu_net.c over the mock link
-        src = ("src/menu.c", "src/controls.c", "src/map.c", "src/net/menu_net.c", "src/net/xbox_probe.c", "src/net/find_hooks.c", "src/net/pubaddr.c")   # the Xbox search, FIND MATCH's hooks and the HOST page's public address as the MP ELF links them
+        src = ("src/menu.c", "src/controls.c", "src/map.c", "src/net/menu_net.c", "src/net/pubaddr.c", "tests/directory_runtime_mock.c")
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "mp_net_menu_test.c", "mp_net_menu", src)
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef", "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_net_menu_test.c", "mp_net_menu", src)
 
@@ -385,13 +419,13 @@ class MpCarnage(MpEngineHost):
         self.assertEqual(lv.count("mp_carnage_frame_draw(0)"), 1)   # only mp_carnage_first draws the scoreboard / postgame report
         self.assertIn("if (mp_start_tap(&cin, dt) && walk_mode && code_progress != 10) mp_pause_toggle();", lv)   # START: a tap the pause, a hold the scoreboard
         self.assertIn("if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;", lv)   # the report waits for A / B (game_engine.c:5349-5369)
-        self.assertNotIn("MP_LEVEL_END_TICKS", lv)   # no timeout
+        self.assertIn("if (mp_mode == 2) { mp_net_close_joins(&r->online.ticket); if (++r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1; return; }\n        if (r->end_ticks < MP_LEVEL_PROMPT_TICKS) r->end_ticks++;", lv)   # offline: no timeout; a network match leaves by itself
         self.assertIn("#define MP_LEVEL_POSTGAME_DELAY_TICKS 210\n", lv)   # game_engine.c:5852-5855: postgame_timer 7 s
         body = lv[lv.index("static void mp_pause_close(void) {"):]
         self.assertIn("mp_carnage_open = 0;", body[:body.index("\n}\n")])
         for at in ("static uint8_t mp_carnage_open;", "static void mp_carnage_frame_draw(int in_pause) {"):
             i = lv.index(at)
-            self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, i):i])   # MP ELF only
+            self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(lv, i))   # MP ELF only
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
         self.assertIn('mp_labels[MP_PAUSE_ROWS] = { "CARNAGE REPORT", "RESUME GAME", "SETTINGS", "QUIT MATCH" };', draw)
         text = (ROOT / "src/mp_carnage.h").read_text(encoding="utf-8")
@@ -495,7 +529,7 @@ class MpSeparate(MpEngineHost):
         self.assertNotIn("printf", sep)                                # no per-frame serial
         self.assertNotIn("gameplay.player_pos[", sep)                  # the human's position is only read (memcpy out), never written
         self.assertEqual(1, len(re.findall(r"^    mp_level_separate\(r, n\);$", lv, re.M)))
-        self.assertRegex(lv, r"mp_level_bot_act\(r, p\);\n    mp_level_separate\(r, n\);\n    mp_level_mode_tick\(")
+        self.assertRegex(lv, r"mp_level_bot_act\(r, p\);\n    mp_level_separate\(r, n\);\n    if \(mp_mode != 2 \|\| mp_level_mode_online\(r\)\) mp_level_mode_tick\(")
         start = lv.index("static void mp_level_separate(")
         self.assertGreater(start, lv.index("static void mp_level_bot_act("))   # in the MP block, after the bots' own walk
 
@@ -544,10 +578,15 @@ class MpHearing(unittest.TestCase):
         self.assertIn("r->hearing = pc && pc->hearing_distance > 0.0f ? pc->hearing_distance : MP_BOT_HEARING_WU;", lv)
         bodies = lv[lv.index("static void mp_level_bodies(mp_run_t *r) {"):]
         bodies = bodies[:bodies.index("\n}\n")]
-        self.assertIn("b->noise = mp_level_noise(weapon.kind);", bodies)   # the human: the weapon in hand
-        self.assertIn("b->noise = mp_level_noise(r->inv[p - 1].kind[0]);", bodies)   # a bot: the gun in its hand
+        local = bodies[bodies.index("if (p == 0) {"):bodies.index("const int s = mp_level_bot_slot(p);")]
+        remote = bodies[bodies.index("const int s = mp_level_bot_slot(p);"):]
+        self.assertIn("b->noise = mp_level_noise(weapon.kind);", local)   # the local human's held weapon
+        self.assertIn("continue;", local)
+        self.assertIn("b->noise = mp_level_noise(o ? o->arms.weapon.kind : r->inv[p - 1].kind[0]);", remote)   # remote human or each bot's held inventory weapon
         noise = lv[lv.index("static uint8_t mp_level_noise(unsigned kind) {"):]
-        self.assertIn("weapon_trigger(kind, 0)", noise[:noise.index("\n}\n")])
+        noise = noise[:noise.index("\n}\n")]
+        self.assertIn("kind < WPN_TYPES ? weapon_trigger(kind, 0) : NULL;", noise)
+        self.assertIn("return t ? t->firing_noise : (uint8_t)MP_SOUND_SILENT;", noise)
         bot = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")
         self.assertIn("#define MP_BOT_HEARING_WU 40.0f", bot)   # docs/archive/feature/PERCEPTION.md: every shipped infantry actr
         self.assertNotIn("hear_range", bot + lv)
@@ -644,8 +683,8 @@ class MpTeleporters(unittest.TestCase):
         step = lv[lv.index("static void mp_level_step(mp_run_t *r) {"):]
         step = step[:step.index("\n}\n")]
         self.assertLess(step.index("mp_level_teleport(r);"), step.index("mp_match_respawns("))
-        self.assertLess(step.index("mp_bots_think("), step.index("mp_level_tele_steer(r, n - 1);"))
-        self.assertLess(step.index("mp_level_tele_steer(r, n - 1);"), step.index("mp_level_bot_act(r, p);"))
+        self.assertLess(step.index("mp_bots_think("), step.index("mp_level_tele_steer(r, base, bots);"))
+        self.assertLess(step.index("mp_level_tele_steer(r, base, bots);"), step.index("mp_level_bot_act(r, p);"))
         self.assertIn("#define MP_TELE_FLASH_TICKS 30", lv)
         self.assertIn("alpha << 24 | 0x59ff59u", lv)   # 0.35, 1.0, 0.35
         hud = (ROOT / "src/mp_hud.h").read_text(encoding="utf-8")
@@ -661,8 +700,8 @@ class MpFemale(unittest.TestCase):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         for at in (lv.index("static int mp_player_female(int p)"), lv.index("static void mp_female_load(void) {"), lv.index("static const model_t *mp_body_pick("),
                    lv.index("    if (mp_mode) mp_female_load();"), lv.index("    mp_female_free();\n#endif\n    cryo_choreo_reset();")):
-            self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # MP ELF only
-        self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("int level_multiplayer("))   # each match, after the bots' personas
+            self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(lv, at))   # MP ELF only
+        self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("static int level_multiplayer_run("))   # each match, after the bots' personas
         # F-MP-HUMAN-GENDER part A (2026-11-03): the human's bit from main.c, the OUTPOST profile's gender (set on CUSTOMISE, UI-09, 11-04)
         self.assertIn("int32_t score_to_win, int human_female, int human_armour) {", lv)
         self.assertIn("mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);", lv)
@@ -914,22 +953,22 @@ class LevelMatchWiring(unittest.TestCase):
         body = lv[lv.index("static void mp_pause_close(void) {"):lv.index("static void mp_pause_draw(void) {")]
         for stall in ("pause_active", "hud_game_silence", "ambient_set_paused", "render_drain", "settings_save", "pvr_wait_ready"):
             self.assertNotIn(stall, body)   # none of resident_pause: the world, the bots, the sound and the clock run on
-        self.assertIn("mp_mode = 1; mp_leave = 0; mp_pause_open = 0;", lv)
+        self.assertIn("mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0;", lv)
         for ifdef in ("static uint8_t mp_pause_open;", "static void mp_pause_close(void) {"):
             at = lv.index(ifdef)
             self.assertGreater(at, lv.rindex("#if DCE_MULTIPLAYER", 0, at))
             self.assertLess(lv.rindex("#if DCE_MULTIPLAYER", 0, at), at)
-            self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # inside the MP ELF's block: the campaign level.o is as it was
+            self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(lv, at))   # inside the MP ELF's block: the campaign level.o is as it was
 
     def test_game_types_are_wired(self):   # F15.mode*: the GAME TYPE row -> level_multiplayer -> the type's tick, begin, death hook, bot goals, sounds
         lv = self.lv
         self.assertIn("int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team,", lv)
         self.assertIn("mp_match_load_starts(&r->match, &r->ng, mp_type_start_type(type))", lv)
         self.assertIn("mp_match_begin_variant(&r->match, &variant, bots, team & 1, score_to_win);", lv)
-        self.assertLess(lv.index("mp_level_mode_begin(r);\n"), lv.index("const int status = level_view(map_bsp_name(0), controls, video, 1);"))
+        self.assertLess(lv.index("mp_level_mode_begin(r);\n"), lv.index("const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);"))
         step = lv[lv.index("static void mp_level_step(mp_run_t *r) {"):]
         step = step[:step.index("\n}\n")]
-        self.assertLess(step.index("mp_level_mode_tick(r, "), step.index("mp_tick(&m->game);"))      # the type's rules, then the clock
+        self.assertLess(step.index("mp_level_mode_tick(r, "), step.rindex("mp_tick(&m->game);"))      # the type's rules, then the clock (the first mp_tick is the network branch, which returns before the modes)
         self.assertLess(step.index("mp_bots_think("), step.index("mp_level_mode_goal(r, "))         # the objective overrides the roam, not a fight (o->fire)
         self.assertLess(step.index("mp_level_mode_goal(r, "), step.index("mp_level_tele_steer("))
         died = lv[lv.index("static void mp_level_died(mp_run_t *r, int p) {"):]
@@ -950,7 +989,7 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertIn("pcount += mp_art_rows(table, mcount, rows + (size_t)pcount * PL_ROW_BYTES);", lv)
         shot = lv[lv.index("static int mp_fire_as_actor("):]
         shot = shot[:shot.index("\n}\n")]
-        self.assertIn("if (n > 0) world_sound(origin, t->effects[0].fire_sound, 200);", shot)   # a bot's gun is heard: the trigger's firing effect sound, once a shot (b6 played none)
+        self.assertIn("if (n > 0) { world_sound(origin, t->effects[0].fire_sound, 200);", shot)   # a bot's gun is heard: the trigger's firing effect sound, once a shot (b6 played none)
         self.assertLess(shot.index("world_sound("), shot.index("for (int i = 0; i < n; i++)"))
         self.assertIn("case MP_MODE_SLAYER: set = teams ? set_slayer_team : set_slayer;", lv)   # Slayer and Team Slayer announce too (kill streaks 14-18, name 21 / 35, game over 1)
         self.assertIn('named_tag("edom", path[k])', lv)   # the MODEL tag keys models.pak: the weap tag of the same path made b6 log 'no flag / ball on this map' and draw nothing
@@ -959,8 +998,14 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertLessEqual(lv.count("mp_art_sync()"), 4)
 
     def test_campaign_build_has_no_match(self):
-        self.assertIn('#if DCE_MULTIPLAYER\n#include "mp_level.h"\n#include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12): menu_mp_opt_apply */\nstatic int mp_mode;', self.lv)
-        self.assertIn("#else\n#define mp_mode 0\n#define mp_leave 0\n#define MP_HUMAN_FIRED() ((void)0)\nstatic inline void mp_level_tick(void) {}\n"
+        at = self.lv.index("static int mp_mode;")
+        block = self.lv[self.lv.rindex("#if DCE_MULTIPLAYER", 0, at):at]
+        self.assertIn('#include "mp_level.h"', block)
+        self.assertIn('#include "menu_mp_opt.h"', block)
+        self.assertIn('#include "mp_net.h"', block)
+        self.assertIn('#include "mp_motion.h"', block)
+        self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(self.lv, at))
+        self.assertIn("#else\n#define mp_mode 0\n#define mp_leave 0\n#define MP_LEAVE_STATUS 6\n#define MP_HUMAN_FIRED() ((void)0)\nstatic inline void mp_level_tick(void) {}\n"
                       "#define mp_level_vehicles_present() 0\n#define mp_level_sounds_load() ((void)0)", self.lv)   # a macro: an inline stub moved lamp_bake_apply's code (SH-4, S6)
         self.assertIn("static inline void mp_hook_attach(void) {}\n#define MP_VEH_OK(pi) 1\n#endif", self.lv)   # F15.v: no vehicle filter in the campaign ELF
         self.assertEqual(self.lv.count('#include "mp_level.h"'), 1)
@@ -1004,7 +1049,7 @@ class LevelMatchWiring(unittest.TestCase):
     def test_level_view_sites_fold_in_the_campaign(self):   # S5b: every level_view site tests mp_mode (the constant 0 there)
         self.assertIn("if(!firefight_mode && !mp_mode && death_timer_expired(&death_clock,", self.lv)   # a match respawns, never reverts
         self.assertIn("if(mp_mode) {   /* MULTIPLAYER: the match's ticks", self.lv)
-        self.assertIn("PROFILE_JOB(FP_SCRIPT, mp_level_tick());\n                if(mp_leave) { paused=6;break; }", self.lv)
+        self.assertIn("PROFILE_JOB(FP_SCRIPT, mp_level_tick());\n                if(mp_leave) { paused=MP_LEAVE_STATUS;break; }", self.lv)
         self.assertIn("if(mp_mode) MP_HUMAN_FIRED();", self.lv)
 
     def test_bot_actor_per_ruling(self):   # Lead ruling 2026-11-03 "A1 as data": gameplay.c untouched, the variant row, no campaign AI, the level's mover

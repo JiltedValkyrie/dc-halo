@@ -1,0 +1,73 @@
+{
+  "source": "OpenCommunityEdition/opence-master-server testdata/vectors.json @ a38bbbf7add066bce3ec429cc97717db75e0194c",
+  "listings": [
+    {
+      "description": "an open team game of a dedicated server (flags open, teams, dedicated)",
+      "bytes": "484c010026250000019c68f533a0fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025a0a1a2a3a4a5a6a7a8a9aaabacadaeaf051001104f70656e4345204465646963617465640a626c6f6f6467756c6368034354460000000000000000633dc63eb27828d6e589e34dc4336dbb2d514b2018e4bf4a3adf5aeb774b6a523fe662c3d29241c6f91c8714a8ca2b5e493aacb32bcaeb9bce715f15b76d230f",
+      "network_version": 38,
+      "flags": 37,
+      "sequence": 412,
+      "time": 1760900000,
+      "players": 5,
+      "max_players": 16,
+      "engine": 1,
+      "name": "OpenCE Dedicated",
+      "map": "bloodgulch",
+      "gametype": "CTF",
+      "kind": 0,
+      "valid": true,
+      "signed_message": "686365752d6c6f6262792d31484c010026250000019c68f533a0fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025a0a1a2a3a4a5a6a7a8a9aaabacadaeaf051001104f70656e4345204465646963617465640a626c6f6f6467756c6368034354460000000000000000"
+    },
+    {
+      "description": "a password game in progress: its token sealed (56 bytes); kind 0x81 is SWAT with Hardcore",
+      "bytes": "484c010026130000000768f533befc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025020202020202020202020202020202020202020202020202830b7b34e4bfb2066a5a2b270ac905b26cc7944c0ed25aea08c8cb3adefdd7310308020d48617264636f7265205357415408707269736f6e65720b5465616d20536c6179657281000000000000004eec35187da028138c2cb4c28951f02fae8e4986ed4bf5ec0ccd5ba465f29b3ae9fda23271d3528fc119868bd303e73f75335ea09fa113d293c5f2af141e990a",
+      "network_version": 38,
+      "flags": 19,
+      "sequence": 7,
+      "time": 1760900030,
+      "players": 3,
+      "max_players": 8,
+      "engine": 2,
+      "name": "Hardcore SWAT",
+      "map": "prisoner",
+      "gametype": "Team Slayer",
+      "kind": 129,
+      "valid": true,
+      "signed_message": "686365752d6c6f6262792d31484c010026130000000768f533befc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025020202020202020202020202020202020202020202020202830b7b34e4bfb2066a5a2b270ac905b26cc7944c0ed25aea08c8cb3adefdd7310308020d48617264636f7265205357415408707269736f6e65720b5465616d20536c617965728100000000000000"
+    },
+    {
+      "description": "a tombstone: the host stopped (flags closed, token zero)",
+      "bytes": "484c010026080000019d68f53404fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb91154890802500000000000000000000000000000000001001104f70656e4345204465646963617465640a626c6f6f6467756c636803435446000000000000000046260bbe15b8aa617724442e82a164f2ebdb093d3866c0c09496aa483121dd8f1ba3591aba35dce2d61389a48d384aac9ea079576810e836b7e9f4a15b6b5308",
+      "network_version": 38,
+      "flags": 8,
+      "sequence": 413,
+      "time": 1760900100,
+      "players": 0,
+      "max_players": 16,
+      "engine": 1,
+      "name": "OpenCE Dedicated",
+      "map": "bloodgulch",
+      "gametype": "CTF",
+      "kind": 0,
+      "valid": true,
+      "signed_message": "686365752d6c6f6262792d31484c010026080000019d68f53404fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb91154890802500000000000000000000000000000000001001104f70656e4345204465646963617465640a626c6f6f6467756c6368034354460000000000000000"
+    },
+    {
+      "description": "a listing whose name was changed after signing: it must be refused",
+      "bytes": "484c010026250000019c68f533a0fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025a0a1a2a3a4a5a6a7a8a9aaabacadaeaf051001106f70656e4345204465646963617465640a626c6f6f6467756c6368034354460000000000000000633dc63eb27828d6e589e34dc4336dbb2d514b2018e4bf4a3adf5aeb774b6a523fe662c3d29241c6f91c8714a8ca2b5e493aacb32bcaeb9bce715f15b76d230f",
+      "network_version": 38,
+      "flags": 37,
+      "sequence": 412,
+      "time": 1760900000,
+      "players": 5,
+      "max_players": 16,
+      "engine": 1,
+      "name": "oPenCE Dedicated",
+      "map": "bloodgulch",
+      "gametype": "CTF",
+      "kind": 0,
+      "valid": false,
+      "signed_message": "686365752d6c6f6262792d31484c010026250000019c68f533a0fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025a0a1a2a3a4a5a6a7a8a9aaabacadaeaf051001104f70656e4345204465646963617465640a626c6f6f6467756c6368034354460000000000000000"
+    }
+  ]
+}

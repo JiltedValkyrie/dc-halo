@@ -1,0 +1,290 @@
+/* Source-traced synthetic protocol fixtures, not native peer/gameplay evidence. */
+#include "net/opence_session.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static unsigned failures, checks;
+#define CHECK(x) do { checks++; if (!(x)) { failures++; fprintf(stderr, "line %d: %s\n", __LINE__, #x); } } while (0)
+static uint8_t raw[OPENCE_SESSION_SETTINGS_BYTES], wire[OPENCE_SESSION_FRAME_MAX];
+static const uint8_t token[16] = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
+#define MACHINE_AT 276u
+#define PLAYER_COUNT_AT (MACHINE_AT + 128u * 68u)
+#define PLAYER_AT (PLAYER_COUNT_AT + 2u)
+static void be16(uint8_t *p, unsigned n) { p[0] = (uint8_t)(n >> 8); p[1] = (uint8_t)n; }
+static void le16(uint8_t *p, unsigned n) { p[0] = (uint8_t)n; p[1] = (uint8_t)(n >> 8); }
+static size_t packet(unsigned kind, const void *payload, unsigned size) {
+    memset(wire, 0, sizeof wire);
+    be16(wire, ((size + 4) << 4) | 12); wire[2] = 1;
+    if (size) memcpy(wire + 3, payload, size);
+    wire[size + 3] = (uint8_t)kind; return size + 4;
+}
+static int feed(opence_session_t *s, unsigned kind, const void *p, unsigned n, unsigned event) {
+    opence_session_event_t e; size_t consumed, length = packet(kind, p, n);
+    int result = opence_session_feed(s, wire, length, &consumed, &e);
+    CHECK(consumed == length);
+    if (result == 1) CHECK(e.kind == event && e.frame == s->frame && e.size == length);
+    return result;
+}
+static void init(opence_session_t *s) {
+    CHECK(opence_session_init(s, "DCE", "Spike", token));
+    CHECK(s->phase == OPENCE_IDLE);
+}
+static void request(opence_session_t *s, unsigned kind, unsigned bytes) {
+    CHECK(opence_session_prepare(s, kind, wire, sizeof wire) == bytes);
+    CHECK(opence_session_sent(s));
+}
+static void admit(opence_session_t *s) {
+    const uint8_t yes[] = {0x12,0x34,0x56,0x78,0,1};
+    init(s); request(s, OPENCE_REQUEST_JOIN, 350);
+    CHECK(feed(s, 4, yes, sizeof yes, OPENCE_EVENT_ACCEPTED) == 1);
+    CHECK(s->phase == OPENCE_ADMITTED && s->machine == 1 && s->admission_seed == 0x12345678u);
+    CHECK(!memcmp(s->token, (uint8_t[16]){0}, 16));
+}
+static void record(unsigned players) {
+    memset(raw, 0, sizeof raw);
+    memcpy(raw + 0x24, "levels\\test\\bloodgulch\\bloodgulch", 33);
+    const char *slayer = "Slayer";
+    for (unsigned i = 0; slayer[i]; i++) raw[0xa4 + i * 2] = (uint8_t)slayer[i];
+    raw[0xbc] = 2; raw[0x10d] = 1; raw[0x10e] = 2;
+    le16(raw + 0x112, 2);
+    for (unsigned i = 0; i < 128; i++) {
+        raw[MACHINE_AT + i * 68 + 64] = 255;
+        memset(raw + PLAYER_AT + i * 32 + 28, 255, 4);
+    }
+    raw[MACHINE_AT + 64] = 0; raw[MACHINE_AT + 68 + 64] = 1;
+    le16(raw + PLAYER_COUNT_AT, players);
+    for (unsigned i = 0; i < players; i++) {
+        uint8_t *p = raw + PLAYER_AT + i * 32;
+        p[0] = (uint8_t)('A' + i); p[28] = (uint8_t)(i ? 0 : 1); p[29] = 0;
+        p[30] = 255; p[31] = (uint8_t)i;
+    }
+    for (unsigned i = 0; i < 52; i++) raw[13080 + i] = (uint8_t)(i + 1);
+}
+static size_t fragment(unsigned offset, unsigned n) {
+    be16(wire, ((6u + OPENCE_SESSION_FRAGMENT_BYTES + 4u) << 4) | 12);
+    wire[2] = 1; be16(wire + 3, OPENCE_SESSION_SETTINGS_BYTES);
+    be16(wire + 5, offset); be16(wire + 7, n);
+    memset(wire + 9, 0, OPENCE_SESSION_FRAGMENT_BYTES);
+    memcpy(wire + 9, raw + offset, n);
+    wire[9 + OPENCE_SESSION_FRAGMENT_BYTES] = 6;
+    return 10u + OPENCE_SESSION_FRAGMENT_BYTES;
+}
+static int settings(opence_session_t *s, unsigned slice) {
+    for (unsigned at = 0; at < sizeof raw;) {
+        unsigned n = sizeof raw - at;
+        if (n > slice) n = slice;
+        size_t len = fragment(at, n), consumed;
+        opence_session_event_t e;
+        int result = opence_session_feed(s, wire, len, &consumed, &e);
+        CHECK(consumed == len);
+        if (result < 0) return result;
+        CHECK(result == 1);
+        CHECK(e.kind == (at + n == sizeof raw ? OPENCE_EVENT_SETTINGS : OPENCE_EVENT_PACKET));
+        at += n;
+    }
+    return 1;
+}
+static void lobby(opence_session_t *s, unsigned players) {
+    admit(s); request(s, OPENCE_REQUEST_SETTINGS, 69);
+    record(players); CHECK(settings(s, OPENCE_SESSION_FRAGMENT_BYTES) == 1);
+    CHECK(s->phase == OPENCE_LOBBY && s->revision == 1 && s->settings_valid);
+}
+static void names_and_requests(void) {
+    opence_session_t s; uint8_t out[350], before[350];
+    CHECK(sizeof s <= 5120);
+    CHECK(!opence_session_init(&s, "", "Spike", token));
+    CHECK(!opence_session_init(&s, "DCE\n", "Spike", token));
+    CHECK(!opence_session_init(&s, "DCE", "123456789012", token));
+    CHECK(!opence_session_init(&s, "12345678901234567890123456789012", "S", token));
+    CHECK(!opence_session_init(&s, "DCE", "S", NULL));
+    init(&s); memset(out, 0x5a, sizeof out); memcpy(before, out, sizeof out);
+    CHECK(!opence_session_prepare(&s, OPENCE_REQUEST_JOIN, out, sizeof out - 1));
+    CHECK(!memcmp(out, before, sizeof out) && !s.prepared);
+    CHECK(opence_session_prepare(&s, OPENCE_REQUEST_JOIN, out, sizeof out) == 350);
+    CHECK(!memcmp(out, (uint8_t[]){0x15,0xec,1,0,'D',0,'C',0,'E'}, 9));
+    CHECK(!memcmp(out + 67, token, 16));
+    for (unsigned i = 83; i < 115; i++) CHECK(out[i] == '0');
+    for (unsigned i = 115; i < 349; i++) CHECK(!out[i]);
+    CHECK(out[349] == 12 && s.phase == OPENCE_IDLE);
+    CHECK(!opence_session_prepare(&s, OPENCE_REQUEST_JOIN, wire, sizeof wire));
+    CHECK(opence_session_sent(&s) && s.phase == OPENCE_JOINING);
+    CHECK(!opence_session_sent(&s));
+    const uint8_t rejection[] = {0,2};
+    CHECK(feed(&s, 5, rejection, 2, OPENCE_EVENT_REJECTED) == 1);
+    CHECK(s.phase == OPENCE_REJECTED && s.rejection_reason == 2);
+    CHECK(!opence_session_prepare(&s, OPENCE_REQUEST_JOIN, out, sizeof out));
+    opence_session_close(&s);
+    CHECK(s.phase == OPENCE_CLOSED && !memcmp(s.token, (uint8_t[16]){0}, 16));
+}
+static void stream_boundaries(void) {
+    opence_session_t s; opence_session_event_t e; size_t used;
+    const uint8_t accepted[] = {0,0,0,7,0,1};
+    for (unsigned split = 1; split < 10; split++) {
+        init(&s); request(&s, OPENCE_REQUEST_JOIN, 350); size_t n = packet(4, accepted, 6);
+        CHECK(opence_session_feed(&s, wire, split, &used, &e) == 0 && used == split);
+        CHECK(opence_session_feed(&s, wire + split, n - split, &used, &e) == 1 && used == n - split);
+        CHECK(e.kind == OPENCE_EVENT_ACCEPTED && s.admission_seed == 7);
+    }
+    init(&s); request(&s, OPENCE_REQUEST_JOIN, 350); packet(4, accepted, 6);
+    for (unsigned i = 0; i < 10; i++) CHECK(opence_session_feed(&s, wire + i, 1, &used, &e) == (i == 9) && used == 1);
+    lobby(&s, 1);
+    uint8_t both[] = {0,0x6c,1,0,3,7, 0,0x6c,1,0,2,7};
+    CHECK(opence_session_feed(&s, both, sizeof both, &used, &e) == 1 && used == 6 && s.countdown == 3);
+    CHECK(opence_session_feed(&s, both + 6, 6, &used, &e) == 1 && used == 6 && s.countdown == 2);
+    uint8_t data[] = {0,0x88,99,1,0,0,0,0};
+    CHECK(opence_session_feed(&s, data, sizeof data, &used, &e) == 1 && e.kind == OPENCE_EVENT_DISTRIBUTED);
+    CHECK(!memcmp(e.frame, data, sizeof data));
+    CHECK(opence_session_feed(&s, NULL, 0, &used, &e) == 0 && !used);
+    memset(wire, 0xa5, sizeof wire); be16(wire, (OPENCE_SESSION_FRAME_MAX << 4) | 8);
+    CHECK(opence_session_feed(&s, wire, sizeof wire - 1, &used, &e) == 0 && used == sizeof wire - 1);
+    CHECK(opence_session_feed(&s, wire + sizeof wire - 1, 1, &used, &e) == 1 && used == 1);
+    CHECK(e.kind == OPENCE_EVENT_DISTRIBUTED && e.size == OPENCE_SESSION_FRAME_MAX);
+}
+static void invalid_frames(void) {
+    const uint8_t bad[][4] = {{0,0x3c,1,4},{0,0x4d,1,4},{0,0x44,1,4},{0,0x4c,2,4},
+                              {0,0x4c,1,35},{0,0x4c,1,12},{0,0x48,0,0}};
+    for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        opence_session_t s; opence_session_event_t e; size_t used;
+        init(&s); request(&s, OPENCE_REQUEST_JOIN, 350);
+        CHECK(opence_session_feed(&s, bad[i], 4, &used, &e) == -1 && s.phase == OPENCE_FAILED);
+        CHECK(opence_session_feed(&s, bad[i], 4, &used, &e) == -1 && !used);
+    }
+    opence_session_t s;
+    const uint8_t accepted[] = {0,0,0,1,0,1};
+    init(&s); CHECK(feed(&s, 4, accepted, 6, 0) == -1);
+    admit(&s); CHECK(feed(&s, 4, accepted, 6, 0) == -1);
+}
+static void compact_settings(void) {
+    opence_session_t s;
+    lobby(&s, 2);
+    CHECK(s.settings.player_count == 2 && opence_session_local_player(&s) == 0);
+    CHECK(!strcmp(opence_settings_map(&s.settings), "levels\\test\\bloodgulch\\bloodgulch"));
+    CHECK(opence_settings_engine(&s.settings) == 2);
+    CHECK(!memcmp(s.settings.map_rules, raw + 32, 244));
+    CHECK(!memcmp(s.settings.ending, raw + 13080, 52));
+    CHECK(!memcmp(s.settings.players[1], raw + PLAYER_AT + 32, 32));
+    /* Deliberately split every roster/header boundary differently from native
+     * 3584-byte chunks; compact output must be identical. */
+    opence_settings_t expected = s.settings;
+    CHECK(settings(&s, 127) == 1 && !memcmp(&expected, &s.settings, sizeof expected));
+    CHECK(settings(&s, 3583) == 1 && !memcmp(&expected, &s.settings, sizeof expected));
+    CHECK(s.revision == 1);
+    /* Offset-zero restart is native behaviour; old committed settings remain
+     * visible until the complete replacement passes every roster check. */
+    size_t n = fragment(0, 3584), used; opence_session_event_t e;
+    CHECK(opence_session_feed(&s, wire, n, &used, &e) == 1 && !s.content_revision);
+    CHECK(settings(&s, 3584) == 1 && s.revision == 1);
+}
+static void invalid_settings(void) {
+    for (unsigned bad = 0; bad < 12; bad++) {
+        opence_session_t s; lobby(&s, 1);
+        opence_settings_t before = s.settings;
+        record(1);
+        switch (bad) {
+        case 0: le16(raw + 0x112, 1); break;
+        case 1: raw[MACHINE_AT + 68 + 64] = 0; break;
+        case 2: raw[MACHINE_AT + 68 + 64] = 2; break;
+        case 3: le16(raw + PLAYER_COUNT_AT, 2); break;
+        case 4: raw[PLAYER_AT + 31] = 2; break;
+        case 5: raw[PLAYER_AT + 28] = 2; break;
+        case 6: raw[PLAYER_AT + 29] = 4; break;
+        case 7: memset(raw + 0x24, 'x', 128); break;
+        case 8: memset(raw + PLAYER_AT, 'x', 24); break;
+        case 9: raw[0x10d] = 3; break;
+        case 10: raw[PLAYER_AT + 29] = 1; break;
+        case 11: record(3); raw[PLAYER_AT + 64 + 29] = 1; raw[0x10e] = 3; break;
+        }
+        CHECK(settings(&s, 3584) == -1 && s.phase == OPENCE_FAILED);
+        CHECK(s.revision == 1 && !memcmp(&before, &s.settings, sizeof before));
+    }
+    opence_session_t s; admit(&s); record(1);
+    size_t n = fragment(3584, 3584), used; opence_session_event_t e;
+    CHECK(opence_session_feed(&s, wire, n, &used, &e) == -1);
+    admit(&s); n = fragment(0, 3584); be16(wire + 3, 13135);
+    CHECK(opence_session_feed(&s, wire, n, &used, &e) == -1);
+    admit(&s); n = fragment(0, 3584); be16(wire + 7, 3585);
+    CHECK(opence_session_feed(&s, wire, n, &used, &e) == -1);
+}
+static void real_loader_barrier(void) {
+    opence_session_t s; uint8_t out[350];
+    lobby(&s, 0); request(&s, OPENCE_REQUEST_PLAYER, 36);
+    CHECK(!opence_session_precache_complete(&s, s.revision, OPENCE_CONTENT_ALL));
+    record(1); CHECK(settings(&s, 3584) == 1);
+    CHECK(!opence_session_prepare(&s, OPENCE_REQUEST_PRECACHE, out, sizeof out));
+    CHECK(!opence_session_prepare(&s, OPENCE_REQUEST_START, out, sizeof out));
+    CHECK(!opence_session_load_complete(&s, s.revision));
+    CHECK(!opence_session_precache_complete(&s, s.revision - 1, OPENCE_CONTENT_ALL));
+    CHECK(!opence_session_precache_complete(&s, s.revision, OPENCE_CONTENT_ASSETS));
+    CHECK(opence_session_precache_complete(&s, s.revision, OPENCE_CONTENT_ALL));
+    CHECK(opence_session_prepare(&s, OPENCE_REQUEST_PRECACHE, out, sizeof out) == 260);
+    CHECK(!s.precached && !memcmp(out + 3, opence_settings_map(&s.settings), 128));
+    CHECK(opence_session_sent(&s) && s.precached);
+    request(&s, OPENCE_REQUEST_START, 6);
+    /* The real native run repeats the same roster after accepting readiness.
+     * It must not demand another load/check cycle or lose its start request. */
+    uint32_t revision = s.revision;
+    size_t fragment_n = fragment(0, 3584), used; opence_session_event_t event;
+    CHECK(opence_session_feed(&s, wire, fragment_n, &used, &event) == 1);
+    CHECK(!opence_session_precache_complete(&s, revision, OPENCE_CONTENT_ALL));
+    CHECK(settings(&s, 3584) == 1 && s.revision == revision && s.precached && s.start_requested);
+    const uint8_t begin[] = {0x12,0x34};
+    CHECK(feed(&s, 8, begin, 2, OPENCE_EVENT_BEGIN) == 1);
+    CHECK(s.phase == OPENCE_LOADING && s.late_join_tick == 0x1234);
+    CHECK(!opence_session_prepare(&s, OPENCE_REQUEST_LOADED, out, sizeof out));
+    CHECK(!opence_session_load_complete(&s, s.revision + 1));
+    CHECK(opence_session_load_complete(&s, s.revision));
+    CHECK(opence_session_prepare(&s, OPENCE_REQUEST_LOADED, out, sizeof out) == 8);
+    CHECK(!memcmp(out, (uint8_t[]){0,0x8c,1,0,0,0,0,24}, 8));
+    CHECK(s.phase == OPENCE_LOADING && opence_session_sent(&s) && s.phase == OPENCE_LOADED);
+    /* No first snapshot, movement, combat or playable flag is fabricated. */
+    opence_session_close(&s);
+    lobby(&s, 1); CHECK(feed(&s, 8, begin, 2, 0) == -1);
+    lobby(&s, 1); CHECK(opence_session_precache_complete(&s, 1, OPENCE_CONTENT_ALL));
+    CHECK(opence_session_prepare(&s, OPENCE_REQUEST_PRECACHE, out, sizeof out) == 260);
+    record(1); raw[0xa4] = 'X'; CHECK(settings(&s, 3584) == 1);
+    CHECK(!opence_session_sent(&s) && !s.precached && !s.content_revision);
+    CHECK(!opence_session_precache_complete(&s, 1, OPENCE_CONTENT_ALL));
+    /* A queued START cannot complete against an unfinished replacement record,
+     * even though the committed revision has not changed yet. Transport must
+     * close after sent=0: bytes already written cannot be recalled. */
+    lobby(&s, 1); CHECK(opence_session_precache_complete(&s, 1, OPENCE_CONTENT_ALL));
+    request(&s, OPENCE_REQUEST_PRECACHE, 260);
+    CHECK(opence_session_prepare(&s, OPENCE_REQUEST_START, out, sizeof out) == 6);
+    record(1); raw[0xa4] = 'X'; fragment_n = fragment(0, 3584);
+    CHECK(opence_session_feed(&s, wire, fragment_n, &used, &event) == 1 && s.revision == 1);
+    CHECK(!opence_session_sent(&s) && !s.start_requested);
+    opence_session_close(&s); CHECK(s.phase == OPENCE_CLOSED);
+    for (unsigned acked = 0; acked < 2; acked++) {
+        lobby(&s, 1); CHECK(opence_session_precache_complete(&s, 1, OPENCE_CONTENT_ALL));
+        if (acked) request(&s, OPENCE_REQUEST_PRECACHE, 260);
+        record(1); fragment_n = fragment(0, 3584);
+        CHECK(opence_session_feed(&s, wire, fragment_n, &used, &event) == 1);
+        CHECK(!opence_session_prepare(&s, OPENCE_REQUEST_PRECACHE, out, sizeof out));
+        CHECK(!opence_session_prepare(&s, OPENCE_REQUEST_START, out, sizeof out));
+        CHECK(feed(&s, 8, begin, 2, 0) == -1 && s.phase == OPENCE_FAILED);
+    }
+}
+static void print_hex(const char *name, const uint8_t *p, size_t n) {
+    printf("%s ", name); for (size_t i = 0; i < n; i++) printf("%02x", p[i]); putchar('\n');
+}
+static void vectors(void) {
+    opence_session_t s; uint8_t out[350]; size_t n;
+    init(&s); n = opence_session_prepare(&s, OPENCE_REQUEST_JOIN, out, sizeof out); print_hex("join", out, n);
+    admit(&s); n = opence_session_prepare(&s, OPENCE_REQUEST_SETTINGS, out, sizeof out); print_hex("settings", out, n);
+    lobby(&s, 0); n = opence_session_prepare(&s, OPENCE_REQUEST_PLAYER, out, sizeof out); print_hex("player", out, n);
+    lobby(&s, 1); CHECK(opence_session_precache_complete(&s, 1, OPENCE_CONTENT_ALL));
+    n = opence_session_prepare(&s, OPENCE_REQUEST_PRECACHE, out, sizeof out); print_hex("precache", out, n); CHECK(opence_session_sent(&s));
+    n = opence_session_prepare(&s, OPENCE_REQUEST_START, out, sizeof out); print_hex("start", out, n); CHECK(opence_session_sent(&s));
+    uint8_t begin[2] = {0,0}; CHECK(feed(&s, 8, begin, 2, OPENCE_EVENT_BEGIN) == 1);
+    CHECK(opence_session_load_complete(&s, 1)); n = opence_session_prepare(&s, OPENCE_REQUEST_LOADED, out, sizeof out); print_hex("loaded", out, n);
+}
+int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--vectors")) vectors();
+    else {
+        names_and_requests(); stream_boundaries(); invalid_frames(); compact_settings(); invalid_settings(); real_loader_barrier();
+        printf("opence_session: %u failures; %u assertions; session %zu B, settings %zu B\n",
+               failures, checks, sizeof(opence_session_t), sizeof(opence_settings_t));
+    }
+    return failures ? EXIT_FAILURE : EXIT_SUCCESS;
+}

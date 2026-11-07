@@ -1,4 +1,4 @@
-/* src/net/pubaddr.h (F-MP-PUBADDR, MP ELF only): the HOST page's PUBLIC address, found without typing and without a website. Never the console's own (private) address.
+/* src/net/pubaddr.h (F-MP-PUBADDR, MP ELF only): the HEAD-TO-HEAD (IP) HOST page's PUBLIC address, found without typing and without a website. Never the console's own (private) address. Only that page runs it (src/net/menu_net.c): never a listed or relay host.
  *
  * 1. NAT-PMP (RFC 6886) to the console's own gateway, UDP 5351: the router's outside address (op 0) and a mapping of UDP 5150 (op 1, 7200 s). Nothing leaves the house.
  * 2. No answer, or the modem (no gateway to ask): plain-UDP STUN (RFC 5389 Binding, one 20 B datagram, no DNS, no TLS) to the numeric servers below, in order. The server sees
@@ -21,7 +21,8 @@ enum {
     PA_UNCONFIRMED,    /* public address found, the port is not confirmed open (the router refused, or STUN cannot tell) */
     PA_SHARED,         /* the router's outside address is a provider-shared / private one: nobody outside can reach this console */
     PA_SILENT,         /* no answer from the router, and no STUN answer either */
-    PA_NOLINK          /* no network link */
+    PA_NOLINK,         /* no network link */
+    PA_GATED           /* the browser test gateway's subnet: its egress list refuses both lookups, so none is sent */
 };
 
 typedef struct {
@@ -34,6 +35,8 @@ typedef struct {
 /* 1 only for a globally routable IPv4 address (host byte order). 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.0.0/24, 192.0.2/24, 192.168/16, 198.18/15,
  * 198.51.100/24, 203.0.113/24 and 224/4 up are not. */
 int pubaddr_public(uint32_t ip);
+/* 1 for this console's own address on the browser test gateway (10.77.0.0/16, tools/browser-test/gateway): no lookup runs there. A home network on that range also skips it and says so. */
+int pubaddr_gated(uint32_t ip);
 /* Starts one lookup (the link must be NET_L_UP: else PA_NOLINK). Prints the one serial row of a STUN lookup when it goes to a server. */
 void pubaddr_start(pubaddr_t *p, uint32_t now);
 /* Once a frame; sends only at the retransmit times. Returns the state. */

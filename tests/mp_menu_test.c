@@ -41,7 +41,7 @@ int main(void) {
     CHECK(menu_main_id(&m, m.main_row) == MAIN_MULTIPLAYER);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
     CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_OFFLINE && m.launch_level == 0);   /* the hub, OFFLINE (BOTS) first (Gouache 11-05) */
-    CHECK(MP_HUB_ROWS == 6 && MP_HUB_FIND == 1 && MP_KIND_ROWS == 3 && MP_ROWS == 9 && MP_JOIN_HOST == MP_JOIN_ROWS);
+    CHECK(MP_HUB_ROWS == 6 && MP_HUB_FIND == 1 && MP_KIND_ROWS == 3 && MP_ROWS == 11 && MP_JOIN_HOST == MP_JOIN_ROWS);
     tap(&m, INPUT_UP); CHECK(m.mp_hub_row == MP_HUB_OPTIONS);   /* wraps */
     tap(&m, INPUT_DOWN);
     {   /* OFFLINE (BOTS): SET UP MATCH with the bots live (1..7), no CROSSPLAY row, START is the match at once (no lobby, no link: menu_net_host is not even called) */
@@ -65,25 +65,37 @@ int main(void) {
     }
     tap(&m, INPUT_DOWN); CHECK(m.mp_hub_row == MP_HUB_FIND);
 
-    /* FIND MATCH: PC CROSSPLAY its own saved bit; JOIN asks find_join (not linked here: nothing), HOST opens SET UP MATCH, whose START asks find_host (not linked: nothing) */
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && m.mp_kind_row == MP_KIND_XPLAY);
+    /* FIND MATCH: PC CROSSPLAY is native admission only (no MP_OPENCE here: no row, the cursor starts on JOIN and never lands on it); JOIN opens the signed list; HOST opens SET UP MATCH, whose START needs menu_net_host (not linked: nothing) */
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && m.mp_kind_row == MP_KIND_JOIN);
     m.dirty = 0; m.mp_crossplay = 0;
-    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_FIND && m.dirty);
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_MOVE && m.mp_crossplay == 0);   /* A ticks it too */
-    {   /* LOCAL (LAN)'s CROSSPLAY: NONE / PC / XBOX on its page; XBOX makes HOST do nothing (faint: an Xbox cannot join a Dreamcast) */
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.mp_crossplay == 0 && !m.dirty);
+    tap(&m, INPUT_UP); CHECK(m.mp_kind_row == MP_KIND_HOST);   /* two rows, wrapping: never XPLAY */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_JOIN);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_HOST);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_JOIN);
+    {   /* LOCAL (LAN)'s CROSSPLAY: NONE / PC on its page; a saved XBOX bit (upstream's) reads NONE and stays */
         menu_t l = m;
-        l.mp_kind = MP_KIND_LAN; l.mp_kind_row = MP_KIND_XPLAY; l.mp_crossplay = MENU_XPLAY_FIND;
-        CHECK(tap(&l, INPUT_LEFT) == MENU_MOVE && l.mp_crossplay == (MENU_XPLAY_FIND | MENU_XPLAY_LAN_XBOX));   /* NONE -> XBOX */
-        l.mp_kind_row = MP_KIND_HOST;
-        CHECK(tap(&l, INPUT_ACCEPT) == MENU_SILENT && l.page == PAGE_MP_KIND);
-        l.mp_kind_row = MP_KIND_XPLAY;
-        CHECK(tap(&l, INPUT_RIGHT) == MENU_MOVE && menu_mp_lan_xplay(&l) == MENU_LAN_NONE && tap(&l, INPUT_RIGHT) == MENU_MOVE && menu_mp_lan_xplay(&l) == MENU_LAN_PC);
+        l.mp_kind = MP_KIND_LAN; l.mp_kind_row = MP_KIND_XPLAY; l.mp_crossplay = MENU_XPLAY_FIND | MENU_XPLAY_LAN_XBOX;
+        CHECK(menu_mp_lan_xplay(&l) == MENU_LAN_NONE);
+        CHECK(tap(&l, INPUT_LEFT) == MENU_MOVE && l.mp_crossplay == (MENU_XPLAY_FIND | MENU_XPLAY_LAN_XBOX | MENU_XPLAY_LAN) && menu_mp_lan_xplay(&l) == MENU_LAN_PC);
+        CHECK(tap(&l, INPUT_RIGHT) == MENU_MOVE && menu_mp_lan_xplay(&l) == MENU_LAN_NONE);
+        CHECK(tap(&l, INPUT_RIGHT) == MENU_MOVE && menu_mp_lan_xplay(&l) == MENU_LAN_PC);
         l.mp_kind_row = MP_KIND_HOST;
         CHECK(tap(&l, INPUT_ACCEPT) == MENU_ACCEPT && l.page == PAGE_MP);   /* PC: HOST opens SET UP MATCH */
     }
-    tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_JOIN && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_KIND);
+    CHECK(m.mp_kind_row == MP_KIND_JOIN);
+    {   /* the list: REFRESH, DIRECT CONNECT (typed: no HOST row); B back to JOIN */
+        menu_t l = m;
+        CHECK(tap(&l, INPUT_ACCEPT) == MENU_ACCEPT && l.page == PAGE_MP_BROWSER && l.mp_row == 0);
+        tap(&l, INPUT_DOWN); CHECK(l.mp_row == 1);
+        l.mp_join_listed = 1;
+        CHECK(tap(&l, INPUT_ACCEPT) == MENU_ACCEPT && l.page == PAGE_MP_JOIN && !l.mp_join_listed && menu_mp_join_rows(&l) == MP_JOIN_ROWS);
+        CHECK(tap(&l, INPUT_BACK) == MENU_BACK && l.page == PAGE_MP_KIND && l.mp_kind_row == MP_KIND_JOIN);
+        l.page = PAGE_MP_BROWSER;
+        CHECK(tap(&l, INPUT_BACK) == MENU_BACK && l.page == PAGE_MP_KIND && l.mp_kind_row == MP_KIND_JOIN);
+    }
     tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_HOST && tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP);
-    CHECK(menu_mp_bots_locked(&m));   /* open matches: never bots */
+    CHECK(!menu_mp_bots_locked(&m));   /* open matches take bots since NET_PROTO 5; START alone still waits for a guest */
     m.mp_row = MP_ROW_START;
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP && m.launch_level == 0 && !m.load_error[0]);   /* never the match with bots */
     m.mp_row = MP_ROW_TYPE;
@@ -166,6 +178,25 @@ int main(void) {
     tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT); CHECK(m.mp_skill == MENU_MP_SKILLS - 1);
     /* A on a value row does nothing; START (this test links menu.c alone: no link, menu_net_host NULL) asks for the match at once */
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
+    /* JOIN IN PROGRESS: default ON (F-NET-REJOIN), LEFT / RIGHT flips it */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_LATE && m.mp_late == 1);
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_late == 0); CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && m.mp_late == 1);
+    /* VEHICLES (F-NET-VEH-OFF): the same choice as ITEMS > VEHICLE SET; off and back is the type's own again, GAME OPTIONS DEFAULT */
+    { for (int i = 0; i < MAP_MP_COUNT; i++) if (map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + i)))) { m.mp_map = i; break; } }
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_VEHICLES && mpo_vehicles_on(m.mp_type));
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && !mpo_vehicles_on(m.mp_type) && mpo_custom_any());
+    { mp_variant_t v; mpo_variant(&v, m.mp_type); CHECK(v.vehicle_set == MP_VEH_SET_NONE); }
+    CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && mpo_vehicles_on(m.mp_type) && !mpo_custom_any());
+    for (int t = 0; t < MP_TYPE_COUNT; t++) {   /* every type, and Oddball whose own set is none */
+        mp_variant_t v, base; mp_type_variant(&base, t); const int was = mpo_vehicles_on(t);
+        mpo_vehicles_flip(t); CHECK(mpo_vehicles_on(t) == !was);
+        mpo_variant(&v, t); CHECK((v.vehicle_set == MP_VEH_SET_NONE) == was);
+        mpo_vehicles_flip(t); CHECK(mpo_vehicles_on(t) == was); mpo_variant(&v, t); CHECK(v.vehicle_set == base.vehicle_set); CHECK(!mpo_custom_any());
+    }
+    /* a map without vehicles: the cursor skips the row */
+    { const int keep = m.mp_map; for (int i = 0; i < MAP_MP_COUNT; i++) { if (map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + i)))) continue; m.mp_map = i; break; }
+      CHECK(!map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + m.mp_map))));
+      m.mp_row = MP_ROW_LATE; tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_OPTIONS); m.mp_map = keep; m.mp_row = MP_ROW_VEHICLES; }
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_OPTIONS);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_START);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TYPE); tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_START);   /* wraps */
@@ -181,15 +212,11 @@ int main(void) {
     CHECK(arena >= 0);   /* map.c mp_maps: midship, lockout ... on CE folders */
     m.mp_row = MP_ROW_XPLAY; m.mp_bots = 5; m.mp_crossplay = 0;
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_LAN && menu_mp_crossplay(&m) && menu_mp_bots_locked(&m));
-    /* CROSSPLAY NONE, PC, XBOX (her order 11-05): RIGHT / A step on, LEFT back, wrapping; XBOX also locks the bots, keeps the 13 CE maps, and START does nothing (an Xbox cannot join) */
-    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_LAN_XBOX && menu_mp_lan_xplay(&m) == MENU_LAN_XBOX && menu_mp_bots_locked(&m));
-    m.mp_row = MP_ROW_START; m.mp_map = MAP_MP_DEFAULT;
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP && m.launch_level == 0);
     m.mp_row = MP_ROW_XPLAY;
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_MOVE && m.mp_crossplay == 0 && menu_mp_lan_xplay(&m) == MENU_LAN_NONE);   /* XBOX -> NONE */
-    CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && menu_mp_lan_xplay(&m) == MENU_LAN_XBOX && tap(&m, INPUT_LEFT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_LAN);   /* back: XBOX, PC */
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_MOVE && m.mp_crossplay == 0 && menu_mp_lan_xplay(&m) == MENU_LAN_NONE);   /* PC -> NONE */
+    CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_LAN);   /* back: PC */
     m.mp_crossplay |= MENU_XPLAY_FIND;
-    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_crossplay == (MENU_XPLAY_FIND | MENU_XPLAY_LAN_XBOX));   /* FIND MATCH's own bit untouched */
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_FIND);   /* FIND MATCH's own bit untouched */
     m.mp_crossplay = MENU_XPLAY_LAN;
     m.mp_row = MP_ROW_BOTS;
     CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.mp_bots == 5);
@@ -389,6 +416,8 @@ int main(void) {
         menu_dev_image = 0; menu_debug_clusters = 0; menu_debug_pick = 0;
     }
 
+    CHECK(mp_type_on_map(MP_TYPE_KING, 12) && mp_type_on_map(MP_TYPE_KING, 13) && mp_type_on_map(MP_TYPE_CTF, 14) && mp_type_on_map(MP_TYPE_ODDBALL, 15) && !mp_type_on_map(MP_TYPE_RACE, 15));   /* F-MP-H2-MODES: 0 race rows */
+    CHECK(mp_type_on_map(MP_TYPE_SLAYER, 15) && mp_type_on_map(MP_TYPE_TEAM_SLAYER, 13));
     printf("mp_menu: %d failures\n", failures);
     return failures != 0;
 }

@@ -2,9 +2,63 @@
 
 For the network developer taking over online play. Status 2026-11-03. Read this first. The general multiplayer build guide is [MULTIPLAYER_BUILD.md](../../MULTIPLAYER_BUILD.md), and the byte-level wire format is [NET_PROTOCOL.md](NET_PROTOCOL.md).
 
+## Contributor branch integration
+
+On `feature/pvp-modern`, continue from [PVP_MODERN_PLAN.md](PVP_MODERN_PLAN.md).
+This branch layers its OpenCE crossplay spike, float-codec fixes, modem cadence
+policy and actual-byte admission on upstream `63232b14`. `menu_net.c` owns the
+single `mp_lobby` coordinator; protocol v3 adds a repeated ready/load barrier,
+with explicit v1/v2 modes retained for compatibility probes. Guest slot is 1, host slot is 0.
+Admission allows the 13 CE maps, Slayer/Team Slayer and the menu's score choices;
+`net_pregame.h` exchanges verification readiness, host LOAD, loader completion
+and RUN; its 24 B state reuses opening-request storage. The controller remains
+676 B in native tests. Cooperative loading and the MP frame head now pump this
+same controller through mp_net_poll; INPUT/SNAP callbacks are gated on RUN.
+The online level entry now consumes a connection-bound ticket and waits after
+asset loading for both peers, with cancellation and cleanup. START/main dispatch
+stay disabled while player replication is wired; the online entry currently
+stops explicitly after RUN instead of running an offline bot match. Audio
+callbacks retain their own lifecycle; networking runs alongside.
+
+The contributor branch also exposes `amove_human_step` and matching post-clip
+helpers: the real player capsule/physics in a reserved existing actor slot,
+with independent state and identity/reset checks. AI/idle gravity skip that
+slot. No additional body allocation. Validated guest INPUT now drives the host
+remote human movement consumer; its 2,500 B context reuses existing bot-nav work
+storage. Sending and valid-gameplay acknowledgement require the current RUN
+ticket. Persistent human weapon state now drives host-owned shots with real
+ammo/reload/heat and validated inventory slots. Human melee/grenade/pickup and
+sound/pose events remain unwired. Guest sampling and cadence now call the live
+match sender: v3 INPUT carries nonce/match/life identity (40 B); explicit legacy
+input remains 28 B. Desired selections survive delayed host state; outgoing
+controls neutralize on pause/disconnect/death/end. The host now sends current
+two-player SNAP at the modem/BBA cadence after frame simulation; the guest
+validates the whole pair into an inbox before advancing its tick. The guest now
+applies life, body, inventory and rules state before local controls, with a
+presentation-only clock and guards against local combat/recharge/pickup rules.
+v3 carries a repeated 200 B pose/authority
+envelope with life identity, two-weapon inventory, scores, respawn and game-over
+state. Its atomic receiver repairs missed death intervals and rejects stale
+session/match/life data. Legacy v1/v2 remain 78 B; no implicit downgrade. Reliable
+transient events and item presence remain pending. Guest position history now
+supports correction against a host-accepted position while retaining later
+movement. The host still leaves PREDICTED clear until bounded on-foot prediction
+acceptance is implemented; current real packets use the direct tolerance
+fallback. Remote interpolation and OpenCE's round-trip holdback for local
+ammo/weapon choice remain open.
+Player profile mapping and reliable postgame teardown/rematch also remain gates.
+This remains host-tested preparation behind the post-RUN stop,
+not a playable network gameplay loop. See the latest plan checkpoint for tests.
+
+Upstream build/test reports below describe its earlier revision. This merged
+branch still needs target build, campaign identity checks, memory qualification
+and paired Flycast gameplay. Native discovery and transport tests are separate
+from the required DCE/Flycast to OpenCE demonstration. DreamPi hardware and WAN
+checks are also required; no compatibility acceptance is implied by a host test.
+
 ## In one paragraph
 
-Multiplayer is its own executable (the "MP ELF", built with `-DDCE_MULTIPLAYER=1`, Disc 3). It already plays Slayer and Team Slayer offline against bots. The network layer underneath it is built and tested: the link to the Broadband Adapter or modem, the join handshake, reliability bits and ping, the HOST and JOIN menu pages, and the encoders for player input and match snapshots. What is not built is the part that makes a match run over the network: driving the remote player from received input, drawing the host's snapshot on the guest, prediction, and reliable game events. That part is yours. Sections 6 and 7 cover the agreed design and the cost estimates done so far.
+Multiplayer is its own executable (the "MP ELF", built with `-DDCE_MULTIPLAYER=1`, Disc 3), with an existing offline bot mode. On this contributor branch the online loader, host remote movement/weapons and host snapshot stream have native fixture coverage. Guest state application and presentation separation are coded; prediction/interpolation, reliable events and teardown, and remaining human combat still prevent a network match. Online launch stays disabled. The latest checkpoint above and PVP_MODERN_PLAN.md supersede the original upstream implementation-status and cost estimates below.
 
 ## 1. Branch and who commits
 
@@ -14,16 +68,14 @@ Multiplayer is its own executable (the "MP ELF", built with `-DDCE_MULTIPLAYER=1
 
 ## 2. First fifteen minutes (no Dreamcast, no game data)
 
-From the repo root, in a shell where the MSYS2 MinGW `gcc` comes before any other `gcc`, and Windows Python 3 is on PATH. In Git Bash that is:
-
-```
-export PATH="/c/Program Files/Python312:/c/msys64/mingw64/bin:$PATH"
-```
+From the repo root, use Windows Python and the configured `MINGW_BIN` compiler.
+The native test wrapper can use Clang as a fallback; record which compiler ran.
+A Clang host pass is not a GCC or SH-4 pass.
 
 Then:
 
 ```
-python -m unittest tests.test_net            # protocol, link driver, input + snapshot encoders: 10 tests, a few seconds
+python -m unittest tests.test_net            # protocol, link driver, input/snapshot codecs and legacy compatibility
 python tools/net_pc/net_demo.py              # two processes, real UDP on localhost: join, 30 Hz input and snapshots, BYE
 python tools/net_pc/net_demo.py --seconds 10 --loss 5     # the same with 5 % of every send dropped
 ```
@@ -41,6 +93,8 @@ Follow [MULTIPLAYER_BUILD.md](../../MULTIPLAYER_BUILD.md) sections 2 to 5. The s
 - `make mp-elf` builds `out/halo-dce-mp.elf`. Run it from an MSYS2 shell (or `tools/build-game.ps1`), never from Git Bash.
 - `HALO2_XISO` must be set; it lives in `config/config.local`.
 - `make mp-disc` builds a `-PARITYTEST` image after the maps are baked.
+- Before packing a network image, generate a DPM1 manifest for each staged CE map
+  as described in `PVP_MODERN_PLAN.md`; missing manifests refuse admission.
 - For two consoles in Flycast, the plan is in [NETPLAY_TEST_PLAN.md](NETPLAY_TEST_PLAN.md): two Flycast instances over the emulated BBA on Midship, 1 on 1.
 - Serial output: start Flycast with `-config Debug.SerialConsoleEnabled=yes`.
 - Net rows in the serial log start with `NET A` (the host) and `NET B` (the guest).
@@ -56,8 +110,6 @@ Follow [MULTIPLAYER_BUILD.md](../../MULTIPLAYER_BUILD.md) sections 2 to 5. The s
 | `src/net_input.h` | INPUT, 28 bytes, guest to host: OpenCE's player input with a 4-tick button history. The host side checks the slot and the action ranges, drops old ticks, merges missed ticks' buttons, idles a silent player and measures ping in ticks. | `tests/net_input_test.c` |
 | `src/net_snap.h` | SNAP, host to guest: the game tick, then 37 bytes a player (position, velocity, facing, vitality, weapon, the buttons the host ran, flags). The guest takes only the newest tick and checks every entry. | `tests/net_snap_test.c` |
 | `src/net/menu_net.c` | The HOST / JOIN / LEAVE pages' calls into `net_play.h`: address entry, the link-quality dot, the plates. MP ELF only. | `tests/mp_net_menu_test.c` |
-| `src/net/xbox_probe.h`, `src/net/xbox_probe.c` | The passive Xbox probe (MULTIPLAYER > XBOX row): one 16-byte system link search every 2 s to 255.255.255.255:5150, 15 sends, records who answers (4 rows). Never joins. Wire = `tools/net/xbox_probe.py`. MP ELF only. | `tests/xbox_probe_test.c` |
-| `src/net/find_hooks.h`, `src/net/find_hooks.c` | **Yours to fill in:** the two FIND MATCH hook points, see "FIND MATCH hooks" below. MP ELF only. | `tests/test_mp_xbox_probe.py` (the pin) |
 | `tests/net_mock.h` | A fake `net.h` for the tests: two consoles in one process, a wire with latency, a dial delay, failures. | |
 | `tools/net_pc/` | The PC demo: `net_udp_pc.c` (`net.h` over Winsock / BSD sockets), `net_demo.c` (host and guest), `net_demo.py` (one command). | `test_net.test_pc_demo_builds` |
 
@@ -66,14 +118,9 @@ Design background:
 - [NETPLAY_SPIKE.md](NETPLAY_SPIKE.md): the BBA and UDP spike.
 - [NETPLAY.md](NETPLAY.md): what KOS gives you.
 
-### FIND MATCH hooks (F-MP-FIND-HOOKS)
+### FIND MATCH (signed directory)
 
-FIND MATCH is the internet match finder. This build has no service client; the menu already calls two functions where one would plug in, in `src/net/find_hooks.c`:
-
-- `int find_join(menu_t *m)`: FIND MATCH > JOIN. Start the search, return -1 once your list page (or anything) is on screen, or an `MP_FAIL_*` (`src/menu.h`) to show a pop-up. Join a listed host with `net_play_join`, as `menu_net_join` does for a typed address.
-- `int find_host(menu_t *m)`: FIND MATCH > SET UP MATCH > START. List the match the page set up and host it (`net_play_host`, as `menu_net_host`). Return -1 once listed, or an `MP_FAIL_*`.
-
-Both return `MP_FAIL_FIND_SERVICE` today (the NO NETWORK pop-up). Edit that file; nothing else in the menu needs to change for the call to work. `menu.h` declares both weak so a host test of `menu.c` alone links without it.
+FIND MATCH JOIN is the signed list and HOST a listed match (`src/net/directory_*`, `src/net/menu_net.c`). Upstream's `find_hooks` and `xbox_probe` were left out when feature/multiplayer merged (feature/mp030-merge): their source stays in history at 42c8435a.
 
 ## 5. What works, and what does not
 
@@ -91,7 +138,7 @@ Both return `MP_FAIL_FIND_SERVICE` today (the NO NETWORK pop-up). Edit that file
 
 ## 6. The match wiring: what was agreed
 
-The model is OpenCE's port netcode, `port/linux/game/network_distributed.c` (under `OPENCE_SOURCE` in `config/config.local`). The host runs the match and owns damage, deaths, spawns, pickups and scores. The guest sends its input every tick and draws what the host sends. Retail Halo CE ran input lockstep instead; this port departs from that because the Dreamcast build is not bit-deterministic and a modem cannot carry lockstep's stalls (tracker `F-NET-SNAPSHOT`).
+The model is OpenCE's port netcode, `port/linux/game/network_distributed.c` (under `OPENCE_SOURCE` in `config/config.local`). The host runs the match and owns damage, deaths, spawns, pickups and scores. The guest samples input every simulation tick and draws what the host sends; transmission uses the BBA/modem cadence below. Retail Halo CE ran input lockstep instead; this port departs from that because the Dreamcast build is not bit-deterministic and a modem cannot carry lockstep's stalls (tracker `F-NET-SNAPSHOT`).
 
 **The guest's body on the host: choice A (agreed as the first step) or B.**
 - **A.** The guest's player is a campaign actor driven down the same path as a bot (`mp_level_bot_act` in `level.c`), fed from the guest's input instead of the bot brain. It is cheap and keeps all changes multiplayer-only. The cost is that the guest gets what a bot body can do: turn, walk, the rifle, frag grenades. No pickups, no weapon swap, no jump, no crouch, no melee, and the guest's score reads 0 until 5d. This is a gameplay departure and needs a `DEPARTURE` tracker row listing exactly those gaps.
@@ -163,10 +210,14 @@ Everything on the wire is in [NET_PROTOCOL.md](NET_PROTOCOL.md): the header, eve
 - **Campaign stays byte-identical.** All network code sits behind `DCE_MULTIPLAYER`. After any change to a shared file (`level.c`, `main.c`, `menu.c`), compare the campaign object's `.text` before and after: extract it with `objcopy -O binary -j .text` and run `cmp`. `tests/test_net.py` already checks that no campaign source includes a net header outside a multiplayer block.
 - **No per-frame serial printf.** Serial runs at 115200 baud; 1 KB takes 94 ms. Print once per event, scene or match.
 - **Math:** use SH4ZAM (`third_party/sh4zam/include`) first.
-- **Build flags:** the Dreamcast builds with `-ffast-math`, so the compiler may drop a float compare that would catch a NaN. Check received floats by their exponent bits (`net_finite` in `net_input.h`), never with `x == x`.
+- **Build flags:** the Dreamcast builds with `-ffast-math`, so the compiler may drop a float compare that would catch a NaN. Check received floats by their exponent bits (`net_finite_bits` / pointer-based `net_f32_or_zero` in `net_input.h`), never with `x == x`.
 - **No local paths** (drive letters, user names) in committed text (`tests/test_no_local_paths.py`).
 - **Never delete or overwrite** an image or anyone's scratch files.
 
 ## 9. Who to ask
 
-The project lead routes questions to the owner. Changes are reviewed in two passes before the lead commits them: an OpenCE conformance review (does it match the OpenCE function it cites) and a code review (bounds, hot-path cost, tests). Send the lead the file list and the cost line; the lead arranges both reviews.
+The project lead routes questions to the owner. Follow the finish-review rule in `LEADAGENT.md`: one fresh Haiku reviewer checks both OpenCE fidelity and correctness/shared-tree conflicts. Formal review remains pending when that reviewer is unavailable; never substitute a pass claim. Send the lead the file list, tests and cost line.
+
+## N players (feature/net-players, Build 13)
+
+`NET_PROTOCOL.md` "Player limits" and "v5" supersede every 2-player line above. Who fits is `src/net_limits.h`; the host owns one session per guest in `src/net_play.h`; slots are `src/net_roster.h`; the match side is `mp_remote_t` in `src/level.c`. PC proof: `tests/test_net_players.py` runs several consoles over real UDP, direct and through the real relay.

@@ -1,50 +1,467 @@
 /* src/net/menu_net.c (F-NET-JOIN-UI, MP ELF only: mk/mp.mk, outside the Makefile wildcard of src/ files): the MULTIPLAYER HOST / JOIN / LEAVE pages' link.
- * One net_play_t (src/net_play.h, 636 B static, no heap); menu.c calls these through weak hooks (menu.h), so a host test of menu.c alone links without it.
+ * One mp_lobby_t (src/mp_lobby.h, bounded static state, no heap); menu.c calls these through weak hooks (menu.h), so a host test of menu.c alone links without it.
  *
  * Each frame menu_net_tick polls the link and the session and copies what the pages draw into m->mp_net (menu_t: the page cache sees a change). A failed link
  * is closed here at once (Senior 2026-11-03: host / join refuse a FAILED link, so the player's next HOST / JOIN opens a fresh one, never a redial loop);
  * its error and CONNECTION LOST stay on the page until the next HOST / JOIN.
  *
  * Who the player is on the wire (HELLO / WELCOME): the callsign is the OUTPOST profile's (m->op.tag, 1-4 characters; "SPARTAN" when there is none, Lead 2026-11-03: CE has no default player name, SPARTAN is the human default of MP_BOT_NAMES.md), the colour
- * the team's in TEAM SLAYER (RED / BLUE, OpenCE game_engine.c:7320 team colour) else the profile's (m->op.colour, a hue, outpost_profile.h opp_colour_argb).
- * The build hash is FNV-1a of halo_version_long(): two images of different builds refuse each other (NET_R_BUILD).
- * F-MP-XBOX-PROBE: one xbp_t (68 B static) for LOCAL (LAN) JOIN with CROSSPLAY XBOX; it runs only while that page and value stay, and only with no session
- * (xbp_start moves a kept 5150 link to 5151); its outcome is one pop-up: the first answer "This build cannot join Xbox matches.", none, or the link's failure. */
+ * byte the CUSTOMISE row and the team asked for (net_roster.h; the host resolves both in its roster, OpenCE game_engine.c:7320 team colour).
+ * The build value comes from the version string, no disc read (src/net/mp_data_kos.c, her rule 11-05); a listed or joined match is admitted on it alone.
+ * The menu owns the only controller; main.c must not tick a second lobby. Online LOAD dispatch never substitutes an offline launch. */
+#define MENU_NET_IMPLEMENTATION
 #include "../menu.h"
 #include "../net_play.h"
-#include "../version.h"
-#include "xbox_probe.h"
+#include "../mp_lobby.h"
+#include "../mp_data.h"
+#include "../mp_net.h"
+#include "../map_mp.h"
+#include "../menu_mp_opt.h"
+#include "../mp_vehicles.h"
+#include "directory_runtime.h"
+#include "directory_publish.h"
+#include "directory_relay.h"
+#include "directory_setup.h"
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#include "crossplay_provider.h"
+#include "crossplay_route.h"
+static const menu_t *xplist_menu; /* menu_net_tick is first to use it */
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 #include "pubaddr.h"
-_Static_assert(sizeof(((menu_net_view_t *)0)->xb_ip) / sizeof(uint32_t) == XBP_MAX, "the page keeps every address the search keeps");
+_Static_assert(MENU_MP_NET_MAPS == MP_DATA_NET_MAPS, "the setup page's network map test (menu.h menu_mp_net_rules)");
 #include <string.h>
+#if DCE_OPENCE
+#include "opence_lobby.h"
+#include "../map_mp.h"
+static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
+#endif
 
 #ifndef SERIAL_VERBOSE
 #define SERIAL_VERBOSE 0
 #endif
 
-#define MENU_NET_HUE_RED 0u      /* opp_colour_argb hues: 0 red, 170 blue (240 degrees) */
-#define MENU_NET_HUE_BLUE 170u
+#define NET_POLL_GAP_ROW_MS 3000u
 
-static net_play_t np;
-static xbp_t xbp;
-static pubaddr_t pa;       /* F-MP-PUBADDR: 32 B static, the HOST page's public address */
-static uint8_t pa_tried;   /* a lookup ran for this visit of the HOST page */
-
-static uint32_t menu_net_build(void) {
-    uint32_t h = 2166136261u;
-    for (const char *c = halo_version_long(); c && *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+static mp_lobby_t lobby;
+static uint8_t directory_leave_pending;
+static uint8_t online_action; /* 1 refresh,2 host; never manual direct connect */
+static uint32_t online_generation,online_stamp;
+static uint8_t host_listed;   /* FIND MATCH host: the only host the directory (and its relay) carries */
+static pubaddr_t pa;          /* F-MP-PUBADDR: 32 B static, the typed-direct HOST page's public address */
+static uint8_t pa_tried;      /* a lookup ran for this visit of the HOST page */
+#define np lobby.play
+static int host_open(menu_t *m);
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+#include "directory_console_kos.h"
+#endif
+static uint32_t online_identity(const menu_t *m,unsigned action) {
+    uint32_t h=2166136261u;
+    const unsigned values[]={action,(unsigned)m->page,(unsigned)m->mp_row,(unsigned)menu_mp_crossplay_on(m),
+        action==2?(unsigned)m->mp_map:0,action==2?(unsigned)m->mp_type:0,
+        action==2?(unsigned)m->mp_score:0,action==2?(unsigned)m->mp_team:0,
+        action==2?(unsigned)m->op.colour:0};
+    for(unsigned i=0;i<sizeof values/sizeof *values;i++)h=(h^values[i])*16777619u;
+    if(action==2)for(unsigned i=0;i<OPS_TAG_LEN;i++)h=(h^(unsigned char)m->op.tag[i])*16777619u;
     return h;
+}
+const struct directory_setup_view *menu_online_view(void) {return directory_setup_view();}
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+int menu_online_capture(void) {return directory_console_active();}
+#endif
+void menu_online_cancel(void) {
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    directory_console_cancel();
+#endif
+    if(online_action||!directory_setup_drained()) {
+        online_action=0;directory_setup_cancel();
+    }
+}
+static int online_begin(menu_t *m,unsigned action) {
+    if(online_action) {
+        const directory_setup_view_t *v=directory_setup_view();
+        if(v->state==DSET_CHECKING)return 1;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+        if(directory_console_active())return 1;
+        if(v->state==DSET_NEEDS_TRANSFER)return directory_console_begin(1,action==2)?1:-1;
+#endif
+        /* CHECK VMU retries validation only. KOS may reuse the same device
+         * pointer after removal/reinsertion; no private setup is implied. */
+    }
+    directory_runtime_cancel();
+    online_generation=directory_setup_begin(action==2);if(!online_generation)return -1;
+    online_action=(uint8_t)action;online_stamp=online_identity(m,action);
+    /* A platform test can complete immediately; real VMU checks are async. */
+    if(directory_setup_view()->state==DSET_READY){online_action=0;return 0;}
+    return 1;
+}
+static void online_poll(menu_t *m) {
+    if(online_action&&online_stamp!=online_identity(m,online_action))menu_online_cancel();
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if(directory_console_active()) {
+        if(directory_console_poll()&&online_action)online_generation=directory_setup_begin(online_action==2);
+        m->mp_setup_revision=directory_setup_view()->revision;
+        if(directory_console_active())return;
+    }
+#endif
+    if(directory_runtime_drained()&&directory_publish_drained())directory_setup_poll();
+    const directory_setup_view_t *v=directory_setup_view();
+    m->mp_setup_revision=v->revision;
+    if(!online_action||!directory_setup_drained()||v->generation!=online_generation)return;
+    if(directory_setup_device_changed()) {
+        online_generation=directory_setup_begin(online_action==2);return;
+    }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if(v->state==DSET_SYNC){directory_console_begin(0,online_action==2);return;}
+#endif
+    if(v->state!=DSET_READY)return;
+    const unsigned action=online_action;online_action=0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if(action==1&&menu_mp_crossplay_on(m)){crossplay_provider_refresh();return;}
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+    if(action==1)directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
+    else if(!host_open(m)){m->page=PAGE_MP_HOST;m->mp_start_wait=0;}
+}
+
+static void directory_host_poll(void) {
+    if(host_listed&&!directory_leave_pending&&lobby.checked&&!lobby.preparing&&!lobby.data_error&&
+       np.opened&&np.started&&np.role==NET_ROLE_HOST&&net_link_state()==NET_L_UP&&mp_lobby_publish_open(&lobby)) {
+        const net_match_t *match=net_play_match(&np);
+        directory_publish_info_t info={0};
+        info.build=np.build;info.map_crc=match->map_crc;info.port=net_link_port();
+        info.map=match->map;info.mode=match->gametype;info.score=match->score;
+        /* A held slot is not counted, so its owner can still pick the row; a stranger who tries it is refused FULL by the host. */
+        info.players=(uint8_t)(1u+net_play_guests(&np));info.capacity=(uint8_t)net_play_capacity(&np);info.flags=(uint8_t)(net_play_limit_flags(&np)&NET_LIMIT_LISTING_MASK);
+        info.held=mp_lobby_publish_mode(&lobby)==2;info.match=mp_lobby_phase(&lobby)>=NET_PRE_LOAD;
+        memcpy(info.name,np.s.me.name,NET_NAME_LEN);
+        directory_publish_poll(&info);
+    } else directory_publish_poll(NULL);
 }
 
 static void menu_net_me(const menu_t *m, net_player_t *me) {
     memset(me, 0, sizeof *me);
-    me->colour = mp_type_teams(m->mp_type) ? (m->mp_team ? MENU_NET_HUE_BLUE : MENU_NET_HUE_RED) : m->op.colour;
-    const size_t n = strnlen(m->op.tag, OPS_TAG_LEN);
-    memcpy(me->name, n ? m->op.tag : "SPARTAN", n ? n : sizeof "SPARTAN" - 1);   /* no terminator copied: the memset keeps one */
+    me->colour = (uint8_t)((unsigned)menu_mp_armour(m) | (menu_mp_female(m) ? NET_COLOUR_FEMALE : 0u) | (mp_type_teams(m->mp_type) && m->mp_team ? NET_COLOUR_BLUE : 0u));   /* net_roster.h: the CUSTOMISE row and SEX, and the team asked for */
+    /* UI-09 CUSTOMISE NAME first, then the OUTPOST tag, then the default. The wire's name field is unchanged (NET_NAME_LEN, no protocol step). */
+    size_t custom = 0, tag = 0;
+    while (custom < MENU_MP_NAME_LEN && m->mp_name[custom]) custom++;
+    while (tag < OPS_TAG_LEN && m->op.tag[tag]) tag++;
+    const char *const name = custom ? m->mp_name : tag ? m->op.tag : "SPARTAN";
+    memcpy(me->name, name, custom ? custom : tag ? tag : sizeof "SPARTAN" - 1);   /* no terminator copied: the memset keeps one */
 }
 
 /* a new HOST / JOIN: what the last link left on the page goes */
 static void menu_net_fresh(menu_t *m) { m->mp_net.error = 0; m->mp_net.lost = 0; m->mp_net.reason = 0; }
+
+/* Guest through the relay. Token first, then the lobby, so game HELLO's 10 s clock never waits on
+ * HTTPS. Hello repeats each 2 s until WELCOME: a lost one costs a retry, and repeats hold the relay's
+ * 20 s guest timer through the file check. No relay (404): direct, the same lobby. Any other refusal: the join failed. */
+static struct { uint32_t ip,hello_due;uint16_t port;uint8_t pending,armed,hello[24]; } relay_guest;
+static void relay_guest_stop(void) {
+    if(relay_guest.pending)directory_relay_cancel();
+    relay_guest.armed=0;
+}
+static void relay_guest_poll(menu_t *m) {
+    if(relay_guest.pending) {
+        directory_dce_join_t join;
+        const int r=directory_relay_poll(&join);
+        if(r) {
+            const int cancelled=directory_relay_was_cancelled();
+            relay_guest.pending=0;directory_relay_release();
+            if(!cancelled&&r==-2)m->mp_net.lost=1;
+            else if(!cancelled) {
+                if(r>0) {
+                    memcpy(relay_guest.hello,"DCERLY2",8);memcpy(relay_guest.hello+8,join.token,16);
+                    relay_guest.ip=join.ip;relay_guest.port=join.port;relay_guest.armed=1;relay_guest.hello_due=net_link_ms();
+                }
+                net_player_t me;menu_net_me(m,&me);
+                if(mp_lobby_open(&lobby,NET_ROLE_GUEST,NULL,&me,relay_guest.ip,relay_guest.port,SERIAL_VERBOSE)<0){m->mp_net.lost=1;relay_guest.armed=0;}
+            }
+        }
+    }
+    if(!relay_guest.armed)return;
+    if((!lobby.preparing&&!np.opened)||net_play_joined(&np)){relay_guest.armed=0;return;}
+    if(net_link_state()==NET_L_UP&&(int32_t)(net_link_ms()-relay_guest.hello_due)>=0) {
+        (void)net_link_send(relay_guest.ip,relay_guest.port,relay_guest.hello,24);relay_guest.hello_due=net_link_ms()+2000;
+    }
+}
+
+int mp_net_poll(mp_net_data_fn on_data, void *user) {
+#if DCE_OPENCE
+    if (native) { opence_lobby_poll(native); return NET_PLAY_OFF; }
+#endif
+#if SERIAL_VERBOSE
+    /* Test images: a poll gap near the peer's 15 s drop timer (uninterruptible load step). */
+    static uint32_t last_poll;
+    const uint32_t poll_now=net_link_ms();
+    if(np.opened&&last_poll&&poll_now-last_poll>=NET_POLL_GAP_ROW_MS)printf("NET %c poll gap %lu ms (peer drops at %u)\n",np.tag,(unsigned long)(poll_now-last_poll),NET_DROP_MS);
+    last_poll=poll_now;
+#endif
+    const int status=mp_lobby_poll(&lobby, on_data, user);
+    directory_host_poll();return status;
+}
+
+int mp_net_directory_drained(void) { return directory_publish_idle(); }
+int mp_net_clock_offset(int32_t *offset) {
+    if (!np.started || !np.s.srtt) return 0;
+    *offset = np.s.peer_clock_offset; return 1;
+}
+int mp_net_can_start(void) {
+#if DCE_OPENCE
+    if (native) return 0;
+#endif
+    return mp_lobby_can_start(&lobby);
+}
+int mp_net_start(void) {
+#if DCE_OPENCE
+    if (native) return 0;
+#endif
+    return mp_lobby_start(&lobby);
+}
+int menu_net_start(void) { return mp_net_start(); }
+int menu_net_load_ready(void) {
+#if DCE_OPENCE
+#if DCE_OPENCE_WORLD_PROBE
+    if (native) return opence_lobby_probe_current(native) && !native->probe_taken && native->session.phase==OPENCE_LOADING;
+#else
+    if (native) return 0; /* real native loader/object integration still pending */
+#endif
+#endif
+    return lobby.checked && !lobby.preparing && !lobby.data_error &&
+        np.opened && np.link == NET_L_UP && net_link_state() == NET_L_UP && net_play_joined(&np) &&
+        mp_lobby_phase(&lobby) >= NET_PRE_LOAD && !mp_lobby_load_taken(&lobby);
+}
+#if DCE_OPENCE_WORLD_PROBE
+opence_lobby_t *mp_net_native_probe_take(void) {
+    if (!native || !menu_net_load_ready()) return NULL;
+    native->probe_taken=1; return native;
+}
+void mp_net_native_probe_finish(opence_lobby_t *l) {
+    if (l && l==native) { opence_lobby_probe_detach(l); l->probe_taken=0; opence_lobby_end(l); }
+}
+#endif
+
+/* Compare the whole agreed match, not just map/CRC or the current phase. The
+ * nonce distinguishes a guest that rejoined while this loader was busy. */
+static int mp_net_ticket_current(const mp_net_ticket_t *t) {
+#if DCE_OPENCE
+    if (native) return 0;
+#endif
+    if (!t || t->role != np.role || t->proto != np.s.proto || !np.started || !np.opened) return 0;
+    const net_match_t *m = net_play_match(&np);
+    if (np.role == NET_ROLE_GUEST && t->nonce[t->me] != np.s.nonce) return 0;
+    return t->match.slot == m->slot && t->match.map == m->map &&
+           t->match.gametype == m->gametype && t->match.score == m->score &&
+           t->match.seed == m->seed && t->match.map_crc == m->map_crc;
+}
+
+int mp_net_take_load(mp_net_ticket_t *t) {
+#if DCE_OPENCE
+    if (native) return 0;
+#endif
+    if (!t || !lobby.checked || lobby.preparing || lobby.data_error ||
+        !np.opened || np.link != NET_L_UP || net_link_state() != NET_L_UP || !net_play_joined(&np) ||
+        !lobby.roster.valid || !mp_lobby_take_load(&lobby)) return 0;
+    const net_roster_t *r = &lobby.roster;
+    memset(t, 0, sizeof *t);
+    t->match = *net_play_match(&np); t->role = (uint8_t)np.role;
+    t->local_link = np.s.link; t->peer_link = np.role == NET_ROLE_GUEST ? r->p[0].link : np.s.peer_link; t->proto = np.s.proto;
+    t->me = np.role == NET_ROLE_HOST ? 0u : r->you; t->humans = r->humans; t->bots = r->bots; t->flags = r->flags; t->version = r->version;
+    for (unsigned i = 0; i < r->humans; i++) {
+        t->player[i].colour = r->p[i].colour; memcpy(t->player[i].name, r->p[i].name, sizeof t->player[i].name);
+        t->link[i] = r->p[i].link;
+        if (np.role == NET_ROLE_HOST && i) {
+            const unsigned peer = lobby.slot_peer[i];
+            t->peer[i] = (uint8_t)peer; t->nonce[i] = np.peer[peer].peer_nonce;
+        }
+    }
+    if (np.role == NET_ROLE_GUEST) { t->nonce[t->me] = np.s.nonce; lobby.last_nonce = np.s.nonce; }
+    return 1;
+}
+
+int mp_net_roster_sync(mp_net_ticket_t *t, unsigned *seated, unsigned *fresh) {
+    *seated = *fresh = 0;
+    const net_roster_t *r = &lobby.roster;
+    if (!mp_net_ticket_current(t) || !r->valid || r->version == t->version) return 0;
+    const uint32_t own = t->nonce[t->me];
+    for (unsigned i = 0; i < r->humans; i++) {
+        t->player[i].colour = r->p[i].colour; memcpy(t->player[i].name, r->p[i].name, sizeof t->player[i].name);
+        t->link[i] = r->p[i].link;
+        if (np.role != NET_ROLE_HOST || !i) continue;
+        net_slot_t *q = &np.slot[i - 1u];
+        if (q->state != NET_SLOT_LIVE || (t->nonce[i] == q->nonce && i < t->humans)) continue;
+        *seated |= 1u << i;
+        if (q->fresh) *fresh |= 1u << i;
+        q->fresh = 0; t->peer[i] = q->peer; t->nonce[i] = q->nonce;
+    }
+    t->humans = r->humans; t->bots = r->bots; t->flags = r->flags; t->version = r->version;
+    if (np.role == NET_ROLE_GUEST) { t->me = r->you; t->nonce[t->me] = own; }
+    return 1;
+}
+void mp_net_close_joins(const mp_net_ticket_t *t) {
+    if (mp_net_ticket_current(t) && np.role == NET_ROLE_HOST) np.running = np.late = 0;
+}
+
+int mp_net_match_state(const mp_net_ticket_t *t) {
+    if (!mp_net_ticket_current(t) || !lobby.checked || lobby.preparing || lobby.data_error ||
+        np.link != NET_L_UP || net_link_state() != NET_L_UP || !mp_lobby_load_taken(&lobby) || mp_lobby_phase(&lobby) < NET_PRE_LOAD) return -1;
+    if (!net_play_joined(&np) && (np.role != NET_ROLE_HOST || (!t->bots && !net_play_held(&np)))) return -1;   /* a host with bots, or with a slot held, plays on alone */
+    if (np.role == NET_ROLE_GUEST && !net_pregame_bind(&lobby.game[0], &np.s)) return -1;
+    return mp_lobby_phase(&lobby) == NET_PRE_RUN;
+}
+
+int mp_net_loaded(const mp_net_ticket_t *t) {
+    if (mp_net_match_state(t) < 0) return 0;
+    if (mp_lobby_phase(&lobby) >= NET_PRE_LOADED) return 1;
+    return mp_lobby_loaded(&lobby);
+}
+
+int mp_net_slot_live(const mp_net_ticket_t *t, unsigned slot) {
+    if (!mp_net_ticket_current(t) || slot >= t->humans) return 0;
+    if (np.role != NET_ROLE_HOST || !slot) return 1;
+    const net_session_t *o = &np.peer[t->peer[slot]];
+    return o->state == NET_S_JOINED && o->peer_nonce == t->nonce[slot];
+}
+
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+/* Test image: a guest's session, or a host's sum over its guests (worst ping). age: ms since a packet came in. */
+void mp_net_ceiling_stats(uint32_t *srtt, uint32_t *rx, uint32_t *lost, uint32_t *age) {
+    const net_session_t *s = &np.s;
+    *srtt = s->srtt; *rx = s->rx_pkts; *lost = s->lost;
+    *age = s->state == NET_S_JOINED || np.role == NET_ROLE_HOST ? net_link_ms() - s->t_rx : 0;
+}
+#endif
+
+int mp_net_from(const mp_net_ticket_t *t) {
+    if (np.role != NET_ROLE_HOST) return 0;
+    for (unsigned s = 1; s < t->humans; s++) if (t->peer[s] == np.rx_from && mp_net_slot_live(t, s)) return (int)s;
+    return -1;
+}
+
+unsigned mp_net_send(const mp_net_ticket_t *t, unsigned slot, int kind, const void *data, unsigned len) {
+    if (!data || !len || len > NET_MAX_PAYLOAD || mp_net_match_state(t) != 1) return 0;
+    const int host = t->role == NET_ROLE_HOST;
+    const int state_kind = host ? NET_K_SNAP : NET_K_INPUT;
+    const int damage_kind = host ? NET_K_DAMAGE : NET_K_DAMAGE_ACK;
+    if (kind != state_kind && (t->proto != NET_PROTO || (kind != damage_kind && !(host && (kind == NET_K_ITEMS || kind == NET_K_RULES || kind == NET_K_BLAST))))) return 0;
+    if (!host) return net_play_send(&np, kind, data, len);
+    return mp_net_slot_live(t, slot) && slot ? net_play_send_to(&np, t->peer[slot], kind, data, len) : 0;
+}
+
+int mp_net_playing(const mp_net_ticket_t *t, unsigned slot) {
+    if (mp_net_match_state(t) != 1) return 0;
+    if (t->role == NET_ROLE_HOST && (!slot || !mp_net_slot_live(t, slot))) return 0;
+    net_pregame_playing(&lobby.game[t->role == NET_ROLE_HOST ? t->peer[slot] : 0u]);
+    return 1;
+}
+
+void mp_net_finish(const mp_net_ticket_t *t, int reason) {
+    if (mp_net_ticket_current(t)) mp_lobby_end(&lobby, reason, 0);
+}
+
+int mp_net_next_round(const mp_net_ticket_t *t) {
+    if (!mp_net_ticket_current(t) || !lobby.checked || lobby.preparing || lobby.data_error || np.link != NET_L_UP || net_link_state() != NET_L_UP) return 0;
+    if (np.role == NET_ROLE_GUEST && !net_play_joined(&np)) return 0;
+    mp_lobby_round_end(&lobby);
+    return 1;
+}
+int mp_net_round_heard(void) { return lobby.round_next != 0; }
+/* F-MP-ROOM-RULES: SET UP MATCH's DONE, in a room back from a match. */
+static int menu_net_match_vehicles(const menu_t *m);
+int menu_net_round_rules(menu_t *m) {
+    const int score = mp_type_score_value(m->mp_type, m->mp_score);
+    const int r = mp_lobby_round_rules(&lobby, (unsigned)m->mp_map, (unsigned)m->mp_type, (unsigned)(score > 255 ? 255 : score), (unsigned)menu_net_match_vehicles(m));
+    if (r < 0) return r;   /* the old rules stay, all of them */
+    lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots);
+    lobby.late_wanted = (uint8_t)(m->mp_late != 0);
+    return 0;
+}
+int menu_net_room(void) {
+    if (!np.started || !np.opened || np.link != NET_L_UP || net_link_state() != NET_L_UP) return 0;
+    return np.role == NET_ROLE_HOST ? 1 : net_play_joined(&np) ? 2 : 0;
+}
+
+#if DCE_OPENCE
+int menu_net_crossplay(menu_t *m, int enabled) {
+    if (!m || native || lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) return -1;
+    m->mp_native = enabled != 0;
+    memset(&m->mp_net, 0, sizeof m->mp_net);
+    return 0;
+}
+
+static void native_tick(menu_t *m) {
+    menu_net_view_t *v = &m->mp_net;
+    if (!native) { v->busy = 0; return; } /* keep the last refusal on screen */
+    opence_lobby_poll(native);
+    memset(v, 0, sizeof *v);
+    v->ind.ping_ms = NET_PING_NONE;
+    v->busy = native->phase != OPENCE_LOBBY_CLOSED;
+    v->checking = native->data_pending ? (native->phase == OPENCE_LOBBY_CLOSING ? 3 : 1) : 0;
+    v->verified = native->verified;
+    v->data_error = native->failure == OPENCE_LOBBY_DATA ? NET_R_MAP : 0;
+    v->error = native->link_error;
+    v->trying = (uint8_t)net_link_trying();
+    const int up = net_link_state() == NET_L_UP;
+    v->link = up ? (uint8_t)net_link_type() : 0;
+    /* Listed host: the relay is the address. Only a host the directory cannot list shows one. */
+    v->ip = up && (directory_setup_view()->state!=DSET_READY || directory_publish_failed()) ? net_link_ip() : 0; v->port = up ? net_link_port() : 0;
+    if (native->phase == OPENCE_LOBBY_CLOSING) {
+        v->status = NET_PLAY_CLOSING; v->ind.state = NET_IND_LEAVING;
+    } else if (native->phase == OPENCE_LOBBY_LINK) {
+        v->status = NET_PLAY_CONNECTING; v->ind.state = NET_IND_CONNECTING;
+    } else if (native->phase == OPENCE_LOBBY_SESSION) {
+        opence_session_t *s = &native->session;
+        v->status = s->settings_valid ? NET_PLAY_JOINED : NET_PLAY_JOINING;
+        v->ind.state = s->settings_valid ? NET_IND_ONLINE : NET_IND_JOINING;
+        /* No native latency/quality estimate is measured by admission. */
+        if (s->settings_valid) v->ind.quality = 255;
+        if (s->settings_valid) {
+            const int profile = -(int)native->profile_result;
+            v->reason = profile == OPENCE_CONTENT_BAD_ROSTER || profile == OPENCE_CONTENT_BAD_STATE ? MENU_NATIVE_WAIT_PLAYER :
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+                profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
+#else /* POC-ONLY BASELINE */
+                profile == OPENCE_CONTENT_MISSING_CAPABILITY ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
+#endif /* POC-ONLY END */
+            v->players = s->settings.player_count > NET_MAX_HUMANS ? NET_MAX_HUMANS : s->settings.player_count;
+            for (unsigned i = 0; i < v->players; i++) {
+                net_play_slot_t *sl = &v->slots[i];
+                const uint8_t *p = s->settings.players[i];
+                sl->present = 1; sl->is_you = p[28] == s->machine; sl->ping_ms = NET_PING_NONE;
+                for (unsigned c = 0; c < 12 && c < NET_NAME_LEN; c++) {
+                    const unsigned cp = p[c * 2] | (unsigned)p[c * 2 + 1] << 8;
+                    if (!cp) break;
+                    sl->name[c] = cp >= 32 && cp < 127 ? (char)cp : '?';
+                }
+            }
+            /* Show setup only after the exact native profile was recognized. */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            if (native->map >= 0 && (profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK)) {
+#else /* POC-ONLY BASELINE */
+            if (profile == OPENCE_CONTENT_MISSING_CAPABILITY) {
+#endif /* POC-ONLY END */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+                v->match.map = native->map; v->match.gametype = 0; v->match.score = 15;
+#else /* POC-ONLY BASELINE */
+                v->match.map = MAP_MP_DEFAULT; v->match.gametype = 0; v->match.score = 15;
+#endif /* POC-ONLY END */
+            }
+        }
+    }
+    if (native->phase == OPENCE_LOBBY_CLOSED) {
+#if DCE_OPENCE_WORLD_PROBE
+        if (native->probe_taken) return; /* loader/world borrower still owns this loan */
+#endif
+        if (native->failure) {
+            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? MENU_NATIVE_REJECTED :
+                native->transport_error == OPENCE_TRANSPORT_IN_GAME ? MENU_NATIVE_GAME_RUNNING : MENU_NATIVE_CONNECTION;
+            v->status = native->failure == OPENCE_LOBBY_REFUSED ? NET_PLAY_REFUSED : NET_PLAY_LOST;
+            v->lost = native->failure != OPENCE_LOBBY_DATA; v->ind.state = v->lost ? NET_IND_LOST : NET_IND_NONE;
+        }
+        menu_native_arena_release(native); native = NULL;
+    }
+}
+#endif
 
 /* her rule 11-05: the failure the session status just turned into, as a pop-up (menu_mp_fail); once, on the change (the link / session serial row prints too) */
 static int menu_net_why(int st) {
@@ -62,54 +479,65 @@ static int menu_net_why(int st) {
         default: return MP_FAIL_NET_START;   /* NET_E_SOCKET */
         }
     case NET_PLAY_NO_ANSWER: return MP_FAIL_NO_ANSWER;
-    case NET_PLAY_REFUSED: { const int r = net_play_reason(&np); return r == NET_R_OLD || r == NET_R_NEW || r == NET_R_BUILD ? MP_FAIL_VERSION : MP_FAIL_REFUSED; }
+    case NET_PLAY_REFUSED: { const int r = net_play_reason(&np); return r == NET_R_OLD || r == NET_R_NEW || r == NET_R_BUILD ? MP_FAIL_VERSION : r == NET_R_MAP ? MP_FAIL_DATA : MP_FAIL_REFUSED; }
     case NET_PLAY_LOST: return MP_FAIL_HOST_LOST;
     default: return -1;
     }
 }
 
-static uint8_t menu_net_xb_view(int st) { return st == XBP_LINK || st == XBP_SEARCHING ? MENU_XB_SEARCHING : st == XBP_DONE ? MENU_XB_DONE : MENU_XB_IDLE; }
-
-/* The search's frame: stopped once the page leaves LOCAL (LAN) with XBOX; the view for the JOIN note; 1 when it showed a pop-up this frame */
-static int menu_net_xbox_step(menu_t *m) {
-    menu_net_view_t *v = &m->mp_net;
-    if (xbp.state != XBP_LINK && xbp.state != XBP_SEARCHING) return 0;
-    if (m->page != PAGE_MP_KIND || m->mp_kind != MP_KIND_LAN || menu_mp_lan_xplay(m) != MENU_LAN_XBOX) { xbp_stop(&xbp); v->xb_state = menu_net_xb_view(xbp.state); return 0; }
-    const unsigned had = xbp.count;
-    const int st = xbp_tick(&xbp, net_link_ms());
-    v->xb_state = menu_net_xb_view(st); v->xb_count = xbp.count;
-    for (unsigned i = 0; i < XBP_MAX; i++) v->xb_ip[i] = i < xbp.count ? xbp.r[i].ip : 0u;
-    const int why = st == XBP_FAILED ? xbp.fail : !had && xbp.count ? MP_FAIL_XBOX_JOIN : st == XBP_DONE && !xbp.count ? MP_FAIL_XBOX_NONE : -1;
-    if (why < 0) return 0;
-    menu_mp_fail(m, why);
-    return 1;
-}
-
-int menu_net_xbox(menu_t *m) {
-    if (np.opened) return MP_FAIL_CLOSING_JOIN;   /* a session still holds the link (Lead: the search only with none) */
-    const int r = xbp_start(&xbp, net_link_ms());
-    if (r) return r;
-    m->mp_net.xb_state = MENU_XB_SEARCHING; m->mp_net.xb_count = 0; memset(m->mp_net.xb_ip, 0, sizeof m->mp_net.xb_ip);
-    return -1;
-}
-
 void menu_net_tick(menu_t *m) {
-    static uint8_t last;   /* the status last frame */
+    static uint8_t last;   /* the status last frame: a new failure is one pop-up */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    xplist_menu = m;
+    crossplay_provider_poll();
+    if (m->page == PAGE_MP_BROWSER && menu_mp_crossplay_on(m)) m->mp_row = crossplay_provider_track(m->mp_row);
+    /* The title menu redraws only when menu_t changes: a new list has to show there. */
+    { static uint32_t xplist_revision; const uint32_t r = crossplay_provider_view()->revision; if (r != xplist_revision) { xplist_revision = r; m->mp_crossplay_revision = r; } }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+    directory_runtime_poll();
+    online_poll(m);
+    relay_guest_poll(m);
+    if(directory_leave_pending&&directory_runtime_drained()&&directory_publish_drained()&&directory_setup_drained()&&directory_relay_drained()) {
+        directory_leave_pending=0;menu_net_leave();
+    }
+    const directory_browser_view_t *directory=directory_runtime_view();
+    if(m->mp_directory_revision!=directory->revision) {
+        m->mp_directory_revision=directory->revision;
+        if(m->page==PAGE_MP_BROWSER&&directory->state!=DB_LOADING) {
+            m->mp_row=0;
+            for(unsigned i=0;i<directory->count;i++)if(directory->rows[i].joinable){m->mp_row=(int)i+2;break;}
+        }
+    }
+#if DCE_OPENCE
+    if (m->mp_native || native) {
+        native_tick(m);
+        m->mp_net.busy |= !directory_runtime_drained() || net_link_state()!=NET_L_DOWN;
+        return;
+    }
+#endif
     menu_net_view_t *v = &m->mp_net;
-    const int shown = menu_net_xbox_step(m);   /* first: a link failure under the search is its pop-up, not a second one below */
-    const int st = net_play_poll(&np, 0, 0);
-    if (st != last) { last = (uint8_t)st; if (!shown) menu_mp_fail(m, menu_net_why(st)); }   /* -1: not a failure, nothing shown */
+    const int st = mp_net_poll(NULL, NULL);
+    if (st != last) { last = (uint8_t)st; menu_mp_fail(m, menu_net_why(st)); }   /* -1: not a failure, nothing shown */
+    {   /* F-MP-DATA-POPUP: the same box for a data check that failed here, and once a room for a player this host turned away */
+        static uint8_t last_data;
+        if (lobby.data_error != last_data) { last_data = lobby.data_error; if (last_data == NET_R_MAP) menu_mp_fail(m, MP_FAIL_DATA); }
+        if (np.mismatch == 1 && np.role == NET_ROLE_HOST && m->page == PAGE_MP_HOST) { np.mismatch = 2; menu_mp_fail(m, MP_FAIL_PLAYER_DATA); }
+    }
     if (st == NET_PLAY_LINK_FAILED) {
         v->error = (uint8_t)net_link_error();
-        net_play_leave(&np, NET_R_QUIT);   /* closes the FAILED link: the next HOST / JOIN is a new open */
+        menu_net_leave(); /* drains directory HTTPS before closing failed link */
     }
     if (net_play_take_lost(&np)) v->lost = 1;
     v->ind = net_play_indicator(&np);
-    v->status = (uint8_t)st;
+    v->status = (uint8_t)(relay_guest.pending ? NET_PLAY_JOINING : st);
     v->trying = (uint8_t)net_link_trying();
-    v->busy = (uint8_t)net_play_link_busy(&np);
+    v->busy = (uint8_t)(mp_lobby_busy(&lobby) || !directory_runtime_drained() || !directory_publish_drained() || !directory_setup_drained() || !directory_relay_drained() || net_link_state()!=NET_L_DOWN);
+    v->checking = 0; v->data_error = lobby.data_error; v->verified = lobby.checked;
+    v->can_start = (uint8_t)mp_net_can_start();
     const int up = net_link_state() == NET_L_UP;
-    if (m->page == PAGE_MP_HOST) {   /* once per visit, when the link is up: NAT-PMP, then STUN (src/net/pubaddr.h) */
+    /* F-MP-PUBADDR, typed direct connect only: a listed host never looks up or shows an address (the relay is its address), and neither does a LOCAL (LAN) host (its guest types the LAN address). */
+    if (m->page == PAGE_MP_HOST && m->mp_kind == MP_KIND_H2H && !host_listed) {
         if (!up && pa.state != PA_IDLE) pubaddr_reset(&pa);   /* the link went: what it found is gone */
         if (up && !pa_tried) { pa_tried = 1; pubaddr_start(&pa, net_link_ms()); }
         else if (up) pubaddr_tick(&pa, net_link_ms());
@@ -117,32 +545,203 @@ void menu_net_tick(menu_t *m) {
         v->pub_ip = pubaddr_shown(&pa);
     } else {
         pa_tried = 0;   /* the next visit asks again; a found mapping stays until B / the link closes */
+        v->pub_state = PA_IDLE; v->pub_ip = 0;
     }
     v->link = up ? (uint8_t)net_link_type() : (uint8_t)NET_LINK_NONE;
-    v->ip = up ? net_link_ip() : 0;
+    v->ip = up && m->mp_kind == MP_KIND_LAN ? net_link_ip() : 0;   /* only a LOCAL (LAN) host's page draws it: a listed host hides it, a typed-direct host shows the public one */
     v->port = up ? net_link_port() : 0;
     if (np.started) v->reason = (uint8_t)net_play_reason(&np);
-    v->match = np.role == NET_ROLE_GUEST && net_play_joined(&np) ? *net_play_match(&np) : (net_match_t){ 0 };
+    v->match = np.started && (np.role == NET_ROLE_HOST || net_play_joined(&np)) ? *net_play_match(&np) : (net_match_t){ 0 };
+    v->round_room = (uint8_t)(np.role == NET_ROLE_HOST && lobby.round_again && net_play_guests(&np));
     v->players = (uint8_t)net_play_slots(&np, v->slots);
+    v->capacity = (uint8_t)net_play_capacity(&np);
+    v->vehicles = (uint8_t)(np.role == NET_ROLE_HOST ? np.vehicles : lobby.roster.valid && (lobby.roster.flags & NET_LIMIT_VEHICLES));
+    if (np.role == NET_ROLE_HOST && lobby.roster.valid && !np.locked && lobby.roster.humans == v->players)   /* the host's plates read what it sends: same order until START */
+        for (unsigned i = 0; i < v->players; i++) { v->slots[i].colour = lobby.roster.p[i].colour; memcpy(v->slots[i].name, lobby.roster.p[i].name, sizeof v->slots[i].name); }
+    if (np.role == NET_ROLE_GUEST && lobby.roster.valid && net_play_joined(&np) && v->players) {   /* the host's list, its own ping kept on the host's plate */
+        const net_roster_t *r = &lobby.roster;
+        const net_play_slot_t host_plate = v->slots[0];
+        memset(v->slots, 0, sizeof v->slots);
+        for (unsigned i = 0; i < r->humans; i++) {
+            net_play_slot_t *sl = &v->slots[i];
+            sl->present = 1; sl->is_host = i == 0; sl->is_you = i == r->you; sl->link = r->p[i].link; sl->colour = r->p[i].colour; sl->ping_ms = NET_PING_NONE;
+            memcpy(sl->name, r->p[i].name, sizeof sl->name);
+        }
+        v->slots[0].quality = host_plate.quality; v->slots[0].ping_ms = host_plate.ping_ms;
+        v->players = r->humans;
+    }
 }
 
 int menu_net_host(menu_t *m) {
+    if(!m||menu_mp_crossplay_on(m)||lobby.preparing||!directory_publish_drained()||net_link_state()==NET_L_CLOSING)return -1;
+    host_listed=m->mp_kind==MP_KIND_FIND;
+    if(!host_listed)return host_open(m);   /* LOCAL (LAN), HEAD-TO-HEAD (IP): no directory, no VMU step, no listing */
+    const int setup=online_begin(m,2);return setup?setup:host_open(m);
+}
+/* This match places vehicles: a map with drawn vehicles (tools/assets/convert_vehicle_collision.py MP_VEHICLE_HULLS) and GAME OPTIONS VEHICLE SET not NONE.
+ * Goes in ROSTER flags; the dial-up limits follow (user 11-05: 4 players no vehicles, or 2 with). */
+static int menu_net_match_vehicles(const menu_t *m) {
+    const map_mp_t *map = map_mp((unsigned)(MAP_MP_FIRST + m->mp_map));
+    if (!map_mp_has_vehicles(map)) return 0;
+    mp_variant_t v;
+    mpo_variant(&v, m->mp_type);   /* Oddball's retail set is none: no vehicle limit on a modem */
+    return v.vehicle_set == MP_VEH_SET_NONE ? 0 : 1 + (int)v.vehicle_set;   /* ROSTER flags carry the set, so guests load and place the same */
+}
+
+static int host_open(menu_t *m) {
+    directory_runtime_cancel();
+    if(!directory_runtime_drained()||!directory_publish_drained())return -1;
+#if DCE_OPENCE
+    if (native || m->mp_native) return -1; /* this client joins a native host */
+#endif
     net_player_t me;
     menu_net_me(m, &me);
-    const net_match_t match = { 0, (uint8_t)m->mp_map, (uint8_t)m->mp_type, (uint8_t)(mp_type_score_value(m->mp_type, m->mp_score) > 255 ? 255 : mp_type_score_value(m->mp_type, m->mp_score)), net_link_ms() | 1u, 0u };   /* score: the SCORE row's number in its own unit (kills, captures, minutes, laps; the byte holds 255 at most: the 500 kills row sends 255, to widen with the wire); seed: the clock, never 0; map crc: step 5 */
+    const int score = mp_type_score_value(m->mp_type, m->mp_score);
+    const net_match_t match = { 1, (uint8_t)m->mp_map, (uint8_t)m->mp_type, (uint8_t)(score > 255 ? 255 : score), net_link_ms() | 1u, 0u };   /* score: the SCORE row's number; mp_lobby_rules_valid refuses what the network match cannot carry; map crc filled from verified map bytes before listening */
     menu_net_fresh(m);
-    return net_play_host(&np, menu_net_build(), &match, &me, SERIAL_VERBOSE);
+    lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots);
+    lobby.vehicles_wanted = (uint8_t)menu_net_match_vehicles(m);
+    lobby.late_wanted = (uint8_t)(m->mp_late != 0);   /* JOIN IN PROGRESS, default ON; a rejoin into a held slot is always on */
+    return mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, SERIAL_VERBOSE);
 }
 
 int menu_net_join(menu_t *m) {
+    menu_online_cancel(); /* direct LAN/manual connect has no VMU prerequisite */
+    directory_setup_poll();
+    if(!directory_setup_drained())return -1;
+    directory_runtime_cancel();
+    relay_guest_stop();
+    if(!directory_runtime_drained()||!directory_publish_drained()||!directory_relay_drained())return -1;
     const uint32_t ip = menu_mp_join_ip(m);
     const uint16_t port = menu_mp_join_port(m);
     if (!ip || !port) return -1;
     net_player_t me;
     menu_net_me(m, &me);
+#if DCE_OPENCE
+    if (m->mp_native) {
+        if (native) return native->host_ip == ip && native->host_port == port && native->phase < OPENCE_LOBBY_CLOSING ? 0 : -1;
+        if (lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) return -1;
+        uint32_t generation = 0;
+        native = menu_native_arena_acquire(sizeof *native, &generation);
+        if (!native) { m->mp_net.error = NET_E_NOMEM; return -1; }
+        memset(&m->mp_net, 0, sizeof m->mp_net);
+        if (opence_lobby_begin(native, me.name, ip, port, generation) < 0) {
+            menu_native_arena_release(native); native = NULL;
+            m->mp_net.data_error = NET_R_MAP; return -1;
+        }
+        native_tick(m); return 0;
+    }
+#endif
     menu_net_fresh(m);
-    return net_play_join(&np, menu_net_build(), &me, ip, port, SERIAL_VERBOSE);
+    return mp_lobby_open(&lobby, NET_ROLE_GUEST, NULL, &me, ip, port, SERIAL_VERBOSE);
 }
 
-void menu_net_end(void) { pubaddr_stop(&pa); pa_tried = 0; net_play_end(&np, NET_R_QUIT); }
-void menu_net_leave(void) { pubaddr_stop(&pa); pa_tried = 0; net_play_leave(&np, NET_R_QUIT); }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static char route_invite[CROSSPLAY_INVITE_LEN + 1]; /* whole row identity for the route's life */
+int menu_net_join_invite(void *menu, const char *invite) {
+    menu_t *m = menu;
+    if (!m || !invite || native || lobby.preparing || np.opened || (net_link_state() != NET_L_DOWN && net_link_state() != NET_L_UP)) return -1;
+    directory_runtime_cancel(); relay_guest_stop();
+    if (!directory_runtime_drained() || !directory_publish_drained() || !directory_relay_drained()) return -1;
+    net_player_t me; menu_net_me(m, &me);
+    uint32_t generation = 0;
+    native = menu_native_arena_acquire(sizeof *native, &generation);
+    if (!native) { m->mp_net.error = NET_E_NOMEM; return -1; }
+    memset(&m->mp_net, 0, sizeof m->mp_net);
+    memcpy(route_invite, invite, sizeof route_invite);
+    if (opence_lobby_begin_invite(native, me.name, route_invite, generation) < 0) {
+        menu_native_arena_release(native); native = NULL;
+        m->mp_net.data_error = NET_R_MAP; return -1;
+    }
+    native_tick(m); return 0;
+}
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+
+void menu_net_end(void) {
+    pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
+    directory_publish_stop();
+#if DCE_OPENCE
+    if (native) { opence_lobby_end(native); return; }
+#endif
+    mp_lobby_end(&lobby, NET_R_QUIT, 0);
+}
+void menu_net_leave(void) {
+    pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
+    menu_online_cancel();directory_setup_poll();
+    directory_runtime_cancel();
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    crossplay_provider_cancel();
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+    relay_guest_stop();
+    directory_publish_stop();directory_publish_poll(NULL);
+    if(!directory_runtime_drained()||!directory_publish_drained()||!directory_setup_drained()||!directory_relay_drained()){directory_leave_pending=1;return;}
+#if DCE_OPENCE
+    if (native) { opence_lobby_end(native); return; }
+#endif
+    mp_lobby_end(&lobby, NET_R_QUIT, 1);
+}
+
+void menu_directory_refresh(menu_t *m) {
+    if(!m||lobby.preparing||np.opened)return;
+#if DCE_OPENCE
+    if(native)return;
+#endif
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    /* The public list. Its TLS needs the VMU's seed: a card without one takes the same setup as the DCE list, then fetches. */
+    if (menu_mp_crossplay_on(m)) {
+        const directory_browser_view_t *xv = crossplay_provider_view();
+        if ((online_action || xv->error == DB_ERR_ENTROPY) && online_begin(m, 1)) return;
+        crossplay_provider_refresh();
+        return;
+    }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+    if(!online_begin(m,1))directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
+}
+void menu_directory_cancel(void) {
+    menu_online_cancel();
+    directory_runtime_cancel();
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    crossplay_provider_cancel();
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+}
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+const struct directory_browser_view *menu_directory_view(void) { return xplist_menu && menu_mp_crossplay_on(xplist_menu) ? crossplay_provider_view() : directory_runtime_view(); }
+int menu_directory_modem(const menu_t *m) { return m&&menu_mp_crossplay_on(m)&&crossplay_platform_modem(); }
+int menu_directory_page(menu_t *m,int delta) { return m&&menu_mp_crossplay_on(m)?crossplay_provider_page(delta):0; }
+#else /* POC-ONLY BASELINE */
+const struct directory_browser_view *menu_directory_view(void) { return directory_runtime_view(); }
+#endif /* POC-ONLY END */
+int menu_directory_join(menu_t *m,unsigned row) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    /* An invite is not a DCE entry and not an address: the route gets the row, or nothing happens. */
+    if (m && menu_mp_crossplay_on(m)) {
+        crossplay_row_t picked;
+        if (!crossplay_provider_select(row,&picked)) return -1;
+        /* The join takes over the list's link: a route on a link closed and reopened here found no brokers (Flycast, 2026-11-07). */
+        crossplay_provider_release();crossplay_provider_poll();
+        if (!crossplay_provider_drained()) return -1;
+        return crossplay_route_join(m,&picked);
+    }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+    directory_dce_entry_t entry;
+    if(!m||!directory_runtime_select_dce(row,&entry))return -1;
+    directory_runtime_cancel();directory_runtime_poll();
+    if(!directory_runtime_drained()||!directory_relay_drained())return -1;
+    m->mp_map=entry.map;m->mp_type=entry.mode;
+    m->mp_score=menu_mp_score_default(m->mp_type);
+    for(int i=0;i<menu_mp_score_count(m->mp_type);i++)if(mp_type_score_value(m->mp_type,i)==(int)entry.score)m->mp_score=i;
+    net_player_t me;menu_net_me(m,&me);menu_net_fresh(m);
+    relay_guest.ip=entry.ip;relay_guest.port=entry.port;relay_guest.armed=0;
+    if(directory_relay_begin(entry.id)<0) {
+        const int error=mp_lobby_open(&lobby,NET_ROLE_GUEST,NULL,&me,entry.ip,entry.port,SERIAL_VERBOSE);
+        if(error)directory_runtime_fail(DB_ERR_JOIN);
+        return error;
+    }
+    relay_guest.pending=1;
+    return 0;
+}

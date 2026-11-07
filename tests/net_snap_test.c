@@ -4,7 +4,9 @@
  * wrap), the guest's checks (player, killer, position finite and in bound, weapon), then a lossy reordered 10 Hz stream. */
 #include <stdio.h>
 #include <math.h>
+#include <float.h>
 #include "net_snap.h"
+#include "net_float_fixture.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -28,6 +30,9 @@ static void test_packing(void) {
     CHECK(net_snap_part_pack(0.1f, NET_SNAP_VELOCITY_SCALE) == 102);  /* floor(102.4 + 0.5) */
     CHECK(net_snap_part_pack(-0.05f, NET_SNAP_VELOCITY_SCALE) == -51); /* floor(-51.2 + 0.5) */
     CHECK(net_snap_part_pack(100.0f, NET_SNAP_VELOCITY_SCALE) == 32767 && net_snap_part_pack(-100.0f, NET_SNAP_VELOCITY_SCALE) == -32767);
+    CHECK(net_snap_part_pack(FLT_MAX, NET_SNAP_VELOCITY_SCALE) == 32767);
+    CHECK(net_snap_part_pack(-FLT_MAX, NET_SNAP_VELOCITY_SCALE) == -32767);
+    CHECK(net_snap_vitality_pack(FLT_MAX) == 65535);
 }
 
 static void test_wire(void) {
@@ -82,17 +87,19 @@ static void test_take(void) {
 static void test_checks(void) {
     uint8_t b[NET_MAX_PAYLOAD];
     net_snap_player_t p = mk(0), got;
-    p.player = 2; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));   /* NET_MAX_PLAYERS 2 */
-    p = mk(1); p.killer = 5; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));
-    p = mk(1); p.pos[1] = NAN; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));
-    p = mk(1); p.pos[2] = INFINITY; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));
+    p.player = NET_MAX_PLAYERS; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));
+    p = mk(1); p.killer = NET_MAX_PLAYERS; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));
+    p = mk(1); net_snap_put(b, 1, &p, 1); net_put32(b + 12, 0x7FC00000u); CHECK(!net_snap_get_player(&got, b, 0));
+    p = mk(1); net_snap_put(b, 1, &p, 1); net_put32(b + 16, 0x7F800000u); CHECK(!net_snap_get_player(&got, b, 0));
     p = mk(1); p.pos[0] = -40000.0f; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));   /* UNIT_WORLD_BOUND 32768 */
     p = mk(1); p.pos[0] = 32768.0f; net_snap_put(b, 1, &p, 1); CHECK(net_snap_get_player(&got, b, 0));    /* on the bound: fine */
     p = mk(1); p.weapon = 4; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));
     p = mk(1); p.weapon = 3; net_snap_put(b, 1, &p, 1); CHECK(net_snap_get_player(&got, b, 0));
     p = mk(1); p.weapon = -2; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));
     p = mk(1);                                                        /* a NaN or infinity from the host packs as 0: velocity, body, camouflage, yaw */
-    p.vel[0] = NAN; p.body = NAN; p.camo = NAN; p.yaw = NAN; p.vel[1] = INFINITY;
+    net_test_float_bits(&p.vel[0], 0x7FC00000u); net_test_float_bits(&p.body, 0x7FC00000u);
+    net_test_float_bits(&p.camo, 0x7FC00000u); net_test_float_bits(&p.yaw, 0x7FC00000u);
+    net_test_float_bits(&p.vel[1], 0x7F800000u);
     net_snap_put(b, 1, &p, 1);
     CHECK(net_snap_get_player(&got, b, 0));
     CHECK(got.vel[0] == 0.0f && got.vel[1] == 0.0f && got.body == 0.0f && got.camo == 0.0f && got.yaw == 0.0f);
