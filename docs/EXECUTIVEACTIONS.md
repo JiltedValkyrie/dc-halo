@@ -472,3 +472,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity PASS (waiver needed; PARITYTEST heap rows are perturbed by the autosave: judge gates on HEAP after load, look for HEAPFRAG vmu save before a bad row). Senior: numbers as stated.
 - Call: WAIVE the +1.49 KB / +24 B against the 2 MB gameplay-heap gate (about 0.07 % of it); the SAVING line, SAVE rows, once-per-boot notice and the profile re-arm ship; PARITYTEST reports state that autosave was on; the release default (no VMU write at a checkpoint) stays until her boot shows the hitch is acceptable.
 - Why: she asked for a visible save and a profile write that retries; the cost is small and the release behaviour is unchanged.
+
+## 2026-11-07 Zanzibar (#52): host and mask width
+- Question: Zanzibar needs vehicles (Halo 1 vehicles only, her word) and is the 17th MP map; the MP win mask is a u16 (PRF_MP_MAPS_ALL 0xFFFF).
+- Data (Junior survey): BSP set 2.71 MB (Ivory Tower 2.86 MB ships), 223 KB textures at our formats, vertex lit, 59 starts, 7 vehicle rows. hangemhigh has no vehicle pack; bloodgulch has it (vehicles.bin 7.3 KB, audio 57.8 KB).
+- Call: host Zanzibar in bloodgulch; the three H2 maps stay in hangemhigh. Widen mp_maps to u32 first (same 64 B file, old files read). Gate: HEAP after load >= 2048 KB on zanzibar in a PARITYTEST boot. Camo and vehicle swap rows come from Scholar. Zanzibar wiring does not hold b3.
+- Why: zero new vehicle data, no per-map RAM above Ivory; the mask must not lose bit 16.
