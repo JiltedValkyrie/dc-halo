@@ -565,6 +565,9 @@ class GatewayServer:
             writer.close()
             return
         self.connections+=1
+        # This cap is for HTTP requests. A live socket leaves it at the upgrade: lease.consumed and MAX_LEASES already bound those,
+        # and a full room must still renew (S2-7).
+        counted=True
         try:
             raw=await asyncio.wait_for(reader.readuntil(b'\r\n\r\n'),3)
             if len(raw)>MAX_HTTP:
@@ -651,6 +654,7 @@ class GatewayServer:
             elif method=='POST' and not headers.get('upgrade'):
                 await self.response(writer,'200 OK',self.renew(lease,expiry).public())
             elif method=='GET' and headers.get('upgrade','').lower()=='websocket':
+                self.connections-=1;counted=False
                 await self.websocket(reader,writer,lease,headers)
             elif method=='GET':
                 await self.response(writer,'200 OK',lease.public())
@@ -664,7 +668,8 @@ class GatewayServer:
         except (ConnectionError,asyncio.IncompleteReadError,asyncio.TimeoutError):
             pass
         finally:
-            self.connections-=1
+            if counted:
+                self.connections-=1
             writer.close()
             try:
                 await writer.wait_closed()
