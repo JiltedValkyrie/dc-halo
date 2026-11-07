@@ -37,6 +37,7 @@ typedef struct { uint16_t cluster,material; uint32_t first_index,index_count,fir
 typedef struct { int16_t front,back; uint32_t first_vert,vert_count; float centroid[3]; uint32_t pad; } bsp_portal;
 static uint32_t counts[7],pvs_count,pvs_words,portal_walks;
 static uint32_t pvs_rows[256],*pvs=pvs_rows,vis_bits[8];
+static void *h2_pak_file;   /* #92: a Halo 2 arena only */
 static uint32_t portal_adj_start[257]; static uint16_t portal_adj_buf[512], *portal_adj_items=portal_adj_buf;
 static uint8_t visible[256],has_rect[256];
 static int16_t *leaf_clusters; /* NULL: legacy bounding-box path, cluster_at never reached */
