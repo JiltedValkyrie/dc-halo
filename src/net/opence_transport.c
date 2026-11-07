@@ -80,7 +80,7 @@ static int advertisement(opence_transport_t *t, const uint8_t *p, unsigned n) {
     const uint8_t *a = p + 3;
     if (le16(a + 54) != 2 || /* the advertised port may differ behind a port forward: the nonce proves the answer */
         le16(a + 90) != OPENCE_SESSION_NETWORK_VERSION || !(a[92] & 1) ||
-        (a[92] & ~5u) || !(le16(a + 258) & 2) ||
+        (a[92] & ~7u) || !(le16(a + 258) & 2) ||
         (le16(a + 248) != 0 && le16(a + 248) != 2) ||
         le16(a + 250) > 128 || le16(a + 252) > le16(a + 254) ||
         le16(a + 254) > 128 || /* the session holds the real roster to its own limit */
