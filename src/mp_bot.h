@@ -116,6 +116,12 @@ static inline mp_bot_skill_t mp_bot_skill(int skill) {
 #define MP_BOT_POWER_EARLY_TICKS 300   /* 10 s (Scholar: leaders go back to the pad 10 s before it returns) */
 #define MP_BOT_FOLLOW_WU 4.0f          /* a follower closer than this to its mate holds */
 #define MP_BOT_WANDER_TRIES 8          /* random nodes drawn for one inside roam_radius, else the anchor */
+/* Issue #40 (Parity b2, bloodgulch: 2 of 7 bots stood 2+ min in one spot). HYPOTHESIS numbers, no OpenCE source (no bots). */
+#define MP_BOT_WATCH_TICKS 150         /* a cautious persona (aggression < 50) that lost sight holds and watches this long (5 s), then hunts: the radar kept the target known for ever */
+#define MP_BOT_STUCK_TICKS 60          /* alive, not SPAWN, and no 0.5 wu of progress for 2 s: a stand-still (mp_bot_stuck) */
+#define MP_BOT_STUCK_WU 0.5f
+#define MP_BOT_UNSTICK_TICKS 20        /* a blocked walk: the route and goal are dropped and it walks 2 wu one random way for 0.67 s, then plans again */
+enum { MP_STUCK_NONE, MP_STUCK_BLOCKED, MP_STUCK_FOLLOW, MP_STUCK_WATCH, MP_STUCK_HOLD };   /* why it stood still (the level's BOT stuck row); only BLOCKED is a fault it recovers from */
 enum { MP_STICK_NONE, MP_STICK_FOLLOW, MP_STICK_LEAD };
 
 typedef struct {
@@ -179,6 +185,7 @@ typedef struct {
     int (*los)(void *user, const float a[3], const float b[3]);   /* 1 when the segment is clear of the world (level: coll_trace) */
     void *user;
     int32_t tick;
+    uint8_t stuck_watch;                      /* #40: 1 the bodies really move (the level): mp_bot_stuck watches the progress; 0 (the brain's host tests with still bodies) never */
 } mp_bot_world_t;
 
 typedef struct {   /* the bot's own body, the level's numbers */
@@ -220,6 +227,11 @@ typedef struct {
     int32_t tb_tick, tb_end, tb_cool;   /* the tick the toggles began (-1 still walking to the corpse); the sequence is over by here; no new sequence before here */
     int32_t hold_until, hop_tick, blind_until;
     uint8_t tb_n;                   /* crouch pairs still to do (0 = no sequence) */
+    uint8_t stuck_why;              /* #40: MP_STUCK_* of the stand-still now (NONE while it makes progress); stuck_n: blocked recoveries this life */
+    uint8_t stuck_n, stuck_walk;    /* stuck_walk: ticks it walked since the last progress (a hold before a walk does not count) */
+    float stuck_ref[2];            /* where the last 0.5 wu of progress ended, and when */
+    int32_t stuck_tick, unstick_until;
+    float unstick_dir[2];
     uint16_t route[MP_BOT_ROUTE];
 } mp_bot_t;
 
@@ -667,7 +679,8 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
     }
     if (!fresh || d > s->range || d > s->fight * 1.5f) {
         const mp_bot_persona_t *p = mp_bot_persona(b);
-        if (!fresh && p && p->aggression < 50) return;   /* lost sight, a cautious persona: holds and watches where it was */
+        const int32_t lost = w->tick - (b->eyes_tick > b->state_tick ? b->eyes_tick : b->state_tick);
+        if (!fresh && p && p->aggression < 50 && lost < MP_BOT_WATCH_TICKS) return;   /* lost sight, a cautious persona: holds and watches where it was, for MP_BOT_WATCH_TICKS (#40) */
         if (d > MP_BOT_MELEE_WU) mp_bot_go(b, w, b->known, o);   /* hunt: to where it was last sensed, and stop at melee reach (issue #18: not onto it, into its body) */
         return;
     }
@@ -730,6 +743,49 @@ static inline void mp_bot_avoid(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
     o->move_to[0] = me[0] + away.x * MP_BOT_ESCAPE_WU; o->move_to[1] = me[1] + away.y * MP_BOT_ESCAPE_WU; o->move_to[2] = me[2];
 }
 
+/* #40 stand-still watch, after the state's own steering. No 0.5 wu of progress for MP_BOT_STUCK_TICKS: stuck_why says why (the level's row). A walk that goes nowhere (a
+ * wall between it and its route's node: mp_nav_nearest is a straight-line nearest node) is BLOCKED: the route and the goal are dropped (an item goal is skipped until a plan
+ * succeeds) and it walks MP_BOT_UNSTICK_TICKS one random way, then plans to a new goal. A hold the brain chose (a follower beside its mate, a cautious watch, a teabag) is
+ * named, not changed. Halo: DCE DEPARTURE (OpenCE has no bots); the FIREFIGHT bots' own stuck detour is src/ai.c's (ai_chase_steer). */
+static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_t *o) {
+    const float *me = w->body[b->self].pos;
+    if (!w->stuck_watch) return;
+    if (w->tick < b->unstick_until) {
+        o->move = 1;
+        o->move_to[0] = me[0] + b->unstick_dir[0] * 2.0f; o->move_to[1] = me[1] + b->unstick_dir[1] * 2.0f; o->move_to[2] = me[2];
+        return;
+    }
+    if (b->state == MP_BOT_SPAWN || shz_vec2_distance_sqr(shz_vec2_init(me[0], me[1]), shz_vec2_init(b->stuck_ref[0], b->stuck_ref[1])) > MP_BOT_STUCK_WU * MP_BOT_STUCK_WU) {
+        b->stuck_ref[0] = me[0]; b->stuck_ref[1] = me[1]; b->stuck_tick = w->tick; b->stuck_why = MP_STUCK_NONE; b->stuck_walk = 0;
+        return;
+    }
+    if (!o->move) {
+        if (w->tick - b->stuck_tick >= MP_BOT_STUCK_TICKS) b->stuck_why = b->follow != MP_NONE && b->state == MP_BOT_ROAM ? MP_STUCK_FOLLOW : b->state == MP_BOT_ENGAGE ? MP_STUCK_WATCH : MP_STUCK_HOLD;
+        return;
+    }
+    if (b->stuck_why != MP_STUCK_NONE && b->stuck_why != MP_STUCK_BLOCKED) b->stuck_why = MP_STUCK_NONE;   /* the hold ended: it walks again */
+    if (++b->stuck_walk < MP_BOT_STUCK_TICKS) return;
+    b->stuck_walk = 0;
+    b->stuck_why = MP_STUCK_BLOCKED;
+    if (b->stuck_n < 255) b->stuck_n++;
+    if (b->goal_item >= 0 && b->goal_item < w->item_count && b->goal_item < MP_BOT_ITEM_BITS) {
+        const float *ip = w->item[b->goal_item].pos;
+        if (shz_vec2_distance_sqr(shz_vec2_init(ip[0], ip[1]), shz_vec2_init(me[0], me[1])) <= 4.0f * MP_BOT_NODE_WU * MP_BOT_NODE_WU)   /* it stands at the spot but cannot touch it (a height
+            * the touch refuses): done for it until it refills, as a touch, or every bot of the match comes back to it */
+            b->items_done[(unsigned)b->goal_item >> 5] |= 1u << ((unsigned)b->goal_item & 31u);
+        b->skip_item = b->goal_item;
+    }
+    b->goal_item = -1; b->goal_node = MP_NAV_NONE; b->goal_pos[0] = 3.4e38f;
+    b->route_n = b->route_i = 0; b->need_route = b->route_more = b->plan_failed = 0;
+    b->repos_tick = w->tick;   /* a blocked strafe turns */
+    const shz_sincos_t d = shz_sincosf(mp_bot_rand(b) * 6.2831853f);
+    b->unstick_dir[0] = d.cos; b->unstick_dir[1] = d.sin;
+    b->unstick_until = w->tick + MP_BOT_UNSTICK_TICKS;
+    b->stuck_tick = w->tick;   /* the next 2 s count from here */
+    o->move = 1;
+    o->move_to[0] = me[0] + d.cos * 2.0f; o->move_to[1] = me[1] + d.sin * 2.0f; o->move_to[2] = me[2];
+}
+
 static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, int *rays, mp_bot_out_t *o) {
     memset(o, 0, sizeof(*o));
     if (b->self < 0 || b->self >= w->count) return;
@@ -737,9 +793,13 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         b->state = MP_BOT_DEAD; b->target = MP_NONE; b->route_n = b->route_i = 0; b->need_route = b->route_more = b->plan_failed = 0;
         b->goal_node = MP_NAV_NONE; b->goal_item = b->skip_item = -1;
         b->tb_n = 0; b->hold_until = 0;   /* a death ends a teabag and a cover hold */
+        b->stuck_why = MP_STUCK_NONE; b->stuck_n = 0; b->unstick_until = 0;
         return;
     }
-    if (b->state == MP_BOT_DEAD) { b->state = MP_BOT_SPAWN; b->state_tick = w->tick; b->goal_pos[0] = 3.4e38f; mp_bot_set_anchor(b, w); }
+    if (b->state == MP_BOT_DEAD) {
+        b->state = MP_BOT_SPAWN; b->state_tick = w->tick; b->goal_pos[0] = 3.4e38f; mp_bot_set_anchor(b, w);
+        b->stuck_ref[0] = w->body[b->self].pos[0]; b->stuck_ref[1] = w->body[b->self].pos[1]; b->stuck_tick = w->tick;   /* #40: the 2 s count from the spawn */
+    }
     b->gun[0] = s->gun[0]; b->gun[1] = s->gun[1]; b->low = s->low;
     if (s->low < 2) b->dry_ticks = 0;
     mp_bot_items_touch(b, w);
@@ -766,6 +826,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     default: break;   /* SPAWN: stand and look */
     }
     mp_bot_teabag(b, w, s, o);
+    mp_bot_stuck(b, w, o);
     mp_bot_avoid(b, w, o);
     if (o->move) o->crouch = 0;   /* a bot that walks (a grenade to run from) stands */
 }
@@ -789,17 +850,26 @@ static inline void mp_bots_follow(mp_bot_t *bots, int n, const mp_bot_world_t *w
             if (d < best) { best = d; b->follow = (int8_t)j; }
         }
     }
+    for (int i = 0; i < n; i++)   /* #40: two followers that took each other would both hold for ever: the first of the pair roams, the other follows it */
+        for (int k = i + 1; k < n; k++)
+            if (bots[i].follow >= 0 && bots[i].follow == bots[k].self && bots[k].follow == bots[i].self) bots[i].follow = MP_NONE;
 }
 
 /* All bots of a frame. The first bot moves on by the budget each tick, so a short ray budget is shared out over the ticks (Senior 2026-11-03: no
  * starvation; 7 bots, 2 rays: every bot gets a ray within 4 ticks). */
+/* #40: with more bots than rays a bot spends at most one ray a tick (its current target first, mp_bot_sense): the first bot's view of a crowd ate the whole budget, so with 8 bots
+ * and 4 rays (the turn then starts at 0 or 4 only) bots 2, 3, 6, 7 never saw anyone. Now each tick serves the next `rays` bots in a row: 7 bots, 4 rays, every bot sees within 2 ticks. */
 static inline void mp_bots_think(mp_bot_t *bots, int n, const mp_bot_world_t *w, const mp_bot_self_t *selves, int rays, mp_bot_out_t *outs) {
     if (n <= 0) return;
     mp_bots_follow(bots, n, w);
     const int first = (int)(((uint32_t)w->tick * (uint32_t)(rays > 0 ? rays : 1)) % (uint32_t)n);
+    const int cap = n > rays ? 1 : rays;
     for (int k = 0; k < n; k++) {
         const int i = (first + k) % n;
-        mp_bot_think(&bots[i], w, &selves[i], &rays, &outs[i]);
+        int mine = rays < cap ? rays : cap;
+        const int had = mine;
+        mp_bot_think(&bots[i], w, &selves[i], &mine, &outs[i]);
+        rays -= had - mine;
     }
 }
 

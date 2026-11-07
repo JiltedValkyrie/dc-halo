@@ -41238,7 +41238,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death sound's severe test) */
 
 #define MP_LEVEL_BOTS (MP_MAX_PLAYERS - 1)
-#define MP_LEVEL_RAYS 4            /* sight rays a tick for all the bots (mp_bots_think turns the first bot; HYPOTHESIS, Junior measures the ms on hardware) */
+#define MP_LEVEL_STUCK_ROWS 24     /* #40: BOT stuck rows a match */
+#define MP_LEVEL_RAYS 4           /* sight rays a tick for all the bots (mp_bots_think turns the first bot; HYPOTHESIS, Junior measures the ms on hardware) */
 #define MP_LEVEL_DANGERS 8          /* live grenades the bots test a tick (mp_bot_avoid; the rest are not seen) */
 #define MP_TELE_MAX 32               /* F15.tele: 'teleport from' flags kept a map (Chiron TL-34 has 30 pairs, the most); more: the load row says how many were dropped */
 #define MP_TELE_FLASH_TICKS 30      /* game_engine_update_teleporter's screen flash: duration 1.0 s */
@@ -41306,6 +41307,8 @@ typedef struct {
     uint32_t art_tag[2];                   /* the flag / ball model tag of this match (UINT32_MAX none; mp_art_rows) */
     int16_t art_model[2];                  /* their model slots once bound (-1 none) */
     uint8_t art_bound;
+    uint8_t stuck_said[MP_LEVEL_BOTS];     /* #40: the MP_STUCK_* each bot's last BOT stuck row named (a row when it changes to another one) */
+    uint8_t stuck_rows;                    /* ... MP_LEVEL_STUCK_ROWS a match */
 } mp_run_t;
 static mp_run_t *mp_run;
 static unsigned mp_ach_map;   /* #51: the match map index (MAP_MP_FIRST + this) of the running match, for the MULTIPLAYER achievement rows */
@@ -42770,7 +42773,20 @@ static void mp_level_step(mp_run_t *r) {
     w.danger = danger; w.danger_count = nd;
     w.los = ff_bot_los;   /* the FIREFIGHT bots' sight ray: coll_trace, a point */
     w.tick = m->game.tick;
+    w.stuck_watch = 1;   /* #40: the bodies move here (mp_level_bot_act) */
     mp_bots_think(r->bot, n - 1, &w, r->self, MP_LEVEL_RAYS, r->out);
+    for (int b = 0; b + 1 < n && b < MP_LEVEL_BOTS; b++) {   /* #40: BOT stuck, once a bot a reason (mp_bot_stuck), MP_LEVEL_STUCK_ROWS a match; QUIET images leave it out (serial_tier.h) */
+        const mp_bot_t *bt = &r->bot[b];
+        if (bt->stuck_why == r->stuck_said[b]) continue;
+        r->stuck_said[b] = bt->stuck_why;
+        if (bt->stuck_why == MP_STUCK_NONE || r->stuck_rows >= MP_LEVEL_STUCK_ROWS) continue;
+        static const char *const why[] = { "", "blocked", "follow", "watch", "hold" };
+        const float *q = r->body[b + 1].pos;
+        r->stuck_rows++;
+        printf("BOT stuck %d at %.1f,%.1f,%.1f %s: state %u target %d route %u/%u goal node %d item %d plan_failed %u follow %d persona %u, %u recoveries\n", b + 1, (double)q[0], (double)q[1], (double)q[2],
+               why[bt->stuck_why < 5 ? bt->stuck_why : 0], (unsigned)bt->state, (int)bt->target, (unsigned)bt->route_i, (unsigned)bt->route_n, (int)bt->goal_node, (int)bt->goal_item,
+               (unsigned)bt->plan_failed, (int)bt->follow, (unsigned)bt->persona, (unsigned)bt->stuck_n);
+    }
     for (int b = 0; b + 1 < n && m->game.v.mode != MP_MODE_SLAYER; b++) {   /* the type's objective (a bot in a fight keeps its own steering) */
         float goal[3];
         int hold;

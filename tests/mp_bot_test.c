@@ -535,6 +535,101 @@ int main(void) {
         if (k) CHECK(o.move && o.move_to[0] == 10.0f && o.move_to[1] == 1.0f, "Zealot: to where it was seen");
         else CHECK(!o.move && o.aim, "Ranger: holds, watches the spot");
     }
+    /* #40 (Parity b2): the radar keeps a moving enemy behind a wall known for ever; a cautious persona watches MP_BOT_WATCH_TICKS, then hunts. Its stand-still is named WATCH, unchanged */
+    {
+        reset(2);
+        body[1].pos[0] = 10.0f; body[1].pos[1] = 1.0f;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        b.persona = 2;   /* Ranger (40) */
+        world.stuck_watch = 1;
+        world.tick = 100;
+        think(&b, 8, &o);
+        wall_on = 1; wall_x = 5.0f; body[1].vel[0] = 2.0f;   /* behind the wall, moving: on the radar every tick */
+        int held = 0, hunt_at = -1;   /* held: ticks it stood watching */
+        uint8_t why = 0;
+        for (world.tick = 100 + MP_BOT_FIRE_FRESH_TICKS + 1; world.tick < 400 && hunt_at < 0; world.tick++) {   /* past the last fresh sighting: no strafe */
+            think(&b, 8, &o);
+            if (!o.move) { held++; why = b.stuck_why; } else hunt_at = world.tick;
+        }
+        CHECK(b.target == 1, "radar: still known");
+        CHECK(hunt_at >= 100 + MP_BOT_WATCH_TICKS && hunt_at <= 100 + MP_BOT_WATCH_TICKS + 2 && o.move_to[0] == 10.0f, "Ranger watches 5 s from the last sighting, then hunts to where it was sensed");
+        CHECK(why == MP_STUCK_WATCH && held >= MP_BOT_WATCH_TICKS - MP_BOT_FIRE_FRESH_TICKS - 2, "it stood watching, and the hold is named WATCH");
+    }
+    /* #40: a walk that goes nowhere (the body does not move: a wall the nav does not know): after MP_BOT_STUCK_TICKS BLOCKED, the route and the goal dropped, a 2 wu walk a random way */
+    {
+        reset(1);
+        grid();
+        world.nav = &nav; world.stuck_watch = 1;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 3);
+        body[0].pos[0] = 1.0f; body[0].pos[1] = 1.0f;
+        int blocked_at = -1, unstick = 0;
+        int16_t goal_before = MP_NAV_NONE;
+        for (world.tick = 0; world.tick < 200 && blocked_at < 0; world.tick++) {
+            const int16_t g = b.goal_node;
+            think(&b, 8, &o);
+            if (world.tick % 30 == 0) mp_bot_plan(&b, &world, &work, 0);
+            if (b.stuck_why == MP_STUCK_BLOCKED) { blocked_at = world.tick; goal_before = g; }
+        }
+        CHECK(blocked_at >= MP_BOT_STUCK_TICKS && blocked_at <= MP_BOT_STUCK_TICKS + MP_BOT_SPAWN_TICKS + 2, "no progress for 2 s while walking: BLOCKED");
+        CHECK(goal_before != MP_NAV_NONE && b.goal_node == MP_NAV_NONE && b.route_n == 0 && b.stuck_n == 1, "route and goal dropped, one recovery");
+        CHECK(o.move && fabsf(shz_sqrtf((o.move_to[0] - 1.0f) * (o.move_to[0] - 1.0f) + (o.move_to[1] - 1.0f) * (o.move_to[1] - 1.0f)) - 2.0f) < 0.01f, "walks 2 wu one way");
+        for (int k = 0; k < MP_BOT_UNSTICK_TICKS - 1; k++) { world.tick++; think(&b, 8, &o); unstick += o.move; }
+        CHECK(unstick == MP_BOT_UNSTICK_TICKS - 1, "for MP_BOT_UNSTICK_TICKS");
+        body[0].pos[0] = 3.0f;   /* it got out: progress clears the stand-still */
+        world.tick++; think(&b, 8, &o);
+        CHECK(b.stuck_why == MP_STUCK_NONE, "progress: no stand-still");
+        world.nav = NULL;
+    }
+    /* #40 (Lead): 8 FFA bots spread on a nav grid, the bodies walking their move_to at 2.25 wu/s (the level's walk): every bot sees an enemy and fires within 10 s */
+    {
+        reset(8);
+        grid();
+        world.nav = &nav; world.stuck_watch = 1;
+        mp_bot_t crowd[8];
+        mp_bot_self_t selves[8];
+        mp_bot_out_t outs[8];
+        int engaged_at[8], fired_at[8];
+        for (int i = 0; i < 8; i++) {
+            mp_bot_init(&crowd[i], i, MP_SKILL_NORMAL, 100u + (uint32_t)i);
+            crowd[i].persona = (uint8_t)(i % MP_PERSONA_COUNT);
+            body[i].pos[0] = (float)((i & 1) ? 22 : 0) - (float)(i & 1) * (float)(i >> 2); body[i].pos[1] = (float)((i & 2) ? 22 : 0) + (float)(i >> 2) * ((i & 2) ? -2.0f : 2.0f);
+            selves[i] = self;
+            const float cx = 11.0f - body[i].pos[0], cy = 11.0f - body[i].pos[1], cl = shz_sqrtf(cx * cx + cy * cy);
+            selves[i].facing[0] = cx / cl; selves[i].facing[1] = cy / cl; selves[i].facing[2] = 0.0f;   /* facing the middle, as a spawn faces into the map */
+            engaged_at[i] = fired_at[i] = -1;
+        }
+        for (world.tick = 0; world.tick < 300; world.tick++) {
+            mp_bots_think(crowd, 8, &world, selves, 4, outs);
+            mp_bots_plan_one(crowd, 8, &world, &work, 0);
+            for (int i = 0; i < 8; i++) {
+                const mp_bot_out_t *q = &outs[i];
+                if (crowd[i].target != MP_NONE && crowd[i].target_eyes && engaged_at[i] < 0) engaged_at[i] = world.tick;
+                if (q->fire && fired_at[i] < 0) fired_at[i] = world.tick;
+                if (q->move) {
+                    const float dx = q->move_to[0] - body[i].pos[0], dy = q->move_to[1] - body[i].pos[1], len = shz_sqrtf(dx * dx + dy * dy), step = 2.25f / 30.0f;
+                    if (len > 0.05f) { const float k = (len < step ? len : step) / len; body[i].pos[0] += dx * k; body[i].pos[1] += dy * k; body[i].vel[0] = dx * k * 30.0f; body[i].vel[1] = dy * k * 30.0f; }
+                } else body[i].vel[0] = body[i].vel[1] = 0.0f;
+                const shz_vec3_t look = shz_vec3_normalize_safe(shz_vec3_sub(mp_bot_v(q->aim ? q->aim_at : q->move_to), mp_bot_eye(body[i].pos)));
+                if (q->aim || q->move) { selves[i].facing[0] = look.x; selves[i].facing[1] = look.y; selves[i].facing[2] = q->aim ? look.z : 0.0f; }   /* the level turns at once here */
+            }
+        }
+        int all = 1;
+        for (int i = 0; i < 8; i++) all &= engaged_at[i] >= 0 && fired_at[i] >= 0;
+        CHECK(all, "8 bots on a nav grid: every one sees an enemy and fires within 10 s");
+        world.nav = NULL;
+    }
+    /* #40: two followers that took each other: one roams */
+    {
+        reset(3);
+        for (int i = 0; i < 3; i++) body[i].team = 0;
+        body[1].pos[0] = 2.0f; body[2].pos[0] = 40.0f;
+        mp_bot_t pair[2];
+        mp_bot_init(&pair[0], 0, MP_SKILL_NORMAL, 1); mp_bot_init(&pair[1], 1, MP_SKILL_NORMAL, 2);
+        pair[0].persona = 3; pair[1].persona = 4;   /* Bravo, Echo: both followers; the human (player 2) is far */
+        mp_bots_follow(pair, 2, &world);
+        CHECK((pair[0].follow == MP_NONE) != (pair[1].follow == MP_NONE), "the pair: one follows, one roams");
+        CHECK(pair[1].follow == 0, "the second follows the first");
+    }
 
     /* hearing (actor_perception.c:2601 actor_audibility_at_point): hearing 50 wu, no target = alert x 0.7 = 35 wu; behind x 0.8 = 28; medium x 0.45; silent
      * never; past 40 wu never (actors.c:4080 clusters). A shot behind a wall and past the radar (25) is known but never fired at. */
@@ -759,7 +854,7 @@ int main(void) {
         CHECK(t[0].follow == 2 && t[1].follow == 2 && t[2].follow == MP_NONE, "followers take the leader, the leader follows nobody");
         body[2].alive = 0;
         mp_bots_follow(t, 3, &world);
-        CHECK(t[0].follow == 1 && t[1].follow == 0, "leader dead: the nearest mate");
+        CHECK(t[0].follow == MP_NONE && t[1].follow == 0, "leader dead: the nearest mate; the two took each other, so the first roams (#40: a pair that follows itself stands for ever)");
         body[2].alive = 1;
         mp_bots_follow(t, 3, &world);
         body[3].alive = 0;
