@@ -353,7 +353,7 @@ def rebake_steps(map_name: str, steps) -> list:
             want += ["bitmaps", "hud-sprites"]
         if "models" in steps or "bitmaps" in steps:
             want += ["models", "impostors", "custom-models", "preferred-models", "skull-model", "campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"]
-        want += [s for s in ("matfx",) if s in steps]
+        want += [s for s in ("matfx", "skull-model") if s in steps]   # a stale skull-model alone is the step itself (it returned [] and build_a10_map([]) then built EVERY step, 2026-11-07 F-BUILD-SFX-PASSES)
         want += chain
         return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
     want = []
