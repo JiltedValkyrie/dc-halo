@@ -207,9 +207,117 @@ def map_masks():
     return out
 
 
+# #77 the gravity lifts (DEPARTURE: Halo 2 Havok phantoms, no CE source; HALO2_DECOMP dce-notes h2_mp_lift_phantom.md). A lift is a crate (scnr +0x328) whose phmo holds
+# phantom types (+0x28, 0x68 B: marker sid +0x08, center acc / max +0x20, axis acc / max +0x28, direction acc / max +0x30, LIKELY) and their shapes: pills (+0x58, 0x50 B: radius +0x2C,
+# bottom +0x30, top +0x40) or six-plane polyhedra (+0x80 plane equations, 16 B, inside n.p + d <= 0). The push direction is the marker's forward (mode +0x58 marker groups, marker 36 B:
+# translation +4, quaternion xyzw +0x10). The shape -> type pairing is not decoded from the phantoms block: LIFT_PAIRS names it per tag (by order, or by the pill's name).
+LIFT_PHMO_TYPES, LIFT_PHMO_PILLS, LIFT_PHMO_PLANES, LIFT_MODE_MARKERS = 0x28, 0x58, 0x80, 0x58
+LIFT_TYPE_SIZE, LIFT_PILL_SIZE, LIFT_MARKER_SIZE = 0x68, 0x50, 36
+LIFT_PAIRS = {   # crate tag (last path part) -> [(shape, phantom type marker)]: ("pill", i) / ("box", first plane)
+    "lockout_lift_tube": [(("box", 0), "lower_lift_direction"), (("box", 6), "upper_lift_direction")],
+    "cov_power_lift": [(("pill", 0), "direction")],
+    "midpillar_lift": [(("pill", 0), "direction")],
+    "hvac_lift": [(("pill", 1), "direction_up"), (("pill", 0), "direction_lat")],   # pill 1 is power_up, pill 0 power_forward
+    "hvac_lift_short": [(("pill", 1), "direction_up"), (("pill", 0), "direction_lat")],
+}
+LIFT_SHAPE_BOX, LIFT_SHAPE_PILL = 0, 1
+
+
+def quat_forward(q):
+    """The marker's forward (+x) rotated by the unit quaternion q = (x, y, z, w)."""
+    x, y, z, w = q
+    return (1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y))
+
+
+def lift_rows(m):
+    """[(shape kind, a[3], b[3], axes[9], half[3] / radius, direction[3], center acc, center max, axis acc, axis max, direction acc, direction max)] in world space.
+    A box: a = the centre, axes = its three unit axes (rows), half = its half sizes. A pill: a, b = the segment ends, half[0] = the radius."""
+    import h2_objects
+    import numpy as np
+    out = []
+    for p in h2_objects.placements(m):
+        name = p["tag"].split("\\")[-1]
+        if p["kind"] != "crate" or name not in LIFT_PAIRS:
+            continue
+        po, mo = m.tag_offset("phmo", p["tag"]), m.tag_offset("mode", p["tag"])
+        tn, ta = m.block(po, LIFT_PHMO_TYPES)
+        types = {m.sid(m.u32(ta + LIFT_TYPE_SIZE * i + 8)): struct.unpack_from("<6f", m.m, ta + LIFT_TYPE_SIZE * i + 0x20) for i in range(tn)}
+        gn, ga = m.block(mo, LIFT_MODE_MARKERS)
+        markers = {}
+        for i in range(gn):
+            kn, ka = m.block(ga + 12 * i, 4)
+            if kn:
+                markers[m.sid(m.u32(ga + 12 * i))] = struct.unpack_from("<4f", m.m, ka + 0x10)
+        pn, pa = m.block(po, LIFT_PHMO_PILLS)
+        qn, qa = m.block(po, LIFT_PHMO_PLANES)
+        R, s, P = np.asarray(p["R"], np.float64), p["scale"], np.asarray(p["position"], np.float64)
+        world = lambda v: P + s * (np.asarray(v, np.float64) @ R)   # noqa: E731 (convert_h2bsp.py: position + scale * (local @ R))
+        for (kind, index), marker in LIFT_PAIRS[name]:
+            if marker not in types or marker not in markers:
+                raise ValueError(f"{name}: phantom type / marker {marker!r} absent")
+            d = np.asarray(quat_forward(markers[marker])) @ R
+            d /= np.linalg.norm(d)
+            if kind == "pill":
+                if index >= pn:
+                    raise ValueError(f"{name}: pill {index} absent")
+                e = pa + LIFT_PILL_SIZE * index
+                r, = struct.unpack_from("<f", m.m, e + 0x2C)
+                a, b = world(struct.unpack_from("<3f", m.m, e + 0x30)), world(struct.unpack_from("<3f", m.m, e + 0x40))
+                out.append((LIFT_SHAPE_PILL, a, b, np.eye(3), (r * s, 0.0, 0.0), d, *types[marker]))
+            else:
+                if index + 6 > qn:
+                    raise ValueError(f"{name}: planes {index}..{index + 5} absent")
+                planes = [struct.unpack_from("<4f", m.m, qa + 16 * (index + k)) for k in range(6)]
+                lo, hi = [None] * 3, [None] * 3
+                for nx, ny, nz, dd in planes:   # an axis-aligned box in the crate's frame: n = +-e_k, n.p + d <= 0
+                    n = (nx, ny, nz)
+                    k = max(range(3), key=lambda j: abs(n[j]))
+                    if abs(abs(n[k]) - 1.0) > 1e-3:
+                        raise ValueError(f"{name}: plane {n} is not axis aligned")
+                    if n[k] > 0:
+                        hi[k] = -dd
+                    else:
+                        lo[k] = dd
+                if None in lo or None in hi:
+                    raise ValueError(f"{name}: planes {index}.. are not a box")
+                centre = world([(lo[k] + hi[k]) / 2 for k in range(3)])
+                out.append((LIFT_SHAPE_BOX, centre, centre, R, tuple(s * (hi[k] - lo[k]) / 2 for k in range(3)), d, *types[marker]))
+    return out
+
+
+def lifts_header(per_map):
+    """src/mp_h2_lifts.h: every lift volume of the three maps (H2_MAPS order) and each map's first row."""
+    rows, first = [], []
+    for lifts in per_map:
+        first.append(len(rows))
+        for kind, a, b, axes, half, d, *acc in lifts:
+            f = lambda v: ", ".join(f"{float(x):.4f}f" for x in v)   # noqa: E731
+            rows.append(f"    {{ {kind}, {{ {f(a)} }}, {{ {f(b)} }}, {{ {f([x for r in axes for x in r])} }}, {{ {f(half)} }}, {{ {f(d)} }}, {{ {f(acc)} }} }},")
+    first.append(len(rows))
+    return ("/* GENERATED: python tools/assets/export_netgame_h2.py --lifts src/mp_h2_lifts.h. #77 the Halo 2 gravity lifts (DEPARTURE: Havok phantoms, no CE source) of rows 13-15 = "
+            f"{', '.join(H2_MAPS)}: shape (0 box, 1 pill), a, b, box axes, half sizes / radius, push direction, center / axis / direction acc and max (wu/s^2, wu/s). "
+            "tests/test_mp_lift.py checks it against the maps. */\n"
+            "#ifndef MP_H2_LIFTS_H\n#define MP_H2_LIFTS_H\n#include \"mp_lift.h\"\n"
+            f"#define MP_H2_LIFT_COUNT {len(rows)}\n"
+            f"static const mp_lift_t mp_h2_lifts[MP_H2_LIFT_COUNT] = {{\n" + "\n".join(rows) + "\n};\n"
+            f"static const unsigned char mp_h2_lift_first[4] = {{ {', '.join(str(x) for x in first)} }};   /* map k's rows: first[k] .. first[k + 1] - 1 */\n#endif\n")
+
+
+def map_lifts():
+    import h2map
+    out = []
+    for name in H2_MAPS:
+        with h2map.H2Map(h2map.require_maps(name + ".map")[name + ".map"]) as m:
+            out.append(lift_rows(m))
+    return out
+
+
 def main(argv):
     if len(argv) == 2 and argv[0] == "--types":
         Path(argv[1]).write_text(types_header(map_masks()), newline="\n")
+        return 0
+    if len(argv) == 2 and argv[0] == "--lifts":
+        Path(argv[1]).write_text(lifts_header(map_lifts()), newline="\n")
         return 0
     if len(argv) != 2:
         print(__doc__)
