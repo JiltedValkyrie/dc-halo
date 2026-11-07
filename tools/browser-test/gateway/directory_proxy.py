@@ -5,7 +5,7 @@ import os
 import re
 
 RESPONSE_LIMIT=65*1024
-PATH=re.compile(r'/v1/dce/servers(?:\?limit=(?:[1-9]|[1-5][0-9]|6[0-4]))?')
+PATH=re.compile(r'/v1/dce/servers(?:\?(?:limit=(?:[1-9]|[1-5][0-9]|6[0-4])(?:&nonce=[0-9a-f]{32})?|nonce=[0-9a-f]{32}))?')
 ITEM=re.compile(r'/v1/dce/servers/[0-9a-f]{16}(?:/join)?')
 CLIENT=re.compile(r'[0-9a-f:.]{2,45}')
 

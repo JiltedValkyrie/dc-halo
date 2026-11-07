@@ -33,6 +33,7 @@ GAME_MAX = 460           # NET_MAX_PAYLOAD 400 + session head, with room to spar
 MAX_GUESTS = 7
 FLAGS_AT = 3
 HOST_SILENCE = 60        # Host hellos every 10 s.
+HOST_MOVE_SILENCE = 30   # A sniffed token must not take a live host's place: three missed hellos first.
 GUEST_SILENCE = 20       # Game drop timer is 15 s.
 TOKEN_SECONDS = 60
 JOIN_SECONDS = 30
@@ -237,11 +238,14 @@ class Relay:
         if len(data) == HELLO_SIZE and data[:8] == HOST_MAGIC:
             allocation = self.by_token.get(data[8:])
             if allocation:
-                if allocation.host and allocation.host != addr:
-                    self.by_host.pop(allocation.host, None)  # NAT rebinding: the token holder moves.
                 other = self.by_host.get(addr)
                 if other and other is not allocation:
                     return
+                if allocation.host and allocation.host != addr:
+                    if self.clock()-allocation.host_seen <= HOST_MOVE_SILENCE:
+                        allocation.refused += 1
+                        return
+                    self.by_host.pop(allocation.host, None)  # NAT rebinding: the token holder moves.
                 allocation.host = addr
                 self.by_host[addr] = allocation
                 allocation.host_seen = self.clock()
