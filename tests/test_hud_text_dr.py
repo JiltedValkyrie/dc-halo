@@ -30,8 +30,9 @@ static void text_draw_old(int small,float x,float y,const char *text,float scale
     for(;*text && y<480;text++) {
         unsigned c=(unsigned char)*text;
         if(c=='\n' || column==max_columns) { x=left;y+=font_line_height(small?FONT_SMALL:FONT_LARGE)*k;column=0;if(c=='\n') continue; }
-        if(c<32 || c>126) c='?';
-        unsigned cell=c-32;
+        unsigned cell;
+        if(c==0xF1) cell=HUD_CELL_NTILDE;
+        else { if(c<32 || c>126) c='?'; cell=c-32; }
         float u=((cell%16)*CELL_W+.5f)/ATLAS_W,vv=((cell/16)*CELL_H+.5f)/ATLAS_H;
         float du=(CELL_W-1)/(float)ATLAS_W,dv=(CELL_H-1)/(float)ATLAS_H;
         pvr_vertex_t v={0};v.argb=color;v.z=2000;
@@ -53,6 +54,7 @@ PRELUDE = r'''
 #include <stdlib.h>
 #include <string.h>
 #define CELL_W 16
+#define HUD_CELL_NTILDE 95
 #define CELL_H 20
 #define CELL_PAD 1
 #define ATLAS_W 256

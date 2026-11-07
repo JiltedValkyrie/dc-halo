@@ -40,7 +40,7 @@ int main(void) {
     card_t card;
     memset(&card, 0, sizeof(card));
     CHECK(PRF_FILE_BYTES == 64 && PRF_HEADER_BYTES + PRF_BODY_MAX == 64);
-    CHECK(PRF_SKULL_MASK == 0x7fu && PRF_ACH_MASK == 0x1fffffffu && PRF_OTHERS_MASK == 0x0fffffffu);
+    CHECK(PRF_SKULL_MASK == 0x7fu && PRF_ACH_MASK == 0x3fffffffu && PRF_OTHERS_MASK == 0x1fffffffu);
 
     /* pack / unpack, the crc scope (version | pad | used | generation | body) */
     {
@@ -205,6 +205,7 @@ int main(void) {
         memset(&card, 0, sizeof(card));
         prf_state_t s = boot(&card);
         for (unsigned bit = 0; bit < PRF_A_SKULL0; bit++) s.p.ach |= 1u << bit;   /* every direct row earned, as a loaded profile */
+        s.p.ach |= 1u << PRF_A_PARADOX;   /* Time Paradox is a direct row too (#49); It's Thinking asks for it */
         for (unsigned k = 0; k < PRF_SKULLS - 1; k++) s.p.skulls_found |= 1u << k;
         prf_derive(&s.p);
         CHECK(!(s.p.ach & (1u << PRF_A_HEADHUNTER)) && !(s.p.ach & (1u << PRF_A_THINKING)));
@@ -219,7 +220,8 @@ int main(void) {
         save_now(&s, &card);
         CHECK(card.writes == 1);   /* ONE block write for all of it */
         CHECK(prf_find(&s, 1, 0) == 0 && prf_unlock(&s, 1, 0) == 0 && !s.write_pending);   /* once only: no toast, no write */
-        CHECK(prf_unlock(&s, 1, PRF_A_SKULL0) == 0 && prf_unlock(&s, 1, PRF_A_THINKING) == 0);   /* the derived rows are never set directly */
+        CHECK(prf_unlock(&s, 1, PRF_A_SKULL0) == 0 && prf_unlock(&s, 1, PRF_A_THINKING) == 0 && prf_unlock(&s, 1, PRF_A_PARADOX) == 0);   /* the derived rows are never set directly; Time Paradox is earned once, then no more */
+        { memset(&card, 0, sizeof(card)); prf_state_t t = boot(&card); CHECK(prf_unlock(&t, 1, PRF_A_PARADOX) == 1 && prf_toast_pop(&t) == PRF_A_PARADOX + 1 && !(t.p.ach & (1u << PRF_A_THINKING))); }   /* the derived rows are never set directly */
     }
 
     /* the campaign finish: Finish the Fight, the difficulty row and every lower one, the wins count */

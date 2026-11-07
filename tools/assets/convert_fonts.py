@@ -12,7 +12,7 @@ Font blob (little endian):
   u8 atlas[atlas_w * atlas_h]     8-bit coverage (255 = ink); packed: u8 atlas[(atlas_w + 1) / 2 * atlas_h], indices of ATLAS_LEVELS (src/font.c font_levels)
 The system font (id 3) has no reader in the port: an empty row, so FONT_COUNT stands (heap diet, -32 KB on every map).
 Also writes assets_build/menu/dossier_fonts.pak (F-DOSSIER-SAIRA, the DOSSIER theme): the same layout with three rows, all Saira Semi Condensed Medium at 17 / 14 / 11 px (OFL 1.1, third_party/saira-semi-condensed),
-packed 2: linear coverage, nibble * 17. Tracking is baked into the advance; no kerning. ASCII 32..126.
+packed 2: linear coverage, nibble * 17. Tracking is baked into the advance; no kerning. ASCII 32..126 plus E9 and F1 (#49).
 Only while src/menu_widgets.h MW_DOSSIER_SAIRA is 1 (F-DOSSIER-SAIRA-DISC, Lead 11-03): at 0 the Saira loaders compile out, so the pak is not written and
 tools/assets/build_map.py never stages one (23,422 B off the disc); the credits' typeface lines go with it (src/credits_text.c).
 Pen model: draw the glyph at (pen_x - origin_x, baseline_y - origin_y), then pen_x += advance.
@@ -106,13 +106,16 @@ def empty_font():
     return struct.pack("<8H", 0, 0, 0, 0, ATLAS_W, 0, 0, 1) + struct.pack("<256H", *([NONE] * 256))
 
 
+SAIRA_LATIN1 = (0xE9, 0xF1)
+
+
 def build_saira(path, size, track):
     """One font blob of a TTF at em `size`: PIL's BASIC layout, rounded advance + track."""
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.truetype(str(path), size, layout_engine=ImageFont.Layout.BASIC)
     asc, desc = font.getmetrics()
     glyphs = []
-    for code in range(32, 127):
+    for code in (*range(32, 127), *SAIRA_LATIN1):   # ASCII, plus the two accents the achievement names use (#49: Piñata; é for Madrigal Début when its egg ships)
         ch = chr(code)
         l, t, r, b = font.getbbox(ch, anchor="ls")
         im = Image.new("L", (max(r - l, 0) + 2, max(b - t, 0) + 2), 0)

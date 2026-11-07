@@ -40156,6 +40156,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
 #endif
     if (picker) gallery_picker_draw(tab, sub, list, count, row, timer_ms_gettime64());
     else gallery_hud_draw(label, back, map, timer_ms_gettime64());
+    profile_overlay_draw();   /* #49: an unlock made here (Time Paradox) shows its toast here, the same slab and timing as in a level (a silent frame when nothing is queued) */
 #if SHADOW_BENCH
     if (!picker) sb_frame_end();
 #endif
@@ -40334,6 +40335,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                     audio_music_hide(0);
                     gallery_usable_update();
                 }
+                if (gallery_entry_is_egg(list[row])) { prf_unlock(&profile, profile_may_earn(), PRF_A_PARADOX); profile_flush(); }   /* #49: Time Paradox, the Halo 2 Chief opened in the ONI DATABASE (prf_open adds the DEBUG lock; a skull ON blocks it); no SAVING frame here: written now */
                 if (gallery_load_entry(list[row]) == 0) {
                     label = gallery_catalog[list[row]].label;
                     picker = 0;
