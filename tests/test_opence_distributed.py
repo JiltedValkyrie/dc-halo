@@ -246,9 +246,9 @@ class DistributedCodec(unittest.TestCase):
         if not CC:
             self.skipTest("needs host C compiler")
         exe = Path(folder) / "distributed.exe"
-        subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                        *flags, "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_distributed.c"),
-                        str(ROOT / "tests/opence_distributed_test.c"), "-o", str(exe)],
+        subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                        *flags, "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_distributed.c"),
+                        str(ROOT / "tests/opence_distributed_test.c"), "-lm", "-o", str(exe)],
                        check=True, capture_output=True, text=True, timeout=60)
         return exe
 
@@ -321,7 +321,7 @@ class DistributedCodec(unittest.TestCase):
             oracle_source = folder / "native.c"
             oracle_source.write_text("\n".join(pieces))
             native = folder / "native.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
+            subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
                             str(oracle_source), "-o", str(native)], check=True, timeout=60,
                            capture_output=True, text=True)
             vectors = subprocess.run([str(native)], check=True, capture_output=True, timeout=30).stdout
