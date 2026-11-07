@@ -641,15 +641,106 @@ typedef struct {
 #define TEX_H(e) ((e)->height ? (e)->height : (e)->side)
 #define TEX_FMT_BUMP 3
 
+/* F-BITMAP-HDR-LAZY (#35 heap): one 64 B row per bitmaps.pak entry; five of its six headers (160 B) live in a slab slot taken when it first uploads (make_headers),
+ * read through GPU_TEXTURE_HDR. Was 256 B a row (all six inline, 32 B aligned), for every entry, uploaded or not. detail_mul2 stays inline: the frozen F82
+ * self-illumination pass reads &t->detail_mul2 (Lead ruling B, 2026-11-07; moving it too, a 16 B row, needs her yes on the a10 display lock pins). */
 typedef struct {
+    pvr_poly_hdr_t detail_mul2;   /* detail map layer: double biased multiply (make_headers) */
     pvr_ptr_t mem;
-    pvr_poly_hdr_t op, tr, add, add_full;
-    pvr_poly_hdr_t detail_mul2, detail_mul;   /* detail map layer: double biased multiply, multiply (make_headers) */
     int tried;
     uint8_t shrink_ok;    /* a landscape or model base map: fit_shrink_one may halve it while a load is short of VRAM */
     uint8_t shrink_last;  /* a vehicle hull map (vehicle_hull_map): fit_shrink_one takes it last and never under VEHICLE_HULL_FLOOR */
+    uint16_t hslot;       /* its header slot, 1-based (texhdr_store); 0: none yet, the headers read as zero bytes */
     uint32_t fail_free;   /* tried and failed: pvr_mem_available() then; texture_for_scope retries once more VRAM is free */
 } gpu_texture;
+/* The rows array is calloc / realloc'd (8 B aligned on KOS), as the 256 B rows were: detail_mul2 sits where op did, at the row's start, and every row keeps a 32 B
+ * stride, so the inline header's address modulo 32 is what the old op header's was. */
+_Static_assert(offsetof(gpu_texture, detail_mul2) == 0 && sizeof(gpu_texture) % 32u == 0, "gpu_texture: the inline header leads, a 32 B stride");
+/* TEXHDR-BEGIN */
+/* The slab headers of an uploaded texture (op / tr / add / add_full, the detail map layer's multiply), built by make_headers_work. */
+typedef struct { pvr_poly_hdr_t op, tr, add, add_full, detail_mul; } texhdr_t;
+typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t op, tr, add, add_full, detail_mul2, detail_mul; } texhdr_work_t;   /* make_headers_work's in and out (the stack cards build into one, no slot) */
+/* The slab: chunks of TEXHDR_CHUNK slots, allocated on demand, never moved or freed until texhdr_reset (the level's texture table goes). A slot belongs to its row
+ * index for the whole level: a released row (trim, the bump drop) keeps it zeroed (texhdr_clear) and its reload writes the same slot, so no header pointer a frame
+ * still holds ever shows another texture. The rows realloc (H2 arena, gallery) carry hslot, an index; the slab does not move. One exception: the gallery's entry
+ * change cuts its rows past gallery_map_entries after a render_drain and gives their slots back (texhdr_give_back), so the next entry's maps reuse them. */
+#define TEXHDR_CHUNK 64u
+static texhdr_t **texhdr_chunk;   /* the chunk pointers, 32 B aligned (texhdr_raw holds what malloc gave) */
+static void **texhdr_raw;
+static uint32_t texhdr_chunks, texhdr_chunk_cap, texhdr_used;
+static uint32_t texhdr_free_head;   /* the given back slots, 1-based, chained through each free slot's first 4 bytes; 0: none */
+static const texhdr_t texhdr_zero;   /* an unassigned row's headers: zero bytes, never NULL */
+static inline const texhdr_t *texhdr_of(const gpu_texture *t) {
+    return t->hslot ? &texhdr_chunk[(t->hslot - 1u) / TEXHDR_CHUNK][(t->hslot - 1u) % TEXHDR_CHUNK] : &texhdr_zero;
+}
+#define GPU_TEXTURE_HDR(t, f) GPU_TEXTURE_HDR_##f(t)
+#define GPU_TEXTURE_HDR_op(t) ((const pvr_poly_hdr_t *)&texhdr_of(t)->op)
+#define GPU_TEXTURE_HDR_tr(t) ((const pvr_poly_hdr_t *)&texhdr_of(t)->tr)
+#define GPU_TEXTURE_HDR_add(t) ((const pvr_poly_hdr_t *)&texhdr_of(t)->add)
+#define GPU_TEXTURE_HDR_add_full(t) ((const pvr_poly_hdr_t *)&texhdr_of(t)->add_full)
+#define GPU_TEXTURE_HDR_detail_mul(t) ((const pvr_poly_hdr_t *)&texhdr_of(t)->detail_mul)
+#define GPU_TEXTURE_HDR_detail_mul2(t) ((const pvr_poly_hdr_t *)&(t)->detail_mul2)   /* the inline one */
+/* Copy w's headers into t's slot, taking one first; 0 when no RAM for a new chunk (the caller frees the upload: as a failed one). */
+static int texhdr_store(gpu_texture *t, const texhdr_work_t *w) {
+    if (!t->hslot && texhdr_free_head) {   /* a given back slot first */
+        t->hslot = (uint16_t)texhdr_free_head;
+        memcpy(&texhdr_free_head, &texhdr_chunk[(t->hslot - 1u) / TEXHDR_CHUNK][(t->hslot - 1u) % TEXHDR_CHUNK], sizeof(texhdr_free_head));
+    }
+    if (!t->hslot) {
+        if (texhdr_used >= 0xFFFFu) return 0;
+        if (texhdr_used == texhdr_chunks * TEXHDR_CHUNK) {
+            if (texhdr_chunks == texhdr_chunk_cap) {
+                const uint32_t cap = texhdr_chunk_cap ? texhdr_chunk_cap * 2u : 16u;
+                texhdr_t **c = realloc(texhdr_chunk, cap * sizeof(*c));
+                if (!c) return 0;
+                texhdr_chunk = c;
+                void **r = realloc(texhdr_raw, cap * sizeof(*r));
+                if (!r) return 0;
+                texhdr_raw = r;
+                texhdr_chunk_cap = cap;
+            }
+            void *raw = malloc(TEXHDR_CHUNK * sizeof(texhdr_t) + 31u);
+            if (!raw) return 0;
+            texhdr_raw[texhdr_chunks] = raw;
+            texhdr_chunk[texhdr_chunks++] = (texhdr_t *)(((uintptr_t)raw + 31u) & ~(uintptr_t)31u);
+        }
+        t->hslot = (uint16_t)++texhdr_used;
+    }
+    texhdr_t *slot = &texhdr_chunk[(t->hslot - 1u) / TEXHDR_CHUNK][(t->hslot - 1u) % TEXHDR_CHUNK];
+    slot->op = w->op; slot->tr = w->tr; slot->add = w->add; slot->add_full = w->add_full; slot->detail_mul = w->detail_mul;
+    t->detail_mul2 = w->detail_mul2;
+    return 1;
+}
+/* A released row: its slot reads zero, stays its own (see above). */
+static void texhdr_clear(gpu_texture *t) {
+    if (t->hslot) memset(&texhdr_chunk[(t->hslot - 1u) / TEXHDR_CHUNK][(t->hslot - 1u) % TEXHDR_CHUNK], 0, sizeof(texhdr_t));
+}
+/* The row reset the releases use: VRAM freed by the caller, the row zeroed, the slot kept for its reload. */
+static void texture_row_release(gpu_texture *t) {
+    const uint16_t keep = t->hslot;
+    texhdr_clear(t);
+    memset(t, 0, sizeof(*t));
+    t->hslot = keep;
+}
+/* A row that is cut (the gallery's entry change, after its render_drain: no frame holds the slot): its slot zeroed and chained for the next texhdr_store. */
+static void texhdr_give_back(gpu_texture *t) {
+    if (!t->hslot) return;
+    texhdr_t *s = &texhdr_chunk[(t->hslot - 1u) / TEXHDR_CHUNK][(t->hslot - 1u) % TEXHDR_CHUNK];
+    memset(s, 0, sizeof(*s));
+    memcpy(s, &texhdr_free_head, sizeof(texhdr_free_head));
+    texhdr_free_head = t->hslot;
+    t->hslot = 0;
+}
+/* The level's texture table went (or a new one starts): every slot with it. */
+static void texhdr_reset(void) {
+    for (uint32_t i = 0; i < texhdr_chunks; i++) free(texhdr_raw[i]);
+    free(texhdr_chunk); free(texhdr_raw);
+    texhdr_chunk = NULL; texhdr_raw = NULL;
+    texhdr_chunks = texhdr_chunk_cap = texhdr_used = texhdr_free_head = 0;
+}
+static uint32_t pvr_format(const pak_texture *e);
+static void make_headers_work(texhdr_work_t *t, const pak_texture *e);
+/* TEXHDR-END */
 
 /* ---- detail maps (docs/archive/graphics/DETAIL_MAPS.md) ----
  * OpenCE rasterizer_xbox_environment.c _rasterizer_environment_diffuse_texture_draw: base x primary/secondary detail x micro
@@ -1792,7 +1883,21 @@ static uint32_t pvr_format(const pak_texture *e) {
     return f;
 }
 
+/* A row's headers: built on the stack, stored in its slot. No RAM for a slab chunk frees the upload, so the caller sees a failed one (t->mem NULL). */
 static void make_headers(gpu_texture *t, const pak_texture *e) {
+    texhdr_work_t w;
+    memset(&w, 0, sizeof(w));
+    w.mem = t->mem;
+    make_headers_work(&w, e);
+    if (!texhdr_store(t, &w)) {
+        static uint8_t logged;
+        if (!logged) { logged = 1; printf("Texture headers: no RAM for a slab chunk (%u B), upload dropped\n", (unsigned)(TEXHDR_CHUNK * sizeof(texhdr_t))); }
+        pvr_mem_free(t->mem);
+        t->mem = NULL;
+    }
+}
+
+static void make_headers_work(texhdr_work_t *t, const pak_texture *e) {
     pvr_poly_cxt_t c;
     int filter = PVR_FILTER_BILINEAR;
     uint32_t fmt = pvr_format(e);
@@ -2239,8 +2344,8 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         frame_upload_us += (uint32_t)(timer_us_gettime64() - t0);
         if (loading_textures) load_kind_add(LOAD_KIND_TEXTURES, entries[entry].tag, t0, entries[entry].size);   /* F141 */
         prof_uploads++;
+        if (t->mem) make_headers(t, &entries[entry]);   /* F-BITMAP-HDR-LAZY: no RAM for a header slot drops the upload (t->mem NULL): the failed path below */
         if (t->mem) {
-            make_headers(t, &entries[entry]);
             if (serial_verbose && !loading_textures && lazy_vram_rows < 32) {   /* F-VRAM-LAZY-LOG (Lead 2026-11-07): what a lazy upload in play took, so the MULTIPLAYER VRAM min free steps can be read; 32 rows a load, FULL serial only */
                 const char *lname = asset_tag_name(entries[entry].tag);
                 lazy_vram_rows++;
@@ -2314,7 +2419,7 @@ const pvr_poly_hdr_t *level_hud_texture(uint32_t tag, unsigned data_index, unsig
         return NULL;
     *width = entries[entry].w;
     *height = entries[entry].h;
-    return &t->add;
+    return GPU_TEXTURE_HDR(t, add);
 }
 
 /* HUD VRAM reserve. The HUD's sprite bitmaps (crosshair, ammo and grenade counts, backgrounds, icons) used to upload on first use, after the
@@ -3786,6 +3891,7 @@ static void unload_assets(void) {
     if (pak) fclose(pak);
     if (h2_pak_file) { fclose(h2_pak_file); h2_pak_file = NULL; }   /* H2b: the arena's own textures go with the entries */
     free(entries); free(textures); free(hud_keep);
+    texhdr_reset();   /* F-BITMAP-HDR-LAZY: the header slots go with the rows (pvr_prim copies a header at the submit: none is read later) */
     hud_keep = NULL; entries = NULL; textures = NULL; pak = NULL; entry_count = 0; entry_epoch++;
     max_part_vertices = 0;
     alt_chief_owner = NULL; alt_chief_size = 0;   /* the next map asks gallery.pak again */
@@ -6595,7 +6701,10 @@ static void trim_scene_textures(void) {
                        (models[j].env && env_texture(&models[j].env[k], env_resident_level()) == (int)i);   /* the Chief's reflection sphere maps */
         if (!keep) {
             if (textures[i].mem) pvr_mem_free(textures[i].mem);
+            const uint16_t hslot = textures[i].hslot;   /* F-BITMAP-HDR-LAZY: the slot stays the row's, zeroed: a reload writes it again */
+            texhdr_clear(&textures[i]);
             memset(&textures[i], 0, sizeof(textures[i]));
+            textures[i].hslot = hslot;
         } else if (!textures[i].mem) {
             /* A previous allocation failure is not a resident texture. */
             textures[i].tried = 0;
@@ -7492,10 +7601,10 @@ static void xfar_load_cross_quads(void) {
                 pak_texture e;
                 memset(&e, 0, sizeof(e));
                 e.side = h16[2]; e.fmt = (uint8_t)h16[4]; e.flags = (uint8_t)h16[5]; e.mips = (uint8_t)h16[6];
-                gpu_texture t;
+                texhdr_work_t t;   /* F-BITMAP-HDR-LAZY: a card's headers, built on the stack (no slab slot) */
                 memset(&t, 0, sizeof(t));
                 t.mem = c->mem;
-                make_headers(&t, &e);
+                make_headers_work(&t, &e);
                 c->hdr = t.tr;   /* 1-bit alpha on the translucent list, as the cards (draw_cards); a fade rides the vertex alpha */
                 c->hw = fl[0]; c->h = fl[1]; c->base_z = fl[2]; c->cx = fl[3]; c->cy = fl[4]; c->bytes = bytes;
                 m->xquad = c;
@@ -13711,6 +13820,7 @@ static int hero512_upload(unsigned s) {
     t->tried = 1;
     make_headers(t, e);
     pvr_free_valid = 0;
+    if (!t->mem) return 0;   /* F-BITMAP-HDR-LAZY: no RAM for a header slot (make_headers freed the twin): the base map stays */
     hero512_slot[s].resident = 1;
     return 1;
 }
@@ -13841,7 +13951,7 @@ static void ws_part(const model_t *m, const uint8_t *part) {
 static void draw_bump_part(const model_t *m, const uint8_t *part, unsigned shader) {
     gpu_texture *t = texture_for(bump_entry_of[shader]);
     if (!t) return;   /* no VRAM for the bump texels: the part shows its plain base pass */
-    pvr_prim(&t->detail_mul, sizeof(t->detail_mul));
+    pvr_prim(GPU_TEXTURE_HDR(t, detail_mul), sizeof(pvr_poly_hdr_t));
     draw_part(m, part, 0, m->cull[shader], NULL);
 }
 
@@ -13940,7 +14050,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 detail_su = dt->su;
                 detail_sv = dt->sv;
                 detail_mask = dt->mask;
-                const pvr_poly_hdr_t *header = dt->func == DETAIL_FUNC_MUL ? &dtex->detail_mul : &dtex->detail_mul2;
+                const pvr_poly_hdr_t *header = dt->func == DETAIL_FUNC_MUL ? GPU_TEXTURE_HDR(dtex, detail_mul) : &dtex->detail_mul2;
                 detail_offset_n = dt->func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
                 pvr_prim(header, sizeof(*header));
                 emit_z_scale = OBJECT_DETAIL_Z_BIAS;
@@ -14000,9 +14110,9 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_alpha = kind == 4 && !screen ? 72 : 255;
             if (draw_fade > 0.0f) draw_alpha = (uint8_t)(draw_alpha * draw_fade);
             pvr_poly_hdr_t mul;
-            if (t && kind == KIND_MULTIPLY) mul = multiply_header(&t->tr);
+            if (t && kind == KIND_MULTIPLY) mul = multiply_header(GPU_TEXTURE_HDR(t, tr));
             const pvr_poly_hdr_t *header = sh4 ? &sh4der_header : !t ? &glass_header :
-                !translucent ? &t->op : kind == 2 || screen ? (m->cortana ? &t->add_full : &t->add) : kind == KIND_MULTIPLY ? &mul : &t->tr;
+                !translucent ? GPU_TEXTURE_HDR(t, op) : kind == 2 || screen ? (m->cortana ? GPU_TEXTURE_HDR(t, add_full) : GPU_TEXTURE_HDR(t, add)) : kind == KIND_MULTIPLY ? &mul : GPU_TEXTURE_HDR(t, tr);
             if (screen)   /* the additive glow: the glass tint x SCREEN_GLASS_GAIN (draw_part's draw_kind 4 flat colour), feathered */
                 for (int k = 0; k < 3; k++) glass_rgb[k] *= SCREEN_GLASS_GAIN;
             screen_feather = screen;
@@ -14010,7 +14120,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             if (m->cortana && (kind == 2 || (CORTANA2 && kind == 1)) && translucent && !lod && ((cinema_mode || cinematic_on) ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED && draw_fade <= 0.0f) {   /* her code rain: OBJECT DETAIL Balanced and up (CORTANA2: her alpha parts) */
                 gpu_texture *rt = texture_for(m->rain_tex);
                 if (rt) {
-                    rain_hdr = &rt->add_full;
+                    rain_hdr = GPU_TEXTURE_HDR(rt, add_full);
                     rain_phase = shz_fmodf(fx_time, RAIN_PERIOD) * (1.0f / RAIN_PERIOD);
                 }
             }
@@ -14052,7 +14162,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                     ta_layer_holo = holo_layers ? (L->rec.func[0] ? 1 : 2) : 0;   /* a u slide is the band, else the readout */
                     if (ta_layer_holo && holo_knob(ta_layer_holo == 1 ? GH_HL_BAND : GH_HL_READ) <= 0.5f) { ta_layer_holo = 0; continue; }   /* HOLO: BAND / READOUT off (the game's default) */
                     ta_layer_rec = &L->rec;
-                    prim_world(&lt->add);
+                    prim_world(GPU_TEXTURE_HDR(lt, add));
                     draw_part(m, part, use_lighting, m->cull[shader], NULL);
                     ta_layer_rec = NULL; ta_layer_holo = 0;
                 }
@@ -17075,9 +17185,9 @@ static void motion_cards_prepare(void) {
         memset(&entry, 0, sizeof(entry));
         entry.side = card->motion.atlas.side; entry.fmt = card->motion.atlas.fmt;
         entry.flags = card->motion.atlas.flags; entry.mips = card->motion.atlas.mips;
-        gpu_texture texture;
+        texhdr_work_t texture;   /* F-BITMAP-HDR-LAZY: a card's headers, built on the stack (no slab slot) */
         memset(&texture, 0, sizeof(texture)); texture.mem = m->motion_slot;
-        make_headers(&texture, &entry);
+        make_headers_work(&texture, &entry);
         card->hdr = m->cortana ? texture.add_full : texture.tr;
         if (m->motion_slot_owner) m->motion_slot_owner->mem = NULL;
         card->mem = m->motion_slot; m->motion_slot_owner = card;
@@ -17202,10 +17312,10 @@ static void load_cards(void) {
         pak_texture e;
         memset(&e, 0, sizeof(e));
         e.side = im->side; e.fmt = im->fmt; e.flags = im->flags; e.mips = im->mips;
-        gpu_texture t;
+        texhdr_work_t t;   /* F-BITMAP-HDR-LAZY: a card's headers, built on the stack (no slab slot) */
         memset(&t, 0, sizeof(t));
         t.mem = mem;
-        make_headers(&t, &e);
+        make_headers_work(&t, &e);
         m->card = im;
         m->card_mem = mem;
         m->card_bytes = bytes;
@@ -17302,9 +17412,9 @@ static void load_motion_cards(void) {
                 memset(&entry, 0, sizeof(entry));
                 entry.side = card->motion.atlas.side; entry.fmt = card->motion.atlas.fmt;
                 entry.flags = card->motion.atlas.flags; entry.mips = card->motion.atlas.mips;
-                gpu_texture texture;
+                texhdr_work_t texture;   /* F-BITMAP-HDR-LAZY: a card's headers, built on the stack (no slab slot) */
                 memset(&texture, 0, sizeof(texture)); texture.mem = card->mem;
-                make_headers(&texture, &entry);
+                make_headers_work(&texture, &entry);
                 card->hdr = m->cortana ? texture.add_full : texture.tr;
                 card_vram += bytes;
             }
@@ -20559,7 +20669,7 @@ static void draw_detail(void) {
             detail_sv = layer->sv;
             unsigned func = layer->func & DETAIL_LAYER_FUNC_MASK;
             detail_fade_p = detail_fade_for(layer_far);
-            const pvr_poly_hdr_t *header = is_bump || func == DETAIL_FUNC_MUL ? &t->detail_mul : &t->detail_mul2;
+            const pvr_poly_hdr_t *header = is_bump || func == DETAIL_FUNC_MUL ? GPU_TEXTURE_HDR(t, detail_mul) : &t->detail_mul2;
             detail_offset_n = is_bump ? 0.0f : func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
             if (is_bump && !bump_setup(c)) continue;
             water_rows_t rows;
@@ -20892,15 +21002,15 @@ static void draw_list(int translucent) {
         }
         draw_alpha = kind == 4 ? 72 : 255;
         pvr_poly_hdr_t mul;
-        if (t && kind == KIND_MULTIPLY) mul = multiply_header(&t->tr);
+        if (t && kind == KIND_MULTIPLY) mul = multiply_header(GPU_TEXTURE_HDR(t, tr));
         const bsp_world_env *srow = translucent ? surf_row(c->material) : NULL;
         const int flowing = srow && (srow->flags & FLOW_ROW);   /* a flowing sheet (convert_bsp flow_vertices): the picture, the shape is the vertex alpha */
         if (flowing && t)   /* F131 (junior's item C): the picture keeps its own alpha (ARGB4444; t->tr is MODULATEALPHA): framebuffer alpha = texel alpha x the vertex alpha (the shape,
                              * convert_bsp flow_vertices). OpenCE: ~2 x mask.A x c1.A (x c2.A); DEPARTURE: no factor 2, no second waterfall_color map, so the fall is thinner than CE */
-            flow_hdr = t->tr;
+            flow_hdr = *GPU_TEXTURE_HDR(t, tr);
         const pvr_poly_hdr_t *header = !t ? &glass_header :
             translucent && space_engine_ready && materials[c->material].shader == space_engine_shader
-                ? &space_engine_header : !translucent ? &t->op : flowing ? &flow_hdr : kind == 2 ? &t->add : kind == KIND_MULTIPLY ? &mul : &t->tr;   /* water: alpha blended (XF_WATER) */
+                ? &space_engine_header : !translucent ? GPU_TEXTURE_HDR(t, op) : flowing ? &flow_hdr : kind == 2 ? GPU_TEXTURE_HDR(t, add) : kind == KIND_MULTIPLY ? &mul : GPU_TEXTURE_HDR(t, tr);   /* water: alpha blended (XF_WATER) */
         prim_world(header);   /* structure_render_fog: the BSP takes the atmospheric fog */
         chunk_flash_d = chunk_order[k].d;
         if (srow) { surf_slide(srow, 0); surf_xf_chunk = NULL; }
@@ -23394,7 +23504,7 @@ static void draw_space_backdrop(void) {
     float u = yaw * (1.0f / 6.2831853f);
     float v = pitch * 0.12f;
     int entry = space_nebula >= 0 ? space_nebula : space_stars;
-    space_quad(&textures[entry].op, 0, 480, 1e-12f, u, v, u + 1, v + 1, 0xffffffff);
+    space_quad(GPU_TEXTURE_HDR(&textures[entry], op), 0, 480, 1e-12f, u, v, u + 1, v + 1, 0xffffffff);
 }
 
 static void draw_space_detail(void) {
@@ -23590,7 +23700,7 @@ static void draw_space_planets(void) {
             }
             v[i][3] = s[3]; v[i][4] = s[4];
         }
-        pvr_prim(&textures[planet[p]].tr, sizeof(textures[planet[p]].tr));
+        pvr_prim(GPU_TEXTURE_HDR(&textures[planet[p]], tr), sizeof(pvr_poly_hdr_t));
         space_planet_triangle(v[0], v[1], v[2], 0xffffffff, 1e-9f);
         space_planet_triangle(v[2], v[1], v[3], 0xffffffff, 1e-9f);
     }
@@ -23630,9 +23740,9 @@ static int sky_mesh_backdrop(void) {
     const sky_mesh_t *s = &sky_mesh[sky_index];
     if (space_nebula < 0 && space_stars < 0) return 1;
     if (space_nebula >= 0)
-        sky_layer(s, 0, s->sphere, &textures[space_nebula].op, 1, 1, 0xffffffff, 1e-12f);
+        sky_layer(s, 0, s->sphere, GPU_TEXTURE_HDR(&textures[space_nebula], op), 1, 1, 0xffffffff, 1e-12f);
     else
-        sky_layer(s, 0, s->sphere, &textures[space_stars].op, 16, 10, 0xffffffff, 1e-12f);
+        sky_layer(s, 0, s->sphere, GPU_TEXTURE_HDR(&textures[space_stars], op), 16, 10, 0xffffffff, 1e-12f);
     return 1;
 }
 
@@ -23715,7 +23825,7 @@ static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsig
     gp->entry = entry;
     gp->blended = 1;
     gp->sheen = 1;
-    gp->hdr = t->add_full;   /* ONE / ONE: mask x vertex colour added */
+    gp->hdr = *GPU_TEXTURE_HDR(t, add_full);   /* ONE / ONE: mask x vertex colour added */
 }
 
 static void gsky_load(int sky) {
@@ -23785,7 +23895,7 @@ static void gsky_load(int sky) {
             gp->v0 = (uint16_t)nv;
             gp->vn = (uint16_t)p[1];
             gp->blended = kind != 0 && kind != 3;   /* opaque and alpha tested on the opaque list */
-            gp->hdr = kind == 2 ? t->add : kind == KIND_MULTIPLY ? multiply_header(&t->tr) : gp->blended ? t->tr : t->op;
+            gp->hdr = kind == 2 ? *GPU_TEXTURE_HDR(t, add) : kind == KIND_MULTIPLY ? multiply_header(GPU_TEXTURE_HDR(t, tr)) : gp->blended ? *GPU_TEXTURE_HDR(t, tr) : *GPU_TEXTURE_HDR(t, op);
             gp->first = (uint16_t)ni;
             for (uint32_t i = 0; i < p[1]; i++) {
                 const uint8_t *src = d + off[7] + (p[0] + i) * 24;
@@ -26434,7 +26544,7 @@ static int resident_pause(void) {
         }
         for (uint32_t i=0; i<entry_count; i++) if (entries[i].fmt == TEX_FMT_BUMP) {
             if (textures[i].mem) pvr_mem_free(textures[i].mem);
-            memset(&textures[i],0,sizeof(textures[i]));
+            texture_row_release(&textures[i]);   /* F-BITMAP-HDR-LAZY: the row zeroed, its header slot kept */
         }
         free(bump_basis); bump_basis=NULL;
         free(detail_pool); free(detail_pool_slot); free(detail_pool_stamp); detail_pool=NULL; detail_pool_slot=NULL; detail_pool_stamp=NULL; detail_pool_used=0;
@@ -39162,7 +39272,8 @@ static int gallery_load_entry(unsigned index) {
     gallery_held = -1;   /* ... and its held weapon, models[1] */
     gallery_proxy_catalog = row ? index : UINT32_MAX;
     for (uint32_t i = gallery_map_entries; i < entry_count; i++)   /* the last entry's own maps leave with it */
-        if (textures[i].mem) { pvr_mem_free(textures[i].mem); memset(&textures[i], 0, sizeof(textures[i])); }
+        if (textures[i].mem) { pvr_mem_free(textures[i].mem); texture_row_release(&textures[i]); }
+    for (uint32_t i = gallery_map_entries; i < entry_count; i++) texhdr_give_back(&textures[i]);   /* the rows are cut below: their header slots go to the next entry's maps (drained above) */
     entry_count = gallery_map_entries;
     entry_epoch++;
     free(gallery_clips);

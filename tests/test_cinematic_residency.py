@@ -251,7 +251,9 @@ class CinematicResidencyTests(unittest.TestCase):
 #include <stdlib.h>
 #include <string.h>
 typedef struct { uint32_t tag; } pak_texture;
-typedef struct { void *mem; int tried; } gpu_texture;
+typedef struct { void *mem; int tried; uint16_t hslot; } gpu_texture;
+static void texhdr_clear(gpu_texture *t) { (void)t; }   /* level.c F-BITMAP-HDR-LAZY: the header slab (no slots here) */
+static void texhdr_reset(void) {}
 typedef struct { unsigned shaders; int *tex; uint8_t *num_limit; uint32_t *num_base; struct { int tex; } *detail; struct { int tex; unsigned char min_level; } *env; } model_t;
 static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)level; return -1; }   /* level.c env_texture / env_resident_level (src/env_levels.h): no reflection here */
 static unsigned env_resident_level(void) { return 3; }
@@ -460,6 +462,8 @@ static void loading_show(const char *a, const char *b) { (void)a; (void)b; }
 static const char *asset_tag_name(uint32_t t) { (void)t; return "x"; }
 static int anim_frame_count(const anim_set_t *s, int a) { (void)s; (void)a; return 0; }
 static void make_headers(gpu_texture *t, const pak_texture *e) { t->tr.tag = e->side; }
+typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t tr, add_full; } texhdr_work_t;   /* level.c F-BITMAP-HDR-LAZY: the cards build their headers on the stack */
+static void make_headers_work(texhdr_work_t *t, const pak_texture *e) { t->tr.tag = e->side; }
 ''' + macros + "\n#define LAZY_EXTRA 0u\n" + functions + r'''
 static int loading_read(FILE *f, uint32_t off, void *dst, size_t n) { return read_at(f, off, dst, n); }
 static uint8_t cin_graph[4];

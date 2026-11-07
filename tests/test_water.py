@@ -79,7 +79,7 @@ class LevelContractTests(unittest.TestCase):
         self.assertIn("|| flow_materials;", self.LEVEL)
 
     def test_water_is_alpha_blended_never_clearer_than_the_floor(self):
-        self.assertIn("kind == 2 ? &t->add : kind == KIND_MULTIPLY ? &mul : &t->tr;   /* water: alpha blended", self.LEVEL)
+        self.assertIn("kind == 2 ? GPU_TEXTURE_HDR(t, add) : kind == KIND_MULTIPLY ? &mul : GPU_TEXTURE_HDR(t, tr);   /* water: alpha blended", self.LEVEL)
         self.assertRegex(self.LEVEL, r"#define WATER_OPACITY 0\.\d+f")
 
 

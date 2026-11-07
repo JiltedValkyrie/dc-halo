@@ -150,7 +150,7 @@ class AnimationTests(unittest.TestCase):
                      "draw_tier = gallery_tier();", "bump_pass_on = 1;", "draw_regions(m, 0, 1, pl->variant);", "bump_pass_on = 0;"):
             self.assertIn(text, bump, text)
         self.assertIn("gallery_bump_params(w[0], w[1], w[2], uv0, uv1, uv2, bump_light_world, &packed)", function("draw_part"))
-        self.assertIn("pvr_prim(&t->detail_mul, sizeof(t->detail_mul));", function("draw_bump_part"))   # the BSP detail layer's native bump header
+        self.assertIn("pvr_prim(GPU_TEXTURE_HDR(t, detail_mul), sizeof(pvr_poly_hdr_t));", function("draw_bump_part"))   # the BSP detail layer's native bump header
         self.assertIn("if (!t) return;", function("draw_bump_part"))                                       # no VRAM: the plain look
         self.assertIn("GALLERY_BUMP_DATA_INDEX 0xF4", LEVEL)
         self.assertIn("0.65f", function("bump_setup"))                                                        # the constant gallery.h shares

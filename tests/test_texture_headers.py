@@ -402,6 +402,7 @@ def build_source():
         brace_slice(text, "static size_t vram_free_now(void) {"),
         brace_slice(text, "static uint32_t pvr_format(const pak_texture *e) {"),
         brace_slice(text, "static void make_headers(gpu_texture *t, const pak_texture *e) {"),
+        brace_slice(text, "static void make_headers_work(texhdr_work_t *t, const pak_texture *e) {") if "make_headers_work(texhdr_work_t *t, const pak_texture *e) {" in text else "",   # F-BITMAP-HDR-LAZY: the header code, built on the stack
         brace_slice(text, "static gpu_texture *texture_for_scope(int entry, int scope) {"),
         brace_slice(text, "static gpu_texture *texture_for(int entry) {"),
         brace_slice(text, "const pvr_poly_hdr_t *level_hud_texture(uint32_t tag, unsigned data_index, unsigned *width, unsigned *height) {"),

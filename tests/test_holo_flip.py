@@ -198,6 +198,7 @@ class LayerGate(unittest.TestCase):
 typedef struct { int func[3]; uint16_t index; } texanim_record_t;
 typedef struct { texanim_record_t rec; int pad[2]; } texanim_layer_t;
 typedef struct { int add; } gpu_texture;
+#define GPU_TEXTURE_HDR(t, f) (&(t)->f)   /* level.c's reads the header slab (F-BITMAP-HDR-LAZY); the stub keeps it inline */
 typedef struct { int dev; } texanim_model_hdr_t;
 typedef struct { texanim_layer_t *ta_layer; unsigned ta_layer_count; texanim_model_hdr_t ta_hdr; int cull[2]; int holo; } model_t;
 enum { GH_HL_BAND, GH_HL_READ };
