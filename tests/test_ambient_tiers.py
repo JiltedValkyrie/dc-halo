@@ -35,7 +35,7 @@ class AmbientTiers(unittest.TestCase):
     def test_load_order(self):
         keys = ["ambient_defer_details(1);", "ambient_init(name, map_file(\"sfx/ambient.bin\"), cluster_at);", "ambient_defer_details(0);",
                 "if (details_first) { sfx_set_preload_headroom(mp_mode ? 0u : AICA_DETAIL_HEADROOM); ambient_preload_details();", "for (unsigned i = 0; i < aica_variety_n; i++) preload_sound(aica_variety[i]);", "if (!details_first) ambient_preload_details();",
-                "aivox_prepare_allies(&aivox);", "aivox_prepare_chatter(&aivox);", "sfx_set_preload_headroom(0);"]
+                "aivox_prepare_allies(&aivox);", "if (campaign_mode && aivox.loaded && !chatter_first) aivox_prepare_chatter(&aivox);", "sfx_set_preload_headroom(0);"]   # d40 loads its chatter before the variety (#45, test_aica_tiers.py)
         start = LEVEL.index("sfx_set_preload_headroom(mp_mode ? 0u : AICA_LAZY_HEADROOM);")   # F15.a: a match sets 0, gameplay the lazy headroom
         at = [LEVEL.index(k, start) for k in keys]
         self.assertEqual(at, sorted(at))

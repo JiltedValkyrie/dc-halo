@@ -1,0 +1,11 @@
+#ifndef AICA_TIERS_H
+#define AICA_TIERS_H
+/* The per-map exceptions to the gameplay sound load order (docs/archive/audio/AUDIO_TIERS.md: beds, variety, details, allies, chatter; level.c load_level).
+ * Pure, host-tested (tests/test_aica_tiers.py). */
+#include <string.h>
+
+/* #45 (Lead ruling 2026-11-07, docs/EXECUTIVEACTIONS.md; b3 PARITYTEST d40a: variety 264 KB, chatter 0 KB): the units' chatter loads before the variety on d40 only.
+ * `bsp` is the BSP name load_level has (d40a .. d40h, d40_terrain, d40_space), as the details_first rule reads it. */
+static inline int map_tier_chatter_first(const char *bsp) { return bsp && !strncmp(bsp, "d40", 3); }
+
+#endif
