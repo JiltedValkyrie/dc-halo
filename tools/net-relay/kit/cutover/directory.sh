@@ -4,18 +4,23 @@
 #   directory.sh rollback  stop server services, restart PC directory with its untouched state
 # Settings come from a private env file, $CUTOVER_ENV: DOMAIN, SSH_TARGET, SSH_KEY, PC_STATE (holds master.key
 # and approved.json), PC_RUN (holds dce-nonces.db and its marker), PC_MATCH (pgrep pattern of the PC directory).
+# SSH_KNOWN_HOSTS names a file holding the server's host key, checked out of band, e.g. from the provider's console:
+#   ssh-keyscan is NOT enough on its own; compare `ssh-keygen -lf <file>` with the fingerprint the server shows.
 # Key material is piped, never printed or logged. PC files are copied, not removed, so rollback has them.
 set -euo pipefail
 action=${1:?cutover or rollback}
 . "${CUTOVER_ENV:?set CUTOVER_ENV}"
 work=${CUTOVER_WORK:-/root/work/net-relay/cutover}
 wait_seconds=${NONCE_WAIT:-61}
+if [ -z "${SSH_SHIM:-}" ]; then
+  [ -s "${SSH_KNOWN_HOSTS:-}" ] || { echo 'set SSH_KNOWN_HOSTS to a file with the pinned server host key' >&2; exit 2; }
+fi
 mkdir -p "$work"; chmod 700 "$work"
 key=$(mktemp -p /dev/shm); chmod 600 "$key"; cat "$SSH_KEY" > "$key"
 upload=$(mktemp -d -p /dev/shm)
 cleanup() { rm -rf "$upload"; rm -f "$key"; }
 trap cleanup EXIT
-R() { if [ -n "${SSH_SHIM:-}" ]; then "$SSH_SHIM" "$@"; else ssh -i "$key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$SSH_TARGET" "$@"; fi; }
+R() { if [ -n "${SSH_SHIM:-}" ]; then "$SSH_SHIM" "$@"; else ssh -i "$key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SSH_KNOWN_HOSTS" -o GlobalKnownHostsFile=/dev/null "$SSH_TARGET" "$@"; fi; }
 private=${REMOTE_PRIVATE:-/var/lib/halo/private}
 kit=${REMOTE_KIT:-/root/halo-kit}
 
