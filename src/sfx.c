@@ -1,3 +1,4 @@
+#include "discio.h"
 #include "map.h"
 #include <malloc.h>
 #include <stdio.h>
@@ -221,7 +222,14 @@ int sfx_init(void) {
     snprintf(index_path, sizeof(index_path), "%s/sfx/sfx_index.bin", map_root());
     sfx_fail_lines = sfx_fail_quiet = 0;
     const uint64_t io_t = IO_T0();
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    /* F-MP-DISC-TAIL: the index is read once and closed, so no stream here needs stdio. Rat Race's file ends 4 B short of a sector; buffered, a refill on a 32 B
+     * aligned stdio buffer ended a KOS stream on its under-32 B tail and never came back (a guest's load, Flycast, heap layout decides). disc_fopen is unbuffered,
+     * so disc_fread's tail guard sees the read. */
+    FILE *f = disc_fopen(index_path, "rb");
+#else
     FILE *f = fopen(index_path, "rb");
+#endif
     io_open_done(IOS_SFX, io_t);
     if (!f) {
         sfx_fail(index_path, "file open");
