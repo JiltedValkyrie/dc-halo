@@ -120,7 +120,7 @@ static int mp_native_send(mp_run_t *r) {
     if ((int64_t)gameplay.tick-r->native->fire_origin_tick>=8) {
         const opence_fire_origin_t origin={.player=r->native->world.players.roster[r->native->world.players.local_slot]};
         if (!opence_dist_encode_fire_origin(bytes+8,sizeof bytes-8,&origin)) return 0;
-        n=opence_dist_frame(bytes,sizeof bytes,OPENCE_DIST_FIRE_ORIGINS,1,(int32_t)gameplay.tick,
+        n=opence_dist_frame(bytes,sizeof bytes,OPENCE_DIST_VEHICLE_PREDICTION,1,(int32_t)gameplay.tick,
             bytes+8,8,OPENCE_DIST_UDP,OPENCE_DIST_FROM_CLIENT);
         if (!n || opence_transport_datagram(transport,bytes,n)<0) return 0;
         r->native->fire_origin_tick=(int32_t)gameplay.tick;

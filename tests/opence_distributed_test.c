@@ -627,7 +627,7 @@ static void test_fire_origins(void)
     origin.offset[0]=1024;origin.offset[1]=1024;origin.offset[2]=1024;
     CHECK(!opence_dist_encode_fire_origin(bytes,sizeof bytes,&origin));
     origin.offset[2]=0;CHECK(opence_dist_encode_fire_origin(bytes+8,8,&origin)==8);
-    CHECK(opence_dist_frame(bytes,sizeof bytes,OPENCE_DIST_FIRE_ORIGINS,1,123,bytes+8,8,
+    CHECK(opence_dist_frame(bytes,sizeof bytes,OPENCE_DIST_VEHICLE_PREDICTION,1,123,bytes+8,8,
           OPENCE_DIST_UDP,OPENCE_DIST_FROM_CLIENT)==16);
     opence_dist_iter_t it;opence_dist_view_t view;
     CHECK(opence_dist_init(&it,bytes,16,OPENCE_DIST_UDP,OPENCE_DIST_FROM_CLIENT)==1 &&

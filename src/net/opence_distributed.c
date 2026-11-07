@@ -143,7 +143,7 @@ static int shape(uint8_t kind, uint8_t count, const uint8_t *p, size_t size,
     case OPENCE_DIST_READY: from_client = 1; reliable = 1; break;
     case OPENCE_DIST_CLIENT_BUILD: from_client = 1; reliable = 1; break;
     case OPENCE_DIST_HITS: from_client = 1; reliable = 1; stride = 108; break;
-    case OPENCE_DIST_FIRE_ORIGINS: from_client = 1; reliable = 0; stride = 8; break;
+    case OPENCE_DIST_VEHICLE_PREDICTION: from_client = 1; reliable = 0; stride = 8; break;
     case OPENCE_DIST_INPUTS: from_client = 1; reliable = 0; stride = 52; break;
     case OPENCE_DIST_ACTIONS: from_client = 0; reliable = 0; break;
     case OPENCE_DIST_PINGS: from_client = 0; reliable = 0; stride = 4; break;
