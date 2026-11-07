@@ -50,7 +50,9 @@
 #define MP_BOT_ESCAPE_WU 3.5f        /* a bot within the danger radius + 3.5 of that line steers away (actions.c:4530-4532 within_escape_radius) */
 #define MP_BOT_AVOID_TICKS 30        /* ... for 1 s (Lead 2026-11-03; HYPOTHESIS for action_avoid's run), and again while it is still that near */
 #define MP_BOT_GRENADE_COS 0.8660254f /* a throw only with the facing within 30 degrees of it (ACTOR_GRENADE_THROW_MINIMUM_COSINE, actions.c:318) */
-#define MP_BOT_PLAN_TICKS 30         /* a bot plans at most once a second; a failed plan is retried (or the goal given up) after this */
+#define MP_BOT_NEAR_TRIES 3          /* #40 cause 6 (mp_bot_nearest_seen): a plan's end nodes are the nearest of this many the bot's ray reaches */
+#define MP_BOT_NEAR_Z 0.5f           /* wu over feet and node for that ray: the bake's link ray height (tools/assets/mp_nav_bake.py CHEST) */
+#define MP_BOT_PLAN_TICKS 30        /* a bot plans at most once a second; a failed plan is retried (or the goal given up) after this */
 #define MP_BOT_PLAN_EXPAND 256       /* closed-node cap of one A* (Senior 2026-11-03; Junior measures the ms on hardware) */
 
 enum { MP_BOT_SPAWN, MP_BOT_ROAM, MP_BOT_ENGAGE, MP_BOT_RETREAT, MP_BOT_DEAD };
@@ -457,14 +459,40 @@ static inline void mp_bot_go(mp_bot_t *b, const mp_bot_world_t *w, const float g
 
 static inline int mp_bot_plan_due(const mp_bot_t *b, int32_t tick) { return b->need_route && tick >= b->plan_tick; }
 
+/* #40 cause 6: the node a plan starts or ends at. mp_nav_nearest has no wall test, so beside a wall it could pick a node on the far side (the route then walked into the
+ * wall). The nearest of MP_BOT_NEAR_TRIES (mp_nav_nearest's metric) the world ray reaches at MP_BOT_NEAR_Z, else the nearest; a node at p takes no ray. At most
+ * MP_BOT_NEAR_TRIES rays, only at a plan (one a tick for the match). */
+static inline int mp_bot_nearest_seen(const mp_bot_world_t *w, const float p[3]) {
+    int best[MP_BOT_NEAR_TRIES], n = 0;
+    float bd[MP_BOT_NEAR_TRIES];
+    for (int i = 0; i < w->nav->node_count; i++) {
+        const float *q = w->nav->nodes[i].pos;
+        const float d = shz_vec3_magnitude_sqr(shz_vec3_init(q[0] - p[0], q[1] - p[1], (q[2] - p[2]) * MP_NAV_Z_WEIGHT));
+        if (n == MP_BOT_NEAR_TRIES && d >= bd[n - 1]) continue;
+        int k = n < MP_BOT_NEAR_TRIES ? n++ : n - 1;
+        for (; k > 0 && bd[k - 1] > d; k--) { bd[k] = bd[k - 1]; best[k] = best[k - 1]; }
+        bd[k] = d; best[k] = i;
+    }
+    if (!n) return MP_NAV_NONE;
+    if (!w->los || bd[0] < 1.0e-6f) return best[0];
+    const float a[3] = { p[0], p[1], p[2] + MP_BOT_NEAR_Z };
+    for (int k = 0; k < n; k++) {
+        const float *q = w->nav->nodes[best[k]].pos;
+        const float c[3] = { q[0], q[1], q[2] + MP_BOT_NEAR_Z };
+        if (w->los(w->user, a, c)) return best[k];
+    }
+    return best[0];
+}
+
 /* One A* for this bot (mp_bots_plan_one: one a tick for the match). Returns the route length or -1; on -1 the old route stays and plan_failed is set. */
 static inline int mp_bot_plan(mp_bot_t *b, const mp_bot_world_t *w, mp_nav_work_t *work, int teleports) {
     b->need_route = 0;
     b->plan_tick = w->tick + MP_BOT_PLAN_TICKS;
     if (!w->nav || b->goal_node < 0) return -1;
-    const int from = mp_nav_nearest(w->nav, w->body[b->self].pos);
+    const int from = mp_bot_nearest_seen(w, w->body[b->self].pos);
+    const int to = b->goal_pos[0] < 3.0e38f ? mp_bot_nearest_seen(w, b->goal_pos) : b->goal_node;   /* goal_node stays mp_nav_nearest's: mp_bot_go's change test */
     uint16_t *const full = work->route;   /* the work's buffer, not 2 KB of stack (Parity 11-03) */
-    const int n = mp_nav_route_capped(w->nav, work, from, b->goal_node, teleports, full, MP_NAV_MAX, MP_BOT_PLAN_EXPAND);
+    const int n = mp_nav_route_capped(w->nav, work, from, to, teleports, full, MP_NAV_MAX, MP_BOT_PLAN_EXPAND);
     if (n < 0) { b->plan_failed = 1; return -1; }
     b->plan_failed = 0;
     b->skip_item = -1;
