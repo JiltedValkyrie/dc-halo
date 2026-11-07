@@ -116,6 +116,14 @@ $(SERIAL_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o build/sfx.o build/menu_draw.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o: $(SERIAL_STAMP)
 build/level.o build/sfx.o build/menu_draw.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
+# alloc_tag.o (HEAP GATE) also has its own stamp holding the link's wrap condition, so the wrappers and the --wrap flags always agree (b12: an empty alloc_tag.o from the
+# older rule was newer than an unchanged serial stamp, so it was not rebuilt)
+ALLOC_WRAP_STAMP = build/alloc_wrap_stamp.txt
+$(ALLOC_WRAP_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(SHADERS_TEST) $(SERIAL_VERBOSE)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/alloc_tag.o: $(ALLOC_WRAP_STAMP)
 # F15.exec PARITYTEST switch (MP_PORT_PLAN.md sec 12, Parity condition 3): a PARITYTEST image (SERIAL_VERBOSE 1, same stamp) takes the release disc's prompt path on a single image too; release images compile it out
 build/exec_hop.o: $(SERIAL_STAMP)
 build/exec_hop.o: EXTRA_CFLAGS += -DMP_EXEC_FORCE_SWAP=$(SERIAL_VERBOSE)

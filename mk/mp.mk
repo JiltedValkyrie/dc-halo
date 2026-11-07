@@ -121,6 +121,13 @@ $(MP_SERIAL_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o: $(MP_SERIAL_STAMP)
 build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
+# alloc_tag.o's own stamp: the MP link's wrap condition (the Makefile has the note)
+MP_ALLOC_WRAP_STAMP = build/mp/alloc_wrap_stamp.txt
+$(MP_ALLOC_WRAP_STAMP): FORCE
+	@mkdir -p build/mp
+	@echo "$(SHADERS_TEST) $(MP_SERIAL_VERBOSE)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/mp/alloc_tag.o: $(MP_ALLOC_WRAP_STAMP)
 $(DIRECTORY_SERIAL_OBJS): $(MP_SERIAL_STAMP)
 # F15.exec PARITYTEST switch (src/exec_hop.c): a PARITYTEST MP image takes the way back's prompt path on a single image too
 build/mp/exec_hop.o: $(MP_SERIAL_STAMP)
@@ -270,7 +277,7 @@ mp-disc: $(MP_TARGET)
 # The MP build's own outputs only, as the campaign `clean` does (its listed files, never a folder wipe; AGENTS.md: build steps may rewrite their own output
 # in build/). Not part of `clean`: the campaign target stays as it was. Never touches a CDI (images are never deleted by the build).
 mp-clean:
-	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS) $(MP_ONLY_OBJS:.o=.d) $(MP_SERIAL_STAMP) $(MP_CINE_SHAKE_STAMP) $(MP_PERCEPTION_STAMP) $(MP_VERSION_STAMP) "$(MP_TARGET)"
+	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS) $(MP_ONLY_OBJS:.o=.d) $(MP_SERIAL_STAMP) $(MP_ALLOC_WRAP_STAMP) $(MP_CINE_SHAKE_STAMP) $(MP_PERCEPTION_STAMP) $(MP_VERSION_STAMP) "$(MP_TARGET)"
 
 -include $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS:.o=.d)
 
