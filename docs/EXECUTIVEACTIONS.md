@@ -402,3 +402,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: fix class = the arena (biggest BSP 3,501,528 B taken once at a clean heap), waste c20_1 0.75 MB, c20_2 0.2, c20_4 0.9, free after load drops by the waste (3,710 -> ~2,940 KB at c20_1); needs the survivors named by a PARITYTEST HEAPWALK/HEAPCLASS and the scene-order proof. Senior: same code as d40.
 - Call: c20 joins BSP_ARENA_MAPS; WAIVE the 2 MB gameplay-heap gate on c20 for the PARITYTEST image only (perf parked, F-HEAP-GATE stays OPEN); heap rows decide per BSP; a release image does not ship without the per-map numbers.
 - Why: a load failure is worse than a tight heap, and the debug image measures c20_3 / c20_4 for the first time.
+
+## 2026-11-07 Player ground rule / crest air (#50): leave as OpenCE
+- Question: after F-PLAYER-EXACT the airborne share on slopes is 2.6-3 % on a30_a / b30a but 20-27 % on a50_exterior, c10_exteriora, d20_exterior (target 0.3 %). Junior's earlier steep-uphill snags 27-47 %.
+- Sides: Senior (traj probe, BSP only): every steep-uphill snag is real geometry (vertical faces, a 65 deg face below the walkable limit); the support stick (bipeds.c :2659-2790) is ported line for line (bipmove.c :1735-1818); the extra air is crest launch at convex creases (body lifts 4-16 mm for 2-7 ticks) because stick needs the neighbour surface flagged climbable (:2731) and the converted terrain has the bit only where the source had it; meeting 0.3 % would need an invented stick (a departure). Port-invented values left on the player path: none for speed, acceleration, gravity, air; the 30 Hz piece split is a frame-rate adaptation.
+- Call: leave as OpenCE. Her rule is the player path exact; no invented stick. The playtest decides; if crest hops feel wrong, the next step is checking the climbable bit in tools/assets/h2_collision.py against the source data.
+- Why: exact is her order and Senior's probe shows OpenCE stops at the same geometry.
