@@ -100,20 +100,24 @@ class Glue(unittest.TestCase):
     LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
 
     def test_dev_start_only(self):
-        self.assertIn("if(q && q->bsp!=CAMPAIGN_NONE) { p=q; campaign.state.bsp=q->bsp; start_hold=start_floor_pending=(uint8_t)(menu_dev_image!=0); }", self.LEVEL)
+        self.assertIn("if(q && q->bsp!=CAMPAIGN_NONE) { p=q; campaign.state.bsp=q->bsp; start_hold=start_floor_pending=(uint8_t)(START_POINT_TOOLS && menu_dev_image!=0); }", self.LEVEL)
         self.assertIn("start_hold=start_hold_rows=start_floor_pending=0;   /* #54: a normal start has none */", self.LEVEL)
         self.assertIn("if(loaded) start_hold=start_floor_pending=0;", self.LEVEL)
         self.assertEqual(self.LEVEL.count("start_hold=start_floor_pending=(uint8_t)"), 1)   # the only writer of a 1
 
+    def test_parity_images_only(self):
+        self.assertIn("#define START_POINT_TOOLS SERIAL_VERBOSE", self.LEVEL)   # Lead 11-07: a release level.o is byte-identical to the one before #54 (.text compared)
+        self.assertEqual(self.LEVEL.count("START_POINT_TOOLS &&"), 3)   # the hold, the floor call and the one writer of a 1
+
     def test_hold(self):
         ev = self.LEVEL[self.LEVEL.index("static int campaign_events(float dt) {"):]
-        hold = ev.index("if(start_hold && e.type==CAMP_BSP) {")
+        hold = ev.index("if(START_POINT_TOOLS && start_hold && e.type==CAMP_BSP) {")
         self.assertLess(hold, ev.index("if(e.type==CAMP_BSP) { vehicle_switch_save(); return 2; }"))   # before the switch leaves the level
         self.assertIn("if(e.id&0x80000000u) start_hold=0;", ev)   # the player's volume switch ends the hold
         self.assertIn('printf("START POINT HOLD: bsp switch ignored (script, to BSP %lu)\\n"', ev)
 
     def test_floor_once_after_the_quiet_opening(self):
-        at = self.LEVEL.index("if(start_floor_pending) { start_floor_pending=0;start_floor_fix(); }")
+        at = self.LEVEL.index("if(START_POINT_TOOLS && start_floor_pending) { start_floor_pending=0;start_floor_fix(); }")
         self.assertLess(self.LEVEL.index('printf("START POINT: opening ran quiet'), at)
         self.assertLess(at, self.LEVEL.index("PROFILE_JOB(FP_SCRIPT, campaign_step(dt,cam));"))
 

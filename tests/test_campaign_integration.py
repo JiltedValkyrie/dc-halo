@@ -99,6 +99,7 @@ static void carrier_burst_reset(void) {}   /* level.c: the forms a carrier burst
 static int ug_latched;   /* level.c: F1 UNDERGROUND cave latch (tests/test_cull_leaks.py runs the real one) */
 static uint8_t opening_quiet;   /* level.c: F-START-POINT-OPENING (ef84bbe): the quiet opening's flag, declared before campaign_events */
 int menu_dev_image;   /* menu.h declares it extern: 0 on the host */
+#define START_POINT_TOOLS 0   /* level.c #54: SERIAL_VERBOSE; the release path */
 static uint8_t start_hold, start_hold_rows, start_floor_pending;   /* level.c #54: the dev START POINT hold and floor check (tests/test_start_floor.py) */
 static void heap_leak_row(const char *where) { (void)where; }   /* level.c HEAPLEAK diagnostic */
 static void heap_census_row(const char *where) { (void)where; }   /* level.c HEAPCENSUS diagnostic (F128) */
