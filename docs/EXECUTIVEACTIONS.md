@@ -478,3 +478,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Data (Junior survey): BSP set 2.71 MB (Ivory Tower 2.86 MB ships), 223 KB textures at our formats, vertex lit, 59 starts, 7 vehicle rows. hangemhigh has no vehicle pack; bloodgulch has it (vehicles.bin 7.3 KB, audio 57.8 KB).
 - Call: host Zanzibar in bloodgulch; the three H2 maps stay in hangemhigh. Widen mp_maps to u32 first (same 64 B file, old files read). Gate: HEAP after load >= 2048 KB on zanzibar in a PARITYTEST boot. Camo and vehicle swap rows come from Scholar. Zanzibar wiring does not hold b3.
 - Why: zero new vehicle data, no per-map RAM above Ivory; the mask must not lose bit 16.
+
+## 2026-11-07 Dev start points (#8): LEVEL SELECT row on dev images only
+- Question: Parity cannot reach c10 lifts b/d, the c10 bridges, d40 pistons/d40c or c20_2..4 in b2 (TELEPORT stays inside the loaded BSP). Her 2026-11-03 order pulled the release START POINT row ("did not work right"). Senior's F-DEBUG-START-POINTS brings a start-point row back.
+- Sides: Senior: row only when menu_dev_image is set (up/up/down/down code), release rows unchanged; starts load their BSP through campaign.state.bsp (the real start path), a10 sections start past cryo, dev TELEPORT ends the a10 opening. Cost resident text +977 B, bss +4 B, VRAM 0, AICA 0. Open: scripts on later BSPs start from their beginning, no mission flags from earlier parts set.
+- Call: ALLOW on dev images only; release players never see the row (her 11-03 order stands for them). WAIVE the +977 B text / +4 B bss against the 2 MB gate. Playtest results from a skipped-part start are judged with that caveat (an encounter gated on a skipped part can differ).
+- Why: the playtest is blocked without it; dev-only gating keeps her ruling for players.
