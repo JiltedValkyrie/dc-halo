@@ -310,7 +310,7 @@ class BspArena(unittest.TestCase):
 
     def test_wiring(self):
         self.assertIn("#define BSP_ARENA 1", LEVEL)
-        self.assertIn("#define BSP_ARENA_MAPS ((1u << MAP_A10) | (1u << MAP_D40))", LEVEL)   # a10 and d40 (F-D40C-LOAD): a50's RAM (F68, the arms) is not touched
+        self.assertIn("#define BSP_ARENA_MAPS ((1u << MAP_A10) | (1u << MAP_C20) | (1u << MAP_D40))", LEVEL)   # a10, c20 (F-C20-LOAD) and d40 (F-D40C-LOAD): a50's RAM (F68, the arms) is not touched
         self.assertIn("#define BSP_ARENA_WASTE_MAX (3500u * 1024u)", LEVEL)
         load = LEVEL[LEVEL.index("    void *arena = campaign_bsp_arena_take((size_t)n);"):]
         load = load[:load.index("if (!bsp && campaign_body_placeholder_held())")]
@@ -390,6 +390,44 @@ class D40Arena(unittest.TestCase):
         names = re.findall(r'^    \{ "(\w+)", "', maps, re.M)
         self.assertEqual(names.index("d40"), 9)
         self.assertIn("#define MAP_D40 9", (ROOT / "src" / "map.h").read_text(encoding="utf-8"))
+
+
+C20 = {"c20_1": 2733424, "c20_2": 3298848, "c20_3": 3501528, "c20_4": 2582976}
+
+
+class C20Arena(unittest.TestCase):
+    """F-C20-LOAD (#8): her 11-05 b3 log, 'COULD NOT LOAD LEVEL c20_3' after long play; the Library's BSPs share one block taken at the map start."""
+
+    def test_the_arena_carries_every_bsp_of_c20(self):
+        cap = max(C20.values())
+        self.assertEqual(cap, C20["c20_3"])
+        for name, n in C20.items():
+            self.assertTrue(cap >= n and cap - n <= 3500 * KB, name)   # BSP_ARENA_WASTE_MAX: no c20 BSP gives the arena back, a scene included
+        self.assertLess(cap - C20["c20_4"], 900 * KB)                    # the worst reserve beyond the BSP in use
+
+    def test_parity_rows(self):
+        # PARITYTEST only (SERIAL_VERBOSE): the retry's full reload at its start and right before its BSP block; the release image has none
+        self.assertIn('if (status == 5) { heap_frag_row("retry full reload");heap_retry_rows=1; }', LEVEL)   # the death retry (status 5)
+        self.assertEqual(2, LEVEL.count('heap_frag_row("retry full reload");heap_retry_rows=1;'))   # and the resident fallback
+        self.assertIn('    if (heap_retry_rows) { heap_frag_row("retry bsp block"); heap_retry_rows = 0; }', LEVEL)
+        load = LEVEL[LEVEL.index("static int load_assets(const char *name) {"):]
+        self.assertLess(load.index('heap_frag_row("retry bsp block")'), load.index("campaign_bsp_arena_take((size_t)n)"))
+        self.assertIn('heap_census_row("load failed");', load)
+        self.assertIn('if (serial_verbose) { heap_walk_row(); heap_census_row("bsp hold short"); heap_class_row("bsp hold short"); }', LEVEL)
+
+    def test_the_sizes_are_the_built_ones(self):
+        bsp = ROOT / "assets_build" / "c20" / "bsp"
+        if not (bsp / "c20_3.dcb").exists():
+            self.skipTest("c20 not built")
+        for name, n in C20.items():
+            self.assertEqual((bsp / f"{name}.dcb").stat().st_size, n, name)
+
+    def test_map_id(self):
+        maps = (ROOT / "src" / "map.c").read_text(encoding="utf-8", errors="replace")
+        names = re.findall(r'^    \{ "(\w+)", "', maps, re.M)
+        self.assertEqual(names.index("c20"), 6)
+        self.assertIn("#define MAP_C20 6", (ROOT / "src" / "map.h").read_text(encoding="utf-8"))
+        self.assertEqual(4, len(re.search(r'\{ "c20", "THE LIBRARY", 2, 0, 4, \{([^}]*)\}', maps).group(1).split(",")))   # scenes have no BSP of their own
 
 
 if __name__ == "__main__":

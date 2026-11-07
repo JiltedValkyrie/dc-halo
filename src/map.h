@@ -9,6 +9,7 @@
 #define MAP_COUNT 10
 #define MAP_MAX_BSPS 16
 #define MAP_A10 0
+#define MAP_C20 6   /* map.c maps[]: THE LIBRARY */
 #define MAP_D40 9   /* map.c maps[]: THE MAW */
 #define MAP_MAX_SKIES 8
 #define MAP_DATA_SIZE_V2 228   /* map.bin version 2: skies without the fog density, start and indoor fog (read: no atmospheric fog) */
