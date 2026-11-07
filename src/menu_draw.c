@@ -19,7 +19,7 @@ static const prf_text_t prf_text2[PRF_ACH2_COUNT] = {
     { "Suit Up", "Earn your first armour.", 20 }, { "Second Skin", "Earn your second armour.", 30 }, { "The Long Watch", "Clear every contract.", 60 },
     { "Hold the Door", "Win a firefight on Legendary.", 20 }, { "The Weld Holds", "Win every firefight on Legendary.", 60 }, { "A Room with a Door", "Open your first base.", 10 },
     { "Load Bearing", "Fully upgrade a base.", 30 }, { "Forward Outpost", "Fully upgrade every base.", 60 }, { "Millionaire", "Earn a million supply.", 40 },
-    { "Got to Know You", "Reach full trust with a teammate.", 20 }, { "Crush Crush", "Reach the closest tier with a teammate.", 20 },
+    { "Got to Know You", "Reach full trust with a teammate.", 20 }, { "Crush Crush", "Grow close to a teammate with romance on.", 20 },
     { "Lock and Load", "Win a match.", 10 }, { "Slayer", "Win a Slayer match.", 10 }, { "Capture the Flag", "Win a Capture the Flag match.", 10 },
     { "King of the Hill", "Win a King of the Hill match.", 10 }, { "Oddball", "Win an Oddball match.", 10 }, { "Race", "Win a Race.", 10 },
     { "Killtacular", "Kill four enemies in quick succession.", 20 }, { "Running Riot", "Kill ten enemies without dying.", 20 },

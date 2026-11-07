@@ -14,6 +14,7 @@
 #include "scene.h"
 #include "firefight_vmu.h"
 #include "outpost_save.h"
+#include "outpost_ach.h"   /* #51: oach_mask, the OUTPOST achievement rows */
 #include "outpost_team.h"
 #include "outpost_talk.h"
 #include "outpost_docs.h"
@@ -507,6 +508,7 @@ int main(int argc, char **argv) {
 #endif
         if (menu.op_dirty && !mp_editing && menu.page != PAGE_OP_PROFILE && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER && menu.page != PAGE_OP_IMPORT && menu.page != PAGE_OP_BASE && menu.page != PAGE_OP_CODEX && menu.page != PAGE_OP_TALK && menu.page != PAGE_OP_BRIEFING) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
             outpost = menu.op;
+            profile_outpost_award(oach_mask(&outpost), 1);   /* #51: a base level, a recruit, a trust word the menu changed: the OUTPOST rows, OUTPOST-only */
             outpost_store();
             menu.op_dirty = 0;
         }

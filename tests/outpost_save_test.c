@@ -58,7 +58,7 @@ int main(void) {
     {   /* a file from before (byte 14 a zero pad) and a bad value both read NORMAL; nothing else moves (no version step, used stays 272) */
         uint8_t old[OPS_FILE_BYTES];
         ops_set_mission_difficulty(&o, FF_DIFF_EASY);
-        CHECK(ops_pack(&o, old) == OPS_FILE_BYTES && ops_get16(old + 6) == OPS_USED_BYTES && OPS_BODY_BYTES == 272 && OPS_USED_BYTES == 548 && old[4] == OPS_VERSION);
+        CHECK(ops_pack(&o, old) == OPS_FILE_BYTES && ops_get16(old + 6) == OPS_USED_BYTES && OPS_BODY_BYTES == 272 && OPS_USED_BYTES == 552 && old[4] == OPS_VERSION);
         for (int v = 0; v < 2; v++) {
             old[OPS_HEADER_BYTES + 14] = v ? 9 : 0;
             ops_put32(old + 8, ops_crc(old + OPS_HEADER_BYTES, OPS_USED_BYTES));
@@ -178,8 +178,8 @@ int main(void) {
             CHECK(ops_get16(m + 9) == a.import[i].interests && m[11] == a.import[i].affinity && ops_get16(m + 12) == a.import[i].runs && ops_get16(m + 14) == a.import[i].topics);
         }
         CHECK(fi[OPS_HEADER_BYTES + 272 + 1] == 'X' && fi[OPS_HEADER_BYTES + 272 + 16 + 4] == 'Q' && fi[OPS_HEADER_BYTES + 272 + 16 * 2 + 4] == 0);   /* the tag cells are bytes 1..4 */
-        /* (h) the version and the used size do not move; the tail after 548 is zero */
-        CHECK(fi[4] == 1 && OPS_VERSION == 1 && ops_get16(fi + 6) == 548 && OPS_USED_BYTES == 548);
+        /* (h) the version does not move; the used size is 552 since #51 (the Legendary mask at 548..551); the tail after it is zero */
+        CHECK(fi[4] == 1 && OPS_VERSION == 1 && ops_get16(fi + 6) == 552 && OPS_USED_BYTES == 552);
         for (int i = OPS_HEADER_BYTES + OPS_USED_BYTES; i < OPS_FILE_BYTES; i++) if (fi[i]) { CHECK(0); break; }
         /* the 9 names built from tag + counter: counter 0 none, 1..10 '0'..'9', 11..36 'A'..'Z' */
         {

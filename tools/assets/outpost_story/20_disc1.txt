@@ -15,7 +15,7 @@ H MESS HALL / COVENANT
 N SITE: THE PILLAR OF AUTUMN, THE
 N BOW SECTION. THE CREW MESS.
 N FOE: A REMNANT SALVAGE CREW,
-N SMALL ONES AND THEIR ELITES.
+N SMALL ONES AND HOLDOUT ELITES.
 N RESULT: HELD FOR TEN WAVES.
 N NOTE: THE TABLES ARE STILL
 N BOLTED DOWN. THE TRAYS ARE NOT.
@@ -27,6 +27,16 @@ N table from the hatch, the one
 N with the cracked bench. 2552,
 N the week before the ring.
 -
+N The hall has no power. The
+N light comes in through the
+N hull, where the hull is not.
+N It lies across the tables in
+N long bars, and the dust turns
+N in it, and nothing else moves.
+-
+N I stood a while before the
+N first wave. Nobody told me
+N to. Nobody told me not to.
 N The scavengers had pulled the
 N galley apart for wire. They
 N fought like men who had come a
@@ -39,10 +49,20 @@ N looked. Somebody's name is
 N still scratched by the hatch.
 N I knew him. I said it aloud.
 -
+N Once. That is what you get.
+N A name, once, in a room with
+N the light coming in sideways,
+N and then the next wave.
 N I tapped Anja's charm before
 N the first wave. It did not
 N crack. The bench did. Again.
 -
+N After, {TAG} sat on the cracked
+N bench without being told
+N which one it was. The light
+N had moved up the wall by then.
+N We did not talk. It was not
+N the kind of quiet I mind.
 N The sergeant asked if I wanted
 N to stay on. I said I never
 N got off.
@@ -73,6 +93,13 @@ H DIARY OF QUILL
 N Log, the bay. Sorrel Aldana,
 N private, scout. Uh. New here.
 -
+N The bay is a long room of
+N open mouths. Each cradle is a
+N bed somebody left in a hurry
+N and never came back to make.
+N There is a child's shoe in
+N cradle nine. I wrote that
+N too. I nearly did not.
 N The pod cradles are empty,
 N every one. They went. The
 N crew got off this ship. I
@@ -87,6 +114,11 @@ N Sorry. I count when I am
 N scared. {TAG} said count
 N louder, it helps the aim.
 -
+N It did help. Seven, eight,
+N nine, and the numbers were
+N somewhere to stand. On ten I
+N stopped counting and found I
+N was still standing anyway.
 N Sergeant Ouko read my log
 N after and fixed one spelling.
 N She did not fix the rest.
@@ -122,6 +154,12 @@ N first time on the ring. The
 N ground is too even. The sky
 N bends the wrong way. I hate it.
 -
+N But the light is kind. It
+N comes from no sun I can point
+N to and lies on the rocks like
+N it was poured. The wreck sits
+N in it, nose down, the way a
+N tired animal lies down.
 N The lifeboat's beacon still
 N had a trickle in it. Two years
 N of trickle. I sat in the wreck
@@ -135,6 +173,12 @@ N waves. I kept talking to the
 N beacon. It answered on wave
 N nine. Just a click. Enough.
 -
+N A click is a voice if you have
+N waited two years to hear one.
+N I put my hand flat on the
+N panel. I do not know why. The
+N sergeant saw and said nothing,
+N which was the right thing.
 N The cell stays. Its crew are
 N named on the hull now, and a
 N grave keeps its own lights.
@@ -174,6 +218,12 @@ N fort and waited to die, and
 N a man in green came instead.
 N That is all I will put down.
 -
+N The fort is a doorway of grey
+N stone with the dark behind it.
+N I did not go in. I sat on the
+N step where I sat then, and the
+N stone was warm, and that was
+N worse than if it had been cold.
 N This time I took the right
 N fort and the long rifle, and
 N {TAG} brought me water and
@@ -184,6 +234,12 @@ N They did not shake after.
 N Slow is smooth. I fired when
 N I was sure. I was sure a lot.
 -
+N Between waves {TAG} stood at
+N the slope's edge with the sun
+N behind, just a shape, holding.
+N For a moment I was back, and
+N the shape was green. Then it
+N turned and it was {TAG}. Good.
 N I left the photo on the fort
 N step for an hour. Then I took
 N it back. It is not done yet.
@@ -220,6 +276,12 @@ N at a bad angle and still kept
 N its seats in. Somebody walked
 N out of it. I hope.
 -
+N You can tell a hull that was
+N loved. The seat straps were
+N stowed. Somebody did that with
+N the stone coming up at them.
+N I stowed one again that had
+N come loose. It felt owed.
 N We cut it while the line held.
 N Ten waves of Elites and their
 N little ones, and the saws never
@@ -234,6 +296,12 @@ N one in the dead training room
 N and made the lights come on.
 N Somebody said: it is a base now.
 -
+N I stood in the doorway after
+N the others went to eat, and
+N the new light came on along
+N the wall one lamp at a time,
+N the way a yard wakes at dawn.
+N Nobody saw me. I hummed one.
 N Bram, I built a room today.
 N It has a door. It shuts.
 -
@@ -269,6 +337,12 @@ N it woke up humming. The range
 N AI is the survey AI with a
 N second job. It has no name.
 -
+N The grey room is the quietest
+N place on the platform. No hum
+N of the hull, no hiss. Then it
+N fills with purple light from
+N nowhere, and a floor you have
+N never stood on is under you.
 N Purple walls. Curved, like the
 N inside of a shell. A ship I
 N have never been on, from a
@@ -280,6 +354,12 @@ N Kiln said the real ones smell.
 N Quill wrote down every wave.
 N Reef said: "Again." We did.
 -
+N Between runs the room goes
+N grey, and for a breath the
+N four of us stand in nothing,
+N like a painting before the
+N painter starts. Then Reef
+N nods, and the ship comes back.
 N Tomorrow the hull is real.
 -
 
@@ -316,6 +396,11 @@ N and a purple light came out
 N of its belly with soldiers
 N in it. Mum, I am not joking.
 -
+N The field is grass. Grass, on
+N a broken ring, going silver
+N when the wind moves it. I kept
+N wanting to lie down in it. I
+N did not. There were Elites.
 N I asked {TAG} what I could
 N drive. Nothing, it turns out.
 N So I ran, and shot, and kept
@@ -328,6 +413,12 @@ N ship just left. Nobody fired
 N at it. We are not allowed.
 N Tell Crumb I was brave.
 -
+N When it was over the sky was
+N empty and the grass was still
+N and {TAG} was sitting on a
+N rock cleaning a rifle like it
+N was any day. I sat down too.
+N My hands only shook a bit.
 
 @brief 8
 L INTO THE CRUISER'S WRECK. THE HANGAR
@@ -362,6 +453,13 @@ N stayed for the shooting. The
 N sergeant said, you shout well.
 N I said I know.
 -
+N The hangar is a cathedral of
+N purple with the roof fallen
+N in. Light comes down through
+N the hole in one slant, and the
+N dust hangs in it, and the
+N dropship sits half in the
+N light with its guts out.
 N The salvagers had a dropship
 N half cut loose. They wanted
 N it flying. They did not get
@@ -376,6 +474,12 @@ N other side knocked. Twice.
 -
 N I did not shout. First time.
 -
+N Nobody did. We stood with the
+N welders' torches off and the
+N light going up the wall and
+N listened to it not knock
+N again. Then Reef said "log
+N it", and we went. I logged it.
 
 @brief 9
 L AN ISLAND OUT IN THE RING'S OLD SEA.
@@ -409,6 +513,12 @@ N a plate out to the haze. Over
 N the haze, where the ring should
 N go on, there are only stars.
 -
+N I lay in the rocks a long
+N while before the first wave,
+N scope on the sand, and the
+N water did not move once. It
+N was like sighting on a held
+N breath.
 N They held the dunes. I held
 N the rocks. {TAG} ran the
 N waterline and pulled them out
@@ -419,6 +529,12 @@ N whole job, done right.
 N I counted them aloud. Quill
 N counted with me. We agreed.
 -
+N After, the tide did not come
+N in, because there is no tide.
+N The marks in the sand stayed.
+N I looked at them a while. Then
+N I walked the beach and did not
+N step on one.
 N The island goes down a long
 N way. We did not go in. Yet.
 -
@@ -458,6 +574,11 @@ N year have one rule: never
 N stand still where they can
 N see you. I did not, once.
 -
+N Up here the wind is real.
+N First real wind on the ring.
+N It got into the gap at my
+N collar and I laughed out loud
+N on the net. Reef said "noted".
 N {TAG} held the middle. I took
 N the flanks, both of them,
 N back and forth. Somebody
@@ -469,6 +590,12 @@ N whole island and the flat sea
 N and the bend of what is left.
 N I stood still for that. Once.
 -
+N Below, on the sand, {TAG} was
+N a small dark mark, holding the
+N middle of all of it. From up
+N here it looks like nothing.
+N From down there it is the
+N whole island.
 
 @brief 11
 L DOWN THE SHAFT TO THE SECURITY ROOM.
@@ -504,12 +631,23 @@ N I was told that. Then the
 N remnant came down the shaft
 N and we were counted instead.
 -
+N Four days. The room has one
+N light that does not go off
+N and a floor that hums. You
+N stop hearing the hum. Then
+N you hear it again, and that
+N is how you know a day went.
 N Four days in the override
 N room. Then the door opened
 N and it was {TAG}, and a
 N sergeant humming, and the
 N noise of ten waves.
 -
+N I had my hands on the door
+N when it opened. I did not
+N step back. I noted that. A
+N medic notes everything, even
+N about himself. Especially.
 N I patched three of ours and
 N two of theirs. Theirs meaning
 N the detachment's. I am not
@@ -552,12 +690,24 @@ N like somebody drew them with
 N a ruler. The remnant came
 N under them in a long line.
 -
+N The bridge lights come on
+N when you look up and stay on
+N when you look away. Three of
+N them, in a row, like a word
+N nobody here can read.
 N {TAG} took the bridge end, I
 N took the snow, and when my
 N boots went out from under me
 N on the ice I called it a
 N bump. It was a bump. A big one.
 -
+N Lying in the snow a second
+N with the sky going by, I
+N thought: this is the first
+N quiet I have had since basic.
+N Then {TAG} hauled me up by
+N the collar, and that was good
+N too.
 N Next time give me wheels.
 N I will bring them home. Mostly.
 -
@@ -593,6 +743,12 @@ N up the canyon and under the
 N bridge, and we did not move.
 N That is all there is to it.
 -
+N The door is up there at the
+N top of the ramps, sealed,
+N chalked white, with the sky
+N bending behind it. I looked
+N at it once between waves.
+N A door is a door. Hold it.
 N {TAG} held beside me the whole
 N time. Did not step back once.
 N I noticed. I do not notice
@@ -603,6 +759,12 @@ N if anybody wanted to go up and
 N look in the room. Nobody did.
 N Some doors you leave shut.
 -
+N On the way out the sergeant
+N put her hand flat on the weld
+N as she passed, the way you
+N touch a wall in a house you
+N are leaving. I did not. Then
+N I went back and did.
 
 @brief 14
 L SIMULATOR RUN. AN OLD WIND STATION ON
@@ -639,6 +801,12 @@ N up. I stood on the sand too
 N long and got shot. Fake shot.
 N It still stung.
 -
+N There was a wheel on the hill
+N that turned by itself in a
+N wind that was not there, slow,
+N like something breathing in
+N its sleep. I watched it a
+N whole wave. Sorry.
 N Wave six, Elites on the wall.
 N Wave ten, everything. {TAG}
 N went in first. I wrote it
@@ -651,6 +819,11 @@ N things woke up in the war.
 N She did not chalk it. She
 N looked at it a long time.
 -
+N Kiln looked at it too, from
+N the door, and did not come in.
+N Then he did. He tapped the
+N charm, and went to clean a
+N gun that was already clean.
 N Pilar, if I do not write for
 N a while, it is the swamp.
 -
