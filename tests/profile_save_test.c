@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#define PRF_MP_MAPS_ALL 0x1FFFFu   /* F-MP-MAPS-U32: 17 match maps (the 16 of the disc plus Zanzibar), bit 16 needs the wide mask */
 #include "profile_save.h"
 
 static int failures;
@@ -101,14 +102,19 @@ int main(void) {
         memcpy(f, PRF_MAGIC, 4); f[4] = PRF_VERSION; f[6] = 20; prf_put32(f + 12, 42u); prf_put32(f + 32, 0x00000203u); f[36] = 0x1fu;   /* used 20: ach2 yes, masks no */
         prf_put32(f + 8, prf_file_crc(f, 20));
         CHECK(prf_unpack(&q, &gen, f, 64) == 0 && q.ach2 == 0x203u && q.mp_modes == 0);
-        /* the newest build writes used 24 and round trips ach2 and the two masks */
+        /* the newest build writes used 26 and round trips ach2 and the two masks (mp_maps is u32 at 22) */
         prf_t p;
         memset(&p, 0, sizeof(p));
-        p.ach2 = 0x2003u; p.mp_modes = 0x05u; p.mp_maps = 0x0101u;
-        CHECK(prf_pack(&p, 5u, f) == 64 && f[6] == 24);
-        CHECK(prf_unpack(&q, &gen, f, 64) == 0 && q.ach2 == 0x2003u && q.mp_modes == 0x05u && q.mp_maps == 0x0101u);
-        prf_put32(f + 32, 0xffffffffu); f[36] = 0xffu; prf_put32(f + 8, prf_file_crc(f, 24));   /* hand edited: clamped */
-        CHECK(prf_unpack(&q, &gen, f, 64) == 0 && q.ach2 == PRF_ACH2_MASK && (q.mp_modes == PRF_MP_MODES_ALL || q.ach2 == PRF_ACH2_MASK));
+        p.ach2 = 0x2003u; p.mp_modes = 0x05u; p.mp_maps = 0x10101u;
+        CHECK(prf_pack(&p, 5u, f) == 64 && f[6] == 26 && f[40] == 1u && f[41] == 0u);
+        CHECK(prf_unpack(&q, &gen, f, 64) == 0 && q.ach2 == 0x2003u && q.mp_modes == 0x05u && q.mp_maps == 0x10101u);
+        prf_put32(f + 32, 0xffffffffu); f[36] = 0xffu; prf_put32(f + 38, 0xffffffffu); prf_put32(f + 8, prf_file_crc(f, 26));   /* hand edited: clamped */
+        CHECK(prf_unpack(&q, &gen, f, 64) == 0 && q.ach2 == PRF_ACH2_MASK && (q.mp_modes == PRF_MP_MODES_ALL || q.ach2 == PRF_ACH2_MASK) && q.mp_maps == PRF_MP_MAPS_ALL);
+        /* a b3 file (used 24) holds the 16 bit mask: read as is, high bits 0 */
+        memset(f, 0, sizeof(f));
+        memcpy(f, PRF_MAGIC, 4); f[4] = PRF_VERSION; f[6] = 24; prf_put32(f + 12, 43u); f[36] = 0x01u; f[38] = 0x01u; f[39] = 0x80u; f[40] = 0xffu; f[41] = 0xffu;   /* bytes 24,25 of the body are past used 24: not read */
+        prf_put32(f + 8, prf_file_crc(f, 24));
+        CHECK(prf_unpack(&q, &gen, f, 64) == 0 && q.mp_modes == 1u && q.mp_maps == 0x8001u);
     }
     /* ach2 rows: prf_unlock2 gate, toast code, once; prf_mp_win: Lock and Load, the type's row, Full House after all five types, Grand Tour after every map */
     {
@@ -125,6 +131,9 @@ int main(void) {
         for (unsigned m = 1; m < PRF_MP_MODES; m++) prf_mp_win(&s, 1, m, 3);
         CHECK(s.p.mp_modes == PRF_MP_MODES_ALL && (s.p.ach2 >> PRF_A2_MP_FULLHOUSE & 1u) && !(s.p.ach2 >> PRF_A2_MP_GRAND & 1u));
         for (unsigned map = 0; map < 16; map++) prf_mp_win(&s, 1, 0, map);
+        CHECK(!(s.p.ach2 >> PRF_A2_MP_GRAND & 1u) && s.p.mp_maps == 0xFFFFu);   /* 16 of 17: no Grand Tour yet */
+        CHECK(prf_mp_win(&s, 1, 0, 16) && s.p.mp_maps == 0x1FFFFu);
+        CHECK(!prf_mp_win(&s, 1, 0, 17) && s.p.mp_maps == 0x1FFFFu);   /* past the disc's maps: refused by the clamp */
         CHECK((s.p.mp_maps & PRF_MP_MAPS_ALL) == PRF_MP_MAPS_ALL && (s.p.ach2 >> PRF_A2_MP_GRAND & 1u));
         CHECK(!prf_mp_win(&s, 0, 1, 1));   /* a campaign / OUTPOST gate refuses MP rows */
     }

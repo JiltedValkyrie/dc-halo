@@ -72,9 +72,15 @@ class WiringTests(unittest.TestCase):
         self.assertIn("prf_mp_win(&profile, profile_may_earn(), m->game.v.mode, mp_ach_map)", level)
         self.assertIn("prf_unlock2(&profile, profile_may_earn(), PRF_A2_MP_H2)", level)
         self.assertIn("mmp && strcmp(mmp->folder, mmp->info.id)", level)   # a Halo 2 map = its folder is not its id (the map table's origin)
-        self.assertEqual(int(re.search(r"#define MAP_MP_COUNT (\d+)", read("src/map_mp.h")).group(1)), 16)   # PRF_MP_MAPS_ALL 0xFFFF
-        self.assertIn("#define PRF_MP_MAPS_ALL 0xFFFFu", read("src/profile_save.h"))
-        self.assertIn("#define PRF_MP_MAPS_ALL ((1u << MAP_MP_COUNT) - 1u)", read("src/profile.h"))   # the MP build derives it from the table
+        count = int(re.search(r"#define MAP_MP_COUNT (\d+)", read("src/map_mp.h")).group(1))
+        self.assertLessEqual(count, 32)   # F-MP-MAPS-U32: the mask is u32 at body 22..25 (PRF_BODY_BYTES 26), room for 32 match maps
+        save = read("src/profile_save.h")
+        self.assertIn("#define PRF_BODY_BYTES 26", save)
+        self.assertIn("uint32_t ach2; uint8_t mp_modes; uint32_t mp_maps; } prf_t;", save)
+        self.assertIn("prf_put32(b + 22, p->mp_maps);", save)
+        self.assertIn("if (used >= 26) q.mp_maps |=", save)   # a used 24 file (b3) keeps its 16 bits
+        self.assertIn("#define PRF_MP_MAPS_ALL 0xFFFFFFFFu", save)
+        self.assertIn("#define PRF_MP_MAPS_ALL (MAP_MP_COUNT >= 32 ? 0xFFFFFFFFu : (1u << MAP_MP_COUNT) - 1u)", read("src/profile.h"))   # the MP build derives it from the table
 
     def test_wiring(self):
         level, main, menu, header = read("src/level.c"), read("src/main.c"), read("src/menu.c"), read("src/profile.h")
