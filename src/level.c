@@ -686,8 +686,12 @@ static uint8_t *bsp;
  * BSP loader reads every BSP of the map into that same block: unload_bsp does not free it, the campaign frees it at the map's end (campaign_bsp_placeholder_free). A BSP more than BSP_ARENA_WASTE_MAX under the arena takes the ordinary memalign and gives the arena back first; a10's
  * space and hangar scenes stay in it since F-X10-OPENING-HOLDS (scene free RAM 8,134 -> 4,806 KB, 6,309 -> 3,787 KB; giving it back split the hole, every later unload then re-probed). Cost: map max - the BSP in use stays reserved (a10: 0.14 to 1.42 MB on the gameplay BSPs). */
 #define BSP_ARENA 1
-#define BSP_ARENA_MAPS (1u << MAP_A10)
+/* F-D40C-LOAD (her v0.62 b1 boot, d40b -> d40c: 'BSP hold: 3497984 of the wanted 3506320 bytes', LOAD FAILED, 11,375 KB free but the biggest hole 3,417 KB, the same survivors splitting it): d40 joins.
+ * d40's x70 runs on d40_space (160 B, no surfaces): its own waste cap gives the arena back there (map end) and keeps it on d40_terrain (2,766 KB beyond). */
+#define BSP_ARENA_MAPS ((1u << MAP_A10) | (1u << MAP_D40))
 #define BSP_ARENA_WASTE_MAX (3500u * 1024u)
+#define BSP_ARENA_WASTE_MAX_D40 (2900u * 1024u)
+#define BSP_ARENA_WASTE(m) ((m) == MAP_D40 ? BSP_ARENA_WASTE_MAX_D40 : BSP_ARENA_WASTE_MAX)
 #define BSP_ARENA_MAP(m) (BSP_ARENA && (((BSP_ARENA_MAPS) >> (m)) & 1u))
 static int bsp_in_arena;   /* bsp points into the campaign's arena (campaign_bsp_placeholder): unload_bsp leaves it */
 /* What the arena still holds, so the same BSP is not read again (x10's last shot -> a10a gameplay; OpenCE scenario.c:1053, same index, no load). The sum catches anything that wrote the block: mismatch = read. Hand loop: no SH4ZAM word sum. */
@@ -2577,6 +2581,56 @@ static void heap_census_row(const char *where) {
     printf("HEAPCENSUS %s: %lu chunks >= %u B (%lu KB, %lu not listed), %lu smaller (%lu KB), arena %08lx..%08lx\n", where, big_n, HEAP_CENSUS_MIN, big_b / 1024,
            big_n > HEAP_CENSUS_LINES ? big_n - HEAP_CENSUS_LINES : 0, small_n, small_b / 1024, (unsigned long)base, (unsigned long)top);
 }
+/* HEAPNEW <where> (F-D40C-LOAD: her v0.62 b1 d40b -> d40c, a 360 B chunk that came only with the skull pickups cut the top hole 8,336 B short of d40c): the in-use chunks that were not
+ * in use at the end of the load (heap_new_mark at "level loaded"), address order, address / size / first 16 bytes, HEAP_NEW_LINES rows, then one count row. The mark keeps addresses only
+ * (HEAP_NEW_MARKS x 4 B = 8 KB bss, PARITYTEST images only); a chunk freed and taken again at the same address is not listed. SERIAL LOG FULL only, at a skull pickup and a level exit. */
+#if SERIAL_VERBOSE
+#define HEAP_NEW_MARKS 2048u
+#define HEAP_NEW_LINES 16u
+static uint32_t heap_new_at[HEAP_NEW_MARKS];
+static unsigned heap_new_n;
+static void heap_new_mark(void) {
+    uintptr_t top = (uintptr_t)mm_sbrk(0), p = ((((uintptr_t)end + 3u) & ~(uintptr_t)3u) + 7u) & ~(uintptr_t)7u;
+    heap_new_n = 0;
+    if (!serial_verbose) return;
+    while (p + 8 <= top && heap_new_n < HEAP_NEW_MARKS) {
+        const uintptr_t size = *(uint32_t *)(p + 4) & ~(uintptr_t)7u;
+        if (size < 16 || p + size > top) break;
+        if (p + size + 8 <= top && (*(uint32_t *)(p + size + 4) & 1u)) heap_new_at[heap_new_n++] = (uint32_t)p;
+        p += size;
+    }
+}
+static int heap_new_marked(uint32_t p) {   /* the mark is in address order: a binary search */
+    unsigned lo = 0, hi = heap_new_n;
+    while (lo < hi) { const unsigned mid = (lo + hi) / 2u; if (heap_new_at[mid] < p) lo = mid + 1u; else hi = mid; }
+    return lo < heap_new_n && heap_new_at[lo] == p;
+}
+static void heap_new_row(const char *where) {
+    if (!serial_verbose || !heap_new_n) return;
+    uintptr_t top = (uintptr_t)mm_sbrk(0), p = ((((uintptr_t)end + 3u) & ~(uintptr_t)3u) + 7u) & ~(uintptr_t)7u;
+    unsigned long n = 0, bytes = 0;
+    while (p + 8 <= top) {
+        const uintptr_t size = *(uint32_t *)(p + 4) & ~(uintptr_t)7u;
+        if (size < 16 || p + size > top) break;
+        if (p + size + 8 <= top && (*(uint32_t *)(p + size + 4) & 1u) && !heap_new_marked((uint32_t)p)) {
+            bytes += size;
+            if (n++ < HEAP_NEW_LINES) {
+                const uint8_t *m = (const uint8_t *)(p + 8);
+                char asc[17];
+                for (int k = 0; k < 16; k++) asc[k] = m[k] >= 32 && m[k] < 127 ? (char)m[k] : '.';
+                asc[16] = 0;
+                printf("HEAPNEW %s %08lx %lu B: %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x |%s|\n", where, (unsigned long)p, (unsigned long)size,
+                       m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15], asc);
+            }
+        }
+        p += size;
+    }
+    printf("HEAPNEW %s: %lu chunks (%lu B) new since the load, %u marked\n", where, n, bytes, heap_new_n);
+}
+#else
+#define heap_new_mark() ((void)0)
+#define heap_new_row(where) ((void)0)
+#endif
 /* HEAPCLASS <where> (#8 / #5 HEAPLEAK +395..+625 KB across a c20 load and 60 s of play, PARITYTEST image / SERIAL LOG FULL only): the in-use chunks by SIZE CLASS, count and KB, with the change since
  * the previous row, so the class that grows names the owner (a few huge chunks = a level table or a texture block, thousands of 64..512 B = actors, particles or strings; the per chunk
  * HEAPCENSUS rows name the big ones). Same walk as heap_census_row, one row, no allocation, at most once per load and once every 60 s of play (heap_class_tick). */
@@ -2932,6 +2986,11 @@ static void load_mover(const char *path) {
 #if SHADERS_TEST
 void alloc_tag_new_load(void);
 #endif
+#if SERIAL_VERBOSE
+static int ft_ring_yield(void);
+#else
+#define ft_ring_yield() 0
+#endif
 static int load_assets(const char *name) {
 #if SHADERS_TEST
     alloc_tag_new_load();
@@ -2970,6 +3029,15 @@ static int load_assets(const char *name) {
     if (!bsp && campaign_body_placeholder_held()) {   /* the BSP comes first: the body's hole goes back to the heap (the body then loads where it fits, as before the hole) */
         campaign_body_placeholder_free();
         bsp = memalign(32, (size_t)n);
+    }
+    if (!bsp && ft_ring_yield()) {   /* F-D40C-LOAD: the hitch ring (3 KB, SERIAL LOG FULL, taken mid level) can be the chunk under the hole: it goes, one more try */
+        printf("RAM PRIORITY: the hitch log ring goes back for the BSP\n");
+        bsp = memalign(32, (size_t)n);
+    }
+    if (!bsp) {   /* F-D40C-LOAD: one row in every image: how far short the biggest hole is (HEAPWALK below names the chunks on both sides) */
+        char frag[112];
+        heap_frag_text(frag, sizeof(frag));
+        printf("LOAD SHORT: %s needs %ld B; %s\n", path, n, frag);
     }
     if (!bsp || (!bsp_kept && !loading_read(f, 0, bsp, (size_t)n)) || memcmp(bsp, "DCBS", 4) || *(uint32_t *)(bsp + 4) < 2 || *(uint32_t *)(bsp + 4) > 7) {
         printf("LOAD FAILED: %s: %ld bytes, %s, free RAM %lu KB\n", path, n, bsp ? "read or header" : "no contiguous block for the BSP", (unsigned long)(sys_free_ram() / 1024));
@@ -24856,6 +24924,12 @@ static void ftl_reset(void);
 static char *ft_ring;
 static uint8_t ft_head, ft_count;
 static uint32_t ft_lost;
+static int ft_ring_yield(void) {   /* F-D40C-LOAD: a BSP that found no block takes the ring back (its rows are lost; the next hitch takes a new one, after the BSP) */
+    if (!ft_ring) return 0;
+    free(ft_ring);
+    ft_ring = NULL; ft_head = ft_count = 0;
+    return 1;
+}
 static uint64_t ft_phys_total_us(void) { uint64_t t = 0; for (unsigned i = PS_PLAYER; i < PS_PARTS; i++) t += phys_split.us[i]; return t; }
 static void ft_tick_hook(unsigned step, int end) {   /* gameplay_update's tick, before (end 0) and after (end 1): its microseconds and the collision share of them */
     ftl_tick = end ? 2u : step ? 1u : 0u;   /* the ledger's tick column (phase 2) */
@@ -31748,6 +31822,7 @@ static void skull_taken(unsigned skull) {
     const int found = prf_find(&profile, 1, skull);
     printf("SKULL %u taken: %s\n", skull, found ? "found, new" : "already found");
     skull_held = (uint8_t)(skull + 1u);
+    heap_new_row("skull pickup");   /* F-D40C-LOAD: the chunks the pickup (toast, profile write, held view) left */
 }
 static void populate_pickups(void) {
     float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
@@ -35271,6 +35346,7 @@ resident_fallback:
         heap_frag_text(frag,sizeof(frag));   /* D0: the largest block next to the total */
         const size_t ram_free=sys_free_ram();
         printf("HEAP after load: free %lu KB, arena free %lu KB, %s\n",(unsigned long)(ram_free/1024),(unsigned long)(mi.fordblks/1024),frag);
+        heap_new_mark();   /* F-D40C-LOAD: HEAPNEW lists what the level allocates from here on */
         /* DOSSIER VIDEO's MEMORY: one set, one moment (Parity 11-03: level_pvr_start also runs for the credits, OUTPOST intro / reader, cutscenes, so the pool is taken here, from vram_pool, never there) */
         menu_memory=(menu_memory_t){ (uint32_t)(ram_free/1024), (uint32_t)(vram_pool/1024), (uint32_t)(pvr_mem_available()/1024) };
         heap_census_row("after load");   /* log only: names the chunks at the gate row (F-PARITY-BOOT-B23) */
@@ -37590,7 +37666,7 @@ static void campaign_bsp_hold_named(const char *bsp_name) {
  * hold is handed back (the BSP then takes the ordinary memalign, the old behaviour) and the next hold (campaign_bsp_hold_named) takes the arena again. */
 static void *campaign_bsp_arena_take(size_t n) {
     if (!campaign_bsp_placeholder) return NULL;
-    if (BSP_ARENA_MAP(map_current()) && campaign_bsp_placeholder_size >= n && campaign_bsp_placeholder_size - n <= BSP_ARENA_WASTE_MAX) {
+    if (BSP_ARENA_MAP(map_current()) && campaign_bsp_placeholder_size >= n && campaign_bsp_placeholder_size - n <= BSP_ARENA_WASTE(map_current())) {
         printf("BSP ARENA: %lu of %lu bytes used, %lu KB reserved beyond this BSP\n", (unsigned long)n, (unsigned long)campaign_bsp_placeholder_size, (unsigned long)((campaign_bsp_placeholder_size - n) / 1024));
         return campaign_bsp_placeholder;
     }
@@ -37817,7 +37893,7 @@ begin_map:
         }
         status=forced_status ? forced_status : level_view(name,controls,video,1);
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
-        if(status==2||status==3||status==5||status==6) { heap_leak_row("swap exit"); heap_walk_row(); heap_census_row("swap exit"); }   /* which swap or quit shrinks the hole, and who pins it (c40_b, b2 boot); once per exit, HEAPWALK / HEAPCENSUS on SERIAL LOG FULL only (serial_tier.h) */
+        if(status==2||status==3||status==5||status==6) { heap_leak_row("swap exit"); heap_new_row("swap exit"); heap_walk_row(); heap_census_row("swap exit"); }   /* which swap or quit shrinks the hole, and who pins it (c40_b, b2 boot); once per exit, HEAPWALK / HEAPCENSUS on SERIAL LOG FULL only (serial_tier.h) */
         campaign_bsp_level_end();   /* load_assets freed it; a level_view that returned before its load (an early failure) must not keep the hole through the next scene (an arena stays: BSP ARENA) */
         forced_status=0;
         if(status==6) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }

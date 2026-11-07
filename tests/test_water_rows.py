@@ -72,7 +72,7 @@ class WaterRows(unittest.TestCase):
         for name in ("cell01_ground", "cell01_ground_highland", "shaders\\\\riverbed", "cell02_ground", "cell02_riverbed"):   # a30_a and a30_b have their own ground shaders
             self.assertIn(name, level)
         self.assertIn("ng_lists_free();   /* before the next BSP's hold", level)
-        self.assertIn('heap_leak_row("swap exit"); heap_walk_row(); heap_census_row("swap exit");', level)
+        self.assertIn('heap_leak_row("swap exit"); heap_new_row("swap exit"); heap_walk_row(); heap_census_row("swap exit");', level)
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         self.assertEqual(menu_h.count("int shader_grass;"), 1)   # one value: the two blades cannot be on together
 
