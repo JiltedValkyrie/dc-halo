@@ -163,10 +163,15 @@ static inline void net_play_ip_text(uint32_t ip, char out[16]) {
     snprintf(out, 16, "%u.%u.%u.%u", (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 255u), (unsigned)(ip >> 8 & 255u), (unsigned)(ip & 255u));
 }
 
+static unsigned net_play_event_rows;
 /* One row per session event: the state changed since the last row. */
 static inline void net_play_session_row(const net_play_t *p, const net_session_t *s, uint8_t *last) {
     if (s->state == *last) return;
     *last = s->state;
+    if (s->state == NET_S_JOINED || s->state == NET_S_CLOSED || s->state == NET_S_LOST) {   /* a stranger can trigger these: at most 8 until the next 1 Hz row */
+        if (net_play_event_rows >= 8u) return;
+        net_play_event_rows++;
+    }
     char ip[16];
     net_play_ip_text(s->peer_ip, ip);
     switch (s->state) {
@@ -212,6 +217,7 @@ static inline void net_play_quality_step(const net_play_t *p, const net_session_
 /* Once a second: the link quality, then the traffic row (verbose only, NETPLAY_TEST_PLAN.md sec 2; ms= is the link clock, t= in the plan is the game tick). */
 static inline void net_play_window(net_play_t *p, uint32_t now) {
     if (now - p->t_row < NET_PLAY_ROW_MS) return;
+    net_play_event_rows = 0;
     const net_session_t *s = &p->s;
     if (p->role == NET_ROLE_HOST) {
         uint8_t worst = NET_Q_GOOD;
