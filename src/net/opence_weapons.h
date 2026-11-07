@@ -1,6 +1,6 @@
 /* Native four-slot weapon OBJECT identity over the shared weapon.c machine.
  * OpenCE source/units/units.c:5778,7675; source/items/weapons.c:667,2186;
- * port/linux/game/network_objects.c:3040-3179. AR/pistol profile only. */
+ * port/linux/game/network_objects.c:3040-3179. All weapons.bin kinds. */
 #ifndef DCE_OPENCE_WEAPONS_H
 #define DCE_OPENCE_WEAPONS_H
 #include "opence_authority.h"

@@ -19,6 +19,9 @@ import struct
 from tools.net import opence_content as content
 from tools.net import pvp_manifest as manifest
 
+# tools/assets/mp_maps.py MP_MAPS order; src/net/opence_stock_maps.inc. Custom maps have no bake and no row.
+STOCK_MAPS = ("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel",
+              "boardingaction", "bloodgulch", "wizard", "putput", "longest")
 CONTENT_NAME = "opence_content.bin"
 IDENTITY_NAME = "opence_source.bin"
 IDENTITY = struct.Struct("<4sHHQ32s")
@@ -45,8 +48,8 @@ def _read_input(path: Path) -> tuple[bytes, object]:
 def build(stage: Path, map_name: str, source_map: Path, weapons_json: Path,
           definitions: Path | None = None) -> dict:
     """Add OCCT + independently provisioned OCID, then create final DPM1."""
-    if map_name != "bloodgulch":
-        raise ValueError("native demo contract currently requires bloodgulch")
+    if map_name not in STOCK_MAPS:
+        raise ValueError("native content supports stock maps only, not " + repr(map_name))
     stage = manifest._check_stage_ancestry(Path(stage))
     folder = manifest._check_stage_ancestry(stage / map_name)
     if Path(source_map).resolve().is_relative_to(stage):

@@ -77,13 +77,14 @@ static int advertisement(opence_transport_t *t, const uint8_t *p, unsigned n) {
     if (n != 280 || be16(p) != (280u << 4 | 12u) || p[2] != 1 || p[279] != 2 ||
         memcmp(p + 3, t->nonce, 8)) return 0;
     const uint8_t *a = p + 3;
-    if (le16(a + 52) != t->server_port || le16(a + 54) != 2 || le16(a + 56) != 0 ||
+    if (le16(a + 52) != t->server_port || le16(a + 54) != 2 ||
         le16(a + 90) != OPENCE_SESSION_NETWORK_VERSION || !(a[92] & 1) ||
         (a[92] & ~5u) || !(le16(a + 258) & 2) ||
         (le16(a + 248) != 0 && le16(a + 248) != 2) ||
         le16(a + 250) > 128 || le16(a + 252) > le16(a + 254) ||
-        le16(a + 254) > OPENCE_SESSION_PLAYERS ||
+        le16(a + 254) > 128 || /* the session holds the real roster to its own limit */
         !terminated(a + 58, 32, 2) || !terminated(a + 120, 128, 1)) return -1;
+    if (le16(a + 56) != 0) return -2; /* a well formed answer from a host whose game is already running */
     memcpy(t->session->token, a + 260, 16); return 1;
 }
 int opence_transport_request(opence_transport_t *t, unsigned request) {
@@ -143,6 +144,7 @@ static int poll_inner(opence_transport_t *t, opence_transport_callback_t callbac
             if (n < 0) return failed(t, OPENCE_TRANSPORT_SOCKET);
             bytes += (unsigned)n; t->received_bytes += (unsigned)n;
             int valid = advertisement(t, t->session->frame, (unsigned)n);
+            if (valid == -2) return failed(t, OPENCE_TRANSPORT_IN_GAME);
             if (valid < 0) return failed(t, OPENCE_TRANSPORT_PROTOCOL);
             if (!valid) { t->ignored_datagrams++; continue; }
             t->tcp_fd = t->io->open_tcp(t->io_context, t->server_ip, t->server_port);

@@ -1509,11 +1509,12 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 #if DCE_OPENCE
     if (m->mp_native && !v->checking && !v->data_error && !v->error && v->ind.state != NET_IND_LEAVING) {
         switch (v->reason) {
-        case MENU_NATIVE_WAIT_PLAYER: st = "WAITING FOR A PLAYER"; break;
+        case MENU_NATIVE_WAIT_PLAYER: st = "WAITING FOR A SECOND PLAYER"; break;
         case MENU_NATIVE_UNSUPPORTED: st = "UNSUPPORTED MATCH"; break;
         case MENU_NATIVE_GAME_PENDING: st = "CONNECTED; GAMEPLAY PENDING"; break;
         case MENU_NATIVE_REJECTED: st = "HOST REFUSED THE CONNECTION"; break;
         case MENU_NATIVE_CONNECTION: st = "CONNECTION ENDED"; break;
+        case MENU_NATIVE_GAME_RUNNING: st = "GAME ALREADY RUNNING"; break;
         default: break;
         }
     }

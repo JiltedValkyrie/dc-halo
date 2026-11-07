@@ -9911,11 +9911,27 @@ static int load_models(const char *name) {
         placed_bodies_reset();   /* the pool was emptied by unload_models: every body of this BSP gets its one try */
         placed_bodies_sync(1);
         vehicle_models_load(pakf,table,mcount,loaded_as);   /* P-B3: the Warthog (and every simulated type) this BSP places or a script creates, a mesh, never a card */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        /* A native host rolls each netgame collection itself: any item of this map can appear. */
+        if(mp_mode==3) for(unsigned i=0,n=weapon_item_count();i<n;i++) {
+            const wpn_item_t *it=weapon_item_at(i);
+            if(it) for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==it->model_tag) {
+                if(loaded_as[slot]<0) { model_t *m=load_slot(pakf,table,slot,it->model_tag);if(m) loaded_as[slot]=(int16_t)(m-models); }
+                break;
+            }
+        }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
         for(unsigned k=0;k<WPN_TYPES;k++) {   /* a weapon the player carries, or one lying in this BSP for him to pick up, can be dropped here: its model as a card, as the actors' */
             if(held_models[k]>=0) continue;
             uint32_t wm=weapon_def(k)->model_tag;
             for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==wm) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+                /* A native host's objects are not known at load: starting weapons, loadouts and drops need every kind. */
+                if(loaded_as[slot]<0 && !weapon_has(&weapon,k) && !firefight_mode && mp_mode!=3) break;
+#else /* POC-ONLY BASELINE */
                 if(loaded_as[slot]<0 && !weapon_has(&weapon,k) && !firefight_mode) break;   /* not carried, not placed: no drop of it can happen (FIREFIGHT: every ring weapon can be dropped) */
+#endif /* POC-ONLY END */
                 if(loaded_as[slot]<0) { model_t *m=load_slot(pakf,table,slot,wm);if(m) loaded_as[slot]=(int16_t)(m-models); }
                 if(loaded_as[slot]>=0) { models[loaded_as[slot]].held_card=1;held_models[k]=loaded_as[slot]; }
                 break;
@@ -42720,8 +42736,9 @@ static int mp_native_weapon_limits(void *ctx,const opence_authority_object_t *o,
     mp_run_t *r=ctx;weapon_machine_t machine;
     if (!mp_native_transfer(r,o->id,o->generation,&machine,0)) return 0;
     const wpn_def_t *d=weapon_def(machine.kind);
-    if (!d || d->magazine_count!=1) return -1;
-    memset(out,0,sizeof *out);out->magazines=1;
+    if (!d || d->magazine_count>1) return -1; /* energy weapons: none, age only */
+    memset(out,0,sizeof *out);out->magazines=(uint8_t)d->magazine_count;
+    if (!out->magazines) return 1;
     out->total[0]=d->rounds_total_initial>d->rounds_total_maximum?d->rounds_total_initial:d->rounds_total_maximum;
     out->loaded[0]=d->rounds_loaded_maximum;return 1;
 }
@@ -42765,7 +42782,7 @@ static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facin
     int slot=mp_native_slot(r,player);
     if (slot<0) return 0;
     campaign_synth_unit(&campaign,row,r->model_tag,MP_BOT_VARIANT_TAG,GP_MARINE,
-        (unsigned)slot==r->native->world.players.local_slot?GP_PLAYER_FACTION:GP_MP_FACTION0,
+        GP_HUMAN, /* gameplay_spawn takes campaign factions only: the match faction is set below */
         position,facing,1);
     populate_actors();
     for (unsigned s=0;s<GP_MAX_ACTORS;s++) {
@@ -42775,7 +42792,7 @@ static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facin
         if (!mp_bot_row_linked(wpn_variant_at(0),a->vlink)) {
             a->occupied=0;campaign_set_dead(&campaign,row);return 0;
         }
-        a->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;a->goal_valid=0;
+        a->faction=(unsigned)slot==r->native->world.players.local_slot?GP_PLAYER_FACTION:GP_MP_FACTION0;a->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;a->goal_valid=0;
         a->weapon=GP_NO_WEAPON;a->grenades=0;a->target=GP_TARGET_NONE;
         *local=(uint16_t)s;return 1;
     }
@@ -42955,19 +42972,27 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
         campaign_set_dead(&campaign,0); return 0;
 #endif /* POC-ONLY END */
     }
-    const wpn_item_t *item=mp_item_of_object(d->dce_tag);
-    if (!item) return 0;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    const wpn_item_t *item=mp_item_of_object(d->dce_tag);
+    /* A weapon with no netgame row on this map (a starting pistol on Battle Creek) has no
+     * item: its weapons.bin record names the same world model. Equipment needs an item. */
+    const int held_kind=d->kind==OPENCE_WORLD_WEAPON?weapon_kind_for_tag(d->dce_tag):-1;
+    if (!item && held_kind<0) return 0;
+    const uint32_t model_tag=item?item->model_tag:weapon_def((unsigned)held_kind)->model_tag;
     unsigned machine=0;
     if (d->kind==OPENCE_WORLD_WEAPON) {
         while (machine<OPENCE_WORLD_OBJECTS && r->native->item[machine].generation) machine++;
-        if (machine==OPENCE_WORLD_OBJECTS || !opence_weapons_construct(&r->native->item[machine].machine,
-                item->weapon_kind,r->rng^(uint32_t)c->object_id)) return 0;
+        if (machine==OPENCE_WORLD_OBJECTS || held_kind<0 || !opence_weapons_construct(&r->native->item[machine].machine,
+                (unsigned)held_kind,r->rng^(uint32_t)c->object_id)) return 0;
     }
+    unsigned model=0;
+    while (model<model_count && models[model].tag!=model_tag) model++;
 #else /* POC-ONLY BASELINE */
-#endif /* POC-ONLY END */
+    const wpn_item_t *item=mp_item_of_object(d->dce_tag);
+    if (!item) return 0;
     unsigned model=0;
     while (model<model_count && models[model].tag!=item->model_tag) model++;
+#endif /* POC-ONLY END */
     if (model==model_count) return 0; /* no frame-loop asset loads */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     unsigned slot=r->native->placement_first;
@@ -43516,7 +43541,11 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
 #if DCE_OPENCE_WORLD_PROBE
     opence_lobby_t *native=mp_net_native_probe_take();
     if (native) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        const int result=level_multiplayer_run(controls,video,(unsigned)native->map,0,0,1,MP_SKILL_NORMAL,15,0,0,NULL,native);
+#else /* POC-ONLY BASELINE */
         const int result=level_multiplayer_run(controls,video,MAP_MP_DEFAULT,0,0,1,MP_SKILL_NORMAL,15,0,0,NULL,native);
+#endif /* POC-ONLY END */
         mp_net_native_probe_finish(native); /* includes early loader failures */
         return result;
     }
