@@ -6,6 +6,8 @@ Asset pipeline, design overview, OpenCE traces, halo-64 notes, surveys, handoffs
 |---|---|---|---|---|---|
 | REF-01 | a10 (Pillar of Autumn) asset pipeline | a10 asset pipeline, pak formats, cutscene patches | LIVING | 2026-10-30 | [ASSETS.md](../archive/reference/ASSETS.md) |
 | REF-02 | Halo: Dreamcast Evolved (Halo: DCE) - Design | Design overview; README links it; links PHASE0. OpenCE bible pinned at 899219cc (2026-11-07; was 8102e711) | LIVING | 2026-10-16 | [DESIGN.md](../archive/reference/DESIGN.md) |
+| REF-HALO-PAUSE-20261104 | Halo DCE contributor pause | Frozen b11, 16 source checkpoints, backlog and incoming-agent audit question | PAUSED | 2026-11-04 | [Handover](../archive/reference/HANDOVER_HALO_PAUSED_20261104.md) |
+| REF-02 | Halo: Dreamcast Evolved (Halo: DCE) - Design | Design overview; README links it; links PHASE0 | LIVING | 2026-10-16 | [DESIGN.md](../archive/reference/DESIGN.md) |
 | REF-03 | Docs audit (2026-10-29) | 2026-10-29 docs audit; superseded by this sort | ARCHIVED | 2026-10-29 | [DOCS_AUDIT.md](../archive/reference/DOCS_AUDIT.md) |
 | REF-04 | Session Lead: handbook | Lead handbook 2026-10-25; merge into LEADAGENT.md, then archive | MERGED, ARCHIVED | 2026-10-27 | [LEAD.md](../archive/reference/LEAD.md) |
 | REF-05 | Lead status, 2026-10-24 (evening) | Dated lead snapshot 2026-10-24; superseded by LEAD.md and ROADMAP | SUPERSEDED | 2026-10-26 | [LEAD_STATUS_2026-10-24.md](../archive/reference/LEAD_STATUS_2026-10-24.md) |

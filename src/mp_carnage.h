@@ -26,7 +26,7 @@
 #define MP_CARNAGE_PAPER_FEET 0xffa4b0b8u      /* the table's text, FEET FIRST (Gouache 11-04: one step under the menus' white, so the white best reads) */
 #define MP_CARNAGE_PAPER_DOSSIER 0xffb4bec8u   /* ... DOSSIER */
 #define MP_SCOREBOARD_BG 0x96101010u           /* game_engine.c:1754-1794 display.scoreboard_background 16 / 16 / 16 / 150 */
-enum { MP_CARNAGE_PAUSE, MP_CARNAGE_WAIT, MP_CARNAGE_PROMPT };   /* the pause's (B back); the postgame's first 5 s (no prompt, :5215-5220); then its prompt */
+enum { MP_CARNAGE_PAUSE, MP_CARNAGE_WAIT, MP_CARNAGE_PROMPT, MP_CARNAGE_PROMPT_ROOM };   /* the pause's (B back); the postgame's first 5 s (no prompt, :5215-5220); then its prompt */
 
 typedef struct { int8_t player; uint8_t place, tied; } mp_carnage_row_t;
 
@@ -109,7 +109,7 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
     }
     if (mode == MP_CARNAGE_WAIT) return;
     /* y 410: OpenCE's string 72 "%b-button =quit    %a-button =pick game" (the DC player hosts his own match); the pause's report goes back */
-    mw_text_fit(s, MW_FONT_ITEM, col[0], 410, mode == MP_CARNAGE_PAUSE ? "B =back" : "B =quit    A =pick game", paper, RIGHT - col[0], 100, 70, 0);
+    mw_text_fit(s, MW_FONT_ITEM, col[0], 410, mode == MP_CARNAGE_PAUSE ? "B =back" : mode == MP_CARNAGE_PROMPT_ROOM ? "B =quit    A = back to room" : "B =quit    A =pick game", paper, RIGHT - col[0], 100, 70, 0);
 }
 
 /* The in-game SCOREBOARD (START held; the 7 s postgame delay, the outcome its title). theme: the menus'. */

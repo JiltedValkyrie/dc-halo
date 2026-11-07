@@ -47,6 +47,7 @@
 #define GP_PLAYER_ACCELERATION_SCALE 0.7f   /* the cyborg biped's `acceleration scale` (damage.c :1050); a tag field the port does not export for the player yet */
 #define GP_GRENADE_TYPES 2         /* matg grenades: 0 human fragmentation, 1 covenant plasma */
 #define GP_GRENADE_MAX 4           /* matg grenades[].maximum count (a10: 4 of each) */
+#define GP_ACTOR_DANGER 2u   /* transient danger goal; separate from player ownership (ai/actor_type_elite.c:82 -> ai/actions.c:4433). Cleared when src/ai.c rebuilds the actor orders */
 #define GP_ACTOR_INVULNERABLE 1u   /* _object_cannot_take_damage_bit (damage.c:764): damage does nothing; scripted kills still work */
 /* gameplay_actor_t.ai_flags: set by src/ai.c from the scripted orders (ai.h) and the squad logic */
 #define GP_AI_BRAINDEAD 1u   /* ai_braindead (actors.c:3444): no sensing, moving or firing */
@@ -63,8 +64,8 @@
 #define GP_AI_PREFERRED 4096u    /* ai_prefer_target (ai_script.c:4073 _unit_preferred_target_bit): enemies score this unit as a quarter as far (actor_perception.c:2212 preferred_weight) */
 #define GP_AI_NO_MELEE 8192u     /* object_set_melee_attack_inhibited (damage.c:809): the unit never starts a melee charge (action_charge.c:939 _charge_melee_inhibited) */
 #define GP_AI_FORCE_BERSERK 16384u   /* ai_berserk true (ai_script.c:1261 ai_scripting_berserk -> actor_perception.c:2968 actor_berserk): the emotion stays on until the script turns it off, whatever the unit's own berserk rules say */
-#define GP_AI_DANGER 32768u      /* src/ai.c danger_escape set a->goal this tick (a vehicle's or a grenade's zone): the goal outranks the defensive crouch's halt (gameplay.c move_actor). ai_update rebuilds the flags every tick */
 #define GP_AI_KEEP_YAW 128u     /* a go-to-and-face command owns the facing at its destination (src/ai.c cl_perform writes the yaw): move_actor leaves the yaw alone */
+#define GP_AI_REMOTE_HUMAN 32768u /* online match only: human damage impulse; the host's player mover consumes knock_actor, never actor_knock */
 /* gameplay_actor_t.melee_state: OpenCE's charge action with the melee goal (ai/action_charge.c) and the unit's melee attack animation state.
  * CHARGE: the actor runs at its target (gameplay.c move_actor) until the strike condition holds; SWING: the animation plays (the actor neither
  * moves under its own control nor shoots), melee_age counts its frames. */
@@ -137,6 +138,11 @@ enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_VEHICLE_DEATH = 65536,   /* a vehicle's body was depleted (damage.c:1362 object_deplete_body): id = the vehicle table slot, pos = where it blew (its centre), target[0] = the blast's cutoff radius, target[1] = its falloff radius (0 / 0: no blast). The area damage has been dealt by gameplay.c; the effect, the sound and the riders' deaths are the level's. */
        GP_EVENT_ACTOR_BEAM = 131072,   /* sentinel beam: muzzle -> hit or range; src/sentinel_beam.h */
        GP_EVENT_SNIPER_TRAIL = 262144,   /* sniper contrail: pos = muzzle, target = actual hitscan endpoint */
+#if DCE_MULTIPLAYER
+       GP_EVENT_HUMAN_STUN = 2097152, /* MP-only internal callback: id = remote human id, pos = feet; target = scaled stun increment, scaled maximum, duration seconds. Not a wire event. */
+       GP_EVENT_HUMAN_IMPULSE = 4194304, /* id = remote human; target = this hit's additive impulse, wu/tick. */
+       GP_EVENT_HUMAN_HURT = 8388608, /* id = rumble source, pos = damage source; target = scale, ownerless, killed. After IMPULSE/STUN, before death. */
+#endif
        GP_EVENT_BODY_IMPACT = 524288,   /* a round hit a body (actor or player; any projectile, grenades too): the response's effect (projectiles.c:1581-1616, the struck material. The port's material is
                                            * the shield-aware actor material (shield > 0 before the hit); OpenCE damage.c:1868-1884 uses the shield's when shield damage > body damage. See gameplay.c emit_body_impact.)
                                            * id: bits 0-12 the projectile definition index, bit 13 the potential effect, bits 14-19 the material (wpn_projectile_spatter),
@@ -247,7 +253,7 @@ typedef struct {
     uint8_t aim_flags;     /* GP_AIM_*: _unit_is_inconsequential_bit (19), _unit_ignored_by_autoaiming_bit (21) of the biped tag unit flags (0x17c) */
     uint8_t weapon;        /* WPN_* kind the actor variant carries (actors.c:2440 actor_customize_unit), GP_NO_WEAPON, GP_WEAPON_UNKNOWN */
     uint8_t grenades, grenade_type;   /* actors.c:2459: grenade count and type (GP_NO_WEAPON: none) */
-    uint8_t flags;         /* GP_ACTOR_*: scripted object flags, mirrored from the campaign by level.c */
+    uint8_t flags;         /* GP_ACTOR_*: scripted object flags plus the transient danger goal */
     uint16_t ai_flags;     /* GP_AI_* (16 bits since CAMPAIGN_VERSION 6 / SAVE_VERSION 6: the bits 8 and 9 are the encounter's blind and deaf) */
     uint8_t goal_valid;    /* goal_valid: `goal` is where src/ai.c sends the unit (before chasing and its own waypoints) */
     uint8_t dcrouch;       /* J2a: GP_DCROUCH_* the defensive crouch (docs/archive/feature/ENEMY_BEHAVIOUR.md); this byte and dcrouch_timer / dcrouch_yaw fill old padding */
@@ -520,6 +526,9 @@ typedef struct {
     gameplay_player_t player;
     gameplay_actor_t actors[GP_MAX_ACTORS];
     gameplay_pickup_t pickups[GP_MAX_PICKUPS];
+#if DCE_MULTIPLAYER
+    uint32_t mp_hurt_id;   /* GP_EVENT_HUMAN_HURT: whose body (its id carries the rumble source) */
+#endif
     gameplay_projectile_t projectiles[GP_MAX_PROJECTILES];
     /* The actor records are a heap pool of persistent_cap entries (one per spawn row at most: a record is looked up by its id first), sized by gameplay_reserve to the
      * campaign's rows (DREAMCAST ADAPTATION, RAM: docs/archive/campaign/CAMPAIGN_RUNTIME.md "Spawn tables sized at load"). The struct holds a pointer: never copy it with `=`;
@@ -650,6 +659,34 @@ void gameplay_update(gameplay_t *g, float dt, const float player_feet[3], const 
 /* F-FRAMETIME-CATCHUP (catchup_cap.h): the catch-up cap in force, 1..GP_MAX_STEPS (GP_MAX_STEPS at rest, half of it while a console is sustained-slow), and the optional per-tick timing hook. */
 extern unsigned gameplay_step_cap;
 extern void (*gameplay_tick_hook)(unsigned step, int end);
+#if DCE_MULTIPLAYER
+/* Client presentation time only: no shield/camo rules, AI, combat, projectile,
+ * pickup or physics callbacks. Authoritative positions/vitality stay intact. */
+void gameplay_update_guest(gameplay_t *g, float dt);
+/* The guest's own walk: the feet gameplay_update takes on the host. The INPUT position claim and the reconcile history read this. */
+void gameplay_guest_own_body(gameplay_t *g, float dt, const float feet[3]);
+#endif
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+enum { GP_NATIVE_TICK_BEFORE, GP_NATIVE_TICK_AFTER };
+enum { GP_NATIVE_TICK_SIMULATION, GP_NATIVE_TICK_PRESENTATION };
+/* Optional synchronous weak observer, only in the explicit native MP build.
+ * BEFORE sees pre_tick before the existing increment/work; AFTER sees post_tick
+ * after that one loop iteration. post_tick == pre_tick + 1 modulo uint32_t.
+ * No call for zero, invalid or discarded ticks. Borrow g only during the call;
+ * never mutate/reenter gameplay here. The observer must ignore non-native mode.
+ *
+ * Pinned OpenCE: game/player_queues_new.c:685-735 captures actions with the
+ * preincrement game_time_get(); game/game_time.c:506-518 advances time after
+ * game_tick, then network_distributed_tick. port/linux/game/network_distributed.c:
+ * 2759-2801 sends that captured input.tick separately from observed host_time.
+ * These are DCE loop boundaries, NOT native host time or full game_tick parity:
+ * level.c currently runs player movement/weapons outside this loop. The guest
+ * loop is PRESENTATION only (no movement/weapon simulation). Do not turn its
+ * clock into simulated native actions, or reconstruct tick history per frame.
+ * Real native input capture and hit flushing require the owning level adapter. */
+void gameplay_native_tick_boundary(const gameplay_t *g, unsigned phase, unsigned kind,
+                                    uint32_t pre_tick, uint32_t post_tick);
+#endif
 unsigned gameplay_take_events(gameplay_t *g);
 /* A damage without an attacker (a fall, a script): `damage` tag units against the UNSCALED cyborg maxima (damage.c:842-847, :1186-1191:
  * falling damage on the player ignores the friend vitality / shield rows), no enemy-damage row, no material. Everything else that hurts
@@ -803,6 +840,13 @@ int gameplay_hitscan(gameplay_t *g, const float origin[3], const float dir[3],
 typedef struct { int actor, device, hit; unsigned material; } gameplay_melee_t;
 gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
                                 const gameplay_world_t *world);
+#if DCE_MULTIPLAYER
+/* Host-only human swing: same fan, excludes its owner, can strike the local
+ * player. player_yaw is the host's current facing for rear-hit qualification.
+ * actor == -1 can mean a struck local player; hit/material distinguish a miss. */
+gameplay_melee_t gameplay_mp_human_melee(gameplay_t *g, int owner, const float origin[3], const float aim[3],
+                                        const wpn_melee_t *melee, float scale, float player_yaw, const gameplay_world_t *world);
+#endif
 /* The same shot with its hit kind (GP_HIT_BULLET, or GP_HIT_MELEE for the player's melee ray); the shooter is the player. */
 int gameplay_hitscan_kind(gameplay_t *g, const float origin[3], const float dir[3],
                           float range, float damage, unsigned kind, const gameplay_world_t *world);
@@ -827,12 +871,24 @@ unsigned gameplay_actor_take_pickup(gameplay_t *g, int actor, int pickup);
 /* Evict distant resident pickups; restore nearby persistent drops (model_tag=0).
  * Call at the residency refresh rate, not once per actor or once per tick. */
 void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float range);
+#if DCE_MULTIPLAYER
+/* Online host: one bounded pool around both authoritative human positions.
+ * NULL/nonfinite peer falls back to the original single-center refresh. */
+void gameplay_update_pickup_residency_pair(gameplay_t *g, const float pos[3], const float peer[3], float range);
+void gameplay_update_pickup_residency_peers(gameplay_t *g, const float pos[3], const float (*peer)[3], unsigned peers, float range);
+#endif
 /* Collect at most one pickup. Ammo room supplied by current weapon inventory.
  * Health/shield/grenades applied here; caller applies returned ammo/weapon. */
 int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
                       gameplay_collected_t *out, const gameplay_world_t *world);
 int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay_inventory_room_t *room,
                                 gameplay_collected_t *out, const gameplay_world_t *world);
+#if DCE_MULTIPLAYER
+/* Host remote human: same ammo/weapon/grenade transaction, at its actor's feet
+ * with its tag-derived eye. Vitality/camo and FIREFIGHT supply are not taken. */
+int gameplay_mp_human_collect_inventory(gameplay_t *g, int owner, const float eye[3], uint8_t *frags, uint8_t *plasmas,
+                                const gameplay_inventory_room_t *room, gameplay_collected_t *out, const gameplay_world_t *world);
+#endif
 /* A wall health/shield kit (above the walk-over band). take 0: report the nearest in reach. take 1: apply it
  * (OpenCE player_handle_action / _button_action_reload). 0 if none. */
 /* ---- projectiles (docs/archive/feature/WEAPONS_SPEC.md W4; items/projectiles.c) ----
@@ -850,6 +906,96 @@ int gameplay_fire_projectile_from(gameplay_t *g, unsigned def, const float origi
 /* Shoots a hitscan projectile (a bullet, a shotgun pellet): the damage falls with distance per the definition's damage range and the
  * ray passes through up to three bodies where the material response says overpenetrate. Returns the first actor hit or -1. */
 typedef struct { float point[3], normal[3]; int hit_world; int bodies; unsigned material; } gameplay_shot_t;   /* material: the struck world surface's material type (F-DECAL-SIZES: its response's decal size), 255 a hull or none */
+#if DCE_MULTIPLAYER
+/* A synchronous, borrowed collision observation, NOT an encoded native hit.
+ * Every pointer expires on callback return. IDs here are full DCE actor/tag
+ * identities, never native salted IDs. -1 denotes the local player; a vehicle
+ * target uses the vehicle-ops ID instead of an actor slot. actor_id is INVALID
+ * for the player/vehicle, whose live identity is owned by the match adapter.
+ * The adapter must resolve current native object/owner/damage IDs and life /
+ * connection generations before copying a report into its bounded queue.
+ * These ray capsules/hulls do not provide native collision-node/region/material
+ * indices. They remain -1; surface_type and body_part are presentation metadata
+ * and MUST NOT be substituted for those indices. The adapter must reject any
+ * report it cannot represent truthfully. No packet, clock or damage is invented.
+ */
+enum { GP_NATIVE_HIT_BODY, GP_NATIVE_HIT_VEHICLE };
+enum { GP_HIT_NOT_NATIVE, GP_HIT_NATIVE_REPORTED, GP_HIT_NATIVE_DROPPED };
+typedef struct {
+    const float *muzzle, *direction, *point, *normal;
+    uint32_t owner_actor_id, target_actor_id, projectile_index, projectile_tag;
+    int owner, target;
+    float distance, scale;
+    int16_t node, region, material;
+    uint16_t surface_type;
+    uint8_t target_kind, body_part, reserved[2];
+} gameplay_native_hit_t;
+/* Optional weak MP link seam: no callback storage or gameplay_t growth.
+ * Called only inside an active MP match for an eligible hitscan body/hull hit,
+ * before damage, knockback, kill credit or AI retaliation. Unbound = old path.
+ * NOT_NATIVE must mean the match is actually outside native client authority,
+ * never queue pressure, missing identity or a failed native report. Any other
+ * result suppresses local harm; REPORTED and DROPPED distinguish queue outcome.
+ * OpenCE network_damage.c:748-805 suppresses unauthorized client harm even when
+ * its report queue is full. Sound/impact effects and ray continuation remain.
+ * Do not change objects, poll networking or re-enter gameplay in this callback.
+ * Native projectile impacts use collision point for damage origin/epicenter
+ * (items/projectiles.c:1560-1575); muzzle is retained as shot evidence, not a
+ * replacement damage origin. Native host time comes from the actual session.
+ * Melee, moving projectiles, explosions and host aftermath need their own seams.
+ */
+int gameplay_native_hitscan_hit(const gameplay_t *g, const gameplay_native_hit_t *hit,
+                                 const gameplay_world_t *world);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if defined(DCE_OPENCE) && DCE_OPENCE
+/* Borrowed pre-harm observation. def is the loaded damage record, not a tag
+ * guess. All native outcomes suppress local health/score/impulse, including a
+ * full report queue. source retains the originating unit position for melee;
+ * point retains the real impact/blast position. Adapter resolves native
+ * melee head/centre from the actual constructed unit before encoding. */
+typedef struct {
+    const wpn_damage_def_t *definition;
+    const gameplay_hit_t *hit;
+    const float *source, *point, *direction;
+    int owner, target;
+    float scale;
+    uint8_t area, weapon, bypass;
+} gameplay_native_damage_t;
+int gameplay_native_damage(const gameplay_t *, const gameplay_native_damage_t *,
+                            const gameplay_world_t *);
+/* Real projectile creation/update identity; update(NULL) ends the borrowed
+ * scope. Captured ownership must outlive a dead/replaced owner unit. */
+void gameplay_native_projectile_created(const gameplay_t *, const gameplay_projectile_t *);
+void gameplay_native_projectile_scope(const gameplay_t *, const gameplay_projectile_t *);
+int gameplay_native_client(const gameplay_t *);
+/* Actual object/projectile phase of ONE native tick, no clock/accumulator
+ * advance, AI, local shield regeneration, spawn or score authority. The level
+ * owner runs movement/control/weapon phases and completes only after success. */
+int gameplay_update_native_tick(gameplay_t *, uint32_t pre_tick, const gameplay_world_t *);
+enum { GP_NATIVE_REPLAY_EFFECT, GP_NATIVE_REPLAY_AFTERMATH, GP_NATIVE_REPLAY_KILL };
+/* Trusted host replay entry. Caller has already verified content/full target
+ * identity, native node bounds, session, receive ordering and event type.
+ * AFTERMATH cannot change vitality or kill. KILL follows real damage/death
+ * plumbing with a private authorization bit unavailable to local hit reports. */
+typedef struct {
+    const wpn_damage_def_t *definition;
+    gameplay_hit_t hit;
+    float origin[3], epicenter[3], scale, total, shield_damage, body_damage;
+    uint32_t damage_flags, aftermath_flags;
+    int owner, target;
+    uint8_t kind;
+} gameplay_native_replay_t;
+int gameplay_native_replay(gameplay_t *, const gameplay_native_replay_t *, const gameplay_world_t *);
+/* Trusted native unit_kill_no_statistics fallback only, after repeated host
+ * dead observation and its actual local-tick wait. No damage/score callback. */
+int gameplay_native_kill_fallback(gameplay_t *, int body, const gameplay_world_t *);
+/* Actual object destruction: retire local handles without rebinding live
+ * projectiles to the next unit that reuses this player/actor storage. */
+void gameplay_native_forget_body(gameplay_t *, int body);
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+#endif
 int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], const float dir[3], int owner,
                          const gameplay_world_t *world, gameplay_shot_t *shot);
 /* ---- difficulty, vitality, damage chain and the AI fire model (weapons.bin v4; OpenCE objects/damage.c, ai/actor_combat.c) ----
@@ -887,6 +1033,11 @@ int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float dir[3]
 /* The same thrown early (OpenCE units.c:11950-11963): power 0..1 scales the throw speed and (1 - power) of a 0.6 to 1.4 wu/s drop along the aim is added; power >= 1 is gameplay_throw_grenade. */
 int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float dir[3], float power);
 #if DCE_MULTIPLAYER
+/* Host-owned human grenade, using the local player's origin/velocity model.
+ * Counts and selection are host inventory; only a successful spawn consumes.
+ * Does not change the local player's inventory or use bot ballistic aiming. */
+int gameplay_mp_human_throw(gameplay_t *g, int owner, const float eye[3], const float dir[3], float power,
+                            uint8_t *frags, uint8_t *plasmas, uint8_t *selected);
 /* MP: a bot's frag released from `origin` toward `to` on the low arc at the unit's grenade velocity; owner = the bot's actor slot. 1 thrown. */
 int gameplay_mp_bot_throw(gameplay_t *g, int slot, const float origin[3], const float to[3]);
 /* MP: the live grenades (frag and plasma defs) for the bots' danger test: position, velocity (wu a tick), blast radius (its jpt cutoff), parent (GP_PF_ATTACHED: -1 the

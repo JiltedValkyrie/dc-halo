@@ -215,8 +215,10 @@ class RepresentationByteTests(unittest.TestCase):
         self.assertEqual((machine[29] & 3, machine[29] >> 2), (1, 2))                 # a machine stays a Model, LOD low
         scenery = next(p for p in files["a10a"] if struct.unpack_from("<I", p)[0] == 100 and p[28] == 0)
         self.assertEqual(scenery[29] >> 2, 1)
-        lod_errors = [i for i in cp.check_profile(profile) if i.code == "lod_unknown"]
-        self.assertEqual(lod_errors, [])
+        ctx = cp.ProfileContext(inventory=scenario(), model_rows=[
+            {"tag": 200, "name": "devices/door"}, {"tag": 100, "name": "scenery/box"}, {"tag": 169, "name": "vehicles/ghost"}])
+        errors = [i.code for i in cp.check_profile(profile, ctx=ctx) if i.severity == cp.ERROR]
+        self.assertEqual(errors, [])
 
     def test_cull_distance_out_of_range_is_rejected(self):
         for bad in (-1, 0.01, 7000, "far", True):

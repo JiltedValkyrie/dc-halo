@@ -41,6 +41,7 @@
 #include "menu_sink_frame.h"
 #include "menu_sink_hud.h"
 #include "menu_cache.h"
+#include "menu_timing_probe.h"
 #include "vmu.h"   /* F-VMU-LOADOUT: vmu_logo_all at the title */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): MULTIPLAYER's launch (launch_level 17) */
 #include "map_mp.h"
@@ -50,6 +51,10 @@
 _Static_assert(MENU_MP_BOTS_MAX == MP_MAX_PLAYERS - 1 && MENU_MP_SKILLS == MP_SKILL_COUNT && MENU_MP_ARMOURS == MP_PROFILE_COLOURS, "the MULTIPLAYER page's BOTS, BOT SKILL and ARMOUR rows (menu.h)");
 #endif
 #include "menu_icons.h"   /* the difficulty badge's icons, /cd/difficulty.argb */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && DCE_OPENCE
+#include "menu_native_arena.h"
+#include "net/opence_lobby.h"
+#endif
 #include "discio.h"       /* ... read through the disc route (disc_fopen / disc_fread) */
 #include "outpost_story_art.h"   /* OUTPOST story pictures: the BRIEFING page's, the reader's document */
 
@@ -59,6 +64,30 @@ KOS_INIT_FLAGS(INIT_DEFAULT);
 #define H 480
 static uint16_t *backdrop, *frame;
 static menu_cache_t frame_cache;   /* what the frame in memory shows (draw_menu): invalid whenever the frame is made again */
+
+#if MENU_TIMING_PROBE
+menu_timing_probe_t menu_timing_probe;
+static void menu_timing_report(unsigned page, int leaving) {
+    if (!mtp_finish(&menu_timing_probe, page, leaving)) return;
+    const uint64_t *u = menu_timing_probe.us;
+    const uint64_t wall = u[MTP_CONTROLS] + u[MTP_LOGIC] + u[MTP_AUDIO] + u[MTP_UI] + u[MTP_SCENE];
+    printf("MENU TIME %u/%u page=%u n=%u us/mean wall=%llu controls=%llu logic=%llu audio=%llu ui=%llu scene=%llu nested(wait=%llu upload=%llu prep=%llu submit=%llu)\n",
+           menu_timing_probe.lines, MTP_LINE_LIMIT, page, MTP_WINDOW,
+           (unsigned long long)(wall / MTP_WINDOW),
+           (unsigned long long)(u[MTP_CONTROLS] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_LOGIC] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_AUDIO] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_UI] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_SCENE] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_WAIT] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_UPLOAD] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_PREPARE] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_SUBMIT] / MTP_WINDOW));
+}
+#define MTP_REPORT(page, leaving) menu_timing_report((page), (leaving))
+#else
+#define MTP_REPORT(page, leaving) ((void)0)
+#endif
 
 static int resident_menu;
 static uint16_t rgb(unsigned r, unsigned g, unsigned b) {
@@ -159,6 +188,46 @@ static int bios_width(void *user, mw_font_t font, const char *s, int pct) {
 
 /* Halo CE's four difficulty icons (menu_icons.h, tools/extract-menu-graphics.py): 9 KB of main RAM for the whole session, blitted into the title menu's CPU frame
  * (no VRAM). Missing or not the expected size: the OUTPOST and FIREFIGHT cards draw the small squares instead. */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && DCE_OPENCE
+/* Pixels and native connection never coexist. The 12-byte DIF1 header is
+ * transient now: 8960+4 generation +4 menu_net pointer <= old8972B blob.
+ * Generation lives outside the resettable loan. High bit means loan active. */
+static union { opence_lobby_t native; uint16_t pixels[MENU_NATIVE_ARENA_BYTES / 2u]; } native_arena;
+static uint32_t native_arena_generation;
+_Static_assert(sizeof native_arena == MENU_NATIVE_ARENA_BYTES, "icon loan size");
+_Static_assert(_Alignof(native_arena) >= _Alignof(uint32_t), "native loan alignment");
+static void difficulty_icons_load(void) {
+    if (native_arena_generation & 0x80000000u) return;
+    uint8_t header[MENU_ICONS_HEAD];
+    menu_frame_set_icons(NULL); menu_draw_set_icon_hook(NULL);
+    FILE *f = disc_fopen("/cd/difficulty.argb", "rb");
+    if (!f) { printf("MENU: difficulty.argb missing, the difficulty badge is squares\n"); return; }
+    long size = -1;
+    if (!fseek(f, 0, SEEK_END)) size = ftell(f);
+    const int valid = size == (long)MENU_ICONS_BYTES && !fseek(f, 0, SEEK_SET) &&
+        disc_fread(header, 1, sizeof header, f) == sizeof header &&
+        !menu_icons_header(header, (size_t)size) &&
+        disc_fread(native_arena.pixels, 1, sizeof native_arena.pixels, f) == sizeof native_arena.pixels;
+    fclose(f);
+    if (!valid) { printf("MENU: difficulty.argb invalid, the difficulty badge is squares\n"); return; }
+    const menu_icons_t icons = { native_arena.pixels };
+    menu_frame_set_icons(&icons); menu_draw_set_icon_hook(menu_frame_icon);
+}
+void *menu_native_arena_acquire(size_t bytes, uint32_t *generation) {
+    if (!generation || !bytes || bytes > sizeof native_arena ||
+        (native_arena_generation & 0x80000000u) || native_arena_generation == 0x7fffffffu) return NULL;
+    *generation = ++native_arena_generation;
+    native_arena_generation |= 0x80000000u;
+    menu_frame_set_icons(NULL); menu_draw_set_icon_hook(NULL);
+    return &native_arena.native;
+}
+void menu_native_arena_release(void *arena) {
+    if (arena != &native_arena.native || !(native_arena_generation & 0x80000000u)) return;
+    native_arena_generation &= 0x7fffffffu;
+    difficulty_icons_load(); /* exactly once after all users were joined */
+    menu_cache_invalidate(&frame_cache);
+}
+#else
 static void difficulty_icons_load(void) {
     static uint16_t blob[MENU_ICONS_BYTES / 2u];   /* 2 byte aligned for the ARGB4444 texels */
     FILE *f = disc_fopen("/cd/difficulty.argb", "rb");
@@ -172,6 +241,7 @@ static void difficulty_icons_load(void) {
     menu_frame_set_icons(&icons);
     menu_draw_set_icon_hook(menu_frame_icon);
 }
+#endif
 
 /* The title menu's frame is a 640 x 480 CPU picture the scene uploads and draws over the 3D scene. It is redrawn only when what it shows changed (menu_cache.h: the
  * loop used to redraw it, about 280,000 translucent pixels and a few hundred glyphs, every iteration: 15 frames a second on the SH4), and an unchanged frame is not
@@ -467,6 +537,13 @@ int main(int argc, char **argv) {
     if (title_buffers_init()<0) { printf("Title image buffers unavailable\n"); return 1; }
     if (scene_init()<0) { title_buffers_shutdown(); return 1; }
     audio_init();
+#ifdef MP_VEH_PROOF   /* proof image only: straight into an offline Blood Gulch match, no input */
+    scene_shutdown();
+    title_buffers_shutdown();
+    { unsigned bg=0; while(map_mp(MAP_MP_FIRST+bg) && strcmp(map_mp(MAP_MP_FIRST+bg)->info.id,"bloodgulch")) bg++; level_multiplayer(&menu.controls,&menu.video,bg,0,0,1,MP_SKILL_NORMAL,15,0,-1); }
+    printf("VEHPROOF left: %s\n",level_campaign_error());
+    return 0;
+#endif
 #ifdef HALO_AUTOSTART_LEVEL   /* test builds: make EXTRA_CFLAGS=-DHALO_AUTOSTART_LEVEL=\"a10a\" boots straight into the viewer */
     scene_shutdown();
     title_buffers_shutdown();
@@ -482,16 +559,20 @@ int main(int argc, char **argv) {
         if (hop_row >= 0) { menu.page = PAGE_MAIN; menu.main_row = hop_row; menu_update(&menu, INPUT_ACCEPT, 0); }
     }
     for (;;) {
+        MTP_BEGIN(menu.page);
         int have_input = 0;
         unsigned input = controls_dc_menu_input(&have_input);
         controls_dc_service_capture(&menu, &input);
         if (!prf_leave_ok(&profile)) input = 0;   /* a profile write is armed: no page change or button until it ran (the write is the frame after the SAVING corner, below) */
+        MTP_OUTER(MTP_CONTROLS);
         uint64_t now = timer_ms_gettime64();
         menu_sound_t event = menu_update(&menu, input, now);
         { static uint64_t vmu_logo_ms; if (now >= vmu_logo_ms) { vmu_logo_ms = now + 500; vmu_logo_all(); } }   /* F-VMU-LOADOUT: the Halo logo on every VMU at the title and menus (a VMU plugged in later gets it too); a write only where it is not up */
         if (menu_dev_image) halo_version_set_dev(1);   /* the title's unlock code (menu.c) turned it on: "Debug Mode" beside the build */
         if (menu_dev_image && !dev_image_at_boot) prf_cheat(&profile);   /* #23: the title code unlocked the DEBUG tab on a release image: nothing is earned or found this session */
+        MTP_OUTER(MTP_LOGIC);
         audio_update(&menu, event);
+        MTP_OUTER(MTP_AUDIO);
         story_sync(&menu);
         osa_menu_want(OUTPOST_RELEASE && menu.page == PAGE_OP_BRIEFING ? (unsigned)menu.brief_n : 0u);   /* the contract's picture under the BRIEFING page (Cnn of story_art.pak), freed on any other page */
         { const int om = om_of_page(&menu); if (om != om_last) { om_last = om; audio_music_select(outpost_music_track(om)); } }   /* OUTPOST: the page's song (53) */
@@ -513,6 +594,7 @@ int main(int argc, char **argv) {
             menu.op_dirty = 0;
         }
         if (menu.wide_test) {   /* RESOLUTION stepped to 768x480 WIDE: the live test, then the title scene again whatever it chose */
+            MTP_DISCARD();
             pvr_wait_ready();
             const int accepted = wide_live_test(&menu);
             menu_wide_result(&menu, accepted);
@@ -525,12 +607,16 @@ int main(int argc, char **argv) {
             if (!audio_music_ready()) { audio_shutdown(); audio_init(); om_last = -1; }
             continue;
         }
+        MTP_OUTER(MTP_LOGIC);
         draw_menu(&menu, have_input, now);
         scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
         scene_set_wash(menu_page_wash(&menu));
+        MTP_OUTER(MTP_UI);
         scene_render(frame,menu.page==PAGE_TITLE ? 0 : menu.page==PAGE_MAIN || menu_draw_logo_shown() ? 1 : 2,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
         profile_frame();   /* an armed profile write, the frame after its SAVING corner was submitted (menu_draw_saving) */
         profile_flush();   /* a write whose corner no page drew (it can only be armed by a page change) never holds the menu: it runs now */
+        MTP_OUTER(MTP_SCENE);
+        MTP_REPORT(menu.page, menu.launch_level);
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;
             pvr_wait_ready();
@@ -670,6 +756,11 @@ int main(int argc, char **argv) {
                     if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the match could not start (no netgame, no RAM): the same pop-up */
                 }
                 menu.page=level_mp_quit()?PAGE_MAIN:PAGE_MP;   /* F15.e: B on the report quits to the main menu, A picks the next game */
+            } else if(action==20) {   /* the current network LOAD ticket owns map/rules; data was checked before READY. The rest of the session returns to the hub, where B asks before the link closes. */
+                level_multiplayer_online(&menu.controls,&menu.video,menu_mp_female(&menu),menu_mp_armour(&menu));
+                (void)level_mp_quit();
+                if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());
+                { const int room=menu_net_room?menu_net_room():0; menu.page=room==1?PAGE_MP_HOST:room==2?PAGE_MP_JOIN:PAGE_MP_HUB; }   /* F-MP-REMATCH: back in the room */
 #endif
             } else if(action==19) {   /* F15.exec: the other half's binary (exec_hop.h): INSERT DISC 3 / 1 on a release disc, at once on the single image of both; returns only when nothing started */
                 const char *hop_err=exec_hop(menu_main_id(&menu,menu.main_row));

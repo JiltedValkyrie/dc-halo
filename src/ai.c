@@ -750,7 +750,7 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
         if (reach_to < 0.999f) continue;
         memcpy(a->goal, to, sizeof(a->goal));
         a->goal_valid = 1;
-        a->ai_flags |= GP_AI_DANGER;   /* the walk outranks a crouching unit's halt (gameplay.c move_actor) */
+        a->flags |= GP_ACTOR_DANGER;   /* the walk outranks a crouching unit's halt (gameplay.c move_actor) */
         if (!(a->target != -2 && a->vis)) a->ai_flags |= GP_AI_OBEY;   /* gameplay.c does not chase a target while a unit is ordered; a fighting actor keeps aiming */
         gameplay_actor_wake(a);
         if (danger_log_count < DANGER_LOG_CAP && !(danger_logged & (1u << slot))) { danger_logged |= 1u << slot; danger_log_count++; printf("AIDANGER: slot %d id %u dist %.1f radius %.1f speed %.2f walk %.1f side %d %s\n", slot, (unsigned)a->id, dist, radius, shz_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) * 30.0f, walk, side, flying ? "grenade" : "vehicle"); }
@@ -1454,6 +1454,7 @@ static void migrate_unit(ai_state_t *s, const ai_data_t *d, gameplay_actor_t *a,
 typedef struct { gameplay_t *g; uint32_t b, extra; int op; unsigned seen; } op_ctx_t;
 
 static void mirror_flags(const ai_unit_t *u, gameplay_actor_t *a) {
+    a->flags &= (uint8_t)~GP_ACTOR_DANGER;   /* the old AI flag rebuild cleared this tick-only goal too; invulnerability and remote ownership stay separate */
     a->ai_flags = (uint16_t)((u->flags & AI_U_BRAINDEAD ? GP_AI_BRAINDEAD : 0) | (u->flags & AI_U_PLAYFIGHT ? GP_AI_PLAYFIGHT : 0) |
                             (u->flags & AI_U_IGNORED ? GP_AI_IGNORED : 0) | (u->flags & AI_U_IMPERVIOUS ? GP_AI_IMPERVIOUS : 0) | (u->flags2 & AI_U2_PREFERRED ? GP_AI_PREFERRED : 0) | (u->flags2 & AI_U2_NO_MELEE ? GP_AI_NO_MELEE : 0) | (u->flags2 & AI_U2_BERSERK ? GP_AI_FORCE_BERSERK : 0) |
                             (a->ai_flags & (GP_AI_OBEY | GP_AI_HOLD | GP_AI_SEATED | GP_AI_KEEP_YAW)));
@@ -1810,11 +1811,18 @@ int ai_walk_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const float d
 void ai_apply_actor(const ai_state_t *s, uint32_t spawn, gameplay_actor_t *a) {
     if (spawn >= s->rows) return;
     const ai_unit_t *u = &s->unit[spawn];
+#if DCE_MULTIPLAYER
+    /* a match's populate_actors runs this every 8 ticks on each body: without this a guest's human lost its mark (and its AI guard, gameplay.c attack) 6 ticks after a spawn and fired as a bot */
+    const uint16_t mp_keep = a->ai_flags & GP_AI_REMOTE_HUMAN ? (uint16_t)(a->ai_flags & (GP_AI_REMOTE_HUMAN | GP_AI_BRAINDEAD)) : (uint16_t)0;
+#endif
     a->ai_flags &= GP_AI_SEATED;   /* populate_actors calls this for a RESIDENT unit too (gameplay_spawn returns its slot): the seat belongs to the vehicle table, as in
                                     * the per-tick rule below (units.c unit_enter_seat: a unit stays seated until unit_exit_seat_end). A fresh spawn starts zeroed (gameplay_spawn) */
     mirror_flags(u, a);
     if (unit_force_active(s, u)) a->ai_flags |= GP_AI_FORCE_ACTIVE;
     a->ai_flags |= unit_senses(s, u);
+#if DCE_MULTIPLAYER
+    a->ai_flags |= mp_keep;
+#endif
     a->encounter = u->encounter;
 }
 

@@ -987,6 +987,9 @@ class IdlePick(unittest.TestCase):
 class RealTextures(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        required, _ = P.Paths(ROOT).scan()
+        if required:
+            raise unittest.SkipTest("a10 catalog inputs missing: " + ", ".join(label for label, _, _ in required))
         cls.cat = catalog()
 
     def test_textures_decode_from_the_pak(self):

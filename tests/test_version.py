@@ -148,7 +148,7 @@ class VersionTests(unittest.TestCase):
         self.assertNotIn("draw_version", draw)                                          # #44: one rule, no header copy
         self.assertEqual(len(re.findall(r"footer\(p, [^;]*, 1\);", draw)), 1)          # only the title page puts it in the footer
         self.assertIn("version_text(info, VERSION_BOTH,", draw)                        # F-MP-VERSION: the title carries both, dim
-        self.assertIn("m->page == PAGE_MP || m->page == PAGE_MP_HUB || m->page == PAGE_MP_KIND || m->page == PAGE_MP_CUSTOM || menu_mp_opt_page(m->page) || menu_mp_net_page(m->page) || m->mp_pause", draw)   # MULTIPLAYER's pages (the hub, FIND MATCH / LOCAL (LAN), SET UP MATCH, CUSTOMISE, GAME OPTIONS, HOST / JOIN) and any page over a match pause: MP; MAIN stays campaign
+        self.assertIn("menu_mp_page(m->page) || m->mp_pause", draw)   # MULTIPLAYER's pages (the hub, FIND MATCH / LOCAL (LAN), SET UP MATCH, CUSTOMISE, GAME OPTIONS, HOST / JOIN) and any page over a match pause: MP; MAIN stays campaign
         # #44 (Gouache): every panel page, campaign and MULTIPLAYER alike, the footer's right end: hint font, slate, 24 px margin, 32 px clear of the hints or dropped
         self.assertIn("#define FOOT_VERSION_MARGIN 24", draw)
         self.assertIn("#define FOOT_VERSION_CLEAR 32", draw)

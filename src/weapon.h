@@ -470,6 +470,28 @@ typedef struct {
     float melee_accum;                                       /* seconds toward the next 30 Hz melee tick */
 } weapon_t;
 
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+/* One native weapon OBJECT, independent of the campaign's kind-indexed
+ * inventory. Impacts stay with the renderer; inventory belongs to the unit.
+ * OpenCE items/weapons.c weapon_ready/weapon_put_away/weapon_reset. */
+typedef struct {
+    int mag, reserve;
+    float cooldown, reload_t, kick, flash;
+    unsigned kind;
+    float heat, age, rate_of_fire, error, charge_t, recoil_t, reload_total;
+    uint32_t seed;
+    uint8_t trigger_state, overheated, effect_index, last_effect, last_trigger, pad[3];
+    int16_t melee_ticks, melee_attack_tick, melee_elapsed;
+    float melee_accum;
+} weapon_machine_t;
+void weapon_machine_save(weapon_machine_t *, const weapon_t *);
+void weapon_machine_load(weapon_t *, const weapon_machine_t *);
+/* Actual object switch only. Never call for an ammo/age correction. */
+void weapon_machine_put_away(weapon_t *);
+void weapon_machine_ready(weapon_t *);
+
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 /* weapons.bin. Until one loads, a built-in a10 pistol and assault rifle stand in (the host tests, a missing file). */
 int weapon_defs_load(const void *data, uint32_t size);   /* 0, or -1 when the blob is malformed (the previous table stays) */
 int weapon_defs_load_file(const char *path);

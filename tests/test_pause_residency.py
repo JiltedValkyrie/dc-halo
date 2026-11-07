@@ -79,6 +79,12 @@ static void render(void) { assert(pause_active);draws++; }
 static void pvr_wait_ready(void) {}
 static int save_result,save_calls;
 static int save_result_after;
+static const char *save_why="quit";
+static int pause_save_calls;
+static int save_write_ex(int won,int quiet) {
+    assert(!won && quiet && pause_active && !strcmp(save_why,"pause"));
+    pause_save_calls++;save_why="quit";return save_result;
+}
 static int level_save_for_quit(void) { save_calls++;return save_calls>1 ? save_result_after : save_result; }
 static const char *level_save_message(void) { return "No VMU: game not saved."; }
 #define TEX_FMT_BUMP 3
@@ -129,6 +135,9 @@ static void check(int action) {
 }
 int main(void) {
     begin();tap(CONT_B);check(2);
+    /* SAVE stays in pause; the write happens after its SAVING frame. */
+    begin();tap(CONT_DPAD_UP);tap(CONT_DPAD_UP);tap(CONT_A);input(0);input(0);tap(CONT_B);check(2);
+    assert(pause_save_calls==1 && menu.pause_save_result[0]);
     begin();show_stats=1;menu.dirty=1;tap(CONT_B);check(2);assert(show_stats && menu.debug_info);   /* the panel survives a pause (set on SETTINGS > DEBUG) */
     begin();tap(CONT_DPAD_DOWN);tap(CONT_A);check(3);
     begin();tap(CONT_DPAD_UP);tap(CONT_A);check(4);

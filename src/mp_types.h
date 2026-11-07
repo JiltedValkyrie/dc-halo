@@ -7,6 +7,7 @@
 #include "mp_engine.h"
 #include "mp_presets.h"
 #include "mp_settings.h"
+#include "mp_h2_types.h"
 
 enum { MP_TYPE_SLAYER = 0, MP_TYPE_TEAM_SLAYER, MP_TYPE_CTF, MP_TYPE_KING, MP_TYPE_CRAZY_KING, MP_TYPE_ODDBALL, MP_TYPE_RACE, MP_TYPE_COUNT };
 
@@ -25,12 +26,17 @@ static inline int mp_type_step(int type, int dir) {
     return MP_TYPE_SLAYER;
 }
 
+/* F-MP-H2-MODES: a Halo 2 map offers what its netgame rows can run (mp_h2_types.h, generated from the rows) */
+static inline int mp_type_on_map(int type, int map) { return map < MP_H2_FIRST_MAP || map >= MP_H2_FIRST_MAP + 3 || (mp_h2_types[map - MP_H2_FIRST_MAP] >> type & 1u); }
+
 static inline int mp_type_valid(int type) { return type >= 0 && type < MP_TYPE_COUNT; }
 
 /* the type's retail variant (an unknown type: Slayer) */
 static inline void mp_type_variant(mp_variant_t *v, int type) {
     if (!mp_type_valid(type)) type = MP_TYPE_SLAYER;
     mp_variant_preset(v, mp_type_preset_id[type]);
+    /* DEPARTURE (user 2026-11-05, F-NET-VEH-ALL): a retail Warthog-only type stands every placed vehicle (OpenCE game_engine.c:6058 / :6094 is the Warthog set). GAME OPTIONS VEHICLE SET still picks. */
+    if (v->vehicle_set == 2u) v->vehicle_set = v->vehicle_set_team[0] = v->vehicle_set_team[1] = 0u;
 }
 /* the type plays in teams (the TEAM row is live) */
 static inline int mp_type_teams(int type) { mp_variant_t v; mp_type_variant(&v, type); return v.teams; }

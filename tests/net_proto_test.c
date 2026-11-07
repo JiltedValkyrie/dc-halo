@@ -307,7 +307,7 @@ int main(void) {
         run(&h, &g, 0, 1000, 0);
         CHECK(h.s.state == NET_S_JOINED && g.s.state == NET_S_JOINED);
         CHECK(!strcmp(h.s.peer.name, "BR?VO-LONGN") && h.s.peer.colour == 2 && h.s.peer_link == 2);
-        CHECK(!strcmp(g.s.peer.name, "ALPHA") && g.s.peer.colour == 7 && g.s.peer_link == 1 && g.s.players == NET_MAX_PLAYERS);
+        CHECK(!strcmp(g.s.peer.name, "ALPHA") && g.s.peer.colour == 7 && g.s.peer_link == 1 && g.s.players == NET_MAX_HUMANS);
     }
     /* the wire field: 11 characters at most, the 12th byte always 0; a sender's 12th byte is never read; an empty name stays empty */
     {

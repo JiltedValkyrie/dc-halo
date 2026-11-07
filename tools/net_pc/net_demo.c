@@ -9,6 +9,9 @@
  * Both sides move a point by its action (a stand-in for the game: no level, no physics). The guest checks the host's copy of its own player against its own
  * at the tick SNAP says (predicted_time): the gap it prints is what step 5c (prediction + correction) has to close; nothing corrects it here.
  * Exit 0 when the run passed its checks (printed at the end), 1 otherwise. NET_DEMO_LOSS=<percent> drops that share of every send. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

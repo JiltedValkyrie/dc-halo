@@ -1,6 +1,9 @@
-/* tools/net_pc/net_udp_pc.c: src/net.h on a PC (Windows Winsock or POSIX sockets), for tools/net_pc/net_demo.c only. Never part of a Dreamcast build
+/* tools/net_pc/net_udp_pc.c: src/net.h on a PC (Windows Winsock or POSIX sockets), for tools/net_pc/net_demo.c and net_match_sim.c only. Never part of a Dreamcast build
  * (mk/mp.mk builds src/net/net_kos.c; this file is outside src/). The link is up at once (no DHCP, no dial), one non-blocking UDP socket on the given port.
- * NET_DEMO_LOSS=<percent> drops that share of sends, so the demo shows the protocol riding over loss. */
+ * NET_DEMO_LOSS=<percent> drops that share of sends, so the demo shows the protocol riding over loss. NET_PC_PORT_OFFSET=<n> binds every port n higher, so consoles on one machine stay apart. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +40,7 @@ static int state = NET_L_DOWN, error_code;
 static uint16_t bound_port;
 static unsigned loss_pct;
 static uint32_t rng = 12345u;
+static unsigned port_offset;
 
 uint32_t net_link_ms(void) {
 #ifdef _WIN32
@@ -53,7 +57,7 @@ static int bind_port(uint16_t port) {
     if (s == SOCK_BAD) { error_code = NET_E_SOCKET; return -1; }
     struct sockaddr_in a;
     memset(&a, 0, sizeof a);
-    a.sin_family = AF_INET; a.sin_port = htons(port); a.sin_addr.s_addr = htonl(INADDR_ANY);
+    a.sin_family = AF_INET; a.sin_port = htons((uint16_t)(port + port_offset)); a.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(s, (struct sockaddr *)&a, sizeof a) != 0 || sock_nonblock(s) != 0) { sock_close(s); error_code = NET_E_BIND; return -1; }
     if (sock != SOCK_BAD) sock_close(sock);
     sock = s; bound_port = port;
@@ -68,8 +72,11 @@ int net_link_open(uint16_t local_port, const net_static_t *st) {
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) { state = NET_L_FAILED; error_code = NET_E_SOCKET; return 0; }
     timeBeginPeriod(1);   /* 1 ms timer: the demo's 30 Hz beat and GetTickCount's resolution */
 #endif
+    const char *offset = getenv("NET_PC_PORT_OFFSET");
+    port_offset = offset ? (unsigned)atoi(offset) : 0u;
     const char *loss = getenv("NET_DEMO_LOSS");
     loss_pct = loss ? (unsigned)atoi(loss) : 0u;
+    rng += port_offset;
     state = bind_port(local_port) == 0 ? NET_L_UP : NET_L_FAILED;
     if (state == NET_L_UP) printf("NET link up: UDP port %u (PC backend%s)\n", (unsigned)bound_port, loss_pct ? ", simulated loss" : "");
     else printf("NET link failed: error %d\n", error_code);

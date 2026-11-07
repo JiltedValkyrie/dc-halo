@@ -19,10 +19,12 @@ class NetProtoHost(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
             subprocess.run([CC, "-std=c11", "-O2", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
-                            str(ROOT / "tests" / test), "-o", str(exe)], check=True)
-            run = subprocess.run([str(exe)], capture_output=True, text=True)
+                            str(ROOT / "tests" / test), "-lm", "-o", str(exe)], check=True)
+            run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn(f"{tag}: 0 failures", run.stdout)
+        if tag == "net_codec_play":
+            print(next(line for line in run.stdout.splitlines() if " sizes:" in line))
 
     def test_proto_strict(self):
         self.run_c([])
@@ -34,22 +36,41 @@ class NetProtoHost(unittest.TestCase):
         self.run_c([], "net_play_test.c", "net_play")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "net_play_test.c", "net_play")
 
-    def test_input(self):   # src/net_input.h (F-NET-SNAPSHOT 5a): INPUT wire, the host's checks, missing ticks, silence, rtt, a lossy 15 Hz stream
-        inc = ["-I", str(ROOT / "third_party/sh4zam/include")]
-        self.run_c(inc, "net_input_test.c", "net_input")
-        self.run_c([*inc, "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "net_input_test.c", "net_input")
+    def run_codec(self, test, tag):
+        if not CC:
+            self.skipTest("needs a host compiler")
+        include = Path(os.environ.get("SH4ZAM", str(ROOT / "third_party/sh4zam"))) / "include"
+        self.run_c(["-I", str(include)], test, tag)
+        flags = ["-I", str(include), "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]
+        version = subprocess.check_output([CC, "--version"], text=True, timeout=30).lower()
+        if "clang" in version:
+            # SH4ZAM's unused complex helpers mention INFINITY. Keep fast-math
+            # and Werror; disable only Clang's diagnostic for those declarations.
+            flags += ["-Wno-nan-infinity-disabled"]
+        self.run_c(flags, test, tag)
 
-    def test_snap(self):   # src/net_snap.h (F-NET-SNAPSHOT 5b): SNAP wire, OpenCE's packing, the guest's tick rule and checks, a lossy 10 Hz stream
-        inc = ["-I", str(ROOT / "third_party/sh4zam/include")]
-        self.run_c(inc, "net_snap_test.c", "net_snap")
-        self.run_c([*inc, "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "net_snap_test.c", "net_snap")
+    def test_v1_codec_exchange(self):
+        self.run_codec("net_codec_play_test.c", "net_codec_play")
+
+    def test_input_codec(self):
+        self.run_codec("net_input_test.c", "net_input")
+
+    def test_snapshot_codec(self):
+        self.run_codec("net_snap_test.c", "net_snap")
+
+    def test_modem_rate_policy(self):
+        self.run_c([], "net_rate_test.c", "net_rate")
+
+    def test_pregame_barrier(self):
+        self.run_c([], "net_pregame_test.c", "net_pregame")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "net_pregame_test.c", "net_pregame")
 
     def test_pc_demo_builds(self):   # tools/net_pc (the network developer's localhost demo, net_demo.py): compiles warning-free; not run here (real ports 5150 / 5151)
         if not CC:
             self.skipTest("needs a host compiler")
         libs = ["-lws2_32", "-lwinmm"] if os.name == "nt" else ["-lm"]
         with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(Path(os.environ.get("SH4ZAM", str(ROOT / "third_party/sh4zam"))) / "include"),
                             str(ROOT / "tools/net_pc/net_demo.c"), str(ROOT / "tools/net_pc/net_udp_pc.c"), "-o", str(Path(tmp) / "net_demo.exe"), *libs],
                            check=True)
 
@@ -82,7 +103,8 @@ class NetCampaignPins(unittest.TestCase):
             text = path.read_text(encoding="utf-8", errors="replace")
             guarded = mp_guarded_lines(text)
             for line_no, line in enumerate(text.splitlines(), 1):
-                if '#include "net' in line or '#include "net/' in line:
+                if ('#include "net' in line or '#include "mp_lobby.h"' in line or
+                        '#include "mp_net.h"' in line or "mp_lobby_tick(" in line or "mp_net_" in line):
                     self.assertIn(line_no, guarded, f"{path.name}:{line_no} includes a net header outside #if DCE_MULTIPLAYER")
 
     def test_net_backend_outside_campaign_wildcard(self):

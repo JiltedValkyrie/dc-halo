@@ -26,7 +26,7 @@ $cfgValues = @{}
 if (Test-Path $cfg) {
     foreach ($l in Get-Content $cfg) {
         if ($l -match '^([A-Z0-9_]+)=(.+)$') { $cfgValues[$Matches[1]] = $Matches[2] }
-        if ($l -match '^(KOS_BASE|KOS_CC_BASE|DC_OUT|CDI_OUT|MSYS2_ROOT)=(.+)$' -and -not (Test-Path "env:$($Matches[1])")) { Set-Item "env:$($Matches[1])" $Matches[2] }
+        if ($l -match '^(KOS_BASE|KOS_CC_BASE|DC_OUT|CDI_OUT|MSYS2_ROOT|OPENCE_SOURCE)=(.+)$' -and -not (Test-Path "env:$($Matches[1])")) { Set-Item "env:$($Matches[1])" $Matches[2] }
     }
 }
 if (-not $env:HALO2_XISO -and $cfgValues.ContainsKey("HALO2_XISO")) { $env:HALO2_XISO = $cfgValues["HALO2_XISO"] }

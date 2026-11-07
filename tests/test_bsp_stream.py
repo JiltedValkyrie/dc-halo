@@ -105,6 +105,7 @@ class ExtractError(Exception):
 
 
 def extract(level_text, extra=(), skip=(), markers=DEFAULT_MARKERS):
+    level_text = cextract.multiplayer_branch(cextract.poc_branch(level_text))   # campaign, crossplay OFF
     ix = cextract.Index(level_text)
     shim = cextract.Index((ROOT / "tests/bsp_stream_funcs/shim.h").read_text())
     provided = set(shim.by_name)

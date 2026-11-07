@@ -16,8 +16,8 @@ Stubbed in opence_oracle_main.c: object clusters and the object feature pass (th
 biped definition accessors.
 
 The OpenCE tree is outside this repository: OPENCE_SOURCE (environment or config/config.local, read by tests/opence_path.py; no default). Without it, or without a gcc
-that targets a 32 bit `long` (MinGW-w64 does; use `gcc -m32` on Linux, which needs the 32 bit glibc), tests skip.
-Status: UNTESTED on Linux; built and run with MinGW-w64 gcc 16.2 on Windows 11 (the machine of the stage 3 work).
+that targets a 32 bit `long` (MinGW-w64 does; LP64 hosts are probed with `gcc -m32`, which needs 32 bit libc), tests skip.
+The host probe does not remove OpenCE's layout assertions; a supported compiler must still build the actual reference code.
 """
 import argparse
 import os
@@ -53,6 +53,7 @@ PREFIX = r'''/* force-included: OpenCE's cseries.h is written for MSVC / a 32 bi
 #define strlwr cs_decl_strlwr
 #define strnupr cs_decl_strnupr
 #define strnlwr cs_decl_strnlwr
+#define random opence_random
 #define NON_MATCHING 1
 #define __inline static __inline__
 #define _inline static __inline__
@@ -152,6 +153,9 @@ def pieces(path, functions=(), blocks=(), lines=()):
 def generate(out, src):
     inc = out / "inc"
     (inc / "tag_files").mkdir(parents=True, exist_ok=True)
+    # OpenCE uses MSVC's spelling. Keep the reference untouched; include_next
+    # also avoids this shim finding itself on case-insensitive MinGW hosts.
+    (inc / "StdDef.h").write_text("#include_next <stddef.h>\n")
     (out / "prefix.h").write_text(PREFIX)
     tg = (src / "tag_files/tag_groups.h").read_text(encoding="latin-1")
     tg2 = re.sub(r"typedef char tag_reference_definition_size_assert\[\s*sizeof\(struct tag_reference_definition\) == 0xC \? 1 : -1\];", "", tg)
@@ -209,6 +213,22 @@ def find_gcc():
     return gcc
 
 
+def host_flags(gcc, out):
+    """Require OpenCE's 32-bit long ABI before compiling the reference code."""
+    macros = subprocess.run([gcc, "-dM", "-E", "-x", "c", "-"], input="", capture_output=True, text=True)
+    if macros.returncode:
+        raise RuntimeError("OpenCE oracle cannot query the host gcc ABI")
+    flags = [] if re.search(r"^#define __SIZEOF_LONG__ 4$", macros.stdout, re.M) else ["-m32"]
+    probe = subprocess.run([gcc, *flags, "-x", "c", "-", "-lm", "-o", str(out / "abi_probe.exe")],
+                           input='#include <stdlib.h>\n#include <math.h>\n_Static_assert(sizeof(long) == 4, "OpenCE requires 32-bit long");\nint main(void) { return 0; }\n',
+                           capture_output=True, text=True)
+    if probe.returncode:
+        detail = next((line.strip() for line in probe.stderr.splitlines() if "error:" in line or "cannot find" in line),
+                      "host compile/link probe failed")
+        raise RuntimeError("OpenCE oracle requires a 32-bit-long gcc/libc toolchain: " + detail)
+    return flags
+
+
 def build(out=None, quiet=False):
     """Compile and return the executable path; raises RuntimeError when the OpenCE tree or a compiler is missing."""
     if OPENCE is None:
@@ -220,11 +240,12 @@ def build(out=None, quiet=False):
         raise RuntimeError("no gcc")
     out = Path(out or tempfile.mkdtemp(prefix="opence_oracle_"))
     out.mkdir(parents=True, exist_ok=True)
+    flags = host_flags(gcc, out)
     generate(out, OPENCE)
     for f in ("opence_oracle_main.c",):
         shutil.copy(HERE / f, out / f)
     exe = out / "opence_oracle.exe"
-    cmd = [gcc, "-std=gnu11", "-O1", "-w", "-include", str(out / "prefix.h"), "-I" + str(out / "inc"), "-I" + str(out),
+    cmd = [gcc, *flags, "-std=gnu11", "-O1", "-w", "-include", str(out / "prefix.h"), "-I" + str(out / "inc"), "-I" + str(out),
            "-I" + str(OPENCE), "-I" + str(OPENCE / "cseries"), "-I" + str(OPENCE / "physics"), "-I" + str(OPENCE / "math"), "-I" + str(OPENCE / "tag_files"),
            "-I" + str(OPENCE / "objects"), "-I" + str(OPENCE / "structures"), str(out / "opence_oracle_main.c"), "-lm", "-o", str(exe)]
     r = subprocess.run(cmd, capture_output=True, text=True)

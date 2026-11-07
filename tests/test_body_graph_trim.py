@@ -282,25 +282,33 @@ class EveryTrimmedMapKeepsWhatTheChiefRides(unittest.TestCase):
                 self.assertGreater(ridden, 0, f"{name}: the palette's vehicles have seats and the Chief rides none of them")
 
     def test_the_pelican_and_the_lifepod_are_named(self):
-        pelicans = lifepods = 0
         for name in self.maps:
             b = Bake.of(name)
             lean = {r[0] for r in b["lean_rows"]}
             have = self.seats(b)
             paths = [e["name"].tag.path.lower() for e in b["scn"]["vehicle palette"]]
             if any("pelican" in p for p in paths):
-                pelicans += 1
                 for label in ("p-driver", "p-riderlf", "p-riderrf"):   # the extraction Pelican loads the player into p-riderlf (convert_campaign.py vehicle_load_magic player0)
                     self.assertIn(label, have, f"{name}: the cyborg graph has the Pelican seat {label}")
                     self.assertIn(label, b["labels"], f"{name}: the palette's Pelican names {label}")
                     if name not in ca_diet():
                         self.assertLessEqual(seat_clip_names(have[label], b["anims"]) - lean, set(), f"{name} {label}")
             if any("lifepod" in p for p in paths):
-                lifepods += 1
                 for label in ("driver lifepod",):
                     self.assertIn(label, have, f"{name}: the cyborg graph has the lifepod seat")
                     if name not in ca_diet():
                         self.assertLessEqual(seat_clip_names(have[label], b["anims"]) - lean, set(), f"{name} {label}")
+
+    def test_the_complete_campaign_has_pelicans_and_lifepods(self):
+        missing = [name for name in ALL_MAPS if name not in self.maps]
+        if missing:
+            self.skipTest("complete campaign corpus needs assets_build/<map>/tags.pak: " + ", ".join(missing))
+        pelicans = lifepods = 0
+        for name in self.maps:
+            b = Bake.of(name)
+            paths = [e["name"].tag.path.lower() for e in b["scn"]["vehicle palette"]]
+            pelicans += any("pelican" in p for p in paths)
+            lifepods += any("lifepod" in p for p in paths)
         self.assertGreaterEqual(pelicans, 4, "a30, a50, b30, b40, c10 and d40 carry a Pelican")
         self.assertGreaterEqual(lifepods, 1, "a30 and b30 carry the lifepod")
 

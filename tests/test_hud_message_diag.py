@@ -22,7 +22,7 @@ class MessageDiagnostics(unittest.TestCase):
 
     def test_the_frame_reports_and_the_verbose_row_shows_it(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        self.assertIn("hud_game_diag((unsigned)stat.vtx_buffer_used, (unsigned)level_pvr.vertex_buf_size, (unsigned)verts_left, f.ticks);", level)
+        self.assertIn("hud_game_diag((unsigned)stat.vtx_buffer_used, (unsigned)LEVEL_VTX_BYTES, (unsigned)verts_left, f.ticks);", level)
         self.assertIn("hud_game_diag_row(line,sizeof(line));", level)
         hud = (ROOT / "src/hud.c").read_text(encoding="utf-8")
         self.assertIn("text_chars++;", hud)

@@ -179,7 +179,7 @@ class InGameRows(unittest.TestCase):
 
     def test_verbose_images_only(self):
         step = LEVEL[LEVEL.index("static void mp_level_step(mp_run_t *r) {"):]
-        self.assertIn("#if SERIAL_VERBOSE\n    mp_playtrace_tick(r);", step[:step.index("for (int b = 0; b + 1 < n; b++)")])
+        self.assertIn("#if SERIAL_VERBOSE\n    mp_playtrace_tick(r);", step[:step.index("for (int b = 0; b + 1 < n && b < MP_LEVEL_BOTS; b++)")])
         self.assertIn("#if SERIAL_VERBOSE\n/* F-MP-PLAYTRACE", LEVEL)
         self.assertEqual(LEVEL.count("mp_playtrace_tick(r);"), 1)
 

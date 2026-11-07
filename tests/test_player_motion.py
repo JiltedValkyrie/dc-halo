@@ -32,7 +32,7 @@ class PlayerMotion(unittest.TestCase):
         # the jump recovery timer (bipeds.c :2234-2242, :1931, :4175): only the jump resets it, a landing does not, it starts at 127
         self.assertIn("grounded_ticks < PM_JUMP_TIMER_MAX) grounded_ticks += dt * PM_TICKS;", LEVEL)
         self.assertNotIn("grounded_ticks=0.0f", LEVEL)
-        self.assertEqual(1, LEVEL.count("grounded_ticks = 0.0f"))
+        self.assertEqual(3, LEVEL.count("grounded_ticks = 0.0f"))   # local jump, online local impulse, remote impulse
         self.assertEqual(3, LEVEL.count("grounded_ticks=PM_JUMP_TIMER_MAX"))
         self.assertIn("fall_speed = pm_tags ? -pm_jump_speed(&pm_kind) * (1.0f - pm_info.stun_turning_penalty * gameplay.player.body_stun) : -1.4f;", LEVEL)
         self.assertIn("pm_can_jump(grounded_ticks, land_freeze > 0.0f)", LEVEL)

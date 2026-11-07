@@ -7,17 +7,17 @@
  * Bring-up order, and why it is not KOS_INIT_FLAGS(INIT_NET): with no Ethernet device KOS net_init returns -1 before it registers UDP or the socket layer
  * (KOS kernel/net/net_core.c:152-166), so INIT_NET at boot would leave a modem console with no sockets, and it would cost every match (also offline) the
  * stack's heap. So nothing runs until HOST / JOIN calls net_link_open(), and then (net_up_main):
- *   BBA:   net_init(0): the adapter's ring is allocated (64 KB + 3,200 B + 16 KB packet table, broadband_adapter.c:428-466), then DHCP, or the console's saved
- *          BBA settings (bba_set_ispcfg at boot fills the address, then net_init skips DHCP), or net_static_t.
+ *   BBA:   bba_init once on successful detection registers the interface, then net_init(0) allocates the ring (64 KB + 3,200 B + 16 KB packet table,
+ *          broadband_adapter.c:428-466). DHCP, saved BBA settings (bba_set_ispcfg during registration), or net_static_t supply the address.
  *   modem: no Ethernet device -> ppp_init (registers the "ppp" interface, libppp ppp.c:646-675), ppp_modem_init (dial, wait up to 60 s for carrier,
  *          ppp_modem.c:82-128), ppp_set_login, ppp_connect (starts the PPP thread, waits for IPCP, ppp.c:540-580), then net_init(0): it finds "ppp" with
  *          the IPCP address already set, so no DHCP.
  *   both:  socket, bind, O_NONBLOCK, then one NAT punch datagram (net_punch_nat).
  * DHCP and dialling block for seconds, so they run on a work thread; so does the close (modem_disconnect sleeps up to 7 s, modem.c:724-775). The game
  * thread only reads net_link_state() each frame, which joins a finished work thread and prints its row.
- * Sends on the modem go through our own PPP device (net_modem_dev): KOS's loops forever on a dropped line (ppp_modem.c:42 FIXME); ours never waits: what
- * fits in the modem's ring goes, a packet that does not fit is dropped at once (counted in the close row). The sender keeps the modem rate low (SNAP 10 Hz).
- * Open refuses (NET_E_NOMEM) with less than NET_OPEN_MIN_FREE heap free: the BBA ring + work queue + work thread need about 132 KB.
+ * Sends on the modem go through our own PPP device (net_modem_dev): KOS's loops forever on a dropped line (ppp_modem.c:42 FIXME); ours loops the same way but ends
+ * on a dead line (no carrier, or nothing taken for 5 s), then drops the rest of that frame (counted in the close row). The sender keeps the modem rate low (SNAP 10 Hz).
+ * Open refuses (NET_E_NOMEM) with less than NET_OPEN_MIN_FREE heap free. This preflight threshold is NOT live fit acceptance: see budget risk below.
  *
  * Link lifetime (Lead + Parity ruling 2026-11-03): opened at HOST / JOIN, kept across net matches, closed when the player leaves MULTIPLAYER, starts an
  * offline (bots) match, or on an error. Dialling once per session matters: KOS ppp_shutdown does no real cleanup (ppp.c:686-715, "XXXX: Do real cleanup")
@@ -29,12 +29,15 @@
  * + packet table 2,048 x 8 B = 83 KB (broadband_adapter.c:428-466) + the net work queue thread's stack 32 KB (workqueue.c:67-82, default THD_STACK_SIZE,
  * thread.c:414) + sockets / ARP / DHCP, small: about 116 KB. Modem: PPP thread stack 32 KB + work queue 32 KB + the modem's two 1 KB chain buffers:
  * about 67 KB. Plus the work thread's 16 KB while it runs (joined when its state is seen). All of it back at the close (the row says how much).
- * Resident (linked, MP ELF only, real SH-4 2026-11-03): +72,436 B text, +1,296 B data, +4,468 B bss for KOS net + BBA + modem + libppp + this file.
+ * BBA registration audit 2026-11-04: old heap estimate above omitted the BBA RX worker's default 32 KB stack. Known bring-up buffers/stacks total
+ * 167,040 B before allocator/thread/socket/DHCP metadata. Old resident estimate also omitted the unreferenced BBA driver. Pinned b8 relink with this
+ * fix adds 8,012 B text, 4 B data, 236 B BSS; actual end-of-image growth 9,324 B including alignment. No offset or live fit established.
+ * User authorized implementation with budget risk raised in final PR. Prove end-load >=2 MB free without reducing gameplay reserves. VRAM/AICA delta 0 B.
  *
  * Threading: net_link_open(), net_link_state(), net_link_close() and every send / recv are game-thread calls. The work thread (bring-up, then close)
  * writes the link fields, then publishes net.state / work_done last (after a barrier); the game thread reads them first and joins it only once done.
- * Send / recv refuse unless NET_L_UP, so the socket is never shared with the close. The work and PPP threads run one priority below the game thread
- * (the dial busy-waits, ppp_modem.c:108-110; PPP busy-polls with thd_pass, ppp.c:396), so they get the CPU while the game waits for the frame.
+ * Send / recv refuse unless NET_L_UP, so the socket is never shared with the close. The work thread runs one priority below the game thread (the dial
+ * busy-waits, ppp_modem.c:108-110), so it gets the CPU while the game waits for the frame. The PPP thread stays level with the game and polls with thd_pass (ppp.c:396).
  * States: DOWN -> STARTING -> UP | FAILED; close from UP / FAILED: -> CLOSING -> DOWN; the game thread must keep calling net_link_state() to finish a close.
  *
  * Serial rows (game thread, once per event, never per frame): NET link up / failed / closed. Heap numbers are sys_free_ram's (level.c): the malloc arena's
@@ -53,6 +56,7 @@
 #include <arch/timer.h>
 #include <dc/flashrom.h>
 #include <dc/modem/modem.h>
+#include <dc/net/broadband_adapter.h>
 #include <kos/irq.h>
 #include <kos/mm.h>
 #include <kos/net.h>
@@ -60,18 +64,20 @@
 #include <ppp/ppp.h>
 #include "../net.h"
 #include "../net_proto.h"
+#include "net_modem_tx.h"
+#include <dc/g2bus.h>
 
 /* Threads: lower priority number = runs first, so +1 is one below the game thread. */
 #define NET_WORK_STACK (16 * 1024)      /* the bring-up / close thread: net_init, DHCP, dial, hang-up run on it; joined when the game thread sees it done */
 #define NET_WORK_PRIO (PRIO_DEFAULT + 1) /* one below the game thread: the dial's busy wait (ppp_modem.c:108-110) and the */
-#define NET_PPP_PRIO (PRIO_DEFAULT + 1)  /* PPP thread's busy poll (ppp.c:396) take the frame's wait, not the frame */
+                                         /* frame's wait, not the frame */
 
 /* Modem. */
 #define NET_DIAL_DEFAULT "555"          /* DreamPi answers any number (KOS examples/dreamcast/modem/ppp); used when the console has no saved number */
 #define NET_LOGIN_DEFAULT "dream"       /* DreamPi accepts any PAP login; used when the console has none saved (user name and password) */
 
 /* Heap. */
-#define NET_OPEN_MIN_FREE (132 * 1024)  /* BBA ring + table 83 KB + work queue 32 KB + work thread 16 KB, rounded up (the modem needs less: 67 + 16 KB) */
+#define NET_OPEN_MIN_FREE (192 * 1024)  /* known BBA buffers/stacks 167,040 B + 29,568 B provisional metadata margin; live fit still requires >=2 MB after map load */
 
 /* NAT punch (net_punch_nat). */
 #define NET_PUNCH_PORT 9                /* UDP discard: the one datagram that opens Flycast's NAT for our port */
@@ -115,19 +121,111 @@ static void net_sockaddr(struct sockaddr_in *a, uint32_t ip, uint16_t port) {
 
 /* ---- The modem's PPP device ---- */
 
-/* KOS's own (ppp_modem.c:35-48) loops until the modem takes every byte, forever on a dropped line and holding the PPP mutex. A send runs on the game
- * thread (sendto), so this one writes once and never waits: what fits in the 1 KB ring (mdata.c:271-296) goes, the rest of the packet is dropped (PPP's
- * FCS makes the peer discard a cut frame). libppp ignores the result (ppp.c:126-202, ppp_send returns 0), so sendto still reports the bytes: drops show only
- * in net.tx_dropped (net_link_tx_dropped, the close row). Set with ppp_set_device after ppp_modem_init
- * dialled (it sets KOS's own); the rest is ppp_modem.c's, the hang-up is the close thread's (net_down_main). */
+#ifndef NET_MODEM_DIAG
+#define NET_MODEM_DIAG 0      /* 1 = test image: counters, numbers on the failure pop-up, connect speed in the lobby status (mk/mp.mk) */
+#endif
+#define NET_MODEM_STALL_MS 2000u   /* no byte taken for this long: stop waiting (net_modem_tx.h). A full 1 KB ring drains in under 1 s on any line seen; only other threads wait this long; the game thread waits NET_MODEM_GAME_WAIT_MS */
+
+#if NET_MODEM_DIAG
+/* The bytes both ways, seen at the modem driver (link --wrap=modem_write_data / modem_read_data): no serial port on a console. */
+typedef struct { uint32_t bytes, frames, lcp[3], other; uint16_t at; uint8_t esc, head[4]; } net_diag_dir_t;
+extern int __real_modem_write_data(unsigned char *data, int size);
+extern int __real_modem_read_data(unsigned char *data, int size);
+extern void *txBuffer;
+extern int getChainBufferLength(void *buffer);
+static struct { net_diag_dir_t tx, rx; uint32_t refused, polls; uint8_t first[6], first_n; } net_diag;
+static char net_diag_row[120];
+
+/* A frame: 7E, FF 03 (may be compressed away after LCP), protocol, code; 7D escapes. Counts LCP Request / Ack / other, and frames of any other protocol. */
+static void net_diag_feed(net_diag_dir_t *d, const uint8_t *p, int n) {
+    d->bytes += (uint32_t)n;
+    for (int i = 0; i < n; i++) {
+        uint8_t c = p[i];
+        if (c == 0x7E) {
+            if (d->at >= 4) d->frames++;
+            d->at = 0; d->esc = 0;
+            continue;
+        }
+        if (c == 0x7D) { d->esc = 1; continue; }
+        if (d->esc) { c ^= 0x20; d->esc = 0; }
+        if (d->at == 0 && c == 0xFF) { d->at = 1; continue; }     /* address */
+        if (d->at == 1 && c == 0x03) { d->at = 2; continue; }     /* control */
+        if (d->at < 2) d->at = 2;                                 /* compressed address + control */
+        if (d->at < 5) d->head[d->at - 2] = c;
+        if (d->at == 4) {                                         /* protocol two bytes, then the code */
+            if (d->head[0] == 0xC0 && d->head[1] == 0x21) d->lcp[c == 1 ? 0 : c == 2 ? 1 : 2]++;
+            else d->other++;
+        }
+        if (d->at < 1000) d->at++;
+    }
+}
+int __wrap_modem_write_data(unsigned char *data, int size) {
+    const int n = __real_modem_write_data(data, size);
+    if (n > 0) net_diag_feed(&net_diag.tx, data, n);
+    if (n < size) net_diag.refused++;
+    return n;
+}
+int __wrap_modem_read_data(unsigned char *data, int size) {
+    const int n = __real_modem_read_data(data, size);
+    net_diag.polls++;
+    if (n > 0) {
+        net_diag_feed(&net_diag.rx, data, n);
+        for (int i = 0; i < n && net_diag.first_n < sizeof net_diag.first; i++) net_diag.first[net_diag.first_n++] = data[i];
+    }
+    return n;
+}
+/* Numbers at the failure, before the close changes them. M: the modem's status register (mintr.c 0xF: 0x80 carrier; mdata.c 0x20 CTS). */
+static void net_diag_snapshot(void) {
+    const uint8_t st = g2_read_8(0xA0600400 + 0xF * 4);
+    const uint8_t *f = net_diag.first;
+    snprintf(net_diag_row, sizeof net_diag_row, "TX B%lu F%lu R%lu K%d L%lu/%lu/%lu RX B%lu F%lu L%lu/%lu/%lu O%lu P%lu C%lu M%u%u %02X%02X%02X%02X%02X%02X",
+             (unsigned long)net_diag.tx.bytes, (unsigned long)net_diag.tx.frames, (unsigned long)net_diag.refused, txBuffer ? getChainBufferLength(txBuffer) : -1,
+             (unsigned long)net_diag.tx.lcp[0], (unsigned long)net_diag.tx.lcp[1], (unsigned long)net_diag.tx.lcp[2],
+             (unsigned long)net_diag.rx.bytes, (unsigned long)net_diag.rx.frames, (unsigned long)net_diag.rx.lcp[0], (unsigned long)net_diag.rx.lcp[1], (unsigned long)net_diag.rx.lcp[2],
+             (unsigned long)net_diag.rx.other, (unsigned long)net_diag.polls, (unsigned long)modem_get_connection_rate(), (st >> 7) & 1u, (st >> 5) & 1u, f[0], f[1], f[2], f[3], f[4], f[5]);
+    printf("NET modem: %s\n", net_diag_row);
+}
+const char *net_link_modem_diag(void) { return net_diag_row; }
+const char *net_link_modem_row(void);
+#endif
+
+/* KOS's own (ppp_modem.c:35-48) loops until the modem takes every byte, forever on a dropped line and holding the PPP mutex. Ours loops the same way on a healthy
+ * line, and a frame is never cut for a refusal (first console runs 11-05: dropping at a full ring gave 36% bad frames; the looping send gave 0 at the full rates).
+ * Only a stopped line ends it, and never for good (net_modem_tx.h): no carrier, or no byte taken for NET_MODEM_STALL_MS. CTS is read before each write because modem_write_data waits on
+ * CTS with no timeout, holding its lock (mdata.c). libppp ignores the result, so sendto still reports the bytes: drops show only in net.tx_dropped (the close row).
+ * Set with ppp_set_device after ppp_modem_init dialled (it sets KOS's own); the rest is ppp_modem.c's, the hang-up is the close thread's (net_down_main). */
 static int net_modem_detect(ppp_device_t *self) { (void)self; return modem_is_connected() ? 0 : -1; }   /* also the device's init */
 static int net_modem_shutdown(ppp_device_t *self) { (void)self; return 0; }
 
+static int net_mio_ready(void *c) { (void)c; return (g2_read_8(0xA0600400 + 0xF * 4) & 0x20) != 0; }   /* CTS (mdata.c) */
+static int net_mio_write(void *c, const uint8_t *d, int n) { (void)c; return modem_write_data((unsigned char *)d, n); }
+static int net_mio_connected(void *c) { (void)c; return modem_is_connected(); }
+static uint32_t net_mio_now(void *c) { (void)c; return net_link_ms(); }
+static void net_mio_wait(void *c) { (void)c; thd_pass(); }
+static const net_modem_io_t net_modem_io = { net_mio_ready, net_mio_write, net_mio_connected, net_mio_now, net_mio_wait, NULL };
+#define NET_MODEM_GAME_WAIT_MS 16u   /* the game thread's wait a frame (net_modem_tx_piece_capped) */
+static kthread_t *net_game_thread;   /* set at dial: net_link_open runs on the game thread */
+static net_modem_frame_t net_modem_frame;   /* under libppp's mutex: ppp_send holds it for the whole frame; cleared at each dial */
+
+#if NET_MODEM_DIAG
+static uint32_t net_diag_stalls;
+static uint8_t net_diag_stall_regs[4];
+#endif
 static int net_modem_tx(ppp_device_t *self, const uint8_t *data, size_t len, uint32_t flags) {
-    (void)self; (void)flags;
-    if (modem_write_data((unsigned char *)data, (int)len) == (int)len) return 0;   /* 0 also on no carrier, or the ring busy */
-    net.tx_dropped++;
-    return -1;
+    (void)self;
+    const int rc = net_modem_tx_piece_capped(&net_modem_frame, &net_modem_io, data, len, (flags & PPP_TX_END_OF_PKT) != 0, NET_MODEM_STALL_MS,
+                                             thd_get_current() == net_game_thread ? NET_MODEM_GAME_WAIT_MS : 0u);
+    if (rc) net.tx_dropped++;
+#if NET_MODEM_DIAG
+    if (net_modem_frame.stalls != net_diag_stalls) {   /* the modem's own words as the stall begins (mintr.c): F status (80 carrier, 20 CTS), E (80 retrain detected, 1F speed), C CONF, A ABCODE */
+        net_diag_stalls = net_modem_frame.stalls;
+        net_diag_stall_regs[0] = g2_read_8(0xA0600400 + 0xF * 4);
+        net_diag_stall_regs[1] = g2_read_8(0xA0600400 + 0xE * 4);
+        net_diag_stall_regs[2] = g2_read_8(0xA0600400 + 0x12 * 4);
+        net_diag_stall_regs[3] = g2_read_8(0xA0600400 + 0x14 * 4);
+    }
+#endif
+    return rc;
 }
 
 static const uint8_t *net_modem_rx(ppp_device_t *self, ssize_t *out_len) {   /* = ppp_modem_rx (ppp_modem.c:50-66) */
@@ -139,7 +237,7 @@ static const uint8_t *net_modem_rx(ppp_device_t *self, ssize_t *out_len) {   /* 
 }
 
 static ppp_device_t net_modem_dev = {
-    .name = "modem", .descr = "PPP over the Dreamcast modem, send never waits",
+    .name = "modem", .descr = "PPP over the Dreamcast modem, send ends only on a stopped line",
     .detect = net_modem_detect, .init = net_modem_detect, .shutdown = net_modem_shutdown, .tx = net_modem_tx, .rx = net_modem_rx,
 };
 
@@ -147,8 +245,46 @@ static ppp_device_t net_modem_dev = {
 
 /* Each returns NET_E_NONE or the NET_E_* that ends the bring-up. */
 
+/* KOS ipv4 always passes NETIF_BLOCK; bba_rtx then waits with no timeout on link and
+ * TX buffer (broadband_adapter.c:660-668), so a pulled cable hangs the game thread.
+ * As net_modem_tx: never wait, drop and count. Installed only after DHCP. */
+static int (*net_bba_tx_real)(netif_t *, const uint8_t *, int, int);
+static int net_bba_tx(netif_t *self, const uint8_t *data, int len, int blocking) {
+    (void)blocking;
+    const int r = net_bba_tx_real(self, data, len, NETIF_NOBLOCK);
+    if (r < 0) net.tx_dropped++;
+    return r;
+}
+static netif_t *net_bba_tx_dev;
+
 static int net_up_bba(void) {
-    if (net_init(net.static_ip.ip) < 0 && !net_default_dev) return NET_E_NO_ADAPTER;   /* no Ethernet device: nothing was set up, try the modem */
+    /* INIT_DEFAULT omits eth_init. Register lazily before net_init scans devices.
+     * KOS broadband_adapter.c:bba_init appends a static interface; net_shutdown
+     * stops it but never unregisters it. Keep success across close/reopen, or a
+     * second insertion corrupts the interface list. Failed detection may retry
+     * on the next explicit open. Only the serialized net-up worker writes this. */
+    static uint8_t registered;
+    if (!registered) {
+        if (bba_init() < 0) return NET_E_NO_ADAPTER;
+        registered = 1;
+    }
+    if (net_init(net.static_ip.ip) < 0) {
+        /* net_init can fail AFTER device activation but BEFORE net_initted
+         * (net_core.c:164-166). net_shutdown then does nothing. Keep the static
+         * interface pointer and finish only cleanup its flags still require.
+         * DHCP failures instead have net_initted set: normal shutdown already
+         * clears those flags. A saved IP never turns failed startup into UP. */
+        netif_t *failed = net_default_dev;
+        net_shutdown();
+        if (failed) {
+            if ((failed->flags & NETIF_RUNNING) && failed->if_stop)
+                failed->if_stop(failed);
+            if ((failed->flags & NETIF_INITIALIZED) && failed->if_shutdown)
+                failed->if_shutdown(failed);
+        }
+        net_set_default(NULL);
+        return NET_E_STARTUP; /* detected BBA: no modem fallback */
+    }
     net.net_on = 1;
     netif_t *dev = net_default_dev;
     if (!dev || !dev->ip_addr[0]) return NET_E_DHCP;
@@ -157,6 +293,7 @@ static int net_up_bba(void) {
         if (net.static_ip.gateway) net_ipv4_parse_address(net.static_ip.gateway, dev->gateway);
     }
     net.type = NET_LINK_BBA;
+    net_bba_tx_real = dev->if_tx; net_bba_tx_dev = dev; dev->if_tx = net_bba_tx;
     return NET_E_NONE;
 }
 
@@ -183,6 +320,10 @@ static void net_isp_read(net_isp_t *isp) {
 /* Modem step 1: register the "ppp" interface and dial; leaves our bounded device in place of KOS's. net.ppp_on from here: the close must undo it. */
 static int net_modem_dial(const char *number) {
     int rate = 0;   /* the connect rate, not used */
+    memset(&net_modem_frame, 0, sizeof net_modem_frame);
+#if NET_MODEM_DIAG
+    net_diag_stalls = 0; memset(net_diag_stall_regs, 0, sizeof net_diag_stall_regs);
+#endif
     if (ppp_init() < 0) return NET_E_PPP;
     net.ppp_on = net.modem_on = 1;   /* modem_on before ppp_modem_init: a dial that fails half-way still gets modem_shutdown */
     switch (ppp_modem_init(number, 1, &rate)) {   /* blind dial: a DreamPi gives no dial tone */
@@ -216,8 +357,10 @@ static int net_modem_connect(const net_isp_t *isp) {
     thd_each(net_find_ppp, NULL);   /* also after a failed connect: its thread ended on its own (LCP dead phase) and is joined at close */
     irq_restore(irq);
     if (net.ppp_thd) thd_set_label(net.ppp_thd, "ppp");
-    if (connected < 0) return NET_E_PPP;
-    if (net.ppp_thd) thd_set_prio(net.ppp_thd, NET_PPP_PRIO);
+#if NET_MODEM_DIAG
+    if (connected < 0) net_diag_snapshot();
+#endif
+    if (connected < 0) return NET_E_PPP;   /* the PPP thread stays at KOS's default, level with the game: one below it starved receive on a console (11-05) */
     return NET_E_NONE;
 }
 
@@ -280,6 +423,7 @@ static void net_down_free(void) {
     if (net.sock >= 0) { close(net.sock); net.sock = -1; }
     if (net.ppp_on) _ppp_enter_phase(PPP_PHASE_DEAD);   /* ends the PPP thread's loop (ppp.c:255) before its device goes */
     if (net.ppp_thd) { thd_join(net.ppp_thd, NULL); net.ppp_thd = NULL; }
+    if (net_bba_tx_dev) { net_bba_tx_dev->if_tx = net_bba_tx_real; net_bba_tx_dev = NULL; }   /* static interface: never wrap twice */
     if (net.net_on) { net_shutdown(); net.net_on = 0; }   /* BBA ring, work queue, sockets */
     if (net.ppp_on) {
         /* net_shutdown never reaches the ppp interface: libppp never sets NETIF_INITIALIZED on it (net_core.c:264), so its state stays up and a later
@@ -332,6 +476,7 @@ static void net_close_start(void) {
 /* ---- Public API (game thread). Docs: src/net.h ---- */
 
 int net_link_open(uint16_t local_port, const net_static_t *static_ip) {
+    net_game_thread = thd_get_current();
     if (net.state == NET_L_STARTING) { net.close_pending = 0; return 0; }   /* asked again during the bring-up: it goes on (a close asked meanwhile is off) */
     if (net.state != NET_L_DOWN) return -1;
     memset(&net.static_ip, 0, sizeof net.static_ip);
@@ -394,6 +539,20 @@ int net_link_state(void) {
     return net.state;
 }
 
+#if NET_MODEM_DIAG
+const char *net_link_modem_row(void) {   /* the lobby's status: connect speed and uplink drops; "" off the modem */
+    static char row[40];
+    if (net.state != NET_L_UP || net.type != NET_LINK_MODEM) return "";
+    snprintf(row, sizeof row, "%lu BPS D%lu S%lu", (unsigned long)modem_get_connection_rate(), (unsigned long)net.tx_dropped, (unsigned long)net_modem_frame.stalls);
+    return row;
+}
+const char *net_link_modem_stall_row(void) {   /* the lost-session pop-up: kept from the dial on, so it reads after the link has closed. Registers: the last stall's */
+    static char row[48];
+    const uint8_t *m = net_diag_stall_regs;
+    snprintf(row, sizeof row, "D%lu S%lu M%02X E%02X C%02X A%02X", (unsigned long)net.tx_dropped, (unsigned long)net_modem_frame.stalls, m[0], m[1], m[2], m[3]);
+    return row;
+}
+#endif
 int net_link_error(void) { return net.error; }
 uint32_t net_link_tx_dropped(void) { return net.tx_dropped; }
 int net_link_trying(void) { return net.state == NET_L_STARTING ? net.trying : NET_LINK_NONE; }
@@ -464,14 +623,23 @@ int net_link_send(uint32_t ip, uint16_t port, const void *buf, unsigned len) {
     return n < 0 ? -1 : (int)n;
 }
 
+#define NET_LINK_INTERCEPT_SKIP 8   /* directory datagrams one call steps past (PR #55 S2-6, #69) */
 int net_link_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) {
-    struct sockaddr_in a;
-    socklen_t al = sizeof a;
     if (net.state != NET_L_UP || net.sock < 0) return -1;
-    const ssize_t n = recvfrom(net.sock, buf, cap, 0, (struct sockaddr *)&a, &al);
-    if (n < 0) return (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : -1;
-    *ip = ntohl(a.sin_addr.s_addr); *port = ntohs(a.sin_port);
-    return (int)n;
+    /* Optional MP directory proof; bounded copy only, crypto stays on worker.
+     * Ordinary DCE packets and socket ownership retain the existing path. */
+    extern int directory_publish_intercept(const void *,unsigned,uint32_t,uint16_t) __attribute__((weak));
+    /* An intercepted datagram is not the end of the queue: 0 here ends net_play_poll's drain for the frame, so a stranger's 121 B "DCEDIR1" stream could hold the
+     * game's packets back until guests drop (PR #55 S2-6, #69). Step past up to NET_LINK_INTERCEPT_SKIP of them, then 0: the frame never spins. */
+    for (unsigned k = 0; k < NET_LINK_INTERCEPT_SKIP; k++) {
+        struct sockaddr_in a;
+        socklen_t al = sizeof a;
+        const ssize_t n = recvfrom(net.sock, buf, cap, 0, (struct sockaddr *)&a, &al);
+        if (n < 0) return (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : -1;
+        *ip = ntohl(a.sin_addr.s_addr); *port = ntohs(a.sin_port);
+        if (!(directory_publish_intercept && directory_publish_intercept(buf, (unsigned)n, *ip, *port))) return (int)n;
+    }
+    return 0;
 }
 
 /* The PPP thread's share of the CPU since the last call, in 1/1000 (the boot check: it must not eat the game's frame time). -1 when not on the modem. */

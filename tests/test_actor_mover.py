@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SH4ZAM = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam"))
 sys.path.insert(0, str(ROOT / "tools/assets"))
 LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
@@ -34,7 +35,7 @@ def build(directory, main, extra=()):
     cc = compiler()
     exe = Path(directory) / (Path(main).stem + (".exe" if os.name == "nt" else ""))
     env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
-    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)", main, *SOURCES, *extra, "-lm", "-o", str(exe)],
+    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-I", str(SH4ZAM / "include"), "-Dmemalign(a,n)=malloc(n)", main, *SOURCES, *extra, "-lm", "-o", str(exe)],
                    cwd=ROOT, env=env, check=True)
     return exe, env
 
@@ -343,7 +344,7 @@ class RamAccountingTests(unittest.TestCase):
             src.write_text('#include "%s"\n#include <stdio.h>\nint main(void){ printf("%%zu %%zu %%zu %%zu\\n", sizeof(bipmove_bsp_t), bipmove_cache_bytes(BIPMOVE_SURF_SLOTS, BIPMOVE_LEAF_SLOTS), bipmove_cache_bytes(BIPMOVE_OBJECT_SURF_SLOTS, BIPMOVE_OBJECT_LEAF_SLOTS), sizeof(scratch_t)); return 0; }\n' % (ROOT / "src/bipmove.c").as_posix())
             exe = Path(temp) / "sz.exe"
             env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
-            subprocess.run([cc, "-std=gnu17", "-O2", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-Dmemalign(a,n)=malloc(n)", str(src), "-lm", "-o", str(exe)], check=True, env=env)
+            subprocess.run([cc, "-std=gnu17", "-O2", "-I", str(ROOT / "src"), "-I", str(SH4ZAM / "include"), "-Dmemalign(a,n)=malloc(n)", str(src), "-lm", "-o", str(exe)], check=True, env=env)
             sizes = subprocess.run([str(exe)], capture_output=True, text=True, env=env).stdout.split()
         if sys.maxsize <= 2 ** 32:
             self.skipTest("the constants are the 64 bit host sizes (an upper bound for the SH4)")
@@ -372,10 +373,12 @@ class RamAccountingTests(unittest.TestCase):
         import campaign_floor as cf
         import build_map as ba
         ceiling = int(11.0 * 1048576)   # tests/test_anims_alpha_maps.py FLOOR_CEILING
+        maps = ("a30", "a50", "b30", "b40")
+        missing = [m for m in maps if not (ROOT / "assets_build" / m / "campaign/runtime_audit.json").is_file()]
+        if missing:
+            self.skipTest(f"campaign floor audits not built: {', '.join(missing)}")
         checked = 0
-        for m in ("a30", "a50", "b30", "b40"):
-            if not (ROOT / "assets_build" / m / "campaign/runtime_audit.json").exists():
-                continue
+        for m in maps:
             for bsp, a in cf.floors(m).items():
                 dcm = ROOT / "assets_build" / m / "bsp" / f"{bsp}.dcm"
                 if a["mover_bytes"]:
@@ -398,7 +401,7 @@ class WedgeTests(unittest.TestCase):
         env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
         with tempfile.TemporaryDirectory() as temp:
             exe = Path(temp) / ("amove_wedge_test.exe" if os.name == "nt" else "amove_wedge_test")
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)", "tests/amove_wedge_test.c",
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Isrc", "-I", str(SH4ZAM / "include"), "-Dmemalign(a,n)=malloc(n)", "tests/amove_wedge_test.c",
                             "src/bipmove.c", "src/collision.c", "src/objcoll.c", "-lm", "-o", str(exe)], cwd=ROOT, env=env, check=True)
             out = subprocess.run([str(exe)] + [str(p) for p in need], capture_output=True, text=True, env=env, cwd=ROOT)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
@@ -533,7 +536,7 @@ class HeapReserveTests(unittest.TestCase):
                            'int main(void){ printf("%zu %zu %zu %d\\n", sizeof(save_t), sizeof(gameplay_t), sizeof(devices_t), (int)GP_MAX_PERSISTENT); return 0; }\n')
             exe = Path(temp) / "sz.exe"
             env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
-            subprocess.run([cc, "-std=gnu17", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), "-o", str(exe)], check=True, env=env)
+            subprocess.run([cc, "-std=gnu17", "-I", str(ROOT / "src"), "-I", str(SH4ZAM / "include"), str(src), "-o", str(exe)], check=True, env=env)
             save_t, gameplay_t, devices_t, persistent_rows = (int(v) for v in subprocess.run([str(exe)], capture_output=True, text=True, env=env).stdout.split())
         save = save_t + max(gameplay_t + (32 + 8) * persistent_rows, devices_t)   # level.c save_build: its gameplay copy (+ record pool + sort keys) is freed before save_reference_devices
         self.assertLessEqual(max(save, span), transient, f"save_build {save} B, the largest sound read {span} B (largest block {biggest_block} B), the reserve allows {transient}")

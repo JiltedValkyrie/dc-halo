@@ -98,15 +98,17 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_FPS && b.vmu_screen[1] == VMU_SCREEN_FPS && b.vmu_spare == 0);
     blob[313] = VMU_SCREEN_LOADOUT | VMU_SCREEN_LOADOUT << 4;   /* id 6 round-trips */
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_LOADOUT && b.vmu_screen[1] == VMU_SCREEN_LOADOUT);
-    blob[313] = 7 | 15 << 4;   /* 7..15: no such screen, each VMU's default */
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_LOADOUT && b.vmu_screen[1] == VMU_SCREEN_CORTANA);
+    blob[313] = VMU_SCREEN_LEADERBOARD | VMU_SCREEN_LEADERBOARD << 4;
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && b.vmu_screen[1] == VMU_SCREEN_LEADERBOARD);
+    blob[313] = 8 | 15 << 4;   /* 8..15: no such screen, each VMU's default */
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && b.vmu_screen[1] == VMU_SCREEN_CORTANA);
     /* MIGRATION (Lead 11-03): a save holding exactly the old four defaults (never touched) shows the new defaults; nothing is written at load */
     blob[313] = VMU_SCREEN_CORTANA | VMU_SCREEN_FPS << 4; blob[314] = VMU_SCREEN_LOGO | VMU_SCREEN_GEOMETRY << 4;
     { uint8_t was[sizeof(blob)]; memcpy(was, blob, sizeof(blob));
-      assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_LOADOUT && b.vmu_screen[1] == VMU_SCREEN_CORTANA && b.vmu_spare == VMU_SPARE_CHOSEN);   /* marked in memory; the blob untouched */
+      assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && b.vmu_screen[1] == VMU_SCREEN_CORTANA && b.vmu_spare == VMU_SPARE_CHOSEN);   /* marked in memory; the blob untouched */
       assert(!memcmp(was, blob, sizeof(blob)));
-      settings_pack(&b, blob); assert(blob[313] == (VMU_SCREEN_LOADOUT | VMU_SCREEN_CORTANA << 4) && blob[314] == VMU_SPARE_CHOSEN);   /* the next save marks it: migrated once */
-      assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_LOADOUT && b.vmu_screen[1] == VMU_SCREEN_CORTANA && b.vmu_spare == VMU_SPARE_CHOSEN);   /* and stays migrated */
+      settings_pack(&b, blob); assert(blob[313] == (VMU_SCREEN_LEADERBOARD | VMU_SCREEN_CORTANA << 4) && blob[314] == VMU_SPARE_CHOSEN);   /* the next save marks it: migrated once */
+      assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && b.vmu_screen[1] == VMU_SCREEN_CORTANA && b.vmu_spare == VMU_SPARE_CHOSEN);   /* and stays migrated */
       memcpy(blob, was, sizeof(blob)); }
     {   /* Parity 11-03: CORTANA, FPS picked in this build (the picker sets VMU_SPARE_CHOSEN) is kept across save and load, every boot */
       menu_t c = a; c.vmu_screen[0] = VMU_SCREEN_CORTANA; c.vmu_screen[1] = VMU_SCREEN_FPS; c.vmu_spare = VMU_SPARE_CHOSEN;
@@ -230,7 +232,7 @@ int main(void) {
     settings_pack(&a, blob);
     assert(blob[4] == 43 && blob[318] == 4 && blob[319] == (2 | (VIDEO_VEH_DEFAULT + 1) << 3) && blob[320] == VIDEO_AGE_DEFAULT &&   /* AGE has its own byte (v38), byte 319 holds armour detail 0, VEHICLE PARTICLES + 1 in bits 3-6 (Balanced's 70 %) and frame rate 0 */
            blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
-           blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == (VMU_SCREEN_LOADOUT | VMU_SCREEN_CORTANA << 4) && blob[314] == VMU_SPARE_DEFAULT &&   /* the default VMU screens, a nibble each; byte 314 the old VMU 3 / 4 defaults for an older build */
+           blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == (VMU_SCREEN_LEADERBOARD | VMU_SCREEN_CORTANA << 4) && blob[314] == VMU_SPARE_DEFAULT &&   /* the default VMU screens, a nibble each; byte 314 the old VMU 3 / 4 defaults for an older build */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);

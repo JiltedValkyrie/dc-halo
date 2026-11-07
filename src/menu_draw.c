@@ -58,8 +58,12 @@ extern int menu_debug_control_first, menu_debug_control_count;   /* level.c (STA
 #include "map.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
+#include "net/directory_browser.h"
+#include "net/directory_setup.h"
 #include "net/pubaddr.h"   /* HOST: the ADDRESS row's states (F-MP-PUBADDR) */
 #include "mp_colours.h"   /* CUSTOMISE: the 18 armour shades */
+#include "net_roster.h"   /* a plate's colour byte */
+_Static_assert(NET_COLOUR_ROWS == MP_PROFILE_COLOURS, "the wire row is the armour row");
 #include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12) */
 #endif
 #include "font.h"                   /* font_tabular_digits */
@@ -210,7 +214,7 @@ static int version_text(const menu_draw_info_t *info, int which, char *out, size
 /* MULTIPLAYER's pages and every page over a match's pause (its SETTINGS too) show the MP version; MAIN stays the campaign's (MP ELF only) */
 static int version_which(const menu_t *m) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (m && (m->page == PAGE_MP || m->page == PAGE_MP_HUB || m->page == PAGE_MP_KIND || m->page == PAGE_MP_CUSTOM || menu_mp_opt_page(m->page) || menu_mp_net_page(m->page) || m->mp_pause)) return VERSION_MP;
+    if (m && (menu_mp_page(m->page) || m->mp_pause)) return VERSION_MP;
 #else
     (void)m;
 #endif
@@ -1022,12 +1026,19 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
     }
 }
 
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
+__attribute__((unused)) static const char *const late_names[2] = { "OFF", "ON" };   /* JOIN IN PROGRESS */
+#endif
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
     static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS", "EXTRAS" };
     static const char *const notes[MAIN_IDS] = {
         "Choose any level to play.",
-        "Slayer or Team Slayer with up to 7 bots.",   /* both ELFs (F15.exec: the campaign ELF's row hops to the MP ELF) */
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
+        "Slayer, Team Slayer, CTF, Oddball, King, Crazy King or Race, up to 7 bots.",   /* both ELFs (F15.exec: the campaign ELF's row hops to the MP ELF) */
+#else
+        "Slayer or Team Slayer with up to 7 bots.",
+#endif
         "Waves of Flood or Covenant in an arena. Alone or with up to 3 bots.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Albums, or one track at a time.",
@@ -1368,6 +1379,11 @@ static void page_firefight(page_t *p, const menu_t *m) {
 #define NET_PLATE_PITCH 50
 #define NET_PLATE_TOP 122
 static const mw_hint_t hints_digit[3] = { { MW_BTN_UPDOWN, "DIGIT" }, { MW_BTN_LEFTRIGHT, "MOVE" }, { MW_BTN_B, "BACK" } };
+/* a plate's colour from the roster byte (net_roster.h): team red / blue in a team game, else the player's armour row */
+static uint32_t net_plate_argb(uint8_t c) {
+    if (c & NET_COLOUR_TEAM_GAME) return opp_colour_argb(c & NET_COLOUR_BLUE ? 170u : 0u);
+    return 0xFF000000u | mp_profile_colours[net_colour_row(c)];
+}
 static int net_blinks(const menu_net_view_t *v) { return v->ind.state == NET_IND_CONNECTING || v->ind.state == NET_IND_JOINING || v->ind.state == NET_IND_LOST; }
 static void net_dot(const mw_sink_t *s, int cx, int cy, uint32_t col) {
     static const int half[9] = { 2, 3, 4, 4, 4, 4, 4, 3, 2 };
@@ -1377,7 +1393,12 @@ static void net_bars(const mw_sink_t *s, int x, int base, int lit, uint32_t on) 
     for (int b = 0; b < 3; b++) { const int h = 4 + b * 3; s->rect(s->user, x + b * 5, base - h, 3, h, b < lit ? on : MW_FAINT); }
 }
 static int net_bars_lit(int quality) { return quality == NET_Q_GOOD ? 3 : quality == NET_Q_OKAY ? 2 : quality == NET_Q_BAD ? 1 : 0; }
-static uint32_t net_q_colour(int quality) { return quality == NET_Q_GOOD ? NET_DOT_GOOD : quality == NET_Q_OKAY ? MW_ACCENT : NET_DOT_BAD; }
+static uint32_t net_q_colour(int quality) {
+#if DCE_OPENCE
+    if (quality == 255) return MW_MUTE; /* native admission has no RTT sample */
+#endif
+    return quality == NET_Q_GOOD ? NET_DOT_GOOD : quality == NET_Q_OKAY ? MW_ACCENT : NET_DOT_BAD;
+}
 static const char *net_link_word(int link) { return link == NET_LINK_MODEM ? "DIAL-UP" : link == NET_LINK_BBA ? "BBA" : ""; }
 
 /* offline: the word when no link is open after a lost one (JOIN says OFFLINE, the others CONNECTION LOST); returns the x where it starts (its dot), 0 when none shows */
@@ -1424,6 +1445,8 @@ static const char *net_error_text(int e) {
 }
 /* STATUS while the link comes up, or after it closed; NULL when it is up (the caller says what the session does) */
 static const char *net_link_status(const menu_net_view_t *v) {
+    if (v->checking) return v->checking == 3 ? "CANCELLING DATA CHECK" : "CHECKING GAME DATA";
+    if (v->data_error) return v->data_error == NET_R_GAMETYPE ? "UNSUPPORTED MAP OR RULES" : "GAME DATA CHECK FAILED";
     if (v->ind.state == NET_IND_CONNECTING) return v->trying == NET_LINK_MODEM ? "DIALLING, ABOUT 30 s" : "CONNECTING";
     if (v->ind.state == NET_IND_LEAVING) return "LEAVING";
     if (v->ind.state != NET_IND_NONE && v->ind.state != NET_IND_LOST) return NULL;
@@ -1503,12 +1526,11 @@ static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_
 #define MP_ALONE_SOLO "Nobody has joined."   /* Gouache 11-05: no bots word while they are locked */
 #define MP_ALONE(m) (menu_mp_bots_locked(m) ? MP_ALONE_SOLO : MP_ALONE_BOTS)
 #define MP_XPLAY_NOTE "No bots. Only maps PC players have."   /* Gouache 11-05: what the switch does in this build (no PC traffic: Parity) */
-/* LOCAL (LAN) CROSSPLAY NONE / PC / XBOX (her order 11-05; Gouache words): the value and its note */
-static const char *const lan_xplay_names[MENU_LAN_XPLAYS] = { "NONE", "PC", "XBOX" };
-static const char *const lan_xplay_notes[MENU_LAN_XPLAYS] = { "Dreamcast consoles only. Bots and every map.", MP_XPLAY_NOTE, "EXPERIMENTAL. Searches your network for Xbox consoles." };   /* Lead 11-05 */
-#define MP_XBOX_NO_HOST "This build cannot host for Xbox consoles."   /* Lead 11-05; Parity: the Xbox joins over its secure layer (XNet), which a Dreamcast has not */
+/* LOCAL (LAN) CROSSPLAY NONE / PC (Gouache words; upstream's XBOX left with its probe): the value and its note */
+static const char *const lan_xplay_names[MENU_LAN_XPLAYS] = { "NONE", "PC" };
+static const char *const lan_xplay_notes[MENU_LAN_XPLAYS] = { "Dreamcast consoles only. Bots and every map.", MP_XPLAY_NOTE };   /* Lead 11-05 */
 
-/* HOST: STATUS, this console's ADDRESS (the guest types it), START (lit once a player joined; the match is step 5). The plates once the link is up. */
+/* HOST: STATUS, ADDRESS by kind of host (typed direct: public; LOCAL (LAN): this console's; listed: none), START (both READY; alone on a typed host, the bots). The plates once the link is up. */
 /* HOST ADDRESS row (Gouache + Scholar, MP_OPTIONS_TREE.md "HOST page ADDRESS row"): the value and the note for the lookup's state. The port is the fixed 05150. */
 static void host_address(const menu_net_view_t *v, char value[16], const char **note) {
     snprintf(value, 16, "%s", "NONE");
@@ -1519,35 +1541,69 @@ static void host_address(const menu_net_view_t *v, char value[16], const char **
     case PA_SHARED: *note = "Your provider shares one address between homes. Others cannot reach this console."; return;
     case PA_SILENT: *note = "The router did not answer. Look up your address there and open port 05150."; return;
     case PA_NOLINK: *note = "No network link. Check the cable and the adapter."; return;
+    case PA_GATED: *note = "This connection hides your address. Use FIND MATCH to host."; return;
     default: snprintf(value, 16, "%s", "..."); *note = "Asking the router for your address."; return;
     }
 }
 
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG   /* TEST IMAGE ONLY text: connect speed and uplink drops beside the status */
+const char *net_link_modem_row(void);
+static const char *net_diag_st(const char *st) {
+    static char buf[64];
+    const char *row = net_link_modem_row();
+    if (!row[0]) return st;
+    snprintf(buf, sizeof buf, "%s %s", st, row);
+    return buf;
+}
+#else
+#define net_diag_st(st) (st)
+#endif
 static void page_mp_host(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
     const char *st = net_link_status(v);
     if (!st) st = net_joined(v) ? (v->status == NET_PLAY_PEER_QUIET ? "WAITING FOR THE OTHER PLAYER" : "PLAYER JOINED") : "WAITING FOR A PLAYER";
-    char addr[16];   /* F-MP-PUBADDR: the PUBLIC address only (pub_ip is 0 for every private / shared range); this console's own address is never drawn */
+    char addr[16];   /* F-MP-PUBADDR: HEAD-TO-HEAD (IP) shows the PUBLIC address only (pub_ip is 0 for every private / shared range); LOCAL (LAN) its own, below; a listed host none */
     const char *addr_note = NULL;
     host_address(v, addr, &addr_note);
     begin(p, "HOST", 0, 0);
-    int base = net_line(p, p->list_top, "STATUS", st, 0, 0);
-    base = net_line(p, base, "ADDRESS", addr, 0, v->pub_ip ? 0 : LIST_DIM);
-    net_line(p, base, "START", NULL, 1, net_joined(v) ? LIST_DIM : 0);   /* UI-13: alone, START is the match with bots; with a player the network match is not in this build */
+    int base = net_line(p, p->list_top, "STATUS", net_diag_st(st), 0, 0);
+    const int h2h = m->mp_kind == MP_KIND_H2H, lan_ip = m->mp_kind == MP_KIND_LAN && v->ip;   /* a listed host (FIND MATCH) draws no address at all */
+    if (h2h) base = net_line(p, base, "ADDRESS", addr, 0, v->pub_ip ? 0 : LIST_DIM);
+    else if (lan_ip) { char lan[16], row[32]; net_ip_text(v->ip, lan); snprintf(row, sizeof(row), "%s : %05u", lan, v->port ? (unsigned)v->port : (unsigned)NET_PORT_DEFAULT); base = net_line(p, base, "ADDRESS", row, 0, 0); addr_note = "Others on your network type this address."; }
+    {
+        const int change = v->round_room;   /* F-MP-ROOM-RULES: a room back from a match */
+        if (change && v->match.map < MAP_MP_COUNT) {
+            const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + v->match.map));
+            char game[48];
+            snprintf(game, sizeof(game), "%s, %s", mi ? mi->title : "?", net_game_name(v->match.gametype));
+            base = net_line(p, base, "GAME", game, 0, 0);
+        }
+        base = net_line(p, base, "START", NULL, !(change && m->mp_host_row), v->can_start || (!net_joined(v) && m->mp_kind != MP_KIND_FIND) ? 0 : LIST_DIM);   /* both READY: the network match; alone on a typed host: the bots */
+        if (change) net_line(p, base, "CHANGE GAME", NULL, m->mp_host_row != 0, 0);
+    }
     net_indicator(p, v, "CONNECTION LOST");
     if (v->players) {   /* the link is up: the plates */
         const mw_sink_t *s = p->s;
         char head[24];
-        snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)v->players, (unsigned)NET_MAX_PLAYERS);
+        snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)v->players, (unsigned)(v->capacity ? v->capacity : NET_MAX_HUMANS));
         const int hy = md_panel ? md_rows_end + 18 : 104, top = md_panel ? hy + 14 : NET_PLATE_TOP;   /* UI-11: the plates under the rows, inside the panel */
         s->text(s->user, MW_FONT_ITEM, CARD_X, hy, head, MW_HEAD, md_panel ? panel_pct(MW_FONT_ITEM, 10) : 100);
         s->rect(s->user, CARD_X, hy + 8, CARD_W, 1, md_panel ? mw_theme->hair : MW_RULE);
-        for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
-        s->text(s->user, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18, net_joined(v) ? "Two players. No bots in a network game." : MP_ALONE(m), MW_MUTE, 100);
+        const unsigned plates = v->players > 2u ? v->players : 2u;   /* two plates as ever; a third and fourth under them (look decision, F-NET-PLAYERS) */
+        for (unsigned i = 0; i < plates; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], net_plate_argb(v->slots[i].colour));
+        s->text(s->user, MW_FONT_SMALL, CARD_X, top + (int)plates * NET_PLATE_PITCH + 18, v->can_start ? (v->players > 2u ? "All players are ready. Select START." : "Both players are ready. Select START.") : net_joined(v) ? (v->players > 2u ? "Waiting for all players to be ready." : "Waiting for both players to be ready.") : m->mp_kind == MP_KIND_FIND ? "Waiting for another console to join." : MP_ALONE(m), MW_MUTE, 100);
+#if DCE_MULTIPLAYER
+        if (v->link == NET_LINK_MODEM && v->vehicles) {   /* two lines, as JOIN's note wraps it: one would leave the panel */
+            s->text(s->user, MW_FONT_SMALL, CARD_X, top + (int)plates * NET_PLATE_PITCH + 36, "Dial-up compatibility mode: vehicles", MW_MUTE, 100);
+            s->text(s->user, MW_FONT_SMALL, CARD_X, top + (int)plates * NET_PLATE_PITCH + 52, "update less often", MW_MUTE, 100);
+        }
+#endif
     } else {
         card_t c = { 0 };
-        c.name = "ADDRESS"; c.value = addr;
-        c.note = v->ind.state == NET_IND_LEAVING ? "Closing the connection." : addr_note;
+        c.name = m->mp_kind == MP_KIND_FIND ? "START" : "ADDRESS"; c.value = m->mp_kind == MP_KIND_H2H ? addr : NULL;
+        c.note = v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
+                 v->ind.state == NET_IND_CONNECTING ? "Opening the connection." : v->ind.state == NET_IND_LEAVING ? "Closing the connection." :
+                 m->mp_kind == MP_KIND_FIND ? (v->lost || v->error ? "Go back and HOST to try again." : "Opening your match.") : addr_note;
         if (v->lost) { c.status = "CONNECTION LOST"; c.status_colour = MW_WARN; }
         card_draw(p, &c);
     }
@@ -1569,14 +1625,13 @@ static void net_digits_text(const menu_t *m, int at, int n, int dots, int edit_p
 
 /* JOIN: the host's ADDRESS and PORT (typed digit by digit), JOIN, and STATUS (with the host's setup once joined) */
 static void page_mp_join(page_t *p, const menu_t *m) {
-    static const char *const types[2] = { "SLAYER", "TEAM SLAYER" };
     const menu_net_view_t *v = &m->mp_net;
     const int edit = m->mp_join_edit ? m->mp_join_pos : -1, row = m->mp_join_row;
     char addr[24], port[12], setup[48] = "";
     net_digits_text(m, 0, MENU_MP_JOIN_ADDR, 1, edit, addr, sizeof(addr));
     net_digits_text(m, MENU_MP_JOIN_ADDR, MENU_MP_JOIN_PORT, 0, edit, port, sizeof(port));
     const char *st = net_link_status(v);
-    if (v->ind.state == NET_IND_NONE && !v->lost && !v->error) st = "";   /* nothing tried yet */
+    if (v->ind.state == NET_IND_NONE && !v->lost && !v->error && !v->checking && !v->data_error) st = "";   /* nothing tried yet */
     if (v->lost && v->ind.state == NET_IND_NONE) st = "OFFLINE";
     if (!st) switch (v->status) {
         case NET_PLAY_JOINING: st = "JOINING..."; break;
@@ -1588,34 +1643,88 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         case NET_PLAY_ENDED: st = "THE HOST LEFT"; break;
         default: st = ""; break;
         }
-    if (net_joined(v)) {
-        const map_info_t *mi = v->match.map < MAP_MP_COUNT ? map_info((unsigned)(MAP_MP_FIRST + v->match.map)) : NULL;
-        snprintf(setup, sizeof(setup), "%s, %s, %u kills", types[v->match.gametype & 1u], mi ? mi->title : "?", (unsigned)v->match.score);
+#if DCE_OPENCE
+    if (m->mp_native && !v->checking && !v->data_error && !v->error && v->ind.state != NET_IND_LEAVING) {
+        switch (v->reason) {
+        case MENU_NATIVE_WAIT_PLAYER: st = "WAITING FOR A SECOND PLAYER"; break;
+        case MENU_NATIVE_UNSUPPORTED: st = "UNSUPPORTED MATCH"; break;
+        case MENU_NATIVE_GAME_PENDING: st = "CONNECTED; GAMEPLAY PENDING"; break;
+        case MENU_NATIVE_REJECTED: st = "HOST REFUSED THE CONNECTION"; break;
+        case MENU_NATIVE_CONNECTION: st = "CONNECTION ENDED"; break;
+        case MENU_NATIVE_GAME_RUNNING: st = "GAME ALREADY RUNNING"; break;
+        default: break;
+        }
     }
-    const int h2h = m->mp_kind == MP_KIND_H2H, rows = menu_mp_join_rows(m);
-    if (h2h) mp_title(p, "MULTIPLAYER", "HEAD-TO-HEAD (IP)", "OFFLINE"); else mp_title(p, "LOCAL (LAN)", "JOIN BY ADDRESS", "OFFLINE");
-    list_row(p, MP_JOIN_ADDRESS, "ADDRESS", addr, row == MP_JOIN_ADDRESS);
-    list_row(p, MP_JOIN_PORT, "PORT", port, row == MP_JOIN_PORT);
-    list_row_ex(p, MP_JOIN_GO, "JOIN", NULL, row == MP_JOIN_GO, net_joined(v) || v->status == NET_PLAY_JOINING ? LIST_DIM : 0);
-    if (h2h) list_row(p, MP_JOIN_HOST, "HOST", NULL, row == MP_JOIN_HOST);
+#endif
+    if (net_joined(v)) {
+#if DCE_OPENCE
+        if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING) {
+#endif
+        const map_info_t *mi = v->match.map < MAP_MP_COUNT ? map_info((unsigned)(MAP_MP_FIRST + v->match.map)) : NULL;
+        snprintf(setup, sizeof(setup), "%s, %s, %u %s", mp_type_names[v->match.gametype < MP_TYPE_COUNT ? v->match.gametype : 0], mi ? mi->title : "?", (unsigned)v->match.score, v->match.gametype == NET_GAME_CTF ? "captures" : v->match.gametype == NET_GAME_RACE ? "laps" : v->match.gametype == NET_GAME_ODDBALL || v->match.gametype == NET_GAME_KING || v->match.gametype == NET_GAME_CRAZY_KING ? "min" : "kills");
+#if DCE_OPENCE
+        }
+#endif
+    }
+    const int h2h = m->mp_kind == MP_KIND_H2H, listed = m->mp_join_listed, rows = listed ? 1 : menu_mp_join_rows(m);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    if (h2h) mp_title(p, "MULTIPLAYER", "HEAD-TO-HEAD (IP)", "OFFLINE"); else if (m->mp_kind == MP_KIND_LAN) mp_title(p, "LOCAL (LAN)", "JOIN BY ADDRESS", "OFFLINE"); else mp_title(p, "FIND MATCH", menu_directory_modem && listed && menu_directory_modem(m) ? "MODEM RESTRICTED" : listed ? "JOIN" : "DIRECT CONNECT", "OFFLINE");
+#else
+    if (h2h) mp_title(p, "MULTIPLAYER", "HEAD-TO-HEAD (IP)", "OFFLINE"); else if (m->mp_kind == MP_KIND_LAN) mp_title(p, "LOCAL (LAN)", "JOIN BY ADDRESS", "OFFLINE"); else mp_title(p, "FIND MATCH", listed ? "JOIN" : "DIRECT CONNECT", "OFFLINE");
+#endif
+    if (!listed) {
+        list_row(p, MP_JOIN_ADDRESS, "ADDRESS", addr, row == MP_JOIN_ADDRESS);
+        list_row(p, MP_JOIN_PORT, "PORT", port, row == MP_JOIN_PORT);
+    }
+    list_row_ex(p, listed ? 0 : MP_JOIN_GO, "JOIN", NULL, row == MP_JOIN_GO, net_joined(v) || v->status == NET_PLAY_JOINING ? LIST_DIM : 0);
+    if (h2h && !listed) list_row(p, MP_JOIN_HOST, "HOST", NULL, row == MP_JOIN_HOST);
     const int st_base = p->list_top + rows * p->pitch;
-    const int two = net_line(p, st_base, "STATUS", st, 0, 0) - st_base > p->pitch;   /* the status on its own line: the setup under it */
+    const int two = net_line(p, st_base, "STATUS", net_diag_st(st), 0, 0) - st_base > p->pitch;   /* the status on its own line: the setup under it */
     if (setup[0]) mw_text_fit(p->s, MW_FONT_SMALL, LIST_X + LIST_W - 6, st_base + (two ? 2 : 1) * VALUE_LINE, setup, MW_MUTE, LIST_W - 12, 100, 80, 1);
     card_t c = { 0 };
     switch (row) {
-    case MP_JOIN_ADDRESS: c.name = "ADDRESS"; c.value = addr; c.note = "The other console's address."; break;
+    case MP_JOIN_ADDRESS: c.name = "ADDRESS"; c.value = addr;
+#if DCE_OPENCE
+        c.note = m->mp_native ? "The PC host's address." : "The other console's address.";
+#else
+        c.note = "The other console's address.";
+#endif
+        break;
     case MP_JOIN_PORT: c.name = "PORT"; c.value = port; c.note = "Leave it unless your friend says otherwise."; break;
     case MP_JOIN_HOST: c.name = "HOST"; c.note = "Set up a match and wait for one console."; break;
     default:
         c.name = "JOIN";
-        c.note = !menu_mp_join_ip(m) || !menu_mp_join_port(m) ? "Set the host's address first." :
+        c.note = !m->mp_join_listed && (!menu_mp_join_ip(m) || !menu_mp_join_port(m)) ? "Set the host's address first." :
+                 v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
                  v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING ? "Waiting for the host to answer." :
-                 net_joined(v) ? "The host starts the match." :
+                 net_joined(v) ? "Waiting for the host to start the match." :
+                 m->mp_join_listed && (v->lost || v->status == NET_PLAY_REFUSED || v->status == NET_PLAY_NO_ANSWER || v->error) ? "Go back and REFRESH to try again." :
                  v->lost ? "Connection lost. JOIN to try again." :
                  v->status == NET_PLAY_REFUSED || v->status == NET_PLAY_NO_ANSWER || v->error ? "Try again, or check the address." :
                  "Join that console's match.";
         break;
     }
+#if DCE_MULTIPLAYER
+    if (row == MP_JOIN_GO && net_joined(v) && v->link == NET_LINK_MODEM && v->vehicles) c.note = "Dial-up compatibility mode: vehicles update less often";   /* F-NET-VEH-MODEM, user-approved wording */
+#endif
+#if DCE_OPENCE
+    if (m->mp_native && row == MP_JOIN_GO) {
+        if (net_joined(v)) c.note = v->reason == MENU_NATIVE_UNSUPPORTED ? "This match is not supported." :
+#if DCE_OPENCE_WORLD_PROBE
+            "PC map test. Gameplay is incomplete.";
+#else
+            "Connected. Gameplay: not in this build.";
+#endif
+        else if (!v->busy && !v->lost && !v->error && !v->data_error) c.note = "Connect to a compatible PC host.";
+    }
+    if (m->mp_native && row == MP_JOIN_GO && v->players) {
+        const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;   /* UI-11: under the rows, inside the panel, as the lobby */
+        for (unsigned i = 0; i < v->players && i < 2u; i++)   /* a PC host's native match: two plates */
+            net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], net_plate_argb(v->slots[i].colour));
+        mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + 2 * NET_PLATE_PITCH + 18,
+                    c.note, MW_MUTE, CARD_W, 100, 80, 0);
+    } else
+#endif
     card_draw(p, &c);
     if (m->mp_join_edit) footer(p, hints_digit, 3, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
 }
@@ -1624,16 +1733,167 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 static void page_mp_leave(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
     const int leave = m->mp_leave_row == MP_LEAVE_DISCONNECT;
-    begin(p, "LEAVE MULTIPLAYER", 0, 0);
+    mp_title(p, "MULTIPLAYER", "LEAVE", "CONNECTION LOST");
     list_row(p, MP_LEAVE_STAY, "STAY CONNECTED", NULL, !leave);
     list_row(p, MP_LEAVE_DISCONNECT, "DISCONNECT", NULL, leave);
-    net_indicator(p, v, "CONNECTION LOST");
     card_t c = { 0 };
     c.name = leave ? "DISCONNECT" : "STAY CONNECTED";
     c.note = !leave ? "Back to the multiplayer screen." : net_joined(v) ? "Ends the game for the other player too." : "Closes the connection.";
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
 }
+static const mw_hint_t hints_check_vmu[2]={{MW_BTN_A,"CHECK VMU"},{MW_BTN_B,"BACK"}};
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+#include "net/directory_console_text.h"
+static const mw_hint_t hints_set_up[2]={{MW_BTN_A,DCON_TEXT_BUTTON},{MW_BTN_B,"BACK"}};
+#define ONLINE_HINTS (menu_online_view()->state==DSET_NEEDS_TRANSFER?hints_set_up:hints_check_vmu)
+#else
+#define ONLINE_HINTS hints_check_vmu
+#endif
+static int online_setup_card(card_t *c,char slot[16],char note[96]) {
+    const directory_setup_view_t *v=menu_online_view?menu_online_view():NULL;
+    if(!v||v->state==DSET_IDLE||v->state==DSET_CANCELLED||v->state==DSET_READY)return 0;
+    c->name="SET UP ONLINE PLAY";c->adjustable=0;c->options=NULL;c->option_count=0;
+    if(v->state==DSET_NO_CARD)strcpy(slot,"NO VMU");
+    else if(v->state==DSET_CHECKING)strcpy(slot,"CHECKING VMU");
+    else snprintf(slot,16,"VMU %c%u",'A'+v->port,v->unit);
+    c->value=slot;
+    switch(v->state) {
+    case DSET_CHECKING:c->note="Checking online-play setup...";break;
+    case DSET_NO_CARD:c->note="Insert a VMU to continue.";break;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    case DSET_NEEDS_TRANSFER:c->note=DCON_TEXT_OFFER;break;
+    case DSET_GATHER:snprintf(note,96,DCON_TEXT_GATHER " %u%%",v->needed);c->note=note;break;
+    case DSET_SYNC:case DSET_CONNECTING:c->note=DCON_TEXT_CONNECTING;break;
+    case DSET_SAVING:c->note=DCON_TEXT_SAVING;break;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG && defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    case DSET_SETUP_FAILED: {
+        extern void directory_console_last_text(char *,size_t);
+        char last[64];directory_console_last_text(last,sizeof last);
+        snprintf(note,96,"Could not finish. %s",last);c->note=note;
+        break;
+    }
+#else
+    case DSET_SETUP_FAILED:c->note=DCON_TEXT_FAILED;break;
+#endif
+#else
+    case DSET_NEEDS_TRANSFER:c->note="Online-play setup cannot be created in this build.";break;
+#endif
+    case DSET_CLOCK:c->note="Set the console clock, then check again.";break;
+    case DSET_RENEW:c->note="Online-play setup needs to be renewed.";break;
+    case DSET_CORRUPT:c->note="Online-play setup could not be verified.";break;
+    case DSET_FULL:
+        snprintf(note,96,"%u free block%s required for online setup.",v->needed,v->needed==1?"":"s");c->note=note;break;
+    case DSET_CHANGED:c->note="The VMU changed. Checking again...";break;
+    default:c->note="Could not read this VMU. Reinsert it.";break;
+    }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if(v->state==DSET_GATHER||v->state==DSET_SYNC||v->state==DSET_CONNECTING||v->state==DSET_SAVING)return 1;
+#endif
+    return v->state==DSET_CHECKING?1:2;
+}
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+#include "net/crossplay_catalog.h"
+/* Public list wording. 0: the shared DCE wording fits this state. */
+static int public_browser_card(card_t *c, const directory_browser_view_t *v, int selected, char *note, size_t size) {
+    static const char *const reasons[] = {   /* enum crossplay_reason */
+        "This game is closed.", "This game has stopped reporting.", "Runs a network version we cannot join.",
+        "Dedicated servers cannot be joined yet.", "Allows more players than we can join.", "Mode not supported yet.",
+        "Map not on this disc.", "Vehicles are too heavy for a modem.", "This mode is too heavy for a modem.", "Too many players for a modem.", "This game is full.", "Needs a broadband adapter. Not on a modem.", "Joining public games is not ready yet.", NULL };
+    if (v->error == DB_ERR_ENTROPY) { c->note = "Needs VMU online setup. Press A on REFRESH."; return 1; }
+    if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
+    if (v->state == DB_ERROR) {
+        c->note = v->error == DB_ERR_CA ? "Security certificate is missing from this disc." :
+                  v->error == DB_ERR_ENTROPY ? "Needs VMU online setup. Press A on REFRESH." :
+                  v->error == DB_ERR_CLOCK ? "Set the console clock before connecting." :
+                  v->error == DB_ERR_VERIFY ? "Could not verify the game list's certificate." :
+                  v->error == DB_ERR_PROTOCOL ? "The game list could not be read. Try REFRESH." :
+                  v->error == DB_ERR_MEMORY ? "Not enough memory to load games." :
+                  v->error == DB_ERR_JOIN ? "Could not join this game. Try REFRESH." :
+                  "Could not reach the game list. Try REFRESH.";
+        return 1;
+    }
+    if (selected >= 2 && selected - 2 < (int)v->count && v->state != DB_LOADING) {
+        const directory_browser_row_t *r = &v->rows[selected - 2];
+        const char *why = r->reason == CP_REASON_MODEM ? reasons[r->reason] :
+                          r->official && v->feed_down ? "OFFICIAL. Game list offline, so not confirmed online." :
+                          r->official && r->joinable ? "OFFICIAL SERVER" : v->state == DB_STALE ? "This list is out of date. Try REFRESH." :
+                          r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
+        snprintf(note, size, "%s  %s  v%u%s%s", r->map, r->mode, r->version, why ? "  " : "", why ? why : "");
+        c->note = note;
+        return 1;
+    }
+    if (selected == 0 && v->pages > 1 && v->state != DB_LOADING) {
+        snprintf(note, size, "%u games%s. Left and right change page.", v->total, v->partial ? " shown of more" : "");
+        c->note = note;
+        return 1;
+    }
+    return 0;
+}
+#endif
+static void page_mp_browser(page_t *p, const menu_t *m) {
+    const directory_browser_view_t *v = menu_directory_view ? menu_directory_view() : NULL;
+    const unsigned count = v && v->count <= DIRECTORY_BROWSER_ROWS ? v->count : 0;
+    list_item_t rows[DIRECTORY_BROWSER_ROWS + 2] = {{0}};
+    char slots[DIRECTORY_BROWSER_ROWS][8];
+    rows[0].label = "REFRESH"; rows[1].label = "DIRECT CONNECT";
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    char page_text[24];
+    static char public_note[128];
+    const int public_list = menu_mp_crossplay_on(m) && v;
+    if (public_list && v->pages > 1) { snprintf(page_text, sizeof page_text, "PAGE %u/%u", v->page + 1u, v->pages); rows[0].value = page_text; }
+#endif
+    for (unsigned i = 0; i < count; ++i) {
+        snprintf(slots[i], sizeof slots[i], "%u/%u", v->rows[i].players, v->rows[i].capacity);
+        rows[i+2].label = v->rows[i].name;
+        rows[i+2].value = slots[i];
+        rows[i+2].dim = v->state != DB_READY || !v->rows[i].joinable ? LIST_DIM : 0;
+    }
+    const int selected = m->mp_row >= 0 && m->mp_row < (int)count + 2 ? m->mp_row : 0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    mp_title(p, "FIND MATCH", menu_directory_modem && menu_directory_modem(m) ? "JOIN - BROADBAND ONLY" : "JOIN", "CONNECTION LOST");
+#else
+    mp_title(p, "FIND MATCH", "JOIN", "CONNECTION LOST");
+#endif
+    list_rows(p, rows, (int)count + 2, selected);
+    card_t c = {0}; c.name = rows[selected].label;
+    c.value = menu_mp_crossplay_on(m) ? "PC MATCHES" : "DREAMCAST MATCHES";
+    /* Direct connect is the fallback and always works from here: its own note wins. */
+    if (selected == 1) c.note = "Enter the host address and port.";
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    else if (public_list && public_browser_card(&c, v, selected, public_note, sizeof public_note)) { }
+#endif
+    else if (!v || v->state == DB_IDLE) c.note = "Select REFRESH to find matches.";
+    else if (v->state == DB_LOADING) c.note = "Finding matches...";
+    else if (v->state == DB_EMPTY) c.note = "No compatible matches found.";
+    else if (v->state == DB_STALE) c.note = "This list is out of date. Try REFRESH.";
+    else if (v->state == DB_ERROR) {
+        c.note = v->error == DB_ERR_VERIFY ? "Could not verify the match list." :
+                 v->error == DB_ERR_ENTROPY ? "Secure connection setup is unavailable." :
+                 v->error == DB_ERR_CLOCK ? "Set the console clock before connecting." :
+                 v->error == DB_ERR_CONFIG ? "No match directory is configured." :
+                 v->error == DB_ERR_PROTOCOL ? "Dreamcast match listings: not in this build." :
+                 v->error == DB_ERR_MEMORY ? "Not enough memory to load matches." :
+                 v->error == DB_ERR_JOIN ? "Could not join this match. Try REFRESH." :
+                 "Could not load matches. Try REFRESH.";
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+        if (v->error != DB_ERR_JOIN) {
+            extern void directory_fetch_last_text(char *,size_t);
+            static char diag_note[96];char last[40];directory_fetch_last_text(last,sizeof last);
+            snprintf(diag_note,sizeof diag_note,"No list. Code %d. %s",(int)v->error,last);c.note=diag_note;
+        }
+#endif
+    } else if (selected >= 2) {
+        const directory_browser_row_t *r = &v->rows[selected-2];
+        c.value = r->map; c.note = r->players >= r->capacity ? "This match is full." :
+            !r->joinable ? "This match is not available to join." : r->mode;
+    } else c.note = "Check for available matches.";
+    char online_slot[16],online_note[96];
+    const int setup=selected==0?online_setup_card(&c,online_slot,online_note):0;
+    card_draw(p, &c);
+    footer(p,setup==1?hints_select+1:setup==2?ONLINE_HINTS:hints_select,setup==1?1:2,NULL,0);
+}
+
 /* SET UP MATCH (F15, UI-13; MP ELF only): the match a LOCAL (LAN) or HEAD-TO-HEAD (IP) HOST opens; START opens the lobby, where START alone is the match with bots
  * (menu.c PAGE_MP / PAGE_MP_HOST, main.c launch 17 level_multiplayer). A hairline over START. */
 static void page_mp(page_t *p, const menu_t *m) {
@@ -1671,7 +1931,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     const char *const *const types = mp_type_names;
     const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, tg = mp_type_teams(type), map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
     const int locked = menu_mp_bots_locked(m), xplay = menu_mp_crossplay(m) != 0, map_off = xplay && !menu_mp_map_shared(map), lan = m->mp_kind == MP_KIND_LAN, off = menu_mp_offline(m);
-    const int lx = lan ? menu_mp_lan_xplay(m) : MENU_LAN_NONE, no_start = map_off || lx == MENU_LAN_XBOX;   /* XBOX: an Xbox cannot join this host */
+    const int lx = lan ? menu_mp_lan_xplay(m) : MENU_LAN_NONE, net_ok = menu_mp_net_rules(m), find_off = m->mp_kind == MP_KIND_FIND && !net_ok, no_start = map_off || find_off;   /* a listed match must be one the network match can carry */
     const int bots = locked ? 0 : m->mp_bots >= off && m->mp_bots <= MENU_MP_BOTS_MAX ? m->mp_bots : off ? 3 : 0, team = m->mp_team & 1;   /* OFFLINE (BOTS): 1..7 */   /* the saved count is kept; locked shows 0 */
     const int score_n = menu_mp_score_count(type), score = m->mp_score >= 0 && m->mp_score < score_n ? m->mp_score : 0, skill = m->mp_skill >= 0 && m->mp_skill < MENU_MP_SKILLS ? m->mp_skill : 1;
     const char *map_names[MAP_MP_COUNT];
@@ -1689,19 +1949,25 @@ static void page_mp(page_t *p, const menu_t *m) {
     snprintf(team_value, sizeof(team_value), "< %s >", teams[team]);
     snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
     snprintf(skill_value, sizeof(skill_value), locked ? "%s" : "< %s >", skills[skill]);
-    const char *const lock_note = m->mp_kind == MP_KIND_FIND ? "No bots in open matches." : "No bots during crossplay.";
+    const char *const lock_note = "No bots during crossplay.";
     mp_title(p, off ? "OFFLINE (BOTS)" : m->mp_kind == MP_KIND_H2H ? "HEAD-TO-HEAD (IP)" : m->mp_kind == MP_KIND_FIND ? "FIND MATCH" : "LOCAL (LAN)", "SET UP MATCH", off ? NULL : "CONNECTION LOST");
     int k = 0;
     list_row(p, k++, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
     list_row_ex(p, k++, "MAP", map_value, m->mp_row == MP_ROW_MAP, map_off ? LIST_VALUE_DIM : 0);
-    if (lan) list_row_ex(p, k++, "CROSSPLAY", lan_xplay_names[lx], m->mp_row == MP_ROW_XPLAY, LIST_ADJUST);
+    if (lan && !m->mp_round_edit) list_row_ex(p, k++, "CROSSPLAY", lan_xplay_names[lx], m->mp_row == MP_ROW_XPLAY, LIST_ADJUST);
     list_row_ex(p, k++, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS, locked ? LIST_DIM : 0);
     list_row_ex(p, k++, "TEAM", tg ? team_value : NULL, m->mp_row == MP_ROW_TEAM, tg ? 0 : LIST_DIM);   /* a type without teams: faint (the cursor skips it) */
     list_row(p, k++, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
     list_row_ex(p, k++, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL, locked ? LIST_DIM : 0);
+    {
+        const int late_live = menu_mp_net_rules(m) && !menu_mp_crossplay_on(m);
+        list_row_ex(p, k++, "JOIN IN PROGRESS", late_live ? (m->mp_late ? "< ON >" : "< OFF >") : NULL, m->mp_row == MP_ROW_LATE, late_live ? 0 : LIST_DIM);   /* faint when the match is not a network match (the cursor skips it) */
+    }
+    const int veh_live = map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + map))), veh_on = mpo_vehicles_on(type);
+    list_row_ex(p, k++, "VEHICLES", veh_live ? (veh_on ? "< ON >" : "< OFF >") : NULL, m->mp_row == MP_ROW_VEHICLES, veh_live ? 0 : LIST_DIM);   /* faint on a map without vehicles (the cursor skips it) */
     list_row(p, k++, "GAME OPTIONS", mpo_custom_any() ? "CUSTOM" : "DEFAULT", m->mp_row == MP_ROW_OPTIONS);
     mp_hairline(p, k);
-    const list_item_t start = { "START", NULL, 0, no_start ? LIST_DIM : 0 };
+    const list_item_t start = { m->mp_round_edit ? "DONE" : "START", NULL, 0, no_start ? LIST_DIM : 0 };
     list_row_at(p, p->list_top + k * p->pitch + MP_GAP, &start, m->mp_row == MP_ROW_START, k);
     card_t c = { 0 };
     c.adjustable = 1;
@@ -1728,11 +1994,22 @@ static void page_mp(page_t *p, const menu_t *m) {
         if (locked) { c.name = "BOT SKILL"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
         c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill];
         break;
+    case MP_ROW_LATE:
+        c.name = "JOIN IN PROGRESS"; c.value = m->mp_late ? "< ON >" : "< OFF >"; c.options = late_names; c.option_count = 2; c.option_current = m->mp_late != 0;
+        c.note = m->mp_late ? "New players can join while the match runs." : "Only the players who start the match can play.";
+        break;
+    case MP_ROW_VEHICLES:
+        c.name = "VEHICLES"; c.value = veh_on ? "< ON >" : "< OFF >"; c.options = late_names; c.option_count = 2; c.option_current = veh_on;
+        c.note = "Off lets a dial-up match hold 4 players, on holds 2.";
+        break;
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
-    default: c.name = "START"; c.adjustable = 0; c.note = lx == MENU_LAN_XBOX ? MP_XBOX_NO_HOST : map_off ? "Not available during crossplay." : off ? "Start the match." : "Open the match and wait."; faint = no_start; break;
+    default: c.name = m->mp_round_edit ? "DONE" : "START"; c.adjustable = 0; c.note = m->mp_round_edit ? (net_ok ? "The room plays this next." : "Online needs a listed score and a Halo CE map.") : find_off ? "Online needs a listed score and a Halo CE map." : map_off ? "Not available during crossplay." : off ? "Start the match." : !net_ok ? "Plays with bots on this console only." : "Open the match and wait."; faint = no_start; break;
     }
+    char online_slot[16], online_note[96];
+    const int setup = m->mp_kind == MP_KIND_FIND && m->mp_row == MP_ROW_START && !m->mp_round_edit ? online_setup_card(&c, online_slot, online_note) : 0;
     card_draw(p, &c);
-    if (faint) footer(p, hints_back, 1, NULL, 0);
+    if (setup) footer(p, setup == 1 ? hints_select + 1 : ONLINE_HINTS, setup == 1 ? 1 : 2, NULL, 0);
+    else if (faint) footer(p, hints_back, 1, NULL, 0);
     else if (m->mp_row >= MP_ROW_OPTIONS) footer(p, hints_select, 2, NULL, 0); else footer(p, hints_adjust, 2, NULL, 0);
 }
 
@@ -1741,7 +2018,7 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
     static const char *const names[MP_HUB_ROWS] = { "OFFLINE (BOTS)", "FIND MATCH", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
     static const char *const notes[MP_HUB_ROWS] = {
         "You against bots on this console. No network.",   /* OFFLINE (BOTS): Gouache 11-05 */
-        "Matches on the internet, with Crossplay if you want it.", "Consoles on the same network.",   /* FIND MATCH: Gouache 11-05 */ "One other console, by its address.",
+        "Play people online.", "Consoles on the same network.",   /* FIND MATCH: Gouache 11-07 */ "One other console, by its address.",
         "Your callsign and armour, as others see them.", "Rules, players, items and indicators for matches you host."
     };
     char callsign[MP_CALLSIGN_CAP];
@@ -1761,45 +2038,41 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
-/* FIND MATCH / LOCAL (LAN) (UI-13): CROSSPLAY (FIND MATCH: PC OFF / ON, its own saved bit; LOCAL (LAN): NONE / PC / XBOX), JOIN, HOST. FIND MATCH's JOIN and HOST ask the
- * service's hooks (find_hooks.c: this build has none, its pop-up). LOCAL (LAN) JOIN with XBOX is the Xbox search (F-MP-XBOX-PROBE): its note follows the search. */
-/* The JOIN note during and after the Xbox search: what it found, never more (Lead 11-05: never found / joined / play). Several: the count, and each address on its
- * own line under it in *list (Gouache 11-05; the card drops the list when it does not fit). */
-static void mp_ip_text(char *out, size_t cap, uint32_t a, const char *tail) {
-    snprintf(out, cap, "%03u.%03u.%03u.%03u%s", (unsigned)(a >> 24), (unsigned)(a >> 16 & 255u), (unsigned)(a >> 8 & 255u), (unsigned)(a & 255u), tail);
-}
-static const char *mp_xbox_note(const menu_net_view_t *v, char *buf, size_t cap, char *list, size_t list_cap, const char **extra) {
-    *extra = NULL;
-    if (v->xb_state == MENU_XB_SEARCHING) return "Searching your network...";
-    if (v->xb_count == 1) { mp_ip_text(buf, cap, v->xb_ip[0], " answered."); return buf; }
-    if (v->xb_count) {
-        const unsigned n = v->xb_count < 4u ? v->xb_count : 4u;
-        size_t at = 0;
-        list[0] = 0;
-        for (unsigned i = 0; i < n && at + 17 <= list_cap; i++) { mp_ip_text(list + at, list_cap - at, v->xb_ip[i], i + 1 < n ? "\n" : ""); at += strlen(list + at); }
-        *extra = list;
-        snprintf(buf, cap, "%u Xbox consoles answered.", n);
-        return buf;
-    }
-    return v->xb_state == MENU_XB_DONE ? "No Xbox answered." : "Looks for Xbox consoles and lists what answers.";   /* Gouache 11-05: not the CROSSPLAY note again */
-}
+/* FIND MATCH / LOCAL (LAN) (UI-13): CROSSPLAY (FIND MATCH: PC OFF / ON, native admission, the row only in an MP_OPENCE image; LOCAL (LAN): NONE / PC), JOIN, HOST. FIND MATCH's JOIN is the signed list. */
 static void page_mp_kind(page_t *p, const menu_t *m) {
-    const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row < MP_KIND_ROWS ? m->mp_kind_row : 0;
-    const int on = (m->mp_crossplay & (find ? MENU_XPLAY_FIND : MENU_XPLAY_LAN | MENU_XPLAY_LAN_XBOX)) != 0, lx = find ? MENU_LAN_NONE : menu_mp_lan_xplay(m), xbox = lx == MENU_LAN_XBOX;
+    const int first = menu_mp_kind_first(m);   /* FIND MATCH without MP_OPENCE: no PC CROSSPLAY row, JOIN and HOST move up */
+    const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row >= first && m->mp_kind_row < MP_KIND_ROWS ? m->mp_kind_row : first;
+    const int crossplay = menu_mp_crossplay_on(m), lx = find ? MENU_LAN_NONE : menu_mp_lan_xplay(m), on = find ? crossplay : lx != MENU_LAN_NONE;
     const char *const xname = find ? "PC CROSSPLAY" : "CROSSPLAY", *const xvalue = find ? on_off[on] : lan_xplay_names[lx];
     mp_title(p, "MULTIPLAYER", find ? "FIND MATCH" : "LOCAL (LAN)", "CONNECTION LOST");
-    list_row_ex(p, MP_KIND_XPLAY, xname, xvalue, row == MP_KIND_XPLAY, LIST_ADJUST);
-    list_row_ex(p, MP_KIND_JOIN, "JOIN", NULL, row == MP_KIND_JOIN, 0);
-    list_row_ex(p, MP_KIND_HOST, "HOST", NULL, row == MP_KIND_HOST, xbox ? LIST_DIM : 0);
-    char xnote[40], xlist[4 * 16 + 1];
+#if DCE_OPENCE
+    const int xdim = find && m->mp_net.busy;
+#else
+    const int xdim = 0;
+#endif
+    if (first == MP_KIND_XPLAY) list_row_ex(p, MP_KIND_XPLAY, xname, xvalue, row == MP_KIND_XPLAY, xdim ? LIST_DIM : LIST_ADJUST);
+    list_row_ex(p, MP_KIND_JOIN - first, "JOIN", NULL, row == MP_KIND_JOIN, 0);
+    list_row_ex(p, MP_KIND_HOST - first, "HOST", NULL, row == MP_KIND_HOST, find && crossplay ? LIST_DIM : 0);
     card_t c = { 0 };
     switch (row) {
-    case MP_KIND_XPLAY: c.name = xname; c.value = xvalue; c.adjustable = 1; c.note = find ? MP_XPLAY_NOTE : lan_xplay_notes[lx]; break;
-    case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Pick an open match from the list." : xbox ? mp_xbox_note(&m->mp_net, xnote, sizeof xnote, xlist, sizeof xlist, &c.extra) : "Type the other console's address."; break;   /* Gouache 11-05 */
-    default: c.name = "HOST"; c.note = find ? "Set up a match and open it to the internet." : xbox ? MP_XBOX_NO_HOST : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
+    case MP_KIND_XPLAY:
+        c.name = xname; c.value = xvalue; c.adjustable = !xdim;
+#if DCE_OPENCE
+        c.note = !find ? lan_xplay_notes[lx] : m->mp_net.busy ? "Disconnect before changing this setting." :
+#if DCE_OPENCE_WORLD_PROBE
+            "PC map test. Gameplay is incomplete.";
+#else
+            "Tests a PC connection. PC gameplay: not in this build.";
+#endif
+#else
+        c.note = lan_xplay_notes[lx];
+#endif
+        break;
+    case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Pick an open match from the list." : "Type the other console's address."; break;   /* Gouache 11-05 */
+    default: c.name = "HOST"; c.note = find ? (crossplay ? "PC hosting: not in this build." : "Set up a match and open it to the internet.") : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
     }
     card_draw(p, &c);
-    if (row == MP_KIND_XPLAY) footer(p, hints_adjust, 2, NULL, 0); else if (xbox && row == MP_KIND_HOST) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
+    if (row == MP_KIND_XPLAY && !xdim) footer(p, hints_adjust, 2, NULL, 0); else if (row == MP_KIND_XPLAY || (find && crossplay && row == MP_KIND_HOST)) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
 }
 
 /* GAME OPTIONS (UI-12, docs/archive/ui/MP_OPTIONS_TREE.md): the hub, and the page a hub row opens. A value row is "< VALUE >"; a row the engine does not read yet is faint with
@@ -2207,7 +2480,11 @@ static void page_op_roster(page_t *p, const menu_t *m) {
     const opr_row_t *r = &opr_rows[row < OPS_ROSTER ? row : 0];
     const int st = row < OPS_ROSTER ? o->bot[row].state : OPS_BOT_RECRUITED;
     char name[24], value[40], note[400];
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
+    ocx_card_t card = { 0 };
+#else
     ocx_card_t card;
+#endif
     const int have = row < OPS_ROSTER && ocx_card(row, &card);
     note[0] = 0;
     if (imp >= 0) {   /* an imported friend: built name, the BIO from the code, trust; A seats them like any recruit, L sends them home */
@@ -2699,7 +2976,11 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
         const int k = m->ff_score_row >= 0 && m->ff_score_row < t->count ? m->ff_score_row : 0;
         const ffr_entry_t *e = &t->e[k];
         const int fav = ffr_favourite(e);
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
+        snprintf(name, sizeof(name), "#%u  %lu", (unsigned)k + 1u, (unsigned long)e->score);
+#else
         snprintf(name, sizeof(name), "#%d  %lu", k + 1, (unsigned long)e->score);
+#endif
         char pl[8];
         ffr_players_text(pl, sizeof(pl), e->humans ? e->humans : 1u, e->bots);
         char contract[16] = "";
@@ -3161,7 +3442,7 @@ int menu_draw_logo_shown(void) { return md_logo; }
 unsigned menu_draw_time_key(const menu_t *m, uint64_t now) {
     if (m->page == PAGE_TITLE) return title_pulse(now) / 10;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if ((m->page == PAGE_MP || m->page == PAGE_MP_HUB || m->page == PAGE_MP_KIND || menu_mp_net_page(m->page)) && net_blinks(&m->mp_net)) return 1u + (unsigned)((now / NET_BLINK_MS) & 1u);   /* the dot blinks: 2 redraws a second */
+    if (menu_mp_page(m->page) && net_blinks(&m->mp_net)) return 1u + (unsigned)((now / NET_BLINK_MS) & 1u);   /* the dot blinks: 2 redraws a second */
 #endif
     if (m->page == PAGE_WIDE_TEST) return now < m->wide_deadline ? (unsigned)((m->wide_deadline - now + 999) / 1000) : 0;   /* the seconds the page shows */
     return 0;
@@ -3602,6 +3883,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
     if (m->page == PAGE_MP) { page_mp(&p, m); return 1; }   /* outside the menu_page_t list (menu.h) */
     if (m->page == PAGE_MP_HUB) { page_mp_hub(&p, m); return 1; }
     if (m->page == PAGE_MP_KIND) { page_mp_kind(&p, m); return 1; }
+    if (m->page == PAGE_MP_BROWSER) { page_mp_browser(&p, m); return 1; }
     if (m->page == PAGE_MP_HOST) { page_mp_host(&p, m); return 1; }
     if (m->page == PAGE_MP_JOIN) { page_mp_join(&p, m); return 1; }
     if (m->page == PAGE_MP_LEAVE) { page_mp_leave(&p, m); return 1; }

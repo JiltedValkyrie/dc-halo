@@ -1,5 +1,24 @@
 # Title controls
 
+MULTIPLAYER opens OFFLINE (BOTS), FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), CUSTOMISE and GAME OPTIONS.
+HOST first opens SET UP MATCH; A on START opens the network lobby. A LOCAL (LAN)
+host shows its network address, a HEAD-TO-HEAD (IP) host its public address, a
+listed FIND MATCH host none. JOIN enters ADDRESS and PORT digit by digit: A edits
+or accepts, up/down changes a digit, left/right selects the next digit. FIND MATCH
+JOIN opens the match list: REFRESH, DIRECT CONNECT, the open matches.
+HOST START lights when both players are ready; A on START loads
+the agreed match on both consoles. Alone on LOCAL (LAN) or HEAD-TO-HEAD (IP),
+START is a match against bots. B on either lobby page ends the session and keeps
+the link; during the loading wait, B/Backspace cancels on a fresh press.
+A paired demo, DreamPi and hardware qualification remain pending.
+
+Private native test images built with `MP_OPENCE=1` add CROSSPLAY on FIND MATCH. On its public game list, left and right change page.
+It starts OFF; A or left/right toggles it while disconnected. ON connects to
+the supplied native OpenCE PC address for admission and roster testing only;
+shared gameplay is still pending. HOST requires OFF. B cancels the native
+connection; leaving MULTIPLAYER waits for cleanup before returning to MAIN.
+The ordinary DC mode remains available in the same image.
+
 - START or A: open menu; select highlighted item.
 - D-pad or stick up/down: select Campaign, Multiplayer, Outpost Firefight, EXTRAS (A opens ONI DATABASE, DISCOGRAPHY, THEATRE, ACHIEVEMENTS and SKULLS: up/down pick, A opens, B goes back; THEATRE is faint until you have seen a cutscene), Settings, Credits; MULTIPLAYER from disc 1 or 2 asks INSERT DISC 3 (B back) and starts the multiplayer half, on a single image of both it starts at once; on the multiplayer half CAMPAIGN or OUTPOST FIREFIGHT goes back (INSERT DISC 1 on discs); there MULTIPLAYER opens the MULTIPLAYER page: up/down pick FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), CUSTOMISE or GAME OPTIONS, A opens it; on FIND MATCH left/right or A sets PC CROSSPLAY, on LOCAL (LAN) CROSSPLAY (NONE, PC, XBOX: right or A the next, left the one before; with XBOX HOST is faint), A on JOIN opens JOIN BY ADDRESS (LOCAL (LAN) with XBOX: A searches for Xbox consoles, A again after the search searches again), A on HOST opens SET UP MATCH; HEAD-TO-HEAD (IP) and JOIN BY ADDRESS: A on ADDRESS or PORT edits it, up/down the digit, left/right the next digit, A or B done; A on JOIN joins, A on HOST opens SET UP MATCH; on SET UP MATCH up/down pick a row (TEAM only in TEAM SLAYER), left/right change it, A on START opens HOST, where A on START with nobody joined begins against bots; CUSTOMISE: up/down rows; A on NAME edits it, up/down the letter, left/right the next, A or B done; left/right the COLOUR shade and SEX; A on DONE or B goes back; a faint row takes the cursor and does nothing; B on HOST / JOIN keeps the connection and goes back, B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER (up/down, A: STAY CONNECTED or DISCONNECT); a failure box (CANNOT JOIN, NO NETWORK, CANNOT HOST, CONNECTION LOST): A or B closes it; B goes back one page ([GAME_GUIDE.md](GAME_GUIDE.md#multiplayer-disc-3-against-bots)) (over a running campaign the main menu lists only Resume and Settings: the three modes and the credits are not listed; over an OUTPOST or FIREFIGHT run SETTINGS does not list VIDEO) (OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY are Halo: DCE extras, not in OpenCE).
 - Hold direction: repeat after 400 ms, then every 140 ms.
@@ -394,3 +413,16 @@ Weapon feedback / far enemies: battery percentage and heat follow held weapon; e
 - UPFAILS (`dbg_upfails`, last row of TOOLS): `upfail_note` records every texture upload failure, object card skipped, render buffer refusal and XFAR mesh / card skip (name, tag, data index, size, format, mips, bytes asked, the free video and main pools, reason, load phase) in a 32 row log (about 3 KB, allocated at the first failure) and prints `UPFAIL ...` on serial; `upfails_draw` shows 8 rows a page. With it on the tag names are not dropped after the load (about 150-190 KB), so a failure in play reads its name.
 
 Field of view (VIDEO > DISPLAY): 40 to 90 degrees in 1 degree steps; Performance, Balanced and Fidelity 60 degrees, Xtreme 70 degrees (HALOCFG v43; Fidelity was 70). Campaign gameplay only, including vehicle view and weapon zoom; cinematics and scripted cameras keep their own lenses. Applies on resume. Saved in optional HALOCFG byte 324 (325 bytes total); old preset saves take their preset lens, old custom saves keep 70 degrees. Hold LEFT / RIGHT on sliders: one step immediately, 400 ms delay, then one step every 140 ms. Short presses move one step.
+
+
+Network admission: HOST and JOIN start at once. The only check is the version: a different image is refused with DIFFERENT VERSION. B ends the session and keeps an existing link; DISCONNECT closes it.
+
+
+### Multiplayer VMU leaderboard
+
+SETTINGS > CONSOLE > VMU SCREENS offers LEADERBOARD. It rotates through
+players in match ranking order every three seconds, showing rank, callsign,
+kills, deaths and K/D. YOU marks your player. Zero deaths show a dash for
+the ratio; long names end with a dash. Outside a match it shows LOADOUT.
+LEADERBOARD and CORTANA are the defaults. Native OpenCE score
+display is pending its statistics integration.

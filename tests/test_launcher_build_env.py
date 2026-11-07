@@ -81,6 +81,11 @@ class FreshCheckoutTests(unittest.TestCase):
         self.assertIn('@("--map", "a10")', text)
         self.assertLess(text.index("--all --effort $BakeEffort"), text.index('@a10Args'))   # a10 last, alone, after every other map
 
+    def test_build_game_exports_opence_source(self):   # PR #55 S2-2 (#65): mk/directory.mk stops the MP ELF without it
+        text = (ROOT / "tools" / "build-game.ps1").read_text(encoding="utf-8")
+        self.assertIn("'^(KOS_BASE|KOS_CC_BASE|DC_OUT|CDI_OUT|MSYS2_ROOT|OPENCE_SOURCE)=(.+)$'", text)
+        self.assertIn("899219cc", (ROOT / "config" / "paths.example.cfg").read_text(encoding="utf-8"))
+
     def test_the_venv_tool_installs_what_requirements_txt_lists(self):
         spec2 = importlib.util.spec_from_file_location("setup_build_venv", ROOT / "tools" / "setup_build_venv.py")
         tool = importlib.util.module_from_spec(spec2)
