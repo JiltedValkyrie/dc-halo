@@ -35284,6 +35284,8 @@ static const dcvh_placement_t *debug_vehicle_placement(int k, int *count, int *i
     *count = n;
     return found;
 }
+#endif
+#if SHADERS_TEST || START_POINT_TOOLS
 static int debug_pick_ok(int c) { return c >= (int)counts[1] ? c < menu_debug_clusters : debug_cluster_ok(c); }
 #endif
 /* DEBUG TELEPORT (Lead 11-07, Parity's keyboard driver cannot aim at the c10 lift_b control 2.3 wu off at 47 degrees): face the nearest control within
@@ -35303,6 +35305,34 @@ static void debug_teleport_face_control(void) {
     printf("DEBUG TELEPORT: facing control %d (name %u) at (%.1f %.1f %.1f), %.1f wu\n", best, (unsigned)device_controls.c[best].id, (double)c[0], (double)c[1], (double)c[2],
            (double)sqrtf(best_d2));
 }
+#if START_POINT_TOOLS
+/* TELEPORT TO CLUSTER, the control picks (Lead 11-07, b5: Parity's keyboard driver cannot steer 70+ wu to the a30_a bridge control or the c10 lift_b one): past the clusters
+ * (and the vehicles) come this BSP's bound device controls in table order; A stands the player DEBUG_CONTROL_STAND_WU in front of the pick (its "front" marker, else the
+ * machine's forward), on the first floor under that spot (start_floor_column), else at the control's own height, facing it, pitch level. Dev images only. */
+#define DEBUG_CONTROL_STAND_WU 1.2f
+int menu_debug_control_first = -1, menu_debug_control_count;   /* menu_draw.c names the picks CONTROL k OF n */
+static int debug_control_pick(int k) {   /* the k-th bound control of this BSP, -1 past the last */
+    for (uint32_t i = 0; i < device_controls.count; i++)
+        if (device_controls.c[i].bound && device_controls.c[i].id < DEVICE_NAMES && k-- == 0) return (int)i;
+    return -1;
+}
+static void debug_teleport_control(int i) {
+    const device_control_t *dc = &device_controls.c[i];
+    const float *c = devices.dev[dc->id].centre, *f = dc->has_front ? dc->front : devices.dev[dc->id].forward;
+    float fx = f[0], fy = f[1], fl = sqrtf(fx * fx + fy * fy);
+    if (fl < 1.0e-3f) { fx = cam[0] - c[0]; fy = cam[1] - c[1]; fl = sqrtf(fx * fx + fy * fy); }   /* a front straight up or down: the side the player is on */
+    if (fl < 1.0e-3f) { fx = 1.0f; fy = 0.0f; fl = 1.0f; }
+    const float sx = c[0] + DEBUG_CONTROL_STAND_WU * fx / fl, sy = c[1] + DEBUG_CONTROL_STAND_WU * fy / fl;
+    float z = c[2];
+    const int floor = coll_loaded() && start_floor_column(sx, sy, c[2] + 1.0f, c[2] - 3.0f, &z);
+    if (player_vehicle >= 0) vehicle_player_leave();
+    cam[0] = sx; cam[1] = sy; cam[2] = z + 0.1f + COLL_RADIUS + coll_eye_offset(player_head);
+    yaw = atan2f(c[1] - sy, c[0] - sx); pitch = 0.0f;
+    player_fall = 0; player_grounded = 0; walk_vel[0] = walk_vel[1] = 0.0f;
+    printf("DEBUG TELEPORT: control %d (name %u) at %.1f %.1f %.1f, stand %.1f %.1f %.1f (%s)\n", i, (unsigned)dc->id, (double)c[0], (double)c[1], (double)c[2],
+           (double)sx, (double)sy, (double)z, floor ? "floor" : "no floor: control height");
+}
+#endif
 
 static void debug_teleport_frame(void) {
     menu_debug_clusters = menu_dev_image && !cinema_mode && !mp_mode ? (int)counts[1] : 0;   /* never in a match */
@@ -35324,6 +35354,17 @@ static void debug_teleport_frame(void) {
             player_fall = 0; player_grounded = 0;
             printf("DEBUG TELEPORT: vehicle %d of %d, placement %d, type %u at (%.1f %.1f %.1f)\n", v, vehicle_picks, vehicle_index, (unsigned)vp->type, (double)vp->pos[0], (double)vp->pos[1], (double)vp->pos[2]);
         }
+    }
+#endif
+#if START_POINT_TOOLS
+    menu_debug_control_first = -1; menu_debug_control_count = 0;
+    for (uint32_t i = 0; menu_debug_clusters && i < device_controls.count; i++)
+        menu_debug_control_count += device_controls.c[i].bound && device_controls.c[i].id < DEVICE_NAMES;
+    if (menu_debug_control_count) { menu_debug_control_first = menu_debug_clusters; menu_debug_clusters += menu_debug_control_count; menu_debug_cluster_valid = debug_pick_ok; }
+    if (menu_debug_control_first >= 0 && menu_debug_teleport >= menu_debug_control_first) {
+        const int i = debug_control_pick(menu_debug_teleport - menu_debug_control_first);
+        menu_debug_teleport = -1;
+        if (i >= 0 && !cinematic_on && !gameplay.player.dead) { prf_cheat(&profile); debug_teleport_control(i); }   /* #23: nothing is earned this session */
     }
 #endif
     if (menu_debug_pick >= menu_debug_clusters) menu_debug_pick = 0;

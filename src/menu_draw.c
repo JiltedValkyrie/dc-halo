@@ -37,6 +37,9 @@ const char *profile_skull_name(unsigned skull) { return skull < PRF_SKULLS ? prf
 
 #include "theatre.h"
 #include "serial_tier.h"   /* SERIAL LOG: the image's default */
+#if SERIAL_VERBOSE
+extern int menu_debug_control_first, menu_debug_control_count;   /* level.c (START_POINT_TOOLS): TELEPORT TO CLUSTER's control picks */
+#endif
 #include "firefight_chat.h"   /* BUTTON GUIDE: the FIREFIGHT chat wheel line (ffc_wheel_hint_text) */
 #include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
 #include "outpost_profile.h"    /* OUTPOST: your Spartan's picklists and colour */
@@ -966,6 +969,13 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
         case VROW_TOOL_TELEPORT:
             *label = "TELEPORT TO CLUSTER";
             *note = "LEFT / RIGHT picks a room of this map, A moves you to its middle when you resume.";
+#if SERIAL_VERBOSE
+            if (menu_debug_control_first >= 0 && menu_debug_pick >= menu_debug_control_first) {   /* level.c debug_teleport_control: the picks past the rooms */
+                *note = "A stands you in front of the control when you resume.";
+                snprintf(value, cap, "< CONTROL %d OF %d >", menu_debug_pick - menu_debug_control_first + 1, menu_debug_control_count);
+                break;
+            }
+#endif
             if (menu_debug_clusters > 0) snprintf(value, cap, "< %d OF %d%s >", menu_debug_pick + 1, menu_debug_clusters,
                                                   menu_debug_cluster_valid && !menu_debug_cluster_valid(menu_debug_pick) ? " EMPTY" : "");
             else snprintf(value, cap, "IN A LEVEL ONLY");
