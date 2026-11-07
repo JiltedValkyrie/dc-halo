@@ -59,6 +59,7 @@ export async function proxyGuestNetwork(request, env, session, fetcher = fetch) 
   const headers = new Headers({ "X-Halo-Bridge-Key": env.GUEST_GATEWAY_KEY,
     "X-Halo-Session": session.id, "X-Halo-Session-Expires": String(session.expiresAt) });
   if (upgrade) headers.set("Upgrade", "websocket");
+  if (typeof session.client === "string" && /^[0-9a-f]{32}$/.test(session.client)) headers.set("X-Halo-Client", session.client);
   const role = request.headers.get("X-Halo-Guest-Role");
   if (role !== null) {
     if (request.method !== "POST" || match[1] || !["host", "join"].includes(role)) return answer(400, "Invalid role");
