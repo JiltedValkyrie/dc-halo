@@ -1140,7 +1140,14 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         actual *= wpn_damage_material_modifier(def, material_type);                      /* :1222 */
         /* :1229-1252 the headshot rule: damage reached the body, the struck material is a head, the damage can cause headshots and the
          * victim is not a player's unit (the campaign) */
+#if DCE_MULTIPLAYER   /* damage.c:1240-1259: game_engine_running() kills players too, and the multiplayer-headshot bit doubles */
+        if ((a || mp_match) && damage_amount > 0.0f && head && def) {
+            if (def->flags & WPN_DAMAGE_CAN_CAUSE_HEADSHOTS) killed_instantly = 1;
+            else if (mp_match && (def->flags & WPN_DAMAGE_CAN_CAUSE_MULTIPLAYER_HEADSHOTS)) actual *= 2.0f;
+        }
+#else
         if (a && damage_amount > 0.0f && head && def && (def->flags & WPN_DAMAGE_CAN_CAUSE_HEADSHOTS)) killed_instantly = 1;
+#endif
         if (max_body > 0.0f) { body_loss = actual; body_fraction = actual / max_body; }
     }
 
