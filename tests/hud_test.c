@@ -835,6 +835,17 @@ static void test_plasma_battery(void) {
     }
 }
 
+static void test_item_name(void) {   /* the swap prompt's weapon name (her b1 report: "Hold [X] to swap for Picked up a plasma pistol") */
+    static const uint16_t pickup[] = {'P','i','c','k','e','d',' ','u','p',' ','a',' ','n','e','e','d','l','e','r'};
+    static const uint16_t plain[] = {'n','e','e','d','l','e','r'};
+    static const uint16_t bare[] = {'P','i','c','k','e','d',' ','u','p',' '};
+    CHECK(hud_item_name_skip(pickup, 19) == 10);
+    CHECK(hud_item_name_skip(plain, 7) == 0);
+    CHECK(hud_item_name_skip(bare, 10) == 0);   /* nothing after the prefix: shown whole */
+    CHECK(hud_item_name_skip(pickup, 5) == 0);
+    CHECK(hud_item_name_skip(NULL, 0) == 0);
+}
+
 int main(int argc, char **argv) {
     const char *path = "assets_build/a10/tags.pak";
     const char *dump_mode = NULL;
@@ -863,6 +874,7 @@ int main(int argc, char **argv) {
         }
     }
     if (dump_mode) { dump(dump_mode); return 0; }
+    test_item_name();
     test_geometry();
     test_inset();
     test_flash();

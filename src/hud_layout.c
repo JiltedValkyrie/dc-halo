@@ -1017,3 +1017,11 @@ int hud_string_get(const uint8_t *b, uint32_t size, int index, const uint16_t **
     *length = (*text)[n - 1] == 0 ? n - 1 : n;
     return 1;
 }
+
+int hud_item_name_skip(const uint16_t *text, int length) {
+    static const char prefix[] = "Picked up ";
+    const int n = (int)sizeof(prefix) - 1;
+    if (!text || length <= n) return 0;
+    for (int i = 0; i < n; i++) if (text[i] != (uint16_t)(unsigned char)prefix[i]) return 0;
+    return n;
+}
