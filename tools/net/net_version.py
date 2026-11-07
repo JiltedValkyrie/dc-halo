@@ -7,6 +7,8 @@ are checked here, once, when the image is made:
 
  - the ELF holds exactly one version string, and it is the one this repository's src/version.h spells;
  - every staged map with a pvp_manifest.bin: every listed file is there, with the listed size and CRC32, and the record CRC holds;
+ - every staged map with crossplay sidecars: both are there and listed, and OCCT names the staged OCID, tagindex.bin and
+   weapons.bin by SHA-256 (the console reads only the sidecars, src/net/opence_content_kos.c);
  - every staged directory config (DIRDCE.CFG, DIRNATIVE.CFG) carries the version src/ builds with: the console refuses any other before it touches the network;
  - prints the build value and each staged map's value, as the console computes them.
 
@@ -14,6 +16,7 @@ Exit 0 only when all of it holds. This says nothing about the disc a player burn
 from __future__ import annotations
 
 import argparse
+import hashlib
 from pathlib import Path
 import re
 import struct
@@ -23,7 +26,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.assets.mp_maps import MP_MAPS  # noqa: E402
-from tools.net import configure_directory, pvp_manifest as manifest  # noqa: E402
+from tools.net import configure_directory, opence_content, pvp_manifest as manifest  # noqa: E402
 
 VERSION_STRING = re.compile(rb"Halo: DCE (\d+\.\d+\.\d+)\+(\d+)\.([0-9A-Za-z-]+)\0")
 
@@ -68,9 +71,11 @@ def check_map(stage: Path, folder: str) -> int:
     if zlib.crc32(records) & 0xFFFFFFFF != record_crc:
         raise VersionError(f"{folder}: manifest record CRC")
     seen = 0
+    listed = set()
     for i in range(count):
         path_bytes, size, crc = manifest.RECORD.unpack_from(records, i * manifest.RECORD_SIZE)
         rel = path_bytes.rstrip(b"\0").decode("ascii")
+        listed.add(rel)
         path = stage / rel
         if not path.is_file():
             raise VersionError(f"{folder}: {rel} is listed and not staged")
@@ -80,7 +85,33 @@ def check_map(stage: Path, folder: str) -> int:
         seen += size
     if seen != total:
         raise VersionError(f"{folder}: manifest total {total}, files {seen}")
+    check_native(stage, folder, listed)
     return count
+
+
+def check_native(stage: Path, folder: str, listed: set[str]) -> bool:
+    """The crossplay sidecars of one map, what the console no longer hashes. False: this map has none."""
+    base = stage / folder
+    content, source = base / "opence_content.bin", base / "opence_source.bin"
+    if not content.exists() and not source.exists():
+        return False
+    for path in (content, source):
+        if not path.is_file():
+            raise VersionError(f"{folder}: {path.name} is missing, its partner is staged")
+        if f"{folder}/{path.name}" not in listed:
+            raise VersionError(f"{folder}: {path.name} is not in the manifest")
+    identity = source.read_bytes()
+    if len(identity) != 48 or identity[:4] != b"OCID" or struct.unpack_from("<HH", identity, 4) != (1, 48):
+        raise VersionError(f"{folder}: bad opence_source.bin")
+    try:
+        parsed = opence_content.decode(content.read_bytes())
+    except (ValueError, struct.error) as exc:
+        raise VersionError(f"{folder}: bad opence_content.bin: {exc}") from exc
+    want = [identity[16:48].hex(), hashlib.sha256((base / "tagindex.bin").read_bytes()).hexdigest(),
+            hashlib.sha256((base / "weapons.bin").read_bytes()).hexdigest()]
+    if parsed["hashes"] != want:
+        raise VersionError(f"{folder}: opence_content.bin names other files than the staged source, tagindex.bin or weapons.bin")
+    return True
 
 
 def check_directory_configs(stage: Path) -> list[str]:
