@@ -176,14 +176,16 @@ void crossplay_provider_refresh(void) {
     view.state = DB_LOADING; view.error = 0; view.revision++;
     for (unsigned i = 0; i < view.count; i++) view.rows[i].joinable = 0;
 }
-void crossplay_provider_cancel(void) {
+static void provider_stop(int close_link) {
     wanted = 0;
     if (job) job->cancel = 1;
-    else crossplay_platform_link_close();
+    else if (close_link) crossplay_platform_link_close();
     list_free();
     partial = 0; tracked_any = 0;
     view.state = DB_CANCELLED; view.count = 0; view.page = 0; view.pages = 1; view.total = 0; view.partial = 0; view.revision++;
 }
+void crossplay_provider_cancel(void) { provider_stop(1); }
+void crossplay_provider_release(void) { provider_stop(0); }
 void crossplay_provider_poll(void) {
     if (!wanted && !job && !list) return;
     const uint32_t t0 = crossplay_platform_us();
