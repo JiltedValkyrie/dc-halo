@@ -216,5 +216,18 @@ class Staging(unittest.TestCase):
         self.assertIn("for f, make in OUTPOST_REPO_FILES.items():", src)
 
 
+class PlayerAddressTests(unittest.TestCase):
+    def test_no_hard_coded_gendered_address_in_story_text(self):
+        """#51 F-OST-SEX-TOKENS: the player is addressed only through {SIR} (sir / ma'am by profile sex, outpost_intro.h); no story row carries a literal sir, madam or ma'am."""
+        found = []
+        for f in sorted((ROOT / "tools" / "assets" / "outpost_story").glob("*.txt")):
+            for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+                if line.lstrip().startswith("#"):
+                    continue
+                if re.search(r"(sir|ma'am|madam|miss|mister)", re.sub(r"\{SIR\}", "", line), re.I):
+                    found.append(f"{f.name}:{n}: {line}")
+        self.assertEqual(found, [])
+
+
 if __name__ == "__main__":
     unittest.main()
