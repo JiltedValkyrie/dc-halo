@@ -591,6 +591,19 @@ static void test_runtime(const char *d) {
     begin(d, "bspA", "vehsfx_shots.bin");
     assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 7);   /* vehl0's four clips (B among them) and type 4's clip D, + the horn's two (no mask) */
     assert(vehsound_preload_shots() == 0 && count_ev(E_LOAD) == 7);
+    assert(vehsound_horn_loaded());
+    vehsound_shutdown();
+    sfx_shutdown();
+    /* #45: a BSP with no vehicle (d40b: its machines and the sentinels' hum and laser): the area's loops all load, no one-shot (clip D) and no horn */
+    begin(d, "bspA", "vehsfx_shots.bin");
+    vehsound_set_no_vehicles(1);
+    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 4 && !vehsound_horn_loaded());   /* vehl0's four clips */
+    assert(vehsound_preload_shots() == 0 && count_ev(E_LOAD) == 4);
+    vehsound_set_no_vehicles(0);
+    vehsound_shutdown();
+    sfx_shutdown();
+    begin(d, "bspA", "vehsfx_shots.bin");   /* the flag cleared (level.c after its load): the next BSP with a vehicle has its one-shots and the horn again */
+    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 7 && vehsound_horn_loaded());
     vehsound_shutdown();
     sfx_shutdown();
 }

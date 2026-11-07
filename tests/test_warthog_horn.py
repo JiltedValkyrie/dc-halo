@@ -131,7 +131,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertNotIn(word, self.horn, word)
 
     def test_the_horn_is_loaded_for_the_campaign_only(self):
-        self.assertIn("if (!MASKED && sfx_block_find(HORN_IN_BLOCK, &hi) >= 0", self.vs)
+        self.assertIn("if (!MASKED && !vs_no_vehicles && sfx_block_find(HORN_IN_BLOCK, &hi) >= 0", self.vs)   # #45: and only on a BSP with a vehicle
 
     def test_the_vehsound_header_declares_the_api(self):
         h = read("src/vehsound.h")
