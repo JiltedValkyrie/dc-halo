@@ -34,6 +34,7 @@ class OutpostAch(unittest.TestCase):
         self.assertEqual(main.count("profile_outpost_award(oach_mask(&outpost), 1);"), 1)   # the menu's write (base, recruit, trust)
         self.assertEqual(level.count("profile_outpost_award("), 2)
         self.assertIn("ff.contract_level == FF_DIFF_LEGENDARY) ops_chain_legend(&outpost, ff.contract);", level)
+        self.assertIn("DEPARTURE, #10)"+chr(92)+"n\", ti)", level)   # #10: the detector row's format string is one line (a raw newline in it broke level.c)
         self.assertEqual(read("src/outpost_save.h").count("#define OPS_USED_BYTES (OPS_LEGEND_OFF + 4)"), 1)
         self.assertEqual(int(read("src/outpost_ach.h").split("#define OACH_ROWS ")[1].split()[0]), 11)
 
