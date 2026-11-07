@@ -6,17 +6,17 @@ After:
 
 | Service | User | Extra groups | Reads or writes |
 |---|---|---|---|
-| halo-directory | `halo` | halo-signup, halo-relaykey | `private/` (master.key, approved.json, nonce db, directory.flags) |
+| halo-directory | `halo` | none | `private/` (master.key, approved.json, nonce db, directory.flags, its own relay.key and enrollment.token). Unit paths unchanged. |
 | halo-gateway | `halo-gateway` | halo-signup | `gateway/` |
-| halo-relay | `halo-relay` | halo-relaykey | `relay/` |
-| halo-enroll | `halo-enroll` | halo-signup | `signup/` |
+| halo-relay | `halo-relay` | none | `relay/` |
+| halo-enroll | `halo-enroll` | halo-signup | `enroll/`, `signup/` |
 | halo-ingress | `halo-ingress` | none | `ingress/` |
 
 All paths are under `/var/lib/halo`, which becomes `root:root 755`. `private/` stays `halo 700`. Each network service also sets `InaccessiblePaths=/var/lib/halo/private`.
 
 Shared files:
-- `signup/` (`root:halo-signup 2770`): enrollment.token (read), revoked.txt (read), public-enroll.json and its lock (read and write).
-- `relaykey/` (`root:halo-relaykey 750`): relay.key.
+- `signup/` (`root:halo-signup 2770`, services run with `UMask=0007`): revoked.txt (read), public-enroll.json and its lock (read and write).
+- Shared secrets are copied, not shared: the relay key is in `private/` and `relay/`; the enrollment token is in `private/`, `gateway/` and `enroll/`, each mode 600. Changing one means changing all its copies.
 
 `revoke_key.py` now appends to `signup/revoked.txt`.
 

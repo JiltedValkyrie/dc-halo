@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 
-def revoke(key, private):
+def revoke(key, private, refused=None):
     if not re.fullmatch('[0-9a-f]{16}', key):
         raise SystemExit('key id is 16 lowercase hex characters')
     path = Path(private)/'approved.json'
@@ -29,12 +29,12 @@ def revoke(key, private):
         except LookupError:
             pass
     os.replace(temp, path)
-    with open(Path(private)/'revoked.txt', 'a') as f:
+    with open(refused or Path(private)/'revoked.txt', 'a') as f:
         f.write(key+'\n')
     return len(rows)-len(keep)
 
 
 if __name__ == '__main__':
-    removed = revoke(sys.argv[1], '/var/lib/halo/private')
+    removed = revoke(sys.argv[1], '/var/lib/halo/private', '/var/lib/halo/signup/revoked.txt')
     subprocess.run(['systemctl', 'restart', 'halo-directory'], check=True)
     print(f'Removed {removed} key.')

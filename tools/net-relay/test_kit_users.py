@@ -24,6 +24,12 @@ class Users(unittest.TestCase):
         text = (KIT/'halo-directory.service').read_text()
         self.assertIn('User=halo\n', text)
         self.assertIn('--key /var/lib/halo/private/master.key', text)
+        self.assertIn('--enrollment-token-file /var/lib/halo/private/enrollment.token', text)
+        self.assertNotIn('SupplementaryGroups', text)
+
+    def test_shared_day_count_is_group_writable(self):
+        for unit in ('halo-gateway', 'halo-enroll'):
+            self.assertIn('UMask=0007', (KIT/f'{unit}.service').read_text())
 
     def test_sign_up_env_has_no_bridge_secret(self):
         text = (KIT/'gateway-env.sh').read_text()

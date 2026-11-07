@@ -9,5 +9,5 @@ domain=${1:?} target=${2:?} key=${3:?} config=${4:?}
 put() { npx wrangler@4.131.1 secret put "$1" --config "$config"; }
 printf 'https://origin.%s' "$domain" | put GUEST_GATEWAY_URL
 printf 'https://origin.%s' "$domain" | put DIRECTORY_UPSTREAM_URL
-ssh -i "$key" "$target" 'tr -d "\n" < /var/lib/halo/private/bridge.key' | put GUEST_GATEWAY_KEY
-ssh -i "$key" "$target" 'tr -d "\n" < /var/lib/halo/private/ingress.key' | put DIRECTORY_UPSTREAM_KEY
+ssh -i "$key" "$target" 'tr -d "\n" < /var/lib/halo/gateway/bridge.key' | put GUEST_GATEWAY_KEY
+ssh -i "$key" "$target" 'tr -d "\n" < /var/lib/halo/ingress/ingress.key' | put DIRECTORY_UPSTREAM_KEY

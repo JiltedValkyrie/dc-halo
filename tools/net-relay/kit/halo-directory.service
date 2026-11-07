@@ -11,7 +11,7 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/var/lib/halo
+ReadWritePaths=/var/lib/halo/private
 MemoryMax=256M
 
 [Install]
