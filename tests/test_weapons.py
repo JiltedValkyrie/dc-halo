@@ -329,7 +329,7 @@ class WeaponsBinTests(unittest.TestCase):
 
     def test_projectiles(self):
         b = self.bin
-        self.assertEqual((len(b.projectiles), len(b.responses)), (10, 54))   # v6: + the hog bullet, the tank shell and the tank bullet (cinematic vehicles)
+        self.assertEqual((len(b.projectiles), len(b.responses)), (10, 75 if b.version >= 16 else 54))   # v16: + the decal size responses (F-DECAL-SIZES); v6: + the hog bullet, the tank shell and the tank bullet (cinematic vehicles)
         pistol, rifle, pp = b.projectile(0), b.projectile(1), b.projectile(2)
         self.assertEqual((pistol[0], pistol[5]), (2159, 40.0))
         self.assertAlmostEqual(pistol[2], 10.0, places=4)
