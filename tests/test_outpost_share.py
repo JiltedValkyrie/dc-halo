@@ -193,7 +193,7 @@ class OutpostSharePages(unittest.TestCase):
         self.assertIn("case PAGE_OP_IMPORT: page_op_import(&p, m); return 1;", draw)
         self.assertIn("menu.page != PAGE_OP_IMPORT", main)   # the VMU write waits while the page is open
         self.assertIn("case PAGE_OP_ROSTER: case PAGE_OP_IMPORT: return OM_ROSTER;", main)
-        self.assertIn("#define LIST_ROWS_MAX 40", draw)
+        self.assertIn("#define LIST_ROWS_MAX 48", draw)
         self.assertIn("opi_draw(", draw)
         self.assertIn("#include \"outpost_import_icon.h\"", draw)
         self.assertIn("obase_can_recruit(m->op.base, ops_recruited(&m->op))", menu_c)

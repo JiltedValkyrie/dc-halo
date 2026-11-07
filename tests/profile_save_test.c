@@ -84,6 +84,51 @@ int main(void) {
         CHECK(prf_unpack(&q, &gen, f, 64) == 0 && q.skulls_selected == 0x02u);   /* never selected without being found */
     }
 
+    /* #51 F-PROFILE-ACH2: a b1 / b2 profile (used 16, 64 B file) must still load: ach, skulls and wins kept, ach2 and the mp masks 0; used 20 carries ach2 only */
+    {
+        uint8_t f[PRF_FILE_BYTES];
+        prf_t q;
+        uint32_t gen = 0;
+        memset(f, 0, sizeof(f));
+        memcpy(f, PRF_MAGIC, 4); f[4] = PRF_VERSION; f[6] = 16; prf_put32(f + 12, 41u);
+        prf_put32(f + 16, 0x00000005u); prf_put32(f + 20, 0x05u); prf_put32(f + 24, 0x01u); f[28] = 3; f[31] = 255;
+        prf_put32(f + 32, 0xffffffffu); f[36] = 0xffu;   /* bytes past used 16 are not covered by the crc and not read */
+        prf_put32(f + 8, prf_file_crc(f, 16));
+        CHECK(prf_unpack(&q, &gen, f, 64) == 0 && gen == 41u);
+        CHECK((q.ach & 5u) == 5u && q.skulls_found == 0x05u && q.skulls_selected == 0x01u && q.wins[0] == 3 && q.wins[3] == 255);
+        CHECK(q.ach2 == 0 && q.mp_modes == 0 && q.mp_maps == 0);
+        memset(f, 0, sizeof(f));
+        memcpy(f, PRF_MAGIC, 4); f[4] = PRF_VERSION; f[6] = 20; prf_put32(f + 12, 42u); prf_put32(f + 32, 0x00000203u); f[36] = 0x1fu;   /* used 20: ach2 yes, masks no */
+        prf_put32(f + 8, prf_file_crc(f, 20));
+        CHECK(prf_unpack(&q, &gen, f, 64) == 0 && q.ach2 == 0x203u && q.mp_modes == 0);
+        /* the newest build writes used 24 and round trips ach2 and the two masks */
+        prf_t p;
+        memset(&p, 0, sizeof(p));
+        p.ach2 = 0x2003u; p.mp_modes = 0x05u; p.mp_maps = 0x0101u;
+        CHECK(prf_pack(&p, 5u, f) == 64 && f[6] == 24);
+        CHECK(prf_unpack(&q, &gen, f, 64) == 0 && q.ach2 == 0x2003u && q.mp_modes == 0x05u && q.mp_maps == 0x0101u);
+        prf_put32(f + 32, 0xffffffffu); f[36] = 0xffu; prf_put32(f + 8, prf_file_crc(f, 24));   /* hand edited: clamped */
+        CHECK(prf_unpack(&q, &gen, f, 64) == 0 && q.ach2 == PRF_ACH2_MASK && (q.mp_modes == PRF_MP_MODES_ALL || q.ach2 == PRF_ACH2_MASK));
+    }
+    /* ach2 rows: prf_unlock2 gate, toast code, once; prf_mp_win: Lock and Load, the type's row, Full House after all five types, Grand Tour after every map */
+    {
+        prf_state_t s;
+        prf_default(&s);
+        CHECK(!prf_unlock2(&s, 0, PRF_A2_OUTPOST0) && s.p.ach2 == 0);   /* not allowed here */
+        CHECK(prf_unlock2(&s, 1, PRF_A2_OUTPOST0) && s.p.ach2 == 1u && s.write_pending);
+        CHECK(prf_toast_pop(&s) == (int)(PRF_A2_BASE + 1u) && !prf_unlock2(&s, 1, PRF_A2_OUTPOST0));
+        prf_cheat(&s);
+        CHECK(!prf_unlock2(&s, 1, 1) && !prf_mp_win(&s, 1, 0, 0));   /* debug_cheating refuses */
+        prf_default(&s);
+        CHECK(prf_mp_win(&s, 1, 0, 3) && (s.p.ach2 >> PRF_A2_MP_WIN & 1u) && (s.p.ach2 >> (PRF_A2_MP0 + 1) & 1u) && s.p.mp_modes == 1u && s.p.mp_maps == 8u);
+        CHECK(!(s.p.ach2 >> PRF_A2_MP_FULLHOUSE & 1u));
+        for (unsigned m = 1; m < PRF_MP_MODES; m++) prf_mp_win(&s, 1, m, 3);
+        CHECK(s.p.mp_modes == PRF_MP_MODES_ALL && (s.p.ach2 >> PRF_A2_MP_FULLHOUSE & 1u) && !(s.p.ach2 >> PRF_A2_MP_GRAND & 1u));
+        for (unsigned map = 0; map < 16; map++) prf_mp_win(&s, 1, 0, map);
+        CHECK((s.p.mp_maps & PRF_MP_MAPS_ALL) == PRF_MP_MAPS_ALL && (s.p.ach2 >> PRF_A2_MP_GRAND & 1u));
+        CHECK(!prf_mp_win(&s, 0, 1, 1));   /* a campaign / OUTPOST gate refuses MP rows */
+    }
+
     /* the generation compare: signed, wrap safe, equal is not newer */
     CHECK(prf_gen_newer(2, 1) && !prf_gen_newer(1, 2) && !prf_gen_newer(5, 5));
     CHECK(prf_gen_newer(0u, 0xffffffffu) && !prf_gen_newer(0xffffffffu, 0u));

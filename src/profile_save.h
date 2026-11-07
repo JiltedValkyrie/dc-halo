@@ -4,11 +4,13 @@
  * new game does not touch it: the profile is permanent.
  *
  * File = 16 byte header + 48 byte body = 64 bytes; with the 128 byte package header 192 bytes = ONE VMU block each, two blocks for the pair, always the same size.
- *   header: "HPRF" | version u8 | pad u8 | used u16 (the body bytes this build writes: 16) | crc32 u32 | generation u32
+ *   header: "HPRF" | version u8 | pad u8 | used u16 (the body bytes this build writes: 24; a file with used 16 is a b1 / b2 profile) | crc32 u32 | generation u32
  *           the crc covers bytes 4..7 (version, pad, used), the generation (12..15) and body[used]; the magic and the crc itself are checked separately.
  *   body (little endian, field by field, never a struct dump):
  *     0 ach u32 (bits 0..28 = achievements 1..29 of docs achievements copy, in order) | 4 skulls_found u32 | 8 skulls_selected u32 | 12 wins[4] u8 (campaign finishes EASY..LEGENDARY, saturate 255)
- *     16..47 reserved, zero (room for counters; a newer build with a larger `used` reads an older file with defaults, the HALOPOST rule)
+ *     16 ach2 u32 (#51 F-PROFILE-ACH2: bits 0..10 = the OUTPOST rows OP01..OP11, bits 11..21 = the MULTIPLAYER rows MP01..MP11; global row index 32 + bit) | 20 mp_modes u8 (bit per game type won,
+ *       MP_MODE_*, bits 0..4) | 21 pad | 22 mp_maps u16 (bit per match map won, map index - MAP_MP_FIRST)
+ *     24..47 reserved, zero (room for counters; a build with a larger `used` reads an older file with defaults, the HALOPOST rule: used 16 reads ach2 / mp_* as 0, used 20 reads ach2 only)
  * Power loss / a pulled card: KOS vmufs_write (OVERWRITE) frees the old entry, reuses a block and writes the DATA block first, then the FAT, then the directory, so an interrupted write can leave the
  * one file half written (crc fail). Hence the pair: a write goes to the file that does NOT hold the newest good generation, so the other file still holds everything up to the previous write; load
  * reads both and takes the newest good crc (signed generation compare, wrap safe; equal generation: HALOPROF wins). The KOS directory / FAT critical point itself (a corrupt card) is not covered,
@@ -28,13 +30,31 @@
 #define PRF_MAGIC "HPRF"
 #define PRF_VERSION 1
 #define PRF_HEADER_BYTES 16
-#define PRF_BODY_BYTES 16       /* what this build uses and the crc covers */
+#define PRF_BODY_MIN 16         /* the b1 / b2 profile: ach, skulls, wins */
+#define PRF_BODY_BYTES 24       /* what this build writes and the crc covers (ach2 at 16, mp_modes 20, mp_maps 22) */
 #define PRF_BODY_MAX 48
 #define PRF_FILE_BYTES (PRF_HEADER_BYTES + PRF_BODY_MAX)   /* 64 */
 #define PRF_READ_CAP 512        /* a block: the package pads its data to it */
 
 #define PRF_ACH_COUNT 30
 #define PRF_ACH_MASK 0x3FFFFFFFu
+#define PRF_ACH2_COUNT 22       /* ach2 rows 0..21 (page rows 32..53): OUTPOST OP01..OP11 (ach2 bits 0..10), MULTIPLAYER MP01..MP11 (bits 11..21) */
+#define PRF_ACH2_MASK 0x3FFFFFu
+#define PRF_A2_BASE 32          /* global row index of ach2 bit 0 (the toast code is the index + 1) */
+#define PRF_A2_OUTPOST0 0       /* OP01 Suit Up, OP02 Second Skin, OP03 The Long Watch, OP04 Hold the Door, OP05 The Weld Holds, OP06 A Room with a Door, OP07 Load Bearing, OP08 Forward Outpost, OP09 Millionaire, OP10 Got to Know You, OP11 Crush Crush */
+#define PRF_A2_OUTPOSTS 11
+#define PRF_A2_MP0 11           /* MP01 Lock and Load (any win), MP02 Slayer, MP03 CTF, MP04 King of the Hill, MP05 Oddball, MP06 Race, MP07 Killtacular, MP08 Running Riot, MP09 Full House, MP10 Grand Tour, MP11 How Did We Get Here? */
+#define PRF_A2_MP_WIN 11
+#define PRF_A2_MP_KILLTACULAR 17
+#define PRF_A2_MP_RIOT 18
+#define PRF_A2_MP_FULLHOUSE 19
+#define PRF_A2_MP_GRAND 20
+#define PRF_A2_MP_H2 21         /* MP11 How Did We Get Here?: the game over of a match on a Halo 2 map (the map table's origin flag) */
+#define PRF_MP_MODES 5          /* MP_MODE_SLAYER 0, KING 1, CTF 2, ODDBALL 3, RACE 4 (mp_engine.h) */
+#define PRF_MP_MODES_ALL ((1u << PRF_MP_MODES) - 1u)
+#ifndef PRF_MP_MAPS_ALL         /* the match maps of the disc (bit = map - MAP_MP_FIRST); the game defines it from MAP_MP_COUNT before the include */
+#define PRF_MP_MAPS_ALL 0xFFFFu
+#endif
 #define PRF_DIFFS 4
 #define PRF_SKULLS 7            /* Bandanna 0, Grunt Birthday Party 1, Iron 2, Mythic 3, Boom 4, Famine 5, Pinata 6 */
 #define PRF_SKULL_MASK ((1u << PRF_SKULLS) - 1u)
@@ -67,7 +87,7 @@
 #define PRF_NO_FILE 0xFFu
 #define PRF_MAX_FAILS 3
 
-typedef struct { uint32_t ach, skulls_found, skulls_selected; uint8_t wins[PRF_DIFFS]; } prf_t;
+typedef struct { uint32_t ach, skulls_found, skulls_selected; uint8_t wins[PRF_DIFFS]; uint32_t ach2; uint8_t mp_modes; uint16_t mp_maps; } prf_t;
 
 typedef struct {
     prf_t p;
@@ -116,6 +136,11 @@ static inline void prf_derive(prf_t *p) {
     if ((p->skulls_found & PRF_SKULL_SHIPPED) == PRF_SKULL_SHIPPED) p->ach |= 1u << PRF_A_HEADHUNTER;
     if ((p->ach & PRF_OTHERS_SHOWN) == PRF_OTHERS_SHOWN) p->ach |= 1u << PRF_A_THINKING;
     p->ach &= PRF_ACH_MASK;
+    p->ach2 &= PRF_ACH2_MASK;
+    p->mp_modes &= (uint8_t)PRF_MP_MODES_ALL;
+    p->mp_maps &= (uint16_t)PRF_MP_MAPS_ALL;
+    if (p->mp_modes == PRF_MP_MODES_ALL) p->ach2 |= 1u << PRF_A2_MP_FULLHOUSE;
+    if (p->mp_maps == (uint16_t)PRF_MP_MAPS_ALL) p->ach2 |= 1u << PRF_A2_MP_GRAND;
 }
 
 static inline unsigned prf_pack(const prf_t *p, uint32_t generation, uint8_t out[PRF_FILE_BYTES]) {
@@ -125,6 +150,9 @@ static inline unsigned prf_pack(const prf_t *p, uint32_t generation, uint8_t out
     prf_put32(b + 4, p->skulls_found & PRF_SKULL_MASK);
     prf_put32(b + 8, p->skulls_selected & p->skulls_found & PRF_SKULL_MASK);
     memcpy(b + 12, p->wins, PRF_DIFFS);
+    prf_put32(b + 16, p->ach2 & PRF_ACH2_MASK);
+    b[20] = (uint8_t)(p->mp_modes & PRF_MP_MODES_ALL);
+    b[22] = (uint8_t)p->mp_maps; b[23] = (uint8_t)(p->mp_maps >> 8);
     memcpy(out, PRF_MAGIC, 4);
     out[4] = PRF_VERSION;
     out[6] = (uint8_t)PRF_BODY_BYTES; out[7] = 0;
@@ -135,9 +163,9 @@ static inline unsigned prf_pack(const prf_t *p, uint32_t generation, uint8_t out
 
 /* 0 ok (p filled and sanitised, *generation set), -1: magic, version, size or crc wrong (p is left as it was). Every field is clamped, so a hand edited file cannot break the game. */
 static inline int prf_unpack(prf_t *p, uint32_t *generation, const uint8_t *d, unsigned size) {
-    if (size < PRF_HEADER_BYTES + PRF_BODY_BYTES || memcmp(d, PRF_MAGIC, 4) || d[4] != PRF_VERSION) return -1;
+    if (size < PRF_HEADER_BYTES + PRF_BODY_MIN || memcmp(d, PRF_MAGIC, 4) || d[4] != PRF_VERSION) return -1;
     const unsigned used = (unsigned)d[6] | (unsigned)d[7] << 8;
-    if (used < PRF_BODY_BYTES || used > PRF_BODY_MAX || PRF_HEADER_BYTES + used > size) return -1;   /* a later version may append; this one reads the part it knows */
+    if (used < PRF_BODY_MIN || used > PRF_BODY_MAX || PRF_HEADER_BYTES + used > size) return -1;   /* a later version may append; this one reads the part it knows */
     if (prf_get32(d + 8) != prf_file_crc(d, used)) return -1;
     const uint8_t *b = d + PRF_HEADER_BYTES;
     prf_t q;
@@ -146,6 +174,8 @@ static inline int prf_unpack(prf_t *p, uint32_t *generation, const uint8_t *d, u
     q.skulls_found = prf_get32(b + 4) & PRF_SKULL_MASK;
     q.skulls_selected = prf_get32(b + 8);
     memcpy(q.wins, b + 12, PRF_DIFFS);
+    if (used >= 20) q.ach2 = prf_get32(b + 16) & PRF_ACH2_MASK;   /* a b1 / b2 file (used 16) has no ach2 and no mp masks */
+    if (used >= 24) { q.mp_modes = (uint8_t)(b[20] & PRF_MP_MODES_ALL); q.mp_maps = (uint16_t)((unsigned)b[22] | (unsigned)b[23] << 8); }
     prf_derive(&q);
     *p = q;
     *generation = prf_get32(d + 12);
@@ -234,6 +264,29 @@ static inline int prf_unlock(prf_state_t *s, int allowed, unsigned bit) {
     const uint32_t a = s->p.ach, f = s->p.skulls_found;
     s->p.ach |= 1u << bit;
     return prf_settle(s, a, f, 0);
+}
+/* #51 ach2 rows (OUTPOST OP01..OP11, MULTIPLAYER MP01..MP11): `row` = the ach2 bit. The caller's `allowed` is the mode gate (OUTPOST only for an OP row, a MULTIPLAYER match only for an MP row), debug_cheating still refuses. */
+static inline int prf_unlock2(prf_state_t *s, int allowed, unsigned row) {
+    if (!prf_open(s, allowed) || row >= PRF_ACH2_COUNT || (s->p.ach2 >> row & 1u)) return 0;
+    s->p.ach2 |= 1u << row;
+    prf_toast(s, (uint8_t)(PRF_A2_BASE + row + 1u));
+    s->dirty = 1; s->write_pending = 1; s->saving_drawn = 0;
+    return 1;
+}
+/* A MULTIPLAYER match won by the player (or his team) in game type `mode` on match map index `map`: Lock and Load, that type's row, the two masks, Full House and Grand Tour. Bots count. 1 when something changed. */
+static inline int prf_mp_win(prf_state_t *s, int allowed, unsigned mode, unsigned map) {
+    static const uint8_t mode_row[PRF_MP_MODES] = { PRF_A2_MP0 + 1, PRF_A2_MP0 + 3, PRF_A2_MP0 + 2, PRF_A2_MP0 + 4, PRF_A2_MP0 + 5 };   /* Slayer, King, CTF, Oddball, Race */
+    if (!prf_open(s, allowed) || mode >= PRF_MP_MODES || map >= 16u) return 0;
+    int changed = prf_unlock2(s, allowed, PRF_A2_MP_WIN);
+    changed |= prf_unlock2(s, allowed, mode_row[mode]);
+    const uint8_t m0 = s->p.mp_modes; const uint16_t p0 = s->p.mp_maps;
+    s->p.mp_modes |= (uint8_t)(1u << mode);
+    s->p.mp_maps |= (uint16_t)(1u << map);
+    s->p.mp_maps &= (uint16_t)PRF_MP_MAPS_ALL;
+    if (s->p.mp_modes != m0 || s->p.mp_maps != p0) { s->dirty = 1; s->write_pending = 1; s->saving_drawn = 0; changed = 1; }
+    if (s->p.mp_modes == PRF_MP_MODES_ALL) changed |= prf_unlock2(s, allowed, PRF_A2_MP_FULLHOUSE);
+    if (s->p.mp_maps == (uint16_t)PRF_MP_MAPS_ALL) changed |= prf_unlock2(s, allowed, PRF_A2_MP_GRAND);
+    return changed;
 }
 static inline int prf_find(prf_state_t *s, int allowed, unsigned skull) {
     if (!prf_open(s, allowed) || skull >= PRF_SKULLS || (s->p.skulls_found >> skull & 1u)) return 0;

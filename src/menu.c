@@ -1250,9 +1250,15 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_ACHIEVEMENTS) {   /* #23: the list of the shown achievements, read only (Gouache's final look) */
-        const unsigned rows = profile_shown_count();
+        const unsigned rows = profile_page_rows();   /* #51: the campaign rows, then the OUTPOST and MULTIPLAYER blocks, each behind a header the cursor skips */
         if (pressed & INPUT_BACK) { m->page = PAGE_EXTRAS; return MENU_BACK; }
-        if (movement & (INPUT_UP|INPUT_DOWN)) { m->ach_row = (uint8_t)((m->ach_row + ((movement & INPUT_DOWN) ? 1u : rows - 1u)) % rows); return MENU_MOVE; }
+        if (movement & (INPUT_UP|INPUT_DOWN)) {
+            unsigned row = m->ach_row, idx;
+            do row = (row + ((movement & INPUT_DOWN) ? 1u : rows - 1u)) % rows;
+            while (profile_page_row(row, &idx) >= PRF_ROW_HEAD_OUTPOST);
+            m->ach_row = (uint8_t)row;
+            return MENU_MOVE;
+        }
         return MENU_SILENT;
     }
     if (m->page == PAGE_SKULLS) {   /* #33: the shipped skulls; a found one is selectable (A or LEFT / RIGHT flips ON / OFF), an unfound one shows ? and the cursor skips it. A changed selection is written when the page is left. */

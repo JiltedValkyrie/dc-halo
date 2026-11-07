@@ -12,8 +12,23 @@ static const prf_text_t prf_text[PRF_ACH_COUNT] = {
     { "Believe in a Hero", "Finish the campaign on Heroic.", 40 }, { "Living Legend", "Finish the campaign on Legendary.", 60 },
     { "Bandanna", "Find the Bandanna skull.", 10 }, { "Grunt Birthday Party", "Find the Grunt Birthday Party skull.", 10 }, { "Iron", "Find the Iron skull.", 10 }, { "Mythic", "Find the Mythic skull.", 10 },
     { "Boom", "Find the Boom skull.", 10 }, { "Famine", "Find the Famine skull.", 10 }, { "Pi\xf1" "ata", "Find the Pi\xf1" "ata skull.", 10 },
-    { "Headhunter", "Find every skull.", 30 }, { "Time Paradox", "Find the corrupt file in the ONI Database.", 20 }, { "It's Thinking", "Unlock every other achievement.", 100 },
+    { "Headhunter", "Find every skull.", 30 }, { "Time Paradox", "Find the corrupt file in the ONI Database.", 20 }, { "It's Thinking", "Unlock every other campaign achievement.", 100 },
 };
+/* #51 the OUTPOST and MULTIPLAYER rows (Gouache's final copy 2026-11-07), by ach2 row: OP01..OP11 (370 points), MP01..MP11 (190 points) */
+static const prf_text_t prf_text2[PRF_ACH2_COUNT] = {
+    { "Suit Up", "Earn your first armour.", 20 }, { "Second Skin", "Earn your second armour.", 30 }, { "The Long Watch", "Clear every contract.", 60 },
+    { "Hold the Door", "Win a firefight on Legendary.", 20 }, { "The Weld Holds", "Win every firefight on Legendary.", 60 }, { "A Room with a Door", "Open your first base.", 10 },
+    { "Load Bearing", "Fully upgrade a base.", 30 }, { "Forward Outpost", "Fully upgrade every base.", 60 }, { "Millionaire", "Earn a million supply.", 40 },
+    { "Got to Know You", "Reach full trust with a teammate.", 20 }, { "Crush Crush", "Reach the closest tier with a teammate.", 20 },
+    { "Lock and Load", "Win a match.", 10 }, { "Slayer", "Win a Slayer match.", 10 }, { "Capture the Flag", "Win a Capture the Flag match.", 10 },
+    { "King of the Hill", "Win a King of the Hill match.", 10 }, { "Oddball", "Win an Oddball match.", 10 }, { "Race", "Win a Race.", 10 },
+    { "Killtacular", "Kill four enemies in quick succession.", 20 }, { "Running Riot", "Kill ten enemies without dying.", 20 },
+    { "Full House", "Win a match of every game type.", 30 }, { "Grand Tour", "Win a match on every map.", 40 },
+    { "How Did We Get Here?", "Play a match on a Halo 2 map.", 20 },
+};
+const char *profile_ach2_name(unsigned row) { return row < PRF_ACH2_COUNT ? prf_text2[row].name : ""; }
+const char *profile_ach2_note(unsigned row) { return row < PRF_ACH2_COUNT ? prf_text2[row].note : ""; }
+unsigned profile_ach2_points(unsigned row) { return row < PRF_ACH2_COUNT ? prf_text2[row].points : 0u; }
 const char *profile_ach_name(unsigned bit) { return bit < PRF_ACH_COUNT ? prf_text[bit].name : ""; }
 const char *profile_ach_note(unsigned bit) { return bit < PRF_ACH_COUNT ? prf_text[bit].note : ""; }
 unsigned profile_ach_points(unsigned bit) { return bit < PRF_ACH_COUNT ? prf_text[bit].points : 0u; }
@@ -266,7 +281,7 @@ static void begin(page_t *p, const char *title, int tabs, int full_width) { (voi
  * current value, so the layout does not jump as the player steps through) puts its value on a second line under the label, right aligned to the same edge, in the same
  * colour as the other values (the user's mockup, 2026-10-22); the row is VALUE_LINE taller and the selected bar still covers the label line only. */
 #define VALUE_LINE 16
-#define LIST_ROWS_MAX 40   /* the 27 contracts of STORY > CONTRACTS; the ROSTER's 21 people + 8 imported friends + IMPORT (+ the 8 walk-ins to come) */
+#define LIST_ROWS_MAX 48   /* #51: the ACHIEVEMENTS page 24 + 2 x (header + 11);  the 27 contracts of STORY > CONTRACTS; the ROSTER's 21 people + 8 imported friends + IMPORT (+ the 8 walk-ins to come) */
 #define LIST_ICON_W 20     /* an item with an icon (an imported friend) moves its label right by the icon's 16 px and a gap */
 typedef struct { const char *label, *value; int two_line, dim; } list_item_t;   /* dim: LIST_DIM (any other row passes 0 or 1) | LIST_ICON (the imported-friend icon before the label; a fifth field would break every positional initialiser under -Wextra) */
 #define LIST_DIM 1
@@ -1048,23 +1063,37 @@ static void profile_count_head(const page_t *p, const char *text) {
     mw_text_right(p->s, MW_FONT_SMALL, md_panel ? PANEL_VALUE_R : CARD_R, md_panel ? 134 : 60, text, MW_FAINT, 100);
 }
 static void page_achievements(page_t *p, const menu_t *m) {
-    const unsigned rows = profile_shown_count();
-    list_item_t items[PRF_ACH_COUNT];
+    const unsigned rows = profile_page_rows();
+    list_item_t items[PRF_PAGE_ROWS_MAX];
+    char heads[2][24];
     const int row = m->ach_row < rows ? m->ach_row : 0;
     for (unsigned i = 0; i < rows; i++) {
-        const int bit = profile_ach_at(i), done = bit >= 0 && (profile.p.ach >> bit & 1u);
-        items[i] = (list_item_t){ done ? profile_ach_name((unsigned)bit) : "???", done ? "DONE" : NULL, 0, done ? 0 : LIST_DIM };   /* #49: a locked row shows ??? (dim), the note under the list says what it asks; an unlock names it */
+        unsigned idx;
+        const int kind = profile_page_row(i, &idx);
+        if (kind == PRF_ROW_HEAD_OUTPOST || kind == PRF_ROW_HEAD_MP) {   /* #51 a block header: the block's count at its right, never selectable */
+            const int mp = kind == PRF_ROW_HEAD_MP;
+            snprintf(heads[mp], sizeof(heads[mp]), "%u OF %u", mp ? profile_mp_earned() : profile_outpost_earned(), PRF_PAGE_BLOCK_ROWS);
+            items[i] = (list_item_t){ mp ? "MULTIPLAYER" : "OUTPOST", heads[mp], 0, LIST_DIM };
+            continue;
+        }
+        const int done = kind == PRF_ROW_CAMPAIGN ? (profile.p.ach >> idx & 1u) : (profile.p.ach2 >> idx & 1u);
+        const char *name = kind == PRF_ROW_CAMPAIGN ? profile_ach_name(idx) : profile_ach2_name(idx);
+        items[i] = (list_item_t){ done ? name : "???", done ? "DONE" : NULL, 0, done ? 0 : LIST_DIM };   /* #49: a locked row shows ??? (dim), the note under the list says what it asks; an unlock names it */
     }
     begin(p, "ACHIEVEMENTS", 0, 0);
     char count[24];
-    snprintf(count, sizeof(count), "%u OF %u", profile_earned_count(), rows);
+    unsigned sel;
+    const int skind = profile_page_row((unsigned)row, &sel);
+    if (skind == PRF_ROW_OUTPOST || skind == PRF_ROW_HEAD_OUTPOST) snprintf(count, sizeof(count), "%u OF %u", profile_outpost_earned(), PRF_PAGE_BLOCK_ROWS);
+    else if (skind == PRF_ROW_MP || skind == PRF_ROW_HEAD_MP) snprintf(count, sizeof(count), "%u OF %u", profile_mp_earned(), PRF_PAGE_BLOCK_ROWS);
+    else snprintf(count, sizeof(count), "%u OF %u", profile_earned_count(), profile_shown_count());
     profile_count_head(p, count);
     md_tick_only = 1;
     list_rows(p, items, (int)rows, row);
     md_tick_only = 0;
     card_t c = { 0 };
     c.name = items[row].label;
-    c.note = profile_ach_note((unsigned)profile_ach_at((unsigned)row));
+    c.note = skind == PRF_ROW_CAMPAIGN ? profile_ach_note(sel) : skind == PRF_ROW_OUTPOST || skind == PRF_ROW_MP ? profile_ach2_note(sel) : "";
     card_draw(p, &c);
     static const mw_hint_t hints_back_only[1] = { { MW_BTN_B, "BACK" } };
     footer(p, hints_back_only, 1, NULL, 0);

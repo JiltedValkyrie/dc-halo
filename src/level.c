@@ -24237,8 +24237,10 @@ static void profile_overlay_draw(void) {
                 const int dossier = pause_menu && pause_menu->theme == 1;
                 char count[24];
                 const int skull = toast_code & PRF_TOAST_SKULL;
-                const char *name = skull ? profile_skull_name((unsigned)(toast_code & 7)) : profile_ach_name((unsigned)toast_code - 1u);
+                const unsigned grow = skull ? 0u : (unsigned)toast_code - 1u, a2 = grow >= PRF_A2_BASE ? grow - PRF_A2_BASE : 0u;   /* #51: a code past 31 is an ach2 row (OUTPOST, MULTIPLAYER) */
+                const char *name = skull ? profile_skull_name((unsigned)(toast_code & 7)) : grow >= PRF_A2_BASE ? profile_ach2_name(a2) : profile_ach_name(grow);
                 if (skull) snprintf(count, sizeof(count), "SKULL FOUND");
+                else if (grow >= PRF_A2_BASE) snprintf(count, sizeof(count), "%u / %u", a2 >= PRF_A2_MP0 ? profile_mp_earned() : profile_outpost_earned(), PRF_PAGE_BLOCK_ROWS);   /* the count of its own block */
                 else snprintf(count, sizeof(count), "%u / %u", profile_earned_count(), profile_shown_count());
                 const float cw = hud_text_width(count, 0.55f);
                 profile_slab(PRF_TOAST_X, PRF_TOAST_Y, PRF_TOAST_W, PRF_TOAST_H, fade);
@@ -41102,6 +41104,7 @@ typedef struct {
     uint8_t art_bound;
 } mp_run_t;
 static mp_run_t *mp_run;
+static unsigned mp_ach_map;   /* #51: the match map index (MAP_MP_FIRST + this) of the running match, for the MULTIPLAYER achievement rows */
 /* F15.e: the CARNAGE REPORT and the SCOREBOARD of the running match (src/mp_carnage.h, MP_CARNAGE_SPEC.md): in_pause the pause row's report; else the match's
  * end (game_engine.c:4008-4019, :4310-4376): the scoreboard with the outcome for the 7 s delay, then the report (its prompt after 5 s); in play the scoreboard
  * while START is held. */
@@ -41698,6 +41701,10 @@ static void mp_level_kill_feed(mp_run_t *r, const mp_kill_msgs_t *msgs, int dead
     int sound = MP_NONE;
     if (dead == 0 && mp_hud_kill_text(line, sizeof(line), &r->match.game, msgs->to_dead, 0, killer, &sound)) { hud_game_print(line); mp_level_sound(r, sound); }
     if (killer == 0 && mp_hud_kill_text(line, sizeof(line), &r->match.game, msgs->to_killer, 0, dead, &sound)) { hud_game_print(line); mp_level_sound(r, sound); }
+    if (killer == 0 && msgs->to_killer != MP_MSG_NONE && msgs->to_killer != MP_MSG_KILLED_FRIENDLY) {   /* #51 MP07 Killtacular (the engine's own multiple_kills >= 4 message), MP08 Running Riot (ten in a row); bots count, an event not a frame */
+        if (msgs->to_killer == MP_MSG_MULTI_KILL) prf_unlock2(&profile, profile_may_earn(), PRF_A2_MP_KILLTACULAR);
+        if (r->match.game.p[0].kills_in_a_row >= 10u) prf_unlock2(&profile, profile_may_earn(), PRF_A2_MP_RIOT);
+    }
 }
 
 /* F15.y: player p's death sound (unit_dialogue.c:733 unit_make_damage_sound, local on every machine: :1032): its body's voice (mp_player_female), the slot of
@@ -42484,6 +42491,12 @@ static void mp_level_step(mp_run_t *r) {
             const int lead = mp_leader(&m->game);
             printf("MULTIPLAYER end: %s %d wins at tick %ld; you %ld, %u kills %u deaths\n", m->game.v.teams ? "team" : "player", lead, (long)m->game.tick,
                    (long)mp_score(&m->game, 0, 0), (unsigned)m->game.p[0].kills, (unsigned)m->game.p[0].deaths);
+            {   /* #51 the MULTIPLAYER rows that follow the end of a match: a win (bots count) by type and map, and a match on a Halo 2 map (the map table's folder is not its id) */
+                const map_mp_t *mmp = map_mp(MAP_MP_FIRST + mp_ach_map);
+                const int win = lead != MP_NONE && (m->game.v.teams ? lead == (m->game.p[0].team & 1) : lead == 0);
+                if (win) prf_mp_win(&profile, profile_may_earn(), m->game.v.mode, mp_ach_map);
+                if (mmp && strcmp(mmp->folder, mmp->info.id)) prf_unlock2(&profile, profile_may_earn(), PRF_A2_MP_H2);
+            }
         }
         if (r->end_ticks < MP_LEVEL_PROMPT_TICKS) r->end_ticks++;   /* no timeout: the report waits for A or B (mp_end_frame) */
         return;
@@ -42611,6 +42624,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     campaign_error[0] = 0;
     release_menu_buffers();
     const unsigned map = MAP_MP_FIRST + mp_index;
+    mp_ach_map = mp_index;
     const map_mp_t *mm = map_mp(map);
     if (!mm) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no match map %u", mp_index); return -1; }
     const unsigned entry_map = map_current();
