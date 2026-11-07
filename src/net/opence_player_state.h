@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native OpenCE two-human unit inbox; NOT linked into a game image.
  * Source: OpenCE 899219cc port/linux/game/network_distributed.c:2608-2740.
  * This receives host facts. It never simulates damage, kills, scores or timers.

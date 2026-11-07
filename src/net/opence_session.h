@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native OpenCE v41 session core, linked only by explicit MP_OPENCE=1.
  * Contract: OpenCE 899219cc, source/networking/network_messages.c and
  * network_client_manager.c. DCE's DN protocol remains a separate mode.

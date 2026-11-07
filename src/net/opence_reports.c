@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_reports.h"
 #include <string.h>
 void opence_reports_close(opence_reports_t *s) { if (s) memset(s,0,sizeof *s); }

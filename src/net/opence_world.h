@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native world ownership, OpenCE899219cc network_objects.c:2370-2520 and
  * network_distributed.c:2608-2740. No allocation, I/O, sockets or simulation.
  * Lives in the match-only navigation union. All object handles come from

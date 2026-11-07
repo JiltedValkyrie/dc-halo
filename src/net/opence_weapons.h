@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native four-slot weapon OBJECT identity over the shared weapon.c machine.
  * OpenCE source/units/units.c:5778,7675; source/items/weapons.c:667,2186;
  * port/linux/game/network_objects.c:3040-3179. All weapons.bin kinds. */

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Actual controls -> native completed-tick inputs, OpenCE899219cc:
  * source/game/player_queues_new.c:709-715,1183-1201;
  * source/units/units.h:103-145; port/linux/game/network_distributed.c:2766.

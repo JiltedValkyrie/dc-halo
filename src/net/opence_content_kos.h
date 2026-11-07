@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Actual staged-file verification, ONLY on the serialized admission worker.
  * OpenCE899219cc network_client_manager.c:1315-1344 checks cache-map presence
  * before precache; DCE uses its converted immutable DPM1 bundle instead.

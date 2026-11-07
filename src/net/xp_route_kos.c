@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* KOS owner of the invite tunnel: one worker, one mutex, heap only while a route lives.
  * The worker resolves fixed servers, then steps xp_tunnel every 10 ms until stopped. Signalling
  * drains inside xp_step once the host is reached, before any match load. Never through the DCE relay. */

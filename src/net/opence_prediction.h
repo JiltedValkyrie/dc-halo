@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Actual local-unit prediction, OpenCE899219cc network_distributed.c1994-2144.
  * Match-owned storage; no allocation, simulation, sockets or readiness. */
 #ifndef DCE_OPENCE_PREDICTION_H

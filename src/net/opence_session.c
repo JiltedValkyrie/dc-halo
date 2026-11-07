@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Wire-only native session adapter; see opence_session.h for integration gates.
  * Settings source: network_game_manager.h; field codec: network_messages.c.
  * This file sits outside the game makefile's top-level C wildcard and is not added

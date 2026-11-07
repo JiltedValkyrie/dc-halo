@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native-only admission controller. OpenCE899219cc
  * source/networking/network_client_manager.c accepted_into_game / PREGAME.
  * Real shared link and serialized content worker; no simulated game readiness.

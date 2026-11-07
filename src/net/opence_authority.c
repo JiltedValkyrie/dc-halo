@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_authority.h"
 #include <limits.h>
 #include <string.h>

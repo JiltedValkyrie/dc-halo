@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native OpenCE v41 socket owner, linked only by explicit MP_OPENCE=1.
  * OpenCE 899219cc: networking/network_client_manager.c (search/join),
  * network_server_message_handler.c (advertisement and UDP return address),
