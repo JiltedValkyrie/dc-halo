@@ -389,6 +389,11 @@ int menu_net_crossplay(menu_t *m, int enabled) {
     return 0;
 }
 
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static char route_pending[CROSSPLAY_INVITE_LEN + 1]; /* a picked row, until the list's link has closed */
+static uint8_t route_pending_on;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 static void native_tick(menu_t *m) {
     menu_net_view_t *v = &m->mp_net;
     if (!native) { v->busy = 0; return; } /* keep the last refusal on screen */
@@ -490,6 +495,12 @@ void menu_net_tick(menu_t *m) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     xplist_menu = m;
     crossplay_provider_poll();
+    if (route_pending_on && !menu_mp_crossplay_on(m)) route_pending_on = 0; /* crossplay turned off while waiting */
+    if (route_pending_on && net_link_state() == NET_L_DOWN) {
+        crossplay_row_t row; memset(&row, 0, sizeof row); memcpy(row.invite, route_pending, sizeof row.invite);
+        route_pending_on = 0;
+        if (crossplay_route_join(m, &row)) m->mp_net.data_error = NET_R_MAP;
+    }
     if (m->page == PAGE_MP_BROWSER && menu_mp_crossplay_on(m)) m->mp_row = crossplay_provider_track(m->mp_row);
     /* The title menu redraws only when menu_t changes: a new list has to show there. */
     { static uint32_t xplist_revision; const uint32_t r = crossplay_provider_view()->revision; if (r != xplist_revision) { xplist_revision = r; m->mp_crossplay_revision = r; } }
@@ -659,6 +670,10 @@ int menu_net_join_invite(void *menu, const char *invite) {
 #endif /* POC-ONLY END */
 
 void menu_net_end(void) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    route_pending_on = 0;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
     directory_publish_stop();
 #if DCE_OPENCE
@@ -667,6 +682,10 @@ void menu_net_end(void) {
     mp_lobby_end(&lobby, NET_R_QUIT, 0);
 }
 void menu_net_leave(void) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    route_pending_on = 0;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
     menu_online_cancel();directory_setup_poll();
     directory_runtime_cancel();
@@ -701,6 +720,10 @@ void menu_directory_refresh(menu_t *m) {
     if(!online_begin(m,1))directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
 }
 void menu_directory_cancel(void) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    route_pending_on = 0;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     menu_online_cancel();
     directory_runtime_cancel();
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -723,7 +746,8 @@ int menu_directory_join(menu_t *m,unsigned row) {
         if (!crossplay_provider_select(row,&picked)) return -1;
         crossplay_provider_cancel();crossplay_provider_poll();
         if (!crossplay_provider_drained()) return -1;
-        return crossplay_route_join(m,&picked);
+        memcpy(route_pending, picked.invite, sizeof route_pending); route_pending_on = 1;
+        return 0;
     }
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
