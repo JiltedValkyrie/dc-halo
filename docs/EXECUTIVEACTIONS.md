@@ -354,3 +354,27 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: CONDITIONAL PASS, arena logic sound; the free-RAM cost of d40d..h is unknown (not in the log), gate says BACK until measured. Junior: heap fragmentation, 8.1 KB short, first-fit luck after a 360 B chunk; skull correlation only. Senior: same F79 mechanism.
 - Call: WAIVE the 2 MB gameplay-heap gate on d40b and d40d..h for the PARITYTEST image only (perf is parked by her order; F-HEAP-GATE stays OPEN); the boot rows decide per map (BSP ARENA row, HEAP after load, no LOAD FAILED); any BSP that ends under 1 MB free after load comes back to me. The AICA voice blocks on d40 are NOT waived (F-D40-AICA).
 - Why: a load failure is worse than a tight heap, and this image exists to measure d40d..h; a release image does not ship without the per-map numbers.
+
+## 2026-11-07 Overnight grant (her order): Lead has full executive authority, no prompts to her, no stop overnight
+- Question: she is tired; work continues overnight on the open bug list.
+- Sides: none. Her words: "blast through as many bugs as you can based on priority. Easy wins are acceptable ... Parity may playtest until 9am. You have full executive action and authority, no prompts to me. Record your actions in executive actions document ... check in every 15 minutes ... Do not stop work overnight for any reason."
+- Call: priority S1 first (#36 lift, #35 d40c, #50 player movement, #14, #9, #2, #4, #8), then S2, then easy wins. A 15-minute cron check (unblock every session, commit Parity-PASSed work by feature, update issues). When green: full 10-shard suite, bakes, one numbered PARITYTEST image for Parity to playtest until 9am. Standing hard rules stay: no push, no deletes outside the Recycle Bin (Lead only), no branch switch, no emulator boot by Lead, tracker rows and issues updated, Gouache keeps final say on look and text.
+- Why: her explicit instruction; the rules that protect her work are not part of the grant.
+
+## 2026-11-07 Player movement is exact OpenCE (her rule) and lift carry (#36, #50)
+- Question: (a) c10 lifts carried nobody after the Maw piston rule (e899f9b1 band 0.25 vs floor 0.30 under the padded top; Junior's table on the real data of all 23 elevator devices: c10 c20 c40 b40 d40). (b) Chief sticks to walls, snags on slopes and rocks, cannot jump on slopes, glides down steep faces.
+- Sides: Senior: OpenCE rides a machine only after the player's pill touched its collision faces (bipeds.c :2633-2643, :3003-3030, :4000-4010; device_machines.c :304-345); the port's padded bounds box is its own stand-in; exact rule coded and host-tested, pulled back out by order. Junior (traj harness on real BSPs): wall slide is 100 % and identical to the old mover; the causes are level.c walk_vel never clipped (bipeds.c :3033), the jump counter reset at every landing (:2234-2242, :1931) and the player's instant air control (airborne glide 0.14 wu/s vs OpenCE 2.86 at 49 deg). Parity: cites confirmed except the air-control line (:3583-3589 is the landing block); rocks are placed scenery, ground from :2899-2945, stick BSP only.
+- Call: her rule: enemies may be cheap, Master Chief exact OpenCE at full cost. #36 step 1 (b2): normal lifts back to the pre-d57637e4 rule byte for byte, the d40 pistons (device 0..5) a 0.30 band over the head floor only; exact contact rule saved in scratch, not shipped. #50: Senior fixes walk_vel clip, jump timer, player air acceleration, ground rule, gate = Junior's harness.
+- Why: the lift shipped untested on the other maps (c10 lift could not be ridden), and the player's feel is the game.
+
+## 2026-11-07 F-DECAL-SIZES: resident memory offset
+- Question: bullet and blast sizes per OpenCE split shared responses; per-map response counts a10 75 .. c40 110 exceed MAX_RESPONSES 96 (weapon.c:265 rejects the file).
+- Sides: Parity: 112 is required; offset = MAX_PROJECTILES 32 -> 24 (max 19 used, b40 and c40). Senior: option A (more responses) over keeping bullet holes at 0.035. 
+- Call: MAX_RESPONSES 96 -> 116 (+1,200 B), MAX_PROJECTILES 32 -> 24 (-1,664 B), net -464 B resident on every map.
+- Why: her order is OpenCE sizes for bullets and needles; the memory goes down.
+
+## 2026-11-07 OUTPOST crawl and debriefs (her delegation)
+- Question: crawl length. Her words: length does not matter, nice reading speed; Gouache and Scholar decide.
+- Sides: Gouache and Scholar joint: full v5, all three optional blocks, Scholar's softenings (227 lines, 980 words, 179 wpm over the 328 s text window, scroll x1.47). If it still reads slow, the speed knob, not more text.
+- Call: accepted; Junior wires it. Debriefs: her yes to write all 27 reports and 27 debriefs in the Mess Hall sample voice, she sees the full set before wiring. Foe line: SMALL ONES AND HOLDOUT ELITES (Scholar).
+- Why: her delegation and her yes.
