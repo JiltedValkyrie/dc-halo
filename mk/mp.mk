@@ -58,8 +58,8 @@ $(MP_SERIAL_STAMP): FORCE
 	@mkdir -p build/mp
 	@echo "$(MP_SERIAL_VERBOSE)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
-build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o: $(MP_SERIAL_STAMP)
-build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
+build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o: $(MP_SERIAL_STAMP)
+build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
 # F15.exec PARITYTEST switch (src/exec_hop.c): a PARITYTEST MP image takes the way back's prompt path on a single image too
 build/mp/exec_hop.o: $(MP_SERIAL_STAMP)
 build/mp/exec_hop.o: EXTRA_CFLAGS += -DMP_EXEC_FORCE_SWAP=$(MP_SERIAL_VERBOSE)

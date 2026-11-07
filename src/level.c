@@ -233,6 +233,17 @@ static uint8_t serial_row_open, serial_row_quiet;   /* a row built by several pr
 #define LOGSPAM_ROWS 8u
 static uint32_t logspam_bytes, logspam_sent, logspam_streak, logspam_rows;
 static char logspam_last[25];
+#if SERIAL_VERBOSE   /* F-FRAMETIME-CATCHUP phase 2 (Lead 2026-11-06, her ask): what the serial send itself costs. The time inside the stdout writes of level_printf and the bytes sent, a frame (ft_frame_diag reads and clears them).
+ * sfx.c's own rows (sfx_log_send) are not counted. lg_cal_*: the first LG_CAL_BYTES sent, for the one SERIALRATE row (bytes a millisecond: about 11.5 at 115200 baud, far more when the emulator does not throttle). A release image has none of it. */
+#define LG_CAL_BYTES 2048u
+static uint32_t lg_us, lg_bytes, lg_prev_us, lg_cal_bytes, lg_cal_us;
+static uint8_t lg_cal_done;
+#define LG_T0() const uint64_t lg_t0 = timer_us_gettime64()
+#define LG_ADD(n) do { const uint32_t lg_d = (uint32_t)(timer_us_gettime64() - lg_t0), lg_n = (n) > 0 ? (uint32_t)(n) : 0u; lg_us += lg_d; lg_bytes += lg_n; if (!lg_cal_done) { lg_cal_us += lg_d; lg_cal_bytes += lg_n; } } while (0)
+#else
+#define LG_T0()
+#define LG_ADD(n) ((void)0)
+#endif
 static int level_printf(const char *fmt, ...) {
     char buf[208];
     va_list ap, full;
@@ -243,8 +254,10 @@ static int level_printf(const char *fmt, ...) {
     const int first = !serial_row_open;
     if (first) serial_row_quiet = !serial_verbose && serial_row_verbose(buf);
     if (!serial_row_quiet) {
+        LG_T0();
         if (n >= (int)sizeof(buf)) vprintf(fmt, full);   /* the serial line whole */
         else fputs(buf, stdout);
+        LG_ADD(n);
         if (serial_verbose && n > 0) {
             logspam_bytes += (uint32_t)n; logspam_sent++;
             if (first) { strncpy(logspam_last, buf, sizeof(logspam_last) - 1); logspam_last[strcspn(logspam_last, "\n")] = 0; }
@@ -1551,6 +1564,118 @@ static inline void cp_job_ctx(unsigned part) {   /* the whole-subsystem jobs: wh
     frame_profile_enter(&frame_profile, saved_job, phys_t); \
     cp_ctx = cp_job; \
 } while (0)
+
+#if SERIAL_VERBOSE
+/* F-FRAMETIME-CATCHUP phase 2 (Lead 2026-11-06, her ask): who spent the collision time of a hitch frame, and against what. COMPILED ONLY INTO SERIAL_VERBOSE IMAGES (PARITYTEST, debug); a release image has the
+ * plain macros below. A ledger of rows (who, entity, part) fed by ftl_enter (the PHYS macros: the same exclusive charge as cp_phys_enter, whose context cp_ctx names the entity), by ftl_obs (coll_trace's
+ * observer, collision.c: the BSP and the object share of each trace, the sheets it tested, the scenery it hit through objcoll_last_hit) and by the mover's object gather. Two tables: this frame's
+ * (ftl_fr, cleared every frame) and the 120 frame window's (ftl_win, folded at the frame's end). Printed only through the ring (ft_push, one row a frame AFTER the frame that built it). */
+#define FTL_CAP 96u                          /* rows a frame; the window's table is FTW_CAP. A frame or window with more consumers counts the rest in `over` and prints it */
+#define FTW_CAP 80u
+typedef struct {
+    int16_t ent; uint8_t who, part;
+    uint32_t us[3];                          /* microseconds in tick 1, in tick 2 and later, outside a tick */
+    uint32_t calls, tr, hits, g_n;           /* part entries, coll_trace calls, object hits, mover object gathers */
+    uint32_t bsp_us, obj_us, g_us, boxes, faces;   /* BSP and object microseconds of its traces, gather microseconds, sheets bound-tested, sheets face-tested */
+    uint16_t tgt[2]; uint32_t tgt_us[2];     /* the scenery it hit (placement + 1, 0 none) and the microseconds of the traces that hit it */
+} ftl_t;
+typedef struct { ftl_t *row; uint8_t idx[256]; unsigned n, cap, over; } ftl_tab_t;
+static ftl_tab_t ftl_fr, ftl_win;            /* this frame's rows, the window's */
+static uint32_t *ftl_peak;                   /* the window rows' worst frame, microseconds */
+static ftl_t *ftl_own[PS_PARTS];             /* the row each open part charges */
+static uint16_t ftl_open;
+static uint8_t ftl_tick = 2u;                /* 0 tick 1, 1 tick 2 and later, 2 outside a tick */
+static int ftl_active;                       /* counting this frame */
+static ftl_t *ftl_find(ftl_tab_t *t, unsigned who, int ent, unsigned part) {
+    const uint32_t key = (uint32_t)who << 24 | part << 16 | (uint16_t)ent;
+    unsigned h = (key * 2654435761u) >> 24;
+    for (unsigned p = 0; p < 256u; p++, h = (h + 1u) & 255u) {
+        const unsigned i = t->idx[h];
+        if (!i) {
+            if (t->n >= t->cap) { t->over++; return NULL; }
+            ftl_t *r = &t->row[t->n];
+            memset(r, 0, sizeof(*r));
+            r->who = (uint8_t)who; r->part = (uint8_t)part; r->ent = (int16_t)ent;
+            t->idx[h] = (uint8_t)(++t->n);
+            return r;
+        }
+        ftl_t *r = &t->row[i - 1u];
+        if (r->who == who && r->part == part && r->ent == (int16_t)ent) return r;
+    }
+    return NULL;
+}
+static unsigned ftl_enter(unsigned part, uint64_t now) {   /* PHYS_ENTER / PHYS_LEAVE / PHYS_JOB: cp_phys_enter's charge and entry rules, on the ledger */
+    if (ftl_active) {
+        const unsigned old = phys_split.cur;
+        if (part >= PS_PARTS) part = PS_OUT;
+        if (old > PS_OUT && old < PS_PARTS && now >= phys_split.last && ftl_own[old]) ftl_own[old]->us[ftl_tick] += (uint32_t)(now - phys_split.last);
+        if (part == PS_OUT) ftl_open = 0;
+        else if (ftl_open >> part & 1u) { if (old != part && old < PS_PARTS) ftl_open &= (uint16_t)~(1u << old); }
+        else {
+            ftl_open |= (uint16_t)(1u << part);
+            ftl_own[part] = ftl_find(&ftl_fr, cp_who_ok(cp_ctx.who), cp_ctx.ent, part);
+            if (ftl_own[part]) ftl_own[part]->calls++;
+        }
+    }
+    return cp_phys_enter(coll_prof, &phys_split, part, now);
+}
+#undef PHYS_ENTER
+#undef PHYS_LEAVE
+#undef PHYS_JOB
+#define PHYS_ENTER(part, now) unsigned saved_part = ftl_enter((part), (now))
+#define PHYS_LEAVE(now) ftl_enter(saved_part, (now))
+#define PHYS_JOB(part, statement) do { \
+    const cp_ctx_t cp_job = cp_ctx; \
+    cp_job_ctx(part); \
+    uint64_t phys_t = timer_us_gettime64(); \
+    unsigned saved_job = frame_profile_enter(&frame_profile, FP_PHYSICS, phys_t), saved_part = ftl_enter((part), phys_t); \
+    statement; \
+    phys_t = timer_us_gettime64(); \
+    ftl_enter(saved_part, phys_t); \
+    frame_profile_enter(&frame_profile, saved_job, phys_t); \
+    cp_ctx = cp_job; \
+} while (0)
+static ftl_t *ftl_cur_row(void) {   /* the row a trace or a gather made now belongs to: the part running, else the context alone */
+    const unsigned c = phys_split.cur;
+    return c > PS_OUT && c < PS_PARTS ? ftl_own[c] : ftl_find(&ftl_fr, cp_who_ok(cp_ctx.who), cp_ctx.ent, PS_OUT);
+}
+static void ftl_tgt_add(ftl_t *r, unsigned key, uint32_t us) {   /* two slots, the heavier kept */
+    for (unsigned s = 0; s < 2u; s++) if (r->tgt[s] == key) { r->tgt_us[s] += us; return; }
+    const unsigned s = !r->tgt[0] ? 0u : !r->tgt[1] ? 1u : r->tgt_us[0] <= r->tgt_us[1] ? 0u : 1u;
+    if (r->tgt[s] && us <= r->tgt_us[s]) return;
+    r->tgt[s] = (uint16_t)key; r->tgt_us[s] = us;
+}
+static void ftl_target(ftl_t *r, unsigned key, uint32_t us) { r->hits++; ftl_tgt_add(r, key, us); }
+static uint64_t ftl_t0, ftl_t1;
+static coll_stats_t ftl_s0;
+static ftl_t *ftl_trow; static uint32_t ftl_obs_n, ftl_obs_ns;   /* observed traces this frame; the calibrated cost of one (ns), so a reader can subtract the ledger's own time from the numbers it explains (Parity) */
+static void ftl_obs(unsigned phase, int won) {   /* collision.c coll_trace / coll_trace_vision: 0 start, 1 BSP done, 2 end (won: the extra hook's hit was the nearer) */
+    if (!ftl_active) return;
+    const uint64_t now = timer_us_gettime64();
+    if (phase == 0) { ftl_obs_n++; ftl_t0 = now; coll_stats_peek(&ftl_s0); (void)objcoll_last_hit(); ftl_trow = ftl_cur_row(); return; }
+    ftl_t *r = ftl_trow;
+    if (!r) return;
+    if (phase == 1) {
+        coll_stats_t s;
+        coll_stats_peek(&s);
+        r->tr++; r->bsp_us += (uint32_t)(now - ftl_t0); r->boxes += s.sheet_boxtests - ftl_s0.sheet_boxtests; r->faces += s.sheet_facetests - ftl_s0.sheet_facetests;
+        ftl_t1 = now;
+        return;
+    }
+    const int hit = objcoll_last_hit();
+    r->obj_us += (uint32_t)(now - ftl_t1);
+    if (won && hit >= 0) {
+        const objcoll_instance_t *o = objcoll_instance((unsigned)hit);
+        ftl_target(r, o && o->placement >= 0 ? (unsigned)o->placement + 1u : 0xFFFFu, (uint32_t)(now - ftl_t1));
+    }
+}
+static void ftl_gather(uint64_t t0) {   /* level_objects_gather: the mover's scenery query, charged to the part that ran it */
+    ftl_t *r = ftl_active ? ftl_cur_row() : NULL;
+    if (!r) return;
+    r->g_n++; r->g_us += (uint32_t)(timer_us_gettime64() - t0);
+}
+#define FTL_GATHER_T0() (ftl_active ? timer_us_gettime64() : 0)
+#endif
 
 static int use_lighting = 1;   /* baked vertex colours (X toggles) */
 
@@ -7874,7 +7999,18 @@ static void add_door_boxes(const model_t *m,unsigned id,const float pos[3],const
 /* bipmove_objects_fn of the level: the placed scenery (objcoll_gather) and the posed door panels near the sphere. A panel's node space -> world is the
  * device box's (placement rotation R, position, model -> node to_node): world -> node = to_node3 R^T (w - pos) + to_node.t, a rigid matrix (scale 1). */
 static int vehicle_objects_gather(const float center[3],float radius,int ignore,bipmove_object_t *out,int count,int cap);   /* the ship hulls (below, with the vehicles) */
+#if SERIAL_VERBOSE   /* F-FRAMETIME-CATCHUP phase 2: the scenery query's time and count, charged to the part that asked (ftl_gather); a release image has the plain function */
+static int level_objects_gather_in(void *user,const float center[3],float radius,int ignore,bipmove_object_t *out,int cap);
 static int level_objects_gather(void *user,const float center[3],float radius,int ignore,bipmove_object_t *out,int cap) {
+    const uint64_t g0=FTL_GATHER_T0();
+    const int count=level_objects_gather_in(user,center,radius,ignore,out,cap);
+    if(g0) ftl_gather(g0);
+    return count;
+}
+static int level_objects_gather_in(void *user,const float center[3],float radius,int ignore,bipmove_object_t *out,int cap) {
+#else
+static int level_objects_gather(void *user,const float center[3],float radius,int ignore,bipmove_object_t *out,int cap) {
+#endif
     int count=objcoll_features_loaded()?objcoll_gather(user,center,radius,ignore,out,cap):0;
     count=vehicle_objects_gather(center,radius,ignore,out,count,cap);
     if(!door_feat_count || !campaign_mode) return count;
@@ -24710,15 +24846,17 @@ static ft_frame_t ft;   /* this frame's steps and tick timings; ft_frame_end cle
 static uint64_t ft_t0, ft_c0, ft_phys_prev_us[PS_PARTS];
 static uint32_t ft_phys_prev_calls[PS_PARTS], ft_phys_us[PS_PARTS], ft_phys_calls[PS_PARTS];   /* this frame's FP_PHYSICS split (microseconds, entries) */
 static const char *const ft_part_name[PS_PARTS] = { "out", "plyr", "dev", "veh", "settle", "walk", "move", "probe", "corpse", "trace", "sight" };
-typedef struct { unsigned frames, hist[5], steps, full, drop0, probes, probe_steps, moves, mover_us, worst_us; float worst_pos[3]; int worst_map; } ft_window_t;
+typedef struct { unsigned frames, hist[5], steps, full, drop0, probes, probe_steps, moves, mover_us, worst_us, f_us, log_us, log_bytes, obs; float worst_pos[3]; int worst_map; } ft_window_t;
 static ft_window_t ft_win;
-#define FT_RING_LINES 11u
-#define FT_LINE 232u
+#define FT_RING_LINES 13u
+#define FT_LINE 240u
+static void ftl_reset(void);
 static char *ft_ring;
 static uint8_t ft_head, ft_count;
 static uint32_t ft_lost;
 static uint64_t ft_phys_total_us(void) { uint64_t t = 0; for (unsigned i = PS_PLAYER; i < PS_PARTS; i++) t += phys_split.us[i]; return t; }
 static void ft_tick_hook(unsigned step, int end) {   /* gameplay_update's tick, before (end 0) and after (end 1): its microseconds and the collision share of them */
+    ftl_tick = end ? 2u : step ? 1u : 0u;   /* the ledger's tick column (phase 2) */
     if (step >= FT_TICKS) return;
     const uint64_t now = timer_us_gettime64(), coll = ft_phys_total_us();
     if (!end) { ft_t0 = now; ft_c0 = coll; return; }
@@ -24733,6 +24871,7 @@ static void ft_before_update(float dt) {   /* just before gameplay_update */
 }
 static void ft_after_update(void) { if (gameplay_tick_hook) ft.clamp = gameplay.dropped_ticks - ft.drop0; }
 static void ft_phys_sample(int fresh) {   /* once a frame in physdiag_frame, BEFORE the window resets phys_split: this frame's share */
+    if (fresh) ftl_reset();
     for (unsigned i = 0; i < PS_PARTS; i++) {
         ft_phys_us[i] = fresh ? 0u : (uint32_t)(phys_split.us[i] - ft_phys_prev_us[i]);
         ft_phys_calls[i] = fresh ? 0u : phys_split.calls[i] - ft_phys_prev_calls[i];
@@ -24753,6 +24892,132 @@ static void ft_pump(void) {   /* one row a frame, the oldest; called before this
     printf("%s\n", ft_ring + (size_t)ft_head * FT_LINE);
     ft_head = (uint8_t)((ft_head + 1u) % FT_RING_LINES); ft_count--;
 }
+/* ---- phase 2: the collision ledger's rows (the ledger itself is above the PHYS macros). A hitch frame sends HITCHC1.. (its top 8 consumers) and HITCHP (the costliest consumer and target pair); a
+ * 120 frame window sends WINC1.. (the top 10 consumers by average). One consumer = who (an actor slot, the player, a projectile type ...) in one part (walk, probe, sight, trace, ...).
+ * Fields: name, ms (a frame: the frame's; a window: the average a frame, pk = the worst frame), class (the part, or prj / mel / shot for a projectile, a melee swing, a hit scan shot), n = part entries,
+ * t = ms in tick 1 / tick 2 and later / outside a tick, tr = coll_trace calls, B = ms of their BSP descent, sf = sheets bound-tested / face-tested, O = ms in the placed scenery with h = hits and the
+ * scenery hit most (>tag), G = ms and count of the mover's scenery gathers (inside the walk or probe ms). A walk step's own BSP work runs inside bipmove.c and shows only in its ms. */
+static uint32_t ftl_total(const ftl_t *r) { return r->us[0] + r->us[1] + r->us[2]; }
+static const char *ftl_class(const ftl_t *r) {
+    if (r->who == CW_PROJ || r->who == CW_GRENADE) return "prj";
+    if (r->who == CW_MELEE) return "mel";
+    if (r->who == CW_SHOT) return "shot";
+    return ft_part_name[r->part < PS_PARTS ? r->part : 0];
+}
+static const char *ftl_target_name(unsigned key) {   /* the scenery a placement + 1 names */
+    if (key < 1u || key - 1u >= placement_count || !placements || !models) return "?";
+    const unsigned m = placements[key - 1u].model;
+    if (m >= model_count) return "?";
+    const char *t = tag_tail(models[m].tag);
+    return t ? t : "?";
+}
+#define FTL_MS(us) (unsigned long)((us) / 1000u), (unsigned long)((us) % 1000u / 10u)   /* "%lu.%02lu" */
+static int ftl_text(char *b, size_t size, const ftl_t *r, unsigned frames, uint32_t peak_us) {   /* one consumer; frames 1: a frame's numbers, else the window's average a frame */
+    char name[40];
+    const uint32_t d = frames ? frames : 1u;
+    if (r->ent < 0) snprintf(name, sizeof(name), "%s", cp_who_name(r->who)); else coll_ent_name((uint16_t)r->ent, name, sizeof(name));
+    int k = snprintf(b, size, "%.16s %lu.%02lu", name, FTL_MS(ftl_total(r) / d));
+    if (frames > 1u && k > 0 && k < (int)size) k += snprintf(b + k, size - (size_t)k, " pk%lu.%02lu", FTL_MS(peak_us));
+    if (k > 0 && k < (int)size) {
+        if (frames > 1u) k += snprintf(b + k, size - (size_t)k, " %s n%lu.%lu", ftl_class(r), (unsigned long)(r->calls / d), (unsigned long)(r->calls * 10u / d % 10u));
+        else k += snprintf(b + k, size - (size_t)k, " %s n%lu", ftl_class(r), (unsigned long)r->calls);
+    }
+    if ((r->us[1] || r->us[2]) && k > 0 && k < (int)size) k += snprintf(b + k, size - (size_t)k, " t%lu/%lu/%lu", (unsigned long)(r->us[0] / d / 1000u), (unsigned long)(r->us[1] / d / 1000u), (unsigned long)(r->us[2] / d / 1000u));
+    if (r->tr && k > 0 && k < (int)size) k += snprintf(b + k, size - (size_t)k, " tr%lu B%lu.%02lu sf%lu/%lu", (unsigned long)(r->tr / d), FTL_MS(r->bsp_us / d), (unsigned long)(r->boxes / d), (unsigned long)(r->faces / d));
+    if ((r->obj_us || r->hits) && k > 0 && k < (int)size) {
+        const unsigned s = r->tgt_us[1] > r->tgt_us[0] ? 1u : 0u;
+        k += snprintf(b + k, size - (size_t)k, " O%lu.%02lu h%lu", FTL_MS(r->obj_us / d), (unsigned long)(r->hits / d));
+        if (r->tgt[s] && k > 0 && k < (int)size) k += snprintf(b + k, size - (size_t)k, ">%.10s", ftl_target_name(r->tgt[s]));
+    }
+    if (r->g_n && k > 0 && k < (int)size) k += snprintf(b + k, size - (size_t)k, " G%lu.%02lu/%lu", FTL_MS(r->g_us / d), (unsigned long)(r->g_n / d));
+    return k < 0 ? 0 : k < (int)size ? k : (int)size - 1;
+}
+static unsigned ftl_order(const ftl_tab_t *t, uint8_t *ord, unsigned want) {   /* the indices of the top `want` rows by time, biggest first */
+    unsigned m = 0;
+    for (unsigned i = 0; i < t->n; i++) {
+        const uint32_t v = ftl_total(&t->row[i]);
+        if (!v || (m == want && v <= ftl_total(&t->row[ord[m - 1u]]))) continue;
+        unsigned j = m < want ? m++ : m - 1u;
+        for (; j && ftl_total(&t->row[ord[j - 1u]]) < v; j--) ord[j] = ord[j - 1u];
+        ord[j] = (uint8_t)i;
+    }
+    return m;
+}
+static void ftl_rows_push(int win, unsigned id, const ftl_tab_t *t, const uint8_t *ord, unsigned m, unsigned frames) {   /* as many consumers a row as fit the slot */
+    char line[FT_LINE + 64], row[132];
+    unsigned part = 0;
+    int k = 0;
+    for (unsigned i = 0; i < m; i++) {
+        const int rn = ftl_text(row, sizeof(row), &t->row[ord[i]], frames, win ? ftl_peak[ord[i]] : 0u);
+        if (!k || k + 3 + rn >= (int)FT_LINE) {
+            if (k) ft_push(line);
+            part++;
+            k = win ? snprintf(line, sizeof(line), "WINC%u map %u", part, id) : snprintf(line, sizeof(line), "HITCHC%u #%u", part, id);
+        }
+        k += snprintf(line + k, sizeof(line) - (size_t)k, " | %s", row);
+    }
+    if (k) ft_push(line);
+}
+static void ftl_hitch_rows(unsigned n) {   /* HITCHC.. and HITCHP of hitch #n, from the frame table that ft_frame_end has not cleared yet */
+    uint8_t ord[8];
+    ftl_rows_push(0, n, &ftl_fr, ord, ftl_order(&ftl_fr, ord, 8u), 1u);
+    const ftl_t *bw = NULL;
+    uint32_t best = 0, key = 0;
+    int kind = 0;
+    for (unsigned i = 0; i < ftl_fr.n; i++) {
+        const ftl_t *r = &ftl_fr.row[i];
+        if (r->bsp_us > best) { best = r->bsp_us; bw = r; kind = 1; }
+        for (unsigned s = 0; s < 2u; s++) if (r->tgt[s] && r->tgt_us[s] > best) { best = r->tgt_us[s]; bw = r; kind = 2; key = r->tgt[s]; }
+        if (r->g_us > best) { best = r->g_us; bw = r; kind = 3; }
+    }
+    char b[FT_LINE + 64], name[40];
+    if (!bw) { snprintf(b, sizeof(b), "HITCHP #%u none (rows %u over %u) obs %lu ~%lu.%02lu ms", n, ftl_fr.n, ftl_fr.over, (unsigned long)ftl_obs_n, FTL_MS(ftl_obs_n * ftl_obs_ns / 1000u)); ft_push(b); return; }
+    if (bw->ent < 0) snprintf(name, sizeof(name), "%s", cp_who_name(bw->who)); else coll_ent_name((uint16_t)bw->ent, name, sizeof(name));
+    snprintf(b, sizeof(b), "HITCHP #%u %.16s %s -> %s%s%.10s %lu.%02lu ms | tr %lu sf %lu/%lu h %lu | rows %u over %u | obs %lu ~%lu.%02lu ms", n, name, ftl_class(bw), kind == 1 ? "BSP" : kind == 2 ? "scenery" : "mover gather",
+             kind == 2 ? " " : "", kind == 2 ? ftl_target_name(key) : "", FTL_MS(best), (unsigned long)bw->tr, (unsigned long)bw->boxes, (unsigned long)bw->faces, (unsigned long)bw->hits, ftl_fr.n, ftl_fr.over, (unsigned long)ftl_obs_n, FTL_MS(ftl_obs_n * ftl_obs_ns / 1000u));
+    ft_push(b);
+}
+static void ftl_tab_clear(ftl_tab_t *t) { memset(t->idx, 0, sizeof(t->idx)); t->n = 0; t->over = 0; }
+static void ftl_reset(void) { ftl_tab_clear(&ftl_fr); ftl_tab_clear(&ftl_win); if (ftl_peak) memset(ftl_peak, 0, FTW_CAP * sizeof(*ftl_peak)); ftl_open = 0; memset(ftl_own, 0, sizeof(ftl_own)); }
+static void ftl_alloc(void) {   /* once, when the first counted frame ends: about 12 KB of heap in a verbose image, none in a release one */
+    if (ftl_fr.row) return;
+    ftl_fr.row = calloc(FTL_CAP, sizeof(ftl_t)); ftl_win.row = calloc(FTW_CAP, sizeof(ftl_t)); ftl_peak = calloc(FTW_CAP, sizeof(*ftl_peak));
+    if (ftl_fr.row && ftl_win.row && ftl_peak) {
+        ftl_fr.cap = FTL_CAP; ftl_win.cap = FTW_CAP;
+        ftl_active = 1;   /* calibrate once: 1000 observed traces (start, BSP done, end) on empty tables, then forget them */
+        const uint64_t c0 = timer_us_gettime64();
+        for (unsigned i = 0; i < 1000u; i++) { ftl_obs(0, 0); ftl_obs(1, 0); ftl_obs(2, 0); }
+        ftl_obs_ns = (uint32_t)(timer_us_gettime64() - c0);   /* microseconds for 1000 = nanoseconds for one */
+        ftl_active = 0; ftl_obs_n = 0; ftl_trow = NULL; ftl_reset();
+    }
+    else { free(ftl_fr.row); free(ftl_win.row); free(ftl_peak); ftl_fr.row = ftl_win.row = NULL; ftl_peak = NULL; }   /* cap stays 0: nothing is ever stored, the next frame tries again */
+}
+static void ftl_fold(void) {   /* this frame's rows into the window's */
+    for (unsigned i = 0; i < ftl_fr.n; i++) {
+        const ftl_t *s = &ftl_fr.row[i];
+        ftl_t *w = ftl_find(&ftl_win, s->who, s->ent, s->part);
+        if (!w) continue;
+        for (unsigned k = 0; k < 3u; k++) w->us[k] += s->us[k];
+        w->calls += s->calls; w->tr += s->tr; w->hits += s->hits; w->g_n += s->g_n;
+        w->bsp_us += s->bsp_us; w->obj_us += s->obj_us; w->g_us += s->g_us; w->boxes += s->boxes; w->faces += s->faces;
+        for (unsigned k = 0; k < 2u; k++) if (s->tgt[k]) ftl_tgt_add(w, s->tgt[k], s->tgt_us[k]);
+        const uint32_t tot = ftl_total(s);
+        if (tot > ftl_peak[w - ftl_win.row]) ftl_peak[w - ftl_win.row] = tot;
+    }
+    ftl_tab_clear(&ftl_fr);
+}
+static void ftl_window_rows(unsigned frames) {   /* WINC.. of the window that just ended, then a clean window */
+    uint8_t ord[10];
+    ftl_rows_push(1, (unsigned)map_current(), &ftl_win, ord, ftl_order(&ftl_win, ord, 10u), frames);
+    ftl_tab_clear(&ftl_win);
+    if (ftl_peak) memset(ftl_peak, 0, FTW_CAP * sizeof(*ftl_peak));
+}
+static void ftl_next(void) {   /* the frame's last act (after the fold and the window rows): decide whether the next frame counts */
+    ftl_open = 0; memset(ftl_own, 0, sizeof(ftl_own)); ftl_tick = 2u;
+    if (FT_ON()) ftl_alloc();
+    ftl_active = FT_ON() && ftl_fr.cap;
+    coll_set_observer(ftl_active ? ftl_obs : NULL);
+}
 static void ft_hitch_rows(unsigned n) {   /* the two HITCHX rows of hitch #n (frame_profile.hitch_us / hitch_total are this frame's) */
     char b[FT_LINE + 64];
     const unsigned long f_ms = (unsigned long)(frame_profile.hitch_total / 1000u);
@@ -24760,7 +25025,7 @@ static void ft_hitch_rows(unsigned n) {   /* the two HITCHX rows of hitch #n (fr
                      (unsigned)GP_MAX_STEPS, (unsigned)sim_gp_f, ft.owed, ft.clamp, (unsigned)sim_ai_f);
     for (unsigned t = 0; t < ft.ticks && k > 0 && k < (int)FT_LINE; t++)
         k += snprintf(b + k, sizeof(b) - (size_t)k, " t%u %lu/c%lu/a%lu", t + 1u, (unsigned long)(ft.tick_us[t] / 1000u), (unsigned long)(ft.tick_coll_us[t] / 1000u), (unsigned long)(ft.ai_us[t] / 1000u));
-    if (k > 0 && k < (int)FT_LINE) k += snprintf(b + k, sizeof(b) - (size_t)k, " | io %lu", (unsigned long)(io_prof.last_us / 1000u));
+    if (k > 0 && k < (int)FT_LINE) k += snprintf(b + k, sizeof(b) - (size_t)k, " | io %lu | log %lu us prev %lu us", (unsigned long)(io_prof.last_us / 1000u), (unsigned long)lg_us, (unsigned long)lg_prev_us);
     ft_push(b);
     unsigned occ = 0, awake = 0, dorm = 0, dead = 0;
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
@@ -24777,31 +25042,46 @@ static void ft_hitch_rows(unsigned n) {   /* the two HITCHX rows of hitch #n (fr
     if (k > 0 && k < (int)FT_LINE) k += snprintf(b + k, sizeof(b) - (size_t)k, " | top %s | mv %lu wk %lu pr %lu/%lu us %lu | %.0f %.0f %.0f veh %d heap %luK",
                                               ft_part_name[top], (unsigned long)amove_f.moves, (unsigned long)amove_f.player_steps, (unsigned long)amove_f.probes, (unsigned long)amove_f.probe_steps,
                                               (unsigned long)amove_f.us, (double)cam[0], (double)cam[1], (double)cam[2], player_vehicle, (unsigned long)(sys_free_ram() / 1024u));
-    ft_push(b);
+    ft_push(b);    ftl_hitch_rows(n);
 }
 static void ft_window_row(void) {
     const ft_window_t *w = &ft_win;
     const double fr = w->frames ? (double)w->frames : 1.0;
-    printf("FRAMESUM map %d frames %u F<33 %u <50 %u <67 %u <100 %u >=100 %u | steps/fr %.2f at-cap %u dropped %lu | cap %u/%u %s | mover/tick mv %.1f pr %.1f/%.1f us %lu | worst %lu ms at %.0f %.0f %.0f\n",
+    char b[FT_LINE + 80];
+    snprintf(b, sizeof(b), "FRAMESUM map %d frames %u F<33 %u <50 %u <67 %u <100 %u >=100 %u | steps/fr %.2f at-cap %u dropped %lu | cap %u/%u %s | mover/tick mv %.1f pr %.1f/%.1f us %lu | worst %lu ms at %.0f %.0f %.0f",
            w->worst_map, w->frames, w->hist[0], w->hist[1], w->hist[2], w->hist[3], w->hist[4], (double)w->steps / fr, w->full, (unsigned long)(gameplay.dropped_ticks - w->drop0),
            gameplay_step_cap, (unsigned)GP_MAX_STEPS, catchup.reduced ? "HALF" : "FULL", w->steps ? (double)w->moves / (double)w->steps : 0.0, w->steps ? (double)w->probes / (double)w->steps : 0.0,
            w->steps ? (double)w->probe_steps / (double)w->steps : 0.0, (unsigned long)(w->steps ? w->mover_us / w->steps : 0u), (unsigned long)(w->worst_us / 1000u),
            (double)w->worst_pos[0], (double)w->worst_pos[1], (double)w->worst_pos[2]);
+    ft_push(b);
+    const unsigned long oa = (unsigned long)(w->obs / (w->frames ? w->frames : 1u)), fa = (unsigned long)(w->f_us / (w->frames ? w->frames : 1u)), la = (unsigned long)(w->log_us / (w->frames ? w->frames : 1u));   /* the serial send's own cost (level_printf): F with it, F without it */
+    snprintf(b, sizeof(b), "FRAMELOG map %d frames %u | avg F %lu.%02lu ms | log %lu us %lu B a frame | net F %lu.%02lu ms | obs %lu/fr ~%lu.%02lu ms", w->worst_map, w->frames, fa / 1000u, fa % 1000u / 10u, la, (unsigned long)(w->log_bytes / (w->frames ? w->frames : 1u)), (fa > la ? fa - la : 0ul) / 1000u, (fa > la ? fa - la : 0ul) % 1000u / 10u, oa, FTL_MS(oa * ftl_obs_ns / 1000u));
+    ft_push(b);
 }
 static void ft_frame_diag(const uint32_t f_us) {   /* the histogram, the 120-frame row, the next frame's clean slate */
+    if (ftl_active) ftl_fold();
     if (FT_ON()) {
         ft_window_t *w = &ft_win;
         if (!w->frames) w->drop0 = gameplay.dropped_ticks;
         w->hist[f_us < 33334u ? 0 : f_us < 50000u ? 1 : f_us < 66667u ? 2 : f_us < 100000u ? 3 : 4]++;
+        w->f_us += f_us; w->log_us += lg_us; w->log_bytes += lg_bytes; w->obs += ftl_obs_n;
         w->steps += (unsigned)sim_gp_f; w->full += sim_gp_f >= gameplay_step_cap && gameplay_step_cap > 0;
         w->moves += amove_f.moves; w->probes += amove_f.probes; w->probe_steps += amove_f.probe_steps; w->mover_us += amove_f.us;
         if (f_us > w->worst_us) { w->worst_us = f_us; w->worst_map = (int)map_current(); memcpy(w->worst_pos, cam, sizeof(w->worst_pos)); }
-        if (++w->frames >= 120u) { ft_window_row(); memset(w, 0, sizeof(*w)); }
+        if (++w->frames >= 120u) { ft_window_row(); ftl_window_rows(w->frames); memset(w, 0, sizeof(*w)); }
     }
     memset(&ft, 0, sizeof(ft));
+    if (!lg_cal_done && lg_cal_bytes >= LG_CAL_BYTES) {   /* the one SERIALRATE row */
+        char b[FT_LINE];
+        lg_cal_done = 1;
+        snprintf(b, sizeof(b), "SERIALRATE %lu B in %lu us = %lu.%lu B/ms (115200 baud is 11.5)", (unsigned long)lg_cal_bytes, (unsigned long)lg_cal_us, (unsigned long)(lg_cal_us ? (uint64_t)lg_cal_bytes * 1000u / lg_cal_us : 0u), (unsigned long)(lg_cal_us ? (uint64_t)lg_cal_bytes * 10000u / lg_cal_us % 10u : 0u));
+        ft_push(b);
+    }
+    lg_prev_us = lg_us; lg_us = lg_bytes = 0; ftl_obs_n = 0;
+    ftl_next();
 }
-#define FT_AI_T0() (FT_ON() ? timer_us_gettime64() : 0)
-#define FT_AI_DONE(t0, steps) do { if ((t0) && (steps) <= FT_TICKS) { ft.ai_us[(steps) - 1u] = (uint32_t)(timer_us_gettime64() - (t0)); ft.ai_ticks = (uint8_t)(steps); } } while (0)
+#define FT_AI_T0(steps) (ftl_tick = (steps) > 1u ? 1u : 0u, FT_ON() ? timer_us_gettime64() : 0)   /* the ledger's tick column follows the AI step */
+#define FT_AI_DONE(t0, steps) do { ftl_tick = 2u; if ((t0) && (steps) <= FT_TICKS) { ft.ai_us[(steps) - 1u] = (uint32_t)(timer_us_gettime64() - (t0)); ft.ai_ticks = (uint8_t)(steps); } } while (0)
 #else
 #define FT_ON() 0
 #define ft_before_update(dt) ((void)0)
@@ -24811,7 +25091,7 @@ static void ft_frame_diag(const uint32_t f_us) {   /* the histogram, the 120-fra
 #define ft_pump() ((void)0)
 #define ft_hitch_rows(n) ((void)0)
 #define ft_frame_diag(f_us) ((void)0)
-#define FT_AI_T0() 0
+#define FT_AI_T0(steps) 0
 #define FT_AI_DONE(t0, steps) ((void)(t0))
 #endif
 static void ft_frame_end(void) {   /* the last thing a frame does, after frame_profile_finish and the hitch log */
@@ -30897,7 +31177,7 @@ static void ai_frame(float dt) {
     unsigned steps=0;
     for(ai_acc+=step_dt;ai_acc+0.000001f>=GP_STEP && steps++<step_cap;) {
         ai_acc-=GP_STEP;if(ai_acc<0.0f) ai_acc=0.0f;
-        const uint64_t ft_a0=FT_AI_T0();
+        const uint64_t ft_a0=FT_AI_T0(steps);
         prof_ai_ticks++;vehicle_boarding_tick();ai_update(&ai_state,&ai_data,&campaign,&gameplay,&world);
         FT_AI_DONE(ft_a0,steps);
     }

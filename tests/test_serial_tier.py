@@ -73,7 +73,7 @@ class Wiring(unittest.TestCase):
     def test_a_parity_image_is_full_a_numbered_one_quiet(self):
         make = (ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn("SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)", make)
-        self.assertIn("build/level.o build/sfx.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)", make)
+        self.assertIn("build/level.o build/sfx.o build/menu_draw.o build/collision.o build/objcoll.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)", make)   # collision.o / objcoll.o: the verbose collision observer only (F-FRAMETIME-CATCHUP phase 2)
 
 
 if __name__ == "__main__":

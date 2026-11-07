@@ -22,6 +22,11 @@ void coll_set_analytic(int on);
 /* Per-frame cost counters (PERF_PLAN phase 0): BSP point descents, sheets that got a bounds test, sheets that reached the face test. */
 typedef struct { uint32_t point_traces, sheet_boxtests, sheet_facetests; } coll_stats_t;
 void coll_stats_read_reset(coll_stats_t *out);
+/* SERIAL_VERBOSE images only (F-FRAMETIME-CATCHUP phase 2, level.c ft_obs): the counters without the reset, and an observer coll_trace calls at its start (phase 0), after the BSP
+ * (1) and at its end (2, arg 1 when the extra hook's hit was the nearer); coll_trace_vision calls 0 and 1. NULL clears it. */
+void coll_stats_peek(coll_stats_t *out);
+typedef void (*coll_observer_fn)(unsigned phase, int arg);
+void coll_set_observer(coll_observer_fn fn);
 void coll_debug_sheet_grid(int enable);   /* tests only: 0 forces the linear sheet scan (the grid is a conservative speed-up with the same hits) */
 int coll_point_leaf(const float p[3]);            /* BSP leaf index, -1 for solid/unavailable */
 /* The loaded level's bsp3d tables (nodes {plane, back, front}, planes {a, b, c, d}), for src/bipmove.c: the OpenCE biped mover descends the same tree, so the .dcc is read
