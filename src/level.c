@@ -510,8 +510,7 @@ static int objective_banner_index = -1, objective_banner_until;
 static int scenario_help_pending = -1;
 static autosave_t autosave;   /* the pending checkpoint request (autosave.h) */
 static float autosave_acc;
-static const char *save_why = "quit";   /* #9: the SAVE row's path (quit / won / stale / auto); save_write_ex prints it and puts "quit" back */
-static int stale_save_rewrite;   /* #9: a Continue found a save of another build (stale_save); the first checkpoint of the fresh start writes one quiet save over it, once (autosave_frame) */
+static const char *save_why = "quit";   /* #9: the SAVE row's path (quit / won / pause); save_write_ex prints it and puts "quit" back */
 static ai_data_t ai_data;    /* campaign/ai.bin: command lists, squads, firing positions (src/ai.h); empty when the file is absent */
 static ai_state_t ai_state;
 static int ff_tp_active(void);   /* forward: draw_models (zoomed held weapon) uses it before its definition */
@@ -26485,8 +26484,9 @@ static void pause_fonts_sync(int open) {
     if (!open) refused = 0;
 }
 
+static int save_write_ex(int won,int quiet);   /* below, with the VMU save */
 static int resident_pause(void) {
-    pause_menu->page=PAGE_PAUSE;pause_menu->pause_row=0;
+    pause_menu->page=PAGE_PAUSE;pause_menu->pause_row=0;pause_menu->pause_save=0;pause_menu->pause_save_result[0]=0;
     pause_menu->campaign_active=1;pause_menu->launch_level=0;
     /* solo_game_objective_text (ui_widget_game_data_input_functions.c:2061): the pause screen shows the objective set by the script */
     if(!campaign_mode || !hud_game_message_text(campaign.state.objective,pause_menu->objective,sizeof(pause_menu->objective))) pause_menu->objective[0]=0;
@@ -26505,6 +26505,14 @@ static int resident_pause(void) {
         controls_dc_service_capture(pause_menu,&input);
         controller_missing=!have_input;
         menu_update(pause_menu,input,timer_ms_gettime64());
+        if(pause_menu->pause_save==2) {   /* #79: the SAVING corner was on screen last frame; the game is paused, so the 1-2 s VMU write stalls nothing. Failure stays in the pause (no quit), the result line says why */
+            pvr_wait_ready();
+            save_why="pause";
+            (void)save_write_ex(0,1);
+            snprintf(pause_menu->pause_save_result,sizeof(pause_menu->pause_save_result),"%s",level_save_message());
+            pause_menu->pause_save=0;
+        }
+        else if(pause_menu->pause_save==1) pause_menu->pause_save=2;
         rumble_apply_strength();   /* RUMBLE STRENGTH changed here holds on resume; no motor output while paused */
         {   /* diagnostic (DEBUG INFO VERBOSE or ASSETS): L + R together swap the sky's depth band between safe and legacy, to compare on the console (SKY row) */
             static int sky_chord;
@@ -26596,67 +26604,18 @@ static void resident_help_screen(int index) {
  * the ground and alive (game.c:538 game_safe_to_save; no vehicles in a10). "Checkpoint..." when the request is met, the state is written
  * and "Checkpoint... done" shown on the next tick (main.c:3505). */
 static void save_checkpoint(void);
-static int save_write_ex(int won,int quiet);   /* below, with the VMU save */
-/* #9 (her b3 list: the "starting from the beginning" notice came back on every Continue because the VMU kept the old build's save until a quit wrote a new one; DEPARTURE, OpenCE
- * game_state.c:390 writes the persistent save only on quit): the first checkpoint after a stale Continue replaces that save once. Quiet (no loading screen), at the checkpoint only: a scripted
- * game_save at the moment autosave_frame finds safe (script not busy, player grounded, no vehicle moving near, alive), so a fight can still be going on; the VMU write stalls 1-2 s
- * (SAVEGAME.md), once per stale Continue. One try whatever the result (no VMU, card full, write error: the next Continue says it
- * again, the game never loops on it). Skipped, and kept for the next checkpoint, when the arena has less than STALE_SAVE_MIN_FREE free (save_build's copies are ~240 KB, freed at once). */
-#define STALE_SAVE_MIN_FREE (512u*1024u)
-static void stale_save_rewrite_now(void) {
-    if(!stale_save_rewrite || !checkpoint_valid) return;
-    const size_t free_now=sys_free_ram();
-    if(free_now<STALE_SAVE_MIN_FREE) { printf("Save: stale save kept, %lu KB free is short for the copies\n",(unsigned long)(free_now/1024));return; }
-    stale_save_rewrite=0;
-    save_why="stale";
-    const int ok=save_write_ex(0,1);
-    printf("Save: stale save of another build %s at the first checkpoint (%lu KB free before, %lu KB after)\n",ok ? "replaced" : "not replaced",(unsigned long)(free_now/1024),(unsigned long)(sys_free_ram()/1024));
-}
-/* #9 AUTOSAVE (Lead 11-07): every checkpoint also writes the VMU on a SERIAL_VERBOSE image (PARITYTEST), never in a release image (OpenCE game_state.c:390 writes
- * the persistent save on quit only); the SAVE row gives the hitch. */
-#define AUTOSAVE_VMU SERIAL_VERBOSE
-static int save_vmu_pending;   /* F-SAVING-LINE: the checkpoint's VMU write, done at the top of the NEXT frame so the SAVING line is the picture held through the 1-2 s stall */
-#if AUTOSAVE_VMU
-/* Lead 11-07 (her b8 play: a 1-2 s freeze at every checkpoint): the AUTOSAVE write at most once per AUTOSAVE_VMU_MIN_TICKS of play (game ticks in autosave_frame), counted from the
- * load and from the last one; a checkpoint inside the window writes no VMU (the RAM checkpoint as always). Quit, map exit, pause save and the stale rewrite are not throttled. */
-#define AUTOSAVE_VMU_MIN_TICKS (5*60*30)
-static int32_t autosave_vmu_ticks;   /* play ticks since the load or the last AUTOSAVE write */
-#define AUTOSAVE_VMU_DUE (autosave_vmu_ticks>=AUTOSAVE_VMU_MIN_TICKS)
-#else
-#define AUTOSAVE_VMU_DUE 0
-#endif
-static int autosave_writes_vmu(void) { return (stale_save_rewrite || AUTOSAVE_VMU_DUE) && sys_free_ram()>=STALE_SAVE_MIN_FREE; }
-static void autosave_vmu_write(void) {
-    save_vmu_pending=0;
-    if(stale_save_rewrite) stale_save_rewrite_now();
-    else if(AUTOSAVE_VMU_DUE && checkpoint_valid) {
-#if AUTOSAVE_VMU
-        autosave_vmu_ticks=0;
-#endif
-        if(sys_free_ram()>=STALE_SAVE_MIN_FREE) { save_why="auto";(void)save_write_ex(0,1); }
-        else printf("SAVE auto: skipped, %lu KB free is short for the copies\n",(unsigned long)(sys_free_ram()/1024));
-    }
-    hud_game_saving(0,(int)(timer_ms_gettime64()*30/1000));   /* after the write returned: the line's hold counts the stall */
-}
 static void autosave_frame(float dt) {
-    if(save_vmu_pending) autosave_vmu_write();
     for(autosave_acc+=dt;autosave_acc>=GP_STEP;autosave_acc-=GP_STEP) {
-#if AUTOSAVE_VMU
-        if(autosave_vmu_ticks<AUTOSAVE_VMU_MIN_TICKS) autosave_vmu_ticks++;
-#endif
         int ticks=(int)(timer_ms_gettime64()*30/1000);
         int safe=!campaign.busy && player_grounded && !gameplay.player.dead && !vehicle_moving_near_player();   /* game_safe_to_save, vehicle_moving_near_any_player included */
         int step=autosave_tick(&autosave,safe);
         if(step==AUTOSAVE_BEGIN) {
             hud_game_autosave(1,ticks);
-            if(autosave_writes_vmu()) hud_game_saving(1,ticks);   /* SAVING only when this checkpoint will write the VMU */
         }
         else if(step==AUTOSAVE_WRITE) {
             if(campaign.pending_valid) { autosave.completed=1;continue; }   /* an event is waiting: write on the next tick */
             save_checkpoint();
-            hud_game_autosave(0,ticks);
-            if(autosave_writes_vmu()) save_vmu_pending=1;   /* the stale rewrite or the AUTOSAVE write: next frame, autosave_vmu_write */
-            else hud_game_saving(0,ticks);
+            hud_game_autosave(0,ticks);   /* #79 (her order): a checkpoint is RAM only, the VMU is written by the pause menu's SAVE row, SAVE AND QUIT and a won map */
         }
     }
     campaign.saving=autosave.saving || autosave.completed;   /* main.c:3505 / :3620: saving_map is cleared when the save is decided, but no game tick runs before the write at the top of the next frame; the port's write is the next tick's, after its scripts, so game_saving stays true until it is done (a script that waits for the save, cinematic_skip_start, then waits at the saved point) */
@@ -26895,8 +26854,8 @@ static int save_write_ex(int won,int quiet) {
     case SAVE_VMU_FULL: snprintf(save_message,sizeof(save_message),"VMU full: game not saved.");break;
     default: snprintf(save_message,sizeof(save_message),"VMU write failed: game not saved.");break;
     }
-    /* #9: one row a write (QUIET images too: a one-line summary); an in-play write (stale / auto) is a SAVE HITCH, the frame held that long */
-    printf("SAVE %s: %s, %u blocks, %lu ms%s\n",why,r==SAVE_VMU_OK ? "ok" : r==SAVE_VMU_NONE ? "none" : r==SAVE_VMU_FULL ? "full" : "failed",blocks,ms,why[0]=='s' || why[0]=='a' ? " (SAVE HITCH)" : "");   /* the paths' first letters differ: stale, auto in play; quit, won not (tests/test_save_points.py pins it) */
+    /* #9: one row a write (QUIET images too: a one-line summary) */
+    printf("SAVE %s: %s, %u blocks, %lu ms\n",why,r==SAVE_VMU_OK ? "ok" : r==SAVE_VMU_NONE ? "none" : r==SAVE_VMU_FULL ? "full" : "failed",blocks,ms);
     return ok;
 }
 static void save_write(int won) { (void)save_write_ex(won,0); }
@@ -35604,10 +35563,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
     if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) skull_held=0;   /* F-SKULL-CARRY: a BSP switch, a scene or a revert inside the map keeps it in hand; another map puts it back */
     skull_offer=0;
-    save_vmu_pending=0;hud_game_saving(-1,0);   /* #9: a load between the checkpoint and its VMU write drops the write (a stale rewrite stays armed for the next checkpoint) */
-#if AUTOSAVE_VMU
-    autosave_vmu_ticks=0;   /* the AUTOSAVE window starts at the load */
-#endif
+    hud_game_saving(-1,0);
     controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;walk_speed_ticks=0.0f;
     zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {
@@ -38368,7 +38324,6 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
     campaign_mode=1;int result=-1;
     save_t *loaded=NULL;
     int stale_save=0;
-    stale_save_rewrite=0;
     int forced_status=0;   /* a status the level did not return: 5 after a skipped scene inside a skip window */   /* a CONTINUE whose save belongs to another build of the package: the level starts anew and the loading screen says so */
     if(action==5) {   /* CONTINUE: the VMU file decides the map and the difficulty */
         size_t size=0;
@@ -38453,7 +38408,6 @@ begin_map:
             static int other_build_seen;   /* #9 (Lead 11-07): the notice and its row once a boot; the rewrite at the first checkpoint stays armed every time */
             if(!other_build_seen) printf("SAVE OTHER BUILD: package %08lx is not this build's %08lx: the level starts anew\n",(unsigned long)loaded->package_id,(unsigned long)campaign.package_id);
             stale_save=!other_build_seen;other_build_seen=1;
-            stale_save_rewrite=1;
             free(loaded);loaded=NULL;
             if(campaign_begin_state(difficulty)<0) { campaign_fail("Campaign start state failed (actor tables)");goto done; }   /* F61: the opening rule and its pump again, from a clean start (the first state had a save's flag cleared) */
         }
@@ -38592,7 +38546,7 @@ begin_map:
         if(status==4 && campaign_mode) profile_map_won(map_current(),campaign.state.difficulty);   /* #23: the mission (and on d40 the campaign finish) is earned here */
         const map_info_t *next_map=status==4 ? map_info(map_current()+1u) : NULL;
         if(status==4 && next_map && !next_map->alpha) {
-            save_write(1);stale_save_rewrite=0;   /* the won save: Continue after a power-off begins the next map (the CAMPAIGN page shows its result); it replaced the stale save, so the next map's first checkpoint writes nothing (#9) */
+            save_write(1);   /* the won save: Continue after a power-off begins the next map (the CAMPAIGN page shows its result); it replaces a stale save too (#9) */
             difficulty=campaign.state.difficulty;
             free(loaded);loaded=NULL;
             dialogue_stop();dialogue_music_kill();

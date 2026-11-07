@@ -458,10 +458,11 @@ void video_firefight_profile(const video_t *saved, int rate60, video_t *out);
 #define DEBUG_INFO_TIERS 6   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY, KOS */
 
 /* The pause page (ui_widget_event_handler_functions.c :1523-1527: restart at checkpoint, restart level, return to main menu): rows RESUME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS / MAIN MENU, DEBUG INFO, QUIT TO TITLE. */
-#define PAUSE_ROWS 6
+#define PAUSE_ROWS 7
 #define PAUSE_ROW_RESTART_LEVEL 2
 #define PAUSE_ROW_SETTINGS 3
 #define PAUSE_ROW_MAIN 4
+#define PAUSE_ROW_SAVE 5   /* #79: SAVE writes the VMU with the game paused (level.c resident_pause); SAVE AND QUIT is the last row */
 typedef struct {
     menu_page_t page;
     uint8_t run_active;  /* session only: the pause menu's SETTINGS pages are open over an OUTPOST / FIREFIGHT run (level.c firefight_overlay_frame): the MAIN MENU lists no VIDEO row then (her ask 2026-10-26) */
@@ -480,6 +481,8 @@ typedef struct {
     int wide_test;                  /* RESOLUTION stepped to 768x480 WIDE: main.c runs the live test (level.c level_wide_test) and calls menu_wide_result; the value is not set until it is accepted */
     video_t video_pending;          /* PAGE_VIDEO_CONFIRM: setting held until the player chooses its resolution */
     video_t video_before;           /* the video options as they were when XTREME asked to save and quit (launch_level 8): menu_save_failed puts them back */
+    uint8_t pause_save;             /* #79 pause SAVE row: 1 asked (menu.c), 2 the SAVING corner is on screen, the write is the next frame (level.c resident_pause); 0 idle */
+    char pause_save_result[64];     /* #79: the last SAVE row result line (level_save_message), cleared when the pause opens */
     char video_notice[96];          /* VIDEO page: why XTREME was not applied (the save failed); cleared by the next press */
     int defaults_choice;            /* PAGE_DEFAULTS_CONFIRM: 0 keep (the default), 1 restore */
     int video_confirm, video_confirm_choice; /* Xtreme recommends 320; 0 = proposed resolution, 1 = current resolution */

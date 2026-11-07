@@ -1144,17 +1144,20 @@ static void page_skulls(page_t *p, const menu_t *m) {
 }
 
 /* The SAVING corner of a menu page (profile_save.h: one frame before the write): bottom right, the toast's material, one mute word; shown at least half a second so it never flickers (the same rule as the level's). */
-static void profile_saving_draw(const page_t *p) {
-    static uint32_t until;
-    const uint32_t now = (uint32_t)p->info->now;
-    if (profile.write_pending) { if (now >= until) until = now + 500u; prf_saving_drawn(&profile); }
-    if (now >= until) return;
+static void saving_corner_draw(const page_t *p) {
     const mw_sink_t *s = p->s;
     const int x = 640 - 16 - 120, y = 480 - 16 - 34;
     s->rect(s->user, x, y, 120, 34, (99u << 24) | (mw_theme->rules ? 0x141c26u : 0x050a12u));
     if (mw_theme->rules) { s->rect(s->user, x, y, 120, 1, 0xffe8eef4u); s->rect(s->user, x, y + 33, 120, 1, 0xff7f97b0u); }
     else s->rect(s->user, x, y, 3, 34, 0xff8fb8d8u);
     s->text(s->user, MW_FONT_SMALL, x + 14, y + 22, "SAVING", MW_MUTE, 100);
+}
+static void profile_saving_draw(const page_t *p) {
+    static uint32_t until;
+    const uint32_t now = (uint32_t)p->info->now;
+    if (profile.write_pending) { if (now >= until) until = now + 500u; prf_saving_drawn(&profile); }
+    if (now >= until) return;
+    saving_corner_draw(p);
 }
 
 /* RECORDINGS (F-THEATRE, slice 2; a Halo: DCE extra): the scenes seen, in story order; a row not seen yet keeps its place with no name */
@@ -2716,9 +2719,9 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
 }
 
 static void page_pause(page_t *p, const menu_t *m) {
-    static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS", "MAIN MENU", "SAVE AND QUIT" };
+    static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS", "MAIN MENU", "SAVE", "SAVE AND QUIT" };
     static const char *const notes[PAUSE_ROWS] = { "Back to the level.", "Reload the last checkpoint.", "Start the level again.", "Controls, video, audio and console.",
-                                         "Opens the main menu while your game waits.", "Saves your last checkpoint, then leaves for the title." };   /* MENU_WORDING.md G2 */
+                                         "Opens the main menu while your game waits.", "Saves your last checkpoint.", "Saves your last checkpoint, then leaves for the title." };   /* MENU_WORDING.md G2 */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->mp_pause) {   /* a match's pause: the game runs on behind it (menu.h MP_PAUSE_*) */
         static const char *const mp_labels[MP_PAUSE_ROWS] = { "CARNAGE REPORT", "RESUME GAME", "SETTINGS", "QUIT MATCH" };
@@ -2740,7 +2743,9 @@ static void page_pause(page_t *p, const menu_t *m) {
     card_t c = { 0 };   /* pass 2 G2: no repeated title, the panel is the note and the OBJECTIVE */
     c.note = notes[m->pause_row];
     if (m->objective[0]) { c.extra_title = "OBJECTIVE"; c.extra = m->objective; }
+    if (m->pause_save_result[0]) { c.status = m->pause_save_result; c.status_colour = strstr(m->pause_save_result, "not saved") ? MW_WARN : 0; }   /* #79: the SAVE row's result line */
     card_draw(p, &c);
+    if (m->pause_save == 2) saving_corner_draw(p);   /* #79: the frame before the write */
     footer(p, hints_pause, 2, NULL, 0);
 }
 

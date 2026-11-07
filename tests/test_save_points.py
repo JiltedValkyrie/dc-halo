@@ -81,27 +81,33 @@ class SavingLine(unittest.TestCase):
         self.assertIn("clear_lines();", auto)
         self.assertNotIn("hud_game_clear();", auto)
 
-    def test_saving_only_when_the_checkpoint_writes_the_vmu(self):
+    def test_a_checkpoint_writes_no_vmu(self):
+        """#79 (her order 11-07, "checkpoint saving is wild"): a checkpoint is RAM only; the VMU is written by the pause menu's SAVE row, SAVE AND QUIT and a won map."""
         frame = body(LEVEL, "static void autosave_frame(float dt) {")
-        self.assertIn("if(autosave_writes_vmu()) hud_game_saving(1,ticks);", frame)
-        self.assertIn("else hud_game_saving(0,ticks);", frame)
-        self.assertIn("(stale_save_rewrite || AUTOSAVE_VMU_DUE) && sys_free_ram()>=STALE_SAVE_MIN_FREE", LEVEL)
+        for gone in ("save_write_ex", "save_vmu_pending", "hud_game_saving", "autosave_writes_vmu", "stale_save_rewrite"):
+            self.assertNotIn(gone, frame)
+        for gone in ("AUTOSAVE_VMU", "autosave_vmu_ticks", "stale_save_rewrite", "save_vmu_pending", "autosave_vmu_write"):
+            self.assertNotIn(gone, LEVEL)
+        self.assertNotIn("save_vmu_write", body(LEVEL, "static void save_checkpoint(void) {"))
 
-    def test_autosave_once_per_five_minutes_of_play(self):
-        """Lead 11-07 (her b8 play, a 1-2 s freeze every checkpoint): the AUTOSAVE VMU write at most once per 5 min of play, from the load; SERIAL_VERBOSE images only."""
-        gate = LEVEL[LEVEL.index("#define AUTOSAVE_VMU SERIAL_VERBOSE"):]
-        block = gate[gate.index("#if AUTOSAVE_VMU"):gate.index("#endif")]
-        self.assertIn("#define AUTOSAVE_VMU_MIN_TICKS (5*60*30)", block)
-        self.assertIn("#define AUTOSAVE_VMU_DUE (autosave_vmu_ticks>=AUTOSAVE_VMU_MIN_TICKS)", block)
-        self.assertIn("#else\n#define AUTOSAVE_VMU_DUE 0\n#endif", gate)   # a release image: never due, as before
-        frame = body(LEVEL, "static void autosave_frame(float dt) {")
-        self.assertIn("for(autosave_acc+=dt;autosave_acc>=GP_STEP;autosave_acc-=GP_STEP) {\n#if AUTOSAVE_VMU\n        if(autosave_vmu_ticks<AUTOSAVE_VMU_MIN_TICKS) autosave_vmu_ticks++;\n#endif", frame)   # play ticks only
-        write = body(LEVEL, "static void autosave_vmu_write(void) {")
-        self.assertIn("if(stale_save_rewrite) stale_save_rewrite_now();", write)   # the stale rewrite is not throttled
-        self.assertIn("else if(AUTOSAVE_VMU_DUE && checkpoint_valid) {\n#if AUTOSAVE_VMU\n        autosave_vmu_ticks=0;\n#endif", write)
-        self.assertIn("save_vmu_pending=0;hud_game_saving(-1,0);   /* #9: a load between the checkpoint and its VMU write drops the write (a stale rewrite stays armed for the next checkpoint) */\n#if AUTOSAVE_VMU\n    autosave_vmu_ticks=0;", LEVEL)   # the window starts at the load
-        self.assertEqual(LEVEL.count("autosave_vmu_ticks=0;"), 2)
-        self.assertNotIn("AUTOSAVE_VMU_DUE", body(LEVEL, "static int save_write_ex(int won,int quiet) {"))   # quit / exit / pause save untouched
+    def test_pause_save_row_writes_with_the_game_paused(self):
+        pause = body(LEVEL, "static int resident_pause(void) {")
+        self.assertIn("pause_menu->pause_save=0;pause_menu->pause_save_result[0]=0;", pause)   # a fresh pause: no old result line
+        at = pause.index("if(pause_menu->pause_save==2) {")
+        step = pause[at:pause.index("else if(pause_menu->pause_save==1) pause_menu->pause_save=2;", at)]
+        self.assertLess(step.index("pvr_wait_ready();"), step.index('save_why="pause";'))
+        self.assertLess(step.index('save_why="pause";'), step.index("save_write_ex(0,1);"))
+        self.assertIn("level_save_message()", step)   # saved / No VMU / VMU full / failed: the page shows it
+        self.assertNotIn("launch_level", step)        # a failed save stays in the pause, no quit
+        # one frame between "asked" and "write": the SAVING corner is drawn first
+        self.assertLess(pause.index("pause_save==2) {"), pause.index("render();"))
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8", errors="replace")
+        pg = draw[draw.index("static void page_pause("):]
+        self.assertIn("if (m->pause_save == 2) saving_corner_draw(p);", pg)
+        self.assertIn("m->pause_save_result", pg)
+        menu = (ROOT / "src/menu.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("m->pause_row==PAUSE_ROW_SAVE) { if (m->pause_save) return MENU_SILENT; m->pause_save=1;", menu)
+        self.assertIn('"MAIN MENU", "SAVE", "SAVE AND QUIT" };', draw)
 
     def test_profile_save_points(self):
         self.assertIn("(void)prf_save_point(&profile,0);   /* #9 save point, level load", LEVEL)
@@ -113,13 +119,9 @@ class SavingLine(unittest.TestCase):
     def test_one_save_row_a_write(self):
         w = body(LEVEL, "static int save_write_ex(int won,int quiet) {")
         self.assertLess(w.index('save_why="quit";'), w.index("save_build(won)"))   # every return leaves "quit" for the next caller
-        self.assertIn('printf("SAVE %s: %s, %u blocks, %lu ms%s\\n"', w)
-        self.assertIn("why[0]=='s' || why[0]=='a' ? \" (SAVE HITCH)\" : \"\"", w)   # the in-play paths by first letter (Parity note 3: strcmp costs 180 B on SH-4)
+        self.assertIn('printf("SAVE %s: %s, %u blocks, %lu ms\\n"', w)
         paths = set(re.findall(r'save_why="(\w+)";', LEVEL)) | {"won"}
-        self.assertEqual(paths, {"quit", "stale", "auto", "won"})   # every path the row can name
-        self.assertEqual({p for p in paths if p[0] in "sa"}, {"stale", "auto"})   # only the in-play ones start with s / a
-        self.assertIn('save_why="stale";', body(LEVEL, "static void stale_save_rewrite_now(void) {"))
-        self.assertIn('save_why="auto";', body(LEVEL, "static void autosave_vmu_write(void) {"))
+        self.assertEqual(paths, {"quit", "pause", "won"})   # every path the row can name; none is an in-play hitch any more
 
 
 if __name__ == "__main__":
