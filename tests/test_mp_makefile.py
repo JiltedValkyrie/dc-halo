@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import atexit
 import unittest
 from pathlib import Path
 
@@ -28,8 +29,25 @@ def find_make():
 MAKE = find_make()
 
 
+_EMPTY_DISC = None
+
+
+def empty_disc_assets():
+    """A campaign-only DISC_ASSETS: an empty folder inside the repo (make gets a relative path), made once, removed when the tests end.
+    mk/mp.mk adds the MP ELF to `disc` when DISC_ASSETS/*/mpgame.bin exist (F15.exec), so with the real assets_build/disc the pins would follow
+    what the last stage_discs --add-mp left there (2026-11-06: 542 lines vs 288), not the Makefiles."""
+    global _EMPTY_DISC
+    if _EMPTY_DISC is None:
+        (ROOT / "build").mkdir(exist_ok=True)
+        _EMPTY_DISC = tempfile.TemporaryDirectory(prefix="mp_makefile_disc_", dir=ROOT / "build")
+        atexit.register(_EMPTY_DISC.cleanup)
+    return Path(_EMPTY_DISC.name).relative_to(ROOT).as_posix()
+
+
 def dry(target, makefile=None, *args):
     env = dict(os.environ, KOS_BASE=os.environ.get("KOS_BASE", "/nokos"), HALO2_XISO=os.environ.get("HALO2_XISO", "/noxiso"))
+    if not any(str(a).startswith("DISC_ASSETS=") for a in args):   # a caller's own DISC_ASSETS wins
+        args = ("DISC_ASSETS=" + empty_disc_assets(),) + tuple(args)
     # SH4ZAM_LIB: any existing file, so a checkout without third_party/sh4zam still dry-runs (the same in every run compared)
     cmd = [MAKE, "-n", "-B", "SH4ZAM_LIB=tools/sh4zam_lib.mk", "PROFILE_BAKED=1"] + (["-f", str(makefile)] if makefile else []) + list(args) + [target]
     r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=300,
