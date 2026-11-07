@@ -64,7 +64,7 @@ int opence_control_sample(opence_control_t *s, const opence_player_state_t *p,
     a->controls=actions(co->held) | (v->crouch ? N_CROUCH : 0u);
     a->throttle[0]=co->value[ACT_FORWARD]-co->value[ACT_BACK];
     a->throttle[1]=co->value[ACT_STRAFE_LEFT]-co->value[ACT_STRAFE_RIGHT];
-    const float length2=a->throttle[0]*a->throttle[0]+a->throttle[1]*a->throttle[1];
+    const float length2=shz_vec2_dot(shz_vec2_init(a->throttle[0],a->throttle[1]),shz_vec2_init(a->throttle[0],a->throttle[1]));
     if (length2 > 1.0f) {
         const float scale=shz_inv_sqrtf(length2); /* native player_control.c:1609 */
         a->throttle[0]*=scale; a->throttle[1]*=scale;

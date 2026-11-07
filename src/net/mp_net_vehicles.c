@@ -18,13 +18,13 @@ static void mp_nv_axis_unpack(uint32_t bits, float v[3]) {
     }
 }
 
-static int mp_nv_axis_valid(const float v[3]) { return v[0]*v[0] + v[1]*v[1] + v[2]*v[2] > 0.5f; }
+static int mp_nv_axis_valid(const float v[3]) { return shz_vec3_magnitude_sqr(shz_vec3_init(v[0], v[1], v[2])) > 0.5f; }
 
 static void mp_nv_ease_axis(float v[3], const float to[3], float k) {
     for (unsigned i = 0; i < 3; i++) v[i] += (to[i] - v[i]) * k;
-    const float m = v[0]*v[0] + v[1]*v[1] + v[2]*v[2];
+    const float m = shz_vec3_magnitude_sqr(shz_vec3_init(v[0], v[1], v[2]));
     if (m < 0.01f) { memcpy(v, to, 12); return; }
-    const float s = 1.0f / shz_sqrtf(m);
+    const float s = shz_inv_sqrtf(m);
     for (unsigned i = 0; i < 3; i++) v[i] *= s;
 }
 
@@ -153,7 +153,7 @@ void mp_nv_control(const net_action_t *a, int scout, vehicle_control_t *c) {
     c->throttle_j = net_input_pin(net_f32_or_zero(&a->throttle_j), -1.0f, 1.0f);
     if (scout) {
         const float m2 = c->throttle_i * c->throttle_i + c->throttle_j * c->throttle_j;
-        if (m2 > 1.0f) { const float k = 1.0f / shz_sqrtf(m2); c->throttle_i *= k; c->throttle_j *= k; }
+        if (m2 > 1.0f) { const float k = shz_inv_sqrtf(m2); c->throttle_i *= k; c->throttle_j *= k; }
     }
     const shz_sincos_t y = shz_sincosf(net_f32_or_zero(&a->yaw)), p = shz_sincosf(net_f32_or_zero(&a->pitch));
     c->facing[0] = p.cos * y.cos; c->facing[1] = p.cos * y.sin; c->facing[2] = p.sin;

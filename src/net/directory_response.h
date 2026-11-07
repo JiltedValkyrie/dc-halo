@@ -21,6 +21,7 @@ typedef struct {
     uint32_t now;              /* trusted UTC Unix seconds, not uptime */
     uint16_t network_version;
     uint8_t time_trusted;       /* must equal 1; absent/bad clock refuses list */
+    const char *nonce;          /* NULL, or 32 hex the signed body must echo */
 } directory_trust_t;
 typedef struct {
     directory_listing_t listing; /* authoritative host-signed display fields */

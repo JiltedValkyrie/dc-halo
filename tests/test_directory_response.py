@@ -24,7 +24,7 @@ class Headers(C.Structure):
 class Crypto(C.Structure):
     _fields_ = [('verify', VERIFY), ('sha256', SHA256), ('context', C.c_void_p)]
 class Trust(C.Structure):
-    _fields_ = [('key', U8 * 32), ('now', C.c_uint32), ('network_version', C.c_uint16), ('time_trusted', U8)]
+    _fields_ = [('key', U8 * 32), ('now', C.c_uint32), ('network_version', C.c_uint16), ('time_trusted', U8), ('nonce', C.c_char_p)]
 class Entry(C.Structure):
     _fields_ = [('listing', Listing), ('updated', C.c_uint32), ('id', C.c_char * 17), ('reachable', U8)]
 class Response(C.Structure):

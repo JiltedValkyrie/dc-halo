@@ -282,6 +282,7 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
         strcpy(reply->signature,f->http.signature);strcpy(reply->key,f->http.key);
     }
 done:
+    reply->http_status=f->http.status;
 #if SERIAL_VERBOSE
     const int system_error=errno;
     reply->diagnostic_http_status=f->http.status;

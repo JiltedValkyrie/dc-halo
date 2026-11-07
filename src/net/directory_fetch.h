@@ -28,6 +28,7 @@ typedef struct {
 } directory_http_request_t;
 typedef struct {
     uint32_t utc;
+    unsigned http_status; /* set on every path that got a status line, 0 otherwise */
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     unsigned diagnostic_http_status; /* Numeric status only; never response bytes. */
 #endif

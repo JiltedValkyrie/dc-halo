@@ -39646,7 +39646,7 @@ static void mp_fx_guest(mp_run_t *r, unsigned wire, uint8_t ev, const float eye[
     const wpn_trigger_def_t *t = m ? weapon_trigger_any(m->weapon, 0) : kind < WPN_TYPES ? weapon_trigger(kind, 0) : NULL;
     if (shots > 2u) shots = 2u;
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
-    if (slot < 0 && shots) printf("GUEST own fx wire=%u vi=%d kind=%u t=%d sound=%lu play=%d\n", wire, vi, kind, t != NULL, t ? (unsigned long)t->effects[0].fire_sound : 0ul, t ? sfx_play(t->effects[0].fire_sound, 1, 128) : -9);
+    if (slot < 0 && shots) printf("GUEST own fx wire=%u vi=%d kind=%u t=%d sound=%lu\n", wire, vi, kind, t != NULL, t ? (unsigned long)t->effects[0].fire_sound : 0ul);
 #endif
     if (t && shots) {
         float far[3], end[3], at[3];
@@ -42944,7 +42944,7 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
             (uint32_t)player_body>=model_count || models[player_body].tag!=r->model_tag ||
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
             (c->owner_player!=r->native->world.ticket.slots[0] && c->owner_player!=r->native->world.ticket.slots[1])) return 0;
-        return mp_native_spawn_biped(r,c->position,atan2f(c->forward[1],c->forward[0]),c->owner_player,local);
+        return mp_native_spawn_biped(r,c->position,shz_atan2f(c->forward[1],c->forward[0]),c->owner_player,local);
 #else /* POC-ONLY BASELINE */
             (c->owner_player!=r->native.world.ticket.slots[0] && c->owner_player!=r->native.world.ticket.slots[1])) return 0;
         if (c->owner_player==r->native.world.ticket.local_slot) {
@@ -42957,7 +42957,7 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
         }
         if (r->match.actor_of[1]>=0) return 0; /* corpse reuse needs a real destructor */
         campaign_synth_unit(&campaign,0,r->model_tag,MP_BOT_VARIANT_TAG,GP_MARINE,GP_MP_FACTION0,
-                            c->position,atan2f(c->forward[1],c->forward[0]),1);
+                            c->position,shz_atan2f(c->forward[1],c->forward[0]),1);
         populate_actors();
         for (unsigned s=0;s<GP_MAX_ACTORS;s++) {
             gameplay_actor_t *a=&gameplay.actors[s];
@@ -43095,16 +43095,16 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
         if ((p->valid&OPENCE_PLAYER_POSE) && (fresh || (p->unit.flags&OPENCE_UNIT_PLACED))) {
             if (fresh) {
                 memcpy(gameplay.player_pos,p->unit.position,12);
-                yaw=atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
-                pitch=atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
+                yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
+                pitch=shz_atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
             } else if (opence_prediction_correct(&r->native->prediction,(int32_t)gameplay.tick,&p->unit,
                 p->local_generation,gameplay.player_pos,-1,mp_native_prediction_apply,r)<0) return 0;
 #else /* POC-ONLY BASELINE */
         if (p->valid&OPENCE_PLAYER_POSE) {
             memcpy(gameplay.player_pos,p->unit.position,12); memcpy(cam,p->unit.position,12);
             cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);
-            yaw=atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
-            pitch=atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
+            yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
+            pitch=shz_atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
 #endif /* POC-ONLY END */
         }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -43125,8 +43125,8 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
         gameplay_actor_t *a=&gameplay.actors[p->local_unit];
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         if ((p->valid&OPENCE_PLAYER_POSE) && (p->unit.flags&OPENCE_UNIT_PLACED)) {
-            memcpy(a->pos,p->unit.position,12);a->yaw=atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
-            r->pitch[0]=atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
+            memcpy(a->pos,p->unit.position,12);a->yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
+            r->pitch[0]=shz_atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
             for (unsigned k=0;k<3;k++) a->vel[k]=p->unit.velocity[k]*(1.0f/1024);
             r->native->motion[slot].velocity[0]=a->vel[0]*30.0f;r->native->motion[slot].velocity[1]=a->vel[1]*30.0f;
             r->native->motion[slot].fall=-a->vel[2]*30.0f;
@@ -43136,7 +43136,7 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
         /* Native remote camouflage/powerup facts remain in this bound inbox;
          * gameplay_actor_t has no unrelated campaign powerup state. */
 #else /* POC-ONLY BASELINE */
-        if (p->valid&OPENCE_PLAYER_POSE) { memcpy(a->pos,p->unit.position,12); a->yaw=atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]); }
+        if (p->valid&OPENCE_PLAYER_POSE) { memcpy(a->pos,p->unit.position,12); a->yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]); }
         if (p->valid&OPENCE_PLAYER_VITALITY) { a->health=a->max_body*p->unit.body/16384.0f; a->shield=a->max_shield*p->unit.shield/16384.0f; }
 #endif /* POC-ONLY END */
     }
@@ -43567,8 +43567,8 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
     }
 #endif
     /* Publisher held at LOAD (mp_lobby_publish_mode): let its TLS job and heap
-     * go before the map allocates. Keep-alives continue. Bound: one HTTPS deadline. */
-    for (const uint64_t settle = timer_ms_gettime64(); !mp_net_directory_drained() && timer_ms_gettime64() - settle < 12000; thd_sleep(16))
+     * go before the map allocates. Keep-alives continue. Bound 3 s, no frame drawn here: a job still running then ends during the load. */
+    for (const uint64_t settle = timer_ms_gettime64(); !mp_net_directory_drained() && timer_ms_gettime64() - settle < 3000; thd_sleep(16))
         (void)mp_net_poll(NULL, NULL);
     /* No offline START, second controller or local menu settings can
      * substitute a different map/variant/score after admission. A host's bots run at its skill; a guest only draws them. */

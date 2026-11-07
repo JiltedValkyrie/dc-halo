@@ -124,7 +124,7 @@ static void net_sockaddr(struct sockaddr_in *a, uint32_t ip, uint16_t port) {
 #ifndef NET_MODEM_DIAG
 #define NET_MODEM_DIAG 0      /* 1 = test image: counters, numbers on the failure pop-up, connect speed in the lobby status (mk/mp.mk) */
 #endif
-#define NET_MODEM_STALL_MS 2000u   /* no byte taken for this long: stop waiting (net_modem_tx.h). A full 1 KB ring drains in under 1 s on any line seen; this wait holds the game thread */
+#define NET_MODEM_STALL_MS 2000u   /* no byte taken for this long: stop waiting (net_modem_tx.h). A full 1 KB ring drains in under 1 s on any line seen; only other threads wait this long; the game thread waits NET_MODEM_GAME_WAIT_MS */
 
 #if NET_MODEM_DIAG
 /* The bytes both ways, seen at the modem driver (link --wrap=modem_write_data / modem_read_data): no serial port on a console. */
@@ -203,6 +203,8 @@ static int net_mio_connected(void *c) { (void)c; return modem_is_connected(); }
 static uint32_t net_mio_now(void *c) { (void)c; return net_link_ms(); }
 static void net_mio_wait(void *c) { (void)c; thd_pass(); }
 static const net_modem_io_t net_modem_io = { net_mio_ready, net_mio_write, net_mio_connected, net_mio_now, net_mio_wait, NULL };
+#define NET_MODEM_GAME_WAIT_MS 16u   /* the game thread's wait a frame (net_modem_tx_piece_capped) */
+static kthread_t *net_game_thread;   /* set at dial: net_link_open runs on the game thread */
 static net_modem_frame_t net_modem_frame;   /* under libppp's mutex: ppp_send holds it for the whole frame; cleared at each dial */
 
 #if NET_MODEM_DIAG
@@ -211,7 +213,8 @@ static uint8_t net_diag_stall_regs[4];
 #endif
 static int net_modem_tx(ppp_device_t *self, const uint8_t *data, size_t len, uint32_t flags) {
     (void)self;
-    const int rc = net_modem_tx_piece(&net_modem_frame, &net_modem_io, data, len, (flags & PPP_TX_END_OF_PKT) != 0, NET_MODEM_STALL_MS);
+    const int rc = net_modem_tx_piece_capped(&net_modem_frame, &net_modem_io, data, len, (flags & PPP_TX_END_OF_PKT) != 0, NET_MODEM_STALL_MS,
+                                             thd_get_current() == net_game_thread ? NET_MODEM_GAME_WAIT_MS : 0u);
     if (rc) net.tx_dropped++;
 #if NET_MODEM_DIAG
     if (net_modem_frame.stalls != net_diag_stalls) {   /* the modem's own words as the stall begins (mintr.c): F status (80 carrier, 20 CTS), E (80 retrain detected, 1F speed), C CONF, A ABCODE */
@@ -473,6 +476,7 @@ static void net_close_start(void) {
 /* ---- Public API (game thread). Docs: src/net.h ---- */
 
 int net_link_open(uint16_t local_port, const net_static_t *static_ip) {
+    net_game_thread = thd_get_current();
     if (net.state == NET_L_STARTING) { net.close_pending = 0; return 0; }   /* asked again during the bring-up: it goes on (a close asked meanwhile is off) */
     if (net.state != NET_L_DOWN) return -1;
     memset(&net.static_ip, 0, sizeof net.static_ip);

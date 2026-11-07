@@ -125,9 +125,11 @@ int directory_dce_read(directory_dce_response_t *out,const uint8_t *body,size_t 
     if(!authenticate(body,n,h,trust,crypto,stamp,id,&utc)||!begin(&it,(span){body,n},'{'))return 0;
     while((more=next(&it,key,&f))>0) {
         unsigned bit=!strcmp(key,"protocol")?1:!strcmp(key,"family")?2:!strcmp(key,"network_version")?4:
-            !strcmp(key,"master")?8:!strcmp(key,"ttl")?16:!strcmp(key,"truncated")?32:!strcmp(key,"servers")?64:0;
+            !strcmp(key,"master")?8:!strcmp(key,"ttl")?16:!strcmp(key,"truncated")?32:!strcmp(key,"servers")?64:!strcmp(key,"nonce")?128:0;
         uint32_t value;int b;
         if(!bit||(seen&bit))goto fail;
+        /* Signed echo of the client's nonce: only when asked for, and it must match. */
+        if(bit==128&&(!trust->nonce||!literal(f,trust->nonce)))goto fail;
         seen|=bit;
         if(bit==1&&(!number(f,&value)||value!=1))goto fail;
         if(bit==2&&!literal(f,"dce-net"))goto fail;
@@ -137,7 +139,7 @@ int directory_dce_read(directory_dce_response_t *out,const uint8_t *body,size_t 
         if(bit==32){if(!boolean(f,&b))goto fail;out->truncated=(uint8_t)b;}
         if(bit==64)rows=f;
     }
-    if(more<0||seen!=127||utc!=out->master_time||!begin(&it,rows,'['))goto fail;
+    if(more<0||(seen&127)!=127||(trust->nonce&&!(seen&128))||utc!=out->master_time||!begin(&it,rows,'['))goto fail;
     unsigned count=0;
     while((more=next(&it,NULL,&f))>0) {
         directory_dce_entry_t candidate;
