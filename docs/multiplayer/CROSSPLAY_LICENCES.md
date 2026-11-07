@@ -50,6 +50,7 @@ The owner accepted the GPL and AGPL terms: "I'm good with all. terms".
 - **Tunnel:** treat it as derived work of GPL-3.0 and AGPL-3.0 code.
 - **Crossplay builds:** carry those licence files and notices, plus a source offer.
 - **Build flag:** crossplay stays `MP_CHUPATHINGY`, off by default.
+- **Official server:** runs OpenCE with a small patch of ours, and its exact source is public, as the AGPL asks of a hosted service: https://github.com/lamb2k/opence-dce-server, commit `0800fdf2c35fdbcb3a177d7142f7decbc70544df`. Its server notice links to that commit. Any new server patch is published there before it runs.
 - **Repo licence:** the other code is not relicensed. The README's MIT statement and OpenCE's AGPL terms remain side by side, as they did before crossplay.
 - **Hosting for others:** AGPL requires offering the source to users of any service we host from AGPL-derived code. Publish that source when deploying one.
 - **Not yet done:** no crossplay image has shipped, and the licence files and source offer are not yet wired into the image.
