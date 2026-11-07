@@ -514,7 +514,8 @@ def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, met
     area's own group). {area: {"play", "pinned", "total", "floor", "yield"}}; the caller fails the build for an area whose FLOOR is above `budget`.
     floor (R1, AUDIO_TIERS.md): what the level load pins before the yielding tiers (T1, the voices, the ambient beds); yield: the response variety
     (permutations past floor_perms {tag: n}: the material responses at 1, the footsteps at 1), the ambient details and the chatter (yield_block).
-    total = floor + yield. play_caps {tag: n}: play block permutations past n are never loaded in gameplay (the footsteps: src/level.c GAMEPLAY_FOOT_PERMS 1;
+    total = floor + yield. blocks: the part of yield that is whole yielding play blocks (chatter, allies, ambient details; #53 Lead 2026-11-07: the quality plan's
+    A steps count them, the 16.5 kHz upgrades yield to the voices). play_caps {tag: n}: play block permutations past n are never loaded in gameplay (the footsteps: src/level.c GAMEPLAY_FOOT_PERMS 1;
     the cutscene loads keep their own budget) and count nowhere. size_of(entry, manifest row or None) -> bytes replaces the entry's size (a quality rung's estimate, rung_sizer);
     metas {(tag, perm): manifest row}."""
     size_of = size_of or (lambda e, meta: e["size"])
@@ -522,7 +523,7 @@ def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, met
     floor_perms = floor_perms or {}
     out = {}
     for a in areas:
-        in_play = yielded = 0
+        in_play = yielded = blocks = 0
         for b in play.blocks:
             if b.get("bsps") is not None and a not in b["bsps"]:
                 continue
@@ -536,6 +537,8 @@ def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, met
                 in_play += size
                 if whole or nth[e["tag"]] > floor_perms.get(e["tag"], 1 << 30):
                     yielded += size
+                if whole:
+                    blocks += size
         tagset = resident_tags | (area_tags or {}).get(a, frozenset())   # area_tags {area: set}: the machine sounds of the machines placed in that BSP (device_sound_tags_by_area)
         seen = {}   # perm_caps {tag: n}: only the first n playable permutations of a capped tag are pinned (src/level.c DEVICE_SOUND_PERMS, preload_sound_n)
         pinned = 0
@@ -552,7 +555,8 @@ def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, met
                 if seen[e["tag"]] > floor_perms.get(e["tag"], 1 << 30):
                     yielded += size
         total = in_play + pinned
-        out[a] = dict(play=int(round(in_play)), pinned=int(round(pinned)), total=int(round(total)), floor=int(round(total - yielded)), yield_=int(round(yielded)))
+        out[a] = dict(play=int(round(in_play)), pinned=int(round(pinned)), total=int(round(total)), floor=int(round(total - yielded)), yield_=int(round(yielded)),
+                      blocks=int(round(blocks)))
         out[a]["yield"] = out[a].pop("yield_")
     return out
 
@@ -1002,8 +1006,11 @@ def main(argv):
     worst_exact = max((v["floor"] for v in report["runtime"].values()), default=0)
     encoded = encoding.get("sfx_classes")
 
-    def plan_with(extra):   # R1: an A step must fit the floor (tier A is the floor), an S step the floor plus the yielding tiers (S yields)
-        return sfxq.plan_quality(tiers, lambda rates, tier="A": {k: v["floor" if tier != "S" else "total"] for k, v in runtime_report(
+    def plan_with(extra):   # R1: an S step must fit the floor plus the yielding tiers (S yields); an A step the floor plus the whole yielding blocks (#53: chatter, allies and
+        # ambient details before any 16.5 kHz upgrade; the response variety still yields to A); "floor" alone decides whether the map is over at the flat rates
+        def measure(v, tier):
+            return v["total"] if tier == "S" else v["floor"] if tier == "floor" else v["floor"] + v["blocks"]
+        return sfxq.plan_quality(tiers, lambda rates, tier="A": {k: measure(v, tier) for k, v in runtime_report(
                                      groups, areas, play, resident_tags, budget, rates_sizer(tiers, rates, base_rate), metas, perm_caps, area_tags, floor_perms, play_caps).items()},
                                  line - extra - ESTIMATE_SLACK)
     plan = plan_with(penalty)

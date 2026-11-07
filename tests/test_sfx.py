@@ -310,8 +310,8 @@ class BudgetTests(unittest.TestCase):
         groups = {"common": pack_group([clip(5, 0, 500), clip(6, 0, 700), clip(7, 0, 900, channels=2)])[0], "script": dict(entries=[]),
                   "a": pack_group([clip(8, 0, 200)])[0], "b": pack_group([clip(10, 0, 300)])[0]}
         rep = sa.runtime_report(groups, ["a", "b"], p, {5, 7, 8}, 10000)
-        self.assertEqual(rep["a"], dict(play=4000, pinned=500 + 200, total=4700, floor=4700, **{"yield": 0}))   # tag 7 is stereo: unplayable, not counted
-        self.assertEqual(rep["b"], dict(play=1000, pinned=500, total=1500, floor=1500, **{"yield": 0}))        # tag 8 is only in area a's group
+        self.assertEqual(rep["a"], dict(play=4000, pinned=500 + 200, total=4700, floor=4700, blocks=0, **{"yield": 0}))   # tag 7 is stereo: unplayable, not counted
+        self.assertEqual(rep["b"], dict(play=1000, pinned=500, total=1500, floor=1500, blocks=0, **{"yield": 0}))        # tag 8 is only in area a's group
 
     def test_floor_calibration_knob(self):   # R1 gate: a boot that shows the model short re-plans ONE map (not in sfx_tiers.json's digest)
         with tempfile.TemporaryDirectory() as d:
@@ -370,6 +370,7 @@ class BudgetTests(unittest.TestCase):
         rep = sa.runtime_report(groups, ["a"], p, {5, 6}, 10 ** 6, floor_perms={5: 1}, play_caps={1: 1})
         self.assertEqual(rep["a"]["total"], 100 + 1000 + 300 + 200 + 400 + 180 + 500)   # footstep perms 2-3 never load in gameplay (GAMEPLAY_FOOT_PERMS)
         self.assertEqual(rep["a"]["yield"], 300 + 400 + 130)                        # ambd0, chatter, response perms 2-3
+        self.assertEqual(rep["a"]["blocks"], 300 + 400)                             # #53: the whole yielding blocks (the quality plan's A steps count them)
         self.assertIn("#define GAMEPLAY_FOOT_PERMS 1u", (ROOT / "src/level.c").read_text(encoding="utf-8"))
         self.assertEqual(rep["a"]["floor"], rep["a"]["total"] - rep["a"]["yield"])
         self.assertEqual(sa.AICA_POOL, 2048 * 1024 - 0x21100)
