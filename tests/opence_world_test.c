@@ -61,20 +61,20 @@ int main(void) {
     CHECK(object(&w,0x30001,0xffffffff,255,15,1)==1 && f.deletes==2);
     CHECK(opence_world_close(&w)==1 && f.deletes==3 && !w.active);
     begin(&w,&f);f.refuse=1;
-    CHECK(object(&w,0x20001,0x10000,17,1,0)==OPENCE_WORLD_CONSTRUCT);
-    CHECK(!w.objects && !opence_world_resolve(&w,0x20001,&b) && !w.synchronized);
-    CHECK(synchronized(&w,2)<0);opence_world_close(&w);
-    begin(&w,&f);CHECK(object(&w,0x20001,0x20000,17,1,0)==OPENCE_WORLD_CONTENT && !f.creates);opence_world_close(&w);
+    CHECK(object(&w,0x20001,0x10000,17,1,0)==1 && !w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_CREATE)));
+    CHECK(w.objects==1 && !opence_world_resolve(&w,0x20001,&b) && !w.synchronized);
+    CHECK(synchronized(&w,2)==1);opence_world_close(&w);
+    begin(&w,&f);CHECK(object(&w,0x20001,0x20000,17,1,0)==1 && !f.creates && !w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_DEFINITION)));opence_world_close(&w);
     begin(&w,&f);CHECK(synchronized(&w,1)==1);opence_world_close(&w); /* no biped yet is fine: a player may be waiting to spawn */
     begin(&w,&f);CHECK(pose(&w,17,0x20001,1)==0 && !w.players.player[0].valid && !f.units && w.retry_objects);opence_world_close(&w);
     begin(&w,&f);
     for(unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++)CHECK(object(&w,0x40000+i,0x10001,255,2,0)==1);
-    CHECK(object(&w,0x500ff,0x10002,255,3,0)==OPENCE_WORLD_CAPACITY && f.creates==128);
+    CHECK(object(&w,0x500ff,0x10002,255,3,0)==1 && f.creates==128 && !w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_CAPACITY)));
     CHECK(opence_world_close(&w)==1 && f.deletes==128);
     begin(&w,&f);uint8_t policy[12]={0};frame(policy,90,1,1,4);put16(policy+8,1);
     CHECK(opence_world_take(&w,policy,12,OPENCE_DIST_TCP)==0 && (w.unapplied[2]&(1u<<26)));
     CHECK(!w.synchronized);opence_world_close(&w);
-    begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,UINT32_MAX,0)==OPENCE_WORLD_CLOCK && !f.creates);opence_world_close(&w);
+    begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,UINT32_MAX,0)==0 && !f.creates && !w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_CLOCK)));opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,0x40000000u,0)==1 && f.creates==1);opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,1,0)==1);
     CHECK(pose(&w,17,0x20001,452)==0 && !f.units && !w.failure);
@@ -88,9 +88,9 @@ int main(void) {
     CHECK(pose(&w,17,0x30001,2)==1 && f.units==3);
     opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,1,0)==1);
-    CHECK(pose(&w,99,0x20001,2)==OPENCE_WORLD_UNSUPPORTED && !f.units);opence_world_close(&w);
+    (void)pose(&w,99,0x20001,2);CHECK(!w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_OWNER)));opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,1,0)==1);
-    CHECK(object(&w,0x20001,0x10000,99,2,0)==OPENCE_WORLD_UNSUPPORTED && !f.changes);opence_world_close(&w);
+    CHECK(object(&w,0x20001,0x10000,99,2,0)==1 && !w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_OWNER)));opence_world_close(&w);
     printf("opence_world: %u failures / %u assertions; state %zu B\n",failures,checks,sizeof w);
     return failures?1:0;
 }

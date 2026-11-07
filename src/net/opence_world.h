@@ -12,6 +12,9 @@
 #define OPENCE_WORLD_DEFINITIONS 64u
 enum opence_world_kind { OPENCE_WORLD_BIPED=1, OPENCE_WORLD_WEAPON,
     OPENCE_WORLD_EQUIPMENT, OPENCE_WORLD_VEHICLE };
+enum opence_world_soft { OPENCE_SOFT_FRAME, OPENCE_SOFT_CLOCK, OPENCE_SOFT_ROW, OPENCE_SOFT_DEFINITION,
+    OPENCE_SOFT_CAPACITY, OPENCE_SOFT_CREATE, OPENCE_SOFT_CHANGE, OPENCE_SOFT_DESTROY, OPENCE_SOFT_STATE,
+    OPENCE_SOFT_OWNER, OPENCE_SOFT_PLAYER, OPENCE_SOFT_UNIT, OPENCE_SOFT_RECORD, OPENCE_SOFT_KIND };
 enum opence_world_result { OPENCE_WORLD_OK=1, OPENCE_WORLD_IGNORED=0,
     OPENCE_WORLD_INVALID=-1, OPENCE_WORLD_CAPACITY=-2,
     OPENCE_WORLD_CONTENT=-3, OPENCE_WORLD_CONSTRUCT=-4,
@@ -25,7 +28,7 @@ typedef struct {
     int32_t native_id, definition_id;
     uint32_t generation, created_tick, changed_tick, state_tick;
     uint16_t local_unit;
-    uint8_t kind, owner, flags, active, state_clock, reserved;
+    uint8_t kind, owner, flags, active, state_clock, dropped; /* dropped: known id, nothing built */
 } opence_world_object_t;
 typedef struct {
     /* create returns1 ONLY after actual construction and full definition
@@ -55,6 +58,9 @@ typedef struct {
     uint8_t active, synchronized, host_clock, object_clock;
     int8_t failure;
     uint8_t retry_objects, sender_clock, reserved;
+    /* One surprising host packet never ends a match: its fact is dropped, this
+     * records which check (bit = enum opence_world_soft), and each logs once. */
+    uint32_t soft_mask, soft_count;
 } opence_world_t;
 
 /* Loader-only: stream the verified immutable OCCT once, keeping only object
