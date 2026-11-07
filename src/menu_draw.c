@@ -983,7 +983,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
     }
 }
 
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 __attribute__((unused)) static const char *const late_names[2] = { "OFF", "ON" };   /* JOIN IN PROGRESS */
 #endif
 static void page_main(page_t *p, const menu_t *m) {
@@ -991,7 +991,7 @@ static void page_main(page_t *p, const menu_t *m) {
     static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS", "EXTRAS" };
     static const char *const notes[MAIN_IDS] = {
         "Choose any level to play.",
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
         "Slayer, Team Slayer, CTF, Oddball, King, Crazy King or Race, up to 7 bots.",   /* both ELFs (F15.exec: the campaign ELF's row hops to the MP ELF) */
 #else
         "Slayer or Team Slayer with up to 7 bots.",
@@ -2343,7 +2343,7 @@ static void page_op_roster(page_t *p, const menu_t *m) {
     const opr_row_t *r = &opr_rows[row < OPS_ROSTER ? row : 0];
     const int st = row < OPS_ROSTER ? o->bot[row].state : OPS_BOT_RECRUITED;
     char name[24], value[40], note[400];
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
     ocx_card_t card = { 0 };
 #else
     ocx_card_t card;
@@ -2839,7 +2839,7 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
         const int k = m->ff_score_row >= 0 && m->ff_score_row < t->count ? m->ff_score_row : 0;
         const ffr_entry_t *e = &t->e[k];
         const int fav = ffr_favourite(e);
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
         snprintf(name, sizeof(name), "#%u  %lu", (unsigned)k + 1u, (unsigned long)e->score);
 #else
         snprintf(name, sizeof(name), "#%d  %lu", k + 1, (unsigned long)e->score);

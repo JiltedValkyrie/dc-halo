@@ -72,7 +72,7 @@ int menu_settings_row_id(const menu_t *m, int row) {
     return SROW_DEFAULTS;
 }
 
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LEADERBOARD, VMU_SCREEN_CORTANA };   /* F-VMU-LOADOUT (her 11-03); VMU 1 LEADERBOARD (user 11-05): LOADOUT shows outside a match (vmu.c) */
 #else
 static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA };   /* F-VMU-LOADOUT (her 11-03) */
@@ -80,7 +80,7 @@ static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORT
 void vmu_screens_defaults(int screens[VMU_SLOTS]) { memcpy(screens, vmu_defaults, sizeof(vmu_defaults)); }
 
 const char *vmu_screen_name(int screen) {
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
     static const char *const names[VMU_SCREEN_COUNT] = { "FPS COUNTER", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME", "CORTANA", "LOADOUT", "LEADERBOARD" };
 #else
     static const char *const names[VMU_SCREEN_COUNT] = { "FPS COUNTER", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME", "CORTANA", "LOADOUT" };
@@ -90,7 +90,7 @@ const char *vmu_screen_name(int screen) {
 
 const char *vmu_screen_note(int screen) {   /* MENU_WORDING.md G3i and section 10 (Gouache + Scholar) */
     static const char *const notes[VMU_SCREEN_COUNT] = { "Frames a second, big digits.", "The Halo mark.", "For testers.", "For testers.", "For testers.",
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
                                                          "Cortana keeps you company.", "Your guns, ammo and grenades on the little screen.", "Match kills, deaths and ratios, one player at a time." };
 #else
                                                          "Cortana keeps you company.", "Your guns, ammo and grenades on the little screen." };
@@ -98,7 +98,7 @@ const char *vmu_screen_note(int screen) {   /* MENU_WORDING.md G3i and section 1
     return screen >= 0 && screen < VMU_SCREEN_COUNT ? notes[screen] : "";
 }
 
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 /* The picker's order: the player's four, then the test screens on a debug image. HALO LOGO is in no list. */
 static const int vmu_order[] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA, VMU_SCREEN_FPS, VMU_SCREEN_LEADERBOARD, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME };
 #define VMU_ORDER_PLAYER 4
@@ -129,7 +129,7 @@ void vmu_screen_step(int screens[VMU_SLOTS], int slot, int back) {
 
 void vmu_screens_migrate(int screens[VMU_SLOTS], uint8_t *spare) {   /* Lead 11-03: only all four nibbles at the old defaults; any choice the player made is kept */
     if (screens[0] == VMU_SCREEN_CORTANA && screens[1] == VMU_SCREEN_FPS && *spare == VMU_SPARE_DEFAULT) { vmu_screens_defaults(screens); *spare = VMU_SPARE_CHOSEN; }
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
     else if (screens[0] == VMU_SCREEN_LOADOUT && screens[1] == VMU_SCREEN_CORTANA && *spare == VMU_SPARE_DEFAULT) { vmu_screens_defaults(screens); *spare = VMU_SPARE_CHOSEN; }   /* the 11-03 pair, never chosen: LEADERBOARD (user 11-05) */
 #endif
 }

@@ -7,7 +7,7 @@
 #include "vmu_loadout.h"   /* F-VMU-LOADOUT: vmu_loadout_t, the screen's picture */
 
 /* Optional MP-only synchronous renderer; no retained match pointers. */
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 void vmu_match_leaderboard(uint8_t *bitmap, uint32_t now_ms) __attribute__((weak));
 #endif
 

@@ -192,7 +192,7 @@ uint32_t hud_flash_color(const hud_color_t *c, int32_t reference, int32_t now) {
             /* OpenCE hud_draw.c:get_flash_color reaches zero at each flash
              * boundary. The raw FSRRA square root computes 0 * infinity;
              * SH4ZAM's safe entry keeps the same approximation above zero. */
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
             f = shz_sqrtf(f);
 #else
             f = shz_sqrtf_fsrra(f);

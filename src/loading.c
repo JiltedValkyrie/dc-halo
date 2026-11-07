@@ -4,7 +4,7 @@
 #include <string.h>
 #include <math.h>
 #include "loading.h"
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 #include "loading_service.h"
 #else
 #define loading_service(tick) do { if (tick) (tick)(); } while (0)

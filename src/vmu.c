@@ -6,7 +6,7 @@
 #include "vmu_icon.h"
 #include "gallery.h"   /* gallery_vmu_role */
 #include "vmu_bio.h"
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 #include "vmu_leaderboard.h"
 #endif
 #include "vmu_font.h"   /* the 3x5 glyphs */
@@ -43,7 +43,7 @@ static vmu_cortana_t cortana;   /* one Cortana: every VMU showing her shows the 
 static vmu_loadout_t loadout;               /* the newest sample (zero: no player yet, LOADOUT centred) */
 static vmu_loadout_t loadout_shown[VMU_SLOTS];   /* what each LOADOUT LCD last showed */
 
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 int vmu_match_active(void) __attribute__((weak));   /* MP ELF: a match runs (level.c) */
 /* VMU 1's default is LEADERBOARD (user 11-05): outside a match, in the campaign and FIREFIGHT too, it shows LOADOUT rather than an empty board. */
 static int vmu_shown(const int *screens, int i) {
@@ -58,7 +58,7 @@ static void render(int screen, const vmu_stats_t *st, int frame, uint8_t bmp[LCD
     char line[16];
     memset(bmp, 0, LCD_BYTES);
     switch (screen) {
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
         case VMU_SCREEN_LEADERBOARD:
             if (vmu_match_leaderboard) vmu_match_leaderboard(bmp, (uint32_t)timer_ms_gettime64());
             else vmu_leaderboard_render(bmp,NULL,0,0,0,0,0,0);
@@ -138,7 +138,7 @@ void vmu_screens_show(const int *screens, const vmu_stats_t *stats) {
         int frame = screen == VMU_SCREEN_CORTANA ? cortana_now : -1;
         if (frame >= 0 && remembered && showing[i] == VMU_SCREEN_CORTANA && showing_frame[i] == frame) continue;   /* the same picture: no maple write */
         render(screen, stats, frame, bmp);
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
         if (screen == VMU_SCREEN_LEADERBOARD && i < LCD_KEPT && kept_valid[i] &&
                 showing[i] == screen && !memcmp(kept[i],bmp,LCD_BYTES)) continue;
 #endif

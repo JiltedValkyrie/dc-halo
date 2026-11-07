@@ -116,7 +116,8 @@ int opence_hit_observe(opence_hit_t *s, const opence_player_state_t *p,
         return GP_HIT_NATIVE_DROPPED;
     /* Caller seam supplies normalized ray and real collision normal. Never
      * normalize/change geometry or infer material/model indices from DCE enums. */
-    const float d2=shz_vec3_magnitude_sqr(shz_vec3_init(v->direction[0],v->direction[1],v->direction[2]));
+    const float d2=v->direction[0]*v->direction[0]+v->direction[1]*v->direction[1]+
+        v->direction[2]*v->direction[2];
     if (d2<0.99f || d2>1.01f) return GP_HIT_NATIVE_DROPPED;
     opence_hit_binding_t binding;
     memset(&binding,0,sizeof binding);

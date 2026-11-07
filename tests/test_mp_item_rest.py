@@ -29,7 +29,7 @@ class ItemRestRule(unittest.TestCase):
         self.assertIn("mp item rest ok", run.stdout)
 
     def test_opence_rule_in_the_header(self):
-        self.assertIn("scale = sqrtf(2.0f * (shz_vec3_dot(mu, nn) + 1.0f))", HEADER)   # items.c :530
+        self.assertIn("scale = shz_sqrtf(2.0f * (shz_vec3_dot(mu, nn) + 1.0f))", HEADER)   # items.c :530
         self.assertIn("if (scale > 0.01f)", HEADER)   # :532
         self.assertIn("shz_vec3_cross(shz_vec3_cross(nn, mf), nn)", HEADER)   # :549-552
         self.assertIn("DEPARTURE F15.itemrest", HEADER)
