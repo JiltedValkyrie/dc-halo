@@ -454,3 +454,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: she is logging out: "you stay active and keep assigning work after and between parity tests -- push when you reach a good point".
 - Call: feature/campaign may be pushed (never main, never a force push, no history rewrite). A good point = committed tree, full 10-shard suite green, numbered PARITYTEST image built with its BUILDS row, Parity's playtest of that image reports no S1 blocker, tracker + issues current. Pushing earlier is not done. Lead keeps assigning work between Parity's tests.
 - Why: her order replaces the earlier "no push" for this branch only; main stays hers.
+
+## 2026-11-07 a10 rebaked in full by --refresh-stale (tooling bug), kept
+- Question: build_map --refresh-stale rebaked a10 in full: vbi.rebake_steps('a10', ['skull-model']) returns [] and build_a10_map([]) builds ALL steps. models.pak +3,248 B, tagindex.bin -214 B, cinematics.bin +1,392 B vs the window-1 safety copies; F78/F82 lock tests pass (34 OK, 1 skipped).
+- Sides: Junior (report, diagnosis); F78/F82 rule (displays frozen, lock test replaces the whole-a10 byte compare, 2026-11-04).
+- Call: keep the rebake (the diffs fit the skull-model step); safety copies stay until her boot; Junior diffs only the display data against them; the tooling one-liner is fixed with a pin test (an empty step list builds nothing); the a10 audio chain is rebaked correctly after it.
+- Why: the display lock is the contract, a restore would cost another full a10 bake, and the cause is a tooling bug now pinned.
