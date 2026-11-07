@@ -1685,7 +1685,8 @@ int main(void) {
     menu_init(&m);
     m.campaign_active=1;m.page=PAGE_PAUSE;
     assert(!m.debug_info);
-    tap(&m,INPUT_UP);assert(m.pause_row==5);
+    tap(&m,INPUT_UP);assert(m.pause_row==PAUSE_ROWS-1);   /* SAVE AND QUIT, the last row */
+    tap(&m,INPUT_UP);assert(m.pause_row==PAUSE_ROW_SAVE);
     tap(&m,INPUT_UP);assert(m.pause_row==PAUSE_ROW_MAIN);
     tap(&m,INPUT_LEFT);assert(m.page==PAGE_PAUSE && !m.launch_level);   /* no value row on the list */
     tap(&m,INPUT_ACCEPT);assert(m.page==PAGE_MAIN);
@@ -1698,8 +1699,12 @@ int main(void) {
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==3);
     m.launch_level=0;m.pause_row=PAUSE_ROW_RESTART_LEVEL;
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==14);   /* RESTART LEVEL */
-    m.launch_level=0;m.pause_row=5;
-    tap(&m,INPUT_ACCEPT);assert(m.launch_level==4);
+    m.launch_level=0;m.pause_row=PAUSE_ROW_SAVE;   /* #79: SAVE asks level.c for the write (SAVING first, then the VMU), no launch, a second press while it waits is silent */
+    tap(&m,INPUT_ACCEPT);assert(m.pause_save==1 && !m.launch_level && m.page==PAGE_PAUSE);
+    m.pause_save_result[0]='x';tap(&m,INPUT_ACCEPT);assert(m.pause_save==1 && m.pause_save_result[0]=='x');
+    m.pause_save=0;
+    m.launch_level=0;m.pause_row=PAUSE_ROWS-1;
+    tap(&m,INPUT_ACCEPT);assert(m.launch_level==4);   /* SAVE AND QUIT */
     m.launch_level=0;m.pause_row=0;
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==2);
     /* a campaign save on the VMU (her 2026-10-29 ruling): CAMPAIGN opens on CONTINUE / LEVEL SELECT first, not the flat list */

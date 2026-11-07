@@ -13,8 +13,8 @@ def read(rel):
 class PauseNotes(unittest.TestCase):
     def test_wording(self):
         draw = read("src/menu_draw.c")
-        self.assertIn('"MAIN MENU", "SAVE AND QUIT" };', draw)
-        self.assertIn('"Opens the main menu while your game waits.", "Saves your last checkpoint, then leaves for the title." };', draw)
+        self.assertIn('"MAIN MENU", "SAVE", "SAVE AND QUIT" };', draw)
+        self.assertIn('"Opens the main menu while your game waits.", "Saves your last checkpoint.", "Saves your last checkpoint, then leaves for the title." };', draw)
         self.assertNotIn('"QUIT TO TITLE" };', draw)
         self.assertIn("SAVE AND QUIT (saves your last checkpoint, then leaves for the title)", read("docs/CONTROLS.md"))
 

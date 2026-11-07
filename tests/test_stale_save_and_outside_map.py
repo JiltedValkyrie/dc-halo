@@ -1,10 +1,6 @@
 """b3 list #9 and #14, src/level.c source rules (level.c cannot be built on the host; the SH-4 check is kos-cc -O2 of src/level.c with the Makefile's flags).
 
-#9 a Continue whose save is of another build writes ONE quiet save at the first checkpoint of the fresh start, so the "SAVE FROM ANOTHER BUILD" notice does not come back:
-* stale_save_rewrite is set where stale_save is, cleared at the start of level_campaign and once the write was tried;
-* it is tried in autosave_frame right after save_checkpoint (the checkpoint tick at a safe moment; a fight can still be going on), quiet, and only with a checkpoint and enough free RAM;
-* a won map's save_write(1) clears it (it replaced the stale file), so the next map's first checkpoint writes nothing;
-* the headless opening's checkpoint (the level is not up) does not write.
+#9 a stale Continue (save of another build): #79 the first-checkpoint rewrite is gone; the notice clears when the pause SAVE row, SAVE AND QUIT or a won map writes.
 #14 OpenCE biped_check_discard (bipeds.c:4181-4213): campaign, outside every cluster and below z -2000 wu, the player is killed (the 92 tick revert); nowhere else.
 """
 import os
@@ -23,35 +19,22 @@ def function(signature):
     return LEVEL[start:LEVEL.index("\n}\n", start)]
 
 
-class StaleSaveRewriteTests(unittest.TestCase):
-    def test_flag_is_set_with_stale_save_and_cleared_at_the_level_start(self):
-        # #9 (Lead 11-07): the notice and its SAVE OTHER BUILD row once a boot; the rewrite is armed on every stale Continue
-        self.assertEqual(1, LEVEL.count("stale_save=!other_build_seen;other_build_seen=1;\n            stale_save_rewrite=1;"))
+class StaleSaveClearsWithTheSaveTests(unittest.TestCase):
+    def test_no_checkpoint_rewrite(self):
+        # #79 (her order 11-07): the rewrite at the first checkpoint is gone; a stale file is replaced by the pause SAVE row, SAVE AND QUIT or a won map
+        for gone in ("stale_save_rewrite", "stale_save_rewrite_now", "save_vmu_pending", "autosave_vmu_write", "AUTOSAVE_VMU"):
+            self.assertNotIn(gone, LEVEL)
+        self.assertEqual(1, LEVEL.count("stale_save=!other_build_seen;other_build_seen=1;"))   # the notice and its SAVE OTHER BUILD row once a boot (Lead 11-07)
         self.assertIn("if(!other_build_seen) printf(\"SAVE OTHER BUILD: package", LEVEL)
-        self.assertRegex(LEVEL, r"int stale_save=0;\n    stale_save_rewrite=0;")
+        self.assertRegex(LEVEL, r"int stale_save=0;\n")
 
-    def test_write_is_quiet_once_and_needs_a_checkpoint_and_free_ram(self):
-        body = function("static void stale_save_rewrite_now(void) {")
-        self.assertIn("if(!stale_save_rewrite || !checkpoint_valid) return;", body)
-        self.assertIn("sys_free_ram()", body)
-        self.assertIn("STALE_SAVE_MIN_FREE", body)
-        self.assertLess(body.index("stale_save_rewrite=0;"), body.index("save_write_ex(0,1)"))   # one try, whatever the result
-        self.assertNotIn("save_write_ex(0,0)", body)
-
-    def test_a_won_map_clears_it(self):
-        self.assertEqual(1, LEVEL.count("save_write(1);stale_save_rewrite=0;"))
-
-    def test_it_runs_after_the_autosave_checkpoint_only(self):
+    def test_a_checkpoint_is_ram_only(self):
         body = function("static void autosave_frame(float dt) {")
-        # F-SAVING-LINE (#9): the checkpoint's VMU write waits one frame (the SAVING line is the picture held through the stall), then autosave_vmu_write runs it
-        self.assertRegex(body, r"save_checkpoint\(\);\n\s+hud_game_autosave\(0,ticks\);\n\s+if\(autosave_writes_vmu\(\)\) save_vmu_pending=1;")
-        self.assertLess(body.index("if(save_vmu_pending) autosave_vmu_write();"), body.index("for(autosave_acc+=dt;"))   # at the top of the next frame's call
-        write = function("static void autosave_vmu_write(void) {")
-        self.assertIn("if(stale_save_rewrite) stale_save_rewrite_now();", write)
-        self.assertIn("hud_game_saving(0,", write)   # done after the write returned
-        self.assertEqual(1, LEVEL.count("stale_save_rewrite_now();"))   # the call; the headless opening's save_checkpoint calls none
-        self.assertIn("#define AUTOSAVE_VMU SERIAL_VERBOSE", LEVEL)   # Lead 11-07: checkpoints on a PARITYTEST image only (once per 5 min of play), no menu row
-        self.assertIn("save_vmu_pending=0;hud_game_saving(-1,0);", LEVEL[LEVEL.index("reload_scene:"):])   # a load drops a pending write
+        self.assertNotIn("save_write_ex", body)
+        self.assertIn("save_checkpoint();\n            hud_game_autosave(0,ticks);", body)
+
+    def test_a_won_map_saves(self):
+        self.assertEqual(1, LEVEL.count("save_write(1);   /* the won save"))
 
 
 HARNESS = r'''
