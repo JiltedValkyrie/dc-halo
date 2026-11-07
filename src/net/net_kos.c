@@ -623,18 +623,23 @@ int net_link_send(uint32_t ip, uint16_t port, const void *buf, unsigned len) {
     return n < 0 ? -1 : (int)n;
 }
 
+#define NET_LINK_INTERCEPT_SKIP 8   /* directory datagrams one call steps past (PR #55 S2-6, #69) */
 int net_link_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) {
-    struct sockaddr_in a;
-    socklen_t al = sizeof a;
     if (net.state != NET_L_UP || net.sock < 0) return -1;
-    const ssize_t n = recvfrom(net.sock, buf, cap, 0, (struct sockaddr *)&a, &al);
-    if (n < 0) return (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : -1;
-    *ip = ntohl(a.sin_addr.s_addr); *port = ntohs(a.sin_port);
     /* Optional MP directory proof; bounded copy only, crypto stays on worker.
      * Ordinary DCE packets and socket ownership retain the existing path. */
     extern int directory_publish_intercept(const void *,unsigned,uint32_t,uint16_t) __attribute__((weak));
-    if(directory_publish_intercept&&directory_publish_intercept(buf,(unsigned)n,*ip,*port))return 0;
-    return (int)n;
+    /* An intercepted datagram is not the end of the queue: 0 here ends net_play_poll's drain for the frame, so a stranger's 121 B "DCEDIR1" stream could hold the
+     * game's packets back until guests drop (PR #55 S2-6, #69). Step past up to NET_LINK_INTERCEPT_SKIP of them, then 0: the frame never spins. */
+    for (unsigned k = 0; k < NET_LINK_INTERCEPT_SKIP; k++) {
+        struct sockaddr_in a;
+        socklen_t al = sizeof a;
+        const ssize_t n = recvfrom(net.sock, buf, cap, 0, (struct sockaddr *)&a, &al);
+        if (n < 0) return (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : -1;
+        *ip = ntohl(a.sin_addr.s_addr); *port = ntohs(a.sin_port);
+        if (!(directory_publish_intercept && directory_publish_intercept(buf, (unsigned)n, *ip, *port))) return (int)n;
+    }
+    return 0;
 }
 
 /* The PPP thread's share of the CPU since the last call, in 1/1000 (the boot check: it must not eat the game's frame time). -1 when not on the modem. */
