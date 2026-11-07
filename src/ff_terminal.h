@@ -67,7 +67,7 @@ static const fft_item_t fft_vehicles[FFT_VEHICLE_KINDS] = {
 };
 /* the GEAR tab; item = FFT_G_* */
 static const fft_item_t fft_gear[FFT_GEAR_KINDS] = {
-    { FFT_G_ADRENALINE, FFT_COST_ADRENALINE, "ADRENALINE" }, { FFT_G_OVERSHIELD, FFT_COST_OVERSHIELD, "OVERSHIELD" },
+    { FFT_G_ADRENALINE, FFT_COST_ADRENALINE, "BIOFOAM" }, { FFT_G_OVERSHIELD, FFT_COST_OVERSHIELD, "OVERSHIELD" },
 };
 static const char *const fft_tab_names[FFT_TABS] = { "WEAPONS", "VEHICLES", "GEAR" };
 

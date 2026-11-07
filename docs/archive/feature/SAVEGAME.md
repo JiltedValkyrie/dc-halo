@@ -25,14 +25,14 @@ writes the script, the player and the world's state that matter and rebuilds the
 * Never on Alpha maps (no script, no checkpoint state worth keeping). a30 is a compiled campaign since vehicles spec P-A4 and saves like a10 (map byte 1, package id of its own `.dccp`).
 
 Not written at each checkpoint: a VMU write stalls the machine for a second or two, and OpenCE writes on leaving too.
-After a write the CAMPAIGN page shows the result: `Game saved to VMU (N blocks).`, `No VMU: game not saved.`,
-`VMU full: game not saved.` or `VMU write failed: game not saved.` Overwriting frees the old file's blocks first (`vmufs_free_blocks`).
+After a write the CAMPAIGN page shows the result: `Saved to VMU.`, `No VMU: game not saved.`,
+`VMU full: game not saved. Needs N blocks.` or `VMU write failed: game not saved.` Overwriting frees the old file's blocks first (`vmufs_free_blocks`).
 
 ## File
 
 `HALOSAV` with a 32x32 icon (the LCD logo squeezed to 32 columns, two colours) and no eyecatcher. The payload is at most
 `SAVE_MAX_BYTES` = 30 blocks minus the package overhead (14208 bytes); a typical a10 save is about 11 KB (24 blocks); `save_pack` drops
-the units farthest from the player until it fits, and refuses (`Game not saved: too much to keep.`) when the script, devices and groups alone are too many (the older save then stays on the card).
+the units farthest from the player until it fits, and refuses (`Save too large: game not saved.`) when the script, devices and groups alone are too many (the older save then stays on the card).
 
 Little endian, field by field (never a struct dump). Header, 28 bytes: `HSAV`, version (6), map, difficulty, flags (bit 0 won), bsp, track
 count, package id, spawn count, the allegiance word (16 bits at offset 18, one bit for each of the ten pairs of the five fighting factions in the order
