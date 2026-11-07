@@ -42888,6 +42888,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
             mp_match_begin_variant(&r->match, &variant, bots, team & 1, score_to_win);   /* the human on the menu's TEAM (mp_teams_fill: the bots alternate from the other side) */
         }
         mp_level_mode_begin(r);
+        mp_hud_set_human_name(&r->match.game, pause_menu ? pause_menu->mp_name : NULL);   /* #41: her CUSTOMISE NAME on the scoreboard, kill feed and carnage report (empty: Spartan) */
         r->match.hook.damage = mp_level_on_damage;
         r->match.hook.trait_scale = mp_level_trait_scale;
         r->match.hook.user = r;

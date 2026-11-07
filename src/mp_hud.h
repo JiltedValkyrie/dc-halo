@@ -35,7 +35,14 @@
 
 #define MP_HUD_TEXT_FIRST 36
 #define MP_HUD_TEXT_LAST 178
-#define MP_HUD_HUMAN_NAME "Spartan"   /* Scholar's pick (MP_BOT_NAMES.md; OpenCE: the profile name) */
+#define MP_HUD_HUMAN_NAME "Spartan"   /* Scholar's pick (MP_BOT_NAMES.md; OpenCE: the profile name) while the player has set no name */
+/* #41 (her b1 report: VALKYRIE showed as SPARTAN): the human is the CUSTOMISE NAME (menu_t mp_name, as OpenCE prints the profile name), kept in the game (g->human);
+ * the level sets it after each match start, NULL or empty = MP_HUD_HUMAN_NAME. */
+static inline void mp_hud_set_human_name(mp_game_t *g, const char *name) {
+    size_t n = 0;
+    if (name) while (n < MP_HUMAN_NAME_CHARS && name[n]) { g->human[n] = name[n]; n++; }
+    g->human[n] = 0;
+}
 
 enum {
     MP_STR_PLACE_1ST = 36,                                                   /* get_place_string: 36 + place, 0..15 */
@@ -238,7 +245,7 @@ static inline int mp_hud_format(char *out, int cap, const char *format, const mp
  * so each side mixes Covenant and UNSC names. A side with more bots than its rows (7 bots, the human on red: 4 blue bots) takes the first row nobody has. */
 static const char *const mp_hud_bot_names[MP_MAX_PLAYERS - 1] = { "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango" };
 static inline const char *mp_hud_name(const mp_game_t *g, int player) {
-    if (player == 0) return MP_HUD_HUMAN_NAME;
+    if (player == 0) return g->human[0] ? g->human : MP_HUD_HUMAN_NAME;
     if (player < 0 || player >= g->count || player >= MP_MAX_PLAYERS) return "";
     if (!g->v.teams) return mp_hud_bot_names[player - 1];
     unsigned used = 0;
