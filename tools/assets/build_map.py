@@ -1330,6 +1330,9 @@ def refresh_stale():
         if not steps:
             continue
         want = vbi.rebake_steps(name, steps)
+        if not want:   # an empty list is nothing to build (build_a10_map([]) and build(name, set()) would run every step)
+            print(f"== {name}: stale {', '.join(steps)} (baked by other generator files): no step rebuilds it here, skipped", flush=True)
+            continue
         print(f"== {name}: stale {', '.join(steps)} (baked by other generator files): rebaking {', '.join(want)}", flush=True)
         if name == FULL_CAMPAIGN:
             build_a10_map(want, force_audio="audio" in want)   # a10 skips an already converted audio folder otherwise: a stale fanfare would never be redone

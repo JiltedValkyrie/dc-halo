@@ -39,6 +39,13 @@ class Wiring(unittest.TestCase):
                     self.assertEqual(chain[-1], "skull-model", (name, step, chain))
         self.assertNotIn("skull-model", V.rebake_steps("c10", ["models"]))   # c10 holds no skull place
 
+    def test_a_stale_skull_model_alone_is_the_step_itself_and_an_empty_list_builds_nothing(self):   # F-BUILD-SFX-PASSES: a10 returned [] and --refresh-stale then built every a10 step
+        self.assertEqual(V.rebake_steps("a10", ["skull-model"]), ["skull-model"])
+        self.assertEqual(V.rebake_steps("c40", ["skull-model"]), ["skull-model"])
+        self.assertEqual(V.rebake_steps("a10", []), [])
+        text = (ROOT / "tools" / "assets" / "build_map.py").read_text(encoding="utf-8")
+        self.assertIn("if not want:   # an empty list is nothing to build", text)   # refresh_stale skips it before build_a10_map / build
+
     def test_a_map_without_a_skull_place_needs_nothing(self):
         self.assertEqual(V.skull_model_problem(ROOT / "assets_build", "c10"), "")
 
