@@ -3377,6 +3377,8 @@ static pvr_ptr_t xfar_vram_alloc(size_t bytes) {
     return p;
 }
 static void xfar_load_cross_quads(void);
+static void space_glow_take(void);   /* #103 (draw_space_glow) */
+static unsigned space_glow_count;
 /* The OpenCE mover (1:1 gameplay: our additions degrade, the mover is never dropped for RAM): one attempt, and when it failed for RAM alone (AMOVE_LOAD_NO_RAM: not disabled, not a stale .dcm)
  * the player body's hole goes back and it tries once more. */
 static void load_mover(const char *path) {
@@ -3759,6 +3761,7 @@ static int load_assets(const char *name) {
     if (cinema_mode && preload_scene_model_data(stats_scene, (unsigned)loading_bsp) < 0) return -1;
     sky_available = 0;
     space_exterior = !strcmp(name, "a10_space");
+    space_glow_take();   /* #103: after dyn_bind's rows (above) */
     for (uint32_t c = 0; c < counts[1]; c++)
         if (clusters[c].sky >= 0) sky_available = 1;
     hud_keep_build();   /* before the trim, which keeps these, and before any world texture takes the VRAM */
@@ -3990,6 +3993,7 @@ static int load_assets_firefight(const char *name) {
     att_bind();
     sky_available = clusters[0].sky >= 0;
     space_exterior = 0;
+    space_glow_count = 0;   /* #103 */
     hud_keep_build();
     prof_upload_fails = upload_fail_logged = 0;
     fit_levels = fit_saved = 0;
@@ -21185,6 +21189,74 @@ static void draw_self_illum(void) {
     verts_left += held;
 }
 
+/* #103 (Halo: DCE DEPARTURE, look; Gouache yes 2026-11-07): the Pillar of Autumn's exterior glow in a10_space (the opening cutscene). OpenCE adds the glow into the light before
+ * the base multiply (rasterizer_xbox_environment.c :725-900, frame = base x (light + mask x colour)); the F82 pass above multiplies the frame by (1 + mask x colour), and the
+ * Autumn's light in space is about 0, so its engines stayed black. Its poa shaders leave draw_self_illum (space_glow_take) for this pass: ONE / ONE of the derived glow entry
+ * (convert_bitmaps.py si_add_glow: base x mask, shaped) times the row's animated colour, on the base pass's pixels. Every other BSP and material keeps the F82 multiply untouched. */
+#define SPACE_GLOW_MAX 8
+static struct { uint16_t material; int16_t row; int tex; } space_glow[SPACE_GLOW_MAX];
+static pvr_poly_hdr_t space_glow_hdr;
+static void space_glow_take(void) {
+    space_glow_count = 0;
+    if (!space_exterior || !material_si || !material_si_tex) return;
+    for (uint32_t i = 0; i < counts[0] && space_glow_count < SPACE_GLOW_MAX; i++) {
+        const char *shader = asset_tag_name(materials[i].shader);
+        if (material_si[i] < 0 || material_si_tex[i] < 0 || !shader || strncmp(shader, "scenery\\vehicles\\poa\\", 21)) continue;
+        space_glow[space_glow_count].material = (uint16_t)i;
+        space_glow[space_glow_count].row = material_si[i];
+        space_glow[space_glow_count].tex = material_si_tex[i];
+        space_glow_count++;
+        material_si[i] = -1;   /* not the F82 multiply */
+    }
+    printf("Space glow: %u materials\n", space_glow_count);
+}
+static void draw_space_glow(void) {
+    if (CPERF_OFF(CP_SELFILLUM) || !space_glow_count || verts_left <= 6) return;
+    uint32_t avail = verts_left > SI_VERTEX_BUDGET + 6 ? SI_VERTEX_BUDGET + 6 : verts_left;
+    const uint32_t held = verts_left - avail;
+    verts_left = avail;
+    const float seconds = (float)(uint32_t)(timer_ms_gettime64() * 30 / 1000) * (1.0f / 30.0f);   /* a cinematic BSP: wall clock, as draw_self_illum in cinema */
+    detail_mode = 1;
+    si_mode = 1;
+    si_oargb = 0;
+    draw_alpha = 255;
+    draw_kind = 0;
+    detail_scroll_u = detail_scroll_v = 0.0f;
+    detail_offset_n = 0.0f;
+    for (uint32_t k = 0; k < chunk_order_count && k < op_world_end && verts_left > 6; k++) {
+        const bsp_chunk *c = &chunks[chunk_order[k].i];
+        unsigned g = 0;
+        while (g < space_glow_count && space_glow[g].material != c->material) g++;
+        if (g == space_glow_count || materials[c->material].kind != 0 || !texture_land(material_texture[c->material])) continue;
+        dynlight_si_colour(&dyn_set.si[space_glow[g].row], seconds, si_rgb);
+        si_rgb[0] *= brightness; si_rgb[1] *= brightness; si_rgb[2] *= brightness;
+        if (si_rgb[0] + si_rgb[1] + si_rgb[2] < 0.004f) continue;
+        gpu_texture *t = texture_for(space_glow[g].tex);
+        if (!t) continue;
+        const pak_texture *e = &entries[space_glow[g].tex];
+        pvr_poly_cxt_t cx;
+        pvr_poly_cxt_txr(&cx, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e), t->mem, PVR_FILTER_BILINEAR);
+        cx.gen.culling = PVR_CULLING_NONE;
+        cx.gen.fog_type = PVR_FOG_DISABLE;
+        cx.depth.write = PVR_DEPTHWRITE_DISABLE;
+        cx.depth.comparison = PVR_DEPTHCMP_GEQUAL;   /* on the base pass's own pixels, as the detail headers */
+        cx.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
+        cx.txr.env = PVR_TXRENV_MODULATE;
+        cx.blend.src = PVR_BLEND_ONE;
+        cx.blend.dst = PVR_BLEND_ONE;
+        pvr_poly_compile(&space_glow_hdr, &cx);
+        detail_su = detail_sv = dyn_set.si[space_glow[g].row].scale;
+        detail_xf_chunk = NULL;
+        prim_world(&space_glow_hdr);
+        draw_chunk_ranked(c);
+    }
+    si_mode = 0;
+    detail_mode = 0;
+    detail_xf_chunk = NULL;
+    verts_left += held;
+}
+
+
 /* OpenCE rasterizer_xbox_environment.c _rasterizer_environment_reflection_draw: one reflection pass after the diffuse/detail
  * environment result. The PVR cannot do the source's P8 normal-map + cube lookup in one shader, so FULL adds the cube result from
  * the stored geometric normal. BASIC / MEDIUM walk the same chunks with the chrome matcap instead (matcap.h, world_env_mode 2): no
@@ -21497,6 +21569,7 @@ static void draw_list(int translucent) {
           PROFILE_JOB(FP_DETAIL, draw_world_reflections());
           if (show_stats) prof_refl_us += (uint32_t)(timer_us_gettime64() - t0); }
         PROFILE_JOB(FP_DETAIL, draw_self_illum());   /* B3: the BSP's senv self-illumination (screens, lights) */
+        PROFILE_JOB(FP_DETAIL, draw_space_glow());   /* #103: the Autumn exterior's engine and running-light glow (a10_space) */
         PROFILE_JOB(FP_DETAIL, draw_planar_fog());   /* OpenCE's world fog pass (the a10a smoke), after the surfaces' passes */
 #endif
         cperf_vmark(CV_PASSES);
