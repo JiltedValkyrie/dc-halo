@@ -100,6 +100,21 @@ int main(int argc, char **argv) {
     blob[0] = 'X';
     assert(map_data_parse(&d, blob, sizeof(blob)) < 0 && !d.loaded);
 
+    {   /* #85 map_far_clip_open: OpenCE's z_far is the fog's only where the fog is solid (render.c:484-490) */
+        map_data_t m;
+        memset(&m, 0, sizeof m);
+        assert(map_far_clip_open(&m, 400.0f) == 0.0f);   /* not loaded */
+        m.loaded = 1; m.far_clip = 100.0f; m.sky_count = 1;
+        m.skies[0].fog_far = 100.0f; m.skies[0].fog_density = 0.4f;   /* Blood Gulch */
+        assert(map_far_clip_open(&m, 400.0f) == 400.0f);
+        m.skies[0].fog_density = 1.0f; m.far_clip = 90.0f; m.skies[0].fog_far = 90.0f;   /* Chill Out: solid fog keeps its clip */
+        assert(map_far_clip_open(&m, 400.0f) == 90.0f);
+        m.sky_count = 0;   /* no sky (Rat Race) */
+        assert(map_far_clip_open(&m, 400.0f) == 400.0f);
+        m.far_clip = 500.0f;
+        assert(map_far_clip_open(&m, 400.0f) == 500.0f);   /* never lowers a clip */
+    }
+
     if (argc > 1) {   /* the exported map.bin of a10, a30, a50, b30 and b40 (compiled campaigns: alpha 0) */
         char path[512];
         snprintf(path, sizeof(path), "%s/a10/map.bin", argv[1]);

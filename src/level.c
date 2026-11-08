@@ -1303,6 +1303,7 @@ static void skull_art_sync(void);   /* sync_actor_models: the skulls as placemen
 #include "mp_h2_lifts.h"  /* #77 the gravity lifts of midship, lockout, cyclotron (DEPARTURE: Halo 2 phantoms, mp_lift.h) */
 static const mp_lift_t *mp_lift_rows;   /* the running match's lifts (level_multiplayer_run), mp_lift_n of them; none off the three arenas */
 static unsigned mp_lift_n;
+#define MP_FAR_CLIP 400.0f   /* #85: a match's far clip where the fog is not solid (map.h map_far_clip_open); DEPARTURE: OpenCE 1024 wu, here the bake's own 400 cap (export_map_info.py) */
 #define MP_DRAW_OPTION VIDEO_DRAW_MP   /* F15.d (her b3 item 2), 100 % since F-MP-DRAW-100 (her order 2026-11-06; menu.h VIDEO_DRAW_MP); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
 static void mp_level_seat_rule(int vi, int entrant, vehicle_entrant_t *rule);   /* who may enter: units.c:2993 */
@@ -3720,6 +3721,9 @@ static int load_assets(const char *name) {
     if (map_data()->loaded && map_data()->hud_sounds[0] != WPN_NONE)
         hud_sound_set_tags(map_data()->hud_sounds);   /* this map's warning sounds (map.bin) */
     map_far = map_data()->loaded && map_data()->far_clip > 0.0f ? map_data()->far_clip : 90.0f;
+#if DCE_MULTIPLAYER
+    if (mp_mode && map_data()->loaded && map_data()->far_clip > 0.0f) map_far = map_far_clip_open(map_data(), MP_FAR_CLIP);   /* #85: OpenCE's z_far where the fog is not solid */
+#endif
     far_gameplay = map_far * draw_scale;
     /* weapon, grenade, actor variant and pickup tables (tools/assets/export_weapons.py); without the file the built-in a10
      * pistol and rifle stand in. Before load_models: the first-person models are found by weapons.bin's tags. */
