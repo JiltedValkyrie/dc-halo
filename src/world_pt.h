@@ -18,9 +18,12 @@
 static inline int world_pt_map(int mp_mode, int forced_off, const char *map_id) {
     return mp_mode && !forced_off && map_id && !strcmp(map_id, "cyclotron");
 }
-/* A chunk the PT pass draws: alpha tested, not glass or a sliding surface (those keep their TR passes). */
-static inline int world_pt_chunk(int bin, unsigned kind, int glass, int surf) {
-    return bin && kind == WORLD_PT_KIND && !glass && !surf;
+/* A chunk the PT pass draws: alpha tested, not glass or a sliding surface (those keep their TR passes), and its picture has an alpha the test can cut:
+ * pak fmt 0 ARGB1555 or 2 ARGB4444. b18 (Gouache): cyclotron's palm_frond (tag 53026) is RGB565, so the test passed every texel and the whole card drew as a dark block;
+ * an RGB565 card stays in the TR list as before. */
+#define WORLD_PT_FMT_565 1u
+static inline int world_pt_chunk(int bin, unsigned kind, int glass, int surf, unsigned pak_fmt) {
+    return bin && kind == WORLD_PT_KIND && !glass && !surf && (pak_fmt == 0u || pak_fmt == 2u);
 }
 /* The TR header of the texture as a PT header: the list type, z write on (alpha test: the kept texels write depth). */
 static inline void world_pt_bits(uint32_t *cmd, uint32_t *mode1) {

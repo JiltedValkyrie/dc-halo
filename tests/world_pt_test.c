@@ -17,11 +17,14 @@ int main(void) {
     CHECK(!world_pt_map(1, 0, "cyclotron2"));
     CHECK(!world_pt_map(1, 0, NULL));
     /* the chunk: kind 3 only, never glass or a sliding surface, nothing with the bin closed */
-    CHECK(world_pt_chunk(1, 3, 0, 0));
-    for (unsigned k = 0; k < 8; k++) if (k != 3) CHECK(!world_pt_chunk(1, k, 0, 0));
-    CHECK(!world_pt_chunk(1, 3, 1, 0));
-    CHECK(!world_pt_chunk(1, 3, 0, 1));
-    CHECK(!world_pt_chunk(0, 3, 0, 0));
+    CHECK(world_pt_chunk(1, 3, 0, 0, 2));   /* ARGB4444 */
+    CHECK(world_pt_chunk(1, 3, 0, 0, 0));   /* ARGB1555 */
+    CHECK(!world_pt_chunk(1, 3, 0, 0, WORLD_PT_FMT_565));   /* b18: an RGB565 card has no alpha to cut (cyclotron palm_frond) */
+    CHECK(!world_pt_chunk(1, 3, 0, 0, 3));   /* bump */
+    for (unsigned k = 0; k < 8; k++) if (k != 3) CHECK(!world_pt_chunk(1, k, 0, 0, 2));
+    CHECK(!world_pt_chunk(1, 3, 1, 0, 2));
+    CHECK(!world_pt_chunk(1, 3, 0, 1, 2));
+    CHECK(!world_pt_chunk(0, 3, 0, 0, 2));
     /* the header: the TR list type (2) becomes PT (4), z write on, every other bit kept */
     uint32_t cmd = 0x80840000u | (2u << 24) | 0x1au, mode1 = 0x40000000u | (1u << 26) | 0x0123u;
     world_pt_bits(&cmd, &mode1);
