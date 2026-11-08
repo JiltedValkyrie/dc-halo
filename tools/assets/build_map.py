@@ -78,8 +78,8 @@ DIALOGUE_MAPS = {"a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}
 # audio (her order 2026-10-29: "most people use real hardware with GDemu"); a later CD-R (gdrom) profile may cut music and unit vocals here.
 DIALOGUE_CATEGORIES = {}
 # #53 #45 (b12 boot, Lead 11-07: 0 NOT loaded, no content dropped): the unit vocalizations (aivox.bin, AICA RAM) of the maps whose sound already sits at the 11025 Hz floor
-# and still left combat chatter (*_c) out: 8000 Hz frees about 27 % of every voice block (a30 96 KB, b30 93, b40 93, c40 61). Halo: DCE DEPARTURE (sound RAM): lower voice rate.
-AIVOX_RATE_MAPS = {"a30": 8000, "b30": 8000, "b40": 8000, "c40": 8000}
+# and still left combat chatter (*_c) out: 8000 Hz frees about 27 % of every voice block (a30 96 KB, b30 93, b40 93, c40 61; c10 and d20: her ok 11-08, b16/b17/b12 logs show c10 v_bisenti / v_fitzgerald / v_grunt_c / v_jackal_c / v_flood_c and d20 v_grunt_c / v_elite_c NOT loaded). Halo: DCE DEPARTURE (sound RAM): lower voice rate.
+AIVOX_RATE_MAPS = {"a30": 8000, "b30": 8000, "b40": 8000, "c10": 8000, "c40": 8000, "d20": 8000}
 # build(): the steps run again when sfx_areas.py asks for an sfx quality re-encode (exit 2): the conversion at the planned class rates and what packs its clips.
 SFX_REENCODE_PASSES = 3   # F-BUILD-SFX-PASSES: the first sfx run + up to two re-encodes (c40 needed two, 11-07)
 SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "h2-ambience", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)

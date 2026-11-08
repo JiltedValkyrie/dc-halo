@@ -47,7 +47,7 @@ class BuildTableTests(unittest.TestCase):
         self.assertNotIn("c10", bm.DIALOGUE_CATEGORIES)
         self.assertNotIn("c10", aivox.NO_VOCALS_YET)
         table = bm.steps("c10")
-        self.assertEqual(table["audio"][-2:], ["--map", "c10"])
+        self.assertEqual(table["audio"][-4:], ["--map", "c10", "--aivox-rate", "8000"])   # her ok 11-08: the 8 kHz enemy voices (AIVOX_RATE_MAPS)
         order = list(table)
         self.assertEqual(order[order.index("audio") + 1:order.index("audio") + 3], ["stitch-music", "dialogue"])
         self.assertIn("c10", sfx_areas.CAMPAIGN_MAPS)
