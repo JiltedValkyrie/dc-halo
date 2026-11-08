@@ -103,6 +103,15 @@ int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3
  * *reach (optional) = the fraction of delta covered along the walk, 0..1, in the units of the walk (progress on a slope counts the slope's own speed). A NaN / infinite delta is blocked, reach 0, pos unchanged. */
 int amove_probe(const amove_body_t *who, float pos[3], const float delta[3]);
 int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3], float *reach);
+/* #122: the same probe (the mover walk, amove_probe_reach's OLD mode) as a job that stops after `budget` mover calls and goes on at the next run: the same calls in the same order,
+ * the same answer. AMOVE_PROBE_JOBS at once; a start with none free returns -1. take = the answer of a done job (where it got to, *reach, 1 blocked) and frees it; drop frees it unanswered.
+ * Every job is dropped at amove_load / amove_unload (a job holds the map's rows). */
+#define AMOVE_PROBE_JOBS 4
+int amove_probe_job_start(const amove_body_t *who, const float pos[3], const float delta[3]);
+int amove_probe_job_run(int job, int budget);   /* the mover calls it made */
+int amove_probe_job_done(int job);
+int amove_probe_job_take(int job, float pos[3], float *reach);
+void amove_probe_job_drop(int job);
 
 /* I2 (docs/archive/reference/COLLISION_PLAN.md phase 2, a DEPARTURE for the AI only: the player never probes): the steering probe as 2-3 swept traces instead of up to
  * AMOVE_PROBE_MAX_WORK mover calls. The sweep lives in its own file (junior's) and plugs in here; the same contract as amove_probe_reach: walk `delta` (xy) from `pos` with

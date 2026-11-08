@@ -338,6 +338,29 @@ static void world_tests(void) {
     CHECK(worst <= AMOVE_PROBE_MAX_WORK, "a 50 wu probe took %u steps (cap %d)", worst, AMOVE_PROBE_MAX_WORK);
     printf("probe_steps_50wu_worst %u\n", worst);
     CHECK(AMOVE_PROBE_WORK_CAP >= AMOVE_PROBE_MAX_STEPS, "#122: a clean walk (one call a chunk) never meets the work cap (%d < %d)", AMOVE_PROBE_WORK_CAP, AMOVE_PROBE_MAX_STEPS);
+    {   /* #122 ASYNC PICK: the probe as a job run one mover call at a time gives the immediate probe's answer to the bit; the pool holds AMOVE_PROBE_JOBS */
+        int same = 1;
+        for (int h = 0; h < 8; h++) {
+            float yaw = (float)h * 0.785398f, d[3] = { cosf(yaw) * 9.0f, sinf(yaw) * 9.0f, 0.0f }, s1[3] = { world_column[0], world_column[1], world_column[2] }, s2[3], out[3], r1 = 0.0f, r2 = -1.0f;
+            memcpy(s2, s1, sizeof s2);
+            amove_body_t who = { 44, GP_INVALID_ID, GP_MARINE, 0, yaw };
+            const int b1 = amove_probe_reach(&who, s1, d, &r1);
+            const int job = amove_probe_job_start(&who, s2, d);
+            for (int runs = 0; job >= 0 && !amove_probe_job_done(job) && runs < 1000; runs++) amove_probe_job_run(job, 1);
+            const int b2 = amove_probe_job_take(job, out, &r2);
+            same &= job >= 0 && b1 == b2 && r1 == r2 && !memcmp(s1, out, sizeof out);
+        }
+        CHECK(same, "a probe job differs from the immediate probe");
+        int jobs[AMOVE_PROBE_JOBS + 1];
+        float s[3] = { world_column[0], world_column[1], world_column[2] }, d[3] = { 3.0f, 0.0f, 0.0f };
+        amove_body_t who = { 45, GP_INVALID_ID, GP_MARINE, 0, 0.0f };
+        for (int k = 0; k <= AMOVE_PROBE_JOBS; k++) jobs[k] = amove_probe_job_start(&who, s, d);
+        CHECK(jobs[AMOVE_PROBE_JOBS - 1] >= 0 && jobs[AMOVE_PROBE_JOBS] == -1, "the pool holds %d jobs", AMOVE_PROBE_JOBS);
+        for (int k = 0; k < AMOVE_PROBE_JOBS; k++) amove_probe_job_drop(jobs[k]);
+        const int again = amove_probe_job_start(&who, s, d);
+        CHECK(again >= 0, "a dropped job frees its place");
+        amove_probe_job_drop(again);
+    }
 
     /* a gentle ramp: the mover keeps its speed ALONG the slope, so the xy a probe makes is under the length (0.9977 here) although nothing blocks; the probe's answer is the
      * share of the walk covered, which is all of it (level.c ai_body_trace_for used the xy and refused the corner skip). b30a (15.02 -60.68 6.00) -> (13.72 -62.64) drops 0.15 wu */

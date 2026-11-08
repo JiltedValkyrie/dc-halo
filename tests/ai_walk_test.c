@@ -302,6 +302,54 @@ static float ai_body_actor_cb(void *user, const gameplay_actor_t *actor, const f
     if (us > probe_us_max) probe_us_max = us;
     return reach >= 0.999f ? 1.0f : reach;
 }
+/* #122 ASYNC: level.c's job queue (aiq_*) without the door clip: AMOVE_PROBE_JOBS jobs, oldest first. AI_ASYNC=0: the immediate probes. */
+static struct { int live, done, job; unsigned gen, seq; float reach; double us; } tq[AMOVE_PROBE_JOBS];
+static unsigned tq_gen, tq_seq;
+static unsigned long async_answers;
+static double async_us_max;
+static int t_start(void *user, const gameplay_actor_t *actor, const float a[3], const float b[3], int caller) {
+    (void)user; (void)caller;
+    if (!actor || !amove_on()) return -1;
+    float pos[3] = { a[0], a[1], a[2] - AI_PATH_LIFT }, delta[3] = { b[0] - a[0], b[1] - a[1], 0.0f };
+    if (sqrtf(delta[0] * delta[0] + delta[1] * delta[1]) < 1.0e-4f) return -1;
+    int q = -1;
+    for (int k = 0; k < AMOVE_PROBE_JOBS && q < 0; k++) if (!tq[k].live) q = k;
+    if (q < 0) return -2;
+    amove_body_t who = { actor->id, actor->variant_tag, actor->kind, 0, actor->yaw };
+    const int job = amove_probe_job_start(&who, pos, delta);
+    if (job < 0) return -2;
+    tq_gen = (tq_gen + 1u) & 0x1fffu;
+    tq[q].live = 1; tq[q].done = 0; tq[q].job = job; tq[q].gen = tq_gen; tq[q].seq = tq_seq++; tq[q].us = 0.0;
+    return q | (int)tq_gen << 2;
+}
+static int t_entry(int h) { const int q = h & 3; return h >= 0 && tq[q].live && tq[q].gen == (unsigned)(h >> 2) ? q : -1; }
+static int t_poll(void *user, int h, float *reach) {
+    (void)user;
+    const int q = t_entry(h);
+    if (q < 0) return -1;
+    if (!tq[q].done) return 0;
+    *reach = tq[q].reach; tq[q].live = 0;
+    return 1;
+}
+static void t_cancel(void *user, int h) { (void)user; const int q = t_entry(h); if (q < 0) return; if (!tq[q].done) amove_probe_job_drop(tq[q].job); tq[q].live = 0; }
+static void t_pump(void *user, int calls) {
+    (void)user;
+    while (calls > 0) {
+        int q = -1;
+        for (int k = 0; k < AMOVE_PROBE_JOBS; k++) if (tq[k].live && !tq[k].done && (q < 0 || tq[k].seq - tq[q].seq > 0x80000000u)) q = k;
+        if (q < 0) break;
+        double t0 = now_us();
+        const int used = amove_probe_job_run(tq[q].job, calls);
+        float pos[3], r = 1.0f;
+        if (amove_probe_job_done(tq[q].job)) { amove_probe_job_take(tq[q].job, pos, &r); tq[q].reach = r >= 0.999f ? 1.0f : r; tq[q].done = 1; async_answers++; }
+        const double us = now_us() - t0;
+        tq[q].us += us; probe_us_total += us;
+        if (us > async_us_max) async_us_max = us;
+        if (tq[q].done) probe_timed++;
+        if (used <= 0 && !tq[q].done) { amove_probe_job_drop(tq[q].job); tq[q].reach = 0.0f; tq[q].done = 1; }
+        calls -= used > 0 ? used : 1;
+    }
+}
 static const ai_world_t ai_world_default = { NULL, &nav, ai_trace_cb, &combat, ai_body_cb, NULL };
 #else
 static const ai_world_t ai_world_default = { NULL, &nav, ai_trace_cb, &combat, NULL, NULL };
@@ -703,6 +751,7 @@ int main(int argc, char **argv) {
         int rc = amove_load(dcm);
         gameplay_set_move_actor(w_move_slot);          /* level.c load_assets: registered, w_move_slot falls back to w_move when the mover is off */
         ai_set_body_trace_actor(ai_body_actor_cb);
+        { const char *as = getenv("AI_ASYNC"); if (!as || strcmp(as, "0")) ai_set_body_probe_async(t_start, t_poll, t_cancel, t_pump); }   /* #122 */
         printf("mover_bip %d\n", amove_on());
         const char *budget = getenv("AI_SKIP_BUDGET");   /* F-HITCH-PROBES: the corner skip's probes a tick; 0 = no budget (unset: the game's default) */
         if (budget) ai_set_skip_budget(atoi(budget));
@@ -775,6 +824,7 @@ int main(int argc, char **argv) {
     printf("probe_steps_max %lu\nprobe_over_100_steps %lu\nprobe_us_max %.1f\n", probe_steps_max, probe_over_100, probe_us_max);
     printf("step_calls %lu\nstep_us_mean %.2f\nprobe_calls %lu\nprobe_us_mean %.2f\nmover_resets %lu\n", step_timed, step_timed ? step_us_total / (double)step_timed : 0.0,
            probe_timed, probe_timed ? probe_us_total / (double)probe_timed : 0.0, (unsigned long)amove_total_resets);
+    printf("async_answers %lu\nasync_slice_us_max %.1f\n", async_answers, async_us_max);   /* #122: the jobs' answers and the costliest tick slice */
     printf("skip_deferred %lu\n", (unsigned long)ai_skip_deferred());   /* F-HITCH-PROBES: corner skips the budget put off a tick */
     printf(failed ? "FAILED\n" : "ok\n");
     return failed != 0;

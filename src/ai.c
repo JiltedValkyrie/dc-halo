@@ -183,6 +183,8 @@ static uint8_t grenade_ack[GP_MAX_ACTORS];
 #define AI_STEER_BUDGET 6
 #define STEER_MAX_WAIT 4
 static struct { float centre[3], radius, goal[3]; uint32_t tick; uint8_t live, wait; } flee_cache[GP_MAX_ACTORS];
+/* #122 ASYNC PICK (body_reach_start): the pick answers waited for (h: handle + 1, 0 free; position: the encounter's first_position + index; from: where the unit stood) */
+static struct { int16_t h; int8_t slot; uint16_t position; float from[3]; } pick_wait[AI_PROBE_WAITS];
 static uint32_t steer_tick, steer_deferred_count;
 /* #122 PICK MEMO (her a50 log): a unit that gave up on its position (stuck, steer() 1) re-picks within 5 ticks from the same spot and walked the same blocked same-cluster
  * candidates again (4 blocked probes, 153 ms). The answers of its last PICK_MEMO probes are kept while it stands within PICK_MEMO_DIST of where they were made, PICK_MEMO_TICKS at most. */
@@ -199,6 +201,8 @@ static int pick_memo_get(int slot, uint32_t position, const float at[3]) {   /* 
 }
 static void pick_memo_put(int slot, uint32_t position, const float at[3], int blocked) {
     if (slot < 0 || slot >= GP_MAX_ACTORS) return;
+    const float dx = at[0] - pick_memo[slot].from[0], dy = at[1] - pick_memo[slot].from[1];
+    if (pick_memo[slot].count && dx * dx + dy * dy > PICK_MEMO_DIST * PICK_MEMO_DIST) pick_memo[slot].count = 0;   /* #122 ASYNC PICK: an answer from another spot starts again */
     if (!pick_memo[slot].count) { pick_memo[slot].from[0] = at[0]; pick_memo[slot].from[1] = at[1]; pick_memo[slot].tick = steer_tick; }
     const unsigned k = pick_memo[slot].count < PICK_MEMO ? pick_memo[slot].count++ : (unsigned)(position % PICK_MEMO);
     pick_memo[slot].position[k] = (uint16_t)position; pick_memo[slot].blocked[k] = (uint8_t)(blocked != 0);
@@ -223,6 +227,7 @@ static uint32_t danger_logged;   /* the slots that already printed their AIDANGE
 int ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d) {
     danger_log_count = 0; danger_logged = 0; memset(grenade_ack, 0, sizeof(grenade_ack)); gren_ran_mask = 0;
     memset(flee_cache, 0, sizeof(flee_cache)); memset(pick_memo, 0, sizeof(pick_memo));   /* #122 */
+    memset(pick_wait, 0, sizeof(pick_wait));   /* #122 ASYNC PICK (the level drops its jobs at a load) */
     const uint32_t rows = (c->spawn_count + 31u) & ~31u;   /* the campaign's rows, the runtime rows included (campaign_dynamic_enable runs first) */
     ai_unit_t *unit = s->unit;
     if (!unit || s->rows != rows) {
@@ -511,6 +516,26 @@ static float body_reach(const ai_world_t *w, const gameplay_actor_t *a, const fl
     return w->body_trace(w->user, f, t);
 }
 static int body_walk(const ai_world_t *w, const gameplay_actor_t *a, const float from[3], const float to[3]) { return body_reach(w, a, from, to) >= 0.999f; }
+
+/* #122 ASYNC PICK (Lead ruling 2026-11-08; DEPARTURE, timing only, F-STEER-BUDGET): on the Dreamcast one mover call of a probe costs ~1.5 ms (cold cache), a 24 chunk walk ~38 ms (her
+ * a50 boots: 2-4 picks a tick at the start, 76-151 ms). The position pick's reach test is a job the level runs AI_PROBE_TICK_CALLS mover calls a tick, oldest first (the same answer to
+ * the bit: actor_mover.c probe_run); AI_PROBE_WAITS at once, one a unit, each at most AMOVE_PROBE_WORK_CAP calls, so an answer comes within AI_PROBE_WAITS x 32 / AI_PROBE_TICK_CALLS
+ * = 128 ticks (4 s). Until it is in, the candidate has no penalty (OpenCE ranks firing positions with no body walk at all: actor_firing_position.c, on the pathfinding surface); a blocked
+ * answer goes into the PICK MEMO, and for the position the unit holds it chooses again at its next timeslice. The stuck detour, the danger walk and the corner skip stay immediate
+ * (a detour that waited for its answers left the unit rubbing the wall: ai_walk rubbing and arrival tests). No level hook (a host test without one): the immediate probe. */
+static ai_probe_start_fn probe_start_fn;
+static ai_probe_poll_fn probe_poll_fn;
+static ai_probe_cancel_fn probe_cancel_fn;
+static ai_probe_pump_fn probe_pump_fn;
+void ai_set_body_probe_async(ai_probe_start_fn start, ai_probe_poll_fn poll, ai_probe_cancel_fn cancel, ai_probe_pump_fn pump) {
+    probe_start_fn = start; probe_poll_fn = poll; probe_cancel_fn = cancel; probe_pump_fn = pump;
+}
+static int body_reach_start(const ai_world_t *w, const gameplay_actor_t *a, const float from[3], const float to[3]) {   /* a handle, -1 none (probe now), -2 busy */
+    if (!probe_start_fn || !probe_poll_fn || !body_trace_actor_fn || !w) return -1;
+    float f[3] = { from[0], from[1], a->pos[2] + AI_PATH_LIFT }, t[3] = { to[0], to[1], a->pos[2] + AI_PATH_LIFT };
+    PERF_ADD(trace_steer);
+    return probe_start_fn(w->user, a, f, t, ai_probe_caller);
+}
 
 /* The stuck unit's way round: of six headings turned 45, 90 and 135 degrees either side of the goal, the one the body can walk for `length`
  * that ends nearest the destination. Returns 0 when every heading is blocked. */
@@ -960,7 +985,23 @@ static int pick_position(const ai_state_t *s, const ai_data_t *d, const gameplay
             }
             if (home >= 0 && cost < 1000.0f && cluster_of(w, p->pos) == home) {   /* same cluster: a blocked straight line is a wall inside it */
                 int blocked = pick_memo_get(slot, e->first_position + i, a->pos);   /* #122 PICK MEMO */
-                if (blocked < 0 && walks < PICK_WALK_BUDGET && steer_take(slot, 1)) {
+                int h = -1;
+                if (blocked < 0 && walks < PICK_WALK_BUDGET && probe_start_fn) {   /* #122 ASYNC PICK: one answer waited for a unit; none yet = no penalty */
+                    int q = -1, mine = 0;
+                    for (int k = 0; k < AI_PROBE_WAITS; k++) { if (pick_wait[k].h && pick_wait[k].slot == slot) mine = 1; else if (!pick_wait[k].h && q < 0) q = k; }
+                    if (mine || q < 0) h = -2;
+                    else {
+                        ai_probe_caller = AI_PROBE_PICK;
+                        h = body_reach_start(w, a, a->pos, p->pos);
+                        ai_probe_caller = AI_PROBE_OTHER;
+                        if (h >= 0) {
+                            pick_wait[q].h = (int16_t)(h + 1); pick_wait[q].slot = (int8_t)slot; pick_wait[q].position = (uint16_t)(e->first_position + i);
+                            memcpy(pick_wait[q].from, a->pos, sizeof(pick_wait[q].from));
+                            walks++;
+                        }
+                    }
+                }
+                if (h == -1 && blocked < 0 && walks < PICK_WALK_BUDGET && steer_take(slot, 1)) {
                     PERF_ADD(trace_pick); traces++; walks++;
                     ai_probe_caller = AI_PROBE_PICK;
                     blocked = body_reach(w, a, a->pos, p->pos) < 0.999f;   /* the same two points at AI_PATH_LIFT over the feet (body_reach lifts them) */
@@ -2049,6 +2090,25 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
     s->tick++;
     skip_budget_left = skip_budget_per_tick;   /* F-HITCH-PROBES: the tick's corner-skip probes */
     steer_budget_left = steer_budget_per_tick; steer_tick = s->tick;   /* #122: the tick's danger / pick probes */
+    if (probe_pump_fn && w) {   /* #122 ASYNC PICK: the jobs' mover calls of this tick, then the answers that came in */
+        probe_pump_fn(w->user, AI_PROBE_TICK_CALLS);
+        for (int q = 0; q < AI_PROBE_WAITS; q++) {
+            if (!pick_wait[q].h) continue;
+            float reach = 1.0f;
+            const int r = probe_poll_fn(w->user, pick_wait[q].h - 1, &reach);
+            if (r == 0) continue;
+            const int slot = pick_wait[q].slot;
+            pick_wait[q].h = 0;
+            if (r < 0 || slot < 0 || slot >= GP_MAX_ACTORS) continue;
+            const int blocked = reach < 0.999f;
+            pick_memo_put(slot, pick_wait[q].position, pick_wait[q].from, blocked);
+            const gameplay_actor_t *o = &g->actors[slot];
+            if (blocked && o->occupied && o->id < s->rows) {   /* the position it holds is walled off: it chooses again at its next timeslice */
+                ai_unit_t *ou = &s->unit[o->id];
+                if (ou->position >= 0 && ou->encounter < d->encounter_count && d->encounters[ou->encounter].first_position + (uint32_t)ou->position == pick_wait[q].position) ou->reselect = 0;
+            }
+        }
+    }
     if (!d->storage) return;
     if (s->inactive) {
         /* ai.c:1946-1969 ai_update with ai_active FALSE: no conversations, encounters or actors update; actors_freeze (once) zeroes every actor's control data, so nothing moves,

@@ -194,6 +194,16 @@ void ai_set_vehicle_danger(ai_vehicle_danger_fn fn);
  * instead of body_trace (same user) when set, and body_trace stays the gate "a body trace is supplied". NULL (the default): body_trace. */
 typedef float (*ai_body_trace_actor_fn)(void *user, const gameplay_actor_t *a, const float from[3], const float to[3]);
 void ai_set_body_trace_actor(ai_body_trace_actor_fn fn);
+/* #122: the body probe as a job the level runs a few mover calls a tick (ai.c ASYNC PICK). start: a handle >= 0, -1 when it cannot (ask body_trace now), -2 when every job is busy
+ * (ask again later); from / to as body_trace's; caller AI_PROBE_* for the HITCHM row. poll: 1 answered (reach filled, the handle is spent), 0 still walking, -1 an unknown handle.
+ * cancel: the answer is not wanted. pump: runs the jobs, oldest first, for `calls` mover calls. ai_update pumps AI_PROBE_TICK_CALLS a tick. NULL (the default): every probe is immediate. */
+typedef int (*ai_probe_start_fn)(void *user, const gameplay_actor_t *a, const float from[3], const float to[3], int caller);
+typedef int (*ai_probe_poll_fn)(void *user, int handle, float *reach);
+typedef void (*ai_probe_cancel_fn)(void *user, int handle);
+typedef void (*ai_probe_pump_fn)(void *user, int calls);
+void ai_set_body_probe_async(ai_probe_start_fn start, ai_probe_poll_fn poll, ai_probe_cancel_fn cancel, ai_probe_pump_fn pump);
+#define AI_PROBE_TICK_CALLS 1   /* mover calls of the probe jobs a tick (Dreamcast: ~1.5 ms each, worst a50 call ~5 ms) */
+#define AI_PROBE_WAITS 4        /* answers the AI waits for at once (the level's job pool, AMOVE_PROBE_JOBS) */
 /* F-HITCH-PROBES: the corner skip's body probes a tick (0: no budget; default 4, ai.c SKIP_BUDGET), the skips deferred so far, and which steering question the probe in flight answers. */
 void ai_set_skip_budget(int per_tick);
 uint32_t ai_skip_deferred(void);

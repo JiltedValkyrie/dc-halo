@@ -133,12 +133,14 @@ int amove_falling(unsigned body) { return amove_airborne(body) && !bodies[body].
 
 static uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 
+static void probe_jobs_clear(void);
 void amove_unload(void) {
     if (M.bsp) bipmove_free(M.bsp);
     free(M.bsp);
     free(M.blob);
     M.bsp = NULL; M.blob = NULL; M.on = 0; M.dcm_size = 0; M.kind_count = M.variant_count = 0;
     amove_reset_all();
+    probe_jobs_clear();   /* #122: a job holds the old map's rows */
 }
 
 const bipmove_bsp_t *amove_world_bsp(void) { return M.on ? M.bsp : NULL; }
@@ -345,97 +347,177 @@ static float free_xy(const bipmove_plane_t *plane, const float d[2], const bipmo
     return length * inv * scale;
 }
 
-static int probe_mover(const amove_body_t *who, float pos[3], const float delta[3], float *reach) {
-    if (reach) *reach = 1.0f;
+/* #122 (her a50 boots: a probe costs ~1.5 ms a mover call on the Dreamcast, cold cache, so a 24 chunk walk is ~38 ms): the probe as a job that can stop after any mover call and go on later.
+ * probe_mover is probe_start + probe_run (no limit) + probe_finish: the same calls in the same order, the same answer to the bit. The AI's position pick and stuck detour run
+ * theirs a few calls a tick (amove_probe_job_*). */
+enum { PJ_STEP, PJ_FALL, PJ_DONE };
+typedef struct {
+    body_t tmp;
+    amove_body_t who;
+    const bipmove_kind_t *k;
+    float p[3], start[2], delta[2], before[3], chunk[3], heading[2];
+    float length, chunk_length, covered, ground_z, progress, reach;
+    int steps, i, blocked, fall_left, work, climber;
+    uint8_t phase, finish, live;
+} probe_job_t;
+
+/* 1: the job needs probe_run (and probe_finish); 0: answered at once (j->blocked, j->reach; the position unchanged) */
+static int probe_start(probe_job_t *j, const amove_body_t *who, const float pos[3], const float delta[3]) {
+    j->reach = 1.0f; j->blocked = 0; j->phase = PJ_DONE; j->finish = 0;
+    memcpy(j->p, pos, sizeof j->p);
     if (!M.on) return 0;
     float length = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(delta[0], delta[1])));   /* shz_sqrtf, not shz_vec2_magnitude: that one is NaN at 0 (fsrra(0) * 0) */
-    if (!(length < 1.0e30f)) { if (reach) *reach = 0.0f; return 1; }   /* NaN or infinite: nothing to walk (and (int)(length / step) would be undefined) */
+    if (!(length < 1.0e30f)) { j->reach = 0.0f; j->blocked = 1; return 0; }   /* NaN or infinite: nothing to walk (and (int)(length / step) would be undefined) */
     if (length < 1.0e-6f) return 0;
-    const bipmove_kind_t *k = kind_of(who->variant_tag, who->kind);
-    int climber = (k->biped_flags & BIPMOVE_KIND_CLIMBS_ANYTHING) != 0;
-    body_t tmp;
-    memset(&tmp, 0, sizeof tmp);
-    float p[3] = { pos[0], pos[1], pos[2] };
-    const float start[2] = { pos[0], pos[1] };
-    start_state(&tmp, k, p);   /* biped_new's state: only a climbs_anything row finds its floor first (bipeds.c:4173); a normal biped finds it in its first steps */
+    j->who = *who;
+    j->k = kind_of(who->variant_tag, who->kind);
+    j->climber = (j->k->biped_flags & BIPMOVE_KIND_CLIMBS_ANYTHING) != 0;
+    memset(&j->tmp, 0, sizeof j->tmp);
+    j->start[0] = pos[0]; j->start[1] = pos[1];
+    j->delta[0] = delta[0]; j->delta[1] = delta[1];
+    start_state(&j->tmp, j->k, j->p);   /* biped_new's state: only a climbs_anything row finds its floor first (bipeds.c:4173); a normal biped finds it in its first steps */
     frame.probes++;
     float want = length / AMOVE_PROBE_STEP;
-    int steps = want >= (float)AMOVE_PROBE_MAX_STEPS ? AMOVE_PROBE_MAX_STEPS : (int)want + 1;   /* a long delta widens the chunk instead of costing more steps */
-    float chunk[3] = { delta[0] / steps, delta[1] / steps, 0.0f }, chunk_length = length / steps;
-    float heading[2] = { delta[0] / length, delta[1] / length }, covered = 0.0f, ground_z = p[2];
-    int blocked = 0, fall_left = AMOVE_PROBE_FALL_TICKS, work = 0;   /* work: mover calls so far (AMOVE_PROBE_WORK_CAP) */
-    for (int i = 0; i < steps; i++) {
-        if (work >= AMOVE_PROBE_WORK_CAP) { blocked = 1; frame.probe_capped++; break; }   /* #122: out of work, blocked where it got */
-        float before[3] = { p[0], p[1], p[2] };
-        float expected = climber ? chunk_length : free_xy(&tmp.st.ground_plane, heading, k, chunk_length);
-        bipmove_input_t in;
-        build_input(&in, &tmp.st, who, chunk);
-        bipmove_physics_t step;
-        bipmove_actor_step(M.bsp, &tmp.st, k, &in, p, &step);
-        frame.probe_steps++; work++;
-        /* Progress ALONG the walk, not the xy length: a wall met at a glancing angle slides the body sideways at most of its speed, and a length
-         * counted that slide as progress, so the steering's corner skip took a straight line through a door jamb for walkable (a10 cryo tech: the
-         * portal of the open door was skipped and he hugged the bay wall toward the closed door instead) */
-        float made = (p[0] - before[0]) * heading[0] + (p[1] - before[1]) * heading[1];
-        float done = expected > 1.0e-6f && made > 0.0f ? made / expected : 0.0f;   /* the share of this chunk the body got */
-        if (done > 1.0f) done = 1.0f;
-        float progress = done * chunk_length;        if (done < 0.5f) { covered += progress; blocked = 1; break; }   /* gameplay.c move_actor: under half its step is a thwarted move */
-        if (tmp.st.airborne) {   /* off an edge (or a slope the 0.2 wu chunk left): it may only fall AMOVE_PROBE_DROP below the last ground. A chunk is several ticks of walking squeezed into
-                                  * one step, so one downward collision_move_pill finds the floor it would land on (the mover itself would take 3-15 gravity ticks to get there): no hit inside the
-                                  * room = a drop at once; a walkable floor = landed on it; a steep first hit (a lip, a bevel) is left to the mover's own gravity ticks, which slide the body off it */
-            float room = p[2] - (ground_z - AMOVE_PROBE_DROP);
-            int landed = 0;
-            if (room > 0.0f) {
-                bipmove_input_t gin;
-                bipmove_input_default(&gin);
-                float base[3], height, width, down[3] = { 0.0f, 0.0f, -room }, landed_at[3], landed_velocity[3];
-                bipmove_hit_t floor_hit[1];
-                bipmove_pill(k, &gin, p, base, &height, &width);
-                frame.probe_steps++; work++;
-                int hit = bipmove_move_pill(M.bsp, base, down, height, width, 1, landed_at, landed_velocity, floor_hit) >= 1;
-                if (hit && floor_hit[0].plane.n[2] >= k->minimum_normal_k) {
-                    p[2] += landed_at[2] - base[2];
-                    tmp.st.airborne = 0;
-                    tmp.st.ground_plane = floor_hit[0].plane;
-                    tmp.st.support_surface = floor_hit[0].surface;
-                    tmp.st.velocity[0] = tmp.st.velocity[1] = tmp.st.velocity[2] = 0.0f;
-                    landed = 1;
-                } else if (hit) {
-                    const float none[3] = { 0.0f, 0.0f, 0.0f };
-                    tmp.st.velocity[0] = tmp.st.velocity[1] = tmp.st.velocity[2] = 0.0f;   /* do not carry the chunk's speed (a climb's upward speed would keep the body up for ticks) */
-                    while (tmp.st.airborne && p[2] >= ground_z - AMOVE_PROBE_DROP && fall_left > 0 && work < AMOVE_PROBE_WORK_CAP) {
-                        bipmove_input_t tin;
-                        build_input(&tin, &tmp.st, who, none);
-                        bipmove_actor_step(M.bsp, &tmp.st, k, &tin, p, &step);
-                        frame.probe_steps++; work++;
-                        fall_left--;
+    j->steps = want >= (float)AMOVE_PROBE_MAX_STEPS ? AMOVE_PROBE_MAX_STEPS : (int)want + 1;   /* a long delta widens the chunk instead of costing more steps */
+    j->chunk[0] = delta[0] / j->steps; j->chunk[1] = delta[1] / j->steps; j->chunk[2] = 0.0f; j->chunk_length = length / j->steps;
+    j->heading[0] = delta[0] / length; j->heading[1] = delta[1] / length; j->covered = 0.0f; j->ground_z = j->p[2];
+    j->length = length;
+    j->fall_left = AMOVE_PROBE_FALL_TICKS; j->work = 0; j->i = 0;   /* work: mover calls so far (AMOVE_PROBE_WORK_CAP) */
+    j->phase = PJ_STEP; j->finish = 1;
+    return 1;
+}
+
+/* Runs the job for at most `budget` mover calls (< 0: to its end). Returns the calls made. */
+static int probe_run(probe_job_t *j, int budget) {
+    const bipmove_kind_t *k = j->k;
+    float *p = j->p;
+    bipmove_physics_t step;
+    int used = 0;
+    while (j->phase != PJ_DONE && (budget < 0 || used < budget)) {
+        if (j->phase == PJ_STEP) {
+            if (j->i >= j->steps) { j->phase = PJ_DONE; break; }
+            if (j->work >= AMOVE_PROBE_WORK_CAP) { j->blocked = 1; frame.probe_capped++; j->phase = PJ_DONE; break; }   /* #122: out of work, blocked where it got */
+            memcpy(j->before, p, sizeof j->before);
+            float expected = j->climber ? j->chunk_length : free_xy(&j->tmp.st.ground_plane, j->heading, k, j->chunk_length);
+            bipmove_input_t in;
+            build_input(&in, &j->tmp.st, &j->who, j->chunk);
+            bipmove_actor_step(M.bsp, &j->tmp.st, k, &in, p, &step);
+            frame.probe_steps++; j->work++; used++;
+            /* Progress ALONG the walk, not the xy length: a wall met at a glancing angle slides the body sideways at most of its speed, and a length
+             * counted that slide as progress, so the steering's corner skip took a straight line through a door jamb for walkable (a10 cryo tech: the
+             * portal of the open door was skipped and he hugged the bay wall toward the closed door instead) */
+            float made = (p[0] - j->before[0]) * j->heading[0] + (p[1] - j->before[1]) * j->heading[1];
+            float done = expected > 1.0e-6f && made > 0.0f ? made / expected : 0.0f;   /* the share of this chunk the body got */
+            if (done > 1.0f) done = 1.0f;
+            j->progress = done * j->chunk_length;
+            if (done < 0.5f) { j->covered += j->progress; j->blocked = 1; j->phase = PJ_DONE; break; }   /* gameplay.c move_actor: under half its step is a thwarted move */
+            if (j->tmp.st.airborne) {   /* off an edge (or a slope the 0.2 wu chunk left): it may only fall AMOVE_PROBE_DROP below the last ground. A chunk is several ticks of walking squeezed into
+                                         * one step, so one downward collision_move_pill finds the floor it would land on (the mover itself would take 3-15 gravity ticks to get there): no hit inside the
+                                         * room = a drop at once; a walkable floor = landed on it; a steep first hit (a lip, a bevel) is left to the mover's own gravity ticks, which slide the body off it */
+                float room = p[2] - (j->ground_z - AMOVE_PROBE_DROP);
+                int landed = 0;
+                if (room > 0.0f) {
+                    bipmove_input_t gin;
+                    bipmove_input_default(&gin);
+                    float base[3], height, width, down[3] = { 0.0f, 0.0f, -room }, landed_at[3], landed_velocity[3];
+                    bipmove_hit_t floor_hit[1];
+                    bipmove_pill(k, &gin, p, base, &height, &width);
+                    frame.probe_steps++; j->work++; used++;
+                    int hit = bipmove_move_pill(M.bsp, base, down, height, width, 1, landed_at, landed_velocity, floor_hit) >= 1;
+                    if (hit && floor_hit[0].plane.n[2] >= k->minimum_normal_k) {
+                        p[2] += landed_at[2] - base[2];
+                        j->tmp.st.airborne = 0;
+                        j->tmp.st.ground_plane = floor_hit[0].plane;
+                        j->tmp.st.support_surface = floor_hit[0].surface;
+                        j->tmp.st.velocity[0] = j->tmp.st.velocity[1] = j->tmp.st.velocity[2] = 0.0f;
+                        landed = 1;
+                    } else if (hit) {
+                        j->tmp.st.velocity[0] = j->tmp.st.velocity[1] = j->tmp.st.velocity[2] = 0.0f;   /* do not carry the chunk's speed (a climb's upward speed would keep the body up for ticks) */
+                        j->phase = PJ_FALL;   /* the gravity ticks, below (they too stop and go on) */
+                        continue;
                     }
-                    landed = !tmp.st.airborne && p[2] >= ground_z - AMOVE_PROBE_DROP;
+                }
+                if (!landed) {   /* a drop, not a step down: the body stays where it was */
+                    memcpy(p, j->before, sizeof j->before);
+                    j->blocked = 1; j->phase = PJ_DONE;
+                    break;
                 }
             }
-            if (!landed) {   /* a drop, not a step down: the body stays where it was */
-                p[0] = before[0]; p[1] = before[1]; p[2] = before[2];
-                blocked = 1;
+            j->ground_z = p[2];
+            j->covered += j->progress;
+            j->i++;
+        } else {   /* PJ_FALL */
+            if (j->tmp.st.airborne && p[2] >= j->ground_z - AMOVE_PROBE_DROP && j->fall_left > 0 && j->work < AMOVE_PROBE_WORK_CAP) {
+                const float none[3] = { 0.0f, 0.0f, 0.0f };
+                bipmove_input_t tin;
+                build_input(&tin, &j->tmp.st, &j->who, none);
+                bipmove_actor_step(M.bsp, &j->tmp.st, k, &tin, p, &step);
+                frame.probe_steps++; j->work++; used++;
+                j->fall_left--;
+                continue;
+            }
+            if (!(!j->tmp.st.airborne && p[2] >= j->ground_z - AMOVE_PROBE_DROP)) {   /* not landed: a drop, not a step down: the body stays where it was */
+                memcpy(p, j->before, sizeof j->before);
+                j->blocked = 1; j->phase = PJ_DONE;
                 break;
             }
+            j->ground_z = p[2];
+            j->covered += j->progress;
+            j->i++;
+            j->phase = PJ_STEP;
         }
-        ground_z = p[2];
-        covered += progress;
     }
-    memcpy(pos, p, sizeof p);
+    return used;
+}
+
+/* The answer of a finished job: the position it got to, *reach, 1 when blocked. */
+static int probe_finish(probe_job_t *j, float pos[3], float *reach) {
+    if (!j->finish) { if (reach) *reach = j->reach; return j->blocked; }
+    const float *p = j->p;
+    memcpy(pos, p, sizeof j->p);
     if (reach) {   /* the share of the walk the chunks covered; the slope model is exact to a few percent on a curved floor (the plane changes inside a chunk), so a walk no chunk stopped that got 97% of it got all of it */
-        float r = covered / length;
+        float r = j->covered / j->length;
         /* a walk that ended off its line was pushed aside by something (a jamb, a prop): it did not get where it was sent */
-        float side = (p[0] - start[0]) * heading[1] - (p[1] - start[1]) * heading[0];
+        float side = (p[0] - j->start[0]) * j->heading[1] - (p[1] - j->start[1]) * j->heading[0];
         if (side < 0.0f) side = -side;
         if (side > AMOVE_PROBE_SIDE && r >= AMOVE_PROBE_SLACK) r = AMOVE_PROBE_SLACK * 0.99f;
         /* ...and one that ends within AMOVE_PROBE_SIDE of where it was sent got there (a graze along a wall that cost a few percent of the walk) */
-        float mx = start[0] + delta[0] - p[0], my = start[1] + delta[1] - p[1];
-        if (!blocked && mx * mx + my * my <= AMOVE_PROBE_SIDE * AMOVE_PROBE_SIDE) r = 1.0f;
-        *reach = r >= (blocked ? 0.999f : AMOVE_PROBE_SLACK) ? 1.0f : r;
+        float mx = j->start[0] + j->delta[0] - p[0], my = j->start[1] + j->delta[1] - p[1];
+        if (!j->blocked && mx * mx + my * my <= AMOVE_PROBE_SIDE * AMOVE_PROBE_SIDE) r = 1.0f;
+        *reach = r >= (j->blocked ? 0.999f : AMOVE_PROBE_SLACK) ? 1.0f : r;
     }
-    return blocked;
+    return j->blocked;
 }
+
+static int probe_mover(const amove_body_t *who, float pos[3], const float delta[3], float *reach) {
+    probe_job_t j;
+    if (probe_start(&j, who, pos, delta)) probe_run(&j, -1);
+    return probe_finish(&j, pos, reach);
+}
+
+/* The job pool (AMOVE_PROBE_JOBS): started, run a few calls at a time, its answer taken once. Emptied at every load. */
+static probe_job_t probe_jobs[AMOVE_PROBE_JOBS];
+int amove_probe_job_start(const amove_body_t *who, const float pos[3], const float delta[3]) {
+    for (int n = 0; n < AMOVE_PROBE_JOBS; n++) {
+        if (probe_jobs[n].live) continue;
+        probe_start(&probe_jobs[n], who, pos, delta);
+        probe_jobs[n].live = 1;
+        return n;
+    }
+    return -1;
+}
+int amove_probe_job_run(int job, int budget) {
+    if (job < 0 || job >= AMOVE_PROBE_JOBS || !probe_jobs[job].live) return 0;
+    return probe_run(&probe_jobs[job], budget);
+}
+int amove_probe_job_done(int job) { return job >= 0 && job < AMOVE_PROBE_JOBS && probe_jobs[job].live && probe_jobs[job].phase == PJ_DONE; }
+int amove_probe_job_take(int job, float pos[3], float *reach) {
+    if (!amove_probe_job_done(job)) { if (reach) *reach = 1.0f; return 0; }
+    probe_jobs[job].live = 0;
+    return probe_finish(&probe_jobs[job], pos, reach);
+}
+void amove_probe_job_drop(int job) { if (job >= 0 && job < AMOVE_PROBE_JOBS) probe_jobs[job].live = 0; }
+static void probe_jobs_clear(void) { for (int n = 0; n < AMOVE_PROBE_JOBS; n++) probe_jobs[n].live = 0; }
 
 /* I2: the mover walk (OLD), the sweep (SWEEP) or both (COMPARE: the mover's answer, the sweep's counted against it). */
 int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3], float *reach) {
