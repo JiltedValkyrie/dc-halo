@@ -102,7 +102,7 @@ int main(int argc, char **argv) {
     CHECK(profile_may_earn());
     press(&m, INPUT_DOWN, now += 400);
     CHECK(m.skull_row == 3);   /* Boom */
-    CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_ACCEPT && profile.p.skulls_selected == (1u << 4) && profile.select_dirty && !profile.write_pending);
+    CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_ACCEPT && profile.p.skulls_selected == (1u << 4) && !profile.select_dirty && !profile.dirty && !profile.write_pending);   /* #119: session only, nothing to write */
     draw(&m, now);
     CHECK(count("achievements off") == 1 && count("ON") >= 1);
     CHECK(!profile_may_earn());   /* a skull is ON: no achievement is earned */
@@ -117,15 +117,17 @@ int main(int argc, char **argv) {
     press(&m, INPUT_ACCEPT, now += 400);
     CHECK(profile.p.skulls_selected == (1u << 4));
 
-    /* leaving the page arms ONE write; the SAVING corner shows for it, then for at least half a second */
-    CHECK(press(&m, INPUT_BACK, now += 400) == MENU_BACK && m.page == PAGE_EXTRAS && profile.write_pending && !profile.saving_drawn);
+    /* #119: leaving the page writes nothing (the selection is session only): no SAVING corner, the page closes at once */
+    CHECK(press(&m, INPUT_BACK, now += 400) == MENU_BACK && m.page == PAGE_EXTRAS && !profile.write_pending && !profile.saving_drawn);
     draw(&m, now);
-    CHECK(count("SAVING") == 1 && profile.saving_drawn);
-    profile.write_pending = 0;   /* the write ran (main.c profile_frame) */
-    draw(&m, now + 300);
-    CHECK(count("SAVING") == 1);   /* still shown: 500 ms minimum */
-    draw(&m, now + 700);
     CHECK(count("SAVING") == 0);
+    {   /* a locked profile (a DEBUG row was used) still turns a skull OFF from the page */
+        profile.debug_cheating = 1;
+        m.page = PAGE_SKULLS; m.skull_row = 3;
+        CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_ACCEPT && profile.p.skulls_selected == 0);
+        CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_ACCEPT && profile.p.skulls_selected == 0);   /* ... never ON */
+        profile.debug_cheating = 0;
+    }
 
     puts("profile_pages: ok");
     return 0;

@@ -53,7 +53,8 @@ int main(void) {
         CHECK(prf_pack(&p, 77u, f) == 64);
         CHECK(!memcmp(f, "HPRF", 4) && f[4] == PRF_VERSION && f[6] == PRF_BODY_BYTES);
         CHECK(prf_unpack(&q, &gen, f, 64) == 0 && gen == 77u);
-        CHECK(q.skulls_found == 0x05u && q.skulls_selected == 0x01u && q.wins[0] == 3 && q.wins[3] == 255);
+        CHECK(q.skulls_found == 0x05u && q.skulls_selected == 0u && q.wins[0] == 3 && q.wins[3] == 255);   /* #119: selected is not saved */
+        CHECK(f[PRF_HEADER_BYTES + 8] == 0 && f[PRF_HEADER_BYTES + 9] == 0);
         CHECK((q.ach >> PRF_A_SKULL0 & 0x7fu) == 0x05u);   /* the skull rows follow the found mask */
         CHECK(q.ach & 0x5u);
         for (unsigned i = 0; i < PRF_HEADER_BYTES + PRF_BODY_BYTES; i++) {   /* a flipped bit anywhere in the covered bytes, the magic or the crc is refused */
@@ -79,10 +80,10 @@ int main(void) {
         prf_put32(f + 16, p.ach); prf_put32(f + 20, p.skulls_found); prf_put32(f + 24, p.skulls_selected);   /* written raw, past prf_pack's own masks */
         memcpy(f, PRF_MAGIC, 4); f[4] = PRF_VERSION; f[6] = PRF_BODY_BYTES; prf_put32(f + 12, 9u); prf_put32(f + 8, prf_file_crc(f, PRF_BODY_BYTES));
         CHECK(prf_unpack(&q, &gen, f, 64) == 0);
-        CHECK(q.ach == PRF_ACH_MASK && q.skulls_found == PRF_SKULL_MASK && q.skulls_selected == PRF_SKULL_MASK);
+        CHECK(q.ach == PRF_ACH_MASK && q.skulls_found == PRF_SKULL_MASK && q.skulls_selected == 0u);   /* #119: an old file's selected bits are ignored */
         memset(f + 16, 0, 12);
         prf_put32(f + 20, 0x02u); prf_put32(f + 24, 0xffu); prf_put32(f + 8, prf_file_crc(f, PRF_BODY_BYTES));
-        CHECK(prf_unpack(&q, &gen, f, 64) == 0 && q.skulls_selected == 0x02u);   /* never selected without being found */
+        CHECK(prf_unpack(&q, &gen, f, 64) == 0 && q.skulls_selected == 0u && q.skulls_found == 0x02u);   /* an old file with a skull selected loads with none */
     }
 
     /* #51 F-PROFILE-ACH2: a b1 / b2 profile (used 16, 64 B file) must still load: ach, skulls and wins kept, ach2 and the mp masks 0; used 20 carries ach2 only */
@@ -92,11 +93,11 @@ int main(void) {
         uint32_t gen = 0;
         memset(f, 0, sizeof(f));
         memcpy(f, PRF_MAGIC, 4); f[4] = PRF_VERSION; f[6] = 16; prf_put32(f + 12, 41u);
-        prf_put32(f + 16, 0x00000005u); prf_put32(f + 20, 0x05u); prf_put32(f + 24, 0x01u); f[28] = 3; f[31] = 255;
+        prf_put32(f + 16, 0x00000005u); prf_put32(f + 20, 0x05u); prf_put32(f + 24, 0x01u); f[28] = 3; f[31] = 255;   /* offset 24 = the selected bits of an old file */
         prf_put32(f + 32, 0xffffffffu); f[36] = 0xffu;   /* bytes past used 16 are not covered by the crc and not read */
         prf_put32(f + 8, prf_file_crc(f, 16));
         CHECK(prf_unpack(&q, &gen, f, 64) == 0 && gen == 41u);
-        CHECK((q.ach & 5u) == 5u && q.skulls_found == 0x05u && q.skulls_selected == 0x01u && q.wins[0] == 3 && q.wins[3] == 255);
+        CHECK((q.ach & 5u) == 5u && q.skulls_found == 0x05u && q.skulls_selected == 0u && q.wins[0] == 3 && q.wins[3] == 255);
         CHECK(q.ach2 == 0 && q.mp_modes == 0 && q.mp_maps == 0);
         memset(f, 0, sizeof(f));
         memcpy(f, PRF_MAGIC, 4); f[4] = PRF_VERSION; f[6] = 20; prf_put32(f + 12, 42u); prf_put32(f + 32, 0x00000203u); f[36] = 0x1fu;   /* used 20: ach2 yes, masks no */
@@ -308,7 +309,7 @@ int main(void) {
         CHECK(s.debug_cheating == 1);   /* it stays set for the session */
     }
 
-    /* the player page: selected skulls, written once when the page is left; the lock holds the page until the write is done */
+    /* the player page (#119): the selection is session only; nothing is written when it changes or the page is left, a new boot has none selected, found skulls stay */
     {
         memset(&card, 0, sizeof(card));
         prf_state_t s = boot(&card);
@@ -316,19 +317,14 @@ int main(void) {
         const int w = card.writes;
         CHECK(prf_select(&s, 1, 0x7fu) == 1 && s.p.skulls_selected == 0x03u);   /* never an unfound skull */
         CHECK(prf_select(&s, 1, 0x02u) == 1 && prf_select(&s, 1, 0x02u) == 0);
-        CHECK(card.writes == w && !s.write_pending);                           /* toggling writes nothing */
-        CHECK(prf_leave_page(&s) == 0 && s.write_pending && s.held);           /* leaving arms ONE write and holds the page */
-        save_now(&s, &card);
-        CHECK(card.writes == w + 1 && !s.write_pending && prf_take_held(&s) == 1);
-        CHECK(prf_leave_page(&s) == 1);                                        /* nothing left to write */
+        CHECK(card.writes == w && !s.write_pending && !s.dirty && !s.select_dirty);   /* toggling writes nothing and arms nothing */
+        CHECK(prf_leave_page(&s) == 1 && !s.write_pending && !s.held);          /* leaving the page closes at once */
         prf_state_t t = boot(&card);
-        CHECK(t.p.skulls_selected == 0x02u);
-        /* a failed flush still lets the page close */
-        prf_select(&s, 1, 0x01u);
-        card.mode = CARD_FAIL;
-        CHECK(prf_leave_page(&s) == 0);
-        prf_flush(&s, card_write, &card);
-        CHECK(prf_leave_page(&s) == 1 && s.dirty);
+        CHECK(t.p.skulls_selected == 0u && t.p.skulls_found == 0x03u);          /* a boot: none selected, both still found */
+        /* a locked profile still switches a skull OFF, never ON */
+        prf_cheat(&s);
+        CHECK(prf_select(&s, 1, 0x03u) == 0 && s.p.skulls_selected == 0x02u);   /* ON refused */
+        CHECK(prf_select(&s, 1, 0x00u) == 1 && s.p.skulls_selected == 0u);      /* OFF allowed */
     }
 
     /* the toast queue is bounded */

@@ -7,7 +7,7 @@
  *   header: "HPRF" | version u8 | pad u8 | used u16 (the body bytes this build writes: 26; a file with used 16 is a b1 / b2 profile, used 24 has a 16 bit mp_maps) | crc32 u32 | generation u32
  *           the crc covers bytes 4..7 (version, pad, used), the generation (12..15) and body[used]; the magic and the crc itself are checked separately.
  *   body (little endian, field by field, never a struct dump):
- *     0 ach u32 (bits 0..28 = achievements 1..29 of docs achievements copy, in order) | 4 skulls_found u32 | 8 skulls_selected u32 | 12 wins[4] u8 (campaign finishes EASY..LEGENDARY, saturate 255)
+ *     0 ach u32 (bits 0..28 = achievements 1..29 of docs achievements copy, in order) | 4 skulls_found u32 | 8 skulls_selected u32 (always written 0 and ignored on load since #119: the selection is session only) | 12 wins[4] u8 (campaign finishes EASY..LEGENDARY, saturate 255)
  *     16 ach2 u32 (#51 F-PROFILE-ACH2: bits 0..10 = the OUTPOST rows OP01..OP11, bits 11..21 = the MULTIPLAYER rows MP01..MP11; global row index 32 + bit) | 20 mp_modes u8 (bit per game type won,
  *       MP_MODE_*, bits 0..4) | 21 pad | 22 mp_maps u32 (bit per match map won, map index - MAP_MP_FIRST; a used 24 file holds it as u16 at 22)
  *     26..47 reserved, zero (room for counters; a build with a larger `used` reads an older file with defaults, the HALOPOST rule: used 16 reads ach2 / mp_* as 0, used 20 reads ach2 only, used 24 reads mp_maps from 22..23 only)
@@ -148,7 +148,7 @@ static inline unsigned prf_pack(const prf_t *p, uint32_t generation, uint8_t out
     uint8_t *b = out + PRF_HEADER_BYTES;
     prf_put32(b, p->ach & PRF_ACH_MASK);
     prf_put32(b + 4, p->skulls_found & PRF_SKULL_MASK);
-    prf_put32(b + 8, p->skulls_selected & p->skulls_found & PRF_SKULL_MASK);
+    prf_put32(b + 8, 0u);   /* #119: the selection is session only, never written (the field stays so the file layout is unchanged) */
     memcpy(b + 12, p->wins, PRF_DIFFS);
     prf_put32(b + 16, p->ach2 & PRF_ACH2_MASK);
     b[20] = (uint8_t)(p->mp_modes & PRF_MP_MODES_ALL);
@@ -172,7 +172,7 @@ static inline int prf_unpack(prf_t *p, uint32_t *generation, const uint8_t *d, u
     memset(&q, 0, sizeof(q));
     q.ach = prf_get32(b) & PRF_ACH_MASK;
     q.skulls_found = prf_get32(b + 4) & PRF_SKULL_MASK;
-    q.skulls_selected = prf_get32(b + 8);
+    q.skulls_selected = 0u;   /* #119: an old profile's selected bits (offset 8) are ignored: every boot starts with no skull on */
     memcpy(q.wins, b + 12, PRF_DIFFS);
     if (used >= 20) q.ach2 = prf_get32(b + 16) & PRF_ACH2_MASK;   /* a b1 / b2 file (used 16) has no ach2 and no mp masks */
     if (used >= 24) { q.mp_modes = (uint8_t)(b[20] & PRF_MP_MODES_ALL); q.mp_maps = (uint32_t)b[22] | (uint32_t)b[23] << 8; }   /* a b3 file (used 24) holds 16 map bits */
@@ -305,14 +305,13 @@ static inline int prf_finish(prf_state_t *s, int allowed, unsigned diff) {
     for (unsigned d = 0; d <= diff; d++) s->p.ach |= 1u << (PRF_A_EASY + d);
     return prf_settle(s, a, f, s->p.wins[diff] != w);
 }
-/* The player page: selected skulls, never one that is not found. Written when the page is left (prf_leave_page). */
+/* The player page: selected skulls, never one that is not found. SESSION ONLY (#119, her order 11-08): nothing is written, a boot starts with none selected; found skulls stay saved.
+ * A locked profile (debug_cheating, or `allowed` 0 outside the single-player campaign) can still turn a skull OFF, never ON: she was stuck with a skull on and no way to clear it. */
 static inline int prf_select(prf_state_t *s, int allowed, uint32_t mask) {
-    if (!prf_open(s, allowed)) return 0;
     mask &= s->p.skulls_found;
+    if (!prf_open(s, allowed)) mask &= s->p.skulls_selected;
     if (mask == s->p.skulls_selected) return 0;
     s->p.skulls_selected = mask;
-    s->select_dirty = 1;
-    s->dirty = 1;
     return 1;
 }
 /* Leaving the skull page: a changed selection arms the write; 1 when the page may close now (nothing to write), 0 held until prf_write ran. */
