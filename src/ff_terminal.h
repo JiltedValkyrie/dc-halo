@@ -40,11 +40,14 @@
 #define FFT_COST_SCORPION 120   /* not offered (see above) */
 #define FFT_COST_BANSHEE 150    /* not offered (see above) */
 /* GEAR tab (#80, her order 2026-11-07: OUTPOST is hard even on Easy; names are placeholders for Gouache). OVERSHIELD: the OpenCE over shield pickup's state at once (gameplay.c GP_PICKUP_SHIELD,
- * players.c :4422), refused like the pickup when the shield is already over 100 or charging. ADRENALINE: a charge; when the player dies holding one he is up again where he fell (half health
- * and shield, 2 s invulnerable: firefight_player_up) WITH the overshield, friends alive or not. At most FFT_ADRENALINE_MAX are bought a run (the counter resets with each run). */
+ * players.c :4422), refused like the pickup when the shield is already over 100 or charging. ADRENALINE: a charge; #117 (her ruling 2026-11-08): a player who dies holding one is DOWNED
+ * (friends alive or not) and gets up where he fell when he presses the action key (half health and shield, 2 s invulnerable: firefight_player_up) WITH the overshield; he may also wait
+ * for a friend's revive or the countdown. At most FFT_ADRENALINE_MAX are bought a run (the counter resets with each run); EASY adds FFT_ADRENALINE_FREE_EASY free at the run's start,
+ * not counted in the bought ones. */
 #define FFT_COST_ADRENALINE 250
 #define FFT_COST_OVERSHIELD 150
 #define FFT_ADRENALINE_MAX 3
+#define FFT_ADRENALINE_FREE_EASY 1   /* #117: EASY's free charge, outside FFT_ADRENALINE_MAX */
 
 enum { FFT_TAB_WEAPONS, FFT_TAB_VEHICLES, FFT_TAB_GEAR, FFT_TABS };
 enum { FFT_V_WARTHOG, FFT_V_GHOST, FFT_VEHICLE_KINDS };
@@ -129,11 +132,13 @@ static inline int fft_gear_state(uint32_t balance, uint16_t cost, unsigned kind,
     if (kind == FFT_G_OVERSHIELD && charged) return FFT_CHARGED;
     return balance < cost ? FFT_SHORT : FFT_OK;
 }
-/* The auto revive: the player is dead, a charge is held (bought - used), the run's friend state still says ALIVE (nobody downed him yet: the revive comes first, friends or not) and nothing
- * blocks it (blocked: the kill floor or a kill volume killed him where he cannot stand - a revive there would die again on the next tick and burn every charge). */
-static inline int fft_adrenaline_revive(int dead, int player_alive_state, unsigned bought, unsigned used, int blocked) {
-    return dead && player_alive_state && !blocked && used < bought;
-}
+/* #117: the charges held: the bought ones and the free ones (EASY) less the used. */
+static inline unsigned fft_adrenaline_held(unsigned bought, unsigned free_n, unsigned used) { return bought + free_n > used ? bought + free_n - used : 0u; }
+/* The charge keeps him down: he died holding one and nothing blocks it (blocked: the kill floor or a kill volume killed him where he cannot stand - a get-up there would die again on the
+ * next tick and burn every charge). The level downs him then even with no friend to come, and the run does not end while he lies there holding it (the countdown still runs). */
+static inline int fft_adrenaline_hold(unsigned held, int blocked) { return held > 0u && !blocked; }
+/* The get-up: downed, a charge held, not blocked, the action key pressed this frame. */
+static inline int fft_adrenaline_use(int downed, unsigned held, int blocked, int pressed) { return downed && pressed && fft_adrenaline_hold(held, blocked); }
 
 /* The BALANCE the terminal spends: the saved OUTPOST BALANCE plus the SUPPLY crates taken this run (paid into the save at the run's end, firefight_outpost_award) less what the
  * terminal took of them. */

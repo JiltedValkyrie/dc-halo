@@ -29,18 +29,19 @@ int main(void) {
     CHECK(fft_gear_state(999, FFT_COST_OVERSHIELD, FFT_G_OVERSHIELD, 3, 1) == FFT_CHARGED && fft_gear_state(149, FFT_COST_OVERSHIELD, FFT_G_OVERSHIELD, 3, 0) == FFT_SHORT && fft_gear_state(150, FFT_COST_OVERSHIELD, FFT_G_OVERSHIELD, 3, 0) == FFT_OK, "overshield charged / short / ok");
     uint32_t sv = 400, lsp = 0;   /* two buys: 250 saved first, then 150 of the saved rest; nothing is taken when short */
     CHECK(fft_spend(&sv, 0, &lsp, FFT_COST_ADRENALINE) && sv == 150 && fft_spend(&sv, 0, &lsp, FFT_COST_OVERSHIELD) && sv == 0 && !fft_spend(&sv, 0, &lsp, 1), "spends");
-    /* the auto revive: dead, a charge held (bought - used), the friend state still ALIVE, not blocked */
-    CHECK(fft_adrenaline_revive(1, 1, 1, 0, 0) && !fft_adrenaline_revive(0, 1, 1, 0, 0) && !fft_adrenaline_revive(1, 1, 0, 0, 0), "revive: dead + charge");
-    CHECK(!fft_adrenaline_revive(1, 1, 2, 2, 0) && fft_adrenaline_revive(1, 1, 3, 2, 0), "all used / one left");
-    CHECK(!fft_adrenaline_revive(1, 0, 3, 0, 0), "downed or lost already: no revive (friends revive, or the run is over)");
-    CHECK(!fft_adrenaline_revive(1, 1, 3, 0, 1), "kill floor / volume death with no ground: blocked, no loop");
-    {   /* a loop of deaths where the block holds: no charge is ever used */
+    /* #117: the charges held (bought + EASY's free - used), the hold that keeps him DOWNED, the get-up on the action key */
+    CHECK(FFT_ADRENALINE_FREE_EASY == 1, "EASY: one free");
+    CHECK(fft_adrenaline_held(0, 1, 0) == 1 && fft_adrenaline_held(3, 1, 0) == 4 && fft_adrenaline_held(3, 1, 4) == 0 && fft_adrenaline_held(0, 0, 0) == 0 && fft_adrenaline_held(1, 0, 3) == 0, "held: bought + free - used, never under 0");
+    CHECK(fft_gear_state(999, FFT_COST_ADRENALINE, FFT_G_ADRENALINE, 2, 0) == FFT_OK, "the free one is not a bought one: the max counts bought only");
+    CHECK(fft_adrenaline_hold(1, 0) && !fft_adrenaline_hold(0, 0) && !fft_adrenaline_hold(3, 1), "hold: a charge, not blocked");
+    CHECK(fft_adrenaline_use(1, 1, 0, 1) && !fft_adrenaline_use(1, 1, 0, 0) && !fft_adrenaline_use(0, 1, 0, 1) && !fft_adrenaline_use(1, 0, 0, 1) && !fft_adrenaline_use(1, 1, 1, 1), "use: downed + charge + press, not blocked");
+    {   /* presses while down: each one a charge, never more than held; blocked burns none */
         unsigned used = 0; int blocked = 1;
-        for (int k = 0; k < 10; k++) if (fft_adrenaline_revive(1, 1, 3, used, blocked)) used++;
-        CHECK(used == 0, "blocked: 0 of 3 charges burnt");
+        for (int k = 0; k < 10; k++) if (fft_adrenaline_use(1, fft_adrenaline_held(3, 1, used), blocked, 1)) used++;
+        CHECK(used == 0, "blocked: 0 of 4 charges burnt");
         blocked = 0;
-        for (int k = 0; k < 10; k++) if (fft_adrenaline_revive(1, 1, 3, used, blocked)) used++;
-        CHECK(used == 3, "open: exactly the 3 bought");
+        for (int k = 0; k < 10; k++) if (fft_adrenaline_use(1, fft_adrenaline_held(3, 1, used), blocked, 1)) used++;
+        CHECK(used == 4, "open: exactly the 3 bought + 1 free");
     }
     /* L / LEFT go back a tab, R / RIGHT forward, wrapping over three */
     fft_t g = { 0 };
