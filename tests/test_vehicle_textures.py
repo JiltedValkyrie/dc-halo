@@ -147,6 +147,10 @@ class BakeTests(unittest.TestCase):
                 self.assertEqual(cbm.choose(bm_, bd, ring)[1], side, map_id)
         self.assertEqual(cbm.estimate_bytes(256) - cbm.estimate_bytes(128), 16384)
 
+    def test_spark_chrome_kept_in_every_map_he_is_in(self):
+        """#108: Guilty Spark's cube map stays in the maps that have him (c10, c20, c40, d40), c40's insertion included."""
+        self.assertEqual(cbm.ENV_MAP_KEEPS["characters\\monitor\\bitmaps\\cube map monitor"], ("c10", "c20", "c40", "d40"))
+
     def test_budgets_are_far_under_the_per_bsp_vram_limit(self):
         self.assertLess(sum(cbm.VEHICLE_TEXTURE_BUDGET.values()), 768 * 1024)   # export_vehicles.py LIMIT_VRAM_PER_BSP is 1 MB; the lazy reserve is 768 KB
         self.assertLessEqual(cbm.VEHICLE_TEXTURE_BUDGET["vehicles\\warthog\\warthog"], 256 * 1024)   # the one placed vehicle: 512 px hull
