@@ -31168,6 +31168,32 @@ static void body_impact_fx(uint32_t id,const float pos[3],const float dir[3]) {
     const float at[3]={pos[0]+(to[0]-pos[0])*t.fraction,pos[1]+(to[1]-pos[1])*t.fraction,pos[2]+(to[2]-pos[2])*t.fraction};
     fx_blood_decal(&fx_pool,at,t.normal,sp->decal_radius,rgb);
 }
+/* #111: the Flood's death effects (OpenCE objects/damage.c; the recipes are export_matfx.py FLOOD_KEYS, capped): an infection form's death (object_deplete_body :549, its
+ * `body depleted effect`, and the effect's splat as one blood decal under it), a carrier's pop (object_destroy :648, `body destroyed effect`), a combat form or carrier hit by an
+ * explosion (object_damage_body :1410-1418, `area damage effect`, threshold 0: GP_EVENT_ACTOR_HURT target[2] bit 1, or a kill with death_kind GP_HIT_EXPLOSION).
+ * DREAMCAST: none farther than FLOOD_FX_FAR wu (a few pixels there; MATFX_DEATH_LIVE keeps two at once). The effects' sounds are Senior's lane. */
+#define FLOOD_FX_FAR 40.0f
+static void flood_fx_at(uint32_t key,const float at[3]) {
+    const float dx=at[0]-cam[0],dy=at[1]-cam[1],dz=at[2]-cam[2],up[3]={0.0f,0.0f,1.0f};
+    if(dx*dx+dy*dy+dz*dz<=FLOOD_FX_FAR*FLOOD_FX_FAR) matfx_body_effect(key,at,up);
+}
+static void flood_fx_event(unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
+    if(kind==GP_EVENT_CARRIER_BURST) { flood_fx_at(MATFX_FLOOD_CARRIER,pos);return; }
+    const gameplay_actor_t *a=NULL;
+    for(int i=0;i<GP_MAX_ACTORS && !a;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) a=&gameplay.actors[i];
+    if(!a || (a->kind!=GP_INFECTION && a->kind!=GP_FLOODCOMBAT && a->kind!=GP_CARRIER)) return;
+    const float centre[3]={a->pos[0],a->pos[1],a->pos[2]+(a->height>0.3f ? a->height*0.5f : 0.15f)};
+    if(kind==GP_EVENT_ACTOR_DEAD && a->kind==GP_INFECTION) {
+        flood_fx_at(MATFX_FLOOD_INFECTION,centre);
+        static const float flood_blood[3]={0.18f,0.25f,0.12f};   /* the tags' Flood blood (blood aoe flood's tint); the splat: blood hunter splat, radius 0.15..0.225 */
+        const float from[3]={a->pos[0],a->pos[1],a->pos[2]+0.3f},to[3]={a->pos[0],a->pos[1],a->pos[2]-1.0f};
+        coll_trace_t t;coll_trace_vision(from,to,&t);
+        if(t.fraction<1.0f) { const float at[3]={from[0],from[1],from[2]+(to[2]-from[2])*t.fraction};fx_blood_decal(&fx_pool,at,t.normal,0.19f,flood_blood); }
+        return;
+    }
+    const int blast=kind==GP_EVENT_ACTOR_HURT ? ((int)target[2]&2)!=0 : a->death_kind==GP_HIT_EXPLOSION;
+    if(blast && a->kind!=GP_INFECTION) flood_fx_at(MATFX_FLOOD_AREA,centre);
+}
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
 #if DCE_MULTIPLAYER
@@ -31197,13 +31223,14 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         return;
     }
     if(kind&(GP_EVENT_ACTOR_HURT|GP_EVENT_ACTOR_SIGHTED|GP_EVENT_ACTOR_SCREAM|GP_EVENT_ACTOR_DEAD)) voice_event(kind,id,target);
+    if(kind&(GP_EVENT_ACTOR_HURT|GP_EVENT_ACTOR_DEAD|GP_EVENT_CARRIER_BURST)) flood_fx_event(kind,id,pos,target);   /* #111 the Flood's death effects */
     if(firefight_mode) {   /* OUTPOST voices: a bot hurt, sighting or scream, the player hurt (a bot's down and death are the allies' events, firefight_ally_event) */
         if(ff_is_bot_id(id) && kind==GP_EVENT_ACTOR_HURT) ff_say((unsigned)(id-FF_BOT_ROW0)+1u,OV_HURT);
         else if(ff_is_bot_id(id) && kind==GP_EVENT_ACTOR_SIGHTED) ff_say((unsigned)(id-FF_BOT_ROW0)+1u,OV_SIGHTED);
         else if(ff_is_bot_id(id) && kind==GP_EVENT_ACTOR_SCREAM) ff_say((unsigned)(id-FF_BOT_ROW0)+1u,OV_SURPRISE);
         else if(kind==GP_EVENT_PLAYER_HURT) ff_say(0,OV_HURT);
     }
-    if(firefight_mode && kind==GP_EVENT_ACTOR_HURT && target[2]>0.5f) {
+    if(firefight_mode && kind==GP_EVENT_ACTOR_HURT && ((int)target[2]&1)) {
         if(ff_is_bot_id(id)) { if(ff_allies_ready) ffa_event(&ff_allies,FFA_E_FRIENDLY_FIRE,(int)(id-FF_BOT_ROW0)+1,target[1]*100.0f); }   /* a friend: the bot answers (FFC_S_FRIENDLY_FIRE has its own 5 s cooldown); not a SHOT HIT */
         else ffrep_on_hit(&ff.rep);
     }   /* the report's SHOTS HIT: a hit by the player that did not kill (gameplay.c emit_hurt target[2]) */

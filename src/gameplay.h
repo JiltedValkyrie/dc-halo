@@ -181,7 +181,8 @@ const gameplay_grenade_loss_t *gameplay_last_grenade_loss(void);
 /* GP_EVENT_SOUND: a projectile effect's sound (bounce, detonation started, explosion): id = the snd! tag, pos where it plays. */
 /* Voice events (src/aivox.c; id = the actor id, pos = its feet):
  * GP_EVENT_ACTOR_HURT: a hit that did not kill (units.c:7231 unit_make_damage_sound's alive branch): target[0] = the actor's recent body
- *   damage fraction after the hit (object.recent_body_damage), target[1] = this hit's body damage fraction (0: the shield took it).
+ *   damage fraction after the hit (object.recent_body_damage), target[1] = this hit's body damage fraction (0: the shield took it), target[2] = flags as a float: bit 0 the
+ *   player made the hit, bit 1 an explosion (GP_HIT_EXPLOSION: level.c's Flood area damage effect, #111).
  *   Not sent for a silent hit (GP_HITF_SILENT) or a hit with no context (hit NULL: a scripted damage).
  * GP_EVENT_ACTOR_SIGHTED: the actor acknowledged an enemy it saw (actor_stimulus.c:1040 actor_stimulus_prop_sighted): target[0] =
  *   GP_SIGHT_FIRST for the first enemy it ever saw (sighted_enemy), GP_SIGHT_AGAIN for one seen again after it was out of sight

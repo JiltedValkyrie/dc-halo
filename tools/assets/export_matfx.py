@@ -56,6 +56,30 @@ NONE8, NONE16 = 255, 0xFFFF
 HEADER_SIZE, FOOT_SIZE, VEHI_SIZE, RECIPE_SIZE, EVENT_SIZE, EMITTER_SIZE, PART_SIZE, SPRITE_SIZE = 32, EVENTS * MATERIALS, 8, 4, 24, 112, 44, 20
 VEHICLE_FOOT = "vehicles\\vehicle"
 DEATH_EFFECT_KEYS = ("body depleted effect", "body destroyed effect")   # objects/damage.c object_deplete_body :549 / object_destroy :623 (the collision model's)
+# #111 the Flood's death effects (OpenCE objects/damage.c: object_deplete_body :549 the infection form's `body depleted effect` at its death, object_destroy :648 the
+# carrier's `body destroyed effect` at its pop, object_damage_body :1410-1418 a combat form's or carrier's `area damage effect` on an explosion's hit, threshold 0): one foot
+# per effect (event 0 / material 0) after the thruster feet, listed under a fixed key (src/matfx.h MATFX_FLOOD_*), the same paths in c10 c20 c40 d20 d40.
+# DREAMCAST ADAPTATION: each recipe's particles capped to FLOOD_CAPS in all (the tags: 73, 61, 34; a clump of infection forms dies in a chain); the flying flood bits (garb)
+# and the carrier's particle system (pctl) are effect parts, never exported.
+FLOOD_KEYS = {"infection": 0xF1000001, "carrier": 0xF1000002, "area": 0xF1000003}
+FLOOD_CAPS = {"infection": 12, "carrier": 20, "area": 8}
+FLOOD_SOURCES = (("infection", "characters\\flood_infection\\flood_infection", "body depleted effect"),
+                 ("carrier", "characters\\floodcarrier\\floodcarrier", "body destroyed effect"),
+                 ("area", "characters\\floodcombat_human\\floodcombat_human", "area damage effect"),
+                 ("area", "characters\\floodcombat elite\\floodcombat elite", "area damage effect"),
+                 ("area", "characters\\floodcarrier\\floodcarrier", "area damage effect"))
+
+
+def cap_counts(rows, cap):
+    """#111: scale the emitters' counts so their upper bounds add up to about `cap` (a row that makes any keeps at least 1). -> the total before."""
+    total = sum(row["count"][1] for row in rows)
+    if total > cap:
+        k = cap / total
+        for row in rows:
+            row["count"] = tuple(max(1, int(round(c * k))) if c > 0 else 0 for c in row["count"])
+    return total
+
+
 DEATH_BURN_CAP = 40     # DREAMCAST ADAPTATION: the particles one burning event of a death effect spawns in all (tag: 240 to 360), the lead's cap
 PROJECTILE_WATER = 28   # game_globals.h _material_water: the projectile material response row whose effects the projectiles' water entry plays
 DEFAULT_DUST = 0        # _material_dirt: the vehicle foot's dirt row is always kept, the tyres' default dust (src/matfx.h MATFX_MATERIAL_DUST)
@@ -395,12 +419,35 @@ def export(name):
         thruster_rows.append((t.index | 0x80000000, len(feet)))
         thruster_report[t.path] = {"effect": eff.path, "recipe": r}
         feet.append(table)
-    vehi_rows = sorted(death_rows + thruster_rows + [(tag, vehicle_foot) for tag, f in vehis if vehicle_foot is not None and f.index == vehicle_foot_tag.index] + proj_rows)
+    flood_rows, flood_report = [], {}   # #111 (FLOOD_KEYS)
+    by_path = {t.path: t for t in m.find("bipd")}
+    for role, path, key in FLOOD_SOURCES:
+        if FLOOD_KEYS[role] in {k for k, _ in flood_rows} or path not in by_path:
+            continue
+        dep = by_path[path].node["collision model"]
+        eff = dep.tag.node[key] if dep and dep.tag else None
+        if not eff or not eff.tag:
+            continue
+        before = len(recipes)
+        r = add_recipe(eff)
+        if r is None:
+            continue
+        if len(recipes) > before:   # a recipe made for this effect (a shared one keeps its counts)
+            first, count = recipes[r]
+            rows = [row for ev in events[first:first + count] for row in emitters[ev["first_emitter"]:ev["first_emitter"] + ev["emitter_count"]]]
+            total = cap_counts(rows, FLOOD_CAPS[role])
+            notes.append(f"{eff.path}: the Flood {role} effect capped from {total} to {sum(row['count'][1] for row in rows)} particles")
+        table = [[None] * MATERIALS for _ in range(EVENTS)]
+        table[0][0] = r
+        flood_rows.append((FLOOD_KEYS[role], len(feet)))
+        flood_report[role] = {"effect": eff.path, "biped": path, "key": key, "recipe": r}
+        feet.append(table)
+    vehi_rows = sorted(death_rows + thruster_rows + flood_rows + [(tag, vehicle_foot) for tag, f in vehis if vehicle_foot is not None and f.index == vehicle_foot_tag.index] + proj_rows)
     data = pack_matfx(feet, vehicle_foot, vehi_rows, recipes, events, emitters, parts, sprites)
     (root / "sfx").mkdir(parents=True, exist_ok=True)
     (root / "sfx" / "matfx.bin").write_bytes(data)
     used = {(f, e, mat): r for f, t in enumerate(feet) for e, row in enumerate(t) for mat, r in enumerate(row) if r is not None}
-    report = {"map": name, "feet": [t.path for t in feet_tags], "vehicle_foot": vehicle_foot, "vehis": [[t, f] for t, f in vehi_rows], "projectile_water": proj_report, "vehicle_death": death_report, "vehicle_thrusters": thruster_report,
+    report = {"map": name, "feet": [t.path for t in feet_tags], "vehicle_foot": vehicle_foot, "vehis": [[t, f] for t, f in vehi_rows], "projectile_water": proj_report, "vehicle_death": death_report, "vehicle_thrusters": thruster_report, "flood_death": flood_report,
               "materials_kept": sorted(kept), "vehicle_extra_materials": sorted(extra),
               "material_share": {str(k): round(v, 4) for k, v in sorted(share.items())},
               "recipes": report_recipes, "table": {f"{f}/{e}/{mat}": report_recipes[r] for (f, e, mat), r in sorted(used.items())},

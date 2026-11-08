@@ -99,7 +99,7 @@ class ReviewFix2(unittest.TestCase):
 
     def test_the_player_hurting_a_bot_is_friendly_fire_not_a_shot_hit(self):
         event = body("static void combat_event(")
-        hurt = event[event.index("kind==GP_EVENT_ACTOR_HURT && target[2]>0.5f) {"):]
+        hurt = event[event.index("kind==GP_EVENT_ACTOR_HURT && ((int)target[2]&1)) {"):]   # bit 0 the player's hit (bit 1 an explosion, #111)
         hurt = hurt[:hurt.index("    }") + 5]
         self.assertIn("if(ff_is_bot_id(id)) { if(ff_allies_ready) ffa_event(&ff_allies,FFA_E_FRIENDLY_FIRE,(int)(id-FF_BOT_ROW0)+1,target[1]*100.0f); }", hurt)
         self.assertIn("else ffrep_on_hit(&ff.rep);", hurt)
