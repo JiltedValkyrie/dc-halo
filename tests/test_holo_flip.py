@@ -212,6 +212,8 @@ static int texanim_device_driven(const texanim_model_hdr_t *h) { return h->dev; 
 static int shader_is_holo(const model_t *m, int shader) { (void)shader; return m->holo; }
 static void prim_world(const int *a) { (void)a; }
 static void draw_part(const model_t *m, int part, int lit, int cull, const void *h) { (void)m; (void)part; (void)lit; (void)cull; (void)h; passes++; }
+#define TA_LAYER_MUL(L) ((L)->pad[1] == 1)   /* #107: the multiplied band; no such layer in this fixture */
+static void ta_mul_layers(const model_t *m, int part, int lit, int cull, int shader) { (void)m; (void)part; (void)lit; (void)cull; (void)shader; }
 static texanim_layer_t layers[2] = { { { { 6, 0, 0 }, 0 }, { 0, 0 } }, { { { 0, 6, 0 }, 0 }, { 1, 0 } } };   /* band (u slide), readout (v slide) */
 static int run(int dev, int holo, int screen, int flip, float band, float read) {
     model_t mm = { layers, 2, { dev }, { 0, 0 }, holo }, *m = &mm;

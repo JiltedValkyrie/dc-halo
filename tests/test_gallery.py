@@ -572,7 +572,7 @@ class WiringTests(unittest.TestCase):
         self.assertLess(dm.index("build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"), dm.index("if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);"))
         after = dm[dm.index("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"):]
         self.assertTrue(after.startswith("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);\n        draw_hide_mask = 0;\n        if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());"))   # draw_hide_mask = 0 (the lifepod interior cut) resets between the two
-        self.assertIn("cortana2_inner.on = 0;\n        cortana_shade.on = 0;", after[:600])   # never outlive her draw
+        self.assertIn("cortana2_inner.on = 0;\n        cortana_shade.on = 0;", after[:900])   # never outlive her draw
         self.assertIn("cortana_shade.solid = solid ? h[GH_SH_SOLID] : 0.0f;", function("cortana_shade_prepare"))   # SOLID: the viewer only
         self.assertIn("if (!(h[GH_BRIGHT] > 0.0f) || verts_left <= 9 * GALLERY_HALO_RIM) return;", function("gallery_halo_draw"))   # the list guard, each halo
         self.assertIn("if (tuners_live()) return gallery_halo;", function("sh4der_knobs")); self.assertIn("return gallery_on || (show_stats > 0 && gallery_halo_set);", function("tuners_live"))   # one table: the viewer's live sliders, else her defaults
