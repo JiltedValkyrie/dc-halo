@@ -341,6 +341,16 @@ class LayerTests(unittest.TestCase):
         level = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("TA_LAYER_MUL(&m->ta_layer[0])) draw_tint = ta_mul_gain(m, shader);", level)
 
+    def test_library_holo_planet_glow_band_only(self):
+        """#108: the holo planet's rim glow: b40 / c40's solar system model only, the disc's band (no centre fan), after its translucent parts."""
+        level = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding="utf-8")
+        name = '"levels\\\\b40\\\\devices\\\\holo halo solar system\\\\holo halo solar system"'
+        self.assertIn("m->holo_planet = name && !strcmp(name, " + name + ");", level)
+        self.assertIn("nm->holo_planet = tn && !strcmp(tn, " + name + ");", level)
+        self.assertIn("if (translucent && m->holo_planet && !pose_skip && mode != IMPOSTOR_DRAW_FAR) holo_planet_glow_draw(m);", level)
+        self.assertIn("for (unsigned t = GALLERY_HALO_RIM; t < nt; t++)   /* the band only", level)
+        self.assertEqual(level.count("holo_planet_glow_draw(m);"), 1)
+
     def test_extend_layers(self):
         blob, _, _ = dcmd_v2()
         self.assertEqual(ta.extend_layers(blob, []), blob)   # no rows: byte identical

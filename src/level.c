@@ -6163,6 +6163,7 @@ typedef struct {
     int rain_tex;               /* Cortana's code rain tile: the pak entry of the model's shader flagged MODEL_SHADER_RAIN (no parts), -1 none */
     const uint8_t *hair;        /* Cortana's hair loop: the blob's HAIR section (load_model_hair, cortana_hair_apply), NULL none */
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
+    uint8_t holo_planet;        /* #108: the Library holo planet (holo_planet_glow_draw), b40 / c40 */
     uint8_t holo_flip;          /* a holo display with a baked flipbook: HOLO_FLIP type + 1 (holo_flip_type_of), 0 none */
     uint8_t chip;               /* the Cortana data chip itself (scenery\cortana_chip\cortana_chip): its centre halo (chip_halo_draw, CHIP_HALO_IN_GAME) */
     uint8_t character;          /* character model; cutscenes keep its mesh */
@@ -8075,6 +8076,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     m->cortana = is_cortana_model_name(name);
     soft_model_flags(m);
     m->holo_flip = holo_flip_type_of(name);
+    m->holo_planet = name && !strcmp(name, "levels\\b40\\devices\\holo halo solar system\\holo halo solar system");   /* #108 */
     ta_layers_multiplied_drop(m, name);   /* F78 */
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
     m->chip = name && !strcmp(name, "scenery\\cortana_chip\\cortana_chip");
@@ -10605,6 +10607,7 @@ static int load_models(const char *name) {
             nm->chief = tn && !strcmp(tn, CHIEF_MODEL_NAME);
             nm->cortana = is_cortana_model_name(tn);
             nm->holo_flip = holo_flip_type_of(tn);
+            nm->holo_planet = tn && !strcmp(tn, "levels\\b40\\devices\\holo halo solar system\\holo halo solar system");   /* #108 */
             ta_layers_multiplied_drop(nm, tn);   /* F78 */
             nm->holo = tn && (!strcmp(tn, "scenery\\cortana_chip\\cortana_chip") || !strcmp(tn, "cinematics\\effects\\cortana effects\\cortana effects"));
             nm->chip = tn && !strcmp(tn, "scenery\\cortana_chip\\cortana_chip");
@@ -12410,6 +12413,7 @@ static struct { int on, solid_pass; float rgb[3], inv_feather, solid; uint32_t g
 static void cortana_inner_set(const model_t *m, const float *h);
 static void cortana_shade_prepare(const model_t *m, const float *h, int solid);
 static void cortana_halos_draw(const model_t *m, const float *h);
+static void holo_planet_glow_draw(const model_t *m);
 /* The Cortana data chip's halo (the CHIP knob block, gallery_ui.h): the same disc as her chest's, centred on the chip's bounds. Defined with the viewer's halo (below). */
 #define CHIP_HALO_IN_GAME 0   /* the game draws the chip's halo only when set: 0 until her numbers are picked (the viewer always shows it) */
 static void chip_halo_draw(const model_t *m, const float *h);
@@ -17312,6 +17316,7 @@ static void draw_models(int translucent) {
         draw_hide_mask = 0;
         if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());   /* DRAW TEST: depth tested, never over a wall or the Chief */
 #undef mp_dm   /* after its last use, draw_regions above (the campaign ELF's macro; a no-op in the MP ELF) */
+        if (translucent && m->holo_planet && !pose_skip && mode != IMPOSTOR_DRAW_FAR) holo_planet_glow_draw(m);   /* #108 the Library holo planet's rim glow */
         if (translucent && m->ta) jet_glow_draw_placement(m, pl);   /* JET GLOW (extrawork): draw_ctx is still this placement's */
         cortana2_inner.on = 0;
         cortana_shade.on = 0;
@@ -40918,6 +40923,40 @@ static void gallery_halo_draw(const model_t *m, const float *h, int node, const 
     for (unsigned t = 0; t < nt; t++)
         clip_emit(vx[tris[t][0]], vx[tris[t][1]], vx[tris[t][2]]);
     emit_z_scale = 1.0f;
+}
+/* #108 (her CE side-by-side 2026-11-07, c40 x10; Gouache: MID; Lead GO): the Library holo planet's rim glow. CE's planet reads as a soft cyan ghost with a bright
+ * edge (its additive shells stack at the silhouette); the port draws the face once (texanim MULTIPLIED_BAND_GAIN), so a feathered ring rides the silhouette:
+ * sh4der_bloom_disc_feather's band only (the centre fan skipped: the face stays as drawn), the inner edge on the sphere (node 2 'frame threshold', radius 3.0 wu
+ * about its bind centre, from the c40 model tag), out to 1.3 x, HOLO_PLANET_PEAK at the inner edge, 0 outside. Facing the eye, depth tested, no depth write
+ * (sh4der_header). 32 triangles. Dreamcast addition (OpenCE draws the shader passes only); b40 / c40 only (model_t holo_planet). */
+#define HOLO_PLANET_NODE 2
+#define HOLO_PLANET_R 3.0f
+#define HOLO_PLANET_OUT 1.3f
+#define HOLO_PLANET_PEAK 0.35f
+static const float holo_planet_at[3] = { 0.847f, -0.717f, 0.313f };
+static const float holo_planet_rgb[3] = { 0.35f, 0.75f, 0.85f };
+static void holo_planet_glow_draw(const model_t *m) {
+    if (CPERF_OFF(CP_LIGHTS) || verts_left <= 9 * GALLERY_HALO_RIM) return;   /* CINEMA PERF */
+    const shz_vec4_t *row = draw_ctx.row[draw_ctx.skinned && m->nodes > HOLO_PLANET_NODE ? HOLO_PLANET_NODE : 0];
+    const shz_vec4_t c = shz_vec4_init(holo_planet_at[0], holo_planet_at[1], holo_planet_at[2], 1.0f);
+    const float centre[3] = { shz_vec4_dot(row[0], c), shz_vec4_dot(row[1], c), shz_vec4_dot(row[2], c) };
+    if (!(shz_mag_sqr3f(centre[0], centre[1], centre[2]) > near_z * near_z)) return;
+    const float scale = shz_sqrtf(shz_mag_sqr3f(row[0].x, row[0].y, row[0].z));
+    static const float eye[3] = { 0.0f, 0.0f, 0.0f };
+    float xyz[1 + 2 * GALLERY_HALO_RIM][3], level[1 + 2 * GALLERY_HALO_RIM];
+    uint8_t tris[3 * GALLERY_HALO_RIM][3];
+    sh4der_bloom_disc_feather(xyz, level, centre, HOLO_PLANET_R * HOLO_PLANET_OUT * scale, 1.0f - 1.0f / HOLO_PLANET_OUT, eye, HOLO_PLANET_PEAK, GALLERY_HALO_RIM);
+    const unsigned nt = sh4der_bloom_disc_feather_tris(GALLERY_HALO_RIM, tris);
+    float vx[1 + 2 * GALLERY_HALO_RIM][XF_STRIDE];
+    for (int i = 0; i <= 2 * GALLERY_HALO_RIM; i++) {
+        vx[i][0] = xyz[i][0]; vx[i][1] = xyz[i][1]; vx[i][2] = xyz[i][2];
+        vx[i][3] = vx[i][4] = 0.0f;
+        for (int k = 0; k < 3; k++) vx[i][5 + k] = holo_planet_rgb[k] * level[i] * brightness;
+    }
+    draw_alpha = 255;
+    prim_world(&sh4der_header);
+    for (unsigned t = GALLERY_HALO_RIM; t < nt; t++)   /* the band only: the first GALLERY_HALO_RIM are the centre's fan */
+        clip_emit(vx[tris[t][0]], vx[tris[t][1]], vx[tris[t][2]]);
 }
 /* INNER: the light inside her (cortana2_part_vertices) from knob table h, around one draw of her; LEVEL 0: off. */
 static void cortana_inner_set(const model_t *m, const float *h) {
