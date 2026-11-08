@@ -6039,8 +6039,9 @@ static int tag_name_runtime(const char *name) {
 }
 /* Cortana is two retail models of one rig: a10 / d40 draw characters\cortana\cortana, b40 / c40 characters\cortana\halo_enhanced\halo_enhanced (byte identical node and
  * marker tables; tools/assets/apply_preferred_models.py builds the Halo 2 package onto both). Everything keyed on "is Cortana" asks this. */
+/* 1 the a10 / d40 Cortana, 2 halo_enhanced (b40 / c40: her green, cortana_hue), 0 neither */
 static int is_cortana_model_name(const char *name) {
-    return name && (!strcmp(name, CORTANA_MODEL_NAME) || !strcmp(name, CORTANA_ENHANCED_MODEL_NAME));
+    return !name ? 0 : !strcmp(name, CORTANA_MODEL_NAME) ? 1 : !strcmp(name, CORTANA_ENHANCED_MODEL_NAME) ? 2 : 0;
 }
 /* Enemy ships (user ruling 2026-10-21: "banshees and any enemy ship ... super unfair"; Ghost and Wraith too): as gameplay vehicles they skip OBJECT
  * DISTANCE and the shortened DRAW DISTANCE and are drawn out to map_far, OpenCE's z_far (render.c:484-498: the far clip is the sky fog's opaque
@@ -6154,7 +6155,7 @@ typedef struct {
     uint8_t distant;            /* Halo: space-scale geometry, no port distance cutoff */
     uint8_t euler_ce;           /* cinematics\scenery\planets\*: a cutscene actor of it is oriented by OpenCE's matrix4x3_rotation_from_angles (rotation_ce), not the port's yaw / pitch / roll */
     uint8_t enemy_ship;         /* ENEMY_SHIP_MODELS (Banshee, Ghost, Wraith, c_dropship): as a gameplay vehicle, seen out to the map's fog distance */
-    uint8_t cortana;            /* additive hologram keeps its source colour */
+    uint8_t cortana;            /* additive hologram keeps its source colour; 2: halo_enhanced (is_cortana_model_name) */
     uint8_t soft_groups;        /* Flood soft groups (body_motion.h, lead spec F1): sac groups whose anchor node pad marks them (convert_models / body_weights), 0 none */
     uint8_t soft_node[BODY_SOFT_GROUPS];   /* each group's anchor node */
     uint8_t soft_random;        /* F2 combat forms: each actor rolls on / off and a strength (body_soft_pick, soft_pick_of) */
@@ -12403,7 +12404,7 @@ static struct { int on; float pos[3], rgb[3], inv_r2; } cortana2_inner;
 static struct { int on, solid_pass; float rgb[3], inv_feather, solid; uint32_t groups; unsigned nodes; float eye[CORTANA_SHADE_NODES][3]; } cortana_shade;
 /* Her look beyond her mesh, one knob table (gallery_ui.h gallery_halo_sliders): the viewer passes its live sliders, the game sh4der_knobs() (the same table's
  * defaults: her approved values, so the two cannot drift). Defined with the viewer's draw of her (below, gallery_halo_draw). */
-static void cortana_inner_set(const float *h);
+static void cortana_inner_set(const model_t *m, const float *h);
 static void cortana_shade_prepare(const model_t *m, const float *h, int solid);
 static void cortana_halos_draw(const model_t *m, const float *h);
 /* The Cortana data chip's halo (the CHIP knob block, gallery_ui.h): the same disc as her chest's, centred on the chip's bounds. Defined with the viewer's halo (below). */
@@ -17171,7 +17172,7 @@ static void draw_models(int translucent) {
          * OBJECT DETAIL Balanced, Fidelity, Xtreme; Performance keeps the plain look. Her approved values (sh4der_knobs: the knob table's defaults; the ONI
          * DATABASE keeps its live sliders), her near mesh only, not while she fades (as her code rain), no SOLID pass (the viewer's: her tier choice). */
         const int cortana_fx = CORTANA2 && m->cortana && translucent && ((cinema_mode || cinematic_on ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;   /* Performance: cutscenes too (her decision 2026-10-27: "cutscenes run smoothly on Balanced") */
-        if (cortana_fx) cortana_inner_set(sh4der_knobs());
+        if (cortana_fx) cortana_inner_set(m, sh4der_knobs());
 #if DCE_MULTIPLAYER
         const model_t *const mp_dm = mp_body_pick(m, pl);   /* a female match player: her mesh (same nodes: this skin; pose_cull_setup and draw_regions take it too) */
 #else
@@ -40798,6 +40799,13 @@ static void gallery_sword_check(char *out, size_t cap) {
 /* SHADE's set-up for one draw of her (draw_ctx current): its colour and switches from knob table h, and the camera in each node's bind space
  * (-R^T t / s^2 of that node's model -> view rows; the model's rows when she is not posed). solid 0: no SOLID pass (the game: her tier choice, the
  * viewer only draws it). */
+/* #106 (Gouache yes 2026-11-07): OpenCE's b40 / c40 Cortana is halo_enhanced, green (its shaders, its light 'he light' (0, 1, 1)); the port's
+ * package maps are built green for her (apply_preferred_models.py HE_GREEN) and her halos, inner light and SHADE turn with them: CORTANA_HE_HUE
+ * degrees off the knob table's blue (chest 230 -> 105). The viewer's live sliders (tuners_live) stay as set. */
+#define CORTANA_HE_HUE (-125.0f)
+static float cortana_hue(const model_t *m, float hue) {
+    return m->cortana == 2 && !tuners_live() ? hue + CORTANA_HE_HUE : hue;
+}
 static void cortana_shade_prepare(const model_t *m, const float *h, int solid) {
     /* the distance fade (GALLERY_SHADE_FADE_NEAR / FAR): camera to her chest core (view space, carried by bip01 spine1 when posed) */
     const shz_vec4_t *crow = draw_ctx.row[draw_ctx.skinned && m->nodes > CORTANA2_SPINE1_NODE ? CORTANA2_SPINE1_NODE : 0];
@@ -40808,7 +40816,7 @@ static void cortana_shade_prepare(const model_t *m, const float *h, int solid) {
     cortana_shade.on = h[GH_SH_INT] > 0.0f && fade > 0.0f;   /* faded out: no per-vertex SHADE work and no SOLID pass at all */
     if (!cortana_shade.on) return;
     float rgb[3];
-    gallery_hsv_rgb(h[GH_SH_HUE], h[GH_SH_SAT], rgb);
+    gallery_hsv_rgb(cortana_hue(m, h[GH_SH_HUE]), h[GH_SH_SAT], rgb);
     for (int c = 0; c < 3; c++) cortana_shade.rgb[c] = rgb[c] * h[GH_SH_INT] * fade * brightness;   /* the SOLID pass reads rgb too: it fades with it */
     cortana_shade.inv_feather = shz_invf(h[GH_SH_FEATHER]);
     cortana_shade.solid = solid ? h[GH_SH_SOLID] : 0.0f;
@@ -40839,7 +40847,7 @@ static void gallery_halo_draw(const model_t *m, const float *h, int node, const 
     uint8_t tris[3 * GALLERY_HALO_RIM][3];
     sh4der_bloom_disc_feather(xyz, level, centre, h[GH_SIZE] * scale, h[GH_FEATHER], eye, h[GH_BRIGHT], GALLERY_HALO_RIM);
     const unsigned nt = sh4der_bloom_disc_feather_tris(GALLERY_HALO_RIM, tris);
-    gallery_hue_rgb(h[GH_HUE], hue);
+    gallery_hue_rgb(cortana_hue(m, h[GH_HUE]), hue);
     sh4der_ramp_colours(hue, 0.0f, edge, core);
     float vx[1 + 2 * GALLERY_HALO_RIM][XF_STRIDE];
     for (int i = 0; i <= 2 * GALLERY_HALO_RIM; i++) {
@@ -40858,13 +40866,13 @@ static void gallery_halo_draw(const model_t *m, const float *h, int node, const 
     emit_z_scale = 1.0f;
 }
 /* INNER: the light inside her (cortana2_part_vertices) from knob table h, around one draw of her; LEVEL 0: off. */
-static void cortana_inner_set(const float *h) {
+static void cortana_inner_set(const model_t *m, const float *h) {
     cortana2_inner.on = h[GH_LEVEL] > 0.0f;
     if (!cortana2_inner.on) return;
     cortana2_inner.pos[0] = SH4DER_HOLO_X + h[GH_LX];
     cortana2_inner.pos[1] = SH4DER_HOLO_Y + h[GH_LY];
     cortana2_inner.pos[2] = SH4DER_HOLO_Z + h[GH_LZ];
-    gallery_hue_rgb(h[GH_HUE], cortana2_inner.rgb);
+    gallery_hue_rgb(cortana_hue(m, h[GH_HUE]), cortana2_inner.rgb);
     for (int c = 0; c < 3; c++) cortana2_inner.rgb[c] *= h[GH_LEVEL];
     cortana2_inner.inv_r2 = shz_invf(h[GH_RANGE] * h[GH_RANGE]);
 }
@@ -40935,7 +40943,7 @@ static void gallery_model_pass(int translucent) {
     gallery_ui.has_chip = m->chip;   /* the CHIP and CXYZ tabs (the chip's halo, chip_halo_draw) */
     gallery_ui.has_chief = m->chief;   /* the CHLIT, CHL0, CHARM and CHFX tabs (the CHIEF tuning room) */
     gallery_ui.has_sword = m->sh4der_mask || (gallery_held >= 0 && models[gallery_held].sh4der_mask);   /* the SWORD, TIP and TINT tabs: a sword held or on show */
-    if (CORTANA2 && m->cortana) cortana_inner_set(gallery_halo);   /* INNER: the light inside her (cortana2_part_vertices), around this draw only */
+    if (CORTANA2 && m->cortana) cortana_inner_set(m, gallery_halo);   /* INNER: the light inside her (cortana2_part_vertices), around this draw only */
     if (CORTANA2 && m->cortana && gallery_glow == GALLERY_GLOW_MAX_WHITE) {   /* GLOW MAX WHITE (gallery_ui.h): her body raised, her core saturated at 1.0; the breath no longer shows */
         cortana2_a = GALLERY_GLOW_CORTANA_BODY;
         cortana2_k = GALLERY_GLOW_CORTANA_CORE;

@@ -362,6 +362,35 @@ class PreferredAlso(unittest.TestCase):
         self.assertGreater(seen, 0)
 
 
+class HaloEnhancedGreen(unittest.TestCase):
+    """#106: b40 / c40 Cortana (halo_enhanced) is CE's green: the package maps are built green for that target only, and her halos follow (level.c cortana_hue)."""
+
+    def test_only_halo_enhanced_body_and_rain(self):
+        self.assertEqual(set(apm.HE_GREEN), {HALO_ENHANCED})
+        self.assertEqual(set(apm.HE_GREEN[HALO_ENHANCED]), {"cortana", "cortana_rain"})   # the glint stays (already teal)
+
+    def test_blue_turns_dark_green_same_size_and_alpha(self):
+        from PIL import Image
+        img = Image.new("RGBA", (16, 16), (150, 130, 255, 200))
+        out = apm.he_green(img, apm.HE_GREEN[HALO_ENHANCED]["cortana"])
+        self.assertEqual((out.size, out.mode), (img.size, "RGBA"))
+        r, g, b, a = out.getpixel((8, 8))
+        self.assertEqual(a, 200)
+        self.assertGreater(g, max(r, b))
+        self.assertLess(max(r, g, b), 255 * 0.5)
+
+    def test_the_colour_rule_is_in_the_texture_signature(self):
+        pkg = {"files": {"textures/cortana.png": b"x"}, "meta": {}}
+        self.assertEqual(apm.texture_signature(pkg, "characters\cortana\cortana"), apm.texture_signature(pkg))   # a10 / d40: unchanged
+        self.assertNotEqual(apm.texture_signature(pkg, HALO_ENHANCED), apm.texture_signature(pkg))   # a change of the rule rebuilds b40 / c40
+
+    def test_level_c_halo_enhanced_flag_and_hue(self):
+        level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        self.assertIn("!strcmp(name, CORTANA_ENHANCED_MODEL_NAME) ? 2 : 0", level)
+        self.assertIn("return m->cortana == 2 && !tuners_live() ? hue + CORTANA_HE_HUE : hue;", level)
+        self.assertEqual(level.count("cortana_hue(m, h["), 3)   # SHADE, the halos, the inner light
+
+
 class CortanaNames(unittest.TestCase):
     """Everything keyed on "is Cortana" knows both retail models (src/level.c is_cortana_model_name, convert_models.HERO_MODELS)."""
 

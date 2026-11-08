@@ -62,6 +62,33 @@ PREFER = ROOT / "import" / "prefer"
 ENGINE_LEVEL_C = Path(__file__).resolve().parents[2] / "src" / "level.c"
 CORTANA2_ENGINE = re.compile(r"^\s*#define\s+CORTANA2\s+1\b", re.M)   # the engine switch, on
 CORTANA_TARGETS = {"characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced"}
+# #106 (her bug 2026-11-07; Gouache yes v2): OpenCE draws b40 / c40 Cortana with halo_enhanced's own green shaders (cortana_he_body / cortana_he_hair:
+# dark emerald, amber-edged circuit traces; its light 'he light' (0, 1, 1)). The one package (PREFER_ALSO) made her the a10 blue there. Its maps are
+# built green for these targets: material -> (hue shift in degrees, value scale, amber trace edge). The glint stays (already teal). level.c
+# cortana_hue turns her halos, inner light and SHADE green with it. VRAM, RAM, disc 0 (same sizes, other pixels).
+HE_GREEN = {"characters\\cortana\\halo_enhanced\\halo_enhanced": {"cortana": (-141, 0.42, True), "cortana_rain": (-107, 1.0, False)}}
+HE_GREEN_VERSION = 1
+HE_AMBER = (0.62, 0.40, 0.10)
+
+
+def he_green(image, spec):
+    """#106: one package map turned to halo_enhanced's green (HE_GREEN): hue shifted, value scaled, the edge of its big dark traces amber."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    shift, value, edge = spec
+    alpha = image.getchannel("A")
+    hsv = np.asarray(image.convert("RGB").convert("HSV")).astype(np.int32)
+    hsv[..., 0] = (hsv[..., 0] + int(round(shift / 360 * 256))) % 256
+    hsv[..., 2] = (hsv[..., 2] * value).astype(np.int32)
+    rgb = np.asarray(Image.fromarray(hsv.astype(np.uint8), "HSV").convert("RGB")).astype(np.float32) / 255
+    if edge:   # the traces (near black), opened so the static speckle gets none, then a 1 px ring round them, softened
+        dark = Image.fromarray(((np.asarray(image.convert("L")) < 40) * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
+        ring = np.clip(np.asarray(dark.filter(ImageFilter.MaxFilter(3))).astype(np.float32) - np.asarray(dark).astype(np.float32), 0, 255)
+        ring = np.asarray(Image.fromarray(ring.astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.7))).astype(np.float32)[..., None] / 255
+        rgb = np.clip(rgb * (1 - ring) + np.array(HE_AMBER, np.float32) * ring, 0, 1)
+    out = Image.fromarray((rgb * 255).astype(np.uint8), "RGB").convert("RGBA")
+    out.putalpha(alpha)
+    return out
 
 
 def is_cortana2_package(pkg: dict) -> bool:
@@ -127,15 +154,18 @@ def signature(package: Path, skin, jiggle: bool = False) -> str:
     return rule + hashlib.sha1(package.read_bytes()).hexdigest()[:12] + (f"+jig{jw.VERSION}+body{bw.VERSION}" if jiggle else "")
 
 
-def texture_signature(pkg: dict) -> str:
+def texture_signature(pkg: dict, path: str = "") -> str:
     """sha1 of the package's texture and material files (everything except the OBJ and the skin tables): a changed texture rebuilds the bitmaps
-    too. Without it a package whose only change was a texture (the face opacity feather) took the geometry-only path over the OLD bitmaps."""
+    too. Without it a package whose only change was a texture (the face opacity feather) took the geometry-only path over the OLD bitmaps.
+    A HE_GREEN target adds its colour rule (#106), so a change of it rebuilds that target's bitmaps."""
     h = hashlib.sha1()
     for name in sorted(pkg["files"]):
         if name.endswith((".obj", ".json")) and name != "actor.json":
             continue
         h.update(name.encode()); h.update(pkg["files"][name])
     h.update(json.dumps(pkg["meta"].get("materials") or {}, sort_keys=True).encode())
+    if path in HE_GREEN:
+        h.update(json.dumps([HE_GREEN_VERSION, HE_GREEN[path], HE_AMBER], sort_keys=True).encode())
     return h.hexdigest()[:12]
 
 
@@ -226,7 +256,7 @@ def apply(root: Path) -> dict:
                 pkg = cm.read_package(package)
                 require_cortana2_engine(package, pkg, path)   # HARD RULE: her look and the engine code ship together
                 skin = skin_rule(pkg, path)
-                if info_by_tag[tag].get("preferred_skin") == signature(package, skin, path in JIGGLE_PREFERRED) and info_by_tag[tag].get("preferred_tex") == texture_signature(pkg):
+                if info_by_tag[tag].get("preferred_skin") == signature(package, skin, path in JIGGLE_PREFERRED) and info_by_tag[tag].get("preferred_tex") == texture_signature(pkg, path):
                     updated.append(path)
                     continue
                 # the skinning rule changed since this model was built: build the geometry again over the same bitmaps
@@ -234,12 +264,12 @@ def apply(root: Path) -> dict:
                 materials = {name: (pkg["meta"].get("materials") or {}).get(name) or {} for name in groups}
                 textured = {**materials, **(pkg["meta"].get("extras") or {})}   # the extras have bitmaps too
                 bitmap_of = {material: existing[cm.clean(material)] for material in textured if cm.clean(material) in existing}
-                if len(bitmap_of) == len(textured) and info_by_tag[tag].get("preferred_tex") == texture_signature(pkg):   # a changed texture takes the full build below
+                if len(bitmap_of) == len(textured) and info_by_tag[tag].get("preferred_tex") == texture_signature(pkg, path):   # a changed texture takes the full build below
                     blob, stats = build(model_rows[tag], pkg, groups, materials, bitmap_of, skin, path in JIGGLE_PREFERRED)
                     model_rows[tag] = blob
                     for i, row in enumerate(infos):
                         if row.get("tag") == tag:
-                            infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin, path in JIGGLE_PREFERRED), preferred_tex=texture_signature(pkg))
+                            infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin, path in JIGGLE_PREFERRED), preferred_tex=texture_signature(pkg, path))
                             break
                     updated.append(path)
                     continue
@@ -274,6 +304,8 @@ def apply(root: Path) -> dict:
                 raise cm.CustomModelError(f"{package}: missing texture {texture!r}")
             from PIL import Image
             image = Image.open(io.BytesIO(pkg["files"][texture])).convert("RGBA") if texture else cm.flat_image()
+            if texture and material in HE_GREEN.get(path, {}):   # #106 b40 / c40: halo_enhanced's green
+                image = he_green(image, HE_GREEN[path][material])
             name = f"{prefix}{cm.clean(material)}"
             old = [i for i, (_c, n, _u) in enumerate(tagindex) if n == name]
             if old:   # an earlier build of this map (the retail models were converted again, custom_models did not run): keep its tag
@@ -307,7 +339,7 @@ def apply(root: Path) -> dict:
                                  **({"hero512": {"data index": cbm.HERO512_DATA_INDEX, "side": hero["side"], "bytes": len(hero["blob"])}} if hero else {})})
         for i, row in enumerate(infos):
             if row.get("tag") == tag:
-                infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin, path in JIGGLE_PREFERRED), preferred_tex=texture_signature(pkg))
+                infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin, path in JIGGLE_PREFERRED), preferred_tex=texture_signature(pkg, path))
                 break
         updated.append(path)
     (root / "models.pak").write_bytes(cm.write_models(sorted(model_rows.items())))
