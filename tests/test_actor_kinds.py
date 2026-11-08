@@ -537,6 +537,17 @@ class PermutationChargeAndPopTests(unittest.TestCase):
         self.assertIn("a->kind != GP_SENTINEL_K", body)
         self.assertIn("sentinel_pop(g, a, slot, world)", body)
 
+    @unittest.skipUnless(tags_available("c10", "c20", "c40", "d20", "d40"), "cache tags / tags.pak of the Flood maps not available")
+    def test_no_biped_has_the_random_speed_increase(self):
+        """#46: bipeds.c:3581-3590 scales a biped's root motion by 1 + difficulty x (index % 137) x 0.0073 only with _biped_random_speed_increase_bit (biped_definitions.h
+        bit 11); no unit of the Flood maps sets it, the infection form included, so OpenCE's movement_scale is 1.0 and gameplay.c's one infection speed is exact."""
+        for name in ("c10", "c20", "c40", "d20", "d40"):
+            facts = self.facts if name == "c40" else self.probe.probe(name)
+            for unit, f in facts.items():
+                self.assertNotIn("random_speed_increase", f["biped_flags"], (name, unit))
+        self.assertEqual(self.probe.BIPED_FLAGS.index("random_speed_increase"), 11)
+        self.assertIn("no shipped biped of the ten maps sets it", GAMEPLAY_C)
+
     @unittest.skipUnless(tags_available(*MAPS), "cache tags / tags.pak of the ten maps not available")
     def test_infection_toughness_rows_are_the_same_in_every_map(self):
         import halotags as ht
