@@ -25982,7 +25982,7 @@ static ft_frame_t ft;   /* this frame's steps and tick timings; ft_frame_end cle
 static uint64_t ft_t0, ft_c0, ft_phys_prev_us[PS_PARTS];
 static uint32_t ft_phys_prev_calls[PS_PARTS], ft_phys_us[PS_PARTS], ft_phys_calls[PS_PARTS];   /* this frame's FP_PHYSICS split (microseconds, entries) */
 static const char *const ft_part_name[PS_PARTS] = { "out", "plyr", "dev", "veh", "settle", "walk", "move", "probe", "corpse", "trace", "sight" };
-typedef struct { unsigned frames, hist[5], steps, full, dropped, probes, probe_steps, moves, mover_us, worst_us, f_us, log_us, log_bytes, obs; float worst_pos[3]; int worst_map; } ft_window_t;
+typedef struct { unsigned frames, hist[5], steps, full, dropped, probes, probe_steps, probe_capped, moves, mover_us, worst_us, f_us, log_us, log_bytes, obs; float worst_pos[3]; int worst_map; } ft_window_t;   /* probe_capped: #122 probes the work cap stopped */
 static ft_window_t ft_win;
 #define FT_RING_LINES 13u
 #define FT_LINE 240u
@@ -26192,10 +26192,10 @@ static void ft_window_row(void) {
     const ft_window_t *w = &ft_win;
     const double fr = w->frames ? (double)w->frames : 1.0;
     char b[FT_LINE + 80];
-    snprintf(b, sizeof(b), "FRAMESUM map %d frames %u F<33 %u <50 %u <67 %u <100 %u >=100 %u | steps/fr %.2f at-cap %u dropped %lu | cap %u/%u %s | mover/tick mv %.1f pr %.1f/%.1f us %lu | worst %lu ms at %.0f %.0f %.0f",
+    snprintf(b, sizeof(b), "FRAMESUM map %d frames %u F<33 %u <50 %u <67 %u <100 %u >=100 %u | steps/fr %.2f at-cap %u dropped %lu | cap %u/%u %s | mover/tick mv %.1f pr %.1f/%.1f us %lu capped %u | worst %lu ms at %.0f %.0f %.0f",
            w->worst_map, w->frames, w->hist[0], w->hist[1], w->hist[2], w->hist[3], w->hist[4], (double)w->steps / fr, w->full, (unsigned long)w->dropped,
            gameplay_step_cap, (unsigned)GP_MAX_STEPS, catchup.reduced ? "HALF" : "FULL", w->steps ? (double)w->moves / (double)w->steps : 0.0, w->steps ? (double)w->probes / (double)w->steps : 0.0,
-           w->steps ? (double)w->probe_steps / (double)w->steps : 0.0, (unsigned long)(w->steps ? w->mover_us / w->steps : 0u), (unsigned long)(w->worst_us / 1000u),
+           w->steps ? (double)w->probe_steps / (double)w->steps : 0.0, (unsigned long)(w->steps ? w->mover_us / w->steps : 0u), w->probe_capped, (unsigned long)(w->worst_us / 1000u),
            (double)w->worst_pos[0], (double)w->worst_pos[1], (double)w->worst_pos[2]);
     ft_push(b);
     const unsigned long oa = (unsigned long)(w->obs / (w->frames ? w->frames : 1u)), fa = (unsigned long)(w->f_us / (w->frames ? w->frames : 1u)), la = (unsigned long)(w->log_us / (w->frames ? w->frames : 1u));   /* the serial send's own cost (level_printf): F with it, F without it */
@@ -26210,7 +26210,7 @@ static void ft_frame_diag(const uint32_t f_us) {   /* the histogram, the 120-fra
         w->hist[f_us < 33334u ? 0 : f_us < 50000u ? 1 : f_us < 66667u ? 2 : f_us < 100000u ? 3 : 4]++;
         w->f_us += f_us; w->log_us += lg_us; w->log_bytes += lg_bytes; w->obs += ftl_obs_n;
         w->steps += (unsigned)sim_gp_f; w->full += sim_gp_f >= gameplay_step_cap && gameplay_step_cap > 0;
-        w->moves += amove_f.moves; w->probes += amove_f.probes; w->probe_steps += amove_f.probe_steps; w->mover_us += amove_f.us;
+        w->moves += amove_f.moves; w->probes += amove_f.probes; w->probe_steps += amove_f.probe_steps; w->probe_capped += amove_f.probe_capped; w->mover_us += amove_f.us;
         if (f_us > w->worst_us) { w->worst_us = f_us; w->worst_map = (int)map_current(); memcpy(w->worst_pos, cam, sizeof(w->worst_pos)); }
         if (++w->frames >= 120u) { ft_window_row(); ftl_window_rows(w->frames); memset(w, 0, sizeof(*w)); }
     }
@@ -31894,7 +31894,7 @@ static void hitchm_add(const gameplay_actor_t *a, float length, uint32_t us, int
 #define HITCHM_ADD(a, length, us, blocked) do { if (serial_verbose) hitchm_add((a), (length), (us), (blocked)); } while (0)
 static void hitchm_row(void) {
     static const char *const names[AI_PROBE_CALLERS] = { "other", "skip", "detour", "reach", "pick", "dive" };
-    char buf[200];
+    char buf[256];   /* six callers and the tail (#122) */
     int n = snprintf(buf, sizeof(buf), "HITCHM #%u:", frame_profile.hitches);
     for (unsigned c = 0; c < AI_PROBE_CALLERS && n > 0 && n < (int)sizeof(buf); c++)
         if (hitchm.n[c]) n += snprintf(buf + n, sizeof(buf) - (size_t)n, " %s %lu/%luch/%lums/%lub", names[c], (unsigned long)hitchm.n[c], (unsigned long)hitchm.chunks[c], (unsigned long)(hitchm.us[c] / 1000u), (unsigned long)hitchm.blocked[c]);
@@ -31904,7 +31904,7 @@ static void hitchm_row(void) {
         if (f->occupied && f->state != GP_DEAD &&
             shz_vec3_distance_sqr(shz_vec3_init(f->pos[0], f->pos[1], f->pos[2]), shz_vec3_init(hitchm.worst_pos[0], hitchm.worst_pos[1], hitchm.worst_pos[2])) <= 9.0f) crowd++;
     }
-    if (n > 0 && n < (int)sizeof(buf)) snprintf(buf + n, sizeof(buf) - (size_t)n, " | deferred %lu steer %lu | worst %lu us slot %d, %u actors within 3 wu", (unsigned long)(ai_skip_deferred() - hitchm_deferred0), (unsigned long)(ai_steer_deferred() - hitchm_steer0), (unsigned long)hitchm.worst_us, hitchm.worst_slot, crowd);
+    if (n > 0 && n < (int)sizeof(buf)) snprintf(buf + n, sizeof(buf) - (size_t)n, " | deferred %lu steer %lu capped %lu | worst %lu us slot %d, %u actors within 3 wu", (unsigned long)(ai_skip_deferred() - hitchm_deferred0), (unsigned long)(ai_steer_deferred() - hitchm_steer0), (unsigned long)amove_f.probe_capped, (unsigned long)hitchm.worst_us, hitchm.worst_slot, crowd);
     printf("%s\n", buf);
 }
 static void hitchm_frame_end(void) { memset(&hitchm, 0, sizeof(hitchm)); hitchm_deferred0 = ai_skip_deferred(); hitchm_steer0 = ai_steer_deferred(); }
