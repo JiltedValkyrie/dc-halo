@@ -75,6 +75,13 @@ HIRES_BITMAPS = {
     # a30 landing zone pod (Cortana 2026-11-07, F-A30-POD-TEX): the crashed pod the player starts beside, 12.5 wu from the intro camera; paid for by VEHICLE_SIDE_CAP's lifepod_burn.
     "scenery\\vehicles\\lifepod_crashed\\bitmaps\\lifepod_crashed",
 }
+# #104 (her CE memory 2026-11-07, Lead: 256 yes, 512 no): the Pillar of Autumn's exterior hull (a10_space, the x10 / x20 / x30 space shots) at 256 px, a10 only (MAP_ID):
+# d40 and boardingaction keep poa-tile at 128. Xbox sources 512 px; +16,384 B each, 5 maps +80 KB, x10's least VRAM free 824 KB (b11 a10 log) -> about 744 KB, reserve 448 KB.
+# No 512 bake of these ever shipped (the 512 tier is characters' cutscene twins and the a10 command display only).
+HIRES_BY_MAP = {
+    "a10": {"scenery\\vehicles\\poa\\bitmaps\\poa-a", "scenery\\vehicles\\poa\\bitmaps\\poa-b", "scenery\\vehicles\\poa\\bitmaps\\poa-c",
+            "scenery\\vehicles\\poa\\bitmaps\\poa-d", "scenery\\vehicles\\poa\\bitmaps\\poa-tile"},
+}
 
 # Her quality picks of 2026-10-29 ("we can afford it": the impostor card reserve is gone, docs/PERF_NOTES.md "Impostors deprecated"; Halo: DCE DEPARTURE
 # on texture size only, OpenCE uploads the source size): VQ with mips up to 512 px. The side is hero512_twin_side (never upscaled: a 512x512 source -> 512,
@@ -1476,7 +1483,7 @@ def choose(bm, bd, path, detail_slot=False):
         return "sprite", LIMIT["sprite"]
     if path in HIRES512_BITMAPS:
         return "default", HIRES512_SIDE
-    if path in HIRES_BITMAPS:
+    if path in HIRES_BITMAPS or path in HIRES_BY_MAP.get(MAP_ID, ()):
         return "default", HIRES_TEXTURE_LIMIT
     if path.startswith("levels\\") and not detail_slot:   # a WORLD base map (BSP materials, the level's own device / scenery maps): 256 px, the Xbox's own pixels at 4x today's texels (docs/plans/WORLD_LOOK.md item 1, her go 2026-10-31); detail, env, ui, sky, sprite, lightmap are decided above
         return "default", WORLD_TEXTURE_LIMIT
