@@ -25495,7 +25495,7 @@ static void firefight_overlay_draw(void) {
         ffo_row(s, lx, w, 164, "NEXT WAVE", line);
         const float health = (gameplay.player.health + (gameplay.player.shield > 100.0f ? 100.0f : gameplay.player.shield)) * 0.5f;
         snprintf(line, sizeof(line), "%d", ff.score + (!ff.over ? ff_open_wave_score(d->wave, health) : 0));
-        ffo_row(s, lx, w, 188, "SCORE", line);
+        ffo_row(s, lx, w, 188, "POINTS", line);   /* #118 */
         snprintf(line, sizeof(line), "%u", ff.kills);
         ffo_row(s, lx, w, 212, "KILLS", line);
         ffrep_time_text((uint32_t)d->clock, line, sizeof(line));
@@ -25816,11 +25816,11 @@ static void firefight_hud(void) {
     }
     if (ff.over) {
         ff_center(150.0f, "GAME OVER", 1.2f, 0xffff6040);
-        snprintf(line, sizeof(line), "WAVE %d    SCORE %d    KILLS %u", d->wave, ff.score, ff.kills);
+        snprintf(line, sizeof(line), "WAVE %d    POINTS %d    KILLS %u", d->wave, ff.score, ff.kills);   /* #118 */
         ff_center(215.0f, line, 0.6f, 0xffffffff);
     } else if (d->state == FF_DIR_VICTORY) {
         ff_center(140.0f, "VICTORY", 1.3f, 0xff9fe870);
-        snprintf(line, sizeof(line), "SCORE %d    KILLS %u", ff.score, ff.kills);
+        snprintf(line, sizeof(line), "POINTS %d    KILLS %u", ff.score, ff.kills);   /* #118 */
         ff_center(210.0f, line, 0.6f, 0xffffffff);
         ff_center(270.0f, ff.contract || ff.mission >= 0 ? "CONTRACT COMPLETE" : "A  ENDLESS        B  FINISH", 0.6f, 0xffe8f6ff);   /* CONTRACT END: a contract has no ENDLESS */
     }
@@ -29440,7 +29440,7 @@ static void firefight_take_supply(unsigned amount) {
     }
     uint8_t *g = gameplay.player.grenade_type ? &gameplay.player.plasma_grenades : &gameplay.player.grenades;
     if (*g < GP_GRENADE_MAX) (*g)++;
-    snprintf(t, sizeof(t), "RESUPPLY");
+    snprintf(t, sizeof(t), "AMMO +1 MAG");   /* #118 (Gouache final) */
 #endif
     firefight_callout(t);
     const uint32_t snd = weapon_def(WPN_RIFLE)->pickup_sound;
@@ -29840,7 +29840,7 @@ static void firefight_wave_end(int wave, int by_timer) {
             printf("FIREFIGHT terminal: the bought %s is cleared (%s)\n", k == FFT_V_WARTHOG ? "Warthog" : "Ghost", (v->flags & VEH_F_DEAD) ? "a wreck" : "on its back");
         }
     }
-    snprintf(t, sizeof(t), by_timer ? "WAVE %d OVER  +%d" : "WAVE %d CLEARED  +%d  RESUPPLY", wave, gained);
+    snprintf(t, sizeof(t), by_timer ? "WAVE %d OVER  +%d POINTS" : "WAVE %d CLEARED  +%d POINTS", wave, gained);   /* #118 (Gouache final) */
     firefight_say(t);
     ffc_event(&ff.chat, FFC_S_WAVE_CLEAR, FFC_NO_BOT);
     if (OUTPOST_RELEASE) { uint32_t together = 0, together_imp = 0; for (unsigned i = 0; i < ff.bots && i < FFA_BOTS; i++) { const int id = ff_oaf_id((int)i), imp = ff_oaf_imp_slot((int)i); if (id >= 0) together |= 1u << id; else if (imp >= 0) together_imp |= 1u << imp; } oaf_wave_won(&ff_oaf, together); oaf_wave_won(&ff_oaf_imp, together_imp); }   /* O7: +1 trust each (a friend's import has its own tracker) */
