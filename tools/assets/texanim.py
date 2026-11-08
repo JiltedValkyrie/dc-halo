@@ -135,6 +135,8 @@ def holo_display(shader):
     if cb.holo_face_index(shader) is not None:
         return True
     p = getattr(shader, "path", "") or ""
+    if shader.cls == "sotr" and p in MULTIPLIED_BAND_SHADERS:   # #107: the Library holograms' multiplied band (a no-op record makes the model v3 for it)
+        return bool(layer_rows([{"shader": shader}]))
     return shader.cls == "sotr" and any(k in p for k in ("holo control", "holo panel", "holo state")) and not any(k in p for k in ("ring", "halo")) and bool(layer_rows([{"shader": shader}]))
 
 
@@ -280,6 +282,31 @@ def extend_dcmd(blob, section):
 MULTIPLIED_ONLY_PATHS = ("levels\\a10\\devices\\command display\\shaders\\",)   # the family her shots show (F78). The same combiner is on a30 `beam emitter beam` and c20 `platform beam` (a scrolling map x the picture): left alone until she sees them
 
 
+# #107 (her report 2026-11-07, Gouache yes; Lead ruling): the b40 / c40 Library holograms. Their c40 tags MULTIPLY the scrolling band into the face (OpenCE
+# rasterizer_xbox_transparent_geometry.c :2164-2275 programs the stages from the tag: inner / outer ring and solar system map 0 x band (x band) x constant, the control
+# band x face + readout x face alpha); the port drew the face flat. DREAMCAST ADAPTATION: each band is a layer drawn over the part as screen x band (level.c
+# ta_mul_layers, DESTCOLOR x ZERO), so the room right behind the holo darkens with it; the control's readout (an added term masked by the face alpha) stays out.
+MULTIPLIED_BAND_SHADERS = (
+    "levels\\b40\\devices\\holo halo ring\\shaders\\holo halo inner ring",
+    "levels\\b40\\devices\\holo halo ring\\shaders\\holo halo outer ring",
+    "levels\\b40\\devices\\holo halo solar system\\shaders\\holo halo solar system",
+    "levels\\b40\\devices\\holo halo control\\shaders\\holo halo control",
+)
+MULTIPLIED_BAND_MAP = "levels\\b30\\devices\\interior tech objects\\bitmaps\\static blue band vert"
+LAYER_MUL = 1   # texanim_layer_t pad[1] (level.c TA_LAYER_MUL): drawn screen x layer, not added
+
+
+def multiplied_band_rows(i, sh, drawn, maps, fade_src):
+    """#107: the band maps of a MULTIPLIED_BAND_SHADERS shader, each a LAYER_MUL row."""
+    rows = []
+    for j, mp in enumerate(maps):
+        if j != drawn and mp["map"] and mp["map"].path == MULTIPLIED_BAND_MAP and map_animates(mp) and len(rows) < LAYERS_PER_SHADER:
+            rec = _record(i, mp, fade_src, (_f(mp, "map u scale", 1.0) or 1.0, _f(mp, "map v scale", 1.0) or 1.0))
+            rec["mul"] = LAYER_MUL
+            rows.append((mp["map"].tag.index, rec))
+    return rows
+
+
 def multiplied_only(shader, drawn, j):
     """True when the shader's whole combiner is the product of the drawn map and map j: ONE stage whose inputs a and b are those two `map color` slots, output ab a multiply, c and
     d zero (OpenCE rasterizer_xbox_transparent_geometry.c:1976-1996 binds the maps, :2164-2275 programs the stages from the tag's own inputs). The a10 command display's seven
@@ -318,6 +345,9 @@ def layer_rows(shaders):
         drawn = drawn_map(sh)
         if not drawn:
             continue
+        if sh.cls == "sotr" and sh.path in MULTIPLIED_BAND_SHADERS:   # #107
+            rows += multiplied_band_rows(i, sh, drawn[0], _maps(sh), _enum(n.get("framebuffer fade source"), SOURCES))
+            continue
         import convert_bsp as cb
         if cb.colour_stage_index(sh) is not None:
             continue   # a colour-stage pick: the other maps are a modulator / scratch alpha in OpenCE, never an added layer
@@ -353,7 +383,10 @@ def extend_layers(blob, rows):
         out.append(0)
     off = len(out)
     for tag, r in rows:
-        out += LAYER.pack(tag) + pack_record(r)
+        if r.get("mul"):   # #107: pad[1] (level.c TA_LAYER_MUL)
+            out += struct.pack("<I4xi4x", tag, r["mul"]) + pack_record(r)
+        else:
+            out += LAYER.pack(tag) + pack_record(r)
     struct.pack_into("<II", out, 104, off, len(rows))
     return bytes(out)
 

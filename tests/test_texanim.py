@@ -299,6 +299,29 @@ class LayerTests(unittest.TestCase):
         self.assertIn("free(m->ta_layer); m->ta_layer = NULL; m->ta_layer_count = 0;", level)
         self.assertEqual(ta.MULTIPLIED_ONLY_PATHS, ("levels\\a10\\devices\\command display\\shaders\\",))
 
+    def test_library_holo_band_is_a_multiplied_layer(self):
+        """#107: the b40 / c40 Library holograms (ring, solar system, control) multiply the scrolling band into the face; each band is a LAYER_MUL row (pad[1] 1, level.c
+        ta_mul_layers screen x band); the control's readout stays out; the a30 / b30 holo control keeps its two added layers."""
+        node = holo_sotr().tag.node
+        node["maps"][0]["map"].path = ta.MULTIPLIED_BAND_MAP
+        node["maps"][2]["map"].path = "levels\b30\devices\interior tech objects\holo control\bitmaps\holo readout"
+        control = fake_shader("sotr", ta.MULTIPLIED_BAND_SHADERS[3], node)
+        rows = ta.layer_rows([{"shader": control}])
+        self.assertEqual([(t, r["mul"]) for t, r in rows], [(101, ta.LAYER_MUL)])   # the band only
+        self.assertTrue(ta.holo_display(control))   # a no-op record: the model is v3 for the layer
+        self.assertEqual([r.get("mul") for _, r in ta.layer_rows([{"shader": holo_sotr()}])], [None, None])   # b30 holo control: unchanged
+        blob, _, _ = dcmd_v2()
+        v3 = ta.extend_dcmd(blob, ta.MODEL_HEADER.pack(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0) + ta.pack_record(record()))
+        out = ta.extend_layers(v3, rows + [(1933, record())])
+        off = struct.unpack_from("<I", out, 104)[0]
+        self.assertEqual(struct.unpack_from("<Iiii", out, off), (101, 0, ta.LAYER_MUL, 0))
+        self.assertEqual(struct.unpack_from("<Iiii", out, off + ta.LAYER_SIZE), (1933, 0, 0, 0))   # an added layer: pad stays 0
+        level = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("#define TA_LAYER_MUL(L) ((L)->pad[1] == 1)", level)
+        self.assertIn("&& !TA_LAYER_MUL(L) ? texture_for(L->pad[0]) : NULL;", level)   # never the added-layer loop's
+        self.assertIn("const pvr_poly_hdr_t mh = multiply_header(GPU_TEXTURE_HDR(lt, tr));", level)
+        self.assertIn("TA_LAYER_MUL(&m->ta_layer[0])) ta_mul_layers(m, part, use_lighting, m->cull[shader], shader);", level)
+
     def test_extend_layers(self):
         blob, _, _ = dcmd_v2()
         self.assertEqual(ta.extend_layers(blob, []), blob)   # no rows: byte identical
