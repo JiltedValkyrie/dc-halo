@@ -66,5 +66,30 @@ class BakedScenes(unittest.TestCase):
         self.assertIn("cinematic:cinematics" + chr(92) + "scenery" + chr(92) + "assault rifle" + chr(92) + "assault", ids)
 
 
+
+class TeleportDeviceInputs(unittest.TestCase):
+    """#96 (her b21 c10 end: no teleport effect): the teleport machines (cinematics\effects\teleportation\teleportation [short], device a in = b in = position) gate
+    their effe on the `teleport on` function of the device position. A scene actor that is a campaign device feeds its device inputs, not the rest constants (0: never on);
+    only where cinema_devices runs the machines (never a10)."""
+    def setUp(self):
+        self.src = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+
+    def body(self, head):
+        at = self.src.index(head)
+        return self.src[at:self.src.index("\n}\n", at)]
+
+    def test_a_scene_machine_reads_its_device(self):
+        cine = self.body("static void att_cinematic(")
+        self.assertIn("cinema_devices && object < DEVICE_NAMES && devices.dev[object].valid ? (int)object : -1", cine)
+        self.assertIn("att_run_dev(att_cine0 + slot, dt, rate, ticks, dev);", cine)
+        run = self.body("static void att_run_dev(uint32_t i, float dt, float rate, uint32_t ticks, int cine_dev) {")
+        self.assertIn("cine_dev >= 0 && d->in_mode[q] ? att_device_input(&devices.dev[cine_dev], d, q) : d->in_const[q]", run)
+
+    def test_the_level_placements_keep_their_rule(self):
+        inc = self.body("static float att_incoming(const placement_t *pl, const fx_inst_def_t *d, int k) {")
+        self.assertIn("if (!campaign_mode || cinema_mode || pl->device < 0 || pl->device >= DEVICE_NAMES) return 0.0f;", inc)
+        self.assertIn("static void att_run(uint32_t i, float dt, float rate, uint32_t ticks) { att_run_dev(i, dt, rate, ticks, -1); }", self.src)
+
+
 if __name__ == "__main__":
     unittest.main()

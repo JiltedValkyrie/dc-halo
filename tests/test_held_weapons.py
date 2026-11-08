@@ -400,11 +400,14 @@ class AlwaysVisibleTests(unittest.TestCase):
 
     def test_cards_fall_back_to_the_mesh(self):
         held = level_function("draw_held_cards")
-        self.assertIn("draw_weapon_mesh(h->model, h->pos, h->r, h->lod);", held)
+        self.assertIn("draw_weapon_mesh(h->model, h->pos, h->r, h->lod, h->scale);", held)
+        self.assertIn("im->half * h->scale", held)   # #96: a scaled cutscene weapon's card shrinks with it
         self.assertIn("DROPPED_WEAPON_REACH * DROPPED_WEAPON_REACH", held)
         self.assertIn("define DROPPED_WEAPON_REACH 60.0f", self.source)
         grenade = level_function("draw_grenade_card")
-        self.assertIn("draw_weapon_mesh(w, head, r, PLACEMENT_LOD_AUTO);", grenade)
+        self.assertIn("draw_weapon_mesh(w, head, r, PLACEMENT_LOD_AUTO, 1.0f);", grenade)
+        self.assertIn("h->scale = pl->scale;", level_function("capture_cine_held"))
+        self.assertIn("tmp.scale = scale;", level_function("draw_weapon_mesh"))
         mesh = level_function("draw_weapon_mesh")
         self.assertIn("draw_fade = 0.996f;", mesh)   # draw_regions draws every part on the translucent list while a fade is set
         self.assertIn("draw_regions(m,", mesh)
@@ -430,8 +433,8 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
     # 2026-10-27 NO GUN CARDS (her decision): draw_held_cards stops a campaign gun mesh at FF_HELD_MESH_REACH too (the rocket launcher has no low geometry); gameplay only
     # 2026-10-28 her follow-up: held_card_t.lod, the carrier's map editor LOD (capture_held / capture_cine_held), passed to draw_weapon_mesh
     # 2026-11-03 F15.h 90a7252b: capture_held takes the cyborg right hand for a match bot (mp_mode only, campaign object identical); the pin stays a decision (Parity)
-    GAMEPLAY = {"capture_held": "bf9d0d6c51162594", "capture_held_card": "d541028585941c5a", "draw_held_cards": "487d575b59287336",
-                "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "eb897e1ca5e3ecad"}   # 2026-10-28 her b7 boot: a campaign gun is its lowest geometry at every distance; draw_held_cards 2026-10-29 (185ca1b): a dead unit's grenades show their equipment model
+    GAMEPLAY = {"capture_held": "0cd5738437a252f9", "capture_held_card": "d541028585941c5a", "draw_held_cards": "27256adb23126f4c",
+                "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "0d7cd08248610a8c"}   # 2026-11-07 #96: held_card_t.scale (1 for every gameplay card; a cutscene weapon's own object_set_scale) and draw_weapon_mesh's scale argument; 2026-10-28 her b7 boot: a campaign gun is its lowest geometry at every distance; draw_held_cards 2026-10-29 (185ca1b): a dead unit's grenades show their equipment model
 
     def test_the_gameplay_held_weapon_code_is_unchanged(self):
         import hashlib
