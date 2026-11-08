@@ -19,6 +19,8 @@ ASSETS = ROOT / "assets_build/a10"
 A10_WHOLE_ANIMS = ASSETS / "anims_whole.pak"
 A10_ANIMS = A10_WHOLE_ANIMS if A10_WHOLE_ANIMS.exists() else ASSETS / "anims.pak"
 sys.path.insert(0, str(ROOT / "tools/assets"))
+sys.path.insert(0, str(ROOT / "tests"))
+import xiso_config  # noqa: E402   (HALO_XISO: the environment, then config/config.local, else a skip naming the key)
 import convert_anims as ca  # noqa: E402
 
 TYPES = ("s-ping", "h-ping", "s-kill", "h-kill")
@@ -338,7 +340,7 @@ class RealTagTests(unittest.TestCase):
             import anim_lib as al
             import halotags as ht
             from convert_collision import read_pak as read_tags
-            cls.al, cls.map = al, ht.load_map("a10")
+            cls.al, cls.map = al, xiso_config.load_map("a10")
             cls.tags = read_tags(ASSETS)
         except Exception as exc:   # no game image configured
             raise unittest.SkipTest(f"map unavailable: {exc}")

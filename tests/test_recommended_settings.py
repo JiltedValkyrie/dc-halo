@@ -27,15 +27,29 @@ class ShippedFilesTests(unittest.TestCase):
         self.assertIsNone(cp.recommended_file("c20"))   # empty Source Default only: nothing shipped
         self.assertIsNone(cp.recommended_file(None))
 
-    def test_no_actor_or_spawn_row_is_disabled_in_any_shipped_profile(self):
-        """Her ruling 2026-11-04 ("keep the spawns"): File > Recommended Settings gives every enemy / ally spawn and biped back. A shipped profile also needs an id her project does not
-        hold yet (ensure_recommended never overwrites a version it already has), so its id is not the id of any version of her live folder (the ids were derived: uuid5)."""
+    def test_shipped_profiles_are_her_saved_files_with_only_the_envelope_ours(self):
+        """Her ruling 2026-11-08: "my saved file is always to be used as the recommended default settings for someone who clones the repo and builds from scratch".
+        Nothing is stripped (a disabled spawn / biped stays disabled: File > Recommended Settings turns it off in her editor, a non-a10 bake still keeps it on, F-MAP-PIN-BAKE).
+        The envelope is the tool's: name, a derived uuid5 id (so the button adds a fresh version), created_utc; tools/recommended_refresh.py writes it."""
         for p in sorted((SHIPPED / "profiles").glob("*.json")):
             raw = json.loads(p.read_text(encoding="utf-8"))
-            self.assertFalse([r for r in raw.get("spawns", []) if r.get("disabled")], p.name)
-            self.assertFalse([r for r in raw["placements"] if r.get("kind") in ("biped", "vehicle") and r.get("disabled")], p.name)
             self.assertEqual(raw["name"], "Recommended Settings", p.name)
             self.assertEqual(raw["id"][14], "5", f"{p.name}: id is a uuid5 derived from her version id")
+            self.assertEqual(sorted(raw), ["actors", "baseline", "created_utc", "id", "name", "placements", "schema", "source_fingerprint", "spawns"], p.name)
+            self.assertEqual(p.read_text(encoding="utf-8"), json.dumps(raw, indent=2, sort_keys=True) + "\n", p.name)   # the tool's format
+
+    def test_the_a10_file_keeps_her_saved_departures(self):
+        raw = json.loads((SHIPPED / "profiles" / "a10.json").read_text(encoding="utf-8"))
+        by = {(r["kind"], r["block_index"]): r for r in raw["placements"]}
+        for tank in (137, 138, 139):
+            self.assertEqual(by[("scenery", tank)]["offset"], [-0.9, 0.0, 0.0])        # her oxy tanks at the Jeffrey hatch, 0.9 wu west
+        for tank in (63, 64, 68):
+            self.assertNotIn("offset", by[("scenery", tank)])                          # back at the scenario spot
+        self.assertNotIn(("scenery", 181), by)                                         # bsp5_bank enabled as she re-enabled it
+        self.assertEqual(sum(1 for r in raw["spawns"] if r.get("disabled")), 11)       # the 11 bridge / crossfire crew she turned off
+        tubes = [r for r in raw["placements"] if r.get("draw_off")]
+        self.assertTrue(tubes)                                                         # she ticked Draw: off herself (cryotube machines, tag 1675), shipped as saved
+        self.assertEqual({(r["kind"], r["model_tag"]) for r in tubes}, {("machine", 1675)})
 
     def test_no_local_path_or_user_name_in_shipped_json(self):
         bad = re.compile(r"[A-Za-z]:[\\/]|/Users/|/home/|" + "ji" + "lte", re.I)
