@@ -7,6 +7,7 @@
 /* The weapon a biped holds is an actor of object index CINEMATIC_HELD_BASE + the holder's (build_cinematics.py attach_held_weapons):
  * made and attached to the hand marker right after him, destroyed with him (units.c:2466 unit_add_initial_weapons, :7639 unit_ready_desired_weapon). */
 #define CINEMATIC_HELD_BASE 0x8000u
+#define CINEMATIC_TEMPLATE_SHIFT 6u /* CREATE value[7] bits 6-9: 1..15 the actor's own tag among the emitter tags of its model (fx_inst_def_t.template_ord), 0 any (#96) */
 #define CINEMATIC_NO_EMITTER 32u /* CREATE value[7] bit: the actor's OWN object tag has no pctl / effe attachment (tools/assets/build_cinematics.py NO_EMITTER) */
 typedef struct {
     uint32_t object_index, model_tag;
@@ -62,6 +63,12 @@ typedef struct {
      * picks the material response's detonation effect. level.c cinematic_projectiles traces the flight against the scene BSP's collision and calls
      * cinematic_projectile_stop where it hits. */
     uint32_t detonate[3];
+    /* #96 OP_SCALE value[1] = ticks (hs object_set_scale's interpolation frames): OpenCE objects.c:1910 sets the scale and object_start_interpolation (:1490) blends the drawn
+     * nodes from the old pose over that many ticks; here the drawn scale goes linearly from scale_from to scale_to from scale_start (scene tick). scale_ticks 0: none. */
+    float scale_from, scale_to, scale_start;
+    uint16_t scale_ticks;
+    uint8_t template_ord;   /* CINEMATIC_TEMPLATE_SHIFT: level.c att_cinematic runs only the templates of its own tag where its model has several (0: all) */
+    uint8_t pad_scale;
 } cinematic_actor_t;
 typedef struct {
     uint32_t bsp;

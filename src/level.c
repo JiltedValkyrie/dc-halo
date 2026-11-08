@@ -19731,6 +19731,7 @@ static void att_cinematic(float dt, float rate, uint32_t ticks) {
         for (uint32_t d = 0; d < att_insts; d++) {
             const fx_inst_def_t *def = &att_set.insts[d];
             if (def->owner_kind != 4 || def->owner_model != tag) continue;
+            if (actor->template_ord && def->template_ord && def->template_ord != actor->template_ord) continue;   /* #96: another tag on this model (c10's teleport machines share model 1551) */
             uint32_t slot = ATT_CINE;
             for (uint32_t k = 0; k < ATT_CINE && slot == ATT_CINE; k++)
                 if (att_running[att_cine0 + k] && att_cine_obj[k] == object && att_em[att_cine0 + k].def == d) slot = k;

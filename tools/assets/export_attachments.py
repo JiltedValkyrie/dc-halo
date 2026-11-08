@@ -652,6 +652,21 @@ def build(name, root=None, strict=False):
                 cinematic.append(dict(owner_kind=OWNER_CINEMATIC, pos=(0.0, 0.0, 0.0), model=info["model"].index, pl_row=0xFFFF, effect=fx_index,
                                       att=a, locs=locs, info=info, id=f"cinematic:{tag.path}",
                                       incoming=edl.incoming(tag.node, kind, f"cinematic:{tag.path}")))
+    # #96: OpenCE runs an object's OWN tag's attachments (objects.c:3416-3514); the templates are found by model at runtime, so where several tags with emitters share a
+    # model (c10: the teleportation and teleportation short machines on model 1551) each template carries its tag's place (1..15, by tag index) and the
+    # scene's CREATE the actor's (build_cinematics.py reads report["cinematic_templates"]); 0 where the model has one tag
+    by_model = {}
+    for it in cinematic:
+        tags_of = by_model.setdefault(it["model"], [])
+        if it["info"]["tag"].index not in tags_of:
+            tags_of.append(it["info"]["tag"].index)
+    report["cinematic_templates"] = {}
+    for it in cinematic:
+        tags_of = sorted(by_model[it["model"]])
+        if len(tags_of) > 15:
+            raise BuildError(f"{name}: {len(tags_of)} object tags with emitters share model tag {it['model']}, the scene's CREATE carries 15")
+        it["template_ord"] = tags_of.index(it["info"]["tag"].index) + 1 if len(tags_of) > 1 and name != "a10" else 0   # a10's movies stay as baked
+        report["cinematic_templates"][it["info"]["tag"].path] = dict(model_tag=it["model"], ord=it["template_ord"])
 
     # the particle systems effect parts make (every effect is packed by now: statics, templates, scripted, cutscene templates)
     part_systems = [dict(owner_kind=OWNER_SCRIPTED_PCTL, pos=(0.0, 0.0, 0.0), model=0, pl_row=0xFFFF, effect=fx_index,
@@ -679,7 +694,7 @@ def build(name, root=None, strict=False):
             fb = FUNCTION_OUT.get(a["secondary"], -1)
             modes, consts = it["incoming"]
             inst_rows.append(struct.pack("<3fI4H4B2bH4B4f", *it["pos"], it["model"], it["pl_row"], it["effect"], loc_first, func_at[key],
-                                         it["owner_kind"], it.get("vehicle_type", 0), info["func_count"], 0, fa, fb, a["index"], *modes, *consts))
+                                         it["owner_kind"], it.get("vehicle_type", 0), info["func_count"], it.get("template_ord", 0), fa, fb, a["index"], *modes, *consts))
         tables = dict(sprites=sheets.sprites, seqs=sheets.seqs, keys=packer.keys, tstates=packer.tstates, gens=packer.gens,
                       events=packer.events, effects=packer.effects, insts=inst_rows, locs=locs, points=points, funcs=funcs, parts=packer.parts)
         if len(packer.gens) > 255:

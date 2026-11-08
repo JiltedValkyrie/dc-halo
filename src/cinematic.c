@@ -408,9 +408,9 @@ static int validate_event(const event_t *e) {
         (e->value[3] < -100 || e->value[3] > 100 || e->value[4] < -100 || e->value[4] > 100 ||
          e->value[5] < -100 || e->value[5] > 100)) return 0;
     if (e->op == OP_CREATE && (e->arg >= 65536 || e->aux >= 65536 || e->value[6] < 0 ||
-                              e->value[6] > 10000 || e->value[7] < 0 || e->value[7] > 55 ||
+                              e->value[6] > 10000 || e->value[7] < 0 || e->value[7] > 1023 ||
                               (int)e->value[7] != e->value[7] || ((int)e->value[7] & 8))) return 0;
-    if (e->op == OP_SCALE && (e->value[0] < 0 || e->value[0] > 10000)) return 0;
+    if (e->op == OP_SCALE && (e->value[0] < 0 || e->value[0] > 10000 || !(e->value[1] >= 0) || e->value[1] > 32767 || e->value[1] != (int)e->value[1])) return 0;
     if (e->op == OP_ANIMATION && (e->arg >= 65536 ||
         (e->aux != UINT32_MAX && (e->aux >= 4096 || e->value[0] < 1 || e->value[0] > 65535 || !(e->value[1] >= 0) || e->value[1] >= e->value[0] ||
                               (e->value[2] != 0.0f && e->value[2] != 1.0f) ||
@@ -696,6 +696,8 @@ static int apply(const event_t *e) {
         actor->scale = e->value[6]; actor->kind = (uint32_t)e->value[7] & 15u;
         actor->non_speaking = ((uint32_t)e->value[7] & 16u) != 0;
         actor->no_emitter = ((uint32_t)e->value[7] & CINEMATIC_NO_EMITTER) != 0;
+        actor->template_ord = (uint8_t)((uint32_t)e->value[7] >> CINEMATIC_TEMPLATE_SHIFT & 15u);
+        actor->scale_ticks = 0;
         actor->parent_object = UINT32_MAX;
         actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0; actor->animation_loops = 0; actor->blend_on = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
@@ -781,7 +783,10 @@ static int apply(const event_t *e) {
         break;
     case OP_SCALE:
         actor = find_actor(e->arg);
-        if (actor) actor->scale = e->value[0];
+        if (actor && e->value[1] >= 1.0f) {   /* #96: drawn over value[1] ticks from the scale it has now (objects.c:1490 object_start_interpolation) */
+            actor->scale_from = actor->scale; actor->scale_to = e->value[0];
+            actor->scale_start = (float)e->tick; actor->scale_ticks = (uint16_t)e->value[1];
+        } else if (actor) { actor->scale = e->value[0]; actor->scale_ticks = 0; }
         break;
     case OP_CLEAR: frame.actor_count = 0; break;
     case OP_RECORDING:
@@ -1139,6 +1144,12 @@ int cinematic_update(float dt) {
         shz_sincos_t sy = shz_sincosf(y), sp = shz_sincosf(p);
         frame.fp_forward[0] = sp.cos * sy.cos; frame.fp_forward[1] = sp.cos * sy.sin; frame.fp_forward[2] = -sp.sin;
     }
+    for (uint32_t i = 0; i < frame.actor_count; ++i)   /* #96 OP_SCALE with ticks: the drawn scale on its way */
+        if (actors[i].scale_ticks) {
+            const float t = (elapsed_ticks - actors[i].scale_start) / (float)actors[i].scale_ticks;
+            if (t >= 1.0f) { actors[i].scale = actors[i].scale_to; actors[i].scale_ticks = 0; }
+            else actors[i].scale = actors[i].scale_from + (actors[i].scale_to - actors[i].scale_from) * (t > 0.0f ? t : 0.0f);
+        }
     for (uint32_t i = 0; i < frame.actor_count; ++i)   /* OP_VELOCITY: constant velocity from its tick */
         if (actors[i].velocity_start >= 0.0f) {
             float s = (elapsed_ticks - actors[i].velocity_start) * (1.0f / 30.0f);

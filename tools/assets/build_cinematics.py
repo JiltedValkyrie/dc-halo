@@ -160,6 +160,13 @@ PLAYER_EFFECTS = {"player_effect_set_max_translation": (SHAKE, 0, 3), "player_ef
 _effect_sound_cache = {}
 _effect_object_cache = {}
 MAP = "a10"   # the map whose tags the helpers below read (main --map)
+# #96: object tag path -> its place among the tags with emitters that share its model (export_attachments.py report["cinematic_templates"], 0 / absent: the only one);
+# main reads it from the map's attachments.json (the attachments stage runs first)
+TEMPLATE_ORDS = {}
+TEMPLATE_SHIFT = 6   # CREATE value[7] bits 6-9 (src/cinematic.h CINEMATIC_TEMPLATE_SHIFT)
+# #96: OpenCE object types whose drawn nodes interpolate (object_types.h:50 _object_mask_cannot_interpolate is projectile, scenery, machine, control, light fixture,
+# placeholder, sound scenery): object_set_scale's frame count ramps the drawn scale for these only (objects.c:1910 -> :1490); the others snap
+SCALE_INTERPOLATES = ("biped", "vehicle", "weapon", "equipment", "garbage")
 
 
 # The projectile stops where it hits the structure (projectiles.c projectile_collision :1501-1640): the material response of the struck material type
@@ -614,6 +621,8 @@ class Compiler:
             own = getattr(self, "object_tags", {}).get(index)
             if own is not None and own in map_tags() and not own_emitters(map_tags()[own]):
                 values = [*values[:7], float(int(values[7]) | NO_EMITTER)]   # its own tag has no emitter: att_cinematic runs no template of the shared model
+            elif MAP != "a10" and own is not None and own in map_tags() and TEMPLATE_ORDS.get(map_tags()[own].path):
+                values = [*values[:7], float(int(values[7]) | TEMPLATE_ORDS[map_tags()[own].path] << TEMPLATE_SHIFT)]   # #96: only its own tag's templates of the shared model
             self.emit(CREATE, index, model, values)
             if hidden:   # first, so src/cinematic.c cinematic_model_uses never counts the actor's model as drawn
                 self.emit(HIDE, index, 1)
@@ -1467,7 +1476,9 @@ class Compiler:
         elif name == "object_set_scale":
             index, scale = val(0), val(1)
             if index != -1:
-                self.emit(SCALE, index, values=[scale])
+                names = self.inventory.get("object names", [])
+                ticks = int(val(2)) if MAP != "a10" and 0 <= index < len(names) and names[index]["object type"] in SCALE_INTERPOLATES else 0
+                self.emit(SCALE, index, values=[scale, float(max(0, min(32767, ticks)))] if ticks > 0 else [scale])   # #96: the drawn scale ramps over the frame count
                 if index in self.active:
                     self.active[index][6] = scale
         elif name == "sound_class_set_gain":   # a10 too (her order 2026-11-05: a10 gets the fixes; F-SCENE-SOUND-CLASS)
@@ -1789,6 +1800,9 @@ class Compiler:
             self.emit(DEVICE, index, 1 if name == "device_set_power" else 2 if name == "device_set_position_immediate" else 0, (min(1.0, max(0.0, float(val(1)))),))
             for sound in self.device_sounds(index):   # the machine's effect sounds (devices.c device_effect_new) play from the scene: volume 0 rows put their samples in the scene's preload list
                 self.emit(SFX, sound, 0)
+            if name != "device_set_power" and float(val(1)) > 0.0 and MAP != "a10":
+                for effect in self.machine_attachment_effects(index):   # #96: its effe attachments come on with the position (c10's teleport machines, `teleport on`); their sounds
+                    self.effect_sounds(effect)                          # go in the preload list, or stream from the cutscene pak at this tick (effect_sounds)
         elif name in PLAYER_EFFECTS:
             # player_effects.c scripted_player_effect_*: the arguments are constants of the script (val); level.c runs them on the scene clock like the in-level ones
             op, aux, count = PLAYER_EFFECTS[name]
@@ -1923,10 +1937,26 @@ class Compiler:
                 raise ValueError(f"required cinematic audio missing: tag {sound}")
             self.emit(SOUND, sound, 255, (-1.0,))
             end_tick = self.tick + self.durations[sound]
+            running = self.sound_end.get(sound, -1)
             self.sound_end[sound] = end_tick
-            self.stop_origin[len(self.events)] = self.tick   # apply_game_skips: the stop follows the start
-            self.emit_at(end_tick, SOUND_STOP, sound)
+            stop = next((k for k in range(len(self.events) - 1, -1, -1) if self.events[k][1] == SOUND_STOP and self.events[k][2] == sound and self.events[k][0] == running), None)                 if running > self.tick else None
+            if stop is not None:   # #96: a 2nd start while the 1st streams (c10's chief and monitor teleports, 60 ticks apart): level.c's SOUND_STOP stops every channel of the tag
+                self.events[stop] = (round(end_tick), *self.events[stop][1:])   # (dialogue_stop_tag), so the 1st stop moves to the 2nd's end instead of cutting it
+                self.stop_origin[stop] = self.tick
+            else:
+                self.stop_origin[len(self.events)] = self.tick   # apply_game_skips: the stop follows the start
+                self.emit_at(end_tick, SOUND_STOP, sound)
             self.approximations["effect_sound_streamed"] += 1
+
+    def machine_attachment_effects(self, index):
+        """#96: the effe tag indices of a scene machine's own attachments (objects.c attachments_new), none for anything else."""
+        names = self.inventory.get("object names", [])
+        if not 0 <= index < len(names) or names[index]["object type"] != "device machine":
+            return ()
+        own = getattr(self, "object_tags", {}).get(index)
+        if own is None or own not in map_tags():
+            return ()
+        return tuple(dict.fromkeys(a["type"].tag.index for a in map_tags()[own].node["attachments"] if a["type"] is not None and a["type"].cls == "effe"))
 
     def device_sounds(self, index):
         """The snd! tags of a machine's device effects (open, close, opened, closed, depowered, repowered, delay: the same rows as campaign/devfx.bin), none for anything else."""
@@ -2102,6 +2132,9 @@ def main(argv=None):
         raise SystemExit(f"build_cinematics: {args.map} has no CINEMATIC_SCENES")
     MAP = args.map
     args.assets = args.assets or ROOT / "assets_build" / args.map
+    att_report = args.assets / "attachments.json"
+    if att_report.is_file():
+        TEMPLATE_ORDS.update({path: int(row["ord"]) for path, row in json.loads(att_report.read_text(encoding="utf-8")).get("cinematic_templates", {}).items()})
     args.audio = args.audio or (ROOT / "assets_build/audio/audio_manifest.json" if args.map == "a10" else args.assets / "audio" / "audio_manifest.json")
     campaign = args.assets / "campaign"
     profile = None

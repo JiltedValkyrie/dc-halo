@@ -227,7 +227,7 @@ typedef struct {
     float owner_pos[3];
     uint32_t owner_model;
     uint16_t pl_row, effect, loc_first, func_first;
-    uint8_t owner_kind, vehicle_type, func_count, pad;
+    uint8_t owner_kind, vehicle_type, func_count, template_ord;   /* template_ord (owner_kind 4): 1..15 the object tag's place among the tags with emitters that share this model, 0 the only one (#96) */
     int8_t function, function_b;           /* primary / secondary scale function: -1 none, 0..3 the object's a..d out */
     uint16_t attachment;                   /* index in the object tag's attachments block */
     uint8_t in_mode[4];                    /* incoming a..d: 0 the constant below, else a device function (objfunc_device_input mode) */
