@@ -112,10 +112,11 @@ static const int16_t oba_range_spots[OBA_RANGE_MAX][2] = {
     { 80, 0 }, { -37, 114 }, { -129, -94 }, { 162, -118 }, { 25, 76 }, { -120, 0 }, { 49, -152 }, { 162, 118 }, { -65, 47 }, { -37, -114 }, { 160, 0 }, { -62, 190 }, { -65, -47 }, { 97, -70 },
 };
 
-/* ---- SUPPLY a run earns (plan 3.6 / 3.7): score / 100, +10 for the wave 10 clear, +2 a medal, +25 the first time this contract is cleared. Placeholders
+/* ---- SUPPLY a run earns (plan 3.6 / 3.7): score / 100, +10 for the wave 10 clear, +2 a medal, +25 the first time this contract is cleared; a FAILED run also pays
+ * +1 for each wave it cleared (the consolation, 2026-11-08: a win already has its +10 and +25, so it never takes this). Placeholders
  * until real HALOFIRE scores tune them; the BALANCE and EARNED both take it (outpost_save.h ops_add_supply, ops_add_earned). ---- */
-static inline uint32_t obase_run_supply(uint32_t score, int won, unsigned medals, int first_clear) {
-    uint64_t s = score / 100u + (won ? 10u : 0u) + 2u * (uint64_t)medals + (first_clear ? 25u : 0u);
+static inline uint32_t obase_run_supply(uint32_t score, int won, unsigned medals, int first_clear, unsigned waves_cleared) {
+    uint64_t s = score / 100u + (won ? 10u : (uint64_t)waves_cleared) + 2u * (uint64_t)medals + (first_clear ? 25u : 0u);
     return s > OBA_SUPPLY_MAX ? OBA_SUPPLY_MAX : (uint32_t)s;
 }
 

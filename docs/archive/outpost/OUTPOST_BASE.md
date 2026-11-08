@@ -22,7 +22,7 @@ Each level costs 100, 250, then 500 SUPPLY: 850 for one facility, 5,100 for the 
 
 ## SUPPLY a run earns
 
-`obase_run_supply` is score / 100, +10 for the wave 10 clear, +2 a medal, +25 for the first clear of the contract, capped at 99,999. These are placeholders until real HALOFIRE scores tune them. BALANCE and EARNED both take it (`ops_add_supply`, `ops_add_earned`).
+`obase_run_supply` is score / 100, +10 for the wave 10 clear, +2 a medal, +25 for the first clear of the contract, and on a FAILED run +1 for each wave it cleared (the consolation: a win never takes it), capped at 99,999. These are placeholders until real HALOFIRE scores tune them. BALANCE and EARNED both take it (`ops_add_supply`, `ops_add_earned`).
 
 ## For d2 (the BASE page)
 

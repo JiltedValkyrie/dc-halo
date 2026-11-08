@@ -18,8 +18,8 @@
 #define ORUN_SUPPLY_MEDAL 2u
 #define ORUN_SUPPLY_FIRST_CLEAR 25u
 
-static inline uint32_t orun_supply(uint32_t score, int won, unsigned medals, int first_clear) {
-    return obase_run_supply(score, won, medals, first_clear);   /* 69's: score / 100, +10 the clear, +2 a medal, +25 the first clear, never past 99,999 */
+static inline uint32_t orun_supply(uint32_t score, int won, unsigned medals, int first_clear, unsigned waves_cleared) {
+    return obase_run_supply(score, won, medals, first_clear, waves_cleared);   /* 69's: score / 100, +10 the clear, +2 a medal, +25 the first clear, +1 a cleared wave on a failed run, never past 99,999 */
 }
 
 /* The trust byte after a run: `raw_after` is oaf_commit's answer (the run's gain, +8 at most, x1.5 with a shared interest), the gain is multiplied by COMMS (obase_comms_gain_pm: 1000 + 100 per level, permille) and rounded half up; never past 100. */
@@ -42,7 +42,7 @@ static inline void orun_award_unlock(ops_t *o, uint32_t score, unsigned wave, in
     orun_result_t r;
     r.supply = 0; r.unlocked = -1; r.base_opened = r.upgrade_slot = 0; r.earned_before = o->earned;
     if (wave >= 1) {
-        r.supply = orun_supply(score, won, medals, first_clear);
+        r.supply = orun_supply(score, won, medals, first_clear, wave - 1u);   /* `wave` = the wave the run ended in: the waves before it were cleared (a death inside the break between two waves counts one short) */
         ops_add_supply(o, r.supply);
         ops_add_earned(o, r.supply);
         if (first_clear) {
