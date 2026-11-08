@@ -1,24 +1,4 @@
 {
  "_note": "open hand-written-math hits per src file, pinned by tests/test_sh4zam_scan.py: a count may only go DOWN",
- "pending": {
-  "src/ai_fire.h": 3,
-  "src/aim_screen.h": 1,
-  "src/aivox.c": 3,
-  "src/bipmove.c": 23,
-  "src/cinematic.c": 1,
-  "src/corpse.c": 1,
-  "src/deadcam.c": 1,
-  "src/devices.c": 3,
-  "src/fall_damage.h": 1,
-  "src/firefight_sentinel.h": 1,
-  "src/footstep.c": 7,
-  "src/level.c": 1,
-  "src/matfx.c": 1,
-  "src/objcoll.c": 11,
-  "src/objfunc.c": 2,
-  "src/perception.h": 2,
-  "src/portal_door.h": 28,
-  "src/seat_view.h": 3,
-  "src/water.h": 3
- }
+ "pending": {}
 }
