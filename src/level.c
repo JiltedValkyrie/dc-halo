@@ -6392,7 +6392,7 @@ static struct { uint16_t tag; int16_t model; } held_extra[HELD_EXTRA_MAX];
 static unsigned held_extra_count;
 /* A thrown grenade is a card of its equipment model (weapon_grenade()->model, docs/archive/graphics/IMPOSTORS.md grenades), -1 none: the old dark ball / blue glow stays. */
 static int16_t grenade_models[2] = { -1, -1 };
-typedef struct { uint16_t model; int16_t actor; float pos[3], r[9]; uint8_t lod; } held_card_t;   /* actor: the holder's gameplay actor, -1 none (a drop, the player's seat, a cutscene hand);
+typedef struct { uint16_t model; int16_t actor; float pos[3], r[9], scale; uint8_t lod; } held_card_t;   /* actor: the holder's gameplay actor, -1 none (a drop, the player's seat, a cutscene hand); scale: the weapon object's own (a cutscene's object_set_scale, 1 else);
                                                                                                     * lod: the map editor's per-placement LOD of the carrier (PLACEMENT_LOD_*, draw_weapon_mesh) */
 static held_card_t held_cards[GP_MAX_ACTORS + GP_MAX_PICKUPS];   /* the actors' weapons, then the dropped ones (draw_held_cards) */
 static uint32_t held_count;
@@ -16113,7 +16113,7 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     else local = m->hand_local;
     anim_mat_mul(&place, &local, &world);
     held_card_t *h = &held_cards[held_count++];
-    h->lod = PLACEMENT_LOD_AUTO;
+    h->lod = PLACEMENT_LOD_AUTO; h->scale = 1.0f;
     h->model = (uint16_t)w;
     h->actor = pl->actor;
     h->lod = (uint8_t)placement_lod(pl);   /* the map editor's LOD of the carrier (campaign spawn flags / .pl byte 29) */
@@ -16139,7 +16139,7 @@ static void capture_player_held(model_t *m, const placement_t *pl, const anim_ma
     else local = m->hand_local;
     anim_mat_mul(&place, &local, &world);
     held_card_t *h = &held_cards[held_count++];
-    h->lod = PLACEMENT_LOD_AUTO;
+    h->lod = PLACEMENT_LOD_AUTO; h->scale = 1.0f;
     h->model = (uint16_t)w;
     h->actor = -1;
     memcpy(h->pos, world.elem + 9, 12);
@@ -16175,7 +16175,7 @@ static void capture_bot_held(model_t *m, const placement_t *pl, const anim_mat_t
     else local = m->hand_local;
     anim_mat_mul(&place, &local, &world);
     held_card_t *h = &held_cards[held_count++];
-    h->lod = PLACEMENT_LOD_AUTO;
+    h->lod = PLACEMENT_LOD_AUTO; h->scale = 1.0f;
     h->model = (uint16_t)w;
     h->actor = b->actor;
     memcpy(h->pos, world.elem + 9, 12);
@@ -16194,10 +16194,11 @@ static void capture_held_card(const model_t *m, const placement_t *pl) {
 static void capture_cine_held(const placement_t *pl) {
     if (held_count >= GP_MAX_ACTORS) return;
     held_card_t *h = &held_cards[held_count++];
-    h->lod = PLACEMENT_LOD_AUTO;
+    h->lod = PLACEMENT_LOD_AUTO; h->scale = 1.0f;
     h->model = pl->model;
     h->actor = -1;
     h->lod = (uint8_t)placement_lod(pl);   /* the cutscene weapon object's own OP_LOD (the dce-map-editor per-actor LOD) */
+    h->scale = pl->scale;   /* #96: its own object_set_scale (c10 cutscene_extraction: rifle 0.1 as the Chief teleports out; objects.c:1910, scenery snaps) */
     memcpy(h->pos, pl->pos, sizeof(h->pos));
     memcpy(h->r, pl->r, sizeof(h->r));
 }
@@ -17385,7 +17386,7 @@ static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_h
  * placement rotation r (row-major, as held_card_t.r). Its textures upload lazily (texture_for_scope) from the slack fit_room leaves. Far past
  * WEAPON_MESH_NEAR it takes the model's low geometry. A model with no textures resident draws nothing for those parts (draw_regions). */
 #define WEAPON_MESH_NEAR 14.0f
-static void draw_weapon_mesh(int w, const float pos[3], const float r[9], int lod) {
+static void draw_weapon_mesh(int w, const float pos[3], const float r[9], int lod, float scale) {
     if (w < 0 || w >= (int)model_count || verts_left <= 12) return;
     const model_t *m = &models[w];
     if (!m->data) return;
@@ -17394,7 +17395,7 @@ static void draw_weapon_mesh(int w, const float pos[3], const float r[9], int lo
     memset(&tmp, 0, sizeof(tmp));
     tmp.model = (uint16_t)w;
     tmp.actor = -1;
-    tmp.scale = 1.0f;
+    tmp.scale = scale;
     tmp.anim.anim = -1;
     memcpy(tmp.pos, pos, sizeof(tmp.pos));
     memcpy(tmp.r, r, sizeof(tmp.r));
@@ -17434,7 +17435,7 @@ static void draw_held_cards(uint32_t argb) {
             if (gm < 0 || gx * gx + gy * gy > DROPPED_WEAPON_REACH * DROPPED_WEAPON_REACH) continue;
             held_card_t *gh = &held_cards[held_count++];
             static const float gflat[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
-            gh->lod = PLACEMENT_LOD_AUTO; gh->model = (uint16_t)gm; gh->actor = -1;
+            gh->lod = PLACEMENT_LOD_AUTO; gh->scale = 1.0f; gh->model = (uint16_t)gm; gh->actor = -1;
             memcpy(gh->r, gflat, sizeof(gflat));
             gh->pos[0] = p->pos[0]; gh->pos[1] = p->pos[1]; gh->pos[2] = p->pos[2] + 0.05f;
             continue;
@@ -17454,7 +17455,7 @@ static void draw_held_cards(uint32_t argb) {
         float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1];
         if (w < 0 || dx * dx + dy * dy > DROPPED_WEAPON_REACH * DROPPED_WEAPON_REACH) continue;
         held_card_t *h = &held_cards[held_count++];
-        h->lod = PLACEMENT_LOD_AUTO;
+        h->lod = PLACEMENT_LOD_AUTO; h->scale = 1.0f;
         static const float flat[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
         h->model = (uint16_t)w;
         h->actor = -1;
@@ -17474,15 +17475,15 @@ static void draw_held_cards(uint32_t argb) {
             const float mx = h->pos[0] - cam[0], my = h->pos[1] - cam[1], mz = h->pos[2] - cam[2];
             if (mx * mx + my * my + mz * mz > FF_HELD_MESH_REACH * FF_HELD_MESH_REACH) continue;   /* NO GUN CARDS: the campaign's gun meshes stop at FIREFIGHT's reach too (the rocket launcher has no low geometry) */
             sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;   /* SH4DER-DC: each holder's sword out of step with the squad's */
-            draw_weapon_mesh(h->model, h->pos, h->r, h->lod);
+            draw_weapon_mesh(h->model, h->pos, h->r, h->lod, h->scale);
             sh4der_phase = 0;
             continue;
         }
         const shz_mat3x3_t *rot = (const shz_mat3x3_t *)h->r;   /* row-major read column-major: _transpose is r * v */
         shz_vec3_t world = shz_vec3_add(shz_vec3_init(h->pos[0], h->pos[1], h->pos[2]),
-            shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(im->centre[0], im->centre[1], im->centre[2])));
+            shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_scale(shz_vec3_init(im->centre[0], im->centre[1], im->centre[2]), h->scale)));
         float centre[3] = { world.x, world.y, world.z };
-        if (emit_card(im, 0, &m->card_hdr, centre, rot, im->half, 0.0f, argb))
+        if (emit_card(im, 0, &m->card_hdr, centre, rot, im->half * h->scale, 0.0f, argb))
             frame_cards++;
     }
     held_count = actor_cards;   /* the dropped weapons are captured again next frame */
@@ -18672,7 +18673,7 @@ static int draw_grenade_card(const gameplay_projectile_t *p, int slot, const flo
         float spin = (float)(gameplay.tick * 3 + slot * 7) * 0.35f, c = shz_cosf(shz_fmodf(spin, 6.2831853f)), s = shz_sinf(shz_fmodf(spin, 6.2831853f));
         const float r[9] = { c, -s, 0, s, c, 0, 0, 0, 1 };   /* row-major, as held_card_t.r */
         if (!m->card_mem || !m->card) {   /* the atlas is not resident (VRAM): the grenade is its mesh, never the dark dot */
-            draw_weapon_mesh(w, head, r, PLACEMENT_LOD_AUTO);   /* a thrown grenade: no carrier */
+            draw_weapon_mesh(w, head, r, PLACEMENT_LOD_AUTO, 1.0f);   /* a thrown grenade: no carrier */
             return 1;
         }
         const shz_mat3x3_t *rot = (const shz_mat3x3_t *)r;
@@ -19510,10 +19511,14 @@ static void att_load(const char *name) {
 }
 
 /* the placement's device inputs (devices.c device_export_function_values :273-350), as dyn_frame_update */
+static float att_device_input(const device_t *dev, const fx_inst_def_t *d, int k);
 static float att_incoming(const placement_t *pl, const fx_inst_def_t *d, int k) {
     if (!d->in_mode[k]) return d->in_const[k];
     if (!campaign_mode || cinema_mode || pl->device < 0 || pl->device >= DEVICE_NAMES) return 0.0f;
-    const device_t *dev = &devices.dev[pl->device];
+    return att_device_input(&devices.dev[pl->device], d, k);
+}
+/* objects.c object_compute_function_values: incoming k of a device (device_export_function_values) */
+static float att_device_input(const device_t *dev, const fx_inst_def_t *d, int k) {
     float locked = dev->power == 0.0f ? 1.0f : 0.0f;
     if (dev->position_group >= 0 && (unsigned)dev->position_group < devices.group_count) {
         const device_group_t *g = &devices.groups[dev->position_group];
@@ -19596,7 +19601,11 @@ static void att_restart(void) {
 }
 
 /* One update of emitter i: started afresh when its owner (re)appeared, its function evaluated, then fx.c. */
-static void att_run(uint32_t i, float dt, float rate, uint32_t ticks) {
+/* cine_dev: the campaign device a cutscene actor is (its scenario object name, cinema_devices), -1 none: #96, c10's teleport machines read their position
+ * (device a in / b in = position, the `teleport on` function; a scene's device_set_position moves devices.dev[name], level.c CINEMATIC_DEVICE) */
+static void att_run_dev(uint32_t i, float dt, float rate, uint32_t ticks, int cine_dev);
+static void att_run(uint32_t i, float dt, float rate, uint32_t ticks) { att_run_dev(i, dt, rate, ticks, -1); }
+static void att_run_dev(uint32_t i, float dt, float rate, uint32_t ticks, int cine_dev) {
     fx_emitter_t *em = &att_em[i];
     const fx_inst_def_t *d = &att_set.insts[em->def];
     if (i >= att_insts && i < att_script0) rate *= vehicle_fx_density();   /* DEPARTURE: a vehicle's emitter (exhaust, engine steam, damage fire and smoke) makes VEHICLE PARTICLES' share (src/vehicle_fx_density.h) */
@@ -19613,7 +19622,7 @@ static void att_run(uint32_t i, float dt, float rate, uint32_t ticks) {
             objfunc_def_read(att_set.funcs + (size_t)(d->func_first + f) * OBJFUNC_RECORD_BYTES, &defs[f]);
         const placement_t *pl = i < att_insts && att_owner[i] >= 0 ? &placements[att_owner[i]] : NULL;
         float in[4];
-        for (int q = 0; q < 4; q++) in[q] = pl ? att_incoming(pl, d, q) : d->in_const[q];
+        for (int q = 0; q < 4; q++) in[q] = pl ? att_incoming(pl, d, q) : cine_dev >= 0 && d->in_mode[q] ? att_device_input(&devices.dev[cine_dev], d, q) : d->in_const[q];
         /* abs index: the placement (the port has no datum index; the phase of a random function is a HYPOTHESIS, as dyn_frame_update) */
         objfunc_compute(defs, d->func_count, i < att_insts ? (uint32_t)att_owner[i] : i, ticks, in, &att_fn[i]);
         float v = 1.0f;
@@ -19718,6 +19727,7 @@ static void att_cinematic(float dt, float rate, uint32_t ticks) {
         const cinematic_actor_t *actor = &fr->actors[i - static_placement_count];
         if (actor->no_emitter) continue;   /* its OWN object tag has no pctl / effe attachment (objects.c:3416-3514 attachments_new runs the object's own tag): a weapon in a hand, a rifle weapon, a scenery shotgun share the scenery rifle's MODEL, not its looping `fire bullet` (F-CINE-HELD-FIRE) */
         const uint32_t object = actor->object_index, tag = models[pl->model].tag;
+        const int dev = cinema_devices && object < DEVICE_NAMES && devices.dev[object].valid ? (int)object : -1;   /* #96: a machine of the scene (a10: never, its movies' machines stay at rest) */
         for (uint32_t d = 0; d < att_insts; d++) {
             const fx_inst_def_t *def = &att_set.insts[d];
             if (def->owner_kind != 4 || def->owner_model != tag) continue;
@@ -19740,7 +19750,7 @@ static void att_cinematic(float dt, float rate, uint32_t ticks) {
                     em->light[0] = em->light[1] = em->light[2] = 0.5f;
             }
             seen[slot] = 1;
-            att_run(att_cine0 + slot, dt, rate, ticks);
+            att_run_dev(att_cine0 + slot, dt, rate, ticks, dev);
         }
     }
     for (uint32_t k = 0; k < ATT_CINE; k++)
