@@ -86,7 +86,7 @@ static inline void ffs_step(ffs_t *s, const float thr[3], const float fwd[2], fl
     ffs_axes(fwd[0], fwd[1], left);
     const float mag = ffs_len3(thr);
     const float ds = 1.0f - (mag < 1.0f ? mag : 1.0f);
-    const float acc = (1.0f - ds) * FFS_ACC + FFS_DEC * ds;   /* wu/s per tick */
+    const float acc = shz_lerpf(FFS_ACC, FFS_DEC, ds);   /* wu/s per tick */
     const float want[3] = { fwd[0] * FFS_VMAX * thr[0] + left[0] * FFS_VSIDE * thr[1],
                             fwd[1] * FFS_VMAX * thr[0] + left[1] * FFS_VSIDE * thr[1],
                             FFS_VSIDE * thr[2] };

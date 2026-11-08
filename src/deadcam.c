@@ -128,7 +128,7 @@ static float check_penetration(deadcam_trace_fn trace, void *user, shz_vec3_t fo
         else { lower = middle; last_miss_t = hit ? t : 1.0f; }
     }
     float scale = shz_fabsf(last_miss_t < last_hit_t ? lower : upper);
-    return distance * ((1.0f - scale) * best_t + scale * first_t);
+    return distance * shz_lerpf(best_t, first_t, scale);
 }
 
 /* One advancing frame: dead_camera_update's command, then observer_update_command / observer_pass_time collapsed into closed forms.

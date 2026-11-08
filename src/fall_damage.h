@@ -19,7 +19,7 @@ static inline float fall_damage_amount(float impact) {
     if (!(impact > FALL_MIN_SPEED)) return 0.0f;
     float scale = (impact - FALL_MIN_SPEED) / (FALL_MAX_SPEED - FALL_MIN_SPEED);
     scale = shz_saturatef(scale);
-    return (1.0f - scale) * FALL_DAMAGE_MINIMUM + scale * FALL_DAMAGE_MAXIMUM;
+    return shz_lerpf(FALL_DAMAGE_MINIMUM, FALL_DAMAGE_MAXIMUM, scale);
 }
 
 #endif
