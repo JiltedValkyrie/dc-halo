@@ -31,7 +31,7 @@ void env_probe_build(env_probe_t *p, const uint8_t *level) {
             r = (r << 3) | (r >> 2); g = (g << 2) | (g >> 4); b = (b << 3) | (b >> 2);
             p->rgb[y * ENV_PROBE_SIDE + x] = (r << 16) | (g << 8) | b;
             float dx = ((float)x + 0.5f) * (2.0f / ENV_PROBE_SIDE) - 1.0f, dy = ((float)y + 0.5f) * (2.0f / ENV_PROBE_SIDE) - 1.0f;
-            if (dx * dx + dy * dy <= 1.0f) {   /* the sphere's disc: the corners hold no direction */
+            if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) <= 1.0f) {   /* the sphere's disc: the corners hold no direction */
                 sum[0] += (float)r; sum[1] += (float)g; sum[2] += (float)b;
                 inside++;
             }

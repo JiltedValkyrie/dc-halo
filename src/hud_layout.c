@@ -131,13 +131,13 @@ static void unpack(uint32_t c, float v[4]) {
 static uint32_t pack(const float v[4]) {
     uint32_t out = 0;
     for (int i = 0; i < 4; i++) {
-        float f = v[i] < 0 ? 0 : v[i] > 1 ? 1 : v[i];
+        float f = shz_saturatef(v[i]);
         out = (out << 8) | (uint32_t)(f * 255.0f + 0.5f);
     }
     return out;
 }
 
-static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+static float clamp01(float v) { return shz_saturatef(v); }
 
 void hud_meter_pip_prepare(const hud_draw_t *d, hud_pip_colors_t *pc) {
     unpack(d->argb_min, pc->lo); unpack(d->argb_max, pc->hi); unpack(d->argb_flash, pc->fl); unpack(d->argb_empty, pc->empty);
@@ -188,7 +188,7 @@ uint32_t hud_flash_color(const hud_color_t *c, int32_t reference, int32_t now) {
             memcpy(out, reverse ? base : flash, sizeof(out));
         } else if (phase < c->flash_length) {
             float f = 1.0f - (shz_cosf(phase / c->flash_length * 6.283f) + 1.0f) * 0.5f;
-            f = f < 0 ? 0 : f > 1 ? 1 : f;
+            f = shz_saturatef(f);
             /* OpenCE hud_draw.c:get_flash_color reaches zero at each flash
              * boundary. The raw FSRRA square root computes 0 * infinity;
              * SH4ZAM's safe entry keeps the same approximation above zero. */
@@ -245,7 +245,7 @@ void hud_quad(const hud_draw_t *d, float w, float h, float x[4], float y[4]) {
     for (int i = 0; i < 4; i++) {   /* top left, top right, bottom left, bottom right */
         float bx = (i & 1) ? b[2] : b[0], by = (i & 2) ? b[3] : b[1];
         x[i] = (float)px + (float)(int)((bx * c - by * sn) * sx);
-        y[i] = (float)py + (float)(int)((by * c + bx * sn) * sy);
+        y[i] = (float)py + (float)(int)((shz_vec2_dot(shz_vec2_init(by, bx), shz_vec2_init(c, sn))) * sy);
     }
 }
 
@@ -279,7 +279,7 @@ static void draw_meter(const hud_sink_t *sink, int corner, const hud_meter_t *m,
         gmin = gmax = gflash = 0;
     } else if (!(m->flags & METER_SWITCH_COLOR_ON_STATE_CHANGE)) {
         float fade = reference_time < 0 ? 0 : 1.0f - reference_time;
-        fade = fade < 0 ? 0 : fade > 1 ? 1 : fade;
+        fade = shz_saturatef(fade);
         float f[4];
         unpack(m->flash_color, f);
         f[1] *= fade; f[2] *= fade; f[3] *= fade;
@@ -667,7 +667,7 @@ static void weapon_render_one(hud_state_t *s, const hud_sink_t *sink, uint32_t i
         if (e->e.fractional_digits) {
             if (!f.valid || st < 6) continue;
             float scale = 10000.0f, r = f.numbers_real[st];
-            float a = r < 0 ? -r : r;
+            float a = shz_fabsf(r);
             decimal = (int)fmodf_pos(a * scale, scale);
             value = (int)(r / (float)magazine);
         } else {
@@ -767,8 +767,8 @@ void hud_unit_render(hud_state_t *s, const hud_sink_t *sink, uint32_t unhi, cons
             hud_meter_t overcharge = def->shield.meter;
             static const uint32_t colors[5] = { 0, 0x00FF0000, 0x0000FF00, 0x00FFFF00, 0x007F00FF };
             for (int oc = 0; oc <= 4; oc++) {
-                float v = u->shield - (float)oc; v = v < 0 ? 0 : v > 1 ? 1 : v;
-                float last = s->last_shield - (float)oc; last = last < 0 ? 0 : last > 1 ? 1 : last;
+                float v = u->shield - (float)oc; v = shz_saturatef(v);
+                float last = s->last_shield - (float)oc; last = shz_saturatef(last);
                 int fading = last > v;
                 float maxv = fading ? last : v;
                 if (v <= 0.0f && maxv <= 0.0f) break;
@@ -831,14 +831,14 @@ void hud_damage_hit(hud_state_t *s, int32_t now, const float eye[3], const float
     float rx = shz_vec3_dot(shz_vec3_init(right[0], right[1], right[2]), delta);
     float ry = shz_vec3_dot(delta, shz_vec3_init(forward[0], forward[1], forward[2]));
     float rz = shz_vec3_dot(delta, shz_vec3_init(up[0], up[1], up[2]));
-    float m2 = rx * rx + ry * ry + rz * rz;
+    float m2 = shz_mag_sqr3f(rx, ry, rz);
     if (m2 <= 0.0f) return;
     float inv = shz_inv_sqrtf(m2);
     rx *= inv; ry *= inv; rz *= inv;
-    if (fabsf(rz) > 0.5f) s->damage_start[rz > 0.0f ? HUD_DAMAGE_TOP : HUD_DAMAGE_BOTTOM] = now;
+    if (shz_fabsf(rz) > 0.5f) s->damage_start[rz > 0.0f ? HUD_DAMAGE_TOP : HUD_DAMAGE_BOTTOM] = now;
     float angle = shz_atan2f(ry, rx);
     if (angle < 0.78539816f || angle > 2.35619449f)
-        s->damage_start[fabsf(angle) > 1.57079633f ? HUD_DAMAGE_LEFT : HUD_DAMAGE_RIGHT] = now;
+        s->damage_start[shz_fabsf(angle) > 1.57079633f ? HUD_DAMAGE_LEFT : HUD_DAMAGE_RIGHT] = now;
 }
 
 void hud_damage_render(hud_state_t *s, const hud_sink_t *sink, uint32_t hudg, int32_t now) {
@@ -873,8 +873,8 @@ void hud_nav_place(const hud_nav_view_t *view, const hud_nav_point_t *p, float h
                    hud_nav_place_t *out) {
     shz_vec3_t d = shz_vec3_sub(shz_vec3_init(p->pos[0], p->pos[1], p->pos[2]), shz_vec3_init(view->eye[0], view->eye[1], view->eye[2]));
     float distance = shz_sqrtf(shz_vec3_dot(d, d));
-    /* powf: the exact curve, once per active nav point per frame (shz_powf is a 5-10% approximation, wrong for a visible scale) */
-    float scale = distance > 15.0f ? 0.5f : powf(1.0f - distance * (1.0f / 15.0f), 0.7f) + 0.5f;
+    /* shz_powf (Gouache 2026-11-08): the nav arrow scale is at most 0.83 px off on a 32 px arrow, invisible in motion; tests/test_hud_nav_powf.py pins <= 1 px */
+    float scale = distance > 15.0f ? 0.5f : shz_powf(1.0f - distance * (1.0f / 15.0f), 0.7f) + 0.5f;
     float vx = shz_vec3_dot(d, shz_vec3_init(view->right[0], view->right[1], view->right[2]));
     float vy = shz_vec3_dot(d, shz_vec3_init(view->up[0], view->up[1], view->up[2]));
     float depth = shz_vec3_dot(d, shz_vec3_init(view->forward[0], view->forward[1], view->forward[2]));
@@ -890,7 +890,7 @@ void hud_nav_place(const hud_nav_view_t *view, const hud_nav_point_t *p, float h
     }
     float product = vertical_radius * horizontal_radius;
     float vc = vertical_radius * sx, hc = horizontal_radius * sy;
-    float edge = vc * vc + hc * hc;
+    float edge = shz_vec2_magnitude_sqr(shz_vec2_init(vc, hc));
     if (type == HUD_WAYPOINT_OFF_SCREEN || product * product <= edge) {
         if (edge > 1e-12f) {
             float k = shz_sqrtf(product * product * shz_invf(edge));
@@ -924,9 +924,9 @@ void hud_nav_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, 
         hud_nav_place_t at;
         hud_nav_place(view, p, hr, vr, (arrow->flags & HUD_WAYPOINT_DONT_ROTATE_OFFSCREEN) != 0, &at);
         float fade = 1.0f - arrow->fade;
-        fade = fade < 0.0f ? 0.0f : fade > 1.0f ? 1.0f : fade;
+        fade = shz_saturatef(fade);
         float opacity = arrow->opacity * 255.0f;
-        uint32_t alpha = (uint32_t)(opacity < 0.0f ? 0.0f : opacity > 255.0f ? 255.0f : opacity);
+        uint32_t alpha = (uint32_t)shz_clampf(opacity, 0.0f, 255.0f);
         uint32_t rgb = 0;
         for (int shift = 16; shift >= 0; shift -= 8) rgb |= (uint32_t)((float)((arrow->color >> shift) & 255) * fade) << shift;
         uint32_t argb = (alpha << 24) | rgb;
@@ -948,7 +948,7 @@ void hud_nav_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, 
         n.placement.x = (int16_t)(int)(sw * 0.5f * at.scale * 0.33000001f + (float)px) - (int16_t)inset_x;   /* hud_calculate_point adds the inset */
         n.placement.y = (int16_t)(int)(sh * 0.5f * at.scale * 0.66000003f + (float)py) - (int16_t)inset_y;
         float metres = at.distance * 3.0480001f;
-        float frac = shz_fmodf(fabsf(10000.0f * metres), 10000.0f);
+        float frac = shz_fmodf(shz_fabsf(10000.0f * metres), 10000.0f);
         draw_numbers(sink, digits_tag, HUD_ANCHOR_TOP_LEFT, &n, (int)metres, (int)frac, 0, 0, 0, 1.0f);
     }
 }

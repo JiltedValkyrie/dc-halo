@@ -20,6 +20,7 @@
 #define PILOT_FIRE_H
 
 #include <math.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <stdint.h>
 #include "weapon.h"
 
@@ -58,7 +59,7 @@ static inline const wpn_ai_pattern_t *pf_pattern(const pilot_fire_t *s, const wp
 
 static inline int16_t pf_ticks(float seconds) { return seconds <= 0.0f ? (int16_t)0 : seconds > 1000.0f ? (int16_t)30000 : (int16_t)(seconds * 30.0f); }   /* (short)(x * TICKS_PER_SECOND) */
 
-static inline float pf_range(const pf_ops_t *o, float lo, float hi) { return lo + (hi - lo) * o->random(o->user); }
+static inline float pf_range(const pf_ops_t *o, float lo, float hi) { return shz_lerpf(lo, hi, o->random(o->user)); }
 
 /* One tick. Returns the triggers held: bit 0 primary, bit 1 secondary. */
 static inline int pilot_fire_step(pilot_fire_t *s, const pf_in_t *in, const pf_ops_t *o) {

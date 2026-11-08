@@ -9,6 +9,7 @@
 #define DCE_HELD_MUZZLE_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 #include "anim.h"
 
@@ -54,7 +55,7 @@ static inline void held_ready_point(const float feet[3], float body_height, cons
 static inline int held_muzzle_usable(uint32_t now, uint32_t stamp, unsigned captured_weapon, unsigned weapon, const float muzzle[3], const float eye[3]) {
     if (!stamp || now < stamp || now - stamp > HELD_MUZZLE_MAX_AGE || captured_weapon != weapon) return 0;
     const float dx = muzzle[0] - eye[0], dy = muzzle[1] - eye[1], dz = muzzle[2] - eye[2];
-    return dx * dx + dy * dy + dz * dz <= HELD_MUZZLE_MAX_FROM_EYE * HELD_MUZZLE_MAX_FROM_EYE;
+    return shz_mag_sqr3f(dx, dy, dz) <= HELD_MUZZLE_MAX_FROM_EYE * HELD_MUZZLE_MAX_FROM_EYE;
 }
 
 #endif

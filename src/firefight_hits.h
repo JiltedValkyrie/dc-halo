@@ -39,14 +39,14 @@ static inline float fhit_angle_diff(float a, float b) {
     float d = a - b;
     while (d > 3.14159265f) d -= 6.28318531f;
     while (d < -3.14159265f) d += 6.28318531f;
-    return d < 0.0f ? -d : d;
+    return shz_fabsf(d);
 }
 
 /* A hit on the player from `source` (the actor's position; a source at the player's own feet, a fall or a script, has no direction and shows nothing). Returns 1 when an arrow was set or
  * refreshed. A hit from near the bearing of a live arrow refreshes it; else a free slot; else the oldest is replaced. */
 static inline int fhit_add(fhit_t *h, const float source[3], const float player[3]) {
     const float dx = source[0] - player[0], dy = source[1] - player[1];
-    if (dx * dx + dy * dy < 0.0004f) return 0;   /* on top of the player: no bearing */
+    if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) < 0.0004f) return 0;   /* on top of the player: no bearing */
     const float angle = shz_atan2f(dy, dx);
     int pick = -1;
     for (int i = 0; i < FHIT_MAX; i++)
@@ -92,14 +92,14 @@ static inline int fhit_edge_arrow(const float cam[3], const float right[3], cons
     const shz_vec3_t d = shz_vec3_init(pos[0] - cam[0], pos[1] - cam[1], pos[2] - cam[2]);
     const float r = shz_vec3_dot(d, shz_vec3_init(right[0], right[1], right[2]));
     const float f = shz_vec3_dot(d, shz_vec3_init(fwd[0], fwd[1], fwd[2]));
-    if (r * r + f * f < 1e-6f) return 0;
+    if (shz_vec2_magnitude_sqr(shz_vec2_init(r, f)) < 1e-6f) return 0;
     const float bearing = shz_atan2f(r, f);
     const shz_sincos_t sc = shz_sincosf(bearing);
     a->bearing = bearing;
     a->x = 320.0f + sc.sin * FHIT_RX;
     a->y = 240.0f - sc.cos * FHIT_RY;
     const float ox = a->x - 320.0f, oy = a->y - 240.0f;   /* outward from the screen centre */
-    const float inv = shz_inv_sqrtf(ox * ox + oy * oy);
+    const float inv = shz_inv_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(ox, oy)));
     a->dx = ox * inv; a->dy = oy * inv;
     a->alpha = 1.0f;
     return 1;
@@ -131,7 +131,7 @@ static inline void fhit_triangle(const fhit_arrow_t *a, float grow, float x[3], 
 
 /* an ARGB colour at `a` times its own opacity */
 static inline uint32_t fhit_argb(uint32_t argb, float a) {
-    const float k = (a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a) * (float)(argb >> 24);
+    const float k = shz_saturatef(a) * (float)(argb >> 24);
     return (uint32_t)(k + 0.5f) << 24 | (argb & 0x00ffffffu);
 }
 

@@ -56,7 +56,7 @@ static void line(uint16_t *pixels, int rows, int x, unsigned y, const char *text
 /* G7 (Gouache 2026-11-03): the screen is the last menu page's ink, flat: two untextured triangles, no texture, no RAM, no VRAM (the 2026-10-24 pulsing gradient's zero cost kept). */
 static void backdrop_quad(float y,float h,float z,uint32_t top,uint32_t bottom) {
     pvr_vertex_t v={0};
-    const float x0=floorf(0*hud_scale_x+hud_off+0.5f),x1=floorf(640*hud_scale_x+hud_off+0.5f),y0=floorf(y*hud_scale+0.5f),y1=floorf((y+h)*hud_scale+0.5f);
+    const float x0=shz_floorf(0*hud_scale_x+hud_off+0.5f),x1=shz_floorf(640*hud_scale_x+hud_off+0.5f),y0=shz_floorf(y*hud_scale+0.5f),y1=shz_floorf((y+h)*hud_scale+0.5f);
     v.flags=PVR_CMD_VERTEX;v.x=x0;v.y=y0;v.z=z;v.argb=top;pvr_prim(&v,sizeof(v));
     v.x=x1;pvr_prim(&v,sizeof(v));
     v.x=x0;v.y=y1;v.argb=bottom;pvr_prim(&v,sizeof(v));
@@ -66,7 +66,7 @@ static void backdrop_quad(float y,float h,float z,uint32_t top,uint32_t bottom) 
 static void quad(float x,float y,float w,float h,float z,uint32_t color) {
     pvr_vertex_t v={0};
     /* Whole pixels: a fractional edge samples a texel row differently on each interlaced field of a real 480i display (the text and the bar shimmer). */
-    x=floorf(x*hud_scale_x+hud_off+0.5f);y=floorf(y*hud_scale+0.5f);w=floorf(w*hud_scale_x+0.5f);h=floorf(h*hud_scale+0.5f);
+    x=shz_floorf(x*hud_scale_x+hud_off+0.5f);y=shz_floorf(y*hud_scale+0.5f);w=shz_floorf(w*hud_scale_x+0.5f);h=shz_floorf(h*hud_scale+0.5f);
     v.flags=PVR_CMD_VERTEX;v.x=x;v.y=y;v.z=z;v.argb=color;
     pvr_prim(&v,sizeof(v));
     v.x=x+w;v.u=1;pvr_prim(&v,sizeof(v));
@@ -260,7 +260,7 @@ static void progress_draw(size_t done,size_t total,int known) {
         pvr_poly_compile(&text,&ctx);
     }
     const mw_theme_t *th=mw_wash_theme;
-    const float bar_w=(float)th->list_w,bar=floorf(bar_w*fraction);
+    const float bar_w=(float)th->list_w,bar=shz_floorf(bar_w*fraction);
     const uint32_t ink=0xff000000u|((th->wash_rgb>>16&255u)*th->wash_peak/255u)<<16|((th->wash_rgb>>8&255u)*th->wash_peak/255u)<<8|(th->wash_rgb&255u)*th->wash_peak/255u;   /* the page's dim over black: no ring is resident in a load */
     /* Submit twice so the completed screen is flipped before blocking I/O. */
     for(unsigned frame=0;frame<2;frame++) {

@@ -1,4 +1,5 @@
 #include <math.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 #include "anim.h"
 
@@ -820,7 +821,7 @@ float anim_damage_move_speed(const anim_damage_t *d, int clip) {
 #define COS_FRONT_CONE (-0.5555702829935534f)
 
 int anim_damage_direction_from_angle(float angle) {
-    float m = angle < 0.0f ? -angle : angle;
+    float m = shz_fabsf(angle);
     if (m < 0.7853981852531433f) return ANIM_DAMAGE_BACK;
     if (m > 2.159845009446144f) return ANIM_DAMAGE_FRONT;
     return angle > 0.0f ? ANIM_DAMAGE_LEFT : ANIM_DAMAGE_RIGHT;
@@ -1145,9 +1146,9 @@ int rig_init(rig_t *rig, const uint8_t *nodes, int count, const uint8_t *map) {
         r[0] = m[0]; r[1] = m[3]; r[2] = m[6];
         r[3] = m[1]; r[4] = m[4]; r[5] = m[7];
         r[6] = m[2]; r[7] = m[5]; r[8] = m[8];
-        r[9] = -(r[0] * m[9] + r[3] * m[10] + r[6] * m[11]);
-        r[10] = -(r[1] * m[9] + r[4] * m[10] + r[7] * m[11]);
-        r[11] = -(r[2] * m[9] + r[5] * m[10] + r[8] * m[11]);
+        r[9] = -(shz_dot6f(r[0], r[3], r[6], m[9], m[10], m[11]));
+        r[10] = -(shz_dot6f(r[1], r[4], r[7], m[9], m[10], m[11]));
+        r[11] = -(shz_dot6f(r[2], r[5], r[8], m[9], m[10], m[11]));
         rig->map[i] = map ? map[i] : (uint8_t)i;
     }
     return 0;

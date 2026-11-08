@@ -10,6 +10,7 @@
 #define DCE_CINE_WING_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 #include "energy_glow.h"
 
 #define CINE_WING_SLOTS 3               /* Banshees with a ribbon at once (the gameplay WING_SLOTS) */
@@ -46,7 +47,7 @@ static inline float cine_wing_step(cine_wing_t *w, int fresh, uint32_t tick, con
     const uint32_t dt = tick - w->tick;
     if (!dt) return w->c;   /* the same scene tick drawn twice (a frame between two ticks): nothing moved */
     const float dx = centre[0] - w->centre[0], dy = centre[1] - w->centre[1], dz = centre[2] - w->centre[2];
-    const float step = shz_sqrtf(dx * dx + dy * dy + dz * dz);
+    const float step = shz_sqrtf(shz_mag_sqr3f(dx, dy, dz));
     if (step > CINE_WING_TELEPORT_WU * (float)dt) { cine_wing_restart(w, tick, tips, centre); return 0.0f; }
     w->c = cine_wing_boost(step * 30.0f / (float)dt);
     for (int t = 0; t < 2; t++) {

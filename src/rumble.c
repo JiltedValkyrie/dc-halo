@@ -46,7 +46,7 @@ static float scripted_motors[2], scripted_max, scripted_timer, scripted_total, s
 static int scripted_active, scripted_stopping;
 static int paused;   /* rumble_pause: the pack is silent and rumble_update sends nothing; the scripted effect and its timers wait where they were */
 
-static float clamp01(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
+static float clamp01(float x) { return shz_saturatef(x); }
 
 /* OpenCE periodic_functions.c builds these curves from the equations below,
  * then samples a 256-entry byte table. SH4ZAM supplies the sqrt/sine operations. */

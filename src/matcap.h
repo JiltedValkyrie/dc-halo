@@ -107,7 +107,7 @@ static inline float matcap_sheen(shz_vec3_t n, shz_vec3_t p, float *u, float *v)
     *u = 0.5f + r.x * k;
     *v = 0.5f - r.y * k;
     float w = shz_saturatef((-d * inv - 0.05f) * 5.0f);
-    return w * w * (3.0f - 2.0f * w);
+    return shz_smoothstepf(w, 0.0f, 1.0f);
 }
 
 #endif

@@ -75,7 +75,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("hud_set_aspect(xsq);", function("video_apply_options"))
         self.assertIn("void hud_set_aspect(float squeeze) { aspect=squeeze;hud_game_set_aspect(squeeze); }", read("src/hud.c"))
         hud = read("src/hud_game.c")
-        self.assertIn("o.x[i] = (320.0f + (px - 320.0f) * squeeze) * hud_scale_x + hud_off;", hud)
+        self.assertIn("o.x[i] = (shz_lerpf(320.0f, px, squeeze)) * hud_scale_x + hud_off;", hud)
         self.assertIn("o.y[i] = py * hud_scale;", hud)
         layout = read("src/hud_layout.c")
         self.assertIn("px = HUD_WIDTH / 2 + (float)ox;", layout)

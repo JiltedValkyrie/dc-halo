@@ -136,8 +136,8 @@ static void edge_point(const sv_mesh_t *m, unsigned i, unsigned j, float near_z,
     if (i > j) { unsigned s = i; i = j; j = s; }
     const float *a = m->v[i], *b = m->v[j];
     const float t = (near_z - a[2]) / (b[2] - a[2]);
-    out[0] = a[0] + (b[0] - a[0]) * t;
-    out[1] = a[1] + (b[1] - a[1]) * t;
+    out[0] = shz_lerpf(a[0], b[0], t);
+    out[1] = shz_lerpf(a[1], b[1], t);
     out[2] = near_z;
 }
 
@@ -206,11 +206,11 @@ int sv_clip_near(const sv_mesh_t *m, float near_z, float out[SV_CLIP_MAX_TRIS][3
 }
 
 float sv_shadow_scale(const float shadow_color[3], float intensity) {
-    const float darkness = 1.0f - (shadow_color[0] * 0.299f + shadow_color[1] * 0.587f + shadow_color[2] * 0.114f);
+    const float darkness = 1.0f - (shz_dot6f(shadow_color[0], shadow_color[1], shadow_color[2], 0.299f, 0.587f, 0.114f));
     const float s = 1.0f - shz_saturatef(darkness) * shz_saturatef(intensity);
     return s < SV_SCALE_MIN ? SV_SCALE_MIN : s;
 }
 
 float sv_scale_step(float current, float target) {
-    return current + (target - current) * SV_SCALE_RATE;
+    return shz_lerpf(current, target, SV_SCALE_RATE);
 }

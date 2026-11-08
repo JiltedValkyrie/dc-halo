@@ -26,7 +26,7 @@ class Host(unittest.TestCase):
             self.skipTest("needs a compiler")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/rumble_fire_test.c"), "-o", str(exe), "-lm"], check=True)
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/rumble_fire_test.c"), "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout)
         self.assertIn("rumble_fire_test: ok", out.stdout)

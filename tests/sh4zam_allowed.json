@@ -408,6 +408,252 @@
    "kind": "clamp",
    "contains": "n = n < 1 ? 1 : n > JIG_MAX_SUBSTEPS ? JIG_MAX_SUBSTEPS : n;",
    "reason": "no SH4ZAM equivalent: integer clamp (shz_clampf is float)"
+  },
+  {
+   "file": "src/audio.c",
+   "kind": "clamp",
+   "contains": "void audio_music_set_volume(int volume) { want_volume = volume < 0 ? 0",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/body_motion.h",
+   "kind": "clamp",
+   "contains": "n = n < 1 ? 1 : n > JIG_MAX_SUBSTEPS ? JIG_MAX_SUBSTEPS : n;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/body_motion.h",
+   "kind": "clamp",
+   "contains": "n = n < 1 ? 1 : n > JIG_MAX_SUBSTEPS ? JIG_MAX_SUBSTEPS : n;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/body_motion.h",
+   "kind": "clamp",
+   "contains": "n = n < 1 ? 1 : n > JIG_MAX_SUBSTEPS ? JIG_MAX_SUBSTEPS : n;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/dialogue.c",
+   "kind": "clamp",
+   "contains": "static int clamp_volume(int v) { return v < 0 ? 0 : v > 255 ? 255 : v;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/firefight_allies.h",
+   "kind": "clamp",
+   "contains": "a->players = (uint8_t)(players < 1 ? 1 : players > 4 ? 4 : players);",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/firefight_overlay.h",
+   "kind": "clamp",
+   "contains": "s = s < 0 ? 0 : s > top ? top : s;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/firefight_waves.h",
+   "kind": "clamp",
+   "contains": "return r < 1u ? 1u : r > roster ? roster : r;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/firefight_waves.h",
+   "kind": "clamp",
+   "contains": "return w < 1 ? 1 : w > FF_WAVES ? FF_WAVES : w;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/hud_game.c",
+   "kind": "clamp",
+   "contains": "void hud_game_set_margin(int level) { level = level < 0 ? 0 : level > ",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/hud_layout.c",
+   "kind": "clamp",
+   "contains": "a0 = a0 < 0 ? 0 : a0 > 255 ? 255 : a0;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/hud_layout.c",
+   "kind": "clamp",
+   "contains": "a1 = a1 < 0 ? 0 : a1 > 255 ? 255 : a1;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/hud_layout.c",
+   "kind": "clamp",
+   "contains": "int age_pct = (int)(ws->age * 100.0f); age_pct = age_pct < 0 ? 0 : age",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/hud_layout.c",
+   "kind": "clamp",
+   "contains": "static int clamp255(float v) { int i = (int)v; return i < 0 ? 0 : i > ",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/hud_layout.c",
+   "kind": "clamp",
+   "contains": "static int clamp255r(float v) { int i = (int)rintf(v); return i < 0 ? ",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/menu.c",
+   "kind": "clamp",
+   "contains": "static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/menu_draw.c",
+   "kind": "abs",
+   "contains": "units < 0 ? -units : units, units < 0 ? \"fewer\" : \"more\", gap < 0 ? -g",
+   "reason": "no SH4ZAM equivalent (integer abs: shz_fabsf is float only)"
+  },
+  {
+   "file": "src/menu_draw.c",
+   "kind": "clamp",
+   "contains": "lines = lines < 1 ? 1 : lines > 2 ? 2 : lines;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/mp_authority.h",
+   "kind": "clamp",
+   "contains": "static inline uint16_t mp_authority_rounds(int value) { return (uint16",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/mp_deathvox.h",
+   "kind": "clamp",
+   "contains": "return pan < 0 ? 0 : pan > 255 ? 255 : pan;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/mp_items.h",
+   "kind": "abs",
+   "contains": "const int own = it->spawn_time < 0 ? -it->spawn_time : it->spawn_time;",
+   "reason": "no SH4ZAM equivalent (integer abs: shz_fabsf is float only)"
+  },
+  {
+   "file": "src/outpost_bodies.h",
+   "kind": "length_sq",
+   "contains": "const long d = dr * dr + dg * dg + db * db;",
+   "reason": "no SH4ZAM equivalent (integer long squared distance)"
+  },
+  {
+   "file": "src/outpost_reader.h",
+   "kind": "abs",
+   "contains": "const int a = d < 0 ? -d : d;",
+   "reason": "no SH4ZAM equivalent (integer abs: shz_fabsf is float only)"
+  },
+  {
+   "file": "src/outpost_save.h",
+   "kind": "clamp",
+   "contains": "o->bot[id].affinity = (uint8_t)(a < 0 ? 0 : a > 100 ? 100 : a);",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/perception.h",
+   "kind": "clamp",
+   "contains": "return factor[knowledge < 0 ? 0 : knowledge > 3 ? 3 : knowledge];",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/perception.h",
+   "kind": "clamp",
+   "contains": "return speed[knowledge < 0 ? 0 : knowledge > 3 ? 3 : knowledge][percep",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/plasma_shield.h",
+   "kind": "length_sq",
+   "contains": "#define PLASMA_SHIELD_SIZE (8 + 4 * 4 + 4 * 4 + 4 * 4 + 5 * 4 + 5 * 4 ",
+   "reason": "integer constant expression (a byte size), not float maths: no SH4ZAM equivalent"
+  },
+  {
+   "file": "src/rumble.c",
+   "kind": "clamp",
+   "contains": "void rumble_set_strength(int percent) { strength_percent = percent < 0",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/sndmath.h",
+   "kind": "clamp",
+   "contains": "return v < 0 ? 0 : v > 255 ? 255 : v;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/spatial.c",
+   "kind": "clamp",
+   "contains": "*pan = v < 0 ? 0 : v > 255 ? 255 : v;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/sun_glow.c",
+   "kind": "clamp",
+   "contains": "return (unsigned char)(previous + (step < 1 ? 1 : step > d ? d : step)",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/sun_glow.c",
+   "kind": "clamp",
+   "contains": "return (unsigned char)(previous - (step < 1 ? 1 : step > d ? d : step)",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/vehicle.c",
+   "kind": "clamp",
+   "contains": "a = a < 0 ? 0 : a > 2 ? 2 : a;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/vehicle_fx_density.c",
+   "kind": "clamp",
+   "contains": "percent = p < VEHICLE_FX_PERCENT_MIN ? VEHICLE_FX_PERCENT_MIN : p > VE",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/vehsound.c",
+   "kind": "clamp",
+   "contains": "c->pitch256 = q < SFX_PITCH_MIN ? SFX_PITCH_MIN : q > SFX_PITCH_MAX ? ",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/video.c",
+   "kind": "clamp",
+   "contains": "snd_stream_volume(stream, volume < 0 ? 0 : volume > 255 ? 255 : volume",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/video_costs.c",
+   "kind": "clamp",
+   "contains": "return level < 0 ? 0 : level > max_pips ? max_pips : level;",
+   "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
+  },
+  {
+   "file": "src/hud_game.c",
+   "kind": "libm:powf",
+   "contains": "alpha *= powf(f, 1.9f);",
+   "reason": "KEEP libm powf: shz_powf is 13 of 255 alpha steps off and the message fade pops at its first frame (visible; Gouache 2026-11-08)"
+  },
+  {
+   "file": "src/hud_game.c",
+   "kind": "libm:powf",
+   "contains": "alpha *= powf(f, 1.9f);",
+   "reason": "KEEP libm powf: shz_powf is 13 of 255 alpha steps off and the message fade pops at its first frame (visible; Gouache 2026-11-08)"
+  },
+  {
+   "file": "src/hud_sensor.c",
+   "kind": "libm:powf",
+   "contains": "b->map = in->range * powf(d / in->range, 0.7f)",
+   "reason": "KEEP libm powf: shz_powf puts a radar blip 1.1 px off, a distance read (Gouache 2026-11-08)"
+  },
+  {
+   "file": "src/hud_sensor.c",
+   "kind": "libm:powf",
+   "contains": "radius_tab[h] = powf(1.0f - (float)(SENSOR_HISTORY - h) * 0.1f, 3.5f)",
+   "reason": "KEEP libm powf: the radar trail table is computed once, no speed gain (Gouache 2026-11-08)"
   }
  ]
 }

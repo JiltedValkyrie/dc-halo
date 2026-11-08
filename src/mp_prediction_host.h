@@ -6,6 +6,7 @@
 #ifndef DCE_MP_PREDICTION_HOST_H
 #define DCE_MP_PREDICTION_HOST_H
 #include "mp_input.h"
+#include <sh4zam/shz_sh4zam.h>
 #include "mp_prediction.h"
 #include "bipmove.h"
 
@@ -62,13 +63,13 @@ static inline void mp_prediction_bound(mp_prediction_host_t *h, uint32_t now, ui
     }
     const float forward = shz_fmaxf(net_f32_or_zero(&pi->run_forward_speed), net_f32_or_zero(&pi->run_backward_speed));
     const float sideways = net_f32_or_zero(&pi->run_sideways_speed);
-    float run = shz_sqrtf(forward*forward + sideways*sideways) * (1.0f/30.0f);
+    float run = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(forward, sideways))) * (1.0f/30.0f);
     run_scale = net_f32_or_zero(&run_scale);
     if (run_scale > 1.0f) run *= run_scale;
     run = net_f32_or_zero(&run);
     const float jump = shz_fmaxf(net_f32_or_zero(&kind->jump_velocity), 0.0f);
     const float crouch = shz_fmaxf(net_f32_or_zero(&kind->height_standing) - net_f32_or_zero(&kind->height_crouching), 0.0f);
-    float base = 2.0f * shz_sqrtf(run*run + jump*jump);
+    float base = 2.0f * shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(run, jump)));
     base = net_f32_or_zero(&base);
     float speed = shz_vec3_magnitude(velocity);
     if (taken > base) speed -= taken - base; /* the client's accepted velocity cannot amplify its allowance */

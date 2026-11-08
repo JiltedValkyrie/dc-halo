@@ -45,12 +45,13 @@ typedef struct {
     int valid;
 } xf_planes_t;
 
+/* SHZ_SH4_DOT_FIPR must stay OFF (shz_scalar_sh4.inl.h): only then are shz_dot6f / shz_dot8f / shz_vec3_dot here (xfp_plane, xfp_clear) the plain fmac sums; with FIPR on, these dots go back on the held list. */
 static inline void xfp_plane(float *p, const float *e, float c0, float c1, float c2, float off) {
-    const float a0 = c0 * e[0] + c1 * e[1] + c2 * e[2];
-    const float a1 = c0 * e[3] + c1 * e[4] + c2 * e[5];
-    const float a2 = c0 * e[6] + c1 * e[7] + c2 * e[8];
+    const float a0 = shz_dot6f(c0, c1, c2, e[0], e[1], e[2]);
+    const float a1 = shz_dot6f(c0, c1, c2, e[3], e[4], e[5]);
+    const float a2 = shz_dot6f(c0, c1, c2, e[6], e[7], e[8]);
     p[0] = a0; p[1] = a1; p[2] = a2;
-    p[3] = c0 * e[9] + c1 * e[10] + c2 * e[11] - off;
+    p[3] = shz_dot6f(c0, c1, c2, e[9], e[10], e[11]) - off;
     p[4] = shz_fabsf(a0); p[5] = shz_fabsf(a1); p[6] = shz_fabsf(a2); p[7] = 0.0f;
 }
 

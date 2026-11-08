@@ -734,7 +734,7 @@ static void test_nav(void) {
     CHECK(at.type == HUD_WAYPOINT_ON_SCREEN && fabsf(at.x - 320) < 0.01f && fabsf(at.y - 240) < 0.01f && at.scale == 0.5f && fabsf(at.distance - 20) < 1e-3f);
     p.pos[0] = 5; p.pos[1] = -1;   /* right of the view: x grows */
     hud_nav_place(&view, &p, hr, vr, 0, &at);
-    CHECK(at.type == HUD_WAYPOINT_ON_SCREEN && at.x > 320 && fabsf(at.scale - (powf(1.0f - at.distance / 15.0f, 0.7f) + 0.5f)) < 1e-4f);
+    CHECK(at.type == HUD_WAYPOINT_ON_SCREEN && at.x > 320 && fabsf(at.scale - (powf(1.0f - at.distance / 15.0f, 0.7f) + 0.5f)) < 1.0f / 32.0f);   /* shz_powf in hud_layout.c: <= 1 px on the 32 px arrow (test_hud_nav_powf.py), not 1e-4 */
     p.occluded = 1;
     hud_nav_place(&view, &p, hr, vr, 0, &at);
     CHECK(at.type == HUD_WAYPOINT_OCCLUDED);

@@ -307,7 +307,7 @@ void sun_glow_texture(unsigned char *out, unsigned side) {
     for (unsigned y = 0; y < side; y++)
         for (unsigned x = 0; x < side; x++) {
             float dx = ((float)x + 0.5f - half) * inv, dy = ((float)y + 0.5f - half) * inv;
-            float r = shz_sqrtf(dx * dx + dy * dy);
+            float r = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)));
             float v = 1.0f - shz_smoothstepf_safe(r, 0.05f, 1.0f);
             unsigned at = 0;
             for (unsigned b = 0; (1u << b) < side; b++)   /* PVR twiddle: x on the odd bits, y on the even */

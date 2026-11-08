@@ -22,7 +22,7 @@ static void scan(hud_sensor_slot_t *slot, const hud_sensor_in_t *in) {   /* moti
         const hud_sensor_unit_t *unit = &in->units[u];
         if (!unit->valid || !unit->moving) continue;   /* should_track_object, should_draw_object */
         float d[3] = { unit->pos[0] - in->eye[0], unit->pos[1] - in->eye[1], unit->pos[2] - in->eye[2] };
-        if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > in->range * in->range) continue;
+        if (shz_mag_sqr3f(d[0], d[1], d[2]) > in->range * in->range) continue;
         slot->blip[count].type = (int8_t)(unit->self ? BLIP_SELF : unit->enemy ? BLIP_ENEMY : BLIP_FRIEND);
         slot->blip[count].size = (int8_t)unit->size;
         slot->blip[count].unit = (int16_t)u;
@@ -43,7 +43,7 @@ static void refresh(hud_sensor_slot_t *slot, const hud_sensor_in_t *in) {   /* u
         b->rel[1] = unit->pos[1] - in->eye[1];
         /* motion_sensor.c's distance compression: depends on the blip's range alone (rotation keeps it), so the powf runs here once per
          * refresh instead of once per blip per history slot per frame. */
-        float d2 = b->rel[0] * b->rel[0] + b->rel[1] * b->rel[1];
+        float d2 = shz_vec2_magnitude_sqr(shz_vec2_init(b->rel[0], b->rel[1]));
         float d = d2 > 0.015625f * 0.015625f ? d2 * shz_inv_sqrtf(d2) : 0.015625f;
         b->map = in->range * powf(d / in->range, 0.7f) * (in->scale / in->range) / d;
     }
@@ -85,8 +85,8 @@ void hud_sensor_draw(const hud_sensor_t *s, const hud_sensor_in_t *in, const hud
         for (int i = 0; i < SENSOR_MAX_BLIPS; i++) {
             const hud_sensor_blip_t *b = &slot->blip[i];
             if (b->type == BLIP_NONE) continue;
-            float x = b->rel[0] * cs - b->rel[1] * sn, y = b->rel[0] * sn + b->rel[1] * cs;   /* rotate_vector2d */
-            float d2 = x * x + y * y;
+            float x = b->rel[0] * cs - b->rel[1] * sn, y = shz_vec2_dot(shz_vec2_init(b->rel[0], b->rel[1]), shz_vec2_init(sn, cs));   /* rotate_vector2d */
+            float d2 = shz_vec2_magnitude_sqr(shz_vec2_init(x, y));
             if (d2 >= in->range * in->range) continue;
             x *= b->map; y *= b->map;   /* pixels from the centre, rotated so the view's forward is -y */
             float size = size_scale[b->size < 0 || b->size > 2 ? 0 : b->size] + radius;

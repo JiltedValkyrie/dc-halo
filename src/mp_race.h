@@ -7,6 +7,7 @@
 #define MP_RACE_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 #include "mp_netgame.h"
 #include "mp_presets.h"
@@ -206,7 +207,7 @@ static inline int mp_race_find(const mp_race_t *r, const mp_netgame_t *ng, const
         const mp_netgame_flag_t *f = &ng->flag[r->slot_index[s]];
         const float dx = pos[0] - f->pos[0], dy = pos[1] - f->pos[1], dz = pos[2] - f->pos[2];
         if (zwin > 0.0f && (dz > zwin || dz < -zwin)) continue;
-        const float d = dx * dx + dy * dy + dz * dz;   /* distance_squared3d <= radius^2 AND |dz| <= height (game_engine.c:5603-5644) */
+        const float d = shz_mag_sqr3f(dx, dy, dz);   /* distance_squared3d <= radius^2 AND |dz| <= height (game_engine.c:5603-5644) */
         if (d <= bd) { bd = d; best = s; }
     }
     return best;

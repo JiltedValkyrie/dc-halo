@@ -6,7 +6,7 @@
 #include <sh4zam/shz_sh4zam.h>
 
 float shadow_intensity(float diameter_px, const float shadow_color[3], float camo) {
-    float darkness = 1.0f - (shadow_color[0] * 0.299f + shadow_color[1] * 0.587f + shadow_color[2] * 0.114f);
+    float darkness = 1.0f - (shz_dot6f(shadow_color[0], shadow_color[1], shadow_color[2], 0.299f, 0.587f, 0.114f));
     if (!(diameter_px > SHADOW_MIN_PIXELS) || !(darkness > SHADOW_MIN_DARKNESS))
         return 0.0f;
     float size = shz_saturatef((diameter_px - SHADOW_MIN_PIXELS) * 0.06666667f);
@@ -29,7 +29,7 @@ void shadow_disc_texture(uint16_t *out, unsigned side) {
     for (unsigned y = 0; y < side; y++)
         for (unsigned x = 0; x < side; x++) {
             float dx = ((float)x + 0.5f - half) * inv_half, dy = ((float)y + 0.5f - half) * inv_half;
-            float r = shz_sqrtf(dx * dx + dy * dy);
+            float r = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)));
             float v = 1.0f - shz_smoothstepf_safe(r, 0.2f, 1.0f);   /* a soft round blob feathered over most of its radius (the user's ruling 2026-10-21); a blurred silhouette (rasterizer_shadow_convolve) stands in */
             unsigned g6 = (unsigned)(v * 63.0f + 0.5f), rb = (unsigned)(v * 31.0f + 0.5f);
             out[y * side + x] = (uint16_t)(rb << 11 | g6 << 5 | rb);
@@ -42,7 +42,7 @@ void shadow_box_texture(uint16_t *out, unsigned side) {
         for (unsigned x = 0; x < side; x++) {
             float dx = ((float)x + 0.5f - half) * inv_half, dy = ((float)y + 0.5f - half) * inv_half;
             float d2 = dx * dx, e2 = dy * dy;
-            float r = shz_sqrtf(shz_sqrtf(d2 * d2 + e2 * e2));   /* the superellipse norm (|dx|^4 + |dy|^4)^(1/4): a box with round corners */
+            float r = shz_sqrtf(shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(d2, e2))));   /* the superellipse norm (|dx|^4 + |dy|^4)^(1/4): a box with round corners */
             float v = 1.0f - shz_smoothstepf_safe(r, SHADOW_BOX_CORE, 1.0f);
             unsigned g6 = (unsigned)(v * 63.0f + 0.5f), rb = (unsigned)(v * 31.0f + 0.5f);
             out[y * side + x] = (uint16_t)(rb << 11 | g6 << 5 | rb);
@@ -87,7 +87,7 @@ void shadow_foot_texture(uint16_t *out, unsigned side) {
             const float d = along - foot_y;
             float v;
             if (d <= 0.0f) {   /* behind the foot: the round heel */
-                const float r = shz_sqrtf(u * u + d * d);
+                const float r = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(u, d)));
                 v = 1.0f - shz_smoothstepf_safe(r, 0.25f, 0.6f);
             } else {   /* the cone */
                 const float half = 0.6f + 0.4f * shz_saturatef(d * 0.8333333f);
@@ -205,7 +205,7 @@ int shadow_slot_pick(const uint8_t *prio, const float *dist2, unsigned count, un
 }
 
 float shadow_calibur_scale(float intensity) {
-    const float k = intensity < 0.0f ? 0.0f : intensity > 1.0f ? 1.0f : intensity;
+    const float k = shz_saturatef(intensity);
     return 1.0f - (1.0f - SHADOW_CALIBUR_KEEP) * k;
 }
 

@@ -16,6 +16,7 @@
  * pushed by a blast). Both through the normal death event: the wave counts the kill, no style, no score beyond the wave rule. A flyer (a sentinel) is held in by the barrier and only
  * gets the walk-in limit. The player (and a Chief bot) who is outside for FFSR_PLAYER_BACK_S is put back on his last ground inside: no damage, no death. */
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 
 #define FFSR_ANGLES 24
@@ -44,7 +45,7 @@ typedef struct {
 typedef float (*ffsr_ground_fn)(void *user, float x, float y, float zc);
 typedef int (*ffsr_sweep_fn)(void *user, const float a[3], const float b[3]);
 
-static inline float ffsr_absf(float v) { return v < 0.0f ? -v : v; }
+static inline float ffsr_absf(float v) { return shz_fabsf(v); }
 
 /* The play area: which cells of a 1 wu grid over the barrier's circle can be walked to from the baked starts (4-connected, ground within FFSR_STEP_MAX between neighbours). A lane whose
  * inside end is not in it leads to ground cut off from the fight (the foot of a plateau's cliff, a rock above the arena, the floor under it): the enemy would walk in and never meet anybody,
@@ -59,7 +60,7 @@ static inline unsigned ffsr_flood(int16_t *zc, uint8_t *reach, float cx, float c
         for (int ix = 0; ix < n; ix++) {
             const float dx = (float)(ix - h), dy = (float)(iy - h);
             int16_t v = (int16_t)(-32768);
-            if (dx * dx + dy * dy <= radius * radius) {
+            if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) <= radius * radius) {
                 const float z = ground(user, cx + dx, cy + dy, cz);
                 if (z > FFSR_NO_GROUND * 0.5f && z - cz < 300.0f && z - cz > -300.0f) v = (int16_t)((z - cz) * 100.0f);
             }

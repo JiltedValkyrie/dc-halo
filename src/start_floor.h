@@ -5,6 +5,7 @@
  * the collision BSP and, when it is bad, moves the player to the nearest cluster centre with a floor under it. A developer tool: OpenCE has no start point list.
  * Pure over src/collision.c (host-tested, tests/test_start_floor.py). Not called by a normal start. */
 #include "collision.h"
+#include <sh4zam/shz_sh4zam.h>
 
 #define START_FLOOR_MAX_DROP 2.0f   /* Lead 11-07: more than this to the floor is a fall */
 #define START_FLOOR_ROOM 1.5f       /* a candidate floor needs this much open space over it */
@@ -18,7 +19,7 @@ static inline int start_floor_check(const float feet[3], float *floor_z) {
     if (coll_point_leaf(a) < 0) return START_FLOOR_SOLID;
     coll_trace_t t;
     if (!coll_trace_structure(a, b, 0.0f, &t) || t.fraction >= 1.0f) return START_FLOOR_FALL;
-    *floor_z = a[2] + (b[2] - a[2]) * t.fraction;
+    *floor_z = shz_lerpf(a[2], b[2], t.fraction);
     return START_FLOOR_OK;
 }
 
@@ -30,7 +31,7 @@ static inline int start_floor_column(float x, float y, float top, float bottom, 
         const float b[3] = { x, y, bottom };
         coll_trace_t t;
         if (!coll_trace_structure(p, b, 0.0f, &t) || t.fraction >= 1.0f) return 0;
-        const float z = p[2] + (bottom - p[2]) * t.fraction;
+        const float z = shz_lerpf(p[2], bottom, t.fraction);
         const float room[3] = { x, y, z + START_FLOOR_ROOM };
         if (coll_point_leaf(room) >= 0) { *floor_z = z; return 1; }
         p[2] = z - 0.25f;
@@ -49,7 +50,7 @@ static inline int start_floor_pick(const float feet[3], const float (*lo)[3], co
         const float cx = 0.5f * (lo[c][0] + hi[c][0]), cy = 0.5f * (lo[c][1] + hi[c][1]);
         float z;
         if (!start_floor_column(cx, cy, hi[c][2] + 1.0f, lo[c][2] - 1.0f, &z)) continue;
-        const float dx = cx - feet[0], dy = cy - feet[1], dz = z - feet[2], d2 = dx * dx + dy * dy + dz * dz;
+        const float dx = cx - feet[0], dy = cy - feet[1], dz = z - feet[2], d2 = shz_mag_sqr3f(dx, dy, dz);
         if (best < 0 || d2 < best_d2) { best = c; best_d2 = d2; out[0] = cx; out[1] = cy; out[2] = z; }
     }
     return best;

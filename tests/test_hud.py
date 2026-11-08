@@ -52,7 +52,7 @@ class ControlsTests(unittest.TestCase):
             self.skipTest("host gcc unavailable")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests" / test),
+            subprocess.run([cc, "-std=c11", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests" / test),
                             *[str(ROOT / "src" / s) for s in sources], "-o", str(exe)], check=True)
             result = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

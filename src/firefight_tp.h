@@ -134,7 +134,7 @@ static inline int fftp_turn_step(fftp_turn_t *t, float yaw, int moving, float dt
 
 /* The directional move clip of the stick (forward, strafe right, in -1..1) against the body that faces the aim: -1 front, 0 back, 1 left, 2 right (level.c's stance_dir order); dead zone 0.2. -2: standing. */
 static inline int fftp_move_slot_dz(float fwd, float right, float dead) {
-    const float af = fwd < 0.0f ? -fwd : fwd, ar = right < 0.0f ? -right : right;
+    const float af = shz_fabsf(fwd), ar = shz_fabsf(right);
     if (af < dead && ar < dead) return -2;
     if (af >= ar) return fwd >= 0.0f ? -1 : 0;
     return right > 0.0f ? 2 : 1;

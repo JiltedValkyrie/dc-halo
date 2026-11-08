@@ -15,6 +15,7 @@
  *   (firefight_hog.h: it boards while the player rides, the free seat it left first). A walk given up blocks the next exit for FFHL_SEAT_COOL_S. No teleport: it walks both ways.
  * Distances in world units (1 wu is about 3 m); seconds. Portable C (host tested, tests/firefight_heal_test.c). Cost: one pass over the level's pickups (GP_MAX_PICKUPS) a bot a frame. */
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 
 #define FFHL_HEALTH 0.80f          /* B4's FFA_PICKUP_HEALTH */
 #define FFHL_SHIELD 0.50f          /* B4's FFA_PICKUP_SHIELD */
@@ -40,7 +41,7 @@ typedef struct { float pos[3]; float health, max_body, shield, max_shield, enemy
 typedef struct { int8_t pack; uint8_t from_seat; float t, cool, seat_cool; } ffhl_t;    /* one bot: the committed pack (-1 none), whether it got out of a seat for it, the walk's age, the cooldowns */
 
 static inline void ffhl_init(ffhl_t *s) { s->pack = -1; s->from_seat = 0; s->t = s->cool = s->seat_cool = 0.0f; }
-static inline float ffhl_d2(const float a[3], const float b[3]) { const float x = a[0] - b[0], y = a[1] - b[1]; return x * x + y * y; }
+static inline float ffhl_d2(const float a[3], const float b[3]) { const float x = a[0] - b[0], y = a[1] - b[1]; return shz_vec2_magnitude_sqr(shz_vec2_init(x, y)); }
 static inline int ffhl_wants(const ffhl_bot_t *b, unsigned kind) {
     if (kind == FFHL_PACK_HEALTH) return b->max_body > 0.0f && b->health < b->max_body * FFHL_HEALTH;
     if (kind == FFHL_PACK_SHIELD) return b->max_shield > 0.0f && b->shield < b->max_shield * FFHL_SHIELD;

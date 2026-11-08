@@ -97,7 +97,7 @@ static inline void ffs_step(ffs_t *s, const float thr[3], const float fwd[2], fl
     /* the sidestep: flips side after FFS_SIDESTEP wu sideways */
     if (thr[1] != 0.0f) {
         const float side = shz_vec2_dot(shz_vec2_init(delta[0], delta[1]), shz_vec2_init(left[0], left[1]));
-        s->side_left -= side < 0.0f ? -side : side;
+        s->side_left -= shz_fabsf(side);
         if (s->side_left <= 0.0f) { s->side = (int8_t)-s->side; s->side_left = FFS_SIDESTEP; }
     }
 }

@@ -18,6 +18,7 @@
 #define MODEL_TIER_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 
 #define MODEL_TIER_PERFORMANCE 0
@@ -80,7 +81,7 @@ static inline int model_tier_geom(const model_tier_t *t, unsigned perm, unsigned
  * in a cinematic never switches (REAL_MAX pixels). */
 static inline int model_tier_far(const model_tier_t *t, float focal, float scale, float depth, int movie_star_in_cinematic) {
     if (!t->rows || t->far_pixels <= 0.0f || movie_star_in_cinematic) return 0;
-    float z = depth < 0.0f ? -depth : depth;
+    float z = shz_fabsf(depth);
     if (z < 0.1f) z = 0.1f;
     return focal * 2.0f * t->radius * scale < t->far_pixels * z;
 }
@@ -91,7 +92,7 @@ static inline int model_tier_far(const model_tier_t *t, float focal, float scale
  * edge + hold, near inside edge - hold (the lead's piece B hysteresis, about 0.5 wu in all, the band is 2 * hold). was_far is last frame's answer. */
 static inline int model_tier_far_hold(const model_tier_t *t, float focal, float scale, float depth, int movie_star_in_cinematic, int was_far, float hold) {
     if (!t->rows || t->far_pixels <= 0.0f || movie_star_in_cinematic) return 0;
-    float z = depth < 0.0f ? -depth : depth;
+    float z = shz_fabsf(depth);
     if (z < 0.1f) z = 0.1f;
     const float edge = focal * 2.0f * t->radius * scale / t->far_pixels;
     return z > (was_far ? edge - hold : edge + hold);
@@ -106,7 +107,7 @@ static inline int model_tier_far_hold(const model_tier_t *t, float focal, float 
 static inline unsigned model_tier_cinematic(const model_tier_t *t, unsigned setting, float focal, float scale, float depth, int movie_star) {
     if (setting < MODEL_TIER_BALANCED || setting > MODEL_TIER_XTREME || !t->rows || t->words != MODEL_TIER_MAX_WORDS) return setting;
     if (movie_star || !(t->ladder[0] > 0.0f)) return setting;   /* the star's REAL_MAX is the highest slot the setting allows */
-    float z = depth < 0.0f ? -depth : depth;
+    float z = shz_fabsf(depth);
     if (z < 0.1f) z = 0.1f;
     const float diameter_z = focal * 2.0f * t->radius * scale;   /* the projected diameter times the depth */
     for (unsigned tier = setting; tier >= MODEL_TIER_BALANCED; tier--)

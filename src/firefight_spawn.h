@@ -68,10 +68,10 @@ static inline unsigned ffsp_ring(float cx, float cy, float r, uint32_t seed, uin
 /* Is spot (x, y, z) seen by watcher w? *budget: sight traces left (a trace is spent only in the cone and range). */
 static inline int ffsp_seen(const ffsp_watcher_t *w, const float s[3], ffsp_sight_fn sight, void *user, unsigned *budget) {
     const float dx = s[0] - w->pos[0], dy = s[1] - w->pos[1];
-    const float d2 = dx * dx + dy * dy;
+    const float d2 = shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy));
     if (d2 > w->range * w->range) return 0;
     if (!w->all_round) {
-        const float dot = dx * w->fwd[0] + dy * w->fwd[1];
+        const float dot = shz_vec2_dot(shz_vec2_init(dx, dy), shz_vec2_init(w->fwd[0], w->fwd[1]));
         if (dot <= 0.0f || dot * dot < FFSP_VIEW_COS * FFSP_VIEW_COS * d2) return 0;
     }
     if (!sight) return 1;

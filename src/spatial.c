@@ -11,7 +11,7 @@ float __attribute__((noinline)) spatial_gains(const float eye[3], const float fo
     *fade = d > minimum ? minimum * shz_invf(d) : 1.0f;
     float side = shz_vec3_dot(rel, shz_vec3_init(right[0], right[1], right[2]));
     float ahead = shz_vec3_dot(rel, shz_vec3_init(forward[0], forward[1], forward[2]));
-    float h2 = side * side + ahead * ahead;
+    float h2 = shz_vec2_magnitude_sqr(shz_vec2_init(side, ahead));
     float pn = h2 > 1e-8f ? side * shz_inv_sqrtf(h2) : 0.0f;
     if (d < minimum) pn *= d * shz_invf(minimum);
     pn *= PAN_SCALE;

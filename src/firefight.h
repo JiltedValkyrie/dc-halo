@@ -285,9 +285,9 @@ static inline ff_prop_t ff_cell_prop(const ff_world_t *w, int32_t cx, int32_t cy
     p.y = ((float)cy + 0.15f + 0.7f * jy) * FF_CELL;
     p.yaw = (float)(h2 & 0xffffu) * (6.2831853f / 65536.0f);
     const shz_sincos_t sc = shz_sincosf(p.yaw);
-    const float ac = fabsf(sc.cos), as = fabsf(sc.sin);
-    p.hx = ac * kd->hx + as * kd->hy;
-    p.hy = as * kd->hx + ac * kd->hy;
+    const float ac = shz_fabsf(sc.cos), as = shz_fabsf(sc.sin);
+    p.hx = shz_vec2_dot(shz_vec2_init(ac, as), shz_vec2_init(kd->hx, kd->hy));
+    p.hy = shz_vec2_dot(shz_vec2_init(as, ac), shz_vec2_init(kd->hx, kd->hy));
     p.h = kd->h;
     p.kind = (uint8_t)kind;
     if (!ff_prop_spot_ok(w, &p)) p.kind = FF_PROP_NONE;
@@ -307,7 +307,7 @@ static inline int ff_prop_spot_ok(const ff_world_t *w, ff_prop_t *pp) {
         const float c = FF_RING_CLEAR + (p.hx > p.hy ? p.hx : p.hy);
         if (shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(r[0], r[1])) < c * c) return 0;
     }
-    const float far_a = 1.0f + (p.hx > p.hy ? p.hx : p.hy), far_b = FF_PROP_GAP + shz_sqrtf(p.hx * p.hx + p.hy * p.hy);   /* b2 stuck fix: the footprint's corner too stays a body's gap off the wall */
+    const float far_a = 1.0f + (p.hx > p.hy ? p.hx : p.hy), far_b = FF_PROP_GAP + shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(p.hx, p.hy)));   /* b2 stuck fix: the footprint's corner too stays a body's gap off the wall */
     const float edge = ff_radius(w) - (far_a > far_b ? far_a : far_b);   /* the whole footprint inside the barrier, a metre to spare */
     if (edge < 0.0f || shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(ff_origin_x(w), ff_origin_y(w))) > edge * edge) return 0;
     if (w->bsp && !w->bsp->barrier && !ff_bsp_near_spot(w->bsp, p.x, p.y, FF_ROOM_PROP_WU)) return 0;   /* OUTPOST M2: a rooms piece keeps its props in the play area */
@@ -347,9 +347,9 @@ static inline float ff_prop_gap(const ff_world_t *w, const ff_prop_t *a, const f
     float gap = -1e30f;
     for (int i = 0; i < 4; i++) {
         const float *n = i < 2 ? ax[i] : bx[i - 2];
-        const float ra = ka->hx * fabsf(n[0] * ax[0][0] + n[1] * ax[0][1]) + ka->hy * fabsf(n[0] * ax[1][0] + n[1] * ax[1][1]);
-        const float rb = kb->hx * fabsf(n[0] * bx[0][0] + n[1] * bx[0][1]) + kb->hy * fabsf(n[0] * bx[1][0] + n[1] * bx[1][1]);
-        const float g = fabsf(dx * n[0] + dy * n[1]) - ra - rb;
+        const float ra = ka->hx * shz_fabsf(shz_vec2_dot(shz_vec2_init(n[0], n[1]), shz_vec2_init(ax[0][0], ax[0][1]))) + ka->hy * shz_fabsf(shz_vec2_dot(shz_vec2_init(n[0], n[1]), shz_vec2_init(ax[1][0], ax[1][1])));
+        const float rb = kb->hx * shz_fabsf(shz_vec2_dot(shz_vec2_init(n[0], n[1]), shz_vec2_init(bx[0][0], bx[0][1]))) + kb->hy * shz_fabsf(shz_vec2_dot(shz_vec2_init(n[0], n[1]), shz_vec2_init(bx[1][0], bx[1][1])));
+        const float g = shz_fabsf(shz_vec2_dot(shz_vec2_init(dx, dy), shz_vec2_init(n[0], n[1]))) - ra - rb;
         if (g > gap) gap = g;
     }
     return gap;
@@ -407,7 +407,7 @@ static inline unsigned ff_cover_place(ff_world_t *w) {
         const float half_long = kd->hx > kd->hy ? kd->hx : kd->hy;
         const float yaw = shz_atan2f(ty, tx) + (kd->hx >= kd->hy ? 0.0f : 1.5707963f);   /* the model's long side along the tangent */
         const shz_sincos_t ys = shz_sincosf(yaw);
-        const float ac = fabsf(ys.cos), as = fabsf(ys.sin);
+        const float ac = shz_fabsf(ys.cos), as = shz_fabsf(ys.sin);
         if ((float)(tris + n * kd->tris) > (float)FF_PROP_TRIS * FF_COVER_TRIS_SHARE) continue;   /* the posts' share of the drawn triangle budget: a whole post or none */
         const unsigned first = w->count;
         uint8_t slot[3] = { 0, 0, 0 }, placed[3] = { 0, 0, 0 };
@@ -419,8 +419,8 @@ static inline unsigned ff_cover_place(ff_world_t *w) {
             p.x = ox + (r + out) * sc.cos + along * tx;
             p.y = oy + (r + out) * sc.sin + along * ty;
             p.yaw = yaw;
-            p.hx = ac * kd->hx + as * kd->hy;
-            p.hy = as * kd->hx + ac * kd->hy;
+            p.hx = shz_vec2_dot(shz_vec2_init(ac, as), shz_vec2_init(kd->hx, kd->hy));
+            p.hy = shz_vec2_dot(shz_vec2_init(as, ac), shz_vec2_init(kd->hx, kd->hy));
             p.h = kd->h;
             p.fz = 0.0f;
             if (w->count >= FF_PROPS_ALL || !ff_prop_spot_ok(w, &p) || ff_prop_clashes_upto(w, &p, first) || ff_post_clashes(w, &p, first, slot, i, placed)) continue;
@@ -448,8 +448,8 @@ static inline void ff_profile_mix(ff_world_t *w) {
     w->prof_mix = sum != 0; w->prof_cover = (uint8_t)(sum != 0 && cover != 0);   /* a host with no kind of the arena's classes keeps its own weights (the share and the posts still apply) */
 }
 static inline void ff_props_place(ff_world_t *w) {
-    const int32_t n = (int32_t)ceilf(ff_radius(w) / FF_CELL) + 1;
-    const int32_t ox = (int32_t)floorf(ff_origin_x(w) / FF_CELL), oy = (int32_t)floorf(ff_origin_y(w) / FF_CELL);   /* the cells round the barrier's axis */
+    const int32_t n = (int32_t)shz_ceilf(ff_radius(w) / FF_CELL) + 1;
+    const int32_t ox = (int32_t)shz_floorf(ff_origin_x(w) / FF_CELL), oy = (int32_t)shz_floorf(ff_origin_y(w) / FF_CELL);   /* the cells round the barrier's axis */
     unsigned heavy = 0;
     w->count = 0; w->live_count = w->live_tris = 0; w->chosen = 0;
     ff_profile_mix(w);   /* OUTPOST: the class weights of the arena, when they fit this host's kinds */
@@ -473,7 +473,7 @@ static inline void ff_props_place(ff_world_t *w) {
         unsigned drop = w->cover_count;
         uint32_t worst = 0;
         for (unsigned i = w->cover_count; i < w->count; i++) {
-            const uint32_t k = ff_hash(w->seed ^ 0x5bd1e995u, (int32_t)floorf(w->prop[i].x / FF_CELL), (int32_t)floorf(w->prop[i].y / FF_CELL));
+            const uint32_t k = ff_hash(w->seed ^ 0x5bd1e995u, (int32_t)shz_floorf(w->prop[i].x / FF_CELL), (int32_t)shz_floorf(w->prop[i].y / FF_CELL));
             if (i == w->cover_count || k > worst) { worst = k; drop = i; }
         }
         tris -= w->kind[w->prop[drop].kind].tris;
@@ -512,7 +512,7 @@ static inline int ff_ray_box(const float a[3], const float b[3], const float lo[
     for (int i = 0; i < 3; i++) {
         const float d = b[i] - a[i];
         if (a[i] <= lo[i] || a[i] >= hi[i]) inside = 0;
-        if (fabsf(d) < 1e-9f) {
+        if (shz_fabsf(d) < 1e-9f) {
             if (a[i] <= lo[i] || a[i] >= hi[i]) return 0;
             continue;
         }
@@ -544,7 +544,7 @@ static inline int ff_box_sweep(const float a[3], const float b[3], const float l
         }
         {
             const float mx = b[0] - a[0], my = b[1] - a[1], mz = b[2] - a[2];
-            if (mx * n[0] + my * n[1] + mz * n[2] >= -(1e-6f + 2e-3f * shz_sqrtf(mx * mx + my * my + mz * mz))) return 0;   /* leaving, or sliding along the face: free */
+            if (shz_dot6f(mx, my, mz, n[0], n[1], n[2]) >= -(1e-6f + 2e-3f * shz_sqrtf(shz_mag_sqr3f(mx, my, mz)))) return 0;   /* leaving, or sliding along the face: free */
         }
         hit->fraction = 0.0f; hit->normal[0] = n[0]; hit->normal[1] = n[1]; hit->normal[2] = n[2];
         return 1;
@@ -552,7 +552,7 @@ static inline int ff_box_sweep(const float a[3], const float b[3], const float l
     float t0 = -1e9f, t1 = 1.0f, nrm[3] = { 0, 0, 0 };
     for (int i = 0; i < 3; i++) {
         const float d = b[i] - a[i];
-        if (fabsf(d) < 1e-9f) {
+        if (shz_fabsf(d) < 1e-9f) {
             if (a[i] <= lo[i] + eps || a[i] >= hi[i] - eps) return 0;   /* beside the box and not moving across it */
             continue;
         }
@@ -586,7 +586,7 @@ static inline void ff_kind_shape(const ff_kind_t *kd, float e[8]) {
 /* The world point (x, y) into the prop's frame (the bind box centre, the yaw undone). */
 static inline void ff_prop_local(const ff_prop_t *p, shz_sincos_t sc, float x, float y, float l[2]) {
     const float ax = x - p->x, ay = y - p->y;
-    l[0] = sc.cos * ax + sc.sin * ay; l[1] = -sc.sin * ax + sc.cos * ay;
+    l[0] = shz_vec2_dot(shz_vec2_init(sc.cos, sc.sin), shz_vec2_init(ax, ay)); l[1] = -sc.sin * ax + sc.cos * ay;
 }
 /* A segment a -> b (prop frame, z above the prop's floor) against the octagon e grown by r, from far below the floor up to top: like ff_box_sweep (a body touching a face and moving into it is
  * stopped at once, a body already inside is left to the caller), over 5 slabs. */
@@ -596,8 +596,8 @@ static inline int ff_oct_sweep(const float la[3], const float lb[3], const float
     for (int i = 0; i < 5; i++) {
         const float n0 = i < 4 ? ff_oct_dir[i][0] : 0.0f, n1 = i < 4 ? ff_oct_dir[i][1] : 0.0f, n2 = i < 4 ? 0.0f : 1.0f;
         const float lo = i < 4 ? -(e[i + 4] + r) : -1e3f, hi = i < 4 ? e[i] + r : top;
-        const float sa = la[0] * n0 + la[1] * n1 + la[2] * n2, d = (lb[0] - la[0]) * n0 + (lb[1] - la[1]) * n1 + (lb[2] - la[2]) * n2;
-        if (fabsf(d) < 1e-9f) {
+        const float sa = shz_dot6f(la[0], la[1], la[2], n0, n1, n2), d = (lb[0] - la[0]) * n0 + (lb[1] - la[1]) * n1 + (lb[2] - la[2]) * n2;
+        if (shz_fabsf(d) < 1e-9f) {
             if (sa <= lo + eps || sa >= hi - eps) return 0;   /* beside the shape and not moving across it */
             continue;
         }
@@ -621,12 +621,12 @@ static inline int ff_oct_sweep(const float la[3], const float lb[3], const float
     {
         const float touch = 2e-3f;   /* > the caller's 1e-4 inside band and the clip's 0.001 push-off */
         const float mx = lb[0] - la[0], my = lb[1] - la[1], mz = lb[2] - la[2];
-        float best = 1e-6f + 2e-3f * shz_sqrtf(mx * mx + my * my + mz * mz);   /* the inside branch's float noise of a clipped move (ff_prop_trace) */
+        float best = 1e-6f + 2e-3f * shz_sqrtf(shz_mag_sqr3f(mx, my, mz));   /* the inside branch's float noise of a clipped move (ff_prop_trace) */
         int found = 0;
         for (int i = 0; i < 5; i++) {
             const float n0 = i < 4 ? ff_oct_dir[i][0] : 0.0f, n1 = i < 4 ? ff_oct_dir[i][1] : 0.0f, n2 = i < 4 ? 0.0f : 1.0f;
             const float lo = i < 4 ? -(e[i + 4] + r) : -1e3f, hi = i < 4 ? e[i] + r : top;
-            const float sa = la[0] * n0 + la[1] * n1 + la[2] * n2, d = (lb[0] - la[0]) * n0 + (lb[1] - la[1]) * n1 + (lb[2] - la[2]) * n2;
+            const float sa = shz_dot6f(la[0], la[1], la[2], n0, n1, n2), d = (lb[0] - la[0]) * n0 + (lb[1] - la[1]) * n1 + (lb[2] - la[2]) * n2;
             if (sa >= hi - touch && -d > best) { best = -d; found = 1; hit->normal[0] = n0; hit->normal[1] = n1; hit->normal[2] = n2; }
             if (sa <= lo + touch && d > best) { best = d; found = 1; hit->normal[0] = -n0; hit->normal[1] = -n1; hit->normal[2] = -n2; }
         }
@@ -648,7 +648,7 @@ static inline int ff_prop_trace(const ff_prop_t *p, const ff_kind_t *kd, const f
     int inside = la[2] < kd->h + radius - 1e-4f;
     float best = 1e30f, n[3] = { 0, 0, 0 };
     for (int k = 0; k < 4 && inside; k++) {
-        const float s = la[0] * ff_oct_dir[k][0] + la[1] * ff_oct_dir[k][1], dh = e[k] + radius - s, dl = e[k + 4] + radius + s;
+        const float s = shz_vec2_dot(shz_vec2_init(la[0], la[1]), shz_vec2_init(ff_oct_dir[k][0], ff_oct_dir[k][1])), dh = e[k] + radius - s, dl = e[k + 4] + radius + s;
         if (dh <= 1e-4f || dl <= 1e-4f) inside = 0;
         if (dh < best) { best = dh; n[0] = ff_oct_dir[k][0]; n[1] = ff_oct_dir[k][1]; }
         if (dl < best) { best = dl; n[0] = -ff_oct_dir[k][0]; n[1] = -ff_oct_dir[k][1]; }
@@ -658,12 +658,12 @@ static inline int ff_prop_trace(const ff_prop_t *p, const ff_kind_t *kd, const f
          * body is trapped: the way out is the nearest side face for any height up to the prop's top (the centre above the top leaves over it), never a mix. Moving out is free, deeper is stopped. */
         if (la[2] >= kd->h) { n[0] = n[1] = 0.0f; n[2] = 1.0f; }
         const float mx = lb[0] - la[0], my = lb[1] - la[1], mz = lb[2] - la[2];
-        if (mx * n[0] + my * n[1] + mz * n[2] >= -(1e-6f + 2e-3f * shz_sqrtf(mx * mx + my * my + mz * mz))) return 0;   /* leaving, or sliding along the face (the tolerance is the float noise of a clipped move) */
+        if (shz_dot6f(mx, my, mz, n[0], n[1], n[2]) >= -(1e-6f + 2e-3f * shz_sqrtf(shz_mag_sqr3f(mx, my, mz)))) return 0;   /* leaving, or sliding along the face (the tolerance is the float noise of a clipped move) */
         h.fraction = 0.0f; h.normal[0] = n[0]; h.normal[1] = n[1]; h.normal[2] = n[2];
     } else if (!ff_oct_sweep(la, lb, e, radius, kd->h + radius, &h)) return 0;
     hit->fraction = h.fraction;
     hit->normal[0] = sc.cos * h.normal[0] - sc.sin * h.normal[1];
-    hit->normal[1] = sc.sin * h.normal[0] + sc.cos * h.normal[1];
+    hit->normal[1] = shz_vec2_dot(shz_vec2_init(sc.sin, sc.cos), shz_vec2_init(h.normal[0], h.normal[1]));
     hit->normal[2] = h.normal[2];
     return 1;
 }
@@ -674,13 +674,13 @@ static inline float ff_barrier_trace(const ff_world_t *w, const float a[3], cons
 static inline int ff_prop_holds(const ff_world_t *w, const ff_prop_t *p, const float c[3], float radius) {
     const ff_kind_t *kd = &w->kind[p->kind];
     const float bound = (kd->hx > kd->hy ? kd->hx : kd->hy) * 1.4143f + radius, ax = c[0] - p->x, ay = c[1] - p->y;   /* holds the octagon at any yaw */
-    if (ax * ax + ay * ay >= bound * bound || c[2] - p->fz >= kd->h) return 0;
+    if (shz_vec2_magnitude_sqr(shz_vec2_init(ax, ay)) >= bound * bound || c[2] - p->fz >= kd->h) return 0;
     const shz_sincos_t sc = shz_sincosf(p->yaw);
     float l[2], e[8];
     ff_prop_local(p, sc, c[0], c[1], l);
     ff_kind_shape(kd, e);
     for (int k = 0; k < 4; k++) {
-        const float s = l[0] * ff_oct_dir[k][0] + l[1] * ff_oct_dir[k][1];
+        const float s = shz_vec2_dot(shz_vec2_init(l[0], l[1]), shz_vec2_init(ff_oct_dir[k][0], ff_oct_dir[k][1]));
         if (s >= e[k] + radius - 1e-4f || s <= -(e[k + 4] + radius) + 1e-4f) return 0;
     }
     return 1;
@@ -691,9 +691,9 @@ static inline float ff_prop_exit(const ff_world_t *w, const ff_prop_t *p, const 
     float l[2], e[8], t = 1e30f;
     ff_prop_local(p, sc, c[0], c[1], l);
     ff_kind_shape(&w->kind[p->kind], e);
-    const float ldx = sc.cos * dx + sc.sin * dy, ldy = -sc.sin * dx + sc.cos * dy;
+    const float ldx = shz_vec2_dot(shz_vec2_init(sc.cos, sc.sin), shz_vec2_init(dx, dy)), ldy = -sc.sin * dx + sc.cos * dy;
     for (int k = 0; k < 4; k++) {
-        const float s = l[0] * ff_oct_dir[k][0] + l[1] * ff_oct_dir[k][1], v = ldx * ff_oct_dir[k][0] + ldy * ff_oct_dir[k][1];
+        const float s = shz_vec2_dot(shz_vec2_init(l[0], l[1]), shz_vec2_init(ff_oct_dir[k][0], ff_oct_dir[k][1])), v = shz_vec2_dot(shz_vec2_init(ldx, ldy), shz_vec2_init(ff_oct_dir[k][0], ff_oct_dir[k][1]));
         float tk = 1e30f;
         if (v > 1e-6f) tk = (e[k] + radius - s) / v;
         else if (v < -1e-6f) tk = (-(e[k + 4] + radius) - s) / v;
@@ -731,7 +731,7 @@ static inline int ff_unstick(const ff_world_t *w, const float c[3], float radius
         if (!p->live || !ff_prop_holds(w, p, c, radius)) continue;
         const shz_sincos_t sc = shz_sincosf(p->yaw);
         for (int k = 0; k < 4 && n + 2u <= FF_UNSTICK_WAYS - 16u; k++) {
-            const float wx = sc.cos * ff_oct_dir[k][0] - sc.sin * ff_oct_dir[k][1], wy = sc.sin * ff_oct_dir[k][0] + sc.cos * ff_oct_dir[k][1];
+            const float wx = sc.cos * ff_oct_dir[k][0] - sc.sin * ff_oct_dir[k][1], wy = shz_vec2_dot(shz_vec2_init(sc.sin, sc.cos), shz_vec2_init(ff_oct_dir[k][0], ff_oct_dir[k][1]));
             way[n][0] = wx; way[n][1] = wy; n++;
             way[n][0] = -wx; way[n][1] = -wy; n++;
         }
@@ -745,7 +745,7 @@ static inline int ff_unstick(const ff_world_t *w, const float c[3], float radius
         if (!(t < best - 1e-5f)) continue;   /* the first of equals wins: deterministic */
         if (ff_barrier_on(w)) {
             const float ex = c[0] + way[k][0] * t - ox, ey = c[1] + way[k][1] * t - oy;
-            if (ex * ex + ey * ey > lim * lim) continue;   /* the way out may not end past the barrier */
+            if (shz_vec2_magnitude_sqr(shz_vec2_init(ex, ey)) > lim * lim) continue;   /* the way out may not end past the barrier */
         }
         best = t; bx = way[k][0]; by = way[k][1];
     }
@@ -806,7 +806,7 @@ static inline float ff_seal_trace(const ff_bsp_arena_t *ar, const float a[3], co
             t = 0.0f;
         } else t = (sa - side * radius) / (sa - sb);   /* sa and sb differ: b is within radius of the wall or past it */
         if (t >= best) continue;
-        const float pz = a[2] + (b[2] - a[2]) * t;
+        const float pz = shz_lerpf(a[2], b[2], t);
         const float along = shz_vec2_dot(shz_vec2_sub(shz_vec2_lerp(pa, pb, t), c), shz_vec2_init(-s->n[1], s->n[0]));
         if (along > s->half + radius || along < -s->half - radius || pz < s->z0 - radius || pz > s->z1 + radius) continue;   /* past its edges: the doorway's frame is the level's */
         best = t;
@@ -872,7 +872,7 @@ static inline float ff_barrier_alpha_d(float d) {
     const float span = FF_BARRIER_FADE - FF_BARRIER_FULL;
     float k = (FF_BARRIER_FADE - d) * (1.0f / span);
     if (k > 1.0f) k = 1.0f;
-    const float smooth = k * k * (3.0f - 2.0f * k);
+    const float smooth = shz_smoothstepf(k, 0.0f, 1.0f);
     const float touch = d >= FF_BARRIER_FULL ? 0.0f : 1.0f - d * (1.0f / FF_BARRIER_FULL);
     return smooth * (0.55f + 0.45f * touch);
 }

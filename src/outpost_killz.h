@@ -15,6 +15,7 @@
  *   a vehicle under the floor -> whoever rides it dies (level.c vehicle_riders_die), the player put on his last ground first.
  * Only FIREFIGHT / OUTPOST arenas on a real level (ff_world.bsp). */
 #include <stddef.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -35,7 +36,7 @@ static inline float okz_lowest_circle(const void *first, size_t stride, size_t l
     for (unsigned i = 0; i < count; i++) {
         const float *lo = (const float *)((const char *)first + (size_t)i * stride + lo_off), *hi = (const float *)((const char *)first + (size_t)i * stride + hi_off);
         const float dx = lo[0] > cx ? lo[0] - cx : cx > hi[0] ? cx - hi[0] : 0.0f, dy = lo[1] > cy ? lo[1] - cy : cy > hi[1] ? cy - hi[1] : 0.0f;
-        if (dx * dx + dy * dy <= r * r && lo[2] < best) best = lo[2];
+        if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) <= r * r && lo[2] < best) best = lo[2];
     }
     return best;
 }
@@ -48,7 +49,7 @@ static inline float okz_probe_circle(float cx, float cy, float r, float step, fl
     if (!(step > 0.0f) || !(r > 0.0f)) return best;
     for (float x = -r; x <= r; x += step)
         for (float y = -r; y <= r; y += step) {
-            if (x * x + y * y > r * r) continue;
+            if (shz_vec2_magnitude_sqr(shz_vec2_init(x, y)) > r * r) continue;
             const float z = ground(user, cx + x, cy + y);
             if (z < best) best = z;
         }

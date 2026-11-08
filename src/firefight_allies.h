@@ -365,7 +365,7 @@ static inline void ffa_bot_tactics_pick(const ffa_t *a, unsigned slot, const ffa
     if (o->stance == FFB_STANCE_COVER && a->los) {   /* hide, peek, hide ... */
         if (t->timer <= 0.0f) {
             t->count++;
-            t->timer = FFA_REPOS_MIN_S + (FFA_REPOS_MAX_S - FFA_REPOS_MIN_S) * ffa_hash01(slot, t->count);
+            t->timer = shz_lerpf(FFA_REPOS_MIN_S, FFA_REPOS_MAX_S, ffa_hash01(slot, t->count));
             if (t->phase == FFA_PH_HIDE) t->phase = FFA_PH_STAND;   /* back out to where it was and shoot */
             else {
                 t->peek[0] = in->pos[0]; t->peek[1] = in->pos[1]; t->peek_ok = 1;
@@ -379,7 +379,7 @@ static inline void ffa_bot_tactics_pick(const ffa_t *a, unsigned slot, const ffa
     }
     if (t->timer <= 0.0f || (t->phase == FFA_PH_STRAFE && shz_vec2_distance_sqr(B, shz_vec2_init(t->goal[0], t->goal[1])) < 0.5f * 0.5f)) {   /* the next position: sidestep one way (until it gets there), then a crouched stand, then the other way */
         t->count++;
-        t->timer = FFA_REPOS_MIN_S + (FFA_REPOS_MAX_S - FFA_REPOS_MIN_S) * ffa_hash01(slot, t->count);
+        t->timer = shz_lerpf(FFA_REPOS_MIN_S, FFA_REPOS_MAX_S, ffa_hash01(slot, t->count));
         t->phase = o->stance == FFB_STANCE_COVER ? FFA_PH_STAND : (uint8_t)(t->phase == FFA_PH_STRAFE && !flank ? FFA_PH_STAND : FFA_PH_STRAFE);   /* O3 RUNNER: strafe after strafe, the same way round */
         if (t->phase == FFA_PH_STRAFE) {
             t->timer = FFA_STRAFE_MAX_S;
