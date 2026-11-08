@@ -3004,9 +3004,9 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
 }
 
 static void page_pause(page_t *p, const menu_t *m) {
-    static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS", "MAIN MENU", "SAVE", "SAVE AND QUIT" };
+    static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS", "SAVE", "SAVE AND QUIT", "MAIN MENU" };   /* menu.h PAUSE_ROW_* (#123 order) */
     static const char *const notes[PAUSE_ROWS] = { "Back to the level.", "Reload the last checkpoint.", "Start the level again.", "Controls, video, audio and console.",
-                                         "Opens the main menu while your game waits.", "Saves your last checkpoint.", "Saves your last checkpoint, then leaves for the title." };   /* MENU_WORDING.md G2 */
+                                         "Saves your last checkpoint.", "Saves your last checkpoint, then leaves for the title.", "Opens the main menu. Your game waits here; B comes back." };   /* MENU_WORDING.md G2 */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->mp_pause) {   /* a match's pause: the game runs on behind it (menu.h MP_PAUSE_*) */
         static const char *const mp_labels[MP_PAUSE_ROWS] = { "CARNAGE REPORT", "RESUME GAME", "SETTINGS", "QUIT MATCH" };

@@ -125,7 +125,7 @@ MENU_DRAW = (ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8", errors="r
 
 class PauseAndPickups(unittest.TestCase):
     def test_restart_level_row(self):   # main.c main_reset_map, ui_widget_event_handler_functions.c :2003
-        self.assertIn('"RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS", "MAIN MENU"', MENU_DRAW)
+        self.assertIn('"RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS", "SAVE"', MENU_DRAW)
         self.assertIn("if(action==14) { checkpoint_valid=0;start_section=0;paused=5;break; }", LEVEL)
         self.assertIn("PAUSE_ROW_RESTART_LEVEL?14:4;", MENU)
 
