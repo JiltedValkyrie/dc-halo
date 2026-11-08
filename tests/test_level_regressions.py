@@ -247,11 +247,13 @@ int main(void) {
         done_at = begin.index("done:\n    theatre_scene=-1;\n    free(loaded);")
         self.assertLess(done_at, begin.index("campaign_bsp_placeholder_free();", done_at))   # every goto done between reserve and load_assets' real free also frees it (a no-op once load_assets already did)
         assets = self._function(source, "static int load_assets(const char *name) {")
-        free_at = assets.index("campaign_bsp_placeholder_free();")
-        memalign_at = assets.index("bsp = memalign(32, (size_t)n);")
-        between = assets[free_at + len("campaign_bsp_placeholder_free();"):memalign_at]
-        self.assertLess(free_at, memalign_at)                         # freed immediately before the real BSP block
-        self.assertEqual("", re.sub(r"/\*.*?\*/|\s+", "", between, flags=re.S))   # "immediately": no other statement (comments and whitespace aside) between the free and the real memalign
+        take_at = assets.index("bsp = campaign_bsp_hold_take((size_t)n);")   # #125: the hold is the BSP block itself, or goes back inside campaign_bsp_hold_take
+        memalign_at = assets.index("if (!bsp) bsp = memalign(32, (size_t)n);")
+        between = assets[take_at + len("bsp = campaign_bsp_hold_take((size_t)n);"):memalign_at]
+        self.assertLess(take_at, memalign_at)                         # handed back immediately before the real BSP block
+        self.assertEqual("", re.sub(r"/\*.*?\*/|\s+", "", between, flags=re.S))   # "immediately": no other statement (comments and whitespace aside) between the hand-back and the real memalign
+        take = self._function(source, "static void *campaign_bsp_hold_take(size_t n) {")
+        self.assertIn("{ campaign_bsp_placeholder_free(); return NULL; }", take)   # a hold smaller than the BSP is freed as the last step before that memalign
 
     def test_player_body_fits_probes_the_largest_free_block(self):
         """F: sys_free_ram() is mallinfo's total free bytes, not the biggest hole one malloc can take (the same fragmentation the BSP placeholder guards

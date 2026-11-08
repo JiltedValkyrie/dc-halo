@@ -524,6 +524,23 @@ class RealViewportWindow(WindowCase):
         self.w.outliner.selectionChanged.emit(list(keys))
         pump(10)
 
+    # -- #121: the camera / object / surface position readout (tools/mapeditor/readout.py)
+    def test_readout_shows_the_camera_and_the_selected_object_in_game_units(self):
+        self.vp.camera.position[:] = (-55.2, -11.3, 2.7)
+        out = self.vp.readout_lines()
+        self.assertTrue(out[0].startswith("camera   x -55.20  y -11.30  z 2.70"))
+        self.pick_in_outliner(self.key(5))
+        out = self.vp.readout_lines()
+        self.assertEqual(len(out), 2)
+        self.assertTrue(out[1].startswith("object   x "))
+
+    def test_ctrl_c_copies_the_readout(self):
+        from PySide6.QtGui import QGuiApplication
+        self.vp.camera.position[:] = (1.0, 2.0, 3.0)
+        self.assertTrue(self.vp.hotkey(Qt.Key_C, Qt.ControlModifier))
+        self.assertEqual(QGuiApplication.clipboard().text(), self.vp.readout_text())
+        self.assertIn("x 1.00  y 2.00  z 3.00", QGuiApplication.clipboard().text())
+
     # -- finding 1: hotkeys after picking in the outliner
     def test_f_after_an_outliner_pick_frames_the_selection_and_keeps_it(self):
         self.pick_in_outliner(self.key(5))
@@ -1222,7 +1239,7 @@ class ContextMenuHelpAndInspector(WindowCase):
         w.state.set_selection(["pl:machine:0"])
         pump(10)
         self.assertFalse(w.details.enabled.isEnabled())
-        self.assertIn("this door", w.details.dc_note.text())
+        self.assertIn("doors, lifts and tubes", w.details.dc_note.text())
         w.remove_selection()
         self.assertEqual(self.dialogs.calls[-1][:2], ("info", "Can't remove"))
         self.assertFalse(w.state.lookup("pl:machine:0").disabled)
@@ -1271,7 +1288,7 @@ class ContextMenuHelpAndInspector(WindowCase):
         self.assertEqual(w.sb_sel.text(), "Crate #1 - Props - a10b - 3D model, automatic detail")
         w._viewport_hover("pl:scenery:0")
         self.assertIn("Box", w.viewport.toolTip())
-        self.assertIn("a script creates it", w.viewport.toolTip())
+        self.assertNotIn("script", w.viewport.toolTip())   # 'not automatic' and no script creates it (#121)
 
     def test_getting_started_on_first_run_only(self):
         self.settings.remove("help/getting_started_seen")

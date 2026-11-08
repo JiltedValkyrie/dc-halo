@@ -2794,7 +2794,8 @@ static void campaign_body_placeholder_free(void);   /* the Chief's body hole, fr
 static int campaign_body_placeholder_held(void);
 static void campaign_bsp_hold_early(unsigned map);   /* docs/archive/bug/BSP_SWITCH_FRAGMENTATION.md: hold the BSP's hole BEFORE the package, the dialogue index, cinematics.bin and the other small loads can carve it */
 static void campaign_bsp_hold_named(const char *bsp_name);
-static void *campaign_bsp_arena_take(size_t n);   /* BSP ARENA: the held block when this BSP may live in it, else NULL (and the hold handed back) */
+static void *campaign_bsp_arena_take(size_t n);   /* BSP ARENA: the held block when this BSP may live in it, else NULL (the plain hold stays for campaign_bsp_hold_take) */
+static void *campaign_bsp_hold_take(size_t n);    /* #125: the held block shrunk to the BSP, else NULL (a too small hold handed back) */
 static void campaign_bsp_level_end(void);          /* after a level / scene: the plain hold goes back, an arena stays */
 static void campaign_bsp_placeholder_free(void);   /* F: level_campaign's heap-fragmentation placeholder (defined with level_campaign); freed here, right before the BSP memalign */
 static uint8_t *body_meshes_data;   /* bodymesh.bin of this map (body_mesh_load_map), NULL none */
@@ -3441,8 +3442,8 @@ static int load_assets(const char *name) {
         printf("BSP ARENA: kept check path=%d sum=%d\n", same_path, same_sum);
     }
     else {
-        campaign_bsp_placeholder_free();   /* F: give the hole back at the LAST possible point, right before the real memalign takes it (her review 2026-10-29: freeing any earlier lets the dialogue index, cutscenes or any other load between here and there carve the one hole the BSP needs) */
-        bsp = memalign(32, (size_t)n);
+        bsp = campaign_bsp_hold_take((size_t)n);   /* #125: the held block itself; a smaller hold goes back at the LAST possible point, right before the real memalign (her review 2026-10-29: freeing any earlier lets the dialogue index, cutscenes or any other load between here and there carve the one hole the BSP needs) */
+        if (!bsp) bsp = memalign(32, (size_t)n);
         bsp_in_arena = 0;
     }
     if (!bsp && campaign_body_placeholder_held()) {   /* the BSP comes first: the body's hole goes back to the heap (the body then loads where it fits, as before the hole) */
@@ -6347,7 +6348,7 @@ static void shadow_model_flags(model_t *m, const char *name) {
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; uint8_t *aim_blob; uint32_t aim_size; } graph_t;   /* aim_blob: the DCAI row (the aiming screen bounds per class, anim_aim_find); NULL: no row */
 static void aim_cache_reset(void);
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot, at_rest; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; uint16_t emotion1; int16_t aim_idle; float aim[3], aim_yaw; uint8_t outpost_pl, ff_terminal, portal_door, card_far; } placement_t;   /* portal_door: this machine covers a doorway portal (portal_doors_build): it keeps MODEL_FAR, not OBJECT DISTANCE */   /* ff_terminal: FIREFIGHT's buy terminal (ff_term): never solid, drawn at FFT_ALPHA */   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (ff_slot[bot - 1].row), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot, at_rest, nodraw; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; uint16_t emotion1; int16_t aim_idle; float aim[3], aim_yaw; uint8_t outpost_pl, ff_terminal, portal_door, card_far; } placement_t;   /* portal_door: this machine covers a doorway portal (portal_doors_build): it keeps MODEL_FAR, not OBJECT DISTANCE */   /* ff_terminal: FIREFIGHT's buy terminal (ff_term): never solid, drawn at FFT_ALPHA */   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (ff_slot[bot - 1].row), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
@@ -7022,6 +7023,9 @@ static uint8_t placement_lod_byte(uint8_t byte) { byte = (uint8_t)((byte >> 2) &
 #define PL_CINEMA_HIDDEN 0x10u
 /* DCPL byte 29 bit 5 (tools/assets/cutscene_profiles.py PL_AT_REST): a scenario item created at rest (weapon flags / equipment misc flags bit 0), placement_t.at_rest. */
 #define PL_AT_REST 0x20u
+/* DCPL byte 29 bit 6 (profile draw_off, tools/assets/cutscene_profiles.py PL_NO_DRAW): 'Draw: off (still in game)'. The row is loaded and solid, its device and script state run as ever; gameplay
+ * (draw_models) never draws it. A baked cutscene (cinema_mode) ignores the bit. OpenCE draws every object (render_objects.c render_object_list): the user's draw-cost departure, placement_t.nodraw. */
+#define PL_NO_DRAW 0x40u
 
 static void rotation(float yaw, float pitch, float roll, float *r) {
     shz_sincos_t a = shz_sincosf(yaw), b = shz_sincosf(pitch), c = shz_sincosf(roll);
@@ -10673,6 +10677,7 @@ static int load_models(const char *name) {
         p->representation = placement_representation(r[29]);
         p->lod = placement_lod_byte(r[29]);
         p->at_rest = (uint8_t)((p->kind == 3 || p->kind == 4) && (r[29] & PL_AT_REST));   /* F124 */
+        p->nodraw = (uint8_t)((r[29] & PL_NO_DRAW) != 0);   /* 'Draw: off (still in game)' */
         if (p->kind == 5) { p->representation = machine_card(&models[p->model]) ? 2 : 1; models[p->model].machine = 1; }   /* machines (doors, gates ...) are meshes whatever the .pl asks, but machine_card */
         /* 'Hide in cutscene' (byte 29 bit 4): a cutscene never draws the row, so it asks for no mesh or card. OpenCE draws every
          * object (render_objects.c render_object_list); this is the user's Dreamcast VRAM / fill departure. Gameplay ignores it. */
@@ -16887,6 +16892,7 @@ static void draw_models(int translucent) {
         const placement_t *pl = &placements[k];
         cine_watch_row(&models[pl->model], k, 0, pl->hidden ? "HIDDEN (editor hide)" : pl->absent ? "ABSENT" : "present");
         if(cinema_mode && cine_suppress_bsp_objects && k < static_placement_count) continue;   /* the BSP's own placed rows are not created while the scene suppresses them */
+        if(pl->nodraw && !cinema_mode) continue;   /* 'Draw: off (still in game)': loaded, solid and scripted as ever, never drawn in gameplay (a baked cutscene draws it) */
         if((pl->hidden && !(X10PERF && cinema_mode && CPERF_OFF(CP_PLHIDE) && k < 4096u && (cperf_plhide[k >> 3] >> (k & 7) & 1u))) || pl->absent) continue;   /* CINEMA PERF row 16: draw the editor-hidden .pl rows (their textures may not be loaded) */
         if (X10PERF && cinema_mode && (CPERF_OFF(translucent ? CP_TRANS_MODELS : CP_OPAQUE_MODELS) || (pl->card_far && CPERF_OFF(CP_CARD_ROWS)) || (CPERF_OFF(CP_HELD) && cperf_is_child(k))))
             continue;   /* CINEMA PERF */
@@ -39710,7 +39716,20 @@ static void *campaign_bsp_arena_take(size_t n) {
         printf("BSP ARENA: %lu of %lu bytes used, %lu KB reserved beyond this BSP\n", (unsigned long)n, (unsigned long)campaign_bsp_placeholder_size, (unsigned long)((campaign_bsp_placeholder_size - n) / 1024));
         return campaign_bsp_placeholder;
     }
-    campaign_bsp_placeholder_free();
+    return NULL;   /* the plain hold stays for campaign_bsp_hold_take */
+}
+/* #125 (her v0.72 b7 boot, a50_exterior -> a50_muster: 'LOAD SHORT ... needs 3580920 B; largest 3496 KB', 11,356 KB free): the hold was the BSP's exact size, the small loads after it took
+ * the slack on both sides, and giving it back for memalign(32, n) asks a chunk of n + 32 + MINSIZE (KOS koslib malloc.c:4965 mEMALIGn pads for the worst alignment), a few bytes more
+ * than the freed hole. The BSP takes the held block itself: already 32-aligned, shrunk in place to the file (malloc.c:4736 rEALLOc does not move a chunk that is big enough, :4829 splits off the tail). A hold
+ * smaller than the BSP goes back first, as before. */
+static void *campaign_bsp_hold_take(size_t n) {
+    void *held = campaign_bsp_placeholder;
+    if (!held || campaign_bsp_placeholder_size < n) { campaign_bsp_placeholder_free(); return NULL; }
+    campaign_bsp_placeholder = NULL;   /* the block is the BSP's now (unload_bsp frees it) */
+    campaign_bsp_placeholder_free();   /* the hold's size and arena path reset, nothing freed */
+    void *p = realloc(held, n);
+    if (p == held) return p;
+    free(p ? p : held);   /* never moves when it shrinks; if it did, the block lost its alignment: the plain memalign instead */
     return NULL;
 }
 static void campaign_bsp_level_end(void) {

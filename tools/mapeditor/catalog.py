@@ -131,6 +131,9 @@ class Entity:
     override: "str | None" = None    # None | 'mesh' | 'card' as stored in the working profile
     # extras (all defaulted; the SPEC fields above are the contract)
     script_created: bool = False     # placement_flags bit 0 'not automatic': OpenCE creates it only from a script
+    draw_off: bool = False           # placements: profile draw_off, 'Draw: off (still in game)': loaded and solid, never drawn in gameplay
+    name_index: "int | None" = None   # placements: the scenario object-names row (None: no name), shown by the Details ID rows
+    placement_flags: int = 0         # placements: the scenario placement flags word (bit 0 not automatic)
     parent_object: "int | None" = None   # cutscene attachment parent (object index) when attached at this tick
     clip_index: "int | None" = None
     clip_frames: "int | None" = None
@@ -467,6 +470,7 @@ class Catalog:
         self._placement_bsps = None
         self._gameplay = None
         self._script_objects = None
+        self._script_creators = None
         self._lod_levels = {}
         self._model_tiers = {}
         self._bsp_boxes = {}
@@ -1204,7 +1208,7 @@ class Catalog:
         return dict(kind=kind, block_index=index, model_tag=model, position=tuple(row["position"]),
                     rotation=tuple(row["rotation"]), variant=int(row.get("desired permutation", 0)),
                     name=names[nm]["name"] if 0 <= nm < len(names) else None, name_index=nm,
-                    not_automatic=bool(row.get("not placed", 0) & 1),
+                    not_automatic=bool(row.get("not placed", 0) & 1), placement_flags=int(row.get("not placed", 0)),
                     bsp_flags=row.get("bsp indices"))
 
     @property
@@ -1241,7 +1245,9 @@ class Catalog:
                       rotation=tuple(float(x) for x in d["rotation"]), scale=1.0, variant=int(d.get("variant", 0)),
                       bsp=bsp, bsp_name=self.bsp_names[bsp] if bsp is not None and bsp < len(self.bsp_names) else None,
                       block_index=d["block_index"], default_shown_as="model",
-                      script_created=bool(d.get("not_automatic")))
+                      script_created=bool(d.get("not_automatic")),
+                      name_index=d["name_index"] if d.get("name_index") is not None and d["name_index"] >= 0 else None,
+                      placement_flags=int(d.get("placement_flags", 0)))
 
     def _load_placements(self):
         """All placements once: placements.json (written by the placements build step) when present, else straight from
@@ -1341,6 +1347,15 @@ class Catalog:
         return [replace(e, bsp=b, bsp_name=self.bsp_names[b]) for e in self._gameplay if b in e.marker.bsps]
 
     @_locked
+    def script_creators(self):
+        """{object name index: ['script: object_create', ...]} from campaign/scripts.json (readout.creators_from_scripts), or None when the file is not built."""
+        if self._script_creators is None:
+            path = self.paths.file("campaign/scripts.json")
+            doc = F.load_json(path, None) if Path(path).is_file() else None
+            from .readout import creators_from_scripts
+            self._script_creators = False if doc is None else creators_from_scripts(doc, self.inventory.get("object names", []))
+        return None if self._script_creators is False else self._script_creators
+
     def script_objects(self):
         """{scenario object name: {'create', 'destroy'}} the mission scripts of the campaign package create or destroy
         (tools/mapeditor/gameplay.py script_objects). Empty when the campaign package (campaign/<map>.dccp) is not built."""
@@ -1413,5 +1428,6 @@ def _rows_from_placements_json(doc, catalog):
         out.append(dict(kind=kind, block_index=int(index), model_tag=int(model),
                         position=tuple(r.get("pos", r.get("position"))), rotation=tuple(r.get("rot", r.get("rotation", (0, 0, 0)))),
                         variant=int(r.get("variant", r.get("desired permutation", 0)) or 0), name=r.get("name") or None,
-                        not_automatic=bool(r.get("not_automatic", flags & 1)), bsps=bsps, in_campaign=r.get("in_campaign")))
+                        not_automatic=bool(r.get("not_automatic", flags & 1)), bsps=bsps, in_campaign=r.get("in_campaign"),
+                        name_index=r.get("name_index"), placement_flags=flags))
     return out
