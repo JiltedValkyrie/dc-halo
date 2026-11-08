@@ -100,6 +100,7 @@ static int ug_latched;   /* level.c: F1 UNDERGROUND cave latch (tests/test_cull_
 static uint8_t opening_quiet;   /* level.c: F-START-POINT-OPENING (ef84bbe): the quiet opening's flag, declared before campaign_events */
 int menu_dev_image;   /* menu.h declares it extern: 0 on the host */
 #define START_POINT_TOOLS 0   /* level.c #54: SERIAL_VERBOSE; the release path */
+#define LIFTPAIR_WHY(w) ((void)0)   /* level.c #86 #87: SERIAL_VERBOSE only; the release value */
 static uint8_t start_hold, start_hold_rows, start_floor_pending;   /* level.c #54: the dev START POINT hold and floor check (tests/test_start_floor.py) */
 static float start_floor_at[3];   /* level.c #54: the point the floor check compares to */
 #define START_FLOOR_OK 0   /* src/start_floor.h: the hold's teleport test (never reached: START_POINT_TOOLS 0) */
