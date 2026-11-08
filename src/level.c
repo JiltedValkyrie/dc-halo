@@ -15741,6 +15741,7 @@ static void actor_veil_frame(float dt) {
 #endif
     gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);   /* a match: no distance cap (her rule; plan section 5) */
     gameplay_set_perception(PERCEPTION_NOW());   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
+    ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);   /* #122 DEBUG RENDER: GRENADE FLEE (session only, default off: units ignore grenades) */
     bipmove_set_surface_reject(!(dbg_bits & MENU_DBG_REJECT_OFF));   /* DEBUG COMPARE: SURFACE REJECT OFF (session only, default off = the reject is ON): the exact early out of q_test_surface */
     objcoll_set_mover_hulls((dbg_bits & MENU_DBG_BOULDER_HULLS) != 0);   /* DEBUG COMPARE: BOULDER HULLS (session only, default off): the movers read the baked convex hulls of the four a50 boulder types, shots keep the real rock */
     gameplay_set_freeze_ai((dbg_bits & MENU_DBG_FREEZE) && !cinematic_on && !cinema_mode);   /* DEBUG TOOLS: FREEZE AI (never in a scripted scene: its actors run the script) */

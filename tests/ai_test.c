@@ -1182,6 +1182,10 @@ int main(int argc, char **argv) {
         p->pos[0] = 10.0f;
         m->pos[0] = 9.0f; m->pos[1] = 0.0f; m->pos[2] = 0.0f; m->goal_valid = 0; m->ai_flags = 0;   /* a marine 1 wu from it (the stub body trace refuses +x): the player's side, noticed at once (hostility 1) */
         ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(!away(m) && !(m->flags & GP_ACTOR_DANGER));   /* #122 F-GRENADE-FLEE-OFF: the default, the grenade is ignored */
+        ai_set_grenade_flee(1);   /* DEBUG RENDER GRENADE FLEE on: the OpenCE flee below */
+        m->goal_valid = 0; m->ai_flags = 0;
+        ai_update(&state, &d, &campaign, &game, &gw);
         CHECK(m->goal_valid && (m->ai_flags & GP_AI_OBEY) && fabsf(m->goal[0] - 3.25f) < 1e-3f && fabsf(m->goal[1]) < 1e-3f);   /* radius 2.25 + 3.5 + 1 from it, away */
         m->target = -1; m->vis = 1; m->goal_valid = 0; m->ai_flags = 0;   /* fighting: it still walks off, still aims */
         ai_update(&state, &d, &campaign, &game, &gw);
@@ -1293,6 +1297,7 @@ int main(int argc, char **argv) {
         gameplay_set_perception_rows(rows, 2);
         dive_clip_ticks = 12;
         gameplay_set_dive_ops(&stub_dive_ops);
+        ai_set_grenade_flee(1);   /* #122: the grenade dives below need the debug switch; the vehicle dive does not */
         ai_world_t dw = { NULL, NULL, stub_ai_trace, NULL, stub_body_trace, NULL };
         ai_set_vehicle_danger(stub_vehicle_danger);
         danger_zone[0] = 10.0f; danger_zone[1] = 0.0f; danger_zone[2] = 0.0f;   /* origin (10, 0), 0.2 wu/tick along +x: the line runs to x = 19, radius 2 */
@@ -1376,6 +1381,7 @@ int main(int argc, char **argv) {
         gameplay_set_perception_rows(NULL, 0);
         gameplay_set_dive_ops(NULL);
         ai_set_vehicle_danger(NULL);
+        ai_set_grenade_flee(0);   /* #122: back to the default for the tests after */
     }
 
     /* ---- WP7b: facing while fighting (ai/actor_moving.c:2842-2917 candidate facings, ai/action_fight.c:100-122, bipeds.c:3417-3516) ---- */

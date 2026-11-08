@@ -26,7 +26,7 @@ class MpDebugOff(unittest.TestCase):
         bits = dict(re.findall(r"(MENU_DBG_[A-Z_]+) = (\d+)u", menu_h))
         info = {"MENU_DBG_MEMLOG", "MENU_DBG_LOGSCREEN", "MENU_DBG_KEEPNAMES"}
         self.assertEqual(sum(int(v) for k, v in bits.items() if k in info), 7)   # bits 0-2: what settings.c saves in byte 322 bits 5-7
-        self.assertEqual(len([k for k in bits if k not in info and k != "MENU_DBG_ALL"]), 13)   # every other bit is a cheat
+        self.assertEqual(len([k for k in bits if k not in info and k != "MENU_DBG_ALL"]), 14)   # every other bit is a cheat (#122 GRENADE_FLEE the 14th, above MENU_DBG_ALL)
 
     def test_level_masks_the_cheat_bits_in_a_match(self):
         level = read("src/level.c")
@@ -74,7 +74,7 @@ class MpDebugOff(unittest.TestCase):
         lock = function(menu_c, "int menu_dbg_row_locked(int row) {")
         self.assertIn("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER", lock)
         for row in ("DEBUG_SHIP_CARDS", "DEBUG_ALL_CARDS", "DEBUG_LADDER", "CMP_HIDE", "CMP_TREES", "CMP_ROCKS", "CMP_BALANCED", "CMP_SPHERE", "CMP_PERCEPTION", "CMP_BOULDER_HULLS",
-                    "CMP_REJECT_OFF", "CMP_KEEP_ON", "TOOL_TELEPORT", "TOOL_NEXT", "TOOL_GOD", "TOOL_FREEZE", "TOOL_VIS", "TOOL_LIFT", "TOOL_GIVE_SHIELD", "TOOL_GIVE_CAMO", "TOOL_THEATRE"):
+                    "CMP_REJECT_OFF", "CMP_KEEP_ON", "DEBUG_GRENADE_FLEE", "TOOL_TELEPORT", "TOOL_NEXT", "TOOL_GOD", "TOOL_FREEZE", "TOOL_VIS", "TOOL_LIFT", "TOOL_GIVE_SHIELD", "TOOL_GIVE_CAMO", "TOOL_THEATRE"):
             self.assertIn("case VROW_" + row, lock)
         for row in ("DEBUG_INFO", "DEBUG_LOGSCREEN", "DEBUG_MEMLOG", "DEBUG_SERIAL", "DEBUG_UPFAILS", "DEBUG_KEEPNAMES"):
             self.assertNotIn("VROW_" + row, lock)   # the information rows stay live
