@@ -293,12 +293,12 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     /* JET GLOW (her go 2026-10-30; the look is parity's signed-off Xbox reading, docs/archive/graphics/JET_GLOW.md): the defaults are jet_glow_defaults (src/jet_glow.c). Written in the order jet_glow_from_knobs reads. */
     /* JG GLOW tab: the glow on or off, its level, core and size */
     { "GLOW", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* ON / OFF: the procedural plume (the old VOLUMES look is the fade path above) */
-    { "OPACITY", 0.85f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the glow's alpha, 0 to 1 */
+    { "OPACITY", 0.85f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the glow's alpha, 0 to 1 (Gouache 2026-11-08, variant E) */
     { "CORE", 0.6f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* how far the centre goes white (0 = the edge colour only) */
     { "SIZE", 1.0f, 0.05f, 0.25f, 4.0f, GS_NUMBER },   /* the plume's radius, x */
     { "LENGTH", 1.0f, 0.05f, 0.25f, 4.0f, GS_NUMBER },   /* the plume's length, x */
     /* JG SHAPE tab: the falloff and the tint */
-    { "SOFTNESS", 1.6f, 0.1f, 0.5f, 4.0f, GS_NUMBER },   /* the falloff along the plume (higher = softer far end) */
+    { "SOFTNESS", 0.5f, 0.1f, 0.5f, 4.0f, GS_NUMBER },   /* the falloff along the plume (higher = the fade starts nearer the nozzle; Gouache 2026-11-08, variant E: 0.5) */
     { "TINT R", 1.0f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* colour multiplier, red */
     { "TINT G", 1.0f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* colour multiplier, green */
     { "TINT B", 1.0f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* colour multiplier, blue */

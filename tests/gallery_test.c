@@ -455,7 +455,7 @@ int main(void) {
                 "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp2.30 a0.20 pu8 d2 dp0.50", "B deck1.00 e2.30 h150 t1.00 ce1 | P sp1.20 a0.35 fl0.00 ph0.35",
                 "CP b0.40 s0.040 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000", "HL base1 band0 lv1.00 sp1.00 | read0 lv1.00 sp1.00 | glow1.00", "LP flare s1.00 l1.00 | car s1.00 l1.00 | halo l1.00",
                 "HD on1 v3 s1.50 l1.75 a1.00 f0.85 rgb1.00,0.50,0.10 fd5.0-10.0 sh7 | spot1 l1.00", "TL on1 s1.20 l1.00 a1.00 f0.90 rgb1.00,0.00,0.00 fd4.5-50.0 sh6", "JT soft1.00 a1.00 | fade mode JETS ONLY",
-                "JG glow on o0.85 c0.60 s1.00 L1.00", "JG shape soft1.60 tint 1.00,1.00,1.00", "JG look k1.00 g1.00 st0.00 sp1.00",
+                "JG glow on o0.85 c0.60 s1.00 L1.00", "JG shape soft0.50 tint 1.00,1.00,1.00", "JG look k1.00 g1.00 st0.00 sp1.00",
                 "CH room0 g1.60 a1.00 l1 1.00 pl0 | l0 1.00,1.00,1.00 | tint 1.00,1.00,1.00 vis1.00 | refl1.35 wear1" };
             for (int k = 0; k < GALLERY_HALO_LINES; k++) {
                 char line[160];

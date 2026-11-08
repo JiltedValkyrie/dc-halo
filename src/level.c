@@ -6250,7 +6250,9 @@ typedef struct {
     uint8_t door_named;       /* its tag's last path part contains "door" (load_models, a machine row): door_open_hidden may hide it fully open */
     uint8_t door_airlock;     /* its tag's last path part is "door airlock" (load_models, a machine row): door_airlock_hidden */
     uint8_t blast_gate;       /* its tag's last path part starts "door blast": a shut one gates its portal despite the window (portal_doors_build) */
+    uint8_t jet_slot;         /* JET GLOW (jet_nozzles_of): 1 + its jet_cache slot, JET_SLOT_NONE no jets, 0 not checked; counts only while jet_gen matches */
     uint16_t door_far_p1;     /* a10 door blast: 1 + the models[] index of 'door blast closed' (load_models), 0 none (door_far_model) */
+    uint16_t jet_gen;         /* JET GLOW: the jet_cache generation jet_slot belongs to (jet_cache_reset bumps it: a new map or BSP refills the slots) */
     uint32_t interior_mask;   /* bit per shader (first 32): the a10 lifepod's interior_* groups, left out beyond LIFEPOD_INTERIOR_WU in gameplay (interior_hide_mask) */
 } model_t;
 typedef struct { float hw, h, base_z, cx, cy; pvr_ptr_t mem; uint32_t bytes; pvr_poly_hdr_t hdr; } xfar_quad_t;   /* XFAR: a tree's cross-quad (xfar_load) */
@@ -10510,7 +10512,9 @@ static void pickups_settle_placed(void) {
     printf("PICKUP SETTLE %u placed pickups on their floors\n", pickup_settled_count);
 }
 
+static void jet_cache_reset(void);   /* JET GLOW, below with jet_nozzles_of */
 static int load_models(const char *name) {
+    jet_cache_reset();   /* a new map refills the models[] slots: no nozzles of the last one */
     ram_l2_char_base = 0;
     if (campaign_mode && !firefight_mode && !cinema_mode && hero_tier == MODEL_TIER_BALANCED && map_info(map_current()))   /* the viewer: model_row's own guard */
         for (size_t k = 0; k < sizeof(RAM_L2_MAPS) / sizeof(RAM_L2_MAPS[0]); k++)
@@ -10971,76 +10975,90 @@ static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs
     }
 }
 /* JET GLOW interface (dc-halo-extrawork's src/jet_glow.[ch], docs/archive/graphics/JET_GLOW.md; the call sites are level.c's, one line each):
- *  jet_nozzles_of(m): where the model's jets are, from the geometry (the Pelican has no nozzle marker, only the parts `hover thrusters` / `jet thrusters`): per part whose shader has a fade source
- *    (an engine function: texanim record fade_src != 0) the cloud of its vertices, MODEL space of the part's node: `origin` the centre of the nozzle end, `axis` the unit exhaust direction (away from
- *    the nozzle), `length` the extent along it, `radius` the mean distance of the nozzle end's vertices from the axis, `node` the part's first vertex node (the skinned parts' world transform is
- *    draw_ctx.row[node] at draw time), `fade_src` 1..4 = A..D out. HYPOTHESIS (parity to check against the Xbox shots): the nozzle is the END WITH THE LARGER cross section (the plume tapers
- *    to its tip). Computed once a model, cached.
+ *  jet_nozzles_of(m): where the model's jets are, from the geometry (the Pelican has no nozzle marker of its own, only the parts `hover thrusters` / `jet thrusters`): GEOM 0's parts (the
+ *    other geoms are its LODs) whose shader has a fade source A or B (texanim record fade_src: hover A out, jet B out), one nozzle a vertex node (a pod), in MODEL space at bind pose
+ *    (jet_glow_part_nozzles: origin the larger end's centre, axis the end-centre line). A part's nozzles are kept only when every pod's nozzle end sits within JET_GLOW_MARKER_NEAR of
+ *    that source's thruster marker (`hover thrusters` / `jet thrusters`, the afterburn ligh's markers, model_marker_points at bind pose): the warthog's chain gun blur, the torpedo
+ *    bridges and the fighterbomber's one afterburner part across both engines have no such marker there, so they get no glow and keep their textured plume (DATA 2026-11-08, tests/
+ *    test_jet_nozzles.py on the baked models: Pelican 8, every other model 0). The model-level markers only (a permutation marker, r[34] 0xFF, is skipped): the Pelican has one region,
+ *    one permutation. `node` is the pod's vertex node (draw_ctx.row[node] at draw time). Computed once a model, cached; a model with more nozzles than JET_NOZZLES_MAX logs once.
  *  jet_level_for(pl, out): the placement's hover (A out) and thrust (B out) values this frame (texanim_object: a cutscene actor's recording / clip powers the seat so both read 1; a live vehicle
  *    reads its vehicle sound state), out[0] hover, out[1] thrust, both clamped 0..1; returns the larger. */
 #define JET_NOZZLES_MAX 8
-typedef struct { float origin[3], axis[3], length, radius; uint8_t node, fade_src; } jet_nozzle_t;
-typedef struct { const model_t *m; uint8_t count; jet_nozzle_t n[JET_NOZZLES_MAX]; } jet_nozzles_t;
-static jet_nozzles_t jet_cache[8];
+typedef struct { uint8_t count; jet_nozzle_t n[JET_NOZZLES_MAX]; } jet_nozzles_t;
+/* One slot a JET model (count > 0), found through the model's jet_slot; a model checked and without jets is JET_SLOT_NONE, so the translucent pass's call for every texanim model
+ * (devices, scenery, weapons) costs one compare after its first frame (Senior's review: the old 8 slot search rebuilt slot 7 every call past 8 models). jet_cache_reset (load_models,
+ * level_bsp_switch) empties the slots and bumps jet_gen, so every model's jet_slot reads as not checked. */
+#define JET_CACHE_SLOTS 8
+#define JET_SLOT_NONE 0xFF
+static jet_nozzles_t jet_cache[JET_CACHE_SLOTS];
+static const jet_nozzles_t jet_none;   /* count 0 */
+static uint8_t jet_slots_used;
+static uint16_t jet_gen = 1;          /* never 0: a fresh (calloc'd) model_t reads as not checked */
+static int jet_cap_logged;            /* the radius cap acted: logged once a load */
+static void jet_cache_reset(void) {
+    memset(jet_cache, 0, sizeof(jet_cache));
+    jet_slots_used = 0;
+    jet_cap_logged = 0;
+    if (++jet_gen == 0) jet_gen = 1;
+}
+/* Every model-level instance of marker `name` (case-insensitive) at bind pose, model space: up to room points, the count. */
+static unsigned model_marker_points(const model_t *m, const char *name, float (*out)[3], unsigned room) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < m->markers && n < room; i++) {
+        const uint8_t *r = m->data + m->off[3] + i * 68;
+        if (r[34] == 0xFF || strncasecmp((const char *)r, name, 32)) continue;
+        int16_t nd;
+        memcpy(&nd, r + 32, 2);
+        if (nd < 0 || nd >= m->nodes) continue;
+        float q[4], t[3];
+        anim_mat_t bind, local, w;
+        memcpy(q, r + 36, 16); memcpy(t, r + 52, 12);
+        model_node_bind(m, (unsigned)nd, &bind);
+        anim_mat_from(q, t, &local);
+        anim_mat_mul(&bind, &local, &w);
+        memcpy(out[n++], &w.elem[9], 12);
+    }
+    return n;
+}
 static const jet_nozzles_t *jet_nozzles_of(const model_t *m) {
-    unsigned slot = 0;
-    while (slot < 8 && jet_cache[slot].m && jet_cache[slot].m != m) slot++;
-    if (slot < 8 && jet_cache[slot].m == m) return &jet_cache[slot];
-    if (slot >= 8) slot = 7;   /* full: reuse the last (a scene seldom shows more than a few jet models) */
-    jet_nozzles_t *out = &jet_cache[slot];
+    if (m->jet_gen == jet_gen && m->jet_slot) return m->jet_slot == JET_SLOT_NONE ? &jet_none : &jet_cache[m->jet_slot - 1];
+    model_t *mw = (model_t *)m;   /* the cache fields only: the model's own data is read, never written */
+    mw->jet_gen = jet_gen;
+    mw->jet_slot = JET_SLOT_NONE;
+    if (!m->ta || !m->geoms) return &jet_none;
+    jet_nozzles_t found, *out = &found;
     memset(out, 0, sizeof(*out));
-    out->m = m;
-    if (!m->ta) return out;
-    for (unsigned g = 0; g < m->parts && out->count < JET_NOZZLES_MAX; g++) {
+    uint16_t first, parts;
+    memcpy(&first, m->data + m->off[5], 2); memcpy(&parts, m->data + m->off[5] + 2, 2);   /* geom 0 */
+    for (unsigned g = first; g < (unsigned)first + parts && g < m->parts; g++) {
         const uint8_t *part = m->data + m->off[6] + g * 40;
         int16_t shader;
         memcpy(&shader, part, 2);
-        if (shader < 0 || shader >= (int)m->shaders || m->ta_of[shader] == TEXANIM_NONE || !m->ta[m->ta_of[shader]].fade_src) continue;
-        uint32_t first, count;
-        memcpy(&first, part + 4, 4); memcpy(&count, part + 8, 4);
-        if (count < 4) continue;
-        const uint8_t *vb = m->data + m->off[7] + first * 24;
-        float lo[3] = { 1e20f, 1e20f, 1e20f }, hi[3] = { -1e20f, -1e20f, -1e20f };
-        for (uint32_t i = 0; i < count; i++) {
-            const float *p = (const float *)(vb + i * 24);
-            for (int k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; }
+        if (shader < 0 || shader >= (int)m->shaders || m->ta_of[shader] == TEXANIM_NONE) continue;
+        const uint8_t src = m->ta[m->ta_of[shader]].fade_src;
+        if (src != 1 && src != 2) continue;   /* hover A out / jet B out: the afterburn ligh's two markers */
+        float marks[16][3];
+        const unsigned marks_n = model_marker_points(m, src == 1 ? "hover thrusters" : "jet thrusters", marks, 16);
+        if (!marks_n) continue;
+        uint32_t vfirst, count;
+        memcpy(&vfirst, part + 4, 4); memcpy(&count, part + 8, 4);
+        const int got = jet_glow_part_nozzles(m->data + m->off[7] + vfirst * 24, count, (const float (*)[3])marks, marks_n, src, out->n + out->count, JET_NOZZLES_MAX - out->count);
+        if (got > 0) out->count += (uint8_t)got;   /* -1: a pod off its marker: the whole part keeps its plume */
+        else if (got == -2) {   /* no room left (the Pelican's 8 fill the cap exactly, so never today): log once a model, the part keeps its plume */
+            static const model_t *logged;
+            if (logged != m) { logged = m; printf("JET GLOW model %d part %u: past the %u nozzle cap, plume kept\n", (int)(m - models), g, (unsigned)JET_NOZZLES_MAX); }
         }
-        int ax = 0;   /* the longest side of the box is the jet's axis */
-        for (int k = 1; k < 3; k++) if (hi[k] - lo[k] > hi[ax] - lo[ax]) ax = k;
-        const float len = hi[ax] - lo[ax];
-        if (len <= 1.0e-6f) continue;
-        float c[2][3] = { { 0, 0, 0 }, { 0, 0, 0 } }, rr[2] = { 0, 0 };
-        unsigned nn[2] = { 0, 0 };
-        for (uint32_t i = 0; i < count; i++) {   /* the two end quarters: their centres, then their mean radius about the axis */
-            const float *p = (const float *)(vb + i * 24);
-            const float t = (p[ax] - lo[ax]) / len;
-            const int e = t < 0.25f ? 0 : t > 0.75f ? 1 : -1;
-            if (e < 0) continue;
-            for (int k = 0; k < 3; k++) c[e][k] += p[k];
-            nn[e]++;
-        }
-        if (!nn[0] || !nn[1]) continue;
-        for (int e = 0; e < 2; e++) for (int k = 0; k < 3; k++) c[e][k] /= (float)nn[e];
-        for (uint32_t i = 0; i < count; i++) {
-            const float *p = (const float *)(vb + i * 24);
-            const float t = (p[ax] - lo[ax]) / len;
-            const int e = t < 0.25f ? 0 : t > 0.75f ? 1 : -1;
-            if (e < 0) continue;
-            float d2 = 0.0f;
-            for (int k = 0; k < 3; k++) if (k != ax) { const float d = p[k] - c[e][k]; d2 += d * d; }
-            rr[e] += shz_sqrtf(d2);
-        }
-        for (int e = 0; e < 2; e++) rr[e] /= (float)nn[e];
-        const int nz = rr[0] >= rr[1] ? 0 : 1;   /* HYPOTHESIS: the larger end is the nozzle */
-        jet_nozzle_t *j = &out->n[out->count++];
-        memcpy(j->origin, c[nz], 12);
-        j->axis[0] = j->axis[1] = j->axis[2] = 0.0f;
-        j->axis[ax] = nz == 0 ? 1.0f : -1.0f;   /* away from the nozzle, toward the other end */
-        j->length = len; j->radius = rr[nz];
-        j->node = m->nodes ? vb[20] : 0;
-        j->fade_src = m->ta[m->ta_of[shader]].fade_src;
     }
-    return out;
+    if (!out->count) return &jet_none;
+    if (jet_slots_used == JET_CACHE_SLOTS) {   /* a 9th jet model in one load: log once, it keeps its textured plume (count 0) */
+        static uint16_t logged_gen;
+        if (logged_gen != jet_gen) { logged_gen = jet_gen; printf("JET GLOW model %d: the %u jet model slots are full, plume kept\n", (int)(m - models), (unsigned)JET_CACHE_SLOTS); }
+        return &jet_none;
+    }
+    jet_cache[jet_slots_used] = found;
+    mw->jet_slot = (uint8_t)(++jet_slots_used);
+    return &jet_cache[jet_slots_used - 1];
 }
 static float jet_level_for(const placement_t *pl, float out[2]) {
     out[0] = out[1] = 0.0f;
@@ -11202,8 +11220,9 @@ static const texanim_rec_t *ta_layer_rec;   /* an extra layer's pass (draw_regio
 /* VIEWER SELF-CHECK (her gallery-17 report: "nothing works"): per frame, how many parts each tuner reached the draw of; the readout line CHK prints them, so a screenshot proves the knobs act. */
 static unsigned chk_bridge, chk_holo, chk_jets, chk_vol, chk_lights, chk_sd;
 static int jet_plume_replaced(const model_t *m, int shader);   /* below, with the JET GLOW call site */
-/* P0 resource emergency (her ruling 2026-11-01: the procedural jet glow is not OpenCE's look and costs draw time and list room): off everywhere, the Pelican's textured plume draws again. 1 brings it back. */
-#define JET_GLOW_ENABLED 0
+/* P0 resource emergency (her ruling 2026-11-01): off everywhere. Back ON 2026-11-08 (her order: the jets FIXED, not off; her pick the pillars): the plume fix (F57: per-pod nozzles at the
+ * thruster markers, 3 rings, facing fade), Senior's C review + Parity PASS; 0 brings the textured plume back everywhere. Her boot decides it stays. */
+#define JET_GLOW_ENABLED 1
 static int jet_glow_new_look = JET_GLOW_ENABLED;   /* JET GLOW (extrawork): 1 the procedural glow replaces the textured jet plume, 0 the old look (facing fade); the tuners' toggle is extrawork's knob */
 static int ta_layers_on = 1;   /* draw the extra layers (her approval 2026-10-27: the game too); the viewer's BRIDGE > CE PULSE sets it around its draw, back to 1 after */
 static const float *ta_rgb;      /* the viewer's BRIDGE TINT: per channel x the gain, NULL the game's */
@@ -16726,17 +16745,28 @@ static int cine_watched(const model_t *m) {
     for (unsigned i = 0; i < sizeof(cine_watch_tags) / sizeof(cine_watch_tags[0]); i++) if (m->tag == cine_watch_tags[i]) return 1;
     return 0;
 }
-/* JET GLOW call site (dc-halo-extrawork's src/jet_glow.[ch], docs/archive/graphics/JET_GLOW.md; Halo: DCE departure: the Xbox's volumetric jet drawn as a procedural additive strip, no texture): for a placement whose
- * model has jet nozzles (jet_nozzles_of), one glow per nozzle at its hover / thrust level (jet_level_for), built in VIEW space from the nozzle's node row (draw_ctx, still current right after draw_regions),
- * the radius capped to JET_GLOW_MAX_PX on screen (PVR fill), submitted as JET_GLOW_SIDES strips of 4 vertices (48) under sh4der_header (additive, depth tested, no depth write) in the translucent
- * pass. Never in a10's baked scenes (x10 stays as b10); CPERF_OFF(CP_LIGHTS). jet_glow_new_look 0 = the old look (the textured plume, facing fade) for the tuners' toggle (extrawork wires the knob). */
+/* JET GLOW call site (dc-halo-extrawork's src/jet_glow.[ch], docs/archive/graphics/JET_GLOW.md; Halo: DCE departure, her pick 2026-11-08: OpenCE draws the Pelican's engines as lens flares at its
+ * 14 thruster markers, the port draws a soft additive plume a pod): for a placement whose model has jet nozzles (jet_nozzles_of: the Pelican's 8), one glow per nozzle at its hover / thrust
+ * level (jet_level_for), built in VIEW space from the nozzle's node row (draw_ctx, still current right after draw_regions; the eye is the origin there, for the facing fade), the hover plumes
+ * JET_GLOW_HOVER_LENGTH long, the radius capped to JET_GLOW_MAX_PX on screen (PVR fill; logged once a load when the cap acts), submitted as one wrapped strip a band (JET_GLOW_SUBMIT_VERTS, 52)
+ * under sh4der_header (additive, depth tested, no depth write) in the translucent pass. Never in a10's baked scenes (x10 stays as b10); CPERF_OFF(CP_LIGHTS). jet_glow_new_look 0 = the old
+ * look (the textured plume, facing fade) for the tuners' toggle (extrawork wires the knob). */
 #define JET_GLOW_MAX_PX 160.0f
 static unsigned chk_glow;
-/* The textured jet plume part gives way to the procedural glow: an additive part with a fade source on a model with nozzles, while the new look is on (never in the viewer, never a10 cinema). */
+static int jet_has_source(const jet_nozzles_t *jn, uint8_t src) {
+    for (unsigned i = 0; i < jn->count; i++) if (jn->n[i].fade_src == src) return 1;
+    return 0;
+}
+/* The plume gives way only when every glow of the model fits (Senior's review: a gate for one glow let the later pods lose both plume and glow). */
+static int jet_room_for_all(const model_t *m) {
+    return verts_left >= 12 + JET_GLOW_SUBMIT_VERTS * (int)jet_nozzles_of(m)->count;
+}
+/* The textured jet plume part gives way to the procedural glow: an additive part whose fade source has nozzles on this model (a part the marker gate refused keeps its plume), while the new
+ * look is on (never in the viewer, never a10 cinema). */
 static int jet_plume_replaced(const model_t *m, int shader) {
-    /* the same gates as jet_glow_draw_placement, or the plume is hidden with nothing drawn in its place: walk / cinema only, CPERF lights on, budget left for one glow */
-    return JET_GLOW_ENABLED && jet_glow_new_look && (walk_mode || cinema_mode) && !CPERF_OFF(CP_LIGHTS) && verts_left >= 12 + 4 * JET_GLOW_SIDES && !gallery_on && !(cinema_mode && map_current() == MAP_A10) && m->ta && shader < (int)m->shaders && m->ta_of[shader] != TEXANIM_NONE &&
-           m->ta[m->ta_of[shader]].fade_src && jet_nozzles_of(m)->count;
+    /* the same gates as jet_glow_draw_placement, or the plume is hidden with nothing drawn in its place: walk / cinema only, CPERF lights on, budget left for every glow of the model */
+    return JET_GLOW_ENABLED && jet_glow_new_look && (walk_mode || cinema_mode) && !CPERF_OFF(CP_LIGHTS) && !gallery_on && !(cinema_mode && map_current() == MAP_A10) && m->ta && shader < (int)m->shaders && m->ta_of[shader] != TEXANIM_NONE &&
+           m->ta[m->ta_of[shader]].fade_src && jet_has_source(jet_nozzles_of(m), m->ta[m->ta_of[shader]].fade_src) && jet_room_for_all(m);
 }
 static void jet_glow_draw_placement(const model_t *m, const placement_t *pl) {
     jet_glow_new_look = JET_GLOW_ENABLED && jet_knob(GH_JG_ON) > 0.5f;   /* the JET GLOW ON knob: the viewer's / the DEBUG tuners', else the default (1); JET_GLOW_ENABLED 0: never */
@@ -16750,23 +16780,30 @@ static void jet_glow_draw_placement(const model_t *m, const placement_t *pl) {
     jet_glow_tune_t t;
     jet_glow_from_knobs(&t, kn);   /* clamps itself */
     const float tick = (float)(timer_ms_gettime64() % 1000000u) * 0.001f;
+    static const float eye[3] = { 0.0f, 0.0f, 0.0f };   /* view space */
     for (unsigned i = 0; i < jn->count; i++) {
         const jet_nozzle_t *n = &jn->n[i];
-        const float level = n->fade_src == 1 ? lv[0] : n->fade_src == 2 ? lv[1] : (lv[0] > lv[1] ? lv[0] : lv[1]);
-        if (level <= 0.0f || verts_left < 12 + 4 * JET_GLOW_SIDES) continue;
+        const float level = n->fade_src == 1 ? lv[0] : lv[1];
+        if (level <= 0.0f || verts_left < 12 + JET_GLOW_SUBMIT_VERTS) continue;
         const shz_vec4_t *row = draw_ctx.row[draw_ctx.skinned && m->nodes > n->node ? n->node : 0];
         const shz_vec4_t o4 = shz_vec4_init(n->origin[0], n->origin[1], n->origin[2], 1.0f);
         float o[3] = { shz_vec4_dot(row[0], o4), shz_vec4_dot(row[1], o4), shz_vec4_dot(row[2], o4) };
-        float a[3] = { row[0].x * n->axis[0] + row[0].y * n->axis[1] + row[0].z * n->axis[2], row[1].x * n->axis[0] + row[1].y * n->axis[1] + row[1].z * n->axis[2],
-                       row[2].x * n->axis[0] + row[2].y * n->axis[1] + row[2].z * n->axis[2] };
-        const float s = shz_sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+        const shz_vec3_t na = shz_vec3_init(n->axis[0], n->axis[1], n->axis[2]);
+        const shz_vec3_t av = shz_vec3_init(shz_vec3_dot(shz_vec3_init(row[0].x, row[0].y, row[0].z), na), shz_vec3_dot(shz_vec3_init(row[1].x, row[1].y, row[1].z), na),
+                                            shz_vec3_dot(shz_vec3_init(row[2].x, row[2].y, row[2].z), na));
+        const float s = shz_sqrtf(shz_vec3_magnitude_sqr(av));   /* the placement's scale along the axis */
         if (s <= 1.0e-6f || o[2] <= near_z + 0.05f || o[2] > FAR_Z) continue;
-        const float inv_s = 1.0f / s;
-        a[0] *= inv_s; a[1] *= inv_s; a[2] *= inv_s;
+        const shz_vec3_t au = shz_vec3_scale(av, shz_invf(s));
+        const float a[3] = { au.x, au.y, au.z };
         const float px_per_wu = shz_invf_fsrra(o[2]) * focal * rscale;
         const float radius = jet_glow_radius_cap(n->radius * s, px_per_wu, JET_GLOW_MAX_PX);
+        if (radius < n->radius * s && !jet_cap_logged) {
+            jet_cap_logged = 1;
+            printf("JET GLOW cap: model %d node %u radius %.2f -> %.2f wu at depth %.1f (%.0f px max)\n", (int)(m - models), (unsigned)n->node, (double)(n->radius * s), (double)radius, (double)o[2], (double)JET_GLOW_MAX_PX);
+        }
+        const float length = n->length * s * (n->fade_src == 1 ? JET_GLOW_HOVER_LENGTH : 1.0f);
         jet_glow_vtx_t vtx[JET_GLOW_VERTS];
-        if (!jet_glow_build(&t, o, a, n->length * s, radius, level, tick, vtx)) continue;
+        if (!jet_glow_build(&t, o, a, length, radius, level, tick, eye, vtx)) continue;
         float px[JET_GLOW_VERTS], py[JET_GLOW_VERTS], vi[JET_GLOW_VERTS];
         int ok = 1;
         for (unsigned k = 0; k < JET_GLOW_VERTS && ok; k++) {
@@ -16778,22 +16815,19 @@ static void jet_glow_draw_placement(const model_t *m, const placement_t *pl) {
         }
         if (!ok) continue;
         pvr_prim(&sh4der_header, sizeof(sh4der_header));
-        for (unsigned side = 0; side < JET_GLOW_SIDES; side++) {   /* one strip a side: nozzle ring side, far ring side, nozzle ring next side, far ring next side */
-            const unsigned s1 = (side + 1) % JET_GLOW_SIDES;
-            const unsigned order[4] = { side, JET_GLOW_SIDES + side, s1, JET_GLOW_SIDES + s1 };
-            for (unsigned q = 0; q < 4; q++) {
-                const unsigned k = order[q];
+        for (unsigned b = 0; b + 1 < JET_GLOW_RINGS; b++)   /* one wrapped strip a band: ring b, ring b + 1 round the plume, closed on its first pair */
+            for (unsigned q = 0; q < JET_GLOW_STRIP_VERTS; q++) {
+                const unsigned k = jet_glow_strip_index(b, q);
                 pvr_vertex_t v;
-                v.flags = q == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+                v.flags = q == JET_GLOW_STRIP_VERTS - 1 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
                 v.oargb = 0; v.argb = vtx[k].argb;
                 v.x = px[k] * fsaa_x; v.y = py[k]; v.z = vi[k];
                 v.u = v.v = 0.0f;
                 pvr_prim(&v, sizeof(v));
             }
-        }
-        verts_left = verts_left > 4 * JET_GLOW_SIDES ? verts_left - 4 * JET_GLOW_SIDES : 0;
-        frame_vertices += 4 * JET_GLOW_SIDES;
-        frame_triangles += 2 * JET_GLOW_SIDES;
+        verts_left = verts_left > JET_GLOW_SUBMIT_VERTS ? verts_left - JET_GLOW_SUBMIT_VERTS : 0;
+        frame_vertices += JET_GLOW_SUBMIT_VERTS;
+        frame_triangles += (JET_GLOW_STRIP_VERTS - 2) * (JET_GLOW_RINGS - 1);
         chk_glow++;
     }
     ta_model = NULL;   /* jet_level_for evaluated this placement's functions: the next part re-reads its own */
@@ -36374,7 +36408,7 @@ static int level_bsp_switch(const char *old_name) {
     }
     free(keep_set); keep_set = NULL;
     model_epoch++;
-    memset(jet_cache, 0, sizeof(jet_cache));   /* keyed by model pointers: a filled hole is another model */
+    jet_cache_reset();   /* a filled hole is another model */
     ta_model = NULL;
     /* graphs no kept model plays: freed into holes (load_graph fills them) */
     unsigned g_kept = 0, g_freed = 0;

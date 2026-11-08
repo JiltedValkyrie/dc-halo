@@ -1,4 +1,4 @@
-# Jets and light glows: procedural additive draw (design, not yet built)
+# Jets and light glows: procedural additive draw (design; plume fix section 9)
 
 Written for: the lead, dc-halo-parity (Xbox look authority), dc-halo-graphics (Dreamcast budget authority), and the gallery owner.
 
@@ -62,3 +62,12 @@ One call per jet / light part from the existing code path (level.c, owned by gra
 
 - No change to OpenCE behaviour: the look is a Dreamcast approximation of the Xbox fade-mode; the departure reason is the Dreamcast fill / VRAM budget (volumes texture look rejected by her, procedural draw per her direction). Recorded as a DEPARTURE in the tracker when built.
 - No image build, no gallery-18. Gallery code changes follow the bake rules in LEADAGENT.md (rebuild gallery.pak, a10 stage-only, devmode, verify_build_inputs, tell dc-halo-vmu "gallery current").
+
+## 9. Plume fix (2026-11-08, her pick: the pillars; CODED, JET_GLOW_ENABLED 1: ON in b8 by her order, her boot decides, 0 brings the textured plume back)
+
+- Why it was broken (F111): level.c jet_nozzles_of boxed a whole plume part, which holds all 4 pods (nodes 3-6), on all 4 LOD geoms: one nozzle the size of the Pelican.
+- Nozzles now (src/jet_glow.c jet_glow_part_nozzles, level.c jet_nozzles_of glue): geom 0 only; one nozzle a vertex node (pod); origin = centre of the end with the larger cross section; axis = the line between the two end centres; kept only when the fade source's thruster marker (A 'hover thrusters', B 'jet thrusters', bind pose) is within JET_GLOW_MARKER_NEAR 0.35 wu of the nozzle end. All or nothing a part: a refused part keeps its textured plume.
+- Data (tests/test_jet_nozzles.py on the baked models.pak): Pelican 8 nozzles on every map (hover len 1.14 r 0.15-0.22, jet len 0.64-0.70 r 0.13-0.15), the marker sits at the larger end on 8 of 8 (0.09-0.20 wu). Refused: warthog chain gun blur (fade D), a30 / c10 torpedo bridge, fighterbomber afterburners (one part across both engines; follow-up). Dropship: no fade-source part.
+- Build: 3 rings (ax 0, 0.5, 1); level (1 - ax)^softness, middle ring 0.5^softness (libm powf once a knob change); far ring 0. The disc (nozzle ring) 0.75 and the facing fade |cos(ring normal, view ray)| scale the alpha only. One wrapped strip a band: 52 vertices a glow, 416 a Pelican. Hover plumes x JET_GLOW_HOVER_LENGTH 0.85.
+- Look: Gouache's verdict 2026-11-08 = variant E: opacity 0.85, softness 0.5 (middle ring 0.71), belly 0.85 (his first numbers 0.6 / 2.3 / 0.5 erased the plume; taken back). Defaults live in two slider rows (gallery_ui.h), jet_glow_defaults and JET_GLOW_HOVER_LENGTH.
+- Departure: OpenCE draws lens flares at the Pelican's 14 thruster markers (the 'pelican afterburn' ligh); the plume is the port's look, her pick 2026-11-08. The flare route is kept as the alternative (FEATURE_GAPS F57).

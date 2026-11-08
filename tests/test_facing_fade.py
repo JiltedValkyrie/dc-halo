@@ -45,10 +45,10 @@ class ViewerSelfCheck(unittest.TestCase):
 class JetGlowCallSite(unittest.TestCase):
     """dc-halo-extrawork's jet_glow.[ch] drawn from level.c (docs/archive/graphics/JET_GLOW.md): the call site and its gates."""
 
-    def test_the_jet_glow_is_switched_off_for_the_resource_emergency(self):
-        """P0 (2026-11-01): JET_GLOW_ENABLED 0 gates both the glow and the plume replacement, so the Pelican keeps its textured plume."""
+    def test_the_jet_glow_switch_gates_both_paths(self):
+        """P0 (2026-11-01) turned it off; the plume fix (F57, 2026-11-08) turns it back on. JET_GLOW_ENABLED gates both the glow and the plume replacement."""
         src = LEVEL
-        self.assertIn("#define JET_GLOW_ENABLED 0", src)
+        self.assertIn("#define JET_GLOW_ENABLED 1", src)
         self.assertIn("return JET_GLOW_ENABLED && jet_glow_new_look &&", src)
         self.assertIn("jet_glow_new_look = JET_GLOW_ENABLED && jet_knob(GH_JG_ON) > 0.5f;", src)
 
@@ -58,7 +58,7 @@ class JetGlowCallSite(unittest.TestCase):
         body = LEVEL[i:LEVEL.index(chr(10) + "}" + chr(10), i)]
         self.assertIn("(cinema_mode && map_current() == MAP_A10) || CPERF_OFF(CP_LIGHTS)", body)   # x10 stays as b10
         self.assertIn("jet_glow_radius_cap(n->radius * s, px_per_wu, JET_GLOW_MAX_PX)", body)       # the PVR fill cap
-        self.assertIn("frame_vertices += 4 * JET_GLOW_SIDES;", body)
+        self.assertIn("frame_vertices += JET_GLOW_SUBMIT_VERTS;", body)
         self.assertIn("chk_glow++;", body)
         self.assertIn("if (kind == 2 && jet_plume_replaced(m, shader)) continue;", LEVEL)   # the textured plume gives way to the glow
 
