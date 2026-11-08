@@ -28,12 +28,12 @@ static float range_or(float v, float def, float lo, float hi) {
 }
 
 void jet_glow_defaults(jet_glow_tune_t *t) {
-    t->opacity = 0.85f;
+    t->opacity = 0.85f;         /* Gouache 2026-11-08, variant E: 0.6 with the other cuts erased the plume */
     t->key_gain = 1.0f;
     t->key_gamma = 1.0f;
     t->tint[0] = t->tint[1] = t->tint[2] = 1.0f;
     t->length = 1.0f;
-    t->softness = 1.6f;
+    t->softness = 0.5f;         /* Gouache 2026-11-08, variant E: middle ring 0.5^0.5 = 0.71 (her pick's was 0.67); 2.3 gave 0.20 and the plume vanished */
     t->core = 0.6f;
     t->streak = 0.0f;           /* OFF by default: her ruling 2026-10-30 */
     t->speed = 1.0f;
@@ -95,8 +95,15 @@ static uint32_t pack_argb(float a, const float rgb[3]) {
     return ai << 24 | r << 16 | g << 8 | b;
 }
 
+/* 0.5^softness, the middle ring's level: libm powf (shz_powf is off by up to 29 of 255 steps here, F-SH4ZAM-SWEEP), once per knob change (one tuner for every glow) */
+static float mid_pow(float softness) {
+    static float last_s = -1.0f, last_p;
+    if (softness != last_s) { last_s = softness; last_p = powf(0.5f, softness); }
+    return last_p;
+}
+
 int jet_glow_build(const jet_glow_tune_t *t, const float origin[3], const float axis[3], float length, float radius, float level, float tick,
-                   jet_glow_vtx_t out[JET_GLOW_VERTS]) {
+                   const float eye[3], jet_glow_vtx_t out[JET_GLOW_VERTS]) {
     float u[3], v[3], level_k, kg, len, r0;
     jet_glow_tune_t tn = *t;   /* the caller's tune may be unclamped (a NaN): build reads the clamped copy */
     t = &tn;
@@ -114,16 +121,25 @@ int jet_glow_build(const jet_glow_tune_t *t, const float origin[3], const float 
         edge_c[k] = jet_edge[k];
         core_c[k] = sh4der_lerp_(jet_edge[k], jet_core[k], t->core);
     }
+    const float mid_fall = mid_pow(t->softness);
     for (int r = 0; r < JET_GLOW_RINGS; r++) {
-        const float ax = r == 0 ? 0.0f : 1.0f;                       /* 0 at the nozzle, 1 at the far end */
-        const float ring_r = r0 * (r == 0 ? 1.0f : JET_GLOW_TIP);
-        const float fall = r == 0 ? 1.0f : 0.0f;   /* the far end fades out: 1 - ax^softness, and ax is 1 on the far ring, so 0 for every softness (C99 pow(1, y) = 1) */
+        const float ax = (float)r / (float)(JET_GLOW_RINGS - 1);       /* 0 at the nozzle, 0.5, 1 at the far end */
+        const float ring_r = r0 * sh4der_lerp_(1.0f, JET_GLOW_TIP, ax);   /* the straight cone: the middle ring on the line between the other two */
+        const float fall = r == 0 ? 1.0f : r == JET_GLOW_RINGS - 1 ? 0.0f : mid_fall;   /* (1 - ax)^softness: 1, 0.5^softness, 0 */
+        const float dim = r == 0 ? JET_GLOW_DISC : 1.0f;   /* the disc level: on the alpha only (the ramp's colour x alpha is about k^3, so a factor in k would compound) */
         for (int s = 0; s < JET_GLOW_SIDES; s++) {
             const float ang = JET_GLOW_TAU * (float)s / (float)JET_GLOW_SIDES;
-            float sn, cs, p[3], k, shimmer, streak, mix, rgb[3];
+            float sn, cs, p[3], k, shimmer, streak, mix, rgb[3], facing = 1.0f;
             sh4der_sincos_(ang, &sn, &cs);
-            for (int c = 0; c < 3; c++)
-                p[c] = origin[c] + axis[c] * (len * ax) + (u[c] * cs + v[c] * sn) * ring_r;
+            const shz_vec3_t nrm = shz_vec3_add(shz_vec3_scale(shz_vec3_init(u[0], u[1], u[2]), cs), shz_vec3_scale(shz_vec3_init(v[0], v[1], v[2]), sn));   /* the ring normal (unit: u, v orthonormal) */
+            const shz_vec3_t pv = shz_vec3_add(shz_vec3_add(shz_vec3_init(origin[0], origin[1], origin[2]), shz_vec3_scale(shz_vec3_init(axis[0], axis[1], axis[2]), len * ax)),
+                                               shz_vec3_scale(nrm, ring_r));
+            p[0] = pv.x; p[1] = pv.y; p[2] = pv.z;
+            if (eye) {   /* the facing fade: |cos| of the ring normal and the view ray */
+                const shz_vec3_t ray = shz_vec3_sub(shz_vec3_init(eye[0], eye[1], eye[2]), pv);
+                const float d2 = shz_vec3_dot(ray, ray);
+                facing = d2 > 1.0e-12f ? shz_fabsf(shz_vec3_dot(nrm, ray)) * shz_inv_sqrtf(d2) : 0.0f;
+            }
             /* XF_ENGINE's shimmer: a per-vertex sine along the plume (level.c xform_chunk), the phase from the position */
             float sh_s, sh_c;
             sh4der_sincos_(shimmer_clock + (p[0] + p[1] + p[2]) * JET_GLOW_SHIMMER_X, &sh_s, &sh_c);
@@ -133,13 +149,98 @@ int jet_glow_build(const jet_glow_tune_t *t, const float origin[3], const float 
             k = clampf(kg * fall * shimmer * streak, 0.0f, 1.0f);
             mix = k * k;
             for (int c = 0; c < 3; c++)
-                rgb[c] = (edge_c[c] + (core_c[c] - edge_c[c]) * mix) * k * t->tint[c];
+                rgb[c] = sh4der_lerp_(edge_c[c], core_c[c], mix) * k * t->tint[c];
             jet_glow_vtx_t *o = &out[r * JET_GLOW_SIDES + s];
             memcpy(o->xyz, p, sizeof p);
-            o->argb = pack_argb(t->opacity * k, rgb);
+            o->argb = pack_argb(t->opacity * k * dim * facing, rgb);   /* the disc and the facing fade scale the alpha alone: linear in the sum */
         }
     }
     return JET_GLOW_VERTS;
+}
+
+static shz_vec3_t vtx_at(const uint8_t *vb, uint32_t i) {
+    float p[3];
+    memcpy(p, vb + i * 24u, sizeof p);
+    return shz_vec3_init(p[0], p[1], p[2]);
+}
+
+int jet_glow_part_nozzles(const uint8_t *vb, uint32_t count, const float (*marks)[3], unsigned marks_n, uint8_t fade_src, jet_nozzle_t *out, unsigned room) {
+    uint8_t node[JET_GLOW_PART_NODES];
+    unsigned nodes = 0;
+    if (!vb || !count || !marks || !marks_n) return -1;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint8_t nd = vb[i * 24u + 20u];
+        unsigned k = 0;
+        while (k < nodes && node[k] != nd) k++;
+        if (k == nodes) {
+            if (nodes == JET_GLOW_PART_NODES) return -1;
+            node[nodes++] = nd;
+        }
+    }
+    if (nodes > room) return -2;
+    for (unsigned k = 0; k < nodes; k++) {
+        shz_vec3_t lo = shz_vec3_init(1e20f, 1e20f, 1e20f), hi = shz_vec3_init(-1e20f, -1e20f, -1e20f);
+        unsigned n = 0;
+        for (uint32_t i = 0; i < count; i++) {
+            if (vb[i * 24u + 20u] != node[k]) continue;
+            const shz_vec3_t p = vtx_at(vb, i);
+            lo = shz_vec3_minv(lo, p);
+            hi = shz_vec3_maxv(hi, p);
+            n++;
+        }
+        if (n < 4) return -1;
+        const shz_vec3_t ext = shz_vec3_sub(hi, lo);
+        int ax = 0;   /* the longest side of the pod's box: the end quarters are cut along it */
+        for (int c = 1; c < 3; c++) if (ext.e[c] > ext.e[ax]) ax = c;
+        if (!(ext.e[ax] > 1.0e-6f)) return -1;
+        const float inv_len = shz_invf(ext.e[ax]);
+        shz_vec3_t sum[2] = { shz_vec3_init(0.0f, 0.0f, 0.0f), shz_vec3_init(0.0f, 0.0f, 0.0f) };
+        unsigned cnt[2] = { 0, 0 };
+        for (uint32_t i = 0; i < count; i++) {   /* the two end quarters: their centres */
+            if (vb[i * 24u + 20u] != node[k]) continue;
+            const shz_vec3_t p = vtx_at(vb, i);
+            const float t = (p.e[ax] - lo.e[ax]) * inv_len;
+            const int e = t < 0.25f ? 0 : t > 0.75f ? 1 : -1;
+            if (e < 0) continue;
+            sum[e] = shz_vec3_add(sum[e], p);
+            cnt[e]++;
+        }
+        if (!cnt[0] || !cnt[1]) return -1;
+        const shz_vec3_t c[2] = { shz_vec3_scale(sum[0], shz_invf((float)cnt[0])), shz_vec3_scale(sum[1], shz_invf((float)cnt[1])) };
+        float rr[2] = { 0.0f, 0.0f };
+        for (uint32_t i = 0; i < count; i++) {   /* their mean radius about the box axis */
+            if (vb[i * 24u + 20u] != node[k]) continue;
+            const shz_vec3_t p = vtx_at(vb, i);
+            const float t = (p.e[ax] - lo.e[ax]) * inv_len;
+            const int e = t < 0.25f ? 0 : t > 0.75f ? 1 : -1;
+            if (e < 0) continue;
+            shz_vec3_t d = shz_vec3_sub(p, c[e]);
+            d.e[ax] = 0.0f;
+            rr[e] += shz_sqrtf(shz_vec3_magnitude_sqr(d));   /* not shz_vec3_magnitude: tests/test_zero_vector.py */
+        }
+        rr[0] *= shz_invf((float)cnt[0]);
+        rr[1] *= shz_invf((float)cnt[1]);
+        const int nz = rr[0] >= rr[1] ? 0 : 1;   /* the larger end is the nozzle (DATA: the marker sits there on all 8 Pelican pods; the marker test below holds it) */
+        const shz_vec3_t line = shz_vec3_sub(c[1 - nz], c[nz]);
+        const float l2 = shz_vec3_magnitude_sqr(line);
+        if (!(l2 > 1.0e-12f)) return -1;
+        int hit = 0;
+        for (unsigned j = 0; j < marks_n && !hit; j++) {
+            const shz_vec3_t d = shz_vec3_sub(shz_vec3_init(marks[j][0], marks[j][1], marks[j][2]), c[nz]);
+            hit = shz_vec3_magnitude_sqr(d) <= JET_GLOW_MARKER_NEAR * JET_GLOW_MARKER_NEAR;
+        }
+        if (!hit) return -1;
+        const float l = shz_sqrtf(l2);
+        const shz_vec3_t a = shz_vec3_scale(line, shz_invf(l));
+        jet_nozzle_t *j = &out[k];
+        memcpy(j->origin, c[nz].e, sizeof j->origin);
+        memcpy(j->axis, a.e, sizeof j->axis);
+        j->length = l;
+        j->radius = rr[nz];
+        j->node = node[k];
+        j->fade_src = fade_src;
+    }
+    return (int)nodes;
 }
 
 float jet_glow_radius_cap(float radius, float px_per_wu, float max_px) {
