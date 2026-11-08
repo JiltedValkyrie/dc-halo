@@ -519,6 +519,10 @@ class OutpostRouteReviewPins(unittest.TestCase):
         sep = level[level.index("static void firefight_separate(void) {"):]
         sep = sep[:sep.index("\n}\n")]
         self.assertEqual(sep.count("bip_probe("), 1)
+        # #94: campaign play keeps its bodies apart too (never a scene); infection forms (passes_through_bipeds), the monitor and a custom_animation unit keep their spot there, FIREFIGHT unchanged
+        self.assertIn("} else if(campaign_mode && !mp_mode && !cinema_mode) PROFILE_JOB(FP_AI, firefight_separate());", level)
+        self.assertIn("return !firefight_mode && (a->kind == GP_INFECTION || a->kind == GP_MONITOR || (actor_custom[i].on && actor_custom[i].id == a->id));", level)
+        self.assertEqual(sep.count("separate_skips("), 2)
         # (6) the last wave's LOST unit: moved, else killed by the normal death event
         lost = level[level.index("static void firefight_lost_tick(void) {"):]
         lost = lost[:lost.index("\n}\n")]

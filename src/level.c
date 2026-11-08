@@ -32235,17 +32235,22 @@ static void firefight_bots_steer(float dt) {
 /* The bodies keep apart (her OUTPOST C01 boot: the wave stood in one heap). OpenCE collides a living biped with the other bipeds as a pill (bipeds.c:2578-2584, collision_move_pill
  * :2633; gameplay.c contact_goal); the port's actor move sweeps the world only, so two units walking at one point end inside each other. Once a frame, every pair of walking FIREFIGHT
  * bodies (wave units and bots, not seated, not flying) closer in xy than their two radii, at about one height, is pushed apart: half the overlap each, at most FF_SEP_STEP a frame,
- * through the actor's own stateless probe (the walls, the props and the doors still stop it). Halo: DCE DEPARTURE (the smallest stand-in for the biped-biped pill). */
+ * through the actor's own stateless probe (the walls, the props and the doors still stop it). Halo: DCE DEPARTURE (the smallest stand-in for the biped-biped pill).
+ * #94 (her c10 exteriora report: the marines walk inside each other): campaign play runs it too (main loop); there the infection forms (their biped tag's passes_through_bipeds, bipeds.c:3978),
+ * the monitor (flies) and a unit in a scripted custom_animation (its clip owns the pose: a50's cell marines) keep their spot. FIREFIGHT unchanged. */
 #define FF_SEP_STEP 0.05f
+static int separate_skips(const gameplay_actor_t *a, int i) {
+    return !firefight_mode && (a->kind == GP_INFECTION || a->kind == GP_MONITOR || (actor_custom[i].on && actor_custom[i].id == a->id));
+}
 static void firefight_separate(void) {
     float push_xy[GP_MAX_ACTORS][2];   /* each body's push summed over its pairs, then ONE probe a body (a heap of 16 made two probes a pair) */
     memset(push_xy, 0, sizeof(push_xy));
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &gameplay.actors[i];
-        if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED) || a->kind == GP_SENTINEL_K) continue;
+        if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED) || a->kind == GP_SENTINEL_K || separate_skips(a, i)) continue;
         for (int j = i + 1; j < GP_MAX_ACTORS; j++) {
             gameplay_actor_t *b = &gameplay.actors[j];
-            if (!b->occupied || b->state == GP_DEAD || (b->ai_flags & GP_AI_SEATED) || b->kind == GP_SENTINEL_K) continue;
+            if (!b->occupied || b->state == GP_DEAD || (b->ai_flags & GP_AI_SEATED) || b->kind == GP_SENTINEL_K || separate_skips(b, j)) continue;
             const float dz = a->pos[2] - b->pos[2];
             if (dz > 1.0f || dz < -1.0f) continue;
             const shz_vec2_t d = shz_vec2_init(a->pos[0] - b->pos[0], a->pos[1] - b->pos[1]);
@@ -37725,7 +37730,7 @@ after_input:
                 PROFILE_JOB(FP_SCRIPT, firefight_tick(dt,ff_accept,ff_back));
                 if(ff.leave) { paused=6;break; }
                 if(ff.retry) { paused=5;break; }   /* RETRY on the all-dead screen: level_firefight's status 5 is a fresh run (same side, arena, PLAYERS) */
-            }
+            } else if(campaign_mode && !mp_mode && !cinema_mode) PROFILE_JOB(FP_AI, firefight_separate());   /* #94: the campaign's bodies keep apart too (bipeds.c:2578 biped-biped pill) */
             if(mp_mode) {   /* MULTIPLAYER: the match's ticks (deaths, respawns, the bots); its end leaves */
 #if DCE_MULTIPLAYER
                 MP_CRUMB("tick");
