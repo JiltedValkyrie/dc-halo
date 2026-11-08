@@ -126,6 +126,7 @@ static int player_grounded = 1, crouch_latched, player_vehicle = -1;
 static int32_t mp_human_fired;
 static float yaw, pitch;
 static float shz_fmodf(float a, float b) { return fmodf(a, b); }
+static float shz_floorf(float x) { return floorf(x); }   /* SH4ZAM's trunc - 1 below: the same for finite x */
 @BLOCK@
 int main(void) {
     static mp_run_t run;

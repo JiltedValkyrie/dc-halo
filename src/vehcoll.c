@@ -63,7 +63,7 @@ int vehcoll_init(vehcoll_t *vc, uint8_t *pak, size_t pak_size, uint8_t *feat, si
             }
         }
         const shz_vec3_t far = shz_vec3_init(shz_fmaxf(shz_fabsf(b[0]), shz_fabsf(b[3])), shz_fmaxf(shz_fabsf(b[1]), shz_fabsf(b[4])), shz_fmaxf(shz_fabsf(b[2]), shz_fabsf(b[5])));
-        vc->reach[t] = shz_sqrtf(shz_vec3_magnitude_sqr(far));
+        vc->reach[t] = shz_vec3_magnitude(far);
     }
     return 0;
 }

@@ -2,6 +2,7 @@
  * tests/test_lift_draw.py extracts the helper as it is. */
 #include <math.h>
 #include <stdio.h>
+#include <sh4zam/shz_sh4zam.h>   /* the block is level.c code: SH4ZAM math */
 #include "devices.h"
 
 typedef struct { int device; } placement_t;

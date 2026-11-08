@@ -62,7 +62,7 @@ static inline int ff_nogo_blocks(const ff_nogo_t *n, const float from[3], float 
     if (!n || !n->bits || from[2] < 0.1f * (float)n->gz0 || from[2] > 0.1f * (float)n->gz1) return 0;
     if (ff_nogo_cell(n, tx, ty)) return 1;
     const int lip = ff_nogo_cell(n, from[0], from[1]);   /* on the lip: only the holes bar the way out */
-    const float dx = tx - from[0], dy = ty - from[1], len = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)));   /* not shz_vec2_magnitude: NaN at 0 (from == target) */
+    const float dx = tx - from[0], dy = ty - from[1], len = shz_vec2_magnitude(shz_vec2_init(dx, dy));   /* zero-safe (from == target): shz_sqrtf inside (tests/test_zero_vector.py) */
     unsigned steps = (unsigned)(len * (1.0f / FFNG_STEP)) + 1u;
     if (steps > FFNG_SAMPLES) steps = FFNG_SAMPLES;
     const float k = shz_invf((float)steps);
@@ -87,7 +87,7 @@ enum { FFNG_STRAIGHT, FFNG_DETOUR, FFNG_HOLD };
 static inline int ff_nogo_holes_on(const ff_nogo_t *n, const float from[3], float tx, float ty) {
     if (!n || !n->holes || from[2] < 0.1f * (float)n->gz0 || from[2] > 0.1f * (float)n->gz1) return 0;
     if (ff_nogo_hole(n, tx, ty)) return 1;
-    const float dx = tx - from[0], dy = ty - from[1], len = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)));   /* not shz_vec2_magnitude: NaN at 0 (from == target) */
+    const float dx = tx - from[0], dy = ty - from[1], len = shz_vec2_magnitude(shz_vec2_init(dx, dy));   /* zero-safe (from == target): shz_sqrtf inside (tests/test_zero_vector.py) */
     unsigned steps = (unsigned)(len * (1.0f / FFNG_STEP)) + 1u;
     if (steps > FFNG_SAMPLES) steps = FFNG_SAMPLES;
     const float k = shz_invf((float)steps);

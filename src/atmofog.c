@@ -22,7 +22,7 @@ static void step(float *current, float desired, float maximum) {   /* real_math.
 
 void atmofog_update(atmofog_state_t *s, const atmofog_params_t *target, const float camera[3]) {
     shz_vec3_t d = shz_vec3_sub(shz_vec3_init(camera[0], camera[1], camera[2]), shz_vec3_init(s->camera[0], s->camera[1], s->camera[2]));
-    float distance = shz_sqrtf(shz_vec3_magnitude_sqr(d));   /* not shz_vec3_magnitude: its fsrra gives NaN for a camera that did not move */
+    float distance = shz_vec3_magnitude(d);   /* zero-safe for a camera that did not move: shz_sqrtf inside (tests/test_zero_vector.py) */
     if (distance < ATMOFOG_INTERPOLATE_DISTANCE && s->valid && target->opaque != 0.0f && s->cur.opaque != 0.0f) {
         step(&s->cur.start, target->start, distance);
         step(&s->cur.opaque, target->opaque, distance);

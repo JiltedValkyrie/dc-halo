@@ -59,7 +59,7 @@ static int finite_float(float value) {
 
 /* The length of a vector. SH4ZAM's shz_vec3_magnitude is shz_sqrtf_fsrra(|v|^2) with no zero test: fsrra(0) is +inf and 0 * inf is NaN, so the length of a zero vector (a grenade or a bolt at rest,
  * a unit exactly on its target) was NaN, and a NaN velocity made the projectile's position NaN. shz_sqrtf has the zero test. */
-static inline float vec3_length(shz_vec3_t v) { return shz_sqrtf(shz_vec3_magnitude_sqr(v)); }
+static inline float vec3_length(shz_vec3_t v) { return shz_vec3_magnitude(v); }
 
 static int valid_pos(const float p[3]) {
     return p && finite_float(p[0]) && finite_float(p[1]) && finite_float(p[2]);
@@ -94,7 +94,7 @@ static float trace(const gameplay_world_t *w, const float a[3], const float b[3]
     if (!w || !w->trace) return 1.0f;
     float fraction = w->trace(w->user, a, b, radius);
     if (!finite_float(fraction) || fraction < 0.0f) return 0.0f;
-    return fraction > 1.0f ? 1.0f : fraction;
+    return shz_fminf(fraction, 1.0f);
 }
 
 /* PERF_PLAN phase 6 items 1-2: an AI line of sight is OpenCE's ai_test_line_of_sight (ai/ai.c:2286-2360), re-verified 2026-10-19:
@@ -841,8 +841,8 @@ static void tick_damage(gameplay_actor_t *a) {
         if (a->body_decay_timer < INT16_MAX) a->body_decay_timer++;
         a->current_body_damage -= GP_DAMAGE_DECAY;
         if (a->body_decay_timer >= GP_RECENT_DECAY_TICKS) a->recent_body_damage -= GP_DAMAGE_DECAY;
-        if (a->current_body_damage < 0.0f) a->current_body_damage = 0.0f;
-        if (a->recent_body_damage < 0.0f) a->recent_body_damage = 0.0f;
+        a->current_body_damage = shz_fmaxf(a->current_body_damage, 0.0f);
+        a->recent_body_damage = shz_fmaxf(a->recent_body_damage, 0.0f);
         if (a->current_body_damage == 0.0f && a->recent_body_damage == 0.0f) a->body_decay_timer = -1;
     }
     if (a->shield_decay_timer >= 0) {
@@ -972,7 +972,7 @@ static int body_test(const gameplay_t *g, int slot, const gameplay_actor_t *a, c
         body_tests_last = body_tests_now; body_capped_last = body_capped_now;
         body_tests_now = body_capped_now = 0; body_test_tick = g->tick;
     }
-    float d2 = d->dir[0] * d->dir[0] + d->dir[1] * d->dir[1] + d->dir[2] * d->dir[2];
+    float d2 = shz_vec3_magnitude_sqr(shz_vec3_init(d->dir[0], d->dir[1], d->dir[2]));
     if (!(d2 > 1.0e-8f) || !finite_float(d2)) return -1;   /* a zero direction never reaches an inverse square root */
     if (body_tests_now >= GP_BODY_TESTS_PER_TICK) { body_capped_now++; return -1; }
     body_tests_now++;
@@ -1132,7 +1132,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
                     float vitality = shield_abs / max_shield;
                     if (vitality <= bt->shield_failure_threshold) {
                         float x = vitality / bt->shield_failure_threshold;
-                        shield_damage *= (1.0f - bt->shield_failure_leak) * (x > 1.0f ? 1.0f : x) + bt->shield_failure_leak;
+                        shield_damage *= shz_lerpf(bt->shield_failure_leak, 1.0f, shz_fminf(x, 1.0f));
                     }
                 }
             }
@@ -1140,7 +1140,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
             if (a && (g->over_charging[body] & 1u)) shield_damage = total;
 #endif
             if (!a && pl->over_charging) shield_damage = total;                          /* :878 an over charging shield takes the whole damage, no leak */
-            if (shield_damage < 0.0f) shield_damage = 0.0f;
+            shield_damage = shz_fmaxf(shield_damage, 0.0f);
             total -= shield_damage;                                                     /* :890 */
             if (friendly && enemy_attack && enemy_damage > 0.0f) shield_damage /= enemy_damage;   /* :892-904 */
             float actual = shield_mult * shield_damage *
@@ -1212,10 +1212,10 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
                 /* damage.c :1040-1070: direction = normalize(damage direction + (0, 0, 0.45)); acceleration = the jpt's x the object's `acceleration scale` / 30 a tick. The cyborg's scale is 0.7
                  * (characters\cyborg\cyborg); the damage direction runs from the epicentre to the object. */
                 float dir[3] = { g->player_pos[0] - source[0], g->player_pos[1] - source[1], g->player_pos[2] - source[2] };
-                const float l2 = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
-                if (l2 > 1e-8f) { const float inv = shz_inv_sqrtf(l2); dir[0] *= inv; dir[1] *= inv; dir[2] *= inv; } else { dir[0] = dir[1] = 0.0f; dir[2] = 0.0f; }
+                const float l2 = shz_vec3_magnitude_sqr(shz_vec3_init(dir[0], dir[1], dir[2]));
+                if (l2 > 1e-8f) { const shz_vec3_t n = shz_vec3_scale(shz_vec3_init(dir[0], dir[1], dir[2]), shz_inv_sqrtf(l2)); dir[0] = n.x; dir[1] = n.y; dir[2] = n.z; } else { dir[0] = dir[1] = 0.0f; dir[2] = 0.0f; }
                 dir[2] += 0.45f;
-                const float k = shz_inv_sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) * def->instantaneous_acceleration * GP_PLAYER_ACCELERATION_SCALE;
+                const float k = shz_inv_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_init(dir[0], dir[1], dir[2]))) * def->instantaneous_acceleration * GP_PLAYER_ACCELERATION_SCALE;
                 for (int i = 0; i < 3; i++) pl->knock[i] += dir[i] * k;
 #if DCE_MULTIPLAYER
             }
@@ -1226,8 +1226,8 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
             if (def->stun > 0.0f) {   /* units.c :7231-7290 the player's body stun (default stun_enable TRUE) */
                 const float scale = d->scale > 0.0f ? d->scale : 1.0f;
                 float increment = def->stun * scale, maximum = def->maximum_stun * scale;
-                if (increment < 0.0f) increment = 0.0f;
-                maximum = maximum < 0.0f ? 0.0f : maximum > 1.0f ? 1.0f : maximum;
+                increment = shz_fmaxf(increment, 0.0f);
+                maximum = shz_clampf(maximum, 0.0f, 1.0f);
                 if (pl->body_stun < maximum) { pl->body_stun += increment; if (pl->body_stun > maximum) pl->body_stun = maximum; }
                 const int lo = (int)(stun_min_seconds * 30.0f), hi = (int)(stun_max_seconds * 30.0f);
                 int ticks = pl->stun_ticks < lo ? lo : pl->stun_ticks;
@@ -1276,7 +1276,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
 #endif
             /* direction = normalize(centre - epicentre) + (0, 0, 0.45), normalised; acceleration = the jpt's x the biped's `acceleration scale` / 30 a tick. The scale is a tag field the port does not export per actor: 0.6 for the Elite (characters\elite\elite), 1.0 for the rest of a10's bipeds except the cyborg's 0.7. The vertical part is not applied (the mover has no impulse input): the push is along the ground. */
             float dir[3] = { a->pos[0] - source[0], a->pos[1] - source[1], 0.0f };
-            const float l2 = dir[0] * dir[0] + dir[1] * dir[1];
+            const float l2 = shz_vec2_magnitude_sqr(shz_vec2_init(dir[0], dir[1]));
             if (l2 > 1e-8f) {
                 const float scale = a->kind == GP_ELITE ? 0.6f : 1.0f;
                 const float inv = shz_inv_sqrtf(l2), k = def->instantaneous_acceleration * scale * (1.0f / 30.0f);
@@ -1386,7 +1386,7 @@ static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, cons
     }
     if (vehicle_ops->accelerate && def && def->instantaneous_acceleration > 0.0f && vi.accel_scale > 1.0e-4f) {   /* damage.c :1043-1113: direction + 0.45 up, x the jpt's x the object's scale / 30; a detonating damage doubles it on a vehicle */
         float dir[3] = { d->dir ? d->dir[0] : 0.0f, d->dir ? d->dir[1] : 0.0f, d->dir ? d->dir[2] + 0.45f : 0.45f };
-        const float len = shz_sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+        const float len = shz_vec3_magnitude(shz_vec3_init(dir[0], dir[1], dir[2]));
         if (len > 1.0e-6f) {
             float k = def->instantaneous_acceleration * vi.accel_scale * 0.033333335f / len;
             if (def->flags & GP_DMGF_DETONATES_EXPLOSIVES) k *= 2.0f;
@@ -1457,8 +1457,8 @@ int gameplay_set_actor_variant(gameplay_t *g, int slot, int index) {
     a->variant = (uint8_t)index; a->vlink = GP_VLINK_LINKED;
     if (fresh) { a->health = max_body; a->shield = max_shield; }
     else {
-        if (a->health > max_body) a->health = max_body;
-        if (a->shield > max_shield) a->shield = max_shield;
+        a->health = shz_fminf(a->health, max_body);
+        a->shield = shz_fminf(a->shield, max_shield);
     }
     remember(g, a);
     return 1;
@@ -1533,7 +1533,7 @@ static float body_hit(const float origin[3], const float dir[3], const float fee
         float rr = radius * radius;
         if (radial2 > rr || along + radius < 0.0f || along - radius >= nearest) continue;
         float hit = along - shz_sqrtf(rr - radial2);
-        if (hit < 0.0f) hit = 0.0f;
+        hit = shz_fmaxf(hit, 0.0f);
         if (hit < nearest) { nearest = hit; if (sphere) *sphere = s; }
     }
     return nearest;
@@ -1676,7 +1676,7 @@ static int perception_heard(const perception_scan_t *s, const gameplay_actor_t *
     if (!n || ((s->g->tick - (n >> 3)) & 0x1fffffffu) > PERCEPTION_NOISE_TICKS) return PERCEPTION_NONE;
     const float dx = at[0] - s->eye[0], dy = at[1] - s->eye[1], dz = at[2] - s->eye[2];
     const shz_sincos_t sc = shz_sincosf(a->yaw);
-    return perception_hears_shot(s->row, dx * dx + dy * dy + dz * dz, dx * sc.cos + dy * sc.sin < 0.0f,
+    return perception_hears_shot(s->row, shz_mag_sqr3f(dx, dy, dz), shz_vec2_dot(shz_vec2_init(dx, dy), shz_vec2_init(sc.cos, sc.sin)) < 0.0f,
                                  s->knowledge >= PERCEPTION_SEARCHING ? PERCEPTION_MODE_COMBAT : PERCEPTION_MODE_ALERT, (int)(n & 7u));
 }
 #endif
@@ -1714,7 +1714,7 @@ static void perception_accrue(const perception_scan_t *s) {
     }
     if (percep_target[s->slot] != s->partial_id) { percep_target[s->slot] = s->partial_id; percep_aware[s->slot] = 0.0f; }
     percep_aware[s->slot] += s->partial_delta * (float)(GP_MAX_ACTORS / GP_SENSE_BUDGET);
-    if (percep_aware[s->slot] > 1.0f) percep_aware[s->slot] = 1.0f;   /* 0 .. 1 (acknowledged at 1) */
+    percep_aware[s->slot] = shz_fminf(percep_aware[s->slot], 1.0f);   /* 0 .. 1 (acknowledged at 1) */
 }
 static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
     if ((a->weapon == GP_NO_WEAPON && !melee_kind(a->kind)) || a->faction == GP_NEUTRAL || (a->ai_flags & GP_AI_BRAINDEAD)) return;   /* an unarmed actor never fights (a Flood form does, by melee) */
@@ -1730,7 +1730,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     float best = reach * reach;
 #if PERCEPTION_ON
     if (pp && shot_noise_last && g->tick + 1u - shot_noise_last <= PERCEPTION_NOISE_TICKS) {   /* a shot is fresh: a shooter past the sight reach may be heard (40 wu cluster gate) */
-        const float hear = pp->hearing_distance < PERCEPTION_HEAR_CLUSTER ? pp->hearing_distance : PERCEPTION_HEAR_CLUSTER;
+        const float hear = shz_fminf(pp->hearing_distance, PERCEPTION_HEAR_CLUSTER);
         if (hear > reach) best = hear * hear;
     }
 #endif
@@ -2071,7 +2071,7 @@ int gameplay_actor_crouch_halts(const gameplay_t *g, const gameplay_actor_t *a) 
 
 void gameplay_set_player_aim(gameplay_t *g, const float aim[3]) {
     if (!g || !aim || !valid_pos(aim)) return;
-    float m2 = aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2];
+    float m2 = shz_vec3_magnitude_sqr(shz_vec3_init(aim[0], aim[1], aim[2]));
     if (!(m2 > 1.0e-8f)) return;
     float inv = shz_inv_sqrtf(m2);
     for (int k = 0; k < 3; k++) g->player_aim[k] = aim[k] * inv;
@@ -2144,16 +2144,16 @@ static int world_move(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t
 #define MONITOR_FLY_DECEL (0.25f / 30.0f)
 static void monitor_fly(gameplay_actor_t *a) {
     const shz_vec3_t to = shz_vec3_sub(shz_vec3_init(a->goal[0], a->goal[1], a->goal[2]), shz_vec3_init(a->pos[0], a->pos[1], a->pos[2]));
-    const float dist = shz_sqrtf(shz_vec3_magnitude_sqr(to)), speed = shz_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_init(a->vel[0], a->vel[1], a->vel[2])));
+    const float dist = shz_vec3_magnitude(to), speed = shz_vec3_magnitude(shz_vec3_init(a->vel[0], a->vel[1], a->vel[2]));
     if (dist < 0.05f && speed < 0.01f) {   /* on the point */
         for (int k = 0; k < 3; k++) { a->pos[k] = a->goal[k]; a->vel[k] = 0.0f; }
         if (a->state != GP_ATTACK) a->state = GP_IDLE;
         return;
     }
     const int braking = speed * speed >= 2.0f * MONITOR_FLY_DECEL * dist;
-    const float want = braking || dist < 1.0e-4f ? 0.0f : (dist < MONITOR_FLY_VMAX ? dist : MONITOR_FLY_VMAX) / dist;
+    const float want = braking || dist < 1.0e-4f ? 0.0f : shz_fminf(dist, MONITOR_FLY_VMAX) / dist;
     shz_vec3_t change = shz_vec3_sub(shz_vec3_scale(to, want), shz_vec3_init(a->vel[0], a->vel[1], a->vel[2]));
-    const float size = shz_sqrtf(shz_vec3_magnitude_sqr(change)), limit = braking ? MONITOR_FLY_DECEL : MONITOR_FLY_ACCEL;
+    const float size = shz_vec3_magnitude(change), limit = braking ? MONITOR_FLY_DECEL : MONITOR_FLY_ACCEL;
     if (size > limit) change = shz_vec3_scale(change, limit / size);
     a->vel[0] += change.x; a->vel[1] += change.y; a->vel[2] += change.z;
     for (int k = 0; k < 3; k++) a->pos[k] += a->vel[k];
@@ -2208,7 +2208,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     } else if (a->waypoint < a->waypoint_count) {
         goal = a->waypoints[a->waypoint];
         float dx = goal[0] - a->pos[0], dy = goal[1] - a->pos[1];
-        if (dx * dx + dy * dy < 0.12f * 0.12f) {
+        if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) < 0.12f * 0.12f) {
             a->waypoint++;
             remember(g, a);
             goal = a->waypoint < a->waypoint_count ? a->waypoints[a->waypoint] : NULL;
@@ -2216,7 +2216,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     }
     if (!goal) { if (a->state != GP_ATTACK) a->state = GP_IDLE; a->blocked = 0; face_target(a); return; }
     float dx = goal[0] - a->pos[0], dy = goal[1] - a->pos[1];
-    float d2 = dx * dx + dy * dy;
+    float d2 = shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy));
     if (d2 < 0.0025f) { a->blocked = 0; face_target(a); return; }
     float speed = gameplay_walk_speed(a->kind);
     const int own_slot = (int)(a - g->actors);
@@ -2242,7 +2242,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
         } else desired = shz_atan2f(dy, dx);
     } else desired = shz_atan2f(dy, dx);
     float left = turn_toward(&a->yaw, desired, turn_step_of(a->kind));   /* bipeds.c:3417-3450: the body turns toward the desired facing at the turning rate */
-    if ((left < 0.0f ? -left : left) > (a->blocked ? GP_BEGIN_MOVE_ANGLE_WALL : GP_BEGIN_MOVE_ANGLE)) {   /* actor_moving.c:2670 facing_allows_movement: no throttle yet (measured against the desired facing) */
+    if (shz_fabsf(left) > (a->blocked ? GP_BEGIN_MOVE_ANGLE_WALL : GP_BEGIN_MOVE_ANGLE)) {   /* actor_moving.c:2670 facing_allows_movement: no throttle yet (measured against the desired facing) */
         if (a->state != GP_ATTACK) a->state = GP_IDLE;
         return;
     }
@@ -2451,7 +2451,7 @@ static shz_vec3_t ballistic_forward(const wpn_projectile_def_t *d, const float f
     const float acceleration = d->grav_per_tick2 * gravity_scale;
     if (!(acceleration > 0.0f)) return straight;
     const float dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
-    const float a = acceleration * acceleration * 0.25f, c = dx * dx + dy * dy + dz * dz;
+    const float a = acceleration * acceleration * 0.25f, c = shz_vec3_magnitude_sqr(shz_vec3_init(dx, dy, dz));
     const float root_ac = shz_sqrtf(4.0f * a * c);
     const float height = acceleration * dz, v = d->v0;
     float t2 = root_ac / (2.0f * a);                        /* no solution: t_max with v_min (:1973-1978) */
@@ -2463,7 +2463,7 @@ static shz_vec3_t ballistic_forward(const wpn_projectile_def_t *d, const float f
         }
     }
     if (!(t2 > 0.0f)) return straight;
-    const float t = shz_sqrtf(t2), inv_t = 1.0f / t;
+    const float t = shz_sqrtf(t2), inv_t = shz_invf(t);
     const shz_vec3_t arc = shz_vec3_init(dx * inv_t, dy * inv_t, dz * inv_t + t * acceleration * 0.5f);
     const float m2 = shz_vec3_dot(arc, arc);
     return m2 > 1.0e-12f ? shz_vec3_scale(arc, shz_inv_sqrtf(m2)) : straight;
@@ -2487,7 +2487,7 @@ static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const floa
     if (t && !t->hitscan && t->projectile_def != WPN_NO_PROJECTILE) forward = ballistic_forward(pdef(t->projectile_def), from, aim, forward);
 #endif
     float error = a->fire.error, inner = t ? t->error_inner : 0.0f;
-    if (error == 0.0f && t) error = (t->error_lo + t->error_hi) * 0.5f;   /* weapons.c:2588: the trigger's own error */
+    if (error == 0.0f && t) error = shz_lerpf(t->error_lo, t->error_hi, 0.5f);   /* weapons.c:2588: the trigger's own error */
     int n = t && t->projectiles_per_shot > 0 ? t->projectiles_per_shot : 1;
     if (n > 4) n = 4;
     int hitscan = t && t->hitscan && t->projectile_def != WPN_NO_PROJECTILE && pdef(t->projectile_def);
@@ -2629,7 +2629,7 @@ int gameplay_seat_clip_aim(const gameplay_seat_fire_t *s, const float from[3], f
     const float len = shz_sqrtf(len2);
     const shz_vec3_t f = shz_vec3_deref(s->forward), l = shz_vec3_deref(s->left), u = shz_vec3_deref(s->up);
     const float i = shz_vec3_dot(d, f), j = shz_vec3_dot(d, l), k = shz_vec3_dot(d, u);   /* matrix4x3_inverse_transform_normal (the frame is orthonormal) */
-    float yaw = shz_atan2f(j, i), pitch = shz_atan2f(k, shz_sqrtf(i * i + j * j));       /* real_math.c:2478-2479 */
+    float yaw = shz_atan2f(j, i), pitch = shz_atan2f(k, shz_vec2_magnitude(shz_vec2_init(i, j)));       /* real_math.c:2478-2479 */
     int clipped = 0;
     if (yaw < s->bounds[0]) { yaw = s->bounds[0]; clipped = 1; } else if (yaw > s->bounds[1]) { yaw = s->bounds[1]; clipped = 1; }
     if (pitch < s->bounds[2]) { pitch = s->bounds[2]; clipped = 1; } else if (pitch > s->bounds[3]) { pitch = s->bounds[3]; clipped = 1; }
@@ -2768,7 +2768,7 @@ static float damage_amount(gameplay_t *g, float lower, float lo, float hi, float
 #endif
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
-    return (1.0f - scale) * lower + (lo + (hi - lo) * frand(g)) * scale;
+    return (1.0f - scale) * lower + shz_lerpf(lo, hi, frand(g)) * scale;
 }
 
 static unsigned actor_material(const gameplay_actor_t *a) {
@@ -2814,7 +2814,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
     float d2 = length2(aim);
     if (d2 < 1.0e-8f || !finite_float(d2)) return out;
     shz_vec3_t facing = shz_vec3_scale(shz_vec3_init(aim[0], aim[1], aim[2]), shz_inv_sqrtf(d2));
-    float ax = fabsf(facing.x), ay = fabsf(facing.y), az = fabsf(facing.z);
+    float ax = shz_fabsf(facing.x), ay = shz_fabsf(facing.y), az = shz_fabsf(facing.z);
     shz_vec3_t perp = ax <= ay && ax <= az ? shz_vec3_init(0.0f, facing.z, -facing.y)
                     : ay <= az ? shz_vec3_init(-facing.z, 0.0f, facing.x) : shz_vec3_init(facing.y, -facing.x, 0.0f);
     perp = shz_vec3_normalize(perp);
@@ -3237,7 +3237,7 @@ static void melee_swing(gameplay_t *g, gameplay_actor_t *a, int slot, const mele
     float delta[3] = { sc.cos * step, sc.sin * step, 0.0f };
     if (melee_target(g, a, &t)) {   /* the bodies do not interpenetrate: no advance into the target */
         float nx = a->pos[0] + delta[0] - t.pos[0], ny = a->pos[1] + delta[1] - t.pos[1], min = a->radius + t.radius;
-        if (nx * nx + ny * ny < min * min) delta[0] = delta[1] = 0.0f;
+        if (shz_vec2_magnitude_sqr(shz_vec2_init(nx, ny)) < min * min) delta[0] = delta[1] = 0.0f;
     }
     if (world && world->move) world_move(g, a, world, delta);
     else for (int k = 0; k < 3; k++) a->pos[k] += delta[k];
@@ -3262,12 +3262,12 @@ static int melee_try_strike(gameplay_t *g, gameplay_actor_t *a, const melee_def_
     if (d < GP_MELEE_POINT_BLANK) strike = 1;
     else {
         float speed = shz_sqrtf(length2(t->vel)), lead = 0.0f;
-        if (speed > 0.0f) lead = ((t->vel[0] * toward[0] + t->vel[1] * toward[1] + t->vel[2] * toward[2]) / speed + 1.0f) * 0.5f;
+        if (speed > 0.0f) lead = (shz_divf(shz_vec3_dot(shz_vec3_init(t->vel[0], t->vel[1], t->vel[2]), shz_vec3_init(toward[0], toward[1], toward[2])), speed) + 1.0f) * 0.5f;
         float ahead[3] = { to[0] + t->vel[0] * lead * def->key_tick, to[1] + t->vel[1] * lead * def->key_tick, to[2] + t->vel[2] * lead * def->key_tick };
         float distance = 0.0f;
-        if (ahead[0] * toward[0] + ahead[1] * toward[1] + ahead[2] * toward[2] >= 0.0f) {   /* a target that runs away behind us counts as at us */
+        if (shz_vec3_dot(shz_vec3_init(ahead[0], ahead[1], ahead[2]), shz_vec3_init(toward[0], toward[1], toward[2])) >= 0.0f) {   /* a target that runs away behind us counts as at us */
             distance = shz_sqrtf(length2(ahead));
-            if (distance > 0.0f) { float inv = 1.0f / distance; for (int k = 0; k < 3; k++) direction[k] = ahead[k] * inv; }
+            if (distance > 0.0f) { float inv = shz_invf(distance); for (int k = 0; k < 3; k++) direction[k] = ahead[k] * inv; }
         }
         if (def->suicide) {   /* action_charge.c:643-660 melee_suicide: closer than the fudge factor, or inside the sensing distance with the target pulling away */
             strike = distance < def->attack_range;
@@ -3306,14 +3306,14 @@ static int melee_try_strike(gameplay_t *g, gameplay_actor_t *a, const melee_def_
 /* projectiles.c :1878 projectile_aim, the low arc: the launch velocity (wu a tick) to go from `from` to `to` at the speed `v` under `grav` (wu / tick^2). 0 when the speed does not reach. */
 static int grenade_arc(const float from[3], const float to[3], float v, float grav, float out[3]) {
     const float dx = to[0] - from[0], dy = to[1] - from[1], h = to[2] - from[2];
-    const float d2 = dx * dx + dy * dy;
+    const float d2 = shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy));
     if (d2 < 1e-6f || !(v > 0.0f) || !(grav > 0.0f)) return 0;
     const float d = shz_sqrtf(d2), v2 = v * v;
     const float disc = v2 * v2 - grav * (grav * d2 + 2.0f * h * v2);
     if (disc < 0.0f) return 0;
-    const float tan_theta = (v2 - shz_sqrtf(disc)) / (grav * d);
+    const float tan_theta = shz_divf(v2 - shz_sqrtf(disc), grav * d);
     const float cos_theta = shz_inv_sqrtf(1.0f + tan_theta * tan_theta);
-    const float horizontal = v * cos_theta, inv_d = 1.0f / d;
+    const float horizontal = v * cos_theta, inv_d = shz_invf(d);
     out[0] = dx * inv_d * horizontal; out[1] = dy * inv_d * horizontal; out[2] = v * cos_theta * tan_theta;
     return 1;
 }
@@ -3364,7 +3364,7 @@ static int grenade_consider(gameplay_t *g, gameplay_actor_t *a, int slot, const 
     if (!grenade_arc(from, to, p->grenade_velocity, pd->grav_per_tick2 * gravity_scale, aim)) { g->gren[slot].trying = 1; return 0; }
     /* :3302 try_to_throw: facing within 30 degrees of the throw, no hurt body, not busy */
     shz_sincos_t sc = shz_sincosf(a->yaw);
-    const float flat = shz_inv_sqrtf(aim[0] * aim[0] + aim[1] * aim[1] + 1e-12f);
+    const float flat = shz_inv_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(aim[0], aim[1])) + 1e-12f);
     if ((sc.cos * aim[0] + sc.sin * aim[1]) * flat < GP_GRENADE_COS_MIN) a->yaw = shz_atan2f(aim[1], aim[0]);   /* the port's actors turn at once (no alignment gate, ai_fire.h) */
     if (a->current_body_damage > 0.0f || a->melee_state == GP_MELEE_SWING) { g->gren[slot].trying = 1; return 0; }
     g->gren[slot].trying = 0;
@@ -3381,14 +3381,14 @@ static void actor_knock(gameplay_t *g, gameplay_actor_t *a, int slot, const game
     if (mp_match && (a->ai_flags & GP_AI_REMOTE_HUMAN)) return; /* consumed once by mp_level_remote_move */
 #endif
     float *v = g->knock_actor[slot];
-    const float speed2 = v[0] * v[0] + v[1] * v[1];
+    const float speed2 = shz_vec2_magnitude_sqr(shz_vec2_init(v[0], v[1]));
     if (speed2 < 1e-8f) { v[0] = v[1] = v[2] = 0.0f; return; }
     float delta[3] = { v[0], v[1], 0.0f };
     if (world && world->move) world_move(g, a, world, delta);
     else { a->pos[0] += delta[0]; a->pos[1] += delta[1]; }
     const float speed = shz_sqrtf(speed2), keep = speed - 0.32f / 30.0f;
     if (keep <= 0.0f) { v[0] = v[1] = 0.0f; return; }
-    v[0] *= keep / speed; v[1] *= keep / speed;
+    v[0] *= shz_divf(keep, speed); v[1] *= shz_divf(keep, speed);
 }
 
 /* One actor's grenade state per tick. 1: the actor is throwing (wound up or releasing) and does nothing else this tick. */
@@ -3406,9 +3406,9 @@ static int grenade_update(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
         const wpn_ai_fire_t *p = fire_profile(a);
         float v[3] = { g->gren[slot].aim[0], g->gren[slot].aim[1], g->gren[slot].aim[2] };
         if (target_position(g, a, to) && grenade_arc(origin, to, p->grenade_velocity, pd->grav_per_tick2 * gravity_scale, aim)) memcpy(v, aim, sizeof(v));
-        const float vl = shz_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        const float vl = shz_vec3_magnitude(shz_vec3_init(v[0], v[1], v[2]));
         if (vl < 1e-6f) return 0;
-        const float dir[3] = { v[0] / vl, v[1] / vl, v[2] / vl };
+        const float dir[3] = { shz_divf(v[0], vl), shz_divf(v[1], vl), shz_divf(v[2], vl) };
         const int made = gameplay_fire_projectile(g, def, origin, dir, slot, a->target >= 0 ? a->target : a->target == -1 ? -1 : GP_TARGET_NONE);
         if (made >= 0) {
             for (int k = 0; k < 3; k++) g->projectiles[made].vel[k] = v[k];
@@ -3616,16 +3616,16 @@ static void emit_body_impact(gameplay_t *g, const gameplay_world_t *world, unsig
     const wpn_projectile_def_t *d = pdef(def);
     const unsigned material = hit_surface(hit);
     if (!d || def >= 8192u || material >= WPN_MATERIALS) return;
-    const float s = fabsf(hit->normal[0]) + fabsf(hit->normal[1]) + fabsf(hit->normal[2]);
-    float u = s > 0.0f ? hit->normal[0] / s : 0.0f, v = s > 0.0f ? hit->normal[1] / s : 0.0f;
-    if (hit->normal[2] < 0.0f) { const float ou = u; u = copysignf(1.0f - fabsf(v), u); v = copysignf(1.0f - fabsf(ou), v); }
+    const float s = shz_fabsf(hit->normal[0]) + shz_fabsf(hit->normal[1]) + shz_fabsf(hit->normal[2]);
+    float u = s > 0.0f ? shz_divf(hit->normal[0], s) : 0.0f, v = s > 0.0f ? shz_divf(hit->normal[1], s) : 0.0f;
+    if (hit->normal[2] < 0.0f) { const float ou = u; u = shz_copysignf(1.0f - shz_fabsf(v), u); v = shz_copysignf(1.0f - shz_fabsf(ou), v); }
     const uint32_t qu = (uint32_t)((u * 0.5f + 0.5f) * 63.0f + 0.5f), qv = (uint32_t)((v * 0.5f + 0.5f) * 63.0f + 0.5f);
     emit(g, world, GP_EVENT_BODY_IMPACT, def | (potential ? 1u << 13 : 0u) | material << 14 | qu << 20 | qv << 26, hit->point, dir);
 }
 
 void gameplay_impact_normal(uint32_t id, float normal[3]) {
-    float u = (float)(id >> 20 & 63u) * (2.0f / 63.0f) - 1.0f, v = (float)(id >> 26) * (2.0f / 63.0f) - 1.0f, z = 1.0f - fabsf(u) - fabsf(v);
-    if (z < 0.0f) { const float ou = u; u = copysignf(1.0f - fabsf(v), u); v = copysignf(1.0f - fabsf(ou), v); }
+    float u = (float)(id >> 20 & 63u) * (2.0f / 63.0f) - 1.0f, v = (float)(id >> 26) * (2.0f / 63.0f) - 1.0f, z = 1.0f - shz_fabsf(u) - shz_fabsf(v);
+    if (z < 0.0f) { const float ou = u; u = shz_copysignf(1.0f - shz_fabsf(v), u); v = shz_copysignf(1.0f - shz_fabsf(ou), v); }
     const shz_vec3_t n = shz_vec3_normalize_safe(shz_vec3_init(u, v, z));
     normal[0] = n.x; normal[1] = n.y; normal[2] = n.z;
 }
@@ -3695,7 +3695,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
             const int friendly = vehicle_ops->info(world->user, hit.body, &vi) && vi.faction != GP_NEUTRAL && !hostile(g, faction, vi.faction) && !friendly_damage_on(g);
             if (!friendly && d->impact_hi > 0.0f) {
                 float scale = 1.0f;
-                if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - fminf(fmaxf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f), 1.0f);
+                if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - shz_clampf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f, 1.0f);
 #if DCE_MULTIPLAYER
                 if (native_hitscan_hit(g, def, owner, &hit, origin, dir, at, scale, world) == GP_HIT_NOT_NATIVE) {
 #endif
@@ -3719,7 +3719,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
         }
         /* a body: projectile_collision :1545 impact damage, scaled for distance (damage range, projectiles.c:1113) */
         float scale = 1.0f;
-        if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - fminf(fmaxf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f), 1.0f);
+        if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - shz_clampf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f, 1.0f);
         int friendly = !hostile(g, faction, body_faction(g, hit.body)) && !friendly_damage_on(g);
         if (!friendly && d->impact_hi > 0.0f) {
 #if DCE_MULTIPLAYER
@@ -3803,8 +3803,8 @@ int gameplay_fire_projectile(gameplay_t *g, unsigned def, const float origin[3],
 #endif /* POC-ONLY END */
     /* projectile_new :544-562: the detonation timer lasts the lower bound with "max time if attached", else a random time between the
      * bounds; the export holds 1 / ticks for each (0: no timer) */
-    float lo_ticks = d->timer_delta_lo > 0.0f ? 1.0f / d->timer_delta_lo : 0.0f, hi_ticks = d->timer_delta_hi > 0.0f ? 1.0f / d->timer_delta_hi : 0.0f;
-    float ticks = (d->flags & 4u) ? lo_ticks : lo_ticks + (hi_ticks - lo_ticks) * frand(g);
+    float lo_ticks = d->timer_delta_lo > 0.0f ? shz_invf(d->timer_delta_lo) : 0.0f, hi_ticks = d->timer_delta_hi > 0.0f ? shz_invf(d->timer_delta_hi) : 0.0f;
+    float ticks = (d->flags & 4u) ? lo_ticks : shz_lerpf(lo_ticks, hi_ticks, frand(g));
     p->timer_delta = ticks >= 1.0f ? 1.0f / ticks : 0.0f;
     p->decel_timer = d->decel_timer_delta > 0.0f ? 0.0f : 1.0f;   /* projectile_calculate_deceleration :1210 */
     return slot;
@@ -3841,14 +3841,13 @@ static int homing_point(const gameplay_t *g, int target, float out[3]) {
     return 0;
 }
 
-/* v rotated about the unit axis (rotate_vector_about_axis). The cross and dot products are written out: with shz_vec3_cross and
- * shz_vec3_dot next to the sine and cosine, the toolchain's sh-elf-gcc dies with an internal error in gen_reg_rtx (the only
- * hand-written vector math in the projectile code; SH4ZAM has the operations but the compiler cannot build this function with them). */
+/* v rotated about the unit axis (rotate_vector_about_axis): SH4ZAM cross, dot and sincos. The old note said sh-elf-gcc ICEs here; the classifier build at the game flags (kos-cc -O2) does not reproduce it, so check the disc build. */
 static shz_vec3_t rotate_about(shz_vec3_t v, shz_vec3_t axis, float angle) {
-    float c = shz_cosf(angle), sn = shz_sinf(angle);
-    float cx = axis.y * v.z - axis.z * v.y, cy = axis.z * v.x - axis.x * v.z, cz = axis.x * v.y - axis.y * v.x;
-    float along = (axis.x * v.x + axis.y * v.y + axis.z * v.z) * (1.0f - c);
-    return shz_vec3_init(v.x * c + cx * sn + axis.x * along, v.y * c + cy * sn + axis.y * along, v.z * c + cz * sn + axis.z * along);
+    shz_sincos_t sc = shz_sincosf(angle);
+    float c = sc.cos, sn = sc.sin;
+    shz_vec3_t cr = shz_vec3_cross(axis, v);
+    float along = shz_vec3_dot(axis, v) * (1.0f - c);
+    return shz_vec3_init(v.x * c + cr.x * sn + axis.x * along, v.y * c + cr.y * sn + axis.y * along, v.z * c + cr.z * sn + axis.z * along);
 }
 
 /* random_vector_in_cone3d about v: a random direction within `angle` of it, the speed kept. */
@@ -3908,7 +3907,7 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
         if (d2 >= limit2) continue;
         float d = shz_sqrtf(d2);
         float scale = delta > 0.0f ? 1.0f - (d - falloff) / delta : 1.0f;
-        scale = fminf(fmaxf(scale, 0.0f), 1.0f);
+        scale = shz_clampf(scale, 0.0f, 1.0f);
         if (scale <= 0.0f) continue;
         if (trace(world, at, centre, 0.0f) < 0.999f) {
             int seen = 0;
@@ -3945,7 +3944,7 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
             if (flags & 8u && friendly) continue;
             if (friendly && !friendly_damage_on(g) && !(flags & GP_AD_JPT_ONLY)) continue;
             float scale = delta > 0.0f ? 1.0f - (dist - falloff) / delta : 1.0f;
-            scale = fminf(fmaxf(scale, 0.0f), 1.0f);
+            scale = shz_clampf(scale, 0.0f, 1.0f);
             if (scale <= 0.0f) continue;
             gameplay_hit_t ctx;
             float none[3] = { 0.0f, 0.0f, 0.0f };
@@ -4136,8 +4135,8 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
     shz_vec3_t normal = shz_vec3_init(hit->normal[0], hit->normal[1], hit->normal[2]);
     for (int k = 0; k < 3; k++) p->into[k] = hit->kind == HIT_BODY ? 0.0f : -hit->normal[k];   /* the blast scorch probe's direction (detonate); a body: none. attach_off (shared) is set below when it sticks to one */
     float speed = vec3_length(*velocity), damage_scale = 1.0f;
-    const float travel_dir[3] = { speed > 1.0e-9f ? velocity->x / speed : 0.0f, speed > 1.0e-9f ? velocity->y / speed : 0.0f, speed > 1.0e-9f ? velocity->z / speed : 0.0f };
-    if (d->vf != d->v0) damage_scale = fminf(fmaxf((speed - d->vf) / (d->v0 - d->vf), 0.0f), 1.0f);
+    const float travel_dir[3] = { speed > 1.0e-9f ? shz_divf(velocity->x, speed) : 0.0f, speed > 1.0e-9f ? shz_divf(velocity->y, speed) : 0.0f, speed > 1.0e-9f ? shz_divf(velocity->z, speed) : 0.0f };
+    if (d->vf != d->v0) damage_scale = shz_clampf((speed - d->vf) / (d->v0 - d->vf), 0.0f, 1.0f);
     int hit_unit = hit->kind == HIT_BODY;
     if (hit->kind == HIT_VEHICLE && d->impact_hi > 0.0f && vehicle_ops && vehicle_ops->info) {   /* CE fidelity F: projectile_collision :1545 impact damage on a hull */
         gameplay_vehicle_info_t vi;
@@ -4182,7 +4181,7 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
     const wpn_response_t *r = response_for(d, hit->material);
     float impact_velocity = -shz_vec3_dot(*velocity, normal) - frand(g) * r->velocity_noise;
     float cosine = speed > 1.0e-9f ? shz_vec3_dot(*velocity, normal) / speed : 0.0f;
-    float impact_angle = shz_acosf(fminf(fmaxf(cosine, -1.0f), 1.0f)) - 1.5707963f + (frand(g) * 2.0f - 1.0f) * r->angular_noise;
+    float impact_angle = shz_acosf(shz_clampf(cosine, -1.0f, 1.0f)) - 1.5707963f + (frand(g) * 2.0f - 1.0f) * r->angular_noise;
     unsigned response;
     int potential = 0;
     if (r->potential_action &&
@@ -4234,7 +4233,7 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
         float effect_scale = 1.0f;
         if (r->scale_by == 0) effect_scale = damage_scale;   /* _projectile_material_effect_scale_damage */
         else if (r->scale_by == 1) effect_scale = impact_angle * (2.0f / 3.14159265f);   /* _angle */
-        effect_scale = fminf(fmaxf(effect_scale, 0.0f), 1.0f);
+        effect_scale = shz_clampf(effect_scale, 0.0f, 1.0f);
         emit(g, world, GP_EVENT_PROJECTILE_WATER, GP_WATER_ID(p->def, p->owner == -1, potential, effect_scale), hit->point, info);
     }
     if (d->render_class == WPN_RENDER_GRENADE) {   /* the grenade's own sounds (the port plays no other projectile's impact effects): projectiles.c:1705-1742 */
@@ -4286,7 +4285,7 @@ __attribute__((noinline)) static void steer(gameplay_t *g, const gameplay_projec
         float vs_player = tables_on() ? wpn_difficulty(WPN_DIFF_GUIDANCE_VS_PLAYER, g->difficulty) : guidance[g->difficulty & 3u];   /* projectiles.c:772 */
         float angular = d->guided_rad_per_tick * (p->target == -1 ? vs_player : 1.0f);
         float dx = tp[0] - p->pos[0], dy = tp[1] - p->pos[1], dz = tp[2] - p->pos[2];
-        float distance = shz_sqrtf(dx * dx + dy * dy + dz * dz), wander_scale = distance > 10.0f ? 1.0f : distance > 2.0f ? (distance - 2.0f) * 0.125f : 0.0f;
+        float distance = shz_sqrtf(shz_mag_sqr3f(dx, dy, dz)), wander_scale = shz_saturatef((distance - 2.0f) * 0.125f);
         /* the wander is a deterministic function of the tick and the projectile (projectiles.c:793 uses periodic_function wander) */
         float phase_a = (float)((g->tick + 3u * p->serial) & 0xffffu) * (1.0f / 90.0f), phase_b = (float)((g->tick + 7u * p->serial) & 0xffffu) * (1.0f / 90.0f);
         float pitch = 3.14159265f - shz_sinf(phase_a * 6.2831853f) * 1.5707963f, yaw = shz_sinf(phase_b * 6.2831853f) * 6.2831853f;
@@ -4317,7 +4316,7 @@ __attribute__((noinline)) static void plan_step(gameplay_t *g, gameplay_projecti
             if (final_speed <= d->vf) {
                 float fraction = (speed - d->vf) / (d->decel * t);
                 final_speed = d->vf * 0.99f;
-                average_speed = (final_speed + speed) * fraction * 0.5f + (1.0f - fraction) * d->vf;
+                average_speed = shz_lerpf(d->vf, (final_speed + speed) * 0.5f, fraction);
                 new_v = shz_vec3_scale(new_v, final_speed / speed);
                 average_v = shz_vec3_add(shz_vec3_scale(shz_vec3_add(new_v, v), fraction * 0.5f), shz_vec3_scale(new_v, 1.0f - fraction));
             } else {
@@ -4337,7 +4336,7 @@ __attribute__((noinline)) static void plan_step(gameplay_t *g, gameplay_projecti
     float distance_fraction = 1.0f;
     if (d->max_range != 0.0f && average_speed * t + p->odometer > d->max_range) {
         distance_fraction = average_speed != 0.0f ? (d->max_range - p->odometer) / (average_speed * t) : 0.0f;
-        if (distance_fraction < 0.0f) distance_fraction = 0.0f;
+        distance_fraction = shz_fmaxf(distance_fraction, 0.0f);
         p->action = GP_PA_DETONATE;
     }
     out->new_v[0] = new_v.x; out->new_v[1] = new_v.y; out->new_v[2] = new_v.z;
@@ -4405,7 +4404,7 @@ int gameplay_live_grenades(const gameplay_t *g, uint8_t live[GP_GREN_LIVE]) {
 int gameplay_grenade_zone(const gameplay_t *g, const gameplay_actor_t *a, int slot, int proj, float out[9]) {
     const gameplay_projectile_t *p = &g->projectiles[proj];
     const float reach = GP_GRENADE_DANGER_RADIUS + 10.0f, dx = a->pos[0] - p->pos[0], dy = a->pos[1] - p->pos[1], dz = a->pos[2] - p->pos[2];
-    if (dx * dx + dy * dy + dz * dz >= reach * reach) return 0;
+    if (shz_mag_sqr3f(dx, dy, dz) >= reach * reach) return 0;
     for (int k = 0; k < 3; k++) { out[k] = p->pos[k]; out[3 + k] = p->vel[k]; }
     out[6] = GP_GRENADE_DANGER_RADIUS;
     out[7] = p->owner == slot ? 2.0f : (p->faction == GP_NEUTRAL || gameplay_factions_hostile(g, a->faction, p->faction)) ? 0.0f : 1.0f;   /* an owner who is no enemy: 1 (the player's grenade carries GP_PLAYER_FACTION, :3348: a marine's friend); an enemy faction or none: 0 (:5421-5442) */
@@ -4614,7 +4613,7 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
     }
 #endif
     float origin[3] = { eye[0], eye[1], eye[2] };
-    {   const float flat = direction[0] * direction[0] + direction[1] * direction[1];
+    {   const float flat = shz_vec2_magnitude_sqr(shz_vec2_init(direction[0], direction[1]));
         if (flat > 1e-8f) { const float inv = shz_inv_sqrtf(flat) * GP_GRENADE_RISE; origin[0] -= direction[1] * inv; origin[1] += direction[0] * inv; }   /* cross((0, 0, 1), forward) is (-fy, fx, 0) */
     }
     const wpn_projectile_def_t *d = pdef(grenade_defs[type]);
@@ -4631,7 +4630,7 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
     gameplay_projectile_t *p = &g->projectiles[made];
     float speed = GP_GRENADE_SPEED;
     if (power < 1.0f) {   /* units.c:11957: velocity * power + aim * random(0.02, 0.046666667) * (1 - power), per tick */
-        if (power < 0.0f) power = 0.0f;
+        power = shz_fmaxf(power, 0.0f);
         speed = GP_GRENADE_SPEED * power + (0.02f + aif_unit(&g->rng) * 0.026666667f) * (1.0f - power);
     }
     for (int k = 0; k < 3; k++) p->vel[k] = direction[k] * inv * speed;
@@ -4732,7 +4731,7 @@ static void track_player_velocity(gameplay_t *g, const float previous[3], float 
     float v[3], scale = 1.0f / (dt * 30.0f), m2 = 0.0f;
     for (int k = 0; k < 3; k++) { v[k] = (g->player_pos[k] - previous[k]) * scale; m2 += v[k] * v[k]; }
     if (m2 > 0.2f * 0.2f) { float s = 0.2f * shz_inv_sqrtf(m2); for (int k = 0; k < 3; k++) v[k] *= s; }
-    for (int k = 0; k < 3; k++) g->player_vel[k] = g->player_vel[k] * 0.5f + v[k] * 0.5f;
+    for (int k = 0; k < 3; k++) g->player_vel[k] = shz_lerpf(g->player_vel[k], v[k], 0.5f);
 }
 
 /* damage.c:2096-2142 object_damage_update, the shield half, for the player: after the stun the shield gains the cyborg's recharge velocity
@@ -4753,22 +4752,22 @@ static void tick_player_shield(gameplay_t *g) {
 #if DCE_MULTIPLAYER
     if (p->camo_ticks) { p->camo_ticks--; mp_camo_grow(&p->camo, &p->camo_cause, p->camo_regrowth); }   /* F15.k: units.c:5663-5701, the regrowth of the weapon in hand after a shot (src/mp_camo.h) */
 #else
-    if (p->camo_ticks) { p->camo_ticks--; p->camo += 1.0f / 120.0f; if (p->camo > 1.0f) p->camo = 1.0f; }
+    if (p->camo_ticks) { p->camo_ticks--; p->camo += 1.0f / 120.0f; p->camo = shz_fminf(p->camo, 1.0f); }
 #endif
-    else if (p->camo > 0.0f) { p->camo -= 1.0f / 120.0f; if (p->camo < 0.0f) p->camo = 0.0f; }
-    if (p->dead && p->shield > 100.0f) p->shield = 100.0f;
+    else if (p->camo > 0.0f) { p->camo -= 1.0f / 120.0f; p->camo = shz_fmaxf(p->camo, 0.0f); }
+    if (p->dead) p->shield = shz_fminf(p->shield, 100.0f);
     if (!p->dead && shield > 0.0f && p->over_charging) {   /* damage.c :2043-2058 +1/30 a tick up to 3.0 */
         p->shield += 100.0f / 30.0f;
         if (p->shield >= GP_OVERSHIELD_MAX) { p->shield = GP_OVERSHIELD_MAX; p->over_charging = 0; }
     } else if (!p->dead && p->shield > 100.0f && overshield_decays) {   /* :2063-2075 the extra decays 0.00074074 of the maximum a tick (only with a game engine) */
         p->shield -= 100.0f * 0.00074074074f;
-        if (p->shield < 100.0f) p->shield = 100.0f;
+        p->shield = shz_fmaxf(p->shield, 100.0f);
     } else if (!p->dead && shield > 0.0f && p->shield < 100.0f) {
         if (p->shield_stun) p->shield_stun--;
         else {
             const wpn_body_t *c = tables_on() ? wpn_player_body() : NULL;
             p->shield += (c ? c->shield_recharge_velocity : GP_LEGACY_RECHARGE) * team_row(g, WPN_DIFF_ENEMY_RECHARGE, 0) * 100.0f;
-            if (p->shield > 100.0f) p->shield = 100.0f;
+            p->shield = shz_fminf(p->shield, 100.0f);
         }
     }
     p->hurt_delay = (float)p->shield_stun * GP_STEP;   /* seconds, for the HUD's shield-charging test */
@@ -4784,7 +4783,7 @@ static void tick_actor_vitality(gameplay_t *g, gameplay_actor_t *a, int slot) {
     const wpn_body_t *b = actor_body(a);
     if (!b) return;
     a->shield += b->shield_recharge_velocity * team_row(g, WPN_DIFF_ENEMY_RECHARGE, enemy_of_player(g, a->faction)) * a->max_shield;
-    if (a->shield > a->max_shield) a->shield = a->max_shield;
+    a->shield = shz_fminf(a->shield, a->max_shield);
 }
 
 /* ---- actor dormancy outside the player's PVS (PERF_PLAN phase 7), OpenCE re-verified 2026-10-19 ----
@@ -4814,7 +4813,7 @@ void gameplay_set_freeze_ai(int on) { freeze_ai = on != 0; }
 float gameplay_camo_view_alpha(unsigned camo_ticks, float minimum) {
     if (!camo_ticks) return 1.0f;
     const float left = camo_ticks >= GP_CAMO_TICKS ? 1.0f : (float)camo_ticks / (float)GP_CAMO_TICKS;   /* 1 at the pickup, 0 as it runs out */
-    return 1.0f - left * (1.0f - minimum);
+    return shz_lerpf(1.0f, minimum, left);
 }
 void gameplay_debug_give(gameplay_t *g, int shield, int camo) {
     if (camo) g->player.camo_ticks = GP_CAMO_TICKS;
@@ -5013,13 +5012,13 @@ int gameplay_update_native_tick(gameplay_t *g, uint32_t pre_tick, const gameplay
     if (g->player.dead || (g->player.stun_ticks && !--g->player.stun_ticks)) {
         g->player.stun_ticks=0; g->player.body_stun=0.0f;
     }
-    if (g->player.damage_flash>0.0f) g->player.damage_flash=fmaxf(0.0f,g->player.damage_flash-GP_STEP);
+    if (g->player.damage_flash>0.0f) g->player.damage_flash=shz_fmaxf(g->player.damage_flash-GP_STEP,0.0f);
     for (unsigned i=0;i<GP_MAX_ACTORS;i++) {
         gameplay_actor_t *a=&g->actors[i];
         if (!a->occupied) continue;
         if (a->state==GP_DEAD) a->death_age+=GP_STEP;
-        if (a->flash>0.0f) a->flash=fmaxf(0.0f,a->flash-GP_STEP);
-        if (a->hurt>0.0f) a->hurt=fmaxf(0.0f,a->hurt-GP_STEP);
+        if (a->flash>0.0f) a->flash=shz_fmaxf(a->flash-GP_STEP,0.0f);
+        if (a->hurt>0.0f) a->hurt=shz_fmaxf(a->hurt-GP_STEP,0.0f);
     }
     update_projectiles(g,world);
     return 1;
@@ -5054,13 +5053,13 @@ void gameplay_update_guest(gameplay_t *g, float dt) {
         if (g->player.dead || (g->player.stun_ticks && !--g->player.stun_ticks)) {
             g->player.stun_ticks = 0; g->player.body_stun = 0.0f;
         }
-        if (g->player.damage_flash > 0.0f) g->player.damage_flash = fmaxf(0.0f, g->player.damage_flash - GP_STEP);
+        if (g->player.damage_flash > 0.0f) g->player.damage_flash = shz_fmaxf(g->player.damage_flash - GP_STEP, 0.0f);
         for (unsigned i = 0; i < GP_MAX_ACTORS; i++) {
             gameplay_actor_t *a = &g->actors[i];
             if (!a->occupied) continue;
             if (a->state == GP_DEAD) a->death_age += GP_STEP;
-            if (a->flash > 0.0f) a->flash = fmaxf(0.0f, a->flash - GP_STEP);
-            if (a->hurt > 0.0f) a->hurt = fmaxf(0.0f, a->hurt - GP_STEP);
+            if (a->flash > 0.0f) a->flash = shz_fmaxf(a->flash - GP_STEP, 0.0f);
+            if (a->hurt > 0.0f) a->hurt = shz_fmaxf(a->hurt - GP_STEP, 0.0f);
         }
 #if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
         native_tick_boundary(g, GP_NATIVE_TICK_AFTER, GP_NATIVE_TICK_PRESENTATION);
@@ -5195,7 +5194,7 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
 #endif
     if (!valid_pos(pos) || !finite_float(range) || range <= 0.0f) return;
     float radius2 = range * range;
-    const float pack_range = g->pickup_pack_range > range ? g->pickup_pack_range : range, pack2 = pack_range * pack_range;   /* packs reach further (FIREFIGHT bots) */
+    const float pack_range = shz_fmaxf(g->pickup_pack_range, range), pack2 = pack_range * pack_range;   /* packs reach further (FIREFIGHT bots) */
     unsigned drops = 0;
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         if (!g->pickups[i].occupied) continue;
@@ -5265,7 +5264,7 @@ unsigned gameplay_actor_take_pickup(gameplay_t *g, int actor, int pickup) {
     if (take > missing) take = missing;
     if (!take) return 0;
     *value += (float)take * per;
-    if (*value > max) *value = max;
+    *value = shz_fminf(*value, max);
     p->amount -= (uint16_t)take;
     p->occupied = p->amount != 0;
     for (unsigned k = 0; k < g->pickup_save_count; k++)
@@ -5393,7 +5392,7 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
                 gameplay_actor_t *body = peer->actor;
                 if (body->health >= body->max_body) continue;
                 body->health += (float)take * 0.01f * body->max_body;
-                if (body->health > body->max_body) body->health = body->max_body;
+                body->health = shz_fminf(body->health, body->max_body);
             } else {
 #endif
             if (g->player.health >= 100.0f) {
@@ -5401,7 +5400,7 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
                 continue;
             }
             g->player.health += take;
-            if (g->player.health > 100.0f) g->player.health = 100.0f;
+            g->player.health = shz_fminf(g->player.health, 100.0f);
 #if DCE_MULTIPLAYER
             }
 #endif
@@ -5438,7 +5437,7 @@ int gameplay_mp_human_collect_inventory(gameplay_t *g, int owner, const float ey
             if (a->shield >= 3.0f * a->max_shield) { a->shield = 3.0f * a->max_shield; g->over_charging[owner] &= (uint8_t)~1u; }
         } else if (a->shield > a->max_shield && overshield_decays) {
             a->shield -= a->max_shield * 0.00074074074f;
-            if (a->shield < a->max_shield) a->shield = a->max_shield;
+            a->shield = shz_fmaxf(a->shield, a->max_shield);
         }
     }
     const pickup_inventory_peer_t peer = {eye, frags, plasmas, a, owner};

@@ -1,6 +1,6 @@
 /* The gameplay actors on OpenCE's biped mover. See actor_mover.h for the map of OpenCE functions.
  *
- * Math: SH4ZAM (shz_sincosf for the facing, shz_vec2_dot2 for the step in the facing frame, shz_vec2_dot / shz_vec2_magnitude_sqr / shz_vec3_magnitude_sqr for the dots and squared lengths, shz_sqrtf for the root (shz_vec2_magnitude is NaN at 0),
+ * Math: SH4ZAM (shz_sincosf for the facing, shz_vec2_dot2 for the step in the facing frame, shz_vec2_dot / shz_vec2_magnitude_sqr / shz_vec3_magnitude_sqr for the dots and squared lengths, shz_vec2_magnitude for the root (zero-safe, tests/test_zero_vector.py),
  * shz_divf); the only scalar arithmetic left is single products and sums of floats that have no SH4ZAM function (the slope scale blends, the velocity scalings). Everything physical is src/bipmove.c.
  *
  * Dreamcast adaptations (everything else is OpenCE's):
@@ -124,7 +124,7 @@ int amove_velocity(unsigned body, float out[3]) {
 void amove_push(unsigned body, const float dv[3]) {   /* #77 a gravity lift: the push lifts the body off the floor (bipmove_actor_step flies an airborne body on its velocity) */
     body_t *b = ai_body(body);
     if (!b) return;
-    for (int k = 0; k < 3; k++) b->st.velocity[k] += dv[k] * (1.0f / 30.0f);
+    for (int k = 0; k < 3; k++) b->st.velocity[k] = shz_fmaf(dv[k], 1.0f / 30.0f, b->st.velocity[k]);
     if (b->st.velocity[2] > 0.0f) b->st.airborne = 1;
 }
 #endif
@@ -271,7 +271,7 @@ static int blocked_by_wall(const bipmove_physics_t *p, const bipmove_kind_t *k) 
 }
 
 static int differs(const float a[3], const float b[3]) {
-    return fabsf(a[0] - b[0]) > 1.0e-5f || fabsf(a[1] - b[1]) > 1.0e-5f || fabsf(a[2] - b[2]) > 1.0e-5f;
+    return shz_fabsf(a[0] - b[0]) > 1.0e-5f || shz_fabsf(a[1] - b[1]) > 1.0e-5f || shz_fabsf(a[2] - b[2]) > 1.0e-5f;
 }
 
 /* A body whose sphere centre is inside solid (the feet under the floor) has no feature to push it out and falls through the world. First OpenCE's own repair,
@@ -303,7 +303,7 @@ static void start_state(body_t *b, const bipmove_kind_t *k, float pos[3]) {
 }
 
 /* A step (or a velocity) that is NaN or beyond any world is no step: OpenCE never sees one, and the float would poison the body's position for good. */
-static int finite_step(float a, float b) { return fabsf(a) < 1.0e6f && fabsf(b) < 1.0e6f; }
+static int finite_step(float a, float b) { return shz_fabsf(a) < 1.0e6f && shz_fabsf(b) < 1.0e6f; }
 
 int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3], const float delta_in[3]) {
     if (!M.on || body >= AMOVE_BODIES) return 0;
@@ -366,7 +366,7 @@ static int probe_start(probe_job_t *j, const amove_body_t *who, const float pos[
     j->reach = 1.0f; j->blocked = 0; j->phase = PJ_DONE; j->finish = 0;
     memcpy(j->p, pos, sizeof j->p);
     if (!M.on) return 0;
-    float length = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(delta[0], delta[1])));   /* shz_sqrtf, not shz_vec2_magnitude: that one is NaN at 0 (fsrra(0) * 0) */
+    float length = shz_vec2_magnitude(shz_vec2_init(delta[0], delta[1]));   /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
     if (!(length < 1.0e30f)) { j->reach = 0.0f; j->blocked = 1; return 0; }   /* NaN or infinite: nothing to walk (and (int)(length / step) would be undefined) */
     if (length < 1.0e-6f) return 0;
     j->who = *who;
@@ -379,8 +379,8 @@ static int probe_start(probe_job_t *j, const amove_body_t *who, const float pos[
     frame.probes++;
     float want = length / AMOVE_PROBE_STEP;
     j->steps = want >= (float)AMOVE_PROBE_MAX_STEPS ? AMOVE_PROBE_MAX_STEPS : (int)want + 1;   /* a long delta widens the chunk instead of costing more steps */
-    j->chunk[0] = delta[0] / j->steps; j->chunk[1] = delta[1] / j->steps; j->chunk[2] = 0.0f; j->chunk_length = length / j->steps;
-    j->heading[0] = delta[0] / length; j->heading[1] = delta[1] / length; j->covered = 0.0f; j->ground_z = j->p[2];
+    j->chunk[0] = shz_divf(delta[0], (float)j->steps); j->chunk[1] = shz_divf(delta[1], (float)j->steps); j->chunk[2] = 0.0f; j->chunk_length = shz_divf(length, (float)j->steps);
+    j->heading[0] = shz_divf(delta[0], length); j->heading[1] = shz_divf(delta[1], length); j->covered = 0.0f; j->ground_z = j->p[2];
     j->length = length;
     j->fall_left = AMOVE_PROBE_FALL_TICKS; j->work = 0; j->i = 0;   /* work: mover calls so far (AMOVE_PROBE_WORK_CAP) */
     j->phase = PJ_STEP; j->finish = 1;
@@ -407,8 +407,8 @@ static int probe_run(probe_job_t *j, int budget) {
              * counted that slide as progress, so the steering's corner skip took a straight line through a door jamb for walkable (a10 cryo tech: the
              * portal of the open door was skipped and he hugged the bay wall toward the closed door instead) */
             float made = (p[0] - j->before[0]) * j->heading[0] + (p[1] - j->before[1]) * j->heading[1];
-            float done = expected > 1.0e-6f && made > 0.0f ? made / expected : 0.0f;   /* the share of this chunk the body got */
-            if (done > 1.0f) done = 1.0f;
+            float done = expected > 1.0e-6f && made > 0.0f ? shz_divf(made, expected) : 0.0f;   /* the share of this chunk the body got */
+            done = shz_fminf(done, 1.0f);
             j->progress = done * j->chunk_length;
             if (done < 0.5f) { j->covered += j->progress; j->blocked = 1; j->phase = PJ_DONE; break; }   /* gameplay.c move_actor: under half its step is a thwarted move */
             if (j->tmp.st.airborne) {   /* off an edge (or a slope the 0.2 wu chunk left): it may only fall AMOVE_PROBE_DROP below the last ground. A chunk is several ticks of walking squeezed into
@@ -476,14 +476,13 @@ static int probe_finish(probe_job_t *j, float pos[3], float *reach) {
     const float *p = j->p;
     memcpy(pos, p, sizeof j->p);
     if (reach) {   /* the share of the walk the chunks covered; the slope model is exact to a few percent on a curved floor (the plane changes inside a chunk), so a walk no chunk stopped that got 97% of it got all of it */
-        float r = j->covered / j->length;
+        float r = shz_divf(j->covered, j->length);
         /* a walk that ended off its line was pushed aside by something (a jamb, a prop): it did not get where it was sent */
-        float side = (p[0] - j->start[0]) * j->heading[1] - (p[1] - j->start[1]) * j->heading[0];
-        if (side < 0.0f) side = -side;
+        float side = shz_vec2_cross(shz_vec2_init(p[0] - j->start[0], p[1] - j->start[1]), shz_vec2_init(j->heading[0], j->heading[1]));
+        side = shz_fabsf(side);
         if (side > AMOVE_PROBE_SIDE && r >= AMOVE_PROBE_SLACK) r = AMOVE_PROBE_SLACK * 0.99f;
         /* ...and one that ends within AMOVE_PROBE_SIDE of where it was sent got there (a graze along a wall that cost a few percent of the walk) */
-        float mx = j->start[0] + j->delta[0] - p[0], my = j->start[1] + j->delta[1] - p[1];
-        if (!j->blocked && mx * mx + my * my <= AMOVE_PROBE_SIDE * AMOVE_PROBE_SIDE) r = 1.0f;
+        if (!j->blocked && shz_vec2_distance_sqr(shz_vec2_init(j->start[0] + j->delta[0], j->start[1] + j->delta[1]), shz_vec2_init(p[0], p[1])) <= AMOVE_PROBE_SIDE * AMOVE_PROBE_SIDE) r = 1.0f;
         *reach = r >= (j->blocked ? 0.999f : AMOVE_PROBE_SLACK) ? 1.0f : r;
     }
     return j->blocked;
@@ -561,7 +560,7 @@ float amove_player_radius(void) { return M.on ? M.player.collision_radius : 0.2f
 float amove_player_height(float crouch) {
     const bipmove_kind_t *k = &M.player;
     if (!M.on) return 0.3f - 0.2f * crouch;
-    return k->height_standing + (k->height_crouching - k->height_standing) * crouch - 2.0f * k->collision_radius;   /* bipeds.c:665 biped_get_physics_pill */
+    return shz_lerpf(k->height_standing, k->height_crouching, crouch) - 2.0f * k->collision_radius;   /* bipeds.c:665 biped_get_physics_pill */
 }
 /* bipeds.c:3022 BIPMOVE_OUT_CANNOT_STAND: the exact standing pill against the features (structure AND placed scenery), not a ring sampled sphere trace. A row that is pill centred or spherical
  * has no such test (OpenCE: only a player pill), and a mover that is off answers 0 (the caller runs its own sweep then). */
@@ -609,7 +608,7 @@ static void clip_walk(const float start[3], const float end_in[3], float height,
         float to[3] = { cur[0] + vel[0], cur[1] + vel[1], cur[2] + vel[2] }, hn[3] = { 0, 0, 0 };
         float g = sweep(user, cur, to, height, hn);
         if (g >= 1.0f) { memcpy(cur, to, sizeof cur); break; }
-        for (int k = 0; k < 3; k++) { cur[k] += vel[k] * g; vel[k] *= 1.0f - g; }
+        for (int k = 0; k < 3; k++) { cur[k] = shz_fmaf(vel[k], g, cur[k]); vel[k] *= 1.0f - g; }
         if (hn[2] >= 0.7f) { if (!res->on_floor) memcpy(res->floor_normal, hn, sizeof hn); res->on_floor = 1; }
         else if (hn[2] < -0.7f) res->ceiling = 1;
         if (np < 4) memcpy(planes[np++], hn, sizeof hn);
@@ -686,7 +685,7 @@ static void pill_repair(const bipmove_kind_t *k, float crouch, float origin[3]) 
     int have_first = 0;
     if (!pill_overlaps(base, height, r, PILL_REPAIR_DEPTH)) return;
     for (int i = 0; i < 18; i++) {
-        float at[3] = { base[0] + 2.0f * r * fudge_vectors[i][0], base[1] + 2.0f * r * fudge_vectors[i][1], base[2] + 2.0f * r * fudge_vectors[i][2] };
+        float at[3] = { shz_fmaf(2.0f * r, fudge_vectors[i][0], base[0]), shz_fmaf(2.0f * r, fudge_vectors[i][1], base[1]), shz_fmaf(2.0f * r, fudge_vectors[i][2], base[2]) };
         if (bipmove_point_solid(M.bsp, at)) continue;   /* cluster_index == NONE: outside the world */
         if (!bipmove_fix_pill(M.bsp, at, 2.0f * r, height, r, fixed)) continue;
         if (!pill_overlaps(fixed, height, r, PILL_ACCEPT_DEPTH)) {
@@ -723,9 +722,8 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
 #endif
     const bipmove_kind_t *k = &M.player;
     float dt = in->dt;
-    if (!(dt > 1.0e-4f)) dt = 1.0e-4f;
-    if (dt > 0.1f) dt = 0.1f;
-    float vdt = dt > 1.0f / 60.0f ? dt : 1.0f / 60.0f;   /* the divisor of the speed read back: one call's ground press (1/128 wu) is not a speed at a very short dt */
+    dt = shz_clampf(dt, 1.0e-4f, 0.1f);
+    float vdt = shz_fmaxf(dt, 1.0f / 60.0f);   /* the divisor of the speed read back: one call's ground press (1/128 wu) is not a speed at a very short dt */
     float origin[3] = { feet[0], feet[1], feet[2] - k->collision_radius };
     /* A teleport (spawn, checkpoint, vehicle exit) restarts biped_new's state. The caller keeps the CAMERA and rebuilds the feet from it every frame (cam - eye offset), and the eye offset
      * follows the crouch blend: the rebuilt feet may differ from what the mover wrote by float rounding, so the player compares with a millimetre (a walking body never moves that
@@ -734,7 +732,7 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
 #if DCE_MULTIPLAYER
         || b->id != id || b->kind_gp != kind
 #endif
-        || fabsf(b->last[0] - origin[0]) > 1.0e-3f || fabsf(b->last[1] - origin[1]) > 1.0e-3f || fabsf(b->last[2] - origin[2]) > 1.0e-3f) {
+        || shz_fabsf(b->last[0] - origin[0]) > 1.0e-3f || shz_fabsf(b->last[1] - origin[1]) > 1.0e-3f || shz_fabsf(b->last[2] - origin[2]) > 1.0e-3f) {
         start_state(b, k, origin);
         pill_repair(k, in->crouch, origin);
 #if DCE_MULTIPLAYER
@@ -751,7 +749,7 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
     if (was_airborne)   /* the vertical speed in wu per call, with the gravity of this dt: the mover subtracts BIPMOVE_GRAVITY, so add what that is too much */
         b->st.velocity[2] = -fall_in * dt + (BIPMOVE_G - AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale() * dt * dt);   /* both scaled by the arena's gravity (bipmove.h) */
     else if (in->exact && player_last_dt > 0.0f)
-        b->st.velocity[2] *= dt / player_last_dt;   /* the ground velocity along the slope, wu per call of this length */
+        b->st.velocity[2] *= shz_divf(dt, player_last_dt);   /* the ground velocity along the slope, wu per call of this length */
     if (in->exact) {   /* #50 bipeds.c :3562: the step starts from the body's own velocity (the last step's clipped one, level.c walk_vel), wu per call */
         b->st.velocity[0] = finite_step(in->velocity[0], in->velocity[1]) ? in->velocity[0] * dt : 0.0f;
         b->st.velocity[1] = finite_step(in->velocity[0], in->velocity[1]) ? in->velocity[1] * dt : 0.0f;
@@ -760,14 +758,14 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
     bipmove_input_t mi;
     bipmove_input_default(&mi);
     float hx = in->heading[0], hy = in->heading[1];
-    if (!(hx * hx + hy * hy > 1.0e-8f)) { hx = 1.0f; hy = 0.0f; }
+    if (!(shz_vec2_magnitude_sqr(shz_vec2_init(hx, hy)) > 1.0e-8f)) { hx = 1.0f; hy = 0.0f; }
     mi.forward[0] = hx;
     mi.forward[1] = hy;
     /* OpenCE's biped_update_moving gets physics.aiming from unit_get_aiming_vector (:3560), not from object.forward.
      * A normal biped is held by a climbable surface and its vertical-wall branch (:2503) projects this full vector
      * onto that wall.  Keeping only heading here made the Chief's look-up ladder tutorial a horizontal push. */
     float ax = aiming ? aiming[0] : hx, ay = aiming ? aiming[1] : hy, az = aiming ? aiming[2] : 0.0f;
-    if (!(ax * ax + ay * ay + az * az > 1.0e-8f)) { ax = hx; ay = hy; az = 0.0f; }   /* host callers predating aiming keep their yaw-only behaviour */
+    if (!(shz_vec3_magnitude_sqr(shz_vec3_init(ax, ay, az)) > 1.0e-8f)) { ax = hx; ay = hy; az = 0.0f; }   /* host callers predating aiming keep their yaw-only behaviour */
     mi.aiming[0] = ax;
     mi.aiming[1] = ay;
     mi.aiming[2] = az;
@@ -807,7 +805,7 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
             float nn = shz_vec2_magnitude_sqr(nxy), into = shz_vec2_dot(shz_vec2_init(want[0], want[1]), nxy);
             if (!(n[2] > 0.0f && n[2] < k->minimum_normal_k && nn > 1.0e-6f && into < -1.0e-6f)) continue;
             float scale = shz_divf(into, nn);   /* the horizontal part along the face's own xy direction: what is left slides along its contour line and cannot be lifted */
-            want[0] -= scale * n[0]; want[1] -= scale * n[1];
+            want[0] = shz_fmaf(-scale, n[0], want[0]); want[1] = shz_fmaf(-scale, n[1], want[1]);
             pushed = 1;
         }
         if (!pushed) break;
@@ -820,11 +818,11 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
     b->stamp = 0;
     out->grounded = !b->st.airborne;
     out->landed = was_airborne && out->grounded;
-    out->fall_speed = out->grounded ? 0.0f : -b->st.velocity[2] / vdt;
-    if (out->landed) out->impact = step.landing_velocity / vdt;
+    out->fall_speed = out->grounded ? 0.0f : shz_divf(-b->st.velocity[2], vdt);
+    if (out->landed) out->impact = shz_divf(step.landing_velocity, vdt);
     out->blocked = blocked_by_wall(&step, k);
-    out->velocity[0] = b->st.velocity[0] / dt;   /* bipeds.c :3033: the clipped velocity, wu/s */
-    out->velocity[1] = b->st.velocity[1] / dt;
+    out->velocity[0] = shz_divf(b->st.velocity[0], dt);   /* bipeds.c :3033: the clipped velocity, wu/s */
+    out->velocity[1] = shz_divf(b->st.velocity[1], dt);
     frame.moves++; frame.player_steps++; amove_total_moves++;
     return 0;
 }

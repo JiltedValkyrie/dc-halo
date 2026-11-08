@@ -26,6 +26,8 @@ def function(signature):
 
 PROGRAM = r"""
 #include <math.h>
+#include <sh4zam/shz_sh4zam.h>
+#include "atan2_refined.h"
 #include <stdint.h>
 #include <stdio.h>
 typedef struct { float centre[3]; } device_t;
@@ -60,7 +62,7 @@ class FaceControl(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp) / "face.c", Path(tmp) / "face.exe"
             c.write_text(src, encoding="utf-8")
-            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", str(c), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c), "-lm", "-o", str(exe)], check=True)
             lines = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.splitlines()
         rows = [l for l in lines if l.startswith("DEBUG TELEPORT:")]
         out = [l for l in lines if not l.startswith("DEBUG TELEPORT:")]

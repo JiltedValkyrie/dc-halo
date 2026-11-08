@@ -43,7 +43,7 @@ typedef struct {
     uint8_t ready;
 } ffs_t;
 
-/* |v| that is 0 for a zero vector (shz_vec3_magnitude is NaN there: inverse square root of 0; shz_sqrtf keeps 0) */
+/* |v| that is 0 for a zero vector (shz_sqrtf keeps 0) */
 static inline float ffs_len3(const float v[3]) { const shz_vec3_t w = shz_vec3_init(v[0], v[1], v[2]); return shz_sqrtf(shz_vec3_dot(w, w)); }
 static inline float ffs_clamp1(float v) { return v < -1.0f ? -1.0f : v > 1.0f ? 1.0f : v; }
 
@@ -65,7 +65,7 @@ static inline void ffs_axes(float fx, float fy, float left[2]) { left[0] = -fy; 
 static inline void ffs_throttle(const ffs_t *s, const float pos[3], int kind, const float goal[3], const float centre[2], float floor_z, float yaw, float thr[3], float fwd[2]) {
     float gx = kind == FFS_GOAL_NONE ? centre[0] : goal[0], gy = kind == FFS_GOAL_NONE ? centre[1] : goal[1];
     const float dx = gx - pos[0], dy = gy - pos[1];
-    const float d = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)));
+    const float d = shz_vec2_magnitude(shz_vec2_init(dx, dy));
     if (d > 1e-3f) { fwd[0] = dx / d; fwd[1] = dy / d; }
     else { shz_sincos_t sc = shz_sincosf(yaw); fwd[0] = sc.cos; fwd[1] = sc.sin; }
     thr[0] = thr[1] = 0.0f;

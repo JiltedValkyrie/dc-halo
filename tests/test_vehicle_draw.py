@@ -726,15 +726,16 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("VEHICLE_PHASE_EXITING", sync)
 
     def test_math_in_the_driver_code_is_sh4zam(self):
-        """AGENTS.md: SH4ZAM first for math.  No libm trigonometry, square roots or fabs in the driver mode glue; and no shz_vec3_magnitude / shz_vec3_distance,
-        whose fsrra square root is NaN for zero (the zero step of a standing player, a player on the entry point): shz_sqrtf of the squared form."""
+        """AGENTS.md: SH4ZAM first for math.  No libm trigonometry, square roots or fabs in the driver mode glue; and no _fsrra / _inv magnitude, whose fsrra
+        square root is NaN for zero (the zero step of a standing player, a player on the entry point). shz_vec3_magnitude / shz_vec3_distance are shz_sqrtf
+        of the squared form, zero-safe (tests/test_zero_vector.py pins the vendored SH4ZAM)."""
         for name in ("vehicle_offer_update", "vehicle_player_enter", "vehicle_exit_hint", "vehicle_exit_fit", "vehicle_exit_spot_of", "vehicle_player_exit_point", "vehicle_player_leave",
                      "vehicle_checkpoint_eye", "vehicle_player_frame", "vehicle_seated_input", "vehicle_view_position", "vehicle_body_centre"):
             body = function(name)
             self.assertIsNone(re.search(r"\b(sinf|cosf|sqrtf|atan2f|asinf|fmodf|powf|fabsf|fmaxf|fminf)\(", body), name)
-            self.assertIsNone(re.search(r"\bshz_vec3_(magnitude|distance)\(", body), name)
+            self.assertIsNone(re.search(r"\bshz_vec3_magnitude_(inv|fsrra|inv_fsrra)\(", body), name)
         src = (ROOT / "src/vehicle.c").read_text()
-        self.assertIsNone(re.search(r"\bshz_vec3_(magnitude|distance)\(", src))
+        self.assertIsNone(re.search(r"\bshz_vec3_magnitude_(inv|fsrra|inv_fsrra)\(", src))
         self.assertIn("shz_vec3_cubic_hermite", src)
 
     def test_seated_chief_uses_the_baked_clips(self):

@@ -70,8 +70,8 @@ static void build_periodic(int type, uint8_t *table) {
             r *= r;
             break;
         }
-        if (r > maximum) maximum = r;
-        if (r < minimum) minimum = r;
+        maximum = shz_fmaxf(maximum, r);
+        minimum = shz_fminf(minimum, r);
         values[i] = r;
     }
     const int slide = type == OBJFUNC_WAVE_SLIDE || type == OBJFUNC_WAVE_SLIDE_VARIABLE;
@@ -123,7 +123,7 @@ float objfunc_periodic(int type, float time) {
 }
 
 float objfunc_transition(int type, float v) {
-    v = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+    v = shz_saturatef(v);
     if (type == OBJFUNC_TRANSITION_LINEAR || type < 0 || type >= OBJFUNC_TRANSITIONS) return v;
     if (!tables_built) build_tables();
     const float scaled = v * (float)(TABLE_SIZE - 1);
@@ -194,13 +194,13 @@ void objfunc_compute(const objfunc_def_t *f, int count, uint32_t abs_index, uint
         if (f->inverse_sawtooth > 0.0f) value = shz_fmodf(value, f->inverse_sawtooth);
         if (f->add) {
             value += function_input(incoming, st, f->add);
-            if (value > 1.0f) value = 1.0f;
+            value = shz_fminf(value, 1.0f);
         }
         if (f->scale_result) value *= function_input(incoming, st, f->scale_result);
         float output = objfunc_transition(f->map_to, value);
         if (f->scale_by > 0.0f) output *= f->scale_by;
         if (f->bounds_mode == OBJFUNC_BOUNDS_SCALE_TO_FIT) {
-            output = output * (f->upper - f->lower) + f->lower;
+            output = shz_fmaf(output, f->upper - f->lower, f->lower);
             if (f->lower + REAL_EPSILON >= output) active = (f->flags & OBJFUNC_F_ALWAYS_ACTIVE) != 0;
         } else {
             if (f->lower + REAL_EPSILON >= output) {

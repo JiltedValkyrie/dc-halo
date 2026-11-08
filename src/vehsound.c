@@ -256,7 +256,7 @@ void vehsound_sample(const dcvh_type_t *t, const vehicle_t *v, vehsnd_in_t *o) {
     o->turn_rate_raw = t->turn_rate * (180.0f / 3.14159265f);   /* the exporter converts the tag's number as degrees; a fighter's code divides by the number itself */
     shz_vec3_t forward = shz_vec3_init(v->forward[0], v->forward[1], v->forward[2]), vel = shz_vec3_init(v->vel[0], v->vel[1], v->vel[2]);
     o->vel_forward = shz_vec3_dot(vel, forward);
-    o->vel_mag = shz_sqrtf(shz_vec3_magnitude_sqr(vel));   /* not shz_vec3_magnitude: NaN at 0 (fsrra(0) * 0), a parked vehicle */
+    o->vel_mag = shz_vec3_magnitude(vel);   /* zero-safe for a parked vehicle: shz_sqrtf inside (tests/test_zero_vector.py) */
     if (vehicle_type_simulated(t)) {
         o->seat_power[0] = v->seat_power[0];
         o->seat_power[1] = v->seat_power[1];
@@ -280,7 +280,7 @@ void vehsound_sample_path(const dcvh_type_t *t, const float forward[3], const fl
     o->turn_rate_raw = t->turn_rate * (180.0f / 3.14159265f);   /* as vehsound_sample */
     const shz_vec3_t f = shz_vec3_init(forward[0], forward[1], forward[2]), v = shz_vec3_init(vel[0], vel[1], vel[2]);
     o->vel_forward = shz_vec3_dot(v, f);
-    o->vel_mag = shz_sqrtf(shz_vec3_magnitude_sqr(v));
+    o->vel_mag = shz_vec3_magnitude(v);
     o->kinematic = 1;                                   /* the path branch of vehsound_sample: speed = the forward part of the velocity, never on the ground */
     o->speed = o->vel_forward;
     o->airborne_ticks = 255;

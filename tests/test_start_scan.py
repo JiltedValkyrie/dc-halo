@@ -183,7 +183,7 @@ class FidelityChecks(unittest.TestCase):
         self.assertEqual(got, want[:54])
         self.assertIn("biped_fix_position", ours)
         # the factor and the distance: maximum_radius_fudge_factor 2.0 * pill_width (players.c:2085 passes 2.f with use_radius_as_multiplier) and collision_fix_pill at pill_width * 2 (:1271)
-        self.assertIn("2.0f * r * fudge_vectors[i][0]", ours)
+        self.assertIn("shz_fmaf(2.0f * r, fudge_vectors[i][0], base[0])", ours)
         self.assertIn("bipmove_fix_pill(M.bsp, at, 2.0f * r, height, r, fixed)", ours)
 
 

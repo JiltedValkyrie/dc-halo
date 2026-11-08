@@ -1049,7 +1049,7 @@ static __attribute__((noinline)) void vpath_pose(const vpath_t *p, float t, floa
     const float fx = 1.0f - 2.0f * shz_vec2_magnitude_sqr(shz_vec2_init(y, z)), fy = 2.0f * (x * y - w * z), fz = 2.0f * (x * z + w * y);
     const float lz = 2.0f * (y * z - w * x), uz = 1.0f - 2.0f * shz_vec2_magnitude_sqr(shz_vec2_init(x, y));
     *yaw = atan2_refined(fy, fx);
-    *pitch = atan2_refined(-fz, shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(fx, fy))));
+    *pitch = atan2_refined(-fz, shz_vec2_magnitude(shz_vec2_init(fx, fy)));
     *roll = atan2_refined(lz, uz);
 }
 
@@ -1087,7 +1087,7 @@ static void update_screen_fx(float ticks) {
     if (!sfx.control) return;
     if (sfx.video) { frame.screen_video = 1 + (uint32_t)sfx.over; frame.screen_noise = sfx.noise > 1.0f ? 1.0f : sfx.noise; frame.screen_video_tick = (uint32_t)ticks; return; }
     float f = sfx.t1 > sfx.t0 ? (ticks - sfx.t0) / (sfx.t1 - sfx.t0) : 1.0f;
-    f = f < 0 ? 0 : f > 1 ? 1 : f;
+    f = shz_saturatef(f);
     const float light = (1.0f - f) * sfx.light[0] + f * sfx.light[1], desat = (1.0f - f) * sfx.desat[0] + f * sfx.desat[1];
     if (light <= 1e-6f && desat <= 1e-6f) return;
     frame.screen_light = light > 1 ? 1 : light;
@@ -1103,10 +1103,10 @@ static void update_fade(float ticks) {
     float t = ticks - fade.start;
     if (!fade.out && t > (float)fade.ticks) { fade.ticks = -1; return; }
     float x = fade.ticks > 0 ? t * shz_invf((float)fade.ticks) : 1.0f;
-    x = x < 0 ? 0 : x > 1 ? 1 : x;
+    x = shz_saturatef(x);
     float intensity = fade.ticks > 0 ? (1.0f - shz_sincosf(3.14159265f * x).cos) * 0.5f : 1.0f;
     if (!fade.out) intensity = 1.0f - intensity;
-    intensity = intensity < 0 ? 0 : intensity > 1 ? 1 : intensity;
+    intensity = shz_saturatef(intensity);
     uint32_t argb = (uint32_t)(intensity * 255.0f + 0.5f) << 24;
     for (int c = 0; c < 3; ++c) argb |= (uint32_t)(fade.rgb[c] * 255.0f + 0.5f) << (16 - 8 * c);
     frame.fade_argb = argb;

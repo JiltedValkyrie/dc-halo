@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sh4zam/shz_sh4zam.h>
 #include "dmgtarget.h"
 #include "discio_route.h"   /* last: this file's fopen reads the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
@@ -43,10 +44,10 @@ int dmgt_ray(const float from[3], const float dir[3], float max_dist, float radi
     for (int i = 0; i < target_count; i++) {
         const target_t *t = &targets[i];
         if (!alive(t)) continue;
-        const float r = t->radius + (radius > 0.0f ? radius : 0.0f);
-        const float ox = from[0] - t->pos[0], oy = from[1] - t->pos[1], oz = from[2] - t->pos[2];
-        const float b = ox * dir[0] + oy * dir[1] + oz * dir[2];
-        const float c = ox * ox + oy * oy + oz * oz - r * r;
+        const float r = t->radius + shz_fmaxf(radius, 0.0f);
+        const shz_vec3_t o = shz_vec3_sub(shz_vec3_init(from[0], from[1], from[2]), shz_vec3_init(t->pos[0], t->pos[1], t->pos[2]));
+        const float b = shz_vec3_dot(o, shz_vec3_init(dir[0], dir[1], dir[2]));
+        const float c = shz_vec3_magnitude_sqr(o) - r * r;
         float d;
         if (c <= 0.0f) d = 0.0f;                        /* the ray starts inside */
         else {
@@ -60,9 +61,10 @@ int dmgt_ray(const float from[3], const float dir[3], float max_dist, float radi
     }
     if (best < 0) return -1;
     const target_t *t = &targets[best];
-    const float px = from[0] + dir[0] * best_d - t->pos[0], py = from[1] + dir[1] * best_d - t->pos[1], pz = from[2] + dir[2] * best_d - t->pos[2];
-    const float len = sqrtf(px * px + py * py + pz * pz);
-    if (len > 1.0e-5f) { normal[0] = px / len; normal[1] = py / len; normal[2] = pz / len; }
+    const shz_vec3_t p = shz_vec3_sub(shz_vec3_add(shz_vec3_init(from[0], from[1], from[2]), shz_vec3_scale(shz_vec3_init(dir[0], dir[1], dir[2]), best_d)), shz_vec3_init(t->pos[0], t->pos[1], t->pos[2]));
+    const float px = p.x, py = p.y, pz = p.z;
+    const float len = sqrtf(shz_vec3_magnitude_sqr(p));   /* fsqrt kept (exact): the hit normal and its distance */
+    if (len > 1.0e-5f) { normal[0] = shz_divf(px, len); normal[1] = shz_divf(py, len); normal[2] = shz_divf(pz, len); }
     else { normal[0] = -dir[0]; normal[1] = -dir[1]; normal[2] = -dir[2]; }
     *dist = best_d;
     return best;
@@ -72,8 +74,8 @@ float dmgt_distance(int index, const float point[3]) {
     if (index < 0 || index >= target_count || !alive(&targets[index])) return -1.0f;
     const target_t *t = &targets[index];
     const float dx = point[0] - t->pos[0], dy = point[1] - t->pos[1], dz = point[2] - t->pos[2];
-    const float d = sqrtf(dx * dx + dy * dy + dz * dz) - t->radius;
-    return d > 0.0f ? d : 0.0f;
+    const float d = sqrtf(shz_mag_sqr3f(dx, dy, dz)) - t->radius;   /* fsqrt kept (exact) as at :66 */
+    return shz_fmaxf(d, 0.0f);
 }
 
 float dmgt_max_body(int index) { return index >= 0 && index < target_count ? targets[index].max_body : 0.0f; }

@@ -389,7 +389,7 @@ static inline int mp_bot_sees(const mp_bot_world_t *w, const mp_bot_t *b, const 
     if (!w->los || *rays <= 0 || w->body[j].camo) return 0;   /* camouflaged enemy: invisible (actor_perception.c:4183) */
     const shz_vec3_t a = mp_bot_eye(w->body[b->self].pos), e = mp_bot_eye(w->body[j].pos);
     const shz_vec3_t d = shz_vec3_sub(e, a);
-    const float len = shz_sqrtf(shz_vec3_magnitude_sqr(d));   /* zero-safe (tests/test_zero_vector.py) */
+    const float len = shz_vec3_magnitude(d);   /* zero-safe (tests/test_zero_vector.py) */
     if (len > 1.0f && shz_vec3_dot(d, mp_bot_v(s->facing)) < mp_bot_skill(b->skill).fov_cos * len) return 0;
     (*rays)--;
     const float pa[3] = { a.x, a.y, a.z }, pe[3] = { e.x, e.y, e.z };
@@ -690,7 +690,7 @@ static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const 
     const int fresh = w->tick - b->eyes_tick <= MP_BOT_FIRE_FRESH_TICKS;
     if (fresh && d <= s->range && w->tick >= b->react_tick) {
         const shz_vec3_t to = shz_vec3_sub(mp_bot_v(o->aim_at), mp_bot_eye(me));
-        const float len = shz_sqrtf(shz_vec3_magnitude_sqr(to));
+        const float len = shz_vec3_magnitude(to);
         o->fire = len < 0.01f || shz_vec3_dot(to, mp_bot_v(s->facing)) >= MP_BOT_FIRE_COS * len;
     }
     if (fresh && s->grenades && !s->hurt && d >= MP_BOT_GRENADE_MIN_WU && d <= MP_BOT_GRENADE_MAX_WU && w->tick >= b->grenade_tick && w->tick >= b->react_tick) {

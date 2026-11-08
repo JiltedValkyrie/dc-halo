@@ -29,6 +29,9 @@ static unsigned prof_clip_emit;
 static uint32_t xf_argb[3];
 static int clip_floats = XF_STRIDE;
 static inline float shz_invf(float x) { return 1.0f / x; }
+static inline float shz_fmaf(float a, float b, float c) { return a * b + c; }
+static inline float shz_lerpf(float a, float b, float t) { return t * (b - a) + a; }   /* SH4ZAM's order */
+static inline float shz_fabsf(float x) { return fabsf(x); }
 static float seen[64][XF_CLIP_STRIDE]; static int seen_n; static int seen_floats;
 static void emit(const float *a, const float *b, const float *c) {
     const float *v[3] = { a, b, c };

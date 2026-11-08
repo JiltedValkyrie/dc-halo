@@ -27,11 +27,11 @@ class Wiring(unittest.TestCase):
         self.assertIn("if(kind==GP_EVENT_SOUND) { if(impact_sound_ok(pos,id)) world_sound(pos,id,200);return; }", level)
         self.assertIn("if(now-any_tick<2u) return 0;", level)                                       # one sound every 2 ticks in all
         self.assertIn("now-last_tick[i]<3u", level)                                                  # the same sound once per 3 ticks
-        self.assertIn("dx*dx+dy*dy+dz*dz>40.0f*40.0f", level)                                        # none past 40 wu
+        self.assertIn("shz_mag_sqr3f(dx,dy,dz)>40.0f*40.0f", level)                                        # none past 40 wu
         self.assertIn("if(kind==GP_EVENT_PROJECTILE_IMPACT) { projectile_impact_fx(id,pos,target);return; }", level)
         self.assertIn("fx_plasma_impact(&fx_pool,pos,normal,", level)
         self.assertIn("frame_count>=4", level)                                                       # at most 4 impact effects a frame
-        self.assertIn("dx*dx+dy*dy+dz*dz>25.0f*25.0f", level)
+        self.assertIn("shz_mag_sqr3f(dx,dy,dz)>25.0f*25.0f", level)
 
     def test_fx_api(self):
         self.assertIn("void fx_plasma_impact(fx_t *fx, const float pos[3], const float normal[3], float r, float g, float b);", (ROOT / "src/fx.h").read_text(encoding="utf8"))
@@ -60,7 +60,7 @@ class BodyImpactWiring(unittest.TestCase):
         self.assertIn("fx_blood_spatter(&fx_pool,pos,dir,rgb,sp->burst_count", fx)
         self.assertIn("shz_vec3_reflect(vdir,vn)", fx)         # the marker math on SH4ZAM (CE projectiles.c reflect_vector3d)
         self.assertIn("if(frame_count>=4) return;", fx)        # at most 4 hits a frame
-        self.assertIn("dx*dx+dy*dy+dz*dz<=25.0f*25.0f", fx)    # particles within 25 wu
+        self.assertIn("shz_mag_sqr3f(dx,dy,dz)<=25.0f*25.0f", fx)    # particles within 25 wu
 
     def test_draw_decals_two_passes_one_header_switch(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf8")

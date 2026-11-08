@@ -17,7 +17,8 @@ static float wrap_pi(float a) {
 /* world <- model: the columns of r are forward, left, up */
 static shz_vec3_t to_world(const vehweapon_frame_t *f, const float v[3]) {
     const float *r = f->r;
-    return shz_vec3_init(r[0] * v[0] + r[1] * v[1] + r[2] * v[2], r[3] * v[0] + r[4] * v[1] + r[5] * v[2], r[6] * v[0] + r[7] * v[1] + r[8] * v[2]);
+    const shz_vec3_t vv = shz_vec3_init(v[0], v[1], v[2]);
+    return shz_vec3_init(shz_vec3_dot(shz_vec3_init(r[0], r[1], r[2]), vv), shz_vec3_dot(shz_vec3_init(r[3], r[4], r[5]), vv), shz_vec3_dot(shz_vec3_init(r[6], r[7], r[8]), vv));
 }
 
 static shz_vec3_t to_local(const vehweapon_frame_t *f, const float v[3]) {
@@ -29,12 +30,12 @@ static shz_vec3_t to_local(const vehweapon_frame_t *f, const float v[3]) {
  * every tick: atan2_refined (atan2_refined.h: shz_atan2f + one Newton step) keeps it at float precision. */
 static void angles_of(shz_vec3_t l, float *yaw, float *pitch) {
     *yaw = atan2_refined(l.y, l.x);
-    *pitch = atan2_refined(l.z, shz_sqrtf(l.x * l.x + l.y * l.y));
+    *pitch = atan2_refined(l.z, shz_hypotf(l.x, l.y));
 }
 
 static shz_vec3_t vector_of(float yaw, float pitch) {   /* vector3d_from_euler_angles2d */
     shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch);
-    return shz_vec3_init(y.cos * p.cos, y.sin * p.cos, p.sin);
+    return shz_vec3_from_sincos(y, p);
 }
 
 static int screen(const wpn_mount_t *m) { return m && (m->flags & WPN_MOUNT_AIM_SCREEN); }
@@ -80,7 +81,7 @@ static float approach(float current, float target, float *velocity, float vmax, 
         return current + step;
     }
     float d = shz_fabsf(err), brake = shz_sqrtf(2.0f * accel * d);
-    float want = err >= 0.0f ? brake : -brake;
+    float want = shz_copysignf(brake, err);
     if (vmax > 0.0f) want = shz_clampf(want, -vmax, vmax);
     float v = *velocity + shz_clampf(want - *velocity, -accel, accel);
     float next = current + v;
@@ -91,7 +92,7 @@ static float approach(float current, float target, float *velocity, float vmax, 
 
 void vehweapon_aim(vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, const float desired[3]) {
     if (!m || !desired) return;
-    float l2 = desired[0] * desired[0] + desired[1] * desired[1] + desired[2] * desired[2];
+    float l2 = shz_vec3_magnitude_sqr(shz_vec3_init(desired[0], desired[1], desired[2]));
     if (l2 < 1.0e-12f) return;
     if (m->flags & WPN_MOUNT_NO_AIMING) return;
     float yaw, pitch, want_yaw, want_pitch;
@@ -135,7 +136,8 @@ static void marker_world(const wpn_mount_t *m, const vehweapon_frame_t *f, int t
         mk = posed;
     }
     shz_vec3_t p = to_world(f, mk), d = to_world(f, mk + 3);
-    pos[0] = f->origin[0] + p.x; pos[1] = f->origin[1] + p.y; pos[2] = f->origin[2] + p.z;
+    const shz_vec3_t wp = shz_vec3_add(shz_vec3_init(f->origin[0], f->origin[1], f->origin[2]), p);
+    pos[0] = wp.x; pos[1] = wp.y; pos[2] = wp.z;
     fwd[0] = d.x; fwd[1] = d.y; fwd[2] = d.z;
 }
 
@@ -149,16 +151,16 @@ int vehweapon_projectile_aim(unsigned kind, int trigger, const float origin[3], 
     shz_vec3_t aim = delta;
     if (pd && (pd->flags & 2u) && acceleration > 0.0f && c > 1.0e-12f) {   /* :2083-2084 the ballistic aim flag and an air gravity scale above 0 */
         const float a = acceleration * acceleration * 0.25f, b = -shz_sqrtf(4.0f * a * c);
-        const float t_max = shz_sqrtf(-b / (2.0f * a));
+        const float t_max = shz_sqrtf(shz_divf(-b, 2.0f * a));
         const float height = acceleration * delta.z;
-        const float v_min = height - b < 0.0f ? 0.0f : shz_sqrtf(height - b);
+        const float v_min = shz_sqrtf(shz_fmaxf(height - b, 0.0f));
         const float v = pd->v0;                          /* no ballistic fraction, no forced velocity: v_desired = v_max (:796-799) */
         float ticks = t_max;
         int solution = 0;
         if (v >= v_min) {
             const float bd = height - v * v, disc = bd * bd - 4.0f * a * c;
             if (bd < 0.0f && disc >= 0.0f) {
-                const float t2 = (-shz_sqrtf(disc) - bd) / (2.0f * a);   /* lob FALSE: the low arc (:838-840) */
+                const float t2 = shz_divf(-shz_sqrtf(disc) - bd, 2.0f * a);   /* lob FALSE: the low arc (:838-840) */
                 if (t2 > 0.0f) { ticks = shz_sqrtf(t2); solution = 1; }
             }
         }
@@ -233,7 +235,7 @@ static void cone(vehweapon_t *w, const float dir[3], float inner, float error, f
     shz_vec3_t forward = shz_vec3_init(dir[0], dir[1], dir[2]);
     shz_vec3_t helper = shz_fabsf(dir[2]) < 0.9f ? shz_vec3_init(0, 0, 1) : shz_vec3_init(1, 0, 0);
     shz_vec3_t u = shz_vec3_normalize(shz_vec3_cross(forward, helper)), v = shz_vec3_cross(forward, u);
-    float angle = error > inner ? inner + (error - inner) * random_unit(w) : error;
+    float angle = error > inner ? shz_lerpf(inner, error, random_unit(w)) : error;
     shz_sincos_t tilt = shz_sincosf(angle), around = shz_sincosf(TWO_PI_F * random_unit(w));
     shz_vec3_t side = shz_vec3_add(shz_vec3_scale(u, around.cos), shz_vec3_scale(v, around.sin));
     shz_vec3_t shot = shz_vec3_add(shz_vec3_scale(forward, tilt.cos), shz_vec3_scale(side, tilt.sin));
@@ -250,8 +252,7 @@ int vehweapon_tick(vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t
     /* weapons.c:3124-3167 heat: falls every tick; overheated until it is below the recovery threshold */
     if (w->heat > 0.0f) {
         if (d->heat_overheated > 0.0f && w->heat >= d->heat_overheated) w->overheated = 1;
-        w->heat -= d->heat_loss_per_second * (1.0f / 30.0f);
-        if (w->heat < 0.0f) w->heat = 0.0f;
+        w->heat = shz_fmaxf(w->heat - d->heat_loss_per_second * (1.0f / 30.0f), 0.0f);
         if (w->overheated && w->heat < d->heat_recovery) w->overheated = 0;
     }
     /* the magazine (weapons.c:3252-3272): a chamber runs down; an empty magazine reloads at once (no first person reload animation: 0 ticks,
@@ -273,7 +274,7 @@ int vehweapon_tick(vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t
         ramp(&w->rate[ti], down ? t->rof_accel : -t->rof_decel);   /* weapons.c:3482 the ramps while the trigger is held */
         ramp(&w->error[ti], down ? t->error_accel : -t->error_decel);
         /* weapons.c:3348-3356: a trigger that is down and may fire again begins firing, else its idle ticks count up (to 127) */
-        float rof = t->rof_initial + (t->rof_final - t->rof_initial) * w->rate[ti];
+        float rof = shz_lerpf(t->rof_initial, t->rof_final, w->rate[ti]);
         float required = rof > 0.0001f ? 30.0f / rof : 0.0f;   /* weapon_trigger_can_fire_again: ticks_since_fire + 1 >= required */
         int magazine = t->magazine >= 0 && d->rounds_loaded_maximum > 0;
         int per_shot = t->rounds_per_shot > 0 ? t->rounds_per_shot : 0;
@@ -287,13 +288,13 @@ int vehweapon_tick(vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t
         }
         w->idle[ti] = 0;
         w->heat += t->heat_per_round;   /* :2779; a weapon that belongs to no player stops at the overheated threshold (:2784) */
-        if (d->heat_overheated > 0.0f && w->heat > d->heat_overheated) w->heat = d->heat_overheated;
-        if (w->heat > 1.0f) w->heat = 1.0f;
+        if (d->heat_overheated > 0.0f) w->heat = shz_fminf(w->heat, d->heat_overheated);
+        w->heat = shz_fminf(w->heat, 1.0f);
         /* trigger_create_projectiles: every marker with `uses weapon origin` (flag 5), else the first; none: the vehicle's origin */
         int markers = m->marker_count[ti];
         if (markers <= 0) markers = 1;
         if (!(t->flags & (1u << 5))) markers = 1;
-        float error = error_override >= 0.0f ? error_override : t->error_lo + (t->error_hi - t->error_lo) * w->error[ti];
+        float error = error_override >= 0.0f ? error_override : shz_lerpf(t->error_lo, t->error_hi, w->error[ti]);
         int per = t->projectiles_per_shot > 0 ? t->projectiles_per_shot : 1;
         if (per > 4) per = 4;
         for (int k = 0; k < markers; k++) {

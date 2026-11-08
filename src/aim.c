@@ -4,6 +4,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "aim.h"
 #include "aim_line.h"
+#include "atan2_refined.h"
 
 #define PI_F 3.14159265f
 #define MAX_CANDIDATES 32
@@ -59,7 +60,7 @@ int aim_control_from_tag(const uint8_t *b, uint32_t size, aim_control_t *out) { 
 
 float aim_zoom_magnification(const aim_weapon_t *w, int zoom_level) {   /* weapons.c:1230 */
     if (zoom_level < 0 || zoom_level >= w->zoom_levels) return 1.0f;
-    float fraction = w->zoom_levels > 1 ? (float)zoom_level / (float)(w->zoom_levels - 1) : 0.0f;
+    float fraction = w->zoom_levels > 1 ? shz_divf((float)zoom_level, (float)(w->zoom_levels - 1)) : 0.0f;
     float lo = w->zoom_min > 0.0f ? w->zoom_min : 1.0f, hi = w->zoom_max > 0.0f ? w->zoom_max : 1.0f;
     /* The last answer is kept: this runs every frame for the same weapon and level, and SH4ZAM's shz_powf is a bit-trick approximation
      * (5-10% error), not a stand-in for a zoom factor, so the exact powf stays and is only called when the inputs change. */
@@ -88,12 +89,12 @@ float aim_field_of_view(const aim_weapon_t *w, float fov, int zoom_level) {   /*
 
 int aim_parameters(const aim_weapon_t *w, int zoom_level, aim_params_t *out) {   /* aim_assist.c:173 */
     if (!w || (zoom_level < 0 && w->only_zoomed)) return 0;
-    float magnification = aim_zoom_magnification(w, zoom_level), inverse = 1.0f / magnification;
+    float magnification = aim_zoom_magnification(w, zoom_level), inverse = shz_invf(magnification);
     out->autoaim_angle = w->autoaim_angle * inverse;
     out->autoaim_distance = w->autoaim_distance * magnification;
     out->magnetism_angle = w->magnetism_angle * inverse;
     out->magnetism_distance = w->magnetism_distance * magnification;
-    out->deviation_angle = (w->deviation_angle > w->autoaim_angle ? w->deviation_angle : w->autoaim_angle) * inverse;
+    out->deviation_angle = shz_fmaxf(w->deviation_angle, w->autoaim_angle) * inverse;
     return 1;
 }
 
@@ -101,7 +102,7 @@ float aim_attenuation(float variable, float maximum) {   /* aim_assist.c:145 */
     float half = maximum * 0.5f;
     if (variable >= maximum) return 0.0f;
     if (variable <= half) return 1.0f;
-    return (maximum - variable) / (maximum - half);
+    return shz_divf(maximum - variable, maximum - half);
 }
 
 float aim_composite_attenuation(float distance, float maximum_distance, float angle, float maximum_angle) {
@@ -124,7 +125,7 @@ static void autoaim_point(const gameplay_actor_t *a, shz_vec3_t position, shz_ve
         shz_vec3_t offset = shz_vec3_sub(position, base);
         shz_vec3_t cross = shz_vec3_cross(offset, dir);
         float t = shz_vec3_dot(cross, normal) / nn;
-        t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+        t = shz_saturatef(t);
         target = shz_vec3_add(base, shz_vec3_scale(height, t));
     }
     shz_vec3_t offset = shz_vec3_sub(target, position);
@@ -140,7 +141,7 @@ static float angle_between(shz_vec3_t a, shz_vec3_t b) {
     shz_vec3_t c = shz_vec3_cross(a, b);
     float s2 = shz_vec3_dot(c, c);
     float s = s2 > 0.0f ? s2 * shz_inv_sqrtf(s2) : 0.0f;
-    return shz_atan2f(s, shz_vec3_dot(a, b));
+    return atan2_refined(s, shz_vec3_dot(a, b));   /* atan2_refined.h: shz_atan2f + one Newton step, the aim angle */
 }
 
 static int clear_line(const gameplay_world_t *world, const float a[3], const float b[3]) {   /* aim_assist_clear_line_of_sight :227 */
@@ -150,8 +151,8 @@ static int clear_line(const gameplay_world_t *world, const float a[3], const flo
 
 int aim_find_c(const gameplay_t *g, const aim_control_t *c, const aim_params_t *p, const float eye[3], const float dir[3],
                const gameplay_world_t *world, aim_target_t *out) {
-    float distance = p->autoaim_distance > p->magnetism_distance ? p->autoaim_distance : p->magnetism_distance;
-    float angle = p->autoaim_angle > p->magnetism_angle ? p->autoaim_angle : p->magnetism_angle;
+    float distance = shz_fmaxf(p->autoaim_distance, p->magnetism_distance);
+    float angle = shz_fmaxf(p->autoaim_angle, p->magnetism_angle);
     if (distance <= 0.0f || angle <= 0.0f) return 0;
     shz_vec3_t position = v3(eye), direction = v3(dir);
     aim_target_t list[MAX_CANDIDATES];
@@ -206,7 +207,7 @@ void aim_projectile(const aim_params_t *p, const aim_target_t *target, const flo
 
 int numeric_counter(int limit, float value, int digit, int frames) {
     if (frames <= 0) return 0;
-    int counter = (int)floorf((float)limit * value + 0.5f);
+    int counter = (int)shz_floorf((float)limit * value + 0.5f);
     counter = counter < 0 ? 0 : counter > limit ? limit : counter;
     for (int i = 0; i < digit; i++) counter /= frames;
     return counter % frames;
@@ -216,12 +217,11 @@ float aim_look_function(const aim_control_t *c, float input) {   /* player_contr
     int count = c->look_count;
     if (count < 2) return input;
     int negate = input < 0.0f;
-    float x = fabsf(input) * (float)(count - 1);
-    x = x < 0.0f ? 0.0f : x > (float)(count - 1) ? (float)(count - 1) : x;
+    float x = shz_clampf(shz_fabsf(input) * (float)(count - 1), 0.0f, (float)(count - 1));
     int lo = (int)x;
-    lo = lo < 0 ? 0 : lo > count - 1 ? count - 1 : lo;
+    lo = lo < 0 ? 0 : lo > count - 1 ? count - 1 : lo;   /* no SH4ZAM equivalent (integer) */
     int hi = lo + 1 < count - 1 ? lo + 1 : count - 1;
-    float result = (c->look[hi] - c->look[lo]) * (x - (float)lo) + c->look[lo];
+    float result = shz_lerpf(c->look[lo], c->look[hi], x - (float)lo);
     return negate ? -result : result;
 }
 
@@ -229,10 +229,10 @@ float aim_look_rate(const aim_control_t *c, int axis, float input, float *accel_
     float rate = (axis == 0 ? c->yaw_rate : c->pitch_rate) * (PI_F / 180.0f) * (1.0f / 30.0f);
     float delta = aim_look_function(c, input) * rate;
     if (axis == 0 && accel_time) {
-        if (fabsf(input) >= c->look_peg_threshold) {
-            float t = c->look_acceleration_time > 0.0f ? *accel_time / c->look_acceleration_time : 1.0f;
-            t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
-            delta *= (c->look_acceleration_scale - 1.0f) * t + 1.0f;
+        if (shz_fabsf(input) >= c->look_peg_threshold) {
+            float t = c->look_acceleration_time > 0.0f ? shz_divf(*accel_time, c->look_acceleration_time) : 1.0f;
+            t = shz_saturatef(t);
+            delta *= shz_lerpf(1.0f, c->look_acceleration_scale, t);
             *accel_time += dt;
         } else {
             *accel_time = 0.0f;
@@ -243,7 +243,7 @@ float aim_look_rate(const aim_control_t *c, int axis, float input, float *accel_
 
 float aim_pitch_input(float held) {
     float v = 0.3f + 1.4f * held;
-    return v > 1.0f ? 1.0f : v;
+    return shz_fminf(v, 1.0f);
 }
 
 void aim_tracker_reset(aim_tracker_t *t) { memset(t, 0, sizeof(*t)); t->actor = -1; }
@@ -264,36 +264,36 @@ void aim_magnetism(const aim_control_t *c, aim_tracker_t *t, const aim_target_t 
     if (t->valid && !jumped && t->actor == target->actor && ticks > 0.0f) {
         float rel_v[3];   /* local_player_aim_assist :674: the actor's own velocity minus the player's, per tick. The autoaim point
                            * is not tracked: it rides the aim ray, so its motion is the player's own look and would feed back. */
-        for (int i = 0; i < 3; i++) rel_v[i] = ((target->actor_pos[i] - t->target[i]) - (eye[i] - t->eye[i])) / ticks;
+        for (int i = 0; i < 3; i++) rel_v[i] = shz_divf((target->actor_pos[i] - t->target[i]) - (eye[i] - t->eye[i]), ticks);
         const float *rp = target->vector;
-        float h2 = rp[0] * rp[0] + rp[1] * rp[1];
+        float h2 = shz_vec2_magnitude_sqr(shz_vec2_init(rp[0], rp[1]));
         if (h2 > 1.0e-8f) {
             float h = shz_sqrtf_fsrra(h2);
-            yaw_v = (rp[0] * rel_v[1] - rp[1] * rel_v[0]) / h2;
-            pitch_v = (h * rel_v[2] - rp[2] / h * (rp[0] * rel_v[0] + rp[1] * rel_v[1])) / (rp[2] * rp[2] + h2);
+            yaw_v = shz_divf(shz_vec2_cross(shz_vec2_init(rp[0], rp[1]), shz_vec2_init(rel_v[0], rel_v[1])), h2);
+            pitch_v = shz_divf(h * rel_v[2] - shz_divf(rp[2], h) * shz_vec2_dot(shz_vec2_init(rp[0], rp[1]), shz_vec2_init(rel_v[0], rel_v[1])), rp[2] * rp[2] + h2);
         }
     }
     t->actor = target->actor; t->valid = 1;
     memcpy(t->target, target->actor_pos, sizeof(t->target));
     memcpy(t->eye, eye, sizeof(t->eye));
-    float friction = c->magnetism_friction < 0 ? 0 : c->magnetism_friction > 1 ? 1 : c->magnetism_friction;
-    float adhesion = c->magnetism_adhesion < 0 ? 0 : c->magnetism_adhesion > 1 ? 1 : c->magnetism_adhesion;
+    float friction = shz_saturatef(c->magnetism_friction);
+    float adhesion = shz_saturatef(c->magnetism_adhesion);
     float input_scale = 1.0f - target->magnetism * friction, magnetism_scale = target->magnetism * adhesion;
     const float six = 6.0f * (PI_F / 180.0f), three = 3.0f * (PI_F / 180.0f);
-    yaw_v = yaw_v < -six ? -six : yaw_v > six ? six : yaw_v;
-    pitch_v = pitch_v < -three ? -three : pitch_v > three ? three : pitch_v;
-    look[0] = yaw_v * magnetism_scale + look[0] * input_scale;
-    look[1] = pitch_v * magnetism_scale + look[1] * input_scale;
+    yaw_v = shz_clampf(yaw_v, -six, six);
+    pitch_v = shz_clampf(pitch_v, -three, three);
+    look[0] = shz_fmaf(yaw_v, magnetism_scale, look[0] * input_scale);
+    look[1] = shz_fmaf(pitch_v, magnetism_scale, look[1] * input_scale);
 }
 
 float aim_autolevel(const aim_control_t *c, float *held, float pitch, float forward, int pitch_input, float magnetism, float speed, float dt) {
-    if (fabsf(forward) > 0.5f && !pitch_input && magnetism < 0.0001f) {
+    if (shz_fabsf(forward) > 0.5f && !pitch_input && magnetism < 0.0001f) {
         *held += dt * 30.0f;
         if (*held > (float)c->autolevel_ticks) {
-            float error = fabsf(pitch) * 0.63661975f * dt * 30.0f;
+            float error = shz_fabsf(pitch) * 0.63661975f * dt * 30.0f;
             float f = error * c->autolevel_scale * speed;
-            f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
-            return pitch - pitch * f;
+            f = shz_saturatef(f);
+            return shz_lerpf(pitch, 0.0f, f);
         }
     } else {
         *held = 0.0f;

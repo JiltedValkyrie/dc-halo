@@ -101,12 +101,11 @@ void ai_free(ai_data_t *d) { free(d->storage); free((void *)d->gates); memset(d,
 
 /* ---- helpers ---- */
 static float dist2d(const float a[3], const float b[3]) {
-    float dx = a[0] - b[0], dy = a[1] - b[1];
-    return shz_sqrtf(dx * dx + dy * dy);
+    return shz_vec2_distance(shz_vec2_init(a[0], a[1]), shz_vec2_init(b[0], b[1]));
 }
 static float dist3(const float a[3], const float b[3]) {   /* SH4ZAM has the 3D difference and its length */
     shz_vec3_t d = shz_vec3_sub(shz_vec3_init(a[0], a[1], a[2]), shz_vec3_init(b[0], b[1], b[2]));
-    return shz_sqrtf(shz_vec3_magnitude_sqr(d));   /* not shz_vec3_magnitude: NaN at 0 (fsrra(0) * 0) */
+    return shz_vec3_magnitude(d);   /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
 }
 
 static const ai_squad_t *squad_of(const ai_data_t *d, const ai_unit_t *u) {
@@ -198,15 +197,15 @@ static uint32_t steer_tick, steer_deferred_count;
 static struct { float from[2]; uint32_t tick; uint16_t position[PICK_MEMO]; uint8_t blocked[PICK_MEMO], count; } pick_memo[GP_MAX_ACTORS];
 static int pick_memo_get(int slot, uint32_t position, const float at[3]) {   /* 1 blocked, 0 walks, -1 not known */
     if (slot < 0 || slot >= GP_MAX_ACTORS) return -1;
-    const float dx = at[0] - pick_memo[slot].from[0], dy = at[1] - pick_memo[slot].from[1];
-    if (dx * dx + dy * dy > PICK_MEMO_DIST * PICK_MEMO_DIST || steer_tick - pick_memo[slot].tick > PICK_MEMO_TICKS) { pick_memo[slot].count = 0; return -1; }
+    const shz_vec2_t dd = shz_vec2_sub(shz_vec2_init(at[0], at[1]), shz_vec2_init(pick_memo[slot].from[0], pick_memo[slot].from[1]));
+    if (shz_vec2_magnitude_sqr(dd) > PICK_MEMO_DIST * PICK_MEMO_DIST || steer_tick - pick_memo[slot].tick > PICK_MEMO_TICKS) { pick_memo[slot].count = 0; return -1; }
     for (unsigned k = 0; k < pick_memo[slot].count; k++) if (pick_memo[slot].position[k] == position) return pick_memo[slot].blocked[k];
     return -1;
 }
 static void pick_memo_put(int slot, uint32_t position, const float at[3], int blocked) {
     if (slot < 0 || slot >= GP_MAX_ACTORS) return;
-    const float dx = at[0] - pick_memo[slot].from[0], dy = at[1] - pick_memo[slot].from[1];
-    if (pick_memo[slot].count && dx * dx + dy * dy > PICK_MEMO_DIST * PICK_MEMO_DIST) pick_memo[slot].count = 0;   /* #122 ASYNC PICK: an answer from another spot starts again */
+    const shz_vec2_t dd = shz_vec2_sub(shz_vec2_init(at[0], at[1]), shz_vec2_init(pick_memo[slot].from[0], pick_memo[slot].from[1]));
+    if (pick_memo[slot].count && shz_vec2_magnitude_sqr(dd) > PICK_MEMO_DIST * PICK_MEMO_DIST) pick_memo[slot].count = 0;   /* #122 ASYNC PICK: an answer from another spot starts again */
     if (!pick_memo[slot].count) { pick_memo[slot].from[0] = at[0]; pick_memo[slot].from[1] = at[1]; pick_memo[slot].tick = steer_tick; }
     const unsigned k = pick_memo[slot].count < PICK_MEMO ? pick_memo[slot].count++ : (unsigned)(position % PICK_MEMO);
     pick_memo[slot].position[k] = (uint16_t)position; pick_memo[slot].blocked[k] = (uint8_t)(blocked != 0);
@@ -306,7 +305,7 @@ static int cl_begin(const ai_data_t *d, gameplay_t *g, const ai_world_t *w, ai_u
         else if (at->type == AI_ATOM_LOOK_RANDOM) {
             target = p1 && p2;
             if (at->p1 == 0.0f && at->p2 == 0.0f) duration = 2.0f;   /* the actor definition's idle look time (not read here) */
-            else duration = at->p1 + (at->p2 - at->p1) * (float)(slot & 7) * (1.0f / 8.0f);
+            else duration = shz_lerpf(at->p1, at->p2, (float)(slot & 7) * (1.0f / 8.0f));
         } else if (at->type == AI_ATOM_LOOK_PLAYER) target = !g->player.dead;
         if (duration > 0.0f && target) { cl->pause = (int16_t)(duration * TICKS); return 1; }
         return 0;
@@ -360,13 +359,13 @@ static int cl_perform(const ai_data_t *d, ai_unit_t *u, gameplay_actor_t *a) {
         return cl->pause <= 0;
     case AI_ATOM_GO_TO:
     case AI_ATOM_GO_TO_AND_FACE: {
-        float tolerance = cl->radius > ARRIVE_RADIUS ? cl->radius : ARRIVE_RADIUS;
+        float tolerance = shz_fmaxf(cl->radius, ARRIVE_RADIUS);
         int stop = at->type == AI_ATOM_GO_TO_AND_FACE || at->modifier == AI_GO_TO_STOP_AT_POINT;
         if (!(cl->flags & AI_CL_ARRIVED)) {
             int arrived = dist2d(a->pos, cl->dest) <= tolerance;
             if (a->kind == GP_MONITOR) {   /* flies (gameplay.c monitor_fly): action_obey.c:2544-2560 / :2052-2056, actors.c:1473-1498: 3D, within the set radius (else 0.5, at least 0.2), or within 0.5 more and moving away */
-                const float tol = cl->radius > 0.0f ? (cl->radius > 0.2f ? cl->radius : 0.2f) : 0.5f, d = dist3(a->pos, cl->dest);
-                const float away = a->vel[0] * (cl->dest[0] - a->pos[0]) + a->vel[1] * (cl->dest[1] - a->pos[1]) + a->vel[2] * (cl->dest[2] - a->pos[2]);
+                const float tol = cl->radius > 0.0f ? shz_fmaxf(cl->radius, 0.2f) : 0.5f, d = dist3(a->pos, cl->dest);
+                const float away = shz_vec3_dot(shz_vec3_init(a->vel[0], a->vel[1], a->vel[2]), shz_vec3_sub(shz_vec3_init(cl->dest[0], cl->dest[1], cl->dest[2]), shz_vec3_init(a->pos[0], a->pos[1], a->pos[2])));
                 arrived = d < tol || (d < tol + 0.5f && away < 0.0f);
             }
             if (++cl->stuck > STUCK_TICKS && !arrived) {   /* the world blocked it: it ends where it was told to */
@@ -555,10 +554,10 @@ static int pick_detour(const ai_world_t *w, const gameplay_actor_t *a, const flo
     int found = 0;
     for (int k = first * 2; k < (first + count) * 2; k++) {
         shz_sincos_t sc = shz_sincosf(base + turn[k]);
-        float end[3] = { a->pos[0] + sc.cos * length, a->pos[1] + sc.sin * length, a->pos[2] };
+        float end[3] = { shz_fmaf(sc.cos, length, a->pos[0]), shz_fmaf(sc.sin, length, a->pos[1]), a->pos[2] };
         float reach = body_reach(w, a, a->pos, end);
         if (reach < DETOUR_MIN_REACH) continue;   /* a heading the body only half walks (a slide along a wall) still gets it out; the goal is where it gets to */
-        end[0] = a->pos[0] + (end[0] - a->pos[0]) * reach; end[1] = a->pos[1] + (end[1] - a->pos[1]) * reach;
+        end[0] = shz_lerpf(a->pos[0], end[0], reach); end[1] = shz_lerpf(a->pos[1], end[1], reach);
         /* a full walk is preferred to a partial one: any heading the body walks all of beats every heading it is stopped on (the probe's reach is progress along
          * the heading, so a stopped heading's end is where it stopped; ranking it by that end alone sent a grunt into the cryo pod base it was stuck on) */
         float d = dist2d(end, dest) + (1.0f - reach) * length * DETOUR_PARTIAL_COST;
@@ -667,7 +666,7 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
                 /* #122 (her a50 log: one blocked unit, a hitch every STUCK_BLOCKED_TICKS): a unit stuck on the same spot, toward the same heading, that found no detour there at this
                  * length or a longer one, finds none again (the world has not moved: the six probes would give the same six answers); it goes on to its next strike. */
                 const float base = shz_atan2f(target[1] - a->pos[1], target[0] - a->pos[0]);
-                const int known_none = nc->detour_none >= nc->strikes && dist2d(a->pos, nc->detour_from) < DETOUR_MEMO_DIST && fabsf(base - nc->detour_base) < DETOUR_MEMO_TURN;
+                const int known_none = nc->detour_none >= nc->strikes && dist2d(a->pos, nc->detour_from) < DETOUR_MEMO_DIST && shz_fabsf(base - nc->detour_base) < DETOUR_MEMO_TURN;
                 if (!known_none && !nc->detour_ring && w && w->body_trace) {   /* #122 DETOUR RINGS: a new search, its first ring now */
                     nc->detour_ring = 1; nc->detour_found = 0; nc->detour_len = DETOUR_LENGTH * (float)nc->strikes; nc->detour_best = 1.0e30f;
                     nc->detour_none = 0; nc->detour_from[0] = a->pos[0]; nc->detour_from[1] = a->pos[1];   /* where it began (the memo of an earlier spot is not this one: known_none) */
@@ -741,13 +740,13 @@ static int gren_n;
 typedef struct { float ex, ey, ez, hlen, dist, dx, dy; } zone_line_t;
 static void zone_line(const float pos[3], const float zone[8], int flying, zone_line_t *l) {   /* pos: the body, or a point of the escape probe (find_escape) */
     const float *o = zone, *v = zone + 3;
-    const float dx = v[0] * DANGER_PREDICT, dy = v[1] * DANGER_PREDICT, dz = flying ? v[2] * DANGER_PREDICT : 0.0f, len2 = dx * dx + dy * dy + dz * dz;
+    const float dx = v[0] * DANGER_PREDICT, dy = v[1] * DANGER_PREDICT, dz = flying ? v[2] * DANGER_PREDICT : 0.0f, len2 = shz_vec3_magnitude_sqr(shz_vec3_init(dx, dy, dz));
     const float rx = pos[0] - o[0], ry = pos[1] - o[1], rz = flying ? pos[2] - o[2] : 0.0f;
-    float t = len2 > 1.0e-8f ? (rx * dx + ry * dy + rz * dz) / len2 : 0.0f;   /* along the line, 0..1 */
-    t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
-    l->ex = pos[0] - (o[0] + dx * t); l->ey = pos[1] - (o[1] + dy * t); l->ez = rz - dz * t;
-    l->hlen = shz_sqrtf(l->ex * l->ex + l->ey * l->ey);
-    l->dist = shz_sqrtf(l->hlen * l->hlen + l->ez * l->ez);
+    float t = len2 > 1.0e-8f ? shz_divf(shz_vec3_dot(shz_vec3_init(rx, ry, rz), shz_vec3_init(dx, dy, dz)), len2) : 0.0f;   /* along the line, 0..1 */
+    t = shz_saturatef(t);   /* finite: a guarded divide of finite values */
+    l->ex = pos[0] - shz_fmaf(dx, t, o[0]); l->ey = pos[1] - shz_fmaf(dy, t, o[1]); l->ez = shz_fmaf(-dz, t, rz);
+    l->hlen = shz_vec2_magnitude(shz_vec2_init(l->ex, l->ey));
+    l->dist = shz_hypotf(l->hlen, l->ez);
     l->dx = dx; l->dy = dy;
 }
 /* The grenade zone of this actor (OpenCE keeps one zone per actor, the nearest: actor_perception.c:5391-5394; the port asks each live grenade): `zone` is the nearest one whose line holds the actor
@@ -758,7 +757,7 @@ static int grenade_zone(const ai_world_t *w, gameplay_t *g, const gameplay_actor
     for (int k = 0; k < gren_n; k++) {
         float z[9];
         if (!gameplay_grenade_zone(g, a, slot, gren_live[k], z)) continue;
-        const float dx = z[0] - a->pos[0], dy = z[1] - a->pos[1], dz = z[2] - a->pos[2], d2 = dx * dx + dy * dy + dz * dz;
+        const float d2 = shz_vec3_distance_sqr(shz_vec3_init(z[0], z[1], z[2]), shz_vec3_init(a->pos[0], a->pos[1], a->pos[2]));
         if (d2 < near_d2) { near_d2 = d2; memcpy(near_zone, z, sizeof(z)); have_near = 1; }
         zone_line_t l;
         zone_line(a->pos, z, 1, &l);
@@ -771,8 +770,7 @@ static int grenade_zone(const ai_world_t *w, gameplay_t *g, const gameplay_actor
     if (!(s & GREN_NOTICED)) {
         if (zone[7] > 0.5f) s |= GREN_NOTICED;   /* hostility != 0: noticed at once (:6192-6199) */
         else if (!(s & GREN_ROLLED)) {
-            const float dx = zone[0] - a->pos[0], dy = zone[1] - a->pos[1], dz = zone[2] - a->pos[2];
-            if (dx * dx + dy * dy + dz * dz < GREN_PERCEIVE * GREN_PERCEIVE) {
+            if (shz_vec3_distance_sqr(shz_vec3_init(zone[0], zone[1], zone[2]), shz_vec3_init(a->pos[0], a->pos[1], a->pos[2])) < GREN_PERCEIVE * GREN_PERCEIVE) {
                 const float eye[3] = { a->pos[0], a->pos[1], a->pos[2] + 0.6f };
                 if (!w->trace || w->trace(w->user, eye, zone) >= 0.999f) {
                     if ((s & GREN_COUNT) + 1u < GREN_ACK_TICKS) s++;
@@ -798,13 +796,14 @@ static int grenade_zone(const ai_world_t *w, gameplay_t *g, const gameplay_actor
 static float zone_urgency(const gameplay_actor_t *a, const float zone[8], int flying) {   /* ticks until the line reaches the body's sphere: 0 inside, 1e30 never */
     const float px = zone[0] - a->pos[0], py = zone[1] - a->pos[1], pz = flying ? zone[2] - a->pos[2] : 0.0f;
     const float vx = zone[3] * DANGER_PREDICT, vy = zone[4] * DANGER_PREDICT, vz = flying ? zone[5] * DANGER_PREDICT : 0.0f;
-    const float c = px * px + py * py + pz * pz - zone[6] * zone[6];
+    const float c = shz_vec3_magnitude_sqr(shz_vec3_init(px, py, pz)) - zone[6] * zone[6];
     if (c < 0.0f) return 0.0f;
-    const float b = vx * px + vy * py + vz * pz;
+    const float b = shz_vec3_dot(shz_vec3_init(vx, vy, vz), shz_vec3_init(px, py, pz));
     if (b >= 0.0f) return 1.0e30f;
-    const float q = vx * vx + vy * vy + vz * vz, disc = b * b - q * c;
+    const float q = shz_vec3_magnitude_sqr(shz_vec3_init(vx, vy, vz)), disc = b * b - q * c;
     if (disc <= 0.0f) return 1.0e30f;
-    return (-b - shz_sqrtf(disc)) / q * DANGER_PREDICT;
+    /* (-b - sqrt(disc)) / q == c / (-b + sqrt(disc)) (b < 0, c >= 0): no divide by q, which underflows shz_divf for a tiny q */
+    return shz_divf(c, -b + shz_sqrtf(disc)) * DANGER_PREDICT;
 }
 static int danger_dive(const ai_world_t *w, gameplay_t *g, gameplay_actor_t *a, int slot, const float zone[9], int flying) {
     const float dd = gameplay_actor_dive_distance(a), radius = zone[6];
@@ -817,16 +816,16 @@ static int danger_dive(const ai_world_t *w, gameplay_t *g, gameplay_actor_t *a, 
     if (!urgent && !(flying && urgency < 7.0f)) return 0;
     if (!steer_take(slot, 2)) return 0;   /* #122 STEER BUDGET: the dive waits a tick (the escape walk below still runs) */
     float ax = -zone[3], ay = -zone[4];   /* the alignment: away from the way the zone goes */
-    float n = shz_sqrtf(ax * ax + ay * ay);
-    if (n < 0.033333335f) { ax = zone[0] - a->pos[0]; ay = zone[1] - a->pos[1]; n = shz_sqrtf(ax * ax + ay * ay); }
+    float n = shz_vec2_magnitude(shz_vec2_init(ax, ay));
+    if (n < 0.033333335f) { ax = zone[0] - a->pos[0]; ay = zone[1] - a->pos[1]; n = shz_vec2_magnitude(shz_vec2_init(ax, ay)); }
     shz_sincos_t sc = shz_sincosf(a->yaw);
     if (n == 0.0f) { ax = sc.cos; ay = sc.sin; n = 1.0f; }
-    ax /= n; ay /= n;
+    ax = shz_divf(ax, n); ay = shz_divf(ay, n);
     const float side_x[2] = { -ay, ay }, side_y[2] = { ax, -ax };   /* left, right of the alignment */
     int found[2], clear[2];
     float far_[2];
     for (int s = 0; s < 2; s++) {
-        const float to[3] = { a->pos[0] + side_x[s] * dd, a->pos[1] + side_y[s] * dd, a->pos[2] };
+        const float to[3] = { shz_fmaf(side_x[s], dd, a->pos[0]), shz_fmaf(side_y[s], dd, a->pos[1]), a->pos[2] };
         ai_probe_caller = AI_PROBE_DIVE;
         found[s] = body_reach(w, a, a->pos, to) >= 0.999f;
         ai_probe_caller = AI_PROBE_OTHER;
@@ -848,7 +847,9 @@ static int danger_dive(const ai_world_t *w, gameplay_t *g, gameplay_actor_t *a, 
     if (!should) return 0;
     static const struct { uint8_t kind, dir; float bias; } table[6] = { { GP_DIVE_LEFT, 0, 1.5f }, { GP_DIVE_EVADE_LEFT, 0, 0.0f }, { GP_DIVE_RIGHT, 1, 1.5f }, { GP_DIVE_EVADE_RIGHT, 1, 0.0f }, { GP_DIVE_FRONT, 2, 1.5f }, { GP_DIVE_BACK, 3, 1.5f } };
     const float ex = side_x[side], ey = side_y[side];
-    const float desire[4] = { ex * -sc.sin + ey * sc.cos, -(ex * -sc.sin + ey * sc.cos), ex * sc.cos + ey * sc.sin, -(ex * sc.cos + ey * sc.sin) };   /* left, right, forward, back of the body's facing */
+    const shz_vec2_t ed = shz_vec2_init(ex, ey);
+    const float side_d = shz_vec2_dot(ed, shz_vec2_init(-sc.sin, sc.cos)), fwd_d = shz_vec2_dot(ed, shz_vec2_init(sc.cos, sc.sin));
+    const float desire[4] = { side_d, -side_d, fwd_d, -fwd_d };   /* left, right, forward, back of the body's facing */
     int best = -1;
     float best_score = -0.5f;
     for (int k = 0; k < 6; k++) {
@@ -879,16 +880,16 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
     }
     if (hlen < 0.05f) {   /* on the line: the side of the vehicle's left (actor_action_find_escape_from_danger tries both) */
         ex = -l.dy; ey = l.dx;
-        const float n = shz_sqrtf(ex * ex + ey * ey);
-        if (n < 1.0e-6f) { ex = 1.0f; ey = 0.0f; } else { ex /= n; ey /= n; }
-    } else { ex /= hlen; ey /= hlen; }
+        const float n = shz_vec2_magnitude(shz_vec2_init(ex, ey));
+        if (n < 1.0e-6f) { ex = 1.0f; ey = 0.0f; } else { ex = shz_divf(ex, n); ey = shz_divf(ey, n); }
+    } else { ex = shz_divf(ex, hlen); ey = shz_divf(ey, hlen); }
     const float reach = escape + DANGER_CLEAR_MARGIN, walk = shz_sqrtf(reach * reach - ez * ez) - hlen;   /* the horizontal step that ends outside the escape radius */
     int reprobe = 0;   /* the stale cached walk's re-probe already took its budget */
     if (slot >= 0 && slot < GP_MAX_ACTORS && flee_cache[slot].live) {   /* #122 FLEE CACHE: the same zone, the walk found for it still ends outside it */
-        const float dx = zone[0] - flee_cache[slot].centre[0], dy = zone[1] - flee_cache[slot].centre[1], dz = zone[2] - flee_cache[slot].centre[2];
+        const float moved2 = shz_vec3_distance_sqr(shz_vec3_init(zone[0], zone[1], zone[2]), shz_vec3_init(flee_cache[slot].centre[0], flee_cache[slot].centre[1], flee_cache[slot].centre[2]));
         zone_line_t gl;
         zone_line(flee_cache[slot].goal, zone, flying, &gl);
-        const int same = dx * dx + dy * dy + dz * dz <= FLEE_CACHE_MOVE * FLEE_CACHE_MOVE && zone[6] == flee_cache[slot].radius && gl.dist >= escape;
+        const int same = moved2 <= FLEE_CACHE_MOVE * FLEE_CACHE_MOVE && zone[6] == flee_cache[slot].radius && gl.dist >= escape;
         if (same && !(reprobe = steer_tick - flee_cache[slot].tick >= FLEE_CACHE_TICKS && steer_take(slot, 1))) {   /* fresh, or stale with no budget: keep it */
             memcpy(a->goal, flee_cache[slot].goal, sizeof(a->goal));
             a->goal_valid = 1;
@@ -901,7 +902,7 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
     }
     if (!reprobe && !steer_take(slot, 1)) return 0;   /* #122 STEER BUDGET: no walk this tick, the next tries again */
     for (int side = 0; side < 2; side++, ex = -ex, ey = -ey) {   /* the side away from the line first, then the other (:4577 escape_direction NONE: no safe side, stay) */
-        float to[3] = { a->pos[0] + ex * walk, a->pos[1] + ey * walk, a->pos[2] };
+        float to[3] = { shz_fmaf(ex, walk, a->pos[0]), shz_fmaf(ey, walk, a->pos[1]), a->pos[2] };
         ai_probe_caller = AI_PROBE_REACH;
         const float reach_to = w->body_trace ? body_reach(w, a, a->pos, to) : 1.0f;
         ai_probe_caller = AI_PROBE_OTHER;
@@ -915,7 +916,7 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
         }
         if (!(a->target != -2 && a->vis)) a->ai_flags |= GP_AI_OBEY;   /* gameplay.c does not chase a target while a unit is ordered; a fighting actor keeps aiming */
         gameplay_actor_wake(a);
-        if (danger_log_count < DANGER_LOG_CAP && !(danger_logged & (1u << slot))) { danger_logged |= 1u << slot; danger_log_count++; printf("AIDANGER: slot %d id %u dist %.1f radius %.1f speed %.2f walk %.1f side %d %s\n", slot, (unsigned)a->id, dist, radius, shz_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) * 30.0f, walk, side, flying ? "grenade" : "vehicle"); }
+        if (danger_log_count < DANGER_LOG_CAP && !(danger_logged & (1u << slot))) { danger_logged |= 1u << slot; danger_log_count++; printf("AIDANGER: slot %d id %u dist %.1f radius %.1f speed %.2f walk %.1f side %d %s\n", slot, (unsigned)a->id, dist, radius, shz_vec3_magnitude(shz_vec3_init(v[0], v[1], v[2])) * 30.0f, walk, side, flying ? "grenade" : "vehicle"); }
         return 1;
     }
     return 0;
@@ -1244,9 +1245,9 @@ static int pick_panic(const ai_state_t *s, const ai_data_t *d, const ai_world_t 
             else rate += t < 7.0f ? (t - 4.0f) * (10.0f / 3.0f) : 10.0f;
             const shz_vec2_t walk = shz_vec2_sub(shz_vec2_init(p->pos[0], p->pos[1]), from), to = shz_vec2_sub(target, from);
             const float len2 = shz_vec2_dot(walk, walk);
-            const float along = len2 > 1.0e-6f ? shz_clampf(shz_vec2_dot(to, walk) / len2, 0.0f, 1.0f) : 0.0f;
-            const float closest = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_sub(shz_vec2_add(from, shz_vec2_scale(walk, along)), target)));
-            const float proximity = target_distance > 1.0e-3f ? 1.0f - closest / (target_distance * 0.8f) : 0.0f;
+            const float along = len2 > 1.0e-6f ? shz_clampf(shz_divf(shz_vec2_dot(to, walk), len2), 0.0f, 1.0f) : 0.0f;
+            const float closest = shz_vec2_magnitude(shz_vec2_sub(shz_vec2_add(from, shz_vec2_scale(walk, along)), target));
+            const float proximity = target_distance > 1.0e-3f ? 1.0f - shz_divf(closest, target_distance * 0.8f) : 0.0f;
             if (proximity > 0.5f) rejected = 1;
             else rate += (1.0f - shz_clampf(proximity, 0.0f, 1.0f)) * 8.0f;
         }
@@ -1338,7 +1339,7 @@ static int panic_flee(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai
     }
     if (at_spot) {   /* :614-632 done_fleeing -> action_guard_setup_from_fleeing: a panicked cower of rand(cowering time) x 30 ticks (action_guard.c:297-303) */
         a->dcrouch = (uint8_t)((a->dcrouch & (uint8_t)~GP_DCROUCH_SEEK) | GP_DCROUCH_COWER | GP_DCROUCH_PANIC);
-        pn->cower = df ? (uint16_t)((df->cower_time[0] + (df->cower_time[1] - df->cower_time[0]) * gameplay_random_unit(g)) * 30.0f) : 0;   /* no defense row (crew_flee): no cower */
+        pn->cower = df ? (uint16_t)(shz_lerpf(df->cower_time[0], df->cower_time[1], gameplay_random_unit(g)) * 30.0f) : 0;   /* no defense row (crew_flee): no cower */
         pn->type = 0; pn->forced = 0;
         a->goal_valid = 0;
         return 1;
@@ -1394,7 +1395,7 @@ static int cover_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai
         return 0;
     }
     const ai_encounter_t *e = &d->encounters[u->encounter];
-    const float shield = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;   /* input.shield_vitality */
+    const float shield = a->max_shield > 0.0f ? shz_divf(a->shield, a->max_shield) : 0.0f;   /* input.shield_vitality */
     if (JACKAL_PANIC) {
         /* actions.c:1138-1175 panic from damage: hit this decision with recent body damage over the threshold (type 1); :1177-1216 a delayed projectile
          * stuck on it (type 10); then the transition (:1707-1775): a panic flee only takes the higher type, a failed flee holds the next 7 ticks off, types >= 4

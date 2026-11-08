@@ -2,6 +2,7 @@
  * (tests/test_outpost_killz.py copies bsp_chunk and the loop out of src/level.c into a generated file that #includes this one with CHUNK_CODE). */
 #include <stdio.h>
 #include <stdlib.h>
+#include <sh4zam/shz_sh4zam.h>   /* CHUNK_CODE is level.c code: SH4ZAM math */
 #include "outpost_killz.h"
 
 typedef struct { uint16_t cluster, material; uint32_t first_index, index_count, first_vertex, vertex_count; float lo[3], hi[3]; uint32_t pad; } bsp_chunk;

@@ -86,7 +86,7 @@ class FairyLayerTests(unittest.TestCase):
         capture = level[level.index("static void fairy_capture("):]
         capture = capture[:capture.index("\n}\n")]
         for text in ("dynlight_reach(lamps, lamp_count, &dyn_set, c, rr, (int)placement, idx, inten, SHADOW_FOOT_LAYERS + 1)", "idx[i] == dyn_obj_main", "lamp_bake.lights",
-                     "shadow_foot_layer_weight(shz_sqrtf(dx * dx + dy * dy + dz * dz), l->radius)", "dist2 < layer_range * layer_range"):
+                     "shadow_foot_layer_weight(shz_sqrtf(shz_mag_sqr3f(dx, dy, dz)), l->radius)", "dist2 < layer_range * layer_range"):
             self.assertIn(text, capture)
         layers = level[level.index("static unsigned fairy_layers("):]
         layers = layers[:layers.index("\n}\n")]
@@ -343,7 +343,7 @@ class ViewerShadowReview(unittest.TestCase):
         body = body[:body.index("\n}\n")]
         self.assertNotIn("if (!draw_ctx.skinned || !m->node_c", body)   # no skin is no longer no feet
         self.assertIn("if (draw_ctx.skinned) {", body)
-        self.assertIn("pl->pos[a] + pl->scale * (r[a * 3] * c[0] + r[a * 3 + 1] * c[1] + r[a * 3 + 2] * c[2])", body)
+        self.assertIn("shz_fmaf(pl->scale, shz_vec3_dot(shz_vec3_init(r[a * 3], r[a * 3 + 1], r[a * 3 + 2]), shz_vec3_init(c[0], c[1], c[2])), pl->pos[a])", body)
 
     def test_vehicle_entry_keeps_its_box_and_never_a_volume(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")

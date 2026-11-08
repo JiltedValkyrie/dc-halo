@@ -27,7 +27,7 @@ class BridgeAlwaysTests(unittest.TestCase):
         body = function("object_reach_rule")
         bridge = body.index("m->bridge_always && pl->kind == 5")
         self.assertLess(bridge, body.index("if (cinema_mode || m->distant) return 0.0f;"))
-        self.assertIn("far_gameplay > 50.0f ? far_gameplay : 50.0f", body)
+        self.assertIn("shz_fmaxf(far_gameplay, 50.0f)", body)
         self.assertLess(body.index("*fades = 0;"), bridge)   # no fade: it never ramps out
 
     def test_a_baked_scene_binds_the_bridge_to_its_device(self):

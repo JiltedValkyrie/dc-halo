@@ -52,7 +52,7 @@ class GhostControls(unittest.TestCase):
         self.assertIn("if (m2 > 1.0f)", body[at:at + 600])
         self.assertIn("player_control.c :1593-1598", body)
         # the Warthog keeps the per axis clamp (her ruling): the clamp lines before the scout block are the old ones
-        self.assertIn("c->throttle_i = cv.throttle < -1.0f ? -1.0f : cv.throttle > 1.0f ? 1.0f : cv.throttle;", body)
+        self.assertIn("c->throttle_i = shz_clampf(cv.throttle, -1.0f, 1.0f);", body)
 
     def test_unit_length_numbers(self):
         i, j = unit_clamp(1.0, 1.0)

@@ -296,7 +296,7 @@ static inline void gallery_pivot_clamp(gallery_cam_t *c) {
  * that angle times dist (under 1 mm at 3 wu), which nothing on screen shows. */
 static inline void gallery_look_from(gallery_cam_t *c, shz_vec3_t e) {
     const shz_vec3_t d = shz_vec3_sub(shz_vec3_init(c->pivot[0], c->pivot[1], c->pivot[2]), e);
-    const float len = shz_sqrtf(shz_vec3_magnitude_sqr(d));   /* not shz_vec3_magnitude: NaN at 0 (fsrra(0) * 0) */
+    const float len = shz_vec3_magnitude(d);   /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
     if (len < 1e-6f) return;
     c->dist = len;
     c->yaw = atan2_refined(d.y, d.x);

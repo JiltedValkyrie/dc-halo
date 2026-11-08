@@ -23,7 +23,7 @@ class DamageTargetC(unittest.TestCase):
     def test_the_c_module(self):
         with tempfile.TemporaryDirectory() as folder:
             exe = Path(folder) / "t.exe"
-            build = subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", str(ROOT / "tests/dmgtarget_test.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
+            build = subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/dmgtarget_test.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             args = [str(exe)] + ([str(D40 / "targets.bin")] if (D40 / "targets.bin").exists() else [])
             run = subprocess.run(args, capture_output=True, text=True, cwd=folder)

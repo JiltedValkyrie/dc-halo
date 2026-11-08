@@ -233,6 +233,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include <dc/vblank.h>
 #include <dc/net/broadband_adapter.h>
 #endif
+#include "atan2_refined.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* DEBUG MEMORY LOG / LOG ON SCREEN (dev images): this file's printf lines go to the serial log as before and, while one of the rows is on, into a ring the
@@ -2469,7 +2470,7 @@ static uint32_t lazy_reserve_decide(void) {
             if (mp_mode && n && (!strncmp(n, "effects\\", 8) || !strncmp(n, "weapons\\", 8))) printf("LEDGER size=%lu tag=%lu side=%u fmt=%u flags=%u %s\n", (unsigned long)((entries[i].size + 31u) & ~31u), (unsigned long)entries[i].tag, (unsigned)entries[i].side, (unsigned)entries[i].fmt, (unsigned)entries[i].flags, n);
 #endif
         }
-    lazy_reserve = sum < FIT_SLACK ? FIT_SLACK : sum > LAZY_RESERVE_MAX ? LAZY_RESERVE_MAX : sum;
+    lazy_reserve = sum < FIT_SLACK ? FIT_SLACK : sum > LAZY_RESERVE_MAX ? LAZY_RESERVE_MAX : sum; /* no SH4ZAM equivalent: integer clamp */
     printf("VRAM LEDGER: lazy reserve %lu KB (effects + weapons not resident %lu KB), %lu KB free before cards, %lu KB cards so far\n", (unsigned long)(lazy_reserve / 1024),
            (unsigned long)(sum / 1024), (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(card_vram / 1024));
     return lazy_reserve;
@@ -3291,7 +3292,7 @@ static float firefight_bsp_ground(float x, float y, float *normal_z) {
     coll_trace_t t;
     if (!coll_trace_vision(a, b, &t) || t.fraction <= 0.0f) { if (normal_z) *normal_z = 0.0f; return FF_NO_GROUND; }
     if (normal_z) *normal_z = t.normal[2];
-    return a[2] + (b[2] - a[2]) * t.fraction;
+    return shz_lerpf(a[2], b[2], t.fraction);
 }
 /* The floor of a spawn spot (exact: the order carries the spot's x, y), else the level's floor under the point; 0 on the plane. */
 static ffsr_lanes_t ff_lanes;   /* the run's spawn lanes beyond the barrier (outpost_lanes.h; firefight_lanes_ensure), count 0: the old inside spots */
@@ -3590,8 +3591,8 @@ static int load_assets(const char *name) {
         if (chunks[i].cluster >= counts[1])
             continue;
         for (int k = 0; k < 3; k++) {
-            if (chunks[i].lo[k] < cluster_lo[chunks[i].cluster][k]) cluster_lo[chunks[i].cluster][k] = chunks[i].lo[k];
-            if (chunks[i].hi[k] > cluster_hi[chunks[i].cluster][k]) cluster_hi[chunks[i].cluster][k] = chunks[i].hi[k];
+            cluster_lo[chunks[i].cluster][k] = shz_fminf(cluster_lo[chunks[i].cluster][k], chunks[i].lo[k]);
+            cluster_hi[chunks[i].cluster][k] = shz_fmaxf(cluster_hi[chunks[i].cluster][k], chunks[i].hi[k]);
         }
     }
     if (!render_buffers_alloc(max_chunk_vertices > max_part_vertices ? max_chunk_vertices : max_part_vertices)) {   /* early: see render_buffers_alloc */
@@ -3677,8 +3678,8 @@ static int load_assets(const char *name) {
                 }
                 chunk_group_first[i] = (uint16_t)first;
                 for (int k = 0; k < 3; k++) {
-                    if (chunks[i].lo[k] < group_box[first][k]) group_box[first][k] = chunks[i].lo[k];
-                    if (chunks[i].hi[k] > group_box[first][3 + k]) group_box[first][3 + k] = chunks[i].hi[k];
+                    group_box[first][k] = shz_fminf(group_box[first][k], chunks[i].lo[k]);
+                    group_box[first][3 + k] = shz_fmaxf(group_box[first][3 + k], chunks[i].hi[k]);
                 }
             }
         } else {
@@ -4215,10 +4216,10 @@ static int screen_rect(const float (*q)[3], int n, float r[4]) {
         if (q[i][2] < near_z)
             return 0;
         float iz = shz_invf_fsrra(q[i][2]), x = q[i][0] * iz * project_x, y = q[i][1] * iz * project_y;
-        if (x < r[0]) r[0] = x;
-        if (y < r[1]) r[1] = y;
-        if (x > r[2]) r[2] = x;
-        if (y > r[3]) r[3] = y;
+        r[0] = shz_fminf(r[0], x);
+        r[1] = shz_fminf(r[1], y);
+        r[2] = shz_fmaxf(r[2], x);
+        r[3] = shz_fmaxf(r[3], y);
     }
     return 1;
 }
@@ -4235,10 +4236,10 @@ static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_
         memcpy(cr, r, sizeof(float) * 4);
         has_rect[ci] = 1;
     } else {
-        if (r[0] < cr[0]) cr[0] = r[0];
-        if (r[1] < cr[1]) cr[1] = r[1];
-        if (r[2] > cr[2]) cr[2] = r[2];
-        if (r[3] > cr[3]) cr[3] = r[3];
+        cr[0] = shz_fminf(cr[0], r[0]);
+        cr[1] = shz_fminf(cr[1], r[1]);
+        cr[2] = shz_fmaxf(cr[2], r[2]);
+        cr[3] = shz_fmaxf(cr[3], r[3]);
     }
     walk_open[ci] = 1;
     if (depth >= PORTAL_DEPTH || ++portal_walks > PORTAL_WALK_MAX) {
@@ -4271,10 +4272,10 @@ static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_
         } else if (pt->vert_count > 16 || !screen_rect((const float (*)[3])q, n, pr)) {
             memcpy(nr, r, sizeof(nr));
         } else {
-            nr[0] = pr[0] > r[0] ? pr[0] : r[0];
-            nr[1] = pr[1] > r[1] ? pr[1] : r[1];
-            nr[2] = pr[2] < r[2] ? pr[2] : r[2];
-            nr[3] = pr[3] < r[3] ? pr[3] : r[3];
+            nr[0] = shz_fmaxf(pr[0], r[0]);
+            nr[1] = shz_fmaxf(pr[1], r[1]);
+            nr[2] = shz_fminf(pr[2], r[2]);
+            nr[3] = shz_fminf(pr[3], r[3]);
             if (nr[0] >= nr[2] || nr[1] >= nr[3])
                 continue;
         }
@@ -4456,7 +4457,7 @@ static uint32_t bump_parameters;   /* zero outside native bump draws; constant e
 static int clip_floats = XF_STRIDE;   /* the floats a clipped record carries: XF_CLIP_STRIDE only inside clip_emit_alpha */
 static inline __attribute__((always_inline)) uint32_t pack_color(const float *v) {
     if (pfog_mode) {   /* draw_planar_fog: the fog colour at the vertex's density (pfog_fill put it in u) */
-        const float a = v[3] < 0.0f ? 0.0f : v[3] > 1.0f ? 1.0f : v[3];
+        const float a = shz_saturatef(v[3]);
         return pack_rgb((uint32_t)(a * 255.0f + 0.5f) << 24, v[5], v[6], v[7]);
     }
     if (bump_parameters) {
@@ -4572,14 +4573,14 @@ static inline void mstrip_put(uint32_t i) {
 static int clip_side(float in[][XF_CLIP_STRIDE], int n, float out[][XF_CLIP_STRIDE], int axis, float sgn, float k) {
     int m = 0;
     const float *last = in[n - 1];
-    float dl = k * last[2] - sgn * last[axis];
+    float dl = shz_fmaf(k, last[2], -(sgn * last[axis]));
     for (int j = 0; j < n; j++) {
         const float *cur = in[j];
         float dc = k * cur[2] - sgn * cur[axis];
         if ((dl >= 0) != (dc >= 0)) {
             float t = dl * shz_invf(dl - dc);
             for (int c = 0; c < clip_floats; c++)
-                out[m][c] = last[c] + (cur[c] - last[c]) * t;
+                out[m][c] = shz_lerpf(last[c], cur[c], t);
             m++;
         }
         if (dc >= 0)
@@ -4605,7 +4606,7 @@ static void clip_emit(const float *p0, const float *p1, const float *p2) {
         if (last_in != cur_in) {
             float t = (near_z - last[2]) * shz_invf(cur[2] - last[2]);
             for (int k = 0; k < clip_floats; k++)
-                poly[count][k] = last[k] + (cur[k] - last[k]) * t;
+                poly[count][k] = shz_lerpf(last[k], cur[k], t);
             poly[count][2] = near_z;
             count++;
         }
@@ -4619,7 +4620,7 @@ static void clip_emit(const float *p0, const float *p1, const float *p2) {
     int inside = 1;
     for (int i = 0; i < count; i++) {
         float z = poly[i][2];
-        if (fabsf(poly[i][0]) > kx * z || fabsf(poly[i][1]) > ky * z)
+        if (shz_fabsf(poly[i][0]) > kx * z || shz_fabsf(poly[i][1]) > ky * z)
             inside = 0;
     }
     if (!inside) {
@@ -4753,11 +4754,11 @@ static const env_probe_t *env_probe_for(int entry) {
 
 
 static inline shz_vec3_t world_oct_normal(float x, float y) {
-    shz_vec3_t n = shz_vec3_init(x, y, 1.0f - fabsf(x) - fabsf(y));
+    shz_vec3_t n = shz_vec3_init(x, y, 1.0f - shz_fabsf(x) - shz_fabsf(y));
     if (n.z < 0.0f) {
         float ox = n.x, oy = n.y;
-        n.x = (1.0f - fabsf(oy)) * (ox >= 0.0f ? 1.0f : -1.0f);
-        n.y = (1.0f - fabsf(ox)) * (oy >= 0.0f ? 1.0f : -1.0f);
+        n.x = (1.0f - shz_fabsf(oy)) * (ox >= 0.0f ? 1.0f : -1.0f);
+        n.y = (1.0f - shz_fabsf(ox)) * (oy >= 0.0f ? 1.0f : -1.0f);
     }
     return shz_vec3_normalize(n);
 }
@@ -4998,7 +4999,7 @@ static void update_glow_time(void) {
               0.03f * shz_sinf(shz_fmodf(t * 17.0f + 0.4f, 6.2831853f));
     float dip = shz_sinf(shz_fmodf(t * 1.1f, 6.2831853f)) * shz_sinf(shz_fmodf(t * 2.7f + 0.9f, 6.2831853f));
     if (dip > 0.9f) f *= 0.55f + 0.45f * (1.0f - dip) * 10.0f;
-    holo_flicker = f < 0.12f ? 0.12f : f;
+    holo_flicker = shz_fmaxf(f, 0.12f);
     engine_gain = 0.58f + 0.07f * shz_sinf(shz_fmodf(t * 3.1f, 6.2831853f));
     cortana_level = CORTANA2 ? CORTANA_DIM :   /* CORTANA2: steady, never a shimmer (her ruling) */
         CORTANA_DIM * (0.93f + 0.05f * shz_sinf(shz_fmodf(t * 2.3f, 6.2831853f)) + 0.025f * shz_sinf(shz_fmodf(t * 8.7f + 0.6f, 6.2831853f)));
@@ -5137,13 +5138,13 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
             r = g = b = 1.0f;
         } else if (mode == XF_WATER) {
             const float wx = cam[0] - src[i].x, wy = cam[1] - src[i].y, wz = cam[2] - src[i].z;
-            const float t = 1.0f - shz_fabsf(wz) * shz_inv_sqrtf(wx * wx + wy * wy + wz * wz + 1e-6f);   /* 1 - cos of the angle to the surface normal (up) */
+            const float t = 1.0f - shz_fabsf(wz) * shz_inv_sqrtf(shz_mag_sqr3f(wx, wy, wz) + 1e-6f);   /* 1 - cos of the angle to the surface normal (up) */
             const float f = t * t;
-            r = (WATER_BODY + (1.0f - WATER_BODY) * water_sky[0]) * shz_lerpf(draw_water->perp[0], draw_water->para[0], f) * brightness;   /* the water's body: the tint, lit by the sky's colour */
-            g = (WATER_BODY + (1.0f - WATER_BODY) * water_sky[1]) * shz_lerpf(draw_water->perp[1], draw_water->para[1], f) * brightness;
-            b = (WATER_BODY + (1.0f - WATER_BODY) * water_sky[2]) * shz_lerpf(draw_water->perp[2], draw_water->para[2], f) * brightness;
+            r = shz_lerpf(WATER_BODY, 1.0f, water_sky[0]) * shz_lerpf(draw_water->perp[0], draw_water->para[0], f) * brightness;   /* the water's body: the tint, lit by the sky's colour */
+            g = shz_lerpf(WATER_BODY, 1.0f, water_sky[1]) * shz_lerpf(draw_water->perp[1], draw_water->para[1], f) * brightness;
+            b = shz_lerpf(WATER_BODY, 1.0f, water_sky[2]) * shz_lerpf(draw_water->perp[2], draw_water->para[2], f) * brightness;
             const float opacity = shz_lerpf(draw_water->perp_brightness, draw_water->para_brightness, f);   /* the tints' alphas, never clearer than WATER_OPACITY */
-            va = (uint32_t)(shz_saturatef(opacity > WATER_OPACITY ? opacity : WATER_OPACITY) * 255.0f) << 24;
+            va = (uint32_t)(shz_saturatef(shz_fmaxf(opacity, WATER_OPACITY)) * 255.0f) << 24;
         } else if (mode == XF_SURF) {   /* unlit: the baked rgb is the mask luma, the baked alpha the mask */
             const uint32_t bytes = src[i].argb;
             r = ((bytes >> 16) & 255) * bk;
@@ -5177,7 +5178,7 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
 
 /* Squared reach of the detail pass (draw_detail's far_sq): a chunk beyond it is never detail-drawn, so it is not kept. */
 static inline float detail_pool_sq(void) {
-    float f = detail_far > bump_far ? detail_far : bump_far;
+    float f = shz_fmaxf(detail_far, bump_far);
     return f * f;
 }
 
@@ -5402,8 +5403,8 @@ static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_ve
         const dynlight_frame_light_t *fl = &dyn_frame.l[k];
         float dd = 0.0f;
         for (int a = 0; a < 3; a++) {
-            const float v = fl->pos[a] < c->lo[a] ? c->lo[a] - fl->pos[a] : fl->pos[a] > c->hi[a] ? fl->pos[a] - c->hi[a] : 0.0f;
-            dd += v * v;
+            const float v = shz_fmaxf(shz_fmaxf(c->lo[a] - fl->pos[a], fl->pos[a] - c->hi[a]), 0.0f);
+            dd = shz_fmaf(v, v, dd);
         }
         if (dd < fl->radius * fl->radius) dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN * brightness, &d->l[d->count++]);
     }
@@ -5601,7 +5602,7 @@ static void draw_chunk(const bsp_chunk *c) {
                 o[0] = p.x; o[1] = p.y; o[2] = p.z;
                 o[3] = src[i].u * detail_su - fu + detail_scroll_u;
                 o[4] = src[i].v * detail_sv - fv + detail_scroll_v;
-                o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(detail_fade_p, shz_sqrtf(shz_vec3_magnitude_sqr(p)))); /* shz_sqrtf: shz_vec3_magnitude is NaN at 0 (fsrra(0) * 0) */
+                o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p))); /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
             }
             detail_xf_chunk = c;
         }
@@ -5702,7 +5703,7 @@ static void draw_chunk(const bsp_chunk *c) {
 static void draw_chunk_ranked(const bsp_chunk *c) {
 #if SHADERS_TEST
     const float sz = strip_z_scale, ez = emit_z_scale, ms0 = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;
-    const float ms = water_z_test == WATER_Z_LADDER && flow_row(c->material) ? 1.0f + (ms0 - 1.0f) * 0.25f : ms0;
+    const float ms = water_z_test == WATER_Z_LADDER && flow_row(c->material) ? shz_lerpf(1.0f, ms0, 0.25f) : ms0;
 #else
     const float sz = strip_z_scale, ez = emit_z_scale, ms = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;   /* a baked scene keeps b10's flat world ladder (her order 2026-10-30: x10 unchanged) */
 #endif
@@ -5809,17 +5810,17 @@ static void script_camera_set(uint32_t index, float ticks) {
 /* camera_set's motion: OpenCE's observer (src/cam_observer.h) re-plans its quintic every update from the camera's position, speed and acceleration,
  * so a camera_set that arrives while one is still moving carries the motion on (the old restart from rest stalled at every keyframe: a30 intro). */
 static void script_camera_update(float dt) {
-    if(scam.rel_name && scam.rel_left>0.0f) { scam.rel_left-=dt;if(scam.rel_left<0.0f) scam.rel_left=0.0f; }   /* camera_set_relative's transition */
+    if(scam.rel_name && scam.rel_left>0.0f) { scam.rel_left=shz_fmaxf(scam.rel_left-dt,0.0f); }   /* camera_set_relative's transition */
     if(!scam_obs_on) {   /* the pre-observer ease: smootherstep from the pose at the camera_set, the short way round for yaw and roll */
         if(scam.timer<=0.0f || scam.rel_name || scam.fp_name) return;   /* a relative / first person camera writes scam.cur itself */
         scam.timer-=dt;
-        float t=scam.timer>0.0f ? 1.0f-scam.timer/scam.total : 1.0f,k=t*t*t*(t*(t*6.0f-15.0f)+10.0f);
+        float t=scam.timer>0.0f ? 1.0f-shz_divf(scam.timer,scam.total) : 1.0f,k=t*t*t*(t*(t*6.0f-15.0f)+10.0f);
         for(int i=0;i<7;i++) {
             float d=scam.to[i]-scam.from[i];
-            if(i==3 || i==5) d-=6.2831853f*roundf(d*(1.0f/6.2831853f));
+            if(i==3 || i==5) d-=6.2831853f*shz_roundf(d*(1.0f/6.2831853f));
             scam.cur[i]=scam.from[i]+d*k;
         }
-        if(scam.timer<0.0f) scam.timer=0.0f;
+        scam.timer=shz_fmaxf(scam.timer,0.0f);
         return;
     }
     if(!scam.have || scam.rel_name || scam.fp_name) return;
@@ -5934,8 +5935,8 @@ static void set_camera(void) {
     if(camera_roll!=0) {
         shz_sincos_t r=shz_sincosf(camera_roll);
         for(int k=0;k<3;k++) {
-            float old=right_axis[k];right_axis[k]=old*r.cos+up_axis[k]*r.sin;
-            up_axis[k]=up_axis[k]*r.cos-old*r.sin;
+            float old=right_axis[k];right_axis[k]=shz_fmaf(old,r.cos,up_axis[k]*r.sin);
+            up_axis[k]=shz_fmaf(up_axis[k],r.cos,-(old*r.sin));
         }
     }
     memcpy(aim_right, right_axis, sizeof(aim_right)); memcpy(aim_up, up_axis, sizeof(aim_up)); memcpy(aim_fwd, fwd_axis, sizeof(aim_fwd));   /* the unshaken camera, kept before the shake rotates the draw axes */
@@ -5967,7 +5968,7 @@ static void set_camera(void) {
         l = shz_vec3_normalize(shz_vec3_sub(l, shz_vec3_scale(u, roll)));
         shz_vec3_t eye_shift = shz_vec3_add(shz_vec3_scale(vf, vertical), shz_vec3_add(shz_vec3_scale(left, horizontal), shz_vec3_scale(vu, depth)));
         eye = shz_vec3_add(eye, eye_shift);
-        shake_eye = shz_sqrtf(shz_vec3_magnitude_sqr(eye_shift)); /* shz_sqrtf: shz_vec3_magnitude is NaN at 0 (fsrra(0) * 0) */
+        shake_eye = shz_vec3_magnitude(eye_shift); /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
         vf = f; vu = u; vr = shz_vec3_neg(l);
         right_axis[0] = vr.x; right_axis[1] = vr.y; right_axis[2] = vr.z;   /* the draw passes read the shaken axes (sky, sun, cards, effects, decals, the viewmodel), the same ones view_mat holds */
         up_axis[0] = vu.x; up_axis[1] = vu.y; up_axis[2] = vu.z;
@@ -6554,7 +6555,7 @@ static uint32_t prof_hero_detail, hero_detail_f;   /* VERBOSE DRAW chief: TR lis
 static float model_detail_reach_sq(const model_t *m) {
     float r = 0.0f;
     for (unsigned i = 0; m->detail && i < m->shaders; i++)
-        if (m->detail[i].tex >= 0 && m->detail[i].far_sq > r) r = m->detail[i].far_sq;
+        if (m->detail[i].tex >= 0) r = shz_fmaxf(r, m->detail[i].far_sq);
     return r;
 }
 static float model_detail_near_sq;   /* the placement being drawn: squared distance to its bounding sphere (per-shader far_sq cut) */
@@ -6604,9 +6605,9 @@ static int camera_in_model_sphere(const model_t *m, const placement_t *pl, const
     const float s = pl->scale * 0.5f;
     const float c[3] = { (m->hi[0] + m->lo[0]) * s, (m->hi[1] + m->lo[1]) * s, (m->hi[2] + m->lo[2]) * s };
     const float d[3] = { (m->hi[0] - m->lo[0]) * s, (m->hi[1] - m->lo[1]) * s, (m->hi[2] - m->lo[2]) * s };
-    const shz_vec3_t v = shz_vec3_init(pl->pos[0] + pl->r[0] * c[0] + pl->r[1] * c[1] + pl->r[2] * c[2] - cam[0],
-                                       pl->pos[1] + pl->r[3] * c[0] + pl->r[4] * c[1] + pl->r[5] * c[2] - cam[1],
-                                       pl->pos[2] + pl->r[6] * c[0] + pl->r[7] * c[1] + pl->r[8] * c[2] - cam[2]);
+    const shz_vec3_t v = shz_vec3_init(shz_fmaf(pl->r[2], c[2], shz_fmaf(pl->r[1], c[1], shz_fmaf(pl->r[0], c[0], pl->pos[0]))) - cam[0],
+                                       shz_fmaf(pl->r[5], c[2], shz_fmaf(pl->r[4], c[1], shz_fmaf(pl->r[3], c[0], pl->pos[1]))) - cam[1],
+                                       shz_fmaf(pl->r[8], c[2], shz_fmaf(pl->r[7], c[1], shz_fmaf(pl->r[6], c[0], pl->pos[2]))) - cam[2]);
     const shz_vec3_t e = shz_vec3_init(d[0], d[1], d[2]);
     return shz_vec3_dot(v, v) <= shz_vec3_dot(e, e);
 }
@@ -6702,8 +6703,7 @@ static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t plac
  * as cutscenes (vehicles live in gameplay; the characters' volumes stay cutscene-only, user 2026-10-21). A rider is the vehicle's: no volume of its own. */
 static int shadow_vehicle_of(const model_t *m, const placement_t *pl, uint32_t placement, float dist2, float *hull2) {
     if (!shadow_vehicle_volumes || !shadow_mod_cmd || !shadow_is_vehicle_placement(pl->vehicle, pl->kind) || pl->seated || pl->corpse) return 0;
-    float hull = shz_sqrtf(dist2) - m->radius * shz_fabsf(pl->scale);
-    if (hull < 0.0f) hull = 0.0f;
+    float hull = shz_fmaxf(shz_sqrtf(dist2) - m->radius * shz_fabsf(pl->scale), 0.0f);
     int was = 0;
     for (uint32_t i = 0; i < sv_range_prev_count; i++) was |= sv_range_prev[i] == placement;
     if (!gallery_on && !shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, hull * hull, was)) return 0;   /* the viewer: any zoom */
@@ -7701,8 +7701,8 @@ static int load_model(model_t *m, const model_row_t *row) {
     for (uint32_t i = 0; i < vcount; i++) {
         const float *v = (const float *)(d + m->off[7] + i * 24);
         float r = shz_sqrtf(shz_vec3_dot(shz_vec3_init(v[0], v[1], v[2]), shz_vec3_init(v[0], v[1], v[2])));
-        if (r > m->radius) m->radius = r;
-        for(int k=0;k<3;k++) { if(v[k]<m->lo[k]) m->lo[k]=v[k];if(v[k]>m->hi[k]) m->hi[k]=v[k]; }
+        m->radius = shz_fmaxf(m->radius, r);
+        for(int k=0;k<3;k++) { m->lo[k]=shz_fminf(m->lo[k],v[k]);m->hi[k]=shz_fmaxf(m->hi[k],v[k]); }
     }
     for (unsigned g = 0; g < m->parts; g++) {
         uint32_t n;
@@ -8045,7 +8045,7 @@ static unsigned model_lod_verts(const model_t *m, unsigned tier, int lod) {
 static uint16_t frame_far_cost(const model_t *m, unsigned tier, unsigned low_tier, int low_lod) {
     const unsigned n = model_lod_verts(m, tier, 0), f = model_lod_verts(m, low_tier, low_lod);
     const float us = n > f ? (float)(n - f) * FF_US_PER_VERT + 0.5f : 0.0f;
-    return (uint16_t)(us > 65535.0f ? 65535.0f : us);
+    return (uint16_t)shz_fminf(us, 65535.0f);
 }
 /* 1 when the model's far geometries (perm row +34) draw fewer triangles than its near ones (+32), each region at its largest permutation: the far
  * mesh is a lower slot. A biped's far geometry is Halo's lowest authored slot, whole (convert_models.py: super low; models_a.pak OUTPOST_SLOT_LODS
@@ -8387,7 +8387,7 @@ static void skull_art_sync(void) {
     const float spin = (float)(gameplay.tick % 300u) * (6.2831853f / 300.0f);
     for (const skull_place_t *s = skull_place_next(NULL); s; s = skull_place_next(s)) {
         const float dx = s->pos[0] - cam[0], dy = s->pos[1] - cam[1], dz = s->pos[2] - cam[2];
-        if (dx * dx + dy * dy + dz * dz > SKULL_SEE_REACH * SKULL_SEE_REACH || !skull_free(s->skull)) continue;
+        if (shz_mag_sqr3f(dx, dy, dz) > SKULL_SEE_REACH * SKULL_SEE_REACH || !skull_free(s->skull)) continue;
         skull_art_put(s->pos, spin);
     }
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {   /* a dropped skull lies where it fell */
@@ -8415,7 +8415,7 @@ static void skull_hand_place(placement_t *pl, const model_t *m) {
         else if (e < SKULL_ARC_TICKS) { const float v = (e - 6.0f) * (1.0f / (SKULL_ARC_TICKS - 6.0f)); s = 1.0f - v * v * (3.0f - 2.0f * v); }   /* the return */
     }
     const float k = SKULL_HAND_FWD / focal;   /* wu per screen pixel at the hand's distance (the lens covers both axes alike at 4:3) */
-    const float f = SKULL_HAND_FWD + 0.04f * s, r = (SKULL_HAND_X - 90.0f * s) * k, u = (SKULL_HAND_Y + 70.0f * s * (2.0f - s)) * k;
+    const float f = shz_fmaf(0.04f, s, SKULL_HAND_FWD), r = shz_fmaf(-90.0f, s, SKULL_HAND_X) * k, u = shz_fmaf(70.0f * s, 2.0f - s, SKULL_HAND_Y) * k;
     float extent = 0.0f;
     for (int a = 0; a < 3; a++) if (m->hi[a] - m->lo[a] > extent) extent = m->hi[a] - m->lo[a];
     pl->scale = SKULL_HAND_SPAN * k / (extent > 1.0e-4f ? extent : 0.08f);
@@ -8975,7 +8975,7 @@ static void placed_bodies_pass(void) {
     for(unsigned a=1;a<n;a++) {   /* insertion sort by squared distance to the eye */
         unsigned k=order[a];
         const float *q=placed_body_rows[placed_resident[k].row].pos;
-        float dk=(q[0]-cam[0])*(q[0]-cam[0])+(q[1]-cam[1])*(q[1]-cam[1])+(q[2]-cam[2])*(q[2]-cam[2]);
+        float dk=shz_mag_sqr3f(q[0]-cam[0],q[1]-cam[1],q[2]-cam[2]);
         unsigned b=a;
         while(b>0) {
             const float *o=placed_body_rows[placed_resident[order[b-1]].row].pos;
@@ -9025,7 +9025,7 @@ static void stuck_list_near(const float pos[3]) {
     for (uint32_t i = 0; i < static_placement_count && n < 12; i++) {
         const placement_t *p = &placements[i];
         const float dx = p->pos[0] - pos[0], dy = p->pos[1] - pos[1];
-        if (dx * dx + dy * dy > 4.0f || fabsf(p->pos[2] - pos[2]) > 3.0f) continue;
+        if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) > 4.0f || shz_fabsf(p->pos[2] - pos[2]) > 3.0f) continue;
         printf("  P%u kind %u tag %lu name %d manual %u absent %u hidden %u", (unsigned)i, (unsigned)p->kind, (unsigned long)models[p->model].tag, (int)p->script_name,
                (unsigned)p->script_manual, (unsigned)p->absent, (unsigned)p->hidden);   /* split in two: one printf with eleven arguments made gcc ICE in reload (gen_reg_rtx) at -O2 */
         printf(" at (%.2f %.2f %.2f)\n", (double)p->pos[0], (double)p->pos[1], (double)p->pos[2]);
@@ -9038,14 +9038,14 @@ static void stuck_list_near(const float pos[3]) {
         const device_t *d = &devices.dev[i];
         if (!d->valid) continue;
         const float dx = d->centre[0] - pos[0], dy = d->centre[1] - pos[1];
-        if (dx * dx + dy * dy > 4.0f) continue;
+        if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) > 4.0f) continue;
         printf("  D%u type %u position %.2f power %.2f absent %u", i, (unsigned)d->type, (double)d->position, (double)d->power, (unsigned)d->absent);
         printf(" at (%.2f %.2f %.2f)\n", (double)d->centre[0], (double)d->centre[1], (double)d->centre[2]);
     }
     for (unsigned i = 0; firefight_mode && i < ff_world.count; i++) {   /* b2: the arena's props near the body (OUTPOST / FIREFIGHT), and whether the body is inside one's grown octagon */
         const ff_prop_t *p = &ff_world.prop[i];
         const float dx = p->x - pos[0], dy = p->y - pos[1];
-        if (dx * dx + dy * dy > 6.25f) continue;
+        if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) > 6.25f) continue;
         const int inside = ff_prop_holds(&ff_world, p, pos, COLL_RADIUS);
         printf("  FF%u kind %u live %u", i, (unsigned)p->kind, (unsigned)p->live);   /* split: one printf with these twelve arguments made gcc ICE in reload (gen_reg_rtx) at -O2 */
         printf(" at (%.2f %.2f) floor %.2f yaw %.2f top %.2f inside %d\n", (double)p->x, (double)p->y, (double)p->fz, (double)p->yaw, (double)(p->fz + ff_world.kind[p->kind].h), inside);
@@ -9090,7 +9090,7 @@ static void stuck_watch_doors(void) {
             for (uint32_t k = 0; k < static_placement_count && !near_oxy; k++) {
                 const placement_t *p = &placements[k];
                 const float dx = p->pos[0] - d->centre[0], dy = p->pos[1] - d->centre[1];
-                near_oxy = models[p->model].tag == oxy && p->script_manual && dx * dx + dy * dy < 144.0f;
+                near_oxy = models[p->model].tag == oxy && p->script_manual && shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) < 144.0f;
             }
             if (near_oxy) { printf("DOOR D%u starts to open at (%.2f %.2f %.2f)\n", i, d->centre[0], d->centre[1], d->centre[2]); stuck_oxy_log("door opens"); lines++; }
         }
@@ -9101,8 +9101,8 @@ static void stuck_watch_player(const float before[3], const float after[3], cons
     static float want, got, clock, quiet;
     static unsigned lines;
     if (show_stats < 2) return;
-    want += sqrtf(move[0] * move[0] + move[1] * move[1]);
-    got += sqrtf((after[0] - before[0]) * (after[0] - before[0]) + (after[1] - before[1]) * (after[1] - before[1]));
+    want += shz_vec2_magnitude(shz_vec2_init(move[0], move[1]));
+    got += shz_vec2_magnitude(shz_vec2_init(after[0] - before[0], after[1] - before[1]));
     clock += dt;
     if (quiet > 0.0f) quiet -= dt;
     if (clock < 1.0f) return;
@@ -9124,9 +9124,9 @@ static void stuck_watch_actors(void) {
         if (!a->occupied || a->state == GP_DEAD || a->faction != GP_HUMAN) { ref_tick[i] = 0; continue; }
         if (gameplay.tick - ref_tick[i] < 30u) continue;
         const float dx = a->pos[0] - ref[i][0], dy = a->pos[1] - ref[i][1], gx = a->goal[0] - a->pos[0], gy = a->goal[1] - a->pos[1];
-        if (ref_tick[i] && gameplay.tick >= next_ok[i] && dx * dx + dy * dy < 0.01f && ((a->goal_valid && gx * gx + gy * gy > 1.0f) || (!a->goal_valid && a->state == GP_MOVE))) {
+        if (ref_tick[i] && gameplay.tick >= next_ok[i] && shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) < 0.01f && ((a->goal_valid && shz_vec2_magnitude_sqr(shz_vec2_init(gx, gy)) > 1.0f) || (!a->goal_valid && a->state == GP_MOVE))) {
             printf("STUCK actor %d (id %lu kind %u) at (%.2f %.2f %.2f) goal %s (%.2f %.2f) blocked %u: moved %.2f wu in 1 s\n", i, (unsigned long)a->id, (unsigned)a->kind, a->pos[0], a->pos[1], a->pos[2],
-                   a->goal_valid ? "yes" : "no", a->goal[0], a->goal[1], (unsigned)a->blocked, sqrtf(dx * dx + dy * dy));
+                   a->goal_valid ? "yes" : "no", a->goal[0], a->goal[1], (unsigned)a->blocked, shz_vec2_magnitude(shz_vec2_init(dx, dy)));
             stuck_list_near(a->pos);
             stuck_oxy_log("actor stuck");
             lines++; next_ok[i] = gameplay.tick + 150u;
@@ -9145,7 +9145,7 @@ static const char *liftpair_why = "load";
 static unsigned liftpair_rows;
 static void liftpair_row(uint32_t i, const placement_t *p, int changed) {
     const int n = p->script_name;
-    if ((p->kind != 5 && p->kind != 6) || fabsf(p->pos[0] + 62.8f) > 3.0f || fabsf(p->pos[1] + 6.3f) > 3.0f || liftpair_rows >= 64u || (!changed && !strcmp(liftpair_why, "object event"))) return;
+    if ((p->kind != 5 && p->kind != 6) || shz_fabsf(p->pos[0] + 62.8f) > 3.0f || shz_fabsf(p->pos[1] + 6.3f) > 3.0f || liftpair_rows >= 64u || (!changed && !strcmp(liftpair_why, "object event"))) return;
     const map_info_t *mi = map_info(map_current());
     if (!mi || !mi->id || strcmp(mi->id, "c10")) return;
     liftpair_rows++;
@@ -9740,7 +9740,7 @@ static void seat_draw_row(int slot, unsigned seat, const placement_t *c, int cli
     for (unsigned w = 0; w < sizeof(c->reach) / sizeof(c->reach[0]); w++) reach |= c->reach[w];
     printf("SEAT DRAW: vi%d ty%u seat %u phase %u cine %d model %u clip %d/%d t %.1f pos %.2f %.2f %.2f cluster %d reach %d scale %.2f veh %.2f %.2f %.2f cam dist %.2f\n",
            slot, (unsigned)v->type, seat, (unsigned)v->seat_phase, cinematic_on != 0, (unsigned)c->model, clip, frames, c->anim.t, c->pos[0], c->pos[1], c->pos[2], c->cluster,
-           reach != 0, c->scale, v->com[0], v->com[1], v->com[2], sqrtf(dx * dx + dy * dy + dz * dz));
+           reach != 0, c->scale, v->com[0], v->com[1], v->com[2], shz_sqrtf(shz_mag_sqr3f(dx, dy, dz)));
 }
 #endif
 static void vehicle_seats_setup(void) {
@@ -9875,13 +9875,13 @@ static int vehicle_placement_alive(unsigned pi) {
 #define VEHICLE_PREVIEW_FAR_Z 59.5f
 #define VEHICLE_PREVIEW_FAR_YAW 1.1938052f   /* 68.4 degrees */
 static int vehicle_preview_far_pose(const campaign_point_t *p, float pos[3], float rot[3]) {
-    if (fabsf(p->pos[0] - 31.6467f) > 1.0f || fabsf(p->pos[1] + 103.456f) > 1.0f) return 0;   /* not the a30 start: the table is for a30_a only */
+    if (shz_fabsf(p->pos[0] - 31.6467f) > 1.0f || shz_fabsf(p->pos[1] + 103.456f) > 1.0f) return 0;   /* not the a30 start: the table is for a30_a only */
     float a[3] = { VEHICLE_PREVIEW_FAR_X, VEHICLE_PREVIEW_FAR_Y, VEHICLE_PREVIEW_FAR_Z + 8.0f };
     float b[3] = { a[0], a[1], VEHICLE_PREVIEW_FAR_Z - 12.0f };
     coll_trace_t t;
     if (!coll_trace(a, b, 0.0f, &t)) return 0;
-    float z = a[2] + (b[2] - a[2]) * t.fraction;
-    if (fabsf(z - VEHICLE_PREVIEW_FAR_Z) > 2.0f) return 0;
+    float z = shz_lerpf(a[2], b[2], t.fraction);
+    if (shz_fabsf(z - VEHICLE_PREVIEW_FAR_Z) > 2.0f) return 0;
     pos[0] = a[0]; pos[1] = a[1]; pos[2] = z + 0.6f;
     rot[0] = VEHICLE_PREVIEW_FAR_YAW; rot[1] = rot[2] = 0.0f;
     return 1;
@@ -9896,7 +9896,7 @@ static int vehicle_preview_pose(float pos[3], float rot[3]) {
     float a[3] = { x, y, p->pos[2] + 8.0f }, b[3] = { x, y, p->pos[2] - 12.0f };
     coll_trace_t t;
     if (!coll_trace(a, b, 0.0f, &t)) return 0;
-    pos[0] = x; pos[1] = y; pos[2] = a[2] + (b[2] - a[2]) * t.fraction + 0.6f;
+    pos[0] = x; pos[1] = y; pos[2] = shz_lerpf(a[2], b[2], t.fraction) + 0.6f;
     rot[0] = p->yaw + 1.5707964f; rot[1] = rot[2] = 0.0f;
     return 1;
 }
@@ -10109,17 +10109,17 @@ static unsigned ff_drawn_shape(const model_t *m, float roll, float cx, float cy,
                 if ((size_t)m->off[7] + (size_t)(pv[0] + i + 1u) * 24u > m->data_bytes) break;
                 float v[3];
                 memcpy(v, m->data + m->off[7] + (size_t)(pv[0] + i) * 24u, 12);
-                if (rolled) { const float x = v[0], y = v[1], z = v[2]; v[0] = r0[0] * x + r0[1] * y + r0[2] * z; v[1] = r0[3] * x + r0[4] * y + r0[5] * z; }
+                if (rolled) { const float x = v[0], y = v[1], z = v[2]; v[0] = shz_vec3_dot(shz_vec3_init(r0[0], r0[1], r0[2]), shz_vec3_init(x, y, z)); v[1] = shz_vec3_dot(shz_vec3_init(r0[3], r0[4], r0[5]), shz_vec3_init(x, y, z)); }
                 const float lx = v[0] - cx, ly = v[1] - cy;
                 for (int k = 0; k < 4; k++) {
-                    const float s = lx * ff_oct_dir[k][0] + ly * ff_oct_dir[k][1];
-                    if (s > oct[k]) oct[k] = s;
-                    if (-s > oct[k + 4]) oct[k + 4] = -s;
+                    const float s = shz_vec2_dot(shz_vec2_init(lx, ly), shz_vec2_init(ff_oct_dir[k][0], ff_oct_dir[k][1]));
+                    oct[k] = shz_fmaxf(oct[k], s);
+                    oct[k + 4] = shz_fmaxf(oct[k + 4], -s);
                 }
             }
         }
     }
-    for (int k = 0; k < 8; k++) if (oct[k] < 0.02f) oct[k] = 0.02f;   /* no vertex that way (or none at all): a sliver, never an inside out slab */
+    for (int k = 0; k < 8; k++) oct[k] = shz_fmaxf(oct[k], 0.02f);   /* no vertex that way (or none at all): a sliver, never an inside out slab */
     return tris;
 }
 static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {
@@ -10182,8 +10182,8 @@ static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32
                     const float c[3] = { cx, cy, cz }, e[3] = { hx, hy, hz * 0.5f };
                     float cw[3], ew[3];
                     for (int k = 0; k < 3; k++) {
-                        cw[k] = r0[k * 3] * c[0] + r0[k * 3 + 1] * c[1] + r0[k * 3 + 2] * c[2];
-                        ew[k] = fabsf(r0[k * 3]) * e[0] + fabsf(r0[k * 3 + 1]) * e[1] + fabsf(r0[k * 3 + 2]) * e[2];
+                        cw[k] = shz_vec3_dot(shz_vec3_init(r0[k * 3], r0[k * 3 + 1], r0[k * 3 + 2]), shz_vec3_init(c[0], c[1], c[2]));
+                        ew[k] = shz_vec3_dot(shz_vec3_init(shz_fabsf(r0[k * 3]), shz_fabsf(r0[k * 3 + 1]), shz_fabsf(r0[k * 3 + 2])), shz_vec3_init(e[0], e[1], e[2]));
                     }
                     hx = ew[0]; hy = ew[1]; hz = ew[2] * 2.0f; cx = cw[0]; cy = cw[1]; cz = cw[2] - ew[2] + hz * 0.5f;   /* cz: the middle of the turned box above its lowest point */
                 }
@@ -11209,7 +11209,7 @@ static gpu_texture *holo_flip_texture(const model_t *m, int shader) {
 static void holo_flip_uv(texanim_xf_t *x, unsigned type) {
     const float u0 = holo_flip_box[type].x0 * (1.0f / 512.0f), du = (float)(holo_flip_box[type].x1 - holo_flip_box[type].x0) * (1.0f / 512.0f);
     const float v0 = holo_flip_box[type].y0 * (1.0f / 512.0f), dv = (float)(holo_flip_box[type].y1 - holo_flip_box[type].y0) * (1.0f / 512.0f);
-    const float iu = 1.0f / du, iv = 1.0f / dv;
+    const float iu = shz_invf(du), iv = shz_invf(dv);
     x->u[0] *= iu; x->u[1] *= iu; x->u[2] = (x->u[2] - u0) * iu;
     x->v[0] *= iv; x->v[1] *= iv; x->v[2] = (x->v[2] - v0) * iv;
 }
@@ -11261,7 +11261,7 @@ static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, 
         }
         if (h[GH_B_TINT] > 0.0f && !m->energy_deck) {   /* the a30 / c10 deck keeps bridge_blue_tint, not the viewer's hue */
             gallery_hue_rgb(h[GH_B_HUE], rgb);
-            for (int a = 0; a < 3; a++) rgb[a] = 1.0f + h[GH_B_TINT] * (rgb[a] - 1.0f);
+            for (int a = 0; a < 3; a++) rgb[a] = shz_lerpf(1.0f, rgb[a], h[GH_B_TINT]);
             ta_rgb = rgb;
         }
     }
@@ -11323,7 +11323,7 @@ static void actor_tint_prepare(const model_t *m, const placement_t *pl) {
         if (!t || t->model_tag != m->tag || t->shader >= m->shaders) continue;   /* another model (a swap): no tint */
         float input = 0.0f;   /* objects.c:2484-2497 the function inputs */
         if (t->input == WPN_TINT_IN_SHIELD_DAMAGE) input = a->current_shield_damage;
-        else if (t->input == WPN_TINT_IN_SHIELD_VITALITY) input = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;
+        else if (t->input == WPN_TINT_IN_SHIELD_VITALITY) input = a->max_shield > 0.0f ? shz_divf(a->shield, a->max_shield) : 0.0f;
         else if (t->input == WPN_TINT_IN_BODY_DAMAGE) input = a->current_body_damage;
         else if (t->input == WPN_TINT_IN_BODY_VITALITY) input = a->max_body > 0.0f ? a->health / a->max_body : 0.0f;
         actor_tint.shader[actor_tint.count] = t->shader;
@@ -11462,7 +11462,7 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
         jig_pending = 0;
         const float *b = base.elem;
         for (int k = 0; k < 2; k++)
-            for (int i = 0; i < 3; i++) draw_ctx.jig[k][i] = b[i] * jig_ms[k][0] + b[3 + i] * jig_ms[k][1] + b[6 + i] * jig_ms[k][2];
+            for (int i = 0; i < 3; i++) draw_ctx.jig[k][i] = shz_vec3_dot(shz_vec3_init(b[i], b[3 + i], b[6 + i]), shz_vec3_init(jig_ms[k][0], jig_ms[k][1], jig_ms[k][2]));
         draw_ctx.jig_pad = JIG_PAD;
     }
     draw_ctx.body_on = body_pending;
@@ -11483,25 +11483,25 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
     }
     /* the light in model space: r^T * l (normals are rotated by r only) */
     const float sx = L ? -L->light0_dir[0] : -0.30f, sy = L ? -L->light0_dir[1] : -0.40f, sz = L ? -L->light0_dir[2] : 0.86f;
-    shz_vec3_t lm = shz_vec3_init(pl->r[0] * sx + pl->r[3] * sy + pl->r[6] * sz,
-                                  pl->r[1] * sx + pl->r[4] * sy + pl->r[7] * sz,
-                                  pl->r[2] * sx + pl->r[5] * sy + pl->r[8] * sz);
+    shz_vec3_t lm = shz_vec3_init(shz_vec3_dot(shz_vec3_init(pl->r[0], pl->r[3], pl->r[6]), shz_vec3_init(sx, sy, sz)),
+                                  shz_vec3_dot(shz_vec3_init(pl->r[1], pl->r[4], pl->r[7]), shz_vec3_init(sx, sy, sz)),
+                                  shz_vec3_dot(shz_vec3_init(pl->r[2], pl->r[5], pl->r[8]), shz_vec3_init(sx, sy, sz)));
     shz_vec3_t lm1 = shz_vec3_init(0.0f, 0.0f, 0.0f);
     draw_ctx.lit = L != NULL;
     {   /* flashlight_term is 0 past FLASHLIGHT_RADIUS (flashlight.h). The bind pose radius can understate an animated pose, so twice the radius
          * plus a margin; the shaken eye offset widens it. Beyond that the PV_*FLASH loops are the same values as the non-flash ones. */
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
         float reach = FLASHLIGHT_RADIUS + 2.0f * m->radius * pl->scale + shake_eye + 0.5f;
-        draw_ctx.flash_near = dx * dx + dy * dy + dz * dz <= reach * reach;
+        draw_ctx.flash_near = shz_mag_sqr3f(dx, dy, dz) <= reach * reach;
     }
     if (L) {
         const int tuned = m->chief && tuners_live();   /* the CHIEF tuning room's CHLIT / CHL0 knobs (defaults: today's values) */
         const float tx = -L->light1_dir[0], ty = -L->light1_dir[1], tz = -L->light1_dir[2], k = (tuned ? chief_knob(GH_CH_GAIN) : OBJ_LIGHT_GAIN) * brightness;
         const float ax = tuned ? chief_knob(GH_CH_AMB) : 1.0f, l1x = tuned ? chief_knob(GH_CH_L1) : 1.0f;
         const float l0x[3] = { tuned ? chief_knob(GH_CH_L0R) : 1.0f, tuned ? chief_knob(GH_CH_L0G) : 1.0f, tuned ? chief_knob(GH_CH_L0B) : 1.0f };
-        lm1 = shz_vec3_init(pl->r[0] * tx + pl->r[3] * ty + pl->r[6] * tz,
-                            pl->r[1] * tx + pl->r[4] * ty + pl->r[7] * tz,
-                            pl->r[2] * tx + pl->r[5] * ty + pl->r[8] * tz);
+        lm1 = shz_vec3_init(shz_vec3_dot(shz_vec3_init(pl->r[0], pl->r[3], pl->r[6]), shz_vec3_init(tx, ty, tz)),
+                            shz_vec3_dot(shz_vec3_init(pl->r[1], pl->r[4], pl->r[7]), shz_vec3_init(tx, ty, tz)),
+                            shz_vec3_dot(shz_vec3_init(pl->r[2], pl->r[5], pl->r[8]), shz_vec3_init(tx, ty, tz)));
         for (int i = 0; i < 3; i++) {
             draw_ctx.amb[i] = L->ambient[i] * k * ax;
             draw_ctx.c0[i] = L->light0_color[i] * k * l0x[i];
@@ -11674,8 +11674,8 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
         if (mode == PV_LIT || mode == PV_LIT_FLASH) {
             const int8_t *n = (const int8_t *)(vb + 12);
             shz_vec2_t d = shz_vec3_dot2(shz_vec3_init((float)n[0], (float)n[1], (float)n[2]), c->light[n0], c->light1[n0]);
-            const float d0 = d.x > 0 ? d.x : 0, d1 = d.y > 0 ? d.y : 0;
-            r = ar + l0r * d0 + l1r * d1;
+            const float d0 = shz_fmaxf(d.x, 0.0f), d1 = shz_fmaxf(d.y, 0.0f);
+            r = shz_fmaf(l1r, d1, shz_fmaf(l0r, d0, ar));
             g = ag + l0g * d0 + l1g * d1;
             b = ab + l0b * d0 + l1b * d1;
             if (mode == PV_LIT_FLASH) {
@@ -11685,7 +11685,7 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
         } else if (mode != PV_FLAT) {
             const int8_t *n = (const int8_t *)(vb + 12);
             float d = shz_vec3_dot(shz_vec3_init((float)n[0], (float)n[1], (float)n[2]), c->light[n0]);
-            r = g = b = sh_base + sh_mul * (d > 0 ? d : 0);
+            r = g = b = sh_base + sh_mul * shz_fmaxf(d, 0.0f);
             if (mode == PV_FLASH) {
                 float f = flashlight_term(&flash, p.x, p.y, p.z);
                 r += f; g += f; b += f;
@@ -12192,8 +12192,8 @@ static __attribute__((noinline)) void dyn_part_vertices(const model_t *m, const 
         const float nx = (float)n[0], ny = (float)n[1], nz = (float)n[2];
         float *o = &xf[i * XF_STRIDE];
         float rgb[3] = { 0.0f, 0.0f, 0.0f };
-        dynlight_shade(&dyn_obj, o[0], o[1], o[2], e[0] * nx + e[3] * ny + e[6] * nz, e[1] * nx + e[4] * ny + e[7] * nz,
-                       e[2] * nx + e[5] * ny + e[8] * nz, rgb);
+        dynlight_shade(&dyn_obj, o[0], o[1], o[2], shz_vec3_dot(shz_vec3_init(e[0], e[3], e[6]), shz_vec3_init(nx, ny, nz)), shz_vec3_dot(shz_vec3_init(e[1], e[4], e[7]), shz_vec3_init(nx, ny, nz)),
+                       shz_vec3_dot(shz_vec3_init(e[2], e[5], e[8]), shz_vec3_init(nx, ny, nz)), rgb);
         if (rgb[0] + rgb[1] + rgb[2] <= 0.0f) continue;
         o[5] += rgb[0]; o[6] += rgb[1]; o[7] += rgb[2];
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
@@ -12218,9 +12218,9 @@ static __attribute__((noinline)) void facing_fade_vertices(const model_t *m, con
         const int8_t *n = (const int8_t *)(vb + 12);
         const float nx = (float)n[0], ny = (float)n[1], nz = (float)n[2];
         float *o = &xf[i * XF_STRIDE];
-        const float vx = e[0] * nx + e[3] * ny + e[6] * nz, vy = e[1] * nx + e[4] * ny + e[7] * nz, vz = e[2] * nx + e[5] * ny + e[8] * nz;
-        const float dp = vx * o[0] + vy * o[1] + vz * o[2];   /* the normal against the vertex's view-space position (the eye is the origin) */
-        const float l2 = (vx * vx + vy * vy + vz * vz) * (o[0] * o[0] + o[1] * o[1] + o[2] * o[2]);
+        const float vx = shz_vec3_dot(shz_vec3_init(e[0], e[3], e[6]), shz_vec3_init(nx, ny, nz)), vy = shz_vec3_dot(shz_vec3_init(e[1], e[4], e[7]), shz_vec3_init(nx, ny, nz)), vz = shz_vec3_dot(shz_vec3_init(e[2], e[5], e[8]), shz_vec3_init(nx, ny, nz));
+        const float dp = shz_fmaf(vz, o[2], shz_fmaf(vy, o[1], vx * o[0]));   /* the normal against the vertex's view-space position (the eye is the origin) */
+        const float l2 = shz_mag_sqr3f(vx, vy, vz) * shz_mag_sqr3f(o[0], o[1], o[2]);
         if (l2 <= 1.0e-12f) continue;
         const float cosf_ = shz_fabsf(dp) * shz_invf_fsrra(l2);   /* |cos| of the angle between the surface normal and the view ray */
         const float soft = jet_knob(GH_PJ_SOFT), f = shz_saturatef(1.0f - soft * (1.0f - cosf_)) * jet_knob(GH_PJ_ALPHA);   /* SOFT 1: the cosine itself; 0: no fade; ALPHA scales */
@@ -12278,7 +12278,7 @@ static int shader_unlit_screen(const model_t *m, int shader) {
  * the base uv: its mask moves with the map, as OpenCE's oT1). */
 static __attribute__((noinline)) void texanim_part_apply(const texanim_xf_t *t, uint32_t vertex_count, int uv) {
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
-    const float gain = t->gain < 0.0f ? 0.0f : t->gain;
+    const float gain = shz_fmaxf(t->gain, 0.0f);
     if (!uv && gain == 1.0f && !ta_rgb) return;
     const float gr = ta_rgb ? gain * ta_rgb[0] : gain, gg = ta_rgb ? gain * ta_rgb[1] : gain, gb = ta_rgb ? gain * ta_rgb[2] : gain;   /* ta_rgb: the viewer's BRIDGE TINT */
     for (uint32_t i = 0; i < vertex_count; i++) {
@@ -12325,8 +12325,8 @@ static void sh4der_ramp_of(const model_t *m, const float **edge, const float **c
     gallery_hue_rgb(h[GH_C_HUE], hue);
     sh4der_ramp_colours(hue, sh4der_white ? 1.0f : 0.0f, he, hc);
     for (int a = 0; a < 3; a++) {
-        e[a] = (*edge)[a] + t * (he[a] - (*edge)[a]);
-        c[a] = (*core)[a] + t * (hc[a] - (*core)[a]);
+        e[a] = shz_lerpf((*edge)[a], he[a], t);
+        c[a] = shz_lerpf((*core)[a], hc[a], t);
     }
     *edge = e;
     *core = c;
@@ -12402,7 +12402,7 @@ static const sh4der_blade_params_t *sh4der_blade_params_now(void) {
  * widgets' halo (objects/widgets/glow.c), which the port does not render. */
 static void sh4der_bloom_draw(const model_t *m) {
     const shz_vec4_t *row = draw_ctx.row[draw_ctx.skinned && m->nodes > 1 ? 1 : 0];
-    const float s2 = row[0].x * row[0].x + row[0].y * row[0].y + row[0].z * row[0].z;
+    const float s2 = shz_mag_sqr3f(row[0].x, row[0].y, row[0].z);
     if (!(s2 > 1e-12f) || verts_left <= 3 * SH4DER_BLOOM_TRIS) return;
     const float inv_s2 = shz_invf_fsrra(s2);
     float eye[3];   /* the camera (the view origin) in the blade's space: -R^T t / s^2, R a rotation times the placement scale s */
@@ -12653,7 +12653,7 @@ static float screen_flicker(uint32_t seed) {
               0.07f * shz_sinf(shz_fmodf(t * 17.0f + p3, 6.2831853f));
     const float dip = shz_sinf(shz_fmodf(t * 1.1f + p2, 6.2831853f)) * shz_sinf(shz_fmodf(t * 2.7f + p3, 6.2831853f));
     if (dip > 0.9f) f *= 0.55f + 0.45f * (1.0f - dip) * 10.0f;
-    return f < 0.3f ? 0.3f : f;
+    return shz_fmaxf(f, 0.3f);
 }
 typedef struct { float a[XF_STRIDE], s[2]; } sf_vert_t;   /* xf's record and the vertex's source uv (the reflection pass rewrites a[3..4]) */
 typedef struct { sf_vert_t v[10]; int n; } sf_poly_t;
@@ -12668,8 +12668,8 @@ static void sf_split(const sf_poly_t *in, int axis, float at, sf_poly_t *lo, sf_
         if ((dp < 0.0f && dq > 0.0f) || (dp > 0.0f && dq < 0.0f)) {
             const float t = dp * shz_invf(dp - dq);
             sf_vert_t x;
-            for (int k = 0; k < XF_STRIDE; k++) x.a[k] = p->a[k] + (q->a[k] - p->a[k]) * t;
-            for (int k = 0; k < 2; k++) x.s[k] = p->s[k] + (q->s[k] - p->s[k]) * t;
+            for (int k = 0; k < XF_STRIDE; k++) x.a[k] = shz_lerpf(p->a[k], q->a[k], t);
+            for (int k = 0; k < 2; k++) x.s[k] = shz_lerpf(p->s[k], q->s[k], t);
             if (lo->n < 10) lo->v[lo->n++] = x;
             if (hi->n < 10) hi->v[hi->n++] = x;
         }
@@ -12700,8 +12700,8 @@ static void screen_feather_part(const uint8_t *src, const uint16_t *idx, uint32_
         root[i] = (uint8_t)r;
         for (int k = 0; k < 2; k++) {
             const float s = k ? sv[i] : su[i];
-            if (s < lo[r][k]) lo[r][k] = s;
-            if (s > hi[r][k]) hi[r][k] = s;
+            lo[r][k] = shz_fminf(lo[r][k], s);
+            hi[r][k] = shz_fmaxf(hi[r][k], s);
         }
     }
     for (uint32_t i = 0; i + 2 < index_count && verts_left > 6; i += 3) {
@@ -12737,10 +12737,10 @@ static void screen_feather_part(const uint8_t *src, const uint16_t *idx, uint32_
                 float e = 1.0f;   /* the distance to the nearest edge, in bands */
                 for (int axis = 0; axis < 2; axis++) {
                     if (!(ext[axis] > 1e-6f)) continue;
-                    const float s = q->v[k].s[axis], d = (s - lo[r][axis] < hi[r][axis] - s ? s - lo[r][axis] : hi[r][axis] - s) * shz_invf(SCREEN_FEATHER_BAND * ext[axis]);
+                    const float s = q->v[k].s[axis], d = shz_fminf(s - lo[r][axis], hi[r][axis] - s) * shz_invf(SCREEN_FEATHER_BAND * ext[axis]);
                     if (d < e) e = d;
                 }
-                const float level = (SCREEN_FEATHER_FLOOR + (1.0f - SCREEN_FEATHER_FLOOR) * (1.0f - shz_saturatef(e))) * screen_flick;
+                const float level = shz_lerpf(SCREEN_FEATHER_FLOOR, 1.0f, 1.0f - shz_saturatef(e)) * screen_flick;
                 float *c = &q->v[k].a[5];
                 for (int ch = 0; ch < 3; ch++)
                     c[ch] = screen_feather == 2 ? 1.0f - shz_saturatef(level) * (1.0f - c[ch]) : c[ch] * level;
@@ -12967,7 +12967,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             }
             o[3] = uv[0] * du - fu;
             o[4] = uv[1] * dv - fv;
-            float dc = detail_fade_colour(detail_fade_at(detail_fade_p, shz_sqrtf(shz_vec3_magnitude_sqr(p))));
+            float dc = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)));
             if (detail_mask) dc = detail_mask_colour(dc, pad_red(vb[15]), detail_mask == MODEL_DETAIL_MASK_RED_INVERSE);
             o[5] = o[6] = o[7] = dc;
             continue;
@@ -13069,7 +13069,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             const float *vv[3] = { va, vb, vc };
             for (int k = 0; k < 3; k++)
                 for (int axis = 0; axis < 3; axis++)
-                    w[k][axis] = view_eye[axis] + vv[k][0] * right_axis[axis] + vv[k][1] * up_axis[axis] + vv[k][2] * fwd_axis[axis];
+                    w[k][axis] = shz_fmaf(vv[k][2], fwd_axis[axis], shz_fmaf(vv[k][1], up_axis[axis], shz_fmaf(vv[k][0], right_axis[axis], view_eye[axis])));
             const float uv0[2] = { va[3], va[4] }, uv1[2] = { vb[3], vb[4] }, uv2[2] = { vc[3], vc[4] };
             uint32_t packed;
             if (!gallery_bump_params(w[0], w[1], w[2], uv0, uv1, uv2, bump_light_world, &packed)) continue;
@@ -13235,9 +13235,9 @@ static jig_state_t *jig_state_of(int index) {
 }
 static void jig_schedule(const int *keys, unsigned count) { body_budget_select(&jig_budget,keys,count,texanim_ms); }
 /* AGE live (the viewer panel row MODEL > AGE, video_apply_options): 0 off, 1..99. */
-static void jig_set_age(int age) { chest_age = age < 0 ? 0 : age > JIG_AGE_MAX ? JIG_AGE_MAX : age; }
+static void jig_set_age(int age) { chest_age = age < 0 ? 0 : age > JIG_AGE_MAX ? JIG_AGE_MAX : age; } /* no SH4ZAM equivalent: integer clamp */
 /* DREAMCAST MAGIC: gain and soft limit times this (JIG_VIEWER_SCALE on entering the viewer, 1 on leaving it); the turn gain stays. */
-static void jig_set_viewer_scale(float scale) { jig_viewer_scale = scale < 0.0f ? 0.0f : scale > 1.0f ? 1.0f : scale; }
+static void jig_set_viewer_scale(float scale) { jig_viewer_scale = shz_clampf(scale, 0.0f, 1.0f); }
 static void body_anchor(const placement_t *pl, const float *skin, shz_vec3_t bind, float anchor[3], float rot[9]) {
     shz_xmtrx_load_3x4((const shz_mat3x4_t *)skin);
     const shz_vec3_t a = shz_xmtrx_transform_point3(bind);
@@ -13313,9 +13313,9 @@ static void jig_prepare(const model_t *m, const placement_t *pl, int index, cons
     /* the chest node's pose; no skin (the bind pose: the viewer with no clip) is the identity, so the placement's own moves and turns still drive it */
     static const float bind[12] = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 };
     const float *S = skin ? skin[JIG_CHEST_NODE].elem : bind;   /* columns: the images of the bind axes; 9..11 the translation */
-    const float ax = S[0] * JIG_BIND_X + S[3] * JIG_BIND_Y + S[6] * JIG_BIND_Z + S[9];
-    const float ay = S[1] * JIG_BIND_X + S[4] * JIG_BIND_Y + S[7] * JIG_BIND_Z + S[10];
-    const float az = S[2] * JIG_BIND_X + S[5] * JIG_BIND_Y + S[8] * JIG_BIND_Z + S[11];
+    const float ax = shz_vec3_dot(shz_vec3_init(S[0], S[3], S[6]), shz_vec3_init(JIG_BIND_X, JIG_BIND_Y, JIG_BIND_Z)) + S[9];
+    const float ay = shz_vec3_dot(shz_vec3_init(S[1], S[4], S[7]), shz_vec3_init(JIG_BIND_X, JIG_BIND_Y, JIG_BIND_Z)) + S[10];
+    const float az = shz_vec3_dot(shz_vec3_init(S[2], S[5], S[8]), shz_vec3_init(JIG_BIND_X, JIG_BIND_Y, JIG_BIND_Z)) + S[11];
     float anchor[3], rot[9];
     for (int i = 0; i < 3; i++) {
         anchor[i] = pl->pos[i] + pl->scale * (pl->r[i * 3] * ax + pl->r[i * 3 + 1] * ay + pl->r[i * 3 + 2] * az);
@@ -13327,14 +13327,14 @@ static void jig_prepare(const model_t *m, const placement_t *pl, int index, cons
     unsigned slot_id = 0;
     for (unsigned i = 0; i < JIG_POOL; i++) if (&jig_pool[i].st == st) slot_id = i;
     if (jig_budget.slot[slot_id].wanted)
-        jig_step(st, anchor, rot, pl->scale < 0.0f ? -pl->scale : pl->scale, texanim_ms, &jp);
+        jig_step(st, anchor, rot, shz_fabsf(pl->scale), texanim_ms, &jp);
     else st->limit = jp.limit * JIG_CHEST_W;
     body_prepare(st,m,pl,skin,&jp,dist2);
     if (jig_amount(st) <= JIG_REST) return;
     for (int k = 0; k < 2; k++) {
         float off[3];
         jig_offset_model(st, k, off);   /* the chest frame's axes are the bind axes carried by the pose */
-        for (int i = 0; i < 3; i++) jig_ms[k][i] = S[i] * off[0] + S[3 + i] * off[1] + S[6 + i] * off[2];
+        for (int i = 0; i < 3; i++) jig_ms[k][i] = shz_vec3_dot(shz_vec3_init(S[i], S[3 + i], S[6 + i]), shz_vec3_init(off[0], off[1], off[2]));
     }
     const float mix = jig_budget.slot[slot_id].mix * shz_smoothstepf(BODY_RANGE - shz_sqrtf(dist2),0.0f,1.0f);
     if (mix < 1.0f) for (int k = 0; k < 2; k++) for (int i = 0; i < 3; i++) jig_ms[k][i] *= mix;
@@ -13401,7 +13401,7 @@ static int numeric_entry(const model_t *m, unsigned shader) {
     float value;
     if (frames == 8) {
         static float last_compass = 0.5f;
-        if (held && fabsf(fwd_axis[2]) < 0.995f) {
+        if (held && shz_fabsf(fwd_axis[2]) < 0.995f) {
             float d = shz_atan2f(fwd_axis[0], fwd_axis[1]) - scenario_local_north();   /* signed_angular_difference(local_north, heading) */
             if (d >= 3.14159265f) d -= 6.2831853f;
             if (d <= -3.14159265f) d += 6.2831853f;
@@ -13533,7 +13533,7 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
             memcpy(L->centre, c, sizeof(c));
         }
         uint32_t ticks = gameplay.tick - L->tick;
-        objlight_state_update(&L->st, &L->desired, ticks < 1 ? 1 : ticks > 30 ? 30 : ticks);
+        objlight_state_update(&L->st, &L->desired, ticks < 1 ? 1 : ticks > 30 ? 30 : ticks); /* no SH4ZAM equivalent: integer clamp */
     }
     L->sword = (uint8_t)sword;
     L->frame = light_frame;
@@ -13767,7 +13767,7 @@ static void lamp_bake_apply(void) {
             float dd = 0.0f;
             for (int a = 0; a < 3; a++) {
                 const float v = fl->pos[a] < ch->lo[a] ? ch->lo[a] - fl->pos[a] : fl->pos[a] > ch->hi[a] ? fl->pos[a] - ch->hi[a] : 0.0f;
-                dd += v * v;
+                dd = shz_fmaf(v, v, dd);
             }
             if (dd < fl->radius * fl->radius) dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN, &d.l[d.count++]);
         }
@@ -13841,7 +13841,7 @@ static void sword_glow_object(const float c[3], float r, objlight_lighting_t *L)
         if (dd >= reach * reach) continue;
         const float a = 1.0f - dd * fl->inv_r2;
         if (a <= 0.0f) continue;
-        for (int j = 0; j < 3; j++) L->ambient[j] += 0.5f * fl->colour[j] * a;
+        for (int j = 0; j < 3; j++) L->ambient[j] = shz_fmaf(0.5f * fl->colour[j], a, L->ambient[j]);
     }
 }
 
@@ -13865,7 +13865,7 @@ static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, 
     for (int s = 0; s < DYNLIGHT_PER_OBJECT; s++) {
         if (pick[s] < 0) continue;
         const dynlight_frame_light_t *fl = &lamp_bake.lights[pick[s]];
-        for (int k = 0; k < 3; k++) L->ambient[k] += 0.5f * fl->colour[k] * att[s];
+        for (int k = 0; k < 3; k++) L->ambient[k] = shz_fmaf(0.5f * fl->colour[k], att[s], L->ambient[k]);
     }
 }
 
@@ -13910,7 +13910,7 @@ static void chief_light_log(const model_t *m, const placement_t *pl, const objli
     const float r = object_sphere(m, pl, c);
     objlight_lighting_t def;
     objlight_default(&light_grid, &def);
-    const int flat = L && fabsf(L->ambient[0] - def.ambient[0]) < 1e-3f && fabsf(L->light0_color[0] - def.light0_color[0]) < 1e-3f && fabsf(L->light1_color[0] - def.light1_color[0]) < 1e-3f;
+    const int flat = L && shz_fabsf(L->ambient[0] - def.ambient[0]) < 1e-3f && shz_fabsf(L->light0_color[0] - def.light0_color[0]) < 1e-3f && shz_fabsf(L->light1_color[0] - def.light1_color[0]) < 1e-3f;
     printf("CHIEF LIGHT: at %.2f %.2f %.2f r %.2f | %s | gain %.2f | mode %d (%s) frame lights %d lamps %u | tuners %d\n", (double)c[0], (double)c[1], (double)c[2], (double)r,
            !L ? "no light (the fixed sun)" : flat ? "DEFAULT lighting (no floor under him, or no grid)" : "grid sample", (double)(m->chief && tuners_live() ? chief_knob(GH_CH_GAIN) : OBJ_LIGHT_GAIN), object_lighting_mode,
            object_lighting_mode >= VIDEO_LIGHTING_LIGHTS ? "point lights live" : cine_point_lights() ? "cutscene point lights live (CHLIT POINT LIGHTS)" : "point lights OFF: lamps folded into the ambient", dyn_frame.count, (unsigned)lamp_bake.light_count, tuners_live());
@@ -13928,7 +13928,7 @@ static void chief_light_log(const model_t *m, const placement_t *pl, const objli
 
 /* A view space point back to the world (the inverse of to_camera). */
 static void view_to_world(const float v[3], float out[3]) {
-    for (int a = 0; a < 3; a++) out[a] = view_eye[a] + v[0] * right_axis[a] + v[1] * up_axis[a] + v[2] * fwd_axis[a];
+    for (int a = 0; a < 3; a++) out[a] = shz_fmaf(v[2], fwd_axis[a], shz_fmaf(v[1], up_axis[a], shz_fmaf(v[0], right_axis[a], view_eye[a])));
 }
 
 /* FAIRY: after build_ctx and dyn_object_prepare, this character's posed feet (draw_ctx.row x its foot nodes' bind sphere centres, to the world) and the
@@ -13961,11 +13961,11 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
             view_to_world(v, f->foot[k]);
         } else {   /* the bind pose (the viewer with no clip): the node's bind sphere centre through the placement alone */
             const float *r = pl->r, *c = &m->node_c[n * 3];
-            for (int a = 0; a < 3; a++) f->foot[k][a] = pl->pos[a] + pl->scale * (r[a * 3] * c[0] + r[a * 3 + 1] * c[1] + r[a * 3 + 2] * c[2]);
+            for (int a = 0; a < 3; a++) f->foot[k][a] = shz_fmaf(pl->scale, shz_vec3_dot(shz_vec3_init(r[a * 3], r[a * 3 + 1], r[a * 3 + 2]), shz_vec3_init(c[0], c[1], c[2])), pl->pos[a]);
         }
         {   /* the cone starts at the HEEL, not the middle of the foot (user 2026-10-23): back along the character's facing (its model x axis, flat) by
              * FAIRY_HEEL_BACK x the foot sphere's radius, which spans about half the foot */
-            const float fx = pl->r[0], fy = pl->r[3], fl = shz_sqrtf(fx * fx + fy * fy);
+            const float fx = pl->r[0], fy = pl->r[3], fl = shz_vec2_magnitude(shz_vec2_init(fx, fy));
             if (fl > 1e-4f) {
                 const float back = FAIRY_HEEL_BACK * m->node_r[n] * s * shz_invf(fl);
                 f->foot[k][0] -= fx * back;
@@ -13998,7 +13998,7 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
             const dynlight_frame_light_t *l = &lamps[idx[i]];
             if (l->flags & DYNLIGHT_F_PORT_HELD) continue;   /* a sword: below, with the cone's own reach (SWORD_CONE_REACH) */
             const float dx = l->pos[0] - c[0], dy = l->pos[1] - c[1], dz = l->pos[2] - c[2];
-            const float w = shadow_foot_layer_weight(shz_sqrtf(dx * dx + dy * dy + dz * dz), l->radius);   /* the farther the light, the fainter */
+            const float w = shadow_foot_layer_weight(shz_sqrtf(shz_mag_sqr3f(dx, dy, dz)), l->radius);   /* the farther the light, the fainter */
             if (!(w > 0.0f)) continue;
             memcpy(f->xlight[f->extra], l->pos, sizeof(f->xlight[0]));
             f->xweight[f->extra++] = w;
@@ -15530,7 +15530,7 @@ static void confetti_draw(void) {
         if (!confetti_eval(&w->c, &w->c.p[i], &q)) continue;
         float c[3], u[3], v[3];
         to_camera(q.c, c);
-        if (c[2] < near_z + 0.03f || c[2] > FAR_Z || fabsf(c[0]) > (c[2] + 0.05f) * frustum_x + 0.05f || fabsf(c[1]) > (c[2] + 0.05f) * frustum_y + 0.05f) continue;
+        if (c[2] < near_z + 0.03f || c[2] > FAR_Z || shz_fabsf(c[0]) > (c[2] + 0.05f) * frustum_x + 0.05f || shz_fabsf(c[1]) > (c[2] + 0.05f) * frustum_y + 0.05f) continue;
         dir_to_camera(q.u, u);
         dir_to_camera(q.v, v);
         if (!header) { pvr_prim(&hdr, sizeof(hdr)); header = 1; }
@@ -15539,8 +15539,8 @@ static void confetti_draw(void) {
         const uint32_t argb = pack_rgb(0xff000000u, (float)rgb[0] * sh, (float)rgb[1] * sh, (float)rgb[2] * sh);
         static const float sgn[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };   /* strip order */
         for (int k = 0; k < 4; k++) {
-            const float x = c[0] + sgn[k][0] * u[0] + sgn[k][1] * v[0], y = c[1] + sgn[k][0] * u[1] + sgn[k][1] * v[1], z = c[2] + sgn[k][0] * u[2] + sgn[k][1] * v[2];
-            const float inv = shz_invf_fsrra(z < near_z ? near_z : z);
+            const float x = shz_fmaf(sgn[k][1], v[0], shz_fmaf(sgn[k][0], u[0], c[0])), y = shz_fmaf(sgn[k][1], v[1], shz_fmaf(sgn[k][0], u[1], c[1])), z = shz_fmaf(sgn[k][1], v[2], shz_fmaf(sgn[k][0], u[2], c[2]));
+            const float inv = shz_invf_fsrra(shz_fmaxf(z, near_z));
             pvr_vertex_t pv;
             pv.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
             pv.oargb = 0; pv.argb = argb;
@@ -15611,9 +15611,9 @@ static int sight_ray_clear(const float to[3]) {
         coll_trace_t t;
         if (!coll_trace_vision(from, end, &t)) return 1;
         if (t.material != 9 && t.material != 10) return 0;
-        for (int k = 0; k < 3; k++) from[k] += (end[k] - from[k]) * t.fraction;
+        for (int k = 0; k < 3; k++) from[k] = shz_lerpf(from[k], end[k], t.fraction);
         float dx = end[0] - from[0], dy = end[1] - from[1], dz = end[2] - from[2];
-        float len2 = dx * dx + dy * dy + dz * dz;
+        float len2 = shz_mag_sqr3f(dx, dy, dz);
         if (len2 < 1e-4f) return 1;
         float step = 0.02f * shz_inv_sqrtf(len2);   /* past the pane */
         for (int k = 0; k < 3; k++) from[k] += (end[k] - from[k]) * step;
@@ -15635,7 +15635,7 @@ static int character_hidden(const placement_t *pl, int translucent) {
     else return 0;
     if (h <= 0.0f) h = 0.6f;
     if (rad <= 0.0f) rad = 0.2f;
-    float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], d2 = dx * dx + dy * dy;
+    float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], d2 = shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy));
     if (d2 < OCCL_NEAR * OCCL_NEAR) { occl[slot].valid = 0; return 0; }
     if (!translucent && (!occl[slot].valid || occl_frame - occl[slot].tested >= OCCL_RETEST)) {
         if (!occl[slot].valid) occl[slot].seen = occl_frame;   /* a new actor starts drawn */
@@ -15943,12 +15943,12 @@ static const device_t *big_machine(const placement_t *pl) {
 }
 static float object_reach_rule(const model_t *m, const placement_t *pl, int *fades) {
     *fades = 0;
-    if (m->bridge_always && pl->kind == 5) return far_gameplay > 50.0f ? far_gameplay : 50.0f;   /* her ruling 2026-10-30: the a30 bridge always draws, cinematic included, up to 50 wu at least */
+    if (m->bridge_always && pl->kind == 5) return shz_fmaxf(far_gameplay, 50.0f);   /* her ruling 2026-10-30: the a30 bridge always draws, cinematic included, up to 50 wu at least */
     if (!cinema_mode && big_machine(pl)) return far_gameplay;   /* #105 B1: a big machine, no object reach (above) */
     if (cinema_mode || m->distant) return 0.0f;
     if (pl->vehicle) {
         if (m->enemy_ship)   /* ENEMY_SHIP_MODELS: OpenCE's z_far, not the sliders; no fade (OpenCE fades nothing in; by then it is a fogged card) */
-            return map_far > far_gameplay ? map_far : far_gameplay;
+            return shz_fmaxf(map_far, far_gameplay);
 #if DCE_MULTIPLAYER
         if (mp_mode) return far_gameplay;   /* F15.d (Cortana 11-03): a match culls no vehicle by range, parked or driven (OpenCE culls no object by range), as its actors below */
 #endif
@@ -16109,7 +16109,7 @@ static void portal_doors_build(void) {
             for (uint32_t i = 0; i < counts[2]; i++) group_gate[chunk_group_first[i]] |= chunk_gate[i];
         for (uint32_t k = 0; k < placement_count; k++) {   /* a static object: its bounding sphere, as placement_visibility's */
             const placement_t *pl = &placements[k];
-            const float rad = models[pl->model].radius * fabsf(pl->scale);
+            const float rad = models[pl->model].radius * shz_fabsf(pl->scale);
             for (uint32_t j = 0; j < n_list; j++) {
                 const portal_door_t *pd = &portal_door[list[j]];
                 placement_gate[k] |= (uint64_t)portal_door_leak_sphere(&pd->plane, pl->pos, rad) << (2 * pd->slot);
@@ -16732,7 +16732,7 @@ static int device_posed_bounds(const placement_t *pl, float centre[3], float *ra
     if (!any) return 0;
     float r2 = 0.0f;
     for (int k = 0; k < 3; k++) { centre[k] = 0.5f * (lo[k] + hi[k]); const float h = 0.5f * (hi[k] - lo[k]); r2 += h * h; }
-    *radius = sqrtf(r2);
+    *radius = shz_sqrtf(r2);
     return 1;
 }
 
@@ -16876,7 +16876,7 @@ static void cine_chief_row(const model_t *m, const placement_t *pl, unsigned tie
     *last = (typeof(*last)){ obj, cine_row_tick, pl->movie_star, (int)tier, mode, pl->representation, pl->lod, w6 != 0, a->detach_pending, a->parent_object, kids, kid, 1 };
     printf("CINE CHIEF tick %ld obj %lu slot %d star %d tier %u mode %s rep %u lod %u blend %u parent %ld detach %u kids %lu kid %lu held %u dist %.1f\n", (long)cine_row_tick, (unsigned long)obj,
            slot, pl->movie_star, tier, mode == IMPOSTOR_DRAW_NEAR ? "near" : mode == IMPOSTOR_DRAW_FAR ? "far" : mode == IMPOSTOR_DRAW_CARD ? "card" : "none", pl->representation, pl->lod, w6,
-           a->parent_object == UINT32_MAX ? -1L : (long)a->parent_object, a->detach_pending, (unsigned long)kids, (unsigned long)kid, pl->cine_held, (double)sqrtf(dist2));
+           a->parent_object == UINT32_MAX ? -1L : (long)a->parent_object, a->detach_pending, (unsigned long)kids, (unsigned long)kid, pl->cine_held, (double)shz_sqrtf(dist2));
 }
 /* CHIEF LIGHT (#108 item 7, Lead 2026-11-07; SERIAL_VERBOSE images only): the Chief's object lighting in a baked scene, as draw_models uses it (placement_lighting), every
  * 60 ticks of scene time, CHIEF_LIGHT_ROWS a scene: ambient, light 0 and light 1 colour (the vertex light takes them x OBJ_LIGHT_GAIN), the reflection tint (alpha r g b) and
@@ -16945,7 +16945,7 @@ static void draw_models(int translucent) {
         int moved_away = 0;   /* a posed machine whose bounds left its bind sphere (a lift, a bridge slab): range, cluster and frustum read where it is now */
         if ((!cinema_mode || cinema_devices) && pl->kind == 5 && device_posed(m, pl) && device_posed_bounds(pl, posed_centre, &posed_radius)) {
             const float ox = posed_centre[0] - pl->pos[0], oy = posed_centre[1] - pl->pos[1], oz = posed_centre[2] - pl->pos[2], rr = m->radius * pl->scale;
-            moved_away = ox*ox + oy*oy + oz*oz > rr * rr;
+            moved_away = shz_mag_sqr3f(ox, oy, oz) > rr * rr;
             if (moved_away) { dx = posed_centre[0] - cam[0]; dy = posed_centre[1] - cam[1]; dz = posed_centre[2] - cam[2]; }
         }
         const device_t *big_scene = cinema_mode ? big_machine(pl) : NULL;   /* #105 B2: a big machine in a baked scene, its OpenCE bounding sphere (big_machine) */
@@ -17102,7 +17102,7 @@ static void draw_models(int translucent) {
         const motion_card_t *motion = placement_motion(m, pl, &motion_sample, motion_centre, motion_basis);
         if (motion) {
             float dx = motion_centre[0] - cam[0], dy = motion_centre[1] - cam[1], dz = motion_centre[2] - cam[2];
-            dist2 = dx*dx + dy*dy + dz*dz;
+            dist2 = shz_mag_sqr3f(dx, dy, dz);
         }
         anim_mat_t skin[ANIM_MAX_NODES];
         /* A machine off its bind pose (device_posed) is posed at any range: an open door far away stays open. */
@@ -17596,7 +17596,7 @@ static void draw_weapon_mesh(int w, const float pos[3], const float r[9], int lo
      * lowest geometry at every distance (rifle 36 triangles, pistol 40, ...; a model without one, the rocket launcher and the sword, keeps its only mesh: draw_regions);
      * OUTPOST / FIREFIGHT keep WEAPON_MESH_NEAR. The first person weapon and the ONI DATABASE never come here. */
     /* her follow-up (2026-10-28): the map editor wins: its per-placement LOD of the carrier (held_card_t.lod) HIGH draws the near mesh, LOW the low one; AUTO the default above */
-    const int low = firefight_mode ? dx * dx + dy * dy + dz * dz > WEAPON_MESH_NEAR * WEAPON_MESH_NEAR : lod != PLACEMENT_LOD_HIGH;
+    const int low = firefight_mode ? shz_mag_sqr3f(dx, dy, dz) > WEAPON_MESH_NEAR * WEAPON_MESH_NEAR : lod != PLACEMENT_LOD_HIGH;
     draw_regions(m, low, 1, 0);
     draw_fade = 0.0f;
 }
@@ -17621,7 +17621,7 @@ static void draw_held_cards(uint32_t argb) {
             int gm = -1;
             for (uint32_t m = 0; m < model_count && gd && gd->model != 0xFFFF && gm < 0; m++) if (models[m].tag == gd->model) gm = (int)m;
             const float gx = p->pos[0] - cam[0], gy = p->pos[1] - cam[1];
-            if (gm < 0 || gx * gx + gy * gy > DROPPED_WEAPON_REACH * DROPPED_WEAPON_REACH) continue;
+            if (gm < 0 || shz_vec2_magnitude_sqr(shz_vec2_init(gx, gy)) > DROPPED_WEAPON_REACH * DROPPED_WEAPON_REACH) continue;
             held_card_t *gh = &held_cards[held_count++];
             static const float gflat[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
             gh->lod = PLACEMENT_LOD_AUTO; gh->scale = 1.0f; gh->model = (uint16_t)gm; gh->actor = -1;
@@ -17642,7 +17642,7 @@ static void draw_held_cards(uint32_t argb) {
             if (w < 0 || !models[w].card_mem) w = w >= 0 ? w : any;   /* no card anywhere: the model, drawn as its mesh */
         }
         float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1];
-        if (w < 0 || dx * dx + dy * dy > DROPPED_WEAPON_REACH * DROPPED_WEAPON_REACH) continue;
+        if (w < 0 || shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) > DROPPED_WEAPON_REACH * DROPPED_WEAPON_REACH) continue;
         held_card_t *h = &held_cards[held_count++];
         h->lod = PLACEMENT_LOD_AUTO; h->scale = 1.0f;
         static const float flat[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
@@ -17657,12 +17657,12 @@ static void draw_held_cards(uint32_t argb) {
         const impostor_t *im = m->card;
         if (k < held_mesh_upto) {   /* FIREFIGHT / OUTPOST hand: OpenCE's attached weapon object is its model (units.c:7675, objects.c:4126), never a card or a sprite */
             const float dx = h->pos[0] - cam[0], dy = h->pos[1] - cam[1], dz = h->pos[2] - cam[2];
-            if (dx * dx + dy * dy + dz * dz > FF_HELD_MESH_REACH * FF_HELD_MESH_REACH) continue;
+            if (shz_mag_sqr3f(dx, dy, dz) > FF_HELD_MESH_REACH * FF_HELD_MESH_REACH) continue;
             im = NULL;
         }
         if (!im || !m->card_mem || m->held_mesh) {   /* the atlas is not resident (VRAM), or the card lacks its additive blade (held_mesh): the weapon is its mesh */
             const float mx = h->pos[0] - cam[0], my = h->pos[1] - cam[1], mz = h->pos[2] - cam[2];
-            if (mx * mx + my * my + mz * mz > FF_HELD_MESH_REACH * FF_HELD_MESH_REACH) continue;   /* NO GUN CARDS: the campaign's gun meshes stop at FIREFIGHT's reach too (the rocket launcher has no low geometry) */
+            if (shz_mag_sqr3f(mx, my, mz) > FF_HELD_MESH_REACH * FF_HELD_MESH_REACH) continue;   /* NO GUN CARDS: the campaign's gun meshes stop at FIREFIGHT's reach too (the rocket launcher has no low geometry) */
             sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;   /* SH4DER-DC: each holder's sword out of step with the squad's */
             draw_weapon_mesh(h->model, h->pos, h->r, h->lod, h->scale);
             sh4der_phase = 0;
@@ -18136,7 +18136,7 @@ static void update_placement_anims(float dt) {
         if (pl->anim.anim < 0 || (!cinema_mode && (pl->actor >= 0 || pl->corpse)))   /* actors and bodies have their own animator (sync_actor_models) */
             continue;
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
-        if (dx * dx + dy * dy + dz * dz < MODEL_ANIM_FAR * MODEL_ANIM_FAR)
+        if (shz_mag_sqr3f(dx, dy, dz) < MODEL_ANIM_FAR * MODEL_ANIM_FAR)
             anim_update(&models[pl->model].graph->set, &pl->anim, dt);
     }
 }
@@ -18471,7 +18471,7 @@ static void flashlight_aim_update(void) {
         return;
     }
     for (int k = 0; k < 3; k++) {
-        flash_aim.pos[k] = cam[k] + (end[k] - cam[k]) * t.fraction;
+        flash_aim.pos[k] = shz_lerpf(cam[k], end[k], t.fraction);
         flash_aim.normal[k] = t.normal[k];
     }
     flash_aim.hit = shz_vec3_magnitude_sqr(shz_vec3_init(t.normal[0], t.normal[1], t.normal[2])) > 0.25f;
@@ -18495,7 +18495,7 @@ static __attribute__((unused)) void draw_flashlight_aim(void) {
         tangent = shz_vec3_cross(shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]), n);
     tangent = shz_vec3_normalize(tangent);
     shz_vec3_t bitangent = shz_vec3_cross(n, tangent);
-    float range = shz_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_init(d[0], d[1], d[2])));
+    float range = shz_vec3_magnitude(shz_vec3_init(d[0], d[1], d[2]));
     float size = 0.28f + 0.11f * range;   /* roughly the authored 20 degree full-strength cone at the hit */
     float uv[4];
     fx_sprite_uv(FX_SHEET_FLASH, 0, uv);
@@ -18551,7 +18551,7 @@ static int streak_screen(const float head[3], const float tail[3], screen_pt_t *
 /* the four vertices of a streak quad: the head's corners wh either side of the axis and the tail's wt (output pixels), the sprite's frame 0, additive when add.
  * The caller has checked the axis is not end-on (its length is at least ENERGY_END_ON_PX). */
 static void emit_streak_quad(unsigned sheet, int add, const screen_pt_t *h, const screen_pt_t *t, float wh, float wt, uint32_t argb) {
-    const float dx = t->x - h->x, dy = t->y - h->y, len = shz_sqrtf(dx * dx + dy * dy);
+    const float dx = t->x - h->x, dy = t->y - h->y, len = shz_vec2_magnitude(shz_vec2_init(dx, dy));
     const float nx = -dy / len, ny = dx / len;
     float uv[4];
     fx_sprite_uv(sheet, 0, uv);
@@ -18685,7 +18685,7 @@ static void draw_energy_shot(const float head[3], const float tail[3], float cor
         else energy_drop_tip++;
     }
     if (energy_shot_spin >= 0.0f && energy_halo_wanted(verts_left)) {   /* the roll: two small glows orbit the axis at the middle of the shot, opposite each other */
-        const float mx = (h.x + t.x) * 0.5f, my = (h.y + t.y) * 0.5f, ax = t.x - h.x, ay = t.y - h.y, al = shz_sqrtf(ax * ax + ay * ay);
+        const float mx = (h.x + t.x) * 0.5f, my = (h.y + t.y) * 0.5f, ax = t.x - h.x, ay = t.y - h.y, al = shz_vec2_magnitude(shz_vec2_init(ax, ay));
         const float r = SHOT_HALO(wh) * 0.8f, gr = wh > core_min ? wh * 0.9f : core_min * 0.9f;
         const shz_sincos_t sc = shz_sincosf(energy_shot_spin);
         float bx, by;   /* seen face on (end-on) the orbit is a circle on the screen, seen from the side it is a line across the axis with a little along it */
@@ -18955,7 +18955,7 @@ static void draw_solid_streak(const float head[3], const float tail[3], float ha
     float ih = shz_invf_fsrra(h[2]), it = shz_invf_fsrra(t[2]);
     float hx = 320.0f * rscale + scr_off + h[0] * ih * focal * xsq * rscale, hy = 240.0f * rscale - h[1] * ih * focal * rscale;
     float tx = 320.0f * rscale + scr_off + t[0] * it * focal * xsq * rscale, ty = 240.0f * rscale - t[1] * it * focal * rscale;
-    float dx = tx - hx, dy = ty - hy, len = sqrtf(dx * dx + dy * dy);
+    float dx = tx - hx, dy = ty - hy, len = shz_vec2_magnitude(shz_vec2_init(dx, dy));
     float wh = half * focal * ih * rscale, wt = half * focal * it * rscale;
     if (wh < FFS_MIN_PX) wh = FFS_MIN_PX;
     if (wt < FFS_MIN_PX) wt = FFS_MIN_PX;
@@ -18985,7 +18985,7 @@ static void ff_sprite(const float a[3], const float b[3], float half, uint32_t r
     draw_solid_streak(a, b, half, ffs_scale(rgb, bright));
     if (verts_left <= 12) return;
     float ta[3], tb[3];
-    for (int i = 0; i < 3; i++) { ta[i] = a[i] + (b[i] - a[i]) * 0.075f; tb[i] = a[i] + (b[i] - a[i]) * 0.925f; }
+    for (int i = 0; i < 3; i++) { ta[i] = shz_lerpf(a[i], b[i], 0.075f); tb[i] = shz_lerpf(a[i], b[i], 0.925f); }
     ta[2] += half * 0.4f; tb[2] += half * 0.4f;
     draw_solid_streak(ta, tb, half * FFS_TOP_WIDTH, ffs_scale(top_rgb, bright));
 }
@@ -18998,7 +18998,7 @@ static void ff_draw_missing_sprites(void) {
         const ff_loot_t *e = &ff_loot[i];
         if (e->model >= 0) continue;
         const float dx = e->pos[0] - cam[0], dy = e->pos[1] - cam[1], dz = e->pos[2] - cam[2];
-        if (dx * dx + dy * dy + dz * dz > FFS_REACH * FFS_REACH) continue;
+        if (shz_mag_sqr3f(dx, dy, dz) > FFS_REACH * FFS_REACH) continue;
         float len = ffs_default_len(e->kind) * FFS_GROW;
         const float half = ffs_half_from_len(ffs_default_len(e->kind)) * FFS_GROW;
         const shz_sincos_t sc = shz_sincosf(e->yaw);
@@ -19019,7 +19019,7 @@ static void pinata_floor_glows(void) {
         const gameplay_pickup_t *p = &gameplay.pickups[i];
         if (!p->occupied || p->model_tag || p->kind != GP_PICKUP_GRENADE + 1) continue;
         const float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1], dz = p->pos[2] - cam[2];
-        if (dx * dx + dy * dy + dz * dz > 30.0f * 30.0f) continue;
+        if (shz_mag_sqr3f(dx, dy, dz) > 30.0f * 30.0f) continue;
         const float head[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.05f };
         energy_shot_k = 0.925f + 0.075f * shz_sinf(shz_fmodf((float)(gameplay.tick + (uint32_t)i * 3u) * 0.5f, 6.2831853f));   /* the in-flight glow's pulse */
         draw_energy_shot(head, head, 0.045f, pinata_rgb(gameplay.tick, (uint32_t)i));
@@ -19031,7 +19031,7 @@ static void skull_markers_draw(void) {
     const float breath = 0.5f + 0.5f * shz_sinf((float)(gameplay.tick % 60u) * (6.2831853f / 60.0f));   /* 0..1, a 2 s period */
     for (const skull_place_t *p = skull_place_next(NULL); p && verts_left > 20; p = skull_place_next(p)) {
         const float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1], dz = p->pos[2] - cam[2];
-        if (dx * dx + dy * dy + dz * dz > SKULL_SEE_REACH * SKULL_SEE_REACH || !skull_free(p->skull)) continue;
+        if (shz_mag_sqr3f(dx, dy, dz) > SKULL_SEE_REACH * SKULL_SEE_REACH || !skull_free(p->skull)) continue;
         screen_pt_t a, b;
         if (!streak_screen(p->pos, p->pos, &a, &b)) continue;
         const unsigned halo = (unsigned)(60.0f + 70.0f * breath), core = (unsigned)(190.0f + 65.0f * breath);   /* additive: the colour scale is the opacity */
@@ -19159,7 +19159,7 @@ static float vlight_feather = VLIGHT_FEATHER;   /* the disc's softness and rim p
 static unsigned vlight_rim = VLIGHT_RIM;
 static int vlight_flat;   /* the vehicle lights: the lamp colour edge to core (her ask 2026-10-30: the ramp's white-hot core hid the colour); the lift halos keep the ramp */
 static void vlight_halo(const float c[3], float radius, const float rgb[3], float level) {
-    const unsigned rim = vlight_rim < 3u ? 3u : vlight_rim > VLIGHT_RIM_MAX ? VLIGHT_RIM_MAX : vlight_rim;
+    const unsigned rim = vlight_rim < 3u ? 3u : vlight_rim > VLIGHT_RIM_MAX ? VLIGHT_RIM_MAX : vlight_rim; /* no SH4ZAM equivalent: integer clamp */
     if (verts_left <= 12 + 3 * 3 * rim) return;
     static const float eye[3] = { 0.0f, 0.0f, 0.0f };
     float xyz[1 + 2 * VLIGHT_RIM_MAX][3], lv[1 + 2 * VLIGHT_RIM_MAX], edge[3], core[3], px[1 + 2 * VLIGHT_RIM_MAX], py[1 + 2 * VLIGHT_RIM_MAX], vi[1 + 2 * VLIGHT_RIM_MAX];
@@ -19351,7 +19351,7 @@ static void draw_lift_halos(void) {
         const int c0 = pl->cluster;
         if (c0 >= 0 && !(vis_bits[c0 >> 5] >> (c0 & 31) & 1u)) continue;   /* its cluster is not in view */
         const float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1];
-        if (dx * dx + dy * dy > LIFT_REACH * LIFT_REACH) continue;
+        if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) > LIFT_REACH * LIFT_REACH) continue;
         for (int h = 0; h < LIFT_HALOS; h++) {
             const float phase = shz_fractf(t * (1.0f / LIFT_CYCLE_S) + (float)h * (1.0f / LIFT_HALOS));
             const float age = phase * LIFT_CYCLE_S;
@@ -19396,7 +19396,7 @@ static void draw_lens_flares(void) {
         if (!dyn_set.placed[f->light]) continue;
         const float *p = dyn_set.pose[f->light];
         const float reach = f->far_fade > 0.0f ? f->far_fade : LENS_FLARE_REACH;
-        const float dx = p[0] - cam[0], dy = p[1] - cam[1], dz = p[2] - cam[2], dd = dx * dx + dy * dy + dz * dz;
+        const float dx = p[0] - cam[0], dy = p[1] - cam[1], dz = p[2] - cam[2], dd = shz_mag_sqr3f(dx, dy, dz);
         if (dd >= reach * reach) continue;
         if (dyn_set.cluster[f->light] >= 0 && !dyn_cluster_visible(dyn_set.cluster[f->light], NULL)) continue;
         int at = n;
@@ -19415,22 +19415,22 @@ static void draw_lens_flares(void) {
         dynlight_flare_frame_t fr;
         if (!dynlight_flare_eval(&dyn_set, pick[k], &fr)) continue;
         float to[3] = { fr.pos[0] - view_eye[0], fr.pos[1] - view_eye[1], fr.pos[2] - view_eye[2] };
-        const float len = shz_sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
+        const float len = shz_sqrtf(shz_mag_sqr3f(to[0], to[1], to[2]));
         if (len < 1e-4f) continue;
         const float inv_len = 1.0f / len;
         float eye[3] = { to[0] * inv_len, to[1] * inv_len, to[2] * inv_len };   /* eye to corona, unit */
         float cos_in = 1.0f;
-        if (f->scale_fn == 1) cos_in = -(fwd_axis[0] * fr.fwd[0] + fwd_axis[1] * fr.fwd[1] + fwd_axis[2] * fr.fwd[2]);
-        else if (f->scale_fn == 2) cos_in = -(fr.fwd[0] * eye[0] + fr.fwd[1] * eye[1] + fr.fwd[2] * eye[2]);
-        else if (f->scale_fn == 3) cos_in = fwd_axis[0] * eye[0] + fwd_axis[1] * eye[1] + fwd_axis[2] * eye[2];
-        const float depth = len * (fwd_axis[0] * eye[0] + fwd_axis[1] * eye[1] + fwd_axis[2] * eye[2]);
+        if (f->scale_fn == 1) cos_in = -shz_dot6f(fwd_axis[0], fwd_axis[1], fwd_axis[2], fr.fwd[0], fr.fwd[1], fr.fwd[2]);
+        else if (f->scale_fn == 2) cos_in = -shz_dot6f(fr.fwd[0], fr.fwd[1], fr.fwd[2], eye[0], eye[1], eye[2]);
+        else if (f->scale_fn == 3) cos_in = shz_dot6f(fwd_axis[0], fwd_axis[1], fwd_axis[2], eye[0], eye[1], eye[2]);
+        const float depth = len * shz_dot6f(fwd_axis[0], fwd_axis[1], fwd_axis[2], eye[0], eye[1], eye[2]);
         if (depth <= near_z) continue;
         const float b = dynlight_flare_brightness(f, depth, fr.scale, dynlight_flare_cone(f, cos_in)) * fr.alpha;
         if (!(b > 0.0f)) continue;   /* also a NaN */
         float w[3] = { fr.pos[0] - eye[0] * LENS_FLARE_LIFT, fr.pos[1] - eye[1] * LENS_FLARE_LIFT, fr.pos[2] - eye[2] * LENS_FLARE_LIFT }, c[3];
         to_camera(w, c);
         if (c[2] <= near_z || c[2] >= FAR_Z) continue;
-        float radius = (f->radius_lo + (f->radius_hi - f->radius_lo) * fr.scale) * lamp_knob(GH_LP_FLARE_SIZE);
+        float radius = shz_lerpf(f->radius_lo, f->radius_hi, fr.scale) * lamp_knob(GH_LP_FLARE_SIZE);
         if (f->refl_flags & 2u) radius *= depth;   /* _lens_flare_reflection_radius_not_scaled_by_distance_bit */
         const float inv = shz_invf_fsrra(c[2]);
         const float r = shz_fmaxf(radius * focal * inv * rscale, LENS_FLARE_MIN_PX);
@@ -19463,7 +19463,7 @@ static void draw_loot_beacons(void) {
     for (unsigned i = 0; i < ff_loot_count && verts_left > FFL_VERTS; i++) {   /* ff_loot_collect: the ring's far records and the drops */
         const ff_loot_t *p = &ff_loot[i];
         const float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1], dz = p->pos[2] - cam[2];
-        if (dx * dx + dy * dy + dz * dz > FFL_REACH * FFL_REACH) continue;
+        if (shz_mag_sqr3f(dx, dy, dz) > FFL_REACH * FFL_REACH) continue;
         const uint32_t rgb = ffl_rgb(p->kind);
         if (floors < FFL_FLOOR_MAX) { draw_floor_glow(p->pos, FFL_FLOOR_HALF, ffl_scale(rgb, FFL_FLOOR_LEVEL)); floors++; }
         if (drawn >= FFL_MAX) continue;
@@ -19518,8 +19518,8 @@ static void draw_projectiles(void) {
         const wpn_projectile_def_t *d = p->active ? weapon_projectile(p->def) : NULL;
         if (!d || (d->render_class == WPN_RENDER_BULLET && !firefight_mode)) continue;   /* FIREFIGHT draws an actor's bullet too (a bullet is not drawn at all in the campaign) */
         float head[3], tail[3];
-        for (int k = 0; k < 3; k++) head[k] = p->prev[k] + (p->pos[k] - p->prev[k]) * frac;
-        float speed = sqrtf(p->vel[0] * p->vel[0] + p->vel[1] * p->vel[1] + p->vel[2] * p->vel[2]);
+        for (int k = 0; k < 3; k++) head[k] = shz_lerpf(p->prev[k], p->pos[k], frac);
+        float speed = shz_sqrtf(shz_mag_sqr3f(p->vel[0], p->vel[1], p->vel[2]));
         float campaign_tail = ffb_campaign_tail(speed);   /* up to a bit under one world unit of streak (FIREFIGHT: twice that) */
         if (!firefight_mode) {   /* contrail_tail.h: the Scorpion shell's contrail ribbon is tens of wu in OpenCE (plasma bolts: no tail since her ruling 2026-10-30, below) */
             if (d->render_class == WPN_RENDER_TRACER && d->contrail_tag != WPN_NONE) {
@@ -19590,7 +19590,7 @@ static void draw_projectiles(void) {
             if (!attached) draw_energy_trail(i, p, head, ENERGY_NEEDLER_RGB);
             energy_verts_used += before - verts_left;
         } else if (p->flags & GP_PF_ATTACHED) {   /* a stuck projectile that is not a needle (a rocket, a grenade): a pulse */
-            float pulse = 0.55f + 0.45f * sinf((float)(gameplay.tick * 2 + i) * 0.7f);
+            float pulse = 0.55f + 0.45f * shz_sinf((float)(gameplay.tick * 2 + i) * 0.7f);
             argb = 0xff000000u | ((uint32_t)(220.0f * pulse) << 16) | ((uint32_t)(60.0f * pulse) << 8) | (uint32_t)(255.0f * pulse);
             draw_streak(FX_SHEET_FLASH, 1, head, head, 0.016f, argb);
         } else if (d->area_cutoff > 0.0f) {   /* the rocket: a bright head (its smoke trail is particles, spawned each tick) */
@@ -19616,9 +19616,9 @@ static void draw_projectiles(void) {
         float fade = 1.0f - t->age / t->life;
         float tail[3];   /* a bright segment 1.2 wu long that runs from the muzzle to the impact */
         float dx = t->b[0] - t->a[0], dy = t->b[1] - t->a[1], dz = t->b[2] - t->a[2];
-        float len = sqrtf(dx * dx + dy * dy + dz * dz);
+        float len = shz_sqrtf(shz_mag_sqr3f(dx, dy, dz));
         if (len < 0.01f) continue;
-        float at = len * (t->age / t->life), tail_at = fmaxf(at - (firefight_mode ? FFB_TRACER_SEG : 1.2f), 0.0f);   /* FIREFIGHT: 2.4 wu */
+        float at = len * (t->age / t->life), tail_at = shz_fmaxf(at - (firefight_mode ? FFB_TRACER_SEG : 1.2f), 0.0f);   /* FIREFIGHT: 2.4 wu */
         float head[3] = { t->a[0] + dx * (at / len), t->a[1] + dy * (at / len), t->a[2] + dz * (at / len) };
         tail[0] = t->a[0] + dx * (tail_at / len); tail[1] = t->a[1] + dy * (tail_at / len); tail[2] = t->a[2] + dz * (tail_at / len);
         uint32_t r = (t->rgb >> 16 & 255u), g = (t->rgb >> 8 & 255u), b = (t->rgb & 255u);
@@ -19852,7 +19852,7 @@ static void att_part(void *user, const fx_emitter_t *src, const fx_part_t *part,
             if (att_set.insts[d].owner_kind == 3 && att_set.insts[d].effect == part->effect) { att_script_spawn(d, pos, r, src->light); return; }
     } else if (part->kind == FX_PART_SOUND) {
         float dx = pos[0] - cam[0], dy = pos[1] - cam[1], dz = pos[2] - cam[2];
-        float dist = shz_sqrtf(dx * dx + dy * dy + dz * dz);
+        float dist = shz_sqrtf(shz_mag_sqr3f(dx, dy, dz));
         float near = shz_clampf(1.0f - dist * (1.0f / 40.0f), 0.2f, 1.0f);
         float side = dist > 1e-3f ? (dx * aim_right[0] + dy * aim_right[1] + dz * aim_right[2]) / dist : 0.0f;
         sfx_play(part->tag, (int)(120.0f * near * dialogue_duck_gain()), 128 + (int)(side * 90.0f));   /* sound_manager.c master gain: every non-dialogue class under dialogue */
@@ -19954,10 +19954,10 @@ static void att_update(float dt) {
     if (fx_pool.emitters != &att_set) att_restart();
     att_script_update(dt);
     if (cinema_mode) {
-        const int t = att_tier < 0 ? 0 : att_tier > 3 ? 3 : att_tier;
+        const int t = att_tier < 0 ? 0 : att_tier > 3 ? 3 : att_tier; /* no SH4ZAM equivalent: integer clamp */
         att_cinematic(dt, att_rate_by_tier[t], (uint32_t)(timer_ms_gettime64() * 30 / 1000));
     }
-    const int tier = att_tier < 0 ? 0 : att_tier > 3 ? 3 : att_tier;
+    const int tier = att_tier < 0 ? 0 : att_tier > 3 ? 3 : att_tier; /* no SH4ZAM equivalent: integer clamp */
     const unsigned cap = att_cap_by_tier[tier];
     const float reach = att_reach_by_tier[tier] > 0.0f ? att_reach_by_tier[tier] : FAR_Z;
     const uint32_t ticks = campaign_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
@@ -19991,7 +19991,7 @@ static void att_update(float dt) {
         if (c < 0 || !(vis_bits[c >> 5] >> (c & 31) & 1u)) { att_cull_cluster++; continue; }
         float at[3];
         att_first_point(em, d, at);
-        const float dx = at[0] - cam[0], dy = at[1] - cam[1], dz = at[2] - cam[2], d2 = dx * dx + dy * dy + dz * dz;
+        const float dx = at[0] - cam[0], dy = at[1] - cam[1], dz = at[2] - cam[2], d2 = shz_mag_sqr3f(dx, dy, dz);
         if (d2 > reach * reach) { att_cull_dist++; continue; }
         if (cap >= 255) {   /* Xtreme: every emitter in a visible cluster, as OpenCE */
             att_run(i, dt, att_rate_by_tier[tier], ticks); att_ran++;
@@ -20032,7 +20032,7 @@ static void draw_fx(void) {
         float vy = dx * up_axis[0] + dy * up_axis[1] + dz * up_axis[2];
         float vz = dx * fwd_axis[0] + dy * fwd_axis[1] + dz * fwd_axis[2];
         float s = fx_size(p);
-        if (vz - s < near_z || vz > FAR_Z || fabsf(vx) > (vz + s) * frustum_x + s || fabsf(vy) > (vz + s) * frustum_y + s)
+        if (vz - s < near_z || vz > FAR_Z || shz_fabsf(vx) > (vz + s) * frustum_x + s || shz_fabsf(vy) > (vz + s) * frustum_y + s)
             continue;
         float fade = fx_fade(p);
         int add = (p->flags & FX_ADDITIVE) != 0;
@@ -20574,7 +20574,7 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
             if (P->ray_hit) {
                 P->fraction = t.fraction;
                 for (int a = 0; a < 3; a++) {
-                    P->hit[a] = sc.centre[a] + (end[a] - sc.centre[a]) * t.fraction;
+                    P->hit[a] = shz_lerpf(sc.centre[a], end[a], t.fraction);
                     P->normal[a] = t.normal[a];
                 }
             }
@@ -20607,9 +20607,9 @@ static uint8_t sv_hdr_ready;
 
 /* A world direction in view space (the rotation of to_camera). */
 static void dir_to_camera(const float d[3], float out[3]) {
-    out[0] = d[0] * right_axis[0] + d[1] * right_axis[1] + d[2] * right_axis[2];
-    out[1] = d[0] * up_axis[0] + d[1] * up_axis[1] + d[2] * up_axis[2];
-    out[2] = d[0] * fwd_axis[0] + d[1] * fwd_axis[1] + d[2] * fwd_axis[2];
+    out[0] = shz_dot6f(d[0], d[1], d[2], right_axis[0], right_axis[1], right_axis[2]);
+    out[1] = shz_dot6f(d[0], d[1], d[2], up_axis[0], up_axis[1], up_axis[2]);
+    out[2] = shz_dot6f(d[0], d[1], d[2], fwd_axis[0], fwd_axis[1], fwd_axis[2]);
 }
 
 /* The outside bits of a view space point (one per side plane, near, far): a volume with every corner beyond the same one is off-screen. */
@@ -20905,7 +20905,7 @@ static int bump_setup(const bsp_chunk *c) {
     shz_vec3_t light=shz_vec3_normalize_safe(shz_vec3_sub(shz_vec3_init(cam[0],cam[1],cam[2]),centre));
     float x=shz_vec3_dot(light,f->tangent), y=shz_vec3_dot(light,f->bitangent);
     float z=shz_saturatef(shz_vec3_dot(light,f->normal));
-    float planar=x*x+y*y;
+    float planar=shz_vec2_magnitude_sqr(shz_vec2_init(x, y));
     float q=planar>1e-12f ? shz_atan2f(y,x) : 0.0f;
     if (q<0.0f) q+=6.28318530718f;
     /* Flat texel stays at unity: K1+K2=255. Slopes facing away darken;
@@ -21053,7 +21053,7 @@ static void ng_rebuild(int snow) {
         if (!match) continue;
         const float bx = cam[0] < c->lo[0] ? c->lo[0] - cam[0] : cam[0] > c->hi[0] ? cam[0] - c->hi[0] : 0.0f;
         const float by = cam[1] < c->lo[1] ? c->lo[1] - cam[1] : cam[1] > c->hi[1] ? cam[1] - c->hi[1] : 0.0f;
-        if (bx * bx + by * by > reach_sq) continue;
+        if (shz_vec2_magnitude_sqr(shz_vec2_init(bx, by)) > reach_sq) continue;
         const uint16_t *idx = &indices[c->first_index];
         const bsp_vertex *src = &vertices[c->first_vertex];
         for (uint32_t p = 0; p < c->index_count;) {   /* as the bump walk: strips are a length, then that many indices */
@@ -21067,7 +21067,7 @@ static void ng_rebuild(int snow) {
                 const float lox = shz_fminf(shz_fminf(a->x, b->x), d->x), hix = shz_fmaxf(shz_fmaxf(a->x, b->x), d->x);
                 const float loy = shz_fminf(shz_fminf(a->y, b->y), d->y), hiy = shz_fmaxf(shz_fmaxf(a->y, b->y), d->y);
                 const float qx = cam[0] < lox ? lox - cam[0] : cam[0] > hix ? cam[0] - hix : 0.0f, qy = cam[1] < loy ? loy - cam[1] : cam[1] > hiy ? cam[1] - hiy : 0.0f;
-                const float near_d = qx * qx + qy * qy;
+                const float near_d = shz_vec2_magnitude_sqr(shz_vec2_init(qx, qy));
                 if (near_d > reach_sq) continue;
                 const shz_vec3_t normal = shz_vec3_cross(shz_vec3_init(b->x - a->x, b->y - a->y, b->z - a->z), shz_vec3_init(d->x - a->x, d->y - a->y, d->z - a->z));
                 if (normal.z * normal.z < 0.25f * shz_vec3_magnitude_sqr(normal)) continue;   /* steeper than 60 degrees: a wall of the same shader has no grass, no crust */
@@ -21096,7 +21096,7 @@ static void ng_rebuild(int snow) {
                         if (!ng_tuft(cx, cy, &dx, &dy, &height)) continue;
                         const float px = (float)cx * NG_CELL + dx, py = (float)cy * NG_CELL + dy;
                         const float rx = px - cam[0], ry = py - cam[1];
-                        if (rx * rx + ry * ry > tuft_sq) continue;
+                        if (shz_vec2_magnitude_sqr(shz_vec2_init(rx, ry)) > tuft_sq) continue;
                         const float u = ((px - a->x) * e2y - (py - a->y) * e2x) * inv, v = ((py - a->y) * e1x - (px - a->x) * e1y) * inv;
                         if (u < 0.0f || v < 0.0f || u + v > 1.0f) continue;
                         ng_tuft_t *t = &ng_tufts[ng_tuft_count++];
@@ -21112,13 +21112,13 @@ static void ng_rebuild(int snow) {
 
 static void ng_lists_for(int snow) {
     const float dx = cam[0] - ng_centre[0], dy = cam[1] - ng_centre[1];
-    if (!ng_valid || dx * dx + dy * dy > NG_MOVE_SQ) ng_rebuild(snow);
+    if (!ng_valid || shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) > NG_MOVE_SQ) ng_rebuild(snow);
 }
 
 static inline void ng_vertex(float *o, float x, float y, float z, float u, float v, detail_fade_t fade) {
     const shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(x, y, z));
     o[0] = p.x; o[1] = p.y; o[2] = p.z; o[3] = u; o[4] = v;
-    o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(fade, shz_sqrtf(shz_vec3_magnitude_sqr(p))));
+    o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(fade, shz_vec3_magnitude(p)));
 }
 
 /* TR, draw_detail's mode: a shell, one lift, one mask. */
@@ -21148,7 +21148,7 @@ static void ng_draw_tufts(const ng_picture_t *pic, int lit) {
     for (int t = 0; t < ng_tuft_count && verts_left > 12; t++) {
         const ng_tuft_t *tuft = &ng_tufts[t];
         const shz_vec3_t b = shz_xmtrx_transform_point3(shz_vec3_init(tuft->x, tuft->y, tuft->z));
-        const float r = shz_sqrtf(shz_vec3_magnitude_sqr(b));
+        const float r = shz_vec3_magnitude(b);
         const float f = detail_fade_at(detail_fade_init(NG_TUFT_REACH), r);
         if (f >= 1.0f || b.z < near_z) continue;
         const shz_vec3_t top = shz_xmtrx_transform_point3(shz_vec3_init(tuft->x, tuft->y, tuft->z + tuft->height * (1.0f - f)));
@@ -22179,7 +22179,7 @@ static void verbose_build(float y) {
         int best=-1;float best_d=1e30f;
         for(uint32_t i=0;i<f->actor_count;i++) {
             const float *p=f->actors[i].position;
-            float dx=p[0]-cam[0],dy=p[1]-cam[1],dz=p[2]-cam[2],d=dx*dx+dy*dy+dz*dz;
+            float dx=p[0]-cam[0],dy=p[1]-cam[1],dz=p[2]-cam[2],d=shz_mag_sqr3f(dx,dy,dz);
             if(d<best_d) { best_d=d;best=(int)i; }
         }
         if(best>=0) {
@@ -22203,7 +22203,7 @@ static void verbose_build(float y) {
         for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied) {
             live++;
             const float *p=gameplay.actors[i].pos;
-            float dx=p[0]-cam[0],dy=p[1]-cam[1],dz=p[2]-cam[2],d=dx*dx+dy*dy+dz*dz;
+            float dx=p[0]-cam[0],dy=p[1]-cam[1],dz=p[2]-cam[2],d=shz_mag_sqr3f(dx,dy,dz);
             if(d<near_d) near_d=d;
         }
         snprintf(line,sizeof(line),"POS %.2f %.2f %.2f  yaw %.2f pit %.2f  ground %d  hp %.0f sh %.0f",
@@ -22469,7 +22469,7 @@ static void perf_feed(void) {
     }
     pw_push(&perf_win, ph, PL_PHASES, total);
     const float ovl = (float)frame_profile.last_us[FP_OVERLAY] * 0.001f;
-    perf_overlay_ms = perf_overlay_ms > 0.0f ? perf_overlay_ms + (ovl - perf_overlay_ms) * 0.05f : ovl;
+    perf_overlay_ms = perf_overlay_ms > 0.0f ? shz_lerpf(perf_overlay_ms, ovl, 0.05f) : ovl;
     if (kos) {
         const uint64_t now = timer_ns_gettime64();
         if (perf_kp.running) kp_frame(&perf_kp, now);
@@ -23558,7 +23558,7 @@ static float floor_below_in(float x, float y, float zmax, int cluster) {
             /* Barycentric floor height is independent of strip winding. */
             const bsp_vertex *a = &v[a_index], *b = &v[b_index], *d = &v[d_index];
             float den = (b->y - d->y) * (a->x - d->x) + (d->x - b->x) * (a->y - d->y);
-            if (fabsf(den) < 1e-8f)
+            if (shz_fabsf(den) < 1e-8f)
                 continue;
             float inv_den = shz_invf(den);
             float l0 = ((b->y - d->y) * (x - d->x) + (d->x - b->x) * (y - d->y)) * inv_den;
@@ -23620,7 +23620,7 @@ static void loadout_gun(vmu_loadout_t *l, int line, unsigned kind, int mag, int 
     if (d->rounds_loaded_maximum > 0) {
         int max = d->rounds_loaded_maximum + d->rounds_total_maximum, n = mag + reserve;
         if (max > 9999) max = 9999;
-        n = n < 0 ? 0 : n > max ? max : n;
+        n = n < 0 ? 0 : n > max ? max : n; /* no SH4ZAM equivalent: integer clamp */
         uint8_t w = 1;
         for (int v = max; v >= 10; v /= 10) w++;
         l->count[line] = (int16_t)n; l->width[line] = w;
@@ -24209,7 +24209,7 @@ static void build_chunk_order(void) {
         if (chunk_cone && bsp_wound && chunk_cone[i][3] >= 0.0f) {   /* every triangle faces away from the eye: (e - p) . n <= 0 for all */
             const float *k = chunk_cone[i];
             shz_vec3_t ax = shz_vec3_init(k[0], k[1], k[2]), e = shz_vec3_init(cam[0], cam[1], cam[2]);
-            float dist = shz_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_sub(e, shz_vec3_init(k[5], k[6], k[7]))));
+            float dist = shz_vec3_magnitude(shz_vec3_sub(e, shz_vec3_init(k[5], k[6], k[7])));
             if (shz_vec3_dot(e, ax) - k[4] < -(dist + k[8]) * k[3] - 1e-3f) { prof_cone_skipped++; continue; }
         }
         /* distance to the nearest point of the box, not its centre: a big floor under the eye has a far centre, sorted last it was
@@ -24444,7 +24444,7 @@ static void space_planet_triangle(const float *a, const float *b, const float *c
         if (old_in != new_in) {
             float t = (.001f - last[2]) * shz_invf(cur[2] - last[2]);
             for (int k = 0; k < XF_STRIDE; k++)
-                poly[count][k] = last[k] + (cur[k] - last[k]) * t;
+                poly[count][k] = shz_lerpf(last[k], cur[k], t);
             poly[count++][2] = .001f;
         }
         if (new_in) memcpy(poly[count++], cur, XF_STRIDE * sizeof(float));
@@ -25203,7 +25203,7 @@ static void firefight_draw(int translucent) {
         const ff_arena_t *arena = ff_arena_of(&ff_world);
         const float ox = ff_origin_x(&ff_world), oy = ff_origin_y(&ff_world), radius = ff_radius(&ff_world);
         const float ex = cam[0] - ox, ey = cam[1] - oy;
-        const float near_edge = ff_barrier_alpha(arena, sqrtf(ex * ex + ey * ey) + (arena->radius - radius));   /* any wall within reach of the camera at all: the distance to this world's edge */
+        const float near_edge = ff_barrier_alpha(arena, shz_vec2_magnitude(shz_vec2_init(ex, ey)) + (arena->radius - radius));   /* any wall within reach of the camera at all: the distance to this world's edge */
         if (near_edge > 0.01f && ff_barrier_on(&ff_world)) {   /* the barrier: a ring wall, only the stretch within FF_BARRIER_FADE of the camera shows, fading in per segment, brightest at the touch (OUTPOST M2: a rooms piece has none) */
             enum { SEG = 48 };
             const float base = ff_world.bsp ? cam[2] - 3.0f : 0.0f, height = ff_world.bsp ? cam[2] + 3.0f : 2.4f;   /* a BSP arena's ground rises and falls: a band round the eye */
@@ -25878,7 +25878,7 @@ static void firefight_hud(void) {
         const int hv = firefight_vehicle_find(ff_veh.hog_serial);
         if (hv >= 0) {
             const float dx = vehicles.v[hv].com[0] - gameplay.player_pos[0], dy = vehicles.v[hv].com[1] - gameplay.player_pos[1];
-            const int metres = (int)(shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy))) * 3.048f + 0.5f);   /* 1 wu = 10 ft */
+            const int metres = (int)(shz_vec2_magnitude(shz_vec2_init(dx, dy)) * 3.048f + 0.5f);   /* 1 wu = 10 ft */
             snprintf(line, sizeof(line), "%s  %d O'CLOCK  %d M", ff_veh.notice == 1 ? "WARTHOG INBOUND" : "WARTHOG", ffvh_clock(dx, dy, yaw), metres);
             ff_center(122.0f, line, 0.7f, ff_fade(0x9cff9c, FFVH_NOTICE_S - ff_veh.notice_age));
         }
@@ -25907,7 +25907,7 @@ static void firefight_hud(void) {
         for (unsigned i = 0; i < FFA_BOTS; i++)   /* a downed bot close by: what to do */
             if (ff_allies.bot[i].state == FFA_DOWNED && ff_allies.player_state == FFA_ALIVE && !ff.over) {
                 const float dx = ff_allies.bot[i].pos[0] - gameplay.player_pos[0], dy = ff_allies.bot[i].pos[1] - gameplay.player_pos[1];
-                if (dx * dx + dy * dy < 6.0f * 6.0f) {
+                if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) < 6.0f * 6.0f) {
                     snprintf(line, sizeof(line), "CROUCH BY %s TO REVIVE", ffa_name((int)i + 1));
                     ff_center(330.0f, line, 0.6f, ffa_argb((int)i + 1));
                     if (ff_allies.reviving[i + 1] != 0xFF && ff_allies.bot_v[i].progress > 0.0f) {
@@ -26389,7 +26389,7 @@ static void dd_frame(void) {
 #else
     if (dd_ctl.detail_on) detail_far = dd_ctl.detail;   /* S3: the live detail distance (the fade edge slides with it) */
 #endif
-    if (fabsf(dd_ctl.pct - dd_applied) >= 0.05f) {
+    if (shz_fabsf(dd_ctl.pct - dd_applied) >= 0.05f) {
         dd_applied = dd_ctl.pct;
         draw_scale = dd_ctl.pct * 0.01f;
         far_gameplay = map_far * draw_scale;
@@ -26483,7 +26483,7 @@ static void render_world(void) {
         pfog_on = has && planarfog_select(&pfog_set, clusters[sky_cluster].fog, cam, fog_atmo ? fog_state.cur.start : 0.0f,
                                           fog_atmo ? fog_state.cur.opaque : 0.0f, fog_atmo ? fog_state.cur.max_density : 0.0f, &pfog_frame);
         if (pfog_on && sky_index < 0 && fog_atmo && fog_state.cur.opaque > 0.0f && pfog_frame.inv_distance < 1.0f / fog_state.cur.opaque)
-            pfog_frame.inv_distance = 1.0f / fog_state.cur.opaque;
+            pfog_frame.inv_distance = shz_invf(fog_state.cur.opaque);
         if (pfog_on) planarfog_view(&pfog_frame, view_mat.elem);   /* the models' plane, in this frame's view space */
     }
     light_frame++;      /* placement_lighting: one update per placement this frame */
@@ -26751,10 +26751,10 @@ static void observer_check_penetration(const float focus[3], const float fwd[3],
             const float middle=(upper+lower)*0.5f;
             float t=1.0f;
             const int hit=observer_ray_differential(focus,desired,pert[best],middle,&t);
-            if(hit && fabsf(t-last_hit_t)<0.1f) { upper=middle;last_hit_t=t; }
+            if(hit && shz_fabsf(t-last_hit_t)<0.1f) { upper=middle;last_hit_t=t; }
             else { lower=middle;last_miss_t=hit ? t : 1.0f; }
         }
-        const float scale=fabsf(last_miss_t<last_hit_t ? lower : upper);
+        const float scale=shz_fabsf(last_miss_t<last_hit_t ? lower : upper);
         *distance*=(1.0f-scale)*best_t+scale*first_t;
     } else *distance*=first_t;
 }
@@ -26802,7 +26802,7 @@ static void script_camera_first_person(void) {
     const shz_vec3_t lu=shz_vec3_cross(right,lf);
     const shz_vec3_t wu=shz_vec3_add(shz_vec3_add(shz_vec3_scale(vf,lu.x),shz_vec3_scale(vl,lu.y)),shz_vec3_scale(vu,lu.z));
     /* set_camera's angles (the dead camera's conversion above) */
-    const float y=shz_atan2f(wf.y,wf.x),p=shz_asinf(fmaxf(-1.0f,fminf(1.0f,wf.z)));
+    const float y=shz_atan2f(wf.y,wf.x),p=shz_asinf(shz_fmaxf(-1.0f,shz_fminf(1.0f,wf.z)));
     shz_sincos_t ys=shz_sincosf(y),ps=shz_sincosf(p);
     const shz_vec3_t level_right=shz_vec3_init(ys.sin,-ys.cos,0.0f),level_up=shz_vec3_init(-ps.sin*ys.cos,-ps.sin*ys.sin,ps.cos);
     const float pose[7]={eye[0],eye[1],eye[2],y,p,shz_atan2f(-shz_vec3_dot(wu,level_right),shz_vec3_dot(wu,level_up)),1.2217305f};   /* DEGREES_TO_RADIANS(70) */
@@ -26829,16 +26829,16 @@ static void script_camera_follow(void) {
     if(scam.rel_left>0.0f && scam.rel_total>0.0f) {   /* camera_set_relative over ticks: smootherstep from the start offset and angles (the short way round for yaw and roll) */
         const float t=1.0f-scam.rel_left/scam.rel_total,k=t*t*t*(t*(t*6.0f-15.0f)+10.0f);
         for(int i=0;i<3;i++) {
-            off[i]=scam.rel_from_off[i]+(scam.rel_off[i]-scam.rel_from_off[i])*k;
+            off[i]=shz_lerpf(scam.rel_from_off[i],scam.rel_off[i],k);
             float d=ang[i]-scam.rel_from_ang[i];
-            if(i!=1) d-=6.2831853f*roundf(d*(1.0f/6.2831853f));
+            if(i!=1) d-=6.2831853f*shz_roundf(d*(1.0f/6.2831853f));
             ang[i]=scam.rel_from_ang[i]+d*k;
         }
     }
     shz_sincos_t ys=shz_sincosf(ang[0]),ps=shz_sincosf(ang[1]),rs=shz_sincosf(ang[2]);
     const float fwd[3]={ps.cos*ys.cos,ps.cos*ys.sin,ps.sin};   /* set_camera's forward; up = cos roll * up0 - sin roll * right0 */
     const float up[3]={-rs.cos*ps.sin*ys.cos-rs.sin*ys.sin,-rs.cos*ps.sin*ys.sin+rs.sin*ys.cos,rs.cos*ps.cos};
-    float dot=off[0]*fwd[0]+off[1]*fwd[1]+off[2]*fwd[2];
+    float dot=shz_dot6f(off[0],off[1],off[2],fwd[0],fwd[1],fwd[2]);
     if(dot>0.0f) dot=0.0f;
     float distance=-dot,origin[3];
     for(int i=0;i<3;i++) origin[i]=focus[i]+off[i]-dot*fwd[i];
@@ -26847,7 +26847,7 @@ static void script_camera_follow(void) {
          * The pod's pose is a PC bake, not OpenCE's simulation, and skims the canyon floor; a ray along this leg that meets the floor stops 0.15 wu in front of it. */
         coll_trace_t t;
         if(coll_trace(focus,origin,0.0f,&t) && t.fraction<1.0f)
-            for(int i=0;i<3;i++) origin[i]=focus[i]+(origin[i]-focus[i])*t.fraction+t.normal[i]*0.15f;
+            for(int i=0;i<3;i++) origin[i]=shz_fmaf(t.normal[i],0.15f,shz_lerpf(focus[i],origin[i],t.fraction));
         if(distance!=0.0f) observer_check_penetration(origin,fwd,up,&distance,0.02f);
     }
     for(int i=0;i<3;i++) { scam.cur[i]=scam.to[i]=origin[i]-fwd[i]*distance;scam.cur[3+i]=ang[i]; }
@@ -26918,7 +26918,7 @@ static void render(void) {
         const float saved_cam[3]={cam[0],cam[1],cam[2]},saved_yaw=yaw,saved_pitch=pitch,saved_roll=camera_roll,saved_focal=focal;
         const float *f=dv->forward,*u=dv->up;
         memcpy(cam,dv->eye,sizeof(cam));
-        yaw=shz_atan2f(f[1],f[0]);pitch=shz_asinf(fmaxf(-1.0f,fminf(1.0f,f[2])));
+        yaw=atan2_refined(f[1],f[0]);pitch=shz_asinf(shz_fmaxf(-1.0f,shz_fminf(1.0f,f[2])));
         shz_sincos_t y=shz_sincosf(yaw),p=shz_sincosf(pitch);
         shz_vec3_t level_right=shz_vec3_init(y.sin,-y.cos,0.0f),level_up=shz_vec3_init(-p.sin*y.cos,-p.sin*y.sin,p.cos);
         shz_vec3_t up=shz_vec3_init(u[0],u[1],u[2]);
@@ -27088,7 +27088,7 @@ static void vehicle_sound_frame(float dt) {
             const int type = vehsound_actor_type(a->model_tag);
             if (type < 0 || !vehsound_machine_reach((unsigned)type, view.cam, a->pos)) continue;
             const float dx = a->pos[0] - view.cam[0], dy = a->pos[1] - view.cam[1], dz = a->pos[2] - view.cam[2];
-            slot_of[n] = i; type_of[n] = type; d2[n] = dx * dx + dy * dy + dz * dz + (a->state == GP_DEAD ? 1.0e6f : 0.0f); n++;   /* a corpse (it stays in its slot until the row is reused) sorts after every live sentinel: it fades out its hum only in a free place */
+            slot_of[n] = i; type_of[n] = type; d2[n] = shz_mag_sqr3f(dx, dy, dz) + (a->state == GP_DEAD ? 1.0e6f : 0.0f); n++;   /* a corpse (it stays in its slot until the row is reused) sorts after every live sentinel: it fades out its hum only in a free place */
         }
         const int picked = sh_nearest(d2, n, 1.0e30f, pick, SH_MAX_SOURCES);
         for (int j = 0; j < picked && count < VEHSND_MAX_SOURCES; j++) {
@@ -27191,7 +27191,7 @@ static __attribute__((noinline)) int thruster_cast(const vehicle_pose_t *vp, con
         f[k] = vp->r[3 * k] * local.elem[0] + vp->r[3 * k + 1] * local.elem[1] + vp->r[3 * k + 2] * local.elem[2];
     }
     const shz_vec3_t fwd = shz_vec3_normalize_safe(shz_vec3_init(f[0], f[1], f[2]));
-    const shz_vec3_t axis = fabsf(fwd.z) < 0.9f ? shz_vec3_init(0.0f, 0.0f, 1.0f) : shz_vec3_init(1.0f, 0.0f, 0.0f);
+    const shz_vec3_t axis = shz_fabsf(fwd.z) < 0.9f ? shz_vec3_init(0.0f, 0.0f, 1.0f) : shz_vec3_init(1.0f, 0.0f, 0.0f);
     const shz_vec3_t u = shz_vec3_normalize_safe(shz_vec3_cross(fwd, axis));
     const shz_vec3_t n2 = shz_vec3_cross(fwd, u);
     const shz_sincos_t sc = shz_sincosf(6.2831853f * thruster_rand());
@@ -27202,7 +27202,7 @@ static __attribute__((noinline)) int thruster_cast(const vehicle_pose_t *vp, con
     if (!coll_trace(w, b, 0.0f, &tr) || tr.fraction >= 1.0f) return 1;
     const float scale = shz_clampf(-fwd.z * (1.0f - tr.fraction) * power, 0.0f, 1.0f);
     if (scale <= 0.0f) return 1;
-    const float dn = dir.x * tr.normal[0] + dir.y * tr.normal[1] + dir.z * tr.normal[2];
+    const float dn = shz_dot6f(dir.x, dir.y, dir.z, tr.normal[0], tr.normal[1], tr.normal[2]);
     const float point[3] = { w[0] + dir.x * tr.fraction, w[1] + dir.y * tr.fraction, w[2] + dir.z * tr.fraction };
     const float refl[3] = { dir.x - 2.0f * dn * tr.normal[0], dir.y - 2.0f * dn * tr.normal[1], dir.z - 2.0f * dn * tr.normal[2] };   /* reflect_vector3d */
     matfx_vehicle(foot, 0, 0, point, refl, scale, ridden);
@@ -27299,7 +27299,7 @@ static void vehicle_damage_smoke(float dt) {
         if(!v->created || !(v->flags&VEH_F_DAMAGED) || v->type>=vehicle_defs.type_count) continue;
         const vehfx_vehicle_t *row=vehfx_vehicle(vehicle_defs.types[v->type].vehi_tag);
         if(!row || !row->damaged || !(row->damaged_threshold>0.0f) || !(v->body<row->damaged_threshold)) continue;
-        const float dx=v->com[0]-cam[0],dy=v->com[1]-cam[1],dz=v->com[2]-cam[2],d2=dx*dx+dy*dy+dz*dz;
+        const float dx=v->com[0]-cam[0],dy=v->com[1]-cam[1],dz=v->com[2]-cam[2],d2=shz_mag_sqr3f(dx,dy,dz);
         for(int k=0;k<VEH_SMOKE_MAX;k++)
             if(d2<best[k]) {
                 for(int j=VEH_SMOKE_MAX-1;j>k;j--) { best[j]=best[j-1];pick[j]=pick[j-1]; }
@@ -27850,7 +27850,7 @@ static int body_cluster(int body) {
     const float *feet=body<0 ? gameplay.player_pos : gameplay.actors[body].pos;
     int k=body+1;
     float dx=feet[0]-vis_cluster_at[k][0],dy=feet[1]-vis_cluster_at[k][1],dz=feet[2]-vis_cluster_at[k][2];
-    if(vis_cluster_epoch[k]!=vis_epoch || dx*dx+dy*dy+dz*dz>0.25f*0.25f) {
+    if(vis_cluster_epoch[k]!=vis_epoch || shz_mag_sqr3f(dx,dy,dz)>0.25f*0.25f) {
         float probe[3]={feet[0],feet[1],feet[2]+0.3f};   /* off the floor: the feet point itself can sit on the solid side */
         vis_cluster[k]=(int16_t)cluster_at(probe);memcpy(vis_cluster_at[k],feet,12);vis_cluster_epoch[k]=vis_epoch;
     }
@@ -27866,7 +27866,7 @@ static int activating_cluster(void) {
     float at[3];
     if(!name || !nav_object_position(name-1u,at)) return -1;
     float dx=at[0]-pvs_act_at[0],dy=at[1]-pvs_act_at[1],dz=at[2]-pvs_act_at[2];
-    if(pvs_act_name!=name || pvs_act_epoch!=vis_epoch || dx*dx+dy*dy+dz*dz>0.25f*0.25f) {
+    if(pvs_act_name!=name || pvs_act_epoch!=vis_epoch || shz_mag_sqr3f(dx,dy,dz)>0.25f*0.25f) {
         pvs_act_cluster=(int16_t)cluster_at(at);memcpy(pvs_act_at,at,12);pvs_act_name=name;pvs_act_epoch=vis_epoch;
     }
     return pvs_act_cluster;
@@ -28034,11 +28034,11 @@ static int bip_step(unsigned body,const amove_body_t *who,float pos[3],const flo
         pos[0]=contact.x;pos[1]=contact.y;pos[2]=contact.z;
         amove_moved(body,pos);
         float leg[3]={rest.x,rest.y,0.0f};
-        if(leg[0]*leg[0]+leg[1]*leg[1]>1.0e-8f) {   /* the rest of the step along the panel, through the mover (the walls still count) */
+        if(shz_vec2_magnitude_sqr(shz_vec2_init(leg[0],leg[1]))>1.0e-8f) {   /* the rest of the step along the panel, through the mover (the walls still count) */
             float mid[3];memcpy(mid,pos,12);
             amove_step(body,who,gameplay.tick,pos,leg);
             float g=bip_world_clip_t(&mk,mid,pos,radius,lift,n);
-            if(g<1.0f) { for(int k=0;k<3;k++) pos[k]=mid[k]+(pos[k]-mid[k])*g;amove_moved(body,pos); }
+            if(g<1.0f) { for(int k=0;k<3;k++) pos[k]=shz_lerpf(mid[k],pos[k],g);amove_moved(body,pos); }
         }
         blocked=1;
     }
@@ -28056,7 +28056,7 @@ static int bip_probe(const amove_body_t *who,float pos[3],const float delta[3],f
     int blocked=amove_probe_reach(who,pos,delta,&r);
     bipmove_set_ignore_object(-1);
     float n[3],f=bip_world_clip_t(&mk,origin,pos,amove_radius(who),amove_origin_lift(who),n);
-    if(f<1.0f) { for(int k=0;k<3;k++) pos[k]=origin[k]+(pos[k]-origin[k])*f;blocked=1;r*=f; }
+    if(f<1.0f) { for(int k=0;k<3;k++) pos[k]=shz_lerpf(origin[k],pos[k],f);blocked=1;r*=f; }
     mover_end(&mk,MK_PROBE);
     if(reach) *reach=r;   /* the share of the walk the body got along its own path (a slope is not a block), then the door / prop clip */
     return blocked;
@@ -28094,7 +28094,7 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
     /* OpenCE's physics is a fixed 30 Hz tick (bipeds.c steps the support rule, the ground plane and gravity once a tick). A frame longer than a tick (the outdoor maps run at 15 to 25 fps) is
      * walked in pieces of at most a tick: one long step over uneven floor left the ground and landed again two to four times as often as the same walk at 30 Hz (tests/strafe_test.c on the real
      * c10 exterior: 2860 / 3921 / 4299 ground changes at 50 / 66 / 100 ms against 1360 at 33 ms, 1066 / 1794 / 1490 in pieces), and every hop was a jerk of the step the camera follows. */
-    unsigned pieces=(unsigned)ceilf(dt*PM_TICKS-0.05f);
+    unsigned pieces=(unsigned)shz_ceilf(dt*PM_TICKS-0.05f);
     if(pieces<1) pieces=1;
     if(pieces>4) pieces=4;
     const float piece_dt=dt/(float)pieces;
@@ -29246,10 +29246,10 @@ static void dead_camera_frame(float dt) {
 static int world_sound(const float pos[3],uint32_t sound,int volume) {
     if(sound==WPN_NONE) return -1;
     float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
-    float dist=sqrtf(dx*dx+dy*dy+dz*dz);
+    float dist=shz_sqrtf(shz_mag_sqr3f(dx,dy,dz));
     float near=1.0f-dist*(1.0f/45.0f);
     near=near<0.15f ? 0.15f : near>1.0f ? 1.0f : near;
-    float side=dist>1e-3f ? (dx*aim_right[0]+dy*aim_right[1]+dz*aim_right[2])/dist : 0.0f;
+    float side=dist>1e-3f ? shz_divf(dx*aim_right[0]+dy*aim_right[1]+dz*aim_right[2],dist) : 0.0f;
     return sfx_play(sound,(int)((float)volume*near),128+(int)(side*90.0f));
 }
 
@@ -29419,7 +29419,7 @@ static unsigned carrier_burst(uint32_t id,const float feet[3],const float info[3
         if(burst_pending>=BURST_QUEUE) { carrier_burst_log[2]++;continue; }
         burst_form_t *q=&burst_queue[burst_pending++];
         q->parent=id;q->at[0]=feet[0]+offset[0];q->at[1]=feet[1]+offset[1];q->at[2]=feet[2]+offset[2];
-        q->yaw=atan2f(offset[1],offset[0]);   /* placement_data.forward is the drawn angle's direction */
+        q->yaw=atan2_refined(offset[1],offset[0]);   /* placement_data.forward is the drawn angle's direction */
         queued++;
     }
     printf("carrier %lu burst: %u of %u infection forms queued\n",(unsigned long)id,queued,count);
@@ -29513,7 +29513,7 @@ static void firefight_kill(uint32_t id) {
         if (dead->death_part == GP_PART_HEAD) flags |= FF_K_HEADSHOT;
         if (dead->death_kind == GP_HIT_MELEE) flags |= FF_K_MELEE;
         if (dead->death_kind == GP_HIT_EXPLOSION && weapon.kind != WPN_ROCKET) flags |= FF_K_GRENADE;
-        if (!player_grounded || fabsf(dead->vel[2]) > 0.02f) flags |= FF_K_AIRBORNE;
+        if (!player_grounded || shz_fabsf(dead->vel[2]) > 0.02f) flags |= FF_K_AIRBORNE;
         if (weapon.kind < WPN_TYPES && ff.looted[weapon.kind]) flags |= FF_K_LOOTED;
         if (weapon.kind < WPN_TYPES) ff.kill_with[weapon.kind]++;
     }
@@ -30236,7 +30236,7 @@ static void firefight_allies_start(void) {
         const shz_sincos_t sc = shz_sincosf(0.5f + (float)i * 2.0943951f);
         float at[3] = { gameplay.player_pos[0] + sc.cos * 2.0f, gameplay.player_pos[1] + sc.sin * 2.0f, 0.0f };
         if (ff_world.bsp && i + 1 < ff_world.bsp->start_count) memcpy(at, ff_world.bsp->starts[i + 1], sizeof(at));   /* 69 ARENA: the baked starts beside the player's */
-        campaign_synth_unit(&campaign, FF_BOT_ROW0 + i, ff_bot_ros.model_tag[i], ff_bot_ros.variant_tag[i], GP_MARINE, GP_HUMAN, at, shz_atan2f(-sc.sin, -sc.cos), 1);
+        campaign_synth_unit(&campaign, FF_BOT_ROW0 + i, ff_bot_ros.model_tag[i], ff_bot_ros.variant_tag[i], GP_MARINE, GP_HUMAN, at, atan2_refined(-sc.sin, -sc.cos), 1);
         made++;
     }
     ff.bots = (uint8_t)made;
@@ -30633,7 +30633,7 @@ static void firefight_hog_seats(void) {
         vehicle_bounding_centre(&vehicle_defs, wv, centre);
         const float hull_r = vehicle_defs.types[wv->type].bounding_radius;
         const float to_hull = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(centre[0], centre[1]))) - hull_r;
-        const int level = fabsf(a->pos[2] + COLL_RADIUS - feet[2]) < FFVH_BOARD_LEVEL_WU;   /* not from a ledge above or a floor below */
+        const int level = shz_fabsf(a->pos[2] + COLL_RADIUS - feet[2]) < FFVH_BOARD_LEVEL_WU;   /* not from a ledge above or a floor below */
         if (level && to_hull < FFVH_BOARD_NEAR_WU) { if (ff_board_near[i] < 255) ff_board_near[i]++; } else ff_board_near[i] = 0;
         if (level && (to_hull < FFVH_BOARD_NEXT_WU || ff_board_near[i] >= FFVH_BOARD_NEAR_TICKS ||
                       shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(feet[0], feet[1])) < FFVH_BOARD_SIT_WU * FFVH_BOARD_SIT_WU)) {
@@ -30666,7 +30666,7 @@ static void firefight_hog_seats(void) {
     const int reviver = ffa_reviver(&gameplay, &ff_allies);
     ffhl_pack_t packs[GP_MAX_PICKUPS];   /* the packs a hurt bot may get out for (firefight_heal.h ffhl_seat) */
     ffa_bot_packs(&gameplay, packs);
-    const float hog_speed = shz_sqrtf(v->vel[0] * v->vel[0] + v->vel[1] * v->vel[1]) * 30.0f;   /* wu a second (vel is wu a tick) */
+    const float hog_speed = shz_vec2_magnitude(shz_vec2_init(v->vel[0], v->vel[1])) * 30.0f;   /* wu a second (vel is wu a tick) */
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         const ffa_bot_t *b = &ff_allies.bot[i];
         ffh_bot_t *o = &bots[i];
@@ -30710,7 +30710,7 @@ static void firefight_hog_seats(void) {
     if (driver_bot < 0) return;
     if (out.driver_hold) { vehicle_ai_go_to(&vehicles, vi, v->com); return; }
     if (in.player_role >= 0) { if (vehicle_ai_driver(vi)->order) vehicle_ai_go_to(&vehicles, vi, NULL); return; }   /* he rides: the arena's positions (only an order is cleared: P4 keeps its choice) */
-    const float dx = v->com[0] - gameplay.player_pos[0], dy = v->com[1] - gameplay.player_pos[1], d = shz_sqrtf(dx * dx + dy * dy);
+    const float dx = v->com[0] - gameplay.player_pos[0], dy = v->com[1] - gameplay.player_pos[1], d = shz_vec2_magnitude(shz_vec2_init(dx, dy));
     if (d < 4.0f) { vehicle_ai_go_to(&vehicles, vi, v->com); return; }   /* at his side: wait for him */
     const float k = 3.0f / d, side[3] = { gameplay.player_pos[0] + dx * k, gameplay.player_pos[1] + dy * k, gameplay.player_pos[2] };
     vehicle_ai_go_to(&vehicles, vi, side);   /* DRIVE / PICK_UP without him aboard: to his side */
@@ -30748,7 +30748,7 @@ static void firefight_sentinels_tick(float dt) {
             {
                 const float down[3] = { a->pos[0], a->pos[1], a->pos[2] - (FFS_ALT_MAX + 4.0f) };
                 coll_trace_t g;
-                if (coll_trace(a->pos, down, 0.05f, &g)) floor_z = a->pos[2] + (down[2] - a->pos[2]) * g.fraction;
+                if (coll_trace(a->pos, down, 0.05f, &g)) floor_z = shz_lerpf(a->pos[2], down[2], g.fraction);
             }
             float thr[3], fwd[2], delta[3];
             ffs_throttle(s, a->pos, kind, goal, centre, floor_z, a->yaw, thr, fwd);
@@ -30908,12 +30908,12 @@ static void firefight_range_tick(float dt) {
             ff_range.row[k] = -1;
             if (k >= ff_range.cfg.targets) continue;
             float x = (float)oba_range_spots[k][0] * 0.1f, y = (float)oba_range_spots[k][1] * 0.1f;
-            const float r = shz_sqrtf(x * x + y * y), keep = r > lim && r > 0.0f ? lim / r : 1.0f;
+            const float r = shz_vec2_magnitude(shz_vec2_init(x, y)), keep = r > lim && r > 0.0f ? shz_divf(lim, r) : 1.0f;
             x *= keep; y *= keep;
             ff_range.at[k][0] = ox + x; ff_range.at[k][1] = oy + y;
             const int walk = walking && (k & 1u);   /* every other target paces, the first `walking` of them */
             walking -= (unsigned)walk;
-            const float inv = r > 0.0f ? 1.0f / r : 0.0f;
+            const float inv = r > 0.0f ? shz_invf(r) : 0.0f;
             ff_range.lane[k][0] = walk ? -y * inv : 0.0f; ff_range.lane[k][1] = walk ? x * inv : 0.0f;
             firefight_range_spawn(k);
         }
@@ -30975,7 +30975,7 @@ static void firefight_spawn_spot(ff_order_t *o, const float player[2]) {
     if (!gameplay.player.dead) {   /* the player: the camera's eye and facing */
         ffsp_watcher_t *p = &w[nw++];
         memcpy(p->pos, cam, sizeof(p->pos));
-        const float l2 = aim_fwd[0] * aim_fwd[0] + aim_fwd[1] * aim_fwd[1];
+        const float l2 = shz_vec2_magnitude_sqr(shz_vec2_init(aim_fwd[0], aim_fwd[1]));
         const float k = l2 > 1e-6f ? shz_inv_sqrtf(l2) : 0.0f;
         p->fwd[0] = aim_fwd[0] * k; p->fwd[1] = aim_fwd[1] * k;
         p->range = FFSP_VIEW_WU; p->all_round = l2 <= 1e-6f;   /* looking straight up or down: all round */
@@ -30998,7 +30998,7 @@ static void firefight_spawn_spot(ff_order_t *o, const float player[2]) {
             if ((v->gunner < 0 && v->driver < 0) || nw >= FFSP_MAX_WATCHERS) continue;
             ffsp_watcher_t *p = &w[nw++];
             p->pos[0] = v->com[0]; p->pos[1] = v->com[1]; p->pos[2] = v->com[2] + 1.0f;
-            const float l2 = v->forward[0] * v->forward[0] + v->forward[1] * v->forward[1];
+            const float l2 = shz_vec2_magnitude_sqr(shz_vec2_init(v->forward[0], v->forward[1]));
             const float k = l2 > 1e-6f ? shz_inv_sqrtf(l2) : 0.0f;
             p->fwd[0] = v->forward[0] * k; p->fwd[1] = v->forward[1] * k;
             p->range = FFSP_VIEW_WU; p->all_round = v->gunner >= 0 || l2 <= 1e-6f;   /* a turret turns: it sees all round */
@@ -31008,7 +31008,7 @@ static void firefight_spawn_spot(ff_order_t *o, const float player[2]) {
     if (i < 0) return;   /* no spot at all: the director's point */
     o->x = spot[i][0];
     o->y = spot[i][1];
-    o->yaw = shz_atan2f(player[1] - o->y, player[0] - o->x);   /* facing the player */
+    o->yaw = atan2_refined(player[1] - o->y, player[0] - o->x);   /* facing the player */
 }
 
 static void firefight_lost_tick(void);   /* after combat_world (below): the last wave's LOST units */
@@ -31025,7 +31025,7 @@ static float okz_ground_probe(void *user, float x, float y) {   /* the first sur
     const float z0 = ff_world.bsp ? ff_world.bsp->centre[2] : 0.0f, a[3] = { x, y, z0 + 25.0f }, b[3] = { x, y, z0 - 400.0f };
     coll_trace_t t;
     if (!coll_trace_vision(a, b, &t) || t.fraction <= 0.0f) return OKZ_NONE;
-    return a[2] + (b[2] - a[2]) * t.fraction;
+    return shz_lerpf(a[2], b[2], t.fraction);
 }
 /* The arena's floor, measured once per arena (the key is its centre and radius): the lowest of the BSP ground probed under the circle every 2 wu and of the arena's baked cells (starts,
  * ring, spawns, vehicles, drive positions: tools/assets/arena_bake.py, standable cells), minus the margin; the level's chunk boxes touching the circle only when neither exists. */
@@ -31059,7 +31059,7 @@ static float ffsr_ground(void *user, float x, float y, float zc) {   /* the firs
     const float a[3] = { x, y, zc + 25.0f }, b[3] = { x, y, zc - 40.0f };
     coll_trace_t t;
     if (!coll_trace_vision(a, b, &t) || t.fraction <= 0.0f) return FFSR_NO_GROUND;
-    return a[2] + (b[2] - a[2]) * t.fraction;
+    return shz_lerpf(a[2], b[2], t.fraction);
 }
 static int ffsr_sweep(void *user, const float a[3], const float b[3]) {   /* the body sphere along the way in; the barrier lets a body in */
     (void)user;
@@ -31143,7 +31143,7 @@ static void firefight_tick(float dt, int accept, int back) {
         unsigned shots = 0;
         for (unsigned k = 0; k < WPN_TYPES; k++) shots += ff.shots[k];
         const float mx = gameplay.player_pos[0] - ff.chat_pos[0], my = gameplay.player_pos[1] - ff.chat_pos[1];
-        if (shots != ff.chat_shots || mx * mx + my * my > 0.0004f) ffc_note_activity(&ff.chat);
+        if (shots != ff.chat_shots || shz_vec2_magnitude_sqr(shz_vec2_init(mx, my)) > 0.0004f) ffc_note_activity(&ff.chat);
         const int dry = weapon.mag <= 0 && weapon.reserve <= 0 && shots != ff.chat_shots;
         if (dry && !ff.chat_dry) ffc_event(&ff.chat, FFC_S_AMMO_OUT, FFC_NO_BOT);
         if (shots != ff.chat_shots) ff.chat_dry = (uint8_t)dry;
@@ -31253,7 +31253,7 @@ static int impact_sound_ok(const float pos[3],uint32_t tag) {
     static uint32_t last_tag[8],last_tick[8],any_tick;
     static unsigned next;
     const float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
-    if(dx*dx+dy*dy+dz*dz>40.0f*40.0f) return 0;
+    if(shz_mag_sqr3f(dx,dy,dz)>40.0f*40.0f) return 0;
     const uint32_t now=gameplay.tick;
     if(now-any_tick<2u) return 0;
     for(unsigned i=0;i<8;i++) if(last_tag[i]==tag && now-last_tick[i]<3u) return 0;
@@ -31270,7 +31270,7 @@ static void projectile_impact_fx(uint32_t id,const float pos[3],const float norm
     if(!d) return;
     if(frame_seen!=gameplay.tick){frame_seen=gameplay.tick;frame_count=0;}
     const float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
-    if(dx*dx+dy*dy+dz*dz>25.0f*25.0f || frame_count>=4) return;
+    if(shz_mag_sqr3f(dx,dy,dz)>25.0f*25.0f || frame_count>=4) return;
     if(d->render_class==WPN_RENDER_BOLT) {
         const uint32_t rgb=rgb565_to_rgb(d->light_rgb565 ? d->light_rgb565 : 0x3d9f,1.0f);
         fx_plasma_impact(&fx_pool,pos,normal,(float)(rgb>>16&255u)*(1.0f/255.0f),(float)(rgb>>8&255u)*(1.0f/255.0f),(float)(rgb&255u)*(1.0f/255.0f));
@@ -31308,7 +31308,7 @@ static void body_impact_fx(uint32_t id,const float pos[3],const float dir[3]) {
     /* Halo: DCE DEPARTURE (her ruling 2026-10-29): the Chief's armour bleeds red, the tag's tint is pale peach (MAT_CYBORG_ARMOR 21, the enum in gameplay.c:2039; the player's rule in find_hit, gameplay.c:2534) */
     if(sp->tint565 && (id>>14&63u)!=21u) { const uint32_t c=rgb565_to_rgb(sp->tint565,1.0f);rgb[0]=(float)(c>>16&255u)*(1.0f/255.0f);rgb[1]=(float)(c>>8&255u)*(1.0f/255.0f);rgb[2]=(float)(c&255u)*(1.0f/255.0f); }
     const float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
-    if(dx*dx+dy*dy+dz*dz<=25.0f*25.0f && (sp->burst_count || sp->trail_count))
+    if(shz_mag_sqr3f(dx,dy,dz)<=25.0f*25.0f && (sp->burst_count || sp->trail_count))
         fx_blood_spatter(&fx_pool,pos,dir,rgb,sp->burst_count,sp->burst_radius,sp->trail_count,sp->trail_radius,sp->trail_speed,sp->trail_life);
     if(sp->decal_reach<=0.0f) return;
     if(sp->decal_marker==WPN_MARK_NONE) return;
@@ -31327,7 +31327,7 @@ static void body_impact_fx(uint32_t id,const float pos[3],const float dir[3]) {
     const float to[3]={pos[0]+mv.x*sp->decal_reach,pos[1]+mv.y*sp->decal_reach,pos[2]+mv.z*sp->decal_reach};
     coll_trace_t t;coll_trace_vision(pos,to,&t);   /* structure only (see above): no objcoll hook, no coll_trace */
     if(t.fraction>=1.0f) return;
-    const float at[3]={pos[0]+(to[0]-pos[0])*t.fraction,pos[1]+(to[1]-pos[1])*t.fraction,pos[2]+(to[2]-pos[2])*t.fraction};
+    const float at[3]={shz_lerpf(pos[0],to[0],t.fraction),shz_lerpf(pos[1],to[1],t.fraction),shz_lerpf(pos[2],to[2],t.fraction)};
     fx_blood_decal(&fx_pool,at,t.normal,sp->decal_radius,rgb);
 }
 /* #111: the Flood's death effects (OpenCE objects/damage.c; the recipes are export_matfx.py FLOOD_KEYS, capped): an infection form's death (object_deplete_body :555, its
@@ -31338,7 +31338,7 @@ static void body_impact_fx(uint32_t id,const float pos[3],const float dir[3]) {
 #define FLOOD_FX_FAR 40.0f
 static void flood_fx_at(uint32_t key,const float at[3],uint32_t snd) {
     const float dx=at[0]-cam[0],dy=at[1]-cam[1],dz=at[2]-cam[2],up[3]={0.0f,0.0f,1.0f};
-    if(dx*dx+dy*dy+dz*dz>FLOOD_FX_FAR*FLOOD_FX_FAR) return;
+    if(shz_mag_sqr3f(dx,dy,dz)>FLOOD_FX_FAR*FLOOD_FX_FAR) return;
     matfx_body_effect(key,at,up);
     if(snd!=WPN_NONE) world_sound(at,snd,220);
 }
@@ -31353,7 +31353,7 @@ static void flood_fx_event(unsigned kind,uint32_t id,const float pos[3],const fl
         static const float flood_blood[3]={0.18f,0.25f,0.12f};   /* the tags' Flood blood (blood aoe flood's tint); the splat: blood hunter splat, radius 0.15..0.225 */
         const float from[3]={a->pos[0],a->pos[1],a->pos[2]+0.3f},to[3]={a->pos[0],a->pos[1],a->pos[2]-1.0f};
         coll_trace_t t;coll_trace_vision(from,to,&t);
-        if(t.fraction<1.0f) { const float at[3]={from[0],from[1],from[2]+(to[2]-from[2])*t.fraction};fx_blood_decal(&fx_pool,at,t.normal,0.19f,flood_blood); }
+        if(t.fraction<1.0f) { const float at[3]={from[0],from[1],shz_lerpf(from[2], to[2], t.fraction)};fx_blood_decal(&fx_pool,at,t.normal,0.19f,flood_blood); }
         return;
     }
     const int blast=kind==GP_EVENT_ACTOR_HURT ? ((int)target[2]&2)!=0 : a->death_kind==GP_HIT_EXPLOSION;
@@ -31429,8 +31429,8 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             const wpn_def_t *d=weapon_def(kind);
             uint32_t h=(id*2654435761u)^0x9e3779b9u;
             float u1=(float)((h>>8)&0xffff)/65535.0f,u2=(float)((h*2246822519u>>8)&0xffff)/65535.0f;
-            float frac=v->drop_loaded_lo+(v->drop_loaded_hi-v->drop_loaded_lo)*u1;   /* "drop weapon loaded": a fraction of the magazine / battery */
-            frac=fminf(fmaxf(frac,0.0f),1.0f);
+            float frac=shz_lerpf(v->drop_loaded_lo,v->drop_loaded_hi,u1);   /* "drop weapon loaded": a fraction of the magazine / battery */
+            frac=shz_fminf(shz_fmaxf(frac,0.0f),1.0f);
             int battery=d->rounds_loaded_maximum<=0;
             /* actors.c:3375-3407: a zero range leaves the weapon at weapon_new's default (a full magazine, the rest of the initial rounds) */
             int def_loaded=d->rounds_total_initial<d->rounds_loaded_maximum ? d->rounds_total_initial : d->rounds_loaded_maximum;
@@ -31505,7 +31505,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             actor_fire_start(i,&gameplay.actors[i]);
             if(firefight_mode && !ff_is_bot_id(id)) {   /* OUTPOST FIREFIGHT: a big flash at an enemy's muzzle you can see across the arena (fx_enemy_flash), only within 45 wu of the camera */
                 const float fdx=pos[0]-cam[0],fdy=pos[1]-cam[1];
-                if(fdx*fdx+fdy*fdy<45.0f*45.0f) fx_enemy_flash(&fx_pool,pos,t && !t->hitscan);
+                if(shz_vec2_magnitude_sqr(shz_vec2_init(fdx,fdy))<45.0f*45.0f) fx_enemy_flash(&fx_pool,pos,t && !t->hitscan);
             }
             break;
         }
@@ -31728,8 +31728,8 @@ static void firefight_outside_tick(float dt) {
         }
         if (flyer) continue;
         if (outside && !ffsr_timer[i].entered) {   /* the walk in: the lane's inside end, on this body's radial */
-            const float len = shz_sqrtf(d2), k = len > 1e-3f ? in_r / len : 0.0f;
-            a->goal[0] = ox + (a->pos[0] - ox) * k; a->goal[1] = oy + (a->pos[1] - oy) * k; a->goal[2] = a->pos[2];
+            const float len = shz_sqrtf(d2), k = len > 1e-3f ? shz_divf(in_r, len) : 0.0f;
+            a->goal[0] = shz_lerpf(ox, a->pos[0], k); a->goal[1] = shz_lerpf(oy, a->pos[1], k); a->goal[2] = a->pos[2];
             a->goal_valid = 1; ffsr_walking[i] = 1;
             a->ai_flags |= GP_AI_FORCE_ACTIVE;   /* gameplay.c tick_dormancy puts a unit the player's PVS cannot see to sleep after 2 s: an outside walker must keep walking */
         } else if (ffsr_walking[i]) { a->goal_valid = 0; a->ai_flags &= (uint16_t)~GP_AI_FORCE_ACTIVE; ffsr_walking[i] = 0; }   /* in: the AI's own again */
@@ -31956,7 +31956,7 @@ static void hitchm_frame_end(void) { memset(&hitchm, 0, sizeof(hitchm)); hitchm_
 #endif
 static float ai_body_trace_for(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]) {
     float pos[3]={a[0],a[1],a[2]-AI_PATH_LIFT},delta[3]={b[0]-a[0],b[1]-a[1],0.0f};
-    float length=shz_sqrtf(delta[0]*delta[0]+delta[1]*delta[1]);
+    float length=shz_vec2_magnitude(shz_vec2_init(delta[0],delta[1]));
     if(length<1.0e-4f) return 1.0f;
     if(actor && amove_on()) {   /* OpenCE mover: the stateless probe of THIS actor's biped row, nothing of its state is touched. The mover keeps its speed along a slope, so the answer is the
                                  * share of the walk it covered (amove_probe_reach), not the xy it made; a drop it would fall off counts as blocked there */
@@ -31988,7 +31988,7 @@ static int aiq_start(void *user,const gameplay_actor_t *actor,const float a[3],c
     (void)user;
     if(!actor || !amove_on() || amove_probe_mode()!=AMOVE_PROBE_OLD) return -1;
     float pos[3]={a[0],a[1],a[2]-AI_PATH_LIFT},delta[3]={b[0]-a[0],b[1]-a[1],0.0f};
-    const float length=shz_sqrtf(delta[0]*delta[0]+delta[1]*delta[1]);
+    const float length=shz_vec2_magnitude(shz_vec2_init(delta[0],delta[1]));
     if(length<1.0e-4f) return -1;
     int q=-1;
     for(int k=0;k<AMOVE_PROBE_JOBS && q<0;k++) if(!aiq[k].live) q=k;
@@ -32119,7 +32119,7 @@ static const gameplay_actor_t *conv_actor(uint32_t spawn) {
 }
 static float conv_player_distance(const gameplay_actor_t *a) {
     const float dx = a->pos[0] - gameplay.player_pos[0], dy = a->pos[1] - gameplay.player_pos[1], dz = a->pos[2] - gameplay.player_pos[2];
-    return shz_sqrtf(dx * dx + dy * dy + dz * dz);
+    return shz_sqrtf(shz_mag_sqr3f(dx, dy, dz));
 }
 static void conv_set_hold(unsigned bit, int on) {   /* bit k: conversation k's begin, k + CAMPAIGN_MAX_CONVERSATIONS: its flagged lines */
     if (bit >= 2 * CAMPAIGN_MAX_CONVERSATIONS) return;
@@ -32258,10 +32258,10 @@ static int level_vehicle_danger(void *user,const float pos[3],float out[7]) {
     for(int vi=0;vi<VEHICLE_MAX;vi++) {
         const vehicle_t *v=&vehicles.v[vi];
         if(!v->created || v->parent || v->type>=vehicle_defs.type_count || !vehicle_runs_over(&vehicle_defs.types[v->type])) continue;
-        if(v->vel[0]*v->vel[0]+v->vel[1]*v->vel[1]+v->vel[2]*v->vel[2] <= 0.0011111111f) continue;
+        if(shz_mag_sqr3f(v->vel[0],v->vel[1],v->vel[2]) <= 0.0011111111f) continue;
         float bc[3];
         vehicle_bounding_centre(&vehicle_defs,v,bc);
-        const float r=vehicle_defs.types[v->type].bounding_radius,dx=pos[0]-bc[0],dy=pos[1]-bc[1],d=shz_sqrtf(dx*dx+dy*dy);
+        const float r=vehicle_defs.types[v->type].bounding_radius,dx=pos[0]-bc[0],dy=pos[1]-bc[1],d=shz_vec2_magnitude(shz_vec2_init(dx,dy));
         if(d>=r+10.0f || d>=best) continue;
         best=d;found=1;
         out[0]=bc[0];out[1]=bc[1];out[2]=bc[2];out[3]=v->vel[0];out[4]=v->vel[1];out[5]=v->vel[2];out[6]=r;
@@ -32566,14 +32566,14 @@ static void firefight_separate(void) {
             if (d2 > 1.0e-6f) dir = shz_vec2_scale(d, shz_inv_sqrtf(d2));
             else { const shz_sincos_t sc = shz_sincosf((float)(i * 7 + j) * 0.9f); dir = shz_vec2_init(sc.cos, sc.sin); }   /* one spot: a repeatable direction */
             float push = (reach - (d2 > 1.0e-6f ? shz_sqrtf(d2) : 0.0f)) * 0.5f;
-            if (push > FF_SEP_STEP) push = FF_SEP_STEP;
+            push = shz_fminf(push, FF_SEP_STEP);
             push_xy[i][0] += dir.x * push; push_xy[i][1] += dir.y * push;
             push_xy[j][0] -= dir.x * push; push_xy[j][1] -= dir.y * push;
         }
     }
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         float dx = push_xy[i][0], dy = push_xy[i][1];
-        const float l2 = dx * dx + dy * dy;
+        const float l2 = shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy));
         if (!(l2 > 1.0e-10f)) continue;
         if (l2 > FF_SEP_STEP * FF_SEP_STEP) { const float k = FF_SEP_STEP * shz_inv_sqrtf(l2); dx *= k; dy *= k; }   /* at most FF_SEP_STEP a frame, as one pair gave */
         gameplay_actor_t *u = &gameplay.actors[i];
@@ -32637,7 +32637,7 @@ static void unload_watch_frame(void) {
         const float dx=a->pos[0]-w->at[0],dy=a->pos[1]-w->at[1];
         printf("AIPOST: id %u slot %d +%ld enc %u sq %u plat %u uflags %02x state %u fpos %d list %d clflags %02x | actor st %d dormant %d/%d aiflags %04x goal %d tgt %d fac %d kind %d moved %.1f%s\n",
                (unsigned)w->id,w->slot-1,(long)(ai_state.tick-w->tick),(unsigned)u->encounter,(unsigned)u->squad,(unsigned)u->platoon,(unsigned)u->flags,(unsigned)u->state,(int)u->position,(int)u->cl.list,(unsigned)u->cl.flags,
-               (int)a->state,(int)a->dormant,(int)a->dormant_desire,(unsigned)a->ai_flags,(int)a->goal_valid,(int)a->target,(int)a->faction,(int)a->kind,shz_sqrtf(dx*dx+dy*dy),a->state==GP_DEAD ? " DEAD" : "");
+               (int)a->state,(int)a->dormant,(int)a->dormant_desire,(unsigned)a->ai_flags,(int)a->goal_valid,(int)a->target,(int)a->faction,(int)a->kind,shz_vec2_magnitude(shz_vec2_init(dx,dy)),a->state==GP_DEAD ? " DEAD" : "");
     }
 }
 
@@ -32653,10 +32653,10 @@ static void ai_frame(float dt) {
     /* PERF_PLAN phase 6 item 7 [D]: the catch-up cap of gameplay_update (gameplay.h GP_MAX_STEPS), with its clip and epsilon, so the AI and the
      * combat update always run the same number of ticks; the ticks over the cap are dropped (gameplay.dropped_ticks counts the frames). */
     const unsigned step_cap=gameplay_step_cap;   /* F-FRAMETIME-CATCHUP: GP_MAX_STEPS at rest, half of it while the frames are sustained-slow (catchup_cap.h) */
-    float step_dt=dt>GP_STEP*step_cap ? GP_STEP*step_cap : dt;
+    float step_dt=shz_fminf(dt, GP_STEP*step_cap);
     unsigned steps=0;
     for(ai_acc+=step_dt;ai_acc+0.000001f>=GP_STEP && steps++<step_cap;) {
-        ai_acc-=GP_STEP;if(ai_acc<0.0f) ai_acc=0.0f;
+        ai_acc=shz_fmaxf(ai_acc-GP_STEP, 0.0f);
         const uint64_t ft_a0=FT_AI_T0(steps);
         prof_ai_ticks++;vehicle_boarding_tick();ai_update(&ai_state,&ai_data,&campaign,&gameplay,&world);
         FT_AI_DONE(ft_a0,steps);
@@ -32711,7 +32711,7 @@ static void populate_actors(void) {
         for(unsigned k=0;k<gameplay.persistent_count;k++) if(gameplay.persistent[k].id==s->id) { pos=gameplay.persistent[k].pos;break; }
         for(int k=0;k<GP_MAX_ACTORS;k++) if(gameplay.actors[k].occupied && gameplay.actors[k].id==s->id) { pos=gameplay.actors[k].pos;break; }
         float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
-        candidates[count++]=(chunk_key_t){s->id<populate_rows && riding[s->id] ? -1.0f : dx*dx+dy*dy+dz*dz,(uint16_t)i};
+        candidates[count++]=(chunk_key_t){s->id<populate_rows && riding[s->id] ? -1.0f : shz_mag_sqr3f(dx,dy,dz),(uint16_t)i};
     }
     qsort(candidates,count,sizeof(candidates[0]),chunk_key_cmp);
     if(count>GP_MAX_ACTORS) count=GP_MAX_ACTORS;
@@ -33016,7 +33016,7 @@ static void firefight_bot_bodies(void) {
                 const float dx = a->pos[0] - last_pos[i][0], dy = a->pos[1] - last_pos[i][1];
                 const shz_sincos_t sc = shz_sincosf(a->yaw);
                 const float f = dx * sc.cos + dy * sc.sin, r = dx * sc.sin - dy * sc.cos;
-                walk_slot[i] = (int8_t)(dx * dx + dy * dy > 1e-6f ? fftp_move_slot(f * 30.0f, r * 30.0f) : -2);   /* wu per tick -> roughly the stick's -1..1 */
+                walk_slot[i] = (int8_t)(shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) > 1e-6f ? fftp_move_slot(f * 30.0f, r * 30.0f) : -2);   /* wu per tick -> roughly the stick's -1..1 */
                 last_pos[i][0] = a->pos[0]; last_pos[i][1] = a->pos[1]; last_tick[i] = gameplay.tick;
             }
             const int moving = a->state == GP_MOVE || a->moving;
@@ -33223,7 +33223,7 @@ static void skull_pickups_populate(const float feet[3]) {
     if (!skull_world_ok() || profile.debug_cheating || cinematic_on) return;
     for (const skull_place_t *p = skull_place_next(NULL); p; p = skull_place_next(p)) {
         const float dx = p->pos[0] - feet[0], dy = p->pos[1] - feet[1], dz = p->pos[2] - feet[2];
-        if (dx * dx + dy * dy + dz * dz > SKULL_SPAWN_REACH * SKULL_SPAWN_REACH || !skull_free(p->skull)) continue;
+        if (shz_mag_sqr3f(dx, dy, dz) > SKULL_SPAWN_REACH * SKULL_SPAWN_REACH || !skull_free(p->skull)) continue;
         for (unsigned k = 0; k < gameplay.pickup_save_count; k++)   /* taken before a checkpoint that was then reverted: nothing holds it now, the place is its home again */
             if (gameplay.pickup_save[k].id == SKULL_PICKUP_ID(p->skull) && !gameplay.pickup_save[k].remaining) gameplay.pickup_save[k].remaining = (uint16_t)(p->skull + 1u);
         gameplay_spawn_pickup(&gameplay, SKULL_PICKUP_ID(p->skull), 0, GP_PICKUP_SKULL, p->skull + 1u, p->pos);
@@ -33256,7 +33256,7 @@ static void populate_pickups(void) {
         placement_t *p=&placements[i];
         if(p->kind!=3 && p->kind!=4) continue;
         const float tdx=p->pos[0]-cam[0],tdy=p->pos[1]-cam[1];
-        const int near=trace && tdx*tdx+tdy*tdy<=9.0f;
+        const int near=trace && shz_vec2_magnitude_sqr(shz_vec2_init(tdx,tdy))<=9.0f;
         /* weapons.bin items: the scenario weapon / equipment palette by model tag. Over shield and other powerups are not in
          * the port yet (the old name match never recognised the over shield either). */
         const wpn_item_t *item=weapon_item(models[p->model].tag);
@@ -33273,14 +33273,14 @@ static void populate_pickups(void) {
         /* Interaction residency follows every host-simulated human, never a
          * guest's claimed position. Keep the existing authored-item reach. */
         for(unsigned q=0;q<peers;q++) if(shz_vec2_distance_sqr(shz_vec2_init(p->pos[0],p->pos[1]),
-                shz_vec2_init(peer[q][0],peer[q][1])) < dx*dx+dy*dy) {
+                shz_vec2_init(peer[q][0],peer[q][1])) < shz_vec2_magnitude_sqr(shz_vec2_init(dx,dy))) {
             dx=p->pos[0]-peer[q][0]; dy=p->pos[1]-peer[q][1];
         }
 #endif
         const float reach=firefight_mode && kind==GP_PICKUP_HEALTH ? gameplay.pickup_pack_range : 3.0f;   /* FIREFIGHT: a health pack is on the floor for the bots from further away (ffa_bot_pickup) */
-        if(near && (p->hidden || p->absent || dx*dx+dy*dy>reach*reach))
+        if(near && (p->hidden || p->absent || shz_vec2_magnitude_sqr(shz_vec2_init(dx,dy))>reach*reach))
             printf("PICKUP placement %u kind %u: skipped, %s\n",i,kind,p->hidden?"hidden (taken, saved)":p->absent?"absent (scripted, not created)":"beyond the reach");
-        if(p->hidden || p->absent || dx*dx+dy*dy>reach*reach) continue;   /* absent: a scripted object not created yet (object_create) */
+        if(p->hidden || p->absent || shz_vec2_magnitude_sqr(shz_vec2_init(dx,dy))>reach*reach) continue;   /* absent: a scripted object not created yet (object_create) */
         if(firefight_mode) amount=firefight_pickup_amount(kind,amount);   /* FIREFIGHT's generous ammo */
         int slot=gameplay_spawn_pickup(&gameplay,id,models[p->model].tag,kind,amount,p->pos);
         if(slot==GP_SPAWN_DEAD) p->hidden=1;
@@ -33337,7 +33337,7 @@ static void player_hand_muzzle(float out[3]) {
     const int tp = ff_tp_active();
     if (tp && held_muzzle_usable(gameplay.tick, player_tp_muzzle_tick, player_tp_muzzle_kind, weapon.kind, player_tp_muzzle, cam)) { memcpy(out, player_tp_muzzle, 12); return; }
     const float m_fwd = tp ? 0.40f : 0.5f, m_up = tp ? 0.10f : 0.06f, m_right = tp ? 0.08f : 0.10f;
-    for (int k = 0; k < 3; k++) out[k] = cam[k] + aim_fwd[k] * m_fwd + aim_right[k] * m_right - aim_up[k] * m_up;
+    { const shz_vec3_t o = shz_vec3_sub(shz_vec3_add(shz_vec3_add(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_scale(shz_vec3_init(aim_fwd[0], aim_fwd[1], aim_fwd[2]), m_fwd)), shz_vec3_scale(shz_vec3_init(aim_right[0], aim_right[1], aim_right[2]), m_right)), shz_vec3_scale(shz_vec3_init(aim_up[0], aim_up[1], aim_up[2]), m_up)); out[0] = o.x; out[1] = o.y; out[2] = o.z; }
 }
 /* DIAGNOSTICS (her sniper report, bug list W1; Halo: DCE DEPARTURE, no effect on the shot): VERBOSE only (debug_info 2 or more), one row per player sniper round.
  * The row says the zoom, whether the aim assist found a target (aim_cur, the autoaim point), the shot's origin and direction, how many bodies the ray struck
@@ -33353,7 +33353,7 @@ static void sniper_trace_row(const float from[3], const float dir[3], int first,
     }
     const int struck = first >= 0 || shot->hit_world;
     const float dx = shot->point[0] - from[0], dy = shot->point[1] - from[1], dz = shot->point[2] - from[2];
-    const float dist = struck ? shz_sqrtf(dx * dx + dy * dy + dz * dz) : 0.0f;
+    const float dist = struck ? shz_sqrtf(shz_mag_sqr3f(dx, dy, dz)) : 0.0f;
     const char *why = first >= 0 ? "struck a body" : shot->hit_world ? "stopped by the world (BSP or prop) before any body" :
                       veiled ? "no body on the ray; hostile enemies veiled (ENEMY HIDE) are passed" : "nothing on the ray in reach";
     const gameplay_actor_t *fa = first >= 0 && first < GP_MAX_ACTORS ? &gameplay.actors[first] : NULL;   /* the first body: its kind, variant and faction (a Flood form, a grunt) */
@@ -33400,7 +33400,7 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
                 coll_trace_t ct;
                 for(int k=0;k<3;k++) far[k]=cam[k]+dirs[i][k]*40.0f;
                 const float f=coll_trace(cam,far,0.0f,&ct) ? ct.fraction : 1.0f;
-                for(int k=0;k<3;k++) hit[k]=cam[k]+(far[k]-cam[k])*f;
+                for(int k=0;k<3;k++) hit[k]=shz_lerpf(cam[k], far[k], f);
                 player_hand_muzzle(origin);
                 coll_trace_t mt;
                 if(coll_trace(cam,origin,0.0f,&mt)) {   /* the hands are behind a wall, a door or a crate from the eye: the old point, never the far side */
@@ -33765,7 +33765,7 @@ static void control_near_rows(const float body[3]) {
         const device_t *dev = &devices.dev[c->id];
         const float reach = dev->bound_radius + DEVICE_BIPED_RADIUS;
         const float bx = body[0] - dev->centre[0], by = body[1] - dev->centre[1], bz = body[2] - dev->centre[2];
-        const float body2 = bx * bx + by * by + bz * bz;
+        const float body2 = shz_mag_sqr3f(bx, by, bz);
         if (!(body2 < 4.0f * reach * reach)) continue;   /* CONTROL AIM: out to twice the reach, so a body pushed out of it still prints */
         const int front_ok = device_control_frontfacing(c, aim_fwd);
         const float ox = cam[0] - dev->centre[0], oy = cam[1] - dev->centre[1], oz = cam[2] - dev->centre[2];
@@ -33773,17 +33773,17 @@ static void control_near_rows(const float body[3]) {
         const float cx = ox - along * aim_fwd[0], cy = oy - along * aim_fwd[1], cz = oz - along * aim_fwd[2];
         if (aim_due) {
             aim_row_ms = now; aim_rows++;
-            const float flat = shz_sqrtf(ox * ox + oy * oy);
+            const float flat = shz_vec2_magnitude(shz_vec2_init(ox, oy));
             printf("CONTROL AIM %u: name %u body %.2f of reach %.2f, aim z %.2f, eye %.2f over the centre %.2f out (aim z %.2f hits it), miss %.2f (radius %.2f), front test %s\n", i, (unsigned)c->id,
-                   (double)shz_sqrtf(body2), (double)reach, (double)aim_fwd[2], (double)oz, (double)flat, (double)(-oz * shz_inv_sqrtf(oz * oz + flat * flat + 1e-6f)),
-                   (double)shz_sqrtf(cx * cx + cy * cy + cz * cz), (double)dev->bound_radius, front_ok ? "PASS" : "BLOCKED");
+                   (double)shz_sqrtf(body2), (double)reach, (double)aim_fwd[2], (double)oz, (double)flat, (double)(-oz * shz_inv_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(oz, flat)) + 1e-6f)),
+                   (double)shz_sqrtf(shz_mag_sqr3f(cx, cy, cz)), (double)dev->bound_radius, front_ok ? "PASS" : "BLOCKED");
         }
         if (!(body2 < reach * reach)) continue;   /* CONTROL NEAR: in reach only, as before */
         if ((near_bits[front_ok ? 0 : 1] >> i & 1u) || near_rows >= 48u) continue;
         near_bits[front_ok ? 0 : 1] |= 1u << i; near_rows++;
         printf("CONTROL NEAR %u: name %u at (%.1f %.1f %.1f) front-only %d marker %d, front dot %.2f -> front test %s, aim line misses the centre by %.2f (radius %.2f), can change %d, aim (%.2f %.2f %.2f)\n", i,
                (unsigned)c->id, (double)dev->centre[0], (double)dev->centre[1], (double)dev->centre[2], !(c->flags & DEVICE_CONTROL_BOTH_SIDES), c->has_front,
-               (double)(aim_fwd[0] * c->front[0] + aim_fwd[1] * c->front[1] + aim_fwd[2] * c->front[2]), front_ok ? "PASS" : "BLOCKED", (double)shz_sqrtf(cx * cx + cy * cy + cz * cz),
+               (double)shz_dot6f(aim_fwd[0], aim_fwd[1], aim_fwd[2], c->front[0], c->front[1], c->front[2]), front_ok ? "PASS" : "BLOCKED", (double)shz_sqrtf(shz_mag_sqr3f(cx, cy, cz)),
                (double)dev->bound_radius, device_can_change_position(&devices, c->id), (double)aim_fwd[0], (double)aim_fwd[1], (double)aim_fwd[2]);
     }
 }
@@ -34181,7 +34181,7 @@ static void vehicle_player_leave(void) {
     cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
     walk_vel[0] = fly[0]; walk_vel[1] = fly[1];   /* the walk's ground and air acceleration bleed it (a knock rides the same speed) */
     player_fall = -fly[2]; player_grounded = 0;   /* units.c:3287-3293 unit_exit_seat_end: airborne */
-    pitch = pitch > 1.4f ? 1.4f : pitch < -1.4f ? -1.4f : pitch;
+    pitch = shz_clampf(pitch, -1.4f, 1.4f);
     reload_hold = 0; swap_latched = 1; swap_slot = -1;
     zoom_level = -1;
     vehicle_player_clear();
@@ -34326,7 +34326,7 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
     if (pin != 0 && (((co->digital >> ACT_LOOK_UP) & 1u) || ((co->digital >> ACT_LOOK_DOWN) & 1u))) { aim_pitch_held += dt; pin = (pin > 0 ? 1.0f : -1.0f) * aim_pitch_input(aim_pitch_held); }
     else aim_pitch_held = 0.0f;
     pin *= pitch_sign;
-    pin = pin > 1.0f ? 1.0f : pin < -1.0f ? -1.0f : pin;
+    pin = shz_clampf(pin, -1.0f, 1.0f);
     float dyaw, dpitch;
     if (ac) {
         dyaw = seat->yaw_rate > 0.0f ? aim_look_function(ac, -yin) * seat->yaw_rate : aim_look_rate(ac, 0, -yin, NULL, dt);
@@ -34343,7 +34343,7 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
         const float *r = vehicle_seat_marker[v->type][player_seat].r;
         float m[12];
         vehicle_model_matrix(&vehicle_defs, v, m);
-        const float fx = m[0] * r[0] + m[1] * r[1] + m[2] * r[2], fy = m[4] * r[0] + m[5] * r[1] + m[6] * r[2];
+        const float fx = shz_dot6f(m[0], m[1], m[2], r[0], r[1], r[2]), fy = shz_dot6f(m[4], m[5], m[6], r[0], r[1], r[2]);
         yaw = seat_view_clamp_yaw(yaw, shz_atan2f(fy, fx), seat->yaw_min, seat->yaw_max);
     }
     float mouse_pitch = -co->mouse_look[1] * MOUSE_RADIANS_PER_PIXEL * look_scale * pitch_sign;
@@ -34360,8 +34360,8 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
         pmin = shz_clampf(pmin, -limit, limit); pmax = shz_clampf(pmax, -limit, limit);
     }
     if (level != 0.0f) {
-        float f = shz_fabsf(pitch - level) * 0.63661975f * ticks * 0.08f * shz_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_init(v->vel[0], v->vel[1], v->vel[2])));
-        pitch += (level - pitch) * shz_clampf(f, 0.0f, 1.0f);
+        float f = shz_fabsf(pitch - level) * 0.63661975f * ticks * 0.08f * shz_vec3_magnitude(shz_vec3_init(v->vel[0], v->vel[1], v->vel[2]));
+        pitch = shz_lerpf(pitch, level, shz_saturatef(f));
     }
     pitch += dpitch * look_scale * ticks + mouse_pitch;
     pitch = pitch > pmax ? pmax : pitch < pmin ? pmin : pitch;
@@ -34377,8 +34377,8 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
     }
     vehicle_control_t *c = &vehicle_ctl[player_vehicle];
     memset(c, 0, sizeof(*c));
-    c->throttle_i = cv.throttle < -1.0f ? -1.0f : cv.throttle > 1.0f ? 1.0f : cv.throttle;   /* the target speed in wu/tick (spec D10) */
-    c->throttle_j = cv.strafe < -1.0f ? -1.0f : cv.strafe > 1.0f ? 1.0f : cv.strafe;           /* +left (controls_vehicle_map, OpenCE input_abstraction.c :643-651) */
+    c->throttle_i = shz_clampf(cv.throttle, -1.0f, 1.0f);   /* the target speed in wu/tick (spec D10) */
+    c->throttle_j = shz_clampf(cv.strafe, -1.0f, 1.0f);           /* +left (controls_vehicle_map, OpenCE input_abstraction.c :643-651) */
     if (vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT) {
         /* player_control.c :1593-1598: a throttle longer than 1 is scaled to unit length (a full diagonal drives 0.225, not 0.318). Applied to the scout only:
          * DEPARTURE by the lead's ruling (9c GC, 2026-10-25): the Warthog's input mapping stays as it was (per axis), so it moves by not one bit */
@@ -34448,7 +34448,7 @@ static void chase_camera_frame(float dt) {
         ff_tp_pull = 1.0f;
         if (coll_trace(cam, pos, FF_TP_RADIUS, &t) && t.fraction < 1.0f) {   /* pulled in at once by a wall (the eye is the trace's start, never the trailing pivot) */
             const float k = t.fraction * 0.92f;
-            for (int i = 0; i < 3; i++) pos[i] = cam[i] + (pos[i] - cam[i]) * k;
+            for (int i = 0; i < 3; i++) pos[i] = shz_lerpf(cam[i], pos[i], k);
             ff_tp_pull = k;
         }
         memcpy(chase_view_pos, pos, sizeof(chase_view_pos));
@@ -34806,7 +34806,7 @@ static void blast_row(const float pos[3], const float into[3], int hit, const fl
         coll_trace_t o;
         scorch_probe_segment_reach(pos, into, SCORCH_BLAST_REACH_WU, a, b);
         const float dx = at[0] - a[0], dy = at[1] - a[1], dz = at[2] - a[2], ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2];
-        const float world = (dx * ex + dy * ey + dz * ez) / (ex * ex + ey * ey + ez * ez);
+        const float world = shz_dot6f(dx, dy, dz, ex, ey, ez) / shz_mag_sqr3f(ex, ey, ez);
         if (objcoll_trace(a, b, 0.0f, &o) && o.fraction < world) cls = "obj";
         if (devices_trace(&devices, a, b, 0.0f, dn) < world) cls = "dev";
     }
@@ -35173,13 +35173,13 @@ static int vehicle_pilot_allow_special(int pilot) {
     const float r2 = 6.0f * 6.0f;
     if (gameplay_factions_hostile(&gameplay, pa->faction, GP_PLAYER_FACTION) && !gameplay.player.dead) {
         const float dx = gameplay.player_pos[0] - ta->pos[0], dy = gameplay.player_pos[1] - ta->pos[1], dz = gameplay.player_pos[2] - ta->pos[2];
-        if (dx * dx + dy * dy + dz * dz < r2) threats += player_vehicle >= 0 ? 15 : 10;
+        if (shz_mag_sqr3f(dx, dy, dz) < r2) threats += player_vehicle >= 0 ? 15 : 10;
     }
     for (int i = 0; i < GP_MAX_ACTORS && threats < 3; i++) {
         const gameplay_actor_t *o = &gameplay.actors[i];
         if (!o->occupied || o->state == GP_DEAD || i == pilot || !gameplay_factions_hostile(&gameplay, pa->faction, o->faction)) continue;
         const float dx = o->pos[0] - ta->pos[0], dy = o->pos[1] - ta->pos[1], dz = o->pos[2] - ta->pos[2];
-        if (dx * dx + dy * dy + dz * dz < r2) threats += (o->ai_flags & GP_AI_SEATED) ? 5 : 1;
+        if (shz_mag_sqr3f(dx, dy, dz) < r2) threats += (o->ai_flags & GP_AI_SEATED) ? 5 : 1;
     }
     return threats >= 3;
 }
@@ -35320,8 +35320,8 @@ static int vehicle_pill_hits_hull(int vi, const float base[3], float height, flo
     float dx = bc[0] - base[0], dy = bc[1] - base[1];
     /* OpenCE feature_width = width - 1/64; the port keeps a quarter of the width (at least 1/64) clear: the flat arenas' fallback mover samples its sphere as 14 points
      * (collision.c), so a body it stopped against a slanted hull face can sit up to ~0.18 x radius inside the true sphere distance, which would read as a contact */
-    const float margin = 0.25f * width > 0.015625f ? 0.25f * width : 0.015625f;
-    const float l2 = dx * dx + dy * dy, fw = width - margin > 0.015625f ? width - margin : 0.015625f;
+    const float margin = shz_fmaxf(0.25f * width, 0.015625f);
+    const float l2 = shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)), fw = shz_fmaxf(width - margin, 0.015625f);
     const float k = l2 > 1.0e-8f ? fw * shz_inv_sqrtf(l2) : 0.0f;
     dx *= k; dy *= k;
     for (int i = 0, n = height > 0.0f ? 3 : 1; i < n; i++) {   /* the pill's base, middle, top; one point for an AI biped's sphere (height 0) */
@@ -35342,7 +35342,7 @@ static void vehicle_runover_frame(void) {
         const int hull = vehicle_hull_solid(v->type);
         /* No hull parts (a stale vehcoll.pak, a type not baked solid): the spheres stand in for the hull and reach past it, so they hurt only a vehicle that moves
          * (physics.c:1145 vehicle_speed > 1/15); OpenCE's relative-speed clause (:1146-1149) needs the real hull contact. Dreamcast adaptation, see above. */
-        const int moving = v->vel[0] * v->vel[0] + v->vel[1] * v->vel[1] + v->vel[2] * v->vel[2] > VEHICLE_RUNOVER_SLOW * VEHICLE_RUNOVER_SLOW;
+        const int moving = shz_vec3_magnitude_sqr(shz_vec3_deref(v->vel)) > VEHICLE_RUNOVER_SLOW * VEHICLE_RUNOVER_SLOW;
 #if DCE_MULTIPLAYER
         mp_nv_runover = mp_mode == 2; mp_nv_splat_by = mp_nv_splat_attacker(v->driver, GP_TARGET_NONE);
 #endif
@@ -35639,7 +35639,7 @@ static uint32_t conversation_speaker(unsigned conversation,unsigned participant)
     for(int k=0;k<GP_MAX_ACTORS;k++) {
         const gameplay_actor_t *a=&gameplay.actors[k];
         if(!a->occupied || a->state==GP_DEAD || a->id>=ai_state.rows || ai_state.unit[a->id].encounter!=encounter) continue;
-        const float dx=a->pos[0]-cam[0],dy=a->pos[1]-cam[1],dz=a->pos[2]-cam[2],d=dx*dx+dy*dy+dz*dz;
+        const float dx=a->pos[0]-cam[0],dy=a->pos[1]-cam[1],dz=a->pos[2]-cam[2],d=shz_mag_sqr3f(dx,dy,dz);
         if(d<best_d) { best_d=d;best=a->id; }
     }
     return best;
@@ -35659,7 +35659,7 @@ static int actor_voice_head(uint32_t object,float out[3],void *context) {
 static void campaign_voice_poll(void) {
     if(campaign_mode && !cinema_mode) {   /* the squad lines come from their speaker: the camera is the listener, set_camera's axes */
         shz_sincos_t y=shz_sincosf(yaw),p=shz_sincosf(pitch);
-        const float fwd[3]={p.cos*y.cos,p.cos*y.sin,p.sin},right[3]={y.sin,-y.cos,0.0f};
+        const shz_vec3_t fwdv = shz_vec3_from_sincos(y, p); const float fwd[3]={fwdv.x,fwdv.y,fwdv.z},right[3]={y.sin,-y.cos,0.0f};
         dialogue_spatial_update(cam,fwd,right,actor_voice_head,NULL);
         if(voice_started && voice_speaker!=0xFFFFFFFFu) {   /* the speaker died or is gone: the line is cut */
             if(!campaign_spawn_alive(&campaign,voice_speaker)) { dialogue_stop();voice_read++;voice_started=0;voice_speaker=0xFFFFFFFFu; }
@@ -35812,9 +35812,9 @@ static void scripted_effect(const float pos[3],uint32_t sound,float radius) {
     if(radius>0.0f) fx_blast(pos,NULL,radius);   /* F-DECAL-CENTRE: was fx_explosion, a flat scorch AT the flag (in the air above a floor, her mid-air decal); now the structure 1 wu under it, fitted, or none */
     if(sound==CAMPAIGN_NONE) return;
     float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
-    float dist=sqrtf(dx*dx+dy*dy+dz*dz);
+    float dist=shz_sqrtf(shz_mag_sqr3f(dx,dy,dz));
     float near=1.0f-dist*(1.0f/40.0f);
-    near=near<0.2f ? 0.2f : near>1.0f ? 1.0f : near;
+    near=shz_clampf(near,0.2f,1.0f);
     float side=dist>1e-3f ? (dx*aim_right[0]+dy*aim_right[1]+dz*aim_right[2])/dist : 0.0f;
     sfx_play(sound,(int)(120.0f*near),128+(int)(side*90.0f));
 }
@@ -36092,7 +36092,7 @@ static int campaign_events(float dt) {
             else if(e.aux==CAMP_CAMERA_DEAD) script_camera_set_dead(e.arg);
             else if(e.aux==CAMP_CAMERA_SKIP) { skip_window=(uint8_t)(e.arg!=0);skip_saved=0;campaign.reverted=0; }   /* cinematic_skip_start_internal / _stop_internal: game_reverted is only true right after a revert */
             else if(e.aux==CAMP_CAMERA_NEAR_CLIP) {   /* cinematic_set_near_clip_distance (rasterizer_cinematics.c:474-497): 0 = the default; floor NEAR_Z_CINEMATIC_MIN as the baked cutscenes */
-                world_near_z=e.value>0.0f ? (e.value<NEAR_Z_CINEMATIC_MIN ? NEAR_Z_CINEMATIC_MIN : e.value) : NEAR_Z_WORLD;
+                world_near_z=e.value>0.0f ? (shz_fmaxf(e.value, NEAR_Z_CINEMATIC_MIN)) : NEAR_Z_WORLD;
                 near_z=world_near_z;
             }
             else script_camera_set(e.arg,e.value);
@@ -36229,7 +36229,7 @@ static int campaign_events(float dt) {
 
 static float deadzone(int v) {
     float f = v / 128.0f;
-    return fabsf(f) < 0.15f ? 0 : f;
+    return shz_fabsf(f) < 0.15f ? 0 : f;
 }
 
 /* Level select (campaign.c sections): the start point is the middle of the section's first trigger volume, which can be a wall or a void
@@ -36545,7 +36545,7 @@ static void look_diag(const controls_out_t *raw, const controls_input_t *cin, in
     static float held, seen_yaw, seen_pitch, quiet;
     const unsigned look = controls_look_latch(raw, .2f);
     if (quiet > 0.0f) quiet -= dt;
-    if (!look || fabsf(yaw - seen_yaw) + fabsf(pitch - seen_pitch) > 1e-4f) { held = 0.0f; seen_yaw = yaw; seen_pitch = pitch; return; }
+    if (!look || shz_fabsf(yaw - seen_yaw) + shz_fabsf(pitch - seen_pitch) > 1e-4f) { held = 0.0f; seen_yaw = yaw; seen_pitch = pitch; return; }
     held += dt;
     if (held < 1.0f || quiet > 0.0f) return;
     quiet = 5.0f;
@@ -36587,14 +36587,14 @@ static void debug_teleport_face_control(void) {
     float best_d2 = DEBUG_FACE_CONTROL_WU * DEBUG_FACE_CONTROL_WU;
     for (uint32_t i = 0; i < device_controls.count; i++) {
         const float *c = devices.dev[device_controls.c[i].id].centre;
-        const float dx = c[0] - cam[0], dy = c[1] - cam[1], dz = c[2] - cam[2], d2 = dx * dx + dy * dy + dz * dz;
+        const float dx = c[0] - cam[0], dy = c[1] - cam[1], dz = c[2] - cam[2], d2 = shz_mag_sqr3f(dx, dy, dz);
         if (d2 < best_d2) { best = (int)i; best_d2 = d2; }
     }
     if (best < 0) return;
     const float *c = devices.dev[device_controls.c[best].id].centre;
-    yaw = atan2f(c[1] - cam[1], c[0] - cam[0]); pitch = 0.0f;
+    yaw = atan2_refined(c[1] - cam[1], c[0] - cam[0]); pitch = 0.0f;
     printf("DEBUG TELEPORT: facing control %d (name %u) at (%.1f %.1f %.1f), %.1f wu\n", best, (unsigned)device_controls.c[best].id, (double)c[0], (double)c[1], (double)c[2],
-           (double)sqrtf(best_d2));
+           (double)shz_sqrtf(best_d2));
 }
 #if START_POINT_TOOLS
 /* TELEPORT TO CLUSTER, the control picks (Lead 11-07, b5: Parity's keyboard driver cannot steer 70+ wu to the a30_a bridge control or the c10 lift_b one): past the clusters
@@ -36611,15 +36611,15 @@ static int debug_control_pick(int k) {   /* the k-th bound control of this BSP, 
 static void debug_teleport_control(int i) {
     const device_control_t *dc = &device_controls.c[i];
     const float *c = devices.dev[dc->id].centre, *f = dc->has_front ? dc->front : devices.dev[dc->id].forward;
-    float fx = f[0], fy = f[1], fl = sqrtf(fx * fx + fy * fy);
-    if (fl < 1.0e-3f) { fx = cam[0] - c[0]; fy = cam[1] - c[1]; fl = sqrtf(fx * fx + fy * fy); }   /* a front straight up or down: the side the player is on */
+    float fx = f[0], fy = f[1], fl = shz_vec2_magnitude(shz_vec2_init(fx, fy));
+    if (fl < 1.0e-3f) { fx = cam[0] - c[0]; fy = cam[1] - c[1]; fl = shz_vec2_magnitude(shz_vec2_init(fx, fy)); }   /* a front straight up or down: the side the player is on */
     if (fl < 1.0e-3f) { fx = 1.0f; fy = 0.0f; fl = 1.0f; }
-    fx /= fl; fy /= fl;
+    fx = shz_divf(fx, fl); fy = shz_divf(fy, fl);
     /* b5: a30_a's front is the open bridge gap, c10 lift_b_cont_a's the open shaft: the player stood in the air and fell to his death. Never in the air now: the front,
      * behind, either side (the first with a floor), the floor under the control, the nearest cluster floor within DEBUG_CONTROL_NEAR_WU; none: not moved */
     /* #54 (b11, c10 lift_d_cont_a): 1.2 wu stood outside the offer's reach (bound radius + DEVICE_BIPED_RADIUS, 0.80 wu: devices.c device_control_examine), and the far side faces
      * the back of a front-only control. The stand is inside the reach now, the sides before the back (a side's aim is square to the front: device_control_frontfacing passes) */
-    const float reach = devices.dev[dc->id].bound_radius + DEVICE_BIPED_RADIUS, stand = reach * 0.7f < DEBUG_CONTROL_STAND_WU ? reach * 0.7f : DEBUG_CONTROL_STAND_WU;
+    const float reach = devices.dev[dc->id].bound_radius + DEVICE_BIPED_RADIUS, stand = shz_fminf(reach * 0.7f, DEBUG_CONTROL_STAND_WU);
     const float side[5][2] = { { fx, fy }, { -fy, fx }, { fy, -fx }, { -fx, -fy }, { 0.0f, 0.0f } };
     static const char *const side_name[5] = { "floor", "floor, left side", "floor, right side", "floor, back side", "floor under it" };
     float sx = 0.0f, sy = 0.0f, z = 0.0f;
@@ -36627,15 +36627,15 @@ static void debug_teleport_control(int i) {
     /* #86 #87 (b14 c10 lift_d: the stand was the floor beside the platform, the panel rose without the player): a machine top under a side point first (the platform the control
      * rides; another device than the control itself, its top facing up), then the structure floors below */
     for (int k = 0; k < 4 && !how && campaign_mode; k++) {
-        const float tx = c[0] + stand * side[k][0], ty = c[1] + stand * side[k][1];
+        const shz_vec2_t sp = shz_vec2_add(shz_vec2_init(c[0], c[1]), shz_vec2_scale(shz_vec2_init(side[k][0], side[k][1]), stand)); const float tx = sp.x, ty = sp.y;
         const float a[3] = { tx, ty, c[2] + 1.0f }, b[3] = { tx, ty, c[2] - 3.0f };
         float n[3];
         int hit = -1;
         const float f = devices_trace_hit(&devices, a, b, 0.0f, n, &hit);
-        if (f < 1.0f && hit >= 0 && hit != (int)dc->id && n[2] >= 0.7f) { sx = tx; sy = ty; z = a[2] + (b[2] - a[2]) * f; how = k ? "machine top, side" : "machine top"; }
+        if (f < 1.0f && hit >= 0 && hit != (int)dc->id && n[2] >= 0.7f) { sx = tx; sy = ty; z = shz_lerpf(a[2], b[2], f); how = k ? "machine top, side" : "machine top"; }
     }
     for (int k = 0; k < 5 && !how && coll_loaded(); k++) {
-        const float r = k < 4 ? stand : 0.0f, tx = c[0] + r * side[k][0], ty = c[1] + r * side[k][1];
+        const float r = k < 4 ? stand : 0.0f; const shz_vec2_t sp = shz_vec2_add(shz_vec2_init(c[0], c[1]), shz_vec2_scale(shz_vec2_init(side[k][0], side[k][1]), r)); const float tx = sp.x, ty = sp.y;
         if (start_floor_column(tx, ty, c[2] + 1.0f, c[2] - 3.0f, &z)) { sx = tx; sy = ty; how = side_name[k]; }
     }
     if (!how && coll_loaded()) {
@@ -36652,7 +36652,7 @@ static void debug_teleport_control(int i) {
     }
     if (player_vehicle >= 0) vehicle_player_leave();
     cam[0] = sx; cam[1] = sy; cam[2] = z + 0.1f + COLL_RADIUS + coll_eye_offset(player_head);
-    yaw = atan2f(c[1] - sy, c[0] - sx); pitch = 0.0f;
+    yaw = atan2_refined(c[1] - sy, c[0] - sx); pitch = 0.0f;
     player_fall = 0; player_grounded = 0; walk_vel[0] = walk_vel[1] = 0.0f;
     printf("DEBUG TELEPORT: control %d (name %u) at %.1f %.1f %.1f, stand %.1f %.1f %.1f (%s)\n", i, (unsigned)dc->id, (double)c[0], (double)c[1], (double)c[2],
            (double)sx, (double)sy, (double)z, how);
@@ -36673,7 +36673,7 @@ static void debug_teleport_frame(void) {
             prf_cheat(&profile);   /* TOOLS TELEPORT to a vehicle (#23: nothing is earned this session; every teleport branch locks the profile) */
             if (player_vehicle >= 0) vehicle_player_leave();
             const float side = vp->rot[0] - 1.5707963f;
-            cam[0] = vp->pos[0] + 6.0f * cosf(side); cam[1] = vp->pos[1] + 6.0f * sinf(side);
+            cam[0] = vp->pos[0] + 6.0f * shz_cosf(side); cam[1] = vp->pos[1] + 6.0f * shz_sinf(side);
             cam[2] = vp->pos[2] + 1.0f + COLL_RADIUS + coll_eye_offset(player_head);
             yaw = side + 3.14159265f; pitch = 0.0f;
             player_fall = 0; player_grounded = 0;
@@ -36720,7 +36720,7 @@ static void start_floor_fix(void) {
     const float feet[3] = { cam[0], cam[1], cam[2] - eye };
     float z = 0.0f, to[3] = { 0.0f, 0.0f, 0.0f };
     const float mx = feet[0] - start_floor_at[0], my = feet[1] - start_floor_at[1], mz = feet[2] - start_floor_at[2];
-    if (mx * mx + my * my + mz * mz > START_FLOOR_MOVED * START_FLOOR_MOVED) {   /* Parity b4 d40b: the opening's script placed him; its spot wins */
+    if (shz_mag_sqr3f(mx, my, mz) > START_FLOOR_MOVED * START_FLOOR_MOVED) {   /* Parity b4 d40b: the opening's script placed him; its spot wins */
         printf("START POINT FLOOR: the opening moved the player to (%.1f %.1f %.1f): no check\n", (double)feet[0], (double)feet[1], (double)feet[2]);
         return;
     }
@@ -37233,7 +37233,7 @@ resident_fallback:
         float dt = (now - last) * 0.001f;
         last = now;
 #if DCE_MULTIPLAYER
-        if (dt > GP_STEP * gameplay_step_cap) dt = GP_STEP * gameplay_step_cap;   /* MP: the walk and the look cover the frame the game ticks cover (200 ms, 100 ms while the cap is halved), not 100 ms of it */
+        dt = shz_fminf(dt, GP_STEP * gameplay_step_cap);   /* MP: the walk and the look cover the frame the game ticks cover (200 ms, 100 ms while the cap is halved), not 100 ms of it */
 #else
         if (dt > 0.1f) dt = 0.1f;
 #endif
@@ -37276,7 +37276,7 @@ resident_fallback:
             const aim_weapon_t *aw=zoom_level>=0 && aim_tags_load()==0?aim_tags_weapon(weapon.kind):NULL;
             float base_half = gameplay_half_fov();
             float half=aw?aim_field_of_view(aw,base_half*2.0f,zoom_level)*.5f:base_half;
-            shz_sincos_t sc=shz_sincosf(half);focal=320.0f*sc.cos*shz_invf(sc.sin);
+            shz_sincos_t sc=shz_sincosf(half);focal=320.0f*shz_sincos_cotf(sc);
         }
 #if DCE_MULTIPLAYER
         if(campaign_mode && controller_missing && mp_mode != 2) { weapon_audio_silence(); ambient_set_paused(1);vehsound_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
@@ -37394,7 +37394,7 @@ resident_fallback:
                     if(amove_player_cannot_stand(base)) want_crouch=1;
                 }
                 float target=want_crouch?COLL_CROUCH_HEAD:COLL_HEAD,step=(COLL_HEAD-COLL_CROUCH_HEAD)*dt*(1.0f/COLL_CROUCH_TIME);
-                float desired=player_head<target?fminf(player_head+step,target):fmaxf(player_head-step,target);
+                float desired=player_head<target?shz_fminf(player_head+step,target):shz_fmaxf(player_head-step,target);
                 if(desired>player_head && !amove_on()) {
                     float from[3]={cam[0],cam[1],feet_z+player_head},end[3]={cam[0],cam[1],feet_z+desired};
                     if(world_trace(NULL,from,end,COLL_RADIUS)<1) desired=player_head;
@@ -37533,7 +37533,7 @@ resident_fallback:
                 if (pin != 0 && ((co.digital >> ACT_LOOK_UP) & 1u || (co.digital >> ACT_LOOK_DOWN) & 1u)) { aim_pitch_held += dt; pin = (pin > 0 ? 1.0f : -1.0f) * aim_pitch_input(aim_pitch_held); }
                 else aim_pitch_held = 0.0f;
                 pin *= pitch_sign;
-                pin = pin > 1.0f ? 1.0f : pin < -1.0f ? -1.0f : pin;
+                pin = shz_clampf(pin, -1.0f, 1.0f);
                 float zoom_k = zoom_level >= 0 && aw ? 1.0f / aim_zoom_magnification(aw, zoom_level) : 1.0f;
                 float look[2] = { aim_look_rate(ac, 0, -yin, &aim_yaw_accel, dt) * look_scale * zoom_k, aim_look_rate(ac, 1, pin, NULL, dt) * look_scale * zoom_k };
                 float mouse[2] = { -co.mouse_look[0] * MOUSE_RADIANS_PER_PIXEL * look_scale * zoom_k,
@@ -37567,7 +37567,7 @@ resident_fallback:
                 yaw += look[0] * dt * 30.0f + mouse[0];
                 pitch += look[1] * dt * 30.0f + mouse[1];
                 pitch = aim_autolevel(ac, &aim_autolevel_held, pitch, move_f, pin != 0 || mouse[1] != 0, aim_has && !aim_mouse_last ? aim_cur.magnetism : 0.0f,   /* player_control.c:1305: mouse aim zeroes magnetism_level */
-                                      walk_speed_ticks > 0.0f ? walk_speed_ticks : 1.6f / 30.0f * fabsf(move_f), dt);   /* player_control.c :2086: the unit's translational speed a tick */
+                                      walk_speed_ticks > 0.0f ? walk_speed_ticks : 1.6f / 30.0f * shz_fabsf(move_f), dt);   /* player_control.c :2086: the unit's translational speed a tick */
             } else if (walk_mode) {   /* no aim tags: plain rates */
                 yaw -= (co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT]) * 1.8f * look_scale * dt + co.mouse_look[0] * MOUSE_RADIANS_PER_PIXEL * look_scale;
                 pitch += ((co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN]) * 1.2f * look_scale * dt - co.mouse_look[1] * MOUSE_RADIANS_PER_PIXEL * look_scale) * pitch_sign;
@@ -37588,8 +37588,7 @@ resident_fallback:
             }
             {   /* player_control.c :1047, :1962: the pitch limit is +-85.5 degrees */
                 const float pitch_limit = walk_mode ? 1.4922565f : 1.4f;
-                if (pitch > pitch_limit) pitch = pitch_limit;
-                if (pitch < -pitch_limit) pitch = -pitch_limit;
+                pitch = shz_clampf(pitch, -pitch_limit, pitch_limit);
             }
             bipmove_player_info_t pm_info;
             bipmove_kind_t pm_kind;
@@ -37629,7 +37628,7 @@ resident_fallback:
 #if DCE_MULTIPLAYER
                 if (mp_mode) { des_f *= mp_move_scale; des_s *= mp_move_scale; }   /* player_datum.speed_multiplier of the game type */
 #endif
-                const float hx = cosf(yaw), hy = sinf(yaw), rx = sinf(yaw), ry = -cosf(yaw);   /* the facing and its right (set_camera's axes) */
+                const shz_sincos_t hyc = shz_sincosf(yaw); const float hx = hyc.cos, hy = hyc.sin, rx = hyc.sin, ry = -hyc.cos;   /* the facing and its right (set_camera's axes) */
                 if (land_freeze > 0.0f) des_f = des_s = 0.0f;   /* bipeds.c :3583-3589 a hard landing */
                 const float desired[2] = { hx * des_f + rx * des_s, hy * des_f + ry * des_s };
                 /* #50 (her rule: the Chief exactly like the Xbox): the desired velocity is the mover's movement_desired (bipeds.c :3842-3846) and the mover moves the body's own velocity toward it,
@@ -37637,13 +37636,12 @@ resident_fallback:
                 fwd = (desired[0] * hx + desired[1] * hy) * dt;
                 strafe = (desired[0] * rx + desired[1] * ry) * dt;
                 pm_limits[0] = accel; pm_limits[1] = pm_accel_air(&pm_info);
-                walk_speed_ticks = sqrtf(walk_vel[0] * walk_vel[0] + walk_vel[1] * walk_vel[1] + fall_speed * fall_speed) * (1.0f / PM_TICKS);
+                walk_speed_ticks = shz_sqrtf(shz_mag_sqr3f(walk_vel[0], walk_vel[1], fall_speed)) * (1.0f / PM_TICKS);
                 if (grounded && land_freeze <= 0.0f && grounded_ticks < PM_JUMP_TIMER_MAX) grounded_ticks += dt * PM_TICKS;   /* bipeds.c :2234-2238 jump_recovery_timer */
                 throttle_forward = move_f;
                 throttle_left = -move_s;
             } else {
-                if (strafe > speed) strafe = speed;
-                if (strafe < -speed) strafe = -speed;
+                strafe = shz_clampf(strafe, -speed, speed);
                 throttle_forward = walk_mode ? move_f : 0.0f;   /* the fp weapon sways with the walk: forward / left in -1..1 */
                 throttle_left = walk_mode && speed > 0 ? -strafe / speed : 0.0f;
             }
@@ -37693,7 +37691,7 @@ resident_fallback:
                         if (serial_verbose && pm_tags && (fwd != 0.0f || strafe != 0.0f) && now_ms - pmove_ms >= 1000u) {
                             pmove_ms = now_ms;
                             printf("PMOVE vel %.2f,%.2f (%.2f wu/s) fall %.2f grounded %d accel %.2f air %.3f wu/s^2 jump timer %.0f land freeze %.2f s blocked %d\n", (double)walk_vel[0], (double)walk_vel[1],
-                                   (double)sqrtf(walk_vel[0] * walk_vel[0] + walk_vel[1] * walk_vel[1]), (double)fall_speed, grounded, (double)pm_limits[0], (double)pm_limits[1], (double)grounded_ticks, (double)land_freeze, pm_blocked);
+                                   (double)shz_vec2_magnitude(shz_vec2_init(walk_vel[0], walk_vel[1])), (double)fall_speed, grounded, (double)pm_limits[0], (double)pm_limits[1], (double)grounded_ticks, (double)land_freeze, pm_blocked);
                         }
                     }
 #else
@@ -37710,7 +37708,7 @@ resident_fallback:
                 coll_trace_t t;
                 PERF_ADD(trace_player);PHYS_JOB(PS_PLAYER, coll_trace_body_height(feet, end,head, &t));
                 body_devices_clip(feet, end, head, &t);   /* a machine under the feet is a floor (the extended a30 bridge); one overhead stops a jump */
-                feet[2] += (end[2] - feet[2]) * t.fraction;
+                feet[2] = shz_lerpf(feet[2], end[2], t.fraction);
                 grounded = t.fraction < 1.0f && t.normal[2] >= 0.7f;
                 float impact = fall_speed;   /* wu/s downwards on touching the floor: bipeds.c landing_velocity */
                 if (t.fraction < 1.0f)
@@ -37808,9 +37806,9 @@ after_input:
                         const float base[3] = { fire_dir[0], fire_dir[1], fire_dir[2] };
                         aim_projectile(&ap, &aim_cur, cam, base, tp_hit, fire_dir);
                     } else if (aim_has) {
-                        float end[3] = { cam[0] + aim_fwd[0] * 128.0f, cam[1] + aim_fwd[1] * 128.0f, cam[2] + aim_fwd[2] * 128.0f };
+                        const shz_vec3_t endv = shz_vec3_add(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_scale(shz_vec3_init(aim_fwd[0], aim_fwd[1], aim_fwd[2]), 128.0f)); float end[3] = { endv.x, endv.y, endv.z };
                         float frac = world_trace(NULL, cam, end, 0.0f), hit[3];
-                        for (int k = 0; k < 3; k++) hit[k] = cam[k] + (end[k] - cam[k]) * frac;
+                        for (int k = 0; k < 3; k++) hit[k] = shz_lerpf(cam[k], end[k], frac);
                         aim_projectile(&ap, &aim_cur, cam, aim_base, hit, fire_dir);
                     }
                 }
@@ -38407,7 +38405,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         p->cluster=-1;
         for(unsigned j=0;j<static_placement_count;j++) if(placements[j].model==model) {
             float dx=placements[j].pos[0]-p->pos[0],dy=placements[j].pos[1]-p->pos[1],dz=placements[j].pos[2]-p->pos[2];
-            if(dx*dx+dy*dy+dz*dz<.01f) placements[j].hidden=1;
+            if(shz_mag_sqr3f(dx,dy,dz)<.01f) placements[j].hidden=1;
         }
         if(p->cinema_anim && a->animation_world) {   /* #105 (c20 extraction grab index, c10 x50, d20): a world relative clip (OpenCE objects.c:2785 / :2833): node 0 is in world space, the object's position and facing are not applied */
             p->pos[0]=p->pos[1]=p->pos[2]=0.0f;
@@ -38602,7 +38600,7 @@ static void cinematic_marker_effects(const cinematic_frame_t *frame) {
         anim_mat_t result;
         if(fx->node<0 || !cinematic_actor_marker(frame,fx->object,fx->node,fx->pos,fx->quat,&result)) continue;
         /* the effect faces along the marker's forward (the first column of the matrix, as a cutscene flag's facing: forward = (cos p cos y, cos p sin y, sin p)) */
-        float fl=shz_sqrtf(result.elem[0]*result.elem[0]+result.elem[1]*result.elem[1]+result.elem[2]*result.elem[2]);
+        float fl=shz_sqrtf(shz_mag_sqr3f(result.elem[0],result.elem[1],result.elem[2]));
         if(fl<1.0e-6f) continue;
         float pitch=shz_asinf(fmaxf(-1,fminf(1,result.elem[2]/fl))),yaw=shz_atan2f(result.elem[1],result.elem[0]);
         att_effect_start(fx->tag,result.elem+9,yaw,pitch);
@@ -38631,7 +38629,7 @@ static void cinematic_projectiles(const cinematic_frame_t *fr) {
         while(k<cine_proj_count && !(cine_proj[k].object==a->object_index && cine_proj[k].start==a->velocity_start && cine_proj[k].bsp==fr->bsp)) k++;
         if(k==cine_proj_count) {
             const shz_vec3_t velocity=shz_vec3_init(a->velocity[0],a->velocity[1],a->velocity[2]), origin=shz_vec3_init(a->velocity_origin[0],a->velocity_origin[1],a->velocity_origin[2]);
-            const float speed=shz_sqrtf(shz_vec3_magnitude_sqr(velocity)); /* shz_sqrtf: shz_vec3_magnitude is NaN at 0 (fsrra(0) * 0) */
+            const float speed=shz_vec3_magnitude(velocity); /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
             if(!(speed>1e-3f)) continue;
             if(k==CINE_PROJ_CACHE) k=cine_proj_count=0;   /* a scene has a dozen bolts: start over rather than grow */
             cine_proj_count=k+1;
@@ -38871,7 +38869,7 @@ static cine_foot_t cine_foot[CINEMATIC_MAX_ACTORS];
 static void cinematic_footsteps(const cinematic_frame_t *frame,float dt) {
     if(!footstep_loaded() || !models) return;
     shz_sincos_t y=shz_sincosf(yaw),p=shz_sincosf(pitch);
-    const float fwd[3]={p.cos*y.cos,p.cos*y.sin,p.sin},right[3]={y.sin,-y.cos,0.0f};
+    const shz_vec3_t fwdv = shz_vec3_from_sincos(y, p); const float fwd[3]={fwdv.x,fwdv.y,fwdv.z},right[3]={y.sin,-y.cos,0.0f};
     footstep_frame(dt,cam,fwd,right);
     const int32_t now=(int32_t)(frame->elapsed*30.0f);
     for(uint32_t i=0;i<frame->actor_count && i<CINEMATIC_MAX_ACTORS && static_placement_count+i<placement_count;i++) {
@@ -38950,7 +38948,7 @@ static int cinematic_head(uint32_t object,float out[3],void *context) {
 /* The listener of the scene's spatialized lines is the camera (sound_manager.c refresh_listener :3818: observer_get_camera), forward and right as set_camera makes them. */
 static void cinematic_dialogue_space(const cinematic_frame_t *frame) {
     shz_sincos_t y=shz_sincosf(yaw),p=shz_sincosf(pitch);
-    const float fwd[3]={p.cos*y.cos,p.cos*y.sin,p.sin},right[3]={y.sin,-y.cos,0.0f};
+    const shz_vec3_t fwdv = shz_vec3_from_sincos(y, p); const float fwd[3]={fwdv.x,fwdv.y,fwdv.z},right[3]={y.sin,-y.cos,0.0f};
     dialogue_spatial_update(cam,fwd,right,cinematic_head,(void *)frame);
 }
 
@@ -38981,8 +38979,8 @@ static int cinematic_first_person(const cinematic_frame_t *frame,float eye[3],fl
     float f[3];
     if(frame->fp_look) memcpy(f,frame->fp_forward,12);
     else { shz_sincos_t y=shz_sincosf(a->yaw);f[0]=y.cos;f[1]=y.sin;f[2]=0.0f; }
-    float d=f[0]*up[0]+f[1]*up[1]+f[2]*up[2],u[3]={up[0]-d*f[0],up[1]-d*f[1],up[2]-d*f[2]};   /* observer_up_from_forward */
-    if(u[0]*u[0]+u[1]*u[1]+u[2]*u[2]<1.0e-8f) { u[0]=-f[2];u[1]=0.0f;u[2]=f[0]; }
+    float d=shz_dot6f(f[0],f[1],f[2],up[0],up[1],up[2]),u[3]={up[0]-d*f[0],up[1]-d*f[1],up[2]-d*f[2]};   /* observer_up_from_forward */
+    if(shz_mag_sqr3f(u[0],u[1],u[2])<1.0e-8f) { u[0]=-f[2];u[1]=0.0f;u[2]=f[0]; }
     cam_obs_angles(f,u,out_yaw,out_pitch,out_roll);
     return 1;
 }
@@ -40984,8 +40982,8 @@ static void gallery_place(void) {
     const shz_sincos_t t = shz_sincosf(gallery_turn);
     memset(pl->r, 0, sizeof(pl->r));
     pl->r[0] = t.cos; pl->r[1] = -t.sin; pl->r[3] = t.sin; pl->r[4] = t.cos; pl->r[8] = 1.0f;   /* row major, model -> frame */
-    pl->pos[0] = gallery_slide[0] - (pl->r[0] * gallery_centre[0] + pl->r[1] * gallery_centre[1]);
-    pl->pos[1] = gallery_slide[1] - (pl->r[3] * gallery_centre[0] + pl->r[4] * gallery_centre[1]);
+    pl->pos[0] = gallery_slide[0] - shz_vec2_dot(shz_vec2_init(pl->r[0], pl->r[1]), shz_vec2_init(gallery_centre[0], gallery_centre[1]));
+    pl->pos[1] = gallery_slide[1] - shz_vec2_dot(shz_vec2_init(pl->r[3], pl->r[4]), shz_vec2_init(gallery_centre[0], gallery_centre[1]));
     pl->pos[2] = -gallery_centre[2];
 }
 
@@ -41088,13 +41086,13 @@ static void gallery_probe(shz_vec3_t eye, shz_vec3_t dir) {
             for (uint32_t i = 0; i < pv[1]; i++) {
                 const shz_vec3_t d = shz_vec3_sub(gallery_vertex(vb + i * 24), o);
                 const float d2 = shz_vec3_dot(d, d);
-                if (d2 < near2) near2 = d2;
+                near2 = shz_fminf(near2, d2);
             }
             const uint16_t *ix = (const uint16_t *)(m->data + m->off[8]) + pv[2];
             for (uint32_t i = 0; i + 2 < pv[3]; i += 3) {
                 if (ix[i] >= pv[1] || ix[i + 1] >= pv[1] || ix[i + 2] >= pv[1]) continue;
                 const float t = gallery_ray_triangle(o, dir, gallery_vertex(vb + ix[i] * 24), gallery_vertex(vb + ix[i + 1] * 24), gallery_vertex(vb + ix[i + 2] * 24));
-                if (t > 0.0f && t < best) best = t;
+                if (t > 0.0f) best = shz_fminf(best, t);
             }
         }
     }
@@ -41116,7 +41114,7 @@ static void gallery_shadow_capture(const model_t *m, const placement_t *pl, floa
     prim_mod_cmd = 0;
     head_ss.on = 0;
     if (!gallery_ground_on || !shadow_cap) return;
-    const float dist = shz_sqrtf(dist2) > near_z ? shz_sqrtf(dist2) : near_z;
+    const float dist = shz_fmaxf(shz_sqrtf(dist2), near_z);
     shadow_enqueue(0, dist2, 2.0f * focal * m->radius * pl->scale / dist);
     if (shadow_fairy && m->character) fairy_capture(m, pl, 0, dist2);
     if (shadow_mod_cmd && shadow_volume_mode && gallery_shadow_hero(m) && shadow_hero_capture(m, pl, 0)) {
@@ -41515,7 +41513,7 @@ static void gallery_floor_draw(int back) {
         if (sky >= 0) gallery_floor_match(gallery_sky_fog[sky], base);
         else if (back == GALLERY_BACK_H2) gallery_floor_match(gallery_h2_colour, base);
         else memcpy(base, rim, sizeof(base));
-        for (int c = 0; c < 3; c++) { mid[c] = base[c] * grey * (1.0f / 0.8f); if (mid[c] > 1.0f) mid[c] = 1.0f; }
+        for (int c = 0; c < 3; c++) { mid[c] = base[c] * grey * (1.0f / 0.8f); mid[c] = shz_fminf(mid[c], 1.0f); }
         if (sky >= 0 || back == GALLERY_BACK_H2) for (int c = 0; c < 3; c++) rim[c] = base[c] * 0.6f;   /* a gradient keeps its horizon at the rim */
     }
     float ring[2][GALLERY_FLOOR_SEGMENTS][XF_STRIDE];
@@ -42043,9 +42041,9 @@ static void sb_draw(void) {
             shadow_ray(&c, end);
             if (!gallery_ground_trace(c.centre, end, &t)) continue;
             float hit[3];
-            for (int a = 0; a < 3; a++) hit[a] = c.centre[a] + (end[a] - c.centre[a]) * t.fraction;
+            for (int a = 0; a < 3; a++) hit[a] = shz_lerpf(c.centre[a], end[a], t.fraction);
             const float dx = gx - cam[0], dy = gy - cam[1], dz = c.centre[2] - cam[2];
-            const float dist = shz_sqrtf(dx * dx + dy * dy + dz * dz);
+            const float dist = shz_sqrtf(shz_mag_sqr3f(dx, dy, dz));
             const float intensity = shadow_intensity(2.0f * focal * radius / (dist > near_z ? dist : near_z), colour, 0.0f);   /* as shadow_enqueue sizes it */
             if (cones) {
                 for (unsigned f = 0; f < 2 && verts_left > 12; f++) {
@@ -42144,7 +42142,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
      * fraction of it, so a surface in front of the eye is clipped at the near plane (clip_emit), never cut away by it. */
     const float nearest = gallery_surface >= 0.0f && (gallery_nearest < 0.0f || gallery_surface < gallery_nearest) ? gallery_surface : gallery_nearest;
     near_z = world_near_z = gallery_near_plane(nearest);
-    frame_far_z = c->dist + 2.0f * c->radius + shz_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_init(c->pivot[0], c->pivot[1], c->pivot[2]))) + 16.0f;
+    frame_far_z = c->dist + 2.0f * c->radius + shz_vec3_magnitude(shz_vec3_init(c->pivot[0], c->pivot[1], c->pivot[2])) + 16.0f;
     pvr_free_valid = 0;
     light_frame++;
     model_detail_count = model_detail_skin_used = 0;
@@ -42296,7 +42294,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     pvr_set_bg_color(0.0f, 0.0f, 0.0f);
     hud_init();
     shz_sincos_t half = shz_sincosf(BASE_HALF_FOV);
-    focal = 320.0f * half.cos * shz_invf(half.sin);
+    focal = 320.0f * shz_sincos_cotf(half);
     loading_set_tick(audio_music_loading_tick);   /* the music keeps playing through every load (main.c leaves it running) */
     char hud_button[24];
     controls_hint_text(map, ACT_SWITCH_WEAPON, hud_button, sizeof(hud_button));   /* the HUD toggle by its real binding on the viewer's map (Y on DUAL STICK, HOLD D-PAD UP on the single stick schemes), user 2026-10-24 */
@@ -42340,7 +42338,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
         const uint64_t now = timer_ms_gettime64();
         float dt = (float)(now - last) * 0.001f;
         last = now;
-        if (dt > 0.1f) dt = 0.1f;
+        dt = shz_fminf(dt, 0.1f);
         dt = frame_pace_dt(FRAME_PACE_CAP30, dt);   /* locked to 30 fps: the clip, spring and camera step at exactly 1/30 s (frame_pace.h) */
         gallery_music_tick();
         int have = 0;
@@ -42486,7 +42484,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
             float mx = co.value[ACT_STRAFE_RIGHT] - co.value[ACT_STRAFE_LEFT], my = co.value[ACT_FORWARD] - co.value[ACT_BACK];
             float zoom = gallery_trigger_amount(gallery_action_trigger(map, ACT_FIRE, &cin), (co.held >> ACT_FIRE) & 1u) -
                          gallery_trigger_amount(gallery_action_trigger(map, ACT_ZOOM, &cin), (co.held >> ACT_ZOOM) & 1u);   /* ANALOGUE TRIGGERS: the pull scales the rate */
-            if (zoom > 1.0f) zoom = 1.0f; else if (zoom < -1.0f) zoom = -1.0f;
+            zoom = shz_clampf(zoom, -1.0f, 1.0f);
             if (gallery_ui.focus && gallery_ui.key_grab)   /* KEY LIGHT grabbed: both sticks move it (right = right on screen, up = higher), whatever the scheme; the invert option is the camera's */
                 gallery_key_stick(&gallery_key, co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT] + mx, co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN] + my, dt);
             if (gallery_ui.focus) lx = ly = mx = my = 0.0f, zoom = 0;   /* the panel has the sticks and the triggers' business */
@@ -43465,7 +43463,7 @@ static void mp_fx_guest(mp_run_t *r, unsigned wire, uint8_t ev, const float eye[
     unsigned shots = (ev - was) & 15u;
     const unsigned swings = ((ev >> 4) - (was >> 4)) & 3u, throws = ((ev >> 6) - (was >> 6)) & 3u;
     const shz_sincos_t y = shz_sincosf(yaw_), q = shz_sincosf(pitch_);
-    const float dir[3] = { q.cos * y.cos, q.cos * y.sin, q.sin };
+    const shz_vec3_t dirv = shz_vec3_from_sincos(y, q); const float dir[3] = { dirv.x, dirv.y, dirv.z };
     const wpn_mount_t *m = vi >= 0 ? vehicle_mount(&vehicles.v[vi]) : NULL;
     const wpn_trigger_def_t *t = m ? weapon_trigger_any(m->weapon, 0) : kind < WPN_TYPES ? weapon_trigger(kind, 0) : NULL;
     if (shots > 2u) shots = 2u;
@@ -43482,7 +43480,7 @@ static void mp_fx_guest(mp_run_t *r, unsigned wire, uint8_t ev, const float eye[
         coll_trace_t ct;
         const int hit = coll_trace(eye, far, 0.0f, &ct);
         const float f = hit ? ct.fraction : 1.0f;
-        for (int k = 0; k < 3; k++) end[k] = eye[k] + (far[k] - eye[k]) * f;
+        for (int k = 0; k < 3; k++) end[k] = shz_lerpf(eye[k], far[k], f);
         for (unsigned i = 0; i < shots; i++) { world_sound(at, t->effects[0].fire_sound, 200); mp_fx_shot(at, end, t); }
         if (hit) { const float up[3] = { 0.0f, 0.0f, 1.0f }; fx_impact_ex(&fx_pool, end, up, 0); }
     }
@@ -45155,7 +45153,7 @@ static void mp_level_teleport(mp_run_t *r) {
         int blocked = -1;
         for (int q = 0; q < n && blocked < 0; q++)
             if (q != p && r->body[q].alive && shz_vec2_distance_sqr(shz_vec2_init(dst->pos[0], dst->pos[1]), shz_vec2_init(r->body[q].pos[0], r->body[q].pos[1])) <
-                4.0f * COLL_RADIUS * COLL_RADIUS && fabsf(dst->pos[2] - r->body[q].pos[2]) < COLL_RADIUS * 2.0f + COLL_HEAD) blocked = q;
+                4.0f * COLL_RADIUS * COLL_RADIUS && shz_fabsf(dst->pos[2] - r->body[q].pos[2]) < COLL_RADIUS * 2.0f + COLL_HEAD) blocked = q;
         if (blocked >= 0) {   /* :4508-4509 the blocker: is_blocking_teleporter, telefrag_timeout++; then blocked_message_delay: one message every 120 ticks, any player's block counts down (OpenCE's static) */
             r->tele_blocking |= (uint8_t)(1u << blocked);
             if (r->tele_frag[blocked] < 255) r->tele_frag[blocked]++;
@@ -45353,11 +45351,11 @@ static int mp_level_hop_room(const gameplay_actor_t *a, const mp_bot_out_t *o) {
     const float top[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height }, hi[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height + 0.6f };
     if (!ff_bot_los(NULL, top, hi)) return 0;   /* a lintel, a ceiling */
     float dx = o->move ? o->move_to[0] - a->pos[0] : 0.0f, dy = o->move ? o->move_to[1] - a->pos[1] : 0.0f;
-    const float len = shz_sqrtf(dx * dx + dy * dy);
+    const float len = shz_vec2_magnitude(shz_vec2_init(dx, dy));
     if (len < 0.05f) return 1;   /* in place: it lands where it left */
     dx /= len; dy /= len;
     for (int k = 1; k <= 2; k++) {
-        const float x = a->pos[0] + dx * (float)k, y = a->pos[1] + dy * (float)k;
+        const shz_vec2_t xy = shz_vec2_add(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_scale(shz_vec2_init(dx, dy), (float)k)); const float x = xy.x, y = xy.y;
         const float from[3] = { x, y, a->pos[2] + 0.5f }, to[3] = { x, y, a->pos[2] - 0.25f };
         if (ff_bot_los(NULL, from, to)) return 0;   /* nothing under it: a ledge */
     }
@@ -45376,16 +45374,16 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     if (o->aim) {
         const float dx = o->aim_at[0] - eye[0], dy = o->aim_at[1] - eye[1], dz = o->aim_at[2] - eye[2];
         a->yaw = mp_level_turn(a->yaw, shz_atan2f(dy, dx), MP_LEVEL_TURN);
-        r->pitch[b] = mp_level_turn(r->pitch[b], shz_atan2f(dz, shz_sqrtf(dx * dx + dy * dy)), MP_LEVEL_TURN);
+        r->pitch[b] = mp_level_turn(r->pitch[b], shz_atan2f(dz, shz_vec2_magnitude(shz_vec2_init(dx, dy))), MP_LEVEL_TURN);
     } else {
         if (o->move) a->yaw = mp_level_turn(a->yaw, shz_atan2f(o->move_to[1] - a->pos[1], o->move_to[0] - a->pos[0]), MP_LEVEL_TURN);
         r->pitch[b] = mp_level_turn(r->pitch[b], 0.0f, MP_LEVEL_TURN);
     }
     float delta[3] = { 0.0f, 0.0f, 0.0f };
     if (o->move) {
-        const float dx = o->move_to[0] - a->pos[0], dy = o->move_to[1] - a->pos[1], len = shz_sqrtf(dx * dx + dy * dy);
+        const float dx = o->move_to[0] - a->pos[0], dy = o->move_to[1] - a->pos[1], len = shz_vec2_magnitude(shz_vec2_init(dx, dy));
         const float step = r->speed * r->match.game.p[p].speed * mp_level_mode_speed(r, p) * (float)mp_bot_speed_pct(&r->bot[b]) * 0.01f * GP_STEP;   /* a walker strolls with no target */
-        if (len > 0.05f) { const float k = (len < step ? len : step) / len; delta[0] = dx * k; delta[1] = dy * k; }
+        if (len > 0.05f) { const float k = shz_fminf(len, step) / len; delta[0] = dx * k; delta[1] = dy * k; }
     }
     if (o->crouch) a->dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);   /* a teabag: the defensive crouch pose and capsule (firefight_allies_drive.h does the same for a reviver) */
     else a->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
@@ -45421,7 +45419,7 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     if (a->weapon != in_hand) a->weapon = in_hand;   /* its swap or take shows in the hand (mp_body.h) */
     if (shots > 0) {
         const shz_sincos_t y = shz_sincosf(a->yaw), pt = shz_sincosf(r->pitch[b]);
-        const float dir[3] = { pt.cos * y.cos, pt.cos * y.sin, pt.sin };   /* where it looks: the skill's aim error is in aim_at */
+        const shz_vec3_t dirv = shz_vec3_from_sincos(y, pt); const float dir[3] = { dirv.x, dirv.y, dirv.z };   /* where it looks: the skill's aim error is in aim_at */
         const wpn_def_t *gdef = gk < WPN_TYPES ? weapon_def(gk) : NULL;
         for (int k = 0; k < shots; k++) mp_camo_fired(&r->bot_camo[b], &r->bot_camo_cause[b], mp_camo_decrease(gk < WPN_TYPES ? r->camo_ding[gk] : 0.0f, gdef ? gdef->flags : 0u));   /* game_engine.c:5512-5551, per shot */
         for (int k = 0; k < shots; k++) mp_fire_as_actor(gk, 0, eye, dir, s, (uint32_t)gameplay.tick * 2654435761u + (uint32_t)p * 40503u + (uint32_t)k, r->guns[gk].automatic);
@@ -45672,7 +45670,7 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
     const float height = kind.standing_camera_height + o->motion.crouch * (kind.crouching_camera_height - kind.standing_camera_height);
     const float eye[3] = {a->pos[0], a->pos[1], a->pos[2] + height};
     const shz_sincos_t yaw_sc = shz_sincosf(a->yaw), pitch_sc = shz_sincosf(r->pitch[p - 1]);
-    const float dir[3] = {pitch_sc.cos * yaw_sc.cos, pitch_sc.cos * yaw_sc.sin, pitch_sc.sin};
+    const shz_vec3_t dirv = shz_vec3_from_sincos(yaw_sc, pitch_sc); const float dir[3] = {dirv.x, dirv.y, dirv.z};
     mp_authority_player_t *inventory = &r->online.authority.player[p];
     gthrow_t *throwing = &r->gthrow[p - 1];
     weapon_t *w = &o->arms.weapon;
@@ -45769,10 +45767,10 @@ MP_NV_SMALL static void mp_level_remote_passenger_fire(mp_run_t *r, mp_remote_t 
     const int vi = actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1;
     if (vi < 0 || vehicle_ai_gunner(&vehicles.v[vi]) == slot || !r->match.game.p[p].alive || !vg_passenger(NULL, slot, &seat)) return;
     const shz_sincos_t y = shz_sincosf(action->yaw), q = shz_sincosf(action->pitch);
-    float aim[3] = { seat.muzzle[0] + q.cos * y.cos * 30.0f, seat.muzzle[1] + q.cos * y.sin * 30.0f, seat.muzzle[2] + q.sin * 30.0f };
+    const shz_vec3_t aimd = shz_vec3_scale(shz_vec3_from_sincos(y, q), 30.0f); float aim[3] = { seat.muzzle[0] + aimd.x, seat.muzzle[1] + aimd.y, seat.muzzle[2] + aimd.z };
     gameplay_seat_clip_aim(&seat, seat.muzzle, aim);
     float dir[3] = { aim[0] - seat.muzzle[0], aim[1] - seat.muzzle[1], aim[2] - seat.muzzle[2] };
-    const float l2 = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
+    const float l2 = shz_mag_sqr3f(dir[0], dir[1], dir[2]);
     if (l2 < 1.0e-6f) return;
     const float k = 1.0f / shz_sqrtf(l2);
     for (int i = 0; i < 3; i++) dir[i] *= k;
@@ -45812,7 +45810,7 @@ MP_NV_SMALL static int mp_level_remote_seat(mp_run_t *r, mp_remote_t *o, int p, 
     }
     if (!(pressed & NET_INPUT_ACTION)) return 0;
     const float centre[3] = { a->pos[0], a->pos[1], a->pos[2] + COLL_RADIUS + 0.5f * COLL_HEAD };
-    const float speed2 = a->vel[0]*a->vel[0] + a->vel[1]*a->vel[1] + a->vel[2]*a->vel[2];
+    const float speed2 = shz_mag_sqr3f(a->vel[0], a->vel[1], a->vel[2]);
     vehicle_action_t offer;
     vehicle_action_reset(&offer);
     for (int i = 0; i < VEHICLE_MAX; i++) {
@@ -45841,7 +45839,7 @@ MP_NV_SMALL static int mp_level_remote_gun(int ai, float aim[3], unsigned *held)
         if (!o) return 0;
         const net_action_t *a = &o->nv_action;
         const shz_sincos_t y = shz_sincosf(a->yaw), q = shz_sincosf(a->pitch);
-        aim[0] = q.cos * y.cos; aim[1] = q.cos * y.sin; aim[2] = q.sin;
+        { const shz_vec3_t aimv = shz_vec3_from_sincos(y, q); aim[0] = aimv.x; aim[1] = aimv.y; aim[2] = aimv.z; }
         *held = ((a->flags & NET_INPUT_FIRE) ? 1u : 0u) | ((a->flags & NET_INPUT_GRENADE) ? 2u : 0u);
         return 1;
     }
@@ -45904,7 +45902,7 @@ static void mp_level_mode_msg(mp_run_t *r, int str, unsigned to, int a, int b) {
 
 static int mp_level_near(const float a[3], const float b[3]) {
     const float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
-    return dx * dx + dy * dy <= MP_LEVEL_TOUCH_WU * MP_LEVEL_TOUCH_WU && dz < 1.5f && dz > -1.5f;
+    return shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) <= MP_LEVEL_TOUCH_WU * MP_LEVEL_TOUCH_WU && dz < 1.5f && dz > -1.5f;
 }
 
 static void mp_level_mode_begin(mp_run_t *r) {
@@ -46159,7 +46157,7 @@ static void mp_playtrace_edge(int32_t t, char kind) {
 static unsigned mp_playtrace_q(float v, float step, int lo, int hi, unsigned mask) {   /* round to the nearest step, clamped, two's complement in mask */
     float s = v / step;
     s = s < (float)lo ? (float)lo : s > (float)hi ? (float)hi : s;
-    return (unsigned)(int)floorf(s + 0.5f) & mask;
+    return (unsigned)(int)shz_floorf(s + 0.5f) & mask;
 }
 static void mp_playtrace_tick(const mp_run_t *r) {
     const int32_t t = r->match.game.tick;
@@ -46372,7 +46370,7 @@ MP_NV_SMALL static void mp_level_guest_turrets(mp_run_t *r, unsigned ticks) {
                 const net_snap_player_t *s = mp_snapshot_local(&r->online.snapshot, me, p);
                 if (!s) break;
                 const shz_sincos_t y = shz_sincosf(s->yaw), q = shz_sincosf(s->pitch);
-                want[0] = q.cos * y.cos; want[1] = q.cos * y.sin; want[2] = q.sin;
+                { const shz_vec3_t wantv = shz_vec3_from_sincos(y, q); want[0] = wantv.x; want[1] = wantv.y; want[2] = wantv.z; }
                 found = 1;
             }
             if (!found) continue;
@@ -46493,7 +46491,7 @@ static void mp_level_step(mp_run_t *r) {
         if (s < 0) continue;
         const gameplay_actor_t *a = &gameplay.actors[s];
         const shz_sincos_t y = shz_sincosf(a->yaw), pt = shz_sincosf(r->pitch[b]);
-        sf->facing[0] = pt.cos * y.cos; sf->facing[1] = pt.cos * y.sin; sf->facing[2] = pt.sin;
+        { const shz_vec3_t fv = shz_vec3_from_sincos(y, pt); sf->facing[0] = fv.x; sf->facing[1] = fv.y; sf->facing[2] = fv.z; }
         sf->health = a->max_body > 0.0f ? a->health / a->max_body : 0.0f;
         sf->shield = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;
         {   /* the gun in hand: its projectile's reach (60 wu: fire_player_shot's tracer default), zero for a refused kind */
@@ -46633,7 +46631,7 @@ static void mp_level_net_row(void) {
         const gameplay_actor_t *ba = sl >= 0 ? &gameplay.actors[sl] : NULL;
         const placement_t *bp = pi >= 0 ? &placements[pi] : NULL;
         int ahead = 0;   /* issue 31: within about 40 degrees of the view and 60 wu, so a draw count that stops while this is 1 means a body that should show and does not (walls not judged) */
-        if (ba) { const float vx = ba->pos[0] - cam[0], vy = ba->pos[1] - cam[1], vz = ba->pos[2] - cam[2], d2 = vx * vx + vy * vy + vz * vz, dot = vx * fwd_axis[0] + vy * fwd_axis[1] + vz * fwd_axis[2]; ahead = d2 < 3600.0f && dot > 0.0f && dot * dot > 0.587f * d2; }
+        if (ba) { const float vx = ba->pos[0] - cam[0], vy = ba->pos[1] - cam[1], vz = ba->pos[2] - cam[2], d2 = shz_mag_sqr3f(vx, vy, vz), dot = shz_dot6f(vx, vy, vz, fwd_axis[0], fwd_axis[1], fwd_axis[2]); ahead = d2 < 3600.0f && dot > 0.0f && dot * dot > 0.587f * d2; }
         printf("NET body row=%d slot=%d st=%d fl=%x tag=%lu pl=%d model=%d hid=%d clus=%d veil=%.2f pos=%.1f,%.1f,%.1f ahead=%d drawn me=%lu other=%lu\n", q, sl, ba ? ba->state : -1, ba ? (unsigned)ba->ai_flags : 0u, ba ? (unsigned long)ba->model_tag : 0ul,
                pi, bp ? (int)bp->model : -1, bp ? bp->hidden : -1, bp ? bp->cluster : -9, bp ? (double)placement_veil(bp) : -1.0, ba ? (double)ba->pos[0] : 0.0, ba ? (double)ba->pos[1] : 0.0, ba ? (double)ba->pos[2] : 0.0,
                ahead, (unsigned long)mp_body_drawn[0], (unsigned long)mp_body_drawn[q]);
@@ -46653,7 +46651,7 @@ static void mp_level_net_row(void) {
     float dpos = -1.0f; const float *claim = NULL; const float *mine = gameplay.player_pos;
     if (guest && r->online.guest_valid) claim = mp_snapshot_local(&r->online.snapshot, mp_level_me(r), 0)->pos;
     else if (first && first->prediction.pending.valid && slot >= 0) { claim = first->prediction.pending.pos; mine = gameplay.actors[slot].pos; }
-    if (claim) { const float x = mine[0]-claim[0], y = mine[1]-claim[1], z = mine[2]-claim[2]; dpos = shz_sqrtf(x*x + y*y + z*z); }
+    if (claim) { const float x = mine[0]-claim[0], y = mine[1]-claim[1], z = mine[2]-claim[2]; dpos = shz_sqrtf(shz_mag_sqr3f(x, y, z)); }
     int32_t offset = 0; const int has_offset = mp_net_clock_offset(&offset);
     const mp_player_t *pl = r->match.game.p;
     printf("NET %c match ms=%lu tick=%lu p0=%.1f,%.1f,%.1f,%.0f,%.0f p1=%.1f,%.1f,%.1f,%.0f,%.0f score=%d,%d over=%u end=%u off=%ld fms=%lu ticks=%lu dpos=%.2f ddrop=%u\n",
@@ -47205,7 +47203,7 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         if ((p->valid&OPENCE_PLAYER_POSE) && (p->unit.flags&OPENCE_UNIT_PLACED)) {
             memcpy(a->pos,p->unit.position,12);a->yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
-            r->pitch[0]=shz_atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
+            r->pitch[0]=shz_atan2f((float)p->unit.forward[2],shz_vec2_magnitude(shz_vec2_init((float)p->unit.forward[0], (float)p->unit.forward[1])));
             for (unsigned k=0;k<3;k++) a->vel[k]=p->unit.velocity[k]*(1.0f/1024);
             r->native->motion[slot].velocity[0]=a->vel[0]*30.0f;r->native->motion[slot].velocity[1]=a->vel[1]*30.0f;
             r->native->motion[slot].fall=-a->vel[2]*30.0f;

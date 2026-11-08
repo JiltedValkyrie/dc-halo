@@ -319,7 +319,7 @@ class ShakenEye(unittest.TestCase):
 
     def test_the_projecting_passes_use_view_eye(self):
         for needle in ("static void to_camera(const float p[3], float out[3]) {\n    float dx = p[0] - view_eye[0]",
-                       "out[a] = view_eye[a] + v[0] * right_axis[a]",
+                       "out[a] = shz_fmaf(v[2], fwd_axis[a], shz_fmaf(v[1], up_axis[a], shz_fmaf(v[0], right_axis[a], view_eye[a])))",
                        "pl->pos[i] = view_eye[i];\n        pl->r[i * 3 + 0] = fwd_axis[i];",
                        "memcpy(f.eye, view_eye, sizeof(f.eye));",
                        "fhit_arrows(&ff.hits, view_eye, right_axis, fwd_axis, a)",

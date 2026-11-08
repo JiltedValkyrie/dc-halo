@@ -837,7 +837,7 @@ static inline float ff_barrier_trace(const ff_world_t *w, const float a[3], cons
                 if (t < 0.0f && w->bsp && w->bsp->pick == FF_PICK_CONTRACT) t = 0.0f;
             }
             if (t < fraction && t >= 0.0f && t < 1.0f) {
-                const float px = a[0] - ox + dx * t, py = a[1] - oy + dy * t, len = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(px, py)));   /* shz_sqrtf: 0 stays 0 */
+                const float px = a[0] - ox + dx * t, py = a[1] - oy + dy * t, len = shz_vec2_magnitude(shz_vec2_init(px, py));   /* shz_sqrtf: 0 stays 0 */
                 fraction = t;
                 normal[0] = len > 1e-6f ? -px / len : 0.0f; normal[1] = len > 1e-6f ? -py / len : 0.0f; normal[2] = 0.0f;
             }
@@ -862,7 +862,7 @@ static inline float ff_segment_distance(float px, float py, const float a[3], co
     float t = l2 > 1.0e-9f ? shz_vec2_dot(ap, ab) / l2 : 0.0f;
     if (t < 0.0f) t = 0.0f;
     if (t > 1.0f) t = 1.0f;
-    return shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(ap.x - ab.x * t, ap.y - ab.y * t)));
+    return shz_vec2_magnitude(shz_vec2_init(ap.x - ab.x * t, ap.y - ab.y * t));
 }
 /* The barrier wall's opacity 0..1 for a stretch of wall at horizontal distance d from the camera: nothing from FF_BARRIER_FADE out, smoothly in to FF_BARRIER_FULL, then brighter again
  * towards the touch (0.55 at FF_BARRIER_FULL, 1 at the wall); level.c draws each segment with its own d and skips the ones beyond FF_BARRIER_FADE. */
