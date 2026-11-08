@@ -87,7 +87,7 @@ class PlacedSettle(unittest.TestCase):
         self.assertEqual(cp.pl_flags_byte(0, 0), 0)
         self.assertEqual(pl.AT_REST_FIELD, {"weapon": "flags", "equipment": "misc flags"})
         src = (ROOT / "tools" / "assets" / "convert_placements.py").read_text(encoding="utf-8")
-        self.assertIn('r.get("pl_hidden", False), r.get("at_rest", False)),', src)
+        self.assertIn('r.get("pl_hidden", False), r.get("at_rest", False), r.get("pl_nodraw", False)),', src)   # the draw-off bit (0x40) follows the at-rest bit
 
 
 class Wiring(unittest.TestCase):

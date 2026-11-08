@@ -21,8 +21,8 @@ ASSETS = BUILD / "a10"
 A10_ANIMS = ASSETS / "anims_whole.pak"
 WHOLE_ANIMS_REQUIRED = "anims_whole.pak not built; original clip-index checks need the untrimmed fixture"
 sys.path.insert(0, str(ROOT / "tools/assets"))
+sys.path.insert(0, str(ROOT / "tests"))   # opence_path and xiso_config, whatever the working directory
 import xiso_config  # noqa: E402   (HALO_XISO: the environment, then config/config.local, else a skip naming the key)
-sys.path.insert(0, str(ROOT / "tests"))   # opence_path, whatever the working directory
 import convert_anims as ca  # noqa: E402
 from opence_path import UNAVAILABLE, opence_file  # noqa: E402
 
