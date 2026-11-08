@@ -151,7 +151,7 @@ typedef struct {
     uint32_t offset, size;
     uint32_t crc;      /* side pak row: the models.pak blob's crc32 (the cards' model_crc) */
     unsigned tier;     /* MODEL_TIER_PAK_*: NONE = the models.pak row */
-    unsigned slim;     /* 1: a gameplay map loads the sliced blob (model_slim.h: the Chief and the first person hands, low tier only) */
+    unsigned slim;     /* MODEL_SLIM_*: a gameplay map loads the sliced blob (model_slim.h: LOW the Chief and the first person hands, TIER every other non-character at OBJECT DETAIL) */
     uint32_t tag;      /* the models.pak route: the model's tag (the MODEL SLIM serial row names it) */
 } model_row_t;
 

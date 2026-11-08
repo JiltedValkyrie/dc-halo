@@ -1,5 +1,6 @@
 /* src/model_slim.h on a synthetic Chief-shaped blob (a lod0 and a lod1 geometry, two tier geometries, a visor with two tessellated alternatives, env and tier sections), and, when
- * given a models.pak path and a model tag, on that real blob too (tests/test_model_slim.py runs every built map's Chief and hands). */
+ * given a models.pak path and a model tag, on that real blob too (tests/test_model_slim.py runs every built map's Chief and hands). `exe pak all label` slices every blob of the pak at
+ * every OBJECT DETAIL tier (#35, the MODEL_SLIM_TIER rule) and checks each kept part byte for byte against the whole blob. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -79,7 +80,7 @@ static int synthetic(void) {
     uint8_t *blob = make_blob(&size, 2);
     g_blob = blob; g_size = size;
     model_slim_t p;
-    CHECK(model_slim_plan(blob, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, size, &p, 1) == 0);
+    CHECK(model_slim_plan(blob, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, size, &p, 1, 0, NULL, NULL) == 0);
     CHECK(p.geom_keep[0] && p.geom_keep[1] && !p.geom_keep[2] && !p.geom_keep[3]);
     CHECK(p.keep[0] && p.keep[1] && !p.keep[2] && !p.keep[3] && p.keep[4] && p.keep[5]);   /* the visor's alternatives follow their base part */
     CHECK(p.kept_vertices == VC[0] + VC[1] + VC[4] + VC[5]);
@@ -113,7 +114,7 @@ static int synthetic(void) {
     CHECK(model_tier_geom(&whole, 0, MODEL_TIER_XTREME, 0, 4) == 3);   /* the whole blob still picks its super high cut */
     /* the gameplay Chief draws the plain visor only: its tessellated alternatives (parts 4 and 5) are not loaded either */
     model_slim_t q;
-    CHECK(model_slim_plan(blob, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, size, &q, 0) == 0);
+    CHECK(model_slim_plan(blob, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, size, &q, 0, 0, NULL, NULL) == 0);
     CHECK(q.keep[0] && q.keep[1] && !q.keep[2] && !q.keep[3] && !q.keep[4] && !q.keep[5]);
     CHECK(q.kept_vertices == VC[0] + VC[1] && q.new_size < p.new_size);
     uint8_t *out2 = malloc(q.new_size);
@@ -122,22 +123,117 @@ static int synthetic(void) {
     free(out2);
     /* where it applies: gameplay only (a baked cutscene and the viewer keep the whole blob) */
     CHECK(model_slim_wanted(0, 0, 1) && !model_slim_wanted(1, 0, 1) && !model_slim_wanted(0, 1, 1) && !model_slim_wanted(0, 0, 0));
-    /* refused: another version, no tier geometry to drop, a short head */
-    uint8_t *v3 = make_blob(&size, 3);
-    CHECK(model_slim_plan(v3, MODEL_SLIM_HEAD < size ? MODEL_SLIM_HEAD : size, size, &p, 1) == -1);
-    free(v3);
-    CHECK(model_slim_plan(blob, 90, size, &p, 1) == -1);
+    /* refused: another version, a short head */
+    uint8_t *v4 = make_blob(&size, 4);
+    CHECK(model_slim_plan(v4, MODEL_SLIM_HEAD < size ? MODEL_SLIM_HEAD : size, size, &p, 1, 0, NULL, NULL) == -1);
+    free(v4);
+    CHECK(model_slim_plan(blob, 90, size, &p, 1, 0, NULL, NULL) == -1);
+    CHECK(model_slim_plan(blob, size, size, &p, 1, MODEL_TIER_BALANCED, NULL, NULL) == -1);   /* a tier plan needs the reader */
     /* F85 review: the build rebases the env and tier offsets as `off - detail + tail`; one below the detail table would wrap into a garbage offset, so the plan refuses it */
     for (unsigned field = 80; field <= 88; field += 8) {   /* header @80 env_off, @88 tier_off */
         uint8_t *odd = malloc(size);
         memcpy(odd, blob, size);
         uint32_t below = 32;
         memcpy(odd + field, &below, 4);
-        CHECK(model_slim_plan(odd, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, size, &p, 1) == -1);
+        CHECK(model_slim_plan(odd, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, size, &p, 1, 0, NULL, NULL) == -1);
         free(odd);
     }
     free(out);
+    /* #35 MODEL_SLIM_TIER: Balanced keeps word 0's geometry 2, Fidelity word 1's geometry 3, Xtreme (word 2) geometry 3; the other tier words go -1, the kept ones stay */
+    static const struct { unsigned tier; int g2, g3; } tiers[3] = { { MODEL_TIER_BALANCED, 1, 0 }, { MODEL_TIER_FIDELITY, 0, 1 }, { MODEL_TIER_XTREME, 0, 1 } };
+    g_blob = blob; g_size = size;
+    for (int i = 0; i < 3; i++) {
+        model_slim_t r;
+        CHECK(model_slim_plan(blob, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, size, &r, 1, tiers[i].tier, rd, NULL) == 0);
+        CHECK(r.geom_keep[0] && r.geom_keep[1] && r.geom_keep[2] == tiers[i].g2 && r.geom_keep[3] == tiers[i].g3);
+        uint8_t *o = malloc(r.new_size);
+        CHECK(model_slim_build(&r, blob, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, rd, NULL, o) == 0);
+        for (int k = 0; k < 6; k++) if (r.keep[k]) CHECK(geometry_ok(blob, o, &r, k));
+        model_tier_t tt = model_tier_table(o, r.new_size, 1);
+        CHECK(tt.rows && model_tier_geom(&tt, 0, tiers[i].tier, 0, 4) == model_tier_geom(&whole, 0, tiers[i].tier, 0, 4));   /* the loaded tier draws what the whole blob draws */
+        for (unsigned t2 = 0; t2 <= MODEL_TIER_XTREME; t2++) {   /* any other tier: the whole blob's pick when that geometry stayed, else lod0 */
+            const int w = model_tier_geom(&whole, 0, t2, 0, 4), got = model_tier_geom(&tt, 0, t2, 0, 4);
+            CHECK(got == (r.geom_keep[w] ? w : 0));
+        }
+        free(o);
+    }
+    /* version 3 (texanim): the 128 B header, the texanim offset @96 moves with the tail; a device-driven model (layers @104) loads whole */
+    {
+        uint32_t s3;
+        uint8_t *b3 = make_blob(&s3, 3);
+        uint32_t ta = model_slim_u32(b3, 72) + 16, ta_count = 1;   /* inside the detail table's 32 B: any tail offset */
+        memcpy(b3 + 96, &ta, 4); memcpy(b3 + 100, &ta_count, 4);
+        g_blob = b3; g_size = s3;
+        model_slim_t r;
+        CHECK(model_slim_plan(b3, s3, s3, &r, 1, MODEL_TIER_BALANCED, rd, NULL) == 0);
+        uint8_t *o = malloc(r.new_size);
+        CHECK(model_slim_build(&r, b3, s3, rd, NULL, o) == 0);
+        CHECK(model_slim_u32(o, 96) == ta - r.old_tail_off + r.tail_off && !memcmp(o + model_slim_u32(o, 96), b3 + ta, 16) && model_slim_u32(o, 100) == 1);
+        free(o);
+        const uint32_t layers = 1;
+        memcpy(b3 + 108, &layers, 4);
+        CHECK(model_slim_plan(b3, s3, s3, &r, 1, MODEL_TIER_BALANCED, rd, NULL) == -1);
+        free(b3);
+    }
+    CHECK(model_slim_wanted(0, 0, MODEL_SLIM_TIER) == MODEL_SLIM_TIER && model_slim_wanted(1, 0, MODEL_SLIM_TIER) == MODEL_SLIM_NONE && model_slim_wanted(0, 1, MODEL_SLIM_TIER) == MODEL_SLIM_NONE);
     free(blob);
+    return 0;
+}
+
+/* Every DCMD blob of a models.pak at every OBJECT DETAIL tier (MODEL_SLIM_TIER): each sliced blob's kept parts byte for byte, the loaded tier's pick per permutation the whole blob's, every
+ * other pick the whole blob's or lod0. Prints the freed bytes per tier (the caller sums the non-characters). */
+static int whole_pak(const char *path, const char *label) {
+    FILE *f = fopen(path, "rb");
+    if (!f) { printf("cannot open %s\n", path); return 1; }
+    fseek(f, 0, SEEK_END);
+    const long total = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *pak = malloc((size_t)total);
+    CHECK(pak && fread(pak, 1, (size_t)total, f) == (size_t)total);
+    fclose(f);
+    CHECK(!memcmp(pak, "DCMP", 4));
+    const uint32_t count = model_slim_u32(pak, 4);
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t tag = model_slim_u32(pak, 8 + i * 12), off = model_slim_u32(pak, 12 + i * 12), size = model_slim_u32(pak, 16 + i * 12);
+        if (size < 96 || memcmp(pak + off, "DCMD", 4)) continue;
+        g_blob = pak + off; g_size = size;
+        uint16_t h[8];
+        memcpy(h, g_blob + 4, sizeof(h));
+        const model_tier_t whole = model_tier_table(g_blob, size, h[3]);
+        printf("%s tag %lu size %lu v%u", label, (unsigned long)tag, (unsigned long)size, (unsigned)h[7]);
+        for (unsigned tier = MODEL_TIER_PERFORMANCE; tier <= MODEL_TIER_XTREME; tier++) {
+            model_slim_t p;
+            const uint32_t head = size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD;
+            if (model_slim_plan(g_blob, head, size, &p, 0, tier, rd, NULL) != 0) { printf(" t%u whole", tier); continue; }
+            uint8_t *out = malloc(p.new_size);
+            CHECK(model_slim_build(&p, g_blob, head, rd, NULL, out) == 0);
+            for (uint32_t k = 0; k < p.parts; k++) if (p.keep[k]) CHECK(geometry_ok(g_blob, out, &p, k));
+            uint16_t oh[8];
+            memcpy(oh, out + 4, sizeof(oh));
+            CHECK(!memcmp(oh, h, sizeof(h)) && !memcmp(out + p.tail_off, g_blob + p.old_tail_off, (p.tier_off ? p.tier_off : size) - p.old_tail_off));   /* same counts; the tail up to the tier rows moved byte for byte */
+            const model_tier_t t = model_tier_table(out, p.new_size, h[3]);
+            CHECK(!whole.rows == !t.rows);
+            for (uint32_t q = 0; q < h[3]; q++) {
+                int16_t lod[2];
+                memcpy(lod, g_blob + model_slim_u32(g_blob, 36 + 2 * 4) + q * 48 + 32, 4);
+                CHECK(lod[0] < 0 || p.geom_keep[lod[0]]);
+                CHECK(lod[1] < 0 || p.geom_keep[lod[1]]);
+                for (unsigned t2 = MODEL_TIER_BALANCED; whole.rows && t2 <= MODEL_TIER_XTREME; t2++) {
+                    const int w = model_tier_geom(&whole, q, t2, lod[0], h[5]), got = model_tier_geom(&t, q, t2, lod[0], h[5]);
+                    if (t2 == tier) CHECK(got == w);   /* the tier it loads at draws exactly what the whole blob draws */
+                    else CHECK(got == w || got == lod[0]);
+                }
+            }
+            if (h[7] == 3 && model_slim_u32(g_blob, 96)) {   /* texanim: its offset moved with the tail, its bytes too */
+                const uint32_t ta = model_slim_u32(g_blob, 96), to = model_slim_u32(out, 96);
+                CHECK(to == ta - p.old_tail_off + p.tail_off && !memcmp(out + to, g_blob + ta, size - ta));
+            }
+            printf(" t%u %lu", tier, (unsigned long)(size - p.new_size));
+            free(out);
+        }
+        printf("\n");
+    }
+    free(pak);
     return 0;
 }
 
@@ -157,7 +253,7 @@ static int real(const char *path, uint32_t tag, const char *label) {
     CHECK(size > 96);
     g_blob = pak + off; g_size = size;
     model_slim_t p;
-    CHECK(model_slim_plan(g_blob, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, size, &p, 0) == 0);
+    CHECK(model_slim_plan(g_blob, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, size, &p, 0, 0, NULL, NULL) == 0);
     uint8_t *out = malloc(p.new_size);
     CHECK(model_slim_build(&p, g_blob, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, rd, NULL, out) == 0);
     uint32_t kept_tris = 0, kept_parts = 0;
@@ -179,6 +275,7 @@ static int real(const char *path, uint32_t tag, const char *label) {
 }
 
 int main(int argc, char **argv) {
+    if (argc >= 4 && !strcmp(argv[2], "all")) return whole_pak(argv[1], argv[3]);
     if (argc >= 4) return real(argv[1], (uint32_t)strtoul(argv[2], NULL, 10), argv[3]);
     if (synthetic()) return 1;
     printf("model slim ok\n");

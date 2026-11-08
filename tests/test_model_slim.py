@@ -1,6 +1,7 @@
 """FEATURE_GAPS F85 (her ruling 2026-10-31): the Chief takes no tier but the low outside a baked cutscene and the viewer ("we don't use any other tiers for him in a30a or any gameplay in-game /
 corpse anymore"), and the first person hands' lod0 (our own cut: the tag has one geometry, no Halo LODs) at every preset. The two blobs hold every tier inside one file, so a gameplay load keeps only the tables, the lod0 / lod1 geometry and
-the tail (src/model_slim.h). The pure rule is compiled and run on the host; every built map's real Chief and hands blob are sliced and compared byte for byte against the whole blob."""
+the tail (src/model_slim.h). The pure rule is compiled and run on the host; every built map's real Chief and hands blob are sliced and compared byte for byte against the whole blob.
+#35 (Lead GO 2026-11-07): every other non-character model keeps lod0 / lod1 and its OBJECT DETAIL tier geometry (MODEL_SLIM_TIER); every built map's whole models.pak is sliced at every tier."""
 import json
 import os
 import shutil
@@ -65,6 +66,29 @@ class Rule(unittest.TestCase):
         if not built:
             self.skipTest("no built maps (assets_build)")
 
+    def test_every_built_maps_whole_pak_at_every_tier(self):
+        """#35 MODEL_SLIM_TIER: every DCMD blob of every built map, at every OBJECT DETAIL tier: the kept parts byte for byte, the loaded tier draws the whole blob's pick, any other tier
+        the whole blob's or lod0; the warthog (a version 3 texanim blob) is sliced at Balanced."""
+        if not self.exe:
+            self.skipTest("host C compiler unavailable")
+        built = 0
+        for models_json in sorted((ROOT / "assets_build").glob("*/models.json")):
+            pak = models_json.parent / "models.pak"
+            if not pak.is_file():
+                continue
+            result = subprocess.run([str(self.exe), str(pak), "all", models_json.parent.name], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr)
+            self.assertNotIn("FAIL", result.stdout)
+            names = {row.get("tag"): row.get("name") for row in json.loads(models_json.read_text(encoding="utf-8"))}
+            for line in result.stdout.splitlines():
+                words = line.split()
+                if names.get(int(words[2])) == "vehicles\\warthog\\warthog":
+                    self.assertEqual(words[5], "v3", line)
+                    self.assertGreater(int(words[words.index("t1") + 1]), 100_000, line)   # Balanced frees the warthog's other tiers (209 KB measured 2026-11-07)
+            built += 1
+        if not built:
+            self.skipTest("no built maps (assets_build)")
+
 
 class Wiring(unittest.TestCase):
     def test_the_header_is_included_and_the_rule_is_the_gameplay_one(self):
@@ -72,7 +96,9 @@ class Wiring(unittest.TestCase):
         self.assertIn("(unsigned)model_slim_wanted(cinema_mode, gallery_on, model_slim_tag(tag)), tag }", body(LEVEL, "static void model_row("))
         self.assertIn('printf("MODEL SLIM: %s %lu -> %lu bytes', body(LEVEL, "static int load_model(model_t *m, const model_row_t *row) {"))   # the serial row a boot reads
         tag = body(LEVEL, "static int model_slim_tag(")
-        self.assertIn("!strcmp(n, CHIEF_MODEL_NAME) || !strcmp(n, HANDS_MODEL_NAME)", tag)
+        self.assertIn("if (!strcmp(n, CHIEF_MODEL_NAME) || !strcmp(n, HANDS_MODEL_NAME)) return MODEL_SLIM_LOW;", tag)
+        self.assertIn('return strncmp(n, "characters\\\\", 11) && strncmp(n, "outpost\\\\bodies\\\\", 15) ? MODEL_SLIM_TIER : MODEL_SLIM_NONE;', tag)   # characters load whole (play / cine tier rules)
+        self.assertIn('m->character = name && (!strncmp(name, "characters\\\\", 11) || !strncmp(name, "outpost\\\\bodies\\\\", 15));', LEVEL)   # the same prefixes
         self.assertIn('#define HANDS_MODEL_NAME "characters\\\\cyborg\\\\fp\\\\fp"', LEVEL)
 
     def test_the_halo_2_chief_row_is_never_sliced(self):
@@ -89,7 +115,10 @@ class Wiring(unittest.TestCase):
         self.assertIn("m->model_crc = slimmed ? 0 :", load)
         plan = body(LEVEL, "static int slim_plan_row(")
         self.assertIn("if (!row->slim || row->tier != MODEL_TIER_PAK_NONE) return -1;", plan)
-        self.assertIn("model_slim_plan(slim_head, n, row->size, plan, 0)", plan)   # no tessellated visor alternatives: the gameplay Chief draws the plain visor
+        self.assertIn("model_slim_plan(slim_head, n, row->size, plan, 0, row->slim == MODEL_SLIM_TIER ? hero_tier : 0u, slim_read, row)", plan)   # no tessellated visor alternatives: the gameplay Chief draws the plain visor; a non-character keeps OBJECT DETAIL's tier
+        load = body(LEVEL, "static int load_model(model_t *m, const model_row_t *row) {")
+        self.assertIn("if (row->slim == MODEL_SLIM_TIER) { slim_tier_models++; slim_tier_freed += row->size - size; }", load)   # one summary row per load, not one per model (release log quiet)
+        self.assertIn('printf("MODEL SLIM TIER: %lu models, %lu KB freed (OBJECT DETAIL tier %u kept)\\n"', body(LEVEL, "static int load_models(const char *name) {"))
 
     def test_the_plan_is_read_once_for_the_body_size_and_its_load(self):
         """model_row_bytes then load_model plan the same row: the head is read once (one kept plan), a failed read is not kept, and load_model drops the kept plan after use."""
