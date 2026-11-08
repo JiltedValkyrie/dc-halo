@@ -25258,7 +25258,7 @@ static void profile_overlay_draw(void) {
     static uint32_t toast_t0, saving_until;
     static int toast_code;
     const uint32_t now = (uint32_t)timer_ms_gettime64();
-    if (!cinema_mode && !cinematic_on) {
+    {   /* #134 (her call, b8): the toast shows over a cutscene too, with its fanfare: an unlock made as a scene starts no longer plays the fanfare under a hidden toast */
         if (!toast_code && profile.toast_n) {
             toast_code = prf_toast_pop(&profile);
             toast_t0 = now;
@@ -26611,7 +26611,7 @@ static void render_world(void) {
         rect(0,0,640,480,0xb0000810);
         if(pause_draw) pause_draw(pause_menu,!controller_missing,timer_ms_gettime64());
     }
-    profile_overlay_draw();   /* the achievement toast and the SAVING corner, over everything (a pause, a cutscene hides the toast, never the corner) */
+    profile_overlay_draw();   /* the achievement toast and the SAVING corner, over everything (a pause, a cutscene: the toast sits under the top letterbox bar, #134) */
     frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
     pvr_list_finish();
     prof_submit_us = (uint32_t)(timer_us_gettime64() - t_submit);
@@ -26755,7 +26755,7 @@ static void observer_check_penetration(const float focus[3], const float fwd[3],
             else { lower=middle;last_miss_t=hit ? t : 1.0f; }
         }
         const float scale=shz_fabsf(last_miss_t<last_hit_t ? lower : upper);
-        *distance*=(1.0f-scale)*best_t+scale*first_t;
+        *distance*=shz_lerpf(best_t,first_t,scale);
     } else *distance*=first_t;
 }
 
