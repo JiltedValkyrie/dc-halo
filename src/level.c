@@ -1538,7 +1538,7 @@ static struct {
     float pos[3], yaw;         /* its base: the ring's centre */
     uint32_t weapons;          /* WPN_* bits the WEAPONS tab offers: the host's pak holds the world and the first person model */
     uint32_t loot_spent;       /* SUPPLY of this run's crates the terminal spent (firefight_outpost_award pays the rest into the BALANCE) */
-    uint8_t adren_bought, adren_used, adren_block;   /* #80 GEAR: ADRENALINE bought / used this run (FFT_ADRENALINE_MAX bought at most; reset with the run, never saved); block: the kill floor / volume killed the player where he cannot stand, no revive */
+    uint8_t adren_bought, adren_used, adren_block, adren_free;   /* #117 adren_free: EASY's free charges this run (outside the bought max). #80 GEAR: ADRENALINE bought / used this run (FFT_ADRENALINE_MAX bought at most; reset with the run, never saved); block: the kill floor / volume killed the player where he cannot stand, no revive */
     uint32_t veh_serial[FFT_VEHICLE_KINDS];   /* the bought vehicle of each kind, 0 none */
     char note[40]; float note_left;           /* the menu's last line (bought, too little SUPPLY ...) and its seconds */
 } ff_term;
@@ -25197,6 +25197,7 @@ static ffo_t ff_overlay;
 /* #81: START's overlay or the BUY TERMINAL is open over the running game: it is the top layer (the HUD text is z 2000, the menus' panels z 1000: the HUD lines drew in front of them) */
 static int firefight_ui_cover(void) { return firefight_mode && !ff.report_on && (ff_overlay.open || ff_term_menu.open); }
 static void firefight_terminal_draw(void);   /* BUY TERMINAL: the prompt and the menu (with the terminal's code, after the vehicles) */
+static unsigned firefight_biofoam_held(void);   /* #117: BIOFOAM charges held (with firefight_player_up) */
 /* The other FIREFIGHT pieces the tabs read, once they are in the level: d2's allies (ff_allies), 83's chat (level_firefight_chat) and live report (level_firefight_report_now).
  * NULL / 0 until those hooks land: the tabs then say there is nothing to show. */
 static const ffa_t *ff_overlay_allies(void) { return &ff_allies; }
@@ -25798,6 +25799,13 @@ static void firefight_hud(void) {
     if (ff_allies.player_state == FFA_DOWNED && !ff.over) {   /* the player is down: the countdown and the reviver's progress */
         snprintf(line, sizeof(line), "DOWN  %d", (int)(ff_allies.player_v.downed_left + 0.99f));
         ff_center(150.0f, line, 1.2f, 0xffff6040);
+        if (fft_adrenaline_hold(firefight_biofoam_held(), ff_term.adren_block)) {   /* #117: the get-up's prompt, the terminal's key token (Gouache final) */
+            char key[24] = "X";
+            if (hud_controls) controls_binding_text(hud_controls, ACT_RELOAD, key, sizeof(key));
+            char up[64];
+            snprintf(up, sizeof(up), "%s  BIOFOAM  GET UP   %u LEFT", key, firefight_biofoam_held());
+            ff_center(184.0f, up, 0.6f, 0xffffffff);
+        }
         rect(240.0f, 214.0f, 160.0f, 6.0f, 0x80000000u);
         rect(240.0f, 214.0f, 160.0f * (ff_allies.player_v.downed_left / FFV_DOWNED_SECONDS), 6.0f, 0xffff6040u);
         if (ff_allies.player_v.progress > 0.0f) {
@@ -29808,7 +29816,7 @@ static void firefight_outpost_award(uint32_t score, int won) {
 #else
     (void)score; (void)won;
 #endif
-    ff_term.adren_bought = ff_term.adren_used = ff_term.adren_block = 0;   /* #80 (Parity S3): BIOFOAM charges end with the run, as loot_spent; a run restarted in place starts with none */
+    ff_term.adren_bought = ff_term.adren_used = ff_term.adren_block = ff_term.adren_free = 0;   /* #80 (Parity S3): BIOFOAM charges end with the run, as loot_spent; a run restarted in place starts with none */
 }
 
 static void firefight_wave_end(int wave, int by_timer) {
@@ -30113,6 +30121,20 @@ static void firefight_player_up(void) {
     player_death_reset();
     ff_invuln_left = FFV_INVULN_SECONDS;
 }
+static unsigned firefight_biofoam_held(void) { return fft_adrenaline_held(ff_term.adren_bought, ff_term.adren_free, ff_term.adren_used); }   /* #117 */
+/* #117 BIOFOAM: the action key while DOWNED holding a charge: up where he fell, with the overshield (the #80 revive, now his to time). Once a frame from level_view's dead branch. */
+static void firefight_biofoam_use(int pressed) {
+    if (!fft_adrenaline_use(ff_allies.player_state == FFA_DOWNED && gameplay.player.dead, firefight_biofoam_held(), ff_term.adren_block, pressed)) return;
+    ff_term.adren_used++;
+    ff_allies.player_state = FFA_ALIVE;
+    ffv_reset(&ff_allies.player_v);
+    firefight_player_up();
+    gameplay_debug_give(&gameplay, 1, 0);   /* the over shield pickup's own state (gameplay.c GP_PICKUP_SHIELD), no gate; a charge already running is the same flag, not a second one */
+    char note[40];
+    snprintf(note, sizeof(note), "BIOFOAM  %u LEFT", firefight_biofoam_held());
+    firefight_say(note);
+    printf("OUTPOST BIOFOAM: up in place, %u charges left (%u bought, %u free)\n", firefight_biofoam_held(), (unsigned)ff_term.adren_bought, (unsigned)ff_term.adren_free);
+}
 
 static void firefight_bots_steer(float dt);   /* C01: below, with firefight_routes_tick */
 /* Once a tick before the rest of firefight_tick: the bots' decisions, the downed records, their results. */
@@ -30148,14 +30170,10 @@ static void firefight_allies_frame(float dt) {
     }
     for (unsigned i = 0; i < FFA_BOTS; i++) ff_allies.bot[i].boarding = ff_veh.board[i] != 0;   /* walking to a Warthog seat: ffa_frame leaves it to the boarding code below */
     for (unsigned i = 0; i < FFA_BOTS; i++) ff_allies.regroup[i] = (uint8_t)(ff.chat.regroup_until[i] > ff.chat.clock);   /* a fresh FOLLOW order: no tactics, he comes */
-    if (fft_adrenaline_revive(gameplay.player.dead, ff_allies.player_state == FFA_ALIVE, ff_term.adren_bought, ff_term.adren_used, ff_term.adren_block)) {   /* #80 ADRENALINE: before ffa_frame downs him, friends alive or not */
-        ff_term.adren_used++;
-        firefight_player_up();
-        gameplay_debug_give(&gameplay, 1, 0);   /* the over shield pickup's own state (gameplay.c GP_PICKUP_SHIELD), no gate; a charge already running is the same flag, not a second one */
-        char note[40];
-        snprintf(note, sizeof(note), "BIOFOAM  %u LEFT", (unsigned)(ff_term.adren_bought - ff_term.adren_used));
-        firefight_say(note);
-        printf("OUTPOST BIOFOAM: revived in place, %u of %u charges left\n", (unsigned)(ff_term.adren_bought - ff_term.adren_used), (unsigned)ff_term.adren_bought);
+    if (gameplay.player.dead && ff_allies.player_state == FFA_ALIVE && fft_adrenaline_hold(firefight_biofoam_held(), ff_term.adren_block)) {   /* #117: a charge held: DOWNED, friends alive or not, before ffa_frame would lose him; the action key gets him up (firefight_biofoam_use) */
+        ff_allies.player_state = FFA_DOWNED;
+        ffv_start(&ff_allies.player_v, gameplay.player_pos);
+        ffa_event(&ff_allies, FFA_E_PLAYER_DOWN, 0, 0.0f);
     }
     int res[FFA_BOTS + 1];
     ffa_frame(&gameplay, &ff_allies, dt, ff.dir.clock, gameplay.player.crouched, res);
@@ -30172,7 +30190,7 @@ static void firefight_allies_frame(float dt) {
         printf("OUTPOST %s refilled the player's ammo: %u rounds\n", ffa_name((int)i + 1), given);
         if (given) firefight_say("AMMO REFILLED");
     }
-    if (ff_allies.player_state == FFA_DOWNED && ffa_all_lost(&ff_allies)) {   /* nobody left to come */
+    if (ff_allies.player_state == FFA_DOWNED && ffa_all_lost(&ff_allies) && !fft_adrenaline_hold(firefight_biofoam_held(), ff_term.adren_block)) {   /* nobody left to come (#117: a charge held keeps the run on: the get-up or the countdown) */
         ff_allies.player_state = FFA_DEAD;
         ffa_event(&ff_allies, FFA_E_PLAYER_DEAD, 0, 0.0f);
     }
@@ -33705,7 +33723,7 @@ static void firefight_terminal_draw(void) {
         const int base = 126 + (int)r * 32;
         if (r == ff_term_menu.row) mw_selected_bar(s, 48, base - 22, 544, 30, 0);
         const uint32_t argb = st != FFT_OK ? MW_FAINT : r == ff_term_menu.row ? MW_WHITE : MW_ITEM;   /* locked rows grey */
-        if (ff_term_menu.tab == FFT_TAB_GEAR && it->item == FFT_G_ADRENALINE) snprintf(line, sizeof(line), "%s  %u HELD", it->name, (unsigned)(ff_term.adren_bought - ff_term.adren_used));   /* the charges not used yet */
+        if (ff_term_menu.tab == FFT_TAB_GEAR && it->item == FFT_G_ADRENALINE) snprintf(line, sizeof(line), "%s  %u HELD", it->name, firefight_biofoam_held());   /* the charges not used yet */
         else snprintf(line, sizeof(line), "%s", it->name);
         mw_text_fit(s, MW_FONT_ITEM, 62, base, line, argb, 330, MW_ITEM_SCALE, 70, 0);
         if (st == FFT_MAX) snprintf(line, sizeof(line), "MAX");
@@ -33718,7 +33736,7 @@ static void firefight_terminal_draw(void) {
     if (ff_term.note[0] && ff_term.note_left > 0.0f) mw_text_fit(s, MW_FONT_SMALL, 54, 396, ff_term.note, MW_WARN, 530, 100, 70, 0);
     else if (ff_term_menu.tab == FFT_TAB_GEAR && ff_term_menu.row < n) {   /* #80: the selected GEAR row's note (Gouache); the warn note wins while shown */
         const fft_item_t *it = firefight_terminal_item(FFT_TAB_GEAR, rows[ff_term_menu.row]);
-        mw_text_fit(s, MW_FONT_SMALL, 54, 396, it->item == FFT_G_ADRENALINE ? "Get back up where you fell. One charge each time, 3 a run." : "A full overshield, at once.", MW_MUTE, 530, 100, 70, 0);
+        mw_text_fit(s, MW_FONT_SMALL, 54, 396, it->item == FFT_G_ADRENALINE ? (ff_term.adren_free ? "Down? Press to get back up. One free on Easy, 3 more a run." : "Down? Press to get back up where you fell. 3 a run.") : "A full overshield, at once.", MW_MUTE, 530, 100, 70, 0);
     }
     mw_text_fit(s, MW_FONT_SMALL, 40, 440, "THE GAME GOES ON: YOU CAN BE HIT", MW_WARN, 560, 100, 70, 0);
     mw_text_fit(s, MW_FONT_SMALL, 40, 468, "LT / RT  TABS     UP / DOWN  CHOOSE     A  BUY     B / START  CLOSE", MW_MUTE, 560, 100, 70, 0);
@@ -37063,6 +37081,7 @@ resident_fallback:
                 const float power=gthrow_interrupt(&player_throw,gameplay.tick);
                 if(power>=0.0f && !gameplay.player.dead) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,aim_fwd,power); }
             }
+            if(firefight_mode && gameplay.player.dead && !ff_term_menu.open && !ff_overlay.open) firefight_biofoam_use((int)((co.pressed>>ACT_RELOAD)&1));   /* #117 BIOFOAM: the action key gets him up */
             if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;weapon.melee_ticks=0;crouch_latched=0;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;previous=st->buttons;goto after_input; }
             player_crouch_delta=0.0f;   /* #19 leftover: this frame's change only; a frame without the walk (a seat, a scene) drops it instead of lifting a later one */
             if(campaign_mode && player_vehicle<0) {
@@ -42583,7 +42602,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         memset(ff_veh.board, 0, sizeof(ff_veh.board)); memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));
         memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
-        memset(&ff_term, 0, sizeof(ff_term)); memset(&ff_term_menu, 0, sizeof(ff_term_menu));   /* ... and the BUY TERMINAL closed, nothing bought (load_models places it again) */
+        memset(&ff_term, 0, sizeof(ff_term)); memset(&ff_term_menu, 0, sizeof(ff_term_menu));
+        ff_term.adren_free = (uint8_t)((cc ? contract_diff : ff_match_level) == FF_DIFF_EASY ? FFT_ADRENALINE_FREE_EASY : 0);   /* #117: EASY starts the run holding one BIOFOAM, outside the 3 bought */   /* ... and the BUY TERMINAL closed, nothing bought (load_models places it again) */
         ff_mix_reset();   /* the wave composer builds its entries again once the run's models are resident */
         gameplay_set_player_damage_scale(ff_wave_damage_scale(1));   /* the 30 s before wave 1 as wave 1 */
         gameplay_set_overshield_decay(1);
