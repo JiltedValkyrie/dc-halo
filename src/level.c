@@ -7522,10 +7522,15 @@ static void tier_pak_open(void) {
 /* F85 (her ruling 2026-10-31: the Chief takes no tier but the low in gameplay, in-level scenes, the player body and the corpse; the first person hands the low at every preset): the two
  * blobs that hold every detail tier inside one file. A baked cutscene (cinema_mode: its scene actor keeps High / Super high) and the viewer keep the whole blob. */
 #define HANDS_MODEL_NAME "characters\\cyborg\\fp\\fp"
+/* #35 b40_a heap (Lead GO 2026-11-07): every other model that is not a character keeps lod0 / lod1 and its OBJECT DETAIL tier geometry only (MODEL_SLIM_TIER: vehicles, weapons, scenery
+ * draw at hero_tier in gameplay; a character's tier also follows play_tier, cine_tier and the scene rules, so it loads whole). Same prefixes as load_model's m->character. */
 static int model_slim_tag(uint32_t tag) {
     const char *n = asset_tag_name(tag);
-    return n && (!strcmp(n, CHIEF_MODEL_NAME) || !strcmp(n, HANDS_MODEL_NAME));
+    if (!n) return MODEL_SLIM_NONE;
+    if (!strcmp(n, CHIEF_MODEL_NAME) || !strcmp(n, HANDS_MODEL_NAME)) return MODEL_SLIM_LOW;
+    return strncmp(n, "characters\\", 11) && strncmp(n, "outpost\\bodies\\", 15) ? MODEL_SLIM_TIER : MODEL_SLIM_NONE;
 }
+static uint32_t slim_tier_models, slim_tier_freed;   /* MODEL_SLIM_TIER slices of this load: load_models' one summary row */
 static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base, model_row_t *row) {   /* base 1: the models.pak row even when a tier pak has one */
     const uint32_t tag = table[slot * 3];
     if (alt_chief_size && tag == alt_chief_tag && gallery_pak_file && alt_chief_owner == entries) {   /* SETTINGS > MASTER CHIEF = HALO 2 */
@@ -7568,7 +7573,7 @@ static int slim_plan_row(const model_row_t *row, model_slim_t *plan, uint32_t *h
     slim_last.valid = 0;   /* a failed read is not kept: the next ask reads again */
     if (!loading_read(row->file, row->offset, slim_head, n)) return -1;
     slim_last.file = row->file; slim_last.offset = row->offset; slim_last.size = row->size;
-    slim_last.result = model_slim_plan(slim_head, n, row->size, plan, 0) == 0 ? 0 : -1;
+    slim_last.result = model_slim_plan(slim_head, n, row->size, plan, 0, row->slim == MODEL_SLIM_TIER ? hero_tier : 0u, slim_read, row) == 0 ? 0 : -1;
     slim_last.valid = 1;
     if (slim_last.result != 0) return -1;
     *head_n = n;
@@ -7586,7 +7591,8 @@ static int load_model(model_t *m, const model_row_t *row) {
         if (slimmed) {
             size = slim.new_size;
             const char *slim_name = asset_tag_name(row->tag);
-            printf("MODEL SLIM: %s %lu -> %lu bytes (%lu KB freed, low tier only)\n", slim_name ? slim_name : "model", (unsigned long)row->size, (unsigned long)size, (unsigned long)((row->size - size) / 1024));
+            if (row->slim == MODEL_SLIM_TIER) { slim_tier_models++; slim_tier_freed += row->size - size; }
+            else printf("MODEL SLIM: %s %lu -> %lu bytes (%lu KB freed, low tier only)\n", slim_name ? slim_name : "model", (unsigned long)row->size, (unsigned long)size, (unsigned long)((row->size - size) / 1024));
         } else { free(m->data); m->data = NULL; }   /* a read failed or no room for the slice: the whole blob, as before */
     }
     m->data_bytes = size;
@@ -10485,6 +10491,7 @@ static int load_models(const char *name) {
             if (!strcmp(map_info(map_current())->id, RAM_L2_MAPS[k])) ram_l2_char_base = 1;
     if (dbg_ladder >= 2 && campaign_mode && !firefight_mode && !cinema_mode) ram_l2_char_base = 1;   /* DEBUG FORCE RAM LADDER L2: any map, any tier */
     if (ram_l2_char_base) printf("RAM LADDER L2: %s enemies load their base tier (OBJECT DETAIL Balanced)\n", name);
+    slim_tier_models = slim_tier_freed = 0;
     char path[96];
     FILE *pl = NULL, *pakf = NULL;
     uint8_t *rows = NULL;
@@ -10812,6 +10819,7 @@ static int load_models(const char *name) {
      * the soundtrack streams can stall GD-ROM access in Demul. */
     model_pak=pakf;pakf=NULL;
     model_index=table;table=NULL;model_index_count=mcount;
+    if (slim_tier_models) printf("MODEL SLIM TIER: %lu models, %lu KB freed (OBJECT DETAIL tier %u kept)\n", (unsigned long)slim_tier_models, (unsigned long)(slim_tier_freed / 1024), hero_tier);
     result = 0;
 fail:
 done:
