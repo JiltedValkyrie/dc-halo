@@ -30,7 +30,10 @@ PLACED_DEAD_OBJECTS = True   # MAP_STARTS P8b: asspain_9 / asspain_10 and the ni
 # object_destroy of this name anywhere (checked the whole compiled script set), so making it start placed cannot break a later scripted removal that does not exist; if one is
 # ever added, campaign_object_alive / apply_scripted_objects still honour it exactly as any other named object (the campaign.c mechanism is unchanged, only this one row's
 # starting flag). Real collision geometry is confirmed baked (objcoll.pak model tag 1966, 1 part, a flat box lo (0,-1.33,-0.05) hi (0,1.33,1.25) wu, X-thin like a door panel).
-START_PLACED_OBJECTS = ("elevator_blocker",)
+# #114 (her S1 report 2026-11-07, THE MAW): REVERTED. That box is not a floor: a vertical panel 2.66 wu wide, 1.3 wu tall across the elevator doorway (x -113.73), so placed
+# from load it sealed the cab: the elevator_squad could not come out, she could not get in, no shot passed either way. Back to OpenCE: enc5_3's object_create makes it
+# when the player is in the cab (trigger volume enc5_3), sealing the doorway behind him as the lift goes up. The 10-29 floor fall is not this panel's (lift carry: #36).
+START_PLACED_OBJECTS = ()
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
 OPENCE_ZERO_COUNT = True
 INLINE_DORMANT = ()
