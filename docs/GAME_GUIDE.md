@@ -268,7 +268,8 @@ LONG ENCOUNTER or ENDING; every other page plays the reader's usual theme. A son
   damage, so the same as NORMAL from wave 9), enemies have 10 % more health and shield, the stronger kinds and weapons come one wave sooner (stealth elites from wave 5); points x 1.15. **LEGENDARY**: 30 % more
   enemies a wave, 20 % less time between them, you take an extra 10 % of full damage a hit (never over the full damage, so the same as NORMAL from wave 9), enemies have 25 % more health and shield,
   the stronger kinds and weapons come two waves sooner, up to **14 alive** at once; points x 1.30. Your armour, the base and your squad never change the difficulty. Each wave's points (the one you die in too) are
-  multiplied once, rounded to the nearest point. Custom FIREFIGHT always uses this setting. Story contracts are launched from STORY, never from this page.
+  multiplied once, rounded to the nearest point. Custom FIREFIGHT always uses this setting. Story contracts are launched from STORY, never from this page. A one-star story contract on
+  **EASY** is easier still: at most **5 alive** at once, **20 seconds** between waves, and never more than **55 %** of full damage a hit.
 - **FRAME RATE**: **60** (the default) or **30** (departure: Halo runs at 30). **60**: for that run only, every video option is the **PERFORMANCE**
   preset's (resolution 640x480, anti-aliasing off, and the rest of the Performance column of Presets in Video settings) and a frame is drawn every
   screen refresh, up to **60 fps**; screen shape and HUD margin stay yours. Changes made in the pause menu's VIDEO pages during that run last for the run

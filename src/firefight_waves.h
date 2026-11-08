@@ -186,8 +186,8 @@ static inline unsigned ff_wave_units_at(int wave, unsigned step) {
 static inline float ff_wave_interval_at(int wave, unsigned step) { return step == FF_STEP_TODAY ? ff_wave_interval(wave) : ff_wave_interval(wave) * ffd_step(step)->interval; }
 static inline float ff_wave_damage_scale_at(int wave, unsigned step) {
     if (step == FF_STEP_TODAY) return ff_wave_damage_scale(wave);
-    const float k = ff_wave_damage_scale(wave) + ffd_step(step)->damage_add;
-    return k < FFD_DAMAGE_MIN ? FFD_DAMAGE_MIN : k > FFD_DAMAGE_MAX ? FFD_DAMAGE_MAX : k;
+    const float k = ff_wave_damage_scale(wave) + ffd_step(step)->damage_add, top = step == 0 ? FFD_STEP0_DAMAGE_MAX : FFD_DAMAGE_MAX;
+    return k < FFD_DAMAGE_MIN ? FFD_DAMAGE_MIN : k > top ? top : k;
 }
 /* The wave whose kinds and weapons a wave of this step gets: wave + the step's reach shift, clamped to 1..10 (every kind and weapon is open by wave 10, so endless loses nothing). The composer
  * (firefight_mix.h ffm_compose_at, level.c firefight_spawn) and the director's fallback pick (ff_roster_reach_at) both use it. */
@@ -200,6 +200,7 @@ static inline int ff_kind_wave_at(int wave, unsigned step) {
 static inline unsigned ff_budget_at(unsigned budget, unsigned step) { return step == FF_STEP_TODAY ? budget : (unsigned)((float)budget * ffd_step(step)->units + 0.5f); }
 static inline unsigned ff_roster_reach_at(unsigned roster, int wave, unsigned step) { return step == FF_STEP_TODAY ? ff_roster_reach(roster, wave) : ff_roster_reach(roster, ff_kind_wave_at(wave, step)); }
 static inline float ff_step_health(unsigned step) { return step == FF_STEP_TODAY ? 1.0f : ffd_step(step)->health; }
+static inline float ff_step_break_s(unsigned step) { return step == 0 ? FFD_STEP0_BREAK_S : FF_BREAK_S; }   /* the rest between two waves (FFD_STEP0_BREAK_S on step 0) */
 static inline unsigned ff_step_live_cap(unsigned step) { return step == FF_STEP_TODAY ? (unsigned)FF_LIVE_CAP : (unsigned)ffd_step(step)->live_cap; }
 /* A closed wave's points at this step: once, where level.c adds them (rounded to the nearest point); step 3 keeps them as they are. */
 static inline int ff_step_score(int points, unsigned step) {
@@ -379,7 +380,7 @@ static inline unsigned ff_dir_step(ff_dir_t *d, float dt, unsigned live, const f
         d->ended_by_timer = !beaten;
         *events |= FF_EV_WAVE_END;
         if (d->wave >= FF_WAVES && !d->endless) d->state = FF_DIR_FINISH;
-        else if (alive == 0 && d->to_spawn == 0) { d->state = FF_DIR_BREAK; d->break_left = FF_BREAK_S; }
+        else if (alive == 0 && d->to_spawn == 0) { d->state = FF_DIR_BREAK; d->break_left = ff_step_break_s(d->step); }
         else ff_dir_begin_wave(d, d->wave + 1, events);
     }
     return n;
@@ -392,7 +393,7 @@ static inline void ff_dir_refund(ff_dir_t *d, unsigned k) { d->to_spawn += k; if
 static inline void ff_dir_go_endless(ff_dir_t *d) {
     d->endless = 1;
     d->state = FF_DIR_BREAK;
-    d->break_left = FF_BREAK_S;
+    d->break_left = ff_step_break_s(d->step);
 }
 
 /* ---- style and score (user 2026-10-24) ----
