@@ -322,6 +322,25 @@ class LayerTests(unittest.TestCase):
         self.assertIn("const pvr_poly_hdr_t mh = multiply_header(GPU_TEXTURE_HDR(lt, tr));", level)
         self.assertIn("TA_LAYER_MUL(&m->ta_layer[0])) ta_mul_layers(m, part, use_lighting, m->cull[shader], shader);", level)
 
+    def test_library_holo_gain_rides_pad2(self):
+        """#108: the ring / solar system rows carry the stage constant in pad[2] (a byte a channel x 200); the control none; level.c tints the base pass with it."""
+        self.assertEqual(ta.pack_gain((0.5, 0.8, 0.85)), 100 | 160 << 8 | 170 << 16)
+        self.assertEqual(ta.pack_gain(None), 0)
+        node = holo_sotr().tag.node
+        node["maps"][0]["map"].path = ta.MULTIPLIED_BAND_MAP
+        node["maps"][2]["map"].path = "x"
+        rows = ta.layer_rows([{"shader": fake_shader("sotr", ta.MULTIPLIED_BAND_SHADERS[2], node)}])
+        self.assertEqual([r["gain"] for _, r in rows], [ta.pack_gain(ta.MULTIPLIED_BAND_GAIN[ta.MULTIPLIED_BAND_SHADERS[2]])])
+        control = ta.layer_rows([{"shader": fake_shader("sotr", ta.MULTIPLIED_BAND_SHADERS[3], node)}])
+        self.assertEqual([r["gain"] for _, r in control], [0])
+        blob, _, _ = dcmd_v2()
+        v3 = ta.extend_dcmd(blob, ta.MODEL_HEADER.pack(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0) + ta.pack_record(record()))
+        out = ta.extend_layers(v3, rows)
+        off = struct.unpack_from("<I", out, 104)[0]
+        self.assertEqual(struct.unpack_from("<Iiii", out, off), (101, 0, ta.LAYER_MUL, rows[0][1]["gain"]))
+        level = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("TA_LAYER_MUL(&m->ta_layer[0])) draw_tint = ta_mul_gain(m, shader);", level)
+
     def test_extend_layers(self):
         blob, _, _ = dcmd_v2()
         self.assertEqual(ta.extend_layers(blob, []), blob)   # no rows: byte identical
