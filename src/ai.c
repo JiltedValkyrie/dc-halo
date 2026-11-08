@@ -718,6 +718,8 @@ static int steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const float
 static void discard_position(ai_unit_t *u, int i);
 static ai_vehicle_danger_fn vehicle_danger_fn;
 void ai_set_vehicle_danger(ai_vehicle_danger_fn fn) { vehicle_danger_fn = fn; }
+static int grenade_flee;   /* #122 F-GRENADE-FLEE-OFF: 0 by default (ai.h ai_set_grenade_flee) */
+void ai_set_grenade_flee(int on) { grenade_flee = on != 0; }
 #define DANGER_PREDICT 45.0f      /* actor_perception.c:4981 */
 #define DANGER_ESCAPE_MARGIN 3.5f /* actions.c:4531 */
 #define DANGER_CLEAR_MARGIN 1.0f  /* past the escape radius, so the walk ends outside it */
@@ -927,7 +929,7 @@ static int danger_tick(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamepla
     if (gameplay_actor_diving(g, a) >= 0) return 1;   /* the clip owns the body until it ends */
     zone[7] = 1.0f; zone[8] = -1.0f;   /* a vehicle's zone is noticed and allows the dive (actor_perception.c:6244-6248); vehicle_danger_fn fills the first 7 */
     if (vehicle_danger_fn && vehicle_danger_fn(w->user, a->pos, zone) && danger_escape(w, g, u, a, slot, zone, 0)) return 1;
-    return grenade_zone(w, g, a, slot, zone) && danger_escape(w, g, u, a, slot, zone, 1);
+    return grenade_flee && grenade_zone(w, g, a, slot, zone) && danger_escape(w, g, u, a, slot, zone, 1);   /* #122: off by default, the grenade is ignored */
 }
 /* The same walk at a body that moves (the unit's target): chase and charge. */
 static int steer_follow(const ai_world_t *w, gameplay_actor_t *a, int slot, const float target[3]) { return steer_to(w, a, slot, target, 1); }
@@ -2193,7 +2195,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
     /* actors.c:4249-4251 actors_update: the timeslice bookkeeping of the tick (phase 8) */
     s->service_last = s->service_now; s->service_now = 0;
     int given = 0;
-    gren_n = gameplay_live_grenades(g, gren_live);
+    gren_n = grenade_flee ? gameplay_live_grenades(g, gren_live) : 0;   /* #122 F-GRENADE-FLEE-OFF: no scan while the flee is off */
     for (int k = 0; k < GP_MAX_ACTORS; k++) if (!(gren_ran_mask & (1u << k))) grenade_ack[k] = 0;   /* a unit that did not ask last tick (boarding, dormant, the monitor, seated) starts its acknowledgement over */
     gren_ran_mask = 0;
     for (int k = 0; k < GP_MAX_ACTORS; k++) {

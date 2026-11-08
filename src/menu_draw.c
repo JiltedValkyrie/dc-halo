@@ -888,7 +888,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "Frame rate and timings on screen.";
             snprintf(value, cap, "< %s >", debug_name(m->debug_info)); break;
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
-        case VROW_DEBUG_KEEPNAMES: case VROW_DEBUG_SERIAL: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_TOOL_TELEPORT:
+        case VROW_DEBUG_KEEPNAMES: case VROW_DEBUG_SERIAL: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_SKULL_GRUNT:
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
@@ -958,6 +958,10 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "SURFACE REJECT OFF";
             *note = "Collision tests every nearby surface in full instead of skipping those clearly out of reach. Same result, slower. At once.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_REJECT_OFF ? "ON" : "OFF"); break;
+        case VROW_DEBUG_GRENADE_FLEE:
+            *label = "GRENADE FLEE";
+            *note = "Enemies dive or run from a live grenade. Slower. At once.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_GRENADE_FLEE ? "ON" : "OFF"); break;
         case VROW_CMP_KEEP_ON:
             *label = "KEEP ACROSS BSP";
             *note = "Next part of a level reuses what it shares. Faster.";

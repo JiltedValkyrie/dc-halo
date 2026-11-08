@@ -128,7 +128,8 @@ typedef struct {
     int debug_ladder;
 } video_t;
 enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, MENU_DBG_HIDE_OFF = 8u, MENU_DBG_QUADS_OFF = 16u, MENU_DBG_ROCKS_OFF = 32u,
-       MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_PERCEPTION = 4096u, MENU_DBG_BOULDER_HULLS = 8192u, MENU_DBG_REJECT_OFF = 16384u, MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u };   /* GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF and KEEP_ON are this session only (settings.c) */
+       MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_PERCEPTION = 4096u, MENU_DBG_BOULDER_HULLS = 8192u, MENU_DBG_REJECT_OFF = 16384u, MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,
+       MENU_DBG_GRENADE_FLEE = 65536u };   /* #122: above MENU_DBG_ALL, so settings.c never saves or loads it: every boot starts OFF */   /* GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF and KEEP_ON are this session only (settings.c) */
 /* MULTIPLAYER (her order 2026-11-05: every debug enhancement and cheat is OFF in a match, a match shows debug INFORMATION only). INFO = the bits that only show or log:
  * MEMLOG, LOGSCREEN, KEEPNAMES (with DEBUG INFO, SERIAL LOG and UPFAILS, which are not bits). CHEAT = every other bit: they change what is drawn, simulated or given (HIDE_OFF, QUADS_OFF,
  * ROCKS_OFF, BALANCED_OFF, SPHERE_OFF, GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF, KEEP_ON), and with them the cards, FORCE RAM LADDER, TELEPORT and GIVE.
@@ -239,6 +240,7 @@ typedef enum {
     VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_UPFAILS,                                                                /* DEBUG (dev images only) */
     VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_SERIAL,
     VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON,   /* COMPARE */
+    VROW_DEBUG_GRENADE_FLEE,   /* RENDER (#122) */
     VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
 } video_row_id_t;
