@@ -107,7 +107,7 @@ class SavingLine(unittest.TestCase):
         self.assertIn("m->pause_save_result", pg)
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8", errors="replace")
         self.assertIn("m->pause_row==PAUSE_ROW_SAVE) { if (m->pause_save) return MENU_SILENT; m->pause_save=1;", menu)
-        self.assertIn('"MAIN MENU", "SAVE", "SAVE AND QUIT" };', draw)
+        self.assertIn('"SETTINGS", "SAVE", "SAVE AND QUIT", "MAIN MENU" };', draw)
 
     def test_profile_save_points(self):
         self.assertIn("(void)prf_save_point(&profile,0);   /* #9 save point, level load", LEVEL)

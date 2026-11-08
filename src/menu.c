@@ -1471,7 +1471,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->pause_row==PAUSE_ROW_SETTINGS) m->page=PAGE_SETTINGS;
         else if (m->pause_row==PAUSE_ROW_MAIN) m->page=PAGE_MAIN;
         else if (m->pause_row==PAUSE_ROW_SAVE) { if (m->pause_save) return MENU_SILENT; m->pause_save=1; m->pause_save_result[0]=0; return MENU_ACCEPT; }   /* #79: level.c resident_pause draws SAVING, then writes */
-        else m->launch_level=m->pause_row==0?2:m->pause_row==1?3:m->pause_row==PAUSE_ROW_RESTART_LEVEL?14:4;   /* 14: restart the level (level.c resident_pause; OpenCE main_reset_map) */
+        else m->launch_level=m->pause_row==0?2:m->pause_row==1?3:m->pause_row==PAUSE_ROW_RESTART_LEVEL?14:4;   /* 4: PAUSE_ROW_SAVE_QUIT */   /* 14: restart the level (level.c resident_pause; OpenCE main_reset_map) */
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_CAMPAIGN_START) {   /* her 2026-10-29 ruling: CONTINUE or LEVEL SELECT first, only shown when a save exists (menu.c MAIN_CAMPAIGN routing) */

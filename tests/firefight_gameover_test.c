@@ -57,7 +57,7 @@ int main(void) {
     ffgo_open(&g, 0, 0, 0);
     rect_count = text_count = 0;
     ffgo_draw(&sink, &g);
-    CHECK(said("RETRY") && said("MAIN MENU") && rect_count >= 1, "both buttons and a selection bar are drawn");
+    CHECK(said("RETRY") && said("OUTPOST MENU") && rect_count >= 1, "both buttons and a selection bar are drawn");
     for (int i = 0; i < rect_count; i++) CHECK(rects[i].y >= 400 && rects[i].y + rects[i].h <= 480 && rects[i].x >= 0 && rects[i].x + rects[i].w <= 640, "bar %d inside the screen under the cards (%d %d %d %d)", i, rects[i].x, rects[i].y, rects[i].w, rects[i].h);
     printf("firefight_gameover_test: %s\n", failures ? "FAILED" : "ok");
     return failures != 0;

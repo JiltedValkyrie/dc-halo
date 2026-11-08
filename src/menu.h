@@ -473,8 +473,9 @@ void video_firefight_profile(const video_t *saved, int rate60, video_t *out);
 #define PAUSE_ROWS 7
 #define PAUSE_ROW_RESTART_LEVEL 2
 #define PAUSE_ROW_SETTINGS 3
-#define PAUSE_ROW_MAIN 4
-#define PAUSE_ROW_SAVE 5   /* #79: SAVE writes the VMU with the game paused (level.c resident_pause); SAVE AND QUIT is the last row */
+#define PAUSE_ROW_SAVE 4   /* #79: SAVE writes the VMU with the game paused (level.c resident_pause) */
+#define PAUSE_ROW_SAVE_QUIT 5
+#define PAUSE_ROW_MAIN 6   /* #123 (Gouache 2026-11-08): the menu row last, after SAVE AND QUIT */
 typedef struct {
     menu_page_t page;
     uint8_t run_active;  /* session only: the pause menu's SETTINGS pages are open over an OUTPOST / FIREFIGHT run (level.c firefight_overlay_frame): the MAIN MENU lists no VIDEO row then (her ask 2026-10-26) */

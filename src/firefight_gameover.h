@@ -41,7 +41,7 @@ static inline int ffgo_update(ffgo_t *g, float dt, int a, int b, unsigned nav) {
 #define FFGO_Y 410       /* the buttons' top, under the report's cards (they end at y 400) */
 #define FFGO_W 180
 #define FFGO_H 30
-static const char *const ffgo_names[2] = { "RETRY", "MAIN MENU" };
+static const char *const ffgo_names[2] = { "RETRY", "OUTPOST MENU" };
 
 /* The two buttons and the hint line; the report is drawn above with FFREP_NO_STRIP. */
 static inline void ffgo_draw(const mw_sink_t *s, const ffgo_t *g) {
@@ -50,7 +50,7 @@ static inline void ffgo_draw(const mw_sink_t *s, const ffgo_t *g) {
         if (i == g->sel) mw_selected_bar(s, x, FFGO_Y, FFGO_W, FFGO_H, 0);
         mw_text_fit(s, MW_FONT_ITEM, x + 14, FFGO_Y + 22, ffgo_names[i], i == g->sel ? MW_WHITE : MW_ITEM, FFGO_W - 28, MW_ITEM_SCALE, 70, 0);
     }
-    mw_text_fit(s, MW_FONT_SMALL, 40, 468, "LEFT / RIGHT  CHOOSE     A  SELECT     B  MAIN MENU", MW_MUTE, 560, 100, 70, 0);
+    mw_text_fit(s, MW_FONT_SMALL, 40, 468, "LEFT / RIGHT  CHOOSE     A  SELECT     B  OUTPOST MENU", MW_MUTE, 560, 100, 70, 0);
 }
 
 #endif

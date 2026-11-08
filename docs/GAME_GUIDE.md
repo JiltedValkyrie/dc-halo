@@ -326,7 +326,7 @@ LONG ENCOUNTER or ENDING; every other page plays the reader's usual theme. A son
   a run changes it; settings and the campaign save are not touched. With no memory card the page says "No VMU: scores not saved" and the table lasts until you switch off.
 - **End**: clearing wave 10 is **VICTORY**: A goes on (ENDLESS: wave 11 and up, the same rules), B finishes. Dying shows GAME
   OVER with the wave and the score for 2.5 seconds (when every player is down or dead, or the 30 seconds of being down run out). Both end on the **CARNAGE REPORT** (below). After a death the
-  report has two buttons under it: **RETRY** starts a fresh run at once with the same side, arena and PLAYERS, **MAIN MENU** (or B) leaves to the OUTPOST FIREFIGHT page (LEFT / RIGHT choose, A
+  report has two buttons under it: **RETRY** starts a fresh run at once with the same side, arena and PLAYERS, **OUTPOST MENU** (or B) leaves to the OUTPOST FIREFIGHT page (LEFT / RIGHT choose, A
   selects, after half a second). After VICTORY, A or B leaves to the OUTPOST FIREFIGHT page as before.
 - **CARNAGE REPORT**: the end-of-run screen, after GAME OVER or after VICTORY's finish (not after QUIT RUN in the START menu). It is the menus' own look (the same fonts, grey
   plates and colours as HIGH SCORES) drawn with flat quads and text only: **no picture, nothing on the disc**. The title says RUN SUMMARY, the arena, the side and VICTORY or
