@@ -110,6 +110,23 @@ static void kill_feed(void) {
     m = mp_player_killed(&g, 0, 1);
     mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 1, &snd);
     SAME(out, "You killed Ultra (0)", "get_player_score(killer, TRUE): the team's");
+    /* #99: only Slayer and the terminator ball rasterize the score; KotH printed its hill ticks ("You killed Ultra (3444)") */
+    game(&g, 0, 4);
+    g.v.mode = MP_MODE_KING;
+    m = mp_player_killed(&g, 0, 2);
+    mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 2, &snd);
+    SAME(out, "You killed Ultra", "KotH: no score");
+    g.tick += 30;
+    m = mp_player_killed(&g, 0, 3);
+    mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 3, &snd);
+    SAME(out, "Double Kill!", "KotH double: no score");
+    CHECK(snd == MP_SOUND_DOUBLE_KILL, "KotH double keeps its sound");
+    g.v.mode = MP_MODE_ODDBALL; g.v.ball_type = 0;
+    CHECK(!mp_hud_rasterize_score(&g), "oddball normal ball: no score");
+    g.v.ball_type = 2;
+    CHECK(mp_hud_rasterize_score(&g), "oddball terminator: score (terminator_scoring_rules)");
+    g.v.mode = MP_MODE_CTF;
+    CHECK(!mp_hud_rasterize_score(&g), "CTF: no score");
 }
 
 static void names(void) {   /* Scholar's pick (docs/archive/multiplayer/MP_BOT_NAMES.md) */

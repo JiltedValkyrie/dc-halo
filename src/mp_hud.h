@@ -337,10 +337,18 @@ static inline int mp_hud_kill_string(int msg, int *sound) {
     return str;
 }
 
+/* game_engine_test_flag(_game_engine_test_flag_rasterize_score) (game/game_engine.c:8587): Slayer always (game_engine_slayer.c slayer_test_flag),
+ * Oddball only with the terminator ball (game_engine_oddball.c oddball_test_flag, terminator_scoring_rules); every other type has no test_flag: FALSE,
+ * the plain words. #99: KotH printed the *_with_score form with its hill time in ticks ("You killed Ultra (3444)"). */
+static inline int mp_hud_rasterize_score(const mp_game_t *g) {
+    return g->v.mode == MP_MODE_SLAYER || (g->v.mode == MP_MODE_ODDBALL && g->v.ball_type == 2);   /* _oddball_terminator (game_engine_oddball.c:149) */
+}
+
 /* One kill message for player `reader` (the dead one for KILLED_BY_*, the credited killer for the others); `other`: the killer (to the dead) or the dead
  * (to the killer). The score is get_player_score(reader, TRUE): the team's in Team Slayer. Returns the length (0: no message). */
 static inline int mp_hud_kill_text(char *out, int cap, const mp_game_t *g, int msg, int reader, int other, int *sound) {
-    const int str = mp_hud_kill_string(msg, sound);
+    int str = mp_hud_kill_string(msg, sound);
+    if (str >= MP_STR_MULTI_SCORE && str <= MP_STR_KILLED_ENEMY_SCORE && !mp_hud_rasterize_score(g)) str -= MP_STR_MULTI_SCORE - MP_STR_MULTI;   /* the plain one, 6 before */
     if (cap > 0) out[0] = 0;
     if (str == MP_NONE || reader < 0 || reader >= g->count) return 0;
     const char *rn = mp_hud_name(g, reader);
@@ -351,7 +359,7 @@ static inline int mp_hud_kill_text(char *out, int cap, const mp_game_t *g, int m
     switch (str) {
     case MP_STR_KILLED_BY_PLAYER: case MP_STR_KILLED_BY_FRIENDLY: a[0].s = rn; a[1].s = on; n = 2; break;   /* "ss": the dead's own name, the killer's */
     case MP_STR_KILLED_BY_SELF: case MP_STR_KILLED_BY_UNKNOWN: a[0].s = rn; n = 1; break;                  /* "s": the dead's name */
-    case MP_STR_KILLED_FRIENDLY: a[0].s = on; n = 1; break;                                                  /* "s": the team mate's name */
+    case MP_STR_KILLED_FRIENDLY: case MP_STR_KILLED_ENEMY: a[0].s = on; n = 1; break;                        /* "s": the team mate's name */
     case MP_STR_KILLED_ENEMY_SCORE: a[0].s = on; a[1].s = NULL; a[1].d = score; n = 2; break;               /* "sd" */
     default: a[0].s = NULL; a[0].d = score; n = 1; break;                                                     /* "d" */
     }
