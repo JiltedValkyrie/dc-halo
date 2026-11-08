@@ -145,6 +145,7 @@ HARNESS = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#define LIFTPAIR_WHY(w) ((void)0)   /* level.c #86 #87: the SERIAL_VERBOSE lift-pair reason; the release value */
 typedef struct { uint32_t tag; } model_t;
 typedef struct { uint16_t model; int16_t device, script_name; uint8_t hidden, kind, absent, script_manual; float pos[3]; } placement_t;
 typedef struct { uint32_t name, kind, model_tag; float pos[3]; uint32_t flags; } scripted_object_t;
