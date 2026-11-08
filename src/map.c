@@ -3,7 +3,10 @@
 #include "map.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
-#define A10_SECTIONS 6   /* campaign.h CAMPAIGN_SECTIONS: BEGINNING .. FINAL; a30 offers its beginning only (campaign_section_count) */
+#ifndef SERIAL_VERBOSE
+#define SERIAL_VERBOSE 0
+#endif
+#define A10_SECTIONS (6 + SERIAL_VERBOSE)   /* campaign.c SECTION_ROWS: BEGINNING .. FINAL, + HATCH on a PARITYTEST image (#121); a30 offers its beginning only (campaign_section_count) */
 
 static const map_info_t maps[MAP_COUNT] = {
     { "a10", "THE PILLAR OF AUTUMN", 1, 0, 9,
