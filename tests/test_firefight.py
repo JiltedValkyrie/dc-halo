@@ -423,6 +423,20 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("ff_spawn_forced = 1;", ghost[:2500])   # the Ghost's driver keeps its roster entry: the composer does not pick it
         self.assertIn("if (!ff_spawn_forced) {   /* the composer", spawn[:3000])
 
+    def test_arena_bsp_hole_held_before_the_run_state(self):
+        """#115 (her log: a d40 run, quit, FIREFIGHT a10b: needs 3,668,920 B, largest 3424 KB): the arena BSP's hole is held after the run state goes and before map.bin, the rows and
+        the start state carve it, as a campaign start holds it; load_assets takes or frees it; the run's exit gives it back."""
+        level = read("src/level.c")
+        body = level[level.index("int level_firefight("):]
+        hold = body.index("if (bsp_arena) campaign_bsp_hold_size(campaign_bsp_file_size(bsp_arena->bsp));")
+        self.assertLess(body.index("ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);"), hold)
+        self.assertLess(hold, body.index("map_data_load() < 0"))
+        self.assertLess(hold, body.index("campaign_begin_state(1) < 0"))
+        self.assertLess(hold, body.index("const int status = level_view(bsp_arena ? bsp_arena->bsp"))
+        leave = body.index("campaign_bsp_placeholder_free();   /* #115")
+        self.assertLess(body.index("level_firefight_contract_free();"), leave)
+        self.assertLess(leave, body.index("level_set_map(entry_map);"))
+
     def test_maw_on_disc_1(self):
         """Disc 1 hosts the Flood on the Maw's FIREFIGHT-only copy (ffmaw, build_map.stage_firefight_host); COVENANT stays b30 there; one table, side -> hosts in order."""
         level = read("src/level.c")

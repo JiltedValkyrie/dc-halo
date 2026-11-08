@@ -42533,6 +42533,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 #else
         gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
 #endif
+        if (bsp_arena) campaign_bsp_hold_size(campaign_bsp_file_size(bsp_arena->bsp));   /* #115: the arena BSP's hole, held as a campaign start holds it (campaign_bsp_hold_early): the run state, map.bin and the rows below were carving it (a d40 run, quit, then a10b: 3,668,920 B wanted, 3424 KB largest); load_assets takes it (a10: the arena) or frees it right before its memalign */
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: %s has no map.bin", map_info((unsigned)host)->id); break; }
         campaign_point_t start;
         memset(&start, 0, sizeof(start));   /* the floor is z 0, the player stands at the centre facing +x */
@@ -42651,6 +42652,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;
     level_firefight_contract_free();   /* OUTPOST M2: a contract's piece (heap) goes with the run */
+    campaign_bsp_placeholder_free();   /* #115: the run's BSP hold (or the a10 arena holding a10b) goes with the run */
     if (result < 0) printf("FIREFIGHT: %s\n", campaign_error[0] ? campaign_error : "the arena did not load");
     level_set_map(entry_map);   /* the menu's map again; the host's tables go, as a level select drops them */
     asset_tagindex_close();     /* reopened by the next load */
