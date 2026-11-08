@@ -21321,8 +21321,7 @@ static uint8_t world_pt_bin;         /* level_pvr_start opened the PT bin for th
 static uint8_t world_pt_forced_off;  /* the load with it left the VRAM reserve short: this map without it (level_view) */
 static uint32_t world_pt_charge;     /* the TA vertices the pass took this frame: the TR list's budget gives them up */
 static int world_pt_takes(const bsp_chunk *c) {
-    const int e = material_texture[c->material];
-    return e >= 0 && world_pt_chunk(world_pt_bin, materials[c->material].kind, glass_row(c->material) != NULL, surf_row(c->material) != NULL, entries[e].fmt);
+    return world_pt_chunk(world_pt_bin, materials[c->material].kind, glass_row(c->material) != NULL, surf_row(c->material) != NULL);
 }
 static void draw_world_pt(void) {
     world_pt_charge = 0;
