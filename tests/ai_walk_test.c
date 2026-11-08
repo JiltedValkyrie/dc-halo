@@ -318,7 +318,7 @@ static int t_start(void *user, const gameplay_actor_t *actor, const float a[3], 
     amove_body_t who = { actor->id, actor->variant_tag, actor->kind, 0, actor->yaw };
     const int job = amove_probe_job_start(&who, pos, delta);
     if (job < 0) return -2;
-    tq_gen = (tq_gen + 1u) & 0x1fffu;
+    tq_gen = (tq_gen + 1u) & 0xfffu;
     tq[q].live = 1; tq[q].done = 0; tq[q].job = job; tq[q].gen = tq_gen; tq[q].seq = tq_seq++; tq[q].us = 0.0;
     return q | (int)tq_gen << 2;
 }

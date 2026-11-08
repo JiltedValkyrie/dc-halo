@@ -31955,7 +31955,7 @@ static int aiq_start(void *user,const gameplay_actor_t *actor,const float a[3],c
     const amove_body_t who=actor_who(actor);
     const int job=amove_probe_job_start(&who,pos,delta);
     if(job<0) return -2;
-    aiq_gen=(uint16_t)((aiq_gen+1u)&0x1fffu);
+    aiq_gen=(uint16_t)((aiq_gen+1u)&0xfffu);   /* 12 bits: q | gen << 2 + 1 fits ai.c's int16_t */
     memset(&aiq[q],0,sizeof(aiq[q]));
     aiq[q].live=1;aiq[q].job=(int8_t)job;aiq[q].caller=(uint8_t)caller;aiq[q].gen=aiq_gen;aiq[q].seq=aiq_seq++;aiq[q].who=who;aiq[q].length=length;
     aiq[q].slot=actor>=gameplay.actors && actor<gameplay.actors+GP_MAX_ACTORS ? (int)(actor-gameplay.actors) : -1;
