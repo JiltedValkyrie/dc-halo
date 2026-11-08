@@ -16,7 +16,7 @@ void flashlight_update(flashlight_t *f, float dt, int active) { flashlight_updat
 
 void flashlight_update_scaled(flashlight_t *f, float dt, int active, float sensitivity) {
     { uint32_t bits; memcpy(&bits, &sensitivity, sizeof bits); if ((bits & 0x7f800000u) == 0x7f800000u) sensitivity = 1.0f; }   /* NaN or infinite: 100 % (a bit test, -ffast-math may fold x != x) */
-    sensitivity = sensitivity < 0.25f ? 0.25f : sensitivity > 4.0f ? 4.0f : sensitivity;
+    sensitivity = shz_clampf(sensitivity, 0.25f, 4.0f);
     if (!active) {
         f->power = 0.0f;
         f->wanted = 0;
@@ -35,7 +35,7 @@ void flashlight_update_scaled(flashlight_t *f, float dt, int active, float sensi
         }
         float ticks = dt * 30.0f;
         f->power += f->wanted ? ticks * (1.0f / 6.0f) : -ticks * (1.0f / 24.0f);
-        f->power = f->power < 0.0f ? 0.0f : f->power > 1.0f ? 1.0f : f->power;
+        f->power = shz_saturatef(f->power);
     }
     f->lum_sum = 0.0f;
     f->lum_count = 0;

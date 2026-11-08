@@ -86,7 +86,7 @@ int vehicle_fixed_wanted(const vehicles_t *vs, const vehicle_defs_t *defs, const
     if (!vs->has_focus || pl->type >= defs->type_count || !vehicle_type_fixed(&defs->types[pl->type])) return 1;
     const float dx = pl->pos[0] - vs->focus[0], dy = pl->pos[1] - vs->focus[1], dz = pl->pos[2] - vs->focus[2];
     const float limit = live ? VEHICLE_FIXED_FAR : VEHICLE_FIXED_NEAR;
-    return dx * dx + dy * dy + dz * dz <= limit * limit;
+    return shz_mag_sqr3f(dx, dy, dz) <= limit * limit;
 }
 
 /* ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -287,7 +287,7 @@ static __attribute__((noinline)) int ground_probe(sim_t *sim, shz_vec3_t p, floa
     }
     if (!valid) return 0;                                /* a wall or a ceiling under the ray is no ground */
     *n = hn;
-    float height = p.z - (a[2] + (b[2] - a[2]) * h.fraction);
+    float height = p.z - (shz_lerpf(a[2], b[2], h.fraction));
     *dist = height * hn.z;
     *depth = radius - *dist;
     return 1;
@@ -577,7 +577,7 @@ static int suspension_sound(float maximum_shift) {
  * The vehicle_hit_environment damage of the same function is not applied: the port has no vehicle damage yet (docs/archive/graphics/CE_FIDELITY_PLAN.md G V2). */
 static void crash_sound(const float prev_vel[3], const float vel[3], const mp_t *mp, unsigned points) {
     float d[3] = { vel[0] - prev_vel[0], vel[1] - prev_vel[1], vel[2] - prev_vel[2] };
-    float speed = shz_sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    float speed = shz_sqrtf(shz_mag_sqr3f(d[0], d[1], d[2]));
     if (speed <= 0.02f) return;
     for (unsigned i = 0; i < points; i++)
         if (mp[i].ground) { push_sound(VEHICLE_SOUND_CRASH, shz_clampf((speed - 0.02f) * 45.454544f, 0.0f, 1.0f)); return; }
@@ -1138,7 +1138,7 @@ static int drop_to_ground(const vehicle_defs_t *defs, const vehicle_world_t *wor
     float a[3] = { v->com[0], v->com[1], v->com[2] }, b[3] = { v->com[0], v->com[1], v->com[2] - VEHICLE_DROP_MAX };
     vehicle_hit_t h;
     if (!world_trace(&sim, a, b, 0.0f, &h) || h.fraction >= 1.0f) return 0;
-    float ground_z = a[2] + (b[2] - a[2]) * h.fraction;
+    float ground_z = shz_lerpf(a[2], b[2], h.fraction);
     shz_mat3x3_t F = frame_of(vget(v->forward), vget(v->up));
     float low = 1.0e9f;
     float bottom[VEHICLE_MAX_POINTS];
@@ -1737,7 +1737,7 @@ void vehicle_camera_offset(const vehicle_defs_t *defs, int track, float pitch, f
     const float *pts = defs->camera_tracks[track];
     const int count = 9;
     float t = (pitch + VEHICLE_PI * 0.5f) * (1.0f / VEHICLE_PI);       /* following_camera.c camera_track_splut */
-    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    t = shz_saturatef(t);
     int frame = (int)((float)(count - 1) * t), index = frame;
     while (index > 0 && (index + 4 > count || index > frame - 1)) index--;
     const float h = 1.0f / (float)(count - 1);
@@ -1745,7 +1745,7 @@ void vehicle_camera_offset(const vehicle_defs_t *defs, int track, float pitch, f
     int a = (int)u;
     a = a < 0 ? 0 : a > 2 ? 2 : a;
     float amount = u - (float)a;
-    amount = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount;
+    amount = shz_saturatef(amount);
     shz_vec3_t f[4], d[4];
     for (int k = 0; k < 4; k++) f[k] = vget(pts + (index + k) * 3);
     d[0] = shz_vec3_scale(shz_vec3_add(shz_vec3_add(shz_vec3_scale(f[0], -11.0f), shz_vec3_scale(f[1], 18.0f)), shz_vec3_add(shz_vec3_scale(f[2], -9.0f), shz_vec3_scale(f[3], 2.0f))), 1.0f / 6.0f);
@@ -1783,7 +1783,7 @@ void vehicle_camera_place(const float focus_in[3], const float offset[3], float 
     distance = distance > 0.0f ? distance : 0.0f;                        /* PIN(focus_distance, 0, REAL_MAX) */
     const shz_vec3_t fwd = shz_vec3_init(sp.cos * sy.cos, sp.cos * sy.sin, sp.sin);
     /* observer_postcheck: the focus is moved by the offset along the facing's heading (i) and its right (j), then the camera backs off along the facing */
-    shz_vec3_t focus = shz_vec3_add(vget(focus_in), shz_vec3_init(oi * sy.cos + oj * sy.sin, oi * sy.sin - oj * sy.cos, oz));
+    shz_vec3_t focus = shz_vec3_add(vget(focus_in), shz_vec3_init(shz_vec2_dot(shz_vec2_init(oi, oj), shz_vec2_init(sy.cos, sy.sin)), oi * sy.sin - oj * sy.cos, oz));
     if (distance != 0.0f && world && world->trace) {                     /* focus_distance != 0.f */
         shz_vec3_t desired = shz_vec3_sub(focus, shz_vec3_scale(fwd, distance + VEHICLE_CAMERA_SAFE));
         float a[3], b[3];
@@ -2102,11 +2102,11 @@ static void board_avoid_hull(const vehicle_defs_t *defs, const vehicle_t *v, con
     const float k = shz_vec2_dot(to_vehicle, shz_vec2_init(-to_target.y, to_target.x)) > 0.0f ? -shz_inv_sqrtf(d2) : shz_inv_sqrtf(d2);
     const float reach = ty->bounding_radius * 1.1f;
     point[0] = centre[0] - to_target.y * k * reach; point[1] = centre[1] + to_target.x * k * reach;
-    const float wx = point[0] - pos[0], wy = point[1] - pos[1], wz = entry[2] - pos[2], w2 = wx * wx + wy * wy + wz * wz;
+    const float wx = point[0] - pos[0], wy = point[1] - pos[1], wz = entry[2] - pos[2], w2 = shz_mag_sqr3f(wx, wy, wz);
     if (!(w2 > 0.0001f && w2 < 4.0f)) return;
-    const float tx = entry[1] - centre[1], ty2 = centre[0] - entry[0], t2 = tx * tx + ty2 * ty2;
+    const float tx = entry[1] - centre[1], ty2 = centre[0] - entry[0], t2 = shz_vec2_magnitude_sqr(shz_vec2_init(tx, ty2));
     if (!(t2 > 0.0f)) return;
-    const float side = ((tx * wx + ty2 * wy) < 0.0f ? -1.0f : 1.0f) * shz_inv_sqrtf(t2) * (2.0f - shz_sqrtf(w2));
+    const float side = ((shz_vec2_dot(shz_vec2_init(tx, ty2), shz_vec2_init(wx, wy))) < 0.0f ? -1.0f : 1.0f) * shz_inv_sqrtf(t2) * (2.0f - shz_sqrtf(w2));
     point[0] += tx * side; point[1] += ty2 * side;
 }
 
@@ -2130,7 +2130,7 @@ void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicl
             if (++e->window >= VEHICLE_BOARD_STUCK_WINDOW) {                                                    /* action_vehicle_perform :813 */
                 const float dx = e->point[0] - pos[0], dy = e->point[1] - pos[1];
                 e->window = 0;
-                if (dx * dx + dy * dy < VEHICLE_BOARD_STUCK_DISTANCE2) e->stuck++;                              /* (OpenCE measures in 3D; the floor under the walkers is flat enough that 2D is the same) */
+                if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) < VEHICLE_BOARD_STUCK_DISTANCE2) e->stuck++;                              /* (OpenCE measures in 3D; the floor under the walkers is flat enough that 2D is the same) */
                 else { e->stuck = 0; e->point[0] = pos[0]; e->point[1] = pos[1]; }
             }
             if (e->stuck >= VEHICLE_BOARD_STUCK_LIMIT) fail = 1;
@@ -2145,7 +2145,7 @@ void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicl
             const float dx = pos[0] - seat_w[0], dy = pos[1] - seat_w[1];
             const float seat_d = shz_vec2_distance(shz_vec2_init(pos[0], pos[1]), shz_vec2_init(seat_w[0], seat_w[1])) * 8.0f;
             e->seat_q = seat_d < 1.0f ? 1u : seat_d > 65535.0f ? 65535u : (uint16_t)seat_d;
-            float entry[3], unused[3], walk[3] = { seat_w[0], seat_w[1], seat_w[2] }, near2 = dx * dx + dy * dy;
+            float entry[3], unused[3], walk[3] = { seat_w[0], seat_w[1], seat_w[2] }, near2 = shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy));
             const vehicle_marker_t *mk = defs->seat_markers ? &defs->seat_markers[v->type * VEHICLE_MAX_SEATS + e->seat] : NULL;
             if ((row->enter_offset[0] != 0.0f || row->enter_offset[1] != 0.0f || row->enter_offset[2] != 0.0f) && vehicle_seat_points(defs, v, e->seat, mk, entry, unused)) {
                 const float ex2 = (pos[0] - entry[0]) * (pos[0] - entry[0]) + (pos[1] - entry[1]) * (pos[1] - entry[1]);
@@ -2162,7 +2162,7 @@ void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicl
             if (ops && ops->floor && ops->floor(user, walk, dest)) {                                         /* action_vehicle_find_destination */
                 const float ex = dest[0] - e->dest[0], ey = dest[1] - e->dest[1], ez = dest[2] - e->dest[2];
                 /* ai.c steer keys its path and its stuck strikes on the exact destination: a seat marker that drifts (a Pelican that is still landing) would replan every tick and never strike */
-                if (!e->has_dest || ex * ex + ey * ey + ez * ez >= VEHICLE_BOARD_DEST_SLACK * VEHICLE_BOARD_DEST_SLACK) memcpy(e->dest, dest, 12);
+                if (!e->has_dest || shz_mag_sqr3f(ex, ey, ez) >= VEHICLE_BOARD_DEST_SLACK * VEHICLE_BOARD_DEST_SLACK) memcpy(e->dest, dest, 12);
                 e->has_dest = 1; e->failures = 0;
             } else if (++e->failures > (e->impromptu ? VEHICLE_IMPROMPTU_FAILURES : VEHICLE_BOARD_FAILURE_LIMIT)) fail = 1;   /* pathfinding_failures (:908-915) */
         }
@@ -2552,8 +2552,8 @@ static __attribute__((noinline)) void path_eval(const vehicle_defs_t *d, vehicle
                                   shz_quat_init((float)c->q[0] * s, (float)c->q[1] * s, (float)c->q[2] * s, (float)c->q[3] * s), u);
     const float w = q.w, x = q.x, y = q.y, z = q.z;
     vput(pos, p);
-    fwd[0] = 1.0f - 2.0f * (y * y + z * z); fwd[1] = 2.0f * (x * y - w * z);        fwd[2] = 2.0f * (x * z + w * y);   /* row 0 of the rotation matrix of the quaternion */
-    up[0] = 2.0f * (x * z - w * y);         up[1] = 2.0f * (y * z + w * x);         up[2] = 1.0f - 2.0f * (x * x + y * y);   /* row 2 */
+    fwd[0] = 1.0f - 2.0f * (shz_vec2_magnitude_sqr(shz_vec2_init(y, z))); fwd[1] = 2.0f * (x * y - w * z);        fwd[2] = 2.0f * (shz_vec2_dot(shz_vec2_init(x, w), shz_vec2_init(z, y)));   /* row 0 of the rotation matrix of the quaternion */
+    up[0] = 2.0f * (x * z - w * y);         up[1] = 2.0f * (shz_vec2_dot(shz_vec2_init(y, w), shz_vec2_init(z, x)));         up[2] = 1.0f - 2.0f * (shz_vec2_magnitude_sqr(shz_vec2_init(x, y)));   /* row 2 */
 }
 
 int vehicle_record_play(vehicles_t *vs, const vehicle_defs_t *d, int vi, int recording, int mode) {
@@ -2666,7 +2666,7 @@ static void fall_tick(vehicle_t *v, const vehicle_world_t *w) {
     vput(to, b);
     vehicle_hit_t hit;
     if (w && w->trace && w->trace(w->ctx, v->com, to, VEHICLE_WRECK_RADIUS, &hit)) {
-        const float f = hit.fraction < 0.0f ? 0.0f : hit.fraction > 1.0f ? 1.0f : hit.fraction;
+        const float f = shz_saturatef(hit.fraction);
         vput(v->com, shz_vec3_lerp(a, b, f));
         memset(v->ang, 0, 12);
         if (hit.normal[2] >= VEHICLE_WRECK_FLOOR_NZ || v->com[2] < -500.0f) {   /* a floor (or the world's bottom): it stays */
@@ -3221,7 +3221,7 @@ static void player_fighter_pass(vehicles_t *vs, const vehicle_defs_t *d, const v
             v->flags |= VEH_F_PLAYER_FLOWN;
             float goal[3], throttle = 0.0f;
             const float *facing = ctl ? ctl[i].facing : NULL;
-            const float f2 = facing ? facing[0] * facing[0] + facing[1] * facing[1] + facing[2] * facing[2] : 0.0f;
+            const float f2 = facing ? shz_mag_sqr3f(facing[0], facing[1], facing[2]) : 0.0f;
             if (ctl) throttle = ctl[i].throttle_i;
             const int goal_ok = f2 > 1.0e-6f;
             if (goal_ok) { const float k = 64.0f * shz_inv_sqrtf(f2); for (int a = 0; a < 3; a++) goal[a] = v->com[a] + facing[a] * k; }

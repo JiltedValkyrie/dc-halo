@@ -1,4 +1,5 @@
 #include "video_costs.h"
+#include <sh4zam/shz_sh4zam.h>
 
 /* Every figure is cpu, gpu, vram (0..4, -1 none) of one STORED value of the row (the order of the arrays is the order of the stored value, as menu.h names it).
  * The source line of each block says where the numbers come from; "estimate" means no measurement exists and the figure is the ordering the row's own hint text gives
@@ -76,7 +77,7 @@ static const row_cost_t *find(video_row_id_t row) {
 
 /* The curve (ms into the loop): 0 - 1500 LOW up to MID, 1500 - 3000 hold MID, 3000 - 4300 up to HIGH, 4300 - 4600 hold HIGH, 4600 - 7000 back down to LOW; each ramp a smoothstep (sine-like
  * ease), so the pips fill and unfill one at a time with no jump. */
-static float vip_smooth(float x) { x = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; return x * x * (3.0f - 2.0f * x); }
+static float vip_smooth(float x) { x = shz_saturatef(x); return shz_smoothstepf(x, 0.0f, 1.0f); }
 int pip_level_dynamic(uint32_t t_ms, int max_pips) {
     if (max_pips <= 0) return 0;
     const uint32_t t = t_ms % VIP_DYNAMIC_PERIOD_MS;

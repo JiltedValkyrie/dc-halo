@@ -1,6 +1,7 @@
 /* PVR sink for the OpenCE HUD walker (hud_layout.c). Tags come from <map>/tags.pak, sprite rectangles and meter pip tables from
  * <map>/hud_sprites.pak (tools/assets/export_hud_sprites.py), textures from bitmaps.pak through level_hud_texture. docs/archive/feature/HUD.md */
 #include <kos.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -166,7 +167,7 @@ static uint32_t lerp_rgb(uint32_t a, uint32_t b, float t) {
     uint32_t out = 0xff000000u;
     for (int shift = 16; shift >= 0; shift -= 8) {
         float ca = (float)((a >> shift) & 255), cb = (float)((b >> shift) & 255);
-        out |= (uint32_t)(ca + (cb - ca) * t) << shift;
+        out |= (uint32_t)(shz_lerpf(ca, cb, t)) << shift;
     }
     return out;
 }
@@ -182,7 +183,7 @@ static void quad_verts(const float x[4], const float y[4], float u0, float v0, f
     for (int k = 0; k < 4; k++) {   /* top left, top right, bottom left, bottom right */
         pvr_vertex_t *d = pvr_dr_target();
         d->flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        d->x = (320.0f + (x[k] - 320.0f) * squeeze) * hud_scale_x + hud_off;
+        d->x = (shz_lerpf(320.0f, x[k], squeeze)) * hud_scale_x + hud_off;
         d->y = y[k] * hud_scale;
         d->z = z;
         d->u = (k & 1) ? u1 : u0;
@@ -301,10 +302,10 @@ static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4],
         float c[4] = { p->xl0, p->xr0, p->xl1, p->xr1 }, fy[4] = { p->y0, p->y0, p->y1, p->y1 };
         pip_out_t o;
         for (int i = 0; i < 4; i++) {   /* bilinear into the sprite's quad (top left, top right, bottom left, bottom right) */
-            float tx = x[0] + (x[1] - x[0]) * c[i], bx = x[2] + (x[3] - x[2]) * c[i];
-            float ty = y[0] + (y[1] - y[0]) * c[i], by = y[2] + (y[3] - y[2]) * c[i];
-            float px = tx + (bx - tx) * fy[i], py = ty + (by - ty) * fy[i];
-            o.x[i] = (320.0f + (px - 320.0f) * squeeze) * hud_scale_x + hud_off;   /* quad_verts' screen mapping */
+            float tx = shz_lerpf(x[0], x[1], c[i]), bx = shz_lerpf(x[2], x[3], c[i]);
+            float ty = shz_lerpf(y[0], y[1], c[i]), by = shz_lerpf(y[2], y[3], c[i]);
+            float px = shz_lerpf(tx, bx, fy[i]), py = shz_lerpf(ty, by, fy[i]);
+            o.x[i] = (shz_lerpf(320.0f, px, squeeze)) * hud_scale_x + hud_off;   /* quad_verts' screen mapping */
             o.y[i] = py * hud_scale;
         }
         o.argb = shape ? shape_argb(*shape, p->coverage) : hud_meter_pip_argb_prepared(&key.colors, p->alpha, p->coverage);
@@ -332,8 +333,8 @@ static void sniper_rect(const float x[4], const float y[4], float w, float h, fl
     float qx[4], qy[4];
     for (int i = 0; i < 4; i++) {   /* top left, top right, bottom left, bottom right (hud_quad) */
         const float u = ((i & 1) ? tx1 : tx0) / w, v = ((i & 2) ? ty1 : ty0) / h;
-        qx[i] = x[0] + (x[1] - x[0]) * u + (x[2] - x[0]) * v;
-        qy[i] = y[0] + (y[1] - y[0]) * u + (y[2] - y[0]) * v;
+        qx[i] = shz_lerpf(x[0], x[1], u) + (x[2] - x[0]) * v;
+        qy[i] = shz_lerpf(y[0], y[1], u) + (y[2] - y[0]) * v;
     }
     quad_verts(qx, qy, 0, 0, 0, 0, argb, argb);
 }
@@ -752,7 +753,7 @@ static int expand_icon(int data, const char *message, dc_run_t *out) {
 
 static uint32_t argb_of(float c[4]) {
     uint32_t v = 0;
-    for (int i = 0; i < 4; i++) { float f = c[i] < 0 ? 0 : c[i] > 1 ? 1 : c[i]; v = (v << 8) | (uint32_t)(f * 255.0f + 0.5f); }
+    for (int i = 0; i < 4; i++) { float f = shz_saturatef(c[i]); v = (v << 8) | (uint32_t)(f * 255.0f + 0.5f); }
     return v;
 }
 
@@ -905,7 +906,7 @@ static void draw_messages(int now) {
         float alpha = g->messaging.text_color[0];   /* real_argb_color: alpha first */
         if (elapsed > up) {
             float f = 1.0f - (elapsed - up) / fade_ticks;
-            f = f < 0 ? 0 : f > 1 ? 1 : f;
+            f = shz_saturatef(f);
             alpha *= powf(f, 1.9f);
         }
         if (elapsed >= up + fade_ticks) {
@@ -930,7 +931,7 @@ static void draw_messages(int now) {
         float alpha = g->messaging.text_color[0] * HUD_SAVING_DIM;   /* Gouache: a whisper under the checkpoint line, never louder than it */
         if (saving.done >= 0 && elapsed > up) {
             float f = 1.0f - (elapsed - up) / (fade_ticks > 0.0f ? fade_ticks : 1.0f);
-            f = f < 0 ? 0 : f > 1 ? 1 : f;
+            f = shz_saturatef(f);
             alpha *= powf(f, 1.9f);
             if (f <= 0.0f) saving.on = 0;
         }
@@ -1166,7 +1167,7 @@ static void draw_title(int now) {
         if (t >= up + fade_out) { titles[slot].string = -1; continue; }   /* cinematics.c:495: gone at up_time + fade_out_time */
         if (t < fade_in) amount = t / fade_in;
         else if (t > up) amount = 1.0f - (t - up) / fade_out;   /* :417 fades out from up_time */
-        amount = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount;
+        amount = shz_saturatef(amount);
         if (!ustr) ustr = hud_game_ready() < 0 ? NULL : tag_blob(NULL, help_text_tag, &size);
         const uint16_t *text;
         int length;
@@ -1212,7 +1213,7 @@ static void draw_screen_effects(int now) {
         float elapsed = (float)(now - letterbox.last) * (1.0f / HUD_TICKS);
         letterbox.last = now;
         letterbox.amount += letterbox.on ? elapsed : -elapsed;
-        letterbox.amount = letterbox.amount < 0.0f ? 0.0f : letterbox.amount > 1.0f ? 1.0f : letterbox.amount;
+        letterbox.amount = shz_saturatef(letterbox.amount);
         if (letterbox.amount > 0.0f) {
             float bar = letterbox.amount * 0.125f * HUD_HEIGHT;
             screen_rect(full_x0, 0, full_x1, bar, 0xff000000);
@@ -1233,7 +1234,7 @@ static void draw_screen_effects(int now) {
         float alpha = 0.0f, t = (float)(now - fade.start);
         if (fade.out) alpha = fade.ticks > 0 ? t / (float)fade.ticks : 1.0f;
         else alpha = fade.ticks > 0 ? 1.0f - t / (float)fade.ticks : 0.0f;
-        alpha = alpha < 0.0f ? 0.0f : alpha > 1.0f ? 1.0f : alpha;
+        alpha = shz_saturatef(alpha);
         if (!fade.out && alpha <= 0.0f) fade.active = 0;
         else screen_rect(full_x0, 0, full_x1, HUD_HEIGHT, ((uint32_t)(alpha * 255.0f + 0.5f) << 24) | fade.rgb);
     }
@@ -1366,7 +1367,7 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
             if (sensor_prev_tick != now) {   /* velocity per tick against the previous tick's position */
                 float dx = u->pos[0] - sensor_prev[i][0], dy = u->pos[1] - sensor_prev[i][1], dz = u->pos[2] - sensor_prev[i][2];
                 const float gap = sensor_prev_tick >= 0 && now > sensor_prev_tick ? (float)(now - sensor_prev_tick) : 1.0f;   /* OpenCE reads the velocity per tick: a slow frame spans several */
-                u->moving = sensor_prev_tick >= 0 && (dx * dx + dy * dy + dz * dz) / (gap * gap) >= in.velocity_sensitivity;
+                u->moving = sensor_prev_tick >= 0 && (shz_mag_sqr3f(dx, dy, dz)) / (gap * gap) >= in.velocity_sensitivity;
                 memcpy(sensor_prev[i], u->pos, sizeof(u->pos));
             }
             if (f->unit_flags[i] & HUD_UNIT_FIRING) u->moving = 1;

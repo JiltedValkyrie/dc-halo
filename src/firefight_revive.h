@@ -83,7 +83,7 @@ typedef struct { float x[3], y[3]; uint32_t argb[3]; } ffv_tri_t;
 typedef struct { unsigned count; ffv_tri_t tri[FFV_MAX_TRIS]; } ffv_geo_t;
 
 static inline uint32_t ffv_argb(float a, float r, float g, float b) {
-    a = a < 0 ? 0 : a > 1 ? 1 : a; r = r < 0 ? 0 : r > 1 ? 1 : r; g = g < 0 ? 0 : g > 1 ? 1 : g; b = b < 0 ? 0 : b > 1 ? 1 : b;
+    a = shz_saturatef(a); r = shz_saturatef(r); g = shz_saturatef(g); b = shz_saturatef(b);
     return ((uint32_t)(a * 255.0f + 0.5f) << 24) | ((uint32_t)(r * 255.0f + 0.5f) << 16) | ((uint32_t)(g * 255.0f + 0.5f) << 8) | (uint32_t)(b * 255.0f + 0.5f);
 }
 

@@ -8,6 +8,7 @@
 #define MP_KING_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 #include "mp_netgame.h"
 #include "mp_presets.h"
@@ -91,7 +92,7 @@ static inline unsigned mp_king_hull(const float (*pt)[2], unsigned n, float (*ou
             const float ax = pt[next][0] - pt[cur][0], ay = pt[next][1] - pt[cur][1];
             const float bx = pt[i][0] - pt[cur][0], by = pt[i][1] - pt[cur][1];
             const float cr = ax * by - ay * bx;
-            if (cr < 0.0f || (cr == 0.0f && bx * bx + by * by > ax * ax + ay * ay)) next = i;   /* i is right of cur->next, or collinear and farther */
+            if (cr < 0.0f || (cr == 0.0f && shz_vec2_magnitude_sqr(shz_vec2_init(bx, by)) > shz_vec2_magnitude_sqr(shz_vec2_init(ax, ay)))) next = i;   /* i is right of cur->next, or collinear and farther */
             else if (ax == 0.0f && ay == 0.0f) next = i;
         }
         cur = next;

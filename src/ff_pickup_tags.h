@@ -13,6 +13,7 @@
 #define DCE_FF_PICKUP_TAGS_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <stdio.h>
 #include <string.h>
 #include "gameplay.h"
@@ -156,7 +157,7 @@ static inline float ffp_item_top(float hi_z) {
     uint32_t bits;   /* NaN by its bits: the game builds with -ffast-math (-ffinite-math-only), under which `x != x` folds away and a NaN would pass every compare below as itself */
     memcpy(&bits, &hi_z, sizeof(bits));
     if ((bits & 0x7fffffffu) > 0x7f800000u || hi_z == FFP_TOP_UNKNOWN) return FFP_TOP_DEFAULT;   /* NaN is "not known" too; the one sentinel is exactly FFP_TOP_UNKNOWN */
-    return hi_z < FFP_TOP_MIN ? FFP_TOP_MIN : hi_z > FFP_TOP_MAX ? FFP_TOP_MAX : hi_z;   /* any other negative bound (and -inf) is a flat item: the least, +inf the most */
+    return shz_clampf(hi_z, FFP_TOP_MIN, FFP_TOP_MAX);   /* any other negative bound (and -inf) is a flat item: the least, +inf the most */
 }
 
 /* pos[i] / kinds[i]: the pickups (GP_PICKUP_*), n of them. top[i] (wu above pos[i]) is the item's own top (ffp_item_top): the tag is anchored there and lifted FFP_CLEAR_PX pixels so it clears the
@@ -167,7 +168,7 @@ static inline int ffp_collect(const fft_view_t *v, const float player[2], const 
     for (int i = 0; i < n; i++) {
         if (ffp_icon(kinds[i]) < 0) continue;
         const float dx = pos[i][0] - px, dy = pos[i][1] - py;
-        const float reach = shz_sqrtf(dx * dx + dy * dy);   /* the player's distance to the pickup on the floor plan */
+        const float reach = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)));   /* the player's distance to the pickup on the floor plan */
         if (reach >= FFP_ICON_REACH) continue;
         const float anchor[3] = { pos[i][0], pos[i][1], pos[i][2] + (top ? top[i] : FFP_LIFT) };
         fft_point_t p;

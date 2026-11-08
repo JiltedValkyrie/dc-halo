@@ -110,7 +110,7 @@ static inline uint64_t model_bounds_build(const uint8_t *vertices, uint32_t vcou
                         for (int k = 0; k < 3; k++) { if (v[k] < lo[n][k]) lo[n][k] = v[k]; if (v[k] > hi[n][k]) hi[n][k] = v[k]; }
                     } else {
                         const float dx = v[0] - centre[n * 3], dy = v[1] - centre[n * 3 + 1], dz = v[2] - centre[n * 3 + 2];
-                        const float d = shz_sqrtf(dx * dx + dy * dy + dz * dz);
+                        const float d = shz_sqrtf(shz_mag_sqr3f(dx, dy, dz));
                         if (d > radius[n]) radius[n] = d;
                     }
                 }

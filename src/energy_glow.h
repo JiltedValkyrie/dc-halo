@@ -56,7 +56,7 @@ static inline uint32_t energy_core_rgb(uint32_t rgb) {
     uint32_t out = 0;
     for (int sh = 16; sh >= 0; sh -= 8) {
         const float c = (float)((rgb >> sh) & 255u);
-        out |= (uint32_t)(c + (255.0f - c) * ENERGY_CORE_WHITE + 0.5f) << sh;
+        out |= (uint32_t)(shz_lerpf(c, 255.0f, ENERGY_CORE_WHITE) + 0.5f) << sh;
     }
     return out;
 }
@@ -88,7 +88,7 @@ static inline float energy_halo_px_min(float core_px, float min_px) { return ene
 static inline float energy_halo_px(float core_px) { return energy_halo_px_min(core_px, ENERGY_HALO_MIN_PX); }
 
 /* end-on: the projected axis (dx, dy in output pixels) is shorter than ENERGY_END_ON_PX */
-static inline int energy_end_on(float dx, float dy) { return shz_sqrtf(dx * dx + dy * dy) < ENERGY_END_ON_PX; }
+static inline int energy_end_on(float dx, float dy) { return shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy))) < ENERGY_END_ON_PX; }
 
 /* the gates: the core while more than ENERGY_CORE_VERTS are left, the halo, tip and contrail while more than ENERGY_HALO_VERTS */
 static inline int energy_core_wanted(uint32_t verts_left) { return verts_left > ENERGY_CORE_VERTS; }
@@ -176,6 +176,6 @@ static inline float energy_charge_core_px(float charge, float px_per_wu) {
 }
 static inline float energy_charge_core_k(float charge) { return 0.35f + 0.65f * charge; }   /* the core's colour scale */
 static inline float energy_charge_halo_k(float charge) { return 0.25f + 0.60f * charge; }   /* the halo's colour scale */
-static inline int energy_charge_near(float dx, float dy, float dz) { return dx * dx + dy * dy + dz * dz <= ENERGY_CHARGE_CULL_WU * ENERGY_CHARGE_CULL_WU; }
+static inline int energy_charge_near(float dx, float dy, float dz) { return shz_mag_sqr3f(dx, dy, dz) <= ENERGY_CHARGE_CULL_WU * ENERGY_CHARGE_CULL_WU; }
 
 #endif

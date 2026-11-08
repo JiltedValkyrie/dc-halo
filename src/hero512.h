@@ -20,6 +20,7 @@
 #define DCE_HERO512_H
 
 #include <stddef.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <stdint.h>
 
 #define HERO512_DATA_INDEX 0xB0   /* bitmaps.pak data index of the derived entry (convert_bitmaps.py HERO512_DATA_INDEX; 0x80+ composites, 0x90 ripple, 0xA0 self-illum, 0xF0 sheen) */
@@ -71,7 +72,7 @@ static inline void hero512_admit(hero512_budget_t *b, size_t bytes) { b->free_vr
 /* The order of the list, smaller first: tier 0 the Chief and Cortana, 1 the other featured heroes (Keyes, Johnson), 2 everyone else; inside a tier the larger bounding radius
  * (the bigger on screen) first. */
 static inline uint32_t hero512_rank_key(unsigned tier, float radius) {
-    const float r = radius < 0.0f ? 0.0f : radius > 60.0f ? 60.0f : radius;
+    const float r = shz_clampf(radius, 0.0f, 60.0f);
     return ((uint32_t)tier << 16) | (65535u - (uint32_t)(r * 1000.0f));
 }
 

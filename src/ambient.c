@@ -105,7 +105,7 @@ static float rand_unit(void) {
     amb_rng = amb_rng * 1664525u + 1013904223u;
     return (float)(amb_rng >> 8) * (1.0f / 16777216.0f);
 }
-static float rand_range(float lo, float hi) { return lo + (hi - lo) * rand_unit(); }
+static float rand_range(float lo, float hi) { return shz_lerpf(lo, hi, rand_unit()); }
 
 /* The distance law, pan and gain-to-volume maths are src/sndmath.h (shared with vehsound.c). */
 

@@ -225,7 +225,7 @@ float vehsound_mode_value(int mode, const vehsnd_in_t *in) {
     case VEHSND_VEH_ENGINE_HACK: {                      /* the speed blend: the ground speed on the ground, the commanded speed in the air */
         const float dot_speed = shz_fabsf(in->vel_forward) / maximum, forward_value = shz_fabsf(in->speed) / fwd;
         const float blend = shz_clampf(((float)in->airborne_ticks * 0.2f + 1.0f) * 0.5f, 0.0f, 1.0f);
-        r = dot_speed * (1.0f - blend) + forward_value * blend;
+        r = shz_lerpf(dot_speed, forward_value, blend);
         break;
     }
     case VEHSND_VEH_BOOST: r = (in->vel_mag / fwd * in->thrust - 0.05f) * (1.0f / (0.9f - 0.05f)); break;
@@ -249,8 +249,8 @@ float vehsound_device_mode_value(int mode, const vehsnd_in_t *in) {
 
 void vehsound_sample(const dcvh_type_t *t, const vehicle_t *v, vehsnd_in_t *o) {
     memset(o, 0, sizeof(*o));
-    o->max_fwd = t->max_fwd < 0.0f ? -t->max_fwd : t->max_fwd;
-    o->max_rev = t->max_rev < 0.0f ? -t->max_rev : t->max_rev;
+    o->max_fwd = shz_fabsf(t->max_fwd);
+    o->max_rev = shz_fabsf(t->max_rev);
     o->vehicle_type = t->vehicle_type;
     o->flags = v->flags;
     o->turn_rate_raw = t->turn_rate * (180.0f / 3.14159265f);   /* the exporter converts the tag's number as degrees; a fighter's code divides by the number itself */
@@ -274,8 +274,8 @@ void vehsound_sample(const dcvh_type_t *t, const vehicle_t *v, vehsnd_in_t *o) {
 
 void vehsound_sample_path(const dcvh_type_t *t, const float forward[3], const float vel[3], int powered, vehsnd_in_t *o) {
     memset(o, 0, sizeof(*o));
-    o->max_fwd = t->max_fwd < 0.0f ? -t->max_fwd : t->max_fwd;
-    o->max_rev = t->max_rev < 0.0f ? -t->max_rev : t->max_rev;
+    o->max_fwd = shz_fabsf(t->max_fwd);
+    o->max_rev = shz_fabsf(t->max_rev);
     o->vehicle_type = t->vehicle_type;
     o->turn_rate_raw = t->turn_rate * (180.0f / 3.14159265f);   /* as vehsound_sample */
     const shz_vec3_t f = shz_vec3_init(forward[0], forward[1], forward[2]), v = shz_vec3_init(vel[0], vel[1], vel[2]);
@@ -294,7 +294,7 @@ void vehsound_track_ship(vehsnd_track_t *t, const float pos[3], float tick, floa
         const float dt = tick - t->tick;
         if (dt < VEHSND_SHIP_MIN_TICKS) return;         /* too close to the last sample: keep it (position and tick stay) */
         const shz_vec3_t d = shz_vec3_init(pos[0] - t->pos[0], pos[1] - t->pos[1], pos[2] - t->pos[2]);
-        const float top = max_fwd < 0.0f ? -max_fwd : max_fwd;   /* the sign is ignored, as vehsound_sample_path does */
+        const float top = shz_fabsf(max_fwd);   /* the sign is ignored, as vehsound_sample_path does */
         const float reach = VEHSND_SHIP_JUMP * (top > 0.0f ? top : 1.0f) * dt;
         if (shz_vec3_magnitude_sqr(d) > reach * reach) memset(t->vel, 0, sizeof(t->vel));
         else {
@@ -669,7 +669,7 @@ void vehsound_play_shot(unsigned type, int kind, float scale, const float pos[3]
     float d = distance3(view->cam, pos);
     if (sh->max_dist > 0.0f && d > sh->max_dist) return;
     /* object_impulse_sound_new at the impulse scale: the sound's scale modifiers lerp the gain (sound_manager.c, as the loops' zero / one gain) */
-    float s = scale < 0.0f ? 0.0f : scale > 1.0f ? 1.0f : scale;
+    float s = shz_saturatef(scale);
     float g = sh->gain * ((sh->one_gain - sh->zero_gain) * s + sh->zero_gain) * distance_law(d, sh->min_dist) * vs_duck * vs_mute;
     int vol = to_volume(g);
     if (vol > 0) sfx_play(sh->tag, vol, pan_toward(view->cam, view->right, pos, sh->min_dist));

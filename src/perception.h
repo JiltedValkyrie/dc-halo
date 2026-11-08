@@ -108,8 +108,8 @@ static inline float perception_awareness_delta(const wpn_percep_t *p, int speed)
  * knowledge-scaled maximum, full inside 0.7 of it, no pitch gate, 360 degrees; and a partial sighting of an acknowledged prop is a full one (:4276-4286). */
 static inline int perception_sight_ack(const wpn_percep_t *p, int knowledge, float yaw, const float eye[3], const float to[3], int acknowledged) {
     const float dx = to[0] - eye[0], dy = to[1] - eye[1], dz = to[2] - eye[2];
-    const float horizontal = shz_sqrtf(dx * dx + dy * dy);   /* shz_sqrtf: a zero length must not be NaN (tests/test_zero_vector.py) */
-    const float distance2 = horizontal * horizontal + dz * dz;
+    const float horizontal = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)));   /* shz_sqrtf: a zero length must not be NaN (tests/test_zero_vector.py) */
+    const float distance2 = shz_vec2_magnitude_sqr(shz_vec2_init(horizontal, dz));
     float full, partial;
     if (acknowledged) {
         partial = perception_max_distance(p, knowledge);

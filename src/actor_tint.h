@@ -21,7 +21,7 @@
 #define ACTOR_TINT_EPSILON 0.0001f   /* math/real_math.h:17 _real_epsilon */
 
 static inline float actor_tint_transition(unsigned map, float x) {
-    x = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x;
+    x = shz_saturatef(x);
     switch (map) {
     case 1: return shz_sqrtf(x);                          /* early */
     case 2: return shz_sqrtf(shz_sqrtf(x));               /* very early */
@@ -54,7 +54,7 @@ static inline void actor_tint_colour(const wpn_tint_t *t, const uint8_t change_c
     for (int c = 0; c < 3; c++) {
         const float c0 = shz_lerpf(t->lower[1 + c], t->upper[1 + c], f) * (float)change_color[c] * (1.0f / 255.0f);
         const float v = shz_lerpf(c0, t->color1[1 + c], a);
-        rgb[c] = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+        rgb[c] = shz_saturatef(v);
     }
 }
 
@@ -104,7 +104,7 @@ static inline void actor_hsv_lerp(const uint8_t lower[3], const uint8_t upper[3]
     float h[3] = { shz_lerpf(a[0], b[0], f), shz_lerpf(a[1], b[1], f), shz_lerpf(a[2], b[2], f) };
     if (h[0] > 1.0f) h[0] -= 1.0f;
     actor_hsv_to_rgb(h, out);
-    for (int k = 0; k < 3; k++) out[k] = out[k] < 0.0f ? 0.0f : out[k] > 1.0f ? 1.0f : out[k];
+    for (int k = 0; k < 3; k++) out[k] = shz_saturatef(out[k]);
 }
 
 /* Two values in [0, 1) from the actor's id and the change colour index (a 32 bit mix, not OpenCE's position hash). */

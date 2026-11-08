@@ -30,12 +30,12 @@
 static inline float sh_fly_speed(const float vel_per_tick[3]) {
     const shz_vec3_t v = shz_vec3_init(vel_per_tick[0], vel_per_tick[1], vel_per_tick[2]);
     const float s = shz_sqrtf(shz_vec3_dot(v, v)) * (SH_TICKS_PER_SECOND / SH_FLYING_VELOCITY);
-    return s < 0.0f ? 0.0f : s > 1.0f ? 1.0f : s;
+    return shz_saturatef(s);
 }
 
 /* aiming change 0..1 from a turn of `radians` in one tick (units.c :5883). */
 static inline float sh_aim_change(float radians_per_tick) {
-    const float a = (radians_per_tick < 0.0f ? -radians_per_tick : radians_per_tick) * (SH_TICKS_PER_SECOND / SH_AIMING_VELOCITY_MAX);
+    const float a = shz_fabsf(radians_per_tick) * (SH_TICKS_PER_SECOND / SH_AIMING_VELOCITY_MAX);
     return a > 1.0f ? 1.0f : a;
 }
 

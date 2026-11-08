@@ -18,6 +18,7 @@
 #define DCE_SENTINEL_BEAM_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 
 #define SBM_SLOTS 32                  /* >= GP_MAX_ACTORS (level.c static-asserts it): one beam a actor slot */
 #define SBM_LIFE_TICKS 6              /* the contrail's transition duration, 0.2 s at 30 Hz */
@@ -54,9 +55,9 @@ static inline int sbm_age(sbm_pool_t *p, int slot, uint32_t tick) {
 /* The contrail's point state at `age` ticks (plus `frac` of the next, 0..1): the transition from state 0 to state 1 over SBM_LIFE_TICKS. */
 static inline float sbm_progress(int age, float frac) {
     const float k = ((float)age + frac) * (1.0f / (float)SBM_LIFE_TICKS);
-    return k < 0.0f ? 0.0f : k > 1.0f ? 1.0f : k;
+    return shz_saturatef(k);
 }
-static inline float sbm_width(float progress) { return SBM_WIDTH + (SBM_END_WIDTH - SBM_WIDTH) * progress; }   /* total width, wu */
+static inline float sbm_width(float progress) { return shz_lerpf(SBM_WIDTH, SBM_END_WIDTH, progress); }   /* total width, wu */
 static inline float sbm_strength(float progress) { return 1.0f - progress; }                              /* colour x this (opaque to black) */
 
 /* an RGB scaled by s (0..1), alpha kept (the flash sprite is additive: black adds nothing) */

@@ -26,13 +26,13 @@ class Followup(unittest.TestCase):
 
     def test_heat_round_trip(self):
         m = re.search(r"static inline uint16_t mp_nv_heat_pack.*?\n}\nstatic inline float mp_nv_heat_unpack[^\n]*\n", H, re.S).group(0)
-        src = "#include <stdint.h>\n#include <assert.h>\n" + m + """
+        src = "#include <stdint.h>\n#include <assert.h>\n#include <sh4zam/shz_sh4zam.h>\n" + m + """
 int main(void) { uint8_t o; float h = mp_nv_heat_unpack(mp_nv_heat_pack(0.5f, 1), &o); assert(o == 1 && h > 0.49f && h < 0.51f);
   h = mp_nv_heat_unpack(mp_nv_heat_pack(2.0f, 0), &o); assert(o == 0 && h == 1.0f); h = mp_nv_heat_unpack(mp_nv_heat_pack(-1.0f, 0), &o); assert(h == 0.0f); return 0; }"""
         with tempfile.TemporaryDirectory() as t:
             c = Path(t) / "t.c"
             c.write_text(src)
-            subprocess.run(["cc", "-std=gnu11", str(c), "-o", str(Path(t) / "t")], check=True)
+            subprocess.run(["cc", "-std=gnu11", "-I", str(Path(__file__).resolve().parents[1] / "third_party/sh4zam/include"), str(c), "-o", str(Path(t) / "t")], check=True)
             subprocess.run([str(Path(t) / "t")], check=True)
 
     def test_bots_never_board_a_match_seat(self):

@@ -23,7 +23,7 @@ class Numbers(unittest.TestCase):
             self.skipTest("no gcc")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "sentinel_beam_test.exe"
-            build = subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), str(ROOT / "tests/sentinel_beam_test.c"), "-lm", "-o", str(exe)],
+            build = subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/sentinel_beam_test.c"), "-lm", "-o", str(exe)],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True)

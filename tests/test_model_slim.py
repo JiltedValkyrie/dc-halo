@@ -31,7 +31,7 @@ class Rule(unittest.TestCase):
             return
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = Path(cls.tmp.name) / "model_slim_test.exe"
-        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests" / "model_slim_test.c"), "-o", str(cls.exe)], check=True)
+        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests" / "model_slim_test.c"), "-o", str(cls.exe)], check=True)
 
     @classmethod
     def tearDownClass(cls):

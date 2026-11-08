@@ -172,7 +172,7 @@ static shz_vec3_t oct_decode(uint8_t bx, uint8_t by) {
  * 1 - 1.3 x light 0's colour, pinned to [object_light_ambient_base 0.03, 1]. */
 static void shadow_from_light0(objlight_lighting_t *o) {
     float i = o->light0_dir[0], j = o->light0_dir[1];
-    float h = shz_sqrtf(i * i + j * j);
+    float h = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(i, j)));
     if (h < 0.707f) {
         o->shadow_dir[0] = i;
         o->shadow_dir[1] = j;
@@ -206,7 +206,7 @@ static void layer_lighting(const uint8_t *r, unsigned flags, objlight_lighting_t
         lm[k] = (float)r[2 + k] * (1.0f / 255.0f);
         df[k] = (float)r[5 + k] * (1.0f / 255.0f);
     }
-    float brightness = lm[0] * 0.299f + lm[1] * 0.587f + lm[2] * 0.114f;   /* real_rgb_color_brightness, bitmap_utilities.c:2265 */
+    float brightness = shz_dot6f(lm[0], lm[1], lm[2], 0.299f, 0.587f, 0.114f);   /* real_rgb_color_brightness, bitmap_utilities.c:2265 */
     shz_vec3_t rn = oct_decode(r[8], r[9]), sn = oct_decode(r[10], r[11]);
     for (int k = 0; k < 3; k++) {
         o->ambient[k] = lm[k] * 0.4f + 0.03f;                     /* object_light_ambient_scale / _base */

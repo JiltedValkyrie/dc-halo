@@ -1,4 +1,5 @@
 #include <kos.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <dc/maple/keyboard.h>
 #include <dc/maple/mouse.h>
 #include <stdlib.h>
@@ -58,7 +59,7 @@ void controls_dc_poll(controls_input_t *in, float dt) {
         if (ms->buttons & MOUSE_RIGHTBUTTON) in->mouse_buttons |= 1u << MOUSE_BTN_RIGHT;
         if (ms->buttons & MOUSE_SIDEBUTTON) in->mouse_buttons |= 1u << MOUSE_BTN_SIDE;
         float scale = dt * 60.0f;
-        scale = scale < 1.0f ? 1.0f : scale > 6.0f ? 6.0f : scale;
+        scale = shz_clampf(scale, 1.0f, 6.0f);
         in->mouse_dx = (float)ms->dx * scale;
         in->mouse_dy = (float)ms->dy * scale;
         in->wheel = -ms->dz;   /* the Maple mouse reports a scroll toward the user as positive */

@@ -50,7 +50,7 @@ static inline void mp_dv_reset_all(mp_dv_track_t *t) { for (int p = 0; p < MP_MA
  * again is a new unit (a respawn: recent 0); else the decay (:2133-2145). */
 static inline void mp_dv_sample(mp_dv_track_t *t, int p, float body) {
     if (p < 0 || p >= MP_MAX_PLAYERS) return;
-    body = body < 0.0f ? 0.0f : body > 1.0f ? 1.0f : body;
+    body = shz_saturatef(body);
     const float hit = t->body[p] - body;
     if (body >= 0.999f && hit < 0.0f) { mp_dv_reset(t, p); return; }
     t->body[p] = body;
@@ -129,7 +129,7 @@ static inline int mp_dv_pan(const float src[3], const aivox_listener_t *l, float
     const shz_vec3_t delta = shz_vec3_sub(shz_vec3_init(src[0], src[1], src[2]), shz_vec3_init(l->eye[0], l->eye[1], l->eye[2]));
     const float side = shz_vec3_dot(delta, shz_vec3_init(l->right[0], l->right[1], l->right[2]));
     const float ahead = shz_vec3_dot(delta, shz_vec3_init(l->forward[0], l->forward[1], l->forward[2]));
-    const float h2 = side * side + ahead * ahead;
+    const float h2 = shz_vec2_magnitude_sqr(shz_vec2_init(side, ahead));
     float pn = h2 > 1.0e-8f ? side * shz_inv_sqrtf(h2) : 0.0f;
     if (d < AIVOX_MIN_DISTANCE) pn *= d * shz_invf(AIVOX_MIN_DISTANCE);
     pn *= 0.75f;

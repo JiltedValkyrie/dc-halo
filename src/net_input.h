@@ -113,7 +113,7 @@ static inline float net_angle_unpack(uint16_t v, int signed_angle) {
 }
 
 static inline float net_input_pin(float x, float lo, float hi) {   /* finite input, including sanitized 0 */
-    return x < lo ? lo : x > hi ? hi : x;
+    return shz_clampf(x, lo, hi);
 }
 
 /* relayed_action's throttle of 127 and trigger of 255 (NDc:2526-2528 pack, :2902-2904 unpack, PINned) */

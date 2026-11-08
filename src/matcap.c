@@ -6,7 +6,7 @@
 #define MATCAP_RIM 0.36f   /* the disc's edge and outside: one colour, so a uv chord across the singular rim stays flat */
 
 void matcap_direction(float x, float y, float r[3]) {
-    float rho2 = x * x + y * y;
+    float rho2 = shz_vec2_magnitude_sqr(shz_vec2_init(x, y));
     float s = rho2 < 1.0f ? shz_sqrtf(1.0f - rho2) : 0.0f;   /* the ball's normal (x, y, -s) faces the camera; the view ray is +z */
     r[0] = 2.0f * s * x;
     r[1] = 2.0f * s * y;
@@ -37,7 +37,7 @@ void matcap_texture(uint16_t *out, unsigned side) {
     for (unsigned j = 0; j < side; j++)
         for (unsigned i = 0; i < side; i++) {
             float x = ((float)i + 0.5f) * inv_half - 1.0f, y = 1.0f - ((float)j + 0.5f) * inv_half;
-            float rho = shz_sqrtf(x * x + y * y), g = MATCAP_RIM;
+            float rho = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(x, y))), g = MATCAP_RIM;
             if (rho < 1.0f) {
                 float r[3];
                 matcap_direction(x, y, r);

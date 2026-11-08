@@ -579,8 +579,8 @@ static inline const ffc_wedge_t *ffc_wedge(const ffc_t *c, int i) {
 }
 /* The wedge a stick points at: 0 up, then clockwise in 45 degree steps; -1 inside the dead zone (30 %). x right, y up, -1..1. */
 static inline int ffc_sector(float x, float y) {
-    if (x * x + y * y < 0.09f) return -1;
-    const float ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+    if (shz_vec2_magnitude_sqr(shz_vec2_init(x, y)) < 0.09f) return -1;
+    const float ax = shz_fabsf(x), ay = shz_fabsf(y);
     if (ay > 2.4142f * ax) return y > 0 ? 0 : 4;
     if (ax > 2.4142f * ay) return x > 0 ? 2 : 6;
     return y > 0 ? (x > 0 ? 1 : 7) : (x > 0 ? 3 : 5);
@@ -725,7 +725,7 @@ static inline void ffc_draw_wheel(const mw_sink_t *s, const ffc_t *c, const char
         const int tw_ = s->width(s->user, MW_FONT_SMALL, w->label, 100);
         s->text(s->user, MW_FONT_SMALL, x + (bw - tw_) / 2, mw_text_centre_y(MW_FONT_SMALL, 100, y, bh), w->label, on ? 0xff061020u : MW_ITEM, 100);
     }
-    const float len2 = c->wheel_x * c->wheel_x + c->wheel_y * c->wheel_y;
+    const float len2 = shz_vec2_magnitude_sqr(shz_vec2_init(c->wheel_x, c->wheel_y));
     if (len2 > 0.04f) {   /* the pointer: dots along the stick */
         const float inv = 1.0f / shz_sqrtf(len2);
         for (int k = 1; k <= 3; k++) {

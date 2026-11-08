@@ -17,9 +17,9 @@
 /* bipeds.c:3597-3625: the move state of a walk (dx, dy: world step of this tick) by a body facing yaw (radians). No step: GP_MOVE_FRONT (the walk clip is not played, a->moving is 0). */
 static inline uint8_t mp_body_move_dir(float dx, float dy, float yaw) {
     const shz_sincos_t sc = shz_sincosf(yaw);
-    const float i = dx * sc.cos + dy * sc.sin;    /* throttle.i: along the facing */
+    const float i = shz_vec2_dot(shz_vec2_init(dx, dy), shz_vec2_init(sc.cos, sc.sin));    /* throttle.i: along the facing */
     const float j = -dx * sc.sin + dy * sc.cos;   /* throttle.j: to the body's left (the facing turned +90 degrees) */
-    const float ai = i < 0.0f ? -i : i, aj = j < 0.0f ? -j : j;
+    const float ai = shz_fabsf(i), aj = shz_fabsf(j);
     if (ai >= aj) return i >= 0.0f ? (uint8_t)GP_MOVE_FRONT : (uint8_t)GP_MOVE_BACK;
     return j >= 0.0f ? (uint8_t)GP_MOVE_FACE_RIGHT : (uint8_t)GP_MOVE_FACE_LEFT;
 }

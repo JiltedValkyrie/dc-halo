@@ -8,6 +8,7 @@
 #ifndef DCE_MP_NET_VEHICLES_H
 #define DCE_MP_NET_VEHICLES_H
 #include "mp_authority.h"
+#include <sh4zam/shz_sh4zam.h>
 #include "vehicle.h"
 
 #define MP_NV_HEAD_BYTES 11u   /* count u8, echo u16, live u64 */
@@ -27,7 +28,7 @@ _Static_assert(MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) + MP_NV_BYTES <= NET_MAX_PAYL
 enum { MP_NV_MOVING = 1u, MP_NV_DEAD = 2u, MP_NV_HORN = 128u, MP_NV_FLAGS = 255u };   /* MP_NV_HORN: its driver holds the horn; every flag bit is used (seat 4 exit took 64) */
 /* A guest at a gun: the own section's charge_ticks carries the gun's heat (its hands are empty there). Low 8 bits heat x255, bit 8 overheated. */
 static inline uint16_t mp_nv_heat_pack(float heat, int overheated) {
-    const float h = heat < 0.0f ? 0.0f : heat > 1.0f ? 1.0f : heat;
+    const float h = shz_saturatef(heat);
     return (uint16_t)((unsigned)(h * 255.0f + 0.5f) | (overheated ? 256u : 0u));
 }
 static inline float mp_nv_heat_unpack(uint16_t v, uint8_t *overheated) { *overheated = (uint8_t)(v >> 8 & 1u); return (float)(v & 255u) / 255.0f; }

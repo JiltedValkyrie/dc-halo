@@ -1,3 +1,4 @@
+#include <sh4zam/shz_sh4zam.h>
 /* The player's falling damage (OpenCE units/bipeds.c biped_falling_damage :803-870, matg `falling damage` block and its jpt `globals\falling`; the same numbers in every map's matg).
  * A landing faster than the harmful falling velocity's lower bound hurts: damage.scale = (v - min) / (max - min) pinned 0..1, the damage ((1 - scale) x minimum + scale x random)
  * with minimum 10 and the random range 155 .. 155 (cyborg armor and shield modifiers 1.0, so the shield and body of a campaign cyborg, 75 + 75, are gone at scale 1). A landing
@@ -17,7 +18,7 @@
 static inline float fall_damage_amount(float impact) {
     if (!(impact > FALL_MIN_SPEED)) return 0.0f;
     float scale = (impact - FALL_MIN_SPEED) / (FALL_MAX_SPEED - FALL_MIN_SPEED);
-    scale = scale < 0.0f ? 0.0f : scale > 1.0f ? 1.0f : scale;
+    scale = shz_saturatef(scale);
     return (1.0f - scale) * FALL_DAMAGE_MINIMUM + scale * FALL_DAMAGE_MAXIMUM;
 }
 

@@ -117,7 +117,7 @@ static inline int fft_collect(const fft_view_t *v, const fft_ally_t *allies, int
 
 /* ---- drawing through the menu sink: the name centred on the anchor, a drop shadow under it, the dots above it ---- */
 static inline uint32_t fft_argb(uint32_t argb, float a) {
-    const float k = (a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a) * (float)(argb >> 24);
+    const float k = shz_saturatef(a) * (float)(argb >> 24);
     return (uint32_t)(k + 0.5f) << 24 | (argb & 0x00ffffffu);
 }
 #define FFT_DOT_SIZE 3

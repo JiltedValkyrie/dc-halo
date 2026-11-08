@@ -51,14 +51,14 @@ typedef struct {
 /* The share of the triangle's height kept at this view depth (hud.c:940-948: the top is cropped by (1 - fade) / 2). */
 static inline float mpm_tri_keep(float depth) {
     float f = 1.0f - (depth - MPM_Z_NEAR) * 100.0f * shz_invf(MPM_Z_FAR - MPM_Z_NEAR);
-    f = f < 0.075f ? 0.075f : f > 1.0f ? 1.0f : f;
+    f = shz_clampf(f, 0.075f, 1.0f);
     return 1.0f - (1.0f - f) * 0.5f;
 }
 
 /* An ally's name alpha at this view depth (hud.c:1191-1192): whole to 15 wu, 0.4 from 51 wu. */
 static inline float mpm_name_alpha(float depth) {
     const float a = 1.0f - (depth - 15.0f) * (1.0f / 60.0f);
-    return a < 0.4f ? 0.4f : a > 1.0f ? 1.0f : a;
+    return shz_clampf(a, 0.4f, 1.0f);
 }
 
 /* ---- the crosshair's name: the hold (game_engine.c:8538-8547), a game tick at a time ---- */
@@ -106,7 +106,7 @@ typedef void (*mpm_tri_fn)(void *user, const float x[3], const float y[3], uint3
 /* An enemy's name alpha at this distance (hud.c:1197): whole to four fifths of the range, then fading out. */
 static inline float mpm_enemy_alpha(float distance, float range) {
     const float a = (range - distance) * shz_invf(0.2f * range);
-    return a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
+    return shz_saturatef(a);
 }
 
 enum { MPM_NAMES_NONE, MPM_NAMES_ALL, MPM_NAMES_FRIENDS };   /* game_engine_draw_object_in_motion_sensor: the variant's radar off, on, friends only (a team game) */

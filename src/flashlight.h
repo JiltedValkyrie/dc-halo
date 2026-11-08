@@ -37,7 +37,7 @@ void flashlight_reset(flashlight_t *f);
 
 /* A vertex at view-space (x, y, z) with baked luminance lum: counted when it is within FLASHLIGHT_NEAR of the eye and in front. */
 static inline void flashlight_sample(flashlight_t *f, float x, float y, float z, float lum) {
-    if (z > 0.0f && x * x + y * y + z * z < FLASHLIGHT_NEAR * FLASHLIGHT_NEAR) {
+    if (z > 0.0f && shz_mag_sqr3f(x, y, z) < FLASHLIGHT_NEAR * FLASHLIGHT_NEAR) {
         f->lum_sum += lum;
         f->lum_count++;
     }
@@ -51,13 +51,13 @@ void flashlight_update_scaled(flashlight_t *f, float dt, int active, float sensi
 /* Light added to every channel at a view-space point (z forward); 0 when off, behind the eye, past the radius or outside the cone. */
 static inline float flashlight_term(const flashlight_t *f, float x, float y, float z) {
     if (z <= 0.0f || f->power <= 0.0f) return 0.0f;
-    float d2 = x * x + y * y + z * z;
+    float d2 = shz_mag_sqr3f(x, y, z);
     float atten = 1.0f - d2 * (1.0f / (FLASHLIGHT_RADIUS * FLASHLIGHT_RADIUS));
     if (atten <= 0.0f) return 0.0f;
     float spot = (shz_divf_fsrra(z * z, d2) - FLASHLIGHT_COS2_OUTER) * (1.0f / (FLASHLIGHT_COS2_INNER - FLASHLIGHT_COS2_OUTER));
     if (spot <= 0.0f) return 0.0f;
     if (spot > 1.0f) spot = 1.0f;
-    return spot * spot * (3.0f - 2.0f * spot) * atten * f->power * FLASHLIGHT_STRENGTH;
+    return shz_smoothstepf(spot, 0.0f, 1.0f) * atten * f->power * FLASHLIGHT_STRENGTH;
 }
 
 /* Scale a colour up to the ambient floor keeping its hue (pure black becomes a dim grey, gain capped at 6). */

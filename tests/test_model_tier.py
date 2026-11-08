@@ -27,7 +27,7 @@ class RuleTests(unittest.TestCase):
             self.skipTest("host C compiler unavailable")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "model_tier_test.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
                             str(ROOT / "tests" / "model_tier_test.c"), "-o", str(exe)], check=True)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -308,7 +308,7 @@ static int dir_circle(shz_vec2_t p, shz_vec2_t F, shz_vec2_t P, float R, int sid
 static void dir_output(float steer, float t, const vehicle_ai_tag_t *tag, float max_rev, shz_vec2_t F, vehicle_ai_out_t *out) {
     const shz_vec2_t f = shz_vec2_rotate(F, steer);
     out->facing[0] = f.x; out->facing[1] = f.y; out->facing[2] = 0.0f;
-    out->throttle[0] = t >= 0.0f ? t * tag->max_fwd : t * (max_rev < 0.0f ? -max_rev : max_rev);
+    out->throttle[0] = t >= 0.0f ? t * tag->max_fwd : t * shz_fabsf(max_rev);
     out->throttle[1] = 0.0f;
 }
 
@@ -362,7 +362,7 @@ void vehicle_ai_move_directional(const vehicle_ai_tag_t *tag, float max_rev, con
         const int overshot = (before > 0.0f && st->arc <= 0.0f) || (before < 0.0f && st->arc >= 0.0f);
         const float c = shz_vec2_dot(shz_vec2_init(st->end_heading[0], st->end_heading[1]), F);
         const float gx = P.x - st->plan_goal[0], gy = P.y - st->plan_goal[1];
-        replan = !(c <= 0.0f || (c <= 0.93f && !overshot)) || gx * gx + gy * gy > 4.0f;   /* DREAMCAST: a goal moved 2 wu (the orbit) replans too */
+        replan = !(c <= 0.0f || (c <= 0.93f && !overshot)) || shz_vec2_magnitude_sqr(shz_vec2_init(gx, gy)) > 4.0f;   /* DREAMCAST: a goal moved 2 wu (the orbit) replans too */
         if (!replan) st->arc = shz_clampf(st->arc, -SHZ_F_PI, SHZ_F_PI);
     }
     if (st->trace_timer) st->trace_timer--;

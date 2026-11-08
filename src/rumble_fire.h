@@ -19,6 +19,7 @@
  * least 1) at the fixed frequency 26 already in use; a kick lasts at least RF_MIN_SECONDS because the pack's motor needs about that long to be felt
  * (ESTIMATE: no boot yet). */
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 
 enum { RF_CURVE_LINEAR, RF_CURVE_EARLY, RF_CURVE_VERY_EARLY, RF_CURVE_LATE, RF_CURVE_VERY_LATE, RF_CURVE_COSINE, RF_CURVES };
 /* weapon classes (the port's WPN_ kinds, level.c) and vehicle guns */
@@ -80,7 +81,7 @@ static const rf_kick_t rf_ce[RF_CLASSES] = {
 #error "define RF_SQRTF(x) and RF_COSF(x) before including rumble_fire.h (rumble.c: SH4ZAM shz_sqrtf / shz_sincosf; the host test: <math.h>)"
 #endif
 static inline float rf_curve(int type, float x) {
-    x = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x;
+    x = shz_saturatef(x);
     switch (type) {
     case RF_CURVE_EARLY: return RF_SQRTF(x);
     case RF_CURVE_VERY_EARLY: return RF_SQRTF(RF_SQRTF(x));
@@ -102,8 +103,8 @@ static inline float rf_motor_value(int profile, const rf_motor_t *m, float t) {
     const float f = t / d;
     float v;
     if (profile == RF_CE) v = m->start * rf_curve(m->curve, 1.0f - f);
-    else v = m->start + (m->end - m->start) * rf_curve(m->curve, f);
-    return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+    else v = shz_lerpf(m->start, m->end, rf_curve(m->curve, f));
+    return shz_saturatef(v);
 }
 
 /* The vehicle gun a vehicle_type (units/vehicles.h: 0 tank, 1 jeep, 4 alien scout, 5 alien fighter) fires; trigger 1 of the fighter is its fuel rod. -1: none. */

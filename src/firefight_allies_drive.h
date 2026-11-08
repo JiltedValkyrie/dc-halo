@@ -6,6 +6,7 @@
 #define DCE_FIREFIGHT_ALLIES_DRIVE_H
 
 #include "gameplay.h"
+#include <sh4zam/shz_sh4zam.h>
 #include "firefight_allies.h"
 
 #define FFA_SIGHT_WU 30.0f   /* an enemy farther than this does not count for the decisions */
@@ -13,7 +14,7 @@
 
 static inline int ffa_enemy_faction(unsigned faction) { return faction == GP_COVENANT || faction == GP_FLOOD || faction == GP_SENTINEL; }
 
-static inline float ffa_dist2d(const float a[3], const float b[3]) { const float dx = a[0] - b[0], dy = a[1] - b[1]; return shz_sqrtf(dx * dx + dy * dy); }
+static inline float ffa_dist2d(const float a[3], const float b[3]) { const float dx = a[0] - b[0], dy = a[1] - b[1]; return shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy))); }
 
 /* The nearest living enemy to a point, FFA_SIGHT_WU or 1e9 for none. */
 static inline float ffa_nearest_enemy_pos(const gameplay_t *g, const float at[3], float pos[3]) {

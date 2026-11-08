@@ -187,7 +187,7 @@ static inline float ff_wave_interval_at(int wave, unsigned step) { return step =
 static inline float ff_wave_damage_scale_at(int wave, unsigned step) {
     if (step == FF_STEP_TODAY) return ff_wave_damage_scale(wave);
     const float k = ff_wave_damage_scale(wave) + ffd_step(step)->damage_add, top = step == 0 ? FFD_STEP0_DAMAGE_MAX : FFD_DAMAGE_MAX;
-    return k < FFD_DAMAGE_MIN ? FFD_DAMAGE_MIN : k > top ? top : k;
+    return shz_clampf(k, FFD_DAMAGE_MIN, top);
 }
 /* The wave whose kinds and weapons a wave of this step gets: wave + the step's reach shift, clamped to 1..10 (every kind and weapon is open by wave 10, so endless loses nothing). The composer
  * (firefight_mix.h ffm_compose_at, level.c firefight_spawn) and the director's fallback pick (ff_roster_reach_at) both use it. */

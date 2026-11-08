@@ -23,7 +23,7 @@ static shz_vec3_t to_world(const vehweapon_frame_t *f, const float v[3]) {
 
 static shz_vec3_t to_local(const vehweapon_frame_t *f, const float v[3]) {
     const float *r = f->r;
-    return shz_vec3_init(r[0] * v[0] + r[3] * v[1] + r[6] * v[2], r[1] * v[0] + r[4] * v[1] + r[7] * v[2], r[2] * v[0] + r[5] * v[1] + r[8] * v[2]);
+    return shz_vec3_init(shz_dot6f(r[0], r[3], r[6], v[0], v[1], v[2]), shz_dot6f(r[1], r[4], r[7], v[0], v[1], v[2]), shz_dot6f(r[2], r[5], r[8], v[0], v[1], v[2]));
 }
 
 /* euler_angles2d_from_vector3d: yaw about up from forward toward left, pitch up from the horizontal. The aim goes vector -> angles -> vector

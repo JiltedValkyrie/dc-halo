@@ -11,6 +11,7 @@
 #define ITEM_PHYS_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 
 #define ITEM_GRAVITY 0.0035651792f      /* physics.c:287 global_gravity, wu per tick squared */
 #define ITEM_REST_NZ 0.7071f            /* items.c: collision.plane.n.k > 0.7071 */
@@ -52,7 +53,7 @@ static inline int item_phys_tick(item_phys_t *s, float pos[3], item_trace_fn tra
         return 1;
     }
     const float hit[3] = { pos[0] + v[0] * f, pos[1] + v[1] * f, pos[2] + v[2] * f };
-    const float closing = -(n[0] * v[0] + n[1] * v[1] + n[2] * v[2]);
+    const float closing = -(shz_dot6f(n[0], n[1], n[2], v[0], v[1], v[2]));
     if (n[2] > ITEM_REST_NZ && closing < ITEM_REST_SPEED) {
         pos[0] = hit[0]; pos[1] = hit[1]; pos[2] = hit[2];
         s->vel[0] = s->vel[1] = s->vel[2] = 0.0f;

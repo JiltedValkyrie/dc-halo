@@ -13,7 +13,7 @@ static int finite_f(float v) {
     return (u & 0x7F800000u) != 0x7F800000u;
 }
 static int finite3(const float v[3]) { return finite_f(v[0]) && finite_f(v[1]) && finite_f(v[2]); }
-static float pin(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+static float pin(float v, float lo, float hi) { return shz_clampf(v, lo, hi); }
 
 static shz_vec3_t load3(const float a[3]) { return shz_vec3_init(a[0], a[1], a[2]); }
 static void store3(float o[3], shz_vec3_t v) { o[0] = v.x; o[1] = v.y; o[2] = v.z; }
@@ -50,7 +50,7 @@ static shz_quat_t load_quat(const float q[4]) { return shz_quat_init(q[0], q[1],
 static float seed_range(uint32_t *seed, float lo, float hi) {
     *seed = *seed * 1664525u + 1013904223u;
     float r = (float)(*seed >> 16) / 65535.0f;
-    return lo + (hi - lo) * r;
+    return shz_lerpf(lo, hi, r);
 }
 
 void deadcam_start(deadcam_t *cam, uint32_t *rng_seed, const float eye[3], const float forward[3], float fov) {
@@ -147,7 +147,7 @@ static void advance(deadcam_t *c, float dt, const float focus_pos[3]) {
         c->dist_span = c->timer;                         /* the second frame's pending timer: T2 */
     } else if (rem > 0.0f && c->dist_span > 0.0f) {
         float u = 1.0f - rem / c->dist_span;
-        c->dist_now = DEADCAM_FIRST_DISTANCE + (c->dist - DEADCAM_FIRST_DISTANCE) * deadcam_ease(u);
+        c->dist_now = shz_lerpf(DEADCAM_FIRST_DISTANCE, c->dist, deadcam_ease(u));
     } else {
         c->dist_now = c->dist;                           /* remaining_time <= 0: snapped to the target */
     }
@@ -188,7 +188,7 @@ int deadcam_update(deadcam_t *c, float real_dt, const float focus_pos[3], deadca
     store3(out->forward, fwd);
     store3(out->up, up);
     store3(out->focus, focus);
-    out->fov = pin(c->orient_u >= 1.0f ? c->fov1 : c->fov0 + (c->fov1 - c->fov0) * s, 0.001f, PI_F * 0.5f);
+    out->fov = pin(c->orient_u >= 1.0f ? c->fov1 : shz_lerpf(c->fov0, c->fov1, s), 0.001f, PI_F * 0.5f);
     out->distance = dist;
     out->wanted = wanted;
     return 1;

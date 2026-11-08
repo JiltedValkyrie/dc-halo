@@ -9,6 +9,7 @@
 #define MP_CTF_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 #include "mp_netgame.h"
 #include "mp_presets.h"
@@ -112,7 +113,7 @@ static inline int mp_ctf_load(mp_ctf_t *c, const mp_netgame_t *ng, int kind, int
 
 static inline float mp_ctf_dist2(const float a[3], const float b[3]) {
     const float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
-    return x * x + y * y + z * z;
+    return shz_mag_sqr3f(x, y, z);
 }
 
 /* Marks the starts a team may not use: for each start of the CTF type with team index red / blue, normal CTF: farther from its own team's slot flag than from the

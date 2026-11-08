@@ -9,6 +9,7 @@
 #define DCE_OUTPOST_INTRO_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <stdio.h>
 #include <string.h>
 #include "credits_draw.h"
@@ -118,7 +119,7 @@ static inline float outpost_doc_line_y(unsigned i, float scroll) { return OI_BAN
 static inline float outpost_intro_speed(void) { return outpost_doc_travel(&outpost_docs[0]) / (OI_TEXT_OUT - OI_TEXT_IN); }
 static inline float outpost_intro_scroll(float t) { return outpost_intro_speed() * (t - OI_TEXT_IN); }
 static inline float outpost_intro_line_y(unsigned i, float t) { return outpost_doc_line_y(i, outpost_intro_scroll(t)); }
-static inline float oi_clamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+static inline float oi_clamp(float v, float lo, float hi) { return shz_clampf(v, lo, hi); }
 /* the opacity of the opening: in over OI_FADE_IN_S, out over the last 2 s of the text (the music fades alone, to OI_END) */
 static inline float outpost_intro_alpha(float t) {
     return oi_clamp(t / OI_FADE_IN_S, 0.0f, 1.0f) * (1.0f - oi_clamp((t - (OI_TEXT_OUT - 2.0f)) / 2.0f, 0.0f, 1.0f));

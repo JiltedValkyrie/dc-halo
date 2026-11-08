@@ -13,6 +13,7 @@
 #define MP_BOT_ITEMS_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 #include "weapon.h"
 #include "mp_bot.h"
@@ -56,7 +57,7 @@ static inline int mp_bot_item_is_camo(const wpn_item_t *wi) { return wi && wi->k
 /* F15.camo: a bot standing at `feet` touches the item at `pos`: mp_bot_items_touch's test (MP_BOT_NODE_WU in 2D, within MP_BOT_EYE_WU in height). */
 static inline int mp_bot_item_reach(const float feet[3], const float pos[3]) {
     const float dx = pos[0] - feet[0], dy = pos[1] - feet[1], dz = pos[2] - feet[2];
-    return shz_fabsf(dz) <= MP_BOT_EYE_WU && dx * dx + dy * dy <= MP_BOT_NODE_WU * MP_BOT_NODE_WU;
+    return shz_fabsf(dz) <= MP_BOT_EYE_WU && shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) <= MP_BOT_NODE_WU * MP_BOT_NODE_WU;
 }
 
 /* The persona of the bot named `name`: its row in names[count] (mp_hud_bot_names), MP_PERSONA_NONE when it is none of them. */

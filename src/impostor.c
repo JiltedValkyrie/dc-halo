@@ -151,7 +151,7 @@ void impostor_motion_sample(const impostor_motion_t *m, float frame, impostor_sa
     unsigned hi = lo + 1 < m->poses ? lo + 1 : lo;
     float span = motion_float(m->samples + hi * 20) - motion_float(m->samples + lo * 20);
     float t = hi != lo && span > 0.0f ? (frame - motion_float(m->samples + lo * 20)) / span : 0.0f;
-    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    t = shz_saturatef(t);
     unsigned pick[2] = { lo, hi };
     out->pair_weight[0] = 1.0f - t; out->pair_weight[1] = t;
     for (unsigned i = 0; i < 2; i++) {

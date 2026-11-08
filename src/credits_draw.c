@@ -1,8 +1,9 @@
 #include "credits_draw.h"
+#include <sh4zam/shz_sh4zam.h>
 #include "credits_art.h"
 
-static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
-static float lerpf(float a, float b, float k) { return a + (b - a) * k; }
+static float clampf(float v, float lo, float hi) { return shz_clampf(v, lo, hi); }
+static float lerpf(float a, float b, float k) { return shz_lerpf(a, b, k); }
 
 /* an ARGB colour at `a` times its own opacity */
 static uint32_t fade(uint32_t argb, float a) {
@@ -10,7 +11,7 @@ static uint32_t fade(uint32_t argb, float a) {
     return (uint32_t)(k + 0.5f) << 24 | (argb & 0x00ffffffu);
 }
 
-static float smooth(float k) { k = clampf(k, 0.0f, 1.0f); return k * k * (3.0f - 2.0f * k); }
+static float smooth(float k) { k = clampf(k, 0.0f, 1.0f); return shz_smoothstepf(k, 0.0f, 1.0f); }
 
 float credits_art_alpha(float background) { return smooth(background); }
 
@@ -41,8 +42,8 @@ unsigned credits_art_views(const credits_motion_t *motion, unsigned count, float
 }
 
 void credits_squeeze_x(float x0, float x1, float aspect, float edge, float *left, float *right) {
-    *left = x0 <= 0.5f ? -edge : 320.0f + (x0 - 320.0f) * aspect;
-    *right = x1 >= 639.5f ? 640.0f + edge : 320.0f + (x1 - 320.0f) * aspect;
+    *left = x0 <= 0.5f ? -edge : shz_lerpf(320.0f, x0, aspect);
+    *right = x1 >= 639.5f ? 640.0f + edge : shz_lerpf(320.0f, x1, aspect);
 }
 
 void credits_draw_art(const credits_sink_t *s, const credits_motion_t *motion, unsigned count, float t, float alpha) {

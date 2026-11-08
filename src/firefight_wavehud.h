@@ -8,6 +8,7 @@
 #define DCE_FIREFIGHT_WAVEHUD_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <stdio.h>
 #include <string.h>
 #include "firefight_waves.h"
@@ -70,7 +71,7 @@ static inline int fwh_marks_any(const fft_view_t *v, const fwh_enemy_t *e, int c
         } else {
             if (!fhit_edge_arrow(v->cam, v->right, v->fwd, head, &m->arrow)) continue;   /* straight over or under the camera: no direction */
             const float dx = head[0] - v->cam[0], dy = head[1] - v->cam[1], dz = head[2] - v->cam[2];
-            m->metres = (int)(shz_sqrtf(dx * dx + dy * dy + dz * dz) * 3.048f + 0.5f);
+            m->metres = (int)(shz_sqrtf(shz_mag_sqr3f(dx, dy, dz)) * 3.048f + 0.5f);
         }
         n++;
     }

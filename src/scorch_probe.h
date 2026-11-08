@@ -101,11 +101,11 @@ static inline void scorch_decal_frame(const float n[3], float rot, float t[3], f
     float rx, ry, rz;
     if (shz_fabsf(nz) < 0.9f) { rx = -ny; ry = nx; rz = 0.0f; }
     else { rx = 0.0f; ry = -nz; rz = ny; }
-    const float rl = shz_invf_fsrra(rx * rx + ry * ry + rz * rz);
+    const float rl = shz_invf_fsrra(shz_mag_sqr3f(rx, ry, rz));
     rx *= rl; ry *= rl; rz *= rl;
     const float bx = ny * rz - nz * ry, by = nz * rx - nx * rz, bz = nx * ry - ny * rx;
     const shz_sincos_t spin = shz_sincosf(rot);
-    t[0] = rx * spin.cos + bx * spin.sin; t[1] = ry * spin.cos + by * spin.sin; t[2] = rz * spin.cos + bz * spin.sin;
+    t[0] = shz_vec2_dot(shz_vec2_init(rx, bx), shz_vec2_init(spin.cos, spin.sin)); t[1] = shz_vec2_dot(shz_vec2_init(ry, by), shz_vec2_init(spin.cos, spin.sin)); t[2] = shz_vec2_dot(shz_vec2_init(rz, bz), shz_vec2_init(spin.cos, spin.sin));
     u[0] = bx * spin.cos - rx * spin.sin; u[1] = by * spin.cos - ry * spin.sin; u[2] = bz * spin.cos - rz * spin.sin;
 }
 
@@ -128,7 +128,7 @@ static inline int scorch_fit_point(const float at[3], const float n[3], const fl
     const float c[3] = { at[0] + t[0] * sx + u[0] * sy, at[1] + t[1] * sx + u[1] * sy, at[2] + t[2] * sx + u[2] * sy };
     float h = 0.0f, hn[3] = { 0.0f, 0.0f, 0.0f };
     const int found = hover_of(ctx, c, n, &h, hn);
-    const float tol = hn[0] * n[0] + hn[1] * n[1] + hn[2] * n[2] >= SCORCH_FIT_SLOPE_DOT ? SCORCH_FIT_HOVER : SCORCH_FIT_SLOPE_HOVER;
+    const float tol = shz_dot6f(hn[0], hn[1], hn[2], n[0], n[1], n[2]) >= SCORCH_FIT_SLOPE_DOT ? SCORCH_FIT_HOVER : SCORCH_FIT_SLOPE_HOVER;
     if (hover) *hover = found ? h : SCORCH_FIT_REACH;
     return found && shz_fabsf(h) <= tol;
 }

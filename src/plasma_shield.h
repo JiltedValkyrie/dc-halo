@@ -120,10 +120,10 @@ static inline void plasma_shield_vertex(const plasma_shield_t *s, const plasma_f
     const shz_vec2_t u1 = shz_vec2_add(shz_vec2_scale(p, s->map[1].scale), fr->scroll[1]);
     uv[0] = u0.x; uv[1] = u0.y;
     float d = shz_vec3_dot(normal, to_eye);
-    d = d < 0.0f ? 0.0f : d > 1.0f ? 1.0f : d;
+    d = shz_saturatef(d);
     const float k = fr->intensity * plasma_shield_sample(s, u1.x, u1.y);   /* the second map's factor at this vertex */
-    for (int c = 0; c < 3; c++) rgba[c] = s->parallel[c] + (s->perpendicular[c] - s->parallel[c]) * d;
-    rgba[3] = (s->parallel[3] + (s->perpendicular[3] - s->parallel[3]) * d) * k;
+    for (int c = 0; c < 3; c++) rgba[c] = shz_lerpf(s->parallel[c], s->perpendicular[c], d);
+    rgba[3] = (shz_lerpf(s->parallel[3], s->perpendicular[3], d)) * k;
 }
 
 #endif

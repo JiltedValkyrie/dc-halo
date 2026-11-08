@@ -113,7 +113,7 @@ static inline int16_t net_snap_part_pack(float v, float scale) {   /* finite v, 
 static inline uint16_t net_snap_vitality_pack(float v) {           /* finite v; distributed_vitality_pack */
     v = net_input_pin(v, 0.0f, NET_SNAP_VITALITY_MAX / NET_SNAP_VITALITY_SCALE);
     float x = v * NET_SNAP_VITALITY_SCALE;
-    x = x > NET_SNAP_VITALITY_MAX ? NET_SNAP_VITALITY_MAX : x < 0.0f ? 0.0f : x;
+    x = shz_clampf(x, 0.0f, NET_SNAP_VITALITY_MAX);
     return (uint16_t)net_snap_round(x);
 }
 
