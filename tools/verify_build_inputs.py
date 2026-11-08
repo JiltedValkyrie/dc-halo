@@ -651,11 +651,15 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
             why = "older than" if dst.stat().st_mtime < src.stat().st_mtime else "different from"
             bad.append(f"{folder}: staged arenas.bin is {why} tools/assets/outpost_arenas/{host}.bin. Fix: {stage_cmd()}")
 
-    # 3. stale bakes: the generator files changed after the file was made
-    for map_name in staged_maps:
+    # 3. stale bakes: the generator files changed after the file was made. A staged match map: its vehicle hulls only (#100: Blood Gulch shipped a vehcoll.pak
+    # baked before MP_VEHICLE_HULLS, no hull parts, every vehicle walk-through); its other bakes are not gated here
+    mp_staged = [m for m in MP_CE_MAPS if (disc / m / "mpgame.bin").is_file()]
+    for map_name in staged_maps + mp_staged:
         rec = read_record(built / map_name).get("steps", {})
         stale_steps, unrecorded = {}, False
         for rel, step in STEP_OUTPUTS:
+            if map_name in mp_staged and step != "vehicle-collision":
+                continue
             staged = disc / map_name / rel
             if not staged.is_file():
                 continue
