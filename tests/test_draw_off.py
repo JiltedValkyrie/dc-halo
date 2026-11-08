@@ -85,12 +85,13 @@ class ProfileAndBake(unittest.TestCase):
         self.assertEqual(hit, len(listing))
         self.assertGreaterEqual(hit, 1)
 
-    def test_shipped_a10_profile_flags_exactly_the_three_cryotube_machines(self):
-        raw = json.loads((ROOT / "tools/mapeditor/recommended/profiles/a10.json").read_text(encoding="utf-8"))
-        flagged = sorted((r["kind"], r["block_index"]) for r in raw["placements"] if r.get("draw_off"))
-        self.assertEqual(flagged, [("machine", 2), ("machine", 3), ("machine", 7)])   # not machine:4, not the Chief / co-op tubes (vehicle:0 / 1), no panel, steam or door
-        self.assertEqual({r["model_tag"] for r in raw["placements"] if r.get("draw_off")}, {1675})
-        self.assertEqual(raw["id"][14], "5")
+    def test_shipped_draw_off_rows_are_only_ever_her_ticks_on_cryotube_machines(self):
+        # the shipped Recommended Settings are HER saved file ("my file only"); the flag in it is hers (a10: machine:0, :2, :3, :7 at her 13:51 save), never the tool's
+        for path in sorted((ROOT / "tools/mapeditor/recommended/profiles").glob("*.json")):
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            for r in raw["placements"]:
+                if r.get("draw_off"):
+                    self.assertEqual((path.name, r["kind"], r["model_tag"]), (path.name, "machine", 1675))
 
 
 class LevelSource(unittest.TestCase):
