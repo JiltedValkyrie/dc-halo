@@ -84,10 +84,12 @@ class ClipRate(unittest.TestCase):
     def test_the_caps_file_scopes_rows_by_map(self):
         caps = json.loads(sq.CAPS_FILE.read_text(encoding="utf-8"))["caps"]
         boom = [r for r in caps if r["sound"].endswith("carrier_boom")]
-        self.assertEqual(len(boom), 1)
-        self.assertEqual((boom[0]["rate"], boom[0]["maps"]), (11025, ["d40"]))   # Lead 2026-11-08: d40 only; c20 has a load-order fix, d20 and c40 accept the silence
+        self.assertEqual(sorted((r["maps"][0], r["rate"]) for r in boom), [("c40", 8000), ("d20", 8000), ("d40", 11025)])   # Lead 2026-11-08: one row per map; c20 has a load-order fix
+        self.assertEqual([len(r["maps"]) for r in boom], [1, 1, 1])
         self.assertEqual(sq.load_caps("d40"), {"cap 1 22050 84608": 11025})
-        for name in ("a10", "c10", "c20", "c40", "d20"):
+        self.assertEqual(sq.load_caps("d20"), {"cap 1 22050 84608": 8000})   # her word: 8 kHz where needed
+        self.assertEqual(sq.load_caps("c40"), {"cap 1 22050 84608": 8000})
+        for name in ("a10", "c10", "c20"):
             self.assertEqual(sq.load_caps(name), {}, name)
         self.assertNotIn("sfx_caps", sq.TIERS_FILE.read_text(encoding="utf-8"))   # the caps never change the tier digest (every map's record)
         src = (ROOT / "tools/assets/sfx_areas.py").read_text(encoding="utf-8")
