@@ -85,6 +85,7 @@ typedef struct {
     uint32_t rng;
     int scripted;                           /* a scripted line plays (sound_scripted_dialog_is_playing) */
     uint32_t stats_played, stats_dropped;   /* sounds started / refused for lack of a live voice or inaudible */
+    uint16_t voice_pain[AIVOX_MAX_VOICES], voice_death[AIVOX_MAX_VOICES];   /* #111: pain / death clips started, per voice (the VOCALS row) */
 } aivox_t;
 
 /* What the speaker is, as the gameplay event callback knows it. */
@@ -97,6 +98,7 @@ typedef struct { aivox_trace_fn trace; void *user; } aivox_world_t;
 typedef struct { uint8_t aware, flying, headshot; } aivox_death_t;   /* the proxies unit_make_damage_sound reads, see aivox_die */
 
 void aivox_reset(aivox_t *a);                                /* forget everything (a new level); silent until aivox_load */
+void aivox_vocals_row(const aivox_t *a);                     /* #111: one serial row of what the vocals played this load (a level exit) */
 int aivox_parse(aivox_t *a, const uint8_t *data, size_t size);   /* a DCAV table: 0 ok, -1 bad (the state stays empty) */
 int aivox_load(aivox_t *a, const char *path);                /* aivox_parse of the file; -1 and silent when missing */
 /* After sfx_enter_area: preloads (sfx_preload_block, one read each) the voice blocks the BSP's area holds. Returns the voices ready. */

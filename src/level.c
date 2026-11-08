@@ -39668,6 +39668,7 @@ begin_map:
         }
         status=forced_status ? forced_status : level_view(name,controls,video,1);
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
+        if(!forced_status) aivox_vocals_row(&aivox);   /* #111: what the vocals played in this load (one row; silent without a DCAV table) */
         if(status==2||status==3||status==5||status==6) { heap_leak_row("swap exit"); heap_new_row("swap exit"); heap_walk_row(); heap_census_row("swap exit"); }   /* which swap or quit shrinks the hole, and who pins it (c40_b, b2 boot); once per exit, HEAPWALK / HEAPCENSUS on SERIAL LOG FULL only (serial_tier.h) */
         campaign_bsp_level_end();   /* load_assets freed it; a level_view that returned before its load (an early failure) must not keep the hole through the next scene (an arena stays: BSP ARENA) */
 #if SERIAL_VERBOSE
