@@ -305,7 +305,7 @@ static int live_free(aivox_t *a, int prio) {
 __attribute__((noinline)) static int pan_of(const float head[3], const aivox_listener_t *l, float d) {
     shz_vec3_t delta = shz_vec3_sub(vec(head), vec(l->eye));
     float side = shz_vec3_dot(delta, vec(l->right)), ahead = shz_vec3_dot(delta, vec(l->forward));
-    float h2 = side * side + ahead * ahead;
+    float h2 = shz_vec2_magnitude_sqr(shz_vec2_init(side, ahead));
     float pn = h2 > 1.0e-8f ? side * shz_inv_sqrtf(h2) : 0.0f;
     if (d < AIVOX_MIN_DISTANCE) pn *= d * shz_invf(AIVOX_MIN_DISTANCE);
     pn *= 0.75f;
@@ -526,7 +526,7 @@ __attribute__((noinline)) static void choose_line(aivox_t *a, aivox_unit_t *u, c
         if (prio < COMM_EXCLAIM) {
             if (st->last_spoken != AIVOX_NONE_TIME) {
                 repeat = (float)(a->now - st->last_spoken) * 0.0011111111f;
-                repeat = repeat < 0.0f ? 0.0f : repeat > 1.0f ? 1.0f : repeat;
+                repeat = shz_saturatef(repeat);   /* finite: an int tick difference times a constant */
             }
             if (st->disable_until != AIVOX_NONE_TIME) {
                 int remaining = st->disable_until - a->now + (near ? LOW_PRIORITY_TIMEOUT : 0);

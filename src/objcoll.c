@@ -238,7 +238,7 @@ int objcoll_build(void) {
     if (!inst_count) { built = 1; return 0; }
     float lo[2] = { inst[0].lo[0], inst[0].lo[1] }, hi[2] = { inst[0].hi[0], inst[0].hi[1] };
     for (uint32_t i = 1; i < inst_count; i++)
-        for (int k = 0; k < 2; k++) { lo[k] = fminf(lo[k], inst[i].lo[k]); hi[k] = fmaxf(hi[k], inst[i].hi[k]); }
+        for (int k = 0; k < 2; k++) { lo[k] = shz_fminf(lo[k], inst[i].lo[k]); hi[k] = shz_fmaxf(hi[k], inst[i].hi[k]); }
     cell = OBJCOLL_CELL;
     for (;;) {
         grid_w = (uint32_t)((hi[0] - lo[0]) / cell) + 1; grid_h = (uint32_t)((hi[1] - lo[1]) / cell) + 1;
@@ -391,7 +391,7 @@ int objcoll_trace(const float a[3], const float b[3], float radius, coll_trace_t
     t->push[0] = t->push[1] = 0;   /* model space push directions are not carried over */
     if (!built || !inst_count) return 0;
     float lo[3], hi[3];
-    for (int k = 0; k < 3; k++) { lo[k] = fminf(a[k], b[k]) - radius; hi[k] = fmaxf(a[k], b[k]) + radius; }
+    for (int k = 0; k < 3; k++) { lo[k] = shz_fminf(a[k], b[k]) - radius; hi[k] = shz_fmaxf(a[k], b[k]) + radius; }
     if (hi[0] < grid_x || hi[1] < grid_y || lo[0] > grid_end_x || lo[1] > grid_end_y) return 0;
     if (++stamp == 0) { memset(stamps, 0, inst_count * sizeof(uint32_t)); stamp = 1; }
     float dx = b[0] - a[0], dy = b[1] - a[1];
@@ -399,14 +399,14 @@ int objcoll_trace(const float a[3], const float b[3], float radius, coll_trace_t
     for (uint32_t y = y0; y <= y1; y++) {
         /* the part of the move whose sphere can reach this row; its x span picks the columns (cells touched, not the whole box) */
         float t0 = 0, t1 = 1;
-        if (fabsf(dy) > 1e-6f) {
+        if (shz_fabsf(dy) > 1e-6f) {
             float inv = shz_invf(dy);
             float ya = (grid_y + y * cell - radius - a[1]) * inv, yb = (grid_y + (y + 1) * cell + radius - a[1]) * inv;
-            t0 = fmaxf(0.0f, fminf(ya, yb)); t1 = fminf(1.0f, fmaxf(ya, yb));   /* every instance lies inside its rows' span */
+            t0 = shz_fmaxf(0.0f, shz_fminf(ya, yb)); t1 = shz_fminf(1.0f, shz_fmaxf(ya, yb));   /* every instance lies inside its rows' span */
             if (t0 > t1) continue;
         }
         float xa = a[0] + dx * t0, xb = a[0] + dx * t1;
-        uint32_t x0 = cell_x(fminf(xa, xb) - radius), x1 = cell_x(fmaxf(xa, xb) + radius);
+        uint32_t x0 = cell_x(shz_fminf(xa, xb) - radius), x1 = cell_x(shz_fmaxf(xa, xb) + radius);
         for (uint32_t x = x0; x <= x1; x++) {
             uint32_t c = y * grid_w + x;
             for (uint32_t k = cell_start[c]; k < cell_start[c + 1]; k++) {

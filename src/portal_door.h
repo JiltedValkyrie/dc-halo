@@ -88,13 +88,13 @@ static inline int portal_door_grid_init(portal_door_grid_t *g, const float *pv, 
     }
     for (uint32_t i = 0; i < n; i++) {
         const float *a = p[i], *b = p[(i + 1) % n];
-        area2 += a[0] * b[1] - b[0] * a[1];
+        area2 += shz_vec2_cross(shz_vec2_init(a[0], a[1]), shz_vec2_init(b[0], b[1]));
     }
-    if (fabsf(area2) < 1e-4f) return 0;
+    if (shz_fabsf(area2) < 1e-4f) return 0;
     float sign = area2 > 0.0f ? 1.0f : -1.0f;
     for (uint32_t i = 0; i < n; i++) {   /* convex: every turn the same way (the margin test below is a half-plane test per edge) */
         const float *a = p[i], *b = p[(i + 1) % n], *d = p[(i + 2) % n];
-        if (sign * ((b[0] - a[0]) * (d[1] - b[1]) - (b[1] - a[1]) * (d[0] - b[0])) < -1e-6f) return 0;
+        if (sign * shz_vec2_cross(shz_vec2_init(b[0] - a[0], b[1] - a[1]), shz_vec2_init(d[0] - b[0], d[1] - b[1])) < -1e-6f) return 0;
     }
     for (int k = 0; k < 2; k++) {
         g->lo[k] = lo[k];
@@ -107,9 +107,9 @@ static inline int portal_door_grid_init(portal_door_grid_t *g, const float *pv, 
             int inside = 1;
             for (uint32_t e = 0; e < n && inside; e++) {
                 const float *a = p[e], *b = p[(e + 1) % n];
-                float ex = b[0] - a[0], ey = b[1] - a[1], len = shz_sqrtf(ex * ex + ey * ey);
+                float ex = b[0] - a[0], ey = b[1] - a[1], len = shz_vec2_magnitude(shz_vec2_init(ex, ey));
                 if (len < 1e-6f) continue;
-                inside = sign * (ex * (y - a[1]) - ey * (x - a[0])) >= PORTAL_DOOR_MARGIN * len;
+                inside = sign * shz_vec2_cross(shz_vec2_init(ex, ey), shz_vec2_init(x - a[0], y - a[1])) >= PORTAL_DOOR_MARGIN * len;
             }
             g->valid[j * PORTAL_DOOR_GRID + i] = (uint8_t)inside;
             g->points = (uint16_t)(g->points + inside);
@@ -149,29 +149,29 @@ static inline void portal_door_grid_cover(portal_door_grid_t *g, const float pos
             shz_vec3_t d = shz_vec3_sub(w, o);
             c[k][0] = shz_vec3_dot(d, u);
             c[k][1] = shz_vec3_dot(d, v);
-            near_plane &= fabsf(shz_vec3_dot(d, nrm)) <= plane;
+            near_plane &= shz_fabsf(shz_vec3_dot(d, nrm)) <= plane;
         }
         if (!ok || !near_plane) continue;
-        float area2 = (c[1][0] - c[0][0]) * (c[2][1] - c[0][1]) - (c[1][1] - c[0][1]) * (c[2][0] - c[0][0]);
-        if (fabsf(area2) < 1e-9f) continue;
+        float area2 = shz_vec2_cross(shz_vec2_init(c[1][0] - c[0][0], c[1][1] - c[0][1]), shz_vec2_init(c[2][0] - c[0][0], c[2][1] - c[0][1]));
+        if (shz_fabsf(area2) < 1e-9f) continue;
         int side = area2 > 0.0f ? 0 : 1;   /* its normal along +n blocks a view from the +n side */
-        float minx = fminf(c[0][0], fminf(c[1][0], c[2][0])), maxx = fmaxf(c[0][0], fmaxf(c[1][0], c[2][0]));
-        float miny = fminf(c[0][1], fminf(c[1][1], c[2][1])), maxy = fmaxf(c[0][1], fmaxf(c[1][1], c[2][1]));
-        int i0 = (int)ceilf((minx - g->lo[0]) / g->step[0] - 0.5f), i1 = (int)floorf((maxx - g->lo[0]) / g->step[0] - 0.5f);
-        int j0 = (int)ceilf((miny - g->lo[1]) / g->step[1] - 0.5f), j1 = (int)floorf((maxy - g->lo[1]) / g->step[1] - 0.5f);
+        float minx = shz_fminf(c[0][0], shz_fminf(c[1][0], c[2][0])), maxx = shz_fmaxf(c[0][0], shz_fmaxf(c[1][0], c[2][0]));
+        float miny = shz_fminf(c[0][1], shz_fminf(c[1][1], c[2][1])), maxy = shz_fmaxf(c[0][1], shz_fmaxf(c[1][1], c[2][1]));
+        int i0 = (int)shz_ceilf((minx - g->lo[0]) / g->step[0] - 0.5f), i1 = (int)shz_floorf((maxx - g->lo[0]) / g->step[0] - 0.5f);
+        int j0 = (int)shz_ceilf((miny - g->lo[1]) / g->step[1] - 0.5f), j1 = (int)shz_floorf((maxy - g->lo[1]) / g->step[1] - 0.5f);
         if (i0 < 0) i0 = 0;
         if (j0 < 0) j0 = 0;
         if (i1 > PORTAL_DOOR_GRID - 1) i1 = PORTAL_DOOR_GRID - 1;
         if (j1 > PORTAL_DOOR_GRID - 1) j1 = PORTAL_DOOR_GRID - 1;
-        float eps = 1e-4f * fabsf(area2), sg = area2 > 0.0f ? 1.0f : -1.0f;
+        float eps = 1e-4f * shz_fabsf(area2), sg = area2 > 0.0f ? 1.0f : -1.0f;
         for (int j = j0; j <= j1; j++)
             for (int i = i0; i <= i1; i++) {
                 int cell = j * PORTAL_DOOR_GRID + i;
                 if (!g->valid[cell]) continue;
                 float px = g->lo[0] + ((float)i + 0.5f) * g->step[0], py = g->lo[1] + ((float)j + 0.5f) * g->step[1];
-                float w0 = (c[1][0] - px) * (c[2][1] - py) - (c[1][1] - py) * (c[2][0] - px);
-                float w1 = (c[2][0] - px) * (c[0][1] - py) - (c[2][1] - py) * (c[0][0] - px);
-                float w2 = (c[0][0] - px) * (c[1][1] - py) - (c[0][1] - py) * (c[1][0] - px);
+                float w0 = shz_vec2_cross(shz_vec2_init(c[1][0] - px, c[1][1] - py), shz_vec2_init(c[2][0] - px, c[2][1] - py));
+                float w1 = shz_vec2_cross(shz_vec2_init(c[2][0] - px, c[2][1] - py), shz_vec2_init(c[0][0] - px, c[0][1] - py));
+                float w2 = shz_vec2_cross(shz_vec2_init(c[0][0] - px, c[0][1] - py), shz_vec2_init(c[1][0] - px, c[1][1] - py));
                 if (sg * w0 < -eps || sg * w1 < -eps || sg * w2 < -eps) continue;
                 g->hit[side][cell] = 1;
                 if (!culled) g->hit[1 - side][cell] = 1;
@@ -213,7 +213,7 @@ static inline int portal_door_mesh_opaque(const portal_door_mesh_t *m) {
 /* 1 when the placed model stops every view through the portal, from either side, whichever of its geometries (LODs) is drawn. */
 static inline int portal_door_mesh_covers(const portal_door_mesh_t *m, portal_door_grid_t *g, const float pos[3], const float r[9], float scale, int glass_ok) {
     if (!glass_ok && !portal_door_mesh_opaque(m)) return 0;
-    uint32_t need = (uint32_t)ceilf((float)g->points * PORTAL_DOOR_COVER);
+    uint32_t need = (uint32_t)shz_ceilf((float)g->points * PORTAL_DOOR_COVER);
     for (uint32_t gi = 0; gi < m->geoms; gi++) {
         uint16_t first, count;
         memcpy(&first, m->d + m->off[5] + (size_t)gi * PORTAL_DOOR_GEOM_STRIDE, 2);
@@ -329,7 +329,7 @@ static inline int portal_sphere_meets(const float *pv, uint32_t n, const float p
     shz_vec3_t p0 = portal_door_v3(mean);   /* the corners' mean: on the plane of a planar portal (every exported portal is planar to 0.05 wu; b30a 148 is planar, only its stored centroid is 0.5 wu off) */
     shz_vec3_t c = portal_door_v3(pos);
     float dist = shz_vec3_dot(nrm, shz_vec3_sub(c, p0));
-    if (!(fabsf(dist) < rad)) return 0;
+    if (!(shz_fabsf(dist) < rad)) return 0;
     float r2 = rad * rad - dist * dist;   /* the circle on the plane */
     shz_vec3_t q = shz_vec3_sub(c, shz_vec3_scale(nrm, dist));
     for (uint32_t k = 0; k < n; k++) {
@@ -368,7 +368,7 @@ static inline int portal_door_side(const portal_door_plane_t *p, const float eye
  * (b-a) x (c-a) along its normal), so one that faces away from the camera's side is not counted in the band. */
 static inline uint32_t portal_door_leak_tri(const portal_door_plane_t *p, const float a[3], const float b[3], const float c[3], int culled) {
     for (int k = 0; k < 3; k++) {
-        float lo = fminf(a[k], fminf(b[k], c[k])), hi = fmaxf(a[k], fmaxf(b[k], c[k]));
+        float lo = shz_fminf(a[k], shz_fminf(b[k], c[k])), hi = shz_fmaxf(a[k], shz_fmaxf(b[k], c[k]));
         if (hi < p->lo[k] || lo > p->hi[k]) return 0;
     }
     shz_vec3_t va = portal_door_v3(a);
@@ -376,7 +376,7 @@ static inline uint32_t portal_door_leak_tri(const portal_door_plane_t *p, const 
     if (shz_vec3_magnitude_sqr(cr) < 1e-12f) return 0;   /* no area: never rasterised */
     float facing = shz_vec3_dot(shz_vec3_normalize_safe(cr), portal_door_v3(p->n));
     float da = portal_door_plane_dist(p, a), db = portal_door_plane_dist(p, b), dc = portal_door_plane_dist(p, c);
-    float hi = fmaxf(da, fmaxf(db, dc)), lo = fminf(da, fminf(db, dc));
+    float hi = shz_fmaxf(da, shz_fmaxf(db, dc)), lo = shz_fminf(da, shz_fminf(db, dc));
     uint32_t out = 0;
     if (hi > PORTAL_DOOR_LEAK_FRONT || (lo >= -PORTAL_DOOR_LEAK_BAND && (!culled || facing > PORTAL_DOOR_LEAK_FACE))) out |= 1u;
     if (-lo > PORTAL_DOOR_LEAK_FRONT || (hi <= PORTAL_DOOR_LEAK_BAND && (!culled || -facing > PORTAL_DOOR_LEAK_FACE))) out |= 2u;
@@ -392,7 +392,7 @@ static inline uint32_t portal_door_leak_chunk(const portal_door_plane_t *p, cons
     for (int k = 0; k < 3; k++) {
         if (hi[k] < p->lo[k] || lo[k] > p->hi[k]) return 0;
         centre[k] = 0.5f * (lo[k] + hi[k]);
-        ext += fabsf(p->n[k]) * 0.5f * (hi[k] - lo[k]);
+        ext += shz_fabsf(p->n[k]) * 0.5f * (hi[k] - lo[k]);
     }
     float dc = portal_door_plane_dist(p, centre);
     uint32_t possible = (dc + ext >= -PORTAL_DOOR_LEAK_BAND ? 1u : 0u) | (-dc + ext >= -PORTAL_DOOR_LEAK_BAND ? 2u : 0u);

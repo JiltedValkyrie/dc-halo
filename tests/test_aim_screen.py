@@ -56,7 +56,7 @@ class Wiring(unittest.TestCase):
     def test_the_header_is_sh4zam_only(self):
         header = (ROOT / "src/aim_screen.h").read_text(encoding="utf-8")
         self.assertIn("shz_atan2f", header)
-        self.assertIn("shz_sqrtf", header)
+        self.assertIn("shz_vec2_magnitude(", header)   # = shz_sqrtf(x*x + y*y), zero-safe (#132 b9)
         self.assertNotIn("atan2f(", header.replace("shz_atan2f(", ""))
         self.assertNotIn("sqrtf(", header.replace("shz_sqrtf(", ""))
 

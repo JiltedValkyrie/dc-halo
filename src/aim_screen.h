@@ -53,7 +53,7 @@ static inline int aimscr_cell(const anim_aim_t *a, float yaw, float pitch, aimsc
 static inline void aimscr_angles(float body_yaw, const float aim[3], float *yaw, float *pitch) {
     const shz_sincos_t sc = shz_sincosf(body_yaw);
     const float fwd = aim[0] * sc.cos + aim[1] * sc.sin, left = -aim[0] * sc.sin + aim[1] * sc.cos;
-    const float flat = shz_sqrtf(fwd * fwd + left * left);
+    const float flat = shz_vec2_magnitude(shz_vec2_init(fwd, left));
     if (flat < 1e-6f && aim[2] * aim[2] < 1e-12f) { *yaw = *pitch = 0.0f; return; }
     *yaw = flat < 1e-6f ? 0.0f : shz_atan2f(left, fwd);
     *pitch = shz_atan2f(aim[2], flat);

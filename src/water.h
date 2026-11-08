@@ -112,7 +112,7 @@ static inline int water_media(const water_set_t *s, int designator, const float 
     const float d = pl->d - s->regions[pl->region].plane_distance;
     const float distance = shz_vec3_dot(shz_vec3_init(from[0], from[1], from[2]), pn) - d;
     const float along = shz_vec3_dot(shz_vec3_init(to[0] - from[0], to[1] - from[1], to[2] - from[2]), pn);
-    if (!((distance > 0.0f) != (along > 0.0f)) || !(fabsf(distance) < fabsf(along)) || fabsf(along) < 1.0e-4f) return 0;
+    if (!((distance > 0.0f) != (along > 0.0f)) || !(shz_fabsf(distance) < shz_fabsf(along)) || shz_fabsf(along) < 1.0e-4f) return 0;
     *t = -(distance / along);
     const float side = distance < 0.0f ? -1.0f : 1.0f;
     n[0] = pl->n[0] * side; n[1] = pl->n[1] * side; n[2] = pl->n[2] * side;

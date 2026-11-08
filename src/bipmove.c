@@ -70,21 +70,25 @@ const bipmove_plane_t bipmove_depths_of_hell = { { 0.0f, 0.0f, 1.0f }, -256.0f }
 
 static inline shz_vec3_t V3(const float *a) { return shz_vec3_init(a[0], a[1], a[2]); }
 static inline void put3(float *o, shz_vec3_t v) { o[0] = v.x; o[1] = v.y; o[2] = v.z; }
+static inline shz_vec2_t V2(const float *a) { return shz_vec2_init(a[0], a[1]); }
+static inline void put2(float *o, shz_vec2_t v) { o[0] = v.x; o[1] = v.y; }
+/* m (i forward, j left) turned by the 2D facing f, OpenCE's term order: i = m0 f0 - f1 m1, j = m1 f0 + m0 f1 */
+static inline float turn_i(const float *m, const float *f) { return shz_vec2_cross(V2(m), shz_vec2_init(f[1], f[0])); }
+static inline float turn_j(const float *m, const float *f) { return shz_vec2_dot(shz_vec2_init(m[1], m[0]), V2(f)); }
 static inline float dot3(const float *a, const float *b) { return shz_vec3_dot(V3(a), V3(b)); }
 static inline float mag2(const float *a) { return shz_vec3_magnitude_sqr(V3(a)); }
 static inline void cross3(const float *a, const float *b, float *o) { put3(o, shz_vec3_cross(V3(a), V3(b))); }
-static inline void sub3(const float *a, const float *b, float *o) { o[0] = a[0] - b[0]; o[1] = a[1] - b[1]; o[2] = a[2] - b[2]; }
+static inline void sub3(const float *a, const float *b, float *o) { put3(o, shz_vec3_sub(V3(a), V3(b))); }
 static inline void copy3(float *o, const float *a) { o[0] = a[0]; o[1] = a[1]; o[2] = a[2]; }
 /* point + vector * t (COLLISION_POINT_FROM_LINE3D / point_from_line3d) */
-static inline void line3(const float *p, const float *v, float t, float *o) { o[0] = v[0] * t + p[0]; o[1] = v[1] * t + p[1]; o[2] = v[2] * t + p[2]; }
+static inline void line3(const float *p, const float *v, float t, float *o) { put3(o, shz_vec3_add(shz_vec3_scale(V3(v), t), V3(p))); }
 static inline float plane_dist(const bipmove_plane_t *pl, const float *p) { return dot3(p, pl->n) - pl->d; }   /* plane3d_distance_to_point */
 
 /* real_math.h:1325 normalize3d: leaves the vector alone and returns 0 when its length is below _real_epsilon */
 static float normalize3(float *v) {
     float m = shz_sqrtf(mag2(v));
-    if (!(REAL_EPSILON > fabsf(m))) {
-        float inv = shz_invf(m);
-        v[0] *= inv; v[1] *= inv; v[2] *= inv;
+    if (!(REAL_EPSILON > shz_fabsf(m))) {
+        put3(v, shz_vec3_scale(V3(v), shz_invf(m)));
     } else {
         m = 0.0f;
     }
@@ -94,7 +98,7 @@ static float normalize3(float *v) {
 /* global_projection3d_mappings[axis][sign] (math/real_math.c:56) */
 static const uint8_t PM[3][2][2] = { { { 2, 1 }, { 1, 2 } }, { { 0, 2 }, { 2, 0 } }, { { 1, 0 }, { 0, 1 } } };
 static inline int proj_axis(const float *n) {   /* real_math.h:1152 projection_from_vector3d */
-    float i = fabsf(n[0]), j = fabsf(n[1]), k = fabsf(n[2]);
+    float i = shz_fabsf(n[0]), j = shz_fabsf(n[1]), k = shz_fabsf(n[2]);
     return (k >= j && k >= i) ? 2 : (j >= i ? 1 : 0);
 }
 static inline void project(const float *p3, int axis, int sign, float *p2) { p2[0] = p3[PM[axis][sign][0]]; p2[1] = p3[PM[axis][sign][1]]; }
@@ -464,7 +468,7 @@ int bipmove_leaf_surfaces(bipmove_bsp_t *b, uint32_t leaf, uint16_t *out, int ca
 void bipmove_plane(const bipmove_bsp_t *b, uint16_t plane16, bipmove_plane_t *out) {   /* bsp3d_get_plane_from_designator */
     const float *p = b->planes + 4 * (size_t)(plane16 & 0x7FFF);
     float s = (plane16 & 0x8000) ? -1.0f : 1.0f;
-    out->n[0] = p[0] * s; out->n[1] = p[1] * s; out->n[2] = p[2] * s; out->d = p[3] * s;
+    put3(out->n, shz_vec3_scale(V3(p), s)); out->d = p[3] * s;
 }
 
 int bipmove_point_solid(const bipmove_bsp_t *b, const float p[3]) {   /* bsp3d.c:97 bsp3d_test_point */
@@ -578,15 +582,14 @@ static void from_line(flist_t *f, prism_t *prisms, int *np, const float *pt, con
         c->base[0] = pt[0]; c->base[1] = pt[1]; c->base[2] = pt[2] - height; copy3(c->h, vec); c->w = width;
     }
     float n[2] = { -vec[1], vec[0] };   /* perpendicular2d */
-    float m = shz_sqrtf(n[0] * n[0] + n[1] * n[1]);
-    if (REAL_EPSILON > fabsf(m))
+    float m = shz_vec2_magnitude(V2(n));
+    if (REAL_EPSILON > shz_fabsf(m))
         return;                          /* normalize2d == 0 */
-    float inv = shz_invf(m);
-    n[0] *= inv; n[1] *= inv;
-    float plane_distance = pt[0] * n[0] + pt[1] * n[1];
+    put2(n, shz_vec2_scale(V2(n), shz_invf(m)));
+    float plane_distance = shz_vec2_dot(V2(pt), V2(n));
     float pts[4][3];
     copy3(pts[0], pt);
-    pts[1][0] = pt[0] + vec[0]; pts[1][1] = pt[1] + vec[1]; pts[1][2] = pt[2] + vec[2];
+    put3(pts[1], shz_vec3_add(V3(pt), V3(vec)));
     copy3(pts[2], pts[1]); pts[2][2] -= height;
     copy3(pts[3], pt); pts[3][2] -= height;
     for (int side = 0; side < 2; side++) {
@@ -594,7 +597,7 @@ static void from_line(flist_t *f, prism_t *prisms, int *np, const float *pt, con
             prism_t *p = &prisms[(*np)++];
             float sg = side ? -1.0f : 1.0f;
             p->surface = surface; p->flags = flags; p->breakable = brk; p->material = mat;
-            p->n[0] = sg * n[0]; p->n[1] = sg * n[1]; p->n[2] = 0.0f; p->d = sg * plane_distance; p->h = width;
+            put2(p->n, shz_vec2_scale(V2(n), sg)); p->n[2] = 0.0f; p->d = sg * plane_distance; p->h = width;
             p->axis = (uint8_t)proj_axis(p->n); p->sign = p->n[p->axis] > 0.0f; p->count = 4;
             for (int i = 0; i < 4; i++) project(pts[i], p->axis, p->sign, p->pt[i]);
         }
@@ -711,7 +714,7 @@ static void q_test_surface(qctx_t *c, uint32_t id, const bipmove_surface_t *sf) 
     pr->surface = (int32_t)id; pr->flags = sf->flags; pr->breakable = (sf->flags & BIPMOVE_SURFACE_BREAKABLE) ? breakable_index(b, id) : 0;
     pr->material = sf->material;
     float sg = flip ? -1.0f : 1.0f;
-    pr->n[0] = raw[0] * sg; pr->n[1] = raw[1] * sg; pr->n[2] = raw[2] * sg; pr->d = raw[3] * sg;
+    put3(pr->n, shz_vec3_scale(V3(raw), sg)); pr->d = raw[3] * sg;
     pr->h = c->width; pr->axis = (uint8_t)axis; pr->sign = (uint8_t)sign; pr->count = (uint8_t)n;
     memcpy(pr->pt, pt2, sizeof(float) * 2 * n);
     if (c->height > 0.0f && pr->n[2] < 0.0f) {       /* ceiling facing planes are lowered by the pill height (collision_features.c:245) */
@@ -898,12 +901,13 @@ static void append_part(const bipmove_object_t *o, const float *center, float ra
             xf_point(o->to_world, p, pw[k]);
         }
         const float *raw = pb->planes + 4 * (size_t)(sf->plane16 & 0x7FFF);
-        float sg = (sf->plane16 & 0x8000) ? -1.0f : 1.0f, pn[3] = { raw[0] * sg, raw[1] * sg, raw[2] * sg }, wn[3];
+        float sg = (sf->plane16 & 0x8000) ? -1.0f : 1.0f, pn[3], wn[3];
+        put3(pn, shz_vec3_scale(V3(raw), sg));
         xf_vec(o->to_world, pn, wn);                  /* matrix4x3_transform_plane: n' = R n (the matrix's scale divided out), d' = d * scale + position . n' */
-        wn[0] *= inv_scale; wn[1] *= inv_scale; wn[2] *= inv_scale;
+        put3(wn, shz_vec3_scale(V3(wn), inv_scale));
         pr->surface = -1; pr->flags = sf->flags; pr->breakable = (sf->flags & BIPMOVE_SURFACE_BREAKABLE) ? breakable_index(pb, id) : 0; pr->material = sf->material;
         copy3(pr->n, wn);
-        pr->d = raw[3] * sg * o->scale + (o->to_world[3] * wn[0] + o->to_world[7] * wn[1] + o->to_world[11] * wn[2]);
+        pr->d = raw[3] * sg * o->scale + shz_dot6f(o->to_world[3], o->to_world[7], o->to_world[11], wn[0], wn[1], wn[2]);
         pr->h = width; pr->axis = (uint8_t)proj_axis(wn); pr->sign = wn[pr->axis] > 0.0f; pr->count = (uint8_t)n;
         for (unsigned k = 0; k < n; k++)
             project(pw[k], pr->axis, pr->sign, pr->pt[k]);
@@ -1030,7 +1034,8 @@ static int cylinder_test_point(const cyl_t *c, const float *pt, float *depth, bi
 static int prism_test_point(const prism_t *p, const float *pt, float *depth, bipmove_plane_t *pl) {
     float d = dot3(pt, p->n) - p->d;
     if (d >= 0.0f && d < p->h) {
-        float on[3] = { pt[0] - p->n[0] * d, pt[1] - p->n[1] * d, pt[2] - p->n[2] * d }, p2[2];
+        float on[3], p2[2];
+        put3(on, shz_vec3_sub(V3(pt), shz_vec3_scale(V3(p->n), d)));
         project(on, p->axis, p->sign, p2);
         for (int i = 0; i < p->count; i++) {
             int ni = i + 1 < p->count ? i + 1 : 0;
@@ -1104,9 +1109,11 @@ static int cylinder_test_vector(const cyl_t *c, const float *pt, const float *ve
         return 0;
     }
     *t = mn;
-    float pov[3] = { w[0] + vec[0] * mn, w[1] + vec[1] * mn, w[2] + vec[2] * mn };
+    float pov[3];
+    put3(pov, shz_vec3_add(V3(w), shz_vec3_scale(V3(vec), mn)));
     float ht = -shz_divf(dot3(pov, c->h), hs);
-    float n[3] = { pov[0] + c->h[0] * ht, pov[1] + c->h[1] * ht, pov[2] + c->h[2] * ht };
+    float n[3];
+    put3(n, shz_vec3_add(V3(pov), shz_vec3_scale(V3(c->h), ht)));
     if (normalize3(n) == 0.0f) { n[0] = 1.0f; n[1] = 0.0f; n[2] = 0.0f; }
     copy3(pl->n, n);
     pl->d = dot3(c->base, n) + c->w;
@@ -1126,8 +1133,9 @@ static int prism_test_vector(const prism_t *p, const float *pt, const float *vec
     } else if (d < 0.0f || d >= p->h) {
         return 0;
     }
-    float p3[3] = { pt[0] - p->n[0] * d, pt[1] - p->n[1] * d, pt[2] - p->n[2] * d };
-    float v3[3] = { vec[0] - p->n[0] * vn, vec[1] - p->n[1] * vn, vec[2] - p->n[2] * vn };
+    float p3[3], v3[3];
+    put3(p3, shz_vec3_sub(V3(pt), shz_vec3_scale(V3(p->n), d)));
+    put3(v3, shz_vec3_sub(V3(vec), shz_vec3_scale(V3(p->n), vn)));
     float p2[2], v2[2];
     project(p3, p->axis, p->sign, p2);
     project(v3, p->axis, p->sign, v2);
@@ -1177,7 +1185,7 @@ static int features_test_vector(const flist_t *f, const float *pt, const float *
         return 1;
     }
     c->t = 1.0f;
-    c->point[0] = pt[0] + vec[0]; c->point[1] = pt[1] + vec[1]; c->point[2] = pt[2] + vec[2];
+    put3(c->point, shz_vec3_add(V3(pt), V3(vec)));
     return 0;
 }
 
@@ -1208,7 +1216,7 @@ static int features_test_point(const flist_t *f, const float *pt, bipmove_hit_t 
 
 static void clip_velocity_to_plane(const float *v, const bipmove_plane_t *pl, float *out) {   /* :1227 */
     float distance = -dot3(v, pl->n);
-    out[0] = pl->n[0] * distance + v[0]; out[1] = pl->n[1] * distance + v[1]; out[2] = pl->n[2] * distance + v[2];
+    line3(v, pl->n, distance, out);
 }
 static void clip_position_to_plane(const float *p, const bipmove_plane_t *pl, float *out) {   /* :1213 */
     line3(p, pl->n, -plane_dist(pl, p), out);
@@ -1220,7 +1228,7 @@ static void clip_position_to_line(const float *pos, const float *pt, const float
 }
 static void clip_velocity_to_line(const float *v, const float *vec, float *out) {   /* :1259 */
     float s = shz_divf(dot3(v, vec), mag2(vec));
-    out[0] = vec[0] * s; out[1] = vec[1] * s; out[2] = vec[2] * s;
+    put3(out, shz_vec3_scale(V3(vec), s));
 }
 
 /* math/real_math.c:2848 line_from_planes3d. DC: no SH4ZAM equivalent; written with shz crosses. */
@@ -1228,15 +1236,15 @@ static int line_from_planes(const bipmove_plane_t *p0, const bipmove_plane_t *p1
     float ld[3];
     cross3(p0->n, p1->n, dir);
     float det = mag2(dir);
-    if (fabsf(det) < REAL_EPSILON)
+    if (shz_fabsf(det) < REAL_EPSILON)
         return 0;
     cross3(p1->n, dir, ld);
     float dist = p0->d;
-    point[0] = ld[0] * dist; point[1] = ld[1] * dist; point[2] = ld[2] * dist;
+    put3(point, shz_vec3_scale(V3(ld), dist));
     cross3(dir, p0->n, ld);
     dist = p1->d;
     float inv = shz_divf(1.0f, det);
-    point[0] = (ld[0] * dist + point[0]) * inv; point[1] = (ld[1] * dist + point[1]) * inv; point[2] = (ld[2] * dist + point[2]) * inv;
+    put3(point, shz_vec3_scale(shz_vec3_add(shz_vec3_scale(V3(ld), dist), V3(point)), inv));
     return 1;
 }
 /* math/real_math.c:2808 point_from_planes3d */
@@ -1244,18 +1252,18 @@ static int point_from_planes(const bipmove_plane_t *p0, const bipmove_plane_t *p
     float cr[3];
     cross3(p0->n, p1->n, cr);
     float det = dot3(cr, p2->n);
-    if (fabsf(det) < REAL_EPSILON)
+    if (shz_fabsf(det) < REAL_EPSILON)
         return 0;
     cross3(p1->n, p2->n, cr);
     float dist = p0->d;
-    point[0] = cr[0] * dist; point[1] = cr[1] * dist; point[2] = cr[2] * dist;
+    put3(point, shz_vec3_scale(V3(cr), dist));
     cross3(p2->n, p0->n, cr);
     dist = p1->d;
-    point[0] = cr[0] * dist + point[0]; point[1] = cr[1] * dist + point[1]; point[2] = cr[2] * dist + point[2];
+    line3(point, cr, dist, point);
     cross3(p0->n, p1->n, cr);
     dist = p2->d;
     det = shz_divf(1.0f, det);
-    point[0] = (cr[0] * dist + point[0]) * det; point[1] = (cr[1] * dist + point[1]) * det; point[2] = (cr[2] * dist + point[2]) * det;
+    put3(point, shz_vec3_scale(shz_vec3_add(shz_vec3_scale(V3(cr), dist), V3(point)), det));
     return 1;
 }
 
@@ -1272,7 +1280,7 @@ static int move_point(const float *old_position, const float *old_velocity, cons
     bipmove_plane_t clip_plane = { { 0, 0, 0 }, 0 };
     float clip_line_point[3] = { 0, 0, 0 }, clip_line_vector[3] = { 0, 0, 0 }, clip_point[3] = { 0, 0, 0 };
 
-    while (!(fabsf(clipped_velocity[0]) < REAL_EPSILON && fabsf(clipped_velocity[1]) < REAL_EPSILON && fabsf(clipped_velocity[2]) < REAL_EPSILON)) {
+    while (!(shz_fabsf(clipped_velocity[0]) < REAL_EPSILON && shz_fabsf(clipped_velocity[1]) < REAL_EPSILON && shz_fabsf(clipped_velocity[2]) < REAL_EPSILON)) {
         bipmove_hit_t *collision = &collisions[collision_count];
         BM_STAT(move_iterations);
         if (features_test_vector(features, clipped_position, clipped_velocity, collision)) {
@@ -1280,7 +1288,7 @@ static int move_point(const float *old_position, const float *old_velocity, cons
             collision_count++;
             copy3(position, collision->point);
             float scale = 1.0f - collision->t;
-            velocity[0] *= scale; velocity[1] *= scale; velocity[2] *= scale;
+            put3(velocity, shz_vec3_scale(V3(velocity), scale));
             new_clip_count = 1;
             new_clip_indices[0] = collision_count - 1;
             clip_plane = collisions[new_clip_indices[0]].plane;
@@ -1348,7 +1356,7 @@ static int move_point(const float *old_position, const float *old_velocity, cons
             } else {
                 float s = -shz_divf(clip_line_vector[2], mag2(clip_line_vector));
                 collision->plane.n[0] = clip_line_vector[0] * s; collision->plane.n[1] = clip_line_vector[1] * s;
-                collision->plane.n[2] = clip_line_vector[2] * s + 1.0f;
+                collision->plane.n[2] = clip_line_vector[2] * s + 1.0f;   /* kept by hand: the shz_vec3 form loses this fmac (GCC turns z into 1 - c * q, fmul + fsub) */
             }
             if (normalize3(collision->plane.n) != 0.0f) collision->plane.d = dot3(clip_line_point, collision->plane.n);
             else collision_count--;
@@ -1356,7 +1364,7 @@ static int move_point(const float *old_position, const float *old_velocity, cons
             if (steepest != -1) {
                 const bipmove_hit_t *st = &collisions[clip_indices[steepest]];
                 float s = -st->plane.n[2];
-                collision->plane.n[0] = st->plane.n[0] * s; collision->plane.n[1] = st->plane.n[1] * s; collision->plane.n[2] = st->plane.n[2] * s + 1.0f;
+                collision->plane.n[0] = st->plane.n[0] * s; collision->plane.n[1] = st->plane.n[1] * s; collision->plane.n[2] = st->plane.n[2] * s + 1.0f;   /* kept by hand, as above */
                 if (normalize3(collision->plane.n) != 0.0f) collision->plane.d = dot3(clip_point, collision->plane.n);
                 else collision_count--;
             } else {
@@ -1372,7 +1380,9 @@ int bipmove_move_pill(bipmove_bsp_t *b, const float position[3], const float vel
                       float clipped_position[3], float clipped_velocity[3], bipmove_hit_t *hits) {
     if (max_hits > BIPMOVE_MAX_HITS) max_hits = BIPMOVE_MAX_HITS;
     BM_STAT(calls);
-    float center[3] = { position[0] + velocity[0] * 0.5f, position[1] + velocity[1] * 0.5f, height * 0.5f + (position[2] + velocity[2] * 0.5f) };
+    float center[3];
+    put3(center, shz_vec3_add(V3(position), shz_vec3_scale(V3(velocity), 0.5f)));
+    center[2] = height * 0.5f + center[2];
     flist_t f;
     if (get_features(b, center, shz_sqrtf(mag2(velocity)) * 0.5f + height * 0.5f + radius, height, radius, &f)) {
         uint64_t t0 = BM_T0();
@@ -1380,7 +1390,7 @@ int bipmove_move_pill(bipmove_bsp_t *b, const float position[3], const float vel
         BM_TADD(us_move, t0);
         return r;
     }
-    clipped_position[0] = position[0] + velocity[0]; clipped_position[1] = position[1] + velocity[1]; clipped_position[2] = position[2] + velocity[2];
+    put3(clipped_position, shz_vec3_add(V3(position), V3(velocity)));
     copy3(clipped_velocity, velocity);
     return 0;
 }
@@ -1401,7 +1411,7 @@ static void fix_pill_nudge(const bipmove_bsp_t *b, const float *point, const flo
                 break;
             float t = collision->t - 0.03125f;
             collision->t = t;
-            contact[0] = vector[0] * t + point[0]; contact[1] = vector[1] * t + point[1]; contact[2] = vector[2] * t + point[2];
+            line3(point, vector, t, contact);
         } while (collision->t > 0.0f);
     }
     if (collision->t <= 0.0f)
@@ -1438,7 +1448,8 @@ int bipmove_fix_pill(bipmove_bsp_t *b, const float old_position[3], float distan
         }
     }
     if (have_fallback) {
-        float ground[3] = { old_position[0] - fallback[0], old_position[1] - fallback[1], old_position[2] - fallback[2] };
+        float ground[3];
+        sub3(old_position, fallback, ground);
         features_test_vector(&f, fallback, ground, &collision);
         fix_pill_nudge(b, fallback, ground, &collision);
         copy3(new_position, collision.point);
@@ -1620,7 +1631,7 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
         float up[3], left[3], desired[3], acc[3], dir[3], change[3];
         flying_axes(p->forward, left, up);
         for (int i = 0; i < 3; i++)
-            desired[i] = (p->forward[i] * p->movement_desired[0] + left[i] * p->movement_desired[1] + up[i] * p->movement_desired[2]) * (1.0f - p->movement_penalty);
+            desired[i] = shz_dot6f(p->forward[i], left[i], up[i], p->movement_desired[0], p->movement_desired[1], p->movement_desired[2]) * (1.0f - p->movement_penalty);
         for (int i = 0; i < 3; i++) acc[i] = desired[i] - p->velocity[i];
         copy3(dir, acc);
         if (normalize3(dir) > p->acceleration_maximum) { for (int i = 0; i < 3; i++) change[i] = dir[i] * p->acceleration_maximum; }
@@ -1630,21 +1641,20 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
         p->out_flags &= (uint16_t)~BIPMOVE_OUT_SLIPPING;
     } else if (in_flags & BIPMOVE_IN_ABSOLUTE_MOVEMENT) {                /* :2422 */
         p->new_velocity[2] = p->movement_desired[2];
-        facing[0] = p->new_velocity[0] = p->movement_desired[0] * p->forward[0] - p->forward[1] * p->movement_desired[1];
-        facing[1] = p->new_velocity[1] = p->movement_desired[1] * p->forward[0] + p->movement_desired[0] * p->forward[1];
+        facing[0] = p->new_velocity[0] = turn_i(p->movement_desired, p->forward);
+        facing[1] = p->new_velocity[1] = turn_j(p->movement_desired, p->forward);
     } else if (in_flags & BIPMOVE_IN_AIRBORNE) {                         /* :2432 */
         float desired[2], acc[2], dir[2], change[2];
-        desired[0] = p->movement_desired[0] * p->forward[0] - p->forward[1] * p->movement_desired[1];
-        desired[1] = p->movement_desired[1] * p->forward[0] + p->movement_desired[0] * p->forward[1];
-        desired[0] *= 1.0f - p->movement_penalty; desired[1] *= 1.0f - p->movement_penalty;
-        acc[0] = desired[0] - p->velocity[0]; acc[1] = desired[1] - p->velocity[1];
+        desired[0] = turn_i(p->movement_desired, p->forward);
+        desired[1] = turn_j(p->movement_desired, p->forward);
+        put2(desired, shz_vec2_scale(V2(desired), 1.0f - p->movement_penalty));
+        put2(acc, shz_vec2_sub(V2(desired), V2(p->velocity)));
         dir[0] = acc[0]; dir[1] = acc[1];
-        float m = shz_sqrtf(dir[0] * dir[0] + dir[1] * dir[1]);          /* normalize2d */
-        if (!(REAL_EPSILON > fabsf(m))) { float inv = shz_invf(m); dir[0] *= inv; dir[1] *= inv; } else m = 0.0f;
-        if (m > p->airborne_acceleration_maximum) { change[0] = dir[0] * p->airborne_acceleration_maximum; change[1] = dir[1] * p->airborne_acceleration_maximum; }
+        float m = shz_vec2_magnitude(V2(dir));                         /* normalize2d */
+        if (!(REAL_EPSILON > shz_fabsf(m))) put2(dir, shz_vec2_scale(V2(dir), shz_invf(m))); else m = 0.0f;
+        if (m > p->airborne_acceleration_maximum) put2(change, shz_vec2_scale(V2(dir), p->airborne_acceleration_maximum));
         else { change[0] = acc[0]; change[1] = acc[1]; }
-        p->new_velocity[0] = change[0] + p->velocity[0];
-        p->new_velocity[1] = change[1] + p->velocity[1];
+        put2(p->new_velocity, shz_vec2_add(V2(change), V2(p->velocity)));
         p->new_velocity[2] = p->velocity[2] - BIPMOVE_G;
         p->out_flags = (in_flags & BIPMOVE_IN_SLIPPING) ? BIPMOVE_OUT_SLIPPING : 0;
     } else {                                                             /* the ground branch :2457 */
@@ -1662,14 +1672,14 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
             }
             cross3(left, ground_normal, forward);
             normalize3(forward);
-            move_direction[0] = forward[0] * p->movement_desired[0] + left[0] * p->movement_desired[1];
-            move_direction[1] = forward[1] * p->movement_desired[0] + left[1] * p->movement_desired[1];
-            move_direction[2] = forward[2] * p->movement_desired[0] + left[2] * p->movement_desired[1] + p->movement_desired[2];
+            move_direction[0] = shz_vec2_dot(shz_vec2_init(forward[0], left[0]), V2(p->movement_desired));
+            move_direction[1] = shz_vec2_dot(shz_vec2_init(forward[1], left[1]), V2(p->movement_desired));
+            move_direction[2] = shz_vec2_dot(shz_vec2_init(forward[2], left[2]), V2(p->movement_desired)) + p->movement_desired[2];
             normalize3(move_direction);
         } else if (ground_normal[2] > REAL_EPSILON) {                    /* :2490 */
-            move_direction[0] = facing[0] = p->movement_desired[0] * p->forward[0] - p->forward[1] * p->movement_desired[1];
-            move_direction[1] = facing[1] = p->movement_desired[1] * p->forward[0] + p->movement_desired[0] * p->forward[1];
-            move_direction[2] = p->movement_desired[2] - shz_divf(move_direction[1] * ground_normal[1] + move_direction[0] * ground_normal[0], ground_normal[2]);
+            move_direction[0] = facing[0] = turn_i(p->movement_desired, p->forward);
+            move_direction[1] = facing[1] = turn_j(p->movement_desired, p->forward);
+            move_direction[2] = p->movement_desired[2] - shz_divf(shz_vec2_dot(shz_vec2_init(move_direction[1], move_direction[0]), shz_vec2_init(ground_normal[1], ground_normal[0])), ground_normal[2]);
             normalize3(move_direction);
         } else {                                                         /* :2503 a wall: slide along it */
             float forward[3], left[3], up[3] = { 0, 0, 1 };
@@ -1678,11 +1688,11 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
             normalize3(left);
             line3(forward, ground_normal, -dot3(forward, ground_normal), forward);
             line3(left, ground_normal, -dot3(left, ground_normal), left);
-            facing[0] = p->movement_desired[0] * p->forward[0] - p->forward[1] * p->movement_desired[1];
-            facing[1] = p->movement_desired[1] * p->forward[0] + p->movement_desired[0] * p->forward[1];
-            move_direction[0] = forward[0] * p->movement_desired[0] + left[0] * p->movement_desired[1];
-            move_direction[1] = forward[1] * p->movement_desired[0] + left[1] * p->movement_desired[1];
-            move_direction[2] = forward[2] * p->movement_desired[0] + left[2] * p->movement_desired[1] + p->movement_desired[2];
+            facing[0] = turn_i(p->movement_desired, p->forward);
+            facing[1] = turn_j(p->movement_desired, p->forward);
+            move_direction[0] = shz_vec2_dot(shz_vec2_init(forward[0], left[0]), V2(p->movement_desired));
+            move_direction[1] = shz_vec2_dot(shz_vec2_init(forward[1], left[1]), V2(p->movement_desired));
+            move_direction[2] = shz_vec2_dot(shz_vec2_init(forward[2], left[2]), V2(p->movement_desired)) + p->movement_desired[2];
             if (!climbing)
                 move_direction[2] *= 5.0f;
             normalize3(move_direction);
@@ -1742,7 +1752,7 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
             bipmove_surface(b, es, &sf);
             bipmove_plane_t plane;
             bipmove_plane(b, sf.plane16, &plane);
-            float distance = -(plane.n[0] * clipped_position[0] + plane.n[1] * clipped_position[1] + plane.n[2] * clipped_position[2] - plane.d);
+            float distance = -plane_dist(&plane, clipped_position);
             float point[3] = { plane.n[0] * distance + clipped_position[0], plane.n[1] * distance + clipped_position[1], plane.n[2] * distance + clipped_position[2] };
             /* DC: bipeds.c:2709 walks every ring edge of the support surface. The .dcm keeps the neighbours across edges only for the climbable ones
              * (about 1 B per ring entry more would cost 60 KB per BSP): a normal biped (neighbour must be climbable) reads that baked list,
@@ -1803,7 +1813,7 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
             }
             if (best_surface != -1 && best_d2 <= (p->width * 2.0f) * (p->width * 2.0f) && best_velocity_dot <= 1.6f / BIPMOVE_TICKS_PER_SECOND) {
                 distance = dot3(best_plane.n, clipped_position) - (best_plane.d + p->width);
-                if (!(fabsf(distance) > p->width * 0.5f)) {
+                if (!(shz_fabsf(distance) > p->width * 0.5f)) {
                     float new_velocity_dot = dot3(best_plane.n, clipped_velocity);
                     line3(clipped_position, best_plane.n, -distance, clipped_position);
                     if (new_velocity_dot > -1.0f / BIPMOVE_TICKS_PER_SECOND)
@@ -1820,11 +1830,9 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
     }
 
     {                                                                    /* :2829 facing */
-        float ms = facing[1] * facing[1] + facing[0] * facing[0];
-        if (ms > REAL_EPSILON * REAL_EPSILON) {
-            float inv = shz_invf(shz_sqrtf(ms));
-            facing[0] *= inv; facing[1] *= inv;
-        }
+        float ms = shz_vec2_magnitude_sqr(shz_vec2_init(facing[1], facing[0]));   /* OpenCE sum order: j first */
+        if (ms > REAL_EPSILON * REAL_EPSILON)
+            put2(facing, shz_vec2_scale(V2(facing), shz_invf(shz_sqrtf(ms))));
     }
 
     {                                                                    /* :2841 the support rule */
@@ -1838,7 +1846,7 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
                 float velocity_dot = -dot3(c->plane.n, p->new_velocity);
                 int better;
                 if (walkable) {
-                    if (!climbing && c->plane.n[0] * facing[0] + c->plane.n[1] * facing[1] > 0.5f) better = 0;
+                    if (!climbing && shz_vec2_dot(V2(c->plane.n), V2(facing)) > 0.5f) better = 0;
                     else if (!best_walkable || stuck) better = 1;
                     else if (best_stuck) better = 0;
                     else better = velocity_dot > best_velocity_dot;
@@ -1889,7 +1897,8 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
     copy3(p->new_position, clipped_position);                            /* :3032 */
     copy3(p->new_velocity, clipped_velocity);
     {
-        float dv[3] = { clipped_velocity[0] - velocity[0], clipped_velocity[1] - velocity[1], clipped_velocity[2] - velocity[2] };
+        float dv[3];
+        sub3(clipped_velocity, velocity, dv);
         p->collision_velocity = shz_sqrtf(mag2(dv));
     }
     p->new_velocity[2] -= p->crouch_velocity;
@@ -1936,7 +1945,7 @@ void bipmove_pill(const bipmove_kind_t *k, const bipmove_input_t *in, const floa
     if (!(k->biped_flags & BIPMOVE_KIND_PILL_CENTERED))
         base[2] += k->collision_radius;
     if (!(k->biped_flags & BIPMOVE_KIND_SPHERICAL) && in->player)
-        *height = k->height_standing + (k->height_crouching - k->height_standing) * in->crouch - 2.0f * k->collision_radius;
+        *height = shz_lerpf(k->height_standing, k->height_crouching, in->crouch) - 2.0f * k->collision_radius;
     else
         *height = 0.0f;
     *width = k->collision_radius;

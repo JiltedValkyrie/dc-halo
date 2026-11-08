@@ -31,6 +31,20 @@ int main(void) {
     { const float off = seat_view_angle_diff(2.97f, y); CHECK(off >= lo - 1e-3f && off <= hi + 1e-3f); }   /* the view is held inside the arc of the turned marker */
     CHECK(fabsf(seat_view_angle_diff(0.0f, y)) > 1.0f);   /* and it was dragged round with the vehicle */
 
+    /* shz_fmodf (#132 b9): on the SH-4 its quotient is an fsrra divide, so trunc may land one turn off when b - a sits next to a whole turn;
+     * the two wrap steps catch either side. Every difference over four turns each way against libm fmodf: same angle inside 2e-6 rad (or the
+     * same point at +-pi), always inside [-pi, pi]. */
+    for (int i = -40000; i <= 40000; i++) {
+        const float a = 0.37f, b = a + i * (4.0f * 6.2831853f / 40000.0f);
+        float r = fmodf(b - a, 6.2831853f);
+        if (r > 3.1415927f) r -= 6.2831853f;
+        else if (r < -3.1415927f) r += 6.2831853f;
+        const float d = seat_view_angle_diff(a, b), e = fabsf(d - r);
+        if (!(d >= -3.1415930f && d <= 3.1415930f && (e < 2e-6f || fabsf(e - 6.2831853f) < 2e-6f))) { CHECK(!"angle diff off libm"); break; }
+    }
+    /* the turn-off case itself: a quotient one ulp past a whole turn either way gives the same wrapped angle as libm */
+    { const float t = 6.2831853f; CHECK(fabsf(seat_view_angle_diff(0.0f, t * 0.9999999f)) < 2e-6f); CHECK(fabsf(seat_view_angle_diff(0.0f, t * 1.0000001f)) < 2e-6f); }
+
     /* the exit */
     CHECK(seat_exit_ok(1, 0, 0, 0, 0));
     CHECK(!seat_exit_ok(0, 0, 0, 0, 0));    /* entering or leaving */
