@@ -6,6 +6,8 @@ outside lift_d_cont_a's 0.80 wu; now 0.7 x (bound radius 0.35 + DEVICE_BIPED_RAD
 The a30_a control (-178 20.1 35), no front marker, the machine faces +y over the open bridge gap (b5: stood in the air, fell 5.8 s, died): no column floor, so the
 nearest cluster floor within 6 wu. A control with floor only under itself stands there. A control with no floor within 6 wu: the row, the player not moved.
 Never in the air (Lead 11-07). An unbound control (another BSP) is no pick.
+#86 #87 (b14 c10 lift_d: the stand was the floor beside the platform, the panel rose without the player): a machine top under a side point comes first (another device than
+the control; a top facing up), so the player stands ON the platform the control rides.
 Dev images only (START_POINT_TOOLS), so a release level.o is unchanged."""
 import os
 import re
@@ -45,6 +47,14 @@ static struct { uint32_t count; device_control_t c[6]; } device_controls;
 static float cam[3], yaw, pitch, player_fall, walk_vel[2], player_head = 1.0f;
 static int player_grounded, player_vehicle = -1, left_seat;
 static float cluster_lo[2][3], cluster_hi[2][3];
+static int campaign_mode = 1;
+static float devices_trace_hit(const void *d, const float a[3], const float b[3], float radius, float normal[3], int *hit_id) {   /* a lift platform (device 13, top z 0) round (60, 0), the panel 12 on it */
+    (void)d; (void)radius; (void)b;
+    normal[0] = normal[1] = 0.0f; normal[2] = 1.0f; *hit_id = -1;
+    if (fabsf(a[0] - 60.0f) < 0.05f && fabsf(a[1]) < 0.05f) { *hit_id = 12; return 0.2f; }   /* the panel itself: never a stand */
+    if (fabsf(a[0] - 60.0f) < 1.0f && fabsf(a[1]) < 1.0f) { *hit_id = 13; return a[2] / 4.0f; }
+    return 1.0f;
+}
 static uint32_t counts[2] = { 0, 2 };
 static float coll_eye_offset(float head) { return 0.42f * head; }
 static int coll_loaded(void) { return 1; }
@@ -84,6 +94,11 @@ int main(void) {
     player_vehicle = 3; yaw = 1.0f;
     debug_teleport_control(debug_control_pick(3));
     printf("%.2f %.2f %.2f %.2f %d\n", cam[0], cam[1], cam[2], yaw, player_vehicle);
+    device_controls.count = 6;   /* #86 #87: a lift panel on its platform */
+    device_controls.c[5].id = 12; device_controls.c[5].bound = 1; device_controls.c[5].has_front = 1; device_controls.c[5].front[0] = 1.0f;
+    devices.dev[12].centre[0] = 60.0f; devices.dev[12].centre[2] = 1.0f; devices.dev[12].bound_radius = 0.35f;
+    debug_teleport_control(debug_control_pick(4));
+    printf("%.2f %.2f %.2f\n", cam[0], cam[1], cam[2]);
     return 0;
 }
 """
@@ -127,7 +142,11 @@ class TeleportToControl(unittest.TestCase):
         self.assertEqual(rows, ["DEBUG TELEPORT: control 1 (name 5) at -16.4 20.6 2.6, stand -16.4 21.2 1.9 (floor, right side)",
                                 "DEBUG TELEPORT: control 2 (name 7) at -178.0 20.1 35.0, stand -176.0 24.0 34.0 (cluster floor)",
                                 "DEBUG TELEPORT: control 3 (name 8) at -50.0 0.0 2.6, stand -50.0 0.0 2.0 (floor under it)",
-                                "DEBUG TELEPORT: control 4 (name 11) at 100.0 0.0 5.0: no floor within 6 wu, not moved"])
+                                "DEBUG TELEPORT: control 4 (name 11) at 100.0 0.0 5.0: no floor within 6 wu, not moved",
+                                "DEBUG TELEPORT: control 5 (name 12) at 60.0 0.0 1.0, stand 60.6 0.0 0.0 (machine top)"])
+        x, y, z = map(float, out[5].split())
+        self.assertAlmostEqual(x, 60.56, places=2)   # the front stand point, on the platform (device 13), not the panel
+        self.assertAlmostEqual(z, 0.0 + eye, places=2)
         self.assertNotIn("control height", tools_block())   # never the air
 
     def test_picks_follow_the_rooms_on_dev_images_only(self):
