@@ -28,7 +28,9 @@ SKIPPABLE_BODIES = ("cinematic_intro",)
 # what the gameplay keeps around them. intro_cutscene_aux (woken in the window just before) plays inline in the opening.
 C20_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "object_create", "object_create_anew", "object_destroy", "set", "game_won")
 CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"skippable": True, "vm": C20_SCENE_VM, "movie_at": "cinematic_start"}),
-                    ("extraction", "cutscene_extraction", {"vm": C20_SCENE_VM, "movie_at": "cinematic_start"}))
+                    ("extraction", "cutscene_extraction", {"bsp": 3, "vm": C20_SCENE_VM, "movie_at": "cinematic_start"}))
+# #108 (her CE side-by-side 2026-11-07): the extraction has no switch_bsp, so OpenCE plays it in the BSP the player ends the level in, c20_4 (index 3, the index chamber:
+# the bsp 2,3 switch is the last, rex_test = switch_bsp 3 before the end encounter). Without "bsp" it baked onto c20_1 (grey walls, no blue index-room light).
 CINEMATIC_WAKE_INLINE = ("intro_cutscene_aux",)
 # SILENT_CONVERSATIONS is gone (2026-10-30): c20 streams its dialogue, the scenes' audio with lip sync, music and unit vocals (build_map.py DIALOGUE_MAPS).
 SKIPPED_STATICS = {}

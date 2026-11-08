@@ -31,6 +31,15 @@ class CinematicsFlag(unittest.TestCase):
         self.assertEqual((name, script, opts["bsp"], opts["skippable"], opts["movie_at"]), ("extraction", "cutscene_extraction", 2, True, "cinematic_start"))
 
 
+class C20Extraction(unittest.TestCase):
+    def test_extraction_plays_in_the_index_chamber_bsp(self):
+        """#108: no switch_bsp in it, so OpenCE plays it in the player's last BSP, c20_4 (index 3)."""
+        mod = importlib.import_module("campaign_maps.c20")
+        rows = {name: (script, opts) for name, script, opts in mod.CINEMATIC_SCENES}
+        self.assertEqual(rows["extraction"][1].get("bsp"), 3)
+        self.assertNotIn("bsp", rows["insertion"][1])   # the insertion switches to bsp 0 itself (switch_bsp 0)
+
+
 class B40Opening(unittest.TestCase):
     def test_scene_and_inline_wake(self):
         mod = importlib.import_module("campaign_maps.b40")
