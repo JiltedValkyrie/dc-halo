@@ -35344,7 +35344,7 @@ static void vehicle_runover_frame(void) {
          * (physics.c:1145 vehicle_speed > 1/15); OpenCE's relative-speed clause (:1146-1149) needs the real hull contact. Dreamcast adaptation, see above. */
         const int moving = shz_vec3_magnitude_sqr(shz_vec3_deref(v->vel)) > VEHICLE_RUNOVER_SLOW * VEHICLE_RUNOVER_SLOW;
 #if DCE_MULTIPLAYER
-        mp_nv_runover = mp_mode == 2; mp_nv_splat_by = mp_nv_splat_attacker(v->driver, GP_TARGET_NONE);
+        mp_nv_runover = mp_mode == 1 || mp_mode == 2; mp_nv_splat_by = mp_nv_splat_attacker(v->driver, GP_TARGET_NONE);
 #endif
         for (int slot = 0; slot < GP_MAX_ACTORS; slot++) {
             gameplay_actor_t *a = &gameplay.actors[slot];
@@ -43995,7 +43995,7 @@ static void mp_level_on_damage(void *user, int victim, int attacker, float amoun
     const int v = mp_match_player(&r->match, victim);
     if (mp_nv_runover) {
         if (mp_nv_splat_by != GP_TARGET_NONE) attacker = mp_nv_splat_by;   /* physics.c:1153-1170 */
-        else if (v >= 0 && (unsigned)v < NET_MAX_PLAYERS) r->online.nv_empty_hit[v] = (int32_t)r->match.game.tick + 1;
+        else if (mp_mode == 2 && v >= 0 && (unsigned)v < NET_MAX_PLAYERS) r->online.nv_empty_hit[v] = (int32_t)r->match.game.tick + 1;   /* the online tail: a local match has none */
     }
     if (v != MP_NONE && v < MP_MAX_PLAYERS && amount > 0.0f) r->blow[v] = (int16_t)attacker;
     mp_match_on_damage(&r->match, victim, attacker, amount);
