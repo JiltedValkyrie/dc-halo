@@ -116,6 +116,16 @@ def sources_digest(root: Path, rels) -> dict:
     return {rel: file_hash(Path(root) / rel) for rel in rels}
 
 
+def vehcoll_parts(path: Path) -> int:
+    """The hull part total of a vehcoll.pak (tools/assets/convert_vehicle_collision.py: 'DCVC', version, type_count, pad, then type_count x {first, count}); -1 unreadable."""
+    try:
+        b = Path(path).read_bytes()
+        magic, _, n, _ = struct.unpack_from("<4s3I", b)
+        return sum(struct.unpack_from("<II", b, 16 + 8 * i)[1] for i in range(n)) if magic == b"DCVC" else -1
+    except (OSError, struct.error):
+        return -1
+
+
 def read_record(map_dir: Path) -> dict:
     try:
         return json.loads((Path(map_dir) / RECORD).read_text(encoding="utf-8"))
@@ -497,8 +507,35 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
             if staged.is_file() and not same_bytes(dco, staged):
                 bad.append(f"{map_name}: staged bsp/{dco.name} differs from assets_build/{map_name}/bsp/{dco.name} (stale stage). Fix: {stage_cmd()}")
 
+    # 0d. MULTIPLAYER vehicle hulls (issue #100: a 48 B vehcoll.pak baked before MP_VEHICLE_HULLS let players walk through every vehicle and stopped every splat): a staged
+    # match map with vehicles carries a current vehcoll.pak / vehfeat.pak with hull parts. Only the hulls are gated here: the match maps' other paks are older than their tools.
+    for map_name in MP_CE_MAPS:
+        if not (disc / map_name / "vehicles.bin").is_file():
+            continue
+        fix = rebake_cmd(map_name, ["vehicle-collision"])
+        rec = read_record(built / map_name).get("steps", {}).get("vehicle-collision")
+        for rel in ("vehcoll.pak", "vehfeat.pak"):
+            staged = disc / map_name / rel
+            if not staged.is_file():
+                bad.append(f"{map_name}: vehicles.bin is staged but {rel} is not (every vehicle would be walk-through). Fix: {fix}")
+                continue
+            if rec:
+                now = sources_digest(root, STEP_SOURCES["vehicle-collision"])
+                changed = [k for k in now if rec.get("files", {}).get(k) != now[k]]
+                if changed:
+                    bad.append(f"{map_name}: {rel} was baked with another {', '.join(changed)} (bake record {rec.get('utc', '?')}). Fix: {fix}")
+                    continue
+            else:
+                t, src = times.newest(STEP_SOURCES["vehicle-collision"])
+                if t > staged.stat().st_mtime:
+                    bad.append(f"{map_name}: {rel} ({stamp(staged.stat().st_mtime)}) is older than {src} ({stamp(t)}). Fix: {fix}")
+                    continue
+            if rel == "vehcoll.pak" and vehcoll_parts(staged) <= 0:
+                bad.append(f"{map_name}: vehcoll.pak ({staged.stat().st_size} B) has no hull parts (a bake from before the match-map hulls): players would walk through "
+                           f"every vehicle and no vehicle could splat. Fix: {fix}")
+
     staged_maps = [m for m in MAPS if (disc / m / "map.bin").is_file()]
-    discs = {DISC_OF[m] for m in staged_maps}
+    discs ={DISC_OF[m] for m in staged_maps}
 
     # 1. Cortana: the H2 package with its current signature
     sigs = package_signatures(root)

@@ -341,6 +341,43 @@ class VerifyBuildInputsTests(unittest.TestCase):
         bad = self.assertRefused("a10: bitmaps.pak was baked with another")
         self.assertTrue(any("--only bitmaps,hud-sprites" in line for line in bad))
 
+    def stage_match_map(self, parts):
+        """A staged Blood Gulch with vehicles: a vehcoll.pak of three types holding `parts` hull parts each (0: the 48 B pre-hull bake of issue #100)."""
+        d = self.fx.built / "bloodgulch"
+        pak = struct.pack("<4s3I", b"DCVC", 1, 3, 0) + b"".join(struct.pack("<II", parts * i, parts) for i in range(3)) + b"\0" * (8 + 88 * 3 * parts)   # 16 B aligned, as the real one
+        put(d / "vehcoll.pak", pak, NEW)
+        put(d / "vehfeat.pak", b"VF", NEW)
+        vbi.record_step(d, "vehicle-collision", self.fx.root)
+        for name in ("vehcoll.pak", "vehfeat.pak"):
+            dst = self.fx.disc / "bloodgulch" / name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(d / name, dst)
+        put(self.fx.disc / "bloodgulch" / "vehicles.bin", b"DCVH", NEW)
+        return pak
+
+    def test_match_map_with_hull_parts_passes(self):
+        self.stage_match_map(9)
+        bad, _ = self.fx.check()
+        self.assertFalse([b for b in bad if b.startswith("bloodgulch:")], bad)
+
+    def test_match_map_48_byte_vehcoll_without_hulls_is_refused(self):
+        self.assertEqual(len(self.stage_match_map(0)), 48)
+        bad = self.assertRefused("bloodgulch: vehcoll.pak (48 B) has no hull parts")
+        self.assertTrue(any("build_map.py --map bloodgulch --only vehicle-collision" in line for line in bad), bad)
+
+    def test_match_map_vehcoll_stale_by_record_or_missing(self):
+        self.stage_match_map(9)
+        put(self.fx.root / "tools/assets/convert_vehicle_collision.py", "# v2\n", OLD)
+        self.assertRefused("bloodgulch: vehcoll.pak was baked with another tools/assets/convert_vehicle_collision.py")
+        os.remove(self.fx.disc / "bloodgulch" / "vehfeat.pak")
+        self.assertRefused("bloodgulch: vehicles.bin is staged but vehfeat.pak is not")
+
+    def test_match_map_without_record_older_than_the_tool_is_refused(self):
+        self.stage_match_map(9)
+        os.remove(self.fx.built / "bloodgulch" / vbi.RECORD)
+        put(self.fx.root / "tools/assets/convert_vehicle_collision.py", "# v2\n", time.time() + 60)
+        self.assertRefused("bloodgulch: vehcoll.pak (")
+
     def test_record_step_needs_a_fresh_output(self):
         d = self.fx.built / "a10"
         os.remove(d / vbi.RECORD)
