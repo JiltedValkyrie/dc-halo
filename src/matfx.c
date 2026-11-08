@@ -316,7 +316,7 @@ static __attribute__((noinline)) void spawn_particle(fx_t *fx, const live_t *e, 
     float t = ((m->scale_a | m->scale_b) >> BIT_TINT & 1u) ? row_scale(e, m, BIT_TINT) : frand();   /* effects.c :2121-2130 */
     float rgb[3];
     matfx_tint((m->flags >> ROW_TINT_SHIFT) & 3, m->tint_lo + 1, m->tint_hi + 1, t, rgb);
-    float alpha = (1.0f - t) * m->tint_lo[0] + m->tint_hi[0] * t;
+    float alpha = shz_lerpf(m->tint_lo[0], m->tint_hi[0], t);
     /* particle_new :810: one sprite of the part's sequence (DREAMCAST ADAPTATION: no sprite animation), life, radius animation */
     unsigned s = part.first_sprite + (unsigned)(frand() * part.sprite_count) % part.sprite_count;
     const uint8_t *sp = T.buf + T.o_sprites + s * SPRITE_BYTES;

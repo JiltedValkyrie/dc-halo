@@ -1088,7 +1088,7 @@ static void update_screen_fx(float ticks) {
     if (sfx.video) { frame.screen_video = 1 + (uint32_t)sfx.over; frame.screen_noise = sfx.noise > 1.0f ? 1.0f : sfx.noise; frame.screen_video_tick = (uint32_t)ticks; return; }
     float f = sfx.t1 > sfx.t0 ? (ticks - sfx.t0) / (sfx.t1 - sfx.t0) : 1.0f;
     f = shz_saturatef(f);
-    const float light = (1.0f - f) * sfx.light[0] + f * sfx.light[1], desat = (1.0f - f) * sfx.desat[0] + f * sfx.desat[1];
+    const float light = shz_lerpf(sfx.light[0], sfx.light[1], f), desat = shz_lerpf(sfx.desat[0], sfx.desat[1], f);
     if (light <= 1e-6f && desat <= 1e-6f) return;
     frame.screen_light = light > 1 ? 1 : light;
     frame.screen_desat = desat > 1 ? 1 : desat;
