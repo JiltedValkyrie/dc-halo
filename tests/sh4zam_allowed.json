@@ -1,4 +1,17 @@
 {
  "_note": "leftovers a human keeps: file, kind, contains (text of the line), reason (no SH4ZAM equivalent, or stricter); each must still match a hit",
- "allowed": []
+ "allowed": [
+  {
+   "file": "src/jet_glow.c",
+   "kind": "libm:powf",
+   "contains": "last_p = powf(0.5f, softness)",
+   "reason": "stricter: shz_powf is up to 29 of 255 brightness steps off over the tuner range (visible); runs once a knob change (mid_pow memo)"
+  },
+  {
+   "file": "src/jet_glow.c",
+   "kind": "libm:powf",
+   "contains": "kg = powf(kg, t->key_gamma)",
+   "reason": "stricter: shz_powf is up to 29 of 255 brightness steps off over key_gamma 0.5..3 (visible); the default gamma 1 skips the call; once a glow"
+  }
+ ]
 }

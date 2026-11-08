@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include <sh4zam/shz_sh4zam.h>
+#include "atan2_refined.h"
 #include "menu.h"   /* GALLERY_MODE, the kill switch */
 #include "model_tier.h"   /* MODEL_TIER_*: MORE > DETAIL picks a tier of the Halo 2 Chief's DCMD */
 
@@ -290,16 +291,16 @@ static inline void gallery_pivot_clamp(gallery_cam_t *c) {
     for (int k = 0; k < 3; k++) c->pivot[k] = gallery_clampf(c->pivot[k], c->lo[k] - m, c->hi[k] + m);
 }
 
-/* Aims the view from eye e at the pivot (dist, yaw, pitch from the two points). SH4ZAM's shz_atan2f / shz_asinf are approximations (host SW backend:
- * up to 0.010 / 0.005 rad), so the pivot is put back on the view line through e afterwards: the eye stays exactly where it was and the pivot moves
- * by at most that angle times dist (about 1.6 cm at 3 wu), which nothing on screen shows. */
+/* Aims the view from eye e at the pivot (dist, yaw, pitch from the two points). atan2_refined / asin_refined are within one fsca step (9.6e-5 rad)
+ * on the SH-4, so the pivot is put back on the view line through e afterwards: the eye stays exactly where it was and the pivot moves by at most
+ * that angle times dist (under 1 mm at 3 wu), which nothing on screen shows. */
 static inline void gallery_look_from(gallery_cam_t *c, shz_vec3_t e) {
     const shz_vec3_t d = shz_vec3_sub(shz_vec3_init(c->pivot[0], c->pivot[1], c->pivot[2]), e);
     const float len = shz_sqrtf(shz_vec3_magnitude_sqr(d));   /* not shz_vec3_magnitude: NaN at 0 (fsrra(0) * 0) */
     if (len < 1e-6f) return;
     c->dist = len;
-    c->yaw = shz_atan2f(d.y, d.x);
-    c->pitch = gallery_clampf(shz_asinf(gallery_clampf(d.z / len, -1.0f, 1.0f)), -GALLERY_PITCH_MAX, GALLERY_PITCH_MAX);
+    c->yaw = atan2_refined(d.y, d.x);
+    c->pitch = gallery_clampf(asin_refined(d.z * shz_invf(len)), -GALLERY_PITCH_MAX, GALLERY_PITCH_MAX);
     const shz_vec3_t p = shz_vec3_add(e, shz_vec3_scale(gallery_forward(c), len));
     c->pivot[0] = p.x; c->pivot[1] = p.y; c->pivot[2] = p.z;
 }
@@ -334,7 +335,7 @@ static inline float gallery_trigger_curve(unsigned t) {
     if (t <= GALLERY_TRIGGER_DEAD) return 0.0f;
     if (t >= 255u) return 1.0f;
     const float x = (float)(t - GALLERY_TRIGGER_DEAD) / (float)(255 - GALLERY_TRIGGER_DEAD);
-    return x * sqrtf(x);
+    return x * shz_sqrtf(x);
 }
 /* The zoom amount of one action: trig is the trigger the action is bound to (-1: none), held the action's digital state. A trigger past the pad bit's threshold
  * (64) is analogue; held from another source (a key) is a full pull. */
@@ -525,7 +526,7 @@ static inline int gallery_bump_params(const float p0[3], const float p1[3], cons
     const shz_vec3_t l = shz_vec3_init(light[0], light[1], light[2]);
     const float x = shz_vec3_dot(l, tangent), y = shz_vec3_dot(l, bitangent), z = shz_saturatef(shz_vec3_dot(l, normal));
     const float planar = x * x + y * y;
-    float q = planar > 1e-12f ? shz_atan2f(y, x) : 0.0f;
+    float q = planar > 1e-12f ? atan2_refined(y, x) : 0.0f;
     if (q < 0.0f) q += 6.28318530718f;
     const unsigned k2 = (unsigned)(GALLERY_BUMP_STRENGTH * 255.0f * z);
     const unsigned k3 = (unsigned)(GALLERY_BUMP_STRENGTH * 255.0f * shz_saturatef(shz_sqrtf(planar)));
@@ -568,8 +569,8 @@ static inline float gallery_spin_step(gallery_spin_t *s, int dir, float dt) {
     return s->vel * dt;
 }
 static inline void gallery_slide_limit(float slide[2], float radius, int held, float dt) {
-    const float limit = GALLERY_SLIDE_MAX * radius, len = sqrtf(slide[0] * slide[0] + slide[1] * slide[1]);
-    if (len > limit && len > 0.0f) { slide[0] *= limit / len; slide[1] *= limit / len; }
+    const float limit = GALLERY_SLIDE_MAX * radius, len = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(slide[0], slide[1])));
+    if (len > limit && len > 0.0f) { const float k = limit * shz_invf(len); slide[0] *= k; slide[1] *= k; }
     if (!held) {
         const float keep = 1.0f - GALLERY_SLIDE_RETURN * (dt < 0.1f ? dt : 0.1f);
         slide[0] *= keep > 0.0f ? keep : 0.0f;

@@ -186,7 +186,7 @@ void fx_decal_rot(fx_t *fx, const float pos[3], const float normal[3], float rad
     memset(d, 0, sizeof(*d));
     memcpy(d->pos, pos, sizeof(d->pos));
     float nx = normal[0], ny = normal[1], nz = normal[2];
-    float len2 = nx * nx + ny * ny + nz * nz;
+    float len2 = shz_vec3_magnitude_sqr(shz_vec3_init(nx, ny, nz));
     if (len2 < 1.0e-8f) {
         nx = 0.0f; ny = 0.0f; nz = 1.0f;
     } else {

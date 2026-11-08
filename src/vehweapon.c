@@ -3,6 +3,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "vehweapon.h"
 #include "aim_line.h"
+#include "atan2_refined.h"
 
 #define PI_F 3.14159265f
 #define TWO_PI_F 6.28318531f
@@ -24,16 +25,8 @@ static shz_vec3_t to_local(const vehweapon_frame_t *f, const float v[3]) {
     return shz_vec3_init(r[0] * v[0] + r[3] * v[1] + r[6] * v[2], r[1] * v[0] + r[4] * v[1] + r[7] * v[2], r[2] * v[0] + r[5] * v[1] + r[8] * v[2]);
 }
 
-/* shz_atan2f is a fast approximation (host measured 0.010 rad worst): the aim goes vector -> angles -> vector every tick, so one Newton step on
- * the angle (tan(d) ~ d for the residual between (x, y) and the angle's direction, via shz_sincosf) brings it to float precision. */
-static float atan2_refined(float y, float x) {
-    float a = shz_atan2f(y, x);
-    shz_sincos_t t = shz_sincosf(a);
-    float along = x * t.cos + y * t.sin;
-    return along > 1.0e-12f ? a + (y * t.cos - x * t.sin) / along : a;
-}
-
-/* euler_angles2d_from_vector3d: yaw about up from forward toward left, pitch up from the horizontal */
+/* euler_angles2d_from_vector3d: yaw about up from forward toward left, pitch up from the horizontal. The aim goes vector -> angles -> vector
+ * every tick: atan2_refined (atan2_refined.h: shz_atan2f + one Newton step) keeps it at float precision. */
 static void angles_of(shz_vec3_t l, float *yaw, float *pitch) {
     *yaw = atan2_refined(l.y, l.x);
     *pitch = atan2_refined(l.z, shz_sqrtf(l.x * l.x + l.y * l.y));
