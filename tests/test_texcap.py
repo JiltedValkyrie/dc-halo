@@ -38,7 +38,7 @@ class TexCapTests(unittest.TestCase):
         # Five BSP chunk sites, all landscape (none HUD/sky/space): draw_list (the lazy base-map draw),
         # draw_detail (detail layer skip test), draw_self_illum (CE fidelity B3 "drawn this frame" test),
         # the env-reflection pass (needs an opaque base), and the planar fog pass (841b4e1, a10a smoke plane).
-        self.assertEqual(text.count("texture_land(material_texture["), 6)   # five BSP chunk sites + #103 draw_space_glow (a10_space poa glow pass, landscape chunks only)
+        self.assertEqual(text.count("texture_land(material_texture["), 7)   # five BSP chunk sites + #103 draw_space_glow (a10_space poa glow pass) + #92 draw_world_pt (the punch-through foliage), landscape chunks only
         self.assertIn('loading_show("Loading level texture", name);\n        texture_land(entry);'.replace("\n", "\r\n" if "\r\n" in text else "\n"), text)
         # actors: character models only
         self.assertIn("m->character ? TEXCAP_SCOPE_ACTOR : TEXCAP_SCOPE_NONE", text)
