@@ -130,10 +130,13 @@ class KeepAcrossBsp(unittest.TestCase):
         self.assertIn("player_body < 0) player_body_load(", LEVEL)
         # door_far_p1: a kept blast door keeps its far model
         self.assertIn("keep_set[models[j].door_far_p1 - 1] = 1", k)
-        # lift_model_find + jet_cache: caches keyed by array/count or by pointer
+        # lift_model_find + jet_cache: caches keyed by array/count, or by a per-model slot checked against jet_gen
         self.assertIn("key_epoch != model_epoch", body("lift_model_find"))
         self.assertIn("model_epoch++;", sw)
-        self.assertIn("memset(jet_cache, 0, sizeof(jet_cache));", sw)
+        self.assertIn("jet_cache_reset();", sw)   # F57: a kept switch refills model slots, so the jet nozzles go: cache, slot count and the generation every jet_slot is checked against
+        reset = body("jet_cache_reset")
+        for src in ("memset(jet_cache, 0, sizeof(jet_cache));", "jet_slots_used = 0;", "if (++jet_gen == 0) jet_gen = 1;"):
+            self.assertIn(src, reset)
         self.assertIn("ta_model = NULL;", sw)
         # VRAM forget: matcap / shield / sun / shadow textures are only forgotten where the PVR restarts (the kept switch never does), so they are never made twice
         for fn in ("shadow_tex_forget();", "sun_tex_forget();", "matcap_tex_forget();", "shield_tex_forget();"):
