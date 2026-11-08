@@ -44,13 +44,40 @@ def relief_table(m):
     return out
 
 
-def bump_normals(m, tag, size, morton_unswizzle):
-    """(h, w, 3) float32 unit normals of the bump bitmap's base level, resized to size = (w, h)."""
+def relief_scales(m):
+    """#109: base bitmap tag index -> the senv 'bump map scale' of a shader drawing that pair (the bump repeats that many times across the base map; OpenCE
+    rasterizer_xbox_environment.c scales the bump texcoords by it). Only pairs whose scale is not 1 are listed; the first shader found wins."""
+    pairs_ = pairs()
+    out = {}
+    for t in m.find("senv"):
+        n = t.node
+        base, bump = n.get("base map"), n.get("bump map")
+        if not base or not bump or not base.tag or not bump.tag or pairs_.get(base.path.lower()) != bump.path.lower():
+            continue
+        s = float(n.get("bump map scale") or 1.0)
+        if s > 0.0 and abs(s - 1.0) > 1e-6:
+            out.setdefault(base.tag.index, s)
+    return out
+
+
+def tile_normals(n, size, scale):
+    """#109: n (h, w, 3) laid over size = (w, h) repeated `scale` times on each axis (one repeat resized to size / scale, tiled, cropped), renormalised."""
+    w, h = size
+    tw, th = max(1, int(round(w / scale))), max(1, int(round(h / scale)))
+    one = np.stack([np.asarray(Image.fromarray(np.ascontiguousarray(n[..., k]), "F").resize((tw, th), Image.Resampling.LANCZOS)) for k in range(3)], -1)
+    out = np.tile(one, (-(-h // th), -(-w // tw), 1))[:h, :w]
+    return out / np.maximum(np.linalg.norm(out, axis=-1, keepdims=True), 1e-6)
+
+
+def bump_normals(m, tag, size, morton_unswizzle, scale=1.0):
+    """(h, w, 3) float32 unit normals of the bump bitmap's base level, resized to size = (w, h); scale != 1: repeated that many times (#109, relief_scales)."""
     bd = tag.node["bitmap data"][0]
     w, h = bd["width"], bd["height"]
     data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
     idx = morton_unswizzle(data, w, h, 1)[..., 0] if bd["flags"] & 8 else np.frombuffer(data[:w * h], np.uint8).reshape(h, w)
     n = pvr_bump.normal_vectors(idx)
+    if abs(scale - 1.0) > 1e-6:
+        return tile_normals(n, size, scale)
     if (w, h) != size:
         n = np.stack([np.asarray(Image.fromarray(n[..., k], "F").resize(size, Image.Resampling.LANCZOS)) for k in range(3)], -1)
         n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)

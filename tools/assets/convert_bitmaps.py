@@ -692,6 +692,9 @@ ALPHA_FROM_BUMP = {}
 # F-BUMP-BAKE-METAL (her order 2026-11-05: no live bump pass, the relief is pre-baked): base tag index -> bump tag, the pairs of tools/assets/metal_relief.json this map has. Set by main();
 # empty elsewhere (the gallery build never bakes it). Light, depth and the formula: tools/assets/metal_relief.py.
 RELIEF_FROM_BUMP = {}
+# #109 (her CE c20 shot 2026-11-07: the relief 'waaay too large'): base tag index -> the shader's bump map scale where it is not 1 (metal_relief.relief_scales):
+# c20 metal flat generic-copper 10, a50 / d20 covenant cor floor 6. Every other pair bakes as before.
+RELIEF_SCALE = {}
 
 
 def bump_alpha_table(m):
@@ -1632,7 +1635,7 @@ def convert_tag(m, tag, cc=None):
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
             img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
         if bi == 0 and tag.index in RELIEF_FROM_BUMP:   # after the alpha: the cut-out stays, only the colour takes the relief
-            img = mrel.apply_relief(img, mrel.bump_normals(m, RELIEF_FROM_BUMP[tag.index], img.size, morton_unswizzle))
+            img = mrel.apply_relief(img, mrel.bump_normals(m, RELIEF_FROM_BUMP[tag.index], img.size, morton_unswizzle, RELIEF_SCALE.get(tag.index, 1.0)))
             sub["relief"] = RELIEF_FROM_BUMP[tag.index].path
         if bi == 0 and tag.path.lower() in CORTANA_SCALED:
             img = apply_cortana_scale(img)
@@ -1991,6 +1994,8 @@ def main(argv):
     print(f"  {len(ALPHA_FROM_BUMP)} bitmaps take alpha from an alpha-tested bump map")
     RELIEF_FROM_BUMP.clear()
     RELIEF_FROM_BUMP.update(mrel.relief_table(m))
+    RELIEF_SCALE.clear()
+    RELIEF_SCALE.update(mrel.relief_scales(m))
     print(f"  {len(RELIEF_FROM_BUMP)} metal bitmaps take the baked bump relief (F-BUMP-BAKE-METAL)")
     ALPHA_TESTED.clear()
     ALPHA_TESTED.update(alpha_tested_bitmaps(m))
