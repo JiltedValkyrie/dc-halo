@@ -137,7 +137,7 @@ class Fixture:
         if m not in vbi.CORTANA_MODELS:
             put(self.built / m / "models.json", "[]", NEW)
             return
-        (rule, body), tex = vbi.package_signatures(self.root)
+        (rule, body), tex = vbi.package_signatures(self.root, vbi.CORTANA_MODELS[m])
         row = {"tag": 3, "name": vbi.CORTANA_MODELS[m], "preferred": vbi.PACKAGE, "preferred_skin": rule + body, "preferred_tex": tex}
         row.update(override)
         put(self.built / m / "models.json", json.dumps([row]), NEW)
@@ -250,6 +250,24 @@ class VerifyBuildInputsTests(unittest.TestCase):
             (rule, body), tex = vbi.package_signatures(self.fx.root)
         self.assertEqual(rule + body, apm.signature(package, "explicit", True))
         self.assertEqual(tex, apm.texture_signature(cu.read_package(package)))
+        shutil.copy(real_root / "tools/assets/apply_preferred_models.py", self.fx.root / "tools/assets/apply_preferred_models.py")   # #106 HE_GREEN
+        for m in ("a10", "b40", "c40", "d40"):
+            model = vbi.CORTANA_MODELS[m]
+            self.assertEqual(vbi.package_signatures(self.fx.root, model)[1], apm.texture_signature(cu.read_package(package), model), m)
+
+    def test_green_targets_take_their_own_texture_signature(self):
+        """#106: b40 / c40 (halo_enhanced, HE_GREEN) built green pass; a b40 row with the plain package signature is refused; a10 / d40 unchanged."""
+        put(self.fx.root / "tools/assets/apply_preferred_models.py",
+            f"HE_GREEN = {{{vbi.CORTANA_MODELS['b40']!r}: {{'cortana': (-141, 0.42, True)}}}}\nHE_GREEN_VERSION = 1\nHE_AMBER = (0.62, 0.40, 0.10)\n", OLD)
+        plain = vbi.package_signatures(self.fx.root)[1]
+        self.assertEqual(vbi.package_signatures(self.fx.root, vbi.CORTANA_MODELS["a10"])[1], plain)
+        self.assertNotEqual(vbi.package_signatures(self.fx.root, vbi.CORTANA_MODELS["b40"])[1], plain)
+        for m in vbi.CORTANA_MODELS:
+            self.fx.cortana_rows(m)
+        bad, _ = self.fx.check()
+        self.assertFalse([line for line in bad if "her textures" in line], bad)
+        self.fx.cortana_rows("b40", preferred_tex=plain)
+        self.assertRefused("b40: bitmaps.pak: her textures were built from another package")
 
     # 2. the stage
     def test_stale_staged_models_pak_is_refused(self):
@@ -551,7 +569,7 @@ class BuildWiringTests(unittest.TestCase):
         """make disc may run it under the MSYS2 python (no numpy, no Pillow)."""
         src = (ROOT / "tools/verify_build_inputs.py").read_text(encoding="utf-8")
         imports = {line.split()[1].split(".")[0] for line in src.splitlines() if line.startswith(("import ", "from "))}
-        self.assertLessEqual(imports, {"hashlib", "json", "os", "re", "struct", "subprocess", "sys", "time", "zipfile", "pathlib", "devmode", "disc_profile"})   # disc_profile: tools/assets/disc_profile.py, standard library only (test_disc_profile pins it)
+        self.assertLessEqual(imports, {"ast", "hashlib", "json", "os", "re", "struct", "subprocess", "sys", "time", "zipfile", "pathlib", "devmode", "disc_profile"})   # disc_profile: tools/assets/disc_profile.py, standard library only (test_disc_profile pins it)
 
 
 if __name__ == "__main__":

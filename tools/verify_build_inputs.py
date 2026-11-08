@@ -30,6 +30,7 @@ Each failure names the map, the file, why, and the exact command that fixes it. 
   6. A release (numbered) image (--release, or --cdi named halo-dce-v<NN>-b<N>...cdi, or DCE_RELEASE=1): the Halo 2 maps of her
      scene clips (H2_SCENE_MAPS, in DCE_H2_MAPS or export/h2/maps).  Any other build: a warning.
 """
+import ast
 import hashlib
 import json
 import os
@@ -279,9 +280,28 @@ def is_cortana_package(value):
     return isinstance(value, str) and value.replace("\\", "/") == PACKAGE_REL
 
 
-def package_signatures(root: Path):
-    """(preferred_skin, preferred_tex) apply_preferred_models.py writes for a jiggle target from the tracked package, or None when the
-    package cannot be read. Mirrors apply_preferred_models.signature (rule + sha1[:12] + jiggle / body versions) and texture_signature."""
+def he_green_rule(root: Path, model: str):
+    """#106: apply_preferred_models.texture_signature adds the HE_GREEN colour rule of a b40 / c40 halo_enhanced target; read as literals
+    (HE_GREEN, HE_GREEN_VERSION, HE_AMBER) from that file, standard library only. None: no rule for this model."""
+    try:
+        tree = ast.parse((Path(root) / "tools" / "assets" / "apply_preferred_models.py").read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return None
+    found = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and node.targets[0].id in ("HE_GREEN", "HE_GREEN_VERSION", "HE_AMBER"):
+            try:
+                found[node.targets[0].id] = ast.literal_eval(node.value)
+            except ValueError:
+                return None
+    if len(found) != 3 or model not in found["HE_GREEN"]:
+        return None
+    return [found["HE_GREEN_VERSION"], found["HE_GREEN"][model], found["HE_AMBER"]]
+
+
+def package_signatures(root: Path, model: str = ""):
+    """(preferred_skin, preferred_tex) apply_preferred_models.py writes for a jiggle target (model) from the tracked package, or None when the
+    package cannot be read. Mirrors apply_preferred_models.signature (rule + sha1[:12] + jiggle / body versions) and texture_signature (+ HE_GREEN, #106)."""
     package = Path(root) / PACKAGE_REL
     try:
         raw = package.read_bytes()
@@ -303,6 +323,9 @@ def package_signatures(root: Path):
         h.update(name.encode())
         h.update(files[name])
     h.update(json.dumps(meta.get("materials") or {}, sort_keys=True).encode())
+    green = he_green_rule(root, model)
+    if green is not None:
+        h.update(json.dumps(green, sort_keys=True).encode())
     return skin, h.hexdigest()[:12]
 
 
@@ -618,7 +641,7 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
             continue
         if sigs is None:
             continue
-        (rule, body), tex = sigs
+        (rule, body), tex = package_signatures(root, model)   # #106: b40 / c40 add their green rule
         for r in rows:
             skin = r.get("preferred_skin") or ""
             if (skin != rule + body) if rule else not skin.endswith(body):
