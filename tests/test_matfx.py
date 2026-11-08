@@ -238,7 +238,9 @@ class FloodDeath(unittest.TestCase):
         reserve = level[level.index("static uint32_t sound_reserve_bytes(void) {"):]
         reserve = reserve[:reserve.index("\n}\n")]
         self.assertIn('!strncmp(b.name, "vehl", 4) && sfx_block_in_area(i)) bytes += sfx_block_need_bytes(b.first, b.count);', reserve)
-        self.assertIn("bytes += sfx_first_bytes(flood_snd[k]);", reserve)
+        self.assertIn("flood += sfx_first_bytes(flood_snd[k]);", reserve)
+        self.assertIn("return bytes + flood + (flood ? FLOOD_RESERVE_SLACK : 0u);", reserve)   # #111 b2 c20_4: the late chatter took the last 3.8 KB of the reserve
+        self.assertIn("#define FLOOD_RESERVE_SLACK (8u * 1024u)", level)
         self.assertIn("flood_fx_at(MATFX_FLOOD_INFECTION,centre,flood_snd[0]);", level)
         self.assertIn("flood_fx_at(MATFX_FLOOD_CARRIER,pos,flood_snd[1]);", level)
 
