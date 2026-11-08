@@ -120,6 +120,38 @@ class Table(unittest.TestCase):
         self.assertEqual(mr.relief_table(FakeMap(["levels\\a10\\bitmaps\\command display", bump])), {})
 
 
+class Scale(unittest.TestCase):
+    """#109: a pair drawn with a bump map scale repeats the bump that many times across the base, as OpenCE's texcoords do."""
+    def test_tile_repeats_the_pattern(self):
+        rng = np.random.default_rng(3)
+        n = rng.normal(size=(32, 32, 3)).astype(np.float32)
+        n[..., 2] = np.abs(n[..., 2]) + 0.5
+        n /= np.linalg.norm(n, axis=-1, keepdims=True)
+        out = mr.tile_normals(n, (64, 64), 4.0)
+        self.assertEqual(out.shape, (64, 64, 3))
+        self.assertTrue(np.allclose(out[:16, :16], out[16:32, 16:32], atol=1e-5))
+        self.assertTrue(np.allclose(np.linalg.norm(out, axis=-1), 1.0, atol=1e-4))
+
+    def test_scales_list_only_non_unit_pairs(self):
+        base, bump = "levels\\c20\\bitmaps\\metal flat generic-copper", "levels\\c20\\bitmaps\\bump generic pattern"
+
+        class Dep:
+            def __init__(self, path, index):
+                self.path, self.tag = path, Tag(path, index)
+
+        class Senv:
+            def __init__(self, scale, b=base):
+                self.node = {"base map": Dep(b, 7), "bump map": Dep(bump, 8), "bump map scale": scale}
+
+        class M:
+            def find(self, cls):
+                return [Senv(10.0), Senv(1.0, "levels\\c20\\bitmaps\\other")] if cls == "senv" else []
+        self.assertEqual(mr.relief_scales(M()), {7: 10.0})
+
+    def test_converter_fills_the_scales(self):
+        self.assertIn("RELIEF_SCALE.update(mrel.relief_scales(m))", CONVERT)
+
+
 class Wiring(unittest.TestCase):
     def test_default_is_empty(self):
         self.assertEqual(cbm.RELIEF_FROM_BUMP, {})
@@ -128,7 +160,7 @@ class Wiring(unittest.TestCase):
         a = CONVERT.index("img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])")
         b = CONVERT.index("if bi == 0 and tag.index in RELIEF_FROM_BUMP:")
         self.assertLess(a, b)
-        self.assertIn("mrel.apply_relief(img, mrel.bump_normals(m, RELIEF_FROM_BUMP[tag.index], img.size, morton_unswizzle))", CONVERT)
+        self.assertIn("mrel.apply_relief(img, mrel.bump_normals(m, RELIEF_FROM_BUMP[tag.index], img.size, morton_unswizzle, RELIEF_SCALE.get(tag.index, 1.0)))", CONVERT)
         self.assertLess(b, CONVERT.index("target_size(tag.path, bd[\"width\"]"))   # at the source size: the resize to the baked size follows
 
     def test_main_fills_the_table_per_map(self):
