@@ -469,13 +469,12 @@ void video_firefight_profile(const video_t *saved, int rate60, video_t *out);
 #define DEBUG_INFO_KOS 5     /* the KOS panel: Pie, Memory and the SH4 performance counters (level.c perf overlay); after FOGGY so a saved 0..4 keeps its meaning */
 #define DEBUG_INFO_TIERS 6   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY, KOS */
 
-/* The pause page (ui_widget_event_handler_functions.c :1523-1527: restart at checkpoint, restart level, return to main menu): rows RESUME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS / MAIN MENU, DEBUG INFO, QUIT TO TITLE. */
-#define PAUSE_ROWS 7
+/* The pause page (ui_widget_event_handler_functions.c :1523-1527: restart at checkpoint, restart level, return to main menu): rows RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS, SAVE, SAVE AND QUIT (#135: no MAIN MENU row, SAVE AND QUIT leaves). */
+#define PAUSE_ROWS 6   /* #135 (her order 2026-11-08): no MAIN MENU row, it only offered the settings SETTINGS already opens */
 #define PAUSE_ROW_RESTART_LEVEL 2
 #define PAUSE_ROW_SETTINGS 3
 #define PAUSE_ROW_SAVE 4   /* #79: SAVE writes the VMU with the game paused (level.c resident_pause) */
 #define PAUSE_ROW_SAVE_QUIT 5
-#define PAUSE_ROW_MAIN 6   /* #123 (Gouache 2026-11-08): the menu row last, after SAVE AND QUIT */
 typedef struct {
     menu_page_t page;
     uint8_t run_active;  /* session only: the pause menu's SETTINGS pages are open over an OUTPOST / FIREFIGHT run (level.c firefight_overlay_frame): the MAIN MENU lists no VIDEO row then (her ask 2026-10-26) */

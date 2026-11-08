@@ -356,7 +356,7 @@ int main(void) {
     p.launch_level = 0;
     CHECK(tap(&p, INPUT_BACK) == MENU_ACCEPT && p.launch_level == 2);   /* B resumes */
     for (int k = 0; k < 8; k++) { tap(&p, INPUT_DOWN); CHECK(p.pause_row >= 0 && p.pause_row < MP_PAUSE_ROWS); }
-    /* the campaign pause in the MP ELF is unchanged: 6 rows */
+    /* the campaign pause in the MP ELF is unchanged: 6 rows (#135) */
     p.mp_pause = 0; p.pause_row = 0; p.page = PAGE_PAUSE;
     tap(&p, INPUT_UP); CHECK(p.pause_row == PAUSE_ROWS - 1);
 
