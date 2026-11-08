@@ -38277,7 +38277,9 @@ static void open_scene_animations(unsigned scene) {
     for (uint32_t j = 0; j < head[1]; j++) {
         uint32_t key = table[j * 3], off = table[j * 3 + 1], size = table[j * 3 + 2];
         if (key >> 16 != scene) continue;
-        if (size < 64 || size > 512 * 1024 || off > (uint32_t)length ||
+        /* #107: the bound is a sanity check, not OpenCE's (it has none). 512 KB dropped the WHOLE scene's index when c40's Guilty Spark graph
+         * (scene 0, model 174, 576,944 B) went over it: every actor of the c40 insertion fell back to its stance idle. 1 MB; RAM: that scene's 824 KB, as d40's 833 KB. */
+        if (size < 64 || size > 1024 * 1024 || off > (uint32_t)length ||
             size > (uint32_t)length - off) goto done;
         if (off < first) first = off;
         if (off + size > end) end = off + size;
