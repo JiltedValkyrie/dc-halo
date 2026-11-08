@@ -1908,6 +1908,13 @@ class MapSupport(unittest.TestCase):
         self.assertEqual(snapshot.parse_args(["--out", "x.png", "--map", "a30"]).map, "a30")
 
 
+def baked_disabled():
+    """ids ("scenery:67") the bake left out because the build pin disables them (placements.json pl_disabled): the baked a10 may come from the shipped Recommended Settings while a test
+    editor project has no profile, so the editor still shows these rows enabled."""
+    path = ASSETS / "placements.json"
+    return {p["id"] for p in json.loads(path.read_text(encoding="utf-8")) if p.get("pl_disabled")} if path.is_file() else set()
+
+
 class RealAssets(unittest.TestCase):
     """The same logic against the real catalog, with the project copied to a temp dir (never writes the real one)."""
 
@@ -1993,7 +2000,7 @@ class RealAssets(unittest.TestCase):
         s.set_scene("level:a10a")
         flagged = [i for i in s.outliner_items() if not i.in_campaign]
         # the pinned editor profile may disable a placement (the user's data), which also leaves it out of the .pl
-        self.assertTrue(all(i.kind in ("biped", "vehicle") or i.disabled for i in flagged))
+        self.assertTrue(all(i.kind in ("biped", "vehicle") or i.disabled or i.key.removeprefix("pl:") in baked_disabled() for i in flagged))
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ CPU controls with GL painting disabled. Actual GL rendering lives in test_mapedi
 assets_build/a10 catalog and skips cleanly without it. All dialogs go through a
 scripted DialogProvider, settings go to a temp ini file, and the real assets_editable project is never written."""
 import importlib.util
+import json
 import os
 import shutil
 import sys
@@ -37,6 +38,13 @@ if HAVE_QT:
     cp = S.cp
 
 ASSETS = ROOT / "assets_build" / "a10"
+
+
+def baked_disabled():
+    """ids ("scenery:67") the bake left out because the build pin disables them (placements.json pl_disabled): the baked a10 may come from the shipped Recommended Settings while a test
+    editor project has no profile, so the editor still shows these rows enabled."""
+    path = ASSETS / "placements.json"
+    return {p["id"] for p in json.loads(path.read_text(encoding="utf-8")) if p.get("pl_disabled")} if path.is_file() else set()
 HAVE_ASSETS = all((ASSETS / f).exists() for f in ("models.pak", "bitmaps.pak", "tags.pak", "campaign/inventory.json", "bsp/bsp_index.json"))
 _APP = None
 
@@ -1501,7 +1509,7 @@ class RealWindow(WindowCase):
         flagged = [k for k, its in w.outliner._by_key.items() if "Not in campaign" in its[0].text(5)]
         self.assertTrue(flagged)
         # a placement the pinned editor profile disables (the user's data) is also left out of the .pl
-        self.assertTrue(all(k.split(":")[1] in ("biped", "vehicle") or w.state.lookup(k).disabled for k in flagged))
+        self.assertTrue(all(k.split(":")[1] in ("biped", "vehicle") or w.state.lookup(k).disabled or k.removeprefix("pl:") in baked_disabled() for k in flagged))
 
     def test_check_flag_and_main_import(self):
         self.assertEqual(A.check_install(), 0)
