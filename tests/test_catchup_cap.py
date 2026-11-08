@@ -157,7 +157,7 @@ class DiagnosticRows(unittest.TestCase):
         self.assertIn('" %s %lu/%lu"', rows)
         self.assertIn('" | top %s | mv %lu wk %lu pr %lu/%lu us %lu | %.0f %.0f %.0f veh %d heap %luK"', rows)
         window = LEVEL[LEVEL.index("static void ft_window_row(void) {"):LEVEL.index("static void ft_frame_diag(const uint32_t f_us) {")]
-        self.assertIn('"FRAMESUM map %d frames %u F<33 %u <50 %u <67 %u <100 %u >=100 %u | steps/fr %.2f at-cap %u dropped %lu | cap %u/%u %s | mover/tick mv %.1f pr %.1f/%.1f us %lu | worst %lu ms at %.0f %.0f %.0f"', window)
+        self.assertIn('"FRAMESUM map %d frames %u F<33 %u <50 %u <67 %u <100 %u >=100 %u | steps/fr %.2f at-cap %u dropped %lu | cap %u/%u %s | mover/tick mv %.1f pr %.1f/%.1f us %lu capped %u | worst %lu ms at %.0f %.0f %.0f"', window)
         end = LEVEL[LEVEL.index("static void ft_frame_diag(const uint32_t f_us) {"):]
         end = end[:end.index("\n}\n")]
         self.assertIn("f_us < 33334u ? 0 : f_us < 50000u ? 1 : f_us < 66667u ? 2 : f_us < 100000u ? 3 : 4", end)   # the histogram edges: <33, <50, <67, <100, >=100 ms
