@@ -76,6 +76,8 @@ static inline int mp_bot_trigger(mp_bot_trigger_t *t, const mp_bot_gun_t *g, int
     if (!want) { if (t->next < (float)tick) t->next = (float)tick; return 0; }
     if (!g->automatic && was) { t->held = 0; return 0; }   /* semi: one press, one shot; this tick it lets go */
     const float step = 30.0f / g->rate_of_fire;
+    if (t->next < (float)tick) t->next = (float)tick;   /* #97: no backlog. A trigger armed at spawn (next 0) or swapped back in (its old tick) owed every shot since then and
+                                                           * fired them 4 a tick (120 a second) until the magazine was empty; weapons.c:1960-1990 counts the idle ticks since the last shot only */
     int shots = 0;
     while (t->next < (float)tick + 0.999f && t->rounds >= g->rounds_per_shot && shots < 4) {
         shots++;
