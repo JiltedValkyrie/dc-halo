@@ -1005,18 +1005,24 @@ def main(argv):
     penalty = old.get("penalty_bytes", 0)
     worst_exact = max((v["floor"] for v in report["runtime"].values()), default=0)
     encoded = encoding.get("sfx_classes")
+    caps = sfxq.load_caps(name)   # #111: per-sound rate caps of this map (tools/audio/sfx_caps.json), kept in the recorded class rates
+    for key in caps:
+        if not any(sfxq.cap_key(m["cls"], m["src_rate"], m["src_samples"]) == key for m in manifest["entries"] if m.get("pak") == "sfx" and "cls" in m):
+            print(f"sfx_caps.json: {key} matches no sfx permutation of {name}", file=sys.stderr)
 
     def plan_with(extra):   # R1: an S step must fit the floor plus the yielding tiers (S yields); an A step the floor plus the whole yielding blocks (#53: chatter, allies and
         # ambient details before any 16.5 kHz upgrade; the response variety still yields to A); "floor" alone decides whether the map is over at the flat rates
         def measure(v, tier):
             return v["total"] if tier == "S" else v["floor"] if tier == "floor" else v["floor"] + v["blocks"]
         return sfxq.plan_quality(tiers, lambda rates, tier="A": {k: measure(v, tier) for k, v in runtime_report(
-                                     groups, areas, play, resident_tags, budget, rates_sizer(tiers, rates, base_rate), metas, perm_caps, area_tags, floor_perms, play_caps).items()},
+                                     groups, areas, play, resident_tags, budget, rates_sizer(tiers, {**rates, **caps}, base_rate), metas, perm_caps, area_tags, floor_perms, play_caps).items()},
                                  line - extra - ESTIMATE_SLACK)
     plan = plan_with(penalty)
+    plan["rates"] = {**plan["rates"], **caps}
     grown = next_penalty(penalty, encoded, plan["rates"], worst_exact, line)
     if grown != penalty:
         penalty, plan = grown, plan_with(grown)
+        plan["rates"] = {**plan["rates"], **caps}
     status = quality_status(plan, encoded, encoding.get("sfx_tiers"), tiers["digest"])
     quality = dict(tiers_digest=tiers["digest"], status=status, class_rates=plan["rates"], encoded_classes=encoded, penalty_bytes=penalty,
                    line_bytes=line, margin_kb=tiers["margin_kb"], calibration_bytes=calibration, budget_bytes=budget, worst_bytes=plan["worst"], flat_worst_bytes=plan["flat_worst"],

@@ -13,6 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TIERS_FILE = HERE / "sfx_tiers.json"
+CAPS_FILE = HERE / "sfx_caps.json"   # per-sound rate caps (#111), not part of the tier digest
 LOOP_COUNTER = 65534   # the AICA loop / sample counter is 16 bit: a longer clip is unplayable (tools/assets/sfx_areas.py entry_flags)
 SLACK = 16             # samples: ffmpeg's resampler rounds the output length, keep clear of the counter
 QUALITY_FILE = "sfx_quality.json"
@@ -29,6 +30,20 @@ def load_tiers(path=None):
         if tier not in table["rates"] or cls not in table["class_names"].values():
             raise ValueError(f"sfx tier step {cls!r} -> {tier!r}: unknown class or tier")
     return table
+
+
+def cap_key(sound_class, source_rate, source_samples):
+    """The class-rates key of a per-sound cap (sfx_caps.json): one permutation by its sound class, source rate and source samples."""
+    return f"cap {int(sound_class)} {int(source_rate)} {int(source_samples)}"
+
+
+def load_caps(map_name, path=None):
+    """{cap_key: Hz} of the sfx_caps.json rows that name map_name (none: {})."""
+    path = Path(path) if path else CAPS_FILE
+    if not path.exists():
+        return {}
+    rows = json.loads(path.read_text(encoding="utf-8")).get("caps", [])
+    return {cap_key(r["cls"], r["src_rate"], r["src_samples"]): int(r["rate"]) for r in rows if map_name in r.get("maps", ())}
 
 
 def class_name(tiers, sound_class):
@@ -58,9 +73,11 @@ def clip_rate(tiers, sound_class, source_rate, source_samples, channels, class_r
     base = tiers["rates"]["B"] if base_rate is None else base_rate
     floor = min(source_rate, base)
     wanted = class_rates.get(class_name(tiers, sound_class))
+    cap = class_rates.get(cap_key(sound_class, source_rate, source_samples))   # a per-sound cap the map's record carries (load_caps)
     if channels > 1 or not wanted:
-        return floor
-    return fit_rate(source_rate, source_samples, max(min(source_rate, wanted), floor), floor)
+        return min(floor, cap) if cap else floor
+    rate = fit_rate(source_rate, source_samples, max(min(source_rate, wanted), floor), floor)
+    return min(rate, cap) if cap else rate
 
 
 def source_samples(raw, compression, channels):
