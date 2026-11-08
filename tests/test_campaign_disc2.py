@@ -528,13 +528,10 @@ class RealD40Tests(_MapCase, unittest.TestCase):
         self.assertNotIn("object_create_containing", skipped)
         self.assertNotIn("object_create_anew_containing", skipped)
 
-    def test_elevator_blocker_starts_placed(self):
-        """Halo: DCE DEPARTURE (her ruling 2026-10-29, after a floor-fall-through boot report): elevator_blocker (object name 167, the door_blast_collision
-        scenery next to d40's elevator) is OpenCE's script-created class (not placed at level load, a script's object_create makes it solid) -- enc5_3's
-        object_create of it, gated on a trigger volume, did not make it solid soon enough on her route. START_PLACED_OBJECTS (campaign_maps/d40.py) writes
-        objects.bin's flags bit clear for this one name only, so campaign_object_alive reads it alive from the first frame (src/campaign.c; the same
-        mechanism every other named object uses, host tested generically at tests/campaign_test.c:258). d40 has no object_destroy of this name anywhere
-        in its compiled scripts (checked the whole expression table): a later scripted removal cannot exist to break."""
+    def test_elevator_blocker_is_script_created(self):
+        """#114 (her S1 report 2026-11-07): elevator_blocker (object name 167, the door_blast_collision panel across d40's elevator doorway) is OpenCE's script-created
+        class again: objects.bin keeps the scenario's not placed bit, so it is absent (not solid) until enc5_3's object_create, when the player is in the cab. Placed from
+        load (the 10-29 START_PLACED_OBJECTS departure) it sealed the doorway: the elevator_squad could not leave the cab, the player could not board, no shot passed."""
         import struct
         blob = self.report["files"]["objects.bin"]
         count = struct.unpack_from("<I", blob, 4)[0]
@@ -542,10 +539,8 @@ class RealD40Tests(_MapCase, unittest.TestCase):
         for i in range(count):
             name, kind, model_tag, px, py, pz, flags = struct.unpack_from("<IIIfffI", blob, 8 + 28 * i)
             rows[name] = (kind, model_tag, flags)
-        self.assertIn(167, rows)
-        self.assertEqual((0, 1966, 0), rows[167])   # scenery, door_blast_collision's model tag, flags bit 0 (not automatic) clear: placed from load
-        still_scripted = sum(1 for name, (kind, model_tag, flags) in rows.items() if name != 167 and flags & 1)
-        self.assertGreater(still_scripted, 0)   # the override is scoped to this one name: every other script-created object is unaffected
+        self.assertEqual((0, 1966, 1), rows[167])   # scenery, door_blast_collision's model tag, not automatic: absent at load
+        self.assertEqual((), campaign_maps.load("d40").START_PLACED_OBJECTS)
 
     def test_the_reactor_explosions_name_their_effect_through_globals(self):
         """d40's run: effect_new takes a global of type effect ($explosion_large_no ...), hs_runtime evaluates it to its initialization expression since no script sets it:
