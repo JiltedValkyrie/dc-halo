@@ -568,7 +568,7 @@ class WiringTests(unittest.TestCase):
         # the one table (sh4der_knobs: gallery_ui.h's defaults), no SOLID pass; Performance none of it
         dm = function("draw_models")
         self.assertIn("const int cortana_fx = CORTANA2 && m->cortana && translucent && ((cinema_mode || cinematic_on ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;", dm)
-        self.assertLess(dm.index("if (cortana_fx) cortana_inner_set(sh4der_knobs());"), dm.index("build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"))
+        self.assertLess(dm.index("if (cortana_fx) cortana_inner_set(m, sh4der_knobs());"), dm.index("build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"))
         self.assertLess(dm.index("build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"), dm.index("if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);"))
         after = dm[dm.index("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"):]
         self.assertTrue(after.startswith("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);\n        draw_hide_mask = 0;\n        if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());"))   # draw_hide_mask = 0 (the lifepod interior cut) resets between the two
@@ -626,7 +626,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("gallery_halo_draw(m, h + GH_HAND, GALLERY_HALO_RHAND_NODE, gallery_rhand_bind, -1.0f);", hd)   # one set, Y mirrored
         for node in ("#define GALLERY_HALO_HEAD_NODE 12", "#define GALLERY_HALO_LHAND_NODE 35", "#define GALLERY_HALO_RHAND_NODE 36", "#define CORTANA2_PELVIS_NODE 0"):
             self.assertIn(node, LEVEL)   # read from her own tags (a10 / b40 node lists)
-        self.assertIn("if (CORTANA2 && m->cortana) cortana_inner_set(gallery_halo);", p)
+        self.assertIn("if (CORTANA2 && m->cortana) cortana_inner_set(m, gallery_halo);", p)
         self.assertIn("cortana2_inner.on = 0;", p[p.index("draw_regions(m, 0, translucent, pl->variant);"):])   # off after her draw
         self.assertEqual(LEVEL.count("cortana2_inner.on = h[GH_LEVEL] > 0.0f;"), 1)   # only cortana_inner_set turns it on
         self.assertIn("if (cortana2_inner.on && !cortana_shade.solid_pass) {", function("cortana2_part_vertices"))
