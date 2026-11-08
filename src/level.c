@@ -38366,12 +38366,28 @@ static void cinematic_fire_beams(const cinematic_frame_t *frame) {
 }
 
 /* #58: a recorded unit's held trigger runs (OP_FIRE_SOUND; recorded_animation_playback.c:570 apply_control_flags sets the primary trigger, weapons.c:1967-1982 fires once a shot period,
- * weapons.c:2648 each shot plays the trigger's firing effect). Here the effect's sound only, at the shooter, as the gameplay AI shot (GP_EVENT_ACTOR_SHOT: volume 100). One slot a shooter,
- * CINE_SHOTS at most (a run beyond them is dropped); a shot stops the shooter's last one while it still sounds, so a shooter holds one AICA channel. DEPARTURE: no projectile, tracer,
- * impact, damage or muzzle flash (a baked scene has no world and no AI). */
+ * weapons.c:2648 each shot plays the trigger's firing effect). Here the effect's sound, at the shooter, as the gameplay AI shot (GP_EVENT_ACTOR_SHOT: volume 100), and the flash (cine_shot_flash).
+ * One slot a shooter, CINE_SHOTS at most (a run beyond them is dropped); a shot stops the shooter's last one while it still sounds, so a shooter holds one AICA channel. DEPARTURE: no
+ * projectile, tracer, impact or damage (a baked scene has no world and no AI). */
 #define CINE_SHOTS 5
 typedef struct { uint32_t object, sound, start, ticks, last; float period; int shots, chan; uint8_t live; } cine_shot_t;
 static cine_shot_t cine_shot[CINE_SHOTS];
+/* #58 step 2: the shot's muzzle flash at the held weapon's `primary trigger` marker (weapons.c:2452 / :2648, the firing effect's flash): the generic muzzle flash particle a vehicle gun's
+ * shot makes (fx_muzzle, the resident FX_SHEET_FLASH sheet). The weapon is the shooter's attached child, posed this frame by cinematic_mount. No weapon, a hidden one or no marker: no flash. */
+static void cine_shot_flash(const cinematic_frame_t *frame, uint32_t shooter) {
+    for (unsigned j = 0; j < frame->actor_count && static_placement_count + j < placement_count; j++) {
+        const placement_t *w = &placements[static_placement_count + j];
+        if (frame->actors[j].parent_object != shooter || w->hidden) continue;
+        const anim_mat_t *trigger = weapon_muzzle_local(&models[w->model]);
+        if (!trigger) continue;
+        anim_mat_t place;
+        float muzzle[3];
+        placement_matrix(w, &place);
+        held_muzzle_world(&place, trigger, muzzle);
+        fx_muzzle(&fx_pool, muzzle, 0);
+        return;
+    }
+}
 static void cinematic_fire_sounds(const cinematic_frame_t *frame) {
     static float last_elapsed = -1.0f;
     if (frame->elapsed < last_elapsed) memset(cine_shot, 0, sizeof(cine_shot));   /* a new scene or a restart */
@@ -38391,6 +38407,7 @@ static void cinematic_fire_sounds(const cinematic_frame_t *frame) {
         if (f->chan >= 0 && (tick - f->last) * 1000u < sfx_duration_ms(f->sound) * 30u) sfx_stop(f->chan);   /* still sounding: its channel, not a new one */
         f->chan = world_sound(placements[static_placement_count + i].pos, f->sound, 100);
         f->last = tick;
+        cine_shot_flash(frame, f->object);
     }
 }
 

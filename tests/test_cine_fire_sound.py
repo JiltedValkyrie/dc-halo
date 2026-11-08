@@ -98,8 +98,19 @@ class Runtime(unittest.TestCase):
 #include <stdio.h>
 #include <string.h>
 #include "cinematic.h"
-typedef struct { float pos[3]; } placement_t;
+typedef struct { float elem[12]; } anim_mat_t;
+typedef struct { int marker; } model_t;
+typedef struct { float pos[3]; uint16_t model; uint8_t hidden; } placement_t;
 static placement_t placements[16]; static unsigned static_placement_count = 2, placement_count = 16;
+static model_t models[2] = { { 0 }, { 1 } };   /* #58 step 2: model 1 has the primary trigger marker */
+static const anim_mat_t trig = { { 0 } };
+static int flashes;
+static float flash_at[3];
+static const anim_mat_t *weapon_muzzle_local(model_t *m) { return m->marker ? &trig : NULL; }
+static void placement_matrix(const placement_t *p, anim_mat_t *m) { memset(m, 0, sizeof(*m)); memcpy(m->elem + 9, p->pos, 12); }
+static void held_muzzle_world(const anim_mat_t *w, const anim_mat_t *t, float pos[3]) { (void)t; memcpy(pos, w->elem + 9, 12); }
+static int fx_pool;
+static void fx_muzzle(int *fx, const float pos[3], int plasma) { (void)fx; assert(!plasma); memcpy(flash_at, pos, 12); flashes++; }
 static int plays, stops, live_ch[64], next_ch, peak;
 static uint32_t sfx_duration_ms(uint32_t t) { (void)t; return 400; }
 static void sfx_stop(int c) { if (c >= 0 && live_ch[c]) { live_ch[c] = 0; stops++; } }
@@ -108,9 +119,11 @@ static int world_sound(const float p[3], uint32_t s, int v) { (void)p; (void)s; 
         cases = r'''
 static void deliver(cinematic_event_t event) DISPATCH
 int main(void) {
-    cinematic_actor_t actors[7] = {0};
-    for (int i = 0; i < 7; i++) actors[i].object_index = 10 + i;
-    cinematic_frame_t f = { .actors = actors, .actor_count = 7 };
+    cinematic_actor_t actors[9] = {0};
+    for (int i = 0; i < 9; i++) { actors[i].object_index = 10 + i; actors[i].parent_object = UINT32_MAX; }
+    actors[7].parent_object = 10; placements[2 + 7].model = 1; placements[2 + 7].pos[2] = 1.5f;   /* shooter 10's rifle, with the marker */
+    actors[8].parent_object = 11;   /* shooter 11's weapon has no marker: no flash */
+    cinematic_frame_t f = { .actors = actors, .actor_count = 9 };
     for (int s = 0; s < 7; s++) deliver((cinematic_event_t){CINEMATIC_FIRE_SOUND, 900, 10 + s, 30, {2.0f, 0, 0}, 0, 0, {0, 0, 0, 0}});
     int live = 0; for (int k = 0; k < CINE_SHOTS; k++) live += cine_shot[k].live;
     assert(live == 5);   /* shooters 5 and 6 dropped */
@@ -120,7 +133,8 @@ int main(void) {
         int n = 0; for (int c = 0; c < 64; c++) n += live_ch[c];
         if (n > peak) peak = n;
     }
-    printf("plays %d stops %d peak %d\n", plays, stops, peak);
+    printf("plays %d stops %d peak %d flashes %d\n", plays, stops, peak, flashes);
+    assert(flashes == 15 && flash_at[2] == 1.5f);   /* #58 step 2: one flash a shot of the shooter whose weapon has the marker, at the marker */
     assert(plays == 5 * 15);   /* 30 ticks, a shot each 2 */
     assert(peak == 5);         /* one channel a shooter: the 400 ms clip is cut by the next shot */
     assert(stops == 5 * 14);
@@ -135,7 +149,7 @@ int main(void) {
             subprocess.run(["gcc", "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "src"), str(c), "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        self.assertIn("plays 75 stops 70 peak 5", run.stdout)
+        self.assertIn("plays 75 stops 70 peak 5 flashes 15", run.stdout)
 
 
 class BakedScene(unittest.TestCase):
