@@ -9096,19 +9096,62 @@ static void stuck_watch_actors(void) {
     }
 }
 
+#if SERIAL_VERBOSE
+/* #86 #87 (PARITYTEST only, SERIAL_VERBOSE): c10's lift_a shaft holds lift_a (name 0, its bottom control 9) and lift_a_falling (21, its control 22) on one origin; OpenCE's
+ * ini_int_a_lift_a_destroy (woken by mission_control after x50) destroys the first pair and creates the second. One LIFTPAIR row per machine / control placement in that
+ * shaft (named or not) at a load, a checkpoint apply, a BSP switch or a change of its absent state: the placement, the campaign bits, the device, that script's track and
+ * the player. At most 64 a level (reset at the load). */
+static const char *liftpair_why = "load";
+static unsigned liftpair_rows;
+static void liftpair_row(uint32_t i, const placement_t *p, int changed) {
+    const int n = p->script_name;
+    if ((p->kind != 5 && p->kind != 6) || fabsf(p->pos[0] + 62.8f) > 3.0f || fabsf(p->pos[1] + 6.3f) > 3.0f || liftpair_rows >= 64u || (!changed && !strcmp(liftpair_why, "object event"))) return;
+    const map_info_t *mi = map_info(map_current());
+    if (!mi || !mi->id || strcmp(mi->id, "c10")) return;
+    liftpair_rows++;
+    const uint32_t w = n >= 0 ? (uint32_t)n >> 5 : 0u, b = n >= 0 ? 1u << ((uint32_t)n & 31u) : 0u;
+    printf("LIFTPAIR %s: P%lu kind %u tag %lu name %d bsp %lu absent %u manual %u touched %u alive %u", liftpair_why, (unsigned long)i, (unsigned)p->kind, (unsigned long)models[p->model].tag, n,
+           (unsigned long)campaign.state.bsp, (unsigned)p->absent, (unsigned)p->script_manual, (unsigned)((campaign.state.object_touched[w] & b) != 0), (unsigned)((campaign.state.object_alive[w] & b) != 0));
+    const int dv = p->kind == 5 ? p->device : n;
+    if (dv >= 0 && dv < DEVICE_NAMES) {
+        const device_t *d = &devices.dev[dv];
+        printf(" | dev %d valid %u bound %u absent %u pos %.3f vel %.4f", dv, (unsigned)d->valid, (unsigned)d->bound, (unsigned)d->absent, (double)d->position, (double)d->position_velocity);
+        printf(" group %d = %.3f", (int)d->position_group, (double)(d->position_group >= 0 ? devices_group_get(&devices, (unsigned)d->position_group) : -1.0f));
+    }
+    int tr = -1;
+    for (uint32_t t = 0; t < campaign.track_count; t++) if (!strncmp(campaign.tracks[t].name, "ini_int_a_lift_a_destroy", sizeof(campaign.tracks[t].name))) { tr = (int)t; break; }
+    if (tr >= 0) printf(" | destroy track %d pc %lu wait %.1f dormant %u", tr, (unsigned long)campaign.state.pc[tr], (double)campaign.state.wait[tr], (unsigned)(campaign.state.dormant[tr >> 5] >> (tr & 31) & 1u));
+    printf(" | player %.2f %.2f %.2f tick %lu\n", (double)gameplay.player_pos[0], (double)gameplay.player_pos[1], (double)gameplay.player_pos[2], (unsigned long)gameplay.tick);
+}
+static void liftpair_switch_rows(void) {   /* the BSP switch: every shaft row as it is when the old BSP goes */
+    liftpair_why = "bsp switch";
+    for (uint32_t i = 0; i < static_placement_count; i++) liftpair_row(i, &placements[i], 1);
+    liftpair_why = "object event";
+}
+#define LIFTPAIR_WHY(w) (liftpair_why = (w))
+#else
+#define LIFTPAIR_WHY(w) ((void)0)
+#endif
 static void apply_scripted_objects(void) {
     placed_bodies_sync(0);
     for(uint32_t i=0;i<static_placement_count;i++) {
         placement_t *p=&placements[i];
         /* the row's own object (assign_script_names): a row no named object claimed is an unnamed placement, always there */
         int absent=p->script_name>=0 && !campaign_object_alive(&campaign,(uint32_t)p->script_name,!p->script_manual);
+#if SERIAL_VERBOSE
+        const int lp_changed=p->absent!=absent;
+#endif
         if(p->absent!=absent) { p->absent=(uint8_t)absent;objcoll_set_hidden_by_placement((int)i,p->hidden||p->absent); }
 #if DCE_MULTIPLAYER
         if (DEVICES_RESIDENT)
 #endif
         if(p->kind==5 && p->device>=0) devices_set_absent(&devices,(unsigned)p->device,absent);   /* an uncreated door is not solid (OpenCE: no object) */
         else if(p->kind==6 && p->script_name>=0) devices_set_absent(&devices,(unsigned)p->script_name,absent);   /* an uncreated control offers no action (game/players.c:1908 walks objects): a50 extraction_control, c10 lift_a_falling_control */
+#if SERIAL_VERBOSE
+        liftpair_row(i,p,lp_changed);
+#endif
     }
+    LIFTPAIR_WHY("object event");
     stuck_watch_placements();   /* VERBOSE: the x10 dressing at the start */
 }
 
@@ -9125,6 +9168,9 @@ static void apply_scripted_objects(void);
 static void add_object_collision(void) {
     objcoll_clear();
     if(!objcoll_loaded()) return;
+#if SERIAL_VERBOSE
+    liftpair_rows=0;LIFTPAIR_WHY("load");   /* #86 #87 */
+#endif
     apply_scripted_objects();   /* absent: the not automatic placements a script has not created (every placement when objects.bin is missing is present) */
     for(uint32_t i=0;i<placement_count;i++) {
         const placement_t *p=&placements[i];
@@ -27138,6 +27184,7 @@ static int restore_checkpoint(void) {
     skull_held=checkpoint.skull_held;if(skull_held) skull_carry_map=(int8_t)map_current();   /* F-SKULL-CARRY: in hand at the checkpoint, in hand again */
     player_input_off=checkpoint.player_input_off;cinematic_on=checkpoint.cinematic_on;look_invert_script=checkpoint.look_invert_script;player_suspended=checkpoint.player_suspended;
     player_max_body=checkpoint.player_max_body;player_max_shield=checkpoint.player_max_shield;scam=checkpoint.scam;sdead_active=sdead_on=0;   /* a revert ends camera_set_dead's camera with the timeline it belonged to */
+    LIFTPAIR_WHY("checkpoint");   /* #86 #87 (SERIAL_VERBOSE) */
     apply_scripted_objects();   /* the created / destroyed objects come back with the campaign state */
     vehicle_checkpoint_restore();   /* P-B6: the saved vehicle table and seat come back with the BSP load that follows (a saved game: placements, on foot) */
     return 0;
@@ -35470,6 +35517,9 @@ static int campaign_events(float dt) {
             continue;
         }
         if(e.type==CAMP_MOVIE) return 3;
+#if SERIAL_VERBOSE
+        if(e.type==CAMP_BSP) liftpair_switch_rows();   /* #86 #87 */
+#endif
         if(e.type==CAMP_BSP) { vehicle_switch_save(); return 2; }   /* the vehicles stay (vehicle_switch_rows); taken before the old BSP unloads */
         if(e.type==CAMP_WIN) { campaign_ack(&campaign,e.id);return 4; }
         if(e.type==CAMP_TELEPORT) {
