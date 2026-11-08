@@ -294,6 +294,23 @@ MULTIPLIED_BAND_SHADERS = (
 )
 MULTIPLIED_BAND_MAP = "levels\\b30\\devices\\interior tech objects\\bitmaps\\static blue band vert"
 LAYER_MUL = 1   # texanim_layer_t pad[1] (level.c TA_LAYER_MUL): drawn screen x layer, not added
+# #108 (her CE side-by-side 2026-11-07; Gouache yes; Lead GO): the stage's constant colour the face is multiplied by (c40 tags: solar system 0.24-0.28, inner ring
+# 0.52, outer ring 0.48-0.51), as the base pass's tint (level.c ta_mul_gain). The planet: Gouache's B, the constant x ~2 with a cool cyan cast (front and back
+# shells add in CE; one pass here). The control has none (its face is the full map). Packed in pad[2]: one byte a channel, value x LAYER_GAIN_SCALE.
+MULTIPLIED_BAND_GAIN = {
+    "levels\\b40\\devices\\holo halo ring\\shaders\\holo halo inner ring": (0.52, 0.52, 0.52),
+    "levels\\b40\\devices\\holo halo ring\\shaders\\holo halo outer ring": (0.50, 0.50, 0.50),
+    "levels\\b40\\devices\\holo halo solar system\\shaders\\holo halo solar system": (0.50, 0.80, 0.85),
+}
+LAYER_GAIN_SCALE = 200
+
+
+def pack_gain(rgb):
+    """#108: pad[2] of a LAYER_MUL row: r | g << 8 | b << 16, each round(v x LAYER_GAIN_SCALE); 0 none."""
+    if not rgb:
+        return 0
+    r, g, b = (min(255, max(1, round(v * LAYER_GAIN_SCALE))) for v in rgb)
+    return r | g << 8 | b << 16
 
 
 def multiplied_band_rows(i, sh, drawn, maps, fade_src):
@@ -303,6 +320,7 @@ def multiplied_band_rows(i, sh, drawn, maps, fade_src):
         if j != drawn and mp["map"] and mp["map"].path == MULTIPLIED_BAND_MAP and map_animates(mp) and len(rows) < LAYERS_PER_SHADER:
             rec = _record(i, mp, fade_src, (_f(mp, "map u scale", 1.0) or 1.0, _f(mp, "map v scale", 1.0) or 1.0))
             rec["mul"] = LAYER_MUL
+            rec["gain"] = pack_gain(MULTIPLIED_BAND_GAIN.get(sh.path))   # #108
             rows.append((mp["map"].tag.index, rec))
     return rows
 
@@ -384,7 +402,7 @@ def extend_layers(blob, rows):
     off = len(out)
     for tag, r in rows:
         if r.get("mul"):   # #107: pad[1] (level.c TA_LAYER_MUL)
-            out += struct.pack("<I4xi4x", tag, r["mul"]) + pack_record(r)
+            out += struct.pack("<I4xii", tag, r["mul"], r.get("gain", 0)) + pack_record(r)   # #108 pad[2] the gain
         else:
             out += LAYER.pack(tag) + pack_record(r)
     struct.pack_into("<II", out, 104, off, len(rows))
