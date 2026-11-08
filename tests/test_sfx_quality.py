@@ -70,6 +70,30 @@ class ClipRate(unittest.TestCase):
         self.assertEqual(self.rate(AMBIENT, 22050, 20000), 11025)
         self.assertEqual(self.rate(FIRE, 22050, 20000, rates={}), 11025)   # no steps: every clip at the old rate
 
+    def test_a_per_sound_cap_lowers_that_permutation_only(self):
+        """#111 sfx_caps.json: a cap key in the class rates lowers the one permutation with that class, source rate and source samples, never raises it."""
+        rates = dict(self.rates, **{sq.cap_key(FIRE, 22050, 20000): 11025})
+        self.assertEqual(self.rate(FIRE, 22050, 20000, rates=rates), 11025)
+        self.assertEqual(self.rate(FIRE, 22050, 20001, rates=rates), 22050)   # another clip of the class keeps the class rate
+        self.assertEqual(self.rate(FIRE, 22050, 20000), 22050)                # no cap in the record: as before
+        high = dict(self.rates, **{sq.cap_key(FIRE, 22050, 20000): 30000})
+        self.assertEqual(self.rate(FIRE, 22050, 20000, rates=high), 22050)    # a cap above the rate changes nothing
+        self.assertEqual(self.rate(FEET, 22050, 84608, rates={"unit footsteps": 16538, sq.cap_key(FEET, 22050, 84608): 11025}), 11025)   # the boom's shape: 16538 -> 11025
+        self.assertEqual(self.rate(IMPACT, 22050, 20000, rates={sq.cap_key(IMPACT, 22050, 20000): 8000}), 8000)   # also below the flat floor
+
+    def test_the_caps_file_scopes_rows_by_map(self):
+        caps = json.loads(sq.CAPS_FILE.read_text(encoding="utf-8"))["caps"]
+        boom = [r for r in caps if r["sound"].endswith("carrier_boom")]
+        self.assertEqual(len(boom), 1)
+        self.assertEqual((boom[0]["rate"], boom[0]["maps"]), (11025, ["d40"]))   # Lead 2026-11-08: d40 only; c20 has a load-order fix, d20 and c40 accept the silence
+        self.assertEqual(sq.load_caps("d40"), {"cap 1 22050 84608": 11025})
+        for name in ("a10", "c10", "c20", "c40", "d20"):
+            self.assertEqual(sq.load_caps(name), {}, name)
+        self.assertNotIn("sfx_caps", sq.TIERS_FILE.read_text(encoding="utf-8"))   # the caps never change the tier digest (every map's record)
+        src = (ROOT / "tools/assets/sfx_areas.py").read_text(encoding="utf-8")
+        self.assertIn("rates_sizer(tiers, {**rates, **caps}, base_rate)", src)
+        self.assertEqual(src.count('plan["rates"] = {**plan["rates"], **caps}'), 2)
+
     def test_a_lower_source_rate_is_kept(self):
         self.assertEqual(self.rate(FIRE, 11025, 20000), 11025)
         self.assertEqual(self.rate(FIRE, 8000, 20000), 8000)
@@ -317,6 +341,19 @@ class Data(unittest.TestCase):
                 manifest = json.loads((audio / "audio_manifest.json").read_text())
                 if "sfx_classes" in manifest.get("encoding", {}):
                     yield name, manifest
+
+    def test_every_cap_names_one_sound_on_every_map(self):
+        """#111: a cap row's signature (class, source rate, source samples) matches only its own sound's permutation on every built map, so it never lowers another clip."""
+        caps = json.loads(sq.CAPS_FILE.read_text(encoding="utf-8"))["caps"]
+        seen = 0
+        for name, manifest in self.maps():
+            for r in caps:
+                hits = {(e["sound"], e["perm"]) for e in manifest["entries"] if e["pak"] == "sfx" and "cls" in e
+                        and sq.cap_key(e["cls"], e["src_rate"], e["src_samples"]) == sq.cap_key(r["cls"], r["src_rate"], r["src_samples"])}
+                self.assertLessEqual(hits, {(r["sound"], r["perm"])}, (name, r["sound"]))
+                seen += len(hits)
+        if not seen:
+            self.skipTest("no built map carries a capped sound")
 
     def test_rates_follow_the_class_table_and_nothing_new_is_unplayable(self):
         t = sq.load_tiers()
