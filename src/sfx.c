@@ -625,6 +625,14 @@ static void block_out(uint32_t b, sfx_block_t *out) {
     out->loop = (blocks[b].flags & 1) != 0;
 }
 
+uint32_t sfx_block_need_bytes(uint32_t first, uint32_t count) {
+    if (!slots || first > entry_count || count > entry_count - first) return 0;
+    uint32_t need = 0;
+    for (uint32_t i = 0; i < count; i++)
+        if (!(entries[first + i].flags & FLAG_UNPLAYABLE) && !slots[first + i].handle) need += entries[first + i].size;
+    return need;
+}
+
 int sfx_block_get(uint32_t b, sfx_block_t *out) {
     if (!slots || b >= block_count || !out)
         return -1;
