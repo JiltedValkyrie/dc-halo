@@ -408,7 +408,9 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
     for (i=start; i<start+count; ++i) {
         const campaign_predicate_t *p=c->predicates+i;
         float a,b;
-        if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE || p->op == CAMP_P_DIV) {
+        /* #95: random_range (CAMP_P_RANDOM_INT) is binary too; outside this test it fell to the operand switch, pushed 0, and the whole expression read its first operand
+         * (c10 bridge_c `(sleep (random_range 15 75))` slept 15 ticks every time) */
+        if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE || p->op == CAMP_P_RANDOM_INT || p->op == CAMP_P_DIV) {
             b=stack[--depth]; a=stack[depth-1];
             switch (p->op) {
             case CAMP_P_AND: a=(a!=0.0f && b!=0.0f); break;

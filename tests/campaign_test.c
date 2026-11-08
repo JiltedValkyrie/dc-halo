@@ -1161,6 +1161,34 @@ static void test_a30_predicates_are_validated(void) {
  * captain_keyes substitutes `(1 - (health >= 0)) * 1000000 + health`, RPN: const 1; obj_health; const 0; >=; -; const 1000000; *; obj_health; +; (then the wait's own const 0; <=).
  * This mirrors exactly what convert_campaign.py emits (verified against a real compile there, 2026-10-29). Checks the real campaign.c evaluate() / campaign_update(), not a
  * hand-written reimplementation. */
+/* #95 (her b21 c10 run: bridge_c flickered every 15-20 ticks): random_range a b (CAMP_P_RANDOM_INT, hs_library_external.c) is an integer a <= n < b. The track samples
+ * `(random_range 15 75)` and a10's `(* 30 (random_range 5 9))` into globals 0 / 1 once a tick (DELAY 1 tick, JUMP back). */
+static void test_random_int(void) {
+    static campaign_track_t one[1]={{0,5,0,"r"}};
+    static campaign_instruction_t code[5]={ {CAMP_OP_SET,0,0,3,0}, {CAMP_OP_SET,1,3,5,0}, {CAMP_OP_DELAY,8,1,0,0}, {CAMP_OP_JUMP,0,0,0,0}, {CAMP_OP_END,0,0,0,0} };
+    static const campaign_predicate_t p[9]={
+        {CAMP_P_CONST,0,15.0f}, {CAMP_P_CONST,0,75.0f}, {CAMP_P_RANDOM_INT,0,0},
+        {CAMP_P_CONST,0,30.0f}, {CAMP_P_CONST,0,5.0f}, {CAMP_P_CONST,0,9.0f}, {CAMP_P_RANDOM_INT,0,0}, {CAMP_P_MUL,0,0},
+        {CAMP_P_CONST,0,1.0f},
+    };
+    campaign_t c={0};
+    unsigned seen_lo=0,seen_hi=0,under45=0,bad=0,n,hit[4]={0};
+    CHECK(load_package(&c,one,1,code,5,p,9)==0);
+    campaign_start(&c,1);
+    for (n=0;n<600;++n) {
+        campaign_update(&c,1.0f/30.0f,(const float[3]){0,0,0});
+        const float r=c.state.globals[0],m=c.state.globals[1];
+        if (r!=(float)(int)r || r<15.0f || r>=75.0f) bad++;
+        seen_lo|=r<=17.0f; seen_hi|=r>=72.0f; under45+=r<45.0f;
+        if (m!=150.0f && m!=180.0f && m!=210.0f && m!=240.0f) bad++; else hit[(unsigned)(m/30.0f)-5u]++;
+    }
+    CHECK(bad==0);
+    CHECK(seen_lo && seen_hi);   /* the whole range, not the low bound every time */
+    CHECK(under45>200 && under45<400);   /* about half of 600 below the mean */
+    CHECK(hit[0] && hit[1] && hit[2] && hit[3]);
+    campaign_free(&c);
+}
+
 static void test_unplaced_biped_health_guard(void) {
     static campaign_track_t one[1]={{0,3,0,"n"}};
     static campaign_instruction_t code[3]={ {CAMP_OP_WAIT,0,11,0,-1}, {CAMP_OP_EVENT,CAMP_LOST,0,0,0}, {CAMP_OP_END,0,0,0,0} };
@@ -1807,6 +1835,7 @@ int main(int argc,char **argv) {
     test_tutorial_sniper_help();
     test_a30_predicates_are_validated();
     test_unplaced_biped_health_guard();
+    test_random_int();
     test_device_power_predicate();
     test_vehicle_predicates();
     test_vehicle_events_are_validated();
