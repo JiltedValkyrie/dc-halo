@@ -55,7 +55,7 @@ class MpAchievementsCountBots(unittest.TestCase):
             self.assertIn(row, win)
 
     def test_the_only_earn_lock_is_a_skull(self):
-        self.assertIn("static inline int profile_may_earn(void) { return profile.p.skulls_selected == 0u; }", (ROOT / "src/profile.h").read_text(encoding="utf-8"))
+        self.assertIn("static inline int profile_may_earn(void) { return (profile.p.skulls_selected & ~(uint32_t)PRF_SKULL_COSMETIC) == 0u; }", (ROOT / "src/profile.h").read_text(encoding="utf-8"))
 
     def test_eleven_hooked_rows(self):
         hooked = set(re.findall(r"PRF_A2_MP_[A-Z0-9]+", body(LEVEL, "static void mp_level_kill_feed(mp_run_t *r, const mp_kill_msgs_t *msgs, int dead, int killer) {")))

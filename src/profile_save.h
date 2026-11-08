@@ -58,6 +58,7 @@
 #define PRF_DIFFS 4
 #define PRF_SKULLS 7            /* Bandanna 0, Grunt Birthday Party 1, Iron 2, Mythic 3, Boom 4, Famine 5, Pinata 6 */
 #define PRF_SKULL_MASK ((1u << PRF_SKULLS) - 1u)
+#define PRF_SKULL_COSMETIC (1u << 1)   /* #119 (her point 11-08, Scholar): Grunt Birthday Party is confetti and cheers only; it never stops an achievement. The other five change gameplay and keep the gate. */
 /* achievement bit = id - 1 (achievements copy, 2026-11-06) */
 #define PRF_A_EGG0 0            /* ids 1..5: Megg, Madrigal Debut, No Smoking, Dry Throat, T-Rex */
 #define PRF_A_MISSION0 5        /* ids 6..15: a10 a30 a50 b30 b40 c10 c20 c40 d20 d40 */

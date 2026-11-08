@@ -40,7 +40,7 @@ static inline int profile_nth_bit(uint32_t mask, unsigned n) {
 static inline int profile_ach_at(unsigned row) { return profile_nth_bit(PRF_SHOWN_MASK, row); }
 static inline int profile_skull_at(unsigned row) { return profile_nth_bit(PRF_SKULL_SHIPPED, row); }
 static inline unsigned profile_skull_rows(void) { return (unsigned)__builtin_popcount(PRF_SKULL_SHIPPED); }
-static inline int profile_may_earn(void) { return profile.p.skulls_selected == 0u; }
+static inline int profile_may_earn(void) { return (profile.p.skulls_selected & ~(uint32_t)PRF_SKULL_COSMETIC) == 0u; }   /* only a gameplay skull ON blocks (#119) */
 /* #51 the OUTPOST rows: `mask` is outpost_ach.h oach_mask(&outpost) (row bit i = ach2 row PRF_A2_OUTPOST0 + i). `in_outpost` is the OUTPOST-only allowed flag: only an OUTPOST call site passes 1 (the save writes in level.c's run end and main.c's menu write), so no other mode can earn them; a skull ON and the debug lock still stop it (prf_open). */
 static inline void profile_outpost_award(uint32_t mask, int in_outpost) {
     const int allowed = in_outpost && profile_may_earn();

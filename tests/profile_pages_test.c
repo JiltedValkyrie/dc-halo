@@ -117,6 +117,18 @@ int main(int argc, char **argv) {
     press(&m, INPUT_ACCEPT, now += 400);
     CHECK(profile.p.skulls_selected == (1u << 4));
 
+    {   /* #119: a cosmetic skull (Grunt Birthday Party) never stops an achievement and shows no "achievements off"; a gameplay skull still does */
+        const uint32_t found = profile.p.skulls_found, sel = profile.p.skulls_selected;
+        profile.p.skulls_found |= 1u << 1; profile.p.skulls_selected = 1u << 1;
+        CHECK(profile_may_earn());
+        draw(&m, now);
+        CHECK(count("achievements off") == 0);
+        profile.p.skulls_selected = (1u << 1) | (1u << 4);
+        CHECK(!profile_may_earn());
+        draw(&m, now);
+        CHECK(count("achievements off") == 1);
+        profile.p.skulls_found = found; profile.p.skulls_selected = sel;
+    }
     /* #119: leaving the page writes nothing (the selection is session only): no SAVING corner, the page closes at once */
     CHECK(press(&m, INPUT_BACK, now += 400) == MENU_BACK && m.page == PAGE_EXTRAS && !profile.write_pending && !profile.saving_drawn);
     draw(&m, now);

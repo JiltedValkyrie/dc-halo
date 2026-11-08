@@ -1141,7 +1141,7 @@ static void page_skulls(page_t *p, const menu_t *m) {
     char count[24];
     snprintf(count, sizeof(count), "%u OF %u", (unsigned)__builtin_popcount(profile.p.skulls_found & PRF_SKULL_SHIPPED), rows);
     profile_count_head(p, count);
-    if (profile.p.skulls_selected && !md_panel) p->s->text(p->s->user, MW_FONT_SMALL, LIST_X, 88, "Skulls on, achievements off.", MW_FAINT, 100);
+    if (!profile_may_earn() && !md_panel) p->s->text(p->s->user, MW_FONT_SMALL, LIST_X, 88, "Skulls on, achievements off.", MW_FAINT, 100);
     md_tick_only = 1;
     list_rows(p, items, (int)rows, row);
     md_tick_only = 0;
@@ -1150,7 +1150,7 @@ static void page_skulls(page_t *p, const menu_t *m) {
     c.name = found ? items[row].label : NULL;
     c.note = found ? notes[skull] : NULL;
     card_draw(p, &c);
-    if (profile.p.skulls_selected && md_panel) mw_text_right(p->s, MW_FONT_SMALL, PANEL_VALUE_R, md_rows_end + 4 + 18 + (PANEL_NOTE_LINES - 1) * 14, "Skulls on, achievements off.", MW_FAINT, 100);   /* #48: the note's last line, right-aligned, while skulls are on */
+    if (!profile_may_earn() && md_panel) mw_text_right(p->s, MW_FONT_SMALL, PANEL_VALUE_R, md_rows_end + 4 + 18 + (PANEL_NOTE_LINES - 1) * 14, "Skulls on, achievements off.", MW_FAINT, 100);   /* #48: the note's last line, right-aligned, while skulls are on */
     footer(p, hints_select, 2, NULL, 0);
 }
 

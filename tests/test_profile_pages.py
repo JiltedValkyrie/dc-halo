@@ -97,7 +97,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("!strcmp(gallery_catalog[index].tag, GALLERY_EGG_TAG)", gal)
         self.assertIn("if(status==4 && campaign_mode) profile_map_won(map_current(),campaign.state.difficulty);", level)
         self.assertIn("const int allowed = profile_may_earn();", level)   # a skull in hand does not stop the earn (her word 2026-11-06); only a skull ON does
-        self.assertIn("static inline int profile_may_earn(void) { return profile.p.skulls_selected == 0u; }", header)
+        self.assertIn("static inline int profile_may_earn(void) { return (profile.p.skulls_selected & ~(uint32_t)PRF_SKULL_COSMETIC) == 0u; }", header)
         self.assertEqual(level.count("prf_cheat(&profile)"), 5)   # video_apply_options (MENU_DBG_CHEAT), TELEPORT to a vehicle, TELEPORT / NEXT cluster, TELEPORT to a control, GIVE
         tele = level[level.index("static void debug_teleport_frame(void) {"):level.index("int level_view(const char *name")]
         self.assertEqual(tele.count("prf_cheat(&profile)"), 3)   # every teleport branch locks the profile
