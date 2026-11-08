@@ -983,5 +983,16 @@ class CinematicTests(unittest.TestCase):
         self.assertEqual(campaign_maps.cinematic_scenes(type("M", (), {})), ())
 
 
+
+class TapeLook(unittest.TestCase):
+    """#113: the c10 x50 tape look's tiles are their real size, and the gate never drops the scanlines or the noise."""
+    def test_tiles_real_size_and_gate_floor(self):
+        src = (Path(__file__).resolve().parents[1] / "src" / "level.c").read_text(encoding="utf-8")
+        self.assertIn("vfx_noise_tex = pvr_mem_malloc(VFX_NOISE_BYTES);", src)
+        self.assertIn("pvr_txr_load(noise, vfx_noise_tex, VFX_NOISE_BYTES);", src)
+        self.assertNotIn("pvr_mem_malloc(sizeof(noise))", src)
+        self.assertIn("#define SCREEN_FX_GATE_FLOOR 1", src)
+        self.assertIn("vfx_level < SCREEN_FX_GATE_FLOOR", src)
+
 if __name__ == "__main__":
     unittest.main()
