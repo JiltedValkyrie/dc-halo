@@ -155,6 +155,24 @@ def scale_fixture():
     return header + b"".join(struct.pack("<4I", i * len(events), len(events), 30, 0) for i in range(3)) + b"".join(events) * 3
 
 
+def world_fixture(flag=1.0):
+    """#105: ANIMATION (12) value[4] = 1 marks a world relative clip (OpenCE objects.c:2677). Obj 60 plays clip 0 world relative at tick 0, then clip 1 (not) at tick 3, then the
+    stance idle (aux NONE) at tick 6; obj 61 plays clip 0 without the flag. `flag` other than 0 / 1 must be rejected."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    def create(tick, obj, model):
+        return event(tick, 3, obj, model, (1, 2, 3, 0, 0, 0, 1, 1))
+    events = [
+        event(0, 2, 0, 1, (0, 0, 0, 0, 0, 0, 1.2, 0)),
+        create(0, 60, 208), create(0, 61, 208),
+        event(0, 12, 60, 0, (30, 0, 0, 0, flag)), event(0, 12, 61, 0, (30,)),
+        event(3, 12, 60, 1, (30,)), event(5, 12, 61, 0, (30, 0, 0, 0, 1)),
+        event(6, 12, 60, 0xFFFFFFFF),
+    ]
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, len(events) * 3, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * len(events), len(events), 30, 0) for i in range(3)) + b"".join(events) * 3
+
+
 def held_fixture():
     """A weapon in a hand (src/cinematic.h cinematic_set_held_card_test; tests/cinematic_test.c holds the test: a weapon model is 500 / 501, a hero is the parent 300).
     Bsp 1: weapon 500 (obj 20) attached to the biped 208 (obj 21) at tick 0 and detached at tick 5; weapon 501 (obj 23) attached to the hero 300 (obj 22); weapon 502 (obj 24)
@@ -812,6 +830,10 @@ class CinematicTests(unittest.TestCase):
                 subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(scale_fixture())
             subprocess.run([str(exe), str(path), "scale"], check=True)
+            path.write_bytes(world_fixture())
+            subprocess.run([str(exe), str(path), "world"], check=True)
+            path.write_bytes(world_fixture(2.0))   # #105: value[4] is 0 or 1
+            subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(lod_fixture())
             subprocess.run([str(exe), str(path), "lod"], check=True)
             for value in (0, 3):           # OP_LOD aux must be 1 (high) or 2 (low)

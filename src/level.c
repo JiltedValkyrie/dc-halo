@@ -37998,6 +37998,10 @@ static int cinematic_models(const cinematic_frame_t *frame) {
             float dx=placements[j].pos[0]-p->pos[0],dy=placements[j].pos[1]-p->pos[1],dz=placements[j].pos[2]-p->pos[2];
             if(dx*dx+dy*dy+dz*dz<.01f) placements[j].hidden=1;
         }
+        if(p->cinema_anim && a->animation_world) {   /* #105 (c20 extraction grab index, c10 x50, d20): a world relative clip (OpenCE objects.c:2785 / :2833): node 0 is in world space, the object's position and facing are not applied */
+            p->pos[0]=p->pos[1]=p->pos[2]=0.0f;
+            rotation(a->offset[3],0.0f,0.0f,p->r);
+        }
         /* dce-map-editor OP_OFFSET (Dreamcast departure): after the floor snap and the static-prop match above, both of which
          * compare the unmoved position; cinematic_mount below carries every child of this actor with the offset pose */
         p->pos[0]+=a->offset[0];p->pos[1]+=a->offset[1];p->pos[2]+=a->offset[2];

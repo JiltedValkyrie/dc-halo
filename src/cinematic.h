@@ -68,7 +68,9 @@ typedef struct {
     float scale_from, scale_to, scale_start;
     uint16_t scale_ticks;
     uint8_t template_ord;   /* CINEMATIC_TEMPLATE_SHIFT: level.c att_cinematic runs only the templates of its own tag where its model has several (0: all) */
-    uint8_t pad_scale;
+    /* #105 ANIMATION value[4] = 1: the clip is world relative (OpenCE model_animation_definitions.h:34 _animation_world_relative_bit; objects.c:2677, :2785, :2833 object_compute_node_matrices:
+     * node 0 from the clip in world space, the object's position and facing not applied). level.c cinematic_models draws the actor at the world origin while the clip is its pose. */
+    uint8_t animation_world;
 } cinematic_actor_t;
 typedef struct {
     uint32_t bsp;

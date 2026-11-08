@@ -463,6 +463,19 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "world")) {
+        /* tests/test_cinematic.py world_fixture (#105): ANIMATION value[4] = 1 is a world relative clip; the next clip or the stance idle clears it */
+        assert(cinematic_start(0) == 0);
+        assert(actor_of(60)->animation_world == 1 && actor_of(61)->animation_world == 0);
+        assert(cinematic_update(3.0f / 30.0f) == 1);   /* tick 3: obj 60 plays clip 1, not world relative */
+        assert(actor_of(60)->animation_world == 0 && actor_of(60)->animation_index == 1);
+        assert(cinematic_update(2.0f / 30.0f) == 1);   /* tick 5: obj 61 world relative */
+        assert(actor_of(61)->animation_world == 1);
+        assert(cinematic_update(1.0f / 30.0f) == 1);   /* tick 6: obj 60 back to the idle */
+        assert(actor_of(60)->animation_world == 0 && actor_of(60)->animation_index == -1);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "hide")) {
         /* tests/test_cinematic.py hide_fixture: OP_HIDE hides the actor; a hidden actor's model is neither a card nor a mesh use */
         cinematic_model_use_t uses[8];
