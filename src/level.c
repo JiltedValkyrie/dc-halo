@@ -36042,6 +36042,16 @@ static void debug_teleport_control(int i) {
     static const char *const side_name[5] = { "floor", "floor, left side", "floor, right side", "floor, back side", "floor under it" };
     float sx = 0.0f, sy = 0.0f, z = 0.0f;
     const char *how = NULL;
+    /* #86 #87 (b14 c10 lift_d: the stand was the floor beside the platform, the panel rose without the player): a machine top under a side point first (the platform the control
+     * rides; another device than the control itself, its top facing up), then the structure floors below */
+    for (int k = 0; k < 4 && !how && campaign_mode; k++) {
+        const float tx = c[0] + stand * side[k][0], ty = c[1] + stand * side[k][1];
+        const float a[3] = { tx, ty, c[2] + 1.0f }, b[3] = { tx, ty, c[2] - 3.0f };
+        float n[3];
+        int hit = -1;
+        const float f = devices_trace_hit(&devices, a, b, 0.0f, n, &hit);
+        if (f < 1.0f && hit >= 0 && hit != (int)dc->id && n[2] >= 0.7f) { sx = tx; sy = ty; z = a[2] + (b[2] - a[2]) * f; how = k ? "machine top, side" : "machine top"; }
+    }
     for (int k = 0; k < 5 && !how && coll_loaded(); k++) {
         const float r = k < 4 ? stand : 0.0f, tx = c[0] + r * side[k][0], ty = c[1] + r * side[k][1];
         if (start_floor_column(tx, ty, c[2] + 1.0f, c[2] - 3.0f, &z)) { sx = tx; sy = ty; how = side_name[k]; }
