@@ -6,7 +6,8 @@
 
 /* #45 (Lead ruling 2026-11-07, docs/EXECUTIVEACTIONS.md; b3 PARITYTEST d40a: variety 264 KB, chatter 0 KB): the units' chatter loads before the variety on d40 only.
  * `bsp` is the BSP name load_level has (d40a .. d40h, d40_terrain, d40_space), as the details_first rule reads it. */
-static inline int map_tier_chatter_first(const char *bsp) { return bsp && !strncmp(bsp, "d40", 3); }
+/* #93 (b21 her c10_interiora: v_aussie 34, v_mendoza 57, v_grunt_c 51, v_jackal_c 19, v_flood_c 3 KB NOT loaded, variety 176 KB took the room): c10 too (Lead 11-07: the allies keep their place on c10). */
+static inline int map_tier_chatter_first(const char *bsp) { return bsp && (!strncmp(bsp, "d40", 3) || !strncmp(bsp, "c10", 3)); }
 
 /* #53 (Lead ruling 2026-11-07; F137 T4a never fit on a30_a: the details' ambd0 37 KB took the room, 38 KB free for 78 KB of allies): the human allies' voices (T4a) load
  * before the ambient details on the BSP a30_a only (story voices over flavour); the beds stay first and the variety keeps its place. a30_b and every other map: unchanged. */
