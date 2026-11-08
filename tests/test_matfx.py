@@ -215,6 +215,24 @@ class FloodDeath(unittest.TestCase):
         self.assertIn("kind==GP_EVENT_ACTOR_HURT ? ((int)target[2]&2)!=0 : a->death_kind==GP_HIT_EXPLOSION", level)
         self.assertIn("(hit && hit->kind == GP_HIT_EXPLOSION ? 2.0f : 0.0f)", (ROOT / "src" / "gameplay.c").read_text(encoding="utf-8"))
 
+    def test_sounds_die_first_before_the_variety_or_after_capped_chatter(self):
+        """#111 add-on (Lead option A): one permutation each, the die before the boom, after the early tiers and before the variety (capped variety: after the chatter), a refusal names the map and bytes."""
+        level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        body = level[level.index("static void flood_sounds_preload("):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("sfx_preload_n(flood_snd[k], 1) < 0", body)
+        self.assertIn('{ "infection die", "carrier_boom" }', body)
+        self.assertIn("NOT loaded on %s (%lu B;", body)
+        at = level.index("if (campaign_mode && !variety_cap_bytes()) flood_sounds_preload(name, AICA_LAZY_HEADROOM);")
+        for tier in ("if (allies_first) { sfx_set_preload_headroom(0); aivox_prepare_allies(&aivox);", "if (details_first) { sfx_set_preload_headroom(", "if (chatter_first) aivox_prepare_chatter(&aivox);"):
+            self.assertLess(level.index(tier), at, tier)
+        self.assertLess(at, level.index("for (unsigned i = 0; i < aica_variety_n"))
+        capped = level.index("if (campaign_mode && variety_cap_bytes()) flood_sounds_preload(name, chatter_headroom_bytes());")   # c40: after the T4 chatter, before the headroom ends
+        self.assertLess(level.index("!chatter_first) { sfx_set_preload_headroom(chatter_headroom_bytes()); aivox_prepare_chatter(&aivox); }"), capped)
+        self.assertLess(capped, level.index('sfx_set_preload_headroom(0);\n        load_sound_row("variety/chatter");'))
+        self.assertIn("flood_fx_at(MATFX_FLOOD_INFECTION,centre,flood_snd[0]);", level)
+        self.assertIn("flood_fx_at(MATFX_FLOOD_CARRIER,pos,flood_snd[1]);", level)
+
 
 if __name__ == "__main__":
     unittest.main()

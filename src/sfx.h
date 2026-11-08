@@ -53,6 +53,7 @@ int sfx_play(uint32_t tag_index, int volume, int pan);    /* resident permutatio
 void sfx_stop(int chan);                                  /* stops a channel sfx_play returned; chan < 0 ignored. Callers stop only clips still running: the channel is reused */
 int sfx_play_entry(uint32_t entry, int volume, int pan);  /* resident entry only (debug) */
 uint32_t sfx_duration_ms(uint32_t tag_index);             /* length of the tag's first permutation, 0 if unknown */
+uint32_t sfx_first_bytes(uint32_t tag_index);             /* encoded bytes of the tag's first permutation, 0 if unknown (a refused preload's row names them) */
 uint32_t sfx_entry_count(void);
 uint32_t sfx_resident_bytes(void);
 extern int sfx_log_verbose;   /* F-SERIAL-TIER: 0 QUIET: only the rows serial_tier.h keeps */

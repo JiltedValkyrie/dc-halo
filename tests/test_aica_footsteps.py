@@ -31,7 +31,8 @@ class AmbientLeavesHeadroom(unittest.TestCase):
         self.assertLess(at, LEVEL.index("ambient_init(name, map_file(\"sfx/ambient.bin\"), cluster_at);"))
         end = LEVEL.index("sfx_set_preload_headroom(0);\n        load_sound_row(\"variety/chatter\");", at)   # AICA tiers: the headroom spans the ambience (T3), the response variety and the chatter (T4), then ends (a30_a's early allies drop it for their own call, #53)
         self.assertLess(LEVEL.index("if (campaign_mode && aivox.loaded && !chatter_first) { sfx_set_preload_headroom(chatter_headroom_bytes()); aivox_prepare_chatter(&aivox); }", at), end)   # #53: c40 takes a 32 KB headroom for the T4 chatter
-        self.assertLess(end - LEVEL.index("!chatter_first) { sfx_set_preload_headroom(chatter_headroom_bytes());", at), 140)   # both chatter calls (d40 early, #45) sit inside the headroom
+        self.assertLess(end - LEVEL.index("!chatter_first) { sfx_set_preload_headroom(chatter_headroom_bytes());", at), 360)   # both chatter calls (d40 early, #45) sit inside the headroom; then only c40's Flood death sounds (#111)
+        self.assertLess(LEVEL.index("flood_sounds_preload(name, chatter_headroom_bytes());", at), end)
 
 
 if __name__ == "__main__":
