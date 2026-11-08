@@ -1,4 +1,4 @@
-"""The pause page's wording and the panel's note reserve (GitHub #48, Gouache's text): SAVE AND QUIT, the MAIN MENU note, three note lines reserved under every card with the
+"""The pause page's wording and the panel's note reserve (GitHub #48, Gouache's text): SAVE AND QUIT (the last row, #135: no MAIN MENU row), three note lines reserved under every card with the
 OBJECTIVE fixed below them, and the SKULLS line as the note's last, right-aligned line."""
 import unittest
 from pathlib import Path
@@ -13,12 +13,13 @@ def read(rel):
 class PauseNotes(unittest.TestCase):
     def test_wording(self):
         draw = read("src/menu_draw.c")
-        self.assertIn('"SETTINGS", "SAVE", "SAVE AND QUIT", "MAIN MENU" };', draw)   # #123: the menu row last
-        self.assertIn('"Saves your last checkpoint.", "Saves your last checkpoint, then leaves for the title.", "Opens the main menu. Your game waits here; B comes back." };', draw)
-        self.assertLessEqual(len("Opens the main menu. Your game waits here; B comes back."), 60)
+        self.assertIn('"SETTINGS", "SAVE", "SAVE AND QUIT" };', draw)   # #135: no MAIN MENU row, SAVE AND QUIT last
+        self.assertIn('"Saves your last checkpoint.", "Saves your last checkpoint, then leaves for the title." };', draw)
+        self.assertNotIn("Opens the main menu.", draw)
         menu_h = read("src/menu.h")
-        for row in ("#define PAUSE_ROW_SAVE 4", "#define PAUSE_ROW_SAVE_QUIT 5", "#define PAUSE_ROW_MAIN 6", "#define PAUSE_ROWS 7"):
+        for row in ("#define PAUSE_ROW_SAVE 4", "#define PAUSE_ROW_SAVE_QUIT 5", "#define PAUSE_ROWS 6"):
             self.assertIn(row, menu_h)
+        self.assertNotIn("PAUSE_ROW_MAIN", menu_h + read("src/menu.c"))
         self.assertNotIn('"QUIT TO TITLE" };', draw)
         self.assertIn("SAVE AND QUIT (saves your last checkpoint, then leaves for the title)", read("docs/CONTROLS.md"))
 

@@ -1692,12 +1692,9 @@ int main(void) {
     menu_init(&m);
     m.campaign_active=1;m.page=PAGE_PAUSE;
     assert(!m.debug_info);
-    assert(PAUSE_ROW_MAIN==PAUSE_ROWS-1 && PAUSE_ROW_SAVE_QUIT==PAUSE_ROW_MAIN-1 && PAUSE_ROW_SAVE==PAUSE_ROW_SAVE_QUIT-1 && PAUSE_ROW_SETTINGS==PAUSE_ROW_SAVE-1);   /* #123 order */
-    tap(&m,INPUT_UP);assert(m.pause_row==PAUSE_ROW_MAIN);   /* the menu row, the last row (#123) */
+    assert(PAUSE_ROWS==6 && PAUSE_ROW_SAVE_QUIT==PAUSE_ROWS-1 && PAUSE_ROW_SAVE==PAUSE_ROW_SAVE_QUIT-1 && PAUSE_ROW_SETTINGS==PAUSE_ROW_SAVE-1);   /* #123 order, #135 no MAIN MENU row */
+    tap(&m,INPUT_UP);assert(m.pause_row==PAUSE_ROW_SAVE_QUIT);   /* SAVE AND QUIT is the last row (#135) */
     tap(&m,INPUT_LEFT);assert(m.page==PAGE_PAUSE && !m.launch_level);   /* no value row on the list */
-    tap(&m,INPUT_ACCEPT);assert(m.page==PAGE_MAIN);
-    tap(&m,INPUT_BACK);assert(m.page==PAGE_PAUSE);   /* the game waits: back to the pause */
-    tap(&m,INPUT_UP);assert(m.pause_row==PAUSE_ROW_SAVE_QUIT);
     tap(&m,INPUT_UP);assert(m.pause_row==PAUSE_ROW_SAVE);
     tap(&m,INPUT_UP);assert(m.pause_row==PAUSE_ROW_SETTINGS);
     tap(&m,INPUT_ACCEPT);assert(m.page==PAGE_SETTINGS);
