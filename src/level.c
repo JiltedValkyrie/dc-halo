@@ -11262,7 +11262,7 @@ static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, 
 
 /* ---- The depleted shield on screen (docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield"): OpenCE damage.c:2660-2688 object_permutation_shield_regions puts a
  * region flagged `missing when shield is zero` on its second permutation when the shield is depleted (:652-677 object_deplete_shield, also on
- * every death: :549-598 object_deplete_body) and back on the first recharging tick (:2079-2103). The Jackal's `shield` region then shows
+ * every death: :555-598 object_deplete_body) and back on the first recharging tick (:2079-2103). The Jackal's `shield` region then shows
  * `~shield_off` (the bare arm emitter) instead of the energy shield. The renderer reads object->region_permutations, so the draw swaps it too.
  * The port: build_ctx asks shield_swap_prepare for the placement it is about to draw (the pairs come from bodymesh.bin, body_mesh_shield_swaps);
  * draw_regions shows those permutations for that model only. A map without bodymesh.bin keeps the shield drawn (as before). JACKAL_SHIELD_VISUAL 0
@@ -31287,7 +31287,7 @@ static void body_impact_fx(uint32_t id,const float pos[3],const float dir[3]) {
     const float at[3]={pos[0]+(to[0]-pos[0])*t.fraction,pos[1]+(to[1]-pos[1])*t.fraction,pos[2]+(to[2]-pos[2])*t.fraction};
     fx_blood_decal(&fx_pool,at,t.normal,sp->decal_radius,rgb);
 }
-/* #111: the Flood's death effects (OpenCE objects/damage.c; the recipes are export_matfx.py FLOOD_KEYS, capped): an infection form's death (object_deplete_body :549, its
+/* #111: the Flood's death effects (OpenCE objects/damage.c; the recipes are export_matfx.py FLOOD_KEYS, capped): an infection form's death (object_deplete_body :555, its
  * `body depleted effect`, and the effect's splat as one blood decal under it), a carrier's pop (object_destroy :648, `body destroyed effect`), a combat form or carrier hit by an
  * explosion (object_damage_body :1410-1418, `area damage effect`, threshold 0: GP_EVENT_ACTOR_HURT target[2] bit 1, or a kill with death_kind GP_HIT_EXPLOSION).
  * DREAMCAST: none farther than FLOOD_FX_FAR wu (a few pixels there; MATFX_DEATH_LIVE keeps two at once). The death and the pop play the effect's sound beside it
@@ -31885,7 +31885,7 @@ static void probe_census_add(const gameplay_actor_t *a, float length, uint32_t u
  * other: count, mover chunks, ms, blocked), the corner skips the budget deferred, and the worst probe's actor with the live actors within 3 wu of it. Under the Hitch row's cap. */
 #if SERIAL_VERBOSE
 static struct { uint32_t n[AI_PROBE_CALLERS], chunks[AI_PROBE_CALLERS], us[AI_PROBE_CALLERS], blocked[AI_PROBE_CALLERS], worst_us; int worst_slot; float worst_pos[3]; } hitchm;
-static uint32_t hitchm_deferred0;
+static uint32_t hitchm_deferred0, hitchm_steer0;   /* #122: the steer budget's deferrals too */
 static void hitchm_add(const gameplay_actor_t *a, float length, uint32_t us, int blocked) {
     const unsigned c = ai_probe_caller >= 0 && ai_probe_caller < AI_PROBE_CALLERS ? (unsigned)ai_probe_caller : 0u;
     hitchm.n[c]++; hitchm.chunks[c] += (uint32_t)(length * (1.0f / AMOVE_PROBE_STEP)) + 1u; hitchm.us[c] += us; hitchm.blocked[c] += blocked != 0;
@@ -31893,7 +31893,7 @@ static void hitchm_add(const gameplay_actor_t *a, float length, uint32_t us, int
 }
 #define HITCHM_ADD(a, length, us, blocked) do { if (serial_verbose) hitchm_add((a), (length), (us), (blocked)); } while (0)
 static void hitchm_row(void) {
-    static const char *const names[AI_PROBE_CALLERS] = { "other", "skip", "detour", "reach" };
+    static const char *const names[AI_PROBE_CALLERS] = { "other", "skip", "detour", "reach", "pick", "dive" };
     char buf[200];
     int n = snprintf(buf, sizeof(buf), "HITCHM #%u:", frame_profile.hitches);
     for (unsigned c = 0; c < AI_PROBE_CALLERS && n > 0 && n < (int)sizeof(buf); c++)
@@ -31904,10 +31904,10 @@ static void hitchm_row(void) {
         if (f->occupied && f->state != GP_DEAD &&
             shz_vec3_distance_sqr(shz_vec3_init(f->pos[0], f->pos[1], f->pos[2]), shz_vec3_init(hitchm.worst_pos[0], hitchm.worst_pos[1], hitchm.worst_pos[2])) <= 9.0f) crowd++;
     }
-    if (n > 0 && n < (int)sizeof(buf)) snprintf(buf + n, sizeof(buf) - (size_t)n, " | deferred %lu | worst %lu us slot %d, %u actors within 3 wu", (unsigned long)(ai_skip_deferred() - hitchm_deferred0), (unsigned long)hitchm.worst_us, hitchm.worst_slot, crowd);
+    if (n > 0 && n < (int)sizeof(buf)) snprintf(buf + n, sizeof(buf) - (size_t)n, " | deferred %lu steer %lu | worst %lu us slot %d, %u actors within 3 wu", (unsigned long)(ai_skip_deferred() - hitchm_deferred0), (unsigned long)(ai_steer_deferred() - hitchm_steer0), (unsigned long)hitchm.worst_us, hitchm.worst_slot, crowd);
     printf("%s\n", buf);
 }
-static void hitchm_frame_end(void) { memset(&hitchm, 0, sizeof(hitchm)); hitchm_deferred0 = ai_skip_deferred(); }
+static void hitchm_frame_end(void) { memset(&hitchm, 0, sizeof(hitchm)); hitchm_deferred0 = ai_skip_deferred(); hitchm_steer0 = ai_steer_deferred(); }
 #else
 #define HITCHM_ADD(a, length, us, blocked) ((void)0)
 #endif
@@ -34713,7 +34713,7 @@ static int vc_damage(void *user, int vi, float fraction) {
     if (vi >= 0 && vi < 64 && (gameplay.vehicle_no_damage >> vi & 1u)) return 0;   /* damage.c:1238: the body takes none */
     return vehicle_ready ? vehicle_damage(&vehicles, &vehicle_defs, vi, fraction) : 0;
 }
-/* 53 VF1: the death blast of a vehicle whose body was just depleted (objects/damage.c object_deplete_body :549 -> the collision model's body depleted effect -> effects.c :1739
+/* 53 VF1: the death blast of a vehicle whose body was just depleted (objects/damage.c object_deplete_body :555 -> the collision model's body depleted effect -> effects.c :1739
  * the effect's damage part; sfx/vehfx.bin, src/vehfx.h): the Ghost, Wraith and Banshee only (the Warthog and the Scorpion have a maximum body vitality of 0 and no effect). */
 static int vc_death(void *user, int vi, gameplay_vehicle_blast_t *out) {
     (void)user;

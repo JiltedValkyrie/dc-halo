@@ -363,15 +363,16 @@ static int probe_mover(const amove_body_t *who, float pos[3], const float delta[
     int steps = want >= (float)AMOVE_PROBE_MAX_STEPS ? AMOVE_PROBE_MAX_STEPS : (int)want + 1;   /* a long delta widens the chunk instead of costing more steps */
     float chunk[3] = { delta[0] / steps, delta[1] / steps, 0.0f }, chunk_length = length / steps;
     float heading[2] = { delta[0] / length, delta[1] / length }, covered = 0.0f, ground_z = p[2];
-    int blocked = 0, fall_left = AMOVE_PROBE_FALL_TICKS;
+    int blocked = 0, fall_left = AMOVE_PROBE_FALL_TICKS, work = 0;   /* work: mover calls so far (AMOVE_PROBE_WORK_CAP) */
     for (int i = 0; i < steps; i++) {
+        if (work >= AMOVE_PROBE_WORK_CAP) { blocked = 1; frame.probe_capped++; break; }   /* #122: out of work, blocked where it got */
         float before[3] = { p[0], p[1], p[2] };
         float expected = climber ? chunk_length : free_xy(&tmp.st.ground_plane, heading, k, chunk_length);
         bipmove_input_t in;
         build_input(&in, &tmp.st, who, chunk);
         bipmove_physics_t step;
         bipmove_actor_step(M.bsp, &tmp.st, k, &in, p, &step);
-        frame.probe_steps++;
+        frame.probe_steps++; work++;
         /* Progress ALONG the walk, not the xy length: a wall met at a glancing angle slides the body sideways at most of its speed, and a length
          * counted that slide as progress, so the steering's corner skip took a straight line through a door jamb for walkable (a10 cryo tech: the
          * portal of the open door was skipped and he hugged the bay wall toward the closed door instead) */
@@ -390,7 +391,7 @@ static int probe_mover(const amove_body_t *who, float pos[3], const float delta[
                 float base[3], height, width, down[3] = { 0.0f, 0.0f, -room }, landed_at[3], landed_velocity[3];
                 bipmove_hit_t floor_hit[1];
                 bipmove_pill(k, &gin, p, base, &height, &width);
-                frame.probe_steps++;
+                frame.probe_steps++; work++;
                 int hit = bipmove_move_pill(M.bsp, base, down, height, width, 1, landed_at, landed_velocity, floor_hit) >= 1;
                 if (hit && floor_hit[0].plane.n[2] >= k->minimum_normal_k) {
                     p[2] += landed_at[2] - base[2];
@@ -402,11 +403,11 @@ static int probe_mover(const amove_body_t *who, float pos[3], const float delta[
                 } else if (hit) {
                     const float none[3] = { 0.0f, 0.0f, 0.0f };
                     tmp.st.velocity[0] = tmp.st.velocity[1] = tmp.st.velocity[2] = 0.0f;   /* do not carry the chunk's speed (a climb's upward speed would keep the body up for ticks) */
-                    while (tmp.st.airborne && p[2] >= ground_z - AMOVE_PROBE_DROP && fall_left > 0) {
+                    while (tmp.st.airborne && p[2] >= ground_z - AMOVE_PROBE_DROP && fall_left > 0 && work < AMOVE_PROBE_WORK_CAP) {
                         bipmove_input_t tin;
                         build_input(&tin, &tmp.st, who, none);
                         bipmove_actor_step(M.bsp, &tmp.st, k, &tin, p, &step);
-                        frame.probe_steps++;
+                        frame.probe_steps++; work++;
                         fall_left--;
                     }
                     landed = !tmp.st.airborne && p[2] >= ground_z - AMOVE_PROBE_DROP;

@@ -337,6 +337,7 @@ static void world_tests(void) {
     }
     CHECK(worst <= AMOVE_PROBE_MAX_WORK, "a 50 wu probe took %u steps (cap %d)", worst, AMOVE_PROBE_MAX_WORK);
     printf("probe_steps_50wu_worst %u\n", worst);
+    CHECK(AMOVE_PROBE_WORK_CAP >= AMOVE_PROBE_MAX_STEPS, "#122: a clean walk (one call a chunk) never meets the work cap (%d < %d)", AMOVE_PROBE_WORK_CAP, AMOVE_PROBE_MAX_STEPS);
 
     /* a gentle ramp: the mover keeps its speed ALONG the slope, so the xy a probe makes is under the length (0.9977 here) although nothing blocks; the probe's answer is the
      * share of the walk covered, which is all of it (level.c ai_body_trace_for used the xy and refused the corner skip). b30a (15.02 -60.68 6.00) -> (13.72 -62.64) drops 0.15 wu */
