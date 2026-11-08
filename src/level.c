@@ -29265,15 +29265,18 @@ static void pickup_sounds_find(void) {
  * capped-variety map, c40: its chatter headroom), and the variety leaves their bytes free (sound_reserve_bytes). The die first: on a tight map the boom is the one refused,
  * with a row that names the map and the bytes. sfx_play plays resident clips only: a refused one is silent, never a CD read in a pop. */
 /* The AICA bytes the response variety leaves free above AICA_LAZY_HEADROOM for what ranks above it and loads after it (Lead 2026-11-08): this BSP's vehicle and machine loop
- * blocks (vehl<n>) that are not resident yet (a map without vehicles.bin, a10 and c20, loads them after the chatter; the others loaded them first, 0 here) and the Flood sounds. */
+ * blocks (vehl<n>) that are not resident yet (a map without vehicles.bin, a10 and c20, loads them after the chatter; the others loaded them first, 0 here) and the Flood sounds,
+ * plus FLOOD_RESERVE_SLACK on a map with them (#111, Lead 2026-11-08; b2 c20_4: the 3 KB of late chatter took the last of the reserve, carrier_boom 31,729 B refused 3,789 B short). */
+#define FLOOD_RESERVE_SLACK (8u * 1024u)
 static uint32_t sound_reserve_bytes(void) {
     uint32_t bytes = 0;
     for (uint32_t i = 0, n = sfx_block_count(); i < n; i++) {
         sfx_block_t b;
         if (sfx_block_get(i, &b) == 0 && !strncmp(b.name, "vehl", 4) && sfx_block_in_area(i)) bytes += sfx_block_need_bytes(b.first, b.count);
     }
-    for (int k = 0; k < 2; k++) if (flood_snd[k] != WPN_NONE) bytes += sfx_first_bytes(flood_snd[k]);
-    return bytes;
+    uint32_t flood = 0;
+    for (int k = 0; k < 2; k++) if (flood_snd[k] != WPN_NONE) flood += sfx_first_bytes(flood_snd[k]);
+    return bytes + flood + (flood ? FLOOD_RESERVE_SLACK : 0u);
 }
 static void flood_sounds_preload(const char *map, uint32_t headroom) {
     static const char *const what[2] = { "infection die", "carrier_boom" };
