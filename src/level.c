@@ -21738,12 +21738,17 @@ static void screen_fx_draw(const cinematic_frame_t *frame) {
  *   layer 3 boost: a white quad, DESTCOLOR / DESTCOLOR = 2x (a second one without the noise layer at 4x; PVR factor limit 2 per layer).
  * ADAPT: the noise mix is a HYPOTHESIS (lerp by intensity, combiner words undecoded). The layers are submitted first in the translucent list (the late polygons are the ones a
  * full bin drops under AA 2X) at the screen's own z, depth write off, fog off.
- * GATE: the 0.5 s frame time (frame_profile). Over SCREEN_FX_GATE_MS for 15 frames the look steps down: 4x -> 2x, then no noise, then no scanlines. No step back inside a segment
- * (a restore test would never fire at a steady 30 fps and would hunt at 60); a look that starts again (vfx_on) begins at full. Layers per level at 4x: 3, 2, 2, 1.
+ * GATE: the 0.5 s frame time (frame_profile). Over SCREEN_FX_GATE_MS for 15 frames the look steps down: 4x -> 2x, and no further (SCREEN_FX_GATE_FLOOR). No step back inside
+ * a segment (a restore test would never fire at a steady 30 fps and would hunt at 60); a look that starts again (vfx_on) begins at full. Layers per level at 4x: 3, 2.
+ * #113 (her c10 x50 side-by-side 2026-11-07, "the filter is missing"): the gate went on to no noise and no scanlines, and x50 is one segment 1813-8938 (OpenCE: one set_video
+ * look over the footage and its rewinds), so one slow half second left only the boost for the rest of the scene. The scanlines and noise ARE the look: they stay.
  * ms ESTIMATES (about 3 ms per 640x480 layer, 6 ms under AA 2X), not measured.
  * Z: mask 500, noise 600, boost 700, all under the HUD (1000): the translucent list is auto-sorted, equal z has no order, and the mask must come before the 2x layers. */
 #define SCREEN_FX_NOISE_I   1.0f
 #define SCREEN_FX_GATE_MS   40.0
+#define SCREEN_FX_GATE_FLOOR 1   /* #113: the deepest step, 4x -> 2x; the scanlines and noise stay */
+#define VFX_NOISE_BYTES (64 * 64 * sizeof(uint16_t))
+#define VFX_STRIP_BYTES (8 * 8 * sizeof(uint16_t))
 static pvr_ptr_t vfx_noise_tex, vfx_strip_tex;
 static pvr_poly_hdr_t vfx_mask_hdr, vfx_noise_hdr[2], vfx_boost_hdr;   /* noise: [0] DESTCOLOR / ZERO, [1] DESTCOLOR / DESTCOLOR */
 static uint8_t vfx_state;   /* 0 untried, 1 ready, 2 no VRAM */
@@ -21758,7 +21763,7 @@ static void vfx_release(void) {
 
 static int vfx_ready(void) {
     if (vfx_state == 0) {
-        uint16_t *noise = memalign(32, 64 * 64 * sizeof(uint16_t)), *strip = memalign(32, 8 * 8 * sizeof(uint16_t));   /* temporary: the tiles live in VRAM, no resident copy */
+        uint16_t *noise = memalign(32, VFX_NOISE_BYTES), *strip = memalign(32, VFX_STRIP_BYTES);   /* temporary: the tiles live in VRAM, no resident copy */
         static const uint8_t row_alpha[4] = { 3, 3, 11, 15 };   /* 1 - luma of the map's centre rows (0.81, 0.81, 0.28, 0.01) */
         vfx_state = 2;
         if (!noise || !strip) { free(noise); free(strip); return 0; }
@@ -21775,11 +21780,11 @@ static int vfx_ready(void) {
             noise[i] = (uint16_t)((v[0] >> 3) << 11 | (v[1] >> 2) << 5 | v[2] >> 3);
         }
         for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) strip[y * 8 + x] = (uint16_t)(row_alpha[y & 3] << 12);
-        vfx_noise_tex = pvr_mem_malloc(sizeof(noise));
-        vfx_strip_tex = pvr_mem_malloc(sizeof(strip));
+        vfx_noise_tex = pvr_mem_malloc(VFX_NOISE_BYTES);   /* #113: was sizeof(noise), the POINTER: 4 B of VRAM, the tiles read whatever lay after it */
+        vfx_strip_tex = pvr_mem_malloc(VFX_STRIP_BYTES);
         if (vfx_noise_tex && vfx_strip_tex) {
-            pvr_txr_load(noise, vfx_noise_tex, sizeof(noise));
-            pvr_txr_load(strip, vfx_strip_tex, sizeof(strip));
+            pvr_txr_load(noise, vfx_noise_tex, VFX_NOISE_BYTES);
+            pvr_txr_load(strip, vfx_strip_tex, VFX_STRIP_BYTES);
             pvr_poly_cxt_t c;
             pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED, 8, 8, vfx_strip_tex, PVR_FILTER_NONE);
             c.gen.culling = PVR_CULLING_NONE; c.gen.fog_type = PVR_FOG_DISABLE;
@@ -21835,7 +21840,7 @@ static void screen_fx_video_draw(const cinematic_frame_t *frame) {
     if (!vfx_on) { vfx_on = 1; vfx_level = vfx_hot = 0; }   /* a look that starts again begins at full */
     if (frame_profile.valid) {   /* the gate: steps counted in frames of the 0.5 s average, down only */
         if (frame_profile.frame_ms <= SCREEN_FX_GATE_MS) vfx_hot = 0;
-        else if (++vfx_hot >= 15 && vfx_level < 3) { vfx_level++; vfx_hot = 0; }
+        else if (++vfx_hot >= 15 && vfx_level < SCREEN_FX_GATE_FLOOR) { vfx_level++; vfx_hot = 0; printf("VIDEO GATE: tape look boost capped at 2x, %.1f ms\n", frame_profile.frame_ms); }   /* once a segment */
     }
     unsigned boost = frame->screen_video == 3 ? 4 : frame->screen_video == 2 ? 2 : 1;
     if (vfx_level >= 1 && boost > 2) boost = 2;
