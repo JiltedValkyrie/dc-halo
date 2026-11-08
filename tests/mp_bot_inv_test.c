@@ -57,7 +57,9 @@ int main(void) {
         total += s;
         if (s) gap = 0; else if (t % 120 < 100 && ++gap > worst) worst = gap;   /* ticks it wanted to fire and could not */
     }
-    CHECK(worst <= 90, "never dry more than 3 s with ammo coming (longest stretch without a shot, ticks)");
+    /* #97: at the guns' real rate (no backlog) the worst stretch is the walk, the pistol's reload, then the idle swap back to the rifle and its reload:
+     * 25 + 35 + 15 + 44 = 119 ticks (it passed under 90 only while a stale trigger emptied a magazine 4 rounds a tick) */
+    CHECK(worst <= 25 + 35 + MP_INV_SWAP_TICKS + 44, "never dry more than the walk, two reloads and a swap with ammo coming (longest stretch without a shot, ticks)");
     CHECK(total > 1500 && swaps >= 10, "it shoots all the time and swaps guns when one runs dry (shots, swaps)");
     printf("  inventory sim: %d shots in 20000 ticks, longest wait %d ticks, %d swaps\n", total, worst, swaps);
 
