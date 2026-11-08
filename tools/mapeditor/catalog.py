@@ -131,6 +131,7 @@ class Entity:
     override: "str | None" = None    # None | 'mesh' | 'card' as stored in the working profile
     # extras (all defaulted; the SPEC fields above are the contract)
     script_created: bool = False     # placement_flags bit 0 'not automatic': OpenCE creates it only from a script
+    draw_off: bool = False           # placements: profile draw_off, 'Draw: off (still in game)': loaded and solid, never drawn in gameplay
     name_index: "int | None" = None   # placements: the scenario object-names row (None: no name), shown by the Details ID rows
     placement_flags: int = 0         # placements: the scenario placement flags word (bit 0 not automatic)
     parent_object: "int | None" = None   # cutscene attachment parent (object index) when attached at this tick

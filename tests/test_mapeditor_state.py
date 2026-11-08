@@ -534,11 +534,11 @@ class GroupConvert(StateCase):
         self.cut("level:a10a")
         r = s.set_enabled(["pl:machine:0"], False)
         self.assertEqual(r.changed, [])
-        self.assertEqual(r.skipped[0][1], "Can't remove: the mission script uses this door.")
+        self.assertEqual(r.skipped[0][1], "Can't remove: doors, lifts and tubes are game devices the scripts rely on. Use 'Draw: off' to hide one.")
         f = s.shared_fields(["pl:machine:0"])
         self.assertTrue(f.enabled.visible)
         self.assertFalse(f.enabled.enabled)
-        self.assertEqual(f.enabled.reason, "Can't remove: the mission script uses this door.")
+        self.assertEqual(f.enabled.reason, "Can't remove: doors, lifts and tubes are game devices the scripts rely on. Use 'Draw: off' to hide one.")
         self.assertEqual(dict(f.extras)["Draws out to"], "46 m (15 wu, model default)")
         self.cut()
         self.assertFalse(s.shared_fields([self.key(0)]).cull.visible)
@@ -1004,7 +1004,7 @@ class RemoveFromGame(StateCase):
         s = self.state                                                   # level:a10a
         plan = s.can_delete(["pl:machine:0", "gp:volume:0", "gp:spawn:0"])
         self.assertEqual(plan.keys, ["gp:spawn:0"])                     # an AI spawn can go
-        self.assertEqual(dict(plan.refused), {"pl:machine:0": "Can't remove: the mission script uses this door.",
+        self.assertEqual(dict(plan.refused), {"pl:machine:0": "Can't remove: doors, lifts and tubes are game devices the scripts rely on. Use 'Draw: off' to hide one.",
                                               "gp:volume:0": S.MARKER_REMOVE_TEXT})
         self.cut()
         plan = s.can_delete([self.key(0)])
@@ -1096,7 +1096,7 @@ class SaveAndCategories(StateCase):
         items = {i.key: i for i in self.state.outliner_items()}
         self.assertEqual(items["gp:door:0"].group, ("Doors & switches", "door_1"))
         self.assertEqual(items["pl:machine:0"].group, ("Doors & switches", "door_1"))
-        self.assertEqual(self.state.can_delete(["gp:door:0"]).refused[0][1], "Can't remove: the mission script uses this door.")
+        self.assertEqual(self.state.can_delete(["gp:door:0"]).refused[0][1], "Can't remove: doors, lifts and tubes are game devices the scripts rely on. Use 'Draw: off' to hide one.")
 
 
 class SharedFieldRules(StateCase):
@@ -1167,6 +1167,44 @@ class SharedFieldRules(StateCase):
         ex = dict(self.state.shared_fields(["pl:scenery:0", "pl:scenery:1"]).extras)   # several: no per-object rows
         self.assertNotIn("ID", ex)
         self.assertIn("Not automatic", ex)
+
+    def test_draw_off_sets_undoes_mixes_and_skips_what_cannot_take_it(self):
+        # 'Draw: off (still in game)' (#121 feature): a level placement only, profile draw_off, one undo step, mixed in a multi-selection
+        self.cut("level:a10b")
+        s = self.state
+        f = s.shared_fields(["pl:scenery:1"])
+        self.assertTrue(f.nodraw.visible and f.nodraw.enabled)
+        self.assertIs(f.nodraw.value, False)
+        self.assertIn("Still in the game", f.nodraw.reason)
+        r = s.set_draw_off(["pl:scenery:1"], True)
+        self.assertEqual(r.changed, ["pl:scenery:1"])
+        self.assertTrue(s.lookup("pl:scenery:1").draw_off)
+        self.assertEqual(s._row("pl:scenery:1")["draw_off"], True)
+        self.assertIn("Not drawn", {i.key: i for i in s.outliner_items()}["pl:scenery:1"].badges)
+        self.assertIn("NOT DRAWN", {i.key: i for i in s.outliner_items()}["pl:scenery:1"].tooltip)
+        self.assertIs(s.shared_fields(["pl:scenery:1", "pl:scenery:0"]).nodraw.value, S.MIXED)
+        self.assertEqual(s.set_draw_off(["pl:scenery:1"], True).skipped[0][1], "already not drawn")
+        r = s.set_draw_off(["pl:scenery:1", "pl:scenery:0", "pl:machine:0"], True)
+        self.assertEqual(r.changed, ["pl:scenery:0"])
+        self.assertEqual(dict(r.skipped)["pl:machine:0"], s.DRAW_OFF_DOOR_TEXT)   # the fake machine is a door: refused
+        s.undo()
+        self.assertFalse(s.lookup("pl:scenery:0").draw_off)
+        self.assertTrue(s.lookup("pl:scenery:1").draw_off)
+        s.undo()
+        self.assertFalse(s.lookup("pl:scenery:1").draw_off)
+        self.assertEqual(s.set_draw_off(["pl:biped:0"], True).skipped[0][1], S.NOT_IN_CAMPAIGN_TEXT)   # the campaign never loads a biped .pl row
+        self.assertFalse(s.shared_fields(["pl:biped:0"]).nodraw.visible)
+
+    def test_draw_off_is_refused_for_a_door_in_plain_words(self):
+        # #126: an undrawn door still gates its portal (src/level.c door_gates_portal) and leaves a see-through hole
+        from dataclasses import replace
+        self.cut("level:a10b")
+        e = self.state.lookup("pl:machine:0")
+        door = replace(e, model_name="levels" + chr(92) + "a10" + chr(92) + "devices" + chr(92) + "doors" + chr(92) + "door small" + chr(92) + "door small")
+        tube = replace(e, model_name="levels" + chr(92) + "a10" + chr(92) + "devices" + chr(92) + "cryotube" + chr(92) + "cryotube")
+        self.assertEqual(self.state._draw_skip(door), self.state.DRAW_OFF_DOOR_TEXT)
+        self.assertIsNone(self.state._draw_skip(tube))
+        self.assertIn("see-through gap", self.state.DRAW_OFF_DOOR_TEXT)
 
     def test_representation_value_or_mixed(self):
         self.cut()

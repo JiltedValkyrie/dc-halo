@@ -27,6 +27,10 @@ cutscene_hidden (actors and placements): true = 'Hide in cutscene'. The object s
   render_object_list): a Dreamcast VRAM / fill departure the user picks. Baked as cinematics.bin OP_HIDE (actors) and .pl byte
   29 bit 4 (placements).
 
+draw_off (placements only): true = 'Draw: off (still in game)'. The object is still loaded and stays in the game (collision, door / device state, script create /
+  destroy / alive) but gameplay never draws it. Cutscenes ignore it (a cinematic keeps its own budget). OpenCE draws every object (render_objects.c
+  render_object_list): a Dreamcast draw-cost departure the user picks. Baked as .pl byte 29 bit 6 (src/level.c PL_NO_DRAW).
+
 hero (actors only): 'on' | 'off' (absent = the rules): the 'Hero shadow' checkbox. The WORLD SERIES / CALIBUR / HIGH shadow volumes go to the hero list
   (the Chief, Keyes, Johnson, the speaking pilot, engineer and crew: src/shadow.c shadow_character_class); 'on' puts this actor on it (a hostile
   or an extra too, never Cortana), 'off' takes it off. A Dreamcast budget choice, OpenCE has one shadow rule. Baked as cinematics.bin OP_HERO
@@ -367,6 +371,9 @@ def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
                 row.pop("cull_distance", None)
             if not row.get("disabled"):
                 row.pop("disabled", None)
+    for row in out["placements"]:
+        if isinstance(row, dict) and row.get("draw_off") in (None, False):
+            row.pop("draw_off", None)
     for row in (*out["actors"], *out["placements"]):
         if isinstance(row, dict) and row.get("cutscene_hidden") in (None, False):
             row.pop("cutscene_hidden", None)
@@ -588,9 +595,9 @@ def halo_bytes(halo: dict | None) -> bytes:
 def set_placement_override(profile: dict, kind: str, block_index: int, model_tag: int, pos,
                            representation: str | None, name: str | None = None, *,
                            cull_distance=None, disabled=None, lod=None, hidden=None,
-                           offset=None, yaw_offset=None, halo=None) -> None:
+                           offset=None, yaw_offset=None, halo=None, draw_off=None) -> None:
     """Set the overrides of one level placement: Model/Card, draw distance (world units), disabled (left out of the
-    .pl), character LOD (high / low), hidden (not drawn in cutscenes), offset / yaw offset (world units / degrees) and halo
+    .pl), character LOD (high / low), hidden (not drawn in cutscenes), draw_off (not drawn in gameplay, still in the game), offset / yaw offset (world units / degrees) and halo
     (a camera-facing glow disc, see the module doc comment). A row with nothing set (Default everywhere) is removed.
 
     `model_tag` and `pos` are the staleness checks: the validator and the .pl writer reject the row when the
@@ -606,10 +613,11 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
     off = bool(disabled)
     level = normalize_lod(lod)
     hide = bool(hidden)
+    nodraw = bool(draw_off)
     move, turn = normalize_offset(offset), normalize_yaw_offset(yaw_offset)
     glow = normalize_halo(halo)
     clear_placement_override(profile, kind, block_index)
-    if rep is not None or cull is not None or off or level is not None or hide or move or turn or glow:
+    if rep is not None or cull is not None or off or level is not None or hide or nodraw or move or turn or glow:
         row = {"kind": kind, "block_index": int(block_index), "model_tag": int(model_tag),
                "pos": [float(v) for v in pos]}
         if rep is not None:
@@ -622,6 +630,8 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
             row["disabled"] = True
         if hide:
             row["cutscene_hidden"] = True
+        if nodraw:
+            row["draw_off"] = True
         if move:
             row["offset"] = move
         if turn:
@@ -668,13 +678,14 @@ REPRESENTATION_BYTE = {None: 0, "mesh": 1, "card": 2}   # .pl byte 29 bits 0-1 (
 PL_LOD_SHIFT = 2   # .pl byte 29 bits 2-3: the LOD code (LOD_CODE; src/level.c placement_t.lod)
 PL_CUTSCENE_HIDDEN = 0x10   # .pl byte 29 bit 4: 'Hide in cutscene' (src/level.c PL_CINEMA_HIDDEN)
 PL_AT_REST = 0x20   # .pl byte 29 bit 5: a scenario item created at rest (weapon flags / equipment misc flags bit 0; src/level.c PL_AT_REST)
+PL_NO_DRAW = 0x40   # .pl byte 29 bit 6: 'Draw: off (still in game)' (src/level.c PL_NO_DRAW): loaded and solid, never drawn in gameplay
 
 
-def pl_flags_byte(representation_byte: int, lod: int, cutscene_hidden: bool = False, at_rest: bool = False) -> int:
-    """.pl byte 29: representation in bits 0-1, LOD code in bits 2-3, hidden in cutscenes bit 4, item at rest bit 5 (bits 6-7 zero)."""
+def pl_flags_byte(representation_byte: int, lod: int, cutscene_hidden: bool = False, at_rest: bool = False, no_draw: bool = False) -> int:
+    """.pl byte 29: representation in bits 0-1, LOD code in bits 2-3, hidden in cutscenes bit 4, item at rest bit 5, not drawn in gameplay bit 6 (bit 7 zero)."""
     if not 0 <= int(representation_byte) <= 2 or not 0 <= int(lod) <= 2:
         raise ValueError(f".pl representation {representation_byte} / lod {lod} out of range")
-    return int(representation_byte) | int(lod) << PL_LOD_SHIFT | (PL_CUTSCENE_HIDDEN if cutscene_hidden else 0) | (PL_AT_REST if at_rest else 0)
+    return int(representation_byte) | int(lod) << PL_LOD_SHIFT | (PL_CUTSCENE_HIDDEN if cutscene_hidden else 0) | (PL_AT_REST if at_rest else 0) | (PL_NO_DRAW if no_draw else 0)
 
 
 def placement_representation_byte(profile: dict | None, kind: str, block_index: int) -> int:
@@ -1125,6 +1136,21 @@ def _check_hidden(row, key, issues: list):
     return hidden
 
 
+def is_door_machine(kind: str, model_name: str | None) -> bool:
+    """A machine whose model is a door (src/level.c door_named: the last path part holds 'door'): an undrawn door leaves a hole where it gates a portal
+    (door_gates_portal), so 'Draw: off' is refused for it."""
+    return kind == "machine" and "door" in (model_name or "").replace("/", "\\").rsplit("\\", 1)[-1].lower()
+
+
+def _check_draw_off(row, key, issues: list):
+    """The row's draw_off as a bool, or None after an ERROR (not true / false)."""
+    value = row.get("draw_off", False)
+    if not isinstance(value, bool):
+        issues.append(_issue(ERROR, "draw_off_invalid", f"{key}: draw_off must be true or false, not {value!r}", key))
+        return None
+    return value
+
+
 def _check_hero(row, key, issues: list):
     """The row's hero ('on' / 'off' / None), or False (an ERROR issue added) when it is not one of them."""
     try:
@@ -1275,6 +1301,9 @@ def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
     hidden = _check_hidden(row, key, issues)
     if hidden is None:
         return
+    nodraw = _check_draw_off(row, key, issues)
+    if nodraw is None:
+        return
     moved = _check_offset(row, key, issues)
     if moved is False:
         return
@@ -1282,7 +1311,7 @@ def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
     glow = _check_halo(row, key, issues)
     if glow is False:
         return
-    if rep is None and cull is None and not disabled and level is None and not hidden and not move and not turn and not glow:
+    if rep is None and cull is None and not disabled and level is None and not hidden and not nodraw and not move and not turn and not glow:
         issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default)", key))
     if glow and disabled:
         issues.append(_issue(WARNING, "halo_on_disabled", f"{key}: a halo has no effect on a removed placement", key))
@@ -1298,6 +1327,10 @@ def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
         _offset_info(key, move, turn, issues)
     if hidden and disabled:
         issues.append(_issue(WARNING, "hidden_on_disabled", f"{key}: hide in cutscene has no effect on a removed placement", key))
+    if nodraw and disabled:
+        issues.append(_issue(WARNING, "draw_off_on_disabled", f"{key}: draw off has no effect on a removed placement", key))
+    elif nodraw:
+        issues.append(_issue(INFO, "draw_off_set", f"{key} is loaded but never drawn in gameplay (user departure: OpenCE draws every object)", key))
     elif hidden:
         issues.append(_issue(INFO, "placement_hidden", f"{key} is not drawn in cutscenes (user departure: OpenCE draws it)", key))
     if disabled and kind in NEVER_DISABLE_KINDS:

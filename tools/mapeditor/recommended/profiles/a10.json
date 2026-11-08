@@ -553,8 +553,8 @@
     }
   ],
   "baseline": "6539e46cae7696042158c97414e28fd13c9020754e9ea8fa98e6fd34d851f57c",
-  "created_utc": "2026-11-05T03:23:45.541026+00:00",
-  "id": "8003acf5-3cb0-5164-8adc-1028f7d43346",
+  "created_utc": "2026-11-08T18:11:33.589807+00:00",
+  "id": "610d6ac7-5713-5e53-aceb-7b65a04ada1d",
   "name": "Recommended Settings",
   "placements": [
     {
@@ -1588,8 +1588,21 @@
       ]
     },
     {
+      "block_index": 2,
+      "draw_off": true,
+      "kind": "machine",
+      "model_tag": 1675,
+      "name": "cryotube #2",
+      "pos": [
+        -54.86940002441406,
+        -4.668222904205322,
+        -0.01422320306301117
+      ]
+    },
+    {
       "block_index": 3,
       "cutscene_hidden": true,
+      "draw_off": true,
       "kind": "machine",
       "model_tag": 1675,
       "name": "cryotube #3",
@@ -1633,6 +1646,18 @@
         -62.17026901245117,
         -4.668222904205322,
         -0.014223216101527214
+      ]
+    },
+    {
+      "block_index": 7,
+      "draw_off": true,
+      "kind": "machine",
+      "model_tag": 1675,
+      "name": "cryotube #7",
+      "pos": [
+        -53.16986083984375,
+        -4.668222904205322,
+        -0.014223208650946617
       ]
     },
     {

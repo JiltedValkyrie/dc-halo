@@ -100,6 +100,16 @@ names as raw ids, so only the campaign package's create / destroy / door events 
 AUTOMATIC. The Outliner search matches the id (`scenery:181`). *Remove from game* warns only when a script really references the object.
 Editor only: no game RAM, VRAM or audio cost.
 
+## Draw: off (still in game)
+
+Details > *In the game* has **Draw: off (still in game)** for level objects (any selection, many at once; *mixed* when they disagree; one undo step). The object stays
+in the game: it is loaded, solid, a door or lift keeps working, scripts create and destroy it as ever. Only the drawing is skipped, so the game spends no time on its
+triangles (a cryotube is 2,031 triangles in 9 parts). The Outliner says *Not drawn*, the label ends `NOT DRAWN`. A cutscene still draws it (a cinematic keeps its own
+budget). It saves draw time only: the model and its textures stay in memory when another object uses them (the Chief's tubes use the same model), so RAM, VRAM and audio
+are the same. Different from *In the game* off, which removes the object. Profile field `draw_off` (placement row), baked as `.pl` byte 29 bit 6 (`0x40`, `src/level.c
+PL_NO_DRAW`, `placement_t.nodraw`, one skip in `draw_models`). OpenCE draws every object (`render_objects.c render_object_list`): a Dreamcast departure the user picks
+(FEATURE_GAPS F-DRAW-OFF). The shipped a10 Recommended Settings use it on the three cryotube machines machine:2, :3 and :7 (a10a), not the Chief's tubes.
+
 ## Remove from game (Delete)
 
 **Delete** (viewport or Outliner), *Edit > Remove from game*, the right-click menu, or unticking **In the game** removes the
@@ -109,7 +119,7 @@ labelled `[REMOVED]` (so you can find and put them back) and are left out of the
 
 | Selected | What happens |
 |---|---|
-| Doors, lifts and switches (machines, controls) | *Can't remove: the mission script uses this door / switch.* |
+| Doors, lifts and switches (machines, controls) | *Can't remove: doors, lifts and tubes are game devices the scripts rely on. Use 'Draw: off' to hide one.* (switches: *the mission script uses this switch*) |
 | Triggers, script events, start points | *Can't remove: triggers, script events and start points belong to the mission script.* |
 | Cutscene actors | *Cutscene people can't be removed - make them a flat picture or change their model.* |
 | A named object a mission script creates or destroys (the package's object events), a "not automatic" row, or an object a cutscene uses | asks *A mission script uses this - remove anyway?* |
