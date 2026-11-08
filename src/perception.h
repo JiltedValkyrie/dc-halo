@@ -64,13 +64,13 @@ static inline void perception_vision_distances(const wpn_percep_t *p, float maxi
     if (angle < central) *partial = maximum_distance;
     else {
         const float t = perception_span(angle, central, p->max_angle);
-        *partial = (1.0f - t) * maximum_distance + peripheral * t;
+        *partial = shz_lerpf(maximum_distance, peripheral, t);
     }
     const float full_angle = PERCEPTION_FULL_ANGLE * central;
     if (angle < full_angle) *full = min_full;
     else {
         const float t = perception_span(angle, full_angle, p->max_angle);
-        *full = (1.0f - t) * min_full + min_partial * t;
+        *full = shz_lerpf(min_full, min_partial, t);
     }
 }
 

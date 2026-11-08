@@ -24,6 +24,15 @@ def build_and_run(test, sources, tmp, extra=()):
 
 class Perception(unittest.TestCase):
     @unittest.skipUnless(CC, "host gcc missing")
+    def test_the_lerps_stay_within_two_ulp_of_the_old_form(self):
+        """shz_lerpf in perception_vision_distances: at most 2 ulp of the larger end point from (1 - t) a + t b over 49 k samples, inside the end points, exact at the span ends."""
+        with tempfile.TemporaryDirectory() as tmp:
+            build, exe = build_and_run("perception_lerp_test.c", [], tmp)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    @unittest.skipUnless(CC, "host gcc missing")
     def test_the_vision_rules(self):
         with tempfile.TemporaryDirectory() as tmp:
             build, exe = build_and_run("perception_test.c", [], tmp)
