@@ -356,6 +356,22 @@ class VerifyBuildInputsTests(unittest.TestCase):
         bad = self.assertRefused("a10: bitmaps.pak was baked with another")
         self.assertTrue(any("--only bitmaps,hud-sprites" in line for line in bad))
 
+    def test_a_staged_match_map_with_stale_hulls_is_refused_only_for_them(self):   # #100: Blood Gulch's pre-MP_VEHICLE_HULLS vehcoll.pak shipped
+        d, s = self.fx.built / "bloodgulch", self.fx.disc / "bloodgulch"
+        for rel, data in (("vehcoll.pak", b"VC"), ("vehfeat.pak", b"VF"), ("models.pak", b"DCMP"), ("mpgame.bin", b"MPG1")):
+            put(d / rel, data, NEW)
+            put(s / rel, data, NEW)
+        for step in vbi.STEP_SOURCES:
+            vbi.record_step(d, step, self.fx.root)
+        bad, _ = self.fx.check()
+        self.assertFalse([b for b in bad if b.startswith("bloodgulch:")], bad)
+        put(self.fx.root / "tools/assets/convert_models.py", "# v2\n", OLD)   # a match map's other bakes are not gated here
+        bad, _ = self.fx.check()
+        self.assertFalse([b for b in bad if b.startswith("bloodgulch:")], bad)
+        put(self.fx.root / "tools/assets/convert_vehicle_collision.py", "# v2\n", OLD)
+        bad = self.assertRefused("bloodgulch: vehcoll.pak was baked with another tools/assets/convert_vehicle_collision.py")
+        self.assertTrue(any(b.startswith("bloodgulch:") and "--map bloodgulch --only vehicle-collision" in b for b in bad), bad)
+
     def test_record_step_needs_a_fresh_output(self):
         d = self.fx.built / "a10"
         os.remove(d / vbi.RECORD)
