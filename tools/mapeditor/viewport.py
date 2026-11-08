@@ -7,7 +7,7 @@ Navigation (camera maths lives in camera.py; this file only turns Qt events into
   no RMB     wheel dolly, MMB pan, LMB drag = yaw + forward/back, Alt+LMB orbit, Alt+RMB dolly, Alt+MMB pan
   selection  click, Ctrl+click toggles, Shift+click adds, click empty clears, Ctrl+A all, Ctrl+Alt+LMB drag (or B tool + LMB drag) marquee
   keys       F focus selection, Home frame all, Ctrl+1..9 store bookmark, 1..9 jump, B box tool, G game view, L cycles labels
-             (off / selected+hovered / all); double click focuses
+             (off / selected+hovered / all); Ctrl+C copies the position readout; double click focuses
 Hotkeys fire while the viewport has keyboard focus (it takes it on every mouse press); the window forwards the same keys from the
 outliner through hotkey(), so 'pick a row, press F' works. G, L and B report through gameViewChanged / labelsModeChanged /
 boxToolChanged so the menu and toolbar mirror them; F with nothing drawn to frame emits frameFailed.
@@ -17,9 +17,10 @@ import time
 
 import numpy as np
 from PySide6.QtCore import QPoint, QPointF, Qt, QTimer, Signal
-from PySide6.QtGui import QCursor, QPainter
+from PySide6.QtGui import QCursor, QGuiApplication, QPainter
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
+from . import readout
 from .camera import EditorCamera
 from .render import make_surface_format
 from .render.geometry import letterbox_rect
@@ -81,6 +82,7 @@ class ViewportWidget(QOpenGLWidget):
         self._box_tool = False
         self._game_view = False
         self._hover = None
+        self._click_hit = None                # (entity key or None, world point or None) of the last left click: the readout's surface line
         self._mouse_pos = None
         self._skip_release_click = False
         self._touched = False                # the user (or a caller) positioned the camera: no auto framing any more
@@ -244,7 +246,8 @@ class ViewportWidget(QOpenGLWidget):
             cam = self._active_camera()
             cam.aspect = w / h
             viewport = letterbox_rect(w, h) if self._pilot_state is not None else None
-            image = render_image(r, cam, (w, h), viewport, True, self._hover, self._pilot_state is not None)
+            image = render_image(r, cam, (w, h), viewport, True, self._hover, self._pilot_state is not None,
+                                  readout_lines=self.readout_lines())
             r.dispose()
         return image
 
@@ -278,6 +281,27 @@ class ViewportWidget(QOpenGLWidget):
             return key
         finally:
             self.doneCurrent()
+
+    def point_at(self, x, y):
+        """World point on whatever is drawn under the logical widget pixel (x, y) (the BSP or an entity, from the id pass depth), or None for sky."""
+        if not self.renderer.ready or not self.isValid():
+            return None
+        self.makeCurrent()
+        try:
+            px, py = self._device(x, y)
+            w, h = self._size_px()
+            p = self.renderer.depth_point(self._active_camera(), px, py, w, h, self._viewport_rect())
+            return None if p is None else tuple(float(v) for v in p)
+        finally:
+            self.doneCurrent()
+
+    def readout_lines(self):
+        """The camera / selected object / clicked surface lines (readout.py): game world units, always shown."""
+        sel = [r.entity for r in (self.renderer.rec_by_key.get(k) for k in self.renderer.selection) if r is not None]
+        return readout.lines(self._active_camera(), sel[0] if len(sel) == 1 else None, self._click_hit)
+
+    def readout_text(self):
+        return "\n".join(self.readout_lines())
 
     def ray_at(self, x, y):
         """(origin, unit direction) in world space of the logical widget pixel (x, y), or None."""
@@ -333,7 +357,8 @@ class ViewportWidget(QOpenGLWidget):
         if time.perf_counter() < self._speed_until and not pilot:
             speed = f"Camera speed {self.camera.speed_level}  (x{self.camera.speed_scalar:.2f})  {self.camera.speed:.1f} wu/s"
         draw_overlay(painter, self.renderer, cam, w, h, viewport, 1.0 / self.devicePixelRatioF(), self._hover,
-                     self._marquee_in_painter_coords(), pilot, speed, self._game_view)
+                     self._marquee_in_painter_coords(), pilot, speed, self._game_view,
+                     readout_lines=self.readout_lines())
         painter.end()
         self._frames += 1
         now = time.perf_counter()
@@ -605,6 +630,7 @@ class ViewportWidget(QOpenGLWidget):
 
     def _click(self, pos, mods):
         key = self.pick_key_at(pos.x(), pos.y())
+        self._click_hit = (key, self.point_at(pos.x(), pos.y()))
         selection = set(self.renderer.selection)
         if mods & Qt.ControlModifier:
             if key is not None:
@@ -720,6 +746,9 @@ class ViewportWidget(QOpenGLWidget):
             self.moveSkullRequested.emit(ray)
         elif key == Qt.Key_A and mods & Qt.ControlModifier:
             self.select_all()
+        elif key == Qt.Key_C and mods & Qt.ControlModifier and not mods & Qt.AltModifier:
+            QGuiApplication.clipboard().setText(self.readout_text())   # the camera / object / surface lines, to paste into a report
+            self.statusMessage.emit("Copied the camera and clicked positions")
         elif key in DIGIT_KEYS:
             slot = DIGIT_KEYS[key]
             if mods & Qt.ControlModifier:

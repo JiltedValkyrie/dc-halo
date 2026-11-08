@@ -88,7 +88,7 @@ def array_to_qimage(arr):
 
 
 def render_image(renderer, camera, size=(1280, 720), viewport=None, overlay=True, hover_key=None, letterbox=False,
-                 marquee=None, speed_text=None):
+                 marquee=None, speed_text=None, readout_lines=None):
     """Render with `renderer` (already initialised in the current context) -> QImage (overlay painted)."""
     from OpenGL import GL
     from PySide6.QtGui import QPainter
@@ -111,7 +111,7 @@ def render_image(renderer, camera, size=(1280, 720), viewport=None, overlay=True
         p = QPainter(image)
         from .render.overlay import draw_overlay
         draw_overlay(p, renderer, camera, w, h, viewport, 1.0, hover_key, marquee, letterbox, speed_text,
-                     renderer.show["game_view"])
+                     renderer.show["game_view"], readout_lines=readout_lines)
         p.end()
     return image
 

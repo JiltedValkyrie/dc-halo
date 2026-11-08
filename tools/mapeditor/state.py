@@ -42,6 +42,7 @@ from . import ensure_asset_tools
 ensure_asset_tools()
 import cutscene_profiles as cp  # noqa: E402
 
+from . import readout  # noqa: E402
 from .catalog import context_entities  # noqa: E402
 from .gameplay import LAYERS, LAYER_TITLE, pickup_kind  # noqa: E402
 
@@ -65,6 +66,7 @@ CUTSCENE_REMOVE_TEXT = "Cutscene people can't be removed - make them a flat pict
 MARKER_REMOVE_TEXT = "Can't remove: triggers, script events and start points belong to the mission script."
 DEVICE_REMOVE_TEXT = {"machine": "Can't remove: the mission script uses this door.",
                       "control": "Can't remove: the mission script uses this switch."}
+NEVER_PLACED_TEXT = "OpenCE never places this object (not automatic, no script creates it): removing it changes nothing in the game"
 NOT_IN_CAMPAIGN_TEXT = "no effect in the campaign (the campaign never loads this kind of row)"
 OFFSET_DEVICE_TEXT = "Can't move: doors and switches bind to their place and the mission script addresses them by name."
 OFFSET_NAMED_TEXT = "Can't move: the mission script finds this object by its name and place."
@@ -888,9 +890,45 @@ class EditorState:
         if e is None or e.source != "placement":
             return ""
         named = self.script_names().get(e.label, "")
-        if e.script_created and "creates" not in named:
-            return "; ".join(w for w in ("a script creates it", named) if w)
-        return named
+        made = [c for c in (self.create_sources(e) or []) if ": object_create" in c]   # the scripts.json calls (readout.creators_from_scripts)
+        if made and "creates" not in named:
+            named = "; ".join(w for w in (named, "a mission script creates it") if w)
+        tracks = sorted({r.split(":")[0] for r in self.script_refs(e)} | {c.split(":")[0] for c in made})
+        return f"{named} ({', '.join(tracks)})" if named and tracks else named   # real references only: the 'not automatic' flag alone is no script
+
+    def create_sources(self, e):
+        """What creates this not-automatic placement: [] when nothing does, None when that is unknown (campaign/scripts.json not built). The
+        compiled events (object create), every object_create / object_create_anew / *_containing call of scripts.json, and a cutscene that
+        uses the object by name; only a named object can be created (an unnamed row never is)."""
+        if e is None or e.source != "placement":
+            return []
+        if getattr(e, "name_index", None) is None:
+            return []
+        fn = getattr(self.catalog, "script_creators", None)
+        scan = fn() if fn is not None else None
+        named = self.script_names().get(e.label, "")
+        out = []
+        if "creates" in named:
+            out.append("campaign package: object create")
+        if named.startswith("cutscene"):
+            out.append(named.replace(" uses it", ": uses it"))
+        if scan is None:
+            return out or None
+        return out + list(scan.get(e.name_index, []))
+
+    def script_refs(self, e) -> list:
+        """The compiled mission events that name this placement's scenario object ('mission_bsp: door bsp5_door -> 3'), at most 8."""
+        if e is None or e.source != "placement" or not e.label or getattr(e, "name_index", None) is None:
+            return []
+        out = []
+        for g in self._base.values():
+            if g.source != "gameplay" or g.kind not in ("event", "door") or g.marker is None:
+                continue
+            d = dict(g.marker.details)
+            target = str(d.get("Target", ""))
+            if g.kind == "event" and target.split(" ")[:1] == [e.label]:
+                out.append(f"{d.get('Track', '?')}: {g.label.split('  (')[0]}")
+        return out[:8]
 
     def entities(self) -> list:
         """What the viewport shows now: the BSP's placements, or the cutscene's actors alive at the tick plus the BSP's static
@@ -1311,6 +1349,8 @@ class EditorState:
                 plan.keys.append(key)
             if not e.in_campaign:
                 plan.notes.append((key, NOT_IN_CAMPAIGN_TEXT))
+            if e.script_created and not why and self.create_sources(e) == []:
+                plan.notes.append((key, NEVER_PLACED_TEXT))
         return plan
 
     def delete(self, keys, *, include_asked=True) -> OpResult:
@@ -1898,11 +1938,14 @@ class EditorState:
         elif sources == ("placement",):
             flags = common(e.in_campaign for e in ents)
             extras.append(("In campaign", "yes" if flags is True else "no" if flags is False else MIXED))
-            if any(e.script_created for e in ents):
-                extras.append(("Script created", "yes (placement flag 'not automatic')"))
+            if len(ents) > 1 and any(e.script_created for e in ents):
+                extras.append(("Not automatic", common("yes" if e.script_created else "no" for e in ents)))
             uses = [self.script_use(e) for e in ents]
             if any(uses):
                 extras.append(("Script uses it", common(u or "no" for u in uses)))
+            if len(ents) == 1:
+                refs = self.script_refs(ents[0])
+                extras.extend(readout.object_rows(ents[0], refs, self.create_sources(ents[0])))
             extras.append(("Draws out to", common(self.effective_reach(e) for e in ents)))
             if all(e.kind in ("equipment", "weapon") for e in ents):
                 extras.append(("Pickup at runtime", common(pickup_kind(e.model_name) or "no (src/level.c populate_pickups ignores it)" for e in ents)))
