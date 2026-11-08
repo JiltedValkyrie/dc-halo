@@ -452,7 +452,7 @@ static inline void gallery_hue_rgb(float hue, float out[3]) { gallery_hsv_rgb(hu
 static inline void gallery_shadow_dir_of(const float to_light[3], float out[3]) {
     const shz_vec3_t k = shz_vec3_normalize(shz_vec3_init(to_light[0], to_light[1], to_light[2]));
     float x = -k.x, y = -k.y, z = -k.z;
-    const float h = shz_sqrtf(x * x + y * y), lean = 0.70710678f;
+    const float h = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(x, y))), lean = 0.70710678f;
     if (h > lean) { x *= lean / h; y *= lean / h; z = -0.70710678f; }
     out[0] = x; out[1] = y; out[2] = z;
 }

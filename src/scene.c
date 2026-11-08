@@ -291,7 +291,7 @@ int scene_init(void) {
         p->sky=1;
         for (unsigned j=0;j<p->count && p->sky;++j) {
             const vertex_t *v=&p->vertices[j];
-            if (v->x*v->x+v->y*v->y+v->z*v->z<SKY_RADIUS*SKY_RADIUS) p->sky=0;
+            if (shz_mag_sqr3f(v->x,v->y,v->z)<SKY_RADIUS*SKY_RADIUS) p->sky=0;
         }
         if (p->sky) p->sky=++sky_parts;
         make_header(&p->header,&textures[p->texture],p->blend);
@@ -363,7 +363,7 @@ static void title_command(const float p[7], float seconds) {
     memset(&t,0,sizeof(t));
     memcpy(t.focus,p,12);t.fov=p[6];
     cam_obs_axes(p[3],p[4],p[5],t.forward,t.up);
-    cam_observer_command(&title_obs,&t,floorf(seconds),0);
+    cam_observer_command(&title_obs,&t,shz_floorf(seconds),0);
 }
 
 static void update_camera(uint64_t now) {
@@ -404,8 +404,8 @@ static vertex_t camera_vertex(vertex_t v) {
 
 static vertex_t intersection(vertex_t a,vertex_t b) {
     float t=(0.05f-a.z)*shz_invf(b.z-a.z);
-    vertex_t v={a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,0.05f,
-                a.u+(b.u-a.u)*t,a.v+(b.v-a.v)*t};
+    vertex_t v={shz_lerpf(a.x,b.x,t),shz_lerpf(a.y,b.y,t),0.05f,
+                shz_lerpf(a.u,b.u,t),shz_lerpf(a.v,b.v,t)};
     return v;
 }
 

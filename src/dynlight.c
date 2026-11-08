@@ -227,22 +227,22 @@ void dynlight_update_functions(dynlight_set_t *s, uint32_t ticks) {
 
 /* rgb_colors_interpolate (bitmap_utilities.c:2683) in rgb: the hsv flag is not followed (HYPOTHESIS: no a10 light sets it) */
 static void lerp3(const float *a, const float *b, float t, float *out) {
-    for (int k = 0; k < 3; k++) out[k] = (1.0f - t) * a[k] + t * b[k];
+    for (int k = 0; k < 3; k++) out[k] = shz_lerpf(a[k], b[k], t);
 }
 
 int dynlight_colour(const dynlight_light_def_t *L, float i, const float *cc, float colour[3], float *radius) {
     lerp3(L->col_lo + 1, L->col_hi + 1, i, colour);
     if (cc) {   /* rgb_colors_interpolate_and_scale :2745-2785 */
         if (L->col_lo[0] > 0.0001f || L->col_hi[0] > 0.0001f) {
-            const float a = (1.0f - i) * L->col_lo[0] + i * L->col_hi[0];
-            for (int k = 0; k < 3; k++) colour[k] = a * colour[k] + (1.0f - a) * cc[k];
+            const float a = shz_lerpf(L->col_lo[0], L->col_hi[0], i);
+            for (int k = 0; k < 3; k++) colour[k] = shz_lerpf(cc[k], colour[k], a);
         } else {
             for (int k = 0; k < 3; k++) colour[k] *= cc[k];
         }
     }
     for (int k = 0; k < 3; k++) colour[k] = shz_clampf(colour[k], 0.0f, 1.0f);
     if (colour[0] == 0.0f && colour[1] == 0.0f && colour[2] == 0.0f) return 0;
-    *radius = (L->rmod_lo * (1.0f - i) + L->rmod_hi * i) * L->radius;
+    *radius = shz_lerpf(L->rmod_lo, L->rmod_hi, i) * L->radius;
     return *radius != 0.0f;
 }
 
@@ -329,7 +329,7 @@ void dynlight_frame(const dynlight_set_t *s, dynlight_frame_t *f, const float ca
         dynlight_frame_light_t light;
         if (!light_eval(s, i, intensity, seconds, &light)) continue;
         const float *pose = s->pose[i];
-        const float dx = pose[0] - cam[0], dy = pose[1] - cam[1], dz = pose[2] - cam[2], dd = dx * dx + dy * dy + dz * dz;
+        const float dx = pose[0] - cam[0], dy = pose[1] - cam[1], dz = pose[2] - cam[2], dd = shz_mag_sqr3f(dx, dy, dz);
         int at = f->count;
         if (at == DYNLIGHT_FRAME_MAX) {   /* full: replace the farthest when this one is nearer */
             int far = 0;
@@ -345,7 +345,7 @@ void dynlight_frame(const dynlight_set_t *s, dynlight_frame_t *f, const float ca
 
 float dynlight_flare_cone(const dynlight_flare_def_t *f, float cosine) {
     const float d = f->cos_falloff - f->cos_cutoff;
-    if (fabsf(d) < 1e-6f) return cosine >= f->cos_cutoff ? 1.0f : 0.0f;   /* a degenerate cone (also keeps 1 / d finite) */
+    if (shz_fabsf(d) < 1e-6f) return cosine >= f->cos_cutoff ? 1.0f : 0.0f;   /* a degenerate cone (also keeps 1 / d finite) */
     const float k = 1.0f / d;
     return shz_clampf(cosine * k - f->cos_cutoff * k, 0.0f, 1.0f);
 }
@@ -354,10 +354,10 @@ float dynlight_flare_brightness(const dynlight_flare_def_t *f, float depth, floa
     float b = 1.0f;
     if (f->far_fade > 0.0f) {   /* :984-995 */
         const float span = f->near_fade - f->far_fade;
-        b = fabsf(span) < 1e-6f ? (depth < f->far_fade ? 1.0f : 0.0f) : shz_clampf((depth - f->far_fade) / span, 0.0f, 1.0f);
+        b = shz_fabsf(span) < 1e-6f ? (depth < f->far_fade ? 1.0f : 0.0f) : shz_clampf((depth - f->far_fade) / span, 0.0f, 1.0f);
     }
     const float fn = f->scale_fn ? scale_in : 1.0f;
-    return b * (f->bright_lo + (f->bright_hi - f->bright_lo) * light_scale) * fn;   /* :1037-1045 */
+    return b * shz_lerpf(f->bright_lo, f->bright_hi, light_scale) * fn;   /* :1037-1045 */
 }
 
 int dynlight_flare_eval(const dynlight_set_t *s, uint32_t i, dynlight_flare_frame_t *out) {
@@ -370,7 +370,7 @@ int dynlight_flare_eval(const dynlight_set_t *s, uint32_t i, dynlight_flare_fram
     float cc[3], colour[3], radius;
     change_colour(s, L->object, L->change_color, cc);
     if (!dynlight_colour(L, intensity, cc, colour, &radius)) return 0;
-    const float alpha = L->col_lo[0] * (1.0f - intensity) + L->col_hi[0] * intensity;   /* compressed_light_color alpha (:954-955, :998) */
+    const float alpha = shz_lerpf(L->col_lo[0], L->col_hi[0], intensity);   /* compressed_light_color alpha (:954-955, :998) */
     if (alpha <= 0.0f) return 0;
     const float *pose = s->pose[f->light];
     memcpy(out->pos, pose, 12);
@@ -493,5 +493,5 @@ void dynlight_gel_sample(const uint8_t *gel, float x, float y, float z, float rg
     const uint8_t *a = f + (y0 * DYNLIGHT_GEL_SIDE + x0) * 3, *b = f + (y0 * DYNLIGHT_GEL_SIDE + x1) * 3;
     const uint8_t *c = f + (y1 * DYNLIGHT_GEL_SIDE + x0) * 3, *d = f + (y1 * DYNLIGHT_GEL_SIDE + x1) * 3;
     for (int k = 0; k < 3; k++)
-        rgb[k] = ((a[k] * (1.0f - wx) + b[k] * wx) * (1.0f - wy) + (c[k] * (1.0f - wx) + d[k] * wx) * wy) * (1.0f / 255.0f);
+        rgb[k] = shz_lerpf(shz_lerpf(a[k], b[k], wx), shz_lerpf(c[k], d[k], wx), wy) * (1.0f / 255.0f);
 }

@@ -262,8 +262,6 @@ typedef struct {
     float eye[3];           /* held still during a glide */
 } gallery_cam_t;
 
-static inline float gallery_clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
-
 static inline shz_vec3_t gallery_forward(const gallery_cam_t *c) {
     const shz_sincos_t y = shz_sincosf(c->yaw), p = shz_sincosf(c->pitch);
     return shz_vec3_init(p.cos * y.cos, p.cos * y.sin, p.sin);
@@ -288,7 +286,7 @@ static inline float gallery_dist_max(const gallery_cam_t *c) { return c->radius 
 
 static inline void gallery_pivot_clamp(gallery_cam_t *c) {
     const float m = c->radius * GALLERY_PIVOT_MARGIN;
-    for (int k = 0; k < 3; k++) c->pivot[k] = gallery_clampf(c->pivot[k], c->lo[k] - m, c->hi[k] + m);
+    for (int k = 0; k < 3; k++) c->pivot[k] = shz_clampf(c->pivot[k], c->lo[k] - m, c->hi[k] + m);
 }
 
 /* Aims the view from eye e at the pivot (dist, yaw, pitch from the two points). atan2_refined / asin_refined are within one fsca step (9.6e-5 rad)
@@ -300,7 +298,7 @@ static inline void gallery_look_from(gallery_cam_t *c, shz_vec3_t e) {
     if (len < 1e-6f) return;
     c->dist = len;
     c->yaw = atan2_refined(d.y, d.x);
-    c->pitch = gallery_clampf(asin_refined(d.z * shz_invf(len)), -GALLERY_PITCH_MAX, GALLERY_PITCH_MAX);
+    c->pitch = shz_clampf(asin_refined(d.z * shz_invf(len)), -GALLERY_PITCH_MAX, GALLERY_PITCH_MAX);
     const shz_vec3_t p = shz_vec3_add(e, shz_vec3_scale(gallery_forward(c), len));
     c->pivot[0] = p.x; c->pivot[1] = p.y; c->pivot[2] = p.z;
 }
@@ -315,7 +313,7 @@ static inline void gallery_cam_reset(gallery_cam_t *c, const float lo[3], const 
     c->fov = GALLERY_FOV_WIDE;
     c->yaw = 3.14159265f + 0.6f;   /* looking back along -x at the model's front (+x) */
     c->pitch = -0.25f;
-    c->dist = gallery_clampf(c->radius * 1.15f / gallery_half_tan_v(c), GALLERY_DIST_MIN, gallery_dist_max(c));
+    c->dist = shz_clampf(c->radius * 1.15f / gallery_half_tan_v(c), GALLERY_DIST_MIN, gallery_dist_max(c));
     c->glide_t = GALLERY_GLIDE;
 }
 
@@ -349,11 +347,11 @@ static inline float gallery_trigger_amount(int trig, int held) {
  * -1 out, 0 none; surface: the distance along the view to the model under the reticle, < 0 when the ray misses. */
 static inline void gallery_cam_step(gallery_cam_t *c, float look_x, float look_y, float move_x, float move_y, float zoom, float surface, float dt) {
     if (dt > 0.1f) dt = 0.1f;
-    const float zk = zoom < 0.0f ? -zoom : zoom;   /* how hard the trigger is pulled, 0..1: the zoom rate scales with it */
+    const float zk = shz_fabsf(zoom);   /* how hard the trigger is pulled, 0..1: the zoom rate scales with it */
     if (c->glide_t < GALLERY_GLIDE) {   /* a glide owns the camera: the eye stays, the pivot moves, the view follows it */
         c->glide_t += dt;
-        const float s = gallery_clampf(c->glide_t / GALLERY_GLIDE, 0.0f, 1.0f), e = s * s * (3.0f - 2.0f * s);   /* smoothstep */
-        for (int k = 0; k < 3; k++) c->pivot[k] = c->glide_from[k] + (c->glide_to[k] - c->glide_from[k]) * e;
+        const float e = shz_smoothstepf(c->glide_t / GALLERY_GLIDE, 0.0f, 1.0f);
+        for (int k = 0; k < 3; k++) c->pivot[k] = shz_lerpf(c->glide_from[k], c->glide_to[k], e);
         gallery_look_from(c, shz_vec3_init(c->eye[0], c->eye[1], c->eye[2]));
         return;
     }
@@ -361,17 +359,17 @@ static inline void gallery_cam_step(gallery_cam_t *c, float look_x, float look_y
     c->yaw -= look_x * GALLERY_ORBIT_RATE * zoom_scale * dt;
     if (c->yaw > 6.2831853f) c->yaw -= 6.2831853f;
     else if (c->yaw < 0.0f) c->yaw += 6.2831853f;
-    c->pitch = gallery_clampf(c->pitch + look_y * GALLERY_ORBIT_RATE * zoom_scale * dt, -GALLERY_PITCH_MAX, GALLERY_PITCH_MAX);
+    c->pitch = shz_clampf(c->pitch + look_y * GALLERY_ORBIT_RATE * zoom_scale * dt, -GALLERY_PITCH_MAX, GALLERY_PITCH_MAX);
     if (zoom > 0) {
         const float room = surface >= 0.0f ? surface - GALLERY_SURFACE_MIN : c->dist - GALLERY_DIST_MIN;   /* how far the eye may still go */
         const float want = GALLERY_ZOOM_RATE * zk * dt * (surface >= 0.0f ? surface : c->dist);
-        const float step = gallery_clampf(want, 0.0f, room > 0.0f ? room : 0.0f);
+        const float step = shz_clampf(want, 0.0f, room > 0.0f ? room : 0.0f);
         if (step > 1e-5f && c->dist - step >= GALLERY_DIST_MIN) c->dist -= step;
-        else c->fov = gallery_clampf(c->fov * (1.0f - GALLERY_ZOOM_RATE * zk * dt), GALLERY_FOV_NARROW, GALLERY_FOV_WIDE);   /* at the surface: the lens */
+        else c->fov = shz_clampf(c->fov * (1.0f - GALLERY_ZOOM_RATE * zk * dt), GALLERY_FOV_NARROW, GALLERY_FOV_WIDE);   /* at the surface: the lens */
     } else if (zoom < 0) {
-        if (c->fov < GALLERY_FOV_WIDE) c->fov = gallery_clampf(c->fov * (1.0f + GALLERY_ZOOM_RATE * zk * dt), GALLERY_FOV_NARROW, GALLERY_FOV_WIDE);
-        else c->dist = gallery_clampf(c->dist + GALLERY_ZOOM_RATE * zk * dt * (surface >= 0.0f && surface > 0.05f ? surface : c->dist > 0.05f ? c->dist : 0.05f),
-                                      GALLERY_DIST_MIN, gallery_dist_max(c));
+        if (c->fov < GALLERY_FOV_WIDE) c->fov = shz_clampf(c->fov * (1.0f + GALLERY_ZOOM_RATE * zk * dt), GALLERY_FOV_NARROW, GALLERY_FOV_WIDE);
+        else c->dist = shz_clampf(c->dist + GALLERY_ZOOM_RATE * zk * dt * (surface >= 0.0f && surface > 0.05f ? surface : c->dist > 0.05f ? c->dist : 0.05f),
+                                  GALLERY_DIST_MIN, gallery_dist_max(c));
     }
     if (move_x != 0.0f || move_y != 0.0f) {   /* the pivot slides in the view plane: the screen's half height at the pivot is dist x tan(half v) */
         const float s = GALLERY_PAN_RATE * c->dist * gallery_half_tan_v(c) * dt;
@@ -386,7 +384,7 @@ static inline void gallery_cam_step(gallery_cam_t *c, float look_x, float look_y
  * the fraction keeps a big triangle whose middle is nearer than its corners in front of it. */
 static inline float gallery_near_plane(float nearest) {
     if (nearest < 0.0f) return GALLERY_NEAR_MAX;
-    return gallery_clampf(nearest * GALLERY_NEAR_FRACTION, GALLERY_NEAR_MIN, GALLERY_NEAR_MAX);
+    return shz_clampf(nearest * GALLERY_NEAR_FRACTION, GALLERY_NEAR_MIN, GALLERY_NEAR_MAX);
 }
 
 /* Moller-Trumbore: the distance t > 0 along d (unit) from o to triangle abc, both faces, or -1. */
@@ -525,7 +523,7 @@ static inline int gallery_bump_params(const float p0[3], const float p1[3], cons
     const shz_vec3_t bitangent = shz_vec3_scale(shz_vec3_cross(normal, tangent), det < 0.0f ? -1.0f : 1.0f);
     const shz_vec3_t l = shz_vec3_init(light[0], light[1], light[2]);
     const float x = shz_vec3_dot(l, tangent), y = shz_vec3_dot(l, bitangent), z = shz_saturatef(shz_vec3_dot(l, normal));
-    const float planar = x * x + y * y;
+    const float planar = shz_vec2_magnitude_sqr(shz_vec2_init(x, y));
     float q = planar > 1e-12f ? atan2_refined(y, x) : 0.0f;
     if (q < 0.0f) q += 6.28318530718f;
     const unsigned k2 = (unsigned)(GALLERY_BUMP_STRENGTH * 255.0f * z);
@@ -560,7 +558,7 @@ static inline float gallery_spin_step(gallery_spin_t *s, int dir, float dt) {
         if (moving == 0) s->held = 0.0f;
         s->held += dt;
         const float k = s->held >= GALLERY_SPIN_RAMP ? 1.0f : s->held / GALLERY_SPIN_RAMP;
-        s->vel = (float)dir * (GALLERY_SPIN_MIN + (GALLERY_SPIN_MAX - GALLERY_SPIN_MIN) * k);
+        s->vel = (float)dir * shz_lerpf(GALLERY_SPIN_MIN, GALLERY_SPIN_MAX, k);
     } else {   /* released, or reversed: snap to a stop first (a reversal then ramps from zero on the following frames) */
         if (shz_fabsf(s->vel) <= brake) s->vel = 0.0f;
         else s->vel -= (s->vel > 0.0f ? brake : -brake);
@@ -717,7 +715,7 @@ static inline int gallery_contrast_back(const uint8_t rgb[3]) {
         }
         const float lb = 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2];
         const float dr = (r - l) - (c[0] - lb), dg = (g - l) - (c[1] - lb), db = (b - l) - (c[2] - lb);
-        const float score = shz_fabsf(l - lb) + 2.0f * shz_sqrtf(dr * dr + dg * dg + db * db);
+        const float score = shz_fabsf(l - lb) + 2.0f * shz_sqrtf(shz_mag_sqr3f(dr, dg, db));
         if (score > best_score) { best_score = score; best = k; }
     }
     return best;
@@ -740,7 +738,7 @@ static inline uint32_t gallery_gradient_at(const gallery_gradient_t *g, float f)
     uint32_t out = 0;
     for (int sh = 16; sh >= 0; sh -= 8) {
         const float a = (float)((from >> sh) & 255u), b = (float)((to >> sh) & 255u);
-        out |= (uint32_t)(a + (b - a) * (t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t) + 0.5f) << sh;
+        out |= (uint32_t)(shz_lerpf(a, b, shz_saturatef(t)) + 0.5f) << sh;
     }
     return out;
 }

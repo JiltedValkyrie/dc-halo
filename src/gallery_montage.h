@@ -38,8 +38,7 @@ typedef struct {
 
 /* 0 at 0, 1 at 1, monotonic, flat at both ends (ease in and out). */
 static inline float gallery_blend_ease(float x) {
-    x = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x;
-    return x * x * (3.0f - 2.0f * x);
+    return shz_smoothstepf(x, 0.0f, 1.0f);
 }
 
 /* The clip's weight against the idle this frame (0: the idle alone, 1: the clip alone). */

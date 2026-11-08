@@ -1,5 +1,5 @@
 #include "frame_pace.h"
-#include <math.h>
+#include <sh4zam/shz_sh4zam.h>
 
 unsigned frame_pace_interval(int frame_rate) { return frame_rate ? 1u : FRAME_PACE_CAP30; }
 
@@ -9,7 +9,7 @@ unsigned frame_pace_remaining(uint32_t vbl_now, uint32_t vbl_last, unsigned inte
 }
 
 float frame_pace_dt(unsigned interval, float measured) {
-    if (interval == FRAME_PACE_CAP30 && fabsf(measured - FRAME_PACE_FRAME_30) < 0.004f) return FRAME_PACE_FRAME_30;
+    if (interval == FRAME_PACE_CAP30 && shz_fabsf(measured - FRAME_PACE_FRAME_30) < 0.004f) return FRAME_PACE_FRAME_30;
     return measured;
 }
 

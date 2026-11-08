@@ -83,7 +83,7 @@ static inline float confetti_exp(const float *table, float ticks) {
     if (ticks >= (float)(CONFETTI_EXP_TICKS - 1)) return table[CONFETTI_EXP_TICKS - 1];
     const int i = (int)ticks;
     const float f = ticks - (float)i;
-    return table[i] + (table[i + 1] - table[i]) * f;
+    return shz_lerpf(table[i], table[i + 1], f);
 }
 
 static inline void confetti_init(confetti_t *c) {
@@ -96,7 +96,7 @@ static inline void confetti_init(confetti_t *c) {
 static inline void confetti_offset(const confetti_piece_t *p, float t, float e, float out[3]) {
     const float k = CONFETTI_DRAG, ik = 1.0f / k, g = CONFETTI_GRAVITY;
     const float vx = (float)p->v0[0] * (1.0f / 1024.0f), vy = (float)p->v0[1] * (1.0f / 1024.0f), vz = (float)p->v0[2] * (1.0f / 1024.0f);
-    const float h2 = vx * vx + vy * vy, ih = h2 > 1.0e-8f ? shz_inv_sqrtf(h2) : 0.0f;
+    const float h2 = shz_vec2_magnitude_sqr(shz_vec2_init(vx, vy)), ih = h2 > 1.0e-8f ? shz_inv_sqrtf(h2) : 0.0f;
     const float s = 1.0f + (float)((p->cp >> 3) & 15) * (1.2f / 15.0f);
     const float slide = s * (t * ik - (1.0f - e) * ik * ik);
     const float om = (1.0f - e) * ik;
@@ -231,7 +231,7 @@ static inline int confetti_eval(const confetti_t *c, const confetti_piece_t *p, 
     const float ang = (float)(p->born & 255u) * (6.2831853f / 256.0f) + w * (down ? landed : t);
     float kx = (float)p->axis[0], ky = (float)p->axis[1], kz = (float)p->axis[2];
     if (down) { kx = 0.0f; ky = 0.0f; kz = 1.0f; }   /* lying flat: spun about the vertical only, and not any more once down */
-    const float il = shz_inv_sqrtf(kx * kx + ky * ky + kz * kz);
+    const float il = shz_inv_sqrtf(shz_mag_sqr3f(kx, ky, kz));
     kx *= il; ky *= il; kz *= il;
     const shz_sincos_t sc = shz_sincosf(ang);
     const float cs = sc.cos, sn = sc.sin, omc = 1.0f - cs;
@@ -241,7 +241,7 @@ static inline int confetti_eval(const confetti_t *c, const confetti_piece_t *p, 
     const float a = CONFETTI_HALF_LONG * scale, b = CONFETTI_HALF_SHORT * scale;
     for (int i = 0; i < 3; i++) { q->u[i] = u[i] * a; q->v[i] = v[i] * b; }
     const float nz = u[0] * v[1] - u[1] * v[0];   /* (u x v).z */
-    q->shade = 0.55f + 0.45f * (nz < 0.0f ? -nz : nz);
+    q->shade = 0.55f + 0.45f * shz_fabsf(nz);
     q->col = (uint8_t)(p->cp & 7u);
     if (q->col >= CONFETTI_COLOURS) q->col = (uint8_t)(CONFETTI_COLOURS - 1);
     return 1;
