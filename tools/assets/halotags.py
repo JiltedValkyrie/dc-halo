@@ -291,6 +291,11 @@ class HaloMap:
         return out
 
 
+class MissingConfig(SystemExit):
+    """A key of config/config.local (or its environment variable) is not set. A SystemExit and nothing else: a converter on the command line ends with the message, and no
+    `except Exception` (sfx_areas scenario_bsp_names, sfx_use kind_skip_mask) swallows it into an empty result. Tests ask tests/xiso_config.py, which turns it into a skip naming the key."""
+
+
 def config():
     cfg = {}
     p = ROOT / "config" / "config.local"
@@ -299,7 +304,7 @@ def config():
             if "=" in line and not line.startswith("#"):
                 k, v = line.split("=", 1)
                 cfg[k.strip()] = v.strip()
-    cfg.update({k: v for k, v in os.environ.items() if k in ("HALO_XISO", "FFMPEG")})
+    cfg.update({k: v for k, v in os.environ.items() if k in ("HALO_XISO", "HALO2_XISO", "FFMPEG")})   # the environment wins over config/config.local
     return cfg
 
 
@@ -311,7 +316,9 @@ def audio_dir(name="a10"):
 
 def load_map(name="a10"):
     """Decompressed map is cached next to build output (reading 175MB from the ISO is slow)."""
-    image = config().get("HALO_XISO") or sys.exit("HALO_XISO not set (config/config.local)")
+    image = config().get("HALO_XISO")
+    if not image:
+        raise MissingConfig("HALO_XISO not set (environment variable, or config/config.local: the launcher's setup writes it)")
     return HaloMap(XIso(image).read_file(f"maps/{name}.map"))
 
 
