@@ -1,4 +1,4 @@
-"""#45 (Lead ruling 2026-11-07): the gameplay sound tier order of level.c load_level. d40 loads the units' chatter before the variety; every other map keeps
+"""#45 (Lead ruling 2026-11-07): the gameplay sound tier order of level.c load_level. d40 and c10 (#93) load the units' chatter before the variety; every other map keeps
 docs/archive/audio/AUDIO_TIERS.md's variety-then-chatter order. src/aica_tiers.h holds the rule (host-run here), level.c the order (source pins)."""
 import os
 import shutil
@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
 D40 = ("d40a", "d40b", "d40c", "d40d", "d40e", "d40f", "d40g", "d40h", "d40_terrain", "d40_space")   # load_level's name is the BSP
-MAPS = D40 + ("a10a", "a10b", "a30_a", "a50_exterior", "b30a", "b40_a", "c10_exteriora", "c20_1", "c40_c", "d20_muster", "x10hangar", "bloodgulch", "")
+C10 = ("c10_interiora", "c10_interiorb", "c10_interiorc", "c10_interiord", "c10_exteriora", "c10_exteriorb")   # #93
+MAPS = D40 + C10 + ("a10a", "a10b", "a30_a", "a50_exterior", "b30a", "b40_a", "c20_1", "c40_c", "d20_muster", "x10hangar", "bloodgulch", "")
 
 PROGRAM = r"""
 #include <stdio.h>
@@ -34,13 +35,13 @@ def rules():
 
 
 class ChatterFirst(unittest.TestCase):
-    def test_d40_only(self):
+    def test_d40_and_c10_only(self):
         if not CC:
             self.skipTest("needs a host compiler")
-        self.assertEqual({m for m, v in rules().items() if v[0]}, set(D40))
+        self.assertEqual({m for m, v in rules().items() if v[0]}, set(D40) | set(C10))   # #93: c10 too
 
     def test_allies_first_a30_a_only(self):
-        """#53: a30_a alone (not a30_b, not a prefix match)."""
+        """#53: a30_a alone (not a30_b, not a prefix match; #93: not c10, EXECUTIVEACTIONS 2026-11-07)."""
         if not CC:
             self.skipTest("needs a host compiler")
         self.assertEqual({m for m, v in rules().items() if v[1]}, {"a30_a"})
