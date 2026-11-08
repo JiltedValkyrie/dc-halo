@@ -14400,6 +14400,28 @@ static float placement_cam_dist2(const placement_t *pl) {
     const shz_vec3_t d = shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]);
     return shz_vec3_dot(d, d);
 }
+/* #107 (her report 2026-11-07, Gouache yes; Lead ruling): the b40 / c40 Library holograms (ring, solar system, control) multiply a scrolling band into
+ * their face (OpenCE stages from the tag, rasterizer_xbox_transparent_geometry.c :2164-2275; tools/assets/texanim.py MULTIPLIED_BAND_SHADERS). DREAMCAST
+ * ADAPTATION: after the part's own additive pass, each band layer (pad[1] LAYER_MUL) is drawn over it as screen x band (multiply_header, DESTCOLOR x ZERO,
+ * flat white), so the room right behind the holo darkens with it. Never the added-layer loop's (it skips these). */
+#define TA_LAYER_MUL(L) ((L)->pad[1] == 1)
+static void ta_mul_layers(const model_t *m, const uint8_t *part, int use_nrm, int cull, int shader) {
+    const uint8_t kind0 = draw_kind;
+    const int unlit0 = draw_unlit;
+    const float *tint0 = draw_tint;
+    draw_kind = KIND_MULTIPLY; draw_unlit = 0; draw_tint = NULL;   /* flat white: the texel alone scales the frame */
+    for (unsigned li = 0; li < m->ta_layer_count; li++) {
+        const texanim_layer_t *ml = &m->ta_layer[li];
+        gpu_texture *lt = TA_LAYER_MUL(ml) && ml->rec.index == (uint16_t)shader && ml->pad[0] >= 0 ? texture_for(ml->pad[0]) : NULL;
+        if (!lt) continue;
+        const pvr_poly_hdr_t mh = multiply_header(GPU_TEXTURE_HDR(lt, tr));
+        ta_layer_rec = &ml->rec;
+        prim_world(&mh);
+        draw_part(m, part, use_nrm, cull, NULL);
+        ta_layer_rec = NULL;
+    }
+    draw_kind = kind0; draw_unlit = unlit0; draw_tint = tint0;
+}
 static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
     int sh4der_bloomed = 0;   /* the sword's bloom is drawn once this draw (sh4der_bloom_draw) */
     for (unsigned r = 0; r < m->regions; r++) {
@@ -14589,7 +14611,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 for (unsigned li = 0; li < m->ta_layer_count; li++) {
                     if (holo_flip_active) break;   /* HOLO FLIPBOOKS: the frame is the whole display, no added layer */
                     const texanim_layer_t *L = &m->ta_layer[li];
-                    gpu_texture *lt = L->rec.index == (uint16_t)shader && L->pad[0] >= 0 ? texture_for(L->pad[0]) : NULL;
+                    gpu_texture *lt = L->rec.index == (uint16_t)shader && L->pad[0] >= 0 && !TA_LAYER_MUL(L) ? texture_for(L->pad[0]) : NULL;   /* #107: a multiplied band is ta_mul_layers' */
                     if (!lt) continue;
                     ta_layer_holo = holo_layers ? (L->rec.func[0] ? 1 : 2) : 0;   /* a u slide is the band, else the readout */
                     if (ta_layer_holo && holo_knob(ta_layer_holo == 1 ? GH_HL_BAND : GH_HL_READ) <= 0.5f) { ta_layer_holo = 0; continue; }   /* HOLO: BAND / READOUT off (the game's default) */
@@ -14598,6 +14620,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                     draw_part(m, part, use_lighting, m->cull[shader], NULL);
                     ta_layer_rec = NULL; ta_layer_holo = 0;
                 }
+            if (ta_layers_on && m->ta_layer && translucent && TA_LAYER_MUL(&m->ta_layer[0])) ta_mul_layers(m, part, use_lighting, m->cull[shader], shader);   /* #107 the Library holograms' band */
             part_z_scale = 1.0f;
             if (CORTANA2 && m->cortana && kind == 1 && translucent && cortana_shade.on && cortana_shade.solid > 0.0f) {   /* the viewer's SHADE SOLID: her see-through bands glow */
                 const pvr_poly_hdr_t *rh = rain_hdr;
