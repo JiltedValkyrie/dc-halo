@@ -75,6 +75,49 @@ if(!await validateOwnedFile(b,'HALONETK')||!await validateOwnedFile(b,'HALONETR'
         with self.assertRaises(T.KitError):
             T.check_clock(1000, 1301)
 
+    def enrollment_opener(self, fail=None):
+        calls = []
+
+        def opener(request, timeout=0):
+            route = request.full_url.rsplit('/', 1)[1]
+            calls.append(route)
+            if route == fail:
+                raise OSError('network down')
+            if route == 'config':
+                body = {'masterKeyId': 'm'}
+            elif route == 'challenge':
+                body = {'publicKey': json.loads(request.data)['publicKey'], 'masterKeyId': 'm', 'challenge': 'c', 'expires': 1, 'sessionBinding': 's'}
+            else:
+                body = {'ok': True, 'approved': True, 'publicKey': json.loads(request.data)['publicKey']}
+            return Reply(json.dumps(body).encode(), {})
+        return opener, calls
+
+    def test_failed_enrollment_runs_again_then_stops(self):
+        config = {'mode': 'endpoint', 'url': 'https://x.invalid/e'}
+        seed = bytes(range(32))
+        with tempfile.TemporaryDirectory() as d:
+            marker = Path(d)/'enrolled'
+            for route in ('config', 'challenge', 'register'):
+                opener, _ = self.enrollment_opener(fail=route)
+                with self.assertRaises(T.KitError):
+                    T.enroll_once(config, seed, marker, opener)
+                self.assertFalse(marker.exists())
+            opener, calls = self.enrollment_opener()
+            T.enroll_once(config, seed, marker, opener)
+            self.assertEqual(calls, ['config', 'challenge', 'register'])
+            calls.clear()
+            T.enroll_once(config, seed, marker, opener)
+            self.assertEqual(calls, [])
+            # A different identity on the VMU enrolls again.
+            T.enroll_once(config, bytes(32), marker, opener)
+            self.assertEqual(calls, ['config', 'challenge', 'register'])
+
+    def test_manual_prints_every_run_until_marked(self):
+        with tempfile.TemporaryDirectory() as d:
+            marker = Path(d)/'enrolled'
+            T.enroll_once({'mode': 'manual'}, bytes(32), marker)
+            self.assertFalse(marker.exists())
+
     def test_owner_choices_required(self):
         with self.assertRaises(T.KitError):
             T.enroll({}, bytes(32))
