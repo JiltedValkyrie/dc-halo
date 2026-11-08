@@ -317,7 +317,7 @@ class BspArena(unittest.TestCase):
         load = load[:load.index("if (!bsp && campaign_body_placeholder_held())")]
         self.assertIn("bsp = arena; bsp_in_arena = 1;", load)
         self.assertIn("same_path = !strcmp(arena_bsp_path, path), same_sum = same_path && arena_sum(bsp, (size_t)n) == arena_bsp_sum", load)   # same BSP, block unchanged: not read again
-        self.assertLess(load.index("campaign_bsp_arena_take"), load.index("campaign_bsp_placeholder_free();"))   # the old path only when no arena
+        self.assertLess(load.index("campaign_bsp_arena_take"), load.index("bsp = campaign_bsp_hold_take((size_t)n);"))   # the plain hold only when no arena
         unload = LEVEL[LEVEL.index("static void unload_bsp(void) {"):]
         unload = unload[:unload.index("\n}\n")]
         self.assertIn("if (!bsp_in_arena) free(bsp);", unload)             # the arena survives the unload
@@ -325,7 +325,7 @@ class BspArena(unittest.TestCase):
         take = LEVEL[LEVEL.index("static void *campaign_bsp_arena_take(size_t n) {"):]
         take = take[:take.index("\n}\n")]
         self.assertIn("campaign_bsp_placeholder_size >= n && campaign_bsp_placeholder_size - n <= BSP_ARENA_WASTE(map_current())", take)
-        self.assertIn("campaign_bsp_placeholder_free();\n    return NULL;", take)   # a BSP that may not use it hands the hold back: the old behaviour
+        self.assertIn("return NULL;   /* the plain hold stays for campaign_bsp_hold_take */", take)   # a BSP that may not use the arena: campaign_bsp_hold_take decides
         named = LEVEL[LEVEL.index("static void campaign_bsp_hold_named(const char *bsp_name) {"):]
         named = named[:named.index("\n}\n")]
         self.assertIn("if (BSP_ARENA_MAP(map_current())) { campaign_bsp_hold_early(map_current()); return; }", named)   # an arena map holds its biggest BSP every time
@@ -337,6 +337,19 @@ class BspArena(unittest.TestCase):
         self.assertIn("campaign_bsp_placeholder_free();", done)             # every exit of the campaign
         change = LEVEL[LEVEL.index("campaign_bsp_placeholder_free();   /* BSP ARENA: the next map's BSPs"):]
         self.assertLess(change.index("campaign_bsp_placeholder_free();"), change.index("level_set_map(map_current()+1u)"))
+
+    def test_the_bsp_takes_the_held_block(self):
+        """#125 (her b7, a50_exterior -> a50_muster: LOAD SHORT 1,016 B under a 3,580,920 B hold): freeing an exact hold for memalign(32, n) asks n + 32 + MINSIZE
+        (KOS koslib malloc.c:4965), so the BSP takes the held block itself, shrunk with realloc (never moves when it shrinks: malloc.c:4736, split at :4829)."""
+        take = LEVEL[LEVEL.index("static void *campaign_bsp_hold_take(size_t n) {"):]
+        take = take[:take.index("\n}\n")]
+        self.assertIn("if (!held || campaign_bsp_placeholder_size < n) { campaign_bsp_placeholder_free(); return NULL; }", take)   # a too small hold goes back, as before
+        self.assertLess(take.index("campaign_bsp_placeholder = NULL;"), take.index("campaign_bsp_placeholder_free();   /* the hold's size"))   # handed over, then reset: nothing freed
+        self.assertIn("void *p = realloc(held, n);\n    if (p == held) return p;", take)
+        self.assertIn("free(p ? p : held);", take)   # a moved block (never on a shrink) would lose the 32 B alignment: the plain memalign
+        load = LEVEL[LEVEL.index("    void *arena = campaign_bsp_arena_take((size_t)n);"):]
+        self.assertIn("        bsp = campaign_bsp_hold_take((size_t)n);", load)
+        self.assertIn("if (!bsp) bsp = memalign(32, (size_t)n);", load)
 
     def test_the_size_is_recorded_at_every_hold(self):
         self.assertEqual(LEVEL.count("campaign_bsp_placeholder_size = "), 4)   # the reserve, the exact hold, the page-rounded hold and the free: all keep it in step

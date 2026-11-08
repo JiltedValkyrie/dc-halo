@@ -47,7 +47,7 @@ def _label_text(rec):
     if rec.kind == "card" and rec.note:
         return f"{e.label}  [CARD, static idle view]"
     low = isinstance(rec.gkey, tuple) and len(rec.gkey) == 4 and rec.gkey[3] == 1
-    return f"{e.label}  [{badge(e)}{', LOW DETAIL' if low else ''}]"
+    return f"{e.label}  [{badge(e)}{', LOW DETAIL' if low else ''}{', NOT AUTOMATIC' if e.script_created else ''}{', NOT DRAWN' if getattr(e, 'draw_off', False) else ''}]"   # #121: OpenCE skips it at load
 
 
 def _draw_label(p, anchor, text, color, dim=False):
@@ -64,8 +64,26 @@ def _draw_label(p, anchor, text, color, dim=False):
     p.drawText(rect, Qt.AlignCenter, text)
 
 
+def _draw_readout(painter, lines, left, bottom, QFont, QFontMetricsF, QRectF, QBrush, QColor, Qt):
+    """Camera / object / surface world positions (readout.py), small and quiet at the bottom left; monospace so the numbers line up."""
+    font = QFont("Consolas")
+    font.setStyleHint(QFont.Monospace)
+    font.setPointSizeF(8.5)
+    painter.setFont(font)
+    fm = QFontMetricsF(font)
+    w = max(fm.horizontalAdvance(t) for t in lines) + 16
+    h = fm.height() * len(lines) + 10
+    rect = QRectF(left, bottom - h, w, h)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QBrush(QColor(12, 14, 18, 150)))
+    painter.drawRoundedRect(rect, 4, 4)
+    painter.setPen(QColor(205, 210, 220, 230))
+    for i, t in enumerate(lines):
+        painter.drawText(rect.left() + 8, rect.top() + 5 + fm.ascent() + i * fm.height(), t)
+
+
 def draw_overlay(painter, renderer, camera, width, height, viewport=None, scale=1.0, hover_key=None, marquee=None,
-                 letterbox=False, speed_text=None, game_view=False, pilot_text=None):
+                 letterbox=False, speed_text=None, game_view=False, pilot_text=None, readout_lines=None):
     """Paint the overlay. width/height are the renderer's device pixels; `marquee` is (x0, y0, x1, y1) in painter coordinates."""
     QPointF, QRectF, Qt, QBrush, QColor, QFont, QFontMetricsF, QPainter, QPen, QPolygonF = _qt()
     painter.save()
@@ -83,6 +101,8 @@ def draw_overlay(painter, renderer, camera, width, height, viewport=None, scale=
         painter.drawRect(r)
         painter.setPen(QColor(230, 230, 235, 200))
         painter.drawText(QPointF(r.left() + 10, r.top() + 20), pilot_text or "CINEMATIC CAMERA  4:3  640x480")
+    if readout_lines:
+        _draw_readout(painter, readout_lines, vx * scale + 12, (height - vy) * scale - 12, QFont, QFontMetricsF, QRectF, QBrush, QColor, Qt)
     if game_view:
         painter.restore()
         return

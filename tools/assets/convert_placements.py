@@ -37,7 +37,7 @@ Also writes <assets>/placements.json: one row per scenario placement (including 
   not_automatic, variant, on_bsp_flags (scenery only), bsps (BSPs whose .pl holds the row), in_campaign (the campaign
   runtime loads it: kind not biped/vehicle and in some .pl), pl_representation (byte 29 bits 0-1 written), pl_lod (byte 29 bits
   2-3 written), pl_cull (bytes 30-31 written, tenths of a wu), pl_disabled (left out of the .pl files; bsps is then empty),
-  pl_hidden (byte 29 bit 4 written: not drawn in cutscenes), pl_offset ([dx, dy, dz] wu added to the written position),
+  pl_hidden (byte 29 bit 4 written: not drawn in cutscenes), pl_nodraw (byte 29 bit 6: loaded, solid, not drawn in gameplay), pl_offset ([dx, dy, dz] wu added to the written position),
   pl_yaw_offset (degrees added to the written yaw), pl_halo (the profile's normalized `halo` dict, or None: bytes 32-47 written).
 
 placement_flags bit 0 'not automatic' (OpenCE objects.c object_new_from_scenario skips it at level load; scripts create it
@@ -109,7 +109,7 @@ def placement_records(scn, palettes):
                 "variant": int(get(p, "desired permutation", 0) or 0),
                 "on_bsp_flags": int(bsp_flags) if bsp_flags is not None else None,
                 "bsps": [], "in_campaign": False, "pl_representation": 0, "pl_lod": 0, "pl_cull": 0, "pl_disabled": False,
-                "pl_hidden": False, "pl_offset": [0.0, 0.0, 0.0], "pl_yaw_offset": 0, "pl_halo": None})
+                "pl_hidden": False, "pl_nodraw": False, "pl_offset": [0.0, 0.0, 0.0], "pl_yaw_offset": 0, "pl_halo": None})
     return records
 
 
@@ -171,6 +171,14 @@ def apply_profile(records, profile, model_names=None):
         if not isinstance(hidden, bool):
             issues.append(cp.Issue(cp.ERROR, "cutscene_hidden_invalid", f"{key}: cutscene_hidden must be true or false", [key]))
             continue
+        nodraw = row.get("draw_off", False)
+        if not isinstance(nodraw, bool):
+            issues.append(cp.Issue(cp.ERROR, "draw_off_invalid", f"{key}: draw_off must be true or false", [key]))
+            continue
+        if nodraw and cp.is_door_machine(kind, (model_names or {}).get(record.get("model_tag"))):
+            issues.append(cp.Issue(cp.ERROR, "draw_off_door", f"{key}: a door cannot be drawn off, an undrawn door leaves a see-through gap where it gates a portal "
+                                   "(src/level.c door_gates_portal)", [key]))
+            continue
         try:
             move = cp.normalize_offset(row.get("offset"))
             turn = cp.normalize_yaw_offset(row.get("yaw_offset"))
@@ -203,6 +211,7 @@ def apply_profile(records, profile, model_names=None):
         record["pl_cull"] = cull
         record["pl_disabled"] = disabled
         record["pl_hidden"] = hidden
+        record["pl_nodraw"] = nodraw
         record["pl_offset"] = move or [0.0, 0.0, 0.0]
         record["pl_yaw_offset"] = turn or 0
         record["pl_halo"] = glow
@@ -333,7 +342,7 @@ def build_pl(records, boxes_by_bsp, trees_by_bsp=None):
             pos = pos + np.array(r.get("pl_offset", (0, 0, 0)), np.float32)
             yaw += math.radians(r.get("pl_yaw_offset", 0))
             rows.append(ROW.pack(r["model_tag"], *pos, yaw, pitch, roll, r["kind_id"],
-                                cp.pl_flags_byte(r["pl_representation"], r.get("pl_lod", 0), r.get("pl_hidden", False), r.get("at_rest", False)),
+                                cp.pl_flags_byte(r["pl_representation"], r.get("pl_lod", 0), r.get("pl_hidden", False), r.get("at_rest", False), r.get("pl_nodraw", False)),
                                 r.get("pl_cull", 0)) + cp.halo_bytes(r.get("pl_halo")))
             r["bsps"].append(short)
         out[short] = rows
@@ -408,7 +417,7 @@ def main(argv=None):
     # a set without surfaces (d40_space, convert_bsp.convert_set) has no render cluster box and its empty collision tree holds every point: no leaf membership
     trees = {short: load_collision_tree(root / "bsp" / f"{short}.dcc") for short in boxes if (root / "bsp" / f"{short}.dcc").is_file() and len(boxes[short][0])}
     pl = build_pl(records, boxes, trees)
-    overridden = [r for r in records if r["id"] in applied or r["pl_cull"] or r["pl_disabled"] or r["pl_lod"] or r["pl_hidden"]
+    overridden = [r for r in records if r["id"] in applied or r["pl_cull"] or r["pl_disabled"] or r["pl_lod"] or r["pl_hidden"] or r["pl_nodraw"]
                   or any(r["pl_offset"]) or r["pl_yaw_offset"] or r.get("pl_halo")]
     for record in overridden:
         key = record["id"]
