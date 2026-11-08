@@ -212,7 +212,7 @@ void fx_blood_decal(fx_t *fx, const float pos[3], const float normal[3], float r
     fx_decal_t *d = &fx->d[(fx->decal_next + cap - 1) % cap];   /* the slot fx_decal just filled */
     d->blood = 1;
     for (int k = 0; k < 3; k++)
-        d->rgb[k] = (uint8_t)(fminf(fmaxf(rgb[k], 0.0f), 1.0f) * 255.0f + 0.5f);
+        d->rgb[k] = (uint8_t)(shz_clampf(rgb[k], 0.0f, 1.0f) * 255.0f + 0.5f);
 }
 
 void fx_impact(fx_t *fx, const float pos[3], const float normal[3]) {

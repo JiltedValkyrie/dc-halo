@@ -124,10 +124,10 @@ static float check_penetration(deadcam_trace_fn trace, void *user, shz_vec3_t fo
         float middle = (upper + lower) * 0.5f;
         shz_vec3_t dest = shz_vec3_add(desired, shz_vec3_scale(pert[best], middle));
         int hit = ray_hit(trace, user, focus, dest, &t);
-        if (hit && fabsf(t - last_hit_t) < 0.1f) { upper = middle; last_hit_t = t; }
+        if (hit && shz_fabsf(t - last_hit_t) < 0.1f) { upper = middle; last_hit_t = t; }
         else { lower = middle; last_miss_t = hit ? t : 1.0f; }
     }
-    float scale = fabsf(last_miss_t < last_hit_t ? lower : upper);
+    float scale = shz_fabsf(last_miss_t < last_hit_t ? lower : upper);
     return distance * ((1.0f - scale) * best_t + scale * first_t);
 }
 

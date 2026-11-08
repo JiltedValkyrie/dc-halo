@@ -106,6 +106,21 @@ int main(void) {
     for (int i = 0; i < JET_GLOW_VERTS; i++) if (w[i].argb != v[i].argb) changed = 1;
     CHECK(changed, "the streak tuner changes the vertices");
 
+    /* SH4ZAM sweep b1: the far ring's fall is the constant 0 (was 1 - powf(ax, softness) with ax = 1). Two rings only, so ring 0 is the nozzle and
+     * every other ring is the far one; the vertices are the same for every softness, and the far ring is dark */
+    CHECK(JET_GLOW_RINGS == 2, "two rings: the nozzle (ax 0) and the far ring (ax 1)");
+    jet_glow_defaults(&t);
+    jet_glow_build(&t, origin, axis, 1.0f, 0.1f, 0.7f, 1.3f, v);
+    changed = 0;
+    for (float s = 0.5f; s <= 4.0f; s += 0.25f) {
+        t.softness = s;
+        jet_glow_build(&t, origin, axis, 1.0f, 0.1f, 0.7f, 1.3f, w);
+        if (memcmp(v, w, sizeof v)) changed = 1;
+        CHECK(1.0f - powf(1.0f, s) == 0.0f, "1 - 1^%g is 0", (double)s);
+    }
+    CHECK(!changed, "softness 0.5..4 gives the same vertices");
+    for (int i = JET_GLOW_SIDES; i < JET_GLOW_VERTS; i++) CHECK(v[i].argb == 0, "far ring vertex %d is dark (0x%08x)", i, (unsigned)v[i].argb);
+
     /* speed 0 holds the shimmer still: a different clock, the same colours */
     jet_glow_defaults(&t);
     t.speed = 0.0f;

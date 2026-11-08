@@ -5,6 +5,7 @@
 #include <math.h>
 #include <string.h>
 
+#include <sh4zam/shz_sh4zam.h>   /* shz_fabsf (SH4ZAM sweep b1) */
 #include "sh4der_core.h"
 
 #define JET_GLOW_TIP 0.61f          /* the far ring's radius as a fraction of the nozzle's (parity: 0.57-0.65, jet 0.57, hover 0.65) */
@@ -79,7 +80,7 @@ int jet_glow_clamp(jet_glow_tune_t *t) {
 
 /* Two unit vectors u, v perpendicular to axis (unit). A stable pick: cross with whichever world axis is least aligned. */
 static void perp_basis(const float axis[3], float u[3], float v[3]) {
-    const float ref[3] = { fabsf(axis[0]) < 0.9f ? 1.0f : 0.0f, fabsf(axis[0]) < 0.9f ? 0.0f : 1.0f, 0.0f };
+    const float ref[3] = { shz_fabsf(axis[0]) < 0.9f ? 1.0f : 0.0f, shz_fabsf(axis[0]) < 0.9f ? 0.0f : 1.0f, 0.0f };
     sh4der_cross_(axis, ref, u);
     sh4der_norm3_(u);
     sh4der_cross_(axis, u, v);
@@ -116,7 +117,7 @@ int jet_glow_build(const jet_glow_tune_t *t, const float origin[3], const float 
     for (int r = 0; r < JET_GLOW_RINGS; r++) {
         const float ax = r == 0 ? 0.0f : 1.0f;                       /* 0 at the nozzle, 1 at the far end */
         const float ring_r = r0 * (r == 0 ? 1.0f : JET_GLOW_TIP);
-        const float fall = r == 0 ? 1.0f : 1.0f - powf(ax, t->softness);   /* the far end fades out */
+        const float fall = r == 0 ? 1.0f : 0.0f;   /* the far end fades out: 1 - ax^softness, and ax is 1 on the far ring, so 0 for every softness (C99 pow(1, y) = 1) */
         for (int s = 0; s < JET_GLOW_SIDES; s++) {
             const float ang = JET_GLOW_TAU * (float)s / (float)JET_GLOW_SIDES;
             float sn, cs, p[3], k, shimmer, streak, mix, rgb[3];

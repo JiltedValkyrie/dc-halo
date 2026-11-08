@@ -517,7 +517,7 @@ static inline int gallery_bump_params(const float p0[3], const float p1[3], cons
     const float u1 = uv1[0] - uv0[0], v1 = uv1[1] - uv0[1], u2 = uv2[0] - uv0[0], v2 = uv2[1] - uv0[1];
     const float det = u1 * v2 - u2 * v1;
     const shz_vec3_t n = shz_vec3_cross(e1, e2);
-    if (fabsf(det) < 1e-14f || shz_vec3_magnitude_sqr(n) < 1e-24f) return 0;
+    if (shz_fabsf(det) < 1e-14f || shz_vec3_magnitude_sqr(n) < 1e-24f) return 0;
     const float inv = 1.0f / det;
     const shz_vec3_t normal = shz_vec3_normalize(n);
     const shz_vec3_t tangent = shz_vec3_normalize(shz_vec3_scale(shz_vec3_sub(shz_vec3_scale(e1, v2), shz_vec3_scale(e2, v1)), inv));
@@ -561,7 +561,7 @@ static inline float gallery_spin_step(gallery_spin_t *s, int dir, float dt) {
         const float k = s->held >= GALLERY_SPIN_RAMP ? 1.0f : s->held / GALLERY_SPIN_RAMP;
         s->vel = (float)dir * (GALLERY_SPIN_MIN + (GALLERY_SPIN_MAX - GALLERY_SPIN_MIN) * k);
     } else {   /* released, or reversed: snap to a stop first (a reversal then ramps from zero on the following frames) */
-        if (fabsf(s->vel) <= brake) s->vel = 0.0f;
+        if (shz_fabsf(s->vel) <= brake) s->vel = 0.0f;
         else s->vel -= (s->vel > 0.0f ? brake : -brake);
         s->held = 0.0f;
     }
@@ -574,8 +574,8 @@ static inline void gallery_slide_limit(float slide[2], float radius, int held, f
         const float keep = 1.0f - GALLERY_SLIDE_RETURN * (dt < 0.1f ? dt : 0.1f);
         slide[0] *= keep > 0.0f ? keep : 0.0f;
         slide[1] *= keep > 0.0f ? keep : 0.0f;
-        if (fabsf(slide[0]) < 1e-5f) slide[0] = 0.0f;
-        if (fabsf(slide[1]) < 1e-5f) slide[1] = 0.0f;
+        if (shz_fabsf(slide[0]) < 1e-5f) slide[0] = 0.0f;
+        if (shz_fabsf(slide[1]) < 1e-5f) slide[1] = 0.0f;
     }
 }
 
