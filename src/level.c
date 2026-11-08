@@ -15841,9 +15841,21 @@ static int vehicle_reach_exempt(int slot) {
  *  - an AI rider (actor_vehicle): the vehicle's reach and exemption, so the crew is drawn while the Warthog is;
  *  - an actor that is not hostile to the player and not a shooter (marines, neutrals): the slider; hostile ones keep MODEL_FAR;
  *  - far scenery: the slider. */
+/* #105 (her b21 c20 Library: the round disc lifts appear only right in front of them; the index platform absent in the extraction scene). OpenCE has no object reach
+ * (render_objects.c find_rendered_objects) and tests an object by its bounding sphere (objects.c:3085 bounding_sphere_center: node 0 x the tag's bounding offset, the tag's
+ * bounding radius). A machine whose tag sphere is at least BIG_MACHINE_WU (c20 platform1-3 25 wu at +20 up, index_platform 30; a30 beam emitters 50, b40 / c40 holo ring 25,
+ * d40 pistons 16) draws to the far clip in gameplay, no fade (as the a30 torpedo bridge), and in a baked scene takes that sphere for range, cluster and frustum (devices_bind's
+ * centre). Not a10 (cinema_devices' rule; its x10 battle machines are not placed). Lead ruling 2026-11-07. */
+#define BIG_MACHINE_WU 10.0f
+static const device_t *big_machine(const placement_t *pl) {
+    if (pl->kind != 5 || pl->device < 0 || pl->device >= DEVICE_NAMES || map_current() == MAP_A10 || (cinema_mode && !cinema_devices)) return NULL;
+    const device_t *dev = &devices.dev[pl->device];
+    return dev->valid && dev->bound && dev->bound_radius >= BIG_MACHINE_WU ? dev : NULL;
+}
 static float object_reach_rule(const model_t *m, const placement_t *pl, int *fades) {
     *fades = 0;
     if (m->bridge_always && pl->kind == 5) return far_gameplay > 50.0f ? far_gameplay : 50.0f;   /* her ruling 2026-10-30: the a30 bridge always draws, cinematic included, up to 50 wu at least */
+    if (!cinema_mode && big_machine(pl)) return far_gameplay;   /* #105 B1: a big machine, no object reach (above) */
     if (cinema_mode || m->distant) return 0.0f;
     if (pl->vehicle) {
         if (m->enemy_ship)   /* ENEMY_SHIP_MODELS: OpenCE's z_far, not the sliders; no fade (OpenCE fades nothing in; by then it is a fogged card) */
@@ -16814,6 +16826,8 @@ static void draw_models(int translucent) {
             moved_away = ox*ox + oy*oy + oz*oz > rr * rr;
             if (moved_away) { dx = posed_centre[0] - cam[0]; dy = posed_centre[1] - cam[1]; dz = posed_centre[2] - cam[2]; }
         }
+        const device_t *big_scene = cinema_mode ? big_machine(pl) : NULL;   /* #105 B2: a big machine in a baked scene, its OpenCE bounding sphere (big_machine) */
+        if (big_scene) { dx = big_scene->centre[0] - cam[0]; dy = big_scene->centre[1] - cam[1]; dz = big_scene->centre[2] - cam[2]; }
         float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
         float reach = placement_reach(m, pl, translucent);
         if (xfar_on(m, pl)) reach = xfar_reach();   /* XFAR: kept out to the far-far's reach */
@@ -16832,7 +16846,7 @@ static void draw_models(int translucent) {
             int has_cluster = 0;
             for (int w = 0; w < 8; w++) has_cluster |= pl->reach[w] != 0;
             /* a static object a gated portal's leak rule marks (portal_door.h): reaching the camera's side of a closed door, it skips the cluster tests */
-            const int leaked = moved_away || (door_gate_seen && k < placement_gate_count && (placement_gate[k] & door_gate_seen) != 0);   /* moved_away: its load clusters are those of the rest pose */
+            const int leaked = moved_away || big_scene || (door_gate_seen && k < placement_gate_count && (placement_gate[k] & door_gate_seen) != 0);   /* moved_away: its load clusters are those of the rest pose */
             /* A leaked object (a gated door's leak rule) skips the cluster test AND the rectangle test. A3-A4 (docs/archive/graphics/CULLING.md "Cull leaks"): the F2
              * narrowing (skip only when it reaches the gated portal's clusters) was reverted: a leaked prop whose reach missed those clusters got the
              * cluster test and POPPED when the door flipped. Pop-free over a little over-draw behind a closed door. */
@@ -16863,7 +16877,7 @@ static void draw_models(int translucent) {
             shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]),
             shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
         float x = eye.x, y = eye.y, z = eye.z;
-        float rad = moved_away && posed_radius > m->radius*pl->scale ? posed_radius : m->radius*pl->scale;
+        float rad = big_scene ? big_scene->bound_radius : moved_away && posed_radius > m->radius*pl->scale ? posed_radius : m->radius*pl->scale;
         /* OpenCE updates bounds from animated object nodes. Our cached radius
          * and placement origin describe the bind pose, not a walking clip.
          * Until animated bounds are exported, clip these actors per triangle. */
