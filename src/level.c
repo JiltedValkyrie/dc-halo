@@ -2824,6 +2824,8 @@ static void shadow_proxy_sync(void);
 
 static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]);   /* below, with actor_move */
 static float ai_body_trace_actor(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]);
+static void aiq_reset(void);static int aiq_start(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3],int caller);   /* #122 ASYNC */
+static int aiq_poll(void *user,int handle,float *reach);static void aiq_cancel(void *user,int handle);static void aiq_pump(void *user,int calls);
 /* Free RAM now: the malloc arena's free blocks plus the heap that was never taken (sys_usage_now's number; amove_load declines the mover when this is short). */
 static size_t sys_free_ram(void) {
     struct mallinfo mi=mallinfo();
@@ -3707,7 +3709,7 @@ static int load_assets(const char *name) {
     }
     ram_step_row_note(RAM_STEP_MOVER, !coll_loaded() ? "no collision" : cinema_mode ? "skipped: baked scene" : amove_on() ? "OpenCE mover on" : "old mover");   /* one row on every map */
     gameplay_set_body_test(body_test_slot);   /* the struck material of a hit on an actor from its posed collision mesh (J0 / J1 / H1, docs/archive/feature/ENEMY_BEHAVIOUR.md) */
-    gameplay_set_move_actor(actor_move_slot);ai_set_body_trace_actor(ai_body_trace_actor);ai_set_vehicle_danger(level_vehicle_danger);   /* the walking actors on OpenCE's mover when this BSP has one (actor_move_slot falls back to actor_move) */
+    gameplay_set_move_actor(actor_move_slot);ai_set_body_trace_actor(ai_body_trace_actor);ai_set_vehicle_danger(level_vehicle_danger);aiq_reset();ai_set_body_probe_async(aiq_start,aiq_poll,aiq_cancel,aiq_pump);   /* the walking actors on OpenCE's mover when this BSP has one (actor_move_slot falls back to actor_move) */
     vehicle_combat_register();   /* CE fidelity F: hull hits, vehicle damage, the AI pilots of the fighters */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcl", map_root(), name);
     if (dbg_ladder >= 3) printf("DEBUG FORCE RAM LADDER L4: no object light grid this load\n");   /* objects get default_object_lighting */
@@ -3974,7 +3976,7 @@ static int load_assets_firefight(const char *name) {
     coll_set_analytic(1);
     coll_set_extra(firefight_extra_trace);
     gameplay_set_body_test(body_test_slot);
-    gameplay_set_move_actor(actor_move_slot); ai_set_body_trace_actor(ai_body_trace_actor);   /* actor_move_slot falls back to actor_move: the analytic hook through coll_trace */
+    gameplay_set_move_actor(actor_move_slot); ai_set_body_trace_actor(ai_body_trace_actor); aiq_reset(); ai_set_body_probe_async(aiq_start, aiq_poll, aiq_cancel, aiq_pump);   /* actor_move_slot falls back to actor_move: the analytic hook through coll_trace */
     vehicle_combat_register();
     if (tag_index_needs_open()) LOAD_FILE("tagindex", asset_tagindex_open(map_file("tagindex.bin")));
     resolve_fx_sheets();
@@ -31934,6 +31936,88 @@ static float ai_body_trace_for(void *user,const gameplay_actor_t *actor,const fl
     return made>=0.999f*length ? 1.0f : made/length;
 }
 static float ai_body_trace(void *user,const float a[3],const float b[3]) { return ai_body_trace_for(user,NULL,a,b); }
+/* #122 ASYNC (ai.c ai_set_body_probe_async): the AI's probe jobs (actor_mover.c amove_probe_job_*, the same walk as bip_probe to the bit, then the same door / prop clip). ai.c pumps
+ * AI_PROBE_TICK_CALLS mover calls a tick, the oldest job first; an answer nobody takes in AIQ_TTL ticks is dropped. Handle = entry | generation << 2 (a stale handle answers -1). */
+#define AIQ_TTL 90u
+static struct { uint8_t live,done,caller; int8_t job; int16_t ignore; uint16_t gen; uint32_t seq,done_tick,us; int slot; float origin[3],length,reach; amove_body_t who; } aiq[AMOVE_PROBE_JOBS];
+static uint16_t aiq_gen;
+static uint32_t aiq_seq;
+static void aiq_reset(void) { memset(aiq,0,sizeof(aiq)); }   /* amove_load drops every job */
+static int aiq_start(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3],int caller) {
+    (void)user;
+    if(!actor || !amove_on() || amove_probe_mode()!=AMOVE_PROBE_OLD) return -1;
+    float pos[3]={a[0],a[1],a[2]-AI_PATH_LIFT},delta[3]={b[0]-a[0],b[1]-a[1],0.0f};
+    const float length=shz_sqrtf(delta[0]*delta[0]+delta[1]*delta[1]);
+    if(length<1.0e-4f) return -1;
+    int q=-1;
+    for(int k=0;k<AMOVE_PROBE_JOBS && q<0;k++) if(!aiq[k].live) q=k;
+    if(q<0) return -2;
+    const amove_body_t who=actor_who(actor);
+    const int job=amove_probe_job_start(&who,pos,delta);
+    if(job<0) return -2;
+    aiq_gen=(uint16_t)((aiq_gen+1u)&0x1fffu);
+    memset(&aiq[q],0,sizeof(aiq[q]));
+    aiq[q].live=1;aiq[q].job=(int8_t)job;aiq[q].caller=(uint8_t)caller;aiq[q].gen=aiq_gen;aiq[q].seq=aiq_seq++;aiq[q].who=who;aiq[q].length=length;
+    aiq[q].slot=actor>=gameplay.actors && actor<gameplay.actors+GP_MAX_ACTORS ? (int)(actor-gameplay.actors) : -1;
+    aiq[q].ignore=(int16_t)vehicle_walk_ignore(who.id,-1);   /* VEHICLES B: as bip_probe */
+    memcpy(aiq[q].origin,pos,12);
+    return q|(int)aiq_gen<<2;
+}
+static int aiq_entry(int handle) { const int q=handle&3; return handle>=0 && q<AMOVE_PROBE_JOBS && aiq[q].live && aiq[q].gen==(uint16_t)(handle>>2) ? q : -1; }
+static int aiq_poll(void *user,int handle,float *reach) {
+    (void)user;
+    const int q=aiq_entry(handle);
+    if(q<0) return -1;
+    if(!aiq[q].done) return 0;
+    if(reach) *reach=aiq[q].reach;
+    aiq[q].live=0;
+    return 1;
+}
+static void aiq_cancel(void *user,int handle) {
+    (void)user;
+    const int q=aiq_entry(handle);
+    if(q<0) return;
+    if(!aiq[q].done) amove_probe_job_drop(aiq[q].job);
+    aiq[q].live=0;
+}
+static void aiq_pump(void *user,int calls) {
+    (void)user;
+    for(int q=0;q<AMOVE_PROBE_JOBS;q++) if(aiq[q].live && aiq[q].done && gameplay.tick-aiq[q].done_tick>AIQ_TTL) aiq[q].live=0;   /* never taken */
+    while(calls>0) {
+        int q=-1;
+        for(int k=0;k<AMOVE_PROBE_JOBS;k++) if(aiq[k].live && !aiq[k].done && (q<0 || aiq[k].seq-aiq[q].seq>0x80000000u)) q=k;   /* the oldest */
+        if(q<0) break;
+        const gameplay_actor_t *actor=aiq[q].slot>=0 ? &gameplay.actors[aiq[q].slot] : NULL;
+        uint64_t t0=timer_us_gettime64();
+        const cp_ctx_t cp_before=cp_ctx;if(actor) CP_SET(CW_ACTOR0+actor->kind,aiq[q].slot);unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_PROBE,t0);
+        mp_mark_t mk;mover_mark(&mk);
+        if(mk.live) mk.far=mover_far(-1,aiq[q].origin);
+        bipmove_set_ignore_object(aiq[q].ignore);
+        const int used=amove_probe_job_run(aiq[q].job,calls);
+        bipmove_set_ignore_object(-1);
+        int finished=0,blocked=0;
+        if(amove_probe_job_done(aiq[q].job)) {   /* bip_probe's tail: the door / prop clip of the finished walk */
+            float pos[3],r=1.0f,n[3];
+            blocked=amove_probe_job_take(aiq[q].job,pos,&r);
+            const float f=bip_world_clip_t(&mk,aiq[q].origin,pos,amove_radius(&aiq[q].who),amove_origin_lift(&aiq[q].who),n);
+            if(f<1.0f) { blocked=1;r*=f; }
+            aiq[q].reach=r>=0.999f ? 1.0f : r;aiq[q].done=1;aiq[q].done_tick=gameplay.tick;finished=1;
+        }
+        mover_end(&mk,MK_PROBE);
+        uint64_t t1=timer_us_gettime64();
+        PHYS_LEAVE(t1);frame_profile_enter(&frame_profile,job,t1);cp_ctx=cp_before;
+        amove_add_us((uint32_t)(t1-t0));
+        aiq[q].us+=(uint32_t)(t1-t0);
+        if(finished && actor) {
+            const int saved=ai_probe_caller;ai_probe_caller=aiq[q].caller;
+            HITCHM_ADD(actor,aiq[q].length,aiq[q].us,blocked);
+            ai_probe_caller=saved;
+        }
+        (void)blocked;
+        if(used<=0 && !finished) { amove_probe_job_drop(aiq[q].job);aiq[q].reach=0.0f;aiq[q].done=1;aiq[q].done_tick=gameplay.tick; }   /* cannot go on: answered blocked */
+        calls-=used>0 ? used : 1;
+    }
+}
 static float ai_body_trace_actor(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]) { return ai_body_trace_for(user,actor,a,b); }
 static int level_cl_status(void *user,uint32_t ref) { (void)user;return ai_command_list_status(&ai_state,&ai_data,&campaign,ref); }
 static int level_ai_status(void *user,uint32_t ref) { (void)user;return ai_status(&ai_state,&campaign,&gameplay,ref); }   /* hs ai_status (ai_script.c:2988) */
