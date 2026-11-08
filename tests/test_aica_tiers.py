@@ -70,7 +70,7 @@ class ChatterFirst(unittest.TestCase):
         self.assertIn("const int chatter_first = map_tier_chatter_first(name) && campaign_mode && aivox.loaded;", text)
         self.assertIn("sfx_resident_bytes() - aica_ally + aica_chat_early", text)   # the AICA TIERS row still counts the early chatter as chatter
         # #53 #45 b13: c40's variety keeps 2 permutations a sound and stops at 40 KB (order unchanged), so its combat chatter fits
-        self.assertIn('variety_cap_table[] = { { "c40", 40 } };', text)
+        self.assertIn('variety_cap_table[] = { { "c40", 16 } };', text)   # b14: 40 KB left v_grunt_c 8 KB short of the 48 KB lazy headroom
         self.assertIn("if (vcap) preload_sound_n(aica_variety[i], VARIETY_CAP_PERMS);", text)
         self.assertIn("#define VARIETY_CAP_PERMS 2u", text)
 
