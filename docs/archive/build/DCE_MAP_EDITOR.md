@@ -108,7 +108,7 @@ triangles (a cryotube is 2,031 triangles in 9 parts). The Outliner says *Not dra
 budget). It saves draw time only: the model and its textures stay in memory when another object uses them (the Chief's tubes use the same model), so RAM, VRAM and audio
 are the same. Different from *In the game* off, which removes the object. Profile field `draw_off` (placement row), baked as `.pl` byte 29 bit 6 (`0x40`, `src/level.c
 PL_NO_DRAW`, `placement_t.nodraw`, one skip in `draw_models`). OpenCE draws every object (`render_objects.c render_object_list`): a Dreamcast departure the user picks
-(FEATURE_GAPS F-DRAW-OFF). The shipped a10 Recommended Settings use it on the three cryotube machines machine:2, :3 and :7 (a10a), not the Chief's tubes.
+(FEATURE_GAPS F-DRAW-OFF). The shipped Recommended Settings are her saved file: a10 carries her own ticks (the a10a cryotube machines machine:0, :2, :3, :7), not the Chief's tubes.
 
 ## Remove from game (Delete)
 

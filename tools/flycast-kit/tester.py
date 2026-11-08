@@ -248,6 +248,24 @@ def prepare_vmu(path, utc):
     return seed, created
 
 
+def enroll_once(config, seed, marker, opener=urllib.request.urlopen):
+    """Enroll until it has worked once for this key. The marker, not the identity, says so: a failed try runs again next launch."""
+    public = _public(seed).hex()
+    try:
+        if marker.read_text().strip() == public:
+            return
+    except OSError:
+        pass
+    try:
+        reply = enroll(config, _public(seed), opener)
+        if not reply:
+            return   # manual: printed again every run, since only the operator can approve it
+        register(config, *reply, seed, opener)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:   # URLError and HTTPError are OSError; bad JSON is ValueError
+        raise KitError('Online setup failed. Check your connection and run this again. Your saves are safe.') from exc
+    write_atomic(marker, public.encode())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--config', type=Path, required=True)
@@ -260,11 +278,8 @@ def main():
     image = fetch_image(config.get('image', {}), kit)
     utc = signed_time(config['directory'], config['master_public'])
     check_clock(utc, int(time.time()))
-    seed, created = prepare_vmu(data/'vmu_save_A1.bin', utc)
-    if created:
-        reply = enroll(config.get('enrollment', {}), _public(seed))
-        if reply:
-            register(config['enrollment'], *reply, seed)
+    seed, _ = prepare_vmu(data/'vmu_save_A1.bin', utc)
+    enroll_once(config.get('enrollment', {}), seed, data/'enrolled')
     (kit/'emu.cfg').write_text('[config]\nDreamcast.ContentPath =\n[network]\nEmulateBBA = yes\nEnable = no\n')
     if args.prepare_only:
         print('Ready.')

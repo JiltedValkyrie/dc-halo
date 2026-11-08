@@ -21,7 +21,8 @@ ASSETS = BUILD / "a10"
 A10_ANIMS = ASSETS / "anims_whole.pak"
 WHOLE_ANIMS_REQUIRED = "anims_whole.pak not built; original clip-index checks need the untrimmed fixture"
 sys.path.insert(0, str(ROOT / "tools/assets"))
-sys.path.insert(0, str(ROOT / "tests"))   # opence_path, whatever the working directory
+sys.path.insert(0, str(ROOT / "tests"))   # opence_path and xiso_config, whatever the working directory
+import xiso_config  # noqa: E402   (HALO_XISO: the environment, then config/config.local, else a skip naming the key)
 import convert_anims as ca  # noqa: E402
 from opence_path import UNAVAILABLE, opence_file  # noqa: E402
 
@@ -274,7 +275,7 @@ class RealTagTests(unittest.TestCase):
             import halotags as ht
             from convert_collision import read_pak as read_tags
             cls.al, cls.ht, cls.read_tags = al, ht, staticmethod(read_tags)
-            cls.map = ht.load_map("a10")
+            cls.map = xiso_config.load_map("a10")
             cls.tags = read_tags(ASSETS)
         except Exception as exc:   # no game image configured
             raise unittest.SkipTest(f"map unavailable: {exc}")
@@ -344,7 +345,7 @@ class RealTagTests(unittest.TestCase):
         for name in ("a30", "b30", "c10"):
             if not (BUILD / name / "tags.pak").exists():
                 continue
-            m = self.ht.load_map(name)
+            m = xiso_config.load_map(name)
             tags = self.read_tags(BUILD / name)
             for t in m.tags:
                 if t.cls != "antr" or t.index not in tags or not ("jackal" in t.path or "hunter" in t.path):
