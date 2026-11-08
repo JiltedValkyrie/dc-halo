@@ -28,7 +28,7 @@ class SelfIllumMultiply(unittest.TestCase):
     def test_both_vertex_writers_honour_the_constant_offset(self):
         self.assertIn("bump_parameters ? bump_parameters : si_oargb ? si_oargb : detail_offset_n > 0.0f", LEVEL)   # emit
         self.assertIn("    if (si_oargb) return si_oargb;\n    return detail_offset_n > 0.0f ? detail_fade_offset(v[5], detail_offset_n) : 0;", LEVEL)   # chunk_oargb
-        self.assertEqual(LEVEL.count("si_oargb"), 7)
+        self.assertEqual(LEVEL.count("si_oargb"), 8)   # 7 + the reset after draw_space_glow (#103 3cd0c34f)
 
     def test_the_arithmetic_leaves_dark_screens_dark(self):
         """2 x src x frame with src = 0.5 + 0.5 x mask x colour is frame x (1 + mask x colour); the old additive pass gave frame + mask x colour."""
