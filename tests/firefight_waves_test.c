@@ -350,7 +350,7 @@ int main(void) {
         CHECK(ff_kind_wave_at(4, 4) == 5 && ff_kind_wave_at(4, 6) == 7 && ff_kind_wave_at(2, 0) == 1 && ff_kind_wave_at(9, 6) == FF_WAVES && ff_kind_wave_at(15, 0) == FF_WAVES && ff_kind_wave_at(4, 2) == 4);
         CHECK(ff_budget_at(68u, 6) == 102u && ff_budget_at(14u, 0) == 8u && ff_budget_at(68u, 5) == 88u);   /* 68 x 1.5, 14 x 0.6 = 8.4, 68 x 1.3 = 88.4 */
         for (unsigned s = 1; s < FF_STEPS; s++) CHECK(ff_step_health(s) >= ff_step_health(s - 1) && ff_step_live_cap(s) >= ff_step_live_cap(s - 1) && ffd_steps[s].score > ffd_steps[s - 1].score);
-        CHECK(ff_step_health(FF_STEP_TODAY) == 1.0f && ff_step_live_cap(FF_STEP_TODAY) == FF_LIVE_CAP && ff_step_live_cap(0) == 8u && ff_step_live_cap(6) == 16u && ff_step_health(6) == 1.4f && ff_step_health(0) == 0.8f);
+        CHECK(ff_step_health(FF_STEP_TODAY) == 1.0f && ff_step_live_cap(FF_STEP_TODAY) == FF_LIVE_CAP && ff_step_live_cap(0) == 5u && ff_step_live_cap(6) == 16u && ff_step_health(6) == 1.4f && ff_step_health(0) == 0.8f);
         for (unsigned s = 0; s < FF_STEPS; s++) CHECK(ff_step_live_cap(s) <= FF_MAYHEM_LIVE_CAP);   /* level.c's order arrays are FF_MAYHEM_LIVE_CAP long */
         CHECK(ff_step_live_cap(99) == ff_step_live_cap(FF_STEPS - 1) && ff_wave_units_at(5, 99) == ff_wave_units_at(5, FF_STEPS - 1));   /* a stray step reads as the hardest */
         /* the score: once, rounded; step 3 keeps the points */
@@ -414,7 +414,10 @@ int main(void) {
         ff_dir_set_step(&d, 99);
         CHECK(d.step == FF_STEPS - 1 && ff_dir_live_cap(&d) == 16u);
         ff_dir_set_step(&d, 0);
-        CHECK(ff_dir_live_cap(&d) == 8u);
+        CHECK(ff_dir_live_cap(&d) == 5u);
+        /* step 0 (Lead 2026-11-08): damage never over 0.55, 20 s rest; step 1 keeps the full ceiling and 12 s */
+        CHECK(ff_wave_damage_scale_at(1, 0) < 0.26f && ff_wave_damage_scale_at(5, 0) == FFD_STEP0_DAMAGE_MAX && ff_wave_damage_scale_at(10, 0) == FFD_STEP0_DAMAGE_MAX);   /* wave 1 0.40 - 0.15, waves 5..10 at the ceiling */
+        CHECK(ff_wave_damage_scale_at(10, 1) > FFD_STEP0_DAMAGE_MAX && ff_step_break_s(0) == 20.0f && ff_step_break_s(1) == FF_BREAK_S && ff_step_break_s(FF_STEP_TODAY) == FF_BREAK_S);
         d.mayhem = 1; d.wave = FF_WAVES;
         CHECK(ff_dir_live_cap(&d) == FF_MAYHEM_LIVE_CAP);   /* MAYHEM keeps its cap at an easy step */
     }

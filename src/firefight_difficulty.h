@@ -32,7 +32,7 @@ typedef struct { float units, interval, damage_add, health; signed char reach_sh
 #define FFD_STEP_TODAY_LIVE_CAP 12   /* = FF_LIVE_CAP (firefight_waves.h asserts it) */
 #define FFD_STEP_TOP_LIVE_CAP 16     /* = FF_MAYHEM_LIVE_CAP: steps 5 and 6 above 12 alive are the frame rate risk the plan names (the lead lowers them with MAYHEM's) */
 static const ffd_step_t ffd_steps[FF_STEPS] = {
-    { 0.60f, 1.30f, -0.15f, 0.80f, -2,  8, 0.50f },
+    { 0.60f, 1.30f, -0.15f, 0.80f, -2,  5, 0.50f },   /* step 0 (a 1 star contract on EASY): 5 alive at once (Lead 2026-11-08, her mission 1 on EASY solo; was 8) */
     { 0.75f, 1.20f, -0.10f, 0.90f, -1, 10, 0.65f },
     { 0.90f, 1.10f, -0.05f, 1.00f,  0, 12, 0.80f },
     { 1.00f, 1.00f,  0.00f, 1.00f,  0, FFD_STEP_TODAY_LIVE_CAP, 1.00f },   /* today */
@@ -42,6 +42,10 @@ static const ffd_step_t ffd_steps[FF_STEPS] = {
 };
 #define FFD_DAMAGE_MIN 0.25f
 #define FFD_DAMAGE_MAX 1.0f
+/* Step 0 only (a 1 star contract on EASY; Lead 2026-11-08, her mission 1 on EASY solo with nobody to revive): the player never takes more than this share of the enemies' damage
+ * (waves 4 to 10 flat), and the rest between two waves is longer. Every other step keeps FFD_DAMAGE_MAX and FF_BREAK_S. */
+#define FFD_STEP0_DAMAGE_MAX 0.55f
+#define FFD_STEP0_BREAK_S 20.0f
 static inline const ffd_step_t *ffd_step(unsigned step) { return &ffd_steps[step < FF_STEPS ? step : FF_STEPS - 1]; }
 
 /* HALOFIRE (firefight_record.h): the FIREFIGHT page's DIFFICULTY row is kept in the flags byte, bits 4-6, as level + 1 (bit 0 FFR_FLAG_FPS30, bits 1-3 PLAYERS: firefight_players.h).
