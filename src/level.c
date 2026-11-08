@@ -8789,7 +8789,22 @@ static int script_pair_order(const void *a,const void *b) {
     return (x->row>y->row)-(x->row<y->row);
 }
 
+/* #121 Halo: DCE DEPARTURE (her order 2026-11-08, F-A10-BSP5-BANK): a10's bsp5_bank (the toppled h computer bank a script creates in a10f) stood across the Jeffrey tube hatch
+ * (bsp5_door) since 11-06 and blocked the way on. Its row is never present: no mesh, no collision, whatever the script does (object_create only marks it alive). */
+#define A10_BSP5_BANK_MODEL "levels\\a10\\devices\\h computer bank\\h computer bank"
+static const float a10_bsp5_bank_pos[3] = { -54.64f, -19.16f, 2.23f };
+static int16_t removed_script_name = -1;   /* the script name of the row #121 keeps out (-1: none on this map) */
+static int a10_bsp5_bank_row(const placement_t *p) {
+    const char *root = map_root(), *slash = root ? strrchr(root, '/') : NULL;
+    if (!slash || strcmp(slash + 1, "a10") || p->kind != 0 || !p->script_manual) return 0;
+    const float dx = p->pos[0] - a10_bsp5_bank_pos[0], dy = p->pos[1] - a10_bsp5_bank_pos[1], dz = p->pos[2] - a10_bsp5_bank_pos[2];
+    if (dx * dx + dy * dy + dz * dz > 0.01f) return 0;
+    const char *name = asset_tag_name(models[p->model].tag);
+    return name && !strcmp(name, A10_BSP5_BANK_MODEL);
+}
+
 static void assign_script_names(uint32_t count) {
+    removed_script_name=-1;
     for(uint32_t i=0;i<count;i++) { placements[i].script_name=-1;placements[i].script_manual=0; }
     if(!campaign_mode || !scripted_object_count || count>65535u) return;
     uint32_t pairs=0,capacity=0;
@@ -8835,6 +8850,7 @@ static void assign_script_names(uint32_t count) {
         }
     }
     free(pair);free(taken);
+    for(uint32_t i=0;i<count;i++) if(placements[i].script_name>=0 && a10_bsp5_bank_row(&placements[i])) { removed_script_name=placements[i].script_name; printf("A10 BSP5 BANK: row %lu kept out (#121)\n",(unsigned long)i); }
 }
 
 static void cryo_choreo_reset(void) {
@@ -9168,7 +9184,7 @@ static void apply_scripted_objects(void) {
     for(uint32_t i=0;i<static_placement_count;i++) {
         placement_t *p=&placements[i];
         /* the row's own object (assign_script_names): a row no named object claimed is an unnamed placement, always there */
-        int absent=p->script_name>=0 && !campaign_object_alive(&campaign,(uint32_t)p->script_name,!p->script_manual);
+        int absent=p->script_name>=0 && (p->script_name==removed_script_name || !campaign_object_alive(&campaign,(uint32_t)p->script_name,!p->script_manual));   /* #121: bsp5_bank never */
 #if SERIAL_VERBOSE
         const int lp_changed=p->absent!=absent;
 #endif
