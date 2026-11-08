@@ -64,7 +64,7 @@ SINGLE_LOD_TEXT = "This model has only one detail level."
 TIER_NAMES = ("super low", "low", "medium", "high", "super high")   # the model detail tiers the Detail list shows (Catalog.model_tiers)
 CUTSCENE_REMOVE_TEXT = "Cutscene people can't be removed - make them a flat picture or change their model."
 MARKER_REMOVE_TEXT = "Can't remove: triggers, script events and start points belong to the mission script."
-DEVICE_REMOVE_TEXT = {"machine": "Can't remove: the mission script uses this door.",
+DEVICE_REMOVE_TEXT = {"machine": "Can't remove: doors, lifts and tubes are game devices the scripts rely on. Use 'Draw: off' to hide one.",
                       "control": "Can't remove: the mission script uses this switch."}
 NEVER_PLACED_TEXT = "OpenCE never places this object (not automatic, no script creates it): removing it changes nothing in the game"
 NOT_IN_CAMPAIGN_TEXT = "no effect in the campaign (the campaign never loads this kind of row)"
@@ -337,6 +337,7 @@ class SharedFields:
     offset: Field = field(default_factory=lambda: Field(False))    # actors / placements: ((dx, dy, dz, yaw) per axis or MIXED) in wu / degrees
     hero: Field = field(default_factory=lambda: Field(False))      # cutscene actors: Hero shadow None rules / 'on' / 'off' / MIXED (disabled: why not)
     halo: Field = field(default_factory=lambda: Field(False))      # placements: glow disc dict (see cp.normalize_halo) or None, or MIXED
+    nodraw: Field = field(default_factory=lambda: Field(False))    # placements: 'Draw: off (still in game)' (True/False/MIXED)
     lod_tiers: tuple = ()            # ((tier name, 'all' | 'some' | 'none'), ...) for TIER_NAMES over the selection's models; () unknown
 
     @property
@@ -346,6 +347,8 @@ class SharedFields:
             names.add("offset")
         if self.hidden.visible:
             names.add("hidden")
+        if self.nodraw.visible:
+            names.add("nodraw")
         if self.hero.visible:
             names.add("hero")
         if self.representation.visible:
@@ -404,6 +407,7 @@ class OutlinerItem:
     script_use: str = ""             # why a mission script or cutscene needs it ('' = nothing known)
     lod: "str | None" = None         # the detail choice (None Automatic)
     cutscene_hidden: bool = False    # actors / placements: 'Hide in cutscene' (a cutscene does not draw it)
+    draw_off: bool = False           # placements: 'Draw: off (still in game)'
     hero: "str | None" = None        # cutscene actors: the Hero shadow choice (None the rules, 'on', 'off')
 
     @property
@@ -422,6 +426,8 @@ class OutlinerItem:
             out.append("Removed")
         if self.cutscene_hidden:
             out.append("Hidden in cutscene")
+        if self.draw_off:
+            out.append("Not drawn")
         if self.script_use:
             out.append("Script uses it")
         if self.source == "placement" and not self.in_campaign:
@@ -447,6 +453,8 @@ class OutlinerItem:
             lines.append("Removed from the game: this squad member is left out (scripts see it as never placed). Edit > Put back.")
         elif self.disabled:
             lines.append("Removed from the game: it is left out of the Dreamcast build. Edit > Put back.")
+        if self.draw_off:
+            lines.append("NOT DRAWN: still in the game (collision, doors, scripts), but the game never draws it. A cutscene still does.")
         if self.cutscene_hidden:
             lines.append(HIDDEN_TEXT[self.source])
         elif self.cull_distance is not None:
@@ -755,6 +763,7 @@ class EditorState:
         e.lod = _row_lod(row)
         e.hero = _row_hero(row) if e.source == "cutscene" else None
         e.cutscene_hidden = bool(row.get("cutscene_hidden")) if row and e.source != "gameplay" else False
+        e.draw_off = bool(row.get("draw_off")) if row and e.source == "placement" else False
         if e.source == "placement" and not e.cutscene_hidden:
             e.cutscene_hidden = any(self._row(k).get("cutscene_hidden") for k in self.cutscene_twins(e))
         if row and e.source != "gameplay":
@@ -1064,7 +1073,7 @@ class EditorState:
         return e.model_tag if e is not None else None
 
     def _make_row(self, key, rep, model_tag, variant, before, *, cull=KEEP, disabled=KEEP, lod=KEEP, hidden=KEEP,
-                  offset=KEEP, yaw_offset=KEEP, hero=KEEP, halo=KEEP):
+                  offset=KEEP, yaw_offset=KEEP, hero=KEEP, halo=KEEP, draw_off=KEEP):
         """The profile row for `key` with these values (None when everything is Default), built by cutscene_profiles.
         Placement-only fields (`cull`, `disabled`), `lod`, `hidden`, `offset`, `yaw_offset` and `halo` default to what `before`
         holds (KEEP), so a representation edit never drops a draw distance, a LOD choice, an offset or a glow and the other way round."""
@@ -1095,9 +1104,11 @@ class EditorState:
             cull = (before or {}).get("cull_distance")
         if disabled is KEEP:
             disabled = (before or {}).get("disabled", False)
+        if draw_off is KEEP:
+            draw_off = bool((before or {}).get("draw_off"))
         cp.set_placement_override(scratch, e.kind, e.block_index, e.model_tag, e.position, rep, e.label,
                                   cull_distance=cull, disabled=disabled, lod=lod, hidden=hidden,
-                                  offset=offset, yaw_offset=yaw_offset, halo=halo)
+                                  offset=offset, yaw_offset=yaw_offset, halo=halo, draw_off=draw_off)
         return scratch["placements"][0] if scratch["placements"] else None
 
     def _apply_changes(self, label, changes, coalesce=None):
@@ -1497,6 +1508,46 @@ class EditorState:
             if not changed:
                 result.skipped.append((key, "already " + ("hidden" if on else "shown") + " in cutscenes"))
                 continue
+            result.changed.append(key)
+        self._apply_changes(result.label, changes)
+        return result
+
+    DRAW_OFF_DOOR_TEXT = "Can't turn drawing off for a door: a door that is not drawn leaves a see-through gap in the wall. Doors stay drawn."
+    DRAW_OFF_NOTE = "Still in the game: collision, doors and scripts work as ever; it is just not drawn. A cutscene still draws it."
+
+    def _draw_skip(self, e) -> "str | None":
+        """Why 'Draw: off' does not apply to a resolved entity (None: it does). Level placements the campaign loads, of any kind."""
+        if e is None:
+            return "unknown item"
+        if e.source != "placement":
+            return "Draw: off is for level objects only"
+        if e.disabled:
+            return "removed from the game: nothing to draw"
+        if not e.in_campaign:
+            return NOT_IN_CAMPAIGN_TEXT
+        if cp.is_door_machine(e.kind, e.model_name):
+            return self.DRAW_OFF_DOOR_TEXT   # src/level.c door_gates_portal: an undrawn door still gates its portal and leaves a hole
+        return None
+
+    def set_draw_off(self, keys, off) -> OpResult:
+        """'Draw: off (still in game)' (profile draw_off) for level placements: the game still loads the object (collision, device and script state) but never
+        draws it in gameplay; cutscenes ignore it. .pl byte 29 bit 6 (src/level.c PL_NO_DRAW). User departure: OpenCE draws every object."""
+        on = bool(off)
+        result = OpResult("Draw: off" if on else "Draw: on")
+        changes = {}
+        for key in self._clean(keys):
+            e = self.lookup(key)
+            why = self._draw_skip(e)
+            if why:
+                result.skipped.append((key, why))
+                continue
+            before = self._row_copy(key)
+            rep = cp.normalize_representation((before or {}).get("representation"))
+            after = self._make_row(key, rep, None, None, before, draw_off=on)
+            if after == before:
+                result.skipped.append((key, "already " + ("not drawn" if on else "drawn")))
+                continue
+            changes[key] = (before, after)
             result.changed.append(key)
         self._apply_changes(result.label, changes)
         return result
@@ -1973,6 +2024,15 @@ class EditorState:
         else:
             hidden_f = Field(True, False, False, " ".join(dict.fromkeys(skips)))
 
+        # -- draw: off (still in game): level placements
+        draw_skips = [self._draw_skip(e) for e in ents]
+        drawers = [e for e, why in zip(ents, draw_skips) if why is None]
+        if drawers and all(e.source == "placement" for e in ents):
+            note = self.DRAW_OFF_NOTE + (" The other selected things are skipped." if len(drawers) < n else "")
+            nodraw_f = Field(True, True, common(e.draw_off for e in drawers), note)
+        else:
+            nodraw_f = Field(False)
+
         # -- hero shadow: cutscene actors
         hero_skips = [self._hero_skip(e) for e in ents]
         heroes = [e for e, why in zip(ents, hero_skips) if why is None]
@@ -2013,7 +2073,7 @@ class EditorState:
                 bake_all = Field(True, False, 0, blocked[0].reason)
         return SharedFields(n, header, sources, mixed_sources, info, extras, representation, shown, model_f, variant_f,
                             cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f, offset_f, hero_f, halo_f,
-                            lod_tiers=self._tier_rows(ents) if lod_f.visible else ())
+                            nodraw=nodraw_f, lod_tiers=self._tier_rows(ents) if lod_f.visible else ())
 
     # ------------------------------------------------------------------------------------------------ outliner
     def outliner_items(self) -> list:
@@ -2053,7 +2113,7 @@ class EditorState:
                 in_campaign=bool(getattr(e, "in_campaign", True)), script_created=bool(getattr(e, "script_created", False)),
                 vehicle=cp.is_vehicle_model(e.model_name), spans=spans, cull_distance=e.cull_distance, disabled=e.disabled,
                 group=(category, nice_model(e.model_name) or "(no model)"), display=plain_name(e), category=category,
-                script_use=self.script_use(e), lod=e.lod, cutscene_hidden=e.cutscene_hidden))
+                script_use=self.script_use(e), lod=e.lod, cutscene_hidden=e.cutscene_hidden, draw_off=e.draw_off))
         # Doors & switches: a door's machine placement and its gameplay door marker share the scenario object name; list
         # them together under that name
         doors = [i for i in items if i.category == "Doors & switches"]
@@ -2107,6 +2167,8 @@ class EditorState:
             parts.append("REMOVED from the game")
         if e.cutscene_hidden:
             parts.append("HIDDEN in cutscenes")
+        if e.draw_off:
+            parts.append("NOT DRAWN (still in the game)")
         if e.source == "placement" and not e.in_campaign:
             parts.append("not in the campaign")
         why = self.script_use(e)

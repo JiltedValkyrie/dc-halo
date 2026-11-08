@@ -1239,7 +1239,7 @@ class ContextMenuHelpAndInspector(WindowCase):
         w.state.set_selection(["pl:machine:0"])
         pump(10)
         self.assertFalse(w.details.enabled.isEnabled())
-        self.assertIn("this door", w.details.dc_note.text())
+        self.assertIn("doors, lifts and tubes", w.details.dc_note.text())
         w.remove_selection()
         self.assertEqual(self.dialogs.calls[-1][:2], ("info", "Can't remove"))
         self.assertFalse(w.state.lookup("pl:machine:0").disabled)

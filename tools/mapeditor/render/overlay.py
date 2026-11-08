@@ -47,7 +47,7 @@ def _label_text(rec):
     if rec.kind == "card" and rec.note:
         return f"{e.label}  [CARD, static idle view]"
     low = isinstance(rec.gkey, tuple) and len(rec.gkey) == 4 and rec.gkey[3] == 1
-    return f"{e.label}  [{badge(e)}{', LOW DETAIL' if low else ''}{', NOT AUTOMATIC' if e.script_created else ''}]"   # #121: OpenCE skips it at load
+    return f"{e.label}  [{badge(e)}{', LOW DETAIL' if low else ''}{', NOT AUTOMATIC' if e.script_created else ''}{', NOT DRAWN' if getattr(e, 'draw_off', False) else ''}]"   # #121: OpenCE skips it at load
 
 
 def _draw_label(p, anchor, text, color, dim=False):

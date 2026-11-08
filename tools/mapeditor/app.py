@@ -1452,6 +1452,7 @@ class DetailsPanel(QWidget):
     cullChanged = Signal(object)        # float wu or None (Default)
     enabledChanged = Signal(bool)
     hiddenChanged = Signal(bool)
+    drawOffChanged = Signal(bool)
     heroChanged = Signal(object)        # the Hero shadow choice: None (Automatic), 'on' or 'off'
     offsetChanged = Signal(str, float)  # axis 'x' | 'y' | 'z' (wu) | 'yaw' (degrees) | 'reset' (all four to 0)
     haloChanged = Signal(str, object)   # field name ('brightness'|'size'|'feather'|'depth'|'hue'|'x'|'y'|'z'|'top') and its new value, or ('reset', None)
@@ -1639,6 +1640,11 @@ class DetailsPanel(QWidget):
                                     "out of video memory. Click a cutscene's level props to hide them too.")
         self.cine_hidden.toggled.connect(self._hidden_toggled)
         db.addWidget(self.cine_hidden)
+        self.draw_off = QCheckBox("Draw: off (still in game)")
+        self.draw_off.setToolTip("Tick so the game never draws it. It is still there: collision, doors and scripts work as ever. "
+                                 "Saves drawing time. A cutscene still draws it.")
+        self.draw_off.toggled.connect(self._draw_off_toggled)
+        db.addWidget(self.draw_off)
         self.hero_title = make_label("Hero shadow", "dim")
         self.hero = NoWheelComboBox()
         self.hero.setObjectName("hero_shadow")
@@ -1912,6 +1918,10 @@ class DetailsPanel(QWidget):
     def _hidden_toggled(self, on):
         if not self._updating:
             self.hiddenChanged.emit(bool(on))
+
+    def _draw_off_toggled(self, on):
+        if not self._updating:
+            self.drawOffChanged.emit(bool(on))
 
     # -- reflections: groups by material name, updated in place
     def show_reflections(self, title, rows, can_apply=True, target=None):
@@ -2253,7 +2263,7 @@ class DetailsPanel(QWidget):
             self.variant_note.setText("Variants differ across the selection; set one to apply it to all." if mixed else
                                       ("Using the level's own variant." if not on else "Your choice for the selected people."))
         # in the game: remove / put back, visible up to
-        self.dc_box.setVisible(f.cull.visible or f.enabled.visible or f.hidden.visible or f.offset.visible or f.hero.visible)
+        self.dc_box.setVisible(f.cull.visible or f.enabled.visible or f.hidden.visible or f.nodraw.visible or f.offset.visible or f.hero.visible)
         self.offset_box.setVisible(f.offset.visible)
         self.fx_box.setVisible(f.halo.visible)
         if f.halo.visible:
@@ -2272,6 +2282,7 @@ class DetailsPanel(QWidget):
             self.glow_note.setVisible(bool(f.halo.reason))
         self.enabled.setVisible(f.enabled.visible)
         self.cine_hidden.setVisible(f.hidden.visible)
+        self.draw_off.setVisible(f.nodraw.visible)
         for w in (self.hero_title, self.hero, self.hero_note):
             w.setVisible(f.hero.visible)
         if f.hero.visible:
@@ -2293,6 +2304,15 @@ class DetailsPanel(QWidget):
                 notes.append("Some selected things are removed from the game; tick or untick to apply to all.")
             elif v is False:
                 notes.append("Removed from the game: the build leaves it out. Tick 'In the game' (or Edit > Put back) to bring it back.")
+        if f.nodraw.visible:
+            v = f.nodraw.value
+            self.draw_off.setTristate(v is S.MIXED)
+            self.draw_off.setCheckState(Qt.PartiallyChecked if v is S.MIXED else (Qt.Checked if v else Qt.Unchecked))
+            self.draw_off.setEnabled(f.nodraw.enabled)
+            if v is S.MIXED:
+                notes.append("Some selected things are not drawn; tick or untick to apply to all.")
+            elif v is True:
+                notes.append(f.nodraw.reason)
         if f.hidden.visible:
             v = f.hidden.value
             self.cine_hidden.setTristate(v is S.MIXED)
@@ -3389,6 +3409,7 @@ class MainWindow(QMainWindow):
         d.haloPasteRequested.connect(self.slot_arg(lambda: self._report(self.state.paste_halo(self.state.selection))))
         d.heroChanged.connect(self.slot_arg(lambda hero: self._report(self.state.set_hero(self.state.selection, hero))))
         d.hiddenChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_cutscene_hidden(self.state.selection, on))))
+        d.drawOffChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_draw_off(self.state.selection, on))))
         d.bakeRequested.connect(self.slot_arg(lambda req: self.bake([req])))
         d.bakeAllRequested.connect(self.slot_arg(self.bake_selection))
         d.showAllModelsChanged.connect(self.slot_arg(self._set_show_all_models))
