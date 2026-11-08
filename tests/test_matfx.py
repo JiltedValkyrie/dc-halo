@@ -239,10 +239,9 @@ class FloodDeath(unittest.TestCase):
         reserve = reserve[:reserve.index("\n}\n")]
         self.assertIn('!strncmp(b.name, "vehl", 4) && sfx_block_in_area(i)) bytes += sfx_block_need_bytes(b.first, b.count);', reserve)
         self.assertIn("flood += sfx_first_bytes(flood_snd[k]);", reserve)
-        self.assertIn("return bytes + flood + (flood ? flood_reserve_slack() : 0u);", reserve)   # #111 b2 c20_4: the late chatter took the last 3.8 KB of the reserve
+        self.assertIn("return bytes + flood + (flood ? FLOOD_RESERVE_SLACK : 0u);", reserve)   # #111 b2 c20_4: the late chatter took the last 3.8 KB of the reserve
         self.assertIn("#define FLOOD_RESERVE_SLACK (8u * 1024u)", level)
-        self.assertIn('flood_slack_table[] = { { "d20", 40 } };', level)   # #111 b3 d20_muster: the 74 KB late chatter took about 36.7 KB, so the 8 kHz boom (15,348 B) needs 40 KB there
-        self.assertIn("return FLOOD_RESERVE_SLACK;", level)   # every other Flood map: 8 KB as before
+        self.assertNotIn("flood_slack_table", level)   # #111 b6 d20_muster: a 40 KB row never bound (variety whole); d20 loads its chatter first (src/aica_tiers.h, test_aica_tiers.py)
         self.assertIn("flood_fx_at(MATFX_FLOOD_INFECTION,centre,flood_snd[0]);", level)
         self.assertIn("flood_fx_at(MATFX_FLOOD_CARRIER,pos,flood_snd[1]);", level)
 

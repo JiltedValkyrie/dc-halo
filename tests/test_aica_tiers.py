@@ -1,4 +1,4 @@
-"""#45 (Lead ruling 2026-11-07): the gameplay sound tier order of level.c load_level. d40 and c10 (#93) load the units' chatter before the variety; every other map keeps
+"""#45 (Lead ruling 2026-11-07): the gameplay sound tier order of level.c load_level. d40, c10 (#93) and d20 (#111) load the units' chatter before the variety; every other map keeps
 docs/archive/audio/AUDIO_TIERS.md's variety-then-chatter order. src/aica_tiers.h holds the rule (host-run here), level.c the order (source pins)."""
 import os
 import shutil
@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
 D40 = ("d40a", "d40b", "d40c", "d40d", "d40e", "d40f", "d40g", "d40h", "d40_terrain", "d40_space")   # load_level's name is the BSP
 C10 = ("c10_interiora", "c10_interiorb", "c10_interiorc", "c10_interiord", "c10_exteriora", "c10_exteriorb")   # #93
-MAPS = D40 + C10 + ("a10a", "a10b", "a30_a", "a50_exterior", "b30a", "b40_a", "c20_1", "c40_c", "d20_muster", "x10hangar", "bloodgulch", "")
+D20 = ("d20_start", "d20_exterior", "d20_muster", "d20_hangar", "d20_control")   # #111: src/map.c maps[] d20 BSP names, the name load_level passes
+MAPS = D40 + C10 + D20 + ("a10a", "a10b", "a30_a", "a50_exterior", "b30a", "b40_a", "c20_1", "c40_c", "x10hangar", "bloodgulch", "")
 
 PROGRAM = r"""
 #include <stdio.h>
@@ -35,10 +36,21 @@ def rules():
 
 
 class ChatterFirst(unittest.TestCase):
-    def test_d40_and_c10_only(self):
+    def test_d40_c10_d20_only(self):
         if not CC:
             self.skipTest("needs a host compiler")
-        self.assertEqual({m for m, v in rules().items() if v[0]}, set(D40) | set(C10) | {"c10_exteriora_x", "c10"})   # #93: c10 too (prefix; the two probes are the allies rule's exact-name checks)
+        self.assertEqual({m for m, v in rules().items() if v[0]}, set(D40) | set(C10) | set(D20) | {"c10_exteriora_x", "c10"})   # #93: c10 too (prefix; the two probes are the allies rule's exact-name checks); #111: d20 too
+
+    def test_d20_names_are_the_runtime_bsps(self):
+        """#111: the d20 rule keys on the BSP name load_level has, not the map id ("d20"); pin D20 against src/map.c's d20 row."""
+        row = next(line for line in (ROOT / "src/map.c").read_text(encoding="utf-8").splitlines() if line.lstrip().startswith('{ "d20",'))
+        self.assertIn("{ " + ", ".join(f'"{n}"' for n in D20) + " }", row)
+
+    def test_no_d20_flood_slack_row(self):
+        """#111: the d20 40 KB Flood slack never bound on b6 (variety whole); the slack is the one default again."""
+        text = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertNotIn("flood_slack_table", text)
+        self.assertIn("return bytes + flood + (flood ? FLOOD_RESERVE_SLACK : 0u);", text)
 
     def test_allies_first_a30_a_and_c10_exteriora_only(self):
         """#53: a30_a; #93 #94: c10_exteriora (exact names: not a30_b, not the c10 interiors, not a prefix match)."""
