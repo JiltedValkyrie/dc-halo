@@ -970,6 +970,11 @@ uint32_t sfx_duration_ms(uint32_t tag_index) {
     return (uint32_t)((uint64_t)entries[t->first].samples * 1000u / entries[t->first].rate);
 }
 
+uint32_t sfx_first_bytes(uint32_t tag_index) {
+    const tag_row *t = slots ? find_tag(tag_index) : NULL;
+    return t && t->count && t->first < entry_count ? entries[t->first].size : 0u;
+}
+
 uint32_t sfx_entry_count(void) { return entry_count; }
 uint32_t sfx_resident_bytes(void) { return resident; }
 

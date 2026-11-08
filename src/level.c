@@ -29212,6 +29212,7 @@ static int world_sound(const float pos[3],uint32_t sound,int volume) {
  * `pickup_dbl_shield`, active camouflage `pickup_invis`. weapons.bin items carry no sound field, so the tags are found BY NAME while the tag names are still loaded (the campaign sound
  * preload, before TAGNAMES drops them) and preloaded; a map whose sfx bank lacks one plays nothing (the same tags every map's equipment names, a10 .. d40). */
 static uint32_t pickup_snd[4] = { WPN_NONE, WPN_NONE, WPN_NONE, WPN_NONE };   /* health, over shield, camouflage, [3] the GRUNT BIRTHDAY PARTY fanfare (her own sound, not an equipment tag) */
+static uint32_t flood_snd[2] = { WPN_NONE, WPN_NONE };               /* #111: infection die, carrier_boom (pickup_sounds_find; flood_sounds_preload) */
 static uint32_t water_snd[2] = { WPN_NONE, WPN_NONE };               /* matg sounds[0] enter_water, sounds[1] exit_water */
 static int listener_wet = -1;                                        /* the camera was under water last frame (-1: not yet known) */
 static void pickup_sounds_find(void) {
@@ -29232,6 +29233,29 @@ static void pickup_sounds_find(void) {
     }
     for (int k = 0; k < 2; k++) if (water_snd[k] != WPN_NONE) preload_sound(water_snd[k]);
     listener_wet = -1;
+    for (int k = 0; k < 2; k++) flood_snd[k] = WPN_NONE;   /* #111: found here while the tag names are loaded; flood_sounds_preload loads them later */
+    for (uint32_t t = 0, n = asset_tag_count(); t < n; t++) {
+        const char *name = asset_tag_name(t);
+        if (!name) continue;
+        if (flood_snd[0] == WPN_NONE && !strcmp(name, "sound\\sfx\\impulse\\flood\\infection\\die")) flood_snd[0] = t;
+        if (flood_snd[1] == WPN_NONE && !strcmp(name, "sound\\sfx\\impulse\\flood\\carrier\\carrier_boom")) flood_snd[1] = t;
+    }
+}
+/* #111 (Lead ruling 2026-11-08, option A): the Flood death effects' own sounds (OpenCE: the snd! part of `body depleted` / `body destroyed`; matfx never carries effect parts),
+ * one permutation each (die 8,833 B, carrier_boom 21,152..31,729 B), loaded after the early tiers (a30_a's allies, the details, d40's chatter) and before the response
+ * variety under AICA_LAZY_HEADROOM (Lead 2026-11-08: voices first, the variety gives); on a map whose variety is capped (c40) the capped variety gives nothing, so they
+ * load after the T4 chatter under that map's chatter headroom instead (Lead 2026-11-08). The die first: on a tight map the boom is the one refused, with a row that names
+ * the map and the bytes. sfx_play plays resident clips only: a refused one is silent, never a CD read in a pop. */
+static void flood_sounds_preload(const char *map, uint32_t headroom) {
+    static const char *const what[2] = { "infection die", "carrier_boom" };
+    sfx_set_preload_headroom(headroom);
+    for (int k = 0; k < 2; k++) {
+        if (flood_snd[k] == WPN_NONE) continue;
+        const uint32_t before = sfx_resident_bytes();
+        if (sfx_preload_n(flood_snd[k], 1) < 0)
+            printf("FLOOD SOUND: %s NOT loaded on %s (%lu B; AICA %lu of %lu B, %lu B held for the lazy clips)\n", what[k], map, (unsigned long)sfx_first_bytes(flood_snd[k]),
+                   (unsigned long)before, (unsigned long)sfx_budget_bytes(), (unsigned long)headroom);
+    }
 }
 
 /* A Grunt died of a headshot with the skull on (combat_event, after the death clip started and the body is in the pool): the fanfare and a fountain at its head. */
@@ -31250,20 +31274,23 @@ static void body_impact_fx(uint32_t id,const float pos[3],const float dir[3]) {
 /* #111: the Flood's death effects (OpenCE objects/damage.c; the recipes are export_matfx.py FLOOD_KEYS, capped): an infection form's death (object_deplete_body :549, its
  * `body depleted effect`, and the effect's splat as one blood decal under it), a carrier's pop (object_destroy :648, `body destroyed effect`), a combat form or carrier hit by an
  * explosion (object_damage_body :1410-1418, `area damage effect`, threshold 0: GP_EVENT_ACTOR_HURT target[2] bit 1, or a kill with death_kind GP_HIT_EXPLOSION).
- * DREAMCAST: none farther than FLOOD_FX_FAR wu (a few pixels there; MATFX_DEATH_LIVE keeps two at once). The effects' sounds are Senior's lane. */
+ * DREAMCAST: none farther than FLOOD_FX_FAR wu (a few pixels there; MATFX_DEATH_LIVE keeps two at once). The death and the pop play the effect's sound beside it
+ * (flood_snd, flood_sounds_preload; WPN_NONE: none). */
 #define FLOOD_FX_FAR 40.0f
-static void flood_fx_at(uint32_t key,const float at[3]) {
+static void flood_fx_at(uint32_t key,const float at[3],uint32_t snd) {
     const float dx=at[0]-cam[0],dy=at[1]-cam[1],dz=at[2]-cam[2],up[3]={0.0f,0.0f,1.0f};
-    if(dx*dx+dy*dy+dz*dz<=FLOOD_FX_FAR*FLOOD_FX_FAR) matfx_body_effect(key,at,up);
+    if(dx*dx+dy*dy+dz*dz>FLOOD_FX_FAR*FLOOD_FX_FAR) return;
+    matfx_body_effect(key,at,up);
+    if(snd!=WPN_NONE) world_sound(at,snd,220);
 }
 static void flood_fx_event(unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
-    if(kind==GP_EVENT_CARRIER_BURST) { flood_fx_at(MATFX_FLOOD_CARRIER,pos);return; }
+    if(kind==GP_EVENT_CARRIER_BURST) { flood_fx_at(MATFX_FLOOD_CARRIER,pos,flood_snd[1]);return; }
     const gameplay_actor_t *a=NULL;
     for(int i=0;i<GP_MAX_ACTORS && !a;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) a=&gameplay.actors[i];
     if(!a || (a->kind!=GP_INFECTION && a->kind!=GP_FLOODCOMBAT && a->kind!=GP_CARRIER)) return;
     const float centre[3]={a->pos[0],a->pos[1],a->pos[2]+(a->height>0.3f ? a->height*0.5f : 0.15f)};
     if(kind==GP_EVENT_ACTOR_DEAD && a->kind==GP_INFECTION) {
-        flood_fx_at(MATFX_FLOOD_INFECTION,centre);
+        flood_fx_at(MATFX_FLOOD_INFECTION,centre,flood_snd[0]);
         static const float flood_blood[3]={0.18f,0.25f,0.12f};   /* the tags' Flood blood (blood aoe flood's tint); the splat: blood hunter splat, radius 0.15..0.225 */
         const float from[3]={a->pos[0],a->pos[1],a->pos[2]+0.3f},to[3]={a->pos[0],a->pos[1],a->pos[2]-1.0f};
         coll_trace_t t;coll_trace_vision(from,to,&t);
@@ -31271,7 +31298,7 @@ static void flood_fx_event(unsigned kind,uint32_t id,const float pos[3],const fl
         return;
     }
     const int blast=kind==GP_EVENT_ACTOR_HURT ? ((int)target[2]&2)!=0 : a->death_kind==GP_HIT_EXPLOSION;
-    if(blast && a->kind!=GP_INFECTION) flood_fx_at(MATFX_FLOOD_AREA,centre);
+    if(blast && a->kind!=GP_INFECTION) flood_fx_at(MATFX_FLOOD_AREA,centre,WPN_NONE);   /* blood aoe flood has no sound part */
 }
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
@@ -36919,6 +36946,7 @@ resident_fallback:
         const uint32_t aica_chat0 = sfx_resident_bytes();
         if (chatter_first) aivox_prepare_chatter(&aivox);
         const uint32_t aica_chat_early = sfx_resident_bytes() - aica_chat0;
+        if (campaign_mode && !variety_cap_bytes()) flood_sounds_preload(name, AICA_LAZY_HEADROOM);   /* #111 (Lead 2026-11-08): the Flood death sounds after the early allies, details and chatter, before the variety; die first */
         const uint32_t aica_first = sfx_resident_bytes();
         if (campaign_mode && !firefight_mode) {   /* AICA tiers 3b and 4 (her ruling 2026-10-31: ambience before variety, variety before chatter): the material responses' other permutations, then the
                                                    * units' chatter blocks (aivox.py v_<x>_c: idle, sighted, friend died), both under the same lazy headroom; what does not fit is left out (sfx_play plays resident permutations) */
@@ -36934,6 +36962,7 @@ resident_fallback:
         if (campaign_mode && aivox.loaded && !allies_first) aivox_prepare_allies(&aivox);   /* T4a: the human allies' voices, the first to give (AUDIO_TIERS.md) */
         const uint32_t aica_ally = sfx_resident_bytes();
         if (campaign_mode && aivox.loaded && !chatter_first) { sfx_set_preload_headroom(chatter_headroom_bytes()); aivox_prepare_chatter(&aivox); }
+        if (campaign_mode && variety_cap_bytes()) flood_sounds_preload(name, chatter_headroom_bytes());   /* #111 (Lead 2026-11-08): capped variety (c40): after the chatter, voices first */
         sfx_set_preload_headroom(0);
         load_sound_row("variety/chatter");
         if (mp_mode && camp_vs_early) {   /* F15.aica: the vehicles' one-shots, last of the sounds: what does not fit is silent (a crash is heard late or not), never a bed, a voice or a weapon */
