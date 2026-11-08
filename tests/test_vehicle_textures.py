@@ -136,6 +136,17 @@ class BakeTests(unittest.TestCase):
         self.assertEqual(cbm.estimate_bytes(256), 23894)
         self.assertEqual(cbm.estimate_bytes(128), 7510)
 
+    def test_library_holo_ring_256_on_b40_and_c40_only(self):
+        """#108: the hologram ring's face 128 -> 256 on b40 / c40 (+16,384 B each), no other map."""
+        ring = "scenery\\halo\\bitmaps\\halo inner ring"
+        self.assertEqual({m for m, s in cbm.HIRES_BY_MAP.items() if ring in s}, {"b40", "c40"})
+        self.assertNotIn(ring, cbm.HIRES_BITMAPS)
+        bm_, bd = {"usage": "default", "type": "2d textures"}, {"format": "a8r8g8b8", "type": "2d texture"}
+        for map_id, side in (("b40", 256), ("c40", 256), ("a10", 128), ("d40", 128)):
+            with patch.object(cbm, "MAP_ID", map_id):
+                self.assertEqual(cbm.choose(bm_, bd, ring)[1], side, map_id)
+        self.assertEqual(cbm.estimate_bytes(256) - cbm.estimate_bytes(128), 16384)
+
     def test_budgets_are_far_under_the_per_bsp_vram_limit(self):
         self.assertLess(sum(cbm.VEHICLE_TEXTURE_BUDGET.values()), 768 * 1024)   # export_vehicles.py LIMIT_VRAM_PER_BSP is 1 MB; the lazy reserve is 768 KB
         self.assertLessEqual(cbm.VEHICLE_TEXTURE_BUDGET["vehicles\\warthog\\warthog"], 256 * 1024)   # the one placed vehicle: 512 px hull
