@@ -1158,6 +1158,13 @@ class Compiler:
         except (KeyError, AttributeError, ValueError):
             return None
 
+    def world_values(self, graph, animation, values):
+        """#105: ANIMATION value[4] = 1 for a world relative clip (OpenCE objects.c:2677 / :2785: node 0 in world space, the object's position and facing not applied;
+        src/cinematic.h animation_world). Every other clip keeps its row as before."""
+        if not self.animations.world_relative(graph, animation):
+            return values
+        return tuple(values) + (0.0,) * (4 - len(values)) + (1.0,)
+
     def busy_with_clip(self, index):
         """A custom animation or a recording owns the unit's pose now (units.c:8054 unit_animation_state_interruptable refuses a state change out of a user animation)."""
         return self.animation_end.get(index, -1) > self.tick or self.recording_end.get(index, (0, 0, False))[0] > self.tick
@@ -1530,7 +1537,7 @@ class Compiler:
                     start = 0
                 # val(3) = interpolate (units.c:4184: object_start_interpolation(unit, 6) before the clip; F-CINE-ANIM-BLEND): ANIMATION value[3] = 1, the engine blends the replaced pose in over 6 ticks
                 interpolate = 1.0 if len(args) > 3 and val(3) else 0.0
-                self.emit(ANIMATION, index, clip, (float(frames), float(start), 0.0, interpolate) if interpolate else (float(frames), float(start)) if start else (float(frames),))
+                self.emit(ANIMATION, index, clip, self.world_values(graph, animation, (float(frames), float(start), 0.0, interpolate) if interpolate else (float(frames), float(start)) if start else (float(frames),)))
                 self.animation_end[index] = self.tick + frames - start - 1
                 nudge = lookout_nudge(self.scene_names[self.scene_index], animation, model)   # DEPARTURE, see LOOKOUT_NUDGE_KEY
                 if nudge:
@@ -1547,7 +1554,7 @@ class Compiler:
                 graph, animation = found
                 model = self.active_models.get(index, self.templates[index][0])
                 clip, frames = self.animations.request(self.scene_index, model, graph, animation)
-                self.emit(ANIMATION, index, clip, (float(frames),))
+                self.emit(ANIMATION, index, clip, self.world_values(graph, animation, (float(frames),)))
                 self.animation_end[index] = self.tick + frames - 1
                 self.animation_name[index] = (animation, self.tick)
                 self.seat_loop.pop(index, None)
@@ -1586,7 +1593,7 @@ class Compiler:
                     self.approximations["scenery_animation_missing_in_graph"] += 1
                     return 0
                 start = min(start, frames - 1)
-                self.emit(ANIMATION, index, clip, (float(frames), float(start)))
+                self.emit(ANIMATION, index, clip, self.world_values(graph, animation, (float(frames), float(start))))
                 self.animation_end[index] = self.tick + frames - start - 1
                 self.animation_name[index] = (animation, self.tick - start)
         elif name == "scenery_get_animation_time":

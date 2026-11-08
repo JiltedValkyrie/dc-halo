@@ -16,6 +16,9 @@ from convert_collision import read_pak
 import halotags as ht
 
 
+WORLD_RELATIVE_BIT = 1   # OpenCE models/model_animation_definitions.h:34 (after _animation_compressed_bit)
+
+
 class Catalog:
     def __init__(self, root, map_name="a10"):
         self.root = root
@@ -42,6 +45,12 @@ class Catalog:
         if key not in clips:
             clips.append(key)
         return clips.index(key), source.frames
+
+    def world_relative(self, graph, name):
+        """#105: the clip's world relative flag (OpenCE model_animation_definitions.h:34 _animation_world_relative_bit = 1, objects.c:2677): node 0 is in world space."""
+        _, animations = self.graph(graph)
+        source = next((a for a in animations if a.name.lower() == name.lower()), None)
+        return bool(source is not None and source.flags & (1 << WORLD_RELATIVE_BIT))
 
     def write(self, path):
         source_map = ht.load_map(self.map_name)

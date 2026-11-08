@@ -414,7 +414,8 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_ANIMATION && (e->arg >= 65536 ||
         (e->aux != UINT32_MAX && (e->aux >= 4096 || e->value[0] < 1 || e->value[0] > 65535 || !(e->value[1] >= 0) || e->value[1] >= e->value[0] ||
                               (e->value[2] != 0.0f && e->value[2] != 1.0f) ||
-                              (e->value[3] != 0.0f && e->value[3] != 1.0f))))) return 0;
+                              (e->value[3] != 0.0f && e->value[3] != 1.0f) ||
+                              (e->value[4] != 0.0f && e->value[4] != 1.0f))))) return 0;
     if (e->op == OP_RECORDING && (e->arg >= 65536 || e->aux > 8192 ||
                                   e->value[0] < 0 || e->value[0] > 1024)) return 0;
     if (e->op == OP_DESTROY && e->aux > 8192) return 0;
@@ -699,7 +700,7 @@ static int apply(const event_t *e) {
         actor->template_ord = (uint8_t)((uint32_t)e->value[7] >> CINEMATIC_TEMPLATE_SHIFT & 15u);
         actor->scale_ticks = 0;
         actor->parent_object = UINT32_MAX;
-        actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0; actor->animation_loops = 0; actor->blend_on = 0;
+        actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0; actor->animation_loops = 0; actor->blend_on = 0; actor->animation_world = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
         actor->representation = 0; actor->lod = 0; actor->hidden = 0; actor->shadow_hero = 0; actor->detach_pending = 0;
         actor->offset[0] = actor->offset[1] = actor->offset[2] = actor->offset[3] = 0;
@@ -849,6 +850,7 @@ static int apply(const event_t *e) {
             /* value[2] = 1: a looping clip (the magic seat's idle): it never ends, level.c wraps the frame */
             actor->animation_loops = e->aux != UINT32_MAX && e->value[2] == 1.0f;
             if (actor->animation_loops) actor->animation_end = 3.0e38f;
+            actor->animation_world = e->aux != UINT32_MAX && e->value[4] == 1.0f;   /* #105: a world relative clip (cinematic.h) */
         }
         break;
     case OP_SOUND: case OP_MUSIC: case OP_MUSIC_STOP: case OP_SFX:
