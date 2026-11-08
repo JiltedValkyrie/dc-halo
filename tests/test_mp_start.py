@@ -30,11 +30,13 @@ class MpStart(unittest.TestCase):
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sh4zam/shz_sh4zam.h>   /* before the assert macro below: SH4ZAM pulls in assert.h */
 #include "menu.h"
 #include "mp_net.h"
 #include "controls_ui.h"
 /* Do not let a ReleaseFast/NDEBUG host compiler erase the checks or the
  * production calls inside them. */
+#undef assert
 #define assert(c) do { if (!(c)) { fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#c); exit(1); } } while (0)
 enum { MP_SKILL_NORMAL=1 };
 static char campaign_error[128];
@@ -127,7 +129,7 @@ int main(void) {
             c.write_text(source, encoding="utf-8")
             exe = Path(tmp) / "start.exe"
             subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(ROOT / "src"), str(c), "-o", str(exe)], check=True)
+                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c), "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=20)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn("mp_start: PASS", run.stdout)

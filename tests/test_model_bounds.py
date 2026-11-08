@@ -26,7 +26,7 @@ XFORM = (ROOT / "src/bsp_xform.h").read_text(encoding="utf-8", errors="replace")
 def outcode_header():
     guard = re.search(r"^#define GUARD .*$", XFORM, re.M).group()
     planes = re.search(r"^#define OUT_PLANES.*?(?=^/\* The four side planes alone)", XFORM, re.S | re.M).group()
-    return "#include <stdint.h>\n#include <math.h>\n" + guard + "\n" + planes
+    return "#include <stdint.h>\n#include <math.h>\n#include <sh4zam/shz_sh4zam.h>\n" + guard + "\n" + planes
 
 
 def function(name):
