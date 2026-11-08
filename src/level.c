@@ -1976,9 +1976,9 @@ static uint32_t aica_variety[AICA_VARIETY_MAX];   /* AICA tiers: the material re
 static unsigned aica_variety_n;
 /* #53 #45 (b13 c40_c: v_elite_c, v_grunt_c, v_jackal_c 67 KB NOT loaded with every rate at its floor; Lead 11-07 option A). Halo: DCE DEPARTURE (sound RAM): on these maps the response
  * variety keeps VARIETY_CAP_PERMS permutations of a sound and stops once it holds kb KB, so the combat chatter after it fits; the order (variety before chatter) is unchanged. c40: the
- * whole variety was 86 KB on the b13 boot, the cap holds at most 40 KB + one 8 KB permutation. */
+ * whole variety was 86 KB on the b13 boot, the cap holds at most 16 KB + one 8 KB permutation (b14 c40_c at 40 KB: v_grunt_c 37 KB refused with 77 KB free, the 48 KB lazy headroom held back). */
 #define VARIETY_CAP_PERMS 2u
-static const struct { const char *id; uint16_t kb; } variety_cap_table[] = { { "c40", 40 } };
+static const struct { const char *id; uint16_t kb; } variety_cap_table[] = { { "c40", 16 } };
 static uint32_t variety_cap_bytes(void) {   /* 0: no cap */
     const map_info_t *mi = map_info(map_current());
     for (unsigned i = 0; mi && mi->id && i < sizeof(variety_cap_table) / sizeof(variety_cap_table[0]); i++)
