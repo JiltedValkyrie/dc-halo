@@ -81,6 +81,10 @@ HIRES_BITMAPS = {
 HIRES_BY_MAP = {
     "a10": {"scenery\\vehicles\\poa\\bitmaps\\poa-a", "scenery\\vehicles\\poa\\bitmaps\\poa-b", "scenery\\vehicles\\poa\\bitmaps\\poa-c",
             "scenery\\vehicles\\poa\\bitmaps\\poa-d", "scenery\\vehicles\\poa\\bitmaps\\poa-tile"},
+    # #108 (her CE side-by-side 2026-11-07, Gouache: 256 yes, "128 is mush"; Lead GO): the Library hologram ring's face (holo halo inner ring's map 0, a 2048 x 128 strip
+    # squared like every default map) 128 -> 256 on b40 and c40 only: +16,384 B VRAM and disc each (7,510 -> 23,894 B). a10's x10 ring keeps its own rule.
+    "b40": {"scenery\\halo\\bitmaps\\halo inner ring"},
+    "c40": {"scenery\\halo\\bitmaps\\halo inner ring"},
 }
 
 # Her quality picks of 2026-10-29 ("we can afford it": the impostor card reserve is gone, docs/PERF_NOTES.md "Impostors deprecated"; Halo: DCE DEPARTURE
