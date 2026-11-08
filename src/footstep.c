@@ -298,11 +298,10 @@ static void emit(int foot, int event, const float pos[3], int player) {
     float a[3] = { pos[0], pos[1], pos[2] + FOOT_PROBE_UP }, b[3] = { pos[0], pos[1], pos[2] + FOOT_PROBE_UP - FOOT_PROBE_LENGTH };
     coll_trace_t t;
     if (!coll_trace(a, b, 0.0f, &t)) { stats.no_floor++; pstats.no_floor += player != 0; return; }
-    float hit[3] = { a[0] + (b[0] - a[0]) * t.fraction, a[1] + (b[1] - a[1]) * t.fraction, a[2] + (b[2] - a[2]) * t.fraction };
+    float hit[3] = { shz_lerpf(a[0], b[0], t.fraction), shz_lerpf(a[1], b[1], t.fraction), shz_lerpf(a[2], b[2], t.fraction) };
     const unsigned material = matfx_foot_material(hit, t.material);   /* material_effects.c :182: under water the material is 28, whatever the floor is */
     if (material >= FOOT_MATERIALS) { stats.silent++; return; }   /* NONE: OpenCE plays nothing */
-    float at[3] = { a[0] + (b[0] - a[0]) * t.fraction + t.normal[0] * 0.01f, a[1] + (b[1] - a[1]) * t.fraction + t.normal[1] * 0.01f,
-                    a[2] + (b[2] - a[2]) * t.fraction + t.normal[2] * 0.01f };   /* effect and sound sit at the hit point + 0.01 * normal */
+    float at[3] = { hit[0] + t.normal[0] * 0.01f, hit[1] + t.normal[1] * 0.01f, hit[2] + t.normal[2] * 0.01f };   /* effect and sound sit at the hit point + 0.01 * normal */
     matfx_foot(foot, event, material, at, t.normal, player);
     uint16_t snd = foot_snd_or_fallback((unsigned)foot, (unsigned)event, material);   /* F123: a floor whose sound the export cut takes its fallback's */
     if (snd == FOOT_NO_SND) { stats.silent++; pstats.silent += player != 0; return; }
@@ -378,7 +377,7 @@ void footstep_vehicle(int event, unsigned material, float scale, const float pos
 /* bipeds.c:3614 the move state from the throttle: front/back when |i| >= |j|, else left/right (j is left) */
 static int player_clip(const footstep_player_t *in) {
     float f = in->throttle[0], l = in->throttle[1];
-    int dir = fabsf(f) >= fabsf(l) ? (f >= 0.0f ? 0 : 1) : (l >= 0.0f ? 2 : 3);
+    int dir = shz_fabsf(f) >= shz_fabsf(l) ? (f >= 0.0f ? 0 : 1) : (l >= 0.0f ? 2 : 3);
     return ((in->crouched ? 1 : 0) * 2 + (in->armed ? 1 : 0)) * 4 + dir;
 }
 
@@ -389,7 +388,7 @@ static void player_tick(void) {
     if (in->dead) { player.clip = -1; player.stop_ticks = 0; player.land_ticks = 0; return; }
     if (!in->grounded) { player.clip = -1; player.stop_ticks = 0; player.land_hold = 0; return; }   /* airborne: not a move state, bipeds.c:4336 */
     if (player.land_hold > 0) { player.land_hold--; player.clip = -1; player.stop_ticks = 0; return; }   /* recovering: no steps, no scuff */
-    float m2 = in->throttle[0] * in->throttle[0] + in->throttle[1] * in->throttle[1];
+    float m2 = shz_vec2_magnitude_sqr(shz_vec2_init(in->throttle[0], in->throttle[1]));
     if (m2 >= STATE_MAGNITUDE2) {
         int clip = player_clip(in);
         if (clip != player.clip) { player.clip = clip; player.frame = 0; }   /* a new animation state starts at its first frame */
@@ -419,7 +418,7 @@ void footstep_player_update(float dt, const footstep_player_t *in) {
                (unsigned long)stats.played, (unsigned long)stats.silent, (unsigned long)stats.no_floor, (unsigned long)stats.culled, (unsigned long)stats.dropped);
     }
     if (!pstats.reported) {   /* F129: FOOT PLAYER once per map: after 32 own events, or after 300 frames of stick input that raised none (the gates show which one held them) */
-        const int stick = in->throttle[0] * in->throttle[0] + in->throttle[1] * in->throttle[1] > 0.01f;
+        const int stick = shz_vec2_magnitude_sqr(shz_vec2_init(in->throttle[0], in->throttle[1])) > 0.01f;
         pstats.stick_frames += stick && !pstats.events;
         if (pstats.events >= 32u || pstats.stick_frames >= 300u) {
             pstats.reported = 1;

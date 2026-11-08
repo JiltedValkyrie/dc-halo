@@ -13,6 +13,7 @@
 #define DCE_SEAT_VIEW_H
 
 #include <math.h>
+#include <sh4zam/shz_sh4zam.h>
 
 #define SEAT_FLAG_THIRD_PERSON_CAMERA (1u << 4)
 #define SEAT_FLAG_THIRD_PERSON_ON_ENTER (1u << 6)
@@ -25,7 +26,7 @@ static inline int seat_view_follows(unsigned seat_flags, int settled) {
 
 /* signed_angular_difference: b - a wrapped to [-pi, pi] */
 static inline float seat_view_angle_diff(float a, float b) {
-    float d = fmodf(b - a, 6.2831853f);
+    float d = shz_fmodf(b - a, 6.2831853f);   /* approximate (fsrra divide): continuous at the wrap, the two steps below fix either side */
     if (d > 3.1415927f) d -= 6.2831853f;
     else if (d < -3.1415927f) d += 6.2831853f;
     return d;
@@ -39,7 +40,7 @@ static inline float seat_view_clamp_yaw(float yaw, float marker_yaw, float yaw_m
     const float to_max = seat_view_angle_diff(yaw, hi), to_min = seat_view_angle_diff(lo, yaw);
     if (arc < 0.0f) arc += 6.2831853f;
     if ((to_max >= 0.0f && to_max < arc) || (to_min >= 0.0f && to_min < arc)) return yaw;
-    return fabsf(to_min) < fabsf(to_max) ? lo : hi;
+    return shz_fabsf(to_min) < shz_fabsf(to_max) ? lo : hi;
 }
 
 /* The press of the action button exits the seat: seated (no enter / exit clip running, unit_animation_busy), the player alive, his input on (no cinematic, player_enable_input),

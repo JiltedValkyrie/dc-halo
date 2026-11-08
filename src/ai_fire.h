@@ -96,7 +96,7 @@ static inline uint32_t aif_next(uint32_t *s) {
 static inline float aif_unit(uint32_t *s) { return (float)(aif_next(s) >> 8) * (1.0f / 16777216.0f); }
 
 /* actor_combat_real_random_range_inline */
-static inline float aif_range(uint32_t *s, float lo, float hi) { return lo + (hi - lo) * aif_unit(s); }
+static inline float aif_range(uint32_t *s, float lo, float hi) { return shz_lerpf(lo, hi, aif_unit(s)); }
 
 static inline void ai_fire_reset(ai_fire_t *f) { f->state = AIF_NONE; f->timer = 0; f->trigger_delay = 0; f->flags = 0; f->held = 0; }
 
@@ -140,7 +140,7 @@ __attribute__((noinline)) static void aif_burst_geometry(ai_fire_t *f, const ai_
         float sweep = burst_ticks * p->burst_max_angular_velocity * (1.0f / AIF_TICKS);
         if (sweep > 0.78539816f) sweep = 0.78539816f;
         float dx = in->target[0] - in->head[0], dy = in->target[1] - in->head[1], dz = in->target[2] - in->head[2];
-        float maximum = shz_tanf(sweep) * shz_sqrtf(dx * dx + dy * dy + dz * dz);   /* current_fire_target_range */
+        float maximum = shz_tanf(sweep) * shz_vec3_magnitude(shz_vec3_init(dx, dy, dz));   /* current_fire_target_range */
         if (origin_radius > maximum && maximum > 0.0f) {
             if (origin_radius < maximum * 1.5f) f->timer = (int16_t)(burst_ticks * (origin_radius / maximum));
             else {

@@ -3,7 +3,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "corpse.h"
 
-static int finite_f(float v) { return v == v && fabsf(v) < 1.0e30f; }
+static int finite_f(float v) { return v == v && shz_fabsf(v) < 1.0e30f; }
 
 /* objects_visible_to_any_player stand-in: drawn within the last CORPSE_SEEN_FRAMES frames. A stamp from the future (the frame counter
  * was reset) counts as recent: protecting a body is the safe error. */
