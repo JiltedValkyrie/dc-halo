@@ -30,7 +30,7 @@ def rules():
         src, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
         src.write_text(PROGRAM, encoding="utf-8")
         subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(src), "-o", str(exe)], check=True)
-        out = subprocess.run([str(exe), *MAPS, "a30_b", "a30_a_x", "a30"], capture_output=True, text=True, check=True).stdout
+        out = subprocess.run([str(exe), *MAPS, "a30_b", "a30_a_x", "a30", "c10_exteriora_x", "c10"], capture_output=True, text=True, check=True).stdout
     return {k: (v[0] == "1", v[1] == "1") for k, v in (line.split("=") for line in out.split())}
 
 
@@ -38,13 +38,13 @@ class ChatterFirst(unittest.TestCase):
     def test_d40_and_c10_only(self):
         if not CC:
             self.skipTest("needs a host compiler")
-        self.assertEqual({m for m, v in rules().items() if v[0]}, set(D40) | set(C10))   # #93: c10 too
+        self.assertEqual({m for m, v in rules().items() if v[0]}, set(D40) | set(C10) | {"c10_exteriora_x", "c10"})   # #93: c10 too (prefix; the two probes are the allies rule's exact-name checks)
 
-    def test_allies_first_a30_a_only(self):
-        """#53: a30_a alone (not a30_b, not a prefix match; #93: not c10, EXECUTIVEACTIONS 2026-11-07)."""
+    def test_allies_first_a30_a_and_c10_exteriora_only(self):
+        """#53: a30_a; #93 #94: c10_exteriora (exact names: not a30_b, not the c10 interiors, not a prefix match)."""
         if not CC:
             self.skipTest("needs a host compiler")
-        self.assertEqual({m for m, v in rules().items() if v[1]}, {"a30_a"})
+        self.assertEqual({m for m, v in rules().items() if v[1]}, {"a30_a", "c10_exteriora"})
 
     def test_allies_order(self):
         text = (ROOT / "src/level.c").read_text(encoding="utf-8")

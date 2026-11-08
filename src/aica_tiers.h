@@ -11,6 +11,7 @@ static inline int map_tier_chatter_first(const char *bsp) { return bsp && (!strn
 
 /* #53 (Lead ruling 2026-11-07; F137 T4a never fit on a30_a: the details' ambd0 37 KB took the room, 38 KB free for 78 KB of allies): the human allies' voices (T4a) load
  * before the ambient details on the BSP a30_a only (story voices over flavour); the beds stay first and the variety keeps its place. a30_b and every other map: unchanged. */
-static inline int map_tier_allies_first(const char *bsp) { return bsp && !strcmp(bsp, "a30_a"); }
+/* #93 #94 (Lead 11-07: the living marines on c10_exteriora speak, Bisenti 40 + Fitzgerald 33 KB): that BSP too, exact name; the c10 interiors keep the default order. */
+static inline int map_tier_allies_first(const char *bsp) { return bsp && (!strcmp(bsp, "a30_a") || !strcmp(bsp, "c10_exteriora")); }
 
 #endif
