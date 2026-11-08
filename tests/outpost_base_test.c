@@ -94,9 +94,11 @@ int main(void) {
     for (unsigned l = 0; l <= 3; l++) { m[OBA_RANGE] = (uint8_t)l; const oba_range_t r = obase_range(m); CHECK(r.targets <= OBA_RANGE_MAX && r.walking <= r.targets / 2u, "RANGE %u: room for %u walkers", l, r.walking); }
 
     /* SUPPLY a run earns */
-    CHECK(obase_run_supply(0, 0, 0, 0) == 0 && obase_run_supply(12345, 0, 0, 0) == 123, "score / 100");
-    CHECK(obase_run_supply(12345, 1, 3, 1) == 123 + 10 + 6 + 25, "+10 the clear, +2 a medal, +25 the first clear");
-    CHECK(obase_run_supply(0xFFFFFFFFu, 1, 1000, 1) == OBA_SUPPLY_MAX, "never past 99,999");
+    CHECK(obase_run_supply(0, 0, 0, 0, 0) == 0 && obase_run_supply(12345, 0, 0, 0, 0) == 123, "score / 100");
+    CHECK(obase_run_supply(12345, 0, 0, 0, 4) == 123 + 4 && obase_run_supply(0, 0, 0, 0, 9) == 9, "a failed run: +1 a cleared wave");
+    CHECK(obase_run_supply(12345, 1, 3, 1, 9) == 123 + 10 + 6 + 25, "a win never takes the wave pay");
+    CHECK(obase_run_supply(12345, 1, 3, 1, 0) == 123 + 10 + 6 + 25, "+10 the clear, +2 a medal, +25 the first clear");
+    CHECK(obase_run_supply(0xFFFFFFFFu, 1, 1000, 1, 0) == OBA_SUPPLY_MAX, "never past 99,999");
 
     printf("outpost_base_test: %d checks, %d failures\n", checks, failures);
     if (!failures) printf("outpost_base_test: ok\n");

@@ -16,8 +16,8 @@ int main(void) {
     ops_t o;
     orun_result_t r;
     /* SUPPLY */
-    CHECK(orun_supply(1234, 0, 0, 0) == 12 && orun_supply(20000, 1, 3, 1) == 200 + 10 + 6 + 25 && orun_supply(99, 0, 0, 0) == 0);
-    CHECK(orun_supply(0xFFFFFFFFu, 1, 1000, 1) == OPS_SUPPLY_MAX && orun_supply(12345, 1, 3, 1) == obase_run_supply(12345, 1, 3, 1));   /* 69's formula, saturating */
+    CHECK(orun_supply(1234, 0, 0, 0, 0) == 12 && orun_supply(20000, 1, 3, 1, 0) == 200 + 10 + 6 + 25 && orun_supply(99, 0, 0, 0, 0) == 0 && orun_supply(1234, 0, 0, 0, 2) == 14 && orun_supply(20000, 1, 3, 1, 9) == 200 + 10 + 6 + 25);
+    CHECK(orun_supply(0xFFFFFFFFu, 1, 1000, 1, 0) == OPS_SUPPLY_MAX && orun_supply(12345, 1, 3, 1, 0) == obase_run_supply(12345, 1, 3, 1, 0));   /* 69's formula, saturating */
     /* the voices (53's numbering: male 0 perez .. 5 sgt_cautious, female 6 tough, 7 sassy) from 9d's voice_bank */
     CHECK(ot_voice_of(&opr_rows[0]) == 6 && ot_voice_of(&opr_rows[2]) == 7);   /* REEF tough, QUILL sassy: the women */
     for (unsigned i = 0; i < OPR_COUNT; i++) { const int v = ot_voice_of(&opr_rows[i]); CHECK(v >= -1 && v < 8); CHECK(v < 0 || (opr_is_female(&opr_rows[i]) == (v >= 6))); }   /* a bank matches the row's gender */
@@ -91,10 +91,10 @@ int main(void) {
         const uint32_t s1 = r3.supply;
         CHECK(od_autoplay(&r3, 27, 0) == 0 && !od_finish_read(&r3, 27, 1) && r3.supply == s1);
     }
-    /* a lost run: supply and earned, runs of the bots in the seats, nothing unlocked */
+    /* a lost run (wave 3: two waves cleared, +2): supply and earned, runs of the bots in the seats, nothing unlocked */
     ops_default(&o);
     orun_award(&o, 1234, 3, 0, 0, 0, 0, &r);
-    CHECK(r.supply == 12 && o.supply == 12 && o.earned == 12 && r.unlocked == -1 && o.bot[0].runs == 1 && o.tier == OA_VOLUNTEER);
+    CHECK(r.supply == 14 && o.supply == 14 && o.earned == 14 && r.unlocked == -1 && o.bot[0].runs == 1 && o.tier == OA_VOLUNTEER);
     /* a first clear of LANDFALL on FLOOD unlocks KILN (roster id 2 = row 1) */
     ops_default(&o);
     orun_award(&o, 20000, 10, 1, 0, 1, opr_contract(OPR_ARENA_LANDFALL, OPR_SIDE_FLOOD), &r);

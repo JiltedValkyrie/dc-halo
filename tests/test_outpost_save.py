@@ -96,7 +96,7 @@ class OutpostSave(unittest.TestCase):
         self.assertNotIn("oa_armour_up(tier_before,menu.op.tier,1)", main)
         self.assertIn("int level_outpost_mark_vi_available(void)", header)
         self.assertIn("int level_outpost_mark_vi_available(void) {", level)
-        self.assertIn("obase_run_supply(score, won, medals, first_clear)", read("src/outpost_run.h"))
+        self.assertIn("obase_run_supply(score, won, medals, first_clear, waves_cleared)", read("src/outpost_run.h"))
         self.assertIn("b[13] = o.armoury_pick;", read("src/outpost_save.h"))
 
     def test_base_page(self):
