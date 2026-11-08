@@ -88,6 +88,7 @@ static void bsp_stable_qsort(void *base, size_t n, size_t sz, int (*cmp)(const v
 struct bsp_chunk_fwd;
 static uint32_t h_floor_on;                       /* what flash_active() answers (the driver sets it per frame) */
 static inline int flash_active(void) { return (int)h_floor_on; }
+static inline int ambient_floor_active(void) { return (int)h_floor_on; }   /* F-AMBIENT-FLOOR: the driver still draws both, OLD and NEW alike */
 /* heavy passes draw_chunk only reaches in modes the harness does not drive (glass reflection 3/4, wall matcap 2, world env 1) */
 static void xform_glass_chunk(const void *c, const void *src, int sphere) { (void)c; (void)src; (void)sphere; abort(); }
 static void xform_world_matcap_chunk(const void *c, const void *src, int medium) { (void)c; (void)src; (void)medium; abort(); }
