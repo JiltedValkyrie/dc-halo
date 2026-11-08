@@ -6061,6 +6061,7 @@ static uint8_t shadow_hero_kind(const char *name) {
  * detail level; the port drops the Chief baked into every a10 cryotube in gameplay, where he is never in one and eight tubes in a
  * room spent the object vertex budget on him. */
 #define PART_CINEMATIC_ONLY 0x8000u
+#define PART_PAD_GLOW 0x2000u       /* #102 convert_models.py: the pad's low nibble is the self-illumination mask (glow_part_vertices) */
 #define PART_PAD_PACKED 0x4000u     /* convert_models.py: the pad byte is RED (high nibble) | the change colour mask (low nibble) */
 
 typedef struct motion_card {
@@ -12068,6 +12069,23 @@ static __attribute__((noinline)) void cc_part_vertices(const uint8_t *src, uint3
     }
 }
 
+/* #102 (Halo: DCE DEPARTURE, look; Gouache yes 2026-11-07): 343 Guilty Spark's self-illumination. OpenCE adds the soso glow (multipurpose GREEN x colour) to base x light;
+ * the base map carries the glow baked in (convert_bitmaps.py apply_glow) and this lifts the vertex light to the glow mask (the pad's low nibble), so the eye and bands
+ * show at the map's own brightness however dark the room. After the lit pass, PART_PAD_GLOW parts only. */
+#define GLOW_PART_GAIN 1.0f
+static __attribute__((noinline)) void glow_part_vertices(const uint8_t *src, uint32_t vertex_count) {
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    const float gain = GLOW_PART_GAIN * brightness * (1.0f / 255.0f);
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const float k = (float)pad_cc(src[i * 24 + 15]) * gain;
+        if (k <= 0.0f) continue;
+        float *o = &xf[i * XF_STRIDE];
+        o[5] = shz_fmaxf(o[5], k); o[6] = shz_fmaxf(o[6], k); o[7] = shz_fmaxf(o[7], k);
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
+            xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+    }
+}
+
 /* #33 WORLD SKULL LIGHT (option B, Gouache passed, Lead 2026-11-06; Halo: DCE addition, the skull is ours): the bone never sinks under SKULL_LIGHT_FLOOR of its own colour and a rim (1 - N.V)^2 x
  * SKULL_LIGHT_RIM lifts its outline, so a skull in a dark corner still reads. The skull model only (draw_part), after the lit pass; every other model is drawn as before. Unskinned: node 0 is the view. */
 #define SKULL_LIGHT_FLOOR 0.45f
@@ -12812,6 +12830,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         body_part_vertices(m, part, src, vertex_count);
         if (dyn_obj.count && mode != PV_FLAT) dyn_part_vertices(m, src, vertex_count);   /* OBJECT LIGHTING value 2: the object's dynamic lights */
         if (draw_cc && mode != PV_FLAT) cc_part_vertices(src, vertex_count, draw_cc);   /* step 1: the change colour over the lit colour */
+        else if ((part_flags & PART_PAD_GLOW) && mode != PV_FLAT) glow_part_vertices(src, vertex_count);   /* #102 the Spark's eye and bands */
         if (skull_art_model >= 0 && m == &models[skull_art_model] && mode != PV_FLAT && !c->skinned) skull_part_vertices(src, vertex_count);   /* #33 the skull's floor + rim (option B) */
         if (head_ss.on && mode != PV_FLAT) head_ss_part_vertices(m, src, vertex_count);   /* experimental soft head self-shadow of a volume hero */
         if (draw_sh4der) sh4der_part_vertices(m, src, vertex_count);   /* SH4DER-DC: the sword blade's glow replaces the colour */

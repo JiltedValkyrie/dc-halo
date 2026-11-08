@@ -138,6 +138,48 @@ TINT_SAT = 0.9    # the tint colour pulled this far toward its own grey (--tint-
                   # drawn here: measured on the user's side by side of the Chief (2026-10-21), hue the same (green / red 1.16 both), saturation 0.39 here
                   # against 0.31 there, since the Xbox adds specular and the reflection map over the olive (ARMOUR REFLECTIONS shows that only at FULL).
 TINT = {}
+# #102 (Halo: DCE DEPARTURE, look; Gouache yes 2026-11-07): 343 Guilty Spark (characters\monitor\monitor) drew almost black in c10. OpenCE adds a soso's
+# self-illumination (the multipurpose GREEN x the animated colour, rasterizer_xbox_models.c) on top of base x light; the port drew base x light only, and the light
+# there is dark. Two halves: the base map gets the glow baked in (GLOW_BAKE: base + shaped GREEN x the colour's midpoint), and the model's vertices carry the shaped
+# GREEN (convert_models.py GLOW_VERTEX_MODELS) so level.c glow_part_vertices lifts the light to it. Shaped: the eye (the map's top GLOW_EYE_ROWS) as it is, the
+# blue bands below blurred and GLOW_BAND_PEAK lower (Gouache: no flat white slabs).
+GLOW_SHADERS = ("characters\\monitor\\shaders\\monitor",)
+GLOW_EYE_ROWS, GLOW_BAND_PEAK, GLOW_BAND_BLUR = 0.45, 0.7, 3
+GLOW_BAKE = {}   # base map tag index -> (multipurpose map tag, rgb)
+
+
+def glow_mask(green):
+    """The shaped GREEN (0..255 uint8, any size): the eye rows as they are, the bands blurred and lowered."""
+    h = green.shape[0]
+    soft = np.asarray(Image.fromarray(green).filter(ImageFilter.GaussianBlur(GLOW_BAND_BLUR * h / 256)), np.float32) * GLOW_BAND_PEAK
+    out = green.astype(np.float32)
+    rows = int(round(h * GLOW_EYE_ROWS))
+    out[rows:] = soft[rows:]
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
+def glow_table(m):
+    out = {}
+    for t in m.find("soso"):
+        n = t.node
+        if t.path in GLOW_SHADERS and n["base map"] and n["base map"].tag and n["multipurpose map"] and n["multipurpose map"].tag:
+            lo, hi = n["animation color lower bound"], n["animation color upper bound"]
+            out[n["base map"].tag.index] = (n["multipurpose map"].tag, [(a + b) / 2 for a, b in zip(lo, hi)])
+    return out
+
+
+def apply_glow(m, img, row):
+    """#102: base + shaped GREEN x the self-illumination colour's midpoint (clipped)."""
+    mp_tag, rgb = row
+    mp = decode(m, mp_tag.node["bitmap data"][0])
+    if mp is None:
+        return img
+    rgba = img.convert("RGBA")
+    g = glow_mask(np.asarray(mp.convert("RGBA"))[..., 1].copy())
+    g = np.asarray(Image.fromarray(g).resize(rgba.size, Image.BILINEAR), np.float32)[..., None] / 255.0
+    a = np.asarray(rgba, np.float32) / 255.0
+    a[..., :3] = np.clip(a[..., :3] + g * np.array(rgb, np.float32), 0.0, 1.0)
+    return Image.fromarray(np.rint(a * 255.0).astype(np.uint8), "RGBA")
 
 # The cube map of a model shader that gets the reflection pass (env_reflect.ENV_SHADERS, the Chief's visor) is baked into ONE sphere map of the
 # world direction (the PVR has no cube maps; src/env_reflect.h samples it): cube bitmap tag index -> tag.  Every other cube map keeps converting
@@ -1567,6 +1609,8 @@ def convert_tag(m, tag, cc=None):
                 img = apply_tint(m, img, TINT[tag.index])
                 if tag.index in REFLECT:
                     img = apply_reflection(m, img, REFLECT[tag.index])
+            if bi == 0 and tag.index in GLOW_BAKE:   # #102
+                img = apply_glow(m, img, GLOW_BAKE[tag.index])
                 if WEAR_BAKE_ON and tag.index in WEAR:
                     img = apply_wear(m, img, WEAR[tag.index])
             if bi == 0 and cc is not None:
@@ -1677,6 +1721,8 @@ def hero512_entry(m, tag, floor_side=0):
         img = apply_tint(m, img, TINT[tag.index])
         if tag.index in REFLECT:
             img = apply_reflection(m, img, REFLECT[tag.index])
+    if tag.index in GLOW_BAKE:   # #102
+        img = apply_glow(m, img, GLOW_BAKE[tag.index])
         if WEAR_BAKE_ON and tag.index in WEAR:
             img = apply_wear(m, img, WEAR[tag.index])
     e = encode_hero512(img, floor_side)
@@ -1889,6 +1935,8 @@ def main(argv):
     import mp_maps
     SKY_DOMES = sky_dome_pictures(m) if name in mp_maps.MP_MAPS else frozenset()   # match maps: the part scale that keeps Threshold in front is in the match path of level.c gsky_load; b30 keeps its old sky
     TINT.update(tint_table(m))
+    GLOW_BAKE.clear()
+    GLOW_BAKE.update(glow_table(m))   # #102
     REFLECT.clear()
     REFLECT.update(reflect_table(m))   # the baked armour reflection (REFLECT_K, her Option 1)
     WEAR.clear()
