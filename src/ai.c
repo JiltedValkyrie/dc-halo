@@ -22,6 +22,8 @@
 #define DETOUR_PARTIAL_COST 2.0f
 #endif
 #define DETOUR_TICKS 40              /* a detour is given up after this long */
+#define DETOUR_MEMO_DIST 0.1f        /* #122: wu a stuck unit moves before a detour it found none of is probed again */
+#define DETOUR_MEMO_TURN 0.1f        /* #122: rad its heading turns before the same */
 #define CHASE_RANGE 4.0f             /* wu: an engaged unit with no firing position walks to its target until it is this near (gameplay.c move_actor, unchanged) */
 #define CHARGE_ACCEPT_RADIUS 1.5f    /* wu: a weaponless charger paths to within this of its target (action_charge.c:771 MAX(1.5, target_range), target_range 0 without a ranged weapon) */
 #define TELEPORT_DIST 2.0f           /* wu a unit cannot walk between two ticks of steering: a teleport or a checkpoint restore */
@@ -41,6 +43,7 @@
  * the sorted list until the post-evaluation bound). Dreamcast budget: a world trace is the port's dearest call; a pick that spends them all
  * keeps the best position it evaluated. */
 #define PICK_TRACE_BUDGET 4
+#define PICK_WALK_BUDGET 2   /* #122 DEPARTURE (timing only): body probes of one pick, the two cheapest same-cluster candidates (best first); a later one is ranked by its ray only */
 #define PICK_MAX_CANDIDATES 512   /* firing positions of one encounter the pick sorts (a10: 195 at most) */
 
 /* The rows are read in place from the file bytes, so their layout must be the file's. */
@@ -170,10 +173,56 @@ void ai_state_release(ai_state_t *s) { free(s->unit); s->unit = NULL; s->service
 
 static int danger_log_count;
 static uint8_t grenade_ack[GP_MAX_ACTORS];
+/* #122 (her a50 / grenade hitches): the steering probes of the danger walk and the position pick are the costly ones (a probe is up to AMOVE_PROBE_WORK_CAP mover calls).
+ * FLEE CACHE: the escape walk found for a zone is kept while the zone stays put (its centre within FLEE_CACHE_MOVE, the same radius) and the walk still ends outside it,
+ * re-probed every FLEE_CACHE_TICKS: OpenCE finds it again each tick (actions.c:3999 find_escape) and, the inputs the same, gets the same answer.
+ * STEER BUDGET (DEPARTURE, timing only): AI_STEER_BUDGET danger / pick probes a tick; past it a unit keeps last tick's walk (a cached one) or tries next tick, never more than
+ * STEER_MAX_WAIT ticks in a row (then it probes whatever the budget, like the corner skip's SKIP_MAX_WAIT). */
+#define FLEE_CACHE_TICKS 6u
+#define FLEE_CACHE_MOVE 0.1f
+#define AI_STEER_BUDGET 6
+#define STEER_MAX_WAIT 4
+static struct { float centre[3], radius, goal[3]; uint32_t tick; uint8_t live, wait; } flee_cache[GP_MAX_ACTORS];
+static uint32_t steer_tick, steer_deferred_count;
+/* #122 PICK MEMO (her a50 log): a unit that gave up on its position (stuck, steer() 1) re-picks within 5 ticks from the same spot and walked the same blocked same-cluster
+ * candidates again (4 blocked probes, 153 ms). The answers of its last PICK_MEMO probes are kept while it stands within PICK_MEMO_DIST of where they were made, PICK_MEMO_TICKS at most. */
+#define PICK_MEMO 2
+#define PICK_MEMO_DIST 0.5f
+#define PICK_MEMO_TICKS 300u
+static struct { float from[2]; uint32_t tick; uint16_t position[PICK_MEMO]; uint8_t blocked[PICK_MEMO], count; } pick_memo[GP_MAX_ACTORS];
+static int pick_memo_get(int slot, uint32_t position, const float at[3]) {   /* 1 blocked, 0 walks, -1 not known */
+    if (slot < 0 || slot >= GP_MAX_ACTORS) return -1;
+    const float dx = at[0] - pick_memo[slot].from[0], dy = at[1] - pick_memo[slot].from[1];
+    if (dx * dx + dy * dy > PICK_MEMO_DIST * PICK_MEMO_DIST || steer_tick - pick_memo[slot].tick > PICK_MEMO_TICKS) { pick_memo[slot].count = 0; return -1; }
+    for (unsigned k = 0; k < pick_memo[slot].count; k++) if (pick_memo[slot].position[k] == position) return pick_memo[slot].blocked[k];
+    return -1;
+}
+static void pick_memo_put(int slot, uint32_t position, const float at[3], int blocked) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS) return;
+    if (!pick_memo[slot].count) { pick_memo[slot].from[0] = at[0]; pick_memo[slot].from[1] = at[1]; pick_memo[slot].tick = steer_tick; }
+    const unsigned k = pick_memo[slot].count < PICK_MEMO ? pick_memo[slot].count++ : (unsigned)(position % PICK_MEMO);
+    pick_memo[slot].position[k] = (uint16_t)position; pick_memo[slot].blocked[k] = (uint8_t)(blocked != 0);
+}
+static int steer_budget_per_tick = AI_STEER_BUDGET, steer_budget_left = AI_STEER_BUDGET;
+void ai_set_steer_budget(int per_tick) { steer_budget_per_tick = per_tick > 0 ? per_tick : 0; }
+uint32_t ai_steer_deferred(void) { return steer_deferred_count; }
+/* may the unit in `slot` spend `n` danger / pick probes now: 1 (and they are taken off the tick's budget), else 0 and its wait grows */
+static int steer_take(int slot, int n) {
+    uint8_t *wait = slot >= 0 && slot < GP_MAX_ACTORS ? &flee_cache[slot].wait : NULL;
+    if (!steer_budget_per_tick || steer_budget_left >= n || (wait && *wait >= STEER_MAX_WAIT)) {
+        steer_budget_left = steer_budget_left > n ? steer_budget_left - n : 0;
+        if (wait) *wait = 0;
+        return 1;
+    }
+    if (wait && *wait < 255) (*wait)++;
+    steer_deferred_count++;
+    return 0;
+}
 static uint32_t gren_ran_mask;   /* the slots whose danger_tick ran this ai_update: the others lose their notice state at the next one (ai_update) */   /* F-AI-GRENADE-DANGER: per actor slot, the notice state of the grenade zone holding it (grenade_zone); ai_reset clears it */
 static uint32_t danger_logged;   /* the slots that already printed their AIDANGER row (danger_tick); ai_reset clears both: once per actor per level, 24 rows at most */
 int ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d) {
     danger_log_count = 0; danger_logged = 0; memset(grenade_ack, 0, sizeof(grenade_ack)); gren_ran_mask = 0;
+    memset(flee_cache, 0, sizeof(flee_cache)); memset(pick_memo, 0, sizeof(pick_memo));   /* #122 */
     const uint32_t rows = (c->spawn_count + 31u) & ~31u;   /* the campaign's rows, the runtime rows included (campaign_dynamic_enable runs first) */
     ai_unit_t *unit = s->unit;
     if (!unit || s->rows != rows) {
@@ -407,6 +456,8 @@ typedef struct {
     float detour[3];
     float dest[3];          /* the destination the plan was made for (a tracked body: where the target stood when it was last planned) */
     int16_t dest_cluster;   /* its cluster, -1 outside every cluster or without a nav */
+    uint8_t detour_none;    /* #122: > 0: no detour was found from detour_from toward detour_base at this length (DETOUR_LENGTH units); 0: none known */
+    float detour_from[3], detour_base;   /* [2] unused (dist2d) */
     float pts[MAX_PATH][3];
 } nav_cache_t;
 static nav_cache_t nav_cache[GP_MAX_ACTORS];
@@ -553,9 +604,15 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
             if (nc->strikes < GIVE_UP_STRIKES) {
                 nav_plan(w, nc, a, dest);
                 float detour[3];
+                /* #122 (her a50 log: one blocked unit, a hitch every STUCK_BLOCKED_TICKS): a unit stuck on the same spot, toward the same heading, that found no detour there at this
+                 * length or a longer one, finds none again (the world has not moved: the six probes would give the same six answers); it goes on to its next strike. */
+                const float base = shz_atan2f(target[1] - a->pos[1], target[0] - a->pos[0]);
+                const int known_none = nc->detour_none >= nc->strikes && dist2d(a->pos, nc->detour_from) < DETOUR_MEMO_DIST && fabsf(base - nc->detour_base) < DETOUR_MEMO_TURN;
                 ai_probe_caller = AI_PROBE_DETOUR;
-                const int got_detour = w && w->body_trace && pick_detour(w, a, target, dest, DETOUR_LENGTH * (float)nc->strikes, detour);
+                const int got_detour = !known_none && w && w->body_trace && pick_detour(w, a, target, dest, DETOUR_LENGTH * (float)nc->strikes, detour);
                 ai_probe_caller = AI_PROBE_OTHER;
+                if (!got_detour && !known_none && w && w->body_trace) { nc->detour_none = nc->strikes; nc->detour_from[0] = a->pos[0]; nc->detour_from[1] = a->pos[1]; nc->detour_base = base; }
+                else if (got_detour) nc->detour_none = 0;
                 if (got_detour) {
                     memcpy(nc->detour, detour, sizeof(detour));
                     nc->detour_ticks = DETOUR_TICKS;
@@ -677,6 +734,10 @@ static int danger_dive(const ai_world_t *w, gameplay_t *g, gameplay_actor_t *a, 
     const float urgency = zone_urgency(a, zone, flying);
     const int tue = flying ? (int)zone[8] : -1;
     const int urgent = flying ? (urgency == 0.0f && tue >= 0 && tue < 20) : urgency < 30.0f;
+    /* #122: should_dive (:4707-4731) needs `urgent`, or a projectile with urgency < 7 (and a clear side): neither, and the two side probes below could not change the answer.
+     * Leftover: the tie roll of two equal sides is not drawn then (a later gameplay_random_unit number moves by one; the outcome rules are the same). */
+    if (!urgent && !(flying && urgency < 7.0f)) return 0;
+    if (!steer_take(slot, 2)) return 0;   /* #122 STEER BUDGET: the dive waits a tick (the escape walk below still runs) */
     float ax = -zone[3], ay = -zone[4];   /* the alignment: away from the way the zone goes */
     float n = shz_sqrtf(ax * ax + ay * ay);
     if (n < 0.033333335f) { ax = zone[0] - a->pos[0]; ay = zone[1] - a->pos[1]; n = shz_sqrtf(ax * ax + ay * ay); }
@@ -688,7 +749,9 @@ static int danger_dive(const ai_world_t *w, gameplay_t *g, gameplay_actor_t *a, 
     float far_[2];
     for (int s = 0; s < 2; s++) {
         const float to[3] = { a->pos[0] + side_x[s] * dd, a->pos[1] + side_y[s] * dd, a->pos[2] };
+        ai_probe_caller = AI_PROBE_DIVE;
         found[s] = body_reach(w, a, a->pos, to) >= 0.999f;
+        ai_probe_caller = AI_PROBE_OTHER;
         zone_line_t l;
         zone_line(to, zone, flying, &l);
         far_[s] = l.dist;
@@ -731,7 +794,7 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
     zone_line(a->pos, zone, flying, &l);
     float ex = l.ex, ey = l.ey;
     const float ez = l.ez, hlen = l.hlen, dist = l.dist, escape = radius + DANGER_ESCAPE_MARGIN;
-    if (dist >= escape) return 0;
+    if (dist >= escape) { if (slot >= 0 && slot < GP_MAX_ACTORS) flee_cache[slot].live = 0; return 0; }
     if (dist < radius) {   /* the body is in the zone (actions.c:4504-4525 body_within_danger) */
         if (u->position >= 0) { discard_position(u, u->position); u->position = -1; }   /* :4568-4583 the position it stands for is in the zone (the port takes the destination for the body: no path_re_enters_danger) */
         if ((!flying || (grenade_ack[slot] & GREN_DIVE_OK)) && danger_dive(w, g, a, slot, zone, flying)) return 1;
@@ -742,6 +805,23 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
         if (n < 1.0e-6f) { ex = 1.0f; ey = 0.0f; } else { ex /= n; ey /= n; }
     } else { ex /= hlen; ey /= hlen; }
     const float reach = escape + DANGER_CLEAR_MARGIN, walk = shz_sqrtf(reach * reach - ez * ez) - hlen;   /* the horizontal step that ends outside the escape radius */
+    int reprobe = 0;   /* the stale cached walk's re-probe already took its budget */
+    if (slot >= 0 && slot < GP_MAX_ACTORS && flee_cache[slot].live) {   /* #122 FLEE CACHE: the same zone, the walk found for it still ends outside it */
+        const float dx = zone[0] - flee_cache[slot].centre[0], dy = zone[1] - flee_cache[slot].centre[1], dz = zone[2] - flee_cache[slot].centre[2];
+        zone_line_t gl;
+        zone_line(flee_cache[slot].goal, zone, flying, &gl);
+        const int same = dx * dx + dy * dy + dz * dz <= FLEE_CACHE_MOVE * FLEE_CACHE_MOVE && zone[6] == flee_cache[slot].radius && gl.dist >= escape;
+        if (same && !(reprobe = steer_tick - flee_cache[slot].tick >= FLEE_CACHE_TICKS && steer_take(slot, 1))) {   /* fresh, or stale with no budget: keep it */
+            memcpy(a->goal, flee_cache[slot].goal, sizeof(a->goal));
+            a->goal_valid = 1;
+            a->flags |= GP_ACTOR_DANGER;
+            if (!(a->target != -2 && a->vis)) a->ai_flags |= GP_AI_OBEY;
+            gameplay_actor_wake(a);
+            return 1;
+        }
+        if (!same) flee_cache[slot].live = 0;
+    }
+    if (!reprobe && !steer_take(slot, 1)) return 0;   /* #122 STEER BUDGET: no walk this tick, the next tries again */
     for (int side = 0; side < 2; side++, ex = -ex, ey = -ey) {   /* the side away from the line first, then the other (:4577 escape_direction NONE: no safe side, stay) */
         float to[3] = { a->pos[0] + ex * walk, a->pos[1] + ey * walk, a->pos[2] };
         ai_probe_caller = AI_PROBE_REACH;
@@ -751,6 +831,10 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
         memcpy(a->goal, to, sizeof(a->goal));
         a->goal_valid = 1;
         a->flags |= GP_ACTOR_DANGER;   /* the walk outranks a crouching unit's halt (gameplay.c move_actor) */
+        if (slot >= 0 && slot < GP_MAX_ACTORS) {   /* #122 FLEE CACHE */
+            memcpy(flee_cache[slot].centre, zone, sizeof(flee_cache[slot].centre)); flee_cache[slot].radius = zone[6];
+            memcpy(flee_cache[slot].goal, to, sizeof(flee_cache[slot].goal)); flee_cache[slot].tick = steer_tick; flee_cache[slot].live = 1;
+        }
         if (!(a->target != -2 && a->vis)) a->ai_flags |= GP_AI_OBEY;   /* gameplay.c does not chase a target while a unit is ordered; a fighting actor keeps aiming */
         gameplay_actor_wake(a);
         if (danger_log_count < DANGER_LOG_CAP && !(danger_logged & (1u << slot))) { danger_logged |= 1u << slot; danger_log_count++; printf("AIDANGER: slot %d id %u dist %.1f radius %.1f speed %.2f walk %.1f side %d %s\n", slot, (unsigned)a->id, dist, radius, shz_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) * 30.0f, walk, side, flying ? "grenade" : "vehicle"); }
@@ -858,6 +942,8 @@ static int pick_position(const ai_state_t *s, const ai_data_t *d, const gameplay
             index[n++] = (uint16_t)i;
         }
         float best_cost = 1e30f;
+        const int slot = (int)(a - g->actors);   /* #122: the steer budget's wait counter */
+        int walks = 0;   /* #122: body probes of this pick (PICK_WALK_BUDGET) */
         for (int traces = 0; traces < PICK_TRACE_BUDGET;) {   /* best first: the cheapest base cost not yet walked */
             unsigned m = n;
             float lowest = 1e30f;
@@ -873,8 +959,15 @@ static int pick_position(const ai_state_t *s, const ai_data_t *d, const gameplay
                 if (w->trace(w->user, from, to) < 0.999f) cost += 1000.0f;
             }
             if (home >= 0 && cost < 1000.0f && cluster_of(w, p->pos) == home) {   /* same cluster: a blocked straight line is a wall inside it */
-                PERF_ADD(trace_pick); traces++;
-                if (body_reach(w, a, a->pos, p->pos) < 0.999f) cost += UNREACHABLE_PENALTY;   /* the same two points at AI_PATH_LIFT over the feet (body_reach lifts them) */
+                int blocked = pick_memo_get(slot, e->first_position + i, a->pos);   /* #122 PICK MEMO */
+                if (blocked < 0 && walks < PICK_WALK_BUDGET && steer_take(slot, 1)) {
+                    PERF_ADD(trace_pick); traces++; walks++;
+                    ai_probe_caller = AI_PROBE_PICK;
+                    blocked = body_reach(w, a, a->pos, p->pos) < 0.999f;   /* the same two points at AI_PATH_LIFT over the feet (body_reach lifts them) */
+                    ai_probe_caller = AI_PROBE_OTHER;
+                    pick_memo_put(slot, e->first_position + i, a->pos, blocked);
+                }
+                if (blocked > 0) cost += UNREACHABLE_PENALTY;
             }
             cost -= hold;
             if (cost < best_cost || (cost == best_cost && (int)i < best)) { best_cost = cost; best = (int)i; }
@@ -1955,6 +2048,7 @@ static void platoon_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c,
 void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, const ai_world_t *w) {
     s->tick++;
     skip_budget_left = skip_budget_per_tick;   /* F-HITCH-PROBES: the tick's corner-skip probes */
+    steer_budget_left = steer_budget_per_tick; steer_tick = s->tick;   /* #122: the tick's danger / pick probes */
     if (!d->storage) return;
     if (s->inactive) {
         /* ai.c:1946-1969 ai_update with ai_active FALSE: no conversations, encounters or actors update; actors_freeze (once) zeroes every actor's control data, so nothing moves,

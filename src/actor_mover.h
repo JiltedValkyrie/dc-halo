@@ -43,7 +43,10 @@
 #define AMOVE_PROBE_SIDE 0.2f   /* wu: a probe that ends further than this off its line was deflected (a jamb, a prop): it did not reach (a lip climb nudges a body ~0.1 wu sideways: b30a seed walk) */
 #define AMOVE_PROBE_DROP 0.4f   /* wu: a probe that loses more height than this while airborne is blocked (the old mover's coll_ground snap; OpenCE's AI nav keeps units off ledges) */
 #define AMOVE_PROBE_FALL_TICKS 24   /* gravity ticks one probe may spend sliding off a steep first hit of the landing query */
-#define AMOVE_PROBE_MAX_WORK (2 * AMOVE_PROBE_MAX_STEPS + AMOVE_PROBE_FALL_TICKS)   /* mover calls of one probe at most: a step and one downward landing query per chunk, plus the gravity ticks */
+/* #122 DEPARTURE (timing only): the mover calls one probe may spend, the steps, the landing queries and the gravity ticks together. A probe that has not finished by then is blocked
+ * where it got (a walk that needs more is a maze of lips anyway). Count based, so the same on every machine. Before: 2 x 24 + 24 = 72 calls, and a50_exterior's start spent ~38 ms on one. */
+#define AMOVE_PROBE_WORK_CAP 32
+#define AMOVE_PROBE_MAX_WORK AMOVE_PROBE_WORK_CAP   /* mover calls of one probe at most */
 /* Heap that must stay free after the .dcm, the BSP struct and the scratch (the scratch only when the mover is its first holder: on a10 a30 a50 b30 objcoll_load_features already holds it, and then
  * amove_load does not count it): what level.c allocates AFTER load_assets (amove_load used to run last in it; since 03_mover_wedge it runs right after coll_load with no heap probe, so the mover is never declined for RAM and these are only counted when a probe is set). The scratch is NOT part of this reserve either way; it was a double count in `need` before. Computed from the sources and the built
  * data (docs/PERF_NOTES.md "K2-C3"; the VERBOSE PEAK RAM of the first boot confirms it), worst map of the ten, x86-64 sizes (the SH4's are not larger):
@@ -74,6 +77,7 @@ typedef struct {
     uint32_t player_steps;                                                  /* the player's share of moves */
     uint32_t wall_redos;                                                    /* airborne player steps redone with the part of the desired step that pushed into a steep face removed (amove_player_step) */
     uint32_t us;                                                           /* microseconds in the mover (amove_add_us, level.c measures them) */
+    uint32_t probe_capped;   /* #122: probes AMOVE_PROBE_WORK_CAP stopped */
     uint32_t probe_compared, probe_diverged, probe_stair_legs, probe_stair_diverged;   /* AMOVE_PROBE_COMPARE: probes run both ways, those whose outcome differed, the stair / ramp legs of them */
 } amove_frame_t;
 
