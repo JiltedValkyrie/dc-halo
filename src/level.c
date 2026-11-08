@@ -8662,6 +8662,9 @@ static void devices_refresh_poses(int all) {
         const model_t *dm=&models[pl->model];
         if(!device_posable(dm)) continue;   /* graph-less: its collision stays at the bind pose */
         if(all) lift_dev[pl->device]=dev->elevator;   /* the machine tag's is-elevator flag (machine_row exports it in tag_flags) */
+        unsigned boxed=0;
+        for(unsigned b=0;b<devices.count && !boxed;b++) boxed=devices.boxes[b].id==pl->device;
+        if(!boxed) continue;   /* no collision box, nothing to pose (#106: a gear spins every tick) */
         int nodes=(int)dm->nodes;
         pose_device(dm,dev,skin);
         for(unsigned b=0;b<devices.count;b++) {
@@ -14405,19 +14408,6 @@ static float placement_cam_dist2(const placement_t *pl) {
  * ADAPTATION: after the part's own additive pass, each band layer (pad[1] LAYER_MUL) is drawn over it as screen x band (multiply_header, DESTCOLOR x ZERO,
  * flat white), so the room right behind the holo darkens with it. Never the added-layer loop's (it skips these). */
 #define TA_LAYER_MUL(L) ((L)->pad[1] == 1)
-/* #108: the face's stage constant (texanim.py MULTIPLIED_BAND_GAIN, pad[2]: a byte a channel / 200) as the base pass's tint, NULL none. Additive parts only (kind 2). */
-static float ta_mul_rgb[3];
-static const float *ta_mul_gain(const model_t *m, int shader) {
-    for (unsigned li = 0; li < m->ta_layer_count; li++) {
-        const texanim_layer_t *ml = &m->ta_layer[li];
-        if (TA_LAYER_MUL(ml) && ml->rec.index == (uint16_t)shader && ml->pad[2]) {
-            const uint32_t g = (uint32_t)ml->pad[2];
-            ta_mul_rgb[0] = (float)(g & 255u) * (1.0f / 200.0f); ta_mul_rgb[1] = (float)(g >> 8 & 255u) * (1.0f / 200.0f); ta_mul_rgb[2] = (float)(g >> 16 & 255u) * (1.0f / 200.0f);
-            return ta_mul_rgb;
-        }
-    }
-    return NULL;
-}
 static void ta_mul_layers(const model_t *m, const uint8_t *part, int use_nrm, int cull, int shader) {
     const uint8_t kind0 = draw_kind;
     const int unlit0 = draw_unlit;
@@ -14600,7 +14590,6 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo(m, shader)) || viewer_holo;
             if (draw_holo_screen) chk_holo++;   /* gameplay only: a baked scene keeps b10's screen look (x10 unchanged) */
             draw_tint = kind == 2 ? (m->energy_deck ? bridge_blue_tint : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
-            if (kind == 2 && !draw_tint && translucent && m->ta_layer && TA_LAYER_MUL(&m->ta_layer[0])) draw_tint = ta_mul_gain(m, shader);   /* #108 the Library holograms' stage constant */
             draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && !(m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m ? cc_colour.rgb[(m->cc[shader] & 15u) - 1] : NULL;   /* step 1 */
             if (sh4) {   /* this instance's tubes, blocker and pulse (a few FSCA), its phase from draw_weapon_mesh */
                 sh4der_blade_prepare(&sh4der_fr, sh4der_blade_params_now(), sh4der_tick() + sh4der_phase, 1.0f);   /* fade 1: the port has no active camouflage */
@@ -38671,6 +38660,14 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 campaign_fail(text);
                 result=-1;break;
             }
+            if(campaign_mode && map_current()!=MAP_A10)   /* #106: the scene BSP's named gears spin as in play (device_machines.c machine_update; c40 / b40 holo ring and solar system); a level-start scene (c40 insertion) ran no gameplay load, so they bind here */
+                for(uint32_t i=0;i<placement_count;i++) {
+                    placement_t *p=&placements[i];
+                    if(p->kind!=5 || p->device>=0 || p->script_name<0 || p->script_name>=DEVICE_NAMES || !devices.dev[p->script_name].valid || devices.dev[p->script_name].type!=2) continue;
+                    p->device=p->script_name;
+                    devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r);
+                    cinema_devices=1;   /* the machines run in this scene too: the gears turn, device_set_position moves the core (cortana powerup fx) */
+                }
             loading_show("Preparing cutscene actors", bsp_name);
             memset(cine_watch_seen, 0, sizeof(cine_watch_seen));   /* CINE WATCH: once a BSP load of the scene; cinematic_models runs every frame, and serial blocks */
 #if SERIAL_VERBOSE && CINE_SHAKE_OFF

@@ -32,7 +32,13 @@ static float model_far = 12.0f, pickup_far_static = 12.0f;   /* level.c: model_f
 #define CARD_FAR 70.0f
 #define FF_PROP_REACH 200.0f
 typedef struct { int distant; void *card_mem; int enemy_ship; int bridge_always; int xfar_self; void *xquad, *xfar; } model_t;   /* xfar_self: level.c XFAR, a light prop on its own mesh */
-typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation, bot, portal_door; } placement_t;
+typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation, bot, portal_door, device; } placement_t;
+#define DEVICE_NAMES 4
+typedef struct { int valid, bound; float bound_radius; } device_t;   /* #105 B big_machine: the OpenCE bounding sphere devices_bind kept */
+static struct { device_t dev[DEVICE_NAMES]; } devices;
+enum { MAP_A10, MAP_C20 };
+static int current_map = MAP_C20, cinema_devices;
+static int map_current(void) { return current_map; }
 typedef struct { unsigned faction; } gameplay_actor_t;
 static struct { gameplay_actor_t actors[GP_MAX_ACTORS]; } gameplay;
 typedef struct { int8_t driver, gunner; uint8_t rider[VEHICLE_MAX_SEATS], rider_actor[VEHICLE_MAX_SEATS]; } vehicle_t;
@@ -210,6 +216,14 @@ int main(void) {
     placement_t rifle = prop; rifle.kind = 4;
     assert(near(object_reach_rule(&m, &rifle, &fades), 24.0f) && fades);
     firefight_mode = 1; assert(near(object_reach_rule(&m, &rifle, &fades), FF_PROP_REACH) && !fades); firefight_mode = 0;   /* the ring: never culled by range, as the props (2026-10-27) */
+    /* #105 B: a bound machine whose OpenCE bounding radius is at least BIG_MACHINE_WU takes the gameplay far reach, no fade (c20 lift platforms); a small one, an unbound one, a10 and a scene keep their rule */
+    placement_t lift = prop; lift.kind = 5; lift.device = 1;
+    devices.dev[1].valid = devices.dev[1].bound = 1; devices.dev[1].bound_radius = 25.0f;
+    assert(near(object_reach_rule(&m, &lift, &fades), far_gameplay) && !fades);
+    devices.dev[1].bound_radius = 9.0f; assert(near(object_reach_rule(&m, &lift, &fades), object_reach()) && fades); devices.dev[1].bound_radius = 25.0f;
+    devices.dev[1].bound = 0; assert(near(object_reach_rule(&m, &lift, &fades), object_reach())); devices.dev[1].bound = 1;
+    current_map = MAP_A10; assert(near(object_reach_rule(&m, &lift, &fades), object_reach())); current_map = MAP_C20;
+    cinema_mode = cinema_devices = 1; assert(object_reach_rule(&m, &lift, &fades) == 0.0f); cinema_mode = cinema_devices = 0;
     return 0;
 }
 '''
@@ -222,7 +236,8 @@ class ReachRuleTests(unittest.TestCase):
             self.skipTest("host C compiler unavailable")
         fade = re.search(r"^#define REACH_FADE .*$", LEVEL, re.M).group()
         cull = re.search(r"^#define CULL_UNIT .*$", LEVEL, re.M).group()
-        body = "\n".join(function(n) for n in ("object_reach", "far_scenery", "reach_fade", "xfar_reach", "xfar_near_reach", "xfar_alpha", "xfar_on", "vehicle_player_aboard", "vehicle_reach_exempt",
+        big = re.search(r"^#define BIG_MACHINE_WU .*$", LEVEL, re.M).group()
+        body = big + "\n" + "\n".join(function(n) for n in ("big_machine", "object_reach", "far_scenery", "reach_fade", "xfar_reach", "xfar_near_reach", "xfar_alpha", "xfar_on", "vehicle_player_aboard", "vehicle_reach_exempt",
                                                 "object_reach_rule", "placement_reach"))
         ffmesh = re.search(r"^#define FF_XFAR_MESH_WU .*$", LEVEL, re.M).group()
         pickup = "\n".join(re.search(rf"^#define {n} .*$", LEVEL, re.M).group() for n in ("PICKUP_REACH_SCALE", "PICKUP_REACH_CAP")) + "\n" + function("pickup_reach")

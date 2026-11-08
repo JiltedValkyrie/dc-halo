@@ -40,6 +40,17 @@ class BridgeAlwaysTests(unittest.TestCase):
         self.assertNotIn("devices_bind", block)   # the gameplay frame and state are kept
         self.assertIn("int posed_device = (!cinema_mode || cinema_devices) && device_posed(m, pl);", LEVEL)
 
+    def test_a_scene_binds_its_gears(self):
+        """#106: a scene's named gear machines (c40 / b40 holo ring, solar system) bind to their device after the BSP load and turn the machines on (cinema_devices), a level-start scene too; not a10."""
+        at = LEVEL.index("/* #106: the scene BSP's named gears spin")
+        block = LEVEL[LEVEL.rindex("if(campaign_mode && map_current()!=MAP_A10)", 0, at):LEVEL.index("loading_show(\"Preparing cutscene actors\"", at)]
+        self.assertGreater(at, LEVEL.index("if(load_assets_chief2(bsp_name)<0) {"))
+        self.assertIn("devices.dev[p->script_name].type!=2", block)
+        self.assertIn("devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r);", block)
+        self.assertIn("cinema_devices=1;", block)
+        refresh = LEVEL[LEVEL.index("static void devices_refresh_poses(int all) {"):LEVEL.index("static void lift_contact(")]
+        self.assertLess(refresh.index("if(!boxed) continue;"), refresh.index("pose_device(dm,dev,skin);"))   # no collision box: no pose a tick
+
     def test_cinema_mode_never_distance_culls(self):
         self.assertIn("if (!cinema_mode && !m->distant && !shooter && dist2 > reach * reach) {", LEVEL)
         self.assertIn("float reach = placement_reach(m, pl, translucent);", LEVEL)
