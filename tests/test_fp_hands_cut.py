@@ -10,6 +10,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
+sys.path.insert(0, str(ROOT / "tests"))
+import xiso_config  # noqa: E402   (HALO_XISO: the environment, then config/config.local, else a skip naming the key)
 import convert_models as cm  # noqa: E402
 
 HANDS = "characters\\cyborg\\fp\\fp"
@@ -67,7 +69,7 @@ class HandsCut(unittest.TestCase):
     def setUpClass(cls):
         try:
             import halotags as ht
-            cls.m = ht.load_map("a10")
+            cls.m = xiso_config.load_map("a10")
             cls.tag = next(t for t in cls.m.find("mode") if t.path == HANDS)
         except Exception as e:  # noqa: BLE001
             raise unittest.SkipTest(f"a10 tags unavailable: {e!r}")

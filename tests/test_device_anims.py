@@ -8,6 +8,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
+sys.path.insert(0, str(ROOT / "tests"))
+import xiso_config  # noqa: E402   (HALO_XISO: the environment, then config/config.local, else a skip naming the key)
 import anim_lib as al  # noqa: E402
 import convert_anims as ca  # noqa: E402
 
@@ -77,7 +79,7 @@ class RealDoorTests(unittest.TestCase):
         try:
             import halotags as ht
             from convert_collision import read_pak
-            m = ht.load_map("a10")
+            m = xiso_config.load_map("a10")
             scn = m.find("scnr")[0].node
         except Exception as exc:   # no game image configured
             self.skipTest(f"map unavailable: {exc}")
