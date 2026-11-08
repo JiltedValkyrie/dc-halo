@@ -84,6 +84,7 @@ typedef struct {
     uint8_t ctf_assault, ctf_at_home, ctf_must_reset;
     uint16_t ctf_single_flag;         /* ticks; 0 off (single flag is out of v1) */
     uint8_t race_type, race_team_scoring;
+    uint8_t force_team_spawns;        /* #98 OpenCE Teamplay FORCE TEAM SPAWNS (game_engine.h:287-291 game_variant_options.force_team_spawns, 0 by default: :4255 csmemset) */
 } mp_variant_t;
 
 typedef struct {
@@ -520,14 +521,28 @@ static inline int mp_mode_start_type(int mode) {
     return mode == MP_MODE_KING ? MP_GT_KING : mode == MP_MODE_CTF ? MP_GT_CTF : mode == MP_MODE_ODDBALL ? MP_GT_ODDBALL : MP_GT_SLAYER;
 }
 
-/* game_engine_get_starting_location_rating + default_starting_location_rate_function (Slayer, King, Oddball: game_engine_test_flag(0) is FALSE, any team's start; CTF: team_bound).
- * near_vehicle: the start has a vehicle on it (nearby_vehicle; the caller tests it, 0 when it has none). */
-static inline float mp_start_rating(const mp_game_t *g, int player, const mp_start_t *s, const float (*pos)[3], const uint8_t *alive, int near_vehicle) {
-    if (!mp_match_game_type(mp_mode_start_type(g->v.mode), 4, s->types) || near_vehicle) return 0.0f;
-    if (g->v.team_bound && s->team != g->p[player].team) return 0.0f;   /* default_starting_location_rate_function: team_index != player's team (game_engine.c:3565-3642) */
+/* game_engine_force_team_spawns (game_engine.c:3575-3608): a team game other than CTF with FORCE TEAM SPAWNS on spawns its red / blue players as CTF does, at the CTF
+ * starts of their own team, when both teams have one. starts / n: every start of the map. */
+static inline int mp_force_team_spawns(const mp_game_t *g, int player, const mp_start_t *starts, unsigned n) {
+    const int team = g->p[player].team;
+    if (!g->v.teams || g->v.mode == MP_MODE_CTF || !g->v.force_team_spawns || (team != 0 && team != 1)) return 0;
+    int has[2] = { 0, 0 };
+    for (unsigned k = 0; k < n; k++)
+        if ((starts[k].team == 0 || starts[k].team == 1) && mp_match_game_type(MP_GT_CTF, 4, starts[k].types)) has[starts[k].team] = 1;
+    return has[0] && has[1];
+}
+
+/* game_engine_get_starting_location_rating + default_starting_location_rate_function (Slayer, King, Oddball: game_engine_test_flag(0) is FALSE, any team's start; CTF: team_bound;
+ * force: mp_force_team_spawns, CTF's starts and team rule). near_vehicle: the start has a vehicle on it (nearby_vehicle; the caller tests it, 0 when it has none). */
+static inline float mp_start_rating_forced(const mp_game_t *g, int player, const mp_start_t *s, const float (*pos)[3], const uint8_t *alive, int near_vehicle, int force) {
+    if (!mp_match_game_type(force ? MP_GT_CTF : mp_mode_start_type(g->v.mode), 4, s->types) || near_vehicle) return 0.0f;   /* game_engine.c:7724-7731 */
+    if ((g->v.team_bound || force) && s->team != g->p[player].team) return 0.0f;   /* default_starting_location_rate_function: team_index != player's team (game_engine.c:3612-3617) */
     float r = mp_distance_rating(g, player, s->pos, pos, alive);
     if (r > 0.0f && g->v.teams) r *= mp_friendly_bonus(g, player, s->pos, pos, alive);
     return r;
+}
+static inline float mp_start_rating(const mp_game_t *g, int player, const mp_start_t *s, const float (*pos)[3], const uint8_t *alive, int near_vehicle) {
+    return mp_start_rating_forced(g, player, s, pos, alive, near_vehicle, 0);
 }
 
 /* find_best_starting_location_index: the best rating x sqrt(random) wins (a later equal one does not). rnd(user) gives [0, 1) (real_random_range).
@@ -536,8 +551,9 @@ static inline int mp_pick_start(const mp_game_t *g, int player, const mp_start_t
                                 const uint8_t *near_vehicle, float (*rnd)(void *), void *user) {
     int best = MP_NONE;
     float best_r = 0.0f;
+    const int force = mp_force_team_spawns(g, player, starts, n);
     for (unsigned k = 0; k < n; k++) {
-        float r = mp_start_rating(g, player, &starts[k], pos, alive, near_vehicle ? near_vehicle[k] : 0);
+        float r = mp_start_rating_forced(g, player, &starts[k], pos, alive, near_vehicle ? near_vehicle[k] : 0, force);
         r *= shz_sqrtf(rnd(user));   /* pow(random, 0.5) */
         if (r > best_r) { best_r = r; best = (int)k; }
     }

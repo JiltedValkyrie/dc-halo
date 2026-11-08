@@ -110,6 +110,19 @@ static void spawns(void) {
     mp_game_t k; mp_variant_t kv = v; kv.mode = MP_MODE_KING; mp_game_init(&k, &kv, 2, NULL);
     st[0].types[0] = MP_GT_KING; st[1].types[0] = MP_GT_SLAYER;
     CHECK(mp_pick_start(&k, 0, st, 2, (const float (*)[3])pos, al, NULL, half, NULL) == 0, "King matches its own start type");
+    {   /* #98 FORCE TEAM SPAWNS (game_engine.c:3575-3617): Team Slayer at the CTF starts of the player's own team, only when both teams have one */
+        mp_start_t ts[3] = { { { 0, 0, 0 }, 0, 0, { MP_GT_CTF, 0, 0, 0 } }, { { 90, 0, 0 }, 0, 1, { MP_GT_CTF, 0, 0, 0 } }, { { 45, 0, 0 }, 0, 0, { MP_GT_ALL_NORMAL, 0, 0, 0 } } };
+        mp_variant_t tv; mp_variant_slayer(&tv, 1);
+        mp_game_t t; mp_game_init(&t, &tv, 2, NULL);   /* 0 red, 1 blue */
+        CHECK(mp_pick_start(&t, 0, ts, 3, (const float (*)[3])pos, al, NULL, half, NULL) == 2, "off (OpenCE's default): Team Slayer takes the Slayer start");
+        tv.force_team_spawns = 1; mp_game_init(&t, &tv, 2, NULL);
+        CHECK(mp_pick_start(&t, 0, ts, 3, (const float (*)[3])pos, al, NULL, half, NULL) == 0, "on: red at the red CTF start");
+        CHECK(mp_pick_start(&t, 1, ts, 3, (const float (*)[3])pos, al, NULL, half, NULL) == 1, "on: blue at the blue CTF start");
+        ts[1].team = 0;
+        CHECK(mp_pick_start(&t, 1, ts, 3, (const float (*)[3])pos, al, NULL, half, NULL) == 2, "on, no blue CTF start: the normal rule");
+        mp_variant_t fv; mp_variant_slayer(&fv, 0); fv.force_team_spawns = 1; mp_game_init(&t, &fv, 2, NULL);
+        CHECK(!mp_force_team_spawns(&t, 0, ts, 3), "free for all: never");
+    }
 }
 
 static void grab_and_return(void) {
