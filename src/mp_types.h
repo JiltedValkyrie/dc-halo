@@ -37,6 +37,9 @@ static inline void mp_type_variant(mp_variant_t *v, int type) {
     mp_variant_preset(v, mp_type_preset_id[type]);
     /* DEPARTURE (user 2026-11-05, F-NET-VEH-ALL): a retail Warthog-only type stands every placed vehicle (OpenCE game_engine.c:6058 / :6094 is the Warthog set). GAME OPTIONS VEHICLE SET still picks. */
     if (v->vehicle_set == 2u) v->vehicle_set = v->vehicle_set_team[0] = v->vehicle_set_team[1] = 0u;
+    /* DEPARTURE (#98, her ask via Lead 2026-11-07: the enemy team spawns far): Team Slayer plays with OpenCE's Teamplay FORCE TEAM SPAWNS on (game_engine.c:3575-3617, each team
+     * at its own CTF starts; OpenCE's default is off, :4255 csmemset). No menu row. A map without CTF starts for both teams keeps the normal rule (mp_force_team_spawns). */
+    if (type == MP_TYPE_TEAM_SLAYER) v->force_team_spawns = 1;
 }
 /* the type plays in teams (the TEAM row is live) */
 static inline int mp_type_teams(int type) { mp_variant_t v; mp_type_variant(&v, type); return v.teams; }

@@ -287,6 +287,7 @@ int main(void) {
         mpo_restore_all(); m.mp_type = t; m.mp_score = menu_mp_score_default(t);
         mp_type_variant(&base, t); mpo_variant(&cur, t);
         CHECK(!mpo_custom_any() && cur.health == base.health && cur.score_to_win == base.score_to_win);
+        CHECK(base.force_team_spawns == (t == MP_TYPE_TEAM_SLAYER) && cur.force_team_spawns == base.force_team_spawns);   /* #98 DEPARTURE: Team Slayer only, the menu keeps it */
         m.page = PAGE_MP_OPT; m.mp_opt_row = MPO_HUB_MODE; tap(&m, INPUT_ACCEPT);
         CHECK(m.page == PAGE_MP_OPTP && m.mp_opt_page == MPO_PAGE_MODE && mpo_page_custom(mpo_mode(t), MPO_PAGE_MODE) == 0);
         m.page = PAGE_MP_OPTP; m.mp_opt_page = MPO_PAGE_PLAYERS; m.mp_opt_sub = 1;   /* HEALTH */
