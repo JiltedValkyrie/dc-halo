@@ -1978,12 +1978,21 @@ static unsigned aica_variety_n;
  * variety keeps VARIETY_CAP_PERMS permutations of a sound and stops once it holds kb KB, so the combat chatter after it fits; the order (variety before chatter) is unchanged. c40: the
  * whole variety was 86 KB on the b13 boot, the cap holds at most 16 KB + one 8 KB permutation (b14 c40_c at 40 KB: v_grunt_c 37 KB refused with 77 KB free, the 48 KB lazy headroom held back). */
 #define VARIETY_CAP_PERMS 2u
-static const struct { const char *id; uint16_t kb; } variety_cap_table[] = { { "c40", 16 } };
-static uint32_t variety_cap_bytes(void) {   /* 0: no cap */
+/* chat_kb (#53 b16 c40: v_jackal_c 13 KB refused with 60 KB free, chatter 54 KB): the lazy headroom while the chatter loads on that map, so the last unit block fits; 47 KB stays free after it */
+static const struct { const char *id; uint16_t kb, chat_kb; } variety_cap_table[] = { { "c40", 16, 32 } };
+static int variety_cap_row(void) {   /* -1: no cap */
     const map_info_t *mi = map_info(map_current());
     for (unsigned i = 0; mi && mi->id && i < sizeof(variety_cap_table) / sizeof(variety_cap_table[0]); i++)
-        if (!strcmp(mi->id, variety_cap_table[i].id)) return (uint32_t)variety_cap_table[i].kb * 1024u;
-    return 0;
+        if (!strcmp(mi->id, variety_cap_table[i].id)) return (int)i;
+    return -1;
+}
+static uint32_t variety_cap_bytes(void) {   /* 0: no cap */
+    const int r = variety_cap_row();
+    return r < 0 ? 0 : (uint32_t)variety_cap_table[r].kb * 1024u;
+}
+static uint32_t chatter_headroom_bytes(void) {
+    const int r = variety_cap_row();
+    return r < 0 ? AICA_LAZY_HEADROOM : (uint32_t)variety_cap_table[r].chat_kb * 1024u;
 }
 static void preload_sound(uint32_t tag) {
     char fallback[32];
@@ -36530,7 +36539,7 @@ resident_fallback:
         const uint32_t aica_ambd = sfx_resident_bytes();
         if (campaign_mode && aivox.loaded && !allies_first) aivox_prepare_allies(&aivox);   /* T4a: the human allies' voices, the first to give (AUDIO_TIERS.md) */
         const uint32_t aica_ally = sfx_resident_bytes();
-        if (campaign_mode && aivox.loaded && !chatter_first) aivox_prepare_chatter(&aivox);
+        if (campaign_mode && aivox.loaded && !chatter_first) { sfx_set_preload_headroom(chatter_headroom_bytes()); aivox_prepare_chatter(&aivox); }
         sfx_set_preload_headroom(0);
         load_sound_row("variety/chatter");
         if (mp_mode && camp_vs_early) {   /* F15.aica: the vehicles' one-shots, last of the sounds: what does not fit is silent (a crash is heard late or not), never a bed, a voice or a weapon */

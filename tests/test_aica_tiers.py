@@ -63,14 +63,15 @@ class ChatterFirst(unittest.TestCase):
         text = (ROOT / "src/level.c").read_text(encoding="utf-8")
         early = text.index("if (chatter_first) aivox_prepare_chatter(&aivox);")
         variety = text.index("for (unsigned i = 0; i < aica_variety_n && (!vcap || sfx_resident_bytes() - aica_first < vcap); i++) {")
-        late = text.index("if (campaign_mode && aivox.loaded && !chatter_first) aivox_prepare_chatter(&aivox);")
+        late = text.index("if (campaign_mode && aivox.loaded && !chatter_first) { sfx_set_preload_headroom(chatter_headroom_bytes()); aivox_prepare_chatter(&aivox); }")
         self.assertLess(early, variety)   # d40: chatter, then the variety
         self.assertLess(variety, late)    # every other map: the variety, then the chatter (AUDIO_TIERS.md)
         self.assertEqual(text.count("aivox_prepare_chatter(&aivox);"), 2)
         self.assertIn("const int chatter_first = map_tier_chatter_first(name) && campaign_mode && aivox.loaded;", text)
         self.assertIn("sfx_resident_bytes() - aica_ally + aica_chat_early", text)   # the AICA TIERS row still counts the early chatter as chatter
         # #53 #45 b13: c40's variety keeps 2 permutations a sound and stops at 40 KB (order unchanged), so its combat chatter fits
-        self.assertIn('variety_cap_table[] = { { "c40", 16 } };', text)   # b14: 40 KB left v_grunt_c 8 KB short of the 48 KB lazy headroom
+        self.assertIn('variety_cap_table[] = { { "c40", 16, 32 } };', text)   # b14: 40 KB left v_grunt_c 8 KB short; b16: v_jackal_c 13 KB, 12 KB room under the 48 KB headroom
+        self.assertIn("return r < 0 ? AICA_LAZY_HEADROOM : (uint32_t)variety_cap_table[r].chat_kb * 1024u;", text)   # every other map: chatter under the 48 KB headroom as before
         self.assertIn("if (vcap) preload_sound_n(aica_variety[i], VARIETY_CAP_PERMS);", text)
         self.assertIn("#define VARIETY_CAP_PERMS 2u", text)
 
