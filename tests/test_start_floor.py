@@ -158,7 +158,7 @@ class Glue(unittest.TestCase):
         self.assertIn("if(START_POINT_TOOLS && start_floor_pending) memcpy(start_floor_at,p->pos,12);", self.LEVEL)
         fix = self.LEVEL[self.LEVEL.index("static void start_floor_fix(void) {"):]
         fix = fix[:fix.index("\n}\n")]
-        skip = fix.index("if (mx * mx + my * my + mz * mz > START_FLOOR_MOVED * START_FLOOR_MOVED) {")
+        skip = fix.index("if (shz_mag_sqr3f(mx, my, mz) > START_FLOOR_MOVED * START_FLOOR_MOVED) {")
         self.assertIn("const float mx = feet[0] - start_floor_at[0], my = feet[1] - start_floor_at[1], mz = feet[2] - start_floor_at[2];", fix)
         self.assertLess(skip, fix.index("start_floor_check(feet, &z)"))   # before any check or move
         self.assertIn('printf("START POINT FLOOR: the opening moved the player to', fix)

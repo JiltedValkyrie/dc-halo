@@ -77,8 +77,8 @@ static void build_sheet_grid(void) {
     float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
     for (uint32_t i = 0; i < sheet_count; i++)
         for (int k = 0; k < 2; k++) {
-            if (sheets[i].lo[k] < lo[k]) lo[k] = sheets[i].lo[k];
-            if (sheets[i].hi[k] > hi[k]) hi[k] = sheets[i].hi[k];
+            lo[k] = shz_fminf(lo[k], sheets[i].lo[k]);
+            hi[k] = shz_fmaxf(hi[k], sheets[i].hi[k]);
         }
     for (int k = 0; k < 2; k++) {
         if (!(hi[k] - lo[k] > 1e-3f)) return;   /* degenerate (or NaN) bounds: keep the linear scan */
@@ -234,7 +234,7 @@ static int hull(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], con
     int side = d1 < 0;
     float frac = (d1 + (side ? EPS : -EPS)) * shz_invf(d1 - d2);
     frac = frac < 0.0001f ? 0.0001f : frac > 0.9999f ? 0.9999f : frac;
-    float mid[3], midf = f1 + (f2 - f1) * frac;
+    float mid[3], midf = shz_lerpf(f1, f2, frac);
     shz_vec3_t crossing = shz_vec3_lerp(shz_vec3_init(p1[0], p1[1], p1[2]),
                                         shz_vec3_init(p2[0], p2[1], p2[2]), frac);
     mid[0] = crossing.x; mid[1] = crossing.y; mid[2] = crossing.z;
@@ -260,7 +260,7 @@ static int hull(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], con
             midf = f1;
             break;
         }
-        midf = f1 + (f2 - f1) * frac;
+        midf = shz_lerpf(f1, f2, frac);
         crossing = shz_vec3_lerp(shz_vec3_init(p1[0], p1[1], p1[2]),
                                  shz_vec3_init(p2[0], p2[1], p2[2]), frac);
         mid[0] = crossing.x; mid[1] = crossing.y; mid[2] = crossing.z;
@@ -318,9 +318,9 @@ static uint32_t trace_prefix(const float a[3], const float b[3], float radius) {
     float r = radius > 0 ? radius : 0;   /* a non-positive radius is a single point (trace_tree) */
     float c[3], h[3], mag = 0;
     for (int k = 0; k < 3; k++) {
-        float lo = fminf(a[k], b[k]) - r, hi = fmaxf(a[k], b[k]) + r;
+        float lo = shz_fminf(a[k], b[k]) - r, hi = shz_fmaxf(a[k], b[k]) + r;
         c[k] = 0.5f * (lo + hi); h[k] = 0.5f * (hi - lo);
-        mag = fmaxf(mag, fmaxf(fabsf(lo), fabsf(hi)));
+        mag = shz_fmaxf(mag, shz_fmaxf(shz_fabsf(lo), shz_fabsf(hi)));
     }
     float margin = PREFIX_MARGIN + 2e-6f * mag;   /* dist() rounds at about 2^-23 of its terms, which grow with the coordinates */
     uint32_t n = 0;
@@ -328,7 +328,7 @@ static uint32_t trace_prefix(const float a[3], const float b[3], float radius) {
         const node_t *nd = &nodes[n];
         const plane_t *pl = &planes[nd->plane];
         COLL_VISIT();
-        float mid = dist(pl, c), ext = fabsf(pl->a) * h[0] + fabsf(pl->b) * h[1] + fabsf(pl->c) * h[2];
+        float mid = dist(pl, c), ext = shz_fabsf(pl->a) * h[0] + shz_fabsf(pl->b) * h[1] + shz_fabsf(pl->c) * h[2];
         if (mid - ext >= margin) n = nd->front;
         else if (mid + ext < -margin) n = nd->back;
         else break;
@@ -353,7 +353,7 @@ static inline __attribute__((always_inline)) void trace_one_sheet(const sheet_t 
     float sign = d1 < 0 ? -1.0f : 1.0f;
     float travel = (d1 - d2) * sign;
     if (travel <= 1e-8f || d2 * sign > radius + EPS) return;
-    float f = shz_divf_fsrra(fabsf(d1) - radius - EPS, travel);   /* travel > 0 above */
+    float f = shz_divf_fsrra(shz_fabsf(d1) - radius - EPS, travel);   /* travel > 0 above */
     if (f < 0) f = 0;
     if (f >= t->fraction) return;
     coll_stats.sheet_facetests++;
@@ -367,7 +367,9 @@ static inline __attribute__((always_inline)) void trace_one_sheet(const sheet_t 
         shz_vec3_init(s->a[0], s->a[1], s->a[2]));
     float uu=shz_vec3_dot(u_axis,u_axis), uv=shz_vec3_dot(u_axis,v_axis);
     float vv=shz_vec3_dot(v_axis,v_axis), pu=shz_vec3_dot(point,u_axis), pv=shz_vec3_dot(point,v_axis);
-    float det = uu*vv - uv*uv, u = pu*vv-pv*uv, v = pv*uu-pu*uv;
+    float det = shz_vec2_cross(shz_vec2_init(uu, uv), shz_vec2_init(uv, vv)),
+          u = shz_vec2_cross(shz_vec2_init(pu, pv), shz_vec2_init(uv, vv)),
+          v = shz_vec2_cross(shz_vec2_init(pv, pu), shz_vec2_init(uv, uu));
     if (det <= 1e-12f || u < -det*1e-5f || v < -det*1e-5f || u+v > det*1.00001f) return;
     t->fraction = f;
     normal = shz_vec3_scale(normal, sign);
@@ -380,7 +382,7 @@ static inline __attribute__((always_inline)) void trace_one_sheet(const sheet_t 
 
 static void trace_sheets(const float a[3], const float b[3], float radius, coll_trace_t *t) {
     float lo[3], hi[3];
-    for (int k = 0; k < 3; k++) { lo[k] = fminf(a[k], b[k]) - radius; hi[k] = fmaxf(a[k], b[k]) + radius; }
+    for (int k = 0; k < 3; k++) { lo[k] = shz_fminf(a[k], b[k]) - radius; hi[k] = shz_fmaxf(a[k], b[k]) + radius; }
     if (grid_enabled && grid_start && sheets == grid_sheets) {
         int x0 = grid_cell(lo[0], grid_lo[0], grid_inv[0]), x1 = grid_cell(hi[0], grid_lo[0], grid_inv[0]);
         int y0 = grid_cell(lo[1], grid_lo[1], grid_inv[1]), y1 = grid_cell(hi[1], grid_lo[1], grid_inv[1]);
@@ -427,9 +429,10 @@ static int trace_tree(const float a[3], const float b[3], float radius, coll_tra
     }
     /* Horizontal travel direction, for the side-point rule below. Vertical moves keep the full ring. */
     float hx = b[0] - a[0], hy = b[1] - a[1];
-    float hlen2 = hx * hx + hy * hy;
+    float hlen2 = shz_vec2_magnitude_sqr(shz_vec2_init(hx, hy));
     float hinv = hlen2 > 1e-10f ? shz_inv_sqrtf(hlen2) : 0.0f;
-    hx *= hinv; hy *= hinv;
+    shz_vec2_t hdir = shz_vec2_scale(shz_vec2_init(hx, hy), hinv);
+    hx = hdir.x; hy = hdir.y;
     uint32_t start = trace_prefix(a, b, radius);   /* every point of this sphere starts its hull descent here */
     for (int i = 0; i < RING + 2; i++) {
         float o[3] = { 0, 0, 0 };
@@ -446,9 +449,9 @@ static int trace_tree(const float a[3], const float b[3], float radius, coll_tra
         float pa[3] = { a[0] + o[0], a[1] + o[1], a[2] + o[2] }, pb[3] = { b[0] + o[0], b[1] + o[1], b[2] + o[2] };
         coll_trace_t pt;
         point_trace_from(pa, pb, &pt, start);
-        int head_on = pt.normal[0] * hx + pt.normal[1] * hy < HEAD_ON;
+        int head_on = shz_vec2_dot(shz_vec2_init(pt.normal[0], pt.normal[1]), shz_vec2_init(hx, hy)) < HEAD_ON;
         if (pt.fraction < t->fraction && i < RING && hinv != 0.0f && head_on &&
-            ring[i][0] * hx + ring[i][1] * hy < SIDE_COS) {
+            shz_vec2_dot(shz_vec2_init(ring[i][0], ring[i][1]), shz_vec2_init(hx, hy)) < SIDE_COS) {
             /* Dreamcast adaptation of OpenCE's sphere/edge-cylinder features (collision_features.c, concave edges
              * dropped): a point on the sphere's flank that catches a shallow rib, bulkhead frame or the far jamb of a side
              * recess would stop the body dead on a head-on face. Retry that point pulled in towards the centre; if it
@@ -457,7 +460,7 @@ static int trace_tree(const float a[3], const float b[3], float radius, coll_tra
             float so[3] = { o[0] * SIDE_PULL, o[1] * SIDE_PULL, 0 };
             float sa[3] = { a[0] + so[0], a[1] + so[1], a[2] }, sb[3] = { b[0] + so[0], b[1] + so[1], b[2] };
             point_trace_from(sa, sb, &pt, start);   /* the retry point is inside the same box */
-            if (pt.fraction < 1.0f && pt.normal[0] * hx + pt.normal[1] * hy < HEAD_ON) {
+            if (pt.fraction < 1.0f && shz_vec2_dot(shz_vec2_init(pt.normal[0], pt.normal[1]), shz_vec2_init(hx, hy)) < HEAD_ON) {
                 /* still caught on a face square to the travel: the flank is in a recess or on a deep frame. The slide
                  * pushes the body out sideways, the way an edge cylinder would deflect OpenCE's sphere. */
                 pt.push[0] = -ring[i][0];
@@ -599,14 +602,15 @@ static int slide(float pos[3], const float delta[3], float head, float hit_n[3])
     for (int bump = 0; bump < 4; bump++) {
         if (vel[0] == 0 && vel[1] == 0 && vel[2] == 0)
             break;
-        float end[3] = { pos[0] + vel[0], pos[1] + vel[1], pos[2] + vel[2] };
+        shz_vec3_t end_v = shz_vec3_add(shz_vec3_init(pos[0], pos[1], pos[2]), shz_vec3_init(vel[0], vel[1], vel[2]));
+        float end[3] = { end_v.x, end_v.y, end_v.z };
         coll_trace_t t;
         if (!coll_trace_body_height(pos, end, head, &t)) {
             memcpy(pos, end, sizeof(end));
             break;
         }
-        for (int k = 0; k < 3; k++)
-            pos[k] += vel[k] * t.fraction;
+        shz_vec3_t moved = shz_vec3_add(shz_vec3_init(pos[0], pos[1], pos[2]), shz_vec3_scale(shz_vec3_init(vel[0], vel[1], vel[2]), t.fraction));
+        pos[0] = moved.x; pos[1] = moved.y; pos[2] = moved.z;
         blocked = 1;
         if (hit_n)
             memcpy(hit_n, t.normal, sizeof(t.normal));
@@ -614,20 +618,21 @@ static int slide(float pos[3], const float delta[3], float head, float hit_n[3])
             /* a flank caught head-on on a recess jamb or deep frame: slide the body out sideways by this move's length
              * (once per slide) instead of clipping the move dead against the face. Ends clear after a few frames. */
             nudged = 1;
-            float len = shz_sqrtf(vel[0] * vel[0] + vel[1] * vel[1]) * (1.0f - t.fraction);
-            float side_end[3] = { pos[0] + t.push[0] * len, pos[1] + t.push[1] * len, pos[2] };
+            float len = shz_vec2_magnitude(shz_vec2_init(vel[0], vel[1])) * (1.0f - t.fraction);
+            shz_vec2_t side_xy = shz_vec2_add(shz_vec2_init(pos[0], pos[1]), shz_vec2_scale(shz_vec2_init(t.push[0], t.push[1]), len));
+            float side_end[3] = { side_xy.x, side_xy.y, pos[2] };
             coll_trace_t side;
             coll_trace_body_height(pos, side_end, head, &side);
-            pos[0] += t.push[0] * len * side.fraction;
-            pos[1] += t.push[1] * len * side.fraction;
-            for (int k = 0; k < 3; k++)
-                vel[k] *= 1.0f - t.fraction;
+            shz_vec2_t nudge = shz_vec2_add(shz_vec2_init(pos[0], pos[1]), shz_vec2_scale(shz_vec2_scale(shz_vec2_init(t.push[0], t.push[1]), len), side.fraction));
+            pos[0] = nudge.x; pos[1] = nudge.y;
+            shz_vec3_t damped = shz_vec3_scale(shz_vec3_init(vel[0], vel[1], vel[2]), 1.0f - t.fraction);
+            vel[0] = damped.x; vel[1] = damped.y; vel[2] = damped.z;
             continue;
         }
         if (np < 4)
             memcpy(pn[np++], t.normal, sizeof(t.normal));
-        for (int k = 0; k < 3; k++)
-            vel[k] *= 1.0f - t.fraction;
+        shz_vec3_t damped = shz_vec3_scale(shz_vec3_init(vel[0], vel[1], vel[2]), 1.0f - t.fraction);
+        vel[0] = damped.x; vel[1] = damped.y; vel[2] = damped.z;
         coll_clip_to_planes(vel, pn, np);
     }
     return blocked;

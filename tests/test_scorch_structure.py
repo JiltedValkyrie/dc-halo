@@ -151,7 +151,7 @@ class ActorBullets(unittest.TestCase):
 
     def test_the_gates_come_first(self):
         fn = self.fn
-        gate = fn.index("if(dx*dx+dy*dy+dz*dz>25.0f*25.0f || frame_count>=4) return;")
+        gate = fn.index("if(shz_mag_sqr3f(dx,dy,dz)>25.0f*25.0f || frame_count>=4) return;")
         self.assertLess(gate, fn.index("fx_scorch_on_structure("))
         self.assertEqual(fn.count("fx_scorch_on_structure("), 1)   # the bullet only: bolts keep fx_plasma_impact, the needle on the world no scorch
         self.assertIn("fx_plasma_impact(&fx_pool,pos,normal,", fn)

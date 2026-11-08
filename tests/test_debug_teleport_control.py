@@ -35,6 +35,8 @@ def function(text, signature):
 
 PROGRAM = r"""
 #include <math.h>
+#include <sh4zam/shz_sh4zam.h>
+#include "atan2_refined.h"
 #include <stdint.h>
 #include <stdio.h>
 #define DEVICE_NAMES 64
@@ -114,11 +116,11 @@ class TeleportToControl(unittest.TestCase):
     def test_stands_in_front_on_the_floor_facing_it(self):
         block = tools_block().replace("int menu_debug_control_first = -1, menu_debug_control_count;", "")
         define, body = block.split("\n", 1)
-        src = PROGRAM.replace("@DEFINE@", define).replace("@BODY@", body)
+        src = PROGRAM.replace("@DEFINE@", define).replace("@BODY@", body)   # the facing's refined atan2: atan2_refined.h in PROGRAM
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp) / "control.c", Path(tmp) / "control.exe"
             c.write_text(src, encoding="utf-8")
-            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", str(c), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c), "-lm", "-o", str(exe)], check=True)
             lines = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.splitlines()
         rows = [l for l in lines if l.startswith("DEBUG TELEPORT:")]
         out = [l for l in lines if not l.startswith("DEBUG TELEPORT:")]

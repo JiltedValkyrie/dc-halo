@@ -160,7 +160,7 @@ static inline jig_params_t jig_age_params(int age) {
         a = 1.0f + (a - 1.0f) * ((float)JIG_AGE_DEFAULT_EQUIV - 1.0f) / ((float)JIG_AGE_DEFAULT - 1.0f);
     int k = 0;
     while (k < JIG_AGE_ANCHORS - 2 && a >= at[k + 1]) k++;
-    const float t = (a - at[k]) / (at[k + 1] - at[k]);
+    const float t = shz_divf(a - at[k], at[k + 1] - at[k]);
     jig_params_t p;
     p.gain = jig_log_lerp(anchor[k].gain, anchor[k + 1].gain, t);
     p.turn = jig_log_lerp(anchor[k].turn, anchor[k + 1].turn, t);
@@ -173,13 +173,13 @@ static inline float jig_soft(float t) {
     if (t > 3.0f) return 1.0f;
     if (t < -3.0f) return -1.0f;
     const float t2 = t * t;
-    return t * (27.0f + t2) / (27.0f + 9.0f * t2);
+    return shz_divf(t * (27.0f + t2), 27.0f + 9.0f * t2);
 }
 
 /* Breast b's shown offset in the chest frame, model units (the soft limit of the state). */
 static inline void jig_offset_model(const jig_state_t *s, int b, float out[3]) {
     const float lim = s->limit;
-    for (int i = 0; i < 3; i++) out[i] = lim * jig_soft(s->x[b][i] / lim);
+    for (int i = 0; i < 3; i++) out[i] = lim * jig_soft(shz_divf(s->x[b][i], lim));
 }
 
 /* How far from rest the springs are, model units: 0 when settled (the caller skips the vertex work then). */
@@ -198,7 +198,7 @@ static inline void jig_step(jig_state_t *s, const float anchor[3], const float r
     if (!ok) { jig_reset(s); return; }
     const jig_params_t prm = *params;
     s->limit = prm.limit * JIG_CHEST_W;
-    const float inv_s = 1.0f / scale;
+    const float inv_s = shz_invf(scale);
     if (s->seeded) {
         if (ms == s->ms) return;   /* no time passed (paused): frozen where it is */
         if (ms < s->ms || ms - s->ms > JIG_GAP_MS) s->seeded = 0;
@@ -219,18 +219,18 @@ static inline void jig_step(jig_state_t *s, const float anchor[3], const float r
         s->seeded = 1;
         return;
     }
-    const float dt = (float)(ms - s->ms) * 0.001f, inv_dt = 1.0f / dt;
+    const float dt = (float)(ms - s->ms) * 0.001f, inv_dt = shz_invf(dt);
     const shz_vec3_t u = shz_vec3_scale(shz_vec3_init(anchor[0] - s->p[0], anchor[1] - s->p[1], anchor[2] - s->p[2]), inv_s * inv_dt);   /* model units / s */
     /* the chest's angular velocity: the skew part of R * Rprev^T (its sine times the axis), scaled up by theta / sin(theta) */
     float q[9];   /* R * Rprev^T */
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++)
-            q[i * 3 + j] = rot[i * 3] * s->r[j * 3] + rot[i * 3 + 1] * s->r[j * 3 + 1] + rot[i * 3 + 2] * s->r[j * 3 + 2];
+            q[i * 3 + j] = shz_vec3_dot(shz_vec3_init(rot[i * 3], rot[i * 3 + 1], rot[i * 3 + 2]), shz_vec3_init(s->r[j * 3], s->r[j * 3 + 1], s->r[j * 3 + 2]));
     shz_vec3_t axis = shz_vec3_init(0.5f * (q[7] - q[5]), 0.5f * (q[2] - q[6]), 0.5f * (q[3] - q[1]));   /* sin(theta) * axis */
     const float sin_t = shz_sqrtf(shz_vec3_dot(axis, axis));
     const float cos_t = 0.5f * (q[0] + q[4] + q[8] - 1.0f);
     shz_vec3_t w = shz_vec3_init(0.0f, 0.0f, 0.0f);
-    if (sin_t > 1e-7f) w = shz_vec3_scale(axis, shz_atan2f(sin_t, cos_t) / sin_t * inv_dt);
+    if (sin_t > 1e-7f) w = shz_vec3_scale(axis, shz_divf(shz_atan2f(sin_t, cos_t), sin_t) * inv_dt);
     shz_vec3_t acc = shz_vec3_init(0.0f, 0.0f, 0.0f), alpha = acc;
     if (s->have_motion) {   /* the chest's accelerations over this frame, in the chest frame */
         acc = jig_to_chest(rot, shz_vec3_scale(shz_vec3_sub(u, shz_vec3_init(s->u[0], s->u[1], s->u[2])), inv_dt));
@@ -243,7 +243,7 @@ static inline void jig_step(jig_state_t *s, const float anchor[3], const float r
     static const float zeta[2] = { JIG_ZETA_L, JIG_ZETA_R };
     int n = (int)(dt / JIG_STEP_S + 0.999f);
     n = n < 1 ? 1 : n > JIG_MAX_SUBSTEPS ? JIG_MAX_SUBSTEPS : n;
-    const float h = dt / (float)n;
+    const float h = shz_divf(dt, (float)n);
     for (int b = 0; b < 2; b++) {
         const shz_vec3_t arm = shz_vec3_init(JIG_ARM_X, b ? -JIG_ARM_Y : JIG_ARM_Y, JIG_ARM_Z);
         const shz_vec3_t a = shz_vec3_add(acc, shz_vec3_scale(shz_vec3_add(shz_vec3_cross(alpha, arm), shz_vec3_cross(wc, shz_vec3_cross(wc, arm))), turn));
@@ -252,8 +252,8 @@ static inline void jig_step(jig_state_t *s, const float anchor[3], const float r
             const float wn = 6.2831853f * freq[b][i], k = wn * wn, c = 2.0f * zeta[b] * wn;
             float x = s->x[b][i], v = s->v[b][i];
             for (int step = 0; step < n; step++) {   /* semi-implicit Euler */
-                v += (drive[i] - k * x - c * v) * h;
-                x += v * h;
+                v = shz_fmaf(drive[i] - k * x - c * v, h, v);
+                x = shz_fmaf(v, h, x);
             }
             if (x > JIG_BOUND * lim) { x = JIG_BOUND * lim; if (v > 0.0f) v = 0.0f; }
             if (x < -JIG_BOUND * lim) { x = -JIG_BOUND * lim; if (v < 0.0f) v = 0.0f; }

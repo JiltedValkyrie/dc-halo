@@ -159,17 +159,17 @@ static int accelerate_to_position(float *position, float *velocity, float target
         else if (delta < -.5f) delta += 1.0f;
     }
     int arrived = 0;
-    if (fabsf(delta - vel) <= (a < v ? a : v)) {
+    if (shz_fabsf(delta - vel) <= (a < v ? a : v)) {
         vel = 0;
         out = clamp01(target);
         arrived = 1;
     } else {
-        float braking = (a + a) * fabsf(delta), speed = braking >= v * v ? v : shz_sqrtf(braking), step;
+        float braking = (a + a) * shz_fabsf(delta), speed = braking >= v * v ? v : shz_sqrtf(braking), step;
         if (delta < 0) speed = -speed;
         step = speed - vel;
-        if (fabsf(step) > a) step = step < 0 ? -a : a;
+        if (shz_fabsf(step) > a) step = step < 0 ? -a : a;
         vel += step;
-        out = step * .5f + vel + pos;
+        out = shz_fmaf(step, .5f, vel) + pos;
         if (periodic) {
             if (out < 0) out += 1.0f;
             else if (out > 1) out -= 1.0f;
@@ -266,9 +266,9 @@ int devices_function_inputs(const devices_t *d, unsigned id, float out[5]) {   /
     if (id >= DEVICE_NAMES || !d->dev[id].valid) return 0;
     const device_t *dev = &d->dev[id];
     out[0] = dev->power;
-    out[1] = dev->power_velocity != 0.0f && dev->v_pow > 0.0f ? clamp01(fabsf(dev->power_velocity) / dev->v_pow) : 0.0f;
+    out[1] = dev->power_velocity != 0.0f && dev->v_pow > 0.0f ? clamp01(shz_fabsf(dev->power_velocity) / dev->v_pow) : 0.0f;
     out[2] = dev->position;
-    out[3] = dev->position_velocity != 0.0f && dev->v_pos > 0.0f ? clamp01(fabsf(dev->position_velocity) / dev->v_pos) : 0.0f;
+    out[3] = dev->position_velocity != 0.0f && dev->v_pos > 0.0f ? clamp01(shz_fabsf(dev->position_velocity) / dev->v_pos) : 0.0f;
     out[4] = dev->delay_max <= 0.0f || (float)dev->delay_ticks == dev->delay_max ? 0.0f : clamp01((float)dev->delay_ticks / dev->delay_max);
     return 1;
 }
@@ -286,8 +286,8 @@ static void box_bounds(device_box_t *b, const float skin[12]) {
         for (int k = 0; k < 3; k++) {
             float w = b->pos[k] + shz_vec3_dot(shz_vec3_init(b->rotation[k * 3], b->rotation[k * 3 + 1], b->rotation[k * 3 + 2]),
                                                shz_vec3_init(q[0], q[1], q[2]));
-            if (w < lo[k]) lo[k] = w;
-            if (w > hi[k]) hi[k] = w;
+            lo[k] = shz_fminf(lo[k], w);
+            hi[k] = shz_fmaxf(hi[k], w);
         }
     }
     memcpy(b->world_lo, lo, sizeof(lo));
@@ -404,7 +404,7 @@ static void device_tick(devices_t *d, unsigned id, device_t *dev) {   /* devices
                 if (++dev->delay_ticks == 1) device_fx(id, DEVICE_FX_DELAY);   /* :485 */
             } else {
                 float old = dev->position, old_velocity = dev->position_velocity;
-                if (fabsf(dev->position_velocity) > v) dev->position_velocity = forward ? v : -v;
+                if (shz_fabsf(dev->position_velocity) > v) dev->position_velocity = forward ? v : -v;
                 if (accelerate_to_position(&dev->position, &dev->position_velocity, target, a, v, (dev->dflags & DEVICE_F_LOOPS) != 0))
                     device_fx(id, forward ? DEVICE_FX_OPENED : DEVICE_FX_CLOSED);   /* :509: the stop effect of the direction the tick began in */
                 else if (dev->position_velocity != 0 && old_velocity * dev->position_velocity <= 0)
@@ -559,17 +559,17 @@ static float trace_boxes(const devices_t *d, const float a[3], const float b[3],
         for (int k = 0; k < 3; k++) {
             float lo = box->lo[k] - radius, hi = box->hi[k] + radius;
             if (p[k] < lo || p[k] > hi) inside = 0;
-            if (fabsf(v[k]) < 1e-8f) { if (p[k] < lo || p[k] > hi) miss = 1; continue; }
+            if (shz_fabsf(v[k]) < 1e-8f) { if (p[k] < lo || p[k] > hi) miss = 1; continue; }
             float inv = copysignf(shz_invf(fabsf(v[k])), v[k]);
             float t0 = (lo - p[k]) * inv, t1 = (hi - p[k]) * inv, sign = -1;
             if (t0 > t1) { float swap = t0; t0 = t1; t1 = swap; sign = 1; }
             if (t0 > enter) { enter = t0; axis = k; sgn = sign; }
-            if (t1 < leave) leave = t1;
+            leave = shz_fminf(leave, t1);
             if (enter > leave) miss = 1;
         }
         /* Let a player already inside a closing door escape instead of trapping them. */
         if (inside || miss || axis < 0 || leave < 0 || enter < 0 || enter >= best) continue;
-        best = enter > .001f ? enter - .001f : 0;
+        best = shz_fmaxf(enter - .001f, 0.0f);
         if (hit_id) *hit_id = box->id;
         for (int k = 0; k < 3; k++) normal[k] = box->rotation[k * 3 + axis] * sgn;
     }

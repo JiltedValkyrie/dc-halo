@@ -221,7 +221,7 @@ void campaign_spawn_start_pos(const campaign_t *c, uint32_t id, float out[3]) {
     if (id<CAMPAIGN_MAX_SPAWNS && c->landing[id] && (uint32_t)c->landing[id]-1<c->point_count) {
         const float *p=c->points[c->landing[id]-1].pos;
         float radius=0.9f*(float)(1+((id>>3)&1u));
-        out[0]=p[0]+ring[id&7u][0]*radius; out[1]=p[1]+ring[id&7u][1]*radius; out[2]=p[2];
+        out[0]=shz_fmaf(ring[id&7u][0],radius,p[0]); out[1]=shz_fmaf(ring[id&7u][1],radius,p[1]); out[2]=p[2];
         return;
     }
     memcpy(out,c->spawns[id].pos,3*sizeof(float));
@@ -283,7 +283,7 @@ static float body_strength(const campaign_t *c, uint32_t datum) {
     }
     if (!original) return 0.0f;
     vitality=vitality/(float)original-0.001f;
-    return vitality>0.0f ? vitality : 0.0f;
+    return shz_fmaxf(vitality, 0.0f);
 }
 
 /* unit_get_health of a named object (hs.c:7339 -> units/unit_scripting_commands.c:171 unit_scripting_get_health): -1 when the object does not exist, 0 once it is dead, else its body
@@ -429,13 +429,13 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_RANDOM_INT: {   /* random_range (hs_library_external.c): integer a <= n < b */
                 c->state.random_seed = c->state.random_seed * 1664525u + 1013904223u;
                 float random = (float)(c->state.random_seed >> 16) * (1.0f / 65536.0f);
-                a = shz_floorf(a + (b - a) * random);
+                a = shz_floorf(shz_lerpf(a, b, random));
                 break;
             }
             case CAMP_P_RANDOM_RANGE: {
                 c->state.random_seed = c->state.random_seed * 1664525u + 1013904223u;
                 float random = (float)(c->state.random_seed >> 16) * (1.0f / 65535.0f);
-                a += (b - a) * random;
+                a = shz_lerpf(a, b, random);
                 break;
             }
             }
@@ -819,7 +819,7 @@ void campaign_update(campaign_t *c, float dt, const float player_center[3]) {
         !finite_float(player_center[1]) || !finite_float(player_center[2])) {
         failure(c,"Campaign invalid simulation input"); return;
     }
-    if (dt>0.25f) dt=0.25f;
+    dt=shz_fminf(dt,0.25f);
     memcpy(c->position,player_center,sizeof(c->position));
     for (i=0;i<32;++i) {
         c->state.sound_remaining[i]-=dt*30.0f;

@@ -80,7 +80,7 @@ static inline void xf_planes_get(xf_planes_t *pl, const float *e, float kx, floa
 }
 
 static inline int xfp_clear(const float *p, const float *c, const float *h) {   /* every point of the box is at least XFP_MARGIN inside the plane */
-    return p[0] * c[0] + p[1] * c[1] + p[2] * c[2] + p[3] - (p[4] * h[0] + p[5] * h[1] + p[6] * h[2]) >= XFP_MARGIN;
+    return shz_dot8f(p[0], p[1], p[2], p[3], c[0], c[1], c[2], 1.0f) - shz_vec3_dot(shz_vec3_init(p[4], p[5], p[6]), shz_vec3_init(h[0], h[1], h[2])) >= XFP_MARGIN;
 }
 
 /* 0: no vertex of the box has any outcode bit; 1: only the four side bits are possible; 2: any bit is possible. */

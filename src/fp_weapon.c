@@ -1,4 +1,5 @@
 #include <math.h>
+#include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 #include "fp_weapon.h"
 
@@ -18,23 +19,21 @@ static float frand(fp_weapon_t *fp) {
 
 int fp_accelerate(float *position, float *velocity, float target, float max_velocity, float acceleration, float min_position, float max_position) {
     float delta = target - *position, v = *velocity;
-    float limit = max_velocity < acceleration ? max_velocity : acceleration;
-    if (fabsf(delta - v) <= limit) {
+    float limit = shz_fminf(max_velocity, acceleration);
+    if (shz_fabsf(delta - v) <= limit) {
         *velocity = 0.0f;
-        *position = target < min_position ? min_position : target > max_position ? max_position : target;
+        *position = shz_clampf(target, min_position, max_position);
         return 1;
     }
-    float braking = (max_velocity + max_velocity) * fabsf(delta);
+    float braking = (max_velocity + max_velocity) * shz_fabsf(delta);
     float speed = braking >= acceleration * acceleration ? acceleration : shz_sqrtf(braking);
-    if (delta < 0.0f)
-        speed = -speed;
+    speed = shz_copysignf(speed, delta);
     float step = speed - v;
-    if (fabsf(step) > max_velocity)
-        step = step < 0.0f ? -max_velocity : max_velocity;
+    step = shz_clampf(step, -max_velocity, max_velocity);
     v += step;
     float p = step * 0.5f + v + *position;
     *velocity = v;
-    *position = p < min_position ? min_position : p > max_position ? max_position : p;
+    *position = shz_clampf(p, min_position, max_position);
     return 0;
 }
 
@@ -160,7 +159,7 @@ void fp_release_charge(fp_weapon_t *fp) {
 }
 
 void fp_set_overcharged(fp_weapon_t *fp, float overcharged) {
-    fp->overcharged = overcharged < 0.0f ? 0.0f : overcharged > 1.0f ? 1.0f : overcharged;
+    fp->overcharged = shz_saturatef(overcharged);
 }
 
 static void tick(fp_weapon_t *fp, float throttle_i, float throttle_j, int airborne, float yaw, float pitch) {
@@ -189,11 +188,12 @@ static void tick(fp_weapon_t *fp, float throttle_i, float throttle_j, int airbor
         if (fp->state == FP_STATE_CHARGED) { fp->jitter_frame = 0.0f; fp->jitter_anim = anim_slot(set, ANIM_SLOT_OVERCHARGED_JITTER); }
     } else if (fp->state == FP_STATE_CHARGED) {
         const int jf = anim_frame_count(set, fp->jitter_anim);
-        fp->jitter_frame = jf > 0 ? fmodf((fp->overcharged + 1.0f) * 2.0f + fp->jitter_frame, (float)jf) : 0.0f;
+        const float r = jf > 0 ? shz_fmodf((fp->overcharged + 1.0f) * 2.0f + fp->jitter_frame, (float)jf) : 0.0f;
+        fp->jitter_frame = shz_fmaxf(r, 0.0f);   /* shz_fmodf's approximate quotient can round up across a whole count: -eps, the wrap's own frame 0 (anim.c:509 drops a negative frame) */
     } else
         fp->jitter_anim = -1;
 
-    int moving = throttle_i * throttle_i + throttle_j * throttle_j > 0.01f && !airborne;
+    int moving = shz_vec2_magnitude_sqr(shz_vec2_init(throttle_i, throttle_j)) > 0.01f && !airborne;
     if (fp->moving_anim >= 0) {
         int mf = anim_frame_count(set, fp->moving_anim);
         if (++fp->moving_frame >= mf)
@@ -211,8 +211,8 @@ static void tick(fp_weapon_t *fp, float throttle_i, float throttle_j, int airbor
     float dyaw = fp->have_last ? yaw - fp->last_yaw : 0.0f, dpitch = fp->have_last ? pitch - fp->last_pitch : 0.0f;
     fp->last_yaw = yaw; fp->last_pitch = pitch; fp->have_last = 1;
     float ti = dyaw * 30.0f, tj = dpitch * -30.0f;
-    ti = ti < -1.0f ? -1.0f : ti > 1.0f ? 1.0f : ti;
-    tj = tj < -1.0f ? -1.0f : tj > 1.0f ? 1.0f : tj;
+    ti = shz_clampf(ti, -1.0f, 1.0f);
+    tj = shz_clampf(tj, -1.0f, 1.0f);
     fp_accelerate(&fp->position[0], &fp->position_v[0], throttle_i, 0.08f, 0.5f, -1.0f, 1.0f);
     fp_accelerate(&fp->position[1], &fp->position_v[1], throttle_j, 0.08f, 0.5f, -1.0f, 1.0f);
     fp_accelerate(&fp->turning[0], &fp->turning_v[0], ti, 0.03f, 0.2f, -1.0f, 1.0f);
@@ -230,7 +230,7 @@ static void tick(fp_weapon_t *fp, float throttle_i, float throttle_j, int airbor
             set_state(fp, FP_STATE_IDLE);
     } else if (fp->state == FP_STATE_IDLE) {
         if (!fp->ticks_until_pose)
-            fp->ticks_until_pose = (int)((IDLE_POSE_MIN + frand(fp) * (IDLE_POSE_MAX - IDLE_POSE_MIN)) * 30.0f);
+            fp->ticks_until_pose = (int)(shz_lerpf(IDLE_POSE_MIN, IDLE_POSE_MAX, frand(fp)) * 30.0f);
         if (++fp->ticks_idle > fp->ticks_until_pose) {
             fp->ticks_until_pose = 0;
             if (frand(fp) >= IDLE_POSE_SKIP)
@@ -243,8 +243,7 @@ static void tick(fp_weapon_t *fp, float throttle_i, float throttle_j, int airbor
 
 void fp_update(fp_weapon_t *fp, float dt, float throttle_forward, float throttle_left, int airborne, float yaw, float pitch) {
     fp->tick_accum += dt;
-    if (fp->tick_accum > 0.25f)
-        fp->tick_accum = 0.25f;
+    fp->tick_accum = shz_fminf(fp->tick_accum, 0.25f);
     while (fp->tick_accum >= TICK) {
         fp->tick_accum -= TICK;
         tick(fp, throttle_forward, throttle_left, airborne, yaw, pitch);
@@ -281,7 +280,7 @@ void fp_build(fp_weapon_t *fp, int rounds_loaded, const anim_mat_t *root, anim_m
     }
     if (fp->interp_count > 0) {
         float f = ((float)fp->interp_index + 1.0f + frac) * shz_invf_fsrra((float)(fp->interp_count + 1));
-        anim_orient_blend(fp->original, o, set->node_count, f > 1.0f ? 1.0f : f);
+        anim_orient_blend(fp->original, o, set->node_count, shz_fminf(f, 1.0f));
     }
     anim_world(set, o, root, world);
 }

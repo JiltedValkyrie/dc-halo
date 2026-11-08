@@ -30,6 +30,7 @@ HARNESS = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sh4zam/shz_sh4zam.h>
 #include "ai.h"
 #include "campaign.h"
 #include "collision.h"
@@ -44,6 +45,7 @@ static ai_state_t ai_state;
 static ai_data_t ai_data;
 %(corpse_state)s
 static void populate_actors(void);
+#include "atan2_refined.h"   /* the burst's yaw: atan2_refined (SH4ZAM atan2 + one Newton step) */
 %(burst)s
 %(spawn_actor)s
 

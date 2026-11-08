@@ -112,7 +112,7 @@ float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const f
     shz_vec3_t away = shz_vec3_init(f->away[0], f->away[1], f->away[2]);
     const float down = -shz_vec3_dot(away, n);                                  /* the light's travel along the floor's normal (into it) */
     shz_vec3_t flat = shz_vec3_sub(away, shz_vec3_scale(n, shz_vec3_dot(away, n)));   /* ... and across it */
-    const float across = shz_sqrtf(shz_vec3_magnitude_sqr(flat));   /* not shz_vec3_magnitude: NaN at 0 (fsrra(0) * 0), straight down */
+    const float across = shz_vec3_magnitude(flat);   /* zero-safe straight down: shz_sqrtf inside (tests/test_zero_vector.py) */
     float slope = down > 1e-4f ? across / down : SHADOW_FOOT_MAX_SLOPE;
     if (slope > SHADOW_FOOT_MAX_SLOPE) slope = SHADOW_FOOT_MAX_SLOPE;
     if (across > 1e-4f) flat = shz_vec3_scale(flat, shz_invf(across));

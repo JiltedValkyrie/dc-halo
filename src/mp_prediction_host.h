@@ -47,7 +47,7 @@ static inline void mp_prediction_bound(mp_prediction_host_t *h, uint32_t now, ui
         const bipmove_player_info_t *pi, const bipmove_kind_t *kind, float run_scale,
         float gravity, int grounded, shz_vec3_t position, shz_vec3_t velocity, mp_prediction_bound_t *b) {
     mp_prediction_speed_t *n = &h->noted;
-    float taken = shz_sqrtf(shz_vec3_magnitude_sqr(n->velocity));
+    float taken = shz_vec3_magnitude(n->velocity);
     if (n->life != life) {
         memset(n, 0, sizeof *n); n->life = life; n->ground_time = now;
         n->ground_height = n->top_height = position.z; taken = 0.0f;
@@ -70,7 +70,7 @@ static inline void mp_prediction_bound(mp_prediction_host_t *h, uint32_t now, ui
     const float crouch = shz_fmaxf(net_f32_or_zero(&kind->height_standing) - net_f32_or_zero(&kind->height_crouching), 0.0f);
     float base = 2.0f * shz_sqrtf(run*run + jump*jump);
     base = net_f32_or_zero(&base);
-    float speed = shz_sqrtf(shz_vec3_magnitude_sqr(velocity));
+    float speed = shz_vec3_magnitude(velocity);
     if (taken > base) speed -= taken - base; /* the client's accepted velocity cannot amplify its allowance */
     float rise = shz_fmaxf(velocity.z, 0.0f) - shz_fmaxf(n->velocity.z, 0.0f);
     if (n->grounded) rise -= jump;
@@ -164,7 +164,7 @@ static inline int mp_prediction_host_step(mp_prediction_host_t *h, uint32_t now,
                         accepted = MP_HOST_PREDICTION_APPLIED;
                         velocity = mp_prediction_vector(sample.vel);
                         shz_vec3_t across_up = velocity; across_up.z = shz_fmaxf(velocity.z, 0.0f);
-                        const float speed = shz_sqrtf(shz_vec3_magnitude_sqr(across_up));
+                        const float speed = shz_vec3_magnitude(across_up);
                         if (speed > bound.speed) {
                             const float scale = shz_divf(bound.speed, speed);
                             const float down = shz_fminf(velocity.z, 0.0f);

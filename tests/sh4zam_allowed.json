@@ -12,6 +12,402 @@
    "kind": "libm:powf",
    "contains": "kg = powf(kg, t->key_gamma)",
    "reason": "stricter: shz_powf is up to 29 of 255 brightness steps off over key_gamma 0.5..3 (visible); the default gamma 1 skips the call; once a glow"
+  },
+  {
+   "file": "src/aim.c",
+   "kind": "libm:powf",
+   "contains": "memo_value = powf(hi / lo, fraction) * lo;",
+   "reason": "stricter: aim magnetism falloff powf, visible on the reticle; shz_powf only after a look check (memoised, not per frame)"
+  },
+  {
+   "file": "src/aim.c",
+   "kind": "clamp",
+   "contains": "counter = counter < 0 ? 0 : counter > limit ? limit : counter;",
+   "reason": "no SH4ZAM equivalent: integer clamp (shz_clampf is float)"
+  },
+  {
+   "file": "src/campaign.c",
+   "kind": "clamp",
+   "contains": "s->timer_x=(int16_t)(event->arg&0xffffu); s->timer_y=(int16_t)(event->",
+   "reason": "no SH4ZAM equivalent: integer clamp (shz_clampf is float)"
+  },
+  {
+   "file": "src/collision.c",
+   "kind": "clamp",
+   "contains": "frac = frac < 0.0001f ? 0.0001f : frac > 0.9999f ? 0.9999f : frac;",
+   "reason": "stricter: NaN held (a NaN frac clamps to 0.9999 here; shz_clampf passes it on), unproven finite"
+  },
+  {
+   "file": "src/devices.c",
+   "kind": "clamp",
+   "contains": "static float clamp01(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }",
+   "reason": "stricter: NaN held (clamp01 of a NaN device position gives 1; shz_saturatef passes NaN), unproven finite"
+  },
+  {
+   "file": "src/devices.c",
+   "kind": "libm:copysignf",
+   "contains": "float inv = copysignf(shz_invf(fabsf(v[k])), v[k]);",
+   "reason": "no SH4ZAM equivalent: copysignf (and its fabsf operand) for the signed slab inverse"
+  },
+  {
+   "file": "src/devices.c",
+   "kind": "libm:fabsf",
+   "contains": "float inv = copysignf(shz_invf(fabsf(v[k])), v[k]);",
+   "reason": "no SH4ZAM equivalent: copysignf (and its fabsf operand) for the signed slab inverse"
+  },
+  {
+   "file": "src/dmgtarget.c",
+   "kind": "libm:sqrtf",
+   "contains": "d = -b - sqrtf(disc);",
+   "reason": "stricter: exact fsqrt on the sphere-hit quadratic root (hit distance threshold); shz_sqrtf is the fsrra approximation"
+  },
+  {
+   "file": "src/dmgtarget.c",
+   "kind": "libm:sqrtf",
+   "contains": "const float len = sqrtf(shz_vec3_magnitude_sqr(p));   /* fsqrt kept (e",
+   "reason": "stricter: exact fsqrt for the hit normal and its distance (threshold)"
+  },
+  {
+   "file": "src/dmgtarget.c",
+   "kind": "libm:sqrtf",
+   "contains": "const float d = sqrtf(shz_mag_sqr3f(dx, dy, dz)) - t->radius;   /* fsq",
+   "reason": "stricter: exact fsqrt, distance against the target radius (threshold), as at :66"
+  },
+  {
+   "file": "src/gameplay.c",
+   "kind": "clamp",
+   "contains": "const unsigned cap = gameplay_step_cap < 1u ? 1u : gameplay_step_cap >",
+   "reason": "no SH4ZAM equivalent: integer clamp (shz_clampf is float) (unsigned)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "lazy_reserve = sum < FIT_SLACK ? FIT_SLACK : sum > LAZY_RESERVE_MAX ? ",
+   "reason": "no SH4ZAM equivalent: integer clamp (uint32 sum), no SH4ZAM equivalent"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "smoothstep",
+   "contains": "else if (e < SKULL_ARC_TICKS) { const float v = (e - 6.0f) * (1.0f / (",
+   "reason": "stricter: visible, look check first: skull hand arc smoothstep, look check first (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "length_sq",
+   "contains": "float dx=o->pos[0]-p->pos[0],dy=o->pos[1]-p->pos[1],dz=o->pos[2]-p->po",
+   "reason": "stricter: threshold, edge-case sign / equality kept: script match bind (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "length_sq",
+   "contains": "if(dx*dx+dy*dy+dz*dz>SCRIPT_MATCH_DISTANCE2) continue;",
+   "reason": "stricter: threshold, edge-case sign / equality kept: script match bind (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "length_sq",
+   "contains": "if (dx * dx + dy * dy + dz * dz > .001f) continue;",
+   "reason": "stricter: threshold, edge-case sign / equality kept: device bind dist2 > .001f (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "length_sq",
+   "contains": "if (dx * dx + dy * dy + dz * dz <= SCRIPT_MATCH_DISTANCE2) return 1;",
+   "reason": "stricter: threshold, edge-case sign / equality kept: script match bind (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "length_sq",
+   "contains": "if (drop <= 0.0f || drop > PICKUP_SETTLE_DROP || dx * dx + dy * dy > P",
+   "reason": "stricter: threshold, edge-case sign / equality kept: pickup settle rule, tests/pickup_settle_test.c copies it (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "length_sq",
+   "contains": "float dx=d->pos[0]-p->pos[0],dy=d->pos[1]-p->pos[1],dz=d->pos[2]-p->po",
+   "reason": "stricter: threshold, edge-case sign / equality kept: door best match (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "smoothstep",
+   "contains": "p = shz_vec3_add(p, shz_vec3_scale(shz_vec3_lerp(jigr, jigl, side * si",
+   "reason": "stricter: visible, look check first: chest smoothstep, look check first (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "static void jig_set_age(int age) { chest_age = age < 0 ? 0 : age > JIG",
+   "reason": "no SH4ZAM equivalent: integer clamp (jig age), no SH4ZAM equivalent"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "last_compass = last_compass < 0.0f ? 0.0f : last_compass > 1.0f ? 1.0f",
+   "reason": "stricter: NaN held: compass clamp, look path"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "objlight_state_update(&L->st, &L->desired, ticks < 1 ? 1 : ticks > 30 ",
+   "reason": "no SH4ZAM equivalent: integer clamp (objlight ticks), no SH4ZAM equivalent"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "length_sq",
+   "contains": "if (models[pl->model].tag == o->model_tag && dx * dx + dy * dy + dz * ",
+   "reason": "stricter: threshold, edge-case sign / equality kept: dyn light bind dist2 < 1e-4f (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "f->radius[k] = r < FAIRY_FOOT_MIN ? FAIRY_FOOT_MIN : r > FAIRY_FOOT_MA",
+   "reason": "THRESHOLD/NaN: fairy foot radius clamp, tests/sh4dow_foot_parity.c copies it (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "return a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;",
+   "reason": "stricter: NaN held: clamp01 of caller value"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "objlight_track(&fp_light, &light_grid, cam, 0.25f, OBJLIGHT_BRIGHTEN, ",
+   "reason": "no SH4ZAM equivalent: integer clamp (viewmodel ticks), no SH4ZAM equivalent"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "libm:fminf",
+   "contains": "r = fminf(r * scale, 1.0f); g = fminf(g * scale, 1.0f); b = fminf(b * ",
+   "reason": "stricter: visible, look check first: colour fminf x3 (look path)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "return s < 0.0f ? 0.0f : s > 1.0f ? 1.0f : s;",
+   "reason": "stricter: NaN held: vlight strength clamp (divide by near-far)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "const unsigned rim = vlight_rim < 3u ? 3u : vlight_rim > VLIGHT_RIM_MA",
+   "reason": "no SH4ZAM equivalent: integer clamp (rim count), no SH4ZAM equivalent"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "length_sq",
+   "contains": "if (models[pl->model].tag != d->owner_model || dx * dx + dy * dy + dz ",
+   "reason": "stricter: threshold, edge-case sign / equality kept: dyn bind dist2 > 1e-4f (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "const int t = att_tier < 0 ? 0 : att_tier > 3 ? 3 : att_tier; /* no SH",
+   "reason": "no SH4ZAM equivalent: integer clamp (tier), no SH4ZAM equivalent"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "const int tier = att_tier < 0 ? 0 : att_tier > 3 ? 3 : att_tier; /* no",
+   "reason": "no SH4ZAM equivalent: integer clamp (tier), no SH4ZAM equivalent"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "n = n < 0 ? 0 : n > max ? max : n; /* no SH4ZAM equivalent: integer cl",
+   "reason": "no SH4ZAM equivalent: integer clamp, no SH4ZAM equivalent"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "length_sq",
+   "contains": "keys[count++]=(save_key_t){dx*dx+dy*dy+dz*dz,(uint16_t)k};",
+   "reason": "stricter: threshold, edge-case sign / equality kept: save actor sort key (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "length_sq",
+   "contains": "if(dx*dx+dy*dy+dz*dz>20.0f*20.0f) return 1;",
+   "reason": "stricter: threshold, edge-case sign / equality kept: mover_far (b1 held)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "near=near<0.15f ? 0.15f : near>1.0f ? 1.0f : near;",
+   "reason": "stricter: NaN held: near clamp (distance factor)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "scale=scale<0.0f ? 0.0f : scale>1.0f ? 1.0f : scale;",
+   "reason": "stricter: NaN held: throttle scale clamp (look/input path)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "clamp",
+   "contains": "pitch = pitch > pmax ? pmax : pitch < pmin ? pmin : pitch;",
+   "reason": "stricter: NaN held: camera pitch clamp"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "length_sq",
+   "contains": "cands[n].spawn = (uint16_t)a->id; cands[n].dist2 = dy * dy + (dx * dx ",
+   "reason": "no SH4ZAM equivalent: sum order kept to match line 4546 (order matters)"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "abs",
+   "contains": "if((ix<0 ? -ix : ix)!=ring && (iy<0 ? -iy : iy)!=ring) continue;   /* ",
+   "reason": "no SH4ZAM equivalent: integer abs of ring cell, no SH4ZAM equivalent"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "libm:fmaxf",
+   "contains": "float pitch=shz_asinf(fmaxf(-1,fminf(1,-p->r[6])));",
+   "reason": "stricter: NaN held: asin input clamp fminf/fmaxf (matrix row), kept"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "libm:fminf",
+   "contains": "float pitch=shz_asinf(fmaxf(-1,fminf(1,-p->r[6])));",
+   "reason": "stricter: NaN held: asin input clamp fminf/fmaxf (matrix row), kept"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "libm:fmaxf",
+   "contains": "float pitch=shz_asinf(fmaxf(-1,fminf(1,result.elem[2]/fl))),yaw=shz_at",
+   "reason": "stricter: NaN held: asin input clamp fminf/fmaxf (elem / fl), kept"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "libm:fminf",
+   "contains": "float pitch=shz_asinf(fmaxf(-1,fminf(1,result.elem[2]/fl))),yaw=shz_at",
+   "reason": "stricter: NaN held: asin input clamp fminf/fmaxf (elem / fl), kept"
+  },
+  {
+   "file": "src/level.c",
+   "kind": "dot",
+   "contains": "const float wp[3] = { p->pos[0] + p->r[0] * lm[0] + p->r[1] * lm[1] + ",
+   "reason": "no SH4ZAM equivalent: sum order kept (pos + r.lm chain)"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:cosf",
+   "contains": "(cosf(8.2f * 3.1415927f * (float)i / TABLE_SIZE) + 1.0f) * rng_unit() ",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:cosf",
+   "contains": "(cosf(10.2f * 3.1415927f * (float)i / TABLE_SIZE) + 1.0f) * rng_unit()",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:cosf",
+   "contains": "(cosf(14.6f * 3.1415927f * (float)i / TABLE_SIZE) + 1.0f) * rng_unit()",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "clamp",
+   "contains": "return (uint8_t)(b < 0 ? 0 : b > 255 ? 255 : b);",
+   "reason": "no SH4ZAM equivalent: integer clamp (shz_clampf is float)"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:cosf",
+   "contains": "case OBJFUNC_WAVE_COSINE: r = cosf(x * 6.2831855f); break;",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:cosf",
+   "contains": "case OBJFUNC_WAVE_COSINE_VARIABLE: r = cosf(rx * 6.2831855f); break;",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:fmodf",
+   "contains": "case OBJFUNC_WAVE_SLIDE: r = fmodf(x, 1.0f); break;",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:fmodf",
+   "contains": "case OBJFUNC_WAVE_SLIDE_VARIABLE: r = fmodf(rx, 1.0f); break;",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:fmodf",
+   "contains": "r = fmodf(type == OBJFUNC_WAVE_DIAGONAL ? x : rx, 1.0f);",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:cosf",
+   "contains": "const float fast = cosf(x * 25.132742f), slow = cosf(x * 0.89759791f);",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:cosf",
+   "contains": "r = (slow * fast + cosf(x * 43.9823f) * sinf(x * 1.5707964f)) * 0.5f +",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:sinf",
+   "contains": "r = (slow * fast + cosf(x * 43.9823f) * sinf(x * 1.5707964f)) * 0.5f +",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:fmodf",
+   "contains": "r = fmodf(rx, 1.0f);",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:sqrtf",
+   "contains": "case OBJFUNC_TRANSITION_EARLY: r = sqrtf(v); break;",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:sqrtf",
+   "contains": "case OBJFUNC_TRANSITION_VERY_EARLY: r = sqrtf(sqrtf(v)); break;",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:sinf",
+   "contains": "case OBJFUNC_TRANSITION_COSINE: r = (sinf(v * 3.1415927f - 1.5707964f)",
+   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+  },
+  {
+   "file": "src/secondary_motion.h",
+   "kind": "libm:expf",
+   "contains": "return v0 * expf(logf(v1 / v0) * t);",
+   "reason": "stricter: exponential jiggle decay expf/logf, visible motion; shz_ forms after a look check"
+  },
+  {
+   "file": "src/secondary_motion.h",
+   "kind": "libm:logf",
+   "contains": "return v0 * expf(logf(v1 / v0) * t);",
+   "reason": "stricter: exponential jiggle decay expf/logf, visible motion; shz_ forms after a look check"
+  },
+  {
+   "file": "src/secondary_motion.h",
+   "kind": "dot",
+   "contains": "const float tr = rot[0] * s->r[0] + rot[1] * s->r[1] + rot[2] * s->r[2",
+   "reason": "stricter: 9-term rotation trace at a cut threshold (sum order kept); shz_dot8f + 1 regroups the sum"
+  },
+  {
+   "file": "src/secondary_motion.h",
+   "kind": "clamp",
+   "contains": "n = n < 1 ? 1 : n > JIG_MAX_SUBSTEPS ? JIG_MAX_SUBSTEPS : n;",
+   "reason": "no SH4ZAM equivalent: integer clamp (shz_clampf is float)"
   }
  ]
 }

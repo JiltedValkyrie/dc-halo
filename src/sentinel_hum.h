@@ -26,7 +26,7 @@
 #define SH_TICKS_PER_SECOND 30.0f
 #define SH_MAX_SOURCES 4                      /* the nearest sentinels handed to vehsound_update (each is two attachments; 2 voices play at most) */
 
-/* flying speed 0..1 from the actor's velocity in wu per tick (bipeds.c :982). shz_sqrtf, not shz_vec3_magnitude: that is NaN at 0. */
+/* flying speed 0..1 from the actor's velocity in wu per tick (bipeds.c :982). shz_sqrtf keeps 0. */
 static inline float sh_fly_speed(const float vel_per_tick[3]) {
     const shz_vec3_t v = shz_vec3_init(vel_per_tick[0], vel_per_tick[1], vel_per_tick[2]);
     const float s = shz_sqrtf(shz_vec3_dot(v, v)) * (SH_TICKS_PER_SECOND / SH_FLYING_VELOCITY);

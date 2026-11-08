@@ -640,7 +640,7 @@ class MpFrameSkip(unittest.TestCase):
         cap = cap[:cap.index("#endif")]
         self.assertIn("#define GP_MAX_STEPS 6\n#else\n#define GP_MAX_STEPS 2\n", cap)
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        self.assertIn("#if DCE_MULTIPLAYER\n        if (dt > GP_STEP * gameplay_step_cap) dt = GP_STEP * gameplay_step_cap;", lv)   # F-FRAMETIME-CATCHUP: the cap in force (GP_MAX_STEPS at rest, half while the frames are sustained-slow)
+        self.assertIn("#if DCE_MULTIPLAYER\n        dt = shz_fminf(dt, GP_STEP * gameplay_step_cap);", lv)   # F-FRAMETIME-CATCHUP: the cap in force (GP_MAX_STEPS at rest, half while the frames are sustained-slow)
         self.assertIn("#else\n        if (dt > 0.1f) dt = 0.1f;\n#endif\n        fps_acc += dt; fps_frames++;", lv)
         tick = lv[lv.index("static void mp_level_tick(void) {"):]
         tick = tick[:tick.index("\n}\n")]

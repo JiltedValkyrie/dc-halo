@@ -31,7 +31,7 @@ class NumbersCompiled(unittest.TestCase):
             code = Path(directory) / "chunk_code.inc"
             code.write_text(chunk_loop(level_source()))
             exe = Path(directory) / "t.exe"
-            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wmisleading-indentation", '-DCHUNK_CODE="chunk_code.inc"', "-I", str(ROOT / "src"), "-I", directory,
+            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wmisleading-indentation", '-DCHUNK_CODE="chunk_code.inc"', "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", directory,
                             str(ROOT / "tests/outpost_killz_test.c"), "-o", str(exe)], check=True, capture_output=True, text=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout)

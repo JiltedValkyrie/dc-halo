@@ -15,6 +15,7 @@
 #define HALO_PLAYER_MOTION_H
 
 #include <math.h>
+#include <sh4zam/shz_sh4zam.h>
 #include "bipmove.h"
 
 #define PM_TICKS 30.0f
@@ -23,7 +24,7 @@
 static inline void pm_normalise_throttle(float *forward, float *side) {
     const float l2 = *forward * *forward + *side * *side;
     if (l2 > 1.0f) {
-        const float inv = 1.0f / sqrtf(l2);
+        const float inv = shz_inv_sqrtf(l2);
         *forward *= inv; *side *= inv;
     }
 }
@@ -46,9 +47,9 @@ static inline float pm_accel_air(const bipmove_player_info_t *pi) { return pi->a
  * clamps the body's own clipped velocity); host tests keep it as the reference of the same rule. */
 static inline void pm_velocity_step(float vel[2], const float desired[2], float accel, float dt) {
     float dx = desired[0] - vel[0], dy = desired[1] - vel[1];
-    const float l2 = dx * dx + dy * dy, limit = accel * dt;
+    const float l2 = shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)), limit = accel * dt;
     if (l2 > limit * limit && l2 > 0.0f) {
-        const float k = limit / sqrtf(l2);
+        const float k = limit * shz_inv_sqrtf(l2);
         dx *= k; dy *= k;
     }
     vel[0] += dx; vel[1] += dy;
@@ -70,8 +71,8 @@ static inline float pm_landing_seconds(const bipmove_kind_t *kind, float impact)
     const float range = kind->max_hard_landing_velocity - kind->min_hard_landing_velocity;
     if (!(range > 0.0f)) return 0.0f;
     float k = impact / range;
-    k = k < 0.0f ? 0.0f : k > 1.0f ? 1.0f : k;
-    const float ticks = floorf(kind->max_hard_landing_time * PM_TICKS * k);
+    k = shz_saturatef(k);
+    const float ticks = shz_floorf(kind->max_hard_landing_time * PM_TICKS * k);
     return ticks / PM_TICKS;
 }
 

@@ -90,6 +90,9 @@ static void shz_xmtrx_load_3x4(const int *m) {(void)m;}
 static shz_vec3_t shz_vec3_init(float x,float y,float z) {return (shz_vec3_t){x,y,z};}
 static shz_vec3_t shz_xmtrx_transform_point3(shz_vec3_t v) {return v;}
 static float shz_invf_fsrra(float z) {return 1/z;}
+static float shz_invf(float z) {return 1/z;}
+static float shz_fminf(float a, float b) {return a < b ? a : b;}
+static float shz_fmaxf(float a, float b) {return a > b ? a : b;}
 static int leaf;
 static int coll_point_leaf(const float p[3]) {(void)p; return leaf;}
 '''
@@ -204,6 +207,9 @@ static void shz_xmtrx_load_3x4(const int *m) {(void)m;}
 static shz_vec3_t shz_vec3_init(float x, float y, float z) {shz_vec3_t v = {x, y, z}; return v;}
 static shz_vec3_t shz_xmtrx_transform_point3(shz_vec3_t v) {return v;}
 static float shz_invf_fsrra(float z) {return 1.0f / z;}
+static float shz_invf(float z) {return 1.0f / z;}
+static float shz_fminf(float a, float b) {return a < b ? a : b;}
+static float shz_fmaxf(float a, float b) {return a > b ? a : b;}
 static void quad(int p, float x0, float x1, float y0, float y1) {
     float q[12] = {x0, y0, 2, x1, y0, 2, x1, y1, 2, x0, y1, 2};
     memcpy(&verts[p * 12], q, sizeof q);

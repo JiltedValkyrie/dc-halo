@@ -815,15 +815,15 @@ int weapon_shot_directions(weapon_t *w, const float dir[3], int zoomed, float ou
     const wpn_trigger_def_t *t = weapon_trigger(w->kind, w->last_trigger);
     int n = t && t->projectiles_per_shot > 0 ? t->projectiles_per_shot : 1;
     if (n > max) n = max;
-    float error = t ? t->error_lo + (t->error_hi - t->error_lo) * w->error : 0.0f;
+    float error = t ? shz_lerpf(t->error_lo, t->error_hi, w->error) : 0.0f;
     float inner = t ? t->error_inner : 0.0f;
     if (t && (t->flags & WPN_TRIGGER_USE_ERROR_WHEN_UNZOOMED) && zoomed) { error = 0.0f; inner = 0.0f; }
     /* an orthonormal frame around dir: u, w perpendicular to it and to each other */
     shz_vec3_t forward = shz_vec3_init(dir[0], dir[1], dir[2]);
-    shz_vec3_t helper = fabsf(dir[2]) < 0.9f ? shz_vec3_init(0, 0, 1) : shz_vec3_init(1, 0, 0);
+    shz_vec3_t helper = shz_fabsf(dir[2]) < 0.9f ? shz_vec3_init(0, 0, 1) : shz_vec3_init(1, 0, 0);
     shz_vec3_t u = shz_vec3_normalize(shz_vec3_cross(forward, helper)), v = shz_vec3_cross(forward, u);
     for (int i = 0; i < n; i++) {
-        float angle = error > inner ? inner + (error - inner) * random_unit(w) : error;
+        float angle = error > inner ? shz_lerpf(inner, error, random_unit(w)) : error;
         shz_sincos_t tilt = shz_sincosf(angle), around = shz_sincosf(6.2831853f * random_unit(w));
         shz_vec3_t side = shz_vec3_add(shz_vec3_scale(u, around.cos), shz_vec3_scale(v, around.sin));
         shz_vec3_t shot = shz_vec3_add(shz_vec3_scale(forward, tilt.cos), shz_vec3_scale(side, tilt.sin));
@@ -897,7 +897,7 @@ int weapon_select(weapon_t *w, unsigned kind) {
     w->trigger_state = WPN_TRIGGER_IDLE; w->last_trigger = 0; w->last_effect = 0;
     /* the weapon is not ready until its first person ready animation is over (weapon_get_first_person_animation_time, slot 10) */
     float ready = (float)weapon_def(kind)->fp_ticks[WFP_READY] * TICK;
-    if (ready < 0.25f) ready = 0.25f;
+    ready = shz_fmaxf(ready, 0.25f);
     if (w->cooldown < ready) w->cooldown = ready;
     return 1;
 }
@@ -934,7 +934,7 @@ int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age) 
         s->mag = loaded < 0 ? 0 : loaded > d->rounds_loaded_maximum ? d->rounds_loaded_maximum : loaded;
         s->reserve = reserve < 0 ? 0 : reserve > d->rounds_total_maximum ? d->rounds_total_maximum : reserve;
     }
-    s->age = age < 0.0f ? 0.0f : age > 1.0f ? 1.0f : age;
+    s->age = shz_saturatef(age);
     if (weapon_count(w) == 1) {   /* the only weapon: nothing to put away, it is in hand */
         w->kind = kind; w->mag = s->mag; w->reserve = s->reserve; w->heat = 0.0f; w->age = s->age; w->overheated = 0;
         w->reload_t = w->charge_t = 0.0f; w->trigger_state = WPN_TRIGGER_IDLE; w->melee_ticks = 0;
@@ -1092,9 +1092,8 @@ static float random_unit(weapon_t *w) {   /* xorshift32 */
 }
 
 static void ramp(float *value, float per_tick, float dt) {
-    *value += per_tick * 30.0f * dt;
-    if (*value < 0.0f) *value = 0.0f;
-    if (*value > 1.0f) *value = 1.0f;
+    *value = shz_fmaf(per_tick * 30.0f, dt, *value);
+    *value = shz_saturatef(*value);
 }
 
 #define WPN_TYPE_SHOTGUN 1   /* weapon_definitions.h weapon type */
@@ -1128,13 +1127,14 @@ static int finish_reload(weapon_t *w, int fire_held) {
 }
 
 static void impact(weapon_t *w, const float eye[3], const float dir[3], float range, int *ev) {
-    float end[3] = { eye[0] + dir[0] * range, eye[1] + dir[1] * range, eye[2] + dir[2] * range };
+    const shz_vec3_t tip = shz_vec3_add(shz_vec3_init(eye[0], eye[1], eye[2]), shz_vec3_scale(shz_vec3_init(dir[0], dir[1], dir[2]), range));
+    float end[3] = { tip.x, tip.y, tip.z };
     coll_trace_t t;
     if (!coll_trace(eye, end, 0.0f, &t)) return;
     wpn_impact *im = &w->impacts[w->next_impact];
     w->next_impact = (w->next_impact + 1) % WPN_IMPACTS;
     for (int k = 0; k < 3; k++) {
-        im->pos[k] = eye[k] + dir[k] * range * t.fraction + t.normal[k] * 0.01f;
+        im->pos[k] = shz_fmaf(t.normal[k], 0.01f, shz_fmaf(dir[k] * range, t.fraction, eye[k]));
         im->normal[k] = t.normal[k];
     }
     im->age = 0;
@@ -1156,8 +1156,8 @@ static int fire(weapon_t *w, unsigned trigger, const float eye[3], const float d
         return WPN_EV_DRY;
     }
     if (magazine) { w->mag -= t->rounds_per_shot > 0 ? t->rounds_per_shot : 1; if (w->mag < 0) w->mag = 0; }
-    w->heat += t->heat_per_round; if (w->heat > 1.0f) w->heat = 1.0f;
-    w->age += t->age_per_round; if (w->age > 1.0f) w->age = 1.0f;
+    w->heat = shz_fminf(w->heat + t->heat_per_round, 1.0f);
+    w->age = shz_fminf(w->age + t->age_per_round, 1.0f);
     unsigned effects = t->effect_count ? (t->effect_count < 2 ? t->effect_count : 2) : 1;
     w->last_effect = (t->flags & WPN_TRIGGER_RANDOM_EFFECTS) ? (uint8_t)((unsigned)(random_unit(w) * (float)effects) % effects)
                                                             : (uint8_t)(w->effect_index % effects);
@@ -1166,10 +1166,10 @@ static int fire(weapon_t *w, unsigned trigger, const float eye[3], const float d
     /* :2700 misfire chance past the age where misfires start */
     int misfired = 0;
     if (d->age_misfire_chance > 0.0f && w->age > d->age_misfire_start && d->age_misfire_start < 1.0f)
-        misfired = random_unit(w) < (w->age - d->age_misfire_start) * d->age_misfire_chance / (1.0f - d->age_misfire_start);
+        misfired = random_unit(w) < shz_divf((w->age - d->age_misfire_start) * d->age_misfire_chance, 1.0f - d->age_misfire_start);
     /* weapon_trigger_can_fire_again: the next shot after 30 / rate of fire ticks, longer with age */
-    float rof = t->rof_initial + (t->rof_final - t->rof_initial) * w->rate_of_fire, ticks = rof > 0.0001f ? 30.0f / rof : 0.0f;
-    if (d->age_rof_penalty > 0.0f) ticks *= 1.0f + w->age * d->age_rof_penalty;
+    float rof = shz_lerpf(t->rof_initial, t->rof_final, w->rate_of_fire), ticks = rof > 0.0001f ? 30.0f / rof : 0.0f;
+    if (d->age_rof_penalty > 0.0f) ticks *= shz_fmaf(w->age, d->age_rof_penalty, 1.0f);
     w->cooldown = ticks > 0.0f ? shz_ceilf(ticks - 0.0001f) * TICK : 0.0f;
     w->recoil_t = (float)d->recoil_ticks * TICK;
     if (d->heat_overheated > 0.0f && w->heat >= d->heat_overheated) {   /* weapon_update :3077: overheated until the heat recovers */
@@ -1187,7 +1187,7 @@ float weapon_overcharged(const weapon_t *w) {
     const wpn_trigger_def_t *t0 = weapon_trigger(w->kind, 0);
     if (!t0 || w->trigger_state != WPN_TRIGGER_CHARGED || t0->charged_ticks == 0) return 0.0f;
     const float total = (float)t0->charged_ticks * TICK, f = 1.0f - w->charge_t / total;   /* weapons.c:3411 */
-    return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+    return shz_saturatef(f);
 }
 
 int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, const float eye[3], const float dir[3]) {
@@ -1197,10 +1197,8 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
     if (w->melee_ticks > 0) fire_held = 0;   /* units.c:6047 a melee swing sets the weapon's user busy bit: weapons.c:3181 no trigger is down */
     for (int i = 0; i < WPN_IMPACTS; i++)
         w->impacts[i].age += dt;
-    w->kick -= 8.0f * dt;
-    if (w->kick < 0) w->kick = 0;
-    w->flash -= 14.0f * dt;
-    if (w->flash < 0) w->flash = 0;
+    w->kick = shz_fmaxf(w->kick - 8.0f * dt, 0.0f);
+    w->flash = shz_fmaxf(w->flash - 14.0f * dt, 0.0f);
     if (w->cooldown > 0) {
         w->cooldown -= dt;
         /* Frame time is floating-point; source tick boundaries must not drift
@@ -1210,8 +1208,7 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
     if (w->recoil_t > 0) { w->recoil_t -= dt; if (w->recoil_t < 0.000001f) w->recoil_t = 0; }
     /* weapons.c:3142: heat falls every tick, except while a charged shot is held (overcharged != 0) */
     if (w->heat > 0.0f && d->heat_loss_per_second > 0.0f && !(w->trigger_state == WPN_TRIGGER_CHARGED && fire_held)) {
-        w->heat -= d->heat_loss_per_second * (1.0f - w->age * d->age_heat_recovery_penalty) * dt;
-        if (w->heat < 0.0f) w->heat = 0.0f;
+        w->heat = shz_fmaxf(w->heat - d->heat_loss_per_second * (1.0f - w->age * d->age_heat_recovery_penalty) * dt, 0.0f);
     }
     if (w->overheated && w->heat < d->heat_recovery) w->overheated = 0;
     if (t0) {   /* weapons.c:3482 the trigger's rate of fire and error ramp while it is held */
@@ -1272,8 +1269,8 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
 float weapon_lowered(const weapon_t *w) {
     if (w->reload_t <= 0 || w->reload_total <= 0)
         return 0;
-    float p = 1.0f - w->reload_t / w->reload_total;   /* 0..1 through the reload */
-    return p < 0.25f ? p / 0.25f : p > 0.75f ? (1.0f - p) / 0.25f : 1.0f;
+    float p = 1.0f - shz_divf(w->reload_t, w->reload_total);   /* 0..1 through the reload */
+    return shz_fminf(shz_fminf(p, 1.0f - p) * 4.0f, 1.0f);   /* = p / 0.25 below 0.25, (1 - p) / 0.25 above 0.75, else 1 (exact for every p) */
 }
 
 /* ---- melee (bipeds.c:4348 the player's swing) ---- */
@@ -1301,7 +1298,7 @@ int weapon_melee_update(weapon_t *w, float dt) {
     if (w->melee_ticks <= 0) { w->melee_accum = 0.0f; return 0; }
     const wpn_melee_t *m = weapon_melee(w->kind);
     w->melee_accum += dt;
-    if (w->melee_accum > 0.25f) w->melee_accum = 0.25f;
+    w->melee_accum = shz_fminf(w->melee_accum, 0.25f);
     while (w->melee_accum >= TICK && w->melee_ticks > 0) {   /* :4408 the blow lands on the tick the counter reaches the attack tick */
         w->melee_accum -= TICK;
         if (w->melee_ticks == w->melee_attack_tick) ev |= WPN_MELEE_HIT;

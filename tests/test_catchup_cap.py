@@ -112,7 +112,7 @@ class CatchupWiring(unittest.TestCase):
         self.assertNotIn("GP_STEP*GP_MAX_STEPS", ai)
         self.assertIn("ticks < gameplay_step_cap; ticks++) ff_route_acc -= GP_STEP;", LEVEL)
         self.assertIn("ticks < gameplay_step_cap; ticks++) ff_bots_acc -= GP_STEP;", LEVEL)
-        self.assertIn("if (dt > GP_STEP * gameplay_step_cap) dt = GP_STEP * gameplay_step_cap;", LEVEL)
+        self.assertIn("dt = shz_fminf(dt, GP_STEP * gameplay_step_cap);", LEVEL)
         self.assertIn("if (due > GP_MAX_STEPS) due = 1u;", LEVEL)   # the load test of mp_level_tick keeps the MAXIMUM: a halved cap must not read a full frame as a load
 
     def test_state_is_fed_once_a_frame_and_reset_at_a_level_start(self):

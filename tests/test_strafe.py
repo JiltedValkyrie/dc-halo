@@ -26,7 +26,7 @@ class Wiring(unittest.TestCase):
         level = read("src/level.c")
         body = level[level.index("static int player_walk_bip(float feet[3]"):]
         body = body[:body.index("\n}\n")]
-        self.assertIn("unsigned pieces=(unsigned)ceilf(dt*PM_TICKS-0.05f);", body)
+        self.assertIn("unsigned pieces=(unsigned)shz_ceilf(dt*PM_TICKS-0.05f);", body)
         self.assertIn("if(pieces>4) pieces=4;", body)
         self.assertIn("amove_player_step_aim(&in,aiming,feet,&out)", body)
         self.assertIn("*impact=worst;", body)   # the hardest landing of the frame

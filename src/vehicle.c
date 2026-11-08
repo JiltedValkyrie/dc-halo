@@ -228,7 +228,7 @@ static int position_seek(float *position, float upper, float lower, float target
 /* physics.c rotate_vectors3d_by_angular_velocity: the angular velocity is a rotation vector per tick (axis * angle). */
 static void rotate_by_angular_velocity(const float f[3], const float u[3], const float w[3], float fo[3], float uo[3]) {
     shz_vec3_t wv = vget(w);
-    float mag = shz_sqrtf(shz_vec3_magnitude_sqr(wv));
+    float mag = shz_vec3_magnitude(wv);
     if (mag != 0.0f) {
         shz_quat_t q = shz_quat_from_axis_angle(shz_vec3_scale(wv, shz_invf(mag)), mag);
         shz_vec3_t nf = shz_vec3_normalize_safe(shz_quat_transform_vec3(q, vget(f)));
@@ -548,7 +548,7 @@ static void slip_events(const dcvh_type_t *t, const dcvh_point_t *pts, const mp_
     for (unsigned i = 0; i < t->point_count; i++) {
         const mp_t *m = &mp[i];
         if (!m->ground) continue;   /* airborne: nothing (create_slipping_effects tests mass point flag bit 1 only) */
-        float speed = shz_sqrtf(shz_vec3_magnitude_sqr(m->slip));   /* not shz_vec3_magnitude: its fsrra path is NaN at 0 */
+        float speed = shz_vec3_magnitude(m->slip);   /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
         if (!(speed > 0.03f)) continue;
         if (slip_ring_n >= VEHICLE_SLIP_RING) return;   /* full: the rest of the tick is dropped */
         vehicle_slip_event_t *e = &slip_ring[slip_ring_n++];
@@ -621,7 +621,7 @@ int vehicle_rest_test(int rest_points, int points, int ground_points, float lin_
 
 /* math/real_math.h normalize2d: a vector shorter than _real_epsilon stays as it is (OpenCE leaves it and returns 0) */
 static inline shz_vec2_t scout_normalize2d(shz_vec2_t v) {
-    const float m = shz_sqrtf(shz_vec2_magnitude_sqr(v));
+    const float m = shz_vec2_magnitude(v);
     return m >= 0.0001f ? shz_vec2_scale(v, 1.0f / m) : v;
 }
 
@@ -693,7 +693,7 @@ static __attribute__((noinline)) void scout_magic(const dcvh_type_t *t, const dc
             }
             if (v->airborne_ticks > 0) {
                 shz_vec3_t axis = shz_vec3_cross(left, shz_vec3_init(0.0f, 0.0f, 1.0f));
-                const float m = shz_sqrtf(shz_vec3_magnitude_sqr(axis));   /* normalize3d: 0 below _real_epsilon */
+                const float m = shz_vec3_magnitude(axis);   /* normalize3d: 0 below _real_epsilon */
                 if (m >= 0.0001f) {
                     axis = shz_vec3_scale(axis, 1.0f / m);
                     const float fade = shz_clampf(1.0f - (float)v->airborne_ticks * (1.0f / 30.0f), 0.0f, 1.0f);
@@ -1587,7 +1587,7 @@ int vehicle_runover(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, co
         contact = shz_vec3_distance_sqr(p, vget(c)) < r * r;
     }
     if (!contact) return 0;
-    const float speed = shz_sqrtf(shz_vec3_magnitude_sqr(vget(v->vel)));   /* shz_sqrtf: 0 stays 0 */
+    const float speed = shz_vec3_magnitude(vget(v->vel));   /* shz_sqrtf: 0 stays 0 */
     shz_vec3_t centre = shz_vec3_add(b, shz_vec3_init(0.0f, 0.0f, 0.5f * height)), dir = shz_vec3_sub(centre, vget(bc));
     float l2 = shz_vec3_magnitude_sqr(dir);
     dir = l2 > 1.0e-12f ? shz_vec3_scale(dir, shz_inv_sqrtf(l2)) : shz_vec3_init(0.0f, 0.0f, 0.0f);
@@ -1766,7 +1766,7 @@ void vehicle_camera_command(const vehicle_defs_t *defs, const vehicle_t *v, int 
     float track[3];
     vehicle_camera_offset(defs, row ? row->camera_track : -1, pitch, track);
     const shz_vec3_t tv = vget(track);
-    const float depth = shz_sqrtf(shz_vec3_magnitude_sqr(tv));   /* shz_sqrtf: a zero offset (no track) must stay 0, not NaN */
+    const float depth = shz_vec3_magnitude(tv);   /* shz_sqrtf: a zero offset (no track) must stay 0, not NaN */
     shz_sincos_t sp = shz_sincosf(pitch);
     vput(out->focus, base);
     out->offset[0] = depth * sp.cos + tv.x;                              /* command->offset, distance_scale 1 */
@@ -2815,7 +2815,7 @@ static float hull_reach(const vehicle_defs_t *defs, const dcvh_type_t *t) {
     float reach = 0.0f;
     for (unsigned k = 0; k < t->sphere_count; k++) {
         const dcvh_sphere_t *s = &defs->spheres[t->first_sphere + k];
-        const float r = shz_sqrtf(shz_vec3_magnitude_sqr(vget(s->pos))) + s->radius;
+        const float r = shz_vec3_magnitude(vget(s->pos)) + s->radius;
         if (r > reach) reach = r;
     }
     return reach;
@@ -2975,7 +2975,7 @@ static int fly_step(vehicle_t *v, const dcvh_type_t *t, const float *goal, float
     shz_vec3_t vel = vget(v->vel);
     const shz_vec3_t desired = shz_vec3_scale(fwd, v->speed), dv = shz_vec3_sub(desired, vel);
     const float limit = shz_vec3_magnitude_sqr(desired) < shz_vec3_magnitude_sqr(vel) ? t->decel : t->accel;
-    const float mag = shz_sqrtf(shz_vec3_magnitude_sqr(dv));
+    const float mag = shz_vec3_magnitude(dv);
     vel = mag <= limit ? desired : shz_vec3_add(vel, shz_vec3_scale(dv, limit / mag));
     if (v->speed == 0.0f && shz_vec3_magnitude_sqr(vel) < 1.0e-14f) vel = shz_vec3_init(0.0f, 0.0f, 0.0f);
     vput(v->forward, fwd); vput(v->up, up);
@@ -3035,7 +3035,7 @@ static int fighter_pick(vehicles_t *vs, const vehicle_defs_t *d, int vi, int slo
             if (held) continue;
             if (!pass && ((v->fly_discard[0] && v->fly_discard[0] == id + 1) || (v->fly_discard[1] && v->fly_discard[1] == id + 1))) continue;
             const shz_vec3_t to = shz_vec3_sub(vget(cand[i].pos), com);
-            const float dist = shz_sqrtf(shz_vec3_magnitude_sqr(to));
+            const float dist = shz_vec3_magnitude(to);
             if (dist >= range) continue;
             float score = 0.0f;
             if (dist > 1.0e-3f && dist < 30.0f) {                                   /* the vehicle heading (directional driving, cannot stop) */
@@ -3151,7 +3151,7 @@ static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const 
     }
     if (v->fly_mode == VEH_FLY_STRAFE) {
         const shz_vec3_t to = shz_vec3_sub(vget(tpos), vget(v->com));
-        const float dist = shz_sqrtf(shz_vec3_magnitude_sqr(to));
+        const float dist = shz_vec3_magnitude(to);
         const float facing = dist > 1.0e-4f ? shz_vec3_dot(vget(v->forward), shz_vec3_scale(to, 1.0f / dist)) : 1.0f;
         const float stop = t->ai_strafing_stop_range;
         /* actions.c:2468-2474: the charge ends at_destination first: action_charge.c:773 moves to the target prop with accept radius MAX(1.5, target_range), :195-203
@@ -3250,7 +3250,7 @@ int vehicle_fighter_wants_fire(const vehicles_t *vs, const vehicle_defs_t *defs,
     if (slot < 0 || fighter_ops->target(fighter_ops->user, slot, tpos) != 1) return 0;
     const dcvh_type_t *t = &defs->types[v->type];
     const shz_vec3_t to = shz_vec3_sub(vget(tpos), vget(v->com));
-    const float dist = shz_sqrtf(shz_vec3_magnitude_sqr(to));
+    const float dist = shz_vec3_magnitude(to);
     if (target) memcpy(target, tpos, 12);   /* also out of range: a burst under way keeps shooting at it (actor_combat.c:1976-1979) */
     if (t->ai_fire_range > 0.0f && dist > t->ai_fire_range) return 0;
     if (aim_dot) *aim_dot = dist > 1.0e-4f ? shz_vec3_dot(vget(v->forward), shz_vec3_scale(to, 1.0f / dist)) : 1.0f;
