@@ -2794,7 +2794,8 @@ static void campaign_body_placeholder_free(void);   /* the Chief's body hole, fr
 static int campaign_body_placeholder_held(void);
 static void campaign_bsp_hold_early(unsigned map);   /* docs/archive/bug/BSP_SWITCH_FRAGMENTATION.md: hold the BSP's hole BEFORE the package, the dialogue index, cinematics.bin and the other small loads can carve it */
 static void campaign_bsp_hold_named(const char *bsp_name);
-static void *campaign_bsp_arena_take(size_t n);   /* BSP ARENA: the held block when this BSP may live in it, else NULL (and the hold handed back) */
+static void *campaign_bsp_arena_take(size_t n);   /* BSP ARENA: the held block when this BSP may live in it, else NULL (the plain hold stays for campaign_bsp_hold_take) */
+static void *campaign_bsp_hold_take(size_t n);    /* #125: the held block shrunk to the BSP, else NULL (a too small hold handed back) */
 static void campaign_bsp_level_end(void);          /* after a level / scene: the plain hold goes back, an arena stays */
 static void campaign_bsp_placeholder_free(void);   /* F: level_campaign's heap-fragmentation placeholder (defined with level_campaign); freed here, right before the BSP memalign */
 static uint8_t *body_meshes_data;   /* bodymesh.bin of this map (body_mesh_load_map), NULL none */
@@ -3441,8 +3442,8 @@ static int load_assets(const char *name) {
         printf("BSP ARENA: kept check path=%d sum=%d\n", same_path, same_sum);
     }
     else {
-        campaign_bsp_placeholder_free();   /* F: give the hole back at the LAST possible point, right before the real memalign takes it (her review 2026-10-29: freeing any earlier lets the dialogue index, cutscenes or any other load between here and there carve the one hole the BSP needs) */
-        bsp = memalign(32, (size_t)n);
+        bsp = campaign_bsp_hold_take((size_t)n);   /* #125: the held block itself; a smaller hold goes back at the LAST possible point, right before the real memalign (her review 2026-10-29: freeing any earlier lets the dialogue index, cutscenes or any other load between here and there carve the one hole the BSP needs) */
+        if (!bsp) bsp = memalign(32, (size_t)n);
         bsp_in_arena = 0;
     }
     if (!bsp && campaign_body_placeholder_held()) {   /* the BSP comes first: the body's hole goes back to the heap (the body then loads where it fits, as before the hole) */
@@ -39710,7 +39711,20 @@ static void *campaign_bsp_arena_take(size_t n) {
         printf("BSP ARENA: %lu of %lu bytes used, %lu KB reserved beyond this BSP\n", (unsigned long)n, (unsigned long)campaign_bsp_placeholder_size, (unsigned long)((campaign_bsp_placeholder_size - n) / 1024));
         return campaign_bsp_placeholder;
     }
-    campaign_bsp_placeholder_free();
+    return NULL;   /* the plain hold stays for campaign_bsp_hold_take */
+}
+/* #125 (her v0.72 b7 boot, a50_exterior -> a50_muster: 'LOAD SHORT ... needs 3580920 B; largest 3496 KB', 11,356 KB free): the hold was the BSP's exact size, the small loads after it took
+ * the slack on both sides, and giving it back for memalign(32, n) asks a chunk of n + 32 + MINSIZE (KOS koslib malloc.c:4965 mEMALIGn pads for the worst alignment), a few bytes more
+ * than the freed hole. The BSP takes the held block itself: already 32-aligned, shrunk in place to the file (malloc.c:4736 rEALLOc does not move a chunk that is big enough, :4829 splits off the tail). A hold
+ * smaller than the BSP goes back first, as before. */
+static void *campaign_bsp_hold_take(size_t n) {
+    void *held = campaign_bsp_placeholder;
+    if (!held || campaign_bsp_placeholder_size < n) { campaign_bsp_placeholder_free(); return NULL; }
+    campaign_bsp_placeholder = NULL;   /* the block is the BSP's now (unload_bsp frees it) */
+    campaign_bsp_placeholder_free();   /* the hold's size and arena path reset, nothing freed */
+    void *p = realloc(held, n);
+    if (p == held) return p;
+    free(p ? p : held);   /* never moves when it shrinks; if it did, the block lost its alignment: the plain memalign instead */
     return NULL;
 }
 static void campaign_bsp_level_end(void) {
