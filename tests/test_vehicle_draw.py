@@ -836,6 +836,7 @@ FAR_HARNESS = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sh4zam/shz_sh4zam.h>
 #include "collision.h"
 typedef struct { float pos[3], yaw; unsigned bsp; } campaign_point_t;
 static campaign_point_t g_start = { { 31.6467f, -103.456f, 58.7115f }, 1.6545f, 0 };
