@@ -24,7 +24,7 @@ typedef struct { float x, y, z, u, v, lu, lv; uint32_t argb; } bsp_vertex;
 /* Cohen-Sutherland outcode of a view-space vertex against the six planes of the view (near, far, left, right, bottom, top) and the guard band. */
 static inline __attribute__((always_inline)) uint8_t outcode_k(float x, float y, float z, float kx, float ky, float gkx, float gky, float nz, float fz) {
     return (uint8_t)((z < nz) | ((z > fz) << 1) | ((x < -kx * z) << 2) | ((x > kx * z) << 3) | ((y < -ky * z) << 4) | ((y > ky * z) << 5) |
-                     ((fabsf(x) > gkx * z || fabsf(y) > gky * z) << 6));
+                     ((shz_fabsf(x) > gkx * z || shz_fabsf(y) > gky * z) << 6));
 }
 
 /* The four side planes alone: for a chunk whose box is inside near, far and the guard band, bits 0, 1 and 6 are zero for every vertex. */
@@ -51,7 +51,7 @@ static inline void xfp_plane(float *p, const float *e, float c0, float c1, float
     const float a2 = c0 * e[6] + c1 * e[7] + c2 * e[8];
     p[0] = a0; p[1] = a1; p[2] = a2;
     p[3] = c0 * e[9] + c1 * e[10] + c2 * e[11] - off;
-    p[4] = fabsf(a0); p[5] = fabsf(a1); p[6] = fabsf(a2); p[7] = 0.0f;
+    p[4] = shz_fabsf(a0); p[5] = shz_fabsf(a1); p[6] = shz_fabsf(a2); p[7] = 0.0f;
 }
 
 /* e: the view matrix, column major 3x4 (view_mat.elem). */

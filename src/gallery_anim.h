@@ -132,7 +132,7 @@ static inline void gallery_anim_step_frame(gallery_anim_t *a, int dir, int frame
     (void)loop;
     if (frames < 1) return;
     a->paused = 1;
-    int f = (int)floorf(a->t + 0.5f) + (dir < 0 ? -1 : 1);
+    int f = (int)shz_floorf(a->t + 0.5f) + (dir < 0 ? -1 : 1);
     if (f < 0) f = frames - 1;
     else if (f > frames - 1) f = 0;
     a->t = (float)f;
@@ -173,7 +173,7 @@ static inline void gallery_orient_in_place(const anim_set_t *set, int clip, floa
     /* delta_xaxis = M1 * M0^T * x = sum over k of b_k * a_k.x  (M0^T x has components a_k . x) */
     const float dxx = b[0] * a[0] + b[3] * a[3] + b[6] * a[6], dxy = b[1] * a[0] + b[4] * a[3] + b[7] * a[6];
     const float net = atan2f(dxy, dxx);
-    if (fabsf(net) < 1e-4f) return;   /* no turn: untouched, byte for byte */
+    if (shz_fabsf(net) < 1e-4f) return;   /* no turn: untouched, byte for byte */
     const float drift = net * (t / (float)(frames - 1));
     /* root rotation = Rz(-drift) * root rotation, in the Halo convention (the matrix is the standard one of the conjugate): the conjugate rotation
      * composes on the other side, so build the quaternion of the matrix Rz(-drift) * M and read it back through anim_mat_from's convention. */
