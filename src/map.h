@@ -61,4 +61,15 @@ int map_data_load(void);           /* reads map_root()/map.bin; 0 ok */
 int map_data_parse(map_data_t *out, const void *blob, size_t size);
 const map_data_t *map_data(void);  /* zeroed (loaded 0) until map_data_load succeeds */
 
+/* #85 (a match's far clip): OpenCE clamps z_far to the fog only where the outdoor fog is solid (render.c:484-490, atmospheric_maximum_density 1);
+ * elsewhere z_far is rasterizer_globals.far_clip_distance (1024, rasterizer.c:568-571). far_clip is the fog's opaque distance whatever its density
+ * (export_map_info.py), so Blood Gulch (fog 0.4 at 100 wu, its starts 154 wu apart) cut the far base at 100 % DRAW DISTANCE. Returns `cap` when no
+ * sky's outdoor fog is solid and far_clip is below it, else far_clip. The caller picks the cap (a match: MP_FAR_CLIP). */
+static inline float map_far_clip_open(const map_data_t *md, float cap) {
+    if (!md->loaded || md->far_clip <= 0.0f) return 0.0f;
+    for (unsigned i = 0; i < md->sky_count && i < MAP_MAX_SKIES; i++)
+        if (md->skies[i].fog_density >= 1.0f && md->skies[i].fog_far > 0.0f) return md->far_clip;
+    return md->far_clip < cap ? cap : md->far_clip;
+}
+
 #endif
