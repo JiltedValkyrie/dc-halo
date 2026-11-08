@@ -39,6 +39,27 @@ class Detection(unittest.TestCase):
         self.assertIn("smoothstep", kinds("float s = t * t * (3.0f - 2.0f * t);"))
         self.assertIn("matmul", kinds("for (int k = 0; k < 4; k++) c[i][j] += a[i][k] * b[k][j];"))
 
+    def test_mirrored_lerp_weights(self):
+        """x * w + y * (1 - w) and (1 - t) * a + t * b in either order of the terms and of the factors (the fx.c / dynlight.c forms): one lerp hit each."""
+        for text in ("now.rate = s->rate * w + n2->rate * (1.0f - w);",                                   # fx.c:862
+                     "now.argb[c] = s->argb[c] * w + n2->argb[c] * (1.0f - w);",                          # fx.c:866
+                     "p->alpha = (1.0f - a) * g->tint_lo[0] + g->tint_hi[0] * a;",                        # fx.c:951
+                     "for (int k = 0; k < 3; k++) out[k] = (1.0f - t) * a[k] + t * b[k];",                # dynlight.c:230
+                     "const float a = (1.0f - i) * L->col_lo[0] + i * L->col_hi[0];",                     # dynlight.c:237
+                     "for (int k = 0; k < 3; k++) colour[k] = a * colour[k] + (1.0f - a) * cc[k];",       # dynlight.c:238
+                     "x = t * b + (1.0f - t) * a;", "x = b * t + a * (1.0f - t);", "x = (1 - w) * a + b * w;", "x = w * a + (1 - w) * b;"):
+            self.assertEqual(kinds(text), ["lerp"], text)
+            self.assertEqual(len([h for h in scan.scan_text(text + chr(10)) if h["kind"] == "lerp"]), 1, text)   # one hit per site, not one per matching form
+
+    def test_weights_that_are_not_complementary_are_refused(self):
+        for text in ("x = a * w + b * (1.0f - v);",      # another weight
+                     "x = a * w + b * (1.0f - w2);",     # a longer name is another weight
+                     "x = a * w + b * (2.0f - w);",      # not 1 - w
+                     "x = a * w + b * (1.0f + w);",
+                     "x = a * w + b * v;",
+                     "x = (1.0f - t) * a + u * b;"):
+            self.assertEqual(kinds(text), [], text)
+
     def test_comments_strings_and_the_sh4zam_calls_are_not_hits(self):
         text = '// a.x * b.x + a.y * b.y\n/* sqrtf(x) */ const char *s = "sqrtf(x) fabsf(x)";\nfloat d = shz_vec3_dot(a, b) + shz_lerpf(a, b, t);\n'
         self.assertEqual(scan.scan_text(text), [])

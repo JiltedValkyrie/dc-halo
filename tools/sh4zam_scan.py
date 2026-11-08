@@ -71,6 +71,25 @@ PATTERNS.append(("cross", re.compile(comp(1) + r"\s*\*\s*[\w.>\-\[\]]+" + comp(2
 PATTERNS.append(("lerp", re.compile(r"(" + ID + r")\s*\+\s*\(\s*(" + ID + r")\s*-\s*\1\s*\)\s*\*\s*(" + ID + r"|\d+\.\d*f?)"), "shz_lerpf / shz_vec3_lerp"))
 # lerp: a * (1 - t) + b * t
 PATTERNS.append(("lerp", re.compile(r"(" + ID + r")\s*\*\s*\(\s*1(?:\.0*f?)?\s*-\s*(" + ID + r")\s*\)\s*\+\s*(" + ID + r")\s*\*\s*\2\b"), "shz_lerpf / shz_vec3_lerp"))
+# lerp, mirrored weights: x * w + y * (1 - w), (1 - t) * a + t * b, t * b + (1 - t) * a ... both terms carry the SAME weight w and its complement 1 - w (a backreference), in either order of the
+# two terms and either order of the factors; a pair whose weights are not complementary (a * w + b * (1 - v)) is no lerp and is refused
+ONE = r"1(?:\.0*f?)?"
+CW = r"\(\s*" + ONE + r"\s*-\s*(?P=w)\s*\)"
+W_DEF = r"(?P<w>" + ID + r")"
+W_REF = r"(?P=w)"
+A1, A2 = r"(?P<a>" + ID + r")", r"(?P<b>" + ID + r")"
+for w_first in (True, False):
+    for w_left in (True, False):       # weight factor on the left of its product
+        for c_left in (True, False):   # (1 - w) on the left of its product
+            if w_first:
+                t1 = (W_DEF + r"\s*\*\s*" + A1) if w_left else (A1 + r"\s*\*\s*" + W_DEF)
+                t2 = (CW + r"\s*\*\s*" + A2) if c_left else (A2 + r"\s*\*\s*" + CW)
+            else:
+                t1 = (r"\(\s*" + ONE + r"\s*-\s*" + W_DEF + r"\s*\)\s*\*\s*" + A1) if c_left else (A1 + r"\s*\*\s*\(\s*" + ONE + r"\s*-\s*" + W_DEF + r"\s*\)")
+                t2 = (W_REF + r"\s*\*\s*" + A2) if w_left else (A2 + r"\s*\*\s*" + W_REF + r"(?![\w.\[>(])")
+            if not w_first and not c_left and not w_left:
+                continue   # a * (1 - w) + b * w: the rule above
+            PATTERNS.append(("lerp", re.compile(r"(?<![\w.>\])])" + t1 + r"\s*\+\s*" + t2), "shz_lerpf / shz_vec3_lerp (mirrored weights)"))
 # clamp: x < lo ? lo : (x > hi ? hi : x)  and  x > hi ? hi : (x < lo ? lo : x)
 PATTERNS.append(("clamp", re.compile(r"\b(\w+)\s*<\s*([\w.]+)\s*\?\s*\2\s*:\s*\(?\s*\1\s*>\s*([\w.]+)\s*\?\s*\3\s*:\s*\1\b"), "shz_clampf / shz_saturatef"))
 PATTERNS.append(("clamp", re.compile(r"\b(\w+)\s*>\s*([\w.]+)\s*\?\s*\2\s*:\s*\(?\s*\1\s*<\s*([\w.]+)\s*\?\s*\3\s*:\s*\1\b"), "shz_clampf / shz_saturatef"))
