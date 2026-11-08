@@ -72,6 +72,15 @@ class ArenaWiring(unittest.TestCase):
         for needle in ("if ((r[28] != 0 && r[28] != 7) || shz_vec2_distance_sqr(", "*out = malloc((size_t)(kept + FF_RING_ROWS) * PL_ROW_BYTES + 1);"):   # the row stride: 48 bytes, the .pl row convert_placements.py writes
             self.assertIn(needle, fn)
         self.assertIn("if (ff_world.bsp) ff_scenery = firefight_bsp_scenery(name, &rows);", level)
+        # #116: the not automatic rows (objects.bin flags bit0, a script's object: a10's x10 dressing in the Mess Hall) stay out; the table is read and freed inside
+        self.assertLess(fn.index("scripted_objects_load(map_file(\"campaign/objects.bin\"));"), fn.index("if (ff_row_not_automatic(r)) { scripted++; continue; }"))
+        self.assertLess(fn.index("if ((r[28] != 0 && r[28] != 7) || shz_vec2_distance_sqr("), fn.index("if (ff_row_not_automatic(r))"))
+        self.assertLess(fn.index("if (ff_row_not_automatic(r))"), fn.index("scripted_objects_free();"))
+        self.assertLess(fn.index("scripted_objects_free();"), fn.index("*out = malloc("))
+        rule = level[level.index("static int ff_row_not_automatic(const uint8_t *r) {"):]
+        rule = rule[:rule.index("\n}\n")]
+        self.assertIn("if (!(o->flags & 1u) || o->kind != r[28] || o->model_tag != tag) continue;", rule)
+        self.assertIn("<= SCRIPT_MATCH_DISTANCE2", rule)
         self.assertIn("pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * PL_ROW_BYTES);", level)
         self.assertIn("bipmove_set_objects(objcoll_features_loaded() ? level_objects_gather : NULL, NULL);   /* A1b", level)
         self.assertIn("(ff_world.live_count || ff_world.bsp) && objcoll_trace(a, b, radius, &o)", level)

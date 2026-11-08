@@ -10336,11 +10336,27 @@ static int ff_seal_door(const ff_bsp_arena_t *a, uint32_t row) {
  * (bipeds, vehicles, equipment, weapons, machines, controls) is the campaign's and stays out, but for the doors the arena's sealers ask for (SEALS: those are kept wherever they stand). *out NULL on failure (the caller's goto done), the scenery row count otherwise. Not
  * filtered: scenery a campaign script creates later (objects.bin is not read here), the same as the campaign's own .pl walk without an object table. */
 #define FF_SCENERY_REACH 40.0f
+/* #116 (her report 2026-11-08: oxygen tanks and gun racks in the a10 Mess Hall ceiling, no collision): a .pl row that objects.bin names 'not automatic' is an object a script creates
+ * (OpenCE objects.c object_new_from_scenario skips those at level load): a10's x10_rack_* / x10_oxy_* are the x10 hangar scene's dressing (dressing_1..3, destroyed by
+ * dressing_*_cleanup), placed at z 0.66 for the scene's own BSP. A FIREFIGHT run runs no campaign script, so they never exist there. The same match as assign_script_names. */
+static int ff_row_not_automatic(const uint8_t *r) {
+    uint32_t tag;
+    float pos[3];
+    memcpy(&tag, r, sizeof(tag)); memcpy(pos, r + 4, sizeof(pos));
+    for (uint32_t j = 0; j < scripted_object_count; j++) {
+        const scripted_object_t *o = &scripted_objects[j];
+        if (!(o->flags & 1u) || o->kind != r[28] || o->model_tag != tag) continue;
+        const float dx = o->pos[0] - pos[0], dy = o->pos[1] - pos[1], dz = o->pos[2] - pos[2];
+        if (dx * dx + dy * dy + dz * dz <= SCRIPT_MATCH_DISTANCE2) return 1;
+    }
+    return 0;
+}
 static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {
     char path[96];
-    uint32_t head[2], kept = 0;
+    uint32_t head[2], kept = 0, scripted = 0;
     uint8_t *all = NULL;
     *out = NULL;
+    scripted_objects_load(map_file("campaign/objects.bin"));   /* #116: read for the not automatic rows only, freed below (a run keeps no object table: assign_script_names) */
     snprintf(path, sizeof(path), "%s/bsp/%s.pl", map_root(), name);
     FILE *f = fopen(path, "rb");
     /* file_size check: an older 32-byte .pl, or any other size mismatch, is rejected like a bad DCPL header (see load_models). */
@@ -10354,15 +10370,17 @@ static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {
             memcpy(pos, r + 4, sizeof(pos));
             if (r[28] == 5 && ff_seal_door(ff_world.bsp, i)) { memmove(all + (size_t)kept * PL_ROW_BYTES, r, PL_ROW_BYTES); kept++; continue; }   /* SEALS: the door a sealer asks for, shut (bind pose) */
             if ((r[28] != 0 && r[28] != 7) || shz_vec2_distance_sqr(shz_vec2_init(pos[0], pos[1]), shz_vec2_init(ox, oy)) > reach * reach) continue;
+            if (ff_row_not_automatic(r)) { scripted++; continue; }   /* #116: a script's object (a10 Mess Hall: the x10 dressing) */
             memmove(all + (size_t)kept * PL_ROW_BYTES, r, PL_ROW_BYTES);
             kept++;
         }
     } else head[1] = 0;
     if (f) fclose(f);
+    scripted_objects_free();
     *out = malloc((size_t)(kept + FF_RING_ROWS) * PL_ROW_BYTES + 1);
     if (*out && kept) memcpy(*out, all, (size_t)kept * PL_ROW_BYTES);
     free(all);
-    printf("FIREFIGHT arena scenery: %lu of %lu rows of %s (kinds 0 and 7 within %.0f wu)\n", (unsigned long)kept, (unsigned long)head[1], path, (double)(ff_radius(&ff_world) + FF_SCENERY_REACH));
+    printf("FIREFIGHT arena scenery: %lu of %lu rows of %s (kinds 0 and 7 within %.0f wu, %lu script-created left out)\n", (unsigned long)kept, (unsigned long)head[1], path, (double)(ff_radius(&ff_world) + FF_SCENERY_REACH), (unsigned long)scripted);
     return kept;
 }
 
