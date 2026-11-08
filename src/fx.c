@@ -37,7 +37,7 @@ static float frand(fx_t *fx) {   /* 0..1 */
     return (float)(x >> 8) * (1.0f / 16777216.0f);
 }
 
-static float frange(fx_t *fx, float lo, float hi) { return lo + (hi - lo) * frand(fx); }
+static float frange(fx_t *fx, float lo, float hi) { return shz_lerpf(lo, hi, frand(fx)); }
 
 void fx_init(fx_t *fx) {
     memset(fx, 0, sizeof(*fx));
@@ -620,44 +620,42 @@ static void set_sprite(fx_particle_t *p, const fx_sprite_t *s) {
     p->uv[0] = s->uv[0]; p->uv[1] = s->uv[1]; p->uv[2] = s->uv[2]; p->uv[3] = s->uv[3];
 }
 
-static float lerpf(float a, float b, float t) { return a + (b - a) * t; }
-
 /* ---- pctl particles: the key track. Evaluate size, colour, rates, physics and sprite at the particle's age; 0: past the last key. ---- */
 static FX_NOINLINE int pctl_track(fx_t *fx, fx_particle_t *p, const fx_gen_t *g, float dt) {
     const fx_emitters_t *e = fx->emitters;
     const fx_key_t *k = &e->keys[g->key_first];
     float f = p->frac * (1.0f / 255.0f), cf = p->cfrac * (1.0f / 255.0f), t = p->age;
     unsigned n = g->key_count, i = 0;
-    while (i + 1 < n && t >= lerpf(k[i + 1].t0_lo, k[i + 1].t0_hi, f))
+    while (i + 1 < n && t >= shz_lerpf(k[i + 1].t0_lo, k[i + 1].t0_hi, f))
         i++;
     const fx_key_t *a = &k[i], *b = a;
-    float w = 0.0f, t1 = lerpf(a->t1_lo, a->t1_hi, f);
+    float w = 0.0f, t1 = shz_lerpf(a->t1_lo, a->t1_hi, f);
     if (t > t1 && i + 1 < n) {
         b = &k[i + 1];
-        float t0 = lerpf(b->t0_lo, b->t0_hi, f);
+        float t0 = shz_lerpf(b->t0_lo, b->t0_hi, f);
         w = t0 > t1 ? (t - t1) / (t0 - t1) : 1.0f;
         if (w > 1.0f)
             w = 1.0f;
     }
-    float size = lerpf(lerpf(a->size_lo, a->size_hi, f), lerpf(b->size_lo, b->size_hi, f), w) * p->smult;
+    float size = shz_lerpf(shz_lerpf(a->size_lo, a->size_hi, f), shz_lerpf(b->size_lo, b->size_hi, f), w) * p->smult;
     p->size0 = p->size1 = size;
     float argb[4];
     for (int c = 0; c < 4; c++) {
         float r = c ? cf : f;   /* randomize_particle_variables: alpha and the colour fraction are separate draws */
-        argb[c] = lerpf(lerpf(a->argb_lo[c], a->argb_hi[c], r), lerpf(b->argb_lo[c], b->argb_hi[c], r), w) * p->mult[c];
+        argb[c] = shz_lerpf(shz_lerpf(a->argb_lo[c], a->argb_hi[c], r), shz_lerpf(b->argb_lo[c], b->argb_hi[c], r), w) * p->mult[c];
     }
     p->alpha = argb[0];
     p->rgb[0] = argb[1]; p->rgb[1] = argb[2]; p->rgb[2] = argb[3];
-    p->drag = lerpf(a->drag, b->drag, w);
-    p->grav = lerpf(a->grav, b->grav, w);
+    p->drag = shz_lerpf(a->drag, b->drag, w);
+    p->grav = shz_lerpf(a->grav, b->grav, w);
     const fx_key_t *shown = w > 0.5f ? b : a;   /* adaptation: OpenCE draws both states' sprites weighted (particle_systems.c :1498-1528) */
     const fx_seq_t *sq = &e->seqs[shown->seq];
     float rate;
     if (g->flags & FXG_ROTATIONAL)   /* build_sprite_rotational: the face-on sprite is sprite_count x rotation / 2 pi */
-        rate = lerpf(lerpf(a->rot_lo, a->rot_hi, f), lerpf(b->rot_lo, b->rot_hi, f), w) * (float)sq->count * (1.0f / TWO_PI);
+        rate = shz_lerpf(shz_lerpf(a->rot_lo, a->rot_hi, f), shz_lerpf(b->rot_lo, b->rot_hi, f), w) * (float)sq->count * (1.0f / TWO_PI);
     else {
-        rate = lerpf(lerpf(a->anim_lo, a->anim_hi, f), lerpf(b->anim_lo, b->anim_hi, f), w);
-        p->spin = lerpf(lerpf(a->rot_lo, a->rot_hi, f), lerpf(b->rot_lo, b->rot_hi, f), w) * p->rmult;
+        rate = shz_lerpf(shz_lerpf(a->anim_lo, a->anim_hi, f), shz_lerpf(b->anim_lo, b->anim_hi, f), w);
+        p->spin = shz_lerpf(shz_lerpf(a->rot_lo, a->rot_hi, f), shz_lerpf(b->rot_lo, b->rot_hi, f), w) * p->rmult;
     }
     p->frame += rate * p->rmult * dt;
     p->flags = (uint8_t)((p->flags & ~FX_ADDITIVE) | (shown->blend ? FX_ADDITIVE : 0));
@@ -764,7 +762,7 @@ static FX_NOINLINE void pctl_spawn(fx_t *fx, fx_emitter_t *em, unsigned index, u
     const fx_key_t *last = &e->keys[g->key_first + g->key_count - 1];
     float pos[3] = { at.x, at.y, at.z };
     float f = frand(fx);
-    float life = lerpf(last->t1_lo, last->t1_hi, f);
+    float life = shz_lerpf(last->t1_lo, last->t1_hi, f);
     if (life <= 0.0f)
         life = 1.0f / TICKS;   /* states of no duration: the particle is made, updated once, then removed */
     fx_particle_t *p = spawn(fx, 0, FX_FADE_TIMES | (k0->blend ? FX_ADDITIVE : 0), pos, life, 0.0f, 0.0f);
@@ -857,15 +855,15 @@ static FX_NOINLINE void pctl_update(fx_t *fx, fx_emitter_t *em, unsigned index, 
                 now = *s;
                 if (t->trans >= 0) {   /* the 10 type variables lerped by time left / length */
                     float w = t->length > 0.0f ? t->time_left / t->length : 0.0f;
-                    w = w < 0.0f ? 0.0f : w > 1.0f ? 1.0f : w;
+                    w = shz_saturatef(w);
                     const fx_tstate_t *n2 = &ts[t->trans];
-                    now.rate = s->rate * w + n2->rate * (1.0f - w);
-                    now.min_count = s->min_count * w + n2->min_count * (1.0f - w);
-                    now.scale = s->scale * w + n2->scale * (1.0f - w);
+                    now.rate = shz_lerpf(n2->rate, s->rate, w);
+                    now.min_count = shz_lerpf(n2->min_count, s->min_count, w);
+                    now.scale = shz_lerpf(n2->scale, s->scale, w);
                     for (int c = 0; c < 4; c++)
-                        now.argb[c] = s->argb[c] * w + n2->argb[c] * (1.0f - w);
-                    now.anim = s->anim * w + n2->anim * (1.0f - w);
-                    now.rot = s->rot * w + n2->rot * (1.0f - w);
+                        now.argb[c] = shz_lerpf(n2->argb[c], s->argb[c], w);
+                    now.anim = shz_lerpf(n2->anim, s->anim, w);
+                    now.rot = shz_lerpf(n2->rot, s->rot, w);
                 }
                 if (g->flags & FXG_MIN_SCALES) now.min_count *= em->scale_a;
                 if (g->flags & FXG_RATE_SCALES) now.rate *= em->scale_a;
@@ -948,9 +946,9 @@ static FX_NOINLINE void part_spawn(fx_t *fx, fx_emitter_t *em, const fx_gen_t *g
     p->rot = (g->flags & FXG_RANDOM_ANGLE) ? frand(fx) * TWO_PI : 0.0f;
     /* tint :2108-2137 (rgb lerped in rgb; the hsv flags are not followed) */
     float a = ((g->scale_a | g->scale_b) >> SV_TINT & 1u) ? effect_scale(em, g, 1.0f, SV_TINT) : frand(fx);
-    p->alpha = (1.0f - a) * g->tint_lo[0] + g->tint_hi[0] * a;
+    p->alpha = shz_lerpf(g->tint_lo[0], g->tint_hi[0], a);
     for (int c = 0; c < 3; c++) {
-        p->rgb[c] = lerpf(g->tint_lo[c + 1], g->tint_hi[c + 1], a);
+        p->rgb[c] = shz_lerpf(g->tint_lo[c + 1], g->tint_hi[c + 1], a);
         if (!(g->flags & FXG_SELF_ILLUM))   /* particle_new :959-985: lit by light_particle unless self illuminated */
             p->rgb[c] *= em->light[c];
     }
