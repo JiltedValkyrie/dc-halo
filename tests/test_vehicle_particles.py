@@ -51,7 +51,8 @@ class Wiring(unittest.TestCase):
         self.assertIn("if(timer<vehicle_fx_period(0.25f,vehicle_fx_density())) return;", self.level)                       # the damaged vehicles' smoke
         self.assertIn("if (i >= att_insts && i < att_script0) rate *= vehicle_fx_density();", self.level)                     # the vehicles' attachment emitters
         self.assertIn("if (e->vehicle) c = (float)vehicle_fx_count((unsigned)c, vehicle_fx_density());", self.matfx)          # tyre effects and the death effect
-        self.assertIn("start((unsigned)r, point, forward, 0.0f, 1, 1);", self.matfx)                                          # matfx_effect: the vehicle death effect
+        self.assertIn("start((unsigned)r, point, forward, 0.0f, 1, vehicle);", self.matfx)                                    # death_effect (#111: shared with the Flood body effects)
+        self.assertIn("int matfx_effect(uint32_t effect_tag, const float point[3], const float forward[3]) { return death_effect(effect_tag, point, forward, 1); }", self.matfx)                                          # matfx_effect: the vehicle death effect
         self.assertIn("start((unsigned)r, point, forward, scale, 0, 1);", self.matfx)                                         # matfx_vehicle: a tyre slip event
         self.assertIn("start((unsigned)r, point, normal, 0.0f, 0, 0);", self.matfx)                                           # a foot effect is not a vehicle's
         # no random number in the density itself

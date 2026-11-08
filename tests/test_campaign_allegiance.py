@@ -221,8 +221,10 @@ class WiringTests(unittest.TestCase):
         level = read("src/level.c")
         code = re.sub(r"/\*.*?\*/", "", level, flags=re.S)
         code = re.sub(r"^_Static_assert\(.*?\);[^\n]*$", "", code, flags=re.M)   # a compile time roster check (firefight_waves.h) compares nothing at run time
-        for needle in ("GP_COVENANT", "GP_FLOOD", "faction>=", "faction >=", "faction!=GP_HUMAN", "faction!=GP_SENTINEL"):
+        for needle in ("faction>=", "faction >=", "faction!=GP_HUMAN", "faction!=GP_SENTINEL"):
             self.assertNotIn(needle, code, needle)
+        for faction in ("GP_COVENANT", "GP_FLOOD"):   # the faction words alone: GP_FLOODCOMBAT is an actor KIND (#111 flood_fx_event asks the kind), not a faction
+            self.assertIsNone(re.search(r"\b" + faction + r"\b", code), faction)
         # the helper's definition and six sites: the four below, object_reach_rule's actor branch (OBJECT DISTANCE: a hostile actor is never faded out, level.c
         # object_reach_rule asks the helper, it compares no faction number) and placement_enemy (a live hostile actor keeps its authored lowest mesh far away)
         self.assertEqual(code.count("faction_hostile_to_player("), 9)   # + ENEMY HIDE (level.c actor_veil_frame); 9: one more site from another lane (2026-10-30)
