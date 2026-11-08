@@ -24,6 +24,10 @@
 #define DETOUR_TICKS 40              /* a detour is given up after this long */
 #define DETOUR_MEMO_DIST 0.1f        /* #122: wu a stuck unit moves before a detour it found none of is probed again */
 #define DETOUR_MEMO_TURN 0.1f        /* #122: rad its heading turns before the same */
+#ifndef DETOUR_SPREAD
+#define DETOUR_SPREAD 2              /* #122 DETOUR RINGS: 2 one ring of two headings a tick, the best of all six after the third (default); 1 the same, the first ring with a way round wins (rubbed more: ai_walk); 0 all six at once */
+#endif
+#define DETOUR_RINGS 3
 #define CHASE_RANGE 4.0f             /* wu: an engaged unit with no firing position walks to its target until it is this near (gameplay.c move_actor, unchanged) */
 #define CHARGE_ACCEPT_RADIUS 1.5f    /* wu: a weaponless charger paths to within this of its target (action_charge.c:771 MAX(1.5, target_range), target_range 0 without a ranged weapon) */
 #define TELEPORT_DIST 2.0f           /* wu a unit cannot walk between two ticks of steering: a teleport or a checkpoint restore */
@@ -463,6 +467,9 @@ typedef struct {
     int16_t dest_cluster;   /* its cluster, -1 outside every cluster or without a nav */
     uint8_t detour_none;    /* #122: > 0: no detour was found from detour_from toward detour_base at this length (DETOUR_LENGTH units); 0: none known */
     float detour_from[3], detour_base;   /* [2] unused (dist2d) */
+    uint8_t detour_ring;    /* #122 DETOUR RINGS: > 0: the next ring to probe (the search began at a strike), 0: no search */
+    uint8_t detour_found;   /* the search has a way round in `detour` */
+    float detour_len, detour_best;   /* the search's probe length and its best score */
     float pts[MAX_PATH][3];
 } nav_cache_t;
 static nav_cache_t nav_cache[GP_MAX_ACTORS];
@@ -538,13 +545,14 @@ static int body_reach_start(const ai_world_t *w, const gameplay_actor_t *a, cons
 }
 
 /* The stuck unit's way round: of six headings turned 45, 90 and 135 degrees either side of the goal, the one the body can walk for `length`
- * that ends nearest the destination. Returns 0 when every heading is blocked. */
-static int pick_detour(const ai_world_t *w, const gameplay_actor_t *a, const float target[3], const float dest[3], float length, float out[3]) {
-    static const float turn[6] = { 1.5707963f, -1.5707963f, 0.7853982f, -0.7853982f, 2.3561945f, -2.3561945f };
+ * that ends nearest the destination. Returns 0 when every heading is blocked. #122 DETOUR RINGS: the headings of rings first .. first + count - 1 (ring 0: +-45,
+ * 1: +-90, 2: +-135), scored against *best (the caller's running best, 1.0e30 at the start); out is written only for a heading that beats it. */
+static int pick_detour(const ai_world_t *w, const gameplay_actor_t *a, const float target[3], const float dest[3], float length, int first, int count, float *best_io, float out[3]) {
+    static const float turn[6] = { 0.7853982f, -0.7853982f, 1.5707963f, -1.5707963f, 2.3561945f, -2.3561945f };
     float base = shz_atan2f(target[1] - a->pos[1], target[0] - a->pos[0]);
-    float best = 1.0e30f;
+    float best = *best_io;
     int found = 0;
-    for (int k = 0; k < 6; k++) {
+    for (int k = first * 2; k < (first + count) * 2; k++) {
         shz_sincos_t sc = shz_sincosf(base + turn[k]);
         float end[3] = { a->pos[0] + sc.cos * length, a->pos[1] + sc.sin * length, a->pos[2] };
         float reach = body_reach(w, a, a->pos, end);
@@ -555,7 +563,24 @@ static int pick_detour(const ai_world_t *w, const gameplay_actor_t *a, const flo
         float d = dist2d(end, dest) + (1.0f - reach) * length * DETOUR_PARTIAL_COST;
         if (d < best) { best = d; memcpy(out, end, sizeof(end)); found = 1; }
     }
+    *best_io = best;
     return found;
+}
+
+/* #122 DETOUR RINGS (DEPARTURE, timing only, F-STEER-BUDGET; the detour itself is a Dreamcast substitute, see the steering note): her a50 boot (episode 2) showed the
+ * stuck detour's six probes in one tick at 30 chunks, 55 ms. The search runs one ring of two headings a tick (+-45, then +-90, then +-135) and takes the best of all six after
+ * the third (DETOUR_SPREAD 2, the same pick as all six at once), so a strike costs at most two probes a tick; the unit holds where it stands meanwhile (steer_to). Taking the
+ * first ring with a way round (DETOUR_SPREAD 1) rubbed walls more (ai_walk walks 84.6 -> 127.6 thwarted per 100 wu). nc->detour holds the best so far. Returns 1: a way round
+ * is in nc->detour; 0: the next ring next tick; -1: every heading blocked. */
+static int detour_search(const ai_world_t *w, const gameplay_actor_t *a, nav_cache_t *nc, const float target[3], const float dest[3]) {
+    for (;;) {
+        if (pick_detour(w, a, target, dest, nc->detour_len, nc->detour_ring - 1, 1, &nc->detour_best, nc->detour)) nc->detour_found = 1;
+        const int last = nc->detour_ring >= DETOUR_RINGS;
+        nc->detour_ring = last ? 0 : (uint8_t)(nc->detour_ring + 1);
+        if (nc->detour_found && (last || DETOUR_SPREAD == 1)) { nc->detour_ring = 0; return 1; }
+        if (last) return -1;
+        if (DETOUR_SPREAD) return 0;
+    }
 }
 
 /* Sets the unit's goal toward `dest` (the next path point, or a detour). Returns 1 when the unit has given up on reaching it (stuck
@@ -574,7 +599,7 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
     if (nc->key == key && dist2d(a->pos, nc->seen) > TELEPORT_DIST) nc->key = 0;   /* moved by something other than its own walking: start the plan and the strikes afresh */
     nc->seen[0] = a->pos[0]; nc->seen[1] = a->pos[1];
     if (nc->key != key) {
-        nc->key = key; nc->strikes = 0; nc->detour_ticks = 0; nc->window = 0;
+        nc->key = key; nc->strikes = 0; nc->detour_ticks = 0; nc->window = 0; nc->detour_ring = 0;
         nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1];
         nav_plan(w, nc, a, dest);
     } else {
@@ -620,28 +645,36 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
         }
     }
     const float *target = nc->index < nc->count ? nc->pts[nc->index] : dest;
+    int found = 0;
+    if (nc->detour_ring) {   /* #122 DETOUR RINGS: the next ring of the search a strike began */
+        ai_probe_caller = AI_PROBE_DETOUR;
+        found = w && w->body_trace ? detour_search(w, a, nc, target, dest) : -1;
+        ai_probe_caller = AI_PROBE_OTHER;
+        if (found < 0) { nc->detour_none = nc->strikes; nc->detour_from[0] = a->pos[0]; nc->detour_from[1] = a->pos[1]; nc->detour_base = shz_atan2f(target[1] - a->pos[1], target[0] - a->pos[0]); }
+    }
     /* Stuck: the body was blocked for STUCK_BLOCKED_TICKS moves in a row (movement thwarted), or covered under STUCK_MIN_PROGRESS in a
      * STUCK_WINDOW while it was told to go. The plan is made again from where it stands, and a detour is tried. */
-    if (++nc->window >= STUCK_WINDOW || a->blocked >= STUCK_BLOCKED_TICKS) {
+    if (found <= 0 && (++nc->window >= STUCK_WINDOW || a->blocked >= STUCK_BLOCKED_TICKS)) {
         float moved = dist2d(a->pos, nc->ref);
         if (a->blocked >= STUCK_BLOCKED_TICKS || moved < STUCK_MIN_PROGRESS) {
             if (nc->strikes < 255) nc->strikes++;
             if (nc->strikes < GIVE_UP_STRIKES) {
                 nav_plan(w, nc, a, dest);
-                float detour[3];
                 /* #122 (her a50 log: one blocked unit, a hitch every STUCK_BLOCKED_TICKS): a unit stuck on the same spot, toward the same heading, that found no detour there at this
                  * length or a longer one, finds none again (the world has not moved: the six probes would give the same six answers); it goes on to its next strike. */
                 const float base = shz_atan2f(target[1] - a->pos[1], target[0] - a->pos[0]);
                 const int known_none = nc->detour_none >= nc->strikes && dist2d(a->pos, nc->detour_from) < DETOUR_MEMO_DIST && fabsf(base - nc->detour_base) < DETOUR_MEMO_TURN;
-                ai_probe_caller = AI_PROBE_DETOUR;
-                const int got_detour = !known_none && w && w->body_trace && pick_detour(w, a, target, dest, DETOUR_LENGTH * (float)nc->strikes, detour);
-                ai_probe_caller = AI_PROBE_OTHER;
-                if (!got_detour && !known_none && w && w->body_trace) { nc->detour_none = nc->strikes; nc->detour_from[0] = a->pos[0]; nc->detour_from[1] = a->pos[1]; nc->detour_base = base; }
-                else if (got_detour) nc->detour_none = 0;
-                if (got_detour) {
-                    memcpy(nc->detour, detour, sizeof(detour));
+                if (!known_none && !nc->detour_ring && w && w->body_trace) {   /* #122 DETOUR RINGS: a new search, its first ring now */
+                    nc->detour_ring = 1; nc->detour_found = 0; nc->detour_len = DETOUR_LENGTH * (float)nc->strikes; nc->detour_best = 1.0e30f;
+                    ai_probe_caller = AI_PROBE_DETOUR;
+                    found = detour_search(w, a, nc, target, dest);
+                    ai_probe_caller = AI_PROBE_OTHER;
+                    if (found < 0) { nc->detour_none = nc->strikes; nc->detour_from[0] = a->pos[0]; nc->detour_from[1] = a->pos[1]; nc->detour_base = base; }
+                }
+                if (found > 0) nc->detour_none = 0;
+                if (found > 0) {
+                    memcpy(a->goal, nc->detour, sizeof(a->goal));
                     nc->detour_ticks = DETOUR_TICKS;
-                    memcpy(a->goal, detour, sizeof(a->goal));
                     a->goal_valid = 1;
                     a->blocked = 0; nc->window = 0; nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1];
                     return 0;
@@ -651,6 +684,19 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
             a->blocked = 0;
         } else if (moved >= 2.0f * STUCK_MIN_PROGRESS) nc->strikes = 0;
         nc->window = 0; nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1];
+    }
+    if (nc->detour_ring && !found) {   /* #122 DETOUR RINGS: the search goes on next tick; the unit holds where it is (pushing on would rub the wall it is stuck on) */
+        memcpy(a->goal, a->pos, sizeof(a->goal));
+        a->goal_valid = 1;
+        return 0;
+    }
+    if (found > 0) {   /* #122 DETOUR RINGS: a later ring found the way round */
+        nc->detour_none = 0;
+        memcpy(a->goal, nc->detour, sizeof(a->goal));
+        nc->detour_ticks = DETOUR_TICKS;
+        a->goal_valid = 1;
+        a->blocked = 0; nc->window = 0; nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1];
+        return 0;
     }
     memcpy(a->goal, target, sizeof(a->goal));
     a->goal_valid = 1;
@@ -2103,7 +2149,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
             const int blocked = reach < 0.999f;
             pick_memo_put(slot, pick_wait[q].position, pick_wait[q].from, blocked);
             const gameplay_actor_t *o = &g->actors[slot];
-            if (blocked && o->occupied && o->id < s->rows) {   /* the position it holds is walled off: it chooses again at its next timeslice */
+            if (blocked && o->occupied && o->id < s->rows && dist2d(o->pos, pick_wait[q].from) < PICK_MEMO_DIST) {   /* the position it holds is walled off from here: it chooses again at its next timeslice */
                 ai_unit_t *ou = &s->unit[o->id];
                 if (ou->position >= 0 && ou->encounter < d->encounter_count && d->encounters[ou->encounter].first_position + (uint32_t)ou->position == pick_wait[q].position) ou->reselect = 0;
             }
