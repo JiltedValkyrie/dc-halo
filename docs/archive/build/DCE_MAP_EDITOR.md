@@ -52,7 +52,7 @@ them again):
    timeline).
 2. **Select**: click in the viewport, click or Ctrl/Shift-click in the Outliner, click a group to take all of it, or right-click
    > *Select all of this model*. Viewport and Outliner stay in sync both ways. The status bar and the hover tooltip say what a
-   thing is in one line, for example `Crate #12 - Props - a10b - 3D model, low detail - a script creates it`.
+   thing is in one line, for example `Crate #12 - Props - a10b - 3D model, low detail`.
    The Outliner lists things by plain category (**People, Enemies & allies** (spawns by faction), **Vehicles, Doors & switches**
    (a door's model and its door marker together, under its name), **Props, Weapons & pickups, Lights, Triggers, Script events,
    Start points**) with plain names (the level's own name in brackets) and notes: *Removed*, *Script uses it*, *Not in campaign*.
@@ -87,6 +87,18 @@ them again):
    it live (you can keep editing; closing the window does not stop it) and ends with **Done** or **Build failed** and the reason.
    A second build is refused while one runs. The editor never copies or promotes an image. `make disc` and `python tools/assets/build_map.py --map a10` still work as before; the build
    writes placement overrides into `.pl` byte 29 and cutscene overrides into `cinematics.bin`.
+
+## Position readout and object IDs (#121)
+
+The 3D view always shows, bottom left, the **camera** x y z with its facing and pitch. A left click adds the **object** (its origin, the
+number the .pl, the serial log and `src/level.c` use) and the **surface** point under the cursor (level geometry too). The numbers are the
+game's own: Z up, +X forward at yaw 0, world units, two decimals, no flip (bsp5_door, machine:223, reads x -54.79 y -19.51 z 2.04).
+**Ctrl+C** copies the lines. One selected level object also gets Details rows: **ID** (`scenery:181`), **Name index** (`150  bsp5_bank`),
+**Placement flags** (bit 0 = not automatic), **OpenCE** (placed at level load, or *Not placed by OpenCE: not automatic, no script creates
+it*: objects.c object_new_from_scenario skips it) and **Scripts** (the compiled mission events that name it; scripts.json keeps object
+names as raw ids, so only the campaign package's create / destroy / door events are listed). A not-automatic row's label says NOT
+AUTOMATIC. The Outliner search matches the id (`scenery:181`). *Remove from game* warns only when a script really references the object.
+Editor only: no game RAM, VRAM or audio cost.
 
 ## Remove from game (Delete)
 
@@ -215,7 +227,7 @@ The header says *1 thing selected* / *N things selected*; every field has hover 
 | **Show as** (3D model / Flat picture (card) / Automatic = Model / Card / Default, nothing checked when the selection disagrees) | always |
 | **Model**, **Look variant** | cutscene actors only, and all selected actors share one model (otherwise hidden, not greyed) |
 | Card status per model, **Bake card** / **Bake all missing** | always (per distinct model; Bake disabled with the reason when excluded) |
-| Read-only rows (*What* = the category, name, kind, model, alive, in campaign, script created, *Script uses it*, *Draws out to*) | always; source-specific rows only when the selection does not mix cutscene actors and placements |
+| Read-only rows (*What* = the category, name, kind, model, alive, in campaign, *Script uses it* (real script references only), *Draws out to*; one level object also ID, Name index, Placement flags, OpenCE, Scripts) | always; source-specific rows only when the selection does not mix cutscene actors and placements |
 | **In the game**, **Visible up to** (metres) | level placements (the box is greyed with the reason for doors and switches); AI spawns get *In the game*; cutscene actors show it greyed with the reason |
 | **MOVE** X / Y / Z (wu), **Turn** (degrees), **Reset** | cutscene actors and level placements (greyed with the reason for doors, switches, script-named objects, `.pl` biped / vehicle rows); not gameplay markers |
 | **Detail** (a dropdown: Automatic / Always high / Always low, then the model's own detail levels, greyed) | anything drawn with a model that has two detail levels; greyed with *The game always shows heroes in full detail* for hero models and cutscene movie stars, and *This model has only one detail level* when its far version is missing or the same |

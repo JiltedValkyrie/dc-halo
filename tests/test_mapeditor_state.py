@@ -1026,7 +1026,9 @@ class RemoveFromGame(StateCase):
         s.delete(["pl:biped:2"])
         self.assertTrue(s.lookup("pl:biped:2").disabled)
         self.cut("level:a10b")
-        self.assertEqual(s.can_delete(["pl:scenery:0"]).ask, [("pl:scenery:0", "a script creates it")])   # 'not automatic'
+        plan = s.can_delete(["pl:scenery:0"])   # 'not automatic' and no script creates it (#121): OpenCE never places it, no script warning, a plain note
+        self.assertEqual((plan.ask, plan.keys), ([], ["pl:scenery:0"]))
+        self.assertEqual(plan.notes, [("pl:scenery:0", S.NEVER_PLACED_TEXT)])
 
     def test_removed_props_leave_the_cutscene_context(self):
         # bug: a removed placement was still drawn as a cutscene prop (catalog.context_entities filtered only in_campaign)
@@ -1150,6 +1152,21 @@ class SharedFieldRules(StateCase):
         self.assertEqual(dict(f.extras)["In campaign"], "no")        # biped .pl rows are skipped by the campaign runtime
         f = self.state.shared_fields(["pl:machine:0"])
         self.assertEqual(dict(f.extras)["In campaign"], "yes")
+
+    def test_one_placement_shows_its_id_flags_and_whether_opence_places_it(self):
+        # #121: a level object names itself for a bug report; a 'not automatic' row no script creates is NOT PLACED, said once, with no script claim
+        self.cut("level:a10b")
+        ex = dict(self.state.shared_fields(["pl:scenery:0"]).extras)
+        self.assertEqual(ex["ID"], "scenery:0")
+        self.assertTrue(ex["OpenCE"].startswith("Not placed by OpenCE"))
+        self.assertEqual(ex["Scripts"], "none")
+        self.assertNotIn("Script created", ex)
+        self.assertNotIn("Script uses it", ex)
+        ex = dict(self.state.shared_fields(["pl:scenery:1"]).extras)
+        self.assertEqual(ex["OpenCE"], "placed at level load (automatic)")
+        ex = dict(self.state.shared_fields(["pl:scenery:0", "pl:scenery:1"]).extras)   # several: no per-object rows
+        self.assertNotIn("ID", ex)
+        self.assertIn("Not automatic", ex)
 
     def test_representation_value_or_mixed(self):
         self.cut()
@@ -1440,8 +1457,8 @@ class OutlinerAndFilters(StateCase):
         self.assertNotIn("Not in the campaign", items["pl:machine:0"].tooltip)
         self.cut("level:a10b")
         items = {i.key: i for i in self.state.outliner_items()}
-        self.assertIn("script", items["pl:scenery:0"].tooltip)
-        self.assertIn("Script uses it", items["pl:scenery:0"].badges)          # 'not automatic': a script creates it
+        self.assertNotIn("script", items["pl:scenery:0"].tooltip)
+        self.assertNotIn("Script uses it", items["pl:scenery:0"].badges)       # 'not automatic' alone is no script (#121): only a real reference counts
 
     def test_filters(self):
         items = self.items()
