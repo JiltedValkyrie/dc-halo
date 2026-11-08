@@ -2,7 +2,7 @@
   "actors": [],
   "baseline": "4e00d827be274f5289882125490acfd2c6c0c5661229535658ad2740b9ab609e",
   "created_utc": "2026-11-01T03:08:01.271261+00:00",
-  "id": "ff0adc48-d1bf-5a8c-bc9c-63608f7119ef",
+  "id": "1af8d934-e119-53cc-891c-d216c8ae12d7",
   "name": "Recommended Settings",
   "placements": [
     {
@@ -638,6 +638,7 @@
     },
     {
       "block_index": 2,
+      "disabled": true,
       "kind": "biped",
       "lod": "low",
       "model_tag": 347,
@@ -650,6 +651,7 @@
     },
     {
       "block_index": 3,
+      "disabled": true,
       "kind": "biped",
       "lod": "low",
       "model_tag": 347,
@@ -662,6 +664,7 @@
     },
     {
       "block_index": 4,
+      "disabled": true,
       "kind": "biped",
       "lod": "low",
       "model_tag": 347,
@@ -1637,18 +1640,21 @@
       "squad": "far_grunt"
     },
     {
+      "disabled": true,
       "encounter": "lz_search",
       "id": 58,
       "lod": "low",
       "squad": "pass_jackal"
     },
     {
+      "disabled": true,
       "encounter": "lz_search",
       "id": 59,
       "lod": "low",
       "squad": "pass_jackal"
     },
     {
+      "disabled": true,
       "encounter": "lz_search",
       "id": 60,
       "lod": "low",
