@@ -469,6 +469,7 @@ typedef struct {
     float detour_from[3], detour_base;   /* [2] unused (dist2d) */
     uint8_t detour_ring;    /* #122 DETOUR RINGS: > 0: the next ring to probe (the search began at a strike), 0: no search */
     uint8_t detour_found;   /* the search has a way round in `detour` */
+    uint8_t detour_tick;    /* steer_tick (low byte) of the search's last ring; it began at detour_from */
     float detour_len, detour_best;   /* the search's probe length and its best score */
     float pts[MAX_PATH][3];
 } nav_cache_t;
@@ -575,6 +576,7 @@ static int pick_detour(const ai_world_t *w, const gameplay_actor_t *a, const flo
 static int detour_search(const ai_world_t *w, const gameplay_actor_t *a, nav_cache_t *nc, const float target[3], const float dest[3]) {
     for (;;) {
         if (pick_detour(w, a, target, dest, nc->detour_len, nc->detour_ring - 1, 1, &nc->detour_best, nc->detour)) nc->detour_found = 1;
+        nc->detour_tick = (uint8_t)steer_tick;
         const int last = nc->detour_ring >= DETOUR_RINGS;
         nc->detour_ring = last ? 0 : (uint8_t)(nc->detour_ring + 1);
         if (nc->detour_found && (last || DETOUR_SPREAD == 1)) { nc->detour_ring = 0; return 1; }
@@ -646,6 +648,8 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
     }
     const float *target = nc->index < nc->count ? nc->pts[nc->index] : dest;
     int found = 0;
+    if (nc->detour_ring && ((uint8_t)((uint8_t)steer_tick - nc->detour_tick) != 1u || dist2d(a->pos, nc->detour_from) > DETOUR_MEMO_DIST))
+        nc->detour_ring = 0;   /* #122 (Parity): a search the unit walked away from, or one a tick went by without, is dropped (its rings were probed from elsewhere) */
     if (nc->detour_ring) {   /* #122 DETOUR RINGS: the next ring of the search a strike began */
         ai_probe_caller = AI_PROBE_DETOUR;
         found = w && w->body_trace ? detour_search(w, a, nc, target, dest) : -1;
@@ -666,6 +670,7 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
                 const int known_none = nc->detour_none >= nc->strikes && dist2d(a->pos, nc->detour_from) < DETOUR_MEMO_DIST && fabsf(base - nc->detour_base) < DETOUR_MEMO_TURN;
                 if (!known_none && !nc->detour_ring && w && w->body_trace) {   /* #122 DETOUR RINGS: a new search, its first ring now */
                     nc->detour_ring = 1; nc->detour_found = 0; nc->detour_len = DETOUR_LENGTH * (float)nc->strikes; nc->detour_best = 1.0e30f;
+                    nc->detour_none = 0; nc->detour_from[0] = a->pos[0]; nc->detour_from[1] = a->pos[1];   /* where it began (the memo of an earlier spot is not this one: known_none) */
                     ai_probe_caller = AI_PROBE_DETOUR;
                     found = detour_search(w, a, nc, target, dest);
                     ai_probe_caller = AI_PROBE_OTHER;

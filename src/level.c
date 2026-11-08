@@ -29260,10 +29260,21 @@ static void pickup_sounds_find(void) {
     }
 }
 /* #111 (Lead ruling 2026-11-08, option A): the Flood death effects' own sounds (OpenCE: the snd! part of `body depleted` / `body destroyed`; matfx never carries effect parts),
- * one permutation each (die 8,833 B, carrier_boom 21,152..31,729 B), loaded after the early tiers (a30_a's allies, the details, d40's chatter) and before the response
- * variety under AICA_LAZY_HEADROOM (Lead 2026-11-08: voices first, the variety gives); on a map whose variety is capped (c40) the capped variety gives nothing, so they
- * load after the T4 chatter under that map's chatter headroom instead (Lead 2026-11-08). The die first: on a tight map the boom is the one refused, with a row that names
- * the map and the bytes. sfx_play plays resident clips only: a refused one is silent, never a CD read in a pop. */
+ * one permutation each (die 8,833 B, carrier_boom 21,152..31,729 B). Rank (Lead 2026-11-08, her c20 boot b72: vehl0 104 KB refused after them): voices > the vehicle and
+ * machine loops > these > the response variety. So they load LAST of the gameplay sounds, after the chatter and the vehicle loops, on every map, under AICA_LAZY_HEADROOM (a
+ * capped-variety map, c40: its chatter headroom), and the variety leaves their bytes free (sound_reserve_bytes). The die first: on a tight map the boom is the one refused,
+ * with a row that names the map and the bytes. sfx_play plays resident clips only: a refused one is silent, never a CD read in a pop. */
+/* The AICA bytes the response variety leaves free above AICA_LAZY_HEADROOM for what ranks above it and loads after it (Lead 2026-11-08): this BSP's vehicle and machine loop
+ * blocks (vehl<n>) that are not resident yet (a map without vehicles.bin, a10 and c20, loads them after the chatter; the others loaded them first, 0 here) and the Flood sounds. */
+static uint32_t sound_reserve_bytes(void) {
+    uint32_t bytes = 0;
+    for (uint32_t i = 0, n = sfx_block_count(); i < n; i++) {
+        sfx_block_t b;
+        if (sfx_block_get(i, &b) == 0 && !strncmp(b.name, "vehl", 4) && sfx_block_in_area(i)) bytes += sfx_block_need_bytes(b.first, b.count);
+    }
+    for (int k = 0; k < 2; k++) if (flood_snd[k] != WPN_NONE) bytes += sfx_first_bytes(flood_snd[k]);
+    return bytes;
+}
 static void flood_sounds_preload(const char *map, uint32_t headroom) {
     static const char *const what[2] = { "infection die", "carrier_boom" };
     sfx_set_preload_headroom(headroom);
@@ -37046,15 +37057,16 @@ resident_fallback:
         const uint32_t aica_chat0 = sfx_resident_bytes();
         if (chatter_first) aivox_prepare_chatter(&aivox);
         const uint32_t aica_chat_early = sfx_resident_bytes() - aica_chat0;
-        if (campaign_mode && !variety_cap_bytes()) flood_sounds_preload(name, AICA_LAZY_HEADROOM);   /* #111 (Lead 2026-11-08): the Flood death sounds after the early allies, details and chatter, before the variety; die first */
         const uint32_t aica_first = sfx_resident_bytes();
         if (campaign_mode && !firefight_mode) {   /* AICA tiers 3b and 4 (her ruling 2026-10-31: ambience before variety, variety before chatter): the material responses' other permutations, then the
                                                    * units' chatter blocks (aivox.py v_<x>_c: idle, sighted, friend died), both under the same lazy headroom; what does not fit is left out (sfx_play plays resident permutations) */
             const uint32_t vcap = variety_cap_bytes();
+            sfx_set_preload_headroom(AICA_LAZY_HEADROOM + sound_reserve_bytes());   /* the vehicle loops and the Flood sounds load after it and rank above it (sound_reserve_bytes) */
             for (unsigned i = 0; i < aica_variety_n && (!vcap || sfx_resident_bytes() - aica_first < vcap); i++) {
                 if (vcap) preload_sound_n(aica_variety[i], VARIETY_CAP_PERMS);
                 else preload_sound(aica_variety[i]);
             }
+            sfx_set_preload_headroom(AICA_LAZY_HEADROOM);
         }
         const uint32_t aica_var = sfx_resident_bytes();
         if (!details_first) ambient_preload_details();
@@ -37062,7 +37074,6 @@ resident_fallback:
         if (campaign_mode && aivox.loaded && !allies_first) aivox_prepare_allies(&aivox);   /* T4a: the human allies' voices, the first to give (AUDIO_TIERS.md) */
         const uint32_t aica_ally = sfx_resident_bytes();
         if (campaign_mode && aivox.loaded && !chatter_first) { sfx_set_preload_headroom(chatter_headroom_bytes()); aivox_prepare_chatter(&aivox); }
-        if (campaign_mode && variety_cap_bytes()) flood_sounds_preload(name, chatter_headroom_bytes());   /* #111 (Lead 2026-11-08): capped variety (c40): after the chatter, voices first */
         sfx_set_preload_headroom(0);
         load_sound_row("variety/chatter");
         if (mp_mode && camp_vs_early) {   /* F15.aica: the vehicles' one-shots, last of the sounds: what does not fit is silent (a crash is heard late or not), never a bed, a voice or a weapon */
@@ -37086,6 +37097,10 @@ resident_fallback:
                                        (unsigned long)vehsound_loaded_bytes(), (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());   /* FFVEH4: no vehicles.bin */
         }
         vehsound_set_no_vehicles(0);
+        if (campaign_mode) {   /* #111: the Flood death sounds last, after the chatter and the vehicle loops (Lead 2026-11-08: voices > loops > these > variety); die first */
+            flood_sounds_preload(name, variety_cap_bytes() ? chatter_headroom_bytes() : AICA_LAZY_HEADROOM);
+            sfx_set_preload_headroom(0);
+        }
         /* Halo: DCE DEPARTURE (OUTPOST, docs/archive/outpost/OUTPOST.md 2.3): the characters' voices come LAST, after the weapons, the vehicle loops and the footsteps: a voice loads only when its
          * block plus 16 KB still fits the AICA budget left, so a voice that does not fit is dropped and never the engine loop or the tyre sounds. No table (no Halo 2 import) or no cast
          * (the OUTPOST layer sets one with ov_set_cast before the load) = nothing loads and nothing speaks; FIREFIGHT outside OUTPOST is unchanged. */
