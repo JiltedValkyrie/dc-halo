@@ -351,6 +351,15 @@ class LayerTests(unittest.TestCase):
         self.assertIn("for (unsigned t = GALLERY_HALO_RIM; t < nt; t++)   /* the band only", level)
         self.assertEqual(level.count("holo_planet_glow_draw(m);"), 1)
 
+    def test_library_holo_control_adds_full(self):
+        """#108: the control's additive parts are ONE x ONE (OpenCE 'add'), the circuit field in its map's colour, not its alpha's one trace; that model only."""
+        level = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding="utf-8")
+        name = '"levels\\\\b40\\\\devices\\\\holo halo control\\\\holo halo control"'
+        self.assertIn("m->add_full = name && !strcmp(name, " + name + ");", level)
+        self.assertIn("nm->add_full = tn && !strcmp(tn, " + name + ");", level)
+        self.assertIn("(m->cortana || m->add_full ? GPU_TEXTURE_HDR(t, add_full) : GPU_TEXTURE_HDR(t, add))", level)
+        self.assertEqual(level.count("m->add_full = n") + level.count("nm->add_full = t"), 2)
+
     def test_extend_layers(self):
         blob, _, _ = dcmd_v2()
         self.assertEqual(ta.extend_layers(blob, []), blob)   # no rows: byte identical

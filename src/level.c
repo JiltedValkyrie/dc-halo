@@ -6164,6 +6164,7 @@ typedef struct {
     const uint8_t *hair;        /* Cortana's hair loop: the blob's HAIR section (load_model_hair, cortana_hair_apply), NULL none */
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
     uint8_t holo_planet;        /* #108: the Library holo planet (holo_planet_glow_draw), b40 / c40 */
+    uint8_t add_full;           /* #108: additive parts ONE x ONE (OpenCE 'add': the map's alpha is not a weight), as Cortana's; 0: SRCALPHA x ONE */
     uint8_t holo_flip;          /* a holo display with a baked flipbook: HOLO_FLIP type + 1 (holo_flip_type_of), 0 none */
     uint8_t chip;               /* the Cortana data chip itself (scenery\cortana_chip\cortana_chip): its centre halo (chip_halo_draw, CHIP_HALO_IN_GAME) */
     uint8_t character;          /* character model; cutscenes keep its mesh */
@@ -8076,6 +8077,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     m->cortana = is_cortana_model_name(name);
     soft_model_flags(m);
     m->holo_flip = holo_flip_type_of(name);
+    m->add_full = name && !strcmp(name, "levels\\b40\\devices\\holo halo control\\holo halo control");   /* #108 */
     m->holo_planet = name && !strcmp(name, "levels\\b40\\devices\\holo halo solar system\\holo halo solar system");   /* #108 */
     ta_layers_multiplied_drop(m, name);   /* F78 */
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
@@ -10607,6 +10609,7 @@ static int load_models(const char *name) {
             nm->chief = tn && !strcmp(tn, CHIEF_MODEL_NAME);
             nm->cortana = is_cortana_model_name(tn);
             nm->holo_flip = holo_flip_type_of(tn);
+            nm->add_full = tn && !strcmp(tn, "levels\\b40\\devices\\holo halo control\\holo halo control");   /* #108 */
             nm->holo_planet = tn && !strcmp(tn, "levels\\b40\\devices\\holo halo solar system\\holo halo solar system");   /* #108 */
             ta_layers_multiplied_drop(nm, tn);   /* F78 */
             nm->holo = tn && (!strcmp(tn, "scenery\\cortana_chip\\cortana_chip") || !strcmp(tn, "cinematics\\effects\\cortana effects\\cortana effects"));
@@ -14572,8 +14575,10 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             if (draw_fade > 0.0f) draw_alpha = (uint8_t)(draw_alpha * draw_fade);
             pvr_poly_hdr_t mul;
             if (t && kind == KIND_MULTIPLY) mul = multiply_header(GPU_TEXTURE_HDR(t, tr));
+            /* #108 (her CE side-by-side 2026-11-07, c40 x10 frames 179 / 187): the Library control's 'holo halo control' map holds the whole circuit field in its colour and
+             * one trace in its alpha (mean 3 / 255); its two shaders are framebuffer 'add' (OpenCE: colour added, alpha no weight), so SRCALPHA x ONE drew the one trace. */
             const pvr_poly_hdr_t *header = sh4 ? &sh4der_header : !t ? &glass_header :
-                !translucent ? GPU_TEXTURE_HDR(t, op) : kind == 2 || screen ? (m->cortana ? GPU_TEXTURE_HDR(t, add_full) : GPU_TEXTURE_HDR(t, add)) : kind == KIND_MULTIPLY ? &mul : GPU_TEXTURE_HDR(t, tr);
+                !translucent ? GPU_TEXTURE_HDR(t, op) : kind == 2 || screen ? (m->cortana || m->add_full ? GPU_TEXTURE_HDR(t, add_full) : GPU_TEXTURE_HDR(t, add)) : kind == KIND_MULTIPLY ? &mul : GPU_TEXTURE_HDR(t, tr);
             if (screen)   /* the additive glow: the glass tint x SCREEN_GLASS_GAIN (draw_part's draw_kind 4 flat colour), feathered */
                 for (int k = 0; k < 3; k++) glass_rgb[k] *= SCREEN_GLASS_GAIN;
             screen_feather = screen;
