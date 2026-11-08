@@ -138,6 +138,23 @@ def emitter_fixture(last_flags=32):
     return header + b"".join(struct.pack("<4I", i * len(events), len(events), 30, 0) for i in range(3)) + b"".join(events) * 3
 
 
+def scale_fixture():
+    """#96: OP_SCALE (6) value[1] = ticks ramps the drawn scale (objects.c:1490 object_start_interpolation); 0 snaps. Obj 50 goes 1 -> 0.1 over 15 ticks from tick 3, obj 51 snaps
+    to 0.5 at tick 3, obj 52 is created with template_ord 2 (CREATE value[7] = 4 | 2 << 6) and a 2nd ramp is cut by a snap at tick 6."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    def create(tick, obj, model, flags=1):
+        return event(tick, 3, obj, model, (1, 2, 3, 0, 0, 0, 1, flags))
+    events = [
+        event(0, 2, 0, 1, (0, 0, 0, 0, 0, 0, 1.2, 0)),
+        create(0, 50, 208), create(0, 51, 208), create(0, 52, 208, 4 | 2 << 6),
+        event(3, 6, 50, 0, (0.1, 15)), event(3, 6, 51, 0, (0.5, 0)), event(3, 6, 52, 0, (3.0, 30)),
+        event(6, 6, 52, 0, (2.0, 0)),
+    ]
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, len(events) * 3, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * len(events), len(events), 30, 0) for i in range(3)) + b"".join(events) * 3
+
+
 def held_fixture():
     """A weapon in a hand (src/cinematic.h cinematic_set_held_card_test; tests/cinematic_test.c holds the test: a weapon model is 500 / 501, a hero is the parent 300).
     Bsp 1: weapon 500 (obj 20) attached to the biped 208 (obj 21) at tick 0 and detached at tick 5; weapon 501 (obj 23) attached to the hero 300 (obj 22); weapon 502 (obj 24)
@@ -790,9 +807,11 @@ class CinematicTests(unittest.TestCase):
             subprocess.run([str(exe), str(path), "reposition"], check=True)
             path.write_bytes(emitter_fixture())
             subprocess.run([str(exe), str(path), "emitter"], check=True)
-            for value in (8 | 4, 64):      # the kind has 3 bits (bit 8 never set) and the flags end at 32: both are rejected, not read as a flag
+            for value in (8 | 4, 1024):    # the kind has 3 bits (bit 8 never set) and the flags end at bits 6-9 (#96 template_ord): both are rejected, not read as a flag
                 path.write_bytes(emitter_fixture(value))
                 subprocess.run([str(exe), str(path), "reject"], check=True)
+            path.write_bytes(scale_fixture())
+            subprocess.run([str(exe), str(path), "scale"], check=True)
             path.write_bytes(lod_fixture())
             subprocess.run([str(exe), str(path), "lod"], check=True)
             for value in (0, 3):           # OP_LOD aux must be 1 (high) or 2 (low)

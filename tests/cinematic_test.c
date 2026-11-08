@@ -447,6 +447,22 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "scale")) {
+        /* tests/test_cinematic.py scale_fixture (#96): a SCALE with ticks ramps linearly from the scale it had, one without snaps, a later snap ends a ramp; template_ord from CREATE */
+        assert(cinematic_start(0) == 0);
+        assert(actor_of(52)->template_ord == 2 && actor_of(52)->kind == 4 && actor_of(50)->template_ord == 0);
+        assert(cinematic_update(3.0f / 30.0f) == 1);   /* tick 3: the ramp starts, the snap is done */
+        assert(fabsf(actor_of(50)->scale - 1.0f) < 1e-4f && fabsf(actor_of(51)->scale - 0.5f) < 1e-4f);
+        assert(cinematic_update(3.0f / 30.0f) == 1);   /* tick 6 */
+        assert(fabsf(actor_of(50)->scale - (1.0f - 0.9f * 3.0f / 15.0f)) < 1e-3f);
+        assert(fabsf(actor_of(52)->scale - 2.0f) < 1e-4f && actor_of(52)->scale_ticks == 0);   /* the snap won */
+        assert(cinematic_update(6.0f / 30.0f) == 1);   /* tick 12 */
+        assert(fabsf(actor_of(50)->scale - (1.0f - 0.9f * 9.0f / 15.0f)) < 1e-3f);
+        assert(cinematic_update(9.0f / 30.0f) == 1);   /* tick 21: done */
+        assert(fabsf(actor_of(50)->scale - 0.1f) < 1e-4f && actor_of(50)->scale_ticks == 0 && fabsf(actor_of(52)->scale - 2.0f) < 1e-4f);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "hide")) {
         /* tests/test_cinematic.py hide_fixture: OP_HIDE hides the actor; a hidden actor's model is neither a card nor a mesh use */
         cinematic_model_use_t uses[8];
