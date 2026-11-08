@@ -165,8 +165,6 @@ static void placed_bodies_sync(int now) { (void)now; }
 static void stuck_watch_placements(void) {}   /* level.c: the VERBOSE x10 dressing log of her a10 stuck hunt; not under test */
 static void objcoll_set_hidden_by_placement(int placement, int hidden) { (void)placement; (void)hidden; hidden_calls++; }
 static void devices_set_absent(int *d, unsigned device, int absent) { (void)d; (void)device; (void)absent; }
-static int32_t a10_hatch_bank_rows[2] = { -1, -1 };   /* level.c #121: the a10 hatch bank rows kept out; never on the host's rows */
-static int a10_hatch_bank(const placement_t *p) { (void)p; return 0; }
 @FUNCS@
 int main(void) {
     /* stdin: object count, then "name kind tag x y z flags"; row count, then "kind tag x y z"; then names a script created */

@@ -1,62 +1,63 @@
-"""#121 (her order 2026-11-08, F-A10-BSP5-BANK, DEPARTURE): a10's two toppled computer banks at the Jeffrey tube hatch (bsp5_door, a10f) lay in the opening and
-blocked the way on: bsp5_bank (not automatic, a script creates it) and the automatic one beside it. src/level.c keeps both rows absent (no mesh, no collision)
-whatever the script does, by model and position only (b3: the old rule needed the script flag and only matched bsp5_bank)."""
+"""#121 (F-A10-BSP5-BANK): a10's toppled computer bank bsp5_bank (scenery:181, not automatic) stood in the Jeffrey tube hatch (bsp5_door, a10f) and blocked
+the way on. Cause: load_models reset static_placement_count to 0 and set it only after add_object_collision, whose apply_scripted_objects walks the static
+rows, so at a load no uncreated not automatic row went absent (drawn and solid until the next object event). OpenCE never places it: objects.c:4083
+object_new_from_scenario and object_types.c:1133 object_types_place_objects skip a not automatic row no script created, and no a10 script names it.
+The 2ab968dc keep-out (a10_hatch_bank, by model and position) is gone; the automatic bank beside it (scenery:144) stays, as in OpenCE."""
 import json
-import math
-import struct
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
-BANK = "levels\\a10\\devices\\h computer bank\\h computer bank"
-KEPT = ((-54.64, -19.16, 2.23), (-54.11, -18.87, 2.23))
+CAMPAIGN = ROOT / "assets_build" / "a10" / "campaign"
 
 
-class HatchBanks(unittest.TestCase):
-    def test_rows_kept_out(self):
-        rule = LEVEL[LEVEL.index("static int a10_hatch_bank(const placement_t *p) {"):]
-        rule = rule[:rule.index("\n}\n")]
-        self.assertIn('strcmp(slash + 1, "a10") || p->kind != 0) return 0;', rule)
-        self.assertNotIn("script_manual", rule)   # automatic or not: b3 still showed the automatic bank
-        self.assertIn("!strcmp(name, A10_HATCH_BANK_MODEL) ? k + 1 : 0;", rule)
-        self.assertIn('#define A10_HATCH_BANK_MODEL "levels\\\\a10\\\\devices\\\\h computer bank\\\\h computer bank"', LEVEL)
-        self.assertIn("static const float a10_hatch_bank_pos[2][3] = { { -54.64f, -19.16f, 2.23f }, { -54.11f, -18.87f, 2.23f } };", LEVEL)
-        names = LEVEL[LEVEL.index("static void assign_script_names(uint32_t count) {"):LEVEL.index("static void cryo_choreo_reset(void) {")]
-        self.assertLess(names.index("a10_hatch_bank_rows[0]=a10_hatch_bank_rows[1]=-1;"), names.index("const int k=a10_hatch_bank(&placements[i]);"))
-        self.assertLess(names.index("const int k=a10_hatch_bank(&placements[i]);"), names.index("if(!campaign_mode || !scripted_object_count"))   # before any early return
-        self.assertIn('printf("A10 HATCH BANK: row %lu kept out (#121)\\n",(unsigned long)i);', names)
-        self.assertIn("int absent=(int32_t)i==a10_hatch_bank_rows[0] || (int32_t)i==a10_hatch_bank_rows[1]", LEVEL)
-        self.assertNotIn("removed_script_name", LEVEL)
+def body(text, head):
+    start = text.index(head)
+    depth, i = 0, text.index("{", start)
+    while True:
+        depth += {"{": 1, "}": -1}.get(text[i], 0)
+        i += 1
+        if depth == 0:
+            return text[start:i]
 
-    def test_data_rows_match(self):
-        """the a10f placements at those points are the computer bank, one each, and no other bank sits within 4 wu of the hatch (skipped without built assets)"""
-        a10 = ROOT / "assets_build" / "a10"
-        pl, mj = a10 / "placements.json", a10 / "models.json"
-        if not (pl.is_file() and mj.is_file()):
+
+class HatchBank(unittest.TestCase):
+    def test_static_rows_before_collision(self):
+        load = body(LEVEL, "static int load_models(const char *name) {")
+        names = load.index("assign_script_names(placement_count);")
+        static = load.index("static_placement_count=placement_count;")
+        self.assertLess(names, static)
+        self.assertLess(static, load.index("add_object_collision();"))   # the absent pass sees every .pl row
+        self.assertIn("for(uint32_t i=0;i<static_placement_count;i++) {", body(LEVEL, "static void apply_scripted_objects(void) {"))
+
+    def test_keep_out_gone(self):
+        for text in ("a10_hatch_bank", "A10_HATCH_BANK", "A10 HATCH BANK"):
+            self.assertNotIn(text, LEVEL)
+        apply = body(LEVEL, "static void apply_scripted_objects(void) {")
+        self.assertIn("int absent=p->script_name>=0 && !campaign_object_alive(&campaign,(uint32_t)p->script_name,!p->script_manual);", apply)
+
+    def test_no_script_creates_bsp5_bank(self):
+        """the scenario data: bsp5_bank is not automatic and no a10 script names it, so it never exists; scenery:144 is automatic (skipped without built assets)"""
+        inv_path, scripts_path = CAMPAIGN / "inventory.json", CAMPAIGN / "scripts.json"
+        if not (inv_path.is_file() and scripts_path.is_file()):
             self.skipTest("no built a10 assets")
-        rows = json.loads(pl.read_text(encoding="utf-8"))
-        models = {m["tag"]: m["name"] for m in json.loads(mj.read_text(encoding="utf-8"))}
-        door = next(r for r in rows if r.get("name") == "bsp5_door")["pos"]
-        for at in KEPT:
-            hit = [r for r in rows if r["kind_id"] == 0 and "a10f" in r["bsps"] and math.dist(r["pos"], at) < 0.1]
-            self.assertEqual([models.get(r["model_tag"]) for r in hit], [BANK], at)
-        near = sorted(r["id"] for r in rows if models.get(r["model_tag"]) == BANK and "a10f" in r["bsps"] and math.dist(r["pos"], door) < 4.0)
-        self.assertEqual(near, ["scenery:144", "scenery:181"])   # the next bank (scenery:135) is 5.1 wu away, 2.0 wu outside the 1.5 wu x 3 wu hatch corridor
-
-    def test_bank_collision_box(self):
-        """the bank's collision box (objcoll.pak) is the one the offline clearance check turned (0.5 x 0.475 x 0.95 wu)"""
-        pak = ROOT / "assets_build" / "a10" / "campaign" / "objcoll.pak"
-        mj = ROOT / "assets_build" / "a10" / "models.json"
-        if not (pak.is_file() and mj.is_file()):
-            self.skipTest("no built a10 assets")
-        tag = next(m["tag"] for m in json.loads(mj.read_text(encoding="utf-8")) if m["name"] == BANK)
-        data = pak.read_bytes()
-        boxes = {}
-        for i in range(struct.unpack_from("<4s3I", data, 0)[2]):
-            t, _, _, *b = struct.unpack_from("<3I6f", data, 16 + 36 * i)
-            boxes[t] = [round(v, 3) for v in b]
-        self.assertEqual(boxes.get(tag), [-0.25, -0.25, 0.0, 0.25, 0.225, 0.95])
+        inv = json.loads(inv_path.read_text(encoding="utf-8"))
+        name = next(i for i, n in enumerate(inv["object names"]) if n["name"] == "bsp5_bank")
+        self.assertEqual(inv["scenery"][181]["name"], name)
+        self.assertEqual(inv["scenery"][181]["not placed"], 1)
+        self.assertEqual(inv["scenery"][144]["not placed"], 0)
+        self.assertEqual(inv["scenery"][144]["name"], -1)
+        scripts = json.loads(scripts_path.read_text(encoding="utf-8"))
+        refs = [n for n in scripts["nodes"] if n["type_id"] >= 27 and not n.get("text") and n["data"] & 0xFFFF == name]
+        self.assertEqual(refs, [])   # no object_create / device / ai use of the name
+        nodes = {n["slot"]: n for n in scripts["nodes"]}
+        for ex in scripts["expressions"]:
+            for call in ex["calls"]:
+                if "containing" in call["name"]:
+                    for arg in call["arguments"]:
+                        text = nodes.get(arg & 0xFFFF, {}).get("text") or ""
+                        self.assertFalse(text and text in "bsp5_bank", (ex["name"], call["name"], text))
 
 
 if __name__ == "__main__":
