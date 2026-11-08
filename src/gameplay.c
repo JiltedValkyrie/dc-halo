@@ -264,7 +264,9 @@ typedef struct { float health, shield, height, radius, autoaim, speed, turn; uin
  * info summed, x 30 / frames; a50 / a10 graphs): marine 2.175 (rifle 2.10, pistol 2.25), elite 2.60 (pistol; sword 2.99), grunt 1.88, jackal 1.37, hunter 2.32
  * (stand unarmed). The crewman has the marine graph (anims.json: characters\crewman\crewman antr 239) and no unarmed clip of its own: the marine number.
  * Adaptation (said, not OpenCE): one number per kind, not the clip the actor plays (weapon stance, alert 0.42-0.67, crouch 0.9-1.0, flee 1.83-2.47): the move clips'
- * frame info is not in the runtime graphs (only the damage clips', anim_damage_frame_info); the per-clip root motion is F-AI-SPEED's OPEN second step (a bake). */
+ * frame info is not in the runtime graphs (only the damage clips', anim_damage_frame_info); the per-clip root motion is F-AI-SPEED's OPEN second step (a bake).
+ * Infection forms (#46): bipeds.c:3581-3590 scales the root motion by 1 + difficulty x (index % 137) x 0.0073 only for a biped with _biped_random_speed_increase_bit;
+ * no shipped biped of the ten maps sets it, the infection form included (test_actor_kinds), so OpenCE's scale is 1.0 and one infection speed is exact at every difficulty. */
 #define GP_WALK_MARINE 2.175f
 static const float walk_speed[GP_FLOODCOMBAT] = {
     [GP_CREW] = GP_WALK_MARINE, [GP_MARINE] = GP_WALK_MARINE, [GP_GRUNT] = 1.884f, [GP_JACKAL] = 1.37f, [GP_ELITE] = 2.596f, [GP_HUNTER] = 2.32f,
