@@ -40,11 +40,25 @@ import h2_collision as h2c  # noqa: E402
 import h2_objects as h2o  # noqa: E402
 
 NONE = 0xFFFFFFFF
+BS = chr(92)
 TAG_BASE = 50000     # synthetic bitmaps.pak tag ids of the Halo 2 textures (find_entry matches the u32; detail layers keep 16 bits, so under 65536); P5 checks the host's tag count
 # One block of 1000 ids per arena: all four live in the same host's tag space (level.c find_entry; stage_h2_arena.check_pak_clash), the objects variant uses at most 56
 TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron": 53000}
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
+# #101 (Halo: DCE DEPARTURE, look only; Gouache yes, Lead cost call 2026-11-07): the base maps with the most world area get 256 px, within each arena's VRAM
+# (end-of-load free minus the 448 KB reserve and 100 KB margin: Ivory Tower 290 KB, Midship 348 KB, Lockout none; Zanzibar waits for its log). +16,384 B each, VQ 565 kept.
+HIRES_LIMIT = 256
+H2_HIRES = {
+    "cyclotron": {"dark_metal", "nm_building_slopedface", "park_glass_opaque_dif", "concrete_block_dif", "interior_plaster", "nm_metal_grey_panels", "park_concrete", "window_high_rise", "palm_frond_a_dif", "blue_concrete_painted", "concrete_finished", "matte_grey", "coffered_ceiling", "cyclotron_column_color", "window_roof", "park_concrete_edge", "wood_floor", "cyclotron_ground"},
+    "midship": {"midship_glass", "midship_cov_dark_blue", "cov_rib", "midship_cov_dark_purple", "midship_cov_grey", "midship_strip_a_grey_lit_dif", "midship_panel_f_purple_dif", "midship_panel_f_blue_dif", "midship_strip_a_purple", "midship_strip_a_grey_dif", "midship_panel_f_grey_dif", "grav_bridge_mask", "midship_panel_f_darkpurple_dif", "midship_rubber_trim_a_dif", "cov_machine_a_dif", "scallop_dif", "midship_cov_gold", "midship_cov_purple", "rounded_caripace", "midship_strip_a_gold", "midship_strip_a_blue_dif"},
+}
+# #101 B: terrain under 10 texels per world unit at 128 px gets its own Halo 2 detail map back (the shader's next bitmap after the base), C = 2*C*D, near only
+# (DETAIL_FAR_UNLIMITED: the runtime's DETAIL DISTANCE governs). The cache drops the shader's scale, so it is ours: 32 detail texels per world unit (128 px every 4 wu),
+# scale = 32 / the base's texels per wu at 128 px. Ivory Tower none (translucent TA at 26,943 of 27,000), Midship none (no terrain). base leaf -> (detail leaf, scale)
+H2_DETAIL = {
+    "lockout": {"cliff_rock_snow": ("craggy", 26.67), "center_pad_exterior": ("poured", 7.62), "right_tower_exterior": ("poured", 7.11), "catwalks": ("poured", 8.89), "main_cell_exterior": ("poured", 10.32)},
+}
 INSTANCE_SAMPLES = 24
 LIT_STATS = {"page": 0, "bucket": 0, "fallback": 0}   # instances lit from a lightmap page / from their geometry bucket's vertex colours / from their home cluster's mean
 FALLBACK = []   # instances no sampled vertex of which fell in a leaf (nearest box used)
@@ -241,23 +255,46 @@ def texture_entry(mp, name, kind, limit):
     return img.width, img.height, side, fmt, flags, len(levels), blob
 
 
+def detail_rows(details, key):
+    """The two detail layers of one material key (base tag or -1, kind, two_sided): #101 H2_DETAIL on an opaque base, else none."""
+    d = details.get(key[0]) if key[1] == 0 else None
+    if not d:
+        return (cb.DETAIL_NONE, cb.DETAIL_NONE)
+    return ((d[0], d[1], d[1], cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY), cb.DETAIL_NONE)
+
+
 def cbm_opaque():
     return 0
 
 
-def material_table(b, mp, limit, tag_base, shaders=None):
+def material_table(b, mp, limit, tag_base, shaders=None, details=None):
+    """#101: details (when given) gets base tag id -> (detail tag id, scale) of H2_DETAIL."""
+    details = {} if details is None else details
     """h2 material index -> (base tag id or NONE, kind, two_sided role), the texture entries and the per-material report. A bitmap shared by shaders is encoded once."""
     tags, entries, rows, table = {}, [], {}, {}
+    short = b.name.split(BS)[-1]
+    hires, detail = H2_HIRES.get(short, set()), H2_DETAIL.get(short, {})
     for i, sh in enumerate(b.shaders if shaders is None else shaders):
         r = roles.role(mp, sh) if sh else dict(template="", bitmaps=[], base=None, kind=0, two_sided=False, guessed=True)
         tag = NONE
         if r["base"]:
+            leaf = r["base"].split(BS)[-1]
             if r["base"] not in tags:
-                e = texture_entry(mp, r["base"], r["kind"], limit)
+                e = texture_entry(mp, r["base"], r["kind"], HIRES_LIMIT if leaf in hires else limit)
                 tags[r["base"]] = None if e is None else tag_base + len(entries)
                 if e:
                     entries.append((tags[r["base"]],) + e)
             tag = tags[r["base"]] if tags[r["base"]] is not None else NONE
+            want = detail.get(leaf) if r["kind"] == 0 and tag != NONE else None
+            if want and tag not in details:
+                n = next((x for x in r["bitmaps"] if x.split(BS)[-1] == want[0]), None)
+                if n and n not in tags:
+                    e = texture_entry(mp, n, 0, cbm.LIMIT["detail"])
+                    tags[n] = None if e is None else tag_base + len(entries)
+                    if e:
+                        entries.append((tags[n],) + e)
+                if n and tags[n] is not None:
+                    details[tag] = (tags[n], want[1])
         table[i] = (tag, r["kind"], r["two_sided"])
         rows[i] = dict(h2_material=i, shader=sh, template=r["template"], base=r["base"], tag=None if tag == NONE else tag, kind=r["kind"], guessed=r["guessed"])
     return table, entries, rows
@@ -290,9 +327,11 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
     srcs = sources(b, object_sources(b, mp, shaders) if objects else ())
     cl_count = len(b.clusters)
     if textures:
-        mtable, tex_entries, mrows = material_table(b, mp, limit, tag_base, shaders)
+        details = {}
+        mtable, tex_entries, mrows = material_table(b, mp, limit, tag_base, shaders, details)
     else:
         mtable, tex_entries, mrows = {i: (NONE, 0, False) for i in range(len(shaders))}, [], {}
+        details = {}
     # (cluster, base tag, kind, two sided) -> accumulated arrays
     acc = {}
     for ci, _label, pos, uv, nrm, tris, mt, pt, lit in srcs:
@@ -377,7 +416,7 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
         pv.extend(tuple(float(x) for x in v) for v in p["vertices"])
     blobs = dict(materials=bytes(mats), clusters=bytes(cl), chunks=bytes(ch), vertices=vb.tobytes(), indices=I.astype("<u2").tobytes(),
                  portals=bytes(pb), portal_verts=b"".join(struct.pack("<3f", *p) for p in pv),
-                 detail_layers=b"".join(cb.DETAIL_LAYER.pack(*cb.DETAIL_NONE) for _ in mat_keys for _ in range(2)),
+                 detail_layers=b"".join(cb.DETAIL_LAYER.pack(*l) for k in mat_keys for l in detail_rows(details, k)),
                  world_env=b"".join(cb.WORLD_ENV.pack(cb.WORLD_ENV_NONE, 0, 0, 0, 0, 0, 0, 0, 0, 0) for _ in mat_keys))
     counts = [len(mat_keys), cl_count, len(chunks), len(V), len(I), len(b.portals), len(pv)]
     start = start_of(mp, lo, hi)
