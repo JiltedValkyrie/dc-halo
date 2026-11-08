@@ -293,19 +293,19 @@
    "file": "src/objfunc.c",
    "kind": "libm:cosf",
    "contains": "(cosf(8.2f * 3.1415927f * (float)i / TABLE_SIZE) + 1.0f) * rng_unit() ",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+   "reason": "stricter: boot-time 8-bit wave / transition tables (once, no per-frame cost); on an SH-4 model (fsca 1/65536 turn, fsrra +-2^-21) SH4ZAM trig / sqrt moves 51-54 of 18432 table bytes by 1 step, and texanim (F78 / F82 a10 displays, frozen) reads these tables: keep libm (Cortana b9)"
   },
   {
    "file": "src/objfunc.c",
    "kind": "libm:cosf",
    "contains": "(cosf(10.2f * 3.1415927f * (float)i / TABLE_SIZE) + 1.0f) * rng_unit()",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+   "reason": "stricter: boot-time 8-bit wave / transition tables (once, no per-frame cost); on an SH-4 model (fsca 1/65536 turn, fsrra +-2^-21) SH4ZAM trig / sqrt moves 51-54 of 18432 table bytes by 1 step, and texanim (F78 / F82 a10 displays, frozen) reads these tables: keep libm (Cortana b9)"
   },
   {
    "file": "src/objfunc.c",
    "kind": "libm:cosf",
    "contains": "(cosf(14.6f * 3.1415927f * (float)i / TABLE_SIZE) + 1.0f) * rng_unit()",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+   "reason": "stricter: boot-time 8-bit wave / transition tables (once, no per-frame cost); on an SH-4 model (fsca 1/65536 turn, fsrra +-2^-21) SH4ZAM trig / sqrt moves 51-54 of 18432 table bytes by 1 step, and texanim (F78 / F82 a10 displays, frozen) reads these tables: keep libm (Cortana b9)"
   },
   {
    "file": "src/objfunc.c",
@@ -317,73 +317,73 @@
    "file": "src/objfunc.c",
    "kind": "libm:cosf",
    "contains": "case OBJFUNC_WAVE_COSINE: r = cosf(x * 6.2831855f); break;",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+   "reason": "stricter: boot-time 8-bit wave / transition tables (once, no per-frame cost); on an SH-4 model (fsca 1/65536 turn, fsrra +-2^-21) SH4ZAM trig / sqrt moves 51-54 of 18432 table bytes by 1 step, and texanim (F78 / F82 a10 displays, frozen) reads these tables: keep libm (Cortana b9)"
   },
   {
    "file": "src/objfunc.c",
    "kind": "libm:cosf",
    "contains": "case OBJFUNC_WAVE_COSINE_VARIABLE: r = cosf(rx * 6.2831855f); break;",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
-  },
-  {
-   "file": "src/objfunc.c",
-   "kind": "libm:fmodf",
-   "contains": "case OBJFUNC_WAVE_SLIDE: r = fmodf(x, 1.0f); break;",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
-  },
-  {
-   "file": "src/objfunc.c",
-   "kind": "libm:fmodf",
-   "contains": "case OBJFUNC_WAVE_SLIDE_VARIABLE: r = fmodf(rx, 1.0f); break;",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
-  },
-  {
-   "file": "src/objfunc.c",
-   "kind": "libm:fmodf",
-   "contains": "r = fmodf(type == OBJFUNC_WAVE_DIAGONAL ? x : rx, 1.0f);",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+   "reason": "stricter: boot-time 8-bit wave / transition tables (once, no per-frame cost); on an SH-4 model (fsca 1/65536 turn, fsrra +-2^-21) SH4ZAM trig / sqrt moves 51-54 of 18432 table bytes by 1 step, and texanim (F78 / F82 a10 displays, frozen) reads these tables: keep libm (Cortana b9)"
   },
   {
    "file": "src/objfunc.c",
    "kind": "libm:cosf",
    "contains": "const float fast = cosf(x * 25.132742f), slow = cosf(x * 0.89759791f);",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+   "reason": "stricter: boot-time 8-bit wave / transition tables (once, no per-frame cost); on an SH-4 model (fsca 1/65536 turn, fsrra +-2^-21) SH4ZAM trig / sqrt moves 51-54 of 18432 table bytes by 1 step, and texanim (F78 / F82 a10 displays, frozen) reads these tables: keep libm (Cortana b9)"
   },
   {
    "file": "src/objfunc.c",
    "kind": "libm:cosf",
    "contains": "r = (slow * fast + cosf(x * 43.9823f) * sinf(x * 1.5707964f)) * 0.5f +",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+   "reason": "stricter: boot-time 8-bit wave / transition tables (once, no per-frame cost); on an SH-4 model (fsca 1/65536 turn, fsrra +-2^-21) SH4ZAM trig / sqrt moves 51-54 of 18432 table bytes by 1 step, and texanim (F78 / F82 a10 displays, frozen) reads these tables: keep libm (Cortana b9)"
   },
   {
    "file": "src/objfunc.c",
    "kind": "libm:sinf",
    "contains": "r = (slow * fast + cosf(x * 43.9823f) * sinf(x * 1.5707964f)) * 0.5f +",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
-  },
-  {
-   "file": "src/objfunc.c",
-   "kind": "libm:fmodf",
-   "contains": "r = fmodf(rx, 1.0f);",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+   "reason": "stricter: boot-time 8-bit wave / transition tables (once, no per-frame cost); on an SH-4 model (fsca 1/65536 turn, fsrra +-2^-21) SH4ZAM trig / sqrt moves 51-54 of 18432 table bytes by 1 step, and texanim (F78 / F82 a10 displays, frozen) reads these tables: keep libm (Cortana b9)"
   },
   {
    "file": "src/objfunc.c",
    "kind": "libm:sqrtf",
    "contains": "case OBJFUNC_TRANSITION_EARLY: r = sqrtf(v); break;",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+   "reason": "stricter: boot-time 8-bit wave / transition tables (once, no per-frame cost); on an SH-4 model (fsca 1/65536 turn, fsrra +-2^-21) SH4ZAM trig / sqrt moves 51-54 of 18432 table bytes by 1 step, and texanim (F78 / F82 a10 displays, frozen) reads these tables: keep libm (Cortana b9)"
   },
   {
    "file": "src/objfunc.c",
    "kind": "libm:sqrtf",
    "contains": "case OBJFUNC_TRANSITION_VERY_EARLY: r = sqrtf(sqrtf(v)); break;",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+   "reason": "stricter: boot-time 8-bit wave / transition tables (once, no per-frame cost); on an SH-4 model (fsca 1/65536 turn, fsrra +-2^-21) SH4ZAM trig / sqrt moves 51-54 of 18432 table bytes by 1 step, and texanim (F78 / F82 a10 displays, frozen) reads these tables: keep libm (Cortana b9)"
   },
   {
    "file": "src/objfunc.c",
    "kind": "libm:sinf",
    "contains": "case OBJFUNC_TRANSITION_COSINE: r = (sinf(v * 3.1415927f - 1.5707964f)",
-   "reason": "stricter: objfunc wave / transition shape (a visible light / colour / scale function); shz_ trig / fmodf / sqrtf change the curve, Cortana look check first"
+   "reason": "stricter: boot-time 8-bit wave / transition tables (once, no per-frame cost); on an SH-4 model (fsca 1/65536 turn, fsrra +-2^-21) SH4ZAM trig / sqrt moves 51-54 of 18432 table bytes by 1 step, and texanim (F78 / F82 a10 displays, frozen) reads these tables: keep libm (Cortana b9)"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:fmodf",
+   "contains": "case OBJFUNC_WAVE_SLIDE: r = fmodf(x, 1.0f); break;",
+   "reason": "stricter: kos-cc 15.2 dies (ICE in gen_reg_rtx) compiling build_periodic with shz_fmodf, also with noinline; fmodf(x, 1) on x >= 0 is exact either way (host proof: all 18432 table bytes identical), boot-time once, no per-frame cost (Cortana b9)"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:fmodf",
+   "contains": "case OBJFUNC_WAVE_SLIDE_VARIABLE: r = fmodf(rx, 1.0f); break;",
+   "reason": "stricter: kos-cc 15.2 dies (ICE in gen_reg_rtx) compiling build_periodic with shz_fmodf, also with noinline; fmodf(x, 1) on x >= 0 is exact either way (host proof: all 18432 table bytes identical), boot-time once, no per-frame cost (Cortana b9)"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:fmodf",
+   "contains": "r = fmodf(type == OBJFUNC_WAVE_DIAGONAL ? x : rx, 1.0f);",
+   "reason": "stricter: kos-cc 15.2 dies (ICE in gen_reg_rtx) compiling build_periodic with shz_fmodf, also with noinline; fmodf(x, 1) on x >= 0 is exact either way (host proof: all 18432 table bytes identical), boot-time once, no per-frame cost (Cortana b9)"
+  },
+  {
+   "file": "src/objfunc.c",
+   "kind": "libm:fmodf",
+   "contains": "r = fmodf(rx, 1.0f);",
+   "reason": "stricter: kos-cc 15.2 dies (ICE in gen_reg_rtx) compiling build_periodic with shz_fmodf, also with noinline; fmodf(x, 1) on x >= 0 is exact either way (host proof: all 18432 table bytes identical), boot-time once, no per-frame cost (Cortana b9)"
   },
   {
    "file": "src/secondary_motion.h",
@@ -654,6 +654,48 @@
    "kind": "libm:powf",
    "contains": "radius_tab[h] = powf(1.0f - (float)(SENSOR_HISTORY - h) * 0.1f, 3.5f)",
    "reason": "KEEP libm powf: the radar trail table is computed once, no speed gain (Gouache 2026-11-08)"
+  },
+  {
+   "file": "src/confetti.h",
+   "kind": "libm:expf",
+   "contains": "c->exp_tab[i] = expf(-CONFETTI_DRAG * (float)i * (1.0f / CONFETTI_FPS));",
+   "reason": "stricter: shz_expf / shz_logf (pow2 bit trick) are 3.9 % / 0.04 off: the confetti path moves up to 0.05 wu (2 piece lengths) with kinks; runs once at init (exp_tab) and once per birth (landing bisection, must agree with exp_tab)"
+  },
+  {
+   "file": "src/confetti.h",
+   "kind": "libm:logf",
+   "contains": "lo = -logf(ratio) / k;",
+   "reason": "stricter: shz_expf / shz_logf (pow2 bit trick) are 3.9 % / 0.04 off: the confetti path moves up to 0.05 wu (2 piece lengths) with kinks; runs once at init (exp_tab) and once per birth (landing bisection, must agree with exp_tab)"
+  },
+  {
+   "file": "src/confetti.h",
+   "kind": "libm:expf",
+   "contains": "confetti_offset(p, hi, expf(-k * hi), o);",
+   "reason": "stricter: shz_expf / shz_logf (pow2 bit trick) are 3.9 % / 0.04 off: the confetti path moves up to 0.05 wu (2 piece lengths) with kinks; runs once at init (exp_tab) and once per birth (landing bisection, must agree with exp_tab)"
+  },
+  {
+   "file": "src/confetti.h",
+   "kind": "libm:expf",
+   "contains": "confetti_offset(p, lo, expf(-k * lo), o);",
+   "reason": "stricter: shz_expf / shz_logf (pow2 bit trick) are 3.9 % / 0.04 off: the confetti path moves up to 0.05 wu (2 piece lengths) with kinks; runs once at init (exp_tab) and once per birth (landing bisection, must agree with exp_tab)"
+  },
+  {
+   "file": "src/confetti.h",
+   "kind": "libm:expf",
+   "contains": "confetti_offset(p, mid, expf(-k * mid), o);",
+   "reason": "stricter: shz_expf / shz_logf (pow2 bit trick) are 3.9 % / 0.04 off: the confetti path moves up to 0.05 wu (2 piece lengths) with kinks; runs once at init (exp_tab) and once per birth (landing bisection, must agree with exp_tab)"
+  },
+  {
+   "file": "src/fx.c",
+   "kind": "clamp",
+   "contains": "fx->cap = cap < 1 ? 1 : cap > FX_MAX ? FX_MAX : cap;",
+   "reason": "no SH4ZAM equivalent: integer clamp (unsigned cap; shz_clampf is float)"
+  },
+  {
+   "file": "src/dynlight.c",
+   "kind": "lerp",
+   "contains": "rgb[k] = r->off[k] * (1.0f - v) + r->on[k] * v;",
+   "reason": "stricter: dynlight_si_colour is an F78 / F82 frozen a10 display body (tests/test_a10_displays_locked pins its tokens); shz_lerpf is not the same float order"
   }
  ]
 }
