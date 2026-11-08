@@ -24,7 +24,7 @@ class ScreenFx(unittest.TestCase):
 
     def test_engine_ramp_rules(self):
         src = (ROOT / "src" / "cinematic.c").read_text(encoding="utf-8")
-        self.assertIn("(1.0f - f) * sfx.light[0] + f * sfx.light[1]", src)   # rasterizer_cinematics.c lerp, game clock
+        self.assertIn("shz_lerpf(sfx.light[0], sfx.light[1], f)", src)   # rasterizer_cinematics.c lerp, game clock
         self.assertIn("black ? 1.0f", src)                                 # black tint = green (:343-350)
         self.assertIn("sfx.control = 0", src)                              # stop keeps the state
 
