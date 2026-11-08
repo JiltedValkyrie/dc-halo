@@ -54,6 +54,15 @@ int main(void) {
         CHECK(shots == 45 && two > 0, "45 a second: 45 shots in 30 ticks, some ticks two");
     }
 
+    {   /* #97: a trigger armed (spawn, pickup) or swapped back in late owes no shots: the AR's 15 a second from the first tick, not 4 a tick */
+        const mp_bot_gun_t ar = gun(15.0f, 1, 60, 45, MP_GUN_RIFLE);
+        mp_bot_trigger_arm(&t, 60, 0);
+        CHECK(mp_bot_trigger(&t, &ar, 1, 5000) == 1, "armed at tick 0, fired at 5000: one shot");
+        CHECK(hold(&t, &ar, 5001, 29) == 14 && t.rounds == 45, "AR 15 a second: 15 shots in 30 ticks from a stale trigger");
+        mp_bot_trigger_t other = t;   /* put away (a swap), back 300 ticks later still held */
+        CHECK(hold(&other, &ar, 5330, 30) == 15, "swapped back in: 15 in 30 ticks, no catch-up");
+    }
+
     /* reload: empty starts it, rounds come from the reserve, no shot while it runs */
     mp_bot_trigger_arm(&t, 2, 100);
     CHECK(hold(&t, &rifle, 0, 4) == 2 && t.rounds == 0, "two rounds: two shots (ticks 0, 3)");
