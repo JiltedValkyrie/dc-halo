@@ -1,5 +1,5 @@
 /* Match state, NET_PROTO 5: one SNAP per guest, one RULES per guest. Wire table in docs/archive/multiplayer/NET_PROTOCOL.md.
- * SNAP = head 12 + this guest's own block 36 + its own full pose 37 + 24 for each other player. 2 players 109 B, 4 157 B, 8 253 B.
+ * SNAP = head 12 + this guest's own block 37 + its own full pose 37 + 25 for each other player. 2 players 111 B, 4 161 B, 8 261 B.
  * RULES = the scoreboard, 18 + 13 a player, sent on change (bounded) and at 1 Hz. 2 players 44 B, 4 70 B, 8 122 B.
  * Current-state repetition repairs lost unit births/inventory/statistics; it does not deliver transient events.
  * OpenCE network_distributed.c distributed_handle_unit_state binds unit_index,

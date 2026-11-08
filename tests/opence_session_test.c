@@ -154,6 +154,12 @@ static void invalid_frames(void) {
     const uint8_t accepted[] = {0,0,0,1,0,1};
     init(&s); CHECK(feed(&s, 4, accepted, 6, 0) == -1);
     admit(&s); CHECK(feed(&s, 4, accepted, 6, 0) == -1);
+    /* #73 S3-19/20: a refuse after accept keeps its reason; a countdown may come before the settings */
+    const uint8_t late[] = {0,3}, count[] = {0,5};
+    admit(&s); CHECK(feed(&s, 7, count, 2, OPENCE_EVENT_COUNTDOWN) == 1 && s.countdown == 5 && s.phase == OPENCE_ADMITTED);
+    CHECK(feed(&s, 5, late, 2, OPENCE_EVENT_REJECTED) == 1 && s.phase == OPENCE_REJECTED && s.rejection_reason == 3);
+    lobby(&s, 1); CHECK(feed(&s, 5, late, 2, OPENCE_EVENT_REJECTED) == 1 && s.phase == OPENCE_REJECTED && s.rejection_reason == 3);
+    init(&s); request(&s, OPENCE_REQUEST_JOIN, 350); CHECK(feed(&s, 7, count, 2, 0) == -1);
 }
 static void compact_settings(void) {
     opence_session_t s;

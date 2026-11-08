@@ -159,8 +159,8 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
         if (s->phase != OPENCE_JOINING || n != 6 || be16(p + 4) >= 128) return fail(s, OPENCE_ERROR_STATE);
         s->admission_seed = be32(p); s->machine = (uint8_t)be16(p + 4); s->phase = OPENCE_ADMITTED;
         memset(s->token, 0, sizeof s->token); e->kind = OPENCE_EVENT_ACCEPTED; break;
-    case 5:
-        if (s->phase != OPENCE_JOINING || n != 2) return fail(s, OPENCE_ERROR_STATE);
+    case 5: /* OpenCE network_client_message_handler.c:910-913: joining or pregame (both of ours) */
+        if ((s->phase != OPENCE_JOINING && s->phase != OPENCE_ADMITTED && s->phase != OPENCE_LOBBY) || n != 2) return fail(s, OPENCE_ERROR_STATE);
         s->rejection_reason = (int16_t)be16(p); s->phase = OPENCE_REJECTED;
         memset(s->token, 0, sizeof s->token); e->kind = OPENCE_EVENT_REJECTED; break;
     case 6: {
@@ -169,8 +169,8 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
         if (done) e->kind = OPENCE_EVENT_SETTINGS;
         break;
     }
-    case 7:
-        if (s->phase != OPENCE_LOBBY || n != 2) return fail(s, OPENCE_ERROR_STATE);
+    case 7: /* :1062 pregame: settings may still be arriving */
+        if ((s->phase != OPENCE_LOBBY && s->phase != OPENCE_ADMITTED) || n != 2) return fail(s, OPENCE_ERROR_STATE);
         s->countdown = (int16_t)be16(p); e->kind = OPENCE_EVENT_COUNTDOWN; break;
     case 8:
         if (s->phase != OPENCE_LOBBY || n != 2 || !s->precached ||

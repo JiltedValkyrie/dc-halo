@@ -136,6 +136,12 @@ static void fixtures(const char *path) {
     opence_transport_close(&t);
     CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[93] = 40;
     CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_PROTOCOL);
+    /* #73 S3-21/22: another advertised port (a forward) and the in-progress flag pass; an unknown flag does not */
+    CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[3 + 52] ^= 1; f.advertisement[3 + 92] |= 2;
+    CHECK(step(&f, &t, &e) >= 0 && f.tcp_opens == 1 && !t.error);
+    opence_transport_close(&t);
+    CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[3 + 92] |= 8;
+    CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_PROTOCOL);
     CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[3] ^= 1;
     CHECK(step(&f, &t, &e) == 0 && t.ignored_datagrams == 1);
     for (unsigned i = 0; i < 7; i++) { f.now = i * 500; step(&f, &t, &e); }
