@@ -263,12 +263,13 @@ ENV_VQ = True
 ENV_PROBE_DATA_INDEX = 0xB2   # src/level.c env_probe_for: find_entry(tag, ENV_PROBE_DATA_INDEX) (0xB0 hero 512, 0xB1 gallery face original; 0xC0.. change colour copies)
 ENV_PROBE_SIDE = 32
 ENV_RAW_PATHS = ("characters\\cyborg\\bitmaps\\cubemap mirror surface", "characters\\cyborg\\bitmaps\\cyborg reflection armor", "levels\\b30\\bitmaps\\cube map forerunner interiors")
-# (cube map monitor: Guilty Spark reflects it since 2026-10-30, convert_models FULL_FIDELITY_MODELS, so ENV_MAP_KEEPS keeps it in c10 / c20 / d40 or he has no chrome in a cutscene.)
+# (cube map monitor: Guilty Spark reflects it since 2026-10-30, convert_models FULL_FIDELITY_MODELS, so ENV_MAP_KEEPS keeps it in c10 / c20 / c40 / d40 or he has no chrome in a cutscene;
+# c40 was missing: #108, her CE side-by-side 2026-11-07, c40 x10 frame 171, the insertion's Spark drew without it, dark teal against CE's silver.)
 # Sphere maps no model, world surface or glass of any map that has them reflects (census 2026-10-27 over models.json env records, senv and sgla / sotr shaders of the ten maps): the campaign pak leaves them out.
 ENV_UNUSED_PATHS = ("characters\\monitor\\bitmaps\\cube map monitor", "weapons\\pistol\\bitmaps\\pistol cubemap", "weapons\\plasma rifle\\bitmaps\\cubemap plasma rifle",
                     "levels\\b30\\bitmaps\\cube map lift", "levels\\c10\\bitmaps\\cubemap swamp")
 # A sphere map of ENV_UNUSED_PATHS that one map's model now reflects stays in that map only (the frozen a10 keeps leaving it out): Guilty Spark's monitor cube map in the maps that have him.
-ENV_MAP_KEEPS = {"characters\\monitor\\bitmaps\\cube map monitor": ("c10", "c20", "d40")}
+ENV_MAP_KEEPS = {"characters\\monitor\\bitmaps\\cube map monitor": ("c10", "c20", "c40", "d40")}
 ENV_PROBES = {}   # bitmap tag index -> the raw 32 x 32 probe blob of the VQ sphere map convert_tag just made (main writes it as a derived entry)
 KIND_CAMPAIGN, KIND_MP = "campaign", "mp"
 KINDS = (KIND_CAMPAIGN, KIND_MP)
