@@ -437,6 +437,19 @@ class FirefightPins(unittest.TestCase):
         self.assertLess(body.index("level_firefight_contract_free();"), leave)
         self.assertLess(leave, body.index("level_set_map(entry_map);"))
 
+    def test_points_text(self):
+        """#118 (Gouache final 2026-11-08): POINTS is the score, SUPPLY what is spent; the wave banner drops RESUPPLY (it named the ring put out again); a non-OUTPOST crate says AMMO +1 MAG."""
+        level = read("src/level.c")
+        self.assertIn('by_timer ? "WAVE %d OVER  +%d POINTS" : "WAVE %d CLEARED  +%d POINTS", wave, gained);', level)
+        self.assertIn('snprintf(t, sizeof(t), "AMMO +1 MAG");', level)
+        self.assertNotIn('"RESUPPLY"', level)
+        self.assertIn('ffo_row(s, lx, w, 188, "POINTS", line);', level)
+        self.assertIn('"WAVE %d    POINTS %d    KILLS %u", d->wave, ff.score, ff.kills);', level)
+        self.assertIn('"POINTS %d    KILLS %u", ff.score, ff.kills);', level)
+        guide = read("docs/GAME_GUIDE.md")
+        self.assertIn("POINTS are your score. SUPPLY is what you spend at the terminal and the base.", guide)
+        self.assertNotIn("(RESUPPLY)", guide)
+
     def test_maw_on_disc_1(self):
         """Disc 1 hosts the Flood on the Maw's FIREFIGHT-only copy (ffmaw, build_map.stage_firefight_host); COVENANT stays b30 there; one table, side -> hosts in order."""
         level = read("src/level.c")
