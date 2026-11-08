@@ -37,6 +37,44 @@ class PickRules(unittest.TestCase):
         self.assertIsNone(cb.colour_stage_index(fake(p, 1, maps=1)))
 
 
+def generic(inputs=cb.STAGE_CONSTANT_INPUTS, stages=1, maps=1, blend="add", rgb=(0.53, 0.51, 0.88)):
+    keys = ("input a", "input a mapping", "input b", "input b mapping", "input c", "input d", "output ab function")
+    st = dict(zip(keys, inputs), color1=(0.0,) + rgb)
+    node = {"maps": [{"map": SimpleNamespace(tag=SimpleNamespace(index=i))} for i in range(maps)], "stages": [st] * stages, "first map type": "2d map",
+            "framebuffer blend function": blend}
+    return SimpleNamespace(cls="sotr", path="c20 light", tag=SimpleNamespace(node=node, index=1))
+
+
+class StageConstant(unittest.TestCase):
+    """#110: an additive one-map sotr whose lone stage is map 0 x constant colour 1 bakes that colour (OpenCE shader_transparent_generic_preprocessor.c)."""
+    def test_lone_map_times_constant_stage(self):
+        self.assertEqual(cb.stage_constant(generic()), (0.53, 0.51, 0.88))
+
+    def test_other_shapes_keep_white(self):
+        self.assertIsNone(cb.stage_constant(generic(stages=0)))
+        self.assertIsNone(cb.stage_constant(generic(stages=2)))
+        self.assertIsNone(cb.stage_constant(generic(maps=2)))
+        self.assertIsNone(cb.stage_constant(generic(blend="alpha blend")))
+        self.assertIsNone(cb.stage_constant(generic(inputs=("map color 0", "clamp x", "constant color 0", "clamp x", "zero", "zero", "multiply"))))
+        self.assertIsNone(cb.stage_constant(generic(inputs=("map color 0", "clamp x", "constant color 1", "1 clamp x", "zero", "zero", "multiply"))))
+
+    def test_a10_bsps_skipped(self):
+        src = (ROOT / "tools/assets/convert_bsp.py").read_text(encoding="utf-8")
+        self.assertIn('k = stage_constant(mat["shader"]) if not bsp_short.startswith("a10") else None', src)
+
+    def test_real_c20_lights(self):
+        import halotags as ht
+        from halotags import Dep
+        try:
+            m = ht.load_map("c20")
+        except Exception as e:  # noqa: BLE001
+            self.skipTest(f"c20 unavailable: {e!r}")
+        got = {t.path.rsplit("\\", 1)[-1]: cb.stage_constant(Dep(t.cls, t.path, t.id, t)) for t in m.find("sotr")}
+        self.assertEqual(tuple(round(v, 2) for v in got["c20 light dim blue"]), (0.53, 0.51, 0.88))
+        self.assertEqual(tuple(round(v, 2) for v in got["c20 light dim white"]), (0.85, 0.83, 0.57))
+        self.assertIsNone(got["c20light_inv_3blueglow"])   # no stage: the map alone, as OpenCE
+
+
 class RealData(unittest.TestCase):
     def test_real_shaders_pick_and_keep_their_blend(self):
         import halotags as ht

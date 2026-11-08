@@ -515,6 +515,27 @@ def holo_face_index(shader):
     return None
 
 
+# #110 (her c20 x20 side-by-side 2026-11-07): OpenCE shader_transparent_generic_preprocessor.c builds the generic shader's pixel shader from its stages only (no
+# vertex colour input): a lone stage `map color 0 x constant color 1` draws the map times the stage's constant_1. The port drew the map alone (vertex colour white, these
+# surfaces have no lightmap), so c20's `light dim blue` (0.53 0.51 0.88) and every coloured light strip read full white. The constant is baked into the vertex colour
+# (XF_ADD keeps the baked colour). Census 2026-11-07: b30 654 vertices, b40 2144, c10 904, c20 5488, c40 2144; a10 none (and never: F78 / F82 frozen, the BSP is skipped).
+STAGE_CONSTANT_INPUTS = ("map color 0", "clamp x", "constant color 1", "clamp x", "zero", "zero", "multiply")
+
+
+def stage_constant(shader):
+    """(r, g, b) an additive one-map sotr's lone stage multiplies its map by (STAGE_CONSTANT_INPUTS), else None."""
+    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) != "sotr":
+        return None
+    n = shader.tag.node
+    stages, maps = n["stages"] or [], n["maps"] or []
+    if str(n["framebuffer blend function"]) != "add" or n["first map type"] != "2d map" or len(stages) != 1 or len(maps) != 1 or not maps[0]["map"]:
+        return None
+    st = stages[0]
+    if tuple(str(st[k]) for k in ("input a", "input a mapping", "input b", "input b mapping", "input c", "input d", "output ab function")) != STAGE_CONSTANT_INPUTS:
+        return None
+    return tuple(float(v) for v in st["color1"][1:4])   # argb
+
+
 def base_map(shader):
     """Single-pass DC approximation: 0 opaque, 1 alpha, 2 additive, 3 tested, 4 glass, 5 multiply."""
     if not shader or not shader.tag:
@@ -1831,6 +1852,7 @@ def convert_set(m, entry):
 
 def convert(m, entry, tag_by_id, with_obj=False):
     n = bsp_node(m, entry)
+    bsp_short = str(entry["structure bsp"].path).rsplit("\\", 1)[-1]   # #110: a10 BSPs keep their colours
     surf = n["surfaces"]
     tri = np.frombuffer(m.data, dtype="<u2", count=len(surf) * 3, offset=surf[0].off).reshape(-1, 3)
     # materials: flatten lightmap -> material lists
@@ -1861,6 +1883,9 @@ def convert(m, entry, tag_by_id, with_obj=False):
                     arr[:, 6] = lv["v"] / 32767.0
                     if lm_i < len(lm_imgs) and lm_imgs[lm_i] is not None:
                         arr[:, 7:10] = np.clip(sample(lm_imgs[lm_i], arr[:, 5], arr[:, 6]) * LM_GAIN, 0, 1)
+                k = stage_constant(mat["shader"]) if not bsp_short.startswith("a10") else None
+                if k:
+                    arr[:, 7:10] *= np.array(k, np.float32)   # #110 the stage's constant colour (stage_constant)
             else:
                 arr = np.zeros((0, 10), np.float32)
                 nrm = np.zeros((0, 3), np.float32)
