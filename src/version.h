@@ -7,7 +7,7 @@
 
 #define HALO_VERSION_MAJOR 0
 #define HALO_VERSION_MINOR 6
-#define HALO_VERSION_PATCH 3
+#define HALO_VERSION_PATCH 4
 /* F-MP-VERSION (her 2026-11-03): the MULTIPLAYER half's own version, the same rule, set by hand by dc-halo-lead like the campaign's (never lowered). A label only: one
  * build counter for every image (docs/BUILDS.md). halo_version_string / halo_version_long do not carry it. */
 #define HALO_MP_VERSION_MAJOR 0
