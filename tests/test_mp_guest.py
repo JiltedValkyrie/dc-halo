@@ -101,7 +101,7 @@ static void mp_level_human_spawn(const mp_start_t *s) {
         for file in ("src/level.c", "src/gameplay.c", "src/gameplay.h"):
             # level.c: held to upstream 42c8435a, whose campaign commits the merge takes.
             # gameplay.c/h still match the original pre-guest checkpoint.
-            baseline = "3eceb4c2"   # newest commit that changed campaign tokens (#53 c40 AICA 32 KB lazy headroom); move it forward when a campaign-visible commit lands
+            baseline = "063ae937"   # newest commit that changed campaign tokens (#108 holo gain restored); move it forward when a campaign-visible commit lands
             old = subprocess.check_output(["git", "show", f"{baseline}:{file}"], cwd=ROOT).decode("utf-8")
             new = (ROOT / file).read_text(encoding="utf-8")
             # #82 moves danger to spare actor flags without changing behavior or layout.
