@@ -1799,7 +1799,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
     static const char *const reasons[] = {   /* enum crossplay_reason */
         "This game is closed.", "This game has stopped reporting.", "Runs a network version we cannot join.",
         "Dedicated servers cannot be joined.", "Allows more players than we can join.", "Mode not supported.",
-        "Map not on this disc.", "Vehicles are too heavy for a modem.", "This mode is too heavy for a modem.", "Too many players for a modem.", "This game is full.", "Needs a broadband adapter. Not on a modem.", "Public games cannot be joined from this disc.", NULL };
+        "Map not on this disc.", "Vehicles are too heavy for a modem.", "This mode is too heavy for a modem.", "Too many players for a modem.", "This game is full.", "Needs a broadband adapter. Not on a modem.", "Public games cannot be joined.", NULL };
     if (v->error == DB_ERR_ENTROPY) { c->note = "Needs VMU online setup. Press A on REFRESH."; return 1; }
     if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
     if (v->state == DB_ERROR) {
