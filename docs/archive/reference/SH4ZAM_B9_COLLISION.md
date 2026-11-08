@@ -38,3 +38,8 @@ Both files are the player and actor mover and the object collision: every number
 ## Boot (her, b9 PARITYTEST)
 
 a10 hatch walk-through, c10 / d20 / d40 doors from the list, a step-up stair and a ledge on a30, a vehicle exit (actor_mover hand-off), one Flood and one Elite chase (AI walk), the d20 fall spots. Serial: STUCK rows 0, no new HITCH collision rows.
+
+## Batch 1 done (Senior, CODED 2026-11-08; v2 after Parity's send-back, Parity PASS, committed 5323cbea)
+
+Scanner hits only (83 in 10 files, bipmove.c 23, objcoll.c 11): all EXACT except seat_view.h shz_fmodf (approximate, edge test). objcoll.c code identical on SH-4; bipmove.c scheduling only plus one folded compare (GIMPLE identical in compares and FMAs). Lane walk table 29 lanes identical before / after. Detail: tracker row F-SH4ZAM-SWEEP (Senior b9). The census-only approximate sites above (1246 det, 1693 / 1696 speed remap, objcoll 219 / 358 / 384 / 244) are not scanner hits: untouched.
+v2 added the forms the scanner misses (dot6f / vec2_dot / vec2_cross, vector add / sub / scale); 2 plane lines `n * s + 1` kept by hand (the shz form drops the fmac). test_bipmove oracle 28 OK base and v2.
