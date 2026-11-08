@@ -63,6 +63,17 @@ static int imax(int x, int y) { return x > y ? x : y; }
 
 static shz_vec3_t vec(const float p[3]) { return shz_vec3_init(p[0], p[1], p[2]); }
 
+/* #111 (her report: no Flood pain or death sounds): played / dropped, then each voice that played a pain or a death, "v_flood pain 3 death 5". One row a level exit. */
+void aivox_vocals_row(const aivox_t *a) {
+    if (!a->loaded) return;
+    char line[240];
+    int n = snprintf(line, sizeof(line), "VOCALS: played %lu, dropped %lu", (unsigned long)a->stats_played, (unsigned long)a->stats_dropped);
+    for (uint32_t i = 0; i < a->voice_count && i < AIVOX_MAX_VOICES && n > 0 && (size_t)n < sizeof(line); i++)
+        if (a->voice_pain[i] || a->voice_death[i])
+            n += snprintf(line + n, sizeof(line) - (size_t)n, "; %s pain %u death %u", a->voices[i].block, (unsigned)a->voice_pain[i], (unsigned)a->voice_death[i]);
+    printf("%s\n", line);
+}
+
 void aivox_reset(aivox_t *a) {
     uint32_t rng = a->rng ? a->rng : 0x6a09e667u;
     memset(a, 0, sizeof(*a));
@@ -333,6 +344,10 @@ __attribute__((noinline)) static void start_sound(aivox_t *a, aivox_unit_t *u, u
     a->live[slot].unit = (uint8_t)index;
     u->live = (int8_t)slot;
     a->stats_played++;
+    if (u->voice < AIVOX_MAX_VOICES) {   /* #111: the VOCALS row's counts */
+        if (s->voc >= AIVOX_VOC_PAIN_MINOR && s->voc <= AIVOX_VOC_PAIN_SHIELD) { if (a->voice_pain[u->voice] < UINT16_MAX) a->voice_pain[u->voice]++; }
+        else if ((s->voc == AIVOX_VOC_DEATH_QUIET || s->voc == AIVOX_VOC_DEATH_VIOLENT || s->voc == AIVOX_VOC_DEATH_INSTANT || s->voc == AIVOX_VOC_DEATH_FLYING) && a->voice_death[u->voice] < UINT16_MAX) a->voice_death[u->voice]++;
+    }
 }
 
 /* ai_communication_started :3726 */

@@ -292,6 +292,8 @@ static void test_death_and_scream(void) {
     run(1);
     CHECK(nplays == 2 && played_tag(1) == TAG_BASE + 15 && av.units[0].cur.prio == AIVOX_DEATH, "death over pain (%d plays)", nplays);
     CHECK(nstops == 1, "the earlier line of the same unit is stopped (%d stops)", nstops);
+    CHECK(av.units[0].voice < AIVOX_MAX_VOICES && av.voice_pain[av.units[0].voice] == 1 && av.voice_death[av.units[0].voice] == 1, "#111: the VOCALS row counts one pain and one death for the voice");
+    aivox_vocals_row(&av);   /* #111: the row prints (stdout) */
     /* the elite has no 14 fallback problem: its own 14 exists; a unit with no death sound is silent */
     fresh();
     spawn(0, 1, 7001, GP_COVENANT, 5, 0);

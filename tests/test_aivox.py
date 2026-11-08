@@ -544,6 +544,16 @@ class HostC(unittest.TestCase):
         self.assertIn("$(wildcard src/*.c)", (ROOT / "Makefile").read_text(encoding="utf-8"))
         self.assertTrue((ROOT / "src/aivox.c").exists())
 
+    def test_vocals_row_at_every_level_exit(self):
+        """#111: one VOCALS row a load, after the LEVEL EXIT row, never for a forced exit (no load); the counts live in aivox_t (aivox_reset clears them)."""
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
+        row = level.index("if(!forced_status) aivox_vocals_row(&aivox);")
+        self.assertLess(level.index('printf("LEVEL EXIT: %s status %d (%s)\\n"'), row)
+        self.assertEqual(level.count("aivox_vocals_row("), 1)
+        c = (ROOT / "src/aivox.c").read_text(encoding="utf-8")
+        self.assertIn('"VOCALS: played %lu, dropped %lu"', c)
+        self.assertIn('"; %s pain %u death %u"', c)
+
 
 if __name__ == "__main__":
     unittest.main()
