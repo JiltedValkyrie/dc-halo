@@ -534,15 +534,18 @@ static __attribute__((noinline)) float distance_sqr_to_eye(const float p[3]) {
     return shz_vec3_distance_sqr(shz_vec3_init(eye[0], eye[1], eye[2]), shz_vec3_init(p[0], p[1], p[2]));
 }
 
-int matfx_effect(uint32_t effect_tag, const float point[3], const float forward[3]) {
+static int death_effect(uint32_t key, const float point[3], const float forward[3], int vehicle) {
     if (!T.buf) return 0;
-    const int foot = matfx_vehicle_foot(effect_tag);
+    const int foot = matfx_vehicle_foot(key);
     const int r = recipe_for(foot, 0, 0);
     if (r < 0) return 0;
     stats.deaths++;
-    start((unsigned)r, point, forward, 0.0f, 1, 1);
+    start((unsigned)r, point, forward, 0.0f, 1, vehicle);
     return 1;
 }
+
+int matfx_effect(uint32_t effect_tag, const float point[3], const float forward[3]) { return death_effect(effect_tag, point, forward, 1); }
+int matfx_body_effect(uint32_t key, const float point[3], const float forward[3]) { return death_effect(key, point, forward, 0); }   /* #111 */
 
 void matfx_vehicle(int foot, int event, unsigned material, const float point[3], const float forward[3], float scale, int ridden) {
     if (!T.buf) return;

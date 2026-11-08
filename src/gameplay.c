@@ -905,7 +905,7 @@ static void classify_ping(gameplay_t *g, gameplay_actor_t *a, const gameplay_hit
  * or the shield; this is its alive branch (src/aivox.c aivox_hurt reads recent body damage and this hit's body damage fraction). */
 static void emit_hurt(gameplay_t *g, const gameplay_actor_t *a, float body_fraction, const gameplay_hit_t *hit, const gameplay_world_t *world) {
     if (hit && (hit->flags & GP_HITF_SILENT)) return;
-    float info[3] = { a->recent_body_damage, body_fraction, hit && hit->source == -1 ? 1.0f : 0.0f };   /* [2]: the player made the hit (FIREFIGHT's CARNAGE REPORT counts it) */
+    float info[3] = { a->recent_body_damage, body_fraction, (hit && hit->source == -1 ? 1.0f : 0.0f) + (hit && hit->kind == GP_HIT_EXPLOSION ? 2.0f : 0.0f) };   /* [2]: bit 0 the player made the hit (FIREFIGHT's CARNAGE REPORT counts it), bit 1 an explosion (#111) */
     emit(g, world, GP_EVENT_ACTOR_HURT, a->id, a->pos, info);
 }
 

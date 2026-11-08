@@ -153,8 +153,11 @@ class RealMapTests(unittest.TestCase):
         first_proj = len(feet) + (1 if data["vehicle_foot"] is not None else 0)
         first_death = first_proj + len(proj)
         thrusters = report_json.get("vehicle_thrusters", {})   # 2026-10-30: one foot per vehi `effect` (hover thrusters), after the death feet
-        self.assertEqual(len(data["feet"]), first_death + len(death) + len(thrusters), "foot order of footsteps.bin, the vehicle foot, one foot per projectile water response, one per vehicle death effect, then one per vehicle thruster effect")
+        flood = report_json.get("flood_death", {})   # #111: one foot per Flood death effect, after the thruster feet
+        self.assertEqual(len(data["feet"]), first_death + len(death) + len(thrusters) + len(flood), "foot order of footsteps.bin, the vehicle foot, one foot per projectile water response, one per vehicle death effect, one per vehicle thruster effect, then one per Flood death effect")
         first_thruster = first_death + len(death)
+        first_flood = first_thruster + len(thrusters)
+        self.assertEqual(sorted(t for t, f in data["vehis"] if f >= first_flood), sorted(em.FLOOD_KEYS[r] for r in flood))
         for f in range(first_death, len(data["feet"])):   # a death effect foot or a thruster effect foot (the same shape: event 0 / material 0): event 0 on material 0 only (damage.c object_deplete_body :549), keyed by the effect's tag
             self.assertIsNotNone(data["feet"][f][0][0], f"death foot {f} has its recipe")
             for e in range(em.EVENTS):
@@ -162,7 +165,7 @@ class RealMapTests(unittest.TestCase):
                     if (e, m) != (0, 0):
                         self.assertIsNone(data["feet"][f][e][m], f"{name} death foot {f} event {e} material {m}")
         self.assertEqual(sum(1 for t, f in data["vehis"] if first_death <= f < first_thruster), len(death), "each death effect tag is listed with its foot")
-        self.assertEqual(sum(1 for t, f in data["vehis"] if f >= first_thruster), len(thrusters), "each thruster effect vehi (tag | 0x80000000) is listed with its foot")
+        self.assertEqual(sum(1 for t, f in data["vehis"] if first_thruster <= f < first_flood), len(thrusters), "each thruster effect vehi (tag | 0x80000000) is listed with its foot")
         self.assertTrue(all(t & 0x80000000 for t, f in data["vehis"] if f >= first_thruster))
         for f in range(first_proj, first_death):   # a projectile foot: effects on material 28 only (projectiles.c :1759, :1775, :1465)
             self.assertTrue(any(data["feet"][f][e][28] is not None for e in range(3)), f"projectile foot {f} has a water effect")
@@ -190,6 +193,27 @@ class RealMapTests(unittest.TestCase):
 
     def test_c10(self):
         self.check_map("c10", water=True, vehicle=False)
+
+
+class FloodDeath(unittest.TestCase):
+    """#111: the Flood's death effects ride matfx.bin under fixed keys, capped; level.c plays them on the death, the pop and an explosion's hit."""
+    def test_caps(self):
+        rows = [{"count": (30, 30)}, {"count": (30, 30)}, {"count": (10, 12)}, {"count": (1, 1)}]
+        self.assertEqual(em.cap_counts(rows, 12), 73)
+        self.assertLessEqual(sum(r["count"][1] for r in rows), 14)
+        self.assertTrue(all(r["count"][1] >= 1 for r in rows))
+        self.assertEqual(em.FLOOD_CAPS, {"infection": 12, "carrier": 20, "area": 8})
+
+    def test_keys_match_runtime(self):
+        h = (ROOT / "src" / "matfx.h").read_text(encoding="utf-8")
+        for name, role in (("INFECTION", "infection"), ("CARRIER", "carrier"), ("AREA", "area")):
+            self.assertIn("#define MATFX_FLOOD_%-10s0x%08Xu" % (name, em.FLOOD_KEYS[role]), h)
+
+    def test_level_hooks(self):
+        level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        self.assertIn("if(kind&(GP_EVENT_ACTOR_HURT|GP_EVENT_ACTOR_DEAD|GP_EVENT_CARRIER_BURST)) flood_fx_event(kind,id,pos,target);", level)
+        self.assertIn("kind==GP_EVENT_ACTOR_HURT ? ((int)target[2]&2)!=0 : a->death_kind==GP_HIT_EXPLOSION", level)
+        self.assertIn("(hit && hit->kind == GP_HIT_EXPLOSION ? 2.0f : 0.0f)", (ROOT / "src" / "gameplay.c").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

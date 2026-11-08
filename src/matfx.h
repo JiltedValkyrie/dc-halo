@@ -91,6 +91,12 @@ void matfx_vehicle(int foot, int event, unsigned material, const float point[3],
  * foot in matfx.bin, tools/assets/export_matfx.py: event 0, material 0) runs at `point` with `forward` as its marker direction. Not gated by the PARTICLES tier (a
  * death is rare; the particle counts still follow matfx_count_scale), at most MATFX_DEATH_LIVE at once. Returns 1 when it started, 0 when there is no recipe. */
 int matfx_effect(uint32_t effect_tag, const float point[3], const float forward[3]);
+/* #111 the Flood's death effects (tools/assets/export_matfx.py FLOOD_KEYS: the infection form's death, the carrier's pop, an explosion's hit on a combat form or carrier):
+ * as matfx_effect, keyed by these, counted as death effects (MATFX_DEATH_LIVE), the PARTICLES counts (not VEHICLE PARTICLES'). */
+#define MATFX_FLOOD_INFECTION 0xF1000001u
+#define MATFX_FLOOD_CARRIER   0xF1000002u
+#define MATFX_FLOOD_AREA      0xF1000003u
+int matfx_body_effect(uint32_t key, const float point[3], const float forward[3]);
 
 /* Advance the live effects by dt and spawn their particles into fx. An effect started since the last call first runs the zero step
  * effect_new_unattached_from_markers runs at creation (effect_update(index, 0)). */
