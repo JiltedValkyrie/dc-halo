@@ -1798,8 +1798,8 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
 static int public_browser_card(card_t *c, const directory_browser_view_t *v, int selected, char *note, size_t size) {
     static const char *const reasons[] = {   /* enum crossplay_reason */
         "This game is closed.", "This game has stopped reporting.", "Runs a network version we cannot join.",
-        "Dedicated servers cannot be joined yet.", "Allows more players than we can join.", "Mode not supported yet.",
-        "Map not on this disc.", "Vehicles are too heavy for a modem.", "This mode is too heavy for a modem.", "Too many players for a modem.", "This game is full.", "Needs a broadband adapter. Not on a modem.", "Joining public games is not ready yet.", NULL };
+        "Dedicated servers cannot be joined.", "Allows more players than we can join.", "Mode not supported.",
+        "Map not on this disc.", "Vehicles are too heavy for a modem.", "This mode is too heavy for a modem.", "Too many players for a modem.", "This game is full.", "Needs a broadband adapter. Not on a modem.", "Public games cannot be joined from this disc.", NULL };
     if (v->error == DB_ERR_ENTROPY) { c->note = "Needs VMU online setup. Press A on REFRESH."; return 1; }
     if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
     if (v->state == DB_ERROR) {
@@ -2134,7 +2134,7 @@ static void page_mp_opt(page_t *p, const menu_t *m) {
         if (sub == i) {
             const mpo_def_t *d = MPO_IS_DC(ids[i]) ? NULL : mpo_def(ids[i]);
             note = dc_note ? dc_note : d ? d->note : NULL;
-            if (d && !d->live) status = "Not part of the match yet.";
+            if (d && !d->live) status = "Not part of the match.";
             adjust = !(flags & LIST_DIM);
         }
     }
