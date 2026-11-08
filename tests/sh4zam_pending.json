@@ -5,18 +5,10 @@
   "src/aim_screen.h": 1,
   "src/aivox.c": 3,
   "src/bipmove.c": 23,
-  "src/confetti.h": 9,
   "src/corpse.c": 1,
-  "src/dynlight.c": 8,
   "src/footstep.c": 7,
-  "src/frame_pace.c": 1,
-  "src/fx.c": 4,
-  "src/gallery.h": 8,
-  "src/gallery_montage.h": 2,
-  "src/gallery_ui.h": 1,
   "src/objcoll.c": 11,
   "src/portal_door.h": 28,
-  "src/scene.c": 4,
   "src/seat_view.h": 3,
   "src/water.h": 3
  }
