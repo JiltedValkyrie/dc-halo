@@ -71,7 +71,7 @@ class ChatterFirst(unittest.TestCase):
         self.assertIn("const int chatter_first = map_tier_chatter_first(name) && campaign_mode && aivox.loaded;", text)
         self.assertIn("sfx_resident_bytes() - aica_ally + aica_chat_early", text)   # the AICA TIERS row still counts the early chatter as chatter
         # #53 #45 b13: c40's variety keeps 2 permutations a sound and stops at 40 KB (order unchanged), so its combat chatter fits
-        self.assertIn('variety_cap_table[] = { { "c40", 16, 32 } };', text)   # b14: 40 KB left v_grunt_c 8 KB short; b16: v_jackal_c 13 KB, 12 KB room under the 48 KB headroom
+        self.assertIn('variety_cap_table[] = { { "c40", 4, 32 } };', text)   # b14: 40 KB left v_grunt_c 8 KB short; b16: v_jackal_c 13 KB, 12 KB room under the 48 KB headroom; #111 b3: 16 -> 4 KB so the carrier_boom fits
         self.assertIn("return r < 0 ? AICA_LAZY_HEADROOM : (uint32_t)variety_cap_table[r].chat_kb * 1024u;", text)   # every other map: chatter under the 48 KB headroom as before
         self.assertIn("if (vcap) preload_sound_n(aica_variety[i], VARIETY_CAP_PERMS);", text)
         self.assertIn("#define VARIETY_CAP_PERMS 2u", text)

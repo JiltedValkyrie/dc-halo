@@ -2,6 +2,10 @@
   "comment": "Per-sound rate caps (#111, Lead ruling 2026-11-08), outside sfx_tiers.json so its digest (every map's sfx_quality.json record) stays the same. One row: one sfx permutation, found by its sound class, source rate and source samples (convert_audio.py passes only those to sfx_quality.clip_rate; tests/test_sfx_quality.py checks the signature names this sound and only it on every map), capped at rate Hz on the maps listed. tools/assets/sfx_areas.py adds the map's rows to the class rates it records in sfx/sfx_quality.json as 'cap <class> <source rate> <source samples>' keys; convert_audio.py reads that record, so a map's next sfx step re-encodes it (sfx_areas exit 2).",
   "caps": [
     {"sound": "sound\\sfx\\impulse\\flood\\carrier\\carrier_boom", "perm": "carxplod1", "cls": 1, "src_rate": 22050, "src_samples": 84608, "rate": 11025, "maps": ["d40"],
-     "why": "#111: the Flood carrier's pop loads last of the gameplay sounds (level.c flood_sounds_preload); on d40e 27,492 B are free for it, 31,729 B at 16,538 Hz, 21,152 B at 11,025 Hz"}
+     "why": "#111: the Flood carrier's pop loads last of the gameplay sounds (level.c flood_sounds_preload); on d40e 27,492 B are free for it, 31,729 B at 16,538 Hz, 21,152 B at 11,025 Hz"},
+    {"sound": "sound\\sfx\\impulse\\flood\\carrier\\carrier_boom", "perm": "carxplod1", "cls": 1, "src_rate": 22050, "src_samples": 84608, "rate": 8000, "maps": ["d20"],
+     "why": "#111 (her word 2026-11-08: 8 kHz where needed): b3 d20_muster refused it with 3,214 B free; 15,348 B at 8,000 Hz, the rest from level.c flood_slack_table (d20 40 KB)"},
+    {"sound": "sound\\sfx\\impulse\\flood\\carrier\\carrier_boom", "perm": "carxplod1", "cls": 1, "src_rate": 22050, "src_samples": 84608, "rate": 8000, "maps": ["c40"],
+     "why": "#111 (her word 2026-11-08: 8 kHz where needed): b3 c40_c refused it at 21,152 B (11,025 Hz) with 8,934 B free; 15,348 B at 8,000 Hz, the rest from c40's variety cap 16 -> 4 KB"}
   ]
 }

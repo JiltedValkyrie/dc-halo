@@ -1988,7 +1988,8 @@ static unsigned aica_variety_n;
  * whole variety was 86 KB on the b13 boot, the cap holds at most 16 KB + one 8 KB permutation (b14 c40_c at 40 KB: v_grunt_c 37 KB refused with 77 KB free, the 48 KB lazy headroom held back). */
 #define VARIETY_CAP_PERMS 2u
 /* chat_kb (#53 b16 c40: v_jackal_c 13 KB refused with 60 KB free, chatter 54 KB): the lazy headroom while the chatter loads on that map, so the last unit block fits; 47 KB stays free after it */
-static const struct { const char *id; uint16_t kb, chat_kb; } variety_cap_table[] = { { "c40", 16, 32 } };
+/* kb 4 on c40 (#111, Lead 2026-11-08, her word: fewer variety sounds to keep the carrier_boom): b3 c40_c refused the 8 kHz-able boom with 8,934 B free after a 20 KB variety (cap 16) */
+static const struct { const char *id; uint16_t kb, chat_kb; } variety_cap_table[] = { { "c40", 4, 32 } };
 static int variety_cap_row(void) {   /* -1: no cap */
     const map_info_t *mi = map_info(map_current());
     for (unsigned i = 0; mi && mi->id && i < sizeof(variety_cap_table) / sizeof(variety_cap_table[0]); i++)
@@ -29279,6 +29280,15 @@ static void pickup_sounds_find(void) {
  * blocks (vehl<n>) that are not resident yet (a map without vehicles.bin, a10 and c20, loads them after the chatter; the others loaded them first, 0 here) and the Flood sounds,
  * plus FLOOD_RESERVE_SLACK on a map with them (#111, Lead 2026-11-08; b2 c20_4: the 3 KB of late chatter took the last of the reserve, carrier_boom 31,729 B refused 3,789 B short). */
 #define FLOOD_RESERVE_SLACK (8u * 1024u)
+/* A map whose late chatter takes more than that (#111, Lead 2026-11-08; b3 d20_muster: the 74 KB chatter after the variety took about 36.7 KB of the reserve, carrier_boom refused with
+ * 3,214 B free): its own slack. The boom's own size never helps there, the reserve shrinks with it and the variety takes the bytes back. */
+static const struct { const char *id; uint16_t kb; } flood_slack_table[] = { { "d20", 40 } };
+static uint32_t flood_reserve_slack(void) {
+    const map_info_t *mi = map_info(map_current());
+    for (unsigned i = 0; mi && mi->id && i < sizeof(flood_slack_table) / sizeof(flood_slack_table[0]); i++)
+        if (!strcmp(mi->id, flood_slack_table[i].id)) return (uint32_t)flood_slack_table[i].kb * 1024u;
+    return FLOOD_RESERVE_SLACK;
+}
 static uint32_t sound_reserve_bytes(void) {
     uint32_t bytes = 0;
     for (uint32_t i = 0, n = sfx_block_count(); i < n; i++) {
@@ -29287,7 +29297,7 @@ static uint32_t sound_reserve_bytes(void) {
     }
     uint32_t flood = 0;
     for (int k = 0; k < 2; k++) if (flood_snd[k] != WPN_NONE) flood += sfx_first_bytes(flood_snd[k]);
-    return bytes + flood + (flood ? FLOOD_RESERVE_SLACK : 0u);
+    return bytes + flood + (flood ? flood_reserve_slack() : 0u);
 }
 static void flood_sounds_preload(const char *map, uint32_t headroom) {
     static const char *const what[2] = { "infection die", "carrier_boom" };
