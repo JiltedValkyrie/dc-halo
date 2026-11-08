@@ -190,7 +190,7 @@ void fx_decal_rot(fx_t *fx, const float pos[3], const float normal[3], float rad
     if (len2 < 1.0e-8f) {
         nx = 0.0f; ny = 0.0f; nz = 1.0f;
     } else {
-        float inv = 1.0f / sqrtf(len2);
+        float inv = shz_inv_sqrtf(len2);
         nx *= inv; ny *= inv; nz *= inv;
     }
     d->n[0] = nx; d->n[1] = ny; d->n[2] = nz;
