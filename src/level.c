@@ -9630,6 +9630,24 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
  * already holds every antr clip (tools/assets/player_body.py), so the seated driver adds this index and nothing else to the RAM. After
  * player_body_load. F120 (b14 a30: no Chief in the Warthog): the blob is read on the heap at its own size, as vehicle_rider_rows_setup does; the old 1 KB stack copy refused a30's
  * 1100 B Chief blob (8 rows x (48 + 72 ext) + the 16 B sound trailer) without a word, so no seat was ever drawable. */
+#if SERIAL_VERBOSE   /* PARITYTEST images only (#56, c10 insertion: the seated Chief not seen): one SEAT DRAW row when the player's seat, its phase or cinematic_on changes, SEAT_DRAW_ROWS a level */
+#define SEAT_DRAW_ROWS 16u
+static unsigned seat_draw_rows;
+static int seat_draw_key = -1;
+static void seat_draw_row(int slot, unsigned seat, const placement_t *c, int clip, int frames) {
+    const vehicle_t *v = &vehicles.v[slot];
+    const int key = slot << 12 | (int)seat << 4 | (int)v->seat_phase << 1 | (cinematic_on != 0);
+    if (key == seat_draw_key || seat_draw_rows >= SEAT_DRAW_ROWS) return;
+    seat_draw_key = key;
+    seat_draw_rows++;
+    const float dx = c->pos[0] - cam[0], dy = c->pos[1] - cam[1], dz = c->pos[2] - cam[2];
+    unsigned reach = 0;
+    for (unsigned w = 0; w < sizeof(c->reach) / sizeof(c->reach[0]); w++) reach |= c->reach[w];
+    printf("SEAT DRAW: vi%d ty%u seat %u phase %u cine %d model %u clip %d/%d t %.1f pos %.2f %.2f %.2f cluster %d reach %d scale %.2f veh %.2f %.2f %.2f cam dist %.2f\n",
+           slot, (unsigned)v->type, seat, (unsigned)v->seat_phase, cinematic_on != 0, (unsigned)c->model, clip, frames, c->anim.t, c->pos[0], c->pos[1], c->pos[2], c->cluster,
+           reach != 0, c->scale, v->com[0], v->com[1], v->com[2], sqrtf(dx * dx + dy * dy + dz * dz));
+}
+#endif
 static void vehicle_seats_setup(void) {
     if (!vehicle_ready || player_body < 0 || !models[player_body].graph) return;
     const model_t *body = &models[player_body];
@@ -9668,6 +9686,9 @@ static void vehicle_seats_setup(void) {
     }
     free(rows);
     printf("VEHICLE SEATS: %u drawable Chief seats (%lu B of seat rows)\n", seats_ok, (unsigned long)size);
+#if SERIAL_VERBOSE
+    seat_draw_rows = 0; seat_draw_key = -1;   /* #56 SEAT DRAW: a fresh cap each level */
+#endif
 }
 
 /* A model that can be posed by the vehicle overlays: a graph over exactly its nodes (convert_anims.py --vehicles bakes it that way). */
@@ -9944,6 +9965,9 @@ static void sync_vehicle_placements(void) {
                 c->anim.t = elapsed < 0.0f ? 0.0f : elapsed > (float)(frames - 1) ? (float)(frames - 1) : elapsed;
             } else c->anim.t = frames > 0 ? (float)(now % (uint32_t)frames) : 0.0f;
             placement_visibility(c);
+#if SERIAL_VERBOSE
+            if (bot < 0) seat_draw_row(slot, s, c, clip, frames);
+#endif
         }
     }
 }
