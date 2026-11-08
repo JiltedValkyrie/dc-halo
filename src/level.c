@@ -1300,6 +1300,7 @@ static int skull_art_wanted(void);   /* load_models: this map's BSP has a skull 
 static uint32_t skull_art_row(const uint32_t *table, uint32_t mcount, uint8_t *row);   /* load_models: the skull model's parked row */
 static void skull_art_sync(void);   /* sync_actor_models: the skulls as placements */
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
+#include "world_pt.h"     /* #92 the alpha-tested world in the PT list (IVORY TOWER match only) */
 #include "mp_h2_lifts.h"  /* #77 the gravity lifts of midship, lockout, cyclotron (DEPARTURE: Halo 2 phantoms, mp_lift.h) */
 static const mp_lift_t *mp_lift_rows;   /* the running match's lifts (level_multiplayer_run), mp_lift_n of them; none off the three arenas */
 static unsigned mp_lift_n;
@@ -21314,12 +21315,46 @@ static void draw_planar_fog(void) {
     verts_left += held;
 }
 
-/* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup) */
+#if DCE_MULTIPLAYER
+/* #92 (src/world_pt.h): a match on IVORY TOWER draws the alpha-tested chunks in the PT list, between the opaque and the translucent lists. */
+static uint8_t world_pt_bin;         /* level_pvr_start opened the PT bin for them */
+static uint8_t world_pt_forced_off;  /* the load with it left the VRAM reserve short: this map without it (level_view) */
+static uint32_t world_pt_charge;     /* the TA vertices the pass took this frame: the TR list's budget gives them up */
+static int world_pt_takes(const bsp_chunk *c) {
+    return world_pt_chunk(world_pt_bin, materials[c->material].kind, glass_row(c->material) != NULL, surf_row(c->material) != NULL);
+}
+static void draw_world_pt(void) {
+    world_pt_charge = 0;
+    if (!world_pt_bin) return;
+    const uint32_t start = world_pt_budget(MP_TR_VERTEX_BUDGET, LIST_VERTEX_BUDGET, FX_VERTEX_RESERVE, DETAIL_RESERVE);
+    verts_left = start;
+    draw_alpha = 255;
+    pvr_list_begin(PVR_LIST_PT_POLY);
+    for (uint32_t k = 0; k < chunk_order_count && verts_left > 6; k++) {   /* nearest first, as the TR list did */
+        const bsp_chunk *c = &chunks[chunk_order[k].i];
+        if (!world_pt_takes(c) || CPERF_OFF(CP_BSP_TRANS)) continue;
+        gpu_texture *t = texture_land(material_texture[c->material]);
+        if (!t) continue;
+        pvr_poly_hdr_t h = *GPU_TEXTURE_HDR(t, tr);
+        world_pt_bits(&h.cmd, &h.mode1);
+        prim_world(&h);   /* the atmospheric fog as on the TR header */
+        chunk_flash_d = chunk_order[k].d;
+        draw_chunk_ranked(c);
+        chunk_flash_d = 0.0f;
+        frame_chunks++;
+    }
+    pvr_list_finish();
+    world_pt_charge = start - verts_left;
+}
+#endif
+
+/* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup; #92 an IVORY TOWER match draws kind 3 in draw_world_pt) */
 static void draw_list(int translucent) {
     /* the modifier list (draw_shadow_volumes, between the two) shares the TA vertex buffer: the translucent list gives up what it took */
 #if DCE_MULTIPLAYER
     const uint32_t list_budget = translucent && mp_mode ? MP_TR_VERTEX_BUDGET : LIST_VERTEX_BUDGET;
     verts_left = translucent && mod_vertex_charge < LIST_VERTEX_BUDGET / 4 ? list_budget - mod_vertex_charge : list_budget;
+    if (translucent) verts_left -= world_pt_charge;   /* #92: at most world_pt_budget, which leaves the cards' and the detail reserve under the worst modifier charge */
 #else
     verts_left = translucent && mod_vertex_charge < LIST_VERTEX_BUDGET / 4 ? LIST_VERTEX_BUDGET - mod_vertex_charge : LIST_VERTEX_BUDGET;
 #endif
@@ -21356,6 +21391,9 @@ static void draw_list(int translucent) {
         const bsp_chunk *c = &chunks[chunk_order[k].i];
         if ((materials[c->material].kind != 0) != translucent)
             continue;
+#if DCE_MULTIPLAYER
+        if (translucent && world_pt_bin && world_pt_takes(c)) continue;   /* #92: drawn in the PT list */
+#endif
         if (CPERF_OFF(translucent ? CP_BSP_TRANS : CP_BSP_OPAQUE)) continue;   /* CINEMA PERF */
         uint8_t kind = materials[c->material].kind;
         gpu_texture *t = texture_land(material_texture[c->material]);
@@ -23672,6 +23710,11 @@ static void level_pvr_start(const video_t *video) {
 #if DCE_MULTIPLAYER
         if (mp_mode) p.vertex_buf_size = MP_VERTEX_BUF;
         level_vtx_bytes = p.vertex_buf_size;
+        {
+            const map_info_t *mi = map_info(map_current());
+            world_pt_bin = (uint8_t)world_pt_map(mp_mode && !cinema_mode, world_pt_forced_off, mi ? mi->id : NULL);   /* #92: the PT bin, same bytes as the OP_MOD bin above */
+            if (world_pt_bin) p.opb_sizes[PVR_LIST_PT_POLY] = PVR_BINSIZE_8;
+        }
 #endif
 #if SHADERS_TEST
         /* GRASS PT: the punch-through bin, same bytes as the OP_MOD bin above (640x480 131 KB, AA 2X 262 KB, 768 wide about 157 KB, 320x240 AA 2X 70 KB); a30 only, the one map with its grass: every other map's PVR set-up as without the row. */
@@ -23681,6 +23724,12 @@ static void level_pvr_start(const video_t *video) {
         pvr_init(&p);
         ta_watch_start();   /* the TA out-of-memory interrupts counted for the serial line (ta_watch.c) */
         pvr_set_zclip(sky_zclip(sky_depth_legacy));   /* the background plane's depth, below the sky's 1/w band (sky_depth.h); pvr_init resets it to 0.0001 */
+#if DCE_MULTIPLAYER
+        if (world_pt_bin) {   /* #92: OpenCE's ALPHAREF 0x7F (rasterizer_xbox_environment.c:1077): a texel passes at alpha 128 and up */
+            PVR_SET(PVR_PT_ALPHA_REF, 128);
+            printf("PVR: PT list on (alpha-tested world), 8 word bins, %lu KB texture RAM free\n", (unsigned long)(pvr_mem_available() / 1024));
+        }
+#endif
 #if SHADERS_TEST
         if (ng_pt_bin) { PVR_SET(PVR_PT_ALPHA_REF, 128); printf("PVR: PT list on (GRASS PT), 8 word bins, %lu KB texture RAM free\n", (unsigned long)(pvr_mem_available() / 1024)); }
 #endif
@@ -26158,6 +26207,9 @@ static void render_world(void) {
     mp_hill_draw();    /* F15.mode9: King's hill */
 #endif
     pvr_list_finish();
+#if DCE_MULTIPLAYER
+    PROFILE_JOB(FP_BSP, draw_world_pt());   /* #92: the alpha-tested world, IVORY TOWER match only */
+#endif
 #if SHADERS_TEST
     draw_near_ground_pt();
 #endif
@@ -36235,6 +36287,9 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     load_phase(NULL);
     resident_reload=0;bsp_switch_keep=0;
     wide_forced_off=0;   /* 768x480 is tried for every map; load_assets' result below gives it up for this one */
+#if DCE_MULTIPLAYER
+    world_pt_forced_off=0;   /* #92 likewise the PT world list */
+#endif
 full_start:
     level_pvr_start(video);
     stats_previous_end=0;stats_valid=0;
@@ -36284,6 +36339,16 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
         resident_why = "768x480 left too little texture memory";
         goto resident_fallback;
     }
+#if DCE_MULTIPLAYER
+    if (world_pt_bin && !resident_reload && !world_pt_keep((uint32_t)prof_upload_fails, fit_short, fit_levels)) {
+        /* #92: the PT bin left the textures short of the reserve: the map without it (a full reload, its alpha-tested world blended in the TR list as before) */
+        printf("PVR: PT world list leaves %s short (%lu texture uploads failed, fit levels %lu, %lu KB free): back to the TR list\n", name, (unsigned long)prof_upload_fails,
+               (unsigned long)fit_levels, (unsigned long)(pvr_mem_available() / 1024));
+        world_pt_forced_off = 1;
+        resident_why = "the foliage list left too little texture memory";
+        goto resident_fallback;
+    }
+#endif
     if (resident_reload && prof_upload_fails > resident_base_upfail) {
         /* The kept VRAM left less room than a fresh PVR: a texture the first load had failed to upload. Before any frame shows, do the full load instead. */
         printf("RETRY: %lu texture uploads failed (the full load had %lu): full reload\n", (unsigned long)prof_upload_fails, (unsigned long)resident_base_upfail);
