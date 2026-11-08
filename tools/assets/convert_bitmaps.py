@@ -149,6 +149,13 @@ SKY_COMPOSITES = {}   # picture tag index -> {data index: (mask tag, scale)}: sk
 SHEEN_MASKS = {}   # bitmap tag index -> (side, make): ring_sheen.mask_sources, an extra entry at data index rs.MASK_DATA_INDEX
 SELF_ILLUM = set()   # bitmap tag indices of the senv self-illumination maps: a derived grey entry (the RED = primary mask) at SELF_ILLUM_DATA_INDEX
 DETAIL_SLOT = set()   # bitmap tag indices a shader uses as a primary / secondary / micro DETAIL map even when the tag's usage says `default` (a30 `detail ground`, d20 `detail_crackedmud`): they keep the 128 px default, not the WORLD limit
+# #103 (Halo: DCE DEPARTURE, look; Gouache yes 2026-11-07): the Pillar of Autumn's exterior glow (a10_space, the opening cutscene). OpenCE adds the glow into the light
+# before the base multiply (frame = base x (light + mask x colour), rasterizer_xbox_environment.c :725-900); in space the light is about 0, so the F82 pass (frame x (1 + mask x
+# colour)) leaves the engines black. For these shaders the derived entry is the glow itself, base x mask, and level.c draw_self_illum ADDS it (space_exterior only). Shaped for the
+# PVR's one pass: hot centre falling to SI_ADD_RIM at each glow's rim (a blurred mask), the base's rings kept by its contrast inside the glow (cubed), a cool white tint.
+SI_ADD_SHADERS = "scenery\\vehicles\\poa\\shaders\\"
+SI_ADD_BASE = {}   # glow bitmap tag index -> base map tag index of a SI_ADD_SHADERS senv
+SI_ADD_RIM, SI_ADD_GAIN, SI_ADD_BLUR, SI_ADD_TINT = 0.45, 0.85, 22, (0.92, 0.97, 1.0)
 SELF_ILLUM_DATA_INDEX = 0xA0   # export_dynamic_lights.py SELF_ILLUM_DATA_INDEX, src/level.c draw_self_illum
 
 # The original Cortana transparent-generic hair/body shaders use additive
@@ -1764,6 +1771,20 @@ def ripple_entry(m, tag):
     return w, h, side, 0, FMT_565, F_TWIDDLE | F_MIPS | F_VQ, len(levels), blob
 
 
+def si_add_glow(m, red, base_index, size, side):
+    """#103: the glow of an SI_ADD_SHADERS senv as level.c adds it: base x mask, shaped at the converted side (SI_ADD_* above)."""
+    base = decode(m, m.tags[base_index].node["bitmap data"][0])
+    b = np.asarray(base.convert("RGB").resize((side, side), Image.LANCZOS).resize(size, Image.BILINEAR), np.float32) / 255
+    g = red.astype(np.float32)[..., None] / 255
+    w = np.asarray(Image.fromarray(red).filter(ImageFilter.GaussianBlur(SI_ADD_BLUR * size[0] / 512)), np.float32)[..., None] / 255
+    w = np.clip((w - 0.3) / 0.6, 0, 1)
+    mean = float((b * g).sum() / max(g.sum() * 3, 1e-3))
+    rel = np.clip(b / max(mean, 1e-3), 0, 2) ** 3
+    rgb = np.clip(g * (SI_ADD_RIM + (1 - SI_ADD_RIM) * w ** 2) * rel * SI_ADD_GAIN * np.array(SI_ADD_TINT, np.float32), 0, 1)
+    out = (rgb * 255 + 0.5).astype(np.uint8)
+    return Image.fromarray(np.dstack([out, np.full(out.shape[:2], 255, np.uint8)]), "RGBA")
+
+
 def self_illum_entry(m, tag):
     """The derived self-illumination mask of a senv `map` (CE fidelity plan B3): OpenCE adds RED x primary colour + GREEN x secondary colour +
     the plasma (BLUE / alpha) to the lightmap light (rasterizer_xbox_environment.c :725-900). The PVR draws one texture times the vertex colour,
@@ -1776,6 +1797,8 @@ def self_illum_entry(m, tag):
     red = np.asarray(img)[..., 0]
     grey = Image.fromarray(np.dstack([red, red, red, np.full_like(red, 255)]), "RGBA")
     side = side_for(bd["width"], bd["height"], LIMIT["default"])
+    if tag.index in SI_ADD_BASE:
+        grey = si_add_glow(m, red, SI_ADD_BASE[tag.index], grey.size, side)
     levels = mip_chain(grey, side)
     blob = vq_encode([pack_pixels(np.asarray(lv), FMT_565) for lv in levels], FMT_565, None, VQ_KMEANS_ITERS)
     return bd["width"], bd["height"], side, 0, FMT_565, F_TWIDDLE | F_MIPS | F_VQ, len(levels), blob
@@ -1892,6 +1915,9 @@ def main(argv):
     print(f"  {len(DETAIL_SLOT)} shader detail maps")
     SELF_ILLUM.clear()
     SELF_ILLUM.update(t.node["map"].tag.index for t in m.find("senv") if t.node["map"] and t.node["map"].tag)
+    SI_ADD_BASE.clear()
+    SI_ADD_BASE.update((t.node["map"].tag.index, t.node["base map"].tag.index) for t in m.find("senv")
+                       if t.path.startswith(SI_ADD_SHADERS) and t.node["map"] and t.node["map"].tag and t.node["base map"] and t.node["base map"].tag)
     print(f"  {len(SELF_ILLUM)} self-illumination masks")
     SKY_COMPOSITES.clear()
     SKY_COMPOSITES.update(sc.scan(m))
