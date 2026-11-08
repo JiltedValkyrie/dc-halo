@@ -1166,7 +1166,7 @@ int main(void) {
     { video_t t = m.video; t.far_props = 0; assert(video_preset_of(&t) == VIDEO_PRESET_CUSTOM); video_apply_preset(&t, VIDEO_PRESET_DEFAULT); assert(t.far_props == 1); }
     /* FLASHLIGHT SENSITIVITY (user 2026-10-29; a release row since HALOCFG v43): OBJECTS row after FLASHLIGHT ON OBJECTS, 50 / 75 / 100 / 125 / 150 / 200 %, default 125 %, no QUALITY preset sets it, DEFAULTS resets it */
     assert(video_tab_row_count[VIDEO_TAB_OBJECTS] == 8 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_FLASHLIGHT && video_tab_rows[VIDEO_TAB_OBJECTS][6] == VROW_FLASHLIGHT_SENS);
-    assert(video_tab_row_count[VIDEO_TAB_RENDER] == 2);
+    assert(video_tab_row_count[VIDEO_TAB_RENDER] == 3 && video_tab_rows[VIDEO_TAB_RENDER][2] == VROW_DEBUG_GRENADE_FLEE);   /* #122 GRENADE FLEE, the RENDER tab's third row */
     for (int t = 0; t < VIDEO_TABS_ALL; t++) for (int r = 0; r < video_tab_row_count[t]; r++) assert(video_tab_rows[t][r] != VROW_FLASHLIGHT_SENS || t == VIDEO_TAB_OBJECTS);
     assert(VIDEO_FLASH_SENS_COUNT == 6 && video_flash_sens_pct[VIDEO_FLASH_SENS_DEFAULT] == 125 && m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
     assert(video_flashlight_sens(&m.video) > 1.2499f && video_flashlight_sens(&m.video) < 1.2501f);

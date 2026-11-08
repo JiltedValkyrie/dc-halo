@@ -1246,23 +1246,36 @@ const char *campaign_bsp_name(unsigned map, unsigned bsp) {
     return NULL;
 }
 
-unsigned campaign_section_count(unsigned map) { return map==0 ? CAMPAIGN_SECTIONS : map>=1 && map<=9 ? 1 : 0; }
+#ifndef SERIAL_VERBOSE
+#define SERIAL_VERBOSE 0   /* the Makefile passes it (a PARITYTEST image 1); serial_tier.h's default */
+#endif
+/* #121 (Lead 2026-11-08, DEPARTURE: developer tool, OpenCE has none): a PARITYTEST image adds HATCH after FINAL; a release / tester image (SERIAL_VERBOSE 0) has the 6 rows only. */
+#define SECTION_ROWS (CAMPAIGN_SECTIONS + SERIAL_VERBOSE)
+unsigned campaign_section_count(unsigned map) { return map==0 ? SECTION_ROWS : map>=1 && map<=9 ? 1 : 0; }
 
 /* flag: the point at the middle of the first trigger volume the segment's mission thread waits on (a10.py SECTION_TRIGGERS; the scenario's cheat_* flags lie
  * 4 to 23 wu past it); volume: that volume's name, which level.c settles the player's feet inside (the middle can be a wall). */
-static const struct { const char *label, *flag, *volume; unsigned stage; } sections[CAMPAIGN_SECTIONS] = {
+static const struct { const char *label, *flag, *volume; unsigned stage; } sections[SECTION_ROWS] = {
     { "BEGINNING", NULL, NULL, 0 },
     { "BRIDGE", "__section_1", "bridge_trigger_1", 1 },
     { "AIRLOCK", "__section_2", "bsp1,2", 2 },
     { "LIFEPOD", "__section_3", "lifepod_1_trigger_1", 2 },
     { "TUNNEL", "__section_4", "tunnel_trigger_close", 2 },
     { "FINAL", "__section_5", "bsp5,6", 2 },
+#if SERIAL_VERBOSE
+    { "HATCH", NULL, NULL, 2 },   /* hatch_point below */
+#endif
 };
+#if SERIAL_VERBOSE
+/* HATCH: a10f (BSP 5), 2.5 wu out from the Jeffrey tube hatch (bsp5_door at -54.79, -19.51, 2.04; its corridor runs along y, the room on +y), on the door's line, facing it (yaw -pi/2),
+ * so Parity sees the hatch at once (#121 hatch banks). the nearest oxy tank's box (scenery:138) 0.64 wu to the side, the corridor to the door free. */
+static const campaign_point_t hatch_point = { "__section_hatch", { -54.79f, -17.01f, 2.04f }, -1.5707964f, 0.0f, 5u };
+#endif
 
-const char *campaign_section_name(unsigned section) { return section < CAMPAIGN_SECTIONS ? sections[section].label : "?"; }
+const char *campaign_section_name(unsigned section) { return section < SECTION_ROWS ? sections[section].label : "?"; }
 
 const campaign_volume_t *campaign_section_volume(const campaign_t *c, unsigned section) {
-    if (!c->storage || section == 0 || section >= CAMPAIGN_SECTIONS || !(c->flags & CAMPAIGN_FLAG_A10_STAGES)) return NULL;
+    if (!c->storage || section == 0 || section >= SECTION_ROWS || (SERIAL_VERBOSE && !sections[section].volume) || !(c->flags & CAMPAIGN_FLAG_A10_STAGES)) return NULL;
     for (uint32_t i = 0; i < c->volume_count; ++i)
         if (!strncmp(c->volumes[i].name, sections[section].volume, 32)) return c->volumes + i;
     return NULL;
@@ -1290,9 +1303,12 @@ int campaign_end_opening(campaign_t *c) {
 }
 
 const campaign_point_t *campaign_begin_at(campaign_t *c, unsigned section) {
-    if (!c->storage || section == 0 || section >= CAMPAIGN_SECTIONS || !(c->flags & CAMPAIGN_FLAG_A10_STAGES)) return NULL;   /* the sections are a10's developer teleports; a30 has only its beginning */
+    if (!c->storage || section == 0 || section >= SECTION_ROWS || !(c->flags & CAMPAIGN_FLAG_A10_STAGES)) return NULL;   /* the sections are a10's developer teleports; a30 has only its beginning */
     const campaign_point_t *p = NULL;
-    for (uint32_t i = 0; i < c->point_count; ++i)
+#if SERIAL_VERBOSE
+    if (!sections[section].flag) p = &hatch_point;   /* HATCH: no scenario flag, the fixed point */
+#endif
+    for (uint32_t i = 0; !p && i < c->point_count; ++i)
         if (!strcmp(c->points[i].name, sections[section].flag)) { p = c->points + i; break; }
     if (!p || p->bsp == CAMPAIGN_NONE) return NULL;
     c->state.stage = sections[section].stage;
