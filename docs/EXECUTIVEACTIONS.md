@@ -599,3 +599,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: gate says BACK; waive only if boot-proven through a full fight plus SAVE (not done for d20/d40: start points have no checkpoint). Senior: owners of b40_a not named yet (census labelled in d2fa2dd8); offsets after the next debug boot.
 - Call: WAIVE the 2 MB gameplay-heap gate for d20_muster, d40b, d40e and b40_a on the TESTER image, no content dropped (1:1). The release gate stays OPEN in the tracker (F-HEAP-GATE); testers are told to play d20/d40 and report. Any LOAD FAILED / crash there comes back to me. b40_a offsets continue (Senior). AICA combat-voice blocks: NOT waived until Senior's plan (0 NOT loaded) is booted; if it cannot fit, a separate call.
 - Why: her order is a tester image; the PARITYTEST boots show no failure in play; dropping species or lines would break the level.
+
+## 2026-11-08 (overnight Lead call): FLOOD SOUND refusals on the v0.72 tester image
+- Question: Parity boot (v0.72 b1 PARITYTEST, d40e): "FLOOD SOUND: carrier_boom NOT loaded on d40e (31,729 B; AICA 1,754,012 of 1,830,656 B, 49,152 B held for the lazy clips)": the AICA rule says an unexplained NOT loaded is a send-back.
+- Sides: Parity: send-back class unless ruled silent. Cortana/Senior design: voices first, the Flood fx sounds are the lowest rank (die first, boom last) and a refusal is a logged row by design.
+- Call: ACCEPT. The carrier pop is silent on d40e (and c40 where the same row prints); the infection die sound loaded. A "FLOOD SOUND ... NOT loaded" row is an EXPECTED, explained refusal, not a gate failure; any v_* voice block NOT loaded stays a failure. d40e heap 1,482 KB stays under the standing waiver above (the slim patch frees 0 KB there).
+- Why: her order: voices and marines speak first; a 32 KB carrier boom is not worth dropping a voice block; no content of the level is dropped.
