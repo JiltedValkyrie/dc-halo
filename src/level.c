@@ -8792,33 +8792,8 @@ static int script_pair_order(const void *a,const void *b) {
     return (x->row>y->row)-(x->row<y->row);
 }
 
-/* #121 Halo: DCE DEPARTURE (her order 2026-11-08, F-A10-BSP5-BANK): a10's two toppled h computer banks at the Jeffrey tube hatch (bsp5_door, a10f) lie in the opening since
- * 11-06 and block the way on: bsp5_bank (scenery:181, not automatic, a script creates it) and the automatic one beside it (scenery:144). Both rows are never present: no mesh,
- * no collision, whatever the script does (object_create only marks a row alive). Offline (objcoll.pak box turned by euler_ce_rotation, the door's frame): both inside the
- * opening; the oxy tanks beside it stay (0.19..1.59 wu outside it, the same with the old rotation). By model and position only: b3 still showed both (the old rule needed the
- * script flag and only matched bsp5_bank). Root cause open: F-PLACE-EULER (#16). */
-#define A10_HATCH_BANK_MODEL "levels\\a10\\devices\\h computer bank\\h computer bank"
-static const float a10_hatch_bank_pos[2][3] = { { -54.64f, -19.16f, 2.23f }, { -54.11f, -18.87f, 2.23f } };
-static int32_t a10_hatch_bank_rows[2] = { -1, -1 };   /* the placement rows #121 keeps out (-1: none on this map) */
-static int a10_hatch_bank(const placement_t *p) {   /* 1 + which bank, 0: not one */
-    const char *root = map_root(), *slash = root ? strrchr(root, '/') : NULL;
-    if (!slash || strcmp(slash + 1, "a10") || p->kind != 0) return 0;
-    for (int k = 0; k < 2; k++) {
-        const float dx = p->pos[0] - a10_hatch_bank_pos[k][0], dy = p->pos[1] - a10_hatch_bank_pos[k][1], dz = p->pos[2] - a10_hatch_bank_pos[k][2];
-        if (dx * dx + dy * dy + dz * dz > 0.01f) continue;
-        const char *name = asset_tag_name(models[p->model].tag);
-        return name && !strcmp(name, A10_HATCH_BANK_MODEL) ? k + 1 : 0;
-    }
-    return 0;
-}
-
 static void assign_script_names(uint32_t count) {
-    a10_hatch_bank_rows[0]=a10_hatch_bank_rows[1]=-1;
-    for(uint32_t i=0;i<count;i++) {
-        placements[i].script_name=-1;placements[i].script_manual=0;
-        const int k=a10_hatch_bank(&placements[i]);
-        if(k) { a10_hatch_bank_rows[k-1]=(int32_t)i; printf("A10 HATCH BANK: row %lu kept out (#121)\n",(unsigned long)i); }
-    }
+    for(uint32_t i=0;i<count;i++) { placements[i].script_name=-1;placements[i].script_manual=0; }
     if(!campaign_mode || !scripted_object_count || count>65535u) return;
     uint32_t pairs=0,capacity=0;
     script_pair_t *pair=NULL;
@@ -9196,8 +9171,7 @@ static void apply_scripted_objects(void) {
     for(uint32_t i=0;i<static_placement_count;i++) {
         placement_t *p=&placements[i];
         /* the row's own object (assign_script_names): a row no named object claimed is an unnamed placement, always there */
-        int absent=(int32_t)i==a10_hatch_bank_rows[0] || (int32_t)i==a10_hatch_bank_rows[1]
-                   || (p->script_name>=0 && !campaign_object_alive(&campaign,(uint32_t)p->script_name,!p->script_manual));   /* #121: the a10 hatch banks never */
+        int absent=p->script_name>=0 && !campaign_object_alive(&campaign,(uint32_t)p->script_name,!p->script_manual);
 #if SERIAL_VERBOSE
         const int lp_changed=p->absent!=absent;
 #endif
@@ -10774,6 +10748,7 @@ static int load_models(const char *name) {
                 if(best->flags&1) add_door_boxes(m,best->object_name,p->pos,p->r);
             }
         devices_refresh_poses(1);   /* boxes start at the restored/initial positions, not the bind pose */
+        static_placement_count=placement_count;   /* #121: apply_scripted_objects walks the static rows; left at 0 (reset above) no uncreated not automatic row went absent at a load, so a10's bsp5_bank stood drawn and solid until the next object event (OpenCE objects.c:4083, object_types.c:1133 never place it) */
         add_object_collision();
         pickups_settle_placed();   /* F124: the scenario's pickups drop onto their floors, crates and tables (item_update of a placed item) */
         for(uint32_t i=0;i<campaign.spawn_count;i++) {
