@@ -73,6 +73,9 @@ int main(int argc, char **argv) {
         }
         fclose(file);
     }
+    /* the real bound with SH4ZAM atan2_refined / asin_refined (2026-11-08): 1.5e-5 over the random poses and the a10 points, as libm atan2f / asinf
+     * gave (the float forward / up dominate); the SH-4's fsca step adds up to 9.6e-5 rad to an angle (src/atan2_refined.h), not modelled here */
+    if (worst > 5e-5) { printf("worst axis error %.2e over the 5e-5 bound\n", worst); return 1; }
     printf("camera angles ok (%d points, worst %.2e)\n", points, worst);
     return 0;
 }

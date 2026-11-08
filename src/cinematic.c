@@ -4,6 +4,7 @@
 #include <string.h>
 #include "cinematic.h"
 #include <sh4zam/shz_sh4zam.h>
+#include "atan2_refined.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
@@ -538,16 +539,19 @@ done:
  *   forward = (cy cp, sy cr - cy sp sr, cy sp cr + sy sr), up = (-sp, -cp sr, cp cr).
  * set_camera (level.c) wants forward = (cp' cy', cp' sy', sp'), right = (sy', -cy', 0), up = (-sp' cy', -sp' sy', cp') rolled about forward,
  * so y' = atan2(f.y, f.x), p' = asin(f.z), r' = atan2(-up.right0, up.up0). Checked against OpenCE's forward and up on 20000 random poses
- * and on all 292 a10 camera points (max error 1e-14). Hand-written: SH4ZAM's shz_atan2f is 0.01 rad off and this runs once per point at load. */
+ * and on all 292 a10 camera points. SH4ZAM (her ruling 2026-11-08: approximate maths allowed): atan2_refined / asin_refined, not libm; worst
+ * axis error against OpenCE 1.5e-5 on the host (the float sin / cos, as with libm; tests/camera_angles_test.c pins 5e-5), on the SH-4 up to
+ * one fsca step more on an angle (atan2_refined.h: 9.6e-5 rad, 0.05 px). */
 void cinematic_camera_angles(float yaw, float pitch, float roll, float out[3]) {
     shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch), r = shz_sincosf(roll);
     float fx = y.cos * p.cos, fy = y.sin * r.cos - y.cos * p.sin * r.sin, fz = y.cos * p.sin * r.cos + y.sin * r.sin;
     float ux = -p.sin, uy = -p.cos * r.sin, uz = p.cos * r.cos;
-    float yaw2 = atan2f(fy, fx), pitch2 = asinf(fz < -1.0f ? -1.0f : fz > 1.0f ? 1.0f : fz);
+    float yaw2 = atan2_refined(fy, fx), pitch2 = asin_refined(fz);
     shz_sincos_t y2 = shz_sincosf(yaw2), p2 = shz_sincosf(pitch2);
     float rx = y2.sin, ry = -y2.cos;                                   /* right0 */
     float upx = -p2.sin * y2.cos, upy = -p2.sin * y2.sin, upz = p2.cos;   /* up0 */
-    float roll2 = atan2f(-(ux * rx + uy * ry), ux * upx + uy * upy + uz * upz);
+    const shz_vec3_t u = shz_vec3_init(ux, uy, uz);
+    float roll2 = atan2_refined(-shz_vec2_dot(shz_vec2_init(ux, uy), shz_vec2_init(rx, ry)), shz_vec3_dot(u, shz_vec3_init(upx, upy, upz)));
     out[0] = yaw2; out[1] = pitch2; out[2] = roll2;
 }
 
@@ -1019,15 +1023,6 @@ int cinematic_path_sample(const cinematic_actor_t *a, int32_t tick, const char *
     return 1;
 }
 
-/* shz_atan2f is a polynomial good to 0.01 rad (0.6 degrees): one Newton step with shz_sincosf brings a vehicle's heading to ~1e-4, so a long smooth turn does not
- * wobble.  The residual angle of a, with (x, y) the vector: atan2(y cos a - x sin a, x cos a + y sin a), and the first term of its series is the ratio. */
-static float atan2_refined(float y, float x) {
-    float a = shz_atan2f(y, x);
-    shz_sincos_t sc = shz_sincosf(a);
-    float along = x * sc.cos + y * sc.sin;
-    return along > 1.0e-6f ? a + (y * sc.cos - x * sc.sin) * shz_invf(along) : a;
-}
-
 /* The baked six degree of freedom pose at this tick (DCVP v1 contract, vehicles spec P-C1 appendix): shz_vec3_lerp of the two keys' origins and
  * shz_quat_nlerp of their quaternions, key n at tick n * stride, the last key at tick ticks - 1.  The path holds pose(ticks - 1) after its end.  The quaternion
  * is the rotation of the forward / left / up frame (the rows of its matrix are forward, left, up); the actor wants level.c's yaw / pitch / roll, the same
@@ -1051,10 +1046,10 @@ static __attribute__((noinline)) void vpath_pose(const vpath_t *p, float t, floa
     if (shz_quat_dot(qa, qb) < 0.0f) qb = shz_quat_init(-qb.w, -qb.x, -qb.y, -qb.z);   /* the short way round */
     shz_quat_t q = shz_quat_nlerp(qa, qb, u);
     const float w = q.w, x = q.x, y = q.y, z = q.z;
-    const float fx = 1.0f - 2.0f * (y * y + z * z), fy = 2.0f * (x * y - w * z), fz = 2.0f * (x * z + w * y);
-    const float lz = 2.0f * (y * z - w * x), uz = 1.0f - 2.0f * (x * x + y * y);
+    const float fx = 1.0f - 2.0f * shz_vec2_magnitude_sqr(shz_vec2_init(y, z)), fy = 2.0f * (x * y - w * z), fz = 2.0f * (x * z + w * y);
+    const float lz = 2.0f * (y * z - w * x), uz = 1.0f - 2.0f * shz_vec2_magnitude_sqr(shz_vec2_init(x, y));
     *yaw = atan2_refined(fy, fx);
-    *pitch = atan2_refined(-fz, shz_sqrtf(fx * fx + fy * fy));
+    *pitch = atan2_refined(-fz, shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(fx, fy))));
     *roll = atan2_refined(lz, uz);
 }
 

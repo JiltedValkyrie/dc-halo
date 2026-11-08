@@ -19,12 +19,10 @@
 static const float jet_edge[3] = { 0.42f, 0.48f, 0.62f };
 static const float jet_core[3] = { 1.00f, 0.90f, 0.95f };
 
-static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
-
-/* NaN fails every comparison, so a NaN fills with the default value. */
+/* NaN fails every comparison, so a NaN fills with the default value (shz_clampf would give a bound). */
 static float range_or(float v, float def, float lo, float hi) {
     if (!(v == v)) return def;
-    return clampf(v, lo, hi);
+    return shz_clampf(v, lo, hi);
 }
 
 void jet_glow_defaults(jet_glow_tune_t *t) {
@@ -109,8 +107,11 @@ int jet_glow_build(const jet_glow_tune_t *t, const float origin[3], const float 
     t = &tn;
     jet_glow_clamp(&tn);
     if (!t->on || !(level > 0.0f) || !(length > 0.0f) || !(radius > 0.0f)) return 0;   /* NaN fails each test: no glow */
-    level_k = clampf(level * t->key_gain, 0.0f, 4.0f);
-    kg = powf(clampf(level_k, 0.0f, 1.0f), t->key_gamma);   /* one pow per glow, not per vertex */
+    level_k = shz_clampf(level * t->key_gain, 0.0f, 4.0f);
+    /* one pow per glow, not per vertex; libm powf, not shz_powf (exact only at gamma 1, up to 29 of 255 brightness steps off over the tuner's 0.5..3:
+     * visible, F-SH4ZAM-SWEEP); the default gamma 1 skips it */
+    kg = shz_clampf(level_k, 0.0f, 1.0f);
+    if (t->key_gamma != 1.0f) kg = powf(kg, t->key_gamma);
     len = length * t->length;
     r0 = radius * t->size;
     const float shimmer_clock = sh4der_frac_(tick * t->speed * JET_GLOW_SHIMMER_K / JET_GLOW_TAU) * JET_GLOW_TAU;   /* wrapped: the SH4 sin/cos table overflows past ~2e5 rad */
@@ -146,7 +147,7 @@ int jet_glow_build(const jet_glow_tune_t *t, const float origin[3], const float 
             shimmer = 0.86f + 0.14f * sh_s;
             sh4der_sincos_(ang * (float)JET_GLOW_STREAK_LINES, &sh_s, &sh_c);
             streak = 1.0f + t->streak * 0.5f * sh_c;   /* a faint line round the plume; 1 (no change) when the tuner is 0 */
-            k = clampf(kg * fall * shimmer * streak, 0.0f, 1.0f);
+            k = shz_clampf(kg * fall * shimmer * streak, 0.0f, 1.0f);
             mix = k * k;
             for (int c = 0; c < 3; c++)
                 rgb[c] = sh4der_lerp_(edge_c[c], core_c[c], mix) * k * t->tint[c];

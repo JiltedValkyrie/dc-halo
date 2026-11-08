@@ -1,8 +1,8 @@
 /* OpenCE camera/observer.c, the parts a scripted camera drives (see cam_observer.h). */
-#include <math.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "cam_observer.h"
+#include "atan2_refined.h"
 
 static const int value_count[CAM_OBS_PARAMETERS] = { 3, 3, 1, 1, 3 };   /* observer_parameter_derivative_real_counts :313 */
 static const int value_first[CAM_OBS_PARAMETERS] = { 0, 3, 6, 7, 8 };
@@ -11,25 +11,22 @@ static const float max_acceleration[CAM_OBS_PARAMETERS] = { 1500.0f, 1500.0f, 10
 static shz_vec3_t v3(const float p[3]) { return shz_vec3_init(p[0], p[1], p[2]); }
 static void put3(float out[3], shz_vec3_t v) { out[0] = v.x; out[1] = v.y; out[2] = v.z; }
 
-/* The angle <-> axes conversions use libm, not SH4ZAM's fast approximations (their atan2 / asin / sincos round trip is off by up to 0.01 rad, which would
- * leave a camera at rest a fraction of a degree off its point); once per frame. */
-typedef struct { float sin, cos; } sc_t;
-static sc_t sc(float a) { sc_t r = { sinf(a), cosf(a) }; return r; }
-
+/* The angle <-> axes conversions: shz_sincosf, and atan2_refined / asin_refined (her ruling 2026-11-08: approximate SH4ZAM maths allowed). Plain
+ * shz_atan2f / shz_asinf would leave a camera at rest up to 0.01 rad (0.6 degrees) off its point; refined, the round trip is under one fsca step
+ * (9.6e-5 rad, 0.05 px) on the SH-4. Once per frame. */
 void cam_obs_axes(float yaw, float pitch, float roll, float forward[3], float up[3]) {
-    sc_t y = sc(yaw), p = sc(pitch), r = sc(roll);
+    shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch), r = shz_sincosf(roll);
     const float right0[3] = { y.sin, -y.cos, 0.0f }, up0[3] = { -p.sin * y.cos, -p.sin * y.sin, p.cos };
     forward[0] = p.cos * y.cos; forward[1] = p.cos * y.sin; forward[2] = p.sin;
     for (int k = 0; k < 3; k++) up[k] = up0[k] * r.cos - right0[k] * r.sin;
 }
 
 void cam_obs_angles(const float forward[3], const float up[3], float *yaw, float *pitch, float *roll) {
-    float fz = forward[2] < -1.0f ? -1.0f : forward[2] > 1.0f ? 1.0f : forward[2];
-    *yaw = atan2f(forward[1], forward[0]);
-    *pitch = asinf(fz);
-    sc_t y = sc(*yaw), p = sc(*pitch);
+    *yaw = atan2_refined(forward[1], forward[0]);
+    *pitch = asin_refined(forward[2]);
+    shz_sincos_t y = shz_sincosf(*yaw), p = shz_sincosf(*pitch);
     const shz_vec3_t right0 = shz_vec3_init(y.sin, -y.cos, 0.0f), up0 = shz_vec3_init(-p.sin * y.cos, -p.sin * y.sin, p.cos), u = v3(up);
-    *roll = atan2f(-shz_vec3_dot(u, right0), shz_vec3_dot(u, up0));
+    *roll = atan2_refined(-shz_vec3_dot(u, right0), shz_vec3_dot(u, up0));
 }
 
 void cam_observer_relative(const float point[3], const float forward[3], float offset[3], float *distance) {
@@ -38,8 +35,7 @@ void cam_observer_relative(const float point[3], const float forward[3], float o
     if (dot > 0.0f) dot = 0.0f;
     *distance = -dot;
     float o[3] = { point[0] - dot * forward[0], point[1] - dot * forward[1], point[2] - dot * forward[2] };
-    float angle = atan2f(forward[1], forward[0]);
-    sc_t h = sc(angle);
+    shz_sincos_t h = shz_sincosf(atan2_refined(forward[1], forward[0]));
     offset[0] = o[0] * h.cos + h.sin * o[1];
     offset[1] = h.sin * o[0] - h.cos * o[1];
     offset[2] = o[2];
@@ -72,7 +68,7 @@ static shz_vec3_t rotation_between(const float f0[3], const float u0[3], const f
     float cosine = 0.5f * (shz_vec3_dot(F0, F1) + shz_vec3_dot(L0, L1) + shz_vec3_dot(U0, U1) - 1.0f);
     float sine = shz_sqrtf(shz_vec3_dot(v, v));
     if (sine > 1.0e-6f)
-        return shz_vec3_scale(v, shz_atan2f(sine, cosine) / sine);
+        return shz_vec3_scale(v, atan2_refined(sine, cosine) * shz_invf(sine));
     if (cosine > 0.0f)
         return shz_vec3_init(0.0f, 0.0f, 0.0f);
     /* a half turn: the axis is the longest column of R + I (R = F1 F0' + L1 L0' + U1 U0'); hand written, SH4ZAM has no matrix -> axis */
@@ -94,7 +90,7 @@ static shz_vec3_t rotation_between(const float f0[3], const float u0[3], const f
 static void rotate_frame(float forward[3], float up[3], shz_vec3_t rotation) {
     float angle = shz_sqrtf(shz_vec3_dot(rotation, rotation));
     if (angle == 0.0f) return;
-    shz_vec3_t k = shz_vec3_scale(rotation, 1.0f / angle);
+    shz_vec3_t k = shz_vec3_scale(rotation, shz_invf(angle));
     shz_sincos_t sc = shz_sincosf(angle);
     for (int w = 0; w < 2; w++) {
         float *t = w ? up : forward;
@@ -108,10 +104,10 @@ static void rotate_frame(float forward[3], float up[3], shz_vec3_t rotation) {
 /* :974-980 the axes made orthonormal again */
 static void orthonormalize(float forward[3], float up[3]) {
     shz_vec3_t f = v3(forward), u = v3(up);
-    f = shz_vec3_scale(f, 1.0f / shz_sqrtf(shz_vec3_dot(f, f)));
+    f = shz_vec3_scale(f, shz_inv_sqrtf(shz_vec3_dot(f, f)));
     shz_vec3_t left = shz_vec3_cross(u, f);
     u = shz_vec3_cross(f, left);
-    u = shz_vec3_scale(u, 1.0f / shz_sqrtf(shz_vec3_dot(u, u)));
+    u = shz_vec3_scale(u, shz_inv_sqrtf(shz_vec3_dot(u, u)));
     put3(forward, f); put3(up, u);
 }
 
@@ -128,7 +124,7 @@ void cam_observer_update(cam_observer_t *o, float dt) {
     for (int p = 0; p < CAM_OBS_PARAMETERS; p++) {
         float t = o->timer[p];
         if (!(t > dt)) continue;
-        float i1 = 1.0f / t, i2 = i1 * i1, i3 = i2 * i1, i4 = i3 * i1, i5 = i4 * i1;
+        float i1 = shz_invf(t), i2 = i1 * i1, i3 = i2 * i1, i4 = i3 * i1, i5 = i4 * i1;
         for (int v = value_first[p]; v < value_first[p] + value_count[p]; v++) {
             o->a[v] = o->acc[v] * i3 * 0.5f - (o->vel[v] * i4 * 3.0f + disp[v] * i5 * 6.0f);
             o->b[v] = o->vel[v] * i3 * 7.0f + disp[v] * i4 * 15.0f - o->acc[v] * i2;
@@ -184,11 +180,11 @@ void cam_observer_update(cam_observer_t *o, float dt) {
 
 void cam_observer_result(const cam_observer_t *o, float eye[3], float forward[3], float up[3], float *fov) {
     /* observer_postcheck :1150-1165: the offset turned back by the heading, then the distance back along forward */
-    float h[2] = { o->cur.forward[0], o->cur.forward[1] };
-    float n = shz_sqrtf(h[0] * h[0] + h[1] * h[1]);
-    if (n > 1.0e-6f) { h[0] /= n; h[1] /= n; } else { h[0] = 1.0f; h[1] = 0.0f; }
+    shz_vec2_t h = shz_vec2_init(o->cur.forward[0], o->cur.forward[1]);
+    h = shz_vec2_magnitude_sqr(h) > 1.0e-12f ? shz_vec2_normalize(h) : shz_vec2_init(1.0f, 0.0f);
     const float *off = o->cur.offset;
-    float focus[3] = { o->cur.focus[0] + off[0] * h[0] + off[1] * h[1], o->cur.focus[1] + off[0] * h[1] - off[1] * h[0], o->cur.focus[2] + off[2] };
+    const shz_vec2_t o2 = shz_vec2_init(off[0], off[1]);
+    float focus[3] = { o->cur.focus[0] + shz_vec2_dot(o2, h), o->cur.focus[1] + shz_vec2_dot(o2, shz_vec2_init(h.y, -h.x)), o->cur.focus[2] + off[2] };
     float d = o->cur.distance > 0.0f ? o->cur.distance : 0.0f;
     for (int k = 0; k < 3; k++) eye[k] = focus[k] - o->cur.forward[k] * d;
     memcpy(forward, o->cur.forward, 3 * sizeof(float));

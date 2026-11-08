@@ -31,6 +31,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "anim.h"
+#include "atan2_refined.h"
 
 #define GALLERY_SPEEDS 3
 static const float gallery_speed_values[GALLERY_SPEEDS] = { 1.0f, 0.5f, 0.25f };
@@ -152,7 +153,7 @@ static inline float gallery_heading_of(const float q[4]) {   /* the image of the
     anim_mat_t m;
     const float zero[3] = { 0.0f, 0.0f, 0.0f };
     anim_mat_from(q, zero, &m);
-    return atan2f(m.elem[1], m.elem[0]);
+    return atan2_refined(m.elem[1], m.elem[0]);
 }
 
 /* node 0 of clip at frame t, with the root's horizontal travel and heading drift taken out (see the file comment). o: the set's node_count orientations. */
@@ -172,20 +173,16 @@ static inline void gallery_orient_in_place(const anim_set_t *set, int clip, floa
     const float *a = m0.elem, *b = m1.elem;   /* columns: the images of x, y, z */
     /* delta_xaxis = M1 * M0^T * x = sum over k of b_k * a_k.x  (M0^T x has components a_k . x) */
     const float dxx = b[0] * a[0] + b[3] * a[3] + b[6] * a[6], dxy = b[1] * a[0] + b[4] * a[3] + b[7] * a[6];
-    const float net = atan2f(dxy, dxx);
+    const float net = atan2_refined(dxy, dxx);
     if (shz_fabsf(net) < 1e-4f) return;   /* no turn: untouched, byte for byte */
     const float drift = net * (t / (float)(frames - 1));
     /* root rotation = Rz(-drift) * root rotation, in the Halo convention (the matrix is the standard one of the conjugate): the conjugate rotation
      * composes on the other side, so build the quaternion of the matrix Rz(-drift) * M and read it back through anim_mat_from's convention. */
-    const float half = -0.5f * drift, s = sinf(half), c = cosf(half);   /* the quaternion of Rz(-drift), xyzw, standard */
-    const float rx = o[0].rot[0], ry = o[0].rot[1], rz = o[0].rot[2], rw = o[0].rot[3];
+    const shz_sincos_t h = shz_sincosf(-0.5f * drift);   /* the quaternion of Rz(-drift), xyzw, standard */
     /* anim_mat_from uses the standard matrix of the conjugate: R_matrix(q) = R_std(conj(q)). Wanted: Rz(-drift) * R_std(conj(q)) = R_std(zq * conj(q))
-     * = R_std(conj(q * conj(zq))), so the new q = q * conj(zq) with zq = (0, 0, s, c). */
-    const float zx = 0.0f, zy = 0.0f, zz = -s, zw = c;   /* conj(zq) */
-    o[0].rot[0] = rw * zx + rx * zw + ry * zz - rz * zy;
-    o[0].rot[1] = rw * zy - rx * zz + ry * zw + rz * zx;
-    o[0].rot[2] = rw * zz + rx * zy - ry * zx + rz * zw;
-    o[0].rot[3] = rw * zw - rx * zx - ry * zy - rz * zz;
+     * = R_std(conj(q * conj(zq))), so the new q = q * conj(zq) with zq = (0, 0, s, c). shz_quat_t is wxyz, the orientation xyzw. */
+    const shz_quat_t q = shz_quat_mult(shz_quat_init(o[0].rot[3], o[0].rot[0], o[0].rot[1], o[0].rot[2]), shz_quat_init(h.cos, 0.0f, 0.0f, -h.sin));
+    o[0].rot[0] = q.x; o[0].rot[1] = q.y; o[0].rot[2] = q.z; o[0].rot[3] = q.w;
 }
 
 /* The in place pose anchored at the model: a clip authored far from the model's own origin (the Flood Keyes' idle stands at (22, -107, -72) wu, a cinematic
@@ -197,7 +194,7 @@ static inline void gallery_orient_anchored(const anim_set_t *set, int clip, floa
     anim_orient_t first[ANIM_MAX_NODES];
     anim_orient_base(set, clip, 0.0f, first);
     const float dx = first[0].pos[0] - bind_root[0], dy = first[0].pos[1] - bind_root[1], dz = first[0].pos[2] - bind_root[2];
-    if (dx * dx + dy * dy + dz * dz <= limit * limit) return;
+    if (shz_vec3_magnitude_sqr(shz_vec3_init(dx, dy, dz)) <= limit * limit) return;
     for (int k = 0; k < 3; k++) o[0].pos[k] = bind_root[k] + (o[0].pos[k] - first[0].pos[k]);
 }
 
