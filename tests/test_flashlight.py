@@ -28,6 +28,16 @@ class FlashlightTests(unittest.TestCase):
         self.assertIn('#include "flashlight.h"', text)
         self.assertNotIn("static inline float flash_term", text)
 
+    def test_ambient_floor_off_by_default(self):
+        """F-AMBIENT-FLOOR: OpenCE has no ambient floor; the world vertices take it only in a compare build (-DAMBIENT_FLOOR_ON=1). CHIEF LIGHT rows in verbose images only."""
+        text = (ROOT / "src/level.c").read_text(encoding="utf8")
+        self.assertIn("#ifndef AMBIENT_FLOOR_ON\n#define AMBIENT_FLOOR_ON 0\n#endif", text)
+        self.assertIn("const int floor_on = ambient_floor_active();", text)
+        self.assertNotIn("const int floor_on = flash_active();", text)
+        row = text.index("static void cine_chief_light_row(")
+        self.assertGreater(text.index("#endif", row), row)   # inside the SERIAL_VERBOSE block of cine_chief_row
+        self.assertGreater(row, text.rindex("#if SERIAL_VERBOSE", 0, row))
+
     def test_crosshair_splash_uses_camera_forward_and_authored_range(self):
         text = (ROOT / "src/level.c").read_text(encoding="utf8")
         self.assertIn("static void flashlight_aim_update(void)", text)

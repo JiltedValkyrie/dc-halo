@@ -1696,6 +1696,13 @@ static int walk_mode = 1, show_stats = 0;   /* walk is the normal game; fly is a
 /* The flashlight and its ambient floor exist in campaign walk mode only: cinematics, the debug fly viewer and the space exterior
  * render the baked colours unchanged. */
 static inline int flash_active(void) { return campaign_mode && walk_mode && !cinema_mode && !space_exterior; }
+/* F-AMBIENT-FLOOR (#109, her CE-vs-DCE c20 shots 2026-11-07; Lead ruling, Gouache): OpenCE has no ambient floor, the world is its lightmap (CE's Library is near black outside
+ * the lit strips and the flashlight cone). flashlight.h FLASHLIGHT_FLOOR (a port choice) lifted every dark world vertex in campaign play, the flashlight on or off. 0: OpenCE
+ * (default); a compare image builds with -DAMBIENT_FLOOR_ON=1 for the old floor. Cutscenes never had it. */
+#ifndef AMBIENT_FLOOR_ON
+#define AMBIENT_FLOOR_ON 0
+#endif
+static inline int ambient_floor_active(void) { return AMBIENT_FLOOR_ON && flash_active(); }
 static int loading_textures;
 static void decal_dist_row(const float pos[3], const float normal[3], int blood);   /* VERBOSE: how far a new decal sits from the nearest surface (F-DECAL-SURFACE) */
 void level_set_debug_info(int level) { show_stats=level<0?0:level>=DEBUG_INFO_TIERS?DEBUG_INFO_TIERS-1:level; fx_decal_hook=show_stats>=2 ? decal_dist_row : NULL; }   /* 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */
@@ -5617,7 +5624,7 @@ static void draw_chunk(const bsp_chunk *c) {
     } else {
         frame_transforms += c->vertex_count;
         const int kind = materials[c->material].kind;
-        const int floor_on = flash_active();
+        const int floor_on = ambient_floor_active();   /* F-AMBIENT-FLOOR */
         const bsp_world_env *wrow = water_row(c->material);
         const bsp_world_env *srow = surf_row(c->material);
         if (wrow) {
@@ -16786,6 +16793,23 @@ static void cine_chief_row(const model_t *m, const placement_t *pl, unsigned tie
            slot, pl->movie_star, tier, mode == IMPOSTOR_DRAW_NEAR ? "near" : mode == IMPOSTOR_DRAW_FAR ? "far" : mode == IMPOSTOR_DRAW_CARD ? "card" : "none", pl->representation, pl->lod, w6,
            a->parent_object == UINT32_MAX ? -1L : (long)a->parent_object, a->detach_pending, (unsigned long)kids, (unsigned long)kid, pl->cine_held, (double)sqrtf(dist2));
 }
+/* CHIEF LIGHT (#108 item 7, Lead 2026-11-07; SERIAL_VERBOSE images only): the Chief's object lighting in a baked scene, as draw_models uses it (placement_lighting), every
+ * 60 ticks of scene time, CHIEF_LIGHT_ROWS a scene: ambient, light 0 and light 1 colour (the vertex light takes them x OBJ_LIGHT_GAIN), the reflection tint (alpha r g b) and
+ * whether the scene's model tint (rasterizer_model_ambient_reflection_tint) replaced it. Read beside her CE frames for the armour's colour and brightness. */
+#define CHIEF_LIGHT_ROWS 40u
+static int32_t cine_light_last = -1000;
+static unsigned cine_light_rows;
+static void cine_chief_light_row(const model_t *m, const objlight_lighting_t *L) {
+    if (!m->chief || !cinema_mode || !L) return;
+    if (cine_row_tick < cine_light_last) { cine_light_last = -1000; cine_light_rows = 0; }   /* the tick went back: a new scene */
+    if (cine_row_tick - cine_light_last < 60 || cine_light_rows >= CHIEF_LIGHT_ROWS) return;
+    cine_light_last = cine_row_tick;
+    cine_light_rows++;
+    printf("CHIEF LIGHT tick %ld amb %.2f %.2f %.2f l0 %.2f %.2f %.2f l1 %.2f %.2f %.2f refl %.2f %.2f %.2f %.2f gain %.1f tint %d\n", (long)cine_row_tick,
+           (double)L->ambient[0], (double)L->ambient[1], (double)L->ambient[2], (double)L->light0_color[0], (double)L->light0_color[1], (double)L->light0_color[2],
+           (double)L->light1_color[0], (double)L->light1_color[1], (double)L->light1_color[2], (double)L->reflection_tint[0], (double)L->reflection_tint[1],
+           (double)L->reflection_tint[2], (double)L->reflection_tint[3], (double)OBJ_LIGHT_GAIN, env_light_from_tint);
+}
 #endif
 static void draw_models(int translucent) {
     uint32_t n = 0;
@@ -17307,6 +17331,7 @@ static void draw_models(int translucent) {
         draw_tier = drawn_tier;
 #if SERIAL_VERBOSE
         if (!translucent) cine_chief_row(m, pl, drawn_tier, mode, dist2);
+        if (!translucent) cine_chief_light_row(m, light);   /* CHIEF LIGHT */
 #endif
         /* a WORLD SERIES hero's own opaque parts do NOT receive its volumes (the user's boot: hard triangular holes across Keyes' face and chest: the coarse far mesh's
          * columns shading the near mesh it was cut from); they receive nothing, the soft limb shade is the self shadow. The HEDGEHOG limb prisms keep receiving (7b). */

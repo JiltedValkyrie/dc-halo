@@ -13,7 +13,7 @@
 #define FLASHLIGHT_COS2_INNER 0.883f     /* cos^2 20 degrees */
 /* Dreamcast choices (no OpenCE source): */
 #define FLASHLIGHT_STRENGTH 0.85f        /* peak added to each channel (a vertex-colour beam, not N.L diffuse) */
-#define FLASHLIGHT_FLOOR 0.10f           /* ambient: the brightest channel of a lit vertex is at least this */
+#define FLASHLIGHT_FLOOR 0.10f           /* ambient: the brightest channel of a lit vertex is at least this; OFF by default (level.c AMBIENT_FLOOR_ON, F-AMBIENT-FLOOR: OpenCE has none) */
 #define FLASHLIGHT_NEAR 3.0f             /* world units: the baked light measured for the auto switch */
 /* The auto switch at sensitivity 1.0 (100 %): on below 0.12, off above 0.22. flashlight_update_scaled multiplies BOTH by the sensitivity (user 2026-10-29: it came on too late,
  * a FLASHLIGHT SENSITIVITY row is planned (default 125 % = 25 % earlier = 0.15 / 0.275; TODO until dc-halo-graphics lands it, the default applies to everyone meanwhile), so the band between them, the hysteresis that stops it flickering, keeps its ratio. The Warthog's
