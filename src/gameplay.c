@@ -2544,8 +2544,8 @@ static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const floa
                 if (ctd && ctd->contrail_tag != WPN_NONE && a->kind != GP_SENTINEL_K && a->weapon != WPN_SNIPER) {
                     const float crange = ctd->max_range > 0.0f ? ctd->max_range : GP_FLAT_REACH;
                     const int cstopped = shot.hit_world || shot.bodies;
-                    const float cend[3] = { cstopped ? shot.point[0] : from[0] + dir[0] * crange, cstopped ? shot.point[1] : from[1] + dir[1] * crange,
-                                            cstopped ? shot.point[2] : from[2] + dir[2] * crange };
+                    const shz_vec3_t cfar = shz_vec3_add(shz_vec3_init(from[0], from[1], from[2]), shz_vec3_scale(shz_vec3_init(dir[0], dir[1], dir[2]), crange));   /* the range end (SH4ZAM, Parity) */
+                    const float cend[3] = { cstopped ? shot.point[0] : cfar.x, cstopped ? shot.point[1] : cfar.y, cstopped ? shot.point[2] : cfar.z };
                     emit(g, world, GP_EVENT_ACTOR_TRACER, a->id, from, cend);
                 }
             }

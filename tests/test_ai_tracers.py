@@ -63,6 +63,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("ctd->contrail_tag != WPN_NONE", block)
         self.assertIn("a->kind != GP_SENTINEL_K && a->weapon != WPN_SNIPER", block)
         self.assertIn("emit(g, world, GP_EVENT_ACTOR_TRACER, a->id, from, cend);", block)
+        self.assertIn("shz_vec3_add(shz_vec3_init(from[0], from[1], from[2]), shz_vec3_scale(shz_vec3_init(dir[0], dir[1], dir[2]), crange))", block)   # SH4ZAM (Parity)
         # the counter sits before the sniper / sentinel trail, which is unchanged
         self.assertLess(body.index("aitracer_seq[slot]"), body.index("GP_EVENT_SNIPER_TRAIL"))
 
@@ -79,7 +80,12 @@ class Wiring(unittest.TestCase):
         self.assertIn("add_bullet_tracer(from, to)", helpers)
         flash = body_of(self.lv, "static void ai_muzzle_flash(", "\n}\n")
         self.assertIn("fx_ai_flash(&fx_pool, pos, plasma)", flash)
-        self.assertIn("!firefight_mode", flash)
+        self.assertNotIn("!firefight_mode", flash)   # FIREFIGHT bots get it; its enemies take the fx_enemy_flash branch (no double)
+        cb = self.lv[self.lv.index("if(firefight_mode && !ff_is_bot_id(id)) {"):]
+        self.assertLess(cb.index("fx_enemy_flash("), cb.index("else ai_muzzle_flash("))   # the flash is the else of the FIREFIGHT enemy branch
+        # MP bots: their own flash + streak in mp_fire_as_actor -> mp_fx_shot (fx_muzzle + add_tracer); R1 stays campaign (no double in MP)
+        self.assertIn("if (!i) mp_fx_shot(mp_fx_muzzle(slot, origin), end, t);", self.lv)
+        self.assertIn("#if !DCE_MULTIPLAYER", self.lv[self.lv.index("#define AI_FLASH_RANGE 40.0f") - 600:self.lv.index("#define AI_FLASH_RANGE 40.0f")])
         self.assertIn("else ai_muzzle_flash(pos,t && !t->hitscan);", self.lv)
         self.assertIn("#define AI_FLASH_RANGE 40.0f", self.lv)
         self.assertIn("#define AI_TRACER_RANGE 90.0f", self.lv)

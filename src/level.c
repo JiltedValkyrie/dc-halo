@@ -32500,7 +32500,7 @@ static void ai_tracer_event(const float from[3], const float to[3]) {
     if (!firefight_mode && ai_near_camera(from, AI_TRACER_RANGE)) add_bullet_tracer(from, to);
 }
 static void ai_muzzle_flash(const float pos[3], int plasma) {
-    if (!firefight_mode && ai_near_camera(pos, AI_FLASH_RANGE)) fx_ai_flash(&fx_pool, pos, plasma);
+    if (ai_near_camera(pos, AI_FLASH_RANGE)) fx_ai_flash(&fx_pool, pos, plasma);   /* FIREFIGHT bots too; its enemies keep fx_enemy_flash (the caller's if, no double) */
 }
 #endif
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
