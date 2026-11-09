@@ -1,5 +1,6 @@
 #include "savegame.h"
 #include <math.h>
+#include "finite_f32.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -23,7 +24,7 @@ static float getf(reader_t *r) {
     uint32_t u = get32(r);
     float v;
     memcpy(&v, &u, 4);
-    if (!isfinite(v)) { r->bad = 1; return 0.0f; }
+    if (!finite_f32(v)) { r->bad = 1; return 0.0f; }
     return v;
 }
 

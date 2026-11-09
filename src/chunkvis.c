@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "finite_f32.h"
 
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio */
 
@@ -27,7 +28,7 @@ int chunkvis_parse(chunkvis_t *v, const uint8_t *d, size_t size, uint32_t chunks
     memcpy(&cells, d + 32, 4);
     if (version != CHUNKVIS_VERSION) return -2;
     if (nchunks != chunks || nchunks == 0) return -3;   /* built for another BSP build: no data */
-    if (!isfinite(cell) || !isfinite(ox) || !isfinite(oy) || cell < 0.5f || nx == 0 || ny == 0 || (uint64_t)nx * ny > CHUNKVIS_MAX_COLUMNS || cells > CHUNKVIS_MAX_CELLS) return -4;
+    if (!finite_f32(cell) || !finite_f32(ox) || !finite_f32(oy) || cell < 0.5f || nx == 0 || ny == 0 || (uint64_t)nx * ny > CHUNKVIS_MAX_COLUMNS || cells > CHUNKVIS_MAX_CELLS) return -4;
     const uint32_t words = (nchunks + 31) / 32;
     const size_t cols = (size_t)nx * ny + 1;
     const size_t need = CHUNKVIS_HEADER_BYTES + cols * 4 + (size_t)cells * 8 + (size_t)cells * words * 4;
@@ -45,7 +46,7 @@ int chunkvis_parse(chunkvis_t *v, const uint8_t *d, size_t size, uint32_t chunks
         if (v->column[k + 1] < v->column[k] || v->column[k + 1] > cells) { memset(v, 0, sizeof(*v)); return -7; }
         for (uint32_t c = v->column[k]; c < v->column[k + 1]; c++) {
             const float lo = v->band[2 * c], hi = v->band[2 * c + 1];
-            if (!isfinite(lo) || !isfinite(hi) || !(lo < hi) || (c > v->column[k] && lo < v->band[2 * c - 1])) { memset(v, 0, sizeof(*v)); return -8; }
+            if (!finite_f32(lo) || !finite_f32(hi) || !(lo < hi) || (c > v->column[k] && lo < v->band[2 * c - 1])) { memset(v, 0, sizeof(*v)); return -8; }
         }
     }
     v->chunk_count = nchunks; v->nx = nx; v->ny = ny; v->cell_count = cells; v->words = words;

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "finite_f32.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* ---- the file ---------------------------------------------------------------------------------------------------------------------------
@@ -20,7 +21,7 @@
 
 static int finite_all(const float *v, int n) {
     for (int i = 0; i < n; i++)
-        if (!isfinite(v[i])) return 0;
+        if (!finite_f32(v[i])) return 0;
     return 1;
 }
 

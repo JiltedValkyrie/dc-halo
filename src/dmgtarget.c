@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "dmgtarget.h"
+#include "finite_f32.h"
 #include "discio_route.h"   /* last: this file's fopen reads the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { uint32_t name; float pos[3], radius, max_body, vitality; uint8_t damageable; } target_t;
@@ -26,7 +27,7 @@ int dmgt_load(const char *path) {
         target_t *t = &targets[i];
         uint32_t flags;
         memcpy(&t->name, row, 4); memcpy(t->pos, row + 4, 12); memcpy(&t->radius, row + 16, 4); memcpy(&t->max_body, row + 20, 4); memcpy(&flags, row + 24, 4);
-        if (!(t->radius > 0.0f) || !(t->max_body >= 0.0f) || !isfinite(t->pos[0]) || !isfinite(t->pos[1]) || !isfinite(t->pos[2])) { fclose(f); target_count = 0; return -1; }
+        if (!(t->radius > 0.0f) || !(t->max_body >= 0.0f) || !finite_f32(t->pos[0]) || !finite_f32(t->pos[1]) || !finite_f32(t->pos[2])) { fclose(f); target_count = 0; return -1; }
         t->vitality = 1.0f; t->damageable = (flags & 1u) ? 0 : 1;
     }
     fclose(f);
