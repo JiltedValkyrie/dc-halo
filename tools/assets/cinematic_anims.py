@@ -6,6 +6,7 @@ Only clips actually requested by the compiled scripts are included.
 """
 import copy
 import json
+import math
 import struct
 
 import numpy as np
@@ -51,6 +52,25 @@ class Catalog:
         _, animations = self.graph(graph)
         source = next((a for a in animations if a.name.lower() == name.lower()), None)
         return bool(source is not None and source.flags & (1 << WORLD_RELATIVE_BIT))
+
+    def net_turn(self, graph, name, start=0):
+        """#144 DEPARTURE (src/cinematic.h animation_turn): the clip's net node 0 turn about +z, radians, from frame `start` to its last frame (the rotation
+        R_last R_start^T in the src/anim.c anim_mat_from convention); None for a world relative clip (#105: node 0 is in world space) or one with no rotations."""
+        if self.world_relative(graph, name):
+            return None
+        _, animations = self.graph(graph, True)
+        source = next((a for a in animations if a.name.lower() == name.lower()), None)
+        if source is None or source.rot is None or not source.frames:
+            return None
+        def matrix(q):
+            x, y, z, w = (float(v) for v in q)
+            n2 = x * x + y * y + z * z + w * w
+            s = 2.0 / n2 if n2 > 1e-12 else 0.0
+            X, Y, Z = s * x, s * y, s * z
+            wx, wy, wz, xx, xy, xz, yy, yz, zz = w * X, w * Y, w * Z, x * X, x * Y, x * Z, y * Y, y * Z, z * Z
+            return np.array([(1 - (yy + zz), xy - wz, xz + wy), (xy + wz, 1 - (xx + zz), yz - wx), (xz - wy, yz + wx, 1 - (xx + yy))]).T
+        d = matrix(source.rot[-1, 0]) @ matrix(source.rot[min(start, source.frames - 1), 0]).T
+        return math.atan2(d[1, 0] - d[0, 1], d[0, 0] + d[1, 1])
 
     def write(self, path):
         source_map = ht.load_map(self.map_name)

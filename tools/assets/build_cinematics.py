@@ -72,6 +72,7 @@ RECORDING = 16
 BEAUTIFY = 17  # OpenCE object_beautify: per-object movie-star LOD flag
 REPRESENTATION = 18  # editor override: Dreamcast card for a model that would otherwise be a mesh
 LOD = 21  # editor override: the actor's character LOD, aux 1 high / 2 low (src/level.c placement_t.lod)
+ANIMATION_TURN_MIN = math.radians(30.0)   # #144: a custom animation's net body turn committed at its end (cinematic.h animation_turn); a smaller one is a stance shift
 PATH = 19  # a biped under a recorded unit control: the root motion of its clips along the recording (recorded_paths.py)
 VPATH = 22  # a vehicle under a recorded unit control: the 6-DoF pose along the baked DCVP path (cinematic_vehicles.py), campaign/cinematic_vpaths.bin
 COUNTDOWN = 42   # hs numeric_countdown_timer_set (aux 0, value[0] ms, value[1] auto start) / _stop (aux 1) / _restart (aux 2): src/cinematic.c OP_COUNTDOWN -> cinematic_frame_t.countdown_ms
@@ -1565,7 +1566,13 @@ class Compiler:
                     start = 0
                 # val(3) = interpolate (units.c:4184: object_start_interpolation(unit, 6) before the clip; F-CINE-ANIM-BLEND): ANIMATION value[3] = 1, the engine blends the replaced pose in over 6 ticks
                 interpolate = 1.0 if len(args) > 3 and val(3) else 0.0
-                self.emit(ANIMATION, index, clip, self.world_values(graph, animation, (float(frames), float(start), 0.0, interpolate) if interpolate else (float(frames), float(start)) if start else (float(frames),)))
+                values = self.world_values(graph, animation, (float(frames), float(start), 0.0, interpolate) if interpolate else (float(frames), float(start)) if start else (float(frames),))
+                # #144 DEPARTURE (Lead call 2026-11-08, the Xbox c40 footage; OpenCE units.c:10491 commits no facing): value[5] the clip's net body turn when it is
+                # ANIMATION_TURN_MIN or more; src/cinematic.c end_custom_animations commits it to the idle of a finished path. A smaller turn writes nothing (the row as before)
+                turn = self.animations.net_turn(graph, animation, start)
+                if turn is not None and abs(turn) >= ANIMATION_TURN_MIN:
+                    values = tuple(values) + (0.0,) * (5 - len(values)) + (round(turn, 6),)
+                self.emit(ANIMATION, index, clip, values)
                 self.animation_end[index] = self.tick + frames - start - 1
                 nudge = lookout_nudge(self.scene_names[self.scene_index], animation, model)   # DEPARTURE, see LOOKOUT_NUDGE_KEY
                 if nudge:

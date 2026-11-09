@@ -435,7 +435,7 @@ static int validate_event(const event_t *e) {
         (e->aux != UINT32_MAX && (e->aux >= 4096 || e->value[0] < 1 || e->value[0] > 65535 || !(e->value[1] >= 0) || e->value[1] >= e->value[0] ||
                               (e->value[2] != 0.0f && e->value[2] != 1.0f) ||
                               (e->value[3] != 0.0f && e->value[3] != 1.0f) ||
-                              (e->value[4] != 0.0f && e->value[4] != 1.0f))))) return 0;
+                              (e->value[4] != 0.0f && e->value[4] != 1.0f) || !(e->value[5] >= -3.5f && e->value[5] <= 3.5f))))) return 0;
     if (e->op == OP_RECORDING && (e->arg >= 65536 || e->aux > 8192 ||
                                   e->value[0] < 0 || e->value[0] > 1024)) return 0;
     if (e->op == OP_DESTROY && e->aux > 8192) return 0;
@@ -728,6 +728,7 @@ static int apply(const event_t *e) {
         actor->representation = 0; actor->lod = 0; actor->hidden = 0; actor->shadow_hero = 0; actor->detach_pending = 0;
         actor->offset[0] = actor->offset[1] = actor->offset[2] = actor->offset[3] = 0;
         actor->path = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
+        actor->animation_turn = 0; actor->path_turn = 0;
         actor->mouth_aperture = 0.0f; actor->emotion1 = 0;
         actor->vpath = -1; actor->vpath_start = 0;
         actor->velocity_start = -1.0f;
@@ -802,7 +803,7 @@ static int apply(const event_t *e) {
             /* the same for a biped's baked walk: the teleport ends it (a finished path held its last sample over the flag); a recording
              * still running walks on from the flag in the PATH of this tick the compiler bakes (build_cinematics.py object_teleport).
              * A seated unit keeps its seat clip path: cinematic_mount places it on the seat whatever its own pose says. */
-            if (actor->parent_object == UINT32_MAX) { actor->path = -1; actor->locomotion_clip = NULL; }
+            if (actor->parent_object == UINT32_MAX) { actor->path = -1; actor->locomotion_clip = NULL; actor->path_turn = 0; }
         }
         break;
     case OP_SCALE:
@@ -832,7 +833,7 @@ static int apply(const event_t *e) {
         update_paths((float)e->tick);   /* a skipped frame must not leave the previous path short of its end */
         actor = find_actor(e->arg);
         if (actor && e->aux < path_count) {
-            actor->path = (int16_t)e->aux; actor->path_start = (float)e->tick;
+            actor->path = (int16_t)e->aux; actor->path_start = (float)e->tick; actor->path_turn = 0;   /* #144: a new path faces as recorded */
             memcpy(actor->path_origin, actor->position, 12);   /* where the unit stands now: a path may follow another */
         }
         break;
@@ -874,6 +875,7 @@ static int apply(const event_t *e) {
             actor->animation_loops = e->aux != UINT32_MAX && e->value[2] == 1.0f;
             if (actor->animation_loops) actor->animation_end = 3.0e38f;
             actor->animation_world = e->aux != UINT32_MAX && e->value[4] == 1.0f;   /* #105: a world relative clip (cinematic.h) */
+            actor->animation_turn = e->aux != UINT32_MAX ? (int16_t)(e->value[5] * CINEMATIC_TURN_SCALE) : 0;   /* #144: the clip's net body turn (cinematic.h) */
         }
         break;
     case OP_SOUND: case OP_MUSIC: case OP_MUSIC_STOP: case OP_SFX:
@@ -1025,7 +1027,7 @@ static void update_paths(float ticks) {
         float yaw0 = (float)s0[2] * (3.14159265f / 32768.0f), delta = (float)s1[2] * (3.14159265f / 32768.0f) - yaw0;
         while (delta > 3.14159265f) delta -= 6.28318531f;
         while (delta < -3.14159265f) delta += 6.28318531f;
-        a->yaw = yaw0 + delta * fraction;
+        a->yaw = yaw0 + delta * fraction + (float)a->path_turn * (1.0f / CINEMATIC_TURN_SCALE);   /* #144: plus the clip turns committed on this held path (0 while it runs) */
         a->locomotion_clip = p->names[r0[6]];
         a->locomotion_frame = (float)r0[7] + (r1[6] == r0[6] && r1[7] == r0[7] + 1 ? fraction : 0.0f);
     }
@@ -1079,7 +1081,15 @@ static __attribute__((noinline)) void vpath_pose(const vpath_t *p, float t, floa
 static void end_custom_animations(float ticks) {
     for (uint32_t n = 0; n < frame.actor_count; ++n) {
         cinematic_actor_t *a = &actors[n];
-        if (a->path >= 0 && a->animation_index >= 0 && ticks >= a->animation_end) a->animation_index = -1;
+        if (a->path >= 0 && a->animation_index >= 0 && ticks >= a->animation_end) {
+            a->animation_index = -1;
+            /* #144 DEPARTURE (cinematic.h animation_turn): the idle of a finished path faces where the clip's body ended */
+            if ((uint32_t)a->path < path_count && a->animation_end - a->path_start >= (float)(paths[a->path].samples - 1) && a->animation_turn != 0) {
+                int32_t turn = (int32_t)a->path_turn + a->animation_turn;   /* wrapped to -pi..pi (25736 = pi x 8192) so repeated commits stay in the int16 */
+                if (turn > 25736) turn -= 51472; else if (turn < -25736) turn += 51472;
+                a->path_turn = (int16_t)turn; a->yaw += (float)a->animation_turn * (1.0f / CINEMATIC_TURN_SCALE);
+            }
+        }
     }
 }
 
