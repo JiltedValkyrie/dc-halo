@@ -6582,7 +6582,7 @@ static void muzzle_lights_forget(void);   /* #154: with the muzzle lights (sword
 static void vtrails_forget(void);   /* #198: with the brake trails (vtail_streaks) */
 #if SERIAL_VERBOSE
 static uint32_t fbp_frame, fbp_rows;
-static uint64_t fbp_ns[2];
+static uint64_t fbp_acc[4][2], fbp_last_us;   /* per side (0 off, 1 on): render ns, flip-to-flip ns, frame period us, CPU wait us */
 static uint32_t fbp_n[2];
 static uint8_t fbp_prev_on = 2;   /* #199 probe (fb_probe_frame): 2 = no frame of the window yet */
 #endif
@@ -7169,7 +7169,7 @@ static void unload_models_resident(void) {
     muzzle_lights_forget();   /* #154: last level's shots */
     vtrails_forget();   /* #198: no trail carried into the next level */
 #if SERIAL_VERBOSE
-    fbp_frame = 0; fbp_ns[0] = fbp_ns[1] = 0; fbp_n[0] = fbp_n[1] = 0; fbp_prev_on = 2;   /* #199 probe: once a level */
+    fbp_frame = 0; memset(fbp_acc, 0, sizeof(fbp_acc)); fbp_last_us = 0; fbp_n[0] = fbp_n[1] = 0; fbp_prev_on = 2;   /* #199 probe: once a level */
 #endif
 #if SERIAL_VERBOSE
     fp_probe_kinds = 0;   /* #195 probe: once per weapon kind a level */
@@ -23101,54 +23101,73 @@ static void vfx_quad(const pvr_poly_hdr_t *hdr, float z, float u0, float v0, flo
 }
 
 #if SERIAL_VERBOSE
-/* #199 probe (PARITYTEST only, 0 B in release): what the T3 video filter would cost, before any filter code. Once a level, FBP_ROWS rows a boot at most.
- * (1) LAYER: from frame FBP_START of play, FBP_PAIRS frames with and FBP_PAIRS without one full-screen quad textured from last frame's framebuffer
- *     (KOS pvr_get_front_buffer as an X32 stride texture, 0 VRAM), at alpha 1/255 so the picture does not change; the GPU render times (stats_present_ns,
- *     the render of the frame before) are averaged per side. Skipped under AA 2X: the framebuffer is 1280 wide, over the 992 px stride limit (KOS pvr_txr.h).
- * (2) READ: the CPU reads 80 x 120 framebuffer pixels (every 8th of every 4th row), uncached, and makes the rgb / luma ratio of each (the chroma path's work).
- *     Timing only: the 64-bit view's pixel order is a HYPOTHESIS, the values are not used. */
+/* #199 probe v2 (PARITYTEST only, 0 B in release): what the T3 video filter would cost, before any filter code. Once a level, FBP_ROWS rows a boot at most.
+ * (1) LAYER: from frame FBP_START of play, FBP_BLOCKS blocks of 4 frames, odd blocks with FBP_K stacked full-screen quads textured from last frame's framebuffer
+ *     (KOS pvr_get_front_buffer as an X32 stride texture, 0 VRAM), alpha 1/255 so the picture does not change, even blocks without. Four clocks per side, the last two
+ *     frames of each block only (a frame's clocks describe the frame before): render ns (rnd_last_time), flip-to-flip ns (frame_last_time), frame period us (own
+ *     timer), CPU wait us (prof_wait_us). v1's rnd_last_time read 7.50 / 7.50 ms (a floor?), so the delta is divided by FBP_K to a per-layer figure.
+ *     Skipped under AA 2X: the framebuffer is 1280 wide, over the 992 px stride limit (KOS pvr_txr.h).
+ * (2) READ: the CPU reads 80 x 120 framebuffer pixels (every 8th of every 4th row) through the 32-bit view (v1 read the 64-bit view: all zero), uncached, and makes
+ *     the rgb / luma ratio of each (the chroma path's work). Timing only, values unused; the first raw pixels and the non-zero count prove the view. Start and end. */
 #define FBP_START 150u
-#define FBP_PAIRS 64u
+#define FBP_BLOCKS 32u
+#define FBP_K 8u
 #define FBP_ROWS 8u
-static void fb_probe_read(const uint16_t *fb, unsigned width) {
+static void fb_probe_read(const uint16_t *fb64, unsigned width, unsigned stride) {
+    const uintptr_t frame = ((uintptr_t)fb64 - (uintptr_t)PVR_RAM_BASE) >> 1;   /* the 64-bit view's address back to the 32-bit one (CPU linear), as the screenshot does */
+    const volatile uint16_t *fb = (const volatile uint16_t *)((uintptr_t)PVR_RAM_BASE + frame);
     const uint64_t t0 = timer_us_gettime64();
-    uint32_t sum = 0;
+    uint32_t sum = 0, nz = 0;
     for (unsigned y = 0; y < 120u; y++)
-        for (unsigned x = 0; x < 80u; x++) sum += ((const volatile uint16_t *)fb)[(y * 4u) * width + x * 8u];
+        for (unsigned x = 0; x < 80u; x++) {
+            const uint16_t p = fb[(y * 4u) * stride + x * 8u];
+            sum += p; nz += p != 0;
+        }
     const uint64_t t1 = timer_us_gettime64();
     float acc = 0.0f;
     for (unsigned y = 0; y < 120u; y++)
         for (unsigned x = 0; x < 80u; x++) {
-            const uint16_t p = ((const volatile uint16_t *)fb)[(y * 4u) * width + x * 8u];
+            const uint16_t p = fb[(y * 4u) * stride + x * 8u];
             const float r = (float)(p >> 11), g = (float)((p >> 5) & 63u) * 0.5f, b = (float)(p & 31u);
             const float k = shz_invf(shz_fmaf(0.299f, r, shz_fmaf(0.587f, g, 0.114f * b)) + 1.0f);
             acc += (r + g + b) * k;
         }
     const uint64_t t2 = timer_us_gettime64();
-    printf("FBPROBE read 9600 px %lu us, read + ratio %lu us (sum %lu acc %.0f)\n", (unsigned long)(t1 - t0), (unsigned long)(t2 - t1), (unsigned long)sum, (double)acc);
+    printf("FBPROBE read %u wide 9600 px %lu us, read + ratio %lu us (nonzero %lu sum %lu acc %.0f; raw %04x %04x %04x %04x at row 240)\n", width, (unsigned long)(t1 - t0), (unsigned long)(t2 - t1),
+           (unsigned long)nz, (unsigned long)sum, (double)acc, fb[240u * stride + 100u], fb[240u * stride + 200u], fb[240u * stride + 300u], fb[240u * stride + 400u]);
 }
 static void fb_probe_frame(void) {
     if (!serial_verbose || fbp_rows >= FBP_ROWS || !walk_mode || cinema_mode || pause_active) return;
     const uint32_t f = fbp_frame++;
-    if (f < FBP_START || f > FBP_START + 2u * FBP_PAIRS) return;
+    const uint32_t end = FBP_START + 4u * FBP_BLOCKS;
+    if (f < FBP_START || f > end) return;
     if (screen_fsaa) {
         if (f == FBP_START) { fbp_rows++; printf("FBPROBE skipped: AA 2X framebuffer 1280 px wide, over the 992 px stride limit\n"); }
         return;
     }
     const unsigned width = screen_low ? 320u : screen_wide ? 768u : 640u, height = screen_low ? 240u : 480u;
     uint16_t *fb = (uint16_t *)pvr_get_front_buffer();
-    if (f == FBP_START) fb_probe_read(fb, width);
-    if (fbp_prev_on < 2u && stats_present_ns) { fbp_ns[fbp_prev_on] += stats_present_ns; fbp_n[fbp_prev_on]++; }
-    if (f == FBP_START + 2u * FBP_PAIRS) {
+    const uint64_t now = timer_us_gettime64();
+    if (f == FBP_START || f == end) fb_probe_read(fb, width, width);
+    const uint32_t pos = (f - FBP_START) & 3u, on = ((f - FBP_START) >> 2) & 1u;
+    if (f > FBP_START && pos >= 2u && f < end) {   /* these clocks describe frames of this block */
+        pvr_stats_t st;
+        const uint64_t fl = pvr_get_stats(&st) == 0 && st.frame_last_time < 1000000000ULL ? st.frame_last_time : 0;
+        fbp_acc[0][on] += stats_present_ns; fbp_acc[1][on] += fl; fbp_acc[2][on] += now - fbp_last_us; fbp_acc[3][on] += prof_wait_us; fbp_n[on]++;
+    }
+    fbp_last_us = now;
+    if (f == end) {
         fbp_rows++;
-        fbp_prev_on = 2;
-        const float on = fbp_n[1] ? (float)fbp_ns[1] * 1e-6f * shz_invf((float)fbp_n[1]) : 0.0f, off = fbp_n[0] ? (float)fbp_ns[0] * 1e-6f * shz_invf((float)fbp_n[0]) : 0.0f;
-        printf("FBPROBE layer %ux%u: GPU on %.2f ms off %.2f ms delta %.2f ms (n %lu / %lu)\n", width, height, (double)on, (double)off, (double)(on - off),
-               (unsigned long)fbp_n[1], (unsigned long)fbp_n[0]);
+        float m[4][2];
+        const float i0 = fbp_n[0] ? shz_invf((float)fbp_n[0]) : 0.0f, i1 = fbp_n[1] ? shz_invf((float)fbp_n[1]) : 0.0f;
+        for (int c = 0; c < 4; c++) { const float u = c < 2 ? 1e-6f : 1e-3f; m[c][0] = (float)fbp_acc[c][0] * u * i0; m[c][1] = (float)fbp_acc[c][1] * u * i1; }
+        printf("FBPROBE layer %ux%u x%u (ms off / on / delta per layer): render %.2f %.2f %.2f, flip %.2f %.2f %.2f, period %.2f %.2f %.2f, wait %.2f %.2f %.2f (n %lu / %lu)\n", width, height, FBP_K,
+               (double)m[0][0], (double)m[0][1], (double)((m[0][1] - m[0][0]) * (1.0f / FBP_K)), (double)m[1][0], (double)m[1][1], (double)((m[1][1] - m[1][0]) * (1.0f / FBP_K)),
+               (double)m[2][0], (double)m[2][1], (double)((m[2][1] - m[2][0]) * (1.0f / FBP_K)), (double)m[3][0], (double)m[3][1], (double)((m[3][1] - m[3][0]) * (1.0f / FBP_K)),
+               (unsigned long)fbp_n[0], (unsigned long)fbp_n[1]);
         return;
     }
-    fbp_prev_on = (uint8_t)(f & 1u);
-    if (!fbp_prev_on) return;
+    if (!on) return;
     pvr_poly_cxt_t c;
     pvr_poly_hdr_t hdr;
     const unsigned tw = screen_low ? 512u : 1024u, th = screen_low ? 256u : 512u;
@@ -23162,12 +23181,13 @@ static void fb_probe_frame(void) {
     const float sx = 640.0f * hud_scale_x + 2.0f * hud_off, sy = 480.0f * hud_scale;
     pvr_vertex_t v = { 0 };
     v.z = 600.0f; v.argb = 0x01ffffffu;   /* alpha 1/255: the picture does not change */
-    for (int k = 0; k < 4; k++) {
-        v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        v.x = (k & 1) ? sx : 0.0f; v.y = (k & 2) ? sy : 0.0f;
-        v.u = (k & 1) ? u1 : 0.0f; v.v = (k & 2) ? v1 : 0.0f;
-        pvr_prim(&v, sizeof(v));
-    }
+    for (unsigned q = 0; q < FBP_K; q++)
+        for (int k = 0; k < 4; k++) {
+            v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            v.x = (k & 1) ? sx : 0.0f; v.y = (k & 2) ? sy : 0.0f;
+            v.u = (k & 1) ? u1 : 0.0f; v.v = (k & 2) ? v1 : 0.0f;
+            pvr_prim(&v, sizeof(v));
+        }
 }
 #else
 #define fb_probe_frame() ((void)0)
