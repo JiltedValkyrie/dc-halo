@@ -57,7 +57,8 @@
 
 enum { MP_BOT_SPAWN, MP_BOT_ROAM, MP_BOT_ENGAGE, MP_BOT_RETREAT, MP_BOT_DEAD };
 enum { MP_SKILL_EASY, MP_SKILL_NORMAL, MP_SKILL_HEROIC, MP_SKILL_LEGENDARY, MP_SKILL_COUNT };
-enum { MP_ITEM_WEAPON, MP_ITEM_POWER, MP_ITEM_HEALTH, MP_ITEM_AMMO };   /* AMMO: an ammo pack, wpn = its gun; wanted only by a bot that is low on that gun (F-MP-BOT-AMMO) */
+enum { MP_ITEM_WEAPON, MP_ITEM_POWER, MP_ITEM_HEALTH, MP_ITEM_AMMO, MP_ITEM_FLIP };   /* AMMO: an ammo pack, wpn = its gun; wanted only by a bot that is low on that gun (F-MP-BOT-AMMO).
+                                                                                     * FLIP (#207, DEPARTURE): a vehicle on its side or back; respawn_tick = the match player + 1 that claimed it (0 none) */
 #define MP_BOT_AMMO_VALUE 150u       /* a low bot's want of an ammo pack of one of its guns (HYPOTHESIS: above a weapon 80, under a power item 200) */
 
 typedef struct {
@@ -512,6 +513,12 @@ static inline void mp_bots_item_refill(mp_bot_t *bots, int n, int i) {
     if ((unsigned)i >= MP_BOT_ITEM_BITS) return;
     for (int k = 0; k < n; k++) bots[k].items_done[(unsigned)i >> 5] &= ~(1u << ((unsigned)i & 31u));
 }
+/* #207: the level, when row i's vehicle is up again: no bot remembers it, reached or unreachable (a vehicle flipped later is a new goal). */
+static inline void mp_bots_item_forget(mp_bot_t *bots, int n, int i) {
+    if ((unsigned)i >= MP_BOT_ITEM_BITS) return;
+    mp_bots_item_refill(bots, n, i);
+    for (int k = 0; k < n; k++) bots[k].items_unreach[(unsigned)i >> 5] &= ~(1u << ((unsigned)i & 31u));
+}
 /* Every present item under the bot's feet (MP_BOT_NODE_WU in 2D, and its height within MP_BOT_EYE_WU of the feet: a pickup on the floor above or
  * below is not touched, Parity 2026-11-03, Hang 'Em High / Midship) is done for it; its goal item among them is dropped. */
 static inline void mp_bot_items_touch(mp_bot_t *b, const mp_bot_world_t *w) {
@@ -535,6 +542,7 @@ static inline int mp_bot_ammo_wanted(const mp_bot_t *b, const mp_item_t *it) {
 static inline int mp_bot_item_wanted(const mp_bot_t *b, const mp_bot_world_t *w, int i) {
     const mp_item_t *it = &w->item[i];
     if ((!it->value && !mp_bot_ammo_wanted(b, it)) || mp_bot_item_done(b, i)) return 0;
+    if (it->kind == MP_ITEM_FLIP) return it->present && (!it->respawn_tick || it->respawn_tick == b->self + 1);   /* #207: one bot a vehicle, the claimer */
     if (it->present) return 1;
     const mp_bot_persona_t *p = mp_bot_persona(b);
     const int32_t left = it->respawn_tick - w->tick;

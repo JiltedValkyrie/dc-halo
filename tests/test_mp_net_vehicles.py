@@ -55,6 +55,18 @@ class Glue(unittest.TestCase):
         self.assertIn("remote_gun = mp_level_remote_gun(ai, desired, &held)", self.body("static void vehicle_guns_frame(float dt) {"))
         self.assertIn("NET_SNAP_KILLED_BY_VEHICLE", self.body("static void mp_level_died("))
 
+    def test_bots_flip(self):
+        """#207 (DEPARTURE): a flipped vehicle is a bot goal row; the bot flips it only by the player's own test (players.c :4161-4168, :1962-1991)."""
+        rows = self.body("__attribute__((noinline)) static int mp_level_bot_flips(")
+        for text in ("v->up[2] > VEHICLE_FLIP_MIN_UP_Z", "VEH_F_UPEND", "v->driver >= 0", "vehicle_type_simulated(", "it->kind = MP_ITEM_FLIP", "mp_bots_item_forget(r->bot, MP_LEVEL_BOTS, n + k)"):
+            self.assertIn(text, rows)
+        act = self.body("__attribute__((noinline)) static void mp_level_bot_flip_act(")
+        self.assertIn("vehicle_examine_player_for(", act)
+        self.assertIn("offer.result == VEH_ACT_FLIP_VEHICLE && vehicle_flip(", act)
+        tick = self.level
+        self.assertLess(tick.index("w.item_count = mp_level_bot_flips(r, spots, base, n);"), tick.index("mp_bots_think(r->bot + base, bots, &w, r->self + base"))
+        self.assertLess(tick.index("mp_bots_think(r->bot + base, bots, &w, r->self + base"), tick.index("mp_level_bot_flip_act(r, spots, base, n);"))
+
     def test_every_vehicle_online(self):
         """F-NET-VEH-ALL: both ends take the set from the ticket; a guest keeps its AI guard through populate_actors."""
         self.assertIn("net_limit_vehicle_set(tf)", self.body("static void mp_vehicles_filter(void) {"))

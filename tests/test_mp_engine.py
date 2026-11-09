@@ -922,7 +922,7 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertLess(step.index("mp_items_tick(r);"), step.index("mp_level_died(r, 0)"))   # after the game-over return: no refill once the match is over
         self.assertLess(step.index("if (m->game.over) {"), step.index("mp_items_tick(r);"))
         self.assertIn("mp_items_resolve(r);", self.lv)
-        self.assertIn('_Static_assert(MP_ITEMS_MAX <= MP_BOT_ITEM_BITS,', self.lv)   # every spot has a bit in the bot brain's item mask
+        self.assertIn('_Static_assert(MP_ITEMS_MAX + MP_BOT_FLIP_ROWS <= MP_BOT_ITEM_BITS,', self.lv)   # every spot and #207 flip row has a bit in the bot brain's item mask
         self.assertIn("((size_t)pcount + MP_ITEMS_MAX + 2) * PL_ROW_BYTES", self.lv)   # the .pl rows follow the cap
         self.assertIn("mp_grenade_pickup_kept((unsigned)r->match.game.count, mp_item_real_roll(&r->rng))", self.lv)   # game_engine_remap_equipment
 
