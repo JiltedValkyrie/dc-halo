@@ -185,7 +185,7 @@ static uint8_t grenade_ack[GP_MAX_ACTORS];
 #define FLEE_CACHE_MOVE 0.1f
 #define AI_STEER_BUDGET 6
 #define STEER_MAX_WAIT 4
-static struct { float centre[3], radius, goal[3]; uint32_t tick; uint8_t live, wait; } flee_cache[GP_MAX_ACTORS];
+static struct { float centre[3], radius, goal[3]; uint32_t tick; uint8_t live, wait, side, confirm; } flee_cache[GP_MAX_ACTORS];   /* side / confirm: gren_escape's (padding) */
 /* #122 ASYNC PICK (body_reach_start): the pick answers waited for (h: handle + 1, 0 free; position: the encounter's first_position + index; from: where the unit stood) */
 static struct { int16_t h; int8_t slot; uint16_t position; float from[3]; } pick_wait[AI_PROBE_WAITS];
 static uint32_t steer_tick, steer_deferred_count;
@@ -719,6 +719,32 @@ static ai_vehicle_danger_fn vehicle_danger_fn;
 void ai_set_vehicle_danger(ai_vehicle_danger_fn fn) { vehicle_danger_fn = fn; }
 static int grenade_flee;   /* #122 F-GRENADE-FLEE-OFF: 0 by default (ai.h ai_set_grenade_flee) */
 void ai_set_grenade_flee(int on) { grenade_flee = on != 0; }
+/* #122 GREN STAGGER (her go 2026-11-08, F-GRENADE-STAGGER; DEPARTURE, timing only): OpenCE asks every unit about the grenade each tick and finds the escape with its probes at once
+ * (actions.c:4432 handle_danger_avoidance, :3999 find_escape). With the flee on and this on (the default), for a grenade's zone only (a vehicle's keeps the OpenCE path):
+ * a unit not walking off asks on its own tick of GREN_STAGGER ((tick + slot) % 4), its acknowledgement counting the 4 ticks (the notice lands 28-31 ticks after sight, OpenCE 29);
+ * the decision is the heading only (no probe): the walk goes to the side away from the line, and the probe that confirms it comes at the unit's next look, under the steer budget;
+ * blocked: OpenCE's left, then right, of the alignment (actions.c:4048-4080: tangential round a grenade at rest), each the same way; none: it stands (:4678-4681 no safe
+ * direction) until its next re-look. A walk re-looks (re-probes) every GREN_RELOOK ticks (500 ms). The dive, in the zone, is asked as before, on its look ticks. Leftover: a unit
+ * reacts up to 3 ticks (100 ms) late, notices 1 tick early to 2 late, walks up to 3 ticks before its probe says the side is blocked. 0: the OpenCE timing (the F-AI-GRENADE-DANGER host tests).
+ * bss 4 B: the cache's live byte keeps the state (GREN_WALK, GREN_STAND), two bytes of its padding the side and the confirm. */
+#ifndef AI_GREN_STAGGER
+#define AI_GREN_STAGGER 1   /* -DAI_GREN_STAGGER=0: compiled out, the OpenCE timing at the old code size (her A / B: the PARITYTEST B image; ai.o text +961 B with it in) */
+#endif
+#if AI_GREN_STAGGER
+static int gren_stagger = 1;
+void ai_set_grenade_stagger(int on) { gren_stagger = on != 0; }
+#else
+#define gren_stagger 0
+void ai_set_grenade_stagger(int on) { (void)on; }
+#endif
+#define GREN_STAGGER 4u
+#define GREN_RELOOK 15u
+#define GREN_WALK 2u    /* flee_cache live: gren_escape's walk (1 is danger_escape's) */
+#define GREN_STAND 3u   /* flee_cache live: no side walks: stands until the re-look */
+static void gren_drop(int slot) { if (flee_cache[slot].live >= GREN_WALK || (flee_cache[slot].live == 1 && flee_cache[slot].side)) flee_cache[slot].live = 0; }   /* a grenade's cached walk goes, a vehicle's stays */
+#if AI_GREN_STAGGER
+static int gren_look(int slot) { return ((steer_tick + (uint32_t)slot) & (GREN_STAGGER - 1u)) == 0u; }
+#endif
 #define DANGER_PREDICT 45.0f      /* actor_perception.c:4981 */
 #define DANGER_ESCAPE_MARGIN 3.5f /* actions.c:4531 */
 #define DANGER_CLEAR_MARGIN 1.0f  /* past the escape radius, so the walk ends outside it */
@@ -751,7 +777,7 @@ static void zone_line(const float pos[3], const float zone[8], int flying, zone_
 }
 /* The grenade zone of this actor (OpenCE keeps one zone per actor, the nearest: actor_perception.c:5391-5394; the port asks each live grenade): `zone` is the nearest one whose line holds the actor
  * (within radius + 3.5, the reaction's test), else the nearest by origin. The notice state counts on that zone; 1 when it is noticed AND holds the actor. */
-static int grenade_zone(const ai_world_t *w, gameplay_t *g, const gameplay_actor_t *a, int slot, float zone[9]) {
+static int grenade_zone(const ai_world_t *w, gameplay_t *g, const gameplay_actor_t *a, int slot, float zone[9], unsigned steps) {   /* steps: the perceived ticks one ask counts (1; GREN_STAGGER on a staggered look) */
     float near_zone[9], hold_zone[9], near_d2 = 1.0e30f, hold_d = 1.0e30f;
     int have_near = 0, have_hold = 0;
     for (int k = 0; k < gren_n; k++) {
@@ -773,7 +799,7 @@ static int grenade_zone(const ai_world_t *w, gameplay_t *g, const gameplay_actor
             if (shz_vec3_distance_sqr(shz_vec3_init(zone[0], zone[1], zone[2]), shz_vec3_init(a->pos[0], a->pos[1], a->pos[2])) < GREN_PERCEIVE * GREN_PERCEIVE) {
                 const float eye[3] = { a->pos[0], a->pos[1], a->pos[2] + 0.6f };
                 if (!w->trace || w->trace(w->user, eye, zone) >= 0.999f) {
-                    if ((s & GREN_COUNT) + 1u < GREN_ACK_TICKS) s++;
+                    if ((s & GREN_COUNT) + steps < GREN_ACK_TICKS) s = (uint8_t)(s + steps);
                     else { s |= GREN_ROLLED; if (gameplay_random_unit(g) < gameplay_notice_projectile(a)) s |= GREN_NOTICED; }
                 }
             }
@@ -873,7 +899,7 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
     zone_line(a->pos, zone, flying, &l);
     float ex = l.ex, ey = l.ey;
     const float ez = l.ez, hlen = l.hlen, dist = l.dist, escape = radius + DANGER_ESCAPE_MARGIN;
-    if (dist >= escape) { if (slot >= 0 && slot < GP_MAX_ACTORS) flee_cache[slot].live = 0; return 0; }
+    if (dist >= escape) { if (slot >= 0 && slot < GP_MAX_ACTORS && flee_cache[slot].live == 1) flee_cache[slot].live = 0; return 0; }   /* its own entry only (a grenade walk of gren_escape stays) */
     if (dist < radius) {   /* the body is in the zone (actions.c:4504-4525 body_within_danger) */
         if (u->position >= 0) { discard_position(u, u->position); u->position = -1; }   /* :4568-4583 the position it stands for is in the zone (the port takes the destination for the body: no path_re_enters_danger) */
         if ((!flying || (grenade_ack[slot] & GREN_DIVE_OK)) && danger_dive(w, g, a, slot, zone, flying)) return 1;
@@ -885,7 +911,7 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
     } else { ex = shz_divf(ex, hlen); ey = shz_divf(ey, hlen); }
     const float reach = escape + DANGER_CLEAR_MARGIN, walk = shz_sqrtf(reach * reach - ez * ez) - hlen;   /* the horizontal step that ends outside the escape radius */
     int reprobe = 0;   /* the stale cached walk's re-probe already took its budget */
-    if (slot >= 0 && slot < GP_MAX_ACTORS && flee_cache[slot].live) {   /* #122 FLEE CACHE: the same zone, the walk found for it still ends outside it */
+    if (slot >= 0 && slot < GP_MAX_ACTORS && flee_cache[slot].live == 1) {   /* #122 FLEE CACHE: the same zone, the walk found for it still ends outside it (GREN_WALK / GREN_STAND: gren_escape's) */
         const float moved2 = shz_vec3_distance_sqr(shz_vec3_init(zone[0], zone[1], zone[2]), shz_vec3_init(flee_cache[slot].centre[0], flee_cache[slot].centre[1], flee_cache[slot].centre[2]));
         zone_line_t gl;
         zone_line(flee_cache[slot].goal, zone, flying, &gl);
@@ -901,7 +927,7 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
         if (!same) flee_cache[slot].live = 0;
     }
     if (!reprobe && !steer_take(slot, 1)) return 0;   /* #122 STEER BUDGET: no walk this tick, the next tries again */
-    for (int side = 0; side < 2; side++, ex = -ex, ey = -ey) {   /* the side away from the line first, then the other (:4577 escape_direction NONE: no safe side, stay) */
+    for (int side = 0; side < 2; side++, ex = -ex, ey = -ey) {   /* the side away from the line first, then the other (:4678-4681 escape_direction NONE: no safe direction, stay) */
         float to[3] = { shz_fmaf(ex, walk, a->pos[0]), shz_fmaf(ey, walk, a->pos[1]), a->pos[2] };
         ai_probe_caller = AI_PROBE_REACH;
         const float reach_to = w->body_trace ? body_reach(w, a, a->pos, to) : 1.0f;
@@ -912,7 +938,7 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
         a->flags |= GP_ACTOR_DANGER;   /* the walk outranks a crouching unit's halt (gameplay.c move_actor) */
         if (slot >= 0 && slot < GP_MAX_ACTORS) {   /* #122 FLEE CACHE */
             memcpy(flee_cache[slot].centre, zone, sizeof(flee_cache[slot].centre)); flee_cache[slot].radius = zone[6];
-            memcpy(flee_cache[slot].goal, to, sizeof(flee_cache[slot].goal)); flee_cache[slot].tick = steer_tick; flee_cache[slot].live = 1;
+            memcpy(flee_cache[slot].goal, to, sizeof(flee_cache[slot].goal)); flee_cache[slot].tick = steer_tick; flee_cache[slot].live = 1; flee_cache[slot].side = (uint8_t)flying;   /* side: unused here, it marks a grenade's entry (gren_drop) */
         }
         if (!(a->target != -2 && a->vis)) a->ai_flags |= GP_AI_OBEY;   /* gameplay.c does not chase a target while a unit is ordered; a fighting actor keeps aiming */
         gameplay_actor_wake(a);
@@ -921,6 +947,82 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
     }
     return 0;
 }
+#if AI_GREN_STAGGER
+/* GREN STAGGER: the walk off a grenade's zone, heading first, probe after (see gren_stagger). `look`: the unit's tick of GREN_STAGGER. */
+static int gren_side(const gameplay_actor_t *a, const float zone[9], int side, float to[3]) {   /* the walk on `side`: 0 away from the line (danger_escape's point), 1 / 2 OpenCE's left / right of the alignment (actions.c:4048-4080); 0: that side is the away side again */
+    zone_line_t l;
+    zone_line(a->pos, zone, 1, &l);
+    float ex, ey;
+    if (l.hlen < 0.05f) {
+        ex = -l.dy; ey = l.dx;
+        const float n = shz_vec2_magnitude(shz_vec2_init(ex, ey));
+        if (n < 1.0e-6f) { ex = 1.0f; ey = 0.0f; } else { ex = shz_divf(ex, n); ey = shz_divf(ey, n); }
+    } else { ex = shz_divf(l.ex, l.hlen); ey = shz_divf(l.ey, l.hlen); }
+    const float reach = zone[6] + DANGER_ESCAPE_MARGIN + DANGER_CLEAR_MARGIN, r2 = shz_fmaxf(reach * reach - l.ez * l.ez, 0.0f);
+    float walk = shz_sqrtf(r2) - l.hlen;
+    if (side) {   /* :4048-4065: the alignment is -velocity, or toward the grenade when it is slower than 1/30 a tick (then the unit's facing, then forward); :4073-4080 its perpendiculars */
+        float ax = -zone[3], ay = -zone[4], n = shz_vec2_magnitude(shz_vec2_init(ax, ay));
+        if (n < 0.033333335f) { ax = zone[0] - a->pos[0]; ay = zone[1] - a->pos[1]; n = shz_vec2_magnitude(shz_vec2_init(ax, ay)); }
+        if (n == 0.0f) { const shz_sincos_t sc = shz_sincosf(a->yaw); ax = sc.cos; ay = sc.sin; n = 1.0f; }
+        ax = shz_divf(ax, n); ay = shz_divf(ay, n);
+        const float dx = side == 1 ? -ay : ay, dy = side == 1 ? ax : -ax;   /* left (-j, i), right (j, -i) */
+        if (l.hlen >= 0.05f && shz_dot6f(dx, dy, 0.0f, ex, ey, 0.0f) > 0.9f) return 0;   /* a moving grenade: this perpendicular is the away side, already asked */
+        const float along = shz_dot6f(dx, dy, 0.0f, l.ex, l.ey, 0.0f), off2 = shz_fmaxf(l.hlen * l.hlen - along * along, 0.0f);
+        walk = shz_sqrtf(shz_fmaxf(r2 - off2, 0.0f)) - along;   /* the step along it whose end is `reach` from the line (a resting grenade: tangential, sqrt(reach^2 - ez^2 - hlen^2)) */
+        ex = dx; ey = dy;
+    }
+    to[0] = shz_fmaf(ex, walk, a->pos[0]); to[1] = shz_fmaf(ey, walk, a->pos[1]); to[2] = a->pos[2];
+    return 1;
+}
+static int gren_place(const gameplay_actor_t *a, const float zone[9], int slot, int side) {   /* the first walk from `side` on, heading only, its probe owed; 0: no side left, it stands (:4678-4681 no safe direction) */
+    float to[3];
+    flee_cache[slot].radius = zone[6]; flee_cache[slot].tick = steer_tick;
+    for (; side <= 2; side++) {
+        if (!gren_side(a, zone, side, to)) continue;
+        memcpy(flee_cache[slot].goal, to, sizeof(flee_cache[slot].goal));
+        flee_cache[slot].side = (uint8_t)side; flee_cache[slot].live = GREN_WALK; flee_cache[slot].confirm = 1;
+        return 1;
+    }
+    flee_cache[slot].live = GREN_STAND;
+    return 0;
+}
+static int gren_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gameplay_actor_t *a, int slot, const float zone[9], int look) {
+    zone_line_t l;
+    zone_line(a->pos, zone, 1, &l);
+    const float radius = zone[6], escape = radius + DANGER_ESCAPE_MARGIN;
+    if (l.dist >= escape) { gren_drop(slot); return 0; }
+    if (l.dist < radius) {
+        if (u->position >= 0) { discard_position(u, u->position); u->position = -1; }
+        if (look && (grenade_ack[slot] & GREN_DIVE_OK) && danger_dive(w, g, a, slot, zone, 1)) { gren_drop(slot); return 1; }
+    }
+    if (flee_cache[slot].live == GREN_STAND && zone[6] == flee_cache[slot].radius) {   /* the zone that holds it (its origin may move: a grenade in flight) */
+        if (steer_tick - flee_cache[slot].tick < GREN_RELOOK || !look) return 0;
+        flee_cache[slot].live = 0;   /* the re-look: decide again, from the away side */
+    }
+    if (flee_cache[slot].live != GREN_WALK || zone[6] != flee_cache[slot].radius) {   /* the decision: the heading only (the walk starts this tick, budget or not) */
+        if (!gren_place(a, zone, slot, 0)) return 0;
+    } else {
+        zone_line_t gl;
+        zone_line(flee_cache[slot].goal, zone, 1, &gl);
+        if (gl.dist < escape && !gren_place(a, zone, slot, flee_cache[slot].side)) return 0;   /* the zone moved onto the walk's end: the same side again, heading only */
+    }
+    if (look && (flee_cache[slot].confirm || steer_tick - flee_cache[slot].tick >= GREN_RELOOK) && (!w->body_trace || steer_take(slot, 1))) {   /* the confirm / re-look probe, on the unit's look tick */
+        ai_probe_caller = AI_PROBE_REACH;
+        const float r = w->body_trace ? body_reach(w, a, a->pos, flee_cache[slot].goal) : 1.0f;
+        ai_probe_caller = AI_PROBE_OTHER;
+        flee_cache[slot].tick = steer_tick;
+        if (r >= 0.999f) flee_cache[slot].confirm = 0;
+        else if (!gren_place(a, zone, slot, flee_cache[slot].side + 1)) return 0;   /* blocked: the next side, heading only again; none left: it stands */
+    }
+    memcpy(a->goal, flee_cache[slot].goal, sizeof(a->goal));
+    a->goal_valid = 1;
+    a->flags |= GP_ACTOR_DANGER;
+    if (!(a->target != -2 && a->vis)) a->ai_flags |= GP_AI_OBEY;
+    gameplay_actor_wake(a);
+    if (danger_log_count < DANGER_LOG_CAP && !(danger_logged & (1u << slot))) { danger_logged |= 1u << slot; danger_log_count++; printf("AIDANGER: slot %d id %u dist %.1f radius %.1f side %d grenade stagger\n", slot, (unsigned)a->id, l.dist, radius, flee_cache[slot].side); }
+    return 1;
+}
+#endif
 /* A vehicle's zone first (it holds the actor from bounding radius + 10 wu, the escape radius is radius + 3.5: a vehicle in range that does not hold the actor leaves the grenade
  * zone to be asked), then a grenade's. */
 static int danger_tick(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gameplay_actor_t *a, int slot) {
@@ -930,7 +1032,20 @@ static int danger_tick(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamepla
     if (gameplay_actor_diving(g, a) >= 0) return 1;   /* the clip owns the body until it ends */
     zone[7] = 1.0f; zone[8] = -1.0f;   /* a vehicle's zone is noticed and allows the dive (actor_perception.c:6244-6248); vehicle_danger_fn fills the first 7 */
     if (vehicle_danger_fn && vehicle_danger_fn(w->user, a->pos, zone) && danger_escape(w, g, u, a, slot, zone, 0)) return 1;
-    return grenade_flee && grenade_zone(w, g, a, slot, zone) && danger_escape(w, g, u, a, slot, zone, 1);   /* #122: off by default, the grenade is ignored */
+    if (!grenade_flee) return 0;   /* #122: off by default, the grenade is ignored */
+    if (!gren_stagger) {   /* the OpenCE timing */
+        if (grenade_zone(w, g, a, slot, zone, 1u)) return danger_escape(w, g, u, a, slot, zone, 1);
+        gren_drop(slot);   /* no zone holds it: its cached grenade walk goes (was kept, and reused at the next hold) */
+        return 0;
+    }
+#if AI_GREN_STAGGER
+    const int look = gren_look(slot), walking = flee_cache[slot].live >= GREN_WALK;
+    if (!look && !walking) return 0;   /* GREN STAGGER: not this unit's tick, nothing asked (no zone, no line trace) */
+    if (!grenade_zone(w, g, a, slot, zone, walking ? 1u : GREN_STAGGER)) { gren_drop(slot); return 0; }
+    return gren_escape(w, g, u, a, slot, zone, look);
+#else
+    return 0;
+#endif
 }
 /* The same walk at a body that moves (the unit's target): chase and charge. */
 static int steer_follow(const ai_world_t *w, gameplay_actor_t *a, int slot, const float target[3]) { return steer_to(w, a, slot, target, 1); }
@@ -2197,14 +2312,14 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
     s->service_last = s->service_now; s->service_now = 0;
     int given = 0;
     gren_n = grenade_flee ? gameplay_live_grenades(g, gren_live) : 0;   /* #122 F-GRENADE-FLEE-OFF: no scan while the flee is off */
-    for (int k = 0; k < GP_MAX_ACTORS; k++) if (!(gren_ran_mask & (1u << k))) grenade_ack[k] = 0;   /* a unit that did not ask last tick (boarding, dormant, the monitor, seated) starts its acknowledgement over */
+    for (int k = 0; k < GP_MAX_ACTORS; k++) if (!(gren_ran_mask & (1u << k))) { grenade_ack[k] = 0; gren_drop(k); }   /* a unit that did not ask last tick (boarding, dormant, the monitor, seated) starts its acknowledgement over */
     gren_ran_mask = 0;
     for (int k = 0; k < GP_MAX_ACTORS; k++) {
         gameplay_actor_t *a = &g->actors[k];
-        if (!a->occupied) { grenade_ack[k] = 0; continue; }   /* a slot's grenade notice state dies with its actor */
+        if (!a->occupied) { grenade_ack[k] = 0; flee_cache[k].live = 0; continue; }   /* a slot's grenade notice state and cached danger walk die with its actor */
         if (a->id >= c->spawn_count || a->id >= s->rows) continue;
         ai_unit_t *u = &s->unit[a->id];
-        if (a->state == GP_DEAD) { a->goal_valid = 0; grenade_ack[k] = 0; continue; }
+        if (a->state == GP_DEAD) { a->goal_valid = 0; grenade_ack[k] = 0; flee_cache[k].live = 0; continue; }
         a->ai_flags &= GP_AI_SEATED;   /* the seat belongs to the vehicle table (level.c), not to the squad logic */
         mirror_flags(u, a);
         if (!a->dormant_desire && u->encounter < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[u->encounter].pvs_until = s->tick + ENCOUNTER_REMAIN_ACTIVE_TIME;   /* in the players' PVS: the encounter is active (encounters.c:4133-4136) */

@@ -15,7 +15,10 @@ class GrenadeFleeToggle(unittest.TestCase):
         ai = read("src/ai.c")
         self.assertIn("static int grenade_flee;", ai)   # bss: 0 = off at boot
         self.assertIn("void ai_set_grenade_flee(int on) { grenade_flee = on != 0; }", ai)
-        self.assertIn("return grenade_flee && grenade_zone(w, g, a, slot, zone) && danger_escape(w, g, u, a, slot, zone, 1);", ai)
+        self.assertIn("    if (!grenade_flee) return 0;   /* #122: off by default, the grenade is ignored */", ai)
+        tick = ai[ai.index("static int danger_tick("):]
+        tick = tick[:tick.index("\n}\n")]
+        self.assertLess(tick.index("if (!grenade_flee) return 0;"), tick.index("grenade_zone("))   # off: no zone asked, no probe
         self.assertIn("gren_n = grenade_flee ? gameplay_live_grenades(g, gren_live) : 0;", ai)
         self.assertIn("if (vehicle_danger_fn && vehicle_danger_fn(w->user, a->pos, zone) && danger_escape(w, g, u, a, slot, zone, 0)) return 1;", ai)   # vehicles: unchanged
         self.assertIn("void ai_set_grenade_flee(int on);", read("src/ai.h"))
@@ -32,6 +35,30 @@ class GrenadeFleeToggle(unittest.TestCase):
         draw = read("src/menu_draw.c")
         self.assertIn('*label = "GRENADE FLEE";', draw)
         self.assertIn('v->debug_bits & MENU_DBG_GRENADE_FLEE ? "ON" : "OFF"', draw)
+
+
+class GrenadeStagger(unittest.TestCase):
+    """#122 F-GRENADE-STAGGER (her go 2026-11-08, DEPARTURE timing only vs OpenCE actions.c:4432): with the flee on, a grenade's zone is asked on the unit's own tick of four,
+    the walk starts on the heading alone and its probe comes on a look tick; tests/ai_test.c counts the probes (mode 0 the OpenCE timing, mode 1 the stagger)."""
+    def test_stagger_pieces(self):
+        ai = read("src/ai.c")
+        self.assertIn("#define AI_GREN_STAGGER 1", ai)   # -DAI_GREN_STAGGER=0 compiles it out (the A / B image)
+        self.assertIn("#if AI_GREN_STAGGER\nstatic int gren_stagger = 1;", ai)
+        self.assertIn("#define GREN_STAGGER 4u", ai)
+        self.assertIn("#define GREN_RELOOK 15u", ai)   # 500 ms at 30 ticks a second
+        self.assertIn("if (!look && !walking) return 0;", ai)
+        self.assertNotIn("walk > speed * zone[8]", ai)   # Lead ruling 2026-11-08: no fuse stand (OpenCE walks or dives, actions.c:4612-4617), timing only
+        self.assertIn("const float dx = side == 1 ? -ay : ay, dy = side == 1 ? ax : -ax;   /* left (-j, i), right (j, -i) */", ai)   # the other sides: OpenCE's perpendiculars of the alignment (:4073-4080)
+        self.assertIn("if (n < 0.033333335f) { ax = zone[0] - a->pos[0]; ay = zone[1] - a->pos[1];", ai)   # at rest: toward the grenade (:4048-4065), so the sides are tangential
+        self.assertIn("void ai_set_grenade_stagger(int on);", read("src/ai.h"))
+        test = read("tests/ai_test.c")
+        self.assertIn("CHECK(max_tick[1] <= 2 && max_tick[1] < max_tick[0]);", test)
+        self.assertEqual(test.count("ai_set_grenade_stagger(0);"), 2)   # the two OpenCE-timing blocks
+
+    def test_vehicle_path_unchanged(self):
+        ai = read("src/ai.c")
+        self.assertIn("if (vehicle_danger_fn && vehicle_danger_fn(w->user, a->pos, zone) && danger_escape(w, g, u, a, slot, zone, 0)) return 1;", ai)
+        self.assertIn("flee_cache[slot].live == 1) {   /* #122 FLEE CACHE", ai)   # danger_escape reads only its own entries
 
 
 if __name__ == "__main__":
