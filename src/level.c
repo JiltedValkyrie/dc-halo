@@ -2281,7 +2281,7 @@ static void mp_fonts_open(void) {
     if (mp_fonts_tried || mw_dossier_loaded) return;
     mp_fonts_tried = 1;
     render_drain();   /* no upload under a frame in flight */
-    menu_hud_dossier_open();   /* its own serial row: loaded, or refused with the free KB */
+    menu_hud_dossier_open(0);   /* its own serial row: loaded, or refused with the free KB; the game runs: the full reserve stays */
 }
 static void mp_fonts_close(void) {
     mp_fonts_tried = 0;
@@ -28531,7 +28531,7 @@ static void pause_fonts_sync(int open) {
     static int refused;
     if (mp_mode) return;   /* F-MP-SAIRA: a match holds its own copy (mp_fonts_open .. mp_fonts_close); its pause never loads or frees it (campaign: mp_mode is 0, folds away) */
     const int want = MW_DOSSIER_SAIRA && open;   /* UI-11: both themes */
-    if (want && !mw_dossier_loaded && !refused) { render_drain(); refused = menu_hud_dossier_open() != 0; }   /* no upload under a frame in flight */
+    if (want && !mw_dossier_loaded && !refused) { render_drain(); refused = menu_hud_dossier_open(1) != 0; }   /* no upload under a frame in flight */
     else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* both TA banks may still hold the atlases */
     if (!open) refused = 0;
 }

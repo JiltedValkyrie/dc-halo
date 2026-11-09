@@ -8,7 +8,8 @@
 #include <string.h>
 
 #if MW_DOSSIER_SAIRA
-#define DOSSIER_RESERVE (448u * 1024u)   /* VRAM LEDGER's gate: the pause never eats it */
+#define DOSSIER_RESERVE (448u * 1024u)   /* VRAM LEDGER's gate: a match (held while the game runs) never eats it */
+#define DOSSIER_PAUSE_MARGIN (64u * 1024u)   /* #201 (Lead ruling, Saira on every map): a paused game uploads nothing, so the pause borrows its 32 KB from the reserve and gives it back on close */
 #define DOSSIER_VRAM_MAX (32u * 1024u)   /* the three atlases (256 x (66 + 46 + 36), padded 128 + 64 + 64 = 32,768 B, tests/test_dossier_fonts.py): a bigger pak is refused, the gate below stays true */
 _Static_assert((256u * 128u + 256u * 64u + 256u * 64u) / 2u <= DOSSIER_VRAM_MAX, "the three atlases of the bake: Medium 17 px 256 x 128, 14 px 256 x 64, 11 px 256 x 64, 4 bits");
 #define DOSSIER_PAL_BANK 30              /* 4 bit bank 30, entries 480..495 (inside 8 bit bank 1, so no 8 bit palette may use bank 1). Gameplay holds only the a10 planet (8 bit bank 0) and the sun ramp (8 bit bank 2, sun_glow.h); the title scene (banks 31, 61, 63, 8 bit 2, 3) is shut before a level */
@@ -62,9 +63,11 @@ static int dossier_upload(dossier_atlas_t *a, font_id_t id) {
 
 void menu_hud_dossier_close(void) {
     mw_dossier_loaded = 0;
+    const int held = dossier_vram != 0;
     dossier_vram = 0;
     for (int i = 0; i < DOSSIER_ATLASES; i++) { if (dossier_atlas[i].mem) pvr_mem_free(dossier_atlas[i].mem); dossier_atlas[i].mem = NULL; }
     font_dossier_free();
+    if (held) printf("DOSSIER: pause fonts freed, VRAM %lu KB free\n", (unsigned long)(pvr_mem_available() / 1024));   /* #201: the boot check, equal to the open row's "before" */
 }
 
 void menu_hud_dossier_palette(void) {
@@ -73,9 +76,10 @@ void menu_hud_dossier_palette(void) {
     for (unsigned n = 0; n < 16; n++) pvr_set_pal_entry(DOSSIER_PAL_BANK * 16 + n, wide ? (n * 17u) << 24 | 0x00ffffffu : n << 12 | 0x0fffu);   /* linear coverage */
 }
 
-int menu_hud_dossier_open(void) {
+int menu_hud_dossier_open(int paused) {
     const uint64_t start = timer_ms_gettime64();
-    if (pvr_mem_available() < DOSSIER_RESERVE + DOSSIER_VRAM_MAX || font_dossier_load("/cd/dossier_fonts.pak") ||
+    const size_t before = pvr_mem_available();
+    if (before < (paused ? DOSSIER_PAUSE_MARGIN : DOSSIER_RESERVE) + DOSSIER_VRAM_MAX || font_dossier_load("/cd/dossier_fonts.pak") ||
         dossier_upload(&dossier_atlas[0], FONT_DOSSIER_TITLE) || dossier_upload(&dossier_atlas[1], FONT_DOSSIER_TEXT) || dossier_upload(&dossier_atlas[2], FONT_DOSSIER_SMALL)) {
         printf("DOSSIER: pause keeps the HUD fonts (VRAM %lu KB free)\n", (unsigned long)(pvr_mem_available() / 1024));
         menu_hud_dossier_close();
@@ -86,7 +90,7 @@ int menu_hud_dossier_open(void) {
     if ((PVR_GET(PVR_PALETTE_CFG) & 3u) != PVR_PAL_ARGB8888 && (PVR_GET(PVR_PALETTE_CFG) & 3u) != PVR_PAL_ARGB4444) pvr_set_pal_format(PVR_PAL_ARGB4444);
     mw_dossier_loaded = 1;
     menu_hud_dossier_palette();
-    printf("DOSSIER: pause fonts in %lu ms, VRAM %lu KB free\n", (unsigned long)(timer_ms_gettime64() - start), (unsigned long)(pvr_mem_available() / 1024));
+    printf("DOSSIER: pause fonts in %lu ms, VRAM %lu -> %lu KB free\n", (unsigned long)(timer_ms_gettime64() - start), (unsigned long)(before / 1024), (unsigned long)(pvr_mem_available() / 1024));
     return 0;
 }
 
@@ -116,7 +120,7 @@ static void dossier_text(mw_font_t font, int x, float baseline, const char *s, u
 }
 #else   /* DOSSIER v2 (Gouache, 2026-11-03): the Halo fonts; the Saira pause path compiles out (F-DOSSIER-SAIRA PARKED), menu_widgets.h MW_DOSSIER_SAIRA 1 brings it back */
 void menu_hud_dossier_close(void) { mw_dossier_loaded = 0; }
-int menu_hud_dossier_open(void) { return -1; }
+int menu_hud_dossier_open(int paused) { (void)paused; return -1; }
 void menu_hud_dossier_palette(void) {}
 #endif
 
