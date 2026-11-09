@@ -55,6 +55,7 @@ CROUCH_ABOVE = 0.4   # wu: how far over the hint the floor probe of a crouched c
 NAV_WAIST_CROUCH = 0.3
 CHEST_CROUCH = 0.3
 CROUCH_COST = 1.5
+HEAD_CROUCH = NAV_HEAD_CROUCH[-1]   # wu: the second ray of a crouch link, at the crouched head (the chest ray alone let a 0.3-0.5 wu bar through: the b7 verify's scenery hits)
 NAV_FLAT = 0.3       # wu the floor may vary under the ring (arena_bake.standable's)
 NAV_OFFSETS = ((0.0, 0.0), (0.25, 0.0), (-0.25, 0.0), (0.0, 0.25), (0.0, -0.25), (0.25, 0.25), (-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25))
 # ^ where in its cell a node may sit (x step): the cell centre first; a bridge or a ledge narrower than the step still gets a node (Lockout, Chiron)
@@ -299,10 +300,10 @@ def flood(coll, seeds, step, standable, limit, offsets=((0.0, 0.0),), ramps=Fals
                     walk = LINK_WALK_CROUCH if cr else LINK_WALK
                     rise = nz - z
                     a, b = (x, y, z + ch), (nx, ny, nz + ch)
-                    clear = coll.ray_clear(a, b)
+                    clear = coll.ray_clear(a, b) and (not cr or coll.ray_clear((x, y, z + HEAD_CROUCH), (nx, ny, nz + HEAD_CROUCH)))
                     if not clear and not cr and crouch is not None:   # two standing ends with a beam between them (the bloodgulch flag room): the same link crouched
                         ac, bc = (x, y, z + CHEST_CROUCH), (nx, ny, nz + CHEST_CROUCH)
-                        if coll.ray_clear(ac, bc):
+                        if coll.ray_clear(ac, bc) and coll.ray_clear((x, y, z + HEAD_CROUCH), (nx, ny, nz + HEAD_CROUCH)):
                             cr, ch, walk, a, b, clear = True, CHEST_CROUCH, LINK_WALK_CROUCH, ac, bc, True
                     if ramps and clear and walkable(coll, (x, y, z), (nx, ny, nz)):
                         got = (nx, ny, nz, walk, pc)
@@ -514,6 +515,8 @@ def link_kind(coll, a, b):
     for ch, kind in ((CHEST, LINK_WALK), (CHEST_CROUCH, LINK_WALK_CROUCH)):
         a_c, b_c = (a[0], a[1], a[2] + ch), (b[0], b[1], b[2] + ch)
         if coll.ray_clear(a_c, b_c) and (walkable(coll, a, b) or -STEP_UP <= rise <= STEP_UP):
+            if kind == LINK_WALK_CROUCH and not coll.ray_clear((a[0], a[1], a[2] + HEAD_CROUCH), (b[0], b[1], b[2] + HEAD_CROUCH)):
+                continue   # the crouched head does not pass
             return kind
         if rise < -STEP_UP and rise >= -DROP_MAX and coll.ray_clear(a_c, (b[0], b[1], a[2] + ch)):
             return LINK_DROP

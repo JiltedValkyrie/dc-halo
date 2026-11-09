@@ -182,6 +182,34 @@ class Crouch(unittest.TestCase):
         self.assertIn('"--no-crouch"', text)
 
 
+class CrouchHead(unittest.TestCase):
+    """The b7 verify (scenery hits on crouch links): a crouch link is open at the chest (0.3) AND at the crouched head (0.45)."""
+
+    class Bar:
+        def __init__(self, bottom):
+            self.bottom = bottom
+
+        def solid(self, p):
+            return p[2] < 0.0 or (8.0 <= p[0] <= 8.4 and p[2] >= self.bottom)
+
+        def floor(self, x, y, hint, below=3.0, above=1.0):
+            import arena_bake
+            return arena_bake.Coll.floor(self, x, y, hint, below, above)
+
+        def ray_clear(self, a, b, step=0.25):
+            import arena_bake
+            return arena_bake.Coll.ray_clear(self, a, b, step)
+
+    def test_a_bar_at_the_crouched_head_stops_the_link(self):
+        self.assertIsNone(nb.link_kind(self.Bar(0.4), (6.0, 0.0, 0.0), (10.0, 0.0, 0.0)))   # chest 0.3 clear, head 0.45 hits it, standing chest 0.5 hits it
+
+    def test_a_bar_above_the_crouched_head_is_a_crouch_link(self):
+        self.assertEqual(nb.link_kind(self.Bar(0.48), (6.0, 0.0, 0.0), (10.0, 0.0, 0.0)), nb.LINK_WALK_CROUCH)
+
+    def test_a_high_bar_is_a_plain_walk(self):
+        self.assertEqual(nb.link_kind(self.Bar(0.9), (6.0, 0.0, 0.0), (10.0, 0.0, 0.0)), nb.LINK_WALK)
+
+
 class Pockets(unittest.TestCase):
     """POCKETS: two rooms parted by a full-height wall with a 0.76 wu gap the 5 wu cells step over (the bloodgulch flag room's side passages)."""
 
