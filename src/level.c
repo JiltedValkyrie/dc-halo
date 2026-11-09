@@ -8847,6 +8847,12 @@ static void beam_bounds(const placement_t *pl, const device_t *dev, float centre
     for (int k = 0; k < 3; k++) centre[k] = pl->pos[k] + pl->r[k * 3 + 2] * along;   /* r row k, column 2: the model's z axis in world */
     *radius = (0.5f * (BEAM_Z_HI - BEAM_Z_LO) * sc + 2.0f) * pl->scale;   /* + 2 wu: the column's 1.83 wu half width */
 }
+/* #194 (her b9: "a white line"): the beam's sotr is ONE stage, map0 (jackal shield, cyan) x map1 (static blue-v, near white) MULTIPLIED, added, fade when parallel
+ * (OpenCE shader_transparent_generic_preprocessor.c:487-603, rasterizer_xbox_transparent_geometry.c:2236-2258 / :2280-2285). The port added map1 as its own pass (the
+ * LAYER_ALWAYS row) and kept the VOLUMES gate on the fade: white edge to edge. BEAM_SOFT: no added layer, the facing fade always. Leftover: no map1 streaks. */
+#define BEAM_SOFT(m) ((m)->beam_emitter)
+#else
+#define BEAM_SOFT(m) 0
 #endif
 static void pose_device(const model_t *m, const device_t *dev, anim_mat_t skin[]) {
     anim_orient_t o[ANIM_MAX_NODES];
@@ -13194,7 +13200,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         if (CORTANA2 && m->cortana && draw_kind == 1) cortana2_part_vertices(src, vertex_count);   /* CORTANA2: her chest light and breath */
         texanim_xf_t ta_xf;
         const texanim_rec_t *ta_rec = m->ta ? texanim_part(m, part, &ta_xf) : NULL;
-        if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && jet_knob(GH_PJ_VOL) > 0.5f)) && draw_kind == 2 && !m->energy_deck && !(cinema_mode && map_current() == MAP_A10)) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);   /* FADE MODE: the data-bit volumes only with VOLUMES on */   /* FADE WHEN PARALLEL (F57): the jets' soft edge */
+        if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && (jet_knob(GH_PJ_VOL) > 0.5f || BEAM_SOFT(m)))) && draw_kind == 2 && !m->energy_deck && !(cinema_mode && map_current() == MAP_A10)) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);   /* FADE MODE: the data-bit volumes only with VOLUMES on */   /* FADE WHEN PARALLEL (F57): the jets' soft edge; #194 the a30 beam's at any VOLUMES */
         if (holo_flip_active && holo_flip_part == part && !ta_layer_rec) {   /* HOLO FLIPBOOKS: the atlas area into the frame */
             if (!ta_rec) { const texanim_xf_t id = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, 1.0f }; ta_xf = id; }
             holo_flip_uv(&ta_xf, holo_flip_active - 1u);
@@ -15148,6 +15154,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             if (ta_layers_on && m->ta_layer && translucent && (texanim_device_driven(&m->ta_hdr) || draw_holo_screen || TA_LAYER_ALWAYS(&m->ta_layer[0])))   /* CE PULSE: a device-driven model's extra layers (the bridge decks), each its own added pass */
                 for (unsigned li = 0; li < m->ta_layer_count; li++) {
                     if (holo_flip_active) break;   /* HOLO FLIPBOOKS: the frame is the whole display, no added layer */
+                    if (BEAM_SOFT(m)) break;   /* #194: OpenCE multiplies the beam's map1 into map0; added it was a white bar */
                     const texanim_layer_t *L = &m->ta_layer[li];
                     gpu_texture *lt = L->rec.index == (uint16_t)shader && L->pad[0] >= 0 && !TA_LAYER_MUL(L) ? texture_for(L->pad[0]) : NULL;   /* #107: a multiplied band is ta_mul_layers' */
                     if (!lt) continue;

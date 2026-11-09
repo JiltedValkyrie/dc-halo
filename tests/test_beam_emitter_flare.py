@@ -92,6 +92,14 @@ class ScrollLayer(unittest.TestCase):
         self.assertIn("#define TA_LAYER_ALWAYS(L) ((L)->pad[1] == 2)", LEVEL)
         self.assertIn("(texanim_device_driven(&m->ta_hdr) || draw_holo_screen || TA_LAYER_ALWAYS(&m->ta_layer[0]))", LEVEL)
 
+    def test_194_beam_soft_no_added_layer(self):
+        self.assertIn("#define BEAM_SOFT(m) ((m)->beam_emitter)", LEVEL)
+        self.assertIn("#define BEAM_SOFT(m) 0", LEVEL)   # the MP ELF: compiled out
+        self.assertIn("if (BEAM_SOFT(m)) break;   /* #194", LEVEL)
+        self.assertIn("((ta_rec->flags & TEXANIM_FADE_PARALLEL) && (jet_knob(GH_PJ_VOL) > 0.5f || BEAM_SOFT(m)))", LEVEL)   # the soft edge at any VOLUMES
+        i = LEVEL.index("#define BEAM_SOFT(m) ((m)->beam_emitter)")
+        self.assertLess(LEVEL.rindex("#if !DCE_MULTIPLAYER", 0, i), i)
+
     def test_a10_command_display_stays_multiplied_only(self):
         import texanim as ta
         self.assertTrue(all(p.lower().startswith("levels\\a10\\devices\\command display\\") for p in ta.MULTIPLIED_ONLY_PATHS))
