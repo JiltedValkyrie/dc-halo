@@ -47,16 +47,24 @@ TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron":
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 # #101 (Halo: DCE DEPARTURE, look only; Gouache yes, Lead cost call 2026-11-07): the base maps with the most world area get 256 px, within each arena's VRAM
-# (end-of-load free minus the 448 KB reserve and 100 KB margin: Ivory Tower 290 KB, Midship 348 KB, Lockout none; Zanzibar waits for its log). +16,384 B each, VQ 565 kept.
+# (end-of-load free minus the 448 KB reserve and 100 KB margin: Ivory Tower 290 KB, Midship 348 KB, Lockout none; Zanzibar 458 KB, used below). +16,384 B each, VQ 565 kept.
 HIRES_LIMIT = 256
 H2_HIRES = {
+    # Zanzibar (#101, her go 2026-11-08, VRAM LEDGER in the b8 log: end of load 1,006 KB free, 548 KB floor): the 16 base maps with the most world area (78 % of it); the beach_deep base is
+    # only 64 x 128 at the source so it stays 128 (0 KB). 15 grow by +16,384 B each = +240 KB.
+    "zanzibar": {"zanzibar_ground_beach_deep", "zanzibar_cliff", "concrete_stained_a_dif", "waves_shorline", "massive_concrete", "zanzibar_ground_beach", "zanzibar_seawall", "zanzibar_ground_dirt", "metal_roof",
+                 "painted_interior_concrete", "basic_concrete_painted", "palm_frond_a_dif", "floor_base", "ring_metal", "zanzibar_ground_concrete", "treefol"},
     "cyclotron": {"dark_metal", "nm_building_slopedface", "park_glass_opaque_dif", "concrete_block_dif", "interior_plaster", "nm_metal_grey_panels", "park_concrete", "window_high_rise", "palm_frond_a_dif", "blue_concrete_painted", "concrete_finished", "matte_grey", "coffered_ceiling", "cyclotron_column_color", "window_roof", "park_concrete_edge", "wood_floor", "cyclotron_ground"},
     "midship": {"midship_glass", "midship_cov_dark_blue", "cov_rib", "midship_cov_dark_purple", "midship_cov_grey", "midship_strip_a_grey_lit_dif", "midship_panel_f_purple_dif", "midship_panel_f_blue_dif", "midship_strip_a_purple", "midship_strip_a_grey_dif", "midship_panel_f_grey_dif", "grav_bridge_mask", "midship_panel_f_darkpurple_dif", "midship_rubber_trim_a_dif", "cov_machine_a_dif", "scallop_dif", "midship_cov_gold", "midship_cov_purple", "rounded_caripace", "midship_strip_a_gold", "midship_strip_a_blue_dif"},
 }
 # #101 B: terrain under 10 texels per world unit at 128 px gets its own Halo 2 detail map back (the shader's next bitmap after the base), C = 2*C*D, near only
 # (DETAIL_FAR_UNLIMITED: the runtime's DETAIL DISTANCE governs). The cache drops the shader's scale, so it is ours: 32 detail texels per world unit (128 px every 4 wu),
-# scale = 32 / the base's texels per wu at 128 px. Ivory Tower none (translucent TA at 26,943 of 27,000), Midship none (no terrain). base leaf -> (detail leaf, scale)
+# scale = 32 / the base's texels per wu at 128 px. Ivory Tower none (translucent TA at 26,943 of 27,000), Midship none (no terrain), Zanzibar the 8 below. base leaf -> (detail leaf, scale)
 H2_DETAIL = {
+    # Zanzibar (#101 B): the 8 terrain bases under 10 texels per world unit at 128 px (waves_shorline is a blended water base: no detail); 6 detail maps (sand_grey, slate, poured, stucco_rough_a,
+    # zanzibar_dirt_pebble, zanzibar_concrete), each from the shader's own bitmaps. Scale = 32 / the length-weighted median texels per wu at 128 px (the Lockout rows below reproduce within 3 %).
+    "zanzibar": {"zanzibar_ground_beach_deep": ("sand_grey", 24.64), "zanzibar_cliff": ("slate", 19.23), "concrete_stained_a_dif": ("poured", 6.43), "massive_concrete": ("stucco_rough_a", 4.25),
+                 "zanzibar_ground_beach": ("sand_grey", 9.54), "zanzibar_ground_dirt": ("zanzibar_dirt_pebble", 8.63), "floor_base": ("zanzibar_concrete", 3.86), "zanzibar_ground_concrete": ("poured", 5.22)},
     "lockout": {"cliff_rock_snow": ("craggy", 26.67), "center_pad_exterior": ("poured", 7.62), "right_tower_exterior": ("poured", 7.11), "catwalks": ("poured", 8.89), "main_cell_exterior": ("poured", 10.32)},
 }
 INSTANCE_SAMPLES = 24

@@ -214,3 +214,52 @@ class ZanzibarFoliageCutout(unittest.TestCase):
             self.assertEqual(fmt, cbm.FMT_1555)
             mask = c2.bump_cutout(mp, r["alpha"], (ow, oh))
             self.assertAlmostEqual(float((np.asarray(mask) == 0).mean()), cut, delta=0.02)
+
+
+@unittest.skipUnless(ZANZIBAR, "no zanzibar.map")
+class ZanzibarHires(unittest.TestCase):
+    """#101 (her go 2026-11-08): Zanzibar's 16 biggest base maps allow 256 px and 8 terrain bases get a detail map. Pinned in bytes (VRAM, KB per step)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mp = h2bsp.open_map("zanzibar.map")
+        cls.b = h2bsp.Bsp(cls.mp, 0)
+
+    def table(self, hires, detail):
+        saved = c2.H2_HIRES.get("zanzibar"), c2.H2_DETAIL.get("zanzibar")
+        c2.H2_HIRES["zanzibar"], c2.H2_DETAIL["zanzibar"] = hires, detail
+        try:
+            details = {}
+            _t, entries, _r = c2.material_table(self.b, self.mp, c2.TEXTURE_LIMIT, c2.TAG_BASES["zanzibar"], None, details)
+        finally:
+            c2.H2_HIRES["zanzibar"], c2.H2_DETAIL["zanzibar"] = saved
+        return entries, details
+
+    def test_every_listed_name_is_a_base_or_detail_of_the_map(self):
+        leaves = set()
+        bitmaps = set()
+        for sh in self.b.shaders:
+            if not sh:
+                continue
+            r = roles.role(self.mp, sh)
+            if r["base"]:
+                leaves.add(r["base"].split(chr(92))[-1])
+            bitmaps |= {x.split(chr(92))[-1] for x in r["bitmaps"]}
+        self.assertEqual(len(c2.H2_HIRES["zanzibar"]), 16)
+        self.assertLessEqual(c2.H2_HIRES["zanzibar"], leaves)
+        self.assertLessEqual(set(c2.H2_DETAIL["zanzibar"]), leaves)
+        for _base, (detail, scale) in c2.H2_DETAIL["zanzibar"].items():
+            self.assertIn(detail, bitmaps)
+            self.assertTrue(1.0 < scale < 40.0)
+        self.assertEqual(len({d for d, _s in c2.H2_DETAIL["zanzibar"].values()}), 6)   # 6 detail maps: sand_grey, slate, poured, stucco_rough_a, zanzibar_dirt_pebble, zanzibar_concrete
+
+    def test_vram_steps_in_bytes(self):
+        base, _ = self.table(set(), {})
+        big, _ = self.table(c2.H2_HIRES["zanzibar"], {})
+        full, details = self.table(c2.H2_HIRES["zanzibar"], c2.H2_DETAIL["zanzibar"])
+        total = lambda es: sum(len(e[7]) for e in es)
+        self.assertEqual((len(base), total(base)), (34, 236230))   # the 128 px bake: 34 textures, 231 KB
+        self.assertEqual(sum(1 for e in big if e[3] == 256), 15)   # beach_deep is 64 x 128 at the source: stays 128
+        self.assertEqual(total(big) - total(base), 15 * 16384)     # +240 KB
+        self.assertEqual((len(full) - len(big), total(full) - total(big)), (6, 45060))   # the 6 detail maps, +44 KB
+        self.assertEqual(len(details), 8)                          # on 8 bases
