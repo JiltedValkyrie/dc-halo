@@ -72,14 +72,22 @@ static const opence_world_definition_t *definition(const opence_world_t *w, int3
 static int destroy(opence_world_t *w, opence_world_object_t *b) {
     if (!b->dropped && w->ops.destroy(w->user,b)!=1) soft(w,OPENCE_SOFT_DESTROY);
     opence_player_state_forget(&w->players,w->ticket.revision,b->native_id,b->generation);
+    memset(&w->object_chain[b-w->object],0,sizeof w->object_chain[0]);
     memset(b,0,sizeof *b); w->objects--;
     return 1;
 }
 /* The id stays known, so its later states and delete are quiet instead of asking for a resend. */
 static void placeholder(opence_world_t *w, opence_world_object_t *b, const opence_object_change_t *c, uint32_t tick, uint8_t kind) {
     *b=(opence_world_object_t){c->object_id,c->definition_id,++w->next_generation,
-        tick,tick,0,0,kind,c->owner_player,c->flags,1,0,1};
+        tick,tick,0,0,kind,c->owner_player,c->flags,1,0,OPENCE_WORLD_DROPPED};
     w->objects++;
+}
+static int retryable_biped(const opence_world_t *w, const opence_world_definition_t *d,
+        const opence_object_change_t *c) {
+    /* Legacy object flag 4 means dead (OpenCE network_objects.c). A failed
+     * corpse or an unsupported object is never a deferred player spawn. */
+    return d->kind==OPENCE_WORLD_BIPED && !(c->flags&4) &&
+        (c->owner_player==w->ticket.slots[0] || c->owner_player==w->ticket.slots[1]);
 }
 static int change(opence_world_t *w, const opence_object_change_t *c, uint32_t tick) {
     opence_world_object_t *same=NULL,*free_slot=NULL;
@@ -103,17 +111,28 @@ static int change(opence_world_t *w, const opence_object_change_t *c, uint32_t t
     }
     if (same && newer(same->changed_tick,tick)) return 0;
     if (same && same->native_id==c->object_id && same->definition_id==c->definition_id) {
+        int result=1;
         /* No live ownership migration: the owner follows the host, the body stays as built. */
         if (same->kind==OPENCE_WORLD_BIPED && same->owner!=c->owner_player) soft(w,OPENCE_SOFT_OWNER);
-        if (!same->dropped && w->ops.change(w->user,same,c)!=1) soft(w,OPENCE_SOFT_CHANGE);
+        if (same->dropped==OPENCE_WORLD_RETRY_CREATE) {
+            uint16_t local;
+            if (!retryable_biped(w,d,c)) same->dropped=OPENCE_WORLD_DROPPED;
+            else {
+                if (w->ops.create(w->user,d,c,&local)!=1) result=soft(w,OPENCE_SOFT_CREATE);
+                /* This generation has never exposed a handle. Keep its host
+                 * creation tick, so a unit state already in flight can bind. */
+                else { same->local_unit=local; same->dropped=0; }
+            }
+        } else if (!same->dropped && w->ops.change(w->user,same,c)!=1) soft(w,OPENCE_SOFT_CHANGE);
         same->changed_tick=tick; same->owner=c->owner_player; same->flags=c->flags;
-        return 1;
+        return result;
     }
     if (same) { destroy(w,same); free_slot=same; }
     if (!free_slot || w->next_generation==UINT32_MAX) return soft(w,OPENCE_SOFT_CAPACITY);
     uint16_t local;
     if (w->ops.create(w->user,d,c,&local)!=1) {
         soft(w,OPENCE_SOFT_CREATE); placeholder(w,free_slot,c,tick,d->kind);
+        if (retryable_biped(w,d,c)) free_slot->dropped=OPENCE_WORLD_RETRY_CREATE;
         return 0;
     }
     *free_slot=(opence_world_object_t){c->object_id,c->definition_id,++w->next_generation,
@@ -121,6 +140,17 @@ static int change(opence_world_t *w, const opence_object_change_t *c, uint32_t t
     w->objects++;
     return 1;
 }
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+/* a row each time a count of compact messages or states doubles (1, 2, 4, ...): the serial log shows they are being read */
+static void compact_diag(const opence_world_t *w, unsigned count, const char *what) {
+    if (count && !(count&(count-1)))
+        printf("DCECOMPACT %s=%u messages=%u records=%u states=%u bad=%u soft=%u mask=%x\n",what,count,(unsigned)w->compact_messages,
+            (unsigned)w->compact_records,(unsigned)w->compact_states,(unsigned)w->compact_bad,(unsigned)w->soft_count,(unsigned)w->soft_mask);
+}
+#define COMPACT_DIAG(w,count,what) compact_diag(w,count,what)
+#else
+#define COMPACT_DIAG(w,count,what) ((void)0)
+#endif
 static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched) {
     uint32_t tick=(uint32_t)v->tick;
     if (v->kind==OPENCE_DIST_OBJECTS) {
@@ -131,6 +161,99 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
             (void)change(w,&c,tick);
         }
         w->object_tick=tick; w->object_clock=1; return 1;
+    }
+    if (v->kind==OPENCE_DIST_COMPACT_OBJECTS) {
+        /* The same facts as kind 5, in the compact form: one stream of records whose tables the earlier ones built. */
+        opence_object_change_t c;
+        size_t offset=0;
+        if (opence_dist_compact_begin(v,&w->compact)!=OPENCE_DIST_OK) { w->compact_bad++; return soft(w,OPENCE_SOFT_ROW); }
+        if (w->object_clock && newer(w->object_tick,tick)) {
+            /* (the records still pass through the tables: skipping them would leave the stream's state behind) */
+            for (unsigned i=0;i<v->count;i++) {
+                const int r=opence_dist_compact_object(v,&offset,&w->compact,&c);
+                if (r==OPENCE_DIST_INVALID) { w->compact_bad++; return soft(w,OPENCE_SOFT_ROW); }
+            }
+            return 0;
+        }
+        for (unsigned i=0;i<v->count;i++) {
+            const int r=opence_dist_compact_object(v,&offset,&w->compact,&c);
+            if (r==OPENCE_DIST_INVALID) { w->compact_bad++; w->object_tick=tick; w->object_clock=1; return soft(w,OPENCE_SOFT_ROW); }
+            if (r!=OPENCE_DIST_OK) { soft(w,OPENCE_SOFT_ROW); continue; }
+            w->compact_records++;
+            (void)change(w,&c,tick);
+        }
+        w->compact_messages++; COMPACT_DIAG(w,w->compact_messages,"objects");
+        w->object_tick=tick; w->object_clock=1; return 1;
+    }
+    if (v->kind==OPENCE_DIST_COMPACT_STATE) {
+        /* The game state of kind 7, whole or as a diff of the last: rebuilt, then read as the standard Slayer's. */
+        opence_dist_view_t state;
+        if (opence_dist_compact_state(v,&w->compact)!=OPENCE_DIST_OK) { w->compact_bad++; return soft(w,OPENCE_SOFT_RECORD); }
+        w->compact_states++; COMPACT_DIAG(w,w->compact_states,"states");
+        if (w->compact.state_size!=OPENCE_COMPACT_STATE_SLAYER) { w->unapplied[OPENCE_DIST_RULES/32]|=UINT32_C(1)<<(OPENCE_DIST_RULES%32); return 0; }
+        state=*v; state.kind=OPENCE_DIST_RULES; state.count=0;
+        state.entries=w->compact.state; state.size=w->compact.state_size;
+        if (w->ops.record) {
+            int result=w->ops.record(w->user,&state,batched);
+            return result<0?soft(w,OPENCE_SOFT_RECORD):result;
+        }
+        w->unapplied[OPENCE_DIST_RULES/32]|=UINT32_C(1)<<(OPENCE_DIST_RULES%32);
+        return 0;
+    }
+    /* Kills (97, reserved) and relayed actions (101): host presentation this client does not play. */
+    if (v->kind==OPENCE_DIST_COMPACT_KILLS||v->kind==OPENCE_DIST_COMPACT_ACTIONS) return 0;
+    if (v->kind==OPENCE_DIST_COMPACT_UNITS) {
+        /* Unit states as delta chains: each record rebuilt as a legacy kind 2 entry, then read as such. */
+        uint8_t legacy[OPENCE_COMPACT_UNITS_PER_VIEW*OPENCE_COMPACT_UNIT_LEGACY_MAX];
+        size_t offset=0,used=0;
+        unsigned n=0;
+        for (unsigned i=0;i<v->count;i++) {
+            uint8_t one[OPENCE_COMPACT_UNIT_LEGACY_MAX];
+            size_t one_size=0;
+            const int r=opence_dist_compact_unit(v,&offset,w->unit_chain,one,&one_size,&w->need_keys);
+            if (r==OPENCE_DIST_INVALID) { w->compact_bad++; soft(w,OPENCE_SOFT_ROW); break; }
+            if (r!=OPENCE_DIST_OK) { soft(w,OPENCE_SOFT_ROW); continue; }
+            if (!one_size) { w->dg_unit_drops++; continue; }
+            if (n>=OPENCE_COMPACT_UNITS_PER_VIEW) { soft(w,OPENCE_SOFT_ROW); continue; }
+            memcpy(legacy+used,one,one_size); used+=one_size; n++;
+        }
+        w->dg_units+=n; COMPACT_DIAG(w,w->dg_units,"units");
+        if (!n) return 0;
+        opence_dist_view_t legacy_view=*v;
+        legacy_view.kind=OPENCE_DIST_UNITS; legacy_view.count=(uint8_t)n; legacy_view.entries=legacy; legacy_view.size=used;
+        return take_view(w,&legacy_view,batched);
+    }
+    if (v->kind==OPENCE_DIST_COMPACT_OBJECT_STATES) {
+        /* Object states as delta chains (one per object slot): rebuilt as legacy kind 6 entries, read as such. */
+        uint8_t legacy[OPENCE_COMPACT_OBJECTS_PER_VIEW*OPENCE_COMPACT_OBJECT_LEGACY];
+        size_t offset=0;
+        unsigned n=0;
+        int accepted=0;
+        for (unsigned i=0;i<=v->count;i++) {
+            if (i==v->count || n==OPENCE_COMPACT_OBJECTS_PER_VIEW) {
+                if (n) {
+                    opence_dist_view_t legacy_view=*v;
+                    legacy_view.kind=OPENCE_DIST_OBJECT_STATES; legacy_view.count=(uint8_t)n; legacy_view.entries=legacy;
+                    legacy_view.size=(size_t)n*OPENCE_COMPACT_OBJECT_LEGACY;
+                    accepted+=take_view(w,&legacy_view,batched)>0;
+                    n=0;
+                }
+                if (i==v->count) break;
+            }
+            uint16_t index=0;
+            struct dce_object_chain *chain=NULL;
+            if (opence_dist_compact_object_index(v,offset,&index)!=OPENCE_DIST_OK) { w->compact_bad++; soft(w,OPENCE_SOFT_ROW); break; }
+            for (unsigned j=0;j<OPENCE_WORLD_OBJECTS;j++)
+                if (w->object[j].active && ((uint32_t)w->object[j].native_id&65535u)==index) { chain=&w->object_chain[j]; break; }
+            size_t one_size=0;
+            const int r=opence_dist_compact_object_state(v,&offset,chain,legacy+(size_t)n*OPENCE_COMPACT_OBJECT_LEGACY,&one_size,&w->need_keys);
+            if (r==OPENCE_DIST_INVALID) { w->compact_bad++; soft(w,OPENCE_SOFT_ROW); break; }
+            if (r!=OPENCE_DIST_OK) { soft(w,OPENCE_SOFT_ROW); continue; }
+            if (!one_size) { w->dg_object_drops++; continue; }
+            w->dg_objects++; n++;
+        }
+        COMPACT_DIAG(w,w->dg_objects,"objectstates");
+        return accepted?1:0;
     }
     if (v->kind==OPENCE_DIST_OBJECT_STATES) {
         for (unsigned i=0;i<v->count;i++) {
@@ -228,6 +351,13 @@ int opence_world_take(opence_world_t *w, const void *frame, size_t bytes,
 }
 int opence_world_close(opence_world_t *w) {
     if (!w) return 0;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    if (w->active) printf("DCECOMPACT closed messages=%u records=%u states=%u bad=%u state_size=%u soft=%u\n",
+        (unsigned)w->compact_messages,(unsigned)w->compact_records,(unsigned)w->compact_states,
+        (unsigned)w->compact_bad,(unsigned)w->compact.state_size,(unsigned)w->soft_count);
+    if (w->active) printf("DCECOMPACT closed units=%u unit_drops=%u objectstates=%u object_drops=%u need_keys=%u\n",
+        (unsigned)w->dg_units,(unsigned)w->dg_unit_drops,(unsigned)w->dg_objects,(unsigned)w->dg_object_drops,(unsigned)w->need_keys);
+#endif
     int okay=1;
     if (w->active) for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++)
         if (w->object[i].active && destroy(w,&w->object[i])<0) okay=0;

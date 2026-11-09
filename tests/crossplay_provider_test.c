@@ -90,7 +90,7 @@ static char *rows_text(unsigned n, unsigned rotate) {
         const unsigned i = (k + rotate) % n;
         char inv[65];
         for (int j = 0; j < 64; j += 4) snprintf(inv + j, 5, "%04hx", (unsigned short)i);
-        p += sprintf(p, "%s\tGame %u\t%s\t2\t1\t2\t1\t41\n", inv, i, i % 3 == 0 ? "bloodgulch" : "wizard");
+        p += sprintf(p, "%s\tGame %u\t%s\t2\t1\t2\t1\t42\n", inv, i, i % 3 == 0 ? "bloodgulch" : "wizard");
     }
     return t;
 }
@@ -158,7 +158,7 @@ static void provider_tests(void) {
     CHECK(!v->rows[0].joinable);
     crossplay_row_t picked;
     CHECK(!crossplay_provider_select(0, &picked));
-    CHECK(v->rows[0].version == 41 && !strcmp(v->rows[0].mode, "SLAYER"));
+    CHECK(v->rows[0].version == 42 && !strcmp(v->rows[0].mode, "SLAYER"));
     /* Every row on some page, once. Paging makes no request. */
     unsigned seen = 0;
     for (unsigned p = 0; p < v->pages; p++) {
@@ -280,7 +280,7 @@ static void provider_tests(void) {
         free(many);
     }
     {   /* Modem: rows over the shared table stay listed, not joinable, each with its reason. Broadband ignores it. */
-        static const char *const list = INV4 "\tVeh\tbloodgulch\t2\t1\t2\t1\t41\n" INV5 "\tBig\tbloodgulch\t2\t1\t16\t1\t41\n" INV6 "\tCtf\twizard\t1\t1\t2\t1\t41\n";
+        static const char *const list = INV4 "\tVeh\tbloodgulch\t2\t1\t2\t1\t42\n" INV5 "\tBig\tbloodgulch\t2\t1\t16\t1\t42\n" INV6 "\tCtf\twizard\t1\t1\t2\t1\t42\n";
         reset(); route_on = 1; modem_on = 1; set_reply(list); crossplay_provider_refresh(); drain();
         CHECK(v->total == 3 && v->rows[0].reason == CP_REASON_MODEM_PLAYERS && !strcmp(v->rows[0].name, "Big"));
         CHECK(v->rows[1].reason == CP_REASON_MODEM_MODE && v->rows[2].reason == CP_REASON_MODEM_VEHICLES);
@@ -320,7 +320,7 @@ static void official_tests(void) {
     crossplay_provider_cancel();
     while (!crossplay_provider_drained()) crossplay_provider_poll();
     /* Both dedicated, same list fields: only the key hash in the invite earns the row. */
-    { static char two[800]; const char *tail = "\t2\t0\t2\t1\t41\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+    { static char two[800]; const char *tail = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
       snprintf(two, sizeof two, "%s\tHalo Dreamcast\thangemhigh%s%s\t" CROSSPLAY_OFFICIAL_NAME "\thangemhigh%s",
                CROSSPLAY_OFFICIAL_INVITE, tail, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", tail);
       fetch(two);

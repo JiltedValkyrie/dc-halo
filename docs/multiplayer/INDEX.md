@@ -4,6 +4,8 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|
+| F-XP-LIVE-JOIN | Live v42 join checks | Shaped 3360/1440 fresh-boot lobby joins accepted; clean-client, same-process redial and hardware remain open | PARTLY | 2026-11-09 | [Evidence](../archive/multiplayer/V42_RESUME_20261109.md#fresh-join-evidence) |
+| F-XP-DC-HOST | DC host comparison | v7/v42 source map, current packet sizes and ranked experiments; paired baseline and build approval pending | PARTLY | 2026-11-09 | [Comparison](../archive/multiplayer/V42_RESUME_20261109.md#dc-host-versus-opence-server-source-map) |
 | F-MP-MEMORY | MP ELF memory | Link offset and per-map boot rows | PARTLY | 2026-11-07 | [MP_MEMORY.md](../archive/multiplayer/MP_MEMORY.md) |
 | MP-ROADMAP | Multiplayer roadmap | Folded into FEATURE_GAPS row F-MP-ROADMAP-OPEN (PR #55 review) | ARCHIVED | 2026-11-07 | [MP_ROADMAP.md](../archive/multiplayer/MP_ROADMAP.md) |
 | MP-XP-LICENCES | Crossplay licences | AGPL / GPL crossplay files, mbedTLS, notices | LIVING | 2026-11-07 | [CROSSPLAY_LICENCES.md](../archive/multiplayer/CROSSPLAY_LICENCES.md) |
@@ -58,3 +60,4 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 | MP-CONSOLE-ID | Console identity | How a console gets and keeps its key | LIVING | 2026-11-07 | [CONSOLE_IDENTITY.md](../archive/multiplayer/CONSOLE_IDENTITY.md) |
 | MP-XP-BUDGET | Crossplay tunnel budget | RAM and CPU the tunnel costs | LIVING | 2026-11-07 | [CROSSPLAY_TUNNEL_BUDGET.md](../archive/multiplayer/CROSSPLAY_TUNNEL_BUDGET.md) |
 | MP-DIR-FETCH | Directory fetch diagnostics | Counters for reading the server list | LIVING | 2026-11-07 | [DIRECTORY_FETCH_DIAGNOSTICS.md](../archive/multiplayer/DIRECTORY_FETCH_DIAGNOSTICS.md) |
+| F-XP-RESPAWN-RESCUE | Native respawn repair candidate | Preserve owned bodies, recover failed creates, reject placeholder handles, decode unchanged deltas | CODED (need boot) | 2026-11-09 | [Handover](../archive/multiplayer/MODEM_RESPAWN_RESCUE_20261108.md) |

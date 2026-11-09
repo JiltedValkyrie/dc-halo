@@ -55,6 +55,7 @@ ifeq ($(MP_OPENCE),1)
 MP_ONLY_OBJS += build/mp/opence_session.o build/mp/opence_transport.o build/mp/opence_content.o build/mp/opence_content_kos.o build/mp/opence_lobby.o
 ifeq ($(MP_OPENCE_WORLD_PROBE),1)
 MP_ONLY_OBJS += build/mp/opence_world.o build/mp/opence_distributed.o build/mp/opence_player_state.o build/mp/opence_clock.o
+MP_ONLY_OBJS += build/mp/dce_compact.o
 # Actual native client tick/input/prediction and host-authority application.
 # Keep the same explicit native runtime guard; linking grants no capability.
 ifeq ($(MP_CHUPATHINGY),1)
@@ -194,6 +195,11 @@ build/mp/net_manifest_io.o: src/net/net_manifest_io.c $(SHADERS_STAMP)
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 
 build/mp/opence_%.o: src/net/opence_%.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
+
+# Network version 42 compact forms (src/net/dce_compact.c, a copy of the server tree's): as the opence_ objects
+build/mp/dce_compact.o: src/net/dce_compact.c src/net/dce_compact.h $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
 

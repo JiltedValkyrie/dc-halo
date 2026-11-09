@@ -134,7 +134,13 @@ static void fixtures(const char *path) {
     CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[3 + 56] = 1;
     CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_IN_GAME);
     opence_transport_close(&t);
-    CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[93] = 40;
+    CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[93] = 41;
+    CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_VERSION); /* a v41 host: the update-your-disc refusal */
+    opence_transport_close(&t);
+    CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[93] = 43;
+    CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_VERSION); /* a newer one: the same */
+    opence_transport_close(&t);
+    CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[95] = 9;
     CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_PROTOCOL);
     /* #73 S3-21/22: another advertised port (a forward) and the in-progress flag pass; an unknown flag does not */
     CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[3 + 52] ^= 1; f.advertisement[3 + 92] |= 2;

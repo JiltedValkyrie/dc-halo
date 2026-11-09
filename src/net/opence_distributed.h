@@ -8,6 +8,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "dce_compact.h"
 
 #define OPENCE_DIST_TCP_MAX 4095u
 #define OPENCE_DIST_UDP_MAX 1200u
@@ -32,7 +33,11 @@ enum opence_dist_kind {
     OPENCE_DIST_INPUTS = 14, OPENCE_DIST_ACTIONS = 15,
     OPENCE_DIST_BATCH = 16, OPENCE_DIST_NOTICE = 17, OPENCE_DIST_PINGS = 19,
     OPENCE_DIST_AIM_ASSIST = 90, OPENCE_DIST_SHIELD_EFFECTS = 91,
-    OPENCE_DIST_CLIENT_BUILD = 92, OPENCE_DIST_FIRE_ORIGINS = 93 /* OpenCE network_distributed.h:151; 8 B entry, network_damage.c:361-369 */
+    OPENCE_DIST_CLIENT_BUILD = 92, OPENCE_DIST_FIRE_ORIGINS = 93 /* OpenCE network_distributed.h:151; 8 B entry, network_damage.c:361-369 */,
+    /* network version 42 (dce_compact.h): the host's compact forms. 96 and 98 are read here; 97, 99 and 100
+     * (kills, unit states, object states) are reserved and ignored until they are. */
+    OPENCE_DIST_COMPACT_OBJECTS = 96, OPENCE_DIST_COMPACT_KILLS = 97, OPENCE_DIST_COMPACT_STATE = 98,
+    OPENCE_DIST_COMPACT_UNITS = 99, OPENCE_DIST_COMPACT_OBJECT_STATES = 100, OPENCE_DIST_COMPACT_ACTIONS = 101
 };
 enum opence_unit_flag {
     OPENCE_UNIT_ALIVE = 1, OPENCE_UNIT_PLACED = 2,
@@ -192,6 +197,46 @@ typedef struct { char text[160]; } opence_host_notice_t;
  * Host accepts only owned player and distance<=0.4wu. Native client sends
  * changed offsets immediately, unchanged every8ticks, BEFORE hit reports. */
 typedef struct { uint8_t player; int16_t offset[3]; } opence_fire_origin_t;
+
+/* Network version 42 reliable streams (reliable, host to client, one TCP connection): what the compact object
+ * changes and game states build up across messages. The state is the standard Slayer's 1412 B (the only game state
+ * this client plays) in 1536; a context generation byte opens each message, and a change of it starts both afresh. */
+#define OPENCE_COMPACT_STATE_BYTES 1536u
+#define OPENCE_COMPACT_STATE_SLAYER 1412u
+typedef struct {
+    struct dce_change_context change;
+    uint16_t state_size;
+    uint8_t generation, valid, failed, reserved;
+    uint8_t state[OPENCE_COMPACT_STATE_BYTES];
+} opence_compact_t;
+void opence_compact_reset(opence_compact_t *c);
+/* kind 96: begin (the generation byte; INVALID if this stream already failed or the frame is cut), then
+ * view.count calls of opence_dist_compact_object with offset starting at 0. A call returns OK with out filled,
+ * ROUTE (-2) for a record that was read whole but is not a valid object (skipped, the stream goes on), or INVALID:
+ * the stream is broken and every later message of this generation is refused. Validation as opence_dist_object. */
+int opence_dist_compact_begin(const opence_dist_view_t *view, opence_compact_t *c);
+int opence_dist_compact_object(const opence_dist_view_t *view, size_t *offset, opence_compact_t *c,
+                               opence_object_change_t *out);
+/* kind 98: the state the message makes (c->state, c->state_size), OK or INVALID */
+int opence_dist_compact_state(const opence_dist_view_t *view, opence_compact_t *c);
+
+/* Network version 42 datagram forms (dce_compact.h): the host's unit states (kind 99) and object states (kind 100) as delta
+ * chains. Each record is decoded against the chain this client holds for it and rewritten as the legacy entry (kind 2 unit,
+ * kind 6 object state, 44 B), which the existing validation and application then read. A delta whose base is not held is
+ * dropped and *need_keys is set: the next input asks the host for keys (bit 0 of its pad byte). Kind 101 (relayed actions)
+ * is read by no part of this client and ignored. Records are walked with *offset starting at 0. Returns OK (*out_size is the
+ * entry's bytes, 0 when the record was dropped), ROUTE for a record read whole but not a valid unit or object (skipped), or
+ * INVALID: the record is malformed, the rest of the message cannot be found. */
+#define OPENCE_COMPACT_UNIT_CHAINS 16u
+#define OPENCE_COMPACT_UNIT_LEGACY_MAX 64u
+#define OPENCE_COMPACT_OBJECT_LEGACY 44u
+int opence_dist_compact_unit(const opence_dist_view_t *view, size_t *offset, struct dce_unit_chain *chains,
+                             uint8_t *out, size_t *out_size, uint8_t *need_keys);
+/* the table index (0..0x7fff) of the object record at offset, without consuming it */
+int opence_dist_compact_object_index(const opence_dist_view_t *view, size_t offset, uint16_t *index);
+/* chain NULL: none held for it (a key is read and not kept, a delta is dropped) */
+int opence_dist_compact_object_state(const opence_dist_view_t *view, size_t *offset, struct dce_object_chain *chain,
+                                     uint8_t *out, size_t *out_size, uint8_t *need_keys);
 
 /* One COMPLETE TCP frame or UDP datagram, not an arbitrary TCP chunk.
  * init validates all framing/routes/shapes, including every batch submessage,

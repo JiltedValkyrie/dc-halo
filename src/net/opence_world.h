@@ -9,9 +9,15 @@
 #include "opence_player_state.h"
 
 #define OPENCE_WORLD_OBJECTS 128u
+#define OPENCE_COMPACT_UNITS_PER_VIEW 16u
+#define OPENCE_COMPACT_OBJECTS_PER_VIEW 24u
 #define OPENCE_WORLD_DEFINITIONS 64u
 enum opence_world_kind { OPENCE_WORLD_BIPED=1, OPENCE_WORLD_WEAPON,
     OPENCE_WORLD_EQUIPMENT, OPENCE_WORLD_VEHICLE };
+/* Nonzero means no local handle. Reclaimed corpses keep DROPPED and must
+ * never be rebuilt by a repeated object list. Only a failed living player
+ * biped constructor may be retried, on a reliable create replay. */
+enum opence_world_drop { OPENCE_WORLD_DROPPED=1, OPENCE_WORLD_RETRY_CREATE=2 };
 enum opence_world_soft { OPENCE_SOFT_FRAME, OPENCE_SOFT_CLOCK, OPENCE_SOFT_ROW, OPENCE_SOFT_DEFINITION,
     OPENCE_SOFT_CAPACITY, OPENCE_SOFT_CREATE, OPENCE_SOFT_CHANGE, OPENCE_SOFT_DESTROY, OPENCE_SOFT_STATE,
     OPENCE_SOFT_OWNER, OPENCE_SOFT_PLAYER, OPENCE_SOFT_UNIT, OPENCE_SOFT_RECORD, OPENCE_SOFT_KIND };
@@ -28,7 +34,7 @@ typedef struct {
     int32_t native_id, definition_id;
     uint32_t generation, created_tick, changed_tick, state_tick;
     uint16_t local_unit;
-    uint8_t kind, owner, flags, active, state_clock, dropped; /* dropped: known id, nothing built */
+    uint8_t kind, owner, flags, active, state_clock, dropped; /* 0: built; enum opence_world_drop otherwise */
 } opence_world_object_t;
 typedef struct {
     /* create returns1 ONLY after actual construction and full definition
@@ -61,6 +67,17 @@ typedef struct {
     /* One surprising host packet never ends a match: its fact is dropped, this
      * records which check (bit = enum opence_world_soft), and each logs once. */
     uint32_t soft_mask, soft_count;
+    /* Network version 42: what the host's compact object changes and game states build up (opence_distributed.h),
+     * and counts of what was read (printed when the world closes, NET_MODEM_DIAG images). */
+    opence_compact_t compact;
+    uint32_t compact_messages, compact_records, compact_states, compact_bad;
+    /* Network version 42 datagram chains (the last unit state held for each player, the last object state held for each
+     * object slot; kept across stream generations, cleared when the world begins and when an object slot is freed) and
+     * the resync flag: a delta was dropped, the next input asks for keys (cleared by the sender, opence_level_reports.inc). */
+    struct dce_unit_chain unit_chain[OPENCE_COMPACT_UNIT_CHAINS];
+    struct dce_object_chain object_chain[OPENCE_WORLD_OBJECTS];
+    uint8_t need_keys;
+    uint32_t dg_units, dg_unit_drops, dg_objects, dg_object_drops;
 } opence_world_t;
 
 /* Loader-only: stream the verified immutable OCCT once, keeping only object
@@ -85,5 +102,9 @@ int opence_world_resolve(void *, int32_t, opence_player_object_t *);
 
 _Static_assert(sizeof(opence_world_object_t)==32, "native object binding budget");
 _Static_assert(sizeof(opence_world_definition_t)==12, "native definition budget");
-_Static_assert(sizeof(opence_world_t)<=5632, "native world nav-union budget");
+/* Budget: 5632 before network v42 (the world sits inside the match union, beside the nav state, in builds without the
+ * POC; with the POC it is heap-allocated under mp_native_t's 96 KB ceiling in level.c). v42 adds the compact stream
+ * state: 2448 B (opence_compact_t) + 16 B of counters = 2464 B, and the datagram chains (16 unit chains 1152 B + 128
+ * object chains 5120 B + flag and counters 20 B = 6292 B). SH-4: 5248 -> 7712 -> 14004 B; a 64-bit host measures 32 B more. */
+_Static_assert(sizeof(opence_world_t)<=14080, "native world budget (5632 + the v42 compact stream state and datagram chains)");
 #endif

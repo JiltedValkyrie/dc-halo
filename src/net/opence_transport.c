@@ -79,12 +79,15 @@ static int advertisement(opence_transport_t *t, const uint8_t *p, unsigned n) {
         memcmp(p + 3, t->nonce, 8)) return 0;
     const uint8_t *a = p + 3;
     if (le16(a + 54) != 2 || /* the nonce proves the answer; a forwarded port may differ (OpenCE network_client_manager.c:775-800) */
-        le16(a + 90) != OPENCE_SESSION_NETWORK_VERSION || !(a[92] & 1) ||
+        !(a[92] & 1) ||
         (a[92] & ~7u) || !(le16(a + 258) & 2) ||
         (le16(a + 248) != 0 && le16(a + 248) != 2) ||
         le16(a + 250) > 128 || le16(a + 252) > le16(a + 254) ||
         le16(a + 254) > 128 || /* the session holds the real roster to its own limit */
         !terminated(a + 58, 32, 2) || !terminated(a + 120, 128, 1)) return -1;
+    /* A well formed answer from a host of another network version (an older host does not send the v42 compact forms; a newer one
+     * reads another): its own refusal, so the screen can say whose disc to update. */
+    if (le16(a + 90) != OPENCE_SESSION_NETWORK_VERSION) return -3;
     if (le16(a + 56) != 0) return -2; /* a well formed answer from a host whose game is already running */
     memcpy(t->session->token, a + 260, 16); return 1;
 }
@@ -146,6 +149,7 @@ static int poll_inner(opence_transport_t *t, opence_transport_callback_t callbac
             bytes += (unsigned)n; t->received_bytes += (unsigned)n;
             int valid = advertisement(t, t->session->frame, (unsigned)n);
             if (valid == -2) return failed(t, OPENCE_TRANSPORT_IN_GAME);
+            if (valid == -3) return failed(t, OPENCE_TRANSPORT_VERSION);
             if (valid < 0) return failed(t, OPENCE_TRANSPORT_PROTOCOL);
             if (!valid) { t->ignored_datagrams++; continue; }
             t->tcp_fd = t->io->open_tcp(t->io_context, t->server_ip, t->server_port);

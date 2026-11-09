@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Native OpenCE v41 socket owner, linked only by explicit MP_OPENCE=1.
+/* Native OpenCE v42 socket owner, linked only by explicit MP_OPENCE=1.
  * OpenCE 899219cc: networking/network_client_manager.c (search/join),
  * network_server_message_handler.c (advertisement and UDP return address),
  * network_connection.c (nonblocking reliable/datagram connection).
@@ -22,7 +22,8 @@ enum opence_transport_phase { OPENCE_TRANSPORT_IDLE, OPENCE_TRANSPORT_SEARCH,
     OPENCE_TRANSPORT_FAILED };
 enum opence_transport_error { OPENCE_TRANSPORT_OK, OPENCE_TRANSPORT_ARGUMENT,
     OPENCE_TRANSPORT_SOCKET, OPENCE_TRANSPORT_TIMEOUT, OPENCE_TRANSPORT_PROTOCOL,
-    OPENCE_TRANSPORT_SESSION, OPENCE_TRANSPORT_STALE, OPENCE_TRANSPORT_PEER_CLOSED, OPENCE_TRANSPORT_IN_GAME };
+    OPENCE_TRANSPORT_SESSION, OPENCE_TRANSPORT_STALE, OPENCE_TRANSPORT_PEER_CLOSED, OPENCE_TRANSPORT_IN_GAME,
+    OPENCE_TRANSPORT_VERSION /* v42: the host answers in another network version */ };
 enum opence_transport_medium { OPENCE_TRANSPORT_TCP, OPENCE_TRANSPORT_UDP };
 
 /* Explicit POSIX test seam, also used by the real KOS/POSIX backend below.

@@ -16,7 +16,7 @@ class NetParseFuzz(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "fuzz"
             subprocess.run([CC, "-std=gnu11", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "tests/net_parse_fuzz_test.c"), "-lm", "-o", str(exe)], check=True)
+                            str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "src/net/dce_compact.c"), str(ROOT / "tests/net_parse_fuzz_test.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, timeout=240)
             self.assertEqual(out.returncode, 0, out.stderr[-1500:])
             self.assertIn("fuzz ok", out.stdout)
