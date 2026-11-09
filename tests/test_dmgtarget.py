@@ -47,11 +47,11 @@ class Wiring(unittest.TestCase):
 
     def test_level_glue(self):
         self.assertIn('dmgt_load(map_file("campaign/targets.bin"));', LEVEL)
-        self.assertIn("VEHICLE_MAX + DMGT_MAX, vc_death", LEVEL)
+        self.assertIn("VEHICLE_MAX + DMGT_MAX + SHIELD_GEN_MAX, vc_death", LEVEL)   # #142: the shield walls after the targets
         start = LEVEL.index("static int restore_checkpoint(void) {")
         body = LEVEL[start:LEVEL.index("\n}\n", start)]
         self.assertIn('dmgt_load(map_file("campaign/targets.bin"));', body)   # a revert / restored save starts the targets whole
-        self.assertIn("return VEHICLE_MAX + ti;", LEVEL)
+        self.assertIn("return ti >= 0 ? VEHICLE_MAX + ti : id;", LEVEL)
         self.assertIn("if(e.type==CAMP_TARGET) dmgt_set_damageable(e.arg,e.aux!=0);", LEVEL)
         self.assertIn("if (kind == CAMP_VQ_HEALTH && dmgt_has(name)) return dmgt_health_milli(name);", LEVEL)
         for needle in ("dmgt_damage(vi - VEHICLE_MAX, fraction)", "dmgt_distance(vi - VEHICLE_MAX, point)"):

@@ -55,6 +55,19 @@ FEAT_MAGIC, FEAT_VERSION = b"DCOF", 1
 FEAT_HEADER = struct.Struct("<4s3I")
 MODEL = struct.Struct("<3I6f")
 SCRIPT = struct.Struct("<I3f")
+# #142 shield scenery (c_field_generator, every campaign map that places it): objshield.bin 'DCOS' v1, u32 count; count x SHIELD rows
+#   { u32 model tag; f32 maximum shield vitality, stun ticks, recharge per tick, minimum stun damage; u32 depleted sound, recharging sound (tag index,
+#     0xFFFFFFFF none); u16 shield material type (OpenCE global material type), u16 pad; char region[16] (the region that goes to `~shield_off`) }
+# OpenCE objects/damage.c: object_deplete_shield :658-683 (the depleted effect, object_permutation_shield_regions FALSE), stun :1009-1013,
+# object_damage_update :2096-2142 (the stun, then + runtime_shield_recharge_velocity a tick; the first recharging tick plays the recharging effect and
+# puts the regions back), object_permutation_shield_regions :2660-2689 (a region flagged `disappears when shield is off`, bit 4, with more than one
+# permutation shows permutation 1). The model's objcoll.pak row keyed `model tag | SHIELD_OFF` holds the parts of that state (the region's permutation 1 bsp).
+SHIELD_MAGIC, SHIELD_VERSION = b"DCOS", 1
+SHIELD_HEADER = struct.Struct("<4s2I")
+SHIELD = struct.Struct("<I4f2I2H16s")
+SHIELD_OFF = 0x80000000   # src/objcoll.h OBJCOLL_SHIELD_OFF
+REGION_SHIELD_OFF_BIT = 4  # ModelCollisionGeometryRegionFlags `disappears when shield is off` (OpenCE _object_region_missing_when_shield_is_zero_bit)
+TICKS_PER_SECOND = 30
 NOT_AUTOMATIC = 1   # OpenCE scenario_definitions.h _scenario_object_placement_not_automatic_bit (convert_placements.py)
 # (kind id, name, palette block, placement block): cutscene_profiles.PLACEMENT_KINDS rows 0, 6, 7
 KINDS = ((0, "scenery", "scenery palette", "scenery"), (6, "control", "control palette", "controls"),
@@ -155,9 +168,51 @@ def scripted_placements(pack, scenario, none):
     return out
 
 
-def collect(pack, scenario, blobs, none, features=False):
+def shield_regions(coll):
+    """{region index: 1} of a coll tag's regions that go to permutation 1 while the shield is down (damage.c:2660-2689): flagged and more than one permutation."""
+    return {r: 1 for r, row in enumerate(coll["regions"]) if r < cparts.MAXIMUM_REGIONS_PER_OBJECT and row["flags"] >> REGION_SHIELD_OFF_BIT & 1 and len(row["permutations"]) > 1}
+
+
+def shield_row(pack, model, coll, regions, none):
+    """objshield.bin row of a shield model (#142). Only a coll the runtime models exactly: shield damage multiplier 1 on its shield material and 0 on the rest
+    (the struck part tells them apart: a hit on the shield state's parts that the shield-off parts do not block), no leak, no failure function, no body."""
+    import convert_campaign as cc
+    import halotags as ht
+    mats = coll["materials"]
+    indirect = coll["indirect damage material"]
+    path = pack.tags[model].path
+    for m in mats:
+        if m["shield leak percentage"] != 0.0 or m["shield damage multiplier"] not in (0.0, 1.0):
+            raise ValueError(f"{path}: shield leak / multiplier of material {m['name']} not modelled (#142)")
+    if coll["maximum body vitality"] != 0.0 or coll["shield failure threshold"] != 0.0 or not coll["maximum shield vitality"] > 0.0:
+        raise ValueError(f"{path}: body / failure / shield maximum not modelled (#142)")
+    if not 0 <= indirect < len(mats) or mats[indirect]["shield damage multiplier"] != 1.0:
+        raise ValueError(f"{path}: area damage does not reach the shield (#142)")
+    sound = []
+    for key in ("shield depleted effect", "shield recharging effect"):
+        effect = pack.dep(coll, key)
+        sound.append(cc.effect_info(pack, effect)[0] if effect != none else none)
+    material = ht.schema().defs["MaterialType"]["options"].index(coll["shield material type"])
+    name = coll["regions"][min(regions)]["name"].encode()[:15]
+    return SHIELD.pack(model, coll["maximum shield vitality"], coll["stun time"] * TICKS_PER_SECOND, 1.0 / (coll["recharge time"] * TICKS_PER_SECOND),
+                       coll["minimum stun damage"], *[s & 0xFFFFFFFF for s in sound], material, 0, name)
+
+
+def build_shields(rows):
+    return SHIELD_HEADER.pack(SHIELD_MAGIC, SHIELD_VERSION, len(rows)) + b"".join(sorted(rows))
+
+
+def read_shields(data):
+    magic, version, count = SHIELD_HEADER.unpack_from(data, 0)
+    if magic != SHIELD_MAGIC or version != SHIELD_VERSION:
+        raise ValueError("bad objshield.bin")
+    return [SHIELD.unpack_from(data, SHIELD_HEADER.size + i * SHIELD.size) for i in range(count)]
+
+
+def collect(pack, scenario, blobs, none, features=False, shields=None):
     """[(model_tag, [(to_node, blob)], lo, hi)] and census rows for the scenario's scenery / control / light fixture palettes.
-    features=True: each part is (to_node, blob, dcm) for build_feature_pak."""
+    features=True: each part is (to_node, blob, dcm) for build_feature_pak. shields (a list): gets the objshield.bin row of each shield model (#142),
+    whose shield-off parts are one more model row keyed model | SHIELD_OFF."""
     models, census, owner = {}, [], {}
     for _, kind, palette, table in KINDS:
         placed = Counter(p["type"] for p in scenario[table])
@@ -198,6 +253,17 @@ def collect(pack, scenario, blobs, none, features=False):
             points = [p for f in found for p in f[3]]
             lo, hi = cparts.points_bounds(points) if points else cparts.model_bounds(blobs[model])
             models[model] = (model, [(f[1], f[2]) + f[4:] for f in found], lo, hi)
+            regions = shield_regions(pack.node(tag)) if shields is not None else {}
+            if regions:   # #142: the parts of the shield-off state, inside the shield state's box (the instance keeps that box)
+                pack.stream.seek(offset)
+                off = cparts.node_parts(pack.stream.read(size), coll_nodes, world, features=object_features if features else None, perms=regions)
+                if off:
+                    olo, ohi = cparts.points_bounds([p for f in off for p in f[3]])
+                    if any(olo[k] < lo[k] - 1e-4 or ohi[k] > hi[k] + 1e-4 for k in range(3)):
+                        raise ValueError(f"{pack.tags[model].path}: shield-off parts outside the shield parts' box (#142)")
+                    models[model | SHIELD_OFF] = (model | SHIELD_OFF, [(f[1], f[2]) + f[4:] for f in off], lo, hi)
+                    shields.append(shield_row(pack, model, pack.node(tag), regions, none))
+                    row["note"] = row["note"] or f"shield: {len(off)} shield-off parts"
     return list(models.values()), census
 
 
@@ -213,7 +279,8 @@ def bake(directory, quiet=False):
     import convert_campaign as cc   # tags.pak reader (halotags); imported here so build_pak / read_pak need no map
     pack = cc.Pack(directory)
     scenario = next(pack.node(i) for i, t in pack.tags.items() if t.cls == "scnr")
-    models, census = collect(pack, scenario, cparts.model_blobs(directory), cc.NONE, features=True)
+    shields = []
+    models, census = collect(pack, scenario, cparts.model_blobs(directory), cc.NONE, features=True, shields=shields)
     import box_collision   # Dreamcast departure: the models tools/assets/simple_collision.json names for this map get a few boxes instead of the full hull
     models, simplified = box_collision.apply_overrides(models, directory.name)
     scripted = scripted_placements(pack, scenario, cc.NONE)
@@ -230,6 +297,11 @@ def bake(directory, quiet=False):
     target.write_bytes(data)
     feat = build_feature_pak(models)
     (target.parent / "objfeat.pak").write_bytes(feat)
+    shield_bin = target.parent / "objshield.bin"
+    if shields or shield_bin.exists():   # a rebake without shield models writes an empty table (the runtime then registers none)
+        shield_bin.write_bytes(build_shields(shields))
+    if not quiet and shields:
+        print(f"  objshield.bin: {len(shields)} shield model(s)")
     if not quiet:
         print(f"  objfeat.pak {len(feat)} bytes: {sum(len(m[1]) for m in models if m[1])} part feature files (objcoll.pak {len(data)} bytes)")
     written = [m for m in models if m[1]]

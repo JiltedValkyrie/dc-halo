@@ -1374,6 +1374,14 @@ static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, cons
     if (!(total > 0.0f)) return 0;
     const int friendly = d->attacker_faction != GP_NEUTRAL && vi.faction != GP_NEUTRAL && !hostile(g, d->attacker_faction, vi.faction);
     const wpn_damage_def_t *def = d->def ? d->def : d->proj && tables_on() ? wpn_projectile_damage(d->proj, d->slot) : NULL;
+    if (vi.shield_only) {   /* #142 shield scenery: object_damage_shield (damage.c:906-920): the roll x the struck material's shield damage multiplier (1: level.c offers only a hit
+                             * on the shield's own parts, or a blast through the indirect material, the shield; the converter refuses any other coll) x the damage's modifier for
+                             * the shield material type, / the maximum shield vitality (no team row: scenery has no team, no leak, no failure function: convert_object_collision.py) */
+        if (def && (def->flags & GP_DMGF_SKIPS_SHIELDS)) return 0;   /* the rest goes to a body of 0 maximum: none */
+        const float fraction = vi.max_body > 0.0f ? total * wpn_damage_material_modifier(def, vi.material) / vi.max_body : 0.0f;
+        if (fraction > 0.0f) vehicle_ops->damage(world->user, vehicle, fraction);
+        return 0;
+    }
     float amount = vi.body_mult * total;
     if ((vi.resist_flags & GP_RES_ONLY_HURT_WHILE_OCCUPIED) && !vi.driven) amount = 0.0f;
     if ((vi.resist_flags & GP_RES_ONLY_HURT_BY_EXPLOSIVES) && !(def && (def->flags & GP_DMGF_DETONATES_EXPLOSIVES))) amount = 0.0f;

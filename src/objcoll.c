@@ -292,6 +292,12 @@ void objcoll_set_hidden(int instance, int hidden) {
     if (instance >= 0 && (uint32_t)instance < inst_count) inst[instance].hidden = hidden != 0;
 }
 
+int objcoll_set_entry(int instance, int entry) {
+    if (instance < 0 || (uint32_t)instance >= inst_count || entry < 0 || (uint32_t)entry >= model_count) return -1;
+    inst[instance].entry = (uint32_t)entry;
+    return 0;
+}
+
 uint32_t objcoll_gather_dropped(void) { return gather_dropped; }
 
 /* The parts of the instances a sphere reaches, for bipmove.c (collision_get_features_in_sphere's object pass). Per part, with A = to_node's 3x3 (a rotation: the inverse of the node's bind
@@ -383,6 +389,19 @@ static void trace_instance(const objcoll_instance_t *o, const float a[3], const 
         for (int k = 0; k < 3; k++)
             best->normal[k] = shz_vec3_dot(shz_vec3_init(o->rt[k], o->rt[3 + k], o->rt[6 + k]), model_n);
     }
+}
+
+float objcoll_trace_entry(int instance, int entry, const float a[3], const float b[3], float radius) {
+    if (instance < 0 || (uint32_t)instance >= inst_count || entry < 0 || (uint32_t)entry >= model_count) return 1.0f;
+    objcoll_instance_t *o = &inst[instance];
+    const uint32_t kept = o->entry;   /* the instance itself (OBJCOLL_NOTE_HIT names it by address), its own entry put back */
+    coll_trace_t t;
+    t.fraction = 1.0f;
+    t.normal[0] = t.normal[1] = t.normal[2] = 0;
+    o->entry = (uint32_t)entry;
+    trace_instance(o, a, b, radius, &t);
+    o->entry = kept;
+    return t.fraction;
 }
 
 int objcoll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
