@@ -171,7 +171,7 @@ class MpBotRows(unittest.TestCase):
         self.assertEqual(v[0], 0)   # sorts first: variant index 0 (level: gameplay_set_actor_variant(slot, 0))
         self.assertEqual(v[1:6], (ew.NONE,) * 5)   # no actv, unit, weapon, grenade tag
         self.assertEqual((v[13], v[14]), (75.0, 75.0))
-        self.assertEqual(v[22], ew.NO_DEF)   # ai_trigger NONE: no campaign actor fire
+        self.assertEqual(v[23], ew.NO_DEF)   # ai_trigger NONE: no campaign actor fire
         f = struct.unpack(ew.AIFIRE, aifire)
         self.assertEqual((f[0], f[1], f[3]), (0, 1, actor_kinds.GP_MARINE))   # firing tag 0, body cyborg_mp, marine kind
         self.assertEqual((f[7], f[8]), (75.0, 75.0))

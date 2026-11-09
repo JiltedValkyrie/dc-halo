@@ -262,7 +262,7 @@ class HeldModelTests(unittest.TestCase):
 
     def test_the_variant_record_carries_the_held_model(self):
         import export_weapons as ew
-        self.assertEqual(ew.VARIANT, "<6I2H3f2H2fI6IHHf24s32s")
+        self.assertEqual(ew.VARIANT, "<6I2H3f2H2f2H6IHHf24s32s")
         self.assertEqual(struct.calcsize(ew.VARIANT), 144)
         self.assertEqual(struct.calcsize(ew.VARIANT[:ew.VARIANT.index("HHf") + 1]), 82)   # held_model at +82, after ai_trigger
 

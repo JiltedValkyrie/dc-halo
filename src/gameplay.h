@@ -9,6 +9,14 @@
 #include "ai_fire.h"  /* ai_fire_t: the burst state of one actor (the implementation is compiled into gameplay.c) */
 
 #define GP_MAX_ACTORS 32
+/* #140 campaign active camouflage (her go 2026-11-08): the actor variant's actv flag. The MULTIPLAYER ELF keeps its own (F15.camo, level.c mp_bots_camo_tick). */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#define GP_ACTOR_CAMO 0
+#else
+#define GP_ACTOR_CAMO 1
+#endif
+#define GP_CAMO_ACTIVE 1u
+#define GP_CAMO_SUPER 2u
 /* Resident pickup slots: placed pickups spawn within 3 wu of the player (level.c populate_pickups) and need a slot each, dropped weapons are held to
  * GP_MAX_DROP_RESIDENT of them. a30's crash site has 20 placed pickups within 3 wu of one spot (tools/assets/audit_a30_spawns.py), so 20 + 16 drops fit. */
 #define GP_MAX_PICKUPS 40
@@ -554,6 +562,10 @@ typedef struct {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     uint8_t over_charging[GP_MAX_ACTORS];   /* MP, a guest human: bit 0 its over shield filling (damage.c:2043-2058), as player.over_charging; bit 1 it took the camouflage, level.c mp_bots_camo_tick starts the timer */
     float actor_camo_damage[GP_MAX_ACTORS];   /* MP (F15.camo): the `active camouflage damage` the hits dealt an actor since level.c last took it (units.c :7050), level.c mp_bots_camo_tick */
+#endif
+#if GP_ACTOR_CAMO
+    float actor_camo[GP_MAX_ACTORS];        /* #140: unit.active_camouflage 0..1 of a campaign actor (a stealth Elite): 1 at spawn, units.c:5657-5706 tick, units.c:7088 hits; level.c draws it */
+    uint8_t actor_camo_on[GP_MAX_ACTORS];   /* GP_CAMO_ACTIVE (_unit_active_camouflaged_bit, cleared at death: units.c:2815), GP_CAMO_SUPER (_unit_super_camouflaged_bit) */
 #endif
     float knock_actor[GP_MAX_ACTORS][3];   /* damage.c :1040-1110: the velocity (wu a tick) a hit's `instantaneous acceleration` gives an actor; gameplay.c actor_knock walks it off, decaying by the run acceleration */
     uint32_t grenade_throw_tick[GP_GRENADE_ENCOUNTERS];   /* encounter->last_grenade_throw_time + 1 (actions.c :2066 test_grenade), indexed by the actor's encounter id mod the table */

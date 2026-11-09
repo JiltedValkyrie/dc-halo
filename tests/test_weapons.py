@@ -308,7 +308,7 @@ class WeaponsBinTests(unittest.TestCase):
         v = self.variants[2648]   # grunt minor plasma pistol
         self.assertEqual((v[3], name(v[-1]), v[4], v[6], v[7]), (2747, "right hand", 1, 1, 1))
         v = self.variants[2408]   # marine: four voices, a major upgrade
-        self.assertEqual((v[1], v[15], v[16:20]), (2410, 4, (447, 566, 805, 923)))
+        self.assertEqual((v[1], v[15], v[17:21]), (2410, 4, (447, 566, 805, 923)))
         v = self.variants[1745]   # captain: unarmed
         self.assertEqual((v[3], name(v[-1]), v[15]), (NONE, "", 0))
         self.assertEqual(len(self.variants), 14)
@@ -365,11 +365,11 @@ class WeaponsBinTests(unittest.TestCase):
     def test_actor_weapons(self):
         b = self.bin
         elite = b.variants[2412]   # elite minor plasma rifle
-        self.assertEqual((elite[22], elite[24]), (4, 15.0))                # ai_trigger = the plasma rifle's trigger, 15 wu/s
-        self.assertIn(elite[23], (0, 2513))                                # held_model: the plasma rifle's model (0: exported before held_model)
-        self.assertEqual(b.variants[2648][22], 2)                          # grunt plasma pistol
-        self.assertEqual(b.variants[2406][22], 0)                          # crewman pistol
-        self.assertEqual(b.variants[1745][22], 0xFFFF)                     # captain: unarmed
+        self.assertEqual((elite[23], elite[25]), (4, 15.0))                # ai_trigger = the plasma rifle's trigger, 15 wu/s
+        self.assertIn(elite[24], (0, 2513))                                # held_model: the plasma rifle's model (0: exported before held_model)
+        self.assertEqual(b.variants[2648][23], 2)                          # grunt plasma pistol
+        self.assertEqual(b.variants[2406][23], 0)                          # crewman pistol
+        self.assertEqual(b.variants[1745][23], 0xFFFF)                     # captain: unarmed
         self.assertEqual(len(b.triggers), 8)                               # a10 has no actor weapon of its own; v6: + hog gun 1, scorpion cannon 2
 
 
@@ -1036,11 +1036,11 @@ class C40WeaponsBinTests(unittest.TestCase):
 
     def test_ai_only_weapons(self):
         b = self.bin
-        sentinel = [v for v in b.variants.values() if v[22] == 9]
+        sentinel = [v for v in b.variants.values() if v[23] == 9]
         self.assertTrue(sentinel)                                          # the sentinel beam: trigger 9, after the player's
-        self.assertEqual(sentinel[0][24], 5.0)
-        self.assertIn(sentinel[0][23], (0, 0xFFFF))                        # an integrated beam: no held model
-        fuel = [v for v in b.variants.values() if v[22] in (10, 11)]
+        self.assertEqual(sentinel[0][25], 5.0)
+        self.assertIn(sentinel[0][24], (0, 0xFFFF))                        # an integrated beam: no held model
+        fuel = [v for v in b.variants.values() if v[23] in (10, 11)]
         self.assertTrue(fuel)
         head = struct.unpack_from(ex.TRIGGER, b.triggers[10], 0)
         self.assertEqual(b.projectiles[head[26]][0], 2434)                 # the fuel rod bolt
@@ -1182,9 +1182,9 @@ class AllMapsTests(unittest.TestCase):
                 self.assertTrue(all(r < len(b.responses) for r in p[-33:]), name)
                 self.assertGreater(len(set(p[-33:])), 0, name)
             for v in b.variants.values():
-                self.assertTrue(v[22] == 0xFFFF or v[22] < len(b.triggers), name)
+                self.assertTrue(v[23] == 0xFFFF or v[23] < len(b.triggers), name)
                 if v[3] == NONE:
-                    self.assertEqual(v[22], 0xFFFF, (name, v[0]))            # unarmed: no trigger (a melee weapon has none either)
+                    self.assertEqual(v[23], 0xFFFF, (name, v[0]))            # unarmed: no trigger (a melee weapon has none either)
             # hitscan means a fast projectile (HITSCAN_VELOCITY), never a bolt, a needle, a rocket or a grenade
             for i in range(len(b.triggers)):
                 head = struct.unpack_from(ex.TRIGGER, b.triggers[i], 0)
