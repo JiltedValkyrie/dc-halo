@@ -83,6 +83,7 @@ class Branch(unittest.TestCase):
                       r"            img = opaque_flatten\(img\)[^\n]*\n"
                       r"        elif \(\(a < 8\) \| \(a > 247\)\)\.mean\(\) > 0\.98:\n            fmt = FMT_1555\n"
                       r"        else:\n            fmt = FMT_4444\n"
+                      r"(?:        if tag\.path\.lower\(\) in SCRUB_OUTLIERS[^\n]*\n(?:            [^\n]*\n)+)?"   # #141: the outlier scrub between the chain and the mips
                       r"        levels = mip_chain\(img, side, height or None\)\n", text)
         self.assertIsNotNone(m, "the dither / 1555 / 4444 gates are as before, the flatten is only in the opaque branch")
 
