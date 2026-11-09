@@ -92,7 +92,7 @@ class MonitorEyeCarrier(unittest.TestCase):
         for gate in ("cinema_mode", "walk_mode", "campaign_mode"):                  # OpenCE draws lens flares in cutscenes too
             self.assertNotIn(gate, body)
         self.assertNotIn("flares_generic", body)                                    # no per-map flare texture (VRAM 0)
-        self.assertRegex(LEVEL, r"draw_lens_flares\(\)\)\);[^\n]*\n#if MONITOR_EYE_ON\n\s*PROFILE_JOB\(FP_FX, FX_TIMED\(2, monitor_eyes_draw\(\)\)\);[^\n]*\n#endif\n")
+        self.assertRegex(LEVEL, r"draw_lens_flares\(\)\)\);[^\n]*\n(?:#if !DCE_MULTIPLAYER\n\s*PROFILE_JOB\(FP_FX, FX_TIMED\(2, beam_core_draw\(\)\)\);[^\n]*\n#endif\n)?#if MONITOR_EYE_ON\n\s*PROFILE_JOB\(FP_FX, FX_TIMED\(2, monitor_eyes_draw\(\)\)\);[^\n]*\n#endif\n")   # #194c: the a30 beam's core between them (campaign)
 
     def test_model_flag_by_name(self):
         # a model flag (as holo_planet), set on load and on the KEEP ACROSS BSP copy: a filled hole never leaves a stale index
