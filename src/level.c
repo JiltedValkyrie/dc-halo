@@ -27918,8 +27918,9 @@ static void render_world(void) {
     pvr_list_begin(PVR_LIST_TR_POLY);
     fb_probe_frame();   /* #199 probe: PARITYTEST only */
     screen_fx_video_draw(cinema_mode ? cinematic_frame() : NULL);   /* F-X1-VIDEO: the footage look first in the list (a full bin drops the late polygons); NULL outside a cutscene counts the idle frames that give the VRAM back */
-    crt_filter_early(0.0f, 640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale, (screen_low ? 320u : screen_wide ? 768u : 640u) * (screen_fsaa ? 2u : 1u), screen_low ? 240u : 480u,
-                     screen_fsaa);   /* #199 GRAMPA'S TV: the bleed and the grain, early too, under the HUD (nothing for the other rows) */
+    crt_filter_early(0.0f, 640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale, screen_low ? 320u : screen_wide ? 768u : 640u, screen_low ? 240u : 480u,
+                     0);   /* #199 GRAMPA'S TV: the bleed and the grain, early too, under the HUD (nothing for the other rows). The front buffer is the mode's width even under
+                        * AA 2X (KOS pvr_buffers.c: frame_size = vid_mode width x height; only the tiles double, the scaler halves them on write-back): never 1280 */
     hud_game_cover(!pause_active && (firefight_ui_cover() || MP_UI_COVER()));   /* #81: no HUD messages under the terminal / START overlay; #91: nor under the MP report */
     if(!pause_active && walk_mode && !cinema_mode) hud_game_messages_first();   /* MSGFIRST (hud_game.h): the HUD messages go in before the world's translucent polygons, the last to be lost on a full TA buffer */
 #if DCE_MULTIPLAYER
