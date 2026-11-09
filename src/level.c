@@ -47266,6 +47266,12 @@ static void mp_level_teleport(mp_run_t *r) {
             a->yaw += turn;
             mp_bot_t *bot = &r->bot[p - 1];
             if (!(bot->route_i < bot->route_n && bot->route[bot->route_i] == r->tele_node_to[k])) bot->need_route = 1;   /* not its plan: a new route from here */
+#if SERIAL_VERBOSE
+            if (r->stuck_rows < MP_LEVEL_STUCK_ROWS) {   /* #227: proof a bot rides a gate (her Boarding Action report); the BOT rows' cap a match */
+                r->stuck_rows++;
+                printf("BOT teleport %d: flag %d -> %d, %s\n", p, (int)r->tele_from[k], (int)r->tele_to[k], bot->route_i < bot->route_n && bot->route[bot->route_i] == r->tele_node_to[k] ? "its route" : "stepped on");
+            }
+#endif
         }
         memcpy(b->pos, dst->pos, 12);
         int land = -1;   /* find_netgame_flag(position, 1.0, 0, teleporter_source): a two-way pad does not send it straight back */

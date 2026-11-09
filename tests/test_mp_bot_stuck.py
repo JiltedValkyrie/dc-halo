@@ -43,6 +43,13 @@ class MpBotStuck(unittest.TestCase):
         self.assertIn("#define MP_LEVEL_STUCK_ROWS 24", level)
         self.assertIn('"BOT stuck"', read("src/serial_tier.h"))   # QUIET images leave it out
 
+    def test_teleport_row(self):   # #227: a bot's ride through a gate leaves one row on a PARITYTEST image (SERIAL_VERBOSE), under the BOT rows' cap; a release image has none
+        level = read("src/level.c")
+        i = level.index('printf("BOT teleport %d: flag %d -> %d, %s')
+        self.assertGreater(i, level.rindex("#if SERIAL_VERBOSE", 0, i))
+        self.assertLess(i, level.index("#endif", i))
+        self.assertIn("if (r->stuck_rows < MP_LEVEL_STUCK_ROWS) {   /* #227", level)
+
     def test_tracker(self):
         self.assertIn("| F-MP-BOT-STUCK |", read("docs/plans/FEATURE_GAPS.md"))
 
