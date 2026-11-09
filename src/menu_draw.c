@@ -762,8 +762,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "%s", margins[v->hud_margin]); break;
         case VROW_FILTER:   /* #155: a picture look, no preset sets it; the drawing is level.c's (Cortana) */
             *label = "FILTER";
-            *note = v->crt_filter == VIDEO_CRT_FLAT ? "An old flat TV: fine lines and a soft glow."
-                  : v->crt_filter == VIDEO_CRT_TV ? "Lines, glow, and rounded corners; the ol' boob tube."
+            *note = v->crt_filter == VIDEO_CRT_FLAT ? "An old flat TV: fine lines, soft glow, faint flicker."
+                  : v->crt_filter == VIDEO_CRT_TV ? "Lines, glow, corners, tape noise; the ol' boob tube."
                   : "A clean picture.";
             snprintf(value, cap, "< %s >", crt_filter_names[v->crt_filter >= 0 && v->crt_filter < VIDEO_CRT_COUNT ? v->crt_filter : VIDEO_CRT_OFF]); break;
         case VROW_DEFAULTS:
