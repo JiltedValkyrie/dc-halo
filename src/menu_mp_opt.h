@@ -2,7 +2,7 @@
  * mp_settings.h field (OpenCE's own gametype editor, interface/ui_widget_event_handler_functions.c :3590-3990). Pure and portable (no KOS), shared by menu.c (input) and
  * menu_draw.c (the panel), host tested by tests/mp_menu_test.c. The wording is Gouache's and Scholar's (the tree file); this header only holds it.
  *
- * Storage: menu_mp_opt_store[field] = 0 the default of the game type, else 1 + the chosen index. Session only (RAM 36 B, HALOCFG unchanged: its 41 free bytes do not hold a
+ * Storage: menu_mp_opt_store[field] = 0 the default of the game type, else 1 + the chosen index. Session only (RAM 1 B a row, MP_SET_COUNT, HALOCFG unchanged: its 41 free bytes do not hold a
  * named game type, SAVE GAME TYPE is OPEN in FEATURE_GAPS). menu_mp_opt_apply puts the choices on a variant at the match start (level.c).
  * LIVE: the engine reads the field (mp_engine.h, mp_level.h damage scale). A row that is not live sits faint with its one value, never hidden, never a spinner that does nothing
  * (Gouache: a fixed list never jumps). */
@@ -41,7 +41,7 @@ typedef struct {
 
 /* the rows (menu.c holds the one copy; the values and notes are the tree file's, Scholar yes on the shortened words) */
 extern const mpo_def_t mpo_defs[];
-#define MPO_DEF_COUNT 33
+#define MPO_DEF_COUNT 34
 
 static inline const mpo_def_t *mpo_def(int set) {
     for (int i = 0; i < MPO_DEF_COUNT; i++) if (mpo_defs[i].set == set) return &mpo_defs[i];
@@ -77,7 +77,7 @@ static inline void mpo_score_word(int type, int idx, char *out, int cap) {
 /* The rows of a page (ids), RESTORE DEFAULTS excluded; for the mode page the game type's. Returns the count. */
 static inline int mpo_page_rows(int mode, int page, uint8_t *ids) {
     static const uint8_t players[] = { MP_SET_LIVES, MP_SET_HEALTH, MP_SET_SHIELDS, MP_SET_RESPAWN, MP_SET_RESPAWN_GROWTH, MP_SET_ODD_MAN_OUT, MP_SET_INVISIBLE, MP_SET_SUICIDE };
-    static const uint8_t items[] = { MP_SET_INFINITE_GRENADES, MP_SET_WEAPON_SET, MP_SET_VEHICLE_SET, MP_SET_START_EQ };
+    static const uint8_t items[] = { MP_SET_INFINITE_GRENADES, MP_SET_WEAPON_SET, MP_SET_VEHICLE_SET, MP_SET_VEHICLE_RESPAWN, MP_SET_START_EQ };
     static const uint8_t indicators[] = { MP_SET_RADAR, MP_SET_RADAR_OTHERS, MP_SET_FRIENDS_ON_SCREEN };
     static const uint8_t slayer[] = { MP_SET_DEATH_BONUS, MP_SET_KILL_PENALTY, MP_SET_KILL_IN_ORDER, MPO_SCORE_MIRROR, MPO_TEAM_MIRROR };
     static const uint8_t ctf[] = { MP_SET_ASSAULT, MP_SET_SINGLE_FLAG, MP_SET_FLAG_MUST_RESET, MP_SET_FLAG_AT_HOME, MPO_SCORE_MIRROR };

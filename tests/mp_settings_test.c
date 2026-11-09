@@ -273,8 +273,19 @@ static void friendly(void) {
     CHECK(mp_friendly_damage(&v, 1) == MP_FRIENDLY_DAMAGE_ALL && mp_friendly_damage(&v, 0) == MP_FRIENDLY_DAMAGE_NONE, "explosives only");
 }
 
+static void vehicle_respawn(void) {
+    /* #203: VEHICLE RESPAWN never / 30 / 60 / 90 s (game_engine.h:255 vehicle_respawn_time, seconds); every retail type is NEVER (the Xbox default) */
+    int never = 1;
+    for (int id = 0; id < MP_PRESET_COUNT; id++) { mp_variant_t v; mp_variant_preset(&v, id); never &= v.vehicle_respawn == 0 && mp_setting_get(&v, MP_SET_VEHICLE_RESPAWN) == 0; }
+    CHECK(never, "every retail type: vehicle respawn NEVER");
+    mp_variant_t v;
+    mp_variant_preset(&v, 0);
+    CHECK(mp_setting_count(&v, MP_SET_VEHICLE_RESPAWN) == 4 && mp_setting_set(&v, MP_SET_VEHICLE_RESPAWN, 2) && v.vehicle_respawn == 60, "index 2 = 60 s");
+    CHECK(mp_setting_set(&v, MP_SET_VEHICLE_RESPAWN, 3) && v.vehicle_respawn == 90 && mp_setting_set(&v, MP_SET_VEHICLE_RESPAWN, 0) && v.vehicle_respawn == 0, "90 s, then never");
+}
+
 int main(void) {
-    presets(); slayer_unchanged(); rows_resolve(); roundtrip(); tables(); load_from_variant(); lives(); odd_man_out(); friendly();
+    presets(); slayer_unchanged(); rows_resolve(); roundtrip(); tables(); load_from_variant(); lives(); odd_man_out(); friendly(); vehicle_respawn();
     printf("mp_settings: variant %u bytes, %d fields\n", (unsigned)sizeof(mp_variant_t), MP_SET_COUNT);
     printf("mp_settings: %d failures\n", failures);
     return failures != 0;
