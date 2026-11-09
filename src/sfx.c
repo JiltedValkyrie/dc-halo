@@ -741,6 +741,26 @@ static int entry_pitch_x1000(uint32_t id) {
     return p[1] > p[0] ? (int)p[0] + (int)(next_random() % (uint32_t)(p[1] - p[0] + 1)) : (int)p[0];
 }
 
+#if SERIAL_VERBOSE
+static struct { int chan, what, rows; uint64_t start, end; } watch = { -1, 0, 0, 0, 0 };   /* #206: the announcer line on its round robin channel */
+void sfx_watch_channel(int chan, uint32_t ms, int what) {
+    const uint64_t now = hw_now_ms();
+    watch.chan = chan; watch.what = what; watch.start = now; watch.end = now + ms;
+}
+static void watch_take(int chan, uint32_t id, uint64_t now) {   /* a one-shot started on the watched channel while the line still plays: the line is cut (16 rows a boot) */
+    if (chan < 0 || chan != watch.chan) return;
+    if (now < watch.end && watch.rows < 16) {
+        watch.rows++;
+        SFX_LOG("SFX #206: line %d cut at %lu of %lu ms on channel %d by entry %lu (class %u), %u channels free to the round robin\n", watch.what, (unsigned long)(now - watch.start),
+                (unsigned long)(watch.end - watch.start), chan, (unsigned long)id, (unsigned)(entries[id].flags >> 8), diag_free_channels());
+    }
+    watch.chan = -1;
+}
+#define WATCH_TAKE(chan, id, now) watch_take(chan, id, now)
+#else
+#define WATCH_TAKE(chan, id, now) ((void)0)
+#endif
+
 int sfx_play_entry(uint32_t id, int volume, int pan) {
     if (!slots || id >= entry_count || !slots[id].handle)
         return -1;
@@ -755,6 +775,7 @@ int sfx_play_entry(uint32_t id, int volume, int pan) {
     if (pan < 0) pan = 0; else if (pan > 255) pan = 255;
     diag_note_play(id);
     const int chan = hw_play(slots[id].handle, volume, pan);
+    WATCH_TAKE(chan, id, now_ms);
     if (chan >= 0) {
         const int q = (entries[id].flags & SFX_ENTRY_LOOP) ? 1000 : entry_pitch_x1000(id);   /* loops take their pitch from sfx_loop_set_pitch */
         if (q != 1000) hw_chan_freq(chan, (int)((uint64_t)entries[id].rate * (uint32_t)q / 1000u));   /* one AICA update right behind the start */

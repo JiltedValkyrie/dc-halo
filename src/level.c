@@ -28495,6 +28495,24 @@ static void vehicle_sound_frame(float dt) {
         vehsound_play_shot(vehicles.v[ev.vehicle].type, ev.kind, ev.scale, at, &view);
     }
 }
+#if SERIAL_VERBOSE
+/* #202 probe (PARITYTEST): the player's ride, 1 and 150 frames after he takes a seat; 8 rows a boot at most. After vehicle_sound_frame (its last vehsound_update). */
+static void vehsound_probe_row(void) {
+    static int seated_frames, rows;
+    seated_frames = player_vehicle >= 0 && player_vehicle < VEHICLE_MAX ? seated_frames + 1 : 0;
+    if (rows < 8 && (seated_frames == 1 || seated_frames == 150)) {
+        const vehicle_t *pv = &vehicles.v[player_vehicle];
+        vehsnd_probe_t p;
+        vehsound_probe(pv->serial, &p);
+        rows++;
+        printf("VEHSND #202: %s frame %d, type %u seat %d driver %d power %.2f speed %.2f | state %u audible %u in_range %u act %.2f range %.2f scale %.2f pitch %.2f | ready %u paused %u mute %.2f duck %.2f, "
+               "sources %u typed %u entries %u cand %u picked %u start_fail %u best %.3f, voices %lu, AICA %lu B\n",
+               mp_mode ? "match" : "level", seated_frames, (unsigned)pv->type, player_seat, (int)pv->driver, (double)pv->seat_power[0], (double)pv->speed,
+               p.has_state, p.audible, p.in_range, (double)p.act, (double)p.range, (double)p.scale, (double)p.pitch, p.ready, p.paused, (double)p.mute, (double)p.duck,
+               p.sources, p.typed, p.entries, p.cand, p.picked, p.start_fail, (double)p.best_eff, (unsigned long)vehsound_voice_count(), (unsigned long)vehsound_loaded_bytes());
+    }
+}
+#endif
 
 /* scenario_location_underwater (water.h) for a world point: its cluster's fog designator against this BSP's water planes. One cluster lookup and at
  * most one plane test; asked once per foot event and once per effect started (matfx.h matfx_set_water_fn). */
@@ -39620,6 +39638,9 @@ after_input:
         } else PROFILE_JOB(FP_AUDIO, audio_poll());
         PROFILE_JOB(FP_AUDIO, ambient_frame(dt));
         PROFILE_JOB(FP_AUDIO, vehicle_sound_frame(dt));
+#if SERIAL_VERBOSE
+        vehsound_probe_row();
+#endif
         PROFILE_JOB(FP_FX, matfx_frame_update(dt));   /* material effects: this frame's foot and tyre slip events into the fx pool */
         if(campaign_mode) { dead_camera_frame(dt); script_dead_camera_frame(dt); }   /* M4: after the body's pose this frame (sync_actor_models), real seconds; render() draws from it */
         if(campaign_mode) chase_camera_frame(dt);  /* P-B4: the chase view and its ease to and from the first person view, real seconds; render() draws from it */
@@ -45847,7 +45868,12 @@ static void mp_level_sounds_load(void) {
 static void mp_level_sound_start(mp_run_t *r, int sound) {   /* _game_engine_play_multiplayer_sound: unspatialized_impulse_sound_new(tag, 1.0) */
     if (sound < 0 || sound >= MP_SOUND_COUNT) return;
     const uint32_t t = r->sound_tag[sound];
+#if SERIAL_VERBOSE
+    const int chan = t != UINT32_MAX ? sfx_play(t, 255, 128) : -1;
+    if (chan >= 0) { sfx_watch_channel(chan, sfx_duration_ms(t), sound); return; }   /* #206 probe: a one-shot that takes this channel before the line ends is a serial row */
+#else
     if (t != UINT32_MAX && sfx_play(t, 255, 128) >= 0) return;
+#endif
     if (!(r->sound_said & (1ull << sound))) { r->sound_said |= 1ull << sound; printf("MULTIPLAYER sound %d not played (%s)\n", sound, t == UINT32_MAX ? "no matg row" : "not resident"); }
 }
 
@@ -45855,6 +45881,12 @@ static void mp_level_sound(mp_run_t *r, int sound) {   /* game_engine_play_multi
     if (sound < 0 || sound >= MP_SOUND_COUNT) return;
     const uint32_t t = r->sound_tag[sound];
     const int32_t len = t != UINT32_MAX ? (int32_t)(sfx_duration_ms(t) * MP_TICKS_PER_SECOND / 1000u) : 0;
+#if SERIAL_VERBOSE
+    {   /* #206 probe: push_queued_sound drops a queueable line when the queue is full (OpenCE does the same); 16 rows a boot */
+        static int rows;
+        if (mp_sound_queueable(sound) && r->sq.count >= MP_SOUND_QUEUE_MAX && rows < 16) { rows++; printf("MP #206: line %d dropped, queue full (%d), head %d %d ticks left\n", sound, (int)r->sq.count, (int)r->sq.q[0].sound, (int)r->sq.q[0].delay); }
+    }
+#endif
     mp_level_sound_start(r, mp_sound_queue_play(&r->sq, sound, len));
 }
 

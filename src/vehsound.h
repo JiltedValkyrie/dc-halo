@@ -174,6 +174,11 @@ int vehsound_function_value(const vehsnd_fnstate_t *state, int function, float *
 float vehsound_limit_pitch(float desired, float old, float maximum_bend);
 /* The loop voices in use (tests, debug). */
 uint32_t vehsound_voice_count(void);
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+/* #202 probe (PARITYTEST only): the last vehsound_update, the step that drops a vehicle's loop. */
+typedef struct { uint8_t ready, paused, has_state, audible, in_range; uint16_t sources, typed, entries, cand, picked, start_fail; float best_eff, mute, duck, act, range, scale, pitch; } vehsnd_probe_t;
+void vehsound_probe(uint32_t serial, vehsnd_probe_t *out);   /* serial: the vehicle whose first attachment's state (function scale, active and range fades) fills the row */
+#endif
 
 /* A live vehicle's outgoing function values A..D (CE fidelity Phase C, texanim.h); 0 when it has no sound state. */
 int vehsound_function_outputs(uint32_t serial, float out[4]);
