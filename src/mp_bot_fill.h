@@ -18,14 +18,15 @@
 
 #define MP_BOT_FILL_SHOTGUN_TYPE 1   /* weapon_definitions.h weapon type shotgun (weapon.c WPN_TYPE_SHOTGUN) */
 
-/* The class of a kind (WPN_* of weapon.h): rifle class the assault rifle and the needler (automatic, magazine), then pistol, rocket, shotgun; the plasma guns
- * and the sniper are refused by their own numbers anyway (heat, zoom). */
+/* The class of a kind (WPN_* of weapon.h): rifle class the assault rifle and the needler (automatic, magazine), then pistol, rocket, shotgun, and (#169 S4) the
+ * sniper; the plasma guns are refused by their own numbers anyway (heat). */
 static inline unsigned mp_bot_kind_class(unsigned kind) {
     switch (kind) {
     case WPN_RIFLE: case WPN_NEEDLER: return MP_GUN_RIFLE;
     case WPN_PISTOL: return MP_GUN_PISTOL;
     case WPN_ROCKET: return MP_GUN_ROCKET;
     case WPN_SHOTGUN: return MP_GUN_SHOTGUN;
+    case WPN_SNIPER: return MP_GUN_SNIPER;   /* #169 S4: a far gun (mp_bot_inv.h) */
     default: return MP_GUN_REFUSED;
     }
 }

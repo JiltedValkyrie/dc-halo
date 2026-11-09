@@ -22,7 +22,7 @@ int main(void) {
     gun(WPN_SHOTGUN, 1.0f, 0, 12, 48, 12, MP_GUN_SHOTGUN, 1);
     gun(WPN_PLASMA_RIFLE, 8.0f, 1, 100, 100, 40, MP_GUN_REFUSED, 0);
     guns[WPN_PLASMA_RIFLE].heat_per_round = 0.01f;
-    gun(WPN_SNIPER, 1.0f, 0, 4, 20, 60, MP_GUN_REFUSED, 0);
+    gun(WPN_SNIPER, 1.0f, 0, 4, 20, 60, MP_GUN_SNIPER, 0);   /* #169 S4: its own class (mp_bot_fill.h) */
     guns[WPN_SNIPER].zoom_levels = 2;
     const unsigned K = WPN_TYPES;
 
@@ -74,7 +74,7 @@ int main(void) {
     static const uint8_t rocket_fan[4] = { WPN_ROCKET, WPN_SHOTGUN, WPN_PISTOL, WPN_PLASMA_RIFLE };
     mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_PISTOL, 12, 40);
     CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_PLASMA_RIFLE, 100, 0) == 0, "plasma rifle (heat): refused");
-    CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_SNIPER, 4, 16) == 0, "sniper (zoom): refused");
+    CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_SNIPER, 4, 16) == 0, "#169 S4: the sniper, not in this pref: refused");
     CHECK(mp_inv_take_weapon(&v, &hand, guns, K, NULL, WPN_SHOTGUN, 12, 24) == 0 && v.kind[1] == WPN_PISTOL, "a shotgun does not beat the pistol with no pref (score 1 <= 1)");
     CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_PISTOL, 12, 20) == 1 && v.other.reserve == 60, "a second pistol: its rounds into the carried one, up to the 72 total (20 of 32)");
     CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_ROCKET, 2, 6) == 2 && v.kind[0] == WPN_ROCKET && v.kind[1] == WPN_PISTOL && hand.rounds == 2 && hand.reserve == 6,
@@ -89,6 +89,30 @@ int main(void) {
     mp_inv_arm(&v, &hand, WPN_PISTOL, 12, 40, WPN_SHOTGUN, 0, 0);
     CHECK(mp_inv_take_weapon(&v, &hand, guns, K, NULL, WPN_RIFLE, 60, 120) == 3 && v.kind[1] == WPN_RIFLE, "a dry holstered gun is replaced");
 
+    /* #169 S4 (her order: Valkyrie / Tango uses the sniper): taken only with it in the pref; in hand only for a far target, never idle */
+    {
+        static const uint8_t valkyrie[4] = { WPN_ROCKET, WPN_SNIPER, 0xFF, 0xFF };   /* mp_bot.h MP_PREF_NONE */
+        mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_PISTOL, 12, 40);
+        CHECK(mp_inv_take_weapon(&v, &hand, guns, K, NULL, WPN_SNIPER, 4, 16) == 0, "no pref: the sniper is left");
+        CHECK(mp_inv_take_weapon(&v, &hand, guns, K, valkyrie, WPN_SNIPER, 4, 16) == 3 && v.kind[0] == WPN_RIFLE && v.kind[1] == WPN_SNIPER && v.swap_left == 0,
+              "Valkyrie: the sniper (1 + pref 3) replaces the pistol (1), holstered");
+        v.far = 0;
+        int t = 100, swapped = 0;
+        for (int k = 0; k < 30; k++) { mp_inv_step(&v, &hand, guns, K, 0, t++); swapped |= v.kind[0] == WPN_SNIPER; }
+        CHECK(!swapped, "near or no target, idle: the sniper stays holstered (it ranks last)");
+        v.far = 1;
+        mp_inv_step(&v, &hand, guns, K, 1, t++);
+        CHECK(v.kind[0] == WPN_SNIPER && v.swap_left == MP_INV_SWAP_TICKS, "a far target: the sniper to hand");
+        for (int k = 0; k < 40; k++) mp_inv_step(&v, &hand, guns, K, 0, t++);
+        CHECK(v.kind[0] == WPN_SNIPER, "far and idle (between shots): it stays in hand");
+        v.far = 0;
+        mp_inv_step(&v, &hand, guns, K, 1, t++);
+        CHECK(v.kind[0] == WPN_RIFLE && v.kind[1] == WPN_SNIPER, "the target came near: back to the rifle");
+        for (int k = 0; k < 20; k++) mp_inv_step(&v, &hand, guns, K, 0, t++);
+        v.other.rounds = v.other.reserve = 0; v.far = 1;
+        mp_inv_step(&v, &hand, guns, K, 1, t++);
+        CHECK(v.kind[0] == WPN_RIFLE, "a dry sniper never comes out");
+    }
     printf("mp_bot_inv: %d failures\n", failures);
     return failures ? 1 : 0;
 }

@@ -120,7 +120,9 @@ int main(void) {
         tr.heat_per_round = 0.04f;
         CHECK(mp_bot_gun_fill(&f, WPN_PLASMA_RIFLE, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "plasma rifle: heat, refused");
         tr.heat_per_round = 0.0f; d.zoom_levels = 2;
-        CHECK(mp_bot_gun_fill(&f, WPN_SNIPER, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "sniper refused");
+        CHECK(mp_bot_gun_fill(&f, WPN_SNIPER, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_SNIPER, "#169 S4: the sniper (two zoom levels) is its own class, a far gun");
+        CHECK(mp_bot_gun_fill(&f, WPN_RIFLE, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "another gun with two zoom levels: still refused");
+        CHECK(mp_bot_gun_rank(MP_GUN_SNIPER) < mp_bot_gun_rank(MP_GUN_SHOTGUN) && mp_bot_gun_rank(MP_GUN_RIFLE) == MP_GUN_RIFLE, "#169 S4: the sniper ranks last when idle");
         CHECK(mp_bot_gun_fill(&f, WPN_RIFLE, NULL, &tr) == -1 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "no record: refused");
     }
 

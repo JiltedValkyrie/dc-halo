@@ -5,8 +5,9 @@
  * tag, trigger, origin, direction, owner slot), which reuses ONLY the trigger's projectile spawn. NOT the player's singleton weapon path (view model, HUD,
  * recoil, camera, listener): this header keeps the per-bot rounds / reserve / reload counters that path would have kept. Damage is the player's 1.0;
  * the match's one multiplier is gameplay_mp_t.damage_scale (applied once, gameplay.c). Aim error and reaction come from the skill table (mp_bot.h).
- * Guns a bot uses: rifle class (automatic), pistol, rocket launcher, shotgun. Refused (never picked up, never fired): heat weapons, charge triggers and
- * the sniper rifle (two or more zoom levels). The level fills mp_bot_gun_t from weapons.bin (weapon.h trigger / magazine rows); mp_bot_gun_t and
+ * Guns a bot uses: rifle class (automatic), pistol, rocket launcher, shotgun; #169 S4 (her order, Valkyrie / Tango): the sniper rifle, a far gun only (mp_bot_inv.h
+ * mp_inv_step: in hand only for a target past MP_BOT_SNIPER_FAR_WU, taken only by a persona that prefers it; a bot has no view, so no zoom state: the zoom levels
+ * only name the class). Refused (never picked up, never fired): heat weapons, charge triggers, any other gun with two or more zoom levels. The level fills mp_bot_gun_t from weapons.bin (weapon.h trigger / magazine rows); mp_bot_gun_t and
  * mp_bot_trigger_t live beside the bot (mp_bot_t keeps its size). */
 #ifndef MP_BOT_GUN_H
 #define MP_BOT_GUN_H
@@ -14,7 +15,9 @@
 #include <stdint.h>
 #include <string.h>
 
-enum { MP_GUN_REFUSED, MP_GUN_SHOTGUN, MP_GUN_ROCKET, MP_GUN_PISTOL, MP_GUN_RIFLE };   /* higher = picked first (Senior 2026-11-03: rifle, pistol, rocket, shotgun) */
+enum { MP_GUN_REFUSED, MP_GUN_SHOTGUN, MP_GUN_ROCKET, MP_GUN_PISTOL, MP_GUN_RIFLE, MP_GUN_SNIPER };   /* higher = picked first (Senior 2026-11-03: rifle, pistol, rocket, shotgun);
+                                                                                                   * #169 S4: the sniper ranks last when idle (mp_bot_gun_rank) */
+static inline int mp_bot_gun_rank(unsigned cls) { return cls == MP_GUN_SNIPER ? 0 : (int)cls; }   /* the idle swap's order: the sniper never comes out for nothing */
 
 typedef struct {   /* one weapon as a bot sees it: the level's numbers from weapons.bin */
     float rate_of_fire;          /* trigger shots a second: the SUSTAINED rate (a ramping trigger, the AR: its maximum; the fill code says which it took) */
@@ -37,9 +40,9 @@ typedef struct {   /* one bot's trigger: 12 B a bot, 84 B for 7 */
     uint8_t held, pad;           /* held: the trigger was down last tick (a semi gun needs one release per shot) */
 } mp_bot_trigger_t;
 
-/* The gun a bot will carry: refused guns score 0 (a heat, charge or sniper gun is never picked up or fired). */
+/* The gun a bot will carry: refused guns score 0 (a heat or charge gun, or a zoom gun that is not the sniper class, is never picked up or fired). */
 static inline int mp_bot_gun_class(const mp_bot_gun_t *g) {
-    if (!g || g->heat_per_round > 0.0f || g->charging_ticks || g->zoom_levels >= 2 || g->magazine <= 0 || g->rounds_per_shot <= 0 || g->rate_of_fire <= 0.0f) return MP_GUN_REFUSED;
+    if (!g || g->heat_per_round > 0.0f || g->charging_ticks || (g->zoom_levels >= 2 && g->cls != MP_GUN_SNIPER) || g->magazine <= 0 || g->rounds_per_shot <= 0 || g->rate_of_fire <= 0.0f) return MP_GUN_REFUSED;
     return g->cls;
 }
 
