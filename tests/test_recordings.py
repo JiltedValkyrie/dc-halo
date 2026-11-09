@@ -28,8 +28,8 @@ class Recordings(unittest.TestCase):
 
     def test_one_vmu_block(self):
         size = int(re.search(r"#define SETTINGS_SIZE (\d+)", HEADER).group(1))
-        self.assertEqual(344, size)   # bytes 334 ARMOUR, 335..342 NAME: UI-09, 343 FILTER (#155)
-        self.assertEqual(472, 128 + size)   # vmu_pkg_build: 128 B header, no icon, no eyecatch
+        self.assertEqual(345, size)   # bytes 334 ARMOUR, 335..342 NAME: UI-09, 343 FILTER (#155), 344 WEAPON SHAKE (#173)
+        self.assertEqual(473, 128 + size)   # vmu_pkg_build: 128 B header, no icon, no eyecatch
         self.assertLessEqual(128 + size, 512)
 
     def test_marked_at_the_campaign_movie_only(self):

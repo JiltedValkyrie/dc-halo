@@ -273,6 +273,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0) | (m->video.shader_mip_bias ? 0 : 8) | (m->mp_crossplay & MENU_XPLAY_SAVED));   /* bit 3: MIP BIAS 1.00 (inverted: 0.75 when clear); bits 4, 5: UI-13 PC CROSSPLAY, bit 6 LAN XBOX (both ELFs keep them); bit 7: RETIRED (was SKULLS > GRUNT BIRTHDAY PARTY, #33; the skull is a profile skull now: written 0, ignored on read, no version step) */
     for (int i = 0; i < 4; i++) out[330 + i] = (uint8_t)(m->played >> (8 * i));
     memcpy(out + 335, m->mp_name, MENU_MP_NAME_LEN);   /* UI-09 NAME, 8 B, 0 ends it; the campaign ELF writes it too */
+    out[SETTINGS_SIZE - 1] = (uint8_t)(m->weapon_shake ? 0 : 1);   /* #173 WEAPON SHAKE, byte 344 bit 0 = OFF (inverted: a save without the byte reads ON); no version step */
     out[334] = m->mp_armour;   /* UI-09: written by the campaign ELF too, so a campaign save keeps the MULTIPLAYER armour */
     out[326] = (uint8_t)(m->video.shader_water < 0 ? 0 : m->video.shader_water > VIDEO_WATER_RIPPLE_STEPS ? VIDEO_WATER_RIPPLE_STEPS : m->video.shader_water);
 #if SHADERS_TEST
@@ -358,7 +359,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->video.shader_grass = version >= 42 && size >= SETTINGS_SIZE_TEST && data[328] < VIDEO_GRASS_VALUES ? data[328] : 0;
     m->video.shader_snow = version >= 42 && size >= SETTINGS_SIZE_TEST && data[329] < VIDEO_SNOW_VALUES ? data[329] : 0;
 #endif
-    m->video.crt_filter = size >= SETTINGS_SIZE && data[343] < VIDEO_CRT_COUNT ? data[343] : VIDEO_CRT_OFF;   /* FILTER (#155): byte 343; a save shorter than 344 bytes reads OFF */
+    m->video.crt_filter = size > 343 && data[343] < VIDEO_CRT_COUNT ? data[343] : VIDEO_CRT_OFF;   /* FILTER (#155): byte 343; a save shorter than 344 bytes reads OFF (#173 byte 344 follows it) */
     m->video.flash_sens = size >= SETTINGS_SIZE_V40 && data[325] < VIDEO_FLASH_SENS_COUNT ? data[325] : VIDEO_FLASH_SENS_DEFAULT;   /* FLASHLIGHT SENSITIVITY: byte 325, a shorter save (a v39 or older one never had it) takes 125 % */
     m->unlocks = size >= SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;
     {   /* DEBUG (byte 322): OFF from a shorter save; menu_sanitize clears them again on a release image */
@@ -372,6 +373,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         const int stored = size >= SETTINGS_SIZE_V39 ? (data[SETTINGS_SIZE_V38] >> MENU_RUMBLE_SHIFT) & 7 : 0;
         m->rumble_strength = stored >= 1 && stored <= RUMBLE_STRENGTH_STEPS ? stored - 1 : RUMBLE_STRENGTH_DEFAULT;
     }   /* a save from before the byte: nothing found yet */
+    m->weapon_shake = size > SETTINGS_SIZE_OPTIONAL_SHAKE ? !(data[SETTINGS_SIZE_OPTIONAL_SHAKE] & 1) : 1;   /* #173: a save from before the byte: ON */
     m->music_enabled = data[5];
     m->music_volume = data[6];
     m->effects_enabled = data[7];

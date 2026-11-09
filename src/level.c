@@ -172,6 +172,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include <sh4zam/shz_sh4zam.h>
 #include "vmu.h"
 #include "rumble.h"
+#include "weapon_shake.h"   /* #173 F-WEAPON-SHAKE: the view kick of each shot (OpenCE player_effects.c camera shake) */
 #include "perf_counters.h"
 #include "phys_split.h"
 #include "coll_prof.h"   /* the perf overlay's Collision and Models pages */
@@ -1696,8 +1697,18 @@ static int flash_models = 1;         /* lights actors and scenery; the first-per
  * option (OpenCE lights every object in the cone); 1, the default, is the behaviour before it. */
 static int flash_objects = 1;
 static menu_t *pause_menu;
+static ws_shake_t ws_shake;   /* #173: the running weapon shake of the local player (valid 0 = none) */
+static int ws_option_on = 1;   /* SETTINGS > CONTROLS > WEAPON SHAKE, read with the rumble strength (every frame, so a pause change holds on resume) */
+static void weapon_shake_fire(unsigned kind, int secondary) {   /* #173: a shot of the local player's first person weapon (OpenCE weapons.c:2874 -> damage.c:1672 -> player_effects.c:1235) */
+    if (!ws_option_on || kind >= WPN_TYPES) return;
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;   /* a match guest: no shake (docs/CONTROLS.md WEAPON SHAKE), as its melee path */
+#endif
+    ws_fire(&ws_shake, (kind == WPN_PLASMA_PISTOL && secondary) ? WS_CHARGED_ROW : kind, (int32_t)gameplay.tick);
+}
 static void rumble_apply_strength(void) {   /* SETTINGS > RUMBLE STRENGTH, read from the menu: every game frame (rumble_tick) and every frame of a pause menu, so a change there holds on resume */
     rumble_set_strength(menu_rumble_percent(pause_menu ? pause_menu->rumble_strength : RUMBLE_STRENGTH_DEFAULT));
+    ws_option_on = pause_menu ? pause_menu->weapon_shake : 1;   /* #173: WEAPON SHAKE, the same read */
 }
 static void rumble_tick(float dt) {
     rumble_apply_strength();
@@ -6057,6 +6068,28 @@ static void set_camera(void) {
         up_axis[0] = vu.x; up_axis[1] = vu.y; up_axis[2] = vu.z;
         fwd_axis[0] = vf.x; fwd_axis[1] = vf.y; fwd_axis[2] = vf.z;
     }
+    if(ws_option_on && ws_shake.valid && !pause_active && !cinema_mode) {   /* #173: the weapon's kick, after the scripted shake: a random direction (translation) and axis (rotation) per game tick, as OpenCE's seeded get_shake_matrix */
+        float wt, wr;
+        if(ws_sample(&ws_shake, (int32_t)gameplay.tick, &wt, &wr)) {
+            uint32_t seed = gameplay.tick * 0x9E3779B1u ^ 0x2F6B1A3Du;
+            seed ^= seed >> 16; seed *= 0x7FEB352Du; seed ^= seed >> 15;
+            shz_vec3_t dir = shz_vec3_init(shake_random(&seed), shake_random(&seed), shake_random(&seed));
+            shz_vec3_t axis = shz_vec3_init(shake_random(&seed), shake_random(&seed), shake_random(&seed));
+            if(shz_vec3_magnitude(dir) > 1e-3f && shz_vec3_magnitude(axis) > 1e-3f) {
+                dir = shz_vec3_normalize(dir); axis = shz_vec3_normalize(axis);
+                eye = shz_vec3_add(eye, shz_vec3_add(shz_vec3_scale(vr, dir.x * wt), shz_vec3_add(shz_vec3_scale(vu, dir.y * wt), shz_vec3_scale(vf, dir.z * wt))));
+                shake_eye += wt;
+                /* first order rotation about the axis by wr: v + wr (axis x v), renormalised */
+                shz_vec3_t nf = shz_vec3_normalize(shz_vec3_add(vf, shz_vec3_scale(shz_vec3_cross(axis, vf), wr)));
+                shz_vec3_t nu = shz_vec3_normalize(shz_vec3_add(vu, shz_vec3_scale(shz_vec3_cross(axis, vu), wr)));
+                shz_vec3_t nr = shz_vec3_normalize(shz_vec3_add(vr, shz_vec3_scale(shz_vec3_cross(axis, vr), wr)));
+                vf = nf; vu = nu; vr = nr;
+                right_axis[0] = vr.x; right_axis[1] = vr.y; right_axis[2] = vr.z;
+                up_axis[0] = vu.x; up_axis[1] = vu.y; up_axis[2] = vu.z;
+                fwd_axis[0] = vf.x; fwd_axis[1] = vf.y; fwd_axis[2] = vf.z;
+            }
+        }
+    }
     view_eye[0] = eye.x; view_eye[1] = eye.y; view_eye[2] = eye.z;   /* cam unshaken, or cam plus the translation shake */
     {   /* chunk_flash_d is measured from cam, the vertices from the shaken eye: widen the reach by the offset */
         float beam = FLASHLIGHT_RADIUS + shake_eye + 0.01f, near = FLASHLIGHT_NEAR + shake_eye + 0.01f;
@@ -7097,6 +7130,7 @@ static void unload_models_resident(void) {
     held_count = 0;   /* last frame's held weapons belong to the old models (sword_lights_update reads them) */
     sword_light_count = 0;
     muzzle_lights_forget();   /* #154: last level's shots */
+    ws_shake.valid = 0;   /* #173: no weapon shake from the last level */
     model_detail_count = model_detail_skin_used = 0;
     fp_arms_detail = 0;
     lod_pressure = lod_calm_frames = 0;
@@ -38465,6 +38499,7 @@ after_input:
             if (melee_ev & WPN_MELEE_HIT) player_melee_blow();
             if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
                 if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
+                if (!seated_fire) weapon_shake_fire(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* #173: first person only */
                 rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* a subtle kick per round: Halo 2's trigger envelope, campaign and FIREFIGHT (Halo: DCE DEPARTURE, src/rumble_fire.h, docs/archive/feature/RUMBLE.md) */
                 float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest; seated: the seat pose's hand, weapons.c:2497-2502) */
                 if (seated_fire) memcpy(muzzle, player_seat_aim.muzzle, sizeof(muzzle));

@@ -1114,6 +1114,12 @@ int main(void) {
     assert(m.controls_row == CROW_INVERT && m.controls.invert_y);
     tap(&m, INPUT_DOWN);
     assert(m.controls_row == CROW_RUMBLE);
+    tap(&m, INPUT_DOWN);   /* #173 WEAPON SHAKE: A flips ON / OFF */
+    assert(m.controls_row == CROW_WEAPON_SHAKE && m.weapon_shake == 1);
+    tap(&m, INPUT_ACCEPT);
+    assert(m.weapon_shake == 0);
+    tap(&m, INPUT_ACCEPT);
+    assert(m.weapon_shake == 1);
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_REMAP && m.controls_row == CROW_REMAP);

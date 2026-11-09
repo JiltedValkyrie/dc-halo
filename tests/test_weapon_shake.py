@@ -1,0 +1,85 @@
+"""WEAPON SHAKE (#173, F-WEAPON-SHAKE): src/weapon_shake.h (the OpenCE firing damage camera shake table and rules, host tested by tests/weapon_shake_test.c),
+the SETTINGS > CONTROLS row (src/menu.h, menu.c, menu_draw.c notes), HALOCFG byte 344 (src/settings.c, inverted: 1 = OFF), docs and the tracker row."""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
+class Host(unittest.TestCase):
+    def test_c(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("needs a compiler")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "w.exe"
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            str(ROOT / "tests/weapon_shake_test.c"), "-o", str(exe), "-lm"], check=True)
+            out = subprocess.run([str(exe)], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout)
+        self.assertIn("weapon_shake_test: ok", out.stdout)
+
+
+class Pins(unittest.TestCase):
+    def test_menu_row_and_notes(self):
+        h, c, d = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c")
+        self.assertIn("CROW_RUMBLE, CROW_WEAPON_SHAKE, CROW_REMAP", h)   # directly under RUMBLE STRENGTH
+        self.assertIn("int weapon_shake;", h)
+        self.assertIn('"RUMBLE STRENGTH", "WEAPON SHAKE", "REMAP CONTROLS"', d)
+        self.assertIn('"Your view kicks with each shot."', d)
+        self.assertIn('"A steady view when you fire."', d)
+        self.assertIn("m->weapon_shake = 1;   /* #173 */", c)   # default ON, RESTORE DEFAULTS too
+        self.assertIn("before.g != m->weapon_shake", c)
+        self.assertIn("case CROW_WEAPON_SHAKE: m->weapon_shake ^= 1;", c)
+
+    def test_note_length_and_wording(self):
+        for s in ("Your view kicks with each shot.", "A steady view when you fire."):
+            self.assertLessEqual(len(s), 60)
+            self.assertNotRegex(s, r"\b(shot|byte|table|tag|model|map)\b.*\b(byte|table|tag)\b")
+
+    def test_save_byte(self):
+        st, sh = read("src/settings.c"), read("src/settings.h")
+        self.assertIn("#define SETTINGS_SIZE 345", sh)
+        self.assertIn("#define SETTINGS_SIZE_OPTIONAL_SHAKE 344", sh)
+        self.assertIn("out[SETTINGS_SIZE - 1] = (uint8_t)(m->weapon_shake ? 0 : 1);", st)
+        self.assertIn("m->weapon_shake = size > SETTINGS_SIZE_OPTIONAL_SHAKE ? !(data[SETTINGS_SIZE_OPTIONAL_SHAKE] & 1) : 1;", st)
+        self.assertIn("#define VERSION 43", st)   # no version step
+
+    def test_fire_hook_first_person(self):
+        lv = read("src/level.c")
+        self.assertIn("if (!seated_fire) weapon_shake_fire(weapon.kind", lv)
+        self.assertIn("ws_option_on = pause_menu ? pause_menu->weapon_shake : 1;", lv)
+        self.assertIn("ws_shake.valid = 0;   /* #173", lv)
+
+    def test_docs_and_tracker(self):
+        doc, gaps = read("docs/CONTROLS.md"), read("docs/plans/FEATURE_GAPS.md")
+        self.assertIn("WEAPON SHAKE (#173", doc)
+        self.assertIn("byte 344", doc)
+        self.assertRegex(gaps, r"\| F-WEAPON-SHAKE \(#173\) \|")
+        self.assertIn("tests/weapon_shake_test.c", gaps)
+
+    def test_no_local_paths(self):
+        for p in ("src/weapon_shake.h", "tests/weapon_shake_test.c"):   # this file holds the pattern itself
+            self.assertNotRegex(read(p), r"[A-Za-z]:\\|/Users/|/home/")
+
+
+class Label(unittest.TestCase):
+    def test_on_shows_on(self):   # Parity v3 send-back: on_off = {"OFF", "ON"}, so the index is !!weapon_shake, as INVERT
+        d = read("src/menu_draw.c")
+        self.assertIn('static const char *const on_off[2] = { "OFF", "ON" };', d)
+        self.assertIn("on_off[!!m->weapon_shake]", d)
+        self.assertIn("c.option_current = !!m->weapon_shake; }", d)
+        self.assertNotIn("weapon_shake ? 0 : 1", d)
+
+
+if __name__ == "__main__":
+    unittest.main()
