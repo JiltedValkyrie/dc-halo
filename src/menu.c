@@ -2237,7 +2237,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 m->video.hud_margin = margin;
                 break;
             }
-            case VROW_FILTER: {   /* #155: OFF, CRT (FLATSCREEN), CRT (DAD'S TV); LEFT / RIGHT stop at the ends, A wraps (as HUD MARGIN); no preset sets it */
+            case VROW_FILTER: {   /* #155: OFF, CRT (FLATSCREEN), AERIALS, REC ROOM (#199); LEFT / RIGHT stop at the ends, A wraps (as HUD MARGIN); no preset sets it */
                 if (!horizontal && !accept) return MENU_SILENT;
                 int filter = m->video.crt_filter + ((movement & INPUT_LEFT) ? -1 : 1);
                 if (filter < 0 || filter >= VIDEO_CRT_COUNT) { if (!accept) return MENU_SILENT; filter = filter < 0 ? VIDEO_CRT_COUNT - 1 : 0; }

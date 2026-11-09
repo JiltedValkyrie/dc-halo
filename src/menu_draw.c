@@ -676,7 +676,7 @@ static int metres(float wu) { return (int)(wu * 3.048f + 0.5f); }
 
 static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >", "< CUSTOM >" };
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
-static const char *const crt_filter_names[VIDEO_CRT_COUNT] = { "OFF", "CRT (FLATSCREEN)", "CRT (DAD'S TV)" };   /* FILTER (#155) */
+static const char *const crt_filter_names[VIDEO_CRT_COUNT] = { "OFF", "CRT (FLATSCREEN)", "AERIALS", "REC ROOM" };   /* FILTER (#155; Gouache 2026-11-09: DAD'S TV -> AERIALS, GRAMPA'S TV -> REC ROOM) */
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
 static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "< DYNAMIC (STRONG) >", "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >", "< DYNAMIC >" };   /* OBJECT DETAIL by stored value (menu.h VIDEO_OBJECT_*); the menu order is video_object_order */
@@ -763,7 +763,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FILTER:   /* #155: a picture look, no preset sets it; the drawing is level.c's (Cortana) */
             *label = "FILTER";
             *note = v->crt_filter == VIDEO_CRT_FLAT ? "An old flat TV: fine lines, soft glow, faint flicker."
-                  : v->crt_filter == VIDEO_CRT_TV ? "Lines, glow, corners, tape noise; the ol' boob tube."
+                  : v->crt_filter == VIDEO_CRT_TV ? "Teleport back to the year 2001, slam sugary beverages and crunchy snacks."
+                  : v->crt_filter == VIDEO_CRT_GRAMPA ? "Wood paneling, a haze of smoke, a tube older than the couch."
                   : "A clean picture.";
             snprintf(value, cap, "< %s >", crt_filter_names[v->crt_filter >= 0 && v->crt_filter < VIDEO_CRT_COUNT ? v->crt_filter : VIDEO_CRT_OFF]); break;
         case VROW_DEFAULTS:

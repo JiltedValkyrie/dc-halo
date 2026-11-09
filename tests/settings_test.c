@@ -1298,7 +1298,7 @@ int main(void) {
     {   /* FILTER (#155): HALOCFG byte 343, optional, no version step; default OFF; each value round-trips; a save of 343 bytes, or a byte past the last value, reads OFF; no preset involvement */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
         menu_init(&a);
-        assert(VIDEO_CRT_COUNT == 3 && a.video.crt_filter == VIDEO_CRT_OFF);
+        assert(VIDEO_CRT_COUNT == 4 && VIDEO_CRT_GRAMPA == 3 && a.video.crt_filter == VIDEO_CRT_OFF);   /* #199: GRAMPA'S TV appended: an old save's 0-2 keep their meaning */
         settings_pack(&a, blob);
         assert(blob[343] == VIDEO_CRT_OFF && blob[4] == 43);
         for (int i = 0; i < VIDEO_CRT_COUNT; i++) {
@@ -1309,7 +1309,7 @@ int main(void) {
         }
         menu_init(&b); b.video.crt_filter = 2;
         assert(settings_unpack(&b, blob, 343) == 0 && b.video.crt_filter == VIDEO_CRT_OFF);   /* a 343 byte save: OFF */
-        menu_init(&b); assert(settings_unpack(&b, blob, 344) == 0 && b.video.crt_filter == VIDEO_CRT_TV && b.weapon_shake == 1);   /* a 344 byte save (before #173): FILTER kept */
+        menu_init(&b); assert(settings_unpack(&b, blob, 344) == 0 && b.video.crt_filter == VIDEO_CRT_GRAMPA && b.weapon_shake == 1);   /* a 344 byte save (before #173): FILTER kept (the loop packed the last value) */
         blob[343] = 7; menu_init(&b); b.video.crt_filter = 2;
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.crt_filter == VIDEO_CRT_OFF);   /* a byte past the last value: OFF */
         a.video.crt_filter = VIDEO_CRT_TV; settings_pack(&a, blob); menu_init(&b);

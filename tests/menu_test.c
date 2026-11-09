@@ -1281,15 +1281,16 @@ int main(void) {
     assert(m.video.hud_margin == HUD_MARGIN_MAX);
     for (int i = 0; i < 6; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.hud_margin == 0);
-    /* FILTER (#155): DISPLAY row 7, after HUD MARGIN and before RESTORE DEFAULTS. OFF / CRT (FLATSCREEN) / CRT (DAD'S TV): LEFT / RIGHT stop at the ends, A wraps (as HUD MARGIN) */
+    /* FILTER (#155): DISPLAY row 7, after HUD MARGIN and before RESTORE DEFAULTS. OFF / CRT (FLATSCREEN) / AERIALS (was DAD'S TV) / REC ROOM (#199, was GRAMPA'S TV): LEFT / RIGHT stop at the ends, A wraps (as HUD MARGIN) */
     assert(video_tab_rows[VIDEO_TAB_DISPLAY][6] == VROW_HUD_MARGIN && video_tab_rows[VIDEO_TAB_DISPLAY][7] == VROW_FILTER && video_tab_rows[VIDEO_TAB_DISPLAY][8] == VROW_DEFAULTS);
-    { menu_t f; menu_init(&f); assert(f.video.crt_filter == VIDEO_CRT_OFF && VIDEO_CRT_COUNT == 3); }   /* default OFF */
+    { menu_t f; menu_init(&f); assert(f.video.crt_filter == VIDEO_CRT_OFF && VIDEO_CRT_COUNT == 4); }   /* default OFF */
     vgo(&m, VROW_FILTER);
     assert(m.video.crt_filter == VIDEO_CRT_OFF);
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.crt_filter == VIDEO_CRT_OFF);   /* LEFT stops at the first value */
     tap(&m, INPUT_RIGHT); assert(m.video.crt_filter == VIDEO_CRT_FLAT);
     tap(&m, INPUT_RIGHT); assert(m.video.crt_filter == VIDEO_CRT_TV);
-    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.crt_filter == VIDEO_CRT_TV);   /* RIGHT stops at the last */
+    tap(&m, INPUT_RIGHT); assert(m.video.crt_filter == VIDEO_CRT_GRAMPA);
+    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.crt_filter == VIDEO_CRT_GRAMPA);   /* RIGHT stops at the last */
     tap(&m, INPUT_ACCEPT); assert(m.video.crt_filter == VIDEO_CRT_OFF);   /* A wraps */
     m.video.crt_filter = VIDEO_CRT_TV;
     { video_t t = m.video; for (int p = 0; p < VIDEO_PRESETS; p++) { video_apply_preset(&t, p); assert(t.crt_filter == VIDEO_CRT_TV && video_preset_of(&t) == p); } }   /* a preset leaves it alone, never CUSTOM */

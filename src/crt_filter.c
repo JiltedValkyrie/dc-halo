@@ -2,20 +2,28 @@
  * VRAM, made on the first draw after a PVR start, none at OFF: FLATSCREEN 128 B (line texture); DAD'S TV 128 B (T1) + 2,048 B (corner mask) + 8,192 B (band tile, only while
  * VRAM keeps CRT_BAND_RESERVE). A failed allocation leaves that part out.
  * TA a frame: FLATSCREEN 5 quads (20 vertices); DAD'S TV 9 + the head-switch 3, the dropout 1 (two frames now and then), the band 4 (4 s, about one roll in 30 s) = up to 17 quads, 68 vertices.
- * Fill: one full-screen multiply layer (both, as the old line quad), the band 2 x 36 rows, the head-switch 2 x 8 rows. */
+ * Fill: one full-screen multiply layer (both, as the old line quad), the band 2 x 36 rows, the head-switch 2 x 8 rows.
+ * GRAMPA'S TV (#199): all of DAD'S TV + the bleed map 8,192 B (4,096 B small; only while VRAM keeps CRT_BLEED_RESERVE) + 2 full-screen layers (bleed, grain: the band tile, no
+ * VRAM more), 2 quads. CPU: 30 map rows a frame (1,920 front-buffer reads, 3,840 under AA 2X), the row maths, a 128 B upload a row. RAM: the stack only. */
 #include <kos.h>
 #include <string.h>
 #include "crt_filter.h"
 
 static int crt_mode;
-static pvr_ptr_t line_mem, t1_mem, corner_mem, band_mem;
-static pvr_poly_hdr_t line_hdr, t1_hdr, haze_hdr, dark_hdr, corner_hdr, band_mul_hdr, band_add_hdr;
+static pvr_ptr_t line_mem, t1_mem, corner_mem, band_mem, bleed_mem;
+static pvr_poly_hdr_t line_hdr, t1_hdr, haze_hdr, dark_hdr, corner_hdr, band_mul_hdr, band_add_hdr, bleed_hdr;
+static uint8_t bleed_cols, bleed_tried, bleed_next;   /* #199 GRAMPA'S: the map's width (0: none), tried this PVR start, the next map row to read */
+static float quad_z = CRT_Z;   /* #199: CRT_BLEED_Z while the early layers go in */
 static float wobble[4][3];   /* #199: each corner's R G B gain now (from 0: the first frames fade in) */
 static uint8_t line_ready, t1_ready, corner_ready, band_ready;   /* 1 made, 2 no VRAM: not tried again until the next PVR start */
 static uint8_t crawl;   /* #199: the T1 pattern's phase, flips each frame */
 
-void crt_filter_forget(void) { line_mem = t1_mem = corner_mem = band_mem = NULL; line_ready = t1_ready = corner_ready = band_ready = 0; }
-void crt_filter_set(int mode) { crt_mode = mode == 1 || mode == 2 ? mode : 0; }
+void crt_filter_forget(void) {
+    line_mem = t1_mem = corner_mem = band_mem = bleed_mem = NULL;
+    line_ready = t1_ready = corner_ready = band_ready = 0;
+    bleed_cols = bleed_tried = bleed_next = 0;
+}
+void crt_filter_set(int mode) { crt_mode = mode >= 1 && mode <= 3 ? mode : 0; }   /* 1 FLATSCREEN, 2 DAD'S TV, 3 GRAMPA'S TV */
 int crt_filter_mode(void) { return crt_mode; }
 
 static void cxt_over(pvr_poly_cxt_t *c) {
@@ -111,7 +119,7 @@ static int band_make(void) {
 static void quad_o(const pvr_poly_hdr_t *h, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, float du, const uint32_t argb[4], const uint32_t *off) {
     pvr_prim((void *)h, sizeof(*h));
     pvr_vertex_t v = { 0 };
-    v.z = CRT_Z;
+    v.z = quad_z;
     v.flags = PVR_CMD_VERTEX; v.x = x0; v.y = y0; v.u = u0; v.v = v0; v.argb = argb[0]; v.oargb = off ? off[0] : 0u; pvr_prim(&v, sizeof(v));
     v.x = x1; v.u = u1; v.argb = argb[1]; v.oargb = off ? off[1] : 0u; pvr_prim(&v, sizeof(v));
     v.x = x0; v.y = y1; v.u = u0 + du; v.v = v1; v.argb = argb[2]; v.oargb = off ? off[2] : 0u; pvr_prim(&v, sizeof(v));
@@ -162,9 +170,95 @@ static void dads_moments(float x0, float x1, float h, float s, uint32_t ms) {
     }
 }
 
+/* #199 GRAMPA'S: the bleed map of `cols` cells across, neutral (0x8410: x1.0) until the first strips are read, while VRAM keeps the reserve after it. */
+static int bleed_alloc(unsigned cols) {
+    const size_t bytes = cols * CRT_BLEED_TEX_ROWS * 2u;
+    if (pvr_mem_available() < CRT_BLEED_RESERVE + bytes || !(bleed_mem = pvr_mem_malloc(bytes))) return 0;
+    uint16_t row[CRT_BLEED_COLS] __attribute__((aligned(32)));
+    for (unsigned x = 0; x < cols; x++) row[x] = 0x8410u;
+    for (unsigned y = 0; y < CRT_BLEED_TEX_ROWS; y++) pvr_txr_load(row, (uint8_t *)bleed_mem + y * cols * 2u, cols * 2u);
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, cols, CRT_BLEED_TEX_ROWS, bleed_mem, PVR_FILTER_BILINEAR);
+    cxt_over(&c);
+    c.blend.src = PVR_BLEND_DESTCOLOR;   /* frame x texel + texel x frame: the frame x 2 x the texel (0x8410 x the vertex colour = 1.0) */
+    c.blend.dst = PVR_BLEND_DESTCOLOR;
+    c.txr.env = PVR_TXRENV_MODULATE;
+    c.txr.uv_clamp = PVR_UVCLAMP_UV;   /* the map's edges do not wrap */
+    pvr_poly_compile(&bleed_hdr, &c);
+    bleed_cols = (uint8_t)cols;
+    bleed_next = 0;
+    return 1;
+}
+
+/* The map at 64 cells, else 32. */
+static int bleed_try(void) { return bleed_alloc(CRT_BLEED_COLS) || bleed_alloc(CRT_BLEED_COLS / 2u); }
+
+void crt_filter_load(uint32_t (*fit)(void)) {
+    if (crt_mode != 3 || bleed_tried) return;
+    bleed_tried = 1;
+    uint32_t saved = 0;
+    const int ok = bleed_try() || (fit && (saved = fit()) && bleed_try());
+    if (!ok) printf("CRT: REC ROOM colour map off, VRAM %lu KB free: AERIALS look\n", (unsigned long)(pvr_mem_available() / 1024u));
+    else if (saved) printf("CRT: REC ROOM colour map %u KB after one texture fit step (%lu KB), %lu KB free\n", (unsigned)bleed_cols / 8u, (unsigned long)(saved / 1024u),
+                           (unsigned long)(pvr_mem_available() / 1024u));
+    else printf("CRT: REC ROOM colour map %u KB, %lu KB free\n", (unsigned)bleed_cols / 8u, (unsigned long)(pvr_mem_available() / 1024u));
+}
+
+/* #199 GRAMPA'S: CRT_BLEED_STEP map rows from the last finished frame (KOS pvr_get_front_buffer: its 64-bit view address back to the 32-bit one, as level.c
+ * sun_probe_read), one sample a cell at its centre (AA 2X: the two halves of the screen pixel, one 32-bit read). */
+static void bleed_read(unsigned fb_w, unsigned fb_h, int aa) {
+    const unsigned cols = bleed_cols, step_x = fb_w / cols;
+    const uintptr_t frame = ((uintptr_t)pvr_get_front_buffer() - (uintptr_t)PVR_RAM_BASE) >> 1;
+    const volatile uint16_t *fb = (const volatile uint16_t *)((uintptr_t)PVR_RAM_BASE + frame);
+    const float shift = CRT_BLEED_SHIFT_PX * (1.0f / 640.0f) * (float)cols;
+    float c[CRT_BLEED_COLS][3];
+    uint16_t out[CRT_BLEED_COLS] __attribute__((aligned(32)));
+    for (unsigned k = 0; k < CRT_BLEED_STEP; k++) {
+        const unsigned r = bleed_next;
+        bleed_next = (uint8_t)(r + 1u < CRT_BLEED_ROWS ? r + 1u : 0u);
+        const volatile uint16_t *row = fb + (fb_h * r / CRT_BLEED_ROWS + fb_h / (2u * CRT_BLEED_ROWS)) * fb_w;
+        for (unsigned x = 0; x < cols; x++) {
+            const unsigned px = step_x * x + step_x / 2u;
+            if (aa) {
+                const uint32_t two = *(const volatile uint32_t *)(row + (px & ~1u));
+                float b[3];
+                crt_rgb565((uint16_t)two, c[x]);
+                crt_rgb565((uint16_t)(two >> 16), b);
+                for (unsigned ch = 0; ch < 3; ch++) c[x][ch] = (c[x][ch] + b[ch]) * 0.5f;
+            } else
+                crt_rgb565(row[px], c[x]);
+        }
+        crt_bleed_row(c, cols, shift, out);
+        pvr_txr_load(out, (uint8_t *)bleed_mem + r * cols * 2u, cols * 2u);
+        if (r + 1u == CRT_BLEED_ROWS) pvr_txr_load(out, (uint8_t *)bleed_mem + (r + 1u) * cols * 2u, cols * 2u);   /* the bilinear edge below the last row */
+    }
+}
+
+void crt_filter_early(float x0, float w, float h, unsigned fb_w, unsigned fb_h, int aa) {
+    if (crt_mode != 3) return;
+    if (!bleed_tried) {   /* the menus, or GRAMPA'S picked in play: no fit step there */
+        bleed_tried = 1;
+        if (!bleed_try()) printf("CRT: REC ROOM colour map off, VRAM %lu KB free: AERIALS look\n", (unsigned long)(pvr_mem_available() / 1024u));
+    }
+    const float x1 = x0 + w;
+    quad_z = CRT_BLEED_Z;
+    if (bleed_cols) {
+        bleed_read(fb_w, fb_h, aa);
+        static const uint32_t neutral[4] = { 0xfff7fbf7u, 0xfff7fbf7u, 0xfff7fbf7u, 0xfff7fbf7u };   /* 0x8410's 16/31, 32/63 x these = 0.5 exactly */
+        quad(&bleed_hdr, x0, 0.0f, x1, h, 0.0f, 0.0f, 1.0f, (float)CRT_BLEED_ROWS / (float)CRT_BLEED_TEX_ROWS, neutral);
+    }
+    if (band_make()) {   /* the grain: the band tile one texel a pixel, faint, a new place each frame */
+        const uint32_t rnd = crt_hash((uint32_t)timer_ms_gettime64() >> 4, 0x9a1du), a = CRT_GRAIN_ALPHA;
+        const uint32_t col[4] = { grey(255u, a), grey(255u, a), grey(255u, a), grey(255u, a) }, off[4] = { grey(0u, 255u - a), grey(0u, 255u - a), grey(0u, 255u - a), grey(0u, 255u - a) };
+        const float k = 1.0f / (float)CRT_BAND_TILE, u0 = (float)(rnd & 63u) * k, v0 = (float)((rnd >> 6) & 63u) * k;
+        quad_o(&band_mul_hdr, x0, 0.0f, x1, h, u0, v0, u0 + w * k, v0 + h * k, 0.0f, col, off);
+    }
+    quad_z = CRT_Z;
+}
+
 void crt_filter_draw(float x0, float w, float h) {
     if (!crt_mode) return;
-    const int dads = crt_mode == 2;
+    const int dads = crt_mode >= 2;   /* GRAMPA'S TV: DAD'S TV here, its bleed and grain went in early (crt_filter_early) */
     if (!(dads ? tex_make(&t1_mem, &t1_ready, &t1_hdr, 1) : tex_make(&line_mem, &line_ready, &line_hdr, 0))) return;
     static const uint32_t white[4] = { 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu };
     const float x1 = x0 + w, s = h / 480.0f;

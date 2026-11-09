@@ -2532,6 +2532,12 @@ static int fit_room(uint32_t bytes) {
     return 0;
 }
 
+/* #199 GRAMPA'S TV (crt_filter_load): one texture fit step for its colour map, only with that row on; the bytes it saved (0: nothing to shrink). */
+static uint32_t crt_fit_step(void) {
+    const uint32_t before = fit_saved;
+    return fit_shrink_one() ? fit_saved - before : 0u;
+}
+
 /* LOAD SPEED (F141): what a load spent per kind (models, animation graphs, textures at the load) and its slowest items, two rows at the end of the load (load_files_report). */
 enum { LOAD_KIND_MODELS, LOAD_KIND_ANIMS, LOAD_KIND_TEXTURES, LOAD_KINDS };
 static const char *const load_kind_names[LOAD_KINDS] = { "models", "anims", "textures" };
@@ -3960,6 +3966,7 @@ static int load_assets(const char *name) {
     ram_step_row(RAM_STEP_CARDS);
     loading_release_text_sheet();   /* F121: before the fit pass, which then counts the real free VRAM */
     fit_short = !cinema_mode && !fit_room(lazy_reserve);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
+    crt_filter_load(cinema_mode ? NULL : crt_fit_step);   /* #199 GRAMPA'S TV: its colour map after the fit pass (one more step at most); nothing for the other rows */
 #if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
     if (mp_mode) {   /* test image: everything resident at the end of the load, to compare world textures between images */
         uint32_t n = 0, bytes = 0, hash = 0;
@@ -4148,6 +4155,7 @@ static int load_assets_firefight(const char *name) {
     load_phase("model tex/cards");
     loading_release_text_sheet();   /* F121 */
     fit_short = !fit_room(lazy_reserve);
+    crt_filter_load(crt_fit_step);   /* #199 GRAMPA'S TV */
     printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
            (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
     loading_textures = 0;
@@ -27910,6 +27918,8 @@ static void render_world(void) {
     pvr_list_begin(PVR_LIST_TR_POLY);
     fb_probe_frame();   /* #199 probe: PARITYTEST only */
     screen_fx_video_draw(cinema_mode ? cinematic_frame() : NULL);   /* F-X1-VIDEO: the footage look first in the list (a full bin drops the late polygons); NULL outside a cutscene counts the idle frames that give the VRAM back */
+    crt_filter_early(0.0f, 640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale, (screen_low ? 320u : screen_wide ? 768u : 640u) * (screen_fsaa ? 2u : 1u), screen_low ? 240u : 480u,
+                     screen_fsaa);   /* #199 GRAMPA'S TV: the bleed and the grain, early too, under the HUD (nothing for the other rows) */
     hud_game_cover(!pause_active && (firefight_ui_cover() || MP_UI_COVER()));   /* #81: no HUD messages under the terminal / START overlay; #91: nor under the MP report */
     if(!pause_active && walk_mode && !cinema_mode) hud_game_messages_first();   /* MSGFIRST (hud_game.h): the HUD messages go in before the world's translucent polygons, the last to be lost on a full TA buffer */
 #if DCE_MULTIPLAYER
