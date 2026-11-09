@@ -3052,12 +3052,55 @@ static void heap_census_load(const char *where) {
     heap_census_walk(where, 0);
     if (serial_verbose) { heap_census_where = where; heap_census_play = 1; }
 }
+#if SERIAL_VERBOSE   /* #211 A: PARITYTEST images send the list HEAP_CENSUS_SLICE rows a frame (her b3 log: 173-202 rows = 18.8 KB at 11.8 B/ms = a 1.4-1.6 s frame); a release image keeps the one burst (0 B) */
+#define HEAP_CENSUS_SLICE 6u   /* about 650 B = 55 ms a frame */
+static unsigned heap_census_done;   /* rows of the list already sent */
+/* The same walk as heap_census_walk(where, 1), from the heap start every frame (a chunk freed in between cannot leave a stale cursor): rows skip .. skip + max - 1 of the list, and the summary row after the last one. 1 = finished. */
+static int heap_census_slice(const char *where, unsigned skip, unsigned max) {
+    uintptr_t base = ((uintptr_t)end + 3u) & ~(uintptr_t)3u, top = (uintptr_t)mm_sbrk(0);
+    uintptr_t p = (base + 7u) & ~(uintptr_t)7u;
+    unsigned long listed = 0, small_n = 0, small_b = 0, big_n = 0, big_b = 0;
+    while (p + 8 <= top) {
+        uintptr_t size = *(uint32_t *)(p + 4) & ~(uintptr_t)7u;
+        if (size < 16 || p + size > top) break;
+        uintptr_t next = p + size;
+        const int used = next + 8 <= top ? (int)(*(uint32_t *)(next + 4) & 1u) : 0;
+        if (used && size < HEAP_CENSUS_MIN) { small_n++; small_b += size; }
+        else if (used) {
+            if (big_n >= skip && big_n < skip + max && big_n < HEAP_CENSUS_LINES) {
+                const uint8_t *m = (const uint8_t *)(p + 8);
+                char asc[17];
+                for (int k = 0; k < 16; k++) asc[k] = m[k] >= 32 && m[k] < 127 ? (char)m[k] : '.';
+                asc[16] = 0;
+                printf("HEAPCENSUS %s %08lx %lu B: %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x |%s|\n", where, (unsigned long)p, (unsigned long)size,
+                       m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15], asc);
+                listed++;
+            }
+            big_n++; big_b += size;
+        }
+        p = next;
+    }
+    if (skip + max < big_n && skip + max < HEAP_CENSUS_LINES) return 0;
+    printf("HEAPCENSUS %s: %lu chunks >= %u B (%lu KB, %lu not listed), %lu smaller (%lu KB), arena %08lx..%08lx\n", where, big_n, HEAP_CENSUS_MIN, big_b / 1024,
+           big_n > HEAP_CENSUS_LINES ? big_n - HEAP_CENSUS_LINES : 0, small_n, small_b / 1024, (unsigned long)base, (unsigned long)top);
+    (void)listed;
+    return 1;
+}
+static void heap_census_tick(int playing) {
+    if (!heap_census_play || !playing) return;
+    if (++heap_census_play <= HEAP_CENSUS_PLAY) return;
+    if (heap_census_play == HEAP_CENSUS_PLAY + 1u) heap_census_done = 0;   /* the first slice of this load's list */
+    if (!serial_verbose || heap_census_slice(heap_census_where, heap_census_done, HEAP_CENSUS_SLICE)) { heap_census_play = 0; heap_census_done = 0; }
+    else heap_census_done += HEAP_CENSUS_SLICE;
+}
+#else
 static void heap_census_tick(int playing) {
     if (!heap_census_play || !playing) return;
     if (++heap_census_play <= HEAP_CENSUS_PLAY) return;
     heap_census_play = 0;
     if (serial_verbose) heap_census_walk(heap_census_where, 1);
 }
+#endif
 /* HEAPNEW <where> (F-D40C-LOAD: her v0.62 b1 d40b -> d40c, a 360 B chunk that came only with the skull pickups cut the top hole 8,336 B short of d40c): the in-use chunks that were not
  * in use at the end of the load (heap_new_mark at "level loaded"), address order, address / size / first 16 bytes, HEAP_NEW_LINES rows, then one count row. The mark keeps addresses only
  * (HEAP_NEW_MARKS x 4 B = 8 KB bss, PARITYTEST images only); a chunk freed and taken again at the same address is not listed. SERIAL LOG FULL only, at a skull pickup and a level exit. */
