@@ -1275,6 +1275,9 @@ static int mp_level_carrying(void);   /* the human holds the flag or the ball: i
 #define MP_CARRYING() (mp_mode && mp_level_carrying())
 static int mp_level_carrying_ball(void);   /* the human holds the ODDBALL ball (not the flag): the ball's weapon fires nothing and throws no grenade, but melees (weapons ball tag: prevents melee not set) */
 #define MP_BALL_HELD() (mp_mode && mp_level_carrying_ball())
+static int mp_level_ball_hand(void);   /* #214: the ball model in the human carrier's first-person hand (models[] index), -1 none */
+static int mp_level_actor_ball(int slot);   /* #214: the ball model in this actor's hand (a bot or remote carrier), -1 none */
+static uint8_t mp_ball_hand_seen;   /* #214: a carrier's hand drew the ball last frame (capture_held); mp_art_sync then draws no carried ball */
 static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, her b3 note 7) */
 static uint8_t mp_score_held;    /* F15.e: START (or Tab) held in a match: the SCOREBOARD over it (OpenCE: BACK held, game_engine.c:4109-4120; mp_start_tap) */
 static uint8_t mp_round_over;    /* F-MP-REMATCH: the network match just left was decided */
@@ -8645,7 +8648,7 @@ static int skull_art_model = -1;              /* its models[] index once bound, 
 static uint8_t skull_art_bound, skull_art_used;   /* skull_art_used: the placements this frame's skull_art_sync appended (capped at SKULL_ART_PLACE) */
 static int skull_art_wanted(void) {
     if (!campaign_mode || firefight_mode || mp_mode) return 0;
-    return skull_place_next(NULL) != NULL;
+    return skull_place_next(NULL) != NULL || (skull_held && (int)skull_carry_map == (int)map_current());   /* #214: a skull carried into a BSP with no place keeps its model (her a30_a -> a30_b: the hand was empty) */
 }
 static void skull_art_put(const float pos[3], float yaw) {
     if (skull_art_used >= SKULL_ART_PLACE || placement_count >= placement_capacity) return;   /* the reserved slots only: a dropped skull never eats a vehicle's or a rider's */
@@ -8687,7 +8690,14 @@ static void skull_art_sync(void) {
  * bound the gun and hands are not drawn (draw_viewmodel), the skull is drawn at the right hand, steady (no bob, no spin: Gouache), and the melee swings it as an arc timed on the swing (28 frames, blow at key
  * frame 6, a quarter cut: the blow at tick 6 of 21, the return over the rest). The HUD shows no ammo and no crosshair (the ball's hud interface is null; grenades keep their count). A map without the model
  * (skull_art_model < 0): the gun stays in view, fire is still blocked, the prompt only. 0 KB RAM, 0 VRAM beyond the model the world skull already loads. */
+#if DCE_MULTIPLAYER
+/* #214 (Lead GO 2026-11-09): the Oddball ball is the carrier's readied weapon (OpenCE game_engine_oddball.c, Parity): the human carrier holds it in the same hand path, the gun not drawn. */
+static inline int skull_hand_view(void) { return (skull_held && skull_world_ok() && skull_art_model >= 0) || mp_level_ball_hand() >= 0; }
+#define SKULL_HAND_MODEL() (skull_held ? skull_art_model : mp_level_ball_hand())
+#else
 static inline int skull_hand_view(void) { return skull_held && skull_world_ok() && skull_art_model >= 0; }
+#define SKULL_HAND_MODEL() skull_art_model
+#endif
 #define SKULL_HAND_X 160.0f      /* Gouache 2026-11-06, at 640x480 from the screen centre: the skull centre 1/4 in from the right edge (x +160) ... */
 #define SKULL_HAND_Y (-80.0f)    /* ... and 1/3 up from the bottom (y 80 below the centre): right hand, low, never over the centre */
 #define SKULL_HAND_SPAN 72.0f    /* the skull spans 15 % of the screen height (72 of 480 px); first cut was a fixed scale 1.2 = ~190 px, 40 % */
@@ -17041,6 +17051,10 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
         const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
         if (r && !actor_seat_armed(a, r)) return;
     }
+#if DCE_MULTIPLAYER
+    const int ball = mp_mode ? mp_level_actor_ball(pl->actor) : -1;   /* #214: the carrier's readied weapon is the ball (OpenCE oddball), at the same hand marker */
+    if (ball >= 0) { w = ball; mp_ball_hand_seen = 1; }
+#endif
     if (w < 0) { held_no_model++; return; }   /* no model of it in this BSP; its card, or failing that its mesh, is chosen when drawn (draw_held_cards) */
     held_captured++;
     anim_mat_t place, local, world;
@@ -17055,6 +17069,9 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     h->lod = (uint8_t)placement_lod(pl);   /* the map editor's LOD of the carrier (campaign spawn flags / .pl byte 29) */
     memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
+#if DCE_MULTIPLAYER
+    if (ball >= 0) return;   /* the ball fires nothing: no muzzle */
+#endif
     held_muzzle_capture(&models[w], &world, skin != NULL, pl->actor, a->weapon);
 }
 
@@ -19066,10 +19083,10 @@ static float camo_viewmodel_alpha(void) {
 /* F-SKULL-HELD-FIX (#39): the held skull, after the arms (draw_viewmodel): at the posed grip with a rig, else the screen spot and its own arc. A clean placement: the tint / colour / shield
  * prepares read its actor and variant. */
 static void skull_hand_draw(int arms, int translucent, const objlight_lighting_t *light) {
-    model_t *sk = &models[skull_art_model];
+    model_t *sk = &models[SKULL_HAND_MODEL()];
     placement_t spl;
     memset(&spl, 0, sizeof(spl));
-    spl.model = (uint16_t)skull_art_model; spl.actor = -1; spl.device = -1; spl.script_name = -1; spl.anim.anim = -1;
+    spl.model = (uint16_t)SKULL_HAND_MODEL(); spl.actor = -1; spl.device = -1; spl.script_name = -1; spl.anim.anim = -1;
     float hand[3];
     const int grip = arms && skull_hand_grip(hand);
     if (grip) skull_hand_at(&spl, sk, hand);
@@ -25094,6 +25111,9 @@ static void draw_weapon_effects(void) {
     f.grenade_hidden = f.weapon_kind < 0 || (player_vehicle >= 0 && !player_seat_fire) || f.reloading ||
                        (weapon_def((unsigned)f.weapon_kind)->flags & WPN_FLAG_PREVENTS_GRENADES);   /* hud_weapon.c:584 + weapons.c:810: no weapon, the sword, a reload, a driver / gunner seat */
     if (skull_hand_view() && player_vehicle < 0 && !f.reloading) f.grenade_hidden = 0;   /* the skull in hand: grenades still throw (her order), their count shows */
+#if DCE_MULTIPLAYER
+    if (mp_level_ball_hand() >= 0) { f.weapon_kind = -1; f.grenade_hidden = 1; }   /* #214: the ball in hand: its hud interface is null (no ammo, no reticle) and it throws no grenade */
+#endif
     f.zoom_level = zoom_level;
     f.motion_sensor = campaign_mode;
     memcpy(f.eye, view_eye, sizeof(f.eye)); memcpy(f.right, right_axis, sizeof(f.right));
@@ -45493,9 +45513,11 @@ static void mp_art_sync(void) {
     }
     case MP_MODE_ODDBALL: {
         const mp_oddball_t *o = &r->mode_st.oddball;
+        const uint8_t in_hand = mp_ball_hand_seen;   /* #214: last frame a carrier's hand drew it (capture_held): no ball over the feet as well */
+        mp_ball_hand_seen = 0;
         if (r->art_model[1] < 0 || o->type != MP_BALL_NORMAL) break;
         for (int i = 0; i < o->ball_count && i < MP_ODDBALL_OBJECTS; i++) {
-            if (!((o->created >> i) & 1u) || o->owner[i] == 0) continue;
+            if (!((o->created >> i) & 1u) || o->owner[i] == 0 || (in_hand && o->owner[i] != MP_NONE)) continue;
             mp_art_put(r->art_model[1], mp_art_carried_at(o->owner[i], o->pos[i]), o->owner[i] == MP_NONE ? 0.0f : 0.8f, spin);
         }
         break;
@@ -47817,6 +47839,19 @@ static int mp_level_carrying(void) {
 static int mp_level_carrying_ball(void) {
     const mp_run_t *r = mp_run;
     return r && r->match.game.v.mode == MP_MODE_ODDBALL && r->mode_st.oddball.type == MP_BALL_NORMAL && mp_oddball_held(&r->mode_st.oddball, 0) > 0;
+}
+/* #214 (Lead GO 2026-11-09): the ball is the carrier's readied weapon (OpenCE game_engine_oddball.c; Parity): the human carrier's first-person hand (skull_hand_draw, #39's path: the arms
+ * posed by the gun's clips, the ball at the `primary trigger` grip, the gun not drawn) and a bot / remote carrier's hand marker (capture_held) hold the world ball model. ADAPTATION: the fp ball
+ * (weapons\ball\fp\fp and its clips) is not loaded: 0 KB RAM, 0 VRAM (the ball model is resident in a normal-ball Oddball, its detail layer stays freed). */
+__attribute__((noinline)) static int mp_level_ball_hand(void) {
+    const mp_run_t *r = mp_run;
+    return mp_mode && r && r->art_bound && r->art_model[1] >= 0 && mp_level_carrying_ball() ? r->art_model[1] : -1;
+}
+static int mp_level_actor_ball(int slot) {
+    const mp_run_t *r = mp_run;
+    if (!r || !r->art_bound || r->art_model[1] < 0 || slot < 0 || slot >= GP_MAX_ACTORS || r->match.game.v.mode != MP_MODE_ODDBALL || r->mode_st.oddball.type != MP_BALL_NORMAL) return -1;
+    const int p = (int)gameplay.actors[slot].id + 1;   /* bot / body p is actor id p - 1 (mp_level_bot_slot) */
+    return p > 0 && p < MP_MAX_PLAYERS && mp_level_bot_slot(p) == slot && mp_oddball_held(&r->mode_st.oddball, p) > 0 ? r->art_model[1] : -1;
 }
 
 /* F-MP-BOT-QUIRKS: player p holds the flag, the ball or the hill (a teabag never starts or goes on; mp_bot_self_t.carry). */
