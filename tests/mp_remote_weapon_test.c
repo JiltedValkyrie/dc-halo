@@ -33,6 +33,7 @@ static uint8_t throw_blob[64+4*48];
 static float yaw;
 static int devices, opened_device=-1, sound_calls;
 static void devices_melee_open(int *d,unsigned device) { (void)d;opened_device=(int)device; }
+static unsigned devices_melee_material(int *d,unsigned device) { (void)d;(void)device;return 0xFFFFu; }   /* #187: no machine material in this harness */
 static void world_sound(const float pos[3],uint32_t sound,int volume) { (void)pos;(void)sound;CHECK(volume==200);sound_calls++; }
 static uint16_t motion_flags;
 static char campaign_error[128];

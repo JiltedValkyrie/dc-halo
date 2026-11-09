@@ -411,7 +411,7 @@ class WeaponsBinV4Tests(unittest.TestCase):
         self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 224, 164, 4, 512])
         self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
         self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (20, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s, 3 the vehicle projectiles and the run-over (v6)
-        self.assertEqual((ex.VERSION, struct.calcsize(ex.PERCEP_V14)), (16, 52))   # 16: the decal size bytes (F-DECAL-SIZES)
+        self.assertEqual((ex.VERSION, struct.calcsize(ex.PERCEP_V14)), (17, 52))   # 17: the trigger's rounds_between_tracers byte (#172); 16: the decal size bytes (F-DECAL-SIZES)
         self.assertEqual([struct.calcsize(f) for f in (ex.MELEE, ex.MELEE_MATERIALS)], [40, 132])
 
     def test_difficulty_rows(self):
@@ -1158,7 +1158,7 @@ class AllMapsTests(unittest.TestCase):
         for path in paths:
             b = Bin(path)
             name = path.parent.name
-            self.assertIn(b.header[1], (10, 11, 12, 13, 14, 15, 16), name)
+            self.assertIn(b.header[1], (10, 11, 12, 13, 14, 15, 16, 17), name)
             self.assertLessEqual(len(b.spatter), ex.MAX_SPATTER, name)
             for link in b.spatter_links:   # v11: a link names a record or none (v10: no links are read, the lists are empty)
                 self.assertTrue(all(x == ex.NO_SPATTER or x < len(b.spatter) for x in link), name)

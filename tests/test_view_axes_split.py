@@ -13,7 +13,7 @@ LEVEL = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding
 
 # reader lines of right_axis / up_axis / fwd_axis (the shaken camera) per function: draw passes only
 SHAKEN = {
-    "balanced_note": 1, "dir_to_camera": 3, "draw_flashlight_aim": 2, "draw_fx": 3, "draw_lens_flares": 3, "draw_models": 7, "draw_part": 1, "draw_plasma_floor": 1,
+    "balanced_note": 1, "dir_to_camera": 3, "draw_flashlight_aim": 2, "draw_flood_pop": 4, "draw_fx": 6, "draw_lens_flares": 3, "draw_models": 7, "draw_nebula_flare": 3, "draw_part": 1, "draw_plasma_floor": 1,
     "draw_space_planets": 1, "draw_sun": 4, "draw_viewmodel": 1, "draw_weapon_effects": 3, "emit_card": 3, "enemy_ship_fog": 1, "firefight_hits_draw": 1,
     "firefight_pickup_tags_draw": 1, "firefight_seals_draw": 1, "firefight_tags_draw": 1, "firefight_wave_plate_draw": 1, "gallery_key_marker_draw": 1,
     "gallery_model_pass": 1, "gsky_draw": 1, "head_ss_prepare": 2, "mp_cloth_draw": 1, "mp_hill_draw": 1, "mp_level_net_row": 1, "mp_markers_draw": 1, "numeric_entry": 2, "skull_hand_at": 4, "skull_hand_place": 4, "sky_layer": 1, "to_camera": 3,
@@ -32,7 +32,7 @@ DEPTH_ON_CAM = {
 }
 # reader lines of cam (the player's eye) in the draw passes above: distance, LOD, tier, cull and ray tests, which a shake must not move   # draw_models 11: #108 big_scene centre distance (LOD, a distance read)
 CAM_IN_DRAW = {
-    "balanced_note": 1, "draw_lens_flares": 1, "draw_models": 11, "draw_plasma_floor": 1, "draw_viewmodel": 2, "draw_weapon_effects": 2, "enemy_ship_fog": 1,
+    "balanced_note": 1, "draw_lens_flares": 1, "draw_models": 11, "draw_plasma_floor": 1, "draw_viewmodel": 3, "draw_weapon_effects": 2, "enemy_ship_fog": 1,
     "firefight_pickup_tags_draw": 2, "firefight_seals_draw": 2, "firefight_tags_draw": 1, "firefight_wave_plate_draw": 1, "gallery_model_pass": 1, "mp_cloth_draw": 1,
     "mp_markers_draw": 1, "mp_hill_draw": 1, "mp_level_net_row": 4,
 }

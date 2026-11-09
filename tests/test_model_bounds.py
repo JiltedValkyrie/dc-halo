@@ -127,8 +127,9 @@ class LevelWiring(unittest.TestCase):
 
     def test_parts_are_tested_before_the_work_they_save(self):
         regions = function("draw_regions")
-        cull = regions.index("if (pose_part_culled(m, part)) continue;")
-        self.assertLess(regions.index("if (!t && kind != 4 && !sh4) { draw_part_missing = 1; continue; }"), cull)   # the texture lookup keeps its side effects (a SH4DER-DC group has none: untextured)
+        missing = regions.index("if (!t && kind != 4 && !sh4) { draw_part_missing = 1; continue; }")
+        cull = regions.index("if (pose_part_culled(m, part)) continue;", missing)   # the main cull: #178's flat branch has an earlier one
+        self.assertLess(missing, cull)   # the texture lookup keeps its side effects (a SH4DER-DC group has none: untextured)
         self.assertLess(cull, regions.index("prim_world(header)"))
         self.assertLess(cull, regions.index("draw_part(m, part, use_lighting", cull))
         # 2026-10-27: the viewer's Cortana RIM pass was removed on her verdict (no rim_pass left)
@@ -139,7 +140,7 @@ class LevelWiring(unittest.TestCase):
         self.assertLess(ring.index("pose_part_culled(m, part)"), ring.index("pvr_prim(&header"))
         matcap = function("draw_matcap_part")
         self.assertLess(matcap.index("pose_part_culled(m, part)"), matcap.index("pvr_prim(&matcap_hdr"))
-        self.assertEqual(len(re.findall(r"\bpose_part_culled\(", SOURCE)), 8)   # BRIDGE DECK serial row (df206a2, F122: it reports the test's answer, culls nothing) + definition + draw_regions + env + ring + matcap + the shield flare part + the viewer's bump pass part (DREAMCAST MAGIC, 0206f4a) + the viewer's Cortana RIM pass (2026-10-26, 3123c81)
+        self.assertEqual(len(re.findall(r"\bpose_part_culled\(", SOURCE)), 9)   # #178's flat-soso branch (c2cb9fb7) + BRIDGE DECK serial row (df206a2, F122: it reports the test's answer, culls nothing) + definition + draw_regions + env + ring + matcap + the shield flare part + the viewer's bump pass part (DREAMCAST MAGIC, 0206f4a) + the viewer's Cortana RIM pass (2026-10-26, 3123c81)
 
     def test_draw_part_is_untouched(self):
         part = function("draw_part")
