@@ -118,6 +118,13 @@ static uint32_t damage_tag_for_variant(uint32_t variant) {
     for (unsigned i = 0; i < RUMBLE_CACHE; ++i)
         if (variant_cache[i].valid && variant_cache[i].variant == variant) return variant_cache[i].damage;
 
+    /* #211 B (her b3 log: 'ai 326 io 316' at the first bot hit of every MP match): an MP bot's damage source id is 0 = the scenario tag, 426,436 B on bloodgulch, read twice
+     * (its weapon dependency reads 0 as well) = 2 x 158 ms. A tag that is not an actor variant has no weapon to walk: no read, the same invalid result the walk ended in. */
+    const char *cls = asset_tag_class(variant);
+    if (cls && memcmp(cls, "vtca", 4)) {
+        variant_cache[variant_cursor++ % RUMBLE_CACHE] = (variant_cache_t){ variant, GP_INVALID_ID, 1 };
+        return GP_INVALID_ID;
+    }
     uint32_t result = GP_INVALID_ID, size = 0;
     void *memory = NULL;
     const uint8_t *blob = load_tag(variant, &memory, &size);
