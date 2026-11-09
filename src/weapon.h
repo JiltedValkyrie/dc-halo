@@ -186,7 +186,7 @@ typedef struct {
     float velocity_initial, velocity_final, gravity_scale, guided_angular_velocity, maximum_range;
     uint32_t projectile_flags;
     float damage_min, damage_lo, damage_hi;
-    uint8_t hitscan, pad[3];
+    uint8_t hitscan, rounds_between_tracers, pad[2];   /* rounds_between_tracers (#172): the tag's `projectiles between contrails` (OpenCE rounds_between_tracers), 0 in an older file: a tracer every round, as before */
     wpn_effect_t effects[2];
 } wpn_trigger_def_t;
 
@@ -500,6 +500,7 @@ void weapon_machine_ready(weapon_t *);
 int weapon_defs_load(const void *data, uint32_t size);   /* 0, or -1 when the blob is malformed (the previous table stays) */
 int weapon_defs_load_file(const char *path);
 int weapon_defs_loaded(void);
+int weapon_tracers_known(void);   /* #172: the loaded weapons.bin is v17+ (the tracer cadence byte); 0 = no bullet tracers */
 void weapon_defs_reset(void);   /* a map change: back to the built-in table until the new map's weapons.bin loads */
 const wpn_def_t *weapon_def(unsigned kind);                          /* never NULL for kind < WPN_TYPES */
 const wpn_trigger_def_t *weapon_trigger(unsigned kind, unsigned trigger);   /* NULL when absent */

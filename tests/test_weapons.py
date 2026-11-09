@@ -94,7 +94,7 @@ class Bin:
         self.header = h
         (magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro, dfo, afo, dmo, pdo, bdo, ndm, nbd, player, _, mo,
          nvw, nmt, vfo, mto, so, vc, _pad, vc0, vc1, vc2, dfn_off, ndef, _pad3, appear_off, tint_off, ntint, _pad4, pick_off, palette_off, npal, _pad5) = h[:47]
-        assert version in (10, 11, 12, 13, 14, 15, 16)
+        assert version in (10, 11, 12, 13, 14, 15, 16, 17)
         self.vehicle_collision, self.vehicle_collision_damage = vc, (vc0, vc1, vc2)
         self.player_body = player
         d = self.data
@@ -236,7 +236,7 @@ class WeaponsBinTests(unittest.TestCase):
 
     def test_layout(self):
         magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
-        self.assertIn(version, (10, 11, 12, 13, 14, 15, 16))                                       # v11 (the spatter blocks) once assets_build is rebuilt; v10 until then
+        self.assertIn(version, (10, 11, 12, 13, 14, 15, 16, 17))                                       # v11 (the spatter blocks) once assets_build is rebuilt; v10 until then
         self.assertEqual((magic, nw, ng), (b"DCWP", 10, 2))                       # v10: zoom sounds; v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints; v9: palettes
         self.assertEqual(len(self.data), self.bin.end)                           # the blocks follow each other exactly
         self.assertEqual(wo, struct.calcsize(ex.HEADER if version >= 14 else ex.HEADER_V13 if version >= 11 else ex.HEADER_V10))
@@ -266,7 +266,7 @@ class WeaponsBinTests(unittest.TestCase):
         head, effects = self.trigger(0)
         self.assertAlmostEqual(head[1], 3.5)
         self.assertEqual((effects[0][3], effects[0][5]), (2190, 2199))   # fire, empty sound
-        self.assertEqual(head[-1], 1)                                      # hitscan
+        self.assertEqual(head[-2], 1)                                      # hitscan
         self.assertEqual(head[34], 25.0)                                   # damage_min
         self.assertEqual(fp_ticks(rifle)[ex.FP_SLOTS.index(11)], 11)       # the rifle's put-away clip
         self.assertEqual(fp_ticks(pistol)[ex.FP_SLOTS.index(11)], 0)
@@ -284,7 +284,7 @@ class WeaponsBinTests(unittest.TestCase):
         self.assertEqual((head[16], head[17]), (18, 1350))                  # charging / charged ticks
         self.assertAlmostEqual(head[23], 0.16, places=5)                    # heat per round
         self.assertEqual((effects[0][3], effects[0][4]), (2596, 2598))
-        self.assertEqual(head[-1], 0)                                       # bolts are projectiles
+        self.assertEqual(head[-2], 0)                                       # bolts are projectiles
         head, _ = self.trigger(2, 1)
         self.assertAlmostEqual(head[23], 1.0, places=5)
         head, _ = self.trigger(3)
@@ -697,7 +697,7 @@ class FreshWeaponsBinTests(unittest.TestCase):
 
     def test_v11_layout(self):
         b = self.bin
-        self.assertIn(b.version, (14, 15, 16))   # v16 once assets_build is re-exported
+        self.assertIn(b.version, (14, 15, 16, 17))   # v16 once assets_build is re-exported
         self.assertEqual(struct.calcsize(ex.HEADER), 164)
         self.assertEqual(b.header[0:2], (b"DCWP", b.version))
         self.assertEqual(len(b.data), b.end)
@@ -990,7 +990,7 @@ class C40WeaponsBinTests(unittest.TestCase):
         sniper = b.weapons[4]
         self.assertEqual((sniper[60], round(sniper[62], 3), round(sniper[63], 3)), (2, 2.0, 8.0))   # two zoom levels, 2x then 8x
         head, _ = b.trigger(4)
-        self.assertEqual(head[-1], 1)                                      # hitscan
+        self.assertEqual(head[-2], 1)                                      # hitscan
         proj = b.projectile(4)
         self.assertEqual((proj[0], round(proj[2], 3), proj[5]), (2121, 33.333, 1000.0))
         self.assertEqual(round(proj[17]), 101)
@@ -1002,7 +1002,7 @@ class C40WeaponsBinTests(unittest.TestCase):
         b = self.bin
         shotgun = b.weapons[5]
         head, _ = b.trigger(5)
-        self.assertEqual((head[8], head[-1]), (15, 1))                     # 15 pellets per shot, still hitscan (cutoff 4.0)
+        self.assertEqual((head[8], head[-2]), (15, 1))                     # 15 pellets per shot, still hitscan (cutoff 4.0)
         pellet = b.projectile(5)
         self.assertEqual((pellet[0], round(pellet[2], 3), round(pellet[3], 3)), (1919, 4.667, 3.333))
         self.assertEqual((pellet[15], pellet[16]), (1.5, 3.0))             # damage falls off between 1.5 and 3.0 wu
@@ -1015,7 +1015,7 @@ class C40WeaponsBinTests(unittest.TestCase):
     def test_rocket(self):
         b = self.bin
         head, _ = b.trigger(6)
-        self.assertEqual(head[-1], 0)
+        self.assertEqual(head[-2], 0)
         self.assertEqual(head[27], 0xFFFFFFFF)                             # no impact damage tag: the damage is the explosion
         rocket = b.projectile(6)
         self.assertEqual(rocket[0], 1850)
@@ -1044,7 +1044,7 @@ class C40WeaponsBinTests(unittest.TestCase):
         self.assertTrue(fuel)
         head = struct.unpack_from(ex.TRIGGER, b.triggers[10], 0)
         self.assertEqual(b.projectiles[head[26]][0], 2434)                 # the fuel rod bolt
-        self.assertEqual(head[-1], 0)
+        self.assertEqual(head[-2], 0)
 
 
 class AllMapsTests(unittest.TestCase):
@@ -1189,7 +1189,7 @@ class AllMapsTests(unittest.TestCase):
             for i in range(len(b.triggers)):
                 head = struct.unpack_from(ex.TRIGGER, b.triggers[i], 0)
                 if head[26] != 0xFFFF:
-                    self.assertEqual(head[-1], int(b.projectiles[head[26]][2] >= ex.HITSCAN_VELOCITY), (name, i))
+                    self.assertEqual(head[-2], int(b.projectiles[head[26]][2] >= ex.HITSCAN_VELOCITY), (name, i))
         for name, expected in (("a10", 4), ("c40", 8)):   # a10 keeps its four; c40 also has shotgun, rocket and sniper
             with self.subTest(map=name):
                 if name not in present:

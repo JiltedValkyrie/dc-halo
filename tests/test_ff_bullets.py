@@ -31,7 +31,7 @@ class Wiring(unittest.TestCase):
     def test_the_campaign_calls_are_unchanged(self):
         self.assertIn("if (!firefight_mode) { draw_streak(sheet, add, head, tail, size, argb); return; }", self.level)   # the wrapper falls through outside FIREFIGHT
         self.assertIn("if (!d || (d->render_class == WPN_RENDER_BULLET && !firefight_mode)) continue;", self.level)      # a bullet is only drawn in FIREFIGHT
-        self.assertIn("else add_tracer(start,end,0.07f,0.012f,0xffffe0a0u);", self.level)                                  # the player's tracer outside FIREFIGHT
+        self.assertIn("else if(tracer_round) add_bullet_tracer(start,end);", self.level)                                    # the player's tracer outside FIREFIGHT (#172: the tracer rounds only)
         self.assertIn("else add_tracer(s[i].origin, end, 0.07f, 0.012f, 0xffffe0a0u);", self.level)                        # the vehicle gun's
         self.assertIn("streak_min_px = firefight_mode ? FFB_MIN_PX : 0.6f;", self.level)
         self.assertIn("    streak_min_px = 0.6f;\n}", self.level)                                                           # reset at the end of draw_projectiles

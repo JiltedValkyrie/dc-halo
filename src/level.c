@@ -153,6 +153,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "player_motion.h"   /* the player's falling damage (OpenCE bipeds.c biped_falling_damage) */
 #include "countdown_digit.h"   /* the d40 countdown display: numeric_countdown_timer_get (OpenCE shaders.c) */
 #include "contrail_tail.h"   /* the Scorpion shell contrail length (FEATURE_GAPS F6; the plasma bolt has no tail since 2026-10-30) */
+#include "bullet_tracer.h"   /* #172: which campaign hitscan rounds leave a faint tracer (OpenCE weapons.c:2582), its life and brightness */
 #include "aica_tiers.h"     /* the per-map exceptions to the sound tier order (#45: the d40 BSPs load chatter first) */
 #include "start_floor.h"    /* #54: a dev START POINT's floor check (collision BSP) */
 #include "elevator.h"       /* the lifts carry the bipeds on them (OpenCE bipeds.c elevator_object_index, device_machines.c) */
@@ -18950,7 +18951,7 @@ static int fx_sheet_ready(unsigned sheet) {
 
 /* ---- projectiles and tracers (W7). They are drawn straight from the pool, not as particles (FX_MAX stays for impacts and smoke):
  * a streak is a quad stretched from the projectile's head to its tail, additive, tinted with the exported light colour. ---- */
-typedef struct { float a[3], b[3], age, life, size; uint32_t rgb; uint8_t sheet, sniper; } tracer_t;
+typedef struct { float a[3], b[3], age, life, size; uint32_t rgb; uint8_t sheet, sniper, faint; } tracer_t;
 #define MAX_TRACERS 24
 static tracer_t tracers[MAX_TRACERS];
 static unsigned next_tracer;
@@ -18958,7 +18959,14 @@ static unsigned next_tracer;
 static void add_tracer(const float a[3], const float b[3], float life, float size, uint32_t rgb) {
     tracer_t *t = &tracers[next_tracer++ % MAX_TRACERS];
     memcpy(t->a, a, 12); memcpy(t->b, b, 12);
-    t->age = 0.0f; t->life = life; t->size = size; t->rgb = rgb; t->sheet = FX_SHEET_FLASH; t->sniper = 0;
+    t->age = 0.0f; t->life = life; t->size = size; t->rgb = rgb; t->sheet = FX_SHEET_FLASH; t->sniper = 0; t->faint = 0;
+}
+
+/* #172 (F-BULLET-TRACERS): a campaign hitscan round that OpenCE makes a tracer round (items/weapons.c:2582, src/bullet_tracer.h). Faint: the whole line from the
+ * muzzle to the hit, BT_BRIGHTNESS at birth, fading to 0 over BT_LIFE_S (draw_projectiles). Visual only. */
+static void add_bullet_tracer(const float a[3], const float b[3]) {
+    add_tracer(a, b, BT_LIFE_S, BT_SIZE_WU, BT_RGB);
+    tracers[(next_tracer - 1u) % MAX_TRACERS].faint = 1;
 }
 
 /* OpenCE items/projectiles.c projectile_new -> cont attachment;
@@ -20138,6 +20146,15 @@ static void draw_projectiles(void) {
             const float b = shz_lerpf(shz_lerpf(151.0f, 196.0f, first), 255.0f, last);
             const uint32_t alpha = (uint32_t)(255.0f * (1.0f - last));
             draw_streak(FX_SHEET_SMOKE, 0, t->b, t->a, width, alpha << 24 | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b);
+            continue;
+        }
+        if (t->faint) {   /* #172: a bullet tracer from the muzzle (a) to the hit (b), faint, its colour scaled by the fade; the muzzle end withdraws to the hit first (additive, 4 vertices) */
+            const float k = bullet_tracer_scale(t->age, t->life);
+            const uint32_t r = (t->rgb >> 16 & 255u), g = (t->rgb >> 8 & 255u), b = (t->rgb & 255u);
+            const shz_vec3_t a = shz_vec3_init(t->a[0], t->a[1], t->a[2]), hit = shz_vec3_init(t->b[0], t->b[1], t->b[2]);
+            const shz_vec3_t m = shz_vec3_lerp(a, hit, bullet_tracer_retreat(t->age, t->life));
+            const float from[3] = { m.x, m.y, m.z };
+            draw_streak(t->sheet, 1, t->b, from, t->size, 0xff000000u | (uint32_t)(r * k) << 16 | (uint32_t)(g * k) << 8 | (uint32_t)(b * k));
             continue;
         }
         float fade = 1.0f - t->age / t->life;
@@ -34135,6 +34152,8 @@ static void sniper_trace_row(const float from[3], const float dir[3], int first,
            from[0], from[1], from[2], dir[0], dir[1], dir[2], shot->bodies, first, fa ? (int)fa->kind : -1, fa ? (unsigned)fa->variant_tag : 0u,
            fa ? (unsigned)fa->faction : 0u, shot->hit_world, dist, hostile_live, veiled, why);
 }
+/* #172: the campaign round counter of each player trigger (OpenCE: the trigger state, weapons.c:2582): [weapon kind][trigger & 1]. Visual only. */
+static unsigned tracer_round_seq[WPN_TYPES][2];
 static void fire_player_shot(const float aim[3], const float *origin_in, const float *muzzle) {
     const wpn_trigger_def_t *t=weapon_trigger(weapon.kind,weapon.last_trigger);
     const float *from=origin_in ? origin_in : cam;
@@ -34153,6 +34172,8 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
             if(show_stats>=2 && weapon.kind==WPN_SNIPER) sniper_trace_row(from,dirs[i],sniper_first,&shot);   /* W1 diagnostics, VERBOSE only */
             if(shot.hit_world) fx_impact_r(&fx_pool,shot.point,shot.normal,fx_scorch_on_structure(shot.point,dirs[i]) ? bullet_decal_radius(t->projectile_def,shot.material,shot.point) : 0.0f);
             const wpn_projectile_def_t *pd=weapon_projectile(t->projectile_def);
+            /* #172: every hitscan round is counted (OpenCE weapons.c:2582); the campaign draws a tracer on the rounds the tag says (src/bullet_tracer.h) */
+            const int tracer_round=weapon_tracers_known() && bullet_tracer_round(&tracer_round_seq[weapon.kind][weapon.last_trigger&1u], t->rounds_between_tracers, t->rof_final);   /* a stale v16 bin: none (weapon.c logs it) */
             if(pd && (pd->contrail_tag!=WPN_NONE || firefight_mode)) {   /* the assault rifle and the sniper leave a streak (projectile contrail, W7); FIREFIGHT: every hitscan shot does (src/ff_bullets.h) */
                 float range=pd->max_range>0 ? pd->max_range : 60.0f,end[3];
                 if(shot.hit_world || shot.bodies) memcpy(end,shot.point,12);
@@ -34162,7 +34183,7 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
                 else player_hand_muzzle(start);
                 if(weapon.kind == WPN_SNIPER) add_sniper_trail(start,end);
                 else if(firefight_mode) add_tracer(start,end,FFB_TRACER_LIFE,FFB_TRACER_SIZE,FFB_FRIEND_RGB);
-                else add_tracer(start,end,0.07f,0.012f,0xffffe0a0u);
+                else if(tracer_round) add_bullet_tracer(start,end);   /* #172: the campaign tracer round only (was: every shot, a 1.2 wu dash) */
             }
         } else {
             float origin[3]={cam[0]+dirs[i][0]*0.3f,cam[1]+dirs[i][1]*0.3f,cam[2]+dirs[i][2]*0.3f},dir[3]={dirs[i][0],dirs[i][1],dirs[i][2]};
