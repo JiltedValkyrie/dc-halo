@@ -6579,6 +6579,9 @@ static int player_foot_placement = -1;   /* FIREFIGHT third person: the player's
 static dynlight_frame_light_t sword_lights[SWORD_LIGHTS_MAX];   /* the held energy swords' lights this frame (sword_lights_update) */
 static int sword_light_count;
 static void muzzle_lights_forget(void);   /* #154: with the muzzle lights (sword_lights_update) */
+#if SERIAL_VERBOSE
+static uint32_t fp_probe_kinds;   /* #195 probe (fp_marker_probe): the weapon kinds printed this level */
+#endif
 static uint32_t model_count;
 /* The pause menu changed OBJECT SHADOWS (video_apply_options already moved shadow_mesh_mode): onto WORLD SERIES / CALIBUR the loaded characters take their rows (the same heap check;
  * a model searched already is not searched again), off it every row goes back to the heap. No level reload. */
@@ -7157,6 +7160,9 @@ static void unload_models_resident(void) {
     held_count = 0;   /* last frame's held weapons belong to the old models (sword_lights_update reads them) */
     sword_light_count = 0;
     muzzle_lights_forget();   /* #154: last level's shots */
+#if SERIAL_VERBOSE
+    fp_probe_kinds = 0;   /* #195 probe: once per weapon kind a level */
+#endif
     ws_shake.valid = 0;   /* #173: no weapon shake from the last level */
     model_detail_count = model_detail_skin_used = 0;
     fp_arms_detail = 0;
@@ -34613,6 +34619,31 @@ static void player_hand_muzzle(float out[3]) {
     const float m_fwd = tp ? 0.40f : 0.5f, m_up = tp ? 0.10f : 0.06f, m_right = tp ? 0.08f : 0.10f;
     { const shz_vec3_t o = shz_vec3_sub(shz_vec3_add(shz_vec3_add(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_scale(shz_vec3_init(aim_fwd[0], aim_fwd[1], aim_fwd[2]), m_fwd)), shz_vec3_scale(shz_vec3_init(aim_right[0], aim_right[1], aim_right[2]), m_right)), shz_vec3_scale(shz_vec3_init(aim_up[0], aim_up[1], aim_up[2]), m_up)); out[0] = o.x; out[1] = o.y; out[2] = o.z; }
 }
+#if SERIAL_VERBOSE
+/* #195 probe (PARITYTEST only, 0 B in release): the first shot of each weapon kind a level, the first-person gun's markers posed this frame in camera space (x forward, y left,
+ * z up, wu) and on screen (px from the centre, +x right, +y down), and the flash origin (player_hand_muzzle's fixed 0.5 / -0.10 / -0.06), so the boot names the barrel marker. */
+static void fp_marker_probe(void) {
+    if (!serial_verbose || ff_tp_active() || !viewmodel || !fp_ready || !viewmodel->rig || weapon.kind >= 32u || (fp_probe_kinds >> weapon.kind & 1u)) return;
+    fp_probe_kinds |= 1u << weapon.kind;
+    printf("FPMARK kind %u markers %u flash cam 0.500 -0.100 -0.060 px %.0f %.0f focal %.0f\n", (unsigned)weapon.kind, (unsigned)viewmodel->markers,
+           0.10f * shz_invf(0.5f) * focal, 0.06f * shz_invf(0.5f) * focal, focal);
+    for (unsigned i = 0; i < viewmodel->markers && i < 24u; i++) {
+        const uint8_t *r = viewmodel->data + viewmodel->off[3] + i * 68;
+        int16_t nd;
+        memcpy(&nd, r + 32, 2);
+        if (nd < 0 || nd >= viewmodel->nodes || viewmodel->rig->map[nd] >= ANIM_MAX_NODES) continue;
+        float q[4], t[3];
+        memcpy(q, r + 36, 16); memcpy(t, r + 52, 12);
+        anim_mat_t local, posed;
+        anim_mat_from(q, t, &local);
+        anim_mat_mul(&fp_world[viewmodel->rig->map[nd]], &local, &posed);
+        const float *p = posed.elem + 9, k = p[0] > 0.01f ? focal * shz_invf(p[0]) : 0.0f;
+        printf("FPMARK %.32s node %d region %u perm %u cam %.3f %.3f %.3f px %.0f %.0f\n", (const char *)r, nd, r[34], r[35], p[0], p[1], p[2], -p[1] * k, -p[2] * k);
+    }
+}
+#else
+#define fp_marker_probe() ((void)0)
+#endif
 /* DIAGNOSTICS (her sniper report, bug list W1; Halo: DCE DEPARTURE, no effect on the shot): VERBOSE only (debug_info 2 or more), one row per player sniper round.
  * The row says the zoom, whether the aim assist found a target (aim_cur, the autoaim point), the shot's origin and direction, how many bodies the ray struck
  * (shot.bodies), the first body (-1 none), where the ray stopped in the world, the hostile live enemies and how many of them are veiled (ENEMY HIDE: a veiled
@@ -39140,7 +39171,7 @@ after_input:
                 rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* a subtle kick per round: Halo 2's trigger envelope, campaign and FIREFIGHT (Halo: DCE DEPARTURE, src/rumble_fire.h, docs/archive/feature/RUMBLE.md) */
                 float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest; seated: the seat pose's hand, weapons.c:2497-2502) */
                 if (seated_fire) memcpy(muzzle, player_seat_aim.muzzle, sizeof(muzzle));
-                else player_hand_muzzle(muzzle);
+                else { player_hand_muzzle(muzzle); fp_marker_probe(); }   /* #195 probe: PARITYTEST only */
                 fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
                 muzzle_light_note(-1, muzzle, weapon.kind);   /* #154 */
                 if(campaign_mode) fire_player_shot(fire_dir, seated_fire ? seat_origin : NULL, seated_fire ? player_seat_aim.muzzle : NULL);
