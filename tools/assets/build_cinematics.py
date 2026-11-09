@@ -1810,6 +1810,7 @@ class Compiler:
             if name != "device_set_power" and float(val(1)) > 0.0 and MAP != "a10":
                 for effect in self.machine_attachment_effects(index):   # #96: its effe attachments come on with the position (c10's teleport machines, `teleport on`); their sounds
                     self.effect_sounds(effect)                          # go in the preload list, or stream from the cutscene pak at this tick (effect_sounds)
+                    self.machine_effect_objects(index, effect)
         elif name in PLAYER_EFFECTS:
             # player_effects.c scripted_player_effect_*: the arguments are constants of the script (val); level.c runs them on the scene clock like the in-level ones
             op, aux, count = PLAYER_EFFECTS[name]
@@ -1964,6 +1965,53 @@ class Compiler:
         if own is None or own not in map_tags():
             return ()
         return tuple(dict.fromkeys(a["type"].tag.index for a in map_tags()[own].node["attachments"] if a["type"] is not None and a["type"].cls == "effe"))
+
+    def machine_effect_objects(self, index, effect):
+        """#96: the object (proj) parts of a scene machine's attachment effect, as effect_new's (scene actors that fly at their speed and are destroyed
+        at their maximum range): c10 / c20's teleport rings rise 2 wu from the device's `smoker` marker (effects.c effect_generate_parts creates the
+        projectile at the effect location, along the marker's forward). A machine the scene did not create (no CREATE row here) makes none."""
+        parts = effect_object_parts(effect)
+        if not parts:
+            return
+        if index not in self.active:
+            self.approximations["machine_effect_objects_not_made"] += 1
+            return
+        if self.markers is None:
+            from cinematic_markers import Markers
+            self.markers = Markers(self.inventory, MAP)
+        import numpy as np
+        from cinematic_markers import matrix
+        tag = map_tags()[effect]
+        location = tag.node["locations"][0]["marker name"] if tag.node["locations"] else ""
+        model = self.markers.object_tag(index).node["model"].tag
+        node, local = self.markers.marker(model, location, absent_ok=True)
+        world = []
+        for n in model.node["nodes"]:
+            m = matrix(n["default rotation"], n["default translation"])
+            world.append(world[n["parent node index"]] @ m if n["parent node index"] >= 0 else m)
+        at = (world[node] if 0 <= node < len(world) else np.eye(4)) @ local
+        x, y, z, yaw, pitch, roll = self.active[index][:6]
+        cy, sy, cp, sp, cr, sr = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch), math.cos(roll), math.sin(roll)
+        forward = np.array((cp * cy, cp * sy, sp))
+        left0 = np.array((-sy, cy, 0.0))
+        up0 = np.cross(forward, left0)
+        left, up = cr * left0 + sr * up0, cr * up0 - sr * left0
+        basis = np.column_stack((forward, left, up))   # the object's facing (yaw, pitch, roll), Halo's forward / left / up
+        pos = np.array((x, y, z)) + basis @ at[:3, 3]
+        aim = basis @ at[:3, 0]
+        aim /= max(1e-6, float(np.linalg.norm(aim)))
+        aim_yaw, aim_pitch = math.atan2(aim[1], aim[0]), math.asin(max(-1.0, min(1.0, aim[2])))
+        for start, part_model, speed, max_range, detonation in parts:
+            if part_model not in self.model_tags:
+                self.approximations["effect_object_model_missing"] += 1
+                continue
+            part = PART_OBJECT_BASE + self.part_objects
+            self.part_objects = (self.part_objects + 1) % 0x1000
+            tick = self.tick + round(start * 30)
+            self.emit_at(tick, CREATE, part, part_model, (*map(float, pos), aim_yaw, aim_pitch, 0.0, 1.0, 0.0))
+            self.emit_at(tick, VELOCITY, part, 0, (*(float(v) * speed * 30.0 for v in aim), *map(float, detonation)))
+            if speed > 0 and max_range > 0:
+                self.emit_at(tick + max(1, round(max_range / speed)), DESTROY, part)
 
     def device_sounds(self, index):
         """The snd! tags of a machine's device effects (open, close, opened, closed, depowered, repowered, delay: the same rows as campaign/devfx.bin), none for anything else."""
