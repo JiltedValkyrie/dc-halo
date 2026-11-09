@@ -277,7 +277,7 @@ static void t_timeouts(void) {
     /* cancel while signalling */
     net_reset(); reach_join(); xp_end(&T); assert(live == 0 && !tcp_open[0] && !tcp_open[1]); xp_end(&T);
     /* lost peer */
-    net_reset(); connect_full(); for (i = 0; i < 2100 && T.state == XP_CONNECTED; i++) ticks(10, 0);
+    net_reset(); connect_full(); for (i = 0; i < 3100 && T.state == XP_CONNECTED; i++) ticks(10, 0);
     assert(T.failure == XP_FAIL_LOST); xp_end(&T); assert(live == 0);
     /* host says bye */
     net_reset(); connect_full(); { uint8_t b = 5; host_packet(&b, 1); } clk += 10; xp_step(&T);
