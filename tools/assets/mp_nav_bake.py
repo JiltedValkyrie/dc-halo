@@ -23,6 +23,11 @@ bots would take the drop and never leave; prune_dead_ends removes it (and what t
 the nodes or push any start / flag / item point more than NEAR_MAX wu from its nearest node. A big sink (the lowest deck of a map of drops) is never touched. `--no-prune` keeps the nodes.
 POCKETS: a start / flag / item point the graph does not serve gets a fine (0.5 wu) flood around it and the cheapest route to the biggest piece joins the graph as thinned waypoints
 (pocket_routes, at most POCKET_MAX = 7% of the nodes and never past MP_NAV_MAX; `--no-pockets` skips it): the bloodgulch flag rooms are reached by two 0.72 wu side passages the 5 wu cells step over.
+LADDERS (#227, her Boarding Action b7 play: "that map requires people to use them"): a collision surface with the CLIMBABLE flag (BIPMOVE_SURFACE_CLIMBABLE, the .dcm surface bits: the real
+mover treats a contact with it as walkable, bipmove.c) is a ladder; the .dcc the baker flood reads is solid-only, so a ladder was a wall: no node in the shaft, no way up. Per ladder the
+landings (a standable floor point in front of it at each level its surfaces span), a SHAFT node on the ladder between two landings, and links landing <-> shaft <-> landing both ways, kind
+WALK with the link's pad byte = 2 (the file; an old reader just sees a walk: the bot pushes into the ladder face and the mover climbs), cost = the climb height x CLIMB_COST. Ladder nodes
+come FIRST: the grid's node cap is lowered by them (MP_NAV_MAX 1024 is the hard array); `--no-ladders` = none.
 CROUCH LINKS: a cell no standing body fits but a crouched one does (a beam 0.5-0.55 wu over the floor: the bloodgulch base flag rooms) gets a crouched node, and the WALK links that touch one are
 written as kind WALK with the link's pad byte = 1: the bot crouches while it follows the link (the reader ignores the pad: an older image's bot just walks upright). `--no-crouch` = none.
 tools/assets/mp_nav_verify.py reports what is left."""
@@ -34,6 +39,7 @@ from pathlib import Path
 
 MP_NAV_MAX = 1024   # src/mp_nav.h MP_NAV_MAX (tests/test_mp_nav_bake.py holds them equal)
 LINK_WALK, LINK_DROP, LINK_JUMP, LINK_TELEPORT = 0, 1, 2, 3
+LINK_CLIMB = 5          # in memory only: a ladder link; the file writes kind WALK (0) with the link's pad byte = 2 (mp_nav.h mp_nav_link_t.pad: the reader ignores it)
 LINK_WALK_CROUCH = 4   # in memory only: a WALK link the body takes CROUCHED; the file writes kind WALK (0) with the link's pad byte = 1 (mp_nav.h mp_nav_link_t.pad: the reader ignores it)
 MAP_NODE_CAP = {   # a map's own node cap under MP_NAV_MAX: the nav file sits on the heap for the match (Lead 2026-11-03)
     "bloodgulch": 560,   # 524 nodes at 5.0 wu, 36.7 KB with the #40 ledge links (469 nodes, 31.7 KB before; 512 would coarsen it to 6.0 wu), reach 97 %: 3.5 wu (978 nodes, 71.6 KB) reaches no more (Lead 11-07)
@@ -658,6 +664,142 @@ def pocket_routes(coll, nodes, out, seeds, flags=0):
     return nodes, out, added, dropped
 
 
+LADDER_MERGE_XY = 1.0    # wu: climbable surfaces whose centres are this close (horizontal) are one ladder (its stacked segments share an xy)
+LADDER_LEVEL_MERGE = 0.3  # wu: surface z values this close are one level
+LADDER_LANDING_RING = (0.6, 0.9, 1.2, 1.6)   # wu from the ladder centre: where a landing point is looked for (16 directions each)
+LADDER_JOIN_REACH = 4.0   # wu: a landing node is linked to the grid nodes this close (horizontal) that link_kind accepts, up to LADDER_JOIN_LINKS each way
+LADDER_JOIN_LINKS = 4
+LADDER_HEIGHT_MAX = 6.0   # wu: two landings further apart than this are not one segment (the sidewinder ladders are 4.9 wu: one ladder, one climb)
+CLIMB_COST = 2.0          # the route cost of a climb: its height x this (Lead 2026-11-09: a bot prefers the stairs)
+
+
+def climbable_surfaces(dcm_path):
+    """[[(x, y, z) ring vertices] ...] of every surface with the CLIMBABLE flag (BIPMOVE_SURFACE_CLIMBABLE = 4) in a .dcm (collision_features.Dcm, the reference reader)."""
+    import collision_features
+    dcm = collision_features.Dcm(Path(dcm_path).read_bytes())
+    out = []
+    for sid in range(dcm.ns):
+        _plane, flags, _n, _mat, verts, _owners = dcm.surface(sid)
+        if flags & 4:
+            out.append([dcm.vertex(v) for v in verts])
+    return out
+
+
+def ladder_clusters(surfaces):
+    """[{cx, cy, z0, z1, levels}] one per ladder: surfaces merged by the xy of their centres (union-find); levels = the distinct vertex z values (merged within LADDER_LEVEL_MERGE), ascending."""
+    boxes = []
+    for vs in surfaces:
+        xs, ys, zs = [v[0] for v in vs], [v[1] for v in vs], [v[2] for v in vs]
+        boxes.append(((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, min(zs), max(zs), zs))
+    parent = list(range(len(boxes)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for i in range(len(boxes)):
+        for j in range(i):
+            if math.hypot(boxes[i][0] - boxes[j][0], boxes[i][1] - boxes[j][1]) <= LADDER_MERGE_XY:
+                parent[find(i)] = find(j)
+    groups = {}
+    for i in range(len(boxes)):
+        groups.setdefault(find(i), []).append(boxes[i])
+    ladders = []
+    for members in groups.values():
+        zs = sorted(z for m in members for z in m[4])
+        levels = []
+        for z in zs:
+            if not levels or z - levels[-1][-1] > LADDER_LEVEL_MERGE:
+                levels.append([z])
+            else:
+                levels[-1].append(z)
+        ladders.append({"cx": sum(m[0] for m in members) / len(members), "cy": sum(m[1] for m in members) / len(members),
+                        "z0": min(m[2] for m in members), "z1": max(m[3] for m in members), "levels": [sum(l) / len(l) for l in levels]})
+    return sorted(ladders, key=lambda l: (l["cx"], l["cy"]))
+
+
+def ladder_landings(coll, ladder):
+    """[(floor z, (x, y, z))] the standable floor points in front of a ladder at the levels its surfaces span, nearest ring first; a level without one is left out."""
+    found = []
+    for level in ladder["levels"]:
+        spot = None
+        for ring in LADDER_LANDING_RING:
+            for k in range(16):
+                a = k * math.pi / 8
+                x, y = ladder["cx"] + ring * math.cos(a), ladder["cy"] + ring * math.sin(a)
+                f = coll.floor(x, y, level, below=0.4, above=0.4)
+                if f is not None and abs(f - level) <= 0.4 and (standable(coll, x, y, f) or standable_crouched(coll, x, y, f)):
+                    spot = (x, y, f)
+                    break
+            if spot:
+                break
+        if spot and (not found or spot[2] - found[-1][0] > LADDER_LEVEL_MERGE):
+            found.append((spot[2], spot))
+    return found
+
+
+def ladder_plan(coll, dcm_path):
+    """[(ladder, landings)] of a map: only ladders with two landings at most LADDER_HEIGHT_MAX apart count."""
+    plan = []
+    for ladder in ladder_clusters(climbable_surfaces(dcm_path)):
+        landings = ladder_landings(coll, ladder)
+        if any(b[0] - a[0] <= LADDER_HEIGHT_MAX for a, b in zip(landings, landings[1:])):
+            plan.append((ladder, landings))
+    return plan
+
+
+def ladder_node_count(plan):
+    """The nodes the plan adds at most: a landing and a shaft node per segment (landings shared)."""
+    return sum(len(landings) + max(len(landings) - 1, 0) for _ladder, landings in plan)
+
+
+def add_ladders(coll, nodes, out, plan):
+    """(nodes, out, added, segments): the ladder nodes and links (see the module doc, LADDERS). Landing nodes are joined to the grid nodes around them with link_kind, both ways."""
+    nodes, out = list(nodes), [list(r) for r in out]
+    grid = len(nodes)
+    added = segments = 0
+    for ladder, landings in plan:
+        ids = []
+        for floor_z, spot in landings:
+            near = next((i for i in range(grid, len(nodes)) if math.dist(nodes[i], spot) < 0.3), None)
+            if near is None:
+                near = len(nodes)
+                nodes.append(spot)
+                out.append([])
+                added += 1
+                cands = sorted((((nodes[m][0] - spot[0]) ** 2 + (nodes[m][1] - spot[1]) ** 2, m) for m in range(grid)
+                                if (nodes[m][0] - spot[0]) ** 2 + (nodes[m][1] - spot[1]) ** 2 <= LADDER_JOIN_REACH ** 2 and abs(nodes[m][2] - spot[2]) <= 0.8))
+                into = outof = 0
+                for _d, m in cands:
+                    if outof < LADDER_JOIN_LINKS:
+                        k = link_kind(coll, spot, nodes[m])
+                        if k is not None:
+                            out[near].append((m, k, math.dist(spot, nodes[m]) * (CROUCH_COST if k == LINK_WALK_CROUCH else 1.0)))
+                            outof += 1
+                    if into < LADDER_JOIN_LINKS:
+                        k = link_kind(coll, nodes[m], spot)
+                        if k is not None:
+                            out[m].append((near, k, math.dist(spot, nodes[m]) * (CROUCH_COST if k == LINK_WALK_CROUCH else 1.0)))
+                            into += 1
+            ids.append(near)
+        for (z_a, _sa), (z_b, _sb), a, b in zip(landings, landings[1:], ids, ids[1:]):
+            height = z_b - z_a
+            if height > LADDER_HEIGHT_MAX or a == b:
+                continue
+            shaft = len(nodes)
+            nodes.append((ladder["cx"], ladder["cy"], (z_a + z_b) / 2))
+            out.append([])
+            added += 1
+            segments += 1
+            cost = height * CLIMB_COST
+            for u, w in ((a, shaft), (shaft, a), (shaft, b), (b, shaft)):
+                out[u].append((w, LINK_CLIMB, cost / 2))   # two legs: the whole climb costs height x CLIMB_COST
+        for row in out:
+            row.sort()
+    return nodes, out, added, segments
+
+
 def pack(nodes, out):
     if len(nodes) > MP_NAV_MAX:
         raise ValueError(f"{len(nodes)} nodes: over {MP_NAV_MAX}")
@@ -671,7 +813,7 @@ def pack(nodes, out):
         first += len(row)
     for row in out:
         for to, kind, cost in row:
-            data += LINK.pack(to, LINK_WALK if kind == LINK_WALK_CROUCH else kind, 1 if kind == LINK_WALK_CROUCH else 0, cost)
+            data += LINK.pack(to, LINK_WALK if kind in (LINK_WALK_CROUCH, LINK_CLIMB) else kind, {LINK_WALK_CROUCH: 1, LINK_CLIMB: 2}.get(kind, 0), cost)
     return bytes(data)
 
 
@@ -686,7 +828,7 @@ def unpack(data):
         spans.append((first, count))
     base = HEADER.size + nn * NODE.size
     links = [LINK.unpack_from(data, base + i * LINK.size) for i in range(nl)]
-    return nodes, [[(links[i][0], LINK_WALK_CROUCH if links[i][1] == LINK_WALK and links[i][2] == 1 else links[i][1], links[i][3]) for i in range(first, first + count)] for first, count in spans]
+    return nodes, [[(links[i][0], {1: LINK_WALK_CROUCH, 2: LINK_CLIMB}.get(links[i][2], links[i][1]) if links[i][1] == LINK_WALK else links[i][1], links[i][3]) for i in range(first, first + count)] for first, count in spans]
 
 
 def node_cap(nav_path):
@@ -711,13 +853,13 @@ def map_paths(name, root=None, arena=None):
     return dccs[0], base / "mpgame.bin", base / "mpnav.bin"
 
 
-NO_SCENERY = NO_PRUNE = NO_CROUCH = NO_POCKETS = ARENA = False
+NO_SCENERY = NO_PRUNE = NO_CROUCH = NO_POCKETS = NO_LADDERS = ARENA = False
 
 
 def main(argv):
-    global NO_SCENERY, NO_PRUNE, NO_CROUCH, NO_POCKETS, ARENA
+    global NO_SCENERY, NO_PRUNE, NO_CROUCH, NO_POCKETS, NO_LADDERS, ARENA
     argv = list(argv)
-    for flag in ("--no-scenery", "--no-prune", "--no-crouch", "--no-pockets"):   # --no-scenery: the BSP alone (the bake before the nav audit); --no-prune: keep the dead-end nodes
+    for flag in ("--no-scenery", "--no-prune", "--no-crouch", "--no-pockets", "--no-ladders"):   # --no-scenery: the BSP alone (the bake before the nav audit); --no-prune: keep the dead-end nodes
         if flag in argv:
             argv.remove(flag)
             if flag == "--no-scenery":
@@ -726,6 +868,8 @@ def main(argv):
                 NO_PRUNE = True
             elif flag == "--no-pockets":
                 NO_POCKETS = True
+            elif flag == "--no-ladders":
+                NO_LADDERS = True
             else:
                 NO_CROUCH = True
     ARENA = "--arena" in argv
@@ -746,20 +890,25 @@ def main(argv):
     starts, flags, items, _colls, _paths = export_netgame.unpack(Path(argv[1]).read_bytes())
     seeds = seed_points(starts, flags, items)
     teleports = [(flags[a][0], flags[b][0]) for a, b in export_netgame.teleporter_pairs(flags)]
-    nodes, out, step = build(coll, seeds, standable, teleports, max_nodes=node_cap(argv[2]), offsets=NAV_OFFSETS, ramps=True, body=True, crouch=None if NO_CROUCH else standable_crouched)
-    pruned = cut = pockets = 0
+    dcm = Path(argv[0]).with_suffix(".dcm")
+    plan = [] if (NO_LADDERS or not dcm.is_file()) else ladder_plan(coll, dcm)
+    reserve = ladder_node_count(plan)   # the ladder nodes come first: the grid gives them room under the cap (MP_NAV_MAX is the hard array)
+    nodes, out, step = build(coll, seeds, standable, teleports, max_nodes=node_cap(argv[2]) - reserve, offsets=NAV_OFFSETS, ramps=True, body=True, crouch=None if NO_CROUCH else standable_crouched)
+    pruned = cut = pockets = ladder_nodes = ladder_segments = 0
     lost = []
     if not NO_PRUNE:
         nodes, out, pruned = prune_dead_ends(nodes, out, seeds)
         out, cut = cut_sink_entries(nodes, out, seeds)
+    if plan:
+        nodes, out, ladder_nodes, ladder_segments = add_ladders(coll, nodes, out, plan)
     if not NO_POCKETS:
         nodes, out, pockets, lost = pocket_routes(coll, nodes, out, [tuple(f[0]) for f in flags] + [tuple(st[0]) for st in starts] + [tuple(i[0]) for i in items], len(flags))
     data = pack(nodes, out)
     Path(argv[2]).write_bytes(data)
     kinds = [k for row in out for _, k, _ in row]
     print(f"mp_nav_bake: {len(nodes)} nodes at {step} wu, {len(kinds)} links (walk {kinds.count(LINK_WALK)}, drop {kinds.count(LINK_DROP)}, "
-          f"teleport {kinds.count(LINK_TELEPORT)}, crouch {kinds.count(LINK_WALK_CROUCH)}) from {len(seeds)} seeds -> {argv[2]} {len(data)} B, {time.time() - t0:.0f} s"
-          f"{f', {len(scenery)} placed solids' if scenery else ''}{f', {pruned} dead-end nodes pruned' if pruned else ''}{f', {cut} drop links into item pits cut' if cut else ''}{f', {pockets} pocket waypoints' if pockets else ''}{f', {len(lost)} POCKETS DROPPED over the 7% cap (' + ', '.join(f'{p[0]:.0f},{p[1]:.0f} needs {n or "?"}' for p, n in lost[:6]) + ')' if lost else ''}")
+          f"teleport {kinds.count(LINK_TELEPORT)}, crouch {kinds.count(LINK_WALK_CROUCH)}, climb {kinds.count(LINK_CLIMB)}) from {len(seeds)} seeds -> {argv[2]} {len(data)} B, {time.time() - t0:.0f} s"
+          f"{f', {len(scenery)} placed solids' if scenery else ''}{f', {pruned} dead-end nodes pruned' if pruned else ''}{f', {cut} drop links into item pits cut' if cut else ''}{f', {ladder_segments} ladder segments ({ladder_nodes} nodes)' if ladder_segments else ''}{f', {pockets} pocket waypoints' if pockets else ''}{f', {len(lost)} POCKETS DROPPED over the 7% cap (' + ', '.join(f'{p[0]:.0f},{p[1]:.0f} needs {n or "?"}' for p, n in lost[:6]) + ')' if lost else ''}")
     return 0
 
 
