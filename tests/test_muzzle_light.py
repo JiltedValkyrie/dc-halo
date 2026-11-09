@@ -49,11 +49,10 @@ class MuzzleLightTests(unittest.TestCase):
         self.assertIn("if (!m->live || gameplay.tick - m->tick > 1u) continue;", glow)   # the shot's tick and the next only
         self.assertIn("L->ambient[j] = shz_fmaf(gain * muzzle_light_def[m->kind].rgb[j], a, L->ambient[j]);", glow)
         self.assertIn("#define MUZZLE_GLOW_K 0.5f", LEVEL)   # sword_glow_object's weight
-        self.assertIn("#define MUZZLE_GLOW_FP_K 0.25f", LEVEL)   # Gouache b9: the gun and arms at half
         self.assertEqual(function("placement_lighting").count("muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);"), 2)   # both queries
         self.assertIn("if (object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP) return 0;", function("muzzle_reaches"))
         self.assertIn("const int sword = sword_reaches(c, r) || muzzle_reaches(c, r);", function("placement_lighting"))   # the query follows the shot
-        self.assertIn("muzzle_glow_object(cam, 0.25f, &fp_lit, MUZZLE_GLOW_FP_K);", LEVEL)   # the gun and arms at every level but SIMPLE
+        self.assertIn("muzzle_glow_object(cam, 0.25f, &fp_lit, MUZZLE_GLOW_K);", LEVEL)   # the gun and arms at every level but SIMPLE
 
 
 if __name__ == "__main__":
