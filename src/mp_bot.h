@@ -147,7 +147,7 @@ static inline const mp_bot_persona_t *mp_bot_persona_row(unsigned i) {
         { 80, 50, 120,  30,  70,  0, MP_STICK_FOLLOW, 0, { WPN_SHOTGUN, WPN_RIFLE, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },             /* 4 Bravo: charges, sprays */
         { 50, 35, 100,  50,  50,  0, MP_STICK_FOLLOW, 0, { WPN_PISTOL, WPN_NEEDLER, WPN_PLASMA_PISTOL, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },       /* 5 Echo: kites */
         { 30, 70, 130,  70,  60,  0, MP_STICK_NONE,   0, { WPN_PLASMA_PISTOL, MP_PREF_NONE, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },    /* 6 Kilo: whatever is nearest, wanders */
-        { 70, 45, 110,  40,  80,  1, MP_STICK_NONE,   0, { WPN_ROCKET, WPN_SHOTGUN, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },            /* 7 Tango: splash */
+        { 70, 45, 110,  40,  80,  1, MP_STICK_NONE,   0, { WPN_ROCKET, WPN_SNIPER, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },             /* 7 Tango: splash */
         /* the quirk personas (Scholar's names, docs/archive/multiplayer/MP_BOT_QUIRKS_DESIGN.md; Ranger is the one camper) */
         { 30, 60, 100,  40,  20,  0, MP_STICK_NONE,   0, { WPN_PISTOL, WPN_RIFLE, MP_PREF_NONE, MP_PREF_NONE },                 55, 0, 0, 0, 100, 0 },                /* 8 Walker: strolls the lane, calm until shot */
         { 65, 45,  95,  45,  30,  0, MP_STICK_NONE,   0, { WPN_PISTOL, WPN_PLASMA_RIFLE, MP_PREF_NONE, MP_PREF_NONE },          100, 5, 0, 0, 100, 0 },               /* 9 Teabagger: competent, taunts only when safe */

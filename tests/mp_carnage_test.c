@@ -59,16 +59,16 @@ int main(void) {
     CHECK(find_at("Place", 50) >= 0 && find_at("Name", 125) >= 0 && find_at("Score", 250) >= 0 && find_at("Kills", 350) >= 0 && find_at("Assists", 410) >= 0 && find_at("Deaths", 500) >= 0);
     CHECK(said_y[find("Place")] == 126);   /* row 7 */
     CHECK(find("Red Team") < 0 && find("1st") >= 0 && said_y[find("1st")] == 144 && find("3rd") >= 0 && find("3rd=") < 0);   /* no tie mark in a row (:2838) */
-    CHECK(find("Zealot") >= 0 && find("Zealot") < find("Ranger") && find("Ranger") < find(MP_HUD_HUMAN_NAME) && find(MP_HUD_HUMAN_NAME) < find("Ultra"));
-    CHECK(said_x[find("Zealot")] == 125 && said_y[find("Zealot")] == 144 && said_y[find("Ranger")] == 162);   /* 18 apart */
-    CHECK(said_c[find("5")] == MW_WHITE && said_c[find("Zealot")] == MP_CARNAGE_PAPER_FEET);   /* the best of a column white, the rest the paper */
+    CHECK(find("Gad8008") >= 0 && find("Gad8008") < find("Eggman") && find("Eggman") < find(MP_HUD_HUMAN_NAME) && find(MP_HUD_HUMAN_NAME) < find("Jedi007"));
+    CHECK(said_x[find("Gad8008")] == 125 && said_y[find("Gad8008")] == 144 && said_y[find("Eggman")] == 162);   /* 18 apart */
+    CHECK(said_c[find("5")] == MW_WHITE && said_c[find("Gad8008")] == MP_CARNAGE_PAPER_FEET);   /* the best of a column white, the rest the paper */
     CHECK(said_c[find_at("0", 500)] == MW_WHITE);   /* the fewest deaths */
     { int lit = 0; for (int i = 0; i < said_n; i++) if (said_x[i] == 410 && !strcmp(said[i], "1")) lit += said_c[i] == MW_WHITE; CHECK(lit == 2); }   /* every tied best */
     CHECK(find("B =quit    A =pick game") >= 0 && said_y[find("B =quit    A =pick game")] == 410);
     CHECK(accent == 0 && you_bar == 1 && scrim == 1);
     reset();
     mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_WAIT, 1);
-    CHECK(find("B =quit    A =pick game") < 0 && find("B =back") < 0 && said_c[find("Zealot")] == MP_CARNAGE_PAPER_DOSSIER);   /* the first 5 s: no prompt */
+    CHECK(find("B =quit    A =pick game") < 0 && find("B =back") < 0 && said_c[find("Gad8008")] == MP_CARNAGE_PAPER_DOSSIER);   /* the first 5 s: no prompt */
     reset();
     mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PAUSE, 0);
     CHECK(find("B =back") >= 0);
@@ -78,7 +78,7 @@ int main(void) {
     mp_scoreboard_draw(&sink, &g, 0);
     CHECK(board == 1 && find("Place") >= 0 && find("Name") >= 0 && find("Score") >= 0 && find("Kills") < 0 && find("Assists") < 0 && find("Deaths") < 0);
     CHECK(find("Tied for 3rd place with 3") >= 0 && said_y[find("Tied for 3rd place with 3")] < said_y[find("Place")]);   /* the title row: the score line */
-    CHECK(said_c[find(MP_HUD_HUMAN_NAME)] != said_c[find("Zealot")] && accent == 0);
+    CHECK(said_c[find(MP_HUD_HUMAN_NAME)] != said_c[find("Gad8008")] && accent == 0);
 
     /* team slayer: blue ahead, its row first; names in their team's colour; the scoreboard in two columns, red left */
     mp_variant_slayer(&v, 1);
