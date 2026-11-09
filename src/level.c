@@ -6580,6 +6580,12 @@ static dynlight_frame_light_t sword_lights[SWORD_LIGHTS_MAX];   /* the held ener
 static int sword_light_count;
 static void muzzle_lights_forget(void);   /* #154: with the muzzle lights (sword_lights_update) */
 #if SERIAL_VERBOSE
+static uint32_t fbp_frame, fbp_rows;
+static uint64_t fbp_ns[2];
+static uint32_t fbp_n[2];
+static uint8_t fbp_prev_on = 2;   /* #199 probe (fb_probe_frame): 2 = no frame of the window yet */
+#endif
+#if SERIAL_VERBOSE
 static uint32_t fp_probe_kinds;   /* #195 probe (fp_marker_probe): the weapon kinds printed this level */
 #endif
 static uint32_t model_count;
@@ -7160,6 +7166,9 @@ static void unload_models_resident(void) {
     held_count = 0;   /* last frame's held weapons belong to the old models (sword_lights_update reads them) */
     sword_light_count = 0;
     muzzle_lights_forget();   /* #154: last level's shots */
+#if SERIAL_VERBOSE
+    fbp_frame = 0; fbp_ns[0] = fbp_ns[1] = 0; fbp_n[0] = fbp_n[1] = 0; fbp_prev_on = 2;   /* #199 probe: once a level */
+#endif
 #if SERIAL_VERBOSE
     fp_probe_kinds = 0;   /* #195 probe: once per weapon kind a level */
 #endif
@@ -23042,6 +23051,79 @@ static void vfx_quad(const pvr_poly_hdr_t *hdr, float z, float u0, float v0, flo
     v.flags = PVR_CMD_VERTEX_EOL; v.x = w; v.u = u1; pvr_prim(&v, sizeof(v));
 }
 
+#if SERIAL_VERBOSE
+/* #199 probe (PARITYTEST only, 0 B in release): what the T3 video filter would cost, before any filter code. Once a level, FBP_ROWS rows a boot at most.
+ * (1) LAYER: from frame FBP_START of play, FBP_PAIRS frames with and FBP_PAIRS without one full-screen quad textured from last frame's framebuffer
+ *     (KOS pvr_get_front_buffer as an X32 stride texture, 0 VRAM), at alpha 1/255 so the picture does not change; the GPU render times (stats_present_ns,
+ *     the render of the frame before) are averaged per side. Skipped under AA 2X: the framebuffer is 1280 wide, over the 992 px stride limit (KOS pvr_txr.h).
+ * (2) READ: the CPU reads 80 x 120 framebuffer pixels (every 8th of every 4th row), uncached, and makes the rgb / luma ratio of each (the chroma path's work).
+ *     Timing only: the 64-bit view's pixel order is a HYPOTHESIS, the values are not used. */
+#define FBP_START 150u
+#define FBP_PAIRS 64u
+#define FBP_ROWS 8u
+static void fb_probe_read(const uint16_t *fb, unsigned width) {
+    const uint64_t t0 = timer_us_gettime64();
+    uint32_t sum = 0;
+    for (unsigned y = 0; y < 120u; y++)
+        for (unsigned x = 0; x < 80u; x++) sum += ((const volatile uint16_t *)fb)[(y * 4u) * width + x * 8u];
+    const uint64_t t1 = timer_us_gettime64();
+    float acc = 0.0f;
+    for (unsigned y = 0; y < 120u; y++)
+        for (unsigned x = 0; x < 80u; x++) {
+            const uint16_t p = ((const volatile uint16_t *)fb)[(y * 4u) * width + x * 8u];
+            const float r = (float)(p >> 11), g = (float)((p >> 5) & 63u) * 0.5f, b = (float)(p & 31u);
+            const float k = shz_invf(shz_fmaf(0.299f, r, shz_fmaf(0.587f, g, 0.114f * b)) + 1.0f);
+            acc += (r + g + b) * k;
+        }
+    const uint64_t t2 = timer_us_gettime64();
+    printf("FBPROBE read 9600 px %lu us, read + ratio %lu us (sum %lu acc %.0f)\n", (unsigned long)(t1 - t0), (unsigned long)(t2 - t1), (unsigned long)sum, (double)acc);
+}
+static void fb_probe_frame(void) {
+    if (!serial_verbose || fbp_rows >= FBP_ROWS || !walk_mode || cinema_mode || pause_active) return;
+    const uint32_t f = fbp_frame++;
+    if (f < FBP_START || f > FBP_START + 2u * FBP_PAIRS) return;
+    if (screen_fsaa) {
+        if (f == FBP_START) { fbp_rows++; printf("FBPROBE skipped: AA 2X framebuffer 1280 px wide, over the 992 px stride limit\n"); }
+        return;
+    }
+    const unsigned width = screen_low ? 320u : screen_wide ? 768u : 640u, height = screen_low ? 240u : 480u;
+    uint16_t *fb = (uint16_t *)pvr_get_front_buffer();
+    if (f == FBP_START) fb_probe_read(fb, width);
+    if (fbp_prev_on < 2u && stats_present_ns) { fbp_ns[fbp_prev_on] += stats_present_ns; fbp_n[fbp_prev_on]++; }
+    if (f == FBP_START + 2u * FBP_PAIRS) {
+        fbp_rows++;
+        fbp_prev_on = 2;
+        const float on = fbp_n[1] ? (float)fbp_ns[1] * 1e-6f * shz_invf((float)fbp_n[1]) : 0.0f, off = fbp_n[0] ? (float)fbp_ns[0] * 1e-6f * shz_invf((float)fbp_n[0]) : 0.0f;
+        printf("FBPROBE layer %ux%u: GPU on %.2f ms off %.2f ms delta %.2f ms (n %lu / %lu)\n", width, height, (double)on, (double)off, (double)(on - off),
+               (unsigned long)fbp_n[1], (unsigned long)fbp_n[0]);
+        return;
+    }
+    fbp_prev_on = (uint8_t)(f & 1u);
+    if (!fbp_prev_on) return;
+    pvr_poly_cxt_t c;
+    pvr_poly_hdr_t hdr;
+    const unsigned tw = screen_low ? 512u : 1024u, th = screen_low ? 256u : 512u;
+    pvr_txr_set_stride(width);
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED | PVR_TXRFMT_X32_STRIDE, tw, th, (pvr_ptr_t)fb, PVR_FILTER_BILINEAR);
+    c.gen.culling = PVR_CULLING_NONE; c.gen.fog_type = PVR_FOG_DISABLE;
+    c.depth.comparison = PVR_DEPTHCMP_ALWAYS; c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    pvr_poly_compile(&hdr, &c);
+    pvr_prim(&hdr, sizeof(hdr));
+    const float u1 = (float)width * shz_invf((float)tw), v1 = (float)height * shz_invf((float)th);
+    const float sx = 640.0f * hud_scale_x + 2.0f * hud_off, sy = 480.0f * hud_scale;
+    pvr_vertex_t v = { 0 };
+    v.z = 600.0f; v.argb = 0x01ffffffu;   /* alpha 1/255: the picture does not change */
+    for (int k = 0; k < 4; k++) {
+        v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.x = (k & 1) ? sx : 0.0f; v.y = (k & 2) ? sy : 0.0f;
+        v.u = (k & 1) ? u1 : 0.0f; v.v = (k & 2) ? v1 : 0.0f;
+        pvr_prim(&v, sizeof(v));
+    }
+}
+#else
+#define fb_probe_frame() ((void)0)
+#endif
+
 /* After pvr_list_begin(PVR_LIST_TR_POLY): the video look of the cutscene frame, first in the list. */
 static void screen_fx_video_draw(const cinematic_frame_t *frame) {
     if (!frame || !frame->screen_video) {
@@ -27757,6 +27839,7 @@ static void render_world(void) {
 #endif
     PROFILE_JOB(FP_SHADOW, draw_shadow_volumes());   /* the opaque modifier list: the shadow volumes the opaque model pass queued (shadow_volume.h) */
     pvr_list_begin(PVR_LIST_TR_POLY);
+    fb_probe_frame();   /* #199 probe: PARITYTEST only */
     screen_fx_video_draw(cinema_mode ? cinematic_frame() : NULL);   /* F-X1-VIDEO: the footage look first in the list (a full bin drops the late polygons); NULL outside a cutscene counts the idle frames that give the VRAM back */
     hud_game_cover(!pause_active && (firefight_ui_cover() || MP_UI_COVER()));   /* #81: no HUD messages under the terminal / START overlay; #91: nor under the MP report */
     if(!pause_active && walk_mode && !cinema_mode) hud_game_messages_first();   /* MSGFIRST (hud_game.h): the HUD messages go in before the world's translucent polygons, the last to be lost on a full TA buffer */
