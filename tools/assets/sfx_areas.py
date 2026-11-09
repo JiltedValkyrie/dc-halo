@@ -621,9 +621,9 @@ SCENARIO_MULTIPLAYER = 1   # scenario `type` (export_weapons.SCENARIO_MULTIPLAYE
 MP_RESPAWN_SOUNDS = (29, 31, 27)   # matg multiplayer_information[0].sounds: countdown_for_respawn, player_respawn, teleporter_activate (OpenCE game/game_engine_multiplayer_sounds.c enum)
 MP_MODE_SOUNDS = {   # the announcer set src/level.c mp_level_sounds_load makes resident per type (the MUST lines, Lead call 11-04): matg rows, 0-based; docs/archive/multiplayer/MP_MODE_*.md
     "slayer": (1, 14, 15, 16, 17, 18, 21, 35),   # game_over, double_kill..killing_spree, slayer, team_slayer
-    "king": (1, 2, 3, 30, 32, 36, 39, 40, 42),   # + team_king_of_the_hill, hill_move, countdown_timer_end
+    "king": (1, 2, 3, 30, 32, 36, 39, 40, 42),   # + team_king_of_the_hill, hill_move, countdown_timer_end (#206: the kill streaks load late outside Slayer, level.c mp_level_sounds_late)
     "ctf": (1, 8, 9, 10, 11, 12, 13, 22, 28),   # blue / red has_the_flag, flag_returned, score, capture_the_flag, flag_failure
-    "oddball": (0, 1, 19, 30, 33, 42),   # play_ball, oddball, team_oddball
+    "oddball": (0, 1, 2, 3, 19, 30, 33, 42),   # play_ball, oddball, team_oddball; #206: one minute / 30 seconds (free for all, oddball.c :453-476)
     "race": (1, 20, 26, 34, 42),   # race, team_race, countdown_timer
 }
 MP_PINNED_SOUNDS = tuple(sorted(set(MP_RESPAWN_SOUNDS).union(*MP_MODE_SOUNDS.values())))   # every row a match of any type makes resident: the plan counts them, a missing one fails the bake (mp_missing_pins)

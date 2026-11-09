@@ -1306,6 +1306,7 @@ static void mp_level_input_send(const controls_out_t *co, int blocked);
 static void mp_level_snapshot_send(const controls_out_t *co);   /* one latest state after the frame's ticks */
 static int mp_level_vehicles_present(void);   /* the match map has a vehicles.bin: its engine loops load before the ambience (below mp_level_sounds_load) */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
+static void mp_level_sounds_late(void);   /* #206: the announcer lines that may give, after every other sound */
 static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's death sound (voice_event; below mp_level_step) */
 #include "mp_items.h"
 #include "mp_item_rest.h" /* F15.itemrest: the pose a netgame item rests in (pickups_settle_placed, mp_item_refill) */
@@ -38689,6 +38690,9 @@ resident_fallback:
             const uint32_t shot_bytes = vehsound_preload_shots();
             printf("MULTIPLAYER vehicle one-shots: %lu B resident last (AICA %lu of %lu B)\n", (unsigned long)shot_bytes, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
         }
+#if DCE_MULTIPLAYER
+        if (mp_mode) mp_level_sounds_late();   /* #206: last of all */
+#endif
         if (campaign_mode)
             printf("AICA TIERS: T1 %lu KB, T2 voices %lu KB, T3 beds %lu KB, variety %lu KB, details %lu KB, T4a allies %lu KB, T4 chatter %lu KB = %lu of %lu KB\n", (unsigned long)(aica_t1 / 1024),
                    (unsigned long)((aica_t2 - aica_t1) / 1024), (unsigned long)((aica_t3 - aica_t2) / 1024), (unsigned long)((aica_var - aica_first) / 1024),
@@ -45972,9 +45976,12 @@ static void mp_level_sounds_load(void) {
     }
     /* the ACTIVE type's announcer set (Lead call 11-04: its MUST lines resident at 11 kHz, no streaming; docs/archive/multiplayer/MP_MODE_*.md: King 106 KB, CTF 174 KB,
      * Oddball 41 KB (+16 Team), Race 30 KB). A line not resident is silent and logged once (mp_level_sound_start). */
-    static const uint8_t set_king[] = { 36, 40, 39, 30, 42, 1, 2, 3 }, set_king_team[] = { 32, 40, 39, 30, 42, 1, 2, 3 };
+    /* #206 (Parity's OpenCE check 11-09): the kill streaks play in every type (game_engine.c :5300-5330, :8740-8855): outside Slayer they load last (mp_level_sounds_late,
+     * the bake's plan keeps CTF the heaviest set). The time calls are King's and Oddball's only (king.c :549-570, oddball.c :453-476): 2 / 3 free for all; a team game calls
+     * 4-7 (not baked: tools/assets/sfx_areas.py MP_MODE_SOUNDS), so team King no longer holds 2 / 3 */
+    static const uint8_t set_king[] = { 36, 40, 39, 30, 42, 1, 2, 3 }, set_king_team[] = { 32, 40, 39, 30, 42, 1 };
     static const uint8_t set_ctf[] = { 22, 11, 8, 13, 10, 12, 9, 1, 28 };
-    static const uint8_t set_oddball[] = { 19, 0, 42, 1, 30 }, set_oddball_team[] = { 33, 19, 0, 42, 1, 30 };
+    static const uint8_t set_oddball[] = { 19, 0, 42, 1, 30, 2, 3 }, set_oddball_team[] = { 33, 19, 0, 42, 1, 30 };
     static const uint8_t set_race[] = { 20, 26, 42, 1 }, set_race_team[] = { 34, 20, 26, 42, 1 };
     static const uint8_t set_slayer[] = { 14, 15, 16, 17, 18, 21, 1 }, set_slayer_team[] = { 14, 15, 16, 17, 18, 35, 1 };   /* the kill streaks, the type's name, game over (announcer table, Junior 391086) */
     const uint8_t *set = NULL;
@@ -45997,6 +46004,24 @@ static void mp_level_sounds_load(void) {
     }
     printf("MULTIPLAYER sounds: %u of the matg's %d, countdown + respawn%s %s; %s set %u lines, %u NOT resident\n", found, MP_SOUND_COUNT, r->tele_n ? " + teleporter" : "", bad ? "NOT resident (no matg row, no sfx index row or no AICA room)" : "resident",
            mp_type_names[r->type], set_n, mode_bad);
+}
+
+/* #206: the announcer lines that may give (after every other sound, the vehicles' one-shots included: a full map such as Sidewinder keeps all it had): the kill streaks
+ * in a type that is not Slayer (game_engine.c :5300-5330; packed on every map, the Slayer set pins them). A line with no AICA room is silent and
+ * logged once when it is due (mp_level_sound_start); DEPARTURE: OpenCE has every line resident. */
+static void mp_level_sounds_late(void) {
+    mp_run_t *r = mp_run;
+    if (!r || r->match.game.v.mode == MP_MODE_SLAYER) return;
+    static const uint8_t late[] = { 14, 15, 16, 17, 18 };
+    const unsigned n = sizeof(late);
+    unsigned in = 0;
+    for (unsigned k = 0; k < n; k++) {
+        const uint32_t t = r->sound_tag[late[k]];
+        if (t == UINT32_MAX) continue;
+        preload_sound(t);
+        in += sfx_preload(t) >= 0;
+    }
+    printf("MULTIPLAYER sounds late: %u of %u lines resident (AICA %lu of %lu B)\n", in, n, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
 }
 
 static void mp_level_sound_start(mp_run_t *r, int sound) {   /* _game_engine_play_multiplayer_sound: unspatialized_impulse_sound_new(tag, 1.0) */
