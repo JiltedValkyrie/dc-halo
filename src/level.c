@@ -10776,13 +10776,22 @@ static int load_models(const char *name) {
     placed_resident_count=0;   /* rebuilt below, after the spawns' models (the pool was emptied by unload_models) */
     /* F122 (b14: a30 cutscene_bridge never showed the span): a baked scene's load binds no device, so the bridge row kept device -1 and drew its rest pose (arms retracted, frame 0
      * = the bind pose, host checked) although cinema_devices runs the machines and the scene's device_set_position moves it. The torpedo bridge row (bridge_always) takes the device
-     * its name names, bound by the gameplay load; nothing else in a scene changes. OpenCE: the scene's objects are the game's (devices.c device_set_position, hs.c). */
-    if(campaign_mode && cinema_mode && map_current()!=MAP_A10)
+     * its name names, bound by the gameplay load (#143 widened it to every machine row, below). OpenCE: the scene's objects are the game's (devices.c device_set_position, hs.c). */
+    /* #143 (c10 x50 control_door_a stayed shut): EVERY machine row takes its device, not only the bridge (Parity A-wide 2026-11-08): OpenCE draws each machine at its
+     * device's position in a scene as in play (hs.c:14648 device_set_position -> devices.c:993 / :1040), there is no "driven by this scene" filter. Every valid device:
+     * one the gameplay load did not bind (its row is in another BSP: c10 x50 plays the door in interiorb after an exteriora gameplay load) is bound here to this row,
+     * devices_bind writing the frame and the bound flag only, never the position (devices.c:245-256), so the device keeps what the game and the scene's events gave it
+     * (device_place's initial one at a fresh start); the next gameplay load clears the binds (devices_clear_area). a10 never (F78 / F82: cinema_devices 0 there). */
+    if(campaign_mode && cinema_mode && map_current()!=MAP_A10) {
+        unsigned bound=0,fresh=0;
         for(uint32_t i=0;i<placement_count;i++) {
             placement_t *p=&placements[i];
-            if(p->kind==5 && models[p->model].bridge_always && p->script_name>=0 && p->script_name<DEVICE_NAMES && devices.dev[p->script_name].valid && devices.dev[p->script_name].bound)
-                p->device=p->script_name;
+            if(p->kind!=5 || p->script_name<0 || p->script_name>=DEVICE_NAMES || !devices.dev[p->script_name].valid) continue;
+            if(!devices.dev[p->script_name].bound) { devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r);fresh++; }
+            p->device=p->script_name;bound++;
         }
+        printf("CINE DEVICES: %u machine rows bound to their devices (%u bound by this scene load)\n",bound,fresh);   /* one row per scene BSP load */
+    }
     if(campaign_mode && !cinema_mode) {
 #if DCE_MULTIPLAYER
         if (DEVICES_RESIDENT)
@@ -38443,6 +38452,8 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         if(models[model].shadow_lifepod) cine_lifepod_scene=1;
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
         p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
+        /* #143 B: a scene's machine (object_create_anew control_door_a) is the game's device of its name (hs.c:14648 -> devices.c:993): posed from it, as the static row (A) */
+        if(p->kind==5 && cinema_devices && a->object_index<DEVICE_NAMES && devices.dev[a->object_index].valid && devices.dev[a->object_index].bound) p->device=(int16_t)a->object_index;
         p->non_speaking=a->non_speaking;p->lod=a->lod;   /* OP_LOD: the dce-map-editor per-actor LOD */
         p->shadow_hero=a->shadow_hero;   /* OP_HERO: the dce-map-editor Hero shadow */
         p->hidden=a->hidden;   /* OP_HIDE: posed and mounted (it may carry children), never drawn */
