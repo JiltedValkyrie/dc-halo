@@ -45576,11 +45576,12 @@ static void mp_carnage_frame_draw(int in_pause) {
     const int theme = pause_menu ? pause_menu->theme : 0;
     const map_info_t *mi = map_info(map_current());
     const char *title = mi ? mi->title : "";
-    mw_mp_saira = 1;   /* F-MP-SAIRA: the report and the scoreboard on Saira while the match holds the pak */
-    if (in_pause) mp_carnage_draw(gallery_mw(), &mp_live->game, title, MP_CARNAGE_PAUSE, theme);
+    const int rec_room = crt_filter_mode() == VIDEO_CRT_GRAMPA;   /* #231: the report's rows on the Halo LARGE face, bigger (mp_carnage.h); the scoreboard keeps Saira */
+    mw_mp_saira = !rec_room;   /* F-MP-SAIRA: the report and the scoreboard on Saira while the match holds the pak */
+    if (in_pause) mp_carnage_draw(gallery_mw(), &mp_live->game, title, MP_CARNAGE_PAUSE, theme, rec_room);
     else if (mp_live->game.over && mp_run && mp_run->end_ticks >= MP_LEVEL_POSTGAME_DELAY_TICKS)
-        mp_carnage_draw(gallery_mw(), &mp_live->game, title, mp_run->end_ticks >= MP_LEVEL_PROMPT_TICKS ? (mp_mode == 2 ? MP_CARNAGE_PROMPT_ROOM : MP_CARNAGE_PROMPT) : MP_CARNAGE_WAIT, theme);
-    else if (mp_live->game.over || mp_score_held) mp_scoreboard_draw(gallery_mw(), &mp_live->game, theme);
+        mp_carnage_draw(gallery_mw(), &mp_live->game, title, mp_run->end_ticks >= MP_LEVEL_PROMPT_TICKS ? (mp_mode == 2 ? MP_CARNAGE_PROMPT_ROOM : MP_CARNAGE_PROMPT) : MP_CARNAGE_WAIT, theme, rec_room);
+    else if (mp_live->game.over || mp_score_held) { mw_mp_saira = 1; mp_scoreboard_draw(gallery_mw(), &mp_live->game, theme); }
     mw_mp_saira = 0;
 }
 /* Once a frame: the postgame report's prompt is up and A (pick game: the MULTIPLAYER page) or B (quit: MAIN, mp_quit) was pressed (game_engine.c:5349-5369,

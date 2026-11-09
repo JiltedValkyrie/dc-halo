@@ -61,12 +61,18 @@ static inline const char *mp_carnage_type_name(const mp_game_t *g) {
 
 static inline const char *mp_carnage_place(int place) { const char *t = mp_hud_text(MP_STR_PLACE_1ST + (place < 15 ? place : 15)); return t ? t : ""; }
 
-/* The postgame CARNAGE REPORT. map_title: the menu's name of the map; mode: MP_CARNAGE_*; theme: the menus' (0 FEET FIRST, 1 DOSSIER). */
-static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const char *map_title, int mode, int theme) {
-    enum { LINE = 18, RIGHT = 590 };
+/* The postgame CARNAGE REPORT. map_title: the menu's name of the map; mode: MP_CARNAGE_*; theme: the menus' (0 FEET FIRST, 1 DOSSIER);
+ * rec_room: #231 (her ask: hard to read under FILTER REC ROOM, 320x240 + bleed): the rows and heads at MP_CARNAGE_REC_PCT, MP_CARNAGE_REC_LINE apart (the caller draws
+ * them on the Halo LARGE face) */
+#define MP_CARNAGE_REC_PCT 110   /* Gouache 11-09: B; 120 % let the heads touch */
+#define MP_CARNAGE_REC_LINE 20   /* 8 rows end at y 300, clear of the strip at 410 */
+static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const char *map_title, int mode, int theme, int rec_room) {
+    enum { RIGHT = 590 };
+    const int LINE = rec_room ? MP_CARNAGE_REC_LINE : 18;
     static const int16_t col[7] = { 50, 125, 250, 350, 410, 500, RIGHT };   /* the tab stops, then the right edge */
     const uint32_t paper = theme == 1 ? MP_CARNAGE_PAPER_DOSSIER : MP_CARNAGE_PAPER_FEET;
     char line[96], value[16];
+    const int pct = rec_room ? MP_CARNAGE_REC_PCT : 100;
     s->rect(s->user, 0, 0, 640, 480, MW_SCRIM);
     const int title_w = mw_text_fit(s, MW_FONT_HEADER, col[0], 48, "CARNAGE REPORT", MW_HEAD, RIGHT - col[0], MW_HEADER_SCALE, 70, 0);   /* y 48: inside the action-safe edge */
     snprintf(line, sizeof(line), "%s    %s    %s", mp_carnage_type_name(g), map_title ? map_title : "", g->over ? "GAME OVER" : "IN PROGRESS");
@@ -75,13 +81,13 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
         const int first = mp_carnage_first_team(g);
         for (int k = 0; k < 2; k++) {
             const int t = k ? !first : first, y = (4 + k) * LINE;
-            mw_text_fit(s, MW_FONT_ITEM, col[0], y, t ? "Blue Team" : "Red Team", t ? MP_CARNAGE_BLUE : MP_CARNAGE_RED, 200 - col[0] - 6, 100, 70, 0);
+            mw_text_fit(s, MW_FONT_ITEM, col[0], y, t ? "Blue Team" : "Red Team", t ? MP_CARNAGE_BLUE : MP_CARNAGE_RED, 200 - col[0] - 6, pct, 70, 0);
             mp_hud_score_text(g, g->team_score[t], 1, value);
-            mw_text_fit(s, MW_FONT_ITEM, 200, y, value, paper, col[3] - 200, 100, 70, 0);
+            mw_text_fit(s, MW_FONT_ITEM, 200, y, value, paper, col[3] - 200, pct, 70, 0);
         }
     }
     const char *head[6] = { mp_hud_text(67), mp_hud_text(68), mp_carnage_score_name(g), mp_hud_text(69), mp_hud_text(70), mp_hud_text(71) };
-    for (int c = 0; c < 6; c++) mw_text_fit(s, MW_FONT_ITEM, col[c], 7 * LINE, head[c] ? head[c] : "", paper, col[c + 1] - col[c] - 6, 100, 70, 0);
+    for (int c = 0; c < 6; c++) mw_text_fit(s, MW_FONT_ITEM, col[c], 7 * LINE, head[c] ? head[c] : "", paper, col[c + 1] - col[c] - 6, pct, 70, 0);
     mp_carnage_row_t rows[MP_MAX_PLAYERS];
     const int n = mp_carnage_rows(g, rows);
     int32_t best_score = INT32_MIN;
@@ -96,15 +102,15 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
     for (int i = 0; i < n; i++) {
         const int who = rows[i].player, y = (8 + i) * LINE;
         const mp_player_t *p = &g->p[who];
-        if (who == 0) s->rect(s->user, col[0] - 8, y - 14, RIGHT - col[0] + 16, LINE, MP_CARNAGE_YOU);
-        mw_text_fit(s, MW_FONT_ITEM, col[0], y, mp_carnage_place(rows[i].place), paper, col[1] - col[0] - 6, 100, 70, 0);
-        mw_text_fit(s, MW_FONT_ITEM, col[1], y, mp_hud_name(g, who), g->v.teams ? ((p->team & 1) ? MP_CARNAGE_BLUE : MP_CARNAGE_RED) : paper, col[2] - col[1] - 6, 100, 70, 0);
+        if (who == 0) s->rect(s->user, col[0] - 8, y - LINE + 4, RIGHT - col[0] + 16, LINE, MP_CARNAGE_YOU);
+        mw_text_fit(s, MW_FONT_ITEM, col[0], y, mp_carnage_place(rows[i].place), paper, col[1] - col[0] - 6, pct, 70, 0);
+        mw_text_fit(s, MW_FONT_ITEM, col[1], y, mp_hud_name(g, who), g->v.teams ? ((p->team & 1) ? MP_CARNAGE_BLUE : MP_CARNAGE_RED) : paper, col[2] - col[1] - 6, pct, 70, 0);
         mp_hud_score_text(g, p->score, 0, value);
-        mw_text_fit(s, MW_FONT_ITEM, col[2], y, value, p->score == best_score ? MW_WHITE : paper, col[3] - col[2] - 6, 100, 70, 0);
+        mw_text_fit(s, MW_FONT_ITEM, col[2], y, value, p->score == best_score ? MW_WHITE : paper, col[3] - col[2] - 6, pct, 70, 0);
         const unsigned stat[3] = { p->kills, p->assists, p->deaths };
         for (int c = 0; c < 3; c++) {
             snprintf(value, sizeof(value), "%u", stat[c]);
-            mw_text_fit(s, MW_FONT_ITEM, col[3 + c], y, value, stat[c] == best[c] ? MW_WHITE : paper, col[4 + c] - col[3 + c] - 6, 100, 70, 0);
+            mw_text_fit(s, MW_FONT_ITEM, col[3 + c], y, value, stat[c] == best[c] ? MW_WHITE : paper, col[4 + c] - col[3 + c] - 6, pct, 70, 0);
         }
     }
     if (mode == MP_CARNAGE_WAIT) return;

@@ -54,7 +54,7 @@ int main(void) {
 
     /* the postgame report: OpenCE's places (game_engine.c:2832-2957) */
     reset();
-    mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PROMPT, 0);
+    mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PROMPT, 0, 0);
     CHECK(find("CARNAGE REPORT") >= 0 && find("SLAYER    BLOOD GULCH    GAME OVER") < 0 && find("SLAYER    BLOOD GULCH    IN PROGRESS") >= 0);
     CHECK(find_at("Place", 50) >= 0 && find_at("Name", 125) >= 0 && find_at("Score", 250) >= 0 && find_at("Kills", 350) >= 0 && find_at("Assists", 410) >= 0 && find_at("Deaths", 500) >= 0);
     CHECK(said_y[find("Place")] == 126);   /* row 7 */
@@ -68,14 +68,18 @@ int main(void) {
     { int eq = 0; for (int i = 0; i < said_n; i++) eq += strchr(said[i], '=') != NULL; CHECK(eq == 0); }   /* her order 2026-11-09: no '=' on the report */
     CHECK(accent == 0 && you_bar == 1 && scrim == 1);
     reset();
-    mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_WAIT, 1);
+    mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_WAIT, 1, 0);
     CHECK(find("PICK GAME") < 0 && find("QUIT") < 0 && find("BACK") < 0 && said_c[find("Gad8008")] == MP_CARNAGE_PAPER_DOSSIER);   /* the first 5 s: no prompt */
     reset();
-    mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PAUSE, 0);
+    mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PAUSE, 0, 0);
     CHECK(find("BACK") >= 0 && said_y[find("BACK")] == 410 && find("QUIT") < 0);
     reset();
-    mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PROMPT_ROOM, 0);
+    mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PROMPT_ROOM, 0, 0);
     CHECK(find("BACK TO ROOM") >= 0 && find("QUIT") > find("BACK TO ROOM"));
+    reset();   /* #231 REC ROOM: rows MP_CARNAGE_REC_LINE apart (Gouache B), the strip where it was */
+    mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PROMPT, 0, 1);
+    CHECK(said_y[find("Place")] == 7 * MP_CARNAGE_REC_LINE && said_y[find("Gad8008")] == 8 * MP_CARNAGE_REC_LINE && said_y[find("Eggman")] == 9 * MP_CARNAGE_REC_LINE);
+    CHECK(said_y[find("PICK GAME")] == 410 && you_bar == 1);
 
     /* the scoreboard: place, name, score only; the viewer brightened; the panel behind */
     reset();
@@ -90,7 +94,7 @@ int main(void) {
     mp_game_init(&g, &v, 4, teams);
     g.team_score[0] = 9; g.team_score[1] = 12; g.over = 1;
     reset();
-    mp_carnage_draw(&sink, &g, "HANG 'EM HIGH", MP_CARNAGE_PROMPT, 0);
+    mp_carnage_draw(&sink, &g, "HANG 'EM HIGH", MP_CARNAGE_PROMPT, 0, 0);
     CHECK(find("TEAM SLAYER    HANG 'EM HIGH    GAME OVER") >= 0);
     CHECK(find("Blue Team") >= 0 && find("Blue Team") < find("Red Team") && said_y[find("Blue Team")] == 72 && said_y[find("Red Team")] == 90);
     CHECK(find_at("12", 200) == find("Blue Team") + 1);
