@@ -18,7 +18,8 @@
  *   - the sounds: game/game_engine_multiplayer_sounds.c (the matg multiplayer_information[0].sounds index enum, sound_is_queueable, the queue).
  *
  * DEPARTURES (tracker F15):
- *   - names: OpenCE prints each player's profile name. The human is MP_HUD_HUMAN_NAME, the bots Scholar's seven (mp_hud_bot_names; docs/archive/multiplayer/MP_BOT_NAMES.md).
+ *   - names: OpenCE prints each player's profile name. The human is MP_HUD_HUMAN_NAME, the bots 7 of Scholar's 14 drawn a match (mp_hud_bot_names, mp_hud_bot_draw;
+ *     docs/archive/multiplayer/MP_BOT_NAMES.md).
  *   - "Hold BACK for score" (string 100): the Dreamcast pad has no BACK and v1 has no scoreboard; the first 15 s show the score line (the scoreboard's title)
  *     in its place. The game-over outcome shows on the same line (OpenCE opens the scoreboard by itself then: post_rasterize_in_game, postgame_delay).
  *   - assists: mp_engine.h mp_record_assists (game_statistics.c:205-222), the ranking's last tie break.
@@ -243,12 +244,31 @@ static inline int mp_hud_format(char *out, int cap, const char *format, const mp
 /* A player's name (DEPARTURE: OpenCE prints the profile name; Scholar's pick, docs/archive/multiplayer/MP_BOT_NAMES.md). The bots take the rows of
  * mp_hud_bot_names: free for all, bot p row p; Team Slayer, the bots on red the odd rows (1, 3, 5, 7) and those on blue the even ones (2, 4, 6), in slot order,
  * so each side mixes Covenant and UNSC names. A side with more bots than its rows (7 bots, the human on red: 4 blue bots) takes the first row nobody has. */
-static const char *const mp_hud_bot_names[MP_MAX_PLAYERS - 1] = { "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango" };
-static inline const char *mp_hud_name(const mp_game_t *g, int player) {
+#define MP_BOT_NAME_ROWS 14   /* = MP_PERSONA_COUNT (mp_bot.h): name row = persona row */
+static const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango",
+                                                                "Foxtrot", "Major", "Yankee", "Delta", "Hunter", "Hog", "Grunt" };   /* #169 S0: Scholar's rows 8..14 */
+/* #169 S0 (Lead option B 2026-11-09): the match's seven name rows, drawn without repeat from the 14 by the match seed (online: WELCOME's seed, so every console
+ * draws the same; no wire field). DEPARTURE (OpenCE has no bots). */
+static inline void mp_hud_bot_draw(mp_game_t *g, uint32_t seed) {
+    uint8_t all[MP_BOT_NAME_ROWS];
+    for (unsigned i = 0; i < MP_BOT_NAME_ROWS; i++) all[i] = (uint8_t)i;
+    uint32_t x = seed ? seed : 0x9e3779b9u;
+    for (unsigned k = 0; k < MP_MAX_PLAYERS - 1; k++) {   /* Fisher-Yates over the first seven */
+        x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+        const unsigned j = k + x % (MP_BOT_NAME_ROWS - k);
+        const uint8_t t = all[k]; all[k] = all[j]; all[j] = t;
+        g->bot_row[k] = (uint8_t)(all[k] + 1u);
+    }
+}
+static inline unsigned mp_hud_bot_row(const mp_game_t *g, unsigned row) {   /* the drawn row of name row `row` (0..6) */
+    row = row < MP_MAX_PLAYERS - 1u ? row : 0u;
+    return g->bot_row[row] ? g->bot_row[row] - 1u : row;
+}
+static __attribute__((noinline, unused)) const char *mp_hud_name(const mp_game_t *g, int player) {   /* one copy: ten callers inlined it, +1.2 KB with the #169 draw */
     if (player == 0) return g->name[0] ? g->name[0] : g->human[0] ? g->human : MP_HUD_HUMAN_NAME;
     if (player < 0 || player >= g->count || player >= MP_MAX_PLAYERS) return "";
     if (g->name[player]) return g->name[player];
-    if (!g->v.teams) return mp_hud_bot_names[player - 1];
+    if (!g->v.teams) return mp_hud_bot_names[mp_hud_bot_row(g, (unsigned)player - 1u)];
     unsigned used = 0;
     int row = 0;
     for (int p = 1; p <= player; p++) {
@@ -258,13 +278,13 @@ static inline const char *mp_hud_name(const mp_game_t *g, int player) {
         used |= 1u << r;
         row = r;
     }
-    return mp_hud_bot_names[row];
+    return mp_hud_bot_names[mp_hud_bot_row(g, (unsigned)row)];
 }
 
 /* A network slot's name: a human's own from the ticket, a bot the row of its wire slot, so a bot reads the same on every console. A wire name left empty: never a blank label. */
-static inline const char *mp_hud_wire_name(unsigned wire, unsigned humans, const char *human) {
+static inline const char *mp_hud_wire_name(const mp_game_t *g, unsigned wire, unsigned humans, const char *human) {
     if (wire < humans) return human && human[0] ? human : MP_HUD_HUMAN_NAME;
-    return mp_hud_bot_names[wire - 1u < MP_MAX_PLAYERS - 1u ? wire - 1u : 0u];
+    return mp_hud_bot_names[mp_hud_bot_row(g, wire - 1u)];
 }
 
 /* ---- the sounds (game/game_engine_multiplayer_sounds.c) ---- */

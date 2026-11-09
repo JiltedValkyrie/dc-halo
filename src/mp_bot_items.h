@@ -8,7 +8,7 @@
  *     a health pack 0 for the roam (the retreat looks for health packs by kind, mp_bot_retreat), grenades and ammo 0 (the bots throw none, their rifle's
  *     rounds are the level's); a gate (want_weapons) puts every weapon and power value at 0.
  *   - respawn_tick: a taken spot comes back at its next period tick (mp_item_spot_due: game_time % period == 0).
- *   - persona: the bot's name row (mp_hud.h mp_hud_bot_names, the same seven rows as mp_bot_persona_row: Zealot .. Tango). */
+ *   - persona: the bot's name row (mp_hud.h mp_hud_bot_names, the same 14 rows as mp_bot_persona_row: Zealot .. Grunt; #169 S0 draws 7 a match). */
 #ifndef MP_BOT_ITEMS_H
 #define MP_BOT_ITEMS_H
 

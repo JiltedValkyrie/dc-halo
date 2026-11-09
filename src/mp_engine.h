@@ -108,6 +108,7 @@ typedef struct {
     const char *name[MP_MAX_PLAYERS];         /* a network match: each player's name, this console's in row 0; NULL offline (mp_hud_name) */
     uint8_t count;                            /* players in the game, slots 0..count-1 */
     uint8_t over;                             /* game_engine_end_game called */
+    uint8_t bot_row[MP_MAX_PLAYERS - 1];      /* #169 S0: name row k draws mp_hud_bot_names[bot_row[k] - 1] (mp_hud_bot_draw); 0 = row k itself */
     int32_t tick;                             /* game_time */
     char human[MP_HUMAN_NAME_CHARS + 1];      /* player 0's name (the CUSTOMISE NAME; OpenCE: the profile name); empty: mp_hud.h MP_HUD_HUMAN_NAME */
 } mp_game_t;

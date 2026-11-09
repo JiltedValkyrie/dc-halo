@@ -46752,11 +46752,11 @@ static void mp_level_gone(mp_run_t *r, int p) {
 static void mp_level_roster_looks(mp_run_t *r) {
     const mp_net_ticket_t *t = &r->online.ticket;
     const unsigned me = t->me;
-    r->match.game.name[0] = mp_hud_wire_name(me, t->humans, t->player[me].name);
+    r->match.game.name[0] = mp_hud_wire_name(&r->match.game, me, t->humans, t->player[me].name);
     for (int p = 1; p < r->match.game.count; p++) {
         const unsigned wire = (unsigned)mp_snapshot_slot(me, (unsigned)p);
-        r->match.game.name[p] = mp_hud_wire_name(wire, t->humans, wire < NET_MAX_HUMANS ? t->player[wire].name : NULL);
-        r->bot[p - 1].persona = (uint8_t)(wire ? wire - 1u : me - 1u);
+        r->match.game.name[p] = mp_hud_wire_name(&r->match.game, wire, t->humans, wire < NET_MAX_HUMANS ? t->player[wire].name : NULL);
+        r->bot[p - 1].persona = (uint8_t)mp_hud_bot_row(&r->match.game, wire ? wire - 1u : me - 1u);
     }
     unsigned wf = 0;
     for (unsigned w = 0; w < t->humans; w++) if (t->player[w].colour & NET_COLOUR_FEMALE) wf |= 1u << w;
@@ -49624,18 +49624,19 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         r->match.hook.user = r;
         for (int p = 0; p < MP_MAX_PLAYERS; p++) r->blow[p] = GP_TARGET_NONE;
         mp_dv_reset_all(&mp_dv);
+        mp_hud_bot_draw(&r->match.game, online ? online->match.seed : r->rng);   /* #169 S0: 7 of the 14 persona / name rows, the same on every console */
         for (int b = 0; b < MP_LEVEL_BOTS; b++) {
             mp_bot_init(&r->bot[b], b + 1, r->skill, r->rng ^ (0x9e3779b9u * (uint32_t)(b + 1)));
             if (online) continue;
-            if (b + 1 < r->match.game.count) r->bot[b].persona = mp_bot_persona_of(mp_hud_name(&r->match.game, b + 1), mp_hud_bot_names, MP_MAX_PLAYERS - 1);   /* F15.r: its name's row (Zealot .. Tango) */
+            if (b + 1 < r->match.game.count) r->bot[b].persona = mp_bot_persona_of(mp_hud_name(&r->match.game, b + 1), mp_hud_bot_names, MP_BOT_NAME_ROWS);   /* F15.r: its name's row (#169: 14 rows) */
         }
         if (online) {   /* network names and rows by wire slot, so a bot is the same on every console; a guest shows the host on its own free row. Wire order is locked: these never move. */
             const unsigned me = mp_level_me(r);
-            r->match.game.name[0] = mp_hud_wire_name(me, r->online.ticket.humans, r->online.ticket.player[me].name);
+            r->match.game.name[0] = mp_hud_wire_name(&r->match.game, me, r->online.ticket.humans, r->online.ticket.player[me].name);
             for (int p = 1; p < r->match.game.count; p++) {
                 const unsigned wire = (unsigned)mp_snapshot_slot(me, (unsigned)p);
-                r->match.game.name[p] = mp_hud_wire_name(wire, r->online.ticket.humans, wire < NET_MAX_HUMANS ? r->online.ticket.player[wire].name : NULL);
-                r->bot[p - 1].persona = (uint8_t)(wire ? wire - 1u : me - 1u);
+                r->match.game.name[p] = mp_hud_wire_name(&r->match.game, wire, r->online.ticket.humans, wire < NET_MAX_HUMANS ? r->online.ticket.player[wire].name : NULL);
+                r->bot[p - 1].persona = (uint8_t)mp_hud_bot_row(&r->match.game, wire ? wire - 1u : me - 1u);
             }
         }
         {
