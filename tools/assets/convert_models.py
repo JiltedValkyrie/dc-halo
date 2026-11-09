@@ -465,6 +465,15 @@ SHADER_METER = 32
 SHADER_SH4DER = 64
 SH4DER_SHADERS = {"weapons\\energy sword\\shaders\\es blade top": 1, "weapons\\energy sword\\shaders\\es blade bottom": 1}
 SH4DER_FALLBACK = (0.0, 1.0, 1.0)   # the sword light's tag colour (ligh 'energy sword dynamic'), when the base map cannot be read
+# #178 (a10 bridge alert lens, 'levels\a10\shaders\light siren'): a map-less soso (no base, multipurpose or detail map) whose colour is only its animation colour
+# constant. OpenCE lights it with that constant (rasterizer_xbox_models.c:1931-1953 self_illumination_color; :1840 binds base_map NONE, and
+# rasterizer_xbox.c:1346 binds no texture for NONE). The port had no texture for it and skipped the part (level.c draw_part_missing), so the lens drew hollow.
+# Such a shader is drawn flat in its colour, opaque and unlit (level.c MODEL_SHADER_FLAT). The colour rides in the shader's base field as 0xBBGGRR (glass_rgb_set order).
+# Scoped to this one shader and to the builds that place the alert_light model (Lead 2026-11-08: d40 and the wizard test map too, the same hollow lens).
+# Every other build keeps the old output (no flag). a10's obj-light lock is map-less white and stays as it was.
+SHADER_FLAT = 1 << 24
+FLAT_SOSO_SHADERS = ("levels\\a10\\shaders\\light siren",)
+FLAT_SOSO_MAPS = ("a10", "d40", "wizard")
 CC_BITMAP_MODELS = ("characters\\elite\\elite", "characters\\grunt\\grunt", "characters\\elite\\elite_special\\elite_special",
                     "characters\\cyborg\\cyborg")   # the Chief: FIREFIGHT's Chief bots draw his armour map in their own colour (convert_bitmaps.py CHIEF_BOT_COLOURS); an actor-less Chief draws the base map as before
 _CC_MASKS = {}
@@ -661,6 +670,23 @@ def shader_two_sided(shader):
 
 
 COUNTDOWN_LIMIT = 255   # numeric limit byte of a countdown display shader (src/level.c NUM_LIMIT_COUNTDOWN): no weapon counter has a limit that high
+
+
+def flat_colour(sh):
+    """#178: the 0xBBGGRR colour of a FLAT_SOSO_SHADERS soso with no base, multipurpose or detail map and one constant animation colour (lower = upper,
+    not black) in a FLAT_SOSO_MAPS build, else None. Every other shader and build: None."""
+    if cb.BUILD_MAP not in FLAT_SOSO_MAPS or not sh or not getattr(sh, "tag", None) or getattr(sh, "cls", None) != "soso" \
+            or getattr(sh, "path", None) not in FLAT_SOSO_SHADERS:
+        return None
+    n = sh.tag.node
+    if n["base map"] or n["multipurpose map"] or n["detail map"]:
+        return None
+    lo = tuple(float(c) for c in n["animation color lower bound"])
+    hi = tuple(float(c) for c in n["animation color upper bound"])
+    if lo != hi or not any(lo):
+        return None
+    r, g, b = (max(0, min(255, round(c * 255))) for c in lo)
+    return r | g << 8 | b << 16
 
 
 def numeric_flags(sh):
@@ -920,6 +946,7 @@ def convert(m, tag, only_low=False):
     # Change colours, step 1: the shaders whose vertices carry the change colour mask (with RED in the high nibble where the pad byte has it)
     cc_src = {i: c for i, s in enumerate(shaders) for c in [None if only_low else cc_vertex_source(s["shader"], tag.path)] if c is not None}
     cc_map = {i: c for i, s in enumerate(shaders) for c in [cc_vertex_source(s["shader"], tag.path, CC_BITMAP_MODELS)] if c is not None}   # step 2
+    flat_of = {i: c for i, s in enumerate(shaders) for c in [flat_colour(s["shader"])] if c is not None}   # #178: the flat soso colours (0xBBGGRR)
 
     def cc_pad(v, tris, sh, red_too):
         """v with the change colour mask in the pad byte (RED kept in the high nibble when red_too) -> (v, part flag)."""
@@ -1327,8 +1354,8 @@ def convert(m, tag, only_low=False):
         return cb.base_map(sh)
     is_meter = lambda sh: GALLERY and sh is not None and sh.tag is not None and sh.cls == "smet" and bool(sh.tag.node["map"])  # noqa: E731
     sec["shaders"] = b"".join(struct.pack("<IHHII", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), kind_map(s["shader"])[1],
-                     cut_base[i] if i in cut_base else 0xFFFFFFFF if kind_map(s["shader"])[0] is None else kind_map(s["shader"])[0],
-                     sides(i, s) | numeric_flags(s["shader"]) | (SHADER_METER if is_meter(s["shader"]) else 0) | ((SHADER_CC | cc_src[i] << 16) if i in cc_src else 0) |
+                     flat_of[i] if i in flat_of else cut_base[i] if i in cut_base else 0xFFFFFFFF if kind_map(s["shader"])[0] is None else kind_map(s["shader"])[0],
+                     sides(i, s) | numeric_flags(s["shader"]) | (SHADER_METER if is_meter(s["shader"]) else 0) | (SHADER_FLAT if i in flat_of else 0) | ((SHADER_CC | cc_src[i] << 16) if i in cc_src else 0) |
                      ((SHADER_CC_MAP | cc_map[i] << 16) if i in cc_map else 0) | ((SHADER_SH4DER | sh4der_effect(s["shader"]) << 20) if sh4der_effect(s["shader"]) else 0))
                      for i, s in enumerate(shaders))
     sec["geoms"] = b"".join(struct.pack("<HH4x", f, c) for f, c in out_geoms)
