@@ -54,6 +54,7 @@
 #define MP_BOT_NEAR_TRIES 3          /* #40 cause 6 (mp_bot_nearest_seen): a plan's end nodes are the nearest of this many the bot's ray reaches */
 #define MP_BOT_NEAR_Z 0.5f           /* wu over feet and node for that ray: the bake's link ray height (tools/assets/mp_nav_bake.py CHEST) */
 #define MP_BOT_PLAN_TICKS 30        /* a bot plans at most once a second; a failed plan is retried (or the goal given up) after this */
+#define MP_BOT_UNREACH_TICKS 150    /* #227 (b8, Lead): a plan with no route (a void, a ladder the graph lacks) turns the hunt and the type's objective off this long (5 s): it roams */
 #define MP_BOT_PLAN_EXPAND 256       /* closed-node cap of one A* (Senior 2026-11-03; Junior measures the ms on hardware) */
 
 enum { MP_BOT_SPAWN, MP_BOT_ROAM, MP_BOT_ENGAGE, MP_BOT_RETREAT, MP_BOT_DEAD };
@@ -217,6 +218,7 @@ typedef struct {
     int16_t goal_node, goal_item, skip_item;   /* skip_item: the item whose route failed, passed over until a plan succeeds */
     float goal_pos[3];              /* the goal goal_node was found for (mp_nav_nearest only when it moves) */
     int32_t plan_tick;              /* no plan before this tick */
+    int32_t unreach_until;          /* #227: no hunt, no objective before this tick (mp_bot_no_route) */
     float known[3];                 /* the target's last sensed position */
     float aim_err[3];
     float strafe;
@@ -607,6 +609,10 @@ static inline int mp_bot_wander_node(mp_bot_t *b, const mp_bot_world_t *w) {
     return b->anchor;
 }
 
+/* #227 (her Boarding Action log: 24 BOT stuck rows, route 0/0 plan_failed 1, a bot chasing her across a void): a goal with no route is never kept */
+static inline void mp_bot_no_route(mp_bot_t *b, int32_t tick) { b->plan_failed = 0; b->unreach_until = tick + MP_BOT_UNREACH_TICKS; }
+static inline int mp_bot_unreachable(const mp_bot_t *b, int32_t tick) { return tick < b->unreach_until; }
+
 /* Roam goal: a Team Slayer follower keeps to its mate; else the item it wants most for the walk (value x the persona's pref over distance), else a
  * wander node; kept until reached or gone. */
 static inline void mp_bot_roam(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_t *o) {
@@ -624,7 +630,7 @@ static inline void mp_bot_roam(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_
     if (b->goal_item >= 0 && (b->goal_item >= w->item_count || !mp_bot_item_wanted(b, w, b->goal_item))) b->goal_item = -1;
     const int give_up = b->plan_failed && w->tick >= b->plan_tick;   /* no route a second ago: another goal */
     if (give_up) {
-        b->plan_failed = 0;
+        mp_bot_no_route(b, w->tick);
         if (b->goal_item >= 0) {
             if (b->goal_item < MP_BOT_ITEM_BITS) b->items_unreach[(unsigned)b->goal_item >> 5] |= 1u << ((unsigned)b->goal_item & 31u);
             b->skip_item = b->goal_item; b->goal_item = -1;
@@ -795,6 +801,8 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
         const mp_bot_persona_t *p = mp_bot_persona(b);
         const int32_t lost = w->tick - (b->eyes_tick > b->state_tick ? b->eyes_tick : b->state_tick);
         if (!fresh && p && p->aggression < 50 && lost < MP_BOT_WATCH_TICKS) return;   /* lost sight, a cautious persona: holds and watches where it was, for MP_BOT_WATCH_TICKS (#40) */
+        if (b->plan_failed && w->tick >= b->plan_tick) mp_bot_no_route(b, w->tick);
+        if (mp_bot_unreachable(b, w->tick)) { mp_bot_roam(b, w, o); return; }   /* #227: no way to it (across a void): roam, items, fire if it shows */
         if (d > MP_BOT_MELEE_WU && w->tick >= b->wall_until) mp_bot_go(b, w, b->known, o);   /* hunt: to where it was last sensed, and stop at melee reach (issue #18: not onto it, into its body); not while a BLOCKED chase stands (wall_until) */
         return;
     }
@@ -940,7 +948,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     memset(o, 0, sizeof(*o));
     if (b->self < 0 || b->self >= w->count) return;
     if (!w->body[b->self].alive) {
-        b->state = MP_BOT_DEAD; b->target = MP_NONE; b->route_n = b->route_i = 0; b->need_route = b->route_more = b->plan_failed = 0;
+        b->state = MP_BOT_DEAD; b->target = MP_NONE; b->route_n = b->route_i = 0; b->need_route = b->route_more = b->plan_failed = 0; b->unreach_until = 0;
         b->goal_node = MP_NAV_NONE; b->goal_item = b->skip_item = -1;
         memset(b->items_unreach, 0, sizeof(b->items_unreach));   /* a new spawn: another place, other routes */
         b->tb_n = 0; b->hold_until = 0; b->wall_until = 0;   /* a death ends a teabag, a cover hold and a wall hold */

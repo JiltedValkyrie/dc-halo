@@ -1103,6 +1103,26 @@ int main(void) {
         CHECK(!mp_bot_item_wanted(&f1, &fw, 0), "vehicle up: nobody");
     }
 
+    {   /* #227 (her Boarding Action log: bots chased her across a void, route 0/0 plan_failed 1, for minutes): a hunt with no route is dropped for 5 s (it roams), then tried again */
+        reset(2);
+        grid(); nav.link_count = 0; for (int i = 0; i < GW * GW; i++) nodes[i].count = 0;   /* no links: no route anywhere */
+        world.nav = &nav;
+        body[1].pos[0] = 22.0f; body[1].pos[1] = 22.0f;
+        self.range = 5.0f; self.fight = 3.0f;   /* out of range: it hunts */
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        world.tick = 0; think(&b, 8, &o);
+        world.tick = MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        CHECK(b.state == MP_BOT_ENGAGE && o.move && !mp_bot_unreachable(&b, world.tick), "out of range: hunts");
+        CHECK(mp_bot_plan(&b, &world, &work, 0) == -1 && b.plan_failed, "no route to it");
+        world.tick += MP_BOT_PLAN_TICKS; think(&b, 8, &o);
+        CHECK(mp_bot_unreachable(&b, world.tick) && !b.plan_failed && b.state == MP_BOT_ENGAGE, "no route: the hunt is off for MP_BOT_UNREACH_TICKS, still engaged (fires if it shows)");
+        const int32_t until = b.unreach_until;
+        CHECK(until == world.tick + MP_BOT_UNREACH_TICKS, "5 s");
+        world.tick = until - 1; CHECK(mp_bot_unreachable(&b, world.tick), "within the 5 s: off");
+        world.tick = until; CHECK(!mp_bot_unreachable(&b, world.tick), "then the hunt again");
+        body[0].alive = 0; think(&b, 8, &o);
+        CHECK(b.unreach_until == 0, "a death clears it");
+    }
     printf("mp_bot: %d failures (mp_bot_t %u B)\n", failures, (unsigned)sizeof(mp_bot_t));
     return failures != 0;
 }
