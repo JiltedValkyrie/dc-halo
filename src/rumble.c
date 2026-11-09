@@ -42,6 +42,10 @@ static int pack_was_valid;
 static asset_pak tags;
 static int tags_open;
 static uint32_t frag_explosion_tag = GP_INVALID_ID;
+#if DCE_MULTIPLAYER
+/* #211 B: each weapon kind's trigger-0 projectile tag and its damage tag (rumble_mp_weapons, read at a match load, never in play). */
+static uint32_t mp_proj[WPN_TYPES], mp_damage[WPN_TYPES];
+#endif
 static float scripted_motors[2], scripted_max, scripted_timer, scripted_total, scripted_scale;
 static int scripted_active, scripted_stopping;
 static int paused;   /* rumble_pause: the pack is silent and rumble_update sends nothing; the scripted effect and its timers wait where they were */
@@ -192,6 +196,10 @@ void rumble_init(void) {
     memset(damage_cache, 0, sizeof(damage_cache));
     memset(variant_cache, 0, sizeof(variant_cache));
     damage_cursor = variant_cursor = 0;
+#if DCE_MULTIPLAYER
+    memset(mp_proj, 0xFF, sizeof(mp_proj));   /* GP_INVALID_ID: an empty table until rumble_mp_weapons (never 0: tag 0 is the scenario) */
+    memset(mp_damage, 0xFF, sizeof(mp_damage));
+#endif
     char path[64];
     snprintf(path, sizeof(path), "%s/tagindex.bin", map_root());
     if (!asset_tag_count()) asset_tagindex_open(path);
@@ -240,8 +248,36 @@ void rumble_fire_weapon(unsigned wpn_kind, int secondary) {
 /* A vehicle gun the player works fired (units/vehicles.h vehicle_type; trigger 1: the banshee's fuel rod). */
 void rumble_fire_vehicle(int vehicle_type, int trigger) { fire_kick(rf_vehicle_class(vehicle_type, trigger)); }
 
+#if DCE_MULTIPLAYER
+/* #211 B: OpenCE rumbles the hit player from the damage effect of the damage that hit, whoever fired it (objects/damage.c :1655-1690 -> effects/player_effects.c :1235-1280).
+ * An MP bot has no actor variant to walk; its shot carries the projectile (gameplay.c cause_damage gives a match hit the projectile's tag as the source), so each weapon
+ * kind's trigger-0 projectile -> impact (else attached) damage tag, the campaign walk's last two steps, is read here once a match load: one small tag read a kind present. */
+void rumble_mp_weapons(void) {
+    for (unsigned k = 0; k < WPN_TYPES; ++k) {
+        const wpn_trigger_def_t *t = weapon_trigger(k, 0);
+        const wpn_projectile_def_t *p = t ? weapon_projectile(t->projectile_def) : NULL;
+        mp_proj[k] = p ? p->tag : GP_INVALID_ID;
+        mp_damage[k] = GP_INVALID_ID;
+        if (!p) continue;
+        void *memory = NULL;
+        uint32_t size = 0;
+        const uint8_t *blob = load_tag(p->tag, &memory, &size);
+        mp_damage[k] = dependency_index(blob, size, PROJECTILE_IMPACT_DAMAGE);
+        if (mp_damage[k] == GP_INVALID_ID) mp_damage[k] = dependency_index(blob, size, PROJECTILE_ATTACHED_DAMAGE);
+        free(memory);
+    }
+}
+#endif
+
 void rumble_player_damage(uint32_t source, float effect_scale) {
+#if DCE_MULTIPLAYER
+    uint32_t damage_tag = source == GP_DAMAGE_SOURCE_FRAG_GRENADE ? frag_explosion_tag : GP_INVALID_ID;
+    for (unsigned k = 0; k < WPN_TYPES && damage_tag == GP_INVALID_ID; ++k)
+        if (source == mp_proj[k]) damage_tag = mp_damage[k];   /* a match shot: its projectile's damage (rumble_mp_weapons) */
+    if (damage_tag == GP_INVALID_ID) damage_tag = damage_tag_for_variant(source);
+#else
     uint32_t damage_tag = source == GP_DAMAGE_SOURCE_FRAG_GRENADE ? frag_explosion_tag : damage_tag_for_variant(source);
+#endif
     const damage_cache_t *d = damage_definition(damage_tag);
     if (!d) return;
     float factor = (1.0f - d->scale_floor) * effect_scale + d->scale_floor;

@@ -45950,6 +45950,7 @@ static int mp_level_vehicles_present(void) {
 static void mp_level_sounds_load(void) {
     mp_run_t *r = mp_run;
     if (!r) return;
+    rumble_mp_weapons();   /* #211 B: after rumble_init (hud/aim tags): a match hit rumbles from its projectile's damage, read here, never in play */
     for (int k = 0; k < MP_SOUND_COUNT; k++) r->sound_tag[k] = UINT32_MAX;
     const uint32_t matg = named_tag("gtam", "globals\\globals");
     asset_pak pak;

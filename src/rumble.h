@@ -10,6 +10,9 @@ void rumble_impulse(float low_scale, float low_duration, short low_transition,
                     float high_scale, float high_duration, short high_transition);
 /* Source is an actor-variant tag index, or GP_DAMAGE_SOURCE_FRAG_GRENADE. */
 void rumble_player_damage(uint32_t source, float effect_scale);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+void rumble_mp_weapons(void);   /* #211 B: a match load, after rumble_init and weapons.bin: each weapon kind's projectile -> damage tag */
+#endif
 /* Gunfire kicks (rumble_fire.h): the player's weapon (a WPN_ kind) fired, secondary = the charged plasma pistol shot; a vehicle gun the player works fired (vehicle_type, trigger).
  * Halo 2's short envelopes, campaign and FIREFIGHT (Halo: DCE DEPARTURE, user-approved 2026-10-25); OpenCE's own trigger effects stay tabled in rumble_fire.h. */
 void rumble_fire_weapon(unsigned wpn_kind, int secondary);

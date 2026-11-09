@@ -1027,6 +1027,10 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
 #endif
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
+#if DCE_MULTIPLAYER
+    /* #211 B: a match hit with no actor variant behind it (a bot's or a player's shot, its blast) rumbles from its projectile's damage (rumble.c rumble_mp_weapons) */
+    if (mp_match && rumble_source == GP_INVALID_ID && d->proj) rumble_source = d->proj->tag;
+#endif
     gameplay_player_t *pl = &g->player;
     gameplay_actor_t *a = NULL;
     if (body < 0) {
