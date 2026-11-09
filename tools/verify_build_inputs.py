@@ -424,7 +424,10 @@ def skull_model_problem(built: Path, map_name: str, root: Path = ROOT) -> str:
     if not report.is_file() or not tagindex.is_file():
         return "no skull_model.json / tagindex.bin"
     try:
-        tag = json.loads(report.read_text(encoding="utf-8"))["model_tag"]
+        rep = json.loads(report.read_text(encoding="utf-8"))
+        tag = rep["model_tag"]
+        if "own_bitmap" not in rep:
+            return "skull_model.json is from before #214 (the skull wears the floor texture, not its own map)"
         raw = tagindex.read_bytes()
         count = struct.unpack_from("<I", raw, 4)[0]
         if tag >= count:
