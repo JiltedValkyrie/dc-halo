@@ -13,6 +13,7 @@
 #include "level.h"
 #include "controls_ui.h"
 #include "bsp_xform.h"   /* bsp_vertex, XF_STRIDE, GUARD, outcode_k, pack_rgb and the chunk transform loops */
+#include "bsp_vpack.h"   /* F-BSP-VPACK: the 20 B vertex of a packed BSP (DCBS v8) and its unpack */
 #include "hud_game.h"
 #include "texcap.h"
 #include "menu_sink_hud.h"   /* mw_text_fit through the HUD quads (gallery_row_draw) */
@@ -875,7 +876,14 @@ static bsp_material *materials;
 static float *mat_zs;   /* per BSP material: its rung of the world depth ladder (env_reflect.h BSP_RANK_STEP), built at load, freed with the BSP */
 static bsp_cluster *clusters;
 static bsp_chunk *chunks;
-static bsp_vertex *vertices;
+static bsp_vertex *vertices;            /* NULL for a packed BSP (vpack): bsp_chunk_src unpacks a chunk at a time */
+static bsp_vpack_t *vpack;              /* F-BSP-VPACK (#138): a DCBS v8 file's 20 B vertices, cpack its per chunk grid rows */
+static const bsp_cpack_t *cpack;
+static bsp_vertex *vunpack;             /* the unpacked chunk: max_chunk_vertices x 32 B (muster 391 vertices = 12.2 KB) */
+static const bsp_chunk *vunpack_chunk;  /* the chunk vunpack holds (NULL: none; a lamp bake writes the packed colours, so it clears it) */
+#if SERIAL_VERBOSE
+static uint32_t vpack_us, vpack_verts, vpack_frames, vpack_worst_us, vpack_frame_us;   /* VPACK row at the level exit: the unpack time a frame */
+#endif
 static uint16_t *indices;
 typedef struct { shz_vec3_t tangent, bitangent, normal; int state; } bump_basis_t;
 static bump_basis_t *bump_basis;   /* lazy UV frame per chunk; no per-vertex light calculations */
@@ -3460,7 +3468,7 @@ static int load_assets(const char *name) {
         heap_frag_text(frag, sizeof(frag));
         printf("LOAD SHORT: %s needs %ld B; %s\n", path, n, frag);
     }
-    if (!bsp || (!bsp_kept && !loading_read(f, 0, bsp, (size_t)n)) || memcmp(bsp, "DCBS", 4) || *(uint32_t *)(bsp + 4) < 2 || *(uint32_t *)(bsp + 4) > 7) {
+    if (!bsp || (!bsp_kept && !loading_read(f, 0, bsp, (size_t)n)) || memcmp(bsp, "DCBS", 4) || *(uint32_t *)(bsp + 4) < 2 || *(uint32_t *)(bsp + 4) > BSP_VPACK_VERSION || (*(uint32_t *)(bsp + 4) == BSP_VPACK_VERSION && n < 160)) {
         printf("LOAD FAILED: %s: %ld bytes, %s, free RAM %lu KB\n", path, n, bsp ? "read or header" : "no contiguous block for the BSP", (unsigned long)(sys_free_ram() / 1024));
         heap_frag_row("load failed");
         heap_walk_row();
@@ -3482,6 +3490,18 @@ static int load_assets(const char *name) {
     clusters = (bsp_cluster *)(bsp + offsets[1]);
     chunks = (bsp_chunk *)(bsp + offsets[2]);
     vertices = (bsp_vertex *)(bsp + offsets[3]);
+    vpack = NULL; cpack = NULL; vunpack_chunk = NULL;
+    if (*(uint32_t *)(bsp + 4) == BSP_VPACK_VERSION) {   /* F-BSP-VPACK: @136 the chunk rows, @140 their count, @144 the vertex size (pack_bsp.py) */
+        uint32_t row_off, row_n, vbytes;
+        memcpy(&row_off, bsp + 136, 4); memcpy(&row_n, bsp + 140, 4); memcpy(&vbytes, bsp + 144, 4);
+        if (vbytes != BSP_VPACK_BYTES || row_n != counts[2] || (row_off & 3) || row_off > (uint32_t)n || ((uint32_t)n - row_off) / sizeof(bsp_cpack_t) < row_n) {
+            printf("LOAD FAILED: %s: packed vertex header\n", path);
+            return -1;
+        }
+        vpack = (bsp_vpack_t *)(bsp + offsets[3]);
+        cpack = (const bsp_cpack_t *)(bsp + row_off);
+        vertices = NULL;
+    }
     indices = (uint16_t *)(bsp + offsets[4]);
     portals = (bsp_portal *)(bsp + offsets[5]);
     portal_verts = (const float *)(bsp + offsets[6]);
@@ -3595,6 +3615,13 @@ static int load_assets(const char *name) {
             cluster_hi[chunks[i].cluster][k] = shz_fmaxf(cluster_hi[chunks[i].cluster][k], chunks[i].hi[k]);
         }
     }
+    free(vunpack); vunpack = NULL;
+    if (vpack && !(vunpack = memalign(32, (max_chunk_vertices ? max_chunk_vertices : 1) * sizeof(bsp_vertex)))) {   /* F-BSP-VPACK: the unpacked chunk */
+        printf("LOAD FAILED: %s: no RAM for the unpacked chunk (%lu B)\n", path, (unsigned long)(max_chunk_vertices * sizeof(bsp_vertex)));
+        return -1;
+    }
+    if (vpack) printf("VPACK: %s %lu vertices x %u B (%lu KB less than float), chunk scratch %lu B\n", path, (unsigned long)counts[3], BSP_VPACK_BYTES,
+                      (unsigned long)(counts[3] * (sizeof(bsp_vertex) - BSP_VPACK_BYTES) / 1024), (unsigned long)(max_chunk_vertices * sizeof(bsp_vertex)));
     if (!render_buffers_alloc(max_chunk_vertices > max_part_vertices ? max_chunk_vertices : max_part_vertices)) {   /* early: see render_buffers_alloc */
         upfail_note("render buffers", "no RAM right after the BSP (retried at the end)", UINT32_MAX, -1, (uint32_t)render_buffer_bytes());
         printf("Render buffers: refused right after the BSP (%lu KB free, %lu KB needed): retried at the end of the load\n",
@@ -3952,6 +3979,7 @@ static int load_assets_firefight(const char *name) {
     memset(offsets, 0, sizeof(offsets));
     memset(start_pos, 0, sizeof(start_pos));
     materials = NULL; chunks = NULL; vertices = NULL; indices = NULL; portals = NULL; portal_verts = NULL;
+    vpack = NULL; cpack = NULL; vunpack_chunk = NULL;
     detail_layers = NULL; world_env = NULL; flow_materials = 0;
     if (!map_data()->loaded) LOAD_FILE("map.bin", map_data_load());
     const map_data_t *md = map_data();
@@ -4128,6 +4156,7 @@ static void unload_bsp(void) {
     objcoll_clear();
     bsp_texanim_free();
     if (!bsp_in_arena) free(bsp);   /* the arena's block stays (BSP ARENA) */
+    free(vunpack); vunpack = NULL; vpack = NULL; cpack = NULL; vunpack_chunk = NULL;
     bsp_in_arena = 0;
     free(material_texture); free(xf); free(xf_out); free(xf_argb); free(xf_scr); free(chunk_order);
     free(pvs); free(chunk_owner); free(chunk_cone); free(material_detail_texture); free(material_env_texture); free(portal_adj_items);
@@ -5560,6 +5589,33 @@ static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *
 
 static void __attribute__((noinline)) chunk_strips_base(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_BASE, 0); }
 static void __attribute__((noinline)) chunk_strips_generic(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_GENERIC, 0); }
+/* F-BSP-VPACK: the float vertices of chunk c: the file's own (a float BSP), or the packed ones unpacked into vunpack (kept while the same chunk is asked again). */
+static const bsp_vertex *bsp_chunk_src(const bsp_chunk *c) {
+    if (!vpack) return &vertices[c->first_vertex];
+    if (vunpack_chunk != c) {
+#if SERIAL_VERBOSE
+        const uint64_t t0 = timer_us_gettime64();
+#endif
+        bsp_unpack(vunpack, vpack + c->first_vertex, c->vertex_count, &cpack[c - chunks], c->lo);
+        vunpack_chunk = c;
+#if SERIAL_VERBOSE
+        vpack_frame_us += (uint32_t)(timer_us_gettime64() - t0);
+        vpack_verts += c->vertex_count;
+#endif
+    }
+    return vunpack;
+}
+/* a vertex's baked colour, packed or not (the lamp bake) */
+static uint32_t *bsp_argb_at(uint32_t i) { return vpack ? &vpack[i].argb : &vertices[i].argb; }
+/* One vertex by its index in the BSP (the grass / snow shells keep absolute indices, the camera diagnostic the nearest chunk's first): a float BSP's own, else
+ * unpacked into *tmp with its chunk's row (chunks hold ascending, gapless vertex ranges: pack_bsp.py refuses any other file). */
+static const bsp_vertex *bsp_vertex_get(uint32_t i, bsp_vertex *tmp) {
+    if (!vpack) return &vertices[i];
+    uint32_t lo = 0, hi = counts[2];
+    while (hi - lo > 1) { const uint32_t mid = (lo + hi) / 2; if (chunks[mid].first_vertex <= i) lo = mid; else hi = mid; }
+    bsp_unpack(tmp, vpack + i, 1, &cpack[lo], chunks[lo].lo);
+    return tmp;
+}
 /* WORLD SERIES (HIGH): the same loops with the 64 B two-volume vertex (separate copies, so the 32 B ones above stay as they were) */
 static void __attribute__((noinline)) chunk_strips_base_m2(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_BASE, 1); }
 static void __attribute__((noinline)) chunk_strips_generic_m2(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_GENERIC, 1); }
@@ -5567,7 +5623,7 @@ static void __attribute__((noinline)) chunk_strips_generic_m2(const bsp_chunk *c
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
 static void draw_chunk(const bsp_chunk *c) {
     if (surf_xf_chunk != c) xf_clip_alpha = 0;   /* an alpha chunk only once the transform below says so; surf layer B keeps layer A's */
-    const bsp_vertex *src = &vertices[c->first_vertex];
+    const bsp_vertex *src = bsp_chunk_src(c);
     if (bsd_list) { bsd_t0 = timer_us_gettime64(); bsd_dst_chunk = 0; }   /* the VERBOSE BSP view times this chunk (bsd_chunk_end) */
     if (detail_mode) {
         frame_detail_chunks++;
@@ -13752,7 +13808,7 @@ static int lamp_present(uint16_t object) {
 }
 
 static void lamp_bake_apply(void) {
-    if (lamp_bake.on || !dyn_set.light_count || !vertices || !chunks || !counts[2]) return;
+    if (lamp_bake.on || !dyn_set.light_count || !(vertices || vpack) || !chunks || !counts[2]) return;
     lamp_bake.on = 1;
     if (!(lamp_bake.lights = malloc(dyn_set.light_count * sizeof(*lamp_bake.lights)))) return;
     for (uint32_t i = 0; i < dyn_set.light_count; i++)
@@ -13772,8 +13828,10 @@ static void lamp_bake_apply(void) {
             if (dd < fl->radius * fl->radius) dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN, &d.l[d.count++]);
         }
         if (!d.count) continue;
+        const bsp_vertex *src = bsp_chunk_src(ch);
         for (uint32_t v = 0; v < ch->vertex_count; v++) {
-            bsp_vertex *s = &vertices[ch->first_vertex + v];
+            const bsp_vertex *s = &src[v];
+            uint32_t *argb = bsp_argb_at(ch->first_vertex + v);
             const shz_vec3_t n = world_oct_normal(s->lu, s->lv);
             float rgb[3] = { 0.0f, 0.0f, 0.0f };
             dynlight_shade(&d, s->x, s->y, s->z, n.x, n.y, n.z, rgb);
@@ -13789,21 +13847,23 @@ static void lamp_bake_apply(void) {
                 lamp_bake.cap = cap;
             }
             lamp_bake.index[lamp_bake.count] = ch->first_vertex + v;
-            lamp_bake.orig[lamp_bake.count++] = s->argb;
-            uint32_t out = s->argb & 0xff000000u;
+            lamp_bake.orig[lamp_bake.count++] = *argb;
+            uint32_t out = *argb & 0xff000000u;
             for (int k = 0; k < 3; k++) {
                 const int shift = 16 - 8 * k;
-                const float b = (float)((s->argb >> shift) & 255u) + rgb[k] * 255.0f;
+                const float b = (float)((*argb >> shift) & 255u) + rgb[k] * 255.0f;
                 out |= (uint32_t)(b > 255.0f ? 255.0f : b) << shift;
             }
-            s->argb = out;
+            *argb = out;
         }
     }
+    vunpack_chunk = NULL;   /* the packed colours changed under the unpacked chunk */
 }
 
 static void lamp_bake_revert(void) {
-    for (uint32_t k = 0; vertices && k < lamp_bake.count; k++)
-        vertices[lamp_bake.index[k]].argb = lamp_bake.orig[k];
+    for (uint32_t k = 0; (vertices || vpack) && k < lamp_bake.count; k++)
+        *bsp_argb_at(lamp_bake.index[k]) = lamp_bake.orig[k];
+    vunpack_chunk = NULL;
     lamp_bake.count = 0;
     free(lamp_bake.lights);
     lamp_bake.lights = NULL;
@@ -16114,9 +16174,10 @@ static void portal_doors_build(void) {
         for (uint32_t i = 0; i < counts[2]; i++) {   /* the leak rule, once per BSP: portal_door.h */
             const bsp_chunk *c = &chunks[i];
             const int culled = bsp_wound && !materials[c->material].two_sided;
+            const bsp_vertex *src = n_list ? bsp_chunk_src(c) : NULL;
             for (uint32_t j = 0; j < n_list; j++) {
                 const portal_door_t *pd = &portal_door[list[j]];
-                chunk_gate[i] |= (uint64_t)portal_door_leak_chunk(&pd->plane, c->lo, c->hi, (const float *)&vertices[c->first_vertex], sizeof(bsp_vertex) / sizeof(float),
+                chunk_gate[i] |= (uint64_t)portal_door_leak_chunk(&pd->plane, c->lo, c->hi, (const float *)src, sizeof(bsp_vertex) / sizeof(float),
                                                                   c->vertex_count, &indices[c->first_index], c->index_count, bsp_strips, culled) << (2 * pd->slot);
             }
         }
@@ -20890,7 +20951,7 @@ static int bump_setup(const bsp_chunk *c) {
     if (!f->state) {
         f->state = -1;
         const uint16_t *ix = indices + c->first_index;
-        const bsp_vertex *v = vertices + c->first_vertex;
+        const bsp_vertex *v = bsp_chunk_src(c);
         for (uint32_t p = 0; p < c->index_count && f->state < 0;) {
             uint32_t n = bsp_strips ? ix[p++] : 3;
             if (n > c->index_count - p) break;
@@ -21070,7 +21131,7 @@ static void ng_rebuild(int snow) {
         const float by = cam[1] < c->lo[1] ? c->lo[1] - cam[1] : cam[1] > c->hi[1] ? cam[1] - c->hi[1] : 0.0f;
         if (shz_vec2_magnitude_sqr(shz_vec2_init(bx, by)) > reach_sq) continue;
         const uint16_t *idx = &indices[c->first_index];
-        const bsp_vertex *src = &vertices[c->first_vertex];
+        const bsp_vertex *src = bsp_chunk_src(c);
         for (uint32_t p = 0; p < c->index_count;) {   /* as the bump walk: strips are a length, then that many indices */
             const uint32_t n = bsp_strips ? idx[p++] : 3u;
             if (n > c->index_count - p) break;
@@ -21146,7 +21207,8 @@ static void ng_draw_shell(const ng_picture_t *pic, float lift, float shift) {
     shz_xmtrx_load_3x4(&view_mat);
     for (int t = 0; t < ng_tri_count && verts_left > 6; t++) {
         for (int i = 0; i < 3; i++) {
-            const bsp_vertex *s = &vertices[ng_tris[t][i]];
+            bsp_vertex tmp __attribute__((aligned(32)));   /* bsp_unpack allocates a whole cache line only at a 32 B address */
+            const bsp_vertex *s = bsp_vertex_get(ng_tris[t][i], &tmp);
             ng_vertex(v[i], s->x, s->y, s->z + lift, (s->x - ox) * k + shift, (s->y - oy) * k + shift, fade);
         }
         clip_emit(v[0], v[1], v[2]);
@@ -23550,7 +23612,7 @@ static float floor_below_in(float x, float y, float zmax, int cluster) {
         const bsp_chunk *c = &chunks[i];
         if ((cluster < 0 ? !visible[c->cluster] : (int)c->cluster != cluster) || x < c->lo[0] || x > c->hi[0] || y < c->lo[1] || y > c->hi[1] || c->lo[2] > zmax)
             continue;
-        const bsp_vertex *v = &vertices[c->first_vertex];
+        const bsp_vertex *v = bsp_chunk_src(c);
         const uint16_t *idx = &indices[c->first_index];
         uint32_t cursor = 0, end = 0;
         while (cursor < c->index_count) {
@@ -24151,6 +24213,10 @@ static void render_drain(void) {
 
 static void frame_counters_reset(void) {
     bsd_on = show_stats == 2 && perf_view == PERF_VIEW_BSP && !perf_frozen && !pause_active;   /* the BSP view's timers: its tab only */
+#if SERIAL_VERBOSE
+    if (vpack) { vpack_us += vpack_frame_us; if (vpack_frame_us > vpack_worst_us) vpack_worst_us = vpack_frame_us; vpack_frames++; }   /* F-BSP-VPACK: the last frame's unpack */
+    vpack_frame_us = 0;
+#endif
     memset(bsd_part, 0, sizeof(bsd_part));
     bsd_dstores = bsd_tries = bsd_held = bsd_packs = 0;
     bsd_up0 = prof_uploads; bsd_upf0 = prof_upload_fails;
@@ -25986,8 +26052,9 @@ static void camdiag_print(const char *why, uint64_t frame_us) {
     const int bad_m = camdiag_bad(e, 12, &f1), bad_c = camdiag_bad(cv, 7, &f2), bad_f = camdiag_bad(fr, 2, &f3);
     float pv[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
     unsigned pbad = 0, pf = 0;
-    if (chunks && chunk_order && chunk_order_count && vertices) {   /* the nearest chunk's first vertex, projected here with plain arithmetic */
-        const bsp_vertex *v = &vertices[chunks[chunk_order[0].i].first_vertex];
+    if (chunks && chunk_order && chunk_order_count && (vertices || vpack)) {   /* the nearest chunk's first vertex, projected here with plain arithmetic */
+        bsp_vertex tmp __attribute__((aligned(32)));
+        const bsp_vertex *v = bsp_vertex_get(chunks[chunk_order[0].i].first_vertex, &tmp);
         pv[0] = e[0] * v->x + e[3] * v->y + e[6] * v->z + e[9];
         pv[1] = e[1] * v->x + e[4] * v->y + e[7] * v->z + e[10];
         pv[2] = e[2] * v->x + e[5] * v->y + e[8] * v->z + e[11];
@@ -40004,6 +40071,9 @@ begin_map:
         }
         status=forced_status ? forced_status : level_view(name,controls,video,1);
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
+#if SERIAL_VERBOSE
+        if(vpack_frames) { printf("VPACK: %s unpack %lu us a frame on average, worst %lu us, %lu vertices a frame (%lu frames)\n",name?name:"(no load)",(unsigned long)(vpack_us/vpack_frames),(unsigned long)vpack_worst_us,(unsigned long)(vpack_verts/vpack_frames),(unsigned long)vpack_frames); vpack_us=vpack_verts=vpack_frames=vpack_worst_us=0; }   /* F-BSP-VPACK: once per exit, PARITYTEST images */
+#endif
         if(!forced_status) aivox_vocals_row(&aivox);   /* #111: what the vocals played in this load (one row; silent without a DCAV table) */
         if(status==2||status==3||status==5||status==6) { heap_leak_row("swap exit"); heap_new_row("swap exit"); heap_walk_row(); heap_census_row("swap exit"); }   /* which swap or quit shrinks the hole, and who pins it (c40_b, b2 boot); once per exit, HEAPWALK / HEAPCENSUS on SERIAL LOG FULL only (serial_tier.h) */
         campaign_bsp_level_end();   /* load_assets freed it; a level_view that returned before its load (an early failure) must not keep the hole through the next scene (an arena stays: BSP ARENA) */

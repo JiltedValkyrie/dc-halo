@@ -49,6 +49,7 @@ import player_body     # the Chief's third-person body: the player corpse (M4), 
 import outpost_roster   # OUTPOST roster data (docs/plans/OUTPOST.md): its file is staged beside the FIREFIGHT hosts
 import outpost_lines    # OUTPOST's authored chat lines and story texts: repo data too, packed by their tools and staged beside the hosts
 import outpost_story
+import pack_bsp         # F-BSP-VPACK (#138): the packed disc copy of the BSPs it names (a50 interiors)
 import mp_maps          # MULTIPLAYER disc 3 (docs/archive/multiplayer/MP_PORT_PLAN.md S4): its maps build as alpha maps + the netgame / mp-nav steps
 # the OUTPOST files the build writes from repo data (a host source folder may hold its own, which wins): name -> the tool's bytes
 OUTPOST_REPO_FILES = {outpost_roster.BIN_NAME: outpost_roster.roster_bytes, outpost_lines.BIN_NAME: outpost_lines.lines_bytes, outpost_story.BIN_NAME: outpost_story.story_bytes}
@@ -522,6 +523,14 @@ def stage_map(name, disc):
         if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".vis", ".att", ".dcf", ".dcw"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h); .dcf: planar fog (src/planarfog.h)
             if f.suffix in ram_ladder.skipped_suffixes(name, f.stem, ladder):
                 print(f"ram ladder: {name}/{f.stem}: {f.name} not staged ({f.stat().st_size} B of main RAM kept free)")
+                continue
+            if f.suffix == ".dcb" and f.stem in pack_bsp.PACKED_BSPS:   # F-BSP-VPACK (#138): the disc copy keeps 20 B vertices (assets_build stays float for the tools)
+                packed, r = pack_bsp.pack(f.read_bytes())
+                if r["seam_breaks"] or r["worst_xyz_wu"] > 0.002:
+                    raise SystemExit(f"{name}/{f.name}: packed vertices off the grid ({r})")
+                (dst / "bsp").mkdir(parents=True, exist_ok=True)
+                (dst / "bsp" / f.name).write_bytes(packed)
+                print(f"vertex pack: {name}/{f.name} {r['bytes_before']:,} -> {r['bytes_after']:,} B, worst {r['worst_xyz_wu']:.4f} wu, 0 seam breaks")
                 continue
             copy(f, dst / "bsp" / f.name)
     for f in (f"{name}.dccp", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak", "objects.bin", "ai.bin", "cameras.bin", "controls.bin", "devfx.bin", "blips.bin", "bodies.bin", "targets.bin", "customanim.bin", "profiles.bin"):   # objects, ai, cameras: a compiled campaign only (a30); controls.bin: a map with a ctrl placement; devfx.bin: the sounds of its machines and controls; bodies.bin: a map with placed-dead bipeds (a30)

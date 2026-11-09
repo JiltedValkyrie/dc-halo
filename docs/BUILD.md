@@ -227,6 +227,10 @@ every PLAY_MODE; release disc 3 keeps them. `MP_PADDING=0` (`--no-padding`) on t
 release disc 3 stays padded. A stage folder is never deleted or overwritten: move it to
 the Recycle Bin and build again. Saved: about 238 MB (campaign only) or about 1,190 MB (multiplayer only) against both.
 
+## Packed BSP vertices (F-BSP-VPACK, #138)
+
+Staging a map (`build_map.py --stage`) writes the BSPs named in `tools/assets/pack_bsp.py` `PACKED_BSPS` (a50_muster, a50_hangar) to the disc with 20 B vertices instead of 32 B (DCBS version 8); `assets_build` keeps the float file. A memory cut in every play mode (not a disc profile cut): muster -1,127,304 B, hangar -959,528 B of main RAM. Positions on a 1/1024 wu grid (hangar's widest chunks 1/256), no rebake.
+
 ## Serial log tier
 
 `SERIAL_VERBOSE` picks the image's default (`src/serial_tier.h`, tracker F-SERIAL-TIER). `1`, FULL: every row. `0`, QUIET: errors and one line summaries, about 4 KB of the 40 KB a map load prints (a30, b25 log). Rows leave at 115200 baud, about 87 us a byte (measured in Flycast, 1081 B 94 ms; on a console with no cable it is read from KOS `scif.c`, not measured), so FULL costs about 3 s a load.

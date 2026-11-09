@@ -59,6 +59,7 @@ static void rebuild_adj(void) { portal_adj_build(portals,sizeof(bsp_portal),coun
 static const float portal_verts[]={-1,-1,1, 1,-1,1, 0,1,1};
 static bsp_chunk chunks[1];
 static bsp_vertex vertices[4]={{.x=0,.y=0,.z=2},{.x=1,.y=0,.z=2},{.x=0,.y=1,.z=2},{.x=1,.y=1,.z=2}};
+static const bsp_vertex *bsp_chunk_src(const bsp_chunk *c) { return &vertices[c->first_vertex]; }   /* level.c's, for a float BSP (F-BSP-VPACK) */
 static uint16_t indices[32];
 '''
         cases = r'''
