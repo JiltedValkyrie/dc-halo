@@ -95,25 +95,26 @@ def model_bounds(blob):
     return [min(p[k] for p in pts) for k in range(3)], [max(p[k] for p in pts) for k in range(3)]
 
 
-def node_bsp(cnode):
+def node_bsp(cnode, perms=None):
     """The one bsp OpenCE tests for this coll node (collision_models.c collision_model_test_vector), or None:
-    region NONE / out of range -> none; else bsps[0] (Dreamcast: permutation 0, see the module docstring)."""
+    region NONE / out of range -> none; else bsps[PIN(permutation, 0, count - 1)] with permutation 0 (Dreamcast: see the module docstring)
+    unless `perms` {region: permutation} names the region (#142: a shield region on its `~shield_off` permutation, damage.c:2660-2689)."""
     region = cnode["region"]
     if region < 0 or region >= MAXIMUM_REGIONS_PER_OBJECT or not len(cnode["bsps"]):
         return None
-    return cnode["bsps"][0]
+    return cnode["bsps"][min((perms or {}).get(region, 0), len(cnode["bsps"]) - 1)]
 
 
-def node_parts(raw, coll_nodes, world, convert=coll.convert_bsp, features=None):
+def node_parts(raw, coll_nodes, world, convert=coll.convert_bsp, features=None, perms=None):
     """Parts of one coll tag: [(node index, to_node, DCCB blob, model-space collision vertices)].
     `features` (optional): a callable (raw, bsp offset) -> the part's DCMF bytes (collision_features.py, objects=True); each part then carries it as a fifth item.
 
     raw: the coll tag's relocated blob (bsp.off points into it); world: model node bind matrices. Only the first
     min(len(coll_nodes), len(world)) nodes are tested (collision_model_instance_new node_count); a bsp whose bsp3d has
-    no nodes is skipped as OpenCE does."""
+    no nodes is skipped as OpenCE does. perms: node_bsp's region permutations (default: permutation 0 everywhere)."""
     parts = []
     for n in range(min(len(coll_nodes), len(world))):
-        bsp = node_bsp(coll_nodes[n])
+        bsp = node_bsp(coll_nodes[n], perms)
         if bsp is None:
             continue
         blob, bsp3d_nodes, _ = convert(raw, bsp.off)

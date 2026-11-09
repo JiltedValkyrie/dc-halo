@@ -21,6 +21,9 @@
 #define OBJCOLL_CELL 4.0f   /* XY grid cell, wu */
 
 #define OBJCOLL_NO_ALT 0xFFFFFFFFu
+/* #142: the model row keyed (render model tag | OBJCOLL_SHIELD_OFF) holds the parts of a shield model with its shield down (tools/assets/convert_object_collision.py: the coll
+ * region flagged `disappears when shield is off` on permutation 1, OpenCE damage.c:2660-2689 object_permutation_shield_regions); objcoll_set_entry swaps an instance to it and back. */
+#define OBJCOLL_SHIELD_OFF 0x80000000u
 typedef struct { uint32_t tag, first_part, part_count; float lo[3], hi[3]; uint32_t alt_first; } objcoll_model_t;
 typedef struct { float to_node[12]; uint32_t offset, size; } objcoll_part_t;
 typedef struct { uint32_t tag; float pos[3]; } objcoll_script_t;
@@ -62,6 +65,11 @@ const objcoll_instance_t *objcoll_instance(unsigned index);
 int objcoll_find_instance(int placement);   /* first instance of a placement, -1 if none */
 void objcoll_set_hidden(int instance, int hidden);
 void objcoll_set_hidden_by_placement(int placement, int hidden);   /* every instance of that placement; the grid needs no rebuild */
+/* #142: the model row an instance tests (a shield model's two states); the instance keeps its world box (the shield-off parts lie inside the shield state's box, the converter checks),
+ * so the grid needs no rebuild. -1 when the instance or the entry is out of range. */
+int objcoll_set_entry(int instance, int entry);
+/* #142: one instance as if it tested `entry`: the fraction of a -> b where the swept sphere first meets it, 1 when it does not (hidden or not, the caller decides). */
+float objcoll_trace_entry(int instance, int entry, const float a[3], const float b[3], float radius);
 
 /* bipmove_objects_fn: the parts of the visible instances a sphere (center, radius) reaches, with their node <-> world matrices (the placement's position, rotation and scale; static scenery). */
 struct bipmove_object;

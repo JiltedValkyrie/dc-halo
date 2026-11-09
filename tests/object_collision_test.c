@@ -128,6 +128,14 @@ int main(int argc, char **argv) {
     objcoll_set_hidden(rock, 0);
     CHECK(objcoll_trace(a, b, .2f, &t), "unhidden boulder clear");
 
+    /* #142: a shield model's two states. objcoll_trace_entry tests another row on the instance and leaves it as it was (the log box, x -0.2..0.2: face 4.8 -> 4.6 of 3..7 = 0.4) */
+    CHECK(fabsf(objcoll_trace_entry(rock, log, a, b, .2f) - .4f) < .01f && fabsf(objcoll_trace_entry(rock, boulder, a, b, .2f) - .325f) < .01f, "trace by entry");
+    CHECK(objcoll_trace(a, b, .2f, &t) && fabsf(t.fraction - .325f) < .01f, "trace by entry changed the instance %.3f", t.fraction);
+    CHECK(objcoll_trace_entry(rock, 99, a, b, .2f) == 1.0f && objcoll_trace_entry(99, boulder, a, b, .2f) == 1.0f, "trace by a bad entry or instance hit");
+    CHECK(objcoll_set_entry(rock, log) == 0 && objcoll_trace(a, b, .2f, &t) && fabsf(t.fraction - .4f) < .01f, "set entry %.3f", t.fraction);
+    CHECK(objcoll_set_entry(rock, 99) == -1 && objcoll_set_entry(99, boulder) == -1 && objcoll_instance((unsigned)rock)->entry == (uint32_t)log, "bad set entry applied");
+    CHECK(objcoll_set_entry(rock, boulder) == 0 && objcoll_trace(a, b, .2f, &t) && fabsf(t.fraction - .325f) < .01f, "set entry back %.3f", t.fraction);
+
     /* rotated log: its long axis runs along world x, so a sweep along y at x 0.8 hits its -y face (y 9.8) with world normal -y */
     float ra[3] = { .8f, 8, .5f }, rb[3] = { .8f, 12, .5f };
     CHECK(objcoll_trace(ra, rb, .2f, &t) && fabsf(t.fraction - .4f) < .01f && t.normal[1] < -.99f,

@@ -55,6 +55,8 @@ void objcoll_set_hidden(int instance,int hidden) { assert(hidden==1);hidden_set[
 unsigned objcoll_count(void) { return count; }
 int objcoll_build(void) { built=1;return 0; }
 int objcoll_trace(const float a[3],const float b[3],float radius,coll_trace_t *t) { (void)a;(void)b;(void)radius;(void)t;return 0; }
+static int shield_binds;   /* #142 shield_gens_bind: the shield walls are bound from the instances whenever the pak is loaded */
+static void shield_gens_bind(void) { shield_binds++; }
 @FUNC@
 int main(void) {
     /* .pl kinds (convert_placements.py): 0 scenery, 3 equipment, 5 machine, 6 control, 7 light fixture */
@@ -68,15 +70,16 @@ int main(void) {
     assert(added[0] && !added[1] && !added[2] && added[3] && added[4] && !added[5] && added[6]);   /* kinds 0/6/7, coll tag only */
     assert(!added[7]);
     assert(count==4 && built && extra_calls==1 && extra_hook==objcoll_trace);
+    assert(shield_binds==1);   /* #142: once, after the build */
     assert(!hidden_set[0] && !hidden_set[1] && !hidden_set[2] && hidden_set[3]);   /* placement 6 = instance 3 */
     /* no pak: nothing added, hook untouched */
     loaded=0;extra_calls=0;extra_hook=NULL;
     add_object_collision();
-    assert(count==0 && !built && !extra_calls);
+    assert(count==0 && !built && !extra_calls && shield_binds==1);   /* no pak: no bind */
     /* pak but no placement with a coll tag: no grid, no hook */
     loaded=1;placement_count=2;placements[0].model=1;
     add_object_collision();
-    assert(count==0 && !built && !extra_calls);
+    assert(count==0 && !built && !extra_calls && shield_binds==2);   /* pak, no instance: bound (to none) */
     puts("ok");return 0;
 }
 '''
@@ -109,6 +112,8 @@ class ObjectCollisionLevelTests(unittest.TestCase):
         self.assertIn("objcoll_clear()", unload)
         load = body(src, "static int load_models(const char *name) {")
         gate = load.index("if(campaign_mode && !cinema_mode)")
+        add = body(src, "static void add_object_collision(void)")
+        self.assertGreater(add.index("shield_gens_bind();"), add.index("objcoll_build()"))   # #142: generators bound after the grid
         self.assertGreater(load.index("add_object_collision();"), gate)   # gameplay only, after the door devices
         self.assertGreater(load.index("add_object_collision();"), load.index("add_door_boxes("))
         campaign = body(src, "int level_campaign(")

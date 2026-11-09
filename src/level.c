@@ -9264,6 +9264,7 @@ static void apply_scripted_objects(void) {
  * (kind 5) keep doorcoll.pak through devices_trace. Editor-disabled placements are not in the .pl at all; a hidden
  * placement is mirrored here (only pickups and cutscene stand-ins hide at run time, neither of them these kinds). */
 static void apply_scripted_objects(void);
+static void shield_gens_bind(void);   /* #142, with the shield swap below */
 static void add_object_collision(void) {
     objcoll_clear();
     if(!objcoll_loaded()) return;
@@ -9282,6 +9283,7 @@ static void add_object_collision(void) {
         if(instance>=0 && (p->hidden || p->absent)) objcoll_set_hidden(instance,1);
     }
     if(objcoll_count() && objcoll_build()==0) coll_set_extra(objcoll_trace);
+    shield_gens_bind();   /* #142: the shield walls among them, whole */
 }
 
 /* ---- gameplay vehicles: placement and drawing (vehicles spec P-B3, docs/archive/feature/VEHICLES.md) ----
@@ -15382,12 +15384,214 @@ static int player_seat_switch(void) {
  * `~shield_off` permutation while the shield is down (damage.c:2659-2687). OpenCE collision_model_test_vector does the same on the real model. */
 static body_mesh_set_t body_meshes;   /* a view into body_meshes_data (declared at the top: the BSP load reads it) */
 
+/* ---- #142 shield scenery (c_field_generator: the Covenant shield walls of b30, c10, d20, b40, c40, d40, a50 and a10's), her report 2026-11-08 ----
+ * OpenCE objects/damage.c, the object's shield:
+ *   object_damage_shield :906-920: a hit's damage x the struck material's shield damage multiplier x the damage's modifier for the shield material type / the maximum;
+ *     at 0, object_deplete_shield :658-683: the collision model's `shield depleted effect`, and object_permutation_shield_regions :2660-2689 puts the region flagged
+ *     `disappears when shield is off` on permutation 1 (`~shield_off`): the panel is neither drawn nor solid; the stun restarts :1009-1013 (7 s);
+ *   object_damage_update :2096-2142, a tick: the stun counts down, then + runtime_shield_recharge_velocity (1 / (4 s x 30)) x the difficulty `enemy recharge` row of the
+ *     object's team (scenery: no team, game_globals.c:203-223 -> the friend row); the first recharging tick plays the `shield recharging effect` and puts the region back.
+ * Port: tools/assets/convert_object_collision.py bakes campaign/objshield.bin (the coll's numbers) and the shield-off parts as objcoll.pak row (model | OBJCOLL_SHIELD_OFF).
+ * A generator is a combat world target after the vehicles and the damage targets (vehicle_combat_ops); a shot counts when it meets the shield state's parts nearer than the
+ * shield-off parts (the shield material: multiplier 1; the base is `metal thick`, multiplier 0), a blast through the indirect material (the shield). The draw shows the
+ * region's permutation 1 (shield_swap, as the Jackals'). DEPARTURES: the effects' particles (`shield jackal depletion` / sparks) are not played, their sound is; the panel
+ * pops back whole (the shader's shield-vitality fade is not evaluated); the state is not in a checkpoint and a BSP load builds the generators whole again (as dmgt). */
+#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
+#define SHIELD_GEN_MAX 32
+#define SHIELD_ROW_MAX 4
+#define SHIELD_ROW_BYTES 48u
+typedef struct { uint32_t model; float max_shield, stun_ticks, recharge, min_stun; uint32_t sound[2]; uint16_t material, pad; char region[16]; int16_t on, off; } shield_row_t;
+typedef struct { float shield; uint16_t stun; int16_t inst; } shield_gen_t;   /* 8 B a generator (#142 plan): the row is the instance's model */
+static shield_row_t shield_rows[SHIELD_ROW_MAX];
+static unsigned shield_row_count, shield_gen_count;
+static shield_gen_t shield_gens[SHIELD_GEN_MAX];
+static uint32_t shield_gen_tick_seen;
+
+static void shield_rows_load(const char *path) {
+    shield_row_count = shield_gen_count = 0;
+    FILE *f = fopen(path, "rb");
+    if (!f) return;   /* missing: no shield scenery (a map without it, or an older bake) */
+    uint8_t head[12], row[SHIELD_ROW_BYTES];
+    uint32_t count = 0, version = 0;
+    if (fread(head, 1, 12, f) == 12 && !memcmp(head, "DCOS", 4)) { memcpy(&version, head + 4, 4); memcpy(&count, head + 8, 4); }
+    for (uint32_t i = 0; version == 1 && i < count && shield_row_count < SHIELD_ROW_MAX && fread(row, 1, SHIELD_ROW_BYTES, f) == SHIELD_ROW_BYTES; i++) {
+        shield_row_t *r = &shield_rows[shield_row_count];
+        memcpy(&r->model, row, 4); memcpy(&r->max_shield, row + 4, 16); memcpy(r->sound, row + 20, 8); memcpy(&r->material, row + 28, 4); memcpy(r->region, row + 32, 15);
+        r->region[15] = 0;
+        if (r->max_shield > 0.0f) shield_row_count++;
+    }
+    fclose(f);
+}
+
+/* After objcoll_build (add_object_collision): every instance of a shield model is a generator, whole. */
+static void shield_gens_bind(void) {
+    shield_gen_count = 0;
+    shield_gen_tick_seen = gameplay.tick;
+    for (unsigned r = 0; r < shield_row_count; r++) {
+        shield_rows[r].on = (int16_t)objcoll_find_model(shield_rows[r].model);
+        shield_rows[r].off = (int16_t)objcoll_find_model(shield_rows[r].model | OBJCOLL_SHIELD_OFF);
+    }
+    for (unsigned i = 0; i < objcoll_count() && shield_gen_count < SHIELD_GEN_MAX; i++)
+        for (unsigned r = 0; r < shield_row_count; r++)
+            if (shield_rows[r].on >= 0 && shield_rows[r].off >= 0 && objcoll_instance(i)->entry == (uint32_t)shield_rows[r].on) {
+                shield_gens[shield_gen_count++] = (shield_gen_t){ 1.0f, 0, (int16_t)i };
+                break;
+            }
+    if (shield_row_count) printf("SHIELD GEN: %u generators (%u objcoll instances)\n", shield_gen_count, objcoll_count());   /* one row a BSP load */
+}
+
+static const shield_row_t *shield_gen_row(const shield_gen_t *s, int *depleted) {
+    const objcoll_instance_t *o = objcoll_instance((unsigned)s->inst);
+    for (unsigned r = 0; o && r < shield_row_count; r++)
+        if (o->entry == (uint32_t)shield_rows[r].on || o->entry == (uint32_t)shield_rows[r].off) {
+            if (depleted) *depleted = o->entry == (uint32_t)shield_rows[r].off;
+            return &shield_rows[r];
+        }
+    return NULL;
+}
+static void shield_gen_centre(const shield_gen_t *s, float c[3]) {
+    const objcoll_instance_t *o = objcoll_instance((unsigned)s->inst);
+    for (int k = 0; k < 3; k++) c[k] = (o->lo[k] + o->hi[k]) * 0.5f;
+}
+
+/* A shot (from + dir x [0, max_dist], dir unit) against the standing shields: the generator whose shield parts it meets first, nearer than its shield-off parts. */
+static int shield_gen_ray(const float from[3], const float dir[3], float max_dist, float radius, float *dist, float normal[3]) {
+    int best = -1;
+    float best_d = max_dist;
+    const float reach = max_dist + 0.01f;   /* the world trace stopped at this very surface (objcoll is its hook, the same fraction): look a hair past it */
+    const float b[3] = { from[0] + dir[0] * reach, from[1] + dir[1] * reach, from[2] + dir[2] * reach };
+    for (unsigned g = 0; g < shield_gen_count; g++) {
+        int depleted = 0;
+        const shield_row_t *r = shield_gen_row(&shield_gens[g], &depleted);
+        const objcoll_instance_t *o = objcoll_instance((unsigned)shield_gens[g].inst);
+        if (!r || depleted || o->hidden) continue;
+        float lo = 0.0f, hi = reach;   /* the segment against the instance box (slab test), before any part */
+        for (int k = 0; k < 3 && lo <= hi; k++) {
+            const float l = o->lo[k] - radius, h = o->hi[k] + radius;
+            if (shz_fabsf(dir[k]) < 1e-6f) { if (from[k] < l || from[k] > h) hi = -1.0f; continue; }
+            const float inv = shz_invf(dir[k]), t0 = (l - from[k]) * inv, t1 = (h - from[k]) * inv;
+            lo = shz_fmaxf(lo, shz_fminf(t0, t1)); hi = shz_fminf(hi, shz_fmaxf(t0, t1));
+        }
+        if (lo > hi) continue;
+        const float on = objcoll_trace_entry(shield_gens[g].inst, r->on, from, b, radius) * reach;
+        if (on >= reach || on > best_d + 0.01f) continue;
+        const float off = objcoll_trace_entry(shield_gens[g].inst, r->off, from, b, radius) * reach;
+        if (off <= on + 1e-3f) continue;   /* the base (metal, shield multiplier 0) stops it: no shield damage */
+        best = (int)g; best_d = on;
+    }
+    if (best < 0) return -1;
+    *dist = shz_fmaxf(0.0f, shz_fminf(best_d, max_dist - 1e-3f));   /* strictly nearer than the world hit on the same panel (gameplay.c takes d < hit->dist) */
+    for (int k = 0; k < 3; k++) normal[k] = -dir[k];
+    return best;
+}
+/* A blast's distance to a standing generator: its box (the indirect material is the shield), -1 when it is down. */
+static float shield_gen_distance(int g, const float p[3]) {
+    int depleted = 0;
+    if (g < 0 || (unsigned)g >= shield_gen_count || !shield_gen_row(&shield_gens[g], &depleted) || depleted) return -1.0f;
+    const objcoll_instance_t *o = objcoll_instance((unsigned)shield_gens[g].inst);
+    if (o->hidden) return -1.0f;
+    const shz_vec3_t d = shz_vec3_init(shz_fmaxf(shz_fmaxf(o->lo[0] - p[0], p[0] - o->hi[0]), 0.0f), shz_fmaxf(shz_fmaxf(o->lo[1] - p[1], p[1] - o->hi[1]), 0.0f),
+                                       shz_fmaxf(shz_fmaxf(o->lo[2] - p[2], p[2] - o->hi[2]), 0.0f));
+    return shz_vec3_magnitude(d);
+}
+static int shield_gen_info(int g, gameplay_vehicle_info_t *out) {
+    int depleted = 0;
+    const shield_row_t *r = g >= 0 && (unsigned)g < shield_gen_count ? shield_gen_row(&shield_gens[g], &depleted) : NULL;
+    if (!r || depleted) return 0;
+    memset(out, 0, sizeof(*out));
+    out->max_body = r->max_shield; out->body_mult = 1.0f; out->material = r->material; out->faction = GP_NEUTRAL; out->driver = -1; out->shield_only = 1;
+    return 1;
+}
+/* object_damage_shield's end for a generator: `fraction` of the maximum gone; 0 depletes (the effect's sound, the region off, the stun), a hit of at least the minimum
+ * stun damage restarts the stun (damage.c:1003-1013). */
+static int shield_gen_damage(int g, float fraction) {
+    int depleted = 0;
+    const shield_row_t *r = g >= 0 && (unsigned)g < shield_gen_count ? shield_gen_row(&shield_gens[g], &depleted) : NULL;
+    if (!r || depleted || !(fraction > 0.0f)) return 0;
+    shield_gen_t *s = &shield_gens[g];
+    s->shield -= fraction;
+    if (fraction * r->max_shield >= r->min_stun || s->shield <= 0.0f) s->stun = (uint16_t)shz_fminf(r->stun_ticks, 65535.0f);
+    if (s->shield <= 0.0f) {
+        float c[3];
+        s->shield = 0.0f;
+        objcoll_set_entry(s->inst, r->off);
+        shield_gen_centre(s, c);
+        world_sound(c, r->sound[0], 255);
+    }
+    return 0;
+}
+/* object_damage_update's shield half, once a gameplay tick (gameplay.tick: nothing while paused or in a scene). */
+static void shield_gens_tick(void) {
+    uint32_t n = gameplay.tick - shield_gen_tick_seen;
+    shield_gen_tick_seen = gameplay.tick;
+    if (n > 8u) n = 8u;   /* a long hitch: at most 8 ticks at once */
+    const float recharge = wpn_difficulty_team(WPN_DIFF_ENEMY_RECHARGE, gameplay.difficulty, 0);   /* no team: the friend row (game_globals.c:212-220) */
+    for (uint32_t t = 0; t < n; t++)
+        for (unsigned g = 0; g < shield_gen_count; g++) {
+            shield_gen_t *s = &shield_gens[g];
+            int depleted = 0;
+            const shield_row_t *r = shield_gen_row(s, &depleted);
+            if (!r || s->shield >= 1.0f) continue;
+            if (s->stun) { s->stun--; continue; }
+            if (depleted) {   /* :2108-2118: the recharging effect, the region back */
+                float c[3];
+                objcoll_set_entry(s->inst, r->on);
+                shield_gen_centre(s, c);
+                world_sound(c, r->sound[1], 255);
+            }
+            s->shield = shz_fminf(s->shield + r->recharge * recharge, 1.0f);
+        }
+}
+/* A checkpoint revert: every generator whole and standing again (the state is not in the snapshot). */
+static void shield_gens_reset(void) {
+    for (unsigned g = 0; g < shield_gen_count; g++) {
+        const shield_row_t *r = shield_gen_row(&shield_gens[g], NULL);
+        if (r) objcoll_set_entry(shield_gens[g].inst, r->on);
+        shield_gens[g].shield = 1.0f; shield_gens[g].stun = 0;
+    }
+    shield_gen_tick_seen = gameplay.tick;
+}
+/* The draw: a down generator's placement shows its region on permutation 1 (`~shield_off`), by the row's region name. 1 when it set the swap. */
+static int shield_gen_swap(const model_t *m, const placement_t *pl) {
+    if (!shield_gen_count || !m || !pl || pl < placements || pl >= placements + placement_count) return 0;
+    const int index = (int)(pl - placements);
+    for (unsigned g = 0; g < shield_gen_count; g++) {
+        int depleted = 0;
+        const shield_row_t *r = shield_gen_row(&shield_gens[g], &depleted);
+        if (!r || r->model != m->tag || objcoll_instance((unsigned)shield_gens[g].inst)->placement != index) continue;
+        if (!depleted) return 0;
+        for (unsigned reg = 0; reg < m->regions && reg < 256; reg++)
+            if (!strcmp((const char *)(m->data + m->off[1] + reg * 40), r->region)) {
+                shield_swap.region[0] = (uint8_t)reg; shield_swap.perm[0] = 1; shield_swap.count = 1; shield_swap.m = m;
+                return 1;
+            }
+        return 0;
+    }
+    return 0;
+}
+#else   /* the MULTIPLAYER ELF plays no campaign map (as GP_ACTOR_CAMO): no shield walls, no RAM */
+#define SHIELD_GEN_MAX 0
+static unsigned shield_gen_count;
+static void shield_rows_load(const char *path) { (void)path; }
+static void shield_gens_bind(void) {}
+static void shield_gens_tick(void) {}
+static void shield_gens_reset(void) {}
+static int shield_gen_swap(const model_t *m, const placement_t *pl) { (void)m; (void)pl; return 0; }
+static int shield_gen_ray(const float from[3], const float dir[3], float max_dist, float radius, float *dist, float normal[3]) {
+    (void)from; (void)dir; (void)max_dist; (void)radius; (void)dist; (void)normal; return -1;
+}
+static float shield_gen_distance(int g, const float p[3]) { (void)g; (void)p; return -1.0f; }
+static int shield_gen_info(int g, gameplay_vehicle_info_t *out) { (void)g; (void)out; return 0; }
+static int shield_gen_damage(int g, float fraction) { (void)g; (void)fraction; return 0; }
+#endif
+
 /* The shield swap of the placement build_ctx draws next (above): a live actor whose shield is depleted (shield 0 of a positive maximum: the
  * port's shield_depleted state, cleared by the recharge's first tick as damage.c:2109-2119 clears the bit), its weapons.bin body's region rows;
  * a body (corpse_pool) always (object_deplete_body depletes the shield of every dead unit), the first body of its render model. */
 static void shield_swap_prepare_shield(const model_t *m, const placement_t *pl) {
     shield_swap.m = NULL;
     shield_swap.count = 0;
+    if (shield_gen_swap(m, pl)) return;   /* #142: a down shield wall */
     if (!JACKAL_SHIELD_VISUAL || !m || !pl || !body_meshes.data) return;
     int body = -1;   /* a body: the first of its render model */
     if (!pl->corpse) {
@@ -27591,6 +27795,7 @@ static int restore_checkpoint(void) {
     diag_diffctl_row("restore");
     carrier_burst_reset();   /* forms queued by a burst of the lost timeline */
     dmgt_load(map_file("campaign/targets.bin"));   /* the damage targets (d40's detectors) start whole again: their state is not in the snapshot (src/dmgtarget.h) */
+    shield_gens_reset();   /* #142: the shield walls too */
     custom_anim_reset();   /* scripted custom animations are not in the snapshot: the restored script plays them again if it runs them again */
     ug_latched = 0;   /* UNDERGROUND (dd_frame): a revert may put the player outside the cave; inside an ENTER volume the next frame latches again */
     /* main.c:974 main_revert_map / :957 main_reset_map / :976 main_skip_cinematic clear saving_map, and a request from the lost timeline means nothing in the restored one: its script is saved at the
@@ -34772,12 +34977,14 @@ static int vc_ray(void *user, const float from[3], const float dir[3], float max
     const int id = vehicle_ready ? vehicle_hull_ray(&vehicles, &vehicle_defs, from, dir, max_dist, radius, skip, dist, normal) : -1;
     float td, tn[3];
     const int ti = dmgt_count() ? dmgt_ray(from, dir, id >= 0 ? *dist : max_dist, radius, &td, tn) : -1;
-    if (ti < 0) return id;
-    *dist = td; memcpy(normal, tn, sizeof(tn));
-    return VEHICLE_MAX + ti;
+    if (ti >= 0) { *dist = td; memcpy(normal, tn, sizeof(tn)); }
+    const int gi = shield_gen_count ? shield_gen_ray(from, dir, ti >= 0 || id >= 0 ? *dist : max_dist, radius, &td, tn) : -1;   /* #142 */
+    if (gi >= 0) { *dist = td; memcpy(normal, tn, sizeof(tn)); return VEHICLE_MAX + DMGT_MAX + gi; }
+    return ti >= 0 ? VEHICLE_MAX + ti : id;
 }
 static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
     (void)user;
+    if (vi >= VEHICLE_MAX + DMGT_MAX) return shield_gen_info(vi - VEHICLE_MAX - DMGT_MAX, out);   /* #142 a shield wall */
     if (vi >= VEHICLE_MAX) {   /* a damage target: a covenant biped's collision model, 125 body vitality, no shield */
         const int ti = vi - VEHICLE_MAX;
         if (ti >= dmgt_count() || !(dmgt_max_body(ti) > 0.0f)) return 0;
@@ -34932,6 +35139,7 @@ static void fx_blast(const float pos[3], const float into[3], float radius) {
 }
 static int vc_damage(void *user, int vi, float fraction) {
     (void)user;
+    if (vi >= VEHICLE_MAX + DMGT_MAX) return shield_gen_damage(vi - VEHICLE_MAX - DMGT_MAX, fraction);   /* #142 */
     if (vi >= VEHICLE_MAX) return dmgt_damage(vi - VEHICLE_MAX, fraction);
     if (vi >= 0 && vi < 64 && (gameplay.vehicle_no_damage >> vi & 1u)) return 0;   /* damage.c:1238: the body takes none */
     return vehicle_ready ? vehicle_damage(&vehicles, &vehicle_defs, vi, fraction) : 0;
@@ -34957,6 +35165,7 @@ static int vc_seat_of(void *user, int slot) {   /* slot -1: the player (his shot
 }
 static float vc_distance(void *user, int vi, const float point[3]) {
     (void)user;
+    if (vi >= VEHICLE_MAX + DMGT_MAX) return shield_gen_distance(vi - VEHICLE_MAX - DMGT_MAX, point);   /* #142 */
     if (vi >= VEHICLE_MAX) return dmgt_distance(vi - VEHICLE_MAX, point);
     return vehicle_ready ? vehicle_hull_distance(&vehicles, &vehicle_defs, vi, point) : -1.0f;
 }
@@ -34964,7 +35173,7 @@ static int vc_accelerate(void *user, int vi, const float accel[3]) {
     (void)user;
     return vehicle_ready && vi >= 0 && vi < VEHICLE_MAX ? vehicle_accelerate(&vehicles, &vehicle_defs, vi, accel) : 0;   /* a damage target past VEHICLE_MAX has no scale */
 }
-static const gameplay_vehicle_ops_t vehicle_combat_ops = { vc_ray, vc_info, vc_damage, vc_seat_of, vc_distance, VEHICLE_MAX + DMGT_MAX, vc_death, vc_accelerate };
+static const gameplay_vehicle_ops_t vehicle_combat_ops = { vc_ray, vc_info, vc_damage, vc_seat_of, vc_distance, VEHICLE_MAX + DMGT_MAX + SHIELD_GEN_MAX, vc_death, vc_accelerate };
 
 static int vf_atom(void *user, int list, int index, vehicle_fly_atom_t *out) {
     (void)user;
@@ -38004,6 +38213,7 @@ after_input:
                 if (DEVICES_RESIDENT)
 #endif
                 PHYS_JOB(PS_DEVICES, devices_update(&devices,dt,list,listed));
+                shield_gens_tick();   /* #142 object_damage_update, the shield walls' half */
 #if DCE_MULTIPLAYER
                 if (DEVICES_RESIDENT)
 #endif
@@ -39953,6 +40163,7 @@ begin_map:
         dmgt_load(map_file("campaign/targets.bin"));   /* missing: no damage targets (every map but d40) */
         custom_anim_load(map_file("campaign/customanim.bin"));   /* missing: no scripted custom animations */
         if(objcoll_load(map_file("campaign/objcoll.pak"))==0) objcoll_load_features(map_file("campaign/objfeat.pak"));
+        shield_rows_load(map_file("campaign/objshield.bin"));   /* #142: missing: no shield scenery */
         /* objcoll.pak missing: scenery is walk-through, as before. objfeat.pak (the parts' OpenCE collision features, the OpenCE mover's props) missing or stale: the mover is declined at the BSP load (the old mover and objcoll_trace keep the props) */
         bipmove_set_objects(objcoll_features_loaded() || door_feat_count ? level_objects_gather : NULL,NULL);   /* after objcoll_load_features (it registers objcoll_gather alone) */
         scripted_objects_load(map_file("campaign/objects.bin"));
