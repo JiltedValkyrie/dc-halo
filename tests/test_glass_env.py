@@ -187,19 +187,19 @@ class LoaderTests(unittest.TestCase):
             self.skipTest("host gcc unavailable")
         parts = [re.search(r"^typedef struct \{ int tex, mask; float perp_tint\[3\].*?\} model_env_t;", LEVEL, re.M | re.S).group(),
                  re.search(r"^static model_env_t \*load_model_env\(.*?^\}", LEVEL, re.M | re.S).group()]
-        rows = [env_row(1005, 3, 7 | 0xB67872 << 8), env_row(0xFFFFFFFF, 3, 7 | 0x112233 << 8), env_row(1005, 1, 7), env_row(1005, 1, 1)]
+        rows = [env_row(1005, 3, 7 | 0xB67872 << 8), env_row(0xFFFFFFFF, 3, 7 | 0x112233 << 8), env_row(1005, 1, 7), env_row(1005, 1, 1), env_row(1006, 1, 7)]
         blob = env_blob(rows)
         c = ["#include <stdint.h>", "#include <stdio.h>", "#include <stdlib.h>", "#include <string.h>", '#include "env_levels.h"',
              "#define ENV_ENTRY_BYTES 56", "#define ENV_FLAG_ELIGIBLE 1", "#define ENV_MAPPING_SPHERE_NEG_Z 1",
              "#define ENV_SPHERE_SIDE 128", "#define ENV_SPHERE_SIDE_MAX 256", "#define ENV_SPHERE_FMT_565 1", "#define ENV_SPHERE_BAD_FLAGS 2",
              "typedef struct { uint16_t side, height; uint8_t fmt, flags; } pak_texture;",
-             "static pak_texture entries[8] = { [5] = {128, 0, 1, 5} };",
+             "static pak_texture entries[8] = { [5] = {128, 0, 1, 5}, [6] = {128, 0, 1, 7} };",   # 6: a VQ sphere
              "static int find_entry(uint32_t tag, int data_index) { return data_index == 0 && tag >= 1000 ? (int)(tag - 1000) : -1; }"]
         c += parts
         c.append(f"static const uint8_t blob[] = {{{','.join(str(b) for b in blob)}}};")
-        c.append("int main(void) {\n  static const uint8_t kind[4] = { 4, 1, 4, 4 };\n  static const int base[4] = { -1, 3, -1, -1 };\n"
-                 "  model_env_t *e = load_model_env(blob, sizeof(blob), 2, 4, kind, base);\n"
-                 "  for (int i = 0; e && i < 4; i++) printf(\"%d %u %lu %u\\n\", e[i].tex, e[i].glass, (unsigned long)e[i].tint, e[i].min_level);\n"
+        c.append("int main(void) {\n  static const uint8_t kind[5] = { 4, 1, 4, 4, 4 };\n  static const int base[5] = { -1, 3, -1, -1, -1 };\n"
+                 "  model_env_t *e = load_model_env(blob, sizeof(blob), 2, 5, kind, base);\n"
+                 "  for (int i = 0; e && i < 5; i++) printf(\"%d %u %lu %u\\n\", e[i].tex, e[i].glass, (unsigned long)e[i].tint, e[i].min_level);\n"
                  "  free(e);\n  return 0;\n}")
         with tempfile.TemporaryDirectory() as tmp:
             path, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
@@ -210,6 +210,7 @@ class LoaderTests(unittest.TestCase):
         self.assertEqual(out[1], ["-1", "1", str(0x112233 | 1 << 24), "7"])   # no cube: the tint pass alone
         self.assertEqual(out[2], ["5", "1", "0", "7"])                        # no tint flag: reflection only
         self.assertEqual(out[3], ["-1", "0", "0", "1"])                       # a visor record on a kind 4 shader is still refused
+        self.assertEqual(out[4], ["-1", "1", "0", "7"])                       # #186: glass on a VQ sphere stays refused (a10 command display pane, F78)
 
 
 def body(start):
