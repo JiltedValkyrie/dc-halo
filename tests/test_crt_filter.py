@@ -18,17 +18,36 @@ class WiringTests(unittest.TestCase):
 
     def test_off_draws_nothing_and_takes_no_vram(self):
         draw = function("crt_filter_draw", self.c)
-        self.assertTrue(draw.split("{", 1)[1].lstrip().startswith("if (!crt_mode || !line_make()) return;"))   # OFF: before any texture is made
-        self.assertIn("if (crt_mode != 2 || !corner_make()) return;", draw)   # the corner mask: DAD'S TV only
+        self.assertTrue(draw.split("{", 1)[1].lstrip().startswith("if (!crt_mode) return;"))   # OFF: before any texture is made
+        self.assertIn("if (!dads || !corner_make()) return;", draw)   # the corner mask: DAD'S TV only
         self.assertNotIn("pvr_mem_malloc", function("crt_filter_set", self.c))
+        self.assertNotIn("pvr_mem_malloc", draw)
 
     def test_pvr_native_no_frame_copy(self):
         for text in ("pvr_render_to_texture", "pvr_scene_begin_txr", "pvr_scene_finish"):
             self.assertNotIn(text, self.c)
-        self.assertEqual(self.c.count("quad(&line_hdr,"), 1)
-        self.assertEqual(self.c.count("quad(&haze_hdr,"), 4)
+        self.assertEqual(self.c.count("quad(&haze_hdr,"), 5)   # 4 edges + the dropout, added
         self.assertEqual(self.c.count("quad(&corner_hdr,"), 4)
-        self.assertIn("c.blend.dst = PVR_BLEND_ONE;", function("line_make", self.c))   # the haze is added, never a vignette
+        make = function("tex_make", self.c)
+        self.assertIn("c.blend.src = PVR_BLEND_DESTCOLOR;", make)   # both looks multiply the frame: no layer more than the old line quad
+        self.assertIn("c.blend.dst = PVR_BLEND_ONE;", make)   # the haze is added, never a vignette
+
+    def test_199_t1_and_t1_lite(self):
+        draw = function("crt_filter_draw", self.c)
+        self.assertIn("quad(&t1_hdr, x0, 0.0f, x1, h,", draw)   # DAD'S TV: T1, 4/3 texel a pixel, crawling
+        self.assertIn("crawl ^= 1u;", draw)
+        self.assertIn("quad(&line_hdr, x0, 0.0f, x1, h, 0.0f, 0.0f, w / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);", draw)   # FLATSCREEN: lines + the flicker
+        self.assertIn("dads_moments(x0, x1, h, s, ms);", draw)
+        self.assertEqual(draw.count("dads_moments("), 1)   # the band, the head-switch, the dropout: DAD'S TV only
+
+    def test_199_band_keeps_the_vram_reserve(self):
+        band = function("band_make", self.c)
+        self.assertIn("if (pvr_mem_available() < CRT_BAND_RESERVE || !(band_mem = pvr_mem_malloc(bytes))) {", band)
+        self.assertIn("band_ready = 2;", band)   # tried once a PVR start: one serial row at most
+        self.assertIn("c.gen.specular = PVR_SPECULAR_ENABLE;", band)   # frame x (a x noise + 1 - a): the feather
+        h = (SRC / "crt_filter.h").read_text(encoding="utf-8")
+        self.assertIn("#define CRT_BAND_RESERVE (448u * 1024u + 8u * 1024u)", h)
+        self.assertIn("#define CRT_BAND_TILE 64u", h)
 
     def test_drawn_last_over_game_and_menus(self):
         frame = LEVEL[LEVEL.index("    profile_overlay_draw();   /* the achievement toast and the SAVING corner"):]
