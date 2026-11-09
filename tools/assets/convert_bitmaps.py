@@ -707,6 +707,58 @@ def apply_wear(m, img, wear):
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
 
+# THE FAR PELICAN'S BAKED DETAIL (#175, her answer 2026-11-08: "bake it into the low and disable the detail from low"). The hull's detail layer (a per-SHADER row of models.pak, drawn only
+# inside DETAIL DISTANCE, at most 22.6 wu) never reaches the far Pelican (the port's far cut, below 115 px, about 44.5 wu). So the far geometry draws a TWIN of the hull's base map:
+# base x the detail map at the shader's own tiling, a SECOND entry of the same tag at FAR_TWIN_DATA_INDEX (7,510 B at 128 px, VQ), and its detail pass is skipped (src/level.c
+# far_twin_entry). The gameplay entries are byte for byte what they were. OpenCE keeps the layer on its low geometry at every distance, with the grey mip fade; Dreamcast departure.
+FAR_TWIN_DATA_INDEX = 0xB3   # src/level.c FAR_TWIN_DATA_INDEX (0xB0 hero 512, 0xB1 gallery face original, 0xB2 env probe)
+FAR_TWIN_SHADERS = (chr(92).join(("vehicles", "pelican", "shaders", "hull")),)   # the soso whose base map gets the twin (the far Pelican's hull)
+FAR_TWIN_CONTRAST = 1.0   # the detail's deviation from its mean, as the near layer applies it; below 1 softens the far Pelican's mottling (Cortana's look knob)
+FAR_TWINS = {}   # base bitmap tag index -> (detail map tag, su, sv, detail function index: 0 double biased multiply C = 2*C*D, 1 multiply)
+
+
+def far_twin_table(m):
+    """{base bitmap tag index: (detail tag, su, sv, func)} for FAR_TWIN_SHADERS present in the map: su / sv = convert_models.detail_entry's (the detail uv = the base uv x su, sv)."""
+    from convert_models import DETAIL_FUNCS, enum_index   # lazy, as cc_copy_table
+    out = {}
+    for t in m.find("soso"):
+        n = t.node
+        if str(t.path).lower() not in FAR_TWIN_SHADERS or not n["base map"] or not n["detail map"] or not n["detail map"].tag:
+            continue
+        scale = float(n["detail map scale"])
+        su = scale * float(n["map u scale"])
+        sv = scale * float(n["detail map v scale"]) * float(n["map v scale"])
+        func = enum_index(n["detail function"], DETAIL_FUNCS)
+        if func in (0, 1):
+            out[n["base map"].tag.index] = (n["detail map"].tag, su, sv, func)
+    return out
+
+
+def apply_detail_bake(m, img, twin):
+    """img x the detail map sampled at (u su, v sv), wrapping, bilinear: the detail pass of the near hull as one image, MEAN-PRESERVING. The hull's detail map averages 0.256, so C = 2*C*D
+    alone would darken the far Pelican by half (the first bake did, and popped dark past 44 wu); the grey mips fade the real layer to neutral with distance, so the twin keeps its contrast
+    (D over its own mean, FAR_TWIN_CONTRAST) and none of its darkening. The 128 px encode averages the detail's high frequencies away: the low-frequency mottling stays."""
+    dtag, su, sv, func = twin
+    det = decode(m, dtag.node["bitmap data"][0])
+    if det is None:
+        return img
+    d = np.asarray(det.convert("RGB")).astype(np.float32) / 255.0
+    dh, dw = d.shape[:2]
+    a = np.asarray(img.convert("RGBA")).astype(np.float32)
+    h, w = a.shape[:2]
+    x = ((np.arange(w, dtype=np.float32) + 0.5) / w * su) * dw - 0.5
+    y = ((np.arange(h, dtype=np.float32) + 0.5) / h * sv) * dh - 0.5
+    x0, y0 = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
+    fx, fy = (x - x0)[None, :, None], (y - y0)[:, None, None]
+    x0, x1, y0, y1 = x0 % dw, (x0 + 1) % dw, y0 % dh, (y0 + 1) % dh
+    top = d[y0][:, x0] * (1 - fx) + d[y0][:, x1] * fx
+    bot = d[y1][:, x0] * (1 - fx) + d[y1][:, x1] * fx
+    k = top * (1 - fy) + bot * fy
+    gain = np.clip(k / np.maximum(d.mean(axis=(0, 1)), 1e-3), 0.0, 2.0) ** FAR_TWIN_CONTRAST   # func 0 (2*C*D) and 1 (C*D) differ only by the neutral level, which the mean removes
+    a[..., :3] = np.clip(a[..., :3] * gain, 0, 255)
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+
+
 def cbm_decode_mask(m, tag, size):
     img = decode(m, tag.node["bitmap data"][0])
     if img.size != size:
@@ -1614,8 +1666,8 @@ def opaque_at_runtime(tag_index, cat, bi, veh, cc):
             and tag_index not in globals().get("EMBOSS_BUMP", ()))   # F-BEAUTY-BUMP (a10 / a50 branches): its relief is colour only, but the map keeps its decided format
 
 
-def convert_tag(m, tag, cc=None):
-    """cc: (rgb, multipurpose tag) bakes a change colour copy of bitmap 0 (cc_copies)."""
+def convert_tag(m, tag, cc=None, twin=None):
+    """cc: (rgb, multipurpose tag) bakes a change colour copy of bitmap 0 (cc_copies). twin: (detail tag, su, sv, func) bakes the far Pelican's base x detail (far_twin_table)."""
     node = tag.node
     info = {"tag": tag.index, "name": tag.path, "type": node["type"], "usage": node["usage"], "sequences": []}
     for seq in node["bitmap group sequence"]:
@@ -1677,6 +1729,8 @@ def convert_tag(m, tag, cc=None):
                     img = apply_wear(m, img, WEAR[tag.index])
             if bi == 0 and cc is not None:
                 img = apply_cc_copy(m, img.convert("RGBA"), cc[0], cc[1])
+        if bi == 0 and twin is not None:   # #175: before the vehicle bake, so the twin takes the same luma treatment as the base map
+            img = apply_detail_bake(m, img, twin)
         if bi == 0 and tag.path.lower() == WINDSHIELD_MASK:
             img = apply_windshield_sheen(m, img) if MAP_ID == "a10" else apply_windshield_fresnel(m, img)   # a10 frozen: sheen A; every other map: her fresnel (F-WARTHOG-GLASS-FRESNEL)
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
@@ -2040,6 +2094,9 @@ def main(argv):
     CC_COPIES.clear()
     CC_COPIES.update(cc_copy_table(m))
     print(f"  {sum(len(v) for v in CC_COPIES.values())} change colour copies of {len(CC_COPIES)} base maps (step 2)")
+    FAR_TWINS.clear()
+    FAR_TWINS.update(far_twin_table(m))
+    print(f"  {len(FAR_TWINS)} far Pelican detail twins")
     ALPHA_FROM_BUMP.clear()
     ALPHA_FROM_BUMP.update(bump_alpha_table(m))
     print(f"  {len(ALPHA_FROM_BUMP)} bitmaps take alpha from an alpha-tested bump map")
@@ -2137,6 +2194,15 @@ def main(argv):
                 rows.append((t.index, HERO512_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
                 blobs += blob
                 info["hero512"] = {"data index": HERO512_DATA_INDEX, "side": side, "bytes": len(blob)}
+        if t.index in FAR_TWINS:   # #175: the far Pelican's hull base x its detail map, a second entry of the same tag
+            _, ents = convert_tag(m, t, None, FAR_TWINS[t.index])
+            if ents and ents[0] is not None:
+                _, ow, oh, side, height, fmt, flags, mips, blob, _ = ents[0]
+                while len(blobs) % 32:
+                    blobs.append(0)
+                rows.append((t.index, FAR_TWIN_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
+                blobs += blob
+                info["far_twin"] = {"data index": FAR_TWIN_DATA_INDEX, "side": side, "bytes": len(blob)}
         for row, colour, mask, *chief in CC_COPIES.get(t.index, []):   # change colours, step 2: one tinted copy per palette row (chief: a Chief bot's colour)
             _, ents = convert_tag(m, t, (colour, mask, True) if chief else (colour, mask))
             if ents and ents[0] is not None:
