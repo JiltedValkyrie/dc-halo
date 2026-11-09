@@ -12,6 +12,7 @@
 #include "audio.h"
 #include "sfx.h"
 #include "scene.h"
+#include "crt_filter.h"   /* #155 VIDEO FILTER */
 #include "firefight_vmu.h"
 #include "outpost_save.h"
 #include "outpost_ach.h"   /* #51: oach_mask, the OUTPOST achievement rows */
@@ -301,6 +302,7 @@ static int wide_live_test(menu_t *m) {
     pvr_shutdown();
     vid_set_mode(DM_768x480, PM_RGB565);
     pvr_init_defaults();
+    crt_filter_forget();   /* #155: the PVR's textures went */
     printf("WIDE TEST: DM_768x480, %u tiles (24 x 15), %lu KB texture RAM free after init (the menu's PVR defaults; a level's own set-up logs its own)\n", 24u * 15u,
            (unsigned long)(pvr_mem_available() / 1024));
     int result = 0;
@@ -319,6 +321,7 @@ static int wide_live_test(menu_t *m) {
             draw_menu(m, have_input, now);
             scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
             scene_set_wash(menu_page_wash(m));
+            crt_filter_set(m->video.crt_filter);   /* #155 */
             scene_render(frame, m->page==PAGE_TITLE ? 0 : m->page==PAGE_MAIN || menu_draw_logo_shown() ? 1 : 2, now, xsq);
         }
         pvr_wait_ready();
@@ -330,6 +333,7 @@ static int wide_live_test(menu_t *m) {
     pvr_shutdown();
     vid_set_mode(DM_640x480, PM_RGB565);
     pvr_init_defaults();
+    crt_filter_forget();   /* #155 */
     return result;
 }
 
@@ -612,6 +616,7 @@ int main(int argc, char **argv) {
         scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
         scene_set_wash(menu_page_wash(&menu));
         MTP_OUTER(MTP_UI);
+        crt_filter_set(menu.video.crt_filter);   /* #155: a change on the DISPLAY page shows at once */
         scene_render(frame,menu.page==PAGE_TITLE ? 0 : menu.page==PAGE_MAIN || menu_draw_logo_shown() ? 1 : 2,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
         profile_frame();   /* an armed profile write, the frame after its SAVING corner was submitted (menu_draw_saving) */
         profile_flush();   /* a write whose corner no page drew (it can only be armed by a page change) never holds the menu: it runs now */

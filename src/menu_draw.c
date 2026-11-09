@@ -676,6 +676,7 @@ static int metres(float wu) { return (int)(wu * 3.048f + 0.5f); }
 
 static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >", "< CUSTOM >" };
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
+static const char *const crt_filter_names[VIDEO_CRT_COUNT] = { "OFF", "CRT (FLATSCREEN)", "CRT (DAD'S TV)" };   /* FILTER (#155) */
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
 static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "< DYNAMIC (STRONG) >", "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >", "< DYNAMIC >" };   /* OBJECT DETAIL by stored value (menu.h VIDEO_OBJECT_*); the menu order is video_object_order */
@@ -758,6 +759,12 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_HUD_MARGIN:
             *label = "HUD MARGIN"; *note = "Keeps the HUD off the screen edges.";
             snprintf(value, cap, "%s", margins[v->hud_margin]); break;
+        case VROW_FILTER:   /* #155: a picture look, no preset sets it; the drawing is level.c's (Cortana) */
+            *label = "FILTER";
+            *note = v->crt_filter == VIDEO_CRT_FLAT ? "An old flat TV: fine lines and a soft glow."
+                  : v->crt_filter == VIDEO_CRT_TV ? "Lines, glow, and rounded corners; the ol' boob tube."
+                  : "A clean picture.";
+            snprintf(value, cap, "< %s >", crt_filter_names[v->crt_filter >= 0 && v->crt_filter < VIDEO_CRT_COUNT ? v->crt_filter : VIDEO_CRT_OFF]); break;
         case VROW_DEFAULTS:
             *label = "RESTORE DEFAULTS"; *note = "Every video option back to Balanced."; break;
         case VROW_DRAW_DISTANCE:
@@ -3532,6 +3539,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_RESOLUTION: chips_from(c, sizes, VIDEO_RES_COUNT, v->res_index); break;
         case VROW_FRAME_RATE: { static const char *const fps[VIDEO_FPS_COUNT] = { "30 CAP", "UNCAPPED" }; chips_from(c, fps, VIDEO_FPS_COUNT, v->frame_rate); break; }
         case VROW_HUD_MARGIN: chips_from(c, margins, 4, v->hud_margin); break;
+        case VROW_FILTER: chips_from(c, crt_filter_names, VIDEO_CRT_COUNT, v->crt_filter); break;
         case VROW_DETAIL_DISTANCE: chips_distance(c, video_detail_distance, VIDEO_DETAIL_DISTANCE_COUNT, v->detail_distance, "OFF"); break;
         case VROW_OBJECT_DISTANCE: chips_distance(c, video_object_distance, VIDEO_OBJECT_DISTANCE_COUNT, v->object_distance, "FAR"); break;
         case VROW_FAR_PROPS: chips_from(c, off_on, 2, !!v->far_props); break;

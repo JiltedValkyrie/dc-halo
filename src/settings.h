@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include "menu.h"
 
-#define SETTINGS_SIZE 343   /* bytes 335..342: UI-09 MULTIPLAYER CUSTOMISE NAME (menu_t mp_name, 8 characters, a 0 ends it; optional, no version step; a shorter save: empty = SPARTAN). 463 -> 471 of 512 B. byte 334: UI-09 MULTIPLAYER CUSTOMISE ARMOUR (menu_t mp_armour: 0 not set, 1 + the profile_color_table row; optional, no version step; a shorter save: not set; both ELFs keep it). bytes 330-333: RECORDINGS, the scenes seen, u32 little endian (optional, no version step; a shorter save: none seen). Bytes 328, 329: the test image's GRASS, SNOW (v42), 0 in a release. 128 B VMU header + 343 = 471 of 512: one block */
+#define SETTINGS_SIZE 344   /* byte 343: FILTER (#155, the picture's screen look: menu.h VIDEO_CRT_*; optional, no version step; a shorter save, or a byte past the last value: OFF). bytes 335..342: UI-09 MULTIPLAYER CUSTOMISE NAME (menu_t mp_name, 8 characters, a 0 ends it; optional, no version step; a shorter save: empty = SPARTAN). 463 -> 471 of 512 B. byte 334: UI-09 MULTIPLAYER CUSTOMISE ARMOUR (menu_t mp_armour: 0 not set, 1 + the profile_color_table row; optional, no version step; a shorter save: not set; both ELFs keep it). bytes 330-333: RECORDINGS, the scenes seen, u32 little endian (optional, no version step; a shorter save: none seen). Bytes 328, 329: the test image's GRASS, SNOW (v42), 0 in a release. 128 B VMU header + 344 = 472 of 512: one block */
 #define SETTINGS_SIZE_RECORDINGS 334
 #define SETTINGS_SIZE_TEST 330   /* a test image's save before RECORDINGS: GRASS and SNOW are in it */
 /* byte 327: theme, asked bit (v42); byte 326: WATER RIPPLES (v41; a shorter save: OFF); */

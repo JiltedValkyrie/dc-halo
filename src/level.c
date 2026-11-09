@@ -40,6 +40,7 @@
 #include "gallery_bios.h"   /* the VMU bios (vmu_bio_set) */
 #include "frame_pace.h"
 #include "hero512.h"
+#include "crt_filter.h"   /* #155 VIDEO FILTER */
 #include "aim_tags.h"
 #include "aim_line.h"   /* the player's shot goes where the reticle is: player_aim_projectile's camera trace */
 #include "ai.h"
@@ -24282,6 +24283,7 @@ static float dd_map_ceiling(void) {
 }
 static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < DYN_START_PCT ? c : DYN_START_PCT; }
 static void video_apply_options(const video_t *video) {
+    crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
     flash_sens = video_flashlight_sens(video);
     skull_option = video && video->skull_party;   /* the DEBUG SKULLS row (dev images only, not saved): skull_party_on() adds the dev-image and campaign-only gates */
     skull_frame();   /* #33 the profile skulls: MYTHIC / BOOM are in place before the first actor of the level spawns */
@@ -24503,6 +24505,7 @@ static void level_pvr_start(const video_t *video) {
     matcap_tex_forget();
     shield_tex_forget();
     vfx_tex_forget();
+    crt_filter_forget();   /* #155 */
 #if SHADERS_TEST
     ng_pictures_forget();
 #endif
@@ -24533,6 +24536,7 @@ static void menu_pvr_start(void) {
     matcap_tex_forget();
     shield_tex_forget();
     vfx_tex_forget();
+    crt_filter_forget();   /* #155 */
     fog_sent_valid = 0;
 }
 
@@ -27174,6 +27178,7 @@ static void render_world(void) {
         if(pause_draw) pause_draw(pause_menu,!controller_missing,timer_ms_gettime64());
     }
     profile_overlay_draw();   /* the achievement toast and the SAVING corner, over everything (a pause, a cutscene: the toast sits under the top letterbox bar, #134) */
+    crt_filter_draw(0.0f, 640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale);   /* #155 VIDEO FILTER: last, over the HUD and the pause menu (nothing at OFF) */
     frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
     pvr_list_finish();
     prof_submit_us = (uint32_t)(timer_us_gettime64() - t_submit);
