@@ -1,10 +1,10 @@
 # Cross-play PR series A to D4: guide for the maintainer (2026-11-09)
 
-Seven PRs from the fork bring the Dreamcast cross-play client (network version 42) into `staging`. Each PR is one topic,
+Seven PRs from the fork (#220 to #226) bring the Dreamcast cross-play client (network version 42) into `staging`. Each PR is one topic,
 cut as a few clean commits; nothing here is a replay of the fork's work-in-progress history. This page is the map:
 order, what to review, the server they pair with, the disc files, tests, the three scans and what is left out.
 
-**Status in one line:** host-tested and SH-4 compiled on every branch; the owner played a full cross-play match on a real Dreamcast over a modem with an image of the same code before the review fixes; the one problem it showed (leaving the end report) is fixed here, hardware re-test pending.
+**Status in one line:** host-tested and SH-4 compiled on every branch; on 2026-11-09 the owner played full cross-play matches on a real Dreamcast over a modem with a disc built from this series' content (all of it but D4's VMU leaderboard commit): list, join, match, report, a clean exit and RENEW NOW passed. Not yet on hardware: DISCONNECT mid-match and the VMU leaderboard.
 
 ## The series
 
@@ -14,13 +14,13 @@ model and S3-30 normalise, so A cannot apply to `staging` without it. #160 and #
 
 | PR | Name | Branch | Depends on | Main files | Purpose |
 |---|---|---|---|---|---|
-| A | Cross-play support | `staging/xp-a-crossplay-support` | #162 | `src/net/dce_compact.c/h` (new), `opence_distributed.c/h`, `opence_world.c/h`, `opence_transport.c/h`, `opence_session.c/h`, `opence_lobby.c`, `opence_level_reports.inc`, `src/level.c`, `menu_net.c`, `menu.h`, `menu_draw.c`, `xp_tunnel.c/h`, `mk/mp.mk`, `mk/directory.mk` | v42 compact client, respawn rescue, version refusal ("update your disc"), scan fixes, PR #55 leftovers |
-| B | Modem cross-play | `staging/xp-b-modem-crossplay` | A | `crossplay_official.c/h`, `crossplay_provider.c`, `crossplay_provider_kos.c`, `opence_transport.h`, `opence_level_*.inc`, `mk/mp.mk`, `tools/net/prepare_crossplay_pins.py`, `config/xppins.example.cfg` | `MP_XP_MODEM_PROFILE`: a modem joins official servers only, input and position every 4th tick; official servers come from `XPPINS.CFG` on the disc |
-| C | Online setup improvements | `staging/xp-c-online-setup` | B | `menu.c/h`, `menu_draw.c`, `menu_net.c`, `net_kos.c`, `net.h`, `net_wait.h` (new), `directory_runtime.c`, `directory_setup.c/h`, `opence_lobby.c`, `mk/directory.mk` | ONLINE SETUP hub row, setup kept on the VMU for modem discs, RENEW NOW, bounded DISCONNECT and dial abort with a safe stack close (S2-1); a redial clears CONNECTION LOST; the modem close sends its last bytes |
-| D1 | Cross-play list certificate | `staging/xp-d1-list-certificate` | C | `mk/mp.mk`, `tools/net/prepare_crossplay_ca.py` | `XPLISTCA.DER` packaged on crossplay discs, so the public list loads |
-| D2 | Cross-play servers listed on Dreamcast | `staging/xp-d2-servers-listed` | D1 | `src/net/crossplay_limits.c` | every v42 server in the public list is joinable on broadband, dedicated ones included; modem rule unchanged |
-| D3 | Quick Slay rules | `staging/xp-d3-quick-slay` | D2 | `src/net/opence_content.c` | the exact Quick Slay preset (score 10, respawn 3 s, 5 min) is accepted |
-| D4 | Match end report | `staging/xp-d4-match-end-report` | D3 | `src/level.c`, `opence_level_authority.inc`, `opence_level_tick.inc`, `opence_lobby.c/h`, `opence_world.c/h` | host's final scores kept, the normal Carnage Report, A/B leaves; leaving the report is an orderly close |
+| A (#220) | Cross-play support | `staging/xp-a-crossplay-support` | #162 | `src/net/dce_compact.c/h` (new), `opence_distributed.c/h`, `opence_world.c/h`, `opence_transport.c/h`, `opence_session.c/h`, `opence_lobby.c`, `opence_level_reports.inc`, `src/level.c`, `menu_net.c`, `menu.h`, `menu_draw.c`, `xp_tunnel.c/h`, `mk/mp.mk`, `mk/directory.mk` | v42 compact client, respawn rescue, version refusal ("update your disc"), scan fixes, PR #55 leftovers |
+| B (#221) | Modem cross-play | `staging/xp-b-modem-crossplay` | A | `crossplay_official.c/h`, `crossplay_provider.c`, `crossplay_provider_kos.c`, `opence_transport.h`, `opence_level_*.inc`, `mk/mp.mk`, `tools/net/prepare_crossplay_pins.py`, `config/xppins.example.cfg` | `MP_XP_MODEM_PROFILE`: a modem joins official servers only, input and position every 4th tick; official servers come from `XPPINS.CFG` on the disc |
+| C (#222) | Online setup improvements | `staging/xp-c-online-setup` | B | `menu.c/h`, `menu_draw.c`, `menu_net.c`, `net_kos.c`, `net.h`, `net_wait.h` (new), `directory_runtime.c`, `directory_setup.c/h`, `opence_lobby.c`, `mk/directory.mk` | ONLINE SETUP hub row, setup kept on the VMU for modem discs, RENEW NOW, bounded DISCONNECT and dial abort with a safe stack close (S2-1); a redial clears CONNECTION LOST; the modem close sends its last bytes |
+| D1 (#223) | Cross-play list certificate | `staging/xp-d1-list-certificate` | C | `mk/mp.mk`, `tools/net/prepare_crossplay_ca.py` | `XPLISTCA.DER` packaged on crossplay discs, so the public list loads |
+| D2 (#224) | Cross-play servers listed on Dreamcast | `staging/xp-d2-servers-listed` | D1 | `src/net/crossplay_limits.c` | every v42 server in the public list is joinable on broadband, dedicated ones included; modem rule unchanged |
+| D3 (#225) | Quick Slay rules | `staging/xp-d3-quick-slay` | D2 | `src/net/opence_content.c` | the exact Quick Slay preset (score 10, respawn 3 s, 5 min) is accepted |
+| D4 (#226) | Match end report | `staging/xp-d4-match-end-report` | D3 | `src/level.c`, `opence_level_authority.inc`, `opence_level_tick.inc`, `opence_lobby.c/h`, `opence_world.c/h` | host's final scores kept, the normal Carnage Report, A/B leaves; leaving the report is an orderly close; the VMU LEADERBOARD shows the host's scores |
 
 Placed by need: a file whose change spans topics sits in the earliest topic that needs it.
 - `opence_lobby.c`: A (v42, diagnostics), B (modem notice macro), C (bounded close, roster), D4 (postgame), each its own hunks.
@@ -31,6 +31,8 @@ Placed by need: a file whose change spans topics sits in the earliest topic that
   together with `allow_dedicated`. In the fork they were written after D2.
 - The post-match exit fix (fork ae4808e3) is split: the menu's lost flag and the modem send-ring drain go with DISCONNECT
   in C; the orderly close after GAME_OVER (`postgame_end`) goes with the report in D4, with the F-XP-POSTGAME-EXIT row.
+- The VMU LEADERBOARD in native matches (fork 8f2f5400) is in D4: it pages the scores the host's authority writes, the rows
+  D4's report reads.
 - The tracker rows travel with their topic. `F-XP-REVIEW-20261109` grows: A has the SH4ZAM, perf and S3-1/2/4 fixes,
   B adds S3-5, C adds S2-1.
 
@@ -40,13 +42,13 @@ Review each PR as its own commits only. Older commits in a PR's list belong to t
 
 | PR | Review range | Commits |
 |---|---|---|
-| A | `4849314d..staging/xp-a-crossplay-support` (#162's tip to A) | 3 (PR #55 leftovers; v42 client and respawn rescue; scan fixes and this guide) |
-| B | `staging/xp-a-crossplay-support..staging/xp-b-modem-crossplay` | 1 |
-| C | `staging/xp-b-modem-crossplay..staging/xp-c-online-setup` | 1 |
-| D1 | `staging/xp-c-online-setup..staging/xp-d1-list-certificate` | 1 |
-| D2 | `staging/xp-d1-list-certificate..staging/xp-d2-servers-listed` | 1 |
-| D3 | `staging/xp-d2-servers-listed..staging/xp-d3-quick-slay` | 1 |
-| D4 | `staging/xp-d3-quick-slay..staging/xp-d4-match-end-report` | 1 |
+| A (#220) | `4849314d..staging/xp-a-crossplay-support` (#162's tip to A) | 4 (PR #55 leftovers; v42 client and respawn rescue; scan fixes and this guide; guide: hardware results) |
+| B (#221) | `staging/xp-a-crossplay-support..staging/xp-b-modem-crossplay` | 1 |
+| C (#222) | `staging/xp-b-modem-crossplay..staging/xp-c-online-setup` | 1 |
+| D1 (#223) | `staging/xp-c-online-setup..staging/xp-d1-list-certificate` | 1 |
+| D2 (#224) | `staging/xp-d1-list-certificate..staging/xp-d2-servers-listed` | 1 |
+| D3 (#225) | `staging/xp-d2-servers-listed..staging/xp-d3-quick-slay` | 1 |
+| D4 (#226) | `staging/xp-d3-quick-slay..staging/xp-d4-match-end-report` | 2 (match end report; VMU leaderboard in native matches) |
 
 Merge order: #162, then A, B, C, D1, D2, D3, D4. If #162 lands squashed, A is rebased onto the new `staging` (the stack
 moves with it; no content change). Each commit message lists the fork commits it consolidates and its RAM/VRAM numbers.
@@ -93,21 +95,21 @@ Full suite, #162's tip (the base) against D4 (the whole series):
 | Tree | Modules | Tests | Skipped | Failing tests |
 |---|---|---|---|---|
 | base `4849314d` | 756 | 6,869 | 1,444 | 42 |
-| D4 tip | 767 | 6,933 | 1,443 | 42 |
+| D4 tip | 767 | 6,935 | 1,443 | 42 |
 
-The 42 failing tests are the **same tests by name on both trees**, all environment: no baked maps and no `HALO_XISO` (real-data tests), no `OPENCE_SOURCE`, the launcher GUI without a display. The series adds 11 modules and 64 tests and no failure. The fork's own run of its integration branch, with maps baked, had 17 environment failures, also the same set on base and tip.
+The 42 failing tests are the **same tests by name on both trees**, all environment: no baked maps and no `HALO_XISO` (real-data tests), no `OPENCE_SOURCE`, the launcher GUI without a display. The series adds 11 modules and 66 tests and no failure. The fork's own run of its integration branch, with maps baked, had 17 environment failures, also the same set on base and tip.
 
-Per topic (each branch on its own: the modules its files touch; D1-D3 also rerun the lobby, session, close-worker and public-list modules after the exit fix landed in C):
+Per topic (each branch on its own: the modules its files touch; C-D3 also run the lobby, session, close-worker and public-list modules the exit fix touched). D4's named modules, inside the full run: test_vmu_leaderboard 4, test_opence_level_authority 1, test_opence_postgame 2, test_opence_native_lifecycle 9, a10 frozen golden 5 (3 skipped, no a10 bake) and bridge isolation 9 (1 skipped), all OK.
 
 | PR | Modules | Tests | Skipped | Failing |
 |---|---|---|---|---|
-| A | 82 | 1,355 | 196 | 7, all in the base set above |
-| B | 23 | 376 | 31 | 0 |
-| C | 19 | 397 | 26 | 1, in the base set (`test_directory_runtime` real-config case) |
-| D1 | 6 | 57 | 4 | 0 |
-| D2 | 5 | 48 | 3 | 0 |
-| D3 | 9 | 69 | 7 | 0 |
-| D4 | the full suite above | 6,933 | 1,443 | 42, the base set |
+| A (#220) | 82 | 1,355 | 196 | 7, all in the base set above |
+| B (#221) | 23 | 376 | 31 | 0 |
+| C (#222) | 19 | 397 | 26 | 1, in the base set (`test_directory_runtime` real-config case) |
+| D1 (#223) | 6 | 57 | 4 | 0 |
+| D2 (#224) | 5 | 48 | 3 | 0 |
+| D3 (#225) | 9 | 69 | 7 | 0 |
+| D4 (#226) | the full suite above | 6,935 | 1,443 | 42, the base set |
 
 `test_no_local_paths` passes on every branch (run on the git checkout).
 
@@ -120,14 +122,14 @@ console setup is on: `directory_*.c` missing-initializer warnings in files this 
 
 | PR | Crossplay broadband: text / data / BSS (B) | Modem profile | Default MP build |
 |---|---|---|---|
-| A | +7,844 / 0 / 0 (`dce_compact.o` +7,820, `opence_distributed.o` +2,444, `opence_world.o` +1,479, `xp_tunnel.o` +639; `menu_net.o`, `level.o`, `menu_draw.o` small) | n/a (no profile yet) | +8 / 0 / 0 |
-| B | +736 / 0 / +352 (`XPPINS.CFG` pins) | +704 text over broadband | 0 |
-| C | +1,248 / +4 / 0 (`net_kos.o` +796, `menu_net.o` +264) | +13,192 / +8 / -22,816 (console setup turned on) | +1,056 / +4 / +32 |
-| D1 | 0 (one 2048 B disc sector) | 0 | 0 |
-| D2 | 0 (one const byte) | 0 | 0 |
-| D3 | +128 | +116 | 0 |
-| D4 | +1,856 (`level.o` +1,368, `opence_world.o` +304, `opence_lobby.o` +192) | about +1,900 (D3 and D4 together +2,016 on the ELF) | 0 |
-| **Series** | **+11,812 / +4 / +352** (2,902,480 -> 2,914,292 text) | 2,926,972 / 17,024 / 1,311,732 at D4 | **+1,064 / +4 / +32** |
+| A (#220) | +7,844 / 0 / 0 (`dce_compact.o` +7,820, `opence_distributed.o` +2,444, `opence_world.o` +1,479, `xp_tunnel.o` +639; `menu_net.o`, `level.o`, `menu_draw.o` small) | n/a (no profile yet) | +8 / 0 / 0 |
+| B (#221) | +736 / 0 / +352 (`XPPINS.CFG` pins) | +704 text over broadband | 0 |
+| C (#222) | +1,248 / +4 / 0 (`net_kos.o` +796, `menu_net.o` +264) | +13,192 / +8 / -22,816 (console setup turned on) | +1,056 / +4 / +32 |
+| D1 (#223) | 0 (one 2048 B disc sector) | 0 | 0 |
+| D2 (#224) | 0 (one const byte) | 0 | 0 |
+| D3 (#225) | +128 | +116 | 0 |
+| D4 (#226) | +1,920 (`level.o` +1,432 incl. the VMU leaderboard's +64, `opence_world.o` +304, `opence_lobby.o` +192) | about +1,900 (D3 and D4 together +2,016 on the ELF) | 0 |
+| **Series** | **+11,876 / +4 / +352** (2,902,480 -> 2,914,356 text) | 2,926,972 / 17,024 / 1,311,732 at D4 | **+1,064 / +4 / +32** |
 
 Heap, crossplay matches only: `opence_world_t` 5,248 -> 14,004 B (+8,756 B, inside `mp_native_t`'s 96 KiB ceiling); the tag
 names freed after load give back 65-72 KB. VRAM 0 and AICA 0 throughout. The campaign ELF was not built here; the series' `level.c` changes sit in the native-match code under the crossplay guards, as the fork commits state.
@@ -186,6 +188,16 @@ Total RAM and code from the fixes: text +428 B (S2-1), -48 B then +188 B (`openc
 (`opence_world.o`), +80 B (`crossplay_provider.o`), +96 B (`level.o`); BSS 0, VRAM 0, AICA 0; heap: 65-72 KB returned
 per native match.
 
+### Follow-up check: VMU leaderboard (D4, fork 8f2f5400)
+
+Same criteria as the three scans, on that commit's diff (`src/level.c` +12 lines, its test).
+
+| Check | Result |
+|---|---|
+| SH4ZAM (math through SH4ZAM) | 0 findings: no float math added; the renderer's K/D stays integer |
+| Performance (per-frame cost) | 0 findings: two compares and a pointer read on the VMU refresh; pages turn every 3 s and the LCD is written only when its picture changes; no allocation, no traffic; text +64 B (`level.o`, crossplay build), 0 in other builds |
+| Security (untrusted input) | 0 findings: no new input; it reads score rows the host's authority already validated (player index bounded by `mp_carnage_rows`, kills and deaths `uint16_t`); the renderer refuses a count or place over 8; names come from `mp_hud_name`, not from host text |
+
 ## PR #55 review: what this series does with it
 
 Fixed here (A unless named):
@@ -217,26 +229,26 @@ crossplay-on images) still stands: no LOADRAM row exists for these builds yet.
 
 ## Boot and hardware status
 
-Owner tests, 2026-11-09. Disc: modem crossplay image from fork commit 1136aec4 (official servers from `XPPINS.CFG`, list
-certificate, Quick Slay, RENEW fix). It predates the four review-fix commits (S2-1 safe close; SH4ZAM normalise; tag names
-freed; S3-1/2/4/5), so those are **not** hardware-tested. Real Dreamcast on a real modem line, plus a broadband Flycast
-opponent (Ethernet build of the same commit).
+Owner tests, 2026-11-09, on real hardware: a Dreamcast on a real modem line. The disc was built from fork commit 9aba013b,
+which is this series' content without D4's VMU leaderboard commit (review fixes and the post-match exit fix included). The
+opponent was a browser Flycast or a desktop Flycast.
 
-| # | Test | Result | Topics |
+| # | Test | Result | PRs |
 |---|---|---|---|
-| 1 | PC CROSSPLAY JOIN on the modem console lists all three official servers from the disc file (TEST 1 with its rotated key) | PASS | B, D1 |
-| 2 | Modem console joins TEST 2 (Quick Slay preset) | PASS | B, D3 |
-| 3 | Flycast broadband joins TEST 2 directly | PASS | A, D2, D3 |
-| 4 | Full Quick Slay match: server log "game: started: short_slayer on hangemhigh, 2 players", modem stream batching applied for the console ("streams batch every 100 ms"), "game: ended (time) after 299 s", Carnage Report on both, final scores identical on both | PASS | A, D4 |
-| 5 | Leaving the Carnage Report with A/B: the console menu showed CONNECTION LOST, and the server logged the console as "lost the connection" 20 s after it left, not a clean close | **Fixed** in D4 (orderly close after GAME_OVER, `opence_lobby.c`) and C (a redial clears CONNECTION LOST, `menu_net.c`; the modem close drains its send ring so the BYE leaves, `net_kos.c`), tracker F-XP-POSTGAME-EXIT; **hardware re-test pending (next modem disc)** | D4, C |
+| a | The public list on the console (root from `XPLISTCA.DER`), official servers from `XPPINS.CFG`, one with a rotated server key | PASS | B #221, D1 #223 |
+| b | Modem join to a Quick Slay server | PASS | B #221, D3 #225 |
+| c | Full Quick Slay match: the server applied its modem batching, the match ended on time, Carnage Report with identical scores on both systems | PASS | A #220, D4 #226 |
+| d | Leaving the report after the host started its next game: no CONNECTION LOST; the server logged a clean "left" (a 20 s timeout before the fix) | PASS | C #222, D4 #226 |
+| e | ONLINE SETUP > RENEW NOW renewed a lapsed card, same key | PASS | C #222 |
+| f | DISCONNECT mid-match | not yet tried on hardware | C #222 |
+| g | VMU LEADERBOARD in a crossplay match | host tests only | D4 #226 |
 
-Not yet tried on hardware: DISCONNECT mid-match, ONLINE SETUP and RENEW NOW, the review-fix commits and the item 5 fix.
-Memory rows still owed at the next boot: TAGNAMES, HEAP after load (>= 2 MiB), LOADRAM, VRAM LEDGER (>= 448 KiB), UPFAIL 0.
+An earlier run the same day (disc from fork 1136aec4, before the exit fix) is what found item d; the fix is F-XP-POSTGAME-EXIT.
+Memory rows still owed at a boot: TAGNAMES, HEAP after load (>= 2 MiB), LOADRAM, VRAM LEDGER (>= 448 KiB), UPFAIL 0.
 
 ## Open items
 
-- Hardware re-test of item 5 (A/B after the report: the server logs the console as left, no CONNECTION LOST).
 - Your rulings: S3-3 (settings change after load), S3-8 (dial abort thread), nit-8 (dedicated servers joinable).
 - Token rotation for the old official invite (S3-7).
 - Perf considers C1-C9 and SH4ZAM considers, above.
-- Hardware runs of DISCONNECT, ONLINE SETUP / RENEW NOW and the review fixes, with their memory rows.
+- Hardware: DISCONNECT mid-match, the VMU leaderboard in a crossplay match, and the memory rows above.
