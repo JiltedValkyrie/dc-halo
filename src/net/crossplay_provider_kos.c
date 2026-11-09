@@ -1,6 +1,7 @@
-/* KOS side of crossplay_provider.c: worker thread, link, disc trust anchor, VMU seed.
+/* KOS side of crossplay_provider.c: worker thread, link, disc trust anchor and official pins, VMU seed.
  * The seed is only local entropy and clock; no account, key or token leaves it. */
 #include "crossplay_provider.h"
+#include "crossplay_official.h"
 #include "directory_platform.h"
 #include "../net.h"
 #include <kos.h>
@@ -48,6 +49,14 @@ size_t crossplay_platform_ca(uint8_t *out, size_t cap) {
     setvbuf(f, NULL, _IONBF, 0);
     size_t n = fread(out, 1, cap, f);
     if (fgetc(f) != EOF) n = 0; /* larger than any one root */
+    fclose(f);
+    return n;
+}
+size_t crossplay_platform_pins(char *out, size_t cap) {
+    FILE *f = fopen(DIRECTORY_CONFIG_ROOT "/XPPINS.CFG", "rb");
+    if (!f) return 0;
+    setvbuf(f, NULL, _IONBF, 0);
+    const size_t n = fread(out, 1, cap, f); /* cap is one over the longest valid file: longer is refused */
     fclose(f);
     return n;
 }

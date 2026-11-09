@@ -104,6 +104,29 @@ const opence_transport_io_t *opence_transport_socket_io(void);
  * Current KOS TCP connect peak: 2*65535 B, then 4096+2048 B after connection.
  * KOS UDP queue is currently uncapped. Neither figure is a SH4 heap acceptance.
  */
+/* Modem crossplay profile, kept in macros so the .c files stay line-for-line the same and the
+ * off build is identical. A modem tells the host once per match, as soon as the session is
+ * loaded and its object-set request (ready) has gone, as a stock client does: the host forgets
+ * a machine's build when its first ready arrives. A client build record whose mods name dce-modem,
+ * which only the official server reads (an unmodified host stores and logs the text).
+ * 12+16+144+64+512 B, all fixed. The flag clears whenever the session leaves LOADED, so the
+ * next match on the same lobby tells the host again (it forgets builds between games). */
+#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
+#define OPENCE_XP_MODEM_LOBBY_FIELDS uint8_t modem_told;
+#define OPENCE_XP_MODEM_LOBBY_TELL(l) do { \
+    if ((l)->session.phase != OPENCE_LOADED) (l)->modem_told = 0; \
+    else if ((l)->transport.slow_line && (l)->probe_ready && !(l)->modem_told) { \
+        uint8_t told_[8 + 748] = {0}; \
+        memcpy(told_ + 8, "15", 2); memcpy(told_ + 8 + 12, "dce", 3); \
+        memcpy(told_ + 8 + 12 + 16 + 144 + 64, "dce-modem", 9); \
+        size_t n_ = opence_dist_frame(told_, sizeof told_, OPENCE_DIST_CLIENT_BUILD, 1, (l)->probe_tick, told_ + 8, 748, \
+            OPENCE_DIST_TCP, OPENCE_DIST_FROM_CLIENT); \
+        if (n_ && opence_transport_reliable(&(l)->transport, told_, n_) > 0) (l)->modem_told = 1; \
+    } } while (0)
+#else
+#define OPENCE_XP_MODEM_LOBBY_FIELDS
+#define OPENCE_XP_MODEM_LOBBY_TELL(l) do { } while (0)
+#endif
 _Static_assert(sizeof(opence_transport_t) <= OPENCE_TRANSPORT_STORAGE_MAX,
                "OpenCE transport exceeds reserved control budget");
 #endif

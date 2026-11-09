@@ -19,7 +19,7 @@ CC = shutil.which(os.environ.get("CC", "gcc"))
 OPENSSL = shutil.which("openssl")
 TLS = ROOT / "build/directory-deps/mbedtls"
 FIXTURE = ROOT / "tests/fixtures/crossplay_games_f24.txt"
-CORE = ["crossplay_catalog.c", "crossplay_limits.c", "crossplay_http.c", "crossplay_provider.c"]
+CORE = ["crossplay_catalog.c", "crossplay_limits.c", "crossplay_http.c", "crossplay_official.c", "crossplay_provider.c"]
 DB = dict(NONE=0, NETWORK=1, VERIFY=2, CLOCK=5, PROTOCOL=7, CA=12, ENTROPY=4)
 
 
@@ -28,14 +28,36 @@ def src(name):
 
 
 class Provider(unittest.TestCase):
-    pin = ['-DCROSSPLAY_OFFICIAL_INVITE=""']
+    pin = []   # the mock disc has no XPPINS.CFG unless a test section names one (fake invites)
     def test_official_row(self):
         if not CC:
             self.skipTest("requires host C compiler")
         with tempfile.TemporaryDirectory(prefix="crossplay-official-") as tmp:
-            self.pin = ['-DOFFICIAL_TEST=1', '-DCROSSPLAY_OFFICIAL_INVITE="' + "ab" * 32 + '"']
+            self.pin = ['-DOFFICIAL_TEST=1']
             run = subprocess.run([str(self.build(tmp, "official", ["-O1", "-g", "-fsanitize=address,undefined"]))], capture_output=True, text=True, timeout=120)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_modem_official_pins(self):
+        """Modem profile, three pins from the disc file: crossplay on joins those servers only (owner 2026-11-09)."""
+        if not CC:
+            self.skipTest("requires host C compiler")
+        with tempfile.TemporaryDirectory(prefix="crossplay-modem-pins-") as tmp:
+            self.pin = ["-DMODEM_PINS_TEST=1", "-DDCE_XP_MODEM_PROFILE=1"]
+            run = subprocess.run([str(self.build(tmp, "modem-pins", ["-O1", "-g", "-fsanitize=address,undefined"]))],
+                                 capture_output=True, text=True, timeout=120)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("crossplay_provider: 0 failures", run.stdout)
+
+    def test_modem_no_pins_file(self):
+        """Modem profile, no XPPINS.CFG: a modem joins nothing with crossplay on; broadband lists and joins every v42 server."""
+        if not CC:
+            self.skipTest("requires host C compiler")
+        with tempfile.TemporaryDirectory(prefix="crossplay-modem-nopins-") as tmp:
+            self.pin = ["-DMODEM_NOPINS_TEST=1", "-DDCE_XP_MODEM_PROFILE=1"]
+            run = subprocess.run([str(self.build(tmp, "modem-nopins", ["-O1", "-g", "-fsanitize=address,undefined"]))],
+                                 capture_output=True, text=True, timeout=120)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("crossplay_provider: 0 failures", run.stdout)
 
     def build(self, tmp, mode, flags):
         exe = Path(tmp) / (mode + ".exe")

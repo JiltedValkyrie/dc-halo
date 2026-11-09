@@ -28,4 +28,14 @@ class POCBuild(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(AssertionError):
                 dry('mp-elf',None,*args)
 
+    def test_crossplay_disc_packages_official_servers_file_from_config_only(self):
+        command = 'tools/net/prepare_crossplay_pins.py --disc '
+        self.assertNotIn(command, dry('mp-disc'))
+        enabled = dry('mp-disc', None, 'MP_CHUPATHINGY=1', 'XP_OFFICIAL_PINS_FILE=/private/xppins.cfg')
+        self.assertIn(command, enabled)
+        self.assertIn('build/mp/crossplay --pins "/private/xppins.cfg" >> build/mp/exec_files.txt', enabled)
+        self.assertLess(enabled.index(command), enabled.index('$(cat build/mp/exec_files.txt)'))
+        objects = compiles(dry('mp-elf', None, 'MP_CHUPATHINGY=1'))
+        self.assertIn('build/mp/crossplay_official.o', objects)
+
 if __name__=='__main__': unittest.main()

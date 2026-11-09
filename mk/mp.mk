@@ -35,6 +35,10 @@ $(error MP_CHUPATHINGY requires MP_OPENCE_WORLD_PROBE=1)
 endif
 MP_FLAGS += -DDCE_CHUPATHINGY_POC=1
 endif
+# Official crossplay servers (XPPINS.CFG on a crossplay disc): deployment identity, never in the repository.
+# Make argument or environment first, else config/config.local (layout: config/xppins.example.cfg). Lazy: only mp-disc reads it.
+# Unset: the disc has no official server (one warning line).
+XP_OFFICIAL_PINS_FILE ?= $(shell sed -n 's/^XP_OFFICIAL_PINS_FILE=//p' config/config.local 2>/dev/null | tail -n 1 | tr -d '\r')
 MP_OPENCE ?= 0
 MP_OPENCE_WORLD_PROBE ?= 0
 ifeq ($(MP_OPENCE_WORLD_PROBE),1)
@@ -42,6 +46,11 @@ ifneq ($(MP_OPENCE),1)
 $(error MP_OPENCE_WORLD_PROBE requires MP_OPENCE=1)
 endif
 MP_FLAGS += -DDCE_OPENCE_WORLD_PROBE=1
+endif
+# Modem crossplay profile (official server only); default off until proven on a console.
+MP_XP_MODEM_PROFILE ?= 0
+ifeq ($(MP_XP_MODEM_PROFILE),1)
+MP_FLAGS += -DDCE_XP_MODEM_PROFILE=1
 endif
 # Explicit native-PC test image; ordinary DC and campaign builds remain identical.
 # The CROSSPLAY runtime choice in this image still starts OFF.
@@ -62,7 +71,7 @@ ifeq ($(MP_CHUPATHINGY),1)
 MP_ONLY_OBJS += build/mp/opence_tick.o build/mp/opence_control.o build/mp/opence_prediction.o
 MP_ONLY_OBJS += build/mp/opence_authority.o build/mp/opence_weapons.o build/mp/opence_reports.o
 MP_ONLY_OBJS += build/mp/xp_tunnel.o build/mp/xp_route_kos.o build/mp/ikcp.o
-MP_ONLY_OBJS += build/mp/crossplay_catalog.o build/mp/crossplay_limits.o build/mp/crossplay_route.o build/mp/crossplay_http.o build/mp/crossplay_fetch.o build/mp/crossplay_provider.o build/mp/crossplay_provider_kos.o
+MP_ONLY_OBJS += build/mp/crossplay_catalog.o build/mp/crossplay_limits.o build/mp/crossplay_route.o build/mp/crossplay_http.o build/mp/crossplay_fetch.o build/mp/crossplay_official.o build/mp/crossplay_provider.o build/mp/crossplay_provider_kos.o
 endif
 endif
 endif
@@ -276,6 +285,9 @@ mp-disc: $(MP_TARGET)
 	"$(PYTHON)" tools/net/net_version.py "$(MP_TARGET)" "$(MP_DISC_ASSETS)"   # the connect check is the version only: the staged bytes are checked here, once
 	@mkdir -p build/mp
 	"$(PYTHON)" tools/mp_exec_image.py --disc "$(MP_DISC_ASSETS)" build/mp/exec --mp-elf "$(MP_TARGET)" > build/mp/exec_files.txt   # F15.exec: MP.BIN on release disc 3 (the hop from disc 1); none on the MULTIPLAYER-only single image
+ifeq ($(MP_CHUPATHINGY),1)
+	"$(PYTHON)" tools/net/prepare_crossplay_pins.py --disc "$(MP_DISC_ASSETS)" build/mp/crossplay --pins "$(XP_OFFICIAL_PINS_FILE)" >> build/mp/exec_files.txt
+endif
 	$(PYTHON) tools/check_disc_tail.py "$(MP_DISC_ASSETS)"
 	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite $$(cat build/mp/exec_files.txt)
 	mv -f "$(MP_CDI_TMP)" "$(MP_CDI_OUT)"

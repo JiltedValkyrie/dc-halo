@@ -30,6 +30,7 @@ typedef struct directory_browser_view {
     uint8_t state, error, count, protocol;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
     uint16_t total; uint8_t page, pages, partial, feed_down; /* public list; pages 0 on a DCE list */
+    uint8_t pins; /* public list: official servers this disc names (XPPINS.CFG), set at publish */
 #endif
 } directory_browser_view_t;
 #endif

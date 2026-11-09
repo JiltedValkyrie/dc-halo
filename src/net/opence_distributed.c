@@ -215,6 +215,12 @@ static int shape(uint8_t kind, uint8_t count, const uint8_t *p, size_t size,
         return count >= 1 && size >= 6 ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
     if (kind == OPENCE_DIST_COMPACT_STATE)
         return !count && size >= 4 ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
+#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
+    /* network_distributed.h:167-180: one fixed 12+16+144+64+512 B build record. Without this
+     * rule the record fell to the unit parser and the modem notice was never sent. */
+    if (kind == OPENCE_DIST_CLIENT_BUILD)
+        return count == 1 && size == 748 ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
+#endif
     if (kind == OPENCE_DIST_SYNCHRONIZED)
         return !size && !count ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
     if (kind == OPENCE_DIST_ACTIONS) {
