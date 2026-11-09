@@ -161,6 +161,10 @@ static unsigned dive_clip_ticks;        /* the length of every dive / evade clip
 static unsigned stub_dive_ticks(void *user, int slot, unsigned kind) { (void)user; (void)slot; (void)kind; return dive_clip_ticks; }
 static int stub_dive_motion(void *user, int slot, unsigned kind, unsigned frame, float out[3]) { (void)user; (void)slot; (void)kind; (void)frame; out[0] = out[1] = out[2] = 0.0f; return 1; }
 static const gameplay_dive_ops_t stub_dive_ops = { stub_dive_ticks, stub_dive_motion, NULL };
+#if !defined(AI_GREN_STAGGER) || AI_GREN_STAGGER
+static int body_probes;   /* #122 F-GRENADE-STAGGER: the body probes of a tick */
+static float count_body_trace(void *user, const float a[3], const float b[3]) { body_probes++; return stub_body_trace(user, a, b); }
+#endif
 static int away(const gameplay_actor_t *m) { return m->goal_valid && fabsf(m->goal[0] - 3.25f) < 1e-3f; }   /* the grenade test's walk-off goal: 2.25 + 3.5 + 1 west of a grenade at x 10 */
 static const gameplay_world_t stub_world = { .trace = stub_trace, .move = stub_move };
 static const float far_feet[3] = { 0.0f, 100.0f, 0.0f };
@@ -1184,6 +1188,7 @@ int main(int argc, char **argv) {
         ai_update(&state, &d, &campaign, &game, &gw);
         CHECK(!away(m) && !(m->flags & GP_ACTOR_DANGER));   /* #122 F-GRENADE-FLEE-OFF: the default, the grenade is ignored */
         ai_set_grenade_flee(1);   /* DEBUG RENDER GRENADE FLEE on: the OpenCE flee below */
+        ai_set_grenade_stagger(0);   /* #122 F-GRENADE-STAGGER off: the OpenCE timing these numbers pin (the staggered walk has its own block below) */
         m->goal_valid = 0; m->ai_flags = 0;
         ai_update(&state, &d, &campaign, &game, &gw);
         CHECK(m->goal_valid && (m->ai_flags & GP_AI_OBEY) && fabsf(m->goal[0] - 3.25f) < 1e-3f && fabsf(m->goal[1]) < 1e-3f);   /* radius 2.25 + 3.5 + 1 from it, away */
@@ -1298,6 +1303,7 @@ int main(int argc, char **argv) {
         dive_clip_ticks = 12;
         gameplay_set_dive_ops(&stub_dive_ops);
         ai_set_grenade_flee(1);   /* #122: the grenade dives below need the debug switch; the vehicle dive does not */
+        ai_set_grenade_stagger(0);   /* the OpenCE timing */
         ai_world_t dw = { NULL, NULL, stub_ai_trace, NULL, stub_body_trace, NULL };
         ai_set_vehicle_danger(stub_vehicle_danger);
         danger_zone[0] = 10.0f; danger_zone[1] = 0.0f; danger_zone[2] = 0.0f;   /* origin (10, 0), 0.2 wu/tick along +x: the line runs to x = 19, radius 2 */
@@ -1382,7 +1388,88 @@ int main(int argc, char **argv) {
         gameplay_set_dive_ops(NULL);
         ai_set_vehicle_danger(NULL);
         ai_set_grenade_flee(0);   /* #122: back to the default for the tests after */
+        ai_set_grenade_stagger(1);
     }
+
+#if !defined(AI_GREN_STAGGER) || AI_GREN_STAGGER   /* -DAI_GREN_STAGGER=0 compiles the stagger out of src/ai.c (Makefile GREN_STAGGER) */
+    /* ---- #122 F-GRENADE-STAGGER: the staggered, heading-first grenade walk against the OpenCE timing: the body probes a tick for five units round one grenade ---- */
+    {
+        static const float ring[5][2] = { { 1.5f, 0.0f }, { -1.5f, 0.0f }, { 0.0f, 1.5f }, { 0.0f, -1.5f }, { 1.0f, 1.0f } };   /* about the grenade at (10, 0); the stub body refuses +x */
+        int max_tick[2] = { 0, 0 }, total[2] = { 0, 0 }, reacted[2] = { 0, 0 };
+        for (int mode = 0; mode < 2; mode++) {   /* 0 the OpenCE timing, 1 the stagger */
+            setup();
+            ai_reset(&state, &campaign, &d);
+            ai_set_vehicle_danger(NULL);
+            gameplay_set_grenade_defs(7, 8);
+            ai_set_grenade_flee(1);
+            ai_set_grenade_stagger(mode);
+            ai_world_t cw = { NULL, NULL, stub_ai_trace, NULL, count_body_trace, NULL };
+            gameplay_projectile_t *p = &game.projectiles[0];
+            memset(p, 0, sizeof(*p));
+            p->active = 1; p->def = 7; p->action = GP_PA_NONE; p->owner = -1; p->faction = GP_PLAYER; p->pos[0] = 10.0f;   /* the player's grenade at rest: noticed at once */
+            for (int k = 0; k < 5; k++) { gameplay_actor_t *a = &game.actors[k]; a->pos[0] = 10.0f + ring[k][0]; a->pos[1] = ring[k][1]; a->pos[2] = 0.0f; a->goal_valid = 0; a->ai_flags = 0; }
+            for (int t = 0; t < 30; t++) {
+                body_probes = 0;
+                ai_update(&state, &d, &campaign, &game, &cw);
+                if (body_probes > max_tick[mode]) max_tick[mode] = body_probes;
+                total[mode] += body_probes;
+                int all = 1;
+                for (int k = 0; k < 5; k++) all &= game.actors[k].goal_valid && (game.actors[k].flags & GP_ACTOR_DANGER) != 0;
+                if (all && !reacted[mode]) reacted[mode] = t + 1;
+            }
+            for (int k = 0; mode && k < 5; k++) {   /* the stagger: every walk ends outside the escape radius (5.75), none toward +x (the stub's wall) once its probe is in, none toward or over the grenade */
+                const gameplay_actor_t *a = &game.actors[k];
+                CHECK(a->goal_valid && hypotf(a->goal[0] - 10.0f, a->goal[1]) > 5.7f && a->goal[0] <= a->pos[0] + 0.01f);
+                CHECK((a->goal[0] - a->pos[0]) * (10.0f - a->pos[0]) + (a->goal[1] - a->pos[1]) * (0.0f - a->pos[1]) <= 0.01f);   /* the blocked units (slots 0, 4) take OpenCE's tangential side, not the far side across it */
+            }
+            printf("grenade_stagger mode %d: body probes max %d a tick, %d in 30 ticks, all walking at tick %d\n", mode, max_tick[mode], total[mode], reacted[mode]);
+        }
+        CHECK(reacted[0] == 1 && reacted[1] >= 1 && reacted[1] <= (int)4);   /* the stagger: every unit walks within its first 4 ticks */
+        CHECK(max_tick[1] <= 2 && max_tick[1] < max_tick[0]);   /* at most two units share a look tick of four */
+        CHECK(total[1] <= total[0]);
+        /* a grenade one tick from going off: the unit still walks off (no fuse rule: OpenCE walks or dives, actions.c:4612-4617) */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        ai_set_vehicle_danger(NULL);
+        gameplay_projectile_t *p = &game.projectiles[0];
+        memset(p, 0, sizeof(*p));
+        p->active = 1; p->def = 7; p->action = GP_PA_NONE; p->owner = -1; p->faction = GP_PLAYER; p->pos[0] = 10.0f;
+        p->timer = 0.99f; p->timer_delta = 0.01f;   /* time until explosion 1 tick */
+        ai_world_t fw = { NULL, NULL, stub_ai_trace, NULL, count_body_trace, NULL };
+        gameplay_actor_t *m = &game.actors[1];
+        m->pos[0] = 9.0f; m->pos[1] = 0.0f; m->goal_valid = 0; m->ai_flags = 0;
+        for (int t = 0; t < 4; t++) ai_update(&state, &d, &campaign, &game, &fw);
+        CHECK(away(m));
+        p->timer = 0.0f; p->timer_delta = 0.0f;
+        /* review cases: a grenade drifting (its origin moves every tick) with the away side blocked: the walk takes OpenCE's tangential side and keeps it (no flip back each tick) */
+        p->vel[1] = 0.02f; m->pos[0] = 11.5f; m->pos[1] = 0.0f; m->goal_valid = 0; m->ai_flags = 0;
+        int flips = 0, last_side = -1;
+        for (int t = 0; t < 16; t++) {
+            p->pos[1] += p->vel[1];
+            ai_update(&state, &d, &campaign, &game, &fw);
+            const int side = m->goal_valid ? (m->goal[1] > m->pos[1]) : -1;
+            if (t >= 4 && side != last_side) flips++;
+            last_side = side;
+        }
+        CHECK(flips == 0 && last_side == 0 && m->goal[0] <= m->pos[0] + 0.01f && hypotf(m->goal[0] - p->pos[0], m->goal[1] - p->pos[1]) > 5.7f);   /* slower than 1/30 a tick: OpenCE's left of "toward it", away from its drift */
+        /* a grenade in flight (faster than 1/30 a tick): the sides are the perpendiculars of -velocity (:4073-4080); the away side (+x) blocked, the one left is across the flight line */
+        p->vel[1] = 0.1f; p->pos[1] = 0.0f; m->pos[0] = 11.5f; m->pos[1] = 0.0f; m->goal_valid = 0; m->ai_flags = 0;
+        p->active = 0; ai_update(&state, &d, &campaign, &game, &fw); p->active = 1;   /* a fresh zone */
+        for (int t = 0; t < 8; t++) { p->pos[1] = 0.0f; ai_update(&state, &d, &campaign, &game, &fw); }
+        CHECK(m->goal_valid && m->goal[0] < m->pos[0] - 1.0f);
+        /* a moving vehicle in range that does not hold the unit (its zone 20 wu off) leaves the grenade walk alone on the ticks between looks */
+        p->vel[1] = 0.0f; p->pos[1] = 0.0f; m->pos[0] = 9.0f; m->pos[1] = 0.0f; m->goal_valid = 0; m->ai_flags = 0;
+        danger_zone[0] = 30.0f; danger_zone[1] = 0.0f; danger_zone[2] = 0.0f; danger_zone[3] = 0.2f; danger_zone[4] = 0.0f; danger_zone[5] = 0.0f; danger_zone[6] = 2.0f;
+        ai_set_vehicle_danger(stub_vehicle_danger); danger_on = 1;
+        int held = 0;
+        for (int t = 0; t < 12; t++) { m->goal_valid = 0; ai_update(&state, &d, &campaign, &game, &fw); held += away(m); }
+        CHECK(held == 12);
+        danger_on = 0; ai_set_vehicle_danger(NULL);
+        p->active = 0;
+        ai_update(&state, &d, &campaign, &game, &fw);
+        ai_set_grenade_flee(0);
+    }
+#endif
 
     /* ---- WP7b: facing while fighting (ai/actor_moving.c:2842-2917 candidate facings, ai/action_fight.c:100-122, bipeds.c:3417-3516) ---- */
     {
