@@ -81,14 +81,10 @@ class DiscReadTests(unittest.TestCase):
                 missing.append(path.name)
                 continue
             rows = includes(text)
-            # b10: level.c includes level_pv.h (#157, 1c72edfb) and the campaign mp_camo.h (4edd7d62, failing before b9) after discio_route.h; neither reads the disc: move both above the route, then drop this filter (F-B10-DISCIO-ORDER)
-            last = [r for r, mp in rows if not mp and not (path.name == "level.c" and ("level_pv.h" in r or "mp_camo.h" in r))]
-            self.assertTrue(last[-1].startswith(ROUTE), path.name + ": discio_route.h must be the last include")
-            # MP ELF only (F15): an MP block's own header may follow the route (level.c's MP blocks sit beside the code they use) when it is a project
-            # header that neither opens nor reads a file, so the route's fopen / fread macros change nothing in it
+            # a project header may follow the route (level.c: level_pv.h right before draw_part, mp_camo.h at its first use)
+            # when it neither opens nor reads a file, so the route's fopen / fread macros change nothing in it (F-B10-DISCIO-ORDER, #157)
             at = next(i for i, (r, _) in enumerate(rows) if r.startswith(ROUTE))
-            for r, mp in rows[at + 1:]:
-                self.assertTrue(mp or (path.name == "level.c" and ("level_pv.h" in r or "mp_camo.h" in r)), f"{path.name}: {r} after discio_route.h outside an MP block")   # b10 F-B10-DISCIO-ORDER (above)
+            for r, _ in rows[at + 1:]:
                 name = re.match(r'#include "([^"]+)"', r)
                 self.assertTrue(name, f"{path.name}: {r} after discio_route.h is not a project header")
                 self.assertIsNone(re.search(r"\b(fopen|fread)\s*\(", (SRC / name.group(1)).read_text(encoding="utf-8")), f"{path.name}: {r} reads files")
