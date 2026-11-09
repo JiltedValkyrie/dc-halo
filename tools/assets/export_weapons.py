@@ -55,8 +55,8 @@ difficulty + damage data, v3 the weapon expansion, W1; an older file is refused 
       throw_sound (matg throwing effect, units.c:4613), pickup_sound (equipment pickup sound, equipment.c:64) u32
   variant 144B (wpn_variant_t), sorted by variant_tag: variant_tag, major_tag, unit_tag, weapon_tag u32, grenade_type,
       grenade_equipment u32 (NONE: no grenades), grenade_min, grenade_max u16, dont_drop_grenades, drop_loaded_lo,
-      drop_loaded_hi f32, drop_ammo_lo, drop_ammo_hi u16, body_vitality, shield_vitality f32, dialogue_count u32,
-      dialogue u32[6] (udlg of dialogue variant 0, else every entry; released maps use at most 6, unit_dialogue.c:1124),
+      drop_loaded_hi f32, drop_ammo_lo, drop_ammo_hi u16, body_vitality, shield_vitality f32, dialogue_count u16,
+      actor_flags u16 (#140: the actv `flags`, bit 4 active camouflage, bit 5 super; was the high half of a u32 count, so 0 in an older file), dialogue u32[6] (udlg of dialogue variant 0, else every entry; released maps use at most 6, unit_dialogue.c:1124),
       ai_trigger u16 (first trigger of the variant's weapon, 0xFFFF unarmed), held_model u16 (the weapon's third person model tag
       when it goes in a hand marker, 0xFFFF none: held_model_of; was pad, so 0 in an older file is none too), unit_grenade_velocity f32 (the unit tag's
       `grenade velocity`, world units per second: units.c:11917 throws at aim * velocity / 30),
@@ -242,7 +242,7 @@ WEAPON = "<I4sI4B4hhHHH5f4ff7IhH%dH%dI2I2B2x2fI2I" % (FP_COUNT, FP_COUNT)   # v1
 TRIGGER = "<I4f4h4f3f2H2B3H3fH2xI5fI3fB3x"
 EFFECT = "<7I2H"
 GRENADE = "<2I2BH4f3I5fI2H2I"
-VARIANT = "<6I2H3f2H2fI6IHHf24s32s"
+VARIANT = "<6I2H3f2H2f2H6IHHf24s32s"
 ITEM = "<2I4B2H"
 PROJECTILE = "<2I8f2f3f2f3fI3f6fI5f4I" + "HBB" + "33B3x"
 RESPONSE = "<5B3x10f3I"
@@ -1671,12 +1671,12 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
                                 grenade_equipment[gtype] if gtype != NONE else NONE, gmin, gmax,
                                 float(a["don't drop grenades chance"]), float(loaded[0]), float(loaded[1]),
                                 int(ammo[0]), int(ammo[1]), float(a["body vitality"]), float(a["shield vitality"]),
-                                len(dialogue), *(dialogue + [NONE] * (6 - len(dialogue))),
+                                len(dialogue), int(a["flags"]) & 0xFFFF, *(dialogue + [NONE] * (6 - len(dialogue))),
                                 ai_trigger, held, float(unit["grenade velocity"]) if unit is not None else 0.0,
                                 label.encode("latin-1"), hand.encode("latin-1")))
         infos.append(dict(tag=tag_index, path=m.tags[tag_index].path, weapon=idx(weap), ai_trigger=ai_trigger, held_model=held,
                           grenade_velocity=float(unit["grenade velocity"]) if unit is not None else 0.0,
-                          label=label, hand=hand, grenade=gtype,
+                          label=label, hand=hand, grenade=gtype, actor_flags=int(a["flags"]) & 0xFFFF,
                           grenades=(gmin, gmax), dont_drop=float(a["don't drop grenades chance"]), drop_loaded=loaded,
                           drop_ammo=ammo, dialogue=dialogue, aifire=ai_info, change_colors=colours, tints=(first, count), palette=pick_info))
     return rows, infos, ai_rows
@@ -1817,7 +1817,7 @@ def mp_bot_rows(mp_body, bodies):
     body = bodies.infos[mp_body]
     bv, sv = float(body["max_body"]), float(body["max_shield"])
     variant = struct.pack(VARIANT, MP_BOT_VARIANT_TAG, NONE, NONE, NONE, NONE, NONE, 0, 0, 0.0, 0.0, 0.0, 0, 0, bv, sv,
-                          0, *([NONE] * 6), NO_DEF, NO_DEF, 0.0, b"", b"")
+                          0, 0, *([NONE] * 6), NO_DEF, NO_DEF, 0.0, b"", b"")
     floats = (bv, sv) + (0.0,) * 50
     aifire = struct.pack(AIFIRE, MP_BOT_VARIANT_TAG, mp_body, 0, actor_kinds.GP_MARINE, 0, 0, 0, *floats, 0xFF, 0, 0, 0)   # no defense row, no berserk
     appear = struct.pack(APPEAR, *([255] * (3 * CHANGE_COLORS)), 0xFF, 0)

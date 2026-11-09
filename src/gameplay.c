@@ -471,6 +471,9 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     g->dive[slot].kind = g->dive[slot].age = 0;
     memset(g->knock_actor[slot], 0, sizeof(g->knock_actor[slot]));
     actor_aim_scale[slot][0] = actor_aim_scale[slot][1] = 0.0f;   /* ... and aims with its own error */
+#if GP_ACTOR_CAMO
+    g->actor_camo[slot] = 0.0f; g->actor_camo_on[slot] = 0;   /* #140: no camouflage until gameplay_set_actor_variant reads the variant's flag */
+#endif
     a->occupied = 1; a->id = id; a->encounter = encounter; a->model_tag = model_tag;
     a->variant_tag = GP_INVALID_ID; a->kind = kind; a->faction = faction;
     a->target = -2; a->yaw = yaw; a->radius = 0.18f; a->height = 0.60f;
@@ -1300,6 +1303,10 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     }
     if (def && def->camo_damage > 0.0f && body >= 0 && body < GP_MAX_ACTORS) g->actor_camo_damage[body] += def->camo_damage;   /* units.c :7050: a cloaked body loses that much camo (the level applies it) */
 #endif
+#if GP_ACTOR_CAMO
+    if (def && def->camo_damage > 0.0f && body >= 0 && body < GP_MAX_ACTORS && (g->actor_camo_on[body] & GP_CAMO_ACTIVE))   /* #140 units.c:7088-7096: a cloaked unit loses the damage's `active camouflage damage` */
+        g->actor_camo[body] = shz_fmaxf(g->actor_camo[body] - def->camo_damage, 0.0f);
+#endif
     a->hurt = 0.2f;
     a->dcrouch |= GP_DCROUCH_DAMAGED;   /* J2c: stimuli.was_damaged (actor_stimulus.c:653), for src/ai.c's panic */
     a->shield = shield_new;
@@ -1441,6 +1448,14 @@ int gameplay_set_actor_variant(gameplay_t *g, int slot, int index) {
     const wpn_ai_fire_t *f = tables_on() && index >= 0 && index < 255 ? wpn_ai_fire_at((unsigned)index) : NULL;
     if (!f) { a->vlink = GP_VLINK_NONE; return 1; }
     const wpn_body_t *b = wpn_body_at(f->body);
+#if GP_ACTOR_CAMO
+    {   /* #140 ai/actors.c:2503-2517 actor_customize_unit: an actv `active camouflage` / `super active camouflage` flag sets the unit's camouflaged bit and active_camouflage 1 */
+        const wpn_variant_t *v = wpn_variant_at((unsigned)index);
+        const unsigned flags = v ? v->actor_flags : 0u;
+        g->actor_camo_on[slot] = (uint8_t)((flags & (WPN_AV_ACTIVE_CAMO | WPN_AV_SUPER_CAMO) ? GP_CAMO_ACTIVE : 0u) | (flags & WPN_AV_SUPER_CAMO ? GP_CAMO_SUPER : 0u));
+        g->actor_camo[slot] = g->actor_camo_on[slot] ? 1.0f : 0.0f;
+    }
+#endif
     float body = f->body_vitality, shield = f->shield_vitality;
     if (!(body > 0.0f) && !(shield > 0.0f) && b) { body = b->max_body; shield = b->max_shield; }
     if (spartan_actor_fn && spartan_actor_fn(a)) { const wpn_body_t *c = wpn_player_body(); if (c) { body = c->max_body; shield = c->max_shield; } }   /* a FIREFIGHT bot: the cyborg's maxima */
@@ -1752,6 +1767,9 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         const gameplay_actor_t *b = &g->actors[i];
         if (!b->occupied || b->state == GP_DEAD || (b->ai_flags & GP_AI_IGNORED) || !hostile(g, a->faction, b->faction)) continue;   /* ai_disregard */
+#if GP_ACTOR_CAMO
+        if (g->actor_camo[i] > 0.5f) continue;   /* #140 actor_perception.c:4066 / :4181-4184: active camouflage above 0.5 hides a unit from its enemies */
+#endif
         float d2 = distance2(a->pos, b->pos);
         if ((a->prefer >= 0 && b->encounter == (uint16_t)a->prefer) || (b->ai_flags & GP_AI_PREFERRED)) d2 *= PREFERRED_TARGET_SCALE;
         if (d2 < best) {
@@ -4708,6 +4726,18 @@ int gameplay_switch_grenade(gameplay_t *g) {
  * (actor_stimulus.c:1040 actor_stimulus_prop_sighted): sighted_enemy for the first enemy the actor ever saw, found_enemy for one seen again
  * once out of sight GP_SIGHT_LOST_TICKS (ai_communication.c:6054 enemy_status_enabled[2]); a short loss raises nothing. The Dreamcast port has
  * no prop memory, so every enemy counts as the same prop (docs/archive/audio/AUDIO.md, Vocals). */
+/* #140 units.c:5657-5706 (campaign: game_engine_running is false, so the plain 1/120 a tick): a camouflaged unit's active_camouflage climbs to 1, an uncamouflaged one
+ * falls to 0; the bit goes at death (units.c:2815: a dead stealth Elite fades in over 4 s). The super amount (:5708-5724) is not kept: nothing in the port reads it. Dormant: not updated. */
+static inline void camo_tick(gameplay_t *g, const gameplay_actor_t *a, int i) {
+#if GP_ACTOR_CAMO
+    if (a->state == GP_DEAD) g->actor_camo_on[i] &= (uint8_t)~GP_CAMO_ACTIVE;
+    if (g->actor_camo_on[i] & GP_CAMO_ACTIVE) g->actor_camo[i] = shz_fminf(g->actor_camo[i] + 1.0f / 120.0f, 1.0f);
+    else if (g->actor_camo[i] > 0.0f) g->actor_camo[i] = shz_fmaxf(g->actor_camo[i] - 1.0f / 120.0f, 0.0f);
+#else
+    (void)g; (void)a; (void)i;
+#endif
+}
+
 __attribute__((noinline)) static void track_sight(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
     if (a->last_seen > 0.0f) {
         if (!a->sighted) {
@@ -4874,9 +4904,10 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
             gameplay_actor_t *a = &g->actors[i];
             if (!a->occupied) continue;
             CP_SET(CW_ACTOR0 + a->kind, i);
-            if (a->state == GP_DEAD) { a->death_age += GP_STEP; destroyed_after_dying(g, a, i, world); continue; }
+            if (a->state == GP_DEAD) { a->death_age += GP_STEP; camo_tick(g, a, i); destroyed_after_dying(g, a, i, world); continue; }
             tick_dormancy(g, a, i, world);
             if (!a->dormant) {
+                camo_tick(g, a, i);
                 tick_damage(a);
                 tick_actor_vitality(g, a, i);
             } else if (a->moving && !--a->moving) a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;   /* dormant: the object is not updated (no decay, no recharge) */

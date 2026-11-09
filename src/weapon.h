@@ -200,13 +200,17 @@ typedef struct {
     uint32_t throw_sound, pickup_sound;   /* matg throwing effect's sound (units.c:4613), the equipment's pickup sound (equipment.c:64); WPN_NONE */
 } wpn_grenade_def_t;
 
+#define WPN_AV_ACTIVE_CAMO 0x10u   /* actv flag 4 active camouflage: the unit spawns cloaked (OpenCE ai/actors.c:2503-2517 actor_customize_unit) */
+#define WPN_AV_SUPER_CAMO 0x20u    /* actv flag 5 super active camouflage (the same, plus _unit_super_camouflaged_bit) */
 typedef struct {
     uint32_t variant_tag, major_tag, unit_tag, weapon_tag, grenade_type, grenade_equipment;
     uint16_t grenade_min, grenade_max;
     float dont_drop_grenades, drop_loaded_lo, drop_loaded_hi;
     uint16_t drop_ammo_lo, drop_ammo_hi;
     float body_vitality, shield_vitality;
-    uint32_t dialogue_count, dialogue[6];   /* released maps use at most 6 (unit_dialogue.c:1124) */
+    uint16_t dialogue_count;                /* released maps use at most 6 (unit_dialogue.c:1124) */
+    uint16_t actor_flags;                   /* #140: the actv `flags` (WPN_AV_*); was the high half of a u32 dialogue_count, so 0 in an older file: no camouflage */
+    uint32_t dialogue[6];
     uint16_t ai_trigger;                    /* first trigger of the actor's weapon (weapon_trigger_at), WPN_NO_PROJECTILE: unarmed */
     uint16_t held_model;                    /* the weapon's third person model tag when it goes in the hand marker (export_weapons.py held_model_of),
                                                WPN_HELD_NONE / 0 (an older file: was pad) none: how a weapon that is no WPN_* kind is held */

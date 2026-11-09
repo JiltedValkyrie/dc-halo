@@ -15775,6 +15775,17 @@ static void actor_veil_body(int corpse_slot, uint32_t actor_id) {
     const int s = GP_MAX_ACTORS + corpse_slot;
     veil[s].valid = 1; veil[s].id = b->actor_id ^ b->start_tick; veil[s].alpha = alpha;
 }
+/* #140: a campaign actor's active camouflage, 0..1 (gameplay.c: 1.0 at spawn for an actv with WPN_AV_ACTIVE_CAMO / SUPER, OpenCE ai/actors.c:2503-2517, then
+ * units.c:5657-5706 each tick). A match's bodies keep their own (mp_body_camo); 0 there. */
+#include "mp_camo.h"   /* mp_camo_cloak_alpha: the one cloak look (the campaign build includes it here; a match build already has it) */
+static inline float campaign_actor_camo(const placement_t *pl) {
+#if GP_ACTOR_CAMO   /* gameplay.h: 1 in the campaign ELF, 0 in the MP ELF (no actor_camo there) */
+    return !mp_mode && pl->actor >= 0 && pl->actor < GP_MAX_ACTORS ? gameplay.actor_camo[pl->actor] : 0.0f;
+#else
+    (void)pl;
+    return 0.0f;
+#endif
+}
 /* The placement's veil alpha: 1 drawn, 0 hidden, between: fading. */
 #if DCE_MULTIPLAYER
 static float mp_body_camo(int slot);   /* a bot body's active camouflage (the MP block, below) */
@@ -15802,6 +15813,10 @@ static float placement_veil(const placement_t *pl) {
         if (cloak < a) a = cloak;
     }
 #endif
+    {   /* #140: a cloaked campaign actor (the stealth Elites), the MP cloak's look: the translucent list at 1 - camo x 0.8 (render_objects.c:584-593 refracts; the PVR cannot) */
+        const float cloak = mp_camo_cloak_alpha(campaign_actor_camo(pl));
+        if (cloak < a) a = cloak;
+    }
     return a;
 }
 
@@ -20533,7 +20548,7 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
         const int vehicle = shadow_is_vehicle_placement(pl->vehicle, pl->kind) || (gallery_on && gallery_vehicle);
         float colour[3];
         shadow_colour(L, vehicle, colour);
-        float intensity = shadow_intensity(q->diameter, colour, 0.0f);   /* the port has no active camouflage */
+        float intensity = shadow_intensity(q->diameter, colour, campaign_actor_camo(pl));   /* render_objects.c:815-817: a cloaked unit's shadow x (1 - camo) (#140; a match keeps 0) */
         if (pl->corpse) intensity *= corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]);   /* a fading body takes its shadow with it */
         if (intensity <= 0.004f) { shd_why[2]++; shd_dark = 1.0f - (colour[0] * 0.299f + colour[1] * 0.587f + colour[2] * 0.114f); return NULL; }   /* OpenCE: no darkness above 0.19 (a dim room: light 0 under 0.15), no shadow */
         shadow_caster_t sc;

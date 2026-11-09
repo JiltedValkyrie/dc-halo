@@ -2574,6 +2574,57 @@ static void disregard(void) {
     CHECK(game.actors[marine].target == grunt, "ai_disregard false: it is a target again: %d", game.actors[marine].target);
 }
 
+#if GP_ACTOR_CAMO
+/* #140 campaign active camouflage: units.c:5657-5706 (1/120 a tick up while camouflaged, down after), :2815 (the bit goes at death), :7088 (a hit's camo damage),
+ * actor_perception.c:4066 / :4181 (above 0.5 its enemies do not see it). */
+static void active_camo(void) {
+    gameplay_init(&game, 1, 3);
+    int grunt = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, enemy, 0);
+    float marine_pos[3] = {1, 0, 0};
+    int marine = gameplay_spawn(&game, 2, 2, 400, GP_MARINE, GP_HUMAN, marine_pos, 0);
+    CHECK(game.actor_camo[grunt] == 0.0f && game.actor_camo_on[grunt] == 0, "a fresh slot has no camouflage");
+    game.player.dead = 1;
+    game.actors[grunt].cooldown = 1000; game.actors[marine].cooldown = 1000;
+    game.actor_camo_on[grunt] = GP_CAMO_ACTIVE; game.actor_camo[grunt] = 1.0f;   /* what gameplay_set_actor_variant gives a stealth variant */
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    ticks(60, &w);
+    CHECK(game.actors[marine].target == -2, "a cloaked grunt is nobody's target: %d", game.actors[marine].target);
+    CHECK(game.actor_camo[grunt] == 1.0f, "it stays at 1 (%f)", (double)game.actor_camo[grunt]);
+    game.actor_camo[grunt] = 0.3f;   /* a hit took it down (units.c:7088) */
+    ticks(1, &w);
+    CHECK(fabsf(game.actor_camo[grunt] - (0.3f + 1.0f / 120.0f)) < 1e-6f, "it climbs 1/120 a tick (%f)", (double)game.actor_camo[grunt]);
+    ticks(60, &w);
+    CHECK(game.actors[marine].target == grunt, "under 0.5 the marine sees it: %d", game.actors[marine].target);
+    ticks(60, &w);
+    CHECK(game.actor_camo[grunt] == 1.0f, "back to 1 after 84 ticks (%f)", (double)game.actor_camo[grunt]);
+    game.actor_camo_on[grunt] = 0;   /* not camouflaged: it falls 1/120 a tick to 0 */
+    ticks(30, &w);
+    CHECK(fabsf(game.actor_camo[grunt] - 0.75f) < 1e-4f, "it falls 1/120 a tick (%f)", (double)game.actor_camo[grunt]);
+    game.actor_camo_on[grunt] = GP_CAMO_ACTIVE; game.actor_camo[grunt] = 1.0f;
+    game.actors[grunt].state = GP_DEAD;   /* the bit goes at death: the body fades in */
+    ticks(12, &w);
+    CHECK(game.actor_camo_on[grunt] == 0 && fabsf(game.actor_camo[grunt] - 0.9f) < 1e-4f, "a dead stealth unit fades in (%u, %f)", game.actor_camo_on[grunt], (double)game.actor_camo[grunt]);
+}
+/* the actv flag through gameplay_set_actor_variant (ai/actors.c:2503-2517), on the a10 weapons.bin with one variant's flags set in memory (no stealth Elite on a10) */
+static void active_camo_variant(void) {
+    if (!wpn_variant_count()) return;
+    wpn_variant_t *v = (wpn_variant_t *)wpn_variant_at(0);
+    const uint16_t keep = v->actor_flags;
+    const float at[3] = {4, 0, 0};
+    gameplay_init(&game, 1, 3);
+    v->actor_flags = WPN_AV_ACTIVE_CAMO;
+    int s = spawn_variant(0, 7, GP_COVENANT, at, 0);
+    CHECK(s >= 0 && game.actor_camo[s] == 1.0f && game.actor_camo_on[s] == GP_CAMO_ACTIVE, "an active camouflage variant spawns at 1");
+    v->actor_flags = WPN_AV_SUPER_CAMO;
+    s = spawn_variant(0, 8, GP_COVENANT, at, 0);
+    CHECK(s >= 0 && game.actor_camo[s] == 1.0f && game.actor_camo_on[s] == (GP_CAMO_ACTIVE | GP_CAMO_SUPER), "super sets both bits");
+    v->actor_flags = 0;
+    s = spawn_variant(0, 9, GP_COVENANT, at, 0);
+    CHECK(s >= 0 && game.actor_camo[s] == 0.0f && game.actor_camo_on[s] == 0, "no flag, no camouflage");
+    v->actor_flags = keep;
+}
+#endif
+
 /* ai_set_blind (ai_script.c:1707 -> encounter_set_blind; actor_perception.c:4007 / :4173): a blind actor acquires nothing by sight, and sight resumes the tick it is cleared. The flag is
  * the one src/ai.c mirrors from the encounter. A target it already had runs down with last_seen; an actor shot while blind still reacts (the damage path is not the visual one). */
 static void blind(void) {
@@ -4321,9 +4372,17 @@ int main(int argc, char **argv) {
     player_damage_scaled();
     bot_grenade_loot();
     vitals(); shooting_and_persistence(); multiplayer_teams(); body_vitality(); ai(); danger_movement_and_fire(); ai_dive(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
-    death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
+    death_and_ping_tests(); voice_events(); disregard();
+#if GP_ACTOR_CAMO
+    active_camo();
+#endif
+    blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); allegiance_incidents(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10();
+#if GP_ACTOR_CAMO
+        active_camo_variant();
+#endif
+    }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); needle_parent_death(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");
