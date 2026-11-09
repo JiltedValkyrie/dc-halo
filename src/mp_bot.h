@@ -546,10 +546,15 @@ static inline int mp_bot_ammo_wanted(const mp_bot_t *b, const mp_item_t *it) {
     return it->kind == MP_ITEM_AMMO && b->low && (it->wpn == b->gun[0] || it->wpn == b->gun[1]);
 }
 
+/* #169 S4: the sniper is a goal only for a persona that prefers it (mp_bot_inv.h takes it only then) */
+static inline int mp_bot_gun_ok(const mp_bot_t *b, const mp_item_t *it) {
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    return it->wpn != WPN_SNIPER || it->kind == MP_ITEM_AMMO || mp_bot_pref_mul(p, WPN_SNIPER) > 1.0f;   /* in its pref list */
+}
 /* Is item i worth walking to: not done, and up, or (a power_timer persona) a power item back within MP_BOT_POWER_EARLY_TICKS. */
 static inline int mp_bot_item_wanted(const mp_bot_t *b, const mp_bot_world_t *w, int i) {
     const mp_item_t *it = &w->item[i];
-    if ((!it->value && !mp_bot_ammo_wanted(b, it)) || mp_bot_item_done(b, i)) return 0;
+    if ((!it->value && !mp_bot_ammo_wanted(b, it)) || mp_bot_item_done(b, i) || !mp_bot_gun_ok(b, it)) return 0;
     if (it->kind == MP_ITEM_FLIP) return it->present && (!it->respawn_tick || it->respawn_tick == b->self + 1);   /* #207: one bot a vehicle, the claimer */
     if (it->present) return 1;
     const mp_bot_persona_t *p = mp_bot_persona(b);
@@ -671,7 +676,7 @@ static inline void mp_bot_retreat(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_o
         for (int i = 0; i < w->item_count; i++) {
             const mp_item_t *it = &w->item[i];
             if (!it->present || mp_bot_item_done(b, i)) continue;
-            if (pass == 0 ? !mp_bot_ammo_wanted(b, it) : pass == 1 ? !((it->kind == MP_ITEM_WEAPON || it->kind == MP_ITEM_POWER) && it->value) : it->kind != MP_ITEM_HEALTH) continue;
+            if (pass == 0 ? !mp_bot_ammo_wanted(b, it) : pass == 1 ? !((it->kind == MP_ITEM_WEAPON || it->kind == MP_ITEM_POWER) && it->value && mp_bot_gun_ok(b, it)) : it->kind != MP_ITEM_HEALTH) continue;
             const float d = shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(it->pos));
             if (d < best) { best = d; pack = i; }
         }

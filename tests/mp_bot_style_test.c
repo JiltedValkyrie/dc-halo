@@ -40,7 +40,7 @@ static void reset(void) {
     world.body = body; world.count = 1; world.item = items;
 }
 static void item(int i, int kind, float x, float y) {
-    items[i].kind = (uint8_t)kind; items[i].present = 1; items[i].value = 40; items[i].wpn = WPN_SNIPER;   /* no persona prefers the sniper (pref x1) */
+    items[i].kind = (uint8_t)kind; items[i].present = 1; items[i].value = 40; items[i].wpn = MP_PREF_NONE;   /* no gun kind: pref x1 for every persona */
     items[i].pos[0] = x; items[i].pos[1] = y;
     if (world.item_count <= i) world.item_count = i + 1;
 }
@@ -100,6 +100,15 @@ int main(void) {
         CHECK(mp_bot_persona_row(ZERGER)->power_timer == 0 && goal_of(ZERGER, 1) == 0 && goal_of(WALKER, 1) == -1, "Zerger waits at a power spot about to refill, Walker does not");
         world.tick = 0;
     }
+
+    /* ---- #169 S4: the sniper is a goal only for a persona that prefers it (Tango / Valkyrie: rocket, sniper) ---- */
+    reset();
+    item(0, MP_ITEM_POWER, 10.0f, 0.0f);
+    items[0].wpn = WPN_SNIPER;
+    CHECK(goal_of(TANGO, 1) == 0, "Tango walks to the sniper");
+    CHECK(goal_of(ZEALOT, 1) == -1 && goal_of(RANGER, 1) == -1 && goal_of(KILO, 1) == -1, "nobody else wants it");
+    items[0].kind = MP_ITEM_AMMO; items[0].value = 0;
+    CHECK(goal_of(ZEALOT, 1) == -1, "sniper ammo: wanted only when low on a carried sniper (as any ammo)");
 
     /* ---- SOMETIMES: ignore_pct of the guns lie until the spot refills ---- */
     reset();

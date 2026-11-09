@@ -6,7 +6,9 @@
  *     animation, no shot meanwhile). Both dry: `low` 2 to the brain (mp_bot.h walks to ammo).
  *   - ammo of one of its guns: rounds up to rounds_total_maximum (weapons.c:1092-1096 gives rounds up to the room left); no room: refused, the spot stays.
  *   - a weapon of a kind it carries gives its rounds the same way; another kind replaces the lower scored gun (class + the persona's pref place) when it scores more
- *     or that gun is dry. The dropped gun is not dropped (DEPARTURE: counters only, no litter). Refused kinds (heat, charge, sniper: mp_bot_gun_class) are never taken. */
+ *     or that gun is dry. The dropped gun is not dropped (DEPARTURE: counters only, no litter). Refused kinds (heat, charge: mp_bot_gun_class) are never taken.
+ *   - #169 S4 (her order: Valkyrie / Tango uses the sniper; Scholar: a far gun): the sniper is taken only by a persona with it in its pref, comes to hand only for a
+ *     target past MP_BOT_SNIPER_FAR_WU (the caller's `far`, with 1.5 wu of hysteresis) and goes back to the other gun up close or with no target. */
 #ifndef MP_BOT_INV_H
 #define MP_BOT_INV_H
 
@@ -15,12 +17,13 @@
 #include "mp_bot_gun.h"
 
 #define MP_INV_SWAP_TICKS 15
+#define MP_BOT_SNIPER_FAR_WU 20.0f   /* #169 S4: Scholar's far band (> 20 wu); the hand gives it back under 18.5 wu (level.c sets mp_bot_inv_t.far) */
 #define MP_INV_NONE 0xFF
 
 typedef struct {
     uint8_t kind[2];        /* WPN_*: [0] in hand, [1] holstered; MP_INV_NONE a free slot */
     uint8_t swap_left;      /* ticks of a running swap (no shot) */
-    uint8_t pad;
+    uint8_t far;            /* #169 S4: the caller's: its target is far (the sniper's range), 0 none or near */
     mp_bot_trigger_t other; /* the holstered gun's rounds and reserve */
 } mp_bot_inv_t;   /* 16 B a bot */
 
@@ -61,9 +64,11 @@ static inline int mp_inv_step(mp_bot_inv_t *v, mp_bot_trigger_t *hand, const mp_
         mp_inv_swap(v, hand);
         return 0;
     }
-    if (!want && !hand->reload_left && v->kind[1] < kinds && mp_inv_usable(v->kind[1], guns, kinds)) {   /* idle: back to the better class once it has half a magazine */
+    if (!hand->reload_left && v->kind[1] < kinds && mp_inv_usable(v->kind[1], guns, kinds) && !mp_inv_dry(&v->other, &guns[v->kind[1]]) &&
+        (g->cls == MP_GUN_SNIPER ? !v->far : v->far && guns[v->kind[1]].cls == MP_GUN_SNIPER)) { mp_inv_swap(v, hand); return 0; }   /* #169 S4: the sniper far only */
+    if (!want && !hand->reload_left && v->kind[1] < kinds && mp_inv_usable(v->kind[1], guns, kinds) && !(v->far && g->cls == MP_GUN_SNIPER)) {   /* idle: back to the better class once it has half a magazine */
         const mp_bot_gun_t *o = &guns[v->kind[1]];
-        if (o->cls > g->cls && mp_inv_rounds(&v->other) * 2 >= o->magazine) { mp_inv_swap(v, hand); return 0; }
+        if (mp_bot_gun_rank(o->cls) > mp_bot_gun_rank(g->cls) && mp_inv_rounds(&v->other) * 2 >= o->magazine) { mp_inv_swap(v, hand); return 0; }
     }
     return mp_bot_trigger(hand, g, want, tick);
 }
@@ -101,8 +106,10 @@ static inline int mp_inv_score(const uint8_t *pref, unsigned kind, const mp_bot_
 }
 
 /* A weapon of `kind` with loaded / reserve rounds, touched. 0 refused (the spot stays); 1 its rounds went into a carried gun; 2 replaced the gun in slot 0; 3 in slot 1. */
+static inline int mp_inv_prefers(const uint8_t *pref, unsigned kind) { for (int k = 0; pref && k < 4; k++) if (pref[k] == kind) return 1; return 0; }
 static inline int mp_inv_take_weapon(mp_bot_inv_t *v, mp_bot_trigger_t *hand, const mp_bot_gun_t *guns, unsigned kinds, const uint8_t *pref, unsigned kind, int loaded, int reserve) {
     if (!mp_inv_usable((uint8_t)kind, guns, kinds)) return 0;
+    if (guns[kind].cls == MP_GUN_SNIPER && !mp_inv_prefers(pref, kind)) return 0;   /* #169 S4: only a persona that prefers it */
     for (int s = 0; s < 2; s++) if (v->kind[s] == kind) return mp_inv_take_ammo(v, hand, guns, kinds, kind, loaded + reserve) > 0 ? 1 : 0;
     int slot = -1, low_score = 1 << 20;
     for (int s = 0; s < 2; s++) {
