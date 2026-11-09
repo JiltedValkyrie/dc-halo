@@ -5,6 +5,7 @@
 #define AI_FIRE_IMPLEMENTATION   /* src/ai_fire.h: the burst state machine is compiled into this file */
 #include <sh4zam/shz_sh4zam.h>
 #include "held_muzzle.h"
+#include "bullet_tracer.h"   /* R1 (F-AI-TRACERS): the campaign AI tracer cadence (OpenCE weapons.c:2582), shared with the player */
 #include "gameplay.h"
 #if DCE_MULTIPLAYER
 #include "mp_camo.h"   /* F15.k: a match's camo regrowth (tick_player_shield) */
@@ -2449,10 +2450,17 @@ static void flat_shot(gameplay_t *g, gameplay_actor_t *a, int slot, const float 
  * uint16_t increment). gameplay_aifire_tick resets each slot's count at a second boundary and remembers the previous second's
  * worst shooter so the row can still read it after the reset. */
 static uint16_t aifire_shots[GP_MAX_ACTORS], aifire_worst_shots;
+#if !DCE_MULTIPLAYER
+/* R1 (F-AI-TRACERS): the tracer round counter per actor slot (OpenCE weapons.c:2582 keeps it on the trigger; an actor's AI fires only its ai_trigger, actor_shoot). Reset per level with the AIFIRE counts. 32 x 4 B bss. */
+static unsigned aitracer_seq[GP_MAX_ACTORS];
+#endif
 static int aifire_worst_slot = -1;
 static uint32_t aifire_row_tick;
 void gameplay_aifire_reset(void) {
     memset(aifire_shots, 0, sizeof(aifire_shots));
+#if !DCE_MULTIPLAYER
+    memset(aitracer_seq, 0, sizeof(aitracer_seq));
+#endif
     aifire_worst_shots = 0; aifire_worst_slot = -1; aifire_row_tick = 0;
 }
 void gameplay_aifire_tick(uint32_t tick) {
@@ -2528,6 +2536,20 @@ static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const floa
         if (hitscan) {
             gameplay_shot_t shot;
             gameplay_hitscan_def(g, t->projectile_def, from, dir, slot, world, &shot);
+#if !DCE_MULTIPLAYER
+            /* R1 (F-AI-TRACERS): every hitscan round is counted (OpenCE weapons.c:2582, the trigger's rounds_between_tracers); a tracer round of a weapon whose
+             * bullet has a contrail (projectiles.c:368-375) is drawn from the muzzle to the shot end. The sniper and the sentinel draw their own trail below. */
+            if (slot >= 0 && slot < GP_MAX_ACTORS && weapon_tracers_known() && bullet_tracer_round(&aitracer_seq[slot], t->rounds_between_tracers, t->rof_final)) {   /* a stale v16 weapons.bin: none (weapon.c logs it) */
+                const wpn_projectile_def_t *ctd = pdef(t->projectile_def);
+                if (ctd && ctd->contrail_tag != WPN_NONE && a->kind != GP_SENTINEL_K && a->weapon != WPN_SNIPER) {
+                    const float crange = ctd->max_range > 0.0f ? ctd->max_range : GP_FLAT_REACH;
+                    const int cstopped = shot.hit_world || shot.bodies;
+                    const float cend[3] = { cstopped ? shot.point[0] : from[0] + dir[0] * crange, cstopped ? shot.point[1] : from[1] + dir[1] * crange,
+                                            cstopped ? shot.point[2] : from[2] + dir[2] * crange };
+                    emit(g, world, GP_EVENT_ACTOR_TRACER, a->id, from, cend);
+                }
+            }
+#endif
             if (a->kind == GP_SENTINEL_K || a->weapon == WPN_SNIPER) {   /* the projectile's contrail uses the actual shot endpoint, including spread and collision */
                 const wpn_projectile_def_t *pd = pdef(t->projectile_def);
                 const float range = pd && pd->max_range > 0.0f ? pd->max_range : GP_FLAT_REACH;

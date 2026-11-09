@@ -156,7 +156,8 @@ enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
                                            * id: bits 0-12 the projectile definition index, bit 13 the potential effect, bits 14-19 the material (wpn_projectile_spatter),
                                            * bits 20-31 the surface normal (octahedral 6+6, gameplay_impact_normal); pos = the hit, target = the unit travel direction. The particles
                                            * and the decal are the level's. */
-       GP_EVENT_ACTOR_DIVE = 1048576 };   /* an actor began a dive or evade clip (gameplay_actor_dive): id = its id, pos = its feet, target = its facing (unit, xy) and target[2] = the GP_DIVE_* kind */
+       GP_EVENT_ACTOR_DIVE = 1048576,   /* an actor began a dive or evade clip (gameplay_actor_dive): id = its id, pos = its feet, target = its facing (unit, xy) and target[2] = the GP_DIVE_* kind */
+       GP_EVENT_ACTOR_TRACER = 16777216 };   /* R1 (F-AI-TRACERS): a campaign AI hitscan round that is a tracer round (OpenCE weapons.c:2582) and leaves a contrail: pos = the shot origin (the muzzle), target = the hit or the range end. Campaign only (#if !DCE_MULTIPLAYER). */
 void gameplay_impact_normal(uint32_t id, float normal[3]);   /* decodes GP_EVENT_BODY_IMPACT's normal */
 /* GP_EVENT_PROJECTILE_WATER id: bits 0-12 the projectile definition index (wpn_projectile_def_t), bit 13 the player fired it, bits 14-15 the
  * effect (0 the response's default effect, 1 its potential effect, 2 its detonation effect), bits 16-23 the effect scale 0..1 as 0..255. */
