@@ -25335,6 +25335,84 @@ static void sun_quad(float v[4][XF_STRIDE], uint32_t argb) {
     space_planet_triangle(v[2], v[1], v[3], argb, SUN_GLOW_DEPTH);
 }
 
+/* #152 (her b8, d40 x70; her scope: every sky with this nebula; Gouache's board A): a soft halo on the galaxy's core and a thin streak along the band, a quarter of
+ * the band (36 degrees) each side, no ghosts. DEPARTURE F-NEBULA-FLARE: a DCE addition, OpenCE's sky\sky_x10\shaders\galaxy is one additive map and no lens. Every sky
+ * model with that shader (bitmap sky\sky_x10\bitmaps\galaxy): sky\sky_x10\sky_x10 (a10 sky 1, d40 sky 4, carousel) and sky\space\space (a10 sky 0, boardingaction), the
+ * same band turned +90 degrees about z (as the planet cards, draw_space_planets). Corners are world directions baked from sky_x10's galaxy region (core texel u 0.474
+ * v 0.465, the band 143 degrees long; scratch bake, the same on every map), turned by the camera only like the band. Bitmap 0 of the map's flares_generic (64 px), at
+ * the sun corona's depth: the world, the planets and the ships cover it. Halo 1 quad, streak 2 (A, core, B), 12 vertices. */
+static const float nebula_halo[4][3] = {
+    { -0.37157f, -0.78296f, 0.51158f }, { -0.50777f, -0.69910f, 0.51598f }, { -0.41203f, -0.84114f, 0.36813f }, { -0.54822f, -0.75728f, 0.37252f } };
+static const float nebula_streak[6][3] = {
+    { 0.13217f, -0.92729f, 0.35028f }, { 0.12921f, -0.93170f, 0.33951f }, { -0.45834f, -0.76796f, 0.44743f },
+    { -0.46145f, -0.77228f, 0.43667f }, { -0.87048f, -0.30973f, 0.38257f }, { -0.87359f, -0.31404f, 0.37182f } };
+#define NEBULA_HALO_ARGB 0x80c0dfffu     /* half strength (Gouache), the galaxy layer's tint */
+#define NEBULA_STREAK_ARGB 0x80c0dfffu
+/* The skies (map folder, sky index): turn 1 = sky\space\space; tag = the folder's flares_generic (bitmaps.json, tests/test_nebula_flare.py pins them). */
+static const struct { char folder[16]; signed char sky; uint8_t turn, tag; } nebula_skies[] = {
+    { "a10", 0, 1, 13 }, { "a10", 1, 0, 13 }, { "d40", 4, 0, 20 }, { "boardingaction", 0, 1, 13 }, { "carousel", 0, 0, 14 } };
+static int nebula_sky(void) {   /* the row of this map and sky, -1 none */
+    const char *folder = map_root() + 4;   /* "/cd/<folder>" */
+    for (unsigned i = 0; i < sizeof(nebula_skies) / sizeof(nebula_skies[0]); i++)
+        if (nebula_skies[i].sky == sky_index && !strcmp(nebula_skies[i].folder, folder)) return (int)i;
+    return -1;
+}
+static pvr_poly_hdr_t nebula_hdr;
+static uint8_t nebula_state;             /* 0 untried, 1 ready, 2 no texture this epoch */
+static uint32_t nebula_epoch;
+static int nebula_entry;
+static pvr_ptr_t nebula_mem;
+static uint32_t nebula_side;
+static int nebula_ready(int row) {
+    if (nebula_state && nebula_epoch == entry_epoch && (nebula_state == 2 || (textures[nebula_entry].mem == nebula_mem && entries[nebula_entry].side == nebula_side)))
+        return nebula_state == 1;   /* F-FLARE-HEADERS: a moved or shrunk texture rebuilds (a re-upload can land on the same address) */
+    nebula_state = 2;
+    nebula_epoch = entry_epoch;
+    nebula_entry = find_entry(nebula_skies[row].tag, 0);   /* one tag a map: a sky change keeps it */
+    gpu_texture *t = nebula_entry >= 0 ? texture_for(nebula_entry) : NULL;
+    if (!t) return 0;
+    const pak_texture *e = &entries[nebula_entry];
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e), t->mem, PVR_FILTER_BILINEAR);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.gen.fog_type = PVR_FOG_DISABLE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+    c.blend.src = PVR_BLEND_SRCALPHA;
+    c.blend.dst = PVR_BLEND_ONE;
+    c.txr.env = PVR_TXRENV_MODULATEALPHA;
+    c.txr.uv_clamp = PVR_UVCLAMP_UV;
+    c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;   /* flares_generic is VQ with mips (flags 7): as sun_flare_ready */
+    pvr_poly_compile(&nebula_hdr, &c);
+    nebula_mem = t->mem; nebula_side = e->side;
+    nebula_state = 1;
+    return 1;
+}
+static void draw_nebula_flare(void) {
+    const int row = gallery_on ? -1 : nebula_sky();
+    if (row < 0 || !nebula_ready(row)) return;
+    const int turn = nebula_skies[row].turn;
+    float v[6][XF_STRIDE];
+    for (int pass = 0; pass < 2; pass++) {   /* the halo, then the streak */
+        const int n = pass ? 6 : 4;
+        for (int i = 0; i < n; i++) {
+            const float *s = pass ? nebula_streak[i] : nebula_halo[i];
+            const shz_vec3_t d = turn ? shz_vec3_init(-s[1], s[0], s[2]) : shz_vec3_init(s[0], s[1], s[2]);   /* sky\space\space: sky_x10 turned +90 degrees */
+            v[i][0] = shz_vec3_dot(d, shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]));
+            v[i][1] = shz_vec3_dot(d, shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]));
+            v[i][2] = shz_vec3_dot(d, shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
+            v[i][3] = pass ? (float)(i >> 1) * 0.5f : (float)(i & 1);   /* streak: u A 0, core 0.5, B 1 along the band */
+            v[i][4] = (float)(pass ? (i & 1) : (i >> 1));
+        }
+        const uint32_t argb = pass ? NEBULA_STREAK_ARGB : NEBULA_HALO_ARGB;
+        pvr_prim(&nebula_hdr, sizeof(nebula_hdr));
+        for (int q = 0; q + 3 < n; q += 2) {
+            space_planet_triangle(v[q], v[q + 1], v[q + 2], argb, SUN_GLOW_DEPTH);
+            space_planet_triangle(v[q + 2], v[q + 1], v[q + 3], argb, SUN_GLOW_DEPTH);
+        }
+    }
+}
+
 /* One additive disc on the sky light (sun_glow.h). Submitted with the sky, on the translucent list, so opaque
  * world depth hides it and alpha-tested limbs, blended in this list and sorted nearer, cover it. Four vertices, flare maps' gameplay eight with the core. No fog: the sky glow is not a world surface. */
 /* d40 x70's cockpit shots (int_2, int_3, int_4: the scenario's empty d40_space BSP, the Chief seated in a posed actor model). OpenCE draws a lens flare only with
@@ -25410,7 +25488,8 @@ static void draw_sun(void) {
         if (!(share > 0.0f)) { sun_occl_reset(&sun_occ); sun_core_full = 0; sun_occ_last_ms = 0; sun_was_reset = 1; return; }   /* no rays, no reads */
         if (cine) {   /* no rays: a big object in the sun's way hides it over 4 frames (#150), a camera cut at once */
             const float want = map_current() != MAP_A10 && cine_sun_blocked(d) ? 0.0f : 1.0f;   /* a10 keeps the old full chain (its suns flare too, sun_glow.c): identical by source */
-            cine_sun_vis = sun_cam_cut() ? want : want > cine_sun_vis ? shz_fminf(want, cine_sun_vis + 0.25f) : shz_fmaxf(want, cine_sun_vis - 0.25f);
+            const int cine_cut = sun_cam_cut();   /* every cine frame, so its last camera stays the last frame's */
+            cine_sun_vis = map_current() == MAP_A10 || cine_cut ? want : want > cine_sun_vis ? shz_fminf(want, cine_sun_vis + 0.25f) : shz_fmaxf(want, cine_sun_vis - 0.25f);   /* a10: 1 at once, never x70's stale value */
         }
         else if (!pause_active) {
             sun_was_reset = 0;
@@ -26926,6 +27005,7 @@ static void render_world(void) {
     if(!pause_active) mp_carnage_first();   /* F15.e: the match's report and scoreboard likewise (a late list lost their rows) */
 #endif
     draw_space_detail();
+    draw_nebula_flare();
     draw_sun();
     draw_space_planets();
     draw_list(1);
