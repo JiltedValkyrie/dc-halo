@@ -25313,6 +25313,38 @@ static int cinematic_x70_cockpit(void) {
         if (f->elapsed >= win[stats_scene][i][0] && f->elapsed < win[stats_scene][i][1]) return 1;
     return 0;
 }
+/* #150 (her b8: d40 x70's sun flare through the bomber's hull): a cutscene with no collision has no rays, so the chain drew at full over every actor. OpenCE draws the
+ * flare only while sun pixels pass the depth test (rasterizer_lights.c:960); here the sun ray from the camera against each big drawn object's model box (bind pose
+ * lo / hi, placed by pos / r / scale, row major model -> world as camera_in_model_sphere). A box is larger than its hull, so the flare goes a little early at a
+ * silhouette; a world relative clip (pos 0, node 0 in world space) is boxed at its rest place. Outside the F-X70-COCKPIT-FLARE windows only (they keep cine = 0). */
+#define CINE_SUN_MIN_WU 1.0f   /* objects under this bounding radius (a character, a weapon) do not hide the sun */
+static float cine_sun_vis = 1.0f;
+static int cine_sun_blocked(const float d[3]) {
+    for (uint32_t i = 0; i < placement_count; i++) {
+        const placement_t *pl = &placements[i];
+        if (pl->hidden || pl->absent || pl->nodraw) continue;
+        const model_t *m = &models[pl->model];
+        const float s = shz_fabsf(pl->scale);
+        if (m->radius * s < CINE_SUN_MIN_WU) continue;
+        const shz_vec3_t rel = shz_vec3_init(cam[0] - pl->pos[0], cam[1] - pl->pos[1], cam[2] - pl->pos[2]);
+        const shz_vec3_t dir = shz_vec3_init(d[0], d[1], d[2]);
+        const float inv_s = shz_invf(s);
+        float t0 = 0.0f, t1 = 1.0e30f;
+        int hit = 1;
+        for (int k = 0; k < 3 && hit; k++) {   /* the transpose of r takes world to model space */
+            const shz_vec3_t col = shz_vec3_init(pl->r[k], pl->r[3 + k], pl->r[6 + k]);
+            const float o = shz_vec3_dot(col, rel) * inv_s, v = shz_vec3_dot(col, dir);
+            if (shz_fabsf(v) < 1e-6f) { hit = o >= m->lo[k] && o <= m->hi[k]; continue; }
+            const float iv = shz_invf(v);
+            const float a = (m->lo[k] - o) * iv, b = (m->hi[k] - o) * iv;
+            t0 = shz_fmaxf(t0, shz_fminf(a, b));
+            t1 = shz_fminf(t1, shz_fmaxf(a, b));
+            hit = t0 <= t1;
+        }
+        if (hit) return 1;
+    }
+    return 0;
+}
 static void draw_sun(void) {
     float corner[4][5], rgb[3], alpha;
     const int occl = sun_occl_here();
@@ -25338,7 +25370,10 @@ static void draw_sun(void) {
             if (sv[2] > 0.001f) { const float inv = shz_invf(sv[2]); share = sun_box_share(sv[0] * inv, sv[1] * inv, frustum_x, frustum_y); }
         }
         if (!(share > 0.0f)) { sun_occl_reset(&sun_occ); sun_core_full = 0; sun_occ_last_ms = 0; sun_was_reset = 1; return; }   /* no rays, no reads */
-        if (cine) { /* no rays: full */ }
+        if (cine) {   /* no rays: a big object in the sun's way hides it over 4 frames (#150), a camera cut at once */
+            const float want = map_current() != MAP_A10 && cine_sun_blocked(d) ? 0.0f : 1.0f;   /* a10 keeps the old full chain (its suns flare too, sun_glow.c): identical by source */
+            cine_sun_vis = sun_cam_cut() ? want : want > cine_sun_vis ? shz_fminf(want, cine_sun_vis + 0.25f) : shz_fmaxf(want, cine_sun_vis - 0.25f);
+        }
         else if (!pause_active) {
             sun_was_reset = 0;
             sun_occl_update(cut ? SUN_OCC_POINTS : 2);   /* a cut: the new shot's every ray, this frame */
@@ -25348,7 +25383,7 @@ static void draw_sun(void) {
     const int chain = (occl || cine) && sun_flare_ready();   /* no VRAM: the plain corona */
     if (chain) {
         const float inv = shz_invf(sv[2]);
-        draw_sun_flare(sv[0] * inv, sv[1] * inv, sv[2], (cine ? 1.0f : (float)sun_occ.visibility * (1.0f / 255.0f)) * share);
+        draw_sun_flare(sv[0] * inv, sv[1] * inv, sv[2], (cine ? cine_sun_vis : (float)sun_occ.visibility * (1.0f / 255.0f)) * share);
     }
     if (!sun_glow_eval(map_current(), sky_index, right_axis, up_axis, fwd_axis, corner, rgb, &alpha)) {
         sun_core_full = 0;
