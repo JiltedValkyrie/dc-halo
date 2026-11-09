@@ -189,6 +189,20 @@ COLD_OBJS += build/loading.o build/main.o build/menu_sink_frame.o build/menu_sin
 COLD_OBJS += build/menu_draw.o
 $(COLD_OBJS): EXTRA_CFLAGS += -Os
 $(COLD_OBJS): Makefile
+# COLLISION_O3=1 (make argument or environment; tracker F-COLLISION-O3, A/B test images only, never a numbered image without her yes): the walk and trace objects at -O3
+# (collision is 29 % of one a50 frame; ELF text +18.1 KB, data / bss 0). 0, the default, adds nothing: every compile command is the one before this switch. EXTRA_CFLAGS comes after
+# OPTFLAGS, so -O3 wins. Its own stamp rebuilds these objects (and the MP ELF's, mk/mp.mk) whenever the value changes.
+COLLISION_O3 ?= 0
+COLLISION_O3_OBJS = build/bipmove.o build/collision.o build/objcoll.o build/actor_mover.o build/devices.o
+COLLISION_O3_STAMP = build/collision_o3_stamp.txt
+$(COLLISION_O3_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(COLLISION_O3)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+$(COLLISION_O3_OBJS): $(COLLISION_O3_STAMP)
+ifeq ($(COLLISION_O3),1)
+$(COLLISION_O3_OBJS): EXTRA_CFLAGS += -O3
+endif
 
 build/%.o: src/%.c $(SHADERS_STAMP)
 	@mkdir -p build
