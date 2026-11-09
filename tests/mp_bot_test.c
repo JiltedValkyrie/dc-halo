@@ -1123,6 +1123,57 @@ int main(void) {
         body[0].alive = 0; think(&b, 8, &o);
         CHECK(b.unreach_until == 0, "a death clears it");
     }
+    {   /* #233 (her Blood Gulch match: 'Valkyrie is just running across the map instead of bum-rushing her favourite weapon'): a hunt takes a wanted power gun first */
+        reset(2);
+        grid(); world.nav = &nav;
+        body[1].pos[0] = 22.0f; body[1].pos[1] = 22.0f;
+        self.range = 5.0f; self.fight = 3.0f;   /* out of range: it hunts */
+        mp_item_t rocket = { { 6.0f, 0.0f, 0.0f }, MP_ITEM_POWER, 1, 200, WPN_ROCKET, 0 };
+        world.item = &rocket; world.item_count = 1;
+        for (int k = 0; k < 3; k++) {
+            mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+            b.persona = k == 1 ? 5 : 6;   /* Tango (RUSH, rocket pref) / Kilo (OPPORTUNIST, no rocket pref) */
+            self.gun[0] = k == 2 ? WPN_ROCKET : MP_PREF_NONE; self.gun[1] = MP_PREF_NONE;   /* k 2: Tango holds the rocket already */
+            world.tick = 0; think(&b, 8, &o);
+            world.tick = MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+            CHECK(b.state == MP_BOT_ENGAGE && o.move, "out of range: hunts");
+            if (k == 0) CHECK(b.goal_item == 0, "Tango: the rocket first (6 wu, nearer than the hunt)");
+            else CHECK(b.goal_item == -1, k == 1 ? "Kilo: no rocket pref, not RUSH: the hunt" : "a rocket in hand: the hunt");
+        }
+        rocket.present = 0;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1); b.persona = 6; self.gun[0] = MP_PREF_NONE;
+        world.tick = 0; think(&b, 8, &o); world.tick = MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        CHECK(b.goal_item == -1, "a taken rocket: the hunt");
+        world.item = NULL; world.item_count = 0; world.nav = NULL;
+        self.gun[0] = self.gun[1] = 0;
+    }
+    {   /* #228 SEEK (her Blood Gulch log: the bots piled in their base): with no target a pushing persona's wander node is near the enemies, a camper / cautious one stays home */
+        reset(3);
+        grid(); world.nav = &nav;
+        body[1].pos[0] = 22.0f; body[1].pos[1] = 22.0f; body[2].pos[0] = 20.0f; body[2].pos[1] = 22.0f;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 7);
+        int seek = 0, near = 0;
+        b.persona = 0;   /* Zealot (90) */
+        for (int i = 0; i < 400; i++) {
+            const int n = mp_bot_seek_node(&b, &world);
+            if (n < 0) continue;
+            seek++;
+            near += nodes[n].pos[0] + nodes[n].pos[1] > 22.0f;   /* the enemies' half of the grid */
+        }
+        CHECK(seek > 320 && seek < 395, "Zealot: seeks in about 90 % of its picks");
+        CHECK(near > seek * 8 / 10, "a seek node lies on the enemies' side");
+        static const uint8_t home[5] = { 2, 3, 7, 10, 12 };   /* Ranger (camper), Bravo (80, but its follow comes first: seeks), Walker, Coward, Hog */
+        for (int k = 0; k < 5; k++) {
+            b.persona = home[k];
+            int any = 0;
+            for (int i = 0; i < 100; i++) any += mp_bot_seek_node(&b, &world) >= 0;
+            CHECK(home[k] == 3 ? any > 50 : any == 0, "campers and the cautious hold; Bravo (aggression 80) seeks when it follows nobody");
+        }
+        body[1].alive = body[2].alive = 0;
+        b.persona = 11;   /* Zerger (100) */
+        CHECK(mp_bot_seek_node(&b, &world) == -1, "no living enemy: the home wander");
+        world.nav = NULL;
+    }
     printf("mp_bot: %d failures (mp_bot_t %u B)\n", failures, (unsigned)sizeof(mp_bot_t));
     return failures != 0;
 }

@@ -121,6 +121,8 @@ static inline mp_bot_skill_t mp_bot_skill(int skill) {
 #define MP_BOT_POWER_EARLY_TICKS 300   /* 10 s (Scholar: leaders go back to the pad 10 s before it returns) */
 #define MP_BOT_FOLLOW_WU 4.0f          /* a follower closer than this to its mate holds */
 #define MP_BOT_WANDER_TRIES 8          /* random nodes drawn for one inside roam_radius, else the anchor */
+#define MP_BOT_SEEK_AGGR 60            /* #228 SEEK: a persona this aggressive (no camper, no VULTURE) heads for the enemy side with no target: Zealot, Ultra, Tango, Teabagger, Jumper, Zerger */
+#define MP_BOT_POWER_FIRST_WU 30.0f    /* #233: a hunt takes a wanted power item first when it is nearer than the hunt point or within this */
 /* Issue #40 (Parity b2, bloodgulch: 2 of 7 bots stood 2+ min in one spot). HYPOTHESIS numbers, no OpenCE source (no bots). */
 #define MP_BOT_WATCH_TICKS 150         /* a cautious persona (aggression < 50) that lost sight holds and watches this long (5 s), then hunts: the radar kept the target known for ever */
 #define MP_BOT_STUCK_TICKS 60          /* alive, not SPAWN, and no 0.5 wu of progress for 2 s: a stand-still (mp_bot_stuck) */
@@ -595,10 +597,37 @@ static inline void mp_bot_set_anchor(mp_bot_t *b, const mp_bot_world_t *w) {
     if (b->anchor < 0) b->anchor = (int16_t)mp_nav_nearest(w->nav, me);
 }
 
-/* A wander node: with a persona one within roam_radius of the anchor (MP_BOT_WANDER_TRIES draws, else the anchor itself), without one any node. */
+/* #228 SEEK (her Blood Gulch log: 24 BOT stuck rows, the bots piled in their base and never crossed): with no target and no item a pushing persona
+ * (aggression MP_BOT_SEEK_AGGR and over, no camper, no VULTURE nest) heads for the enemy side in aggression % of its picks: of MP_BOT_WANDER_TRIES random
+ * nodes the one nearest the living enemies' mean position (a team game: their side; FFA: where the others are). The route takes the nav's ladders and
+ * warps. HYPOTHESIS (no bots in OpenCE). -1: no seek (the home wander). */
+static inline int mp_bot_seek_node(mp_bot_t *b, const mp_bot_world_t *w) {
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    const mp_bot_style_t *st = mp_bot_style(b);
+    if (!p || p->camper || p->aggression < MP_BOT_SEEK_AGGR || st->pick == MP_PICK_VULTURE || mp_bot_rand(b) * 100.0f >= (float)p->aggression) return -1;
+    shz_vec3_t c = shz_vec3_init(0.0f, 0.0f, 0.0f);
+    int n = 0;
+    for (int j = 0; j < w->count; j++)
+        if (mp_bot_is_enemy(w, b, j)) { c = shz_vec3_add(c, mp_bot_v(w->body[j].pos)); n++; }
+    if (!n) return -1;
+    c = shz_vec3_scale(c, shz_invf((float)n));
+    const int count = w->nav->node_count;
+    int best = -1;
+    float bd = 3.4e38f;
+    for (int t = 0; t < MP_BOT_WANDER_TRIES; t++) {
+        const int k = (int)(mp_bot_rand(b) * (float)count) % count;
+        const float d = shz_vec3_distance_sqr(c, mp_bot_v(w->nav->nodes[k].pos));
+        if (d < bd) { bd = d; best = k; }
+    }
+    return best;
+}
+
+/* A wander node: a seeker's (mp_bot_seek_node); with a persona one within roam_radius of the anchor (MP_BOT_WANDER_TRIES draws, else the anchor itself), without one any node. */
 static inline int mp_bot_wander_node(mp_bot_t *b, const mp_bot_world_t *w) {
     const int count = w->nav->node_count;
     const mp_bot_persona_t *p = mp_bot_persona(b);
+    const int seek = mp_bot_seek_node(b, w);
+    if (seek >= 0) return seek;
     if (!p || b->anchor < 0 || b->anchor >= count) return (int)(mp_bot_rand(b) * (float)count) % count;
     const float r2 = (float)p->roam_radius * (float)p->roam_radius;
     const float *a = w->nav->nodes[b->anchor].pos;
@@ -788,6 +817,27 @@ static inline int mp_bot_local_blocked(mp_bot_t *b, const mp_bot_world_t *w, uin
     return blocked;
 }
 
+/* #233 (her Blood Gulch match: 'Valkyrie is just running across the map instead of bum-rushing her favourite weapon'): a hunt walked at the last sensed
+ * point and never looked at an item. Now a RUSH persona, or one whose pref gun lies there, takes a wanted power item that is up and not in its hands first,
+ * when it is nearer than the hunt point or within MP_BOT_POWER_FIRST_WU. The item index, -1 none. HYPOTHESIS (no bots in OpenCE). */
+static inline int mp_bot_power_first(mp_bot_t *b, const mp_bot_world_t *w, const float to[3]) {
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    const mp_bot_style_t *st = mp_bot_style(b);
+    if (!p) return -1;
+    const float *me = w->body[b->self].pos;
+    const float hunt = shz_vec3_distance(mp_bot_v(me), mp_bot_v(to));
+    int best = -1;
+    float bd = 3.4e38f;
+    for (int i = 0; i < w->item_count; i++) {
+        const mp_item_t *it = &w->item[i];
+        if (it->kind != MP_ITEM_POWER || !it->present || i == b->skip_item || it->wpn == b->gun[0] || it->wpn == b->gun[1] || !mp_bot_item_wanted(b, w, i)) continue;
+        if (st->pick != MP_PICK_RUSH && !(mp_bot_pref_mul(p, it->wpn) > 1.0f)) continue;
+        const float d = shz_vec3_distance(mp_bot_v(me), mp_bot_v(it->pos));
+        if ((d < hunt || d <= MP_BOT_POWER_FIRST_WU) && d < bd) { bd = d; best = i; }
+    }
+    return best;
+}
+
 static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, mp_bot_out_t *o) {
     const float *me = w->body[b->self].pos;
     const float d = mp_bot_aim_fire(b, w, s, o);
@@ -801,8 +851,16 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
         const mp_bot_persona_t *p = mp_bot_persona(b);
         const int32_t lost = w->tick - (b->eyes_tick > b->state_tick ? b->eyes_tick : b->state_tick);
         if (!fresh && p && p->aggression < 50 && lost < MP_BOT_WATCH_TICKS) return;   /* lost sight, a cautious persona: holds and watches where it was, for MP_BOT_WATCH_TICKS (#40) */
-        if (b->plan_failed && w->tick >= b->plan_tick) mp_bot_no_route(b, w->tick);
+        if (b->plan_failed && w->tick >= b->plan_tick) {
+            if (b->goal_item >= 0 && b->goal_item < MP_BOT_ITEM_BITS) {   /* #233: no way to that power item: not again this life, the hunt goes on */
+                b->items_unreach[(unsigned)b->goal_item >> 5] |= 1u << ((unsigned)b->goal_item & 31u);
+                b->goal_item = -1; b->plan_failed = 0;
+            } else mp_bot_no_route(b, w->tick);
+        }
         if (mp_bot_unreachable(b, w->tick)) { mp_bot_roam(b, w, o); return; }   /* #227: no way to it (across a void): roam, items, fire if it shows */
+        const int pw = mp_bot_power_first(b, w, b->known);
+        b->goal_item = (int16_t)pw;
+        if (pw >= 0) { mp_bot_go(b, w, w->item[pw].pos, o); return; }   /* #233: the power gun first, then the hunt */
         if (d > MP_BOT_MELEE_WU && w->tick >= b->wall_until) mp_bot_go(b, w, b->known, o);   /* hunt: to where it was last sensed, and stop at melee reach (issue #18: not onto it, into its body); not while a BLOCKED chase stands (wall_until) */
         return;
     }
