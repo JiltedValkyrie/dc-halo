@@ -111,7 +111,8 @@ def scenery_hits(map_dir, nodes, out):
     if not scenery:
         return None, None
     coll = nb.SceneryIndex(scenery)
-    inside = {i for i, (x, y, z) in enumerate(nodes) if any(coll.solid((x, y, z + h)) for h in nb.NAV_HEAD)}
+    crouched = {w for row in out for w, kind, _c in row if kind == nb.LINK_WALK_CROUCH} | {i for i, row in enumerate(out) if any(kind == nb.LINK_WALK_CROUCH for _w, kind, _c in row)}
+    inside = {i for i, (x, y, z) in enumerate(nodes) if any(coll.solid((x, y, z + h)) for h in (nb.NAV_HEAD_CROUCH if i in crouched else nb.NAV_HEAD))}   # a crouched node: its own head samples
     through = 0
     for i, row in enumerate(out):
         if i in inside:
@@ -119,9 +120,12 @@ def scenery_hits(map_dir, nodes, out):
         for w, kind, _c in row:
             if kind not in (nb.LINK_WALK, nb.LINK_WALK_CROUCH) or w in inside:
                 continue
-            a, b = (nodes[i][0], nodes[i][1], nodes[i][2] + nb.CHEST), (nodes[w][0], nodes[w][1], nodes[w][2] + nb.CHEST)
-            n = max(int(nb.math.dist(a, b) / 0.25), 1)
-            through += any(coll.solid(tuple(a[k] + (b[k] - a[k]) * t / n for k in range(3))) for t in range(1, n))
+            for ch in ((nb.CHEST_CROUCH, nb.HEAD_CROUCH) if kind == nb.LINK_WALK_CROUCH else (nb.CHEST,)):   # a crouch link: the chest ray and the head ray at the crouched heights, as the baker tests it
+                a, b = (nodes[i][0], nodes[i][1], nodes[i][2] + ch), (nodes[w][0], nodes[w][1], nodes[w][2] + ch)
+                n = max(int(nb.math.dist(a, b) / 0.25), 1)
+                if any(coll.solid(tuple(a[k] + (b[k] - a[k]) * t / n for k in range(3))) for t in range(1, n)):
+                    through += 1
+                    break
     return len(inside), through
 
 
