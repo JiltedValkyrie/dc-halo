@@ -1,7 +1,8 @@
 /* VIDEO FILTER (#155; Halo: DCE DEPARTURE, a DCE addition: OpenCE has no CRT look). Gouache's locked look (v2, 2026-11-08): OFF / CRT (FLATSCREEN): fine scanlines (every
  * second line 20 % darker) and a soft warm haze along the edges / CRT (DAD'S TV): the same and rounded corners (32 px at 640x480).
  * #199 (her ask after Finn McKenty's NTSCRT: the look studied, no code of it; Gouache PASS T1 + band, Lead b3): both multiply the frame by their line texture times a tiny colour
- * flicker (a receiver whose colour gain never settles). DAD'S TV's texture is T1: the lines, an RGB stripe mask (each pixel's other two channels x0.88) and a dot-crawl checker that
+ * flicker (a receiver whose colour gain never settles; FLATSCREEN since her 2026-11-09 order: no flicker, nothing moves: lines + the RGB dots below + the haze).
+ * FLATSCREEN's texture (her order: the RGB dots): T1's stripe mask and lines, no checker, no crawl (crt_flat_texel). DAD'S TV's texture is T1: the lines, an RGB stripe mask (each pixel's other two channels x0.88) and a dot-crawl checker that
  * moves every frame; and now and then: one thin white dropout line (rare, never two), the head-switch rows at the bottom, and a feathered tracking band that rolls slowly down
  * (its 64x64 noise tile only while VRAM keeps the gameplay reserve + 8 KB, else no band). No fringing, colour bleed (no copy of the frame: the PVR cannot read it back cheaply)
  * or vignette. PVR-native: a full-screen multiply quad, vertex-coloured strips, small textures, last in the translucent list over the game and the menus. Default OFF: nothing
@@ -71,6 +72,18 @@ static inline uint16_t crt_t1_texel(unsigned x, unsigned y) {
     if ((p + y) & 1u) { g[1] *= CRT_T1_CHECK_G; g[2] *= CRT_T1_CHECK_B; }
     const float line = (y & 1u) ? (float)CRT_LINE_RGB4 * (1.0f / 15.0f) : 1.0f;
     return (uint16_t)(0xf000u | crt_q4(g[0] * line) << 8 | crt_q4(g[1] * line) << 4 | crt_q4(g[2] * line));
+}
+
+/* FLATSCREEN (her 2026-11-09 order: the RGB dots, nothing moving): T1's stripe mask (each pixel's other two channels x CRT_FLAT_TRIAD) and lines, no checker; drawn
+ * at T1's 4/3 texel a pixel, never crawling. Same 8x8 ARGB4444 size as the line texture it replaces (128 B). */
+#define CRT_FLAT_TRIAD 0.92f        /* Gouache's pick on sheet_flat: softer than AERIALS' 0.88 */
+static inline uint16_t crt_flat_texel(unsigned x, unsigned y) {
+    static const uint8_t phase[8] = { 0, 0, 1, 2, 3, 3, 4, 5 };
+    const unsigned p = phase[x & 7u];
+    const float line = (y & 1u) ? (float)CRT_LINE_RGB4 * (1.0f / 15.0f) : 1.0f;
+    float g[3];
+    for (unsigned c = 0; c < 3; c++) g[c] = (p % 3u == c ? 1.0f : CRT_FLAT_TRIAD) * line;
+    return (uint16_t)(0xf000u | crt_q4(g[0]) << 8 | crt_q4(g[1]) << 4 | crt_q4(g[2]));
 }
 
 static inline uint32_t crt_hash(uint32_t a, uint32_t b) {

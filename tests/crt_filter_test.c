@@ -45,6 +45,15 @@ int main(void) {
         }
     assert(crt_t1_texel(1, 0) == crt_t1_texel(0, 0) && crt_t1_texel(5, 3) == crt_t1_texel(4, 3));   /* the unused texels copy their left neighbour */
     assert(crt_t1_texel(0, 0) == 0xffddu);   /* a red stripe pixel, bright cell, clear row: R 15, G / B 13 */
+    /* FLATSCREEN dots (her order 2026-11-09): T1's stripe mask + lines, no checker (a texel's rows 2 apart equal), no crawl */
+    for (unsigned y = 0; y < 8; y++)
+        for (unsigned p = 0; p < 6; p++) {
+            const uint16_t t = crt_flat_texel(used[p], y);
+            const unsigned ch[3] = { t >> 8 & 15u, t >> 4 & 15u, t & 15u }, full = (y & 1u) ? 12u : 15u;
+            assert(t >> 12 == 15u && t == crt_flat_texel(used[p], (y + 2u) & 7u));
+            for (unsigned c = 0; c < 3; c++) assert(c == p % 3u ? ch[c] == full : ch[c] < full && ch[c] >= full - 2u);
+        }
+    assert(crt_flat_texel(0, 0) == 0xffeeu && crt_flat_texel(2, 0) == 0xfefeu);   /* red then green stripe, clear row */
     /* #199 dropouts: about 1 slot in 8, never two at once (one a slot) */
     unsigned drops = 0, pairs = 0;
     for (uint32_t s = 0; s < 8000u; s++) { const int d = crt_dropout(s) != 0u; drops += d; pairs += d && crt_dropout(s + 1u); }

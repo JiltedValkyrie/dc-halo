@@ -36,7 +36,9 @@ class WiringTests(unittest.TestCase):
         draw = function("crt_filter_draw", self.c)
         self.assertIn("quad(&t1_hdr, x0, 0.0f, x1, h,", draw)   # DAD'S TV: T1, 4/3 texel a pixel, crawling
         self.assertIn("crawl ^= 1u;", draw)
-        self.assertIn("quad(&line_hdr, x0, 0.0f, x1, h, 0.0f, 0.0f, w / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);", draw)   # FLATSCREEN: lines + the flicker
+        self.assertIn("quad(&line_hdr, x0, 0.0f, x1, h, CRT_T1_U0 / (float)CRT_LINE_SIDE, 0.0f, (CRT_T1_U0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, white);", draw)   # FLATSCREEN: dots + lines, still (her order)
+        self.assertEqual(draw.count("flick);"), 1)   # the flicker: DAD'S TV / AERIALS only
+        self.assertIn("crt_flat_texel(x, y)", function("tex_make", self.c))
         self.assertIn("dads_moments(x0, x1, h, s, ms);", draw)
         self.assertEqual(draw.count("dads_moments("), 1)   # the band, the head-switch, the dropout: DAD'S TV only
 
