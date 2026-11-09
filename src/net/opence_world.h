@@ -21,6 +21,7 @@ enum opence_world_drop { OPENCE_WORLD_DROPPED=1, OPENCE_WORLD_RETRY_CREATE=2 };
 enum opence_world_soft { OPENCE_SOFT_FRAME, OPENCE_SOFT_CLOCK, OPENCE_SOFT_ROW, OPENCE_SOFT_DEFINITION,
     OPENCE_SOFT_CAPACITY, OPENCE_SOFT_CREATE, OPENCE_SOFT_CHANGE, OPENCE_SOFT_DESTROY, OPENCE_SOFT_STATE,
     OPENCE_SOFT_OWNER, OPENCE_SOFT_PLAYER, OPENCE_SOFT_UNIT, OPENCE_SOFT_RECORD, OPENCE_SOFT_KIND };
+#define OPENCE_SOFT_RUN_MAX 200u   /* above one reliable message's worst legal burst of drops; a clean frame resets the run */
 enum opence_world_result { OPENCE_WORLD_OK=1, OPENCE_WORLD_IGNORED=0,
     OPENCE_WORLD_INVALID=-1, OPENCE_WORLD_CAPACITY=-2,
     OPENCE_WORLD_CONTENT=-3, OPENCE_WORLD_CONSTRUCT=-4,
@@ -63,9 +64,12 @@ typedef struct {
     uint16_t definitions, objects;
     uint8_t active, synchronized, host_clock, object_clock;
     int8_t failure;
-    uint8_t retry_objects, sender_clock, reserved;
+    /* soft_run: host facts dropped (soft) since the last clean frame (one that applied something and dropped nothing); at
+     * OPENCE_SOFT_RUN_MAX the world fails (security review S3-4). Was the reserved pad byte: no size change. */
+    uint8_t retry_objects, sender_clock, soft_run;
     /* One surprising host packet never ends a match: its fact is dropped, this
-     * records which check (bit = enum opence_world_soft), and each logs once. */
+     * records which check (bit = enum opence_world_soft), and each logs once. A host that sends little else does end it:
+     * OPENCE_SOFT_RUN_MAX drops (owner changes included, OPENCE_SOFT_OWNER) with no clean frame between. */
     uint32_t soft_mask, soft_count;
     /* Network version 42: what the host's compact object changes and game states build up (opence_distributed.h),
      * and counts of what was read (printed when the world closes, NET_MODEM_DIAG images). */

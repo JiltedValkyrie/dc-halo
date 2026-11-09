@@ -71,6 +71,21 @@ static int finite32(float value)
     memcpy(&bits, &value, 4);
     return (bits & UINT32_C(0x7f800000)) != UINT32_C(0x7f800000);
 }
+/* A received forward or up axis, normalised in place: 1 = kept, 0 = refused. Zero (a delete's axes) stays zero; a native sender's unit vector is 1
+ * within rounding, so a squared length outside 0.5..1.5 is refused. shz_mag_sqr3f is the same multiply-add chain as the hand form (SH4ZAM's FIPR
+ * dot is off, inline/sh4/shz_scalar_sh4.inl.h:25, 57-58; the SW backend is the same expression). shz_inv_sqrtf is NOT exact on the console: on SH-4
+ * it is the fsrra approximation (shz_scalar_sh4.inl.h:77-80), exact 1/sqrtf only in the host build. Safe here: m is already 0.5..1.5 (no zero or
+ * denormal reaches it), and the result is DC-local orientation, never hashed, sent back or compared bit for bit. Wire bytes are read before it and
+ * are not changed by it. */
+static int axis_normalise(float v[3])
+{
+    const float m = shz_mag_sqr3f(v[0], v[1], v[2]);
+    if (m == 0.0f) return 1;
+    if (m < 0.5f || m > 1.5f) return 0;
+    const float s = shz_inv_sqrtf(m);
+    v[0] *= s; v[1] *= s; v[2] *= s;
+    return 1;
+}
 static int bounded(float value, float bound)
 {
     return finite32(value) && value >= -bound && value <= bound;
@@ -305,15 +320,9 @@ int opence_dist_object(const opence_dist_view_t *view, size_t index,
     /* Review: finite is not enough. World coordinates stay in +-32768 wu; forward and up are directions (a delete sends zeros). */
     for (j = 0; j < 3; ++j)
         if (v.position[j] < -32768.0f || v.position[j] > 32768.0f) return OPENCE_DIST_INVALID;
-    for (i = 1; i <= 2; ++i) {
-        const float m = vectors[i][0] * vectors[i][0] + vectors[i][1] * vectors[i][1] + vectors[i][2] * vectors[i][2];
-        if (m != 0.0f) {
-            /* A native sender's unit vector is 1 within rounding; anything far off is refused. Exact normalise, as OpenCE's normalize3d. */
-            if (m < 0.5f || m > 1.5f) return OPENCE_DIST_INVALID;
-            const float s = shz_inv_sqrtf(m);
-            for (j = 0; j < 3; ++j) vectors[i][j] *= s;
-        }
-    }
+    /* forward and up: as OpenCE's normalize3d, with the fsrra scale on SH-4 (axis_normalise). */
+    for (i = 1; i <= 2; ++i)
+        if (!axis_normalise(vectors[i])) return OPENCE_DIST_INVALID;
     memcpy(v.region_permutations, p + 124, 8);
     *out = v;
     return OPENCE_DIST_OK;
@@ -780,14 +789,8 @@ int opence_dist_compact_object(const opence_dist_view_t *view, size_t *offset, o
             if (!finite32(vectors[i][j])) return OPENCE_DIST_ROUTE;
         for (j = 0; j < 3; ++j)
             if (v.position[j] < -32768.0f || v.position[j] > 32768.0f) return OPENCE_DIST_ROUTE;
-        for (i = 1; i <= 2; ++i) {
-            const float m = vectors[i][0] * vectors[i][0] + vectors[i][1] * vectors[i][1] + vectors[i][2] * vectors[i][2];
-            if (m != 0.0f) {
-                if (m < 0.5f || m > 1.5f) return OPENCE_DIST_ROUTE;
-                const float s = shz_inv_sqrtf(m);
-                for (j = 0; j < 3; ++j) vectors[i][j] *= s;
-            }
-        }
+        for (i = 1; i <= 2; ++i)
+            if (!axis_normalise(vectors[i])) return OPENCE_DIST_ROUTE;
     }
     *out = v;
     return OPENCE_DIST_OK;
@@ -815,6 +818,16 @@ static void c_put16(uint8_t *p, uint16_t x) { p[0] = (uint8_t)x; p[1] = (uint8_t
 static void c_put32(uint8_t *p, uint32_t x) { c_put16(p, (uint16_t)x); c_put16(p + 2, (uint16_t)(x >> 16)); }
 static void c_putf(uint8_t *p, float f) { uint32_t x; memcpy(&x, &f, 4); c_put32(p, x); }
 
+/* Security review S3-1 / S3-2 (2026-11-09): dce_compact.c (the server's codec, a byte copy) commits a decoded record as its chain's new base before
+ * this client validates it. So a record refused here, or one whose position left the 24-bit range a key can carry (a dead unit's position is in no
+ * legacy entry, so no other check sees it), takes its chain down at once (valid 0) and asks for keys: no later delta builds on a refused base,
+ * and a kept base is always inside +-2^23, so the decoder's int32 += int16 cannot overflow however many deltas follow. Wire bytes unchanged. */
+static int c_position_ok(const int32_t p[3])
+{
+    for (int i = 0; i < 3; ++i) if (p[i] < -8388608 || p[i] > 8388607) return 0;
+    return 1;
+}
+
 int opence_dist_compact_unit(const opence_dist_view_t *view, size_t *offset, struct dce_unit_chain *chains,
                              uint8_t *out, size_t *out_size, uint8_t *need_keys)
 {
@@ -830,6 +843,8 @@ int opence_dist_compact_unit(const opence_dist_view_t *view, size_t *offset, str
     if (!n) return OPENCE_DIST_INVALID;
     *offset += n;
     if (!status) { *need_keys = 1; return OPENCE_DIST_OK; }
+    /* status 1: the record's chain is chains[u.player] (dce_unit_decode picks it by the head's index) and now holds u */
+    if (!c_position_ok(u.position)) { chains[u.player].valid = 0; *need_keys = 1; return OPENCE_DIST_ROUTE; }
     /* the legacy unit entry (opence_dist_unit's order) */
     out[at++] = u.player; out[at++] = u.flags; out[at++] = u.parts;
     if (!(u.flags & OPENCE_UNIT_ALIVE)) {
@@ -853,7 +868,7 @@ int opence_dist_compact_unit(const opence_dist_view_t *view, size_t *offset, str
     memset(&one, 0, sizeof(one));
     one.entries = out; one.size = at; one.count = 1; one.kind = OPENCE_DIST_UNITS;
     i = 0;
-    if (opence_dist_unit(&one, &i, &check) != OPENCE_DIST_OK || i != at) return OPENCE_DIST_ROUTE;
+    if (opence_dist_unit(&one, &i, &check) != OPENCE_DIST_OK || i != at) { chains[u.player].valid = 0; *need_keys = 1; return OPENCE_DIST_ROUTE; }
     *out_size = at;
     return OPENCE_DIST_OK;
 }
@@ -889,6 +904,7 @@ int opence_dist_compact_object_state(const opence_dist_view_t *view, size_t *off
     if (!n) return OPENCE_DIST_INVALID;
     *offset += n;
     if (!status) { *need_keys = 1; return OPENCE_DIST_OK; }
+    if (!c_position_ok(o.position)) { chain->valid = 0; *need_keys = 1; return OPENCE_DIST_ROUTE; }
     /* the legacy object state entry (44 B, opence_dist_object_state's layout) */
     memset(out, 0, OPENCE_COMPACT_OBJECT_LEGACY);
     c_put32(out, o.object_index); out[4] = o.flags; c_put16(out + 6, (uint16_t)o.time);
@@ -900,7 +916,7 @@ int opence_dist_compact_object_state(const opence_dist_view_t *view, size_t *off
     }
     memset(&one, 0, sizeof(one));
     one.entries = out; one.size = OPENCE_COMPACT_OBJECT_LEGACY; one.count = 1; one.kind = OPENCE_DIST_OBJECT_STATES;
-    if (opence_dist_object_state(&one, 0, &check) != OPENCE_DIST_OK) return OPENCE_DIST_ROUTE;
+    if (opence_dist_object_state(&one, 0, &check) != OPENCE_DIST_OK) { chain->valid = 0; *need_keys = 1; return OPENCE_DIST_ROUTE; }
     *out_size = OPENCE_COMPACT_OBJECT_LEGACY;
     return OPENCE_DIST_OK;
 }

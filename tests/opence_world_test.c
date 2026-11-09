@@ -91,6 +91,19 @@ int main(void) {
     (void)pose(&w,99,0x20001,2);CHECK(!w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_OWNER)));opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,1,0)==1);
     CHECK(object(&w,0x20001,0x10000,99,2,0)==1 && !w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_OWNER)));opence_world_close(&w);
+    /* Security review S3-4: dropped facts with a clean frame between never end the match, however many; OPENCE_SOFT_RUN_MAX in a row
+     * (here owner changes) do, as a protocol failure: the world fails and take returns < 0. */
+    begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,1,0)==1);
+    for(unsigned i=0;i<3*OPENCE_SOFT_RUN_MAX;i++){ (void)object(&w,0x20002,0x20000,17,2,0); if(i%50==49)CHECK(synchronized(&w,2)==1 && w.soft_run==0); }
+    CHECK(!w.failure && w.soft_count>=3*OPENCE_SOFT_RUN_MAX);
+    CHECK(synchronized(&w,2)==1 && w.soft_run==0);
+    {
+        int r=0;unsigned frames=0;
+        for(unsigned i=0;i<2*OPENCE_SOFT_RUN_MAX && !w.failure;i++,frames++) r=pose(&w,(i&1)?17:99,0x20001,3+i);
+        CHECK(w.failure==OPENCE_WORLD_INVALID && r<0 && frames<=OPENCE_SOFT_RUN_MAX && (w.soft_mask&(1u<<OPENCE_SOFT_OWNER)));
+        CHECK(object(&w,0x20003,0x10000,17,500,0)<0);   /* a failed world takes nothing more */
+    }
+    opence_world_close(&w);
     printf("opence_world: %u failures / %u assertions; state %zu B\n",failures,checks,sizeof w);
     return failures?1:0;
 }
