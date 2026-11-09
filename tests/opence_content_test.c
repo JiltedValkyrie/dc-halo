@@ -34,10 +34,131 @@ static opence_session_t session(const uint8_t *native) {
     s.settings.players[0][28] = 0; s.settings.players[1][28] = 1;
     return s;
 }
+/* F-XP-SHORT-SLAYER. Compact rule bytes: map_rules[156 + 24] respawn_time s32, [156 + 40]
+ * score_to_win s32, ending[8] time_limit s16. The quick bytes come from the real OpenCE builder. */
+#define RESPAWN_AT 180u
+#define SCORE_AT 196u
+static void put32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
+}
+static void set3(opence_session_t *s, uint32_t respawn, uint32_t score, uint16_t minutes) {
+    put32(s->settings.map_rules + RESPAWN_AT, respawn); put32(s->settings.map_rules + SCORE_AT, score);
+    s->settings.ending[8] = (uint8_t)minutes; s->settings.ending[9] = (uint8_t)(minutes >> 8);
+}
+static int rules(const opence_session_t *s, unsigned profile) {
+    opence_profile_t p; return opence_content_profile(s, profile, OPENCE_CAP_ALL, &p);
+}
+static int short_slayer_checks(const uint8_t *stock_native, const uint8_t *quick_native, uint8_t *raw, size_t sn) {
+    source_t source = {raw, sn, 0, 0};
+    opence_content_t v; uint8_t scratch[128], hashes[96]; memcpy(hashes, raw + 32, 96);
+    CHECK(opence_content_open(&v, read_at, &source, (uint32_t)sn, hashes, scratch));
+    unsigned differing = 0;
+    for (unsigned i = 0; i < 148; ++i) differing += stock_native[i] != quick_native[i];
+    CHECK(differing == 3);   /* respawn_time, score_to_win, time_limit and nothing else */
+    opence_session_t stock = session(stock_native), s = session(quick_native), original = s;
+    opence_profile_t p;
+    CHECK(rules(&stock, OPENCE_PROFILE_SLAYER) == 0);
+    CHECK(rules(&s, OPENCE_PROFILE_SLAYER) == 0);
+    CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == 0 && p.required == OPENCE_CAP_ALL && !p.missing);
+    CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CONTENT_GAME_CAPABILITIES, &p) == OPENCE_CONTENT_MISSING_CAPABILITY);
+    CHECK(memcmp(&s, &original, sizeof(s)) == 0);   /* a check never edits the session */
+    /* Whole presets only. The three values are each exact, jointly. */
+    static const struct { uint32_t respawn, score; uint16_t minutes; int ok; } cases[] = {
+        {90, 10, 5, 1}, {0, 15, 0, 1},                                  /* quick; stock */
+        {90, 15, 0, 0}, {0, 10, 0, 0}, {0, 15, 5, 0},                   /* one of three */
+        {90, 10, 0, 0}, {90, 15, 5, 0}, {0, 10, 5, 0},                  /* two of three */
+        {90, 10, 6, 0}, {90, 10, 4, 0}, {91, 10, 5, 0}, {89, 10, 5, 0}, /* off by one */
+        {90, 11, 5, 0}, {90, 9, 5, 0}, {60, 10, 5, 0}, {150, 10, 5, 0}, {90, 0, 5, 0}, {90, 10, 60, 0},
+        {90 | 0x100u, 10, 5, 0}, {90 | 0x10000u, 10, 5, 0}, {90 | 0x01000000u, 10, 5, 0}, {90u | 0x80000000u, 10, 5, 0},
+        {90, 10 | 0x100u, 5, 0}, {90, 10 | 0x10000u, 5, 0}, {90, 10 | 0x01000000u, 5, 0}, {90, 10u | 0x80000000u, 5, 0},
+        {90, 10, 5 | 0x100u, 0}, {90, 10, 5 | 0x8000u, 0}, {90, 10, 0xffffu, 0},
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        opence_session_t t = s; set3(&t, cases[i].respawn, cases[i].score, cases[i].minutes);
+        if (rules(&t, OPENCE_PROFILE_SLAYER) != (cases[i].ok ? 0 : OPENCE_CONTENT_BAD_RULES)) {
+            fprintf(stderr, "short case %u (%u,%u,%u)\n", i, cases[i].respawn, cases[i].score, cases[i].minutes); ++failures;
+        }
+    }
+    /* Every other rule byte, including the reserved ones, still matters on a quick record. */
+    for (unsigned i = 156; i < 236; ++i) {
+        s.settings.map_rules[i] ^= 1;
+        CHECK(rules(&s, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);
+        s.settings.map_rules[i] ^= 1;
+    }
+    for (unsigned i = 8; i < 52; ++i) {
+        s.settings.ending[i] ^= 1;
+        CHECK(rules(&s, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);
+        s.settings.ending[i] ^= 1;
+    }
+    CHECK(rules(&s, OPENCE_PROFILE_SLAYER) == 0 && !memcmp(&s, &original, sizeof(s)));
+    /* Roster, host flags, map and state checks are untouched. */
+    {
+        opence_session_t t = s; t.settings.players[1][29] = 1;
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_ROSTER);
+        t = s; t.settings.player_slots[1] = t.settings.player_slots[0];
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_ROSTER);
+        t = s; t.settings.player_count = 1;
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_ROSTER);
+        t = s; t.settings.map_rules[236] = 5;
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);
+        t = s; t.settings.map_rules[238] = 129;
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);
+        t = s; t.settings.map_rules[236] = 4; t.settings.map_rules[238] = 128; t.settings.map_rules[242] = 3;
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);   /* the dedicated host the VPS runs */
+        t = s; strcpy((char *)t.settings.map_rules + 4, "custom_maps\\bloodgulch");
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_MAP);
+        t = s; t.settings_valid = 0;
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_STATE);
+        CHECK(rules(&s, 0) == OPENCE_CONTENT_BAD_RULES && rules(&s, 4) == OPENCE_CONTENT_BAD_RULES);
+    }
+    /* Existing profiles keep their own contract with the quick values on top. */
+    {
+        opence_session_t t = s; opence_profile_t q;
+        t.settings.map_rules[204] = 1;   /* vehicles NONE */
+        t.settings.ending[18] = t.settings.ending[19] = 1; t.settings.ending[32] = t.settings.ending[35] = 1;
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);
+        CHECK(opence_content_profile(&t, OPENCE_PROFILE_ON_FOOT, OPENCE_CAP_ALL, &q) == 0);
+        CHECK(!(q.required & OPENCE_CAP_VEHICLES) && !(q.required & OPENCE_CAP_MAP_WEAPONS));
+        CHECK(rules(&s, OPENCE_PROFILE_ON_FOOT) == OPENCE_CONTENT_BAD_RULES);   /* default vehicle set is not on foot */
+        set3(&t, 90, 10, 6); CHECK(rules(&t, OPENCE_PROFILE_ON_FOOT) == OPENCE_CONTENT_BAD_RULES);
+        set3(&t, 90, 15, 5); CHECK(rules(&t, OPENCE_PROFILE_ON_FOOT) == OPENCE_CONTENT_BAD_RULES);
+        set3(&t, 90, 10, 5);
+        t.settings.map_rules[204] = 2; CHECK(rules(&t, OPENCE_PROFILE_ON_FOOT) == OPENCE_CONTENT_BAD_RULES);
+        t.settings.map_rules[204] = 1;
+        t.settings.ending[8 + 27] = 0;   /* map weapons on: the weapons profile, quick values on top */
+        CHECK(rules(&t, OPENCE_PROFILE_ON_FOOT) == OPENCE_CONTENT_BAD_RULES);
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);
+        CHECK(opence_content_profile(&t, OPENCE_PROFILE_ON_FOOT_WEAPONS, OPENCE_CAP_ALL, &q) == 0);
+        CHECK((q.required & OPENCE_CAP_MAP_WEAPONS) && !(q.required & OPENCE_CAP_VEHICLES));
+        t.settings.map_rules[204] = 2; CHECK(rules(&t, OPENCE_PROFILE_ON_FOOT_WEAPONS) == OPENCE_CONTENT_BAD_RULES);
+    }
+    /* The load ticket binds the exact rules: quick and stock tickets are not interchangeable. */
+    {
+        opence_load_ticket_t quick_ticket, stock_ticket;
+        opence_profile_t q;
+        CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &q) == 0);
+        CHECK(opence_content_ticket(&quick_ticket, &s, 91, &q, &v, read_at, &source));
+        CHECK(opence_content_ticket_current(&quick_ticket, &s, 91));
+        CHECK(opence_content_profile(&stock, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &q) == 0);
+        CHECK(opence_content_ticket(&stock_ticket, &stock, 91, &q, &v, read_at, &source));
+        CHECK(!opence_content_ticket_current(&stock_ticket, &s, 91) && !opence_content_ticket_current(&quick_ticket, &stock, 91));
+        set3(&s, 90, 15, 5); CHECK(!opence_content_ticket_current(&quick_ticket, &s, 91));
+        set3(&s, 91, 10, 5); CHECK(!opence_content_ticket_current(&quick_ticket, &s, 91));
+        set3(&s, 90, 10, 5); CHECK(opence_content_ticket_current(&quick_ticket, &s, 91));
+    }
+    printf("opence_content short slayer: %u failures; cases=%zu\n", failures, sizeof(cases) / sizeof(cases[0]));
+    return failures ? 1 : 0;
+}
 int main(int argc, char **argv) {
-    if (argc != 3 && argc != 4) return 2;
+    if (argc != 3 && argc != 4 && argc != 5) return 2;
     size_t nn = 0, sn = 0; uint8_t *native = file(argv[1], &nn), *raw = file(argv[2], &sn);
     if (!native || nn != 148 || !raw || sn < 128) return 2;
+    if (argc == 5) {   /* --short <native Quick Slay bytes from the real OpenCE builder> */
+        size_t qn = 0; uint8_t *quick = strcmp(argv[3], "--short") ? NULL : file(argv[4], &qn);
+        if (!quick || qn != 148) return 2;
+        const int rc = short_slayer_checks(native, quick, raw, sn);
+        free(native); free(raw); free(quick); return rc;
+    }
     source_t source = {raw, sn, 0, 0};
     opence_content_t v; uint8_t scratch[128], hashes[96]; memcpy(hashes, raw + 32, 96);
     int opened = opence_content_open(&v, read_at, &source, (uint32_t)sn, hashes, scratch);
