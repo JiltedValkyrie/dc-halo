@@ -61,16 +61,26 @@ static inline void mp_match_on_damage(void *user, int victim, int attacker, floa
 }
 
 /* The starts of game type `type` (match_game_type over each row's four types, game_engine.c:3670; a start that does not match rates 0 in OpenCE and never
- * wins find_best_starting_location_index, so leaving it out picks the same start). Returns the count kept. */
-static inline unsigned mp_match_load_starts(mp_match_t *m, const mp_netgame_t *ng, int type) {
+ * wins find_best_starting_location_index, so leaving it out picks the same start). Returns the count kept.
+ * force (#219, the type plays with FORCE TEAM SPAWNS: Team Slayer, mp_types.h): OpenCE keeps every start and game_engine_force_team_spawns (game_engine.c:3575-3608)
+ * then rates the CTF starts of the player's own team only (:7724-7731 match_game_type(ctf), :3612-3621 team_index). Loading only the type's starts dropped
+ * every CTF-only start (Blood Gulch: 38 CTF, 16 Slayer), so the force never found a team start and any team spawned anywhere. The red / blue CTF starts load
+ * first (the forced rating reads only them), then the type's own (used when a map has no CTF start for both teams); one row each, cap MP_LEVEL_MAX_STARTS. */
+static inline int mp_match_team_ctf_start(const mp_netgame_t *ng, unsigned i) {
+    return (ng->start[i].team == 0 || ng->start[i].team == 1) && mp_match_game_type(MP_GT_CTF, 4, ng->start[i].types);
+}
+static inline unsigned mp_match_load_starts_forced(mp_match_t *m, const mp_netgame_t *ng, int type, int force) {
     m->starts = m->dropped_starts = 0;
-    for (unsigned i = 0; i < ng->h->starts; i++) {
-        if (!mp_match_game_type(type, 4, ng->start[i].types)) continue;
-        if (m->starts < MP_LEVEL_MAX_STARTS) m->start[m->starts++] = mp_netgame_start(ng, (int)i);
-        else if (m->dropped_starts < 255) m->dropped_starts++;
-    }
+    for (int pass = force ? 0 : 1; pass < 2; pass++)
+        for (unsigned i = 0; i < ng->h->starts; i++) {
+            const int team_ctf = force && mp_match_team_ctf_start(ng, i);
+            if (pass == 0 ? !team_ctf : team_ctf || !mp_match_game_type(type, 4, ng->start[i].types)) continue;
+            if (m->starts < MP_LEVEL_MAX_STARTS) m->start[m->starts++] = mp_netgame_start(ng, (int)i);
+            else if (m->dropped_starts < 255) m->dropped_starts++;
+        }
     return m->starts;
 }
+static inline unsigned mp_match_load_starts(mp_match_t *m, const mp_netgame_t *ng, int type) { return mp_match_load_starts_forced(m, ng, type, 0); }
 
 /* A new match of any game type: `variant` is the type's builder output (v.mode, v.teams; mp_king.h ...); mp_match_begin below is this with Slayer / Team Slayer.
  * Slayer (teams 0) or Team Slayer (1) with the OpenCE builder's variant, `bots` bots (0..7) after the human, the human on team `own` (team game).

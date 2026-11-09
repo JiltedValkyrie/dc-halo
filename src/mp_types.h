@@ -45,6 +45,8 @@ static inline void mp_type_variant(mp_variant_t *v, int type) {
 static inline int mp_type_teams(int type) { mp_variant_t v; mp_type_variant(&v, type); return v.teams; }
 /* MP_GT_* of the starts this type uses (mp_match_load_starts) */
 static inline int mp_type_start_type(int type) { mp_variant_t v; mp_type_variant(&v, type); return mp_mode_start_type(v.mode); }
+/* #219: the type spawns its teams at their own CTF starts (mp_force_team_spawns' variant gates), so the load keeps those starts (mp_match_load_starts_forced) */
+static inline int mp_type_force_spawns(int type) { mp_variant_t v; mp_type_variant(&v, type); return v.teams && v.mode != MP_MODE_CTF && v.force_team_spawns; }
 
 /* SCORE row: the number of values, the value shown, the index of the retail default, and score_to_win in the engine's unit (ticks for the time types) */
 static inline int mp_type_score_count(int type) { mp_variant_t v; mp_type_variant(&v, type); return mp_setting_count(&v, MP_SET_SCORE); }
