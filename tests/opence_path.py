@@ -8,8 +8,10 @@ OPENCE_SOURCE names the checkout's source folder (the one holding units/, physic
 """
 import os
 from pathlib import Path
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
+PIN = "899219cc0a14b03bc12f0517a1e9ee4c37158af8"   # the OpenCE commit native oracles and directory dependencies read
 CONFIG = ROOT / "config" / "config.local"
 UNAVAILABLE = ("OpenCE source unavailable: set OPENCE_SOURCE (environment, or config/config.local) "
                "to the OpenCE checkout's source folder")
@@ -50,3 +52,22 @@ def opence_file(relative):
         return None
     path = base / relative
     return path if path.exists() else None
+
+
+def pinned_opence(revision=PIN):
+    """The OpenCE checkout's root as a str when it holds the pinned commit, else None (the caller skips).
+
+    Reads config/config.local like opence_source(). Git objects only, so the working tree may sit at any commit.
+    OPENCE_SOURCE may name the checkout or its source folder."""
+    value = config_value("OPENCE_SOURCE")
+    if not value or not Path(value).is_dir():
+        return None
+    git = ["git", "-c", "safe.directory=*", "-C", value]
+    try:
+        root = subprocess.run(git + ["rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=30)
+        held = subprocess.run(git + ["cat-file", "-e", revision + "^{commit}"], capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if root.returncode or held.returncode:
+        return None
+    return root.stdout.strip()
