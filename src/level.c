@@ -6844,6 +6844,33 @@ static int graph_count;
 static corpse_pool_t corpse_pool;
 typedef struct { int16_t prev_anim; float prev_t; uint8_t ticks; } corpse_blend_t;   /* ticks: 3 for a table clip, 6 for the seat's landing-dead (a plain state change) */
 static corpse_blend_t corpse_blend[CORPSE_MAX];
+/* #164 OpenCE units/bipeds.c:3172-3200 (pre-deadplane-snapfacing): a dead biped that is not airborne turns its up (and forward) about up x ground normal onto the
+ * ground plane's normal, so a body on a slope lies in the slope. Per slot the turn from world up to that normal (identity: flat or no floor found), drawn after the
+ * yaw. DC adaptation: the normal is one down trace under the origin when the body is made and after each tick its death clip slides it (OpenCE: the biped's
+ * ground plane every tick); no limp body (biped_limp_noodle.c) on top. 16 B a slot. */
+static shz_quat_t corpse_tilt[CORPSE_MAX];
+static void rotation(float yaw, float pitch, float roll, float *r);
+#define CORPSE_TILT_REACH 0.25f   /* wu above and below the origin the down trace looks for the floor */
+#define CORPSE_TILT_MIN_UP 0.70710677f   /* the biped tag minimum_normal_k (cos 45, cyborg / marine: bipmove.c bipmove_kind_default): a dead biped is never walkable (OpenCE bipeds.c:2833), a steeper contact is unsupported (:2887) = airborne, drawn upright (:3203) */
+static void corpse_ground_tilt(int slot, const float pos[3]) {
+    if (slot < 0 || slot >= CORPSE_MAX) return;
+    corpse_tilt[slot] = shz_quat_identity();
+    if (!coll_loaded()) return;
+    const float top[3] = { pos[0], pos[1], pos[2] + CORPSE_TILT_REACH }, bottom[3] = { pos[0], pos[1], pos[2] - CORPSE_TILT_REACH };
+    coll_trace_t t;
+    if (!coll_trace(top, bottom, 0.0f, &t) || !(t.fraction < 1.0f) || !(t.normal[2] >= CORPSE_TILT_MIN_UP) || t.normal[2] > 0.99999f) return;
+    corpse_tilt[slot] = shz_quat_from_rotated_axis(shz_vec3_init(0.0f, 0.0f, 1.0f), shz_vec3_init(t.normal[0], t.normal[1], t.normal[2]));
+}
+/* The drawn axes of a body: rotation(yaw) (Rz, row major), its three columns (forward, left, up) turned by the slot's tilt. */
+static void corpse_rotation(int slot, float yaw, float *r) {
+    rotation(yaw, 0.0f, 0.0f, r);
+    const shz_quat_t q = corpse_tilt[slot];
+    if (q.x == 0.0f && q.y == 0.0f && q.z == 0.0f) return;   /* flat (identity), or a slot no body set */
+    for (int j = 0; j < 3; j++) {
+        const shz_vec3_t v = shz_quat_transform_vec3(q, shz_vec3_init(r[j], r[3 + j], r[6 + j]));
+        r[j] = v.x; r[3 + j] = v.y; r[6 + j] = v.z;
+    }
+}
 typedef struct { uint32_t reach[8]; int16_t cluster; uint8_t valid; } corpse_vis_t;
 static corpse_vis_t corpse_vis[CORPSE_MAX];
 /* The weapon overlay an actor shows (OpenCE unit.animation.overlay_action / overlay_action_animation, units.c:3555 unit_animation_start_
@@ -9030,6 +9057,7 @@ static int placed_body_add(unsigned i) {
     if(cs<0) return -1;
     corpse_blend[cs].prev_anim=-1;corpse_blend[cs].prev_t=0.0f;corpse_blend[cs].ticks=0;
     corpse_vis[cs].valid=0;
+    corpse_ground_tilt(cs,corpse_pool.c[cs].pos);   /* #164: a placed body lies in its slope too */
     return cs;
 }
 
@@ -29315,6 +29343,7 @@ static int body_start(const model_t *m, uint32_t actor_id, int is_player, const 
     int cs = corpse_add(&corpse_pool, &s, corpse_frame);
     body_fail = "no body slot";
     if (cs < 0) return -1;
+    corpse_ground_tilt(cs, corpse_pool.c[cs].pos);   /* #164 */
     actor_veil_body(cs, actor_id);   /* ENEMY HIDE: its body fades with it */
     corpse_blend[cs].prev_anim = -1;
     corpse_blend[cs].prev_t = 0.0f;
@@ -29396,7 +29425,11 @@ static int actor_death_start(int slot, gameplay_actor_t *a, unsigned *drop_delay
     actor_damage_row(a, m, &th);
     float yaw;
     int frames, from_table;
-    int cs = body_start(m, a->id, 0, a->pos, a->yaw, a->death_dir, a->death_side, a->death_part, a->death_hard, a->death_flags,
+    /* #164: killed in the air, the body is put on the floor under it (as player_died's body; OpenCE keeps the dead biped falling, units.c:6787-6793: no airborne
+     * death here, docs/archive/feature/WEAPON_AUDIT.md). On the ground the mover's feet are already on the floor. */
+    float body_pos[3] = { a->pos[0], a->pos[1], a->pos[2] };
+    if (coll_loaded() && amove_on() && slot >= 0 && amove_airborne((unsigned)slot)) { body_pos[2] += COLL_RADIUS; coll_ground(body_pos, 8.0f); body_pos[2] -= COLL_RADIUS; }
+    int cs = body_start(m, a->id, 0, body_pos, a->yaw, a->death_dir, a->death_side, a->death_part, a->death_hard, a->death_flags,
                         !(th.flags & ANIM_DAMAGE_DOES_NOT_REORIENT), &a->anim.base, &yaw, &frames, &from_table);
     if (cs < 0) {
 #if SERIAL_VERBOSE
@@ -29460,6 +29493,7 @@ static void corpse_tick(uint32_t now) {
         memcpy(c->pos, before[i], 12);
         if (c->is_player) continue;   /* the player's biped uses player physics: its throttle replaces frame_info, its death clip does not slide (bipeds.c:3752-3824) */
         corpse_move(i, c, delta);
+        corpse_ground_tilt(i, c->pos);   /* #164: the slope it slid onto */
     }
 }
 
@@ -33595,7 +33629,7 @@ static void sync_actor_models(void) {
         if(c->is_player) p->outpost_pl=(uint8_t)outpost_player_active();   /* cc_colour_prepare: the OUTPOST player's swatch on the dead body too, as on foot */
         if(firefight_mode && c->actor_id<FF_SPAWN_ROWS && ff.row_scale[c->actor_id]>0.0f) p->scale=ff.row_scale[c->actor_id];   /* a MAYHEM unit dies at its size */
         if(c->is_player) p->scale=player_drawn_scale();   /* the dead grunt keeps its real size (after the MAYHEM row scale, which is for actors) */
-        memcpy(p->pos,c->pos,12);rotation(c->yaw,0,0,p->r);
+        memcpy(p->pos,c->pos,12);corpse_rotation(s,c->yaw,p->r);   /* #164: tilted onto its floor */
         p->anim.anim=c->clip;p->anim.t=corpse_hold_time(&models[model],c,now);
         /* a settled body keeps its cluster reach; a moving one flows through the portals again each frame */
         if(corpse_vis[s].valid) { memcpy(p->reach,corpse_vis[s].reach,sizeof(p->reach));p->cluster=corpse_vis[s].cluster; }
@@ -47382,6 +47416,7 @@ static int mp_native_promote(mp_run_t *r,opence_player_inbox_t *p) {
                 corpse_pool.c[destination].is_player=0;
                 corpse_pool.c[destination].actor_id=a->id;
                 corpse_vis[destination]=corpse_vis[corpse];
+                corpse_tilt[destination]=corpse_tilt[corpse];   /* #164 */
             }
             /* If the cosmetic ring is full the real retained actor still
              * draws its dead pose; it is never destroyed by this fallback. */

@@ -37,6 +37,7 @@ HARNESS = r'''
 #include <string.h>
 #include "anim.h"
 #include "campaign.h"
+#include "collision.h"   /* #164 corpse_ground_tilt */
 #include "corpse.h"
 #include "gameplay.h"
 #define NONE 0xFFFFFFFFu
@@ -48,6 +49,12 @@ static campaign_t campaign;
 static model_t *models;
 static uint32_t model_count;
 %(corpse_state)s
+/* #164 corpse_rotation (copied with the corpse state) draws rotation(yaw) turned by the slot's tilt: level.c's Rz (no BSP here: coll_loaded() 0, every body upright) */
+static void rotation(float yaw, float pitch, float roll, float *r) {
+    (void)pitch; (void)roll;
+    const float c = cosf(yaw), s = sinf(yaw);
+    r[0] = c; r[1] = -s; r[2] = 0; r[3] = s; r[4] = c; r[5] = 0; r[6] = 0; r[7] = 0; r[8] = 1;
+}
 %(placed_state)s
 %(placed_block)s
 
@@ -401,7 +408,7 @@ class PlacedBodiesHarness(unittest.TestCase):
             src.write_text(harness, encoding="utf8")
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror", "-Dmemalign(a,n)=malloc(n)",
                             "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src),
-                            str(ROOT / "src/corpse.c"), str(ROOT / "src/anim.c"), str(ROOT / "src/fp_weapon.c"), str(ROOT / "src/campaign.c"),
+                            str(ROOT / "src/corpse.c"), str(ROOT / "src/anim.c"), str(ROOT / "src/fp_weapon.c"), str(ROOT / "src/campaign.c"), str(ROOT / "src/collision.c"),   # collision.c: #164 corpse_ground_tilt
                             str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe), str(PAK)], capture_output=True, text=True, cwd=tmp)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

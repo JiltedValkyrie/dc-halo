@@ -41,6 +41,7 @@ HARNESS = r'''
 #include <string.h>
 #include "anim.h"
 #include "campaign.h"
+#include "collision.h"   /* #164 corpse_ground_tilt's down trace (collision.c is linked; no BSP loaded: coll_loaded() 0, every body upright) */
 #include "corpse.h"
 #include "gameplay.h"
 #include "weapon.h"
@@ -57,6 +58,7 @@ typedef struct { uint32_t id, variant_tag; uint8_t kind, dead; float yaw; } amov
 static int amove_on(void) { return 0; }
 static int fall_now;   /* the airborne tests: what amove_falling answers for every slot */
 static int amove_falling(unsigned body) { (void)body; return fall_now; }
+static int amove_airborne(unsigned body) { (void)body; return 0; }   /* #164 actor_death_start: an airborne kill is put on the floor (the old mover: amove_on() 0, never asked) */
 static void amove_add_us(uint32_t us) { (void)us; }
 static void actor_veil_body(int corpse_slot, uint32_t actor_id) { (void)corpse_slot; (void)actor_id; }   /* level.c ENEMY HIDE: a body takes its actor's alpha (draw only) */
 static struct { float alpha; uint32_t id; uint8_t valid; } veil[1];   /* level.c ENEMY HIDE: actor_death_reset clears it */
@@ -1046,6 +1048,12 @@ CORPSE_FADE_STUBS = """
 #define CORPSE_PRESSURE_FADING 4
 #define PICKUP_DROP_HEIGHT 0.5f   /* level.c F124 (defined near its includes) */
 static int corpse_exempt_cb(void *user, const corpse_t *c) { (void)user; (void)c; return 0; }
+/* #164 corpse_rotation (copied with the corpse state) draws rotation(yaw) turned by the slot's tilt: level.c's Rz */
+static void rotation(float yaw, float pitch, float roll, float *r) {
+    (void)pitch; (void)roll;
+    const float c = cosf(yaw), s = sinf(yaw);
+    r[0] = c; r[1] = -s; r[2] = 0; r[3] = s; r[4] = c; r[5] = 0; r[6] = 0; r[7] = 0; r[8] = 1;
+}
 """
 
 
