@@ -14094,6 +14094,22 @@ static void chest_light_update(void) {   /* she was drawn last frame: the light 
 /* #171: the a30 beam's light and its 'beam flare' sit on node 1 'frame beam', which rides up with the machine's position (OpenCE object_get_marker_by_name reads the
  * node's matrix of this tick; the load pose above is the bind pose). Once a tick, the lights of the beam placements take place x skin[node] x bind[node] x marker. */
 static uint32_t beam_follow_tick = UINT32_MAX;
+/* The world point of a beam placement's marker this tick (place x skin[node] x bind[node] x marker); 0: no such marker, or not a posable beam. */
+static int beam_marker_world(const placement_t *pl, const char *marker, float out[3]) {
+    const model_t *m = &models[pl->model];
+    if (!m->beam_emitter || pl->device < 0 || !device_posable(m)) return 0;
+    unsigned node = 0;
+    anim_mat_t skin[ANIM_MAX_NODES], local, place, bind, a, b, world;
+    if (!marker[0] || !model_marker(m, marker, pl->variant, &node, &local)) return 0;   /* at node 0: it does not ride */
+    pose_device(m, &devices.dev[pl->device], skin);
+    placement_matrix(pl, &place);
+    model_node_bind(m, node, &bind);
+    anim_mat_mul(&place, &skin[node], &a);
+    anim_mat_mul(&a, &bind, &b);
+    anim_mat_mul(&b, &local, &world);
+    out[0] = world.elem[9]; out[1] = world.elem[10]; out[2] = world.elem[11];   /* the axes stay the load ones: the clip only lifts and scales the node */
+    return 1;
+}
 static void beam_lights_follow(void) {
     if (cinema_mode || beam_follow_tick == gameplay.tick) return;
     beam_follow_tick = gameplay.tick;
@@ -14101,25 +14117,36 @@ static void beam_lights_follow(void) {
         const dynlight_light_def_t *L = &dyn_set.lights[i];
         const int j = dyn_set.placement[L->object];
         if (!dyn_set.placed[i] || j < 0) continue;
-        const placement_t *pl = &placements[j];
-        const model_t *m = &models[pl->model];
-        if (!m->beam_emitter || pl->device < 0 || !device_posable(m)) continue;
-        unsigned node = 0;
-        anim_mat_t skin[ANIM_MAX_NODES], local, place, bind, a, b, world;
-        if (!L->marker[0] || !model_marker(m, L->marker, pl->variant, &node, &local)) continue;   /* at node 0: it does not ride */
-        pose_device(m, &devices.dev[pl->device], skin);
-        placement_matrix(pl, &place);
-        model_node_bind(m, node, &bind);
-        anim_mat_mul(&place, &skin[node], &a);
-        anim_mat_mul(&a, &bind, &b);
-        anim_mat_mul(&b, &local, &world);
         float *p = dyn_set.pose[i];
-        p[0] = world.elem[9]; p[1] = world.elem[10]; p[2] = world.elem[11];   /* the axes stay the load ones: the clip only lifts and scales the node */
+        if (!beam_marker_world(&placements[j], L->marker, p)) continue;
         dyn_set.cluster[i] = (int16_t)cluster_at(p);
     }
 }
+/* #194: the beam's looping sound (lsnd beam_emitter, attached at 'beam flare', node 1) rides the column as its light does: OpenCE game_looping_sound_new keeps the
+ * node and offset (sound/game_sound.c:357-395) and every update places it on that node's matrix of the tick (:1215-1222). So the loop is near the emitter only at the
+ * cycle's wrap and leaves its 100 wu reach about 1.3 s later; before, it sat on the placement origin for good and its loud head came round every 5.35 s.
+ * Posed once a tick for the few beam placements; the device sound loop reads it by device. */
+#define BEAM_SOUND_MAX 4
+#define BEAM_FLARE_MARKER "beam flare"   /* tools/assets/export_dynamic_lights.py BEAM_FLARE_MARKER, the lsnd attachment's marker (vehicle_audio.py marker_name) */
+static struct { int16_t device; float pos[3]; } beam_sound[BEAM_SOUND_MAX];
+static unsigned beam_sound_n;
+static uint32_t beam_sound_tick = UINT32_MAX;
+static int beam_sound_origin(uint32_t device, float origin[3]) {
+    if (cinema_mode) return 0;
+    if (beam_sound_tick != gameplay.tick) {
+        beam_sound_tick = gameplay.tick;
+        beam_sound_n = 0;
+        for (uint32_t j = 0; j < placement_count && beam_sound_n < BEAM_SOUND_MAX; j++)
+            if (models[placements[j].model].beam_emitter && beam_marker_world(&placements[j], BEAM_FLARE_MARKER, beam_sound[beam_sound_n].pos))
+                beam_sound[beam_sound_n++].device = placements[j].device;
+    }
+    for (unsigned k = 0; k < beam_sound_n; k++)
+        if ((uint32_t)beam_sound[k].device == device) { memcpy(origin, beam_sound[k].pos, sizeof(beam_sound[k].pos)); return 1; }
+    return 0;
+}
 #else
 #define beam_lights_follow() ((void)0)
+#define beam_sound_origin(device, origin) 0
 #endif
 static void dyn_frame_update(void) {
     CHEST_UPDATE();
@@ -28248,9 +28275,9 @@ static void vehicle_sound_frame(float dt) {
             vehsnd_source_t *s = &src[count];
             if (!device_fx_row(i, &object, &tag) || devices.dev[object].absent) continue;
             int type = vehsound_machine_type(tag);
-            if (type < 0 || !devices_frame(&devices, object, s->origin, s->r) || !vehsound_machine_reach((unsigned)type, view.cam, s->origin) ||
-                !devices_function_inputs(&devices, object, in))
-                continue;
+            if (type < 0 || !devices_frame(&devices, object, s->origin, s->r)) continue;
+            (void)beam_sound_origin(object, s->origin);   /* #194: the a30 beam's loop rides its column (OpenCE game_sound.c:1215-1222) */
+            if (!vehsound_machine_reach((unsigned)type, view.cam, s->origin) || !devices_function_inputs(&devices, object, in)) continue;
             s->serial = 0x80000000u | object;
             s->type = (uint16_t)type;
             memset(&s->in, 0, sizeof(s->in));

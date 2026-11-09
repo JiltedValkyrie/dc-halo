@@ -164,7 +164,23 @@ class RuntimeBeam(unittest.TestCase):
         for line in ("#define BEAM_POSED_BOUNDS(m, pl, c, r) ((m)->beam_emitter", "            moved_away |= m->beam_emitter;", "            if (kind == 2 && m->beam_emitter) draw_tint = beam_rgb;"):
             i = t.index(line)
             self.assertTrue(t[:i].rstrip("\n").endswith("#if !DCE_MULTIPLAYER"), line)
-        self.assertIn("#else\n#define beam_lights_follow() ((void)0)\n#endif", t)
+        self.assertIn("#else\n#define beam_lights_follow() ((void)0)\n#define beam_sound_origin(device, origin) 0\n#endif", t)
+
+    def test_the_loop_sound_rides_the_flare(self):   # #194: OpenCE game_sound.c:1215-1222, the looping sound is placed on its node's matrix every update
+        t = LEVEL.replace("\r\n", "\n")
+        self.assertIn('#define BEAM_FLARE_MARKER "beam flare"', t)
+        helper = t[t.index("static int beam_marker_world(const placement_t *pl, const char *marker, float out[3]) {"):]
+        helper = helper[:helper.index("\n}\n")]
+        for line in ("pose_device(m, &devices.dev[pl->device], skin);", "anim_mat_mul(&place, &skin[node], &a);", "anim_mat_mul(&a, &bind, &b);", "anim_mat_mul(&b, &local, &world);"):
+            self.assertIn(line, helper)
+        self.assertIn("if (!beam_marker_world(&placements[j], L->marker, p)) continue;", t)   # the light: the same transform
+        self.assertIn("beam_marker_world(&placements[j], BEAM_FLARE_MARKER, beam_sound[beam_sound_n].pos)", t)
+        loop = t[t.index("if (!device_fx_row(i, &object, &tag) || devices.dev[object].absent) continue;"):]
+        frame = loop.index("devices_frame(&devices, object, s->origin, s->r)")
+        ride = loop.index("(void)beam_sound_origin(object, s->origin);")
+        reach = loop.index("vehsound_machine_reach((unsigned)type, view.cam, s->origin)")
+        self.assertLess(frame, ride)
+        self.assertLess(ride, reach)   # the reach is judged from the riding point: the loop leaves the 100 wu reach as the column climbs
 
     def test_scale_and_rise_match_the_antr(self):
         root = Path(ROOT) / "assets_build" / "a30"
