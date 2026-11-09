@@ -3138,10 +3138,10 @@ static void page_vmu(page_t *p, const menu_t *m) {
 }
 
 static void page_controls(page_t *p, const menu_t *m) {
-    static const char *const labels[CONTROLS_ROWS] = { "CONTROL SCHEME", "LOOK SPEED", "INVERT LOOK Y", "RUMBLE STRENGTH", "REMAP CONTROLS", "BUTTON GUIDE", "RESTORE DEFAULTS" };
+    static const char *const labels[CONTROLS_ROWS] = { "CONTROL SCHEME", "LOOK SPEED", "INVERT LOOK Y", "RUMBLE STRENGTH", "WEAPON SHAKE", "REMAP CONTROLS", "BUTTON GUIDE", "RESTORE DEFAULTS" };
     static const char *const notes[CONTROLS_ROWS] = {
         "Stick + D-pad, or face buttons, dual stick, mouse.", "Turn speed and mouse speed.", "Push up to look down.",
-        "How hard the pad shakes.",
+        "How hard the pad shakes.", "Your view kicks with each shot.",
         "Change what each button does.", "What each button does now.", "All schemes, bindings and rumble."
     };
     char speed[8];
@@ -3149,7 +3149,7 @@ static void page_controls(page_t *p, const menu_t *m) {
     char rumble[16];
     if (menu_rumble_percent(m->rumble_strength)) snprintf(rumble, sizeof(rumble), "%d%%", menu_rumble_percent(m->rumble_strength));
     else snprintf(rumble, sizeof(rumble), "OFF");
-    const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), speed, on_off[!!m->controls.invert_y], rumble, NULL, NULL, NULL };
+    const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), speed, on_off[!!m->controls.invert_y], rumble, on_off[!!m->weapon_shake], NULL, NULL, NULL };   /* #173: as INVERT, on_off[1] is ON */
     begin(p, "CONTROLS", 0, 0);
     list_item_t items[CONTROLS_ROWS];
     for (int i = 0; i < CONTROLS_ROWS; i++) items[i] = (list_item_t){ labels[i], values[i], 0, 0 };
@@ -3165,7 +3165,9 @@ static void page_controls(page_t *p, const menu_t *m) {
     c.adjustable = c.value != NULL;
     c.ends = menu_row_ends(m, PAGE_CONTROLS, m->controls_row);
     c.note = m->controls_row == 0 && m->controls.scheme == SCHEME_DUAL_STICK ? "Needs a second stick; without one the D-pad looks." : notes[m->controls_row];   /* real-hardware report 2026-10-23: the look was dead on a one-stick pad */
+    if (m->controls_row == CROW_WEAPON_SHAKE) c.note = m->weapon_shake ? "Your view kicks with each shot." : "A steady view when you fire.";   /* #173: the note says the value */
     if (m->controls_row == CROW_INVERT) { c.options = on_off; c.option_count = 2; c.option_current = !!m->controls.invert_y; }
+    if (m->controls_row == CROW_WEAPON_SHAKE) { c.options = on_off; c.option_count = 2; c.option_current = !!m->weapon_shake; }
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
 }

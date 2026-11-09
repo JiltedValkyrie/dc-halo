@@ -796,7 +796,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && SETTINGS_SIZE == 344 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && SETTINGS_SIZE == 345 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
@@ -1279,7 +1279,7 @@ int main(void) {
     {   /* FLASHLIGHT SENSITIVITY (user 2026-10-29): HALOCFG byte 325, optional; default 125 % (index 3), a save without the byte takes it, a stored value is kept, out of range is the default */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
         menu_init(&a);
-        assert(SETTINGS_SIZE == 344 && a.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
+        assert(SETTINGS_SIZE == 345 && a.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
         settings_pack(&a, blob);
         assert(blob[325] == VIDEO_FLASH_SENS_DEFAULT && blob[4] == 43);
         for (int i = 0; i < VIDEO_FLASH_SENS_COUNT; i++) {
@@ -1308,7 +1308,8 @@ int main(void) {
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.crt_filter == i);
         }
         menu_init(&b); b.video.crt_filter = 2;
-        assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == 0 && b.video.crt_filter == VIDEO_CRT_OFF);   /* a 343 byte save: OFF */
+        assert(settings_unpack(&b, blob, 343) == 0 && b.video.crt_filter == VIDEO_CRT_OFF);   /* a 343 byte save: OFF */
+        menu_init(&b); assert(settings_unpack(&b, blob, 344) == 0 && b.video.crt_filter == VIDEO_CRT_TV && b.weapon_shake == 1);   /* a 344 byte save (before #173): FILTER kept */
         blob[343] = 7; menu_init(&b); b.video.crt_filter = 2;
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.crt_filter == VIDEO_CRT_OFF);   /* a byte past the last value: OFF */
         a.video.crt_filter = VIDEO_CRT_TV; settings_pack(&a, blob); menu_init(&b);

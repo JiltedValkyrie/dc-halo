@@ -63,7 +63,7 @@ typedef struct {
     int look_sens;    /* 1..10, 5 = default turn rates */
     controls_map_t maps[CONTROLS_SCHEMES];   /* the bindings of every scheme, remapped on the REMAP page */
 } controls_t;
-enum { CROW_SCHEME, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CONTROLS_ROWS };   /* SETTINGS > CONTROLS */
+enum { CROW_SCHEME, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_WEAPON_SHAKE, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CONTROLS_ROWS };   /* WEAPON SHAKE (#173) directly under RUMBLE STRENGTH */   /* SETTINGS > CONTROLS */
 #define REMAP_ROWS (ACT_COUNT + 1)   /* every action, then "restore this scheme" */
 
 /* Video options (VIDEO page), read by the menu scene, intro and level viewer. */
@@ -521,6 +521,7 @@ typedef struct {
     int experience_row;        /* PAGE_EXPERIENCE: the highlighted row = VIDEO_PRESET_* (0..3), session only */
     int scheme_warn_choice;    /* PAGE_SCHEME_WARN: 0 KEEP DUAL STICK, 1 CHOOSE ANOTHER, session only */
     int music_enabled, music_volume, effects_enabled;
+    int weapon_shake;          /* #173 WEAPON SHAKE: 1 ON (default; the view kicks on each shot of the first person weapon, OpenCE player_effects.c camera shake), 0 OFF. HALOCFG byte 344 bit 0, stored inverted (1 = OFF), so a save without the byte reads ON (settings.c) */
     int rumble_strength;       /* RUMBLE STRENGTH: an index into menu_rumble_percent, 0..RUMBLE_STRENGTH_STEPS - 1 (OFF, 25, 50, 75, 100, 125, 150 %); HALOCFG byte 321 bits 5-7 (settings.c) */
     int ff_side, ff_row, ff_arena;   /* PAGE_FIREFIGHT: the side the waves are made of (firefight_waves.h FF_SIDE_*: 0 FLOOD, 1 COVENANT), the arena (firefight.h FF_ARENA_*: 0 PURGATORY, 1 TERMINUS) and the row (MENU_FF_ROW_*: 0 FIGHT, 1 ARENA, 2 DIFFICULTY, 3 FRAME RATE,
                                       * 4 PLAYERS, 5 START, 6 HIGH SCORES, 7 CODEX); session only. FRAME RATE (30 / 60) is ff_table.flags FFR_FLAG_FPS30, DIFFICULTY its bits 4-6, kept in HALOFIRE (not HALOCFG) */

@@ -28,6 +28,7 @@ static void audio_defaults(menu_t *m) {
 static void defaults(menu_t *m) {
     audio_defaults(m);
     m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;
+    m->weapon_shake = 1;   /* #173 */
     m->debug_info = 0;
     m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* MASTER CHIEF back to the first model; what was found stays found */
     vmu_screens_defaults(m->vmu_screen);
@@ -627,6 +628,7 @@ void menu_sanitize(menu_t *m) {
     m->music_enabled = m->music_enabled != 0;
     m->effects_enabled = m->effects_enabled != 0;
     if (m->rumble_strength < 0 || m->rumble_strength >= RUMBLE_STRENGTH_STEPS) m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;   /* out of range: the default 75 %, never OFF */
+    m->weapon_shake = m->weapon_shake != 0;   /* #173 */
     m->debug_info = menu_dev_image ? clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1) : 0;   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY, KOS; a release image has no row to turn a saved panel off */
     if (!(m->unlocks & (int)MENU_UNLOCK_H2_CHIEF)) m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* the choice needs what it names */
     m->settings_row = clamp(m->settings_row, 0, menu_settings_rows(m) - 1);
@@ -767,6 +769,7 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
 unsigned menu_row_ends(const menu_t *m, menu_page_t page, int row) {
     if (page == PAGE_CONTROLS && row == CROW_LOOK_SPEED) return ends_at(m->controls.look_sens - 1, 10);
     if (page == PAGE_CONTROLS && row == CROW_RUMBLE) return ends_at(m->rumble_strength, RUMBLE_STRENGTH_STEPS);
+    if (page == PAGE_CONTROLS && row == CROW_WEAPON_SHAKE) return 0;   /* ON / OFF flips, both ends are the same row */
     if (page == PAGE_AUDIO && row == AROW_VOLUME) return ends_at(m->music_enabled ? m->music_volume : 0, 11);
     if (page == PAGE_CAMPAIGN) return ends_at(m->difficulty, 4);   /* the DIFFICULTY row (clamped 0..3 below); the caller asks for that row only */
     return 0;
@@ -871,8 +874,8 @@ int menu_help_lines(const char *p) {
 
 /* Persistent options use the existing dirty/save boundary. */
 menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
-    struct { int a, b, c, d, e, f; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
-        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->unlocks, m->rumble_strength, m->controls, m->video,
+    struct { int a, b, c, d, e, f, g; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
+        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->unlocks, m->rumble_strength, m->weapon_shake, m->controls, m->video,
         { m->vmu_screen[0], m->vmu_screen[1] }
     };
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
@@ -900,7 +903,7 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
         m->launch_level = 20; m->page = PAGE_MAIN;
     }
 #endif
-    if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->unlocks || before.f != m->rumble_strength ||   /* e: SETTINGS > MASTER CHIEF (byte 321) */
+    if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->unlocks || before.f != m->rumble_strength || before.g != m->weapon_shake ||   /* e: SETTINGS > MASTER CHIEF (byte 321) */
        
         memcmp(&before.controls, &m->controls, sizeof(controls_t)) || memcmp(&before.video, &m->video, sizeof(video_t)) ||
         memcmp(before.vmu, m->vmu_screen, sizeof(before.vmu)))
@@ -2418,6 +2421,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 m->rumble_strength = strength;
                 break;
             }
+            case CROW_WEAPON_SHAKE: m->weapon_shake ^= 1; break;   /* #173: ON / OFF, LEFT / RIGHT or A */
             case CROW_REMAP:
                 if (!accept) return MENU_SILENT;
                 m->page = PAGE_REMAP;
@@ -2431,6 +2435,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!accept) return MENU_SILENT;
                 controls_defaults(m);
                 m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;
+                m->weapon_shake = 1;   /* #173 */
                 break;
         }
         return MENU_ACCEPT;
