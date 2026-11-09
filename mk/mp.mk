@@ -167,6 +167,11 @@ $(MP_COLLISION_O3_OBJS): $(COLLISION_O3_STAMP)
 ifeq ($(COLLISION_O3),1)
 $(MP_COLLISION_O3_OBJS): EXTRA_CFLAGS += -O3
 endif
+# LEVEL_MODELS_O3 (Makefile): the MP ELF's level.o, the campaign's stamp
+build/mp/level.o: $(LEVEL_OPT_STAMP)
+ifeq ($(LEVEL_MODELS_O3),1)
+build/mp/level.o: EXTRA_CFLAGS += -DLEVEL_MODELS_O3=1
+endif
 
 # Switching the explicit image option invalidates objects with conditional menu
 # layout/linkage; never reuse an OFF object's definitions in an ON image.
