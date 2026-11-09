@@ -243,6 +243,15 @@ static void real_loader_barrier(void) {
     CHECK(opence_session_prepare(&s, OPENCE_REQUEST_LOADED, out, sizeof out) == 8);
     CHECK(!memcmp(out, (uint8_t[]){0,0x8c,1,0,0,0,0,24}, 8));
     CHECK(s.phase == OPENCE_LOADING && opence_session_sent(&s) && s.phase == OPENCE_LOADED);
+    /* F-XP-POSTGAME-EXIT (hardware 11-09): the host's next game while the console shows the report. GAME_OVER (23) and SWITCH_TO_PREGAME (30)
+     * pass as opaque packets; the next game's settings are refused (STATE): this client does not take the next round, so the transport ends
+     * SESSION. opence_lobby.c treats that end as orderly once the match is decided. */
+    CHECK(feed(&s, 23, NULL, 0, OPENCE_EVENT_PACKET) == 1 && s.phase == OPENCE_LOADED);
+    CHECK(feed(&s, 30, NULL, 0, OPENCE_EVENT_PACKET) == 1 && s.phase == OPENCE_LOADED);
+    {
+        opence_session_t next = s; record(1); size_t next_n = fragment(0, 3584);
+        CHECK(opence_session_feed(&next, wire, next_n, &used, &event) == -1 && next.phase == OPENCE_FAILED && next.error == OPENCE_ERROR_STATE);
+    }
     /* No first snapshot, movement, combat or playable flag is fabricated. */
     opence_session_close(&s);
     lobby(&s, 1); CHECK(feed(&s, 8, begin, 2, 0) == -1);

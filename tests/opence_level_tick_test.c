@@ -29,7 +29,8 @@ typedef struct {
     uint8_t grenades[2][2],grenade_type[2],start,crouch;
     int8_t desired_weapon,desired_grenade,desired_zoom;
 } mp_native_t;
-typedef struct {struct {mp_game_t game;} match;mp_native_t *native;float pitch[1];gthrow_t gthrow[1];} mp_run_t;
+typedef struct {struct {mp_game_t game;} match;mp_native_t *native;float pitch[1];gthrow_t gthrow[1];
+    uint32_t last_tick;uint16_t end_ticks;} mp_run_t;
 static mp_native_t native_storage;
 static mp_run_t run,*mp_run=&run;
 static fixture_lobby_t lobby;
@@ -89,7 +90,8 @@ static void dialogue_poll(void){}
 static void render(void){renders++;phase('R');}
 static uint64_t timer_ms_gettime64(void){return now_ms;}
 static void mp_pause_toggle(void){mp_pause_open=!mp_pause_open;}
-static int mp_pause_frame(void){return 0;}
+static int pause_frames;
+static int mp_pause_frame(void){pause_frames++;return 0;}
 void controls_dc_poll(controls_input_t *out,float dt){*out=device;}
 const controls_map_t *controls_effective_map(const controls_map_t *maps,int scheme,const controls_input_t *in){return maps;}
 const controls_map_t *controls_key_mouse_pad_map(void){return ctl.maps;}
@@ -151,6 +153,15 @@ static int mp_native_send(mp_run_t *r){
     CHECK(r->native->control.completed.client_tick==(int32_t)last_simulated);
     uint8_t bytes[80];CHECK(opence_control_take(&r->native->control,bytes,sizeof bytes)==60);return !fail_send;
 }
+/* Postgame seams. level.c's real latch and wall-time count are tested in
+ * test_opence_postgame; here: the frame calls them in order, with the run's timer. */
+static int postgame_begins,end_frames,end_result;
+static uint32_t ticks_start,ticks_now;
+static void mp_native_postgame_begin(mp_run_t *r){
+    phase('B');postgame_begins++;if(!r->last_tick)r->last_tick=(uint32_t)now_ms?(uint32_t)now_ms:1u;
+}
+static uint16_t mp_native_postgame_ticks(uint32_t start_ms,uint32_t now){ticks_start=start_ms;ticks_now=now;return 42;}
+static int mp_end_frame(void){phase('X');end_frames++;return end_result;}
 
 #include "net/opence_level_tick.inc"
 
@@ -249,7 +260,24 @@ static void grenade_routing(void){
     reset(1,0);CHECK(gthrow_begin_online(&player_throw,98,3,6));
     CHECK(mp_native_frame(&ctl,1.0f/30));CHECK(local_throws==1 && remote_throws==0);
 }
+static void postgame(void){
+    /* Host ended the match: no tick, input, prediction or send; the report renders until A / B. */
+    reset(1,0);run.match.game.over=1;now_ms=5000;mp_pause_open=1;
+    postgame_begins=end_frames=end_result=pause_frames=0;
+    CHECK(mp_native_frame(&ctl,1.0f/30));CHECK(!strcmp(order,"BXR"));
+    CHECK(!game_ticks && !sends && !predictions && !moves[0] && !moves[1] && renders==1);
+    CHECK(gameplay.tick==100 && run.last_tick==5000 && run.end_ticks==42);
+    CHECK(ticks_start==5000 && ticks_now==5000 && pause_frames==1 && !mp_leave);
+    mp_pause_open=0;
+    /* Latched by the timer: a later rules frame clearing over never reopens play. */
+    run.match.game.over=0;now_ms=6000;
+    CHECK(mp_native_frame(&ctl,1.0f/30));CHECK(run.match.game.over && !game_ticks && !sends);
+    CHECK(postgame_begins==2 && run.last_tick==5000 && ticks_start==5000 && ticks_now==6000);
+    /* A / B leaves: no render after the choice. */
+    end_result=1;device.have_pad=0;
+    CHECK(!mp_native_frame(&ctl,1.0f/30));CHECK(mp_leave && controller_missing && renders==2 && end_frames==3);
+}
 int main(void){
-    frame_order();held_and_dead();failure_order();controller_hold();grenade_routing();
+    frame_order();held_and_dead();failure_order();controller_hold();grenade_routing();postgame();
     printf("opence_level_tick: %d failures, %d checks\n",failures,checks);return failures!=0;
 }

@@ -106,7 +106,7 @@ int main(int argc,char **argv) {
 
     l=loaded(&m,&w);opence_lobby_poll(l);++l->session.revision;
     packet(6,600);opence_lobby_poll(l);
-    CHECK(l->failure==OPENCE_LOBBY_DATA && !l->probe_clock.seen);leave(&m,l);
+    CHECK(!l->failure && l->probe_clock.seen && l->probe_clock.host.update_number==6);leave(&m,l); /* loaded roster change stays in the match */
 
     l=loaded(&m,&w);opence_lobby_poll(l);clock_medium=OPENCE_TRANSPORT_UDP;
     packet(7,700);opence_lobby_poll(l);
