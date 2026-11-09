@@ -244,6 +244,11 @@ HERO_MODELS = {"characters\\cortana\\cortana", "characters\\cortana\\halo_enhanc
 HALO_LODS = {"characters\\cyborg\\cyborg": ("low", "super low", ("medium", "high", "super high"))}
 HALO_VEHICLE_LODS = ("low", "super low", ("medium", "high", "super high"))
 HALO_LODS_EXCLUDED = {"vehicles\\lifepod\\lifepod"}
+# Warthog glass on the low LODs (issue #176, Lead's GO step 1): the Warthog's low geometry (G10 = the super low slot too, vehicle_slots -> 10, 10)
+# has its windshield (shader 4, node 0, 6 vertices / 4 triangles) at u 1.745..1.879 only, so the column u 1.678..1.745 is missing there. Its pane is
+# the Balanced geometry's (G7 P3: 18 vertices / 22 triangles, same shader, node 0 and bounds), stored in its place on both low slots. Tier geometries
+# (medium 7, high 4, super high 1) stay Halo's. parts_of checks the shader and the node set; the cost is in tests/test_warthog_glass_lod.py.
+PANE_SWAPS = {"vehicles\\warthog\\warthog": {(10, 3): (7, 3)}}   # (geometry, part) of the model -> the (geometry, part) whose part it takes
 # Dreamcast exception to "Halo's own LODs, never decimated" (the user, 2026-10-21: the dropship "tank framerate when in screen"): hand cuts made
 # and signed off in Blender (tools/assets/blender_cut_vehicle.py; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"), never the machine QEM that holed the
 # a30 dropship. The dropship's near cut (import/3d c_dropship.obj, 2956 -> 1498 triangles) is the most the port ever draws (every slot and tier);
@@ -1004,6 +1009,13 @@ def convert(m, tag, only_low=False):
             for pi, p in enumerate(geoms[gi]["parts"]):
                 if p["vertex count"] and p["triangle count"]:
                     v, tris = read_part(m, p)
+                    swap = PANE_SWAPS.get(tag.path, {}).get((gi, pi)) if not GALLERY else None
+                    if swap is not None:   # PANE_SWAPS: another geometry's pane, the same shader and node frame (or the build stops)
+                        sp = geoms[swap[0]]["parts"][swap[1]]
+                        sv, tris = read_part(m, sp)
+                        if sp["shader index"] != p["shader index"] or set(sv["n0"].tolist()) != set(v["n0"].tolist()):
+                            raise ValueError(f"{tag.path}: G{gi}_P{pi} takes G{swap[0]}_P{swap[1]}, which is another shader or node frame")
+                        v = sv
                     if GALLERY:
                         pass   # Halo's mesh as authored
                     elif far and (gi, pi) in FAR_OVERRIDE:
