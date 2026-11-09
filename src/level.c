@@ -978,6 +978,8 @@ static pvr_poly_hdr_t glass_header;
  * (rasterizer_xbox_transparent_geometry.c:2874-2950, SRCBLEND ZERO / DESTBLEND SRCCOLOR; here DESTCOLOR / ZERO, the same product), flat
  * vertex colour. glass_rgb: XF_GLASS's and the model glass base pass's colour (the record's tint; the old invented wash without a record). */
 static pvr_poly_hdr_t glass_tint_header;
+/* #178: a map-less model soso drawn flat in its colour (MODEL_SHADER_FLAT): opaque, the colour alone (draw_part's draw_kind 4) */
+static pvr_poly_hdr_t flat_model_header;
 static float glass_rgb[3] = { .68f, .78f, .88f };
 /* SH4DER-CORE's blade effect (third_party/sh4der-core, docs/archive/graphics/SH4DER_DC.md): the energy sword's blades are drawn untextured and additive (sh4der_header), each
  * vertex coloured by the library's moving tubes, blocker and pulse (sh4der_part_vertices). A Dreamcast stand-in for the sword's two glw! widgets
@@ -2173,6 +2175,9 @@ static void make_glass_header(void) {
     c.blend.src = PVR_BLEND_DESTCOLOR;   /* glass tint: frame x vertex colour */
     c.blend.dst = PVR_BLEND_ZERO;
     pvr_poly_compile(&glass_tint_header, &c);
+    pvr_poly_cxt_col(&c, PVR_LIST_OP_POLY);   /* #178: the flat soso (opaque, no texture) */
+    c.gen.culling = PVR_CULLING_NONE;
+    pvr_poly_compile(&flat_model_header, &c);
     /* SH4DER-DC: a group drawn untextured and additive (src alpha / one, as the textured add header), its vertex colour alone (her ruling: not the sword's own texture) */
     pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
     c.gen.culling = PVR_CULLING_NONE;
@@ -6175,6 +6180,7 @@ typedef struct motion_card {
 #define MODEL_SHADER_METER 32u      /* convert_models.py SHADER_METER (GALLERY): a gauge shader drawn as an additive map whose brightness breathes (meter_tint) */
 #define MODEL_SHADER_CC 8u          /* convert_models.py SHADER_CC: the vertex pad carries the change colour mask, the change colour index in bits 16..17 */
 #define MODEL_SHADER_CC_MAP 16u     /* convert_models.py SHADER_CC_MAP: the base map has tinted copies per palette row (step 2), the index in bits 16..17 */
+#define MODEL_SHADER_FLAT (1u << 24) /* convert_models.py SHADER_FLAT (#178): a map-less soso drawn flat in its colour, 0xBBGGRR in the base field */
 #define MODEL_SHADER_SH4DER 64u     /* convert_models.py SHADER_SH4DER: a SH4DER-DC material group (the sword's blades), its colour in the detail entry */
 #define MODEL_SHADER_HAIR (1u << 19) /* custom_models.py SHADER_HAIR: a part-less record naming the HAIR section (Cortana's hair loop), permutation = its offset / 32 */
 #define MODEL_CC_MAP 0x10u          /* model_t.cc: a step 2 shader (low nibble 1 + the change colour index) */
@@ -6210,6 +6216,7 @@ typedef struct {
     uint8_t *cc;                /* per shader: 1 + the change colour index of a vertex-masked change colour shader (MODEL_SHADER_CC), with MODEL_CC_MAP
                                  * of a step 2 shader (tinted base map copies, MODEL_SHADER_CC_MAP), 0 none */
     uint8_t has_cc;             /* some shader has either */
+    uint32_t *flat;             /* per shader: the MODEL_SHADER_FLAT colour (0xBBGGRR), 0 none */
     uint32_t meter_mask;        /* bit per shader (first 32): a MODEL_SHADER_METER gauge */
     uint32_t sh4der_mask;       /* bit per shader (first 32): a MODEL_SHADER_SH4DER group, drawn untextured with the sh4der glow (sh4der_part_vertices) */
     float sh4der_rgb[3];        /* that group's colour: its base map's average, brightest channel 1 (load_model_sh4der) */
@@ -7008,7 +7015,7 @@ static void free_model(model_t *m) {
     if (m->shared_mesh) { free(m->rig); return; }   /* the mesh, textures and tables belong to the model it copies */
     xfar_free(m);
     free_cards(m);
-    free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->cc); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->detail); free(m->env); free(m->rig); free(m->node_c); free(m->node_r); free(m->part_nodes);
+    free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->cc); free(m->flat); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->detail); free(m->env); free(m->rig); free(m->node_c); free(m->node_r); free(m->part_nodes);
     free(m->ta); free(m->ta_of); free(m->ta_fn); free(m->ta_layer);   /* texanim.h (load_model_texanim) */
     /* cinema_blob points into the scene-wide preload, freed after the scene. */
     free(m->cinema_rig);
@@ -7744,7 +7751,8 @@ static int load_model(model_t *m, const model_row_t *row) {
     m->num_base = calloc(m->shaders ? m->shaders : 1, sizeof(uint32_t));
     m->num_frames = calloc(m->shaders ? m->shaders : 1, 1);
     m->num_first = calloc(m->shaders ? m->shaders : 1, sizeof(int));
-    if (!m->tex || !m->kind || !m->cull || !m->num_limit || !m->num_digit || !m->num_base || !m->num_frames || !m->num_first)
+    m->flat = calloc(m->shaders ? m->shaders : 1, sizeof(uint32_t));
+    if (!m->tex || !m->kind || !m->cull || !m->num_limit || !m->num_digit || !m->num_base || !m->num_frames || !m->num_first || !m->flat)
         return -1;
     int rain_shader = -1;
     uint32_t hair_off = 0;
@@ -7782,7 +7790,8 @@ static int load_model(model_t *m, const model_row_t *row) {
         if ((flags & MODEL_SHADER_SH4DER) && kind == 2 && i < 32) m->sh4der_mask |= 1u << i;
         m->cull[i] = h[7] >= 1 && !(flags & 1);   /* version 1: wound for back-face culling, bit 0 two sided */
         if (kind) m->has_translucent = 1; else m->has_opaque = 1;
-        m->tex[i] = base == 0xFFFFFFFFu ? -1 : find_entry(base, 0);
+        m->flat[i] = flags & MODEL_SHADER_FLAT ? base & 0xFFFFFFu : 0;   /* #178: the base field is the colour, not a bitmap */
+        m->tex[i] = base == 0xFFFFFFFFu || (flags & MODEL_SHADER_FLAT) ? -1 : find_entry(base, 0);
     }
     m->rain_tex = rain_shader;
     m->hair = load_model_hair(d, size, hair_off, m->nodes);
@@ -14829,6 +14838,17 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                     deck_row = state;
                     printf("BRIDGE DECK tex %d culled %d lod %d full %d unlit %d entry %d\n", state & 1, state >> 1 & 1, state >> 2 & 1, state >> 3 & 1, state >> 4 & 1, m->tex[shader]);
                 }
+            }
+            if (!t && m->flat && m->flat[shader] && kind == 0 && !sh4) {   /* #178: a map-less soso with its colour (convert_models.py FLAT_SOSO_SHADERS): flat, opaque, unlit */
+                if (pose_part_culled(m, part)) continue;
+                glass_rgb_set(m->flat[shader]);
+                draw_kind = 4;
+                draw_alpha = 255;
+                prim_world(&flat_model_header);
+                draw_part(m, part, 0, m->cull[shader], NULL);
+                draw_kind = 0;
+                glass_rgb_reset();
+                continue;
             }
             if (!t && kind != 4 && !sh4) { draw_part_missing = 1; continue; }
             if (kind == 2 && jet_plume_replaced(m, shader)) continue;   /* JET GLOW: the textured plume gives way to the procedural glow (jet_glow_draw_placement) */
