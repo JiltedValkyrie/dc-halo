@@ -45,6 +45,19 @@ class Wiring(unittest.TestCase):
         body = level[level.index("static const char *mp_vehicles_file(void) {"):][:260]
         self.assertIn('map_file(mm && mm->vehicles ? mm->vehicles : "vehicles.bin")', body)
 
+    def test_the_match_start_loads_the_match_table(self):
+        """#170 (her b8 Zanzibar match: 'MP vehicles: set 0, 8 of 8 placements (warthog 2, ghost 4, scorpion 2)', Blood Gulch's table): level_multiplayer_run loaded
+        map_file("vehicles.bin") (the host folder's) before the BSP load, and the sound check asked the same file. Both go through mp_vehicles_file; no MP site names the folder file."""
+        level = read("src/level.c")
+        run = level[level.index("static int level_multiplayer_run("):]
+        run = run[:run.index("\n}\n")]
+        self.assertIn("vehicle_defs_load(mp_vehicles_file(), NULL, NULL);", run)
+        self.assertNotIn('vehicle_defs_load(map_file("vehicles.bin")', run)
+        present = level[level.index("static int mp_level_vehicles_present(void) {"):][:200]
+        self.assertIn("fopen(mp_vehicles_file(), \"rb\")", present)
+        # the folder file by name only in the VEHICLES_FILE macros and FIREFIGHT's host load (firefight_vehicles_load: not a match)
+        self.assertEqual(level.count('map_file("vehicles.bin")'), 3)
+
     def test_a_disc_without_the_file_is_refused(self):
         import verify_build_inputs as v
         with tempfile.TemporaryDirectory() as tmp:

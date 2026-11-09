@@ -663,7 +663,7 @@ class MpAudioOrder(unittest.TestCase):
         self.assertLess(early, lv.index("sfx_set_preload_headroom(mp_mode ? 0u : AICA_LAZY_HEADROOM);"))   # the loops before the ambience
         self.assertIn("#define mp_level_vehicles_present() 0", lv)   # the campaign ELF: no code
         fn = lv[lv.index("static int mp_level_vehicles_present(void) {"):]
-        self.assertIn('fopen(map_file("vehicles.bin"), "rb")', fn[:200])
+        self.assertIn('fopen(mp_vehicles_file(), "rb")', fn[:200])
 
 
 class MpTeleporters(unittest.TestCase):

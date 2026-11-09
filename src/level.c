@@ -44740,7 +44740,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
  * respawn countdown and respawn sounds made resident (sfx_play plays resident clips only; about 2 KB of AICA at 11 kHz, 97 ms + 261 ms). The kill sounds are
  * the announcer's (sound\dialog\multiplayer1: the dialogue stream, not resident): the queue runs as OpenCE's and they are heard from S8. */
 static int mp_level_vehicles_present(void) {
-    FILE *f = fopen(map_file("vehicles.bin"), "rb");
+    FILE *f = fopen(mp_vehicles_file(), "rb");   /* #170: the match's own table (Zanzibar's in bloodgulch), not the folder's */
     if (f) fclose(f);
     return f != NULL;
 }
@@ -48110,8 +48110,8 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         for (uint32_t row = 0; row < rows; row++) campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, NULL, 0.0f, 0);   /* place 0: the model is made resident */
         ai_free(&ai_data);   /* no ai.bin: nothing of the campaign's AI runs */
         if (!native_probe) {   /* the map's vehicles: before the BSP load, whose vehicle_models_load filters them to the variant set (as the campaign, before its begin state) */
-            vehicle_defs_load(map_file("vehicles.bin"), NULL, NULL);
-            vehicle_coll_load(map_file("vehcoll.pak"), map_file("vehfeat.pak"));
+            vehicle_defs_load(mp_vehicles_file(), NULL, NULL);   /* #170: the match's own table: a hosted Halo 2 map (Zanzibar in bloodgulch) has its own placements, not the folder's */
+            vehicle_coll_load(map_file("vehcoll.pak"), map_file("vehfeat.pak"));   /* the folder's hulls are right for a hosted map: rows by vehicle type, and its table keeps the host's types byte for byte (export_vehicles_h2.py; OpenCE: a vehicle's collision is its own definition's, object_definitions.h:146, objects.c:3299-3305) */
         }
         mp_live = &r->match;
         if (campaign_begin_state(1) < 0) { campaign_fail("MULTIPLAYER start state failed (actor tables)"); break; }   /* normal: the bots' 75 / 75 */
