@@ -63,7 +63,10 @@ def native_function(source, name):
     return choices[0]
 
 
-def oracle(root, tmp):
+def oracle(root, tmp, short=False):
+    """148 native bytes: the real Slayer builder; short=True then sets only the host's
+    Quick Slay values (score_to_win 10, respawn_time 90 ticks, time_limit 5) through
+    the real struct fields, before the real options default, as the server config does."""
     def read(path):
         return subprocess.check_output(["git", "-C", str(root), "show", content.REVISION + ":" + path], text=True)
     h = read("source/game/game_engine.h")
@@ -105,17 +108,23 @@ _Static_assert(sizeof(struct game_variant)==104, "native variant");
 _Static_assert(sizeof(struct game_variant_options)==44, "native options");
 _Static_assert(offsetof(struct game_variant_options,loadout)==24, "native loadout offset");
 _Static_assert(offsetof(struct game_variant_options,no_map_weapons)==27, "native map weapon offset");
-int main(void) { struct game_variant v; struct game_variant_options o;
+_Static_assert(offsetof(struct game_variant,universal_variant.respawn_time)==48, "native respawn offset");
+_Static_assert(offsetof(struct game_variant,universal_variant.score_to_win)==64, "native score offset");
+_Static_assert(offsetof(struct game_variant_options,time_limit)==0 && sizeof(((struct game_variant_options*)0)->time_limit)==2, "native time limit");
+int main(int argc, char **argv) { struct game_variant v; struct game_variant_options o; (void)argv;
 #ifdef _WIN32
 _setmode(_fileno(stdout), _O_BINARY);
 #endif
-build_game_variant_slayer(&v); game_variant_options_default(&v,&o);
+build_game_variant_slayer(&v);
+if (argc > 1) { v.universal_variant.score_to_win = 10; v.universal_variant.respawn_time = 90; }
+game_variant_options_default(&v,&o);
+if (argc > 1) o.time_limit = 5;
 return fwrite(&v,1,sizeof(v),stdout)!=sizeof(v) || fwrite(&o,1,sizeof(o),stdout)!=sizeof(o); }
 """)
     c = tmp / "native.c"; c.write_text("\n".join(pieces))
     exe = tmp / "native.exe"
     subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True, timeout=60)
-    return subprocess.check_output([str(exe)], timeout=10)
+    return subprocess.check_output([str(exe)] + (["short"] if short else []), timeout=10)
 
 
 class ContentFormat(unittest.TestCase):
@@ -160,6 +169,21 @@ class ContentFormat(unittest.TestCase):
         for name in ("malloc(", "calloc(", "realloc(", "socket(", "opence_session_precache_complete(", "opence_session_load_complete("):
             self.assertNotIn(name, c)
 
+    def test_short_slayer_is_exact_and_narrow(self):
+        """F-XP-SHORT-SLAYER: the only widening is three whole values, together; no rules bypass."""
+        c = (ROOT / "src/net/opence_content.c").read_text()
+        rules = c[c.index("static int rules_match"):c.index("int opence_content_profile")]
+        self.assertIn("le32(s->map_rules + 156 + 24) == 90u", rules)
+        self.assertIn("le32(s->map_rules + 156 + 40) == 10u", rules)
+        self.assertIn("le16(s->ending + 8) == 5u", rules)
+        self.assertEqual(len(re.findall(r"short_slayer &&", rules)), 3)
+        self.assertIn("if (s->map_rules[156 + i] != wanted) return 0;", rules)
+        self.assertIn("if (s->ending[8 + i] != wanted) return 0;", rules)
+        self.assertEqual(rules.count("return 1"), 0)  # no early accept
+        self.assertNotRegex(rules, r"(?i)permissive|skip|relax")
+        for profile in ("OPENCE_PROFILE_ON_FOOT_WEAPONS", "OPENCE_PROFILE_ON_FOOT", "OPENCE_PROFILE_SLAYER"):
+            self.assertIn(profile, rules + c[c.index("int opence_content_profile"):])
+
     def test_native_oracle_and_c_gates(self):
         source = pinned_opence()
         if not source or not CC:
@@ -171,6 +195,13 @@ class ContentFormat(unittest.TestCase):
             self.assertEqual(len(native), 148)
             (tmp / "native.bin").write_bytes(native)
             (tmp / "content.bin").write_bytes(fixture())
+            short = oracle(root, tmp, short=True)
+            self.assertEqual(len(short), 148)
+            # Real OpenCE, three fields only: respawn_time, score_to_win, options time_limit.
+            self.assertEqual([i for i in range(148) if native[i] != short[i]], [48, 64, 104])
+            self.assertEqual((struct.unpack_from("<i", short, 48)[0], struct.unpack_from("<i", short, 64)[0],
+                              struct.unpack_from("<h", short, 104)[0]), (90, 10, 5))
+            (tmp / "short.bin").write_bytes(short)
             for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"],
                           ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]):
                 exe = tmp / "content.exe"
@@ -178,6 +209,10 @@ class ContentFormat(unittest.TestCase):
                                 "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_content.c"),
                                 str(ROOT / "tests/opence_content_test.c"), "-o", str(exe)], check=True, timeout=60)
                 result = subprocess.run([str(exe), str(tmp / "native.bin"), str(tmp / "content.bin")], capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                print(result.stdout.strip())
+                result = subprocess.run([str(exe), str(tmp / "native.bin"), str(tmp / "content.bin"), "--short", str(tmp / "short.bin")],
+                                        capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 print(result.stdout.strip())
                 for kind in ("damage", "projectile"):
