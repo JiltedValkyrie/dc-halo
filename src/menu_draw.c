@@ -151,6 +151,7 @@ typedef struct {
     int badge;                   /* the difficulty badge at the top right: MENU_ICON_* + 1, 0 none (the name then wraps short of it) */
     int badge_slate;             /* the badge as a word right of the name, slate, note size: "BEST HEROIC" (FIREFIGHT's best beaten, pass 2) */
     int value_dim;               /* the value is a choice this disc cannot play: dimmed (FIREFIGHT FIGHT) */
+    unsigned ends;               /* #159: MENU_END_FIRST / MENU_END_LAST: a stepped value at an end, that chevron not drawn (its space kept) */
 } card_t;
 
 #include "menu_theme_colours.h"
@@ -299,6 +300,8 @@ typedef struct { const char *label, *value; int two_line, dim; } list_item_t;   
 #define LIST_KEEP_VALUE 4   /* the value is never dropped: the label is squeezed (down to LIST_KEEP_MIN_PCT, then shortened) to leave room for it: the DISCOGRAPHY track times */
 #define LIST_KEEP_MIN_PCT 50
 #define LIST_KEEP_GAP 14
+#define LIST_END_FIRST 32   /* #159: with LIST_ADJUST, the value is at its first step: the "<" hidden, its space kept (menu_row_ends) */
+#define LIST_END_LAST 64    /* ... at its last step: the ">" hidden */
 
 /* DOSSIER: the rule under a row, where the slab would end; selected: a paper rule and a 2 px slate tick left of the row (v2: no amber) */
 static void row_rule(const page_t *p, int base, int selected, int two_line) {
@@ -323,7 +326,10 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
     const uint32_t colour = selected ? (dim ? (rules ? 0xff4a5866u : MW_ITEM) : on) : dim ? MW_FAINT : MW_ITEM;   /* a dim row under the cursor stays readable */
     char bracket[48];
     const char *value = it->value;
-    if (value && value[0] && (it->dim & LIST_ADJUST)) { snprintf(bracket, sizeof(bracket), "< %s >", value); value = bracket; }
+    if (value && value[0] && (it->dim & LIST_ADJUST)) {
+        snprintf(bracket, sizeof(bracket), "%c %s %c", (it->dim & LIST_END_FIRST) ? FONT_GHOST_LT : '<', value, (it->dim & LIST_END_LAST) ? FONT_GHOST_GT : '>');
+        value = bracket;
+    }
     const int has_value = value && value[0];
     int room = PANEL_VALUE_R - PANEL_TEXT_X;
     if (has_value) room -= tw(s, MW_FONT_ITEM, value, pct) + 14;
@@ -573,7 +579,11 @@ static void card_draw(const page_t *p, const card_t *c) {
         const int big = tw(s, MW_FONT_HEADER, c->value, 100) < CARD_W - 40;
         const mw_font_t font = big ? MW_FONT_HEADER : MW_FONT_ITEM;
         int x = CARD_X;
-        if (c->adjustable) { mw_chevron_cap(s, CARD_X, font, 100, y + 6, 12, MW_LEFT, MW_ACCENT); x += 16; mw_chevron_cap(s, CARD_R - 8, font, 100, y + 6, 12, MW_RIGHT, MW_ACCENT); }
+        if (c->adjustable) {
+            if (!(c->ends & MENU_END_FIRST)) mw_chevron_cap(s, CARD_X, font, 100, y + 6, 12, MW_LEFT, MW_ACCENT);
+            x += 16;
+            if (!(c->ends & MENU_END_LAST)) mw_chevron_cap(s, CARD_R - 8, font, 100, y + 6, 12, MW_RIGHT, MW_ACCENT);
+        }
         int n = mw_wrap(s, font, x, y + 6, c->value, c->value_dim ? MW_FAINT : MW_WHITE, CARD_W - 40, 26, 2, 100);
         y += 12 + 26 * (n > 0 ? n : 1);
     } else y += 4;
@@ -896,6 +906,12 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "< %s >", v->anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF"); break;
         default:
             *label = ""; *note = ""; break;
+    }
+    const size_t n = strlen(value);   /* #159 (Gouache): a stepped value at an end hides that chevron, its space kept (font.h FONT_GHOST_*) */
+    if (n >= 4 && value[0] == '<' && value[1] == ' ' && value[n - 2] == ' ' && value[n - 1] == '>') {
+        const unsigned ends = menu_video_row_ends(m, id);
+        if (ends & MENU_END_FIRST) value[0] = FONT_GHOST_LT;
+        if (ends & MENU_END_LAST) value[n - 1] = FONT_GHOST_GT;
     }
 }
 
@@ -3069,11 +3085,14 @@ static void page_audio(page_t *p, const menu_t *m) {
     else snprintf(volume, sizeof(volume), "OFF");
     const char *values[AUDIO_ROWS] = { volume, on_off[!!m->effects_enabled], NULL };
     begin(p, "AUDIO", 0, 0);
-    for (int i = 0; i < AUDIO_ROWS; i++) list_row_ex(p, i, labels[i], values[i], i == m->audio_row, LIST_ADJUST);
+    const unsigned volume_ends = menu_row_ends(m, PAGE_AUDIO, AROW_VOLUME);
+    for (int i = 0; i < AUDIO_ROWS; i++)
+        list_row_ex(p, i, labels[i], values[i], i == m->audio_row, LIST_ADJUST | (i == AROW_VOLUME ? (volume_ends & MENU_END_FIRST ? LIST_END_FIRST : 0) | (volume_ends & MENU_END_LAST ? LIST_END_LAST : 0) : 0));
     card_t c = { 0 };
     c.name = labels[m->audio_row];
     c.value = values[m->audio_row];
     c.adjustable = c.value != NULL;
+    c.ends = menu_row_ends(m, PAGE_AUDIO, m->audio_row);
     c.note = notes[m->audio_row];
     if (m->audio_row == AROW_SOUNDS) { c.options = on_off; c.option_count = 2; c.option_current = !!m->effects_enabled; }
     if (!p->info->saved_ok) { c.status = "No VMU: settings not saved."; c.status_colour = MW_WARN; }   /* G3: a save that worked is silence */
@@ -3137,6 +3156,7 @@ static void page_controls(page_t *p, const menu_t *m) {
     c.name = labels[m->controls_row];
     c.value = values[m->controls_row];
     c.adjustable = c.value != NULL;
+    c.ends = menu_row_ends(m, PAGE_CONTROLS, m->controls_row);
     c.note = m->controls_row == 0 && m->controls.scheme == SCHEME_DUAL_STICK ? "Needs a second stick; without one the D-pad looks." : notes[m->controls_row];   /* real-hardware report 2026-10-23: the look was dead on a one-stick pad */
     if (m->controls_row == CROW_INVERT) { c.options = on_off; c.option_count = 2; c.option_current = !!m->controls.invert_y; }
     card_draw(p, &c);
@@ -3228,7 +3248,8 @@ static void page_campaign(page_t *p, const menu_t *m) {
         const int at = dev && i > section_row ? i - 1 : i;   /* ABANDON TO TITLE under START POINT */
         const char *label = i == section_row ? "START POINT" : i == level_row ? level->title : active ? active_labels[at] : i == 0 ? "START" : "DIFFICULTY";
         const char *value = i == diff_row ? difficulty_names[m->difficulty & 3] : i == level_row ? level_number : i == section_row ? section : NULL;
-        items[i] = (list_item_t){ label, value, 0, i == diff_row || i == level_row || i == section_row ? LIST_ADJUST : 0 };   /* UI-11: these rows step with LEFT / RIGHT */
+        const unsigned ends = i == diff_row ? menu_row_ends(m, PAGE_CAMPAIGN, i) : 0;   /* #159: DIFFICULTY clamps; LEVEL and START POINT wrap and keep both */
+        items[i] = (list_item_t){ label, value, 0, i == diff_row || i == level_row || i == section_row ? LIST_ADJUST | (ends & MENU_END_FIRST ? LIST_END_FIRST : 0) | (ends & MENU_END_LAST ? LIST_END_LAST : 0) : 0 };   /* UI-11: these rows step with LEFT / RIGHT */
     }
     const int r = m->campaign_row < 0 || m->campaign_row >= rows ? 0 : m->campaign_row;   /* a stale row (the list shrank) reads as the first row */
     list_rows(p, items, rows, r);
@@ -3243,7 +3264,7 @@ static void page_campaign(page_t *p, const menu_t *m) {
         else snprintf(note, sizeof(note), "%s %s", disc, c.note);
         c.note = note;
     } else if (r == diff_row) {
-        c.name = "DIFFICULTY"; c.value = difficulty_names[m->difficulty & 3]; c.adjustable = 1;
+        c.name = "DIFFICULTY"; c.value = difficulty_names[m->difficulty & 3]; c.adjustable = 1; c.ends = menu_row_ends(m, PAGE_CAMPAIGN, r);   /* clamped EASY .. LEGENDARY */
         c.options = difficulty_names; c.option_count = 4; c.option_current = m->difficulty & 3;
         static const char *const difficulty_notes[4] = {   /* main_menu/difficulty_select/difficulty_descriptions (OpenCE port/assets/menus/ce/strings.xml) */
             "Your foes cower and fall before your unstoppable onslaught, yet final victory will leave you wanting more.",
@@ -3464,10 +3485,10 @@ static void page_title(page_t *p) {
 }
 
 /* ---- VIDEO: five tabs; the value arrays above give each row's name, value and note; the chips list every choice of the rows that have few */
-/* "< HIGH >" -> "HIGH" (a toggle's "ON" stays) */
+/* "< HIGH >" -> "HIGH" (a toggle's "ON" stays; an end's hidden chevron too) */
 static const char *plain(const char *v, char *out, size_t cap) {
     size_t n = strlen(v);
-    if (n >= 4 && v[0] == '<' && v[1] == ' ') { v += 2; n -= 4; }
+    if (n >= 4 && (v[0] == '<' || v[0] == FONT_GHOST_LT) && v[1] == ' ') { v += 2; n -= 4; }
     if (n >= cap) n = cap - 1;
     memcpy(out, v, n);
     out[n] = 0;
@@ -3597,13 +3618,15 @@ static void page_video(page_t *p, const menu_t *m) {
                            (m->video.res_index == VIDEO_RES_WIDE && row_id == VROW_ANTI_ALIASING);   /* ... or 2X anti-aliasing at 768x480 */
         video_chips(&m->video, row_id, &row_chips, quality);
         if (row_id == VROW_DEBUG_INFO) chips_from(&row_chips, debug_options, DEBUG_INFO_TIERS, m->debug_info);
-        items[r] = (list_item_t){ label, row_value, 0, locked | (locked ? 0 : LIST_ADJUST) };
+        const unsigned ends = menu_video_row_ends(m, row_id);
+        items[r] = (list_item_t){ label, row_value, 0, locked | (locked ? 0 : LIST_ADJUST | (ends & MENU_END_FIRST ? LIST_END_FIRST : 0) | (ends & MENU_END_LAST ? LIST_END_LAST : 0)) };
         if (r == m->video_row) {
             c.name = label; picked_note = note;
             snprintf(current, sizeof(current), "%.39s", shown[r]);
             chips = row_chips;
             for (int i = 0; i < chips.count; i++) chips.chip[i] = chips.text[i];   /* the pointers of the copy */
             c.adjustable = value[0] != 0 && !locked;
+            c.ends = ends;
             if (locked || row_id == VROW_OBJECT_SHADOWS) chips.count = 0;   /* no chips on the card for OBJECT SHADOWS: its seven names fill rows, two rows of chips push the credit line out of the card (the list row still uses the names) */
         }
     }

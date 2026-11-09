@@ -68,6 +68,21 @@ int main(int argc, char **argv) {
     CHECK(font_draw_scaled(FONT_LARGE, FONT_RGB565, big, 160, 160, 48, 0, 0, 0xffff, "A", 5) == 0);
     CHECK(font_draw_scaled(FONT_LARGE, FONT_RGB565, big, 160, 160, 48, 0, 0, 0xffff, "A", 9000) == 0);
 
+    /* #159: a hidden chevron (FONT_GHOST_*) measures and advances as '<' / '>' and draws nothing: the value between stays where it was */
+    for (int id = 0; id < FONT_COUNT; id++) {
+        CHECK(font_width(id, "\x01 HIGH \x02") == font_width(id, "< HIGH >"));
+        CHECK(font_width_scaled(id, "\x01 HIGH >", 85) == font_width_scaled(id, "< HIGH >", 85));
+        static uint16_t a[160 * 48], b[160 * 48];
+        memset(a, 0, sizeof(a)); memset(b, 0, sizeof(b));
+        CHECK(font_draw(id, FONT_ARGB4444, a, 160, 160, 48, 4, 4, 0xf8c4, "\x01 HIGH \x02") == font_draw(id, FONT_ARGB4444, b, 160, 160, 48, 4, 4, 0xf8c4, "< HIGH >"));
+        memset(b, 0, sizeof(b));
+        font_draw(id, FONT_ARGB4444, b, 160, 160, 48, 4 + font_width(id, "< "), 4, 0xf8c4, "HIGH");
+        CHECK(!memcmp(a, b, sizeof(a)));   /* only HIGH is drawn, at its place in "< HIGH >" */
+        memset(a, 0, sizeof(a)); memset(b, 0, sizeof(b));
+        font_draw_scaled(id, FONT_ARGB4444, a, 160, 160, 48, 4, 4, 0xf8c4, "\x01\x02", 150);
+        for (unsigned i = 0; i < 160 * 48; i++) CHECK(!a[i]);
+    }
+
     if (argc >= 3) {
         enum { W = 512, H = 320 };
         uint16_t *sheet = calloc(W * H, 2);

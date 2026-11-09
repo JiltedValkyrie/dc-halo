@@ -159,12 +159,15 @@ const font_glyph_t *font_glyph(font_id_t id, unsigned char c, const uint8_t **at
     static font_glyph_t g;
     if (!usable(id)) return NULL;
     const font_t *f = &fonts[id];
+    const int ghost = c == (unsigned char)FONT_GHOST_LT || c == (unsigned char)FONT_GHOST_GT;
+    if (ghost) c = c == (unsigned char)FONT_GHOST_LT ? '<' : '>';
     unsigned i = rd16(f->map + c * 2);
     if (i == NONE) i = rd16(f->map + '?' * 2);
     if (i == NONE) return NULL;
     const uint8_t *p = f->glyphs + i * GLYPH_BYTES;
     g.x = rd16(p); g.y = rd16(p + 2); g.w = p[4]; g.h = p[5];
     g.origin_x = (int8_t)p[6]; g.origin_y = (int8_t)p[7]; g.advance = p[8]; g.pad = 0;
+    if (ghost) g.w = g.h = 0;   /* #159: the chevron's advance, no ink */
     if (font_tabular_digits && c >= '0' && c <= '9') {   /* a figure in the widest figure's cell, centred */
         const int cell = (int)digit_advance(f);
         if (cell > g.advance) g.origin_x = (int8_t)(g.origin_x - (cell - (int)g.advance) / 2);   /* a '?' wider than the figures, or no figures: as it is */
