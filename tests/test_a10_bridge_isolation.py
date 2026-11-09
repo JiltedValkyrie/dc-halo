@@ -86,7 +86,7 @@ class SharedPathSource(unittest.TestCase):
         self.assertNotRegex(span[:loop] + span[end:], r"\b(continue|break|return)\b")   # the layer loop's own exits come before it sets anything
 
     def test_display_has_no_layer_table_so_the_bridge_layer_pass_never_reaches_it(self):
-        self.assertIn("if (ta_layers_on && m->ta_layer && translucent && (texanim_device_driven(&m->ta_hdr) || draw_holo_screen))", LEVEL)   # NULL table: no pass
+        self.assertIn("if (ta_layers_on && m->ta_layer && translucent && (texanim_device_driven(&m->ta_hdr) || draw_holo_screen || TA_LAYER_ALWAYS(&m->ta_layer[0])))", LEVEL)   # NULL table: no pass
         self.assertIn("ta_layers_multiplied_drop(m, name);   /* F78 */", LEVEL)
 
     def test_shared_bridge_knobs_the_display_also_reads_are_pinned(self):

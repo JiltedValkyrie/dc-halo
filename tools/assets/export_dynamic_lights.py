@@ -50,9 +50,12 @@ OBJECT_IN_AT_REST = {"none": 0.0, "body vitality": 1.0, "shield vitality": 0.0, 
                      "alive": 1.0, "compass": 0.0}
 TRANSPARENT_LIT = 4   # shader flags bit 2 (shaders.c :103 _shader_transparent_lit_bit)
 DYNAMIC = 1           # ligh flags bit 0 (object_lights.c :195)
+# Halo: DCE (#171, F-A30-BEAM-FLARE): a DYNAMIC ligh at this marker also exports its lens flare (the a30 beam emitter, 3 placements; no other baked map has one,
+# census of every lights.json 2026-11-08). The flare row is a second, non-dynamic light row: the dynamic light keeps lighting exactly as before.
+BEAM_FLARE_MARKER = "beam flare"
 
 HEADER = struct.Struct("<4sI7HH8x")   # the last H: the lens flare count (0 in a file baked before flares)
-FLARE = struct.Struct("<HBBB1x10f3f6x")
+FLARE = struct.Struct("<HBBB1x10f3fB5x")   # the byte at 58: beam flag (1 = the a30 beam emitter flare: rise-gated, half size; 0 = every other flare)
 # lens tag enums (rasterizer_lights.c :135-139 corona rotation, :158-162 reflection scale function; the tag names of the same order)
 LENS_ROTATION = ["none", "rotation a", "rotation b", "rotation-translation", "translation"]
 NO_FLARE_BSPS = {"x10hangar", "a10_space"}
@@ -178,7 +181,7 @@ def pack_dyl(objects, functions, ccs, lights, gels, lit_shaders, self_illum=(), 
         out.append(SELF_ILLUM.pack(r["shader"], r["bitmap"], r["scale"], r["flags"], *r["on"], *r["off"], r["function"], r["period"], r["phase"]))
     for f in flares:
         out.append(FLARE.pack(f["light"], f["scale_fn"], f["rot_fn"], f["refl_flags"], f["near"], f["far"], *f["radius"], *f["bright"], f["rot_scale"], f["rot_offset"],
-                              f["cos_falloff"], f["cos_cutoff"], *f["tint"]))
+                              f["cos_falloff"], f["cos_cutoff"], *f["tint"], f.get("beam", 0)))
     return b"".join(out)
 
 
@@ -277,7 +280,10 @@ def export(m, records, shorts):
                 lights.append(row)
                 report["lights"].append({"placement": r["id"], "object": obj_tag.path, "ligh": ligh.path, "marker": marker, "radius": row["radius"],
                                          "function": a["primary scale"], "change_color": a["change color"], "gel": cube.path if cube else None})
-            for a in lens_atts:
+            beam_atts = [a for a in dyn if (a["marker"] or "").lower() == BEAM_FLARE_MARKER and lens_flare_def(a, a["type"].tag)]
+            if short in NO_FLARE_BSPS:
+                beam_atts = []
+            for a in lens_atts + beam_atts:
                 marker = a["marker"] or ""
                 if marker and marker.lower() not in markers:
                     report["marker_missing"].append({"placement": r["id"], "object": obj_tag.path, "ligh": a["type"].path, "marker": marker})
@@ -288,6 +294,7 @@ def export(m, records, shorts):
                 row["radius"], row["rmod"] = 1.0, (1.0, 1.0)   # dynlight_colour needs a radius; the flare's own are in the flare record
                 fl = lens_flare_def(a, ligh)
                 fl["light"] = len(lights)
+                fl["beam"] = 1 if a in beam_atts else 0
                 lights.append(row)
                 flares.append(fl)
                 report["flares"].append({"placement": r["id"], "object": obj_tag.path, "ligh": ligh.path, "lens": fl["lens"], "marker": marker, "near": fl["near"],

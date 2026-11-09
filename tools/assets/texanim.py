@@ -279,7 +279,14 @@ def extend_dcmd(blob, section):
     return bytes(out)
 
 
-MULTIPLIED_ONLY_PATHS = ("levels\\a10\\devices\\command display\\shaders\\",)   # the family her shots show (F78). The same combiner is on a30 `beam emitter beam` and c20 `platform beam` (a scrolling map x the picture): left alone until she sees them
+MULTIPLIED_ONLY_PATHS = ("levels\\a10\\devices\\command display\\shaders\\",)   # the family her shots show (F78). The same combiner is on a30 `beam emitter beam` and c20 `platform beam` (a scrolling map x the picture): c20 left alone until she sees it; a30's is EXTRA_LAYER_SHADERS (#171)
+
+# #171 (her ruling 2026-11-08: MATCH THE XBOX): the a30 beam emitter's 'beam' (sotr, additive) slides map 1 'static blue-v' up its stub (v slide, period 6 s, scale 4,
+# 10 x 10 tiling, source a out = the machine's constant 'one' function). Its model is neither device driven nor a holo display, so the CE layers were never baked
+# for it (convert_models.py) nor drawn (level.c TA_LAYER_ALWAYS). DREAMCAST ADAPTATION, as every other layer: OpenCE multiplies map 0 x map 1 in one stage
+# (rasterizer_xbox_transparent_geometry.c:2164-2275); here the scrolling map is its own ADDED pass over the stub. pad[1] LAYER_ALWAYS: drawn on any model.
+EXTRA_LAYER_SHADERS = ("levels\\a30\\devices\\beam emitter\\shaders\\beam",)
+LAYER_ALWAYS = 2   # texanim_layer_t pad[1] (level.c TA_LAYER_ALWAYS): an added layer drawn whatever drives the model
 
 
 # #107 (her report 2026-11-07, Gouache yes; Lead ruling): the b40 / c40 Library holograms. Their c40 tags MULTIPLY the scrolling band into the face (OpenCE
@@ -395,7 +402,10 @@ def layer_rows(shaders):
                 continue   # the same bitmap as the drawn map: shader_record already animates that copy
             if sh.cls == "sotr" and sh.path.lower().startswith(MULTIPLIED_ONLY_PATHS) and multiplied_only(sh, drawn[0], j):
                 continue   # OpenCE multiplies it into the drawn map (one stage, A x B): it has no additive term of its own, adding it washed the a10 command display white (F78)
-            rows.append((mp["map"].tag.index, _record(i, mp, fade_src, (_f(mp, "map u scale", 1.0) or 1.0, _f(mp, "map v scale", 1.0) or 1.0))))
+            rec = _record(i, mp, fade_src, (_f(mp, "map u scale", 1.0) or 1.0, _f(mp, "map v scale", 1.0) or 1.0))
+            if sh.path in EXTRA_LAYER_SHADERS:
+                rec["mul"] = LAYER_ALWAYS   # #171: packed in pad[1] (extend_layers), an added layer, not a multiply
+            rows.append((mp["map"].tag.index, rec))
             added += 1
     return rows
 

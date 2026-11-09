@@ -1,0 +1,182 @@
+"""#171 a30 beam emitter, v3' (F-A30-BEAM-FLARE; Lead ruling 2026-11-08): the OpenCE gear cycle with the clip's node scale, the soft end, the posed bounds, no reach,
+the flare riding the marker, its V scroll.
+
+Source pins for src/level.c, src/dynlight.c / .h, tools/assets/convert_models.py, texanim.py and export_dynamic_lights.py; the scale and rise constants against the
+decoded antr (the Xbox ISO + a baked a30, skipped without them)."""
+import os
+import re
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+sys.path.insert(0, os.path.join(ROOT, "tools", "assets"))
+
+
+def read(rel):
+    with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def body(text, head):
+    i = text.index(head)
+    depth = 0
+    for j in range(text.index("{", i), len(text)):
+        c = text[j]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return text[i:j + 1]
+    raise AssertionError("no end for " + head)
+
+
+LEVEL = read(os.path.join("src", "level.c"))
+DYNLIGHT_C = read(os.path.join("src", "dynlight.c"))
+DYNLIGHT_H = read(os.path.join("src", "dynlight.h"))
+EXPORTER = read(os.path.join("tools", "assets", "export_dynamic_lights.py"))
+BEAM_MODEL = "levels\\a30\\devices\\beam emitter\\beam emitter"
+BEAM_SHADER = "levels\\a30\\devices\\beam emitter\\shaders\\beam"
+
+
+class FlarePins(unittest.TestCase):
+    def test_no_port_strip(self):
+        for gone in ("beam_height(", "draw_beam_strips", "BEAM_CYCLE_TICKS", "BEAM_STRIP_WU", "BEAM_RISE_TICKS"):
+            self.assertNotIn(gone, LEVEL)
+
+    def test_flare_is_half_size_and_capped(self):
+        flares = body(LEVEL, "static void draw_lens_flares(void) {")
+        self.assertIn("if (f->beam) radius *= BEAM_FLARE_HALF;", flares)
+        self.assertIn("f->beam ? shz_clampf(radius * focal * inv * rscale, LENS_FLARE_MIN_PX, BEAM_FLARE_MAX_PX * rscale)", flares)
+        self.assertIn("#define BEAM_FLARE_HALF 0.5f", LEVEL)
+        self.assertIn("#define BEAM_FLARE_MAX_PX 160.0f", LEVEL)   # Gouache: a close camera never makes a screen wide star
+
+    def test_arms_stay_inside_twice_the_glow(self):
+        """Gouache: the arms no wider than 2 x the glow radius. The flare is ONE emit_glow_quad of half size r (the flash cell holds glow and arms), so the
+        arm span is at most the quad: no streak or second quad is drawn for it."""
+        flares = body(LEVEL, "static void draw_lens_flares(void) {")
+        self.assertEqual(flares.count("emit_glow_quad("), 1)
+        self.assertNotIn("draw_streak(", flares)
+
+    def test_beam_code_is_campaign_only(self):
+        """Parity: MP sets campaign_mode = 1; no MP map has a beam row, and the beam lines are compiled out of the MP image."""
+        flares = body(LEVEL, "static void draw_lens_flares(void) {")
+        self.assertIn("#if !DCE_MULTIPLAYER\n        if (f->beam) radius *= BEAM_FLARE_HALF;", flares.replace("\r\n", "\n"))
+        self.assertIn("#if !DCE_MULTIPLAYER\n#define BEAM_FLARE_HALF 0.5f\n#define BEAM_FLARE_MAX_PX 160.0f\n", LEVEL.replace("\r\n", "\n"))
+
+    def test_loader_reads_the_beam_byte_at_58_and_rejects_other_values(self):
+        self.assertIn("f->beam = p[58];", DYNLIGHT_C)
+        self.assertIn("f->beam > 1", DYNLIGHT_C)
+        self.assertIn("uint8_t beam;", DYNLIGHT_H)
+
+    def test_exporter_marker_rule_and_record_size(self):
+        self.assertIn('BEAM_FLARE_MARKER = "beam flare"', EXPORTER)
+        self.assertIn('FLARE = struct.Struct("<HBBB1x10f3fB5x")', EXPORTER)   # still 64 bytes; byte 58 is the beam flag
+        self.assertIn("f.get(\"beam\", 0)", EXPORTER)
+
+
+class ScrollLayer(unittest.TestCase):
+    def test_named_shader_bakes_an_always_layer(self):
+        import texanim as ta
+        self.assertEqual(ta.EXTRA_LAYER_SHADERS, (BEAM_SHADER,))
+        self.assertEqual(ta.LAYER_ALWAYS, 2)
+        self.assertNotEqual(ta.LAYER_ALWAYS, ta.LAYER_MUL)
+        cm = read(os.path.join("tools", "assets", "convert_models.py"))
+        self.assertIn('elif any(s["shader"] and s["shader"].path in ta.EXTRA_LAYER_SHADERS for s in shaders):', cm)
+        self.assertIn('rec["mul"] = LAYER_ALWAYS', read(os.path.join("tools", "assets", "texanim.py")))
+
+    def test_runtime_draws_the_always_layer(self):
+        self.assertIn("#define TA_LAYER_ALWAYS(L) ((L)->pad[1] == 2)", LEVEL)
+        self.assertIn("(texanim_device_driven(&m->ta_hdr) || draw_holo_screen || TA_LAYER_ALWAYS(&m->ta_layer[0]))", LEVEL)
+
+    def test_a10_command_display_stays_multiplied_only(self):
+        import texanim as ta
+        self.assertTrue(all(p.lower().startswith("levels\\a10\\devices\\command display\\") for p in ta.MULTIPLIED_ONLY_PATHS))
+        self.assertFalse(any(p.startswith("levels\\a10") for p in ta.EXTRA_LAYER_SHADERS))
+
+
+def const(name):
+    m = re.search(r"#define " + name + r" \(?(-?[0-9.]+)f?\)?", LEVEL)
+    assert m, name
+    return float(m.group(1))
+
+
+class RuntimeBeam(unittest.TestCase):
+    def test_no_bake_scale(self):
+        cm = read(os.path.join("tools", "assets", "convert_models.py"))
+        self.assertNotIn("DEVICE_REST_SCALE", cm)   # the clip's scale is the runtime's (pose_device), never baked
+        self.assertNotIn("rest_scale_nodes", cm)
+
+    def test_named_model_and_constants(self):
+        self.assertIn('#define BEAM_EMITTER_MODEL "' + BEAM_MODEL.replace("\\", "\\\\") + '"', LEVEL)
+        self.assertEqual(const("BEAM_NODE"), 1)
+        self.assertLess(const("BEAM_FADE_FULL"), const("BEAM_FADE_ZERO"))
+        self.assertLess(const("BEAM_Z_LO"), const("BEAM_Z_HI"))
+
+    def test_pose_device_scales_the_beam_node(self):
+        pose = body(LEVEL, "static void pose_device(const model_t *m, const device_t *dev, anim_mat_t skin[]) {")
+        self.assertIn("const float sc = shz_lerpf(BEAM_SCALE_0, BEAM_SCALE_1, beam_t(dev));", pose)
+        self.assertIn("world[BEAM_NODE].col[c] = shz_vec3_scale(world[BEAM_NODE].col[c], sc);", pose)
+        self.assertLess(pose.index("anim_world(set, o, &root, world);"), pose.index("BEAM_SCALE_0"))
+        self.assertLess(pose.index("BEAM_SCALE_0"), pose.index("rig_skin(m->rig, world, skin);"))
+
+    def test_fade_numbers(self):
+        full, zero = const("BEAM_FADE_FULL"), const("BEAM_FADE_ZERO")
+        fade = lambda t: min(1.0, max(0.0, (zero - t) / (zero - full)))   # beam_fade
+        self.assertEqual(fade(0.0), 1.0)
+        self.assertEqual(fade(full), 1.0)
+        self.assertEqual(fade(zero), 0.0)
+        # the far plane (#85, 400 wu): the column's TOP at fade 0 is still under it (seen from the emitter's base), so the far plane never cuts a lit beam
+        sc = const("BEAM_SCALE_0") + (const("BEAM_SCALE_1") - const("BEAM_SCALE_0")) * zero
+        self.assertLess(const("BEAM_RISE_WU") * zero + const("BEAM_Z_HI") * sc, 400.0)
+        # and at fade start the column has left the ground (the rise is seen)
+        sf = const("BEAM_SCALE_0") + (const("BEAM_SCALE_1") - const("BEAM_SCALE_0")) * full
+        self.assertGreater(const("BEAM_RISE_WU") * full + const("BEAM_Z_LO") * sf, 0.0)
+        self.assertIn("return shz_clampf(shz_divf(BEAM_FADE_ZERO - beam_t(dev), BEAM_FADE_ZERO - BEAM_FADE_FULL), 0.0f, 1.0f);", LEVEL)
+        self.assertIn("if (kind == 2 && m->beam_emitter) draw_tint = beam_rgb;", LEVEL)
+        self.assertIn("beam_fade(&devices.dev[pl->device]) <= 0.0f) continue;", LEVEL)
+
+    def test_bounds_reach_and_flare(self):
+        self.assertIn("(m)->beam_emitter ? (beam_bounds((pl), &devices.dev[(pl)->device], (c), (r)), 1) : 0)", LEVEL)
+        self.assertIn("(BEAM_POSED_BOUNDS(m, pl, posed_centre, &posed_radius) || device_posed_bounds(pl, posed_centre, &posed_radius))", LEVEL)
+        self.assertIn("moved_away |= m->beam_emitter;", LEVEL)
+        rule = body(LEVEL, "static float object_reach_rule(const model_t *m, const placement_t *pl, int *fades) {")
+        self.assertIn("m->beam_emitter && pl->kind == 5) return shz_fmaxf(map_far, far_gameplay);", rule)
+        flares = body(LEVEL, "static void draw_lens_flares(void) {")
+        self.assertIn("if (dd >= reach * reach && !f->beam) continue;", flares)
+        self.assertIn("beam_lights_follow();", flares)
+        self.assertIn("* fr.alpha * beam_flare_fade(f);", flares)
+        self.assertIn("beam_lights_follow();\n    dynlight_frame(", LEVEL.replace("\r\n", "\n"))
+
+    def test_runtime_is_campaign_only(self):
+        t = LEVEL.replace("\r\n", "\n")
+        for line in ("#define BEAM_POSED_BOUNDS(m, pl, c, r) ((m)->beam_emitter", "            moved_away |= m->beam_emitter;", "            if (kind == 2 && m->beam_emitter) draw_tint = beam_rgb;"):
+            i = t.index(line)
+            self.assertTrue(t[:i].rstrip("\n").endswith("#if !DCE_MULTIPLAYER"), line)
+        self.assertIn("#else\n#define beam_lights_follow() ((void)0)\n#endif", t)
+
+    def test_scale_and_rise_match_the_antr(self):
+        root = Path(ROOT) / "assets_build" / "a30"
+        if not (root / "tags.pak").exists() or not os.environ.get("HALO_XISO"):
+            self.skipTest("a30 not built or no HALO_XISO")
+        import halotags as ht
+        import anim_lib as al
+        from convert_collision import read_pak
+        m = ht.load_map("a30")
+        antr = next(t for t in m.tags if t.cls == "antr" and t.path == BEAM_MODEL)
+        mode = next(t for t in m.tags if t.cls in ("mode", "mod2") and t.path == BEAM_MODEL)
+        nodes, anims = al.load_antr(read_pak(root)[antr.index][1], model_nodes=mode.node["nodes"])
+        position, _ = al.device_animations(antr.node)
+        a = anims[position]
+        beam = [n for n, _ in nodes].index("frame beam")
+        self.assertEqual(beam, const("BEAM_NODE"))
+        self.assertAlmostEqual(float(a.scale[0, beam]), const("BEAM_SCALE_0"), places=6)
+        self.assertAlmostEqual(float(a.scale[-1, beam]), const("BEAM_SCALE_1"), places=6)
+        self.assertAlmostEqual(float(a.pos[-1, beam][2] - a.pos[0, beam][2]), const("BEAM_RISE_WU"), places=2)
+
+
+if __name__ == "__main__":
+    unittest.main()

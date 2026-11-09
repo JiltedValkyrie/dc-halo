@@ -107,6 +107,7 @@ typedef struct {
     uint8_t refl_flags;               /* lens_flare_reflection flags (bit 1: radius not scaled by distance) */
     float near_fade, far_fade, radius_lo, radius_hi, bright_lo, bright_hi, rot_scale, rot_offset, cos_falloff, cos_cutoff;
     float tint[3];                    /* reflection tint rgb; all 0 = the light's colour */
+    uint8_t beam;                     /* a30 beam emitter flare (export byte 58, #171): rise-gated and half size in level.c, never on any other flare */
 } dynlight_flare_def_t;
 
 /* One flare this frame. */
