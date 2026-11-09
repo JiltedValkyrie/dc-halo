@@ -27,7 +27,7 @@ class HoloDisplay(unittest.TestCase):
         self.assertLess(LEVEL.index("draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo("), LEVEL.index("draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);"))
 
     def test_layers_play_without_a_device(self):
-        self.assertIn("(texanim_device_driven(&m->ta_hdr) || draw_holo_screen))", LEVEL)
+        self.assertIn("(texanim_device_driven(&m->ta_hdr) || draw_holo_screen || TA_LAYER_ALWAYS(&m->ta_layer[0])))", LEVEL)
 
 
 if __name__ == "__main__":

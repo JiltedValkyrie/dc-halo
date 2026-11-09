@@ -1431,6 +1431,8 @@ def convert(m, tag, only_low=False):
         out = bytearray(ta.extend_dcmd(bytes(out), texanim_sec))
         if ta.IN_DEVICE in ta.MODEL_HEADER.unpack_from(texanim_sec, 0)[3:7] or any(ta.holo_display(s["shader"]) for s in shaders):   # the CE layers (her approval 2026-10-27, every build): a device-driven model, and every holo display (her report 2026-10-30: the band and readout never played)
             out = bytearray(ta.extend_layers(bytes(out), ta.layer_rows(shaders)))   # (the a30 / c10 bridge decks: census-device); every other blob is unchanged
+        elif any(s["shader"] and s["shader"].path in ta.EXTRA_LAYER_SHADERS for s in shaders):   # #171: the a30 beam emitter's V scroll (texanim.EXTRA_LAYER_SHADERS, pad[1] LAYER_ALWAYS)
+            out = bytearray(ta.extend_layers(bytes(out), ta.layer_rows(shaders)))
     if "soft" in order:   # each soft part's +36: the model-relative offset of its channel packet (after extend_dcmd, which moves every section)
         moved = struct.unpack_from("<I", out, 36 + 6 * 4)[0] - offs[order.index("parts")]
         cursor = offs[order.index("soft")] + moved

@@ -400,7 +400,7 @@ class LayerTests(unittest.TestCase):
         self.assertIn("if ta.IN_DEVICE in ta.MODEL_HEADER.unpack_from(texanim_sec, 0)[3:7] or any(ta.holo_display(s[\"shader\"]) for s in shaders):", conv)   # every build: device-driven models and the holo displays
         self.assertNotIn("if GALLERY:   # the viewer's CE layers", conv)
         level = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding="utf-8")
-        self.assertIn("if (ta_layers_on && m->ta_layer && translucent && (texanim_device_driven(&m->ta_hdr) || draw_holo_screen))", level)
+        self.assertIn("if (ta_layers_on && m->ta_layer && translucent && (texanim_device_driven(&m->ta_hdr) || draw_holo_screen || TA_LAYER_ALWAYS(&m->ta_layer[0])))", level)
         self.assertIn("static int ta_layers_on = 1;", level)   # the game draws them
         self.assertEqual(level.count("ta_layers_on = gallery_halo[GH_B_CE] > 0.5f;"), 1)   # the viewer's toggle around its own draw
         self.assertIn("ta_layers_on = 1;   /* CE PULSE back to the game's rule */", level)

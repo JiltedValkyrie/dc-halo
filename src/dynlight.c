@@ -162,7 +162,8 @@ int dynlight_parse(dynlight_set_t *s, const uint8_t *d, size_t size) {
         f->refl_flags = p[4];
         memcpy(&f->near_fade, p + 6, 40);   /* near, far, radius lo / hi, bright lo / hi, rot scale / offset, cos falloff / cutoff */
         memcpy(f->tint, p + 46, 12);
-        if (f->light >= nl || f->scale_fn > 3 || !finite_all(&f->near_fade, 10) || !finite_all(f->tint, 3)) {
+        f->beam = p[58];
+        if (f->light >= nl || f->scale_fn > 3 || f->beam > 1 || !finite_all(&f->near_fade, 10) || !finite_all(f->tint, 3)) {
             dynlight_free(s);
             return -9;
         }

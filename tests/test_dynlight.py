@@ -450,13 +450,13 @@ class FakeNode(dict):
 
 
 class ExporterTest(unittest.TestCase):
-    def fake_map(self, marker="light", flags=1, lens=None):
+    def fake_map(self, marker="light", flags=1, lens=None, markers=("light", "lens flare")):
         ligh = FakeTag("ligh", "levels\\a10\\devices\\alert_light\\alert_light", 1739, FakeNode({
             "flags": flags, "radius": 2.0, "radius modifer": (1.0, 1.0), "cos falloff angle": -1.0, "cos cutoff angle": -1.0,
             "interpolation flags": 0, "color lower bound": (0, 0, 0, 0), "color upper bound": (0, 1.0, 0.17, 0.19), "primary cube map": FakeDep(None),
             "yaw function": "one", "pitch function": "one", "roll function": "one", "yaw period": 1.0, "pitch period": 1.0, "roll period": 1.0,
             "lens flare": FakeDep(lens)}))
-        mode = FakeTag("mode", "levels\\a10\\devices\\alert_light\\alert_light", 1731, FakeNode({"markers": [{"name": "light"}, {"name": "lens flare"}],
+        mode = FakeTag("mode", "levels\\a10\\devices\\alert_light\\alert_light", 1731, FakeNode({"markers": [{"name": n} for n in markers],
                                                                                                  "regions": []}))
         func = {"flags": 0, "period": 1.0, "scale period by": "none", "function": "one", "scale function by": "a in", "wobble function": "one",
                 "wobble period": 0.0, "wobble magnitude": 0.0, "square wave threshold": 0.0, "step count": 0, "map to": "linear", "sawtooth count": 0,
@@ -518,6 +518,26 @@ class ExporterTest(unittest.TestCase):
             "cos falloff angle": 0.866, "cos cutoff angle": 0.0, "near fade distance": 5.0, "far fade distance": 10.0, "rotation function": "rotation a",
             "rotation function scale": 12.5, "reflections": [refl]}))
 
+    def test_dynamic_beam_flare_exports_a_second_row_and_the_beam_byte(self):
+        """#171 a30 beam emitter: a DYNAMIC ligh at 'beam flare' keeps its lighting row and gets a non-dynamic flare row with the beam byte set (58)."""
+        blob, report = edl.export(self.fake_map(marker="beam flare", flags=1, lens=self.lens_tag(), markers=("beam flare", "lens flare")),
+                                  self.records(), ["a10a"])["a10a"]
+        self.assertEqual((len(report["lights"]), len(report["flares"]), report["marker_missing"]), (1, 1, []))
+        hdr = edl.HEADER.unpack_from(blob)
+        self.assertEqual((hdr[3], hdr[9]), (2, 1))   # two light rows (the dynamic one, then the flare's), one flare
+        dyn_row = edl.LIGHT.unpack_from(blob, 32 + 48 + 64)
+        flare_row = edl.LIGHT.unpack_from(blob, 32 + 48 + 64 + 128)
+        self.assertEqual((dyn_row[3] & 1, flare_row[3] & 1), (1, 0))   # only the first row lights
+        F = edl.FLARE.unpack_from(blob, len(blob) - 64)
+        self.assertEqual(F[0], 1)                        # the flare's light is the second row
+        self.assertEqual(blob[len(blob) - 64 + 58], 1)   # the beam byte
+
+    def test_dynamic_light_at_another_marker_gets_no_flare_row(self):
+        """#171 narrowness: only the 'beam flare' marker opts in; a dynamic light with a lens flare elsewhere exports as before (no flare row)."""
+        blob, report = edl.export(self.fake_map(marker="light", flags=1, lens=self.lens_tag()), self.records(), ["a10a"])["a10a"]
+        self.assertEqual((len(report["lights"]), len(report["flares"])), (1, 0))
+        self.assertEqual(edl.HEADER.unpack_from(blob)[9], 0)
+
     def test_non_dynamic_light_with_a_lens_flare_exports_a_flare(self):
         """alert_light flare (ligh 1737, flags 0): the object gets a flare-only row, never a lighting candidate, plus the corona record."""
         blob, report = edl.export(self.fake_map(flags=0, lens=self.lens_tag()), self.records(), ["a10a"])["a10a"]
@@ -530,7 +550,8 @@ class ExporterTest(unittest.TestCase):
         F = edl.FLARE.unpack_from(blob, len(blob) - 64)
         self.assertEqual(F[:4], (0, 2, 1, 0))       # light row 0, scale fn rotation and strafing, rotation a
         np.testing.assert_allclose(F[4:14], (5.0, 10.0, 0.2, 0.2, 0.7, 0.7, 12.5, 0.0, 0.866, 0.0), rtol=1e-6)   # float32
-        self.assertEqual(F[14:], (0.0, 0.0, 0.0))
+        self.assertEqual(F[14:17], (0.0, 0.0, 0.0))
+        self.assertEqual(F[17], 0)   # the beam byte (#171): 0 for every flare but the a30 beam emitter
 
     def test_dynamic_light_without_a_lens_flare_has_none(self):
         blob, report = edl.export(self.fake_map(), self.records(), ["a10a"])["a10a"]

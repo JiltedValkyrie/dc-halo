@@ -6388,6 +6388,7 @@ typedef struct {
     uint8_t door_named;       /* its tag's last path part contains "door" (load_models, a machine row): door_open_hidden may hide it fully open */
     uint8_t door_airlock;     /* its tag's last path part is "door airlock" (load_models, a machine row): door_airlock_hidden */
     uint8_t blast_gate;       /* its tag's last path part starts "door blast": a shut one gates its portal despite the window (portal_doors_build) */
+    uint8_t beam_emitter;     /* #171 BEAM_EMITTER_MODEL (a30, campaign): 'frame beam' scaled by position in pose_device, its soft end, its posed bounds, its lights follow the marker */
     uint8_t jet_slot;         /* JET GLOW (jet_nozzles_of): 1 + its jet_cache slot, JET_SLOT_NONE no jets, 0 not checked; counts only while jet_gen matches */
     uint16_t door_far_p1;     /* a10 door blast: 1 + the models[] index of 'door blast closed' (load_models), 0 none (door_far_model) */
     uint16_t jet_gen;         /* JET GLOW: the jet_cache generation jet_slot belongs to (jet_cache_reset bumps it: a new map or BSP refills the slots) */
@@ -8775,6 +8776,38 @@ static int device_posable(const model_t *m) {
  * then the power overlay at N * power (always overlay_animation_apply_continuous); the position overlay uses whole frames when
  * the device's animation is not interpolated. skin[i] = model space of the bind pose -> where the machine has it. One function serves
  * drawing and collision (devices_refresh_poses). Machines never interpolate between ticks. */
+/* #171 (F-A30-BEAM-FLARE): the a30 beam emitter. Its machine is type 2 ('gear' in the tag), so OpenCE device_machines.c:196-215 advances its position by power x velocity
+ * every tick and wraps at 1.0 (15 s; devices.c machine_tick does the same): the beam cycles. Its 'device position' clip (antr levels\\a30\\devices\\beam emitter\\beam emitter)
+ * moves node 1 'frame beam' 0 -> +1089.28 wu AND scales it 0.49505 -> 1.0 (OpenCE real_orientation scale; tests/test_beam_emitter_flare.py pins all three numbers to
+ * the decoded tag). anim_orient_t has no scale, so pose_device scales that node's matrix for this model only (the other device graphs that scale nodes, b30 / b40 /
+ * c20 / c40 / d40 holos, are left as drawn: their looks are approved). The beam's geometry hangs below its node (BEAM_Z_LO..BEAM_Z_HI), so it leaves the ground and
+ * flies up; Halo: DCE DEPARTURE (Lead ruling 2026-11-08: no hard cut in mid air): its brightness fades to 0 from BEAM_FADE_FULL to BEAM_FADE_ZERO of the cycle, before the
+ * far plane or the model's end cut it (beam_fade). Campaign only. */
+#if !DCE_MULTIPLAYER
+#define BEAM_EMITTER_MODEL "levels\\a30\\devices\\beam emitter\\beam emitter"
+#define BEAM_NODE 1
+#define BEAM_SCALE_0 0.49505001f
+#define BEAM_SCALE_1 1.0f
+#define BEAM_RISE_WU 1089.28f
+#define BEAM_Z_LO (-341.334f)
+#define BEAM_Z_HI 14.127f
+#define BEAM_FADE_FULL 0.20f
+#define BEAM_FADE_ZERO 0.35f   /* the column top (BEAM_RISE_WU x t + BEAM_Z_HI x scale) is 389 wu up here: under the 400 wu far plane (#85) */
+static float beam_t(const device_t *dev) {   /* the clip fraction 0..1 pose_device samples (frame = position x (N - 1); the beam's clip has 2 frames, no loop flag) */
+    return shz_clampf(dev->dflags & DEVICE_F_REVERSED ? 1.0f - dev->position : dev->position, 0.0f, 1.0f);
+}
+static float beam_fade(const device_t *dev) {
+    return shz_clampf(shz_divf(BEAM_FADE_ZERO - beam_t(dev), BEAM_FADE_ZERO - BEAM_FADE_FULL), 0.0f, 1.0f);
+}
+static float beam_rgb[3] = { 1.0f, 1.0f, 1.0f };   /* draw_regions: the beam's additive parts at beam_fade (draw_models sets it per placement) */
+/* Where the posed column is (device_posed_bounds: it has no collision box): node 1 rides BEAM_RISE_WU x t up the model's z and holds BEAM_Z_LO..BEAM_Z_HI x its scale. */
+static void beam_bounds(const placement_t *pl, const device_t *dev, float centre[3], float *radius) {
+    const float t = beam_t(dev), sc = shz_lerpf(BEAM_SCALE_0, BEAM_SCALE_1, t);
+    const float along = (BEAM_RISE_WU * t + 0.5f * (BEAM_Z_LO + BEAM_Z_HI) * sc) * pl->scale;
+    for (int k = 0; k < 3; k++) centre[k] = pl->pos[k] + pl->r[k * 3 + 2] * along;   /* r row k, column 2: the model's z axis in world */
+    *radius = (0.5f * (BEAM_Z_HI - BEAM_Z_LO) * sc + 2.0f) * pl->scale;   /* + 2 wu: the column's 1.83 wu half width */
+}
+#endif
 static void pose_device(const model_t *m, const device_t *dev, anim_mat_t skin[]) {
     anim_orient_t o[ANIM_MAX_NODES];
     anim_mat_t world[ANIM_MAX_NODES], root;
@@ -8794,6 +8827,12 @@ static void pose_device(const model_t *m, const device_t *dev, anim_mat_t skin[]
     }
     anim_mat_identity(&root);
     anim_world(set, o, &root, world);
+#if !DCE_MULTIPLAYER
+    if (m->beam_emitter) {   /* #171: the clip's node scale, lerped as OpenCE interpolates the two frames; scaled after the walk, so only this node's own vertices take it */
+        const float sc = shz_lerpf(BEAM_SCALE_0, BEAM_SCALE_1, beam_t(dev));
+        for (int c = 0; c < 3; c++) world[BEAM_NODE].col[c] = shz_vec3_scale(world[BEAM_NODE].col[c], sc);
+    }
+#endif
     rig_skin(m->rig, world, skin);
 }
 
@@ -10878,6 +10917,9 @@ static int load_models(const char *name) {
             models[p->model].door_named = slash && strstr(slash + 1, "door") != NULL;
             models[p->model].blast_gate = slash && !strncmp(slash + 1, "door blast", 10);
             models[p->model].door_airlock = slash && !strcmp(slash + 1, "door airlock");
+#if !DCE_MULTIPLAYER
+            models[p->model].beam_emitter = dn && !strcmp(dn, BEAM_EMITTER_MODEL) && models[p->model].nodes > BEAM_NODE;   /* #171 */
+#endif
         }
         if (p->kind == 5 && campaign_mode && !cinema_mode) door_far_attach(pakf, table, mcount, loaded_as, &models[p->model]);   /* a far blast door's closed model: resident, its mesh textures requested */
         /* DCPL bytes 30-31 (profile cull_distance): draw distance in tenths of a world unit, 0 = the defaults below
@@ -13997,6 +14039,37 @@ static void chest_light_update(void) {   /* she was drawn last frame: the light 
 #else
 #define CHEST_UPDATE() ((void)0)
 #endif
+#if !DCE_MULTIPLAYER
+/* #171: the a30 beam's light and its 'beam flare' sit on node 1 'frame beam', which rides up with the machine's position (OpenCE object_get_marker_by_name reads the
+ * node's matrix of this tick; the load pose above is the bind pose). Once a tick, the lights of the beam placements take place x skin[node] x bind[node] x marker. */
+static uint32_t beam_follow_tick = UINT32_MAX;
+static void beam_lights_follow(void) {
+    if (cinema_mode || beam_follow_tick == gameplay.tick) return;
+    beam_follow_tick = gameplay.tick;
+    for (uint32_t i = 0; i < dyn_set.light_count; i++) {
+        const dynlight_light_def_t *L = &dyn_set.lights[i];
+        const int j = dyn_set.placement[L->object];
+        if (!dyn_set.placed[i] || j < 0) continue;
+        const placement_t *pl = &placements[j];
+        const model_t *m = &models[pl->model];
+        if (!m->beam_emitter || pl->device < 0 || !device_posable(m)) continue;
+        unsigned node = 0;
+        anim_mat_t skin[ANIM_MAX_NODES], local, place, bind, a, b, world;
+        if (!L->marker[0] || !model_marker(m, L->marker, pl->variant, &node, &local)) continue;   /* at node 0: it does not ride */
+        pose_device(m, &devices.dev[pl->device], skin);
+        placement_matrix(pl, &place);
+        model_node_bind(m, node, &bind);
+        anim_mat_mul(&place, &skin[node], &a);
+        anim_mat_mul(&a, &bind, &b);
+        anim_mat_mul(&b, &local, &world);
+        float *p = dyn_set.pose[i];
+        p[0] = world.elem[9]; p[1] = world.elem[10]; p[2] = world.elem[11];   /* the axes stay the load ones: the clip only lifts and scales the node */
+        dyn_set.cluster[i] = (int16_t)cluster_at(p);
+    }
+}
+#else
+#define beam_lights_follow() ((void)0)
+#endif
 static void dyn_frame_update(void) {
     CHEST_UPDATE();
     dyn_lights_on = 0;
@@ -14022,6 +14095,7 @@ static void dyn_frame_update(void) {
             dyn_set.incoming[i][k] = o->in_mode[k] ? (dev ? objfunc_device_input(o->in_mode[k], &din) : 0.0f) : o->in_const[k];
     }
     dynlight_update_functions(&dyn_set, ticks);
+    beam_lights_follow();
     dynlight_frame(&dyn_set, &dyn_frame, cam, (float)ticks * (1.0f / 30.0f), dyn_cluster_visible, NULL);
     dyn_frame_finish();
 }
@@ -14780,6 +14854,7 @@ static float placement_cam_dist2(const placement_t *pl) {
  * ADAPTATION: after the part's own additive pass, each band layer (pad[1] LAYER_MUL) is drawn over it as screen x band (multiply_header, DESTCOLOR x ZERO,
  * flat white), so the room right behind the holo darkens with it. Never the added-layer loop's (it skips these). */
 #define TA_LAYER_MUL(L) ((L)->pad[1] == 1)
+#define TA_LAYER_ALWAYS(L) ((L)->pad[1] == 2)   /* #171 texanim.py LAYER_ALWAYS: an added layer drawn on a model that is neither device driven nor a holo (the a30 beam emitter's V scroll) */
 /* #108: the face's stage constant (texanim.py MULTIPLIED_BAND_GAIN, pad[2]: a byte a channel / 200) as the base pass's tint, NULL none. Additive parts only (kind 2). */
 static float ta_mul_rgb[3];
 static const float *ta_mul_gain(const model_t *m, int shader) {
@@ -14995,6 +15070,9 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             if (draw_holo_screen) chk_holo++;   /* gameplay only: a baked scene keeps b10's screen look (x10 unchanged) */
             draw_tint = kind == 2 ? (m->energy_deck ? bridge_blue_tint : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             if (kind == 2 && !draw_tint && translucent && m->ta_layer && TA_LAYER_MUL(&m->ta_layer[0])) draw_tint = ta_mul_gain(m, shader);   /* #108 the Library holograms' stage constant */
+#if !DCE_MULTIPLAYER
+            if (kind == 2 && m->beam_emitter) draw_tint = beam_rgb;   /* #171 the beam's soft end; its scroll layer pass below keeps it */
+#endif
             draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && !(m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m ? cc_colour.rgb[(m->cc[shader] & 15u) - 1] : NULL;   /* step 1 */
             if (sh4) {   /* this instance's tubes, blocker and pulse (a few FSCA), its phase from draw_weapon_mesh */
                 sh4der_blade_prepare(&sh4der_fr, sh4der_blade_params_now(), sh4der_tick() + sh4der_phase, 1.0f);   /* fade 1: the port has no active camouflage */
@@ -15015,7 +15093,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
  * (stage 0 readout x face alpha, stage 1 + face x band: tools/assets/holo_merge.py:8-10).
              * The bridge decks are not holo shaders and keep their layers. */
             const int holo_layers = draw_holo_screen || (ta_layers_on && m->ta_layer && translucent && texanim_device_driven(&m->ta_hdr) && shader_is_holo(m, shader));
-            if (ta_layers_on && m->ta_layer && translucent && (texanim_device_driven(&m->ta_hdr) || draw_holo_screen))   /* CE PULSE: a device-driven model's extra layers (the bridge decks), each its own added pass */
+            if (ta_layers_on && m->ta_layer && translucent && (texanim_device_driven(&m->ta_hdr) || draw_holo_screen || TA_LAYER_ALWAYS(&m->ta_layer[0])))   /* CE PULSE: a device-driven model's extra layers (the bridge decks), each its own added pass */
                 for (unsigned li = 0; li < m->ta_layer_count; li++) {
                     if (holo_flip_active) break;   /* HOLO FLIPBOOKS: the frame is the whole display, no added layer */
                     const texanim_layer_t *L = &m->ta_layer[li];
@@ -16481,6 +16559,9 @@ static const device_t *big_machine(const placement_t *pl) {
 static float object_reach_rule(const model_t *m, const placement_t *pl, int *fades) {
     *fades = 0;
     if (m->bridge_always && pl->kind == 5) return shz_fmaxf(far_gameplay, 50.0f);   /* her ruling 2026-10-30: the a30 bridge always draws, cinematic included, up to 50 wu at least */
+#if !DCE_MULTIPLAYER
+    if (!cinema_mode && m->beam_emitter && pl->kind == 5) return shz_fmaxf(map_far, far_gameplay);   /* #171 (Lead ruling 2026-11-08): the a30 beams ignore OBJECT / DRAW DISTANCE; the frustum stays, beam_fade ends them before the far plane */
+#endif
     if (!cinema_mode && big_machine(pl)) return far_gameplay;   /* #105 B1: a big machine, no object reach (above) */
     if (cinema_mode || m->distant) return 0.0f;
     if (pl->vehicle) {
@@ -17254,6 +17335,11 @@ static void c1_debug_line(uint32_t k, const placement_t *pl, uint32_t any, int l
 
 #endif /* HALO_CULL_PROBE */
 
+#if !DCE_MULTIPLAYER
+#define BEAM_POSED_BOUNDS(m, pl, c, r) ((m)->beam_emitter ? (beam_bounds((pl), &devices.dev[(pl)->device], (c), (r)), 1) : 0)   /* #171: the beam has no box */
+#else
+#define BEAM_POSED_BOUNDS(m, pl, c, r) 0
+#endif
 /* A posed machine's world bounds: the union of its collision boxes this frame (devices_refresh_poses poses them). OpenCE updates an object's bounds from its animated
  * nodes and finds it by those (render_objects.c :423 find_rendered_objects -> structure_visibility_find_objects); the port's placement origin, radius and cluster bits are the
  * bind pose, so a platform that rode away from its rest pose (c10 lift_a, d40 elevator, the energy bridge slabs) was culled by the cluster, range and frustum tests of a
@@ -17476,6 +17562,9 @@ static void draw_models(int translucent) {
         const model_t *m = &models[pl->model];
         int reach_fades = 0;
         if (translucent) (void)object_reach_rule(m, pl, &reach_fades);
+#if !DCE_MULTIPLAYER
+        if (m->beam_emitter && pl->device >= 0 && !cinema_mode && beam_fade(&devices.dev[pl->device]) <= 0.0f) continue;   /* #171: the beam faded out, nothing to draw */
+#endif
         const float veil_a = placement_veil(pl);   /* ENEMY HIDE: 0 hidden; a card cannot fade, so it shows from half way */
         if (veil_a <= 0.0f || (veil_a < 0.5f && placement_may_card(m, pl))) continue;
         if (placement_may_card(m, pl) && !device_posed(m, pl)) {
@@ -17486,9 +17575,12 @@ static void draw_models(int translucent) {
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
         float posed_centre[3] = { 0.0f, 0.0f, 0.0f }, posed_radius = 0.0f;
         int moved_away = 0;   /* a posed machine whose bounds left its bind sphere (a lift, a bridge slab): range, cluster and frustum read where it is now */
-        if ((!cinema_mode || cinema_devices) && pl->kind == 5 && device_posed(m, pl) && device_posed_bounds(pl, posed_centre, &posed_radius)) {
+        if ((!cinema_mode || cinema_devices) && pl->kind == 5 && device_posed(m, pl) && (BEAM_POSED_BOUNDS(m, pl, posed_centre, &posed_radius) || device_posed_bounds(pl, posed_centre, &posed_radius))) {
             const float ox = posed_centre[0] - pl->pos[0], oy = posed_centre[1] - pl->pos[1], oz = posed_centre[2] - pl->pos[2], rr = m->radius * pl->scale;
             moved_away = shz_mag_sqr3f(ox, oy, oz) > rr * rr;
+#if !DCE_MULTIPLAYER
+            moved_away |= m->beam_emitter;   /* #171: its bind sphere (50 wu) never held the column: always the posed bounds */
+#endif
             if (moved_away) { dx = posed_centre[0] - cam[0]; dy = posed_centre[1] - cam[1]; dz = posed_centre[2] - cam[2]; }
         }
         const device_t *big_scene = cinema_mode ? big_machine(pl) : NULL;   /* #105 B2: a big machine in a baked scene, its OpenCE bounding sphere (big_machine) */
@@ -17883,6 +17975,9 @@ static void draw_models(int translucent) {
         const model_t *const mp_dm = mp_body_pick(m, pl);   /* a female match player: her mesh (same nodes: this skin; pose_cull_setup and draw_regions take it too) */
 #else
 #define mp_dm m   /* the campaign ELF: the level's mesh (a macro: a new declaration moved GCC's choices in lamp_bake_apply, SH-4 2026-11-03) */
+#endif
+#if !DCE_MULTIPLAYER
+        if (m->beam_emitter && pl->device >= 0) beam_rgb[0] = beam_rgb[1] = beam_rgb[2] = beam_fade(&devices.dev[pl->device]);   /* #171 */
 #endif
         build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
         if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);   /* after build_ctx: it reads her node rows; zero cost beyond 1.0 wu (the distance fade turns it off) */
@@ -19941,8 +20036,25 @@ static void draw_lift_halos(void) {
 #define LENS_FLARE_REACH 60.0f
 #define LENS_FLARE_LIFT 0.03f      /* PORT: wu toward the camera, so the glow is not buried in the lamp's own housing */
 #define LENS_FLARE_MIN_PX 2.0f     /* PORT: the smallest half size in output pixels (the alert light's 0.2 wu is 1 px at 30 wu) */
+
+/* a30 beam emitter (#171, F-A30-BEAM-FLARE; Lead ruling 2026-11-08, v3'). OpenCE cycles the emitter (machine type 2, pose_device's note): the lens flare of the beam light at the
+ * 'beam flare' marker (export_dynamic_lights.py BEAM_FLARE_MARKER) rides up with node 1 (beam_lights_follow) and fades with the beam (beam_flare_fade); it has no flare reach.
+ * DEPARTURES (Gouache's look rules, no OpenCE source: object_lights.c places the flare at the marker and rasterizer_lights.c:1060 sizes it from the tag radius bounds x
+ * intensity): BEAM_FLARE_HALF of the tag radius, and its half size capped at BEAM_FLARE_MAX_PX output pixels (a close camera never makes a screen wide star). The flash
+ * sheet cell is one quad: its arms never reach past the quad, so the arm span stays within 2 x the glow radius. Campaign only, compiled out of the MP image. */
+#if !DCE_MULTIPLAYER
+#define BEAM_FLARE_HALF 0.5f
+#define BEAM_FLARE_MAX_PX 160.0f
+static float beam_flare_fade(const dynlight_flare_def_t *f) {   /* #171: the flare rides the beam, so it fades with it (beam_fade) */
+    const int j = f->beam ? dyn_set.placement[dyn_set.lights[f->light].object] : -1;
+    return j >= 0 && placements[j].device >= 0 && models[placements[j].model].beam_emitter ? beam_fade(&devices.dev[placements[j].device]) : 1.0f;
+}
+#else
+#define beam_flare_fade(f) 1.0f
+#endif
 static void draw_lens_flares(void) {
     if (!dyn_set.flare_count || !campaign_mode || !walk_mode || cinema_mode || matfx_tier() <= 0 || verts_left <= 24 || !fx_sheet_ready(FX_SHEET_FLASH)) return;
+    beam_lights_follow();   /* once a tick: also when OBJECT LIGHTING has no live lights */
     uint16_t pick[LENS_FLARE_FRAME_MAX];
     float pick_d[LENS_FLARE_FRAME_MAX];
     int n = 0;
@@ -19952,7 +20064,11 @@ static void draw_lens_flares(void) {
         const float *p = dyn_set.pose[f->light];
         const float reach = f->far_fade > 0.0f ? f->far_fade : LENS_FLARE_REACH;
         const float dx = p[0] - cam[0], dy = p[1] - cam[1], dz = p[2] - cam[2], dd = shz_mag_sqr3f(dx, dy, dz);
+#if DCE_MULTIPLAYER
         if (dd >= reach * reach) continue;
+#else
+        if (dd >= reach * reach && !f->beam) continue;   /* #171 (Lead ruling 2026-11-08): the beam flare has no reach; the frustum and its cluster stay */
+#endif
         if (dyn_set.cluster[f->light] >= 0 && !dyn_cluster_visible(dyn_set.cluster[f->light], NULL)) continue;
         int at = n;
         if (n == LENS_FLARE_FRAME_MAX) {   /* full: replace the farthest when this one is nearer */
@@ -19980,15 +20096,23 @@ static void draw_lens_flares(void) {
         else if (f->scale_fn == 3) cos_in = shz_dot6f(fwd_axis[0], fwd_axis[1], fwd_axis[2], eye[0], eye[1], eye[2]);
         const float depth = len * shz_dot6f(fwd_axis[0], fwd_axis[1], fwd_axis[2], eye[0], eye[1], eye[2]);
         if (depth <= near_z) continue;
-        const float b = dynlight_flare_brightness(f, depth, fr.scale, dynlight_flare_cone(f, cos_in)) * fr.alpha;
+        const float b = dynlight_flare_brightness(f, depth, fr.scale, dynlight_flare_cone(f, cos_in)) * fr.alpha * beam_flare_fade(f);
         if (!(b > 0.0f)) continue;   /* also a NaN */
         float w[3] = { fr.pos[0] - eye[0] * LENS_FLARE_LIFT, fr.pos[1] - eye[1] * LENS_FLARE_LIFT, fr.pos[2] - eye[2] * LENS_FLARE_LIFT }, c[3];
         to_camera(w, c);
         if (c[2] <= near_z || c[2] >= FAR_Z) continue;
         float radius = shz_lerpf(f->radius_lo, f->radius_hi, fr.scale) * lamp_knob(GH_LP_FLARE_SIZE);
         if (f->refl_flags & 2u) radius *= depth;   /* _lens_flare_reflection_radius_not_scaled_by_distance_bit */
+#if !DCE_MULTIPLAYER
+        if (f->beam) radius *= BEAM_FLARE_HALF;   /* #171 DEPARTURE (Gouache): half the tag radius */
+#endif
         const float inv = shz_invf_fsrra(c[2]);
+#if DCE_MULTIPLAYER
         const float r = shz_fmaxf(radius * focal * inv * rscale, LENS_FLARE_MIN_PX);
+#else
+        const float r = f->beam ? shz_clampf(radius * focal * inv * rscale, LENS_FLARE_MIN_PX, BEAM_FLARE_MAX_PX * rscale)   /* #171: the beam flare's 160 px cap */
+                                : shz_fmaxf(radius * focal * inv * rscale, LENS_FLARE_MIN_PX);
+#endif
         const float sx = 320.0f * rscale + scr_off + c[0] * inv * focal * xsq * rscale, sy = 240.0f * rscale - c[1] * inv * focal * rscale;
         if (sx + r < 0.0f || sx - r > 640.0f * rscale || sy + r < 0.0f || sy - r > 480.0f * rscale) continue;
         const float bl = b * lamp_knob(GH_LP_FLARE_LV), bs = bl > 1.0f ? 1.0f : bl;
