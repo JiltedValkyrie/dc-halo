@@ -59,7 +59,8 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define WEAPONS_BIN_V14 14       /* still read: the perception rows without the grenade dive chance (52 B, WPN_PERCEP_V14)  */
 #define WPN_PERCEP_V14 52
 #define WEAPONS_BIN_V15 15       /* still read: no decal sizes (the bytes were pad, zero) */
-#define WEAPONS_BIN_VERSION 16   /* 16: the decal size bounds of the responses and projectiles (F-DECAL-SIZES); 15: the perception row + grenade_dive + dive_distance (60 B); 14: the perception rows (parallel to the variants); 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
+#define WEAPONS_BIN_V16 16       /* still read, LOUDLY: no tracer cadence byte (#172): bullet tracers OFF and one WEAPONS line at load (rebake weapons) */
+#define WEAPONS_BIN_VERSION 17   /* 17: the trigger's rounds_between_tracers byte (#172, F-BULLET-TRACERS); 16: the decal size bounds of the responses and projectiles (F-DECAL-SIZES); 15: the perception row + grenade_dive + dive_distance (60 B); 14: the perception rows (parallel to the variants); 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
                                 * charge / super detonation sounds, the damage passthrough penalty; 7: the actors' defense block; 8: the actors' change colours and
                                 * shader tints; 9: the change colour palettes; 10: the weapons' zoom in / out sounds; 11: the spatter blocks (blood on characters).
                                 * 10 is still read (no spatter); an older file is refused. */
@@ -145,6 +146,7 @@ static struct {
     unsigned trigger_count, grenade_count, variant_count, item_count, projectile_count, response_count, damage_count, body_count;
     unsigned player_body;
     int loaded;
+    int tracers;   /* #172: 1 when the file carries the tracer cadence byte (v17); a stale v16 file reads 0 there = a tracer every round, so the tracers stay off */
 } table;
 
 /* a10 pistol and assault rifle as weapons.bin has them (weapons\pistol\pistol, weapons\assault rifle\assault rifle). */
@@ -250,7 +252,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     memset(&h, 0, sizeof(h));
     if (!data || size < v10_size) return -1;
     memcpy(&h, data, v10_size);
-    if (memcmp(h.magic, "DCWP", 4) || (h.version != WEAPONS_BIN_V10 && h.version != WEAPONS_BIN_V11 && h.version != WEAPONS_BIN_V12 && h.version != WEAPONS_BIN_V13 && h.version != WEAPONS_BIN_V14 && h.version != WEAPONS_BIN_V15 && h.version != WEAPONS_BIN_VERSION)) return -1;
+    if (memcmp(h.magic, "DCWP", 4) || (h.version != WEAPONS_BIN_V10 && h.version != WEAPONS_BIN_V11 && h.version != WEAPONS_BIN_V12 && h.version != WEAPONS_BIN_V13 && h.version != WEAPONS_BIN_V14 && h.version != WEAPONS_BIN_V15 && h.version != WEAPONS_BIN_V16 && h.version != WEAPONS_BIN_VERSION)) return -1;
     const int spatter = h.version >= WEAPONS_BIN_V11;
     const int percep = h.version >= WEAPONS_BIN_V14;
     const uint32_t percep_stride = h.version >= WEAPONS_BIN_V15 ? (uint32_t)sizeof(wpn_percep_t) : WPN_PERCEP_V14;
@@ -434,7 +436,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     memcpy(table.items, p + h.item_off, sizeof(wpn_item_t) * h.item_count);
     memcpy(table.projectiles, p + h.projectile_off, sizeof(wpn_projectile_def_t) * h.projectile_count);
     memcpy(table.responses, p + h.response_off, sizeof(wpn_response_t) * h.response_count);
-    if (h.version < WEAPONS_BIN_VERSION) {   /* before v16 the decal bytes were pad: no size, the engine's defaults */
+    if (h.version < WEAPONS_BIN_V16) {   /* before v16 the decal bytes were pad: no size, the engine's defaults */
         for (unsigned i = 0; i < h.projectile_count; i++) table.projectiles[i].decal_lo = table.projectiles[i].decal_hi = 0;
         for (unsigned i = 0; i < h.response_count; i++) table.responses[i].decal_lo = table.responses[i].decal_hi = 0;
     }
@@ -481,6 +483,9 @@ int weapon_defs_load(const void *data, uint32_t size) {
     table.variant_count = h.variant_count; table.item_count = h.item_count;
     table.projectile_count = h.projectile_count; table.response_count = h.response_count;
     table.damage_count = h.damage_count; table.body_count = h.body_count; table.player_body = h.player_body;
+    table.tracers = h.version >= WEAPONS_BIN_VERSION;
+    if (!table.tracers)   /* once per load, never per frame: a stale bin must not pass silently (Lead 2026-11-08) */
+        printf("WEAPONS: weapons.bin v%u has no tracer cadence (#172): bullet tracers OFF, rebake weapons\n", (unsigned)h.version);
     table.loaded = 1;
     return 0;
 }
@@ -512,6 +517,7 @@ int weapon_defs_load_file(const char *path) {
 }
 
 int weapon_defs_loaded(void) { return table.loaded; }
+int weapon_tracers_known(void) { return table.loaded && table.tracers; }
 void weapon_defs_reset(void) { table.loaded = 0; }
 
 const wpn_def_t *weapon_def(unsigned kind) {

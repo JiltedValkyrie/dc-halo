@@ -43,7 +43,7 @@ difficulty + damage data, v3 the weapon expansion, W1; an older file is refused 
       illumination_recovery f32, projectile_def u16 (index into the projectile block, 0xFFFF none), pad 2,
       damage u32 (impact damage, else attached), velocity_initial, velocity_final,
       gravity_scale, guided_angular_velocity, maximum_range f32 (world units per tick, units), projectile_flags u32,
-      damage_min, damage_lo, damage_hi f32, hitscan u8 (port: initial velocity >= HITSCAN_VELOCITY), pad 3,
+      damage_min, damage_lo, damage_hi f32, hitscan u8 (port: initial velocity >= HITSCAN_VELOCITY), rounds_between_tracers u8 (#172: the tag's `projectiles between contrails`, 0..255; 0 in an older file), pad 2,
       effects[2] x 32B {fire_effect, misfire_effect, empty_effect, fire_sound, misfire_sound, empty_sound, firing_damage u32,
                         shots_lo, shots_hi u16}
       The player weapons' triggers come first (in kind order), then the triggers of every other weapon an actor variant
@@ -210,7 +210,7 @@ import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: 
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 16   # 16: the decal size bounds (F-DECAL-SIZES): the response record's 2 pad bytes = the default effect's first decal radius lo / hi, the projectile record's = its detonation effect's (1/1000 wu, 0 none); 15: the perception row + the actr's `dive from grenade chance` + the unit's `distance of dive anim` (52 -> 60 B); 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
+VERSION = 17   # 17: the trigger's rounds_between_tracers byte (#172, was pad); 16: the decal size bounds (F-DECAL-SIZES): the response record's 2 pad bytes = the default effect's first decal radius lo / hi, the projectile record's = its detonation effect's (1/1000 wu, 0 none); 15: the perception row + the actr's `dive from grenade chance` + the unit's `distance of dive anim` (52 -> 60 B); 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
               # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies;
               # 5: the player's melee block; 6: vehicle weapons, mounts, charge / super detonation sounds (this file's docstring);
               # 7: the actors' defense block (Defenses: the actr defensive block of the kinds the runtime models; header + defense_off, count);
@@ -239,7 +239,7 @@ MAX_RESPONSES = 116   # src/weapon.c (F-DECAL-SIZES: 96 -> 116, c40 110)
 
 HEADER_V10 = "<4s6H5I2H2I5I4HI2H3I2H3fI2H2I2H2I2H"   # v10 (144 B); v9: + pick_off, palette_off u32, palette_count u16, pad u16; v8: + appear_off, tint_off u32, tint_count u16, pad u16; v6: + vehicle_weapon_count, mount_count, vfire_off, mount_off, sound_off, vehicle_collision u16, pad u16, its damage min / lo / hi; v7: + defense_off u32, defense_count u16, pad u16
 WEAPON = "<I4sI4B4hhHHH5f4ff7IhH%dH%dI2I2B2x2fI2I" % (FP_COUNT, FP_COUNT)   # v10: + zoom_in_sound, zoom_out_sound u32; v6: zoom_levels u8, chamber_ticks u8, pad 2; the last u32 is charge_sound
-TRIGGER = "<I4f4h4f3f2H2B3H3fH2xI5fI3fB3x"
+TRIGGER = "<I4f4h4f3f2H2B3H3fH2xI5fI3fBB2x"
 EFFECT = "<7I2H"
 GRENADE = "<2I2BH4f3I5fI2H2I"
 VARIANT = "<6I2H3f2H2f2H6IHHf24s32s"
@@ -789,6 +789,11 @@ class Projectiles:
         return self.by_tag[dep.tag.index]
 
 
+def tracer_gap(t):
+    """rounds_between_tracers (#172, OpenCE weapon_definitions.h:124 / items/weapons.c:2582): the tag's `projectiles between contrails`, clamped to a byte."""
+    return min(255, max(0, int(t["projectiles between contrails"])))
+
+
 def trigger_record(t, reg):
     proj = t["projectile"]
     p = proj.tag.node if proj else None
@@ -815,7 +820,7 @@ def trigger_record(t, reg):
                        v0, float(p["final velocity"]) if p else 0.0, float(p["air gravity scale"]) if p else 0.0,
                        float(p["guided angular velocity"]) if p else 0.0, float(p["maximum range"]) if p else 0.0,
                        int(p["projectile flags"]) if p else 0,
-                       *damage_values(damage), int(v0 >= HITSCAN_VELOCITY))
+                       *damage_values(damage), int(v0 >= HITSCAN_VELOCITY), tracer_gap(t))
     out = head + b"".join(struct.pack(EFFECT, *e) for e in effects)
     info = dict(rate_of_fire=rof, error_angle=angle, projectile=idx(proj), projectile_def=reg.add(proj), damage=idx(damage), velocity=v0,
                 hitscan=v0 >= HITSCAN_VELOCITY, heat=float(t["heat generated per round"]), age=float(t["age generated per round"]),
