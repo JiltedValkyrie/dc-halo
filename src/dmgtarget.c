@@ -27,7 +27,8 @@ int dmgt_load(const char *path) {
         target_t *t = &targets[i];
         uint32_t flags;
         memcpy(&t->name, row, 4); memcpy(t->pos, row + 4, 12); memcpy(&t->radius, row + 16, 4); memcpy(&t->max_body, row + 20, 4); memcpy(&flags, row + 24, 4);
-        if (!(t->radius > 0.0f) || !(t->max_body >= 0.0f) || !finite_f32(t->pos[0]) || !finite_f32(t->pos[1]) || !finite_f32(t->pos[2])) { fclose(f); target_count = 0; return -1; }
+        /* finite_f32 first: under -ffinite-math-only `!(x >= 0)` compiles to `0 > x`, which a NaN passes (sh-elf-gcc 15.2, tests/test_finite_f32.py) */
+        if (!finite_f32(t->radius) || !(t->radius > 0.0f) || !finite_f32(t->max_body) || t->max_body < 0.0f || !finite_f32(t->pos[0]) || !finite_f32(t->pos[1]) || !finite_f32(t->pos[2])) { fclose(f); target_count = 0; return -1; }
         t->vitality = 1.0f; t->damageable = (flags & 1u) ? 0 : 1;
     }
     fclose(f);
