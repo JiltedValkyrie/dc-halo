@@ -1,5 +1,5 @@
 /* VIDEO FILTER (#155): the PVR half. src/crt_filter.h has the look, the departure and the numbers.
- * VRAM, made on the first draw after a PVR start, none at OFF: FLATSCREEN 128 B (line texture); DAD'S TV 128 B (T1) + 2,048 B (corner mask) + 8,192 B (band tile, only while
+ * VRAM, made on the first draw after a PVR start, none at OFF: FLATSCREEN 128 B (its dot + line texture); DAD'S TV 128 B (T1) + 2,048 B (corner mask) + 8,192 B (band tile, only while
  * VRAM keeps CRT_BAND_RESERVE). A failed allocation leaves that part out.
  * TA a frame: FLATSCREEN 5 quads (20 vertices); DAD'S TV 9 + the head-switch 3, the dropout 1 (two frames now and then), the band 4 (4 s, about one roll in 30 s) = up to 17 quads, 68 vertices.
  * Fill: one full-screen multiply layer (both, as the old line quad), the band 2 x 36 rows, the head-switch 2 x 8 rows.
@@ -32,13 +32,13 @@ static void cxt_over(pvr_poly_cxt_t *c) {
     c->depth.write = PVR_DEPTHWRITE_DISABLE;
 }
 
-/* The frame x the texel x the corners' flicker (#199): FLATSCREEN's line texture or DAD'S TV's T1. Also the colour-only headers (no VRAM). */
+/* The frame x the texel (x the corners' flicker: DAD'S TV): FLATSCREEN's dots + lines (crt_flat_texel) or DAD'S TV's T1. Also the colour-only headers (no VRAM). */
 static int tex_make(pvr_ptr_t *mem, uint8_t *ready, pvr_poly_hdr_t *hdr, int t1) {
     if (*ready) return *ready == 1;
     *ready = 2;
     uint16_t px[CRT_LINE_SIDE * CRT_LINE_SIDE] __attribute__((aligned(32)));
     for (unsigned y = 0; y < CRT_LINE_SIDE; y++)
-        for (unsigned x = 0; x < CRT_LINE_SIDE; x++) px[y * CRT_LINE_SIDE + x] = t1 ? crt_t1_texel(x, y) : crt_line_texel(y);
+        for (unsigned x = 0; x < CRT_LINE_SIDE; x++) px[y * CRT_LINE_SIDE + x] = t1 ? crt_t1_texel(x, y) : crt_flat_texel(x, y);
     if (!(*mem = pvr_mem_malloc(sizeof(px)))) return 0;
     pvr_txr_load(px, *mem, sizeof(px));
     pvr_poly_cxt_t c;
@@ -274,8 +274,8 @@ void crt_filter_draw(float x0, float w, float h) {
         const float u0 = CRT_T1_U0 + (crawl ? CRT_T1_CRAWL : 0.0f);
         quad(&t1_hdr, x0, 0.0f, x1, h, u0 / (float)CRT_LINE_SIDE, 0.0f, (u0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);
         dads_moments(x0, x1, h, s, ms);
-    } else
-        quad(&line_hdr, x0, 0.0f, x1, h, 0.0f, 0.0f, w / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);   /* one texel a pixel: a dark row every second row */
+    } else   /* FLATSCREEN (her order): the dots at T1's 4/3 texel a pixel, still; white: no flicker, nothing moves */
+        quad(&line_hdr, x0, 0.0f, x1, h, CRT_T1_U0 / (float)CRT_LINE_SIDE, 0.0f, (CRT_T1_U0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, white);
     const float e = CRT_HAZE_PX * s;
     const uint32_t on = CRT_HAZE_ALPHA << 24 | CRT_HAZE_RGB, off = CRT_HAZE_RGB;
     const uint32_t top[4] = { on, on, off, off }, bottom[4] = { off, off, on, on }, left[4] = { on, off, on, off }, right[4] = { off, on, off, on };

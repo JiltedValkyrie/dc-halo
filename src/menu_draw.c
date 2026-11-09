@@ -762,7 +762,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "%s", margins[v->hud_margin]); break;
         case VROW_FILTER:   /* #155: a picture look, no preset sets it; the drawing is level.c's (Cortana) */
             *label = "FILTER";
-            *note = v->crt_filter == VIDEO_CRT_FLAT ? "An old flat TV: fine lines, soft glow, faint flicker."
+            *note = v->crt_filter == VIDEO_CRT_FLAT ? "An old flat TV: fine lines, colour dots, a soft glow."
                   : v->crt_filter == VIDEO_CRT_TV ? "Teleport back to the year 2001, slam sugary beverages and crunchy snacks."
                   : v->crt_filter == VIDEO_CRT_GRAMPA ? "Wood paneling, a haze of smoke, a tube older than the couch."
                   : "A clean picture.";
