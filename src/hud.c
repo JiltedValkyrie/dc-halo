@@ -62,6 +62,8 @@ void hud_shutdown(void) {
     hud_game_release();
     for(int i=0;i<2;i++) { if(fonts[i].atlas) pvr_mem_free(fonts[i].atlas); fonts[i].atlas=NULL; }
 }
+/* #159: a hidden menu chevron (font.h FONT_GHOST_*) measures as '<' / '>' and draws nothing */
+static unsigned ghost_char(unsigned c) { return c==(unsigned char)FONT_GHOST_LT?'<':c==(unsigned char)FONT_GHOST_GT?'>':c; }
 static void text_draw(int small,float x,float y,const char *text,float scale,unsigned max_columns,uint32_t color) {
     const text_atlas_t *font=&fonts[small];
     if(!font->atlas || !text || !max_columns) return;
@@ -71,6 +73,7 @@ static void text_draw(int small,float x,float y,const char *text,float scale,uns
     for(;*text && y<480;text++) {
         unsigned c=(unsigned char)*text;
         if(c=='\n' || column==max_columns) { x=left;y+=font_line_height(small?FONT_SMALL:FONT_LARGE)*k;column=0;if(c=='\n') continue; }
+        if(ghost_char(c)!=c) { x+=font->advance[ghost_char(c)-32]*k;column++;continue; }
         unsigned cell;
         if(c==0xF1) cell=HUD_CELL_NTILDE;
         else { if(c<32 || c>126) c='?'; cell=c-32; }
@@ -118,7 +121,7 @@ float hud_text_width(const char *text,float scale) {
     float k=scale*SIZE_BOOST,w=0;
     if(!text || !font->atlas) return 0;
     for(;*text;text++) {
-        unsigned c=(unsigned char)*text;
+        unsigned c=ghost_char((unsigned char)*text);
         if(c<32 || c>126) c='?';
         w+=font->advance[c-32]*k;
     }
@@ -130,7 +133,7 @@ float hud_small_text_width(const char *text) {
     float w=0;
     if(!text || !font->atlas) return 0;
     for(;*text;text++) {
-        unsigned c=(unsigned char)*text;
+        unsigned c=ghost_char((unsigned char)*text);
         if(c<32 || c>126) c='?';
         w+=font->advance[c-32];
     }

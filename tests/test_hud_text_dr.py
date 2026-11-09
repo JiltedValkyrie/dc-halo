@@ -17,7 +17,8 @@ HUD = (ROOT / "src/hud.c").read_text()
 
 def text_draw_source():
     start = HUD.index("static void text_draw(int small,")
-    return HUD[start:HUD.index("\n}\n", start) + 3]
+    ghost = HUD.index("static unsigned ghost_char(unsigned c)")   # #159: text_draw's hidden-chevron helper comes with it
+    return "#define FONT_GHOST_LT '\\x01'\n#define FONT_GHOST_GT '\\x02'\n" + HUD[ghost:HUD.index("\n", ghost) + 1] + HUD[start:HUD.index("\n}\n", start) + 3]
 
 
 OLD = r'''
@@ -30,6 +31,7 @@ static void text_draw_old(int small,float x,float y,const char *text,float scale
     for(;*text && y<480;text++) {
         unsigned c=(unsigned char)*text;
         if(c=='\n' || column==max_columns) { x=left;y+=font_line_height(small?FONT_SMALL:FONT_LARGE)*k;column=0;if(c=='\n') continue; }
+        if(c==1u || c==2u) { x+=font->advance[(c==1u?'<':'>')-32]*k;column++;continue; }   /* #159 hidden chevron: advance, no quad */
         unsigned cell;
         if(c==0xF1) cell=HUD_CELL_NTILDE;
         else { if(c<32 || c>126) c='?'; cell=c-32; }

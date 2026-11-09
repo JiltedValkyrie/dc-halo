@@ -14,6 +14,10 @@ typedef struct {
     uint8_t advance, pad;
 } font_glyph_t;
 
+/* #159: a hidden menu chevron keeps its place: these advance as '<' / '>' and draw nothing */
+#define FONT_GHOST_LT '\x01'
+#define FONT_GHOST_GT '\x02'
+
 int font_parse(const uint8_t *pak, size_t size);   /* pak must stay alive; 0 = ok, -1 = invalid (fonts unchanged) */
 int font_load(const char *path);                   /* read whole pack from disc; 0 = ok */
 int font_ready(void);                              /* all fonts available */

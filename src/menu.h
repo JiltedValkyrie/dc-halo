@@ -711,6 +711,11 @@ int menu_map_unlocked(unsigned map);
 int menu_rumble_percent(int index);                   /* 0 OFF, 25, 50, 75, 100, 125, 150; an index out of range reads the default, 75 */
 int menu_settings_rows(const menu_t *m);              /* SETTINGS_ROWS, or SETTINGS_ROWS_MAX when the MASTER CHIEF row is offered */
 int menu_settings_row_id(const menu_t *m, int row);   /* the SROW_* id of a SETTINGS row */
+/* #159 (Gouache): a stepped row's value at an end hides the chevron that would do nothing (its space kept); a wrapping or flipping row keeps both */
+#define MENU_END_FIRST 1u   /* LEFT does nothing */
+#define MENU_END_LAST 2u    /* RIGHT does nothing */
+unsigned menu_video_row_ends(const menu_t *m, int id);                  /* a VIDEO / DEBUG row by id (video_row_id_t) */
+unsigned menu_row_ends(const menu_t *m, menu_page_t page, int row);   /* CONTROLS LOOK SPEED / RUMBLE, AUDIO MUSIC VOLUME, the campaign's DIFFICULTY; 0 any other */
 int menu_help_lines(const char *text);
 /* The pad's part of the menu input (controls_dc.c adds START and the keyboard): D-pad and left stick for UP / DOWN / LEFT / RIGHT, A, B, the triggers for the tabs. With a second analog stick (PantherDC,
  * USB4Maple: controls_input_t.second_stick) the right stick UP / DOWN also gives UP / DOWN, the same threshold, in the menus only. One bit per direction, so the D-pad and the sticks never fire twice. */

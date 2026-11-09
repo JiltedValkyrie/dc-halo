@@ -699,6 +699,76 @@ static int step_option(int *value, int count, unsigned movement, int accept) {
     return 1;
 }
 
+/* The menu positions of the rows whose stored value is not their position (the handler below steps these) */
+static int video_shape_first(const video_t *v) { return v->res_index == VIDEO_RES_WIDE ? VIDEO_SHAPE_1610 : VIDEO_SHAPE_43; }
+static int video_object_pos(const video_t *v) {
+    int pos = 0;
+    while (pos < VIDEO_OBJECT_DETAIL_LEVELS - 1 && video_object_order[pos] != v->object_detail) pos++;
+    return pos;
+}
+static int video_shadow_pos(const video_t *v) {
+    int pos = 0;
+    const int now = video_shadow_kept[clamp(v->object_shadows, 0, VIDEO_SHADOW_COUNT - 1)];
+    while (pos < VIDEO_SHADOW_MENU - 1 && video_shadow_order[pos] != now) pos++;
+    return pos;
+}
+static int video_wall_pos(const video_t *v) {
+    int pos = 0;
+    while (pos < VIDEO_WALL_COUNT - 1 && video_wall_order[pos] != v->reflection_environment) pos++;
+    return pos;
+}
+
+/* #159 (Gouache, rule a): the ends a stepped row's value sits at, so the menu hides the chevron that would do nothing; the same positions and counts as the
+ * LEFT / RIGHT handlers (update), 0 for a row that wraps or flips. */
+static unsigned ends_at(int pos, int count) { return (pos <= 0 ? MENU_END_FIRST : 0u) | (pos >= count - 1 ? MENU_END_LAST : 0u); }
+unsigned menu_video_row_ends(const menu_t *m, int id) {
+    const video_t *v = &m->video;
+    switch (id) {
+        case VROW_QUALITY: { const int q = video_preset_match(v, m->campaign_active); return q == VIDEO_PRESET_CUSTOM ? 0u : ends_at(q, VIDEO_PRESETS); }   /* CUSTOM: either way gives Balanced */
+        case VROW_WIDESCREEN: { const int first = video_shape_first(v); return ends_at((v->widescreen < first ? first : v->widescreen) - first, VIDEO_SHAPE_COUNT - first); }
+        case VROW_RESOLUTION: return ends_at(v->res_index, VIDEO_RES_COUNT);
+        case VROW_CAMPAIGN_FOV: return ends_at(v->campaign_fov - VIDEO_FOV_MIN, VIDEO_FOV_MAX - VIDEO_FOV_MIN + 1);
+        case VROW_FRAME_RATE: return ends_at(v->frame_rate, VIDEO_FPS_COUNT);
+        case VROW_HUD_MARGIN: return ends_at(v->hud_margin, HUD_MARGIN_MAX + 1);   /* A wraps it; LEFT / RIGHT stop */
+        case VROW_DRAW_DISTANCE: return ends_at(video_draw_pos(v->draw_distance), VIDEO_DRAW_VALUES);
+        case VROW_DETAIL_DISTANCE: return ends_at(v->detail_distance, VIDEO_DETAIL_DISTANCE_COUNT);
+        case VROW_OBJECT_DISTANCE: return ends_at(v->object_distance, VIDEO_OBJECT_DISTANCE_COUNT);
+        case VROW_OBJECT_DETAIL: return ends_at(video_object_pos(v), VIDEO_OBJECT_DETAIL_LEVELS);
+        case VROW_CUTSCENE_DETAIL: return ends_at(v->cutscene_detail, VIDEO_DETAIL_LEVELS);
+        case VROW_OBJECT_LIGHTING: return ends_at(v->object_lighting, VIDEO_LIGHTING_COUNT);
+        case VROW_OBJECT_SHADOWS: return ends_at(video_shadow_pos(v), VIDEO_SHADOW_MENU);
+        case VROW_AGE: return ends_at(v->age, VIDEO_AGE_MAX + 1);
+        case VROW_SHADER_WATER: return ends_at(v->shader_water, VIDEO_WATER_RIPPLE_STEPS + 1);
+#if SHADERS_TEST
+        case VROW_SHADER_GRASS: return ends_at(v->shader_grass, VIDEO_GRASS_VALUES);
+        case VROW_SHADER_SNOW: return ends_at(v->shader_snow, VIDEO_SNOW_VALUES);
+        case VROW_SHADER_WATER_Z: return ends_at(v->shader_water_z, VIDEO_WATER_Z_VALUES);
+        case VROW_SHADER_FORCE_DETAIL: return ends_at(v->shader_force_detail, VIDEO_FORCE_DETAIL_VALUES);
+        case VROW_SHADER_DETAIL_FADE: return ends_at(v->shader_detail_fade, 2);
+        case VROW_SHADER_MIP_BIAS: return ends_at(v->shader_mip_bias, 2);
+#endif
+        case VROW_WALL_REFLECTIONS: return ends_at(video_wall_pos(v), VIDEO_WALL_COUNT);
+        case VROW_REFLECTION_DISTANCE: return ends_at(v->reflection_distance, VIDEO_REFLECTION_DISTANCE_COUNT);
+        case VROW_VEHICLE_REFLECTIONS: return ends_at(v->reflection_vehicles, VIDEO_REFL_LEVELS);
+        case VROW_ARMOUR_REFLECTIONS: return ends_at(v->reflection_armour, VIDEO_REFL_LEVELS);
+        case VROW_PARTICLES: return ends_at(v->particles, VIDEO_PARTICLE_COUNT);
+        case VROW_VEHICLE_PARTICLES: return ends_at(v->vehicle_particles, VIDEO_VEHICLE_PARTICLE_COUNT);
+        case VROW_FLASHLIGHT_SENS: return ends_at(v->flash_sens, VIDEO_FLASH_SENS_COUNT);
+        case VROW_DEBUG_LADDER: return ends_at(v->debug_ladder, MENU_DBG_LADDER_STEPS);
+        case VROW_TOOL_THEATRE: return ends_at(menu_theatre_pick, THEATRE_SCENES);
+        case VROW_TOOL_TELEPORT: return ends_at(menu_debug_pick, menu_debug_clusters);
+        case VROW_ANTI_ALIASING: return ends_at(v->anti_aliasing, VIDEO_AA_COUNT);
+        default: return 0;   /* wraps (DEBUG INFO, NEXT CLUSTER) or flips (ON / OFF) */
+    }
+}
+unsigned menu_row_ends(const menu_t *m, menu_page_t page, int row) {
+    if (page == PAGE_CONTROLS && row == CROW_LOOK_SPEED) return ends_at(m->controls.look_sens - 1, 10);
+    if (page == PAGE_CONTROLS && row == CROW_RUMBLE) return ends_at(m->rumble_strength, RUMBLE_STRENGTH_STEPS);
+    if (page == PAGE_AUDIO && row == AROW_VOLUME) return ends_at(m->music_enabled ? m->music_volume : 0, 11);
+    if (page == PAGE_CAMPAIGN) return ends_at(m->difficulty, 4);   /* the DIFFICULTY row (clamped 0..3 below); the caller asks for that row only */
+    return 0;
+}
+
 /* Resolution changes rebuild the PVR, so they wait for the player to leave the game and load again. Xtreme is the one quality tier
  * that recommends 320x240; the player may instead preserve the current resolution.
  * A running game (campaign_active; the pause menu and its main menu) never changes resolution (the user, 2026-10-22): every preset and RESTORE DEFAULTS
@@ -2127,7 +2197,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             }
             case VROW_WIDESCREEN: {   /* SCREEN SHAPE: 4:3, 16:10, 16:9 (768x480 offers the last two); LEFT/RIGHT stop at the ends, A cycles */
-                const int first = m->video.res_index == VIDEO_RES_WIDE ? VIDEO_SHAPE_1610 : VIDEO_SHAPE_43;
+                const int first = video_shape_first(&m->video);
                 int shape = m->video.widescreen;
                 if (shape < first) shape = first;
                 int pos = shape - first, count = VIDEO_SHAPE_COUNT - first;
@@ -2178,8 +2248,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!step_option(&m->video.object_distance, VIDEO_OBJECT_DISTANCE_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_OBJECT_DETAIL: {   /* in video_object_order: step the position, store the value */
-                int pos = 0;
-                while (pos < VIDEO_OBJECT_DETAIL_LEVELS - 1 && video_object_order[pos] != m->video.object_detail) pos++;
+                int pos = video_object_pos(&m->video);
                 if (!step_option(&pos, VIDEO_OBJECT_DETAIL_LEVELS, movement, accept)) return MENU_SILENT;
                 m->video.object_detail = video_object_order[pos];
                 break;
@@ -2192,9 +2261,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             case VROW_OBJECT_SHADOWS:
                 {   /* the offered values in cost order (video_shadow_order): step the position, store the value; a deprecated one steps from its replacement */
-                    int pos = 0;
-                    const int now = video_shadow_kept[clamp(m->video.object_shadows, 0, VIDEO_SHADOW_COUNT - 1)];
-                    while (pos < VIDEO_SHADOW_MENU - 1 && video_shadow_order[pos] != now) pos++;
+                    int pos = video_shadow_pos(&m->video);
                     if (!step_option(&pos, VIDEO_SHADOW_MENU, movement, accept)) return MENU_SILENT;
                     m->video.object_shadows = video_shadow_order[pos];
                 }
@@ -2235,8 +2302,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #endif
             case VROW_WALL_REFLECTIONS:
                 {   /* the five values in cost order (video_wall_order): step the position, store the value */
-                    int pos = 0;
-                    while (pos < VIDEO_WALL_COUNT - 1 && video_wall_order[pos] != m->video.reflection_environment) pos++;
+                    int pos = video_wall_pos(&m->video);
                     if (!step_option(&pos, VIDEO_WALL_COUNT, movement, accept)) return MENU_SILENT;
                     m->video.reflection_environment = video_wall_order[pos];
                 }

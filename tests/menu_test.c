@@ -2015,5 +2015,56 @@ int main(void) {
         menu_ff_arena_fit(&m);
         assert(offered >> m.ff_arena & 1u);
     }
+    { /* #159: menu_video_row_ends / menu_row_ends agree with the LEFT / RIGHT handler on every VIDEO and DEBUG row: an end is where that key changes nothing,
+       * a wrapping or flipping row has no end. Driven from each end and one step in. */
+        const int dev_was = menu_dev_image;
+        menu_dev_image = 1;
+        menu_debug_clusters = 5; menu_debug_pick = 2;
+        int checked = 0;
+        for (int tab = 0; tab < VIDEO_TABS_ALL; tab++)
+            for (int r = 0; r < video_tab_row_count[tab]; r++) {
+                const int id = video_tab_rows[tab][r];
+                if (id == VROW_QUALITY || id == VROW_RESOLUTION || id == VROW_DEFAULTS || id == VROW_TOOL_NEXT || id == VROW_TOOL_GIVE_SHIELD || id == VROW_TOOL_GIVE_CAMO) continue;   /* XTREME asks first and RIGHT at 640 starts the 768 test (no value change yet): below; A-only actions */
+                menu_t e; menu_init(&e);
+                e.page = tab < VIDEO_TABS ? PAGE_VIDEO : PAGE_DEBUG; e.video_tab = tab; e.video_row = r;
+                for (int side = 0; side < 2; side++) {
+                    const unsigned key = side ? INPUT_RIGHT : INPUT_LEFT, end = side ? MENU_END_LAST : MENU_END_FIRST;
+                    int stuck = 0;
+                    for (int k = 0; k < 120 && !stuck; k++) {   /* walk to that end (a wrapping row never gets stuck) */
+                        menu_t before = e;
+                        const int pick = menu_debug_pick, scene = menu_theatre_pick;
+                        const unsigned was = menu_video_row_ends(&e, id);   /* before the press (TELEPORT and THEATRE keep their pick outside menu_t) */
+                        tap(&e, key);
+                        stuck = !memcmp(&before.video, &e.video, sizeof(e.video)) && before.debug_info == e.debug_info && pick == menu_debug_pick && scene == menu_theatre_pick;
+                        if (!stuck) assert(!(was & end));   /* it moved: it was not at that end */
+                    }
+                    assert(!stuck || (menu_video_row_ends(&e, id) & end));   /* stuck: the end is shown */
+                }
+                checked++;
+            }
+        assert(checked > 30);
+        menu_t e; menu_init(&e);
+        video_apply_preset(&e.video, VIDEO_PRESET_PERFORMANCE); assert(menu_video_row_ends(&e, VROW_QUALITY) == MENU_END_FIRST);
+        video_apply_preset(&e.video, VIDEO_PRESET_XTREME); assert(menu_video_row_ends(&e, VROW_QUALITY) == MENU_END_LAST);
+        video_apply_preset(&e.video, VIDEO_PRESET_DEFAULT); assert(menu_video_row_ends(&e, VROW_QUALITY) == 0);
+        e.video.particles = (e.video.particles + 1) % VIDEO_PARTICLE_COUNT;
+        assert(video_preset_match(&e.video, 0) == VIDEO_PRESET_CUSTOM && menu_video_row_ends(&e, VROW_QUALITY) == 0);   /* CUSTOM: either way gives Balanced */
+        e.video.res_index = 0; assert(menu_video_row_ends(&e, VROW_RESOLUTION) == MENU_END_FIRST);
+        e.video.res_index = VIDEO_RES_COUNT - 1; assert(menu_video_row_ends(&e, VROW_RESOLUTION) == MENU_END_LAST);
+        menu_init(&e);
+        e.page = PAGE_CONTROLS; e.controls_row = CROW_LOOK_SPEED; e.controls.look_sens = 1;
+        assert(menu_row_ends(&e, PAGE_CONTROLS, CROW_LOOK_SPEED) == MENU_END_FIRST);
+        e.controls.look_sens = 10; assert(menu_row_ends(&e, PAGE_CONTROLS, CROW_LOOK_SPEED) == MENU_END_LAST);
+        e.rumble_strength = 0; assert(menu_row_ends(&e, PAGE_CONTROLS, CROW_RUMBLE) == MENU_END_FIRST);
+        e.rumble_strength = RUMBLE_STRENGTH_STEPS - 1; assert(menu_row_ends(&e, PAGE_CONTROLS, CROW_RUMBLE) == MENU_END_LAST);
+        assert(menu_row_ends(&e, PAGE_CONTROLS, CROW_SCHEME) == 0);   /* wraps */
+        e.music_enabled = 0; assert(menu_row_ends(&e, PAGE_AUDIO, AROW_VOLUME) == MENU_END_FIRST);
+        e.music_enabled = 1; e.music_volume = 10; assert(menu_row_ends(&e, PAGE_AUDIO, AROW_VOLUME) == MENU_END_LAST);
+        e.difficulty = 0; assert(menu_row_ends(&e, PAGE_CAMPAIGN, 0) == MENU_END_FIRST);
+        e.difficulty = 3; assert(menu_row_ends(&e, PAGE_CAMPAIGN, 0) == MENU_END_LAST);
+        e.difficulty = 1; assert(menu_row_ends(&e, PAGE_CAMPAIGN, 0) == 0);
+        menu_dev_image = dev_was;
+        menu_debug_clusters = 0; menu_debug_pick = 0;
+    }
     puts("Menu navigation, repeat, volume bounds, toggles and reset: PASS");
 }
