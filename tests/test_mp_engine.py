@@ -976,7 +976,7 @@ class LevelMatchWiring(unittest.TestCase):
     def test_game_types_are_wired(self):   # F15.mode*: the GAME TYPE row -> level_multiplayer -> the type's tick, begin, death hook, bot goals, sounds
         lv = self.lv
         self.assertIn("int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team,", lv)
-        self.assertIn("mp_match_load_starts(&r->match, &r->ng, mp_type_start_type(type))", lv)
+        self.assertIn("mp_match_load_starts_forced(&r->match, &r->ng, mp_type_start_type(type), mp_type_force_spawns(type))", lv)   # #219: Team Slayer loads its team CTF starts
         self.assertIn("mp_match_begin_variant(&r->match, &variant, bots, team & 1, score_to_win);", lv)
         self.assertLess(lv.index("mp_level_mode_begin(r);\n"), lv.index("const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);"))
         step = lv[lv.index("static void mp_level_step(mp_run_t *r) {"):]

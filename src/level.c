@@ -49578,7 +49578,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     uint32_t ng_len = 0, nav_len = 0;
     if (tag_index_needs_open() && asset_tagindex_open(map_file("tagindex.bin")) < 0) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no tag index on %s", mm->info.id);
     else if (!(r->ng_buf = mp_level_read(mm->netgame, &ng_len)) || mp_netgame_parse(r->ng_buf, ng_len, &r->ng) < 0) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s", mm->info.id, mm->netgame);
-    else if (!mp_match_load_starts(&r->match, &r->ng, mp_type_start_type(type))) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s start", mm->info.id, mp_type_names[mp_type_valid(type) ? type : 0]);
+    else if (!mp_match_load_starts_forced(&r->match, &r->ng, mp_type_start_type(type), mp_type_force_spawns(type))) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s start", mm->info.id, mp_type_names[mp_type_valid(type) ? type : 0]);
     else {
         if (r->match.dropped_starts) printf("MULTIPLAYER: %u starts past %d dropped\n", (unsigned)r->match.dropped_starts, MP_LEVEL_MAX_STARTS);
         if (bots_here) {

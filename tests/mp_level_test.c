@@ -54,6 +54,28 @@ static void starts(void) {
     b = netgame(many, 70, &len);
     CHECK(mp_netgame_parse(b, len, &ng) == 0 && mp_match_load_starts(&m, &ng, MP_GT_SLAYER) == MP_LEVEL_MAX_STARTS && m.dropped_starts == 70 - MP_LEVEL_MAX_STARTS);
     free(b);
+    /* #219: Team Slayer with FORCE TEAM SPAWNS. Blood Gulch's CTF starts carry only the CTF type (the fixture: team i & 1), so the plain Slayer load kept
+     * none of them and game_engine_force_team_spawns (game_engine.c:3575-3608) never found a team start: any team spawned anywhere. The forced load keeps
+     * the red / blue CTF starts first, then the Slayer ones, and the force now holds for both teams. */
+    for (int i = 0; i < 71; i++) t[i] = i < 38 ? MP_GT_CTF : i < 55 ? MP_GT_RACE : MP_GT_ALL_NORMAL;
+    b = netgame(t, 71, &len);
+    CHECK(mp_netgame_parse(b, len, &ng) == 0);
+    static mp_game_t tg;
+    memset(&tg, 0, sizeof(tg));
+    tg.v.teams = 1; tg.v.mode = MP_MODE_SLAYER; tg.v.force_team_spawns = 1; tg.count = 2; tg.p[0].team = 0; tg.p[1].team = 1;
+    CHECK(mp_match_load_starts(&m, &ng, MP_GT_SLAYER) == 16);
+    CHECK(!mp_force_team_spawns(&tg, 0, m.start, m.starts));   /* the bug: no CTF start loaded, no force */
+    CHECK(mp_match_load_starts_forced(&m, &ng, MP_GT_SLAYER, 1) == 54 && m.dropped_starts == 0);
+    CHECK(m.start[0].pos[0] == 0.0f && m.start[37].pos[0] == 37.0f && m.start[38].pos[0] == 55.0f);   /* the CTF starts first, then the Slayer ones, scenario order */
+    CHECK(mp_force_team_spawns(&tg, 0, m.start, m.starts) && mp_force_team_spawns(&tg, 1, m.start, m.starts));
+    CHECK(mp_match_load_starts_forced(&m, &ng, MP_GT_SLAYER, 0) == 16);   /* no force: the plain load */
+    free(b);
+    /* Hang 'Em High: 39 CTF + 28 Slayer = 67 past the cap: every CTF start kept, 3 Slayer starts dropped (the forced rating reads only the CTF ones) */
+    for (int i = 0; i < 67; i++) t[i] = i < 39 ? MP_GT_CTF : MP_GT_ALL_NON_TEAM;
+    b = netgame(t, 67, &len);
+    CHECK(mp_netgame_parse(b, len, &ng) == 0 && mp_match_load_starts_forced(&m, &ng, MP_GT_SLAYER, 1) == MP_LEVEL_MAX_STARTS && m.dropped_starts == 3);
+    { unsigned ctf = 0; for (unsigned k = 0; k < m.starts; k++) ctf += mp_match_game_type(MP_GT_CTF, 4, m.start[k].types) != 0; CHECK(ctf == 39); }
+    free(b);
 }
 
 static int kills_feed;
