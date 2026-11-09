@@ -30,6 +30,7 @@ static const menu_t *xplist_menu; /* menu_net_tick is first to use it */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 #include "pubaddr.h"
+#include "net_wait.h"
 _Static_assert(MENU_MP_NET_MAPS == MP_DATA_NET_MAPS, "the setup page's network map test (menu.h menu_mp_net_rules)");
 #include <string.h>
 #if DCE_OPENCE
@@ -47,6 +48,10 @@ static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
 static mp_lobby_t lobby;
 static uint8_t directory_leave_pending;
 static uint8_t online_action; /* 1 refresh,2 host; never manual direct connect */
+/* DISCONNECT is bounded: the workers (list, setup, relay, publish) get NET_CLOSE_WAIT_MS to drain, then the link closes for the player whatever they
+ * are doing. The KOS stack itself is freed only once every worker has ended (net_kos.c net_park: hung up, stack kept), never under a live call. */
+static uint32_t leave_ms;
+static int leave_forced(void) { return net_wait_expired(leave_ms, net_link_ms(), NET_CLOSE_WAIT_MS); }
 static uint32_t online_generation,online_stamp;
 static uint8_t host_listed;   /* FIND MATCH host: the only host the directory (and its relay) carries */
 static pubaddr_t pa;          /* F-MP-PUBADDR: 32 B static, the typed-direct HOST page's public address */
@@ -55,6 +60,7 @@ static uint8_t pa_tried;      /* a lookup ran for this visit of the HOST page */
 static int host_open(menu_t *m);
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
 #include "directory_console_kos.h"
+#include "directory_platform.h"
 #endif
 static uint32_t online_identity(const menu_t *m,unsigned action) {
     uint32_t h=2166136261u;
@@ -85,6 +91,11 @@ static int online_begin(menu_t *m,unsigned action) {
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
         if(directory_console_active())return 1;
         if(v->state==DSET_NEEDS_TRANSFER)return directory_console_begin(1,action==2)?1:-1;
+        /* RENEW (owner 11-09, was a dead end: CHECK VMU only re-read it): the record is intact (a damaged one is NEEDS_TRANSFER above) but its window
+         * lapsed, or it was never clock-trusted (a browser record whose enrollment failed writes flag 0). The signed-time sync renews it in place:
+         * same HALONETK, seed ratcheted, flag 2 for 30 days. A gather would only run the same sync (directory_console_setup keeps an intact seed).
+         * Disarmed first: the worker skips the sync while any session is armed. HOST/JOIN enroll an unapproved key on their first refusal. */
+        if(v->state==DSET_RENEW){directory_platform_disarm();return directory_console_begin(0,action==2)?1:-1;}
 #endif
         /* CHECK VMU retries validation only. KOS may reuse the same device
          * pointer after removal/reinsertion; no private setup is implied. */
@@ -121,9 +132,22 @@ static void online_poll(menu_t *m) {
     if(action==1&&menu_mp_crossplay_on(m)){crossplay_provider_refresh();return;}
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
+    if(action==3)return;   /* the ONLINE SETUP page: the card is READY, that is all it asked for */
     if(action==1)directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
     else if(!host_open(m)){m->page=PAGE_MP_HOST;m->mp_start_wait=0;}
 }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+/* MULTIPLAYER > ONLINE SETUP (action 3). Opening checks the VMU: a card that needs only its signed-time sync runs it by itself (online_poll), a blank one
+ * shows the offer. A then does what the card needs: the offer starts the gather, a card that is set up or due renewal (DSET_RENEW) is renewed (a fresh
+ * sync, which moves its valid-until date 30 days on), anything else checks the VMU again (CORRUPT, CLOCK, FULL, a failed setup: the check finds what the
+ * card needs now; CLOCK and FULL need the player first). */
+void menu_online_open(menu_t *m) { (void)online_begin(m, 3); }
+void menu_online_act(menu_t *m) {
+    const directory_setup_view_t *v = directory_setup_view();
+    if ((v->state == DSET_READY || v->state == DSET_SYNC) && !directory_console_active()) directory_platform_disarm();
+    (void)online_begin(m, 3);
+}
+#endif
 
 static void directory_host_poll(void) {
     if(host_listed&&!directory_leave_pending&&lobby.checked&&!lobby.preparing&&!lobby.data_error&&
@@ -504,8 +528,26 @@ void menu_net_tick(menu_t *m) {
     directory_runtime_poll();
     online_poll(m);
     relay_guest_poll(m);
-    if(directory_leave_pending&&directory_runtime_drained()&&directory_publish_drained()&&directory_setup_drained()&&directory_relay_drained()) {
+    if(directory_leave_pending&&((directory_runtime_drained()&&directory_publish_drained()&&directory_setup_drained()&&directory_relay_drained())||leave_forced())) {
         directory_leave_pending=0;menu_net_leave();
+    }
+    if(leave_ms&&!directory_leave_pending&&net_link_state()==NET_L_DOWN
+#if DCE_OPENCE
+       &&!native
+#endif
+      )leave_ms=0;   /* the close is done: the next DISCONNECT starts its own clock */
+    {   /* F-XP-POSTGAME-EXIT (hardware 11-09): CONNECTION LOST stays until the next successful connect. A link that comes up (a list's dial, a
+         * HOST / JOIN) is that connect: the old loss, its link error and its reason go, so the header is back to normal. A dial that fails never
+         * reaches UP and keeps them; a session lost on a link that stays up is set again by its own path. */
+        static int8_t seen_link = NET_L_DOWN;
+        const int link_now = net_link_state();
+        if (link_now == NET_L_UP && seen_link != NET_L_UP) {
+            menu_net_view_t *v = &m->mp_net;
+            menu_net_fresh(m);
+            if (v->ind.state == NET_IND_LOST) v->ind.state = NET_IND_NONE;
+            if (v->status == NET_PLAY_LOST) v->status = NET_PLAY_OFF;
+        }
+        seen_link = (int8_t)link_now;
     }
     const directory_browser_view_t *directory=directory_runtime_view();
     if(m->mp_directory_revision!=directory->revision) {
@@ -673,6 +715,7 @@ void menu_net_end(void) {
     mp_lobby_end(&lobby, NET_R_QUIT, 0);
 }
 void menu_net_leave(void) {
+    if (!leave_ms) leave_ms = net_wait_start(net_link_ms());
     pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
     menu_online_cancel();directory_setup_poll();
     directory_runtime_cancel();
@@ -682,7 +725,8 @@ void menu_net_leave(void) {
 #endif /* POC-ONLY END */
     relay_guest_stop();
     directory_publish_stop();directory_publish_poll(NULL);
-    if(!directory_runtime_drained()||!directory_publish_drained()||!directory_setup_drained()||!directory_relay_drained()){directory_leave_pending=1;return;}
+    if((!directory_runtime_drained()||!directory_publish_drained()||!directory_setup_drained()||!directory_relay_drained())&&!leave_forced()){directory_leave_pending=1;return;}
+    directory_leave_pending=0;
 #if DCE_OPENCE
     if (native) { opence_lobby_end(native); return; }
 #endif
@@ -698,7 +742,15 @@ void menu_directory_refresh(menu_t *m) {
     /* The public list. Its TLS needs the VMU's seed: a card without one takes the same setup as the DCE list, then fetches. */
     if (menu_mp_crossplay_on(m)) {
         const directory_browser_view_t *xv = crossplay_provider_view();
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+        /* The VMU is checked before the first dial, so a blank card shows the setup offer at once and a console-made record
+         * (flag 2) gets its signed-time sync before the list's TLS asks for the seed: without it the seed is refused (clock) and the
+         * player sees ONLINE SETUP NEEDED with no way in. online_poll fetches when the card is READY. */
+        (void)xv;
+        if (online_begin(m, 1)) return;
+#else
         if ((online_action || xv->error == DB_ERR_ENTROPY) && online_begin(m, 1)) return;
+#endif
         crossplay_provider_refresh();
         return;
     }

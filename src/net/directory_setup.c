@@ -32,7 +32,7 @@ void directory_setup_poll(void) {
         __sync_synchronize();thd_join(job.thread,NULL);job.thread=NULL;
         if(!job.cancel&&job.wanted&&job.generation==view.generation) {
             view.state=job.result.device==directory_platform_device()?job.result.state:DSET_CHANGED;
-            view.port=job.result.port;view.unit=job.result.unit;view.needed=job.result.needed;
+            view.port=job.result.port;view.unit=job.result.unit;view.needed=job.result.needed;view.until=job.result.until;
             view.revision++;job.wanted=0;
         }
     }

@@ -11,11 +11,14 @@ static int checks,failures,opens,link_state=NET_L_DOWN,job=-1,job_ticks,job_fail
 static opence_verified_content_t *job_out;
 static const char *host_map;
 int net_link_state(void){return link_state;}
+static int closes;
+void net_link_close(void){closes++;link_state=NET_L_DOWN;}
 int net_link_open(uint16_t p,const net_static_t *s){(void)p;(void)s;opens++;link_state=NET_L_UP;return 0;}
-void net_link_close(void){link_state=NET_L_DOWN;}
+
 int net_link_error(void){return 0;}
 int net_link_type(void){return NET_LINK_BBA;}
-uint32_t net_link_ms(void){return 1000;}
+static uint32_t now_ms=1000;
+uint32_t net_link_ms(void){return now_ms;}
 int mp_data_begin_native(int map,opence_verified_content_t *out){CHECK(job<0);job=map;job_out=out;begun++;job_ticks=2;memset(out,0,sizeof *out);return 0;}
 int mp_data_poll_native(int *error){
     CHECK(job>=0);if(job_ticks-->0)return 0;
@@ -28,7 +31,8 @@ int xp_route_start(const char *i){(void)i;return -1;}
 int xp_route_state(void){return 0;}
 unsigned xp_route_failure(void){return 0;}
 void xp_route_stop(void){}
-int xp_route_drained(void){return 1;}
+static int route_busy;
+int xp_route_drained(void){return !route_busy;}
 const opence_transport_io_t *xp_route_io(void){return NULL;}
 int opence_transport_init(opence_transport_t *t,opence_session_t *s,const opence_transport_io_t *io,void *c,const char *a,const char *b,void *u,size_t n){
     (void)io;(void)c;(void)a;(void)b;(void)u;(void)n;memset(t,0,sizeof *t);t->session=s;return 1;}
@@ -91,6 +95,32 @@ int main(void){
     CHECK(l.data_pending);opence_lobby_end(&l);CHECK(cancelled && l.phase==OPENCE_LOBBY_CLOSING);
     for(int i=0;i<8;i++)opence_lobby_poll(&l);
     CHECK(l.phase==OPENCE_LOBBY_CLOSED && !l.verified);
+    /* A loaded match survives a roster change: the live settings no longer match the load ticket, the match goes on. Before the world, they must match. */
+    run("levels\\test\\hangemhigh\\hangemhigh");
+    for(int i=0;i<3 && !l.data_pending;i++)opence_lobby_poll(&l);
+    while(l.data_pending)opence_lobby_poll(&l);
+    opence_lobby_poll(&l);
+    l.probe_taken=1;l.probe_valid=1;l.verified=1;l.failure=0;l.phase=OPENCE_LOBBY_SESSION;l.transport.connection_generation=l.generation;
+    CHECK(!opence_lobby_probe_current(&l));
+    static opence_world_t world;memset(&world,0,sizeof world);l.world=&world;
+    CHECK(!opence_lobby_probe_current(&l));
+    world.active=1;CHECK(opence_lobby_probe_current(&l));
+    l.session.player_count=1;++l.session.revision;CHECK(opence_lobby_probe_current(&l));
+    l.transport.connection_generation++;CHECK(!opence_lobby_probe_current(&l));l.transport.connection_generation--;
+    l.failure=OPENCE_LOBBY_DATA;CHECK(!opence_lobby_probe_current(&l));l.failure=0;
+    world.active=0;CHECK(!opence_lobby_probe_current(&l));
+    l.world=NULL;l.probe_taken=0;
+
+    /* DISCONNECT: a route worker that never ends does not keep the link up past NET_CLOSE_WAIT_MS. */
+    run("levels\\test\\hangemhigh\\hangemhigh");
+    l.route_invite="x";l.phase=OPENCE_LOBBY_SESSION;link_state=NET_L_UP;route_busy=1;closes=0;now_ms=5000;
+    opence_lobby_end(&l);CHECK(l.phase==OPENCE_LOBBY_CLOSING);
+    opence_lobby_poll(&l);CHECK(!closes && l.phase==OPENCE_LOBBY_CLOSING);
+    now_ms+=7999;opence_lobby_poll(&l);CHECK(!closes);
+    now_ms+=1;opence_lobby_poll(&l);CHECK(closes==1);
+    opence_lobby_poll(&l);CHECK(l.phase==OPENCE_LOBBY_CLOSED);
+    route_busy=0;run("levels\\test\\hangemhigh\\hangemhigh");l.route_invite="x";l.phase=OPENCE_LOBBY_SESSION;link_state=NET_L_UP;closes=0;
+    opence_lobby_end(&l);opence_lobby_poll(&l);CHECK(closes==1);   /* a route that has ended: no wait */
     printf("opence_lobby_map: %d failures, %d checks\n",failures,checks);
     return failures!=0;
 }

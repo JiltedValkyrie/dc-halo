@@ -5,6 +5,7 @@
  * admission, loading, object construction and gameplay remain separate facts. */
 #include "opence_lobby.h"
 #include "xp_route.h"
+#include "net_wait.h"
 #include "../mp_data.h"
 #include "../map_mp.h"
 #include "../net.h"
@@ -50,6 +51,8 @@ int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char 
     return 0;
 }
 
+/* When the close began (one lobby at a time): the route's drain is waited for NET_CLOSE_WAIT_MS, then the link closes anyway. */
+static uint32_t close_started_ms;
 void opence_lobby_end(opence_lobby_t *l) {
 #if DCE_OPENCE_WORLD_PROBE
     if (l) memset(&l->probe_clock,0,sizeof l->probe_clock);
@@ -58,6 +61,7 @@ void opence_lobby_end(opence_lobby_t *l) {
     if (l->data_pending) mp_data_cancel();
     opence_transport_close(&l->transport); /* before network-stack teardown */
     if (l->route_invite) xp_route_stop();
+    close_started_ms = net_wait_start(net_link_ms());
     l->phase = OPENCE_LOBBY_CLOSING;
 }
 
@@ -190,9 +194,13 @@ static int source_read(void *context, uint32_t offset, void *out, size_t bytes) 
     memcpy(out,l->content.source_sha256,32); return 1;
 }
 int opence_lobby_probe_current(const opence_lobby_t *l) {
-    return l && l->phase==OPENCE_LOBBY_SESSION && l->verified && l->probe_valid &&
-        !l->failure && l->transport.connection_generation==l->generation &&
-        opence_content_ticket_current(&l->probe_ticket,&l->session,l->generation);
+    if (!(l && l->phase==OPENCE_LOBBY_SESSION && l->verified && l->probe_valid &&
+        !l->failure && l->transport.connection_generation==l->generation)) return 0;
+    /* A match that is running stays running when the roster changes (the other player left or came back, v42 server 11-09: the DC left in the
+     * same second as the joiner, the roster below 2 being BAD_ROSTER). The load ticket is checked against the live settings only until the world
+     * is loaded; after that the host's own rules end the match (game over, pregame: packets 23, 30, 31), as for a stock client. */
+    if (l->probe_taken && l->world && l->world->active) return 1;
+    return opence_content_ticket_current(&l->probe_ticket,&l->session,l->generation);
 }
 int opence_lobby_probe_loaded(opence_lobby_t *l, opence_world_t *world, int32_t loaded_tick) {
     if (!opence_lobby_probe_current(l) || !l->probe_taken || !world ||
@@ -284,7 +292,12 @@ int opence_lobby_poll(opence_lobby_t *l) {
     }
     const int link = net_link_state();
     if (l->phase == OPENCE_LOBBY_CLOSING) {
-        if (l->route_invite && !xp_route_drained()) return l->phase;
+        if (l->route_invite) {
+            /* A worker stuck in DNS or a socket must not keep the modem off hook: past the wait the link closes for the player (the line drops), but
+             * net_kos.c keeps the KOS stack until the worker has ended (net_park), so nothing is freed under its call; xp_route_start or the link reaps it. */
+            const int drained = xp_route_drained();
+            if (!drained && !net_wait_expired(close_started_ms, net_link_ms(), NET_CLOSE_WAIT_MS)) return l->phase;
+        }
         if (!l->data_pending) {
             if (link == NET_L_DOWN) l->phase = OPENCE_LOBBY_CLOSED;
             else if (link != NET_L_CLOSING) net_link_close();
@@ -508,9 +521,13 @@ static int source_read(void *context, uint32_t offset, void *out, size_t bytes) 
     memcpy(out,l->content.source_sha256,32); return 1;
 }
 int opence_lobby_probe_current(const opence_lobby_t *l) {
-    return l && l->phase==OPENCE_LOBBY_SESSION && l->verified && l->probe_valid &&
-        !l->failure && l->transport.connection_generation==l->generation &&
-        opence_content_ticket_current(&l->probe_ticket,&l->session,l->generation);
+    if (!(l && l->phase==OPENCE_LOBBY_SESSION && l->verified && l->probe_valid &&
+        !l->failure && l->transport.connection_generation==l->generation)) return 0;
+    /* A match that is running stays running when the roster changes (the other player left or came back, v42 server 11-09: the DC left in the
+     * same second as the joiner, the roster below 2 being BAD_ROSTER). The load ticket is checked against the live settings only until the world
+     * is loaded; after that the host's own rules end the match (game over, pregame: packets 23, 30, 31), as for a stock client. */
+    if (l->probe_taken && l->world && l->world->active) return 1;
+    return opence_content_ticket_current(&l->probe_ticket,&l->session,l->generation);
 }
 int opence_lobby_probe_loaded(opence_lobby_t *l, opence_world_t *world, int32_t loaded_tick) {
     if (!opence_lobby_probe_current(l) || !l->probe_taken || !world ||
