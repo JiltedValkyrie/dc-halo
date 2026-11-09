@@ -14,11 +14,11 @@ CC = shutil.which(os.environ.get("CC", "gcc"))
 def build(folder, mode, flags):
     exe = folder / (mode + ".exe")
     subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                    "-DDCE_MULTIPLAYER=1", "-I", str(ROOT / "src"),
+                    "-DDCE_MULTIPLAYER=1", "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                     *(str(ROOT / name) for name in (
                         "tests/opence_reports_test.c", "src/net/opence_reports.c",
                         "src/net/opence_content.c", "src/net/opence_session.c", "src/net/opence_distributed.c")),
-                    "-o", str(exe)], capture_output=True, text=True, check=True, timeout=90)
+                    "-lm", "-o", str(exe)], capture_output=True, text=True, check=True, timeout=90)
     return exe
 
 
