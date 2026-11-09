@@ -307,20 +307,43 @@ class LayerTests(unittest.TestCase):
         node["maps"][2]["map"].path = "levels\b30\devices\interior tech objects\holo control\bitmaps\holo readout"
         control = fake_shader("sotr", ta.MULTIPLIED_BAND_SHADERS[3], node)
         rows = ta.layer_rows([{"shader": control}])
-        self.assertEqual([(t, r["mul"]) for t, r in rows], [(101, ta.LAYER_MUL)])   # the band only
+        self.assertEqual([(t, r["mul"]) for t, r in rows], [(ta.NO_LAYER_TAG, ta.LAYER_MUL)])   # #145: the control keeps the row for its gain, no band bitmap
         self.assertTrue(ta.holo_display(control))   # a no-op record: the model is v3 for the layer
         self.assertEqual([r.get("mul") for _, r in ta.layer_rows([{"shader": holo_sotr()}])], [None, None])   # b30 holo control: unchanged
         blob, _, _ = dcmd_v2()
         v3 = ta.extend_dcmd(blob, ta.MODEL_HEADER.pack(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0) + ta.pack_record(record()))
         out = ta.extend_layers(v3, rows + [(1933, record())])
         off = struct.unpack_from("<I", out, 104)[0]
-        self.assertEqual(struct.unpack_from("<Iiii", out, off), (101, 0, ta.LAYER_MUL, 0))
+        self.assertEqual(struct.unpack_from("<Iiii", out, off), (ta.NO_LAYER_TAG, 0, ta.LAYER_MUL, ta.pack_gain((0.8, 0.8, 0.8))))
         self.assertEqual(struct.unpack_from("<Iiii", out, off + ta.LAYER_SIZE), (1933, 0, 0, 0))   # an added layer: pad stays 0
         level = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("#define TA_LAYER_MUL(L) ((L)->pad[1] == 1)", level)
         self.assertIn("&& !TA_LAYER_MUL(L) ? texture_for(L->pad[0]) : NULL;", level)   # never the added-layer loop's
         self.assertIn("const pvr_poly_hdr_t mh = multiply_header(GPU_TEXTURE_HDR(lt, tr));", level)
         self.assertIn("TA_LAYER_MUL(&m->ta_layer[0])) ta_mul_layers(m, part, use_lighting, m->cull[shader], shader);", level)
+
+    def test_library_holo_control_gain_only(self):
+        """#145 (her b8 c40 x10 banding; Gouache FIX+): the control's row has no bitmap, so level.c draws no screen x band over the room (find_entry -1, ta_mul_layers
+        skips it) but ta_mul_gain still tints the face 0.8; the rings and the planet keep their band rows."""
+        self.assertEqual(ta.NO_LAYER_TAG, 0xFFFFFFFF)
+        self.assertEqual(list(ta.MULTIPLIED_BAND_GAIN_ONLY), [ta.MULTIPLIED_BAND_SHADERS[3]])
+        self.assertTrue(all(p not in ta.MULTIPLIED_BAND_GAIN_ONLY for p in ta.MULTIPLIED_BAND_SHADERS[:3]))
+        level = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("m->ta_layer[i].pad[0] = find_entry(m->ta_layer[i].tag, 0);", level)
+        self.assertIn("TA_LAYER_MUL(ml) && ml->rec.index == (uint16_t)shader && ml->pad[0] >= 0 ? texture_for(ml->pad[0]) : NULL;", level)
+        self.assertIn("if (TA_LAYER_MUL(ml) && ml->rec.index == (uint16_t)shader && ml->pad[2]) {", level)   # the gain reads no texture
+
+    def test_gallery_skips_the_gain_only_row(self):
+        """#145: the viewer's pak build (build_gallery.bitmap_ids) takes no bitmap for a NO_LAYER_TAG row (the HOLO HALO CONTROL entry crashed in encode_maps)."""
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "assets"))
+        import build_gallery as bg
+        blob, _, _ = dcmd_v2()
+        v3 = ta.extend_dcmd(blob, ta.MODEL_HEADER.pack(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0) + ta.pack_record(record()))
+        out = ta.extend_layers(v3, [(ta.NO_LAYER_TAG, dict(record(), mul=ta.LAYER_MUL, gain=ta.pack_gain((0.8, 0.8, 0.8)))), (1933, record())])
+        ids = bg.bitmap_ids(out)
+        self.assertNotIn(ta.NO_LAYER_TAG, ids)
+        self.assertIn(1933, ids)
+        self.assertEqual(bg.Ids(0x100)(ta.NO_LAYER_TAG), ta.NO_LAYER_TAG)   # renumber keeps it
 
     def test_library_holo_gain_rides_pad2(self):
         """#108: the ring / solar system rows carry the stage constant in pad[2] (a byte a channel x 200); the control none; level.c tints the base pass with it."""
@@ -332,7 +355,7 @@ class LayerTests(unittest.TestCase):
         rows = ta.layer_rows([{"shader": fake_shader("sotr", ta.MULTIPLIED_BAND_SHADERS[2], node)}])
         self.assertEqual([r["gain"] for _, r in rows], [ta.pack_gain(ta.MULTIPLIED_BAND_GAIN[ta.MULTIPLIED_BAND_SHADERS[2]])])
         control = ta.layer_rows([{"shader": fake_shader("sotr", ta.MULTIPLIED_BAND_SHADERS[3], node)}])
-        self.assertEqual([r["gain"] for _, r in control], [0])
+        self.assertEqual([r["gain"] for _, r in control], [ta.pack_gain((0.8, 0.8, 0.8))])   # #145 Gouache FIX+: the face at the band's mean
         blob, _, _ = dcmd_v2()
         v3 = ta.extend_dcmd(blob, ta.MODEL_HEADER.pack(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0) + ta.pack_record(record()))
         out = ta.extend_layers(v3, rows)
