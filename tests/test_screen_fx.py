@@ -33,7 +33,11 @@ class ScreenFx(unittest.TestCase):
         for needle in ("#define SCREEN_FX_NOISE_I", "#define SCREEN_FX_GATE_MS", "vfx_level < 3", "boost > 2) boost = 2", "vfx_level < 2 && frame->screen_noise",
                        "screen_fx_video_draw(cinema_mode ? cinematic_frame() : NULL)", "600.0f, u0", "700.0f, 0, 0, 0, 0"):
             self.assertIn(needle, src)
-        self.assertLess(src.index("pvr_list_begin(PVR_LIST_TR_POLY);\n    screen_fx_video_draw"), src.index("hud_game_messages_first();   /* MSGFIRST"))
+        begin = src.index("pvr_list_begin(PVR_LIST_TR_POLY);\n")
+        rest = src[begin + len("pvr_list_begin(PVR_LIST_TR_POLY);\n"):]
+        rest = rest.replace("    fb_probe_frame();   /* #199 probe: PARITYTEST only */\n", "", 1)   # #199: the PARITYTEST-only probe may sit first in the list (((void)0) in a release build)
+        self.assertTrue(rest.startswith("    screen_fx_video_draw"), "the video look is the first thing in the translucent list")
+        self.assertLess(begin, src.index("hud_game_messages_first();   /* MSGFIRST"))
         self.assertNotIn("vfx_calm", src)   # no restore inside a segment
 
     def test_engine_set_video_wipes_the_filter(self):
