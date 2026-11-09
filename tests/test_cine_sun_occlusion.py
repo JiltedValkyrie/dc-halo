@@ -15,7 +15,7 @@ class CineSunOcclusion(unittest.TestCase):
         i = self.level.index("static int cine_sun_blocked(const float d[3]) {")
         body = self.level[i:i + 1800]
         self.assertIn("#define CINE_SUN_MIN_WU 1.0f", self.level)
-        self.assertIn("if (pl->hidden || pl->absent || pl->nodraw) continue;", body)
+        self.assertIn("if (pl->hidden || pl->absent || (pl->nodraw && !cinema_mode)) continue;", body)
         self.assertIn("if (m->radius * s < CINE_SUN_MIN_WU) continue;", body)
         self.assertIn("const shz_vec3_t col = shz_vec3_init(pl->r[k], pl->r[3 + k], pl->r[6 + k]);", body)   # row major r: its transpose takes world to model
         self.assertIn("const float a = (m->lo[k] - o) * iv, b = (m->hi[k] - o) * iv;", body)

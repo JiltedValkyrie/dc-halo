@@ -111,8 +111,7 @@ class LevelSource(unittest.TestCase):
         self.assertLess(draw.index(skip), draw.index("placement_veil(pl)"))   # before the card / mesh choice, the device-posed path and every texture need
         self.assertLess(draw.index("cine_suppress_bsp_objects"), draw.index(skip))
         self.assertEqual(LEVEL.count("->nodraw"), 3)                          # the loader line, the skip and cine_sun_blocked
-        # b10: cine_sun_blocked (#150, ca530b51) skips a Draw: off placement also in a cutscene, which draws it: make it `pl->nodraw && !cinema_mode` (F-B10-SUN-NODRAW)
-        self.assertIn("if (pl->hidden || pl->absent || pl->nodraw) continue;", LEVEL)
+        self.assertIn("if (pl->hidden || pl->absent || (pl->nodraw && !cinema_mode)) continue;", LEVEL)   # cine_sun_blocked mirrors the skip (F-B10-SUN-NODRAW, #150)
 
     def test_collision_script_and_device_state_never_read_it(self):
         for head in ("static void add_object_collision(void) {", "static void apply_scripted_objects(void) {", "static void assign_script_names(uint32_t count) {"):
