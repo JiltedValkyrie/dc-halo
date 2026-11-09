@@ -30,6 +30,12 @@ class MpBotStuck(unittest.TestCase):
         self.assertIn("if (o->move && !(w->tick < b->unstick_until && mp_bot_unstick_kind(b->stuck_n) == MP_UNSTICK_CROUCH)) o->crouch = 0;", bot)
         self.assertIn("if (o->hop && !r->hop[b] && !o->crouch && !amove_falling((unsigned)s) && mp_level_hop_room(a, o))", read("src/level.c"))
 
+    def test_low_link_crouch(self):   # F-MP-NAV-CROUCH: the think's last word on the crouch (after the walk-stands rule); the level poses a crouch flag
+        bot = read("src/mp_bot.h")
+        self.assertIn("    if (o->move && mp_bot_low_link(b, w, o)) o->crouch = 1;", bot)
+        self.assertIn("if (w->nav->links[k].to == to) return w->nav->links[k].kind == MP_LINK_WALK && (w->nav->links[k].pad & 1u);", bot)
+        self.assertIn("if (o->crouch) a->dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);", read("src/level.c"))
+
     def test_level_row(self):
         level = read("src/level.c")
         self.assertIn("w.stuck_watch = 1;", level)
