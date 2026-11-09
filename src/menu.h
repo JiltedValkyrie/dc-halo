@@ -71,7 +71,7 @@ typedef struct {
     int widescreen;   /* SCREEN SHAPE (VIDEO_SHAPE_*): the TV's shape; the frame is squeezed to it by video_xsq() and the user stretches the picture on the TV (HALOCFG v32; before it 0 off, 1 on = 16:9) */
     int res_index;    /* index into video_res_width[]: the video mode in levels and cutscenes (VIDEO_RES_WIDE: 768x480, main menu only, see video_wide_fix) */
     int hud_margin;   /* 0..3: how far the HUD keeps from the screen edges (a TV overscans, the HUD is anchored to the corners) */
-    int crt_filter;   /* FILTER (#155): VIDEO_CRT_OFF / VIDEO_CRT_FLAT / VIDEO_CRT_TV. Not a QUALITY knob (no preset sets it). HALOCFG byte 343 (optional; a save without it: OFF) */
+    int crt_filter;   /* FILTER (#155): VIDEO_CRT_OFF / VIDEO_CRT_FLAT / VIDEO_CRT_TV / VIDEO_CRT_GRAMPA (#199). Not a QUALITY knob (no preset sets it). HALOCFG byte 343 (optional; a save without it: OFF) */
     /* Dreamcast performance options (VIDEO and VIDEO MORE pages), not in OpenCE; every default is the behaviour before them.
      * level.c video_apply_options reads them at level start and on every resume. */
     int draw_distance;    /* index into video_draw_scale[]: gameplay far clip and object ranges */
@@ -275,7 +275,7 @@ float video_flashlight_sens(const video_t *v);   /* the scale: 0.50 .. 2.00 (1.0
 extern const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS];
 extern const int video_tab_row_count[VIDEO_TABS_ALL];
 /* FILTER (#155, a Halo: DCE addition): the picture's screen look. Stored in HALOCFG byte 343 (settings.c); no preset sets it */
-enum { VIDEO_CRT_OFF, VIDEO_CRT_FLAT, VIDEO_CRT_TV, VIDEO_CRT_COUNT };
+enum { VIDEO_CRT_OFF, VIDEO_CRT_FLAT, VIDEO_CRT_TV, VIDEO_CRT_GRAMPA, VIDEO_CRT_COUNT };   /* #199 GRAMPA'S TV (menu: REC ROOM) last: a saved 0-2 keeps its meaning; an older build reads 3 as OFF */
 #define HUD_MARGIN_MAX 3
 #define HUD_MARGIN_DEFAULT 2
 #define VIDEO_RES_COUNT 3

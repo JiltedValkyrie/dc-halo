@@ -623,6 +623,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
         if (menu_frame_banner(&set,&id,&bx,&by,&bw,&bh) && (picture=menu_banner_header(set,id))) quad(picture,SX(bx),(float)by,bw*x_squeeze,(float)bh,1,1,1050,0xffffffff);
     }
     #undef SX
+    crt_filter_early(0.0f, 640.0f + 2.0f * x_off, 480.0f, (unsigned)vid_mode->width, (unsigned)vid_mode->height, 0);   /* #199 GRAMPA'S TV: the bleed (it reads the last frame) and the grain; no AA here */
     crt_filter_draw(0.0f, 640.0f + 2.0f * x_off, 480.0f);   /* #155: last, over the frame and the banner (main.c sets the mode; nothing at OFF) */
     pvr_list_finish();
     pvr_scene_finish();

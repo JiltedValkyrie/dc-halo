@@ -5,7 +5,13 @@
  * moves every frame; and now and then: one thin white dropout line (rare, never two), the head-switch rows at the bottom, and a feathered tracking band that rolls slowly down
  * (its 64x64 noise tile only while VRAM keeps the gameplay reserve + 8 KB, else no band). No fringing, colour bleed (no copy of the frame: the PVR cannot read it back cheaply)
  * or vignette. PVR-native: a full-screen multiply quad, vertex-coloured strips, small textures, last in the translucent list over the game and the menus. Default OFF: nothing
- * is drawn, no VRAM. The portable half (this header, host tested by tests/crt_filter_test.c): the texel and vertex values. src/crt_filter.c draws it. */
+ * is drawn, no VRAM.
+ * GRAMPA'S TV (#199, her GO after DAD'S; Gouache PASS sheet 199d: 8 KB map, 0.6, 16 px): DAD'S TV plus a colour bleed and a film grain. The bleed is Junior's path B (notes P199_PATHB_SPEC):
+ * the CPU reads a coarse grid of the last finished frame (KOS front buffer, 32-bit view), keeps each cell's brightness and moves its colour 16 px right (ntsc-rs chroma delay,
+ * done as a ratio: shifted colour / own colour), into a 64 x 64 RGB565 map (60 rows used; 32 x 64 when VRAM is short) that one bilinear 2x multiply layer lays over the frame
+ * under the HUD: the light stays sharp, the colour runs. The grain: the band's noise tile, faint, a multiply layer that moves every frame. Under AA 2X there is no ghost, wobble or
+ * roll (they need the frame as a texture: the 1280 px AA frame is over the PVR's stride limit). VRAM: the map 8 KB (4 KB small) only while the gameplay reserve + 2 KB stays
+ * free: at a level load one texture fit step may make the room (GRAMPA'S only), else the map is off and the look is DAD'S (one serial row). The portable half (this header, host tested by tests/crt_filter_test.c): the texel and vertex values. src/crt_filter.c draws it. */
 #ifndef DCE_CRT_FILTER_H
 #define DCE_CRT_FILTER_H
 
@@ -97,6 +103,57 @@ static inline uint16_t crt_band_texel(unsigned x, unsigned y) {
     return (uint16_t)(a << 12 | g << 8 | g << 4 | g);
 }
 
+/* #199 GRAMPA'S TV bleed (constants: Gouache's 199d pick; layout: Junior's path B spec). */
+#define CRT_BLEED_COLS 64u          /* map cells across (10 px at 640); the small tier 32 */
+#define CRT_BLEED_ROWS 60u          /* map rows (8 px at 480); the texture is 64 rows high, row 60 a copy of 59 for the bilinear edge */
+#define CRT_BLEED_TEX_ROWS 64u
+#define CRT_BLEED_STEP 30u          /* map rows read a frame: the whole map every 2 frames */
+#define CRT_BLEED_SHIFT_PX 16.0f    /* the colour runs this far right, at 640 (ntsc-rs Medium VHS 6.35 px at 256, x2.5) */
+#define CRT_BLEED_STRENGTH 0.6f     /* the ratio's pull from 1 (the map is read after its own bleed: feedback; Junior: keep under ~0.6) */
+#define CRT_BLEED_DARK 0.05f        /* cells darker than this stay neutral (no colour to move, a divide by ~0) */
+#define CRT_BLEED_RESERVE (448u * 1024u + 2u * 1024u)   /* the map only while VRAM keeps the gameplay reserve + 2 KB after it */
+#define CRT_BLEED_Z 450.0f          /* over the world and the cutscene footage look, under the HUD (1000) and the menus: they stay sharp */
+#define CRT_GRAIN_ALPHA 70u         /* the grain: the frame x (a x tile + 1 - a), tile 0.78..1: 0.94..1 at a = 70/255 */
+
+/* An RGB565 pixel's channels, 0..1. */
+static inline void crt_rgb565(uint16_t p, float c[3]) {
+    c[0] = (float)(p >> 11) * (1.0f / 31.0f);
+    c[1] = (float)((p >> 5) & 63u) * (1.0f / 63.0f);
+    c[2] = (float)(p & 31u) * (1.0f / 31.0f);
+}
+
+/* The map's texel for a multiply m (0..2 a channel): stored as m / 2 over the layer's vertex colour 247 / 251 / 247 (crt_filter.c), so 1.0 is exact: 0x8410. */
+static inline uint16_t crt_bleed_texel(const float m[3]) {
+    const unsigned r = (unsigned)(shz_clampf(m[0] * (0.5f * 255.0f / 247.0f * 31.0f), 0.0f, 31.0f) + 0.5f);
+    const unsigned g = (unsigned)(shz_clampf(m[1] * (0.5f * 255.0f / 251.0f * 63.0f), 0.0f, 63.0f) + 0.5f);
+    const unsigned b = (unsigned)(shz_clampf(m[2] * (0.5f * 255.0f / 247.0f * 31.0f), 0.0f, 31.0f) + 0.5f);
+    return (uint16_t)((r > 31u ? 31u : r) << 11 | (g > 63u ? 63u : g) << 5 | (b > 31u ? 31u : b));
+}
+
+/* One map row from n (<= CRT_BLEED_COLS) cells' colours (0..1, changed in place to their colour per unit of brightness): each cell's multiply is the colour shift
+ * cells to its left over its own (lerped toward 1 by CRT_BLEED_STRENGTH); a dark cell stays 1. Grey next to grey: 1; grey right of red: redder; red's own left edge: greyer. */
+static inline void crt_bleed_row(float (*c)[3], unsigned n, float shift, uint16_t *out) {
+    float y[CRT_BLEED_COLS];
+    for (unsigned x = 0; x < n; x++) {
+        y[x] = shz_dot8f(c[x][0], c[x][1], c[x][2], 0.0f, 0.299f, 0.587f, 0.114f, 0.0f);
+        const float iy = shz_invf(y[x] + 0.02f);
+        for (unsigned ch = 0; ch < 3; ch++) c[x][ch] *= iy;
+    }
+    const float k = shz_floorf(shift), f = shift - k;
+    const int k0 = (int)k;
+    for (int x = 0; x < (int)n; x++) {
+        float m[3] = { 1.0f, 1.0f, 1.0f };
+        if (y[x] >= CRT_BLEED_DARK) {
+            const int a = x - k0 < 0 ? 0 : x - k0, b = x - k0 - 1 < 0 ? 0 : x - k0 - 1;
+            for (unsigned ch = 0; ch < 3; ch++) {
+                const float cs = shz_lerpf(c[a][ch], c[b][ch], f);
+                m[ch] = shz_clampf(shz_lerpf(1.0f, (cs + 0.02f) * shz_invf(c[x][ch] + 0.02f), CRT_BLEED_STRENGTH), 0.0f, 2.0f);   /* the same colour: exactly 1 */
+            }
+        }
+        out[x] = crt_bleed_texel(m);
+    }
+}
+
 /* The top-left corner mask's texel (x, y): black outside the quarter circle of radius CRT_CORNER_SIDE centred at (side, side), clear inside, one texel of soft edge. */
 static inline uint16_t crt_corner_texel(unsigned x, unsigned y) {
     const float dx = (float)CRT_CORNER_SIDE - ((float)x + 0.5f), dy = (float)CRT_CORNER_SIDE - ((float)y + 0.5f);
@@ -117,6 +174,12 @@ void crt_filter_set(int mode);
 int crt_filter_mode(void);
 /* Into the open translucent list, last: the whole frame of w x h pixels (h 480 or 240), its top-left at (x0, 0). Nothing at OFF. */
 void crt_filter_draw(float x0, float w, float h);
+/* #199 GRAMPA'S TV: at a level load (after its fit pass), the bleed map while VRAM keeps CRT_BLEED_RESERVE; `fit` (NULL in a cutscene) shrinks the world one texture step
+ * and returns the bytes it saved (0: nothing more to shrink); called at most once. One serial row. Nothing unless GRAMPA'S TV. */
+void crt_filter_load(uint32_t (*fit)(void));
+/* #199 GRAMPA'S TV: early in the open translucent list (a full TA bin drops the late polygons): the bleed (this frame's strip of the map read from the front buffer of
+ * fb_w x fb_h pixels, aa: 2 pixels a screen pixel) and the grain, over the frame of w x h at (x0, 0). Nothing unless GRAMPA'S TV. */
+void crt_filter_early(float x0, float w, float h, unsigned fb_w, unsigned fb_h, int aa);
 #endif
 
 #endif

@@ -76,6 +76,28 @@ int main(void) {
     assert(edge > 0u && edge < 100u);   /* a one-texel soft arc */
     const float outside = (solid + edge * 0.5f) / (float)(CRT_CORNER_SIDE * CRT_CORNER_SIDE);
     assert(outside > 0.19f && outside < 0.24f);
+    /* #199 GRAMPA'S TV bleed: neutral = 0x8410 (x1.0 over the 247 / 251 / 247 vertex colour); grey stays neutral; grey right of red turns redder; red's own left edge greyer; dark stays */
+    { const float one[3] = { 1, 1, 1 }; assert(crt_bleed_texel(one) == 0x8410u); }
+    {
+        float c[CRT_BLEED_COLS][3];
+        uint16_t out[CRT_BLEED_COLS];
+        for (unsigned x = 0; x < CRT_BLEED_COLS; x++) { c[x][0] = c[x][1] = c[x][2] = 0.5f; }
+        crt_bleed_row(c, CRT_BLEED_COLS, 1.6f, out);
+        for (unsigned x = 0; x < CRT_BLEED_COLS; x++) assert(out[x] == 0x8410u);   /* flat grey: no change */
+        for (unsigned x = 0; x < CRT_BLEED_COLS; x++) { const int red = x >= 20u && x < 30u; c[x][0] = red ? 0.8f : 0.5f; c[x][1] = c[x][2] = red ? 0.1f : 0.5f; }
+        crt_bleed_row(c, CRT_BLEED_COLS, 1.6f, out);
+        assert(out[10] == 0x8410u && out[40] == 0x8410u);   /* far from the red: untouched */
+        assert((out[30] >> 11) > 16u && (out[31] >> 11) > 16u && (out[30] & 31u) < 16u);   /* the two grey cells after the red (1.6 cells): redder, less blue */
+        assert((out[20] >> 11) < 16u && (out[20] & 31u) > 16u);   /* red's own left edge: its colour moved on (greyer) */
+        assert(out[25] == 0x8410u);   /* red inside red: no over-saturation */
+        for (unsigned x = 0; x < CRT_BLEED_COLS; x++) { c[x][0] = (x & 1u) ? 0.03f : 0.0f; c[x][1] = c[x][2] = 0.0f; }
+        crt_bleed_row(c, CRT_BLEED_COLS, 1.6f, out);
+        for (unsigned x = 0; x < CRT_BLEED_COLS; x++) assert(out[x] == 0x8410u);   /* black and near black: neutral (no divide by ~0) */
+        float m[3] = { 2.0f, 0.0f, 9.0f };
+        const uint16_t t = crt_bleed_texel(m);
+        assert(t >> 11 <= 31u && (t >> 5 & 63u) == 0u && (t & 31u) == 31u);   /* clamped */
+    }
+    assert(CRT_BLEED_COLS * CRT_BLEED_TEX_ROWS * 2u == 8192u && CRT_BLEED_ROWS % CRT_BLEED_STEP == 0u && CRT_BLEED_ROWS < CRT_BLEED_TEX_ROWS);   /* 8 KB map (Gouache 199d), whole every 2 frames */
     printf("crt_filter_test: ok (%u clear, %u edge, %u solid; %u dropouts in 8000 slots, %u sparks)\n", clear, edge, solid, drops, sparks);
     return 0;
 }
