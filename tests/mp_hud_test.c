@@ -202,6 +202,7 @@ static void names(void) {   /* Scholar's pick (docs/archive/multiplayer/MP_BOT_N
         CHECK(new_rows == 0x7Fu, "over 64 matches every one of rows 8..14 plays");
         CHECK(seeds_differ, "another seed, another seven");
         for (unsigned k = 7; k < MP_BOT_NAME_ROWS; k++) CHECK(strlen(mp_hud_bot_names[k]) <= 9, "Gouache: the new names 9 characters at most");
+        SAME(mp_hud_bot_names[11], "Razorwind", "row 12: her rename of Hunter (2026-11-09)");
       }
     }
 }
