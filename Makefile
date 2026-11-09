@@ -149,6 +149,17 @@ $(PERCEPTION_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o build/gameplay.o: $(PERCEPTION_STAMP)
 build/level.o build/gameplay.o: EXTRA_CFLAGS += -DPERCEPTION_ON=$(PERCEPTION_ON_NOW)
+# GREN_STAGGER (src/ai.c, tracker F-GRENADE-STAGGER, #122): 1 compiles in the staggered, heading-first grenade walk (used only with DEBUG > RENDER GRENADE FLEE on; ai.o text +961 B, data +4 B).
+# Default = SERIAL_VERBOSE: a PARITYTEST image has it, a release image does not (its ai.o the OpenCE timing, no growth) until her boot. Her A / B: `make disc GREN_STAGGER=0` with a PARITYTEST name. Own stamp.
+GREN_STAGGER ?= $(SERIAL_VERBOSE)
+GREN_STAGGER_NOW = $(if $(filter 1,$(GREN_STAGGER)),1,0)
+GREN_STAGGER_STAMP = build/gren_stagger_stamp.txt
+$(GREN_STAGGER_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(GREN_STAGGER_NOW)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/ai.o: $(GREN_STAGGER_STAMP)
+build/ai.o: EXTRA_CFLAGS += -DAI_GREN_STAGGER=$(GREN_STAGGER_NOW)
 
 # SH4DOW_COLUMNS (above): level.o and sh4dow_dc.o rebuild together whenever it changes
 COLUMNS_STAMP = build/sh4dow_columns_stamp.txt
