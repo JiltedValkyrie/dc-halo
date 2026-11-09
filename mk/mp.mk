@@ -159,6 +159,12 @@ build/mp/scene.o: $(TITLE_PITCH_STAMP)
 build/mp/scene.o: EXTRA_CFLAGS += -DTITLE_PITCH_DEG=$(TITLE_PITCH)
 $(MP_COLD_OBJS): EXTRA_CFLAGS += -Os
 $(MP_COLD_OBJS): Makefile mk/mp.mk
+# COLLISION_O3 (Makefile): the same five objects of the MP ELF, the campaign's stamp
+MP_COLLISION_O3_OBJS = $(patsubst build/%,build/mp/%,$(COLLISION_O3_OBJS))
+$(MP_COLLISION_O3_OBJS): $(COLLISION_O3_STAMP)
+ifeq ($(COLLISION_O3),1)
+$(MP_COLLISION_O3_OBJS): EXTRA_CFLAGS += -O3
+endif
 
 # Switching the explicit image option invalidates objects with conditional menu
 # layout/linkage; never reuse an OFF object's definitions in an ON image.
