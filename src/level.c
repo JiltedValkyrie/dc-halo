@@ -28674,6 +28674,7 @@ static int restore_checkpoint(void) {
      * point AFTER the game_save call (campaign_ack advances the pc first), so a stale request would fire a second "Checkpoint..." at the revert's first safe moment with nobody asking for it. */
     autosave_init(&autosave);campaign.saving=0;
     energy_history_reset();   /* the projectile serials roll back with the copy */
+    ws_shake.valid = 0;   /* #192: the tick rolls back with the copy; a shot from the lost timeline does not shake the restored one */
     if(gameplay_copy(&gameplay,&checkpoint.combat)<0 || ai_state_copy(&ai_state,&checkpoint.ai)<0) return -1;   /* same sizes as the live tables: no allocation */
     devices=checkpoint.doors;weapon=checkpoint.weapon;
     elevator_clear(&player_lift);   /* the 60 tick memory of the lift is not in the snapshot */
@@ -30313,6 +30314,7 @@ static void player_died(const float pos[3]) {
     autosave_cancel(&autosave);campaign.saving=0;   /* players.c:5281 main_lost_map -> main.c:937 sets saving_map FALSE: a checkpoint request in progress dies with the player (game_saving is false from here) */
     p->damage_flash = 0.0f;   /* player_effect_update: the flash is wiped (the red rect drawn from it is gone) */
     rumble_clear();
+    ws_shake.valid = 0;   /* #192: the camera shake ends with the death (OpenCE effects/player_effects.c:626-645) */
     death_timer_start(&death_clock, gameplay.tick);
     set_camera();   /* the axes of the view the player died looking through */
     dead_cam_seed ^= (uint32_t)timer_us_gettime64() * 2654435761u;   /* dead_camera_new draws from the LOCAL render seed */
@@ -40853,6 +40855,7 @@ static int campaign_begin_state(unsigned difficulty) {
     campaign_start(&campaign,difficulty);diag_diffctl_row("start");
     opening_headless=0;
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:964); a new map starts with no request */
+    ws_shake.valid = 0; memset(shake_translation, 0, sizeof(shake_translation)); memset(shake_rotation, 0, sizeof(shake_rotation));   /* #192: player_effect_initialize_for_new_map (OpenCE effects/player_effects.c:343, game.c:699) clears every shake; the tick starts at 0 again */
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
 #if DCE_MULTIPLAYER   /* F-MP-OFFSET: no table on the head. Macros, not a split: the campaign's long line stays whole (splitting it reordered 14 B in lamp_bake_apply, SH-4) */

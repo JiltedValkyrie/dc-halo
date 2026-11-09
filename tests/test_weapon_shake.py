@@ -59,6 +59,14 @@ class Pins(unittest.TestCase):
         self.assertIn("if (!seated_fire) weapon_shake_fire(weapon.kind", lv)
         self.assertIn("ws_option_on = pause_menu ? pause_menu->weapon_shake : 1;", lv)
         self.assertIn("ws_shake.valid = 0;   /* #173", lv)
+        # #192: every way the tick goes back or a level starts ends the shake (OpenCE player_effects.c:343 new map, :626-645 death)
+        self.assertIn("if (ticks_run < 0) { s->valid = 0; return 0; }", read("src/weapon_shake.h"))
+        begin = lv[lv.index("static int campaign_begin_state(unsigned difficulty) {"):]
+        self.assertIn("ws_shake.valid = 0; memset(shake_translation, 0, sizeof(shake_translation)); memset(shake_rotation, 0, sizeof(shake_rotation));", begin[:begin.index("gameplay_init(&gameplay")])
+        died = lv[lv.index("static void player_died(const float pos[3]) {"):]
+        self.assertIn("ws_shake.valid = 0;   /* #192", died[:died.index("\n}\n")])
+        restore = lv[lv.index("static int restore_checkpoint(void) {"):]
+        self.assertLess(restore.index("ws_shake.valid = 0;   /* #192"), restore.index("gameplay_copy(&gameplay,&checkpoint.combat)"))
 
     def test_docs_and_tracker(self):
         doc, gaps = read("docs/CONTROLS.md"), read("docs/plans/FEATURE_GAPS.md")

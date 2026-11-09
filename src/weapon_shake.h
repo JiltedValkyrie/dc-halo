@@ -61,6 +61,7 @@ static inline int ws_sample(ws_shake_t *s, int32_t now, float *translation, floa
     *translation = *rotation = 0.0f;
     if (!s->valid) return 0;
     const int32_t ticks_run = now - s->start;
+    if (ticks_run < 0) { s->valid = 0; return 0; }   /* #192: the clock went back (a new map's tick 0, a revert): the shot is gone, never a full shake until the tick catches up */
     const float left = (float)(int32_t)s->duration - (float)ticks_run;
     float scale;
     if (s->first) {
