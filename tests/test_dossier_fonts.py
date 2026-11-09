@@ -81,9 +81,12 @@ class Lifetime(unittest.TestCase):
         self.assertIn("else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }", LEVEL)
 
     def test_refused_keeps_the_hud_fonts_and_the_reserve(self):
-        self.assertIn("pvr_mem_available() < DOSSIER_RESERVE + DOSSIER_VRAM_MAX", HUD)
+        self.assertIn("if (before < (paused ? DOSSIER_PAUSE_MARGIN : DOSSIER_RESERVE) + DOSSIER_VRAM_MAX ||", HUD)   # #201: a pause needs 96 KB, a match the reserve + 32 KB
+        self.assertIn("#define DOSSIER_PAUSE_MARGIN (64u * 1024u)", HUD)
+        self.assertIn("menu_hud_dossier_open(0);", LEVEL)   # the match: the game runs
+        self.assertIn("DOSSIER: pause fonts freed, VRAM %lu KB free", HUD)   # the boot check: freed equals the open row before
         self.assertIn("if (bytes > DOSSIER_VRAM_MAX - dossier_vram) return -1;", HUD)
-        self.assertIn("{ render_drain(); refused = menu_hud_dossier_open() != 0; }", LEVEL)
+        self.assertIn("{ render_drain(); refused = menu_hud_dossier_open(1) != 0; }", LEVEL)
         self.assertIn("#define DOSSIER_RESERVE (448u * 1024u)", HUD)
         self.assertIn("if (mw_dossier_text()) { dossier_text(", HUD)
 
@@ -106,7 +109,7 @@ class Lifetime(unittest.TestCase):
         body = body[:body.index("\n}\n")]
         self.assertIn("if (!mw_dossier_loaded) return;", body)
         self.assertIn("(n * 17u) << 24 | 0x00ffffffu : n << 12 | 0x0fffu", body)
-        opener = HUD[HUD.index("int menu_hud_dossier_open(void) {"):]
+        opener = HUD[HUD.index("int menu_hud_dossier_open(int paused) {"):]
         self.assertIn("mw_dossier_loaded = 1;\n    menu_hud_dossier_palette();", opener[:opener.index("\n}\n")])
         self.assertIn("void menu_hud_dossier_palette(void) {}", HUD)   # MW_DOSSIER_SAIRA 0
         calls = [m.start() for m in re.finditer(r"pvr_set_pal_format\(", LEVEL)]
@@ -134,7 +137,7 @@ class Lifetime(unittest.TestCase):
         self.assertIn("const int want = MW_DOSSIER_SAIRA && open;", LEVEL)
         self.assertIn("#define DOSSIER_ATLASES 3", HUD)
         self.assertIn("#define DOSSIER_VRAM_MAX (32u * 1024u)", HUD)
-        self.assertIn("int menu_hud_dossier_open(void) { return -1; }", HUD)
+        self.assertIn("int menu_hud_dossier_open(int paused) { (void)paused; return -1; }", HUD)
 
     def test_the_pak_and_its_credit_ship_with_the_flag(self):
         # F-DOSSIER-SAIRA-DISC (Lead 11-03): MW_DOSSIER_SAIRA 0 writes no dossier_fonts.pak, stages none (23,422 B off the disc) and rolls no Saira credit
