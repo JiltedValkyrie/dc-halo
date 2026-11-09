@@ -229,6 +229,23 @@ void crt_filter_load(uint32_t (*fit)(void)) {
  * sun_probe_read), one sample a cell at its centre (AA 2X: the two halves of the screen pixel, one 32-bit read). b6: each sample divided by the multiply that frame drew
  * on it (the map texel read back, the trail's compensation), so the ratio sees the scene and not its own bleed, then half way from that texel (host check on a30 / a10:
  * the swing a frame 0.45 at 1.0 undivided, 0.01 divided, 0.002 eased; b5's 0.6: 0.014); the smear and the degauss multiply in; one load row. */
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+/* PARITYTEST, one row a load: the lit share of a 64 x 60 sample of the visible fb_w x fb_h at the offset the read uses (pvr_get_front_buffer), at the scan-out
+ * register's (PVR_FB_ADDR, what the TV shows) and at the render target's (PVR_RENDER_ADDR), with the offsets: which buffer is lit, and whether the read's is one. */
+static __attribute__((noinline)) unsigned fb_lit(uintptr_t off, unsigned fb_w, unsigned fb_h) {
+    const volatile uint16_t *p = (const volatile uint16_t *)((uintptr_t)PVR_RAM_BASE + (off & 0x7fffffu));
+    unsigned n = 0;
+    for (unsigned y = 0; y < 60u; y++)
+        for (unsigned x = 0; x < 64u; x++) n += p[(fb_h * y / 60u) * fb_w + fb_w * x / 64u] != 0u;
+    return n * 100u / 3840u;
+}
+static __attribute__((noinline)) void fb_where(unsigned fb_w, unsigned fb_h, uintptr_t read) {
+    const uintptr_t shown = PVR_GET(PVR_FB_ADDR) & 0xffffffu, target = PVR_GET(PVR_RENDER_ADDR) & 0xffffffu;
+    printf("CRT: REC ROOM frames %ux%u: read %06lx %u%% lit, shown %06lx %u%%, render target %06lx %u%%\n", fb_w, fb_h, (unsigned long)read, fb_lit(read, fb_w, fb_h),
+           (unsigned long)shown, fb_lit(shown, fb_w, fb_h), (unsigned long)target, fb_lit(target, fb_w, fb_h));
+}
+#endif
+
 /* Out of line: inlined into bleed_read they ran the SH-4 compiler out of registers (an internal error in reload). */
 static __attribute__((noinline)) unsigned smear_spots(float t, float amp, float wob, crt_spot_t *s) { return crt_smear_spots(t, amp, wob, s); }
 static __attribute__((noinline)) void smear_row(unsigned r, unsigned n, const crt_spot_t *s, unsigned ns, float t, float amp, float (*fx)[3]) { crt_smear_row(r, n, s, ns, t, amp, fx); }
@@ -247,7 +264,7 @@ static void bleed_read(unsigned fb_w, unsigned fb_h, int aa) {
     }
     float amp, wob;
     crt_degauss((float)(ms - degauss_at) * 0.001f, degauss_peak, &amp, &wob);
-    const float t = (float)(ms % 3600000u) * 0.001f;   /* an hour's wrap: one odd frame */
+    const float t = (float)(ms % 3600000u) * (0.001f * CRT_SMEAR_SPEED);   /* the smear's clock (b7: 15 %); an hour's wrap: one odd frame */
     crt_spot_t spots[CRT_SMEAR_MAX];
     const unsigned ns = smear_spots(t, amp, wob, spots);
     const float inv_comp[3] = { trail_prev ? 247.0f / 173.0f : 1.0f, trail_prev ? 251.0f / 191.0f : 1.0f, trail_prev ? 247.0f / 206.0f : 1.0f };   /* the trail frame's map was dimmer */
@@ -294,6 +311,9 @@ static void bleed_read(unsigned fb_w, unsigned fb_h, int aa) {
         printf("CRT: REC ROOM map live: mean change %.3f, %lu%% of cells lit, read-back %s\n", (double)(dev_sum * shz_invf(3.0f * (float)(CRT_BLEED_ROWS * cols))),
                (unsigned long)(dev_lit * 100u / (CRT_BLEED_ROWS * cols)), untex_ok ? "on" : "off");
     if (f == CRT_TRAIL_GUARD && !fb_live) printf("CRT: REC ROOM front buffer read black for %u frames: trail off\n", CRT_TRAIL_GUARD);
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    if (f == CRT_TRAIL_GUARD) fb_where(fb_w, fb_h, frame);   /* PARITYTEST: where the frames really are (b6: the read 0 % lit on every load) */
+#endif
 }
 
 /* b6 REC ROOM at 320x240: last frame added once, CRT_TRAIL_PX right, warm (CRT_TRAIL_ARGB), the front buffer read in place as an X32 stride texture (as level.c FBPROBE;

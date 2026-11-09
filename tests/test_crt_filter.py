@@ -91,6 +91,12 @@ class WiringTests(unittest.TestCase):
         self.assertIn("crt_bleed_untexel(was[x] = map[r * cols + x], m);", read)   # b6: last frame's map divided out (no feedback swing at 1.0)
         self.assertIn("out[x] = crt_bleed_ease(out[x], was[x]);", read)
         self.assertEqual(read.count("printf("), 2)   # once a load: the live row; the black-read guard row
+        self.assertIn("(0.001f * CRT_SMEAR_SPEED)", read)   # b7: the smear's clock at 15 % (her b6 verdict), one constant
+        self.assertIn("#define CRT_SMEAR_SPEED 0.15f", (SRC / "crt_filter.h").read_text(encoding="utf-8"))
+        where = function("fb_where", self.c)
+        self.assertIn("PVR_GET(PVR_FB_ADDR)", where)
+        self.assertIn("PVR_GET(PVR_RENDER_ADDR)", where)
+        self.assertLess(self.c.index("#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE\n/* PARITYTEST, one row a load"), self.c.index("static __attribute__((noinline)) void fb_where("))   # PARITYTEST only
         self.assertIn("if (f == CRT_TRAIL_GUARD && !fb_live)", read)
         trail = function("trail_draw", self.c)
         self.assertIn("pvr_txr_set_stride(trail_w);", trail)

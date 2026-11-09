@@ -212,6 +212,8 @@ static inline uint16_t crt_bleed_ease(uint16_t now, uint16_t was) {
 #define CRT_DEGAUSS_END 3.0f        /* s: nothing after */
 #define CRT_DEGAUSS_BUMP 0.4f       /* the rare bump's peak */
 #define CRT_DEGAUSS_GAP_MS 60000u   /* the bump: 60 s + up to 60 s */
+#define CRT_SMEAR_SPEED 0.15f       /* b7 (her b6 verdict: "they pulsate too fast ... slowed down to like 15 %"): the smear's and the rims' clock x this: dots live x6.7,
+                                     * drift, pulsing and wobble x0.15; strength, placement and the degauss surge's own fall (real seconds) as they were */
 #define CRT_PI 3.14159265f
 typedef struct { float x, y, ax, ay, a, g[3]; } crt_spot_t;
 static const float crt_smear_tint[5][3] = { { 1.75f, 0.45f, 1.65f }, { 0.45f, 1.7f, 0.55f }, { 0.5f, 1.35f, 1.7f }, { 1.75f, 0.95f, 0.4f }, { 1.7f, 0.5f, 0.45f } };   /* magenta green cyan orange red */
