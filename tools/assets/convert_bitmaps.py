@@ -131,6 +131,21 @@ def hero512_candidate(path):
     leaf = p.rsplit("\\", 1)[-1]
     return not any(w in leaf for w in HERO512_SKIP_WORDS)
 
+
+# #151 (her b8 d40 x70: "the bomber is 128 px"; Lead GO 2026-11-08): the same cutscene twin for the base maps of the two x70-only objects, the Longsword
+# (vehicles\fighterbomber\fighterbomber, created as scenery fighter_hangar) and the destroyed ring (scenery\halo_destroyed\halo_destroyed), on the map that shows them only.
+# level.c m->cine_twin lists the models (hero512_plan tier 3 the Longsword, 4 the ring, after every character). Twin sides: 512 for the 512x512 / 1024x512 maps, 256 for
+# fb_computers and the 512x256 outer destroyed map; the 512x32 inner ring stays 128 (no larger square). The gameplay entries are unchanged.
+CINE_TWIN_BITMAPS = {
+    "d40": ("vehicles\\fighterbomber\\bitmaps\\fighterbomber", "vehicles\\fighterbomber\\bitmaps\\fb_cockpit", "vehicles\\fighterbomber\\bitmaps\\fb_bay",
+            "vehicles\\fighterbomber\\bitmaps\\fb_computers", "scenery\\halo\\bitmaps\\halo outer ring", "scenery\\halo_destroyed\\bitmaps\\halo outer ring destroyed"),
+}
+
+
+def cine_twin_candidate(path, map_id=None):
+    """#151: whether the bitmap tag is one of CINE_TWIN_BITMAPS on this map (MAP_ID when map_id is None)."""
+    return path.lower() in CINE_TWIN_BITMAPS.get(MAP_ID if map_id is None else map_id, ())
+
 # `panel strip` is a 4:1 Xbox wall trim (1024 x 256), not a square material.  Square-resampling it to 256 x 256 threw away
 # three quarters of the horizontal panel detail and changed its aspect.  The PVR supports a twiddled rectangle as a row of
 # 128 x 128 tiles, so preserve all 1024 horizontal texels and halve only the vertical axis for its Dreamcast budget.  Rectangles
@@ -2113,7 +2128,7 @@ def main(argv):
                 rows.append((t.index, SELF_ILLUM_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
                 blobs += blob
                 info["self_illum"] = {"data index": SELF_ILLUM_DATA_INDEX, "side": side, "bytes": len(blob)}
-        if hero512_candidate(t.path) and ents and ents[0] is not None:
+        if (hero512_candidate(t.path) or cine_twin_candidate(t.path)) and ents and ents[0] is not None:   # #151 the x70 Longsword / ring maps (d40 only)
             e = hero512_entry(m, t, ents[0][3])
             if e is not None:
                 ow, oh, side, height, fmt, flags, mips, blob = e
