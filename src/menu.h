@@ -192,6 +192,8 @@ typedef enum { MAIN_CAMPAIGN, MAIN_MULTIPLAYER, MAIN_FIREFIGHT, MAIN_GALLERY, MA
 /* #23 ACHIEVEMENTS and #33 SKULLS (Gouache's final look, 2026-11-06): two more EXTRAS rows and their pages, in both ELFs (the profile is one file: src/profile.h) */
 #define PAGE_ACHIEVEMENTS ((menu_page_t)(PAGE_DEBUG + 11))
 #define PAGE_SKULLS ((menu_page_t)(PAGE_DEBUG + 12))
+/* #212 (her ask): the first start's last question, TV FILTER (rows = VIDEO_CRT_*; A takes the row, B = OFF; both save the answer) */
+#define PAGE_FILTER_ASK ((menu_page_t)(PAGE_DEBUG + 14))
 enum { EXTRAS_ONI, EXTRAS_DISCOG, EXTRAS_THEATRE, EXTRAS_ACHIEVE, EXTRAS_SKULLS, EXTRAS_ROWS };
 extern const uint8_t menu_main_order[MAIN_TABLE_ROWS];
 extern int menu_codex_max_scroll;   /* see menu.c */
@@ -535,6 +537,8 @@ typedef struct {
     int theme_row;             /* PAGE_THEME_ASK: the highlighted theme, drawn live; `theme` holds the one in use until A */
     int experience_asked;      /* the first start's EXPERIENCE question was answered (byte 327 bit 2; a save older than v43 counts as answered) */
     int experience_row;        /* PAGE_EXPERIENCE: the highlighted row = VIDEO_PRESET_* (0..3), session only */
+    uint8_t filter_asked;      /* #212: the first start's TV FILTER question was answered (byte 344 bit 1; a save without it has not been asked) */
+    uint8_t filter_row;        /* PAGE_FILTER_ASK: the highlighted row = VIDEO_CRT_*, session only */
     int scheme_warn_choice;    /* PAGE_SCHEME_WARN: 0 KEEP DUAL STICK, 1 CHOOSE ANOTHER, session only */
     int music_enabled, music_volume, effects_enabled;
     int weapon_shake;          /* #173 WEAPON SHAKE: 1 ON (default; the view kicks on each shot of the first person weapon, OpenCE player_effects.c camera shake), 0 OFF. HALOCFG byte 344 bit 0, stored inverted (1 = OFF), so a save without the byte reads ON (settings.c) */

@@ -164,10 +164,16 @@ int main(void) {
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_EXPERIENCE && m.experience_row == VIDEO_PRESET_DEFAULT);
     tap(&m, INPUT_DOWN);   /* FIDELITY */
     m.dirty = 0;
-    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN && m.experience_asked && m.dirty && video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY);
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_FILTER_ASK && m.experience_asked && m.dirty && video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY);
+    /* #212: the last question, TV FILTER: OFF lit, UP / DOWN wrap, B = OFF and saves the answer */
+    assert(m.filter_row == VIDEO_CRT_OFF && !m.filter_asked);
+    assert(tap(&m, INPUT_DOWN) == MENU_MOVE && tap(&m, INPUT_DOWN) == MENU_MOVE && m.filter_row == VIDEO_CRT_TV);
+    assert(tap(&m, INPUT_UP) == MENU_MOVE && tap(&m, INPUT_UP) == MENU_MOVE && tap(&m, INPUT_UP) == MENU_MOVE && m.filter_row == VIDEO_CRT_GRAMPA);   /* wraps */
+    m.dirty = 0;
+    assert(tap(&m, INPUT_BACK) == MENU_ACCEPT && m.page == PAGE_MAIN && m.filter_asked && m.dirty && m.video.crt_filter == VIDEO_CRT_OFF);
     {   /* XTREME asks the 320x240 question; B goes back to EXPERIENCE, A ends on the main menu at 320x240; KEEP keeps 640x480 */
         menu_t x; menu_init(&x);
-        x.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; x.theme_asked = 1;
+        x.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; x.theme_asked = 1; x.filter_asked = 1;
         assert(tap(&x, INPUT_ACCEPT) == MENU_ACCEPT && x.page == PAGE_EXPERIENCE);
         tap(&x, INPUT_DOWN); tap(&x, INPUT_DOWN);
         assert(x.experience_row == VIDEO_PRESET_XTREME && tap(&x, INPUT_ACCEPT) == MENU_ACCEPT && x.page == PAGE_VIDEO_CONFIRM && x.video.res_index == VIDEO_RES_DEFAULT);
@@ -175,7 +181,7 @@ int main(void) {
         assert(tap(&x, INPUT_ACCEPT) == MENU_ACCEPT && x.page == PAGE_VIDEO_CONFIRM);
         assert(tap(&x, INPUT_ACCEPT) == MENU_ACCEPT && x.page == PAGE_MAIN && x.video.res_index == 0 && video_preset_of(&x.video) == VIDEO_PRESET_XTREME);
         menu_init(&x);
-        x.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; x.theme_asked = 1;
+        x.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; x.theme_asked = 1; x.filter_asked = 1;
         tap(&x, INPUT_ACCEPT); tap(&x, INPUT_DOWN); tap(&x, INPUT_DOWN); tap(&x, INPUT_ACCEPT);
         tap(&x, INPUT_DOWN);   /* KEEP the current resolution */
         assert(tap(&x, INPUT_ACCEPT) == MENU_ACCEPT && x.page == PAGE_MAIN && x.video.res_index == VIDEO_RES_DEFAULT && video_preset_match(&x.video, 1) == VIDEO_PRESET_XTREME);
@@ -189,8 +195,17 @@ int main(void) {
     m.scheme_row = SCHEME_KEY_MOUSE;
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_THEME_ASK && m.controls.scheme == SCHEME_KEY_MOUSE && (m.unlocks & (int)MENU_FLAG_SCHEME_ASKED));   /* any other scheme: no warning */
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1;   /* a save that has answered */
-    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN);
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1;   /* a save from before #212: the TV FILTER card once, at the title */
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_FILTER_ASK && m.filter_row == VIDEO_CRT_OFF);
+    tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN && m.filter_asked && m.video.crt_filter == VIDEO_CRT_TV);
+    {   /* #212: RESTORE DEFAULTS keeps the answer (FILTER goes OFF); the save bit: settings_test.c */
+        menu_t b; menu_init(&b);
+        b.filter_asked = 1; b.video.crt_filter = VIDEO_CRT_TV; b.page = PAGE_DEFAULTS_CONFIRM; b.defaults_choice = 1;
+        assert(tap(&b, INPUT_ACCEPT) == MENU_ACCEPT && b.filter_asked && b.video.crt_filter == VIDEO_CRT_OFF);
+    }
+    m.page = PAGE_TITLE;
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN);   /* answered: never again */
     menu_update(&m, INPUT_ACCEPT, now += 20);
     assert(m.page == PAGE_MAIN); /* Holding START must not activate Campaign. */
     tap(&m, INPUT_UP);
@@ -1666,7 +1681,7 @@ int main(void) {
     assert(m.page == PAGE_MAIN && m.launch_level == 7);   /* CREDITS runs the roll (main.c level_credits) ... */
     m.launch_level = 0;
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1;   /* a save that has answered the first start's questions */
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1; m.filter_asked = 1;   /* a save that has answered the first start's questions */
     assert(m.difficulty == 1 && !m.campaign_active);
     tap(&m, INPUT_ACCEPT);
     tap(&m, INPUT_ACCEPT);
@@ -1783,7 +1798,7 @@ int main(void) {
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==2);
     /* a campaign save on the VMU (her 2026-10-29 ruling): CAMPAIGN opens on CONTINUE / LEVEL SELECT first, not the flat list */
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1;
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1; m.filter_asked = 1;
     m.save_present=1;m.save_map=0;m.save_difficulty=2;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     assert(m.page==PAGE_CAMPAIGN_START && m.campaign_row==0 && !m.launch_level);   /* CONTINUE is the default row */
@@ -1806,14 +1821,14 @@ int main(void) {
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==1);           /* START still begins a new campaign (CONTINUE's launch_level 5 is tested on PAGE_CAMPAIGN_START below) */
     m.launch_level=0;
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1;
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1; m.filter_asked = 1;
     m.save_present=1;m.save_map=0;m.save_difficulty=2;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     assert(m.page==PAGE_CAMPAIGN_START && m.campaign_row==0);
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==5 && m.page==PAGE_MAIN);          /* CONTINUE: load the VMU save */
     m.launch_level=0;
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1;
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1; m.filter_asked = 1;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     assert(m.page==PAGE_CAMPAIGN);                            /* no save: straight to the level list, no extra click */
     tap(&m,INPUT_UP);assert(m.campaign_row==2);               /* three rows: START, LEVEL, DIFFICULTY */
@@ -1981,7 +1996,7 @@ int main(void) {
     {
         menu_t c;
         menu_init(&c);
-        c.unlocks = (int)MENU_FLAG_SCHEME_ASKED; c.theme_asked = 1; c.experience_asked = 1;
+        c.unlocks = (int)MENU_FLAG_SCHEME_ASKED; c.theme_asked = 1; c.experience_asked = 1; c.filter_asked = 1;
         tap(&c, INPUT_ACCEPT); c.main_row = menu_main_row_of(MAIN_SETTINGS); tap(&c, INPUT_ACCEPT);
         assert(c.page == PAGE_SETTINGS && menu_settings_rows(&c) == SETTINGS_ROWS);
         tap(&c, INPUT_UP);

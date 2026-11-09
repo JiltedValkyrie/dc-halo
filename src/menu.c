@@ -51,10 +51,21 @@ static int settings_shown(const menu_t *m, int id) {
     return id != SROW_VIDEO || main_mode(m) != 2;
 }
 
+/* #212: the first start's last question, TV FILTER, when that answer is missing (any older save: once, on TITLE + A), OFF highlighted. A PARITYTEST image (SERIAL_VERBOSE) or a dev image
+ * goes straight on WITHOUT saving an answer: a probe boot is never stopped, and the save still asks on a tester image. */
+#ifndef SERIAL_VERBOSE
+#define SERIAL_VERBOSE 0   /* serial_tier.h's default: the image's -D (a PARITYTEST image: 1) */
+#endif
+static void to_main(menu_t *m) {
+    m->filter_row = VIDEO_CRT_OFF;
+    m->page = m->filter_asked || SERIAL_VERBOSE || menu_dev_image ? PAGE_MAIN : PAGE_FILTER_ASK;
+}
+
 /* The first start goes on to EXPERIENCE when that answer is missing (a save older than v43 counts as answered), Balanced highlighted */
 static void after_theme(menu_t *m) {
     m->experience_row = VIDEO_PRESET_DEFAULT;
-    m->page = m->experience_asked ? PAGE_MAIN : PAGE_EXPERIENCE;
+    if (m->experience_asked) to_main(m);
+    else m->page = PAGE_EXPERIENCE;
 }
 
 /* The first start goes on to THEME when that answer is missing (a save older than v42 counts as answered) */
@@ -1268,7 +1279,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->video_confirm_choice ^= 1;
             return MENU_MOVE;
         }
-        const menu_page_t done = m->video_confirm == 2 ? PAGE_MAIN : PAGE_VIDEO;   /* 2: asked by the first start's EXPERIENCE page */
+        const menu_page_t done = PAGE_VIDEO;   /* video_confirm 2: asked by the first start's EXPERIENCE page, which goes on with to_main */
         if (pressed & INPUT_BACK) {
             m->page = m->video_confirm == 2 ? PAGE_EXPERIENCE : PAGE_VIDEO;
             return MENU_BACK;
@@ -1283,7 +1294,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (m->video_confirm_choice) m->video_pending.res_index = m->video.res_index;
         m->video = m->video_pending;
-        m->page = done;
+        if (m->video_confirm == 2) to_main(m);   /* the first start goes on (#212: TV FILTER) */
+        else m->page = done;
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_DEFAULTS_CONFIRM) {   /* the hub's RESTORE ALL DEFAULTS: two stacked rows, KEEP first */
@@ -1325,12 +1337,22 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         m->experience_asked = 1;
         m->dirty = 1;
-        m->page = PAGE_MAIN;
+        to_main(m);
         video_t pending = m->video;
         video_apply_preset(&pending, m->experience_row);
         if (m->video.res_index == VIDEO_RES_WIDE) { pending.res_index = VIDEO_RES_WIDE; video_wide_fix(&pending); }   /* as QUALITY: 768x480 stays */
         video_request(m, &pending, m->experience_row == VIDEO_PRESET_XTREME && m->video.res_index != VIDEO_RES_WIDE);   /* XTREME: the 320x240 question (PAGE_VIDEO_CONFIRM) */
         if (m->page == PAGE_VIDEO_CONFIRM) m->video_confirm = 2;   /* the confirmation goes on to the main menu, B back here */
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_FILTER_ASK) {   /* #212 (Gouache's card): UP / DOWN the rows, A takes the row, B = OFF; both save the answer, no timeout; START is the menus' accept */
+        m->filter_row = (uint8_t)(m->filter_row < VIDEO_CRT_COUNT ? m->filter_row : VIDEO_CRT_OFF);
+        if (movement & (INPUT_UP | INPUT_DOWN)) { m->filter_row = (uint8_t)((m->filter_row + ((movement & INPUT_DOWN) ? 1 : VIDEO_CRT_COUNT - 1)) % VIDEO_CRT_COUNT); return MENU_MOVE; }
+        if (!(pressed & (INPUT_ACCEPT | INPUT_BACK))) return MENU_SILENT;
+        m->video.crt_filter = (pressed & INPUT_ACCEPT) ? m->filter_row : VIDEO_CRT_OFF;   /* the side effects (AERIALS: AA off, REC ROOM: 320x240) apply at the next load, as the VIDEO row */
+        m->filter_asked = 1;
+        m->dirty = 1;
+        m->page = PAGE_MAIN;
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_SCHEME_ASK) {   /* the first start: which controls do you have (a modal list; B goes back to the title, which asks again) */

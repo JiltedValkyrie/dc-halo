@@ -1315,6 +1315,18 @@ int main(void) {
         a.video.crt_filter = VIDEO_CRT_TV; settings_pack(&a, blob); menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == video_preset_of(&a.video));   /* no preset involvement */
     }
+    {   /* #212: byte 344 bit 1 the TV FILTER answer, beside WEAPON SHAKE's bit 0; a save without it (344 bytes or bit clear) reads not asked */
+        uint8_t blob[SETTINGS_SIZE];
+        menu_t a, b;
+        menu_init(&a); a.filter_asked = 1; a.weapon_shake = 0;
+        settings_pack(&a, blob);
+        assert(blob[SETTINGS_SIZE - 1] == 3);
+        menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.filter_asked && !b.weapon_shake);
+        menu_init(&b); b.filter_asked = 1; assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == 0 && !b.filter_asked && b.weapon_shake);
+        a.filter_asked = 0; a.weapon_shake = 1; settings_pack(&a, blob);
+        assert(blob[SETTINGS_SIZE - 1] == 0);
+        menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && !b.filter_asked && b.weapon_shake);
+    }
     {   /* HALOCFG v43 (her picks 2026-11-02): a v42 save that is exactly a v42 preset (WATER RIPPLES not compared) takes the v43 preset, its WATER RIPPLES and, with the preset's lens,
          * its FOV; any other mix keeps every value (the old DYNAMIC values read STRONG); EXPERIENCE: byte 327 bit 2, a v42 save counts as answered, a new profile asks */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
