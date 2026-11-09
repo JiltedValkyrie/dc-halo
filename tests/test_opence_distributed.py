@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "899219cc0a14b03bc12f0517a1e9ee4c37158af8"
@@ -247,7 +248,7 @@ class DistributedCodec(unittest.TestCase):
             self.skipTest("needs host C compiler")
         exe = Path(folder) / "distributed.exe"
         subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                        *flags, "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_distributed.c"),
+                        *flags, "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "src/net/dce_compact.c"),
                         str(ROOT / "tests/opence_distributed_test.c"), "-lm", "-o", str(exe)],
                        check=True, capture_output=True, text=True, timeout=60)
         return exe
@@ -271,7 +272,7 @@ class DistributedCodec(unittest.TestCase):
         self.run_fixture(SANITIZERS)
 
     def test_native_source_oracle(self):
-        source = os.environ.get("OPENCE_SOURCE")
+        source = pinned_opence()
         if not source:
             self.skipTest("set OPENCE_SOURCE for pinned native source oracle")
         paths = {

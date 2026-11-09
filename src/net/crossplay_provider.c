@@ -112,7 +112,7 @@ static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count)
         memset(&first, 0, sizeof first);
         snprintf(first.map, sizeof first.map, "hangemhigh");
         snprintf(first.gametype, sizeof first.gametype, "Slayer");
-        first.version = 41; first.engine = 2; first.capacity = 2;
+        first.version = 42; first.engine = 2; first.capacity = 2;
         first.reason = crossplay_route_available() ? CP_REASON_CANDIDATE : CP_REASON_ROUTE;
     }
     snprintf(first.name, sizeof first.name, "%s", CROSSPLAY_OFFICIAL_NAME);

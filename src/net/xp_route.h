@@ -8,6 +8,7 @@ int xp_route_start(const char *invite);  /* Link must be up. 0 = worker running.
 int xp_route_state(void);                /* enum xp_state, safe every frame */
 unsigned xp_route_failure(void);
 void xp_route_stop(void);
-int xp_route_drained(void);              /* 1 once all sockets and heap are gone */
+int xp_route_drained(void);
+size_t xp_route_stream_diag(char *out, size_t cap); /* the DCESTREAM row (NET_MODEM_DIAG) */              /* 1 once all sockets and heap are gone */
 const opence_transport_io_t *xp_route_io(void);
 #endif

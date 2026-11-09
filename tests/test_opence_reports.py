@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 from tests.test_opence_hit import native_oracle, REVISION
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,11 +14,11 @@ CC = shutil.which(os.environ.get("CC", "gcc"))
 
 def build(folder, mode, flags):
     exe = folder / (mode + ".exe")
-    subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+    subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-DDCE_MULTIPLAYER=1", "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                     *(str(ROOT / name) for name in (
                         "tests/opence_reports_test.c", "src/net/opence_reports.c",
-                        "src/net/opence_content.c", "src/net/opence_session.c", "src/net/opence_distributed.c")),
+                        "src/net/opence_content.c", "src/net/opence_session.c", "src/net/opence_distributed.c", "src/net/dce_compact.c")),
                     "-lm", "-o", str(exe)], capture_output=True, text=True, check=True, timeout=90)
     return exe
 
@@ -40,7 +41,7 @@ class NativeReports(unittest.TestCase):
                     print(mode, run.stdout.strip())
 
     def test_pinned_native_constructor_wire_and_owner_rebind(self):
-        source = os.environ.get("OPENCE_SOURCE")
+        source = pinned_opence()
         if not CC or not source:
             self.skipTest("requires host compiler and pinned OpenCE source")
         with tempfile.TemporaryDirectory(prefix="opence-reports-oracle-") as tmp:
@@ -48,8 +49,8 @@ class NativeReports(unittest.TestCase):
             native = tmp / "native.c"
             native.write_text(native_oracle(source), encoding="utf-8")
             exe = tmp / "native.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-                            str(native), "-o", str(exe)], check=True, timeout=60)
+            subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            str(native), "-lm", "-o", str(exe)], check=True, timeout=60)
             wanted = subprocess.check_output([str(exe)], timeout=30)
             actual = subprocess.check_output([str(build(tmp, "adapter", [])), "--wire"], timeout=30)
             self.assertEqual(len(actual), 108)
@@ -84,8 +85,8 @@ int main(void){
 }
 '''.replace("TAIL", tail)
             native.write_text(harness, encoding="utf-8")
-            subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", str(native),
-                            "-o", str(exe)], check=True, timeout=60)
+            subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", str(native),
+                            "-lm", "-o", str(exe)], check=True, timeout=60)
             subprocess.run([str(exe)], check=True, timeout=10)
             predicate = damage[damage.index("if (distributed_player_is_local(damage->owner_player_index)"):]
             predicate = predicate[:predicate.index("\n\t\t{")]

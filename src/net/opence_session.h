@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Native OpenCE v41 session core, linked only by explicit MP_OPENCE=1.
+/* Native OpenCE v42 session core, linked only by explicit MP_OPENCE=1.
  * Contract: OpenCE 899219cc, source/networking/network_messages.c and
  * network_client_manager.c. DCE's DN protocol remains a separate mode.
  * No sockets, allocation, polling, clocks or automatic readiness live here.
@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define OPENCE_SESSION_NETWORK_VERSION 41u
+#define OPENCE_SESSION_NETWORK_VERSION 42u
 #define OPENCE_SESSION_FRAME_MAX 4095u
 #define OPENCE_SESSION_SETTINGS_BYTES 13136u
 #define OPENCE_SESSION_FRAGMENT_BYTES 3584u
@@ -77,10 +77,10 @@ typedef struct {
 } opence_session_t;
 
 /* Layout selection is admission support, NOT simulation compatibility. Native
- * gameplay/content profiles remain v41-only until separately implemented. */
+ * gameplay/content profiles remain v42-only (v42: the compact object and state forms, dce_compact.h) until separately implemented. */
 static inline unsigned opence_session_network(const opence_session_t *s) {
 #if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
-    return s && s->network_version == 32 ? 32u : 41u;
+    return s && s->network_version == 32 ? 32u : OPENCE_SESSION_NETWORK_VERSION;
 #else
     (void)s; return OPENCE_SESSION_NETWORK_VERSION;
 #endif

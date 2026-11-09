@@ -10,6 +10,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 from tests.test_opence_content import oracle
 from tests.test_opence_session import settings_record, fragments
 from tools.net import opence_session as wire
@@ -98,12 +99,12 @@ int main(int argc,char **argv) {
     def lifecycle(self, probe=False, clock=False):
         if not CC:
             self.skipTest("needs host C compiler")
-        source = os.environ.get("OPENCE_SOURCE")
+        if os.name == "nt":
+            self.skipTest("native lobby harness needs a POSIX host: it crashes on Windows (nit-24)")
+        source = pinned_opence()
         if not source:
             self.skipTest("needs pinned native source for settings oracle")
         source = Path(source)
-        if source.name == "source":
-            source = source.parent
         with tempfile.TemporaryDirectory(prefix="native-lobby-") as tmp:
             tmp = Path(tmp)
             native = oracle(source, tmp)
@@ -135,7 +136,7 @@ int main(int argc,char **argv) {
                        "src/net/opence_session.c", "src/net/opence_content.c"]
             if probe:
                 sources[0] = "tests/opence_probe_clock_test.c" if clock else "tests/opence_probe_lobby_test.c"
-                sources += ["src/net/opence_world.c", "src/net/opence_player_state.c", "src/net/opence_distributed.c", "src/net/opence_clock.c"]
+                sources += ["src/net/opence_world.c", "src/net/opence_player_state.c", "src/net/opence_distributed.c", "src/net/dce_compact.c", "src/net/opence_clock.c"]
             include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):

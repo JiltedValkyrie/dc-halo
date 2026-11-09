@@ -173,7 +173,7 @@ class Server:
             self.sock.close()
 
 
-ROW = b"a" * 64 + b"\tHost\tbloodgulch\t2\t1\t2\t1\t41\n"
+ROW = b"a" * 64 + b"\tHost\tbloodgulch\t2\t1\t2\t1\t42\n"
 OK = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(ROW) + ROW
 
 

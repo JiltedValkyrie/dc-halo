@@ -5,7 +5,7 @@ Pinned native contract: OpenCE 899219cc, native source tags retain salted IDs.
 Reads local files only; sends no ready/loaded/synced message. All DCTI classes
 and paths must equal the source map, and every converted damage definition and
 projectile damage relationship must match the actual source, not just JSON.
-The resulting hashes identify LOCAL bytes; v41 does not attest the peer's map.
+The resulting hashes identify LOCAL bytes; v41 and v42 do not attest the peer's map.
 Do not run on the frame thread. No assets are baked or modified.
 """
 import argparse

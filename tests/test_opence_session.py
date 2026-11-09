@@ -1,4 +1,4 @@
-"""Source-traced v41 reliable codec tests; fixtures are synthetic, not live play."""
+"""Source-traced v42 reliable codec tests; fixtures are synthetic, not live play."""
 import struct
 import socket
 import threading
@@ -163,7 +163,7 @@ class SessionFlowTests(unittest.TestCase):
             worker = threading.Thread(target=server, daemon=True)
             worker.start()
             try:
-                with patch.object(s, "discover_for_join", return_value=({"network_version": 41}, bytes(16))):
+                with patch.object(s, "discover_for_join", return_value=({"network_version": 42}, bytes(16))):
                     result = s.run_session(port=listener.getsockname()[1], timeout=2, **options)
             finally:
                 worker.join(3)

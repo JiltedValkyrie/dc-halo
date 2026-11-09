@@ -39554,7 +39554,7 @@ static int campaign_begin_state(unsigned difficulty) {
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:964); a new map starts with no request */
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
-#if DCE_MULTIPLAYER   /* F-MP-OFFSET: no table on the head. Macros, not a split: the campaign's long line stays whole (splitting it reordered 14 B in lamp_bake_apply, SH-4) */
+#if DCE_MULTIPLAYER   /* F-MP-OFFSET: no machines in a match. Macros, not a split: the campaign's long line stays whole (splitting it reordered 14 B in lamp_bake_apply, SH-4) */
 #define devices_init(d) do { if (DEVICES_RESIDENT) (devices_init)(d); } while (0)
 #define devices_load_scenario(...) do { if (DEVICES_RESIDENT) (devices_load_scenario)(__VA_ARGS__); } while (0)
 #endif
@@ -46783,7 +46783,7 @@ static weapon_t *mp_native_weapon(mp_run_t *r,unsigned slot) {
 static int mp_native_resolve(void *ctx,int32_t id,opence_authority_object_t *out) {
     mp_run_t *r=ctx;
     const opence_world_object_t *b=opence_world_find(&r->native->world,id);
-    if (!b) return 0;
+    if (!b || b->dropped) return 0;
     *out=(opence_authority_object_t){.id=b->native_id,.definition_id=b->definition_id,
         .generation=b->generation,.local_unit=b->local_unit,.kind=b->kind,.player=b->owner,.alive=1};
     if (b->kind==OPENCE_WORLD_BIPED) {
@@ -46855,6 +46855,22 @@ static int mp_native_record(void *ctx,const opence_dist_view_t *v,int batched) {
 static void mp_native_stream_rebase(void *ctx) {
     opence_authority_stream_rebase(&((mp_run_t *)ctx)->native->authority);
 }
+/* Called immediately before populate_actors, after host creates have reserved a
+ * fresh campaign row. A previous native tick may have advanced a retained corpse
+ * beyond death_duration since the frame-start clamp. Keep its actor slot owned
+ * until the host deletes it, or the explicit capacity path marks it dropped. */
+static void mp_native_pin_owned_corpses(mp_run_t *r) {
+    const opence_world_t *w=&r->native->world;
+    for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) {
+        const opence_world_object_t *b=&w->object[i];
+        if (!b->active || b->dropped || b->kind!=OPENCE_WORLD_BIPED) continue;
+        const int slot=b->local_unit==GP_MAX_ACTORS?r->native->pose_actor:(int)b->local_unit;
+        if (slot<0 || slot>=GP_MAX_ACTORS) continue;
+        gameplay_actor_t *a=&gameplay.actors[slot];
+        if (a->occupied && a->state==GP_DEAD && a->death_age>a->death_duration)
+            a->death_age=a->death_duration;
+    }
+}
 static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facing,unsigned player,uint16_t *local) {
     unsigned row=0;
     for (;row<campaign.spawn_count;row++) {
@@ -46876,9 +46892,14 @@ static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facin
     }
     int slot=mp_native_slot(r,player);
     if (slot<0) return 0;
+    /* A row's previous body leaves a persistent record (position, health, dead). Reusing a row (the fourth body
+     * of a match, once every earlier row has held one) must not inherit it: a dead record made gameplay_spawn
+     * refuse the respawn (GP_SPAWN_DEAD) and the player stayed dead. */
+    forget_actor(row);
     campaign_synth_unit(&campaign,row,r->model_tag,MP_BOT_VARIANT_TAG,GP_MARINE,
         GP_HUMAN, /* gameplay_spawn takes campaign factions only: the match faction is set below */
         position,facing,1);
+    mp_native_pin_owned_corpses(r);
     populate_actors();
     for (unsigned s=0;s<GP_MAX_ACTORS;s++) {
         gameplay_actor_t *a=&gameplay.actors[s];
@@ -46889,6 +46910,13 @@ static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facin
         }
         a->faction=(unsigned)slot==r->native->world.players.local_slot?GP_PLAYER_FACTION:GP_MP_FACTION0;a->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;a->goal_valid=0;
         a->weapon=GP_NO_WEAPON;a->grenades=0;a->target=GP_TARGET_NONE;
+        /* gameplay_spawn gives a respawn the slot of a corpse whose death clip is done. The world still lists that corpse's
+         * object with this slot: the host's later delete of it would free the new body (the unit records of the new life then
+         * found an empty slot, soft check 11, and the player stayed dead or frozen). Drop the old object, as for a reused row. */
+        { opence_world_t *w=&r->native->world;
+          for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++)
+            if (w->object[i].active && !w->object[i].dropped && w->object[i].kind==OPENCE_WORLD_BIPED &&
+                w->object[i].local_unit==s) w->object[i].dropped=1; }
         *local=(uint16_t)s;return 1;
     }
     campaign_set_dead(&campaign,row);return 0;
@@ -46963,6 +46991,9 @@ static int mp_native_promote(mp_run_t *r,opence_player_inbox_t *p) {
  * and placement pools; no allocation, disc read or gameplay authority here. */
 static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
     mp_run_t *r=ctx;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    if (b->kind==OPENCE_WORLD_BIPED) printf("QADESTROY nid=%ld lu=%u owner=%u dropped=%d tick=%lu dead=%d pose_actor=%d\n",(long)b->native_id,(unsigned)b->local_unit,(unsigned)b->owner,(int)b->dropped,(unsigned long)gameplay.tick,(int)gameplay.player.dead,(int)r->native->pose_actor);
+#endif
     if (b->kind==OPENCE_WORLD_BIPED) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         if (b->local_unit==GP_MAX_ACTORS) {
@@ -47142,17 +47173,18 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
     memcpy(actual,gameplay.player_pos,12);
     return 1;
 }
-static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t *accepted) {
+static int mp_native_unit_why;
+static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inbox_t *accepted) {
     mp_run_t *r=ctx;
-    if (slot>=2) return 0;
+    if (slot>=2) { mp_native_unit_why=1; return 0; }
     opence_player_inbox_t *p=&r->native->world.players.player[slot];
-    if (accepted!=p) return 0;
+    if (accepted!=p) { mp_native_unit_why=2; return 0; }
     if (!(p->valid&OPENCE_PLAYER_BOUND))
-        return opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick)>=0;
+        { const int au=opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick); mp_native_unit_why=au>=0?0:100+(-au); return au>=0; }
     const int own=slot==r->native->world.players.local_slot;
     if (!(p->unit.flags&OPENCE_UNIT_ALIVE))
-        return opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick)>=0;
-    if (own && !mp_native_promote(r,p)) return 0;
+        { const int au=opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick); mp_native_unit_why=au>=0?0:100+(-au); return au>=0; }
+    if (own && !mp_native_promote(r,p)) { mp_native_unit_why=3; return 0; }
     const int fresh=r->native->life[slot]!=p->local_generation || r->native->life_id[slot]!=p->native_id;
     if (fresh) {
         r->native->life[slot]=p->local_generation;r->native->life_id[slot]=p->native_id;
@@ -47193,7 +47225,7 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
                 yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
                 pitch=shz_atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
             } else if (opence_prediction_correct(&r->native->prediction,(int32_t)gameplay.tick,&p->unit,
-                p->local_generation,gameplay.player_pos,-1,mp_native_prediction_apply,r)<0) return 0;
+                p->local_generation,gameplay.player_pos,-1,mp_native_prediction_apply,r)<0) { mp_native_unit_why=4; return 0; }
 #else /* POC-ONLY BASELINE */
         if (p->valid&OPENCE_PLAYER_POSE) {
             memcpy(gameplay.player_pos,p->unit.position,12); memcpy(cam,p->unit.position,12);
@@ -47216,7 +47248,7 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
         if (p->valid&OPENCE_PLAYER_VITALITY) { gameplay.player.health=p->unit.body*(100.0f/16384); gameplay.player.shield=p->unit.shield*(100.0f/16384); }
 #endif /* POC-ONLY END */
     } else {
-        if (p->local_unit>=GP_MAX_ACTORS || !gameplay.actors[p->local_unit].occupied) return 0;
+        if (p->local_unit>=GP_MAX_ACTORS || !gameplay.actors[p->local_unit].occupied) { mp_native_unit_why=5; return 0; }
         gameplay_actor_t *a=&gameplay.actors[p->local_unit];
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         if ((p->valid&OPENCE_PLAYER_POSE) && (p->unit.flags&OPENCE_UNIT_PLACED)) {
@@ -47236,7 +47268,29 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
 #endif /* POC-ONLY END */
     }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-    return opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick)>=0;
+    { const int au=opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick); mp_native_unit_why=au>=0?0:100+(-au); return au>=0; }
+}
+
+static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t *accepted) {
+    mp_native_unit_why=0;
+    const int result=mp_native_unit_impl(ctx,slot,accepted);
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    { static unsigned sig[2],logged; const opence_player_inbox_t *q=accepted;
+      if (slot<2 && q && logged<120) { const unsigned now=(unsigned)q->unit.flags|((unsigned)q->valid<<8)|((unsigned)(q->local_unit&0xff)<<16)|((unsigned)((q->native_id)&0xff)<<24)^(result?0u:0x80000000u);
+        if (now!=sig[slot]) { sig[slot]=now; logged++; mp_run_t *rr=ctx;
+          printf("QAUNIT slot=%u own=%d valid=%02x flags=%02x lu=%u lg=%u nid=%ld res=%d why=%d tick=%lu dead=%d pose_actor=%d\n",slot,(int)(slot==rr->native->world.players.local_slot),
+            (unsigned)q->valid,(unsigned)q->unit.flags,(unsigned)q->local_unit,(unsigned)q->local_generation,(long)q->native_id,result,mp_native_unit_why,(unsigned long)gameplay.tick,(int)gameplay.player.dead,(int)rr->native->pose_actor); } } }
+#endif
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    if (!result) {
+        static unsigned logged; mp_run_t *r=ctx;
+        if (logged<60) { logged++; const opence_player_inbox_t *q=accepted;
+            printf("QAUNIT0 why=%d slot=%u local=%u valid=%02x lu=%u lg=%u nid=%ld flags=%02x pose=%d life=%ld/%ld pose_actor=%d dead=%d\n",mp_native_unit_why,slot,(unsigned)r->native->world.players.local_slot,
+                q?(unsigned)q->valid:0u,q?(unsigned)q->local_unit:0u,q?(unsigned)q->local_generation:0u,q?(long)q->native_id:0l,q?(unsigned)q->unit.flags:0u,0,
+                (long)r->native->life[slot],(long)r->native->life_id[slot],(int)r->native->pose_actor,(int)gameplay.player.dead); }
+    }
+#endif
+    return result;
 }
 static const opence_world_ops_t mp_native_ops={.create=mp_native_create,.change=mp_native_change,
     .destroy=mp_native_destroy,.state=mp_native_state,.unit=mp_native_unit,

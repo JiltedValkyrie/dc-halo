@@ -140,6 +140,7 @@ static int shape(uint8_t kind, uint8_t count, const uint8_t *p, size_t size,
     case OPENCE_DIST_OBJECT_STATES: from_client = 0; reliable = 0; stride = 44; break;
     case OPENCE_DIST_RULES: from_client = 0; reliable = 1; break;
     case OPENCE_DIST_SYNCHRONIZED: from_client = 0; reliable = 1; break;
+    case OPENCE_DIST_COMPACT_OBJECTS: case OPENCE_DIST_COMPACT_STATE: from_client = 0; reliable = 1; break;
     case OPENCE_DIST_READY: from_client = 1; reliable = 1; break;
     case OPENCE_DIST_CLIENT_BUILD: from_client = 1; reliable = 1; break;
     case OPENCE_DIST_HITS: from_client = 1; reliable = 1; stride = 108; break;
@@ -156,6 +157,8 @@ static int shape(uint8_t kind, uint8_t count, const uint8_t *p, size_t size,
     /* network_distributed.h: host presentation with no game state (flinch picks, vote status,
      * voice, map sharing, chat). Every real host sends some; the client plays none of them. */
     case 75: case 79: case 81: case 82: case 84: case 85: case 88: case 89:
+    case OPENCE_DIST_COMPACT_KILLS: case OPENCE_DIST_COMPACT_UNITS: case OPENCE_DIST_COMPACT_OBJECT_STATES:
+    case OPENCE_DIST_COMPACT_ACTIONS:
         return direction == OPENCE_DIST_FROM_HOST ? OPENCE_DIST_OK : OPENCE_DIST_ROUTE;
     default: return direction == OPENCE_DIST_FROM_HOST ? OPENCE_DIST_OK : OPENCE_DIST_UNSUPPORTED;   /* a newer host's kind we do not know: ignored, the match goes on */
     }
@@ -192,6 +195,11 @@ static int shape(uint8_t kind, uint8_t count, const uint8_t *p, size_t size,
         return !count && size == 1412 ? OPENCE_DIST_OK : OPENCE_DIST_UNSUPPORTED;
     if (kind == OPENCE_DIST_READY)
         return !size && count <= 1 ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
+    /* dce_compact.h: the generation byte, then count records (the least is a 5 B delete) or a state (mode, u16 size). */
+    if (kind == OPENCE_DIST_COMPACT_OBJECTS)
+        return count >= 1 && size >= 6 ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
+    if (kind == OPENCE_DIST_COMPACT_STATE)
+        return !count && size >= 4 ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
     if (kind == OPENCE_DIST_SYNCHRONIZED)
         return !size && !count ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
     if (kind == OPENCE_DIST_ACTIONS) {
@@ -711,4 +719,188 @@ size_t opence_dist_frame(void *dst, size_t cap, uint8_t kind, uint8_t count,
     p[0] = (uint8_t)(header >> 8); p[1] = (uint8_t)header;
     p[2] = kind; p[3] = count; w32(p + 4, (uint32_t)tick);
     return size + 8;
+}
+
+/* ---------- network version 42: the compact reliable forms (dce_compact.h) */
+
+void opence_compact_reset(opence_compact_t *c)
+{
+    memset(c, 0, sizeof(*c));
+    dce_change_context_reset(&c->change);
+}
+
+/* the generation byte: another one than this stream holds starts it afresh (as the server's expand does) */
+static int compact_generation(opence_compact_t *c, uint8_t generation)
+{
+    if (!c->valid || c->generation != generation) {
+        if (c->failed && c->generation == generation) return OPENCE_DIST_INVALID;
+        opence_compact_reset(c);
+        c->generation = generation; c->valid = 1;
+    }
+    return c->failed ? OPENCE_DIST_INVALID : OPENCE_DIST_OK;
+}
+
+int opence_dist_compact_begin(const opence_dist_view_t *view, opence_compact_t *c)
+{
+    if (!view || !c || !view->entries || view->kind != OPENCE_DIST_COMPACT_OBJECTS ||
+        view->size < 6 || view->count < 1) return OPENCE_DIST_INVALID;
+    return compact_generation(c, view->entries[0]);
+}
+
+int opence_dist_compact_object(const opence_dist_view_t *view, size_t *offset, opence_compact_t *c,
+                               opence_object_change_t *out)
+{
+    struct dce_change d;
+    opence_object_change_t v;
+    size_t at, n, i, j;
+    if (!view || !offset || !c || !out || !view->entries || view->kind != OPENCE_DIST_COMPACT_OBJECTS ||
+        c->failed) return OPENCE_DIST_INVALID;
+    at = *offset ? *offset : 1;
+    if (at > view->size) return OPENCE_DIST_INVALID;
+    n = dce_change_decode(&c->change, view->entries + at, view->size - at, &d);
+    if (!n) { c->failed = 1; return OPENCE_DIST_INVALID; }
+    *offset = at + n;
+    memset(&v, 0, sizeof(v));
+    v.change = d.change; v.flags = d.flags; v.owner_player = d.owner_player; v.shader_permutation = d.shader;
+    v.object_id = d.object_index; v.definition_id = d.definition_index;
+    v.owner_team = d.owner_team; v.variant = d.variant;
+    for (j = 0; j < 3; ++j) {
+        v.position[j] = d.position[j]; v.forward[j] = d.forward[j]; v.up[j] = d.up[j];
+        v.velocity[j] = d.velocity[j]; v.angular_velocity[j] = d.angular_velocity[j];
+    }
+    for (i = 0; i < 4; ++i) for (j = 0; j < 3; ++j) v.colors[i][j] = d.colors[i][j];
+    memcpy(v.region_permutations, d.regions, 8);
+    /* the checks of opence_dist_object, on what a native sender can make */
+    if (v.change > 1 || (v.flags & 0xf8) || !object_id(v.object_id) ||
+        (!v.change && (!player(v.owner_player) || v.owner_team < -1 || v.owner_team >= 128 ||
+                       v.definition_id == -1))) return OPENCE_DIST_ROUTE;
+    if (!v.change) {
+        float *vectors[] = {v.position, v.forward, v.up, v.velocity, v.angular_velocity};
+        for (i = 0; i < 5; ++i) for (j = 0; j < 3; ++j)
+            if (!finite32(vectors[i][j])) return OPENCE_DIST_ROUTE;
+        for (j = 0; j < 3; ++j)
+            if (v.position[j] < -32768.0f || v.position[j] > 32768.0f) return OPENCE_DIST_ROUTE;
+        for (i = 1; i <= 2; ++i) {
+            const float m = vectors[i][0] * vectors[i][0] + vectors[i][1] * vectors[i][1] + vectors[i][2] * vectors[i][2];
+            if (m != 0.0f) {
+                if (m < 0.5f || m > 1.5f) return OPENCE_DIST_ROUTE;
+                const float s = shz_inv_sqrtf(m);
+                for (j = 0; j < 3; ++j) vectors[i][j] *= s;
+            }
+        }
+    }
+    *out = v;
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_compact_state(const opence_dist_view_t *view, opence_compact_t *c)
+{
+    size_t size;
+    int r;
+    if (!view || !c || !view->entries || view->kind != OPENCE_DIST_COMPACT_STATE || view->count ||
+        view->size < 4) return OPENCE_DIST_INVALID;
+    r = compact_generation(c, view->entries[0]);
+    if (r != OPENCE_DIST_OK) return r;
+    size = c->state_size;
+    if (!dce_state_decode(c->state, &size, sizeof(c->state), view->entries + 1, view->size - 1)) {
+        c->failed = 1; return OPENCE_DIST_INVALID;
+    }
+    c->state_size = (uint16_t)size;
+    return OPENCE_DIST_OK;
+}
+
+/* ---------- network version 42: the datagram forms (kinds 99 and 100) rewritten as legacy entries */
+
+static void c_put16(uint8_t *p, uint16_t x) { p[0] = (uint8_t)x; p[1] = (uint8_t)(x >> 8); }
+static void c_put32(uint8_t *p, uint32_t x) { c_put16(p, (uint16_t)x); c_put16(p + 2, (uint16_t)(x >> 16)); }
+static void c_putf(uint8_t *p, float f) { uint32_t x; memcpy(&x, &f, 4); c_put32(p, x); }
+
+int opence_dist_compact_unit(const opence_dist_view_t *view, size_t *offset, struct dce_unit_chain *chains,
+                             uint8_t *out, size_t *out_size, uint8_t *need_keys)
+{
+    struct dce_unit u;
+    opence_dist_view_t one;
+    opence_unit_state_t check;
+    size_t n, at = 0, i, k;
+    int status = 0;
+    if (!view || !offset || !chains || !out || !out_size || !need_keys || !view->entries ||
+        view->kind != OPENCE_DIST_COMPACT_UNITS || *offset > view->size) return OPENCE_DIST_INVALID;
+    *out_size = 0;
+    n = dce_unit_decode(chains, OPENCE_COMPACT_UNIT_CHAINS, view->entries + *offset, view->size - *offset, &u, &status);
+    if (!n) return OPENCE_DIST_INVALID;
+    *offset += n;
+    if (!status) { *need_keys = 1; return OPENCE_DIST_OK; }
+    /* the legacy unit entry (opence_dist_unit's order) */
+    out[at++] = u.player; out[at++] = u.flags; out[at++] = u.parts;
+    if (!(u.flags & OPENCE_UNIT_ALIVE)) {
+        if (u.parts & OPENCE_UNIT_KILLER) out[at++] = u.killer;
+    } else {
+        c_put32(out + at, u.unit_index); at += 4;
+        if (u.parts & OPENCE_UNIT_RIDING) { c_put32(out + at, u.vehicle_index); c_put16(out + at + 4, (uint16_t)u.seat); at += 6; }
+        if (u.flags & OPENCE_UNIT_PLACED) {
+            for (i = 0; i < 3; ++i) { c_putf(out + at, dce_position_dequantize(u.position[i])); at += 4; }
+            for (i = 0; i < 3; ++i) { c_put16(out + at, (uint16_t)u.velocity[i]); at += 2; }
+            for (i = 0; i < 3; ++i) { c_put16(out + at, (uint16_t)u.forward[i]); at += 2; }
+            if (u.parts & OPENCE_UNIT_UP) for (i = 0; i < 3; ++i) { c_put16(out + at, (uint16_t)u.up[i]); at += 2; }
+        }
+        if (u.flags & OPENCE_UNIT_PREDICTED) { c_put16(out + at, (uint16_t)u.predicted); at += 2; }
+        c_put16(out + at, u.body); c_put16(out + at + 2, u.shield); at += 4;
+        if (u.parts & OPENCE_UNIT_DAMAGE) for (k = 0; k < 4; ++k) { c_put16(out + at, u.damage[k]); at += 2; }
+        if (u.parts & OPENCE_UNIT_POWERUPS) for (k = 0; k < 2; ++k) { c_put16(out + at, (uint16_t)u.powerups[k]); at += 2; }
+        if (u.parts & OPENCE_UNIT_CAMOUFLAGE) { out[at++] = u.unit_flags; out[at++] = u.camouflage; }
+    }
+    /* what a native sender can make: the checks of the legacy decoder, on this one entry */
+    memset(&one, 0, sizeof(one));
+    one.entries = out; one.size = at; one.count = 1; one.kind = OPENCE_DIST_UNITS;
+    i = 0;
+    if (opence_dist_unit(&one, &i, &check) != OPENCE_DIST_OK || i != at) return OPENCE_DIST_ROUTE;
+    *out_size = at;
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_compact_object_index(const opence_dist_view_t *view, size_t offset, uint16_t *index)
+{
+    if (!view || !index || !view->entries || view->kind != OPENCE_DIST_COMPACT_OBJECT_STATES || offset >= view->size)
+        return OPENCE_DIST_INVALID;
+    return dce_object_peek(view->entries + offset, view->size - offset, index) ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
+}
+
+static int16_t c_axis(float x)
+{
+    const float scaled = x * 32767.0f + (x < 0.0f ? -0.5f : 0.5f);
+    return scaled >= 32767.0f ? 32767 : scaled <= -32767.0f ? -32767 : (int16_t)scaled;
+}
+
+int opence_dist_compact_object_state(const opence_dist_view_t *view, size_t *offset, struct dce_object_chain *chain,
+                                     uint8_t *out, size_t *out_size, uint8_t *need_keys)
+{
+    struct dce_object o;
+    struct dce_object_chain scratch;
+    opence_dist_view_t one;
+    opence_object_state_t check;
+    float f[3], up[3];
+    size_t n, i;
+    int status = 0;
+    if (!view || !offset || !out || !out_size || !need_keys || !view->entries ||
+        view->kind != OPENCE_DIST_COMPACT_OBJECT_STATES || *offset > view->size) return OPENCE_DIST_INVALID;
+    *out_size = 0;
+    if (!chain) { memset(&scratch, 0, sizeof(scratch)); chain = &scratch; }
+    n = dce_object_decode(chain, view->entries + *offset, view->size - *offset, &o, &status);
+    if (!n) return OPENCE_DIST_INVALID;
+    *offset += n;
+    if (!status) { *need_keys = 1; return OPENCE_DIST_OK; }
+    /* the legacy object state entry (44 B, opence_dist_object_state's layout) */
+    memset(out, 0, OPENCE_COMPACT_OBJECT_LEGACY);
+    c_put32(out, o.object_index); out[4] = o.flags; c_put16(out + 6, (uint16_t)o.time);
+    for (i = 0; i < 3; ++i) c_putf(out + 8 + i * 4, dce_position_dequantize(o.position[i]));
+    dce_axes_unpack(o.axes, f, up);
+    for (i = 0; i < 3; ++i) {
+        c_put16(out + 20 + i * 2, (uint16_t)c_axis(f[i])); c_put16(out + 26 + i * 2, (uint16_t)c_axis(up[i]));
+        c_put16(out + 32 + i * 2, (uint16_t)o.velocity[i]); c_put16(out + 38 + i * 2, (uint16_t)o.angular_velocity[i]);
+    }
+    memset(&one, 0, sizeof(one));
+    one.entries = out; one.size = OPENCE_COMPACT_OBJECT_LEGACY; one.count = 1; one.kind = OPENCE_DIST_OBJECT_STATES;
+    if (opence_dist_object_state(&one, 0, &check) != OPENCE_DIST_OK) return OPENCE_DIST_ROUTE;
+    *out_size = OPENCE_COMPACT_OBJECT_LEGACY;
+    return OPENCE_DIST_OK;
 }

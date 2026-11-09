@@ -1657,6 +1657,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         case MENU_NATIVE_CONNECTION: st = "CONNECTION ENDED"; break;
         case MENU_NATIVE_GAME_RUNNING: st = "GAME ALREADY RUNNING"; break;
         case MENU_NATIVE_SETUP: st = "ONLINE SETUP NEEDED"; break;
+        case MENU_NATIVE_VERSION: st = "HOST VERSION DIFFERS"; break;
         default: break;
         }
     }
@@ -1703,6 +1704,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
                  v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
 #if DCE_OPENCE
                  v->reason == MENU_NATIVE_SETUP ? "Set up online play first: turn PC CROSSPLAY off, open JOIN and press REFRESH." :
+                 v->reason == MENU_NATIVE_VERSION ? "The host runs another version. Update your disc, or ask the host to." :
 #endif
                  v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING ? "Waiting for the host to answer." :
                  net_joined(v) ? "Waiting for the host to start the match." :

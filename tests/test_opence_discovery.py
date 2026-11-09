@@ -12,7 +12,7 @@ from unittest import mock
 
 from tools.net import opence_discovery as discovery
 
-FIXTURE_PATH = Path(__file__).parent / "fixtures/opence_discovery_v41.json"
+FIXTURE_PATH = Path(__file__).parent / "fixtures/opence_discovery_v42.json"
 NONCE = bytes.fromhex("0102030405060708")
 
 
@@ -63,7 +63,7 @@ class DiscoveryCodec(unittest.TestCase):
 
     def test_all_three_versions_and_netcode_flags_are_checked(self):
         for offset, values in ((2, (0, 2, 41)), (3 + 54, (0, 1, 41)),
-                               (3 + 90, (0, 40, 42)), (3 + 92, (0, 4, 9)),
+                               (3 + 90, (0, 40, 41)), (3 + 92, (0, 4, 9)),
                                (3 + 56, (1,))):
             for value in values:
                 packet = advertisement()
@@ -168,7 +168,7 @@ class DiscoveryUdp(unittest.TestCase):
         def server():
             nonce, endpoint = self.receive_search()
             packet = advertisement(nonce)
-            packet[93] = 42
+            packet[93] = 41
             self.server.sendto(packet, endpoint)
         self.respond(server)
         with self.assertRaises(discovery.CompatibilityError):

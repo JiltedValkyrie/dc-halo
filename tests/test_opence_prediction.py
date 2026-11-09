@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "899219cc0a14b03bc12f0517a1e9ee4c37158af8"
@@ -18,7 +19,7 @@ def compile_run(source, directory, mode, flags):
     subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-I", str(ROOT / "src"), "-I", str(include), str(source),
                     str(ROOT / "src/net/opence_prediction.c"),
-                    str(ROOT / "src/net/opence_distributed.c"), "-lm", "-o", str(exe)],
+                    str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "src/net/dce_compact.c"), "-lm", "-o", str(exe)],
                    check=True, timeout=90)
     run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
     if run.returncode:
@@ -39,11 +40,10 @@ class NativePrediction(unittest.TestCase):
                         ROOT / "tests/opence_prediction_test.c", Path(tmp), mode, flags))
 
     def test_pinned_native_reconciliation_and_quantization(self):
-        if not CC or not os.environ.get("OPENCE_SOURCE"):
+        pinned = pinned_opence()
+        if not CC or not pinned:
             self.skipTest("requires host compiler and pinned OpenCE source")
-        root = Path(os.environ["OPENCE_SOURCE"])
-        if root.name == "source":
-            root = root.parent
+        root = Path(pinned)
         raw = subprocess.run(["git", "-C", str(root), "show", REVISION +
                               ":port/linux/game/network_distributed.c"],
                              capture_output=True, check=True, timeout=30).stdout

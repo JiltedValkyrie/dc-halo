@@ -8,6 +8,7 @@
 #include "../mp_data.h"
 #include "../map_mp.h"
 #include "../net.h"
+#include <stdio.h>
 #include <string.h>
 
 int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
@@ -175,6 +176,10 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
 #endif
     if (e->kind == OPENCE_EVENT_REJECTED) {
         l->rejection = (uint8_t)l->session.rejection_reason;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+        printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
+#endif
+
         l->failure = OPENCE_LOBBY_REFUSED;
     } else if (e->kind == OPENCE_EVENT_CLOSED) l->failure = OPENCE_LOBBY_TRANSPORT;
 }
@@ -322,9 +327,30 @@ int opence_lobby_poll(opence_lobby_t *l) {
             l->transport_error = OPENCE_LOBBY_ROUTE_ERROR(xp_route_failure()); fail(l, OPENCE_LOBBY_TRANSPORT); return l->phase;
         }
         const int result = opence_transport_poll(&l->transport, event, l);
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+        /* DCESTREAM: the stream's state every 5 s (transport and the tunnel's KCP), to see a wedge on the serial log */
+        if (l->route_invite) {
+            static uint32_t diag_at; static int diag_started;
+            const uint32_t diag_now = net_link_ms();
+            if (!diag_started || diag_now - diag_at >= 5000u) {
+                char row[420];
+                diag_started = 1; diag_at = diag_now;
+                row[0] = 0; (void)xp_route_stream_diag(row, sizeof row);
+                printf("DCESTREAM ms=%lu tphase=%u terr=%u sphase=%u rx_ago=%lu used=%u fsz=%u rxB=%lu txB=%lu txq=%u udp_ign=%lu polls_res=%d | %s\n",
+                    (unsigned long)diag_now, (unsigned)l->transport.phase, (unsigned)l->transport.error, (unsigned)l->session.phase,
+                    (unsigned long)(diag_now - l->transport.last_receive), (unsigned)l->session.used, (unsigned)l->session.frame_size,
+                    (unsigned long)l->transport.received_bytes, (unsigned long)l->transport.sent_bytes, (unsigned)l->transport.tx_size,
+                    (unsigned long)l->transport.ignored_datagrams, result, row);
+            }
+        }
+#endif
         if (l->failure) opence_lobby_end(l);
         else if (l->session.phase == OPENCE_REJECTED) {
             l->rejection = (uint8_t)l->session.rejection_reason;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+        printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
+#endif
+
             fail(l, OPENCE_LOBBY_REFUSED);
         } else if (result < 0 || l->session.phase >= OPENCE_CLOSED) {
             l->transport_error = l->transport.error; fail(l, OPENCE_LOBBY_TRANSPORT);
@@ -468,6 +494,10 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
 #endif
     if (e->kind == OPENCE_EVENT_REJECTED) {
         l->rejection = (uint8_t)l->session.rejection_reason;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+        printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
+#endif
+
         l->failure = OPENCE_LOBBY_REFUSED;
     } else if (e->kind == OPENCE_EVENT_CLOSED) l->failure = OPENCE_LOBBY_TRANSPORT;
 }
@@ -589,6 +619,10 @@ int opence_lobby_poll(opence_lobby_t *l) {
         if (l->failure) opence_lobby_end(l);
         else if (l->session.phase == OPENCE_REJECTED) {
             l->rejection = (uint8_t)l->session.rejection_reason;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+        printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
+#endif
+
             fail(l, OPENCE_LOBBY_REFUSED);
         } else if (result < 0 || l->session.phase >= OPENCE_CLOSED) {
             l->transport_error = l->transport.error; fail(l, OPENCE_LOBBY_TRANSPORT);

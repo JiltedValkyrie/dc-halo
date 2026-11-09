@@ -454,11 +454,13 @@ static void native_tick(menu_t *m) {
         if (native->probe_taken) return; /* loader/world borrower still owns this loan */
 #endif
         if (native->failure) {
-            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? MENU_NATIVE_REJECTED :
+            /* (rejection codes 0 and 1 of network_game_protocol.h: the host says our version is too old or too new) */
+            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? (native->rejection <= 1 ? MENU_NATIVE_VERSION : MENU_NATIVE_REJECTED) :
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
                 native->route_invite && native->transport_error == OPENCE_LOBBY_ROUTE_ERROR(XP_FAIL_ENTROPY) ? MENU_NATIVE_SETUP :
 #endif
-                native->transport_error == OPENCE_TRANSPORT_IN_GAME ? MENU_NATIVE_GAME_RUNNING : MENU_NATIVE_CONNECTION;
+                native->transport_error == OPENCE_TRANSPORT_IN_GAME ? MENU_NATIVE_GAME_RUNNING :
+                native->transport_error == OPENCE_TRANSPORT_VERSION ? MENU_NATIVE_VERSION : MENU_NATIVE_CONNECTION;
             v->status = native->failure == OPENCE_LOBBY_REFUSED ? NET_PLAY_REFUSED : NET_PLAY_LOST;
             v->lost = native->failure != OPENCE_LOBBY_DATA && v->reason != MENU_NATIVE_SETUP; v->ind.state = v->lost ? NET_IND_LOST : NET_IND_NONE;
         }
