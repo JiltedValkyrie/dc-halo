@@ -69,6 +69,7 @@
 #include "outpost_voice.h"   /* OUTPOST voices (Halo 2 banks, Halo: DCE DEPARTURE) */
 #include "aim_screen.h"   /* the biped aiming screen (aim_layer) */
 #include "matfx.h"
+#include "flood_pop.h"
 #include "ff_bullets.h"
 #include "needle_shape.h"   /* the needler's needle: the CE body, the pink tip glow, the pink floor light (Halo: DCE, departures in the header) */
 #include "jet_glow.h"   /* dc-halo-extrawork: the procedural jet / light glow build (docs/archive/graphics/JET_GLOW.md) */
@@ -619,7 +620,7 @@ typedef struct {
     float rel_off[3];                /* the camera point's position, added to the vehicle's centre each frame */
     float rel_from_off[3], rel_from_ang[3], rel_left, rel_total;   /* camera_set_relative with a transition: the offset and angles it starts from, seconds left / in all */
     /* A2 camera_set_first_person (camera_scripting.c scripted_camera_set_first_person, first_person_camera.c first_person_camera_fake) of a unit that exists only as the
-     * camera: it sits in seat fp_seat of the vehicle named fp_name - 1 (0 = off), its aim is the baked recording path row fp_row (-1 none) from gameplay tick fp_start */
+     * camera: it sits in seat fp_seat of the vehicle named fp_name - 1 (0 = off), its aim is the baked recording path row fp_row (-1 none) from gameplay tick flp_start */
     uint32_t fp_name, fp_start;
     int fp_seat, fp_row;
 } script_camera_t;
@@ -20616,6 +20617,94 @@ static void draw_fx(void) {
     }
 }
 
+#if !DCE_MULTIPLAYER   /* #153: no flood pops in MP (the MP image carries none) */
+/* #153 the flood pops (flood_pop.h): the items of each live pop with their own fill budget (FP_FILL_SCREEN_FRACTION of the frame, 0.25 screen, not draw_fx's
+ * FX_FILL_SCREENS 3.0): the cloud shrinks to fit (flp_cloud_allot) and is capped near the camera (flp_near_cap). The fill budget never drops an item; only the frame's vertex limit (verts_left <= 12, pass 2) can cut the
+ * tail of a pop's bits, skins or flare. Pass 1 gives every cloud an index (area 0 when culled); pass 2 consumes the same index per cloud. */
+static void draw_flood_pop(void) {
+    if (CPERF_OFF(CP_FX) || !walk_mode || cinema_mode || !flp_live()) return;
+    const float fill_w = 640.0f * rscale, fill_h = 480.0f * rscale;
+    const float cap = FP_FILL_SCREEN_FRACTION * fill_w * fill_h;
+    const float px_per_wu = focal * rscale;
+    float base = 0.0f, cloud_px[FP_SLOTS], scale[FP_SLOTS];
+    unsigned nc = 0;
+    for (unsigned si = 0; si < FP_SLOTS; si++) {
+        const fp_slot_t *sl = flp_slot(si);
+        if (!sl) continue;
+        const float e = flp_decay(sl);
+        const unsigned n = flp_item_count(sl->kind, sl->tier);
+        for (unsigned idx = 0; idx < n; idx++) {
+            fp_item_t it;
+            if (!flp_item(sl, e, idx, &it) || !fx_sheet_ready(it.sheet)) continue;
+            const float dx = it.pos[0] - view_eye[0], dy = it.pos[1] - view_eye[1], dz = it.pos[2] - view_eye[2];
+            const float vz = shz_dot6f(dx, dy, dz, fwd_axis[0], fwd_axis[1], fwd_axis[2]);
+            const float r = it.cloud ? flp_near_cap(it.r, vz, px_per_wu) : it.r;
+            const int cull = vz - r < near_z || vz > FAR_Z;
+            float area = 0.0f;   /* a culled cloud still takes its slot (area 0) so the index lines up with pass 2 */
+            if (!cull) {
+                const float side = 2.0f * r * shz_invf_fsrra(vz) * px_per_wu;
+                area = (side < fill_w ? side : fill_w) * (side < fill_h ? side : fill_h);
+            }
+            if (it.cloud) { if (nc < FP_SLOTS) cloud_px[nc++] = area; }
+            else if (!cull) base += area;
+        }
+    }
+    flp_cloud_allot(base, cloud_px, nc, cap, scale);
+    unsigned ci = 0;
+    for (unsigned si = 0; si < FP_SLOTS && verts_left > 12; si++) {
+        const fp_slot_t *sl = flp_slot(si);
+        if (!sl) continue;
+        const float e = flp_decay(sl);
+        const unsigned n = flp_item_count(sl->kind, sl->tier);
+        for (unsigned idx = 0; idx < n && verts_left > 12; idx++) {
+            fp_item_t it;
+            if (!flp_item(sl, e, idx, &it) || !fx_sheet_ready(it.sheet)) continue;
+            float r = it.r;
+            if (it.cloud) {
+                const float sc = ci < nc ? scale[ci] : 0.0f;
+                ci++;
+                if (sc <= 0.0f) continue;   /* waits this frame: the pop's other items still draw */
+                r *= sc;
+            }
+            const float dx = it.pos[0] - view_eye[0], dy = it.pos[1] - view_eye[1], dz = it.pos[2] - view_eye[2];
+            const float vx = shz_dot6f(dx, dy, dz, right_axis[0], right_axis[1], right_axis[2]);
+            const float vy = shz_dot6f(dx, dy, dz, up_axis[0], up_axis[1], up_axis[2]);
+            const float vz = shz_dot6f(dx, dy, dz, fwd_axis[0], fwd_axis[1], fwd_axis[2]);
+            if (it.cloud) r = flp_near_cap(r, vz, px_per_wu);
+            if (vz - r < near_z || vz > FAR_Z || shz_fabsf(vx) > (vz + r) * frustum_x + r || shz_fabsf(vy) > (vz + r) * frustum_y + r) continue;
+            const float inv = shz_invf_fsrra(vz);
+            const pvr_poly_hdr_t *hdr = &fx_hdr[it.sheet][it.add ? 1 : 0];
+            const float a = shz_clampf(it.alpha, 0.0f, 1.0f);
+            const float r0 = shz_clampf(it.rgb[0], 0.0f, 1.0f), g0 = shz_clampf(it.rgb[1], 0.0f, 1.0f), b0 = shz_clampf(it.rgb[2], 0.0f, 1.0f);
+            const uint32_t argb = it.add
+                ? 0xff000000u | ((uint32_t)(r0 * a * 255.0f) << 16) | ((uint32_t)(g0 * a * 255.0f) << 8) | (uint32_t)(b0 * a * 255.0f)
+                : ((uint32_t)(a * 255.0f) << 24) | ((uint32_t)(r0 * 255.0f) << 16) | ((uint32_t)(g0 * 255.0f) << 8) | (uint32_t)(b0 * 255.0f);
+            float uv[4];
+            fx_sprite_uv(it.sheet, 0, uv);   /* one cell of the sheet */
+            shz_sincos_t spin = shz_sincosf(it.rot);
+            const float co = spin.cos * r, si2 = spin.sin * r;
+            pvr_prim(hdr, sizeof(*hdr));
+            for (int k = 0; k < 4; k++) {
+                const float cx = (k & 1) ? 1.0f : -1.0f, cy = (k & 2) ? -1.0f : 1.0f;
+                pvr_vertex_t v;
+                v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+                v.oargb = 0;
+                v.argb = argb;
+                v.x = scr_mid + (vx + cx * co - cy * si2) * inv * focal * xsq * rscale_x;
+                v.y = 240.0f * rscale - (vy + cx * si2 + cy * co) * inv * focal * rscale;
+                v.z = inv;
+                v.u = (k & 1) ? uv[2] : uv[0];
+                v.v = (k & 2) ? uv[3] : uv[1];
+                pvr_prim(&v, sizeof(v));
+            }
+            verts_left = verts_left > 4 ? verts_left - 4 : 0;
+            frame_vertices += 4;
+            frame_triangles += 2;
+        }
+    }
+}
+#endif
+
 /* OpenCE rasterizer_xbox_decals: a scorch sits on the hit plane. Dreamcast: one alpha-blend quad, pushed along the normal so it
  * wins the depth test (Xbox used a slope bias of 8). Same plasma-burn sheet for bullets (tiny) and blasts (scaled). */
 #define DECAL_NEUTRAL 0.9375f   /* 0.5 / (8/15): the decal sheets' neutral grey (130 of 255) is nibble 8 of 15 in ARGB4444 */
@@ -22303,6 +22392,9 @@ static void draw_list(int translucent) {
         pinata_floor_glows();   /* #33 PINATA: a dropped plasma grenade glows in the cycling colour */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));   /* the sentinels' beams (the campaign's too), BEFORE the particle pool: draw_fx (up to 256 sprites) and the rest spent the vertices a beam needs (FEATURE_GAPS "Sentinel" A) */
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_fx()));
+#if !DCE_MULTIPLAYER
+        PROFILE_JOB(FP_FX, FX_TIMED(1, draw_flood_pop()));   /* #153 the flood pops (own fill budget) */
+#endif
         PROFILE_JOB(FP_SHADOW, FX_TIMED(1, draw_shadows()));   /* the object shadows the opaque model pass queued */
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_decals()));
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_projectiles()));
@@ -27934,6 +28026,9 @@ static void matfx_frame_update(float dt) {
     }
     vehicle_thruster_dust(dt);   /* create_ghost_effect: the Wraith's and Banshee's hover dust */
     matfx_update(&fx_pool, dt);
+#if !DCE_MULTIPLAYER
+    flp_update(dt);   /* #153 the flood pops' ages (drawn by draw_flood_pop) */
+#endif
     vehicle_damage_smoke(dt);
 }
 
@@ -31999,28 +32094,42 @@ static void body_impact_fx(uint32_t id,const float pos[3],const float dir[3]) {
  * DREAMCAST: none farther than FLOOD_FX_FAR wu (a few pixels there; MATFX_DEATH_LIVE keeps two at once). The death and the pop play the effect's sound beside it
  * (flood_snd, flood_sounds_preload; WPN_NONE: none). */
 #define FLOOD_FX_FAR 40.0f
-static void flood_fx_at(uint32_t key,const float at[3],uint32_t snd) {
-    const float dx=at[0]-cam[0],dy=at[1]-cam[1],dz=at[2]-cam[2],up[3]={0.0f,0.0f,1.0f};
+/* #153 (option C): the pops are flood_pop.c items (analytic bits, ONE cloud sized from the body, the carrier's flare and skins), not matfx.bin's FLOOD rows,
+ * which stay in the bake and are no longer started. The death fx has its own fill budget (draw_flood_pop, FP_FILL_SCREEN_FRACTION of the frame). */
+#if DCE_MULTIPLAYER
+static void flood_pop_at(unsigned kind,const float at[3],float body_r,uint32_t snd) { (void)kind;(void)at;(void)body_r;(void)snd; }   /* #153: no flood pops in MP */
+#else
+static uint32_t flood_pop_serial;
+static void flood_pop_at(unsigned kind,const float at[3],float body_r,uint32_t snd) {
+    const float dx=at[0]-cam[0],dy=at[1]-cam[1],dz=at[2]-cam[2];
     if(shz_mag_sqr3f(dx,dy,dz)>FLOOD_FX_FAR*FLOOD_FX_FAR) return;
-    matfx_body_effect(key,at,up);
+    const uint32_t key=(uint32_t)(int)(at[0]*64.0f)*73856093u ^ (uint32_t)(int)(at[1]*64.0f)*19349663u ^ (uint32_t)(int)(at[2]*64.0f)*83492791u;
+    flp_start(kind,(unsigned)matfx_tier(),at,flp_hash(++flood_pop_serial,key),body_r);
     if(snd!=WPN_NONE) world_sound(at,snd,220);
 }
+#endif
 static void flood_fx_event(unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
-    if(kind==GP_EVENT_CARRIER_BURST) { flood_fx_at(MATFX_FLOOD_CARRIER,pos,flood_snd[1]);return; }
+    (void)target;   /* the blast bit is no longer read: a HURT pops nothing (#153, Lead 2026-11-09) */
+    if(kind==GP_EVENT_CARRIER_BURST) { flood_pop_at(FP_KIND_CARRIER,pos,FP_BODY_R_CARRIER,flood_snd[1]);return; }
     const gameplay_actor_t *a=NULL;
     for(int i=0;i<GP_MAX_ACTORS && !a;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) a=&gameplay.actors[i];
     if(!a || (a->kind!=GP_INFECTION && a->kind!=GP_FLOODCOMBAT && a->kind!=GP_CARRIER)) return;
     const float centre[3]={a->pos[0],a->pos[1],a->pos[2]+(a->height>0.3f ? a->height*0.5f : 0.15f)};
     if(kind==GP_EVENT_ACTOR_DEAD && a->kind==GP_INFECTION) {
-        flood_fx_at(MATFX_FLOOD_INFECTION,centre,flood_snd[0]);
+        flood_pop_at(FP_KIND_INFECTION,centre,FP_BODY_R_INFECTION,flood_snd[0]);
         static const float flood_blood[3]={0.18f,0.25f,0.12f};   /* the tags' Flood blood (blood aoe flood's tint); the splat: blood hunter splat, radius 0.15..0.225 */
         const float from[3]={a->pos[0],a->pos[1],a->pos[2]+0.3f},to[3]={a->pos[0],a->pos[1],a->pos[2]-1.0f};
         coll_trace_t t;coll_trace_vision(from,to,&t);
         if(t.fraction<1.0f) { const float at[3]={from[0],from[1],shz_lerpf(from[2], to[2], t.fraction)};fx_blood_decal(&fx_pool,at,t.normal,0.19f,flood_blood); }
         return;
     }
-    const int blast=kind==GP_EVENT_ACTOR_HURT ? ((int)target[2]&2)!=0 : a->death_kind==GP_HIT_EXPLOSION;
-    if(blast && a->kind!=GP_INFECTION) flood_fx_at(MATFX_FLOOD_AREA,centre,WPN_NONE);   /* blood aoe flood has no sound part */
+    /* #153 (Lead 2026-11-09): the pop is for the DEATH only. A blast that hurts a form (GP_EVENT_ACTOR_HURT, target bit 1) pops nothing: the code before this
+     * fix (the b8 build) popped on every blast hurt. A blast KILL pops once: the combat-type pop, or a carrier's own pop (FP_KIND_CARRIER: its cloud and tint) */
+    const int blast=kind==GP_EVENT_ACTOR_DEAD && a->death_kind==GP_HIT_EXPLOSION;
+    /* A carrier's pop is its destroyed effect only (OpenCE: one body destroyed effect, object_destroy once; the port's GP_EVENT_CARRIER_BURST at the end of the
+     * death clip): a blast-killed carrier pops there, once, with the carrier cloud and tint. Here only the combat-type blast kill pops. */
+    if(blast && a->kind==GP_FLOODCOMBAT) flood_pop_at(FP_KIND_COMBAT,centre,FP_BODY_R_COMBAT,WPN_NONE);   /* blood aoe flood has no sound part: option C */
+    else if(!blast && kind==GP_EVENT_ACTOR_DEAD && a->kind==GP_FLOODCOMBAT) flood_pop_at(FP_KIND_GUN,centre,FP_BODY_R_COMBAT,WPN_NONE);   /* #153: a gun / melee kill (no effect before) */
 }
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;

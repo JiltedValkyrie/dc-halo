@@ -212,7 +212,7 @@ class FloodDeath(unittest.TestCase):
     def test_level_hooks(self):
         level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
         self.assertIn("if(kind&(GP_EVENT_ACTOR_HURT|GP_EVENT_ACTOR_DEAD|GP_EVENT_CARRIER_BURST)) flood_fx_event(kind,id,pos,target);", level)
-        self.assertIn("kind==GP_EVENT_ACTOR_HURT ? ((int)target[2]&2)!=0 : a->death_kind==GP_HIT_EXPLOSION", level)
+        self.assertIn("const int blast=kind==GP_EVENT_ACTOR_DEAD && a->death_kind==GP_HIT_EXPLOSION;", level)   # #153 Lead 2026-11-09: a blast HURT pops nothing
         self.assertIn("(hit && hit->kind == GP_HIT_EXPLOSION ? 2.0f : 0.0f)", (ROOT / "src" / "gameplay.c").read_text(encoding="utf-8"))
 
     def test_sounds_die_first_last_of_the_gameplay_sounds(self):
@@ -242,8 +242,8 @@ class FloodDeath(unittest.TestCase):
         self.assertIn("return bytes + flood + (flood ? FLOOD_RESERVE_SLACK : 0u);", reserve)   # #111 b2 c20_4: the late chatter took the last 3.8 KB of the reserve
         self.assertIn("#define FLOOD_RESERVE_SLACK (8u * 1024u)", level)
         self.assertNotIn("flood_slack_table", level)   # #111 b6 d20_muster: a 40 KB row never bound (variety whole); d20 loads its chatter first (src/aica_tiers.h, test_aica_tiers.py)
-        self.assertIn("flood_fx_at(MATFX_FLOOD_INFECTION,centre,flood_snd[0]);", level)
-        self.assertIn("flood_fx_at(MATFX_FLOOD_CARRIER,pos,flood_snd[1]);", level)
+        self.assertIn("flood_pop_at(FP_KIND_INFECTION,centre,FP_BODY_R_INFECTION,flood_snd[0]);", level)   # #153: the flood pops (flood_pop.c), not matfx
+        self.assertIn("flood_pop_at(FP_KIND_CARRIER,pos,FP_BODY_R_CARRIER,flood_snd[1]);", level)
 
 
 if __name__ == "__main__":
