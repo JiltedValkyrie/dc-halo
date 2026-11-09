@@ -28784,6 +28784,7 @@ static int save_write_ex(int won,int quiet);   /* below, with the VMU save */
 static int resident_pause(void) {
     pause_menu->page=PAGE_PAUSE;pause_menu->pause_row=0;pause_menu->pause_save=0;pause_menu->pause_save_result[0]=0;
     pause_menu->campaign_active=1;pause_menu->launch_level=0;
+    pause_menu->pause_confirm=0;pause_menu->pause_no_checkpoint=(uint8_t)(!campaign_valid || map_info(map_current())->alpha || !checkpoint_valid);   /* #215: save_build's test: SAVE AND QUIT's card says nothing is saved */
     /* solo_game_objective_text (ui_widget_game_data_input_functions.c:2061): the pause screen shows the objective set by the script */
     if(!campaign_mode || !hud_game_message_text(campaign.state.objective,pause_menu->objective,sizeof(pause_menu->objective))) pause_menu->objective[0]=0;
     pause_menu->debug_info=show_stats;

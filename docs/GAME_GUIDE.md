@@ -150,6 +150,8 @@ High and Super high only (Fidelity and Xtreme)**; Performance and Balanced keep 
 
 ## Saving (VMU)
 
+RESTART CHECKPOINT, RESTART LEVEL and SAVE AND QUIT ask first; NO is highlighted, B backs out.
+
 Put a VMU with at least **35 free blocks** (36 once the friend list lands) in **port 1** (controller port A, the first slot) before you play: every save goes to the first memory card the console finds, and the game never asks which. With no card, settings and progress last until you switch off.
 
 | save | file | blocks (max) | written when |

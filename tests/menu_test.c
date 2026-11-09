@@ -1763,15 +1763,22 @@ int main(void) {
     tap(&m,INPUT_BACK);assert(m.page==PAGE_PAUSE);
     tap(&m,INPUT_BACK);assert(m.launch_level==2);
     m.launch_level=0;m.pause_row=1;
+    tap(&m,INPUT_ACCEPT);assert(m.pause_confirm==2 && !m.pause_confirm_yes && !m.launch_level);   /* #215: the card first, NO lit */
+    assert(tap(&m,INPUT_DOWN)==MENU_SILENT && m.pause_row==1);   /* the list does not move under the card */
+    assert(tap(&m,INPUT_ACCEPT)==MENU_BACK && !m.pause_confirm && !m.launch_level && m.page==PAGE_PAUSE);   /* A on NO: back, nothing restarted (the accident path) */
+    tap(&m,INPUT_ACCEPT);tap(&m,INPUT_RIGHT);assert(m.pause_confirm_yes);
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==3);
     m.launch_level=0;m.pause_row=PAUSE_ROW_RESTART_LEVEL;
-    tap(&m,INPUT_ACCEPT);assert(m.launch_level==14);   /* RESTART LEVEL */
+    tap(&m,INPUT_ACCEPT);assert(m.pause_confirm==PAUSE_ROW_RESTART_LEVEL+1 && !m.pause_confirm_yes);
+    tap(&m,INPUT_RIGHT);assert(tap(&m,INPUT_BACK)==MENU_BACK && !m.launch_level && m.page==PAGE_PAUSE && !m.pause_confirm);   /* B is NO even on YES, never RESUME */
+    tap(&m,INPUT_ACCEPT);tap(&m,INPUT_LEFT);tap(&m,INPUT_ACCEPT);assert(m.launch_level==14);   /* RESTART LEVEL */
     m.launch_level=0;m.pause_row=PAUSE_ROW_SAVE;   /* #79: SAVE asks level.c for the write (SAVING first, then the VMU), no launch, a second press while it waits is silent */
     tap(&m,INPUT_ACCEPT);assert(m.pause_save==1 && !m.launch_level && m.page==PAGE_PAUSE);
     m.pause_save_result[0]='x';tap(&m,INPUT_ACCEPT);assert(m.pause_save==1 && m.pause_save_result[0]=='x');
     m.pause_save=0;
     m.launch_level=0;m.pause_row=PAUSE_ROW_SAVE_QUIT;
-    tap(&m,INPUT_ACCEPT);assert(m.launch_level==4);   /* SAVE AND QUIT */
+    tap(&m,INPUT_ACCEPT);assert(m.pause_confirm==PAUSE_ROW_SAVE_QUIT+1 && !m.launch_level);
+    tap(&m,INPUT_RIGHT);tap(&m,INPUT_ACCEPT);assert(m.launch_level==4);   /* SAVE AND QUIT */
     m.launch_level=0;m.pause_row=0;
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==2);
     /* a campaign save on the VMU (her 2026-10-29 ruling): CAMPAIGN opens on CONTINUE / LEVEL SELECT first, not the flat list */

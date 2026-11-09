@@ -1422,6 +1422,15 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_OP_IMPORT) return import_page(m, pressed, movement);   /* all of its own input, B included (before the general B, which would leave to the hub) */
+    if (m->page == PAGE_PAUSE && m->pause_confirm) {   /* #215 (Gouache's card): NO lit on open, LEFT / RIGHT move, A takes the lit chip, B is NO; the pad's START is the menus' accept (controls_dc.c) */
+        if (movement & (INPUT_LEFT | INPUT_RIGHT)) { m->pause_confirm_yes ^= 1; return MENU_MOVE; }
+        if (!(pressed & (INPUT_ACCEPT | INPUT_BACK))) return MENU_SILENT;
+        const int row = m->pause_confirm - 1;
+        m->pause_confirm = 0;
+        if ((pressed & INPUT_BACK) || !m->pause_confirm_yes) return MENU_BACK;   /* nothing restarted, nothing left */
+        m->launch_level = row == 1 ? 3 : row == PAUSE_ROW_RESTART_LEVEL ? 14 : 4;   /* as the rows did before the card */
+        return MENU_ACCEPT;
+    }
     if (m->page == PAGE_OP_PROFILE && m->profile_edit) {   /* TAG: UP / DOWN change the letter, LEFT / RIGHT move to the next, A or B is done (before the general B, which would leave the page) */
         m->profile_pos = clamp(m->profile_pos, 0, OPS_TAG_LEN - 1);
         if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->profile_edit = 0; return MENU_ACCEPT; }
@@ -1550,7 +1559,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (!(pressed&INPUT_ACCEPT)) return MENU_SILENT;
         if (m->pause_row==PAUSE_ROW_SETTINGS) m->page=PAGE_SETTINGS;
         else if (m->pause_row==PAUSE_ROW_SAVE) { if (m->pause_save) return MENU_SILENT; m->pause_save=1; m->pause_save_result[0]=0; return MENU_ACCEPT; }   /* #79: level.c resident_pause draws SAVING, then writes */
-        else m->launch_level=m->pause_row==0?2:m->pause_row==1?3:m->pause_row==PAUSE_ROW_RESTART_LEVEL?14:4;   /* 4: PAUSE_ROW_SAVE_QUIT */   /* 14: restart the level (level.c resident_pause; OpenCE main_reset_map) */
+        else if (m->pause_row) { m->pause_confirm=(uint8_t)(m->pause_row+1); m->pause_confirm_yes=0; }   /* #215: RESTART CHECKPOINT, RESTART LEVEL, SAVE AND QUIT ask first (the card's YES: 3, 14, 4) */
+        else m->launch_level=2;   /* RESUME GAME */   /* 14: restart the level (level.c resident_pause; OpenCE main_reset_map) */
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_CAMPAIGN_START) {   /* her 2026-10-29 ruling: CONTINUE or LEVEL SELECT first, only shown when a save exists (menu.c MAIN_CAMPAIGN routing) */

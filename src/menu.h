@@ -510,6 +510,9 @@ typedef struct {
     uint8_t pause_save;             /* #79 pause SAVE row: 1 asked (menu.c), 2 the SAVING corner is on screen, the write is the next frame (level.c resident_pause); 0 idle */
     char pause_save_result[64];     /* #79: the last SAVE row result line (level_save_message), cleared when the pause opens */
     char video_notice[96];          /* VIDEO page: why XTREME was not applied (the save failed); cleared by the next press */
+    uint8_t pause_confirm;          /* #215 (her ask): the confirm card open for this pause row + 1 (RESTART CHECKPOINT, RESTART LEVEL, SAVE AND QUIT), 0 none */
+    uint8_t pause_confirm_yes;      /* #215: YES lit; the card opens on NO */
+    uint8_t pause_no_checkpoint;    /* #215: level.c resident_pause: SAVE AND QUIT would save nothing (no checkpoint yet) */
     uint8_t filter_pop;             /* #199 b5 v2 (Gouache's spec): the FILTER note card open for this value (VIDEO_CRT_TV / VIDEO_CRT_GRAMPA), 0 none; A / B, an arrow or MENU_FILTER_POP_MS close it */
     uint64_t filter_pop_at;         /* ... menu_update's now when it opened (ms) */
     int defaults_choice;            /* PAGE_DEFAULTS_CONFIRM: 0 keep (the default), 1 restore */
