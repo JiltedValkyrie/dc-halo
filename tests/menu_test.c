@@ -1114,12 +1114,6 @@ int main(void) {
     assert(m.controls_row == CROW_INVERT && m.controls.invert_y);
     tap(&m, INPUT_DOWN);
     assert(m.controls_row == CROW_RUMBLE);
-    tap(&m, INPUT_DOWN);   /* #173 WEAPON SHAKE: A flips ON / OFF */
-    assert(m.controls_row == CROW_WEAPON_SHAKE && m.weapon_shake == 1);
-    tap(&m, INPUT_ACCEPT);
-    assert(m.weapon_shake == 0);
-    tap(&m, INPUT_ACCEPT);
-    assert(m.weapon_shake == 1);
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_REMAP && m.controls_row == CROW_REMAP);
@@ -1572,6 +1566,12 @@ int main(void) {
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.shader_water == 1);
     assert(video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);
     tap(&m, INPUT_LEFT);
+    /* WEAPON SHAKE (#197, from CONTROLS): EFFECTS' last row; ON / OFF on LEFT, RIGHT or A; menu_t's own saved byte, so QUALITY never moves */
+    vgo(&m, VROW_WEAPON_SHAKE);
+    assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == video_tab_row_count[VIDEO_TAB_EFFECTS] - 1 && m.weapon_shake == 1);
+    { const int q = video_preset_of(&m.video); tap(&m, INPUT_ACCEPT); assert(m.weapon_shake == 0 && video_preset_of(&m.video) == q); }
+    tap(&m, INPUT_RIGHT); assert(m.weapon_shake == 1);
+    tap(&m, INPUT_LEFT); assert(m.weapon_shake == 0);   /* left OFF: RESTORE DEFAULTS below sets it ON */
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0 && video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);   /* EFFECTS is the last tab */
     tap(&m, INPUT_RIGHT);   /* from CUSTOM: Balanced */
@@ -1585,8 +1585,9 @@ int main(void) {
     assert(m.video_row == 8 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* an action row: only A */
     m.video.crt_filter = VIDEO_CRT_TV;   /* FILTER is a video option too: RESTORE DEFAULTS sets it OFF */
+    assert(m.weapon_shake == 0);   /* WEAPON SHAKE (#197): EFFECTS row, RESTORE DEFAULTS sets it ON */
     tap(&m, INPUT_ACCEPT);
-    assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT && m.video.crt_filter == VIDEO_CRT_OFF);
+    assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT && m.video.crt_filter == VIDEO_CRT_OFF && m.weapon_shake == 1);
     assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced's */
     assert(m.video.draw_distance == VIDEO_DRAW_DEFAULT && m.video.object_detail == VIDEO_OBJECT_DETAIL_DEFAULT &&
            m.video.particles == VIDEO_PARTICLE_DEFAULT && m.video.flash_objects &&
@@ -2057,7 +2058,7 @@ int main(void) {
                         const int pick = menu_debug_pick, scene = menu_theatre_pick;
                         const unsigned was = menu_video_row_ends(&e, id);   /* before the press (TELEPORT and THEATRE keep their pick outside menu_t) */
                         tap(&e, key);
-                        stuck = !memcmp(&before.video, &e.video, sizeof(e.video)) && before.debug_info == e.debug_info && pick == menu_debug_pick && scene == menu_theatre_pick;
+                        stuck = !memcmp(&before.video, &e.video, sizeof(e.video)) && before.debug_info == e.debug_info && before.weapon_shake == e.weapon_shake && pick == menu_debug_pick && scene == menu_theatre_pick;
                         if (!stuck) assert(!(was & end));   /* it moved: it was not at that end */
                     }
                     assert(!stuck || (menu_video_row_ends(&e, id) & end));   /* stuck: the end is shown */

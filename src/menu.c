@@ -260,9 +260,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS },
     { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
 #if SHADERS_TEST
-    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_WATER_Z, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_SHADER_MIP_BIAS },
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_WATER_Z, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_SHADER_MIP_BIAS, VROW_WEAPON_SHAKE },
 #else
-    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER },
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE },   /* WEAPON SHAKE: #197, from CONTROLS */
 #endif
     { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER },   /* INFO */
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS },   /* RENDER */
@@ -271,9 +271,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT },   /* SKULLS (off in a match, greyed) */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 4, 6, 3, 7, 7, 2, 8, 8, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 4, 6, 3, 8, 7, 2, 8, 8, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 4, 6, 3, 3, 7, 2, 8, 8, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 4, 6, 3, 4, 7, 2, 8, 8, 1 };
 #endif
 #else
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
@@ -282,9 +282,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
 #if SHADERS_TEST
-    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_GRASS, VROW_SHADER_SNOW, VROW_SHADER_WATER_Z, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_SHADER_MIP_BIAS },
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_GRASS, VROW_SHADER_SNOW, VROW_SHADER_WATER_Z, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_SHADER_MIP_BIAS, VROW_WEAPON_SHAKE },
 #else
-    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER },
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE },   /* WEAPON SHAKE: #197, from CONTROLS */
 #endif
     { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER },   /* INFO */
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_GRENADE_FLEE },   /* RENDER (FLASHLIGHT SENSITIVITY moved to OBJECTS, a release row since HALOCFG v43; GRENADE FLEE #122) */
@@ -293,9 +293,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 5, 8, 3, 9, 7, 3, 9, 9, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 5, 8, 3, 10, 7, 3, 9, 9, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 5, 8, 3, 3, 7, 3, 9, 9, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 5, 8, 3, 4, 7, 3, 9, 9, 1 };
 #endif
 #endif
 const int video_object_order[VIDEO_OBJECT_DETAIL_LEVELS] = { VIDEO_OBJECT_DYNAMIC, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY, VIDEO_OBJECT_XTREME };
@@ -769,7 +769,6 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
 unsigned menu_row_ends(const menu_t *m, menu_page_t page, int row) {
     if (page == PAGE_CONTROLS && row == CROW_LOOK_SPEED) return ends_at(m->controls.look_sens - 1, 10);
     if (page == PAGE_CONTROLS && row == CROW_RUMBLE) return ends_at(m->rumble_strength, RUMBLE_STRENGTH_STEPS);
-    if (page == PAGE_CONTROLS && row == CROW_WEAPON_SHAKE) return 0;   /* ON / OFF flips, both ends are the same row */
     if (page == PAGE_AUDIO && row == AROW_VOLUME) return ends_at(m->music_enabled ? m->music_volume : 0, 11);
     if (page == PAGE_CAMPAIGN) return ends_at(m->difficulty, 4);   /* the DIFFICULTY row (clamped 0..3 below); the caller asks for that row only */
     return 0;
@@ -810,6 +809,7 @@ static void video_restore(menu_t *m) {
       pending.shader_grass = 0; pending.shader_snow = 0; pending.shader_water_z = 0; pending.shader_force_detail = 0; pending.shader_detail_fade = 0;
 #endif
       video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
+    m->weapon_shake = 1;   /* #197: WEAPON SHAKE sits on EFFECTS now; no preset sets it */
 }
 
 static menu_sound_t update(menu_t *m, unsigned input, uint64_t now);
@@ -2280,6 +2280,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 }
                 break;
             case VROW_FAR_PROPS: m->video.far_props ^= 1; break;
+            case VROW_WEAPON_SHAKE: m->weapon_shake ^= 1; break;   /* #173 / #197: ON / OFF, LEFT / RIGHT or A; the same saved byte as on CONTROLS before */
             case VROW_ARMOUR_DETAIL: m->video.armour_detail ^= 1; break;
             case VROW_AGE: {   /* LEFT / RIGHT repeat one step; A toggles OFF / the default. */
                 if (horizontal) {
@@ -2421,7 +2422,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 m->rumble_strength = strength;
                 break;
             }
-            case CROW_WEAPON_SHAKE: m->weapon_shake ^= 1; break;   /* #173: ON / OFF, LEFT / RIGHT or A */
             case CROW_REMAP:
                 if (!accept) return MENU_SILENT;
                 m->page = PAGE_REMAP;
@@ -2435,7 +2435,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!accept) return MENU_SILENT;
                 controls_defaults(m);
                 m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;
-                m->weapon_shake = 1;   /* #173 */
                 break;
         }
         return MENU_ACCEPT;

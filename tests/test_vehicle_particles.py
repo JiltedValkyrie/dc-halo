@@ -61,8 +61,8 @@ class Wiring(unittest.TestCase):
             self.assertNotIn(word, density)
 
     def test_the_row_is_on_effects_and_the_byte_is_free(self):
-        self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER },", self.menu_c)
-        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 5, 8, 3, 3, 7, 3, 9, 9, 1 };", self.menu_c)   # DISTANCE 5 (F-BUMP-REMOVE: the BUMP MAP row is gone); COMPARE 9 (KEEP ACROSS BSP, F142); TOOLS 9 (HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO before UPFAILS, the last row); WORLD 5: FAR PROPS row; EFFECTS (index 4) 5 rows since FLASHLIGHT SENSITIVITY (menu_test pins both)
+        self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE },", self.menu_c)
+        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 5, 8, 3, 4, 7, 3, 9, 9, 1 };", self.menu_c)   # DISTANCE 5 (F-BUMP-REMOVE: the BUMP MAP row is gone); COMPARE 9 (KEEP ACROSS BSP, F142); TOOLS 9 (HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO before UPFAILS, the last row); WORLD 5: FAR PROPS row; EFFECTS (index 4) 5 rows since FLASHLIGHT SENSITIVITY (menu_test pins both)
         settings = source("src/settings.c")
         self.assertIn("bits 3-6: VEHICLE PARTICLES + 1", settings)
         self.assertIn("const int stored = version >= 38 ? data[VIDEO_MORE_AT + 15] >> 3 & 15 : 0;", settings)
@@ -72,7 +72,7 @@ class Wiring(unittest.TestCase):
     def test_readme_and_controls_say_the_same_table(self):
         readme, controls = source("docs/GAME_GUIDE.md"), source("docs/CONTROLS.md")
         self.assertIn("| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% | 80% | 100% |", readme)
-        self.assertIn("| EFFECTS | Particles, Vehicle particles, Water ripples (test images also: Grass, Snow) |", readme)
+        self.assertIn("| EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake (test images also: Grass, Snow) |", readme)
         self.assertIn("| Vehicle particles | 25, 40, 50, 60, 70, 80, 90, 100 % |", readme)
         self.assertIn("  | Vehicle particles | 50% | 70% | 80% | 100% |", controls)
         self.assertIn("| EFFECTS | Particles, Vehicle particles, Water ripples (OFF, 25 / 50 / 75 / 100 %", controls)
