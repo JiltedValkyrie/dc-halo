@@ -34,13 +34,13 @@ class WiringTests(unittest.TestCase):
 
     def test_199_t1_and_t1_lite(self):
         draw = function("crt_filter_draw", self.c)
-        self.assertIn("quad(low ? &t1n_hdr : &t1_hdr, x0, 0.0f, x1, h,", draw)   # DAD'S TV: T1, 4/3 texel a pixel, crawling
-        # #199 b5 v2 REC ROOM at 320x240 (Gouache (b)): T1 without line rows, the mask a 320 pixel even under AA 2X (the quad 640 tile pixels wide)
+        self.assertIn("quad(&t1_hdr, x0, 0.0f, x1, h,", draw)   # DAD'S TV: T1, 4/3 texel a pixel, crawling
+        # #199 b5 v2 REC ROOM at 320x240 (Gouache (b)): the mask a 320 pixel even under AA 2X (the quad 640 tile pixels wide); b6: its lines 0.80 as AERIALS (no t1n texture)
         self.assertIn("const int low = crt_mode == 3 && h < 360.0f;", draw)
         self.assertIn("(low ? 320.0f : w) * CRT_T1_U_PX", draw)
-        self.assertIn("tex_make(&t1n_mem, &t1n_ready, &t1n_hdr, 2)", draw)
-        self.assertIn("crt_t1_texel(x, y, t1 == 1)", function("tex_make", self.c))
-        self.assertIn("t1n_mem = ", function("crt_filter_forget", self.c))   # forgotten with the PVR, as the others
+        self.assertNotIn("t1n", self.c)
+        self.assertIn("crt_t1_texel(x, y)", function("tex_make", self.c))
+        self.assertIn("if (crt_mode == 3 && trail_on) trail_draw(x0, w, h);", draw)   # b6: the trail under the mask and the corners
         self.assertIn("crawl ^= 1u;", draw)
         self.assertIn("quad(&line_hdr, x0, 0.0f, x1, h, CRT_T1_U0 / (float)CRT_LINE_SIDE, 0.0f, (CRT_T1_U0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, white);", draw)   # FLATSCREEN: dots + lines, still (her order)
         self.assertEqual(draw.count("flick);"), 1)   # the flicker: DAD'S TV / AERIALS only
@@ -71,7 +71,8 @@ class WiringTests(unittest.TestCase):
         self.assertTrue(early.split("{", 1)[1].lstrip().startswith("if (crt_mode != 3) return;"))   # GRAMPA'S only: OFF / FLAT / DAD'S make nothing here
         self.assertIn("quad_z = CRT_BLEED_Z;", early)   # under the HUD
         self.assertTrue(early.rstrip().rstrip("}").rstrip().endswith("quad_z = CRT_Z;"))
-        self.assertIn("quad(&bleed_hdr, x0, 0.0f, x1, h, 0.0f, 0.0f, 1.0f, (float)CRT_BLEED_ROWS / (float)CRT_BLEED_TEX_ROWS, neutral);", early)
+        self.assertIn("quad(&bleed_hdr, x0, 0.0f, x1, h, 0.0f, 0.0f, 1.0f, (float)CRT_BLEED_ROWS / (float)CRT_BLEED_TEX_ROWS, trail_on ? dimmed : neutral);", early)
+        self.assertIn("trail_on = h < 360.0f && fb_live", early)   # b6: 320x240 only, after a lit front-buffer pixel
         self.assertIn("if (band_make()) {", early)   # the grain: the band tile, no VRAM more
         alloc = function("bleed_alloc", self.c)
         self.assertIn("if (pvr_mem_available() < CRT_BLEED_RESERVE + bytes || !(bleed_mem = pvr_mem_malloc(bytes))) return 0;", alloc)   # the gameplay reserve stays free
@@ -86,14 +87,27 @@ class WiringTests(unittest.TestCase):
         self.assertIn("pvr_get_front_buffer()", read)
         self.assertIn(">> 1;", read)   # the 32-bit view, never the 64-bit one (probe v1's zeros)
         self.assertNotIn("pvr_mem_malloc", read)
-        self.assertIn("crt_bleed_row(c, cols, shift, out);", read)
+        self.assertIn("dev += crt_bleed_row(c, cols, shift, strength, (const float (*)[3])fx, out);", read)
+        self.assertIn("crt_bleed_untexel(was[x] = map[r * cols + x], m);", read)   # b6: last frame's map divided out (no feedback swing at 1.0)
+        self.assertIn("out[x] = crt_bleed_ease(out[x], was[x]);", read)
+        self.assertEqual(read.count("printf("), 2)   # once a load: the live row; the black-read guard row
+        self.assertIn("if (f == CRT_TRAIL_GUARD && !fb_live)", read)
+        trail = function("trail_draw", self.c)
+        self.assertIn("pvr_txr_set_stride(trail_w);", trail)
+        self.assertIn("PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED | PVR_TXRFMT_X32_STRIDE", trail)
+        self.assertIn("c.blend.src = PVR_BLEND_ONE;", trail)
+        self.assertIn("c.blend.dst = PVR_BLEND_ONE;", trail)
+        self.assertIn("#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE", trail)   # the trail's view row: PARITYTEST only
+        self.assertIn("build/level.o build/crt_filter.o ", (ROOT / "Makefile").read_text(encoding="utf-8"))   # the tier flag + its stamp (two lines)
         for text in ("pvr_render_to_texture", "pvr_scene_begin_txr", "malloc(", "memalign("):
             self.assertNotIn(text, read)   # no RAM: the stack only
         h = (SRC / "crt_filter.h").read_text(encoding="utf-8")
         self.assertIn("#define CRT_BLEED_RESERVE (448u * 1024u + 2u * 1024u)", h)
         self.assertIn("#define CRT_BLEED_SHIFT_PX 16.0f", h)   # Gouache 199d
-        self.assertIn("#define CRT_BLEED_STRENGTH 0.6f", h)
-        self.assertIn("void crt_filter_set(int mode) { crt_mode = mode >= 1 && mode <= 3 ? mode : 0; }", self.c)
+        self.assertIn("#define CRT_BLEED_STRENGTH 1.0f", h)
+        self.assertIn("#define CRT_BLEED_STRENGTH_OLD 0.6f", h)   # the map read-back fails: b5's damped bleed
+        self.assertIn("#define CRT_TRAIL_PX 4.0f", h)   # Gouache: 4 px at 320
+        self.assertIn("    if (mode == 3 && crt_mode != 3) degauss_pending = 1;", function("crt_filter_set", self.c))
 
     def test_199_names_and_notes(self):   # Gouache 2026-11-09 (her order): the menu names and notes
         d = (SRC / "menu_draw.c").read_text(encoding="utf-8")

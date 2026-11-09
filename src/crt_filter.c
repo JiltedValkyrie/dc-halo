@@ -4,26 +4,40 @@
  * TA a frame: FLATSCREEN 5 quads (20 vertices); DAD'S TV 9 + the head-switch 3, the dropout 1 (two frames now and then), the band 4 (4 s, about one roll in 30 s) = up to 17 quads, 68 vertices.
  * Fill: one full-screen multiply layer (both, as the old line quad), the band 2 x 36 rows, the head-switch 2 x 8 rows.
  * GRAMPA'S TV (#199): all of DAD'S TV + the bleed map 8,192 B (4,096 B small; only while VRAM keeps CRT_BLEED_RESERVE) + 2 full-screen layers (bleed, grain: the band tile, no
- * VRAM more), 2 quads. CPU: 30 map rows a frame (1,920 front-buffer reads, 3,840 under AA 2X), the row maths, a 128 B upload a row. RAM: the stack only. */
+ * VRAM more), 2 quads. CPU: 30 map rows a frame (1,920 front-buffer reads, 3,840 under AA 2X; 1,920 map read-backs), the row maths, the smear's spots, a 128 B upload a
+ * row. RAM: ~40 B static, the stack (~2.6 KB in bleed_read). b6 at 320x240: + the trail, 1 full-screen additive layer textured from the front buffer (VRAM 0). */
 #include <kos.h>
 #include <string.h>
 #include "crt_filter.h"
 
 static int crt_mode;
-static pvr_ptr_t line_mem, t1_mem, t1n_mem, corner_mem, band_mem, bleed_mem;
-static pvr_poly_hdr_t line_hdr, t1_hdr, t1n_hdr, haze_hdr, dark_hdr, corner_hdr, band_mul_hdr, band_add_hdr, bleed_hdr;
+static pvr_ptr_t line_mem, t1_mem, corner_mem, band_mem, bleed_mem;
+static pvr_poly_hdr_t line_hdr, t1_hdr, haze_hdr, dark_hdr, corner_hdr, band_mul_hdr, band_add_hdr, bleed_hdr;
 static uint8_t bleed_cols, bleed_tried, bleed_next;   /* #199 GRAMPA'S: the map's width (0: none), tried this PVR start, the next map row to read */
 static float quad_z = CRT_Z;   /* #199: CRT_BLEED_Z while the early layers go in */
 static float wobble[4][3];   /* #199: each corner's R G B gain now (from 0: the first frames fade in) */
-static uint8_t line_ready, t1_ready, t1n_ready, corner_ready, band_ready;   /* 1 made, 2 no VRAM: not tried again until the next PVR start */
+static uint8_t line_ready, t1_ready, corner_ready, band_ready;   /* 1 made, 2 no VRAM: not tried again until the next PVR start */
 static uint8_t crawl;   /* #199: the T1 pattern's phase, flips each frame */
+/* b6 REC ROOM: the degauss (start ms, its peak, the next bump's ms, 1: start on the next read), the map read-back (1: it reads 0x8410 as written), the front buffer
+ * read (1: a lit pixel seen this PVR start; frames read; the load row's sums), the trail (on this frame / the last, the front buffer it reads, its size). */
+static uint32_t degauss_at, bump_at;
+static float degauss_peak, dev_sum;
+static uint8_t degauss_pending, untex_ok, fb_live, trail_on, trail_prev, trail_said;
+static uint16_t bleed_frames, trail_w, trail_h;
+static uint32_t dev_lit;
+static pvr_ptr_t trail_fb;
 
 void crt_filter_forget(void) {
-    line_mem = t1_mem = t1n_mem = corner_mem = band_mem = bleed_mem = NULL;
-    line_ready = t1_ready = t1n_ready = corner_ready = band_ready = 0;
+    line_mem = t1_mem = corner_mem = band_mem = bleed_mem = NULL;
+    line_ready = t1_ready = corner_ready = band_ready = 0;
     bleed_cols = bleed_tried = bleed_next = 0;
+    trail_on = trail_prev = 0;
 }
-void crt_filter_set(int mode) { crt_mode = mode >= 1 && mode <= 3 ? mode : 0; }   /* 1 FLATSCREEN, 2 DAD'S TV, 3 GRAMPA'S TV */
+void crt_filter_set(int mode) {
+    mode = mode >= 1 && mode <= 3 ? mode : 0;
+    if (mode == 3 && crt_mode != 3) degauss_pending = 1;   /* b6: switched to REC ROOM: the set warms up */
+    crt_mode = mode;
+}   /* 1 FLATSCREEN, 2 DAD'S TV, 3 GRAMPA'S TV */
 int crt_filter_mode(void) { return crt_mode; }
 
 static void cxt_over(pvr_poly_cxt_t *c) {
@@ -38,7 +52,7 @@ static int tex_make(pvr_ptr_t *mem, uint8_t *ready, pvr_poly_hdr_t *hdr, int t1)
     *ready = 2;
     uint16_t px[CRT_LINE_SIDE * CRT_LINE_SIDE] __attribute__((aligned(32)));
     for (unsigned y = 0; y < CRT_LINE_SIDE; y++)
-        for (unsigned x = 0; x < CRT_LINE_SIDE; x++) px[y * CRT_LINE_SIDE + x] = t1 ? crt_t1_texel(x, y, t1 == 1) : crt_flat_texel(x, y);   /* t1 2: no line rows */
+        for (unsigned x = 0; x < CRT_LINE_SIDE; x++) px[y * CRT_LINE_SIDE + x] = t1 ? crt_t1_texel(x, y) : crt_flat_texel(x, y);
     if (!(*mem = pvr_mem_malloc(sizeof(px)))) return 0;
     pvr_txr_load(px, *mem, sizeof(px));
     pvr_poly_cxt_t c;
@@ -187,6 +201,13 @@ static int bleed_alloc(unsigned cols) {
     pvr_poly_compile(&bleed_hdr, &c);
     bleed_cols = (uint8_t)cols;
     bleed_next = 0;
+    untex_ok = *(const volatile uint16_t *)bleed_mem == 0x8410u;   /* b6: the CPU reads the map back as written (else b5's damped strength) */
+    if (!untex_ok) printf("CRT: REC ROOM map read-back %04x, not 8410: bleed at %.1f\n", *(const volatile uint16_t *)bleed_mem, (double)CRT_BLEED_STRENGTH_OLD);
+    degauss_pending = 1;   /* b6: a load (a new PVR start) switches the set on */
+    fb_live = trail_said = 0;
+    bleed_frames = 0;
+    dev_sum = 0.0f;
+    dev_lit = 0;
     return 1;
 }
 
@@ -205,14 +226,36 @@ void crt_filter_load(uint32_t (*fit)(void)) {
 }
 
 /* #199 GRAMPA'S: CRT_BLEED_STEP map rows from the last finished frame (KOS pvr_get_front_buffer: its 64-bit view address back to the 32-bit one, as level.c
- * sun_probe_read), one sample a cell at its centre (AA 2X: the two halves of the screen pixel, one 32-bit read). */
+ * sun_probe_read), one sample a cell at its centre (AA 2X: the two halves of the screen pixel, one 32-bit read). b6: each sample divided by the multiply that frame drew
+ * on it (the map texel read back, the trail's compensation), so the ratio sees the scene and not its own bleed, then half way from that texel (host check on a30 / a10:
+ * the swing a frame 0.45 at 1.0 undivided, 0.01 divided, 0.002 eased; b5's 0.6: 0.014); the smear and the degauss multiply in; one load row. */
+/* Out of line: inlined into bleed_read they ran the SH-4 compiler out of registers (an internal error in reload). */
+static __attribute__((noinline)) unsigned smear_spots(float t, float amp, float wob, crt_spot_t *s) { return crt_smear_spots(t, amp, wob, s); }
+static __attribute__((noinline)) void smear_row(unsigned r, unsigned n, const crt_spot_t *s, unsigned ns, float t, float amp, float (*fx)[3]) { crt_smear_row(r, n, s, ns, t, amp, fx); }
 static void bleed_read(unsigned fb_w, unsigned fb_h, int aa) {
     const unsigned cols = bleed_cols, step_x = fb_w / cols;
     const uintptr_t frame = ((uintptr_t)pvr_get_front_buffer() - (uintptr_t)PVR_RAM_BASE) >> 1;
     const volatile uint16_t *fb = (const volatile uint16_t *)((uintptr_t)PVR_RAM_BASE + frame);
+    const volatile uint16_t *map = (const volatile uint16_t *)bleed_mem;
     const float shift = CRT_BLEED_SHIFT_PX * (1.0f / 640.0f) * (float)cols;
-    float c[CRT_BLEED_COLS][3];
-    uint16_t out[CRT_BLEED_COLS] __attribute__((aligned(32)));
+    const uint32_t ms = (uint32_t)timer_ms_gettime64();
+    if (degauss_pending || (int32_t)(ms - bump_at) >= 0) {   /* the switch-on, else the rare bump */
+        degauss_peak = degauss_pending ? 1.0f : CRT_DEGAUSS_BUMP;
+        degauss_pending = 0;
+        degauss_at = ms;
+        bump_at = ms + CRT_DEGAUSS_GAP_MS + crt_hash(ms, 0xd6a5u) % CRT_DEGAUSS_GAP_MS;
+    }
+    float amp, wob;
+    crt_degauss((float)(ms - degauss_at) * 0.001f, degauss_peak, &amp, &wob);
+    const float t = (float)(ms % 3600000u) * 0.001f;   /* an hour's wrap: one odd frame */
+    crt_spot_t spots[CRT_SMEAR_MAX];
+    const unsigned ns = smear_spots(t, amp, wob, spots);
+    const float inv_comp[3] = { trail_prev ? 247.0f / 173.0f : 1.0f, trail_prev ? 251.0f / 191.0f : 1.0f, trail_prev ? 247.0f / 206.0f : 1.0f };   /* the trail frame's map was dimmer */
+    const float strength = untex_ok ? CRT_BLEED_STRENGTH : CRT_BLEED_STRENGTH_OLD;
+    float c[CRT_BLEED_COLS][3], fx[CRT_BLEED_COLS][3];
+    uint16_t out[CRT_BLEED_COLS] __attribute__((aligned(32))), was[CRT_BLEED_COLS];
+    unsigned lit = 0;
+    float dev = 0.0f;
     for (unsigned k = 0; k < CRT_BLEED_STEP; k++) {
         const unsigned r = bleed_next;
         bleed_next = (uint8_t)(r + 1u < CRT_BLEED_ROWS ? r + 1u : 0u);
@@ -225,13 +268,56 @@ static void bleed_read(unsigned fb_w, unsigned fb_h, int aa) {
                 crt_rgb565((uint16_t)two, c[x]);
                 crt_rgb565((uint16_t)(two >> 16), b);
                 for (unsigned ch = 0; ch < 3; ch++) c[x][ch] = (c[x][ch] + b[ch]) * 0.5f;
-            } else
-                crt_rgb565(row[px], c[x]);
+                lit += two != 0u;
+            } else {
+                const uint16_t p = row[px];
+                crt_rgb565(p, c[x]);
+                lit += p != 0u;
+            }
+            if (untex_ok) {
+                float m[3];
+                crt_bleed_untexel(was[x] = map[r * cols + x], m);
+                for (unsigned ch = 0; ch < 3; ch++) c[x][ch] *= shz_invf(m[ch] > 0.05f ? m[ch] : 0.05f) * inv_comp[ch];
+            }
         }
-        crt_bleed_row(c, cols, shift, out);
+        smear_row(r, cols, spots, ns, t, amp, fx);
+        dev += crt_bleed_row(c, cols, shift, strength, (const float (*)[3])fx, out);
+        if (untex_ok) for (unsigned x = 0; x < cols; x++) out[x] = crt_bleed_ease(out[x], was[x]);
         pvr_txr_load(out, (uint8_t *)bleed_mem + r * cols * 2u, cols * 2u);
         if (r + 1u == CRT_BLEED_ROWS) pvr_txr_load(out, (uint8_t *)bleed_mem + (r + 1u) * cols * 2u, cols * 2u);   /* the bilinear edge below the last row */
     }
+    if (lit) fb_live = 1;
+    if (bleed_frames > CRT_TRAIL_GUARD) return;
+    const uint16_t f = bleed_frames++;
+    if (f == 180u || f == 181u) { dev_sum += dev; dev_lit += lit; }   /* 3 s in (the degauss is gone): one whole map, its two halves */
+    if (f == 182u)   /* one row a load: proves the read is live on the hardware */
+        printf("CRT: REC ROOM map live: mean change %.3f, %lu%% of cells lit, read-back %s\n", (double)(dev_sum * shz_invf(3.0f * (float)(CRT_BLEED_ROWS * cols))),
+               (unsigned long)(dev_lit * 100u / (CRT_BLEED_ROWS * cols)), untex_ok ? "on" : "off");
+    if (f == CRT_TRAIL_GUARD && !fb_live) printf("CRT: REC ROOM front buffer read black for %u frames: trail off\n", CRT_TRAIL_GUARD);
+}
+
+/* b6 REC ROOM at 320x240: last frame added once, CRT_TRAIL_PX right, warm (CRT_TRAIL_ARGB), the front buffer read in place as an X32 stride texture (as level.c FBPROBE;
+ * the stride register is global: FBPROBE, PARITYTEST only, sets the same width). Under the mask and the corners: they stay clean. */
+static void trail_draw(float x0, float w, float h) {
+    const unsigned tw = trail_w <= 512u ? 512u : 1024u, th = trail_h <= 256u ? 256u : 512u;
+    pvr_poly_cxt_t c;
+    pvr_poly_hdr_t hdr;
+    pvr_txr_set_stride(trail_w);
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED | PVR_TXRFMT_X32_STRIDE, tw, th, trail_fb, PVR_FILTER_BILINEAR);
+    cxt_over(&c);
+    c.blend.src = PVR_BLEND_ONE;   /* added: the vertex colour carries the 0.30 and the tint */
+    c.blend.dst = PVR_BLEND_ONE;
+    c.txr.env = PVR_TXRENV_MODULATE;
+    pvr_poly_compile(&hdr, &c);
+    static const uint32_t warm[4] = { CRT_TRAIL_ARGB, CRT_TRAIL_ARGB, CRT_TRAIL_ARGB, CRT_TRAIL_ARGB };
+    const float dx = CRT_TRAIL_PX * w * shz_invf((float)trail_w);
+    quad(&hdr, x0 + dx, 0.0f, x0 + w, h, 0.0f, 0.0f, ((float)trail_w - CRT_TRAIL_PX) * shz_invf((float)tw), (float)trail_h * shz_invf((float)th), warm);
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    if (!trail_said) {   /* PARITYTEST: once a load, the view it reads */
+        trail_said = 1;
+        printf("CRT: REC ROOM trail on, front buffer %ux%u texture %p stride %u\n", (unsigned)trail_w, (unsigned)trail_h, (void *)trail_fb, (unsigned)trail_w);
+    }
+#endif
 }
 
 void crt_filter_early(float x0, float w, float h, unsigned fb_w, unsigned fb_h, int aa) {
@@ -242,10 +328,15 @@ void crt_filter_early(float x0, float w, float h, unsigned fb_w, unsigned fb_h, 
     }
     const float x1 = x0 + w;
     quad_z = CRT_BLEED_Z;
+    trail_prev = trail_on;
+    trail_on = 0;
     if (bleed_cols) {
         bleed_read(fb_w, fb_h, aa);
+        trail_on = h < 360.0f && fb_live && fb_w <= 1024u && fb_h <= 512u;   /* b6: 320x240 only, once the read has seen a lit pixel (a wrong view: garbage, never a crash) */
+        if (trail_on) { trail_fb = pvr_get_front_buffer(); trail_w = (uint16_t)fb_w; trail_h = (uint16_t)fb_h; }
         static const uint32_t neutral[4] = { 0xfff7fbf7u, 0xfff7fbf7u, 0xfff7fbf7u, 0xfff7fbf7u };   /* 0x8410's 16/31, 32/63 x these = 0.5 exactly */
-        quad(&bleed_hdr, x0, 0.0f, x1, h, 0.0f, 0.0f, 1.0f, (float)CRT_BLEED_ROWS / (float)CRT_BLEED_TEX_ROWS, neutral);
+        static const uint32_t dimmed[4] = { CRT_TRAIL_MAP_ARGB, CRT_TRAIL_MAP_ARGB, CRT_TRAIL_MAP_ARGB, CRT_TRAIL_MAP_ARGB };   /* the trail's frame: flats come out as they were */
+        quad(&bleed_hdr, x0, 0.0f, x1, h, 0.0f, 0.0f, 1.0f, (float)CRT_BLEED_ROWS / (float)CRT_BLEED_TEX_ROWS, trail_on ? dimmed : neutral);
     }
     if (band_make()) {   /* the grain: the band tile one texel a pixel, faint, a new place each frame */
         const uint32_t rnd = crt_hash((uint32_t)timer_ms_gettime64() >> 4, 0x9a1du), a = CRT_GRAIN_ALPHA;
@@ -259,8 +350,9 @@ void crt_filter_early(float x0, float w, float h, unsigned fb_w, unsigned fb_h, 
 void crt_filter_draw(float x0, float w, float h) {
     if (!crt_mode) return;
     const int dads = crt_mode >= 2;   /* GRAMPA'S TV: DAD'S TV here, its bleed and grain went in early (crt_filter_early) */
-    const int low = crt_mode == 3 && h < 360.0f;   /* #199 b5 v2: REC ROOM at 320x240 (h 240): T1 without its line rows, the mask a 320 pixel even under AA 2X (Gouache (b)) */
-    if (!(low ? tex_make(&t1n_mem, &t1n_ready, &t1n_hdr, 2) : dads ? tex_make(&t1_mem, &t1_ready, &t1_hdr, 1) : tex_make(&line_mem, &line_ready, &line_hdr, 0))) return;
+    const int low = crt_mode == 3 && h < 360.0f;   /* #199 b5 v2: REC ROOM at 320x240 (h 240): the mask a 320 pixel even under AA 2X (Gouache (b)); b6: lines 0.80 as AERIALS */
+    if (!(dads ? tex_make(&t1_mem, &t1_ready, &t1_hdr, 1) : tex_make(&line_mem, &line_ready, &line_hdr, 0))) return;
+    if (crt_mode == 3 && trail_on) trail_draw(x0, w, h);
     static const uint32_t white[4] = { 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu };
     const float x1 = x0 + w, s = h / 480.0f;
     const uint32_t ms = (uint32_t)timer_ms_gettime64();   /* wraps after 49 days: one odd frame */
@@ -273,7 +365,7 @@ void crt_filter_draw(float x0, float w, float h) {
     if (dads) {   /* T1: 4/3 texel a pixel, the crawl moves it 4 texels (3 pixels) a frame */
         crawl ^= 1u;
         const float u0 = CRT_T1_U0 + (crawl ? CRT_T1_CRAWL : 0.0f);
-        quad(low ? &t1n_hdr : &t1_hdr, x0, 0.0f, x1, h, u0 / (float)CRT_LINE_SIDE, 0.0f, (u0 + (low ? 320.0f : w) * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);
+        quad(&t1_hdr, x0, 0.0f, x1, h, u0 / (float)CRT_LINE_SIDE, 0.0f, (u0 + (low ? 320.0f : w) * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);
         dads_moments(x0, x1, h, s, ms);
     } else   /* FLATSCREEN (her order): the dots at T1's 4/3 texel a pixel, still; white: no flicker, nothing moves */
         quad(&line_hdr, x0, 0.0f, x1, h, CRT_T1_U0 / (float)CRT_LINE_SIDE, 0.0f, (CRT_T1_U0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, white);

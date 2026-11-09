@@ -64,13 +64,13 @@ static inline uint16_t crt_line_texel(unsigned y) {
 static inline unsigned crt_q4(float v) { return (unsigned)(shz_clampf(v, 0.0f, 1.0f) * 15.0f + 0.5f); }
 
 /* #199 T1's texel (x 0..7, y 0..7): the pixel phase p (0..5) it stands for, its mask stripe (p mod 3 = R G B), the checker ((p + y) odd = dim) and the line. */
-static inline uint16_t crt_t1_texel(unsigned x, unsigned y, int lines) {   /* lines 0: REC ROOM at 320x240 (Gouache (b): the 240 lines are the lines) */
+static inline uint16_t crt_t1_texel(unsigned x, unsigned y) {
     static const uint8_t phase[8] = { 0, 0, 1, 2, 3, 3, 4, 5 };
     const unsigned p = phase[x & 7u];
     float g[3];
     for (unsigned c = 0; c < 3; c++) g[c] = p % 3u == c ? 1.0f : CRT_T1_TRIAD;
     if ((p + y) & 1u) { g[1] *= CRT_T1_CHECK_G; g[2] *= CRT_T1_CHECK_B; }
-    const float line = lines && (y & 1u) ? (float)CRT_LINE_RGB4 * (1.0f / 15.0f) : 1.0f;
+    const float line = (y & 1u) ? (float)CRT_LINE_RGB4 * (1.0f / 15.0f) : 1.0f;
     return (uint16_t)(0xf000u | crt_q4(g[0] * line) << 8 | crt_q4(g[1] * line) << 4 | crt_q4(g[2] * line));
 }
 
@@ -122,7 +122,14 @@ static inline uint16_t crt_band_texel(unsigned x, unsigned y) {
 #define CRT_BLEED_TEX_ROWS 64u
 #define CRT_BLEED_STEP 30u          /* map rows read a frame: the whole map every 2 frames */
 #define CRT_BLEED_SHIFT_PX 16.0f    /* the colour runs this far right, at 640 (ntsc-rs Medium VHS 6.35 px at 256, x2.5) */
-#define CRT_BLEED_STRENGTH 0.6f     /* the ratio's pull from 1 (the map is read after its own bleed: feedback; Junior: keep under ~0.6) */
+#define CRT_BLEED_STRENGTH 1.0f     /* b6 (her ask: bleed on bright spots): the ratio's pull from 1; bleed_read divides last frame's map back out (no feedback swing) */
+#define CRT_BLEED_STRENGTH_OLD 0.6f /* b5's: when the map cannot be read back (one serial row), so its feedback stays damped */
+#define CRT_BLEED_WEIGHT_LO 0.2f    /* b6: the pull x 0.2 + 1.6 x the source cell's brightness, 0.2..1.5 (Gouache sheet_smear: bright cells throw colour, dark barely) */
+#define CRT_BLEED_WEIGHT_K 1.6f
+#define CRT_BLEED_WEIGHT_HI 1.5f
+#define CRT_HALO_FROM 0.45f         /* b6: a cell right of one brighter than this gains x (1 + 1.2 x the step), 1.8 at most: the light spills */
+#define CRT_HALO_K 1.2f
+#define CRT_HALO_MAX 1.8f
 #define CRT_BLEED_DARK 0.05f        /* cells darker than this stay neutral (no colour to move, a divide by ~0) */
 #define CRT_BLEED_RESERVE (448u * 1024u + 2u * 1024u)   /* the map only while VRAM keeps the gameplay reserve + 2 KB after it */
 #define CRT_BLEED_Z 450.0f          /* over the world and the cutscene footage look, under the HUD (1000) and the menus: they stay sharp */
@@ -144,8 +151,9 @@ static inline uint16_t crt_bleed_texel(const float m[3]) {
 }
 
 /* One map row from n (<= CRT_BLEED_COLS) cells' colours (0..1, changed in place to their colour per unit of brightness): each cell's multiply is the colour shift
- * cells to its left over its own (lerped toward 1 by CRT_BLEED_STRENGTH); a dark cell stays 1. Grey next to grey: 1; grey right of red: redder; red's own left edge: greyer. */
-static inline void crt_bleed_row(float (*c)[3], unsigned n, float shift, uint16_t *out) {
+ * cells to its left over its own (lerped toward 1 by strength x the source's brightness weight); a dark cell keeps 1. Grey next to grey: 1; grey right of red:
+ * redder; red's own left edge: greyer. Then the halo right of a bright cell and fx (the smear; NULL: none). Returns the row's summed |m - 1| (the load row). */
+static inline float crt_bleed_row(float (*c)[3], unsigned n, float shift, float strength, const float (*fx)[3], uint16_t *out) {
     float y[CRT_BLEED_COLS];
     for (unsigned x = 0; x < n; x++) {
         y[x] = shz_dot8f(c[x][0], c[x][1], c[x][2], 0.0f, 0.299f, 0.587f, 0.114f, 0.0f);
@@ -154,18 +162,147 @@ static inline void crt_bleed_row(float (*c)[3], unsigned n, float shift, uint16_
     }
     const float k = shz_floorf(shift), f = shift - k;
     const int k0 = (int)k;
+    float dev = 0.0f;
     for (int x = 0; x < (int)n; x++) {
         float m[3] = { 1.0f, 1.0f, 1.0f };
+        const int a = x - k0 < 0 ? 0 : x - k0, b = x - k0 - 1 < 0 ? 0 : x - k0 - 1;
+        const float ys = shz_lerpf(y[a], y[b], f);
         if (y[x] >= CRT_BLEED_DARK) {
-            const int a = x - k0 < 0 ? 0 : x - k0, b = x - k0 - 1 < 0 ? 0 : x - k0 - 1;
+            const float se = strength * shz_clampf(shz_fmaf(CRT_BLEED_WEIGHT_K, ys, CRT_BLEED_WEIGHT_LO), CRT_BLEED_WEIGHT_LO, CRT_BLEED_WEIGHT_HI);
             for (unsigned ch = 0; ch < 3; ch++) {
                 const float cs = shz_lerpf(c[a][ch], c[b][ch], f);
-                m[ch] = shz_clampf(shz_lerpf(1.0f, (cs + 0.02f) * shz_invf(c[x][ch] + 0.02f), CRT_BLEED_STRENGTH), 0.0f, 2.0f);   /* the same colour: exactly 1 */
+                m[ch] = shz_clampf(shz_lerpf(1.0f, (cs + 0.02f) * shz_invf(c[x][ch] + 0.02f), se), 0.0f, 2.0f);   /* the same colour: exactly 1 */
             }
+        }
+        const float halo = ys > CRT_HALO_FROM && ys > y[x] ? shz_clampf(shz_fmaf(CRT_HALO_K, ys - y[x], 1.0f), 1.0f, CRT_HALO_MAX) : 1.0f;
+        for (unsigned ch = 0; ch < 3; ch++) {
+            m[ch] = shz_clampf(m[ch] * halo * (fx ? fx[x][ch] : 1.0f), 0.0f, 2.0f);
+            dev += shz_fabsf(m[ch] - 1.0f);
         }
         out[x] = crt_bleed_texel(m);
     }
+    return dev;
 }
+
+/* The multiply a map texel stands for (crt_bleed_texel back): bleed_read divides last frame's map out of the front buffer before the ratio. */
+static inline void crt_bleed_untexel(uint16_t t, float m[3]) {
+    m[0] = (float)(t >> 11) * (2.0f * 247.0f / 255.0f / 31.0f);
+    m[1] = (float)((t >> 5) & 63u) * (2.0f * 251.0f / 255.0f / 63.0f);
+    m[2] = (float)(t & 31u) * (2.0f * 247.0f / 255.0f / 31.0f);
+}
+
+/* b6: the new map texel half way from the one the last frame drew (the PVR's own clip and the trail are not divided out exactly: a damped step, never a swing). */
+static inline uint16_t crt_bleed_ease(uint16_t now, uint16_t was) {
+    float a[3], b[3];
+    crt_bleed_untexel(now, a);
+    crt_bleed_untexel(was, b);
+    for (unsigned ch = 0; ch < 3; ch++) a[ch] = (a[ch] + b[ch]) * 0.5f;
+    return crt_bleed_texel(a);
+}
+
+/* b6 REC ROOM smear (her ask: "move or fade like a real CRT"; Gouache sheet_smear PASS, density x1.5, lower third + edges, 2-4 blobs, the reticle clear) and degauss
+ * (strong at 0.1 s, purple / green rims wobbling, faint by 2 s; a small bump every 60-120 s). All in the colour map: a factor a cell, CPU only. Spots in map cells
+ * (64 x 60; the 32 tier scales): each multiplies its cells by 1 + (g - 1) x a x exp(-(ax dx^2 + ay dy^2)), cut where the exponent passes 4. */
+#define CRT_SMEAR_DOTS 21u          /* confetti slots at rest (Gouache: x1.5 of the mock's 14) */
+#define CRT_SMEAR_DOTS_DEGAUSS 27u  /* more at the degauss peak */
+#define CRT_SMEAR_BLOBS 4u          /* dark haze, 2-4 */
+#define CRT_SMEAR_MAX (CRT_SMEAR_DOTS + CRT_SMEAR_DOTS_DEGAUSS + CRT_SMEAR_BLOBS)
+#define CRT_DEGAUSS_TAU 0.6f        /* s: the surge's fall (exp(-2 / 0.6) = 0.04 at 2 s) */
+#define CRT_DEGAUSS_WOB_TAU 0.4f
+#define CRT_DEGAUSS_END 3.0f        /* s: nothing after */
+#define CRT_DEGAUSS_BUMP 0.4f       /* the rare bump's peak */
+#define CRT_DEGAUSS_GAP_MS 60000u   /* the bump: 60 s + up to 60 s */
+#define CRT_PI 3.14159265f
+typedef struct { float x, y, ax, ay, a, g[3]; } crt_spot_t;
+static const float crt_smear_tint[5][3] = { { 1.75f, 0.45f, 1.65f }, { 0.45f, 1.7f, 0.55f }, { 0.5f, 1.35f, 1.7f }, { 1.75f, 0.95f, 0.4f }, { 1.7f, 0.5f, 0.45f } };   /* magenta green cyan orange red */
+static inline float crt_u(uint32_t a, uint32_t b) { return (float)(crt_hash(a, b) >> 8) * (1.0f / 16777216.0f); }
+
+/* A spot's cell for id: the lower third and the edges likelier, never within 0.14 / 0.16 of the screen centre (the reticle). */
+static inline void crt_smear_place(uint32_t id, float *x, float *y) {
+    for (uint32_t k = 0; k < 8u; k++) {
+        const float u = crt_u(id, 10u + k), v = crt_u(id, 30u + k);
+        float fx = u, fy = 1.0f - (1.0f - v) * (1.0f - v);
+        if (crt_u(id, 50u + k) < 0.35f) { fx = crt_u(id, 60u + k) < 0.5f ? 0.06f * u : 1.0f - 0.06f * u; fy = v; }
+        if (shz_fabsf(fx - 0.5f) > 0.14f || shz_fabsf(fy - 0.5f) > 0.16f) { *x = fx * 64.0f; *y = fy * 60.0f; return; }
+    }
+    *x = 4.0f; *y = 56.0f;
+}
+
+/* This moment's spots (t seconds, amp the degauss surge 0..1, wob its sideways wobble in cells) into s (CRT_SMEAR_MAX); the count. */
+static inline unsigned crt_smear_spots(float t, float amp, float wob, crt_spot_t *s) {
+    unsigned n = 0;
+    const unsigned dots = CRT_SMEAR_DOTS + (unsigned)(CRT_SMEAR_DOTS_DEGAUSS * amp);
+    for (uint32_t slot = 0; slot < dots; slot++) {   /* each slot respawns: a life of 0.5-1.5 s, a new place each */
+        const float life = 0.5f + crt_u(slot, 1u), ph = (t + crt_u(slot, 2u) * life) * shz_invf(life), g = shz_floorf(ph), age = ph - g;
+        const uint32_t id = slot * 1000u + (uint32_t)g;
+        crt_spot_t *p = &s[n++];
+        crt_smear_place(id, &p->x, &p->y);
+        p->x += (crt_u(id, 3u) - 0.5f) * 4.4f * age * life + wob * shz_sinf(t * (2.0f * CRT_PI * 5.0f) + p->y * 0.6f);   /* drift ~10-20 px/s at 640 */
+        p->ax = 1.0f / (1.8f * 1.8f * 1.1f);   /* wider than tall: the sideways smear */
+        p->ay = 1.0f / 1.1f;
+        p->a = shz_sinf(CRT_PI * age) * (0.8f + 0.2f * amp);
+        const float *tint = crt_smear_tint[crt_hash(id, 4u) % 5u];
+        for (unsigned ch = 0; ch < 3; ch++) p->g[ch] = tint[ch];
+    }
+    const float t7 = t - 7.0f * shz_floorf(t * (1.0f / 7.0f));
+    const unsigned blobs = 2u + (unsigned)(2.0f * amp) + (t7 > 3.5f ? 1u : 0u);
+    for (uint32_t b = 0; b < blobs && b < CRT_SMEAR_BLOBS; b++) {   /* dark haze: soft, slow */
+        crt_spot_t *p = &s[n++];
+        crt_smear_place(5000u + b, &p->x, &p->y);
+        p->x += 2.5f * shz_sinf(t * 0.35f + (float)b * 1.7f) + wob * shz_sinf(t * (2.0f * CRT_PI * 4.0f) + (float)b);
+        p->y += 1.5f * shz_cosf(t * 0.27f + (float)b);
+        const float r = 3.0f + 2.0f * crt_u(b, 7u) + 3.0f * amp, ir2 = shz_invf(r * r);
+        p->ax = ir2 * (1.0f / (1.3f * 1.3f));
+        p->ay = ir2;
+        p->a = 1.0f;
+        for (unsigned ch = 0; ch < 3; ch++) p->g[ch] = 0.55f - 0.15f * amp;
+    }
+    return n;
+}
+
+/* Map row r's smear factors for n cells into fx (from the spots; amp > 0: the degauss rims too, t for their wobble). */
+static inline void crt_smear_row(unsigned r, unsigned n, const crt_spot_t *s, unsigned ns, float t, float amp, float (*fx)[3]) {
+    const float scale = 64.0f * shz_invf((float)n), iscale = (float)n * (1.0f / 64.0f), gy = (float)r;
+    for (unsigned x = 0; x < n; x++) fx[x][0] = fx[x][1] = fx[x][2] = 1.0f;
+    for (unsigned i = 0; i < ns; i++) {
+        const float dy = gy - s[i].y, ey = s[i].ay * dy * dy;
+        if (ey >= 4.0f || s[i].a <= 0.0f) continue;
+        const float reach = shz_sqrtf((4.0f - ey) * shz_invf(s[i].ax));
+        const float fa = (s[i].x - reach) * iscale, fb = (s[i].x + reach) * iscale + 1.0f;
+        const int xa = fa < 0.0f ? 0 : (int)fa, xb = fb > (float)n ? (int)n : (int)fb;
+        for (int x = xa; x < xb; x++) {
+            const float dx = ((float)x + 0.5f) * scale - 0.5f - s[i].x, w = s[i].a * shz_expf(-(s[i].ax * dx * dx + ey));
+            for (unsigned ch = 0; ch < 3; ch++) fx[x][ch] *= shz_fmaf(s[i].g[ch] - 1.0f, w, 1.0f);
+        }
+    }
+    if (amp <= 0.0f) return;
+    const shz_sincos_t turn = shz_sincosf(t * 4.0f);
+    const float ring_r = 0.85f + 0.08f * shz_sinf(t * (2.0f * CRT_PI * 3.0f)), dyc = gy - 30.0f, ry = dyc * (1.0f / 30.0f);
+    for (unsigned x = 0; x < n; x++) {   /* the rims: purple / green rings round the screen, three lobes turning */
+        const float cx = ((float)x + 0.5f) * scale - 0.5f - 32.0f, rx = cx * (1.0f / 32.0f);
+        const float d = (shz_vec2_magnitude(shz_vec2_init(rx, ry)) - ring_r) * (1.0f / 0.12f);
+        if (d * d >= 6.0f) continue;
+        const float il = shz_invf(shz_vec2_magnitude(shz_vec2_init(cx, dyc)) + 1e-6f), s1 = dyc * il, c1 = cx * il;
+        const float s3 = s1 * (3.0f - 4.0f * s1 * s1), c3 = c1 * (4.0f * c1 * c1 - 3.0f);   /* sin / cos of 3 x the angle */
+        const float *tint = s3 * turn.cos + c3 * turn.sin > 0.0f ? crt_smear_tint[0] : crt_smear_tint[1];
+        const float w = shz_expf(-d * d) * amp * 0.8f;
+        for (unsigned ch = 0; ch < 3; ch++) fx[x][ch] *= shz_fmaf(tint[ch] - 1.0f, w, 1.0f);
+    }
+}
+
+/* The degauss surge and wobble dt seconds after it started (peak 1 at a load, CRT_DEGAUSS_BUMP for the bump). */
+static inline void crt_degauss(float dt, float peak, float *amp, float *wob) {
+    if (dt < 0.0f || dt >= CRT_DEGAUSS_END) { *amp = *wob = 0.0f; return; }
+    *amp = peak * shz_expf(-dt * (1.0f / CRT_DEGAUSS_TAU));
+    *wob = peak * 1.2f * shz_expf(-dt * (1.0f / CRT_DEGAUSS_WOB_TAU));
+}
+
+/* b6 REC ROOM warm trail (her BONUS SCORE reference; Gouache: 4 px at 320, additive, 0.30, warm; compensated YES): last frame added once, CRT_TRAIL_PX right, x 0.30 x
+ * the tint; the map layer's vertex colour x (1 - 0.30 x tint) the same frame, so a flat area comes out as it was and only edges trail. 320x240 only. */
+#define CRT_TRAIL_PX 4.0f
+#define CRT_TRAIL_ARGB 0xff4d3d2au       /* 0.30 x (1, 0.8, 0.55): 77 61 42 */
+#define CRT_TRAIL_MAP_ARGB 0xffadbfceu   /* 247 251 247 x (0.70 0.76 0.835): 173 191 206 */
+#define CRT_TRAIL_GUARD 300u             /* frames: the front buffer read never saw a lit pixel in this many: trail off, one row */
 
 /* The top-left corner mask's texel (x, y): black outside the quarter circle of radius CRT_CORNER_SIDE centred at (side, side), clear inside, one texel of soft edge. */
 static inline uint16_t crt_corner_texel(unsigned x, unsigned y) {
