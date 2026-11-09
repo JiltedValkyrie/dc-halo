@@ -19,7 +19,8 @@ enum { FX_VARIANTS = 3 };   /* sprites cut from each sheet */
 #define FX_MUZZLE_CORE1 0.014f
 enum { FX_ADDITIVE = 1, FX_FP = 2 /* first-person muzzle: drawn right on the camera plane, not depth tested by the world */,
        FX_FADE_TIMES = 4 /* fade from fade_in / fade_out seconds (OpenCE render_particles.c :344-355), not the linear 1 - age/life */,
-       FX_MIRROR_U = 8, FX_MIRROR_V = 16 /* emitter part particles: OpenCE random horizontal / vertical mirroring (uv already swapped) */ };
+       FX_MIRROR_U = 8, FX_MIRROR_V = 16 /* emitter part particles: OpenCE random horizontal / vertical mirroring (uv already swapped) */,
+       FX_PARALLEL = 32 /* #179 material effect part `parallel to direction`: the sprite's u axis lies along the velocity on screen (render_sprite.c :903-908) */ };
 enum { FX_DECAL_MAX = 128 };
 enum { FX_DECAL_QUALITY_COUNT = 3 };   /* Performance, Balanced, Fidelity (VIDEO presets / particles row) */
 

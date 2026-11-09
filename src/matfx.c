@@ -326,7 +326,7 @@ static __attribute__((noinline)) void spawn_particle(fx_t *fx, const live_t *e, 
     if ((part.flags & PART_MIRROR_V) && frand() < 0.5f) { float x = uv[1]; uv[1] = uv[3]; uv[3] = x; }
     float life = shz_lerpf(part.life[0], part.life[1], frand());
     if (!(life > 0.0f)) return;
-    fx_particle_t *p = fx_spawn_sprite(fx, part.bitmap, sp[0], uv, (part.blend ? FX_ADDITIVE : 0u) | FX_FADE_TIMES, pos, life,
+    fx_particle_t *p = fx_spawn_sprite(fx, part.bitmap, sp[0], uv, (part.blend ? FX_ADDITIVE : 0u) | FX_FADE_TIMES | (part.orientation == 1 ? FX_PARALLEL : 0u), pos, life,
                                        part.radius_anim[0] * radius, part.radius_anim[1] * radius);
     if (!p) return;
     p->vel[0] = dir.x * speed; p->vel[1] = dir.y * speed; p->vel[2] = dir.z * speed;
