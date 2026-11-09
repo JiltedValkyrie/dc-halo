@@ -8776,7 +8776,7 @@ static int device_posable(const model_t *m) {
  * then the power overlay at N * power (always overlay_animation_apply_continuous); the position overlay uses whole frames when
  * the device's animation is not interpolated. skin[i] = model space of the bind pose -> where the machine has it. One function serves
  * drawing and collision (devices_refresh_poses). Machines never interpolate between ticks. */
-/* #171 (F-A30-BEAM-FLARE): the a30 beam emitter. Its machine is type 2 ('gear' in the tag), so OpenCE device_machines.c:196-215 advances its position by power x velocity
+/* #171 (F-A30-BEAM-FLARE): the a30 beam emitter. Its machine is type 2 (_machine_type_platform, device_machines.c:42; 'gear' in the tag definition), so OpenCE device_machines.c:196-215 advances its position by power x velocity
  * every tick and wraps at 1.0 (15 s; devices.c machine_tick does the same): the beam cycles. Its 'device position' clip (antr levels\\a30\\devices\\beam emitter\\beam emitter)
  * moves node 1 'frame beam' 0 -> +1089.28 wu AND scales it 0.49505 -> 1.0 (OpenCE real_orientation scale; tests/test_beam_emitter_flare.py pins all three numbers to
  * the decoded tag). anim_orient_t has no scale, so pose_device scales that node's matrix for this model only (the other device graphs that scale nodes, b30 / b40 /
