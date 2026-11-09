@@ -87,7 +87,9 @@ class Wiring(unittest.TestCase):
         self.assertEqual(self.level.count("sbm_clear(&sentinel_beams);"), 1)       # cleared with the effect pool of a new run
         call = self.level.index("PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));")
         beacons = self.level.index("FX_TIMED(2, draw_loot_beacons()));")
-        self.assertTrue(beacons - 600 < call < beacons, "drawn just before the loot beacons, ahead of the particle pool (draw_fx)")
+        fx = self.level.index("PROFILE_JOB(FP_FX, FX_TIMED(1, draw_fx()));")
+        # the order is the rule (ahead of the particle pool, before the loot beacons), not a byte distance: #153 put draw_flood_pop between (547 -> 680 B, same order)
+        self.assertTrue(call < fx < beacons and fx - call < 300, "drawn just before the particle pool (draw_fx), ahead of the loot beacons")
 
     def test_tuning_untouched(self):
         sentinel = read("src/firefight_sentinel.h")
