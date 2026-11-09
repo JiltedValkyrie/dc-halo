@@ -12,6 +12,8 @@ import struct
 BS = chr(92)
 OPAQUE, ALPHA, ADD, TEST = 0, 1, 2, 3
 # base: index into shader_bitmaps(); illum: index of the illumination map used as the base when the base is a flat colour (color_black)
+# alpha: index of the P8 bump whose cut-out (index 255) an alpha-test base without alpha takes (#163: zanzibar / cyclotron palm_frond_a and treefol are DXT1
+# with no punch-through; the leaf shape is only in the bump; CONFIRMED by the mask matching the leaf on both)
 ROLES = {
     "tex_bump": dict(base=2),
     "tex_bump_illum": dict(base=1),
@@ -26,9 +28,9 @@ ROLES = {
     "tex_bump_env_illum_combined": dict(base=2, illum=5),
     "tex_bump_env_two_detail_combined": dict(base=1),
     "tex_bump_shiny": dict(base=2),
-    "tex_bump_alpha_test": dict(base=3, kind=TEST, two_sided=True),
-    "tex_bump_alpha_test_single_pass": dict(base=2, kind=TEST, two_sided=True),
-    "tex_bump_alpha_test_clamped_single_pass": dict(base=2, kind=TEST, two_sided=True),
+    "tex_bump_alpha_test": dict(base=3, kind=TEST, two_sided=True, alpha=0),
+    "tex_bump_alpha_test_single_pass": dict(base=2, kind=TEST, two_sided=True, alpha=0),
+    "tex_bump_alpha_test_clamped_single_pass": dict(base=2, kind=TEST, two_sided=True, alpha=0),
     "tex_alpha_test": dict(base=0, kind=TEST, two_sided=True),
     "one_alpha_env": dict(base=2, kind=ALPHA, two_sided=True),
     "one_alpha_env_illum": dict(base=2, kind=ALPHA, two_sided=True),
@@ -60,7 +62,7 @@ def guess_base(names):
 
 
 def role(mp, shader: str) -> dict:
-    """{template, bitmaps, base (bitmap tag name or None), kind, two_sided, guessed}."""
+    """{template, bitmaps, base (bitmap tag name or None), kind, two_sided, guessed, alpha (cut-out bump tag name or None)}."""
     tpl = template_name(mp, shader)
     names = mp.shader_bitmaps(shader)
     row = ROLES.get(tpl)
@@ -71,4 +73,7 @@ def role(mp, shader: str) -> dict:
     base = names[i] if i is not None and i < len(names) else None
     if base and base.split(BS)[-1].startswith("color_") and row.get("illum") is not None and row["illum"] < len(names):
         base = names[row["illum"]]   # a light panel: the base is black, the picture is the illumination map
-    return dict(template=tpl, bitmaps=names, base=base or None, kind=row.get("kind", OPAQUE), two_sided=bool(row.get("two_sided", False)), guessed=guessed)
+    j = row.get("alpha")
+    alpha = names[j] if j is not None and j < len(names) else None
+    return dict(template=tpl, bitmaps=names, base=base or None, kind=row.get("kind", OPAQUE), two_sided=bool(row.get("two_sided", False)), guessed=guessed,
+                alpha=alpha)

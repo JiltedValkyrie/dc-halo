@@ -195,3 +195,22 @@ class RoleTable(unittest.TestCase):
         for tpl, row in roles.ROLES.items():
             self.assertIn(row.get("kind", 0), (0, 1, 2, 3), tpl)
             self.assertTrue(row["base"] is None or row["base"] >= 0, tpl)
+            self.assertTrue("alpha" not in row or row.get("kind") == roles.TEST, tpl)   # #163: only an alpha test takes a cut-out bump
+
+
+@unittest.skipUnless(ZANZIBAR, "no zanzibar.map")
+class ZanzibarFoliageCutout(unittest.TestCase):
+    """#163: palm_frond_a_dif and treefol are DXT1 with no punch-through; the cut-out comes from the bump (index 255 outside the leaf) -> 1555."""
+
+    def test_fronds_and_tree_get_the_bump_cutout(self):
+        import convert_bitmaps as cbm
+        mp = h2bsp.open_map("zanzibar.map")
+        for short, cut in (("palm_frond_a", 0.57), ("treefol", 0.68)):
+            sh = next(s for s in h2bsp.Bsp(mp, 0).shaders if s and s.split(chr(92))[-1] == short)
+            r = roles.role(mp, sh)
+            self.assertEqual((r["kind"], r["alpha"].split(chr(92))[-1]), (roles.TEST, short + "_bump"))
+            self.assertEqual(c2.texture_entry(mp, r["base"], r["kind"], c2.TEXTURE_LIMIT)[3], cbm.FMT_565)   # without the bump: no alpha at all
+            ow, oh, side, fmt, flags, mips, blob = c2.texture_entry(mp, r["base"], r["kind"], c2.TEXTURE_LIMIT, r["alpha"])
+            self.assertEqual(fmt, cbm.FMT_1555)
+            mask = c2.bump_cutout(mp, r["alpha"], (ow, oh))
+            self.assertAlmostEqual(float((np.asarray(mask) == 0).mean()), cut, delta=0.02)
