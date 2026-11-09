@@ -33,7 +33,8 @@ class HumanDamage(unittest.TestCase):
                     run = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)
                     self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                     self.assertIn("PASS damage campaign", run.stdout)
-                    self.assertIn(f"gameplay state {45112 + 176 * mp} B", run.stdout)  # existing MP camouflage fields + over_charging[GP_MAX_ACTORS] (cbcc7dc2 #68, +32 B, MP only)
+                    self.assertIn(f"gameplay state {(45272, 45288)[mp]} B", run.stdout)  # MP 45288: its camouflage fields + over_charging[GP_MAX_ACTORS] (cbcc7dc2 #68, +32 B, MP only);
+                    # campaign 45112 -> 45272: #140 campaign active camo (4edd7d62: actor_camo float[32] + actor_camo_on u8[32] = +160 B, GP_ACTOR_CAMO 0 in the MP build)
                     outputs.append(run.stdout.split(";")[0])
                     print(f"fast={int(fast)}, mp={mp}: {run.stdout.strip()}")
                 self.assertEqual(outputs[0], outputs[1], "campaign impulse/update trace differs across MP builds")

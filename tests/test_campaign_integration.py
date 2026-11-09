@@ -230,6 +230,13 @@ static int vehicle_moving_near_player(void) { return 0; }   /* P-B5: game_safe_t
 static int vehicle_campaign_query(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]) { (void)user; (void)kind; (void)name; (void)code; (void)point; return 0; }
 static void vehicle_script_event(const campaign_event_t *e) { (void)e; }
 static void script_spawn_actor(uint32_t ref) { (void)ref; }   /* ai_spawn_actor (c40 / d20): a10 compiles none */
+#include "weapon_shake.h"
+static ws_shake_t ws_shake;   /* #173 / #192: level.c clears the weapon shake at a restore and a death */
+static void shield_gens_reset(void) {}   /* #142: no shield scenery here (level.c's own empty pair without shields) */
+static void shield_rows_load(const char *path) { (void)path; }
+#include "aivox.h"
+static aivox_t aivox;   /* level.c: the unit vocals of the loaded BSP; empty here */
+void aivox_vocals_row(const aivox_t *a) { (void)a; }   /* #111: the level exit's vocals row (src/aivox.c); no serial row here */
 #include "death_timer.h"
 static death_timer_t death_clock;   /* level.c: the death / game_lost revert clock */
 static int populate_waiting;   /* level.c SPAWN CAP: no body waits in the harness (tests/test_spawn_cap.py) */

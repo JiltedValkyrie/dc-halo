@@ -6,6 +6,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32   /* the Windows CRT (mingw host tests) has no aligned_alloc: its own aligned pair */
+#include <malloc.h>
+#define ring_alloc(n) _aligned_malloc((n), 32)
+#define ring_free(p) _aligned_free(p)
+#else
+#define ring_alloc(n) aligned_alloc(32, (n))
+#define ring_free(p) free(p)
+#endif
 #include "musicstream.h"
 #include "io_prof.h"
 static unsigned single_reads,multi_reads,worst_singles;
@@ -65,7 +73,7 @@ static void loop_case(const char *path,int version,uint32_t loop,unsigned max_si
 }
 int main(int argc,char **argv) {
     assert(argc==2);char path[1024];snprintf(path,sizeof path,"%s/loop.dcm",argv[1]);
-    ring=aligned_alloc(32,MUSIC_RING_BYTES);assert(ring);
+    ring=ring_alloc(MUSIC_RING_BYTES);assert(ring);
     /* title geometry: music.dat loop abs%2048 1144, head 904 not 32-byte multiple */
     loop_case(path,2,1144u+64u*2048u,1u);
     loop_case(path,2,2044u,1u);     /* 4-byte head */
@@ -117,5 +125,5 @@ int main(int argc,char **argv) {
         assert(music_read(&m,out,sizeof(out))==sizeof(out));assert(!m.failed);
         music_close(&m);
     }
-    free(ring);puts("ok");return 0;
+    ring_free(ring);puts("ok");return 0;
 }

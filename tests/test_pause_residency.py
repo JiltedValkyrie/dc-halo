@@ -23,6 +23,7 @@ class PauseResidencyTests(unittest.TestCase):
 #include <stdlib.h>
 #include <stdio.h>
 #include "menu.h"
+#include "map.h"
 static int sky_depth_legacy;   /* the sky depth switch of the VERBOSE pause menu (level.c; d4, 2026-10-23): stubbed */
 static void pvr_set_zclip(float z) { (void)z; }
 static float sky_zclip(int legacy) { return legacy ? 0.0001f : 1e-9f; }
@@ -100,6 +101,7 @@ static void render_drain(void) { drains++; }
 static void pvr_mem_free(void *p) { assert(drains);bump_frees++;free(p); }
 
 static struct { struct { uint32_t objective; } state; } campaign;   /* the objective the pause screen names (hud_game.c hud_game_message_text) */
+static int campaign_valid, checkpoint_valid;   /* #215: SAVE AND QUIT says nothing is saved without both (and on an Alpha map, map.c map_info) */
 static int hud_game_message_text(int index,char *out,int cap) { (void)index;(void)cap;out[0]=0;return 0; }
 static unsigned option_applies;
 static void video_apply_options(const video_t *v) { assert(v==&menu.video);option_applies++; }   /* every resume */
@@ -139,8 +141,10 @@ int main(void) {
     begin();tap(CONT_DPAD_UP);tap(CONT_DPAD_UP);tap(CONT_A);input(0);input(0);tap(CONT_B);check(2);
     assert(pause_save_calls==1 && menu.pause_save_result[0]);
     begin();show_stats=1;menu.dirty=1;tap(CONT_B);check(2);assert(show_stats && menu.debug_info);   /* the panel survives a pause (set on SETTINGS > DEBUG) */
-    begin();tap(CONT_DPAD_DOWN);tap(CONT_A);check(3);
-    begin();tap(CONT_DPAD_UP);tap(CONT_A);check(4);
+    /* #215: RESTART CHECKPOINT, RESTART LEVEL and SAVE AND QUIT open a card with NO lit: A there goes back to the pause, RIGHT then A is YES */
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_A);tap(CONT_A);tap(CONT_B);check(2);   /* NO: nothing restarted, B resumes */
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_A);tap(CONT_DPAD_RIGHT);tap(CONT_A);check(3);
+    begin();tap(CONT_DPAD_UP);tap(CONT_A);tap(CONT_DPAD_RIGHT);tap(CONT_A);check(4);
     begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* MAIN MENU */
     tap(CONT_A); /* Regular menu campaign entry returns to pause, no reload. */
     tap(CONT_B);check(2);
@@ -200,6 +204,6 @@ int main(void) {
             c = Path(directory) / "pause.c"
             exe = Path(directory) / "pause.exe"
             c.write_text(fixture + body + cases)
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
                             str(c), str(ROOT / "src/menu.c"), str(ROOT / "src/controls.c"), str(ROOT / "src/map.c"), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)

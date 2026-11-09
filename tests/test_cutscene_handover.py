@@ -28,7 +28,8 @@ class HandoverTests(unittest.TestCase):
         import cutscene_profiles as cp
         from cinematic_anims import Catalog
         from inspect_campaign import load_scenario
-        cls.bc = bc
+        cls.bc, cls.old_map = bc, bc.MAP
+        bc.MAP = "a10"   # the scene's map (ASSETS): the module global is whatever an earlier test in this process left (campaign_cutscene_audio.build sets a30)
         profile = cp.upgrade_profile(cp.load_selected_build_profile(ASSETS))
         cls.inventory = json.loads((ASSETS / "campaign/inventory.json").read_text(encoding="utf-8"))
         model_rows = json.loads((ASSETS / "models.json").read_text(encoding="utf-8"))
@@ -114,6 +115,11 @@ class HandoverTests(unittest.TestCase):
         self.assertEqual(rows[-1][0], duration)                                         # the scene ends with Keyes's line
         self.assertEqual(report["models_by_bsp"].keys(), {"1"})                         # one BSP, no second load
 
+    @classmethod
+    def tearDownClass(cls):
+        if hasattr(cls, "old_map"):
+            cls.bc.MAP = cls.old_map   # a10 for every test of the class (they compile scenes too), then the global as found
+
     def test_the_other_scenes_merge_nothing(self):
         for name in ("x10", "x30", "x20_handover"):
             _, _, _, report = self.compiler.compile_scene(name)
@@ -127,6 +133,10 @@ class SceneStatementTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         HandoverTests.setUpClass.__func__(cls)
+
+    @classmethod
+    def tearDownClass(cls):
+        HandoverTests.tearDownClass.__func__(cls)
 
     def test_x30_lifepod_doors_play_their_clips(self):
         # units.c:5472 unit_open / :5448 unit_close: unit_animation_set_state(opening / closing); lifepod_docked's graph has "stand opening" (18 frames) and "stand closing" (11)
