@@ -30,7 +30,7 @@
 #define ENV_MAPPING_SPHERE_NEG_Z 1    /* mapping id: the sphere map above */
 #define ENV_SPHERE_SIDE 128           /* the baked sphere map in bitmaps.pak (convert_bitmaps.py ENV_CUBES): 128 x 128 square (tools/assets/env_reflect.py SPHERE_SIDE), */
 #define ENV_SPHERE_SIDE_MAX 256       /* RGB565, twiddled, with the mip chain of an upgrade build; an old pak holds 128 without one. The loader takes 128 or 256 */
-#define ENV_SPHERE_FMT_565 1          /* (flags bit 0 twiddled, bit 1 VQ refused, bit 2 mips either way); anything else (the cube's 64 px first face of an older bitmaps.pak) is refused */
+#define ENV_SPHERE_FMT_565 1          /* (flags bit 0 twiddled, bit 1 VQ: a chrome record takes it, a glass record refuses it (#186), bit 2 mips either way); anything else (the cube's 64 px first face of an older bitmaps.pak) is refused */
 #define ENV_SPHERE_BAD_FLAGS 2
 #define ENV_POLE_START 0.97f          /* the reflection fades to nothing at R.z/|R| = -ENV_POLE_START, reaches full at -ENV_POLE_START + 1 / ENV_POLE_SLOPE (the base visor mesh) */
 #define ENV_POLE_SLOPE (1.0f / 0.17f)

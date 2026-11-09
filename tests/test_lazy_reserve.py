@@ -29,6 +29,8 @@ static uint32_t card_vram;
 static const char *names[8];
 static const char *asset_tag_name(uint32_t tag) { return names[tag]; }
 static size_t pvr_mem_available(void) { return 1000u * 1024u; }
+static uint32_t env_lazy;   /* #186: the model spheres' bytes (level.c env_lazy_bytes) */
+static uint32_t env_lazy_bytes(void) { return env_lazy; }
 %s
 static void set(uint32_t i, const char *name, uint32_t kb) { names[i] = name; entries[i].tag = i; entries[i].size = kb * 1024u; textures[i].mem = NULL; textures[i].tried = 0; entry_count = i + 1; }
 int main(void) {
@@ -53,6 +55,12 @@ int main(void) {
     CHECK(lazy_reserve_decide() == FIT_SLACK);                       /* cutscenes: as before */
     cinema_mode = 0;
     CHECK(LAZY_EXTRA == lazy_reserve - FIT_SLACK);
+    env_lazy = 15u * 1024u;
+    CHECK(lazy_reserve_decide() == 265u * 1024u);                    /* #186: the chrome spheres join the effects' and weapons' sum */
+    cinema_mode = 1;
+    CHECK(lazy_reserve_decide() == FIT_SLACK);                       /* cutscenes: as before */
+    cinema_mode = 0;
+    env_lazy = 0;
     if (!bad) printf("lazy reserve ok\n");
     return bad;
 }

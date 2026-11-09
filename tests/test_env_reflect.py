@@ -475,6 +475,18 @@ class LevelTests(unittest.TestCase):
     def level(self):
         return (ROOT / "src/level.c").read_text(encoding="utf8")
 
+    def test_vq_chrome_budget(self):
+        """#186: a VQ sphere is a chrome sphere map again (glass still refuses it: F78's pane), and the reflection pass of any model but the Chief shares
+        MATCAP_MODEL_BUDGET in gameplay (b30's c_storage crates at CHARACTER SHINE FULL had no cap); a baked scene draws as before."""
+        src = self.level()
+        self.assertIn("s->fmt != ENV_SPHERE_FMT_565 || (et[i].glass && (s->flags & ENV_SPHERE_BAD_FLAGS)))", src)
+        body = self.body(src, "static void draw_env_part(")
+        self.assertIn("const int budgeted = !cinema_mode && !m->chief;", body)
+        self.assertIn("if (budgeted && (vertex_count > matcap_model_left || verts_left <= FX_VERTEX_RESERVE + vertex_count))", body)
+        self.assertLess(body.index("if (budgeted && (vertex_count"), body.index("pvr_prim(&header"))   # refused before the header goes to the list
+        self.assertIn("if (budgeted) matcap_model_left -= vertex_count;", body)
+        self.assertLess(src.index("static uint32_t matcap_model_left;"), src.index("static void draw_env_part("))
+
     def body(self, text, signature):
         start = text.index(signature)
         depth, i = 0, text.index("{", start)
@@ -514,7 +526,7 @@ class LevelTests(unittest.TestCase):
             "unaligned": (env_blob(2, [good, good], env_off=98), [0, 0], [3, 3]),
             "scale": (env_blob(2, [env_row(1005, mask_scale=99.0), env_row(1006, mask_scale=-1.0)]), [0, 0], [3, 3]),
             "stale": (env_blob(2, [env_row(1007), env_row(1005)]), [0, 0], [3, 3]),      # entry 7 is an old pak's 64 px cube face
-            "wrongfmt": (env_blob(2, [env_row(1008), env_row(1009)]), [0, 0], [3, 3]),   # VQ, VQ and mipped
+            "vq": (env_blob(2, [env_row(1008), env_row(1009)]), [0, 0], [3, 3]),   # VQ, VQ and mipped: chrome takes them (#186, ENV_VQ since 2026-10-27)
             "wrongfmt2": (env_blob(2, [env_row(1010), env_row(1011)]), [0, 0], [3, 3]),  # ARGB1555, a rectangle
             "ring": (env_blob(2, [env_row(1006, ext=5 | 2001 << 8), env_row(1006, ext=5 | 2002 << 8)]), [0, 0], [3, 3]),   # x10 ring: its mask found / absent
         }
@@ -559,8 +571,9 @@ class LevelTests(unittest.TestCase):
         self.assertEqual(out["blended"].split()[0].split(":")[0], "-1")   # kind != 0: the opaque pass does not draw it
         self.assertEqual(out["blended"].split()[1].split(":")[0], "5")
         self.assertEqual(out["nobase"].split()[0].split(":")[0], "-1")    # the opaque pass skipped a part without its base map
-        for name in ("unflagged", "mapping", "missing", "count", "short", "low", "unaligned", "scale", "wrongfmt", "wrongfmt2"):
+        for name in ("unflagged", "mapping", "missing", "count", "short", "low", "unaligned", "scale", "wrongfmt2"):
             self.assertEqual(out[name], "NULL", name)
+        self.assertEqual([f[0] for f in fields("vq")], ["8", "9"])   # #186: the model chrome on a VQ sphere map draws again
         # a bitmaps.pak older than the models.pak: only the stale entry is refused, the real sphere map beside it still loads
         self.assertEqual([x.split(":")[0] for x in out["stale"].split()], ["-1", "5"])
         # the x10 ring sheen (ring_sheen.py): level 5, never the reflection pass (env_texture), and nothing without its mask entry

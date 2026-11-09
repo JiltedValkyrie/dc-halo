@@ -2493,6 +2493,7 @@ static int fit_shrink_one(void) {
  * tree cross-quads (xfar_quad_t, 7.4 KB each) are what must load: they keep only XFAR_VRAM_RESERVE. Dreamcast VRAM adaptation, not an OpenCE change (OpenCE draws every effect it names): the load now keeps the bytes of the map's not yet
  * resident effects\ and weapons\ bitmaps (capped) free, the object / ship cards (load_cards) require them on top of their own reserves (the XFAR cross-quads load first and do not: the world shrinks for the reserve), and fit_room shrinks the world one mip level
  * (existing fit_shrink_one) only for what the cards could not give. Cutscenes: FIT_SLACK as before. */
+static uint32_t env_lazy_bytes(void);   /* #186: the model reflection maps that upload on first sight in play (below the models) */
 #define LAZY_RESERVE_MAX (448u * 1024u)
 static uint32_t lazy_reserve = FIT_SLACK;   /* set per load by lazy_reserve_decide */
 #define LAZY_EXTRA (lazy_reserve - FIT_SLACK)
@@ -2509,9 +2510,11 @@ static uint32_t lazy_reserve_decide(void) {
             if (mp_mode && n && (!strncmp(n, "effects\\", 8) || !strncmp(n, "weapons\\", 8))) printf("LEDGER size=%lu tag=%lu side=%u fmt=%u flags=%u %s\n", (unsigned long)((entries[i].size + 31u) & ~31u), (unsigned long)entries[i].tag, (unsigned)entries[i].side, (unsigned)entries[i].fmt, (unsigned)entries[i].flags, n);
 #endif
         }
+    const uint32_t env_sum = cinema_mode ? 0 : env_lazy_bytes();   /* #186: the chrome's sphere maps and the ring's mask come out of the same pool */
+    sum += env_sum;
     lazy_reserve = sum < FIT_SLACK ? FIT_SLACK : sum > LAZY_RESERVE_MAX ? LAZY_RESERVE_MAX : sum; /* no SH4ZAM equivalent: integer clamp */
-    printf("VRAM LEDGER: lazy reserve %lu KB (effects + weapons not resident %lu KB), %lu KB free before cards, %lu KB cards so far\n", (unsigned long)(lazy_reserve / 1024),
-           (unsigned long)(sum / 1024), (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(card_vram / 1024));
+    printf("VRAM LEDGER: lazy reserve %lu KB (effects + weapons + model spheres not resident %lu KB, spheres %lu KB), %lu KB free before cards, %lu KB cards so far\n", (unsigned long)(lazy_reserve / 1024),
+           (unsigned long)(sum / 1024), (unsigned long)(env_sum / 1024), (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(card_vram / 1024));
     return lazy_reserve;
 }
 
@@ -7564,14 +7567,42 @@ static model_env_t *load_model_env(const uint8_t *d, uint32_t size, uint16_t ver
         if ((ext & 255u) == ENV_LEVEL_RING && et[i].mask < 0)
             et[i].tex = -1;   /* a bitmaps.pak without the mask: no pass */
         if (et[i].tex >= 0) {   /* a bitmaps.pak older than this models.pak holds the cube map's 64 px first face under the same tag: not a sphere map */
+            /* #186: a VQ sphere (convert_bitmaps.py ENV_VQ, her ruling 2026-10-27) is a sphere map for the chrome: env_header sets VQ_ENABLE (pvr_format), the
+             * matcap reads its 0xB2 probe (env_probe_for). Glass keeps refusing it: a10's command display pane is a glass record on a VQ sphere (F78, frozen). */
             const pak_texture *s = &entries[et[i].tex];
-            if ((s->side != ENV_SPHERE_SIDE && s->side != ENV_SPHERE_SIDE_MAX) || s->height || s->fmt != ENV_SPHERE_FMT_565 || (s->flags & ENV_SPHERE_BAD_FLAGS))
+            if ((s->side != ENV_SPHERE_SIDE && s->side != ENV_SPHERE_SIDE_MAX) || s->height || s->fmt != ENV_SPHERE_FMT_565 || (et[i].glass && (s->flags & ENV_SPHERE_BAD_FLAGS)))
                 et[i].tex = -1;
         }
         any |= et[i].tex >= 0 || et[i].glass;
     }
     if (!any) { free(et); et = NULL; }
     return et;
+}
+
+/* #186: the bytes of the model reflection maps a play draw uploads on first sight (texture_for), not resident yet: the sphere map of a level 3 record
+ * (draw_env_part at CHARACTER SHINE FULL) and the x10 ring's mask (draw_ring_part), on a model a static row that is no vehicle places, or a character, never the Chief (a vehicle's own pass
+ * is cutscene only, env_caps_apply; the Chief keeps the visor level). effects and weapons tags are lazy_reserve_decide's own sum already. Each entry once. */
+static uint32_t env_lazy_bytes(void) {
+    uint8_t *seen = calloc(entry_count ? entry_count : 1, 1), *drawn = calloc(model_count ? model_count : 1, 1);
+    if (!seen || !drawn) { free(seen); free(drawn); return 0; }
+    for (uint32_t k = 0; k < placement_count; k++)   /* the static rows that are no vehicle */
+        if (!placements[k].vehicle && placements[k].model < model_count) drawn[placements[k].model] = 1;
+    uint32_t sum = 0;
+    for (uint32_t i = 0; i < model_count; i++) {
+        const model_t *m = &models[i];
+        if (!(drawn[i] || m->character) || m->chief || !m->env) continue;   /* an actor's model comes per frame (sync_actor_models): a character counts unplaced */
+        for (unsigned s = 0; s < m->shaders; s++) {
+            const model_env_t *ev = &m->env[s];
+            const int t = ev->min_level == ENV_LEVEL_RING ? (ev->tex >= 0 ? ev->mask : -1) : ev->glass ? -1 : env_texture(ev, ENV_LEVEL_FULL);
+            if (t < 0 || (uint32_t)t >= entry_count || seen[t] || textures[t].mem || textures[t].tried || !entries[t].size) continue;
+            seen[t] = 1;
+            const char *n = asset_tag_name(entries[t].tag);
+            if (!n || (strncmp(n, "effects\\", 8) && strncmp(n, "weapons\\", 8))) sum += (entries[t].size + 31u) & ~31u;
+        }
+    }
+    free(seen);
+    free(drawn);
+    return sum;
 }
 
 /* DCMD v3 texanim section (tools/assets/texanim.py model_section): @96 offset, @100 record count; at the offset a 32 B header, fn_count 64 B object
@@ -14410,7 +14441,9 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
 
 /* One part's reflection pass (the Chief's visor and armor, env_reflect.h): the part, or at level 2 / 3 its tessellated alternative (same surface, 4x / 16x
  * triangles, masks fitted again), through draw_part in env mode: the base pass's exact transform, outcodes, cull and clip. Needs the base map resident (the
- * opaque pass skips a part without it) and the sphere map. */
+ * opaque pass skips a part without it) and the sphere map. #186: in gameplay every model but the Chief (the monitor, b30's 45 c_storage crates at CHARACTER
+ * SHINE FULL) shares MATCAP_MODEL_BUDGET with the matcap passes and keeps FX_VERTEX_RESERVE; a baked scene and the Chief draw as before. */
+static uint32_t matcap_model_left;   /* MATCAP_MODEL_BUDGET left this frame: set when the translucent model pass starts */
 #if LEVEL_MODELS_O3
 #undef part_vertices
 #endif
@@ -14426,6 +14459,11 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
     unsigned mesh = env_mesh_for_level(level, alt1 != NULL, alt2 != NULL);
     if (pose_part_culled(m, mesh ? (mesh == 2 ? alt2 : alt1) : part))   /* the part draw_part would take */
         return;
+    const int budgeted = !cinema_mode && !m->chief;   /* #186 */
+    uint32_t vertex_count;
+    memcpy(&vertex_count, (mesh ? (mesh == 2 ? alt2 : alt1) : part) + 8, 4);
+    if (budgeted && (vertex_count > matcap_model_left || verts_left <= FX_VERTEX_RESERVE + vertex_count))
+        return;
     float perp[3], para[3];   /* shader tint x lighting.reflection_tint.rgb (rasterizer_xbox_models.c:1748-1800), per channel with the lightmap lit tint */
     for (int k = 0; k < 3; k++) { perp[k] = ev->perp_tint[k] * draw_env_light[1 + k]; para[k] = ev->para_tint[k] * draw_env_light[1 + k]; }
     env_shade_init(&env_shade, perp, ev->perp_brightness, para, ev->para_brightness,
@@ -14439,6 +14477,7 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
     env_mode = 1;
     draw_part(m, part, 0, m->cull[shader], NULL);
     env_mode = 0;
+    if (budgeted) matcap_model_left -= vertex_count;
 }
 
 /* The x10 ring's water sheen (ENV_LEVEL_RING, tools/assets/ring_sheen.py): OpenCE's `halo inner ring` cube reflection, masked per pixel by the
@@ -14487,7 +14526,6 @@ static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shade
  * sphere map's mean (env_probe.h). MATCAP_MODEL_BUDGET caps the transformed vertices per frame, enemies and the ridden vehicle together (the vehicle
  * draws first: placement priority); the TR list keeps FX_VERTEX_RESERVE. */
 #define MATCAP_MODEL_BUDGET 4000
-static uint32_t matcap_model_left;   /* set when the translucent model pass starts */
 static pvr_ptr_t matcap_tex;
 static pvr_poly_hdr_t matcap_hdr;
 static uint8_t matcap_tex_state;   /* 0 untried, 1 ready, 2 no VRAM */
