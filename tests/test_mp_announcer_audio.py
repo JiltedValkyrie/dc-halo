@@ -177,7 +177,7 @@ class Baked(unittest.TestCase):
 # (serial_mp_slayer_m1..m15 + bg_slayer: AICA TIERS T1 + T2 + T3), the cap-2 saving and the one-shots moved last measured on the baked manifests (tools: Junior's reconcile 11-04).
 BUDGET_KB = 1851
 RULE_KB = 64
-SET_KB = {"slayer": 48.0, "king": 77.0, "ctf": 88.1, "oddball": 52.8, "race": 20.6}   # resident per type incl. the rows already in the index, mono 11 kHz
+SET_KB = {"slayer": 48.0, "king": 77.0, "ctf": 88.1, "oddball": 81.1, "race": 20.6}   # resident per type incl. the rows already in the index, mono 11 kHz (#206: oddball + 2 / 3, 28.3 KB)
 TELEPORTER_KB = 7.4
 RUNTIME_B6 = {   # map: (demand KB: T1 + T2 + T3 of the boot, Sidewinder + 138 KB of the 3 blocks that did not load; cap-2 saving KB; vehicle one-shots KB moved last)
     "wizard": (1447, 234, 0), "ratrace": (1180, 214, 0), "prisoner": (1490, 234, 0), "hangemhigh": (1546, 234, 0), "chillout": (1599, 234, 0), "carousel": (1660, 234, 0),
