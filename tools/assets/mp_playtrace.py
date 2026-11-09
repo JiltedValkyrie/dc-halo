@@ -3,7 +3,8 @@
 Input: a serial log with the PLAYTRACE rows of a PARITYTEST match (src/level.c mp_playtrace_tick, SERIAL_VERBOSE images only; this tool fixes their format):
   PT tttt xxxx yyyy zzzz YY PP bbbb g WW one sample (about 4 Hz): tick u16, feet x y z int16 at 1/16 wu (two's complement), yaw u8 (2 pi / 256),
                                          pitch int8 (PITCH_STEP rad), buttons u16, grounded 0 / 1, weapon kind u8 (FF none; #169: a 36 B row without WW is still read)
-  PE tttt k                              an edge: F fire, J jump, C crouch, L land, D death, S spawn, W weapon switch (#169)
+  PE tttt k [dd]                         an edge: F fire, J jump, C crouch, L land, D death, S spawn, W weapon switch (#169); F and W: dd whole wu to the
+                                         nearest living enemy (FF none or 255 and more; #169 S3; older rows have none)
   PI tttt kk aa xxxx yyyy zzzz           #169: a pickup of the host's human: kind kk (level.c GP_PICKUP_*), amount aa, at the feet (1/16 wu)
   PV tttt vv ss                          #169: vehicle slot vv and seat ss as they change (enter, seat change, exit: vv FF on foot)
   PD tttt xxxx yyyy zzzz ss              #169: a dwell: within 3 wu of (x y z) from tick tttt for 20 s; ss seconds at the row (once per dwell)
@@ -34,7 +35,8 @@ NEAR_TRIES = 3                         # src/mp_bot.h MP_BOT_NEAR_TRIES
 Z_WEIGHT = 3.0                         # src/mp_nav.h MP_NAV_Z_WEIGHT
 
 PT_RE = re.compile(r"\bPT ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,2}) ([0-9a-fA-F]{1,2}) ([0-9a-fA-F]{1,4}) ([01])(?: ([0-9a-fA-F]{1,2}))?\b")
-PE_RE = re.compile(r"\bPE ([0-9a-fA-F]{1,4}) ([FJCLDSW])\b")
+PE_RE = re.compile(r"\bPE ([0-9a-fA-F]{1,4}) ([FJCLDSW])(?: ([0-9a-fA-F]{2}))?\b")
+WU_NONE = 0xFF                         # PE dd: no enemy, or 255 wu and more
 PI_RE = re.compile(r"\bPI ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,2}) ([0-9a-fA-F]{1,2}) ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,4})\b")
 PV_RE = re.compile(r"\bPV ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,2}) ([0-9a-fA-F]{1,2})\b")
 PD_RE = re.compile(r"\bPD ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,2})\b")
@@ -64,15 +66,16 @@ def encode_sample(tick, pos, yaw, pitch, buttons, grounded, weapon=None):
     return f"PT {tick & 0xFFFF:04x} {q[0]:04x} {q[1]:04x} {q[2]:04x} {y:02x} {p:02x} {buttons & 0xFFFF:04x} {1 if grounded else 0}{w}"
 
 
-def encode_event(tick, kind):
-    return f"PE {tick & 0xFFFF:04x} {kind}"
+def encode_event(tick, kind, wu=None):
+    return f"PE {tick & 0xFFFF:04x} {kind}" + ("" if wu is None else f" {wu & 0xFF:02x}")
 
 
 def parse_all(lines):
     """Every row kind in one pass. samples [(tick, (x, y, z), yaw, pitch, buttons, grounded, weapon | None)], events [(tick, kind)],
     stuck [(bot, (x, y, z))], pickups [(tick, kind, amount, (x, y, z))], vehicles [(tick, slot | None, seat | None)] (None on foot),
-    dwells [(tick, (x, y, z), seconds)]. Ticks unwrapped from u16 in log order."""
-    out = {"samples": [], "events": [], "stuck": [], "pickups": [], "vehicles": [], "dwells": []}
+    dwells [(tick, (x, y, z), seconds)], ranges [(tick, kind, wu | None)] (#169: a PE row with dd; None: no enemy or 255 wu and more).
+    Ticks unwrapped from u16 in log order."""
+    out = {"samples": [], "events": [], "stuck": [], "pickups": [], "vehicles": [], "dwells": [], "ranges": []}
     base, last = 0, None
 
     def unwrap(t):
@@ -95,6 +98,9 @@ def parse_all(lines):
         m = PE_RE.search(line)
         if m:
             out["events"].append((unwrap(int(m.group(1), 16)), m.group(2)))
+            if m.group(3) is not None:
+                wu = int(m.group(3), 16)
+                out["ranges"].append((out["events"][-1][0], m.group(2), None if wu == WU_NONE else wu))
             continue
         m = PI_RE.search(line)
         if m:
@@ -235,6 +241,11 @@ def play_table(name, parsed, top=12):
             f" weapon switches {switches}, samples with a weapon byte {sum(wpn.values())} (kinds {', '.join(f'{k}x{n}' for k, n in sorted(wpn.items())) or 'none'})"]
     for t, veh, seat in parsed["vehicles"][:top]:
         rows.append(f"  VEH tick {t}: " + ("on foot" if veh is None else f"vehicle {veh} seat {seat}"))
+    for kind, what in (("F", "fire"), ("W", "switch")):   # #169 S3: her range at a burst / a switch
+        wus = sorted(wu for _, k, wu in parsed.get("ranges", []) if k == kind and wu is not None)
+        if wus:
+            rows.append(f"  RANGE at {what}: n {len(wus)}, median {wus[len(wus) // 2]} wu, p25 {wus[len(wus) // 4]}, p75 {wus[3 * len(wus) // 4]}"
+                        f" (close < 5: {sum(w < 5 for w in wus)}, far > 20: {sum(w > 20 for w in wus)})")
     for t, p, secs in parsed["dwells"][:top]:
         rows.append(f"  DWELL tick {t} at ({p[0]:.1f} {p[1]:.1f} {p[2]:.1f}) for {secs} s or more")
     return "\n".join(rows)
