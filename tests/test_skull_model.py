@@ -60,7 +60,7 @@ class Retarget(unittest.TestCase):
         blob = bytearray(96 + 16 + 32)
         blob[:4] = b"DCMD"
         struct.pack_into("<H", blob, 12, 1)                                   # shaders
-        struct.pack_into("<9I", blob, 48, 96, 96, 96, 96, 96, 112, 112, 112, 112)   # section offsets; shaders at 96
+        struct.pack_into("<9I", blob, 36, 96, 96, 96, 96, 96, 112, 112, 112, 112)   # section offsets; shaders at 96
         struct.pack_into("<IHHII", blob, 96, 1590, 0, 1, 1590, 1 | 128)       # xbox shader, perm, kind alpha, base bitmap, flags two-sided + other
         struct.pack_into("<II", blob, 72, 112, 1)                              # detail table at 112, 1 row
         struct.pack_into("<IfffBBH", blob, 112, 1592, 1.0, 1.0, 4.0, 0, 0, 1)
@@ -91,10 +91,72 @@ class Bake(unittest.TestCase):
         self.assertEqual(before, {n: (work / "c40" / n).read_bytes() for n in BUILT})
         self.assertLess(first["model_bytes"], 12 * 1024)   # RAM
         self.assertEqual((first["bitmap_bytes"], first["vram_bytes"]), (0, 0))   # resident texture: no bitmap of its own
+        self.assertFalse(first["own_bitmap"])
         tags = cust.read_tagindex((work / "c40" / "tagindex.bin").read_bytes())
         self.assertEqual(tags[first["model_tag"]][:2], (b"edom", K.MODEL_NAME))
         self.assertEqual(tags[first["bitmap_tag"]][:2], (b"mtib", K.texture_name("c40")))
         self.assertFalse([t for t in tags if t[1] == K.OLD_BITMAP_NAME])   # the first version's own map is gone
+
+    def test_the_ball_wears_its_own_map_214(self):
+        try:
+            built = K.build_source()
+            own = K.build_bitmap()
+        except (SystemExit, OSError, KeyError) as error:
+            self.skipTest(f"the Xbox map is not reachable: {error}")
+        work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work, True)
+        (work / "c40").mkdir()
+        for name in BUILT:
+            shutil.copy(ROOT / "assets_build" / "c40" / name, work / "c40" / name)
+        first = K.apply(work / "c40", built=built, own=own)
+        before = {n: (work / "c40" / n).read_bytes() for n in BUILT}
+        second = K.apply(work / "c40", built=built, own=own)
+        self.assertEqual(first, second)   # idempotent: the same tags, the same bytes
+        self.assertEqual(before, {n: (work / "c40" / n).read_bytes() for n in BUILT})
+        self.assertTrue(first["own_bitmap"])
+        self.assertEqual(first["bitmap_bytes"], 2736)   # 6 pad + (1 + 4 + 16 + 64 + 256 + 1024) texels x 2 B
+        self.assertEqual(first["vram_bytes"], 2730)
+        tags = cust.read_tagindex((work / "c40" / "tagindex.bin").read_bytes())
+        self.assertEqual(tags[first["bitmap_tag"]][:2], (b"mtib", K.OWN_BITMAP_NAME))
+        row = [r for r in cust.read_bitmaps((work / "c40" / "bitmaps.pak").read_bytes()) if r[0] == first["bitmap_tag"]]
+        self.assertEqual(len(row), 1)
+        self.assertEqual((row[0][4], row[0][5], row[0][6], row[0][7], len(row[0][8])), (32, 1, 5, 6, 2736))   # 32 x 32, RGB565, twiddled + mips, 6 levels
+        models = dict(cust.read_models((work / "c40" / "models.pak").read_bytes()))
+        offs = struct.unpack_from("<9I", models[first["model_tag"]], 36)
+        shader = struct.unpack_from("<IHHII", models[first["model_tag"]], offs[4])
+        self.assertEqual((shader[0], shader[3]), (first["bitmap_tag"], first["bitmap_tag"]))   # the model's one shader points at it
+        raw = built[0]   # the retarget touches the shader row and the detail table only: the sections around them are the converter's bytes (it once wrote at the wrong offset = vertex 0)
+        self.assertEqual(models[first["model_tag"]][offs[7]:offs[8]], raw[offs[7]:offs[8]])   # vertices
+        self.assertEqual(models[first["model_tag"]][offs[8]:offs[8] + 2 * 369], raw[offs[8]:offs[8] + 2 * 369])   # indices
+        bj = [r for r in json.loads((work / "c40" / "bitmaps.json").read_text(encoding="utf-8")) if r.get("tag") == first["bitmap_tag"]]
+        self.assertEqual(len(bj), 1)
+        # the other maps' tags did not move: only rows appended
+        old = cust.read_tagindex((ROOT / "assets_build" / "c40" / "tagindex.bin").read_bytes())
+        self.assertEqual(tags[:len(old) - 1], old[:len(old) - 1])
+
+
+class OwnMapRules(unittest.TestCase):
+    """#214 source rules (no Xbox map, no built map needed)."""
+
+    def test_the_own_map_is_the_retail_base_map_32_px(self):
+        self.assertEqual(K.OWN_BITMAP_NAME, "weapons\\ball\\bitmaps\\gameball_l00")
+        self.assertEqual(K.OWN_SIDE, 32)
+        text = (ROOT / "tools" / "assets" / "skull_model.py").read_text(encoding="utf-8")
+        self.assertIn("--floor-texture", text)   # the older look stays a switch
+        self.assertIn("raw_encode", text)         # convert_bitmaps' own twiddled mip chain, no second encoder
+        self.assertIn('"own_bitmap": own is not None', text)
+
+    def test_a_report_from_before_the_own_map_is_stale(self):
+        work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work, True)
+        place = E.load()[1][0]["map"]
+        (work / place).mkdir()
+        tag = struct.pack("<4sII", b"edom", 8 + 12, 1)
+        (work / place / "tagindex.bin").write_bytes(b"DCTI" + struct.pack("<I", 1) + tag + K.MODEL_NAME.encode("latin-1") + b"\0")
+        (work / place / "skull_model.json").write_text(json.dumps({"model_tag": 0}), encoding="utf-8")
+        self.assertIn("before #214", V.skull_model_problem(work, place))
+        (work / place / "skull_model.json").write_text(json.dumps({"model_tag": 0, "own_bitmap": True}), encoding="utf-8")
+        self.assertEqual(V.skull_model_problem(work, place), "")
 
 
 class Textures(unittest.TestCase):

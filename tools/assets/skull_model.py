@@ -10,10 +10,13 @@ appends an actor, to assets_build/<map>:
                    the ball's own UVs map onto it, the detail layer is dropped (no detail map, not eligible)
   tagindex.bin   + one `mode` row `weapons\\ball\\ball` (the runtime finds the model by named_tag("edom", name))
   models.json   + a row (the editor and the converters see the model)
-No bitmap of its own (Lead call 2026-11-06, her idea: DEPARTURE, reuse of a resident asset): 0 KB VRAM, 0 KB disc bitmap. An older build's own bitmap row (a 32 x 32 map) is taken out again.
+#214 (her b5 boot: the skulls wore the floor beside them and she could not see them): the ball wears its OWN base map again, the retail Oddball skull texture (shader
+`weapons\\ball\\shaders\\bone`, bitmap `weapons\\ball\\bitmaps\\gameball_l00`, 512 x 512 DXT1 in the Xbox map) boxed down to 32 x 32 RGB565, twiddled, with its mip chain: a new
+bitmap row in bitmaps.pak / bitmaps.json / tagindex.bin per map (2,736 B on the disc, RAM and VRAM; 0 runtime code: the DCMD shader just points at the new tag).
+`--floor-texture` keeps the older look (the surface beside the place, skull_model_textures.json, 0 KB VRAM). An older build's first own row `gameball_skull` is taken out again.
 It is idempotent: its own row is found by name, reused (same tag number) and replaced. custom_models.apply slices the tagindex back to the retail count, so this step
 runs AFTER custom-models / preferred-models (build_map.py order) and any rebake of tags / models / bitmaps / custom-models runs it again.
-Cost per map: RAM about 11.5 KB (the DCMD), VRAM 0, disc 11.5 KB (the numbers are in skull_model.json)."""
+Cost per map: the DCMD about 11.5 KB RAM / disc, plus the own map 2,736 B (RAM + VRAM + disc) unless --floor-texture (the numbers are in skull_model.json)."""
 from __future__ import annotations
 
 import argparse
@@ -30,6 +33,8 @@ ROOT = Path(__file__).resolve().parents[2]
 MODEL_NAME = "weapons\\ball\\ball"
 OLD_BITMAP_NAME = "weapons\\ball\\bitmaps\\gameball_skull"   # the own 32 x 32 map of the first version: taken out again
 TEXTURES = Path(__file__).with_name("skull_model_textures.json")   # map -> the name of the resident bitmap its skull wears
+OWN_BITMAP_NAME = "weapons\\ball\\bitmaps\\gameball_l00"   # the retail name of the ball's base map: the new row's name
+OWN_SIDE = 32   # texels a side; 32 x 32 RGB565 + mips = 6 pad + 2,730 B
 SOURCE_MAP = "bloodgulch"
 SOURCE_MODEL = 1588
 NONE = 0xFFFFFFFF
@@ -52,6 +57,35 @@ def build_source(source=SOURCE_MAP):
     return blob, stats
 
 
+def build_bitmap(source=SOURCE_MAP, side=OWN_SIDE):
+    """-> (bitmaps.pak row, bitmaps.json data row, PIL RGB image of level 0) for the ball's own base map from the Xbox map: the shader's base bitmap, boxed down to side x side
+    (an area average, no aliasing), RGB565 rounded, twiddled, the box mip chain, smallest level first (convert_bitmaps' own raw_encode)."""
+    import halotags as ht
+    import convert_bsp as cb
+    import convert_bitmaps as cbm
+    import numpy as np
+    from PIL import Image
+    m = ht.load_map(source)
+    tags = {t.index: t for t in m.tags}
+    shaders = tags[SOURCE_MODEL].node["shaders"]
+    if len(shaders) != 1:
+        raise SystemExit(f"{source}: the ball model has {len(shaders)} shaders, expected 1")
+    base, _kind = cb.base_map(shaders[0]["shader"])
+    bm = tags[base]
+    if not bm.path.endswith("gameball_l00"):
+        raise SystemExit(f"{source}: the ball's base map is {bm.path}, expected gameball_l00")
+    bd = bm.node["bitmap data"][0]
+    img = cbm.decode_raw(m, bd).convert("RGB")
+    small = img.resize((side, side), Image.BOX)
+    levels = cbm.mip_chain(small, side)
+    px = [cbm.pack_pixels_rounded(np.asarray(lv.convert("RGBA"), dtype=np.uint8), cbm.FMT_565) for lv in levels]
+    blob = cbm.raw_encode(px)
+    flags = 1 | 4   # twiddled + mipmapped
+    row = (0, 0, bd["width"], bd["height"], side, cbm.FMT_565, flags, len(levels), blob, 0)   # tag filled in by apply()
+    data = {"w": bd["width"], "h": bd["height"], "format": "r5g6b5", "side": side, "height": 0, "fmt": cbm.FMT_565, "flags": flags, "mips": len(levels), "bytes": len(blob), "cat": "skull"}
+    return row, data, small
+
+
 def texture_name(name):
     """The resident bitmap the map's skull wears (skull_model_textures.json)."""
     table = json.loads(TEXTURES.read_text(encoding="utf-8"))
@@ -61,9 +95,9 @@ def texture_name(name):
 
 
 def retarget(blob, bitmap_tag):
-    """The DCMD with its one shader on `bitmap_tag` and no detail layer (convert_models layout: 9 section offsets from byte 48, detail table at @72 / @76, shader 16 B <IHHII>)."""
+    """The DCMD with its one shader on `bitmap_tag` and no detail layer (convert_models layout: 9 section offsets from byte 36, detail table at @72 / @76, shader 16 B <IHHII>)."""
     out = bytearray(blob)
-    offs = struct.unpack_from("<9I", out, 48)
+    offs = struct.unpack_from("<9I", out, 36)
     count = struct.unpack_from("<H", out, 12)[0]   # shaders
     if count != 1:
         raise SystemExit(f"the ball model has {count} shaders, expected 1")
@@ -75,19 +109,21 @@ def retarget(blob, bitmap_tag):
     return bytes(out)
 
 
-def apply(root, source=SOURCE_MAP, built=None, texture=None):
-    """Append (or replace) the ball in the built files of `root`. Returns the report dict."""
+def apply(root, source=SOURCE_MAP, built=None, texture=None, own=None):
+    """Append (or replace) the ball in the built files of `root`. `own` = build_bitmap()'s (row, data, image): the ball wears its own new map; None: the resident `texture` of
+    the map (skull_model_textures.json). Returns the report dict."""
     root = Path(root)
     blob, stats = built or build_source(source)
     tagindex = cust.read_tagindex((root / "tagindex.bin").read_bytes())
-    wanted = texture or texture_name(root.name)
-    bitmap_rows = [i for i, (cls, name, _f) in enumerate(tagindex) if cls == b"mtib" and name == wanted]
-    if len(bitmap_rows) != 1:
-        raise cust.CustomModelError(f"{root.name}: the bitmap {wanted!r} is in the tagindex {len(bitmap_rows)} times (skull_model_textures.json)")
-    btag = bitmap_rows[0]
     bitmaps = cust.read_bitmaps((root / "bitmaps.pak").read_bytes())
-    if not any(r[0] == btag for r in bitmaps):
-        raise cust.CustomModelError(f"{root.name}: bitmap {wanted!r} (tag {btag}) is not in bitmaps.pak")
+    if own is None:
+        wanted = texture or texture_name(root.name)
+        bitmap_rows = [i for i, (cls, name, _f) in enumerate(tagindex) if cls == b"mtib" and name == wanted]
+        if len(bitmap_rows) != 1:
+            raise cust.CustomModelError(f"{root.name}: the bitmap {wanted!r} is in the tagindex {len(bitmap_rows)} times (skull_model_textures.json)")
+        btag = bitmap_rows[0]
+        if not any(r[0] == btag for r in bitmaps):
+            raise cust.CustomModelError(f"{root.name}: bitmap {wanted!r} (tag {btag}) is not in bitmaps.pak")
     old = [i for i, (cls, name, _f) in enumerate(tagindex) if cls == b"mtib" and name == OLD_BITMAP_NAME]
     old_tag = old[0] if old else None
     if old_tag is not None:   # the first version's own map: its bitmaps.pak entry, json row and (it is the last tagindex row) the tagindex row go
@@ -96,6 +132,16 @@ def apply(root, source=SOURCE_MAP, built=None, texture=None):
         tagindex = tagindex[:old_tag]
         bitmaps = [r for r in bitmaps if r[0] != old_tag]
     names = {(cls, name): i for i, (cls, name, _f) in enumerate(tagindex)}
+    own_bj = None
+    if own is not None:   # the ball's own map: its tagindex row is found by name (a rebuild reuses the tag), else appended; an old row of the same tag is replaced
+        wanted = OWN_BITMAP_NAME
+        btag = names.get((b"mtib", wanted))
+        if btag is None:
+            btag = len(tagindex)
+            tagindex.append((b"mtib", wanted, 1))
+            names[(b"mtib", wanted)] = btag
+        row, own_bj, _img = own
+        bitmaps = [r for r in bitmaps if r[0] != btag] + [(btag,) + tuple(row[1:])]
     mtag = names.get((b"edom", MODEL_NAME))
     if mtag is None:
         mtag = len(tagindex)
@@ -108,7 +154,9 @@ def apply(root, source=SOURCE_MAP, built=None, texture=None):
     model_blob = retarget(blob, btag)
     models.append((mtag, model_blob))
     mj = [r for r in json.loads((root / "models.json").read_text(encoding="utf-8")) if r.get("tag") != mtag]
-    bj = [r for r in json.loads((root / "bitmaps.json").read_text(encoding="utf-8")) if r.get("tag") != old_tag]
+    bj = [r for r in json.loads((root / "bitmaps.json").read_text(encoding="utf-8")) if r.get("tag") != old_tag and not (own is not None and r.get("tag") == btag)]
+    if own_bj is not None:
+        bj.append(dict(tag=btag, name=wanted, type="2d textures", usage="default", sequences=[dict(name="", first=0, count=1, sprites=[])], data=[own_bj]))
     mj.append(dict(tag=mtag, name=MODEL_NAME, **{k: stats[k] for k in ("nodes", "regions", "perms", "markers", "parts", "vertices", "triangles")},
                    bytes=len(model_blob), shaders=[], skull=True))
     (root / "models.pak").write_bytes(cust.write_models(models))
@@ -116,7 +164,8 @@ def apply(root, source=SOURCE_MAP, built=None, texture=None):
     (root / "tagindex.bin").write_bytes(cust.write_tagindex(tagindex))
     (root / "models.json").write_text(json.dumps(mj, indent=1), encoding="utf-8")
     (root / "bitmaps.json").write_text(json.dumps(bj, indent=1), encoding="utf-8")
-    report = {"model_tag": mtag, "bitmap_tag": btag, "bitmap": wanted, "model_bytes": len(model_blob), "bitmap_bytes": 0, "vram_bytes": 0,
+    report = {"model_tag": mtag, "bitmap_tag": btag, "bitmap": wanted, "own_bitmap": own is not None, "model_bytes": len(model_blob),
+              "bitmap_bytes": len(own[0][8]) if own is not None else 0, "vram_bytes": len(own[0][8]) - 6 if own is not None else 0,
               "vertices": stats["vertices"], "triangles": stats["triangles"], "source": source}
     (root / "skull_model.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     return report
@@ -126,15 +175,21 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--map")
     ap.add_argument("--source", default=SOURCE_MAP)
+    ap.add_argument("--floor-texture", action="store_true", help="the older look: the ball wears a bitmap already resident in the map (skull_model_textures.json), no bitmap of its own")
+    ap.add_argument("--proof", help="folder for the proof pictures (the 32 x 32 map, 16x)")
     ap.add_argument("--assets", help="assets_build folder holding the map folders (default: this project's)")
     a = ap.parse_args(argv)
     _skulls, places = E.load()
     maps = [a.map] if a.map else sorted({p["map"] for p in places})
     built = build_source(a.source)
+    own = None if a.floor_texture else build_bitmap(a.source)
+    if own is not None and a.proof:
+        Path(a.proof).mkdir(parents=True, exist_ok=True)
+        own[2].resize((OWN_SIDE * 16, OWN_SIDE * 16), 0).save(Path(a.proof) / "gameball_l00_32.png")   # 0 = NEAREST
     base = Path(a.assets) if a.assets else ROOT / "assets_build"
     for name in maps:
-        r = apply(base / name, a.source, built)
-        print(f"{name}: skull model tag {r['model_tag']} ({r['model_bytes']} B, {r['triangles']} tris) wears bitmap tag {r['bitmap_tag']} {r['bitmap']} (0 B VRAM)")
+        r = apply(base / name, a.source, built, own=own)
+        print(f"{name}: skull model tag {r['model_tag']} ({r['model_bytes']} B, {r['triangles']} tris) wears bitmap tag {r['bitmap_tag']} {r['bitmap']} ({r['vram_bytes']} B VRAM)")
 
 
 if __name__ == "__main__":
