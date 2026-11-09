@@ -175,6 +175,23 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "turn")) {
+        /* tests/test_cinematic.py turn_fixture (#144 DEPARTURE, cinematic.h animation_turn): a clip's net turn is committed to the idle of a finished path only */
+        assert(cinematic_start(0) == 0);
+        assert(cinematic_update(8.0f / 30.0f) == 1);    /* tick 8: actor 6's clip ended at 6 while its path runs: the recorded yaw, no commit */
+        assert(actor_of(6)->animation_index == -1 && actor_of(6)->path_turn == 0);
+        assert(cinematic_update(12.0f / 30.0f) == 1);   /* tick 20: actor 5's clip plays on the held path */
+        assert(actor_of(5)->animation_index == 3 && fabsf(actor_of(5)->yaw - 1.5707964f) < 1e-3f);
+        assert(cinematic_update(2.0f / 30.0f) == 1);    /* tick 22: the clip ended at 21: the idle faces 90 degrees + 1 rad, and stays so */
+        assert(actor_of(5)->animation_index == -1 && fabsf(actor_of(5)->yaw - 2.5707964f) < 1e-3f && actor_of(5)->path_turn == 8192);
+        assert(cinematic_update(2.0f / 30.0f) == 1);    /* tick 24 */
+        assert(fabsf(actor_of(5)->yaw - 2.5707964f) < 1e-3f);
+        assert(fabsf(actor_of(6)->yaw - 1.5707964f) < 1e-3f);   /* actor 6: its path's last sample */
+        assert(cinematic_update(2.0f / 30.0f) == 1);    /* tick 26: the teleport's yaw */
+        assert(actor_of(5)->path == -1 && actor_of(5)->path_turn == 0 && fabsf(actor_of(5)->yaw - 0.3f) < 1e-6f);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "keyes")) {
         /* the real x10 pack: KEYES (actor 206) loops his magic seat's alert idle (clip 0) from tick 1305 (unit_set_seat "alert"), plays how_did_they (clip 1, 184 frames, once)
          * from tick 1510, his recording keyes_walk_1 starts at 1706;

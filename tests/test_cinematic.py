@@ -98,6 +98,27 @@ def animpath_fixture():
     return header + scenes + events * 3, path_fixture()[1]
 
 
+def turn_fixture():
+    """#144 DEPARTURE (src/cinematic.h animation_turn): ANIMATION value[5] = the clip's net body turn. Actor 5 walks PATH 0 (ends tick 9 at 90 degrees), clip 3 of 10 frames
+    at tick 12 with a 1.0 rad turn: at its end (tick 21) the idle of the finished path faces 90 degrees + 1 rad; a MOVE at tick 25 (yaw 0.3) clears it. Actor 6 gets the same
+    clip at tick 2 while its PATH 0 still runs (ends tick 11 > the clip's end, tick 6): no commit. Uses path_fixture's sidecar: (events bytes, sidecar bytes)."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(0, 19, 5, 0, (0, 0, 0, 0)),
+        event(0, 3, 6, 42, (4, 2, 3, 0, 0, 0, 1, 1)),
+        event(2, 19, 6, 0, (0, 0, 0, 0)),
+        event(2, 12, 6, 3, (5, 0, 0, 0, 0, 1.0)),
+        event(12, 12, 5, 3, (10, 0, 0, 0, 0, 1.0)),
+        event(25, 5, 5, 0, (7, 8, 9, 0.3, 0, 0)),
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 24, 48, 0)
+    scenes = b"".join(struct.pack("<4I", i * 8, 8, 40, 0) for i in range(3))
+    return header + scenes + events * 3, path_fixture()[1]
+
+
 def mixed_fixture():
     """A crewman-like model (208) that is a card for some actors and a mesh for others in one BSP: the x10-alt a10b case.
     Object ids: 10 card, 11 default, 12 explicit mesh, 13 vehicle card, 14 plain mesh; 15 is a card for one tick; 16 is a
@@ -939,6 +960,13 @@ class CinematicTests(unittest.TestCase):
                 struct.pack_into("<f", damaged, 72 + loop[0] * 48 + 16 + 8, value)
                 path.write_bytes(damaged)
                 subprocess.run([str(exe), str(path), "reject"], check=True)
+            timeline, sidecar = turn_fixture()
+            path.write_bytes(timeline)
+            subprocess.run([str(exe), str(path), "turn"], check=True)
+            damaged = bytearray(timeline)
+            struct.pack_into("<f", damaged, 72 + 6 * 48 + 16 + 20, 4.0)   # #144: ANIMATION value[5] is a turn within +-3.5 rad
+            path.write_bytes(damaged)
+            subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(timeline)
             (tmp / "cinematic_paths.bin").unlink()
             # REPRESENTATION validation bounds: aux 1..2 and object < 65536 only (events 2 and 14 are op 18).

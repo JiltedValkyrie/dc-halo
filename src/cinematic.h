@@ -8,6 +8,7 @@
  * made and attached to the hand marker right after him, destroyed with him (units.c:2466 unit_add_initial_weapons, :7639 unit_ready_desired_weapon). */
 #define CINEMATIC_HELD_BASE 0x8000u
 #define CINEMATIC_TEMPLATE_SHIFT 6u /* CREATE value[7] bits 6-9: 1..15 the actor's own tag among the emitter tags of its model (fx_inst_def_t.template_ord), 0 any (#96) */
+#define CINEMATIC_TURN_SCALE 8192.0f /* #144 animation_turn / path_turn: radians x 8192 in an int16 (+-4 rad, 0.007 deg steps) */
 #define CINEMATIC_NO_EMITTER 32u /* CREATE value[7] bit: the actor's OWN object tag has no pctl / effe attachment (tools/assets/build_cinematics.py NO_EMITTER) */
 typedef struct {
     uint32_t object_index, model_tag;
@@ -18,6 +19,7 @@ typedef struct {
     float attachment[8]; /* local xyz, quaternion xyzw, parent node */
     float animation_start;   /* source timeline seconds; independent of load time */
     int16_t variant;         /* scenario desired permutation (OpenCE object variant_number); 0 none */
+    int16_t animation_turn;  /* #144 the clip's net body turn x CINEMATIC_TURN_SCALE (see below); in the padding before recording_token */
     uint32_t recording_token; /* source recording lifecycle; controls need full unit simulation */
     uint8_t movie_star; /* object_beautify: OpenCE keeps this actor at highest mesh LOD */
     uint8_t non_speaking; /* no source dialogue attached to this object in the scene */
@@ -32,6 +34,7 @@ typedef struct {
     /* A biped under a recorded unit control (docs/archive/campaign/CAMPAIGN_PRESENTATION.md, tools/assets/recorded_paths.py): position and yaw follow the
      * baked root motion; locomotion_clip names the clip of its own graph to show at locomotion_frame (NULL: the model's idle). */
     int16_t path;            /* index of the baked path, -1 none */
+    int16_t path_turn;       /* #144 clip turns committed on this held path x CINEMATIC_TURN_SCALE, kept in -pi..pi; in the padding before path_start */
     float path_start, path_origin[3];
     const char *locomotion_clip;
     float locomotion_frame;
@@ -71,6 +74,10 @@ typedef struct {
     /* #105 ANIMATION value[4] = 1: the clip is world relative (OpenCE model_animation_definitions.h:34 _animation_world_relative_bit; objects.c:2677, :2785, :2833 object_compute_node_matrices:
      * node 0 from the clip in world space, the object's position and facing not applied). level.c cinematic_models draws the actor at the world origin while the clip is its pose. */
     uint8_t animation_world;
+    /* #144 DEPARTURE (Lead call 2026-11-08; evidence: the Xbox c40 footage, Scholar's re-check; the OpenCE trace has no facing commit at a user animation's end, units.c:10491):
+     * ANIMATION value[5] = the clip's net node 0 turn (radians, start frame to last, stored x CINEMATIC_TURN_SCALE in animation_turn next to variant: both int16 sit in existing padding, the struct keeps its size, build_cinematics.py ANIMATION_TURN_MIN and over; 0 none). When
+     * end_custom_animations leaves the clip for the idle of a FINISHED path, the turn is committed: path_turn (next to path) adds it to the held path's yaw (update_paths), so the
+     * idle faces where the clip's body ended (c40 clip08 to the Monitor) instead of snapping back. A path still running keeps its recorded facing (no commit). */
 } cinematic_actor_t;
 typedef struct {
     uint32_t bsp;
