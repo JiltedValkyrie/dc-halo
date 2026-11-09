@@ -6507,6 +6507,7 @@ static int player_foot_placement = -1;   /* FIREFIGHT third person: the player's
 #define SWORD_LIGHTS_MAX 8
 static dynlight_frame_light_t sword_lights[SWORD_LIGHTS_MAX];   /* the held energy swords' lights this frame (sword_lights_update) */
 static int sword_light_count;
+static void muzzle_lights_forget(void);   /* #154: with the muzzle lights (sword_lights_update) */
 static uint32_t model_count;
 /* The pause menu changed OBJECT SHADOWS (video_apply_options already moved shadow_mesh_mode): onto WORLD SERIES / CALIBUR the loaded characters take their rows (the same heap check;
  * a model searched already is not searched again), off it every row goes back to the heap. No level reload. */
@@ -7083,6 +7084,7 @@ static void unload_models_resident(void) {
     card_count = 0;
     held_count = 0;   /* last frame's held weapons belong to the old models (sword_lights_update reads them) */
     sword_light_count = 0;
+    muzzle_lights_forget();   /* #154: last level's shots */
     model_detail_count = model_detail_skin_used = 0;
     fp_arms_detail = 0;
     lod_pressure = lod_calm_frames = 0;
@@ -13793,6 +13795,71 @@ static void sword_lights_update(void) {
     }
 }
 static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max);   /* below, with the vehicle lights */
+#if !DCE_MULTIPLAYER
+/* #154 (her b8; Gouache judges the look): the weapon's muzzle light. OpenCE: each weapon tag attaches a ligh "weapons\<w>\muzzle flash" (objects.c:3472 attachments_new
+ * -> object_lights.c:853 light_new; flags 33 = dynamic + don't fade camo, DONT_LIGHT_OWN not set: the shooter is lit too), driven by the weapon function "primary firing"
+ * (weapons.c:1044-1060): the trigger's rate of fire while firing, 0 once game_time - last fired > 1 tick. So the light is on the shot's tick and the next.
+ * DEPARTURE (F-MUZZLE-LIGHT): the port exports no weapon ligh (export_dynamic_lights.py), so a code table holds the tag values (Scholar, Xbox ISO tags): radius 2.0 wu (sniper 3.0),
+ * the colour's upper bound at full strength (the rate-of-fire spin-up is not modelled). At most MUZZLE_LIGHTS_MAX a frame, one a shooter (the player, an actor, a vehicle
+ * gun's owner), the nearest kept. OBJECT LIGHTING LIGHTS and up only (Fidelity, Xtreme), as the sword's: below it no point light exists. Cutscene shots carry no light. */
+#define MUZZLE_LIGHTS_MAX 4
+typedef struct { float pos[3]; uint32_t tick; int16_t owner; uint8_t kind, live; } muzzle_light_t;
+static muzzle_light_t muzzle_lights[MUZZLE_LIGHTS_MAX];
+static const struct { float rgb[3], radius; } muzzle_light_def[WPN_TYPES] = {   /* the ligh tags (warm: the AR's, shared by the pistol, shotgun, rocket launcher and Warthog gun) */
+    [WPN_PISTOL] = { { 0.96f, 0.91f, 0.69f }, 2.0f }, [WPN_RIFLE] = { { 0.96f, 0.91f, 0.69f }, 2.0f }, [WPN_SHOTGUN] = { { 0.96f, 0.91f, 0.69f }, 2.0f },
+    [WPN_ROCKET] = { { 0.96f, 0.91f, 0.69f }, 2.0f }, [WPN_SNIPER] = { { 0.96f, 0.91f, 0.69f }, 3.0f },
+    [WPN_PLASMA_PISTOL] = { { 0.08f, 1.0f, 0.06f }, 2.0f }, [WPN_PLASMA_RIFLE] = { { 0.5f, 1.0f, 1.0f }, 2.0f }, [WPN_NEEDLER] = { { 1.0f, 0.22f, 1.0f }, 2.0f },
+};
+/* A shot at `pos` by `owner` (-1 the player, else an actor slot) with a WPN_* weapon; other kinds (the Hunter's fuel rod: its own light) make none. */
+static void muzzle_light_note(int owner, const float pos[3], unsigned kind) {
+    if (kind >= WPN_TYPES || object_lighting_mode < VIDEO_LIGHTING_LIGHTS || cinema_mode) return;
+    int at = -1;
+    for (int k = 0; k < MUZZLE_LIGHTS_MAX && at < 0; k++) if (muzzle_lights[k].live && muzzle_lights[k].owner == owner) at = k;
+    for (int k = 0; k < MUZZLE_LIGHTS_MAX && at < 0; k++) if (!muzzle_lights[k].live || gameplay.tick - muzzle_lights[k].tick > 1u) at = k;
+    const float d2 = shz_mag_sqr3f(pos[0] - cam[0], pos[1] - cam[1], pos[2] - cam[2]);
+    if (at < 0) {   /* all four lit this tick: the farthest gives way to a nearer shot */
+        float far2 = d2;
+        for (int k = 0; k < MUZZLE_LIGHTS_MAX; k++) {
+            const float *q = muzzle_lights[k].pos;
+            const float e2 = shz_mag_sqr3f(q[0] - cam[0], q[1] - cam[1], q[2] - cam[2]);
+            if (e2 > far2) { far2 = e2; at = k; }
+        }
+        if (at < 0) return;
+    }
+    muzzle_light_t *m = &muzzle_lights[at];
+    memcpy(m->pos, pos, sizeof(m->pos));
+    m->tick = gameplay.tick;
+    m->owner = (int16_t)owner;
+    m->kind = (uint8_t)kind;
+    m->live = 1;
+}
+static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_lights)); }
+static void muzzle_lights_push(void) {
+    for (int k = 0; k < MUZZLE_LIGHTS_MAX; k++) {
+        muzzle_light_t *m = &muzzle_lights[k];
+        if (!m->live) continue;
+        if (gameplay.tick - m->tick > 1u) { m->live = 0; continue; }   /* weapons.c:1054: off once the last shot is more than a tick old */
+        dynlight_frame_light_t l;
+        memset(&l, 0, sizeof(l));
+        memcpy(l.pos, m->pos, sizeof(l.pos));
+        memcpy(l.colour, muzzle_light_def[m->kind].rgb, sizeof(l.colour));
+        l.fwd[0] = 1.0f;
+        l.radius = muzzle_light_def[m->kind].radius;
+        l.inv_r2 = 1.0f / (l.radius * l.radius);
+        l.brightness = shz_dot6f(l.colour[0], l.colour[1], l.colour[2], 0.299f, 0.587f, 0.114f);   /* dynlight.c light_eval's luma */
+        l.fscale = 0.0f;   /* omni */
+        l.foffset = 1.0f;
+        l.object = -1;
+        l.gel = -1;
+        l.flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_DONT_FADE_CAMO | DYNLIGHT_F_PORT_HELD;   /* the ligh's flags 33; held: never the main shadow cone */
+        dynlight_frame_push(&dyn_frame, &l, cam);
+    }
+}
+#else
+#define muzzle_light_note(owner, pos, kind) ((void)0)
+#define muzzle_lights_push() ((void)0)
+static void muzzle_lights_forget(void) {}
+#endif
 /* The scripted actors' flashlights (src/actor_flashlight.h): a50's marines at night. No light until a script sets the state bit. */
 static void actor_flashlights_push(void) {
     if (!campaign_mode || cinema_mode) return;
@@ -13816,6 +13883,7 @@ static void dyn_frame_finish(void) {
         const int nvh = vehicle_headlights_frame(vh, VHEAD_LIGHTS_MAX);
         for (int k = 0; k < nvh; k++) dynlight_frame_push(&dyn_frame, &vh[k], cam);
         actor_flashlights_push();
+        muzzle_lights_push();   /* #154 */
     }
     dyn_lights_on = live && dyn_frame.count > 0;   /* the world's chunks and everything below keep their rule: ROOM LIGHT bakes the lamps into the walls */
     dyn_obj_lights = dyn_frame.count > 0;
@@ -32004,6 +32072,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             if(!t || t->effects[0].fire_sound==WPN_NONE) t=ga->weapon<WPN_TYPES ? weapon_trigger(ga->weapon,0) : NULL;
             if(t && t->effects[0].fire_sound!=WPN_NONE) sound=t->effects[0].fire_sound;
             actor_fire_start(i,&gameplay.actors[i]);
+            muzzle_light_note(i,pos,ga->weapon);   /* #154: the shot's origin; a weapon with no WPN_* kind (the fuel rod) makes none */
             if(firefight_mode && !ff_is_bot_id(id)) {   /* OUTPOST FIREFIGHT: a big flash at an enemy's muzzle you can see across the arena (fx_enemy_flash), only within 45 wu of the camera */
                 const float fdx=pos[0]-cam[0],fdy=pos[1]-cam[1];
                 if(shz_vec2_magnitude_sqr(shz_vec2_init(fdx,fdy))<45.0f*45.0f) fx_enemy_flash(&fx_pool,pos,t && !t->hitscan);
@@ -35615,6 +35684,7 @@ static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int t
         if (s[i].fire_sound != WPN_NONE) {
             world_sound(s[i].origin, s[i].fire_sound, 200);   /* the trigger's firing effect sound, at the muzzle */
             fx_muzzle(&fx_pool, s[i].origin, !s[i].hitscan);
+            if (s[i].hitscan) muzzle_light_note(owner, s[i].origin, WPN_RIFLE);   /* #154: the Warthog gun uses the AR's muzzle light (Scholar, tags) */
         }
         if (s[i].projectile_def == WPN_NO_PROJECTILE) continue;
         if (s[i].hitscan) {
@@ -38339,6 +38409,7 @@ after_input:
                 if (seated_fire) memcpy(muzzle, player_seat_aim.muzzle, sizeof(muzzle));
                 else player_hand_muzzle(muzzle);
                 fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
+                muzzle_light_note(-1, muzzle, weapon.kind);   /* #154 */
                 if(campaign_mode) fire_player_shot(fire_dir, seated_fire ? seat_origin : NULL, seated_fire ? player_seat_aim.muzzle : NULL);
                 else if (ev & WPN_EV_HIT) {
                     const wpn_impact *im = &weapon.impacts[(weapon.next_impact + WPN_IMPACTS - 1) % WPN_IMPACTS];
