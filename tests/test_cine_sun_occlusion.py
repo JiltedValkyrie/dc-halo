@@ -24,7 +24,8 @@ class CineSunOcclusion(unittest.TestCase):
         cockpit = self.level.index("if (cine && map_current() == 9u && cinematic_x70_cockpit()) cine = 0;")
         fade = self.level.index("const float want = map_current() != MAP_A10 && cine_sun_blocked(d) ? 0.0f : 1.0f;")   # a10 identical by source (Parity P150)
         self.assertLess(cockpit, fade)
-        self.assertIn("cine_sun_vis = sun_cam_cut() ? want : want > cine_sun_vis ? shz_fminf(want, cine_sun_vis + 0.25f) : shz_fmaxf(want, cine_sun_vis - 0.25f);", self.level)
+        self.assertIn("const int cine_cut = sun_cam_cut();", self.level)   # called every cine frame, a10 too
+        self.assertIn("cine_sun_vis = map_current() == MAP_A10 || cine_cut ? want : want > cine_sun_vis ? shz_fminf(want, cine_sun_vis + 0.25f) : shz_fmaxf(want, cine_sun_vis - 0.25f);", self.level)   # a10: 1 at once, no stale fade
         self.assertIn("(cine ? cine_sun_vis : (float)sun_occ.visibility * (1.0f / 255.0f)) * share", self.level)
 
 

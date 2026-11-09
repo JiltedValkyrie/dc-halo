@@ -425,7 +425,7 @@ class MpCarnage(MpEngineHost):
         self.assertNotIn("mp_report_full", lv)   # one condition for the report, the markers and the flash
         # her b10 play: the report's rows were the tail of the translucent list and the TA lost them; it is submitted at the head (with the HUD messages), never after the world
         self.assertLess(lv.index("hud_game_messages_first();   /* MSGFIRST"), lv.index("if(!pause_active) mp_carnage_first();"))
-        self.assertLess(lv.index("if(!pause_active) mp_carnage_first();"), lv.index("    draw_space_detail();\n    draw_sun();"))
+        self.assertLess(lv.index("if(!pause_active) mp_carnage_first();"), lv.index("    draw_space_detail();\n    draw_nebula_flare();\n    draw_sun();"))   # #152: the nebula flare between the sky detail and the sun
         self.assertEqual(lv.count("mp_carnage_frame_draw(0)"), 1)   # only mp_carnage_first draws the scoreboard / postgame report
         self.assertIn("if (mp_start_tap(&cin, dt) && walk_mode && code_progress != 10) mp_pause_toggle();", lv)   # START: a tap the pause, a hold the scoreboard
         self.assertIn("if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;", lv)   # the report waits for A / B (game_engine.c:5349-5369)
