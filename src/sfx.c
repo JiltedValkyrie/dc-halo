@@ -59,6 +59,14 @@ static void hw_stop(int chan) { snd_sfx_stop(chan); }
 static void hw_stop_all(void) { snd_sfx_stop_all(); }
 static int hw_chn_alloc(void) { return snd_sfx_chn_alloc(); }
 static void hw_chn_free(int chan) { snd_sfx_chn_free(chan); }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static int hw_play_on(int chan, sfxhnd_t h, int vol, int pan) {   /* #206: a one-shot on a channel this file owns (freq 0: the clip's own rate, as snd_sfx_play) */
+    sfx_play_data_t d;
+    memset(&d, 0, sizeof(d));
+    d.chn = chan; d.idx = h; d.vol = vol; d.pan = pan;
+    return snd_sfx_play_ex(&d);
+}
+#endif
 static uint32_t hw_reserved_bytes(void) { return dialogue_aica_reserved_bytes(); }
 static uint64_t hw_now_ms(void) { return timer_ms_gettime64(); }
 static float hw_duck(void) { return dialogue_duck_factor(); }   /* sound_manager.c refresh_sounds :3429-3445: every non-dialogue class is ducked while a dialogue class plays */
@@ -741,6 +749,21 @@ static int entry_pitch_x1000(uint32_t id) {
     return p[1] > p[0] ? (int)p[0] + (int)(next_random() % (uint32_t)(p[1] - p[0] + 1)) : (int)p[0];
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* #206 (her b6 PARITYTEST log: 'line 8 cut at 2087 of 2269 ms on channel 49 by entry 389 (class 4)'): the announcer line played on the one-shot round robin, and
+ * KOS gives the next play the next channel whether it still sounds or not, so any sound cut it. OpenCE never lets a lower class take a sounding channel
+ * (sound/sound_manager.c:2153-2177 sound_preempts_sound: the higher class priority keeps it; :2179 sound_find_best_channel). ADAPT: the announcer owns one AICA
+ * channel (snd_sfx_chn_alloc, as the loops), taken at its first line and given back at sfx_silence / sfx_shutdown, so the round robin never hands it out;
+ * a new line on it ends the one before (the announcer queue plays one at a time). Mono lines only (F15.ann bakes them mono; a stereo clip also takes chn + 1). */
+static int voice_chan = -1, play_on = -1;
+static void voice_release(void) {
+    if (voice_chan < 0) return;
+    hw_stop(voice_chan);
+    hw_chn_free(voice_chan);
+    voice_chan = -1;
+}
+#endif
+
 #if SERIAL_VERBOSE
 static struct { int chan, what, rows; uint64_t start, end; } watch = { -1, 0, 0, 0, 0 };   /* #206: the announcer line on its round robin channel */
 void sfx_watch_channel(int chan, uint32_t ms, int what) {
@@ -774,7 +797,11 @@ int sfx_play_entry(uint32_t id, int volume, int pan) {
     if (volume < 0) volume = 0; else if (volume > 255) volume = 255;
     if (pan < 0) pan = 0; else if (pan > 255) pan = 255;
     diag_note_play(id);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const int chan = play_on >= 0 ? hw_play_on(play_on, slots[id].handle, volume, pan) : hw_play(slots[id].handle, volume, pan);
+#else
     const int chan = hw_play(slots[id].handle, volume, pan);
+#endif
     WATCH_TAKE(chan, id, now_ms);
     if (chan >= 0) {
         const int q = (entries[id].flags & SFX_ENTRY_LOOP) ? 1000 : entry_pitch_x1000(id);   /* loops take their pitch from sfx_loop_set_pitch */
@@ -829,6 +856,18 @@ int sfx_play(uint32_t tag_index, int volume, int pan) {
     uint32_t id = pick_permutation(t, tag_index);
     return id == ~0u ? -1 : sfx_play_entry(id, volume, pan);
 }
+
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+int sfx_play_voice(uint32_t tag_index, int volume, int pan) {
+    if (!slots) return -1;
+    if (voice_chan < 0) voice_chan = hw_chn_alloc();
+    if (voice_chan < 0) return sfx_play(tag_index, volume, pan);   /* no channel left to own: the round robin, as before */
+    play_on = voice_chan;
+    const int chan = sfx_play(tag_index, volume, pan);
+    play_on = -1;
+    return chan;
+}
+#endif
 
 void sfx_stop(int chan) {
     if (chan >= 0)
@@ -963,7 +1002,10 @@ int sfx_loop_update(void) {
 }
 
 static unsigned diag_free_channels(void) {
-    const unsigned taken = (hw_reserved_bytes() ? 4u : 0u) + sfx_loop_count();   /* the four dialogue streams hold a channel each from dialogue_init on */
+    unsigned taken = (hw_reserved_bytes() ? 4u : 0u) + sfx_loop_count();   /* the four dialogue streams hold a channel each from dialogue_init on */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    taken += voice_chan >= 0;   /* #206: the announcer's */
+#endif
     return taken >= 64u ? 0u : 64u - taken;
 }
 
@@ -1013,6 +1055,9 @@ void sfx_silence(void) {
     for (unsigned i = 0; i < SFX_MAX_LOOPS; i++)
         loop_release(&loops[i]);
     loop_rr = 0;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    voice_release();   /* snd_sfx_stop_all skips an allocated channel */
+#endif
     if (slots)
         hw_stop_all();
     memset(live_pool, 0, sizeof live_pool);   /* every channel is gone: no live instance may count against a class limit */
@@ -1024,6 +1069,9 @@ void sfx_shutdown(void) {
     for (unsigned i = 0; i < SFX_MAX_LOOPS; i++)
         loop_release(&loops[i]);
     loop_rr = 0;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    voice_release();   /* #206: the announcer's channel back before its clips go */
+#endif
     if (slots)
         hw_stop_all();   /* nothing may keep playing out of sample RAM that evict() is about to unload */
     for (uint32_t i = 0; i < entry_count; i++)

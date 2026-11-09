@@ -50,6 +50,9 @@ int sfx_play(uint32_t tag_index, int volume, int pan);    /* resident permutatio
                                                               pan 128 centre. A tag with several permutations never repeats the previous
                                                               one back to back and plays all of them before any twice. Returns the AICA
                                                               channel, -1 none */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+int sfx_play_voice(uint32_t tag_index, int volume, int pan);   /* #206: sfx_play on the announcer's own AICA channel (taken at the first line), never stolen by the round robin */
+#endif
 void sfx_stop(int chan);                                  /* stops a channel sfx_play returned; chan < 0 ignored. Callers stop only clips still running: the channel is reused */
 int sfx_play_entry(uint32_t entry, int volume, int pan);  /* resident entry only (debug) */
 uint32_t sfx_duration_ms(uint32_t tag_index);             /* length of the tag's first permutation, 0 if unknown */

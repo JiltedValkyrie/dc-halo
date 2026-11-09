@@ -46333,14 +46333,16 @@ static void mp_level_sounds_late(void) {
     printf("MULTIPLAYER sounds late: %u of %u lines resident (AICA %lu of %lu B)\n", in, n, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
 }
 
+/* #206: the announcer's spoken lines; the teleporter, the respawn countdown, the respawn and the ting stay on the round robin (they would cut a line). */
+#define MP_SOUND_SPOKEN(s) ((s) != MP_SOUND_TELEPORTER_ACTIVATE && (s) != MP_SOUND_COUNTDOWN_FOR_RESPAWN && (s) != MP_SOUND_PLAYER_RESPAWN && (s) != MP_SOUND_TING)
 static void mp_level_sound_start(mp_run_t *r, int sound) {   /* _game_engine_play_multiplayer_sound: unspatialized_impulse_sound_new(tag, 1.0) */
     if (sound < 0 || sound >= MP_SOUND_COUNT) return;
     const uint32_t t = r->sound_tag[sound];
 #if SERIAL_VERBOSE
-    const int chan = t != UINT32_MAX ? sfx_play(t, 255, 128) : -1;
-    if (chan >= 0) { sfx_watch_channel(chan, sfx_duration_ms(t), sound); return; }   /* #206 probe: a one-shot that takes this channel before the line ends is a serial row */
+    const int chan = t == UINT32_MAX ? -1 : MP_SOUND_SPOKEN(sound) ? sfx_play_voice(t, 255, 128) : sfx_play(t, 255, 128);   /* #206: a spoken line on its own channel */
+    if (chan >= 0) { if (MP_SOUND_SPOKEN(sound)) sfx_watch_channel(chan, sfx_duration_ms(t), sound); return; }   /* #206 probe: a one-shot that takes a line's channel before it ends is a serial row (with the fix: only the next line) */
 #else
-    if (t != UINT32_MAX && sfx_play(t, 255, 128) >= 0) return;
+    if (t != UINT32_MAX && (MP_SOUND_SPOKEN(sound) ? sfx_play_voice(t, 255, 128) : sfx_play(t, 255, 128)) >= 0) return;   /* #206: a spoken line on its own channel */
 #endif
     if (!(r->sound_said & (1ull << sound))) { r->sound_said |= 1ull << sound; printf("MULTIPLAYER sound %d not played (%s)\n", sound, t == UINT32_MAX ? "no matg row" : "not resident"); }
 }
