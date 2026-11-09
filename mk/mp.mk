@@ -151,6 +151,8 @@ $(MP_PERCEPTION_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/mp/level.o build/mp/gameplay.o: $(MP_PERCEPTION_STAMP)
 build/mp/level.o build/mp/gameplay.o: EXTRA_CFLAGS += -DPERCEPTION_ON=$(MP_PERCEPTION_ON_NOW)
+# GREN_STAGGER (Makefile has the note): the MP ELF greys GRENADE FLEE, so its ai.o never has the stagger
+build/mp/ai.o: EXTRA_CFLAGS += -DAI_GREN_STAGGER=0
 build/mp/level.o build/mp/sh4dow_dc.o: $(COLUMNS_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)
 build/mp/main.o: $(GALLERY_STAMP)
