@@ -131,6 +131,10 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_bot_test.c", "mp_bot")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_test.c", "mp_bot")
 
+    def test_bot_style(self):   # #169 S2 src/mp_bot_style.h + src/mp_bot.h: the style rows, pickup styles, VULTURE anchor, dwell
+        self.run_c([], "mp_bot_style_test.c", "mp_bot_style")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_style_test.c", "mp_bot_style")
+
     def test_bot_quirks(self):   # F-MP-BOT-QUIRKS src/mp_bot.h: teabag, walk, hop, zerg, coward hold, clown notice and blind; docs/archive/multiplayer/MP_BOT_QUIRKS_DESIGN.md
         self.run_c([], "mp_bot_quirk_test.c", "mp_bot_quirk")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_quirk_test.c", "mp_bot_quirk")

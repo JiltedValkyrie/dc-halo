@@ -764,17 +764,17 @@ int main(void) {
     }
     world.hearing = 0.0f;
 
-    /* weapon pref: same value, same distance; Zealot walks to the rocket launcher, Bravo to the rifle */
+    /* weapon pref: same value, same distance; Zealot walks to the rocket launcher, Bravo to the rifle (6 wu: within Bravo's OPPORTUNIST reach, #169 S2) */
     for (int k = 0; k < 2; k++) {
         reset(2);
         body[1].alive = 0;
-        mp_item_t two[2] = { { { 10.0f, 0.0f, 0.0f }, MP_ITEM_WEAPON, 1, 5, WPN_RIFLE, 0 }, { { -10.0f, 0.0f, 0.0f }, MP_ITEM_POWER, 1, 5, WPN_ROCKET, 0 } };
+        mp_item_t two[2] = { { { 6.0f, 0.0f, 0.0f }, MP_ITEM_WEAPON, 1, 5, WPN_RIFLE, 0 }, { { -6.0f, 0.0f, 0.0f }, MP_ITEM_POWER, 1, 5, WPN_ROCKET, 0 } };
         world.item = two; world.item_count = 2;
         mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
         b.persona = k ? 3 : 0;
         world.tick = 0; think(&b, 8, &o);
         world.tick = MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
-        CHECK(b.state == MP_BOT_ROAM && o.move && o.move_to[0] == (k ? 10.0f : -10.0f), k ? "Bravo: the rifle (x2)" : "Zealot: the rockets (x3)");
+        CHECK(b.state == MP_BOT_ROAM && o.move && o.move_to[0] == (k ? 6.0f : -6.0f), k ? "Bravo: the rifle (x2)" : "Zealot: the rockets (x3)");
     }
 
     /* power timer: the rockets come back in 200 ticks: Zealot walks there now, Kilo does not; 400 ticks out is too early for anyone */
