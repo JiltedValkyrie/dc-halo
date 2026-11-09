@@ -42,6 +42,7 @@ HARNESS = r'''
 #include "anim.h"
 #include "campaign.h"
 #include "collision.h"   /* #164 corpse_ground_tilt's down trace (collision.c is linked; no BSP loaded: coll_loaded() 0, every body upright) */
+#include "finite_f32.h"   /* its NaN guard (F-B10-CORPSE-TILT-NAN) */
 #include "corpse.h"
 #include "gameplay.h"
 #include "weapon.h"
