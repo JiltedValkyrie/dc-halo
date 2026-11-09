@@ -13,6 +13,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 import zlib
 from tools.net import opence_content as content
 
@@ -160,10 +161,10 @@ class ContentFormat(unittest.TestCase):
             self.assertNotIn(name, c)
 
     def test_native_oracle_and_c_gates(self):
-        source = os.environ.get("OPENCE_SOURCE")
+        source = pinned_opence()
         if not source or not CC:
             self.skipTest("requires OPENCE_SOURCE and host compiler")
-        root = Path(source).parent
+        root = Path(source)
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             native = oracle(root, tmp)
@@ -210,11 +211,12 @@ class ContentFormat(unittest.TestCase):
         changed[meleeoff + 32] = 255
         with self.assertRaisesRegex(ValueError, "damage binding mismatch"):
             content.export(source, ti, changed, info, os.environ[names[2]])
-        if not CC or not os.environ.get("OPENCE_SOURCE"):
-            self.fail("private C reader requires host compiler and pinned native oracle")
+        pinned = pinned_opence()
+        if not CC or not pinned:
+            self.skipTest("private C reader requires host compiler and pinned native oracle")
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            (tmp / "native.bin").write_bytes(oracle(Path(os.environ["OPENCE_SOURCE"]).parent, tmp))
+            (tmp / "native.bin").write_bytes(oracle(Path(pinned), tmp))
             (tmp / "content.bin").write_bytes(data)
             exe = tmp / "private-reader.exe"
             subprocess.run([CC, "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",

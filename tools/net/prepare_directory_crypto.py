@@ -24,12 +24,21 @@ def native_function(source, name):
         raise ValueError(f'expected one pinned native function: {name}')
     return matches[0]
 
+def require_pin(source, revision):
+    """Plain message when the checkout lacks the pinned commit; git's own error names neither the pin nor the fix."""
+    held = subprocess.run(['git', '-c', f'safe.directory={Path(source).as_posix()}', '-C', str(source), 'cat-file', '-e',
+                           revision + '^{commit}'], capture_output=True)
+    if held.returncode:
+        raise SystemExit(f'OpenCE checkout lacks pinned commit {revision}. Run: git -C <OPENCE_SOURCE> fetch origin {revision} '
+                         '(no checkout needed). See docs/MULTIPLAYER_BUILD.md.')
+
 def prepare(source: Path, output: Path):
     source, output = source.resolve(), output.resolve()
     if output == source or source in output.parents:
         raise ValueError('output must be outside upstream checkout')
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise FileExistsError('use a fresh or empty output directory; existing artifacts are preserved')
+    require_pin(source, OPENCE_REVISION)
     output.mkdir(parents=True, exist_ok=True)
     snapshots = output / 'pinned_source'
     snapshots.mkdir(exist_ok=True)

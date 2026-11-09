@@ -149,13 +149,13 @@ static inline unsigned net_play_held(const net_play_t *p) {
     return n;
 }
 /* The held slot this HELLO claims: its last nonce (this console, not reset). Failing that the same name and colour (a console that was reset), never the default name anyone wears. -1 none. */
-static inline int net_play_hold_claim(const net_play_t *p, const uint8_t *b, unsigned n) {
+static inline int net_play_hold_claim(const net_play_t *p, const uint8_t *b, unsigned n) {   /* name and colour prove nothing to a match that takes no newcomers: with late join off only the nonce claims */
     if (n < NET_HELLO_BYTES) return -1;
     const uint32_t last = n >= NET_HELLO_REJOIN_BYTES ? net_get32(b + 23) : 0u;
     char name[NET_NAME_LEN + 1];
     net_get_name(name, b + 7);
     for (unsigned k = 0; last && k < NET_MAX_GUESTS; k++) if (p->slot[k].state == NET_SLOT_HELD && p->slot[k].nonce == last) return (int)k;
-    if (!name[0] || !strcmp(name, "SPARTAN")) return -1;
+    if (!p->late || !name[0] || !strcmp(name, "SPARTAN")) return -1;
     for (unsigned k = 0; k < NET_MAX_GUESTS; k++) if (p->slot[k].state == NET_SLOT_HELD && p->slot[k].colour == b[6] && !strcmp(p->slot[k].name, name)) return (int)k;
     return -1;
 }

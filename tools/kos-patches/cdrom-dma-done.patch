@@ -26,7 +26,7 @@ index 116c500..c05fd8a 100644
 +   DMA inside the syscall and raises its interrupt there, so the count was always taken.
 +   Fix: no DMA starts with a count left over (drained: re4dc_cdrom_stale_done), and a DMA read returns only with the
 +   GD-DMA engine idle (SB_GDST, 1 s bound) and nothing left to signal (an open completion is closed here:
-+   re4dc_cdrom_early_done). Both counters are shown on the crash screen. */
++   re4dc_cdrom_early_done). Nothing in this repository reads either counter: they are for a debugger. */
 +unsigned re4dc_cdrom_stale_done, re4dc_cdrom_early_done;
 +static void re4dc_dma_drain(void) {
 +    int old = irq_disable();

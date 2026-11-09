@@ -1,6 +1,8 @@
 # MP-only authenticated directory runtime. Immutable dependency preparation;
 # no source or library installed into shared SDK. OPENCE_SOURCE is private config.
 DIRECTORY_DEPS ?= build/directory-deps
+# Environment or make argument first (tools/build-game.ps1 exports it), else config/config.local. Lazy: campaign targets never read it.
+OPENCE_SOURCE ?= $(shell sed -n 's/^OPENCE_SOURCE=//p' config/config.local 2>/dev/null | tail -n 1 | tr -d '\r')
 DIRECTORY_TLS = $(DIRECTORY_DEPS)/mbedtls
 DIRECTORY_NATIVE = $(DIRECTORY_DEPS)/native
 DIRECTORY_TLS_NAMES = aes asn1parse asn1write bignum bignum_core cipher cipher_wrap constant_time ctr_drbg ecdh ecdsa ecp ecp_curves entropy gcm hkdf md oid pk pk_ecc pk_wrap pkparse platform platform_util sha256 sha512 ssl_ciphersuites ssl_client ssl_msg ssl_tls ssl_tls12_client x509 x509_crt

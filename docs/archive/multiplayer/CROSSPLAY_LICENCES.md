@@ -44,7 +44,7 @@ Files were not read one by one against upstream for this first pass.
 | Gateway helper (`tools/browser-test/gateway/`) | Links libslirp v4.9.1, BSD-3-Clause, pinned in `dependencies.json` | Pin read | Keep its notice with any shipped helper |
 | Directory server | AGPL-3.0, moved out of this repository, see below | `LICENSE` in its own repository | Published: https://github.com/lamb2k/dce-directory-server |
 | `src/net/xp_tunnel.*`, `src/net/xp_route*`, `tests/xp_tunnel_test.c`, `tests/xp_live.c` | Written new for this repo, following the wire format and key derivation of ChupathingyCE `port/linux/src/p2p.c`, `p2p_signal.c`, `p2p_crypto.c` at `a693af69`. Treated as **derived from GPL-3.0-or-later** code | Written in this lane; those sources were read | Accepted below |
-| `third_party/kcp/` | KCP copied unchanged from ChupathingyCE `a693af69` | MIT notice kept in `third_party/kcp/LICENSE` | Keep the notice |
+| `third_party/kcp/` | KCP copied from ChupathingyCE `a693af69` with two local edits: `ikcp.c` clamps the measured round trip to `IKCP_RTO_MAX` (a peer sets the echoed time, which could overflow the arithmetic), and `ikcp.h` uses `offsetof` in `IOFFSETOF` | MIT notice kept in `third_party/kcp/LICENSE` | Keep the notice |
 | KCP (`port/third_party/kcp` upstream) | Third-party library the tunnel uses | Licence read: MIT | Keep its notice with the source and any image |
 
 ## Owner decision (2026-11-06)
@@ -57,7 +57,7 @@ The owner accepted the GPL and AGPL terms: "I'm good with all. terms".
 - **Official server:** runs OpenCE with a small patch of ours, and its exact source is public, as the AGPL asks of a hosted service: https://github.com/lamb2k/opence-dce-server, commit `0800fdf2c35fdbcb3a177d7142f7decbc70544df`. Its server notice links to that commit. Any new server patch is published there before it runs.
 - **Repo licence:** the other code is not relicensed. The README's MIT statement and OpenCE's AGPL terms remain side by side, as they did before crossplay.
 - **Hosting for others:** AGPL requires offering the source to users of any service we host from AGPL-derived code. Publish that source when deploying one.
-- **Open (#72):** no repository tool writes `LICENSES.TXT` yet, so no disc built from this tree carries these texts or the source offer. Lead ruling 2026-11-07 on #72 holds the plan.
+- **Open (#72):** no repository tool writes `LICENSES.TXT` yet, so no disc built from this tree carries these texts or the source offer (the Release 1 stage had a hand-added copy). Lead ruling 2026-11-07 on #72 holds the plan.
 - **Image contents:** licence files include the KCP and Monocypher notices, and derived files keep upstream copyright notices.
 
 ## What Build 15 ships, checked 2026-11-07

@@ -30,3 +30,9 @@ Release flags against base 42c8435a: text 2,358,920 -> 2,618,680 B, data 16,908 
 Workers in a directory job (not in _end): three 32 KB stacks, one 16 KB setup stack, 16,384 B TLS input.
 
 Not measured: MP_OPENCE image, publisher TLS during a match, modem; campaign, FIREFIGHT, OUTPOST on the MP ELF.
+
+## Not in this record
+
+- AICA and SFX: not measured in these runs. The review's size check found AICA unchanged against the base; no per-map row exists here.
+- Crossplay ON images: no row. They stay parked until a PARITYTEST LOADRAM row exists (Blood Gulch, the smallest map and FIREFIGHT; heap at least 2,048 KB, VRAM at least 256 KB, UPFAIL 0).
+- End of load outside match modes: no number.

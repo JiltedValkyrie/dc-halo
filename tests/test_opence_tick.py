@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "899219cc0a14b03bc12f0517a1e9ee4c37158af8"
@@ -31,11 +32,10 @@ class NativeTick(unittest.TestCase):
                     print(mode, result.stdout.strip())
 
     def test_pinned_native_frame_budget(self):
-        if not CC or not os.environ.get("OPENCE_SOURCE"):
+        pinned = pinned_opence()
+        if not CC or not pinned:
             self.skipTest("requires host compiler and pinned OpenCE source")
-        source = Path(os.environ["OPENCE_SOURCE"])
-        if source.name == "source":
-            source = source.parent
+        source = Path(pinned)
         raw = subprocess.run(["git", "-C", str(source), "show", REVISION + ":source/game/game_time.c"],
                              capture_output=True, check=True, timeout=30).stdout
         native = raw.decode("utf-8")

@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 from tools.net.prepare_directory_tls import prepare as tls_prepare
 from tools.net.prepare_directory_crypto import prepare as crypto_prepare
 from tools.net.provision_directory_seed import package
@@ -96,7 +97,7 @@ class DirectoryRuntime(unittest.TestCase):
 
     def test_actual_c_http_seed_faults(self):
         cc=shutil.which(os.environ.get('CC','cc'))
-        source=os.environ.get('OPENCE_SOURCE')
+        source=pinned_opence()
         if not cc or not source or os.name!='posix':
             self.skipTest('requires Linux host compiler and pinned OPENCE_SOURCE')
         with tempfile.TemporaryDirectory() as temp:
