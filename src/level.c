@@ -369,8 +369,7 @@ static uint8_t holo_flip_type_of(const char *name);
 static int sword_reaches(const float c[3], float r);
 static int muzzle_reaches(const float c[3], float r);   /* #182: ROOM LIGHT, a muzzle light this tick or the last */
 static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain);
-#define MUZZLE_GLOW_K 0.5f      /* #182: an object takes a muzzle light at sword_glow_object's weight */
-#define MUZZLE_GLOW_FP_K 0.25f  /* the first person gun and arms at half (Gouache b9: at 0.5 wu the full weight paints them solid) */
+#define MUZZLE_GLOW_K 0.5f   /* #182: a muzzle light's fold weight (sword_glow_object's): half the light (Gouache b9: K 1.0 on the held gun and arm paints them solid) */
 /* Planar fog (src/planarfog.h: OpenCE's BSP fog planes, the a10a smoke): bsp/<name>.dcf, the camera cluster's fog each frame (pfog_frame, render_world),
  * drawn by draw_planar_fog over the opaque world through draw_chunk's detail path (pfog_fill: the density rides in the unused u, pack_color). */
 static planarfog_set_t pfog_set;
@@ -13887,8 +13886,8 @@ static void muzzle_light_note(int owner, const float pos[3], unsigned kind) {
     m->live = 1;
 }
 static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_lights)); }
-/* #182: a muzzle light lit on this tick or the last (weapons.c:1054), into the ambient of a sphere it reaches: gain x colour x (1 - d^2 / r^2); gain 0.5 for an object
- * (MUZZLE_GLOW_K, sword_glow_object's weight), half that for the first person gun and arms (MUZZLE_GLOW_FP_K). */
+/* #182: a muzzle light lit on this tick or the last (weapons.c:1054), into the ambient of a sphere it reaches: gain x colour x (1 - d^2 / r^2); gain MUZZLE_GLOW_K
+ * for an object and for the first person gun and arms alike. */
 static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain) {
     for (int k = 0; k < MUZZLE_LIGHTS_MAX; k++) {
         const muzzle_light_t *m = &muzzle_lights[k];
@@ -18828,7 +18827,7 @@ static void draw_viewmodel(int translucent) {
         static objlight_lighting_t fp_lit;   /* the tracked lighting plus the baked lamps at the eye (ROOM LIGHT, lamp_glow_object) */
         fp_lit = fp_light.lighting;
         lamp_glow_object(cam, 0.25f, &fp_lit, 0);   /* live_lights 0: the first person gun takes the lamp fold, never the live point lights */
-        muzzle_glow_object(cam, 0.25f, &fp_lit, MUZZLE_GLOW_FP_K);   /* #182: the shot lights the gun and arms at every level but SIMPLE, at half weight */
+        muzzle_glow_object(cam, 0.25f, &fp_lit, MUZZLE_GLOW_K);   /* #182: the shot lights the gun and arms at every level but SIMPLE (no live light reaches them) */
         light = &fp_lit;
     }
     const int skull = skull_hand_view();   /* #33 / #39 (F-SKULL-HELD-FIX): the held skull at the right hand, the ARMS posed by the weapon's own clips (melee too), no gun */
