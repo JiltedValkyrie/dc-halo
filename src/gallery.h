@@ -585,7 +585,7 @@ static inline int gallery_vmu_role(int index) { return index == 0 ? GALLERY_VMU_
 
 /* ---- the gallery video profile (user 2026-10-22: "Xtreme settings for everything... ultra max everything", "like the Shenmue Passport") ----
  * The gallery runs on its own copy of video_t: every quality knob of the VIDEO tabs at its top value, whatever the player chose; the player's
- * settings are never written. Kept from the player: WIDESCREEN and HUD MARGIN, which describe the TV, not a quality. tests/test_gallery.py
+ * settings are never written. Kept from the player: WIDESCREEN, HUD MARGIN and FILTER, which describe the TV, not a quality. tests/test_gallery.py
  * fails when menu.h video_t gains a field this function does not name. Where a knob draws nothing in the gallery yet (no BSP: no light grid,
  * no lamps, no floor for a shadow), level_gallery says so in its serial row. */
 static inline void gallery_video_profile(video_t *out, const video_t *player) {
@@ -593,6 +593,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     memset(&v, 0, sizeof(v));
     v.widescreen = player ? player->widescreen : 0;                          /* DISPLAY: the player's TV */
     v.hud_margin = player ? player->hud_margin : HUD_MARGIN_DEFAULT;          /* DISPLAY: the player's TV */
+    v.crt_filter = player ? player->crt_filter : VIDEO_CRT_OFF;               /* DISPLAY: the player's TV (FILTER, #155; a picture look, no quality) */
     v.campaign_fov = 70; /* Campaign-only option: viewer keeps its own 70-degree lens. */
     v.res_index = VIDEO_RES_DEFAULT;                                          /* DISPLAY: 640x480 */
     v.anti_aliasing = VIDEO_AA_COUNT - 1;                                     /* EFFECTS: 2X */

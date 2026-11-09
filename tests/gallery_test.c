@@ -634,10 +634,10 @@ int main(void) {
     video_t player;
     memset(&player, 0, sizeof(player));
     video_apply_preset(&player, VIDEO_PRESET_PERFORMANCE);
-    player.widescreen = 1; player.hud_margin = 1; player.age = 55;
+    player.widescreen = 1; player.hud_margin = 1; player.age = 55; player.crt_filter = VIDEO_CRT_FLAT;
     video_t g;
     gallery_video_profile(&g, &player);
-    CHECK(g.widescreen == 1 && g.hud_margin == 1, "the player's display kept");
+    CHECK(g.widescreen == 1 && g.hud_margin == 1 && g.crt_filter == VIDEO_CRT_FLAT, "the player's display kept (FILTER too, #155)");
     CHECK(g.res_index == VIDEO_RES_DEFAULT && video_res_width[g.res_index] == 640, "640x480");
     CHECK(g.anti_aliasing == VIDEO_AA_2X, "AA 2X");
     CHECK(g.draw_distance == VIDEO_DRAW_COUNT - 1 && video_draw_scale[g.draw_distance] == 1.0f, "draw 100%%");
@@ -663,7 +663,7 @@ int main(void) {
               g.object_distance >= q.object_distance && g.armour_detail >= q.armour_detail, "preset %d sets a knob above the gallery", preset);
     }
     gallery_video_profile(&g, NULL);
-    CHECK(g.widescreen == 0 && g.hud_margin == HUD_MARGIN_DEFAULT, "no player: defaults for the display");
+    CHECK(g.widescreen == 0 && g.hud_margin == HUD_MARGIN_DEFAULT && g.crt_filter == VIDEO_CRT_OFF, "no player: defaults for the display");
 
     /* D-PAD TURN: the ramp, the cap, the snap stop, the reversal; at the locked 1/30 s frame and at 1/60 s */
     for (int fps = 30; fps <= 60; fps += 30) {

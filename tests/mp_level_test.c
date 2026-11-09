@@ -170,13 +170,13 @@ static void video(void) {
     video_t saved, v;
     memset(&saved, 0, sizeof(saved));
     video_apply_preset(&saved, VIDEO_PRESET_XTREME);
-    saved.res_index = 2; saved.widescreen = 1; saved.hud_margin = 3; saved.age = 77; saved.frame_rate = VIDEO_FPS_UNCAPPED; saved.flash_sens = 4;
+    saved.res_index = 2; saved.widescreen = 1; saved.hud_margin = 3; saved.age = 77; saved.frame_rate = VIDEO_FPS_UNCAPPED; saved.flash_sens = 4; saved.crt_filter = VIDEO_CRT_TV;
     const video_t keep = saved;
     video_mp_profile(&saved, &v);
     const video_preset_t *p = &video_presets[VIDEO_PRESET_DEFAULT];
     CHECK(v.object_detail == p->object_detail && v.draw_distance == p->draw_distance && v.particles == p->particles && v.object_distance == p->object_distance);
     CHECK(v.object_shadows == p->object_shadows && v.reflection_armour == p->reflection_armour && v.cutscene_detail == p->cutscene_detail);
-    CHECK(v.res_index == 2 && v.widescreen == 1 && v.hud_margin == 3 && v.age == 77 && v.flash_sens == 4);   /* the player's picture */
+    CHECK(v.res_index == 2 && v.widescreen == 1 && v.hud_margin == 3 && v.age == 77 && v.flash_sens == 4 && v.crt_filter == VIDEO_CRT_TV);   /* the player's picture (FILTER, #155, too) */
     CHECK(v.frame_rate == VIDEO_FPS_CAP30);
     CHECK(!memcmp(&saved, &keep, sizeof(keep)));   /* the saved set is not touched */
     video_t again = v;

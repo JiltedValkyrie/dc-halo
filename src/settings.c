@@ -280,6 +280,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[329] = (uint8_t)(m->video.shader_snow < 0 || m->video.shader_snow >= VIDEO_SNOW_VALUES ? 0 : m->video.shader_snow);
 #endif
     out[325] = (uint8_t)(m->video.flash_sens >= 0 && m->video.flash_sens < VIDEO_FLASH_SENS_COUNT ? m->video.flash_sens : VIDEO_FLASH_SENS_DEFAULT);
+    out[343] = (uint8_t)(m->video.crt_filter >= 0 && m->video.crt_filter < VIDEO_CRT_COUNT ? m->video.crt_filter : VIDEO_CRT_OFF);   /* FILTER (#155): byte 343, optional, no version step */
     memcpy(out, "HALO", 4);
     out[4] = VERSION;
     out[5] = (uint8_t)m->music_enabled;
@@ -357,6 +358,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->video.shader_grass = version >= 42 && size >= SETTINGS_SIZE_TEST && data[328] < VIDEO_GRASS_VALUES ? data[328] : 0;
     m->video.shader_snow = version >= 42 && size >= SETTINGS_SIZE_TEST && data[329] < VIDEO_SNOW_VALUES ? data[329] : 0;
 #endif
+    m->video.crt_filter = size >= SETTINGS_SIZE && data[343] < VIDEO_CRT_COUNT ? data[343] : VIDEO_CRT_OFF;   /* FILTER (#155): byte 343; a save shorter than 344 bytes reads OFF */
     m->video.flash_sens = size >= SETTINGS_SIZE_V40 && data[325] < VIDEO_FLASH_SENS_COUNT ? data[325] : VIDEO_FLASH_SENS_DEFAULT;   /* FLASHLIGHT SENSITIVITY: byte 325, a shorter save (a v39 or older one never had it) takes 125 % */
     m->unlocks = size >= SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;
     {   /* DEBUG (byte 322): OFF from a shorter save; menu_sanitize clears them again on a release image */

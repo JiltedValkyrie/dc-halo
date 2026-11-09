@@ -71,6 +71,7 @@ typedef struct {
     int widescreen;   /* SCREEN SHAPE (VIDEO_SHAPE_*): the TV's shape; the frame is squeezed to it by video_xsq() and the user stretches the picture on the TV (HALOCFG v32; before it 0 off, 1 on = 16:9) */
     int res_index;    /* index into video_res_width[]: the video mode in levels and cutscenes (VIDEO_RES_WIDE: 768x480, main menu only, see video_wide_fix) */
     int hud_margin;   /* 0..3: how far the HUD keeps from the screen edges (a TV overscans, the HUD is anchored to the corners) */
+    int crt_filter;   /* FILTER (#155): VIDEO_CRT_OFF / VIDEO_CRT_FLAT / VIDEO_CRT_TV. Not a QUALITY knob (no preset sets it). HALOCFG byte 343 (optional; a save without it: OFF) */
     /* Dreamcast performance options (VIDEO and VIDEO MORE pages), not in OpenCE; every default is the behaviour before them.
      * level.c video_apply_options reads them at level start and on every resume. */
     int draw_distance;    /* index into video_draw_scale[]: gameplay far clip and object ranges */
@@ -228,7 +229,7 @@ void vmu_screens_migrate(int screens[VMU_SLOTS], uint8_t *spare);   /* a save st
 enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_SHINE, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_INFO = VIDEO_TABS, VIDEO_TAB_RENDER, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS, VIDEO_TAB_SKULLS,
        VIDEO_TABS_ALL };   /* INFO .. SKULLS: PAGE_DEBUG's tabs (SETTINGS > DEBUG, dev images only), the same row table and input as PAGE_VIDEO */
 typedef enum {
-    VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS,    /* DISPLAY */
+    VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_FILTER, VROW_DEFAULTS,    /* DISPLAY */
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
     VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
@@ -269,6 +270,8 @@ float video_flashlight_sens(const video_t *v);   /* the scale: 0.50 .. 2.00 (1.0
 #define VIDEO_FPS_COUNT 2
 extern const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS];
 extern const int video_tab_row_count[VIDEO_TABS_ALL];
+/* FILTER (#155, a Halo: DCE addition): the picture's screen look. Stored in HALOCFG byte 343 (settings.c); no preset sets it */
+enum { VIDEO_CRT_OFF, VIDEO_CRT_FLAT, VIDEO_CRT_TV, VIDEO_CRT_COUNT };
 #define HUD_MARGIN_MAX 3
 #define HUD_MARGIN_DEFAULT 2
 #define VIDEO_RES_COUNT 3

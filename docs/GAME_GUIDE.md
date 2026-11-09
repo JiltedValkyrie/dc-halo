@@ -13,8 +13,8 @@ Hold LEFT / RIGHT on sliders: one immediate step, then one step every 140 ms aft
 SETTINGS (main menu or pause) > VIDEO. The page has five tabs, switched with the **LT and RT triggers** (keyboard: Q and E, or
 PgUp and PgDn): **DISPLAY**, **DISTANCE**, **OBJECTS**, **SHINE** and **EFFECTS**. **WATER RIPPLES** (OFF, 25 / 50 / 75 / 100 %, a busier moving surface) is set by QUALITY: OFF on Performance and Balanced, 100 % on Fidelity and Xtreme. **MIP BIAS** (sharper far textures on the world and first-person models) is 0.75 on every QUALITY preset and saved (Pillar of Autumn: 1.00 always); its row (1.00, 0.75) is in test images only. Test images only: **WATER DEPTH TEST** (OFF, LADDER, RIPPLE, NEAR; not saved, compares water edges), **FORCE DETAIL** (OFF, 49, 37, 27, 18, 9 m), **DETAIL FADE** (70, 85 %; neither saved), **GRASS** (OFF, SOFT, SHARP: blades within 9 metres, SOFT also rough turf within 18; SHARP applies from the next level, on one grassy level only) and **SNOW** (OFF, LOW, HIGH: a soft crust within 18 metres) are OFF by default, in no preset. **QUALITY** is in **DISPLAY** only.
 It (Performance, Balanced, Fidelity, Xtreme) sets resolution, anti-aliasing and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
-to set them all. Defaults are **Balanced**. Screen shape and HUD margin are never part of a preset
-(RESTORE DEFAULTS still resets them: screen shape 4:3, HUD margin medium).
+to set them all. Defaults are **Balanced**. Screen shape, HUD margin and filter are never part of a preset
+(RESTORE DEFAULTS still resets them: screen shape 4:3, HUD margin medium, filter off).
 
 Distances are shown in metres. Halo measures in world units (1 world unit = 10 feet = 3.048 m), so 16 world units is 49 m.
 
@@ -94,6 +94,7 @@ The blood takes sprites from the same count, and the splats share the scorch mar
 | Campaign FOV (DISPLAY) | 40 to 90 degrees, steps of 1 | Campaign gameplay horizontal view, including vehicle view and weapon zoom. Narrower views show less of the world. Performance / Balanced / Fidelity 60 degrees; Xtreme 70 degrees. Cinematics, scripted cameras, the model viewer and OUTPOST / FIREFIGHT keep their own lenses. Screen shape still widens the horizontal view. Applies on resume. |
 | Frame rate (DISPLAY) | 30 cap / uncapped | 30 cap, in every preset (none sets it; RESTORE DEFAULTS puts it back). 30 cap locks the picture to 30 frames a second. Uncapped draws a frame every refresh, up to 60: it mostly smooths the camera and aim, not the actors. Applies at once, also from the pause menu. ONI DATABASE (the model viewer) is always 30 and ignores the row. OUTPOST FIREFIGHT has its own FRAME RATE row (see OUTPOST FIREFIGHT). |
 | HUD margin | none / small / medium / large | medium (24x18 px in from the edges) |
+| Filter (DISPLAY) | off / CRT (FLATSCREEN) / CRT (DAD'S TV) | off. A picture look for the TV: CRT (FLATSCREEN) is an old flat set, fine lines and a soft glow; CRT (DAD'S TV) is a tube set, with lines, glow and rounded corners. Off is the clean picture. No preset sets it (changing it never makes the preset CUSTOM); RESTORE DEFAULTS puts it back to off. |
 
 ### MEMORY on the card
 
@@ -103,7 +104,7 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 
 | Tab | Rows |
 |---|---|
-| DISPLAY | Quality, Screen shape, Resolution, Frame rate, Anti-aliasing, Field of view, HUD margin, Restore defaults |
+| DISPLAY | Quality, Screen shape, Resolution, Frame rate, Anti-aliasing, Field of view, HUD margin, Filter, Restore defaults |
 | DISTANCE | Draw distance, Object distance, Far props, Detail distance, Reflection distance |
 | OBJECTS | Object detail, Cutscene detail, Object lighting, Object shadows, Armour detail, Flashlight on objects, Flashlight sensitivity, Chest motion |
 | SHINE | Wall + glass shine, Vehicle shine, Character shine |
@@ -173,7 +174,7 @@ playing when you go back to the menu.
 - Its own video settings, whatever the VIDEO tabs say (yours are not changed): every option at its top value, 640x480,
   ANTI-ALIASING 2X, DRAW DISTANCE 100%, DETAIL 73 m, OBJECT DETAIL XTREME, every reflection at MAX,
   REFLECTION DISTANCE 98 m, ARMOUR DETAIL on, PARTICLES 256, no texture cap, plus the graphics chip's super-sampled
-  texture filter. Only WIDESCREEN and HUD MARGIN are yours (they describe your TV). OBJECT LIGHTING and OBJECT SHADOWS
+  texture filter. Only WIDESCREEN, HUD MARGIN and FILTER are yours (they describe your TV). OBJECT LIGHTING and OBJECT SHADOWS
   use the viewer's lights and floor. CALIBUR and WORLD SERIES use each character's custom shadow shell when available.
 - Quality: the HEROES, HUMANS and ENEMY tabs come from the viewer's own pak, gallery.pak (build it with `python tools/assets/build_gallery.py`, which
   reads the Xbox disc image and writes assets_build/gallery/disc1 and disc2; the disc build stages disc1's, or the one DISC_GALLERY names, in the
@@ -272,7 +273,7 @@ LONG ENCOUNTER or ENDING; every other page plays the reader's usual theme. A son
   **EASY** is easier still: at most **5 alive** at once, **20 seconds** between waves, and never more than **55 %** of full damage a hit.
 - **FRAME RATE**: **60** (the default) or **30** (departure: Halo runs at 30). **60**: for that run only, every video option is the **PERFORMANCE**
   preset's (resolution 640x480, anti-aliasing off, and the rest of the Performance column of Presets in Video settings) and a frame is drawn every
-  screen refresh, up to **60 fps**; screen shape and HUD margin stay yours. Changes made in the pause menu's VIDEO pages during that run last for the run
+  screen refresh, up to **60 fps**; screen shape, HUD margin and filter stay yours. Changes made in the pause menu's VIDEO pages during that run last for the run
   only. Your saved settings are not changed and nothing is written to HALOCFG for it. 60 is the most it can show, not a promise: crowded waves (12 alive,
   14 on LEGENDARY, 16 in MAYHEM) cannot always keep it. Then the run does not jump between 60 and 30: after 3 late frames in half a second it holds a
   **steady 30**, and it tries 60 again only after **2 seconds** in which every frame had room to spare (if 60 fails again at once it waits 4, 8, up to

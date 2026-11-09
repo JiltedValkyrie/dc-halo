@@ -254,7 +254,7 @@ int (*menu_debug_cluster_valid)(int cluster);
  * shaders only: level.c ng_resolve), ENEMY HIDE/SLEEP (a match neither hides by range nor sleeps: level.c veil_on, gameplay_set_awake_range). Kept: WATER
  * RIPPLES (match maps have water). The saved values stay as they are. */
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
-    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS },
+    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_FILTER, VROW_DEFAULTS },
     { VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
     { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS },
     { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
@@ -270,13 +270,13 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT },   /* SKULLS (off in a match, greyed) */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4, 6, 3, 7, 7, 2, 8, 8, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 4, 6, 3, 7, 7, 2, 8, 8, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4, 6, 3, 3, 7, 2, 8, 8, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 4, 6, 3, 3, 7, 2, 8, 8, 1 };
 #endif
 #else
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
-    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS },
+    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_FILTER, VROW_DEFAULTS },
     { VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
     { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
@@ -292,9 +292,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 5, 8, 3, 9, 7, 3, 9, 9, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 5, 8, 3, 9, 7, 3, 9, 9, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 5, 8, 3, 3, 7, 3, 9, 9, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 5, 8, 3, 3, 7, 3, 9, 9, 1 };
 #endif
 #endif
 const int video_object_order[VIDEO_OBJECT_DETAIL_LEVELS] = { VIDEO_OBJECT_DYNAMIC, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY, VIDEO_OBJECT_XTREME };
@@ -386,6 +386,7 @@ static void video_defaults(menu_t *m) {
     m->video.widescreen = 0;
     m->video.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
+    m->video.crt_filter = VIDEO_CRT_OFF;
     m->video.age = VIDEO_AGE_DEFAULT;
     video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 }
@@ -639,6 +640,7 @@ void menu_sanitize(menu_t *m) {
     m->video.widescreen = clamp(m->video.widescreen, 0, VIDEO_SHAPE_COUNT - 1);
     m->video.res_index = clamp(m->video.res_index, 0, VIDEO_RES_COUNT - 1);
     m->video.hud_margin = clamp(m->video.hud_margin, 0, HUD_MARGIN_MAX);
+    m->video.crt_filter = clamp(m->video.crt_filter, 0, VIDEO_CRT_COUNT - 1);   /* FILTER (#155): a byte past the last value reads OFF in settings_unpack */
     m->video.draw_distance = clamp(m->video.draw_distance, 0, VIDEO_DRAW_VALUES - 1);
     m->video.object_detail = clamp(m->video.object_detail, 0, VIDEO_OBJECT_DETAIL_LEVELS - 1);
     if (m->video.cutscene_detail != VIDEO_CUT_ANY) m->video.cutscene_detail = clamp(m->video.cutscene_detail, 0, VIDEO_DETAIL_LEVELS - 1);
@@ -730,6 +732,7 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_CAMPAIGN_FOV: return ends_at(v->campaign_fov - VIDEO_FOV_MIN, VIDEO_FOV_MAX - VIDEO_FOV_MIN + 1);
         case VROW_FRAME_RATE: return ends_at(v->frame_rate, VIDEO_FPS_COUNT);
         case VROW_HUD_MARGIN: return ends_at(v->hud_margin, HUD_MARGIN_MAX + 1);   /* A wraps it; LEFT / RIGHT stop */
+        case VROW_FILTER: return ends_at(v->crt_filter, VIDEO_CRT_COUNT);   /* #155: as HUD MARGIN, A wraps it; LEFT / RIGHT stop */
         case VROW_DRAW_DISTANCE: return ends_at(video_draw_pos(v->draw_distance), VIDEO_DRAW_VALUES);
         case VROW_DETAIL_DISTANCE: return ends_at(v->detail_distance, VIDEO_DETAIL_DISTANCE_COUNT);
         case VROW_OBJECT_DISTANCE: return ends_at(v->object_distance, VIDEO_OBJECT_DISTANCE_COUNT);
@@ -799,7 +802,7 @@ static void video_request(menu_t *m, const video_t *next, int xtreme) {
 
 /* Every video option, on every tab: VIDEO's RESTORE DEFAULTS and the hub's RESTORE ALL DEFAULTS. */
 static void video_restore(menu_t *m) {
-    { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
+    { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.flash_sens = VIDEO_FLASH_SENS_DEFAULT; pending.crt_filter = VIDEO_CRT_OFF;
 #if SHADERS_TEST
       pending.shader_grass = 0; pending.shader_snow = 0; pending.shader_water_z = 0; pending.shader_force_detail = 0; pending.shader_detail_fade = 0;
 #endif
@@ -2229,6 +2232,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 int margin = m->video.hud_margin + ((movement & INPUT_LEFT) ? -1 : 1);
                 if (margin < 0 || margin > HUD_MARGIN_MAX) { if (!accept) return MENU_SILENT; margin = margin < 0 ? HUD_MARGIN_MAX : 0; }
                 m->video.hud_margin = margin;
+                break;
+            }
+            case VROW_FILTER: {   /* #155: OFF, CRT (FLATSCREEN), CRT (DAD'S TV); LEFT / RIGHT stop at the ends, A wraps (as HUD MARGIN); no preset sets it */
+                if (!horizontal && !accept) return MENU_SILENT;
+                int filter = m->video.crt_filter + ((movement & INPUT_LEFT) ? -1 : 1);
+                if (filter < 0 || filter >= VIDEO_CRT_COUNT) { if (!accept) return MENU_SILENT; filter = filter < 0 ? VIDEO_CRT_COUNT - 1 : 0; }
+                m->video.crt_filter = filter;
                 break;
             }
             case VROW_DEFAULTS:   /* every video option, on every tab */
