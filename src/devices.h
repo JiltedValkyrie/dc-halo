@@ -42,6 +42,7 @@ typedef struct {
     float to_node[12];           /* model space -> that node's CURRENT space (to_node_bind * inverse skin) */
     uint8_t featured;            /* the caller made this part a feature of the biped mover (doorfeat.pak): devices_trace_unfeatured skips it while its device is at rest */
     uint8_t open_hidden;         /* a graph-less door's model box: its mesh is hidden once the device is fully open (level.c door_open_hidden), so the box is gone too (devices_box_open_passable) */
+    uint8_t melee_material;      /* the coll tag's OpenCE material type + 1 (doorcoll.pak part pad, level.c add_door_boxes), 0 none: devices_melee_material */
 } device_box_t;
 typedef struct {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
@@ -105,6 +106,8 @@ int devices_box_open_passable(const devices_t *d, unsigned box);
 int devices_box_at_rest(const devices_t *d, unsigned box);   /* its device does not move (position velocity 0) and is present */
 /* devices_trace that also names the device (the placement id) it hit first, -1 on a miss. */
 float devices_trace_hit(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3], int *hit_id);
+/* The material type (OpenCE global material type) of a machine's collision for the melee hit sound: the first box of device id that has one, 0xFFFF none. */
+unsigned devices_melee_material(const devices_t *d, unsigned id);
 /* machine_try_to_open_with_damage (device_machines.c:170): a machine placed "opened by melee attack" (machine flag bit 3) is set to its
  * open position at once (device_set_actual_position 1.0). Returns 1 when it opened. */
 #define DEVICE_MACHINE_OPENED_BY_MELEE (1u << 3)

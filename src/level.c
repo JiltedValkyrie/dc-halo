@@ -8742,6 +8742,7 @@ static void add_door_boxes(const model_t *m,unsigned id,const float pos[3],const
             for(int k=0;k<3;k++) { lo[k]=part->lo[k]-.1f;hi[k]=part->hi[k]+.1f; }
             if(devices_add_model(&devices,id,pos,rot,&door_coll_models[e->first+j],part->to_node,part->node,lo,hi)>=0) {
                 devices.boxes[devices.count-1].open_hidden=m->door_named && !device_posable(m);   /* graph-less: the mesh is hidden open (door_open_hidden), so the box is (devices_box_open_passable) */
+                devices.boxes[devices.count-1].melee_material=(uint8_t)part->pad;   /* the coll tag's material type + 1 (convert_door_collision.py): the melee hit sound of this door */
                 if(door_feat_count) devices.boxes[devices.count-1].featured=1;
             }
         }
@@ -29016,8 +29017,8 @@ static float world_trace_n(void *user,const float a[3],const float b[3],float ra
 }
 
 /* world_trace plus what was struck, for the player's melee fan (units.c:9103 collision_test_vector): the BSP surface's material type and
- * the id of the door panel hit first. A door's own collision material is not baked (the coll model tags are traced without one), so a
- * door reports COLL_MATERIAL_NONE: its bash opens it (machine_try_to_open_with_damage) but plays no material sound. */
+ * the id of the door panel hit first. A door reports COLL_MATERIAL_NONE here (the coll tags are traced without planes' materials); the melee takes
+ * the door's material from its baked collision (devices_melee_material), so its bash plays the material's hit sound. */
 static float world_trace_m(void *user,const float a[3],const float b[3],float radius,unsigned *material,int *device) {
     if(trace_nm.valid && radius==trace_nm.radius && !memcmp(a,trace_nm.a,12) && !memcmp(b,trace_nm.b,12)) {   /* the segment world_trace_n just swept (trace_nm) */
         trace_nm.valid=0;
@@ -33018,6 +33019,23 @@ static void player_melee_blow(void) {
     if(!ff_tp_aim(dir,NULL)) memcpy(dir,aim_fwd,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle */
     gameplay_melee_t r=gameplay_melee(&gameplay,cam,dir,m,scale,&combat_world);
     if(r.device>=0) devices_melee_open(&devices,(unsigned)r.device);
+    if(r.device>=0 && r.material==0xFFFFu) r.material=devices_melee_material(&devices,(unsigned)r.device);   /* the door's own collision material (OpenCE unit_melee_sound takes collision.material_type of the object hit) */
+#if SERIAL_VERBOSE   /* #187 probe (PARITYTEST only): one row per player blow on a10, cap 8 per boot; reads only, no state change */
+    {
+        static unsigned melee187_rows;
+        if(melee187_rows<8 && campaign_mode && map_current()==MAP_A10) {
+            const shz_vec3_t pe=shz_vec3_add(shz_vec3_init(cam[0],cam[1],cam[2]),shz_vec3_scale(shz_vec3_init(dir[0],dir[1],dir[2]),0.8f));
+            float probe_end[3]={pe.x,pe.y,pe.z};
+            int probe_id=-1;float probe_n[3];
+            float probe_f=devices_trace_hit(&devices,cam,probe_end,0.0f,probe_n,&probe_id);
+            melee187_rows++;
+            printf("MELEE187 %u: actor %d device %d hit %d material %u | centre ray dev %d frac %.3f | dev148 valid %u bound %u absent %u mflags %u pos %.3f\n",
+                   (unsigned)melee187_rows,r.actor,r.device,r.hit,(unsigned)r.material,probe_id,(double)probe_f,
+                   (unsigned)devices.dev[148].valid,(unsigned)devices.dev[148].bound,(unsigned)devices.dev[148].absent,
+                   (unsigned)devices.dev[148].mflags,(double)devices.dev[148].position);
+        }
+    }
+#endif
     if(r.hit && r.material!=0xFFFFu) {
         uint32_t surface=weapon_melee_hit_sound(r.material);
         if(surface!=WPN_NONE) sfx_play(surface,200,128);
@@ -36832,7 +36850,19 @@ static void campaign_voice_poll(void) {
     if(voice_read!=voice_write && !voice_started && !dialogue_busy()) {
         unsigned slot=voice_read%32;
         if(!dialogue_duration_ms(voice_queue[slot].tag)) {
+#if SERIAL_VERBOSE
+            {   /* A10DOOR probe (#187): the a10 door bash (tag 2992) played or dropped by sfx_play; one row per play, cap 8 */
+                static uint32_t a10door_play_rows=0;
+                int pr=sfx_play(voice_queue[slot].tag,voice_queue[slot].volume,128);
+                if(map_current()==MAP_A10 && voice_queue[slot].tag==2992u && a10door_play_rows<8) {
+                    a10door_play_rows++;
+                    printf("A10DOOR play tag %lu: %s (chan %d), resident %lu KB\n",(unsigned long)voice_queue[slot].tag,pr<0?"DROPPED (not resident, class limit or no channel)":"played",pr,(unsigned long)(sfx_resident_bytes()/1024u));
+                }
+            }
+            voice_read++;
+#else
             sfx_play(voice_queue[slot].tag,voice_queue[slot].volume,128);voice_read++;
+#endif
         } else {
             const uint32_t speaker=voice_queue[slot].participant==0xFFFFu ? 0xFFFFFFFFu : conversation_speaker(voice_queue[slot].conversation,voice_queue[slot].participant);
             /* sound_classes.c class 46 scripted_dialog_other: 3 wu to 20 wu; a line with no resident speaker plays as before */
@@ -37301,6 +37331,12 @@ static int campaign_events(float dt) {
             voice_queue[voice_write%32].conversation=(e.aux&0x10000u) ? (uint16_t)((e.aux>>8)&255u) : 0;
             voice_queue[voice_write%32].participant=(e.aux&0x10000u) ? (uint16_t)(e.aux&255u) : 0xFFFFu;
             voice_write++;
+#if SERIAL_VERBOSE
+            if(map_current()==MAP_A10 && e.arg==2992u) {   /* A10DOOR probe (#187): the script reached the bash event; once */
+                static uint8_t a10door_queued=0;
+                if(!a10door_queued) { a10door_queued=1; printf("A10DOOR queued tag %lu aux %lu, queue depth %u\n",(unsigned long)e.arg,(unsigned long)e.aux,(unsigned)(voice_write-voice_read)); }
+            }
+#endif
             }
         } else if(e.type==CAMP_MUSIC) {
             if(e.aux==2) { campaign_music_alt=(int)e.value;dialogue_music_set_alternate(e.arg,campaign_music_alt); }
@@ -38193,6 +38229,12 @@ resident_fallback:
                 if (in->op==CAMP_OP_EVENT && in->a==CAMP_DIALOGUE && !dialogue_duration_ms(in->b) &&
                     (map_has_dialogue(map_current()) || sfx_duration_ms(in->b)))   /* a map without a dialogue index (an Alpha map): only the lines that are sound effects */
                     preload_sound(in->b);
+#if SERIAL_VERBOSE
+                    if(map_current()==MAP_A10 && in->b==2992u) {   /* A10DOOR probe (#187): the bash's preload result; once */
+                        static uint8_t a10door_pre=0;
+                        if(!a10door_pre) { a10door_pre=1; printf("A10DOOR preload list tag 2992: op %u dialogue %u (event %u, duration %lu ms, map index %d, sfx %lu ms, %lu B), resident %lu KB of %lu KB (reads only: no load)\n",(unsigned)in->op,(unsigned)in->a,(unsigned)CAMP_DIALOGUE,(unsigned long)dialogue_duration_ms(in->b),map_has_dialogue(map_current()),(unsigned long)sfx_duration_ms(in->b),(unsigned long)sfx_first_bytes(in->b),(unsigned long)(sfx_resident_bytes()/1024u),(unsigned long)(sfx_budget_bytes()/1024u)); }
+                    }
+#endif
             }
         }
         if (campaign_mode) pickup_sounds_find();
@@ -39079,6 +39121,12 @@ after_input:
 #endif
                 for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.dev[i].valid) {
                     campaign.state.door_position[i]=devices.dev[i].position;campaign.state.door_power[i]=devices.dev[i].power;
+#if SERIAL_VERBOSE
+                    if(i==148 && map_current()==MAP_A10 && devices.dev[i].position==1.0f) {   /* A10DOOR probe (#187): melee_door_2 reads 1.0 to the script; once */
+                        static uint8_t a10door_open=0;
+                        if(!a10door_open) { a10door_open=1; printf("A10DOOR device 148 position 1.0 (mflags %u, dflags %u, power %.2f), script sees it next frame\n",(unsigned)devices.dev[i].mflags,(unsigned)devices.dev[i].dflags,(double)devices.dev[i].power); }
+                    }
+#endif
                 }
                 stuck_watch_doors();   /* VERBOSE: a door near the x10 dressing starts to open */
 #if SERIAL_VERBOSE
@@ -46914,8 +46962,9 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
                                            shz_vec2_init(yaw_sc.cos, yaw_sc.sin));
         float scale = pi.run_forward_speed > 0.0f ? shz_clampf(shz_divf(forward, pi.run_forward_speed), 0.0f, 1.0f) : 1.0f;
         if (o->motion.air_ticks > 15) scale = 1.5f;
-        const gameplay_melee_t hit = gameplay_mp_human_melee(&gameplay, slot, eye, dir, melee, scale, yaw, &combat_world);
+        gameplay_melee_t hit = gameplay_mp_human_melee(&gameplay, slot, eye, dir, melee, scale, yaw, &combat_world);
         if (hit.device >= 0) devices_melee_open(&devices, (unsigned)hit.device);
+        if (hit.device >= 0 && hit.material == 0xFFFFu) hit.material = devices_melee_material(&devices, (unsigned)hit.device);
         if (hit.hit && hit.material != 0xFFFFu) {
             const uint32_t surface = weapon_melee_hit_sound(hit.material);
             if (surface != WPN_NONE) world_sound(a->pos, surface, 200);
