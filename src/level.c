@@ -80,6 +80,7 @@
 #include "ff_loot.h"       /* a dead enemy's loot roll and its 30 s life (FIREFIGHT / OUTPOST) */
 #include "held_muzzle.h"
 #include "vehfx.h"
+#include "level_opt.h"   /* LEVEL_MODELS_O3: the A/B build switch (all empty by default) */
 #include "ambient.h"
 #include "vehsound.h"
 #include "aivox.h"
@@ -4253,6 +4254,7 @@ static int screen_rect(const float (*q)[3], int n, float r[4]) {
     return 1;
 }
 
+LEVEL_HOT
 static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_set) {
     if (portal_incomplete) {   /* A1: a wider route into a cluster that finished narrow is refused here: that cluster must be taken whole below */
         walk_skipped[ci] = 1;
@@ -4315,6 +4317,7 @@ static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_
         walk_open[ci] = 0;
 }
 
+LEVEL_HOT
 static void compute_visibility(void) {
     memset(visible, 0, sizeof(visible));
     door_gate_frame();
@@ -4523,6 +4526,7 @@ static float emit_z_scale = 1.0f;
 /* A translucent decal part's rung (draw_regions sets it, MODEL_DECAL_Z_BIAS in env_reflect.h): draw_part scales its strips' and clipped triangles' 1/w. 1 otherwise. */
 static float part_z_scale = 1.0f;
 
+LEVEL_HOT
 static void emit(const float *a, const float *b, const float *c) {
     const float *v[3] = { a, b, c };
     for (int i = 0; i < 3; i++) {
@@ -4623,6 +4627,7 @@ static int clip_side(float in[][XF_CLIP_STRIDE], int n, float out[][XF_CLIP_STRI
 /* Near plane clip, then a guard band: a vertex far outside the screen has coordinates the PVR cannot take (a wall beside the
  * camera at the near plane lands thousands of pixels away and the triangle draws wrong), so anything beyond GUARD times the view
  * is cut at those planes too. */
+LEVEL_HOT
 static void clip_emit(const float *p0, const float *p1, const float *p2) {
     prof_clip_emit++;
     const float *in[3] = { p0, p1, p2 };
@@ -5009,6 +5014,7 @@ static float fx_time, holo_flicker = 0.45f, engine_gain = 0.6f;
 static uint64_t texanim_last_ms;
 static uint32_t texanim_ms, texanim_ticks;
 static float texanim_t;
+LEVEL_DISPLAY
 static void texanim_clock(void) {
     const uint64_t now = timer_ms_gettime64();
     if (texanim_last_ms && !pause_active) {
@@ -5341,6 +5347,7 @@ static int lm_take(const bsp_chunk *c) {
 }
 
 /* draw_chunk's detail branch, lightmap layer: the .dlu uv and the gain (times brightness, as the baked colour) as the vertex colour. */
+LEVEL_DISPLAY
 static void lm_layer_fill(const bsp_chunk *c) {
     const uint16_t *uv = &lm_uv_data[2u * c->first_vertex];
     const float k = shz_fminf(lm_gain * brightness, 1.0f);
@@ -5354,6 +5361,7 @@ static void lm_layer_fill(const bsp_chunk *c) {
 
 /* The packed colours of xf vertex i: the base pass packed them in xform_chunk; the detail pass has its own fade colour in the float
  * record (and an oargb, detail_fade.h), and xf_argb is the base pass's. */
+LEVEL_DISPLAY
 static inline uint32_t chunk_argb(uint32_t i) { return detail_mode ? pack_color(&xf[i * XF_STRIDE]) : xf_argb[i]; }
 static inline uint32_t chunk_oargb(uint32_t i, const float *v) {   /* the bump parameters or the detail fade, else 0 */
     (void)i;
@@ -5396,6 +5404,7 @@ static void ripple_weight_fill(const bsp_chunk *c) {
     }
 }
 
+LEVEL_DISPLAY
 static void si_fill(const bsp_chunk *c) {
     for (uint32_t i = 0; i < c->vertex_count; i++) {
         float *o = &xf[i * XF_STRIDE];
@@ -5587,7 +5596,9 @@ static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *
     frame_vertices += (t.acc & 0xfffffu) + 2 * (t.acc >> 20);
 }
 
+LEVEL_HOT
 static void __attribute__((noinline)) chunk_strips_base(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_BASE, 0); }
+LEVEL_HOT
 static void __attribute__((noinline)) chunk_strips_generic(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_GENERIC, 0); }
 /* F-BSP-VPACK: the float vertices of chunk c: the file's own (a float BSP), or the packed ones unpacked into vunpack (kept while the same chunk is asked again). */
 static const bsp_vertex *bsp_chunk_src(const bsp_chunk *c) {
@@ -5617,10 +5628,13 @@ static const bsp_vertex *bsp_vertex_get(uint32_t i, bsp_vertex *tmp) {
     return tmp;
 }
 /* WORLD SERIES (HIGH): the same loops with the 64 B two-volume vertex (separate copies, so the 32 B ones above stay as they were) */
+LEVEL_HOT
 static void __attribute__((noinline)) chunk_strips_base_m2(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_BASE, 1); }
+LEVEL_HOT
 static void __attribute__((noinline)) chunk_strips_generic_m2(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_GENERIC, 1); }
 
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
+LEVEL_HOT
 static void draw_chunk(const bsp_chunk *c) {
     if (surf_xf_chunk != c) xf_clip_alpha = 0;   /* an alpha chunk only once the transform below says so; surf layer B keeps layer A's */
     const bsp_vertex *src = bsp_chunk_src(c);
@@ -11003,6 +11017,7 @@ static int texanim_device_driven(const texanim_model_hdr_t *h) {
     return h->in_kind[0] == TEXANIM_IN_DEVICE || h->in_kind[1] == TEXANIM_IN_DEVICE || h->in_kind[2] == TEXANIM_IN_DEVICE || h->in_kind[3] == TEXANIM_IN_DEVICE;
 }
 
+LEVEL_DISPLAY
 static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs_index) {
     ta_model = m;
     if (!m->ta) return;
@@ -11296,6 +11311,7 @@ static int jet_plume_replaced(const model_t *m, int shader);   /* below, with th
 static int jet_glow_new_look = JET_GLOW_ENABLED;   /* JET GLOW (extrawork): 1 the procedural glow replaces the textured jet plume, 0 the old look (facing fade); the tuners' toggle is extrawork's knob */
 static int ta_layers_on = 1;   /* draw the extra layers (her approval 2026-10-27: the game too); the viewer's BRIDGE > CE PULSE sets it around its draw, back to 1 after */
 static const float *ta_rgb;      /* the viewer's BRIDGE TINT: per channel x the gain, NULL the game's */
+LEVEL_DISPLAY
 static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, texanim_xf_t *t) {
     int16_t shader;
     memcpy(&shader, part, 2);
@@ -11520,6 +11536,7 @@ static unsigned shield_swap_permutation(const model_t *m, unsigned region, unsig
 
 /* L: the object's lighting from the light grid (placement_lighting), NULL for the fixed sun. OpenCE's directions are the way the light
  * travels (objlight.h objlight_vertex_colour), so the per-vertex dot products take -dir. */
+LEVEL_HOT
 static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t *skin, const objlight_lighting_t *L) {
     shield_swap_prepare(m, pl);
     actor_tint_prepare(m, pl);
@@ -12346,6 +12363,7 @@ static int shader_unlit_screen(const model_t *m, int shader) {
 /* Texture animation of a part (texanim.h) after the base pass wrote xf: the uv through this frame's transform, the colour by the fade gain
  * (the packed copy of an unclipped vertex as well). Before the reflection / matcap / ring passes, which write their own uv (the ring sheen keeps
  * the base uv: its mask moves with the map, as OpenCE's oT1). */
+LEVEL_DISPLAY
 static __attribute__((noinline)) void texanim_part_apply(const texanim_xf_t *t, uint32_t vertex_count, int uv) {
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
     const float gain = shz_fmaxf(t->gain, 0.0f);
@@ -12686,6 +12704,7 @@ static __attribute__((noinline)) void cortana2_part_vertices(const uint8_t *src,
 }
 /* Detail mode: OpenCE's detail uv is the ANIMATED base uv x the detail scale (rasterizer_xbox_models.c:2107-2141, oT1 = t x c[-84]), less the
  * first vertex's whole texels as draw_part does. */
+LEVEL_DISPLAY
 static __attribute__((noinline)) void texanim_detail_uv(const texanim_xf_t *t, const uint8_t *src, uint32_t vertex_count, float us, float vs_) {
     float fu = 0.0f, fv = 0.0f;
     for (uint32_t i = 0; i < vertex_count; i++) {
@@ -12895,6 +12914,10 @@ static __attribute__((noinline)) void body_part_vertices(const model_t *m, const
     }
 }
 
+#if LEVEL_MODELS_O3
+#include "level_pv.h"   /* part_vertices at -O2 for draw_part */
+#endif
+LEVEL_HOT
 static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     uint16_t part_flags;
@@ -14113,6 +14136,10 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
 /* One part's reflection pass (the Chief's visor and armor, env_reflect.h): the part, or at level 2 / 3 its tessellated alternative (same surface, 4x / 16x
  * triangles, masks fitted again), through draw_part in env mode: the base pass's exact transform, outcodes, cull and clip. Needs the base map resident (the
  * opaque pass skips a part without it) and the sphere map. */
+#if LEVEL_MODELS_O3
+#undef part_vertices
+#endif
+LEVEL_HOT
 static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader, unsigned level) {
     const model_env_t *ev = &m->env[shader];
     if (m->tex[shader] < 0 || !textures[m->tex[shader]].mem)   /* resident only: the opaque pass already tried (and sized) the base map */
@@ -14221,6 +14248,7 @@ static int matcap_tex_ready(void) {
     return matcap_tex_state == 1;
 }
 
+LEVEL_HOT
 static void draw_matcap_part(const model_t *m, const uint8_t *part, unsigned shader) {
     const model_env_t *ev = &m->env[shader];
     if (m->tex[shader] < 0 || !textures[m->tex[shader]].mem)   /* resident only: the opaque pass drew the base */
@@ -14581,6 +14609,7 @@ static void ta_mul_layers(const model_t *m, const uint8_t *part, int use_nrm, in
     }
     draw_kind = kind0; draw_unlit = unlit0; draw_tint = tint0;
 }
+LEVEL_HOT
 static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
     int sh4der_bloomed = 0;   /* the sword's bloom is drawn once this draw (sh4der_bloom_draw) */
     for (unsigned r = 0; r < m->regions; r++) {
@@ -17188,6 +17217,7 @@ static void cine_chief_light_row(const model_t *m, const objlight_lighting_t *L)
            (double)L->reflection_tint[2], (double)L->reflection_tint[3], (double)OBJ_LIGHT_GAIN, env_light_from_tint);
 }
 #endif
+LEVEL_HOT
 static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
@@ -20389,6 +20419,7 @@ static void draw_fx(void) {
 /* OpenCE rasterizer_xbox_decals: a scorch sits on the hit plane. Dreamcast: one alpha-blend quad, pushed along the normal so it
  * wins the depth test (Xbox used a slope bias of 8). Same plasma-burn sheet for bullets (tiny) and blasts (scaled). */
 #define DECAL_NEUTRAL 0.9375f   /* 0.5 / (8/15): the decal sheets' neutral grey (130 of 255) is nibble 8 of 15 in ARGB4444 */
+LEVEL_HOT
 static void draw_decals(void) {
     if (CPERF_OFF(CP_FX)) return;   /* CINEMA PERF */
     if (!walk_mode || cinema_mode)
@@ -20682,6 +20713,7 @@ static unsigned fairy_layers(const fairy_figure_t *f, const float room[3], fairy
     return n;
 }
 
+LEVEL_HOT
 static void draw_shadows(void) {
     if (CPERF_OFF(CP_SHADOWS)) return;   /* CINEMA PERF */
     uint32_t count = shadow_count;
@@ -21960,6 +21992,7 @@ static void draw_world_pt(void) {
 #endif
 
 /* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup; #92 an IVORY TOWER match draws kind 3 in draw_world_pt) */
+LEVEL_HOT
 static void draw_list(int translucent) {
     /* the modifier list (draw_shadow_volumes, between the two) shares the TA vertex buffer: the translucent list gives up what it took */
 #if DCE_MULTIPLAYER
@@ -24481,6 +24514,7 @@ static int chunk_key_cmp(const void *a, const void *b) {
 }
 
 /* The chunks that can be seen this frame (cluster visible, inside the view), nearest first. */
+LEVEL_HOT
 static void build_chunk_order(void) {
     chunk_order_count = 0;
     door_leak_chunks = 0;
@@ -26774,6 +26808,7 @@ static void zoom_sound_frame(void) {
 static void hitchm_row(void);         /* F-HITCH-PROBES (defined with ai_body_trace_for) */
 static void hitchm_frame_end(void);
 #endif
+LEVEL_HOT
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     if (X10PERF) ta_layers_on = !CPERF_OFF(CP_LAYERS);   /* CINEMA PERF: every model's extra texanim layers in a baked scene, back on outside one (the gallery sets it around its own draw) */

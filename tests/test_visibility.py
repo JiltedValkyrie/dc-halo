@@ -56,6 +56,7 @@ class VisibilityTests(unittest.TestCase):
 #include <assert.h>
 #include <stdint.h>
 #include <string.h>
+#define LEVEL_HOT   /* src/level_opt.h, LEVEL_MODELS_O3 off */
 static uint32_t counts[7]={0,2}, pvs_count=2, pvs_words=1, rows[2]={1,2}, *pvs=rows;
 static int16_t map[2]={1,0}, *leaf_clusters=map;
 static uint32_t leaf_cluster_count=2;
@@ -178,6 +179,7 @@ CULL_HEAD = r'''
 #include <stdio.h>
 #include <string.h>
 #define PORTAL_WALK_MAX 4096
+#define LEVEL_HOT   /* src/level_opt.h, LEVEL_MODELS_O3 off */
 static uint32_t counts[7];
 static uint32_t pvs_count, pvs_words = 1; static uint32_t rows[256]; static uint32_t *pvs = rows;
 static int16_t *leaf_clusters = 0; static uint32_t leaf_cluster_count = 0;

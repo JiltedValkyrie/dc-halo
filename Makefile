@@ -214,6 +214,19 @@ $(COLLISION_O3_OBJS): $(COLLISION_O3_STAMP)
 ifeq ($(COLLISION_O3),1)
 $(COLLISION_O3_OBJS): EXTRA_CFLAGS += -O3
 endif
+# LEVEL_MODELS_O3=1 (make argument or environment; tracker F-LEVEL-O3, A/B test images only, never a numbered image without her yes; src/level_opt.h): level.c's 20 hot
+# draw functions at -O3 (ELF text +44.6 KB, data / bss 0), the a10 F78 / F82 display paths kept at their -O2 code (tests/test_level_opt.py). 0, the default, adds nothing:
+# every compile command is the one before this switch. Its own stamp rebuilds level.o (and the MP ELF's, mk/mp.mk) whenever the value changes. A relink, no bake.
+LEVEL_MODELS_O3 ?= 0
+LEVEL_OPT_STAMP = build/level_opt_stamp.txt
+$(LEVEL_OPT_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(LEVEL_MODELS_O3)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o: $(LEVEL_OPT_STAMP)
+ifeq ($(LEVEL_MODELS_O3),1)
+build/level.o: EXTRA_CFLAGS += -DLEVEL_MODELS_O3=1
+endif
 
 build/%.o: src/%.c $(SHADERS_STAMP)
 	@mkdir -p build
