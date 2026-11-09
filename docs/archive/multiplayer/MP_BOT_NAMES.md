@@ -4,27 +4,25 @@ Lead ask: 7 bot names + human default, max 10 chars ASCII, lore-fitting, no real
 
 Human default: **Spartan** (CE player is a Spartan; no tag number, so it claims no canon Spartan).
 
-Bots, rank or callsign style, never a named character:
+Bots (2026-11-09, her order): the names are her friends. First list was rank / callsign style (kept in the "was" column). Max 10 chars ASCII still holds (Belladonna = 10).
 
-| # | name | why |
-|---|---|---|
-| 1 | Zealot | Elite rank (gold), Covenant side for Midship |
-| 2 | Ultra | Elite rank (white) |
-| 3 | Ranger | Elite rank (jetpack, H2) |
-| 4 | Bravo | UNSC NATO callsign (Bravo company, CE marines) |
-| 5 | Echo | UNSC callsign family (Echo 419 is Foehammer; bare "Echo" is not her) |
-| 6 | Kilo | UNSC callsign, Kilo company lore (H3 Marines) |
-| 7 | Tango | UNSC callsign, generic |
-| 8 | Foxtrot | UNSC callsign; Walker persona (M voice) |
-| 9 | Major | Elite rank (red); Teabagger persona (M) |
-| 10 | Yankee | UNSC callsign; Jumper persona (F) |
-| 11 | Delta | UNSC callsign; Coward persona (F) |
-| 12 | Razorwind | her pick (2026-11-09, replaces Hunter: Hunter is a CE enemy); Zerger persona (M) |
-| 13 | Hog | Warthog nickname; Objective Hog persona (M) |
-| 14 | Grunt | Covenant species, comic; Clown persona (M) |
+| # | name | was | persona (voice) | personality |
+|---|---|---|---|---|
+| 1 | Gad8008 | Zealot | Zealot (M) | RUSH: power first, hunts; shotgun close, rocket mid, pistol far |
+| 2 | Jedi007 | Ultra | Ultra (M) | RUSH, the timed leader; pistol close and mid, sniper far |
+| 3 | Eggman | Ranger | Ranger (M) | VULTURE camper: pistol, sniper nest, dwell 20 s |
+| 4 | Knuckles | Bravo | Bravo (M) | OPPORTUNIST: sprays, lazy switch; shotgun close, rifle mid and far |
+| 5 | Amy | Echo | Echo (F) | VULTURE kiter: rifle close, pistol mid and far, dwell 5 s |
+| 6 | Belladonna | Kilo | Kilo (F) | OPPORTUNIST: whatever is near, rarely switches |
+| 7 | Valkyrie | Tango | Tango (F) | RUSH, splash; shotgun swapped for the sniper (her order), rocket mid, pistol far |
+| 8 | Hazuki | Foxtrot | Walker (M) | SOMETIMES-IGNORE 35 %: strolls, dwell 3 s |
+| 9 | Akira | Major | Teabagger (M) | OPPORTUNIST: pistol, teabags on the kill |
+| 10 | Tails | Yankee | Jumper (F) | SOMETIMES-IGNORE 50 %: jittery, switches a lot |
+| 11 | Kitten | Delta | Coward (F) | VULTURE: holds cover, pistol, sniper far, dwell 10 s |
+| 12 | Razorwind | Hunter -> Razorwind | Zerger (M) | RUSH: charges, shotgun, rocket far |
+| 13 | Sonic | Hog | Objective Hog (M) | OPPORTUNIST: tunnel vision, rifle, near 6 wu |
+| 14 | Asmonbald | Grunt | Clown (M) | SOMETIMES-IGNORE 50 %: wrong gun on purpose, still beatable |
 
-Rows 8-14 added 2026-11-09 (#165 / #169, option B: name = persona). Female voices: Echo, Kilo, Tango, Yankee, Delta. Clash check: no named character; Grunt is an enemy species and Hog a vehicle nickname (readable, not a clash with a bot role).
+Rows 8-14 and option B (name = persona): #165 / #169. Female voices: Amy, Belladonna, Valkyrie, Tails, Kitten. Weapon bands, pick styles and switch ticks per persona: docs for #165 / #169 (Senior's P169 plan, Scholar's table review).
 
-Order: Red bots take odd rows, Blue even, so each side gets a Covenant and a UNSC mix. Free-for-all Slayer: rows 1-7 as is.
-
-Rejected: Noble (real Reach team), Sierra (Sierra-117 = Chief), Stacker / Dubbo / Mendoza (real marines), Arbiter / Chief / Cortana (real characters), number tags like 117 / 058 (real Spartans).
+Old rejects (still true for the canon-style list): Noble, Sierra, Stacker / Dubbo / Mendoza, Arbiter / Chief / Cortana, 117 / 058. Human default stays Spartan.
