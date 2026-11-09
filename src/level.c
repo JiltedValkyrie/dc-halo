@@ -885,6 +885,9 @@ static const bsp_chunk *vunpack_chunk;  /* the chunk vunpack holds (NULL: none; 
 #if SERIAL_VERBOSE
 static uint32_t vpack_us, vpack_verts, vpack_frames, vpack_worst_us, vpack_frame_us;   /* VPACK row at the level exit: the unpack time a frame */
 #endif
+#if SERIAL_VERBOSE && DCE_MULTIPLAYER
+static void mp_playtrace_pickup(unsigned kind, unsigned amount, const float at[3]);   /* #169: a PI row for the host's own pickup (defined with mp_playtrace_tick) */
+#endif
 static uint16_t *indices;
 typedef struct { shz_vec3_t tangent, bitangent, normal; int state; } bump_basis_t;
 static bump_basis_t *bump_basis;   /* lazy UV frame per chunk; no per-vertex light calculations */
@@ -38485,6 +38488,9 @@ after_input:
             if (!mp_level_guest())
 #endif
             if(campaign_armed && player_vehicle<0 && gameplay_collect_inventory(&gameplay,feet,&room,&pickup,&combat_world)) {
+#if SERIAL_VERBOSE && DCE_MULTIPLAYER
+                mp_playtrace_pickup(pickup.kind, pickup.amount, feet);   /* #169: PI row (the host's human only, MP images; no-op outside a PARITYTEST match) */
+#endif
                 {   /* hud_add_item_message: hud_item_messages strings of the picked up item */
                     int ticks=(int)(timer_ms_gettime64()*30/1000),amount=(int)pickup.amount;
                     /* the item's hud_message_index (weapons.bin): weapons their own, ammo its weapon's + 1 (hud.c:759). Health 36,
@@ -46649,14 +46655,27 @@ static int mp_level_mode_state(const mp_run_t *r, char *out, int cap) {
 
 #if SERIAL_VERBOSE
 /* F-MP-PLAYTRACE (her go 2026-11-07, #40): the human's play as serial rows for tools/assets/mp_playtrace.py (the row format lives there): a PT sample every MP_PLAYTRACE_TICKS
- * (4.3 a second: tick, feet at 1/16 wu, yaw, pitch, flags, grounded) and a PE row on each edge (F a burst starts, J jump, C crouch toggle, L land, D death, S spawn). A sample is
- * 36 B, ~3 ms of UART (serial_tier.h), so this image's frame times are not clean. Capped a match. PARITYTEST / FULL images only: a release image has none of it. */
+ * (4.3 a second: tick, feet at 1/16 wu, yaw, pitch, flags, grounded, weapon) and a PE row on each edge (F a burst starts, J jump, C crouch toggle, L land, D death, S spawn, W weapon switch).
+ * #169 (Senior, spec Scholar MP_HUMAN_BOT_SPEC.md): PI pickup (the host's own), PV vehicle enter / seat change / exit, PD dwell (a 3 wu hold for 20 s). Each one a row
+ * on its own event, capped a match. A PT sample is 39 B, ~3.7 ms of UART (serial_tier.h), so this image's frame times are not clean. PARITYTEST / FULL images only: a release image has none of it. */
 #define MP_PLAYTRACE_TICKS 7
 #define MP_PLAYTRACE_PT_MAX 3000
 #define MP_PLAYTRACE_PE_MAX 600
+#define MP_PLAYTRACE_PI_MAX 150          /* #169: PI rows a match (29 B each) */
+#define MP_PLAYTRACE_PV_MAX 120          /* #169: PV rows a match (14 B each) */
+#define MP_PLAYTRACE_PD_MAX 40           /* #169: PD rows a match (26 B each) */
+#define MP_PLAYTRACE_DWELL_TICKS 600     /* #169: 20 s at 30 Hz (tools/assets/mp_playtrace.py TICK_HZ) */
+#define MP_PLAYTRACE_DWELL_WU2 9.0f      /* #169: 3 wu, squared: the dwell radius (no sqrt; a compare of squares) */
 #define MP_PLAYTRACE_BURST 4   /* ticks between two shots that still make one burst (an automatic's rate): one F row */
 enum { MP_PT_CROUCH = 1, MP_PT_FIRING = 2, MP_PT_VEHICLE = 4 };   /* the PT flags (tools/assets/mp_playtrace.py: "buttons") */
-static struct { const mp_run_t *run; int32_t prev, next, fired; uint16_t pt, pe; uint8_t alive, grounded, crouch, capped; } playtrace;
+#define MP_PLAYTRACE_WPN_NONE 0xFFu   /* #169: the PT weapon field when the kind is no weapon (weapon.kind >= WPN_TYPES) */
+static struct {
+    const mp_run_t *run; int32_t prev, next, fired;
+    uint16_t pt, pe, pi, pv, pd;
+    uint8_t alive, grounded, crouch, capped, weapon, dwelt;
+    int16_t veh, seat;                 /* #169: player_vehicle / player_seat as last written (-1 on foot) */
+    float anchor[3]; int32_t anchor_t; /* #169: where the dwell started and its tick */
+} playtrace;
 static void mp_playtrace_edge(int32_t t, char kind) {
     if (playtrace.pe >= MP_PLAYTRACE_PE_MAX) return;
     playtrace.pe++;
@@ -46667,14 +46686,25 @@ static unsigned mp_playtrace_q(float v, float step, int lo, int hi, unsigned mas
     s = s < (float)lo ? (float)lo : s > (float)hi ? (float)hi : s;
     return (unsigned)(int)shz_floorf(s + 0.5f) & mask;
 }
+static unsigned mp_playtrace_wpn(void) { return weapon.kind < WPN_TYPES ? (unsigned)weapon.kind : MP_PLAYTRACE_WPN_NONE; }
+/* #169 PI: the host's own human picked up an item (the campaign pickup path the MP host runs; a guest's pickup is not recorded). Kind and amount as gameplay_collected_t gives them. */
+static void mp_playtrace_pickup(unsigned kind, unsigned amount, const float at[3]) {
+    if (!mp_run || playtrace.run != mp_run || playtrace.pi >= MP_PLAYTRACE_PI_MAX) return;
+    playtrace.pi++;
+    printf("PI %04x %02x %02x %04x %04x %04x\n", (unsigned)mp_run->match.game.tick & 0xFFFFu, kind & 0xFFu, amount & 0xFFu,
+           mp_playtrace_q(at[0], 0.0625f, -32768, 32767, 0xFFFFu), mp_playtrace_q(at[1], 0.0625f, -32768, 32767, 0xFFFFu), mp_playtrace_q(at[2], 0.0625f, -32768, 32767, 0xFFFFu));
+}
 static void mp_playtrace_tick(const mp_run_t *r) {
     const int32_t t = r->match.game.tick;
     const mp_body_t *b = &r->body[0];
     const uint8_t alive = b->alive, grounded = player_grounded != 0, crouch = crouch_latched != 0;
+    const uint8_t wpn = (uint8_t)mp_playtrace_wpn();
     if (playtrace.run != r || t < playtrace.prev) {   /* a new match: no edges against the last one */
         memset(&playtrace, 0, sizeof(playtrace));
         playtrace.run = r; playtrace.next = t; playtrace.fired = mp_human_fired;
-        playtrace.alive = alive; playtrace.grounded = grounded; playtrace.crouch = crouch;
+        playtrace.alive = alive; playtrace.grounded = grounded; playtrace.crouch = crouch; playtrace.weapon = wpn;
+        playtrace.veh = (int16_t)player_vehicle; playtrace.seat = (int16_t)player_seat;
+        playtrace.anchor[0] = b->pos[0]; playtrace.anchor[1] = b->pos[1]; playtrace.anchor[2] = b->pos[2]; playtrace.anchor_t = t;
     }
     playtrace.prev = t;
     if (alive != playtrace.alive) mp_playtrace_edge(t, alive ? 'S' : 'D');
@@ -46683,8 +46713,32 @@ static void mp_playtrace_tick(const mp_run_t *r) {
         if (!grounded && playtrace.grounded && b->vel[2] > 0.5f) mp_playtrace_edge(t, 'J');   /* off the floor going up: a jump, not a walk off a ledge */
         if (crouch != playtrace.crouch) mp_playtrace_edge(t, 'C');
         if (mp_human_fired != playtrace.fired && mp_human_fired - playtrace.fired > MP_PLAYTRACE_BURST) mp_playtrace_edge(t, 'F');
+        if (wpn != playtrace.weapon) mp_playtrace_edge(t, 'W');   /* #169: the switch's tick (the PT weapon byte is up to 233 ms late) */
     }
-    playtrace.fired = mp_human_fired; playtrace.alive = alive; playtrace.grounded = grounded; playtrace.crouch = crouch;
+    playtrace.fired = mp_human_fired; playtrace.alive = alive; playtrace.grounded = grounded; playtrace.crouch = crouch; playtrace.weapon = wpn;
+    /* #169 PV: the seat as it changes (enter: veh >= 0, seat change, exit: veh FF); the seat's index is within its vehicle type */
+    if (player_vehicle != playtrace.veh || player_seat != playtrace.seat) {
+        if (playtrace.pv < MP_PLAYTRACE_PV_MAX) {
+            playtrace.pv++;
+            printf("PV %04x %02x %02x\n", (unsigned)t & 0xFFFFu, (unsigned)player_vehicle & 0xFFu, (unsigned)player_seat & 0xFFu);
+        }
+        playtrace.veh = (int16_t)player_vehicle; playtrace.seat = (int16_t)player_seat;
+    }
+    /* #169 PD: a dwell, the human within 3 wu of where it started for 20 s: one row when the 20 s pass (a new dwell when she moves away or dies) */
+    {
+        const float moved = shz_vec3_distance_sqr(shz_vec3_init(b->pos[0], b->pos[1], b->pos[2]), shz_vec3_init(playtrace.anchor[0], playtrace.anchor[1], playtrace.anchor[2]));
+        if (!alive || moved > MP_PLAYTRACE_DWELL_WU2) {
+            playtrace.anchor[0] = b->pos[0]; playtrace.anchor[1] = b->pos[1]; playtrace.anchor[2] = b->pos[2]; playtrace.anchor_t = t; playtrace.dwelt = 0;
+        } else if (!playtrace.dwelt && t - playtrace.anchor_t >= MP_PLAYTRACE_DWELL_TICKS) {
+            playtrace.dwelt = 1;
+            if (playtrace.pd < MP_PLAYTRACE_PD_MAX) {
+                playtrace.pd++;
+                printf("PD %04x %04x %04x %04x %02x\n", (unsigned)playtrace.anchor_t & 0xFFFFu,
+                       mp_playtrace_q(playtrace.anchor[0], 0.0625f, -32768, 32767, 0xFFFFu), mp_playtrace_q(playtrace.anchor[1], 0.0625f, -32768, 32767, 0xFFFFu),
+                       mp_playtrace_q(playtrace.anchor[2], 0.0625f, -32768, 32767, 0xFFFFu), (unsigned)((t - playtrace.anchor_t) / 30) & 0xFFu);
+            }
+        }
+    }
     if (t < playtrace.next || !alive) return;
     playtrace.next = t + MP_PLAYTRACE_TICKS;
     if (playtrace.pt >= MP_PLAYTRACE_PT_MAX) {
@@ -46694,10 +46748,10 @@ static void mp_playtrace_tick(const mp_run_t *r) {
     playtrace.pt++;
     const float turn = shz_fmodf(yaw, 6.2831853f);
     const unsigned flags = (crouch ? MP_PT_CROUCH : 0u) | (b->firing ? MP_PT_FIRING : 0u) | (player_vehicle >= 0 ? MP_PT_VEHICLE : 0u);
-    printf("PT %04x %04x %04x %04x %02x %02x %04x %u\n", (unsigned)t & 0xFFFFu, mp_playtrace_q(b->pos[0], 0.0625f, -32768, 32767, 0xFFFFu),
+    printf("PT %04x %04x %04x %04x %02x %02x %04x %u %02x\n", (unsigned)t & 0xFFFFu, mp_playtrace_q(b->pos[0], 0.0625f, -32768, 32767, 0xFFFFu),
            mp_playtrace_q(b->pos[1], 0.0625f, -32768, 32767, 0xFFFFu), mp_playtrace_q(b->pos[2], 0.0625f, -32768, 32767, 0xFFFFu),
            mp_playtrace_q(turn < 0.0f ? turn + 6.2831853f : turn, 6.2831853f / 256.0f, 0, 255, 0xFFu), mp_playtrace_q(pitch, 1.5707963f / 127.0f, -127, 127, 0xFFu),
-           flags, (unsigned)grounded);
+           flags, (unsigned)grounded, (unsigned)wpn);
 }
 #endif
 
