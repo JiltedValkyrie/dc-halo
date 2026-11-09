@@ -269,18 +269,27 @@ void rumble_mp_weapons(void) {
 }
 #endif
 
+#if DCE_MULTIPLAYER
+uint32_t rumble_mp_hit_tag = GP_INVALID_ID;   /* #211 B probe: the last hit's damage tag, and whether its rumble went to the pack (level.c MP_RUMBLE row) */
+uint8_t rumble_mp_hit_sent;
+#endif
+
 void rumble_player_damage(uint32_t source, float effect_scale) {
 #if DCE_MULTIPLAYER
     uint32_t damage_tag = source == GP_DAMAGE_SOURCE_FRAG_GRENADE ? frag_explosion_tag : GP_INVALID_ID;
     for (unsigned k = 0; k < WPN_TYPES && damage_tag == GP_INVALID_ID; ++k)
         if (source == mp_proj[k]) damage_tag = mp_damage[k];   /* a match shot: its projectile's damage (rumble_mp_weapons) */
     if (damage_tag == GP_INVALID_ID) damage_tag = damage_tag_for_variant(source);
+    rumble_mp_hit_tag = damage_tag; rumble_mp_hit_sent = 0;
 #else
     uint32_t damage_tag = source == GP_DAMAGE_SOURCE_FRAG_GRENADE ? frag_explosion_tag : damage_tag_for_variant(source);
 #endif
     const damage_cache_t *d = damage_definition(damage_tag);
     if (!d) return;
     float factor = (1.0f - d->scale_floor) * effect_scale + d->scale_floor;
+#if DCE_MULTIPLAYER
+    rumble_mp_hit_sent = 1;
+#endif
     rumble_impulse(d->motor[0].scale * factor, d->motor[0].duration, d->motor[0].transition,
                    d->motor[1].scale * factor, d->motor[1].duration, d->motor[1].transition);
 }

@@ -1270,6 +1270,15 @@ static float mp_move_scale = 1.0f;   /* the human's walk speed scale of the game
 static void mp_fx_blast(const float pos[3], float radius);   /* an explosion, to the guests */
 static void mp_level_death_drops(const gameplay_actor_t *dead, unsigned delay, const float pos[3]);   /* F15.b, below with mp_level_died */
 static void mp_fx_note(int slot, unsigned which);   /* the shot, swing and throw counters on SNAP (F-NET-SHOT-FX); slot -1 the local human */
+#if SERIAL_VERBOSE && DCE_MULTIPLAYER
+static uint8_t mp_rumble_said;   /* #211 B probe (PARITYTEST): one RUMBLE row a match, the first hit on this console's human (mp_level_sounds_load clears it) */
+static void mp_rumble_row(uint32_t source, const char *what) {
+    if (mp_rumble_said) return;
+    mp_rumble_said = 1;
+    printf("RUMBLE %s: source %lu damage tag %ld, %s\n", what, (unsigned long)source, rumble_mp_hit_tag == GP_INVALID_ID ? -1L : (long)rumble_mp_hit_tag,
+           rumble_mp_hit_sent ? "impulse to the pack" : "no damage effect, no rumble");
+}
+#endif
 static void mp_level_human_fired(void);   /* fire_player_shot: the radar tick and the camo ding (F15.k, below mp_level_bot_spawn) */
 #define MP_HUMAN_FIRED() mp_level_human_fired()
 static int mp_level_carrying(void);   /* the human holds the flag or the ball: it is his weapon and fires nothing (CTF, Oddball; below mp_level_step's helpers) */
@@ -28856,11 +28865,15 @@ static void vehicle_sound_frame(float dt) {
     }
 }
 #if SERIAL_VERBOSE
-/* #202 probe (PARITYTEST): the player's ride, 1 and 150 frames after he takes a seat; 8 rows a boot at most. After vehicle_sound_frame (its last vehsound_update). */
+/* #202 probe (PARITYTEST): the player's ride, 1 and 150 frames after he takes a seat or the ride changes (another vehicle, his seat, a driver gets in or out:
+ * her b6 rows were seat 2 of an empty Warthog, driver -1); 12 rows a boot at most. After vehicle_sound_frame (its last vehsound_update). */
 static void vehsound_probe_row(void) {
-    static int seated_frames, rows;
-    seated_frames = player_vehicle >= 0 && player_vehicle < VEHICLE_MAX ? seated_frames + 1 : 0;
-    if (rows < 8 && (seated_frames == 1 || seated_frames == 150)) {
+    static int seated_frames, rows, ride = -1;
+    const int seated = player_vehicle >= 0 && player_vehicle < VEHICLE_MAX;
+    const int now = seated ? player_vehicle * 64 + (player_seat & 15) * 2 + (vehicles.v[player_vehicle].driver >= 0) : -1;
+    seated_frames = seated && now == ride ? seated_frames + 1 : seated ? 1 : 0;
+    ride = now;
+    if (rows < 12 && (seated_frames == 1 || seated_frames == 150)) {
         const vehicle_t *pv = &vehicles.v[player_vehicle];
         vehsnd_probe_t p;
         vehsound_probe(pv->serial, &p);
@@ -33335,6 +33348,9 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
     }
     if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2698 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
+#if SERIAL_VERBOSE && DCE_MULTIPLAYER
+    if(kind==GP_EVENT_PLAYER_HURT && mp_mode) mp_rumble_row(id, "bot hit");
+#endif
     if(kind==GP_EVENT_PLAYER_DEAD) player_died(pos);   /* M4: detach the first person view, wipe the flash and rumble, the body and the dead camera, the 92 tick clock */
 }
 static const gameplay_world_t combat_world={world_trace,actor_move,combat_event,NULL,world_trace_n,world_trace_m,world_trace_sight,world_coarse_vis};
@@ -46259,6 +46275,9 @@ static void mp_level_sounds_load(void) {
     mp_run_t *r = mp_run;
     if (!r) return;
     rumble_mp_weapons();   /* #211 B: after rumble_init (hud/aim tags): a match hit rumbles from its projectile's damage, read here, never in play */
+#if SERIAL_VERBOSE && DCE_MULTIPLAYER
+    mp_rumble_said = 0;   /* one RUMBLE row a match */
+#endif
     for (int k = 0; k < MP_SOUND_COUNT; k++) r->sound_tag[k] = UINT32_MAX;
     const uint32_t matg = named_tag("gtam", "globals\\globals");
     asset_pak pak;
@@ -46725,6 +46744,9 @@ static void mp_level_guest_damage(mp_run_t *r) {
             if (!gameplay.player.dead) {
                 gameplay.player.damage_flash = 0.5f;
                 rumble_player_damage(e->effect, e->scale);
+#if SERIAL_VERBOSE && DCE_MULTIPLAYER
+                mp_rumble_row(e->effect, "remote hit");
+#endif
             }
             zoom_level = -1;
             r->online.damage_hit_tick = e->tick; r->online.damage_hit_valid = 1;
