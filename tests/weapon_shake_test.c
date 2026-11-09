@@ -66,6 +66,14 @@ int main(void) {
     CHECK(ws_sample(&k, 29, &t, &r) && t > 0.0f, "rocket still on at tick 29");
     CHECK(!ws_sample(&k, 30, &t, &r), "rocket off at tick 30");
 
+    /* #192: the clock goes back (a new map starts at tick 0, a revert rolls it back): the old shot ends, never a full shake until the tick catches up */
+    ws_shake_t b = { 0 };
+    ws_fire(&b, 6, 40000);   /* a rocket late in a10 */
+    CHECK(!ws_sample(&b, 0, &t, &r) && t == 0.0f && r == 0.0f && !b.valid, "tick back: no shake, shot dropped");
+    CHECK(!ws_sample(&b, 10, &t, &r), "and none after");
+    ws_fire(&b, 6, 12);
+    CHECK(b.valid && b.start == 12 && ws_sample(&b, 12, &t, &r) && t > 0.0f, "a new shot after it shakes as ever");
+
     if (!fails) printf("weapon_shake_test: ok\n");
     return fails ? 1 : 0;
 }
