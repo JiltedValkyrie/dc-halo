@@ -105,7 +105,9 @@ class WiringTests(unittest.TestCase):
         self.assertIn("return fit_shrink_one() ? fit_saved - before : 0u;", step)
         frame = LEVEL[LEVEL.index("    screen_fx_video_draw(cinema_mode ? cinematic_frame() : NULL);"):]
         self.assertLess(frame.index("crt_filter_early("), frame.index("hud_game_cover("))   # early in the list, before the HUD
-        self.assertIn("(screen_fsaa ? 2u : 1u)", frame[:frame.index("hud_game_cover(")])   # the 1280 px AA frame
+        call = frame[:frame.index("hud_game_cover(")]
+        self.assertIn("screen_low ? 320u : screen_wide ? 768u : 640u, screen_low ? 240u : 480u,", call)   # the front buffer's real width (KOS: never 1280 under AA 2X)
+        self.assertNotIn("screen_fsaa ? 2u", call)
         scene = (SRC / "scene.c").read_text(encoding="utf-8")
         self.assertLess(scene.index("crt_filter_early("), scene.index("crt_filter_draw("))
 
