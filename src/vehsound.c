@@ -408,6 +408,25 @@ static int vs_loop_entry(int loop) {
     return (int)(vs_block_first[l->block] + l->entry);
 }
 
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+static vehsnd_probe_t vs_probe;
+void vehsound_probe(uint32_t serial, vehsnd_probe_t *out) {
+    *out = vs_probe; out->ready = (uint8_t)vs_ready; out->paused = (uint8_t)vs_paused; out->mute = vs_mute; out->duck = vs_duck;
+    out->has_state = out->audible = out->in_range = 0; out->act = out->range = out->scale = out->pitch = 0.0f;
+    for (int i = 0; i < MAX_STATES; i++)
+        if (vs_states[i].inuse && vs_states[i].serial == serial) {
+            const att_state_t *a = &vs_states[i].att[0];
+            out->has_state = 1; out->audible = a->audible; out->in_range = a->in_range; out->act = a->act; out->range = a->range; out->scale = a->scale; out->pitch = a->pitch;
+        }
+}
+#define VS_PROBE(x) (x)
+static int vs_voice_rows;   /* #202 (Lead): a loop voice that starts or stops, one serial row each, 24 a boot */
+#define VS_VOICE_ROW(...) do { if (vs_voice_rows < 24) { vs_voice_rows++; printf(__VA_ARGS__); } } while (0)
+#else
+#define VS_PROBE(x) ((void)0)
+#define VS_VOICE_ROW(...) ((void)0)
+#endif
+
 static voice_t *vs_voice_of(uint32_t serial, int att) {
     for (int i = 0; i < VEHSND_VOICES; i++)
         if (vs_voices[i].chan >= 0 && vs_voices[i].serial == serial && vs_voices[i].att == att) return &vs_voices[i];
@@ -415,6 +434,7 @@ static voice_t *vs_voice_of(uint32_t serial, int att) {
 }
 
 static void vs_voice_release(voice_t *v) {
+    if (v->chan >= 0) VS_VOICE_ROW("VEHSND voice stop: serial %08lx att %d chan %d\n", (unsigned long)v->serial, v->att, v->chan);
     if (v->chan >= 0) sfx_loop_stop(v->chan);   /* ramps to 0, then keys off */
     v->chan = -1;
     v->serial = 0;
@@ -703,10 +723,12 @@ uint32_t vehsound_voice_count(void) {
 }
 
 void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t *src, int count) {
+    VS_PROBE(vs_probe.sources = (uint16_t)count);
     if (!vs_ready || !view || vs_paused) return;
     vs_acc += dt;
     int steps = (int)(vs_acc * 30.0f + 0.001f);            /* 1/30 s added thirty times must give thirty ticks */
     if (steps <= 0) return;
+    VS_PROBE((vs_probe.typed = vs_probe.entries = vs_probe.start_fail = 0, vs_probe.best_eff = 0.0f));
     vs_acc = steps > MAX_STEPS ? 0.0f : vs_acc - (float)steps / 30.0f;
     if (steps > MAX_STEPS) steps = MAX_STEPS;
     const float duck_goal = view->dialogue ? DUCK_GAIN : 1.0f;
@@ -722,6 +744,7 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
         if (s->type >= vs_type_rows) continue;
         const vehsnd_type_t *ty = &vs_types[s->type];
         if (!ty->att_count) continue;
+        VS_PROBE(vs_probe.typed++);
         if ((ty->vehicle_type == VEHSND_VT_MACHINE || ty->vehicle_type == VEHSND_VT_ACTOR) && !vehsound_machine_reach(s->type, view->cam, s->origin)) continue;   /* out of every loop's reach: no state this frame */
         vstate_t *st = vs_state_for(s->serial);
         if (!st) continue;
@@ -748,6 +771,7 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
             const att_state_t *as = &st->att[a];
             const int entry = vs_loop_entry(at->loop);
             if (entry < 0) continue;
+            VS_PROBE(vs_probe.entries++);
             float g = at->gain * ((at->one_gain - at->zero_gain) * as->scale + at->zero_gain);
             if (g < 0.0f) g = 0.0f;
             g *= distance_law(d[a], at->min_dist) * as->act * as->range;   // the class gain (hs sound_class_set_gain) is applied once, by sfx.c, to every one shot and loop
@@ -795,6 +819,10 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
         }
         if (best >= 0) pick[picked++] = best;
     }
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    vs_probe.cand = (uint16_t)n; vs_probe.picked = (uint16_t)picked;
+    for (int i = 0; i < n; i++) if (cand[i].eff > vs_probe.best_eff) vs_probe.best_eff = cand[i].eff;
+#endif
     for (int i = 0; i < VEHSND_VOICES; i++) {           // voices whose pair was not picked (or whose vehicle is gone) stop
         if (vs_voices[i].chan < 0) continue;
         int in = 0;
@@ -810,8 +838,9 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
                 if (vs_voices[i].chan < 0) v = &vs_voices[i];
             if (!v) continue;
             const int chan = sfx_loop_start((uint32_t)c->entry, vol, c->pan);
-            if (chan < 0) continue;                     // no loop slot or channel yet (a stopping loop still holds one): next frame
+            if (chan < 0) { VS_PROBE(vs_probe.start_fail++); continue; }   // no loop slot or channel yet (a stopping loop still holds one): next frame
             v->chan = chan; v->serial = c->serial; v->att = c->att;
+            VS_VOICE_ROW("VEHSND voice start: serial %08lx type %u att %d tier %d entry %d chan %d gain %.3f vol %d pitch %d\n", (unsigned long)c->serial, c->src >= 0 ? (unsigned)src[c->src].type : 0xFFu, c->att, c->tier, c->entry, chan, (double)c->eff, vol, c->pitch256);
         }
         sfx_loop_set(v->chan, vol, c->pan);
         sfx_loop_set_pitch(v->chan, c->pitch256);
