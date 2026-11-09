@@ -49154,6 +49154,8 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         for (uint32_t row = 0; row < rows; row++) campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, NULL, 0.0f, 0);   /* place 0: the model is made resident */
         ai_free(&ai_data);   /* no ai.bin: nothing of the campaign's AI runs */
         if (!native_probe) {   /* the map's vehicles: before the BSP load, whose vehicle_models_load filters them to the variant set (as the campaign, before its begin state) */
+            if (objcoll_load(map_file("campaign/objcoll.pak")) == 0) objcoll_load_features(map_file("campaign/objfeat.pak"));   /* #204: the match's scenery (trees, rocks, bases) solid for the player, the vehicles and the shots, as level_campaign loads them; missing = walk-through as before. Before vehicle_coll_load, whose hulls register level_objects_gather too (the gather below is what the BSP load's add_object_collision then fills) */
+            bipmove_set_objects(objcoll_features_loaded() ? level_objects_gather : NULL, NULL);   /* #204: after objcoll_load_features (it registers objcoll_gather alone) */
             vehicle_defs_load(mp_vehicles_file(), NULL, NULL);   /* #170: the match's own table: a hosted Halo 2 map (Zanzibar in bloodgulch) has its own placements, not the folder's */
             vehicle_coll_load(map_file("vehcoll.pak"), map_file("vehfeat.pak"));   /* the folder's hulls are right for a hosted map: rows by vehicle type, and its table keeps the host's types byte for byte (export_vehicles_h2.py; OpenCE: a vehicle's collision is its own definition's, object_definitions.h:146, objects.c:3299-3305) */
         }
@@ -49199,6 +49201,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     }
 #endif
     vehicle_defs_free();   /* the match's vehicles go with it; a campaign start loads its map's own */
+    objcoll_free();   /* #204: the match's scenery collision (20-78 KB) goes with it */
     gameplay_mp_set(NULL);   /* before the match struct goes (mp_level.h) */
     hud_game_mp_state(NULL);
     mp_live = NULL;
