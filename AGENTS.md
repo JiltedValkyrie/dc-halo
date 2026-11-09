@@ -93,7 +93,7 @@ GDemu and emulator = full quality. Cut made only to fit CD-R (cutscene voice 33 
 
 - Nothing deleted forever (rm, Remove-Item, del, git clean, worktree remove --force, branch -D, script). Ask first with exact path and size. Yes cover that item only. Approved delete go Recycle Bin, never through junction/symlink (check ReparsePoint).
 - Overwrite untracked file = delete. Tracked file can edit (commit uncommitted edit first). Build step can rewrite own output in `assets_build/` and `build/`.
-- No junction or symlink into shared dir. Temp copy use `git archive` or worktree with REAL data copy. One scratch folder per task. Own scratch under C: exempt.
+- No junction or symlink into shared dir. Temp copy use `git archive` or worktree with REAL data copy. One scratch folder per task. No scratch, worktree, test tree or bake output on C: (user, 2026-11-09: C: ran out overnight): everything under the D: scratch root, one folder per session.
 
 ## Halo 2 address kept
 
