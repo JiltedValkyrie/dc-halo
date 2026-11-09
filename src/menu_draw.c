@@ -823,6 +823,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_WEAPON_SHAKE:   /* #173 / #197: menu_t, not video_t; the note says the value */
             *label = "WEAPON SHAKE"; *note = m->weapon_shake ? "Your view kicks with each shot." : "A steady view when you fire.";
             snprintf(value, cap, "%s", m->weapon_shake ? "ON" : "OFF"); break;
+#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
+        case VROW_EYE_ADAPT:   /* #218 (Gouache's note rules: what, not how); the campaign ELF's row only */
+            *label = "EYE ADAPT"; *note = v->eye_adapt ? "A bright light dims what is around it a little." : "Bright lights leave the rest of the view as it is.";
+            snprintf(value, cap, "%s", v->eye_adapt ? "ON" : "OFF"); break;
+#endif
         case VROW_FAR_PROPS:   /* level.c xfar_on: the XFAR far-far trees (cross-quads) and rocks; campaign only, OUTPOST / FIREFIGHT always show them */
             *label = "FAR PROPS"; *note = "Trees and rocks stay to 152 m. OFF: they fade with objects. Next load.";
             snprintf(value, cap, "%s", v->far_props ? "ON" : "OFF"); break;
@@ -3625,6 +3630,9 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_DETAIL_DISTANCE: chips_distance(c, video_detail_distance, VIDEO_DETAIL_DISTANCE_COUNT, v->detail_distance, "OFF"); break;
         case VROW_OBJECT_DISTANCE: chips_distance(c, video_object_distance, VIDEO_OBJECT_DISTANCE_COUNT, v->object_distance, "FAR"); break;
         case VROW_FAR_PROPS: chips_from(c, off_on, 2, !!v->far_props); break;
+#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
+        case VROW_EYE_ADAPT: chips_from(c, off_on, 2, v->eye_adapt == 1); break;   /* #218 */
+#endif
         case VROW_OBJECT_DETAIL: {   /* in video_object_order (the strings are by stored value) */
             const char *names[VIDEO_OBJECT_DETAIL_LEVELS];
             for (int i = 0; i < VIDEO_OBJECT_DETAIL_LEVELS; i++) names[i] = object_levels[video_object_order[i]];

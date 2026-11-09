@@ -27,7 +27,7 @@ class MipBiasPreset(unittest.TestCase):
         rows = [r for r in re.findall(r"\{([^{}]*)\}", table)]
         self.assertEqual(len(rows), 4)
         for r in rows:
-            self.assertEqual(r.split(",")[-1].strip(), "1")   # the last column: MIP BIAS 0.75
+            self.assertEqual(r.split(",")[-2].strip(), "1")   # MIP BIAS 0.75 (EYE ADAPT #218 is the last column now)
         self.assertIn("v->shader_mip_bias = p->shader_mip_bias;", menu)
         settings = (ROOT / "src/settings.c").read_text(encoding="utf-8")
         self.assertIn("(m->video.shader_mip_bias ? 0 : 8)", settings)   # byte 327 bit 3, inverted

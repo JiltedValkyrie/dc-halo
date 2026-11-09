@@ -1320,11 +1320,20 @@ int main(void) {
         menu_t a, b;
         menu_init(&a); a.filter_asked = 1; a.weapon_shake = 0;
         settings_pack(&a, blob);
-        assert(blob[SETTINGS_SIZE - 1] == 3);
+        assert(blob[SETTINGS_SIZE - 1] == (3 | 4 | 8));   /* + #218 EYE ADAPT stored (bit 2), ON (bit 3: Balanced's) */
         menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.filter_asked && !b.weapon_shake);
         menu_init(&b); b.filter_asked = 1; assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == 0 && !b.filter_asked && b.weapon_shake);
         a.filter_asked = 0; a.weapon_shake = 1; settings_pack(&a, blob);
-        assert(blob[SETTINGS_SIZE - 1] == 0);
+        assert(blob[SETTINGS_SIZE - 1] == (4 | 8));
+        /* #218 EYE ADAPT: OFF round-trips; a save without bit 2 takes its preset's (Performance OFF, Balanced ON) */
+        a.video.eye_adapt = 0; settings_pack(&a, blob); assert((blob[SETTINGS_SIZE - 1] & 12) == 4);
+        menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.eye_adapt == 0);
+        a.video.eye_adapt = 1; settings_pack(&a, blob); blob[SETTINGS_SIZE - 1] &= (uint8_t)~12u;
+        menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.eye_adapt == 1 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
+        menu_init(&b); assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == 0 && b.video.eye_adapt == 1);
+        video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE); settings_pack(&a, blob); blob[SETTINGS_SIZE - 1] &= (uint8_t)~12u;
+        menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.eye_adapt == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE);
+        video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
         menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && !b.filter_asked && b.weapon_shake);
     }
     {   /* HALOCFG v43 (her picks 2026-11-02): a v42 save that is exactly a v42 preset (WATER RIPPLES not compared) takes the v43 preset, its WATER RIPPLES and, with the preset's lens,

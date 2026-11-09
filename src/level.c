@@ -175,6 +175,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "vmu.h"
 #include "rumble.h"
 #include "weapon_shake.h"   /* #173 F-WEAPON-SHAKE: the view kick of each shot (OpenCE player_effects.c camera shake) */
+#include "eye_light.h"   /* #217 LIGHT HALOS, #218 EYE ADAPT (campaign only) */
 #include "perf_counters.h"
 #include "phys_split.h"
 #include "coll_prof.h"   /* the perf overlay's Collision and Models pages */
@@ -19962,6 +19963,126 @@ static void draw_floor_glow(const float pos[3], float half, uint32_t argb) {
     glow_quad(quad, argb);
 }
 
+#if !DCE_MULTIPLAYER
+/* #217 LIGHT HALOS and #218 EYE ADAPT (src/eye_light.h: the DEPARTURES and the numbers; her ideas, Gouache's picks, Lead GO b7). Campaign play only (walk_mode, never a cutscene),
+ * compiled out of the MULTIPLAYER image (her MP rule). The ring: a code-made 32 x 32 RGB565 texture (2 KB of VRAM, at first use, made again after a PVR start), additive;
+ * the soft disc: the resident flash sprite. At most LH_FRAME_MAX halos a frame (8 vertices each). */
+#define LH_FRAME_MAX 10
+#define EXPO_Z 440.0f        /* the darkening: over the world and its glows, under REC ROOM's map (CRT_BLEED_Z 450), the sun's flare (900) and the HUD (1000) */
+#define EXPO_CORE_Z 445.0f   /* the cores drawn again over it */
+#define EXPO_SHARE_BEAM 0.55f   /* the a30 beam's hotspot: its on-screen share (sheet_exposure: ~14 %) */
+#define LH_RING_RESERVE (448u * 1024u + LH_RING_TEX * LH_RING_TEX * 2u)   /* the ring only while VRAM keeps the gameplay reserve after it (as crt_filter.h CRT_BLEED_RESERVE); else the soft disc only */
+static pvr_ptr_t lh_ring_tex;
+static pvr_poly_hdr_t lh_ring_hdr;
+static uint8_t lh_ring_state;   /* 0 untried, 1 ready, 2 no VRAM: the soft disc only */
+static unsigned lh_frame_n;
+static int eye_adapt_on = 1;   /* VIDEO > EFFECTS EYE ADAPT (video_apply_options) */
+static struct { float drive, d; uint64_t last_ms; unsigned n; float core[EXPO_CORES][4]; } expo;   /* this frame's drive and cores (x, y, radius in output pixels, white), the eased darkening */
+static void lh_ring_forget(void) { lh_ring_tex = NULL; lh_ring_state = 0; }
+static int lh_ring_ready(void) {
+    if (lh_ring_state == 0) {
+        lh_ring_state = 2;
+        if (pvr_mem_available() >= LH_RING_RESERVE && (lh_ring_tex = pvr_mem_malloc(LH_RING_TEX * LH_RING_TEX * 2u))) {
+            uint16_t row[LH_RING_TEX] __attribute__((aligned(32)));   /* row by row (as crt_filter.c bleed_alloc): no resident upload buffer */
+            for (unsigned y = 0; y < LH_RING_TEX; y++) {
+                for (unsigned x = 0; x < LH_RING_TEX; x++) row[x] = lh_ring_texel(x, y, LH_RING_TEX);
+                pvr_txr_load(row, (uint8_t *)lh_ring_tex + y * LH_RING_TEX * 2u, sizeof(row));
+            }
+            pvr_poly_cxt_t c;
+            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, LH_RING_TEX, LH_RING_TEX, lh_ring_tex, PVR_FILTER_BILINEAR);
+            c.gen.culling = PVR_CULLING_NONE;
+            c.depth.write = PVR_DEPTHWRITE_DISABLE;
+            c.blend.src = PVR_BLEND_ONE;
+            c.blend.dst = PVR_BLEND_ONE;
+            c.txr.env = PVR_TXRENV_MODULATE;
+            c.txr.uv_clamp = PVR_UVCLAMP_UV;
+            pvr_poly_compile(&lh_ring_hdr, &c);
+            lh_ring_state = 1;
+        }
+    }
+    return lh_ring_state == 1;
+}
+static __attribute__((noinline)) int lh_live(void) { return campaign_mode && walk_mode && !cinema_mode && map_current() != MAP_A10; }   /* a10: F78 / F82 frozen (Parity): no halo, no darkening over its displays */
+/* One source's halo about its corona (cx, cy, depth inv, half size r output pixels): the soft disc, and the ring when `ring`. level: the source's own, 0..1. */
+static void lh_halo(float cx, float cy, float inv, float r, const float rgb[3], float level, int ring) {
+    if (!lh_live() || !(level > 0.0f) || lh_frame_n >= LH_FRAME_MAX || verts_left <= 8 + 8) return;
+    lh_frame_n++;
+    const float k = shz_fminf(level, 1.0f) * LH_HALO_K, kd = k * LH_DISC_K, kr = k * LH_RING_K;
+    emit_glow_quad(FX_SHEET_FLASH, 1, cx, cy, inv, r * LH_DISC_SCALE, pack_rgb(0xff000000u, shz_fmaxf(rgb[0] * kd, 0.0f), shz_fmaxf(rgb[1] * kd, 0.0f), shz_fmaxf(rgb[2] * kd, 0.0f)));
+    if (!ring || !lh_ring_ready()) return;
+    const float rr = r * LH_RING_SCALE;
+    const uint32_t argb = pack_rgb(0xff000000u, shz_fmaxf(rgb[0] * kr, 0.0f), shz_fmaxf(rgb[1] * kr, 0.0f), shz_fmaxf(rgb[2] * kr, 0.0f));
+    pvr_prim(&lh_ring_hdr, sizeof(lh_ring_hdr));
+    for (int q = 0; q < 4; q++) {
+        pvr_vertex_t v;
+        v.flags = q == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.oargb = 0; v.argb = argb;
+        v.x = (cx + ((q & 1) ? -rr : rr)) * fsaa_x; v.y = cy + ((q & 2) ? -rr : rr); v.z = inv;
+        v.u = (q & 1) ? 1.0f : 0.0f; v.v = (q & 2) ? 1.0f : 0.0f;
+        pvr_prim(&v, sizeof(v));
+    }
+    verts_left = verts_left > 4 ? verts_left - 4 : 0;
+    frame_vertices += 4;
+    frame_triangles += 2;
+}
+/* #218: a bright core in view this frame: its drive, and (when its visibility is known: a ray) the core drawn again over the dark. */
+static int expo_live(void) { return eye_adapt_on && lh_live(); }
+static void expo_add(float drive) { if (expo_live() && drive > 0.0f) expo.drive += drive; }
+static void expo_core(float x, float y, float r, float white) {
+    if (!expo_live() || !(white > 0.0f) || !(r > 0.0f) || expo.n >= EXPO_CORES) return;
+    expo.core[expo.n][0] = x; expo.core[expo.n][1] = y; expo.core[expo.n][2] = r; expo.core[expo.n][3] = white;
+    expo.n++;
+}
+/* After the world's translucent list: ease the darkening toward this frame's target, lay it (frame x (1 - d): one untextured quad, ZERO / "other colour"), the cores again over
+ * it, and clear the frame's notes. Paused: dt 0 (it holds). Off, or a cutscene: 0 at once. 4 vertices, + 4 a core. */
+static void expo_draw(void) {
+    static pvr_poly_hdr_t hdr;
+    static uint8_t hdr_ready;
+    const uint64_t now = timer_ms_gettime64();
+    const float dt = expo.last_ms && !pause_active ? shz_fminf((float)(now - expo.last_ms) * 0.001f, 0.1f) : 0.0f;
+    expo.last_ms = now;
+    expo.d = expo_live() ? expo_ease(expo.d, expo_target(expo.drive), dt) : 0.0f;
+    if (expo.d * 255.0f >= 1.0f && verts_left > 8u + 4u * (expo.n + 1u)) {
+        if (!hdr_ready) {
+            pvr_poly_cxt_t c;
+            pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+            c.gen.culling = PVR_CULLING_NONE;
+            c.gen.fog_type = PVR_FOG_DISABLE;
+            c.depth.comparison = PVR_DEPTHCMP_ALWAYS;
+            c.depth.write = PVR_DEPTHWRITE_DISABLE;
+            c.blend.src = PVR_BLEND_ZERO;
+            c.blend.dst = PVR_BLEND_DESTCOLOR;   /* in the destination slot: the source colour, so the frame x the grey */
+            pvr_poly_compile(&hdr, &c);
+            hdr_ready = 1;
+        }
+        const uint32_t g = expo_argb(expo.d);
+        const float w = (640.0f * rscale_x + 2.0f * scr_off) * fsaa_x, h = 480.0f * rscale;
+        pvr_prim(&hdr, sizeof(hdr));
+        for (int q = 0; q < 4; q++) {
+            pvr_vertex_t v;
+            v.flags = q == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            v.oargb = 0; v.argb = g;
+            v.x = (q & 1) ? w : 0.0f; v.y = (q & 2) ? h : 0.0f; v.z = EXPO_Z;
+            v.u = v.v = 0.0f;
+            pvr_prim(&v, sizeof(v));
+        }
+        verts_left -= 4;
+        frame_vertices += 4;
+        frame_triangles += 2;
+        const float boost = expo_core_boost(expo.d);
+        for (unsigned i = 0; i < expo.n && fx_sheet_ready(FX_SHEET_FLASH); i++) {
+            const float k = expo.core[i][3] * boost;
+            emit_glow_quad(FX_SHEET_FLASH, 1, expo.core[i][0], expo.core[i][1], EXPO_CORE_Z, expo.core[i][2], pack_rgb(0xff000000u, k, k, k));
+        }
+    }
+    expo.drive = 0.0f;
+    expo.n = 0;
+    lh_frame_n = 0;
+}
+#else
+#define lh_ring_forget() ((void)0)
+#endif
+
 /* Vehicle lights: the headlights and taillights of a vehicle tag's attachments. OpenCE (all read 2026-10-29): objects.c attachments_new makes one light per attachment at the
  * marker of that name, EVERY instance (object_lights.c :1249-1290 flares each of model_get_marker_by_name's markers, up to 8; models.c :832-905): the Warthog's
  * `headlights` (4 instances) and `taillights` (2). Each attachment is scaled by its primary scale function (a out / b out). The Warthog's functions: `headlights`
@@ -20090,17 +20211,52 @@ static float vlamp_view_gain(const vehicle_t *v, const vehicle_pose_t *vp, int r
     if (coll_trace_vision(w, view_eye, &t)) return 0.0f;   /* a wall between the lamp and the eye */
     return shz_fminf((k - VLAMP_VIEW_LO) * (1.0f / (VLAMP_VIEW_HI - VLAMP_VIEW_LO)), 1.0f);
 }
+#if !DCE_MULTIPLAYER
+/* #217 (her rule: a headlight's halo never fades out; Gouache: WEAK, turned away the soft disc only, dead on a white-hot core): a FRONT lamp row's halo, on top of the #177 flare.
+ * gain: vlamp_view_gain's (0 below its cone or behind a wall); at 0 one more ray finds whether a wall hides the lamp (turned away is not hidden). Level = power x
+ * lh_head_level(gain) x lh_head_depth (to LH_HEAD_FAR_WU, past OpenCE's 6 wu). The white core: lh_head_white of the lamp's forward . to the eye, 4 vertices more, and #218's drive. */
+static uint32_t vlamp_marker_rows(const vehicle_t *v, int marker, float way);   /* below, with the lamp rows */
+static void lh_head_halo(const vehicle_t *v, const vehicle_pose_t *vp, int row, float power, float gain, const float rgb[3]) {
+    float w[3], c[3];
+    if (!lh_live() || !(power > 0.0f) || !vlamp_world(v, vp, row, w)) return;
+    for (int k = 0; k < 3; k++) w[k] += vp->r[3 * k] * VLIGHT_LIFT;   /* out of the body, as vlight_glow_row */
+    to_camera(w, c);
+    if (c[2] <= near_z || c[2] >= LH_HEAD_FAR_WU) return;
+    coll_trace_t t;
+    if (!(gain > 0.0f) && coll_trace_vision(w, view_eye, &t)) return;   /* a wall between the lamp and the eye */
+    const shz_vec3_t d = shz_vec3_init(view_eye[0] - w[0], view_eye[1] - w[1], view_eye[2] - w[2]);
+    const float dd = shz_vec3_magnitude_sqr(d);
+    const float dot = dd > 1e-4f ? shz_vec3_dot(shz_vec3_init(vp->r[0], vp->r[3], vp->r[6]), d) * shz_inv_sqrtf(dd) : 1.0f;
+    const float fade = power * lh_head_depth(c[2]), inv = shz_invf_fsrra(c[2]);
+    const float sx = 320.0f * rscale + scr_off + c[0] * inv * focal * xsq * rscale, sy = 240.0f * rscale - c[1] * inv * focal * rscale;
+    const float r = (VLIGHT_HALF + VLIGHT_HALF_PER_WU * c[2]) * VLIGHT_HEAD_SIZE * focal * inv * rscale;
+    if (sx + r * LH_DISC_SCALE < 0.0f || sx - r * LH_DISC_SCALE > 640.0f * rscale || sy + r * LH_DISC_SCALE < 0.0f || sy - r * LH_DISC_SCALE > 480.0f * rscale) return;
+    lh_halo(sx, sy, inv, r, rgb, fade * lh_head_level(gain), gain > LH_HEAD_RING_GAIN);
+    const float white = fade * lh_head_white(dot);
+    if (white > 0.0f && verts_left > 12) {
+        emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, 0.6f * r, pack_rgb(0xff000000u, white, white, white));
+        expo_add(expo_drive(EXPO_CORE_HEAD * white, 1.0f, r, EXPO_REF_PX * rscale));
+        expo_core(sx, sy, 0.6f * r, EXPO_CORE_HEAD * white);
+    }
+}
+#endif
 static void vlight_glow(const vehicle_t *v, const vehicle_pose_t *vp, int marker, float way, float near_fade, float far_fade, float power, const float rgb[3], int view_gate) {
     if (marker < 0 || power <= 0.0f || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0) return;
     const model_t *m = &models[vehicle_model[v->type]];
     if ((unsigned)marker >= m->markers) return;
     const char *name = (const char *)(m->data + m->off[3] + (unsigned)marker * 68);
     unsigned drawn = 0;
+#if !DCE_MULTIPLAYER
+    const uint32_t front = view_gate && lh_live() ? vlamp_marker_rows(v, marker, way) : 0u;   /* #217 */
+#endif
     for (unsigned i = 0; i < m->markers && drawn < VLIGHT_INSTANCES; i++) {
         if (strncasecmp((const char *)(m->data + m->off[3] + i * 68), name, 32)) continue;
         drawn++;
         const float gain = view_gate ? vlamp_view_gain(v, vp, (int)i, way) : 1.0f;
         if (gain > 0.0f) vlight_glow_row(v, vp, (int)i, way, near_fade, far_fade, power * gain, rgb);
+#if !DCE_MULTIPLAYER
+        if (view_gate && i < 32u && (front >> i & 1u)) lh_head_halo(v, vp, (int)i, power, gain, rgb);   /* #217: the front pair only */
+#endif
     }
 }
 /* #177: the lamp rows. The Warthog's `headlights` marker has FOUR rows (front pair at x 0.93, upper pair at x 0.27, export attachments.json), `taillights` two (x -0.93).
@@ -20502,6 +20658,10 @@ static void draw_lens_flares(void) {
         const float bl = b * lamp_knob(GH_LP_FLARE_LV), bs = bl > 1.0f ? 1.0f : bl;
         const uint32_t argb = 0xff000000u | (uint32_t)(shz_clampf(fr.rgb[0] * bs, 0.0f, 1.0f) * 255.0f) << 16 | (uint32_t)(shz_clampf(fr.rgb[1] * bs, 0.0f, 1.0f) * 255.0f) << 8 | (uint32_t)(shz_clampf(fr.rgb[2] * bs, 0.0f, 1.0f) * 255.0f);
         emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, r, argb);
+#if !DCE_MULTIPLAYER
+        lh_halo(sx, sy, inv, r, fr.rgb, bs, 1);   /* #217: the weak halo (ring + soft disc) */
+        expo_add(expo_drive(EXPO_CORE_LAMP * bs, 1.0f, r, EXPO_REF_PX * rscale));   /* #218: no ray, so no core drawn again over the dark */
+#endif
         if (verts_left <= 8) break;
     }
 }
@@ -20586,6 +20746,10 @@ static __attribute__((noinline)) void beam_core_draw(void) {
         if (h.x + 2.0f * r < 0.0f || h.x - 2.0f * r > 640.0f * rscale || h.y + 2.0f * r < 0.0f || h.y - 2.0f * r > 480.0f * rscale) continue;
         emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, 1.6f * r, beam_grey(0.45f * k, 0x59d9ffu));   /* the cyan ring */
         emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, r, beam_grey(k, 0xffffffu));   /* the white-hot glow */
+        if (expo_live()) {   /* #218: one ray, hotspot to eye; a wall between = no drive */
+            coll_trace_t ray;
+            if (!coll_trace_vision(hot, view_eye, &ray)) { expo_add(EXPO_CORE_BEAM * EXPO_SHARE_BEAM); expo_core(h.x, h.y, 0.5f * r, EXPO_CORE_BEAM); }
+        }
         const screen_pt_t c = { h.x, h.y, inv }, lft = { h.x - BEAM_FLARE_STREAK_PX * rscale, h.y, inv }, rgt = { h.x + BEAM_FLARE_STREAK_PX * rscale, h.y, inv };
         beam_quad(&c, &lft, 1.5f * rscale, 1.0f * rscale, beam_grey(0.5f * k, 0xccf2ffu), 0xff000000u, vmin);   /* the faint horizontal streak, out both ways */
         beam_quad(&c, &rgt, 1.5f * rscale, 1.0f * rscale, beam_grey(0.5f * k, 0xccf2ffu), 0xff000000u, vmin);
@@ -20640,6 +20804,10 @@ static void monitor_eyes_draw(void) {
         const float fade = monitor_eyes.fade[i] * face;
         emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, r_flare, monitor_eye_argb(fl.rgb, fl.brightness * fade));
         emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, monitor_eye_px(MONITOR_EYE_HALF_WU, focal, inv, rscale, MONITOR_EYE_MIN_PX, MONITOR_EYE_MAX_PX), monitor_eye_argb(eye_rgb, fade));
+#if !DCE_MULTIPLAYER
+        lh_halo(sx, sy, inv, r_flare, fl.rgb, fl.brightness * fade, 1);   /* #217: play only (lh_live) */
+        expo_add(expo_drive(EXPO_CORE_EYE, fade, r_flare, EXPO_REF_PX * rscale));   /* #218 */
+#endif
     }
 }
 #endif
@@ -25354,6 +25522,9 @@ static void video_apply_options(const video_t *video) {
     flash_models = flash_objects;
     armour_detail = video ? video->armour_detail != 0 : 1;
     water_ripple_step = video ? video->shader_water : 0;
+#if !DCE_MULTIPLAYER
+    eye_adapt_on = video ? video->eye_adapt == 1 : 1;   /* #218 EYE ADAPT (expo_draw) */
+#endif
     gallery_bias = video && video->shader_mip_bias && map_current() != MAP_A10 ? 3u : 0u;   /* MIP BIAS (a QUALITY knob, 0.75 in every preset, her call 2026-11-02): prim_world's D-adjust 0.75, the viewer's tool; world and hero opaque headers. a10 stays 1.00 (F78 / F82 frozen, Lead 2026-11-03) */
     if (gallery_bias) gallery_ss = 0;
 #if SHADERS_TEST
@@ -25490,6 +25661,7 @@ static void level_pvr_start(const video_t *video) {
     }
     shadow_tex_forget();
     sun_tex_forget();
+    lh_ring_forget();   /* #217 */
     matcap_tex_forget();
     shield_tex_forget();
     vfx_tex_forget();
@@ -25521,6 +25693,7 @@ static void menu_pvr_start(void) {
     shadow_mod_cmd = prim_mod_cmd = mod_vertex_charge = 0;
     shadow_tex_forget();
     sun_tex_forget();
+    lh_ring_forget();   /* #217 */
     matcap_tex_forget();
     shield_tex_forget();
     vfx_tex_forget();
@@ -26599,6 +26772,9 @@ static void draw_sun(void) {
     if (chain) {
         const float inv = shz_invf(sv[2]);
         draw_sun_flare(sv[0] * inv, sv[1] * inv, sv[2], (cine ? cine_sun_vis : (float)sun_occ.visibility * (1.0f / 255.0f)) * share);
+#if !DCE_MULTIPLAYER
+        if (!cine) expo_add(EXPO_CORE_SUN * (float)sun_occ.visibility * (1.0f / 255.0f) * share * shz_clampf(sv[2], 0.0f, 1.0f));   /* #218: the probe's visibility; its flare (z 900) is over the dark already */
+#endif
     }
     if (!sun_glow_eval(map_current(), sky_index, right_axis, up_axis, fwd_axis, corner, rgb, &alpha)) {
         sun_core_full = 0;
@@ -28111,6 +28287,9 @@ static void render_world(void) {
     draw_sun();
     draw_space_planets();
     draw_list(1);
+#if !DCE_MULTIPLAYER
+    expo_draw();   /* #218 EYE ADAPT: after the world's translucent list, under the HUD */
+#endif
 #if SHADERS_TEST
     ng_refused_line();
 #endif

@@ -618,6 +618,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.debug_ship_cards = v.debug_all_cards = v.debug_upfails = v.debug_serial = 0;           /* DEBUG (dev images): never in the ONI DATABASE */
     v.debug_bits = 0u;
     v.debug_ladder = 0;
+    v.eye_adapt = 0;   /* #218: campaign play only; the viewer never darkens */
     v.age = player ? player->age : VIDEO_AGE_DEFAULT;                         /* OBJECTS: AGE (CHEST MOTION): the player's saved value; level_gallery scales the amplitude to 10 % (jig_set_viewer_scale) */
     v.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
     v.frame_rate = VIDEO_FPS_CAP30;                                           /* DISPLAY: the viewer is locked to 30 whatever FRAME RATE says (level_gallery) */
