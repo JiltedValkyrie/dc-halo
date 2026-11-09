@@ -112,6 +112,9 @@ class TextureTests(unittest.TestCase):
     def test_poa_panel_strip_keeps_horizontal_authored_detail(self):
         self.assertEqual(bitmaps.target_size("levels\\a10\\bitmaps\\panel strip", 1024, 256, "default", 256), (1024, 128))
         self.assertEqual(bitmaps.target_size("levels\\a10\\bitmaps\\steel", 128, 128, "default", 128), (128, 0))
+        # #200: the hull's PILLAR OF AUTUMN strip keeps its 8:1 aspect at 512 x 64 (VQ 10,240 B; Lead: not 1024 x 128)
+        self.assertEqual(bitmaps.target_size("scenery\\vehicles\\poa\\bitmaps\\poa-registry", 1024, 128, "default", 256), (512, 64))
+        self.assertEqual(len(bitmaps.WIDE_BITMAP_SIZES), 2)   # no other bitmap changes size
 
 
 class ModelTests(unittest.TestCase):
