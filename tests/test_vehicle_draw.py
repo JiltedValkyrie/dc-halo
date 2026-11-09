@@ -37,7 +37,7 @@ FIXTURE = ROOT / "tests/fixtures/vehicles_warthog_model.json"
 OBJECT_VERTEX_BUDGET = 30000 * 2 // 5
 # The P-B3 gate (SPEC D9, re-derived): the player's Warthog near + the seated Chief + two other Warthogs far.  It may spend this much of the object share.
 GATE_DRIVING_TRIANGLES = 3000
-GATE_PARKED_TRIANGLES = 1800           # three Warthogs, nobody seated: Halo's own low, whose super low is the same geometry (user ruling 2026-10-21): 588 + 2 x 588 = 1764 (decimated: 558 + 2 x 508)
+GATE_PARKED_TRIANGLES = 1820           # three Warthogs, nobody seated: Halo's own low, whose super low is the same geometry (user ruling 2026-10-21): 588 + 2 x 588 = 1764 (decimated: 558 + 2 x 508); Lead 2026-11-09: 1820 for the #176 low-LOD glass (+18 tris a Warthog, 1818 with the seated Chief)
 
 
 def function(name):
@@ -806,7 +806,7 @@ class A30BudgetTests(unittest.TestCase):
         self.assertLessEqual(driving, GATE_DRIVING_TRIANGLES)
         self.assertLessEqual(parked, GATE_PARKED_TRIANGLES)
         self.assertLessEqual(driving * 3, OBJECT_VERTEX_BUDGET * 3 // 4)
-        self.assertLessEqual(near, 600)
+        self.assertLessEqual(near, 610)   # Lead 2026-11-09: 588 + the #176 low-LOD glass (18) = 606
 
     def test_a_script_name_resolves_to_a_vehicle_placement(self):
         """object_create jeep (CAMP_OBJECT, the objects.bin namespace) must reach the placement that carries the same name index."""

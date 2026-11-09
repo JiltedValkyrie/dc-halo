@@ -90,7 +90,7 @@ class A30Tests(unittest.TestCase):
     def test_the_warthog_numbers(self):
         w = self.models["vehicles\\warthog\\warthog"]["vehicle_lod"]
         self.assertEqual((w["near_slot"], w["far_slot"], w["far_decimated"]), (1, 0, False))
-        self.assertEqual((w["near_tris"], w["far_tris"]), (588, 588))   # Halo's low; its super low is the same geometry
+        self.assertEqual((w["near_tris"], w["far_tris"]), (606, 606))   # Halo's low + the #176 glass (+18); its super low is the same geometry
         self.assertEqual([(t["tier"], t["triangles"]) for t in self.models["vehicles\\warthog\\warthog"]["tiers"]],
                          [("balanced", 924), ("fidelity", 1772), ("xtreme", 2798)])   # medium, high, super high
 
