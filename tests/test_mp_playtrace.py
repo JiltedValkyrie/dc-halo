@@ -110,6 +110,10 @@ class PlayTrace(unittest.TestCase):
         self.assertIn("  VEH tick 40: on foot", text)
         self.assertIn("  DWELL tick 30 at (4.0 ", text)
         self.assertIn(" for 20 s or more", text)
+        q = pt.parse_all([pt.encode_event(1, "F", 3), pt.encode_event(2, "F", 12), pt.encode_event(3, "F", 30), pt.encode_event(4, "W", 0xFF), pt.encode_event(5, "J")])
+        self.assertEqual(q["ranges"], [(1, "F", 3), (2, "F", 12), (3, "F", 30), (4, "W", None)])   # #169: dd on F / W; FF none; J has none
+        self.assertEqual(len(q["events"]), 5)
+        self.assertIn("  RANGE at fire: n 3, median 12 wu, p25 3, p75 30 (close < 5: 1, far > 20: 1)", pt.play_table("s", q))
 
     def test_real_graph_walk_along_links(self):
         """A trace that walks an existing route of a baked graph (putput) finds nothing: the tool does not invent links."""
@@ -141,8 +145,9 @@ GAME = r"""
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-typedef struct { float pos[3], vel[3]; uint8_t alive, firing; } mp_body_t;
-typedef struct { struct { struct { int32_t tick; } game; } match; mp_body_t body[2]; } mp_run_t;
+#define MP_MAX_PLAYERS 2
+typedef struct { float pos[3], vel[3]; int8_t team; uint8_t alive, firing; } mp_body_t;
+typedef struct { struct { struct { int32_t tick; int count; } game; } match; mp_body_t body[2]; } mp_run_t;
 #define WPN_TYPES 12
 static struct { unsigned kind; } weapon;
 static int player_grounded = 1, crouch_latched, player_vehicle = -1, player_seat = -1;
@@ -151,6 +156,7 @@ static float yaw, pitch;
 static mp_run_t *mp_run;
 static float shz_fmodf(float a, float b) { return fmodf(a, b); }
 static float shz_floorf(float x) { return floorf(x); }   /* SH4ZAM's trunc - 1 below: the same for finite x */
+static float shz_sqrtf(float x) { return sqrtf(x); }
 typedef struct { float x, y, z; } shz_vec3_t;
 static shz_vec3_t shz_vec3_init(float x, float y, float z) { shz_vec3_t v = { x, y, z }; return v; }
 static float shz_vec3_distance_sqr(shz_vec3_t a, shz_vec3_t b) { float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z; return dx * dx + dy * dy + dz * dz; }   /* SH4ZAM's, on the host */
@@ -160,6 +166,8 @@ int main(void) {
     mp_body_t *b = &run.body[0];
     mp_run = &run;
     weapon.kind = 1;
+    run.match.game.count = 2;
+    run.body[1].alive = 1; run.body[1].team = 1; run.body[1].pos[0] = -12.5f; run.body[1].pos[1] = 310.75f;   /* #169: an enemy 10.5 wu off at the burst (tick 9) */
     b->alive = 1; b->pos[0] = -12.5f; b->pos[1] = 300.25f; b->pos[2] = -0.0625f; yaw = -1.0f; pitch = -0.5f;
     for (int32_t t = 0; t < 700; t++) {
         run.match.game.tick = t;
@@ -197,6 +205,9 @@ class InGameRows(unittest.TestCase):
         self.assertTrue(all(len(l) + 1 == 26 for l in lines if l.startswith("PD ")))
         p = pt.parse_all(lines)
         self.assertEqual(p["events"], [(3, "J"), (9, "L"), (9, "C"), (9, "F"), (15, "W"), (20, "D"), (30, "S")])
+        self.assertEqual(p["ranges"], [(9, "F", 10), (15, "W", None)])   # #169: 10.5 wu whole; at 15 she is 3000 wu off (FF)
+        self.assertTrue(all(len(l) + 1 == 10 for l in lines if l.startswith("PE ") and l[8] in "JCLDS"))
+        self.assertTrue(all(len(l) + 1 == 13 for l in lines if l.startswith("PE ") and l[8] in "FW"))
         self.assertEqual([s[0] for s in p["samples"]], [0, 7, 14] + list(range(30, 700, 7)))   # every 7 ticks, none while dead, the next at the spawn
         self.assertEqual(p["pickups"], [(5, 3, 60, (1.0, 2.0, 0.5))])
         self.assertEqual(p["vehicles"], [(12, 0, 2), (40, None, None)])

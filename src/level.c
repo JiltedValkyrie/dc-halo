@@ -48285,7 +48285,8 @@ static int mp_level_mode_state(const mp_run_t *r, char *out, int cap) {
 
 #if SERIAL_VERBOSE
 /* F-MP-PLAYTRACE (her go 2026-11-07, #40): the human's play as serial rows for tools/assets/mp_playtrace.py (the row format lives there): a PT sample every MP_PLAYTRACE_TICKS
- * (4.3 a second: tick, feet at 1/16 wu, yaw, pitch, flags, grounded, weapon) and a PE row on each edge (F a burst starts, J jump, C crouch toggle, L land, D death, S spawn, W weapon switch).
+ * (4.3 a second: tick, feet at 1/16 wu, yaw, pitch, flags, grounded, weapon) and a PE row on each edge (F a burst starts, J jump, C crouch toggle, L land, D death, S spawn, W weapon switch;
+ * #169 S3 data: F and W rows end with the whole wu to the nearest living enemy, FF none or 255 wu and more: her range bands and switch distances).
  * #169 (Senior, spec Scholar MP_HUMAN_BOT_SPEC.md): PI pickup (the host's own), PV vehicle enter / seat change / exit, PD dwell (a 3 wu hold for 20 s). Each one a row
  * on its own event, capped a match. A PT sample is 39 B, ~3.7 ms of UART (serial_tier.h), so this image's frame times are not clean. PARITYTEST / FULL images only: a release image has none of it. */
 #define MP_PLAYTRACE_TICKS 7
@@ -48310,6 +48311,22 @@ static void mp_playtrace_edge(int32_t t, char kind) {
     if (playtrace.pe >= MP_PLAYTRACE_PE_MAX) return;
     playtrace.pe++;
     printf("PE %04x %c\n", (unsigned)t & 0xFFFFu, kind);
+}
+static unsigned mp_playtrace_enemy_wu(const mp_run_t *r) {   /* #169: whole wu from the human to the nearest living enemy, FF none or 255 and more */
+    const mp_body_t *me = &r->body[0];
+    float best = 255.0f * 255.0f;
+    for (int i = 1; i < r->match.game.count && i < MP_MAX_PLAYERS; i++) {
+        const mp_body_t *e = &r->body[i];
+        if (!e->alive || e->team == me->team) continue;
+        const float d = shz_vec3_distance_sqr(shz_vec3_init(e->pos[0], e->pos[1], e->pos[2]), shz_vec3_init(me->pos[0], me->pos[1], me->pos[2]));
+        if (d < best) best = d;
+    }
+    return best < 255.0f * 255.0f ? (unsigned)shz_sqrtf(best) : 0xFFu;
+}
+static void mp_playtrace_edge_wu(int32_t t, char kind, const mp_run_t *r) {   /* #169: a PE row with the enemy distance (+3 chars) */
+    if (playtrace.pe >= MP_PLAYTRACE_PE_MAX) return;
+    playtrace.pe++;
+    printf("PE %04x %c %02x\n", (unsigned)t & 0xFFFFu, kind, mp_playtrace_enemy_wu(r));
 }
 static unsigned mp_playtrace_q(float v, float step, int lo, int hi, unsigned mask) {   /* round to the nearest step, clamped, two's complement in mask */
     float s = v / step;
@@ -48342,8 +48359,8 @@ static void mp_playtrace_tick(const mp_run_t *r) {
         if (grounded && !playtrace.grounded) mp_playtrace_edge(t, 'L');
         if (!grounded && playtrace.grounded && b->vel[2] > 0.5f) mp_playtrace_edge(t, 'J');   /* off the floor going up: a jump, not a walk off a ledge */
         if (crouch != playtrace.crouch) mp_playtrace_edge(t, 'C');
-        if (mp_human_fired != playtrace.fired && mp_human_fired - playtrace.fired > MP_PLAYTRACE_BURST) mp_playtrace_edge(t, 'F');
-        if (wpn != playtrace.weapon) mp_playtrace_edge(t, 'W');   /* #169: the switch's tick (the PT weapon byte is up to 233 ms late) */
+        if (mp_human_fired != playtrace.fired && mp_human_fired - playtrace.fired > MP_PLAYTRACE_BURST) mp_playtrace_edge_wu(t, 'F', r);
+        if (wpn != playtrace.weapon) mp_playtrace_edge_wu(t, 'W', r);   /* #169: the switch's tick (the PT weapon byte is up to 233 ms late) */
     }
     playtrace.fired = mp_human_fired; playtrace.alive = alive; playtrace.grounded = grounded; playtrace.crouch = crouch; playtrace.weapon = wpn;
     /* #169 PV: the seat as it changes (enter: veh >= 0, seat change, exit: veh FF); the seat's index is within its vehicle type */
