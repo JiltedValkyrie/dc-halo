@@ -34,6 +34,7 @@ HARNESS = r'''
 #include "ai.h"
 #include "campaign.h"
 #include "collision.h"
+#include "finite_f32.h"   /* corpse_ground_tilt's NaN guard (F-B10-CORPSE-TILT-NAN) */
 #include "corpse.h"
 #include "gameplay.h"
 #include "savegame.h"

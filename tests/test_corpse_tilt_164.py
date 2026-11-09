@@ -82,6 +82,8 @@ class Tilt(unittest.TestCase):
         tilt = function("static void corpse_ground_tilt(int slot, const float pos[3]) {")
         self.assertIn("corpse_tilt[slot] = shz_quat_identity();", tilt)   # no floor found: upright
         self.assertIn("coll_trace(top, bottom, 0.0f, &t)", tilt)
+        self.assertIn("|| !finite_f32(t.normal[0]) || !finite_f32(t.normal[1]) || !finite_f32(t.normal[2])", tilt)   # F-B10-CORPSE-TILT-NAN: a NaN normal stays upright
+        self.assertIn("|| t.normal[2] < CORPSE_TILT_MIN_UP || t.normal[2] > 0.99999f) return;", tilt)
         self.assertIn("shz_quat_from_rotated_axis(", tilt)
         self.assertIn("corpse_ground_tilt(cs, corpse_pool.c[cs].pos);   /* #164 */", function("static int body_start("))
         self.assertIn("corpse_ground_tilt(cs,corpse_pool.c[cs].pos);", function("static int placed_body_add("))

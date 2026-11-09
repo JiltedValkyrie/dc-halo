@@ -241,6 +241,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include <dc/net/broadband_adapter.h>
 #endif
 #include "atan2_refined.h"
+#include "finite_f32.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* DEBUG MEMORY LOG / LOG ON SCREEN (dev images): this file's printf lines go to the serial log as before and, while one of the rows is on, into a ring the
@@ -6939,7 +6940,8 @@ static void corpse_ground_tilt(int slot, const float pos[3]) {
     if (!coll_loaded()) return;
     const float top[3] = { pos[0], pos[1], pos[2] + CORPSE_TILT_REACH }, bottom[3] = { pos[0], pos[1], pos[2] - CORPSE_TILT_REACH };
     coll_trace_t t;
-    if (!coll_trace(top, bottom, 0.0f, &t) || !(t.fraction < 1.0f) || !(t.normal[2] >= CORPSE_TILT_MIN_UP) || t.normal[2] > 0.99999f) return;
+    if (!coll_trace(top, bottom, 0.0f, &t) || !(t.fraction < 1.0f) || !finite_f32(t.normal[0]) || !finite_f32(t.normal[1]) || !finite_f32(t.normal[2])
+        || t.normal[2] < CORPSE_TILT_MIN_UP || t.normal[2] > 0.99999f) return;   /* a NaN normal stays upright: -ffast-math lets a NaN through `!(x >= y)` (#164) */
     corpse_tilt[slot] = shz_quat_from_rotated_axis(shz_vec3_init(0.0f, 0.0f, 1.0f), shz_vec3_init(t.normal[0], t.normal[1], t.normal[2]));
 }
 /* The drawn axes of a body: rotation(yaw) (Rz, row major), its three columns (forward, left, up) turned by the slot's tilt. */
