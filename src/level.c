@@ -43245,10 +43245,22 @@ static inline uint32_t mp_level_tag(const mp_run_t *r, unsigned slot) { return m
 #include "vmu_leaderboard.h"
 /* Synchronous sample: local game rows already contain applied guest authority.
  * Native presentation probe has no score binding and must not display zeros. */
+#if DCE_OPENCE_WORLD_PROBE && defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+/* F-XP-VMU-LEADERBOARD: the native crossplay client (mode 3) shows the board once bound (native->ready). Its rows are the host's authority as
+ * opence_level_authority.inc mp_native_statistics / mp_native_rules apply it (OpenCE899219cc players.c1570, network_damage.c2678-2791), the same game rows
+ * the Carnage Report reads, so the final scores stay up through the report until the match is left. No traffic, state or allocation of its own. */
+static inline int vmu_match_native(const mp_run_t *r) { return mp_mode==3 && r->native && r->native->ready; }
+int vmu_match_active(void) { return mp_run && !mp_leave && (mp_mode == 1 || mp_mode == 2 || vmu_match_native(mp_run)); }
+#else /* POC-ONLY BASELINE */
 int vmu_match_active(void) { return mp_run && !mp_leave && (mp_mode == 1 || mp_mode == 2); }
+#endif /* POC-ONLY END */
 void vmu_match_leaderboard(uint8_t *bitmap, uint32_t now_ms) {
     mp_run_t *r=mp_run;
+#if DCE_OPENCE_WORLD_PROBE && defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (!r || !r->ready || mp_leave || (mp_mode!=1 && mp_mode!=2 && !vmu_match_native(r)) ||
+#else /* POC-ONLY BASELINE */
     if (!r || !r->ready || mp_leave || (mp_mode!=1 && mp_mode!=2) ||
+#endif /* POC-ONLY END */
         (mp_mode==2 && (mp_net_match_state(&r->online.ticket)!=1 ||
          (r->online.ticket.role==NET_ROLE_GUEST && !r->online.guest_valid)))) {
         vmu_leaderboard_render(bitmap,NULL,0,0,0,0,0,0); return;
