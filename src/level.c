@@ -2329,6 +2329,11 @@ static void vram_report(void) {
 #define CC_COPY_DATA_INDEX 0xC0   /* convert_bitmaps.py CC_COPY_DATA_INDEX, rows 0..CC_COPY_ROWS - 1 */
 #define CC_COPY_ROWS 0x30
 #define CC_COPY_MARGIN FIT_SLACK
+/* #175 (her answer 2026-11-08: "bake it into the low and disable the detail from low"): the far Pelican's hull draws a TWIN of its base map, base x the shader's detail map at its own
+ * tiling (convert_bitmaps.py far_twin_table / apply_detail_bake: a second entry of the same tag at FAR_TWIN_DATA_INDEX, 128 px VQ = 7,510 B a map), and its detail pass is skipped: the
+ * layer's reach (detail_far, at most 22.6 wu) never gets to the far cut (about 44.5 wu). Only a shader with a detail row and a twin entry takes it; nothing else reaches this code.
+ * OpenCE keeps the layer on its low geometry at every distance (grey mips): Dreamcast departure, no second pass, no extra TA vertices. */
+#define FAR_TWIN_DATA_INDEX 0xB3   /* convert_bitmaps.py FAR_TWIN_DATA_INDEX (0xB0 hero 512, 0xB1 gallery face original, 0xB2 env probe) */
 static struct { uint8_t on, decided; uint32_t free_kb, need_kb, denied; } cc_copies;
 
 /* The last failed uploads, for the VERBOSE VRAM rows (the serial line above is out of reach without a console). */
@@ -2704,6 +2709,16 @@ static gpu_texture *cc_copy_texture(int base, unsigned row, int scope) {
     return texture_for_scope(e, scope);
 }
 static gpu_texture *texture_land(int entry) { return texture_for_scope(entry, TEXCAP_SCOPE_LANDSCAPE); }
+/* #175: the far twin of a base map's entry: its entry index, or -1 (no twin in this pak). A lazy upload keeps this load's lazy reserve free (lazy_reserve, up to LAZY_RESERVE_MAX: the
+ * effects' and weapons' first uploads come first; Parity P175), and a refused one keeps the base map. */
+static int far_twin_entry(int base) { return base < 0 ? -1 : find_entry(entries[base].tag, FAR_TWIN_DATA_INDEX); }
+static gpu_texture *far_twin_texture(int e, int scope) {
+    if (!textures[e].mem) {
+        if (textures[e].tried && vram_free_now() <= textures[e].fail_free) return NULL;
+        if (vram_free_now() < ((entries[e].size + 31u) & ~31u) + lazy_reserve) return NULL;
+    }
+    return texture_for_scope(e, scope);
+}
 
 /* HUD bitmaps (hud_game.c): the bitmaps.pak texture of (tag, bitmap data index), uploaded on first use. add is OpenCE's
  * alpha_multiply_add: source colour times source alpha, added to the frame. */
@@ -14891,6 +14906,11 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             int tex_scope = m->character ? TEXCAP_SCOPE_ACTOR : TEXCAP_SCOPE_NONE;   /* the performance cap reaches actors only */
             gpu_texture *t = sh4 ? NULL : texture_for_scope(m->num_limit[shader] ? numeric_entry(m, (unsigned)shader) : m->tex[shader], tex_scope);
             if (!t && m->num_limit[shader]) t = texture_for_scope(m->tex[shader], tex_scope);   /* digit upload failed: the static bitmap, not a blank part */
+            if (lod && t && kind == 0 && !m->num_limit[shader] && m->detail && m->detail[shader].tex >= 0) {   /* #175: the far Pelican's hull: base x detail baked */
+                const int te = far_twin_entry(m->tex[shader]);
+                gpu_texture *twin = te >= 0 ? far_twin_texture(te, tex_scope) : NULL;
+                if (twin) t = twin;
+            }
             if (hero512_on && t && !m->num_limit[shader]) t = hero512_pick(m->tex[shader], t);   /* a character's 512 px map while it is resident (cutscenes) */
             if (t && (m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m && (kind == 0 || kind == 3)) {   /* step 2: the actor's tinted copy, guard allowing */
                 gpu_texture *ct = cc_copy_texture(m->tex[shader], cc_colour.row[(m->cc[shader] & 15u) - 1], tex_scope);
