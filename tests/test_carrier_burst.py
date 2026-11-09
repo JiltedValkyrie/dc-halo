@@ -44,6 +44,12 @@ static void forget_actor(uint32_t id) { gameplay_forget_actor(&gameplay, id); } 
 static ai_state_t ai_state;
 static ai_data_t ai_data;
 %(corpse_state)s
+/* #164 corpse_rotation (copied with the corpse state) draws rotation(yaw) turned by the slot's tilt: level.c's Rz (no BSP here: coll_loaded() 0, every body upright) */
+static void rotation(float yaw, float pitch, float roll, float *r) {
+    (void)pitch; (void)roll;
+    const float c = cosf(yaw), s = sinf(yaw);
+    r[0] = c; r[1] = -s; r[2] = 0; r[3] = s; r[4] = c; r[5] = 0; r[6] = 0; r[7] = 0; r[8] = 1;
+}
 static void populate_actors(void);
 #include "atan2_refined.h"   /* the burst's yaw: atan2_refined (SH4ZAM atan2 + one Newton step) */
 %(burst)s
