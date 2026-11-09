@@ -307,6 +307,86 @@ class VerifyGate(unittest.TestCase):
         self.assertIn("'ctf flag' if f[2] == 0 else 'flag'", text)
 
 
+class Ladders(unittest.TestCase):
+    """#227 ladders: CLIMBABLE surfaces -> landings, a shaft node and climb links (the file: kind WALK, pad 2)."""
+
+    class Step:
+        """ground z = 0 for x < 5, a raised floor z = 2.5 for x >= 5 (a 2.5 wu wall at x = 5: the ladder's)."""
+        def solid(self, p):
+            return p[2] < (0.0 if p[0] < 5.0 else 2.5) or abs(p[1]) > 4.0
+
+        def floor(self, x, y, hint, below=3.0, above=1.0):
+            import arena_bake
+            return arena_bake.Coll.floor(self, x, y, hint, below, above)
+
+        def ray_clear(self, a, b, step=0.25):
+            import arena_bake
+            return arena_bake.Coll.ray_clear(self, a, b, step)
+
+    def quad(self, x, y, z0, z1, w=0.32):
+        return [(x - w, y, z0), (x + w, y, z0), (x + w, y, z1), (x - w, y, z1)]
+
+    def test_stacked_surfaces_of_one_ladder_are_one_cluster_with_its_levels(self):
+        surfaces = [self.quad(3.2, -3.8, -4.78, -2.78), self.quad(3.2, -3.8, -2.78, -2.28), self.quad(17.0, 4.0, -4.78, -2.28)]
+        lad = nb.ladder_clusters(surfaces)
+        self.assertEqual(len(lad), 2)
+        self.assertEqual(len(lad[0]["levels"]), 3)   # -4.78, -2.78, -2.28: the two stacked quads share the -2.78 edge
+        self.assertAlmostEqual(lad[0]["z0"], -4.78)
+        self.assertAlmostEqual(lad[0]["z1"], -2.28)
+
+    def test_landings_stand_on_both_floors_in_front_of_the_ladder(self):
+        coll = self.Step()
+        ladder = {"cx": 5.0, "cy": 0.0, "z0": 0.0, "z1": 2.5, "levels": [0.0, 2.5]}
+        lands = nb.ladder_landings(coll, ladder)
+        self.assertEqual(len(lands), 2)
+        self.assertAlmostEqual(lands[0][0], 0.0, delta=0.05)
+        self.assertAlmostEqual(lands[1][0], 2.5, delta=0.05)
+        self.assertLess(lands[0][1][0], 5.0)       # the low landing is on the ground side
+        self.assertGreater(lands[1][1][0], 5.0)    # the high one on the raised floor
+
+    def test_the_climb_joins_the_two_floors_and_costs_twice_the_height(self):
+        coll = self.Step()
+        nodes = [(2.0, 0.0, 0.0), (3.0, 0.0, 0.0), (7.0, 0.0, 2.5), (8.0, 0.0, 2.5)]
+        out = [[(1, nb.LINK_WALK, 1.0)], [(0, nb.LINK_WALK, 1.0)], [(3, nb.LINK_WALK, 1.0)], [(2, nb.LINK_WALK, 1.0)]]
+        ladder = {"cx": 5.0, "cy": 0.0, "z0": 0.0, "z1": 2.5, "levels": [0.0, 2.5]}
+        plan = [(ladder, nb.ladder_landings(coll, ladder))]
+        self.assertEqual(nb.ladder_node_count(plan), 3)                      # two landings + one shaft node
+        n2, o2, added, segments = nb.add_ladders(coll, nodes, out, plan)
+        self.assertEqual((added, segments), (3, 1))
+        self.assertIn(3, nb.reach(o2, 0))                                    # the raised floor is reachable from the ground
+        self.assertIn(0, nb.reach(o2, 3))                                    # and the way back down
+        climb = [(v, w, c) for v, row in enumerate(o2) for w, k, c in row if k == nb.LINK_CLIMB]
+        self.assertEqual(len(climb), 4)                                      # landing <-> shaft <-> landing
+        self.assertAlmostEqual(sum(c for _v, _w, c in climb) / 2, 2.5 * nb.CLIMB_COST, delta=0.1)   # up: two legs of half, the whole climb costs height x CLIMB_COST
+
+    def test_the_file_keeps_kind_walk_and_pad_two_and_reads_back(self):
+        nodes = [(0.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 2.0)]
+        out = [[(1, nb.LINK_CLIMB, 1.0)], [(0, nb.LINK_CLIMB, 1.0), (2, nb.LINK_CLIMB, 1.0)], [(1, nb.LINK_CLIMB, 1.0)]]
+        data = nb.pack(nodes, out)
+        magic, version, nn, nl, _p = nb.HEADER.unpack_from(data, 0)
+        rows = [nb.LINK.unpack_from(data, nb.HEADER.size + nn * nb.NODE.size + i * nb.LINK.size) for i in range(nl)]
+        self.assertTrue(all(kind == nb.LINK_WALK and pad == 2 for _to, kind, pad, _c in rows))   # an old reader sees a walk (mp_nav.h parse: kind <= TELEPORT, pad ignored)
+        self.assertEqual([[(w, k) for w, k, _c in row] for row in nb.unpack(data)[1]], [[(w, k) for w, k, _c in row] for row in out])
+
+    def test_the_ladder_nodes_come_first_under_the_cap(self):
+        text = (ROOT / "tools" / "assets" / "mp_nav_bake.py").read_text(encoding="utf-8")
+        self.assertIn("max_nodes=node_cap(argv[2]) - reserve", text)    # the grid gives the ladder nodes room under MP_NAV_MAX
+        self.assertIn('"--no-ladders"', text)
+
+    def test_her_boarding_action_ladder_edges_on_a_baked_nav(self):
+        """Her b7 play (#227): ladder (16.8,-4.9) -4.8 -> -2.3, (-0.4,-8.1) 0.2 -> 2.7, (20.5,8.3) -2.3 -> 0.2 -> 2.7: each edge is a route on a nav baked with ladders."""
+        path = ROOT / "assets_build" / "boardingaction" / "mpnav.bin"
+        if not path.is_file():
+            self.skipTest("boardingaction is not built")
+        nodes, out = nb.unpack(path.read_bytes())
+        if not any(k == nb.LINK_CLIMB for row in out for _w, k, _c in row):
+            self.skipTest("the built boardingaction nav has no ladder links (rebake with the ladder baker)")
+        for lo, hi in (((16.5, -6.0, -4.8), (16.5, -6.0, -2.3)), ((0.0, -7.5, 0.2), (-0.4, -7.9, 2.7)), ((19.5, 9.0, -2.3), (19.5, 9.0, 0.2)), ((19.5, 9.0, 0.2), (21.0, 7.5, 2.7))):
+            a, b = nb.nearest(nodes, lo), nb.nearest(nodes, hi)
+            self.assertIn(b, nb.reach(out, a), (lo, hi))
+            self.assertIn(a, nb.reach(out, b), (hi, lo))
+
+
 class Wiring(unittest.TestCase):
     def test_the_flags_and_the_doc(self):
         text = (ROOT / "tools" / "assets" / "mp_nav_bake.py").read_text(encoding="utf-8")

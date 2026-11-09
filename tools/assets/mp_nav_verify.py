@@ -9,7 +9,7 @@ Per map: nodes, links (walk / drop / teleport), and for every netgame point the 
   ISLAND   the point's node is not reachable (directed links, drops one way) from the biggest strongly connected piece of the graph: a bot cannot get there
   TRAP     the point's node is reachable but the biggest piece is not reachable from it: a bot gets there and can never leave
 and, with the map's placed scenery (objcoll.pak + placements.json, as mp_nav_bake.SceneryColl): nodes inside a scenery solid, walk links through one.
-Exit status 1 when a map has a start or a CTF flag that is FAR, or a scenery violation (an item or another netgame point that is FAR is reported with its reason as a known exception, TRAP and ISLAND are reported only: TRAP = a point in a big piece the baker cannot leave, the b8 climb topic; ISLAND: an ISLAND is a deck a bot can leave by a drop but not climb back onto; HYPOTHESIS: the
+Exit status 1 when a map has a start or a CTF flag that is FAR, a ladder segment (a CLIMBABLE surface of the .dcm) with no climb route, or a scenery violation (an item or another netgame point that is FAR is reported with its reason as a known exception, TRAP and ISLAND are reported only: TRAP = a point in a big piece the baker cannot leave, the b8 climb topic; ISLAND: an ISLAND is a deck a bot can leave by a drop but not climb back onto; HYPOTHESIS: the
 real mover may climb a step the baker does not link)."""
 import json
 import sys
@@ -81,7 +81,7 @@ def verify(root, name, arena=None, quiet=False):
     nodes, out = nb.unpack(Path(mpnav).read_bytes())
     kinds = [k for row in out for _w, k, _c in row]
     big, rows = analyse(nodes, out, points_of(mpgame))
-    lines = [f"{(arena or name):14} {len(nodes):5} nodes {len(kinds):5} links (walk {kinds.count(nb.LINK_WALK)}, crouch {kinds.count(nb.LINK_WALK_CROUCH)}, drop {kinds.count(nb.LINK_DROP)}, teleport {kinds.count(nb.LINK_TELEPORT)}), "
+    lines = [f"{(arena or name):14} {len(nodes):5} nodes {len(kinds):5} links (walk {kinds.count(nb.LINK_WALK)}, crouch {kinds.count(nb.LINK_WALK_CROUCH)}, climb {kinds.count(nb.LINK_CLIMB)}, drop {kinds.count(nb.LINK_DROP)}, teleport {kinds.count(nb.LINK_TELEPORT)}), "
              f"biggest piece {big} of {len(nodes)}"]
     bad = 0
     coll = None
@@ -97,12 +97,49 @@ def verify(root, name, arena=None, quiet=False):
                 lines.append(f"   FAR    {label:11} at {p[0]:.1f},{p[1]:.1f},{p[2]:.1f}: node {n} {d:.1f} wu away   known exception: {far_reason(coll, p, nodes[n])}")
             continue
         lines.append(f"   {status:6} {label:11} at {p[0]:.1f},{p[1]:.1f},{p[2]:.1f}: node {n} {d:.1f} wu away")   # TRAP / ISLAND: reported (the climb topic)
+    segments, missing = ladder_hits(dcc, Path(root) / name, nodes, out)
+    if segments is not None:
+        lines.append(f"   ladders: {segments} segments, {missing} without a climb route")
+        bad += missing
     if not arena:
         inside, through = scenery_hits(Path(root) / name, nodes, out)
         if inside is not None:
             lines.append(f"   scenery: {inside} nodes inside a solid, {through} walk links through one")
             bad += inside + through
     return bad, lines
+
+
+def ladder_hits(dcc, map_dir, nodes, out):
+    """(ladder segments, segments with no climb route), or (None, None) when the map has no .dcm / no ladder. A segment = two consecutive landings of a ladder (nb.ladder_plan: a CLIMBABLE
+    surface of the .dcm): each needs a node within 0.6 wu and a path between them over LINK_CLIMB links only (the bake's landing - shaft - landing chain)."""
+    dcm = Path(dcc).with_suffix(".dcm")
+    if not dcm.is_file():
+        return None, None
+    import arena_bake
+    scenery = nb.load_scenery(map_dir)
+    coll = nb.scenery_coll(dcc, scenery) if scenery else arena_bake.Coll(Path(dcc))
+    plan = nb.ladder_plan(coll, dcm)
+    if not plan:
+        return None, None
+    climb = [[w for w, kind, _c in row if kind == nb.LINK_CLIMB] for row in out]
+
+    def node_near(p):
+        best = min(range(len(nodes)), key=lambda i: nb.math.dist(nodes[i], p)) if nodes else None
+        return best if best is not None and nb.math.dist(nodes[best], p) <= 0.6 else None
+    segments = missing = 0
+    for _ladder, landings in plan:
+        for (_za, pa), (_zb, pb) in zip(landings, landings[1:]):
+            segments += 1
+            a, b = node_near(pa), node_near(pb)
+            seen, todo = {a}, [a]
+            while a is not None and todo:
+                for w in climb[todo.pop()]:
+                    if w not in seen:
+                        seen.add(w)
+                        todo.append(w)
+            if a is None or b is None or b not in seen:
+                missing += 1
+    return segments, missing
 
 
 def scenery_hits(map_dir, nodes, out):
