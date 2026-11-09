@@ -915,6 +915,22 @@ static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
     o->move_to[0] = me[0] + dir.x * 2.0f; o->move_to[1] = me[1] + dir.y * 2.0f; o->move_to[2] = me[2];
 }
 
+/* F-MP-NAV-CROUCH runtime half (b7, Lead): 1 while the bot walks a route link the bake marks low (a WALK link with PAD bit 0: a low beam, the Blood Gulch flag rooms,
+ * mp_nav_bake). Look only: a bot's body is one sphere on the mover (OpenCE bipeds.c:664 biped_get_physics_pill: only the player has the pill height), so the beam never
+ * stops it; crouched, its head no longer walks through the beam. Speed unchanged. Only a step of its route (move_to = the next node), never a fight step; the first
+ * link of a plan has no node before it here (the route starts after the plan's start node): stands there. Scans the node's own links (a few). */
+static inline int mp_bot_low_link(const mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_out_t *o) {
+    if (!w->nav || b->route_i == 0 || b->route_i >= b->route_n) return 0;
+    const unsigned from = b->route[b->route_i - 1], to = b->route[b->route_i];
+    if (from >= w->nav->node_count || to >= w->nav->node_count) return 0;
+    const float *p = w->nav->nodes[to].pos;
+    if (o->move_to[0] != p[0] || o->move_to[1] != p[1] || o->move_to[2] != p[2]) return 0;
+    const mp_nav_node_t *n = &w->nav->nodes[from];
+    for (unsigned k = n->first; k < (unsigned)n->first + n->count && k < w->nav->link_count; k++)
+        if (w->nav->links[k].to == to) return w->nav->links[k].kind == MP_LINK_WALK && (w->nav->links[k].pad & 1u);
+    return 0;
+}
+
 static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, int *rays, mp_bot_out_t *o) {
     memset(o, 0, sizeof(*o));
     if (b->self < 0 || b->self >= w->count) return;
@@ -959,6 +975,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     mp_bot_stuck(b, w, o);
     mp_bot_avoid(b, w, o);
     if (o->move && !(w->tick < b->unstick_until && mp_bot_unstick_kind(b->stuck_n) == MP_UNSTICK_CROUCH)) o->crouch = 0;   /* a bot that walks (a grenade to run from) stands; #169 S1: the crouched recovery walk stays down */
+    if (o->move && mp_bot_low_link(b, w, o)) o->crouch = 1;   /* F-MP-NAV-CROUCH: under a low beam (look only) */
 }
 
 /* Team Slayer: each follower persona takes the nearest living mate, a leader persona's bot first (Scholar: Ultra leads, Bravo and Echo follow the nearest

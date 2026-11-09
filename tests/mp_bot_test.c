@@ -612,6 +612,26 @@ int main(void) {
         CHECK(hunt_at >= 100 + MP_BOT_WATCH_TICKS && hunt_at <= 100 + MP_BOT_WATCH_TICKS + 2 && o.move_to[0] == 10.0f, "Ranger watches 5 s from the last sighting, then hunts to where it was sensed");
         CHECK(why == MP_STUCK_WATCH && held >= MP_BOT_WATCH_TICKS - MP_BOT_FIRE_FRESH_TICKS - 2, "it stood watching, and the hold is named WATCH");
     }
+    /* F-MP-NAV-CROUCH: a route link the bake marks low (WALK, PAD bit 0) is walked crouched; the next link, a fight step and an unmarked link stand */
+    {
+        reset(1);
+        grid();
+        world.nav = &nav;
+        for (int k = nodes[1].first; k < nodes[1].first + nodes[1].count; k++) if (links[k].to == 2) links[k].pad = 1;   /* node 1 -> 2: under a beam */
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 3);
+        b.route[0] = 1; b.route[1] = 2; b.route[2] = 3; b.route_n = 3; b.route_i = 1;
+        memset(&o, 0, sizeof(o)); o.move = 1; memcpy(o.move_to, nodes[2].pos, sizeof(o.move_to));
+        CHECK(mp_bot_low_link(&b, &world, &o), "1 -> 2 marked: crouched");
+        b.route_i = 2; memcpy(o.move_to, nodes[3].pos, sizeof(o.move_to));
+        CHECK(!mp_bot_low_link(&b, &world, &o), "2 -> 3 not marked: stands");
+        b.route_i = 1; o.move_to[0] = 9.0f;
+        CHECK(!mp_bot_low_link(&b, &world, &o), "a step that is not the route's: stands");
+        b.route_i = 0; memcpy(o.move_to, nodes[1].pos, sizeof(o.move_to));
+        CHECK(!mp_bot_low_link(&b, &world, &o), "the plan's first link (no node before it here): stands");
+        world.nav = NULL; b.route_i = 1; memcpy(o.move_to, nodes[2].pos, sizeof(o.move_to));
+        CHECK(!mp_bot_low_link(&b, &world, &o), "no nav: stands");
+        for (int k = nodes[1].first; k < nodes[1].first + nodes[1].count; k++) links[k].pad = 0;
+    }
     /* #40: a walk that goes nowhere (the body does not move: a wall the nav does not know): after MP_BOT_STUCK_TICKS BLOCKED, the route and the goal dropped, a 2 wu walk a random way */
     {
         reset(1);
