@@ -494,6 +494,12 @@ float devices_trace_hit(const devices_t *d, const float a[3], const float b[3], 
     return trace_boxes(d, a, b, radius, normal, hit_id, 0);
 }
 
+unsigned devices_melee_material(const devices_t *d, unsigned id) {
+    for (unsigned i = 0; i < d->count; i++)
+        if (d->boxes[i].id == id && d->boxes[i].melee_material) return d->boxes[i].melee_material - 1u;
+    return 0xFFFFu;
+}
+
 float devices_trace_unfeatured(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]) {
     return trace_boxes(d, a, b, radius, normal, NULL, 1);
 }

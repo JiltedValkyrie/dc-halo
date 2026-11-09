@@ -80,7 +80,13 @@ def bake(directory):
         if not found:
             raise ValueError(f"{label}: no collision bsp")
         models[model] = (len(parts), len(found))
-        parts += [(matrix, blob, n, 0, *points_bounds(points)[0], *points_bounds(points)[1]) for n, matrix, blob, points, _ in found]
+        # The part's OpenCE collision material (collision_model_get_material_type, objects collision_model): the coll tag's one material type,
+        # stored +1 in the part's pad word (0 = none, which is what a file baked before this reads). A tag with several materials (a glass pane
+        # beside the metal) has no per-surface type in this converter, so it carries none (DEPARTURE, tracker row).
+        import halotags as ht
+        mtypes = [m["material type"] for m in pack.node(tag)["materials"]]
+        code = ht.schema().defs["MaterialType"]["options"].index(mtypes[0]) + 1 if len(mtypes) == 1 else 0
+        parts += [(matrix, blob, n, code, *points_bounds(points)[0], *points_bounds(points)[1]) for n, matrix, blob, points, _ in found]
         feats += [dcm for *_, dcm in found]
     pack.stream.close()
     head = b"".join(struct.pack("<3I", tag, f, c) for tag, (f, c) in sorted(models.items()))
