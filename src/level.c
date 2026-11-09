@@ -18898,22 +18898,25 @@ static void update_placement_anims(float dt) {
 static anim_mat_t fp_skin_gun[ANIM_MAX_NODES], fp_skin_arms[ANIM_MAX_NODES];
 
 /* OpenCE weapon effects attach to the posed first-person marker. Missing marker:
- * the existing muzzle fallback (DC models without a complete first-person rig). */
-static void weapon_effect_position(const char *name, float out[3]) {
+ * the existing muzzle fallback (DC models without a complete first-person rig); returns 1 when the marker was found. */
+static int weapon_effect_position(const char *name, float out[3]) {
     shz_vec3_t local = shz_vec3_init(0.5f, -0.10f, -0.06f);
     unsigned node;
     anim_mat_t marker, posed;
+    int found = 0;
     if (viewmodel && fp_ready && viewmodel->rig &&
         model_marker(viewmodel, name, 0, &node, &marker) &&
         viewmodel->rig->map[node] < ANIM_MAX_NODES) {
         anim_mat_mul(&fp_world[viewmodel->rig->map[node]], &marker, &posed);
         local = shz_vec3_init(posed.elem[9], posed.elem[10], posed.elem[11]);
+        found = 1;
     }
     shz_vec3_t p = shz_vec3_add(shz_vec3_init(view_eye[0],view_eye[1],view_eye[2]),
         shz_vec3_add(shz_vec3_scale(shz_vec3_init(fwd_axis[0],fwd_axis[1],fwd_axis[2]),local.x),
         shz_vec3_add(shz_vec3_scale(shz_vec3_init(right_axis[0],right_axis[1],right_axis[2]),-local.y),
                      shz_vec3_scale(shz_vec3_init(up_axis[0],up_axis[1],up_axis[2]),local.z))));
     out[0]=p.x; out[1]=p.y; out[2]=p.z;
+    return found;
 }
 static int fp_skin_ready;
 /* F-SKULL-HELD-FIX (#39, Lead GO 2026-11-06; no ball bake, no new clips): the held skull rides the weapon's grip in the posed first-person rig, the gun's `primary trigger` marker (where the
@@ -34748,6 +34751,10 @@ static void pickup_census_row(const char *where) { (void)where; }
 static void player_hand_muzzle(float out[3]) {
     const int tp = ff_tp_active();
     if (tp && held_muzzle_usable(gameplay.tick, player_tp_muzzle_tick, player_tp_muzzle_kind, weapon.kind, player_tp_muzzle, cam)) { memcpy(out, player_tp_muzzle, 12); return; }
+    /* #195 (her b9: the flash sat where the gun hides it): first person, the posed gun's `primary trigger` marker, the barrel's front on every fp gun (the cache tags: pistol, assault
+     * rifle, plasma rifle / pistol, needler, shotgun, sniper, rocket, flamethrower); OpenCE's firing effect sits there (its location `primary trigger`, first_person_weapons.c:624
+     * first_person_weapon_get_marker_by_name poses the fp model's marker). No marker or no rig: the fixed offset below as before. */
+    if (!tp && weapon_effect_position("primary trigger", out)) return;
     const float m_fwd = tp ? 0.40f : 0.5f, m_up = tp ? 0.10f : 0.06f, m_right = tp ? 0.08f : 0.10f;
     { const shz_vec3_t o = shz_vec3_sub(shz_vec3_add(shz_vec3_add(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_scale(shz_vec3_init(aim_fwd[0], aim_fwd[1], aim_fwd[2]), m_fwd)), shz_vec3_scale(shz_vec3_init(aim_right[0], aim_right[1], aim_right[2]), m_right)), shz_vec3_scale(shz_vec3_init(aim_up[0], aim_up[1], aim_up[2]), m_up)); out[0] = o.x; out[1] = o.y; out[2] = o.z; }
 }
