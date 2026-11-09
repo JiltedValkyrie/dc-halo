@@ -25242,12 +25242,12 @@ static void video_apply_options(const video_t *video) {
  * included, draws in the mode's pixels; the world through rscale, the 640x480 HUD code through hud_scale. A change applies when
  * the next level or cutscene starts (the PVR is re-initialised), not from the pause menu. */
 static int video_low(const video_t *video) {
-    return video && video->res_index == 0;
+    return video && (video->res_index == 0 || (video_res_locked(video) && !wide_forced_off));   /* #199 REC ROOM plays at 320x240 (menu.h); cutscenes, the gallery, the roll keep the stored mode */
 }
 
 /* 768x480 asked for, and not given up for this level (wide_forced_off: its texture pool was too small for the map). */
 static int video_wide(const video_t *video) {
-    return video && video->res_index == VIDEO_RES_WIDE && !wide_forced_off;
+    return video && video->res_index == VIDEO_RES_WIDE && !wide_forced_off && !video_low(video);
 }
 
 static void video_setup_target(const video_t *video) {
@@ -25269,8 +25269,17 @@ static void level_pvr_start(const video_t *video) {
     loading_forget_text_sheet();   /* F121: the pool is gone with the PVR */
     screen_low = video_low(video);
     screen_wide = video_wide(video);
-    screen_fsaa = video && video->anti_aliasing == VIDEO_AA_2X && !screen_wide;
-    vid_set_mode(screen_wide ? DM_768x480 : screen_low ? DM_320x240 : DM_640x480, PM_RGB565);
+    screen_fsaa = video && video_aa_on(video) && !screen_wide;   /* #199: not with AERIALS (menu.h video_aa_on) */
+    if (screen_low && vid_check_cable() != CT_VGA) {
+        /* #210: KOS video.c DM_320x240_NTSC starts the picture at line 24 (bitmapy 24, bordery 24..263), DM_640x480_NTSC_IL at 18 (bitmapy 18, bordery 36..516 in
+         * frame lines): 320x240 sat 6 lines low, its bottom rows past the 262-line field. The generic DM_320x240 on a non-VGA cable is that NTSC entry; the same
+         * mode with 480i's start. PAL is never picked by the generic modes (and its 320x240 / 640x480 both start at 45); VGA starts both at 40. */
+        vid_mode_t m = vid_builtin[DM_320x240_NTSC];
+        m.bitmapy = 18; m.bordery1 = 18; m.bordery2 = 18 + 239;
+        m.pm = PM_RGB565; m.fb_size = 320u * 240u * 2u; m.cable_type = vid_check_cable();
+        vid_set_mode_ex(&m);
+    } else
+        vid_set_mode(screen_wide ? DM_768x480 : screen_low ? DM_320x240 : DM_640x480, PM_RGB565);
     /* Shadow volumes (draw_shadow_volumes): OBJECT SHADOWS 16 CAST / 16 VOLUME open the opaque modifier list with 8 word bins (the smallest; KOS
      * examples/dreamcast/pvr/cheap_shadow). VRAM: bin bytes x tiles x (1 + opb_overflow_count), x2 in the texture pool's 64-bit view (pvr_buffers.c):
      * 640x480 AA 2X 600 tiles = 262 KB, 640x480 300 tiles = 131 KB, 320x240 AA 2X 160 tiles = 70 KB. Logged below, VERBOSE VOL row. */
@@ -25352,11 +25361,11 @@ static void menu_pvr_start(void) {
 static void video_setup(const video_t *video) {
     {   /* per video_setup, every serial tier: each log names its video settings */
         static const char *const names[VIDEO_PRESETS] = { "PERFORMANCE", "BALANCED", "FIDELITY", "XTREME" };
-        const int preset = video_preset_of(video), res = video->res_index >= 0 && video->res_index < VIDEO_RES_COUNT ? video->res_index : VIDEO_RES_DEFAULT;
+        const int preset = video_preset_of(video), res = screen_wide ? VIDEO_RES_WIDE : screen_low ? 0 : VIDEO_RES_DEFAULT;   /* the mode level_pvr_start set (#199: REC ROOM 320x240) */
         char draw[12];
         if (video->draw_distance == VIDEO_DRAW_DYNAMIC) snprintf(draw, sizeof(draw), "DYNAMIC");
         else snprintf(draw, sizeof(draw), "%d", video_draw_percent(video->draw_distance));
-        printf("VIDEO preset=%s res=%dx%d AA=%s draw=%s\n", preset >= 0 && preset < VIDEO_PRESETS ? names[preset] : "CUSTOM", video_res_width[res], video_res_height[res], video->anti_aliasing == VIDEO_AA_2X ? "2X" : "off", draw);
+        printf("VIDEO preset=%s res=%dx%d AA=%s draw=%s\n", preset >= 0 && preset < VIDEO_PRESETS ? names[preset] : "CUSTOM", video_res_width[res], video_res_height[res], screen_fsaa ? "2X" : "off", draw);
     }
     video_setup_target(video);
     video_apply_options(video);
@@ -37796,7 +37805,7 @@ static void settle_in_volume(const campaign_volume_t *v) {
 static int pvr_mode_matches(const video_t *v) {
     if (!v) return 1;
     const int sv = video_shadow_volume[video_option(v->object_shadows, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT)] != 0;
-    return video_low(v) == (screen_low != 0) && video_wide(v) == (screen_wide != 0) && (v->anti_aliasing == VIDEO_AA_2X) == (screen_fsaa != 0) && sv == (shadow_mod_on != 0);
+    return video_low(v) == (screen_low != 0) && video_wide(v) == (screen_wide != 0) && video_aa_on(v) == (screen_fsaa != 0) && sv == (shadow_mod_on != 0);
 }
 
 /* ---- KEEP ACROSS BSP (F142, docs/PERF_NOTES.md "Keep across BSP") ----
@@ -43833,6 +43842,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
      * The PVR set-up: the fixed shadow, FOGGY HILL (HIGH), has no volume, so the modifier list stays closed. */
     video_t vg;
     gallery_video_profile(&vg, video);
+    wide_forced_off=1;   /* the viewer runs at 640x480, REC ROOM too (#199, video_low) */
     level_pvr_start(&vg);   /* the viewer's fixed shadow (FOGGY HILL HIGH) casts no volume, so no OP_MOD list opens (level_pvr_start); the flat shadow passes need none */
     video_setup(&vg);
     shadow_options_set(video_shadow_order[gallery_shadow]);

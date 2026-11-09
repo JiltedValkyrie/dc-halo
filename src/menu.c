@@ -1248,6 +1248,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     m->direction = direction;
     m->held_ms = direction ? (uint32_t)(now - m->hold_since) : 0;
     if (m->page == PAGE_VIDEO && (pressed || movement)) m->video_notice[0] = 0;
+    if (m->filter_pop && (m->page != PAGE_VIDEO || now - m->filter_pop_at >= MENU_FILTER_POP_MS)) m->filter_pop = 0;   /* #199 the FILTER note card: 4 s, this page only */
+    if (m->filter_pop && (pressed & (INPUT_ACCEPT | INPUT_BACK))) { m->filter_pop = 0; return MENU_SILENT; }   /* A or B: the card goes, nothing else */
+    if (m->filter_pop && movement) m->filter_pop = 0;   /* an arrow: the card goes, the arrow works (a new value opens its own) */
     if (m->page == PAGE_HELP) {   /* a modal screen: A or B closes it (the player_help widget's single button) */
         int last = menu_help_lines(m->help) - MENU_HELP_VISIBLE;
         if (last < 0) last = 0;
@@ -2213,7 +2216,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             }
             case VROW_RESOLUTION: {
-                if (!horizontal || m->campaign_active) return MENU_SILENT;   /* locked in a running game: no key does anything */
+                if (!horizontal || m->campaign_active || video_res_locked(&m->video)) return MENU_SILENT;   /* locked in a running game, greyed with REC ROOM (#199): no key does anything */
                 int index = m->video.res_index + ((movement & INPUT_RIGHT) ? 1 : -1);
                 if (index < 0 || index >= VIDEO_RES_COUNT) return MENU_SILENT;
                 if (index == VIDEO_RES_WIDE) { m->wide_test = 1; return MENU_ACCEPT; }   /* main.c runs the live test; the value waits for its ACCEPT */
@@ -2243,6 +2246,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 int filter = m->video.crt_filter + ((movement & INPUT_LEFT) ? -1 : 1);
                 if (filter < 0 || filter >= VIDEO_CRT_COUNT) { if (!accept) return MENU_SILENT; filter = filter < 0 ? VIDEO_CRT_COUNT - 1 : 0; }
                 m->video.crt_filter = filter;
+                if (filter == VIDEO_CRT_TV || filter == VIDEO_CRT_GRAMPA) { m->filter_pop = (uint8_t)filter; m->filter_pop_at = now; }   /* #199: what changes, once per landing */
                 break;
             }
             case VROW_DEFAULTS:   /* every video option, on every tab */
@@ -2395,7 +2399,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 menu_debug_teleport = menu_debug_pick;
                 break;
             case VROW_ANTI_ALIASING:
-                if (m->video.res_index == VIDEO_RES_WIDE) return MENU_SILENT;   /* greyed at 768x480: nothing changes it */
+                if (video_aa_locked(&m->video)) return MENU_SILENT;   /* greyed at 768x480 and with AERIALS (#199): nothing changes it */
                 if (!step_option(&m->video.anti_aliasing, VIDEO_AA_COUNT, movement, accept)) return MENU_SILENT;
                 break;
         }

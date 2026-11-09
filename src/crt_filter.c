@@ -10,17 +10,17 @@
 #include "crt_filter.h"
 
 static int crt_mode;
-static pvr_ptr_t line_mem, t1_mem, corner_mem, band_mem, bleed_mem;
-static pvr_poly_hdr_t line_hdr, t1_hdr, haze_hdr, dark_hdr, corner_hdr, band_mul_hdr, band_add_hdr, bleed_hdr;
+static pvr_ptr_t line_mem, t1_mem, t1n_mem, corner_mem, band_mem, bleed_mem;
+static pvr_poly_hdr_t line_hdr, t1_hdr, t1n_hdr, haze_hdr, dark_hdr, corner_hdr, band_mul_hdr, band_add_hdr, bleed_hdr;
 static uint8_t bleed_cols, bleed_tried, bleed_next;   /* #199 GRAMPA'S: the map's width (0: none), tried this PVR start, the next map row to read */
 static float quad_z = CRT_Z;   /* #199: CRT_BLEED_Z while the early layers go in */
 static float wobble[4][3];   /* #199: each corner's R G B gain now (from 0: the first frames fade in) */
-static uint8_t line_ready, t1_ready, corner_ready, band_ready;   /* 1 made, 2 no VRAM: not tried again until the next PVR start */
+static uint8_t line_ready, t1_ready, t1n_ready, corner_ready, band_ready;   /* 1 made, 2 no VRAM: not tried again until the next PVR start */
 static uint8_t crawl;   /* #199: the T1 pattern's phase, flips each frame */
 
 void crt_filter_forget(void) {
-    line_mem = t1_mem = corner_mem = band_mem = bleed_mem = NULL;
-    line_ready = t1_ready = corner_ready = band_ready = 0;
+    line_mem = t1_mem = t1n_mem = corner_mem = band_mem = bleed_mem = NULL;
+    line_ready = t1_ready = t1n_ready = corner_ready = band_ready = 0;
     bleed_cols = bleed_tried = bleed_next = 0;
 }
 void crt_filter_set(int mode) { crt_mode = mode >= 1 && mode <= 3 ? mode : 0; }   /* 1 FLATSCREEN, 2 DAD'S TV, 3 GRAMPA'S TV */
@@ -38,7 +38,7 @@ static int tex_make(pvr_ptr_t *mem, uint8_t *ready, pvr_poly_hdr_t *hdr, int t1)
     *ready = 2;
     uint16_t px[CRT_LINE_SIDE * CRT_LINE_SIDE] __attribute__((aligned(32)));
     for (unsigned y = 0; y < CRT_LINE_SIDE; y++)
-        for (unsigned x = 0; x < CRT_LINE_SIDE; x++) px[y * CRT_LINE_SIDE + x] = t1 ? crt_t1_texel(x, y) : crt_flat_texel(x, y);
+        for (unsigned x = 0; x < CRT_LINE_SIDE; x++) px[y * CRT_LINE_SIDE + x] = t1 ? crt_t1_texel(x, y, t1 == 1) : crt_flat_texel(x, y);   /* t1 2: no line rows */
     if (!(*mem = pvr_mem_malloc(sizeof(px)))) return 0;
     pvr_txr_load(px, *mem, sizeof(px));
     pvr_poly_cxt_t c;
@@ -259,7 +259,8 @@ void crt_filter_early(float x0, float w, float h, unsigned fb_w, unsigned fb_h, 
 void crt_filter_draw(float x0, float w, float h) {
     if (!crt_mode) return;
     const int dads = crt_mode >= 2;   /* GRAMPA'S TV: DAD'S TV here, its bleed and grain went in early (crt_filter_early) */
-    if (!(dads ? tex_make(&t1_mem, &t1_ready, &t1_hdr, 1) : tex_make(&line_mem, &line_ready, &line_hdr, 0))) return;
+    const int low = crt_mode == 3 && h < 360.0f;   /* #199 b5 v2: REC ROOM at 320x240 (h 240): T1 without its line rows, the mask a 320 pixel even under AA 2X (Gouache (b)) */
+    if (!(low ? tex_make(&t1n_mem, &t1n_ready, &t1n_hdr, 2) : dads ? tex_make(&t1_mem, &t1_ready, &t1_hdr, 1) : tex_make(&line_mem, &line_ready, &line_hdr, 0))) return;
     static const uint32_t white[4] = { 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu };
     const float x1 = x0 + w, s = h / 480.0f;
     const uint32_t ms = (uint32_t)timer_ms_gettime64();   /* wraps after 49 days: one odd frame */
@@ -272,7 +273,7 @@ void crt_filter_draw(float x0, float w, float h) {
     if (dads) {   /* T1: 4/3 texel a pixel, the crawl moves it 4 texels (3 pixels) a frame */
         crawl ^= 1u;
         const float u0 = CRT_T1_U0 + (crawl ? CRT_T1_CRAWL : 0.0f);
-        quad(&t1_hdr, x0, 0.0f, x1, h, u0 / (float)CRT_LINE_SIDE, 0.0f, (u0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);
+        quad(low ? &t1n_hdr : &t1_hdr, x0, 0.0f, x1, h, u0 / (float)CRT_LINE_SIDE, 0.0f, (u0 + (low ? 320.0f : w) * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);
         dads_moments(x0, x1, h, s, ms);
     } else   /* FLATSCREEN (her order): the dots at T1's 4/3 texel a pixel, still; white: no flicker, nothing moves */
         quad(&line_hdr, x0, 0.0f, x1, h, CRT_T1_U0 / (float)CRT_LINE_SIDE, 0.0f, (CRT_T1_U0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, white);

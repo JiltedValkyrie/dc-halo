@@ -105,9 +105,9 @@ const char *video_cost_source(video_row_id_t row) { const row_cost_t *r = find(r
 int video_cost_of(const video_t *v, video_row_id_t row, video_cost_t *cost) {
     int value;
     switch (row) {
-        case VROW_RESOLUTION: value = v->res_index; break;
+        case VROW_RESOLUTION: value = video_res_effective(v); break;   /* #199: what the level runs (320x240 with REC ROOM) */
         case VROW_FRAME_RATE: value = v->frame_rate; break;
-        case VROW_ANTI_ALIASING: value = v->anti_aliasing; break;
+        case VROW_ANTI_ALIASING: value = video_aa_on(v); break;   /* #199: what the level runs (0 with AERIALS, at 768x480) */
         case VROW_DRAW_DISTANCE: value = v->draw_distance; break;
         case VROW_DETAIL_DISTANCE: value = v->detail_distance; break;
         case VROW_OBJECT_DISTANCE: value = v->object_distance; break;

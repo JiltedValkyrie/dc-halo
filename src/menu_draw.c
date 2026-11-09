@@ -152,6 +152,8 @@ typedef struct {
     int badge_slate;             /* the badge as a word right of the name, slate, note size: "BEST HEROIC" (FIREFIGHT's best beaten, pass 2) */
     int value_dim;               /* the value is a choice this disc cannot play: dimmed (FIREFIGHT FIGHT) */
     unsigned ends;               /* #159: MENU_END_FIRST / MENU_END_LAST: a stepped value at an end, that chevron not drawn (its space kept) */
+    const char *pop_name, *pop_line;   /* #199 the FILTER note card (Gouache's spec): in the note's place while it shows */
+    unsigned pop_alpha;          /* ... 0..255, the fade */
 } card_t;
 
 #include "menu_theme_colours.h"
@@ -525,6 +527,30 @@ static int status_lines(const mw_sink_t *s, int x, int base, const char *text, u
     return mw_wrap(s, MW_FONT_SMALL, x, base, text, argb, w, lead, room, 100);
 }
 
+/* #199 the FILTER note card (Gouache's spec, both themes): the dark card at 0.92, one 2 px rule on the left in the theme's line colour (FEET FIRST ice, DOSSIER paper),
+ * the name in the row font, what changes in the note font, `A OK` dim at its right; a line too long for the card splits at its full stop (the hint goes up beside the name).
+ * Returns the height it took. */
+static int pop_card(const mw_sink_t *s, int x, int y, int w, const char *name, const char *line, unsigned alpha, int panel) {
+    const uint32_t a = alpha > 255u ? 255u : alpha, fa = a << 24 | 0x00ffffffu;
+    const int hint_w = mw_chip_width(s, MW_BTN_A) + 6 + tw(s, MW_FONT_SMALL, "OK", 100), full = w - 24, width = tw(s, MW_FONT_SMALL, line, 100);
+    const char *stop = strstr(line, ". ");
+    const int up = width > full - hint_w - 12, split = width > full && stop;   /* up: the hint beside the name, the line its whole width */
+    char first[80];
+    snprintf(first, sizeof first, "%.*s", split ? (int)(stop - line) + 1 : (int)strlen(line), line);
+    const int top = panel ? 16 : 24, lead = panel ? 15 : 20, h = top + (split ? 2 : 1) * lead + (panel ? 8 : 12);   /* the panel: inside the note's three lines, above MEMORY */
+    s->rect(s->user, x, y, w, h, ((0xebu * a / 255u) << 24) | mw_theme->wash_rgb);
+    s->rect(s->user, x, y, 2, h, (mw_theme->rules ? MW_ACCENT : mw_theme->tick) & fa);
+    s->text(s->user, MW_FONT_ITEM, x + 12, y + top, name, MW_WHITE & fa, MD_ROW_SCALE);
+    mw_text_fit(s, MW_FONT_SMALL, x + 12, y + top + lead, first, MW_BODY & fa, up ? full : full - hint_w - 12, 100, 70, 0);
+    if (split) mw_text_fit(s, MW_FONT_SMALL, x + 12, y + top + 2 * lead, stop + 2, MW_BODY & fa, full, 100, 70, 0);
+    if (a == 255u) {   /* the hint at full fade only: the chip has its own colours */
+        const int hy = up ? y + top : y + top + lead, hx = x + w - 12 - hint_w;
+        mw_chip(s, MW_BTN_A, hx, hy);
+        s->text(s->user, MW_FONT_SMALL, hx + mw_chip_width(s, MW_BTN_A) + 6, hy, "OK", MW_MUTE, 100);
+    }
+    return h;
+}
+
 /* the card: SELECTED tag, name, the value large (chevrons when LEFT / RIGHT change it), the options as a row of chips, a rule, the note */
 static void card_draw(const page_t *p, const card_t *c) {
     const mw_sink_t *s = p->s;
@@ -544,6 +570,7 @@ static void card_draw(const page_t *p, const card_t *c) {
         const int rule = md_rows_end + 4, base = rule + 18, warn = c->status && c->status[0];
         s->rect(s->user, 0, rule, PANEL_PAGE_W, 1, mw_theme->hair);
         const int has_dim = c->note_dim && c->note_dim[0], lines_cap = PANEL_NOTE_LINES + (has_dim ? PANEL_DIM_LINES : 0);   /* a ledger run gets its own lines (5 in all) */
+        if (c->pop_name && c->pop_alpha) { pop_card(s, 0, rule + 2, PANEL_PAGE_W, c->pop_name, c->pop_line, c->pop_alpha, 1); return; }   /* #199: in the note's place */
         const int note_h = has_dim ? mw_wrap_fit2(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, c->note_dim, MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + (lines_cap - 1) * 14, 100, 70)
                          : c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + (PANEL_NOTE_LINES - 1) * 14, 100, 70) : 0;
         const int status_n = warn ? status_lines(s, PANEL_TEXT_X, base + note_h + 2, c->status, c->status_colour ? c->status_colour : MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8) : 0;
@@ -609,7 +636,8 @@ static void card_draw(const page_t *p, const card_t *c) {
         y += 14;
     } else y += 2;   /* no chips: the names would not fit two rows of the card even at the smallest (the value line above has the name) */
     y += 18;
-    if ((c->note && c->note[0]) || (c->note_dim && c->note_dim[0])) {
+    if (c->pop_name && c->pop_alpha) y += pop_card(s, CARD_X - 12, y - 18, CARD_W + 12, c->pop_name, c->pop_line, c->pop_alpha, 0) - 12;   /* #199: in the note's place */
+    else if ((c->note && c->note[0]) || (c->note_dim && c->note_dim[0])) {
         const int bottom = c->foot ? c->foot : CARD_BOTTOM, limit = c->extra && c->extra[0] ? bottom - 70 : bottom - 26;
         if (c->note_dim && c->note_dim[0]) y += mw_wrap_fit2(s, MW_FONT_SMALL, CARD_X, y, c->note, MW_BODY, c->note_dim, MW_MUTE, CARD_W, 20, limit, 100, 70) + 6;   /* the order and the ledger one step dimmer, one fit */
         else y += mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, y, c->note, MW_BODY, CARD_W, 20, limit, 100, 70) + 6;   /* the whole note, smaller if it must be */
@@ -743,6 +771,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "%s", video_shape_names[v->widescreen >= 0 && v->widescreen < VIDEO_SHAPE_COUNT ? v->widescreen : 0]); break;
         case VROW_RESOLUTION:   /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
             *label = "RESOLUTION";
+            if (video_res_locked(v)) { *note = "320x240 with REC ROOM. Next load."; snprintf(value, cap, "320x240"); break; }   /* #199: greyed, the stored value kept */
             if (m->campaign_active) { *note = "Locked in a running game. Quit to the title to change it."; snprintf(value, cap, "%dx%d", width, video_res_height[v->res_index]); break; }
             *note = v->res_index == VIDEO_RES_WIDE ? "Experimental wide picture. May blank the screen. Next load."
                   : width >= 640 ? "640x480: sharp. RIGHT tests 768x480 (experimental, back after 10 s). Applies on the next load."
@@ -914,8 +943,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_SKULL_GRUNT:
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
-            *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths edges, HUD too. Next load." : "No edge smoothing.";
-            snprintf(value, cap, "< %s >", v->anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF"); break;
+            *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : video_aa_locked(v) ? "Off with AERIALS. Next load." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths edges, HUD too. Next load." : "No edge smoothing.";
+            snprintf(value, cap, "< %s >", video_aa_on(v) ? "2X" : "OFF"); break;   /* #199: OFF while AERIALS */
         default:
             *label = ""; *note = ""; break;
     }
@@ -3581,7 +3610,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
             chips_from(c, veh, VIDEO_VEHICLE_PARTICLE_COUNT, v->vehicle_particles);
             break;
         }
-        case VROW_ANTI_ALIASING: chips_from(c, aa, 2, v->anti_aliasing == VIDEO_AA_2X); break;
+        case VROW_ANTI_ALIASING: chips_from(c, aa, 2, video_aa_on(v)); break;
         default: break;
     }
 }
@@ -3628,7 +3657,8 @@ static void page_video(page_t *p, const menu_t *m) {
         const int dbg_off = menu_dbg_row_locked(row_id);   /* MP ELF: a debug enhancement or cheat is off in a match (information rows stay) */
         if (dbg_off) { snprintf(shown[r], sizeof(shown[r]), "OFF"); note = "Off in a match."; }
         const int locked = dbg_off || (m->campaign_active && row_id == VROW_RESOLUTION) ||   /* greyed: nothing changes it in a running game */
-                           (m->video.res_index == VIDEO_RES_WIDE && row_id == VROW_ANTI_ALIASING);   /* ... or 2X anti-aliasing at 768x480 */
+                           (video_aa_locked(&m->video) && row_id == VROW_ANTI_ALIASING) ||   /* ... or 2X anti-aliasing at 768x480 and with AERIALS (#199) */
+                           (video_res_locked(&m->video) && row_id == VROW_RESOLUTION);   /* ... or the resolution with REC ROOM (#199) */
         video_chips(&m->video, row_id, &row_chips, quality);
         if (row_id == VROW_DEBUG_INFO) chips_from(&row_chips, debug_options, DEBUG_INFO_TIERS, m->debug_info);
         if (row_id == VROW_WEAPON_SHAKE) chips_from(&row_chips, on_off, 2, !!m->weapon_shake);   /* #197: menu_t, video_chips sees video_t only */
@@ -3654,6 +3684,15 @@ static void page_video(page_t *p, const menu_t *m) {
     if (video_tab_rows[tab][m->video_row] == VROW_AGE) { c.slider_max = VIDEO_AGE_MAX; c.slider_value = m->video.age; }   /* AGE: a number slider, no chips */
     if (!p->info->saved_ok) { c.status = "No VMU: settings not saved."; c.status_colour = MW_WARN; }   /* G3: a save that worked is silence */
     if (m->video_notice[0]) { c.extra_title = "XTREME NOT APPLIED"; c.extra = m->video_notice; }
+    if (m->filter_pop) {   /* #199 the FILTER note card (Gouache's strings): what changes at the next load; menu.c closes it */
+        const uint64_t t = p->info->now - m->filter_pop_at, left = t < MENU_FILTER_POP_MS ? MENU_FILTER_POP_MS - t : 0;
+        const uint64_t f = t < left ? t : left;
+        c.pop_alpha = f >= MENU_FILTER_POP_FADE_MS ? 255u : (unsigned)(f * 255u / MENU_FILTER_POP_FADE_MS);
+        c.pop_name = m->filter_pop == VIDEO_CRT_GRAMPA ? "REC ROOM" : "AERIALS";
+        c.pop_line = m->filter_pop == VIDEO_CRT_TV ? "Anti-aliasing turns off at the next load."
+                   : m->video.anti_aliasing == VIDEO_AA_2X ? "Resolution goes to 320x240 at the next load. Anti-aliasing stays on."
+                   : "Resolution goes to 320x240 at the next load.";   /* the player's AA OFF: nothing to keep on */
+    }
     card_draw(p, &c);
     if (md_panel) memory_draw(p, PANEL_TEXT_X, PANEL_VALUE_R);
     else if (!mw_theme->rules) memory_draw(p, CARD_X, CARD_R);

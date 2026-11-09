@@ -105,7 +105,14 @@ class Pool(unittest.TestCase):
     def test_modes(self):
         level = text("src/level.c")
         self.assertIn("vid_set_mode(screen_wide ? DM_768x480 : screen_low ? DM_320x240 : DM_640x480, PM_RGB565);", level)
-        self.assertIn("screen_fsaa = video && video->anti_aliasing == VIDEO_AA_2X && !screen_wide;", level)
+        self.assertIn("screen_fsaa = video && video_aa_on(video) && !screen_wide;", level)   # #199: video_aa_on is off at 768x480 too (menu.h)
+        # #210: 320x240 on a TV cable starts on 480i's line 18, not KOS's 24 (centred, the bottom rows and corners on screen); VGA keeps KOS's mode
+        start = level[level.index("static void level_pvr_start("):]
+        start = start[:start.index(chr(10) + "}" + chr(10))]
+        self.assertIn("if (screen_low && vid_check_cable() != CT_VGA) {", start)
+        self.assertIn("vid_mode_t m = vid_builtin[DM_320x240_NTSC];", start)
+        self.assertIn("m.bitmapy = 18; m.bordery1 = 18; m.bordery2 = 18 + 239;", start)
+        self.assertIn("vid_set_mode_ex(&m);", start)
         main = text("src/main.c")
         for needle in ("vid_set_mode(DM_768x480, PM_RGB565);", "WIDE TEST: DM_768x480", "menu_wide_test_begin", "menu_wide_result(&menu, accepted);", "if (!audio_music_ready())"):
             self.assertIn(needle, main)

@@ -36,15 +36,23 @@ int main(void) {
     }
     for (unsigned y = 0; y < 8; y++)
         for (unsigned p = 0; p < 6; p++) {
-            const uint16_t t = crt_t1_texel(used[p], y);
+            const uint16_t t = crt_t1_texel(used[p], y, 1);
             const unsigned r = t >> 8 & 15u, g = t >> 4 & 15u, b = t & 15u, full = (y & 1u) ? 12u : 15u;
             assert(t >> 12 == 15u);
             const unsigned ch[3] = { r, g, b };
             assert(ch[p % 3u] == full || (((p + y) & 1u) && p % 3u && ch[p % 3u] < full));   /* the stripe's own channel full (the checker may dim G / B) */
             for (unsigned c = 0; c < 3; c++) assert(ch[c] <= full && ch[c] >= full - 3u);   /* the mask and the checker take at most ~0.17 */
         }
-    assert(crt_t1_texel(1, 0) == crt_t1_texel(0, 0) && crt_t1_texel(5, 3) == crt_t1_texel(4, 3));   /* the unused texels copy their left neighbour */
-    assert(crt_t1_texel(0, 0) == 0xffddu);   /* a red stripe pixel, bright cell, clear row: R 15, G / B 13 */
+    assert(crt_t1_texel(1, 0, 1) == crt_t1_texel(0, 0, 1) && crt_t1_texel(5, 3, 1) == crt_t1_texel(4, 3, 1));   /* the unused texels copy their left neighbour */
+    assert(crt_t1_texel(0, 0, 1) == 0xffddu);   /* a red stripe pixel, bright cell, clear row: R 15, G / B 13 */
+    /* #199 b5 v2 REC ROOM at 320x240 (Gouache (b)): no line rows; the mask and the checker as T1 (a clear row is T1's, an odd row is T1's clear row's checker twin) */
+    for (unsigned y = 0; y < 8; y++)
+        for (unsigned x = 0; x < 8; x++) {
+            assert(!(y & 1u) ? crt_t1_texel(x, y, 0) == crt_t1_texel(x, y, 1) : crt_t1_texel(x, y, 0) != crt_t1_texel(x, y, 1));
+            const uint16_t t = crt_t1_texel(x, y, 0);
+            assert((t >> 8 & 15u) >= 13u && (t >> 4 & 15u) >= 12u && (t & 15u) >= 12u);   /* never a dark line row */
+        }
+    assert(crt_t1_texel(0, 1, 0) != crt_t1_texel(0, 0, 0) || crt_t1_texel(4, 1, 0) != crt_t1_texel(4, 0, 0));   /* the checker still alternates by row */
     /* FLATSCREEN dots (her order 2026-11-09): T1's stripe mask + lines, no checker (a texel's rows 2 apart equal), no crawl */
     for (unsigned y = 0; y < 8; y++)
         for (unsigned p = 0; p < 6; p++) {

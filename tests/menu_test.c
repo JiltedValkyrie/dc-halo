@@ -1291,7 +1291,35 @@ int main(void) {
     tap(&m, INPUT_RIGHT); assert(m.video.crt_filter == VIDEO_CRT_TV);
     tap(&m, INPUT_RIGHT); assert(m.video.crt_filter == VIDEO_CRT_GRAMPA);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.crt_filter == VIDEO_CRT_GRAMPA);   /* RIGHT stops at the last */
+    assert(!m.filter_pop);   /* ... and its arrow closed the note card */
     tap(&m, INPUT_ACCEPT); assert(m.video.crt_filter == VIDEO_CRT_OFF);   /* A wraps */
+    /* #199 b5 v2 the FILTER note card (Gouache's spec): once per landing on AERIALS / REC ROOM; A or B closes it (nothing else happens), an arrow closes it and works,
+     * 4 s closes it, leaving the page closes it; OFF / FLATSCREEN open none */
+    tap(&m, INPUT_RIGHT); assert(m.video.crt_filter == VIDEO_CRT_FLAT && !m.filter_pop);
+    tap(&m, INPUT_RIGHT); assert(m.video.crt_filter == VIDEO_CRT_TV && m.filter_pop == VIDEO_CRT_TV);
+    assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && !m.filter_pop && m.video.crt_filter == VIDEO_CRT_TV);   /* A: the card only */
+    tap(&m, INPUT_RIGHT); assert(m.video.crt_filter == VIDEO_CRT_GRAMPA && m.filter_pop == VIDEO_CRT_GRAMPA);
+    assert(tap(&m, INPUT_BACK) == MENU_SILENT && !m.filter_pop && m.page == PAGE_VIDEO);   /* B: the card only, the page stays */
+    tap(&m, INPUT_LEFT); assert(m.video.crt_filter == VIDEO_CRT_TV && m.filter_pop == VIDEO_CRT_TV);   /* an arrow onto the other one: its own card */
+    tap(&m, INPUT_LEFT); assert(m.video.crt_filter == VIDEO_CRT_FLAT && !m.filter_pop);   /* not on leaving */
+    tap(&m, INPUT_RIGHT); assert(m.filter_pop == VIDEO_CRT_TV);
+    menu_update(&m, 0, now += MENU_FILTER_POP_MS); assert(!m.filter_pop && m.video.crt_filter == VIDEO_CRT_TV);   /* gone by itself after 4 s */
+    tap(&m, INPUT_DOWN); tap(&m, INPUT_UP); assert(!m.filter_pop);   /* no second show on the same stop */
+    m.video.crt_filter = VIDEO_CRT_OFF;
+    /* #199 b5 v2 (her order): AERIALS plays without 2X, REC ROOM at 320x240; the stored values stay, the rows grey (nothing changes them) */
+    {
+        menu_t g; menu_init(&g);
+        assert(g.video.anti_aliasing == VIDEO_AA_2X && g.video.res_index == VIDEO_RES_DEFAULT && video_aa_on(&g.video) && video_res_effective(&g.video) == VIDEO_RES_DEFAULT);
+        for (int f = VIDEO_CRT_OFF; f < VIDEO_CRT_COUNT; f++) {
+            g.video.crt_filter = f;
+            const int aer = f == VIDEO_CRT_TV, rec = f == VIDEO_CRT_GRAMPA;
+            assert(video_aa_on(&g.video) == !aer && video_aa_locked(&g.video) == aer && video_res_locked(&g.video) == rec);
+            assert(video_res_effective(&g.video) == (rec ? 0 : VIDEO_RES_DEFAULT) && g.video.res_index == VIDEO_RES_DEFAULT && g.video.anti_aliasing == VIDEO_AA_2X);
+        }
+        g.video.crt_filter = VIDEO_CRT_OFF; assert(video_aa_on(&g.video) && video_res_effective(&g.video) == VIDEO_RES_DEFAULT);   /* back: the player's own, nothing to restore */
+        g.video.res_index = VIDEO_RES_WIDE; assert(!video_aa_on(&g.video) && video_aa_locked(&g.video));
+        g.video.crt_filter = VIDEO_CRT_GRAMPA; assert(video_res_effective(&g.video) == 0);   /* REC ROOM wins over 768x480 */
+    }
     m.video.crt_filter = VIDEO_CRT_TV;
     { video_t t = m.video; for (int p = 0; p < VIDEO_PRESETS; p++) { video_apply_preset(&t, p); assert(t.crt_filter == VIDEO_CRT_TV && video_preset_of(&t) == p); } }   /* a preset leaves it alone, never CUSTOM */
     { video_t t = m.video; t.crt_filter = VIDEO_CRT_FLAT; assert(video_preset_of(&t) == video_preset_of(&m.video)); }
@@ -1561,6 +1589,16 @@ int main(void) {
     m.dirty = 0;
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.anti_aliasing == VIDEO_AA_OFF && m.dirty);
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT);
+    /* #199 b5 v2: with AERIALS the row is greyed: no key changes it, the stored value stays */
+    tap(&m, INPUT_RIGHT); assert(m.video.anti_aliasing == VIDEO_AA_2X);
+    m.video.crt_filter = VIDEO_CRT_TV; m.dirty = 0;
+    assert(tap(&m, INPUT_LEFT) == MENU_SILENT && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.video.anti_aliasing == VIDEO_AA_2X && !m.dirty);
+    m.video.crt_filter = VIDEO_CRT_GRAMPA;   /* REC ROOM keeps it live */
+    assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.anti_aliasing == VIDEO_AA_OFF);
+    vgo(&m, VROW_RESOLUTION); m.dirty = 0;   /* ... and greys RESOLUTION */
+    { const int res = m.video.res_index; assert(tap(&m, INPUT_LEFT) == MENU_SILENT && tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.res_index == res && !m.dirty); }
+    m.video.crt_filter = VIDEO_CRT_OFF;
+    vgo(&m, VROW_ANTI_ALIASING);
     /* QUALITY lives on DISPLAY: switch back to apply a preset to every option. */
     vgo(&m, VROW_SHADER_WATER);
     assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == 2 && m.video.shader_water == 0);   /* SHADERS tab gone */

@@ -448,6 +448,13 @@ extern const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT];
 #define VIDEO_AA_OFF 0   /* OpenCE's default: the Xbox drew without any */
 #define VIDEO_AA_2X 1
 #define VIDEO_AA_COUNT 2
+/* #199 b5 v2 (her order 2026-11-09): FILTER AERIALS plays without 2X anti-aliasing (the 640 picture, the dot mask pixel-true), REC ROOM plays at 320x240 (the TV's own
+ * 240 lines; the anti-aliasing as the player set it). The stored values never change: another filter gives the player's own back; old saves and the presets are untouched.
+ * level.c level_pvr_start / pvr_mode_matches read these, so they apply at the next load; cutscenes and the gallery keep the stored resolution (level.c video_low). */
+static inline int video_res_locked(const video_t *v) { return v->crt_filter == VIDEO_CRT_GRAMPA; }   /* the RESOLUTION row greyed */
+static inline int video_res_effective(const video_t *v) { return video_res_locked(v) ? 0 : v->res_index; }   /* 0: 320x240 */
+static inline int video_aa_locked(const video_t *v) { return v->res_index == VIDEO_RES_WIDE || v->crt_filter == VIDEO_CRT_TV; }   /* the ANTI-ALIASING row greyed: 768x480, AERIALS */
+static inline int video_aa_on(const video_t *v) { return v->anti_aliasing == VIDEO_AA_2X && !video_aa_locked(v); }   /* the 2X a level starts with */
 #define VIDEO_REFLECTION_DISTANCE_COUNT 6
 #define VIDEO_REFLECTION_DISTANCE_DEFAULT 2   /* 12 wu: Balanced (v37, user 2026-10-22; 24 wu in v28-36, 9 wu in v25-27) */
 extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];   /* world units: 6 9 12 16 24 32 */
@@ -503,6 +510,8 @@ typedef struct {
     uint8_t pause_save;             /* #79 pause SAVE row: 1 asked (menu.c), 2 the SAVING corner is on screen, the write is the next frame (level.c resident_pause); 0 idle */
     char pause_save_result[64];     /* #79: the last SAVE row result line (level_save_message), cleared when the pause opens */
     char video_notice[96];          /* VIDEO page: why XTREME was not applied (the save failed); cleared by the next press */
+    uint8_t filter_pop;             /* #199 b5 v2 (Gouache's spec): the FILTER note card open for this value (VIDEO_CRT_TV / VIDEO_CRT_GRAMPA), 0 none; A / B, an arrow or MENU_FILTER_POP_MS close it */
+    uint64_t filter_pop_at;         /* ... menu_update's now when it opened (ms) */
     int defaults_choice;            /* PAGE_DEFAULTS_CONFIRM: 0 keep (the default), 1 restore */
     int video_confirm, video_confirm_choice; /* Xtreme recommends 320; 0 = proposed resolution, 1 = current resolution */
     int campaign_active, difficulty; /* session only; no settings save migration */
@@ -687,6 +696,8 @@ void menu_save_failed(menu_t *menu, const char *why);
 int video_preset_match(const video_t *v, int ignore_res);
 void menu_sanitize(menu_t *menu);   /* clamp every persistent field to its valid range (used after loading a save) */
 menu_sound_t menu_update(menu_t *menu, unsigned input, uint64_t now);
+#define MENU_FILTER_POP_MS 4000u    /* #199 the FILTER note card: gone by itself after 4 s */
+#define MENU_FILTER_POP_FADE_MS 100u   /* ... fading in and out over 6 frames */
 /* Finishes a capture: binds the pressed input (CONTROLS_CAPTURE_CLEAR empties the slot, 0 cancels) to the cursor's slot. */
 #define CONTROLS_CAPTURE_CLEAR 0xffffu
 void menu_remap_apply(menu_t *menu, unsigned input);
