@@ -47,7 +47,11 @@ class Glue(unittest.TestCase):
     def test_splat_and_gun_credit(self):
         damage = self.body("static void mp_level_on_damage(")
         self.assertIn("attacker = mp_nv_splat_by", damage)
-        self.assertIn("mp_nv_splat_attacker(v->driver", self.body("static void vehicle_runover_frame(void) {"))
+        self.assertIn("else if (mp_mode == 2 && v >= 0 && (unsigned)v < NET_MAX_PLAYERS) r->online.nv_empty_hit[v]", damage)   # #205 (Parity): an offline match has no online tail
+        runover = self.body("static void vehicle_runover_frame(void) {")
+        self.assertIn("mp_nv_splat_attacker(v->driver", runover)
+        self.assertIn("mp_nv_runover = mp_mode != 0;", runover)   # #205: a local match credits the driver too (physics.c:1153-1170)
+        self.assertNotIn("mp_nv_runover = mp_mode == 2;", runover)
         self.assertIn("remote_gun = mp_level_remote_gun(ai, desired, &held)", self.body("static void vehicle_guns_frame(float dt) {"))
         self.assertIn("NET_SNAP_KILLED_BY_VEHICLE", self.body("static void mp_level_died("))
 
