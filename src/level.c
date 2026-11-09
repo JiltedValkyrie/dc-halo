@@ -6579,6 +6579,7 @@ static int player_foot_placement = -1;   /* FIREFIGHT third person: the player's
 static dynlight_frame_light_t sword_lights[SWORD_LIGHTS_MAX];   /* the held energy swords' lights this frame (sword_lights_update) */
 static int sword_light_count;
 static void muzzle_lights_forget(void);   /* #154: with the muzzle lights (sword_lights_update) */
+static void vtrails_forget(void);   /* #198: with the brake trails (vtail_streaks) */
 #if SERIAL_VERBOSE
 static uint32_t fbp_frame, fbp_rows;
 static uint64_t fbp_ns[2];
@@ -7166,6 +7167,7 @@ static void unload_models_resident(void) {
     held_count = 0;   /* last frame's held weapons belong to the old models (sword_lights_update reads them) */
     sword_light_count = 0;
     muzzle_lights_forget();   /* #154: last level's shots */
+    vtrails_forget();   /* #198: no trail carried into the next level */
 #if SERIAL_VERBOSE
     fbp_frame = 0; fbp_ns[0] = fbp_ns[1] = 0; fbp_n[0] = fbp_n[1] = 0; fbp_prev_on = 2;   /* #199 probe: once a level */
 #endif
@@ -20047,22 +20049,65 @@ static float vlamp_level(const float w[3], float power, float lv) {
     if (c[2] <= near_z || c[2] >= FAR_Z) return 0.0f;
     return power * vlight_strength(c[2], VBEAM_NEAR, VBEAM_FAR) * lamp_knob(GH_LP_CAR_LV) * lv;
 }
-/* #177 option D (her ask, Lead B + D): the two rear lamps' streaks while braking, on the shared streak quad (draw_streak: the FLASH blob, additive; end-on = a round glow),
- * from VBEAM_LAMP_INSET inside the body (Gouache: the mark sits ON the body) back VBEAM_TAIL_LEN. PORT values. */
-#define VBEAM_TAIL_LEN 0.8f     /* PORT (Gouache v6: half of 1.6, the long cones read as rocket trails): wu, the streak's length back from the lamp */
-#define VBEAM_TAIL_RAD 0.04f    /* PORT (Gouache v6: hug the body line; was 0.06): wu, the streak's half width */
-#define VBEAM_LAMP_INSET 0.15f  /* PORT (Gouache): wu the streak starts INSIDE the body */
-static void vtail_streaks(const vehicle_t *v, const vehicle_pose_t *vp, int marker, float power, float lv, const float col[3]) {
+/* #198 (her b9: the brake lights were stiff sticks; Gouache PASS the trail; Halo: DCE DEPARTURE, OpenCE has only the two red flares on the brake flag): while braking, each
+ * rear lamp leaves a short trail of where it was: its world point each gameplay tick (VTRAIL_POINTS, about 0.3 s with the live point), drawn newest to oldest as streak quads
+ * (draw_streak: the FLASH blob, additive) that fade and narrow; it bends with the path and is nothing when the Warthog stands (the flare dots stay, vlight_glow). Up to
+ * VTRAIL_SLOTS braking vehicles at once (a slot is taken on the brake, freed off it); bss VTRAIL_SLOTS x (2 x VTRAIL_POINTS x 12 + 8) B. PORT values. */
+#define VTRAIL_POINTS 9         /* PORT: the stored points a lamp (+ the live one: 9 quads, 0.30 s at 30 Hz) */
+#define VTRAIL_SLOTS 3          /* PORT: braking vehicles with a trail at once */
+#define VTRAIL_RAD 0.06f        /* PORT (Gouache #198 mock): wu, the half width at the lamp; half that at the far end */
+#define VTRAIL_MIN 0.02f        /* PORT: wu, a shorter step is not drawn (standing: the dots only) */
+typedef struct { uint16_t own; uint8_t n, pad; uint32_t tick; float p[2][VTRAIL_POINTS][3]; } vtrail_t;   /* own = the vehicle slot + 1, 0 = free (bss) */
+static vtrail_t vtrails[VTRAIL_SLOTS];
+static vtrail_t *vtrail_of(int slot, int take) {
+    vtrail_t *free_one = NULL;
+    for (int k = 0; k < VTRAIL_SLOTS; k++) {
+        if (vtrails[k].own == (uint16_t)(slot + 1)) return &vtrails[k];
+        if (!vtrails[k].own && !free_one) free_one = &vtrails[k];
+    }
+    if (take && free_one) { free_one->own = (uint16_t)(slot + 1); free_one->n = 0; free_one->tick = gameplay.tick - 1u; }
+    return take ? free_one : NULL;
+}
+static void vtrails_forget(void) {
+    memset(vtrails, 0, sizeof(vtrails));
+}
+/* A slot whose vehicle is gone (destroyed, despawned) or off the brake is free again (Parity v1: the release sat after the `created` continue). */
+static void vtrails_sweep(void) {
+    for (int k = 0; k < VTRAIL_SLOTS; k++) {
+        if (!vtrails[k].own) continue;
+        const vehicle_t *v = &vehicles.v[vtrails[k].own - 1];
+        if (!v->created || !(v->flags & VEH_F_BRAKE)) vtrails[k].own = 0;
+    }
+}
+static void vtail_streaks(const vehicle_t *v, const vehicle_pose_t *vp, int marker, float power, float lv, const float col[3], int slot) {
+    vtrail_t *tr = vtrail_of(slot, 1);
+    if (!tr) return;
     const uint32_t rows = vlamp_marker_rows(v, marker, -1.0f);
-    const shz_vec3_t back = shz_vec3_init(-vp->r[0], -vp->r[3], -vp->r[6]);
-    for (unsigned i = 0; i < 32u && (rows >> i); i++) {
-        float w[3];
-        if (!(rows >> i & 1u) || !vlamp_world(v, vp, (int)i, w)) continue;
-        const float level = vlamp_level(w, power, lv);
+    float now[2][3];
+    unsigned lamps = 0;
+    for (unsigned i = 0; i < 32u && (rows >> i) && lamps < 2u; i++)
+        if ((rows >> i & 1u) && vlamp_world(v, vp, (int)i, now[lamps])) lamps++;
+    if (!lamps) return;
+    if (tr->tick != gameplay.tick) {   /* a new tick: push this tick's points, the oldest falls off */
+        tr->tick = gameplay.tick;
+        memmove(&tr->p[0][1], &tr->p[0][0], sizeof(tr->p[0]) - sizeof(tr->p[0][0]));
+        memmove(&tr->p[1][1], &tr->p[1][0], sizeof(tr->p[1]) - sizeof(tr->p[1][0]));
+        for (unsigned l = 0; l < lamps; l++) memcpy(tr->p[l][0], now[l], sizeof(now[l]));
+        if (tr->n < VTRAIL_POINTS) tr->n++;
+    }
+    for (unsigned l = 0; l < lamps; l++) {
+        const float level = vlamp_level(now[l], power, lv);
         if (level <= 0.0f) continue;
-        const shz_vec3_t a = shz_vec3_sub(shz_vec3_init(w[0], w[1], w[2]), shz_vec3_scale(back, VBEAM_LAMP_INSET)), b = shz_vec3_add(a, shz_vec3_scale(back, VBEAM_TAIL_LEN));
-        const float head[3] = { a.x, a.y, a.z }, tail[3] = { b.x, b.y, b.z };
-        draw_streak(FX_SHEET_FLASH, 1, head, tail, VBEAM_TAIL_RAD, pack_rgb(0xff000000u, col[0] * level, col[1] * level, col[2] * level));
+        const float *a = now[l];
+        for (unsigned j = 0; j < tr->n; j++) {
+            const float *b = tr->p[l][j];
+            const shz_vec3_t d = shz_vec3_sub(shz_vec3_init(b[0], b[1], b[2]), shz_vec3_init(a[0], a[1], a[2]));
+            if (shz_vec3_magnitude_sqr(d) >= VTRAIL_MIN * VTRAIL_MIN) {
+                const float f = level * (1.0f - (float)j * (1.0f / (float)VTRAIL_POINTS));   /* fades to 0 past the oldest point */
+                draw_streak(FX_SHEET_FLASH, 1, a, b, VTRAIL_RAD * (1.0f - 0.5f * (float)j * (1.0f / (float)VTRAIL_POINTS)), pack_rgb(0xff000000u, col[0] * f, col[1] * f, col[2] * f));
+            }
+            a = b;
+        }
     }
 }
 /* #177 (her ask 2026-11-08: the beams lie ON the ground, like CALIBUR's shadow but light; reference dca3 CShadows::StoreCarLightShadow, an additive projected shadow): ONE
@@ -20073,16 +20118,16 @@ static void vtail_streaks(const vehicle_t *v, const vehicle_pose_t *vp, int mark
  * widths VPOOL_RAD_NEAR / VPOOL_RAD. Warm near, VPOOL_FAR_RGB of it at the far edge (Gouache v6: black made a comet, not a fan); the blob's outer VPOOL_FEATHER of the width
  * feathers the sides. Gate (draw_vehicle_lights): HEADLT ON, the head power, OBJECT LIGHTING LIGHTMAP and up (Balanced and up). NO view-angle or occlusion gate: on while the
  * lights are on (her rule 2026-11-08); only the off-screen cull. Flat (no bump-following, b9). */
-#define VPOOL_NEAR 0.5f       /* PORT: wu ahead of the floor point, the near edge */
-#define VPOOL_LEN 4.8f        /* PORT (Gouache v6: 0.8 of 6.0): wu ahead of the floor point, the far edge */
-#define VPOOL_RAD_NEAR 0.25f  /* PORT (Gouache v6; was 0.10): wu, the half width at the near edge */
-#define VPOOL_RAD 0.8f        /* PORT: wu, the half width at the far edge */
+#define VPOOL_NEAR 0.05f      /* PORT (#198, her b9: it started too far ahead; Gouache A): wu ahead of the floor point, the near edge: at the bumper */
+#define VPOOL_LEN 6.0f        /* PORT (#198 Gouache A: the tag's 12 wu spot, half): wu ahead of the floor point, the far edge */
+#define VPOOL_RAD_NEAR 0.12f  /* PORT (#198: the fan's apex): wu, the half width at the near edge */
+#define VPOOL_RAD 6.0f        /* PORT (#198 Gouache A: the tag's cone cuts at 90 deg, +-45): wu, the half width at the far edge */
 #define VPOOL_LIFT 0.02f      /* PORT: wu off the floor along its normal (no z-fight) */
 #define VPOOL_RAY_UP 0.3f     /* PORT: wu above the lamps where the ground ray starts */
 #define VPOOL_RAY 3.0f        /* PORT: wu down from the lamps: no floor within it = no pool */
 #define VPOOL_LEVEL 0.6f      /* PORT (Gouache 2026-11-08): the pool's level, 0.6 of the mock */
-#define VPOOL_FAR_RGB 0.25f   /* PORT (Gouache v6): the far edge's colour, x the near colour (warm, not black) */
-#define VPOOL_FEATHER 0.30f   /* PORT (Gouache): the share of the width that feathers (the blob's falloff) */
+#define VPOOL_FAR_RGB 0.0f    /* PORT (#198 Gouache A: the far end fades out by 6 wu, no cut edge; v6 was 0.25): the far edge's colour, x the near colour */
+#define VPOOL_FEATHER 0.42f   /* PORT (#198: full to +-30 deg, the tag's falloff, 1 - tan 30 / tan 45; v6 0.30): the share of the width that feathers */
 static void vpool_quad(const float w[3], const vehicle_pose_t *vp, float level, const float rgb[3]) {
     const float a[3] = { w[0], w[1], w[2] + VPOOL_RAY_UP }, b[3] = { w[0], w[1], w[2] - VPOOL_RAY };
     coll_trace_t t;
@@ -20127,6 +20172,7 @@ static void vpool_glow(const vehicle_t *v, const vehicle_pose_t *vp, int marker,
     if (level > 0.0f) vpool_quad(m, vp, level, col);
 }
 static void draw_vehicle_lights(void) {
+    vtrails_sweep();   /* #198: first, so no early return keeps a dead slot */
     if (CPERF_OFF(CP_LIGHTS)) return;   /* CINEMA PERF */
     static const float head_rgb[3] = { 1.0f, 0.93f, 0.75f }, tail_rgb[3] = { 0.992f, 0.090f, 0.114f };   /* ligh `headlights` / `taillights` colour upper bounds */
     if (!vehicle_ready || verts_left <= 24) return;
@@ -20147,9 +20193,9 @@ static void draw_vehicle_lights(void) {
             const float col[3] = { lamp_knob(GH_VH_R), lamp_knob(GH_VH_G), lamp_knob(GH_VH_B) };
             vpool_glow(v, &vp, t->marker_headlight, head, lamp_knob(GH_VH_LV), col);
         }
-        if (tail > 0.0f && lamp_knob(GH_VT_ON) > 0.5f) {   /* #177 option D: the rear lamps' streaks, braking (TAILLT ON) */
+        if (tail > 0.0f && lamp_knob(GH_VT_ON) > 0.5f) {   /* #177 option D, #198: the rear lamps' trails, braking (TAILLT ON) */
             const float col[3] = { lamp_knob(GH_VT_R), lamp_knob(GH_VT_G), lamp_knob(GH_VT_B) };
-            vtail_streaks(v, &vp, t->marker_taillight, tail, lamp_knob(GH_VT_LV), col);
+            vtail_streaks(v, &vp, t->marker_taillight, tail, lamp_knob(GH_VT_LV), col, slot);
         }
     }
 }

@@ -27,12 +27,12 @@ def function(name):
     return LEVEL[start:end]
 
 
-NEW = ("vlamp_world", "vlamp_view_gain", "vlamp_rows", "vlamp_marker_rows", "vlamp_level", "vtail_streaks", "vpool_quad", "vpool_glow", "emit_quad4")
+NEW = ("vlamp_world", "vlamp_view_gain", "vlamp_rows", "vlamp_marker_rows", "vlamp_level", "vtail_streaks", "vtrail_of", "vtrails_sweep", "vtrails_forget", "vpool_quad", "vpool_glow", "emit_quad4")
 
 
 class Shared(unittest.TestCase):
     def test_constants_are_port_values_and_labelled(self):
-        for name in ("VBEAM_TAIL_LEN", "VBEAM_TAIL_RAD", "VBEAM_LAMP_INSET", "VBEAM_NEAR", "VBEAM_FAR", "VLAMP_BAND", "VLAMP_VIEW_LO", "VLAMP_VIEW_HI",
+        for name in ("VTRAIL_RAD", "VTRAIL_MIN", "VBEAM_NEAR", "VBEAM_FAR", "VLAMP_BAND", "VLAMP_VIEW_LO", "VLAMP_VIEW_HI",
                      "VPOOL_NEAR", "VPOOL_LEN", "VPOOL_RAD_NEAR", "VPOOL_RAD", "VPOOL_LIFT", "VPOOL_RAY_UP", "VPOOL_RAY", "VPOOL_LEVEL", "VPOOL_FAR_RGB", "VPOOL_FEATHER"):
             self.assertRegex(LEVEL, r"#define %s [0-9.]+f\s+/\* PORT" % name)
 
@@ -70,7 +70,7 @@ class Draw(unittest.TestCase):
         self.assertIn("head > 0.0f && lamp_knob(GH_VH_ON) > 0.5f && object_lighting_mode >= VIDEO_LIGHTING_LIGHTMAP", body)   # Balanced and up
         self.assertIn("tail > 0.0f && lamp_knob(GH_VT_ON) > 0.5f", body)
         self.assertIn("vpool_glow(v, &vp, t->marker_headlight, head, lamp_knob(GH_VH_LV), col);", body)
-        self.assertIn("vtail_streaks(v, &vp, t->marker_taillight, tail, lamp_knob(GH_VT_LV), col);", body)
+        self.assertIn("vtail_streaks(v, &vp, t->marker_taillight, tail, lamp_knob(GH_VT_LV), col, slot);", body)
         self.assertIn("t->marker_headlight, 1.0f, VLIGHT_HEAD_NEAR, VLIGHT_HEAD_FAR, head, head_rgb, 1);", body)   # flare view gate on
         self.assertIn("t->marker_taillight, -1.0f, VLIGHT_TAIL_NEAR, VLIGHT_TAIL_FAR, tail, tail_rgb, 0);", body)
 
@@ -112,8 +112,8 @@ class Pools(unittest.TestCase):
     def test_gouache_v6_look(self):
         """Gouache 2026-11-08 / v6 2026-11-09: level 0.6, 30 % feather, far edge warm at 0.25 (a fan, not a comet), near half width 0.25, length 0.8 of 6,
         tail streak half length and narrower, starting on the body; ONE pool at the front pair's middle."""
-        for d in ("VPOOL_LEVEL 0.6f", "VPOOL_FEATHER 0.30f", "VPOOL_FAR_RGB 0.25f", "VPOOL_RAD_NEAR 0.25f", "VPOOL_LEN 4.8f", "VBEAM_LAMP_INSET 0.15f",
-                  "VBEAM_TAIL_LEN 0.8f", "VBEAM_TAIL_RAD 0.04f"):
+        for d in ("VPOOL_LEVEL 0.6f", "VPOOL_FEATHER 0.42f", "VPOOL_FAR_RGB 0.0f", "VPOOL_RAD_NEAR 0.12f", "VPOOL_LEN 6.0f", "VPOOL_NEAR 0.05f", "VPOOL_RAD 6.0f",
+                  "VTRAIL_POINTS 9", "VTRAIL_SLOTS 3", "VTRAIL_RAD 0.06f"):   # #198 Gouache A: a fan from the bumper, the far end fades; the brake trail
             self.assertIn("#define " + d, LEVEL)
         self.assertNotIn("VPOOL_MEET", LEVEL)
         q = function("vpool_quad")
@@ -129,12 +129,20 @@ class Pools(unittest.TestCase):
 
 
 class Tail(unittest.TestCase):
-    def test_streak_is_the_shared_streak_from_inside_the_body(self):
+    def test_198_trail_follows_the_lamp(self):
         body = function("vtail_streaks")
         self.assertIn("vlamp_marker_rows(v, marker, -1.0f)", body)
-        self.assertIn("shz_vec3_scale(back, VBEAM_LAMP_INSET)", body)
-        self.assertIn("shz_vec3_scale(back, VBEAM_TAIL_LEN)", body)
-        self.assertIn("draw_streak(FX_SHEET_FLASH, 1, head, tail, VBEAM_TAIL_RAD,", body)
+        self.assertIn("if (tr->tick != gameplay.tick) {", body)   # one point a gameplay tick: a paused game freezes it
+        self.assertIn("draw_streak(FX_SHEET_FLASH, 1, a, b,", body)
+        self.assertIn("shz_vec3_magnitude_sqr(d) >= VTRAIL_MIN * VTRAIL_MIN", body)   # standing: no quad, the dots stay
+        self.assertNotIn("VBEAM_TAIL_LEN", LEVEL)
+        draw = function("draw_vehicle_lights")
+        self.assertTrue(draw.split("{", 1)[1].lstrip().startswith("vtrails_sweep();"))   # Parity v1: before any return or continue
+        sweep = function("vtrails_sweep")
+        self.assertIn("if (!v->created || !(v->flags & VEH_F_BRAKE)) vtrails[k].own = 0;", sweep)
+        self.assertIn("vtrails_forget();   /* #198", function("unload_models_resident"))   # no trail into the next level
+        self.assertIn("shz_vec3_sub(shz_vec3_init(b[0], b[1], b[2]), shz_vec3_init(a[0], a[1], a[2]))", body)
+        self.assertIn("vtail_streaks(v, &vp, t->marker_taillight, tail, lamp_knob(GH_VT_LV), col, slot);", draw)
 
 
 class HaloStrips(unittest.TestCase):
