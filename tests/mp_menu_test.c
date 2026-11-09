@@ -304,9 +304,11 @@ int main(void) {
     }
     { uint8_t ids[MPO_MAX_ROWS]; CHECK(mpo_page_rows(MP_MODE_ODDBALL, MPO_PAGE_MODE, ids) == 8 && mpo_page_rows(MP_MODE_CTF, MPO_PAGE_MODE, ids) == 5); }
     m.mp_type = MP_TYPE_SLAYER; m.mp_score = menu_mp_score_default(MP_TYPE_SLAYER); mpo_restore_all();
-    /* the faint pages: ITEMS and INDICATORS have no live row, DREAMCAST rows are VIDEO's (one stored value) */
+    /* ITEMS: one live row, VEHICLE RESPAWN (#203: the cursor lands on it, RIGHT is 30 S); INDICATORS has none; DREAMCAST rows are VIDEO's (one stored value) */
     m.page = PAGE_MP_OPT; m.mp_opt_row = MPO_HUB_ITEMS; tap(&m, INPUT_ACCEPT);
-    CHECK(m.page == PAGE_MP_OPTP && m.mp_opt_sub == 4);   /* only RESTORE DEFAULTS */
+    CHECK(m.page == PAGE_MP_OPTP && m.mp_opt_sub == 3);
+    { mp_variant_t v; tap(&m, INPUT_RIGHT); mpo_variant(&v, MP_TYPE_SLAYER); CHECK(v.vehicle_respawn == 30 && menu_mp_opt_store[MP_SET_VEHICLE_RESPAWN] == 2); }
+    mpo_restore_all();
     tap(&m, INPUT_BACK);
     m.mp_opt_row = MPO_HUB_DREAMCAST; tap(&m, INPUT_ACCEPT);
     CHECK(m.page == PAGE_MP_OPTP && m.mp_opt_page == MPO_PAGE_DREAMCAST && m.mp_opt_sub == 0);

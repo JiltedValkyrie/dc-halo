@@ -63,6 +63,17 @@ class Glue(unittest.TestCase):
         self.assertIn("a->ai_flags |= mp_keep;", ai[start:ai.index("\n}\n", start)])
         self.assertIn('"ghost_mp", "scorpion_mp"', (ROOT / "tools/assets/convert_vehicle_collision.py").read_text(encoding="utf-8"))
 
+    def test_vehicle_respawn(self):
+        """#203: OpenCE game_engine.c :4833-4930, host only, once a game second; empty and > 2 wu from the first-look home, or dead; then the reconcile makes it again."""
+        rule = self.body("MP_NV_SMALL static void mp_vehicles_respawn(void) {")
+        for text in ("r->match.game.v.vehicle_respawn", "r->match.game.tick / 30 == r->veh_sec", "v->flags & VEH_F_DEAD", "> 4.0f && !vehicle_occupied(v)",
+                     "memcpy(r->veh_home[pi], v->com, 12)", "vehicle_destroy(&vehicles, vi);", "shz_vec3_magnitude_sqr("):
+            self.assertIn(text, rule)
+        frame = self.body("static void vehicles_frame(")
+        guest, hook, rec = frame.index("mp_level_vehicles_guest(dt, focus); return;"), frame.index("if (mp_mode) mp_vehicles_respawn();"), frame.index("vehicles_reconcile();")
+        self.assertLess(guest, hook)   # a guest never runs it (:4838)
+        self.assertLess(hook, rec)     # the reconcile makes the placement again the same frame
+
     def test_guest_never_simulates_unowned(self):
         self.assertIn("mp_level_vehicles_guest(dt, focus); return;", self.body("static void vehicles_frame("))
 
