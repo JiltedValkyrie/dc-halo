@@ -41,6 +41,33 @@ opening the source already has (windows, hatch). Only the cut parts are written,
 
 **Remaining difference.** The surface lies within 5.5 mm (mean) and 9.6 cm (worst) of Halo's. Two side triangles (about halfway up the -y end bevels) have their UVs pulled 14% toward their centre so they stay off the background. A first primitive rebuild (104 triangles) was dropped after her review: its flat top and cap strips sampled the background (grey) and its fins stood open at the root. Files: `import/3d/<map>/scenery/c_storage/c_storage.obj` + `.mtl` for the six maps, byte-identical; `convert_models.py` takes them as the near override (no `CUTS` row), `tests/test_crate_recreate.py` pins them, the FIREFIGHT b30 / c40 rows in `level.c` use 112.
 
+### Far cuts of 2026-11-08 (DEPARTURE, performance; Lead GO, made in her open Blender)
+
+| Model | Maps | Near (t / game v) | Far (t / game v) | Saved per far crate |
+|---|---|---|---|---|
+| `scenery\c_storage\c_storage` | a50, b30, b40, c10, c40, d20 | 112 / 222 | 12 / 24 | 198 v |
+| `scenery\c_storage_large\c_storage_large` | c10 | 122 / 230 | 24 / 48 | 182 v |
+
+**Why.** Her a50 hangar HUD: 27 crates drawn, models 45-56 ms of a 70-85 ms frame; Halo ships both crates with ONE geometry in every LOD slot, so near = far.
+**Departure from OpenCE.** OpenCE draws the whole mesh at any distance (`source/models/models.c` `render_model`). Smallest adaptation: a far geometry of
+their own, drawn only past the DRAW DISTANCE scenery line (`level.c` `far_scenery`: 4 / 8 / 12 / 16 / 24 wu at 65 / 70 / 75 / 80 / 100 %; 0 at 60 % and
+below), and NEVER inside 6 wu (`level.c` `PROP_FAR_MIN_WU`, `model_t.far_min`, these two models only; held 1 wu inside once far, as `SCENERY_LOW_HOLD`).
+Lead call 2026-11-08 on Gouache's look: PASS at 8 wu and past, at 4 wu the small crate's top corners went flat and the large crate turned slab; keeping the
+two top fins (her alternative) was not taken (more vertices). b30 bakes the crate through the vehicle LOD path (`vehicle_lod`, far slot 0): the same far cut
+and the same 6 wu floor. ESTIMATE (a50 hangar, 37 stand points x 8 headings, 70 degree view, no walls; scaled to her 27 in view): far crates 22 at 50-65 %,
+20 at 70 %, 13 at 75 %, 5 at 80 % -> 4.4 / 4.0 / 2.6 / 1.0 k vertices, 10-14 / 9-13 / 6-8 / 2-3 ms (2.3-3.2 us a vertex).
+**Cut.** c_storage (v3, her Blender note 2026-11-08: symmetrical, a box with the same slight taper on both sides): a closed tapered box mirrored left-right
+and front-back, 0.44 x 0.71 at the floor to 0.38 x 0.60 at 0.77 wu, 6 faces; each face's UVs an affine least-squares fit of Halo's own UVs cast onto
+the near (no new texel, inside the near's UV box), so the two red pods stay on the sides. v2 (Blender collapse 0.2, 26 t) bulged left and sloped right:
+replaced. c_storage_large (unchanged, her "fine"): Blender collapse 0.2 of its near, the near's UVs, open bottom like its near. Normals sharp at 30 degrees.
+**Remaining difference.** The four corner fins and the bevels go at the switch; the far body is inside the near's bounds (c_storage 0.44 x 0.71 x 0.77 wu
+vs 0.48 x 0.84 x 0.84: the fins), so nothing pops outward; the converter winds every triangle by its normals (`orient`). Files: `import/3d/<map>/scenery/c_storage/c_storage_far.obj` (six maps, byte-identical, uses
+`c_storage.mtl`) and `import/3d/c10/scenery/c_storage_large/c_storage_large_far.obj`; `convert_models.py` `PROP_FAR_CUTS` loads them as `FAR_OVERRIDE`
+(as `VEHICLE_FAR_CUTS`); `tests/test_crate_recreate.py` `CrateFarCut` and `tests/test_hand_cut_wiring.py` pin them. Cost: models.pak +704 B per map with
+c_storage (resident; v2 was +1,152), c10 +2,048 B (Lead ruling 2026-11-08: accepted, offsets V20 and the level.c cold -Os switch); level.o text +964 B
+(Parity, Makefile flags); VRAM 0, AICA 0. Gouache PASS at 8 wu and past on v2 (the 6 wu floor is her 4 wu fix), v3 look pending; Parity PASS on v2
+(OpenCE `models.c:999-1060`). Boot (her a50 hangar HUD) pending.
+
 ## Hand cuts of 2026-10-30 (her approval; lights, c10 plants, lily pads)
 
 **Departure from OpenCE.** OpenCE draws each of these models whole (`source/models/models.c` `render_model`; one geometry in every LOD slot, the fern
