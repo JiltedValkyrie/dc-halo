@@ -34,7 +34,13 @@ class WiringTests(unittest.TestCase):
 
     def test_199_t1_and_t1_lite(self):
         draw = function("crt_filter_draw", self.c)
-        self.assertIn("quad(&t1_hdr, x0, 0.0f, x1, h,", draw)   # DAD'S TV: T1, 4/3 texel a pixel, crawling
+        self.assertIn("quad(low ? &t1n_hdr : &t1_hdr, x0, 0.0f, x1, h,", draw)   # DAD'S TV: T1, 4/3 texel a pixel, crawling
+        # #199 b5 v2 REC ROOM at 320x240 (Gouache (b)): T1 without line rows, the mask a 320 pixel even under AA 2X (the quad 640 tile pixels wide)
+        self.assertIn("const int low = crt_mode == 3 && h < 360.0f;", draw)
+        self.assertIn("(low ? 320.0f : w) * CRT_T1_U_PX", draw)
+        self.assertIn("tex_make(&t1n_mem, &t1n_ready, &t1n_hdr, 2)", draw)
+        self.assertIn("crt_t1_texel(x, y, t1 == 1)", function("tex_make", self.c))
+        self.assertIn("t1n_mem = ", function("crt_filter_forget", self.c))   # forgotten with the PVR, as the others
         self.assertIn("crawl ^= 1u;", draw)
         self.assertIn("quad(&line_hdr, x0, 0.0f, x1, h, CRT_T1_U0 / (float)CRT_LINE_SIDE, 0.0f, (CRT_T1_U0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, white);", draw)   # FLATSCREEN: dots + lines, still (her order)
         self.assertEqual(draw.count("flick);"), 1)   # the flicker: DAD'S TV / AERIALS only

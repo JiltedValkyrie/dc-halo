@@ -64,13 +64,13 @@ static inline uint16_t crt_line_texel(unsigned y) {
 static inline unsigned crt_q4(float v) { return (unsigned)(shz_clampf(v, 0.0f, 1.0f) * 15.0f + 0.5f); }
 
 /* #199 T1's texel (x 0..7, y 0..7): the pixel phase p (0..5) it stands for, its mask stripe (p mod 3 = R G B), the checker ((p + y) odd = dim) and the line. */
-static inline uint16_t crt_t1_texel(unsigned x, unsigned y) {
+static inline uint16_t crt_t1_texel(unsigned x, unsigned y, int lines) {   /* lines 0: REC ROOM at 320x240 (Gouache (b): the 240 lines are the lines) */
     static const uint8_t phase[8] = { 0, 0, 1, 2, 3, 3, 4, 5 };
     const unsigned p = phase[x & 7u];
     float g[3];
     for (unsigned c = 0; c < 3; c++) g[c] = p % 3u == c ? 1.0f : CRT_T1_TRIAD;
     if ((p + y) & 1u) { g[1] *= CRT_T1_CHECK_G; g[2] *= CRT_T1_CHECK_B; }
-    const float line = (y & 1u) ? (float)CRT_LINE_RGB4 * (1.0f / 15.0f) : 1.0f;
+    const float line = lines && (y & 1u) ? (float)CRT_LINE_RGB4 * (1.0f / 15.0f) : 1.0f;
     return (uint16_t)(0xf000u | crt_q4(g[0] * line) << 8 | crt_q4(g[1] * line) << 4 | crt_q4(g[2] * line));
 }
 
