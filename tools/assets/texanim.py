@@ -303,6 +303,13 @@ MULTIPLIED_BAND_GAIN = {
     "levels\\b40\\devices\\holo halo solar system\\shaders\\holo halo solar system": (0.50, 0.80, 0.85),
 }
 LAYER_GAIN_SCALE = 200
+# #145 (her b8 c40 x10: the console draws in bands; Gouache FIX+): the control's screen x band darkened the whole room behind its large, mostly black card in stripes; in
+# OpenCE the band multiplies only the face (band x face + readout x face alpha). The control keeps its row for the gain alone: no bitmap (NO_LAYER_TAG, level.c find_entry
+# gives -1, ta_mul_layers skips it), the face at the band's mean, 0.8. The rings and the planet keep their band.
+MULTIPLIED_BAND_GAIN_ONLY = {
+    "levels\\b40\\devices\\holo halo control\\shaders\\holo halo control": (0.8, 0.8, 0.8),
+}
+NO_LAYER_TAG = 0xFFFFFFFF
 
 
 def pack_gain(rgb):
@@ -321,6 +328,10 @@ def multiplied_band_rows(i, sh, drawn, maps, fade_src):
             rec = _record(i, mp, fade_src, (_f(mp, "map u scale", 1.0) or 1.0, _f(mp, "map v scale", 1.0) or 1.0))
             rec["mul"] = LAYER_MUL
             rec["gain"] = pack_gain(MULTIPLIED_BAND_GAIN.get(sh.path))   # #108
+            if sh.path in MULTIPLIED_BAND_GAIN_ONLY:   # #145: the gain, no band
+                rec["gain"] = pack_gain(MULTIPLIED_BAND_GAIN_ONLY[sh.path])
+                rows.append((NO_LAYER_TAG, rec))
+                break
             rows.append((mp["map"].tag.index, rec))
     return rows
 

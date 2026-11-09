@@ -181,7 +181,9 @@ def bitmap_ids(blob):
             ids.add(tag)
     lo, ln = layers(blob)
     for i in range(ln):   # the extra layers' bitmaps (the viewer's CE layers)
-        ids.add(struct.unpack_from("<I", blob, lo + i * ta.LAYER_SIZE)[0])
+        tag = struct.unpack_from("<I", blob, lo + i * ta.LAYER_SIZE)[0]
+        if tag != ta.NO_LAYER_TAG:   # #145: a gain-only row (the holo control) names no bitmap
+            ids.add(tag)
     for i in range(en):
         tag = struct.unpack_from("<I", blob, eo + i * er.ENV_ENTRY.size)[0]
         if tag != 0xFFFFFFFF:
