@@ -65,8 +65,10 @@ class Wiring(unittest.TestCase):
         self.assertIn("shz_vec3_lerp(a, hit, bullet_tracer_retreat(t->age, t->life))", faint)
         # the streak quad is 4 vertices (emit_streak_quad) and is gated by draw_streak's reserve (verts_left) and sheet check
         quad = body_of(src, "static void emit_streak_quad(", "\n}\n")
-        self.assertIn("for (int k = 0; k < 4; k++) {", quad)
-        self.assertIn("verts_left = verts_left > 4 ? verts_left - 4 : 0;", quad)
+        self.assertIn("emit_quad4(sheet, add, px, py, vi, argb, argb, 0.0f);", quad)   # #177: the shared 4-vertex loop
+        quad4 = body_of(src, "static void emit_quad4(", "\n}\n")
+        self.assertIn("for (int k = 0; k < 4; k++) {", quad4)
+        self.assertIn("verts_left = verts_left > 4 ? verts_left - 4 : 0;", quad4)
         dstreak = body_of(src, "static void draw_streak(", "\n}\n")
         self.assertIn("if (verts_left <= 12 || !fx_sheet_ready(sheet)) return;", dstreak)
         self.assertNotIn("gameplay", faint)

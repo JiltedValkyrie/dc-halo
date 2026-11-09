@@ -19236,22 +19236,18 @@ static int streak_screen(const float head[3], const float tail[3], screen_pt_t *
     return 1;
 }
 
-/* the four vertices of a streak quad: the head's corners wh either side of the axis and the tail's wt (output pixels), the sprite's frame 0, additive when add.
- * The caller has checked the axis is not end-on (its length is at least ENERGY_END_ON_PX). */
-static void emit_streak_quad(unsigned sheet, int add, const screen_pt_t *h, const screen_pt_t *t, float wh, float wt, uint32_t argb) {
-    const float dx = t->x - h->x, dy = t->y - h->y, len = shz_vec2_magnitude(shz_vec2_init(dx, dy));
-    const float nx = -dy / len, ny = dx / len;
+/* One strip of four vertices in sheet `sheet`'s frame 0 (output pixels, before the fsaa stretch; vi = 1 / depth), additive when add: vertices 0, 1 take argb01, 2, 3 argb23;
+ * u moves `uin` in from both sides (0 = the whole frame). Shared by the streak quad, the glow quad and the #177 ground pools (one copy of the loop). */
+static void emit_quad4(unsigned sheet, int add, const float px[4], const float py[4], const float vi[4], uint32_t argb01, uint32_t argb23, float uin) {
     float uv[4];
     fx_sprite_uv(sheet, 0, uv);
     pvr_prim(&fx_hdr[sheet][add], sizeof(fx_hdr[0][0]));
-    const float px[4] = { h->x + nx * wh, h->x - nx * wh, t->x + nx * wt, t->x - nx * wt }, py[4] = { h->y + ny * wh, h->y - ny * wh, t->y + ny * wt, t->y - ny * wt };
-    const float vi[4] = { h->inv, h->inv, t->inv, t->inv };
     for (int k = 0; k < 4; k++) {
         pvr_vertex_t v;
         v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        v.oargb = 0; v.argb = argb;
+        v.oargb = 0; v.argb = k < 2 ? argb01 : argb23;
         v.x = px[k] * fsaa_x; v.y = py[k]; v.z = vi[k];   /* the width is worked out in output pixels: only the result is stretched */
-        v.u = (k & 1) ? uv[2] : uv[0];
+        v.u = (k & 1) ? uv[2] - uin : uv[0] + uin;
         v.v = (k & 2) ? uv[3] : uv[1];
         pvr_prim(&v, sizeof(v));
     }
@@ -19260,24 +19256,20 @@ static void emit_streak_quad(unsigned sheet, int add, const screen_pt_t *h, cons
     frame_triangles += 2;
 }
 
+/* the four vertices of a streak quad: the head's corners wh either side of the axis and the tail's wt (output pixels), the sprite's frame 0, additive when add.
+ * The caller has checked the axis is not end-on (its length is at least ENERGY_END_ON_PX). */
+static void emit_streak_quad(unsigned sheet, int add, const screen_pt_t *h, const screen_pt_t *t, float wh, float wt, uint32_t argb) {
+    const float dx = t->x - h->x, dy = t->y - h->y, len = shz_vec2_magnitude(shz_vec2_init(dx, dy));
+    const float nx = -dy / len, ny = dx / len;
+    const float px[4] = { h->x + nx * wh, h->x - nx * wh, t->x + nx * wt, t->x - nx * wt }, py[4] = { h->y + ny * wh, h->y - ny * wh, t->y + ny * wt, t->y - ny * wt };
+    const float vi[4] = { h->inv, h->inv, t->inv, t->inv };
+    emit_quad4(sheet, add, px, py, vi, argb, argb, 0.0f);
+}
+
 /* A screen-aligned soft square of half side r output pixels about (cx, cy), at depth inv: the flash sprite (a round glow), four vertices, additive when add. */
 static void emit_glow_quad(unsigned sheet, int add, float cx, float cy, float inv, float r, uint32_t argb) {
-    const float px[4] = { cx + r, cx - r, cx + r, cx - r }, py[4] = { cy + r, cy + r, cy - r, cy - r };
-    float uv[4];
-    fx_sprite_uv(sheet, 0, uv);
-    pvr_prim(&fx_hdr[sheet][add], sizeof(fx_hdr[0][0]));
-    for (int k = 0; k < 4; k++) {
-        pvr_vertex_t v;
-        v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        v.oargb = 0; v.argb = argb;
-        v.x = px[k] * fsaa_x; v.y = py[k]; v.z = inv;
-        v.u = (k & 1) ? uv[2] : uv[0];
-        v.v = (k & 2) ? uv[3] : uv[1];
-        pvr_prim(&v, sizeof(v));
-    }
-    verts_left = verts_left > 4 ? verts_left - 4 : 0;
-    frame_vertices += 4;
-    frame_triangles += 2;
+    const float px[4] = { cx + r, cx - r, cx + r, cx - r }, py[4] = { cy + r, cy + r, cy - r, cy - r }, vi[4] = { inv, inv, inv, inv };
+    emit_quad4(sheet, add, px, py, vi, argb, argb, 0.0f);
 }
 
 static void draw_streak(unsigned sheet, int add, const float head[3], const float tail[3], float size, uint32_t argb) {
@@ -19843,17 +19835,16 @@ static float vlight_strength(float depth, float near_fade, float far_fade) {
 #define VLIGHT_HEAD_SIZE 1.7f   /* PORT: the headlight halo's radius against VLIGHT_HALF (wide, warm) */
 #define VLIGHT_TAIL_SIZE 1.2f   /* PORT: the taillight's (tighter, red) */
 #define VLIGHT_RIM_MAX 12   /* HEADLT / TAILLT SHAPE's top */
+#define VLIGHT_HALO_VERTS(rim) (3u * (rim) + 2u)   /* #177 R4: the core strip (rim) + the band strip (2 rim + 2) */
 static float vlight_feather = VLIGHT_FEATHER;   /* the disc's softness and rim points: VLIGHT_FEATHER / VLIGHT_RIM, the HEADLT / TAILLT knobs around a vehicle light (vlight_glow_row) */
 static unsigned vlight_rim = VLIGHT_RIM;
 static int vlight_flat;   /* the vehicle lights: the lamp colour edge to core (her ask 2026-10-30: the ramp's white-hot core hid the colour); the lift halos keep the ramp */
 static void vlight_halo(const float c[3], float radius, const float rgb[3], float level) {
     const unsigned rim = vlight_rim < 3u ? 3u : vlight_rim > VLIGHT_RIM_MAX ? VLIGHT_RIM_MAX : vlight_rim; /* no SH4ZAM equivalent: integer clamp */
-    if (verts_left <= 12 + 3 * 3 * rim) return;
+    if (verts_left <= 12 + VLIGHT_HALO_VERTS(rim)) return;
     static const float eye[3] = { 0.0f, 0.0f, 0.0f };
     float xyz[1 + 2 * VLIGHT_RIM_MAX][3], lv[1 + 2 * VLIGHT_RIM_MAX], edge[3], core[3], px[1 + 2 * VLIGHT_RIM_MAX], py[1 + 2 * VLIGHT_RIM_MAX], vi[1 + 2 * VLIGHT_RIM_MAX];
-    uint8_t tris[3 * VLIGHT_RIM_MAX][3];
     sh4der_bloom_disc_feather(xyz, lv, c, radius, vlight_feather, eye, 1.0f, rim);
-    const unsigned nt = sh4der_bloom_disc_feather_tris(rim, tris);
     sh4der_ramp_colours(rgb, 0.0f, edge, core);
     if (vlight_flat) for (int a = 0; a < 3; a++) edge[a] = core[a] = rgb[a];
     uint32_t argb[1 + 2 * VLIGHT_RIM_MAX];
@@ -19867,20 +19858,24 @@ static void vlight_halo(const float c[3], float radius, const float rgb[3], floa
         sh4der_ramp_(edge, core, lv[i], col);
         argb[i] = 0xff000000u | (uint32_t)(shz_clampf(col[0] * level, 0.0f, 1.0f) * 255.0f) << 16 | (uint32_t)(shz_clampf(col[1] * level, 0.0f, 1.0f) * 255.0f) << 8 | (uint32_t)(shz_clampf(col[2] * level, 0.0f, 1.0f) * 255.0f);
     }
+    /* #177 R4 (Cortana's scan): two strips, not 3 x rim separate triangles. The centre and the inner ring share one level (sh4der_bloom_disc_feather: both at peak), so
+     * the centre's fan is the same flat polygon as a zig-zag over the inner ring (1, 2, rim, 3, rim - 1, ...: rim vertices, no centre); the band is one strip inner /
+     * outer around (2 rim + 2), the same triangles as sh4der_bloom_disc_feather_tris. Same pixels, 3 rim + 2 vertices instead of 9 rim (rim 7: 63 -> 23). */
     pvr_prim(&sh4der_header, sizeof(sh4der_header));
-    for (unsigned t = 0; t < nt; t++)
-        for (int k = 0; k < 3; k++) {
-            const unsigned i = tris[t][k];
-            pvr_vertex_t v;
-            v.flags = k == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-            v.oargb = 0; v.argb = argb[i];
-            v.x = px[i] * fsaa_x; v.y = py[i]; v.z = vi[i];
-            v.u = v.v = 0.0f;
-            pvr_prim(&v, sizeof(v));
-        }
-    verts_left = verts_left > 3 * nt ? verts_left - 3 * nt : 0;
-    frame_vertices += 3 * nt;
-    frame_triangles += nt;
+    const unsigned n = VLIGHT_HALO_VERTS(rim);
+    for (unsigned k = 0; k < n; k++) {
+        const unsigned j = k < rim ? k : k - rim;   /* the core strip, then the band strip */
+        const unsigned i = k < rim ? 1u + ((j & 1u) ? (j + 1u) / 2u : (rim - j / 2u) % rim) : 1u + (j / 2u) % rim + ((j & 1u) ? rim : 0u);
+        pvr_vertex_t v;
+        v.flags = (k == rim - 1u || k == n - 1u) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.oargb = 0; v.argb = argb[i];
+        v.x = px[i] * fsaa_x; v.y = py[i]; v.z = vi[i];
+        v.u = v.v = 0.0f;
+        pvr_prim(&v, sizeof(v));
+    }
+    verts_left = verts_left > n ? verts_left - n : 0;
+    frame_vertices += n;
+    frame_triangles += 3u * rim - 2u;
 }
 /* One head (head 1) or tail light's halo at view point c: the HEADLT / TAILLT knobs (lamp_knob: the game's values unless DEBUG INFO tunes them; CAR SIZE / CAR LV stay the
  * master multipliers). Shared by the game (vlight_glow_row) and the viewer's Warthog (gallery_car_lights_draw). rgb: the ligh tag colour, the knobs' default; the knobs win. */
@@ -19913,7 +19908,30 @@ static void vlight_glow_row(const vehicle_t *v, const vehicle_pose_t *vp, int ro
  * DCMD table already holds every instance as its own row (name at offset 0), so the rows whose name matches the exported first row (marker_headlight /
  * marker_taillight) each get a glow. No rebake. NB B2: no cinema_mode gate here. A baked cutscene loads no vehicle models (vehicle_models_load sits in
  * the `campaign_mode && !cinema_mode` block of load_models, and load_models sets vehicle_model[] to -1 on every BSP load), so vlight_glow_row finds no model. */
-static void vlight_glow(const vehicle_t *v, const vehicle_pose_t *vp, int marker, float way, float near_fade, float far_fade, float power, const float rgb[3]) {
+/* #177 (her rule 2026-11-08: the flare is bright only when the camera looks INTO the lamp; turned away, behind the car or blocked = dim, the light stays): the
+ * flare's gain for one lamp row. The camera must sit in front of the lamp (dot of the lamp's forward with lamp-to-camera, full at 0.7, zero at 0.2) and see it
+ * (coll_trace_vision from the lamp to the eye: the BSP only, one ray per lamp row in the cone). PORT (no OpenCE rule: OpenCE's flare has no view term). */
+#define VLAMP_VIEW_LO 0.2f   /* PORT: dot below this = no flare */
+#define VLAMP_VIEW_HI 0.7f   /* PORT: dot above this = full flare */
+static int vlamp_world(const vehicle_t *v, const vehicle_pose_t *vp, int row, float w[3]) {
+    float p[3];
+    if (!vehicle_sound_marker(NULL, v->type, row, p)) return 0;
+    for (int k = 0; k < 3; k++) w[k] = vp->origin[k] + shz_dot6f(vp->r[3 * k], vp->r[3 * k + 1], vp->r[3 * k + 2], p[0], p[1], p[2]);
+    return 1;
+}
+static float vlamp_view_gain(const vehicle_t *v, const vehicle_pose_t *vp, int row, float way) {
+    float w[3];
+    if (!vlamp_world(v, vp, row, w)) return 0.0f;
+    const shz_vec3_t d = shz_vec3_init(view_eye[0] - w[0], view_eye[1] - w[1], view_eye[2] - w[2]);
+    const float dd = shz_vec3_magnitude_sqr(d);
+    if (dd < 1e-4f) return 1.0f;
+    const float k = way * shz_vec3_dot(shz_vec3_init(vp->r[0], vp->r[3], vp->r[6]), d) * shz_inv_sqrtf(dd);   /* the lamp's forward (column x) . toward the eye */
+    if (k <= VLAMP_VIEW_LO) return 0.0f;
+    coll_trace_t t;
+    if (coll_trace_vision(w, view_eye, &t)) return 0.0f;   /* a wall between the lamp and the eye */
+    return shz_fminf((k - VLAMP_VIEW_LO) * (1.0f / (VLAMP_VIEW_HI - VLAMP_VIEW_LO)), 1.0f);
+}
+static void vlight_glow(const vehicle_t *v, const vehicle_pose_t *vp, int marker, float way, float near_fade, float far_fade, float power, const float rgb[3], int view_gate) {
     if (marker < 0 || power <= 0.0f || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0) return;
     const model_t *m = &models[vehicle_model[v->type]];
     if ((unsigned)marker >= m->markers) return;
@@ -19922,8 +19940,125 @@ static void vlight_glow(const vehicle_t *v, const vehicle_pose_t *vp, int marker
     for (unsigned i = 0; i < m->markers && drawn < VLIGHT_INSTANCES; i++) {
         if (strncasecmp((const char *)(m->data + m->off[3] + i * 68), name, 32)) continue;
         drawn++;
-        vlight_glow_row(v, vp, (int)i, way, near_fade, far_fade, power, rgb);
+        const float gain = view_gate ? vlamp_view_gain(v, vp, (int)i, way) : 1.0f;
+        if (gain > 0.0f) vlight_glow_row(v, vp, (int)i, way, near_fade, far_fade, power * gain, rgb);
     }
+}
+/* #177: the lamp rows. The Warthog's `headlights` marker has FOUR rows (front pair at x 0.93, upper pair at x 0.27, export attachments.json), `taillights` two (x -0.93).
+ * A lamp row is one whose x is within VLAMP_BAND of the extreme x in its way (+1 the front, -1 the rear): the front pair (or the rear pair). Bit i of the mask = marker
+ * row i (the first VLIGHT_INSTANCES rows of the name). PORT (no OpenCE rule). */
+#define VLAMP_BAND 0.25f   /* PORT: wu between the extreme row and a lamp of the same pair */
+static uint32_t vlamp_rows(unsigned type, const model_t *m, const char *name, float way) {
+    float x[VLIGHT_INSTANCES];
+    unsigned idx[VLIGHT_INSTANCES], n = 0;
+    for (unsigned i = 0; i < m->markers && n < VLIGHT_INSTANCES; i++) {
+        if (strncasecmp((const char *)(m->data + m->off[3] + i * 68), name, 32)) continue;
+        float p[3];
+        if (!vehicle_sound_marker(NULL, type, (int)i, p)) continue;
+        x[n] = way * p[0];
+        idx[n] = i;
+        n++;
+    }
+    float best = -1e30f;
+    for (unsigned k = 0; k < n; k++) best = shz_fmaxf(best, x[k]);
+    uint32_t mask = 0;
+    for (unsigned k = 0; k < n; k++) if (x[k] >= best - VLAMP_BAND && idx[k] < 32u) mask |= 1u << idx[k];
+    return mask;
+}
+/* The lamp rows of a vehicle light marker (marker: the exported first row of the name); 0 when the vehicle has no model or no such marker. */
+static uint32_t vlamp_marker_rows(const vehicle_t *v, int marker, float way) {
+    if (marker < 0 || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0) return 0;
+    const model_t *m = &models[vehicle_model[v->type]];
+    if ((unsigned)marker >= m->markers) return 0;
+    return vlamp_rows(v->type, m, (const char *)(m->data + m->off[3] + (unsigned)marker * 68), way);
+}
+/* The fade of a lamp at world w: 0 off-screen in depth; else vlight_strength over its depth (VBEAM_NEAR..VBEAM_FAR) x CAR LV x the light's LEVEL x power. */
+#define VBEAM_NEAR 4.0f         /* PORT: the lamp's depth (wu) with full strength */
+#define VBEAM_FAR 40.0f         /* PORT: the lamp's depth (wu) where the streak / pool is gone */
+static float vlamp_level(const float w[3], float power, float lv) {
+    float c[3];
+    to_camera(w, c);
+    if (c[2] <= near_z || c[2] >= FAR_Z) return 0.0f;
+    return power * vlight_strength(c[2], VBEAM_NEAR, VBEAM_FAR) * lamp_knob(GH_LP_CAR_LV) * lv;
+}
+/* #177 option D (her ask, Lead B + D): the two rear lamps' streaks while braking, on the shared streak quad (draw_streak: the FLASH blob, additive; end-on = a round glow),
+ * from VBEAM_LAMP_INSET inside the body (Gouache: the mark sits ON the body) back VBEAM_TAIL_LEN. PORT values. */
+#define VBEAM_TAIL_LEN 0.8f     /* PORT (Gouache v6: half of 1.6, the long cones read as rocket trails): wu, the streak's length back from the lamp */
+#define VBEAM_TAIL_RAD 0.04f    /* PORT (Gouache v6: hug the body line; was 0.06): wu, the streak's half width */
+#define VBEAM_LAMP_INSET 0.15f  /* PORT (Gouache): wu the streak starts INSIDE the body */
+static void vtail_streaks(const vehicle_t *v, const vehicle_pose_t *vp, int marker, float power, float lv, const float col[3]) {
+    const uint32_t rows = vlamp_marker_rows(v, marker, -1.0f);
+    const shz_vec3_t back = shz_vec3_init(-vp->r[0], -vp->r[3], -vp->r[6]);
+    for (unsigned i = 0; i < 32u && (rows >> i); i++) {
+        float w[3];
+        if (!(rows >> i & 1u) || !vlamp_world(v, vp, (int)i, w)) continue;
+        const float level = vlamp_level(w, power, lv);
+        if (level <= 0.0f) continue;
+        const shz_vec3_t a = shz_vec3_sub(shz_vec3_init(w[0], w[1], w[2]), shz_vec3_scale(back, VBEAM_LAMP_INSET)), b = shz_vec3_add(a, shz_vec3_scale(back, VBEAM_TAIL_LEN));
+        const float head[3] = { a.x, a.y, a.z }, tail[3] = { b.x, b.y, b.z };
+        draw_streak(FX_SHEET_FLASH, 1, head, tail, VBEAM_TAIL_RAD, pack_rgb(0xff000000u, col[0] * level, col[1] * level, col[2] * level));
+    }
+}
+/* #177 (her ask 2026-11-08: the beams lie ON the ground, like CALIBUR's shadow but light; reference dca3 CShadows::StoreCarLightShadow, an additive projected shadow): ONE
+ * additive quad on the floor ahead of the front lamp pair (v6, Gouache: the pair sits 0.13 wu apart, two pools read as one; one pool at the pair's middle = half the cost), laid
+ * like the flashlight's spot on the hit plane (the FLASH blob, fx_hdr[FX_SHEET_FLASH][1]). PVR cheap shadow can only darken (KOS pvr_misc.h), so no light volume. Ground: ONE down
+ * ray a Warthog a frame (coll_trace, src/collision.c: BSP + objects) from VPOOL_RAY_UP above the lamps' middle to VPOOL_RAY below; none, or a wall (normal z < 0.5) = no pool.
+ * The quad lies in that plane: forward = the Warthog's forward on the plane, side = normal x forward, lifted VPOOL_LIFT. Near edge VPOOL_NEAR ahead, far edge VPOOL_LEN; half
+ * widths VPOOL_RAD_NEAR / VPOOL_RAD. Warm near, VPOOL_FAR_RGB of it at the far edge (Gouache v6: black made a comet, not a fan); the blob's outer VPOOL_FEATHER of the width
+ * feathers the sides. Gate (draw_vehicle_lights): HEADLT ON, the head power, OBJECT LIGHTING LIGHTMAP and up (Balanced and up). NO view-angle or occlusion gate: on while the
+ * lights are on (her rule 2026-11-08); only the off-screen cull. Flat (no bump-following, b9). */
+#define VPOOL_NEAR 0.5f       /* PORT: wu ahead of the floor point, the near edge */
+#define VPOOL_LEN 4.8f        /* PORT (Gouache v6: 0.8 of 6.0): wu ahead of the floor point, the far edge */
+#define VPOOL_RAD_NEAR 0.25f  /* PORT (Gouache v6; was 0.10): wu, the half width at the near edge */
+#define VPOOL_RAD 0.8f        /* PORT: wu, the half width at the far edge */
+#define VPOOL_LIFT 0.02f      /* PORT: wu off the floor along its normal (no z-fight) */
+#define VPOOL_RAY_UP 0.3f     /* PORT: wu above the lamps where the ground ray starts */
+#define VPOOL_RAY 3.0f        /* PORT: wu down from the lamps: no floor within it = no pool */
+#define VPOOL_LEVEL 0.6f      /* PORT (Gouache 2026-11-08): the pool's level, 0.6 of the mock */
+#define VPOOL_FAR_RGB 0.25f   /* PORT (Gouache v6): the far edge's colour, x the near colour (warm, not black) */
+#define VPOOL_FEATHER 0.30f   /* PORT (Gouache): the share of the width that feathers (the blob's falloff) */
+static void vpool_quad(const float w[3], const vehicle_pose_t *vp, float level, const float rgb[3]) {
+    const float a[3] = { w[0], w[1], w[2] + VPOOL_RAY_UP }, b[3] = { w[0], w[1], w[2] - VPOOL_RAY };
+    coll_trace_t t;
+    if (verts_left <= 4 || !coll_trace(a, b, 0.0f, &t) || t.fraction >= 1.0f || t.normal[2] < 0.5f) return;
+    const shz_vec3_t n = shz_vec3_normalize(shz_vec3_init(t.normal[0], t.normal[1], t.normal[2]));
+    const shz_vec3_t g = shz_vec3_add(shz_vec3_lerp(shz_vec3_init(a[0], a[1], a[2]), shz_vec3_init(b[0], b[1], b[2]), t.fraction), shz_vec3_scale(n, VPOOL_LIFT));
+    const shz_vec3_t f = shz_vec3_init(vp->r[0], vp->r[3], vp->r[6]);
+    const shz_vec3_t fp = shz_vec3_sub(f, shz_vec3_scale(n, shz_vec3_dot(f, n)));
+    if (shz_vec3_magnitude_sqr(fp) < 0.04f) return;   /* a lamp facing the floor: no direction */
+    const shz_vec3_t fw = shz_vec3_normalize(fp), s = shz_vec3_cross(n, fw);
+    static const float side[4] = { -VPOOL_RAD_NEAR, VPOOL_RAD_NEAR, -VPOOL_RAD, VPOOL_RAD }, ahead[4] = { VPOOL_NEAR, VPOOL_NEAR, VPOOL_LEN, VPOOL_LEN };
+    float c[4][3];
+    for (int q = 0; q < 4; q++) {   /* near -, near +, far -, far + (one strip) */
+        const shz_vec3_t p = shz_vec3_add(g, shz_vec3_add(shz_vec3_scale(fw, ahead[q]), shz_vec3_scale(s, side[q])));
+        c[q][0] = p.x; c[q][1] = p.y; c[q][2] = p.z;
+    }
+    screen_pt_t e[4];   /* projected as a streak's two ends: a corner behind the near plane is clipped onto it along its edge */
+    if (!streak_screen(c[0], c[1], &e[0], &e[1]) || !streak_screen(c[2], c[3], &e[2], &e[3])) return;
+    const float px[4] = { e[0].x, e[1].x, e[2].x, e[3].x }, py[4] = { e[0].y, e[1].y, e[2].y, e[3].y }, vi[4] = { e[0].inv, e[1].inv, e[2].inv, e[3].inv };
+    float uv[4];
+    fx_sprite_uv(FX_SHEET_FLASH, 0, uv);   /* the outer VPOOL_FEATHER of the width takes the blob's own falloff */
+    const float far = level * VPOOL_FAR_RGB;
+    emit_quad4(FX_SHEET_FLASH, 1, px, py, vi, pack_rgb(0xff000000u, rgb[0] * level, rgb[1] * level, rgb[2] * level),
+               pack_rgb(0xff000000u, rgb[0] * far, rgb[1] * far, rgb[2] * far), VPOOL_FEATHER * 0.5f * (uv[2] - uv[0]));
+}
+/* The one pool at the middle of the front lamp rows (vlamp_marker_rows: the pair at x 0.93). */
+static void vpool_glow(const vehicle_t *v, const vehicle_pose_t *vp, int marker, float power, float lv, const float col[3]) {
+    if (!fx_sheet_ready(FX_SHEET_FLASH)) return;
+    const uint32_t rows = vlamp_marker_rows(v, marker, 1.0f);
+    shz_vec3_t mid = shz_vec3_init(0.0f, 0.0f, 0.0f);
+    float k = 0.0f;
+    for (unsigned i = 0; i < 32u && (rows >> i); i++) {
+        float w[3];
+        if (!(rows >> i & 1u) || !vlamp_world(v, vp, (int)i, w)) continue;
+        mid = shz_vec3_add(mid, shz_vec3_init(w[0], w[1], w[2]));
+        k += 1.0f;
+    }
+    if (k <= 0.0f) return;
+    mid = shz_vec3_scale(mid, shz_invf(k));
+    const float m[3] = { mid.x, mid.y, mid.z };
+    const float level = vlamp_level(m, power, lv) * VPOOL_LEVEL;
+    if (level > 0.0f) vpool_quad(m, vp, level, col);
 }
 static void draw_vehicle_lights(void) {
     if (CPERF_OFF(CP_LIGHTS)) return;   /* CINEMA PERF */
@@ -19940,13 +20075,22 @@ static void draw_vehicle_lights(void) {
         if (head <= 0.0f && tail <= 0.0f) continue;
         vehicle_pose_t vp;
         vehicle_node_pose(&vehicle_defs, v, &vp);
-        vlight_glow(v, &vp, t->marker_headlight, 1.0f, VLIGHT_HEAD_NEAR, VLIGHT_HEAD_FAR, head, head_rgb);
-        vlight_glow(v, &vp, t->marker_taillight, -1.0f, VLIGHT_TAIL_NEAR, VLIGHT_TAIL_FAR, tail, tail_rgb);
+        vlight_glow(v, &vp, t->marker_headlight, 1.0f, VLIGHT_HEAD_NEAR, VLIGHT_HEAD_FAR, head, head_rgb, 1);   /* #177: the flare only when the eye looks into the lamp */
+        vlight_glow(v, &vp, t->marker_taillight, -1.0f, VLIGHT_TAIL_NEAR, VLIGHT_TAIL_FAR, tail, tail_rgb, 0);
+        if (head > 0.0f && lamp_knob(GH_VH_ON) > 0.5f && object_lighting_mode >= VIDEO_LIGHTING_LIGHTMAP) {   /* #177: the ground pools (HEADLT ON, Balanced and up) */
+            const float col[3] = { lamp_knob(GH_VH_R), lamp_knob(GH_VH_G), lamp_knob(GH_VH_B) };
+            vpool_glow(v, &vp, t->marker_headlight, head, lamp_knob(GH_VH_LV), col);
+        }
+        if (tail > 0.0f && lamp_knob(GH_VT_ON) > 0.5f) {   /* #177 option D: the rear lamps' streaks, braking (TAILLT ON) */
+            const float col[3] = { lamp_knob(GH_VT_R), lamp_knob(GH_VT_G), lamp_knob(GH_VT_B) };
+            vtail_streaks(v, &vp, t->marker_taillight, tail, lamp_knob(GH_VT_LV), col);
+        }
     }
 }
 
 
-/* The Warthog's headlight spot on the world and the objects (the ligh `vehicles\warthog\headlights light`, the one OpenCE's `headlights_light` marker carries: flags 1 dynamic, radius 12 wu,
+/* #177 option A (DEPARTURE, two spots): the spot sits at each FRONT LAMP row of `headlights` (vlamp_rows), not at OpenCE's one `headlights_light` row (x 0.60); the same light.
+ * The Warthog's headlight spot on the world and the objects (the ligh `vehicles\warthog\headlights light`, the one OpenCE's `headlights_light` marker carries: flags 1 dynamic, radius 12 wu,
  * cone cos 0.5 -> 0 (falloff 60 deg, cutoff 90 deg), colour (1, 0.851, 0.855) with alpha 0.957 toward white, gel `headlights gel warthog`; object_lights.c light_new, attachments_new
  * with the vehicle's `a out` = the driver seat power). One frame light per marker row of that name (up to VLIGHT_INSTANCES), forward along the vehicle, the same on / off rule as the
  * glows above (flash.power x the driver seat), pushed into the frame like the sword's: OBJECT LIGHTING LIGHTS and up only, VHEAD_LIGHTS_MAX a frame, nearest vehicles first.
@@ -19966,13 +20110,11 @@ static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {
         const model_t *m = &models[vehicle_model[v->type]];
         vehicle_pose_t vp;
         vehicle_node_pose(&vehicle_defs, v, &vp);
-        unsigned drawn = 0;
-        for (unsigned i = 0; i < m->markers && drawn < VLIGHT_INSTANCES; i++) {
-            if (strncasecmp((const char *)(m->data + m->off[3] + i * 68), "headlights_light", 32)) continue;
-            drawn++;
-            float p[3], w[3];
-            if (!vehicle_sound_marker(NULL, v->type, (int)i, p)) continue;
-            for (int k = 0; k < 3; k++) w[k] = vp.origin[k] + vp.r[3 * k] * p[0] + vp.r[3 * k + 1] * p[1] + vp.r[3 * k + 2] * p[2];
+        /* #177 option A: a spot at each FRONT LAMP (the `headlights` pair at x 0.93), not the one centre row `headlights_light` (x 0.60). Revert = the name string below. */
+        const uint32_t rows = vlamp_rows(v->type, m, "headlights", 1.0f);
+        for (unsigned i = 0; i < 32u && (rows >> i); i++) {
+            float w[3];
+            if (!(rows >> i & 1u) || !vlamp_world(v, &vp, (int)i, w)) continue;
             const float dd = shz_mag_sqr3f(w[0] - cam[0], w[1] - cam[1], w[2] - cam[2]);
             int at = n;
             if (n == max) {   /* full: the farthest goes */
