@@ -2,6 +2,10 @@
 
 The file is ISRG Root X2, the public root its certificate chains to. No secret.
 Crossplay images only; a stage without it shows a missing certificate message.
+
+For mp-disc, --disc SOURCE OUTPUT writes a missing anchor into the build's own
+OUTPUT directory and prints mkdcdisc -f arguments. SOURCE stays untouched. An
+anchor already in SOURCE must match the pin and needs no duplicate disc file.
 """
 import argparse
 import base64
@@ -28,7 +32,26 @@ def stage(directory: Path) -> Path:
     return out
 
 
+def disc_args(source: Path, output: Path) -> list[str]:
+    """Supply the pinned anchor without changing the shared asset stage."""
+    der = anchor()
+    existing = source / "XPLISTCA.DER"
+    if existing.exists():
+        if existing.read_bytes() != der:
+            raise ValueError("staged XPLISTCA.DER does not match the pinned root")
+        return []
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / "XPLISTCA.DER"
+    path.write_bytes(der)
+    return ["-f", str(path)]
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("stage", type=Path)
-    print(stage(p.parse_args().stage))
+    p.add_argument("--disc", type=Path, help="shared asset stage; emit mkdcdisc arguments")
+    args = p.parse_args()
+    if args.disc is None:
+        print(stage(args.stage))
+    else:
+        print(" ".join(disc_args(args.disc, args.stage)))
