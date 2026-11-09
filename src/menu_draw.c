@@ -1804,13 +1804,21 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
 }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
 #include "net/crossplay_catalog.h"
-/* Public list wording. 0: the shared DCE wording fits this state. */
-static int public_browser_card(card_t *c, const directory_browser_view_t *v, int selected, char *note, size_t size) {
+/* Public list wording. 0: the shared DCE wording fits this state. modem: the link up is a modem. */
+static int public_browser_card(card_t *c, const directory_browser_view_t *v, int selected, int modem, char *note, size_t size) {
     static const char *const reasons[] = {   /* enum crossplay_reason */
         "This game is closed.", "This game has stopped reporting.", "Runs a network version we cannot join.",
         "Dedicated servers cannot be joined.", "Allows more players than we can join.", "Mode not supported.",
         "Map not on this disc.", "Vehicles are too heavy for a modem.", "This mode is too heavy for a modem.", "Too many players for a modem.", "This game is full.", "Needs a broadband adapter. Not on a modem.", "Public games cannot be joined.", NULL };
     if (v->error == DB_ERR_ENTROPY) { c->note = "Needs VMU online setup. Press A on REFRESH."; return 1; }
+#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
+    /* A modem joins official servers only; a disc without XPPINS.CFG names none. */
+    const int no_official = modem && !v->pins && (v->state == DB_READY || v->state == DB_EMPTY || v->state == DB_STALE);
+    if (no_official && selected != 1 && (selected == 0 || v->state == DB_EMPTY)) { c->note = "No official servers on this disc. Modem cannot join."; return 1; }
+#else
+    const int no_official = 0;
+    (void)modem;
+#endif
     if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
     if (v->state == DB_ERROR) {
         c->note = v->error == DB_ERR_CA ? "Security certificate is missing from this disc." :
@@ -1825,7 +1833,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
     }
     if (selected >= 2 && selected - 2 < (int)v->count && v->state != DB_LOADING) {
         const directory_browser_row_t *r = &v->rows[selected - 2];
-        const char *why = r->reason == CP_REASON_MODEM ? reasons[r->reason] :
+        const char *why = r->reason == CP_REASON_MODEM ? (no_official ? "No official servers on this disc." : reasons[r->reason]) :
                           r->official && v->feed_down ? "OFFICIAL. Game list offline, so not confirmed online." :
                           r->official && r->joinable ? "OFFICIAL SERVER" : v->state == DB_STALE ? "This list is out of date. Try REFRESH." :
                           r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
@@ -1861,7 +1869,12 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     }
     const int selected = m->mp_row >= 0 && m->mp_row < (int)count + 2 ? m->mp_row : 0;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
+    /* Modem profile: pinned official servers stay joinable, so the title names them. */
+    mp_title(p, "FIND MATCH", menu_directory_modem && menu_directory_modem(m) ? "JOIN - OFFICIAL ONLY" : "JOIN", "CONNECTION LOST");
+#else
     mp_title(p, "FIND MATCH", menu_directory_modem && menu_directory_modem(m) ? "JOIN - BROADBAND ONLY" : "JOIN", "CONNECTION LOST");
+#endif
 #else
     mp_title(p, "FIND MATCH", "JOIN", "CONNECTION LOST");
 #endif
@@ -1871,7 +1884,7 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     /* Direct connect is the fallback and always works from here: its own note wins. */
     if (selected == 1) c.note = "Enter the host address and port.";
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
-    else if (public_list && public_browser_card(&c, v, selected, public_note, sizeof public_note)) { }
+    else if (public_list && public_browser_card(&c, v, selected, menu_directory_modem && menu_directory_modem(m), public_note, sizeof public_note)) { }
 #endif
     else if (!v || v->state == DB_IDLE) c.note = "Select REFRESH to find matches.";
     else if (v->state == DB_LOADING) c.note = "Finding matches...";

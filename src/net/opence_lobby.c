@@ -246,7 +246,7 @@ static void probe_poll(opence_lobby_t *l) {
         opence_transport_request(&l->transport,OPENCE_REQUEST_START);
     if (l->session.phase==OPENCE_LOADING && l->world && l->session.loaded_revision==l->probe_ticket.revision)
         opence_transport_request(&l->transport,OPENCE_REQUEST_LOADED);
-    (void)probe_clock_start(l);
+    (void)probe_clock_start(l); OPENCE_XP_MODEM_LOBBY_TELL(l);
     if (l->session.phase==OPENCE_LOADED && l->world && !l->world->synchronized &&
         (!l->probe_ready || net_link_ms()-l->probe_request_ms>=l->probe_retry_ms)) {
         uint8_t ready[8];
@@ -550,7 +550,7 @@ static void probe_poll(opence_lobby_t *l) {
         opence_transport_request(&l->transport,OPENCE_REQUEST_START);
     if (l->session.phase==OPENCE_LOADING && l->world && l->session.loaded_revision==l->probe_ticket.revision)
         opence_transport_request(&l->transport,OPENCE_REQUEST_LOADED);
-    (void)probe_clock_start(l);
+    (void)probe_clock_start(l); OPENCE_XP_MODEM_LOBBY_TELL(l);
     if (l->session.phase==OPENCE_LOADED && l->world && !l->world->synchronized &&
         (!l->probe_ready || net_link_ms()-l->probe_request_ms>=l->probe_retry_ms)) {
         uint8_t ready[8];
