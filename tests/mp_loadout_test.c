@@ -58,7 +58,9 @@ int main(int argc, char **argv) {
         CHECK(mp_loadout_female_mask(1, persona, 7) == ((1u << 0) | (1u << 5) | (1u << 6) | (1u << 7)));
         CHECK(mp_loadout_female_mask(0, persona, 5) == (1u << 5));   /* only the bots in the match */
         CHECK(mp_loadout_female_mask(0, persona, 0) == 0);
-        const uint8_t none[7] = { 0xFF, 0xFF, 9, 8, 0xFF, 0xFF, 0xFF };
+        const uint8_t none[7] = { 0xFF, 0xFF, 14, 15, 0xFF, 8, 13 };   /* past the table, Major, Grunt: male */
+        const uint8_t new_rows[3] = { 9, 10, 7 };   /* #169 S0: Yankee, Delta female, Foxtrot male (Scholar 2026-11-09) */
+        CHECK(mp_loadout_female_mask(0, new_rows, 3) == ((1u << 1) | (1u << 2)));
         CHECK(mp_loadout_female_mask(0, none, 7) == 0);
         const uint8_t all[7] = { 4, 5, 6, 4, 5, 6, 4 };
         CHECK(mp_loadout_female_mask(0, all, 9) == 0xFE);   /* never past 7 bots */

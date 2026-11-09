@@ -27,9 +27,10 @@ int main(void) {
     CHECK(mp_profile_colours[0] == 0x00FFFFFFu && mp_profile_colours[17] == 0x00F5999Eu && mp_profile_colours[13] == 0x00006401u);
 
     /* the bots: Scholar's list by persona (Zealot Maroon, Ultra White, Ranger Sage, Bravo Orange, Echo Pink, Kilo Yellow, Tango Purple) */
-    static const unsigned want[7] = { 16, 0, 13, 11, 7, 5, 8 };
-    for (unsigned k = 0; k < 7; k++) CHECK(mp_bot_colour_row(k) == want[k]);
-    CHECK(mp_bot_colour_row(7) == MP_COLOUR_WHITE);
+    static const unsigned want[14] = { 16, 0, 13, 11, 7, 5, 8, 3, 6, 12, 4, 1, 15, 2 };   /* #169 S0: Gouache's blue, green, teal, grey, black, tan, red */
+    unsigned seen = 0;
+    for (unsigned k = 0; k < 14; k++) { CHECK(mp_bot_colour_row(k) == want[k]); CHECK(!(seen >> want[k] & 1u)); seen |= 1u << want[k]; }
+    CHECK(mp_bot_colour_row(14) == MP_COLOUR_WHITE);
 
     /* the human: a good colour (0..2) not taken; White taken by Ultra: Black or Red */
     const float lo[] = { 0.0f }, hi[] = { 0.99f }, mid[] = { 0.5f }, two[] = { 0.0f, 0.5f };

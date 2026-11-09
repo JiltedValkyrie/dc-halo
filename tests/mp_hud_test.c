@@ -38,10 +38,10 @@ static void game(mp_game_t *g, int teams, unsigned count) {
 /* level_multiplayer_run's online block */
 static void mp_hud_test_online(mp_game_t *g, unsigned me, unsigned humans, const char *const *human, unsigned count) {
     game(g, 0, count);
-    g->name[0] = mp_hud_wire_name(me, humans, human[me]);
+    g->name[0] = mp_hud_wire_name(g, me, humans, human[me]);
     for (unsigned p = 1; p < count; p++) {
         const unsigned wire = p == me ? 0u : p;
-        g->name[p] = mp_hud_wire_name(wire, humans, wire < humans ? human[wire] : NULL);
+        g->name[p] = mp_hud_wire_name(g, wire, humans, wire < humans ? human[wire] : NULL);
     }
 }
 
@@ -175,11 +175,34 @@ static void names(void) {   /* Scholar's pick (docs/archive/multiplayer/MP_BOT_N
       { static const char *const longest[2] = { "ABCDEFGHIJK", "ABCDEFGHI-2" };   /* the longest roster names (net_roster.h): the feed's buffer holds both whole */
         mp_hud_test_online(&g, 0, 2, longest, 4);
         CHECK(mp_hud_kill_text(line, sizeof line, &g, MP_MSG_KILLED_BY_PLAYER, 0, 1, &sound) > 0 && strstr(line, longest[0]) && strstr(line, longest[1]), "the longest names fit the feed"); }
-      SAME(mp_hud_wire_name(0, 1, ""), MP_HUD_HUMAN_NAME, "an empty wire name is never a blank label");
-      SAME(mp_hud_wire_name(1, 1, NULL), "Zealot", "a lone host's first bot keeps its name");
+      SAME(mp_hud_wire_name(&g, 0, 1, ""), MP_HUD_HUMAN_NAME, "an empty wire name is never a blank label");
       game(&g, 0, 2);
+      SAME(mp_hud_wire_name(&g, 1, 1, NULL), "Zealot", "no draw: a lone host's first bot keeps its name");
       SAME(mp_hud_name(&g, 0), MP_HUD_HUMAN_NAME, "offline: the human stays Spartan");
-      SAME(mp_hud_name(&g, 1), "Zealot", "offline: the bot stays Zealot");
+      SAME(mp_hud_name(&g, 1), "Zealot", "offline, no draw: the bot stays Zealot");
+      { /* #169 S0: the draw: seven rows of 14, no repeat, the same for the same seed (every console of a match), the names and wire names follow it */
+        static mp_game_t a, b;
+        unsigned new_rows = 0, seeds_differ = 0;
+        for (uint32_t seed = 0; seed < 64; seed++) {
+            game(&a, 0, 8); game(&b, 0, 8);
+            mp_hud_bot_draw(&a, seed * 2654435761u); mp_hud_bot_draw(&b, seed * 2654435761u);
+            CHECK(!memcmp(a.bot_row, b.bot_row, sizeof a.bot_row), "same seed, same seven");
+            unsigned seen = 0;
+            for (unsigned k = 0; k < 7; k++) {
+                const unsigned row = mp_hud_bot_row(&a, k);
+                CHECK(row < MP_BOT_NAME_ROWS && !(seen >> row & 1u), "seven different rows of the 14");
+                seen |= 1u << row;
+                SAME(mp_hud_name(&a, (int)k + 1), mp_hud_bot_names[row], "free for all: the name of the drawn row");
+                SAME(mp_hud_wire_name(&a, k + 1u, 1, NULL), mp_hud_bot_names[row], "online: the wire row's draw, the same on both consoles");
+            }
+            new_rows |= seen >> 7;
+            game(&b, 0, 8); mp_hud_bot_draw(&b, seed * 2654435761u + 1u);
+            seeds_differ |= (unsigned)memcmp(a.bot_row, b.bot_row, sizeof a.bot_row) != 0;
+        }
+        CHECK(new_rows == 0x7Fu, "over 64 matches every one of rows 8..14 plays");
+        CHECK(seeds_differ, "another seed, another seven");
+        for (unsigned k = 7; k < MP_BOT_NAME_ROWS; k++) CHECK(strlen(mp_hud_bot_names[k]) <= 9, "Gouache: the new names 9 characters at most");
+      }
     }
 }
 

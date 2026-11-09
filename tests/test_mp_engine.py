@@ -348,7 +348,9 @@ class MpBotItems(MpEngineHost):
     def test_level_wiring(self):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("w.item = r->bot_item; w.item_count = r->items_bound ? mp_level_bot_items(r) : 0;", lv)
-        self.assertIn("r->bot[b].persona = mp_bot_persona_of(mp_hud_name(&r->match.game, b + 1), mp_hud_bot_names, MP_MAX_PLAYERS - 1);", lv)
+        self.assertIn("r->bot[b].persona = mp_bot_persona_of(mp_hud_name(&r->match.game, b + 1), mp_hud_bot_names, MP_BOT_NAME_ROWS);", lv)
+        self.assertIn("mp_hud_bot_draw(&r->match.game, online ? online->match.seed : r->rng);", lv)   # #169 S0: the same seven on every console
+        self.assertEqual(lv.count("r->bot[p - 1].persona = (uint8_t)mp_hud_bot_row(&r->match.game, wire ? wire - 1u : me - 1u);"), 2)   # match start + rejoin
         # Lead ruling B: a bot takes nothing; the brain's mask (mp_bot.h items_done) is cleared when the spot refills
         self.assertIn("#define MP_LEVEL_BOT_ITEM_GOALS 1", lv)
         refill = lv[lv.index("static void mp_item_refill(mp_run_t *r, unsigned s) {"):]
@@ -828,8 +830,8 @@ class MpHudSource(unittest.TestCase):
     def test_pure(self):
         self.assertNotRegex(self.text, r"#include <(kos|dc/|arch/)")
         self.assertNotRegex(self.text, r'#include "(level|gameplay|hud\w*|sfx)\.h"')
-        self.assertEqual(re.findall(r"^static (?!inline)(.*)", self.text, re.M), ["const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1] = {",
-                         'const char *const mp_hud_bot_names[MP_MAX_PLAYERS - 1] = { "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango" };'],
+        self.assertEqual(re.findall(r"^static (?!inline|__attribute__)(.*)", self.text, re.M), ["const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1] = {",
+                         'const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango",'],
                          "only the words and the names are static data; every state is the caller's")
         self.assertIn('#define MP_HUD_HUMAN_NAME "Spartan"', self.text)   # Scholar's pick, docs/archive/multiplayer/MP_BOT_NAMES.md
         for cite in ("text/text_group.c fallback_multiplayer_game_text_strings", "game/game_engine.c:5224-5327", "game/game_engine.c:9404 game_engine_get_state_message",

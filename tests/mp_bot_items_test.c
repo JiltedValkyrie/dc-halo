@@ -66,13 +66,14 @@ int main(void) {
     mp_bot_item_row(&r, &w, at, 0, 0, 100, 1);
     CHECK(r.respawn_tick == 0);
 
-    /* the persona is the name's row, Zealot .. Tango = mp_bot_persona_row 0 .. 6 */
-    for (unsigned k = 0; k < MP_MAX_PLAYERS - 1; k++) {
-        CHECK(mp_bot_persona_of(mp_hud_bot_names[k], mp_hud_bot_names, MP_MAX_PLAYERS - 1) == k);
+    /* the persona is the name's row, Zealot .. Grunt = mp_bot_persona_row 0 .. 13 (#169 S0) */
+    CHECK(MP_BOT_NAME_ROWS == MP_PERSONA_COUNT);
+    for (unsigned k = 0; k < MP_BOT_NAME_ROWS; k++) {
+        CHECK(mp_bot_persona_of(mp_hud_bot_names[k], mp_hud_bot_names, MP_BOT_NAME_ROWS) == k);
         CHECK(mp_bot_persona_row(k) != NULL);
     }
-    CHECK(mp_bot_persona_of("Spartan", mp_hud_bot_names, MP_MAX_PLAYERS - 1) == MP_PERSONA_NONE);
-    CHECK(mp_bot_persona_of(NULL, mp_hud_bot_names, MP_MAX_PLAYERS - 1) == MP_PERSONA_NONE);
+    CHECK(mp_bot_persona_of("Spartan", mp_hud_bot_names, MP_BOT_NAME_ROWS) == MP_PERSONA_NONE);
+    CHECK(mp_bot_persona_of(NULL, mp_hud_bot_names, MP_BOT_NAME_ROWS) == MP_PERSONA_NONE);
     /* Team Slayer: every bot gets a row, no two the same */
     static mp_game_t g;
     memset(&g, 0, sizeof(g));
@@ -80,11 +81,22 @@ int main(void) {
     for (int p = 0; p < 8; p++) g.p[p].team = (int8_t)(p & 1);
     unsigned seen = 0;
     for (int p = 1; p < 8; p++) {
-        const uint8_t k = mp_bot_persona_of(mp_hud_name(&g, p), mp_hud_bot_names, MP_MAX_PLAYERS - 1);
+        const uint8_t k = mp_bot_persona_of(mp_hud_name(&g, p), mp_hud_bot_names, MP_BOT_NAME_ROWS);
         CHECK(k < MP_PERSONA_COUNT && !(seen >> k & 1u));
         seen |= 1u << k;
     }
     CHECK(seen == 0x7Fu);
+    /* #169 S0: with the match's draw the seven bots are seven different personas of the 14, as drawn */
+    mp_hud_bot_draw(&g, 0x1234567u);
+    seen = 0;
+    unsigned want = 0;
+    for (unsigned k = 0; k < 7; k++) want |= 1u << mp_hud_bot_row(&g, k);
+    for (int p = 1; p < 8; p++) {
+        const uint8_t k = mp_bot_persona_of(mp_hud_name(&g, p), mp_hud_bot_names, MP_BOT_NAME_ROWS);
+        CHECK(k < MP_PERSONA_COUNT && !(seen >> k & 1u));
+        seen |= 1u << k;
+    }
+    CHECK(seen == want);
 
     /* F15.camo: only the active camouflage (powerup type 3) is a bot's to take; the touch is mp_bot_items_touch's (1 wu in 2D, 0.62 wu in height) */
     w = item(WPN_ITEM_POWERUP, 0); w.powerup = 3;
