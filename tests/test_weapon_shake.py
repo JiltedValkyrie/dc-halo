@@ -32,14 +32,18 @@ class Host(unittest.TestCase):
 class Pins(unittest.TestCase):
     def test_menu_row_and_notes(self):
         h, c, d = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c")
-        self.assertIn("CROW_RUMBLE, CROW_WEAPON_SHAKE, CROW_REMAP", h)   # directly under RUMBLE STRENGTH
+        self.assertIn("CROW_RUMBLE, CROW_REMAP", h)   # #197: no longer on CONTROLS
+        self.assertIn("VROW_SHADER_WATER, VROW_WEAPON_SHAKE", h)
+        self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE },", c)   # #197 (Gouache): VIDEO > EFFECTS, last row
         self.assertIn("int weapon_shake;", h)
-        self.assertIn('"RUMBLE STRENGTH", "WEAPON SHAKE", "REMAP CONTROLS"', d)
+        self.assertIn('"RUMBLE STRENGTH", "REMAP CONTROLS"', d)
+        self.assertIn('*label = "WEAPON SHAKE";', d)
         self.assertIn('"Your view kicks with each shot."', d)
         self.assertIn('"A steady view when you fire."', d)
-        self.assertIn("m->weapon_shake = 1;   /* #173 */", c)   # default ON, RESTORE DEFAULTS too
+        self.assertIn("m->weapon_shake = 1;   /* #173 */", c)   # default ON
+        self.assertIn("m->weapon_shake = 1;   /* #197: WEAPON SHAKE sits on EFFECTS now; no preset sets it */", c)   # VIDEO's RESTORE DEFAULTS
         self.assertIn("before.g != m->weapon_shake", c)
-        self.assertIn("case CROW_WEAPON_SHAKE: m->weapon_shake ^= 1;", c)
+        self.assertIn("case VROW_WEAPON_SHAKE: m->weapon_shake ^= 1;", c)
 
     def test_note_length_and_wording(self):
         for s in ("Your view kicks with each shot.", "A steady view when you fire."):
@@ -84,8 +88,8 @@ class Label(unittest.TestCase):
     def test_on_shows_on(self):   # Parity v3 send-back: on_off = {"OFF", "ON"}, so the index is !!weapon_shake, as INVERT
         d = read("src/menu_draw.c")
         self.assertIn('static const char *const on_off[2] = { "OFF", "ON" };', d)
-        self.assertIn("on_off[!!m->weapon_shake]", d)
-        self.assertIn("c.option_current = !!m->weapon_shake; }", d)
+        self.assertIn("chips_from(&row_chips, on_off, 2, !!m->weapon_shake);", d)   # #197: the EFFECTS row's chips
+        self.assertIn('snprintf(value, cap, "%s", m->weapon_shake ? "ON" : "OFF");', d)
         self.assertNotIn("weapon_shake ? 0 : 1", d)
 
 

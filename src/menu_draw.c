@@ -790,6 +790,9 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             if (video_object_distance[v->object_distance] <= 0.0f) { snprintf(value, cap, "< FAR >"); }
             else { snprintf(value, cap, "< %d m >", metres(video_object_distance[v->object_distance])); }
             break;
+        case VROW_WEAPON_SHAKE:   /* #173 / #197: menu_t, not video_t; the note says the value */
+            *label = "WEAPON SHAKE"; *note = m->weapon_shake ? "Your view kicks with each shot." : "A steady view when you fire.";
+            snprintf(value, cap, "%s", m->weapon_shake ? "ON" : "OFF"); break;
         case VROW_FAR_PROPS:   /* level.c xfar_on: the XFAR far-far trees (cross-quads) and rocks; campaign only, OUTPOST / FIREFIGHT always show them */
             *label = "FAR PROPS"; *note = "Trees and rocks stay to 152 m. OFF: they fade with objects. Next load.";
             snprintf(value, cap, "%s", v->far_props ? "ON" : "OFF"); break;
@@ -3139,10 +3142,10 @@ static void page_vmu(page_t *p, const menu_t *m) {
 }
 
 static void page_controls(page_t *p, const menu_t *m) {
-    static const char *const labels[CONTROLS_ROWS] = { "CONTROL SCHEME", "LOOK SPEED", "INVERT LOOK Y", "RUMBLE STRENGTH", "WEAPON SHAKE", "REMAP CONTROLS", "BUTTON GUIDE", "RESTORE DEFAULTS" };
+    static const char *const labels[CONTROLS_ROWS] = { "CONTROL SCHEME", "LOOK SPEED", "INVERT LOOK Y", "RUMBLE STRENGTH", "REMAP CONTROLS", "BUTTON GUIDE", "RESTORE DEFAULTS" };
     static const char *const notes[CONTROLS_ROWS] = {
         "Stick + D-pad, or face buttons, dual stick, mouse.", "Turn speed and mouse speed.", "Push up to look down.",
-        "How hard the pad shakes.", "Your view kicks with each shot.",
+        "How hard the pad shakes.",
         "Change what each button does.", "What each button does now.", "All schemes, bindings and rumble."
     };
     char speed[8];
@@ -3150,7 +3153,7 @@ static void page_controls(page_t *p, const menu_t *m) {
     char rumble[16];
     if (menu_rumble_percent(m->rumble_strength)) snprintf(rumble, sizeof(rumble), "%d%%", menu_rumble_percent(m->rumble_strength));
     else snprintf(rumble, sizeof(rumble), "OFF");
-    const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), speed, on_off[!!m->controls.invert_y], rumble, on_off[!!m->weapon_shake], NULL, NULL, NULL };   /* #173: as INVERT, on_off[1] is ON */
+    const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), speed, on_off[!!m->controls.invert_y], rumble, NULL, NULL, NULL };
     begin(p, "CONTROLS", 0, 0);
     list_item_t items[CONTROLS_ROWS];
     for (int i = 0; i < CONTROLS_ROWS; i++) items[i] = (list_item_t){ labels[i], values[i], 0, 0 };
@@ -3166,9 +3169,7 @@ static void page_controls(page_t *p, const menu_t *m) {
     c.adjustable = c.value != NULL;
     c.ends = menu_row_ends(m, PAGE_CONTROLS, m->controls_row);
     c.note = m->controls_row == 0 && m->controls.scheme == SCHEME_DUAL_STICK ? "Needs a second stick; without one the D-pad looks." : notes[m->controls_row];   /* real-hardware report 2026-10-23: the look was dead on a one-stick pad */
-    if (m->controls_row == CROW_WEAPON_SHAKE) c.note = m->weapon_shake ? "Your view kicks with each shot." : "A steady view when you fire.";   /* #173: the note says the value */
     if (m->controls_row == CROW_INVERT) { c.options = on_off; c.option_count = 2; c.option_current = !!m->controls.invert_y; }
-    if (m->controls_row == CROW_WEAPON_SHAKE) { c.options = on_off; c.option_count = 2; c.option_current = !!m->weapon_shake; }
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
 }
@@ -3629,6 +3630,7 @@ static void page_video(page_t *p, const menu_t *m) {
                            (m->video.res_index == VIDEO_RES_WIDE && row_id == VROW_ANTI_ALIASING);   /* ... or 2X anti-aliasing at 768x480 */
         video_chips(&m->video, row_id, &row_chips, quality);
         if (row_id == VROW_DEBUG_INFO) chips_from(&row_chips, debug_options, DEBUG_INFO_TIERS, m->debug_info);
+        if (row_id == VROW_WEAPON_SHAKE) chips_from(&row_chips, on_off, 2, !!m->weapon_shake);   /* #197: menu_t, video_chips sees video_t only */
         const unsigned ends = menu_video_row_ends(m, row_id);
         items[r] = (list_item_t){ label, row_value, 0, locked | (locked ? 0 : LIST_ADJUST | (ends & MENU_END_FIRST ? LIST_END_FIRST : 0) | (ends & MENU_END_LAST ? LIST_END_LAST : 0)) };
         if (r == m->video_row) {

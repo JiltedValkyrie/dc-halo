@@ -63,7 +63,7 @@ typedef struct {
     int look_sens;    /* 1..10, 5 = default turn rates */
     controls_map_t maps[CONTROLS_SCHEMES];   /* the bindings of every scheme, remapped on the REMAP page */
 } controls_t;
-enum { CROW_SCHEME, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_WEAPON_SHAKE, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CONTROLS_ROWS };   /* WEAPON SHAKE (#173) directly under RUMBLE STRENGTH */   /* SETTINGS > CONTROLS */
+enum { CROW_SCHEME, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CONTROLS_ROWS };   /* WEAPON SHAKE (#173) moved to VIDEO > EFFECTS (#197) */   /* SETTINGS > CONTROLS */
 #define REMAP_ROWS (ACT_COUNT + 1)   /* every action, then "restore this scheme" */
 
 /* Video options (VIDEO page), read by the menu scene, intro and level viewer. */
@@ -233,7 +233,7 @@ typedef enum {
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
     VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
-    VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING, /* SHADERS: */ VROW_SHADER_WATER,
+    VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING, /* SHADERS: */ VROW_SHADER_WATER, VROW_WEAPON_SHAKE /* #197: menu_t weapon_shake, not a video_t value */,
 #if SHADERS_TEST
     VROW_SHADER_GRASS, VROW_SHADER_SNOW, VROW_SHADER_WATER_Z, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_SHADER_MIP_BIAS,
 #endif
@@ -245,7 +245,11 @@ typedef enum {
     VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
 } video_row_id_t;
+#if SHADERS_TEST
+#define VIDEO_TAB_MAX_ROWS 10   /* the test image's campaign EFFECTS: 9 shader rows + WEAPON SHAKE (#197) */
+#else
 #define VIDEO_TAB_MAX_ROWS 9
+#endif
 #if SHADERS_TEST
 #define VIDEO_GRASS_VALUES 3   /* near_ground.h NG_GRASS_VALUES */
 #define VIDEO_SNOW_VALUES 3    /* near_ground.h NG_SNOW_VALUES */

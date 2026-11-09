@@ -16,7 +16,7 @@ class LiftBeamOff(unittest.TestCase):
         self.assertIn("VROW_TOOL_LIFT", MENU_H)
         self.assertIn("{ VROW_TOOL_LIFT, MENU_DBG_LIFT_OFF }", MENU_C)
         self.assertIn("VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE }", MENU_C)
-        self.assertIn("{ 9, 5, 8, 3, 3, 7, 3, 9, 9, 1 }", MENU_C)   # TOOLS has 9 rows now (VIDEO_TAB_MAX_ROWS 9); DISPLAY 9 since VIDEO FILTER (#155); COMPARE 9 since KEEP ACROSS BSP (F142); DISTANCE 5 since F-BUMP-REMOVE
+        self.assertIn("{ 9, 5, 8, 3, 4, 7, 3, 9, 9, 1 }", MENU_C)   # TOOLS has 9 rows now (VIDEO_TAB_MAX_ROWS 9); DISPLAY 9 since VIDEO FILTER (#155); COMPARE 9 since KEEP ACROSS BSP (F142); DISTANCE 5 since F-BUMP-REMOVE
         self.assertIn('*label = "HIDE GRAV LIFT";', DRAW)
 
     def test_never_saved(self):
