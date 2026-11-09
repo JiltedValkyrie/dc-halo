@@ -302,9 +302,8 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
     if (v->kind<96) { w->unapplied[v->kind/32]|=UINT32_C(1)<<(v->kind%32); return 0; }
     return soft(w,OPENCE_SOFT_KIND);
 }
-int opence_world_take(opence_world_t *w, const void *frame, size_t bytes,
+static int take_frame(opence_world_t *w, const void *frame, size_t bytes,
         enum opence_dist_transport transport) {
-    if (!w || !w->active || w->failure) return OPENCE_WORLD_INVALID;
     opence_dist_iter_t it;
     if (opence_dist_init(&it,frame,bytes,transport,OPENCE_DIST_FROM_HOST)!=1)
         return soft(w,OPENCE_SOFT_FRAME);
@@ -348,6 +347,22 @@ int opence_world_take(opence_world_t *w, const void *frame, size_t bytes,
     }
     if (result<0) soft(w,OPENCE_SOFT_FRAME);
     return accepted;
+}
+/* Security review S3-4 (2026-11-09): the soft model keeps a match through a surprising fact, not through a host that sends little else. Drops
+ * (owner changes included) count until a clean frame (it applied something and dropped nothing); OPENCE_SOFT_RUN_MAX of them in a row end the
+ * match as a protocol failure: the world fails (INVALID), the lobby marks it DATA and the level leaves through its world-failure path, as one bad
+ * fact did before the soft model. */
+int opence_world_take(opence_world_t *w, const void *frame, size_t bytes,
+        enum opence_dist_transport transport) {
+    if (!w || !w->active || w->failure) return OPENCE_WORLD_INVALID;
+    const uint32_t before=w->soft_count;
+    const int accepted=take_frame(w,frame,bytes,transport);
+    const uint32_t dropped=w->soft_count-before;
+    if (!dropped) { if (accepted>0) w->soft_run=0; return accepted; }
+    w->soft_run=(uint8_t)(w->soft_run+dropped>=OPENCE_SOFT_RUN_MAX?OPENCE_SOFT_RUN_MAX:w->soft_run+dropped);
+    if (w->soft_run<OPENCE_SOFT_RUN_MAX) return accepted;
+    printf("crossplay: %u host facts dropped in a row, match ended (protocol)\n",(unsigned)OPENCE_SOFT_RUN_MAX);
+    return fail(w,OPENCE_WORLD_INVALID);
 }
 int opence_world_close(opence_world_t *w) {
     if (!w) return 0;

@@ -280,6 +280,65 @@ int main(void) {
     }
     opence_world_close(&w);
 
+    /* 10. security review S3-1 / S3-2: a record this client refuses never becomes a chain's base. A unit delta past +-32768 wu is refused,
+     * takes its chain down and asks for keys, so the host's next delta (back in range, built on the refused base) is dropped, not applied. */
+    slot_a=3;slot_b=9;
+    begin(&w,&f);sender_reset(&s,1);
+    fill_create(&c[0],0x20001,0x10000,3,1,2,3);n=objects_message(&s,m,10,c,1);CHECK(take(&w,m,n,OPENCE_DIST_TCP)==1);
+    n=frame(m,8,0,10,m,0);CHECK(take(&w,m,n,OPENCE_DIST_TCP)==1 && w.synchronized);
+    {
+        struct dce_unit_chain chain;struct dce_unit u;uint8_t body[200];size_t bn;
+        memset(&chain,0,sizeof chain);memset(&u,0,sizeof u);
+        u.player=3;u.flags=DCE_UNIT_ALIVE|DCE_UNIT_PLACED;u.parts=DCE_PART_UP;u.unit_index=0x20001;
+        u.position[0]=8388000;u.forward[0]=32767;u.up[2]=32767;u.body=65535;u.shield=65535;   /* 32765.6 wu */
+        bn=dce_unit_encode(&chain,1,&u,body,sizeof body);n=frame(m,DCE_MESSAGE_UNIT_STATES,1,11,body,bn);
+        CHECK(take(&w,m,n,OPENCE_DIST_UDP)==1 && f.units==1 && w.unit_chain[3].valid && !w.need_keys);
+        u.position[0]+=2000;   /* 32773.4 wu: past the legacy range */
+        bn=dce_unit_encode(&chain,0,&u,body,sizeof body);CHECK(bn>0 && (body[0]&0x80));
+        n=frame(m,DCE_MESSAGE_UNIT_STATES,1,12,body,bn);(void)take(&w,m,n,OPENCE_DIST_UDP);
+        CHECK(f.units==1 && !w.unit_chain[3].valid && w.need_keys==1 && !w.failure);
+        w.need_keys=0;
+        u.position[0]-=3000;   /* back in range, but a delta on the refused base */
+        bn=dce_unit_encode(&chain,0,&u,body,sizeof body);CHECK(bn>0 && (body[0]&0x80));
+        n=frame(m,DCE_MESSAGE_UNIT_STATES,1,13,body,bn);(void)take(&w,m,n,OPENCE_DIST_UDP);
+        CHECK(f.units==1 && w.need_keys==1 && w.dg_unit_drops==1);
+        /* the key the client asked for is kept again */
+        bn=dce_unit_encode(&chain,1,&u,body,sizeof body);n=frame(m,DCE_MESSAGE_UNIT_STATES,1,14,body,bn);
+        CHECK(take(&w,m,n,OPENCE_DIST_UDP)==1 && f.units==2 && w.unit_chain[3].valid);
+        /* A dead unit's position is in no legacy entry: deltas could add to it without end (int32 overflow after about 65,000). Past the
+         * 24-bit range a key can carry, its chain goes and keys are asked for. Hand-made deltas: head 0x80|9, base, mask 1 (position). */
+        struct dce_unit d;struct dce_unit_chain dc;memset(&d,0,sizeof d);memset(&dc,0,sizeof dc);
+        d.player=9;d.parts=DCE_PART_KILLER;d.killer=3;
+        bn=dce_unit_encode(&dc,1,&d,body,sizeof body);n=frame(m,DCE_MESSAGE_UNIT_STATES,1,15,body,bn);(void)take(&w,m,n,OPENCE_DIST_UDP);
+        CHECK(w.unit_chain[9].valid && !w.failure);
+        w.need_keys=0;
+        unsigned sent=0;
+        for (unsigned k=0;k<400 && w.unit_chain[9].valid;k++,sent++) {
+            uint8_t dd[9]={(uint8_t)(0x80|9),w.unit_chain[9].seq,1,0x30,0x75,0,0,0,0};   /* +30000 on x */
+            n=frame(m,DCE_MESSAGE_UNIT_STATES,1,16+k,dd,sizeof dd);(void)take(&w,m,n,OPENCE_DIST_UDP);
+        }
+        CHECK(!w.unit_chain[9].valid && w.need_keys==1 && sent==280 && !w.failure);   /* 280 x 30000 = 8,400,000 > 2^23 - 1 */
+    }
+    opence_world_close(&w);
+    /* the same for an object state: one past the range takes the object's chain down */
+    begin(&w,&f);sender_reset(&s,1);
+    fill_create(&c[0],0x20001,0x10001,255,1,2,3);n=objects_message(&s,m,10,c,1);CHECK(take(&w,m,n,OPENCE_DIST_TCP)==1);
+    slot_a=17;slot_b=99;
+    {
+        struct dce_object_chain chain;struct dce_object o;uint8_t body[200];size_t bn;float fw[3]={0,1,0},up[3]={0,0,1};
+        memset(&chain,0,sizeof chain);memset(&o,0,sizeof o);
+        o.object_index=0x20001;o.time=5;o.position[2]=8388000;o.axes=dce_axes_pack(fw,up);
+        bn=dce_object_encode(&chain,1,&o,body,sizeof body);n=frame(m,DCE_MESSAGE_OBJECT_STATES,1,12,body,bn);
+        CHECK(take(&w,m,n,OPENCE_DIST_UDP)==1 && f.states==1 && !w.need_keys);
+        unsigned slot=OPENCE_WORLD_OBJECTS;
+        for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) if (w.object[i].active && w.object[i].native_id==0x20001) slot=i;
+        CHECK(slot<OPENCE_WORLD_OBJECTS && w.object_chain[slot<OPENCE_WORLD_OBJECTS?slot:0].valid);
+        o.position[2]+=2000;o.time=6;
+        bn=dce_object_encode(&chain,0,&o,body,sizeof body);n=frame(m,DCE_MESSAGE_OBJECT_STATES,1,13,body,bn);(void)take(&w,m,n,OPENCE_DIST_UDP);
+        CHECK(f.states==1 && w.need_keys==1 && slot<OPENCE_WORLD_OBJECTS && !w.object_chain[slot].valid && !w.failure);
+    }
+    opence_world_close(&w);
+
     printf("opence_compact: %u failures / %u checks; world %zu B, compact stream %zu B\n",
            failures,checks,sizeof(opence_world_t),sizeof(opence_compact_t));
     return failures!=0;

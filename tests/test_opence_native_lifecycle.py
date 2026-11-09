@@ -160,5 +160,40 @@ class NativeLifecycle(unittest.TestCase):
         self.run_case("resolve")
 
 
+class NativeTagNames(unittest.TestCase):
+    """Perf review S2 (2026-11-09): a native match drops the tag names after its last by-name lookup, and nothing later reads one."""
+
+    LOOKUPS = ("named_tag(", "asset_tag_name(", "asset_tag_class(", "pickup_sounds_find(", "find_tag(")
+
+    def test_names_drop_after_the_native_loads_last_lookup(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        start = level.index("static int mp_native_wait_loaded(void) {")
+        body = level[start:level.index("\n}\n", start)]   # POC #if branches split its braces: the body ends at the brace in column 0
+        meta, drop = body.index("mp_native_load_metadata(r)"), body.index("asset_tag_names_drop(tag_name_runtime)")
+        self.assertLess(meta, drop)
+        self.assertIn("if (!dbg_upfails && !(dbg_bits & MENU_DBG_KEEPNAMES)) {", body[meta:drop])   # DEBUG KEEP TAG NAMES / UPFAILS still keep them
+        for word in self.LOOKUPS:
+            self.assertNotIn(word, body[drop:], word)
+        # the metadata loader holds the native load's by-name lookups; it runs before the drop (above)
+        mstart = level.index("static int mp_native_load_metadata(mp_run_t *r) {")
+        self.assertIn('named_tag("gtam","globals\\\\globals")', level[mstart:level.index("\n}\n", mstart)])
+
+    def test_native_runtime_never_reads_a_name(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        # every mp_native_* definition (both sides of a POC #if), to its closing brace at column 0
+        defs = list(re.finditer(r"^static [\w *]*?\b(mp_native_\w+)\s*\([^;{}]*\)\s*\{", level, re.M))
+        self.assertGreater(len(defs), 20)
+        for match in defs:
+            if match.group(1) in ("mp_native_load_metadata", "mp_native_wait_loaded"):
+                continue
+            body = level[match.start():level.index("\n}\n", match.start())]
+            for word in self.LOOKUPS:
+                self.assertNotIn(word, body, match.group(1) + ": " + word)
+        for inc in sorted((ROOT / "src/net").glob("opence_level_*.inc")):
+            text = inc.read_text(encoding="utf-8")
+            for word in self.LOOKUPS:
+                self.assertNotIn(word, text, inc.name + ": " + word)
+
+
 if __name__ == "__main__":
     unittest.main()

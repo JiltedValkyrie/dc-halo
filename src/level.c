@@ -47357,6 +47357,15 @@ static int mp_native_wait_loaded(void) {
     if (!mp_native_load_metadata(r) ||
         !opence_lobby_probe_loaded(r->native->lobby,&r->native->world,(int32_t)gameplay.tick) ||
         !opence_lobby_bind_tick(r->native->lobby,&r->native->tick)) return -1;
+    /* Perf review S2 (2026-11-09): the load end kept the tag names for a native match (TAGNAMES skipped for mp_mode 3); its last by-name lookups
+     * (globals, the pickup and water sounds in mp_native_load_metadata) are done now. Nothing later in a native match reads a dropped name: the
+     * biped tag is found before the level load, the player body is a kept name (tag_name_runtime), object creates, changes and spawns go by tag
+     * index, and the HUD, aim and rumble tags were read at load. So they go here, as a local match drops them at its load end; the next load reads
+     * the whole index again (tag_index_needs_open). Returns 65-72 KB on the xp1 maps (Blood Gulch 74,028 B, Hang Em High 67,715 B). */
+    if (!dbg_upfails && !(dbg_bits & MENU_DBG_KEEPNAMES)) {
+        const size_t freed = asset_tag_names_drop(tag_name_runtime);
+        printf("TAGNAMES: %lu KB of tag names freed after the native load\n", (unsigned long)(freed / 1024));
+    }
 #else /* POC-ONLY BASELINE */
     static_placement_count=r->native.placement_end;
     r->native.previous=CONTROLS_UI_ALL;

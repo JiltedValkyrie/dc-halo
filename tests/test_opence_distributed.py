@@ -267,6 +267,16 @@ class DistributedCodec(unittest.TestCase):
     def test_fast_math(self):
         self.run_fixture(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"])
 
+    def test_axis_normalise_is_sh4zam_and_says_approximate(self):
+        # SH4ZAM review 2026-11-09: one helper for both received-axis paths, shz_mag_sqr3f instead of the hand x*x+y*y+z*z, and a comment that
+        # calls the SH-4 scale what it is (fsrra, approximate). Host values stay bit-identical (the SW backend is the same expression).
+        source = (ROOT / "src/net/opence_distributed.c").read_text(encoding="utf-8")
+        self.assertNotIn("vectors[i][0] * vectors[i][0]", source)
+        self.assertNotIn("Exact normalise", source)
+        self.assertIn("const float m = shz_mag_sqr3f(v[0], v[1], v[2]);", source)
+        self.assertIn("fsrra approximation", source)
+        self.assertEqual(source.count("if (!axis_normalise(vectors[i])) return OPENCE_DIST_"), 2)
+
     @unittest.skipUnless(os.environ.get("OPENCE_CODEC_SANITIZE"), "opt-in host ASan/UBSan")
     def test_sanitizers(self):
         self.run_fixture(SANITIZERS)
