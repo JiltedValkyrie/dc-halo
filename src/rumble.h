@@ -10,6 +10,10 @@ void rumble_impulse(float low_scale, float low_duration, short low_transition,
                     float high_scale, float high_duration, short high_transition);
 /* Source is an actor-variant tag index, or GP_DAMAGE_SOURCE_FRAG_GRENADE. */
 void rumble_player_damage(uint32_t source, float effect_scale);
+#if DCE_MULTIPLAYER
+extern uint32_t rumble_mp_hit_tag;   /* #211 B probe: the last rumble_player_damage's damage tag (GP_INVALID_ID: none found) */
+extern uint8_t rumble_mp_hit_sent;   /* ... and 1 when its impulse went to the pack */
+#endif
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 void rumble_mp_weapons(void);   /* #211 B: a match load, after rumble_init and weapons.bin: each weapon kind's projectile -> damage tag */
 #endif
