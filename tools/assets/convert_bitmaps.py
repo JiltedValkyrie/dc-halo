@@ -139,6 +139,22 @@ WIDE_BITMAP_SIZES = {
     "levels\\a10\\bitmaps\\panel strip": (1024, 128),
 }
 
+# #141 (Lead ruling 2026-11-08, VRAM): the dropship tractor beam's colour map (convert_bsp COLOUR_STAGE_PICKS). At 128 px ARGB4444 VQ with its mips it is 7,510 B
+# (a50 bake record); at 64 px 3,414 B. DREAMCAST ADAPTATION: a side cap on that bitmap (the source tag is not changed).
+# Lead ruling 2026-11-08 round 2 (Gouache's look gate, yes): the jackal shield's `shield noise` bitmap, shared by the jackal, generator, needler core, over shield,
+# active camouflage, beam tendril and shaft shaders, takes the same 64 px cap on every map except a10 (SIDE_CAP_SKIP_MAPS: a10's bake keeps 128 px).
+SIDE_CAPS = {
+    "vehicles\\c_dropship\\bitmaps\\shield mask": 64,
+    "characters\\jackal\\bitmaps\\shield noise": 64,
+}
+SIDE_CAP_SKIP_MAPS = {"characters\\jackal\\bitmaps\\shield noise": ("a10",)}
+# Gouache's look gate (round 2): lone bright green / cyan dirt texels in the 64 px dropship mask (4 after VQ, 255 in G or B). Cause: PIL premultiplies RGBA for the
+# resize, so a near-transparent texel (alpha 0-6) gets its colour divided by a tiny alpha and lands far above the source's own range (source max RGB 30 / 163 / 187).
+# SCRUB_OUTLIERS: a level-0 texel with alpha <= SCRUB_ALPHA whose RGB is above the source's per-channel max takes the median RGB of its 8 neighbours (alpha kept);
+# one pass over the unchanged resized image, before the mip chain. Deterministic (numpy median, rounded).
+SCRUB_OUTLIERS = {"vehicles\\c_dropship\\bitmaps\\shield mask"}
+SCRUB_ALPHA = 8
+
 # Xbox tints the Chief's silver diffuse map at runtime: shader_model "change color source" picks an object colour
 # (the biped's change colors[a..d]) and the multipurpose map's blue channel masks where it is applied.  The DC has no
 # shader, so bake it: base tag index -> (multipurpose tag, rgb).  Only the Chief's shaders (default olive green).
@@ -929,6 +945,20 @@ def twiddled_bytes(px16):
     return out.astype("<u2").tobytes()
 
 
+def scrub_outliers(img, ref_max):
+    """#141 round 2: (PIL RGBA image, count). A texel with alpha <= SCRUB_ALPHA whose RGB is above ref_max (the source's per-channel RGB maximum) takes the
+    median RGB of its 8 neighbours (edge texels see the edge repeated); its alpha is kept. One pass over the unchanged image, deterministic."""
+    a = np.asarray(img.convert("RGBA"), dtype=np.int16)
+    h, w = a.shape[:2]
+    bad = (a[..., 3] <= SCRUB_ALPHA) & (a[..., :3] > np.asarray(ref_max, dtype=np.int16)).any(axis=2)
+    p = np.pad(a, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    nb = np.stack([p[1 + dy:1 + dy + h, 1 + dx:1 + dx + w, :3] for dy in (-1, 0, 1) for dx in (-1, 0, 1) if (dy, dx) != (0, 0)])
+    med = np.rint(np.median(nb, axis=0)).astype(np.int16)
+    out = a.copy()
+    out[..., :3][bad] = med[bad]
+    return Image.fromarray(out.astype(np.uint8), "RGBA"), int(bad.sum())
+
+
 def mip_chain(img, side, height=None):
     """Largest first. A rectangle (height given) is a single level: the PVR mips only squares."""
     size = (side, height or side)
@@ -1521,6 +1551,8 @@ def target_size(path, w, h, cat, limit):
         return min(hero512_twin_side(w, h), limit), 0   # never upscaled
     if cat == "sky" and w != h:
         return rect_for(w, h, limit)
+    if path.lower() in SIDE_CAPS and MAP_ID not in SIDE_CAP_SKIP_MAPS.get(path.lower(), ()):
+        return min(side_for(w, h, limit), SIDE_CAPS[path.lower()]), 0   # #141: the dropship beam's colour map, the jackal shield noise (not a10)
     return side_for(w, h, limit), 0
 
 
@@ -1657,6 +1689,10 @@ def convert_tag(m, tag, cc=None):
             fmt = FMT_1555
         else:
             fmt = FMT_4444
+        if tag.path.lower() in SCRUB_OUTLIERS and not height:   # #141 round 2: the dropship mask's lone dirt texels, scrubbed at the cap's own size
+            ref_max = np.asarray(img.convert("RGBA"))[..., :3].reshape(-1, 3).max(axis=0)   # the source's own range, before any resize
+            img = img.resize((side, side), Image.LANCZOS) if img.size != (side, side) else img
+            img, sub["scrub"] = scrub_outliers(img, ref_max)
         levels = mip_chain(img, side, height or None)
         if cat == "interface":
             levels = levels[:1]  # UI: no mips (the reflection sphere map keeps its chain)
