@@ -166,6 +166,7 @@ wait:
 int xp_route_start(const char *invite) {
     uint8_t h[XP_HASH_BYTES], t[XP_TOKEN_BYTES]; route_t *r;
     kthread_attr_t attr = { .create_detached = false, .stack_size = 16 * 1024, .prio = PRIO_DEFAULT, .label = "xproute" };
+    if (route && !xp_route_drained()) return -1;   /* a route abandoned by a forced close is reaped here once its worker has ended */
     if (route || !xp_invite_parse(invite, h, t)) return -1;
     if (!(r = calloc(1, sizeof *r))) return -1;
     mutex_init(&r->lock, MUTEX_TYPE_NORMAL);

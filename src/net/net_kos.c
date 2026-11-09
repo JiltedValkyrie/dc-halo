@@ -98,6 +98,7 @@ static struct {
     tid_t tid_max;                      /* the newest thread before ppp_connect: the PPP thread is the one after */
     uint8_t net_on, ppp_on, modem_on;   /* what the close has to undo: KOS net_init done, libppp started, the modem started (hang-up) */
     uint8_t close_pending;              /* close asked while the bring-up runs: started when the bring-up is done */
+    uint8_t parked;                     /* hung up for the player (state DOWN) but the stack kept: a worker was alive at the close (net_park) */
     uint32_t t_open, t_up, tx_dropped;  /* ms at open and at bring-up done; modem sends given up on (net_modem_tx) */
     size_t free_open, free_up, free_close;   /* heap free at open, at bring-up done, at close start */
 } net = { .sock = -1 };
@@ -126,13 +127,16 @@ static void net_sockaddr(struct sockaddr_in *a, uint32_t ip, uint16_t port) {
 #endif
 #define NET_MODEM_STALL_MS 2000u   /* no byte taken for this long: stop waiting (net_modem_tx.h). A full 1 KB ring drains in under 1 s on any line seen; only other threads wait this long; the game thread waits NET_MODEM_GAME_WAIT_MS */
 
+/* The modem driver's send ring (KOS mdata.c: modem_write_data fills it, the modem's interrupt empties it onto the line): bytes not sent yet. */
+extern void *txBuffer;
+extern int getChainBufferLength(void *buffer);
+static int net_modem_tx_pending(void) { return txBuffer ? getChainBufferLength(txBuffer) : 0; }
+
 #if NET_MODEM_DIAG
 /* The bytes both ways, seen at the modem driver (link --wrap=modem_write_data / modem_read_data): no serial port on a console. */
 typedef struct { uint32_t bytes, frames, lcp[3], other; uint16_t at; uint8_t esc, head[4]; } net_diag_dir_t;
 extern int __real_modem_write_data(unsigned char *data, int size);
 extern int __real_modem_read_data(unsigned char *data, int size);
-extern void *txBuffer;
-extern int getChainBufferLength(void *buffer);
 static struct { net_diag_dir_t tx, rx; uint32_t refused, polls; uint8_t first[6], first_n; } net_diag;
 static char net_diag_row[120];
 
@@ -433,9 +437,24 @@ static void net_down_free(void) {
     }
 }
 
-/* The close thread: the free above, then the hang-up (modem_disconnect sleeps up to 7 s, modem.c:724-775: never on the game thread). */
+/* F-XP-POSTGAME-EXIT (hardware 11-09): the last bytes asked before the close (the invite tunnel's BYE, xp_tunnel.c xp_end; the game stream's close)
+ * can still sit in the modem's send ring, and modem_disconnect starts the cleardown at once (modem.c:724-775), so they never left: the server
+ * logged the console's game leave, then timed its tunnel out 20 s later instead of logging "left". The close thread waits for the ring to empty
+ * (1 KB is about 0.3 s at 33.6k), at most NET_MODEM_DRAIN_MS for a stopped line, then NET_MODEM_DRAIN_TAIL_MS for the modem's own FIFO. Close
+ * thread only (it sleeps); a parked close (net_park) still drops the line at once. */
+#define NET_MODEM_DRAIN_MS 1000u
+#define NET_MODEM_DRAIN_TAIL_MS 50u
+static void net_modem_drain(void) {
+    if (!net.modem_on || !modem_is_connected()) return;
+    const uint32_t from = net_link_ms();
+    while (net_modem_tx_pending() > 0 && (uint32_t)(net_link_ms() - from) < NET_MODEM_DRAIN_MS) thd_sleep(10);
+    thd_sleep(NET_MODEM_DRAIN_TAIL_MS);
+}
+
+/* The close thread: the modem's send ring out, the free above, then the hang-up (modem_disconnect sleeps up to 7 s, modem.c:724-775: never on the game thread). */
 static void *net_down_main(void *arg) {
     (void)arg;
+    net_modem_drain();
     net_down_free();
     if (net.modem_on) {
         if (modem_is_connected()) modem_disconnect();   /* hang up, as libppp's own device shutdown does (ppp_modem.c:25-33) */
@@ -478,7 +497,7 @@ static void net_close_start(void) {
 int net_link_open(uint16_t local_port, const net_static_t *static_ip) {
     net_game_thread = thd_get_current();
     if (net.state == NET_L_STARTING) { net.close_pending = 0; return 0; }   /* asked again during the bring-up: it goes on (a close asked meanwhile is off) */
-    if (net.state != NET_L_DOWN) return -1;
+    if (net.state != NET_L_DOWN || net.parked) return -1;   /* parked: the old stack is not freed yet (net_park) */
     memset(&net.static_ip, 0, sizeof net.static_ip);
     if (static_ip) net.static_ip = *static_ip;
     net.port = local_port ? local_port : (uint16_t)NET_PORT_CLIENT;
@@ -518,16 +537,87 @@ static void net_report(int st) {
     }
 }
 
+/* ---- Workers that use KOS sockets off the game thread (security review S2-1, 2026-11-09) ----
+ * KOS frees socket state under a thread that is still inside a socket call; nothing in net_shutdown waits for one:
+ *   - fs_socket_shutdown closes every fd: fs_socket_close frees its net_socket_t (kernel/fs/fs_socket.c:33-48, 155-185);
+ *   - net_tcp_shutdown closes every TCP socket: one in SYN_SENT has its condvars destroyed while connect() waits on them, then is freed, and the
+ *     waiter relocks the freed mutex (kernel/net/net_tcp.c:409-414 and 467-474 close, 1113-1119 the wait, 3255-3290; cond_destroy wakes it, thread/cond.c:31-36);
+ *   - net_udp_close frees the udp_sock that a blocking recvfrom sleeps on (net_udp.c:589-619, the wait :345-347);
+ *   - a thread between fs_get_handle and its use (poll.c:62-100, net_udp_recvfrom :317) reads freed memory if preempted there;
+ *   - a worker's later close(fd) can hit a socket a reopened link got under the same fd number.
+ * Our workers use non-blocking sockets and poll at most 100 ms between cancel checks, but DNS (getaddrinfo: 4 x 500 ms), TLS crypto and modem
+ * sends can hold one inside a call past the DISCONNECT bound. So the stack is freed only when no worker exists: each module's own drained test
+ * (its thread joined). Weak: a build without the module has no such worker. xp_route_drained also reaps (joins) a finished route and stops a live
+ * one, which a closing link ends anyway. */
+extern int directory_runtime_drained(void) __attribute__((weak));
+extern int directory_publish_drained(void) __attribute__((weak));
+extern int directory_setup_drained(void) __attribute__((weak));
+extern int directory_relay_drained(void) __attribute__((weak));
+extern int crossplay_provider_drained(void) __attribute__((weak));
+extern int xp_route_drained(void) __attribute__((weak));
+extern int directory_console_active(void) __attribute__((weak));
+static int net_workers_idle(void) {
+    int busy = 0;   /* every test runs (no short cut): xp_route_drained reaps */
+    if (directory_runtime_drained) busy |= !directory_runtime_drained();
+    if (directory_publish_drained) busy |= !directory_publish_drained();
+    if (directory_setup_drained) busy |= !directory_setup_drained();
+    if (directory_relay_drained) busy |= !directory_relay_drained();
+    if (crossplay_provider_drained) busy |= !crossplay_provider_drained();
+    if (xp_route_drained) busy |= !xp_route_drained();
+    if (directory_console_active) busy |= directory_console_active() != 0;
+    return !busy;
+}
+
+/* A close asked during a modem bring-up (DISCONNECT while it says Connecting): end the wait for carrier (KOS waits up to 60 s, ppp_modem.c:108-110) and the PPP
+ * negotiation now, instead of when they time out. The work thread sees the carrier flag clear / the PPP phase go dead, fails its bring-up and the close then runs.
+ * Game thread, every 250 ms while asked; modemDropLine is the library's own line drop (modem.c:698, no sleep), _ppp_enter_phase(DEAD) wakes ppp_connect (ppp.c:530). */
+void modemDropLine(void);
+static void net_abort_bringup(void) {
+    static uint32_t last;
+    const uint32_t now = net_link_ms();
+    if (now - last < 250u) return;
+    last = now;
+    if (!net.modem_on) return;
+    if (modem_is_connecting()) modemDropLine();
+    else if (modem_is_connected() && net.ppp_on) _ppp_enter_phase(PPP_PHASE_DEAD);
+}
+
+/* A close with a worker still alive (DISCONNECT past NET_CLOSE_WAIT_MS): hang up for the player, keep the stack. The game socket and the lookup
+ * socket are the game thread's own, closed here as the close would; the modem line drops (modemDropLine, no sleep, as net_abort_bringup) so a
+ * worker's sends fail and its own deadline ends it. The state reads DOWN at once; net_link_open refuses (-1) while parked; net_link_state starts
+ * the normal close (CLOSING, then DOWN: net_shutdown, ppp_shutdown, hang-up) on the first call that finds every worker gone. Cost while parked:
+ * the stack's heap (about 116 KB BBA, 67 KB modem) until the slowest worker's own timeout. */
+static void net_park(void) {
+    net.close_pending = 0;
+    net_aux_close();
+    if (net.sock >= 0) { close(net.sock); net.sock = -1; }
+    if (net.modem_on && (modem_is_connected() || modem_is_connecting())) modemDropLine();
+    net.parked = 1;
+    net.state = NET_L_DOWN;
+    printf("NET link: hung up, stack kept until the workers end\n");
+}
+
+/* Every close goes here: the stack is freed only with no worker alive. */
+static void net_close_or_park(void) {
+    if (net_workers_idle()) net_close_start();
+    else net_park();
+}
+
 /* The link's state; prints its one serial row when the state is new (game thread, so the row never interleaves with the work thread). */
 int net_link_state(void) {
     int st = net.state;
+    if (net.parked) {   /* reads DOWN; the free waits for the last worker */
+        if (net_workers_idle()) { net.parked = 0; net_close_start(); }
+        return net.state;
+    }
+    if (st == NET_L_STARTING && net.close_pending) net_abort_bringup();
     if (st == NET_L_CLOSING) {
         if (!net.work_thd && !net.work_done) net_work_start(net_down_main, "net-down");   /* the start failed last frame: again */
         return net.work_done ? net_close_finish() : st;
     }
     if (net.close_pending && st != NET_L_STARTING) {   /* a close asked during the bring-up: its up / failed row first, then the close */
         if (st != net.reported) net_report(st);
-        net_close_start();
+        net_close_or_park();
         return net.state;
     }
     if (st == NET_L_UP && net.type == NET_LINK_MODEM && !modem_is_connected()) {   /* the line dropped (DreamPi hung up, ISP idle timeout) */
@@ -659,5 +749,5 @@ void net_link_close(void) {
     if (net.state == NET_L_DOWN || net.state == NET_L_CLOSING) return;
     if (net.state == NET_L_STARTING) { net.close_pending = 1; return; }
     net_work_join();
-    net_close_start();
+    net_close_or_park();
 }

@@ -11,7 +11,8 @@ void directory_mock_selected(const directory_dce_entry_t *entry) {selected=*entr
 void directory_runtime_refresh(unsigned protocol) { view.protocol=(uint8_t)protocol;view.state=DB_EMPTY;view.count=0;view.revision++; }
 void directory_runtime_poll(void) {}
 void directory_runtime_cancel(void) { view.state=DB_CANCELLED;view.count=0;view.revision++; }
-int directory_runtime_drained(void) { return 1; }
+int directory_mock_stuck;   /* a list worker that never ends: DISCONNECT still closes the link after NET_CLOSE_WAIT_MS */
+int directory_runtime_drained(void) { return !directory_mock_stuck; }
 const directory_browser_view_t *directory_runtime_view(void) { return &view; }
 void directory_runtime_fail(unsigned error) { view.state=DB_ERROR;view.error=(uint8_t)error;view.count=0;view.revision++; }
 int directory_runtime_select(unsigned row,directory_entry_t *out) { (void)row;(void)out;return 0; }
@@ -47,3 +48,20 @@ int directory_relay_was_cancelled(void) {return relay_cancelled;}
 void directory_relay_release(void) {relay_live=0;}
 void directory_relay_cancel(void) {relay_cancelled=1;}
 int directory_relay_drained(void) {return !relay_live;}
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+/* Console setup seam (directory_console_kos.h, directory_platform.h): counts what menu_net.c starts; a started job finishes cleanly on its next poll,
+ * so online_poll rechecks the card (directory_mock_setup's state) and resumes the action. */
+#include "net/directory_console_kos.h"
+void directory_platform_disarm(void);   /* net/directory_platform.h, which wants SERIAL_VERBOSE */
+int directory_mock_console_begun[2],directory_mock_console_hosting,directory_mock_disarmed;
+static int console_live;
+int directory_console_begin(int gather,int hosting) {
+    directory_mock_console_begun[gather!=0]++;directory_mock_console_hosting=hosting;console_live=1;
+    directory_setup_present(gather?DSET_GATHER:DSET_CONNECTING,0);return 1;
+}
+int directory_console_poll(void) {if(!console_live)return 0;console_live=0;return 1;}
+void directory_console_cancel(void) {console_live=0;}
+int directory_console_active(void) {return console_live;}
+void directory_platform_disarm(void) {directory_mock_disarmed++;}
+void directory_setup_present(uint8_t state,uint8_t needed) {setup.state=state;setup.needed=needed;setup.revision++;}
+#endif

@@ -13,11 +13,13 @@ enum {
 };
 typedef struct {
     uint8_t state,port,unit,needed;
+    uint32_t until; /* UTC the setup on the card is valid until (console setup builds; 0 unknown) */
     uintptr_t device; /* process-local identity only; never shown/logged */
 } directory_setup_result_t;
 typedef struct directory_setup_view {
     uint32_t revision,generation;
     uint8_t state,port,unit,needed;
+    uint32_t until; /* as directory_setup_result_t */
 } directory_setup_view_t;
 /* Game thread: beginning a new action always rechecks current VMU. */
 uint32_t directory_setup_begin(int hosting);

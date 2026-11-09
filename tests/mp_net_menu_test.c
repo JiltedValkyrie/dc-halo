@@ -497,6 +497,57 @@ int main(void) {
     m.page=PAGE_MP_JOIN;memcpy(m.mp_join_digits,(const uint8_t[]){1,9,2,1,6,8,0,0,1,0,2,1},12);
     CHECK(menu_net_join(&m)==0&&data_active); /* manual LAN path has no VMU prerequisite */
     menu_net_leave();frames(200);directory_mock_setup(DSET_READY,0);
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    /* Owner 11-09: a card due renewal (DSET_RENEW: a browser record whose enrollment failed, or a lapsed window) offered only CHECK VMU, which read
+     * the same record again: a dead end on FIND MATCH > JOIN, SET UP MATCH and ONLINE SETUP. A now runs the signed-time sync on the intact record
+     * (session disarmed first, no gather, so the same HALONETK); the recheck finds it READY and the action goes on. Other states still re-check. */
+    {
+        extern int directory_mock_console_begun[2],directory_mock_console_hosting,directory_mock_disarmed;
+        int *const begun=directory_mock_console_begun;
+        /* JOIN: REFRESH (row 0) */
+        reset(0);directory_mock_setup(DSET_RENEW,0);m.page=PAGE_MP_BROWSER;m.mp_kind=MP_KIND_FIND;m.mp_row=0;
+        CHECK(tap(INPUT_ACCEPT)==MENU_ACCEPT);frames(100);
+        CHECK(menu_online_view()->state==DSET_RENEW&&!begun[0]&&!begun[1]&&!directory_mock_disarmed);   /* the first A only checks the card */
+        const uint32_t renew_generation=menu_online_view()->generation;
+        directory_mock_setup(DSET_READY,0);   /* what the sync leaves on the card */
+        CHECK(tap(INPUT_ACCEPT)==MENU_ACCEPT&&begun[0]==1&&!begun[1]&&directory_mock_disarmed==1&&directory_mock_console_hosting==0);
+        CHECK(menu_online_view()->state==DSET_CONNECTING);
+        frames(100);
+        CHECK(menu_online_view()->state==DSET_READY&&menu_online_view()->generation>renew_generation);
+        CHECK(menu_directory_view()->state==DB_EMPTY);   /* the list it asked for was fetched */
+        /* CORRUPT (a failed job's verdict): A re-checks, nothing is started; the check routes to what the card needs now */
+        menu_directory_cancel();reset(0);directory_mock_setup(DSET_CORRUPT,0);m.page=PAGE_MP_BROWSER;m.mp_kind=MP_KIND_FIND;m.mp_row=0;
+        tap(INPUT_ACCEPT);frames(100);
+        const uint32_t corrupt_generation=menu_online_view()->generation;
+        CHECK(menu_online_view()->state==DSET_CORRUPT);
+        directory_mock_setup(DSET_RENEW,0);
+        CHECK(tap(INPUT_ACCEPT)==MENU_ACCEPT&&begun[0]==1&&!begun[1]&&menu_online_view()->generation>corrupt_generation&&menu_online_view()->state==DSET_RENEW);
+        CHECK(tap(INPUT_ACCEPT)==MENU_ACCEPT&&begun[0]==2);   /* and then renews */
+        directory_mock_setup(DSET_READY,0);frames(100);CHECK(menu_online_view()->state==DSET_READY);
+        /* CLOCK keeps its advice: A re-checks only */
+        menu_directory_cancel();reset(0);directory_mock_setup(DSET_CLOCK,0);m.page=PAGE_MP_BROWSER;m.mp_kind=MP_KIND_FIND;m.mp_row=0;
+        tap(INPUT_ACCEPT);frames(100);tap(INPUT_ACCEPT);frames(100);
+        CHECK(menu_online_view()->state==DSET_CLOCK&&begun[0]==2&&!begun[1]);
+        /* a blank card still gets the gather (SET UP) */
+        directory_mock_setup(DSET_NEEDS_TRANSFER,0);tap(INPUT_ACCEPT);frames(100);
+        CHECK(menu_online_view()->state==DSET_NEEDS_TRANSFER&&!begun[1]);
+        directory_mock_setup(DSET_READY,0);CHECK(tap(INPUT_ACCEPT)==MENU_ACCEPT&&begun[1]==1&&begun[0]==2);frames(100);
+        /* SET UP MATCH START (HOST): the same renewal, for the host (it may then need its key: NEEDS_TRANSFER, the gather) */
+        menu_directory_cancel();menu_net_leave();frames(200);reset(0);
+        directory_mock_setup(DSET_RENEW,0);m.page=PAGE_MP;m.mp_kind=MP_KIND_FIND;m.mp_row=MP_ROW_START;
+        tap(INPUT_ACCEPT);frames(100);CHECK(menu_online_view()->state==DSET_RENEW&&!mock_opens[0]&&begun[0]==2);
+        directory_mock_setup(DSET_READY,0);
+        CHECK(tap(INPUT_ACCEPT)==MENU_ACCEPT&&begun[0]==3&&directory_mock_console_hosting==1);
+        frames(500);CHECK(m.page==PAGE_MP_HOST&&mock_opens[0]==1);
+        /* MULTIPLAYER > ONLINE SETUP: opening checks, A renews */
+        menu_net_leave();frames(200);reset(0);directory_mock_setup(DSET_RENEW,0);m.page=PAGE_MP_SETUP;
+        menu_online_open(&m);frames(100);CHECK(menu_online_view()->state==DSET_RENEW&&begun[0]==3);
+        directory_mock_setup(DSET_READY,0);
+        CHECK(tap(INPUT_ACCEPT)==MENU_ACCEPT&&begun[0]==4&&directory_mock_console_hosting==0);
+        frames(100);CHECK(menu_online_view()->state==DSET_READY&&m.page==PAGE_MP_SETUP);
+        menu_online_cancel();directory_mock_setup(DSET_READY,0);
+    }
+#endif
 
     /* Selected advertised settings replace LOCAL choices, then use the same
      * asynchronous boot/map admission and real mock DCE handshake as direct. */
@@ -525,6 +576,16 @@ int main(void) {
     menu_net_leave();frames(200);directory_mock_relay=1;directory_mock_selected(&listing);
     CHECK(menu_directory_join(&m,0)==0);menu_net_leave();frames(5);CHECK(!data_active&&directory_relay_drained());
     directory_mock_relay=0;
+
+    /* DISCONNECT with a worker that never drains (owner 11-09, it never hung up): the link closes within NET_CLOSE_WAIT_MS (8 s) all the same. */
+    extern int directory_mock_stuck;
+    menu_net_leave();frames(200);reset(0);m.mp_kind=MP_KIND_FIND;m.mp_map=2;m.mp_type=0;m.mp_score=score_row(0,25);
+    CHECK(menu_net_host(&m)==0);frames(300);mock_cur=0;CHECK(links[0].state==NET_L_UP);
+    directory_mock_stuck=1;menu_net_leave();frames(7000);
+    CHECK(links[0].state==NET_L_UP);   /* the workers get their wait first */
+    frames(1500);
+    CHECK(links[0].state==NET_L_CLOSING||links[0].state==NET_L_DOWN);   /* then the link closes under them */
+    directory_mock_stuck=0;frames(500);CHECK(links[0].state==NET_L_DOWN);
 
     mock_cur=0; ticket_checks(&PEER);
     printf("mp_net_menu: %d failures\n", failures);

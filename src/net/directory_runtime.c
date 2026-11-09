@@ -51,6 +51,11 @@ static mutex_t seed_lock=MUTEX_INITIALIZER;
 static directory_seed_session_t seed_session;
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
 #include "directory_console_kos.h"
+void directory_platform_disarm(void){
+    if(mutex_lock_timed(&seed_lock,100))return;
+    mbedtls_platform_zeroize(&seed_session,sizeof seed_session);
+    mutex_unlock(&seed_lock);
+}
 mutex_t *directory_platform_lock(void){return &seed_lock;}
 directory_seed_session_t *directory_platform_session(void){return &seed_session;}
 #endif
@@ -72,6 +77,11 @@ void directory_platform_check(int hosting,directory_setup_result_t *out) {
         int result=vmufs_read(device,names[i],&data,&length);
         if(result==-2){out->needed++;continue;}
         if(result<0){out->state=DSET_IO;break;}
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+        /* The ONLINE SETUP page's "valid until": the seed record's expiry, whatever else this check finds. */
+        if(!i&&length>=128&&!vmu_pkg_parse(data,(size_t)length,&package)&&package.data_len==(int)DIRECTORY_SEED_BYTES&&directory_seed_intact(package.data))
+            out->until=net_get32(package.data+56);
+#endif
         if(length<128||vmu_pkg_parse(data,(size_t)length,&package)||package.data_len!=(i?104:(int)DIRECTORY_SEED_BYTES))
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
             out->state=i?DSET_CORRUPT:DSET_NEEDS_TRANSFER; /* a torn seed write fails the package CRC: fresh gather replaces it */

@@ -203,6 +203,23 @@ int main(int argc,char **argv) {
 
     setup(&m);data_ticks=0;reject_host=1;CHECK(menu_net_join(&m)==0);link_state=NET_L_UP;tick(&m);tick(&m);
     link_state=NET_L_DOWN;tick(&m);CHECK(!active && m.mp_net.reason==MENU_NATIVE_REJECTED);
+
+    /* F-XP-POSTGAME-EXIT (hardware 11-09): a real loss shows CONNECTION LOST until the next successful connect; a dial that fails keeps it; the
+     * next link that comes up (the list's dial, with no lobby yet) brings the header back to normal, not LOST. */
+    setup(&m);data_ticks=0;CHECK(menu_net_join(&m)==0);link_state=NET_L_UP;tick(&m);tick(&m);tick(&m);
+    CHECK(m.mp_net.status==NET_PLAY_JOINED && m.mp_net.ind.state==NET_IND_ONLINE && !m.mp_net.lost);
+    fail_transport=1;tick(&m);fail_transport=0;tick(&m);CHECK(link_state==NET_L_CLOSING);
+    link_state=NET_L_DOWN;tick(&m);
+    CHECK(!active && m.mp_net.lost && m.mp_net.ind.state==NET_IND_LOST && m.mp_net.status==NET_PLAY_LOST);
+    tick(&m);tick(&m);CHECK(m.mp_net.lost && m.mp_net.ind.state==NET_IND_LOST);   /* kept while nothing connects */
+    link_state=NET_L_STARTING;tick(&m);link_state=NET_L_FAILED;tick(&m);link_state=NET_L_DOWN;tick(&m);
+    CHECK(m.mp_net.lost && m.mp_net.ind.state==NET_IND_LOST);                      /* a failed dial is not a connect */
+    link_state=NET_L_STARTING;tick(&m);CHECK(m.mp_net.lost);
+    link_state=NET_L_UP;tick(&m);
+    CHECK(!m.mp_net.lost && m.mp_net.ind.state!=NET_IND_LOST && m.mp_net.status!=NET_PLAY_LOST && !m.mp_net.reason && !m.mp_net.error);
+    tick(&m);CHECK(!m.mp_net.lost && m.mp_net.ind.state!=NET_IND_LOST);
+    link_state=NET_L_DOWN;tick(&m);CHECK(!m.mp_net.lost && m.mp_net.ind.state!=NET_IND_LOST);   /* an orderly close after it: not LOST */
+    CHECK(menu_net_crossplay(&m,0)==0);
     CHECK(!forbidden && loans==releases && reaps==loans);
     printf("opence_lobby: %d failures, %d checks; context=%zu menu=%zu loan=%zu\n",failures,checks,sizeof(opence_lobby_t),sizeof(menu_t),sizeof arena);
     free(initial_wire);free(players_wire);return failures!=0;

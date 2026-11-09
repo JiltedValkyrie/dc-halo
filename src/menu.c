@@ -1396,6 +1396,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (m->page == PAGE_MP_KIND) { m->page = PAGE_MP_HUB; return MENU_BACK; }   /* the hub's row is the one it left */
         if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP_HUB; return MENU_BACK; }   /* as STAY CONNECTED */
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+        if (m->page == PAGE_MP_SETUP) {   /* a setup running is cancelled (menu_update did it above); the link the page opened closes */
+            if (menu_directory_cancel) menu_directory_cancel();
+            m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_SETUP; return MENU_BACK;
+        }
+#endif
         if (m->page == PAGE_MP_OPTP) { m->page = PAGE_MP_OPT; m->mp_opt_row = m->mp_opt_page; return MENU_BACK; }   /* B returns to the row you left */
         if (m->page == PAGE_MP_OPT) { if (m->mp_opt_back) { m->page = PAGE_MP; m->mp_row = MP_ROW_OPTIONS; } else { m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_OPTIONS; } return MENU_BACK; }
         if (m->page == PAGE_MP_CUSTOM) return mp_custom_leave(m);   /* as DONE */
@@ -1878,6 +1884,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         switch (m->mp_hub_row) {
         case MP_HUB_CUSTOM: m->page = PAGE_MP_CUSTOM; m->mp_custom_row = MP_CUSTOM_NAME; m->profile_edit = 0; break;   /* UI-09 */
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+        case MP_HUB_SETUP: m->page = PAGE_MP_SETUP; if (menu_online_open) menu_online_open(m); break;   /* ONLINE SETUP */
+#endif
         case MP_HUB_OPTIONS: m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 0; break;   /* UI-12 */
         case MP_HUB_OFFLINE: m->mp_kind = MP_KIND_OFFLINE; if (m->mp_bots < 1) m->mp_bots = 3; m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; break;   /* bots 1..7: a saved 0 (LAN with nobody) comes back as the default 3 */
         case MP_HUB_H2H: m->mp_kind = MP_KIND_H2H; m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; m->mp_join_listed = 0; break;
@@ -2010,6 +2019,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (!menu_mp_join_port(m)) return menu_mp_fail(m, MP_FAIL_PORT);
         return menu_net_join(m) == 0 ? MENU_ACCEPT : menu_mp_fail(m, MP_FAIL_CLOSING_JOIN);   /* -1: the link is still closing */
     }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if (m->page == PAGE_MP_SETUP) {   /* ONLINE SETUP: the one row is the card's action */
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (menu_online_act) menu_online_act(m);
+        return MENU_ACCEPT;
+    }
+#endif
     if (m->page == PAGE_MP_LEAVE) {   /* STAY CONNECTED / DISCONNECT */
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_leave_row ^= 1u; return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
