@@ -1,7 +1,7 @@
-/* Host test for the NaN / infinity checks of savegame.c getf, chunkvis.c chunkvis_parse, dmgtarget.c dmgt_load and dynlight.c finite_all, built with the GAME's float flags
- * (-ffast-math: -ffinite-math-only, under which isfinite() folds to 1 and the old checks accepted everything). One source file included per build:
- *   cc -std=gnu17 -O2 -ffast-math -ffp-contract=fast -fno-math-errno -Isrc -Ithird_party/sh4zam/include -DWHICH=1..4 tests/finite_f32_test.c [src/objfunc.c] -lm
- * WHICH 1 savegame, 2 chunkvis, 3 dmgtarget, 4 dynlight (link src/objfunc.c too). Bad values are bit patterns (a quiet NaN, a signalling NaN, +inf, -inf) so no constant can be folded at compile time. */
+/* Host test for the NaN / infinity checks of savegame.c getf, chunkvis.c chunkvis_parse, dmgtarget.c dmgt_load, dynlight.c finite_all and jet_glow.c range_or, built with the GAME's float flags
+ * (-ffast-math: -ffinite-math-only, under which isfinite() and `v == v` fold to 1 and `!(x >= 0)` becomes `0 > x`, so the old checks accepted a NaN). One source file included per build:
+ *   cc -std=gnu17 -O2 -ffast-math -ffp-contract=fast -fno-math-errno -Isrc -Ithird_party/sh4zam/include -DWHICH=1..5 tests/finite_f32_test.c [src/objfunc.c] -lm
+ * WHICH 1 savegame, 2 chunkvis, 3 dmgtarget, 4 dynlight (link src/objfunc.c too), 5 jet_glow. Bad values are bit patterns (a quiet NaN, a signalling NaN, +inf, -inf) so no constant can be folded at compile time. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +19,8 @@
 #include "../src/chunkvis.c"
 #elif WHICH == 3
 #include "../src/dmgtarget.c"
+#elif WHICH == 5
+#include "../src/jet_glow.c"
 #else
 #include "../src/dynlight.c"
 #endif
@@ -76,22 +78,40 @@ static void run(void) {
     }
 }
 #elif WHICH == 3
-static int load_with(uint32_t x, uint32_t y, uint32_t z) {
+static int load_row(uint32_t x, uint32_t y, uint32_t z, uint32_t radius, uint32_t max_body) {
     const char *path = "finite_f32_targets.bin";
     FILE *f = fopen(path, "wb");
-    uint32_t head[3] = { 0x54444344u, 1u, 1u }, row[8] = { 7u, x, y, z, 0x3f800000u, 0x3f800000u, 0u, 0u };   /* "DCDT", version 1, one row: radius 1, max_body 1 */
+    uint32_t head[3] = { 0x54444344u, 1u, 1u }, row[8] = { 7u, x, y, z, radius, max_body, 0u, 0u };   /* "DCDT", version 1, one row */
     fwrite(head, 4, 3, f); fwrite(row, 4, 8, f); fclose(f);
     const int rc = dmgt_load(path);
     remove(path);
     return rc;
 }
+static int load_with(uint32_t x, uint32_t y, uint32_t z) { return load_row(x, y, z, 0x3f800000u, 0x3f800000u); }   /* radius 1, max_body 1 */
 static void run(void) {
+    CHECK(load_row(0u, 0u, 0u, 0x3f800000u, 0u) == 0, "a target with max_body 0 was refused");
     CHECK(load_with(0x3f800000u, 0u, 0xc2c80000u) == 0, "a valid target was refused");
     for (int i = 0; i < NBAD; i++) {
         CHECK(load_with(BAD[i], 0u, 0u) == -1, "target x %08x accepted", (unsigned)BAD[i]);
         CHECK(load_with(0u, BAD[i], 0u) == -1, "target y %08x accepted", (unsigned)BAD[i]);
         CHECK(load_with(0u, 0u, BAD[i]) == -1, "target z %08x accepted", (unsigned)BAD[i]);
+        CHECK(load_row(0u, 0u, 0u, BAD[i], 0x3f800000u) == -1, "target radius %08x accepted", (unsigned)BAD[i]);
+        CHECK(load_row(0u, 0u, 0u, 0x3f800000u, BAD[i]) == -1, "target max_body %08x accepted", (unsigned)BAD[i]);
     }
+}
+#elif WHICH == 5
+static void run(void) {
+    jet_glow_tune_t d, t;
+    jet_glow_defaults(&d);
+    for (int i = 0; i < NBAD; i++) {
+        t = d; t.opacity = as_float(BAD[i]); t.size = as_float(BAD[i]); t.tint[1] = as_float(BAD[i]);
+        CHECK(jet_glow_clamp(&t) == 0, "tuner %08x: no change reported", (unsigned)BAD[i]);
+        CHECK(t.opacity == d.opacity && t.size == d.size && t.tint[1] == 1.0f, "tuner %08x kept", (unsigned)BAD[i]);
+    }
+    t = d; t.opacity = 7.0f;
+    CHECK(jet_glow_clamp(&t) == 0 && t.opacity == 1.0f, "a finite tuner out of range is clamped");
+    t = d;
+    CHECK(jet_glow_clamp(&t) == 1, "the defaults are unchanged");
 }
 #else
 static void run(void) {

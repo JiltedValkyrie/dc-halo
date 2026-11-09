@@ -7,6 +7,7 @@
 
 #include <sh4zam/shz_sh4zam.h>   /* shz_fabsf (SH4ZAM sweep b1) */
 #include "sh4der_core.h"
+#include "finite_f32.h"
 
 #define JET_GLOW_TIP 0.61f          /* the far ring's radius as a fraction of the nozzle's (parity: 0.57-0.65, jet 0.57, hover 0.65) */
 #define JET_GLOW_STREAK_LINES 6     /* the faint streak: this many lines round the plume (her tuner, off by default) */
@@ -19,9 +20,9 @@
 static const float jet_edge[3] = { 0.42f, 0.48f, 0.62f };
 static const float jet_core[3] = { 1.00f, 0.90f, 0.95f };
 
-/* NaN fails every comparison, so a NaN fills with the default value (shz_clampf would give a bound). */
-static float range_or(float v, float def, float lo, float hi) {
-    if (!(v == v)) return def;
+/* A NaN or an infinity fills with the default value (shz_clampf would give a bound). By the bits (finite_f32.h): the game builds with -ffinite-math-only, under which `v == v` folds to 1. */
+static __attribute__((noinline)) float range_or(float v, float def, float lo, float hi) {
+    if (!finite_f32(v)) return def;
     return shz_clampf(v, lo, hi);
 }
 
