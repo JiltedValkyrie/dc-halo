@@ -259,10 +259,10 @@ class CutsceneVehicleTests(unittest.TestCase):
 
     def test_the_vehicle_tests_know_the_cutscene_kind(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        self.assertIn("return shadow_is_caster(m->distant, m->machine, pl->actor, pl->vehicle, pl->kind, pl->corpse, pl->seated, m->character);", level)
+        self.assertIn("return shadow_is_caster(m->distant, m->machine, pl->actor, pl->vehicle, pl->kind, pl->corpse, pl->seated, m->character || m->shadow_box);", level)   # #151 the x70 Longsword (scenery)
         self.assertIn("shadow_is_vehicle_placement(placements[placement].vehicle, placements[placement].kind)", level)
         self.assertIn("const int box = shadow_is_vehicle(q->placement);", level)
-        self.assertIn("const int vehicle = shadow_is_vehicle_placement(pl->vehicle, pl->kind) || (gallery_on && gallery_vehicle);", level)
+        self.assertIn("const int vehicle = shadow_is_vehicle_placement(pl->vehicle, pl->kind) || m->shadow_box || (gallery_on && gallery_vehicle);", level)
         self.assertIn("if (!h && shadow_is_vehicle(q->placement)) continue;", level)
         self.assertIn("!shadow_is_vehicle_placement(pl->vehicle, pl->kind) || pl->seated", level)
         self.assertNotIn("placements[q->placement].vehicle", level)   # no raw slot test left in the shadow code
@@ -349,7 +349,7 @@ class ViewerShadowReview(unittest.TestCase):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("gallery_vehicle = e->tab == GALLERY_TAB_VEHICLES;", level)
         self.assertIn("(gallery_on && gallery_vehicle)", level)   # shadow_is_vehicle: the viewer's vehicle entry (draw_shadows' box and draw_shadow_volumes' skip go through it since 2026-10-23)
-        self.assertIn("const int vehicle = shadow_is_vehicle_placement(pl->vehicle, pl->kind) || (gallery_on && gallery_vehicle);", level)
+        self.assertIn("const int vehicle = shadow_is_vehicle_placement(pl->vehicle, pl->kind) || m->shadow_box || (gallery_on && gallery_vehicle);", level)
 
 
 class VehicleQueueTests(unittest.TestCase):

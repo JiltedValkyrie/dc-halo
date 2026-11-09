@@ -114,7 +114,7 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r"hero512_pick\(", regions)), 1)
         self.assertIn("if (hero512_on && t && !m->num_limit[shader])", regions)
         models = function("draw_models")
-        self.assertIn("hero512_on = hero512_resident_n && (m->character || m->chief || m->cortana) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();", models)
+        self.assertIn("hero512_on = hero512_resident_n && (m->character || m->chief || m->cortana || m->cine_twin) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();", models)
         self.assertIn("hero512_on = 0;", models)
         self.assertIn("hero_base_tex_size(HERO_OTHER, tex_cap_on, hero512_ladder_step) == 0", function("hero512_cutscene"))
         self.assertIn("cinema_mode || cinematic_on", function("hero512_cutscene"))

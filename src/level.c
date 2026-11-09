@@ -6265,6 +6265,8 @@ typedef struct {
     uint8_t cine_hero;   /* cine_hero_name: CUTSCENE DETAIL's say in a scene that loads its own */
     uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod;   /* shadow_model_flags: SHADOW_CREW_*, cinematics\johnson, an enemy model, the lifepod (shadow.h shadow_actor_t) */
     uint8_t shadow_hero;        /* shadow_hero_kind: 1 Keyes (the captain), 2 marine_armored (Johnson with placement variant 100); the Chief is m->chief */
+    uint8_t shadow_box;         /* #151 shadow_model_flags: scenery that casts a vehicle's feathered box (the x70 Longsword, created as scenery: placement kind 0) */
+    uint8_t cine_twin;          /* #151 shadow_model_flags: a non-character whose base maps have cutscene twins (hero512_plan tiers 3 / 4: the x70 Longsword, the destroyed ring) */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
     uint8_t slimmed;            /* loaded as the gameplay slice (model_slim.h, F85): lod0 / lod1 geometry only, every tier row none */
     uint8_t card_only;          /* has a cutscene atlas row; failed upload cannot fall back to a mesh */
@@ -6390,7 +6392,7 @@ static void shadow_proxy_attach(model_t *m) {
     fclose(f);
 }
 static void shadow_model_flags(model_t *m, const char *name) {
-    m->shadow_crew = m->shadow_johnson = m->shadow_hostile = m->shadow_lifepod = 0;
+    m->shadow_crew = m->shadow_johnson = m->shadow_hostile = m->shadow_lifepod = m->shadow_box = m->cine_twin = 0;
     m->ws_head_nodes = 0;
     if (!name) return;
     m->shadow_crew = !strncmp(name, "characters\\crewman\\", 19) ? SHADOW_CREW_CREWMAN : !strncmp(name, "characters\\pilot\\", 17) ? SHADOW_CREW_PILOT :
@@ -6400,6 +6402,10 @@ static void shadow_model_flags(model_t *m, const char *name) {
                         !strncmp(name, "characters\\hunter", 17) || !strncmp(name, "characters\\flood", 16) || !strncmp(name, "characters\\sentinel", 19) ||
                         !strncmp(name, "characters\\engineer", 19);
     m->shadow_lifepod = !strncmp(name, "vehicles\\lifepod\\lifepod", 24);
+#if !DCE_MULTIPLAYER   /* #151: x70 is campaign only; the MP flags stay 0 */
+    m->shadow_box = !strcmp(name, "vehicles\\fighterbomber\\fighterbomber");   /* #151: x70 creates fighter_hangar as scenery; OpenCE shadows every object (render_object_shadows), the box stands in */
+    m->cine_twin = m->shadow_box || !strcmp(name, "scenery\\halo_destroyed\\halo_destroyed");   /* #151: the d40 bake gives their base maps twins (convert_bitmaps CINE_TWIN_BITMAPS) */
+#endif
     /* Human rigs checked in a10/a30/d40 tags: bip01 head = 12. Include its descendants (crew hair).
      * Chief deliberately keeps the existing receiver. No caster/proxy geometry changes. */
     if (m->nodes > 12 && (m->shadow_hero || m->shadow_johnson ||
@@ -6649,7 +6655,8 @@ static shadow_queue_t shadow_queue[SHADOW_QUEUE + SHADOW_VEHICLES];
 static uint32_t shadow_count;
 /* A vehicle (or the viewer's vehicle model): its feathered box, in every mode but OFF, and outside the shadow cap (shadow.h shadow_queue_add). */
 static int shadow_is_vehicle(uint32_t placement) {
-    return (placement < placement_count && shadow_is_vehicle_placement(placements[placement].vehicle, placements[placement].kind)) || (gallery_on && gallery_vehicle);
+    return (placement < placement_count && (shadow_is_vehicle_placement(placements[placement].vehicle, placements[placement].kind) || models[placements[placement].model].shadow_box)) ||
+           (gallery_on && gallery_vehicle);   /* #151: the x70 Longsword (scenery) takes the box too */
 }
 static void shadow_enqueue(uint32_t placement, float dist2, float diameter) {
     shadow_count = shadow_queue_add(shadow_queue, shadow_count, shadow_cap, SHADOW_VEHICLES, placement, dist2, diameter, shadow_is_vehicle(placement));
@@ -6658,7 +6665,7 @@ static void shadow_enqueue(uint32_t placement, float dist2, float diameter) {
  * bodies only (characters, actors, corpses, riders) and vehicles. Static scenery and machines are left out: one footprint quad under a cryo
  * tube or a door frame reads as a stain where OpenCE's projected silhouette would not; the player's own first person body is never a placement. */
 static int shadow_caster(const model_t *m, const placement_t *pl) {
-    return shadow_is_caster(m->distant, m->machine, pl->actor, pl->vehicle, pl->kind, pl->corpse, pl->seated, m->character);   /* a cutscene vehicle (kind 2, no slot) included */
+    return shadow_is_caster(m->distant, m->machine, pl->actor, pl->vehicle, pl->kind, pl->corpse, pl->seated, m->character || m->shadow_box);   /* a cutscene vehicle (kind 2, no slot) included; #151 the x70 Longsword */
 }
 /* Shadow volume heroes (item 7a, shadow_volume.h): limb prisms instead of one shadow, and (7b, a labelled departure: OpenCE objects never receive
  * object shadows) their own opaque parts take the cheap-shadow bit. Only where the hero is a placement: cutscenes and the seated Chief (the first
@@ -14495,10 +14502,10 @@ static void hero512_plan(void) {
     hero512_planned = 1;
     for (uint32_t i = 0; i < model_count; i++) {
         const model_t *m = &models[i];
-        if (!(m->character || m->chief || m->cortana)) continue;
-        if (cinema_mode && (m->cinema_invisible || !(m->scene_actor_model || m->movie_star_model || m->hero || m->chief || m->cortana))) continue;   /* a baked scene: its own actors */
+        if (!(m->character || m->chief || m->cortana || m->cine_twin)) continue;
+        if (cinema_mode && (m->cinema_invisible || !(m->scene_actor_model || m->movie_star_model || m->hero || m->chief || m->cortana || m->cine_twin))) continue;   /* a baked scene: its own actors (#151: x70's Longsword and ring are script objects) */
         if (cinema_mode && model_card_requested(m) && !model_mesh_requested(m)) continue;   /* drawn as a card in this scene: its mesh textures are never seen */
-        const unsigned tier = (m->chief || m->cortana) ? 0u : m->shadow_hero ? 1u : 2u;
+        const unsigned tier = (m->chief || m->cortana) ? 0u : m->shadow_hero ? 1u : m->character ? 2u : m->shadow_box ? 3u : 4u;   /* #151: the Longsword after every character, the ring last (a short pool drops it first) */
         for (unsigned k = 0; k < m->shaders; k++)
             if (!(m->cc && (m->cc[k] & MODEL_CC_MAP)))   /* a tinted copy of the base map is drawn over it (draw_regions): a twin would never show */
                 hero512_add(m, m->tex[k], tier);
@@ -17786,7 +17793,7 @@ static void draw_models(int translucent) {
          * turns it off). CALIBUR never does: it is flat on the floor. HYPOTHESIS for the boot: the shadow mesh is a coarse proxy, not the drawn mesh
          * as in Brooks' game, so where it is fatter than the body it may darken patches of it. */
         prim_mod_cmd = sv_hero && (!shadow_mesh_mode || (WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR)) ? shadow_mod_cmd : 0;
-        hero512_on = hero512_resident_n && (m->character || m->chief || m->cortana) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();
+        hero512_on = hero512_resident_n && (m->character || m->chief || m->cortana || m->cine_twin) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();
         draw_hide_mask = interior_hide_mask(m, dist2);
         cine_watch_row(m, k, 1, translucent ? "drawn (translucent pass)" : "drawn (opaque pass)");
         draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
@@ -20893,7 +20900,7 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
         const objlight_lighting_t *L = shadow_lighting(q->placement, m, pl);   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review) */
         shd_why[0]++;
         if (!L) { shd_why[1]++; return NULL; }
-        const int vehicle = shadow_is_vehicle_placement(pl->vehicle, pl->kind) || (gallery_on && gallery_vehicle);
+        const int vehicle = shadow_is_vehicle_placement(pl->vehicle, pl->kind) || m->shadow_box || (gallery_on && gallery_vehicle);   /* #151 */
         float colour[3];
         shadow_colour(L, vehicle, colour);
         float intensity = shadow_intensity(q->diameter, colour, campaign_actor_camo(pl));   /* render_objects.c:815-817: a cloaked unit's shadow x (1 - camo) (#140; a match keeps 0) */
@@ -39496,6 +39503,22 @@ static int scene_skipped;   /* the last baked scene ended on START (play_campaig
 static int scene_merged_done=-1;   /* the scene whose timeline the last scene carried to its end (cinematic_scene_merged): its CAMP_MOVIE is acknowledged without playing */
 static float cine_class_before[SNDCLASS_COUNT];   /* the class gains in force before a baked scene's first sound_class_set_gain (restored at its end) */
 static uint8_t cine_class_saved;
+#if SERIAL_VERBOSE
+/* #151 (Lead 2026-11-08, PARITYTEST images only): the lowest free VRAM of each cutscene BSP from its first frame to its unload, so the scene's lazy uploads are in it
+ * (x70 d40_space: the real room for the Longsword and ring twins). One row a BSP. */
+static uint32_t cine_vram_min_kb = 0xffffffffu;
+static char cine_vram_bsp[24];
+static void cine_vram_sample(const char *bsp) {
+    const uint32_t kb = (uint32_t)(vram_free_now() / 1024u);   /* the per-frame copy: no second free-list walk */
+    if (cine_vram_min_kb == 0xffffffffu) snprintf(cine_vram_bsp, sizeof(cine_vram_bsp), "%s", bsp);
+    if (kb < cine_vram_min_kb) cine_vram_min_kb = kb;
+}
+static void cine_vram_row(unsigned scene) {
+    if (cine_vram_min_kb != 0xffffffffu)
+        printf("CUTSCENE VRAM: scene %u %s min %lu KB free after lazy uploads, %u of %u twins\n", scene, cine_vram_bsp, (unsigned long)cine_vram_min_kb, hero512_resident_n, hero512_count);
+    cine_vram_min_kb = 0xffffffffu;
+}
+#endif
 static int play_campaign_scene(unsigned scene,const video_t *video) {
     if(cinematic_start(scene)<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u start failed",scene);campaign_fail(text);return -1; }
     cine_suppress_bsp_objects=cinematic_scene_suppresses_bsp_objects(scene);   /* OpenCE cinematic_suppress_bsp_object_creation (hs.c:10245): set again by every scene; read only while cinema_mode */
@@ -39537,6 +39560,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
              * must go too: keeping every earlier shot's atlases exhausts
              * the PVR's 8 MB before the bridge/hangar transition. The scene
              * animation preload and audio live outside unload_assets. */
+#if SERIAL_VERBOSE
+            cine_vram_row(scene);   /* #151 */
+#endif
             if(loaded) { loading_set_hold_fill(1,frame->fade_argb);render_drain();unload_assets();campaign_bsp_hold_named(bsp_name); }   /* the old BSP's block is free: keep it for the next one before the scene's other loads */
             else { level_pvr_start(video);video_setup(video);hud_init(); }
             stats_previous_end=0;stats_valid=0;
@@ -39760,7 +39786,13 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         }
         PROFILE_JOB(FP_AUDIO, dialogue_poll());render();
         PROFILE_JOB(FP_AUDIO, dialogue_poll());   /* and again after the frame is drawn: a long frame no longer leaves a ring unchecked for its whole length */
+#if SERIAL_VERBOSE
+        cine_vram_sample(bsp_name);   /* #151 */
+#endif
     }
+#if SERIAL_VERBOSE
+    cine_vram_row(scene);   /* #151 */
+#endif
     loading_set_hold_fill(0,0);
     if(loaded) { render_drain();unload_assets();hud_shutdown(); }
     close_scene_animations();
