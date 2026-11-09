@@ -46,7 +46,7 @@ class SharedPathSource(unittest.TestCase):
         self.assertEqual(len(assigns), 1, assigns)
         self.assertIn('strstr(dn, "torpedo_bridge\\\\torpedo_bridge")', assigns[0])
         uses = [l.strip() for l in LEVEL.splitlines() if "bridge_always" in l and "uint8_t bridge_always" not in l and "bridge_always =" not in l]
-        self.assertEqual(len(uses), 6, uses)   # bind block, device pose, reach (13686), the F122 row print, the scene bind test, energy_deck's own assignment (the blue deck's three sites read energy_deck)
+        self.assertEqual(len(uses), 5, uses)   # the F122 bind block's comment, device pose, reach (13686), the F122 row print, energy_deck's own assignment (#143: the scene bind binds every machine row now) (the blue deck's three sites read energy_deck)
 
     def test_energy_deck_is_the_two_bridge_machines_alone(self):
         """#59: the blue deck (no facing fade, no hue tint, bridge_blue_tint) is the a30 torpedo bridge and the c10 bridge machine, by tag name; the display (tag 1704) takes neither."""
@@ -55,12 +55,12 @@ class SharedPathSource(unittest.TestCase):
         uses = [l.strip() for l in LEVEL.splitlines() if "energy_deck" in l and "uint8_t energy_deck" not in l and "energy_deck =" not in l]
         self.assertEqual(len(uses), 3, uses)   # the draw_tint pick, the hue tint skip, the facing fade skip
 
-    def test_f122_scene_bind_is_a10_excluded_and_bridge_only(self):
-        at = LEVEL.index("if(campaign_mode && cinema_mode && map_current()!=MAP_A10)")
+    def test_f122_scene_bind_is_a10_excluded(self):
+        """#143 widened the F122 bind to every machine row (Parity A-wide 2026-11-08): still never on a10, so its displays (tag 1704) keep device -1 in the movies."""
+        at = LEVEL.index("if(campaign_mode && cinema_mode && map_current()!=MAP_A10) {")
         block = LEVEL[at:LEVEL.index("if(campaign_mode && !cinema_mode) {", at)]
-        self.assertIn("models[p->model].bridge_always", block)
         self.assertEqual(re.findall(r"\b(?:cinema_devices|device_functions_live|texanim_|ta_layer|draw_)\w*", block), [])   # touches none of the shared draw state
-        self.assertEqual(re.findall(r"([\w>\-.]+)\s*=(?!=)", block.replace("!=", "").replace("<=", "").replace(">=", "")), ["i", "p", "p->device"])   # its only writes: the loop index, the row pointer, the row's device
+        self.assertEqual(re.findall(r"([\w>\-.]+)\s*=(?!=)", block.replace("!=", "").replace("<=", "").replace(">=", "")), ["bound", "fresh", "i", "p", "p->device"])   # its only writes: the counts, the loop index, the row pointer, the row's device (+ devices_bind of an unbound device: frame and flag, no position)
 
     def test_the_energy_row_print_only_reads(self):
         b = fn_body("draw_models")

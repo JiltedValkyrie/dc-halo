@@ -31,14 +31,40 @@ class BridgeAlwaysTests(unittest.TestCase):
         self.assertLess(body.index("*fades = 0;"), bridge)   # no fade: it never ramps out
 
     def test_a_baked_scene_binds_the_bridge_to_its_device(self):
-        """F122: the scene's load binds no device; the bridge row takes its named device (bound by the gameplay load), so cinema_devices poses it; a10 and every other row untouched."""
-        at = LEVEL.index("if(campaign_mode && cinema_mode && map_current()!=MAP_A10)")
+        """F122, widened by #143 (Parity A-wide 2026-11-08): the scene's load binds every machine row to its named valid device, so cinema_devices poses it (the a30 bridge,
+        c10 x50 control_door_a); a device the gameplay load left unbound (its row in another BSP: control_door_a is in c10_interiorb only, the gameplay load before x50 is
+        exteriora) is bound to this row (frame + bound flag, never the position: devices.c devices_bind); one bound by the gameplay load keeps its frame; a10 never."""
+        at = LEVEL.index("if(campaign_mode && cinema_mode && map_current()!=MAP_A10) {")
         block = LEVEL[at:LEVEL.index("if(campaign_mode && !cinema_mode) {", at)]
-        self.assertIn("models[p->model].bridge_always", block)
-        self.assertIn("devices.dev[p->script_name].valid && devices.dev[p->script_name].bound", block)
-        self.assertIn("p->device=p->script_name;", block)
-        self.assertNotIn("devices_bind", block)   # the gameplay frame and state are kept
+        self.assertNotIn("bridge_always", block)
+        self.assertIn("if(p->kind!=5 || p->script_name<0 || p->script_name>=DEVICE_NAMES || !devices.dev[p->script_name].valid) continue;", block)
+        self.assertIn("if(!devices.dev[p->script_name].bound) { devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r);fresh++; }", block)
+        self.assertIn('printf("CINE DEVICES: %u machine rows bound to their devices (%u bound by this scene load)\\n",bound,fresh);', block)
+        self.assertIn("p->device=p->script_name;bound++;", block)
+        self.assertEqual(block.count("devices_bind("), 1)   # only an unbound device: the gameplay frame of a bound one is kept
+        dev = (Path(__file__).resolve().parents[1] / "src" / "devices.c").read_text(encoding="utf-8")
+        bind = dev[dev.index("int devices_bind("):dev.index("int devices_frame(")]
+        self.assertNotIn("position", bind)   # the bind never moves the device
         self.assertIn("int posed_device = (!cinema_mode || cinema_devices) && device_posed(m, pl);", LEVEL)
+
+    def test_a_scene_machine_actor_takes_its_device(self):
+        """#143 B: a scene's created machine (object_create_anew control_door_a) is posed from the device of its object name: only with cinema_devices (never a10), only a valid bound one."""
+        at = LEVEL.index("static int cinematic_models(const cinematic_frame_t *frame) {")
+        body = LEVEL[at:LEVEL.index("\n}\n", at)]
+        line = "if(p->kind==5 && cinema_devices && a->object_index<DEVICE_NAMES && devices.dev[a->object_index].valid && devices.dev[a->object_index].bound) p->device=(int16_t)a->object_index;"
+        self.assertIn(line, body)
+        self.assertLess(body.index("p->device=p->actor=-1;"), body.index(line))
+        self.assertIn("cinema_devices=map_current()!=MAP_A10 && devices.count>0;", LEVEL)   # B is off on a10 (F78 / F82)
+
+    def test_c10_control_door_a_is_an_interiorb_machine_row(self):
+        """#143 bake read: control_door_a (object name 267) is a machine row of c10_interiorb alone, so after the exteriora gameplay load before x50 it is unbound until
+        the interiorb scene load binds it (A), and that load's CINE DEVICES row counts it."""
+        import json
+        p = Path(__file__).resolve().parents[1] / "assets_build" / "c10" / "placements.json"
+        if not p.exists():
+            self.skipTest("c10 not built")
+        rows = [r for r in json.loads(p.read_text(encoding="utf-8")) if r.get("name_index") == 267]
+        self.assertEqual([(r["kind_id"], r["name"], r["bsps"]) for r in rows], [(5, "control_door_a", ["c10_interiorb"])])
 
     def test_a_scene_binds_its_gears(self):
         """#106: a scene's named gear machines (c40 / b40 holo ring, solar system) bind to their device after the BSP load and turn the machines on (cinema_devices), a level-start scene too; not a10."""
