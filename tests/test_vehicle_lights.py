@@ -161,6 +161,7 @@ class Instances(unittest.TestCase):
 #include <stdio.h>
 #define VEHICLE_TYPES_MAX 4
 #define VLIGHT_INSTANCES %s
+#define DCE_MULTIPLAYER 0
 typedef struct { int type; } vehicle_t;
 typedef struct { int unused; } vehicle_pose_t;
 typedef struct { uint8_t *data; unsigned off[4]; unsigned markers; } model_t;
@@ -177,6 +178,9 @@ static float vlamp_view_gain(const vehicle_t *v, const vehicle_pose_t *vp, int r
     (void)v; (void)vp; (void)row; (void)way;
     return 1.0f;   /* #177: the view gate is pinned in test_warthog_headlights.py; this harness runs the glow with view_gate 0 */
 }
+static int lh_live(void) { return 0; }   /* #217: the halo (test_eye_light.py); off here */
+static uint32_t vlamp_marker_rows(const vehicle_t *v, int marker, float way) { (void)v; (void)marker; (void)way; return 0; }
+static void lh_head_halo(const vehicle_t *v, const vehicle_pose_t *vp, int row, float power, float gain, const float rgb[3]) { (void)v; (void)vp; (void)row; (void)power; (void)gain; (void)rgb; }
 %s
 static void run(int marker, float power) {
     vehicle_t v = { 0 }; vehicle_pose_t vp = { 0 }; const float rgb[3] = { 1, 1, 1 };

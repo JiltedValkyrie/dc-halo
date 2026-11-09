@@ -127,6 +127,8 @@ typedef struct {
      * 1 L1, 2 L1+L2, 3 L1+L2+L4 (byte 322 bits 3-4) */
     unsigned debug_bits;
     int debug_ladder;
+    int eye_adapt;        /* (last: the fields before it keep their offsets) EYE ADAPT (#218, her idea 2026-11-09; Halo: DCE DEPARTURE, campaign play only, level.c expo_draw / src/eye_light.h): 1 ON, 0 OFF. A QUALITY knob (Gouache: Performance OFF,
+                           * Balanced and up ON). HALOCFG byte 344 bit 2 = stored, bit 3 = ON (no version step; a save without bit 2 takes its preset's: VIDEO_EYE_ANY while settings_unpack migrates) */
 } video_t;
 enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, MENU_DBG_HIDE_OFF = 8u, MENU_DBG_QUADS_OFF = 16u, MENU_DBG_ROCKS_OFF = 32u,
        MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_PERCEPTION = 4096u, MENU_DBG_BOULDER_HULLS = 8192u, MENU_DBG_REJECT_OFF = 16384u, MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,
@@ -246,9 +248,10 @@ typedef enum {
     VROW_DEBUG_GRENADE_FLEE,   /* RENDER (#122) */
     VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
+    , VROW_EYE_ADAPT                                                                                /* EFFECTS (#218, the campaign ELF's table only): last, so no other id moves */
 } video_row_id_t;
 #if SHADERS_TEST
-#define VIDEO_TAB_MAX_ROWS 10   /* the test image's campaign EFFECTS: 9 shader rows + WEAPON SHAKE (#197) */
+#define VIDEO_TAB_MAX_ROWS 11   /* the test image's campaign EFFECTS: 9 shader rows + WEAPON SHAKE (#197) + EYE ADAPT (#218) */
 #else
 #define VIDEO_TAB_MAX_ROWS 9
 #endif
@@ -267,6 +270,7 @@ typedef enum {
 #define VIDEO_FOV_ANY (-1)
 static inline int video_preset_fov(int preset) { return preset == 3 ? 70 : 60; }   /* VIDEO_PRESET_XTREME 70, the others 60 (HALOCFG v43: Fidelity was 70) */
 #define VIDEO_WATER_ANY (-1)
+#define VIDEO_EYE_ANY (-1)   /* #218 EYE ADAPT: settings_unpack's wildcard for a save without it (never a value the menu holds) */
 #define VIDEO_FLASH_SENS_COUNT 6
 #define VIDEO_FLASH_SENS_DEFAULT 3   /* 125 % */
 extern const int video_flash_sens_pct[VIDEO_FLASH_SENS_COUNT];
@@ -472,7 +476,7 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
 #define VIDEO_PRESET_XTREME 3
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance, bump_distance,
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
-                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, shader_water, shader_mip_bias; } video_preset_t;
+                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, shader_water, shader_mip_bias, eye_adapt; } video_preset_t;
 extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);

@@ -1620,12 +1620,18 @@ int main(void) {
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.shader_water == 1);
     assert(video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);
     tap(&m, INPUT_LEFT);
-    /* WEAPON SHAKE (#197, from CONTROLS): EFFECTS' last row; ON / OFF on LEFT, RIGHT or A; menu_t's own saved byte, so QUALITY never moves */
+    /* WEAPON SHAKE (#197, from CONTROLS): EFFECTS' row before EYE ADAPT (#218); ON / OFF on LEFT, RIGHT or A; menu_t's own saved byte, so QUALITY never moves */
     vgo(&m, VROW_WEAPON_SHAKE);
-    assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == video_tab_row_count[VIDEO_TAB_EFFECTS] - 1 && m.weapon_shake == 1);
+    assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == video_tab_row_count[VIDEO_TAB_EFFECTS] - 2 && m.weapon_shake == 1);
     { const int q = video_preset_of(&m.video); tap(&m, INPUT_ACCEPT); assert(m.weapon_shake == 0 && video_preset_of(&m.video) == q); }
     tap(&m, INPUT_RIGHT); assert(m.weapon_shake == 1);
     tap(&m, INPUT_LEFT); assert(m.weapon_shake == 0);   /* left OFF: RESTORE DEFAULTS below sets it ON */
+    /* EYE ADAPT (#218): EFFECTS' last row, a QUALITY knob: ON / OFF flips it and the preset follows (Performance OFF, the rest ON) */
+    vgo(&m, VROW_EYE_ADAPT);
+    assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == video_tab_row_count[VIDEO_TAB_EFFECTS] - 1);
+    { const int e = m.video.eye_adapt; tap(&m, INPUT_ACCEPT); assert(m.video.eye_adapt == !e); tap(&m, INPUT_ACCEPT); assert(m.video.eye_adapt == e); }
+    { video_t p = m.video; video_apply_preset(&p, VIDEO_PRESET_PERFORMANCE); assert(p.eye_adapt == 0); video_apply_preset(&p, VIDEO_PRESET_DEFAULT); assert(p.eye_adapt == 1);
+      p.eye_adapt = 0; assert(video_preset_of(&p) == VIDEO_PRESET_CUSTOM); p.eye_adapt = VIDEO_EYE_ANY; assert(video_preset_of(&p) == VIDEO_PRESET_DEFAULT); }
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0 && video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);   /* EFFECTS is the last tab */
     tap(&m, INPUT_RIGHT);   /* from CUSTOM: Balanced */
