@@ -32181,6 +32181,23 @@ static void flood_fx_event(unsigned kind,uint32_t id,const float pos[3],const fl
     if(blast && a->kind==GP_FLOODCOMBAT) flood_pop_at(FP_KIND_COMBAT,centre,FP_BODY_R_COMBAT,WPN_NONE);   /* blood aoe flood has no sound part: option C */
     else if(!blast && kind==GP_EVENT_ACTOR_DEAD && a->kind==GP_FLOODCOMBAT) flood_pop_at(FP_KIND_GUN,centre,FP_BODY_R_COMBAT,WPN_NONE);   /* #153: a gun / melee kill (no effect before) */
 }
+#if !DCE_MULTIPLAYER
+/* R1 (F-AI-TRACERS, campaign only): an AI shot's muzzle flash and tracer. The flash is OpenCE's firing effect at the primary trigger marker (weapons.c:2717),
+ * the tracer the cadence of gameplay.c actor_shoot (GP_EVENT_ACTOR_TRACER). Distance caps are on the shot origin from the camera: the flash past 40 wu and the
+ * tracer past 90 wu get none (the flash saves 4 verts a shot, the tracer one ring slot of the 24 the player shares). FIREFIGHT keeps its own (fx_enemy_flash, ff_bullets.h). */
+#define AI_FLASH_RANGE 40.0f
+#define AI_TRACER_RANGE 90.0f
+static int ai_near_camera(const float pos[3], float range) {
+    const float dx = pos[0] - cam[0], dy = pos[1] - cam[1], dz = pos[2] - cam[2];
+    return shz_mag_sqr3f(dx, dy, dz) < range * range;
+}
+static void ai_tracer_event(const float from[3], const float to[3]) {
+    if (!firefight_mode && ai_near_camera(from, AI_TRACER_RANGE)) add_bullet_tracer(from, to);
+}
+static void ai_muzzle_flash(const float pos[3], int plasma) {
+    if (!firefight_mode && ai_near_camera(pos, AI_FLASH_RANGE)) fx_ai_flash(&fx_pool, pos, plasma);
+}
+#endif
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
 #if DCE_MULTIPLAYER
@@ -32310,7 +32327,10 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         }
     }
     if(kind==GP_EVENT_SNIPER_TRAIL) add_sniper_trail(pos,target);
-    if(kind==GP_EVENT_ACTOR_SHOT) {   /* the shooter's own weapon: its trigger's firing effect sound (weapons.c:2648) */
+#if !DCE_MULTIPLAYER
+    if(kind==GP_EVENT_ACTOR_TRACER) ai_tracer_event(pos,target);   /* R1 (F-AI-TRACERS) */
+#endif
+    if(kind==GP_EVENT_ACTOR_SHOT) {   /* the shooter's own weapon: its trigger's firing effect sound (weapons.c:2717) */
         /* weapons.c:2859 weapon_fire -> units.c:3628 unit_handle_weapon_state_change -> unit_animation_start_overlay_action: the shot starts the
          * weapon type's fire-1 overlay (actor_fire_start: the restart priority, the refused states, the DCFA clip by weapon label; the pose
          * order and the per tick counter are in pose_actor / actor_fire_advance; docs/archive/feature/WEAPON_AUDIT.md M4 fire overlay) */
@@ -32330,6 +32350,9 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
                 const float fdx=pos[0]-cam[0],fdy=pos[1]-cam[1];
                 if(shz_vec2_magnitude_sqr(shz_vec2_init(fdx,fdy))<45.0f*45.0f) fx_enemy_flash(&fx_pool,pos,t && !t->hitscan);
             }
+#if !DCE_MULTIPLAYER
+            else ai_muzzle_flash(pos,t && !t->hitscan);   /* R1 (F-AI-TRACERS): the campaign AI muzzle flash on every shot (OpenCE weapons.c:2717 firing effect) */
+#endif
             break;
         }
         sfx_play(sound,100,128);
@@ -34282,7 +34305,7 @@ static int mp_fire_human_weapon(weapon_t *w, int zoomed, const float origin[3], 
  * gameplay_mp_t.damage_scale, gameplay.c). NOT the player singleton path: no view model, HUD, recoil, camera, listener, tracer or the player's weapon_t.
  * The pellets and their spread are weapon_shot_directions on a scratch weapon_t (kind, trigger, error 1 = a held automatic at the end of its ramp, 0 = a latched
  * gun's press: HYPOTHESIS, the player's error ramp is not run for a bot), seeded by the caller. The rounds and the reload are the bot's (mp_bot_gun.h).
- * The world impact is the player's hitscan impact (fx_impact_ex), no new look. The shot's SOUND is the trigger's firing effect sound at the muzzle (weapons.c:2648, as the
+ * The world impact is the player's hitscan impact (fx_impact_ex), no new look. The shot's SOUND is the trigger's firing effect sound at the muzzle (weapons.c:2717, as the
  * vehicle guns' vehicle_gun_shots: world_sound, 200, the distance fades it): b6 had none, so a bot's gun was silent and only its impacts were heard. Once a shot, not a pellet.
  * Returns the pellets fired. */
 static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[3], const float dir[3], int slot, uint32_t seed, int automatic) {
@@ -39333,7 +39356,7 @@ static void cinematic_fire_beams(const cinematic_frame_t *frame) {
 }
 
 /* #58: a recorded unit's held trigger runs (OP_FIRE_SOUND; recorded_animation_playback.c:570 apply_control_flags sets the primary trigger, weapons.c:1967-1982 fires once a shot period,
- * weapons.c:2648 each shot plays the trigger's firing effect). Here the effect's sound, at the shooter, as the gameplay AI shot (GP_EVENT_ACTOR_SHOT: volume 100), and the flash (cine_shot_flash).
+ * weapons.c:2717 each shot plays the trigger's firing effect). Here the effect's sound, at the shooter, as the gameplay AI shot (GP_EVENT_ACTOR_SHOT: volume 100), and the flash (cine_shot_flash).
  * One slot a shooter, CINE_SHOTS at most (a run beyond them is dropped); a shot stops the shooter's last one while it still sounds, so a shooter holds one AICA channel. DEPARTURE: no
  * projectile, tracer, impact or damage (a baked scene has no world and no AI). */
 #define CINE_SHOTS 5

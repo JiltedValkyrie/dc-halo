@@ -156,6 +156,14 @@ void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
     tint(s, 0.55f, 0.55f, 0.55f);
 }
 
+/* R1 (F-AI-TRACERS): the campaign AI shot's muzzle flash: one additive flash quad, 0.07 s, 0.047-0.067 wu (the player's fx_muzzle flash without its smoke).
+ * Warm for a hitscan gun, blue for a plasma bolt (the fx_enemy_flash colours). FIREFIGHT keeps fx_enemy_flash. */
+void fx_ai_flash(fx_t *fx, const float pos[3], int plasma) {
+    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.07f, 0.047f, 0.067f);   /* Gouache 2026-11-08: the first-person petal sheet, round, 2/3 of the 0.07-0.10 wu first cut */
+    f->spin = frange(fx, -4.0f, 4.0f);
+    if (plasma) tint(f, 0.4f, 0.65f, 1.0f); else tint(f, 1.0f, 0.85f, 0.55f);
+}
+
 void fx_enemy_flash(fx_t *fx, const float pos[3], int plasma) {
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, 0.34f, 0.14f);
     f->spin = frange(fx, -4.0f, 4.0f);
