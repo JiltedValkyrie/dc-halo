@@ -6302,6 +6302,7 @@ typedef struct {
     void *xquad;   /* XFAR: its cross-quad (an xfar_quad_t of cross_quads.pak), NULL none */
     uint8_t xfar_self;   /* XFAR: a light prop whose own mesh reaches XFAR_WU (a size 0 row of models_x.pak) */
     uint8_t low_pinned;  /* drawn at its far (low) mesh at every distance in gameplay (load_slot: the a30 crashed lifepod at OBJECT DETAIL Balanced) */
+    uint8_t far_min;     /* its far cut is never drawn inside PROP_FAR_MIN_WU (load_slot: the c_storage crates, convert_models PROP_FAR_CUTS) */
     uint8_t bridge_always;    /* a30 torpedo bridge machine: drawn out to the far clip, in a baked scene too (her ruling 2026-10-30; no reach rule, no MODEL_FAR cull) */
     uint8_t energy_deck;      /* F122 / #59: a machine whose deck is the a30 `torpedo bridge` shader (a30 torpedo_bridge, c10 bridge): no facing fade, no hue tint, bridge_blue_tint */
     uint8_t door_named;       /* its tag's last path part contains "door" (load_models, a machine row): door_open_hidden may hide it fully open */
@@ -6534,6 +6535,7 @@ static uint8_t *placement_floor_far;
 enum { KEPT_DROPPED = 1, KEPT_LOW = 2, KEPT_SEEN = 4, KEPT_DOOR = 8 };   /* KEPT_DOOR: a blast door drawn as its closed model last frame (door_far_model) */   /* KEPT_SEEN: the last opaque pass reached its impostor choice (else the flags are stale: cleared) */
 #define BUDGET_ADMIT 600u        /* list vertices: about one 200 triangle prop, 2% of LIST_VERTEX_BUDGET */
 #define SCENERY_LOW_HOLD 1.0f    /* wu */
+#define PROP_FAR_MIN_WU 6.0f     /* wu: a model_t.far_min prop (the c_storage crates' far cut) swaps to far no closer than this (Lead call 2026-11-08, Gouache: fins at 4 wu) */
 static uint8_t *placement_kept;
 /* per placement: the opaque pass drew its near mesh and it takes the enemy matcap (draw_models): 1..MATCAP_SKIN_SLOTS its pose in matcap_skin (the
  * translucent pass copies it, no second pose_actor), MATCAP_POSE_AGAIN posed again, 0 no matcap pass */
@@ -8176,6 +8178,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
      * mesh (527), the Performance look, in gameplay (cutscenes keep the tier). Latched per load like the character tiers. */
     m->low_pinned = name && !strcmp(name, "scenery\\vehicles\\lifepod_crashed\\lifepod_crashed") && hero_tier == MODEL_TIER_BALANCED &&
                     map_info(map_current()) && !strcmp(map_info(map_current())->id, "a30");
+    m->far_min = name && (!strcmp(name, "scenery\\c_storage\\c_storage") || !strcmp(name, "scenery\\c_storage_large\\c_storage_large"));   /* convert_models PROP_FAR_CUTS */
     if (name && !strcmp(name, "vehicles\\lifepod\\lifepod"))   /* a10 lifepod: 3080 of its 4615 triangles are the sealed cut's interior (interior_vinyl / _metal / _seats) */
         for (unsigned s = 0; s < m->shaders && s < 32; s++) {
             uint32_t stag;
@@ -17287,6 +17290,10 @@ static void draw_models(int translucent) {
         if (mode == IMPOSTOR_DRAW_NEAR && !firefight_mode && far_scenery(pl)) {   /* far scenery: its low version past the draw distance's LOD line (always at 60%) */
             const float line = scenery_low_line() - (kept && (*kept & KEPT_LOW) ? SCENERY_LOW_HOLD : 0.0f);   /* low last frame: held SCENERY_LOW_HOLD inside the line */
             if (line <= 0.0f || dist2 >= line * line) mode = IMPOSTOR_DRAW_FAR;
+        }
+        if (mode == IMPOSTOR_DRAW_FAR && m->far_min) {   /* the crates' far cut (convert_models PROP_FAR_CUTS): never inside PROP_FAR_MIN_WU, whatever the line or the pixel rule says */
+            const float near_line = PROP_FAR_MIN_WU - (kept && (*kept & KEPT_LOW) ? SCENERY_LOW_HOLD : 0.0f);   /* KEPT_LOW is set for far_scenery placements only (below); the placed crates are far_scenery */
+            if (dist2 < near_line * near_line) mode = IMPOSTOR_DRAW_NEAR;
         }
         if (mode == IMPOSTOR_DRAW_NEAR && pl->card_far && cinema_mode && !CPERF_OFF(CP_CARDFAR_NEAR))   /* CINEMA PERF row 17: the near mesh */
             mode = IMPOSTOR_DRAW_FAR;   /* b11 regression (x10 ring scene): the 30 editor card rows became full near meshes when the impostors went (2026-10-29); a card stood for a far, small object, so its far mesh does */

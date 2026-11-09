@@ -252,6 +252,13 @@ HALO_LODS_EXCLUDED = {"vehicles\\lifepod\\lifepod"}
 # geometry again (575 / 972 triangles), so they get a far cut of that geometry (Scorpion 331, Pelican 660). The Scorpion's low / medium geometry
 # (G4: Performance, Balanced and the gameplay near) is its near cut, 575 -> 423 with the treads; its high and super high stay Halo's.
 VEHICLE_FAR_CUTS = {"vehicles\\c_dropship\\c_dropship", "vehicles\\wraith\\wraith", "vehicles\\scorpion\\scorpion", "vehicles\\pelican\\pelican"}
+# Props with a hand cut far mesh of their own (<name>_far.obj, the same FAR_OVERRIDE as the vehicles): Halo ships the Covenant storage crates with
+# ONE geometry in every slot, so OpenCE draws the whole mesh at any distance (source/models/models.c render_model). Dreamcast performance departure
+# (a50 hangar, her HUD: 27 crates drawn, models 45-56 ms of a 70-85 ms frame): Blender cuts with the near's UVs (small: a tapered box), drawn past
+# the DRAW DISTANCE scenery line (level.c far_scenery), never inside PROP_FAR_MIN_WU 6 (level.c, Gouache: the fins read at 4 wu). Far geometry:
+# c_storage 12 triangles / 24 game vertices (near 112 / 222), c_storage_large 24 / 48 (near 122 / 230). docs/archive/graphics/PROP_REDUCTIONS.md
+# "Far cuts of 2026-11-08".
+PROP_FAR_CUTS = {"scenery\\c_storage\\c_storage", "scenery\\c_storage_large\\c_storage_large"}
 
 
 # The Elite special (her ruling 2026-10-26: "Halo's own medium and low for the special elite are great. Use those for all modes for LODs near
@@ -1687,7 +1694,7 @@ def main(argv):
                 OVERRIDE.update(lq.overrides(m, t))
             for key in [k for k in OVERRIDE if k[0] in rejected_geometries(t)]:
                 del OVERRIDE[key]   # CUT_REJECTS: Halo's own geometry
-            if t.path in VEHICLE_FAR_CUTS:
+            if t.path in VEHICLE_FAR_CUTS or t.path in PROP_FAR_CUTS:
                 FAR_OVERRIDE.update(i3.model_overrides(m, t, names, name, far=True))
         # A first person weapon with a hand cut in import/3d (every part replaced: the assault rifle's 920 triangle cut, her ruling 2026-10-26: one
         # model for every OBJECT DETAIL, Halo's own map and UVs) is drawn as cut: no budget pass over it, no second tier.
