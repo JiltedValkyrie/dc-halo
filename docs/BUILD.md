@@ -248,6 +248,12 @@ Every image that leaves the machine, tester or dev, obeys all of these. They exi
 
 ## Build self-checks (the user's ruling 2026-10-27: every numbered image verifies itself)
 
+Crossplay `mp-disc` (`MP_CHUPATHINGY=1`) includes the pinned public-list root
+`XPLISTCA.DER`. If the asset stage lacks it, the packager supplies a build-owned
+copy through `mkdcdisc -f`; the asset stage stays unchanged. An existing staged
+certificate must match the pin. The certificate adds 543 bytes (one data sector),
+with no executable or RAM/VRAM/AICA change. Non-crossplay packaging is unchanged.
+
 Official crossplay servers come from the disc, never from source: crossplay `mp-disc`
 puts `XPPINS.CFG` at the disc root from `XP_OFFICIAL_PINS_FILE` (make argument or
 environment, else the `config/config.local` key of the same name). Keep that file outside

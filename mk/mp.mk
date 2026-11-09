@@ -286,6 +286,7 @@ mp-disc: $(MP_TARGET)
 	@mkdir -p build/mp
 	"$(PYTHON)" tools/mp_exec_image.py --disc "$(MP_DISC_ASSETS)" build/mp/exec --mp-elf "$(MP_TARGET)" > build/mp/exec_files.txt   # F15.exec: MP.BIN on release disc 3 (the hop from disc 1); none on the MULTIPLAYER-only single image
 ifeq ($(MP_CHUPATHINGY),1)
+	"$(PYTHON)" tools/net/prepare_crossplay_ca.py --disc "$(MP_DISC_ASSETS)" build/mp/crossplay >> build/mp/exec_files.txt
 	"$(PYTHON)" tools/net/prepare_crossplay_pins.py --disc "$(MP_DISC_ASSETS)" build/mp/crossplay --pins "$(XP_OFFICIAL_PINS_FILE)" >> build/mp/exec_files.txt
 endif
 	$(PYTHON) tools/check_disc_tail.py "$(MP_DISC_ASSETS)"
