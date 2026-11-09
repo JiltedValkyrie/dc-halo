@@ -508,7 +508,6 @@ const mpo_def_t mpo_defs[] = {
     { MP_SET_INFINITE_GRENADES, 0, "INFINITE GRENADES", "ON|OFF", "Grenades never run out. Four players or fewer." },
     { MP_SET_WEAPON_SET, 0, "WEAPON SET", "NORMAL|PISTOLS|RIFLES|PLASMA|SNIPER|NO SNIPING|ROCKETS|SHOTGUNS|SHORT RANGE|HUMAN|NORMAL", "What replaces the weapons on the map." },
     { MP_SET_VEHICLE_SET, 0, "VEHICLE SET", "ALL|NONE|WARTHOG|GHOST|SCORPION", "Which vehicles the map gets." },
-    { MP_SET_VEHICLE_RESPAWN, 1, "VEHICLE RESPAWN", "NEVER|30 S|60 S|90 S", "Left or flipped vehicles return to where they started." },   /* #203, Gouache */
     { MP_SET_START_EQ, 0, "STARTING EQUIPMENT", "CUSTOM|GENERIC", "The map's own starting weapons, or the same everywhere." },
     { MP_SET_RADAR, 0, "OBJECTIVES", "TRACKER|MARKERS|NONE", "Flags, hills and balls on the tracker, on screen, or not at all." },
     { MP_SET_RADAR_OTHERS, 0, "PLAYERS ON TRACKER", "ON|OFF", "Moving players show on your tracker." },

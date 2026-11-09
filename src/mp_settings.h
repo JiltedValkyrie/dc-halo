@@ -29,7 +29,7 @@ enum {
     MP_SET_ASSAULT, MP_SET_SINGLE_FLAG, MP_SET_FLAG_MUST_RESET, MP_SET_FLAG_AT_HOME,                /* CTF */
     MP_SET_TEAM_SCORING, MP_SET_RACE_TYPE,                                                          /* Race */
     /* PC extras */
-    MP_SET_FRIENDLY_FIRE, MP_SET_RADAR_PLAYERS, MP_SET_NO_MAP_WEAPONS, MP_SET_VEHICLE_RESPAWN,   /* #203: game_engine.h:255 vehicle_respawn_time */
+    MP_SET_FRIENDLY_FIRE, MP_SET_RADAR_PLAYERS, MP_SET_NO_MAP_WEAPONS,
     MP_SET_COUNT
 };
 
@@ -50,7 +50,7 @@ static inline int mp_setting_count(const mp_variant_t *v, int f) {
     case MP_SET_HEALTH: return 6;
     case MP_SET_SHIELDS: case MP_SET_ODD_MAN_OUT: case MP_SET_INVISIBLE: case MP_SET_INFINITE_GRENADES: case MP_SET_START_EQ: case MP_SET_RADAR_OTHERS:
     case MP_SET_FRIENDS_ON_SCREEN: case MP_SET_NO_MAP_WEAPONS: return 2;
-    case MP_SET_RESPAWN: case MP_SET_RESPAWN_GROWTH: case MP_SET_SUICIDE: case MP_SET_VEHICLE_RESPAWN: return 4;
+    case MP_SET_RESPAWN: case MP_SET_RESPAWN_GROWTH: case MP_SET_SUICIDE: return 4;
     case MP_SET_VEHICLE_SET: return 5;
     case MP_SET_WEAPON_SET: return 11;                  /* the Xbox sets; the PC's covenant / classic / heavy are v2 (DEPARTURE) */
     case MP_SET_RADAR: case MP_SET_RADAR_PLAYERS: return 3;
@@ -87,7 +87,7 @@ static inline int32_t mp_setting_value(const mp_variant_t *v, int f, int idx) {
     case MP_SET_BALL_SPEED: return mp_set_ball_speed[idx];
     case MP_SET_BALL_COUNT: return idx + 1;
     case MP_SET_SINGLE_FLAG: return mp_set_single_flag[idx];
-    default: return idx;   /* start equipment (1 = generic), vehicle set, vehicle respawn (x 30 s), weapon set, radar, traits, ball type, team scoring, race type, friendly fire, radar players: the index is the value */
+    default: return idx;   /* start equipment (1 = generic), vehicle set, weapon set, radar, traits, ball type, team scoring, race type, friendly fire, radar players: the index is the value */
     }
 }
 
@@ -136,7 +136,6 @@ static inline int mp_setting_get(const mp_variant_t *v, int f) {
     case MP_SET_RACE_TYPE: cur = v->race_type; break;
     case MP_SET_FRIENDLY_FIRE: cur = v->friendly_fire_mode; break;
     case MP_SET_RADAR_PLAYERS: cur = v->radar_players; break;
-    case MP_SET_VEHICLE_RESPAWN: cur = v->vehicle_respawn / 30; break;   /* index = seconds / 30: never, 30, 60, 90 s */
     default: return -1;
     }
     for (int i = 0; i < n; i++) if (mp_setting_value(v, f, i) == cur) return i;
@@ -192,7 +191,6 @@ static inline int mp_setting_set(mp_variant_t *v, int f, int idx) {
     case MP_SET_FRIENDLY_FIRE: mp_variant_set_friendly_fire(v, idx); break;
     case MP_SET_RADAR_PLAYERS: v->radar_players = (uint8_t)idx; break;
     case MP_SET_NO_MAP_WEAPONS: v->no_map_weapons = idx == 0; break;
-    case MP_SET_VEHICLE_RESPAWN: v->vehicle_respawn = (uint16_t)(idx * 30); break;
     default: return 0;
     }
     return 1;

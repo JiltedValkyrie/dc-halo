@@ -1355,7 +1355,6 @@ static int mp_level_remote_gun(int ai, float aim[3], unsigned *held);   /* the g
 static int mp_nv_wire_exit;   /* a guest's exit starts only on the host's word */
 static void mp_level_vehicle_ctl(void);   /* the guest's INPUT drives its vehicle (F-NET-VEH-DRIVE) */
 static void mp_level_vehicles_guest(float dt, float focus[3]);   /* a guest's vehicles: the host's, eased (F-NET-VEH-GUEST) */
-static void mp_vehicles_respawn(void);   /* #203 VEHICLE RESPAWN: the host's once-a-second rule (below mp_vehicles_filter) */
 static void mp_vehicles_filter(void);   /* vehicle_models_load, before its models: the variant set's placements (below level_multiplayer) */
 static const char *mp_vehicles_file(void);   /* the match's vehicles table: the folder's vehicles.bin, or a hosted Halo 2 map's own (map_mp_t vehicles; Zanzibar in bloodgulch, #52) */
 #define VEHICLES_FILE() (mp_mode ? mp_vehicles_file() : map_file("vehicles.bin"))
@@ -10326,9 +10325,6 @@ static void vehicles_frame(float dt, float focus[3]) {
     vehicle_traces_frame = 0;
     if (!vehicle_ready || !coll_loaded()) { memset(actor_vehicle, 0, sizeof(actor_vehicle)); return; }
     vehicle_defs.armed_mask = vehicle_armed_types();   /* CE fidelity G / V1: an armed gun turret takes the player (vehicle_find_seat) */
-#if DCE_MULTIPLAYER
-    if (mp_mode) mp_vehicles_respawn();   /* #203: before the reconcile, which makes a respawned placement again this frame */
-#endif
     vehicles_reconcile();
     int traces = 0;
     vehicle_world_t world = { vehicle_trace, NULL };
@@ -45232,10 +45228,6 @@ typedef struct {
     uint8_t art_bound;
     uint8_t stuck_said[MP_LEVEL_BOTS];     /* #40: the MP_STUCK_* each bot's last BOT stuck row named (a row when it changes to another one) */
     uint8_t stuck_rows;                    /* ... MP_LEVEL_STUCK_ROWS a match */
-    float veh_home[64][3];                 /* #203: placement pi's vehicle position (com) at the first look (game_engine_vehicle_homes .position) */
-    uint64_t veh_homed;                    /* ... bit pi: veh_home[pi] is set */
-    uint16_t veh_idle[64];                 /* ... the game second + 1 its wait began (idle_since), 0 not waiting */
-    int32_t veh_sec;                       /* ... the game second the rule last ran */
     mp_online_t online;                    /* last: an offline match does not allocate it */
 } mp_run_t;
 static mp_run_t *mp_run;
@@ -45966,36 +45958,6 @@ static void mp_vehicles_filter(void) {
            per[MP_VEH_WARTHOG], per[MP_VEH_GHOST], per[MP_VEH_SCORPION], kept - per[MP_VEH_WARTHOG] - per[MP_VEH_GHOST] - per[MP_VEH_SCORPION], unnamed);
 }
 
-/* #203 VEHICLE RESPAWN (GAME OPTIONS; OpenCE game/game_engine.c :4833-4930 game_engine_update_vehicle_respawn): vehicle_respawn seconds, 0 never (the Xbox
- * default: nothing runs). The host once a game second (now % 30); a guest never (:4838: vehicles_frame hands a guest to mp_level_vehicles_guest first). Homes at the
- * first look: each placement's vehicle position. A home waits while its vehicle is dead, or empty (game_engine_vehicle_empty = vehicle_occupied) and more than 2 wu from
- * home (VEHICLE_HOME_AWAY_SQUARED 4); else the wait resets. After the wait the vehicle goes (object_delete) and vehicles_reconcile makes it again at its placement the same
- * frame (object_new at home); a guest sees the pose jump past MP_NV_SNAP_WU. Adaptation: one vehicle a placement here, so OpenCE's named / on-pad follow-ups (:4893-4915)
- * have nothing to follow, and a missing vehicle is the reconcile's to make (its own retry), not a wait. RAM: 908 B in the match block (heap, match only). */
-MP_NV_SMALL static void mp_vehicles_respawn(void) {
-    mp_run_t *r = mp_run;
-    const int32_t wait = r ? (int32_t)r->match.game.v.vehicle_respawn : 0;
-    if (wait <= 0 || r->match.game.tick / 30 == r->veh_sec) return;
-    const int32_t sec = r->veh_sec = r->match.game.tick / 30;
-    for (unsigned pi = 0; pi < vehicle_defs.placement_count && pi < 64u; pi++) {
-        const int vi = vehicle_find_placement(&vehicles, (int)pi);
-        if (!(mp_veh_allowed >> pi & 1u) || vi < 0) { r->veh_idle[pi] = 0; continue; }
-        const vehicle_t *v = &vehicles.v[vi];
-        const shz_vec3_t at = shz_vec3_init(v->com[0], v->com[1], v->com[2]);
-        if (!(r->veh_homed >> pi & 1u)) { r->veh_homed |= 1ull << pi; memcpy(r->veh_home[pi], v->com, 12); }
-        const float *h = r->veh_home[pi];
-        const int waiting = (v->flags & VEH_F_DEAD) ||
-                            (shz_vec3_magnitude_sqr(shz_vec3_sub(at, shz_vec3_init(h[0], h[1], h[2]))) > 4.0f && !vehicle_occupied(v));
-        if (!waiting) r->veh_idle[pi] = 0;
-        else if (!r->veh_idle[pi]) r->veh_idle[pi] = (uint16_t)(sec + 1);
-        else if ((uint16_t)(sec + 1 - r->veh_idle[pi]) >= (uint16_t)wait) {
-            printf("MP vehicle respawn: placement %u after %ld s\n", pi, (long)wait);   /* one row a respawn */
-            vehicle_destroy(&vehicles, vi);
-            r->veh_idle[pi] = 0;
-        }
-    }
-}
-
 /* F15.r: the bots' item list, one row a spot (index = spot: a bot's goal_item stays the same spot), present while its placement shows. Lead ruling B 2026-11-03:
  * a bot takes nothing but the active camouflage (F15.camo, mp_bots_camo_tick); the brain marks an item it reached (the mp_bot.h mask) and wants it again only after its spot refills (mp_item_refill ->
  * mp_bots_item_refill). Health packs are listed for the retreat. */
@@ -46012,7 +45974,7 @@ static int mp_level_bot_items(mp_run_t *r) {
     return n;
 }
 
-/* #207 (DEPARTURE, her ruling 2026-11-09: MP bots flip vehicles; OpenCE offers the flip to players only, players.c :4161-4168): vehicle slot k < MP_BOT_FLIP_ROWS on its
+/* #207 (a bot feature, not a departure (her ruling 2026-11-09: bots are ours, they show up as players in matches we host); the player's own flip, OpenCE players.c :4161-4168): vehicle slot k < MP_BOT_FLIP_ROWS on its
  * side or back (vehicle_examine_player_for's flip test: up.z <= VEHICLE_FLIP_MIN_UP_Z, not upending, no driver, a simulated type) is bot item row n + k (a fixed index, so a
  * bot's goal_item stays), at its bounding centre, value MP_BOT_ITEM_FLIP_VALUE. The first bot that wants it claims it (the brain passes it over for the others, mp_bot_item_wanted)
  * until it drops it, dies or the vehicle is up. The rows' done bits clear each tick (mp_bots_item_refill), their unreach bits once the vehicle is up (mp_bots_item_forget) (flipped again: a new goal). Returns the count. */

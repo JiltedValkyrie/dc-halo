@@ -74,7 +74,7 @@ typedef struct {
     uint8_t auto_balance;             /* PC: not offered offline (DEPARTURE) */
     uint8_t radar_players;            /* PC: 0 all, 1 friends, 2 none (other players on the motion tracker) */
     uint8_t friendly_fire_mode;       /* PC: MP_FF_* (friendly_fire above is the same in short: mode != off; set both with mp_variant_set_friendly_fire) */
-    uint16_t vehicle_respawn;         /* PC: seconds, 0 never */
+    uint16_t vehicle_respawn;         /* PC: seconds, 0 never; never set here, always 0 = the Xbox game (#203 REMOVED, her ruling 2026-11-09) */
     uint8_t vehicle_set_team[2];      /* PC: a team's vehicles: a vehicle set, 0xFE the map's placements, 0xFF the counts below */
     uint8_t vehicle_count[6];         /* PC: warthog, ghost, scorpion, rocket warthog, banshee, gun turret (0..4 each) */
     uint8_t loadout, loadout_primary, loadout_secondary;   /* PC: 0 category (weapon set), 1 custom; MP_LOADOUT_WEAPON_* */

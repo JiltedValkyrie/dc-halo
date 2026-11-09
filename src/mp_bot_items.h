@@ -21,7 +21,7 @@
 
 #define MP_BOT_ITEM_POWER_VALUE 200u
 #define MP_BOT_ITEM_WEAPON_VALUE 80u
-#define MP_BOT_ITEM_FLIP_VALUE 120u   /* #207 (DEPARTURE, HYPOTHESIS): a vehicle to flip, above a weapon, below a power item */
+#define MP_BOT_ITEM_FLIP_VALUE 120u   /* #207 (a bot feature; the value a HYPOTHESIS): a vehicle to flip, above a weapon, below a power item */
 #define MP_BOT_FLIP_ROWS 16           /* #207: vehicle slots 0..15 can be a flip row (an MP map places up to 8 on Blood Gulch) */
 
 /* The bot row of a weapons.bin item record (NULL: an item this map has no record of, value 0) at pos; present 1 lying there; period the spot's ticks. */
