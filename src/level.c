@@ -48725,7 +48725,7 @@ static void mp_level_step(mp_run_t *r) {
         float goal[3];
         int hold;
         mp_bot_out_t *o = &r->out[b];
-        if (o->fire || !m->game.p[b + 1].alive || !mp_level_mode_goal(r, b + 1, goal, &hold)) continue;
+        if (o->fire || !m->game.p[b + 1].alive || mp_bot_unreachable(&r->bot[b], w.tick) || !mp_level_mode_goal(r, b + 1, goal, &hold)) continue;   /* #227: no route to it: its own roam */
         if (hold) o->move = 0;
         else mp_bot_go(&r->bot[b], &w, goal, o);
     }
