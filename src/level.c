@@ -20634,6 +20634,19 @@ static void draw_fx(void) {
         }
         shz_sincos_t spin=shz_sincosf(p->rot);
         float co=spin.cos*s,si=spin.sin*s;
+        if (p->flags & FX_PARALLEL) {   /* #179: render_sprite.c :903-908 + :468-505, +u along the velocity; screen direction = d/dt of the projection (x / z, y / z) */
+            const shz_vec3_t vel = shz_vec3_init(p->vel[0], p->vel[1], p->vel[2]);
+            const float wx = shz_vec3_dot(vel, shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]));
+            const float wy = shz_vec3_dot(vel, shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]));
+            const float wz = shz_vec3_dot(vel, shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
+            const shz_vec2_t sd = shz_vec2_init(wx * vz - vx * wz, wy * vz - vy * wz);
+            const float m2 = shz_vec2_magnitude_sqr(sd);
+            if (m2 > 1e-12f) {   /* end-on or at rest: the plain card */
+                const float k = shz_inv_sqrtf(m2), dc = sd.x * k, ds = sd.y * k;
+                const float c2 = dc * spin.cos - ds * spin.sin, s2 = ds * spin.cos + dc * spin.sin;   /* the particle's own rotation on top (:474-475) */
+                co = c2 * s; si = s2 * s;
+            }
+        }
         pvr_prim(hdr, sizeof(*hdr));
         for (int k = 0; k < 4; k++) {
             float cx = (k & 1) ? 1.0f : -1.0f, cy = (k & 2) ? -1.0f : 1.0f;   /* TL, TR, BL, BR */

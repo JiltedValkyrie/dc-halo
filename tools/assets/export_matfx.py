@@ -284,7 +284,7 @@ def export(name):
         if blend not in ADDITIVE_BLENDS and blend != "alpha blend":
             notes.append(f"part {dep.path}: blend '{blend}' drawn as alpha blend")
         orientation = enum_index(node["orientation"], ORIENTATION, "orientation")
-        if orientation:
+        if orientation == 2:   # parallel (1) is drawn along the velocity (#179, level.c draw_fx); perpendicular stays a screen-facing card
             notes.append(f"part {dep.path}: orientation '{node['orientation']}' drawn screen facing")
         if node["death effect"]:
             notes.append(f"part {dep.path}: death effect {node['death effect'].path} not spawned")
