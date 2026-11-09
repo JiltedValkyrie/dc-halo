@@ -37,7 +37,6 @@ ITEM OPTIONS (4 rows + RESTORE):
 | INFINITE GRENADES | ON / OFF | Grenades never run out. Four players or fewer. |
 | WEAPON SET | NORMAL / PISTOLS / RIFLES / PLASMA / SNIPER / NO SNIPING / ROCKETS / SHOTGUNS / SHORT RANGE / HUMAN | What replaces the weapons on the map. |
 | VEHICLE SET | ALL / NONE / WARTHOG / GHOST / SCORPION | Which vehicles the map gets. |
-| VEHICLE RESPAWN | NEVER / 30 S / 60 S / 90 S | Left or flipped vehicles return to where they started. (#203, Gouache 11-09; PC vehicle_respawn_time, LIVE) |
 | STARTING EQUIPMENT | CUSTOM / GENERIC | The map's own starting weapons, or the same everywhere. |
 (value words shortened from CE where the row would not fit: PLASMA WEAPONS -> PLASMA, ROCKET LAUNCHERS -> ROCKETS; Scholar yes needed)
 

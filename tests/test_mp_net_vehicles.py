@@ -56,7 +56,7 @@ class Glue(unittest.TestCase):
         self.assertIn("NET_SNAP_KILLED_BY_VEHICLE", self.body("static void mp_level_died("))
 
     def test_bots_flip(self):
-        """#207 (DEPARTURE): a flipped vehicle is a bot goal row; the bot flips it only by the player's own test (players.c :4161-4168, :1962-1991)."""
+        """#207 (a bot feature): a flipped vehicle is a bot goal row; the bot flips it only by the player's own test (players.c :4161-4168, :1962-1991)."""
         rows = self.body("__attribute__((noinline)) static int mp_level_bot_flips(")
         for text in ("v->up[2] > VEHICLE_FLIP_MIN_UP_Z", "VEH_F_UPEND", "v->driver >= 0", "vehicle_type_simulated(", "it->kind = MP_ITEM_FLIP", "mp_bots_item_forget(r->bot, MP_LEVEL_BOTS, n + k)"):
             self.assertIn(text, rows)
@@ -74,17 +74,6 @@ class Glue(unittest.TestCase):
         start = ai.index("void ai_apply_actor(")
         self.assertIn("a->ai_flags |= mp_keep;", ai[start:ai.index("\n}\n", start)])
         self.assertIn('"ghost_mp", "scorpion_mp"', (ROOT / "tools/assets/convert_vehicle_collision.py").read_text(encoding="utf-8"))
-
-    def test_vehicle_respawn(self):
-        """#203: OpenCE game_engine.c :4833-4930, host only, once a game second; empty and > 2 wu from the first-look home, or dead; then the reconcile makes it again."""
-        rule = self.body("MP_NV_SMALL static void mp_vehicles_respawn(void) {")
-        for text in ("r->match.game.v.vehicle_respawn", "r->match.game.tick / 30 == r->veh_sec", "v->flags & VEH_F_DEAD", "> 4.0f && !vehicle_occupied(v)",
-                     "memcpy(r->veh_home[pi], v->com, 12)", "vehicle_destroy(&vehicles, vi);", "shz_vec3_magnitude_sqr("):
-            self.assertIn(text, rule)
-        frame = self.body("static void vehicles_frame(")
-        guest, hook, rec = frame.index("mp_level_vehicles_guest(dt, focus); return;"), frame.index("if (mp_mode) mp_vehicles_respawn();"), frame.index("vehicles_reconcile();")
-        self.assertLess(guest, hook)   # a guest never runs it (:4838)
-        self.assertLess(hook, rec)     # the reconcile makes the placement again the same frame
 
     def test_guest_never_simulates_unowned(self):
         self.assertIn("mp_level_vehicles_guest(dt, focus); return;", self.body("static void vehicles_frame("))

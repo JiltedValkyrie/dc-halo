@@ -59,7 +59,7 @@
 enum { MP_BOT_SPAWN, MP_BOT_ROAM, MP_BOT_ENGAGE, MP_BOT_RETREAT, MP_BOT_DEAD };
 enum { MP_SKILL_EASY, MP_SKILL_NORMAL, MP_SKILL_HEROIC, MP_SKILL_LEGENDARY, MP_SKILL_COUNT };
 enum { MP_ITEM_WEAPON, MP_ITEM_POWER, MP_ITEM_HEALTH, MP_ITEM_AMMO, MP_ITEM_FLIP };   /* AMMO: an ammo pack, wpn = its gun; wanted only by a bot that is low on that gun (F-MP-BOT-AMMO).
-                                                                                     * FLIP (#207, DEPARTURE): a vehicle on its side or back; respawn_tick = the match player + 1 that claimed it (0 none) */
+                                                                                     * FLIP (#207, a bot feature): a vehicle on its side or back; respawn_tick = the match player + 1 that claimed it (0 none) */
 #define MP_BOT_AMMO_VALUE 150u       /* a low bot's want of an ammo pack of one of its guns (HYPOTHESIS: above a weapon 80, under a power item 200) */
 
 typedef struct {

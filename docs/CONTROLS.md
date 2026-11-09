@@ -1,7 +1,6 @@
 # Title controls
 
 MULTIPLAYER opens OFFLINE (BOTS), FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), CUSTOMISE and GAME OPTIONS.
-GAME OPTIONS: A opens a page, LEFT / RIGHT change a row, B goes back (ITEMS: VEHICLE RESPAWN NEVER, 30, 60, 90 S; bot matches only).
 HOST first opens SET UP MATCH; A on START opens the network lobby. A LOCAL (LAN)
 host shows its network address, a HEAD-TO-HEAD (IP) host its public address, a
 listed FIND MATCH host none. JOIN enters ADDRESS and PORT digit by digit: A edits
