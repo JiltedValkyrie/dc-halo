@@ -262,13 +262,13 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     /* HEADLT (her ask 2026-10-30): the headlight halos, the game's values by default (level.c VLIGHT_HEAD_*, ligh `headlights` colour); the game reads them while DEBUG INFO is on */
     { "HEAD ON", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },
     { "VIEW LIGHTS", 3.0f, 1.0f, 0.0f, 3.0f, GS_WRAPS },   /* viewer only: 0 headlights, 1 brake, 2 reverse, 3 all (the port lights the same tail lamps for brake and reverse) */
-    { "SIZE", 1.5f, 0.1f, 0.0f, 6.0f, GS_NUMBER },        /* x VLIGHT_HALF (0.12 wu + 0.012 wu a wu of depth); her gallery-15 pick (2026-10-30) */
-    { "LEVEL", 1.75f, 0.05f, 0.0f, 3.0f, GS_NUMBER },
+    { "SIZE", 0.60f, 0.1f, 0.0f, 6.0f, GS_NUMBER },       /* x VLIGHT_HALF (0.12 wu + 0.012 wu a wu of depth); her new setting (#174, 2026-11-08; was 1.5, the gallery-15 pick) */
+    { "LEVEL", 1.30f, 0.05f, 0.0f, 3.0f, GS_NUMBER },   /* #174: was 1.75 */
     { "ALPHA", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },      /* additive: the colour scale */
-    { "SOFTNESS", 0.85f, 0.05f, 0.0f, 1.0f, GS_NUMBER },  /* the disc's feather: 1 soft from the centre, 0 a hard edge */
+    { "SOFTNESS", 0.90f, 0.05f, 0.0f, 1.0f, GS_NUMBER },  /* the disc's feather: 1 soft from the centre, 0 a hard edge (#174: was 0.85) */
     { "RED", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },        /* bright halogen amber (her ask 2026-10-30), drawn flat: no white-hot core */
-    { "GREEN", 0.50f, 0.05f, 0.0f, 1.0f, GS_NUMBER },
-    { "BLUE", 0.10f, 0.05f, 0.0f, 1.0f, GS_NUMBER },
+    { "GREEN", 0.70f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* #174: was 0.50 */
+    { "BLUE", 0.45f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* #174: was 0.10 */
     { "FADE NEAR", 5.0f, 0.5f, 0.0f, 100.0f, GS_NUMBER }, /* wu: full brightness up to here */
     { "FADE FAR", 10.0f, 0.5f, 0.5f, 120.0f, GS_NUMBER }, /* wu: gone from here */
     { "SHAPE", 7.0f, 1.0f, 3.0f, 12.0f, GS_NUMBER },      /* rim points: 3 a triangle, 4 a diamond, 6 the game's, 12 a round disc */
@@ -276,7 +276,7 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "SPOT LV", 1.0f, 0.05f, 0.0f, 3.0f, GS_NUMBER },
     /* TAILLT: the brake / tail light halos (VLIGHT_TAIL_*, ligh `taillights` colour) */
     { "TAIL ON", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },
-    { "SIZE", 1.2f, 0.1f, 0.0f, 6.0f, GS_NUMBER },        /* her gallery-15 pick (2026-10-30) */
+    { "SIZE", 0.60f, 0.1f, 0.0f, 6.0f, GS_NUMBER },       /* her new setting (#174, 2026-11-08; was 1.2, the gallery-15 pick) */
     { "LEVEL", 1.0f, 0.05f, 0.0f, 3.0f, GS_NUMBER },
     { "ALPHA", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },
     { "SOFTNESS", 0.90f, 0.05f, 0.0f, 1.0f, GS_NUMBER },
