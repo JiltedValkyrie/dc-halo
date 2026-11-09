@@ -124,7 +124,9 @@ static inline mp_bot_skill_t mp_bot_skill(int skill) {
 #define MP_BOT_STUCK_TICKS 60          /* alive, not SPAWN, and no 0.5 wu of progress for 2 s: a stand-still (mp_bot_stuck) */
 #define MP_BOT_STUCK_WU 0.5f
 #define MP_BOT_WALL_HOLD_TICKS 150      /* #40: a chase that was BLOCKED stands and fires this long (5 s) before it walks at the target again: the target is where no route goes (a deck above, a pocket below) */
-#define MP_BOT_UNSTICK_TICKS 20        /* a blocked walk: the route and goal are dropped and it walks 2 wu one random way for 0.67 s, then plans again */
+#define MP_BOT_UNSTICK_TICKS 20        /* a blocked walk: the route and goal are dropped and it walks 2 wu for 0.67 s (mp_bot_unstick_kind: over, under, around), then plans again */
+enum { MP_UNSTICK_HOP, MP_UNSTICK_CROUCH, MP_UNSTICK_AROUND };   /* #169 S1: the recoveries of a life in turn (a player hops a lip, crouches under a pipe, then turns away) */
+static inline unsigned mp_bot_unstick_kind(unsigned stuck_n) { return stuck_n ? (stuck_n - 1u) % 3u : MP_UNSTICK_AROUND; }
 enum { MP_STUCK_NONE, MP_STUCK_BLOCKED, MP_STUCK_FOLLOW, MP_STUCK_WATCH, MP_STUCK_HOLD };   /* why it stood still (the level's BOT stuck row); only BLOCKED is a fault it recovers from */
 enum { MP_STICK_NONE, MP_STICK_FOLLOW, MP_STICK_LEAD };
 
@@ -825,13 +827,16 @@ static inline void mp_bot_avoid(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
 
 /* #40 stand-still watch, after the state's own steering. No 0.5 wu of progress for MP_BOT_STUCK_TICKS: stuck_why says why (the level's row). A walk that goes nowhere (a
  * wall between it and its route's node: mp_nav_nearest is a straight-line nearest node) is BLOCKED: the route and the goal are dropped (an item goal is skipped until a plan
- * succeeds) and it walks MP_BOT_UNSTICK_TICKS one random way, then plans to a new goal. A hold the brain chose (a follower beside its mate, a cautious watch, a teabag) is
+ * succeeds) and it walks MP_BOT_UNSTICK_TICKS, then plans to a new goal. #169 S1 (Scholar's human-bot spec item 1, her profile: about 15 hops a 100 s of walking): the
+ * recoveries of a life take turns, the way it was going with a hop (a lip, a step: the level checks the room, mp_level_hop_room), the way it was going crouched
+ * (a pipe, a low gap: the crouch capsule), then one random way (as before). A hold the brain chose (a follower beside its mate, a cautious watch, a teabag) is
  * named, not changed. Halo: DCE DEPARTURE (OpenCE has no bots); the FIREFIGHT bots' own stuck detour is src/ai.c's (ai_chase_steer). */
 static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_t *o) {
     const float *me = w->body[b->self].pos;
     if (!w->stuck_watch) return;
     if (w->tick < b->unstick_until) {
         o->move = 1;
+        o->crouch = mp_bot_unstick_kind(b->stuck_n) == MP_UNSTICK_CROUCH;
         o->move_to[0] = me[0] + b->unstick_dir[0] * 2.0f; o->move_to[1] = me[1] + b->unstick_dir[1] * 2.0f; o->move_to[2] = me[2];
         return;
     }
@@ -860,11 +865,17 @@ static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
     b->route_n = b->route_i = 0; b->need_route = b->route_more = b->plan_failed = 0;
     b->repos_tick = w->tick;   /* a blocked strafe turns */
     const shz_sincos_t d = shz_sincosf(mp_bot_rand(b) * 6.2831853f);
-    b->unstick_dir[0] = d.cos; b->unstick_dir[1] = d.sin;
+    const unsigned kind = mp_bot_unstick_kind(b->stuck_n);
+    const shz_vec2_t way = shz_vec2_init(o->move_to[0] - me[0], o->move_to[1] - me[1]);
+    const float len = shz_vec2_magnitude(way);
+    const shz_vec2_t dir = kind != MP_UNSTICK_AROUND && len > 0.05f ? shz_vec2_scale(way, 1.0f / len) : shz_vec2_init(d.cos, d.sin);   /* over / under: the way it was going */
+    b->unstick_dir[0] = dir.x; b->unstick_dir[1] = dir.y;
     b->unstick_until = w->tick + MP_BOT_UNSTICK_TICKS;
     b->stuck_tick = w->tick;   /* the next 2 s count from here */
     o->move = 1;
-    o->move_to[0] = me[0] + d.cos * 2.0f; o->move_to[1] = me[1] + d.sin * 2.0f; o->move_to[2] = me[2];
+    o->hop = kind == MP_UNSTICK_HOP;   /* one hop as it sets off (the level lifts it only with room over the head and a floor ahead) */
+    o->crouch = kind == MP_UNSTICK_CROUCH;
+    o->move_to[0] = me[0] + dir.x * 2.0f; o->move_to[1] = me[1] + dir.y * 2.0f; o->move_to[2] = me[2];
 }
 
 static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, int *rays, mp_bot_out_t *o) {
@@ -910,7 +921,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     mp_bot_teabag(b, w, s, o);
     mp_bot_stuck(b, w, o);
     mp_bot_avoid(b, w, o);
-    if (o->move) o->crouch = 0;   /* a bot that walks (a grenade to run from) stands */
+    if (o->move && !(w->tick < b->unstick_until && mp_bot_unstick_kind(b->stuck_n) == MP_UNSTICK_CROUCH)) o->crouch = 0;   /* a bot that walks (a grenade to run from) stands; #169 S1: the crouched recovery walk stays down */
 }
 
 /* Team Slayer: each follower persona takes the nearest living mate, a leader persona's bot first (Scholar: Ultra leads, Bravo and Echo follow the nearest

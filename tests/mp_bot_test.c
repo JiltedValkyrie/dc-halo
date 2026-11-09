@@ -630,8 +630,25 @@ int main(void) {
         CHECK(blocked_at >= MP_BOT_STUCK_TICKS && blocked_at <= MP_BOT_STUCK_TICKS + MP_BOT_SPAWN_TICKS + 2, "no progress for 2 s while walking: BLOCKED");
         CHECK(goal_before != MP_NAV_NONE && b.goal_node == MP_NAV_NONE && b.route_n == 0 && b.stuck_n == 1, "route and goal dropped, one recovery");
         CHECK(o.move && fabsf(shz_sqrtf((o.move_to[0] - 1.0f) * (o.move_to[0] - 1.0f) + (o.move_to[1] - 1.0f) * (o.move_to[1] - 1.0f)) - 2.0f) < 0.01f, "walks 2 wu one way");
-        for (int k = 0; k < MP_BOT_UNSTICK_TICKS - 1; k++) { world.tick++; think(&b, 8, &o); unstick += o.move; }
+        CHECK(o.hop && !o.crouch, "#169 S1: the first recovery hops as it sets off");
+        int crouched = 0, hops = 0;
+        for (int k = 0; k < MP_BOT_UNSTICK_TICKS - 1; k++) { world.tick++; think(&b, 8, &o); unstick += o.move; crouched += o.crouch; hops += o.hop; }
         CHECK(unstick == MP_BOT_UNSTICK_TICKS - 1, "for MP_BOT_UNSTICK_TICKS");
+        CHECK(crouched == 0 && hops == 0, "#169 S1: one hop, standing");
+        /* #169 S1: still blocked: the second recovery walks crouched the whole 0.67 s, the third turns one random way standing, the fourth hops again */
+        uint8_t kind_seen[4] = { 0, 0, 0, 0 };
+        int crouch_ticks = 0, crouch_moving = 0;
+        for (int n = b.stuck_n; world.tick < 2000 && b.stuck_n < 4; ) {
+            world.tick++; think(&b, 8, &o);
+            if (world.tick % 30 == 0) mp_bot_plan(&b, &world, &work, 0);
+            if (b.stuck_n != n) { n = b.stuck_n; kind_seen[n] = (uint8_t)(1 + o.hop * 2 + o.crouch * 4); }
+            if (n == 2 && world.tick < b.unstick_until) { crouch_ticks++; crouch_moving += o.move && o.crouch; }
+        }
+        CHECK(b.stuck_n == 4, "#169 S1: blocked again (the body never moves)");
+        CHECK(kind_seen[2] == 1 + 4 && kind_seen[3] == 1 && mp_bot_unstick_kind(4) == MP_UNSTICK_HOP, "#169 S1: crouch, then around (no hop, no crouch), then a hop again");
+        CHECK(crouch_ticks == MP_BOT_UNSTICK_TICKS && crouch_moving == crouch_ticks, "#169 S1: the crouched walk stays down while it moves (no stand-up)");
+        CHECK(mp_bot_unstick_kind(0) == MP_UNSTICK_AROUND && mp_bot_unstick_kind(1) == MP_UNSTICK_HOP && mp_bot_unstick_kind(2) == MP_UNSTICK_CROUCH && mp_bot_unstick_kind(3) == MP_UNSTICK_AROUND, "#169 S1: the turn of kinds");
+        while (world.tick + 1 < b.unstick_until) { world.tick++; think(&b, 8, &o); }   /* the last recovery walk ends */
         body[0].pos[0] = 3.0f;   /* it got out: progress clears the stand-still */
         world.tick++; think(&b, 8, &o);
         CHECK(b.stuck_why == MP_STUCK_NONE, "progress: no stand-still");

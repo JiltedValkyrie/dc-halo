@@ -23,6 +23,13 @@ class MpBotStuck(unittest.TestCase):
         self.assertEqual(bot.count("w->tick >= b->wall_until) mp_bot_go(b, w, b->known, o);"), 2)   # both hunt walks (the zerger's and the hunter's)
         self.assertIn("if (b->state == MP_BOT_ENGAGE) b->wall_until = w->tick + MP_BOT_WALL_HOLD_TICKS;", bot)
 
+    def test_unstick_kinds(self):   # #169 S1: hop, crouch, around in turn; the crouched walk stays down; the level's hop keeps its room check
+        bot = read("src/mp_bot.h")
+        self.assertIn("return stuck_n ? (stuck_n - 1u) % 3u : MP_UNSTICK_AROUND;", bot)
+        self.assertIn("o->hop = kind == MP_UNSTICK_HOP;", bot)
+        self.assertIn("if (o->move && !(w->tick < b->unstick_until && mp_bot_unstick_kind(b->stuck_n) == MP_UNSTICK_CROUCH)) o->crouch = 0;", bot)
+        self.assertIn("if (o->hop && !r->hop[b] && !o->crouch && !amove_falling((unsigned)s) && mp_level_hop_room(a, o))", read("src/level.c"))
+
     def test_level_row(self):
         level = read("src/level.c")
         self.assertIn("w.stuck_watch = 1;", level)
