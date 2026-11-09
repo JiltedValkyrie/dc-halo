@@ -20,7 +20,7 @@ class MuzzleLightTests(unittest.TestCase):
         self.assertEqual(rows["WPN_SNIPER"], (warm, 3.0))
         self.assertEqual(rows["WPN_PLASMA_PISTOL"], ((0.08, 1.0, 0.06), 2.0))
         self.assertEqual(rows["WPN_PLASMA_RIFLE"], ((0.5, 1.0, 1.0), 2.0))
-        self.assertEqual(rows["WPN_NEEDLER"], ((1.0, 0.22, 1.0), 2.0))
+        self.assertEqual(rows["WPN_NEEDLER"], ((0.9, 0.35, 0.9), 2.0))   # Gouache b9 (tag 1 .22 1)
 
     def test_on_for_the_shot_tick_and_the_next(self):
         push = function("muzzle_lights_push")
@@ -30,7 +30,7 @@ class MuzzleLightTests(unittest.TestCase):
 
     def test_gates(self):
         note = function("muzzle_light_note")
-        self.assertIn("if (kind >= WPN_TYPES || object_lighting_mode < VIDEO_LIGHTING_LIGHTS || cinema_mode) return;", note)
+        self.assertIn("if (kind >= WPN_TYPES || object_lighting_mode < VIDEO_LIGHTING_LIGHTMAP || cinema_mode) return;", note)   # #182: ROOM LIGHT folds it
         self.assertIn("#define MUZZLE_LIGHTS_MAX 4", LEVEL)
         finish = function("dyn_frame_finish")
         self.assertLess(finish.index("if (live) {"), finish.index("muzzle_lights_push();"))   # LIGHTS and up
@@ -42,6 +42,18 @@ class MuzzleLightTests(unittest.TestCase):
         self.assertIn("muzzle_light_note(i,pos,ga->weapon);", LEVEL)   # an actor: the shot's origin
         self.assertIn("if (s[i].hitscan) muzzle_light_note(owner, s[i].origin, WPN_RIFLE);", function("vehicle_gun_shots"))   # the Warthog gun: the AR's light
         self.assertIn("muzzle_lights_forget();", LEVEL)
+
+
+    def test_room_light_fold(self):   # #182 (scan R3): ROOM LIGHT (the default) folds the shot into the ambient, the first person gun at every level but SIMPLE
+        glow = function("muzzle_glow_object")
+        self.assertIn("if (!m->live || gameplay.tick - m->tick > 1u) continue;", glow)   # the shot's tick and the next only
+        self.assertIn("L->ambient[j] = shz_fmaf(gain * muzzle_light_def[m->kind].rgb[j], a, L->ambient[j]);", glow)
+        self.assertIn("#define MUZZLE_GLOW_K 0.5f", LEVEL)   # sword_glow_object's weight
+        self.assertIn("#define MUZZLE_GLOW_FP_K 0.25f", LEVEL)   # Gouache b9: the gun and arms at half
+        self.assertEqual(function("placement_lighting").count("muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);"), 2)   # both queries
+        self.assertIn("if (object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP) return 0;", function("muzzle_reaches"))
+        self.assertIn("const int sword = sword_reaches(c, r) || muzzle_reaches(c, r);", function("placement_lighting"))   # the query follows the shot
+        self.assertIn("muzzle_glow_object(cam, 0.25f, &fp_lit, MUZZLE_GLOW_FP_K);", LEVEL)   # the gun and arms at every level but SIMPLE
 
 
 if __name__ == "__main__":
