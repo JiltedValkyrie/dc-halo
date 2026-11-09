@@ -154,7 +154,7 @@ class RuntimeBeam(unittest.TestCase):
         rule = body(LEVEL, "static float object_reach_rule(const model_t *m, const placement_t *pl, int *fades) {")
         self.assertIn("m->beam_emitter && pl->kind == 5) return shz_fmaxf(map_far, far_gameplay);", rule)
         flares = body(LEVEL, "static void draw_lens_flares(void) {")
-        self.assertIn("if (dd >= reach * reach && !f->beam) continue;", flares)
+        self.assertIn("if (f->beam) continue;", flares)   # #194c: the beam's flare is beam_core_draw's, at the hotspot
         self.assertIn("beam_lights_follow();", flares)
         self.assertIn("* fr.alpha * beam_flare_fade(f);", flares)
         self.assertIn("beam_lights_follow();\n    dynlight_frame(", LEVEL.replace("\r\n", "\n"))
@@ -169,9 +169,10 @@ class RuntimeBeam(unittest.TestCase):
     def test_the_loop_sound_rides_the_flare(self):   # #194: OpenCE game_sound.c:1215-1222, the looping sound is placed on its node's matrix every update
         t = LEVEL.replace("\r\n", "\n")
         self.assertIn('#define BEAM_FLARE_MARKER "beam flare"', t)
-        helper = t[t.index("static int beam_marker_world(const placement_t *pl, const char *marker, float out[3]) {"):]
+        helper = t[t.index("static __attribute__((noinline)) int beam_marker_world_at(const placement_t *pl, const device_t *dev, const char *marker, float out[3]) {"):]
         helper = helper[:helper.index("\n}\n")]
-        for line in ("pose_device(m, &devices.dev[pl->device], skin);", "anim_mat_mul(&place, &skin[node], &a);", "anim_mat_mul(&a, &bind, &b);", "anim_mat_mul(&b, &local, &world);"):
+        self.assertIn("return pl->device >= 0 && beam_marker_world_at(pl, &devices.dev[pl->device], marker, out);", t)
+        for line in ("pose_device(m, dev, skin);", "anim_mat_mul(&place, &skin[node], &a);", "anim_mat_mul(&a, &bind, &b);", "anim_mat_mul(&b, &local, &world);"):
             self.assertIn(line, helper)
         self.assertIn("if (!beam_marker_world(&placements[j], L->marker, p)) continue;", t)   # the light: the same transform
         self.assertIn("beam_marker_world(&placements[j], BEAM_FLARE_MARKER, beam_sound[beam_sound_n].pos)", t)
@@ -200,6 +201,36 @@ class RuntimeBeam(unittest.TestCase):
         self.assertAlmostEqual(float(a.scale[0, beam]), const("BEAM_SCALE_0"), places=6)
         self.assertAlmostEqual(float(a.scale[-1, beam]), const("BEAM_SCALE_1"), places=6)
         self.assertAlmostEqual(float(a.pos[-1, beam][2] - a.pos[0, beam][2]), const("BEAM_RISE_WU"), places=2)
+
+
+
+class BeamCore194c(unittest.TestCase):   # #194c (her b5 order 2026-11-09; Gouache PASS sheet_core B; Lead: no distance gate at any setting)
+    def setUp(self):
+        self.t = LEVEL.replace("\r\n", "\n")
+        self.core = body(self.t, "static __attribute__((noinline)) void beam_core_draw(void) {")
+
+    def test_no_distance_or_quality_gate(self):
+        for gate in ("FAR_Z)", "reach", "matfx_tier", "object_reach", "far_gameplay", "draw_scale", "dyn_cluster_visible", "lod", "tier"):
+            self.assertNotIn(gate, self.core.replace("FAR_Z * 0.98f", ""), gate)   # only the depth clamp names FAR_Z
+        self.assertIn("if (!campaign_mode || !walk_mode || cinema_mode) return;", self.core)
+        self.assertIn('level_printf("BEAM: core skipped (vertices %lu, flash sheet %d)\\n"', self.core)   # the one gate left: one row a boot
+        dm = body(self.t, "static void draw_models(int translucent) {")
+        self.assertIn("if (beam_any) reach = 1.0e9f;", dm)   # DRAW / OBJECT DISTANCE never cut the mesh
+        self.assertIn("moved_away |= m->beam_emitter;", dm)   # no cluster / rectangle test (leaked)
+        self.assertIn("&& !beam_any && m->card", dm)   # no size cutoff
+        self.assertIn("if (BEAM_ANY(m)) frame_far_z = shz_fmaxf(frame_far_z, BEAM_FAR_WU);", dm)   # nor the far clip
+        self.assertIn("if (BEAM_ANY(m)) frame_far_z = far_keep;", dm)
+        self.assertIn("PROFILE_JOB(FP_FX, FX_TIMED(2, beam_core_draw()));", self.t)
+
+    def test_hotspot_core_halo_flare(self):
+        self.assertIn("d0.position = d0.dflags & DEVICE_F_REVERSED ? 1.0f : 0.0f;", self.core)   # the hotspot: the cycle's start pose
+        self.assertIn("top[c] = hot[c] + pl->r[c * 3 + 2] * BEAM_CORE_UP_WU;", self.core)
+        for line in ("#define BEAM_CORE_UP_WU 4000.0f", "#define BEAM_CORE_HALF_WU 0.51f", "#define BEAM_HALO_HALF_WU 1.83f", "#define BEAM_HALO_RGB 0x2d6c80u",
+                     "#define BEAM_SURGE_K 1.2f", "#define BEAM_FLARE_PX 60.0f", "#define BEAM_FLARE_STREAK_PX 48.0f"):
+            self.assertIn(line, self.t)   # Gouache's picks
+        self.assertEqual(self.core.count("emit_glow_quad("), 2)   # glow + ring: no vertical arm
+        self.assertEqual(self.core.count("beam_quad(&c, "), 2)   # the horizontal streak, both ways
+        self.assertIn("shz_fminf(BEAM_FLARE_PX * k, BEAM_FLARE_MAX_PX)", self.core)   # R7 cap
 
 
 if __name__ == "__main__":

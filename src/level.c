@@ -8921,8 +8921,11 @@ static void beam_bounds(const placement_t *pl, const device_t *dev, float centre
  * (OpenCE shader_transparent_generic_preprocessor.c:487-603, rasterizer_xbox_transparent_geometry.c:2236-2258 / :2280-2285). The port added map1 as its own pass (the
  * LAYER_ALWAYS row) and kept the VOLUMES gate on the fade: white edge to edge. BEAM_SOFT: no added layer, the facing fade always. Leftover: no map1 streaks. */
 #define BEAM_SOFT(m) ((m)->beam_emitter)
+#define BEAM_ANY(m) ((m)->beam_emitter && !cinema_mode)   /* #194c: the beam in play: no distance gate anywhere (draw_models, beam_core_draw) */
+#define BEAM_FAR_WU 2000.0f   /* #194c: the mesh's far clip (its column tops out at 389 wu before beam_fade ends it) */
 #else
 #define BEAM_SOFT(m) 0
+#define BEAM_ANY(m) 0
 #endif
 static void pose_device(const model_t *m, const device_t *dev, anim_mat_t skin[]) {
     anim_orient_t o[ANIM_MAX_NODES];
@@ -14168,13 +14171,13 @@ static void chest_light_update(void) {   /* she was drawn last frame: the light 
  * node's matrix of this tick; the load pose above is the bind pose). Once a tick, the lights of the beam placements take place x skin[node] x bind[node] x marker. */
 static uint32_t beam_follow_tick = UINT32_MAX;
 /* The world point of a beam placement's marker this tick (place x skin[node] x bind[node] x marker); 0: no such marker, or not a posable beam. */
-static int beam_marker_world(const placement_t *pl, const char *marker, float out[3]) {
+static __attribute__((noinline)) int beam_marker_world_at(const placement_t *pl, const device_t *dev, const char *marker, float out[3]) {
     const model_t *m = &models[pl->model];
     if (!m->beam_emitter || pl->device < 0 || !device_posable(m)) return 0;
     unsigned node = 0;
     anim_mat_t skin[ANIM_MAX_NODES], local, place, bind, a, b, world;
     if (!marker[0] || !model_marker(m, marker, pl->variant, &node, &local)) return 0;   /* at node 0: it does not ride */
-    pose_device(m, &devices.dev[pl->device], skin);
+    pose_device(m, dev, skin);
     placement_matrix(pl, &place);
     model_node_bind(m, node, &bind);
     anim_mat_mul(&place, &skin[node], &a);
@@ -14182,6 +14185,9 @@ static int beam_marker_world(const placement_t *pl, const char *marker, float ou
     anim_mat_mul(&b, &local, &world);
     out[0] = world.elem[9]; out[1] = world.elem[10]; out[2] = world.elem[11];   /* the axes stay the load ones: the clip only lifts and scales the node */
     return 1;
+}
+static int beam_marker_world(const placement_t *pl, const char *marker, float out[3]) {
+    return pl->device >= 0 && beam_marker_world_at(pl, &devices.dev[pl->device], marker, out);
 }
 static void beam_lights_follow(void) {
     if (cinema_mode || beam_follow_tick == gameplay.tick) return;
@@ -17752,6 +17758,8 @@ static void draw_models(int translucent) {
         int shooter = placement_shooter(pl) || placement_enemy(pl);
         const int ffp = show_stats == 2 && firefight_mode && !translucent && far_scenery(pl) && objcoll_find_model(m->tag) >= 0;   /* a prop with a collision tag (shots stop on it, so it must be drawn); counted for the VERBOSE PROPS row only */
         if (ffp) ffp_solid++;
+        const int beam_any = BEAM_ANY(m);   /* #194c (her order 2026-11-09): the a30 beam ignores DRAW / OBJECT DISTANCE and every range gate (the cluster and rectangle tests: moved_away); the frustum stays */
+        if (beam_any) reach = 1.0e9f;
         if (!cinema_mode && !m->distant && !shooter && dist2 > reach * reach) {
             if (ffp) ffp_cull_reach++;
             continue;
@@ -17803,7 +17811,7 @@ static void draw_models(int translucent) {
             continue;
         /* OpenCE render_model: nothing below detail_cutoff_pixels[0] (projected diameter, render_frustum_sphere_diameter_in_pixels);
          * the value travels in impostors.pak, so only models with a card know it. Zero for most a10 models. */
-        if (!pl->cinema_anim && !shooter && m->card && m->card->cutoff0 > 0.0f && focal * 2.0f * rad < m->card->cutoff0 * (z > 0.1f ? z : 0.1f))
+        if (!pl->cinema_anim && !shooter && !beam_any && m->card && m->card->cutoff0 > 0.0f && focal * 2.0f * rad < m->card->cutoff0 * (z > 0.1f ? z : 0.1f))
             continue;   /* a shooter is never too small to draw */
         if (pl->corpse) corpse_mark_visible(&corpse_pool, pl->corpse - 1, corpse_frame);   /* it passed the range, cluster and frustum culls: "seen" (objects.c:4365 object_visible_to_any_player) */
         placement_order[n].d = dist2;
@@ -18230,10 +18238,17 @@ static void draw_models(int translucent) {
         hero512_on = hero512_resident_n && (m->character || m->chief || m->cortana || m->cine_twin) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();
         draw_hide_mask = interior_hide_mask(m, dist2);
         cine_watch_row(m, k, 1, translucent ? "drawn (translucent pass)" : "drawn (opaque pass)");
+#if !DCE_MULTIPLAYER
+        const float far_keep = frame_far_z;
+        if (BEAM_ANY(m)) frame_far_z = shz_fmaxf(frame_far_z, BEAM_FAR_WU);   /* #194c: its triangles never cut at the DRAW DISTANCE far clip */
+#endif
         draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
         draw_hide_mask = 0;
         if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());   /* DRAW TEST: depth tested, never over a wall or the Chief */
 #undef mp_dm   /* after its last use, draw_regions above (the campaign ELF's macro; a no-op in the MP ELF) */
+#if !DCE_MULTIPLAYER
+        if (BEAM_ANY(m)) frame_far_z = far_keep;   /* #194c: the far clip back (only the beam moved it) */
+#endif
         if (translucent && m->holo_planet && !pose_skip && mode != IMPOSTOR_DRAW_FAR) holo_planet_glow_draw(m);   /* #108 the Library holo planet's rim glow */
         if (MONITOR_EYE_ON && m->monitor && (!translucent || fade < 1.0f) && !pose_skip && armour_refl >= VIDEO_REFL_MEDIUM)
             monitor_eye_capture(m, pl, fade);   /* #102 F-MONITOR-EYE: the pass that drew his mesh (a fading Spark: the translucent one); Balanced and up (CHARACTER SHINE FINER / FINEST) */
@@ -20418,7 +20433,8 @@ static void draw_lens_flares(void) {
 #if DCE_MULTIPLAYER
         if (dd >= reach * reach) continue;
 #else
-        if (dd >= reach * reach && !f->beam) continue;   /* #171 (Lead ruling 2026-11-08): the beam flare has no reach; the frustum and its cluster stay */
+        if (f->beam) continue;   /* #194c: the beam's flare is beam_core_draw's (at the hotspot, always on, no reach, cluster or PARTICLES gate) */
+        if (dd >= reach * reach) continue;
 #endif
         if (dyn_set.cluster[f->light] >= 0 && !dyn_cluster_visible(dyn_set.cluster[f->light], NULL)) continue;
         int at = n;
@@ -20472,6 +20488,93 @@ static void draw_lens_flares(void) {
         if (verts_left <= 8) break;
     }
 }
+
+#if !DCE_MULTIPLAYER
+/* #194c a30 beam (her b5 order 2026-11-09: "a bright white hot core that goes up into infinity with a lens flare at the hotspot"; Gouache PASS sheet_core B, full cyan,
+ * the surge, the flare without vertical arms; Lead: no distance gate at any setting). Halo: DCE DEPARTURE: OpenCE draws only the beam mesh (sotr beam, map0 x map1 added,
+ * fade when parallel) and its flare rides node 1; the white core is not in the tags (Parity: Xbox white = additive saturation, a hypothesis). Every frame of play, every
+ * beam: from the hotspot (marker 'beam flare' at the cycle's start pose) BEAM_CORE_UP_WU up the model's z axis, perspective thins it to a point. Two flat quads of the
+ * flash sprite's middle row (its profile across, flat along: the sprite's own ends would darken the base), additive, depth tested; vertices past the far clip keep
+ * their x / y and take a depth just inside it (in front of the sky, behind the world). The flare: one round glow (white) + one cyan ring + one faint horizontal streak at
+ * a fixed BEAM_FLARE_PX (reflection radius screen relative, the tag), 160 px cap. No range, cluster, PARTICLES or quality gate; 16-28 vertices a beam. */
+#define BEAM_CORE_UP_WU 4000.0f
+#define BEAM_CORE_HALF_WU 0.51f      /* Gouache B: core 2.5 : halo 9 of the column's 1.83 wu half width */
+#define BEAM_HALO_HALF_WU 1.83f
+#define BEAM_CORE_MIN_PX 1.0f        /* far away: still a line */
+#define BEAM_HALO_MIN_PX 2.5f
+#define BEAM_HALO_RGB 0x2d6c80u      /* 0.5 x (0.35, 0.85, 1.0), Gouache: full cyan */
+#define BEAM_SURGE_T (1.0f / 15.0f)  /* the first second of the 15 s cycle: halo and flare x1.2 (Gouache YES) */
+#define BEAM_SURGE_K 1.2f
+#define BEAM_FLARE_PX 60.0f          /* Gouache: 60 px at 640 OK; R7 cap 160 */
+#define BEAM_FLARE_STREAK_PX 48.0f   /* one faint horizontal streak, half the mock's arms; no vertical arm */
+#define BEAM_FLARE_LIFT_WU 1.0f      /* toward the camera: out of the emitter's own tip */
+static __attribute__((noinline)) uint32_t beam_grey(float k, uint32_t rgb) {   /* rgb x k, opaque */
+    const uint32_t r = (uint32_t)shz_fminf((float)(rgb >> 16 & 255u) * k, 255.0f), g = (uint32_t)shz_fminf((float)(rgb >> 8 & 255u) * k, 255.0f), b = (uint32_t)shz_fminf((float)(rgb & 255u) * k, 255.0f);
+    return 0xff000000u | r << 16 | g << 8 | b;
+}
+/* A quad of the flash sprite's middle row from h to t (output pixels), half widths wh / wt, colour a at h and b at t, depth vi (clamped as above). */
+static __attribute__((noinline)) void beam_quad(const screen_pt_t *h, const screen_pt_t *t, float wh, float wt, uint32_t a, uint32_t b, float vmin) {
+    const float dx = t->x - h->x, dy = t->y - h->y, len = shz_vec2_magnitude(shz_vec2_init(dx, dy));
+    if (!(len > 0.5f)) return;
+    const float nx = -dy / len, ny = dx / len, hv = shz_fmaxf(h->inv, vmin), tv = shz_fmaxf(t->inv, vmin);
+    const float px[4] = { h->x + nx * wh, h->x - nx * wh, t->x + nx * wt, t->x - nx * wt }, py[4] = { h->y + ny * wh, h->y - ny * wh, t->y + ny * wt, t->y - ny * wt };
+    float uv[4];
+    fx_sprite_uv(FX_SHEET_FLASH, 0, uv);
+    const float vm = 0.5f * (uv[1] + uv[3]);
+    pvr_prim(&fx_hdr[FX_SHEET_FLASH][1], sizeof(fx_hdr[0][0]));
+    for (int k = 0; k < 4; k++) {
+        pvr_vertex_t v;
+        v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.oargb = 0; v.argb = k < 2 ? a : b;
+        v.x = px[k] * fsaa_x; v.y = py[k]; v.z = k < 2 ? hv : tv;
+        v.u = (k & 1) ? uv[2] : uv[0]; v.v = vm;
+        pvr_prim(&v, sizeof(v));
+    }
+    verts_left = verts_left > 4 ? verts_left - 4 : 0;
+}
+static __attribute__((noinline)) void beam_core_draw(void) {
+    static uint8_t said;   /* the one gate left that can skip it: the frame's vertex budget or the flash sheet; one row a boot */
+    if (!campaign_mode || !walk_mode || cinema_mode) return;
+    const float vmin = shz_invf(FAR_Z * 0.98f);
+    for (uint32_t j = 0; j < placement_count; j++) {
+        const placement_t *pl = &placements[j];
+        if (!models[pl->model].beam_emitter || pl->device < 0) continue;
+        if (verts_left <= 40 || !fx_sheet_ready(FX_SHEET_FLASH)) {
+            if (!said) { said = 1; level_printf("BEAM: core skipped (vertices %lu, flash sheet %d)\n", (unsigned long)verts_left, fx_sheet_ready(FX_SHEET_FLASH)); }
+            return;
+        }
+        device_t d0 = devices.dev[pl->device];
+        const float k = beam_t(&d0) < BEAM_SURGE_T ? BEAM_SURGE_K : 1.0f;
+        d0.position = d0.dflags & DEVICE_F_REVERSED ? 1.0f : 0.0f;   /* the start pose: the marker at the emitter's tip */
+        float hot[3], top[3], hc[3], tc[3];
+        if (!beam_marker_world_at(pl, &d0, BEAM_FLARE_MARKER, hot)) continue;
+        for (int c = 0; c < 3; c++) top[c] = hot[c] + pl->r[c * 3 + 2] * BEAM_CORE_UP_WU;
+        to_camera(hot, hc); to_camera(top, tc);
+        const int hot_seen = hc[2] > near_z + BEAM_FLARE_LIFT_WU;
+        if (hc[2] < near_z && tc[2] < near_z) continue;   /* behind the camera: nothing */
+        if (hc[2] < near_z) { const float q = (near_z - hc[2]) / (tc[2] - hc[2]); for (int i = 0; i < 3; i++) hc[i] += (tc[i] - hc[i]) * q; }
+        if (tc[2] < near_z) { const float q = (near_z - tc[2]) / (hc[2] - tc[2]); for (int i = 0; i < 3; i++) tc[i] += (hc[i] - tc[i]) * q; }
+        screen_pt_t h, t;
+        h.inv = shz_invf_fsrra(hc[2]); t.inv = shz_invf_fsrra(tc[2]);
+        h.x = 320.0f * rscale + scr_off + hc[0] * h.inv * focal * xsq * rscale; h.y = 240.0f * rscale - hc[1] * h.inv * focal * rscale;
+        t.x = 320.0f * rscale + scr_off + tc[0] * t.inv * focal * xsq * rscale; t.y = 240.0f * rscale - tc[1] * t.inv * focal * rscale;
+        const float px_wu = focal * rscale;
+        beam_quad(&h, &t, shz_fmaxf(BEAM_HALO_HALF_WU * px_wu * h.inv, BEAM_HALO_MIN_PX * rscale), shz_fmaxf(BEAM_HALO_HALF_WU * px_wu * t.inv, BEAM_HALO_MIN_PX * rscale),
+                  beam_grey(k, BEAM_HALO_RGB), beam_grey(0.5f * k, BEAM_HALO_RGB), vmin);
+        beam_quad(&h, &t, shz_fmaxf(BEAM_CORE_HALF_WU * px_wu * h.inv, BEAM_CORE_MIN_PX * rscale), shz_fmaxf(BEAM_CORE_HALF_WU * px_wu * t.inv, BEAM_CORE_MIN_PX * rscale),
+                  0xffffffffu, 0xff808080u, vmin);
+        if (!hot_seen) continue;
+        const float hz = hc[2] - BEAM_FLARE_LIFT_WU, inv = shz_fmaxf(shz_invf_fsrra(hz), vmin);
+        const float r = shz_fminf(BEAM_FLARE_PX * k, BEAM_FLARE_MAX_PX) * rscale;
+        if (h.x + 2.0f * r < 0.0f || h.x - 2.0f * r > 640.0f * rscale || h.y + 2.0f * r < 0.0f || h.y - 2.0f * r > 480.0f * rscale) continue;
+        emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, 1.6f * r, beam_grey(0.45f * k, 0x59d9ffu));   /* the cyan ring */
+        emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, r, beam_grey(k, 0xffffffu));   /* the white-hot glow */
+        const screen_pt_t c = { h.x, h.y, inv }, lft = { h.x - BEAM_FLARE_STREAK_PX * rscale, h.y, inv }, rgt = { h.x + BEAM_FLARE_STREAK_PX * rscale, h.y, inv };
+        beam_quad(&c, &lft, 1.5f * rscale, 1.0f * rscale, beam_grey(0.5f * k, 0xccf2ffu), 0xff000000u, vmin);   /* the faint horizontal streak, out both ways */
+        beam_quad(&c, &rgt, 1.5f * rscale, 1.0f * rscale, beam_grey(0.5f * k, 0xccf2ffu), 0xff000000u, vmin);
+    }
+}
+#endif
 
 /* #102 F-MONITOR-EYE (src/monitor_eye.h holds the Xbox cites and the departures): the drawn Spark's "glow eye" marker (models.c:837 model_get_marker_by_name; the light attaches
  * there, object_lights.c:1249-1290), bind[node] x marker carried to view space by this draw's node row (draw_ctx, as holo_planet_glow_draw): 18 marker rows and 2 nodes, no cache. Also the eye's outward
@@ -22981,6 +23084,9 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_vehicle_lights()));   /* the vehicles' headlights and taillights */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_lift_halos()));   /* a50's gravity lift: a few big soft halos instead of ~150 sprites */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_lens_flares()));   /* the placed lamps' lens flares (alert lights, door lights ...), gameplay only */
+#if !DCE_MULTIPLAYER
+        PROFILE_JOB(FP_FX, FX_TIMED(2, beam_core_draw()));   /* #194c the a30 beams' white-hot core, halo and flare: every setting, any distance */
+#endif
 #if MONITOR_EYE_ON
         PROFILE_JOB(FP_FX, FX_TIMED(2, monitor_eyes_draw()));   /* #102 Guilty Spark's eye sprite and lens flare, cutscenes too (OpenCE render.c:418) */
 #endif
