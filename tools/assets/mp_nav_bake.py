@@ -14,7 +14,15 @@ links 8 B (u16 to, u8 kind, u8 pad, f32 cost) = mp_nav_node_t / mp_nav_link_t.
 Run: python tools/assets/mp_nav_bake.py <collision .dcc> <mpgame.bin> <out mpnav.bin>
      python tools/assets/mp_nav_bake.py --map <name>   (build_map's mp-nav step: assets_build/<name>/bsp/<the one BSP>.dcc + mpgame.bin -> mpnav.bin)
      python tools/assets/mp_nav_bake.py --map <host> --arena <h2 map>   (a hosted Halo 2 map: assets_build/h2/<h2>/<h2>.dcc + <host>/mpgame_<h2>.bin
-                                                                         -> <host>/mpnav_<h2>.bin)"""
+                                                                         -> <host>/mpnav_<h2>.bin)
+SCENERY (#204 / nav audit 2026-11-09): the placed scenery, controls and light fixtures that are SOLID in a match (campaign/objcoll.pak + placements.json, the same set and
+transform as src/level.c add_object_collision: euler_ce_rotation, objcoll_add) join the BSP in every solid test, so a node never sits in a tree or a rock and a link never
+runs through one. `--no-scenery` bakes from the BSP alone (the bytes of before). A hosted Halo 2 map has no placements: it is always BSP only.
+PRUNE (#204 part 2): a sink strongly connected piece (no link leaves it) that is small (<= PRUNE_PIECE of the nodes) and holds no start / flag / item node is a pit a drop link falls into:
+bots would take the drop and never leave; prune_dead_ends removes it (and what then only leads into it), under two guards: it is skipped whole when it would remove more than PRUNE_MAX of
+the nodes or push any start / flag / item point more than NEAR_MAX wu from its nearest node. A big sink (the lowest deck of a map of drops) is never touched. `--no-prune` keeps the nodes.
+tools/assets/mp_nav_verify.py reports what is left."""
+import json
 import math
 import struct
 import sys
@@ -46,6 +54,108 @@ HEADER = struct.Struct("<4s4H")
 NODE = struct.Struct("<3fHH")
 LINK = struct.Struct("<HBBf")
 assert HEADER.size == 12 and NODE.size == 16 and LINK.size == 8
+
+
+SCENERY_GRID = 8.0   # wu: the broad phase of the placed solids (instance spheres by 8 wu cell)
+PRUNE_PIECE = 0.05   # a sink piece bigger than this share of the nodes is a real area, never pruned
+PRUNE_MAX = 0.10     # the prune is skipped whole when it would remove more than this share of the nodes
+NEAR_MAX = 3.0       # wu a start / flag / item point may be from its nearest node (mp_nav_verify FAR; the prune guard)
+
+
+def _matmul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def world_to_model(yaw, pitch, roll):
+    """src/euler_ce.h euler_ce_rotation: M = Rx(roll) Ry(-pitch) Rz(yaw) (r = M, objcoll_add keeps rt = r^T): returns M^T as rows, the world -> model rotation."""
+    cy, sy, cp, sp, cr, sr = math.cos(yaw), math.sin(yaw), math.cos(-pitch), math.sin(-pitch), math.cos(roll), math.sin(roll)
+    rx = [[1, 0, 0], [0, cr, -sr], [0, sr, cr]]
+    ry = [[cp, 0, sp], [0, 1, 0], [-sp, 0, cp]]
+    rz = [[cy, -sy, 0], [sy, cy, 0], [0, 0, 1]]
+    m = _matmul(_matmul(rx, ry), rz)
+    return [[m[j][i] for j in range(3)] for i in range(3)]
+
+
+class PartTree:
+    """One object collision part: the DCCB blob's solid-leaf tree (convert_collision.py format, as arena_bake.Coll), lists not numpy (called per sample)."""
+    LEAF, NONE = 0x80000000, 0xFFFFFFFF
+
+    def __init__(self, blob):
+        if blob[:4] != b"DCCB":
+            raise ValueError("an objcoll part is not a DCCB blob")
+        _ver, nn, pn = struct.unpack_from("<III", blob, 4)
+        self.nodes = [struct.unpack_from("<III", blob, 16 + 12 * i) for i in range(nn)]
+        off = 16 + ((nn * 12 + 15) & ~15)
+        self.planes = [struct.unpack_from("<4f", blob, off + 16 * i) for i in range(pn)]
+
+    def solid(self, p):
+        n, nodes, planes, LEAF, NONE = 0, self.nodes, self.planes, self.LEAF, self.NONE
+        while n != NONE and not (n & LEAF):
+            plane, back, front = nodes[n]
+            a, b, c, d = planes[plane]
+            n = front if a * p[0] + b * p[1] + c * p[2] - d >= 0 else back
+        return n == NONE
+
+
+def load_scenery(map_dir):
+    """[(pos, world -> model rows, radius, [(to_node 3 rows of 4, PartTree)])] of the map's solid placements, [] when it has no objcoll.pak / placements.json.
+    Kinds 0 scenery, 6 control, 7 light fixture whose model has a coll tag (the pak's models); a not-automatic, disabled or hidden placement is not solid (add_object_collision)."""
+    d = Path(map_dir)
+    pak, pl = d / "campaign" / "objcoll.pak", d / "placements.json"
+    if not pak.is_file() or not pl.is_file():
+        return []
+    import convert_object_collision as occ
+    models = {}
+    for tag, lo, hi, parts in occ.read_pak(pak.read_bytes()):
+        radius = math.sqrt(sum(max(abs(lo[k]), abs(hi[k])) ** 2 for k in range(3))) + 0.3
+        models[tag] = (radius, [([list(m[0:4]), list(m[4:8]), list(m[8:12])], PartTree(blob)) for m, blob in parts])
+    out = []
+    for row in json.loads(pl.read_text(encoding="utf-8")):
+        if row["kind"] not in ("scenery", "control", "light fixture") or row["model_tag"] not in models:
+            continue
+        if row.get("not_automatic") or row.get("pl_disabled") or row.get("pl_hidden"):
+            continue
+        radius, parts = models[row["model_tag"]]
+        out.append((tuple(row["pos"]), world_to_model(*row["rot"]), radius, parts))
+    return out
+
+
+class SceneryIndex:
+    """The placed solids by 8 wu cell: solid(p) is True inside any part of any instance (scale 1, as every MP placement)."""
+
+    def __init__(self, scenery):
+        self.cells = {}
+        for inst in scenery:
+            pos, _rt, radius, _parts = inst
+            for i in range(int((pos[0] - radius) // SCENERY_GRID), int((pos[0] + radius) // SCENERY_GRID) + 1):
+                for j in range(int((pos[1] - radius) // SCENERY_GRID), int((pos[1] + radius) // SCENERY_GRID) + 1):
+                    self.cells.setdefault((i, j), []).append(inst)
+
+    def solid(self, p):
+        near = self.cells.get((int(p[0] // SCENERY_GRID), int(p[1] // SCENERY_GRID)))
+        if not near:
+            return False
+        for pos, rt, radius, parts in near:
+            dx, dy, dz = p[0] - pos[0], p[1] - pos[1], p[2] - pos[2]
+            if dx * dx + dy * dy + dz * dz > radius * radius:
+                continue
+            m = (rt[0][0] * dx + rt[0][1] * dy + rt[0][2] * dz, rt[1][0] * dx + rt[1][1] * dy + rt[1][2] * dz, rt[2][0] * dx + rt[2][1] * dy + rt[2][2] * dz)
+            for a, tree in parts:
+                if tree.solid((a[0][0] * m[0] + a[0][1] * m[1] + a[0][2] * m[2] + a[0][3], a[1][0] * m[0] + a[1][1] * m[1] + a[1][2] * m[2] + a[1][3],
+                               a[2][0] * m[0] + a[2][1] * m[1] + a[2][2] * m[2] + a[2][3])):
+                    return True
+        return False
+
+
+def scenery_coll(path, scenery):
+    """arena_bake.Coll of the BSP at `path` whose solid() also counts the placed solids: floor, ray_clear and every test of this file go through it."""
+    import arena_bake
+    index = SceneryIndex(scenery)
+
+    class SceneryColl(arena_bake.Coll):
+        def solid(self, p):
+            return arena_bake.Coll.solid(self, p) or index.solid(p)
+    return SceneryColl(Path(path))
 
 
 def standable(coll, x, y, z):
@@ -206,6 +316,136 @@ def nearest(nodes, p):
     return min(range(len(nodes)), key=lambda n: (nodes[n][0] - p[0]) ** 2 + (nodes[n][1] - p[1]) ** 2 + (3.0 * (nodes[n][2] - p[2])) ** 2)
 
 
+def components(out):
+    """Strongly connected components (iterative Tarjan): [component id per node], count."""
+    n = len(out)
+    index, low, comp = [-1] * n, [0] * n, [-1] * n
+    on, stack, counter, ncomp = [False] * n, [], 0, 0
+    for root in range(n):
+        if index[root] != -1:
+            continue
+        work = [(root, 0)]
+        while work:
+            v, i = work.pop()
+            if i == 0:
+                index[v] = low[v] = counter
+                counter += 1
+                stack.append(v)
+                on[v] = True
+            recurse = False
+            for k in range(i, len(out[v])):
+                w = out[v][k][0]
+                if index[w] == -1:
+                    work.append((v, k + 1))
+                    work.append((w, 0))
+                    recurse = True
+                    break
+                if on[w]:
+                    low[v] = min(low[v], index[w])
+            if recurse:
+                continue
+            if low[v] == index[v]:
+                while True:
+                    w = stack.pop()
+                    on[w] = False
+                    comp[w] = ncomp
+                    if w == v:
+                        break
+                ncomp += 1
+            if work:
+                u = work[-1][0]
+                low[u] = min(low[u], low[v])
+    return comp, ncomp
+
+
+def reach(out, start):
+    seen, todo = {start}, [start]
+    while todo:
+        v = todo.pop()
+        for w, _k, _c in out[v]:
+            if w not in seen:
+                seen.add(w)
+                todo.append(w)
+    return seen
+
+
+def _drop_nodes(nodes, out, dead):
+    index = {}
+    for v in range(len(nodes)):
+        if v not in dead:
+            index[v] = len(index)
+    return ([nodes[v] for v in range(len(nodes)) if v not in dead],
+            [sorted((index[w], k, c) for w, k, c in out[v] if w not in dead) for v in range(len(nodes)) if v not in dead])
+
+
+def prune_dead_ends(nodes, out, seeds=()):
+    """(nodes, out, removed): removes the TRUE SINK pieces that are small and hold no seed. A sink is a strongly connected piece no link leaves (a pit a drop link falls into, a
+    ledge with one way down); small = at most PRUNE_PIECE of the nodes; a seed is the nearest node of a start / flag / item point (`seeds`: the points), a piece that holds one stays.
+    Repeats while a piece goes (what only led into the pit is a sink then). Her b3 log: 17 of 24 'BOT stuck' rows at ONE spot, the bloodgulch red base: a drop link into the 2 x 2 wu pit under
+    the flag pad (z -0.3, no way out, 'route 0/0 goal -1'). A big sink (the lowest deck of a map of one-way drops) and the spawn decks stay: Parity's review of the first version (a biggest-piece
+    rule) took boardingaction from 723 to 84 nodes. Two guards: more than PRUNE_MAX of the nodes would go, or a point would end up further than NEAR_MAX from its nearest node: the graph is
+    returned as it was (removed 0)."""
+    total = len(nodes)
+    if not total:
+        return nodes, out, 0
+    protected = {nearest(nodes, p) for p in seeds}
+    cur_nodes, cur_out, protect = list(nodes), [list(r) for r in out], set(protected)
+    labels = list(range(total))   # the original number of each remaining node
+    while True:
+        comp, ncomp = components(cur_out)
+        size = [0] * ncomp
+        leaves = [False] * ncomp
+        for v, c in enumerate(comp):
+            size[c] += 1
+        for v, row in enumerate(cur_out):
+            if any(comp[w] != comp[v] for w, _k, _c in row):
+                leaves[comp[v]] = True
+        held = {comp[v] for v in range(len(cur_nodes)) if labels[v] in protect}
+        gone = {c for c in range(ncomp) if not leaves[c] and size[c] <= PRUNE_PIECE * total and c not in held}
+        if not gone:
+            break
+        dead = {v for v, c in enumerate(comp) if c in gone}
+        cur_nodes, cur_out = _drop_nodes(cur_nodes, cur_out, dead)
+        labels = [labels[v] for v in range(len(labels)) if v not in dead]
+    removed = total - len(cur_nodes)
+    if not removed:
+        return nodes, out, 0
+    if removed > PRUNE_MAX * total:
+        return nodes, out, 0
+    def far(ns, p):
+        n = nearest(ns, p)
+        return ((ns[n][0] - p[0]) ** 2 + (ns[n][1] - p[1]) ** 2 + (ns[n][2] - p[2]) ** 2) ** 0.5 > NEAR_MAX
+    if any(far(cur_nodes, p) and not far(nodes, p) for p in seeds):
+        return nodes, out, 0
+    return cur_nodes, cur_out, removed
+
+
+def cut_sink_entries(nodes, out, seeds=()):
+    """(out, cut): a small sink piece (<= PRUNE_PIECE of the nodes, no link leaves it) that HOLDS a start / flag / item node keeps its nodes (the item stays in the graph) but loses the DROP
+    links that fall into it from outside: a bot cannot take the drop and be stuck (mp_nav_verify: TRAP -> ISLAND, an item on a ledge the bots do not fetch). A big sink is a real area: never touched."""
+    total = len(nodes)
+    if not total:
+        return out, 0
+    comp, ncomp = components(out)
+    size = [0] * ncomp
+    leaves = [False] * ncomp
+    for c in comp:
+        size[c] += 1
+    for v, row in enumerate(out):
+        if any(comp[w] != comp[v] for w, _k, _c in row):
+            leaves[comp[v]] = True
+    sinks = {c for c in range(ncomp) if not leaves[c] and size[c] <= PRUNE_PIECE * total}
+    held = {comp[nearest(nodes, p)] for p in seeds} & sinks
+    if not held:
+        return out, 0
+    cut, new = 0, []
+    for v, row in enumerate(out):
+        keep = [(w, k, c) for w, k, c in row if not (comp[w] in held and comp[v] != comp[w] and k == LINK_DROP)]
+        cut += len(row) - len(keep)
+        new.append(keep)
+    return new, cut
+
+
 def pack(nodes, out):
     if len(nodes) > MP_NAV_MAX:
         raise ValueError(f"{len(nodes)} nodes: over {MP_NAV_MAX}")
@@ -259,7 +499,20 @@ def map_paths(name, root=None, arena=None):
     return dccs[0], base / "mpgame.bin", base / "mpnav.bin"
 
 
+NO_SCENERY = NO_PRUNE = ARENA = False
+
+
 def main(argv):
+    global NO_SCENERY, NO_PRUNE, ARENA
+    argv = list(argv)
+    for flag in ("--no-scenery", "--no-prune"):   # --no-scenery: the BSP alone (the bake before the nav audit); --no-prune: keep the dead-end nodes
+        if flag in argv:
+            argv.remove(flag)
+            if flag == "--no-scenery":
+                NO_SCENERY = True
+            else:
+                NO_PRUNE = True
+    ARENA = "--arena" in argv
     if len(argv) == 2 and argv[0] == "--map":
         argv = [str(p) for p in map_paths(argv[1])]
     elif len(argv) == 4 and argv[0] == "--map" and argv[2] == "--arena":
@@ -272,16 +525,22 @@ def main(argv):
     import arena_bake
     import export_netgame
     t0 = time.time()
-    coll = arena_bake.Coll(Path(argv[0]))
+    scenery = [] if (NO_SCENERY or ARENA) else load_scenery(Path(argv[0]).parent.parent)   # <map>/bsp/<bsp>.dcc -> <map>/campaign/objcoll.pak + <map>/placements.json
+    coll = scenery_coll(argv[0], scenery) if scenery else arena_bake.Coll(Path(argv[0]))
     starts, flags, items, _colls, _paths = export_netgame.unpack(Path(argv[1]).read_bytes())
     seeds = seed_points(starts, flags, items)
     teleports = [(flags[a][0], flags[b][0]) for a, b in export_netgame.teleporter_pairs(flags)]
     nodes, out, step = build(coll, seeds, standable, teleports, max_nodes=node_cap(argv[2]), offsets=NAV_OFFSETS, ramps=True, body=True)
+    pruned = cut = 0
+    if not NO_PRUNE:
+        nodes, out, pruned = prune_dead_ends(nodes, out, seeds)
+        out, cut = cut_sink_entries(nodes, out, seeds)
     data = pack(nodes, out)
     Path(argv[2]).write_bytes(data)
     kinds = [k for row in out for _, k, _ in row]
     print(f"mp_nav_bake: {len(nodes)} nodes at {step} wu, {len(kinds)} links (walk {kinds.count(LINK_WALK)}, drop {kinds.count(LINK_DROP)}, "
-          f"teleport {kinds.count(LINK_TELEPORT)}) from {len(seeds)} seeds -> {argv[2]} {len(data)} B, {time.time() - t0:.0f} s")
+          f"teleport {kinds.count(LINK_TELEPORT)}) from {len(seeds)} seeds -> {argv[2]} {len(data)} B, {time.time() - t0:.0f} s"
+          f"{f', {len(scenery)} placed solids' if scenery else ''}{f', {pruned} dead-end nodes pruned' if pruned else ''}{f', {cut} drop links into item pits cut' if cut else ''}")
     return 0
 
 

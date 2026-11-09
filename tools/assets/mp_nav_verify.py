@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Verify a baked MP bot nav (mpnav.bin, tools/assets/mp_nav_bake.py) against its map (host, read-only, no runtime cost).
+
+  python tools/assets/mp_nav_verify.py [--assets <assets_build>] [map ...]       (default: the 13 MP maps; nothing is written)
+  python tools/assets/mp_nav_verify.py --map <host> --arena <h2 map>             (a hosted Halo 2 map: mpnav_<h2>.bin + mpgame_<h2>.bin)
+
+Per map: nodes, links (walk / drop / teleport), and for every netgame point the bots go to (player starts, flags, item spots) the node mp_nav_nearest would pick (height x3):
+  FAR      the nearest node is more than NEAR_MAX wu from the point (a bot walks the last stretch straight: a platform step or a wall may be in the way)
+  ISLAND   the point's node is not reachable (directed links, drops one way) from the biggest strongly connected piece of the graph: a bot cannot get there
+  TRAP     the point's node is reachable but the biggest piece is not reachable from it: a bot gets there and can never leave
+and, with the map's placed scenery (objcoll.pak + placements.json, as mp_nav_bake.SceneryColl): nodes inside a scenery solid, walk links through one.
+Exit status 1 when any map has a FAR point or a scenery violation (TRAP and ISLAND are reported only: TRAP = a point in a big piece the baker cannot leave, the b8 climb topic; ISLAND: an ISLAND is a deck a bot can leave by a drop but not climb back onto; HYPOTHESIS: the
+real mover may climb a step the baker does not link)."""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mp_nav_bake as nb  # noqa: E402
+
+NEAR_MAX = nb.NEAR_MAX   # wu a netgame point may be from its nearest node before it is reported FAR (the bake's prune guard uses the same number)
+MP_MAPS = ("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel", "boardingaction", "bloodgulch", "wizard", "putput", "longest")
+
+
+components, reach = nb.components, nb.reach
+
+
+def analyse(nodes, out, points):
+    """-> (biggest piece size, [(label, point, node, distance, status)]) for the named netgame points [(label, (x, y, z))]."""
+    comp, ncomp = components(out)
+    sizes = [0] * ncomp
+    for c in comp:
+        sizes[c] += 1
+    big = max(range(ncomp), key=lambda c: sizes[c]) if ncomp else -1
+    rep = next((v for v in range(len(nodes)) if comp[v] == big), None)
+    rev = [[] for _ in out]
+    for v, row in enumerate(out):
+        for w, k, c in row:
+            rev[w].append((v, k, c))
+    forward = reach(out, rep) if rep is not None else set()
+    backward = reach(rev, rep) if rep is not None else set()
+    rows = []
+    for label, p in points:
+        n = nb.nearest(nodes, p)
+        d = ((nodes[n][0] - p[0]) ** 2 + (nodes[n][1] - p[1]) ** 2 + (nodes[n][2] - p[2]) ** 2) ** 0.5
+        status = "ok" if n in forward and n in backward else "ISLAND" if n not in forward else "TRAP"
+        if status == "ok" and d > NEAR_MAX:
+            status = "FAR"
+        rows.append((label, p, n, d, status))
+    return sizes[big] if big >= 0 else 0, rows
+
+
+def points_of(mpgame):
+    import export_netgame
+    starts, flags, items, _c, _p = export_netgame.unpack(Path(mpgame).read_bytes())
+    return ([(f"start {i}", tuple(s[0])) for i, s in enumerate(starts)] + [(f"flag {i}", tuple(f[0])) for i, f in enumerate(flags)]
+            + [(f"item {i}", tuple(it[0])) for i, it in enumerate(items)])
+
+
+def verify(root, name, arena=None, quiet=False):
+    """Returns (violations, report lines). A violation is a FAR point or a scenery hit; TRAP and ISLAND lines are reported only."""
+    dcc, mpgame, mpnav = nb.map_paths(name, root, arena)
+    nodes, out = nb.unpack(Path(mpnav).read_bytes())
+    kinds = [k for row in out for _w, k, _c in row]
+    big, rows = analyse(nodes, out, points_of(mpgame))
+    lines = [f"{(arena or name):14} {len(nodes):5} nodes {len(kinds):5} links (walk {kinds.count(nb.LINK_WALK)}, drop {kinds.count(nb.LINK_DROP)}, teleport {kinds.count(nb.LINK_TELEPORT)}), "
+             f"biggest piece {big} of {len(nodes)}"]
+    bad = 0
+    for label, p, n, d, status in rows:
+        if status != "ok":
+            lines.append(f"   {status:6} {label:9} at {p[0]:.1f},{p[1]:.1f},{p[2]:.1f}: node {n} {d:.1f} wu away")
+            bad += status == "FAR"   # TRAP is reported: the three big-piece cases (damnation, boardingaction, bloodgulch) wait for the climb topic (Lead 2026-11-09)
+    if not arena:
+        inside, through = scenery_hits(Path(root) / name, nodes, out)
+        if inside is not None:
+            lines.append(f"   scenery: {inside} nodes inside a solid, {through} walk links through one")
+            bad += inside + through
+    return bad, lines
+
+
+def scenery_hits(map_dir, nodes, out):
+    """(nodes inside a placed solid, walk links through one), or (None, None) when the map has no objcoll.pak / placements.json."""
+    scenery = nb.load_scenery(map_dir)
+    if not scenery:
+        return None, None
+    coll = nb.SceneryIndex(scenery)
+    inside = {i for i, (x, y, z) in enumerate(nodes) if any(coll.solid((x, y, z + h)) for h in nb.NAV_HEAD)}
+    through = 0
+    for i, row in enumerate(out):
+        if i in inside:
+            continue
+        for w, kind, _c in row:
+            if kind != nb.LINK_WALK or w in inside:
+                continue
+            a, b = (nodes[i][0], nodes[i][1], nodes[i][2] + nb.CHEST), (nodes[w][0], nodes[w][1], nodes[w][2] + nb.CHEST)
+            n = max(int(nb.math.dist(a, b) / 0.25), 1)
+            through += any(coll.solid(tuple(a[k] + (b[k] - a[k]) * t / n for k in range(3))) for t in range(1, n))
+    return len(inside), through
+
+
+def main(argv):
+    root = Path(__file__).resolve().parents[2] / "assets_build"
+    args = list(argv)
+    if "--assets" in args:
+        i = args.index("--assets")
+        root = Path(args[i + 1])
+        del args[i:i + 2]
+    arena = None
+    if "--arena" in args:
+        i = args.index("--arena")
+        arena = args[i + 1]
+        del args[i:i + 2]
+    if "--map" in args:
+        i = args.index("--map")
+        args = [args[i + 1]]
+    maps = args or list(MP_MAPS)
+    total = 0
+    for m in maps:
+        bad, lines = verify(root, m, arena)
+        total += bad
+        print("\n".join(lines), flush=True)
+    print(f"mp_nav_verify: {total} violation(s)")
+    return 1 if total else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
