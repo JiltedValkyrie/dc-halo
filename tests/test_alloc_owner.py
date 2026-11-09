@@ -63,13 +63,14 @@ class AllocOwner(unittest.TestCase):
         src = (ROOT / "src/alloc_tag.c").read_text(encoding="utf-8")
         self.assertTrue(src.split("#include <string.h>\n", 1)[1].lstrip().startswith("#if SHADERS_TEST || SERIAL_VERBOSE\n"))
         mk = (ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertIn("build/devices.o build/alloc_tag.o build/loading.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)", mk)
+        # one rule line holds devices.o, alloc_tag.o and loading.o (it grows: #121 added campaign.o and map.o), with the flag and with the stamp
+        self.assertRegex(mk, r"(?m)^(?=[^\n]*\bbuild/devices\.o\b)(?=[^\n]*\bbuild/alloc_tag\.o\b)(?=[^\n]*\bbuild/loading\.o\b)(?:build/\S+\.o )*build/\S+\.o: EXTRA_CFLAGS \+= -DSERIAL_VERBOSE=\$\(SERIAL_VERBOSE\)$")
         self.assertRegex(mk, r"\$\(if \$\(filter 1,\$\(SHADERS_TEST\) \$\(SERIAL_VERBOSE\)\),-Wl\$\(comma\)--wrap=malloc.*--wrap=free\)")
         mp = (ROOT / "mk/mp.mk").read_text(encoding="utf-8")   # b12: the MP ELF links level.o's calls too (its own SERIAL_VERBOSE, stamp and wrap)
-        self.assertIn("build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)", mp)
-        self.assertIn("build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o: $(MP_SERIAL_STAMP)", mp)
+        self.assertRegex(mp, r"(?m)^(?=[^\n]*\bbuild/mp/mp_data_kos\.o\b)(?=[^\n]*\bbuild/mp/alloc_tag\.o\b)(?=[^\n]*\bbuild/mp/loading\.o\b)(?:build/mp/\S+\.o )*build/mp/\S+\.o: EXTRA_CFLAGS \+= -DSERIAL_VERBOSE=\$\(MP_SERIAL_VERBOSE\)$")   # the same rule line, grown alike
+        self.assertRegex(mp, r"(?m)^(?=[^\n]*\bbuild/mp/mp_data_kos\.o\b)(?=[^\n]*\bbuild/mp/alloc_tag\.o\b)(?=[^\n]*\bbuild/mp/loading\.o\b)(?:build/mp/\S+\.o )*build/mp/\S+\.o: \$\(MP_SERIAL_STAMP\)$")
         self.assertRegex(mp, r"\$\(if \$\(filter 1,\$\(SHADERS_TEST\) \$\(MP_SERIAL_VERBOSE\)\),-Wl\$\(comma\)--wrap=malloc.*--wrap=free\)")
-        self.assertIn("build/devices.o build/alloc_tag.o build/loading.o: $(SERIAL_STAMP)", mk)
+        self.assertRegex(mk, r"(?m)^(?=[^\n]*\bbuild/devices\.o\b)(?=[^\n]*\bbuild/alloc_tag\.o\b)(?=[^\n]*\bbuild/loading\.o\b)(?:build/\S+\.o )*build/\S+\.o: \$\(SERIAL_STAMP\)$")
         # b12 again: an empty alloc_tag.o newer than an unchanged serial stamp was linked with the wraps; its own stamp holds the link's wrap condition
         self.assertIn('@echo "$(SHADERS_TEST) $(SERIAL_VERBOSE)" > $@.tmp', mk)
         self.assertIn("build/alloc_tag.o: $(ALLOC_WRAP_STAMP)", mk)

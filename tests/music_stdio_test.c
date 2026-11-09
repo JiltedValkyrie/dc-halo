@@ -6,6 +6,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32   /* the Windows CRT (mingw host tests) has no aligned_alloc: its own aligned pair */
+#include <malloc.h>
+#define ring_alloc(n) _aligned_malloc((n), 32)
+#define ring_free(p) _aligned_free(p)
+#else
+#define ring_alloc(n) aligned_alloc(32, (n))
+#define ring_free(p) free(p)
+#endif
 #include "musicstream.h"
 #include "io_prof.h"
 static FILE *opened;
@@ -54,7 +62,7 @@ static void fixture(const char *path,int version) {
     assert(!fclose(f));
 }
 int main(int argc,char **argv) {
-    assert(argc==2);ring=aligned_alloc(32,MUSIC_RING_BYTES);assert(ring);
+    assert(argc==2);ring=ring_alloc(MUSIC_RING_BYTES);assert(ring);
     open_fail=1;assert(!music_fopen(argv[1],"rb"));assert(!configured&&!closes);
     open_fail=0;fixture(argv[1],2);configure_fail=1;
     assert(!music_fopen(argv[1],"rb"));assert(closes==1&&!configured);
@@ -73,5 +81,5 @@ int main(int argc,char **argv) {
         for(unsigned i=0;i<sizeof(pcm);i++)assert(pcm[i]==(uint8_t)i);
         music_close(&track);
     }
-    assert(reads>0);free(ring);puts("music stdio ok");return 0;
+    assert(reads>0);ring_free(ring);puts("music stdio ok");return 0;
 }
