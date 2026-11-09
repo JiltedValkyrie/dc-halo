@@ -108,8 +108,9 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
         }
     }
     if (mode == MP_CARNAGE_WAIT) return;
-    /* y 410: OpenCE's string 72 "%b-button =quit    %a-button =pick game" (the DC player hosts his own match); the pause's report goes back */
-    mw_text_fit(s, MW_FONT_ITEM, col[0], 410, mode == MP_CARNAGE_PAUSE ? "B =back" : mode == MP_CARNAGE_PROMPT_ROOM ? "B =quit    A = back to room" : "B =quit    A =pick game", paper, RIGHT - col[0], 100, 70, 0);
+    /* y 410: OpenCE's string 72 "%b-button =quit    %a-button =pick game" (the DC player hosts his own match); the pause's report goes back;
+     * one spacing "B = word" on every prompt (Gouache 2026-11-09: no lone space before the equals) */
+    mw_text_fit(s, MW_FONT_ITEM, col[0], 410, mode == MP_CARNAGE_PAUSE ? "B = back" : mode == MP_CARNAGE_PROMPT_ROOM ? "B = quit    A = back to room" : "B = quit    A = pick game", paper, RIGHT - col[0], 100, 70, 0);
 }
 
 /* The in-game SCOREBOARD (START held; the 7 s postgame delay, the outcome its title). theme: the menus'. */

@@ -17,6 +17,8 @@ int main(int argc,char **argv) {
     assert(!memcmp(guarded.b+20*6,expected+20*6,5*6));
     vmu_leaderboard_render(guarded.b,"LongPlayerName",8,7,8,65535,1,0);
     if(argc>1)save(argv[1],"maximum",guarded.b);
+    memset(expected,0,sizeof expected);vmu_lcd_fill(expected,1,1,46,7);vmu_lcd_text(expected,1,2,"8 LONGPLAY",0);
+    assert(!memcmp(guarded.b,expected,8*6));   /* a long name is cut at 8, no dash (Gouache 2026-11-09: BELLADON) */
     memset(expected,0,sizeof expected);vmu_lcd_text(expected,1,20,"KD 65535.00",1);
     assert(!memcmp(guarded.b+20*6,expected+20*6,5*6));
     vmu_leaderboard_render(guarded.b,"PEER",1,1,2,0,0,0);

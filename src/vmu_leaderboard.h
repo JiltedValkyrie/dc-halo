@@ -20,7 +20,6 @@ static inline void vmu_leaderboard_render(uint8_t *bmp, const char *name,
         char c=name[n]; if (c>='a' && c<='z') c=(char)(c-'a'+'A');
         label[n++]=vmu_font_has(c)?c:'?';
     }
-    if (n==8 && name[n]) label[7]='-';
     label[n]=0;
     vmu_lcd_fill(bmp,1,1,46,7);
     snprintf(line,sizeof line,"%u %s",place,label);

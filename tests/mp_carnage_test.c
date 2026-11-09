@@ -64,14 +64,14 @@ int main(void) {
     CHECK(said_c[find("5")] == MW_WHITE && said_c[find("Gad8008")] == MP_CARNAGE_PAPER_FEET);   /* the best of a column white, the rest the paper */
     CHECK(said_c[find_at("0", 500)] == MW_WHITE);   /* the fewest deaths */
     { int lit = 0; for (int i = 0; i < said_n; i++) if (said_x[i] == 410 && !strcmp(said[i], "1")) lit += said_c[i] == MW_WHITE; CHECK(lit == 2); }   /* every tied best */
-    CHECK(find("B =quit    A =pick game") >= 0 && said_y[find("B =quit    A =pick game")] == 410);
+    CHECK(find("B = quit    A = pick game") >= 0 && said_y[find("B = quit    A = pick game")] == 410);
     CHECK(accent == 0 && you_bar == 1 && scrim == 1);
     reset();
     mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_WAIT, 1);
-    CHECK(find("B =quit    A =pick game") < 0 && find("B =back") < 0 && said_c[find("Gad8008")] == MP_CARNAGE_PAPER_DOSSIER);   /* the first 5 s: no prompt */
+    CHECK(find("B = quit    A = pick game") < 0 && find("B = back") < 0 && said_c[find("Gad8008")] == MP_CARNAGE_PAPER_DOSSIER);   /* the first 5 s: no prompt */
     reset();
     mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PAUSE, 0);
-    CHECK(find("B =back") >= 0);
+    CHECK(find("B = back") >= 0);
 
     /* the scoreboard: place, name, score only; the viewer brightened; the panel behind */
     reset();
