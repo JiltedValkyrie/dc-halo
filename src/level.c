@@ -20586,7 +20586,10 @@ static void draw_projectiles(void) {
             const shz_vec3_t a = shz_vec3_init(t->a[0], t->a[1], t->a[2]), hit = shz_vec3_init(t->b[0], t->b[1], t->b[2]);
             const shz_vec3_t m = shz_vec3_lerp(a, hit, bullet_tracer_retreat(t->age, t->life));
             const float from[3] = { m.x, m.y, m.z };
+            const float old_min = streak_min_px;
+            streak_min_px = BT_MIN_PX;   /* #193: the floor of a bullet tracer (FIREFIGHT never takes this branch) */
             draw_streak(t->sheet, 1, t->b, from, t->size, 0xff000000u | (uint32_t)(r * k) << 16 | (uint32_t)(g * k) << 8 | (uint32_t)(b * k));
+            streak_min_px = old_min;
             continue;
         }
         float fade = 1.0f - t->age / t->life;

@@ -45,7 +45,8 @@ int main(void) {
     CHECK(bullet_tracer_retreat(0.0f, BT_LIFE_S) == 0.0f);
     CHECK(fabsf(bullet_tracer_retreat(BT_LIFE_S * 0.5f, BT_LIFE_S) - 0.5f) < 1e-6f);
     CHECK(bullet_tracer_retreat(BT_LIFE_S, BT_LIFE_S) == 1.0f);
-    CHECK(BT_LIFE_S == 0.35f && BT_BRIGHTNESS == 0.45f && BT_RGB == 0xfffff2dcu);   /* Gouache v2 2026-11-08 */
+    CHECK(BT_LIFE_S == 0.35f && BT_RGB == 0xfffff2dcu);   /* Gouache v2 2026-11-08 */
+    CHECK(BT_BRIGHTNESS == 0.65f && BT_SIZE_WU == 0.016f && BT_MIN_PX == 0.8f);   /* #193 Gouache B (her b9: a little more visible) */
     for (float a = 0.0f; a < BT_LIFE_S; a += 0.01f) {
         float s = bullet_tracer_scale(a, BT_LIFE_S);
         CHECK(s >= 0.0f && s <= BT_BRIGHTNESS);

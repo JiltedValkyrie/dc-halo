@@ -72,6 +72,8 @@ class Wiring(unittest.TestCase):
         dstreak = body_of(src, "static void draw_streak(", "\n}\n")
         self.assertIn("if (verts_left <= 12 || !fx_sheet_ready(sheet)) return;", dstreak)
         self.assertNotIn("gameplay", faint)
+        self.assertIn("streak_min_px = BT_MIN_PX;", faint)   # #193: its own floor, restored after
+        self.assertIn("streak_min_px = old_min;", faint)
         self.assertNotIn("damage", faint)
 
     def test_add_bullet_tracer_touches_only_the_tracer_pool(self):
