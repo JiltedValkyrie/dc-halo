@@ -86,6 +86,13 @@ class Layouts(unittest.TestCase):
     def test_morton(self):
         self.assertEqual(h2map.morton_index(4, 4)[:2].tolist(), [[0, 1, 4, 5], [2, 3, 6, 7]])
 
+    def test_morton_rectangle(self):
+        """#163: a wide level interleaves while y has bits, then x's remaining bits go on top; every offset used once."""
+        m = h2map.morton_index(8, 2)
+        self.assertEqual(m.tolist(), [[0, 1, 4, 5, 8, 9, 12, 13], [2, 3, 6, 7, 10, 11, 14, 15]])
+        self.assertEqual(sorted(h2map.morton_index(512, 128).ravel().tolist()), list(range(512 * 128)))
+        self.assertEqual(h2map.morton_index(2, 8)[:, 0].tolist(), [0, 2, 4, 6, 8, 10, 12, 14])
+
 
 class P8Bump(unittest.TestCase):
     def test_flat_index_and_unit_length(self):

@@ -52,6 +52,7 @@ BITMAP_FORMATS = {0: "a8", 1: "y8", 2: "ay8", 3: "a8y8", 6: "r5g6b5", 8: "a1r5g5
                   11: "a8r8g8b8", 14: "dxt1", 15: "dxt3", 16: "dxt5", 17: "p8_bump"}
 GOLDEN_ANGLE = 137.5077640500378   # degrees
 P8_FLAT, P8_LAST = 10, 255
+P8_CUT = 255   # #163: in an alpha-test shader's bump, index 255 is outside the cut-out (the leaf mask of palm_frond_a / treefol, CONFIRMED by eye on both)
 
 
 class H2Error(ValueError):
@@ -371,8 +372,8 @@ class H2Map:
         locator, = struct.unpack_from("<I", m, b + 0x1C)
         data = np.frombuffer(self.raw(locator, w * h), np.uint8)
         if flags & 8:   # swizzled
-            if w != h or w & (w - 1):
-                raise H2Error(f"{name}: swizzled P8 bump {w}x{h} is not a square power of two")
+            if w & (w - 1) or h & (h - 1):
+                raise H2Error(f"{name}: swizzled P8 bump {w}x{h} is not a power of two")
             return data[morton_index(w, h)]
         return data.reshape(h, w)
 
@@ -438,13 +439,19 @@ def skin_columns(ptype: int, pv: np.ndarray):
 
 
 def morton_index(w: int, h: int) -> np.ndarray:
-    """(h, w) array of the swizzled (Xbox Morton) offset of each texel of a square power of two level."""
+    """(h, w) array of the swizzled (Xbox Morton) offset of each texel of a power of two level: x and y bits interleave while both axes have
+    bits, the longer axis's remaining bits go on top (#163: the 512 x 128 palm_frond_a_bump; a square level is the plain interleave)."""
     x = np.arange(w)[None, :].repeat(h, 0)
     y = np.arange(h)[:, None].repeat(w, 1)
     out = np.zeros((h, w), np.int64)
-    for bit in range(max(w, h).bit_length()):
-        out |= ((x >> bit) & 1) << (2 * bit)
-        out |= ((y >> bit) & 1) << (2 * bit + 1)
+    bx, by, o = (w - 1).bit_length(), (h - 1).bit_length(), 0
+    for bit in range(max(bx, by)):
+        if bit < bx:
+            out |= ((x >> bit) & 1) << o
+            o += 1
+        if bit < by:
+            out |= ((y >> bit) & 1) << o
+            o += 1
     return out
 
 

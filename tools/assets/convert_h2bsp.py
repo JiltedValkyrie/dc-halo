@@ -227,14 +227,32 @@ def start_of(mp, lo, hi):
     return (float(c[0]), float(c[1]), float(c[2]), 0.0)
 
 
-def texture_entry(mp, name, kind, limit):
+def bump_cutout(mp, name, size):
+    """#163: the alpha of an alpha-test base whose own alpha is solid: 0 where the shader's P8 bump is index 255 (outside the leaf), else 255;
+    an 'L' image of `size`, or None when the bump is not a readable P8 bump."""
+    try:
+        idx = mp.p8_bump_indices(name)
+    except h2o.h2map.H2Error:
+        return None
+    from PIL import Image
+    m = Image.fromarray(np.where(idx == h2o.h2map.P8_CUT, 0, 255).astype(np.uint8), "L")
+    return m if m.size == size else m.resize(size, Image.NEAREST)
+
+
+def texture_entry(mp, name, kind, limit, alpha=None):
     """One Halo 2 bitmap as a bitmaps.pak entry (convert_bitmaps.py's own encoder: square side <= limit, mips, VQ from 32 x 32 up, colour format by alpha).
+    alpha: an alpha-test base's cut-out bump (h2_shader_roles alpha), used only when the base's own alpha is solid (#163).
     -> (orig w, orig h, side, fmt, flags, mips, blob), or None when the bitmap cannot be decoded."""
     try:
         img = mp.bitmap(name).convert("RGBA")
     except Exception:
         return None
     a = np.asarray(img)[..., 3]
+    if kind == roles.TEST and alpha and a.min() >= 250:
+        cut = bump_cutout(mp, alpha, img.size)
+        if cut is not None:
+            img.putalpha(cut)
+            a = np.asarray(cut)
     if kind in (cbm_opaque(), 2):
         img.putalpha(255)   # an opaque or additive material ignores the alpha (H2 keeps a specular / mask there)
         fmt = cbm.FMT_565
@@ -280,7 +298,7 @@ def material_table(b, mp, limit, tag_base, shaders=None, details=None):
         if r["base"]:
             leaf = r["base"].split(BS)[-1]
             if r["base"] not in tags:
-                e = texture_entry(mp, r["base"], r["kind"], HIRES_LIMIT if leaf in hires else limit)
+                e = texture_entry(mp, r["base"], r["kind"], HIRES_LIMIT if leaf in hires else limit, r.get("alpha"))
                 tags[r["base"]] = None if e is None else tag_base + len(entries)
                 if e:
                     entries.append((tags[r["base"]],) + e)
