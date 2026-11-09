@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import convert_bsp as cb  # noqa: E402
 import texanim as ta  # noqa: E402
 
-PICKS = {"b40": ["b40_foglamp", "b40_foglamp_fake"], "a50": ["volumetric light cone small", "volumetric light cone ground", "shuttle bay doors"]}
+PICKS = {"b40": ["b40_foglamp", "b40_foglamp_fake"], "a50": ["volumetric light cone small", "volumetric light cone ground", "shuttle bay doors", "dropshield tractor beam"]}
 
 
 def fake(path, index, blend="add", first="2d map", maps=3):
@@ -21,7 +21,7 @@ def fake(path, index, blend="add", first="2d map", maps=3):
 
 class PickRules(unittest.TestCase):
     def test_the_five_paths_pick_their_colour_map(self):
-        self.assertEqual(sorted(cb.COLOUR_STAGE_PICKS.values()), [1, 1, 1, 1, 3])
+        self.assertEqual(sorted(cb.COLOUR_STAGE_PICKS.values()), [1, 1, 1, 1, 3, 3])
         for path, idx in cb.COLOUR_STAGE_PICKS.items():
             self.assertEqual(cb.colour_stage_index(fake(path, idx, maps=4)), idx, path)
 
@@ -106,6 +106,87 @@ class RealData(unittest.TestCase):
             self.skipTest(f"a10 unavailable: {e!r}")
         self.assertEqual([t.path for t in m.find("schi") + m.find("sotr") if cb.colour_stage_index(Dep(t.cls, t.path, t.id, t))], [])
         self.assertEqual([t.path for t in m.find("schi") if cb.flow_base(Dep(t.cls, t.path, t.id, t))], [])   # no flowing material on a10: its BSP bake cannot change
+
+
+class DropshieldBeam(unittest.TestCase):
+    """#141 (Cortana's pick, option A): the Covenant dropship's tractor beam draws its `shield mask` (the blue) at 64 px, static, additive; the noise is not drawn.
+    The grav lift keeps its own two layers and base map (purple, the header colour, untouched)."""
+    BEAM = "vehicles\\c_dropship\\shaders\\dropshield tractor beam"
+    LIFT = "levels\\a50\\shaders\\grav lift energy"
+
+    def test_side_cap_is_the_mask_only(self):
+        import convert_bitmaps as cbm
+        noise = "characters\\jackal\\bitmaps\\shield noise"
+        prison = "levels\\a50\\devices\\prison door\\bitmaps\\prison energy door"
+        saved = cbm.MAP_ID
+        try:
+            for map_id in ("a30", "a50", "b30", "b40", "c10", "c40", "d20", "d40"):
+                cbm.MAP_ID = map_id
+                self.assertEqual(cbm.target_size("vehicles\\c_dropship\\bitmaps\\shield mask", 128, 128, "default", 256), (64, 0), map_id)
+                self.assertEqual(cbm.target_size(noise, 128, 128, "default", 256), (64, 0), map_id)   # round 2: the jackal shield noise, shared
+            cbm.MAP_ID = "a10"
+            self.assertEqual(cbm.target_size(noise, 128, 128, "default", 256), (128, 0))   # a10 keeps its noise at 128 px
+            self.assertEqual(cbm.target_size("vehicles\\c_dropship\\bitmaps\\shield mask", 128, 128, "default", 256), (64, 0))   # no beam on a10: never used
+            cbm.MAP_ID = "a50"
+            self.assertEqual(cbm.target_size(prison, 128, 128, "default", 256), (128, 0))   # the prison door draws energy plasma, not the noise
+        finally:
+            cbm.MAP_ID = saved
+
+    def test_scrub_removes_the_out_of_range_dirt(self):
+        import numpy as np
+        from PIL import Image
+        import convert_bitmaps as cbm
+        px = np.zeros((5, 5, 4), np.uint8)
+        px[..., 1] = 80
+        px[..., 2] = 20
+        px[..., 3] = 0
+        px[2, 2] = (0, 255, 0, 0)      # the dirt: alpha 0, G 255, above the source's own G max 163
+        px[1, 3] = (0, 255, 0, 40)     # out of range too, but alpha 40 > SCRUB_ALPHA: kept
+        img, n = cbm.scrub_outliers(Image.fromarray(px, "RGBA"), np.array([30, 163, 187]))
+        out = np.asarray(img)
+        self.assertEqual(n, 1)
+        self.assertEqual(out[2, 2].tolist(), [0, 80, 20, 0])   # the median of the 8 neighbours, alpha kept
+        self.assertEqual(out[1, 3].tolist(), [0, 255, 0, 40])
+        self.assertEqual(cbm.scrub_outliers(img, np.array([30, 163, 187]))[1], 0)   # nothing left: idempotent
+
+    def test_real_mask_has_no_out_of_range_near_transparent_texel(self):
+        import numpy as np
+        from PIL import Image
+        import halotags as ht
+        import convert_bitmaps as cbm
+        try:
+            m = ht.load_map("a50")
+        except Exception as e:  # noqa: BLE001
+            self.skipTest(f"a50 unavailable: {e!r}")
+        t = next(t for t in m.tags if t.path == "vehicles\\c_dropship\\bitmaps\\shield mask")
+        src = cbm.decode(m, t.node["bitmap data"][0]).convert("RGBA")
+        ref = np.asarray(src)[..., :3].reshape(-1, 3).max(axis=0)
+        img = src.resize((64, 64), Image.LANCZOS)
+        img, n = cbm.scrub_outliers(img, ref)
+        a = np.asarray(img).astype(int)
+        self.assertEqual(int(((a[..., 3] <= cbm.SCRUB_ALPHA) & (a[..., :3] > ref).any(axis=2)).sum()), 0)
+        self.assertEqual(n, 10)   # the a50 mask at 64 px: 10 texels out of range before the VQ (see the report)
+
+    def test_real_a50_beam_and_lift(self):
+        import halotags as ht
+        from halotags import Dep
+        import convert_bitmaps as cbm  # noqa: F401  (imported so the side cap is loaded with the picks)
+        try:
+            m = ht.load_map("a50")
+        except Exception as e:  # noqa: BLE001
+            self.skipTest(f"a50 unavailable: {e!r}")
+        beam = next(t for t in m.find("sotr") if t.path == self.BEAM)
+        d = Dep(beam.cls, beam.path, beam.id, beam)
+        mask = next(i for i, mp in enumerate(beam.node["maps"]) if mp["map"] and mp["map"].path == "vehicles\\c_dropship\\bitmaps\\shield mask")
+        self.assertEqual(cb.colour_stage_index(d), 3)
+        self.assertEqual(cb.base_map(d), (beam.node["maps"][mask]["map"].tag.index, 2))
+        self.assertEqual(ta.drawn_map(d)[0], 3)
+        self.assertEqual(ta.layer_rows([{"shader": d}]), [])
+        lift = next(t for t in m.find("schi") if t.path == self.LIFT)
+        dl = Dep(lift.cls, lift.path, lift.id, lift)
+        self.assertIsNone(cb.colour_stage_index(dl))
+        self.assertEqual(cb.base_map(dl), (3258, 2))   # captured before #141: the purple column's base map
+        self.assertEqual(len(ta.layer_rows([{"shader": dl}])), 2)
 
 
 if __name__ == "__main__":

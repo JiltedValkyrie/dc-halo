@@ -481,6 +481,10 @@ COLOUR_STAGE_PICKS = {
     "levels\\a50\\devices\\light_ceiling\\shaders\\volumetric light cone small": 1,
     "levels\\a50\\devices\\light_ground\\shaders\\volumetric light cone ground": 1,
     "levels\\a50\\devices\\shuttle bay doors\\shaders\\shuttle bay doors": 3,
+    # #141 (Cortana's pick, Lead ruling 2026-11-08, option A): the Covenant dropship's tractor beam. Its tag has no colour on the header (tint 0,0,0); the blue
+    # and the beam's shape are in map 3 `shield mask` (mean RGB 2/32/46, max 30/163/187), and map 0 `shield noise` (white) is the one the port drew, a white slab.
+    # DEPARTURE: the noise's slide and the stage combiner (noise x mask x constants) are lost; the mask draws static, additive, with no layers.
+    "vehicles\\c_dropship\\shaders\\dropshield tractor beam": 3,
 }
 
 
