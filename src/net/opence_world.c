@@ -364,6 +364,36 @@ int opence_world_take(opence_world_t *w, const void *frame, size_t bytes,
     printf("crossplay: %u host facts dropped in a row, match ended (protocol)\n",(unsigned)OPENCE_SOFT_RUN_MAX);
     return fail(w,OPENCE_WORLD_INVALID);
 }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+/* OpenCE network_client_manager.c:network_game_client_idle_postgame still
+ * drains final host messages. Keep only scores; never run object/gameplay
+ * callbacks or advance a simulation/sender epoch on the frozen report. */
+int opence_world_take_postgame(opence_world_t *w, const void *frame, size_t bytes,
+        enum opence_dist_transport transport) {
+    if (!w || !w->active || w->failure) return OPENCE_WORLD_INVALID;
+    opence_dist_iter_t it;
+    if (opence_dist_init(&it,frame,bytes,transport,OPENCE_DIST_FROM_HOST)!=1)
+        return soft(w,OPENCE_SOFT_FRAME);
+    if (it.tick<0) return soft(w,OPENCE_SOFT_CLOCK);
+    if (w->sender_clock && transport==OPENCE_DIST_UDP &&
+        ((int64_t)it.tick-w->sender_tick < -450 ||
+         (int64_t)it.tick-w->sender_tick > 450)) return 0;
+    opence_dist_view_t view;
+    int result, accepted=0;
+    while ((result=opence_dist_next(&it,&view))==1) {
+        if (view.tick<0) { soft(w,OPENCE_SOFT_CLOCK); continue; }
+        if (view.kind!=OPENCE_DIST_STATISTICS && view.kind!=OPENCE_DIST_RULES &&
+            view.kind!=OPENCE_DIST_COMPACT_STATE) continue;
+        int done=take_view(w,&view,it.batch);
+        if (done>0) accepted+=done;
+    }
+    if (result<0) soft(w,OPENCE_SOFT_FRAME);
+    if (accepted && (!w->sender_clock || newer((uint32_t)it.tick,w->sender_tick))) {
+        w->sender_tick=(uint32_t)it.tick; w->sender_clock=1;
+    }
+    return accepted;
+}
+#endif
 int opence_world_close(opence_world_t *w) {
     if (!w) return 0;
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG

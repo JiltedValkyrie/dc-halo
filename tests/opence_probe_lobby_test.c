@@ -63,7 +63,7 @@ int main(int argc,char **argv) {
     l->session.player_count=1;l->session.settings.player_count=1;++l->session.revision;
     tick(&m);tick(&m);
     CHECK(opence_lobby_probe_current(l) && l->phase==OPENCE_LOBBY_SESSION && !l->failure);
-    game_packet=23;tick(&m);CHECK(l->phase==OPENCE_LOBBY_CLOSING && l->finished);
+    game_packet=23;tick(&m);CHECK(l->phase==OPENCE_LOBBY_CLOSING); /* legacy probe has no POC finished field */
     tick(&m);link_state=NET_L_DOWN;tick(&m);
     block_loaded=block_ready=0;mp_net_native_probe_finish(l);finish(&m);
 

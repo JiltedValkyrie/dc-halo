@@ -68,7 +68,7 @@ typedef struct {
     uint32_t probe_request_ms; /* transport retry clock, never a simulation tick */
     uint16_t probe_retry_ms;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-    uint8_t probe_valid, probe_taken, probe_ready, finished; OPENCE_XP_MODEM_LOBBY_FIELDS
+    uint8_t probe_valid, probe_taken, probe_ready, finished; /* 0 active, 1 final scores drain, 2 report sealed */ OPENCE_XP_MODEM_LOBBY_FIELDS
     int8_t map; /* stock map row verified for this session, -1 none yet */
 #else /* POC-ONLY BASELINE */
     uint8_t probe_valid, probe_taken, probe_ready, probe_reserved; OPENCE_XP_MODEM_LOBBY_FIELDS
