@@ -127,6 +127,10 @@ def extract(level_text, extra=(), skip=(), markers=DEFAULT_MARKERS):
         text += '#include "bsp_xform.h"\n'
     if '#include "chunkvis.h"' in level_text:   # the chunk visibility sidecar type (chunkvis_t) level.c statics use
         text += '#include "chunkvis.h"\n'
+    if '#include "level_opt.h"' in level_text:   # LEVEL_HOT / LEVEL_DISPLAY (#157): level.c draw functions carry them
+        text += '#include "level_opt.h"\n'
+    if '#include "bsp_vpack.h"' in level_text:   # F-BSP-VPACK (#138): the packed vertex type level.c's chunk scratch uses
+        text += '#include "bsp_vpack.h"\n'
     if "strip_end" not in ix.by_name:
         text += "#define NO_STRIP_END 1\n"
     text += "\n".join(it.text for it in items if it.text.strip()) + "\n"

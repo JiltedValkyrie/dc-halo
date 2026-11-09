@@ -214,7 +214,7 @@ static void refuses_bad_v3(const char *path) {
     memcpy(&trigger_off, blob + 20, 4);
     memcpy(&aifire_off, blob + 52, 4);
     const uint8_t version = blob[4];   /* 10 (assets_build until it is rebuilt) or 11 (the spatter blocks) */
-    CHECK((version >= 10 && version <= 16) && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 10 to 16 and loads again");
+    CHECK((version >= 10 && version <= 17) && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 10 to 17 and loads again");
     {   /* v11: the rifle's grunt blood is a record; a v10 file has none (the accessor is NULL) */
         const wpn_trigger_def_t *rifle = weapon_trigger(WPN_RIFLE, 0);
         const wpn_projectile_def_t *bullet = rifle ? weapon_projectile(rifle->projectile_def) : NULL;
@@ -239,7 +239,7 @@ static void refuses_bad_v3(const char *path) {
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 3 is refused (this file's blocks are v6: the old reader would misread them)");
     blob[4] = 2;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 2 is refused");
-    blob[4] = 17;
+    blob[4] = 18;   /* v17 is the tracer cadence (#172, 58c09a37): 18 is the future */
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a future version is refused");
     blob[4] = version;
     const uint32_t defense_at = aifire_off + (version >= 13 ? 220u : 188u);   /* v7: the first AI fire row's defense index (after the v13 grenade floats) */

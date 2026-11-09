@@ -97,6 +97,7 @@ static void run_bsp(const char *path) {
     uint8_t *bsp = malloc((size_t)n);
     if (fread(bsp, 1, (size_t)n, f) != (size_t)n || memcmp(bsp, "DCBS", 4)) { printf("bad %s\n", path); fclose(f); free(bsp); return; }
     fclose(f);
+    if (bsp[4] >= 8) { printf("skip %s: DCBS v%u packs its vertices (20 B, #138 366b9b42): tests/bsp_vpack_test.c covers the unpack\n", path, (unsigned)bsp[4]); free(bsp); return; }
     uint32_t counts[7], offsets[7];
     memcpy(counts, bsp + 8, sizeof(counts)); memcpy(offsets, bsp + 64, sizeof(offsets));
     const bsp_chunk *chunks = (const bsp_chunk *)(bsp + offsets[2]);
