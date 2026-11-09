@@ -73,6 +73,12 @@ class FloodPopPins(unittest.TestCase):
         self.assertNotIn("((int)target[2]&2)", LEVEL)
         self.assertNotIn("flood_pop_at(FP_KIND_COMBAT,centre,a->kind==GP_CARRIER", LEVEL)
 
+    def test_blended_items_use_an_alpha_sheet(self):
+        # #196: the vent sheet ('smoke white c generic') is an additive picture, 1555 with opaque black round its dots (d20 cell 0: 58 % opaque black);
+        # draw_flood_pop blends the non-additive items at the tag alpha, so they take the smoke sheet (4444) like the skins and the cloud
+        self.assertNotIn("FX_SHEET_VENT", FLOOD_C)
+        self.assertIn("    out->sheet = FX_SHEET_SMOKE;\n    if (idx == 0) {", FLOOD_C)
+
     def test_tracker_row(self):
         gaps = (ROOT / "docs" / "plans" / "FEATURE_GAPS.md").read_text(encoding="utf-8")
         self.assertIn("| F-FLOOD-POP-C |", gaps)
