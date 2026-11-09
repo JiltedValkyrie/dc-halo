@@ -76,6 +76,14 @@ from arena_census import rasterise, CELL as RCELL  # noqa: E402
 ASSETS = ROOT / "assets_build"
 
 
+def float_dcb(path):
+    """A staged disc .dcb, or its float twin assets_build/<map>/bsp/<bsp>.dcb when the disc copy is packed (#138 pack_bsp: 20 B vertices, version 8)."""
+    path = Path(path)
+    with open(path, "rb") as fh:
+        packed = struct.unpack("<4xI", fh.read(8))[0] == 8
+    return path.parents[3] / path.parents[1].name / "bsp" / path.name if packed else path
+
+
 def row(m, arena, bsp, cx, cy, radius, label, name, pick, **kw):
     """One arena (see the docstring). The defaults are today's: barrier on, raster floors, near 10, ring 5, the trace from 25 wu up."""
     r = dict(map=m, arena=arena, bsp=bsp, cx=cx, cy=cy, radius=radius, label=label, name=name, pick=pick, barrier=1, floor="raster",
@@ -600,6 +608,7 @@ SEAL_DOOR_NEAR = 1.0     # wu: the machine row's origin to the portal's centre (
 
 def dcb_portals(path):
     """The render portals of a .dcb: [(front, back, vertices (n, 3))] (convert_bsp.py: portal 28 B, portal vertex 12 B)."""
+    path = float_dcb(path)
     data = Path(path).read_bytes()
     with open(path, "rb") as fh:
         _, counts, _, _, _, offs, _ = read_dcb_header(fh)
@@ -621,7 +630,7 @@ def cluster_lookup(coll, bsp_dir, bsp):
         if d[o:o + 4] == b"DCLF":
             lc = np.frombuffer(d, "<i2", struct.unpack_from("<I", d, o + 4)[0], o + 8)
             return lambda p: (int(lc[lf]) if 0 <= (lf := coll.leaf(p)) < len(lc) else -1)
-    ch = read_dcb(Path(bsp_dir) / f"{bsp}.dcb").chunks
+    ch = read_dcb(float_dcb(Path(bsp_dir) / f"{bsp}.dcb")).chunks
     boxes = [(int(c), ch["lo"][ch["cluster"] == c].min(0), ch["hi"][ch["cluster"] == c].max(0)) for c in np.unique(ch["cluster"])]
 
     def by_box(p):
@@ -1065,7 +1074,7 @@ def main(argv=None):
             continue
         m, bsp = r["map"], r["bsp"]
         if (m, bsp) not in cache:
-            cache[(m, bsp)] = rasterise(read_dcb(ASSETS / "disc" / m / "bsp" / f"{bsp}.dcb"))
+            cache[(m, bsp)] = rasterise(read_dcb(float_dcb(ASSETS / "disc" / m / "bsp" / f"{bsp}.dcb")))
         b = bake_arena(r, cache[(m, bsp)])
         print(f"{r['label']}: start ({b['starts'][0][0]:.2f}, {b['starts'][0][1]:.2f}, {b['z']:.2f}), {b['valid']} cells, ring {len(b['ring'])}, spawns {len(b['spawns'])} "
               f"({b['hidden']} hidden), decks {b['decks']}, vehicles {len(b['vehicles'])}, drive {len(b['drive'])}")
