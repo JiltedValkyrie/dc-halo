@@ -152,6 +152,9 @@ def cine_twin_candidate(path, map_id=None):
 # have no PVR mip chain; texcap therefore keeps this authored exception intact at every quality level.
 WIDE_BITMAP_SIZES = {
     "levels\\a10\\bitmaps\\panel strip": (1024, 128),
+    # #200 (her b9: the PILLAR OF AUTUMN name on the hull; Lead GO 2026-11-09): the 1024 x 128 registry strip (one 8-vertex patch, a10_space) was squeezed 8:1 into a 128 square
+    # (VQ 7,510 B, the word soft and blocky); a 512 x 64 rectangle keeps its aspect at half the Xbox detail: VQ 10,240 B (+2,730 B VRAM, a10_space only), no mips. DREAMCAST ADAPTATION (VRAM).
+    "scenery\\vehicles\\poa\\bitmaps\\poa-registry": (512, 64),
 }
 
 # #141 (Lead ruling 2026-11-08, VRAM): the dropship tractor beam's colour map (convert_bsp COLOUR_STAGE_PICKS). At 128 px ARGB4444 VQ with its mips it is 7,510 B
