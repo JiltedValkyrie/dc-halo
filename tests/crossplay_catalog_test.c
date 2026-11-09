@@ -16,8 +16,10 @@ static int failures;
 /* 24 field tail after hosting: protocol machines gametype caps title pack tag playlist label */
 #define OLD8(inv,map,eng,pl,max,open,ver) inv "\tHost\t" map "\t" eng "\t" pl "\t" max "\t" open "\t" ver "\n"
 
+static const crossplay_limits_t *limits; /* NULL: the table in force */
+static crossplay_limits_t no_dedicated;  /* the table in force, dedicated servers refused */
 static int parse(const char *s, int route) {
-    crossplay_catalog_init(&c, store, CROSSPLAY_ROWS, route, crossplay_limits());
+    crossplay_catalog_init(&c, store, CROSSPLAY_ROWS, route, limits ? limits : crossplay_limits());
     crossplay_catalog_feed(&c, s, strlen(s));
     return crossplay_catalog_finish(&c);
 }
@@ -58,6 +60,12 @@ int main(int argc, char **argv) {
     CHECK(one(OLD8(INV_A, "bloodgulch", "2", "2", "2", "1", "42"), 1) == CP_REASON_FULL);
     /* Age, hosting and label fields. */
     CHECK(one(INV_A "\tH\tbloodgulch\t2\t0\t2\t1\t42\t9999\n", 1) == CP_REASON_STALE);
+    /* Dedicated servers are joinable in the table in force (a v42 dedicated server admits broadband consoles);
+     * a table that refuses them still sees the hosting field, both label forms. */
+    CHECK(crossplay_limits()->allow_dedicated);
+    CHECK(one(INV_A "\tH\tbloodgulch\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n", 1) == CP_REASON_CANDIDATE);
+    CHECK(one(INV_A "\tH\tbloodgulch\t2\t0\t2\t1\t42\t2\t0\t0\t\t\t\t\topence\t\tSlayer\t\t\t\t\t\topence_server\n", 1) == CP_REASON_CANDIDATE);
+    no_dedicated = *crossplay_limits(); no_dedicated.allow_dedicated = 0; limits = &no_dedicated;
     CHECK(one(INV_A "\tH\tbloodgulch\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n", 1) == CP_REASON_DEDICATED);
     CHECK(one(INV_A "\tH\tbloodgulch\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tplayer\tdelta\tpc_linux:2\n", 1) == CP_REASON_CANDIDATE);
     CHECK(one(INV_A "\tH\tbloodgulch\t2\t0\t2\t1\t42\t2\t0\t0\t\t\t\t\topence\t\tSlayer\t\t\t\t\t\topence_server\n", 1) == CP_REASON_DEDICATED);
@@ -65,6 +73,7 @@ int main(int argc, char **argv) {
     /* A label that only starts like the word is not one; extra fields ignored. */
     CHECK(one(INV_A "\tH\tbloodgulch\t2\t0\t2\t1\t42\t2\t0\t0\t\t\t\t\t\t\t\t\t\t\t\t\topence_serverX\textra\tmore\n", 1) == CP_REASON_CANDIDATE);
     CHECK(one(INV_A "\tH\tbloodgulch\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc\tdedicatedly\n", 1) == CP_REASON_CANDIDATE);
+    limits = NULL;
     /* Malformed rows drop and count. */
     CHECK(parse("short\tH\tm\t2\t0\t2\t1\t42\n", 1) == CP_ERR_NO_VALID_ROWS && c.malformed == 1);
     CHECK(parse("gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg\tH\tm\t2\t0\t2\t1\t42\n", 1) == CP_ERR_NO_VALID_ROWS);
@@ -141,6 +150,11 @@ int main(int argc, char **argv) {
         const char *s = OLD8(INV_A, "levels\\test\\bloodgulch\\bloodgulch", "2", "1", "2", "1", "42")
                         INV_B "\tH\tbloodgulch\t2\t0\t2\t1\t42\t3\t0\t0\tr\tNA\tpc\tdedicated\n";
         crossplay_catalog_init(&c, store, CROSSPLAY_ROWS, 1, crossplay_limits());
+        for (size_t i = 0; s[i]; i++) crossplay_catalog_feed(&c, s + i, 1);
+        CHECK(crossplay_catalog_finish(&c) == CP_OK && c.count == 2);
+        CHECK(c.rows[0].reason == CP_REASON_CANDIDATE && c.rows[1].reason == CP_REASON_CANDIDATE);
+        /* Hosting detection survives byte-at-a-time chunks: seen through a table that refuses dedicated. */
+        crossplay_catalog_init(&c, store, CROSSPLAY_ROWS, 1, &no_dedicated);
         for (size_t i = 0; s[i]; i++) crossplay_catalog_feed(&c, s + i, 1);
         CHECK(crossplay_catalog_finish(&c) == CP_OK && c.count == 2);
         CHECK(c.rows[0].reason == CP_REASON_CANDIDATE && c.rows[1].reason == CP_REASON_DEDICATED);

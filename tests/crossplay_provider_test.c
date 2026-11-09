@@ -301,6 +301,20 @@ static void provider_tests(void) {
         CHECK(v->rows[0].joinable && !strcmp(v->rows[0].name, "Veh"));
         route_on = 0;
     }
+    {   /* An unpinned dedicated v42 server: joinable on broadband (allow_dedicated), never on a modem (pins only). */
+        static const char *const ded = INV4 "\tDed\thangemhigh\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+        reset(); route_on = 1; modem_on = 0; set_reply(ded); crossplay_provider_refresh(); drain();
+        int seen = 0;
+        for (unsigned i = 0; i < v->count; i++)
+            if (!strcmp(v->rows[i].name, "Ded")) { seen = 1; CHECK(!v->rows[i].official && v->rows[i].joinable && v->rows[i].reason == CP_REASON_CANDIDATE); }
+        CHECK(seen);
+        reset(); route_on = 1; modem_on = 1; set_reply(ded); crossplay_provider_refresh(); drain();
+        seen = 0;
+        for (unsigned i = 0; i < v->count; i++)
+            if (!strcmp(v->rows[i].name, "Ded")) { seen = 1; CHECK(!v->rows[i].official && !v->rows[i].joinable && v->rows[i].reason == CP_REASON_MODEM); }
+        CHECK(seen);
+        modem_on = 0; route_on = 0;
+    }
     /* Everything released at the end. */
     crossplay_provider_cancel();
     for (int i = 0; i < 20000 && !crossplay_provider_drained(); i++) { crossplay_provider_poll(); usleep(50); }
@@ -334,14 +348,15 @@ static void official_tests(void) {
     ca_present = 1;
     crossplay_provider_cancel();
     while (!crossplay_provider_drained()) crossplay_provider_poll();
-    /* Both dedicated, same list fields: only the key hash in the invite earns the row. */
+    /* Both dedicated, same list fields: only the key hash in the invite earns the official row.
+     * The copy that takes the official name stays an ordinary listed server: joinable (a dedicated v42 server), never official. */
     { static char two[800]; const char *tail = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
       snprintf(two, sizeof two, "%s\tHalo Dreamcast\thangemhigh%s%s\t" OFFICIAL_NAME "\thangemhigh%s",
                OFFICIAL_INV, tail, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", tail);
       fetch(two);
       CHECK(v->count == 2 && !v->feed_down);
       CHECK(v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh"));
-      CHECK(!v->rows[1].official && !v->rows[1].joinable && v->rows[1].reason == CP_REASON_DEDICATED);
+      CHECK(!v->rows[1].official && v->rows[1].joinable && v->rows[1].reason == CP_REASON_CANDIDATE);
       /* Line 2 of the file is not official on broadband. */
       CHECK(crossplay_official_count() == 2 && !crossplay_official_is(INV4) && pins_reads == 1); }
     /* Security review S3-5: a row carrying the official key hash under another token, listed first and refused (version 41), neither greys out
@@ -422,11 +437,10 @@ static void modem_pin_tests(void) {
           CHECK(v->rows[p].official && v->rows[p].joinable && !strcmp(v->rows[p].name, names[p]));
       for (unsigned i = 3; i < v->count; i++)
           CHECK(!v->rows[i].official && !v->rows[i].joinable && v->rows[i].reason != CP_REASON_CANDIDATE);
-      /* The same disc on broadband: pins first and joinable; the player host joins, the stranger dedicated server is listed and refused. */
+      /* The same disc on broadband: pins first, the others joinable too (dedicated v42 allowed). */
       modem_on = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
       CHECK(v->count == 5);
-      for (unsigned i = 0; i < v->count; i++)
-          CHECK(v->rows[i].official == (i < 3) && v->rows[i].joinable == (strcmp(v->rows[i].name, "Stranger") != 0));
+      for (unsigned i = 0; i < v->count; i++) CHECK(v->rows[i].joinable && v->rows[i].official == (i < 3));
       CHECK(v->pins == 3 && pins_reads == 1); }
     /* Security review S3-5 on a modem: a refused row with PIN1's key hash under another token, listed before the real TEST 1, does not take
      * its place, and the real row is not demoted to an ordinary refused row: three official rows, joinable, and nothing else. */
@@ -443,7 +457,7 @@ static void modem_pin_tests(void) {
 #endif
 #ifdef MODEM_NOPINS_TEST
 /* Modem profile, a disc with no XPPINS.CFG: no official server. With crossplay on a modem joins nothing
- * (every row refused; the page says no official servers); broadband still lists every v42 server and joins player hosts. */
+ * (every row refused; the page says no official servers); broadband still lists and joins every v42 server. */
 static void modem_nopin_tests(void) {
     const directory_browser_view_t *v = crossplay_provider_view();
     static const char *const list = INV4 "\tDed\thangemhigh\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n"
@@ -451,9 +465,8 @@ static void modem_nopin_tests(void) {
     route_on = 1; modem_on = 1;
     fetch(list);
     CHECK(v->state == DB_READY && v->count == 2 && v->pins == 0 && !v->feed_down);
-    for (unsigned i = 0; i < v->count; i++)   /* the dedicated row keeps its own refusal */
-        CHECK(!v->rows[i].official && !v->rows[i].joinable &&
-              v->rows[i].reason == (strcmp(v->rows[i].name, "Ded") ? CP_REASON_MODEM : CP_REASON_DEDICATED));
+    for (unsigned i = 0; i < v->count; i++)
+        CHECK(!v->rows[i].official && !v->rows[i].joinable && v->rows[i].reason == CP_REASON_MODEM);
     /* Feed down: nothing to show, an error, not an official row. */
     now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL;
     crossplay_provider_refresh(); drain();
@@ -462,8 +475,7 @@ static void modem_nopin_tests(void) {
     crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
     modem_on = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
     CHECK(v->count == 2);
-    for (unsigned i = 0; i < v->count; i++)   /* broadband: the player host joins; a dedicated server stays refused */
-        CHECK(!v->rows[i].official && v->rows[i].joinable == (strcmp(v->rows[i].name, "Ded") != 0));
+    for (unsigned i = 0; i < v->count; i++) CHECK(v->rows[i].joinable && !v->rows[i].official);
     CHECK(pins_reads == 1 && !crossplay_official_exists());
     crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
 }
