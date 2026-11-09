@@ -3468,6 +3468,22 @@ static void page_experience(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
+/* #212 the first start's last question (menu.c PAGE_FILTER_ASK; Gouache's strings, the EXPERIENCE page's bones): rows = VIDEO_CRT_*, the VIDEO row's notes, the next-load change dim under it. */
+static void page_filter_ask(page_t *p, const menu_t *m) {
+    static const char *const notes[VIDEO_CRT_COUNT] = { "A clean picture.", "An old flat TV: fine lines, colour dots, a soft glow.",
+        "Teleport back to the year 2001, slam sugary beverages and crunchy snacks.", "Wood paneling, a haze of smoke, a tube older than the couch." };   /* the VIDEO FILTER row's (filter_choice) */
+    static const mw_hint_t hints[2] = { { MW_BTN_A, "CHOOSE" }, { MW_BTN_B, "NO FILTER" } };
+    const int row = m->filter_row < VIDEO_CRT_COUNT ? m->filter_row : VIDEO_CRT_OFF;
+    begin(p, "TV FILTER", 0, 0);
+    for (int i = 0; i < VIDEO_CRT_COUNT; i++) list_row(p, i, crt_filter_names[i], NULL, i == row);
+    card_t c = { 0 };
+    c.note = notes[row];
+    c.status = row == VIDEO_CRT_TV ? "Anti-aliasing turns off at the next load." : row == VIDEO_CRT_GRAMPA ? "Resolution goes to 320x240 at the next load. Anti-aliasing stays on." : NULL;
+    c.extra = "Want a TV filter? You can change it later in VIDEO.";
+    card_draw(p, &c);
+    footer(p, hints, 2, NULL, 0);
+}
+
 static void page_scheme_warn(page_t *p, const menu_t *m) {
     begin(p, "DUAL STICK", 0, 0);
     list_row(p, 0, "KEEP DUAL STICK", NULL, m->scheme_warn_choice == 0);
@@ -4005,6 +4021,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
     if (m->page == PAGE_EXTRAS) { page_extras(&p, m); return 1; }   /* outside the menu_page_t list (menu.h), in both ELFs */
     if (m->page == PAGE_ACHIEVEMENTS) { page_achievements(&p, m); return 1; }
     if (m->page == PAGE_SKULLS) { page_skulls(&p, m); return 1; }
+    if (m->page == PAGE_FILTER_ASK) { page_filter_ask(&p, m); return 1; }   /* #212: outside the menu_page_t list, both ELFs */
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;
         case PAGE_MAIN: page_main(&p, m); return 1;

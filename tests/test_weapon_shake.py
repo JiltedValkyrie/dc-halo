@@ -54,7 +54,7 @@ class Pins(unittest.TestCase):
         st, sh = read("src/settings.c"), read("src/settings.h")
         self.assertIn("#define SETTINGS_SIZE 345", sh)
         self.assertIn("#define SETTINGS_SIZE_OPTIONAL_SHAKE 344", sh)
-        self.assertIn("out[SETTINGS_SIZE - 1] = (uint8_t)(m->weapon_shake ? 0 : 1);", st)
+        self.assertIn("out[SETTINGS_SIZE - 1] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0));", st)   # #212: bit 1 beside it
         self.assertIn("m->weapon_shake = size > SETTINGS_SIZE_OPTIONAL_SHAKE ? !(data[SETTINGS_SIZE_OPTIONAL_SHAKE] & 1) : 1;", st)
         self.assertIn("#define VERSION 43", st)   # no version step
 
