@@ -29,6 +29,7 @@
 #include "mp_engine.h"
 #include "mp_nav.h"
 #include "weapon.h"   /* WPN_* (the personas' weapon_pref) */
+#include "mp_bot_style.h"   /* #169 S2: the personas' pickup / dwell / range rows */
 
 #define MP_BOT_ROUTE 48              /* route nodes a bot keeps (a longer route is planned again from where it stops) */
 #define MP_BOT_EYE_WU 0.62f          /* eye above the feet (standing camera height, HYPOTHESIS from the cyborg tag) */
@@ -158,6 +159,9 @@ static inline const mp_bot_persona_t *mp_bot_persona_row(unsigned i) {
     };
     return i < MP_PERSONA_COUNT ? &rows[i] : NULL;
 }
+_Static_assert(MP_STYLE_ROWS == MP_PERSONA_COUNT, "one style row a persona (mp_bot_style.h)");
+#define MP_BOT_VULTURE_NEAR_WU 4.0f    /* #169 S2: a VULTURE watches the power spot from a node 4..12 wu off it (not on it), the highest */
+#define MP_BOT_VULTURE_FAR_WU 12.0f
 
 typedef struct {   /* one player of the match (the human or a bot), by player index */
     float pos[3], vel[3];   /* feet; wu a second */
@@ -239,6 +243,7 @@ typedef struct {
     uint8_t stuck_n, stuck_walk;    /* stuck_walk: ticks it walked since the last progress (a hold before a walk does not count) */
     float stuck_ref[2];            /* where the last 0.5 wu of progress ended, and when */
     int32_t stuck_tick, unstick_until;
+    int32_t dwell_until;            /* #169 S2: it stands at the wander node it reached until here (0: not stopped there yet) */
     float unstick_dir[2];
     float local_ref[2];             /* #40 cause 2 (mp_bot_local_blocked): where the short fight move's last MP_BOT_LOCAL_TICKS window began, when, the last tick it was asked */
     int32_t local_tick, local_last, side_until;   /* side_until: a back-off into a wall sidesteps until here */
@@ -280,6 +285,7 @@ static inline shz_vec3_t mp_bot_v(const float p[3]) { return shz_vec3_init(p[0],
 static inline shz_vec3_t mp_bot_eye(const float p[3]) { return shz_vec3_init(p[0], p[1], p[2] + MP_BOT_EYE_WU); }
 
 static inline const mp_bot_persona_t *mp_bot_persona(const mp_bot_t *b) { return mp_bot_persona_row(b->persona); }
+static inline const mp_bot_style_t *mp_bot_style(const mp_bot_t *b) { return mp_bot_style_row(b->persona); }   /* #169 S2, NULL with no persona */
 
 /* How long a target not sensed is still known: MP_BOT_MEMORY_TICKS, x (1 + 3 x aggression) with a persona. */
 static inline int32_t mp_bot_memory(const mp_bot_t *b) {
@@ -547,8 +553,9 @@ static inline int mp_bot_item_wanted(const mp_bot_t *b, const mp_bot_world_t *w,
     if (it->kind == MP_ITEM_FLIP) return it->present && (!it->respawn_tick || it->respawn_tick == b->self + 1);   /* #207: one bot a vehicle, the claimer */
     if (it->present) return 1;
     const mp_bot_persona_t *p = mp_bot_persona(b);
+    const mp_bot_style_t *st = mp_bot_style(b);
     const int32_t left = it->respawn_tick - w->tick;
-    return p && p->power_timer && it->kind == MP_ITEM_POWER && it->respawn_tick && left >= 0 && left <= MP_BOT_POWER_EARLY_TICKS;
+    return p && (p->power_timer || st->pick == MP_PICK_RUSH) && it->kind == MP_ITEM_POWER && it->respawn_tick && left >= 0 && left <= MP_BOT_POWER_EARLY_TICKS;
 }
 
 /* Where a bot wanders around: the spawn's node, or for a camper the highest node within roam_radius of the spawn (Scholar: the base roof, the tombstones). */
@@ -563,6 +570,19 @@ static inline void mp_bot_set_anchor(mp_bot_t *b, const mp_bot_world_t *w) {
         for (int i = 0; i < w->nav->node_count; i++) {
             const float *q = w->nav->nodes[i].pos;
             if (q[2] > top && shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(q)) <= r2) { top = q[2]; b->anchor = (int16_t)i; }
+        }
+    }
+    const mp_bot_style_t *st = mp_bot_style(b);
+    if (b->anchor < 0 && p && st->pick == MP_PICK_VULTURE) {   /* #169 S2: the power spot nearest within twice its roam, watched from the highest node 4..12 wu off it */
+        const float r2 = 4.0f * (float)p->roam_radius * (float)p->roam_radius;
+        int pw = -1;
+        float pd = r2;
+        for (int i = 0; i < w->item_count; i++)
+            if (w->item[i].kind == MP_ITEM_POWER) { const float d = shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(w->item[i].pos)); if (d <= pd) { pd = d; pw = i; } }
+        float top = -3.4e38f;
+        for (int i = 0; pw >= 0 && i < w->nav->node_count; i++) {
+            const float *q = w->nav->nodes[i].pos, d = shz_vec3_distance_sqr(mp_bot_v(q), mp_bot_v(w->item[pw].pos));
+            if (q[2] > top && d >= MP_BOT_VULTURE_NEAR_WU * MP_BOT_VULTURE_NEAR_WU && d <= MP_BOT_VULTURE_FAR_WU * MP_BOT_VULTURE_FAR_WU) { top = q[2]; b->anchor = (int16_t)i; }
         }
     }
     if (b->anchor < 0) b->anchor = (int16_t)mp_nav_nearest(w->nav, me);
@@ -591,10 +611,11 @@ static inline void mp_bot_roam(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_
         if (shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(m)) <= MP_BOT_FOLLOW_WU * MP_BOT_FOLLOW_WU) return;   /* close enough: holds, covers */
         if (shz_vec3_distance_sqr(mp_bot_v(m), mp_bot_v(b->goal_pos)) <= MP_BOT_FOLLOW_WU * MP_BOT_FOLLOW_WU * 0.25f) mp_bot_go(b, w, b->goal_pos, o);   /* the mate moved little: same goal, no node search */
         else mp_bot_go(b, w, m, o);
-        b->goal_item = -1;
+        b->goal_item = -1; b->dwell_until = 0;
         return;
     }
     const mp_bot_persona_t *p = mp_bot_persona(b);
+    const mp_bot_style_t *st = mp_bot_style(b);
     if (b->goal_item >= 0 && (b->goal_item >= w->item_count || !mp_bot_item_wanted(b, w, b->goal_item))) b->goal_item = -1;
     const int give_up = b->plan_failed && w->tick >= b->plan_tick;   /* no route a second ago: another goal */
     if (give_up) {
@@ -609,13 +630,29 @@ static inline void mp_bot_roam(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_
         for (int i = 0; i < w->item_count; i++) {
             const mp_item_t *it = &w->item[i];
             if (i == b->skip_item || !mp_bot_item_wanted(b, w, i)) continue;
-            const float value = it->value ? (float)it->value : (float)MP_BOT_AMMO_VALUE;   /* value 0 and wanted: an ammo pack */
-            const float score = value * mp_bot_pref_mul(p, it->wpn) / (1.0f + shz_vec3_distance(mp_bot_v(me), mp_bot_v(it->pos)) * 0.1f);
+            const float d = shz_vec3_distance(mp_bot_v(me), mp_bot_v(it->pos));
+            const int gun = it->kind == MP_ITEM_WEAPON || it->kind == MP_ITEM_POWER, rush = st && st->pick == MP_PICK_RUSH;
+            if (gun && st && st->pick == MP_PICK_OPPORTUNIST && d > (float)st->near_wu * (it->kind == MP_ITEM_POWER ? 2.0f : 1.0f)) continue;   /* #169 S2: only what is near */
+            const float value = (it->value ? (float)it->value : (float)MP_BOT_AMMO_VALUE) * (rush && it->kind == MP_ITEM_POWER ? 2.0f : 1.0f);   /* value 0 and wanted: an ammo pack; RUSH: power x2 */
+            const float score = value * mp_bot_pref_mul(p, it->wpn) / (1.0f + d * (rush ? 0.04f : 0.1f));   /* RUSH crosses the map for it */
             if (score > best) { best = score; b->goal_item = (int16_t)i; }
         }
+        const int g = b->goal_item;
+        if (g >= 0 && g < MP_BOT_ITEM_BITS && st && st->pick == MP_PICK_SOMETIMES && (w->item[g].kind == MP_ITEM_WEAPON || w->item[g].kind == MP_ITEM_POWER) &&
+            mp_bot_rand(b) * 100.0f < (float)st->ignore_pct) {   /* #169 S2: this gun lies until its spot refills (mp_bots_item_refill); one roll a refill */
+            b->items_done[(unsigned)g >> 5] |= 1u << ((unsigned)g & 31u);
+            b->goal_item = -1;
+        }
     }
-    if (b->goal_item >= 0) { mp_bot_go(b, w, w->item[b->goal_item].pos, o); return; }
+    if (b->goal_item >= 0) { b->dwell_until = 0; mp_bot_go(b, w, w->item[b->goal_item].pos, o); return; }
     if (w->nav && w->nav->node_count) {
+        const int there = b->goal_node >= 0 && b->goal_node < w->nav->node_count && b->route_i >= b->route_n && !b->need_route && !b->route_more &&
+            shz_vec2_distance_sqr(shz_vec2_init(me[0], me[1]), shz_vec2_init(w->nav->nodes[b->goal_node].pos[0], w->nav->nodes[b->goal_node].pos[1])) <= MP_BOT_NODE_WU * MP_BOT_NODE_WU;
+        if (there && !give_up && st && st->dwell) {   /* #169 S2 (her profile: she stops 3-4 s; a camper sits its nest crouched): stand a while (the stuck watch names it HOLD) */
+            if (!b->dwell_until) b->dwell_until = w->tick + (int32_t)st->dwell * 30 + (int32_t)(mp_bot_rand(b) * 30.0f);
+            if (w->tick < b->dwell_until) { o->crouch = st->dwell >= MP_STYLE_NEST_S; return; }
+        }
+        b->dwell_until = 0;
         if (b->goal_node < 0 || give_up || (b->route_i >= b->route_n && !b->need_route && !b->route_more)) {   /* reached, never had or cannot reach a wander node: another */
             const int n = mp_bot_wander_node(b, w);
             mp_bot_go(b, w, w->nav->nodes[n].pos, o);
@@ -886,7 +923,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         b->goal_node = MP_NAV_NONE; b->goal_item = b->skip_item = -1;
         memset(b->items_unreach, 0, sizeof(b->items_unreach));   /* a new spawn: another place, other routes */
         b->tb_n = 0; b->hold_until = 0; b->wall_until = 0;   /* a death ends a teabag, a cover hold and a wall hold */
-        b->stuck_why = MP_STUCK_NONE; b->stuck_n = 0; b->unstick_until = 0;
+        b->stuck_why = MP_STUCK_NONE; b->stuck_n = 0; b->unstick_until = 0; b->dwell_until = 0;
         return;
     }
     if (b->state == MP_BOT_DEAD) {
@@ -911,7 +948,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
             if (w->tick < b->hold_until) next = MP_BOT_RETREAT; else b->hold_until = 0;
         }
     }
-    if (next != b->state) { b->state = (uint8_t)next; b->state_tick = w->tick; b->goal_item = -1; }
+    if (next != b->state) { b->state = (uint8_t)next; b->state_tick = w->tick; b->goal_item = -1; b->dwell_until = 0; }
     switch (b->state) {
     case MP_BOT_ROAM: mp_bot_roam(b, w, o); break;
     case MP_BOT_ENGAGE: mp_bot_engage(b, w, s, o); break;
