@@ -76,7 +76,8 @@ class Wiring(unittest.TestCase):
         self.assertIn("gameplay.actors[i].id==id", body)       # by the actor's id, as the other events are
 
     def test_draw(self):
-        fn = self.level[self.level.index("static void draw_sentinel_beams(void) {"):self.level.index("static void draw_loot_beacons(void) {")]
+        a = self.level.index("static void draw_sentinel_beams(void) {")
+        fn = self.level[a:self.level.index("\n}", a)]   # the function only (#177: vtail_streaks sits further down with its own draw_streak)
         self.assertIn("verts_left <= SBM_VERTS || (!walk_mode && !cinema_mode)", fn)   # a budget guard; the campaign draws it too, cutscenes use their own fx
         self.assertEqual(fn.count("draw_streak(FX_SHEET_FLASH, 1,"), 2)               # additive body + core: 8 vertices a beam
         self.assertIn("streak_min_px = SBM_MIN_PX", fn)

@@ -47,14 +47,14 @@ class Wiring(unittest.TestCase):
     def test_tail_lights_are_the_brake_flag(self):
         body = function("draw_vehicle_lights")
         self.assertIn("const float tail = (t->marker_taillight >= 0 && (v->flags & VEH_F_BRAKE)) ? 1.0f : 0.0f;", body)
-        self.assertIn("vlight_glow(v, &vp, t->marker_taillight, -1.0f, VLIGHT_TAIL_NEAR, VLIGHT_TAIL_FAR, tail, tail_rgb);", body)
+        self.assertIn("vlight_glow(v, &vp, t->marker_taillight, -1.0f, VLIGHT_TAIL_NEAR, VLIGHT_TAIL_FAR, tail, tail_rgb, 0);", body)
 
     def test_headlights_follow_seat_power_and_the_flashlight_switch(self):
         body = function("draw_vehicle_lights")
         self.assertIn("const float seat = v->seat_power[0] < 0.0f ? 0.0f : v->seat_power[0] > 1.0f ? 1.0f : v->seat_power[0];", body)
         self.assertIn("const float head_on = flash.power;", body)
         self.assertIn("const float head = (t->marker_headlight >= 0 && head_on > 0.0f) ? seat * head_on : 0.0f;", body)
-        self.assertIn("vlight_glow(v, &vp, t->marker_headlight, 1.0f, VLIGHT_HEAD_NEAR, VLIGHT_HEAD_FAR, head, head_rgb);", body)
+        self.assertIn("vlight_glow(v, &vp, t->marker_headlight, 1.0f, VLIGHT_HEAD_NEAR, VLIGHT_HEAD_FAR, head, head_rgb, 1);", body)
 
     def test_no_cinema_gate_and_drawn_in_the_translucent_pass(self):
         """B2: no cinema_mode gate. A baked cutscene loads no vehicle models (vehicle_models_load is inside load_models'
@@ -83,8 +83,9 @@ class Wiring(unittest.TestCase):
         self.assertIn("sh4der_bloom_disc_feather(xyz, lv, c, radius, vlight_feather, eye, 1.0f, rim);", halo)
         self.assertIn("sh4der_ramp_colours(rgb, 0.0f, edge, core);", halo)
         self.assertIn("pvr_prim(&sh4der_header, sizeof(sh4der_header));", halo)   # untextured, additive, depth tested, no depth write
-        self.assertIn("if (verts_left <= 12 + 3 * 3 * rim) return;", halo)   # the shared vertex budget
-        self.assertIn("verts_left = verts_left > 3 * nt ? verts_left - 3 * nt : 0;", halo)
+        self.assertIn("if (verts_left <= 12 + VLIGHT_HALO_VERTS(rim)) return;", halo)   # the shared vertex budget
+        self.assertIn("verts_left = verts_left > n ? verts_left - n : 0;", halo)   # #177 R4: two strips, 3 rim + 2 vertices
+        self.assertNotIn("sh4der_bloom_disc_feather_tris(", halo)
         self.assertNotIn("glow_quad(", body)
         self.assertRegex(LEVEL, r"head_rgb\[3\] = \{ 1\.0f, 0\.93f, 0\.75f \}")   # warm white headlights
         self.assertRegex(LEVEL, r"tail_rgb\[3\] = \{ 0\.992f, 0\.090f, 0\.114f \}")   # red taillights (the light tag colour)
@@ -101,7 +102,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("const char *name = (const char *)(m->data + m->off[3] + (unsigned)marker * 68);", body)
         self.assertIn("for (unsigned i = 0; i < m->markers && drawn < VLIGHT_INSTANCES; i++) {", body)
         self.assertIn("if (strncasecmp((const char *)(m->data + m->off[3] + i * 68), name, 32)) continue;", body)
-        self.assertIn("vlight_glow_row(v, vp, (int)i, way, near_fade, far_fade, power, rgb);", body)
+        self.assertIn("if (gain > 0.0f) vlight_glow_row(v, vp, (int)i, way, near_fade, far_fade, power * gain, rgb);", body)
         self.assertRegex(LEVEL, r"#define VLIGHT_INSTANCES 8\b")
         self.assertNotIn("first marker of that name", LEVEL)
 
@@ -172,11 +173,15 @@ static void vlight_glow_row(const vehicle_t *v, const vehicle_pose_t *vp, int ro
     (void)v; (void)vp; (void)way; (void)near_fade; (void)far_fade; (void)power; (void)rgb;
     rows_called[calls++] = row;
 }
+static float vlamp_view_gain(const vehicle_t *v, const vehicle_pose_t *vp, int row, float way) {
+    (void)v; (void)vp; (void)row; (void)way;
+    return 1.0f;   /* #177: the view gate is pinned in test_warthog_headlights.py; this harness runs the glow with view_gate 0 */
+}
 %s
 static void run(int marker, float power) {
     vehicle_t v = { 0 }; vehicle_pose_t vp = { 0 }; const float rgb[3] = { 1, 1, 1 };
     calls = 0;
-    vlight_glow(&v, &vp, marker, 1.0f, 3.0f, 6.0f, power, rgb);
+    vlight_glow(&v, &vp, marker, 1.0f, 3.0f, 6.0f, power, rgb, 0);
 }
 int main(void) {
     model_table[0].data = table_bytes; model_table[0].off[3] = 0; model_table[0].markers = 11;
@@ -195,7 +200,7 @@ int main(void) {
     run(11, 1.0f);  /* past the table: nothing */
     assert(calls == 0);
     vehicle_t gone = { 1 };
-    vlight_glow(&gone, NULL, 0, 1.0f, 3.0f, 6.0f, 1.0f, NULL);   /* no model for type 1 */
+    vlight_glow(&gone, NULL, 0, 1.0f, 3.0f, 6.0f, 1.0f, NULL, 0);   /* no model for type 1 */
     assert(calls == 0);
     return 0;
 }
@@ -221,7 +226,7 @@ class WarthogHeadlightSpot(unittest.TestCase):
         i = text.index("static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {")
         body = text[i:text.index("\n}\n", i)]
         self.assertIn("cinema_mode || !campaign_mode", body)
-        self.assertIn('"headlights_light"', body)
+        self.assertIn('vlamp_rows(v->type, m, "headlights", 1.0f)', body)   # #177 option A: the front lamp pair (was the centre row "headlights_light")
         self.assertIn("l->radius = 12.0f;", body)
         self.assertIn("l->fscale = 1.0f / (0.5f - 0.0f);", body)   # the cone: 1 / (cos falloff - cos cutoff)
         self.assertIn("seat * flash.power", body)                   # the same on / off rule as the glows
