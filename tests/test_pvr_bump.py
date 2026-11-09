@@ -42,6 +42,7 @@ static int bsp_strips=1;
 static bsp_chunk chunks[1]={{0,4,0,3,{0,0,0},{0,0,0}}};
 static bsp_vertex vertices[3]={{0,0,0,0,0},{1,0,0,1,0},{0,1,0,0,1}};
 static uint16_t indices[4]={3,0,1,2};
+static const bsp_vertex *bsp_chunk_src(const bsp_chunk *c) { return &vertices[c->first_vertex]; }   /* #138: level.c's unpacked path */
 static void reset(void) { free(bump_basis); bump_basis=NULL; }
 '''
         cases = r'''
