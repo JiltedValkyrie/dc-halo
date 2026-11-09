@@ -17059,11 +17059,15 @@ static int device_posed_bounds(const placement_t *pl, float centre[3], float *ra
 
 /* CINE WATCH (dc-halo-parity's request 2026-10-30, the c40 holo machines): one serial row per baked-scene placement of the watched model tags, once a scene: its state when draw_models first
  * reaches it (hidden / absent), how many shader textures are resident and their bytes, and a second row the first time it reaches draw_regions (drawn at which pass). Settles whether the machines
- * draw at all. Tags are the map's own tag numbers (c40: 437 ring, 451 solar system, 471 control, 42). Serial only, a few rows a scene. */
+ * draw at all. Tags are the map's own tag numbers (c40: 437 ring, 451 solar system, 471 control, 42). Serial only, a few rows a scene.
+ * #147 / #148 (d20 only, a tag number names another model elsewhere): 62 flood_captain (Keyes of cutscene_captain), 621 banshee_oldplayback (the outro's ending_banshee1). */
 static const uint32_t cine_watch_tags[] = { 437, 451, 471, 42 };
+static const uint16_t cine_watch_d20[] = { 62, 621 };
 static uint8_t cine_watch_seen[2][512];   /* [0] the arrival row, [1] the drawn row; cleared when play_campaign_scene loads the scene's BSP */
 static int cine_watched(const model_t *m) {
     for (unsigned i = 0; i < sizeof(cine_watch_tags) / sizeof(cine_watch_tags[0]); i++) if (m->tag == cine_watch_tags[i]) return 1;
+    if (map_current() == MAP_D20)
+        for (unsigned i = 0; i < sizeof(cine_watch_d20) / sizeof(cine_watch_d20[0]); i++) if (m->tag == cine_watch_d20[i]) return 1;
     return 0;
 }
 /* JET GLOW call site (dc-halo-extrawork's src/jet_glow.[ch], docs/archive/graphics/JET_GLOW.md; Halo: DCE departure, her pick 2026-11-08: OpenCE draws the Pelican's engines as lens flares at its
@@ -40310,6 +40314,12 @@ begin_map:
         }
         if(scene>=cinematic_scene_count()) { campaign_fail("Cutscene not in this map's cinematics.bin");goto done; }
         scene_skipped=0;
+        {   /* #148 (THEATRE only, Halo: DCE departure): a scene that stops a loop it never starts plays inside the level's music (d20 outro: d20_06 until tick 325); a cold start has none, so it
+             * starts at tick 0 here, at the gameplay script's scale 1 (sound_looping_start ... 1.0 = 255, as campaign_music_volume's reset). A run's scene is untouched. */
+            uint32_t orphan[4];
+            const size_t n=cinematic_scene_orphan_music(scene,orphan,4);
+            for(size_t k=0;k<n;k++) dialogue_music_start(orphan[k],255);
+        }
         result=play_campaign_scene(scene,video);
         campaign_bsp_level_end();
         if(result>=0) { campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0; }

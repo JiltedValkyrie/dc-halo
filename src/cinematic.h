@@ -194,6 +194,7 @@ void cinematic_projectile_stop(uint32_t object, const float pos[3], uint32_t eff
 void cinematic_stop(void); /* clear actors/events for skipped + watched paths */
 size_t cinematic_sfx_tags(unsigned bsp, uint32_t *out, size_t capacity);
 size_t cinematic_scene_sfx_tags(unsigned scene, uint32_t *out, size_t capacity);
+size_t cinematic_scene_orphan_music(unsigned scene, uint32_t *out, size_t capacity);   /* #148: music loops the scene stops but never starts (level.c THEATRE) */
 size_t cinematic_scene_effect_tags(unsigned scene, uint32_t *out, size_t capacity);   /* the effe tags the scene fires (OP_EFFECT), each once */
 /* The baked sample of an actor under a recorded unit control (OP_PATH) at scene tick `tick`: its clip and frame (the sample 8 bytes, update_paths); 0 when the actor has no
  * path or the tick is outside it. cinematic_scene_has_paths: the scene starts a recorded unit (its footsteps need the sound table). */

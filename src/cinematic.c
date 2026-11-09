@@ -158,6 +158,25 @@ size_t cinematic_scene_sfx_tags(unsigned scene, uint32_t *out, size_t capacity) 
     return count;
 }
 
+/* #148: the music loops a scene stops (OP_MUSIC_STOP) but never starts before that (no earlier OP_MUSIC of the same tag), each once: the scene expects the level's music already playing
+ * (d20 cinematic_outro stops d20_06 at tick 325, OpenCE plays it on from gameplay). level.c starts them for a THEATRE cold start, which has no level before the scene. */
+size_t cinematic_scene_orphan_music(unsigned scene, uint32_t *out, size_t capacity) {
+    if (!events || !out || scene >= scene_count) return 0;
+    size_t count = 0;
+    uint32_t first = scenes[scene].first, end = first + scenes[scene].count;
+    for (uint32_t i = first; i < end; ++i) {
+        const event_t *e = &events[i];
+        if (e->op != OP_MUSIC_STOP) continue;
+        uint32_t k = first;
+        while (k < i && !(events[k].op == OP_MUSIC && events[k].arg == e->arg)) ++k;
+        if (k < i) continue;   /* the scene starts it itself */
+        size_t j = 0;
+        while (j < count && out[j] != e->arg) ++j;
+        if (j == count && count < capacity) out[count++] = e->arg;
+    }
+    return count;
+}
+
 /* The effe tags a scene fires (OP_EFFECT, hs effect_new at a cutscene flag), each once: level.c preloads their sprite textures before the scene. */
 size_t cinematic_scene_effect_tags(unsigned scene, uint32_t *out, size_t capacity) {
     if (!events || !out || scene >= scene_count) return 0;

@@ -45,7 +45,7 @@ class Places(unittest.TestCase):
         self.assertEqual(("door_open", "the_horror", "control_infection", "extraction_music"), campaign_maps.load("c10").CINEMATIC_WAKE_INLINE)   # extraction_music: F-CINE-MUSIC-WAKE
 
     def test_other_maps_have_none(self):
-        for name in ("a10", "a30", "a50", "b30", "b40", "c20", "c40", "d20", "d40"):
+        for name in ("a10", "a30", "a50", "b30", "b40", "c20", "c40", "d40"):   # d20: the outro's outro_cov elites (#148, tests/test_d20_outro_148.py)
             self.assertFalse(hasattr(campaign_maps.load(name), "CINEMATIC_BAKED_PLACES"), name)
 
     def test_paths_fit(self):
