@@ -23114,7 +23114,8 @@ static void vfx_quad(const pvr_poly_hdr_t *hdr, float z, float u0, float v0, flo
  *     (KOS pvr_get_front_buffer as an X32 stride texture, 0 VRAM), alpha 1/255 so the picture does not change, even blocks without. Four clocks per side, the last two
  *     frames of each block only (a frame's clocks describe the frame before): render ns (rnd_last_time), flip-to-flip ns (frame_last_time), frame period us (own
  *     timer), CPU wait us (prof_wait_us). v1's rnd_last_time read 7.50 / 7.50 ms (a floor?), so the delta is divided by FBP_K to a per-layer figure.
- *     Skipped under AA 2X: the framebuffer is 1280 wide, over the 992 px stride limit (KOS pvr_txr.h).
+ *     Also under AA 2X: KOS keeps the frame buffer at the mode width (pvr_buffers.c:175 w = vid_mode->width, :181 doubles only the tile count, :302 frame_size = w x h), so the
+ *     front buffer is 640 wide there too (a legal X32 stride, limit 992); the quad is already stretched by hud_scale_x (= hud_scale * fsaa_x). The row names the AA state.
  * (2) READ: the CPU reads 80 x 120 framebuffer pixels (every 8th of every 4th row) through the 32-bit view (v1 read the 64-bit view: all zero), uncached, and makes
  *     the rgb / luma ratio of each (the chroma path's work). Timing only, values unused; the first raw pixels and the non-zero count prove the view. Start and end. */
 #define FBP_START 150u
@@ -23149,10 +23150,6 @@ static void fb_probe_frame(void) {
     const uint32_t f = fbp_frame++;
     const uint32_t end = FBP_START + 4u * FBP_BLOCKS;
     if (f < FBP_START || f > end) return;
-    if (screen_fsaa) {
-        if (f == FBP_START) { fbp_rows++; printf("FBPROBE skipped: AA 2X framebuffer 1280 px wide, over the 992 px stride limit\n"); }
-        return;
-    }
     const unsigned width = screen_low ? 320u : screen_wide ? 768u : 640u, height = screen_low ? 240u : 480u;
     uint16_t *fb = (uint16_t *)pvr_get_front_buffer();
     const uint64_t now = timer_us_gettime64();
@@ -23169,7 +23166,7 @@ static void fb_probe_frame(void) {
         float m[4][2];
         const float i0 = fbp_n[0] ? shz_invf((float)fbp_n[0]) : 0.0f, i1 = fbp_n[1] ? shz_invf((float)fbp_n[1]) : 0.0f;
         for (int c = 0; c < 4; c++) { const float u = c < 2 ? 1e-6f : 1e-3f; m[c][0] = (float)fbp_acc[c][0] * u * i0; m[c][1] = (float)fbp_acc[c][1] * u * i1; }
-        printf("FBPROBE layer %ux%u x%u (ms off / on / delta per layer): render %.2f %.2f %.2f, flip %.2f %.2f %.2f, period %.2f %.2f %.2f, wait %.2f %.2f %.2f (n %lu / %lu)\n", width, height, FBP_K,
+        printf("FBPROBE layer %ux%u%s x%u (ms off / on / delta per layer): render %.2f %.2f %.2f, flip %.2f %.2f %.2f, period %.2f %.2f %.2f, wait %.2f %.2f %.2f (n %lu / %lu)\n", width, height, screen_fsaa ? " AA 2X" : "", FBP_K,
                (double)m[0][0], (double)m[0][1], (double)((m[0][1] - m[0][0]) * (1.0f / FBP_K)), (double)m[1][0], (double)m[1][1], (double)((m[1][1] - m[1][0]) * (1.0f / FBP_K)),
                (double)m[2][0], (double)m[2][1], (double)((m[2][1] - m[2][0]) * (1.0f / FBP_K)), (double)m[3][0], (double)m[3][1], (double)((m[3][1] - m[3][0]) * (1.0f / FBP_K)),
                (unsigned long)fbp_n[0], (unsigned long)fbp_n[1]);
