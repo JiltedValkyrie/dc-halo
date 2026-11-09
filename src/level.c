@@ -366,6 +366,10 @@ static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, 
 static void holo_flip_reset(void);   /* HOLO FLIPBOOKS (below, with holo_flip_texture) */
 static uint8_t holo_flip_type_of(const char *name);
 static int sword_reaches(const float c[3], float r);
+static int muzzle_reaches(const float c[3], float r);   /* #182: ROOM LIGHT, a muzzle light this tick or the last */
+static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain);
+#define MUZZLE_GLOW_K 0.5f      /* #182: an object takes a muzzle light at sword_glow_object's weight */
+#define MUZZLE_GLOW_FP_K 0.25f  /* the first person gun and arms at half (Gouache b9: at 0.5 wu the full weight paints them solid) */
 /* Planar fog (src/planarfog.h: OpenCE's BSP fog planes, the a10a smoke): bsp/<name>.dcf, the camera cluster's fog each frame (pfog_frame, render_world),
  * drawn by draw_planar_fog over the opaque world through draw_chunk's detail path (pfog_fill: the density rides in the unused u, pack_color). */
 static planarfog_set_t pfog_set;
@@ -13662,10 +13666,11 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     float r = object_sphere(m, pl, c);
     shz_vec3_t moved = shz_vec3_sub(shz_vec3_init(c[0], c[1], c[2]), shz_vec3_init(L->centre[0], L->centre[1], L->centre[2]));
     float moved2 = shz_vec3_dot(moved, moved);
-    const int sword = sword_reaches(c, r);   /* a moving sword's light: the query follows it, not only the object's own movement */
+    const int sword = sword_reaches(c, r) || muzzle_reaches(c, r);   /* a moving sword's light, a shot's muzzle light (#182): the query follows it, not only the object's own movement */
     if (!L->st.primed || moved2 > LIGHT_JUMP * LIGHT_JUMP) {
         objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
         lamp_glow_object(c, r, &L->desired, cine_point_lights_on(m));   /* ROOM LIGHT: the baked lamps (lamp_bake); not on a character that takes the live point lights */
+        if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182: a shot's muzzle light (LIGHTS and up: a frame light) */
         L->st.primed = 0;
         objlight_state_update(&L->st, &L->desired, 1);
         memcpy(L->centre, c, sizeof(c));
@@ -13673,6 +13678,7 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
         if (moved2 > LIGHT_REQUERY * LIGHT_REQUERY || sword || L->sword) {   /* L->sword: once more after the sword left, so its tint goes */
             objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
             lamp_glow_object(c, r, &L->desired, cine_point_lights_on(m));
+            if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182 */
             memcpy(L->centre, c, sizeof(c));
         }
         uint32_t ticks = gameplay.tick - L->tick;
@@ -13811,18 +13817,21 @@ static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max);   /* 
  * (weapons.c:1044-1060): the trigger's rate of fire while firing, 0 once game_time - last fired > 1 tick. So the light is on the shot's tick and the next.
  * DEPARTURE (F-MUZZLE-LIGHT): the port exports no weapon ligh (export_dynamic_lights.py), so a code table holds the tag values (Scholar, Xbox ISO tags): radius 2.0 wu (sniper 3.0),
  * the colour's upper bound at full strength (the rate-of-fire spin-up is not modelled). At most MUZZLE_LIGHTS_MAX a frame, one a shooter (the player, an actor, a vehicle
- * gun's owner), the nearest kept. OBJECT LIGHTING LIGHTS and up only (Fidelity, Xtreme), as the sword's: below it no point light exists. Cutscene shots carry no light. */
+ * gun's owner), the nearest kept. OBJECT LIGHTING LIGHTS and up: a frame light (Fidelity, Xtreme), as the sword's. ROOM LIGHT (Balanced, the default; #182, scan R3):
+ * no point light exists there, so the light folds into the ambient of the objects it reaches (muzzle_glow_object, sword_glow_object's weight), the shooter too
+ * (OpenCE: DONT_LIGHT_OWN clear, object_lights.c:198, :2036-2040), and the first person gun and arms take it at every level but SIMPLE (OpenCE
+ * first_person_weapon_adjust_light, object_lights.c:1213-1230; first_person_weapons.c:512). The fold has no direction (the sword's accepted departure). Cutscene shots carry no light. */
 #define MUZZLE_LIGHTS_MAX 4
 typedef struct { float pos[3]; uint32_t tick; int16_t owner; uint8_t kind, live; } muzzle_light_t;
 static muzzle_light_t muzzle_lights[MUZZLE_LIGHTS_MAX];
 static const struct { float rgb[3], radius; } muzzle_light_def[WPN_TYPES] = {   /* the ligh tags (warm: the AR's, shared by the pistol, shotgun, rocket launcher and Warthog gun) */
     [WPN_PISTOL] = { { 0.96f, 0.91f, 0.69f }, 2.0f }, [WPN_RIFLE] = { { 0.96f, 0.91f, 0.69f }, 2.0f }, [WPN_SHOTGUN] = { { 0.96f, 0.91f, 0.69f }, 2.0f },
     [WPN_ROCKET] = { { 0.96f, 0.91f, 0.69f }, 2.0f }, [WPN_SNIPER] = { { 0.96f, 0.91f, 0.69f }, 3.0f },
-    [WPN_PLASMA_PISTOL] = { { 0.08f, 1.0f, 0.06f }, 2.0f }, [WPN_PLASMA_RIFLE] = { { 0.5f, 1.0f, 1.0f }, 2.0f }, [WPN_NEEDLER] = { { 1.0f, 0.22f, 1.0f }, 2.0f },
+    [WPN_PLASMA_PISTOL] = { { 0.08f, 1.0f, 0.06f }, 2.0f }, [WPN_PLASMA_RIFLE] = { { 0.5f, 1.0f, 1.0f }, 2.0f }, [WPN_NEEDLER] = { { 0.9f, 0.35f, 0.9f }, 2.0f },   /* Gouache b9 (#182): the tag's 1 .22 1 read hot pink; DEPARTURE (look) */
 };
 /* A shot at `pos` by `owner` (-1 the player, else an actor slot) with a WPN_* weapon; other kinds (the Hunter's fuel rod: its own light) make none. */
 static void muzzle_light_note(int owner, const float pos[3], unsigned kind) {
-    if (kind >= WPN_TYPES || object_lighting_mode < VIDEO_LIGHTING_LIGHTS || cinema_mode) return;
+    if (kind >= WPN_TYPES || object_lighting_mode < VIDEO_LIGHTING_LIGHTMAP || cinema_mode) return;   /* #182: ROOM LIGHT folds it (muzzle_glow_object) */
     int at = -1;
     for (int k = 0; k < MUZZLE_LIGHTS_MAX && at < 0; k++) if (muzzle_lights[k].live && muzzle_lights[k].owner == owner) at = k;
     for (int k = 0; k < MUZZLE_LIGHTS_MAX && at < 0; k++) if (!muzzle_lights[k].live || gameplay.tick - muzzle_lights[k].tick > 1u) at = k;
@@ -13844,6 +13853,30 @@ static void muzzle_light_note(int owner, const float pos[3], unsigned kind) {
     m->live = 1;
 }
 static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_lights)); }
+/* #182: a muzzle light lit on this tick or the last (weapons.c:1054), into the ambient of a sphere it reaches: gain x colour x (1 - d^2 / r^2); gain 0.5 for an object
+ * (MUZZLE_GLOW_K, sword_glow_object's weight), half that for the first person gun and arms (MUZZLE_GLOW_FP_K). */
+static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain) {
+    for (int k = 0; k < MUZZLE_LIGHTS_MAX; k++) {
+        const muzzle_light_t *m = &muzzle_lights[k];
+        if (!m->live || gameplay.tick - m->tick > 1u) continue;
+        const float rad = muzzle_light_def[m->kind].radius;
+        const float dd = shz_mag_sqr3f(m->pos[0] - c[0], m->pos[1] - c[1], m->pos[2] - c[2]), reach = r + rad;
+        if (dd >= reach * reach) continue;
+        const float a = 1.0f - dd / (rad * rad);
+        if (a <= 0.0f) continue;
+        for (int j = 0; j < 3; j++) L->ambient[j] = shz_fmaf(gain * muzzle_light_def[m->kind].rgb[j], a, L->ambient[j]);
+    }
+}
+static int muzzle_reaches(const float c[3], float r) {
+    if (object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP) return 0;
+    for (int k = 0; k < MUZZLE_LIGHTS_MAX; k++) {
+        const muzzle_light_t *m = &muzzle_lights[k];
+        if (!m->live || gameplay.tick - m->tick > 1u) continue;
+        const float reach = r + muzzle_light_def[m->kind].radius;
+        if (shz_mag_sqr3f(m->pos[0] - c[0], m->pos[1] - c[1], m->pos[2] - c[2]) < reach * reach) return 1;
+    }
+    return 0;
+}
 static void muzzle_lights_push(void) {
     for (int k = 0; k < MUZZLE_LIGHTS_MAX; k++) {
         muzzle_light_t *m = &muzzle_lights[k];
@@ -13869,6 +13902,8 @@ static void muzzle_lights_push(void) {
 #define muzzle_light_note(owner, pos, kind) ((void)0)
 #define muzzle_lights_push() ((void)0)
 static void muzzle_lights_forget(void) {}
+static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain) { (void)c; (void)r; (void)L; (void)gain; }
+static int muzzle_reaches(const float c[3], float r) { (void)c; (void)r; return 0; }
 #endif
 /* The scripted actors' flashlights (src/actor_flashlight.h): a50's marines at night. No light until a script sets the state bit. */
 static void actor_flashlights_push(void) {
@@ -18759,6 +18794,7 @@ static void draw_viewmodel(int translucent) {
         static objlight_lighting_t fp_lit;   /* the tracked lighting plus the baked lamps at the eye (ROOM LIGHT, lamp_glow_object) */
         fp_lit = fp_light.lighting;
         lamp_glow_object(cam, 0.25f, &fp_lit, 0);   /* live_lights 0: the first person gun takes the lamp fold, never the live point lights */
+        muzzle_glow_object(cam, 0.25f, &fp_lit, MUZZLE_GLOW_FP_K);   /* #182: the shot lights the gun and arms at every level but SIMPLE, at half weight */
         light = &fp_lit;
     }
     const int skull = skull_hand_view();   /* #33 / #39 (F-SKULL-HELD-FIX): the held skull at the right hand, the ARMS posed by the weapon's own clips (melee too), no gun */

@@ -13,6 +13,10 @@
 /* NEEDLE: weapons\needler\bitmaps\needler contrail (the needle's contrail map, additive; one 32 px picture, no sprites). */
 enum { FX_SHEET_FLASH, FX_SHEET_SPARK, FX_SHEET_SMOKE, FX_SHEET_FIRE, FX_SHEET_DECAL, FX_SHEET_NEEDLE, FX_SHEET_VENT, FX_SHEETS };
 enum { FX_VARIANTS = 3 };   /* sprites cut from each sheet */
+#define FX_MUZZLE_PETAL0 0.06f   /* #182 fx_muzzle: the petal's radius start / end (wu) and the white core's */
+#define FX_MUZZLE_PETAL1 0.11f
+#define FX_MUZZLE_CORE 0.022f   /* Gouache b9: 0.045 read as a ball */
+#define FX_MUZZLE_CORE1 0.014f
 enum { FX_ADDITIVE = 1, FX_FP = 2 /* first-person muzzle: drawn right on the camera plane, not depth tested by the world */,
        FX_FADE_TIMES = 4 /* fade from fade_in / fade_out seconds (OpenCE render_particles.c :344-355), not the linear 1 - age/life */,
        FX_MIRROR_U = 8, FX_MIRROR_V = 16 /* emitter part particles: OpenCE random horizontal / vertical mirroring (uv already swapped) */ };

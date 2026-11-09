@@ -138,13 +138,18 @@ static void cone(fx_t *fx, const float n[3], float spread, float speed, float ou
 }
 
 void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
-    /* Halo's flash h generic muzzle / flash c generic muzzle: one bright flash for ~3 frames at 30 Hz, a puff behind it */
-    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, 0.07f, 0.045f, 0.075f);
+    /* Halo's flash h generic muzzle / flash c generic muzzle: one bright flash for ~3 frames at 30 Hz, a puff behind it.
+     * #182 (scan R10): the 'fire bullet' effect's flashes run r 0.07-0.185 with a centre flash r 0.05-0.08 (effe events 0-3): the petal is now r 0.06-0.11
+     * (was 0.045-0.075) and a white core r 0.022 -> 0.014 sits on it (Gouache b9), both additive on the resident flash sheet; plasma keeps its core a little longer. */
+    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, 0.07f, FX_MUZZLE_PETAL0, FX_MUZZLE_PETAL1);
     f->spin = frange(fx, -4.0f, 4.0f);
     if (plasma)
         tint(f, 0.45f, 0.7f, 1.0f);
     else
         tint(f, 1.0f, 0.85f, 0.55f);
+    fx_particle_t *core = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, plasma ? 0.15f : 0.07f, FX_MUZZLE_CORE, FX_MUZZLE_CORE1);
+    if (plasma)
+        tint(core, 0.85f, 0.95f, 1.0f);
     fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, 0.45f, 0.012f, 0.04f);
     s->vel[2] = 0.08f;
     s->drag = 2.0f;

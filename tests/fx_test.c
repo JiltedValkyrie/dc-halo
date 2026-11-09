@@ -494,15 +494,22 @@ int main(int argc, char **argv) {
     CHECK(fx_live(&fx) == 0, "fresh pool empty");
 
     fx_muzzle(&fx, origin, 0);
-    CHECK(fx_live(&fx) == 2, "muzzle spawns flash + smoke, got %u", fx_live(&fx));
+    CHECK(fx_live(&fx) == 3, "muzzle spawns petal + white core + smoke, got %u", fx_live(&fx));
+    CHECK(fx.p[1].sheet == FX_SHEET_FLASH && (fx.p[1].flags & FX_ADDITIVE) && fx.p[1].rgb[0] == 1.0f && fx.p[1].rgb[2] == 1.0f, "#182: the core is white, additive");
+    CHECK(fx.p[1].size0 < fx.p[0].size0 && fx.p[1].size1 < fx.p[1].size0 && fx.p[0].size1 >= 0.10f, "#182: a small core shrinking inside a petal of r 0.10+");
     fx_update(&fx, 0.1f);
-    CHECK(fx_live(&fx) == 1, "flash gone after 0.1 s, smoke stays, got %u", fx_live(&fx));
+    CHECK(fx_live(&fx) == 1, "flash and core gone after 0.1 s, smoke stays, got %u", fx_live(&fx));
     fx_update(&fx, 1.0f);
     CHECK(fx_live(&fx) == 0, "all dead after 1.1 s");
+    fx_init(&fx);
+    fx_muzzle(&fx, origin, 1);
+    fx_update(&fx, 0.1f);
+    CHECK(fx_live(&fx) == 2, "#182: a plasma core outlasts the petal, got %u", fx_live(&fx));
+    fx_init(&fx);
 
     fx_enemy_flash(&fx, origin, 0);
     CHECK(fx_live(&fx) == 2, "an enemy flash is a flash and a core, got %u", fx_live(&fx));
-    CHECK(fx.p[(fx.next + FX_MAX - 2) % FX_MAX].size0 > 4.0f * 0.045f, "bigger than the player's muzzle flash");
+    CHECK(fx.p[(fx.next + FX_MAX - 2) % FX_MAX].size0 > 3.0f * FX_MUZZLE_PETAL1, "bigger than the player's muzzle flash");
     fx_update(&fx, 0.2f);
     CHECK(fx_live(&fx) == 0, "an enemy flash is gone in 0.2 s, no smoke left, got %u", fx_live(&fx));
 
