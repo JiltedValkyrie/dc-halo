@@ -26154,7 +26154,7 @@ static float cine_sun_vis = 1.0f;
 static int cine_sun_blocked(const float d[3]) {
     for (uint32_t i = 0; i < placement_count; i++) {
         const placement_t *pl = &placements[i];
-        if (pl->hidden || pl->absent || pl->nodraw) continue;
+        if (pl->hidden || pl->absent || (pl->nodraw && !cinema_mode)) continue;   /* the draw_models skip: a cutscene draws a Draw: off placement, so it blocks the sun there */
         const model_t *m = &models[pl->model];
         const float s = shz_fabsf(pl->scale);
         if (m->radius * s < CINE_SUN_MIN_WU) continue;
