@@ -26,7 +26,7 @@ static const uint32_t mp_profile_colours[MP_PROFILE_COLOURS] = {
 };
 enum { MP_COLOUR_WHITE = 0, MP_COLOUR_BLACK = 1, MP_COLOUR_RED = 2, MP_COLOUR_YELLOW = 5, MP_COLOUR_PINK = 7, MP_COLOUR_PURPLE = 8,
        MP_COLOUR_ORANGE = 11, MP_COLOUR_SAGE = 13, MP_COLOUR_MAROON = 16 };
-/* persona row (mp_hud.h mp_hud_bot_names: Zealot, Ultra, Ranger, Bravo, Echo, Kilo, Tango, Foxtrot, Major, Yankee, Delta, Hunter, Hog, Grunt) -> profile row;
+/* persona row (mp_hud.h mp_hud_bot_names: Zealot, Ultra, Ranger, Bravo, Echo, Kilo, Tango, Foxtrot, Major, Yankee, Delta, Razorwind, Hog, Grunt) -> profile row;
  * rows 8..14 Gouache's (#169 S0, 2026-11-09): blue, green, teal, grey, black, tan, red. Each row its own colour: a match draws 7, never a repeat */
 static const uint8_t mp_bot_colour_rows[14] = { MP_COLOUR_MAROON, MP_COLOUR_WHITE, MP_COLOUR_SAGE, MP_COLOUR_ORANGE, MP_COLOUR_PINK, MP_COLOUR_YELLOW, MP_COLOUR_PURPLE,
                                                 3, 6, 12, 4, MP_COLOUR_BLACK, 15, MP_COLOUR_RED };

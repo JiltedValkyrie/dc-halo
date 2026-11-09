@@ -246,7 +246,7 @@ static inline int mp_hud_format(char *out, int cap, const char *format, const mp
  * so each side mixes Covenant and UNSC names. A side with more bots than its rows (7 bots, the human on red: 4 blue bots) takes the first row nobody has. */
 #define MP_BOT_NAME_ROWS 14   /* = MP_PERSONA_COUNT (mp_bot.h): name row = persona row */
 static const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango",
-                                                                "Foxtrot", "Major", "Yankee", "Delta", "Hunter", "Hog", "Grunt" };   /* #169 S0: Scholar's rows 8..14 */
+                                                                "Foxtrot", "Major", "Yankee", "Delta", "Razorwind", "Hog", "Grunt" };   /* #169 S0: Scholar's rows 8..14 */
 /* #169 S0 (Lead option B 2026-11-09): the match's seven name rows, drawn without repeat from the 14 by the match seed (online: WELCOME's seed, so every console
  * draws the same; no wire field). DEPARTURE (OpenCE has no bots). */
 static inline void mp_hud_bot_draw(mp_game_t *g, uint32_t seed) {
