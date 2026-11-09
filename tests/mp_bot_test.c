@@ -1052,6 +1052,20 @@ int main(void) {
     }
     CHECK(same, "deterministic");
 
+    {   /* #207: a flip row (MP_ITEM_FLIP) is wanted while the vehicle is down; claimed (respawn_tick = player + 1) it is the claimer's only */
+        mp_item_t flip = { { 4.0f, 0.0f, 0.0f }, MP_ITEM_FLIP, 1, 120, MP_PREF_NONE, 0 };
+        mp_bot_world_t fw;
+        memset(&fw, 0, sizeof(fw));
+        fw.item = &flip; fw.item_count = 1;
+        mp_bot_t f1, f2;
+        mp_bot_init(&f1, 1, MP_SKILL_NORMAL, 1); mp_bot_init(&f2, 2, MP_SKILL_NORMAL, 1);
+        CHECK(mp_bot_item_wanted(&f1, &fw, 0) && mp_bot_item_wanted(&f2, &fw, 0), "unclaimed flip row: every bot");
+        flip.respawn_tick = 2;
+        CHECK(mp_bot_item_wanted(&f1, &fw, 0) && !mp_bot_item_wanted(&f2, &fw, 0), "claimed by player 1: only bot 1");
+        flip.present = 0; flip.value = 0;
+        CHECK(!mp_bot_item_wanted(&f1, &fw, 0), "vehicle up: nobody");
+    }
+
     printf("mp_bot: %d failures (mp_bot_t %u B)\n", failures, (unsigned)sizeof(mp_bot_t));
     return failures != 0;
 }

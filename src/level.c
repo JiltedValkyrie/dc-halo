@@ -44625,7 +44625,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 #include "mp_bot_fill.h"
 #include "mp_hud.h"
 #include "mp_bot_items.h"   /* the bots' item list and persona (F15.r wiring) */
-_Static_assert(MP_ITEMS_MAX <= MP_BOT_ITEM_BITS, "every netgame item spot needs a bit in the bot brain's item mask (mp_bot.h MP_BOT_ITEM_BITS)");
+_Static_assert(MP_ITEMS_MAX + MP_BOT_FLIP_ROWS <= MP_BOT_ITEM_BITS, "every netgame item spot needs a bit in the bot brain's item mask (mp_bot.h MP_BOT_ITEM_BITS)");
 #include "mp_bot_inv.h"     /* what a bot carries and takes (F-MP-BOT-AMMO, F-MP-BOT-TAKE) */
 #include "mp_carnage.h"   /* the CARNAGE REPORT (F15.e) */
 #include "mp_types.h"     /* the GAME TYPE row: the retail variants and their SCORE rows (F15.mode) */
@@ -44793,7 +44793,8 @@ typedef struct {
     uint32_t item_tag[32];                 /* each mpgame path's object tag (weap, else eqip; UINT32_MAX none): MP_ITEM_PATHS */
     uint32_t item_model[MP_ITEMS_MAX];     /* each spot's model tag now (WPN_NONE: no row, its item or model is not on this map) */
     uint8_t items_bound;                   /* the spots know their placements (the match's first tick) */
-    mp_item_t bot_item[MP_ITEMS_MAX];      /* F15.r: the spots as the bots' brain reads them (mp_bot_items.h), rebuilt each game tick */
+    mp_item_t bot_item[MP_ITEMS_MAX + MP_BOT_FLIP_ROWS];   /* F15.r: the spots as the bots' brain reads them (mp_bot_items.h), rebuilt each game tick; then #207's flip rows */
+    int8_t flip_claim[MP_BOT_FLIP_ROWS];   /* #207: flip row k's bot (r->bot index + 1), 0 none */
     float bot_camo[MP_LEVEL_BOTS];         /* F15.camo: each bot body's unit.active_camouflage (units.c:5648-5706), 0 at a spawn (unit_new) */
     uint16_t bot_camo_ticks[MP_LEVEL_BOTS];   /* ... the powerup's ticks left (players.c powerup_durations[0]: the camouflage flag is on while it runs) */
     uint8_t bot_camo_cause[MP_LEVEL_BOTS];    /* ... unit.cause_for_camo_regrowth (mp_camo.h) */
@@ -45589,6 +45590,50 @@ static int mp_level_bot_items(mp_run_t *r) {
         if (!p) r->bot_item[s].value = 0;   /* no item or model on this map: never */
     }
     return n;
+}
+
+/* #207 (DEPARTURE, her ruling 2026-11-09: MP bots flip vehicles; OpenCE offers the flip to players only, players.c :4161-4168): vehicle slot k < MP_BOT_FLIP_ROWS on its
+ * side or back (vehicle_examine_player_for's flip test: up.z <= VEHICLE_FLIP_MIN_UP_Z, not upending, no driver, a simulated type) is bot item row n + k (a fixed index, so a
+ * bot's goal_item stays), at its bounding centre, value MP_BOT_ITEM_FLIP_VALUE. The first bot that wants it claims it (the brain passes it over for the others, mp_bot_item_wanted)
+ * until it drops it, dies or the vehicle is up. The rows' done bits clear each tick (mp_bots_item_refill), their unreach bits once the vehicle is up (mp_bots_item_forget) (flipped again: a new goal). Returns the count. */
+__attribute__((noinline)) static int mp_level_bot_flips(mp_run_t *r, int n, int base, int players) {
+    for (int k = 0; k < MP_BOT_FLIP_ROWS && k < VEHICLE_MAX; k++) {
+        const vehicle_t *v = &vehicles.v[k];
+        mp_item_t *it = &r->bot_item[n + k];
+        const int up = !v->created || v->parent || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0 || (v->flags & (VEH_F_DEAD | VEH_F_UPEND)) || v->driver >= 0 ||
+                       v->up[2] > VEHICLE_FLIP_MIN_UP_Z || !vehicle_type_simulated(&vehicle_defs.types[v->type]);
+        int c = r->flip_claim[k] - 1;
+        if (c >= 0 && (up || c < base || c + 1 >= players || r->bot[c].goal_item != n + k || !r->body[c + 1].alive)) c = -1;
+        if (up) mp_bots_item_forget(r->bot, MP_LEVEL_BOTS, n + k);
+        else mp_bots_item_refill(r->bot, MP_LEVEL_BOTS, n + k);   /* reached this tick or not, still down: still a goal */
+        for (int b = base; !up && c < 0 && b + 1 < players && b < MP_LEVEL_BOTS; b++) if (r->bot[b].goal_item == n + k && r->body[b + 1].alive) c = b;
+        r->flip_claim[k] = (int8_t)(c + 1);
+        memset(it, 0, sizeof(*it));
+        it->kind = MP_ITEM_FLIP; it->wpn = MP_PREF_NONE;
+        if (up) continue;
+        vehicle_bounding_centre(&vehicle_defs, v, it->pos);
+        it->present = 1; it->value = MP_BOT_ITEM_FLIP_VALUE;
+        it->respawn_tick = c >= 0 ? c + 2 : 0;   /* the claimer's match player + 1 (mp_bot_t.self = r->bot index + 1), 0 none */
+    }
+    return n + MP_BOT_FLIP_ROWS;
+}
+
+/* #207: a bot going for flip row n + k (or that touched it this tick) flips it once its bounding sphere touches the vehicle's: the player's own test and flip
+ * (vehicle_examine_player_for at the body centre, VEH_ACT_FLIP_VEHICLE -> vehicle_flip, as a guest's human does: mp_level_remote_seat). The host only (bots think there). */
+__attribute__((noinline)) static void mp_level_bot_flip_act(mp_run_t *r, int n, int base, int players) {
+    for (int b = base; b + 1 < players && b < MP_LEVEL_BOTS; b++) {
+        const int k = r->bot[b].goal_item - n;
+        int row = k >= 0 && k < MP_BOT_FLIP_ROWS ? k : -1;
+        for (int j = 0; row < 0 && j < MP_BOT_FLIP_ROWS; j++)
+            if (r->bot_item[n + j].present && mp_bot_item_done(&r->bot[b], n + j)) row = j;   /* touched it this tick (the bits clear each tick): the brain dropped the goal */
+        if (row < 0 || !r->bot_item[n + row].present || !r->body[b + 1].alive) continue;
+        const float *f = r->body[b + 1].pos;
+        const float centre[3] = { f[0], f[1], f[2] + COLL_RADIUS + 0.5f * COLL_HEAD };
+        vehicle_action_t offer;
+        vehicle_action_reset(&offer);
+        vehicle_examine_player_for(&vehicle_defs, &vehicles.v[row], row, vehicle_seat_marker[vehicles.v[row].type], centre, 0.0f, NULL, &offer);
+        if (offer.result == VEH_ACT_FLIP_VEHICLE && vehicle_flip(&vehicles, &vehicle_defs, row, centre)) r->bot_item[n + row].present = 0;
+    }
 }
 
 static float mp_level_rand(void *user) {   /* the start picker's random (xorshift32, [0, 1)) */
@@ -48196,6 +48241,8 @@ static void mp_level_step(mp_run_t *r) {
     memset(&w, 0, sizeof(w));
     w.body = r->body; w.count = n;
     w.item = r->bot_item; w.item_count = r->items_bound ? mp_level_bot_items(r) : 0;   /* F15.r: the netgame spots */
+    const int spots = w.item_count;
+    w.item_count = mp_level_bot_flips(r, spots, base, n);   /* #207: then the vehicles to flip */
     w.nav = r->nav.node_count ? &r->nav : NULL;
     w.radar_range = r->radar_range; w.radar_speed2 = r->radar_speed2;
     w.hearing = r->hearing;   /* actor_audibility_at_point (mp_bot_hears) */
@@ -48213,6 +48260,7 @@ static void mp_level_step(mp_run_t *r) {
     w.tick = m->game.tick;
     w.stuck_watch = 1;   /* #40: the bodies move here (mp_level_bot_act) */
     mp_bots_think(r->bot + base, bots, &w, r->self + base, MP_LEVEL_RAYS, r->out + base);
+    mp_level_bot_flip_act(r, spots, base, n);
     for (int b = 0; b + 1 < n && b < MP_LEVEL_BOTS; b++) {   /* #40: BOT stuck, once a bot a reason (mp_bot_stuck), MP_LEVEL_STUCK_ROWS a match; QUIET images leave it out (serial_tier.h) */
         const mp_bot_t *bt = &r->bot[b];
         if (bt->stuck_why == r->stuck_said[b]) continue;
