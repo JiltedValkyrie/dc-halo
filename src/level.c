@@ -43534,20 +43534,50 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
 }
 
 static void mp_level_roster_follow(mp_run_t *r);
+#if DCE_OPENCE_WORLD_PROBE && defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+/* F-XP-POSTGAME: a native match the host ended shows the normal Carnage Report and leaves on A / B (mp_end_frame), as the offline match does. No RAM: the
+ * timer is mp_run_t's own last_tick (the ms the end was first seen, 0 none: native frames never used it) and end_ticks (the report's 30 Hz count, from
+ * wall time, never from the render rate: a frame is not a tick). OpenCE729a5af1: game_engine.c game_engine_end_game / game_engine_switch_to_postgame,
+ * network_server_manager.c network_game_server_switch_to_postgame, network_client_manager.c network_game_client_idle_postgame. Host rules or GAME_OVER
+ * start presentation; the lobby still drains final host scores, then seals them at the next settings/pregame transition. No local scoring or simulation. */
+static uint16_t mp_native_postgame_ticks(uint32_t start_ms, uint32_t now_ms) {
+    const uint32_t elapsed = now_ms - start_ms;   /* wrap-safe */
+    if (elapsed >= UINT32_C(0x80000000)) return 0; /* zero-ms start uses the nonzero sentinel 1 */
+    const uint32_t ticks = (elapsed > 20000u ? 20000u : elapsed) * 30u / 1000u;
+    return ticks > MP_LEVEL_PROMPT_TICKS ? (uint16_t)MP_LEVEL_PROMPT_TICKS : (uint16_t)ticks;
+}
+/* The end seen (host rules or game over packet): once. Later events, a repeated game over and a rules frame change nothing; the scores stay as the host last gave them. */
+static void mp_native_postgame_begin(mp_run_t *r) {
+    if (r->last_tick) return;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    r->last_tick = now ? now : 1u;
+    r->end_ticks = 0;
+    r->match.game.over = 1;
+    if (!r->native->lobby->finished) r->native->lobby->finished = 1;
+}
+/* Once a poll. 1: the match is over, a lobby failure from here is not CONNECTION LOST and the report stays for A / B. An end seen before this console was in the
+ * match (not ready: no state to report) leaves at once, orderly. */
+static int mp_native_postgame_poll(mp_run_t *r) {
+    if (!(r->native->lobby->finished || r->match.game.over || r->last_tick)) return 0;
+    if (r->native->lobby->finished==2 && !r->match.game.over && !r->last_tick) {
+        mp_leave=1; return 1; /* pregame/reset without GAME_OVER is not a completed match */
+    }
+    if (!r->native->ready) { mp_leave = 1; return 1; }
+    mp_native_postgame_begin(r);
+    return 1;
+}
+#endif /* POC-ONLY END */
 static void mp_level_poll(void) {
 #if DCE_OPENCE_WORLD_PROBE
     if (mp_mode==3 && mp_run) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         opence_lobby_t *l=mp_run->native->lobby;
-        if (l->finished) {
-            mp_run->match.game.over=1; mp_leave=1;
-            return; /* Host-ended match follows normal release, not CONNECTION LOST. */
-        }
 #else /* POC-ONLY BASELINE */
         opence_lobby_t *l=mp_run->native.lobby;
 #endif /* POC-ONLY END */
         opence_lobby_poll(l);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (mp_native_postgame_poll(mp_run)) return;   /* host-ended match: the report, not CONNECTION LOST */
         if (!opence_lobby_probe_current(l) || mp_run->native->world.failure) {
             snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: world or connection failed (%d)",mp_run->native->world.failure);
 #else /* POC-ONLY BASELINE */
@@ -47381,7 +47411,12 @@ static int mp_native_wait_loaded(void) {
         if (controls_ui_edges(&input,&r->native.previous)&CONTROLS_UI_BACK) return 0;
         loading_show("PC map test", "Gameplay is incomplete. B / BACKSPACE: cancel");
 #endif /* POC-ONLY END */
-        mp_level_poll(); if (mp_leave) return -1;
+        mp_level_poll();
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (mp_leave) return r->native->lobby->finished || r->match.game.over ? 0 : -1;   /* the host ended it before this console was in: orderly, no CONNECTION LOST */
+#else /* POC-ONLY BASELINE */
+        if (mp_leave) return -1;
+#endif /* POC-ONLY END */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         const opence_player_state_t *players=&r->native->world.players;
         const opence_probe_clock_t *clock=opence_lobby_probe_clock(r->native->lobby);

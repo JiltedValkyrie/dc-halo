@@ -134,7 +134,26 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
     opence_lobby_t *l = context;
     (void)medium;
 #if DCE_OPENCE_WORLD_PROBE
-    if (l->failure || l->finished) return;
+    if (l->failure) return;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    if (l->finished) {
+        /* GAME_OVER still drains final scores (native idle_postgame). A new
+         * settings record or pregame marker seals the old report permanently. */
+        if (e->kind==OPENCE_EVENT_SETTINGS ||
+            (e->kind==OPENCE_EVENT_PACKET && (e->packet_kind==30 || e->packet_kind==31)))
+            l->finished=2;
+        if (l->finished==1 && e->kind==OPENCE_EVENT_DISTRIBUTED && l->world &&
+            l->session.phase==OPENCE_LOADED &&
+            opence_lobby_probe_current(l) &&
+            !memcmp(&l->world->ticket,&l->probe_ticket,sizeof l->probe_ticket) &&
+            opence_world_take_postgame(l->world,e->frame,e->size,
+                medium==OPENCE_TRANSPORT_TCP?OPENCE_DIST_TCP:OPENCE_DIST_UDP)<0)
+            l->failure=OPENCE_LOBBY_DATA;
+        return;
+    }
+#else
+    if (l->finished) return;
+#endif
     if (l->probe_taken && (!opence_lobby_probe_current(l) ||
         (l->world && (!l->world->active || l->world->failure ||
          memcmp(&l->world->ticket,&l->probe_ticket,sizeof l->probe_ticket))))) {
@@ -173,7 +192,11 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
         /* network_messages.h: GAME_OVER, SWITCH_TO_PREGAME, EXIT_POSTGAME.
          * A new roster/map requires a new session; do not keep stale objects. */
         if (e->packet_kind==23 || e->packet_kind==30 || e->packet_kind==31) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+            l->finished=e->packet_kind==23?1:2; return;
+#else
             l->finished=1; return;
+#endif
         }
     }
     if (e->kind==OPENCE_EVENT_DISTRIBUTED && l->world && l->session.phase==OPENCE_LOADED) {
@@ -280,6 +303,21 @@ static void probe_poll(opence_lobby_t *l) {
 }
 #endif
 
+/* F-XP-POSTGAME-EXIT (hardware 11-09, official TEST 2 on a modem): once the match is decided (GAME_OVER seen: finished), the host moving on to its
+ * next game ends this session from the host's side; that is not a lost connection. OpenCE's own client stays for the next round there
+ * (network_client_message_handler.c:1479-1520 -> network_client_manager.c:1029-1052 network_game_client_switch_to_pregame, from idle_postgame
+ * :3182-3220). This client has no next-round load (event() above: the probe returns through ordinary teardown), so it ends the session in order:
+ * the game stream closes (the host logs the leave), the tunnel says BYE, the link closes, and the menus show no CONNECTION LOST. Orderly: the
+ * next game's settings, countdown or start refused by the session (opence_session.c: STATE), the host closing its game connection, the host's
+ * graceful exit (packet 9: session CLOSED). Still failures: the link and the tunnel (checked before the transport), a silent host (TIMEOUT), a
+ * socket error, a malformed frame. */
+static int postgame_end(const opence_lobby_t *l, int result) {
+    if (!l->finished) return 0;
+    if (result >= 0) return l->session.phase == OPENCE_CLOSED;
+    return l->transport.error == OPENCE_TRANSPORT_PEER_CLOSED ||
+        (l->transport.error == OPENCE_TRANSPORT_SESSION && l->transport.session_error == OPENCE_ERROR_STATE);
+}
+
 int opence_lobby_poll(opence_lobby_t *l) {
     if (!l) return OPENCE_LOBBY_CLOSED;
     if (l->phase == OPENCE_LOBBY_CLOSED) return l->phase;
@@ -370,8 +408,10 @@ int opence_lobby_poll(opence_lobby_t *l) {
 
             fail(l, OPENCE_LOBBY_REFUSED);
         } else if (result < 0 || l->session.phase >= OPENCE_CLOSED) {
-            l->transport_error = l->transport.error; fail(l, OPENCE_LOBBY_TRANSPORT);
-        } else {
+            l->transport_error = l->transport.error;
+            if (postgame_end(l, result)) opence_lobby_end(l);   /* the match was decided: an orderly close, not CONNECTION LOST */
+            else fail(l, OPENCE_LOBBY_TRANSPORT);
+        } else if (!l->finished) {
             settings(l);
 #if DCE_OPENCE_WORLD_PROBE
             if (l->failure) opence_lobby_end(l);

@@ -24,6 +24,8 @@ class NativeWorld(unittest.TestCase):
     def test_actual_constructor_seam_and_salted_lifecycles(self):self.fixture()
     def test_fast_math(self):self.fixture(['-ffast-math'])
     def test_sanitizers(self):self.fixture(['-O1','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer'])
+    def test_postgame_drains_only_scores(self):self.fixture(['-DDCE_CHUPATHINGY_POC=1'])
+    def test_postgame_scores_sanitizers(self):self.fixture(['-DDCE_CHUPATHINGY_POC=1','-O1','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer'])
     def test_private_probe_gate_and_real_loader_boundary(self):
         mk=(ROOT/'mk/mp.mk').read_text()
         self.assertIn('MP_OPENCE_WORLD_PROBE ?= 0',mk)

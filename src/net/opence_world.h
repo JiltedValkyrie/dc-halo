@@ -97,6 +97,12 @@ int opence_world_begin(opence_world_t *, const opence_load_ticket_t *,
  * A missing unit object is retryable: returns0 and clears synchronization. */
 int opence_world_take(opence_world_t *, const void *, size_t,
                       enum opence_dist_transport);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+/* Final host scores only; no object callbacks or new clock epoch. Stop at the
+ * next settings/pregame transition so the next round cannot replace results. */
+int opence_world_take_postgame(opence_world_t *, const void *, size_t,
+                              enum opence_dist_transport);
+#endif
 /* Destroy actual objects before loader/model/session storage is released.
  * Returns0 if a destructor failed; caller must still tear down the whole map. */
 int opence_world_close(opence_world_t *);
