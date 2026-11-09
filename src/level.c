@@ -224,6 +224,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "pilot_fire.h"   /* the AI fighter pilot's fire-state machine (tests/banshee_pilot_fire_test.c) */
 #include "sh4dow_dc.h"   /* third_party/sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "actor_flashlight.h"
+#include "monitor_eye.h"   /* #102 F-MONITOR-EYE: 343 Guilty Spark's eye sprite and lens flare (tests/monitor_eye_test.c) */
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
 #include "sh4der_bloom.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
@@ -342,6 +343,9 @@ static dynlight_frame_t dyn_frame;
 static dynlight_draw_t dyn_obj;          /* the object being drawn: its lights in view space (dyn_object_prepare); count 0 for every other draw */
 static int dyn_lights_on;                /* OBJECT LIGHTING value 2 / 3 and the BSP has lights this frame: the WORLD's chunks (dyn_chunk) and everything below take them (dyn_obj_lights is for objects only) */
 static int dyn_obj_lights;               /* the frame list has lights for the OBJECTS only (not the world's chunks): dyn_lights_on's cases, and a baked cutscene's characters at ROOM LIGHT (cine_point_lights) */
+#ifndef MONITOR_EYE_ON
+#define MONITOR_EYE_ON (!DCE_MULTIPLAYER)   /* #102 F-MONITOR-EYE: the Spark is never in a match (monitor_eye_capture / monitor_eyes_draw); -DMONITOR_EYE_ON=0 builds the campaign without it */
+#endif
 #ifndef CHEST_LIGHT_ON
 #define CHEST_LIGHT_ON (!DCE_MULTIPLAYER)   /* the Halo 2 Cortana's chest light (F-CORTANA-CHEST-LIGHT): not in a match; -DCHEST_LIGHT_ON=0 builds the campaign with every one of its hooks out */
 #endif
@@ -6314,6 +6318,7 @@ typedef struct {
     const uint8_t *hair;        /* Cortana's hair loop: the blob's HAIR section (load_model_hair, cortana_hair_apply), NULL none */
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
     uint8_t holo_planet;        /* #108: the Library holo planet (holo_planet_glow_draw), b40 / c40 */
+    uint8_t monitor;            /* #102 F-MONITOR-EYE: 343 Guilty Spark (MONITOR_EYE_MODEL: monitor_eye_capture), c10 / c20 / c40 / d40 */
     uint8_t add_full;           /* #108: additive parts ONE x ONE (OpenCE 'add': the map's alpha is not a weight), as Cortana's; 0: SRCALPHA x ONE */
     uint8_t holo_flip;          /* a holo display with a baked flipbook: HOLO_FLIP type + 1 (holo_flip_type_of), 0 none */
     uint8_t chip;               /* the Cortana data chip itself (scenery\cortana_chip\cortana_chip): its centre halo (chip_halo_draw, CHIP_HALO_IN_GAME) */
@@ -8309,6 +8314,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     m->holo_flip = holo_flip_type_of(name);
     m->add_full = name && !strcmp(name, "levels\\b40\\devices\\holo halo control\\holo halo control");   /* #108 */
     m->holo_planet = name && !strcmp(name, "levels\\b40\\devices\\holo halo solar system\\holo halo solar system");   /* #108 */
+    m->monitor = MONITOR_EYE_ON && name && !strcmp(name, MONITOR_EYE_MODEL);   /* #102 (never in a match) */
     ta_layers_multiplied_drop(m, name);   /* F78 */
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
     m->chip = name && !strcmp(name, "scenery\\cortana_chip\\cortana_chip");
@@ -10905,6 +10911,7 @@ static int load_models(const char *name) {
             nm->holo_flip = holo_flip_type_of(tn);
             nm->add_full = tn && !strcmp(tn, "levels\\b40\\devices\\holo halo control\\holo halo control");   /* #108 */
             nm->holo_planet = tn && !strcmp(tn, "levels\\b40\\devices\\holo halo solar system\\holo halo solar system");   /* #108 */
+            nm->monitor = MONITOR_EYE_ON && tn && !strcmp(tn, MONITOR_EYE_MODEL);   /* #102 (never in a match) */
             ta_layers_multiplied_drop(nm, tn);   /* F78 */
             nm->holo = tn && (!strcmp(tn, "scenery\\cortana_chip\\cortana_chip") || !strcmp(tn, "cinematics\\effects\\cortana effects\\cortana effects"));
             nm->chip = tn && !strcmp(tn, "scenery\\cortana_chip\\cortana_chip");
@@ -12745,6 +12752,10 @@ static void cortana_inner_set(const model_t *m, const float *h);
 static void cortana_shade_prepare(const model_t *m, const float *h, int solid);
 static void cortana_halos_draw(const model_t *m, const float *h);
 static void holo_planet_glow_draw(const model_t *m);
+/* #102 F-MONITOR-EYE (src/monitor_eye.h): the drawn Spark's "glow eye" marker in view space, captured by draw_models from draw_ctx, drawn by monitor_eyes_draw in the FX pass. */
+/* c: the eye, d: its outward direction from his centre (monitor_eye_facing), s: his mouth aperture (the light scale), all as the drawn pose had them */
+static struct { float c[MONITOR_EYES_MAX][3], d[MONITOR_EYES_MAX][3], fade[MONITOR_EYES_MAX], s[MONITOR_EYES_MAX]; unsigned count; } monitor_eyes;
+static void monitor_eye_capture(const model_t *m, const placement_t *pl, float fade) __attribute__((noinline));
 /* The Cortana data chip's halo (the CHIP knob block, gallery_ui.h): the same disc as her chest's, centred on the chip's bounds. Defined with the viewer's halo (below). */
 #define CHIP_HALO_IN_GAME 0   /* the game draws the chip's halo only when set: 0 until her numbers are picked (the viewer always shows it) */
 static void chip_halo_draw(const model_t *m, const float *h);
@@ -17575,6 +17586,7 @@ static void draw_models(int translucent) {
         card_count = 0;
         held_diag_frame();   /* last frame's armed bodies (the console row), then count again */
         held_count = 0;
+        monitor_eyes.count = 0;   /* #102 this frame's Spark eyes (monitor_eye_capture) */
         vehicle_tris_frame = 0;
         model_detail_count = 0;
         model_detail_skin_used = 0;
@@ -18114,6 +18126,8 @@ static void draw_models(int translucent) {
         if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());   /* DRAW TEST: depth tested, never over a wall or the Chief */
 #undef mp_dm   /* after its last use, draw_regions above (the campaign ELF's macro; a no-op in the MP ELF) */
         if (translucent && m->holo_planet && !pose_skip && mode != IMPOSTOR_DRAW_FAR) holo_planet_glow_draw(m);   /* #108 the Library holo planet's rim glow */
+        if (MONITOR_EYE_ON && m->monitor && (!translucent || fade < 1.0f) && !pose_skip && armour_refl >= VIDEO_REFL_MEDIUM)
+            monitor_eye_capture(m, pl, fade);   /* #102 F-MONITOR-EYE: the pass that drew his mesh (a fading Spark: the translucent one); Balanced and up (CHARACTER SHINE FINER / FINEST) */
         if (translucent && m->ta) jet_glow_draw_placement(m, pl);   /* JET GLOW (extrawork): draw_ctx is still this placement's */
         cortana2_inner.on = 0;
         cortana_shade.on = 0;
@@ -20302,6 +20316,57 @@ static void draw_lens_flares(void) {
         if (verts_left <= 8) break;
     }
 }
+
+/* #102 F-MONITOR-EYE (src/monitor_eye.h holds the Xbox cites and the departures): the drawn Spark's "glow eye" marker (models.c:837 model_get_marker_by_name; the light attaches
+ * there, object_lights.c:1249-1290), bind[node] x marker carried to view space by this draw's node row (draw_ctx, as holo_planet_glow_draw): 18 marker rows and 2 nodes, no cache. Also the eye's outward
+ * direction from the node's origin (his centre: the marker sits 0.088 wu out on node 0), for the facing fade, and his mouth aperture (pl->mouth_aperture: the cutscene actor's,
+ * copied with the cinematic pose; 0 in play), the light's "b out" (units.c:1159-1160). noinline: once a Spark a frame, kept out of draw_models' hot loop. */
+static void monitor_eye_capture(const model_t *m, const placement_t *pl, float fade) {
+    unsigned node;
+    anim_mat_t local, bind, at;
+    if (monitor_eyes.count >= MONITOR_EYES_MAX || !model_marker(m, MONITOR_EYE_MARKER, pl->variant, &node, &local)) return;
+    model_node_bind(m, node, &bind);
+    anim_mat_mul(&bind, &local, &at);
+    const shz_vec4_t *row = draw_ctx.row[draw_ctx.skinned && node < m->nodes ? node : 0];
+    const shz_vec4_t p = shz_vec4_init(at.elem[9], at.elem[10], at.elem[11], 1.0f);
+    const shz_vec3_t out = shz_vec3_sub(shz_vec3_init(at.elem[9], at.elem[10], at.elem[11]), shz_vec3_init(bind.elem[9], bind.elem[10], bind.elem[11]));
+    const shz_vec4_t d4 = shz_vec4_init(out.x, out.y, out.z, 0.0f);   /* a direction: no translation */
+    const unsigned i = monitor_eyes.count++;
+    float *c = monitor_eyes.c[i], *d = monitor_eyes.d[i];
+    c[0] = shz_vec4_dot(row[0], p); c[1] = shz_vec4_dot(row[1], p); c[2] = shz_vec4_dot(row[2], p);
+    d[0] = shz_vec4_dot(row[0], d4); d[1] = shz_vec4_dot(row[1], d4); d[2] = shz_vec4_dot(row[2], d4);
+    monitor_eyes.fade[i] = fade;
+    monitor_eyes.s[i] = pl->mouth_aperture;
+}
+#if MONITOR_EYE_ON
+/* Each captured eye: the lens flare's reflection 0 (the light's colour, radius and brightness at his mouth aperture: silent = 0.25 wu dark blue) and the eye sprite (a steady white
+ * core), both the resident flash sprite additive (emit_glow_quad, as draw_lens_flares), MONITOR_EYE_LIFT toward the viewer (in front of his shell), depth tested (walls), both
+ * scaled by the facing fade (monitor_eye_facing: the stand-in for OpenCE's occlusion_fraction, rasterizer_lights.c:1002), so a Spark turned away shows no ring. 8 vertices an eye. OpenCE draws lens flares in
+ * cutscenes too (render.c:341-418, no cinematic gate), so this runs in every mode; the gate is the capture's (CHARACTER SHINE: Balanced and up). */
+static void monitor_eyes_draw(void) {
+    if (!monitor_eyes.count || CPERF_OFF(CP_LIGHTS) || !fx_sheet_ready(FX_SHEET_FLASH)) return;   /* CINEMA PERF */
+    float eye_rgb[3];
+    monitor_eye_rgb(eye_rgb);
+    for (unsigned i = 0; i < monitor_eyes.count && verts_left > 8 + 12; i++) {
+        const float *c0 = monitor_eyes.c[i];
+        const float face = monitor_eye_facing(monitor_eyes.d[i], c0);
+        if (!(face > 0.0f)) continue;   /* side-on or away: his shell hides the eye (OpenCE's probe: the whole flare off) */
+        const float dd = shz_mag_sqr3f(c0[0], c0[1], c0[2]);
+        if (!(dd > MONITOR_EYE_LIFT * MONITOR_EYE_LIFT)) continue;
+        const shz_vec3_t c = shz_vec3_scale(shz_vec3_init(c0[0], c0[1], c0[2]), 1.0f - MONITOR_EYE_LIFT * shz_inv_sqrtf(dd));   /* toward the eye at the view origin */
+        if (c.z <= near_z || c.z >= FAR_Z) continue;
+        const float inv = shz_invf_fsrra(c.z);
+        const float sx = 320.0f * rscale + scr_off + c.x * inv * focal * xsq * rscale, sy = 240.0f * rscale - c.y * inv * focal * rscale;
+        monitor_flare_t fl;
+        monitor_flare_eval(monitor_eyes.s[i], &fl);   /* his mouth aperture: the light's intensity, the flare's light_scale */
+        const float r_flare = monitor_eye_px(fl.radius, focal, inv, rscale, MONITOR_FLARE_MIN_PX, 640.0f);
+        if (sx + r_flare < 0.0f || sx - r_flare > 640.0f * rscale || sy + r_flare < 0.0f || sy - r_flare > 480.0f * rscale) continue;
+        const float fade = monitor_eyes.fade[i] * face;
+        emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, r_flare, monitor_eye_argb(fl.rgb, fl.brightness * fade));
+        emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, monitor_eye_px(MONITOR_EYE_HALF_WU, focal, inv, rscale, MONITOR_EYE_MIN_PX, MONITOR_EYE_MAX_PX), monitor_eye_argb(eye_rgb, fade));
+    }
+}
+#endif
 
 /* FIREFIGHT only (Halo: DCE DEPARTURE, src/ff_beacon.h): a light shaft, a pulsing glow at its base and a spark rising along it on every pickup within FFL_REACH, coloured by kind, so
  * the wave's drops and the wave-end loot are found across the arena (as before, until the pickup is taken: her ruling 2026-10-25, "leave the spires up"). Additive streaks through draw_streak (3 quads a pickup);
@@ -22757,6 +22822,9 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_vehicle_lights()));   /* the vehicles' headlights and taillights */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_lift_halos()));   /* a50's gravity lift: a few big soft halos instead of ~150 sprites */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_lens_flares()));   /* the placed lamps' lens flares (alert lights, door lights ...), gameplay only */
+#if MONITOR_EYE_ON
+        PROFILE_JOB(FP_FX, FX_TIMED(2, monitor_eyes_draw()));   /* #102 Guilty Spark's eye sprite and lens flare, cutscenes too (OpenCE render.c:418) */
+#endif
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_plasma_floor()));
         cperf_vmark(CV_FX);
 #if DETAIL_PASS
