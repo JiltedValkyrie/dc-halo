@@ -322,7 +322,7 @@ class BodyWidth(unittest.TestCase):
 
     def test_bake_prices_tight_links(self):
         src = (ROOT / "tools/assets/mp_nav_bake.py").read_text(encoding="utf-8")
-        self.assertIn("offsets=NAV_OFFSETS, ramps=True, body=True)", src)
+        self.assertIn("offsets=NAV_OFFSETS, ramps=True, body=True, crouch=", src)   # + crouch links (nav audit)
         self.assertGreater(nb.NAV_TIGHT_COST, 1.0)
 
 

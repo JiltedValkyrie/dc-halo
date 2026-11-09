@@ -9,7 +9,7 @@ Per map: nodes, links (walk / drop / teleport), and for every netgame point the 
   ISLAND   the point's node is not reachable (directed links, drops one way) from the biggest strongly connected piece of the graph: a bot cannot get there
   TRAP     the point's node is reachable but the biggest piece is not reachable from it: a bot gets there and can never leave
 and, with the map's placed scenery (objcoll.pak + placements.json, as mp_nav_bake.SceneryColl): nodes inside a scenery solid, walk links through one.
-Exit status 1 when any map has a FAR point or a scenery violation (TRAP and ISLAND are reported only: TRAP = a point in a big piece the baker cannot leave, the b8 climb topic; ISLAND: an ISLAND is a deck a bot can leave by a drop but not climb back onto; HYPOTHESIS: the
+Exit status 1 when a map has a start or a CTF flag that is FAR, or a scenery violation (an item or another netgame point that is FAR is reported with its reason as a known exception, TRAP and ISLAND are reported only: TRAP = a point in a big piece the baker cannot leave, the b8 climb topic; ISLAND: an ISLAND is a deck a bot can leave by a drop but not climb back onto; HYPOTHESIS: the
 real mover may climb a step the baker does not link)."""
 import json
 import sys
@@ -53,23 +53,50 @@ def analyse(nodes, out, points):
 def points_of(mpgame):
     import export_netgame
     starts, flags, items, _c, _p = export_netgame.unpack(Path(mpgame).read_bytes())
-    return ([(f"start {i}", tuple(s[0])) for i, s in enumerate(starts)] + [(f"flag {i}", tuple(f[0])) for i, f in enumerate(flags)]
+    return ([(f"start {i}", tuple(s[0])) for i, s in enumerate(starts)] + [(f"{'ctf flag' if f[2] == 0 else 'flag'} {i}", tuple(f[0])) for i, f in enumerate(flags)]
             + [(f"item {i}", tuple(it[0])) for i, it in enumerate(items)])
 
 
+def nb_coll(dcc):
+    import arena_bake
+    return arena_bake.Coll(Path(dcc))
+
+
+def far_reason(coll, p, node):
+    """Why a point is far from its node: no floor under it / the nearest node is on another level / the floor does not take a body / just far on the same level."""
+    floor = coll.floor(p[0], p[1], p[2], below=1.0, above=0.5)
+    dz = node[2] - p[2]
+    if floor is None:
+        return "no floor under the point"
+    if abs(dz) > 1.0:
+        return f"other level: the nearest node is {abs(dz):.1f} wu {'below' if dz < 0 else 'above'}"
+    if not nb.standable(coll, p[0], p[1], floor) and not nb.standable_crouched(coll, p[0], p[1], floor):
+        return "a floor no standing or crouching body fits"
+    return f"far from every node ({((node[0] - p[0]) ** 2 + (node[1] - p[1]) ** 2) ** 0.5:.1f} wu on the same level)"
+
+
 def verify(root, name, arena=None, quiet=False):
-    """Returns (violations, report lines). A violation is a FAR point or a scenery hit; TRAP and ISLAND lines are reported only."""
+    """Returns (violations, report lines). A violation is a FAR start / CTF flag or a scenery hit; a FAR item / other point (with its reason), TRAP and ISLAND are reported only."""
     dcc, mpgame, mpnav = nb.map_paths(name, root, arena)
     nodes, out = nb.unpack(Path(mpnav).read_bytes())
     kinds = [k for row in out for _w, k, _c in row]
     big, rows = analyse(nodes, out, points_of(mpgame))
-    lines = [f"{(arena or name):14} {len(nodes):5} nodes {len(kinds):5} links (walk {kinds.count(nb.LINK_WALK)}, drop {kinds.count(nb.LINK_DROP)}, teleport {kinds.count(nb.LINK_TELEPORT)}), "
+    lines = [f"{(arena or name):14} {len(nodes):5} nodes {len(kinds):5} links (walk {kinds.count(nb.LINK_WALK)}, crouch {kinds.count(nb.LINK_WALK_CROUCH)}, drop {kinds.count(nb.LINK_DROP)}, teleport {kinds.count(nb.LINK_TELEPORT)}), "
              f"biggest piece {big} of {len(nodes)}"]
     bad = 0
+    coll = None
     for label, p, n, d, status in rows:
-        if status != "ok":
-            lines.append(f"   {status:6} {label:9} at {p[0]:.1f},{p[1]:.1f},{p[2]:.1f}: node {n} {d:.1f} wu away")
-            bad += status == "FAR"   # TRAP is reported: the three big-piece cases (damnation, boardingaction, bloodgulch) wait for the climb topic (Lead 2026-11-09)
+        if status == "ok":
+            continue
+        if status == "FAR":
+            if label.startswith(("start ", "ctf flag ")):
+                lines.append(f"   FAR    {label:11} at {p[0]:.1f},{p[1]:.1f},{p[2]:.1f}: node {n} {d:.1f} wu away   GATE (a start / a CTF flag must be served)")
+                bad += 1
+            else:   # an item or another netgame point: reported with its reason, not a gate (Lead 2026-11-09)
+                coll = coll or nb_coll(dcc)
+                lines.append(f"   FAR    {label:11} at {p[0]:.1f},{p[1]:.1f},{p[2]:.1f}: node {n} {d:.1f} wu away   known exception: {far_reason(coll, p, nodes[n])}")
+            continue
+        lines.append(f"   {status:6} {label:11} at {p[0]:.1f},{p[1]:.1f},{p[2]:.1f}: node {n} {d:.1f} wu away")   # TRAP / ISLAND: reported (the climb topic)
     if not arena:
         inside, through = scenery_hits(Path(root) / name, nodes, out)
         if inside is not None:
@@ -90,7 +117,7 @@ def scenery_hits(map_dir, nodes, out):
         if i in inside:
             continue
         for w, kind, _c in row:
-            if kind != nb.LINK_WALK or w in inside:
+            if kind not in (nb.LINK_WALK, nb.LINK_WALK_CROUCH) or w in inside:
                 continue
             a, b = (nodes[i][0], nodes[i][1], nodes[i][2] + nb.CHEST), (nodes[w][0], nodes[w][1], nodes[w][2] + nb.CHEST)
             n = max(int(nb.math.dist(a, b) / 0.25), 1)

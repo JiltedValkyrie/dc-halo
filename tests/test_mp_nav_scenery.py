@@ -127,6 +127,158 @@ class Prune(unittest.TestCase):
         self.assertEqual([(r[0], r[4]) for r in rows], [("pit", "TRAP"), ("deck", "ISLAND"), ("floor", "ok"), ("far", "FAR")])
 
 
+class Crouch(unittest.TestCase):
+    """CROUCH LINKS: a corridor whose ceiling is 0.55 wu over the floor (the cyborg stands 0.7, crouches to 0.5): no standing node fits, a crouched one does."""
+
+    class Coll:
+        """a 3 wu wide room 0..17 long (z < 0 floor), plus a ceiling slab z >= 0.55 over x in [6, 12): the Coll methods of arena_bake over this solid()."""
+        def solid(self, p):
+            return p[2] < 0.0 or abs(p[1]) > 1.5 or p[0] < 0.0 or p[0] > 17.0 or (6.0 <= p[0] < 12.0 and p[2] >= 0.55)
+
+        def floor(self, x, y, hint, below=3.0, above=1.0):
+            import arena_bake
+            return arena_bake.Coll.floor(self, x, y, hint, below, above)
+
+        def ray_clear(self, a, b, step=0.25):
+            import arena_bake
+            return arena_bake.Coll.ray_clear(self, a, b, step)
+
+    def bake(self, crouch):
+        coll = self.Coll()
+        return nb.build(coll, [(1.0, 0.0, 0.0), (15.0, 0.0, 0.0)], nb.standable, steps=(1.0,), offsets=((0.0, 0.0),), ramps=True, body=True,
+                        crouch=nb.standable_crouched if crouch else None, max_nodes=400)
+
+    def test_no_crouch_bake_leaves_the_corridor_out(self):
+        nodes, out, _ = self.bake(False)
+        self.assertFalse([n for n in nodes if 6.0 <= n[0] < 12.0])
+        self.assertFalse([k for row in out for _w, k, _c in row if k == nb.LINK_WALK_CROUCH])
+
+    def test_the_crouched_bake_joins_both_ends_through_the_corridor(self):
+        nodes, out, _ = self.bake(True)
+        inside = [i for i, n in enumerate(nodes) if 6.0 <= n[0] < 12.0]
+        self.assertTrue(inside)
+        crouch_links = [(v, w) for v, row in enumerate(out) for w, k, _c in row if k == nb.LINK_WALK_CROUCH]
+        self.assertTrue(crouch_links)
+        start, end = nb.nearest(nodes, (1.0, 0.0, 0.0)), nb.nearest(nodes, (15.0, 0.0, 0.0))
+        self.assertIn(end, nb.reach(out, start))                      # a route from one side to the other
+        self.assertIn(start, nb.reach(out, end))                      # and back
+        wide = [c for row in out for w, k, c in row if k == nb.LINK_WALK_CROUCH]
+        self.assertTrue(all(c >= 1.0 for c in wide))
+
+    def test_the_file_carries_the_crouch_in_the_pad_byte_and_reads_it_back(self):
+        nodes, out, _ = self.bake(True)
+        data = nb.pack(nodes, out)
+        magic, version, nn, nl, _p = nb.HEADER.unpack_from(data, 0)
+        base = nb.HEADER.size + nn * nb.NODE.size
+        rows = [nb.LINK.unpack_from(data, base + i * nb.LINK.size) for i in range(nl)]
+        self.assertTrue(any(kind == nb.LINK_WALK and pad == 1 for _to, kind, pad, _c in rows))
+        self.assertTrue(all(kind <= nb.LINK_TELEPORT for _to, kind, _pad, _c in rows))   # the reader's check (mp_nav.h): no kind past TELEPORT
+        back = nb.unpack(data)[1]                                                       # round trip: pad 1 on a WALK = the crouch link again (the cost is f32 in the file)
+        self.assertEqual([[(w, k) for w, k, _c in row] for row in back], [[(w, k) for w, k, _c in row] for row in out])
+
+    def test_the_crouched_heights_are_the_cyborgs(self):
+        self.assertEqual((nb.NAV_HEAD[-1], nb.NAV_HEAD_CROUCH[-1]), (0.65, 0.45))   # standing 0.7 / crouching 0.5 (biped tag), less the 0.05 margin
+        text = (ROOT / "tools" / "assets" / "mp_nav_bake.py").read_text(encoding="utf-8")
+        self.assertIn('"--no-crouch"', text)
+
+
+class Pockets(unittest.TestCase):
+    """POCKETS: two rooms parted by a full-height wall with a 0.76 wu gap the 5 wu cells step over (the bloodgulch flag room's side passages)."""
+
+    class Coll:
+        def solid(self, p):
+            wall = 9.8 <= p[0] <= 10.2 and not (0.0 <= p[1] <= 0.76)
+            return p[2] < 0.0 or abs(p[1] - 0.38) > 6.0 or p[0] < 0.0 or p[0] > 20.0 or wall or p[2] > 1.6 or (p[0] > 10.2 and abs(p[1] - 0.38) > 2.0)   # the right room is a 4 wu strip: one coarse row
+
+        def floor(self, x, y, hint, below=3.0, above=1.0):
+            import arena_bake
+            return arena_bake.Coll.floor(self, x, y, hint, below, above)
+
+        def ray_clear(self, a, b, step=0.25):
+            import arena_bake
+            return arena_bake.Coll.ray_clear(self, a, b, step)
+
+    def coarse(self):
+        coll = self.Coll()
+        nodes, out, _ = nb.build(coll, [(5.0, 0.0, 0.0), (15.0, 0.0, 0.0)], nb.standable, steps=(5.0,), offsets=((0.0, 0.0),), ramps=True, body=True, max_nodes=400)
+        return coll, nodes, out
+
+    def test_the_coarse_graph_misses_the_gap(self):
+        coll, nodes, out = self.coarse()
+        a, b = nb.nearest(nodes, (5.0, 0.0, 0.0)), nb.nearest(nodes, (15.0, 0.0, 0.0))
+        self.assertNotIn(b, nb.reach(out, a))
+
+    def test_a_pocket_joins_the_two_sides_through_the_gap(self):
+        coll, nodes, out = self.coarse()
+        seed = (11.5, 0.4, 0.0)   # a point the graph does not serve: on the far side of the wall
+        n2, o2, added, dropped = nb.pocket_routes(coll, nodes, out, [(5.0, 0.0, 0.0), seed, (15.0, 0.0, 0.0)])
+        self.assertTrue(added)
+        self.assertLessEqual(added, max(nb.POCKET_MIN, int(nb.POCKET_MAX * len(nodes))))     # the 7% guard
+        a, b = nb.nearest(n2, (5.0, 0.0, 0.0)), nb.nearest(n2, seed)
+        self.assertIn(b, nb.reach(o2, a))                                       # a route in ...
+        self.assertIn(a, nb.reach(o2, b))                                       # ... and out
+
+    def test_a_pocket_that_does_not_fit_the_budget_leaves_nothing_behind(self):
+        coll, nodes, out = self.coarse()
+        old = nb.POCKET_MIN, nb.POCKET_MAX
+        nb.POCKET_MIN, nb.POCKET_MAX = 1, 0.0                        # a budget of one node: the route needs more
+        try:
+            n2, o2, added, dropped = nb.pocket_routes(coll, nodes, out, [(5.0, 0.0, 0.0), (11.5, 0.4, 0.0), (15.0, 0.0, 0.0)])
+        finally:
+            nb.POCKET_MIN, nb.POCKET_MAX = old
+        self.assertEqual((added, len(n2), o2), (0, len(nodes), out))   # nothing added, no orphan, the graph as it was
+        self.assertTrue(dropped)
+        self.assertGreater(dropped[0][1], 1)
+
+    def test_the_pockets_never_pass_the_readers_node_limit(self):
+        coll, nodes, out = self.coarse()
+        old = nb.MP_NAV_MAX
+        nb.MP_NAV_MAX = len(nodes)                                   # no room for even one node
+        try:
+            n2, o2, added, dropped = nb.pocket_routes(coll, nodes, out, [(5.0, 0.0, 0.0), (11.5, 0.4, 0.0), (15.0, 0.0, 0.0)])
+        finally:
+            nb.MP_NAV_MAX = old
+        self.assertEqual((added, len(n2)), (0, len(nodes)))
+        self.assertTrue(dropped)
+
+    def test_no_new_node_is_an_orphan(self):
+        coll, nodes, out = self.coarse()
+        n2, o2, added, dropped = nb.pocket_routes(coll, nodes, out, [(5.0, 0.0, 0.0), (11.5, 0.4, 0.0), (15.0, 0.0, 0.0)])
+        incoming = {w for row in o2 for w, _k, _c in row}
+        for i in range(len(nodes), len(n2)):
+            self.assertTrue(o2[i])                                    # a way out
+            self.assertIn(i, incoming)                                # a way in
+
+    def test_the_flag_is_there(self):
+        text = (ROOT / "tools" / "assets" / "mp_nav_bake.py").read_text(encoding="utf-8")
+        self.assertIn('"--no-pockets"', text)
+        self.assertEqual(nb.POCKET_MAX, 0.07)
+
+
+class VerifyGate(unittest.TestCase):
+    """mp_nav_verify (Lead 2026-11-09): a FAR start or CTF flag is the gate; a FAR item / other point is a known exception with its reason."""
+
+    class Flat:
+        def solid(self, p):
+            return p[2] < 0.0
+
+        def floor(self, x, y, hint, below=3.0, above=1.0):
+            import arena_bake
+            return arena_bake.Coll.floor(self, x, y, hint, below, above)
+
+    def test_the_reasons(self):
+        c = self.Flat()
+        self.assertEqual(nv.far_reason(c, (5.0, 5.0, -4.0), (5.0, 5.0, 0.0)), "no floor under the point")
+        self.assertIn("other level", nv.far_reason(c, (5.0, 5.0, 0.1), (5.0, 5.0, 3.0)))
+        self.assertIn("same level", nv.far_reason(c, (5.0, 5.0, 0.0), (12.0, 5.0, 0.0)))
+
+    def test_only_starts_and_ctf_flags_gate(self):
+        text = (ROOT / "tools" / "assets" / "mp_nav_verify.py").read_text(encoding="utf-8")
+        self.assertIn('label.startswith(("start ", "ctf flag "))', text)
+        self.assertIn("known exception", text)
+        self.assertIn("'ctf flag' if f[2] == 0 else 'flag'", text)
+
+
 class Wiring(unittest.TestCase):
     def test_the_flags_and_the_doc(self):
         text = (ROOT / "tools" / "assets" / "mp_nav_bake.py").read_text(encoding="utf-8")
