@@ -3060,6 +3060,33 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
     footer(p, hints_select + 1, 1, NULL, 0);
 }
 
+/* #215 the confirm card of the restart rows and save-and-quit (Gouache's spec, both themes): the pause dims 40 % behind, the pop-up card family (the 2 px rule on the
+ * left, no icon, no red), the row name, what is lost, NO / YES chips centred (NO first, lit on open; YES never coloured but lit), the A / B hints. */
+static void confirm_card(const page_t *p, const char *name, const char *line, int yes) {
+    const mw_sink_t *s = p->s;
+    static const char *const chip[2] = { "NO", "YES" };
+    const int w = 420, x = (640 - w) / 2, box = mw_cap_height(MW_FONT_SMALL, 100) + 7, pad = 14, gap = 24;
+    const int cw[2] = { tw(s, MW_FONT_SMALL, chip[0], 100) + 2 * pad, tw(s, MW_FONT_SMALL, chip[1], 100) + 2 * pad };
+    const int hw[2] = { mw_chip_width(s, MW_BTN_A) + 6 + tw(s, MW_FONT_SMALL, "CHOOSE", 100), mw_chip_width(s, MW_BTN_B) + 6 + tw(s, MW_FONT_SMALL, "BACK", 100) };
+    const int h = 24 + 20 + 24 + box + 30 + 14, y = (480 - h) / 2, chips_y = y + 24 + 20 + 16, hint_y = chips_y + box + 26;
+    s->rect(s->user, 0, 0, 640, 480, 0x66000000u);
+    s->rect(s->user, x, y, w, h, 0xeb000000u | mw_theme->wash_rgb);
+    s->rect(s->user, x, y, 2, h, mw_theme->rules ? MW_ACCENT : mw_theme->tick);
+    s->text(s->user, MW_FONT_ITEM, x + 12, y + 24, name, MW_WHITE, MD_ROW_SCALE);
+    mw_text_fit(s, MW_FONT_SMALL, x + 12, y + 44, line, MW_BODY, w - 24, 100, 70, 0);
+    int cx = x + (w - cw[0] - gap - cw[1]) / 2;
+    for (int i = 0; i < 2; i++) {
+        const int on = i == (yes != 0);
+        if (on) s->rect(s->user, cx, chips_y, cw[i], box, MW_ACCENT);
+        else { s->rect(s->user, cx, chips_y, cw[i], 1, MW_ACCENT); s->rect(s->user, cx, chips_y + box - 1, cw[i], 1, MW_ACCENT); s->rect(s->user, cx, chips_y, 1, box, MW_ACCENT); s->rect(s->user, cx + cw[i] - 1, chips_y, 1, box, MW_ACCENT); }
+        s->text(s->user, MW_FONT_SMALL, cx + pad, mw_text_centre_y(MW_FONT_SMALL, 100, chips_y, box), chip[i], on ? 0xff061020u : MW_ACCENT, 100);
+        cx += cw[i] + gap;
+    }
+    int hx = x + (w - hw[0] - 30 - hw[1]) / 2;
+    hx += mw_chip(s, MW_BTN_A, hx, hint_y) + 6; s->text(s->user, MW_FONT_SMALL, hx, hint_y, "CHOOSE", MW_MUTE, 100); hx += hw[0] - mw_chip_width(s, MW_BTN_A) - 6 + 30;
+    hx += mw_chip(s, MW_BTN_B, hx, hint_y) + 6; s->text(s->user, MW_FONT_SMALL, hx, hint_y, "BACK", MW_MUTE, 100);
+}
+
 static void page_pause(page_t *p, const menu_t *m) {
     static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS", "SAVE", "SAVE AND QUIT" };   /* menu.h PAUSE_ROW_* (#123 order; #135 no MAIN MENU row) */
     static const char *const notes[PAUSE_ROWS] = { "Back to the level.", "Reload the last checkpoint.", "Start the level again.", "Controls, video, audio and console.",
@@ -3089,6 +3116,11 @@ static void page_pause(page_t *p, const menu_t *m) {
     card_draw(p, &c);
     if (m->pause_save == 2) saving_corner_draw(p);   /* #79: the frame before the write */
     footer(p, hints_pause, 2, NULL, 0);
+    if (m->pause_confirm > 1 && m->pause_confirm <= PAUSE_ROWS) {   /* #215: over the whole page (Gouache's strings) */
+        const int row = m->pause_confirm - 1;
+        confirm_card(p, labels[row], row == PAUSE_ROW_RESTART_LEVEL ? "The whole level starts over."
+                     : row == PAUSE_ROW_SAVE_QUIT && m->pause_no_checkpoint ? "No checkpoint yet, so nothing is saved." : "Play since the last checkpoint is lost.", m->pause_confirm_yes);
+    }
 }
 
 static const char *const theme_names[2] = { "FEET FIRST", "DOSSIER" };
