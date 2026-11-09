@@ -20682,18 +20682,39 @@ static void draw_lens_flares(void) {
  * beam: from the hotspot (marker 'beam flare' at the cycle's start pose) BEAM_CORE_UP_WU up the model's z axis, perspective thins it to a point. Two flat quads of the
  * flash sprite's middle row (its profile across, flat along: the sprite's own ends would darken the base), additive, depth tested; vertices past the far clip keep
  * their x / y and take a depth just inside it (in front of the sky, behind the world). The flare: one round glow (white) + one cyan ring + one faint horizontal streak at
- * a fixed BEAM_FLARE_PX (reflection radius screen relative, the tag), 160 px cap. No range, cluster, PARTICLES or quality gate; 16-28 vertices a beam. */
+ * a fixed BEAM_FLARE_PX (reflection radius screen relative, the tag), 160 px cap. No range, cluster, PARTICLES or quality gate; 16-28 vertices a beam.
+ * #194d (b7) replaces the always-on core and the streak with the shot below; the tip glow stays on (canon), the shot's own flare rides the head. */
 #define BEAM_CORE_UP_WU 4000.0f
 #define BEAM_CORE_HALF_WU 0.51f      /* Gouache B: core 2.5 : halo 9 of the column's 1.83 wu half width */
 #define BEAM_HALO_HALF_WU 1.83f
-#define BEAM_CORE_MIN_PX 1.0f        /* far away: still a line */
+#define BEAM_CORE_MIN_PX 1.5f        /* far away: still a 3 px line (Gouache #194d) */
 #define BEAM_HALO_MIN_PX 2.5f
+#define BEAM_HALO_MAX_PX 46.0f       /* #194d Gouache: half the glow's width at her b6 ground camera (~93 px at ~9 wu), the core line uncapped */
 #define BEAM_HALO_RGB 0x2d6c80u      /* 0.5 x (0.35, 0.85, 1.0), Gouache: full cyan */
-#define BEAM_SURGE_T (1.0f / 15.0f)  /* the first second of the 15 s cycle: halo and flare x1.2 (Gouache YES) */
-#define BEAM_SURGE_K 1.2f
-#define BEAM_FLARE_PX 60.0f          /* Gouache: 60 px at 640 OK; R7 cap 160 */
-#define BEAM_FLARE_STREAK_PX 48.0f   /* one faint horizontal streak, half the mock's arms; no vertical arm */
-#define BEAM_FLARE_LIFT_WU 1.0f      /* toward the camera: out of the emitter's own tip */
+/* #194d (her b6 verdict: "it doesn't actually fire up ... It should fire every 15 seconds like real Halo OpenCE does it"; Gouache PASS A sheet_fire, replaces the b6 x1.2
+ * surge). OpenCE: the mesh (176 -> 355 wu long) rides node 1 up 1,089 wu over the 15 s cycle (72.6 wu/s) and snaps back to the emitter at the wrap. Halo: DCE DEPARTURE
+ * (her ask): at the wrap a hot head runs up the core from the hotspot in BEAM_FIRE_S (exponential: fast out of sight), the column lit behind it fades out over
+ * BEAM_TAIL_S, a flash where the head ends (BEAM_TOP_*), the head's flare x BEAM_FIRE_FLARE_K at the shot, the tip glow always on (OpenCE); between shots no core (her pick B: "no column between"). The
+ * head never shrinks under BEAM_HEAD_MIN_PX (her b6: the fine glint did not show from the ground). Tip glow 12 vertices always (b6: 8 + 8 streak), column 8 while lit (to ~7.5 s), head 8 for 1.3 s. */
+#define BEAM_CYCLE_S 15.0f            /* the device's wrap (OpenCE machine position 0 -> 1) */
+#define BEAM_FIRE_S 1.0f              /* the head: hotspot to BEAM_CORE_UP_WU */
+#define BEAM_FIRE_CURVE 6.0f          /* its height x (e^(6 t) - 1) / (e^6 - 1): ~50 wu at 0.3 s, ~650 wu at 0.7 s */
+#define BEAM_FIRE_E 403.428793f       /* e^BEAM_FIRE_CURVE */
+#define BEAM_HOLD_S 0.2f              /* the column at full after the head (Gouache) */
+#define BEAM_TAIL_S 1.5f              /* then its fade (Gouache yes) */
+#define BEAM_DIM 0.0f                 /* the core between shots: none (her pick B) */
+#define BEAM_LIT_MIN (1.0f / 128.0f)  /* under this the column is not drawn (8 vertices saved) */
+#define BEAM_TOP_S 0.3f               /* the flash where the head ends: 1 at BEAM_FIRE_S, gone 0.3 s later */
+#define BEAM_TOP_PX 28.0f             /* its half size (640 pixels) */
+#define BEAM_FIRE_FLARE_K 1.5f        /* the base flare at the shot (Gouache: x1.5, not x2) */
+#define BEAM_FIRE_FLARE_S 0.4f        /* its fall time constant */
+#define BEAM_HEAD_WU 2.9f             /* the head's glow half size (Gouache: 20 % under the mock's) */
+#define BEAM_HEAD_MIN_PX 14.0f        /* her b6: reads from the ground (was a 1-3 px glint at the core's width) */
+#define BEAM_FLARE_PX 60.0f          /* the tip glow (Gouache: 60 px at 640 OK; R7 cap 160) */
+#define BEAM_TIP_CORE (1.0f / 3.0f)  /* #194d Gouache: the white core a third of the tip glow, cyan outside (b6: a near white disc) */
+#define BEAM_TIP_CYAN_K 0.8f
+#define BEAM_TIP_RING_K 0.25f        /* the ring faint */
+#define BEAM_FLARE_LIFT_WU 1.0f      /* toward the camera: out of the emitter's tip / the column's core */
 static __attribute__((noinline)) uint32_t beam_grey(float k, uint32_t rgb) {   /* rgb x k, opaque */
     const uint32_t r = (uint32_t)shz_fminf((float)(rgb >> 16 & 255u) * k, 255.0f), g = (uint32_t)shz_fminf((float)(rgb >> 8 & 255u) * k, 255.0f), b = (uint32_t)shz_fminf((float)(rgb & 255u) * k, 255.0f);
     return 0xff000000u | r << 16 | g << 8 | b;
@@ -20718,6 +20739,29 @@ static __attribute__((noinline)) void beam_quad(const screen_pt_t *h, const scre
     }
     verts_left = verts_left > 4 ? verts_left - 4 : 0;
 }
+/* A camera-space point to output pixels (beam_core_draw's projection). */
+static void beam_project(const float c[3], screen_pt_t *p) {
+    p->inv = shz_invf_fsrra(c[2]);
+    p->x = 320.0f * rscale + scr_off + c[0] * p->inv * focal * xsq * rscale;
+    p->y = 240.0f * rscale - c[1] * p->inv * focal * rscale;
+}
+/* #194d: one stretch of the column, camera space a -> b, brightness ka at a and kb at b (the halo's cyan and the white core both), clipped at the near plane. */
+static __attribute__((noinline)) void beam_seg(const float a_in[3], const float b_in[3], float ka, float kb, float vmin) {
+    float a[3] = { a_in[0], a_in[1], a_in[2] }, b[3] = { b_in[0], b_in[1], b_in[2] };
+    if (a[2] < near_z && b[2] < near_z) return;   /* behind the camera: nothing */
+    if (a[2] < near_z) { const float q = (near_z - a[2]) / (b[2] - a[2]); for (int i = 0; i < 3; i++) a[i] += (b[i] - a[i]) * q; ka = shz_lerpf(ka, kb, q); }
+    if (b[2] < near_z) { const float q = (near_z - b[2]) / (a[2] - b[2]); for (int i = 0; i < 3; i++) b[i] += (a[i] - b[i]) * q; kb = shz_lerpf(kb, ka, q); }
+    screen_pt_t h, t;
+    beam_project(a, &h); beam_project(b, &t);
+    const float px_wu = focal * rscale;
+    const float hmax = BEAM_HALO_MAX_PX * rscale;   /* Gouache #194d: near the camera the cyan glow stops widening (no white-out cone); the core line stays */
+    beam_quad(&h, &t, shz_clampf(BEAM_HALO_HALF_WU * px_wu * h.inv, BEAM_HALO_MIN_PX * rscale, hmax), shz_clampf(BEAM_HALO_HALF_WU * px_wu * t.inv, BEAM_HALO_MIN_PX * rscale, hmax),
+              beam_grey(ka, BEAM_HALO_RGB), beam_grey(kb, BEAM_HALO_RGB), vmin);
+    beam_quad(&h, &t, shz_fmaxf(BEAM_CORE_HALF_WU * px_wu * h.inv, BEAM_CORE_MIN_PX * rscale), shz_fmaxf(BEAM_CORE_HALF_WU * px_wu * t.inv, BEAM_CORE_MIN_PX * rscale),
+              beam_grey(ka, 0xffffffu), beam_grey(kb, 0xffffffu), vmin);
+}
+/* #194d: the column's brightness s seconds after the head went by (1 for BEAM_HOLD_S, then down to BEAM_DIM over BEAM_TAIL_S). */
+static float beam_lit(float s) { return s < 0.0f ? BEAM_DIM : shz_lerpf(BEAM_DIM, 1.0f, shz_expf(-shz_fmaxf(s - BEAM_HOLD_S, 0.0f) * (1.0f / BEAM_TAIL_S))); }
 static __attribute__((noinline)) void beam_core_draw(void) {
     static uint8_t said;   /* the one gate left that can skip it: the frame's vertex budget or the flash sheet; one row a boot */
     if (!campaign_mode || !walk_mode || cinema_mode) return;
@@ -20725,43 +20769,48 @@ static __attribute__((noinline)) void beam_core_draw(void) {
     for (uint32_t j = 0; j < placement_count; j++) {
         const placement_t *pl = &placements[j];
         if (!models[pl->model].beam_emitter || pl->device < 0) continue;
-        if (verts_left <= 40 || !fx_sheet_ready(FX_SHEET_FLASH)) {
+        if (verts_left <= 52 || !fx_sheet_ready(FX_SHEET_FLASH)) {
             if (!said) { said = 1; level_printf("BEAM: core skipped (vertices %lu, flash sheet %d)\n", (unsigned long)verts_left, fx_sheet_ready(FX_SHEET_FLASH)); }
             return;
         }
         device_t d0 = devices.dev[pl->device];
-        const float k = beam_t(&d0) < BEAM_SURGE_T ? BEAM_SURGE_K : 1.0f;
+        const float tau = beam_t(&d0) * BEAM_CYCLE_S;   /* seconds since this cycle's shot (OpenCE's 15 s wrap: the mesh and the loop sound keep the same clock) */
         d0.position = d0.dflags & DEVICE_F_REVERSED ? 1.0f : 0.0f;   /* the start pose: the marker at the emitter's tip */
-        float hot[3], top[3], hc[3], tc[3];
+        float hot[3], top[3], hc[3], tc[3], mc[3];
         if (!beam_marker_world_at(pl, &d0, BEAM_FLARE_MARKER, hot)) continue;
         for (int c = 0; c < 3; c++) top[c] = hot[c] + pl->r[c * 3 + 2] * BEAM_CORE_UP_WU;
         to_camera(hot, hc); to_camera(top, tc);
-        const int hot_seen = hc[2] > near_z + BEAM_FLARE_LIFT_WU;
-        if (hc[2] < near_z && tc[2] < near_z) continue;   /* behind the camera: nothing */
-        if (hc[2] < near_z) { const float q = (near_z - hc[2]) / (tc[2] - hc[2]); for (int i = 0; i < 3; i++) hc[i] += (tc[i] - hc[i]) * q; }
-        if (tc[2] < near_z) { const float q = (near_z - tc[2]) / (hc[2] - tc[2]); for (int i = 0; i < 3; i++) tc[i] += (hc[i] - tc[i]) * q; }
-        screen_pt_t h, t;
-        h.inv = shz_invf_fsrra(hc[2]); t.inv = shz_invf_fsrra(tc[2]);
-        h.x = 320.0f * rscale + scr_off + hc[0] * h.inv * focal * xsq * rscale; h.y = 240.0f * rscale - hc[1] * h.inv * focal * rscale;
-        t.x = 320.0f * rscale + scr_off + tc[0] * t.inv * focal * xsq * rscale; t.y = 240.0f * rscale - tc[1] * t.inv * focal * rscale;
-        const float px_wu = focal * rscale;
-        beam_quad(&h, &t, shz_fmaxf(BEAM_HALO_HALF_WU * px_wu * h.inv, BEAM_HALO_MIN_PX * rscale), shz_fmaxf(BEAM_HALO_HALF_WU * px_wu * t.inv, BEAM_HALO_MIN_PX * rscale),
-                  beam_grey(k, BEAM_HALO_RGB), beam_grey(0.5f * k, BEAM_HALO_RGB), vmin);
-        beam_quad(&h, &t, shz_fmaxf(BEAM_CORE_HALF_WU * px_wu * h.inv, BEAM_CORE_MIN_PX * rscale), shz_fmaxf(BEAM_CORE_HALF_WU * px_wu * t.inv, BEAM_CORE_MIN_PX * rscale),
-                  0xffffffffu, 0xff808080u, vmin);
-        if (!hot_seen) continue;
-        const float hz = hc[2] - BEAM_FLARE_LIFT_WU, inv = shz_fmaxf(shz_invf_fsrra(hz), vmin);
-        const float r = shz_fminf(BEAM_FLARE_PX * k, BEAM_FLARE_MAX_PX) * rscale;
-        if (h.x + 2.0f * r < 0.0f || h.x - 2.0f * r > 640.0f * rscale || h.y + 2.0f * r < 0.0f || h.y - 2.0f * r > 480.0f * rscale) continue;
-        emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, 1.6f * r, beam_grey(0.45f * k, 0x59d9ffu));   /* the cyan ring */
-        emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, r, beam_grey(k, 0xffffffu));   /* the white-hot glow */
-        if (expo_live()) {   /* #218: one ray, hotspot to eye; a wall between = no drive */
-            coll_trace_t ray;
-            if (!coll_trace_vision(hot, view_eye, &ray)) { expo_add(EXPO_CORE_BEAM * EXPO_SHARE_BEAM); expo_core(h.x, h.y, 0.5f * r, EXPO_CORE_BEAM); }
+        const int running = tau < BEAM_FIRE_S;
+        /* the head's share of the way up (exponential: fast out of sight), then its end flash at the top */
+        const float x = running ? (shz_expf(BEAM_FIRE_CURVE * tau * (1.0f / BEAM_FIRE_S)) - 1.0f) * (1.0f / (BEAM_FIRE_E - 1.0f)) : 1.0f;
+        for (int i = 0; i < 3; i++) mc[i] = shz_lerpf(hc[i], tc[i], x);
+        if (running) beam_seg(hc, mc, beam_lit(tau), 1.0f - 0.5f * x, vmin);   /* lit below the head, nothing above it */
+        else if (beam_lit(tau) >= BEAM_LIT_MIN) beam_seg(hc, tc, beam_lit(tau), beam_lit(tau - BEAM_FIRE_S) * 0.5f, vmin);
+        if (hc[2] > near_z + BEAM_FLARE_LIFT_WU) {   /* the glow at the emitter tip: ALWAYS on (OpenCE: the 'beam flare' light + lens attachment, no function; Scholar / Lead) */
+            screen_pt_t h;
+            beam_project(hc, &h);
+            const float inv = shz_fmaxf(shz_invf_fsrra(hc[2] - BEAM_FLARE_LIFT_WU), vmin), r = shz_fminf(BEAM_FLARE_PX, BEAM_FLARE_MAX_PX) * rscale;
+            if (h.x + 2.0f * r >= 0.0f && h.x - 2.0f * r <= 640.0f * rscale && h.y + 2.0f * r >= 0.0f && h.y - 2.0f * r <= 480.0f * rscale) {
+                emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, 1.6f * r, beam_grey(BEAM_TIP_RING_K, 0x59d9ffu));   /* the faint ring */
+                emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, r, beam_grey(BEAM_TIP_CYAN_K, 0x59d9ffu));   /* the cyan glow */
+                emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, r * BEAM_TIP_CORE, beam_grey(1.0f, 0xffffffu));   /* the white-hot core, a third of it; no arms (Gouache) */
+                if (expo_live()) {   /* #218: one ray, hotspot to eye; a wall between = no drive */
+                    coll_trace_t ray;
+                    if (!coll_trace_vision(hot, view_eye, &ray)) { expo_add(EXPO_CORE_BEAM * EXPO_SHARE_BEAM); expo_core(h.x, h.y, 0.5f * r, EXPO_CORE_BEAM); }
+                }
+            }
         }
-        const screen_pt_t c = { h.x, h.y, inv }, lft = { h.x - BEAM_FLARE_STREAK_PX * rscale, h.y, inv }, rgt = { h.x + BEAM_FLARE_STREAK_PX * rscale, h.y, inv };
-        beam_quad(&c, &lft, 1.5f * rscale, 1.0f * rscale, beam_grey(0.5f * k, 0xccf2ffu), 0xff000000u, vmin);   /* the faint horizontal streak, out both ways */
-        beam_quad(&c, &rgt, 1.5f * rscale, 1.0f * rscale, beam_grey(0.5f * k, 0xccf2ffu), 0xff000000u, vmin);
+        const float k = running ? shz_lerpf(BEAM_FIRE_FLARE_K, 1.0f, x) : 1.0f - (tau - BEAM_FIRE_S) * (1.0f / BEAM_TOP_S);   /* x1.5 at the shot; the end flash fades */
+        if (k <= 0.0f || mc[2] < near_z + BEAM_FLARE_LIFT_WU) continue;
+        /* the shot's flare rides the head (OpenCE puts the beam's light and flare on the column top, node 1): white-hot glow + cyan ring, never under BEAM_HEAD_MIN_PX
+         * (her b6: the glint did not show from the ground) */
+        screen_pt_t m;
+        beam_project(mc, &m);
+        const float inv = shz_fmaxf(shz_invf_fsrra(mc[2] - BEAM_FLARE_LIFT_WU), vmin);
+        const float r = shz_fminf(shz_fmaxf(BEAM_HEAD_WU * focal * rscale * m.inv, BEAM_HEAD_MIN_PX * rscale) * (running ? 1.0f : BEAM_TOP_PX / BEAM_HEAD_MIN_PX), BEAM_FLARE_MAX_PX * rscale);
+        if (m.x + 2.0f * r < 0.0f || m.x - 2.0f * r > 640.0f * rscale || m.y + 2.0f * r < 0.0f || m.y - 2.0f * r > 480.0f * rscale) continue;
+        emit_glow_quad(FX_SHEET_FLASH, 1, m.x, m.y, inv, 1.6f * r, beam_grey(0.45f * k, 0x59d9ffu));   /* the cyan ring */
+        emit_glow_quad(FX_SHEET_FLASH, 1, m.x, m.y, inv, r, beam_grey(k, 0xffffffu));   /* the white-hot head */
     }
 }
 #endif

@@ -6,6 +6,7 @@ decoded antr (the Xbox ISO + a baked a30, skipped without them)."""
 import os
 import re
 import sys
+import math
 import unittest
 from pathlib import Path
 
@@ -226,11 +227,33 @@ class BeamCore194c(unittest.TestCase):   # #194c (her b5 order 2026-11-09; Gouac
         self.assertIn("d0.position = d0.dflags & DEVICE_F_REVERSED ? 1.0f : 0.0f;", self.core)   # the hotspot: the cycle's start pose
         self.assertIn("top[c] = hot[c] + pl->r[c * 3 + 2] * BEAM_CORE_UP_WU;", self.core)
         for line in ("#define BEAM_CORE_UP_WU 4000.0f", "#define BEAM_CORE_HALF_WU 0.51f", "#define BEAM_HALO_HALF_WU 1.83f", "#define BEAM_HALO_RGB 0x2d6c80u",
-                     "#define BEAM_SURGE_K 1.2f", "#define BEAM_FLARE_PX 60.0f", "#define BEAM_FLARE_STREAK_PX 48.0f"):
+                     "#define BEAM_FLARE_PX 60.0f"):
             self.assertIn(line, self.t)   # Gouache's picks
-        self.assertEqual(self.core.count("emit_glow_quad("), 2)   # glow + ring: no vertical arm
-        self.assertEqual(self.core.count("beam_quad(&c, "), 2)   # the horizontal streak, both ways
-        self.assertIn("shz_fminf(BEAM_FLARE_PX * k, BEAM_FLARE_MAX_PX)", self.core)   # R7 cap
+        self.assertEqual(self.core.count("emit_glow_quad("), 5)   # the tip glow (ring, cyan, white core a third; always on, canon) + #194d the head (glow + ring); no arms
+        self.assertIn("#define BEAM_TIP_CORE (1.0f / 3.0f)", self.t)
+        self.assertNotIn("beam_quad(&c, ", self.core)   # no streak
+        self.assertIn("BEAM_FLARE_MAX_PX * rscale);", self.core)   # R7 cap
+
+    def test_194d_fires_every_cycle(self):   # her b6 verdict: "It should fire every 15 seconds"; her pick B (no column between shots); Gouache: flare x1.5, head -20 %
+        for line in ("#define BEAM_CYCLE_S 15.0f", "#define BEAM_FIRE_S 1.0f", "#define BEAM_TAIL_S 1.5f", "#define BEAM_DIM 0.0f", "#define BEAM_FIRE_FLARE_K 1.5f",
+                     "#define BEAM_HEAD_WU 2.9f", "#define BEAM_HEAD_MIN_PX 14.0f", "#define BEAM_TOP_PX 28.0f"):
+            self.assertIn(line, self.t)
+        self.assertNotIn("BEAM_SURGE", self.t)   # the b6 x1.2 surge is gone
+        self.assertIn("const float tau = beam_t(&d0) * BEAM_CYCLE_S;", self.core)   # OpenCE's device clock: before d0 is moved to the start pose
+        self.assertLess(self.core.index("const float tau = beam_t(&d0)"), self.core.index("d0.position = d0.dflags"))
+        self.assertIn("const int running = tau < BEAM_FIRE_S;", self.core)
+        self.assertIn("if (running) beam_seg(hc, mc, beam_lit(tau), 1.0f - 0.5f * x, vmin);", self.core)   # lit below the head
+        self.assertNotIn("beam_seg(mc, tc", self.core)   # nothing above the head (B)
+        self.assertIn("else if (beam_lit(tau) >= BEAM_LIT_MIN) beam_seg(", self.core)   # no column between shots
+        self.assertIn("shz_fminf(BEAM_FLARE_PX, BEAM_FLARE_MAX_PX) * rscale", self.core)   # the tip glow, always on (OpenCE attachment, no function)
+        self.assertLess(self.core.index("BEAM_FLARE_PX, BEAM_FLARE_MAX_PX"), self.core.index("if (k <= 0.0f ||"))   # drawn before the shot's early out
+        self.assertIn("#define BEAM_HOLD_S 0.2f", self.t)   # full 0.2 s, then the 1.5 s fade
+        self.assertIn("coll_trace_vision(hot, view_eye, &ray)", self.core)   # #218 drive from the always-on tip glow
+        self.assertIn("#define BEAM_HALO_MAX_PX 46.0f", self.t)   # Gouache: no white-out cone near the camera
+        self.assertIn("shz_clampf(BEAM_HALO_HALF_WU * px_wu * h.inv, BEAM_HALO_MIN_PX * rscale, hmax)", self.t)
+        self.assertIn("if (verts_left <= 52 ||", self.core)   # column 8 + head 8 at most
+        self.assertAlmostEqual(math.exp(6.0), 403.428793, places=4)
+        self.assertIn("#define BEAM_FIRE_E 403.428793f", self.t)
 
 
 if __name__ == "__main__":
