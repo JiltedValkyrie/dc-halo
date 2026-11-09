@@ -21,6 +21,10 @@ runs through one. `--no-scenery` bakes from the BSP alone (the bytes of before).
 PRUNE (#204 part 2): a sink strongly connected piece (no link leaves it) that is small (<= PRUNE_PIECE of the nodes) and holds no start / flag / item node is a pit a drop link falls into:
 bots would take the drop and never leave; prune_dead_ends removes it (and what then only leads into it), under two guards: it is skipped whole when it would remove more than PRUNE_MAX of
 the nodes or push any start / flag / item point more than NEAR_MAX wu from its nearest node. A big sink (the lowest deck of a map of drops) is never touched. `--no-prune` keeps the nodes.
+POCKETS: a start / flag / item point the graph does not serve gets a fine (0.5 wu) flood around it and the cheapest route to the biggest piece joins the graph as thinned waypoints
+(pocket_routes, at most POCKET_MAX = 7% of the nodes and never past MP_NAV_MAX; `--no-pockets` skips it): the bloodgulch flag rooms are reached by two 0.72 wu side passages the 5 wu cells step over.
+CROUCH LINKS: a cell no standing body fits but a crouched one does (a beam 0.5-0.55 wu over the floor: the bloodgulch base flag rooms) gets a crouched node, and the WALK links that touch one are
+written as kind WALK with the link's pad byte = 1: the bot crouches while it follows the link (the reader ignores the pad: an older image's bot just walks upright). `--no-crouch` = none.
 tools/assets/mp_nav_verify.py reports what is left."""
 import json
 import math
@@ -30,6 +34,7 @@ from pathlib import Path
 
 MP_NAV_MAX = 1024   # src/mp_nav.h MP_NAV_MAX (tests/test_mp_nav_bake.py holds them equal)
 LINK_WALK, LINK_DROP, LINK_JUMP, LINK_TELEPORT = 0, 1, 2, 3
+LINK_WALK_CROUCH = 4   # in memory only: a WALK link the body takes CROUCHED; the file writes kind WALK (0) with the link's pad byte = 1 (mp_nav.h mp_nav_link_t.pad: the reader ignores it)
 MAP_NODE_CAP = {   # a map's own node cap under MP_NAV_MAX: the nav file sits on the heap for the match (Lead 2026-11-03)
     "bloodgulch": 560,   # 524 nodes at 5.0 wu, 36.7 KB with the #40 ledge links (469 nodes, 31.7 KB before; 512 would coarsen it to 6.0 wu), reach 97 %: 3.5 wu (978 nodes, 71.6 KB) reaches no more (Lead 11-07)
     # "sidewinder": 512,   # the fallback if the boot's end-load heap < 2 MB (Slayer vehicles, both bodies): 383 nodes at 5.0 wu, 24.2 KB, reach 90 %
@@ -42,6 +47,14 @@ STEPS = (1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0)   # 1.0 /
 NAV_FOOT = 0.2       # wu: the body's ring: the cyborg_mp biped's collision radius (its biped tag in the retail bloodgulch.map, CONFIRMED 11-03). arena_bake.standable's 0.4 floor ring failed 25 of 59 Chiron starts
 NAV_HEAD = (0.05, 0.4, 0.65)   # wu over the floor that must be open: under the biped's standing collision height 0.7 (tag, CONFIRMED)
 NAV_WAIST = 0.4      # wu over the floor where the ring must be clear of walls
+# CROUCH LINKS (nav audit, her bloodgulch bases: low beams 0.5-0.55 wu over the floor between the doorway and the flag stand): the cyborg stands 0.7 wu and crouches to 0.5 (biped tag
+# characters\cyborg_mp\cyborg_mp: standing / crouching collision height 0.7 / 0.5, radius 0.2, CONFIRMED). A crouched node is open at NAV_HEAD_CROUCH over its floor; the walls ring at
+# NAV_WAIST_CROUCH; a link touching one runs its chest ray at CHEST_CROUCH and costs CROUCH_COST x its length (the crouch walk is slower).
+NAV_HEAD_CROUCH = (0.05, 0.25, 0.45)
+CROUCH_ABOVE = 0.4   # wu: how far over the hint the floor probe of a crouched cell starts (a ceiling 0.5 wu over the floor would otherwise swallow the start)
+NAV_WAIST_CROUCH = 0.3
+CHEST_CROUCH = 0.3
+CROUCH_COST = 1.5
 NAV_FLAT = 0.3       # wu the floor may vary under the ring (arena_bake.standable's)
 NAV_OFFSETS = ((0.0, 0.0), (0.25, 0.0), (-0.25, 0.0), (0.0, 0.25), (0.0, -0.25), (0.25, 0.25), (-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25))
 # ^ where in its cell a node may sit (x step): the cell centre first; a bridge or a ledge narrower than the step still gets a node (Lockout, Chiron)
@@ -173,6 +186,19 @@ def standable(coll, x, y, z):
     return True
 
 
+def standable_crouched(coll, x, y, z):
+    """standable() for the crouched body: the head samples NAV_HEAD_CROUCH (open to 0.45 wu), the wall ring at NAV_WAIST_CROUCH."""
+    if any(coll.solid((x, y, z + h)) for h in NAV_HEAD_CROUCH):
+        return False
+    if any(coll.solid((x + dx, y + dy, z + NAV_WAIST_CROUCH)) for dx, dy in RING):
+        return False
+    for dx, dy in RING:
+        f = coll.floor(x + dx, y + dy, z, below=0.8, above=CROUCH_ABOVE)
+        if f is not None and abs(f - z) > NAV_FLAT:
+            return False
+    return True
+
+
 def walkable(coll, a, b):
     """The floor from a to b, sampled every NAV_SAMPLE wu, never rises or falls more than NAV_RISE from one sample to the next: a ramp or stairs a body walks
     up and down, whatever the total rise (STEP_UP alone made Boarding Action's ramps one-way drops at 2 wu cells)."""
@@ -190,7 +216,7 @@ def walkable(coll, a, b):
 NAV_TIGHT_COST = 3.0   # x its length: a WALK link a body clips (body_clear) costs this much more, so a route goes round it when it can (Lead 11-07: no start-to-item route lost)
 
 
-def body_clear(coll, a, b):
+def body_clear(coll, a, b, waist=NAV_WAIST):
     """#40 cause 3 (Junior's bot logs: 700 random WALK links, the 0.2 wu ring clipped a wall corner on chillout 8.7 %, bloodgulch 4.4 %, prisoner 2.7 %): the walk
     from floor point a to floor point b is open for the whole body, not only the chest ray the link already passed: two rays NAV_FOOT either side of it at NAV_WAIST,
     where standable checks the ring at both ends. Dropping the links that fail lost start-to-item routes on 6 of 16 graphs (a doorway, a ramp side), so they stay,
@@ -200,7 +226,7 @@ def body_clear(coll, a, b):
     if d < 1.0e-6:
         return True
     sx, sy = -dy / d * NAV_FOOT, dx / d * NAV_FOOT
-    return all(coll.ray_clear((a[0] + k * sx, a[1] + k * sy, a[2] + NAV_WAIST), (b[0] + k * sx, b[1] + k * sy, b[2] + NAV_WAIST)) for k in (1.0, -1.0))
+    return all(coll.ray_clear((a[0] + k * sx, a[1] + k * sy, a[2] + waist), (b[0] + k * sx, b[1] + k * sy, b[2] + waist)) for k in (1.0, -1.0))
 
 
 def seed_points(starts, flags, items):
@@ -218,67 +244,93 @@ def cell_point(coll, i, j, step, z, standable, offsets, below, above):
     return None
 
 
-def flood(coll, seeds, step, standable, limit, offsets=((0.0, 0.0),), ramps=False, body=False):
+def flood(coll, seeds, step, standable, limit, offsets=((0.0, 0.0),), ramps=False, body=False, crouch=None, region=None):
     """{(i, j, level): (x, y, z)} cells reachable from the seed points, and [(a, b, kind, cost)] links. level tells floors apart at one (i, j)
     (a base's floors): the cell key is its z rounded to 1 wu. A node sits at the first standable point of its cell (offsets; the default: the centre only).
     ramps: a WALK link is any walkable floor (a ramp up a whole step), not only a rise within STEP_UP. body: a WALK link that fails body_clear costs NAV_TIGHT_COST x.
     #40: a cell also links to the point of ITS OWN floor (cell_point with a STEP_UP reach down) when the first pick sits on another floor: a ledge or deck narrower than the
     cell has its point off the cell centre, where the first pick found the floor below (the lockout deck pairs, 2 bots stuck: both cells linked one way only, a drop back). Both links stay.
+    crouch: a standable test for the CROUCHED body (standable_crouched): a cell no standing body fits gets a crouched node, and a WALK link that touches one is LINK_WALK_CROUCH (the chest ray and
+    the body ring at the crouched heights). None: no crouched node (the bake of before). region = (x, y, radius): the flood never leaves that circle (pocket_routes).
     Stops early (returns None) past limit nodes."""
     def key(i, j, z):
         return (i, j, round(z))
 
+    crouched = set()   # keys of the cells whose node is a crouched one
+
+    def point(i, j, z, below, above):
+        """(point, crouched) of a cell: the standing pick first, the crouched one only when no standing body fits."""
+        got = cell_point(coll, i, j, step, z, standable, offsets, below, above)
+        if got is not None or crouch is None:
+            return got, False
+        return cell_point(coll, i, j, step, z, crouch, offsets, below, min(above, CROUCH_ABOVE)), True   # under a low ceiling the floor probe must start below it
+
     cells, links, todo = {}, [], []
     for sx, sy, sz in seeds:
         i, j = round(sx / step), round(sy / step)
-        p = cell_point(coll, i, j, step, sz, standable, offsets, 1.5, 1.0)
+        p, pc = point(i, j, sz, 1.5, 1.0)
         if p is None:
             continue
         k = key(i, j, p[2])
         if k not in cells:
             cells[k] = p
             todo.append(k)
+            if pc:
+                crouched.add(k)
     seen_links = set()
     while todo:
         k = todo.pop()
         x, y, z = cells[k]
         for di, dj in NEIGHBOURS:
             i, j = k[0] + di, k[1] + dj
+            if region is not None and (i * step - region[0]) ** 2 + (j * step - region[1]) ** 2 > region[2] ** 2:
+                continue
             gots = []
             for below in (DROP_MAX, STEP_UP):   # #40: the old pick (any floor down to a drop), then this floor's own point when that is another floor (a ledge beside a floor below)
                 got = None
                 for above in ((STEP_UP, step) if ramps and step > STEP_UP else (STEP_UP,)):   # the floor at a step's height first, then one a ramp up away
-                    p = cell_point(coll, i, j, step, z, standable, offsets, below, above)
+                    p, pc = point(i, j, z, below, above)
                     if p is None:
                         continue
                     known = cells.get(key(i, j, p[2]))
                     nx, ny, nz = known or p   # a cell already placed keeps its point
+                    cr = pc or k in crouched or key(i, j, nz) in crouched   # a crouched end: the whole link is taken crouched
+                    ch = CHEST_CROUCH if cr else CHEST
+                    walk = LINK_WALK_CROUCH if cr else LINK_WALK
                     rise = nz - z
-                    a, b = (x, y, z + CHEST), (nx, ny, nz + CHEST)
+                    a, b = (x, y, z + ch), (nx, ny, nz + ch)
                     clear = coll.ray_clear(a, b)
+                    if not clear and not cr and crouch is not None:   # two standing ends with a beam between them (the bloodgulch flag room): the same link crouched
+                        ac, bc = (x, y, z + CHEST_CROUCH), (nx, ny, nz + CHEST_CROUCH)
+                        if coll.ray_clear(ac, bc):
+                            cr, ch, walk, a, b, clear = True, CHEST_CROUCH, LINK_WALK_CROUCH, ac, bc, True
                     if ramps and clear and walkable(coll, (x, y, z), (nx, ny, nz)):
-                        got = (nx, ny, nz, LINK_WALK)
+                        got = (nx, ny, nz, walk, pc)
                     elif rise > STEP_UP:
                         continue
                     elif rise >= -STEP_UP:
                         if clear:
-                            got = (nx, ny, nz, LINK_WALK)
-                    elif coll.ray_clear(a, (nx, ny, z + CHEST)):   # a drop: the way over the edge is clear; the fall is open air
-                        got = (nx, ny, nz, LINK_DROP)
+                            got = (nx, ny, nz, walk, pc)
+                    elif coll.ray_clear(a, (nx, ny, z + ch)):   # a drop: the way over the edge is clear; the fall is open air
+                        got = (nx, ny, nz, LINK_DROP, pc)
                     if got:
                         break
                 if got and all(key(i, j, g[2]) != key(i, j, got[2]) for g in gots):
                     gots.append(got)
             for got in gots:
-                nx, ny, nz, kind = got
+                nx, ny, nz, kind, pc = got
                 nk = key(i, j, nz)
                 if nk not in cells:
                     if len(cells) >= limit:
                         return None
                     cells[nk] = (nx, ny, nz)
                     todo.append(nk)
+                    if pc:
+                        crouched.add(nk)
                 cost = math.dist((x, y, z), (nx, ny, nz))
-                if body and kind == LINK_WALK and not body_clear(coll, (x, y, z), (nx, ny, nz)):
+                if kind == LINK_WALK_CROUCH:
+                    cost *= CROUCH_COST
+                if body and kind in (LINK_WALK, LINK_WALK_CROUCH) and not body_clear(coll, (x, y, z), (nx, ny, nz), NAV_WAIST_CROUCH if kind == LINK_WALK_CROUCH else NAV_WAIST):
                     cost *= NAV_TIGHT_COST
                 if (k, nk) not in seen_links:
                     seen_links.add((k, nk))
@@ -286,10 +338,10 @@ def flood(coll, seeds, step, standable, limit, offsets=((0.0, 0.0),), ramps=Fals
     return cells, links
 
 
-def build(coll, seeds, standable, teleports=(), max_nodes=MP_NAV_MAX, steps=STEPS, offsets=((0.0, 0.0),), ramps=False, body=False):
+def build(coll, seeds, standable, teleports=(), max_nodes=MP_NAV_MAX, steps=STEPS, offsets=((0.0, 0.0),), ramps=False, body=False, crouch=None):
     """(nodes [(x, y, z)], links per node [[(to, kind, cost)]], step) at the finest step that fits max_nodes. teleports: [((x, y, z) from, (x, y, z) to)]."""
     for step in steps:
-        got = flood(coll, seeds, step, standable, max_nodes, offsets, ramps, body)
+        got = flood(coll, seeds, step, standable, max_nodes, offsets, ramps, body, crouch)
         if got is None:
             continue
         cells, links = got
@@ -446,6 +498,163 @@ def cut_sink_entries(nodes, out, seeds=()):
     return new, cut
 
 
+POCKET_STEP = 0.5     # wu: the fine grid of a pocket (a doorway 0.72 wu wide has a cell centre in it)
+POCKET_RADIUS = 6.0   # wu around an unserved point the fine flood may roam
+POCKET_JOIN = 1.5     # wu: a fine cell this close (3D) to a coarse node is joined to it
+POCKET_SPACING = 1.5  # wu: the waypoints kept along a pocket route are at least this far apart unless the straight link fails
+POCKET_MAX = 0.07     # the pockets of a map add at most this share of its nodes (nodes ~ 20 B: the heap gate is untouched); never past MP_NAV_MAX (src/mp_nav.h: the reader's array size, a hard limit)
+POCKET_MIN = 8        # ... but always room for 8 (a toy graph in a test)
+
+
+def link_kind(coll, a, b):
+    """The link a body takes from floor point a to floor point b, as flood(): LINK_WALK, LINK_WALK_CROUCH (the chest ray only clear crouched), LINK_DROP, or None."""
+    rise = b[2] - a[2]
+    if rise > STEP_UP and not walkable(coll, a, b):
+        return None
+    for ch, kind in ((CHEST, LINK_WALK), (CHEST_CROUCH, LINK_WALK_CROUCH)):
+        a_c, b_c = (a[0], a[1], a[2] + ch), (b[0], b[1], b[2] + ch)
+        if coll.ray_clear(a_c, b_c) and (walkable(coll, a, b) or -STEP_UP <= rise <= STEP_UP):
+            return kind
+        if rise < -STEP_UP and rise >= -DROP_MAX and coll.ray_clear(a_c, (b[0], b[1], a[2] + ch)):
+            return LINK_DROP
+    return None
+
+
+def _dijkstra(adj, start):
+    import heapq
+    dist, prev, heap = {start: 0.0}, {}, [(0.0, start)]
+    while heap:
+        d, v = heapq.heappop(heap)
+        if d > dist.get(v, 1e30):
+            continue
+        for w, c in adj.get(v, ()):
+            nd = d + c
+            if nd < dist.get(w, 1e30):
+                dist[w], prev[w] = nd, v
+                heapq.heappush(heap, (nd, w))
+    return dist, prev
+
+
+def pocket_routes(coll, nodes, out, seeds, flags=0):
+    """(nodes, out, added, dropped): a start / flag / item point the graph does not serve (its nearest node further than NEAR_MAX, or a node the biggest piece cannot reach both ways) gets a
+    FINE flood (POCKET_STEP, inside POCKET_RADIUS, crouched cells included) from its own floor point; the fine cells are joined to the coarse nodes around them; the cheapest route from the
+    point to the coarse nodes that DO belong to the biggest piece is thinned to waypoints (string pulling: a waypoint where the straight link link_kind finds both ways fails, else every
+    POCKET_SPACING) and only those join the graph, with the links both ways. Her bloodgulch bases: the flag room is reached by two 0.72 wu side passages the 5 wu cells and the 0.25 offsets
+    step over (the retail free-space scan: x 93.04..93.8 and 97.2..97.98 at body height; floor_arrow scenery marks their centres). A pocket with no route is left as it was. At most POCKET_MAX of
+    the original nodes are added in all; a pocket is built whole or not at all (dropped = [(point, nodes it needed)]), the caller passes the flags first, then the starts, then the items."""
+    if not nodes:
+        return nodes, out, 0, []
+    nodes, out = list(nodes), [list(r) for r in out]
+    budget = min(max(POCKET_MIN, int(POCKET_MAX * len(nodes))), MP_NAV_MAX - len(nodes))   # MP_NAV_MAX: pack() refuses more
+    comp, ncomp = components(out)
+    sizes = [0] * ncomp
+    for c in comp:
+        sizes[c] += 1
+    big = max(range(ncomp), key=lambda c: sizes[c])
+    rep_node = next(v for v in range(len(nodes)) if comp[v] == big)
+    rev = [[] for _ in out]
+    for v, row in enumerate(out):
+        for w, k, c in row:
+            rev[w].append((v, k, c))
+    both = reach(out, rep_node) & reach(rev, rep_node)
+    done, added, dropped = [], 0, []
+    for sp in seeds:
+        n = nearest(nodes, sp)
+        if math.dist(nodes[n], sp) <= NEAR_MAX and n in both:
+            continue
+        if any(math.dist(sp, d) < POCKET_RADIUS / 2 for d in done):
+            continue   # the pocket of the point before already looked around here
+        done.append(sp)
+        if added >= budget and len(done) > flags:   # the cap is spent: only the flag pockets (the first `flags` points) still look, to say what they would need
+            dropped.append((sp, 0))
+            continue
+        spot = None
+        for ring in (0.0, 0.5, 1.0, 1.5):
+            for ox, oy in ((0.0, 0.0),) if ring == 0.0 else ((ring * math.cos(a * math.pi / 4), ring * math.sin(a * math.pi / 4)) for a in range(8)):
+                f = coll.floor(sp[0] + ox, sp[1] + oy, sp[2], below=1.0, above=0.5)
+                if f is not None and (standable(coll, sp[0] + ox, sp[1] + oy, f) or standable_crouched(coll, sp[0] + ox, sp[1] + oy, f)):
+                    spot = (sp[0] + ox, sp[1] + oy, f)
+                    break
+            if spot:
+                break
+        if spot is None:
+            continue
+        got = flood(coll, [spot], POCKET_STEP, standable, 4000, ramps=True, body=True, crouch=standable_crouched, region=(spot[0], spot[1], POCKET_RADIUS))
+        if got is None:
+            continue
+        cells, links = got
+        if not cells:   # the point's own cell has no standing / crouched spot at the fine grid: nothing to route
+            continue
+        pts = {("f", k): v for k, v in cells.items()}
+        adj = {}
+        for a_, b_, kind, cost in links:
+            adj.setdefault(("f", a_), []).append((("f", b_), cost))
+        coarse = [m for m in range(len(nodes)) if math.dist(nodes[m][:2], spot[:2]) <= POCKET_RADIUS + 1.0]
+        for m in coarse:   # the coarse nodes join the fine graph both ways through the fine cells beside them
+            for k, v in cells.items():
+                if math.dist(v, nodes[m]) <= POCKET_JOIN:
+                    lk = link_kind(coll, nodes[m], v)
+                    kb = link_kind(coll, v, nodes[m])
+                    if lk is not None:
+                        adj.setdefault(("c", m), []).append((("f", k), math.dist(v, nodes[m])))
+                    if kb is not None:
+                        adj.setdefault(("f", k), []).append((("c", m), math.dist(v, nodes[m])))
+        start = min(cells, key=lambda k: math.dist(cells[k], spot))
+        dist, prev = _dijkstra(adj, ("f", start))
+        targets = [("c", m) for m in coarse if m in both and ("c", m) in dist]
+        if not targets:
+            continue
+        goal = min(targets, key=lambda t: dist[t])
+        route, v = [], goal
+        while v != ("f", start):
+            route.append(v)
+            v = prev[v]
+        route.append(("f", start))
+        route.reverse()
+        pos = [pts[v] if v[0] == "f" else nodes[v[1]] for v in route]
+        keep = [0]   # string pulling: the farthest later point both links still find, at least POCKET_SPACING on
+        while keep[-1] < len(pos) - 1:
+            i = keep[-1]
+            j = len(pos) - 1
+            while j > i + 1 and not (link_kind(coll, pos[i], pos[j]) is not None and link_kind(coll, pos[j], pos[i]) is not None and math.dist(pos[i], pos[j]) <= 4.0):
+                j -= 1
+            keep.append(j)
+        wp = [route[i] for i in keep]
+        need = sum(1 for v in wp if v[0] == "f")
+        if added + need > budget:   # the pocket is built whole or not at all: no orphan waypoints behind (Parity's review)
+            dropped.append((sp, need))
+            continue
+        base = len(nodes)
+        ids, local = [], []
+        for v in wp:
+            if v[0] == "c":
+                ids.append(v[1])
+            else:
+                ids.append(base + len(local))
+                local.append(pts[v])
+        all_nodes = nodes + local
+        new_links = {}
+        for a_, b_ in zip(ids, ids[1:]):
+            for u, w in ((a_, b_), (b_, a_)):
+                k = link_kind(coll, all_nodes[u], all_nodes[w])
+                if k is not None:
+                    new_links.setdefault(u, []).append((w, k, math.dist(all_nodes[u], all_nodes[w]) * (CROUCH_COST if k == LINK_WALK_CROUCH else 1.0)))
+        fresh = range(base, base + len(local))
+        if any(i not in new_links or not any(i == w for row in new_links.values() for w, _k, _c in row) for i in fresh):
+            dropped.append((sp, need))   # a waypoint with no way in or no way out: not committed
+            continue
+        nodes = all_nodes
+        out.extend([] for _ in local)
+        for u, row in new_links.items():
+            for w, k, c in row:
+                if all(x[0] != w for x in out[u]):
+                    out[u].append((w, k, c))
+        for row in out:
+            row.sort()
+        added += len(local)
+    return nodes, out, added, dropped
+
+
 def pack(nodes, out):
     if len(nodes) > MP_NAV_MAX:
         raise ValueError(f"{len(nodes)} nodes: over {MP_NAV_MAX}")
@@ -459,7 +668,7 @@ def pack(nodes, out):
         first += len(row)
     for row in out:
         for to, kind, cost in row:
-            data += LINK.pack(to, kind, 0, cost)
+            data += LINK.pack(to, LINK_WALK if kind == LINK_WALK_CROUCH else kind, 1 if kind == LINK_WALK_CROUCH else 0, cost)
     return bytes(data)
 
 
@@ -474,7 +683,7 @@ def unpack(data):
         spans.append((first, count))
     base = HEADER.size + nn * NODE.size
     links = [LINK.unpack_from(data, base + i * LINK.size) for i in range(nl)]
-    return nodes, [[(links[i][0], links[i][1], links[i][3]) for i in range(first, first + count)] for first, count in spans]
+    return nodes, [[(links[i][0], LINK_WALK_CROUCH if links[i][1] == LINK_WALK and links[i][2] == 1 else links[i][1], links[i][3]) for i in range(first, first + count)] for first, count in spans]
 
 
 def node_cap(nav_path):
@@ -499,19 +708,23 @@ def map_paths(name, root=None, arena=None):
     return dccs[0], base / "mpgame.bin", base / "mpnav.bin"
 
 
-NO_SCENERY = NO_PRUNE = ARENA = False
+NO_SCENERY = NO_PRUNE = NO_CROUCH = NO_POCKETS = ARENA = False
 
 
 def main(argv):
-    global NO_SCENERY, NO_PRUNE, ARENA
+    global NO_SCENERY, NO_PRUNE, NO_CROUCH, NO_POCKETS, ARENA
     argv = list(argv)
-    for flag in ("--no-scenery", "--no-prune"):   # --no-scenery: the BSP alone (the bake before the nav audit); --no-prune: keep the dead-end nodes
+    for flag in ("--no-scenery", "--no-prune", "--no-crouch", "--no-pockets"):   # --no-scenery: the BSP alone (the bake before the nav audit); --no-prune: keep the dead-end nodes
         if flag in argv:
             argv.remove(flag)
             if flag == "--no-scenery":
                 NO_SCENERY = True
-            else:
+            elif flag == "--no-prune":
                 NO_PRUNE = True
+            elif flag == "--no-pockets":
+                NO_POCKETS = True
+            else:
+                NO_CROUCH = True
     ARENA = "--arena" in argv
     if len(argv) == 2 and argv[0] == "--map":
         argv = [str(p) for p in map_paths(argv[1])]
@@ -530,17 +743,20 @@ def main(argv):
     starts, flags, items, _colls, _paths = export_netgame.unpack(Path(argv[1]).read_bytes())
     seeds = seed_points(starts, flags, items)
     teleports = [(flags[a][0], flags[b][0]) for a, b in export_netgame.teleporter_pairs(flags)]
-    nodes, out, step = build(coll, seeds, standable, teleports, max_nodes=node_cap(argv[2]), offsets=NAV_OFFSETS, ramps=True, body=True)
-    pruned = cut = 0
+    nodes, out, step = build(coll, seeds, standable, teleports, max_nodes=node_cap(argv[2]), offsets=NAV_OFFSETS, ramps=True, body=True, crouch=None if NO_CROUCH else standable_crouched)
+    pruned = cut = pockets = 0
+    lost = []
     if not NO_PRUNE:
         nodes, out, pruned = prune_dead_ends(nodes, out, seeds)
         out, cut = cut_sink_entries(nodes, out, seeds)
+    if not NO_POCKETS:
+        nodes, out, pockets, lost = pocket_routes(coll, nodes, out, [tuple(f[0]) for f in flags] + [tuple(st[0]) for st in starts] + [tuple(i[0]) for i in items], len(flags))
     data = pack(nodes, out)
     Path(argv[2]).write_bytes(data)
     kinds = [k for row in out for _, k, _ in row]
     print(f"mp_nav_bake: {len(nodes)} nodes at {step} wu, {len(kinds)} links (walk {kinds.count(LINK_WALK)}, drop {kinds.count(LINK_DROP)}, "
-          f"teleport {kinds.count(LINK_TELEPORT)}) from {len(seeds)} seeds -> {argv[2]} {len(data)} B, {time.time() - t0:.0f} s"
-          f"{f', {len(scenery)} placed solids' if scenery else ''}{f', {pruned} dead-end nodes pruned' if pruned else ''}{f', {cut} drop links into item pits cut' if cut else ''}")
+          f"teleport {kinds.count(LINK_TELEPORT)}, crouch {kinds.count(LINK_WALK_CROUCH)}) from {len(seeds)} seeds -> {argv[2]} {len(data)} B, {time.time() - t0:.0f} s"
+          f"{f', {len(scenery)} placed solids' if scenery else ''}{f', {pruned} dead-end nodes pruned' if pruned else ''}{f', {cut} drop links into item pits cut' if cut else ''}{f', {pockets} pocket waypoints' if pockets else ''}{f', {len(lost)} POCKETS DROPPED over the 7% cap (' + ', '.join(f'{p[0]:.0f},{p[1]:.0f} needs {n or "?"}' for p, n in lost[:6]) + ')' if lost else ''}")
     return 0
 
 
