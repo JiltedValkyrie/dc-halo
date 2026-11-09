@@ -295,24 +295,25 @@ def own_emitters(tag):
     return any(a["type"] is not None and a["type"].cls in ("pctl", "effe") for a in tag.node["attachments"])
 
 
-def held_weapon(tag):
+def held_weapon(tag, weapon_tag=None):
     """-> (weapon model tag object, weapon class name, hand marker) of the first initial weapon of a bipd tag that its stand seat can
     hold, else None (unarmed). OpenCE units.c:2642 unit_new -> unit_add_initial_weapons (:2457) puts the bipd's `initial weapons` in the
     inventory; unit_add_weapon_to_inventory (:8414) refuses one the stand seat has no weapon class for (unit_set_or_test_seat_and_weapon_label
     :8151, the last matching class wins); units.c:7675 attaches the ready weapon to the class's hand marker. The class name is also the
-    clip family ("stand rifle idle"): the weapon label of unit_get_current_weapon_label (:10163), "unarmed" without one."""
+    clip family ("stand rifle idle"): the weapon label of unit_get_current_weapon_label (:10163), "unarmed" without one.
+    weapon_tag (#148): an actor's unit holds its actor variant's weapon instead (OpenCE ai/actors.c:2440-2455: the variant's ranged combat weapon, added with
+    _unit_add_weapon_replace), the same seat rule."""
     sync_map_caches()
-    if tag in _held_cache:
-        return _held_cache[tag]
+    key = tag if weapon_tag is None else (tag, weapon_tag)
+    if key in _held_cache:
+        return _held_cache[key]
     result = None
     try:
         node = map_tags()[tag].node
         graph = node["animation graph"]
-        for entry in node["weapons"]:
-            weapon = entry["weapon"]
-            if not weapon:
-                continue
-            label = (weapon.tag.node["label"] or "").lower()
+        weapons = [entry["weapon"].tag for entry in node["weapons"] if entry["weapon"]] if weapon_tag is None else [map_tags()[weapon_tag]]
+        for weapon_node in weapons:
+            label = (weapon_node.node["label"] or "").lower()
             found = None
             for seat in graph.tag.node["units"]:
                 if seat["label"].lower() != "stand":
@@ -320,13 +321,13 @@ def held_weapon(tag):
                 for cls in seat["weapons"]:
                     if any((wt["label"] or "unarmed").lower() == label for wt in cls["weapon types"]):
                         found = cls
-            model = weapon.tag.node["model"]
+            model = weapon_node.node["model"]
             if found is not None and (found["hand marker"] or "") and model:
-                result = (model.tag, found["name"].lower(), found["hand marker"], label, weapon.tag)   # label: weapon_get_label (weapons.c:772), for seat_class_idle
+                result = (model.tag, found["name"].lower(), found["hand marker"], label, weapon_node)   # label: weapon_get_label (weapons.c:772), for seat_class_idle
                 break
     except (KeyError, ValueError, AttributeError):
         result = None
-    _held_cache[tag] = result
+    _held_cache[key] = result
     return result
 
 
@@ -478,6 +479,8 @@ class Compiler:
         self.teleported, self.live_vehicle = {}, {}
         self.vehicle_kinds = {m["vehi_tag"] & 0xFFFF: m["path"] for m in baker.model["types"]} if baker else {}
         self.model_tags = set(models)
+        self.object_model = dict(models)   # object tag -> its model tag (baked_place's actor variant units, #148)
+        self.held_variant = {}             # scene object -> its actor variant's weapon tag (#148: attach_held_weapons holds it, not the unit's initial weapons)
         self.model_names = model_names or {}
         self.emit_redundant_representation = emit_redundant_representation
         self.representation_events = self.representation_suppressed = 0
@@ -873,7 +876,9 @@ class Compiler:
         return out
 
     def baked_place(self, options):
-        """F-C10-X50: the next ai_place of this scene as options["waves"] says: scene actors of the template's model at the squad's own starting locations, each walking its location's command list."""
+        """F-C10-X50: the next ai_place of this scene as options["waves"] says: scene actors of the template's model at the squad's own starting locations, each walking its location's command list.
+        #148 (d20 outro_cov): without options["template"] each actor is its actor palette row's unit (the location's actor type, else the squad's: encounters.c:3219), as OpenCE
+        encounter_place_actor -> actor_create makes it (ai/actors.c), holding the variant's weapon (actors.c:2440-2455); a location with no command list stands (guarding)."""
         place, squad_name, wave = self.baked_place_count, options["squad"], ()
         if place < len(options["waves"]):
             wave = options["waves"][place]
@@ -881,13 +886,23 @@ class Compiler:
             squad_name, wave = options["back"][place - len(options["waves"])]
         self.baked_place_count += 1
         squad = next(s for e in self.inventory["encounters"] if e["name"] == options["encounter"] for s in e["squads"] if s["name"] == squad_name)
-        template = next(i for i, row in enumerate(self.inventory["object names"]) if row["name"] == options["template"])
+        template = next(i for i, row in enumerate(self.inventory["object names"]) if row["name"] == options["template"]) if "template" in options else None
         for start in wave:
             location = squad["starting locations"][start]
+            if template is None:
+                unit, weapon = self.actor_unit(location["actor type"] if location["actor type"] >= 0 else squad["actor type"])
+                if unit is None or unit not in self.object_model:
+                    self.approximations["baked_actor_unresolved"] += 1
+                    continue
+                model, object_tag = self.object_model[unit], unit
+            else:
+                model, object_tag, weapon = self.templates[template][0], self.object_tags[template], None
             index = PART_OBJECT_BASE + self.part_objects
             self.part_objects = (self.part_objects + 1) % 0x1000
-            self.templates[index] = (self.templates[template][0], [*location["position"], location["facing"], 0.0, 0.0, 1.0, 1.0], 0)
-            self.object_tags[index] = self.object_tags[template]
+            self.templates[index] = (model, [*location["position"], location["facing"], 0.0, 0.0, 1.0, 1.0], 0)
+            self.object_tags[index] = object_tag
+            if weapon is not None:
+                self.held_variant[index] = weapon
             self.exists.discard(index)
             self.create(index)
             self.baked_forms.append(index)
@@ -900,6 +915,19 @@ class Compiler:
                 self.emit_at(self.tick + offset, PATH, index, path, (*location["position"], location["facing"]))
             if not self.baked_walks[walk_key]:
                 self.approximations["baked_form_stands"] += 1
+
+    def actor_unit(self, actor_type):
+        """#148: -> (unit tag, ranged combat weapon tag or None) of the scenario's actor palette row (an actv), (None, None) for a NONE or unknown row
+        (encounters.c:3235 encounter_place_actor places nothing then)."""
+        try:
+            scenario = next(t for t in map_tags().values() if t.cls == "scnr").node
+            variant = scenario["actor palette"][actor_type]["reference"]
+            node = variant.tag.node
+            unit = node["unit"].tag.index
+            weapon = node["weapon"]
+            return unit, (weapon.tag.index if weapon else None)
+        except (KeyError, IndexError, ValueError, AttributeError, StopIteration):
+            return None, None
 
     def command_list_run_only(self, number):
         """True for a command list whose atoms are all move immediate (c10 x50 forward_3s, list 75): no point, the form runs where it faces."""
@@ -1840,7 +1868,7 @@ class Compiler:
             template = self.templates.get(arg) if op == CREATE else None
             if template is None or aux != template[0] or int(event[11]) & 15 != 1:
                 continue
-            held = held_weapon(self.object_tags.get(arg))
+            held = held_weapon(self.object_tags.get(arg), self.held_variant.get(arg))
             if held is None or int(held[0].index) not in self.model_tags:
                 continue
             if self.markers is None:
