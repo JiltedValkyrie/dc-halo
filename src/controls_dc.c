@@ -125,7 +125,7 @@ unsigned controls_dc_capture(void) {
 
 void controls_dc_service_capture(menu_t *m, unsigned *input) {
     static int was_capturing;
-    if (!m->remap_capture) { was_capturing = 0; return; }
+    if (!m->remap_capture) { was_capturing = 0; *input = menu_remap_settle(m, *input); return; }
     if (!was_capturing) { controls_dc_capture_begin(); was_capturing = 1; }
     unsigned got = controls_dc_capture();
     if (got) { menu_remap_apply(m, got); was_capturing = 0; }

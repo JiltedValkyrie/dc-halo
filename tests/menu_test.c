@@ -1148,6 +1148,19 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     menu_remap_apply(&m, CONTROLS_CAPTURE_CLEAR);   /* START clears the slot */
     assert(m.controls.maps[SCHEME_DUAL_STICK].slot[ACT_BACK][1].input == 0);
+    /* b12: START (INPUT_ACCEPT) is still held after the clear. The device reader's frame order (controls_dc_service_capture): settle, then update.
+     * The held press must not open the capture again, nor BACK (ESC clears too) leave the page; once let go, the next press opens it as before. */
+    menu_update(&m, 0, now += 20);   /* the clear frame itself: the capture hands the menu 0 */
+    for (int i = 0; i < 4; i++) {
+        menu_update(&m, menu_remap_settle(&m, INPUT_ACCEPT | (i & 1 ? INPUT_BACK : 0)), now += 20);
+        assert(!m.remap_capture && m.page == PAGE_REMAP);
+    }
+    menu_update(&m, menu_remap_settle(&m, 0), now += 20);
+    assert(!m.remap_settle);
+    menu_update(&m, menu_remap_settle(&m, INPUT_ACCEPT), now += 20);
+    assert(m.remap_capture);
+    menu_remap_apply(&m, 0);
+    menu_update(&m, menu_remap_settle(&m, 0), now += 20);
     for (int i = 0; i < REMAP_ROWS - 1; i++) tap(&m, INPUT_DOWN);
     assert(m.remap_row == 0);   /* wraps back to the top */
     tap(&m, INPUT_UP);
