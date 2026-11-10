@@ -1213,11 +1213,12 @@ int main(void) {
         for (int k = 0; k < 20; k++) tap(&t, INPUT_RIGHT);
         assert(flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 60 && (menu_video_row_ends(&t, VROW_FLASH_EDGE) & MENU_END_LAST));
         assert(video_preset_of(&t.video) == preset);   /* not a QUALITY knob */
-        vgo(&t, VROW_FLASH_BEAM);   /* the shapes: CUSTOM now; either way SPOT A, RIGHT SPOT B (the end), LEFT twice XBOX (the end) */
+        vgo(&t, VROW_FLASH_BEAM);   /* the shapes: CUSTOM now; either way SPOT A, RIGHT SPOT C, RIGHT SPOT B (the end), LEFT three times XBOX (the end) */
         assert(flt_beam_of(t.video.flash_tune) == -1 && menu_video_row_ends(&t, VROW_FLASH_BEAM) == 0 && tap(&t, INPUT_ACCEPT) == MENU_SILENT);
         assert(tap(&t, INPUT_RIGHT) != MENU_SILENT && flt_beam_of(t.video.flash_tune) == FLT_BEAM_SPOT_A && t.video.flash_tune[FLT_EDGE] == 0);
+        assert(tap(&t, INPUT_RIGHT) != MENU_SILENT && flt_beam_of(t.video.flash_tune) == FLT_BEAM_SPOT_C && flt_value(FLT_POWER, t.video.flash_tune[FLT_POWER]) == 200);
         assert(tap(&t, INPUT_RIGHT) != MENU_SILENT && flt_beam_of(t.video.flash_tune) == FLT_BEAM_SPOT_B && (menu_video_row_ends(&t, VROW_FLASH_BEAM) & MENU_END_LAST) && tap(&t, INPUT_RIGHT) == MENU_SILENT);
-        tap(&t, INPUT_LEFT); tap(&t, INPUT_LEFT);
+        tap(&t, INPUT_LEFT); tap(&t, INPUT_LEFT); tap(&t, INPUT_LEFT);
         assert(flt_beam_of(t.video.flash_tune) == FLT_BEAM_XBOX && flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 45 && (menu_video_row_ends(&t, VROW_FLASH_BEAM) & MENU_END_FIRST) && tap(&t, INPUT_LEFT) == MENU_SILENT);
         menu_dev_image = 0;
         menu_sanitize(&t);

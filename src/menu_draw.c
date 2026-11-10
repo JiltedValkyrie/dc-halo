@@ -1037,9 +1037,9 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             break;
         }
         case VROW_FLASH_BEAM: {
-            static const char *const beams[FLT_BEAMS + 1] = { "< CUSTOM >", "< XBOX >", "< SPOT A >", "< SPOT B >" };
+            static const char *const beams[FLT_BEAMS + 1] = { "< CUSTOM >", "< XBOX >", "< SPOT A >", "< SPOT C >", "< SPOT B >" };
             *label = "FLASHLIGHT BEAM";
-            *note = "Three ready shapes, wide to tight. Not saved.";
+            *note = "Four ready shapes, wide to tight. Not saved.";
             snprintf(value, cap, "%s", beams[flt_beam_of(v->flash_tune) + 1]);
             break;
         }

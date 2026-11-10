@@ -44,7 +44,8 @@ class FlashlightTests(unittest.TestCase):
         tune = (ROOT / "src/flashlight_tune.h").read_text(encoding="utf8")
         self.assertIn("{ 10, 4, { 6, 8, 10, 12, 14, 16, 18, 20, 24, 28 } },", tune)   # default 14 degrees (SPOT A)
         self.assertIn("{ 11, 5, { 16, 18, 20, 22, 26, 30, 35, 40, 45, 50, 60 } },", tune)   # default 30 degrees
-        self.assertIn("static const uint8_t flt_beams[FLT_BEAMS][3] = { { 20, 45, 6 }, { 14, 30, 5 }, { 10, 22, 4 } };", tune)
+        self.assertIn("{ 20, 45, 6, FLT_ANY, FLT_ANY }, { 14, 30, 5, FLT_ANY, FLT_ANY }, { 14, 22, 6, 150, 200 }, { 10, 22, 4, FLT_ANY, FLT_ANY } };", tune)
+        self.assertIn("enum { FLT_BEAM_XBOX, FLT_BEAM_SPOT_A, FLT_BEAM_SPOT_C, FLT_BEAM_SPOT_B, FLT_BEAMS };", tune)   # SPOT C a choice; SPOT A the default (step 0)
         head = (ROOT / "src/flashlight.h").read_text(encoding="utf8")
         for line in ("#define FLASHLIGHT_RADIUS 5.0f", "#define FLASHLIGHT_COS2_OUTER 0.75f", "#define FLASHLIGHT_COS2_INNER 0.941474f"):
             self.assertIn(line, head)   # SPOT A is the release look (her pick 2026-11-10)
@@ -60,7 +61,7 @@ class FlashlightTests(unittest.TestCase):
         self.assertNotIn("VROW_FLASH_CORE", mp_table)   # the MULTIPLAYER ELF's table: no flashlight rows
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf8")
         notes = draw.split("static const char *const notes[FLT_ROWS] = {")[1].split("};")[0]
-        self.assertIn('*note = "Three ready shapes, wide to tight. Not saved.";', draw)
+        self.assertIn('*note = "Four ready shapes, wide to tight. Not saved.";', draw)
         for note in ("Full strength this far off the aim. Not saved.", "The light ends this far off the aim. Not saved.", "How far the light carries. Not saved.",
                      "Warmth of the light. 0% is white. Not saved.", "How strong the light is. Not saved."):
             self.assertIn('"' + note + '"', notes)
