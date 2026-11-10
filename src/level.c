@@ -10962,6 +10962,13 @@ static int load_models(const char *name) {
     held_extra_count = 0;
     grenade_models[0] = grenade_models[1] = -1;
     placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1 + 2 * VEHICLE_MAX + (firefight_mode ? FF_PROPS_ALL : 0) + (mp_mode ? MP_ART_PLACE : 0) + (skull_art_tag != UINT32_MAX ? SKULL_ART_PLACE : 0);   /* the gameplay vehicles and their seated riders (sync_vehicle_placements); FIREFIGHT: every prop of the arena (b2: all live) */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    /* A native match draws every object the host made (weapons dropped by the dead, grenades, items): one placement each, up to the world's
+     * OPENCE_WORLD_OBJECTS. With 8 players the drops of a busy fight filled the campaign budget in 28 s (Flycast, 2026-11-10, lamb2k 60c82c6d:
+     * "Actor placements full (276 of 276)" ended the match). */
+    if (mp_mode == 3) placement_capacity += OPENCE_WORLD_OBJECTS;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     placements = calloc(placement_capacity, sizeof(placement_t));
     placement_order = malloc(placement_capacity * sizeof(chunk_key_t));
     card_queue = malloc(placement_capacity * sizeof(uint16_t));
