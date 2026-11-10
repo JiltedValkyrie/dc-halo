@@ -36,6 +36,10 @@ class Wiring(unittest.TestCase):
                        "((co.pressed>>ACT_SWITCH_GRENADE)&1) && !gthrow_busy(&player_throw)", "gameplay_throw_grenade_power(&gameplay,cam,aim_fwd,power);",
                        "memset(&player_throw, 0, sizeof(player_throw));", "memset(&player_throw,0,sizeof(player_throw));"):
             self.assertIn(needle, level, needle)
+        # the press goes through player_throw_begin: an online match (mp_mode 2) starts the throw with its clip's key frame (mp_level_throw_begin);
+        # gthrow_begin there leaves frames 0, gthrow_step_online never releases it and the throw stays busy for the match (lost in merge d2f4bb61)
+        self.assertIn("WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {", level)
+        self.assertNotIn("WPN_FLAG_PREVENTS_GRENADES))) && gthrow_begin(&player_throw,gameplay.tick)) {", level)
         loop = level[level.index("int level_view(const char *name"):]
         release = loop.index("if(player_throw_step((co.held>>ACT_GRENADE)&1)==GTHROW_EV_RELEASE) {")
         self.assertIn("set_camera();", loop[release:release + 400])   # the aim of the release tick, not the press's
