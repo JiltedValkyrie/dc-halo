@@ -5319,7 +5319,7 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
                 }
                 if (mode == XF_BEAM) {
                     float f = flashlight_term(&flash, p.x, p.y, p.z);
-                    if (f > 0.0f) { r += f; g += f; b += f; exact = 0; }
+                    if (f > 0.0f) { flashlight_add(f, &r, &g, &b); exact = 0; }
                 }
             }
         }
@@ -12056,7 +12056,7 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
             b = ab + l0b * d0 + l1b * d1;
             if (mode == PV_LIT_FLASH) {
                 float f = flashlight_term(&flash, p.x, p.y, p.z);
-                r += f; g += f; b += f;
+                flashlight_add(f, &r, &g, &b);
             }
         } else if (mode != PV_FLAT) {
             const int8_t *n = (const int8_t *)(vb + 12);
@@ -12064,7 +12064,7 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
             r = g = b = sh_base + sh_mul * shz_fmaxf(d, 0.0f);
             if (mode == PV_FLASH) {
                 float f = flashlight_term(&flash, p.x, p.y, p.z);
-                r += f; g += f; b += f;
+                flashlight_add(f, &r, &g, &b);
             }
         }
         o[5] = r; o[6] = g; o[7] = b;
@@ -13381,7 +13381,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             r = g = b = shade;
             if (use_nrm && flash_models && flash.power > 0.0f && draw_kind != 2) {   /* the flashlight lights actors and scenery too, not additive glow */
                 float f = flashlight_term(&flash, p.x, p.y, p.z);
-                r += f; g += f; b += f;
+                flashlight_add(f, &r, &g, &b);
             }
         }
         o[5] = r; o[6] = g; o[7] = b;

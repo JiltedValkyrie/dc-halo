@@ -155,6 +155,16 @@ static void test_term(void) {
     float on_axis = flashlight_term(&f, 0, 0, 1.0f);
     CHECK(on_axis > 0.0f);
     CHECK(on_axis <= FLASHLIGHT_STRENGTH + EPS);
+    CHECK(fabsf(FLASHLIGHT_STRENGTH - 0.425f) < 1e-6f);   /* her order 2026-11-10: half of 0.85 */
+    {   /* the beam's colour: red whole, green and blue a little under it (amber, only just) */
+        float r = 0.10f, g = 0.20f, b = 0.30f;
+        flashlight_add(0.5f, &r, &g, &b);
+        CHECK(fabsf(r - 0.60f) < 1e-6f && fabsf(g - (0.20f + 0.5f * FLASHLIGHT_TINT_G)) < 1e-6f && fabsf(b - (0.30f + 0.5f * FLASHLIGHT_TINT_B)) < 1e-6f);
+        CHECK(1.0f > FLASHLIGHT_TINT_G && FLASHLIGHT_TINT_G > FLASHLIGHT_TINT_B && FLASHLIGHT_TINT_B >= 0.85f);   /* warm, never orange */
+        r = g = b = 0.25f;
+        flashlight_add(0.0f, &r, &g, &b);
+        CHECK(r == 0.25f && g == 0.25f && b == 0.25f);   /* no beam: the colour as it was */
+    }
     CHECK(flashlight_term(&f, 0, 0, -1.0f) == 0.0f);                    /* behind the eye */
     CHECK(flashlight_term(&f, 0, 0, 0.0f) == 0.0f);
     CHECK(flashlight_term(&f, 0, 0, FLASHLIGHT_RADIUS + 0.01f) == 0.0f); /* past the radius */
