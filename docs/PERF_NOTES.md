@@ -328,7 +328,11 @@ skipped only when seven sight rays (feet, chest, head, both sides of chest and h
 solid BSP hull (collision.c `coll_trace_vision`: no two-sided sheets, no scenery; glass and force-field planes, material types 9/10, pass).
 User rule: a partly visible enemy is never culled. Never culled: an actor shooting at the player, anything within 4 wu. Re-tested every 4
 frames (staggered), kept drawn 15 frames after a ray last reached it. Cutscenes untested. VERBOSE CULL row: `wall N` = characters skipped.
-Doors and scenery do not hide (not in the ray), so this stays conservative.
+Doors do not hide (not in the ray), so this stays conservative.
+- **Scenery hides too (b13, her c10 jackal, 2026-11-10):** the rays also test placed scenery with a collision model (`objcoll_trace`:
+  trees, rocks), the same world as the AI's own sight test (OpenCE ai/ai.c:2286 `ai_test_line_of_sight`: structure + objects). A jackal
+  wholly behind a trunk was drawn (near mesh, 1,997 v). Same rays, stagger, hold and exemptions; render only, 0 RAM. Test:
+  tests/test_char_occlusion.py.
 
 ## Far scenery (user ruling 2026-10-19)
 
