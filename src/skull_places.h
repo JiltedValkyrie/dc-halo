@@ -15,7 +15,7 @@ static const skull_place_t skull_places[SKULL_PLACE_COUNT] = {
     { "b30", 0, 1, { 0, 0 }, { 15.25f, -29.25f, -11.1f } },   /* Bandanna: the end of the side duct off the shaft A control chamber (floor -11.95, ceiling -10.65; Junior's reach check) */
     { "d40", 1, 1, { 0, 0 }, { -1.58f, 0.73f, 0.08f } },   /* Grunt Birthday Party: beside the flood spawn #143 (enc2_5_flood/sacrifices) in the d40b flood pit, 1.5 wu south of it (her order; the pit is not walkable by the static collision, see source) */
     { "a10", 2, 0, { 0, 0 }, { -62.57f, 3.15f, 1.4f } },   /* Iron: cryo deck, back of the room (placed by her 2026-11-06) */
-    { "a30", 3, 0, { 0, 0 }, { 57.04f, -51.17f, 57.7f } },   /* Mythic: behind the large boulder toward the waterfall (placed by her 2026-11-06) */
+    { "a30", 3, 0, { 0, 0 }, { 56.29f, -45.22f, 58.45f } },   /* Mythic: on top of the large boulder toward the waterfall (placed by her 2026-11-06, moved by her 2026-11-10) */
     { "a30", 4, 0, { 0, 0 }, { -20.0f, -30.0f, 59.6f } },   /* Boom: the hill above the underground entrance (placed by her 2026-11-06) */
     { "b30", 5, 0, { 0, 0 }, { -34.3f, 44.5f, 6.65f } },   /* Famine: the corner of the three shrubs on the Pelican hill (placed by her 2026-11-06) */
     { "c40", 6, 2, { 0, 0 }, { 326.7f, -668.7f, 71.6f } },   /* Pinata: flat spot in c40_c (the start BSP), 57 wu from the start by walk-flood (floor 71.23; Junior) */
