@@ -84,8 +84,10 @@ class WiringTests(unittest.TestCase):
         self.assertIn("const int ok = bleed_try() || (fit && (saved = fit()) && bleed_try());", load)   # ONE fit step at most (Lead)
         self.assertEqual(load.count("printf("), 3)   # one row a load: the map, the map after the step, or off (DAD'S look)
         read = function("bleed_read", self.c)
-        self.assertIn("pvr_get_front_buffer()", read)
-        self.assertIn(">> 1;", read)   # the 32-bit view, never the 64-bit one (probe v1's zeros)
+        self.assertIn("const uintptr_t frame = PVR_GET(PVR_FB_ADDR) & (PVR_RAM_SIZE - 1u);", read)   # b8 #199: the frame on screen, 32-bit view (probe v1's zeros)
+        self.assertNotIn("pvr_get_front_buffer", read)   # her b7 log: it handed the half-drawn render target
+        self.assertNotIn("pvr_get_front_buffer", function("crt_filter_early", self.c))   # the trail reads the same shown frame
+        self.assertIn("PVR_GET(PVR_FB_ADDR) & (PVR_RAM_SIZE - 1u)", function("sun_probe_read", (SRC / "level.c").read_text(encoding="utf-8")))
         self.assertNotIn("pvr_mem_malloc", read)
         self.assertIn("dev += crt_bleed_row(c, cols, shift, strength, (const float (*)[3])fx, out);", read)
         self.assertIn("crt_bleed_untexel(was[x] = map[r * cols + x], m);", read)   # b6: last frame's map divided out (no feedback swing at 1.0)
