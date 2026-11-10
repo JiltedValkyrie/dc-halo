@@ -35,13 +35,11 @@
  *    (vehsound_sample, vehsound_update): HYPOTHESIS, the values OpenCE's flight physics would reach under the recorded controls are not
  *    traced. The transition curves are analytic (OpenCE samples 8 bit tables). */
 
-#define NONE16 0xFFFFu
 #define MAX_STATES VEHSND_MAX_SOURCES
 #define MAX_CAND (VEHSND_MAX_SOURCES * VEHSND_MAX_ATT)
 #define MACHINE_REACH_MARGIN 8.0f     /* a machine farther than its loops' maximum distance + this keeps no state this frame */
 #define TIER_WEIGHT 64.0f             /* a tier outranks any gain (gains stay far below it) */
 #define OLD_TIER 3                    /* a version 1 or 2 file: every attachment is a vehicle engine (sound_classes.c priority 3) */
-#define TICK_MS (1000.0f / 30.0f)
 #define MAX_STEPS 4
 #define RANGE_FADE_IN_TICKS 15.0f     /* 0.5 s: back into hearing (sound_inaudible_fade_back_in_time) */
 #define RANGE_FADE_OUT_TICKS 60.0f    /* 2.0 s: out of hearing (sound_inaudible_fade_out_time) */

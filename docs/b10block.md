@@ -7,7 +7,7 @@ State: 839b33f is committed on main (not pushed). Everything below marked "uncom
 ## 1. Done since the b10 boot (all uncommitted, `src/level.c` SH-4 syntax check clean after each)
 
 - **Corpses:** every death fades; bodies placed without an actor row had no reach rule and hard-culled at a fixed range (`object_reach_rule` in level.c). Still pops when more than 15 bodies die within about 4 s.
-- **Warthog halos:** lights use the sh4der-core feathered disc like Cortana's (`vlight_halo`, constants `VLIGHT_HEAD_SIZE` / `VLIGHT_TAIL_SIZE`).
+- **Warthog halos:** lights use the sh4der-core feathered disc like Cortana's (`vlight_halo`, constant `VLIGHT_HEAD_SIZE`; the tail light's size is the TAILLT knob).
 - **a50 lift:** the particle cloud is 16 sh4der halos (`draw_lift_halos`), the fill budget (`FX_FILL_SCREENS` 3.0) stays as a safety net. New VERBOSE rows: `FILL`, `EMIT` and `DYN` (draw distance state) on the ENERGY / XFAR rows.
 - **Cards:** vehicle, character and held-weapon cards are never loaded in gameplay.
 - **Impostors deprecated completely** (`IMPOSTORS_DEPRECATED`, level.c and build_map.py): nothing is baked, staged or read; cutscene editor card rows fall back to the mesh. Code and `docs/archive/graphics/IMPOSTORS.md` kept, marked deprecated. About 23,000 disc sectors freed (disc 2 was 1,983 over CD-R; by file sizes it now fits, not measured with mkdcdisc).

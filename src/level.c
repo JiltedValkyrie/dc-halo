@@ -11592,7 +11592,7 @@ static int holo_entry(const model_t *m) { return gallery_on && m == gallery_holo
 static int ta_layer_holo;   /* the extra layer being drawn belongs to a holo display: 1 the band (u slide), 2 the readout (v slide); 0 any other (the bridge's) */
 static const texanim_rec_t *ta_layer_rec;   /* an extra layer's pass (draw_regions): texanim_part evaluates its record instead of the shader's */
 /* VIEWER SELF-CHECK (her gallery-17 report: "nothing works"): per frame, how many parts each tuner reached the draw of; the readout line CHK prints them, so a screenshot proves the knobs act. */
-static unsigned chk_bridge, chk_holo, chk_jets, chk_vol, chk_lights, chk_sd;
+static unsigned chk_bridge, chk_holo, chk_jets, chk_vol, chk_lights;
 static int jet_plume_replaced(const model_t *m, int shader);   /* below, with the JET GLOW call site */
 /* P0 resource emergency (her ruling 2026-11-01): off everywhere. Back ON 2026-11-08 (her order: the jets FIXED, not off; her pick the pillars): the plume fix (F57: per-pod nozzles at the
  * thruster markers, 3 rings, facing fade), Senior's C review + Parity PASS; 0 brings the textured plume back everywhere. Her boot decides it stays. */
@@ -20122,7 +20122,6 @@ static float vlight_strength(float depth, float near_fade, float far_fade) {
 #define VLIGHT_RIM 6
 #define VLIGHT_FEATHER 0.65f
 #define VLIGHT_HEAD_SIZE 1.7f   /* PORT: the headlight halo's radius against VLIGHT_HALF (wide, warm) */
-#define VLIGHT_TAIL_SIZE 1.2f   /* PORT: the taillight's (tighter, red) */
 #define VLIGHT_RIM_MAX 12   /* HEADLT / TAILLT SHAPE's top */
 #define VLIGHT_HALO_VERTS(rim) (3u * (rim) + 2u)   /* #177 R4: the core strip (rim) + the band strip (2 rim + 2) */
 static float vlight_feather = VLIGHT_FEATHER;   /* the disc's softness and rim points: VLIGHT_FEATHER / VLIGHT_RIM, the HEADLT / TAILLT knobs around a vehicle light (vlight_glow_row) */
