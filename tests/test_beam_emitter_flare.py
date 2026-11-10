@@ -226,7 +226,7 @@ class BeamCore194c(unittest.TestCase):   # #194c (her b5 order 2026-11-09; Gouac
     def test_hotspot_core_halo_flare(self):
         self.assertIn("d0.position = d0.dflags & DEVICE_F_REVERSED ? 1.0f : 0.0f;", self.core)   # the hotspot: the cycle's start pose
         self.assertIn("top[c] = hot[c] + pl->r[c * 3 + 2] * BEAM_CORE_UP_WU;", self.core)
-        for line in ("#define BEAM_CORE_UP_WU 4000.0f", "#define BEAM_CORE_HALF_WU 0.51f", "#define BEAM_HALO_HALF_WU 1.83f", "#define BEAM_HALO_RGB 0x2d6c80u",
+        for line in ("#define BEAM_CORE_UP_WU 4000.0f", "#define BEAM_CORE_HALF_WU 0.51f", "#define BEAM_HALO_HALF_WU 1.83f", "#define BEAM_HALO_RGB 0x2d5880u", "#define BEAM_TIP_RGB 0x59b0ffu",
                      "#define BEAM_FLARE_PX 60.0f"):
             self.assertIn(line, self.t)   # Gouache's picks
         self.assertEqual(self.core.count("emit_glow_quad("), 5)   # the tip glow (ring, cyan, white core a third; always on, canon) + #194d the head (glow + ring); no arms
