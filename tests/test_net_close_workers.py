@@ -145,9 +145,9 @@ int main(void) {
     start_worker(0);
     net_link_close();
     CHECK(violations == 0 && net_shutdowns == 0);
-    CHECK(net_link_state() == NET_L_DOWN);      /* reported closed */
+    CHECK(net_link_state() == NET_L_CLOSING);   /* parked: CLOSING, not DOWN (networking C11) */
     CHECK(net_link_open(0, NULL) == -1);        /* the old stack is not freed yet */
-    for (int i = 0; i < 100; i++) { clock_ms += 100; CHECK(net_link_state() == NET_L_DOWN); }
+    for (int i = 0; i < 100; i++) { clock_ms += 100; CHECK(net_link_state() == NET_L_CLOSING); }
     CHECK(net_shutdowns == 0 && violations == 0);
     end_worker(0);
     CHECK(poll_until_down() == NET_L_DOWN);
@@ -164,7 +164,7 @@ int main(void) {
     net_link_close();
     CHECK(drops == 1 && !modem_connected);
     CHECK(net_shutdowns == sd && ppp_shutdowns == pd && violations == 0);
-    CHECK(net_link_state() == NET_L_DOWN);
+    CHECK(net_link_state() == NET_L_CLOSING);
     end_worker(1);
     CHECK(poll_until_down() == NET_L_DOWN);
     CHECK(net_shutdowns == sd + 1 && ppp_shutdowns == pd + 1 && violations == 0);
@@ -175,10 +175,10 @@ int main(void) {
     start_worker(0); start_worker(1);
     net_link_close();
     pending_fn(NULL);   /* the bring-up ends */
-    CHECK(net_link_state() == NET_L_DOWN);
+    CHECK(net_link_state() == NET_L_CLOSING);
     CHECK(net_shutdowns == sd + 1 && violations == 0);
     end_worker(0);
-    CHECK(net_link_state() == NET_L_DOWN && net_shutdowns == sd + 1 && violations == 0);   /* one still inside */
+    CHECK(net_link_state() == NET_L_CLOSING && net_shutdowns == sd + 1 && violations == 0);   /* one still inside */
     end_worker(1);
     CHECK(poll_until_down() == NET_L_DOWN && net_shutdowns == sd + 2 && violations == 0);
     defer_up = 0;
@@ -216,7 +216,9 @@ class NetCloseWorkers(unittest.TestCase):
         # every close path goes through the worker gate; the stack free (net_close_start) runs only when idle
         self.assertIn("net_close_or_park();", close)
         self.assertIn("net_close_or_park();", state)
-        self.assertIn("if (net_workers_idle()) { net.parked = 0; net_close_start(); }", state)
+        self.assertIn("if (net_workers_idle()) { net.parked = 0; net_close_start(); return net.state; }", state)
+        self.assertIn("return NET_L_CLOSING;", state)   # parked reads CLOSING, never DOWN (C11)
+        self.assertIn("return net.parked ? NET_L_CLOSING : net.state;", state)
         self.assertIn("if (net.state != NET_L_DOWN || net.parked) return -1;", source)
         for name in ("directory_runtime_drained", "directory_publish_drained", "directory_setup_drained", "directory_relay_drained",
                      "crossplay_provider_drained", "xp_route_drained", "directory_console_active"):

@@ -373,6 +373,19 @@ static void official_tests(void) {
       now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(fake);
       CHECK(v->count == 1 && v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh") && v->rows[0].version == 42);
       { crossplay_row_t picked; CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV)); } }
+    /* Networking C1 (2026-11-09): a CANDIDATE row carrying only line 1's key hash, alone, has no say: the official row is the pin's own profile. */
+    { static char fake[300]; const char *player = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tplayer\tdelta\tx\n";
+      snprintf(fake, sizeof fake, "%s\tFake Host\tbloodgulch%s", "abababababababababababababababab" "11111111111111111111111111111111", player);
+      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(fake);
+      CHECK(v->count == 1 && v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh") && v->rows[0].reason == CP_REASON_CANDIDATE);
+      { crossplay_row_t picked; CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV) && !strcmp(picked.map, "hangemhigh")); } }
+    /* Networking D-2 (2026-11-09), CURRENT behaviour pinned, not a decision: broadband marks line 1 only. A listed row carrying line 2's key hash
+     * (INV4's, a different token) is an ORDINARY row here: not official, joinable, and it stays in the list. The owner decides (MAP.md). */
+    { static char other[300]; const char *player = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tplayer\tdelta\tx\n";
+      snprintf(other, sizeof other, "%s\tStranger\thangemhigh%s", "44444444444444444444444444444444" "99999999999999999999999999999999", player);
+      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(other);
+      CHECK(v->count == 2 && v->rows[0].official && !strcmp(v->rows[0].name, OFFICIAL_NAME));
+      CHECK(!v->rows[1].official && v->rows[1].joinable && !strcmp(v->rows[1].name, "Stranger")); }
     /* No list: the pin itself names what the server plays. */
     now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL;
     crossplay_provider_refresh(); drain();
@@ -452,7 +465,18 @@ static void modem_pin_tests(void) {
       CHECK(v->count == 3);
       for (unsigned p = 0; p < 3 && p < v->count; p++)
           CHECK(v->rows[p].official && v->rows[p].joinable && !strcmp(v->rows[p].name, names[p]) && !strcmp(v->rows[p].map, "hangemhigh")); }
-    mock_error = 0; crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
+    /* Networking C1 (2026-11-09): a row carrying only PIN2's key hash, CANDIDATE, with a bloodgulch map the modem judge refuses, alone in the list, has no
+     * say: PIN2 shows its own profile (Hang Em High, 2 players), joinable on a modem, and the fake is not listed. Broadband: the same profile, joinable. */
+    { static char list[300]; const char *player = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tplayer\tdelta\tx\n";
+      snprintf(list, sizeof list, "%s\tFake Host\tbloodgulch%s", "fedcba9876543210fedcba9876543210" "99999999999999999999999999999999", player);
+      modem_on = 1; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
+      CHECK(v->count == 3 && v->pins == 3);
+      for (unsigned p = 0; p < 3 && p < v->count; p++)
+          CHECK(v->rows[p].official && v->rows[p].joinable && !strcmp(v->rows[p].name, names[p]) && !strcmp(v->rows[p].map, "hangemhigh") &&
+                v->rows[p].reason == CP_REASON_CANDIDATE);
+      modem_on = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
+      CHECK(v->count == 3 && !strcmp(v->rows[1].map, "hangemhigh") && v->rows[1].joinable && v->rows[1].official); }
+    mock_error = 0; modem_on = 0; crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
 }
 #endif
 #ifdef MODEM_NOPINS_TEST

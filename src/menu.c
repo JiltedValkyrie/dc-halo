@@ -1519,7 +1519,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_MP_KIND) { m->page = PAGE_MP_HUB; return MENU_BACK; }   /* the hub's row is the one it left */
         if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP_HUB; return MENU_BACK; }   /* as STAY CONNECTED */
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
-        if (m->page == PAGE_MP_SETUP) {   /* a setup running is cancelled (menu_update did it above); the link the page opened closes */
+        if (m->page == PAGE_MP_SETUP) {   /* a setup running is cancelled (menu_update did it above); a link that setup opened and has not handed on closes with it */
             if (menu_directory_cancel) menu_directory_cancel();
             m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_SETUP; return MENU_BACK;
         }

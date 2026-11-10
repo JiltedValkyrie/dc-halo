@@ -1768,7 +1768,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         c.note = !m->mp_join_listed && (!menu_mp_join_ip(m) || !menu_mp_join_port(m)) ? "Set the host's address first." :
                  v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
 #if DCE_OPENCE
-                 v->reason == MENU_NATIVE_SETUP ? "Set up online play first: open FIND MATCH, JOIN and press REFRESH." :
+                 v->reason == MENU_NATIVE_SETUP ? "Online play is not set up on this console." :
                  v->reason == MENU_NATIVE_VERSION ? "The host runs another version. Update your disc, or ask the host to." :
 #endif
                  v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING ? "Waiting for the host to answer." :
@@ -1815,7 +1815,7 @@ static void page_mp_leave(page_t *p, const menu_t *m) {
     c.name = leave ? "DISCONNECT" : "STAY CONNECTED";
     c.note = !leave ? "Back to the multiplayer screen." : net_joined(v) ? "Ends the game for the other player too." : "Closes the connection.";
     /* DISCONNECT pressed: the line is hung up on the close thread (up to 7 s on the modem), so the page says so until the link is down. */
-    if (m->mp_start_wait == 2 || v->ind.state == NET_IND_LEAVING) { c.name = "DISCONNECTING"; c.note = "Hanging up. Please wait a few seconds."; }
+    if (m->mp_start_wait == 2 || v->ind.state == NET_IND_LEAVING) { c.name = "DISCONNECTING"; c.note = "Hanging up. Please wait."; }
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
 }

@@ -222,15 +222,29 @@ int directory_console_begin(int gather,int hosting) {
     else {c->gathered=1;directory_setup_present(DSET_CONNECTING,0);}
     return 1;
 }
+static uint8_t link_opened; /* this module opened the link (open_link); the link closes with it (close_opened_link) */
 static void release(void) {
     if(!c)return;
     if(c->thread)thd_join(c->thread,NULL);
     mbedtls_platform_zeroize(c,sizeof *c);free(c);c=NULL;
 }
+/* Networking review C5 / E-2 (2026-11-09), narrowed by the 2026-11-10 rework (review 21): this console closes a link it opened only while its own
+ * setup runs: on a cancel (menu_online_cancel: B, or any d-pad press on the page) and on a failed setup. A finished setup hands the link on to its
+ * next step (the list, the host, the lobby) and forgets it, so no later cancel from those screens closes a link they are using. */
+static int open_link(void) {
+    if(net_link_open(0,NULL)<0)return -1;
+    link_opened=1;
+    return 0;
+}
+static void close_opened_link(void) {
+    if(!link_opened)return;
+    link_opened=0;
+    net_link_close();
+}
 void directory_console_cancel(void) {
-    if(!c)return;
+    if(!c)return;   /* no setup running: nothing this console opened is still its to close (a finished setup handed its link on) */
     c->cancel=1;
-    if(!c->thread)release();
+    if(!c->thread){release();close_opened_link();}
 }
 static int gather_step(void) {
     maple_device_t *pad=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);
@@ -240,7 +254,7 @@ static int gather_step(void) {
     directory_setup_present(DSET_GATHER,(uint8_t)percent);
     return percent==100u;
 }
-static void fail(uint8_t state){release();directory_setup_present(state,0);}
+static void fail(uint8_t state){release();close_opened_link();directory_setup_present(state,0);}
 int directory_console_poll(void) {
     if(!c)return 0;
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
@@ -254,7 +268,7 @@ int directory_console_poll(void) {
             if(directory_pool_finish(&c->pool,c->root)){fail(DSET_SETUP_FAILED);return 0;}
             c->gathered=1;directory_setup_present(DSET_CONNECTING,0);dcon_log("gather-done");
         }
-        if(net_link_state()==NET_L_DOWN){if(net_link_open(0,NULL)<0)fail(DSET_SETUP_FAILED);return 0;}
+        if(net_link_state()==NET_L_DOWN){if(open_link()<0)fail(DSET_SETUP_FAILED);return 0;}
         if(net_link_state()==NET_L_FAILED){net_link_close();fail(DSET_SETUP_FAILED);return 0;}
         if(net_link_state()!=NET_L_UP)return 0;
         const kthread_attr_t attr={.create_detached=false,.stack_size=32*1024,.prio=PRIO_DEFAULT,.label="online-setup"};
@@ -265,6 +279,8 @@ int directory_console_poll(void) {
     if(!c->done){if(!c->cancel)directory_setup_present(vmu_writing?DSET_SAVING:DSET_CONNECTING,0);return 0;}
     __sync_synchronize();
     const int result=c->result,cancelled=c->cancel;release();
+    if(cancelled||result)close_opened_link();   /* the setup did not finish: the link it opened goes with it */
+    else link_opened=0;                          /* finished: the link is handed on to the next step, not closed here */
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG && defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     dcon_last_result=result;
 #endif

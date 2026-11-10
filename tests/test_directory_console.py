@@ -107,7 +107,9 @@ class DirectoryConsole(unittest.TestCase):
         self.assertIn('modemDropLine()', kos)
         self.assertIn('_ppp_enter_phase(PPP_PHASE_DEAD)', kos)
         draw = (ROOT/'src/menu_draw.c').read_text()
-        self.assertIn('Hanging up. Please wait a few seconds.', draw)
+        self.assertIn('Hanging up. Please wait.', draw)
+        self.assertNotIn('a few seconds', draw.split('static void page_mp_leave')[1].split('static const mw_hint_t hints_check_vmu')[0])   # networking C9: no vague duration in the close note
+        self.assertIn('Online play is not set up on this console.', draw)
         lobby = (ROOT/'src/net/opence_lobby.c').read_text()
         self.assertIn('net_wait_expired(close_started_ms, net_link_ms(), NET_CLOSE_WAIT_MS)', lobby)
         self.assertIn('xp_route_drained()', (ROOT/'src/net/xp_route_kos.c').read_text().split('int xp_route_start')[1].split('int xp_route_state')[0])

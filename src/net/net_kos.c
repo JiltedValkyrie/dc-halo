@@ -127,10 +127,22 @@ static void net_sockaddr(struct sockaddr_in *a, uint32_t ip, uint16_t port) {
 #endif
 #define NET_MODEM_STALL_MS 2000u   /* no byte taken for this long: stop waiting (net_modem_tx.h). A full 1 KB ring drains in under 1 s on any line seen; only other threads wait this long; the game thread waits NET_MODEM_GAME_WAIT_MS */
 
-/* The modem driver's send ring (KOS mdata.c: modem_write_data fills it, the modem's interrupt empties it onto the line): bytes not sent yet. */
+/* The modem driver's send ring (KOS mdata.c: modem_write_data fills it, the modem's interrupt empties it onto the line): bytes not sent yet.
+ * KOS keeps the ring under txBufferLockFlag (mdata.c: the write and the drain take it with modemDataLockFlag, a try-lock with interrupts off
+ * for the set). Networking review C10 (2026-11-09): the close thread reads it under the same lock. A lock held elsewhere means the ring is
+ * moving: report it pending, so the drain waits its bounded time instead of hanging up on bytes still in the ring. */
 extern void *txBuffer;
 extern int getChainBufferLength(void *buffer);
-static int net_modem_tx_pending(void) { return txBuffer ? getChainBufferLength(txBuffer) : 0; }
+extern unsigned char txBufferLockFlag;
+int modemDataLockFlag(unsigned char *flag);
+void modemDataUnlockFlag(unsigned char *flag);
+static int net_modem_tx_pending(void) {
+    if (!txBuffer) return 0;
+    if (!modemDataLockFlag(&txBufferLockFlag)) return 1;
+    const int pending = getChainBufferLength(txBuffer);
+    modemDataUnlockFlag(&txBufferLockFlag);
+    return pending;
+}
 
 #if NET_MODEM_DIAG
 /* The bytes both ways, seen at the modem driver (link --wrap=modem_write_data / modem_read_data): no serial port on a console. */
@@ -183,7 +195,7 @@ static void net_diag_snapshot(void) {
     const uint8_t st = g2_read_8(0xA0600400 + 0xF * 4);
     const uint8_t *f = net_diag.first;
     snprintf(net_diag_row, sizeof net_diag_row, "TX B%lu F%lu R%lu K%d L%lu/%lu/%lu RX B%lu F%lu L%lu/%lu/%lu O%lu P%lu C%lu M%u%u %02X%02X%02X%02X%02X%02X",
-             (unsigned long)net_diag.tx.bytes, (unsigned long)net_diag.tx.frames, (unsigned long)net_diag.refused, txBuffer ? getChainBufferLength(txBuffer) : -1,
+             (unsigned long)net_diag.tx.bytes, (unsigned long)net_diag.tx.frames, (unsigned long)net_diag.refused, txBuffer ? net_modem_tx_pending() : -1,
              (unsigned long)net_diag.tx.lcp[0], (unsigned long)net_diag.tx.lcp[1], (unsigned long)net_diag.tx.lcp[2],
              (unsigned long)net_diag.rx.bytes, (unsigned long)net_diag.rx.frames, (unsigned long)net_diag.rx.lcp[0], (unsigned long)net_diag.rx.lcp[1], (unsigned long)net_diag.rx.lcp[2],
              (unsigned long)net_diag.rx.other, (unsigned long)net_diag.polls, (unsigned long)modem_get_connection_rate(), (st >> 7) & 1u, (st >> 5) & 1u, f[0], f[1], f[2], f[3], f[4], f[5]);
@@ -584,8 +596,9 @@ static void net_abort_bringup(void) {
 
 /* A close with a worker still alive (DISCONNECT past NET_CLOSE_WAIT_MS): hang up for the player, keep the stack. The game socket and the lookup
  * socket are the game thread's own, closed here as the close would; the modem line drops (modemDropLine, no sleep, as net_abort_bringup) so a
- * worker's sends fail and its own deadline ends it. The state reads DOWN at once; net_link_open refuses (-1) while parked; net_link_state starts
- * the normal close (CLOSING, then DOWN: net_shutdown, ppp_shutdown, hang-up) on the first call that finds every worker gone. Cost while parked:
+ * worker's sends fail and its own deadline ends it. net_link_state reads CLOSING while parked (a caller waits; networking C11), net_link_open refuses (-1)
+ * and net_link_close is a no-op; net_link_state starts the normal close (CLOSING, then DOWN: net_shutdown, ppp_shutdown, hang-up) on the first call that
+ * finds every worker gone. Cost while parked:
  * the stack's heap (about 116 KB BBA, 67 KB modem) until the slowest worker's own timeout. */
 static void net_park(void) {
     net.close_pending = 0;
@@ -606,9 +619,9 @@ static void net_close_or_park(void) {
 /* The link's state; prints its one serial row when the state is new (game thread, so the row never interleaves with the work thread). */
 int net_link_state(void) {
     int st = net.state;
-    if (net.parked) {   /* reads DOWN; the free waits for the last worker */
-        if (net_workers_idle()) { net.parked = 0; net_close_start(); }
-        return net.state;
+    if (net.parked) {   /* the stack is still up until the last worker ends: CLOSING, not DOWN (networking review C11: DOWN here sent every re-open into a -1 "network error") */
+        if (net_workers_idle()) { net.parked = 0; net_close_start(); return net.state; }
+        return NET_L_CLOSING;
     }
     if (st == NET_L_STARTING && net.close_pending) net_abort_bringup();
     if (st == NET_L_CLOSING) {
@@ -618,7 +631,7 @@ int net_link_state(void) {
     if (net.close_pending && st != NET_L_STARTING) {   /* a close asked during the bring-up: its up / failed row first, then the close */
         if (st != net.reported) net_report(st);
         net_close_or_park();
-        return net.state;
+        return net.parked ? NET_L_CLOSING : net.state;   /* parked: CLOSING (C11) */
     }
     if (st == NET_L_UP && net.type == NET_LINK_MODEM && !modem_is_connected()) {   /* the line dropped (DreamPi hung up, ISP idle timeout) */
         net.error = NET_E_LINK_LOST;
