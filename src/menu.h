@@ -273,7 +273,13 @@ static inline int video_preset_fov(int preset) { return preset == 3 ? 70 : 60; }
 #define VIDEO_WATER_ANY (-1)
 #define VIDEO_EYE_ANY (-1)   /* #218 EYE ADAPT: settings_unpack's wildcard for a save without it (never a value the menu holds) */
 #define VIDEO_FLASH_SENS_COUNT 6
-#define VIDEO_FLASH_SENS_DEFAULT 3   /* 125 % */
+#define VIDEO_FLASH_SENS_DEFAULT 2   /* 100 % (her word 2026-11-10; 125 % before) */
+/* Balanced's own values (her word 2026-11-10, HALOCFG v44 note in menu.c video_presets). The *_DEFAULT macros above stay: they are the
+ * fallback for an unset value (level.c video_option) and the v42 table. */
+#define VIDEO_PARTICLE_BALANCED 2     /* 128 */
+#define VIDEO_REFLECTION_BALANCED 1   /* 9 wu = 27 m (12 wu before) */
+#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_LIGHTS   /* ROOM + LAMPS (LIGHTMAP before) */
+#define VIDEO_WATER_BALANCED 1        /* 25 % (OFF before) */
 extern const int video_flash_sens_pct[VIDEO_FLASH_SENS_COUNT];
 float video_flashlight_sens(const video_t *v);   /* the scale: 0.50 .. 2.00 (1.0 = OpenCE); level.c video_apply_options stores it for flash_sensitivity() */
 #define VIDEO_FPS_CAP30 0
@@ -380,7 +386,7 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_LIGHTING_COUNT 4
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
 #define VIDEO_AGE_OFF 0        /* AGE (video_t.age): 0 is off, 1..99 the setting (the CHEST MOTION row's slider); the default is 30 */
-#define VIDEO_AGE_DEFAULT 30   /* her word 2026-11-04: back to 30 (35 only in v0.5.5 b1); a saved value stays as saved, no HALOCFG step (a v43 save at 35 keeps 35) */
+#define VIDEO_AGE_DEFAULT 35   /* her word 2026-11-10: 35 (30 from 2026-11-04, 35 in v0.5.5 b1); a saved value stays as saved at every version, no HALOCFG step (a saved 30 keeps 30) */
 #define VIDEO_AGE_MAX 99
 #define VIDEO_SHADOW_COUNT 16
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */

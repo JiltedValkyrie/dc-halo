@@ -1183,7 +1183,7 @@ int main(void) {
     assert(video_tab_row_count[VIDEO_TAB_OBJECTS] == 8 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_FLASHLIGHT && video_tab_rows[VIDEO_TAB_OBJECTS][6] == VROW_FLASHLIGHT_SENS);
     assert(video_tab_row_count[VIDEO_TAB_RENDER] == 3 && video_tab_rows[VIDEO_TAB_RENDER][2] == VROW_DEBUG_GRENADE_FLEE);   /* #122 GRENADE FLEE, the RENDER tab's third row */
     for (int t = 0; t < VIDEO_TABS_ALL; t++) for (int r = 0; r < video_tab_row_count[t]; r++) assert(video_tab_rows[t][r] != VROW_FLASHLIGHT_SENS || t == VIDEO_TAB_OBJECTS);
-    assert(VIDEO_FLASH_SENS_COUNT == 6 && video_flash_sens_pct[VIDEO_FLASH_SENS_DEFAULT] == 125 && m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
+    assert(VIDEO_FLASH_SENS_COUNT == 6 && video_flash_sens_pct[VIDEO_FLASH_SENS_DEFAULT] == 100 && m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
     assert(video_flashlight_sens(&m.video) > 1.2499f && video_flashlight_sens(&m.video) < 1.2501f);
     for (int p = 0; p < VIDEO_PRESETS; p++) {
         video_t t = m.video; t.flash_sens = 0; video_apply_preset(&t, p);
@@ -1354,8 +1354,8 @@ int main(void) {
            m.video.flash_objects && m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT &&
            m.video.reflection_environment == VIDEO_WALL_GLASS &&
            m.video.reflection_vehicles == VIDEO_REFL_BASIC && m.video.reflection_armour == VIDEO_REFL_FULL &&
-           m.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_DEFAULT && video_reflection_distance[VIDEO_REFLECTION_DISTANCE_DEFAULT] == 12.0f &&
-           m.video.object_lighting == VIDEO_LIGHTING_DEFAULT && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
+           m.video.reflection_distance == VIDEO_REFLECTION_BALANCED && video_reflection_distance[VIDEO_REFLECTION_BALANCED] == 9.0f &&
+           m.video.object_lighting == VIDEO_LIGHTING_BALANCED && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
     assert(video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 && video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 16.0f);
     assert(video_shadow_cap[0] == 0 && video_shadow_cap[VIDEO_SHADOW_DEFAULT] == 32 && video_shadow_cap[2] == 8 && video_shadow_cap[VIDEO_SHADOW_WORLD_SERIES_HIGH] == 16);
     /* the round shadow is straight down on 4 / 8 / 16; "16 CAST" (Fidelity) and "16 VOLUME" (Xtreme) take OpenCE's shadow vector. Volumes: the heroes on
@@ -1512,14 +1512,14 @@ int main(void) {
     assert(m.video.armour_detail);
     vgo(&m, VROW_AGE);   /* CHEST MOTION: the AGE slider (v38), 0 = OFF .. 99, default 30 (35 only in v0.5.5 b1), no QUALITY preset sets it, the last row */
     assert(m.video_row == 7 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 8 && video_tab_rows[VIDEO_TAB_OBJECTS][7] == VROW_AGE &&
-           m.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && VIDEO_AGE_MAX == 99 && VIDEO_AGE_OFF == 0);
+           m.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && VIDEO_AGE_MAX == 99 && VIDEO_AGE_OFF == 0);
     {
         const int before = video_preset_of(&m.video);
         assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.age == 31);   /* a tap steps 1 */
         assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.age == 30 && video_preset_of(&m.video) == before);   /* never reads CUSTOM */
         assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_OFF);   /* A toggles OFF ... */
         assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.age == 0);                   /* ... the left end stops */
-        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_DEFAULT); /* ... and back to 30 */
+        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_DEFAULT); /* ... and back to 35 */
         assert(!menu_dbg_row_locked(VROW_TOOL_GOD) && !menu_dbg_row_locked(VROW_CMP_TREES) && !menu_dbg_row_locked(VROW_DEBUG_LADDER) && !menu_dbg_row_locked(VROW_TOOL_GIVE_SHIELD));   /* the campaign ELF locks no debug row (F-MP-DEBUG-OFF: the MP ELF does) */
         for (int p = 0; p < VIDEO_PRESETS; p++) { video_t t = m.video; t.age = 77; video_apply_preset(&t, p); assert(t.age == 77); }   /* a preset leaves it alone */
         /* A held direction repeats one precise step after 400 ms, every 140 ms. */
@@ -1600,11 +1600,11 @@ int main(void) {
     m.dirty = 0;
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.flash_objects && m.dirty);
-    vgo(&m, VROW_FLASHLIGHT_SENS);   /* 50/75/100/125/150/200 %, default 125 % (index 3); a plain option, no preset sets it */
+    vgo(&m, VROW_FLASHLIGHT_SENS);   /* 50/75/100/125/150/200 %, default 100 % (index 2); a plain option, no preset sets it */
     assert(m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
     m.dirty = 0;
     tap(&m, INPUT_LEFT);
-    assert(m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT - 1 && video_flash_sens_pct[m.video.flash_sens] == 100 && m.dirty);   /* the preset is already CUSTOM here (vehicle particles, above) so it cannot test "never CUSTOM" */
+    assert(m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT - 1 && video_flash_sens_pct[m.video.flash_sens] == 75 && m.dirty);   /* the preset is already CUSTOM here (vehicle particles, above) so it cannot test "never CUSTOM" */
     tap(&m, INPUT_RIGHT);   /* back to the default before moving on */
     m.dirty = 0;
     vgo(&m, VROW_ANTI_ALIASING);   /* OFF, 2X; Balanced (this menu's preset) set 2X; DISPLAY, after FRAME RATE */
@@ -1644,7 +1644,7 @@ int main(void) {
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0 && video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);   /* EFFECTS is the last tab */
     tap(&m, INPUT_RIGHT);   /* from CUSTOM: Balanced */
-    assert(video_preset_of(&m.video) == 1 && m.video.particles == VIDEO_PARTICLE_DEFAULT && m.video.flash_objects &&
+    assert(video_preset_of(&m.video) == 1 && m.video.particles == VIDEO_PARTICLE_BALANCED && m.video.flash_objects &&
            m.video.reflection_armour == VIDEO_REFL_FULL && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
     assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* the preset sets it back */
     /* DISPLAY again; RESTORE DEFAULTS restores every tab's options (and the display ones), the last row of DISPLAY */
@@ -1659,11 +1659,11 @@ int main(void) {
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT && m.video.hud_size == 0 && m.video.crt_filter == VIDEO_CRT_OFF && m.weapon_shake == 1);
     assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced's */
     assert(m.video.draw_distance == VIDEO_DRAW_DEFAULT && m.video.object_detail == VIDEO_OBJECT_DETAIL_DEFAULT &&
-           m.video.particles == VIDEO_PARTICLE_DEFAULT && m.video.flash_objects &&
+           m.video.particles == VIDEO_PARTICLE_BALANCED && m.video.flash_objects &&
            m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT &&
            m.video.reflection_environment == VIDEO_WALL_GLASS && m.video.reflection_vehicles == VIDEO_REFL_BASIC &&   /* v25: GLASS ONLY */
-           m.video.reflection_armour == VIDEO_REFL_FULL && m.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_DEFAULT &&
-           m.video.object_lighting == VIDEO_LIGHTING_DEFAULT && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
+           m.video.reflection_armour == VIDEO_REFL_FULL && m.video.reflection_distance == VIDEO_REFLECTION_BALANCED &&
+           m.video.object_lighting == VIDEO_LIGHTING_BALANCED && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
     m.video.crt_filter = 99; menu_sanitize(&m); assert(m.video.crt_filter == VIDEO_CRT_COUNT - 1); m.video.crt_filter = VIDEO_CRT_OFF;   /* the sanitizer clamps FILTER */
     m.video.res_index = 99;
     m.video.hud_margin = 99;
