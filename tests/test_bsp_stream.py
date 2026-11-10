@@ -78,6 +78,9 @@ DEFAULT_MAPS = ("a10a", "a30_a", "b30a")
 # The pinned reference for the BSP vertex merge (61cbbe0: bsp_xform.h, chunk_strips, own-box cull): the last commit before it. It never moves:
 # the unittest compares THIS level.c with the working tree, so the merge stays proven vertex word identical whatever HEAD is.
 PRE_MERGE_REV = "c17c8e4"
+# The flashlight look of the pin's time (the tag's cone and reach, strength 0.85, white): test_pre_merge_pin_matches_working_tree builds with it.
+PRE_LOOK_FLASHLIGHT = ("-DFLASHLIGHT_RADIUS=6.0f", "-DFLASHLIGHT_COS2_OUTER=0.50f", "-DFLASHLIGHT_COS2_INNER=0.883f", "-DFLASHLIGHT_STRENGTH=0.85f",
+                       "-DFLASHLIGHT_TINT_G=1.0f", "-DFLASHLIGHT_TINT_B=1.0f")
 HOST_PATH = ["/c/Program Files/Python312", "/c/msys64/mingw64/bin"]
 
 
@@ -394,7 +397,9 @@ class BspStreamTests(unittest.TestCase):
         t0 = time.time()
         os.environ["BSP_STREAM_NO_WATER"] = "1"   # XF_WATER changed by intent after the pin (docs/archive/campaign/MAPS.md Water, 2026-10-22): the merge proof draws no water rows
         try:
-            ok, lines = run_maps(old, read_level("src/level.c"), DEFAULT_MAPS, 100, 5, vertex_only=True)
+            # the beam look changed by intent after the pin (F-FLASH-LOOK fffec036, F-FLASH-TUNE 2cc81ecf: DEPARTURE rows): both sides build with the
+            # pre-look values (flashlight.h #ifndef), so everything else in the vertex words stays proven identical
+            ok, lines = run_maps(old, read_level("src/level.c"), DEFAULT_MAPS, 100, 5, vertex_only=True, cflags=PRE_LOOK_FLASHLIGHT)
         finally:
             del os.environ["BSP_STREAM_NO_WATER"]
         self.assertTrue(ok, "\n".join(lines))
