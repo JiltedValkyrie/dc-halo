@@ -187,6 +187,9 @@ build/mp/level.o: $(LEVEL_OPT_STAMP)
 ifeq ($(LEVEL_MODELS_O3),1)
 build/mp/level.o: EXTRA_CFLAGS += -DLEVEL_MODELS_O3=1
 endif
+ifeq ($(LEVEL_COLD_SIZE),1)
+build/mp/level.o: EXTRA_CFLAGS += -DLEVEL_COLD_SIZE=1
+endif
 
 # Switching the explicit image option invalidates objects with conditional menu
 # layout/linkage; never reuse an OFF object's definitions in an ON image.

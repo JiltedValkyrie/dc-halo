@@ -218,14 +218,20 @@ endif
 # draw functions at -O3 (ELF text +44.6 KB, data / bss 0), the a10 F78 / F82 display paths kept at their -O2 code (tests/test_level_opt.py). =0 adds nothing:
 # every compile command is the one before this switch. Its own stamp rebuilds level.o (and the MP ELF's, mk/mp.mk) whenever the value changes. A relink, no bake.
 LEVEL_MODELS_O3 ?= 1
+# LEVEL_COLD_SIZE (tracker F-B10-LEVEL-COLD, src/level_opt.h): ON by default (the a50_control heap gate, 2026-11-10): level.c's never-in-a-gameplay-frame
+# functions (ONI DATABASE viewer, DEBUG INFO / serial diag, loaders) marked cold, built for size: level.o text -72 KB, the -O3 cost offset. =0 adds nothing.
+LEVEL_COLD_SIZE ?= 1
 LEVEL_OPT_STAMP = build/level_opt_stamp.txt
 $(LEVEL_OPT_STAMP): FORCE
 	@mkdir -p build
-	@echo "$(LEVEL_MODELS_O3)" > $@.tmp
+	@echo "$(LEVEL_MODELS_O3) $(LEVEL_COLD_SIZE)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o: $(LEVEL_OPT_STAMP)
 ifeq ($(LEVEL_MODELS_O3),1)
 build/level.o: EXTRA_CFLAGS += -DLEVEL_MODELS_O3=1
+endif
+ifeq ($(LEVEL_COLD_SIZE),1)
+build/level.o: EXTRA_CFLAGS += -DLEVEL_COLD_SIZE=1
 endif
 
 build/%.o: src/%.c $(SHADERS_STAMP)
