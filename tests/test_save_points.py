@@ -70,7 +70,8 @@ class SavingLine(unittest.TestCase):
     def test_the_line_is_the_message_item_and_clear_rules(self):
         self.assertIn("#define HUD_SAVING_MIN_TICKS 30", HUD_H)
         draw = body(HUD_C, "static void draw_messages(int now) {")
-        self.assertIn('hud_text((float)ox, (float)oy + g->messaging.spacing * line, "SAVING", MESSAGE_SCALE, 60, argb_of(c));', draw)   # the item's font and scale, one fixed line under the log's origin
+        self.assertIn('hud_text((float)ox, (float)oy + g->messaging.spacing * line, "SAVING", MSG_SCALE, 60, argb_of(c));', draw)   # the item's font and scale, one fixed line under the log's origin
+        self.assertIn("#define MSG_SCALE (MESSAGE_SCALE * hud_size)", HUD_C)   # #234 HUD SIZE: the item log's scale times HUD SIZE (100 % = MESSAGE_SCALE, as before)
         self.assertNotIn('line_top, "SAVING"', draw)   # never moved by the log (Cortana / Gouache)
         self.assertIn("#define HUD_SAVING_DIM 0.6f", HUD_H)   # Gouache 11-07: dim, never louder than the checkpoint line
         self.assertIn("g->messaging.text_color[0] * HUD_SAVING_DIM;", draw[draw.index("if (saving.on)"):])
