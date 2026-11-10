@@ -9,8 +9,8 @@ Her own texts (2026-11-02) are the "today" column; proposed keeps her voice (jok
 | row | today | proposed | why |
 |---|---|---|---|
 | header question | WHAT KIND OF EXPERIENCE DO YOU WANT? | keep | plain, hers |
-| PERFORMANCE | For players who prefer to have the smoothest possible gameplay at the expense of fancier graphical effects. | Smoothest play. Fewer effects, shorter view. | 44 chars; says the trade |
-| BALANCED | The de facto balance between performance and fidelity. More aggressive dynamic performance calculations try to keep the framerate up when things get tense. | The middle road. Detail steps down on slow frames, so the frame rate holds. | "de facto" and "dynamic performance calculations" are engine talk; "on slow frames" is what DYNAMIC reacts to (Parity) |
+| PERFORMANCE | For players who prefer to have the smoothest possible gameplay at the expense of fancier graphical effects. | Fewer effects, shorter view. Uses the least CPU. (2026-11-10, no judgement words) | says the trade |
+| BALANCED | The de facto balance between performance and fidelity. More aggressive dynamic performance calculations try to keep the framerate up when things get tense. | The middle road. Detail steps down if frames drop, so the frame rate holds. (2026-11-10) | "de facto" and "dynamic performance calculations" are engine talk; "on slow frames" is what DYNAMIC reacts to (Parity) |
 | FIDELITY | Some gamers just want the best possible image quality while still having a playable game and this is the setting for graphics snobs who want to see what the Dreamcast is capable of. | Best picture that still plays. For the graphics snobs who want to see what the Dreamcast can do. | keeps her joke, half the length |
 | XTREME | If you're crazy, turn everything up to 11 to see what the Dreamcast could really do... but we highly recommend 320x240 mode to get the most out of this mode. We are not responsible if your Dreamcast catches fire in 640x480. | Everything up to 11. Best at 320x240. Not responsible if your Dreamcast catches fire at 640x480. | 96 chars (Lead: <= 100); both jokes kept; one line in sections 1, 8, G1 (Scholar OK 11-03) |
 | footer line | You can change or tweak your graphics settings at any time after. | You can change any video setting later. | "change or tweak" doubles |
@@ -95,8 +95,8 @@ Fit rule: card note one line at 640x480 (about 60 chars), two lines at most (100
 | row | ship |
 |---|---|
 | header question | CUT. The header says EXPERIENCE; a question under it is a form. The four names are the question. |
-| PERFORMANCE | Smoothest play. Fewer effects, shorter view. |
-| BALANCED | The middle road. Detail steps down on slow frames, so the frame rate holds. |
+| PERFORMANCE | Fewer effects, shorter view. Uses the least CPU. |
+| BALANCED | The middle road. Detail steps down if frames drop, so the frame rate holds. |
 | FIDELITY | Best picture that still plays. For graphics snobs who want to see what a Dreamcast can do. |
 | XTREME | Everything up to 11. Best at 320x240. Not responsible if your Dreamcast catches fire at 640x480. |
 | footer line | SETTINGS changes it later. (same pattern as the THEME and CONTROLS first-start pages) |
@@ -143,11 +143,11 @@ Any VIDEO line that ships also lands in docs/GAME_GUIDE.md Video settings + docs
 | OBJECT DISTANCE | Props, vehicles, doors and allies fade past this distance. Enemies stay hidden until they fight. | Props, vehicles and allies fade past this. Enemies show when they fight you. |
 | FAR PROPS | Far trees and rocks stay to 152 m. OFF: they fade at the object distance. Applies on the next load. | Trees and rocks stay to 152 m. OFF: they fade with objects. Next load. |
 | CUTSCENE DETAIL | Chief, Cortana, Johnson in cutscenes; some story scenes add more. MEDIUM+: Cortana glow, code rain. | The heroes in cutscenes. MEDIUM and up: Cortana glows. |
-| OBJECT DETAIL: DYNAMIC | Medium models. When frames slow, far characters go simpler, then return. | Medium models. Far characters simplify when the frame slows. |
+| OBJECT DETAIL: DYNAMIC | Medium models. When frames slow, far characters go simpler, then return. | Medium models. Far characters simplify if frames drop. |
 | OBJECT DETAIL: LOW | Simplest models; things past 37 m look flat. Applies on the next load. | Simplest models. Flat past 37 m. Next load. |
 | OBJECT DETAIL: DYNAMIC (STRONG) | Simpler characters. Only 2 enemies at once get sharp models: aimed, then nearest. | Simpler characters. Two sharp at a time: aimed, then nearest. |
 | OBJECT DETAIL: HIGH | Rounder models up close; Cortana glows. Applies on the next load. | Rounder models up close. Cortana glows. Next load. |
-| OBJECT DETAIL: SUPER HIGH | Sharpest models up close; Cortana glows. Applies on the next load. | Sharpest models up close. Cortana glows. Next load. |
+| OBJECT DETAIL: SUPER HIGH | Sharpest models up close; Cortana glows. Applies on the next load. | Full-detail models up close. Next load. (her words 2026-11-10) |
 | OBJECT SHADOWS: blob | A soft round blob under the 16 nearest characters. | keep |
 | OBJECT SHADOWS: OFF / CHAO (was ITALIAN) | No shadows at all. / A soft round blob under the 16 nearest characters. | keep both |
 | OBJECT SHADOWS: FAIRY | Foot cones to 61 m, up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie | Foot cones to 61 m, up to 8 a character. (copyright line to CREDITS, Lead 11-03) |
