@@ -111,7 +111,7 @@ class Saira(unittest.TestCase):
         carn = re.search(r"static void mp_carnage_frame_draw[(]int in_pause[)] [{](.*?)" + "\n" + "[}]" + "\n", level, re.S).group(1)
         self.assertLess(carn.index("mw_mp_saira = !rec_room;"), carn.index("mp_carnage_draw("))   # #231: REC ROOM draws the report on the Halo face
         self.assertIn("const int rec_room = crt_filter_mode() == VIDEO_CRT_GRAMPA;", carn)
-        self.assertLess(carn.index("mw_mp_saira = 1; mp_scoreboard_draw("), carn.index("mw_mp_saira = 0;"))   # the scoreboard keeps Saira
+        self.assertLess(carn.index("mw_mp_saira = !rec_room; mp_scoreboard_draw("), carn.index("mw_mp_saira = 0;"))   # the scoreboard keeps Saira (REC ROOM: the Halo face too, her yes 11-10)
         self.assertTrue(carn.rstrip().endswith("mw_mp_saira = 0;"))
         self.assertNotIn("mw_mp_saira", read("src/hud.c"))   # the top-left help: the Halo font (her rule)
         self.assertIn("#define MPM_NAME_SAIRA_PX 14", read("src/mp_markers.h"))   # Gouache: 14 px names

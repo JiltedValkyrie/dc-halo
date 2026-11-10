@@ -121,9 +121,12 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
     mw_help_strip(s, mode == MP_CARNAGE_PAUSE ? back : mode == MP_CARNAGE_PROMPT_ROOM ? room : pick, mode == MP_CARNAGE_PAUSE ? 1 : 2, col[0], RIGHT, 410, 480, 640);
 }
 
-/* The in-game SCOREBOARD (START held; the 7 s postgame delay, the outcome its title). theme: the menus'. */
-static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, int theme) {
-    enum { LH = 16, W_PLACE = 41, W_NAME = 112, W_SCORE = 71, W_PING = 30, W_COL = W_PLACE + W_NAME + W_SCORE + W_PING, GAP = 30 };   /* :1718-1723 at 0.75; ping counts for the width */
+/* The in-game SCOREBOARD (START held; the 7 s postgame delay, the outcome its title). theme: the menus'. rec_room: as the report's (#231, her yes 11-10): the heading and the
+ * rows on the Halo face (the caller's) at MP_CARNAGE_REC_PCT on a MP_CARNAGE_REC_LINE pitch, the name column wider for the long names whole; the title line stays SMALL. */
+#define MP_SCOREBOARD_REC_NAME 130   /* px: the name column under REC ROOM (2 columns: 574 px wide, x from 33) */
+static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, int theme, int rec_room) {
+    enum { W_PLACE = 41, W_SCORE = 71, W_PING = 30, GAP = 30 };   /* :1718-1723 at 0.75; ping counts for the width */
+    const int LH = rec_room ? MP_CARNAGE_REC_LINE : 16, W_NAME = rec_room ? MP_SCOREBOARD_REC_NAME : 112, W_COL = W_PLACE + W_NAME + W_SCORE + W_PING;
     const uint32_t paper = theme == 1 ? MP_CARNAGE_PAPER_DOSSIER : MP_CARNAGE_PAPER_FEET;
     char line[96], value[16];
     mp_carnage_row_t rows[MP_MAX_PLAYERS];
@@ -133,7 +136,8 @@ static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, in
     const int cols = g->v.teams ? 2 : 1, shown = per[0] > per[1] ? per[0] : per[1];
     const int width = cols * W_COL + (cols - 1) * GAP, x0 = (640 - width) / 2;
     int pct;
-    const mw_font_t f = mw_saira14_or_small(&pct);   /* F-MP-SAIRA (Gouache 11-05): the heading and the rows on Saira 14 px while the match holds the pak; the title line stays SMALL */
+    mw_font_t f = mw_saira14_or_small(&pct);   /* F-MP-SAIRA (Gouache 11-05): the heading and the rows on Saira 14 px while the match holds the pak; the title line stays SMALL */
+    if (rec_room) { f = MW_FONT_ITEM; pct = MP_CARNAGE_REC_PCT; }
     int top = (480 - (2 + shown) * LH) / 2;   /* centred on the title, the heading and the rows, never nearer the top than 4 lines (:2174-2182) */
     if (top < 4 * LH) top = 4 * LH;
     s->rect(s->user, x0 - LH / 2, top - LH / 2, width + LH, (3 + shown) * LH, MP_SCOREBOARD_BG);
