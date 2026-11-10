@@ -454,8 +454,9 @@ The `ligh` tag `characters\cyborg\flashlight_cyborg` was read (`tools/assets/hal
 0.349066 rad (20 degrees, full strength), cutoff angle 0.785398 rad (45 degrees, light ends), colour white, flags 25 (dynamic, supersize in
 first person, is first person flashlight; `dont_light_own_object`, bit 2 of `object_lights.c:195-202`, is NOT set). `FLASHLIGHT_RADIUS`,
 `FLASHLIGHT_COS2_INNER` (cos^2 20 degrees) and `FLASHLIGHT_COS2_OUTER` (cos^2 45 degrees) in `flashlight.h` come from it, and the beam is
-white. `FLASHLIGHT_STRENGTH` (0.85, the peak added to each channel) is a Dreamcast choice: OpenCE multiplies N.L diffuse by the light
-colour, the port has only a vertex colour to add to.
+white in the tag. `FLASHLIGHT_STRENGTH` (0.425 since 2026-11-10, her order: half of the 0.85 before; the peak added to the red channel) is a Dreamcast choice: OpenCE multiplies N.L diffuse by the light
+colour, the port has only a vertex colour to add to. Halo: DCE DEPARTURE (her order 2026-11-10, "a little more amber, only just"): green takes 0.96 and blue 0.88 of the beam
+(`FLASHLIGHT_TINT_G`, `FLASHLIGHT_TINT_B`, `flashlight_add`); the tag's colour is white.
 
 Dreamcast adaptations, all because the PVR has no per-pixel or dynamic lights and the pad has no free button:
 - The cone is added to vertex colours in `draw_chunk` (BSP) and `draw_part` (actors, scenery): Gouraud, so the beam is as coarse as

@@ -28,6 +28,17 @@ class FlashlightTests(unittest.TestCase):
         self.assertIn('#include "flashlight.h"', text)
         self.assertNotIn("static inline float flash_term", text)
 
+    def test_beam_colour_in_one_place(self):
+        """F-FLASH-LOOK (her order 2026-11-10): half the strength, a little amber. Every place that adds the beam goes through flashlight_add."""
+        head = (ROOT / "src/flashlight.h").read_text(encoding="utf8")
+        self.assertIn("#define FLASHLIGHT_STRENGTH 0.425f", head)
+        self.assertIn("#define FLASHLIGHT_TINT_G 0.96f", head)
+        self.assertIn("#define FLASHLIGHT_TINT_B 0.88f", head)
+        text = (ROOT / "src/level.c").read_text(encoding="utf8")
+        self.assertEqual(text.count("flashlight_add(f, &r, &g, &b);"), 4)
+        self.assertEqual(text.count("flashlight_term(&flash, p.x, p.y, p.z)"), 4)
+        self.assertNotIn("r += f; g += f; b += f;", text)
+
     def test_ambient_floor_off_by_default(self):
         """F-AMBIENT-FLOOR: OpenCE has no ambient floor; the world vertices take it only in a compare build (-DAMBIENT_FLOOR_ON=1). CHIEF LIGHT rows in verbose images only."""
         text = (ROOT / "src/level.c").read_text(encoding="utf8")
