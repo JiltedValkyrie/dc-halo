@@ -38,6 +38,7 @@ class MenuText(unittest.TestCase):
         legend_start = section.index("### MEMORY on the card")   # pass 2 (2026-11-03): the measured MEMORY block replaced the cost pips
         legend_end = section.index("### Every row, by tab")
         text = section[:legend_start] + section[legend_end:]
+        text = PLAIN_COST.sub("", text)   # the guide quotes the notes: the same plain cost words, no others (F-LIGHT-MODES: Object lighting Max)
         self.assertEqual(FORBIDDEN.findall(text), [], "cost or memory wording in README Video settings")
         legend = section[legend_start:legend_end]
         self.assertIn("**SYSTEM**", legend)   # the block's own legend

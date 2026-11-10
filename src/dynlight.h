@@ -66,6 +66,9 @@ enum { DYNLIGHT_F_DYNAMIC = 1, DYNLIGHT_F_NO_SPECULAR = 2, DYNLIGHT_F_DONT_LIGHT
 /* Port only (above the ligh flags): a held weapon's light that is no placement (level.c sword_lights_push, the energy sword's): object -1, gel -1.
  * FAIRY takes no cone from it (it is in the holder's hand). */
 #define DYNLIGHT_F_PORT_HELD 0x10000u
+/* Port only: the light's gel turns (a periodic function with a period on yaw, pitch or roll: the alert light). Set by light_eval on the frame light; level.c's
+ * LAMP SWEEP gives such a light a cone along the turning forward (F-LIGHT-MODES, a DEPARTURE: OpenCE turns the gel, never the light). */
+#define DYNLIGHT_F_PORT_SPIN 0x20000u
 /* incoming function sources of an object row: 0 the constant, 1..6 the device modes (objfunc.h OBJFUNC_DEVICE_*) */
 
 typedef struct {

@@ -252,6 +252,14 @@ static void test_look(void) {
     CHECK(flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_SPOT_C && flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_SPOT_A);
     for (int r = 0; r < FLT_ROWS; r++) CHECK(a[r] == 0);   /* SPOT A from SPOT C: the release look, all five rows */
     a[FLT_AMBER] = 1; CHECK(flt_beam_of(a) == FLT_BEAM_SPOT_A); a[FLT_AMBER] = 0;   /* AMBER is not part of SPOT A's shape */
+    /* F-LIGHT-MODES (Parity's review): the lamps' two rows ride in the same table but are no part of a beam: at their defaults or moved, BEAM reads the same shape, and
+     * choosing a shape leaves them where they are */
+    CHECK(sizeof(flt_beams[0]) / sizeof(flt_beams[0][0]) == FLT_FLASH_ROWS && FLT_FLASH_ROWS == FLT_FILL && FLT_ROWS == FLT_FLASH_ROWS + 2);
+    CHECK(a[FLT_FILL] == 0 && a[FLT_SWEEP] == 0 && flt_beam_of(a) == FLT_BEAM_SPOT_A && flt_value(FLT_FILL, 0) == 25 && flt_value(FLT_SWEEP, 0) == 80);
+    a[FLT_FILL] = 2; a[FLT_SWEEP] = -4; CHECK(flt_beam_of(a) == FLT_BEAM_SPOT_A);
+    CHECK(flt_beam_move(a, 1) && flt_beam_of(a) == FLT_BEAM_SPOT_C && a[FLT_FILL] == 2 && a[FLT_SWEEP] == -4);
+    CHECK(flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_SPOT_A && a[FLT_FILL] == 2 && a[FLT_SWEEP] == -4);
+    a[FLT_FILL] = 0; a[FLT_SWEEP] = 0;
     CHECK(flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_XBOX && !flt_beam_move(a, -1));
     CHECK(flt_value(FLT_CORE, a[FLT_CORE]) == 20 && flt_value(FLT_EDGE, a[FLT_EDGE]) == 45 && flt_value(FLT_REACH, a[FLT_REACH]) == 6);
     flashlight_look_steps(a);   /* XBOX: the tag's 20 / 45 degrees, 6 wu */

@@ -39,12 +39,14 @@ static const row_cost_t table[] = {
      * VRAM: no figure (the model textures do not change with the level, the cutscene exceptions are in the README). SOURCE: README presets table.
      * DYNAMIC (menu value 0, HALOCFG v39): MEDIUM's models, lighter only while frames are slow (level.c FRAME FAR): shown as MEDIUM, its dearest case. */
     { VROW_OBJECT_DETAIL, 6, "README presets table: triangle counts; both DYNAMIC values shown as MEDIUM (their dearest case)", { { 2, 2, -1 }, { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 }, { 2, 2, -1 } } },
-    /* OBJECT LIGHTING FIXED SUN, ROOM LIGHT, ROOM + LAMPS, ROOM + ALL LAMPS. The sun is the baseline (0). ROOM LIGHT is one lightmap lookup a model ("little CPU"). ROOM + LAMPS
-     * lights at most DYN_WORLD_BUDGET = 1500 wall vertices a frame (docs/archive/campaign/CAMPAIGN_PRESENTATION.md) at the BSP's 1.2-2.1 us a vertex (PERF_NOTES): a few ms. ALL LAMPS has
-     * no cap. GPU and VRAM: none (vertex colours; the lamps' glow is baked). */
+    /* OBJECT LIGHTING by STORED value (F-LIGHT-MODES 2026-11-10: the menu offers ROOM 1, LAMPS 4, ROOM + LAMPS 2, MAX 3; 0 is the retired FIXED SUN, off the menu, kept as the
+     * baseline row). ROOM is one lightmap lookup a model ("little CPU"). ROOM + LAMPS lights at most DYN_WORLD_BUDGET = 1500 wall vertices a frame
+     * (docs/archive/campaign/CAMPAIGN_PRESENTATION.md) at the BSP's 1.2-2.1 us a vertex (PERF_NOTES): a few ms. MAX has no cap. LAMPS (4) runs the same live lights under the
+     * same cap as ROOM + LAMPS and only leaves out the lightmap lookup a model, which is the small part: the same pips as ROOM + LAMPS (an estimate, not measured).
+     * GPU and VRAM: none (vertex colours; the lamps' glow is baked). */
     { VROW_CUTSCENE_DETAIL, 4, "as OBJECT DETAIL's LOW .. SUPER HIGH (cutscenes only)", { { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 } } },
-    { VROW_OBJECT_LIGHTING, 4, "docs/archive/campaign/CAMPAIGN_PRESENTATION.md DYN_WORLD_BUDGET 1500; PERF_NOTES BSP per vertex",
-      { { 0, 0, 0 }, { 1, 0, 0 }, { 3, 0, 0 }, { 4, 0, 0 } } },
+    { VROW_OBJECT_LIGHTING, 5, "docs/archive/campaign/CAMPAIGN_PRESENTATION.md DYN_WORLD_BUDGET 1500; PERF_NOTES BSP per vertex; LAMPS as ROOM + LAMPS is an estimate",
+      { { 0, 0, 0 }, { 1, 0, 0 }, { 3, 0, 0 }, { 4, 0, 0 }, { 3, 0, 0 } } },
     /* OBJECT SHADOWS by stored value (2026-10-25: the menu offers seven, OFF, ITALIAN, FAIRY, FOGGY HILL (LOW) (10) / (HIGH) (9), CALIBUR (13, the former CALIBUR (HIGH)), WORLD SERIES (12, the former COLOUR); the older names below describe the rows of the deprecated values, which load as those two). (1, 2, 5, 6, 7, 8, 11, 14 are never shown.) The hint text of each value gives the figure: ITALIAN 1 floor ray + one small quad each
      * (16 casters); FAIRY 6 characters, two quads each; CALIBUR (stored 7; 5 and 6, the old HEDGEHOG LOW / MED, load as it) "CPU: medium", 70-262 KB VRAM (cutscenes only, characters within 3 wu: the mesh walk of the one to three bodies in range, FAIRY's cones beyond); FOGGY HILL "CPU: medium", GPU 1: FAIRY's foot cones for the 6 nearest characters plus the blobs, up to 22 small quads a frame against 16 (2 KB, always uploaded); WORLD SERIES
      * (LOW) "CPU: high", 70-262 KB; WORLD SERIES (COLOUR) (12) as (LOW) with the floor's detail halved (GPU) and the vehicles' volumes; CALIBUR (HIGH) (13) and WORLD SERIES (HIGH) (14) add the vehicles' volumes to (LOW) ("CPU: high": a vehicle's far mesh walked, 24-1,000 vertices, only within 1 wu of its hull). 70-262 KB is the dearest memory of the row: 3. The modifier volumes' GPU

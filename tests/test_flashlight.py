@@ -67,6 +67,45 @@ class FlashlightTests(unittest.TestCase):
             self.assertIn('"' + note + '"', notes)
             self.assertLessEqual(len(note), 60)   # the menu note rule
 
+    def test_three_lighting_modes(self):
+        """F-LIGHT-MODES (her rulings 2026-11-10): ROOM, LAMPS, ROOM + LAMPS, MAX in the menu; the stored numbers keep their meaning (LAMPS is the new 4), FIXED SUN maps to ROOM;
+        the lamp fill and the alert sweep run at the lamp modes only, and their two rows are session only."""
+        head = (ROOT / "src/menu.h").read_text(encoding="utf8")
+        for line in ("#define VIDEO_LIGHTING_LIGHTMAP 1", "#define VIDEO_LIGHTING_LIGHTS 2", "#define VIDEO_LIGHTING_LAMPS 4", "#define VIDEO_LIGHTING_LIGHTS_FULL 3", "#define VIDEO_LIGHTING_COUNT 5", "#define VIDEO_LIGHTING_MENU 4"):
+            self.assertIn(line, head)
+        menu = (ROOT / "src/menu.c").read_text(encoding="utf8")
+        self.assertIn("const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LAMPS, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_LIGHTS_FULL };", menu)
+        self.assertIn("{ VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LAMPS };", menu)
+        presets = menu.split("const video_preset_t video_presets[VIDEO_PRESETS] = {")[1].split("};")[0]
+        self.assertNotIn("VIDEO_LIGHTING_LIGHTS_FULL", presets)   # no preset picks MAX: by hand only
+        self.assertNotIn("VIDEO_LIGHTING_SIMPLE", presets)
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf8")
+        self.assertIn('static const char *const lighting[VIDEO_LIGHTING_MENU] = { "< ROOM >", "< LAMPS >", "< ROOM + LAMPS >", "< MAX >" };', draw)
+        for note in ("Characters take the light of the place they stand in.", "Only gunfire, blasts and nearby lights fall on characters.", "The light of the place, plus gunfire, blasts and nearby lights.", "Lamps also light every wall they reach. Uses more CPU."):
+            self.assertIn('"' + note + '"', draw)   # Gouache's words
+        for gone in ("FIXED SUN", "ROOM + ALL LAMPS", "ROOM LIGHT >"):
+            self.assertNotIn(gone, draw)
+        text = (ROOT / "src/level.c").read_text(encoding="utf8")
+        self.assertIn("dyn_world_left = object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : DYN_WORLD_BUDGET;", text)   # MAX alone is uncapped: ==, LAMPS is the value above it
+        self.assertIn("static int obj_lamps_only(void) { return object_lighting_mode == VIDEO_LIGHTING_LAMPS; }", text)
+        self.assertEqual(text.count("lamps_only_base(&"), 3)   # the two lighting queries of a placement and the first person gun
+        self.assertIn("if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) return;   /* LAMPS, ROOM + LAMPS, MAX:", text)   # no fill cached in the placement's lighting (it froze at the query frame)
+        self.assertIn("float rgb[3] = { dyn_obj_fill[0], dyn_obj_fill[1], dyn_obj_fill[2] };", text)   # per draw: the fill follows the lamp
+        self.assertIn("dyn_obj_fill[0] = dyn_obj_fill[1] = dyn_obj_fill[2] = 0.0f;", text)
+        self.assertIn("lamp_fill_k > 0.0f && (map_current() != MAP_A10 || m->character || m->chief)) {", text)   # a10: characters only, the frozen F78 / F82 displays take no fill
+        self.assertIn("if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) lamp_fill_object(cam, 0.25f, &fp_lit);", text)   # the first person gun: rebuilt every frame
+        self.assertIn("return 0;   /* a value the menu does not list", menu)
+        self.assertIn("if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) lamp_sweep_frame();", text)
+        self.assertIn("static float lamp_fill_k = 0.25f, lamp_sweep_k = 0.80f;", text)
+        self.assertIn("if (!(fl->flags & DYNLIGHT_F_PORT_SPIN) || fl->fscale != 0.0f) continue;", text)   # only a turning gel light without a cone of its own
+        tune = (ROOT / "src/flashlight_tune.h").read_text(encoding="utf8")
+        self.assertIn("{ 7, 2, { 0, 10, 25, 50, 75, 100, 150 } },", tune)   # LAMP FILL, default 25 %
+        self.assertIn("{ 6, 4, { 0, 25, 50, 65, 80, 100 } },", tune)        # LAMP SWEEP, default 80 %
+        for note in ("Soft light lamps add to characters. Not saved.", "How hard a turning lamp's beam sweeps. Not saved."):
+            self.assertIn('"' + note + '"', draw)
+            self.assertLessEqual(len(note), 60)
+        self.assertNotIn("flash_tune", (ROOT / "src/settings.c").read_text(encoding="utf8"))
+
     def test_ambient_floor_off_by_default(self):
         """F-AMBIENT-FLOOR: OpenCE has no ambient floor; the world vertices take it only in a compare build (-DAMBIENT_FLOOR_ON=1). CHIEF LIGHT rows in verbose images only."""
         text = (ROOT / "src/level.c").read_text(encoding="utf8")

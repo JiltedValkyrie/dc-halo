@@ -305,8 +305,10 @@ static int light_eval(const dynlight_set_t *s, uint32_t i, float intensity, floa
     o->left[0] = o->left[1] = o->left[2] = 0.0f;   /* only a gel light has the left axis */
     if (L->gel >= 0) {   /* rasterizer_xbox_environment.c :1192-1212 */
         float a[3];
-        for (int k = 0; k < 3; k++)
+        for (int k = 0; k < 3; k++) {
             a[k] = L->gel_period[k] > 0.0f ? objfunc_periodic(L->gel_fn[k], seconds / L->gel_period[k]) * 6.2831855f : 0.0f;
+            if (L->gel_period[k] > 0.0f && L->gel_fn[k] != OBJFUNC_WAVE_ONE && L->gel_fn[k] >= 0 && L->gel_fn[k] < OBJFUNC_WAVES) o->flags |= DYNLIGHT_F_PORT_SPIN;   /* a wave that moves (objfunc_periodic: ONE and unknown waves are constant) */
+        }
         float fw[3], up[3];
         rotate_angles(a[0], a[1], a[2], pose + 3, fw);
         rotate_angles(a[0], a[1], a[2], pose + 6, up);

@@ -737,11 +737,12 @@ static const char *const shine_notes[] = { "No shine.",
                                            "Light shine, coarse.",
                                            "Finer shine (4x), foes too.",
                                            "Finest shine (16x), foes too." };
-static const char *const lighting[] = { "< FIXED SUN >", "< ROOM LIGHT >", "< ROOM + LAMPS >", "< ROOM + ALL LAMPS >" };
-static const char *const lighting_notes[] = { "One grey sun in every room.",
-                                              "Characters take the light and colour around them.",
-                                              "Alarms, fires, screens and swords light characters too.",
-                                              "Every lamp lights every wall it reaches." };
+/* OBJECT LIGHTING in the menu's order (video_lighting_order; F-LIGHT-MODES, the words are Gouache's 2026-11-10) */
+static const char *const lighting[VIDEO_LIGHTING_MENU] = { "< ROOM >", "< LAMPS >", "< ROOM + LAMPS >", "< MAX >" };
+static const char *const lighting_notes[VIDEO_LIGHTING_MENU] = { "Characters take the light of the place they stand in.",
+                                                                 "Only gunfire, blasts and nearby lights fall on characters.",
+                                                                 "The light of the place, plus gunfire, blasts and nearby lights.",
+                                                                 "Lamps also light every wall they reach. Uses more CPU." };
 
 static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
 
@@ -843,8 +844,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "CUTSCENE DETAIL"; *note = "The heroes in cutscenes. MEDIUM and up: Cortana glows.";
             snprintf(value, cap, "%s", levels[v->cutscene_detail]); break;
         case VROW_OBJECT_LIGHTING:
-            *label = "OBJECT LIGHTING"; *note = lighting_notes[v->object_lighting];
-            snprintf(value, cap, "%s", lighting[v->object_lighting]); break;
+            *label = "OBJECT LIGHTING"; *note = lighting_notes[video_lighting_pos(v)];
+            snprintf(value, cap, "%s", lighting[video_lighting_pos(v)]); break;
         case VROW_OBJECT_SHADOWS:
             *label = "OBJECT SHADOWS";
             {   /* the user's names (2026-10-22); a deprecated value (never offered, menu_sanitize moves it) reads as its replacement */
@@ -951,7 +952,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
         case VROW_DEBUG_KEEPNAMES: case VROW_DEBUG_SERIAL: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_SKULL_GRUNT:
-        case VROW_FLASH_BEAM: case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER:
+        case VROW_FLASH_BEAM: case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: case VROW_LAMP_FILL: case VROW_LAMP_SWEEP:
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
             *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : video_aa_locked(v) ? "Off with AERIALS. Next load." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths edges, HUD too. Next load." : "No edge smoothing.";
@@ -1026,10 +1027,11 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "SURFACE REJECT OFF";
             *note = "Collision tests every nearby surface in full. Same result, uses more CPU. At once.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_REJECT_OFF ? "ON" : "OFF"); break;
-        case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: {   /* F-FLASH-TUNE (flashlight_tune.h): this session only */
-            static const char *const names[FLT_ROWS] = { "FLASHLIGHT CORE", "FLASHLIGHT EDGE", "FLASHLIGHT REACH", "FLASHLIGHT AMBER", "FLASHLIGHT POWER" };
+        case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: case VROW_LAMP_FILL: case VROW_LAMP_SWEEP: {   /* F-FLASH-TUNE and the two lamp rows (flashlight_tune.h): this session only */
+            static const char *const names[FLT_ROWS] = { "FLASHLIGHT CORE", "FLASHLIGHT EDGE", "FLASHLIGHT REACH", "FLASHLIGHT AMBER", "FLASHLIGHT POWER", "LAMP FILL", "LAMP SWEEP" };
             static const char *const notes[FLT_ROWS] = { "Full strength this far off the aim. Not saved.", "The light ends this far off the aim. Not saved.", "How far the light carries. Not saved.",
-                                                         "Warmth of the light. 0% is white. Not saved.", "How strong the light is. Not saved." };
+                                                         "Warmth of the light. 0% is white. Not saved.", "How strong the light is. Not saved.",
+                                                         "Soft light lamps add to characters. Not saved.", "How hard a turning lamp's beam sweeps. Not saved." };
             const int r = (int)id - VROW_FLASH_CORE, n = flt_value(r, v->flash_tune[r]);
             *label = names[r];
             *note = notes[r];
@@ -3779,7 +3781,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
             break;
         }
         case VROW_CUTSCENE_DETAIL: chips_from(c, levels, 4, v->cutscene_detail); break;
-        case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_COUNT, v->object_lighting); break;
+        case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_MENU, video_lighting_pos(v)); break;
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
         case VROW_FLASHLIGHT: chips_from(c, off_on, 2, !!v->flash_objects); break;
         case VROW_FLASHLIGHT_SENS: { static const char *const sens[VIDEO_FLASH_SENS_COUNT] = { "50%", "75%", "100%", "125%", "150%", "200%" }; chips_from(c, sens, VIDEO_FLASH_SENS_COUNT, v->flash_sens); break; }

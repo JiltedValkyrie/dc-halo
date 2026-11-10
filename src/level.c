@@ -343,6 +343,7 @@ static int chunk_vis_validated(const char *name) {
 static uint32_t prof_vis_culled, vis_culled_f;
 static dynlight_frame_t dyn_frame;
 static dynlight_draw_t dyn_obj;          /* the object being drawn: its lights in view space (dyn_object_prepare); count 0 for every other draw */
+static float dyn_obj_fill[3];   /* F-LIGHT-MODES LAMP FILL: the undirected share of the object's lights this draw (0 when none, and below ROOM + LAMPS) */
 static int dyn_lights_on;                /* OBJECT LIGHTING value 2 / 3 and the BSP has lights this frame: the WORLD's chunks (dyn_chunk) and everything below take them (dyn_obj_lights is for objects only) */
 static int dyn_obj_lights;               /* the frame list has lights for the OBJECTS only (not the world's chunks): dyn_lights_on's cases, and a baked cutscene's characters at ROOM LIGHT (cine_point_lights) */
 #ifndef MONITOR_EYE_ON
@@ -372,6 +373,7 @@ static void lamp_bake_apply(void);
 static void lamp_bake_revert(void);
 static void lamp_bake_drop(void);
 static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights);
+static void lamp_sweep_frame(void);
 static void holo_flip_reset(void);   /* HOLO FLIPBOOKS (below, with holo_flip_texture) */
 static uint8_t holo_flip_type_of(const char *name);
 static int sword_reaches(const float c[3], float r);
@@ -12589,7 +12591,7 @@ static __attribute__((noinline)) void dyn_part_vertices(const model_t *m, const 
         const int8_t *n = (const int8_t *)(vb + 12);
         const float nx = (float)n[0], ny = (float)n[1], nz = (float)n[2];
         float *o = &xf[i * XF_STRIDE];
-        float rgb[3] = { 0.0f, 0.0f, 0.0f };
+        float rgb[3] = { dyn_obj_fill[0], dyn_obj_fill[1], dyn_obj_fill[2] };   /* LAMP FILL first (0 unless the object has lights at a lamp mode), then the lights */
         dynlight_shade(&dyn_obj, o[0], o[1], o[2], shz_vec3_dot(shz_vec3_init(e[0], e[3], e[6]), shz_vec3_init(nx, ny, nz)), shz_vec3_dot(shz_vec3_init(e[1], e[4], e[7]), shz_vec3_init(nx, ny, nz)),
                        shz_vec3_dot(shz_vec3_init(e[2], e[5], e[8]), shz_vec3_init(nx, ny, nz)), rgb);
         if (rgb[0] + rgb[1] + rgb[2] <= 0.0f) continue;
@@ -13924,6 +13926,15 @@ static unsigned model_light_flags(const model_t *m) {
     if (!strcmp(name, "levels\\a10\\devices\\chairs\\chair pod\\chair pod")) return OBJLIGHT_BRIGHTEN;   /* A10 CHAIR POD: the frozen a10 map's one carrier, a separate line (revert = delete it) */
     return 0;
 }
+/* F-LIGHT-MODES (her ruling 2026-11-10; Halo: DCE DEPARTURE, OpenCE has no such mode): OBJECT LIGHTING LAMPS. The dynamic lights run as at ROOM + LAMPS; the light the lightmap
+ * gives an object (ambient + two directional lights) is replaced by a small flat ambient, so a character away from every lamp is a dim shape, not a black hole and not
+ * room-lit. The directions, the reflection tint and the shadow stay the grid's (the visor, the shadows and FAIRY's cones do not change with the choice). */
+#define LAMPS_ONLY_AMBIENT 0.10f
+static int obj_lamps_only(void) { return object_lighting_mode == VIDEO_LIGHTING_LAMPS; }
+static void lamps_only_base(objlight_lighting_t *L) {
+    if (!obj_lamps_only()) return;
+    for (int k = 0; k < 3; k++) { L->ambient[k] = LAMPS_ONLY_AMBIENT; L->light0_color[k] = 0.0f; L->light1_color[k] = 0.0f; }
+}
 static const objlight_lighting_t *placement_lighting(uint32_t index, const model_t *m, const placement_t *pl) {
     { const objlight_lighting_t *room = chief_room_lighting(m); if (room) return room; }   /* the CHIEF tuning room's ROOM (the viewer only) */
     if (!light_grid.layer_count || !placement_light || index >= placement_capacity)
@@ -13938,6 +13949,7 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     const int sword = sword_reaches(c, r) || muzzle_reaches(c, r);   /* a moving sword's light, a shot's muzzle light (#182): the query follows it, not only the object's own movement */
     if (!L->st.primed || moved2 > LIGHT_JUMP * LIGHT_JUMP) {
         objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
+        lamps_only_base(&L->desired);
         lamp_glow_object(c, r, &L->desired, cine_point_lights_on(m));   /* ROOM LIGHT: the baked lamps (lamp_bake); not on a character that takes the live point lights */
         if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182: a shot's muzzle light (LIGHTS and up: a frame light) */
         L->st.primed = 0;
@@ -13946,6 +13958,7 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     } else {
         if (moved2 > LIGHT_REQUERY * LIGHT_REQUERY || sword || L->sword) {   /* L->sword: once more after the sword left, so its tint goes */
             objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
+            lamps_only_base(&L->desired);
             lamp_glow_object(c, r, &L->desired, cine_point_lights_on(m));
             if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182 */
             memcpy(L->centre, c, sizeof(c));
@@ -14201,7 +14214,7 @@ static void dyn_frame_finish(void) {
     }
     dyn_lights_on = live && dyn_frame.count > 0;   /* the world's chunks and everything below keep their rule: ROOM LIGHT bakes the lamps into the walls */
     dyn_obj_lights = dyn_frame.count > 0;
-    dyn_world_left = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : DYN_WORLD_BUDGET;
+    dyn_world_left = object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : DYN_WORLD_BUDGET;   /* MAX alone has no cap (== , not >=: LAMPS is the value above it, F-LIGHT-MODES) */
 }
 
 /* Once a frame (render_world): the objects' incoming values (the device function modes, devices.c:273-350, else the exported constant), their
@@ -14304,6 +14317,7 @@ static void dyn_frame_update(void) {
     dynlight_update_functions(&dyn_set, ticks);
     beam_lights_follow();
     dynlight_frame(&dyn_set, &dyn_frame, cam, (float)ticks * (1.0f / 30.0f), dyn_cluster_visible, NULL);
+    if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) lamp_sweep_frame();   /* not a baked cutscene's ROOM point lights */
     dyn_frame_finish();
 }
 
@@ -14424,7 +14438,41 @@ static void sword_glow_object(const float c[3], float r, objlight_lighting_t *L)
     }
 }
 
+/* F-LIGHT-MODES LAMP FILL (her yes 2026-11-10; Halo: DCE DEPARTURE: OpenCE's point lights are directional only): at LAMPS, ROOM + LAMPS and MAX the live lights
+ * reaching an object also give it a share of their colour without direction (lamp_fill_k, 0.25; ROOM's fold of the baked lamps below is 0.5), so the room's lamps help light a
+ * character on the side that faces away from them, as they did at ROOM. Per draw, from the object's own two lights of this frame (dyn_object_prepare fills dyn_obj_fill,
+ * dyn_part_vertices adds it to every lit vertex): a pulsing, culled or switched-off lamp's fill follows the lamp (Senior's review: a fill folded into the placement's cached
+ * lighting froze at the query frame). The first person gun takes no live point lights, so it keeps the fold into its lighting, which is rebuilt every frame (lamp_fill_object). */
+static float lamp_fill_k = 0.25f, lamp_sweep_k = 0.80f;   /* video_apply_options: the DEBUG > RENDER rows of a dev image (flashlight_tune.h FLT_FILL, FLT_SWEEP), else these */
+static void lamp_fill_object(const float c[3], float r, objlight_lighting_t *L) {
+    if (!dyn_lights_on || lamp_fill_k <= 0.0f) return;
+    int idx[DYNLIGHT_PER_OBJECT];
+    float intensity[DYNLIGHT_PER_OBJECT];
+    const int n = dynlight_reach(dyn_frame.l, dyn_frame.count, &dyn_set, c, r, -1, idx, intensity, DYNLIGHT_PER_OBJECT);
+    for (int s = 0; s < n; s++) {
+        const dynlight_frame_light_t *fl = &dyn_frame.l[idx[s]];
+        if (fl->brightness <= 0.0f) continue;
+        const float w = lamp_fill_k * shz_divf(intensity[s], fl->brightness);   /* intensity = brightness x attenuation (find_point_light_for_object) */
+        for (int k = 0; k < 3; k++) L->ambient[k] = shz_fmaf(fl->colour[k], w, L->ambient[k]);
+    }
+}
+/* F-LIGHT-MODES LAMP SWEEP (her yes 2026-11-10; Halo: DCE DEPARTURE): OpenCE turns a lamp's gel, never the lamp (object_lights.c light_reconnect_to_map :1927), and its model lights
+ * carry no gel, so the alert light's sweep shows per pixel on walls only. Here the per vertex gel washes out on large wall triangles, so a light whose gel turns
+ * (DYNLIGHT_F_PORT_SPIN) and that has no cone of its own takes one along the turning forward (the gel's axis): full inside 30 degrees, gone at 75, mixed in by lamp_sweep_k
+ * (0: the omni light, byte for byte). Walls and characters take it through the cone term they already run (dynlight_shade). */
+#define LAMP_SWEEP_FSCALE 1.6469f    /* 1 / (cos 30 - cos 75) */
+#define LAMP_SWEEP_FOFFSET -0.4263f  /* -cos 75 x the scale */
+static void lamp_sweep_frame(void) {
+    if (lamp_sweep_k <= 0.0f) return;
+    for (int k = 0; k < dyn_frame.count; k++) {
+        dynlight_frame_light_t *fl = &dyn_frame.l[k];
+        if (!(fl->flags & DYNLIGHT_F_PORT_SPIN) || fl->fscale != 0.0f) continue;
+        fl->fscale = lamp_sweep_k * LAMP_SWEEP_FSCALE;
+        fl->foffset = shz_fmaf(lamp_sweep_k, LAMP_SWEEP_FOFFSET, 1.0f - lamp_sweep_k);   /* (1 - k) + k x cone */
+    }
+}
 static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights) {
+    if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) return;   /* LAMPS, ROOM + LAMPS, MAX: the live lights light the object and fill it per draw (dyn_obj_fill); the baked fold below is ROOM's */
     if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) sword_glow_object(c, r, L);   /* the swords: also on a BSP without lamps */
     if (live_lights || object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;   /* live_lights: the placed lights run as point lights on this object, the fold would count them twice */
     float rank[DYNLIGHT_PER_OBJECT] = { 0.0f, 0.0f }, att[DYNLIGHT_PER_OBJECT] = { 0.0f, 0.0f };
@@ -14456,6 +14504,7 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
     dyn_obj.count = 0;
     dyn_obj_main = -1;
     dyn_obj_shadow = -1;
+    dyn_obj_fill[0] = dyn_obj_fill[1] = dyn_obj_fill[2] = 0.0f;
     if (!dyn_obj_lights) return;
     if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !m->character && !m->chief) return;   /* the cutscene point lights are the characters' only */
     float c[3];
@@ -14469,6 +14518,13 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
         dynlight_draw_light_t *d = &dyn_obj.l[dyn_obj.count++];
         dynlight_draw_world(&dyn_set, &dyn_frame.l[idx[k]], (m->chief && tuners_live() ? chief_knob(GH_CH_GAIN) : OBJ_LIGHT_GAIN) * brightness, d);
         const float p[3] = { d->pos[0], d->pos[1], d->pos[2] }, f[3] = { d->fwd[0], d->fwd[1], d->fwd[2] };
+        /* LAMP FILL: colour (with the draw's gain) x attenuation at the object's centre x the share. On a10 the characters only: its devices and props (the F78 command display
+         * model, the F82 screens' carriers) keep the light they had, so the frozen displays take nothing new (Senior's review 2026-11-10). */
+        if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS && lamp_fill_k > 0.0f && (map_current() != MAP_A10 || m->character || m->chief)) {
+            const shz_vec3_t to = shz_vec3_init(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+            const float w = lamp_fill_k * shz_saturatef(1.0f - shz_vec3_dot(to, to) * d->inv_r2);
+            for (int j = 0; j < 3; j++) dyn_obj_fill[j] = shz_fmaf(d->colour[j], w, dyn_obj_fill[j]);
+        }
         for (int j = 0; j < 3; j++) {
             d->pos[j] = ve[j] * p[0] + ve[3 + j] * p[1] + ve[6 + j] * p[2] + ve[9 + j];
             d->fwd[j] = ve[j] * f[0] + ve[3 + j] * f[1] + ve[6 + j] * f[2];
@@ -19191,6 +19247,8 @@ static void draw_viewmodel(int translucent) {
         }
         static objlight_lighting_t fp_lit;   /* the tracked lighting plus the baked lamps at the eye (ROOM LIGHT, lamp_glow_object) */
         fp_lit = fp_light.lighting;
+        lamps_only_base(&fp_lit);
+        if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) lamp_fill_object(cam, 0.25f, &fp_lit);   /* every frame: the gun's only share of the live lights */
         lamp_glow_object(cam, 0.25f, &fp_lit, 0);   /* live_lights 0: the first person gun takes the lamp fold, never the live point lights */
         muzzle_glow_object(cam, 0.25f, &fp_lit, MUZZLE_GLOW_K);   /* #182: the shot lights the gun and arms at every level but SIMPLE (no live light reaches them) */
         light = &fp_lit;
@@ -25534,6 +25592,11 @@ static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
     flash_sens = video_flashlight_sens(video);
     flashlight_look_steps(video && menu_dev_image && !mp_mode ? video->flash_tune : NULL);   /* F-FLASH-TUNE: the DEBUG > RENDER rows (dev images, the campaign, this session); else the release look */
+    {   /* F-LIGHT-MODES: the lamp rows (dev images, the campaign, this session), else their defaults */
+        const int tune = video && menu_dev_image && !mp_mode;
+        lamp_fill_k = (float)flt_value(FLT_FILL, tune ? video->flash_tune[FLT_FILL] : 0) * 0.01f;
+        lamp_sweep_k = (float)flt_value(FLT_SWEEP, tune ? video->flash_tune[FLT_SWEEP] : 0) * 0.01f;
+    }
     skull_option = video && video->skull_party;   /* the DEBUG SKULLS row (dev images only, not saved): skull_party_on() adds the dev-image and campaign-only gates */
     skull_frame();   /* #33 the profile skulls: MYTHIC / BOOM are in place before the first actor of the level spawns */
     campaign_half_fov =(float)video->campaign_fov * (0.01745329252f * 0.5f);

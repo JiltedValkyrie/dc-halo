@@ -228,13 +228,13 @@ int main(void) {
     a.video.draw_distance = 0; a.video.object_detail = 1; a.video.particles = 0; a.video.flash_objects = 0;
     a.video.detail_distance = 6; a.video.bump_distance = 6;
     a.video.reflection_environment = VIDEO_REFL_BASIC; a.video.reflection_vehicles = VIDEO_REFL_OFF; a.video.reflection_armour = VIDEO_REFL_FULL;
-    a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
+    a.video.object_lighting = VIDEO_LIGHTING_LAMPS; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;   /* LAMPS, the new stored value 4 (F-LIGHT-MODES): it round trips; FIXED SUN no longer does (below) */
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
     assert(blob[4] == 43 && blob[318] == 4 && blob[319] == (2 | (VIDEO_VEH_DEFAULT + 1) << 3) && blob[320] == VIDEO_AGE_DEFAULT &&   /* AGE has its own byte (v38), byte 319 holds armour detail 0, VEHICLE PARTICLES + 1 in bits 3-6 (Balanced's 70 %) and frame rate 0 */
            blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == (VMU_SCREEN_LEADERBOARD | VMU_SCREEN_CORTANA << 4) && blob[314] == VMU_SPARE_DEFAULT &&   /* the default VMU screens, a nibble each; byte 314 the old VMU 3 / 4 defaults for an older build */
-           blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
+           blob[315] == VIDEO_LIGHTING_LAMPS && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
     assert(!memcmp(&a.video, &b.video, sizeof(a.video)));
@@ -591,18 +591,36 @@ int main(void) {
     settings_pack(&a, blob);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.reflection_environment == VIDEO_WALL_GLASS);
-    /* Version 26: OBJECT LIGHTING value 3 = ROOM + ALL LAMPS (the Xtreme preset's; the user's ruling 2026-10-21). A v25 Xtreme save stored
-     * ROOM + LAMPS: it takes ALL LAMPS; a v25 Fidelity save keeps ROOM + LAMPS; the same Xtreme bytes saved at v26 are a hand-picked choice. */
+    /* Version 26 stored OBJECT LIGHTING value 3 = ROOM + ALL LAMPS for Xtreme (the user's ruling 2026-10-21). F-LIGHT-MODES (her rulings 2026-11-10): that choice is MAX, by hand
+     * only, and Xtreme is ROOM + LAMPS again. A v25 Xtreme save (ROOM + LAMPS) is still Xtreme; a v25 Fidelity save keeps ROOM + LAMPS. */
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_XTREME);
-    assert(a.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && video_presets[VIDEO_PRESET_FIDELITY].object_lighting == VIDEO_LIGHTING_LIGHTS);
-    a.video.object_lighting = VIDEO_LIGHTING_LIGHTS;
+    assert(a.video.object_lighting == VIDEO_LIGHTING_LIGHTS && video_presets[VIDEO_PRESET_FIDELITY].object_lighting == VIDEO_LIGHTING_LIGHTS);
     settings_pack(&a, blob); blob[4] = 25;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL);
-    blob[4] = 26;
-    menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS);
+    {   /* this version's saves: FIXED SUN reads ROOM and the old Performance save is still Performance; the old Xtreme save (ROOM + ALL LAMPS) keeps its value, now MAX, and reads CUSTOM (no preset picks MAX); LAMPS is kept */
+        static const struct { int preset, stored, held, reads; } rows[] = {
+            { VIDEO_PRESET_PERFORMANCE, VIDEO_LIGHTING_SIMPLE, VIDEO_LIGHTING_LIGHTMAP, VIDEO_PRESET_PERFORMANCE },      /* FIXED SUN (the old Performance) -> ROOM */
+            { VIDEO_PRESET_XTREME, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_PRESET_CUSTOM } };       /* ROOM + ALL LAMPS (the old Xtreme) = MAX, kept */
+        for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+            menu_init(&a);
+            video_apply_preset(&a.video, rows[i].preset);
+            settings_pack(&a, blob);
+            blob[315] = (uint8_t)rows[i].stored;
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_lighting == rows[i].held && video_preset_of(&b.video) == rows[i].reads);
+        }
+        assert(video_presets[VIDEO_PRESET_PERFORMANCE].object_lighting == VIDEO_LIGHTING_LIGHTMAP && video_presets[VIDEO_PRESET_DEFAULT].object_lighting == VIDEO_LIGHTING_LIGHTS &&
+               video_presets[VIDEO_PRESET_FIDELITY].object_lighting == VIDEO_LIGHTING_LIGHTS && video_presets[VIDEO_PRESET_XTREME].object_lighting == VIDEO_LIGHTING_LIGHTS);   /* her ruling: Performance ROOM, the rest ROOM + LAMPS */
+        assert(video_lighting_kept[VIDEO_LIGHTING_SIMPLE] == VIDEO_LIGHTING_LIGHTMAP && video_lighting_kept[VIDEO_LIGHTING_LIGHTMAP] == VIDEO_LIGHTING_LIGHTMAP && video_lighting_kept[VIDEO_LIGHTING_LIGHTS] == VIDEO_LIGHTING_LIGHTS &&
+               video_lighting_kept[VIDEO_LIGHTING_LIGHTS_FULL] == VIDEO_LIGHTING_LIGHTS_FULL && video_lighting_kept[VIDEO_LIGHTING_LAMPS] == VIDEO_LIGHTING_LAMPS);
+        menu_init(&a);
+        a.video.object_lighting = VIDEO_LIGHTING_LAMPS;
+        settings_pack(&a, blob);
+        menu_init(&b);
+        assert(blob[315] == 4 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_lighting == VIDEO_LIGHTING_LAMPS && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    }
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
     settings_pack(&a, blob); blob[4] = 25;
