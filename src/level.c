@@ -16143,8 +16143,8 @@ static shield_gen_t shield_gens[SHIELD_GEN_MAX];
 /* #141 F-GENSHIELD-RED (Gouache: "a colour shift of the SAME still texture toward red"; Scholar: blue to red before it dissipates). OpenCE: the generator's sotr
  * `generator shield` writes vertex colour 1 = (1 - P) x C + P x (1, 0, 0) in stage 3 (C the scenery's change colour, violet-blue 0.459 / 0.278 / 0.996; color1 red) and
  * the final colour takes (1 - mask alpha) x that (Parity's trace 2026-11-10, shader_transparent_generic_preprocessor.c). P is the scenery's function A out = `one`
- * scaled by `a in` = recent shield damage, mapped linear, bounds 0..1 (the tag); recent shield damage is set to 1.0 by a shield hit (objects/damage.c:994) and loses
- * 1/60 a tick (damage.c:2165-2183; the cites of tools/assets/plasma_shield.py). Port: the shield is ONE baked texture (convert_bitmaps.py SHIELD_BAKES: the rim term is
+ * scaled by `a in` = recent shield damage, mapped linear, bounds 0..1 (the tag). That function mode reads the object's current_shield_damage (objects/objects.c:2489-2491;
+ * Parity's trace 2026-11-10): a shield hit sets it to 1.0 (objects/damage.c:990-994) and it loses 1/60 a tick from the first tick (damage.c:2165-2171). Port: the shield is ONE baked texture (convert_bitmaps.py SHIELD_BAKES: the rim term is
  * (1 - mask alpha) x C), so the shift is a flat tint on it: the rim's exact factor is red / C = (1 / 0.459, 0, 0), which a vertex colour cannot hold above 1, so
  * tint = lerp(white, (1, 0, 0), P) = (1, 1 - P, 1 - P). LEFTOVER: at P 1 the rim is red at 0.459 of OpenCE's strength (the baked violet's red share); the inside (the
  * noise term x mask, which on the PC also gets denser with P through stage 0) only loses its green and blue. Visual only: no gameplay value reads the counter. */
