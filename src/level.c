@@ -52,6 +52,7 @@
 #include "frame_profile.h"
 #include "dyndist.h"
 #include "framefar.h"
+#include "dynfade.h"
 #include "perf_window.h"
 #include "kos_perf_core.h"   /* the KOS tab: SH4 performance counters through KOS perf_cntr_* (src/kos_perf.c) */
 #include "bsp_spike.h"      /* the VERBOSE BSP view: the World draw (BSP) phase in parts, the slowest and the last slow frame */
@@ -363,9 +364,11 @@ static struct { float pos[3], breath; uint32_t left; uint8_t seen, on, need; } c
 #define CHEST_RESET() ((void)0)
 #endif
 static uint32_t dyn_world_left;          /* BSP vertices the dynamic lights may still touch this frame */
+static dynfade_t dyn_fade;               /* #260: the lamps' share of a slow frame (dynfade.h; dyn_fade_frame steps it, dyn_fade_apply uses it) */
 /* Dreamcast adaptation: BSP vertices lit per frame at ROOM + LAMPS (chunks past it keep the lightmap alone; the user's ruling 2026-10-21:
  * 1500, was 3000). ROOM + ALL LAMPS (the Xtreme preset) has no cap, as OpenCE (every wall in a lamp's radius). */
 #define DYN_WORLD_BUDGET 1500u
+static uint32_t dyn_fade_wall = DYN_WORLD_BUDGET;   /* #260: DYN_WORLD_BUDGET x k, set every frame dyn_fade_frame runs */
 static int16_t *material_si;             /* per material: the dyn_set.si self-illumination row, -1 none (draw_self_illum) */
 static int *material_si_tex;             /* per material: its RED mask's bitmaps.pak entry, -1 none */
 static void dyn_bind(void);
@@ -14387,6 +14390,43 @@ static void actor_flashlights_push(void) {
     }
     for (int k = 0; k < n; k++) dynlight_frame_push(&dyn_frame, &lights[k], cam);
 }
+/* #260 F-DYN-LIGHT-FADE (dynfade.h): while frames are slow (k < 1, gliding a step a 0.25 s; never on a10, dyn_fade_frame), the placed lamps of this frame: each reach x k, and the lamps ranked brightest
+ * first by OpenCE's intensity at the camera (brightness x (1 - d^2 / r^2), dynlight_pick's) keep DYNLIGHT_FRAME_MAX x k of the frame's places less the exempt lights;
+ * the one at the edge is dimmed by its weight (colour and brightness), the ones past it leave the list. Exempt: the port's own lights (PORT_HELD) and a first person
+ * flashlight ligh. MAX and the cutscenes keep k 1; level 0 returns at once (byte for byte as before). */
+static inline int dyn_fade_live(void) { return dyn_fade.cut > 0.0f && !cinema_mode && !cinematic_on; }   /* the cutscenes keep their own budget: k 1 */
+static void dyn_fade_apply(void) {
+    if (!dyn_fade_live() || object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL || !dyn_frame.count) return;
+    const float k = dynfade_k(&dyn_fade), inv_k2 = shz_invf(k * k);
+    float key[DYNLIGHT_FRAME_MAX];
+    uint8_t order[DYNLIGHT_FRAME_MAX];
+    int n = 0, exempt = 0;
+    for (int i = 0; i < dyn_frame.count; i++) {   /* insertion by intensity, brightest first (ties keep the frame order) */
+        const dynlight_frame_light_t *l = &dyn_frame.l[i];
+        if (l->flags & (DYNLIGHT_F_PORT_HELD | DYNLIGHT_F_FP_FLASHLIGHT)) { exempt++; continue; }
+        const float a = 1.0f - shz_mag_sqr3f(l->pos[0] - cam[0], l->pos[1] - cam[1], l->pos[2] - cam[2]) * l->inv_r2;
+        const float v = l->brightness * shz_fmaxf(a, 0.0f);
+        int at = n++;
+        while (at > 0 && key[at - 1] < v) { key[at] = key[at - 1]; order[at] = order[at - 1]; at--; }
+        key[at] = v; order[at] = (uint8_t)i;
+    }
+    const float cap = (float)DYNLIGHT_FRAME_MAX * k - (float)exempt;
+    uint32_t gone = 0;
+    for (int r = 0; r < n; r++) {
+        dynlight_frame_light_t *l = &dyn_frame.l[order[r]];
+        const float w = dynfade_weight(cap, r);
+        if (w <= 0.0f) { gone |= 1u << order[r]; continue; }
+        l->radius *= k;
+        l->inv_r2 *= inv_k2;
+        l->colour[0] *= w; l->colour[1] *= w; l->colour[2] *= w;
+        l->brightness *= w;
+    }
+    if (!gone) return;
+    int out = 0;
+    for (int i = 0; i < dyn_frame.count; i++)
+        if (!(gone >> i & 1u)) { if (out != i) memcpy(&dyn_frame.l[out], &dyn_frame.l[i], sizeof(dyn_frame.l[0])); out++; }
+    dyn_frame.count = out;
+}
 /* The frame's end: the swords' lights and the Warthog's headlight spots after the placed ones (OBJECT LIGHTING LIGHTS and up), then the frame's gates. */
 static void dyn_frame_finish(void) {
     const int live = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS;   /* below it: a baked cutscene's character point lights only (cine_point_lights): the swords' and headlights' folds stay as they are */
@@ -14398,9 +14438,10 @@ static void dyn_frame_finish(void) {
         actor_flashlights_push();
         muzzle_lights_push();   /* #154 */
     }
+    dyn_fade_apply();   /* #260: after every push, so the cap ranks the whole list */
     dyn_lights_on = live && dyn_frame.count > 0;   /* the world's chunks and everything below keep their rule: ROOM LIGHT bakes the lamps into the walls */
     dyn_obj_lights = dyn_frame.count > 0;
-    dyn_world_left = object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : DYN_WORLD_BUDGET;   /* MAX alone has no cap (== , not >=: LAMPS is the value above it, F-LIGHT-MODES) */
+    dyn_world_left = object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : dyn_fade_live() ? dyn_fade_wall : DYN_WORLD_BUDGET;   /* #260: x k while slow; MAX alone has no cap (== , not >=: LAMPS is the value above it, F-LIGHT-MODES) */
 }
 
 /* Once a frame (render_world): the objects' incoming values (the device function modes, devices.c:273-350, else the exported constant), their
@@ -17694,10 +17735,28 @@ static inline int frame_far_eligible(const model_t *m, const placement_t *pl) {
     return frame_far_on && !cinema_mode && !cinematic_on && !gallery_on && m->character && m->far_lighter && !m->hero && !m->chief && !m->cortana && !pl->vehicle && !pl->seated && !pl->bot &&
            (int)(pl - placements) != player_foot_placement;
 }
+/* #260: dynfade.h's controller, once a frame (render_world, before frame_far_frame), on FRAME FAR's input: the frame's own work. Held as FRAME FAR is held (the gallery,
+ * a pause, a cutscene). One DYNSTEP row a step (dyn_step_row's cap). */
+static __attribute__((noinline)) void frame_work(float *work_ms, float *dt_s) {   /* last frame's own work (less the vblank idle and the overlay, never wall time) and length */
+    const uint64_t idle = frame_profile.last_us[FP_VBLANK] + frame_profile.last_us[FP_OVERLAY], total = frame_profile.last_total;
+    *work_ms = (float)(total > idle ? total - idle : 0) * 0.001f;
+    *dt_s = (float)total * 1e-6f;
+}
+static void dyn_fade_frame(void) {
+    /* a10: never (F78 / F82 FROZEN: its lamps light the command display model and the nav wall screens' chunks, dyn_chunk / dynlight_pick; a smaller reach, weight or
+     * wall budget would change what the displays show while frames are slow). k stays 1 there, as before #260. */
+    if (map_current() == MAP_A10 || gallery_on || pause_active || cinema_mode || cinematic_on || !frame_profile.last_total) return;
+    float work, dt;
+    frame_work(&work, &dt);
+    const int step = dynfade_step(&dyn_fade, work, dt);
+    dyn_fade_wall = dynfade_budget(&dyn_fade, DYN_WORLD_BUDGET);   /* every frame: k glides between the steps */
+    if (step) dyn_step_row("S1 lights", 100.0f - (float)(int)dyn_fade.level * (100.0f * DF_STEP), dyn_fade.ema_ms);   /* the level stepped to (k glides there) */
+}
 static void frame_far_frame(void) {   /* once a frame (render_world, before dd_frame): last frame's notes and work -> at most one step */
     if (!frame_far_on) { if (ff_ctl.ready) frame_far_level_reset(); return; }   /* not DYNAMIC: nothing noted, nothing far */
     if (gallery_on || pause_active || cinema_mode || cinematic_on || !frame_profile.last_total) { ff_ctl.seen_n = 0; return; }   /* held, as dd_frame */
-    const uint64_t idle = frame_profile.last_us[FP_VBLANK] + frame_profile.last_us[FP_OVERLAY], total = frame_profile.last_total;   /* work, never wall time (as dd_frame) */
+    float work, dt;
+    frame_work(&work, &dt);   /* work, never wall time (as dd_frame) */
     if (ff_ctl.n) {   /* an actor or body with no placement this frame (dead, suspended, faded) leaves the set: its key may come back as another character */
         uint16_t live[GP_MAX_ACTORS + CORPSE_MAX];
         unsigned live_n = 0;
@@ -17713,7 +17772,7 @@ static void frame_far_frame(void) {   /* once a frame (render_world, before dd_f
     }
     frame_far_seen = ff_ctl.seen_n;
     const unsigned ff_before = ff_ctl.n + (unsigned)ff_ctl.arms_low * 100u + (unsigned)ff_ctl.hands_shed * 1000u;
-    framefar_step(&ff_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f, FRAME_FAR_ARMS_DROPPABLE, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));
+    framefar_step(&ff_ctl, work, dt, FRAME_FAR_ARMS_DROPPABLE, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));
     frame_far_arms_low = ff_ctl.arms_low;
     frame_far_hands_shed = ff_ctl.hands_shed;
     if (ff_before != ff_ctl.n + (unsigned)ff_ctl.arms_low * 100u + (unsigned)ff_ctl.hands_shed * 1000u) dyn_step_row("S1 far", (float)ff_ctl.n, ff_ctl.ema_ms);
@@ -28640,6 +28699,7 @@ static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     if (X10PERF) ta_layers_on = !CPERF_OFF(CP_LAYERS);   /* CINEMA PERF: every model's extra texanim layers in a baked scene, back on outside one (the gallery sets it around its own draw) */
     shadow_cutscene_frame();   /* Performance: FOGGY HILL (HIGH) while a cutscene runs */
+    dyn_fade_frame();   /* #260: the lamps' fade, on its own (not in FRAME FAR's order) */
     frame_far_frame();   /* S1 first: dd_frame reads frame_far_sat */
     dd_frame();
     seat_pose_frame++;   /* vehicle_seat_world poses each vehicle again this frame */
@@ -39196,7 +39256,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     skull_offer=0;
     hud_game_saving(-1,0);
     controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;walk_speed_ticks=0.0f;
-    zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
+    zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);dynfade_reset(&dyn_fade);dyn_fade_wall=DYN_WORLD_BUDGET;flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {
         if (resident_reload || bsp_switch_keep) { resident_why = bsp_switch_keep ? "the kept switch could not load the level" : "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
         if (campaign_mode) {

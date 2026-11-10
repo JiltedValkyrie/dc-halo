@@ -30,7 +30,7 @@
  *   - the gel lookup: texcoord = (-forward, -left, -up) . (vertex - light), the D3D cube face table (tools/assets/env_reflect.face_select).
  * DREAMCAST ADAPTATIONS (the PVR has no per pixel light or cube map):
  *   - per vertex, not per pixel; the gel is a 16 x 16 per face downsample, sampled per BSP vertex (bilinear in a face).
- *   - DYNLIGHT_FRAME_MAX 16 lights a frame (OpenCE MAXIMUM_RENDERED_LIGHTS 128): the nearest to the camera of the lights whose owner's cluster is
+ *   - DYNLIGHT_FRAME_MAX 16 lights a frame (OpenCE MAXIMUM_LIGHTS_PER_WINDOW 128, rasterizer/rasterizer.h:22): the nearest to the camera of the lights whose owner's cluster is
  *     visible (OpenCE walks the visible clusters' lights).
  *   - a BSP vertex budget per frame (level.c): chunks past it keep the lightmap alone.
  *   - a light's change colour without a scaled_by function is white (OpenCE: the random permutation colour the object was made with).
