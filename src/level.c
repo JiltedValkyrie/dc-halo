@@ -6394,6 +6394,7 @@ typedef struct {
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
     uint8_t holo_planet;        /* #108: the Library holo planet (holo_planet_glow_draw), b40 / c40 */
     uint8_t monitor;            /* #102 F-MONITOR-EYE: 343 Guilty Spark (MONITOR_EYE_MODEL: monitor_eye_capture), c10 / c20 / c40 / d40 */
+    uint8_t baton;              /* #259 F-BATON-GLOW: the glow stick (BATON_MODEL: baton_prepare), a10's x10 hangar scene / c10; 0 in a match */
     uint8_t add_full;           /* #108: additive parts ONE x ONE (OpenCE 'add': the map's alpha is not a weight), as Cortana's; 0: SRCALPHA x ONE */
     uint8_t holo_flip;          /* a holo display with a baked flipbook: HOLO_FLIP type + 1 (holo_flip_type_of), 0 none */
     uint8_t chip;               /* the Cortana data chip itself (scenery\cortana_chip\cortana_chip): its centre halo (chip_halo_draw, CHIP_HALO_IN_GAME) */
@@ -8445,6 +8446,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     m->monitor = MONITOR_EYE_ON && name && !strcmp(name, MONITOR_EYE_MODEL);   /* #102 (never in a match) */
     ta_layers_multiplied_drop(m, name);   /* F78 */
     m->display_f78 = name && !strcmp(name, TA_LAYERS_MULTIPLIED[0]);
+    m->baton = !DCE_MULTIPLAYER && name && !strcmp(name, "scenery\\baton\\baton");   /* #259 (BATON_MODEL) */
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
     m->chip = name && !strcmp(name, "scenery\\cortana_chip\\cortana_chip");
     /* The OUTPOST bodies' viewer rows (gallery.h "outpost\\bodies\\...": the female marines and Spartans) are characters too, as ff_bodies_load makes them in the game:
@@ -11067,6 +11069,7 @@ static int load_models(const char *name) {
             nm->monitor = MONITOR_EYE_ON && tn && !strcmp(tn, MONITOR_EYE_MODEL);   /* #102 (never in a match) */
             ta_layers_multiplied_drop(nm, tn);   /* F78 */
             nm->display_f78 = tn && !strcmp(tn, TA_LAYERS_MULTIPLIED[0]);
+            nm->baton = !DCE_MULTIPLAYER && tn && !strcmp(tn, "scenery\\baton\\baton");   /* #259 (BATON_MODEL) */
             nm->holo = tn && (!strcmp(tn, "scenery\\cortana_chip\\cortana_chip") || !strcmp(tn, "cinematics\\effects\\cortana effects\\cortana effects"));
             nm->chip = tn && !strcmp(tn, "scenery\\cortana_chip\\cortana_chip");
             nm->character = tn && !strncmp(tn, "characters\\", 11);
@@ -11873,11 +11876,89 @@ static unsigned shield_swap_permutation(const model_t *m, unsigned region, unsig
     return perm;
 }
 
+#if !DCE_MULTIPLAYER
+/* #259 F-BATON-GLOW (her words 2026-11-10: "I think there is a shader for a bright / hot strobe that we need to implement", and "the glow sticks also need a very
+ * faint halo around the glow"): the glow sticks, scenery\baton\baton (a10's x10 hangar scene 2, c10 16 along the landing line; never in a match). Parity's trace,
+ * OPENCE_SOURCE/source:
+ *   objects/objects.c:3969-4017, :5365-5440, :5456    the object's function 0 "light pulse" runs every tick for every object, whatever the lighting: cosine, period
+ *       math/periodic_functions.c:227-262, 405-470    0.5 s, bounds 0..1, at time (57 x the object's datum index + game time) / 30 s, so every stick has its own
+ *                                                     phase. Here: objfunc_periodic at 57 x the PLACEMENT's index (the stand-in for the datum index, the one the
+ *                                                     stick's own light already runs on: dynlight_update_functions), so stick, halo and light pulse together.
+ *                                                     The cycle (Parity's trace 2026-11-10; objfunc.c is the same table): OpenCE's table has 1024 entries of
+ *                                                     0.027343748 cycles each (periodic_functions.c:121, :424) and is read at 25.6 entries a unit of time / period
+ *                                                     (:227-262): 0.7 cycles a unit, so `period` 0.5 s gives a 0.714 s cycle, about 1.4 pulses a second (not 2);
+ *                                                     57 ticks of phase a stick = 0.66 of a cycle between neighbours.
+ *   rasterizer/xbox/rasterizer_xbox_models.c:1908-1976  the stick's glow = white x change colour A x the multipurpose map's GREEN (the channel by the HEK convention),
+ *                                                     added to base x light; change colour A = lerp(BATON_GLOW_LO, white, A out): deep blue .. white-hot.
+ *   objects/widgets/light_volumes.c:265-388, :390-436 the halo is the scenery's LIGHT VOLUME widget on marker `glow` (mgs2 scenery\baton\baton): 8 camera facing
+ *       rasterizer/xbox/rasterizer_xbox_widgets.c:455-500  discs along the marker's forward over 0.12 wu, radius 0.055 -> 0.045 wu, the tint at alpha 0.15 x
+ *                                                     brightness each, added (SRCALPHA x ONE), no texture; brightness = fade x angle x A out, fade full inside 4 wu of
+ *                                                     camera forward depth and 0 at 6 wu, angle 1 (the tag's perpendicular and parallel scales are both 1).
+ * The port. STICK: the base map carries base + white x GREEN (convert_bitmaps.py GLOW_PLAIN) and the vertices the GREEN (convert_models.py GLOW_VERTEX_PLAIN, the #102
+ * path); baton_part_vertices lifts each masked vertex's colour to the change colour of the moment, so the masked texels show blue .. white however dark the room.
+ * Halo: DCE DEPARTURE (shape): ONE soft glow quad of the resident flash sheet stands for the 8 discs, centred half way along them, its half size their whole extent
+ * (BATON_HALO_LENGTH / 2 + BATON_HALO_RADIUS), at the level of ONE disc (BATON_HALO_LEVEL: her "very faint"; the 8 discs overlap and sum to up to 8 x 0.15 = 1.2 seen
+ * end on, about 0.9 from the side, ESTIMATE: raise the level, never the colour, if her boot wants more). At most BATON_HALO_MAX a frame, only sticks that were drawn. */
+#define BATON_MODEL "scenery\\baton\\baton"
+#define BATON_PERIOD_S 0.5f                                       /* function 0 "light pulse": the cosine's period */
+static const float BATON_GLOW_LO[3] = { 0.035f, 0.0f, 0.682f };   /* change colour A at A out 0 (its upper bound is white) */
+#define BATON_GLOW_GAIN 1.0f                                      /* the stick's glow against the mask (1: the tag's) */
+static const float BATON_HALO_RGB[3] = { 0.0f, 0.0f, 0.984f };    /* the light volume frame's tint */
+#define BATON_HALO_LEVEL 0.15f                                    /* its alpha: one disc's */
+#define BATON_HALO_LENGTH 0.12f                                   /* wu along the marker's forward */
+#define BATON_HALO_RADIUS 0.055f                                  /* wu, the first disc's (the last: 0.045) */
+#define BATON_HALO_SCALE 1.0f                                     /* the one quad's half size against the discs' extent */
+#define BATON_HALO_NEAR_WU 4.0f                                   /* full inside this camera forward depth */
+#define BATON_HALO_FAR_WU 6.0f                                    /* gone at this one */
+#define BATON_HALO_MAX 8
+typedef struct { float pos[3], p; uint16_t placement; } baton_halo_t;
+static baton_halo_t baton_halo[BATON_HALO_MAX];   /* the sticks drawn this frame: the halos' places (draw_baton_halos empties it) */
+static unsigned baton_halo_n;
+static const model_t *baton_m;                    /* the stick build_ctx prepared (NULL: the model being drawn is none) */
+static float baton_rgb[3];                        /* its change colour A of the moment */
+/* A out of the stick at placement `index`: as objfunc_compute's first lines (the wave at (57 x index + ticks) / 30 s x 1 / period; linear, bounds 0..1), on the clock the
+ * lights' functions run on (dyn_frame_update: the game's ticks in play, the wall clock in a baked scene), and in every OBJECT LIGHTING mode. */
+static float baton_pulse(uint32_t index) {
+    const uint32_t ticks = device_functions_live() && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
+    return objfunc_periodic(OBJFUNC_WAVE_COSINE, (float)(57u * index + ticks) * (0.033333335f / BATON_PERIOD_S));
+}
+/* build_ctx: the placement about to be drawn. A stick gets its colour of the moment and a place in the halo list (once a frame: the opaque and the translucent pass both
+ * come here). The halo's place: half way along the light volume, from the marker `glow` on the placement's bind pose (the stick is one rigid node). */
+static void baton_prepare(const model_t *m, const placement_t *pl) {
+    baton_m = NULL;
+    if (!m->baton || pl < placements || pl >= placements + placement_count) return;
+    const uint32_t index = (uint32_t)(pl - placements);
+    const float p = baton_pulse(index);
+    for (int k = 0; k < 3; k++) baton_rgb[k] = shz_lerpf(BATON_GLOW_LO[k], 1.0f, p);
+    baton_m = m;
+    unsigned at = 0;
+    while (at < baton_halo_n && baton_halo[at].placement != index) at++;
+    if (at == BATON_HALO_MAX) return;
+    unsigned node = 0;
+    anim_mat_t local, place, bind, a, world;
+    if (!model_marker(m, "glow", pl->variant, &node, &local)) return;
+    placement_matrix(pl, &place);
+    model_node_bind(m, node, &bind);
+    anim_mat_mul(&place, &bind, &a);
+    anim_mat_mul(&a, &local, &world);
+    const float *e = world.elem;
+    const shz_vec3_t f = shz_vec3_normalize_safe(shz_vec3_init(e[0], e[1], e[2]));
+    baton_halo_t *h = &baton_halo[at];
+    h->pos[0] = shz_fmaf(f.x, 0.5f * BATON_HALO_LENGTH, e[9]); h->pos[1] = shz_fmaf(f.y, 0.5f * BATON_HALO_LENGTH, e[10]); h->pos[2] = shz_fmaf(f.z, 0.5f * BATON_HALO_LENGTH, e[11]);
+    h->p = p;
+    h->placement = (uint16_t)index;
+    if (at == baton_halo_n) baton_halo_n++;
+}
+#else
+#define baton_prepare(m, pl) ((void)0)
+#endif
+
 /* L: the object's lighting from the light grid (placement_lighting), NULL for the fixed sun. OpenCE's directions are the way the light
  * travels (objlight.h objlight_vertex_colour), so the per-vertex dot products take -dir. */
 LEVEL_HOT
 static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t *skin, const objlight_lighting_t *L) {
     shield_swap_prepare(m, pl);
+    baton_prepare(m, pl);   /* #259 */
     actor_tint_prepare(m, pl);
     cc_colour_prepare(m, pl);
     anim_mat_t place, base;
@@ -12583,6 +12664,24 @@ static __attribute__((noinline)) void glow_part_vertices(const uint8_t *src, uin
             xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
     }
 }
+
+#if !DCE_MULTIPLAYER
+/* #259 F-BATON-GLOW: the glow stick's self-illumination (the block at baton_prepare). After the lit pass, the stick's PART_PAD_GLOW parts: each masked vertex's colour
+ * goes from its lit colour TO the change colour of the moment by the mask (baton_rgb: deep blue .. white; Senior's review: a lerp, not a lift, so the low moment stays
+ * deep blue in a lit room). The base map holds base + white x mask, so a fully masked texel shows that colour itself: white-hot at the pulse's top. */
+static __attribute__((noinline)) void baton_part_vertices(const uint8_t *src, uint32_t vertex_count) {
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    const float gain = BATON_GLOW_GAIN * (1.0f / 255.0f);
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const float k = shz_saturatef((float)pad_cc(src[i * 24 + 15]) * gain);
+        if (k <= 0.0f) continue;
+        float *o = &xf[i * XF_STRIDE];
+        o[5] = shz_lerpf(o[5], baton_rgb[0] * brightness, k); o[6] = shz_lerpf(o[6], baton_rgb[1] * brightness, k); o[7] = shz_lerpf(o[7], baton_rgb[2] * brightness, k);
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
+            xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+    }
+}
+#endif
 
 /* #33 WORLD SKULL LIGHT (option B, Gouache passed, Lead 2026-11-06; Halo: DCE addition, the skull is ours): the bone never sinks under SKULL_LIGHT_FLOOR of its own colour and a rim (1 - N.V)^2 x
  * SKULL_LIGHT_RIM lifts its outline, so a skull in a dark corner still reads. The skull model only (draw_part), after the lit pass; every other model is drawn as before. Unskinned: node 0 is the view. */
@@ -13346,6 +13445,10 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             for (int i = 0; i < 3; i++) { draw_ctx.amb[i] = keep_amb[i]; draw_ctx.c0[i] = keep_c0[i]; draw_ctx.c1[i] = keep_c1[i]; }
         body_part_vertices(m, part, src, vertex_count);
         if (dyn_obj.count && mode != PV_FLAT) dyn_part_vertices(m, src, vertex_count);   /* OBJECT LIGHTING value 2: the object's dynamic lights */
+#if !DCE_MULTIPLAYER
+        if (m == baton_m && (part_flags & PART_PAD_GLOW) && mode != PV_FLAT) baton_part_vertices(src, vertex_count);   /* #259 the glow stick's pulse: BEFORE the change colour (its shader's colour source is change colour A: a cc record must not take the branch) */
+        else
+#endif
         if (draw_cc && mode != PV_FLAT) cc_part_vertices(src, vertex_count, draw_cc);   /* step 1: the change colour over the lit colour */
         else if ((part_flags & PART_PAD_GLOW) && mode != PV_FLAT) glow_part_vertices(src, vertex_count);   /* #102 the Spark's eye and bands */
         if (skull_art_model >= 0 && m == &models[skull_art_model] && mode != PV_FLAT && !c->skinned) skull_part_vertices(src, vertex_count);   /* #33 the skull's floor + rim (option B) */
@@ -20862,6 +20965,31 @@ static float beam_flare_fade(const dynlight_flare_def_t *f) {   /* #171: the fla
 #else
 #define beam_flare_fade(f) 1.0f
 #endif
+#if !DCE_MULTIPLAYER
+/* #259 F-BATON-GLOW: the glow sticks' faint halos (the block at baton_prepare): one additive quad of the flash sheet for each stick drawn this frame, the light volume's
+ * tint x BATON_HALO_LEVEL x the depth fade x the stick's pulse. Skipped as OpenCE skips the volume: A out 0, or past BATON_HALO_FAR_WU. In play and in a baked scene. */
+static void beam_project(const float c[3], screen_pt_t *p);
+static void draw_baton_halos(void) {
+    const unsigned n = baton_halo_n;
+    baton_halo_n = 0;
+    if (!n || verts_left <= 24 || !fx_sheet_ready(FX_SHEET_FLASH)) return;
+    for (unsigned k = 0; k < n; k++) {
+        const baton_halo_t *h = &baton_halo[k];
+        float c[3];
+        to_camera(h->pos, c);
+        if (c[2] <= near_z || c[2] >= BATON_HALO_FAR_WU) continue;
+        const float level = BATON_HALO_LEVEL * shz_saturatef((c[2] - BATON_HALO_FAR_WU) * (1.0f / (BATON_HALO_NEAR_WU - BATON_HALO_FAR_WU))) * h->p * brightness;
+        if (!(level > 0.0f)) continue;   /* also a NaN */
+        screen_pt_t s;
+        beam_project(c, &s);
+        const float r = BATON_HALO_SCALE * (0.5f * BATON_HALO_LENGTH + BATON_HALO_RADIUS) * focal * s.inv * rscale;
+        if (s.x + r < 0.0f || s.x - r > 640.0f * rscale || s.y + r < 0.0f || s.y - r > 480.0f * rscale) continue;
+        emit_glow_quad(FX_SHEET_FLASH, 1, s.x, s.y, s.inv, r, pack_rgb(0xff000000u, BATON_HALO_RGB[0] * level, BATON_HALO_RGB[1] * level, BATON_HALO_RGB[2] * level));
+        if (verts_left <= 8) break;
+    }
+}
+#endif
+
 static void draw_lens_flares(void) {
     if (!dyn_set.flare_count || !campaign_mode || !walk_mode || cinema_mode || matfx_tier() <= 0 || verts_left <= 24 || !fx_sheet_ready(FX_SHEET_FLASH)) return;
     beam_lights_follow();   /* once a tick: also when OBJECT LIGHTING has no live lights */
@@ -23596,6 +23724,9 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_loot_beacons()));   /* FIREFIGHT: the loot's light shafts */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_vehicle_lights()));   /* the vehicles' headlights and taillights */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_lift_halos()));   /* a50's gravity lift: a few big soft halos instead of ~150 sprites */
+#if !DCE_MULTIPLAYER
+        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_baton_halos()));   /* #259 the glow sticks' faint halos: in play and in a baked scene */
+#endif
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_lens_flares()));   /* the placed lamps' lens flares (alert lights, door lights ...), gameplay only */
 #if !DCE_MULTIPLAYER
         PROFILE_JOB(FP_FX, FX_TIMED(2, beam_core_draw()));   /* #194c the a30 beams' white-hot core, halo and flare: every setting, any distance */
