@@ -7,6 +7,10 @@ endif
 ifndef KOS_BASE
 $(error KOS_BASE not set. Use launcher or tools/build-game.ps1)
 endif
+# ABI guard (2026-11-10, b11 ICE): environ.sh silently falls back to -m4-single-only when sh-elf-gcc cannot run at source time (MinGW DLLs not on PATH yet).
+ifneq ($(findstring -m4-single-only,$(KOS_CFLAGS)),)
+$(error KOS_CFLAGS has -m4-single-only, not the image ABI -m4-single: put MinGW bin and KOS_CC_BASE/bin on PATH before sourcing environ.sh)
+endif
 
 DC_OUT ?= out
 # SH4ZAM (third_party/sh4zam, built with the KOS toolchain): XMTRX / FIPR math, fast sqrt, sincos, 1/x
