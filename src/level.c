@@ -20193,10 +20193,6 @@ static void vlight_glow_row(const vehicle_t *v, const vehicle_pose_t *vp, int ro
     to_camera(w, c);
     vlight_light_draw(c, way > 0.0f, power, rgb);
 }
-/* B1: OpenCE draws a flare at EVERY instance of the marker name (models.c model_get_marker_by_name :832-905, up to 8; object_lights.c :1249-1290). The
- * DCMD table already holds every instance as its own row (name at offset 0), so the rows whose name matches the exported first row (marker_headlight /
- * marker_taillight) each get a glow. No rebake. NB B2: no cinema_mode gate here. A baked cutscene loads no vehicle models (vehicle_models_load sits in
- * the `campaign_mode && !cinema_mode` block of load_models, and load_models sets vehicle_model[] to -1 on every BSP load), so vlight_glow_row finds no model. */
 /* #177 (her rule 2026-11-08: the flare is bright only when the camera looks INTO the lamp; turned away, behind the car or blocked = dim, the light stays): the
  * flare's gain for one lamp row. The camera must sit in front of the lamp (dot of the lamp's forward with lamp-to-camera, full at 0.7, zero at 0.2) and see it
  * (coll_trace_vision from the lamp to the eye: the BSP only, one ray per lamp row in the cone). PORT (no OpenCE rule: OpenCE's flare has no view term). */
@@ -20249,6 +20245,10 @@ static void lh_head_halo(const vehicle_t *v, const vehicle_pose_t *vp, int row, 
     }
 }
 #endif
+/* B1: OpenCE draws a flare at EVERY instance of the marker name (models.c model_get_marker_by_name :832-905, up to 8; object_lights.c :1249-1290). The
+ * DCMD table already holds every instance as its own row (name at offset 0), so the rows whose name matches the exported first row (marker_headlight /
+ * marker_taillight) each get a glow. No rebake. NB B2: no cinema_mode gate here. A baked cutscene loads no vehicle models (vehicle_models_load sits in
+ * the `campaign_mode && !cinema_mode` block of load_models, and load_models sets vehicle_model[] to -1 on every BSP load), so vlight_glow_row finds no model. */
 static void vlight_glow(const vehicle_t *v, const vehicle_pose_t *vp, int marker, float way, float near_fade, float far_fade, float power, const float rgb[3], int view_gate) {
     if (marker < 0 || power <= 0.0f || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0) return;
     const model_t *m = &models[vehicle_model[v->type]];

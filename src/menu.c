@@ -1290,7 +1290,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->video_confirm_choice ^= 1;
             return MENU_MOVE;
         }
-        const menu_page_t done = PAGE_VIDEO;   /* video_confirm 2: asked by the first start's EXPERIENCE page, which goes on with to_main */
         if (pressed & INPUT_BACK) {
             m->page = m->video_confirm == 2 ? PAGE_EXPERIENCE : PAGE_VIDEO;
             return MENU_BACK;
@@ -1305,8 +1304,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (m->video_confirm_choice) m->video_pending.res_index = m->video.res_index;
         m->video = m->video_pending;
-        if (m->video_confirm == 2) to_main(m);   /* the first start goes on (#212: TV FILTER) */
-        else m->page = done;
+        if (m->video_confirm == 2) to_main(m);   /* the first start goes on (#212: TV FILTER); asked by its EXPERIENCE page */
+        else m->page = PAGE_VIDEO;
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_DEFAULTS_CONFIRM) {   /* the hub's RESTORE ALL DEFAULTS: two stacked rows, KEEP first */
@@ -1461,7 +1460,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         const int row = m->pause_confirm - 1;
         m->pause_confirm = 0;
         if ((pressed & INPUT_BACK) || !m->pause_confirm_yes) return MENU_BACK;   /* nothing restarted, nothing left */
-        m->launch_level = row == 1 ? 3 : row == PAUSE_ROW_RESTART_LEVEL ? 14 : 4;   /* as the rows did before the card */
+        m->launch_level = row == 1 ? 3 : row == PAUSE_ROW_RESTART_LEVEL ? 14 : 4;   /* as the rows did before the card; 14: level.c resident_pause, OpenCE main_reset_map */
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_OP_PROFILE && m->profile_edit) {   /* TAG: UP / DOWN change the letter, LEFT / RIGHT move to the next, A or B is done (before the general B, which would leave the page) */
@@ -1602,7 +1601,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->pause_row==PAUSE_ROW_SETTINGS) m->page=PAGE_SETTINGS;
         else if (m->pause_row==PAUSE_ROW_SAVE) { if (m->pause_save) return MENU_SILENT; m->pause_save=1; m->pause_save_result[0]=0; return MENU_ACCEPT; }   /* #79: level.c resident_pause draws SAVING, then writes */
         else if (m->pause_row) { m->pause_confirm=(uint8_t)(m->pause_row+1); m->pause_confirm_yes=0; }   /* #215: RESTART CHECKPOINT, RESTART LEVEL, SAVE AND QUIT ask first (the card's YES: 3, 14, 4) */
-        else m->launch_level=2;   /* RESUME GAME */   /* 14: restart the level (level.c resident_pause; OpenCE main_reset_map) */
+        else m->launch_level=2;   /* RESUME GAME */
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_CAMPAIGN_START) {   /* her 2026-10-29 ruling: CONTINUE or LEVEL SELECT first, only shown when a save exists (menu.c MAIN_CAMPAIGN routing) */
