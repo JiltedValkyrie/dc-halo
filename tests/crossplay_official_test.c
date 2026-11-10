@@ -55,7 +55,7 @@ int main(int argc, char **argv) {
             memcpy(other, set.pins[i].invite, sizeof other);
             memset(other + 32, other[32] == '0' ? '1' : '0', 32); /* same key hash, another token */
             if (crossplay_official_pin(other) != (int)i) { puts("FAIL pin by key hash"); return 1; }
-            if (crossplay_official_is(other) != (i == 0)) { puts("FAIL broadband official is line 1"); return 1; }
+            if (!crossplay_official_is(other)) { puts("FAIL every line is official"); return 1; }   /* owner 2026-11-10: was line 1 only */
         }
         if (crossplay_official_pin(NULL) != -1 || crossplay_official_is(NULL)) { puts("FAIL null"); return 1; }
         show(&set);

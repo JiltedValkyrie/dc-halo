@@ -276,8 +276,10 @@ the repository; layout in `config/xppins.example.cfg`:
 
 - 1 to 4 lines `<invite><TAB><name>`, LF or CRLF. Invite: 64 lowercase hex (the first 32
   are the server key's hash). Name: 1 to 15 printable characters.
-- Line 1 is the broadband official server. The modem profile (`MP_XP_MODEM_PROFILE=1`)
-  pins every line, in order: with crossplay on, a modem joins only those.
+- Every line is an official server, in order, on broadband and modem alike (owner
+  2026-11-10): its row shows first, with the pin's name and invite, and a listed copy of
+  its key hash is never an ordinary row. The modem profile (`MP_XP_MODEM_PROFILE=1`)
+  also makes those the only servers a modem joins with crossplay on.
 - `tools/net/prepare_crossplay_pins.py` checks it with the game's own rules and refuses a
   bad file (`--check <file>` checks one by hand). Unset: one warning line, and the disc
   has no official server (broadband still lists every v42 server; a modem with crossplay

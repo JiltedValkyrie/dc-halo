@@ -109,110 +109,68 @@ static void official_fallback(crossplay_row_t *first) {
     first->version = 42; first->engine = 2; first->capacity = 2;
     first->reason = crossplay_route_available() ? CP_REASON_CANDIDATE : CP_REASON_ROUTE;
 }
-#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
-/* Modem profile: every pinned server goes first, in pin order, from the list when it is there and
- * from the pin when not. On a modem only a pinned row may stay joinable, and only when its rules
- * are on foot and small (pinned servers slow their stream for a modem). No pins on the disc: a modem
- * joins nothing. Takes rows, may be NULL. */
+/* Every pinned server (every line of XPPINS.CFG, broadband and modem alike; owner 2026-11-10, networking review D-2) goes
+ * first, in pin order, from the list when it is there and from the pin when not. A listed row with ANY pin's key hash
+ * is never an ordinary row (pin_rank decides which one may speak for the pin). On a modem only a pinned row may stay
+ * joinable, and only when its rules are on foot and small (pinned servers slow their stream for a modem; the broadband
+ * build refuses every row on a modem). No pins on the disc: no official row, a modem profile joins nothing.
+ * Takes rows, may be NULL. No row copies on the stack or in BSS: the row that speaks for a pin is found by index. */
 static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count) {
     const int modem = crossplay_platform_modem();
     const unsigned pins = crossplay_official_count();
-    /* static: 4 rows x 166 B = 664 B off the game thread's stack (official_arrange runs from publish(),
-     * once per fetch that ends, on the menu thread). Modem build only; read and written on the menu thread alone. */
-    static crossplay_row_t pinned[CROSSPLAY_OFFICIAL_PIN_MAX];
-    uint8_t have[CROSSPLAY_OFFICIAL_PIN_MAX] = {0};   /* the rank of the row kept for each pin (pin_rank), 0 = none */
+    int best[CROSSPLAY_OFFICIAL_PIN_MAX];   /* the index in rows of the best ranked row of each pin (pin_rank), -1 = none */
     unsigned kept = 0;
+    for (unsigned p = 0; p < CROSSPLAY_OFFICIAL_PIN_MAX; p++) best[p] = -1;
     for (unsigned i = 0; i < *count; i++) {
         const int p = crossplay_official_pin(rows[i].invite);
-        if (p >= 0) {   /* pinned hash: never an ordinary row; the best ranked one speaks for its pin */
-            const int rank = pin_rank(&rows[i], crossplay_official_get((unsigned)p)->invite);
-            if (rank > have[p]) { pinned[p] = rows[i]; have[p] = (uint8_t)rank; }
-            continue;
-        }
-        rows[i].official = 0;
-        if (modem && rows[i].reason == CP_REASON_CANDIDATE) rows[i].reason = CP_REASON_MODEM;
-        rows[kept++] = rows[i];
+        if (p < 0) { kept++; continue; }   /* pinned hash: never an ordinary row; the best ranked one speaks for its pin */
+        if (best[p] < 0 && pin_rank(&rows[i], crossplay_official_get((unsigned)p)->invite)) best[p] = (int)i;
     }
-    *count = kept;
-    if (!pins) return rows;
+    if (!pins) {   /* no pin, so no row above was pinned: every row stays */
+        for (unsigned i = 0; i < *count; i++) {
+            rows[i].official = 0;
+            if (modem && rows[i].reason == CP_REASON_CANDIDATE) rows[i].reason = CP_REASON_MODEM;
+        }
+        return rows;
+    }
     crossplay_row_t *out = malloc((kept + pins) * sizeof *out);
     if (!out) { free(rows); *count = 0; return NULL; }
     for (unsigned p = 0; p < pins; p++) {
         const crossplay_official_pin_t *pin = crossplay_official_get(p);
-        crossplay_row_t first;
-        if (have[p]) {
-            first = pinned[p];
+        crossplay_row_t *first = &out[p];
+        if (best[p] >= 0) {
+            *first = rows[best[p]];
             /* The public-list profile refuses a dedicated host; the pin knows this one. Every other refusal stands. */
-            if (first.reason == CP_REASON_DEDICATED) first.reason = CP_REASON_CANDIDATE;
+            if (first->reason == CP_REASON_DEDICATED) first->reason = CP_REASON_CANDIDATE;
         } else {
-            official_fallback(&first);
+            official_fallback(first);
         }
-        snprintf(first.name, sizeof first.name, "%s", pin->name);
+        snprintf(first->name, sizeof first->name, "%s", pin->name);
         /* The pinned invite always; a listed copy of the hash has no say in the token. */
-        memcpy(first.invite, pin->invite, sizeof first.invite);
-        first.official = 1;
-        if (modem && first.reason == CP_REASON_CANDIDATE &&
-            crossplay_modem_judge(first.capacity, first.engine, first.map, 1) != CROSSPLAY_MODEM_OK) first.reason = CP_REASON_MODEM;
-        out[p] = first;
-    }
-    if (kept) memcpy(out + pins, rows, kept * sizeof *rows);
-    *count = kept + pins;
-    free(rows);
-    return out;
-}
+        memcpy(first->invite, pin->invite, sizeof first->invite);
+        first->official = 1;
+#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
+        if (modem && first->reason == CP_REASON_CANDIDATE &&
+            crossplay_modem_judge(first->capacity, first->engine, first->map, 1) != CROSSPLAY_MODEM_OK) first->reason = CP_REASON_MODEM;
 #else
-/* The official row goes first, from the list when it is there, from the pin when not.
- * On a modem every row is refused, this one too: crossplay is broadband only. Takes rows, may be NULL.
- * Broadband speaks for line 1 of the disc file only (crossplay_official_is). Lines 2 to 4 are not
- * official here: a listed row with their key hash is an ordinary row. Networking review D-2 (2026-11-09):
- * the owner decides whether the broadband build should mark every pin; until then this is the behaviour. */
-static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count) {
-    const int modem = crossplay_platform_modem();
-    crossplay_row_t first;
-    int have = 0;   /* the rank of the row kept for the pin (pin_rank), 0 = none */
-    unsigned kept = 0;
+        if (modem && first->reason == CP_REASON_CANDIDATE) first->reason = CP_REASON_MODEM;
+#endif
+    }
+    unsigned n = pins;
     for (unsigned i = 0; i < *count; i++) {
-        /* pinned hash: never an ordinary row; the best ranked one speaks for the pin */
-        if (crossplay_official_is(rows[i].invite)) {
-            const int rank = pin_rank(&rows[i], crossplay_official_get(0)->invite);
-            if (rank > have) { first = rows[i]; have = rank; }
-            continue;
-        }
+        if (crossplay_official_pin(rows[i].invite) >= 0) continue;
         rows[i].official = 0;
         if (modem && rows[i].reason == CP_REASON_CANDIDATE) rows[i].reason = CP_REASON_MODEM;
-        rows[kept++] = rows[i];
+        out[n++] = rows[i];
     }
-    *count = kept;
-    if (!crossplay_official_exists()) return rows;
-    if (have) {
-        /* The public-list profile refuses a dedicated host; the pin knows this one. Every other refusal stands. */
-        if (first.reason == CP_REASON_DEDICATED) first.reason = CP_REASON_CANDIDATE;
-    } else {
-        official_fallback(&first);
-    }
-    const crossplay_official_pin_t *pin = crossplay_official_get(0);
-    snprintf(first.name, sizeof first.name, "%s", pin->name);
-    /* The pinned invite always; a listed copy of the hash has no say in the token. */
-    memcpy(first.invite, pin->invite, sizeof first.invite);
-    first.official = 1;
-    if (modem && first.reason == CP_REASON_CANDIDATE) first.reason = CP_REASON_MODEM;
-    crossplay_row_t *out = malloc((*count + 1u) * sizeof *out);
-    if (!out) { free(rows); *count = 0; return NULL; }
-    out[0] = first;
-    if (*count) memcpy(out + 1, rows, *count * sizeof *rows);
-    (*count)++;
+    *count = n;
     free(rows);
     return out;
 }
-#endif
 static void publish(void) {
     view.error = (uint8_t)job->error;
     view.feed_down = job->error && crossplay_official_exists();
-#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
     view.pins = (uint8_t)crossplay_official_count();
-#else
-    view.pins = (uint8_t)crossplay_official_exists();
-#endif
     if (view.feed_down) {
         /* The list failed; the official row still shows and says so. */
         unsigned count = 0;
