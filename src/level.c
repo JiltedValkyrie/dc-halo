@@ -47530,8 +47530,12 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     {   /* #169 S4: is its target far (the sniper's range: past MP_BOT_SNIPER_FAR_WU; 1.5 wu nearer while the sniper is in hand) */
         const unsigned hk = r->inv[b].kind[0];
         const float lim = MP_BOT_SNIPER_FAR_WU - (hk < WPN_TYPES && r->guns[hk].cls == MP_GUN_SNIPER ? 1.5f : 0.0f);
-        r->inv[b].far = (uint8_t)(r->bot[b].target != MP_NONE && shz_vec3_distance_sqr(shz_vec3_init(a->pos[0], a->pos[1], a->pos[2]),
-                                  shz_vec3_init(r->bot[b].known[0], r->bot[b].known[1], r->bot[b].known[2])) > lim * lim);
+        const int fight = r->bot[b].target != MP_NONE;
+        const float d2 = fight ? shz_vec3_distance_sqr(shz_vec3_init(a->pos[0], a->pos[1], a->pos[2]), shz_vec3_init(r->bot[b].known[0], r->bot[b].known[1], r->bot[b].known[2])) : 0.0f;
+        r->inv[b].far = (uint8_t)(fight && d2 > lim * lim);
+        r->inv[b].band = fight ? mp_inv_band(r->inv[b].band, d2) : 0;   /* #230: the gun by range (the persona's S3 style row) */
+        const mp_bot_style_t *st = mp_bot_style(&r->bot[b]);
+        if (st && !throwing) mp_inv_range(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, st->band, st->switch_t);
     }
     const int shots = mp_inv_step(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, o->fire && !throwing, r->match.game.tick);   /* F-MP-BOT-AMMO: a dry gun goes away for the other */
     const unsigned gk = r->inv[b].kind[0];

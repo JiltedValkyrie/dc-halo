@@ -113,6 +113,45 @@ int main(void) {
         mp_inv_step(&v, &hand, guns, K, 1, t++);
         CHECK(v.kind[0] == WPN_RIFLE, "a dry sniper never comes out");
     }
+    /* #230 (her b7 log): the gun by range, the persona's S3 style row (mp_bot_style.h); 0 band (no fight) = the old rules */
+    {
+        CHECK(mp_inv_band(0, 4.9f * 4.9f) == 1 + MP_BAND_CLOSE && mp_inv_band(0, 5.1f * 5.1f) == 1 + MP_BAND_MID && mp_inv_band(1 + MP_BAND_CLOSE, 6.4f * 6.4f) == 1 + MP_BAND_CLOSE &&
+              mp_inv_band(1 + MP_BAND_CLOSE, 6.6f * 6.6f) == 1 + MP_BAND_MID && mp_inv_band(0, 20.1f * 20.1f) == 1 + MP_BAND_FAR && mp_inv_band(1 + MP_BAND_FAR, 18.6f * 18.6f) == 1 + MP_BAND_FAR &&
+              mp_inv_band(1 + MP_BAND_FAR, 18.4f * 18.4f) == 1 + MP_BAND_MID, "bands: close < 5 wu (held to 6.5), far > 20 wu (held to 18.5)");
+        const mp_bot_style_t *ultra = mp_bot_style_row(1), *bravo = mp_bot_style_row(3), *clown = mp_bot_style_row(13);
+        mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_PISTOL, 12, 40);
+        v.band = 1 + MP_BAND_MID;
+        CHECK(mp_inv_range(&v, &hand, guns, K, ultra->band, ultra->switch_t) == 1 && v.kind[0] == WPN_PISTOL && v.swap_left == MP_INV_SWAP_TICKS && v.range_cool == ultra->switch_t,
+              "Ultra at mid range: its pistol out (the AR holstered)");
+        CHECK(mp_inv_step(&v, &hand, guns, K, 0, 10) == 0 && v.kind[0] == WPN_PISTOL, "the swap runs, no shot; the idle swap waits for the fight's end");
+        v.band = 1 + MP_BAND_CLOSE; v.swap_left = 0;
+        int t = 0;
+        while (v.kind[0] == WPN_PISTOL && t < 200) { mp_inv_range(&v, &hand, guns, K, ultra->band, ultra->switch_t); t++; }
+        CHECK(v.kind[0] == WPN_PISTOL && t == 200, "Ultra close wants the pistol too: it keeps it");
+        mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_PISTOL, 12, 40);
+        v.band = 1 + MP_BAND_MID;
+        CHECK(mp_inv_range(&v, &hand, guns, K, bravo->band, bravo->switch_t) == 0 && v.kind[0] == WPN_RIFLE, "Bravo at mid: the AR (its row: not every bot is that smart)");
+        v.band = 1 + MP_BAND_FAR;
+        CHECK(mp_inv_range(&v, &hand, guns, K, bravo->band, bravo->switch_t) == 0 && v.kind[0] == WPN_RIFLE, "Bravo far: still its AR");
+        CHECK(mp_inv_range(&v, &hand, guns, K, ultra->band, ultra->switch_t) == 1 && v.kind[0] == WPN_PISTOL, "Ultra far wants a sniper it lacks: the better far gun it carries, the pistol");
+        v.swap_left = 0; v.band = 1 + MP_BAND_CLOSE;
+        static const uint8_t zealot_band[3] = { WPN_SHOTGUN, WPN_ROCKET, WPN_PISTOL };
+        CHECK(mp_inv_range(&v, &hand, guns, K, zealot_band, 45) == 0 && v.range_cool, "a range switch waits switch_t ticks");
+        v.range_cool = 0;
+        CHECK(mp_inv_range(&v, &hand, guns, K, zealot_band, 45) == 1 && v.kind[0] == WPN_RIFLE, "Zealot close, no shotgun: the AR beats the pistol up close");
+        mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_PISTOL, 12, 40);
+        v.band = 1 + MP_BAND_FAR;
+        CHECK(mp_inv_range(&v, &hand, guns, K, clown->band, clown->switch_t) == 0 && v.kind[0] == WPN_RIFLE, "the Clown far wants a shotgun: no fallback, the AR stays (wrong on purpose)");
+        mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_PISTOL, 0, 0);
+        v.band = 1 + MP_BAND_MID;
+        CHECK(mp_inv_range(&v, &hand, guns, K, ultra->band, ultra->switch_t) == 0 && v.kind[0] == WPN_RIFLE, "never to a dry gun");
+        mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_SNIPER, 4, 16);
+        v.band = 1 + MP_BAND_MID;
+        CHECK(mp_inv_range(&v, &hand, guns, K, ultra->band, ultra->switch_t) == 0, "never to or from the sniper (its own far rule)");
+        mp_inv_arm(&v, &hand, WPN_PISTOL, 12, 40, WPN_RIFLE, 60, 100);
+        CHECK(mp_inv_range(&v, &hand, guns, K, ultra->band, ultra->switch_t) == 0 && mp_inv_step(&v, &hand, guns, K, 0, 10) == 0 && v.kind[0] == WPN_RIFLE,
+              "no fight (band 0): no range switch, the idle swap back to the AR as before");
+    }
     printf("mp_bot_inv: %d failures\n", failures);
     return failures ? 1 : 0;
 }
