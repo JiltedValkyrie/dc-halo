@@ -26548,7 +26548,7 @@ static int sun_ray_clear(int i) {
 /* A recent frame: scene_first_list only waits for the render to START (pvr_wait_ready), so the front buffer may be an older frame or part way through; sun_core_still and SUN_PROBE_DARK_READS make that harmless. Its address is kept as KOS's 64-bit
  * view (pvr_misc.c pvr_get_frame_buffer: addr * 2); a pixel is read at the plain frame address, the same mapping as video.c vram_s. RGB565 linear at any output: 480p, VGA, interlaced. */
 static int sun_probe_read(int *samples) {
-    const uintptr_t frame = ((uintptr_t)pvr_get_front_buffer() - (uintptr_t)PVR_RAM_BASE) >> 1;
+    const uintptr_t frame = PVR_GET(PVR_FB_ADDR) & (PVR_RAM_SIZE - 1u);   /* the frame on screen (b8, #199: pvr_get_front_buffer hands the half-drawn render target mid-render) */
     const volatile uint16_t *fb = (const volatile uint16_t *)((uintptr_t)PVR_RAM_BASE + frame);
     const int w = vid_mode->width, h = vid_mode->height;
     const float rx = SUN_PROBE_SPREAD * focal * xsq * rscale, ry = SUN_PROBE_SPREAD * focal * rscale;

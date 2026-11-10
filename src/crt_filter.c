@@ -225,12 +225,12 @@ void crt_filter_load(uint32_t (*fit)(void)) {
     else printf("CRT: REC ROOM colour map %u KB, %lu KB free\n", (unsigned)bleed_cols / 8u, (unsigned long)(pvr_mem_available() / 1024u));
 }
 
-/* #199 GRAMPA'S: CRT_BLEED_STEP map rows from the last finished frame (KOS pvr_get_front_buffer: its 64-bit view address back to the 32-bit one, as level.c
- * sun_probe_read), one sample a cell at its centre (AA 2X: the two halves of the screen pixel, one 32-bit read). b6: each sample divided by the multiply that frame drew
+/* #199 GRAMPA'S: CRT_BLEED_STEP map rows from the frame on screen (the scan-out register PVR_FB_ADDR, a 32-bit view offset as KOS vid_set_start writes it; b8: KOS
+ * pvr_get_front_buffer hands the half-drawn render target while a render runs, her b7 log; as level.c sun_probe_read), one sample a cell at its centre (AA 2X: the two halves of the screen pixel, one 32-bit read). b6: each sample divided by the multiply that frame drew
  * on it (the map texel read back, the trail's compensation), so the ratio sees the scene and not its own bleed, then half way from that texel (host check on a30 / a10:
  * the swing a frame 0.45 at 1.0 undivided, 0.01 divided, 0.002 eased; b5's 0.6: 0.014); the smear and the degauss multiply in; one load row. */
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
-/* PARITYTEST, one row a load: the lit share of a 64 x 60 sample of the visible fb_w x fb_h at the offset the read uses (pvr_get_front_buffer), at the scan-out
+/* PARITYTEST, one row a load: the lit share of a 64 x 60 sample of the visible fb_w x fb_h at the offset the read uses (b8: the scan-out one), at the scan-out
  * register's (PVR_FB_ADDR, what the TV shows) and at the render target's (PVR_RENDER_ADDR), with the offsets: which buffer is lit, and whether the read's is one. */
 static __attribute__((noinline)) unsigned fb_lit(uintptr_t off, unsigned fb_w, unsigned fb_h) {
     const volatile uint16_t *p = (const volatile uint16_t *)((uintptr_t)PVR_RAM_BASE + (off & 0x7fffffu));
@@ -251,7 +251,7 @@ static __attribute__((noinline)) unsigned smear_spots(float t, float amp, float 
 static __attribute__((noinline)) void smear_row(unsigned r, unsigned n, const crt_spot_t *s, unsigned ns, float t, float amp, float (*fx)[3]) { crt_smear_row(r, n, s, ns, t, amp, fx); }
 static void bleed_read(unsigned fb_w, unsigned fb_h, int aa) {
     const unsigned cols = bleed_cols, step_x = fb_w / cols;
-    const uintptr_t frame = ((uintptr_t)pvr_get_front_buffer() - (uintptr_t)PVR_RAM_BASE) >> 1;
+    const uintptr_t frame = PVR_GET(PVR_FB_ADDR) & (PVR_RAM_SIZE - 1u);   /* the frame on screen (b8, #199), never the half-drawn render target */
     const volatile uint16_t *fb = (const volatile uint16_t *)((uintptr_t)PVR_RAM_BASE + frame);
     const volatile uint16_t *map = (const volatile uint16_t *)bleed_mem;
     const float shift = CRT_BLEED_SHIFT_PX * (1.0f / 640.0f) * (float)cols;
@@ -353,7 +353,7 @@ void crt_filter_early(float x0, float w, float h, unsigned fb_w, unsigned fb_h, 
     if (bleed_cols) {
         bleed_read(fb_w, fb_h, aa);
         trail_on = h < 360.0f && fb_live && fb_w <= 1024u && fb_h <= 512u;   /* b6: 320x240 only, once the read has seen a lit pixel (a wrong view: garbage, never a crash) */
-        if (trail_on) { trail_fb = pvr_get_front_buffer(); trail_w = (uint16_t)fb_w; trail_h = (uint16_t)fb_h; }
+        if (trail_on) { trail_fb = (pvr_ptr_t)((PVR_GET(PVR_FB_ADDR) & (PVR_RAM_SIZE - 1u)) * 2u + PVR_RAM_BASE); trail_w = (uint16_t)fb_w; trail_h = (uint16_t)fb_h; }
         static const uint32_t neutral[4] = { 0xfff7fbf7u, 0xfff7fbf7u, 0xfff7fbf7u, 0xfff7fbf7u };   /* 0x8410's 16/31, 32/63 x these = 0.5 exactly */
         static const uint32_t dimmed[4] = { CRT_TRAIL_MAP_ARGB, CRT_TRAIL_MAP_ARGB, CRT_TRAIL_MAP_ARGB, CRT_TRAIL_MAP_ARGB };   /* the trail's frame: flats come out as they were */
         quad(&bleed_hdr, x0, 0.0f, x1, h, 0.0f, 0.0f, 1.0f, (float)CRT_BLEED_ROWS / (float)CRT_BLEED_TEX_ROWS, trail_on ? dimmed : neutral);
