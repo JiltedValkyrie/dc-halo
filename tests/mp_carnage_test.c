@@ -83,7 +83,7 @@ int main(void) {
 
     /* the scoreboard: place, name, score only; the viewer brightened; the panel behind */
     reset();
-    mp_scoreboard_draw(&sink, &g, 0);
+    mp_scoreboard_draw(&sink, &g, 0, 0);
     CHECK(board == 1 && find("Place") >= 0 && find("Name") >= 0 && find("Score") >= 0 && find("Kills") < 0 && find("Assists") < 0 && find("Deaths") < 0);
     CHECK(find("Tied for 3rd place with 3") >= 0 && said_y[find("Tied for 3rd place with 3")] < said_y[find("Place")]);   /* the title row: the score line */
     CHECK(said_c[find(MP_HUD_HUMAN_NAME)] != said_c[find("Gad8008")] && accent == 0);
@@ -102,11 +102,18 @@ int main(void) {
     g.team_score[1] = 9;
     CHECK(mp_carnage_first_team(&g) == 0);
     reset();
-    mp_scoreboard_draw(&sink, &g, 0);
+    mp_scoreboard_draw(&sink, &g, 0, 0);
     CHECK(find("Game ends in a draw") >= 0);   /* over: the outcome (strings 55-59) */
     { int xs[2] = { -1, -1 }, k = 0; for (int i = 0; i < said_n; i++) if (!strcmp(said[i], "Place") && k < 2) xs[k++] = said_x[i]; CHECK(k == 2 && xs[1] > xs[0]); }
     { int blue = -1; for (int i = 1; i < g.count; i++) if (g.p[i].team == 1) blue = i;   /* the human is red: red left, blue right */
       CHECK(g.p[0].team == 0 && blue > 0 && said_x[find(MP_HUD_HUMAN_NAME)] < said_x[find(mp_hud_name(&g, blue))]); }
+    /* her yes 11-10: under REC ROOM the scoreboard as the report: the rows MP_CARNAGE_REC_LINE apart, the name column MP_SCOREBOARD_REC_NAME wide, inside 640 */
+    reset();
+    mp_scoreboard_draw(&sink, &g, 0, 1);
+    { int xs[2] = { -1, -1 }, k = 0; for (int i = 0; i < said_n; i++) if (!strcmp(said[i], "Place") && k < 2) xs[k++] = said_x[i];
+      CHECK(k == 2 && xs[1] - xs[0] == 41 + MP_SCOREBOARD_REC_NAME + 71 + 30 + 30 && xs[0] >= 32 && xs[1] + 41 + MP_SCOREBOARD_REC_NAME + 71 + 30 <= 640 - 32); }
+    { int r0 = -1, r1 = -1; for (int i = 0; i < said_n; i++) if (said_x[i] == said_x[find(MP_HUD_HUMAN_NAME)]) { if (r0 < 0) r0 = said_y[i]; else if (r1 < 0 && said_y[i] != r0) r1 = said_y[i]; }
+      CHECK(r1 - r0 == MP_CARNAGE_REC_LINE); }
 
     printf("mp_carnage: %d failures\n", failures);
     return failures != 0;
