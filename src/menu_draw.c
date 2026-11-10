@@ -304,6 +304,7 @@ typedef struct { const char *label, *value; int two_line, dim; } list_item_t;   
 #define LIST_KEEP_GAP 14
 #define LIST_END_FIRST 32   /* #159: with LIST_ADJUST, the value is at its first step: the "<" hidden, its space kept (menu_row_ends) */
 #define LIST_END_LAST 64    /* ... at its last step: the ">" hidden */
+#define LIST_VALUE_MUTE 128 /* the value only, one step down (the footer hints' slate, not faint): a panel row's value that is not a status (ONLINE SETUP's "...", Gouache 11-10) */
 
 /* DOSSIER: the rule under a row, where the slab would end; selected: a paper rule and a 2 px slate tick left of the row (v2: no amber) */
 static void row_rule(const page_t *p, int base, int selected, int two_line) {
@@ -340,8 +341,8 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
     if (shift) opi_draw(s, PANEL_TEXT_X, base - PANEL_ROW_OFF + 1, 1, dim ? 0.5f : 1.0f);
     mw_text_fit(s, MW_FONT_ITEM, PANEL_TEXT_X + shift, base, it->label, colour, room - shift, pct, 60, 0);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    const int value_dim = dim || (it->dim & LIST_VALUE_DIM);   /* UI-13: SET UP MATCH's MAP that crossplay cannot play, the value alone faint */
-    const uint32_t value_colour = selected ? (value_dim && !dim ? (rules ? 0xff4a5866u : MW_ITEM) : colour) : value_dim ? MW_FAINT : MW_VALUE;
+    const int value_dim = dim || (it->dim & (LIST_VALUE_DIM | LIST_VALUE_MUTE));   /* UI-13: SET UP MATCH's MAP that crossplay cannot play, the value alone faint */
+    const uint32_t value_colour = selected ? (value_dim && !dim ? (rules ? 0xff4a5866u : MW_ITEM) : colour) : value_dim ? ((it->dim & LIST_VALUE_MUTE) && !dim ? MW_MUTE : MW_FAINT) : MW_VALUE;
 #else
     const uint32_t value_colour = selected ? colour : dim ? MW_FAINT : MW_VALUE;
 #endif
@@ -1805,6 +1806,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 }
 
 /* LEAVE MULTIPLAYER: B on the MULTIPLAYER page with a link up (leaving closes it; on dial-up, the phone line) */
+static const mw_hint_t hints_leave[2] = { { MW_BTN_A, "SELECT" }, { MW_BTN_B, "CANCEL" } };   /* Gouache 11-10: two rows need no UP/DOWN hint; B CANCEL and the version fit in both themes */
 static void page_mp_leave(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
     const int leave = m->mp_leave_row == MP_LEAVE_DISCONNECT;
@@ -1817,7 +1819,7 @@ static void page_mp_leave(page_t *p, const menu_t *m) {
     /* DISCONNECT pressed: the line is hung up on the close thread (up to 7 s on the modem), so the page says so until the link is down. */
     if (m->mp_start_wait == 2 || v->ind.state == NET_IND_LEAVING) { c.name = "DISCONNECTING"; c.note = "Hanging up. Please wait."; }
     card_draw(p, &c);
-    footer(p, hints_choose, 3, NULL, 0);
+    footer(p, hints_leave, 2, NULL, 0);
 }
 static const mw_hint_t hints_check_vmu[2]={{MW_BTN_A,"CHECK VMU"},{MW_BTN_B,"BACK"}};
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
@@ -1881,6 +1883,17 @@ static void setup_date(uint32_t utc, char out[16]) {
     snprintf(out, 16, "%04u-%02u-%02u", (unsigned)(y % 10000u), (unsigned)(mo % 100u), (unsigned)(d % 100u));
 }
 static const mw_hint_t hints_setup_wait[1] = { { MW_BTN_B, "CANCEL" } };
+/* The dot alone at the header's right end, no word and no bars (ONLINE SETUP, Gouache 11-10: the full title keeps its size; the page's note says the state).
+ * lost_said: the page's note says the link was lost; a lost link shows its red dot only then (red beside calm words tells two stories). */
+static void net_indicator_dot(const page_t *p, const menu_net_view_t *v, int lost_said) {
+    int quality = NET_Q_OKAY;   /* CONNECTING, JOINING, LEAVING */
+    switch (v->ind.state) {
+    case NET_IND_CONNECTING: case NET_IND_JOINING: case NET_IND_LEAVING: break;
+    case NET_IND_WAITING: case NET_IND_ONLINE: quality = v->ind.quality; break;
+    default: if (!lost_said) return; quality = NET_Q_BAD; break;   /* NET_IND_LOST, or no link after a lost one */
+    }
+    if (!net_blinks(v) || !((p->info->now / NET_BLINK_MS) & 1u)) net_dot(p->s, PANEL_VALUE_R - 4, NET_IND_BASE - 5, net_q_colour(quality));
+}
 /* MULTIPLAYER > ONLINE SETUP: one row (the card's action) and a card with the status. Set up: the VMU and the date it is valid until (every time the
  * console goes online it renews itself, so an active player never sees it lapse); not set up: the offer, then the gather, link and save of online_setup_card. */
 static void page_mp_setup(page_t *p, const menu_t *m) {
@@ -1888,9 +1901,10 @@ static void page_mp_setup(page_t *p, const menu_t *m) {
     static char slot[16], note[96], when[16];
     card_t c = { 0 };
     list_item_t row = { "CHECK VMU", NULL, 0, 0 };
-    const mw_hint_t *hints = hints_check_vmu; int hint_count = 2;
-    (void)m;
-    mp_title(p, "MULTIPLAYER", "ONLINE SETUP", "CONNECTION LOST");
+    const mw_hint_t *hints = hints_select; int hint_count = 2;   /* Gouache 11-10: the row names what A does, the footer says A SELECT (the version keeps its place) */
+    mp_title(p, "MULTIPLAYER", "ONLINE SETUP", NULL);   /* one title at one size, whatever the link does: the dot alone beside it */
+    const int lost = m->mp_net.lost || m->mp_net.ind.state == NET_IND_LOST;
+    net_indicator_dot(p, &m->mp_net, lost && v && v->state == DSET_SETUP_FAILED);
     const int idle = !v || v->state == DSET_IDLE || v->state == DSET_CANCELLED;
     if (!idle && v->state == DSET_READY) {
         c.name = "ONLINE SETUP";
@@ -1899,17 +1913,22 @@ static void page_mp_setup(page_t *p, const menu_t *m) {
         if (v->until) { setup_date(v->until, when); snprintf(note, sizeof note, "Set up. Valid until %s. It renews each time you go online.", when); }
         else snprintf(note, sizeof note, "Set up on this VMU. It renews each time you go online.");
         c.note = note;
-        row.label = "RENEW NOW"; hints = hints_setup_renew;
+        row.label = "RENEW NOW";
     } else if (idle) {
         c.name = "ONLINE SETUP"; c.note = "Checking the VMU..."; row.dim = LIST_DIM; hints = hints_setup_wait; hint_count = 1;
     } else {
         const int kind = online_setup_card(&c, slot, note);   /* 1: checking, 2: needs the player */
         c.name = "ONLINE SETUP";
         if (kind == 1 || v->state == DSET_SYNC || v->state == DSET_GATHER || v->state == DSET_CONNECTING || v->state == DSET_SAVING) { row.label = "SETTING UP..."; row.dim = LIST_DIM; hints = hints_setup_wait; hint_count = 1; }
-        else if (v->state == DSET_NEEDS_TRANSFER) { row.label = "SET UP"; hints = hints_set_up; }
-        else if (v->state == DSET_RENEW) { row.label = "RENEW NOW"; hints = hints_setup_renew; }   /* owner 11-09: was CHECK VMU only, a dead end */
+        else if (v->state == DSET_NEEDS_TRANSFER) row.label = DCON_TEXT_BUTTON;
+        else if (v->state == DSET_RENEW) row.label = "RENEW NOW";   /* owner 11-09: was CHECK VMU only, a dead end */
+        else if (v->state == DSET_SETUP_FAILED || v->state == DSET_CLOCK) row.label = "TRY AGAIN";   /* Gouache 11-10: CHECK VMU only on a VMU fault */
+        if (v->state == DSET_CONNECTING && m->mp_net.ind.state == NET_IND_CONNECTING && m->mp_net.trying == NET_LINK_MODEM) c.note = DCON_TEXT_DIALLING;
+#if !(defined(NET_MODEM_DIAG) && NET_MODEM_DIAG && defined(SERIAL_VERBOSE) && SERIAL_VERBOSE)
+        if (v->state == DSET_SETUP_FAILED && lost) c.note = DCON_TEXT_LOST;   /* a red dot never says it alone */
+#endif
     }
-    list_rows(p, &row, 1, 0);
+    list_row_at(p, p->list_top, &row, !(row.dim & LIST_DIM), 0);   /* a status row (dim) takes no bar: nothing to press */
     card_draw(p, &c);
     footer(p, hints, hint_count, NULL, 0);
 }
@@ -2151,12 +2170,15 @@ static void page_mp(page_t *p, const menu_t *m) {
 /* MULTIPLAYER (UI-13, MP ELF only; docs/archive/ui/MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type"): the three kinds of match, a hairline, CUSTOMISE and GAME OPTIONS. */
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
 /* The ONLINE SETUP row's value, from the last VMU check (none yet: no value). */
-static const char *online_setup_short(void) {
+static const char *online_setup_short(int *dim) {
     const directory_setup_view_t *v = menu_online_view ? menu_online_view() : NULL;
+    *dim = 0;
     if (!v) return NULL;
     if (v->state == DSET_READY || v->state == DSET_SYNC || v->state == DSET_CONNECTING || v->state == DSET_SAVING) return "SET UP";
-    if (v->state == DSET_NEEDS_TRANSFER) return "NOT SET UP";
-    return NULL;
+    if (v->state == DSET_NEEDS_TRANSFER || v->state == DSET_GATHER) return "NOT SET UP";
+    *dim = LIST_VALUE_MUTE;   /* Gouache 11-10: never blank beside SPARTAN and DEFAULT; what is not a status is the hints' slate */
+    if (v->state == DSET_IDLE || v->state == DSET_CHECKING || v->state == DSET_CANCELLED || v->state == DSET_CHANGED) return "...";   /* not checked yet */
+    return v->state == DSET_RENEW ? "RENEW" : "CHECK";   /* CHECK: no VMU, clock, full, unverified, unread, a failed setup */
 }
 #endif
 static void page_mp_hub(page_t *p, const menu_t *m) {
@@ -2176,15 +2198,19 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
     };
     char callsign[MP_CALLSIGN_CAP];
     mp_callsign(m, callsign);
+    int setup_dim = 0;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    const char *const setup_value = online_setup_short(&setup_dim);
+#endif
     const char *values[MP_HUB_ROWS] = { NULL, NULL, NULL, NULL, callsign,
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
-        online_setup_short(),
+        setup_value,
 #endif
         mpo_custom_any() ? "CUSTOM" : "DEFAULT" };
     const int row = m->mp_hub_row < MP_HUB_ROWS ? m->mp_hub_row : 0;
     begin(p, "MULTIPLAYER", 0, 0);
     for (int k = 0; k < MP_HUB_ROWS; k++) {
-        const list_item_t it = { names[k], values[k], 0, 0 };
+        const list_item_t it = { names[k], values[k], 0, k == MP_HUB_CUSTOM + 1 ? setup_dim : 0 };   /* MP_HUB_SETUP in a console setup build; setup_dim is 0 in any other */
         list_row_at(p, p->list_top + k * p->pitch + (k >= MP_HUB_CUSTOM ? MP_GAP : 0), &it, k == row, k);
     }
     mp_hairline(p, MP_HUB_CUSTOM);
