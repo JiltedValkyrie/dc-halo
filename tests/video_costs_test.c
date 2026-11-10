@@ -48,14 +48,19 @@ int main(void) {
         const double d = video_object_distance[i] > 0.0f ? video_object_distance[i] : 55.0;
         CHECK(c.cpu == (int)ceil(4.0 * d / 55.0 - 1e-9) && c.gpu == -1);
     }
-    /* the ordered rows never get cheaper going up the menu's order (the stored order of every row but the shadows and the wall shine, which the menu steps differently) */
+    /* the ordered rows never get cheaper going up the menu's order (the stored order of every row but the shadows and the wall shine, which the menu steps differently, and
+     * OBJECT DETAIL and OBJECT LIGHTING, checked in their own order below) */
     static const video_row_id_t ordered[] = { VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,
-                                              VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, VROW_PARTICLES };
+                                              VROW_CUTSCENE_DETAIL, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, VROW_PARTICLES };
     for (unsigned k = 0; k < sizeof(ordered) / sizeof(ordered[0]); k++)
         for (int v = 1; v < video_cost_values(ordered[k]); v++) {
             video_cost_t a, b; video_cost_value(ordered[k], v - 1, &a); video_cost_value(ordered[k], v, &b);
             CHECK(b.cpu >= a.cpu && b.gpu >= a.gpu && b.vram >= a.vram);
         }
+    for (int i = 1; i < VIDEO_LIGHTING_MENU; i++) {   /* OBJECT LIGHTING in the menu's order (video_lighting_order: ROOM, LAMPS, ROOM + LAMPS, MAX; LAMPS is stored after MAX) */
+        video_cost_t a, b; video_cost_value(VROW_OBJECT_LIGHTING, video_lighting_order[i - 1], &a); video_cost_value(VROW_OBJECT_LIGHTING, video_lighting_order[i], &b);
+        CHECK(b.cpu >= a.cpu && b.gpu >= a.gpu && b.vram >= a.vram);
+    }
     for (int i = 1; i < VIDEO_OBJECT_DETAIL_LEVELS; i++) {   /* OBJECT DETAIL in the menu's order (video_object_order: the two DYNAMIC values first) */
         video_cost_t a, b; video_cost_value(VROW_OBJECT_DETAIL, video_object_order[i - 1], &a); video_cost_value(VROW_OBJECT_DETAIL, video_object_order[i], &b);
         CHECK(b.cpu >= a.cpu && b.gpu >= a.gpu && b.vram >= a.vram);

@@ -57,7 +57,7 @@ class EnemyFarMeshTests(unittest.TestCase):
                         first, count = struct.unpack_from("<HH", blob, offsets[5]+far*8)
                         actual = sum(struct.unpack_from("<I", blob, offsets[6]+part*40+16)[0]//3 for part in range(first,first+count))
                         stored_vertices = sum(struct.unpack_from("<I", blob, offsets[6]+part*40+8)[0] for part in range(first,first+count))
-                        if tag in cut:   # not Halo's source geometry any more: the cut is Halo's super low reshaped by hand; never above the authored lowest PLUS her allowance
+                        if tag in cut or source.path in cm.CHARACTER_FAR_CUTS:   # (CHARACTER_FAR_CUTS: the Jackal's far tier, #254, a hand cut kept in models.pak itself) not Halo's source geometry any more: the cut is Halo's super low reshaped by hand; never above the authored lowest PLUS her allowance
                             # (her ruling 2026-10-29, docs/archive/graphics/PROP_REDUCTIONS.md "Far arms of the Warthog crew"): the seated crew's far arms may gain up to 40 triangles (the plain marine's
                             # elbow loop and girth, +32 / +36 per arm part, a30 / a50 / c10); other cuts only ever shrink, so their allowance is the same bound and stays unused.
                             extra_tris, extra_verts = 40, 40
