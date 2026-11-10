@@ -44,12 +44,13 @@ int main(void) {
     controls_bind(&a.controls.maps[SCHEME_FACE_MOVE], ACT_JUMP, 1, IN_KEY + KEY_SPACE);
     controls_bind(&a.controls.maps[SCHEME_KEY_MOUSE], ACT_FIRE, 0, IN_MOUSE + MOUSE_BTN_MIDDLE);
     a.video.hud_margin = 3;
+    a.video.hud_size = 2;   /* HUD SIZE: byte 344 bits 4-5 */
     a.video.widescreen = 1; a.video.res_index = 0; a.debug_info = 2; a.video.anti_aliasing = VIDEO_AA_2X;
     uint8_t blob[SETTINGS_SIZE];
     settings_pack(&a, blob);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
     assert(!b.music_enabled && b.music_volume == 3 && !b.effects_enabled);
-    assert(b.controls.scheme == SCHEME_FACE_MOVE && b.controls.invert_y && b.controls.look_sens == 9 && b.video.hud_margin == 3);
+    assert(b.controls.scheme == SCHEME_FACE_MOVE && b.controls.invert_y && b.controls.look_sens == 9 && b.video.hud_margin == 3 && b.video.hud_size == 2);
     assert(!memcmp(&a.controls, &b.controls, sizeof(a.controls)));   /* every binding, chord modifiers included, survives */
     assert(!(b.unlocks & (int)MENU_FLAG_SCHEME_ASKED) && (blob[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK) == MENU_FLAGS_NEW);   /* a fresh install has not been asked which controls it has (it has the 2026-10-24 shadow presets) */
     a.unlocks = MENU_UNLOCK_H2_CHIEF | (int)MENU_FLAG_SCHEME_ASKED; settings_pack(&a, blob);   /* the answer shares byte 321 with the unlocks, no version step */

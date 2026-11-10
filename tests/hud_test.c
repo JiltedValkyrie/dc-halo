@@ -73,6 +73,29 @@ static void test_geometry(void) {
     hud_bitmap_bounds(HUD_ANCHOR_BOTTOM_RIGHT, 20, 10, b); CHECK(b[0] == -20 && b[1] == -10 && b[2] == 0 && b[3] == 0);
 }
 
+/* HUD SIZE (hud_layout.h): 1.0 is OpenCE's placement to the pixel; 1.5 grows a corner offset from its corner (the inset stays), the centre never; 320x240 adds x1.25, capped at 150 % */
+static void test_hud_size(void) {
+    int x, y;
+    CHECK(hud_size == 1.0f && hud_size_of(0, 0) == 1.0f && hud_size_of(1, 0) == 1.25f && hud_size_of(2, 0) == 1.5f);
+    CHECK(hud_size_of(0, 1) == 1.25f && hud_size_of(1, 1) == 1.5f && hud_size_of(2, 1) == 1.5f && hud_size_of(9, 0) == 1.5f && hud_size_of(-1, 0) == 1.0f);
+    hud_layout_set_inset(24, 18);
+    hud_calculate_point(HUD_ANCHOR_BOTTOM_RIGHT, 30, 40, &x, &y); CHECK(x == 610 - 24 && y == 440 - 18);   /* 100 %: unscaled */
+    hud_size = 1.5f;
+    hud_calculate_point(HUD_ANCHOR_TOP_LEFT, 30, 40, &x, &y); CHECK(x == 24 + 45 && y == 18 + 60);
+    hud_calculate_point(HUD_ANCHOR_BOTTOM_RIGHT, 30, 40, &x, &y); CHECK(x == 640 - 24 - 45 && y == 480 - 18 - 60);
+    hud_calculate_point(HUD_ANCHOR_CENTER, -5, 7, &x, &y); CHECK(x == 315 && y == 247);   /* the crosshair's centre never grows */
+    hud_placement_t pl; memset(&pl, 0, sizeof(pl)); pl.x = 10; pl.y = 10; pl.sx = 1.0f; pl.sy = 1.0f;
+    hud_draw_t d; memset(&d, 0, sizeof(d)); d.corner = HUD_ANCHOR_TOP_LEFT; d.placement = &pl; d.scale = 1.0f;
+    float qx[4], qy[4];
+    hud_quad(&d, 20.0f, 8.0f, qx, qy); CHECK(qx[0] == 24.0f + 15.0f && qx[1] == qx[0] + 30.0f && qy[2] == qy[0] + 12.0f);   /* a corner sprite x1.5 */
+    d.corner = HUD_ANCHOR_CENTER; d.has_point = 1; d.px = 320; d.py = 240;
+    hud_quad(&d, 20.0f, 8.0f, qx, qy); CHECK(qx[1] - qx[0] == 20.0f);   /* a centre sprite: its own size */
+    hud_size = 1.0f;
+    d.corner = HUD_ANCHOR_TOP_LEFT; d.has_point = 0;
+    hud_quad(&d, 20.0f, 8.0f, qx, qy); CHECK(qx[0] == 34.0f && qx[1] - qx[0] == 20.0f);   /* back to 100 %: OpenCE's */
+    hud_layout_set_inset(0, 0);
+}
+
 /* HUD MARGIN (hud_layout_set_inset): corner anchors move in from the edges, CENTER does not, 0 is OpenCE's own placement */
 static void test_inset(void) {
     int x, y;
@@ -877,6 +900,7 @@ int main(int argc, char **argv) {
     test_item_name();
     test_geometry();
     test_inset();
+    test_hud_size();
     test_flash();
     test_pistol();
     test_timer();

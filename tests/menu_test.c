@@ -1173,7 +1173,7 @@ int main(void) {
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && video_res_width[m.video.res_index] == 640);
     assert(video_res_width[0] == 320);   /* the 320x240 video mode */
     /* the tabs (menu.h video_tab_rows): at most 6 rows, QUALITY only on DISPLAY, every option on exactly one tab */
-    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 9);
+    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 10);
     assert(video_tab_row_count[VIDEO_TAB_DISTANCE] == 5 && video_tab_rows[VIDEO_TAB_DISTANCE][1] == VROW_OBJECT_DISTANCE && video_tab_rows[VIDEO_TAB_DISTANCE][2] == VROW_FAR_PROPS);
     /* FAR PROPS (user 2026-10-29): every preset ON, a new install ON, the row toggles and reads CUSTOM */
     for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_presets[p].far_props == 1);
@@ -1296,8 +1296,17 @@ int main(void) {
     assert(m.video.hud_margin == HUD_MARGIN_MAX);
     for (int i = 0; i < 6; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.hud_margin == 0);
-    /* FILTER (#155): DISPLAY row 7, after HUD MARGIN and before RESTORE DEFAULTS. OFF / CRT (FLATSCREEN) / AERIALS (was DAD'S TV) / REC ROOM (#199, was GRAMPA'S TV): LEFT / RIGHT stop at the ends, A wraps (as HUD MARGIN) */
-    assert(video_tab_rows[VIDEO_TAB_DISPLAY][6] == VROW_HUD_MARGIN && video_tab_rows[VIDEO_TAB_DISPLAY][7] == VROW_FILTER && video_tab_rows[VIDEO_TAB_DISPLAY][8] == VROW_DEFAULTS);
+    /* HUD SIZE (her ask 2026-11-09, Gouache spec): DISPLAY row 7, under HUD MARGIN; 100 % default, 150 % the end, LEFT / RIGHT stop, not a preset's */
+    vgo(&m, VROW_HUD_SIZE);
+    assert(m.video.hud_size == 0);
+    tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
+    assert(m.video.hud_size == HUD_SIZE_MAX);
+    { int keep = m.video.hud_size; video_apply_preset(&m.video, VIDEO_PRESET_PERFORMANCE); assert(m.video.hud_size == keep); video_apply_preset(&m.video, VIDEO_PRESET_DEFAULT); }
+    for (int i = 0; i < 4; ++i) tap(&m, INPUT_LEFT);
+    assert(m.video.hud_size == 0);
+    /* FILTER (#155): DISPLAY row 8, after HUD MARGIN and before RESTORE DEFAULTS. OFF / CRT (FLATSCREEN) / AERIALS (was DAD'S TV) / REC ROOM (#199, was GRAMPA'S TV): LEFT / RIGHT stop at the ends, A wraps (as HUD MARGIN) */
+    assert(video_tab_rows[VIDEO_TAB_DISPLAY][6] == VROW_HUD_MARGIN && video_tab_rows[VIDEO_TAB_DISPLAY][7] == VROW_HUD_SIZE && video_tab_rows[VIDEO_TAB_DISPLAY][8] == VROW_FILTER &&
+           video_tab_rows[VIDEO_TAB_DISPLAY][9] == VROW_DEFAULTS && video_tab_row_count[VIDEO_TAB_DISPLAY] == 10);
     { menu_t f; menu_init(&f); assert(f.video.crt_filter == VIDEO_CRT_OFF && VIDEO_CRT_COUNT == 4); }   /* default OFF */
     vgo(&m, VROW_FILTER);
     assert(m.video.crt_filter == VIDEO_CRT_OFF);
@@ -1641,13 +1650,13 @@ int main(void) {
     /* DISPLAY again; RESTORE DEFAULTS restores every tab's options (and the display ones), the last row of DISPLAY */
     m.video.particles = 0; m.video.reflection_vehicles = VIDEO_REFL_BASIC; m.video.draw_distance = 2;
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0);
-    for (int i = 0; i < 8; ++i) tap(&m, INPUT_DOWN);
-    assert(m.video_row == 8 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
+    for (int i = 0; i < 9; ++i) tap(&m, INPUT_DOWN);
+    assert(m.video_row == 9 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* an action row: only A */
     m.video.crt_filter = VIDEO_CRT_TV;   /* FILTER is a video option too: RESTORE DEFAULTS sets it OFF */
     assert(m.weapon_shake == 0);   /* WEAPON SHAKE (#197): EFFECTS row, RESTORE DEFAULTS sets it ON */
     tap(&m, INPUT_ACCEPT);
-    assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT && m.video.crt_filter == VIDEO_CRT_OFF && m.weapon_shake == 1);
+    assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT && m.video.hud_size == 0 && m.video.crt_filter == VIDEO_CRT_OFF && m.weapon_shake == 1);
     assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced's */
     assert(m.video.draw_distance == VIDEO_DRAW_DEFAULT && m.video.object_detail == VIDEO_OBJECT_DETAIL_DEFAULT &&
            m.video.particles == VIDEO_PARTICLE_DEFAULT && m.video.flash_objects &&
@@ -1862,8 +1871,8 @@ int main(void) {
     assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_PERFORMANCE && m.video.res_index == 0 && m.page == PAGE_VIDEO);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
     assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_FIDELITY && m.video.res_index == 0);
-    m.video.res_index = 1; m.video_row = 8;   /* RESTORE DEFAULTS keeps the running game's resolution */
-    assert(video_tab_rows[0][8] == VROW_DEFAULTS);
+    m.video.res_index = 1; m.video_row = 9;   /* RESTORE DEFAULTS keeps the running game's resolution */
+    assert(video_tab_rows[0][9] == VROW_DEFAULTS);
     tap(&m, INPUT_ACCEPT);
     assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_DEFAULT && m.video.res_index == 1 && m.page == PAGE_VIDEO);
     m.video.res_index = 0; tap(&m, INPUT_ACCEPT);
