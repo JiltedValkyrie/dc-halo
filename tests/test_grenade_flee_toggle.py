@@ -30,7 +30,7 @@ class GrenadeFleeToggle(unittest.TestCase):
         self.assertIn("ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);", read("src/level.c"))
         menu_c = read("src/menu.c")
         self.assertIn("{ VROW_DEBUG_GRENADE_FLEE, MENU_DBG_GRENADE_FLEE } };", menu_c)
-        self.assertIn("{ VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_GRENADE_FLEE },", menu_c)
+        self.assertIn("{ VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_GRENADE_FLEE,", menu_c)   # the flashlight rows follow it (F-FLASH-TUNE)
         self.assertIn("case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE:\n", menu_c)   # the MP ELF greys it
         draw = read("src/menu_draw.c")
         self.assertIn('*label = "GRENADE FLEE";', draw)

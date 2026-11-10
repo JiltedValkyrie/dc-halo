@@ -950,6 +950,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
         case VROW_DEBUG_KEEPNAMES: case VROW_DEBUG_SERIAL: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_SKULL_GRUNT:
+        case VROW_FLASH_BEAM: case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER:
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
             *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : video_aa_locked(v) ? "Off with AERIALS. Next load." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths edges, HUD too. Next load." : "No edge smoothing.";
@@ -1024,6 +1025,24 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "SURFACE REJECT OFF";
             *note = "Collision tests every nearby surface in full instead of skipping those clearly out of reach. Same result, slower. At once.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_REJECT_OFF ? "ON" : "OFF"); break;
+        case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: {   /* F-FLASH-TUNE (flashlight_tune.h): this session only */
+            static const char *const names[FLT_ROWS] = { "FLASHLIGHT CORE", "FLASHLIGHT EDGE", "FLASHLIGHT REACH", "FLASHLIGHT AMBER", "FLASHLIGHT POWER" };
+            static const char *const notes[FLT_ROWS] = { "Full strength this far off the aim. Not saved.", "The light ends this far off the aim. Not saved.", "How far the light carries. Not saved.",
+                                                         "Warmth of the light. 0% is white. Not saved.", "How strong the light is. Not saved." };
+            const int r = (int)id - VROW_FLASH_CORE, n = flt_value(r, v->flash_tune[r]);
+            *label = names[r];
+            *note = notes[r];
+            if (r == FLT_REACH) snprintf(value, cap, "< %d M >", (int)((float)n * FLT_METRES_PER_WU + 0.5f));
+            else snprintf(value, cap, r <= FLT_EDGE ? "< %d DEG >" : "< %d%% >", n);
+            break;
+        }
+        case VROW_FLASH_BEAM: {
+            static const char *const beams[FLT_BEAMS + 1] = { "< CUSTOM >", "< XBOX >", "< SPOT A >", "< SPOT B >" };
+            *label = "FLASHLIGHT BEAM";
+            *note = "Three ready shapes, wide to tight. Not saved.";
+            snprintf(value, cap, "%s", beams[flt_beam_of(v->flash_tune) + 1]);
+            break;
+        }
         case VROW_DEBUG_GRENADE_FLEE:
             *label = "GRENADE FLEE";
             *note = "Enemies dive or run from a live grenade. Slower. At once.";

@@ -250,6 +250,7 @@ int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debu
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_LADDER:
         case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION:
         case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE:
+        case VROW_FLASH_BEAM: case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER:   /* F-FLASH-TUNE: never in a match */
         case VROW_TOOL_TELEPORT: case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
         case VROW_TOOL_GIVE_SHIELD: case VROW_TOOL_GIVE_CAMO: case VROW_TOOL_THEATRE: case VROW_SKULL_GRUNT: return 1;
         default: return 0;
@@ -298,15 +299,16 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE, VROW_EYE_ADAPT },   /* WEAPON SHAKE: #197, from CONTROLS; EYE ADAPT #218 (campaign ELF only) */
 #endif
     { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER },   /* INFO */
-    { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_GRENADE_FLEE },   /* RENDER (FLASHLIGHT SENSITIVITY moved to OBJECTS, a release row since HALOCFG v43; GRENADE FLEE #122) */
+    { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_GRENADE_FLEE,   /* RENDER (FLASHLIGHT SENSITIVITY moved to OBJECTS, a release row since HALOCFG v43; GRENADE FLEE #122) */
+      VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER },   /* F-FLASH-TUNE: the flashlight's look, this session only */
     { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON },   /* COMPARE */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE },   /* TOOLS */
     { VROW_SKULL_GRUNT },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 8, 3, 11, 7, 3, 9, 9, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 8, 3, 11, 7, 9, 9, 9, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 8, 3, 5, 7, 3, 9, 9, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 8, 3, 5, 7, 9, 9, 9, 1 };
 #endif
 #endif
 const int video_object_order[VIDEO_OBJECT_DETAIL_LEVELS] = { VIDEO_OBJECT_DYNAMIC, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY, VIDEO_OBJECT_XTREME };
@@ -694,6 +696,7 @@ void menu_sanitize(menu_t *m) {
 #endif
     m->video.shader_mip_bias = m->video.shader_mip_bias != 0;
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
+    if (!menu_dev_image) memset(m->video.flash_tune, 0, sizeof(m->video.flash_tune));   /* F-FLASH-TUNE: a release image draws the release beam */
     m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
     m->video.debug_upfails = menu_dev_image && m->video.debug_upfails != 0;
     m->video.debug_serial = menu_dev_image && m->video.debug_serial != 0;
@@ -783,6 +786,11 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_VEHICLE_PARTICLES: return ends_at(v->vehicle_particles, VIDEO_VEHICLE_PARTICLE_COUNT);
         case VROW_FLASHLIGHT_SENS: return ends_at(v->flash_sens, VIDEO_FLASH_SENS_COUNT);
         case VROW_DEBUG_LADDER: return ends_at(v->debug_ladder, MENU_DBG_LADDER_STEPS);
+        case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: {   /* F-FLASH-TUNE */
+            const int r = (int)id - VROW_FLASH_CORE;
+            return ends_at(flt_index(r, v->flash_tune[r]), flt_rows[r].count);
+        }
+        case VROW_FLASH_BEAM: { const int b = flt_beam_of(v->flash_tune); return b < 0 ? 0u : ends_at(b, FLT_BEAMS); }   /* CUSTOM: both ways lead to SPOT A */
         case VROW_TOOL_THEATRE: return ends_at(menu_theatre_pick, THEATRE_SCENES);
         case VROW_TOOL_TELEPORT: return ends_at(menu_debug_pick, menu_debug_clusters);
         case VROW_ANTI_ALIASING: return ends_at(v->anti_aliasing, VIDEO_AA_COUNT);
@@ -2416,6 +2424,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_FLASHLIGHT: m->video.flash_objects ^= 1; break;
             case VROW_FLASHLIGHT_SENS:   /* 50 .. 200 %, a plain option (no QUALITY preset sets it; OBJECTS tab, a release row since HALOCFG v43); applies at once (level.c video_apply_options) */
                 if (!step_option(&m->video.flash_sens, VIDEO_FLASH_SENS_COUNT, movement, accept)) return MENU_SILENT;
+                break;
+            case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: {   /* F-FLASH-TUNE: LEFT / RIGHT step, A does nothing; applies at once (level.c video_apply_options) */
+                const int r = (int)video_tab_rows[m->video_tab][*row] - VROW_FLASH_CORE;
+                if (!menu_dev_image || accept || !flt_move(&m->video.flash_tune[r], r, (movement & INPUT_LEFT) ? -1 : 1)) return MENU_SILENT;
+                break;
+            }
+            case VROW_FLASH_BEAM:   /* the three ready shapes: sets CORE, EDGE and REACH */
+                if (!menu_dev_image || accept || !flt_beam_move(m->video.flash_tune, (movement & INPUT_LEFT) ? -1 : 1)) return MENU_SILENT;
                 break;
             case VROW_DEBUG_INFO:   /* OFF -> SIMPLE -> VERBOSE -> ASSETS -> FOGGY -> KOS; LEFT steps back */
                 if (!menu_dev_image) return MENU_SILENT;

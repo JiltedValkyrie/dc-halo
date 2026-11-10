@@ -452,8 +452,12 @@ OpenCE source: `units.c:6196-6301` (integrated light power ramps up 1/6 and down
 
 The `ligh` tag `characters\cyborg\flashlight_cyborg` was read (`tools/assets/halotags.py dump ligh`): radius 6.0 wu, falloff angle
 0.349066 rad (20 degrees, full strength), cutoff angle 0.785398 rad (45 degrees, light ends), colour white, flags 25 (dynamic, supersize in
-first person, is first person flashlight; `dont_light_own_object`, bit 2 of `object_lights.c:195-202`, is NOT set). `FLASHLIGHT_RADIUS`,
-`FLASHLIGHT_COS2_INNER` (cos^2 20 degrees) and `FLASHLIGHT_COS2_OUTER` (cos^2 45 degrees) in `flashlight.h` come from it, and the beam is
+first person, is first person flashlight; `dont_light_own_object`, bit 2 of `object_lights.c:195-202`, is NOT set). Halo: DCE DEPARTURE (her pick
+2026-11-10, SPOT A: the tag's 90 degree cone read as a tall wash, she wants a spotlight): `FLASHLIGHT_RADIUS` 5 wu (the tag: 6),
+`FLASHLIGHT_COS2_INNER` cos^2 14 degrees (the tag: 20) and `FLASHLIGHT_COS2_OUTER` cos^2 30 degrees (the tag: 45) in `flashlight.h`. A dev image's
+SETTINGS > DEBUG > RENDER rows (F-FLASH-TUNE, `flashlight_tune.h`: FLASHLIGHT BEAM XBOX / SPOT A / SPOT B, CORE, EDGE, REACH, AMBER, POWER) change the
+look for the session (`flashlight_look`, no save byte); XBOX is the tag's cone. Per vertex, a tight cone can fall between the vertices of a large wall
+triangle: the 16 degree fade ring (14 to 30) is what still reaches them, and EDGE widens it. The beam is
 white in the tag. `FLASHLIGHT_STRENGTH` (0.425 since 2026-11-10, her order: half of the 0.85 before; the peak added to the red channel) is a Dreamcast choice: OpenCE multiplies N.L diffuse by the light
 colour, the port has only a vertex colour to add to. Halo: DCE DEPARTURE (her order 2026-11-10, "a little more amber, only just"): green takes 0.96 and blue 0.88 of the beam
 (`FLASHLIGHT_TINT_G`, `FLASHLIGHT_TINT_B`, `flashlight_add`); the tag's colour is white.

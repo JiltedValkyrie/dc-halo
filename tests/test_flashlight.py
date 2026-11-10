@@ -39,6 +39,33 @@ class FlashlightTests(unittest.TestCase):
         self.assertEqual(text.count("flashlight_term(&flash, p.x, p.y, p.z)"), 4)
         self.assertNotIn("r += f; g += f; b += f;", text)
 
+    def test_tuning_rows_are_dev_only_and_never_saved(self):
+        """F-FLASH-TUNE (her order 2026-11-10): the DEBUG > RENDER flashlight rows. Defaults = the release look, no save byte, the campaign's dev images only."""
+        tune = (ROOT / "src/flashlight_tune.h").read_text(encoding="utf8")
+        self.assertIn("{ 10, 4, { 6, 8, 10, 12, 14, 16, 18, 20, 24, 28 } },", tune)   # default 14 degrees (SPOT A)
+        self.assertIn("{ 11, 5, { 16, 18, 20, 22, 26, 30, 35, 40, 45, 50, 60 } },", tune)   # default 30 degrees
+        self.assertIn("static const uint8_t flt_beams[FLT_BEAMS][3] = { { 20, 45, 6 }, { 14, 30, 5 }, { 10, 22, 4 } };", tune)
+        head = (ROOT / "src/flashlight.h").read_text(encoding="utf8")
+        for line in ("#define FLASHLIGHT_RADIUS 5.0f", "#define FLASHLIGHT_COS2_OUTER 0.75f", "#define FLASHLIGHT_COS2_INNER 0.941474f"):
+            self.assertIn(line, head)   # SPOT A is the release look (her pick 2026-11-10)
+        self.assertNotIn("#include <sh4zam", tune)   # portable: menu.c and the host menu tests read it
+        settings = (ROOT / "src/settings.c").read_text(encoding="utf8")
+        self.assertNotIn("flash_tune", settings)
+        text = (ROOT / "src/level.c").read_text(encoding="utf8")
+        self.assertIn("flashlight_look_steps(video && menu_dev_image && !mp_mode ? video->flash_tune : NULL);", text)
+        self.assertEqual(text.count("flashlight_look.radius"), 2)   # the chunk and the model reach gates follow the look
+        menu = (ROOT / "src/menu.c").read_text(encoding="utf8")
+        self.assertIn("if (!menu_dev_image) memset(m->video.flash_tune, 0, sizeof(m->video.flash_tune));", menu)
+        mp_table = menu.split("const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {")[1].split("};")[0]
+        self.assertNotIn("VROW_FLASH_CORE", mp_table)   # the MULTIPLAYER ELF's table: no flashlight rows
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf8")
+        notes = draw.split("static const char *const notes[FLT_ROWS] = {")[1].split("};")[0]
+        self.assertIn('*note = "Three ready shapes, wide to tight. Not saved.";', draw)
+        for note in ("Full strength this far off the aim. Not saved.", "The light ends this far off the aim. Not saved.", "How far the light carries. Not saved.",
+                     "Warmth of the light. 0% is white. Not saved.", "How strong the light is. Not saved."):
+            self.assertIn('"' + note + '"', notes)
+            self.assertLessEqual(len(note), 60)   # the menu note rule
+
     def test_ambient_floor_off_by_default(self):
         """F-AMBIENT-FLOOR: OpenCE has no ambient floor; the world vertices take it only in a compare build (-DAMBIENT_FLOOR_ON=1). CHIEF LIGHT rows in verbose images only."""
         text = (ROOT / "src/level.c").read_text(encoding="utf8")
