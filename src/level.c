@@ -16389,11 +16389,12 @@ static float corpse_fade_alpha(const corpse_t *c) {
 /* Characters behind walls (Dreamcast departure, the user's ruling 2026-10-19; docs/PERF_NOTES.md): OpenCE draws an object whose cluster the
  * portals reach (render visibility), so a crewman behind a bulkhead in a visible room is drawn whole, about 1 ms of skinned vertices. A
  * gameplay actor or a body is skipped only when it is wholly hidden: seven sight rays from the eye (coll_trace_vision: the solid BSP hull;
- * glass and force fields, material types 9 and 10, let the ray through) to its feet, chest and head and to both sides of its chest and
+ * glass and force fields, material types 9 and 10, let the ray through; and objcoll_trace: placed scenery with a collision model, the trees
+ * and rocks of c10's swamp, b13 her order, as the AI's own sight test world_trace_sight) to its feet, chest and head and to both sides of its chest and
  * head (its radius plus a margin, across the view) are all blocked. A partly visible enemy is always drawn (the user's rule: never cull a
  * target that peeks out). Never culled: an actor shooting at the player, anything closer than OCCL_NEAR. Each is re-tested every
  * OCCL_RETEST frames, staggered, and stays drawn OCCL_HOLD frames after a ray last reached it, so nobody pops in late stepping out of
- * cover. Doors and scenery do not hide anything (not in the ray). Cutscenes are not tested. */
+ * cover. Doors do not hide anything (not in the ray). Cutscenes are not tested. */
 #define OCCL_RETEST 4
 #define OCCL_HOLD 15
 #define OCCL_NEAR 4.0f
@@ -16404,8 +16405,10 @@ static uint32_t occl_frame, prof_occluded, occluded_f;
 static int sight_ray_clear(const float to[3]) {
     float from[3] = { cam[0], cam[1], cam[2] }, end[3] = { to[0], to[1], to[2] };
     for (int hop = 0; hop < 3; hop++) {   /* through at most a few panes of glass */
-        coll_trace_t t;
-        if (!coll_trace_vision(from, end, &t)) return 1;
+        coll_trace_t t, s;
+        const int wall = coll_trace_vision(from, end, &t);
+        if (objcoll_trace(from, end, 0.0f, &s) && (!wall || s.fraction < t.fraction)) return 0;   /* scenery first: a tree or a rock hides (no glass in it) */
+        if (!wall) return 1;
         if (t.material != 9 && t.material != 10) return 0;
         for (int k = 0; k < 3; k++) from[k] = shz_lerpf(from[k], end[k], t.fraction);
         float dx = end[0] - from[0], dy = end[1] - from[1], dz = end[2] - from[2];
