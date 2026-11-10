@@ -60,6 +60,47 @@ const opence_stock_map_t *opence_content_session_map(const opence_session_t *s) 
     }
     return NULL;
 }
+/* Host-owned values (broadband): the host runs score, clock, respawns and postgame, the client enforces none of them
+ * (opence_level_authority.inc mp_native_rules takes the host's scores and postgame; a respawn is the host's new unit).
+ * These may differ from the stock Slayer bytes; every other byte must match. Offsets: universal_variant from
+ * map_rules+156 (game_engine.h:66, after the 4-byte engine index), game_variant_options from ending+8 (game_engine.h:247).
+ *   variant +20 respawn_time_growth  long, 0..30 s of ticks: the host's respawn timer
+ *   variant +24 respawn_time         long, 0..60 s of ticks: the host's respawn timer (Quick Slay: 90)
+ *   variant +28 suicide_penalty      long, 0..60 s of ticks: the host's respawn timer after a suicide (stock 300)
+ *   variant +40 score_to_win         long, 1..999: the host ends the game (Quick Slay: 10)
+ *   variant +52 no_death_bonus       0/1: the host's scoring
+ *   variant +53 no_kill_penalty      0/1: the host's scoring
+ *   options +0  time_limit           short minutes, 0..120: the host's clock (Quick Slay: 5)
+ *   options +4  friendly_fire_penalty short seconds 0..60: the host's respawn timer (free for all: never applied)
+ *   options +6  vehicle_respawn_time short seconds 0..600: no vehicle in an on-foot profile, the host's when there are
+ * Still refused: teams, lives, health, weapon/vehicle sets, the loadout and map weapons (starting equipment the
+ * client cannot honour), radar and other presentation flags, kill_in_order, every mode/Infection/Gun Game byte and
+ * any unknown byte. The modem keeps the exact stock or Quick Slay bytes. */
+enum { HOST_OWNED_VARIANT_LONGS = 4, HOST_OWNED_OPTION_SHORTS = 3 };
+static const struct { uint8_t at; uint32_t most; } host_owned_variant[HOST_OWNED_VARIANT_LONGS] = {
+    { 20, 900u }, { 24, 1800u }, { 28, 1800u }, { 40, 999u } };
+static const struct { uint8_t at; uint16_t most; } host_owned_option[HOST_OWNED_OPTION_SHORTS] = {
+    { 0, 120u }, { 4, 60u }, { 6, 600u } };
+static int host_owned_variant_byte(unsigned i) {
+    for (unsigned k = 0; k < HOST_OWNED_VARIANT_LONGS; ++k)
+        if (i >= host_owned_variant[k].at && i < host_owned_variant[k].at + 4u) return 1;
+    return i == 52 || i == 53;
+}
+static int host_owned_option_byte(unsigned i) {
+    for (unsigned k = 0; k < HOST_OWNED_OPTION_SHORTS; ++k)
+        if (i >= host_owned_option[k].at && i < host_owned_option[k].at + 2u) return 1;
+    return 0;
+}
+static int host_owned_values_fit(const opence_settings_t *s) {
+    for (unsigned k = 0; k < HOST_OWNED_VARIANT_LONGS; ++k)
+        if (le32(s->map_rules + 156 + host_owned_variant[k].at) > host_owned_variant[k].most) return 0;
+    if (!le32(s->map_rules + 156 + 40)) return 0; /* a score to win of 0 is not a Slayer the host can end */
+    if (s->map_rules[156 + 52] > 1 || s->map_rules[156 + 53] > 1) return 0;
+    for (unsigned k = 0; k < HOST_OWNED_OPTION_SHORTS; ++k)
+        if (le16(s->ending + 8 + host_owned_option[k].at) > host_owned_option[k].most) return 0;
+    return 1;
+}
+static int rules_match_loose(const opence_settings_t *s, unsigned profile);
 static int rules_match(const opence_settings_t *s, unsigned profile) {
     static const uint8_t variant[80] = {
         [0] = 2, [8] = 3, [28] = 0x2c, [29] = 1,
@@ -108,6 +149,17 @@ static int rules_match(const opence_settings_t *s, unsigned profile) {
         le16(s->map_rules + 240) <= 3 &&
         le16(s->map_rules + 242) >= 1 && le16(s->map_rules + 242) <= OPENCE_SESSION_PLAYERS + dedicated;
 }
+/* rules_match with the host-owned values free (within their ranges): a copy of the settings with those bytes put back
+ * to the stock ones must match exactly. */
+static int rules_match_loose(const opence_settings_t *s, unsigned profile) {
+    if (!host_owned_values_fit(s)) return 0;
+    opence_settings_t stock = *s; /* a stack copy (562 B during admission): no resident cost */
+    for (unsigned i = 0; i < 80; ++i) if (host_owned_variant_byte(i)) stock.map_rules[156 + i] = 0;
+    for (unsigned i = 0; i < 44; ++i) if (host_owned_option_byte(i)) stock.ending[8 + i] = 0;
+    stock.map_rules[156 + 28] = 0x2c; stock.map_rules[156 + 29] = 1; /* stock suicide_penalty 300 */
+    stock.map_rules[156 + 40] = 15;                                     /* stock score_to_win 15 */
+    return rules_match(&stock, profile);
+}
 int opence_content_profile(const opence_session_t *s, unsigned profile,
                            uint32_t implemented, opence_profile_t *out) {
     if (!out) return OPENCE_CONTENT_BAD_STATE;
@@ -118,7 +170,8 @@ int opence_content_profile(const opence_session_t *s, unsigned profile,
     if (!map) return OPENCE_CONTENT_BAD_MAP;
     if ((profile != OPENCE_PROFILE_SLAYER && profile != OPENCE_PROFILE_ON_FOOT &&
          profile != OPENCE_PROFILE_ON_FOOT_WEAPONS) ||
-        !rules_match(v, profile)) return OPENCE_CONTENT_BAD_RULES;
+        !(rules_match(v, profile) || (opence_session_player_cap(s) > OPENCE_XP_MODEM_PLAYERS && rules_match_loose(v, profile))))
+        return OPENCE_CONTENT_BAD_RULES;
     /* 2 to the session's cap of players (a modem: 2), one machine each, one of them this console's. */
     const unsigned count = v->player_count;
     if (count < 2 || count > opence_session_player_cap(s) || s->player_count != count || s->machine >= 128)

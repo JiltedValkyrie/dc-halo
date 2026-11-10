@@ -32,6 +32,7 @@ static opence_session_t session(const uint8_t *native) {
     s.settings.player_slots[0] = 3; s.settings.player_slots[1] = 7;
     s.settings.players[0][31] = 3; s.settings.players[1][31] = 7;
     s.settings.players[0][28] = 0; s.settings.players[1][28] = 1;
+    s.player_cap = OPENCE_XP_MODEM_PLAYERS; /* a modem's session: the exact contract, two players */
     return s;
 }
 /* F-XP-SHORT-SLAYER. Compact rule bytes: map_rules[156 + 24] respawn_time s32, [156 + 40]
@@ -149,6 +150,77 @@ static int short_slayer_checks(const uint8_t *stock_native, const uint8_t *quick
     printf("opence_content short slayer: %u failures; cases=%zu\n", failures, sizeof(cases) / sizeof(cases[0]));
     return failures ? 1 : 0;
 }
+/* Broadband (session cap OPENCE_XP_PLAYERS): host-owned rule values may differ within their ranges, everything else stays exact,
+ * and a roster of 2..8 players with one local is taken. The modem cases above are unchanged. */
+static void put16le(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void broadband_checks(const uint8_t *stock_native) {
+    opence_session_t s = session(stock_native), t;
+    s.player_cap = 0;
+    CHECK(rules(&s, OPENCE_PROFILE_SLAYER) == 0);
+    static const struct { uint32_t respawn, score; uint16_t minutes; int ok; } cases[] = {
+        {90, 15, 0, 1}, {0, 10, 0, 1}, {0, 15, 5, 1}, {60, 25, 10, 1}, {1800, 999, 120, 1}, {150, 1, 0, 1},
+        {1801, 15, 0, 0}, {0, 1000, 0, 0}, {0, 0, 0, 0}, {0, 15, 121, 0}, {90u | 0x80000000u, 10, 5, 0}, {90, 10, 0xffffu, 0},
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        t = s; set3(&t, cases[i].respawn, cases[i].score, cases[i].minutes);
+        if (rules(&t, OPENCE_PROFILE_SLAYER) != (cases[i].ok ? 0 : OPENCE_CONTENT_BAD_RULES)) {
+            fprintf(stderr, "broadband case %u (%u,%u,%u)\n", i, cases[i].respawn, cases[i].score, cases[i].minutes); ++failures;
+        }
+        t.player_cap = OPENCE_XP_MODEM_PLAYERS;   /* the same game on a modem: stock or the exact Quick Slay only */
+        const int exact = (cases[i].respawn == 0 && cases[i].score == 15 && cases[i].minutes == 0);
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == (exact ? 0 : OPENCE_CONTENT_BAD_RULES));
+    }
+    /* each accepted field, one at a time (universal_variant from map_rules+160, options from ending+8) */
+    t = s; put32(t.settings.map_rules + 156 + 20, 300); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);  /* respawn growth */
+    t = s; put32(t.settings.map_rules + 156 + 28, 0); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);    /* suicide penalty */
+    t = s; t.settings.map_rules[156 + 52] = 1; t.settings.map_rules[156 + 53] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);
+    t = s; put16le(t.settings.ending + 8 + 4, 30); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);       /* team-kill respawn */
+    t = s; put16le(t.settings.ending + 8 + 6, 120); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);      /* vehicle respawn */
+    /* still refused: what the client cannot play or does not know */
+    t = s; t.settings.map_rules[156 + 4] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* teams */
+    t = s; put32(t.settings.map_rules + 156 + 32, 3); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES); /* lives */
+    t = s; t.settings.map_rules[156 + 39] = 0x40; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES); /* health */
+    t = s; put32(t.settings.map_rules + 156 + 44, 2); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES); /* weapon set */
+    t = s; t.settings.map_rules[156 + 54] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);  /* kill in order */
+    t = s; t.settings.map_rules[156 + 52] = 2; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);  /* not a boolean */
+    t = s; t.settings.ending[8 + 9] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);         /* radar players */
+    t = s; t.settings.ending[8 + 24] = 3; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);        /* loadout */
+    t = s; t.settings.ending[8 + 28] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);        /* mode */
+    /* every byte that is not host-owned still matters on broadband */
+    static const uint8_t free_variant[] = {20,21,22,23, 24,25,26,27, 28,29,30,31, 40,41,42,43, 52,53};
+    static const uint8_t free_option[] = {0,1, 4,5, 6,7};
+    for (unsigned i = 0; i < 80; ++i) {
+        if (memchr(free_variant, (int)i, sizeof free_variant)) continue;
+        t = s; t.settings.map_rules[156 + i] ^= 1;
+        if (rules(&t, OPENCE_PROFILE_SLAYER) != OPENCE_CONTENT_BAD_RULES) { fprintf(stderr, "broadband variant byte %u\n", i); ++failures; }
+    }
+    for (unsigned i = 0; i < 44; ++i) {
+        if (memchr(free_option, (int)i, sizeof free_option)) continue;
+        t = s; t.settings.ending[8 + i] ^= 1;
+        if (rules(&t, OPENCE_PROFILE_SLAYER) != OPENCE_CONTENT_BAD_RULES) { fprintf(stderr, "broadband option byte %u\n", i); ++failures; }
+    }
+    /* rosters: 2..8 players, distinct slots and machines, one local; a modem's session holds 2 */
+    for (unsigned n = 2; n <= OPENCE_XP_PLAYERS; ++n) {
+        t = s; t.settings.player_count = (uint16_t)n; t.player_count = (uint16_t)n; t.settings.map_rules[242] = (uint8_t)n;
+        for (unsigned k = 0; k < n; ++k) {
+            memset(t.settings.players[k], 0, 32);
+            t.settings.player_slots[k] = (uint8_t)(3 + k); t.settings.players[k][31] = (uint8_t)(3 + k);
+            t.settings.players[k][28] = (uint8_t)k;
+        }
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);
+        opence_session_t m = t; m.player_cap = OPENCE_XP_MODEM_PLAYERS;
+        CHECK(rules(&m, OPENCE_PROFILE_SLAYER) == (n == 2 ? 0 : OPENCE_CONTENT_BAD_ROSTER));
+        if (n > 2) {
+            opence_session_t d = t; d.settings.player_slots[n - 1] = d.settings.player_slots[0]; d.settings.players[n - 1][31] = d.settings.players[0][31];
+            CHECK(rules(&d, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_ROSTER);   /* two players, one slot */
+            d = t; d.settings.players[n - 1][28] = 0;
+            CHECK(rules(&d, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_ROSTER);   /* two players, one machine (and two local) */
+            d = t; d.settings.players[n - 1][28] = 120;
+            CHECK(rules(&d, OPENCE_PROFILE_SLAYER) == 0);                           /* any machine numbers */
+        }
+    }
+    printf("opence_content broadband: %u failures\n", failures);
+}
 int main(int argc, char **argv) {
     if (argc != 3 && argc != 4 && argc != 5) return 2;
     size_t nn = 0, sn = 0; uint8_t *native = file(argv[1], &nn), *raw = file(argv[2], &sn);
@@ -157,7 +229,8 @@ int main(int argc, char **argv) {
         size_t qn = 0; uint8_t *quick = strcmp(argv[3], "--short") ? NULL : file(argv[4], &qn);
         if (!quick || qn != 148) return 2;
         const int rc = short_slayer_checks(native, quick, raw, sn);
-        free(native); free(raw); free(quick); return rc;
+        broadband_checks(native);
+        free(native); free(raw); free(quick); return rc || failures ? 1 : 0;
     }
     source_t source = {raw, sn, 0, 0};
     opence_content_t v; uint8_t scratch[128], hashes[96]; memcpy(hashes, raw + 32, 96);
