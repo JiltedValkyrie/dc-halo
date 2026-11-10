@@ -692,7 +692,7 @@ class MpTeleporters(unittest.TestCase):
         self.assertIn("r->tele_blocking |= (uint8_t)(1u << blocked);", tp)   # :4508-4509 is_blocking_teleporter, telefrag_timeout++
         self.assertIn("if (r->tele_frag[p] < 90 || !r->body[p].alive) continue;", tp)   # players.c:5169 telefrag_ticks >= 90: unit_kill
         self.assertIn("if (r->tele_frag[p]) r->tele_frag[p]--;", tp)   # :5033-5034 not blocking: one down
-        self.assertEqual(tp.count("printf("), 1)   # no per-tick row: the one failure row, once a match
+        self.assertEqual(re.sub(r"#if SERIAL_VERBOSE.*?#endif", "", tp, flags=re.S).count("printf("), 1)   # no per-tick row: the one failure row, once a match (the #227 BOT teleport row is PARITYTEST only)
         self.assertIn('if (!r->tele_failed_said) { r->tele_failed_said = 1; printf("MP teleport: flag %d has no target', tp)
         build = lv[lv.index("static void mp_level_tele_build(mp_run_t *r) {"):]
         self.assertIn("mp_netgame_teleport_to(&r->ng, i)", build[:build.index("\n}\n")])
