@@ -54,7 +54,7 @@ int main(void) {
     {   /* the Chief bots and the enemies: the far mesh only at MODEL_TIER_FAR_MIN_WU and past it, never up close (her rule 2026-10-25), 0.5 .. 40 wu; the plain far switch of a Chief-like table
          * (far below 60 px, radius 0.5 wu) goes far from about 5 wu, so the minimum is what holds it back between */
         uint8_t blob[200] = { 0 };
-        model_tier_t t = { blob, 3, 60.0f, 0.5f, { 0.0f, 0.0f, 0.0f } };
+        model_tier_t t = { blob, 3, 60.0f, 0.5f, { 0.0f, 0.0f, 0.0f }, 0 };
         int plain_far_inside = 0, allowed_far = 0;
         for (float d = 0.5f; d <= 40.0f; d += 0.5f) {
             const int plain = model_tier_far(&t, 320.0f, 1.0f, d, 0);
@@ -123,7 +123,7 @@ int main(void) {
     CHECK(model_tier_cinematic(&t, MODEL_TIER_PERFORMANCE, 457.0f, 1.0f, 1.0f, 1) == MODEL_TIER_PERFORMANCE); /* Performance keeps lod0 */
     CHECK(model_tier_table(blob, 153, 1).rows == NULL);                /* the row cut short behind the longer head */
     put32(blob, 92, 1u | (3u | 0x200u) << 16);
-    CHECK(model_tier_table(blob, sizeof(blob), 1).rows == NULL);       /* an unknown flag */
+    CHECK(model_tier_table(blob, sizeof(blob), 1).rows == NULL);       /* 0x200 (MODEL_TIER_NEAR_WU) only on a one-word far head */
     put32(blob, 92, 1u | MODEL_TIER_LADDER << 16);
     CHECK(model_tier_table(blob, sizeof(blob), 1).rows == NULL);       /* a ladder without Halo LOD rows */
     put32(blob, 92, 1u | (3u | MODEL_TIER_LADDER) << 16);
@@ -149,6 +149,33 @@ int main(void) {
         CHECK(model_tier_pak_find(rows, 1, 777) == -1);   /* past the count */
         CHECK(model_tier_pak_find(NULL, 0, 420) == -1);
     }
+
+    /* the Jackal's far head (convert_models.py CHARACTER_NEAR_WU, her ruling 2026-11-10): one word per permutation | MODEL_TIER_NEAR_WU, far_pixels, radius */
+    {
+        uint8_t jk[160];
+        memset(jk, 0, sizeof(jk));
+        put32(jk, 88, 128); put32(jk, 92, 2u | ((1u | MODEL_TIER_NEAR_WU) << 16));
+        putf(jk, 128, 30.0f); putf(jk, 132, 0.45f); put16(jk, 136, -1); put16(jk, 138, -1);
+        model_tier_t w = model_tier_table(jk, sizeof(jk), 2);
+        CHECK(w.rows == jk + 136 && w.words == 1 && w.near_wu && w.far_pixels == 30.0f && w.radius == 0.45f);
+        CHECK(model_tier_geom(&w, 0, MODEL_TIER_XTREME, 5, 9) == 5);   /* no near tier geometry: lod0 (Halo's super low) at every OBJECT DETAIL */
+        put32(jk, 92, 2u | (1u << 16));
+        CHECK(!model_tier_table(jk, sizeof(jk), 2).near_wu);           /* the plain far head: the pixel switch as before */
+        put32(jk, 92, 2u | ((3u | MODEL_TIER_LADDER | MODEL_TIER_NEAR_WU) << 16));
+        CHECK(model_tier_table(jk, sizeof(jk), 2).rows == NULL);       /* only a far head carries it, never a Halo LOD ladder */
+        put32(jk, 92, 2u | (MODEL_TIER_NEAR_WU << 16));
+        CHECK(model_tier_table(jk, sizeof(jk), 2).rows == NULL);       /* nor a hands table (no head) */
+        put32(jk, 92, 2u | (0x400u << 16));
+        CHECK(model_tier_table(jk, sizeof(jk), 2).rows == NULL);       /* an unknown flag: none */
+    }
+    /* the switch: 4 / 5 / 6 / 7 wu by OBJECT DETAIL, an unknown tier as Xtreme, held within `hold` of the edge */
+    CHECK(model_tier_near_wu(MODEL_TIER_PERFORMANCE) == 4.0f && model_tier_near_wu(MODEL_TIER_BALANCED) == 5.0f);
+    CHECK(model_tier_near_wu(MODEL_TIER_FIDELITY) == 6.0f && model_tier_near_wu(MODEL_TIER_XTREME) == 7.0f && model_tier_near_wu(9) == 7.0f);
+    CHECK(!model_tier_far_wu_hold(4.9f, MODEL_TIER_BALANCED, 0, 0.25f) && !model_tier_far_wu_hold(5.2f, MODEL_TIER_BALANCED, 0, 0.25f));   /* near stays near inside edge + hold */
+    CHECK(model_tier_far_wu_hold(5.3f, MODEL_TIER_BALANCED, 0, 0.25f));
+    CHECK(model_tier_far_wu_hold(4.8f, MODEL_TIER_BALANCED, 1, 0.25f) && !model_tier_far_wu_hold(4.7f, MODEL_TIER_BALANCED, 1, 0.25f));   /* far stays far down to edge - hold */
+    CHECK(!model_tier_far_wu_hold(3.9f, MODEL_TIER_PERFORMANCE, 0, 0.0f) && model_tier_far_wu_hold(4.1f, MODEL_TIER_PERFORMANCE, 0, 0.0f));
+    CHECK(!model_tier_far_wu_hold(6.9f, MODEL_TIER_XTREME, 0, 0.0f) && model_tier_far_wu_hold(7.1f, MODEL_TIER_XTREME, 0, 0.0f));
 
     if (failures) return 1;
     printf("model tier ok\n");
