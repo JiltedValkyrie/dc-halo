@@ -71,6 +71,7 @@ typedef struct {
     int widescreen;   /* SCREEN SHAPE (VIDEO_SHAPE_*): the TV's shape; the frame is squeezed to it by video_xsq() and the user stretches the picture on the TV (HALOCFG v32; before it 0 off, 1 on = 16:9) */
     int res_index;    /* index into video_res_width[]: the video mode in levels and cutscenes (VIDEO_RES_WIDE: 768x480, main menu only, see video_wide_fix) */
     int hud_margin;   /* 0..3: how far the HUD keeps from the screen edges (a TV overscans, the HUD is anchored to the corners) */
+    int hud_size;     /* HUD SIZE 0..2: 100 / 125 / 150 % (hud_layout.h hud_size_of); the player's, never a preset's */
     int crt_filter;   /* FILTER (#155): VIDEO_CRT_OFF / VIDEO_CRT_FLAT / VIDEO_CRT_TV / VIDEO_CRT_GRAMPA (#199). Not a QUALITY knob (no preset sets it). HALOCFG byte 343 (optional; a save without it: OFF) */
     /* Dreamcast performance options (VIDEO and VIDEO MORE pages), not in OpenCE; every default is the behaviour before them.
      * level.c video_apply_options reads them at level start and on every resume. */
@@ -233,7 +234,7 @@ void vmu_screens_migrate(int screens[VMU_SLOTS], uint8_t *spare);   /* a save st
 enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_SHINE, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_INFO = VIDEO_TABS, VIDEO_TAB_RENDER, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS, VIDEO_TAB_SKULLS,
        VIDEO_TABS_ALL };   /* INFO .. SKULLS: PAGE_DEBUG's tabs (SETTINGS > DEBUG, dev images only), the same row table and input as PAGE_VIDEO */
 typedef enum {
-    VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_FILTER, VROW_DEFAULTS,    /* DISPLAY */
+    VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS,    /* DISPLAY */
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
     VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
@@ -253,7 +254,7 @@ typedef enum {
 #if SHADERS_TEST
 #define VIDEO_TAB_MAX_ROWS 11   /* the test image's campaign EFFECTS: 9 shader rows + WEAPON SHAKE (#197) + EYE ADAPT (#218) */
 #else
-#define VIDEO_TAB_MAX_ROWS 9
+#define VIDEO_TAB_MAX_ROWS 10   /* DISPLAY: 10 rows with HUD SIZE */
 #endif
 #if SHADERS_TEST
 #define VIDEO_GRASS_VALUES 3   /* near_ground.h NG_GRASS_VALUES */
@@ -283,6 +284,7 @@ extern const int video_tab_row_count[VIDEO_TABS_ALL];
 /* FILTER (#155, a Halo: DCE addition): the picture's screen look. Stored in HALOCFG byte 343 (settings.c); no preset sets it */
 enum { VIDEO_CRT_OFF, VIDEO_CRT_FLAT, VIDEO_CRT_TV, VIDEO_CRT_GRAMPA, VIDEO_CRT_COUNT };   /* #199 GRAMPA'S TV (menu: REC ROOM) last: a saved 0-2 keeps its meaning; an older build reads 3 as OFF */
 #define HUD_MARGIN_MAX 3
+#define HUD_SIZE_MAX 2   /* HUD SIZE: 0 100 %, 1 125 %, 2 150 % */
 #define HUD_MARGIN_DEFAULT 2
 #define VIDEO_RES_COUNT 3
 #define VIDEO_RES_DEFAULT 1   /* 640x480 (the Balanced preset); 0 is the 320x240 video mode (level.c level_pvr_start), applied when a level starts */

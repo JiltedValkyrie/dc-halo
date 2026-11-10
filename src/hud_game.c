@@ -26,6 +26,7 @@
 #define HUD_Z 1100.0f
 #define MAX_LOG 4
 #define MESSAGE_SCALE 0.7f
+#define MSG_SCALE (MESSAGE_SCALE * hud_size)   /* HUD SIZE: the help, item log and SAVING lines (the cutscene titles keep MESSAGE_SCALE) */
 
 typedef struct { uint32_t index; uint8_t *data; uint32_t size; } blob_t;
 typedef hud_spr_sheet_t sheet_t;
@@ -757,7 +758,7 @@ static uint32_t argb_of(float c[4]) {
     return v;
 }
 
-static float text_line_height(void) { return hud_text_height(MESSAGE_SCALE); }
+static float text_line_height(void) { return hud_text_height(MSG_SCALE); }
 
 /* Draws one run list at (x, y) (top of the first line). Returns the y below the last line. */
 static float draw_runs(const dc_run_t *runs, int count, float x0, float y, uint32_t argb, const hud_globals_t *g) {
@@ -771,7 +772,7 @@ static float draw_runs(const dc_run_t *runs, int count, float x0, float y, uint3
                     size_t len = (size_t)(s - seg);
                     if (len >= sizeof(buf)) len = sizeof(buf) - 1;
                     memcpy(buf, seg, len); buf[len] = 0;
-                    if (len) { hud_text(x, y, buf, MESSAGE_SCALE, 60, argb); x += hud_text_width(buf, MESSAGE_SCALE); }
+                    if (len) { hud_text(x, y, buf, MSG_SCALE, 60, argb); x += hud_text_width(buf, MSG_SCALE); }
                     if (!*s) break;
                     x = x0; y += line; seg = s + 1;   /* "|n": a new line */
                 }
@@ -785,8 +786,8 @@ static float draw_runs(const dc_run_t *runs, int count, float x0, float y, uint3
             const hud_icon_t *icon = runs[i].icon < (int)g->messaging.button_icons.count ?
                 hud_block_at((const uint8_t *)g, &g->messaging.button_icons, sizeof(hud_icon_t), runs[i].icon) : NULL;
             uint32_t c = icon && (icon->flags & 2) ? icon->color : argb;
-            hud_text(x, y, label, MESSAGE_SCALE, 60, c);
-            x += hud_text_width(label, MESSAGE_SCALE);
+            hud_text(x, y, label, MSG_SCALE, 60, c);
+            x += hud_text_width(label, MSG_SCALE);
         }
     }
     return y + line;
@@ -888,7 +889,7 @@ static void draw_messages(int now) {
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (!message[0] && mp_state_text[0]) {   /* hud.c:597: the game engine's state message where no action prompt is up, in the messaging colour; the item log below it */
-        hud_text((float)ox, y, mp_state_text, MESSAGE_SCALE, 60, hud_color_alpha(g->messaging.color.color));
+        hud_text((float)ox, y, mp_state_text, MSG_SCALE, 60, hud_color_alpha(g->messaging.color.color));
         y += line;
         help_shown = 1;
     }
@@ -922,7 +923,7 @@ static void draw_messages(int now) {
             printf("MSG item shown '%s' at %d,%d (start %d, now %d)\n", log_lines[i].text, ox, (int)line_top, log_lines[i].start, now);
         }
         float c[4] = { alpha, g->messaging.text_color[1], g->messaging.text_color[2], g->messaging.text_color[3] };
-        hud_text((float)ox, line_top, log_lines[i].text, MESSAGE_SCALE, 60, argb_of(c));
+        hud_text((float)ox, line_top, log_lines[i].text, MSG_SCALE, 60, argb_of(c));
         line_top += g->messaging.spacing * line;
     }
     if (saving.on) {   /* F-SAVING-LINE: the second line of the log (under "Checkpoint... done"), the item's font, colour and fade */
@@ -937,7 +938,7 @@ static void draw_messages(int now) {
         }
         if (saving.on) {
             float c[4] = { alpha, g->messaging.text_color[1], g->messaging.text_color[2], g->messaging.text_color[3] };
-            hud_text((float)ox, (float)oy + g->messaging.spacing * line, "SAVING", MESSAGE_SCALE, 60, argb_of(c));   /* fixed: the log's origin + one line step, never moved by the log (Cortana / Gouache) */
+            hud_text((float)ox, (float)oy + g->messaging.spacing * line, "SAVING", MSG_SCALE, 60, argb_of(c));   /* fixed: the log's origin + one line step, never moved by the log (Cortana / Gouache) */
         }
     }
 }

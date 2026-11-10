@@ -25499,6 +25499,7 @@ static void video_apply_options(const video_t *video) {
     frame_interval_row = frame_interval;
     frame_pace_auto_init(&pace_auto);   /* AUTO pacing starts at 60 again after a resume or a row change */
     hud_game_set_margin(video ? video->hud_margin : HUD_MARGIN_DEFAULT);
+    hud_size = hud_size_of(video ? video->hud_size : 0, screen_low);   /* HUD SIZE: at once (the pause menu's resume too); 320x240 adds a step (Gouache) */
     hud_set_aspect(xsq);
     scenery_option = video_option(video ? video->draw_distance : -1, VIDEO_DRAW_VALUES, VIDEO_DRAW_DEFAULT);
 #if DCE_MULTIPLAYER

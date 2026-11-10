@@ -48,13 +48,14 @@ const void *hud_block_at(const uint8_t *blob, const hud_block_t *b, unsigned ele
 }
 
 static int inset_x, inset_y;
+float hud_size = 1.0f;   /* HUD SIZE (hud_layout.h) */
 void hud_layout_set_inset(int x, int y) { inset_x = x < 0 ? 0 : x; inset_y = y < 0 ? 0 : y; }
 
 void hud_calculate_point(int corner, int ox, int oy, int *x, int *y) {
     float px, py;
     if (corner < HUD_ANCHOR_CENTER) {   /* hud_draw.c:1041 */
-        px = (float)ox * ((corner & 1) ? -1.0f : 1.0f) + ((corner & 1) ? (float)(HUD_WIDTH - inset_x) : (float)inset_x);
-        py = (float)oy * ((corner & 2) ? -1.0f : 1.0f) + ((corner & 2) ? (float)(HUD_HEIGHT - inset_y) : (float)inset_y);
+        px = (float)ox * hud_size * ((corner & 1) ? -1.0f : 1.0f) + ((corner & 1) ? (float)(HUD_WIDTH - inset_x) : (float)inset_x);   /* HUD SIZE: the offset grows, the inset stays */
+        py = (float)oy * hud_size * ((corner & 2) ? -1.0f : 1.0f) + ((corner & 2) ? (float)(HUD_HEIGHT - inset_y) : (float)inset_y);
     } else {
         px = HUD_WIDTH / 2 + (float)ox;
         py = HUD_HEIGHT / 2 + (float)oy;
@@ -238,6 +239,7 @@ void hud_quad(const hud_draw_t *d, float w, float h, float x[4], float y[4]) {
     } else {
         hud_calculate_point(d->corner, d->placement->x, d->placement->y, &px, &py);
         sx *= d->placement->sx; sy *= d->placement->sy;
+        if (d->corner < HUD_ANCHOR_CENTER) { sx *= hud_size; sy *= hud_size; }   /* HUD SIZE: a corner piece; a digit (has_point) has it in d->scale (draw_numbers) */
     }
     if (d->diameter > 0.0f) w = h = d->diameter;
     hud_bitmap_bounds(d->corner, w, h, b);
@@ -333,6 +335,7 @@ static void draw_numbers(const hud_sink_t *sink, uint32_t digits_tag, int corner
     float decimal_width = (float)(n->fractional_digits ? digits->decimal_point_width : 0);
     /* scale: hud_draw.c:2083, the caller's override or hud_globals_get_scale (1 in single player); hud_weapon.c:653 / :1849 pass 0 */
     float sw = (float)digits->screen_width;
+    if (corner < HUD_ANCHOR_CENTER) scale *= hud_size;   /* HUD SIZE: the digits and their advance */
     int ox, oy, cx;
     hud_calculate_point(corner, n->placement.x, n->placement.y, &ox, &oy);
     switch (corner) {

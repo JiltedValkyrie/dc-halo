@@ -97,10 +97,10 @@ void hud_sensor_draw(const hud_sensor_t *s, const hud_sensor_in_t *in, const hud
             memset(&dr, 0, sizeof(dr));
             dr.bitmap = bitmap; dr.sequence = -1; dr.frame = 0;
             dr.corner = HUD_ANCHOR_CENTER; dr.has_point = 1;
-            dr.px = cx + (int)(x * -0.03125f * SENSOR_PANEL_RADIUS);
-            dr.py = cy + (int)(y * 0.03125f * SENSOR_PANEL_RADIUS);
+            dr.px = cx + (int)(x * -0.03125f * SENSOR_PANEL_RADIUS * hud_size);   /* HUD SIZE: the tracker grows about its centre */
+            dr.py = cy + (int)(y * 0.03125f * SENSOR_PANEL_RADIUS * hud_size);
             dr.scale = 1.0f;
-            dr.diameter = half * 2.0f;
+            dr.diameter = half * 2.0f * hud_size;
             uint32_t r = (uint32_t)(c[0] * fade * 255.0f), g = (uint32_t)(c[1] * fade * 255.0f), bl = (uint32_t)(c[2] * fade * 255.0f);
             dr.argb = 0xff000000u | (r << 16) | (g << 8) | bl;
             sink->draw(sink->user, &dr);

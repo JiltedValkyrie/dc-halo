@@ -231,6 +231,17 @@ uint32_t hud_meter_pip_argb_prepared(const hud_pip_colors_t *pc, int alpha, int 
 const void *hud_block_at(const uint8_t *blob, const hud_block_t *b, unsigned element_size, int index);
 /* hud_calculate_point without bitmap data: top left / right corners at the window edge, offsets in 640x480 pixels */
 void hud_calculate_point(int corner, int ox, int oy, int *x, int *y);
+/* HUD SIZE (her ask 2026-11-09, Gouache spec; Halo: DCE DEPARTURE, an accessibility option, OpenCE draws its HUD at one size): a corner piece's offset from its
+ * corner, its sprites, meters and digits grow by hud_size about that corner (the HUD MARGIN inset stays); the centre (crosshair, damage arrows, nav points)
+ * never grows. The message lines take it too (hud_game.c). 1.0 = OpenCE's size: every product is x 1.0f, the output unchanged. */
+extern float hud_size;
+#define HUD_SIZE_STEPS 3   /* 100 / 125 / 150 % */
+/* step 0..2 the player's; low: the picture is 320x240 (REC ROOM or the 320x240 resolution): x1.25 on top (Gouache), never past 150 %. */
+static inline float hud_size_of(int step, int low) {
+    float s = 1.0f + 0.25f * (float)(step < 0 ? 0 : step >= HUD_SIZE_STEPS ? HUD_SIZE_STEPS - 1 : step);
+    if (low) s *= 1.25f;
+    return s > 1.5f ? 1.5f : s;
+}
 /* Port addition (docs/archive/feature/HUD.md): corner anchored elements keep this many pixels off the screen edges. OpenCE's HUD sits at the tag
  * offsets from the window edge, which a television overscans; 0 is OpenCE's own placement. */
 void hud_layout_set_inset(int x, int y);

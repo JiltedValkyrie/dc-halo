@@ -789,6 +789,9 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_HUD_MARGIN:
             *label = "HUD MARGIN"; *note = "Keeps the HUD off the screen edges.";
             snprintf(value, cap, "%s", margins[v->hud_margin]); break;
+        case VROW_HUD_SIZE:
+            *label = "HUD SIZE"; *note = "Makes the shield bar, ammo and messages bigger.";
+            snprintf(value, cap, "< %d %% >", 100 + 25 * v->hud_size); break;
         case VROW_FILTER:   /* #155: a picture look, no preset sets it; the drawing is level.c's (Cortana) */
             *label = "FILTER";
             *note = v->crt_filter == VIDEO_CRT_FLAT ? "An old flat TV: fine lines, colour dots, a soft glow."
@@ -3626,6 +3629,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_RESOLUTION: chips_from(c, sizes, VIDEO_RES_COUNT, v->res_index); break;
         case VROW_FRAME_RATE: { static const char *const fps[VIDEO_FPS_COUNT] = { "30 CAP", "UNCAPPED" }; chips_from(c, fps, VIDEO_FPS_COUNT, v->frame_rate); break; }
         case VROW_HUD_MARGIN: chips_from(c, margins, 4, v->hud_margin); break;
+        case VROW_HUD_SIZE: { static const char *const sizes_hud[HUD_SIZE_MAX + 1] = { "100 %", "125 %", "150 %" }; chips_from(c, sizes_hud, HUD_SIZE_MAX + 1, v->hud_size); break; }
         case VROW_FILTER: chips_from(c, crt_filter_names, VIDEO_CRT_COUNT, v->crt_filter); break;
         case VROW_DETAIL_DISTANCE: chips_distance(c, video_detail_distance, VIDEO_DETAIL_DISTANCE_COUNT, v->detail_distance, "OFF"); break;
         case VROW_OBJECT_DISTANCE: chips_distance(c, video_object_distance, VIDEO_OBJECT_DISTANCE_COUNT, v->object_distance, "FAR"); break;
