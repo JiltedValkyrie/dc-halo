@@ -98,6 +98,24 @@ class DirectoryConsole(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn('online_setup_page: 0 failures', run.stdout)
 
+    def test_online_setup_look(self):
+        """Gouache 2026-11-10 (tests/online_setup_look_test.c, the real menu_draw.c through a recording sink): one title at one size with the dot alone,
+        no bar on a status row, the row names what A does (TRY AGAIN, CHECK VMU only on a VMU fault), A SELECT and the version in the footer,
+        the dial and the lost link in the note, the hub row's value never blank, LEAVE's two hints."""
+        cc = shutil.which(os.environ.get('CC', 'gcc'))
+        sh4zam = Path(os.environ.get('SH4ZAM', ROOT/'third_party/sh4zam'))/'include'
+        if not cc or not sh4zam.is_dir(): self.skipTest('needs a host compiler and SH4ZAM')
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp)/'t.exe'
+            subprocess.run([cc, '-std=c11', '-O2', '-DDCE_MULTIPLAYER=1', '-DDIRECTORY_CONSOLE_SETUP=1', '-Wundef', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT/'src'), '-I', str(sh4zam),
+                            str(ROOT/'tests/online_setup_look_test.c'), *(str(ROOT/'src'/n) for n in ('menu_draw.c', 'menu.c', 'menu_widgets.c', 'font.c', 'controls.c', 'map.c')), '-lm', '-o', str(exe)], check=True)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn('online_setup_look: 0 failures', run.stdout)
+        text = (ROOT/'src/net/directory_console_text.h').read_text()
+        for line in ('Dialling. About 30 seconds.', 'Connection lost. Try again.'):
+            self.assertIn('"'+line+'"', text)
+
     def test_disconnect_is_bounded_and_says_so(self):
         """The wait is one constant; the dial is aborted at once; the page says Hanging up; the route drain has a deadline (tests/mp_net_menu_test.c and opence_lobby_map_test.c run the behaviour)."""
         wait = (ROOT/'src/net/net_wait.h').read_text()
@@ -136,7 +154,7 @@ class DirectoryConsole(unittest.TestCase):
         self.assertIn('DSET_RENEW?hints_setup_renew', on.splitlines()[0])
         self.assertEqual(off.splitlines()[0].strip(), 'hints_check_vmu')
         page = draw.split('static void page_mp_setup(')[1].split('\n}\n')[0]
-        self.assertIn('v->state == DSET_RENEW) { row.label = "RENEW NOW"; hints = hints_setup_renew; }', page)
+        self.assertIn('else if (v->state == DSET_RENEW) row.label = "RENEW NOW";', page)   # the footer says A SELECT there (Gouache 11-10): the row names the action
         self.assertIn('case DSET_RENEW:c->note="Online-play setup needs to be renewed.";break;', draw)
         self.assertIn('case DSET_CLOCK:c->note="Set the console clock, then check again.";break;', draw)
         net = (ROOT/'src/net/menu_net.c').read_text()
