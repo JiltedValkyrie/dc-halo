@@ -113,13 +113,15 @@ class DirectoryRuntime(unittest.TestCase):
             units += [ROOT/'src/net'/('directory_'+n+'.c') for n in ('seed','fetch','http','crypto','request','response','listing')]
             def compile(source):
                 obj=out/(source.stem+'.o')
-                subprocess.run([host_cc.cc_for(flags, cc, posix=True),*flags,'-c',str(source),'-o',str(obj)],check=True,capture_output=True,timeout=60)
+                built=subprocess.run([host_cc.cc_for(flags, cc, posix=True),*flags,'-c',str(source),'-o',str(obj)],capture_output=True,timeout=60)
+                self.assertEqual(built.returncode,0,source.name+': '+host_cc.text_of(built))
                 return obj
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                 objects=list(pool.map(compile,units))
             exe=out/'runtime-test'
-            subprocess.run([host_cc.cc_for(flags, cc, posix=True),*flags,str(ROOT/'tests/directory_runtime_test.c'),*map(str,objects),
-                '-Wl,--gc-sections','-o',str(exe)],check=True,capture_output=True,timeout=60)
+            linked=subprocess.run([host_cc.cc_for(flags, cc, posix=True),*flags,str(ROOT/'tests/directory_runtime_test.c'),*map(str,objects),
+                '-Wl,--gc-sections','-o',str(exe)],capture_output=True,timeout=120)
+            self.assertEqual(linked.returncode,0,'link: '+host_cc.text_of(linked))
             result=host_cc.run([str(exe)],check=True,capture_output=True,text=True,timeout=30)
             self.assertIn('checks=286 PASS',result.stdout)
 

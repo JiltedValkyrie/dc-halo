@@ -104,6 +104,33 @@ def _activate_visual_studio_environment(devcmd):
     os.environ["PATH"] = os.environ.get("PATH", "") + os.pathsep + os.pathsep.join(extra)
 
 
+_SHIM_COMMON = (
+    "import ctypes, subprocess, sys\n"
+    "def hold(name):   # machine-wide named mutex, released when this process ends: 10 shards share one WSL and one VS toolchain\n"
+    "    k = ctypes.windll.kernel32\n"
+    "    k.CreateMutexW.restype = ctypes.c_void_p\n"
+    "    k.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]\n"
+    "    handle = k.CreateMutexW(None, False, name)\n"
+    "    k.WaitForSingleObject(handle, 0xFFFFFFFF)\n"
+    "    return handle\n"
+    "def run(cmd):   # tool output may be in the console code page (cp932): hand it on as ASCII so a UTF-8 reader never fails on it\n"
+    "    r = subprocess.run(cmd, capture_output=True)\n"
+    "    for data, out in ((r.stdout, sys.stdout), (r.stderr, sys.stderr)):\n"
+    "        out.write(data.decode('mbcs', 'replace').encode('ascii', 'backslashreplace').decode('ascii'))\n"
+    "        out.flush()\n"
+    "    return r.returncode\n")
+
+
+def text_of(done):
+    """stdout + stderr of a finished subprocess (bytes or str), readable whatever code page the tool wrote."""
+    parts = []
+    for data in (done.stdout, done.stderr):
+        if isinstance(data, bytes):
+            data = data.decode("mbcs" if os.name == "nt" else "utf-8", "replace")
+        parts.append(data or "")
+    return "".join(parts)
+
+
 def _shim(clang):
     """A .cmd that runs `clang` on the gcc-style command line minus the options the MSVC driver does not know (needs this Python)."""
     global _shim_dir
@@ -115,10 +142,11 @@ def _shim(clang):
         script, cmd = folder / "cc_shim.py", folder / "cc-san.cmd"
         if not cmd.exists():
             script.write_text(
-                "import subprocess, sys\n"
+                _SHIM_COMMON +
                 f"DROP = {_DROP_FOR_MSVC_CLANG!r}\n"
                 "args = [a for a in sys.argv[1:] if a not in DROP and not a.startswith('-Wl,')]\n"
-                f"sys.exit(subprocess.run([{clang!r}] + args + {_MSVC_CLANG_ADD!r}).returncode)   # after args: -Wall / -Wextra must not switch the -Wno-... back on\n", encoding="utf-8")
+                "hold('Local\\\\dc-halo-vs-clang')   # one VS clang at a time across the shards\n"
+                f"sys.exit(run([{clang!r}] + args + {_MSVC_CLANG_ADD!r}))   # after args: -Wall / -Wextra must not switch the -Wno-... back on\n", encoding="utf-8")
             cmd.write_text(f'@"{sys.executable}" "{script}" %*\r\n', encoding="utf-8")
     return str(cmd)
 
@@ -213,20 +241,32 @@ def _wsl_path(text):
 
 
 _WSL_SHIM = (
-    "import re, subprocess, sys\n"
+    _SHIM_COMMON +
+    "import re\n"
     "def conv(a):\n"
     "    if re.search(r'[A-Za-z]:[\\\\/]', a):\n"
     "        a = re.sub(r'([A-Za-z]):[\\\\/]', lambda m: '/mnt/' + m.group(1).lower() + '/', a).replace('\\\\', '/')\n"
     "    return a\n"
-    "import msvcrt, os\n"
-    "lock = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wsl.lock'), 'a+')   # WSL1 drops concurrent wsl.exe launches (exit 1 / -1, no output): one at a time\n"
-    "while True:\n"
-    "    try:\n"
-    "        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)\n"
-    "        break\n"
-    "    except OSError:\n"
-    "        import time; time.sleep(0.05)\n"
-    "sys.exit(subprocess.run([{wsl!r}, '--exec', 'gcc'] + [conv(a) for a in sys.argv[1:]]).returncode)\n")
+    "hold('Local\\\\dc-halo-wsl')   # WSL1 drops concurrent wsl.exe launches (exit 1 / -1, no output): one at a time, across every shard\n"
+    "sys.exit(run([{wsl!r}, '--exec', 'gcc'] + [conv(a) for a in sys.argv[1:]]))\n")
+
+
+class _wsl_launch:
+    """The same machine-wide WSL mutex around a wsl.exe launch made by the test itself (running a built ELF)."""
+    def __enter__(self):
+        import ctypes
+        self.k = ctypes.windll.kernel32
+        self.k.CreateMutexW.restype = ctypes.c_void_p
+        self.k.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        self.k.ReleaseMutex.argtypes = [ctypes.c_void_p]
+        self.k.CloseHandle.argtypes = [ctypes.c_void_p]
+        self.handle = self.k.CreateMutexW(None, False, "Local\\dc-halo-wsl")
+        self.k.WaitForSingleObject(self.handle, 0xFFFFFFFF)
+        return self
+
+    def __exit__(self, *exc):
+        self.k.ReleaseMutex(self.handle)
+        self.k.CloseHandle(self.handle)
 
 
 def posix_cc(default=None):
@@ -261,6 +301,8 @@ def run(cmd, **kw):
             elf = False
         if elf and _wsl():
             cmd = [_wsl(), "--exec", *[_wsl_path(a) for a in cmd]]
+            with _wsl_launch():
+                return subprocess.run(cmd, **kw)
     return subprocess.run(cmd, **kw)
 
 
