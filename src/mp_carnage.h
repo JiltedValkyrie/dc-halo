@@ -124,6 +124,8 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
 /* The in-game SCOREBOARD (START held; the 7 s postgame delay, the outcome its title). theme: the menus'. rec_room: as the report's (#231, her yes 11-10): the heading and the
  * rows on the Halo face (the caller's) at MP_CARNAGE_REC_PCT on a MP_CARNAGE_REC_LINE pitch, the name column wider for the long names whole; the title line stays SMALL. */
 #define MP_SCOREBOARD_REC_NAME 130   /* px: the name column under REC ROOM (2 columns: 574 px wide, x from 33) */
+#define MP_SCOREBOARD_REC_BLUE 0xff6b6bccu   /* REC ROOM only (Gouache 11-10, look DEPARTURE): the team rows lifted for 320 + bleed, blue about +30 %, red about +15 %; every other filter keeps */
+#define MP_SCOREBOARD_REC_RED 0xffb05858u    /* the canon :2250-2257 colours */
 static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, int theme, int rec_room) {
     enum { W_PLACE = 41, W_SCORE = 71, W_PING = 30, GAP = 30 };   /* :1718-1723 at 0.75; ping counts for the width */
     const int LH = rec_room ? MP_CARNAGE_REC_LINE : 16, W_NAME = rec_room ? MP_SCOREBOARD_REC_NAME : 112, W_COL = W_PLACE + W_NAME + W_SCORE + W_PING;
@@ -146,7 +148,7 @@ static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, in
     for (int c = 0; c < cols; c++) {
         const int x = x0 + c * (W_COL + GAP), y = top + 2 * LH - 4;
         const uint32_t hc = !g->v.teams ? 0xff808080u : c ? 0xff8c8cd9u : 0xffd98c8cu;   /* grey 0.5; a team column its colour + 0.25 (:2283-2297) */
-        mw_text_fit(s, f, x, y, mp_hud_text(67), hc, W_PLACE - 4, pct, 70, 0);
+        if (!rec_room) mw_text_fit(s, f, x, y, mp_hud_text(67), hc, W_PLACE - 4, pct, 70, 0);   /* REC ROOM (Gouache 11-10): no Place head (75 % read as a mistake); the ordinals name the column */
         mw_text_fit(s, f, x + W_PLACE, y, mp_hud_text(68), hc, W_NAME - 4, pct, 70, 0);
         mw_text_fit(s, f, x + W_PLACE + W_NAME, y, mp_carnage_score_name(g), hc, W_SCORE - 4, pct, 70, 0);
     }
@@ -154,7 +156,7 @@ static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, in
     for (int i = 0; i < n; i++) {
         const int who = rows[i].player, c = g->v.teams ? (g->p[who].team & 1) : 0;
         const int x = x0 + c * (W_COL + GAP), y = top + (3 + at[c]++) * LH - 4;
-        uint32_t colour = !g->v.teams ? paper : c ? 0xff4d4d99u : 0xff994d4du;   /* team_colors 0.6 0.3 0.3 / 0.3 0.3 0.6 (:2250-2257); free for all the table's paper */
+        uint32_t colour = !g->v.teams ? paper : c ? (rec_room ? MP_SCOREBOARD_REC_BLUE : 0xff4d4d99u) : (rec_room ? MP_SCOREBOARD_REC_RED : 0xff994d4du);   /* team_colors 0.6 0.3 0.3 / 0.3 0.3 0.6 (:2250-2257); free for all the table's paper */
         if (who == 0) {   /* the viewer: +0.4 a channel (:1813-1818) */
             uint32_t o = 0xff000000u;
             for (int sh = 0; sh < 24; sh += 8) { const unsigned v = ((colour >> sh) & 0xffu) + 102u; o |= (v > 255u ? 255u : v) << sh; }
