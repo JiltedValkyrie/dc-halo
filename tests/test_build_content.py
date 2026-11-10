@@ -346,6 +346,10 @@ class Wiring(unittest.TestCase):
         self.assertIn('--all @(if ($Content -eq "both") { "--mp-all" })', ps)
         self.assertIn('name @(if ($Content -eq "both") { "--content", "both" })', ps)
         self.assertIn("name --content multiplayer", ps)
+        # #249: both / multiplayer images carry crossplay + console online setup with no flag typed; the campaign image does not
+        self.assertIn('if ($Content -ne "campaign") { foreach ($f in "MP_CHUPATHINGY", "DIRECTORY_CONSOLE_SETUP")', ps)
+        self.assertIn('if (-not ($MakeArgs -match "^$f=")) { $MakeArgs += "$f=1" }', ps)
+        self.assertLess(ps.index('$MakeArgs = @("mp-disc")'), ps.index('"MP_CHUPATHINGY", "DIRECTORY_CONSOLE_SETUP"'))   # after the mp-disc swap (its Count -eq 1 check)
         self.assertFalse([c for c in ps if ord(c) < 32 and c not in "\n\t"], "a control character in build-game.ps1")
 
     def test_build_map_mp_all(self):

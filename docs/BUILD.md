@@ -264,8 +264,8 @@ Every image that leaves the machine, tester or dev, obeys all of these. They exi
 
 ## Build self-checks (the user's ruling 2026-10-27: every numbered image verifies itself)
 
-Crossplay `disc` and `mp-disc` (`MP_CHUPATHINGY=1`; the full single image is `disc`, #249) include the pinned public-list root
-`XPLISTCA.DER`. If the asset stage lacks it, the packager supplies a build-owned
+Crossplay `disc` and `mp-disc` include the pinned public-list root
+`XPLISTCA.DER`. `tools/build-game.ps1 -Content both|multiplayer` (the launcher's Build) adds `MP_CHUPATHINGY=1` and `DIRECTORY_CONSOLE_SETUP=1` itself unless you pass your own value (her rule 2026-11-10, #249); the campaign-only image has neither. If the asset stage lacks it, the packager supplies a build-owned
 copy through `mkdcdisc -f`; the asset stage stays unchanged. An existing staged
 certificate must match the pin. The certificate adds 543 bytes (one data sector),
 with no executable or RAM/VRAM/AICA change. Non-crossplay packaging is unchanged.
