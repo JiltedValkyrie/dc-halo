@@ -33,6 +33,12 @@ HALO_SLOT = {"far": "super low"}   # the far mesh (> 10 wu) is cut from Halo's s
 BASE = {"ratio": 0.6, "maxerr": 0.012, "uv_tol": 0.02, "area_tol": 0.3,
         "holes": {"step": 0.03, "rays": 400, "clear": 0.01, "margin": 0.15, "radius": 0.006, "rounds": 8, "near": 0.005}}
 CUTS = {
+    # The Jackal (a30; her pick 2026-11-10): the game draws Halo's own super low as the near mesh; the XFAR is this "far" cut of that super low. The Jackal is not
+    # symmetric (hunched, the shield arm), so no mirror twins; "keep": the two super low heads (geometry 4 armored_head, 23 base00) stay Halo's own, uncut (her rule:
+    # "fix the head by using Super Low's"); the neck seam is an open edge, so it does not move on either side. low / medium / high: the BASE cut, not shipped.
+    "jackal": {"dir": "characters/jackal", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
+               "far": {"ratio": 0.45, "maxerr": 0.25, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "passes": (), "mirror": False,
+                       "keep": (4, 23), "holes": dict(BASE["holes"], radius=0.012, near=0.04)}},
     # a marine is 0.65 wu tall, T pose, arms along y: hands |y| > 0.27, boots z < 0.07
     "marine_armored": {"dir": "characters/marine_armored", "passes": (
         {"name": "hands", "box": ((-1, 0.27, 0.3), (1, 1, 0.7)), "fuse": True, "ratio": 0.35, "maxerr": 0.02, "uv_tol": 0.1, "area_tol": 0.6},
@@ -214,7 +220,7 @@ else:
         cur = (faces0, fuv0, fpart, fnrm0)
         for ps in list(SPEC.get("passes", ())) + [None]:
             f0, u0, p0, n0 = cur
-            spec, fixed, vg = SPEC, set(blended), vgroup
+            spec, fixed, vg = (dict(SPEC, ratio=1.0) if gi in SPEC.get("keep", ()) else SPEC), set(blended), vgroup   # "keep": the geometry stays Halo's own
             if ps is not None:
                 lo, hi = ps["box"]
                 inside = {v for f in f0 for v in f

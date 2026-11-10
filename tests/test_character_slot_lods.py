@@ -16,7 +16,8 @@ ELITE_SPECIAL = "characters\\elite\\elite_special\\elite_special"
 
 class CharacterSlotLodTests(unittest.TestCase):
     def test_the_elite_special_draws_halos_medium_and_low(self):
-        self.assertEqual(cm.CHARACTER_SLOT_LODS, {ELITE_SPECIAL: ("medium", "low")})
+        self.assertEqual(cm.CHARACTER_SLOT_LODS, {ELITE_SPECIAL: ("medium", "low"),
+                                                 "characters\\jackal\\jackal": ("super low", "super low")})   # the Jackal (her ruling 2026-11-10, test_model_tier JackalTiers)
 
     def test_no_machine_pass_and_no_tier_pak(self):
         text = (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8")

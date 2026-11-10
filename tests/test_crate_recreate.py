@@ -178,7 +178,7 @@ class CrateFarCut(unittest.TestCase):
         import convert_models as cm
         self.assertEqual(cm.PROP_FAR_CUTS, {"scenery\\c_storage\\c_storage", "scenery\\c_storage_large\\c_storage_large"})
         text = (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8")
-        self.assertIn("if t.path in VEHICLE_FAR_CUTS or t.path in PROP_FAR_CUTS:", text)
+        self.assertIn("if t.path in VEHICLE_FAR_CUTS or t.path in PROP_FAR_CUTS or t.path in CHARACTER_FAR_CUTS:", text)
         self.assertIn("c_storage 12 triangles / 24 game vertices (near 112 / 222), c_storage_large 24 / 48 (near 122 / 230)", text)
 
     def test_never_far_inside_six_wu(self):

@@ -17231,9 +17231,11 @@ static int character_floor(const model_t *m, const placement_t *pl) {
 static uint8_t bal_hostile[GP_MAX_ACTORS], bal_eligible[GP_MAX_ACTORS], bal_near[GP_MAX_ACTORS];
 static float bal_dist2[GP_MAX_ACTORS];
 static uint32_t bal_held[GP_MAX_ACTORS], bal_row_tick;
+/* The Jackal's distance switch (model_tier.h MODEL_TIER_NEAR_WU, her ruling 2026-11-10): gameplay only; cutscenes and the viewer keep OpenCE's pixel switch. */
+static inline int near_wu_rule_on(void) { return !cinema_mode && !cinematic_on && !gallery_on; }
 static inline int balanced_rule_on(void) { return hero_tier == MODEL_TIER_BALANCED && !cinema_mode && !cinematic_on && !gallery_on && !(dbg_bits & MENU_DBG_BALANCED_OFF); }   /* DEBUG COMPARE */
 static void balanced_note(const model_t *m, const placement_t *pl, float dist2) {
-    if (!balanced_rule_on() || !m->far_lighter || m->hero || pl->vehicle || pl->bot || !placement_enemy(pl)) return;
+    if (!balanced_rule_on() || !m->far_lighter || m->tier.near_wu || m->hero || pl->vehicle || pl->bot || !placement_enemy(pl)) return;   /* tier.near_wu: the Jackal's own distance rule (model_tier_far_wu_hold) */
     const int a = pl->actor;   /* placement_enemy: a living hostile actor slot */
     const float depth = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
     bal_hostile[a] = 1;
@@ -17390,7 +17392,7 @@ static inline int frame_far(const model_t *m, const placement_t *pl, float dist2
 }
 /* 1: draw this placement's far geometry instead of its near one (the rule above). */
 static inline int balanced_far(const model_t *m, const placement_t *pl) {
-    return balanced_rule_on() && m->far_lighter && !m->hero && !pl->vehicle && !pl->bot && placement_enemy(pl) && !bal_near[pl->actor];
+    return balanced_rule_on() && m->far_lighter && !m->tier.near_wu && !m->hero && !pl->vehicle && !pl->bot && placement_enemy(pl) && !bal_near[pl->actor];
 }
 
 /* VERBOSE CHARS row: the non-hero characters the last opaque pass drew as near / far mesh / card, how many of the near ones the floor kept
@@ -17969,9 +17971,13 @@ static void draw_models(int translucent) {
         uint8_t *const floor_far_state = char_floor && placement_floor_far ? &placement_floor_far[placement_order[k].i] : NULL;
         /* The floor's edge holds its state within CHAR_FLOOR_HOLD wu (model_tier_far_hold); the translucent pass reads what the opaque pass left. */
         /* a FIREFIGHT Chief bot may take the far mesh, never up close (her rule 2026-10-25: the camera is close in third person and the far model's arms break up close; model_tier_far_allowed) */
-        const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,
-                                                                                  *floor_far_state, CHAR_FLOOR_HOLD)
-                                                              : model_tier_far(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high));
+        /* the Jackal (model_tier.h MODEL_TIER_NEAR_WU, her ruling 2026-11-10): in gameplay a world distance per OBJECT DETAIL, not the pixels; cutscenes keep OpenCE's switch */
+        const int near_wu = char_floor && m->tier.near_wu && near_wu_rule_on();
+        const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) &&
+                            (near_wu ? model_tier_far_wu_hold(shz_sqrtf(dist2), hero_tier, floor_far_state && *floor_far_state, CHAR_FLOOR_HOLD)
+                             : floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,
+                                                                     *floor_far_state, CHAR_FLOOR_HOLD)
+                                               : model_tier_far(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high));
         if (floor_far_state && !translucent) *floor_far_state = (uint8_t)lod_far;
         /* The near floor of a non-hero character (user rulings 2026-10-22: "never show that up close"; docs/PERF_NOTES.md "Character near floor"):
          * its far head (convert_models.py CHARACTER_FLOOR) is OpenCE's own switch to super low, models.c:1059-1063 below detail_cutoff_pixels[1]
