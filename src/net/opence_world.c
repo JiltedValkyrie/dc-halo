@@ -18,6 +18,10 @@ static int soft(opence_world_t *w, unsigned site) {
     w->soft_mask|=UINT32_C(1)<<site; w->soft_count++;
     return 0;
 }
+/* Ask the host for the object set again (the lobby sends READY with the retry flag, backing off 1, 2, 4 s). */
+static void resync(opence_world_t *w) { w->synchronized=0; w->retry_objects=1; }
+/* A shape-checked fact this probe does not apply (kinds 0..95). */
+static void mark_unapplied(opence_world_t *w, unsigned kind) { w->unapplied[kind/32]|=UINT32_C(1)<<(kind%32); }
 const opence_world_object_t *opence_world_find(const opence_world_t *w, int32_t id) {
     if (!w || !w->active || id==-1) return NULL;
     for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++)
@@ -187,19 +191,19 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
         opence_object_change_t c;
         size_t offset=0;
         /* B-8: a reliable stream that broke in this generation applies nothing after it, and nothing else asks the host
-         * again. Ask for the object set (READY with retry; the lobby backs off 1, 2, 4 s), as the other object breaks do. */
-        if (opence_dist_compact_begin(v,&w->compact)!=OPENCE_DIST_OK) { w->compact_bad++; w->synchronized=0; w->retry_objects=1; return soft(w,OPENCE_SOFT_ROW); }
+         * again: resync, as the other object breaks do. */
+        if (opence_dist_compact_begin(v,&w->compact)!=OPENCE_DIST_OK) { w->compact_bad++; resync(w); return soft(w,OPENCE_SOFT_ROW); }
         if (w->object_clock && newer(w->object_tick,tick)) {
             /* (the records still pass through the tables: skipping them would leave the stream's state behind) */
             for (unsigned i=0;i<v->count;i++) {
                 const int r=opence_dist_compact_object(v,&offset,&w->compact,&c);
-                if (r==OPENCE_DIST_INVALID) { w->compact_bad++; w->synchronized=0; w->retry_objects=1; return soft(w,OPENCE_SOFT_ROW); }
+                if (r==OPENCE_DIST_INVALID) { w->compact_bad++; resync(w); return soft(w,OPENCE_SOFT_ROW); }
             }
             return 0;
         }
         for (unsigned i=0;i<v->count;i++) {
             const int r=opence_dist_compact_object(v,&offset,&w->compact,&c);
-            if (r==OPENCE_DIST_INVALID) { w->compact_bad++; w->object_tick=tick; w->object_clock=1; w->synchronized=0; w->retry_objects=1; return soft(w,OPENCE_SOFT_ROW); }
+            if (r==OPENCE_DIST_INVALID) { w->compact_bad++; w->object_tick=tick; w->object_clock=1; resync(w); return soft(w,OPENCE_SOFT_ROW); }
             if (r!=OPENCE_DIST_OK) { soft(w,OPENCE_SOFT_ROW); continue; }
             w->compact_records++;
             (void)change(w,&c,tick);
@@ -212,21 +216,21 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
         opence_dist_view_t state;
         if (opence_dist_compact_state(v,&w->compact)!=OPENCE_DIST_OK) { w->compact_bad++; return soft(w,OPENCE_SOFT_RECORD); }
         w->compact_states++; COMPACT_DIAG(w,w->compact_states,"states");
-        if (w->compact.state_size!=OPENCE_COMPACT_STATE_SLAYER) { w->unapplied[OPENCE_DIST_RULES/32]|=UINT32_C(1)<<(OPENCE_DIST_RULES%32); return 0; }
+        if (w->compact.state_size!=OPENCE_COMPACT_STATE_SLAYER) { mark_unapplied(w,OPENCE_DIST_RULES); return 0; }
         state=*v; state.kind=OPENCE_DIST_RULES; state.count=0;
         state.entries=w->compact.state; state.size=w->compact.state_size;
         if (w->ops.record) {
             int result=w->ops.record(w->user,&state,batched);
             return result<0?record_refused(w,result):result;
         }
-        w->unapplied[OPENCE_DIST_RULES/32]|=UINT32_C(1)<<(OPENCE_DIST_RULES%32);
+        mark_unapplied(w,OPENCE_DIST_RULES);
         return 0;
     }
     /* Kills (97, reserved) and relayed actions (101): host presentation this client does not play. */
     if (v->kind==OPENCE_DIST_COMPACT_KILLS||v->kind==OPENCE_DIST_COMPACT_ACTIONS) return 0;
     if (v->kind==OPENCE_DIST_COMPACT_UNITS) {
         /* Unit states as delta chains: each record rebuilt as a legacy kind 2 entry, then read as such. */
-        uint8_t (*legacy)[OPENCE_WORLD_SCRATCH_BYTES]=&w->compact_scratch;
+        uint8_t *legacy=w->compact_scratch;
         size_t offset=0,used=0;
         unsigned n=0;
         for (unsigned i=0;i<v->count;i++) {
@@ -237,17 +241,17 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
             if (r!=OPENCE_DIST_OK) { soft(w,OPENCE_SOFT_ROW); continue; }
             if (!one_size) { w->dg_unit_drops++; continue; }
             if (n>=OPENCE_COMPACT_UNITS_PER_VIEW) { soft(w,OPENCE_SOFT_ROW); continue; }
-            memcpy((*legacy)+used,one,one_size); used+=one_size; n++;
+            memcpy(legacy+used,one,one_size); used+=one_size; n++;
         }
         w->dg_units+=n; COMPACT_DIAG(w,w->dg_units,"units");
         if (!n) return 0;
         opence_dist_view_t legacy_view=*v;
-        legacy_view.kind=OPENCE_DIST_UNITS; legacy_view.count=(uint8_t)n; legacy_view.entries=*legacy; legacy_view.size=used;
+        legacy_view.kind=OPENCE_DIST_UNITS; legacy_view.count=(uint8_t)n; legacy_view.entries=legacy; legacy_view.size=used;
         return take_view(w,&legacy_view,batched);
     }
     if (v->kind==OPENCE_DIST_COMPACT_OBJECT_STATES) {
         /* Object states as delta chains (one per object slot): rebuilt as legacy kind 6 entries, read as such. */
-        uint8_t (*legacy)[OPENCE_WORLD_SCRATCH_BYTES]=&w->compact_scratch;
+        uint8_t *legacy=w->compact_scratch;
         size_t offset=0;
         unsigned n=0;
         int accepted=0, broken=0;
@@ -255,7 +259,7 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
             if (i==v->count || n==OPENCE_COMPACT_OBJECTS_PER_VIEW) {
                 if (n) {
                     opence_dist_view_t legacy_view=*v;
-                    legacy_view.kind=OPENCE_DIST_OBJECT_STATES; legacy_view.count=(uint8_t)n; legacy_view.entries=*legacy;
+                    legacy_view.kind=OPENCE_DIST_OBJECT_STATES; legacy_view.count=(uint8_t)n; legacy_view.entries=legacy;
                     legacy_view.size=(size_t)n*OPENCE_COMPACT_OBJECT_LEGACY;
                     accepted+=take_view(w,&legacy_view,batched)>0;
                     n=0;
@@ -268,7 +272,7 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
             if (opence_dist_compact_object_index(v,offset,&index)!=OPENCE_DIST_OK) { w->compact_bad++; soft(w,OPENCE_SOFT_ROW); broken=1; break; }
             { opence_world_object_t *b=find_by_index(w,index); if (b) chain=&w->object_chain[b-w->object]; }
             size_t one_size=0;
-            const int r=opence_dist_compact_object_state(v,&offset,chain,(*legacy)+(size_t)n*OPENCE_COMPACT_OBJECT_LEGACY,&one_size,&w->need_keys);
+            const int r=opence_dist_compact_object_state(v,&offset,chain,legacy+(size_t)n*OPENCE_COMPACT_OBJECT_LEGACY,&one_size,&w->need_keys);
             if (r==OPENCE_DIST_INVALID) { w->compact_bad++; soft(w,OPENCE_SOFT_ROW); broken=1; break; }
             if (r!=OPENCE_DIST_OK) { soft(w,OPENCE_SOFT_ROW); continue; }
             if (!one_size) { w->dg_object_drops++; continue; }
@@ -279,11 +283,11 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
          * object path does for a missing object (synchronized=0, retry_objects=1: the lobby sends READY with the retry flag). */
         if (n) {
             opence_dist_view_t legacy_view=*v;
-            legacy_view.kind=OPENCE_DIST_OBJECT_STATES; legacy_view.count=(uint8_t)n; legacy_view.entries=*legacy;
+            legacy_view.kind=OPENCE_DIST_OBJECT_STATES; legacy_view.count=(uint8_t)n; legacy_view.entries=legacy;
             legacy_view.size=(size_t)n*OPENCE_COMPACT_OBJECT_LEGACY;
             accepted+=take_view(w,&legacy_view,batched)>0;
         }
-        if (broken) { w->synchronized=0; w->retry_objects=1; }
+        if (broken) resync(w);
         COMPACT_DIAG(w,w->dg_objects,"objectstates");
         return broken?0:(accepted?1:0);
     }
@@ -292,7 +296,7 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
             opence_object_state_t s;
             if (opence_dist_object_state(v,i,&s)!=1) { soft(w,OPENCE_SOFT_ROW); continue; }
             opence_world_object_t *b=(opence_world_object_t *)opence_world_find(w,s.object_id);
-            if (!b) { w->synchronized=0; w->retry_objects=1; return 0; }
+            if (!b) { resync(w); return 0; }
             if (b->dropped) continue;
             if (newer(b->created_tick,tick) || (b->state_clock && !newer(tick,b->state_tick))) continue;
             if (w->ops.state(w->user,b,&s)!=1) { soft(w,OPENCE_SOFT_STATE); continue; }
@@ -309,7 +313,7 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
             if ((unit.flags&OPENCE_UNIT_ALIVE) && b && b->owner!=unit.player) { soft(w,OPENCE_SOFT_OWNER); b->owner=unit.player; }
         }
         int changed=opence_player_state_take(&w->players,w->ticket.revision,v,opence_world_resolve,w);
-        if (changed==OPENCE_PLAYER_OBJECT) { w->synchronized=0; w->retry_objects=1; return 0; }
+        if (changed==OPENCE_PLAYER_OBJECT) { resync(w); return 0; }
         if (changed<0) return soft(w,OPENCE_SOFT_PLAYER);
         if (changed) for (unsigned i=0;i<2;i++) {
             const opence_player_inbox_t *p=&w->players.player[i];
@@ -331,7 +335,7 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
     /* This adapter is a private read-only world probe, not a game client.
      * Shape-checked non-world facts remain explicitly unapplied. The caller
      * keeps the gameplay capability mask zero and exposes incomplete status. */
-    if (v->kind<96) { w->unapplied[v->kind/32]|=UINT32_C(1)<<(v->kind%32); return 0; }
+    if (v->kind<96) { mark_unapplied(w,v->kind); return 0; }
     return soft(w,OPENCE_SOFT_KIND);
 }
 static int take_frame(opence_world_t *w, const void *frame, size_t bytes,
