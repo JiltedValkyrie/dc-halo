@@ -7,7 +7,8 @@
  *   - magazine: rounds_loaded_maximum; reload: the reload-while-empty animation length - 1 ticks (weapon.c start_reload, weapons.c:1750 / :1351), 67 - 1
  *     when it has none (the pistol's); the shotgun (wpn_def_t type 1) reloads one shell a cycle (weapons.c:1531-1578): per_round, the same ticks a shell (HYPOTHESIS: the shell cycle
  *     length read as the reload-empty animation's; Senior 2026-11-03).
- *   - heat_per_round, charging_ticks, zoom_levels: mp_bot_gun_class's refusals (heat, charge, the sniper's two zoom levels).
+ *   - heat_per_round, charging_ticks, zoom_levels: mp_bot_gun_class's refusals (heat, charge, the sniper's two zoom levels); #230: the plasma guns' heat and battery
+ *     in thousandths (heat_per_round, heat_overheated, heat_recovery, heat_loss_per_second / 30 a tick; age_per_round a shot of a gun with no magazine).
  *   - projectiles_per_shot pellets are fire_as_actor's (level.c), one round a shot (rounds_per_shot as the trigger says). */
 #ifndef MP_BOT_FILL_H
 #define MP_BOT_FILL_H
@@ -27,6 +28,7 @@ static inline unsigned mp_bot_kind_class(unsigned kind) {
     case WPN_ROCKET: return MP_GUN_ROCKET;
     case WPN_SHOTGUN: return MP_GUN_SHOTGUN;
     case WPN_SNIPER: return MP_GUN_SNIPER;   /* #169 S4: a far gun (mp_bot_inv.h) */
+    case WPN_PLASMA_RIFLE: case WPN_PLASMA_PISTOL: return MP_GUN_PLASMA;   /* #230: the heat guns */
     default: return MP_GUN_REFUSED;
     }
 }
@@ -47,6 +49,18 @@ static inline int mp_bot_gun_fill(mp_bot_gun_t *g, unsigned kind, const wpn_def_
     g->reload_ticks = (int16_t)(ticks - 1);
     g->per_round = (uint8_t)(d->type == MP_BOT_FILL_SHOTGUN_TYPE);
     g->cls = (uint8_t)mp_bot_kind_class(kind);
+    if (g->cls == MP_GUN_PLASMA) {
+        g->heat_m = (int16_t)(t->heat_per_round * 1000.0f + 0.5f);
+        g->cool_m = (int16_t)(d->heat_loss_per_second * (1000.0f / 30.0f) + 0.5f);
+        g->over_m = (int16_t)(d->heat_overheated > 0.0f ? d->heat_overheated * 1000.0f + 0.5f : MP_BOT_BATTERY);
+        g->recover_m = (int16_t)(d->heat_recovery * 1000.0f + 0.5f);
+        if (g->magazine <= 0) {
+            g->battery = 1;
+            g->magazine = g->total_max = MP_BOT_BATTERY;
+            const int age = (int)(t->age_per_round * 1000.0f + 0.5f);
+            g->rounds_per_shot = (int16_t)(age > 0 ? age : 1);
+        }
+    }
     return 0;
 }
 

@@ -90,12 +90,12 @@ static inline uint8_t mp_inv_band(uint8_t was, float d2) {
 
 /* #230: how well a class suits a band, 0..3 (HYPOTHESIS, Scholar's S3 bands: the shotgun and AR close, the rocket mid (its splash close), the pistol the far gun of the kit). */
 static inline int mp_inv_fit(unsigned cls, unsigned band) {
-    static const uint8_t fit[3][6] = {   /* REFUSED SHOTGUN ROCKET PISTOL RIFLE SNIPER */
-        { 0, 3, 0, 1, 3, 0 },   /* close */
-        { 0, 1, 3, 2, 2, 1 },   /* mid */
-        { 0, 0, 2, 3, 0, 3 },   /* far */
+    static const uint8_t fit[3][7] = {   /* REFUSED SHOTGUN ROCKET PISTOL RIFLE SNIPER PLASMA */
+        { 0, 3, 0, 1, 3, 0, 3 },   /* close */
+        { 0, 1, 3, 2, 2, 1, 2 },   /* mid */
+        { 0, 0, 2, 3, 0, 3, 0 },   /* far */
     };
-    return band < 3 && cls < 6 ? fit[band][cls] : 0;
+    return band < 3 && cls < 7 ? fit[band][cls] : 0;
 }
 
 /* #230: the gun by range, once a tick before mp_inv_step; want = the persona's S3 style guns (close, mid, far), switch_t its ticks between two range switches.
@@ -137,9 +137,11 @@ static inline int mp_inv_take_ammo(mp_bot_inv_t *v, mp_bot_trigger_t *hand, cons
     return 0;
 }
 
-/* How much a bot likes a gun: its class (the rifle and rocket 2, shotgun and pistol 1) and its place in the persona's pref (4, 3, 2, 1; pref may be NULL). */
+/* How much a bot likes a gun: its class (#230 her 'if they find a big gun, try it': the rocket 3; the AR, shotgun, sniper and plasma 2; the pistol 1, so any big gun
+ * replaces it) and its place in the persona's pref (4, 3, 2, 1; pref may be NULL). */
 static inline int mp_inv_score(const uint8_t *pref, unsigned kind, const mp_bot_gun_t *g) {
-    int score = g->cls == MP_GUN_RIFLE || g->cls == MP_GUN_ROCKET ? 2 : 1;
+    static const uint8_t base[7] = { 0, 2, 3, 1, 2, 2, 2 };   /* REFUSED SHOTGUN ROCKET PISTOL RIFLE SNIPER PLASMA */
+    int score = g->cls < 7 ? base[g->cls] : 1;
     for (int k = 0; pref && k < 4; k++) if (pref[k] == kind) { score += 4 - k; break; }
     return score;
 }
@@ -149,7 +151,8 @@ static inline int mp_inv_prefers(const uint8_t *pref, unsigned kind) { for (int 
 static inline int mp_inv_take_weapon(mp_bot_inv_t *v, mp_bot_trigger_t *hand, const mp_bot_gun_t *guns, unsigned kinds, const uint8_t *pref, unsigned kind, int loaded, int reserve) {
     if (!mp_inv_usable((uint8_t)kind, guns, kinds)) return 0;
     if (guns[kind].cls == MP_GUN_SNIPER && !mp_inv_prefers(pref, kind)) return 0;   /* #169 S4: only a persona that prefers it */
-    for (int s = 0; s < 2; s++) if (v->kind[s] == kind) return mp_inv_take_ammo(v, hand, guns, kinds, kind, loaded + reserve) > 0 ? 1 : 0;
+    for (int s = 0; s < 2; s++) if (v->kind[s] == kind) return !guns[kind].battery && mp_inv_take_ammo(v, hand, guns, kinds, kind, loaded + reserve) > 0 ? 1 : 0;   /* #230: a battery takes no rounds */
+    if (guns[kind].battery) { loaded = guns[kind].magazine; reserve = 0; }   /* #230: a new plasma gun, its battery full (weapons.c:870 a new weapon, age 0) */
     int slot = -1, low_score = 1 << 20;
     for (int s = 0; s < 2; s++) {
         const int free_slot = v->kind[s] >= kinds;
