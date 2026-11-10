@@ -110,10 +110,12 @@ int main(void) {
     /* her yes 11-10: under REC ROOM the scoreboard as the report: the rows MP_CARNAGE_REC_LINE apart, the name column MP_SCOREBOARD_REC_NAME wide, inside 640 */
     reset();
     mp_scoreboard_draw(&sink, &g, 0, 1);
-    { int xs[2] = { -1, -1 }, k = 0; for (int i = 0; i < said_n; i++) if (!strcmp(said[i], "Place") && k < 2) xs[k++] = said_x[i];
-      CHECK(k == 2 && xs[1] - xs[0] == 41 + MP_SCOREBOARD_REC_NAME + 71 + 30 + 30 && xs[0] >= 32 && xs[1] + 41 + MP_SCOREBOARD_REC_NAME + 71 + 30 <= 640 - 32); }
+    { int xs[2] = { -1, -1 }, k = 0; for (int i = 0; i < said_n; i++) if (!strcmp(said[i], "Name") && k < 2) xs[k++] = said_x[i];
+      CHECK(k == 2 && xs[1] - xs[0] == 41 + MP_SCOREBOARD_REC_NAME + 71 + 30 + 30 && xs[0] - 41 >= 32 && xs[1] + MP_SCOREBOARD_REC_NAME + 71 + 30 <= 640 - 32); }
     { int r0 = -1, r1 = -1; for (int i = 0; i < said_n; i++) if (said_x[i] == said_x[find(MP_HUD_HUMAN_NAME)]) { if (r0 < 0) r0 = said_y[i]; else if (r1 < 0 && said_y[i] != r0) r1 = said_y[i]; }
       CHECK(r1 - r0 == MP_CARNAGE_REC_LINE); }
+    { int places = 0; for (int i = 0; i < said_n; i++) places += !strcmp(said[i], "Place"); CHECK(places == 0); }   /* Gouache 11-10: no Place head under REC ROOM */
+    CHECK(said_c[find(MP_HUD_HUMAN_NAME)] != 0xff994d4du && said_c[find(mp_hud_name(&g, 1))] == (g.p[1].team & 1 ? MP_SCOREBOARD_REC_BLUE : MP_SCOREBOARD_REC_RED));   /* the lifted team rows */
 
     printf("mp_carnage: %d failures\n", failures);
     return failures != 0;
