@@ -78,5 +78,25 @@ class LoadErrorPopupTests(unittest.TestCase):
         self.assertNotIn("campaign_error", (ROOT / "src/menu_draw.h").read_text(encoding="utf-8"))   # the footer carries no error any more
 
 
+class PopupOpacity(unittest.TestCase):
+    def test_one_solid_card_for_every_pop_up(self):
+        """F-POPUP-OPACITY (her ask 2026-11-10: the pop-up background was too transparent; Gouache: solid, one colour per theme): one constant and the theme's
+        one colour per theme for the pause confirm, the FILTER note, COULD NOT LOAD LEVEL and the MULTIPLAYER failure card; no literal alpha left at them; mw_card's own
+        colour (firefight cards, the chat wheel) is untouched."""
+        head = (ROOT / "src/menu_widgets.h").read_text(encoding="utf8")
+        self.assertIn("#define MW_POP_ALPHA 0xffu\n", head)
+        self.assertIn("#define MW_POP_RGB (mw_theme->rules ? 0x112233u : 0x001122u)", head)   # Gouache's colours; every channel a multiple of 0x11: the title's 4444 frame draws them exactly
+        self.assertIn("#define MW_POP_BG ((MW_POP_ALPHA << 24) | MW_POP_RGB)", head)
+        self.assertIn("#define MW_CARD     0xb8060a10u", head)
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf8")
+        self.assertIn("((MW_POP_ALPHA * a / 255u) << 24) | MW_POP_RGB", draw)          # the FILTER note card (pop_card), x its fade
+        self.assertIn("s->rect(s->user, x, y, w, h, MW_POP_BG);", draw)                 # the pause confirm card
+        self.assertIn("s->rect(s->user, x, y, POPUP_W, h, MW_POP_BG);", draw)           # COULD NOT LOAD LEVEL and the hop
+        self.assertIn("s->rect(s->user, MP_POP_X, y, MP_POP_W, h, MW_POP_BG);", draw)   # the MULTIPLAYER failure card
+        self.assertEqual(draw.count("MW_POP_BG)"), 3)
+        for old in ("0xebu", "0xeb000000u", "mw_card(s, x, y, POPUP_W, h);", "MP_POP_W, h, 0xff000000u"):
+            self.assertNotIn(old, draw)
+
+
 if __name__ == "__main__":
     unittest.main()

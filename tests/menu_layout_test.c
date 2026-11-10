@@ -585,7 +585,7 @@ int main(int argc, char **argv) {
                         CHECK(first >= 0 && texts[first].argb == mw_wash_theme->warn);   /* the page's warning colour (FEET FIRST pass 2: the red) */
                         const rect_t *card = NULL, *button = NULL;
                         for (int i = 0; i < rect_count; i++) {
-                            if (rects[i].argb == MW_CARD && rects[i].w == 440) card = &rects[i];
+                            if (rects[i].argb == MW_POP_BG && rects[i].w == 440) card = &rects[i];   /* F-POPUP-OPACITY: the pop-ups' one card */
                             if (rects[i].argb == ((0x50u << 24) | (PAGE_ACCENT & 0x00ffffffu))) button = &rects[i];
                         }
                         CHECK(card && button);
