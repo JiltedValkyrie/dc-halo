@@ -706,15 +706,16 @@ static int metres(float wu) { return (int)(wu * 3.048f + 0.5f); }
 static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >", "< CUSTOM >" };
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
 static const char *const crt_filter_names[VIDEO_CRT_COUNT] = { "OFF", "CRT (FLATSCREEN)", "AERIALS", "REC ROOM" };   /* FILTER (#155; Gouache 2026-11-09: DAD'S TV -> AERIALS, GRAMPA'S TV -> REC ROOM) */
-/* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
+/* Value names say what the value does (user 2026-10-21); the notes say what an option does (user 2026-10-24) and may name its cost in plain words, never a judgement
+ * ("Uses more CPU.", "Loads take more time."; never slow / fast / best / smooth: her ruling 2026-11-10, Gouache's table, her row-by-row picks) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
 static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "< DYNAMIC (STRONG) >", "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >", "< DYNAMIC >" };   /* OBJECT DETAIL by stored value (menu.h VIDEO_OBJECT_*); the menu order is video_object_order */
-static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "Medium models. Far characters simplify when the frame slows.",
+static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "Medium models. Far characters simplify if frames drop.",
                                            "Simplest models. Flat past 37 m. Next load.",
                                            "Simpler characters. Two sharp at a time: aimed, then nearest.",
                                            "Rounder models up close. Cortana glows. Next load.",
-                                           "Sharpest models up close. Cortana glows. Next load.",
-                                           "Medium models. Far ones simplify when slow; the aimed one stays sharp." };   /* six values put the chips on two rows: each note fits under them (menu_layout_test) */
+                                           "Full-detail models up close. Next load.",
+                                           "Medium models. Far ones simplify if frames drop; the aimed one stays sharp." };   /* six values put the chips on two rows: each note fits under them (menu_layout_test) */
 /* G3g (her ask 11-03, Scholar words, Parity order): one word set by cost, OFF LOW MEDIUM HIGH MAX in the menu's order (video_wall_order 0, 4, 1, 2, 3); stored values unchanged */
 static const char *const wall_levels[] = { "< OFF >", "< MEDIUM >", "< HIGH >", "< MAX >", "< LOW >" };   /* by stored value (menu.h): 1 chrome, 2 tinted chrome, 3 real map, 4 glass only */
 static const char *const wall_notes[] = { "No shine; glass only tinted.",
@@ -807,7 +808,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             if (video_draw_dynamic(v->draw_distance)) {
                 static char dyn_note[144];   /* level.c dd_frame, dyndist.h: after OBJECT DETAIL DYNAMIC, this, then the detail maps; 50% floor in a vehicle (dyndist_mode) */
                 const int strong = v->draw_distance == VIDEO_DRAW_DYNAMIC_STRONG;
-                const char *const base = strong ? "Holds 30 frames a second: 30 to 90%, reacts fast; 50% in a vehicle." : "Holds 30 frames a second: 50 to 90%.";
+                const char *const base = strong ? "Holds 30 frames a second: 30 to 90%; 50% in a vehicle." : "Holds 30 frames a second: 50 to 90%.";
                 if (menu_dyndist_live_pct > 0) snprintf(dyn_note, sizeof(dyn_note), "%s Now %d%%.", base, menu_dyndist_live_pct);
                 else snprintf(dyn_note, sizeof(dyn_note), "%s", base);
                 *note = dyn_note;
@@ -999,7 +1000,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_KEEPNAMES ? "ON" : "OFF"); break;
         case VROW_DEBUG_SERIAL:
             *label = "SERIAL LOG";
-            *note = "Full log on the serial cable, loads run slower. Next load.";
+            *note = "Full log on the serial cable. Loads take more time. Next load.";
             snprintf(value, cap, "%s", SERIAL_VERBOSE ^ (v->debug_serial != 0) ? "FULL" : "QUIET"); break;
         case VROW_CMP_HIDE:
             *label = "ENEMY HIDE/SLEEP OFF";
@@ -1023,7 +1024,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_SPHERE_OFF ? "ON" : "OFF"); break;
         case VROW_CMP_REJECT_OFF:
             *label = "SURFACE REJECT OFF";
-            *note = "Collision tests every nearby surface in full instead of skipping those clearly out of reach. Same result, slower. At once.";
+            *note = "Collision tests every nearby surface in full. Same result, uses more CPU. At once.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_REJECT_OFF ? "ON" : "OFF"); break;
         case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: {   /* F-FLASH-TUNE (flashlight_tune.h): this session only */
             static const char *const names[FLT_ROWS] = { "FLASHLIGHT CORE", "FLASHLIGHT EDGE", "FLASHLIGHT REACH", "FLASHLIGHT AMBER", "FLASHLIGHT POWER" };
@@ -1045,11 +1046,11 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
         }
         case VROW_DEBUG_GRENADE_FLEE:
             *label = "GRENADE FLEE";
-            *note = "Enemies dive or run from a live grenade. Slower. At once.";
+            *note = "Enemies dive or run from a live grenade. Uses more CPU. At once.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_GRENADE_FLEE ? "ON" : "OFF"); break;
         case VROW_CMP_KEEP_ON:
             *label = "KEEP ACROSS BSP";
-            *note = "Next part of a level reuses what it shares. Faster.";
+            *note = "Next part of a level reuses what it shares. Loads take less time.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_KEEP_ON ? "ON" : "OFF"); break;
         case VROW_CMP_BOULDER_HULLS:
             *label = "BOULDER HULLS";
@@ -1959,7 +1960,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
     static const char *const reasons[] = {   /* enum crossplay_reason */
         "This game is closed.", "This game has stopped reporting.", "Runs a network version we cannot join.",
         "Dedicated servers cannot be joined.", "Allows more players than we can join.", "Mode not supported.",
-        "Map not on this disc.", "Vehicles are too heavy for a modem.", "This mode is too heavy for a modem.", "Too many players for a modem.", "This game is full.", "Needs a broadband adapter. Not on a modem.", "Public games cannot be joined.", NULL };
+        "Map not on this disc.", "Vehicles need a broadband adapter.", "This mode needs a broadband adapter.", "Too many players for a modem.", "This game is full.", "Needs a broadband adapter. Not on a modem.", "Public games cannot be joined.", NULL };
     if (v->error == DB_ERR_ENTROPY) { c->note = "Needs VMU online setup. Press A on REFRESH."; return 1; }
 #if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
     /* A modem joins official servers only; a disc without XPPINS.CFG names none. */
@@ -3594,8 +3595,8 @@ static void page_theme_ask(page_t *p, const menu_t *m) {
 static void page_experience(page_t *p, const menu_t *m) {
     static const char *const names[VIDEO_PRESETS] = { "PERFORMANCE", "BALANCED", "FIDELITY", "XTREME" };
     static const char *const notes[VIDEO_PRESETS] = {
-        "Smoothest play. Fewer effects, shorter view.",
-        "The middle road. Detail steps down on slow frames, so the frame rate holds.",
+        "Fewer effects, shorter view. Uses the least CPU.",
+        "The middle road. Detail steps down if frames drop, so the frame rate holds.",
         "Best picture that still plays. For graphics snobs who want to see what a Dreamcast can do.",
         "Everything up to 11. Best at 320x240. Not responsible if your Dreamcast catches fire at 640x480." };   /* MENU_WORDING.md G1 (her jokes kept) */
     const int row = m->experience_row < 0 ? 0 : m->experience_row >= VIDEO_PRESETS ? VIDEO_PRESETS - 1 : m->experience_row;

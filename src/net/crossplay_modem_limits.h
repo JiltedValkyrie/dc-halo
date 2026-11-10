@@ -28,8 +28,8 @@ static inline unsigned crossplay_modem_judge(unsigned capacity, unsigned engine,
 static inline const char *crossplay_modem_reason(unsigned verdict) {
     switch (verdict) {
     case CROSSPLAY_MODEM_PLAYERS: return "Too many players for a modem";
-    case CROSSPLAY_MODEM_MODE: return "This mode is too heavy for a modem";
-    case CROSSPLAY_MODEM_VEHICLES: return "Vehicles are too heavy for a modem";
+    case CROSSPLAY_MODEM_MODE: return "This mode needs a broadband adapter";
+    case CROSSPLAY_MODEM_VEHICLES: return "Vehicles need a broadband adapter";
     case CROSSPLAY_MODEM_HOST: return "Needs a broadband adapter. Not on a modem.";
     default: return "";
     }

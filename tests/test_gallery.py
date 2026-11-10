@@ -585,7 +585,7 @@ class WiringTests(unittest.TestCase):
             self.assertTrue(detail_notes[dyn].startswith("Medium models."), detail_notes[dyn])
             self.assertNotIn("Cortana glows.", detail_notes[dyn])
         for tier, note in enumerate(detail_notes[1:5]):
-            self.assertEqual("Cortana glows." in note, tier >= 2, note)
+            self.assertEqual("Cortana glows." in note, tier == 2, note)   # HIGH says it; SUPER HIGH is her own words (2026-11-10): "Full-detail models up close. Next load."
         # Cinematic glow follows the separate cutscene tier, including the
         # Medium cutscenes used by Performance and Balanced presets.
         cutscene_note = menu[menu.index("case VROW_CUTSCENE_DETAIL:"):]
