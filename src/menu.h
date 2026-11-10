@@ -520,6 +520,7 @@ typedef struct {
     uint8_t vmu_spare;   /* HALOCFG byte 314: the old VMU 3 / 4 nibbles as read, VMU_SPARE_CHOSEN after a pick, RESTORE DEFAULTS or migration */
     int remap_row, remap_slot;      /* REMAP page cursor */
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */
+    int remap_settle;               /* 1: a capture just ended; the menu sees no input until every button is let go (menu_remap_settle) */
     int wide_choice;                /* PAGE_WIDE_TEST: 0 ACCEPT CHANGES (left), 1 CANCEL (right; where the focus starts) */
     uint64_t wide_deadline;         /* PAGE_WIDE_TEST: ms when the test reverts by itself */
     int wide_test;                  /* RESOLUTION stepped to 768x480 WIDE: main.c runs the live test (level.c level_wide_test) and calls menu_wide_result; the value is not set until it is accepted */
@@ -724,6 +725,8 @@ menu_sound_t menu_update(menu_t *menu, unsigned input, uint64_t now);
 /* Finishes a capture: binds the pressed input (CONTROLS_CAPTURE_CLEAR empties the slot, 0 cancels) to the cursor's slot. */
 #define CONTROLS_CAPTURE_CLEAR 0xffffu
 void menu_remap_apply(menu_t *menu, unsigned input);
+/* After a capture: the menu input to use this frame, 0 while the press that ended the capture (START to clear, a bound A) is still held; else that press is ACCEPT and opens the capture again (b12). */
+unsigned menu_remap_settle(menu_t *menu, unsigned input);
 /* Shared bounded text layout for modal help; preserves explicit newlines. */
 #define MENU_HELP_COLUMNS 48
 #define MENU_HELP_VISIBLE 10

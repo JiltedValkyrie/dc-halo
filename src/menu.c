@@ -2587,9 +2587,18 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     return MENU_ACCEPT;
 }
 
+unsigned menu_remap_settle(menu_t *m, unsigned input) {
+    if (m->remap_settle) {
+        if (input) return 0;
+        m->remap_settle = 0;
+    }
+    return input;
+}
+
 void menu_remap_apply(menu_t *m, unsigned input) {
     m->remap_capture = 0;
-    m->previous = ~0u;   /* the press that gave the input is not a menu press */
+    m->remap_settle = 1;   /* the press that gave the input is not a menu press: held, it is hidden until let go (menu_remap_settle) */
+    m->previous = ~0u;
     m->direction = 0;
     if (!input || m->remap_row < 0 || m->remap_row >= ACT_COUNT) return;
     controls_bind(&m->controls.maps[m->controls.scheme], m->remap_row, m->remap_slot & 1, input == CONTROLS_CAPTURE_CLEAR ? 0 : input);
