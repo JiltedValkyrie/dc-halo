@@ -170,6 +170,7 @@ wait:
 int xp_route_start(const char *invite) {
     uint8_t h[XP_HASH_BYTES], t[XP_TOKEN_BYTES]; route_t *r;
     kthread_attr_t attr = { .create_detached = false, .stack_size = 16 * 1024, .prio = PRIO_DEFAULT, .label = "xproute" };
+    if (route && !xp_route_drained()) return -1;   /* a route abandoned by a forced close is reaped here once its worker has ended */
     if (route || !xp_invite_parse(invite, h, t)) return -1;
     if (!(r = calloc(1, sizeof *r))) return -1;
     mutex_init(&r->lock, MUTEX_TYPE_NORMAL);
@@ -182,6 +183,12 @@ int xp_route_start(const char *invite) {
     return 0;
 }
 int xp_route_state(void) { return route ? route->state : XP_IDLE; }
+size_t xp_route_stream_diag(char *out, size_t cap) {
+    route_t *r = route; size_t n;
+    if (!r || !out || !cap) return 0;
+    mutex_lock(&r->lock); n = xp_stream_diag(&r->tunnel, out, cap); mutex_unlock(&r->lock);
+    return n;
+}
 unsigned xp_route_failure(void) { return route ? route->failure : XP_FAIL_NONE; }
 void xp_route_stop(void) { if (route) route->stop = 1; }
 int xp_route_drained(void) {

@@ -67,6 +67,7 @@ typedef struct {
     xp_endpoint_t candidates[XP_MAX_CANDIDATES], endpoint;
     uint32_t started, offered, heard, sent, endpoint_heard, kcp_conv, packets_in, packets_out;
     uint32_t stream_head, stream_used, gram_head, gram_used, bytes_in, bytes_out;
+    uint32_t stat_recv_calls, stat_recv_bytes, stat_kcp_in, stat_kcp_bad, stat_flow_break, stat_gram_drop; /* DCESTREAM diagnostics */
     uint16_t local_port, game_port_be;
     int udp_fd;
     uint8_t candidate_count, state, failure, answered, stream_window;
@@ -91,6 +92,8 @@ int xp_ready(xp_tunnel_t *, int fd);
 int xp_send(xp_tunnel_t *, int fd, const void *, size_t);
 int xp_recv(xp_tunnel_t *, int fd, void *, size_t);
 void xp_close_fd(xp_tunnel_t *, int fd);
+/* One text row of the stream's state (KCP and rings): the console's DCESTREAM diagnostic. Returns the bytes written. */
+size_t xp_stream_diag(const xp_tunnel_t *, char *out, size_t cap);
 
 /* Primitives, shared with host tests. */
 void xp_sha256(const void *, size_t, uint8_t out[32]);

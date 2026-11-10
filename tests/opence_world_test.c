@@ -4,7 +4,7 @@
 #include <string.h>
 static unsigned checks, failures;
 #define CHECK(x) do { checks++; if (!(x)) { failures++; printf("FAIL %d: %s\n",__LINE__,#x); } } while(0)
-typedef struct { unsigned creates,changes,deletes,states,units; int refuse; uint8_t bytes[128+4*12]; } fixture_t;
+typedef struct { unsigned creates,changes,deletes,states,units,records,last_kind; int refuse; uint8_t bytes[128+4*12]; } fixture_t;
 static void put16(uint8_t *p,uint16_t x) { p[0]=(uint8_t)x;p[1]=(uint8_t)(x>>8); }
 static void put32(uint8_t *p,uint32_t x) { for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(x>>(i*8)); }
 static void putf(uint8_t *p,float f) { uint32_t x;memcpy(&x,&f,4);put32(p,x); }
@@ -20,6 +20,9 @@ static int destroy(void *u,const opence_world_object_t *b) { (void)b;((fixture_t
 static int state(void *u,const opence_world_object_t *b,const opence_object_state_t *s) { (void)b;(void)s;((fixture_t*)u)->states++;return 1; }
 static int unit(void *u,unsigned slot,const opence_player_inbox_t *p) { (void)slot;(void)p;((fixture_t*)u)->units++;return 1; }
 static opence_world_ops_t ops={.create=create,.change=change,.destroy=destroy,.state=state,.unit=unit};
+static int record(void *u,const opence_dist_view_t *v,int batched) {
+    fixture_t *f=u;(void)batched;f->records++;f->last_kind=v->kind;return 1;
+}
 static void begin(opence_world_t *w,fixture_t *f) {
     memset(f,0,sizeof *f);memset(w,0,sizeof *w);
     static const char cls[4][4]={{'b','i','p','d'},{'w','e','a','p'},{'e','q','i','p'},{'v','e','h','i'}};
@@ -61,20 +64,20 @@ int main(void) {
     CHECK(object(&w,0x30001,0xffffffff,255,15,1)==1 && f.deletes==2);
     CHECK(opence_world_close(&w)==1 && f.deletes==3 && !w.active);
     begin(&w,&f);f.refuse=1;
-    CHECK(object(&w,0x20001,0x10000,17,1,0)==OPENCE_WORLD_CONSTRUCT);
-    CHECK(!w.objects && !opence_world_resolve(&w,0x20001,&b) && !w.synchronized);
-    CHECK(synchronized(&w,2)<0);opence_world_close(&w);
-    begin(&w,&f);CHECK(object(&w,0x20001,0x20000,17,1,0)==OPENCE_WORLD_CONTENT && !f.creates);opence_world_close(&w);
+    CHECK(object(&w,0x20001,0x10000,17,1,0)==1 && !w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_CREATE)));
+    CHECK(w.objects==1 && !opence_world_resolve(&w,0x20001,&b) && !w.synchronized);
+    CHECK(synchronized(&w,2)==1);opence_world_close(&w);
+    begin(&w,&f);CHECK(object(&w,0x20001,0x20000,17,1,0)==1 && !f.creates && !w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_DEFINITION)));opence_world_close(&w);
     begin(&w,&f);CHECK(synchronized(&w,1)==1);opence_world_close(&w); /* no biped yet is fine: a player may be waiting to spawn */
     begin(&w,&f);CHECK(pose(&w,17,0x20001,1)==0 && !w.players.player[0].valid && !f.units && w.retry_objects);opence_world_close(&w);
     begin(&w,&f);
     for(unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++)CHECK(object(&w,0x40000+i,0x10001,255,2,0)==1);
-    CHECK(object(&w,0x500ff,0x10002,255,3,0)==OPENCE_WORLD_CAPACITY && f.creates==128);
+    CHECK(object(&w,0x500ff,0x10002,255,3,0)==1 && f.creates==128 && !w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_CAPACITY)));
     CHECK(opence_world_close(&w)==1 && f.deletes==128);
     begin(&w,&f);uint8_t policy[12]={0};frame(policy,90,1,1,4);put16(policy+8,1);
     CHECK(opence_world_take(&w,policy,12,OPENCE_DIST_TCP)==0 && (w.unapplied[2]&(1u<<26)));
     CHECK(!w.synchronized);opence_world_close(&w);
-    begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,UINT32_MAX,0)==OPENCE_WORLD_CLOCK && !f.creates);opence_world_close(&w);
+    begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,UINT32_MAX,0)==0 && !f.creates && !w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_CLOCK)));opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,0x40000000u,0)==1 && f.creates==1);opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,1,0)==1);
     CHECK(pose(&w,17,0x20001,452)==0 && !f.units && !w.failure);
@@ -88,9 +91,66 @@ int main(void) {
     CHECK(pose(&w,17,0x30001,2)==1 && f.units==3);
     opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,1,0)==1);
-    CHECK(pose(&w,99,0x20001,2)==OPENCE_WORLD_UNSUPPORTED && !f.units);opence_world_close(&w);
+    (void)pose(&w,99,0x20001,2);CHECK(!w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_OWNER)));opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,1,0)==1);
-    CHECK(object(&w,0x20001,0x10000,99,2,0)==OPENCE_WORLD_UNSUPPORTED && !f.changes);opence_world_close(&w);
+    CHECK(object(&w,0x20001,0x10000,99,2,0)==1 && !w.failure && (w.soft_mask&(1u<<OPENCE_SOFT_OWNER)));opence_world_close(&w);
+    /* Security review S3-4: dropped facts with a clean frame between never end the match, however many; OPENCE_SOFT_RUN_MAX in a row
+     * (here owner changes) do, as a protocol failure: the world fails and take returns < 0. */
+    begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,1,0)==1);
+    for(unsigned i=0;i<3*OPENCE_SOFT_RUN_MAX;i++){ (void)object(&w,0x20002,0x20000,17,2,0); if(i%50==49)CHECK(synchronized(&w,2)==1 && w.soft_run==0); }
+    CHECK(!w.failure && w.soft_count>=3*OPENCE_SOFT_RUN_MAX);
+    CHECK(synchronized(&w,2)==1 && w.soft_run==0);
+    {
+        int r=0;unsigned frames=0;
+        for(unsigned i=0;i<2*OPENCE_SOFT_RUN_MAX && !w.failure;i++,frames++) r=pose(&w,(i&1)?17:99,0x20001,3+i);
+        CHECK(w.failure==OPENCE_WORLD_INVALID && r<0 && frames<=OPENCE_SOFT_RUN_MAX && (w.soft_mask&(1u<<OPENCE_SOFT_OWNER)));
+        CHECK(object(&w,0x20003,0x10000,17,500,0)<0);   /* a failed world takes nothing more */
+    }
+    opence_world_close(&w);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    begin(&w,&f);w.ops.record=record;
+    CHECK(object(&w,0x20001,0x10000,17,10,0)==1);
+    static opence_world_t frozen;memcpy(&frozen,&w,sizeof w);
+    uint8_t final[1420]={0};
+    frame(final,OPENCE_DIST_OBJECTS,1,11,132);
+    CHECK(opence_world_take_postgame(&w,final,140,OPENCE_DIST_TCP)==0);
+    frame(final,OPENCE_DIST_INVENTORIES,1,11,64);
+    CHECK(opence_world_take_postgame(&w,final,72,OPENCE_DIST_UDP)==0);
+    frame(final,OPENCE_DIST_SYNCHRONIZED,0,11,0);
+    CHECK(opence_world_take_postgame(&w,final,8,OPENCE_DIST_TCP)==0);
+    CHECK(!memcmp(&w,&frozen,sizeof w)); /* no lifecycle, clock, pose or sync writes */
+    frame(final,OPENCE_DIST_STATISTICS,1,11,64);
+    CHECK(opence_world_take_postgame(&w,final,72,OPENCE_DIST_UDP)==1);
+    CHECK(f.records==1 && f.last_kind==OPENCE_DIST_STATISTICS);
+    frozen.sender_tick=11; /* receive floor can advance; simulation/object clocks cannot */
+    frame(final,OPENCE_DIST_RULES,0,11,1412);
+    CHECK(opence_world_take_postgame(&w,final,sizeof final,OPENCE_DIST_TCP)==1);
+    CHECK(f.records==2 && f.last_kind==OPENCE_DIST_RULES);
+    CHECK(!memcmp(&w,&frozen,sizeof w));
+    uint8_t compact[1500]={0},slayer[1412]={0};slayer[0]=1;
+    size_t encoded=dce_state_encode(NULL,0,slayer,sizeof slayer,compact+9,sizeof compact-9);
+    CHECK(encoded>0);compact[8]=1;
+    size_t compact_bytes=frame(compact,OPENCE_DIST_COMPACT_STATE,0,12,encoded+1);
+    CHECK(opence_world_take_postgame(&w,compact,compact_bytes,OPENCE_DIST_TCP)==1);
+    CHECK(f.records==3 && f.last_kind==OPENCE_DIST_RULES && w.compact.state_size==sizeof slayer);
+    CHECK(!memcmp(w.object,frozen.object,sizeof w.object) && !memcmp(&w.players,&frozen.players,sizeof w.players));
+    CHECK(f.creates==1 && !f.changes && !f.deletes && !f.states && !f.units && !w.synchronized);
+    /* End rules are reliable, while a distributed batch is UDP-only. The
+     * impossible rules+object mixed frame must fail before any callback. */
+    uint8_t mixed[8+1420+140]={0};frame(mixed,OPENCE_DIST_BATCH,0,13,sizeof mixed-8);
+    memcpy(mixed+8,final,sizeof final);put16(mixed+8,sizeof final-2);
+    frame(mixed+8+sizeof final,OPENCE_DIST_OBJECTS,1,13,132);
+    put16(mixed+8+sizeof final,138);
+    CHECK(opence_world_take(&w,mixed,sizeof mixed,OPENCE_DIST_UDP)==0 && f.records==3 && f.creates==1);
+    CHECK(opence_world_take(&w,mixed,sizeof mixed,OPENCE_DIST_TCP)==0 && f.records==3 && f.creates==1);
+    frame(final,OPENCE_DIST_STATISTICS,1,1000,64);
+    CHECK(opence_world_take_postgame(&w,final,72,OPENCE_DIST_UDP)==0 && f.records==3);
+    CHECK(opence_world_take_postgame(&w,final,3,OPENCE_DIST_UDP)==0 && f.records==3);
+    CHECK(opence_world_close(&w)==1 && f.deletes==1);
+    CHECK(opence_world_take_postgame(&w,final,72,OPENCE_DIST_UDP)==OPENCE_WORLD_INVALID);
+#else
+    (void)record;
+#endif
     printf("opence_world: %u failures / %u assertions; state %zu B\n",failures,checks,sizeof w);
     return failures?1:0;
 }

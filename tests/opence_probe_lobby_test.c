@@ -56,6 +56,17 @@ int main(int argc,char **argv) {
     CHECK(!opence_lobby_probe_current(l) && l->phase==OPENCE_LOBBY_CLOSING);
     mp_net_native_probe_finish(l);finish(&m);
 
+    /* A loaded match survives a roster change (v42 server 11-09: the other player left and this console left with him): the host's own packets end it. */
+    joined(&m);l=mp_net_native_probe_take();CHECK(l);
+    memset(&world,0,sizeof world);world.active=1;world.ticket=l->probe_ticket;block_loaded=1;block_ready=1;
+    CHECK(opence_lobby_probe_loaded(l,&world,37));
+    l->session.player_count=1;l->session.settings.player_count=1;++l->session.revision;
+    tick(&m);tick(&m);
+    CHECK(opence_lobby_probe_current(l) && l->phase==OPENCE_LOBBY_SESSION && !l->failure);
+    game_packet=23;tick(&m);CHECK(l->phase==OPENCE_LOBBY_CLOSING); /* legacy probe has no POC finished field */
+    tick(&m);link_state=NET_L_DOWN;tick(&m);
+    block_loaded=block_ready=0;mp_net_native_probe_finish(l);finish(&m);
+
     /* Cancellation before the actual loader attestation sends no CLIENT_LOADED. */
     joined(&m);l=mp_net_native_probe_take();CHECK(l && !l->session.loaded_revision);
     mp_net_native_probe_finish(l);CHECK(!l->world && !l->session.loaded_revision);finish(&m);

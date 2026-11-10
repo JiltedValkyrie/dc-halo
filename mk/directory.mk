@@ -1,6 +1,8 @@
 # MP-only authenticated directory runtime. Immutable dependency preparation;
 # no source or library installed into shared SDK. OPENCE_SOURCE is private config.
 DIRECTORY_DEPS ?= build/directory-deps
+# Environment or make argument first (tools/build-game.ps1 exports it), else config/config.local. Lazy: campaign targets never read it.
+OPENCE_SOURCE ?= $(shell sed -n 's/^OPENCE_SOURCE=//p' config/config.local 2>/dev/null | tail -n 1 | tr -d '\r')
 DIRECTORY_TLS = $(DIRECTORY_DEPS)/mbedtls
 DIRECTORY_NATIVE = $(DIRECTORY_DEPS)/native
 DIRECTORY_TLS_NAMES = aes asn1parse asn1write bignum bignum_core cipher cipher_wrap constant_time ctr_drbg ecdh ecdsa ecp ecp_curves entropy gcm hkdf md oid pk pk_ecc pk_wrap pkparse platform platform_util sha256 sha512 ssl_ciphersuites ssl_client ssl_msg ssl_tls ssl_tls12_client x509 x509_crt
@@ -9,7 +11,9 @@ DIRECTORY_CFLAGS = -Os -Wall -Wextra -ffunction-sections -fdata-sections -I$(DIR
 MP_ONLY_OBJS += $(addprefix build/mp/,directory_runtime.o directory_setup.o directory_publish.o directory_relay.o directory_fetch.o directory_http.o directory_seed.o directory_dce.o directory_sign.o directory_crypto.o directory_request.o directory_response.o directory_listing.o directory_native_crypto.o directory_monocypher.o directory_ed25519.o)
 MP_LIBS += build/mp/libdirectory-tls.a
 # Console online setup. Stays off by default; wording in src/net/directory_console_text.h.
-DIRECTORY_CONSOLE_SETUP ?= 0
+# The modem crossplay profile (MP_XP_MODEM_PROFILE=1) turns it on: the disc is built for a console with a DreamPi and no PC step, and without it the
+# disc can neither create nor renew HALONETR/HALONETK ("cannot be created in this build"), so a setup made elsewhere is refused (flag 2 record, console RTC).
+DIRECTORY_CONSOLE_SETUP ?= $(if $(filter 1,$(MP_XP_MODEM_PROFILE)),1,0)
 ifeq ($(DIRECTORY_CONSOLE_SETUP),1)
 MP_FLAGS += -DDIRECTORY_CONSOLE_SETUP=1
 MP_ONLY_OBJS += build/mp/directory_console.o build/mp/directory_console_kos.o

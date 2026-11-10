@@ -180,10 +180,29 @@ static int mp_native_note_position(mp_run_t *r) {
         !opence_prediction_pack(state.forward,forward,32767) || !opence_prediction_pack(state.up,up,32767)) return 0;
     uint8_t bytes[128];
     const size_t n=opence_prediction_take(&r->native->prediction,&state,inbox->local_generation,bytes,sizeof bytes);
+#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
+    /* Upload on a modem: where it is every 4th tick, with its input. */
+    if (n && r->native->lobby->transport.slow_line && gameplay.tick%4u) return 1;
+#endif
     return n && opence_transport_datagram(&r->native->lobby->transport,bytes,n)>=0;
+}
+/* F-XP-POSTGAME: the host ended the match (rules postgame_state or game over, mp_native_postgame_poll). No client tick, no input, no datagram from here:
+ * the report on the scores the host last gave, its count from wall time (mp_native_postgame_ticks), then A / B (mp_end_frame: edges only, the prompt up). */
+static int mp_native_postgame_frame(mp_run_t *r,float dt) {
+    mp_native_postgame_begin(r);
+    r->match.game.over=1;   /* latched: a later rules frame never reopens play */
+    r->end_ticks=mp_native_postgame_ticks(r->last_tick,(uint32_t)timer_ms_gettime64());
+    controls_input_t input;controls_dc_poll(&input,dt);
+    controller_missing=!(input.have_pad||input.have_keyboard);
+    if (mp_pause_open) (void)mp_pause_frame();   /* the match ended under it: it closes */
+    if (mp_end_frame()) {mp_leave=1;return 0;}
+    set_camera();sync_actor_models();
+    dialogue_poll();render();
+    return !loading_error&&!mp_leave;
 }
 static int mp_native_frame(const controls_t *ctl,float dt) {
     mp_run_t *r=mp_run;mp_native_t *n=r->native;
+    if (r->match.game.over || r->last_tick) return mp_native_postgame_frame(r,dt);
     if (n->tick.reset_pending) {
         if (!opence_tick_ack_reset(&n->tick,n->tick.epoch)) goto failed;
         gameplay.tick=n->tick.tick;

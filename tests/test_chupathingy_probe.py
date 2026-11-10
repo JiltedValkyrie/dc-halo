@@ -14,7 +14,7 @@ from tools.net import chupathingy_probe as spike
 
 
 def advertisement(**changes):
-    result = dict(network_version=41, maximum_players=2, players=1,
+    result = dict(network_version=42, maximum_players=2, players=1,
                   engine_type=2, game_kind=0, distributed=True,
                   in_progress=False, open_to_joins=True,
                   map_name="levels\\test\\bloodgulch\\bloodgulch")
@@ -47,7 +47,7 @@ class ChupathingyProbeTests(unittest.TestCase):
         self.assertEqual(result["peer_identity"], "unverified")
 
     def test_contract_drift_fails_before_network(self):
-        with patch.object(spike.native, "NETWORK_VERSION", 42), \
+        with patch.object(spike.native, "NETWORK_VERSION", 43), \
              patch.object(spike.native, "query") as query:
             with self.assertRaises(ValueError):
                 spike.probe(crossplay=True)
@@ -58,7 +58,7 @@ class ChupathingyProbeTests(unittest.TestCase):
             spike.probe(crossplay=True, host="192.0.2.1")
 
     def test_other_versions_are_not_remapped(self):
-        for version in (7, 18, 29, 32, 38, 39, 40, 42):
+        for version in (7, 18, 29, 32, 38, 39, 40, 41):
             with self.subTest(version=version):
                 reasons = spike.assess(advertisement(network_version=version))
                 self.assertTrue(any("no version spoofing" in x for x in reasons))
@@ -132,12 +132,12 @@ class ChupathingyProbeTests(unittest.TestCase):
 
     def test_cli_protocol_failure_is_not_retried(self):
         with patch.object(spike.native, "query", side_effect=spike.native.CompatibilityError(
-                "network version 32, expected 41")) as query:
+                "network version 32, expected 42")) as query:
             code, value = self.cli(["--crossplay"])
         self.assertEqual(query.call_count, 1)
         self.assertEqual((code, value["event"]), (2, "unsupported"))
 
-    def local_advertisement(self, version=41, wrong_nonce_first=False):
+    def local_advertisement(self, version=42, wrong_nonce_first=False):
         # A synthetic local UDP peer, not a Chupathingy binary or game session.
         errors = []
         peer = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

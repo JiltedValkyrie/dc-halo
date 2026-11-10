@@ -1,0 +1,53 @@
+/* MULTIPLAYER > ONLINE SETUP (owner 11-09): the hub row, the page, its one action and B, through the real menu.c with the console setup flag on.
+ * The network side (menu_net.c) is stubbed: this pins the menu contract. Built with -DDCE_MULTIPLAYER=1 -DDIRECTORY_CONSOLE_SETUP=1 by tests/test_directory_console.py. */
+#include <stdio.h>
+#include <string.h>
+#include "menu.h"
+#include "map_mp.h"
+#include "menu_mp_opt.h"
+#include "exec_hop.h"
+
+#if !(defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP)
+#error "online_setup_page_test needs -DDIRECTORY_CONSOLE_SETUP=1"
+#endif
+
+static int failures, opens, acts, cancels;
+#define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
+
+void menu_online_open(menu_t *m) { (void)m; opens++; }
+void menu_online_act(menu_t *m) { (void)m; acts++; }
+void menu_directory_cancel(void) { cancels++; }
+
+static uint64_t now;
+static menu_sound_t tap(menu_t *m, unsigned key) {
+    menu_update(m, 0, now += 20);
+    return menu_update(m, key, now += 20);
+}
+
+int main(void) {
+    static menu_t m;
+    menu_init(&m);
+    /* the hub lists ONLINE SETUP between CUSTOMISE and GAME OPTIONS */
+    CHECK(MP_HUB_SETUP == MP_HUB_CUSTOM + 1 && MP_HUB_OPTIONS == MP_HUB_SETUP + 1 && PAGE_MP_SETUP > PAGE_DEBUG && PAGE_MP_SETUP != PAGE_MP_BROWSER && PAGE_MP_SETUP != PAGE_SKULLS);
+    CHECK(menu_mp_page(PAGE_MP_SETUP));
+    m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_CUSTOM;
+    tap(&m, INPUT_DOWN);
+    CHECK(m.mp_hub_row == MP_HUB_SETUP && m.page == PAGE_MP_HUB);
+    tap(&m, INPUT_ACCEPT);
+    CHECK(m.page == PAGE_MP_SETUP && opens == 1);
+    tap(&m, INPUT_ACCEPT);
+    CHECK(m.page == PAGE_MP_SETUP && acts == 1);
+    tap(&m, INPUT_ACCEPT);
+    CHECK(acts == 2);
+    tap(&m, INPUT_DOWN);   /* no other rows */
+    CHECK(m.page == PAGE_MP_SETUP);
+    tap(&m, INPUT_BACK);
+    CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_SETUP && cancels == 1);
+    /* GAME OPTIONS is still the row below it */
+    tap(&m, INPUT_DOWN);
+    CHECK(m.mp_hub_row == MP_HUB_OPTIONS);
+    tap(&m, INPUT_DOWN);
+    CHECK(m.mp_hub_row == MP_HUB_OFFLINE);   /* wraps to the first row, OFFLINE (BOTS) */
+    printf("online_setup_page: %d failures\n", failures);
+    return failures != 0;
+}

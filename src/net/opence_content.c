@@ -70,13 +70,25 @@ static int rules_match(const opence_settings_t *s, unsigned profile) {
         [30] = 1, [31] = 150, [32] = 200, [33] = 5, [34] = 10,
         [35] = 1, [37] = 1
     };
+    /* F-XP-SHORT-SLAYER: the host's "Quick Slay" preset is the stock rules with exactly three
+     * values changed: universal_variant.respawn_time 90 ticks (3 s) at compact +24, score_to_win 10
+     * at +40, game_variant_options.time_limit 5 min at options +0 (game_engine.h:66 universal_variant,
+     * game_engine.h:247 options). All three, whole 32-bit / 16-bit values, or none: any other value
+     * (a partial preset, a high byte, a different limit) stays on the stock bytes and is refused.
+     * The host owns score, clock and postgame (opence_level_authority.inc:mp_native_rules); the
+     * client enforces no limit, so nothing but this check consumes these values. */
+    const unsigned short_slayer = le32(s->map_rules + 156 + 24) == 90u &&
+        le32(s->map_rules + 156 + 40) == 10u && le16(s->ending + 8) == 5u;
     for (unsigned i = 0; i < sizeof(variant); ++i) {
         uint8_t wanted = variant[i];
         if (profile != OPENCE_PROFILE_SLAYER && i == 48) wanted = 1;
+        if (short_slayer && i == 24) wanted = 90;
+        if (short_slayer && i == 40) wanted = 10;
         if (s->map_rules[156 + i] != wanted) return 0;
     }
     for (unsigned i = 0; i < sizeof(options); ++i) {
         uint8_t wanted = options[i];
+        if (short_slayer && i == 0) wanted = 5;
         if (profile == OPENCE_PROFILE_ON_FOOT &&
             (i == 10 || i == 11 || i == 24 || i == 27)) wanted = 1;
         if (profile == OPENCE_PROFILE_ON_FOOT_WEAPONS) {

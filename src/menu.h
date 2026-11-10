@@ -773,7 +773,15 @@ enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_S
  * (strings.xml join_game_mode); HEAD-TO-HEAD (IP) ADAPTs its SERVER ADDRESS page; FIND MATCH is the signed directory (PAGE_MP_BROWSER, and a listed host). */
 #define PAGE_MP_HUB ((menu_page_t)(PAGE_DEBUG + 9))
 #define PAGE_MP_KIND ((menu_page_t)(PAGE_DEBUG + 10))
-enum { MP_HUB_OFFLINE, MP_HUB_FIND, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM, MP_HUB_OPTIONS, MP_HUB_ROWS };   /* OFFLINE (BOTS) first (the cursor's first stop, Gouache 11-05); a hairline between HEAD-TO-HEAD (IP) and CUSTOMISE */
+enum { MP_HUB_OFFLINE, MP_HUB_FIND, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM,
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+       MP_HUB_SETUP,   /* ONLINE SETUP (owner 11-09: an explicit place to set up, see and renew the console's online setup) */
+#endif
+       MP_HUB_OPTIONS, MP_HUB_ROWS };   /* OFFLINE (BOTS) first (the cursor's first stop, Gouache 11-05); a hairline between HEAD-TO-HEAD (IP) and CUSTOMISE */
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+/* MULTIPLAYER > ONLINE SETUP: the card's status (set up, valid until a date, or not set up) and its one action (SET UP, RENEW NOW, CHECK VMU). B closes the link it opened. */
+#define PAGE_MP_SETUP ((menu_page_t)(PAGE_DEBUG + 14))   /* + 12 is PAGE_SKULLS, + 13 PAGE_MP_BROWSER */
+#endif
 enum { MP_KIND_FIND, MP_KIND_LAN, MP_KIND_H2H, MP_KIND_OFFLINE };   /* menu_t mp_kind: the hub row picked. OFFLINE (BOTS): SET UP MATCH with the bots unlocked (1..7), no CROSSPLAY row, START begins the match at once: no link, no lobby */
 static inline int menu_mp_offline(const menu_t *m) { return m->mp_kind == MP_KIND_OFFLINE; }
 enum { MP_KIND_XPLAY, MP_KIND_JOIN, MP_KIND_HOST, MP_KIND_ROWS };   /* FIND MATCH / LOCAL (LAN): PC CROSSPLAY, JOIN, HOST */
@@ -789,7 +797,8 @@ static inline int menu_mp_join_rows(const menu_t *m) { return MP_JOIN_ROWS + (m-
 #if DCE_OPENCE
 /* Native admission status, separate from DN refusal codes. No launch implied. */
 enum { MENU_NATIVE_WAIT_PLAYER = 1, MENU_NATIVE_UNSUPPORTED,
-       MENU_NATIVE_GAME_PENDING, MENU_NATIVE_REJECTED, MENU_NATIVE_CONNECTION, MENU_NATIVE_GAME_RUNNING };
+       MENU_NATIVE_GAME_PENDING, MENU_NATIVE_REJECTED, MENU_NATIVE_CONNECTION, MENU_NATIVE_GAME_RUNNING, MENU_NATIVE_SETUP,
+       MENU_NATIVE_VERSION };
 #endif
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 /* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): what other players see of you. NAME is menu_t mp_name (8 characters, HALOCFG 335..342; the
@@ -805,7 +814,11 @@ enum { MENU_MP_SEX_UNSET, MENU_MP_SEX_MALE, MENU_MP_SEX_FEMALE };   /* mp_armour
 static inline int menu_mp_female(const menu_t *m) { return m->mp_armour >> 6 ? m->mp_armour >> 6 == MENU_MP_SEX_FEMALE : m->op.gender == OPS_GENDER_FEMALE; }
 static inline int menu_mp_armour(const menu_t *m) { return m->mp_armour & MENU_MP_ARMOUR_BITS ? (m->mp_armour & MENU_MP_ARMOUR_BITS) - 1 : 0; }   /* the row; main.c seeds an unset one at boot (0-2 random, the brief) */
 static inline int menu_mp_opt_page(menu_page_t p) { return p == PAGE_MP_OPT || p == PAGE_MP_OPTP; }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE || p == PAGE_MP_SETUP; }
+#else
 static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE; }
+#endif
 static inline int menu_mp_page(menu_page_t p) { return p == PAGE_MP || p == PAGE_MP_HUB || p == PAGE_MP_KIND || p == PAGE_MP_BROWSER || p == PAGE_MP_CUSTOM || menu_mp_opt_page(p) || menu_mp_net_page(p); }
 /* FIND MATCH's first row: PC CROSSPLAY exists only in an MP_OPENCE image (her call 11-05: hidden, no faint row); LOCAL (LAN) always has its CROSSPLAY */
 static inline int menu_mp_kind_first(const menu_t *m) {
@@ -864,6 +877,8 @@ const struct directory_setup_view *menu_online_view(void) MENU_NET_OPTIONAL;
 void menu_online_cancel(void) MENU_NET_OPTIONAL;
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
 int menu_online_capture(void) MENU_NET_OPTIONAL;   /* console setup running: only BACK reaches the menu */
+void menu_online_open(menu_t *m) MENU_NET_OPTIONAL;   /* ONLINE SETUP page opened: check the VMU (a console record syncs by itself) */
+void menu_online_act(menu_t *m) MENU_NET_OPTIONAL;    /* A on that page: SET UP (offer, gather, link, save), RENEW NOW (a fresh signed-time sync) or CHECK VMU */
 #endif
 int menu_net_host(menu_t *m) MENU_NET_OPTIONAL;     /* HOST: open or keep the link, wait for a player, this page's setup and callsign */
 int menu_net_join(menu_t *m) MENU_NET_OPTIONAL;     /* JOIN: the address and port typed (m->mp_join_digits) */

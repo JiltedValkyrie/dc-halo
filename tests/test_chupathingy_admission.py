@@ -23,7 +23,7 @@ def frame(kind: int, payload: bytes) -> bytes:
     return struct.pack('!H', size << 4 | 12) + b'\x01' + payload + bytes([kind])
 
 
-def record(local: bool, version: int = 41) -> bytes:
+def record(local: bool, version: int = 42) -> bytes:
     b = bytearray(13120 if version == 32 else 13136)
     name = b'levels\\test\\bloodgulch\\bloodgulch\x00'
     b[36:36+len(name)] = name
@@ -41,14 +41,14 @@ def record(local: bool, version: int = 41) -> bytes:
     return bytes(b)
 
 
-def fragments(local: bool, version: int = 41) -> bytes:
+def fragments(local: bool, version: int = 42) -> bytes:
     b=record(local, version)
     return b''.join(frame(6,struct.pack('!HHH',len(b),off,len(b[off:off+3584]))+
                         b[off:off+3584].ljust(3584,b'\0')) for off in range(0,len(b),3584))
 
 
 class Peer:
-    def __init__(self, *, version=41, maximum=2, refuse=None, malformed=False, wrong_nonce=False):
+    def __init__(self, *, version=42, maximum=2, refuse=None, malformed=False, wrong_nonce=False):
         self.version=version;self.maximum=maximum;self.refuse=refuse
         self.malformed=malformed;self.wrong_nonce=wrong_nonce;self.requests=[];self.errors=[]
         self.tcp=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
@@ -95,7 +95,7 @@ class Peer:
             if self.wrong_nonce:
                 self.udp.sendto(self._advert(b'wrong123'),addr)
             self.udp.sendto(self._advert(nonce),addr)
-            if self.version not in (32,41) or self.maximum!=2:return
+            if self.version not in (32,42) or self.maximum!=2:return
             conn,_=self.tcp.accept()
             with conn:
                 conn.settimeout(2)

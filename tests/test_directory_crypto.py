@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import unittest
 from tests import host_cc
+from tests.opence_path import pinned_opence
 from tests import test_directory_response as response_tests
 from tests.test_directory_response import Crypto, VERIFY, U8, P8, Response, Request, Headers, Trust
 from tools.net.prepare_directory_crypto import prepare, native_function, CRYPTO_SOURCE, OPENCE_REVISION, MONOCYPHER_ROOT, MONOCYPHER_FILES
@@ -38,7 +39,7 @@ class NativeDirectoryCrypto(response_tests.DirectoryResponse):
 
     @classmethod
     def setUpClass(cls):
-        source = config_value('OPENCE_SOURCE')
+        source = pinned_opence()
         if not source: raise unittest.SkipTest('requires OPENCE_SOURCE pinned checkout')
         super().setUpClass()
         cls.prepared = prepare(Path(source), Path(cls.tmp.name) / 'native')
@@ -100,12 +101,12 @@ class NativeDirectoryCrypto(response_tests.DirectoryResponse):
         original = b'owner-owned artifact; preserve exact bytes\x00\xff'
         foreign.write_bytes(original)
         with self.assertRaises(FileExistsError):
-            prepare(Path(config_value('OPENCE_SOURCE')), output)
+            prepare(Path(pinned_opence()), output)
         self.assertEqual(foreign.read_bytes(), original)
         self.assertEqual([p.name for p in output.iterdir()], ['monocypher.c'])
         manifest = (self.prepared / 'provenance.json').read_bytes()
         with self.assertRaises(FileExistsError):
-            prepare(Path(config_value('OPENCE_SOURCE')), self.prepared)
+            prepare(Path(pinned_opence()), self.prepared)
         self.assertEqual((self.prepared / 'provenance.json').read_bytes(), manifest)
 
     def test_sha256_standard_padding_and_maximum_body(self):

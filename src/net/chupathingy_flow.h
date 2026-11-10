@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Optional Chupathingy/OpenCE v41 lifecycle, composed with opence_session.
+/* Optional Chupathingy/OpenCE v42 lifecycle (v32 for the older host profile), composed with opence_session.
  * No second codec, sockets, allocation, simulation, or DCE v7 changes.
  * Compile/link this unit only in an explicit MP_CHUPATHINGY=1 image.
  */

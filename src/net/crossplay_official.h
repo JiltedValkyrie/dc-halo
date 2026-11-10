@@ -1,18 +1,47 @@
-/* The official crossplay server: the one place its identity lives. The first 32 hex
- * of an invite are the hash of the host's key, which a tunnel join proves, so a
- * name or a copied row earns nothing. No address: the invite reaches it wherever it
- * runs. Empty invite: no official server in this build. */
+/* The official crossplay servers. None live in the source: the disc names them in XPPINS.CFG
+ * at its root (packaged by mp-disc from XP_OFFICIAL_PINS_FILE; checked at build time by
+ * tools/net/prepare_crossplay_pins.py, the same rules as crossplay_official_parse).
+ *
+ * File: 1 to 4 lines, each "<invite><TAB><name>", LF or CRLF, last line ending optional.
+ *   invite: 64 lowercase hex. The first 32 are the hash of the host's key, which a tunnel
+ *           join proves, so a name or a copied row earns nothing; the rest is the token.
+ *   name:   1 to 15 printable ASCII characters (the wire's name length), no tab.
+ * Line 1 is the broadband official server; the modem profile pins every line, in order.
+ * Any bad line, a blank line, a repeated key hash or more than 4 lines refuses the whole
+ * file. No file or a refused file: no official server on this disc.
+ * No address: the invite reaches the server wherever it runs. */
 #ifndef DCE_CROSSPLAY_OFFICIAL_H
 #define DCE_CROSSPLAY_OFFICIAL_H
-#include <string.h>
-#ifndef CROSSPLAY_OFFICIAL_INVITE
-#define CROSSPLAY_OFFICIAL_INVITE "e1b49cfcd64be90e2ea2ceda5597fc9a1bdb66cd1cc3b8ac2c46caee8a751da4"
-#endif
-#define CROSSPLAY_OFFICIAL_NAME "Halo Dreamcast Edition Official" /* the wire's name is cut to 15 characters */
+#include <stddef.h>
 #define CROSSPLAY_OFFICIAL_HASH_HEX 32u
-static inline int crossplay_official_exists(void) { return sizeof CROSSPLAY_OFFICIAL_INVITE == 65u; }
-static inline int crossplay_official_is(const char *invite) {
-    return crossplay_official_exists() && invite && strlen(invite) == 64u &&
-        !memcmp(invite, CROSSPLAY_OFFICIAL_INVITE, CROSSPLAY_OFFICIAL_HASH_HEX);
-}
+#define CROSSPLAY_OFFICIAL_INVITE_HEX 64u
+#define CROSSPLAY_OFFICIAL_PIN_MAX 4u
+#define CROSSPLAY_OFFICIAL_NAME_MAX 15u
+/* Longest file the rules allow: four full CRLF lines (328 bytes). */
+#define CROSSPLAY_OFFICIAL_FILE_MAX (CROSSPLAY_OFFICIAL_PIN_MAX * (CROSSPLAY_OFFICIAL_INVITE_HEX + 1u + CROSSPLAY_OFFICIAL_NAME_MAX + 2u))
+
+typedef struct {
+    char invite[CROSSPLAY_OFFICIAL_INVITE_HEX + 1u];
+    char name[CROSSPLAY_OFFICIAL_NAME_MAX + 1u];
+} crossplay_official_pin_t;
+typedef struct {
+    crossplay_official_pin_t pins[CROSSPLAY_OFFICIAL_PIN_MAX];
+    unsigned count;
+} crossplay_official_set_t;
+
+/* Pure: 0 and the pins, or -1 and count 0. Never reads past size. */
+int crossplay_official_parse(const char *text, size_t size, crossplay_official_set_t *out);
+/* Platform seam (KOS: crossplay_provider_kos.c, a mock in host tests): reads at most cap
+ * bytes of XPPINS.CFG, 0 = missing. */
+size_t crossplay_platform_pins(char *out, size_t cap);
+/* First call reads and parses the disc file; later calls do nothing. The public list worker
+ * calls it before each fetch; the menu thread reads the pins only after that worker is done. */
+void crossplay_official_load(void);
+unsigned crossplay_official_count(void);
+const crossplay_official_pin_t *crossplay_official_get(unsigned index); /* NULL past count */
+/* Broadband: line 1 is the one official server. */
+int crossplay_official_exists(void);
+int crossplay_official_is(const char *invite);
+/* Modem profile: index of the pin this invite proves (key hash), or -1. */
+int crossplay_official_pin(const char *invite);
 #endif

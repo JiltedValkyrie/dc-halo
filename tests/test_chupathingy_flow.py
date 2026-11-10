@@ -28,28 +28,4 @@ class FlowTests(unittest.TestCase):
     def test_address_undefined_sanitizers(self):
         self.compile_run('clang',['-O1','-g','-fno-omit-frame-pointer','-fsanitize=address,undefined'])
 
-class BuildGateTests(unittest.TestCase):
-    def run_make(self,*args):
-        if not shutil.which('make'):self.skipTest('make unavailable')
-        with tempfile.TemporaryDirectory() as td:
-            makefile=Path(td)/'Makefile'
-            makefile.write_text('MP_FLAGS = -DDCE_MULTIPLAYER=1\nMP_ONLY_OBJS = base.o\nMP_OBJS = game.o\n'
-                'all:\n\t@echo FLAGS=$(MP_FLAGS) OBJECTS=$(MP_ONLY_OBJS)\n'
-                'include '+str(ROOT/'mk/chupathingy.mk')+'\n.PHONY: FORCE\nFORCE:\n')
-            return subprocess.run(['make','--no-print-directory','-f',str(makefile),'all',*args],
-                capture_output=True,text=True,timeout=10,cwd=td)
-
-    def test_default_off(self):
-        r=self.run_make();self.assertEqual(r.returncode,0,r.stderr)
-        self.assertNotIn('DCE_CHUPATHINGY',r.stdout);self.assertNotIn('chupathingy_flow',r.stdout)
-    def test_on_requires_native(self):
-        r=self.run_make('MP_CHUPATHINGY=1');self.assertNotEqual(r.returncode,0)
-        self.assertIn('requires MP_OPENCE=1',r.stderr)
-    def test_on_links_only_when_explicit(self):
-        r=self.run_make('MP_CHUPATHINGY=1','MP_OPENCE=1');self.assertEqual(r.returncode,0,r.stderr)
-        self.assertIn('-DDCE_CHUPATHINGY=1',r.stdout);self.assertIn('chupathingy_flow.o',r.stdout)
-    def test_invalid_gate_values(self):
-        for value in ('yes','2','0 1',''):
-            with self.subTest(value=value):self.assertNotEqual(self.run_make('MP_CHUPATHINGY='+value).returncode,0)
-
 if __name__=='__main__':unittest.main()

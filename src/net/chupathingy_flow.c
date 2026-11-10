@@ -40,7 +40,7 @@ int chupa_flow_begin(chupa_flow_t *f, int enabled, int available,
     if (!available) return fail(f, CHUPA_UNAVAILABLE);
     if (!s || s->phase != OPENCE_IDLE || !generation || generation <= last ||
         (admission_only != 0 && admission_only != 1)) return fail(f, CHUPA_ARGUMENT);
-    if (!admission_only && opence_session_network(s) != 41) return fail(f, CHUPA_UNAVAILABLE);
+    if (!admission_only && opence_session_network(s) != OPENCE_SESSION_NETWORK_VERSION) return fail(f, CHUPA_UNAVAILABLE);
     if (!admission_only && (!ops || !ops->verify || !ops->load || !ops->event ||
             !ops->world || !ops->tick || !ops->cancel)) return fail(f, CHUPA_GAME_BINDING);
     f->session = s; f->ops = ops; f->context = ctx;

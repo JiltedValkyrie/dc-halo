@@ -19,7 +19,7 @@ import time
 from typing import Any
 from tools.net import opence_discovery as native
 
-NETWORKS = (32, 41)
+NETWORKS = (32, 42)
 MAX_RECEIVE = 256 * 1024
 MAX_MESSAGES = 1024
 PRIVATE = tuple(ipaddress.ip_network(x) for x in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
@@ -76,7 +76,7 @@ def discover(host: str, port: int, timeout: float) -> tuple[dict, bytes]:
                 not a["open_to_joins"] or a["engine_type"] != 2 or a["game_kind"] != 0 or
                 a["map_name"].replace("/", "\\").lower() not in
                     ("bloodgulch", "levels\\test\\bloodgulch\\bloodgulch")):
-                raise ValueError("Host exceeds the bounded v32-or-v41/Blood Gulch/Slayer/two-slot admission profile.")
+                raise ValueError("Host exceeds the bounded v32-or-v42/Blood Gulch/Slayer/two-slot admission profile.")
             # Only extract after exact layout/nonce/endpoint/version validation.
             # This is an admission token, never an authentication claim/log field.
             return a, packet[3 + 260:3 + 276]
@@ -84,7 +84,7 @@ def discover(host: str, port: int, timeout: float) -> tuple[dict, bytes]:
 
 
 class Native:
-    def __init__(self, library: Path, name: str, token: bytes, version: int = 41) -> None:
+    def __init__(self, library: Path, name: str, token: bytes, version: int = 42) -> None:
         if len(token) != 16:
             raise ValueError("Invalid token length.")
         self.lib = C.CDLL(str(library.resolve()))

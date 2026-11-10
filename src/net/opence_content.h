@@ -86,7 +86,7 @@ int opence_content_profile(const opence_session_t *s, unsigned profile,
  * verified bundle and its pipeline provenance through the ticket's lifetime.
  * These external worker/pipeline prerequisites are NOT performed here.
  * Open compares digests, validates all rows + payload CRC and exact size.
- * This is not cryptographic authentication of the remote map (v41 has none).
+ * This is not cryptographic authentication of the remote map (v41 and v42 have none).
  * scratch is 128 caller-owned bytes; current expected_hashes need 96 transient
  * bytes. The exporter has already checked each damage record against source.
  */

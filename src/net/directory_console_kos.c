@@ -122,9 +122,6 @@ void directory_console_kos_vmu_ops(directory_console_ops_t *o,void *device) {
 #include "directory_runtime.h"
 #include <mbedtls/hkdf.h>
 #include <mbedtls/md.h>
-#ifndef DIRECTORY_NONCE_FALLBACK
-#define DIRECTORY_NONCE_FALLBACK 1
-#endif
 static int stopped(void *context){return ((console_t *)context)->cancel;}
 static uint32_t ms(void *context){(void)context;return (uint32_t)timer_ms_gettime64();}
 static int bootstrap_seed(void *context,uint8_t out[64],uint32_t *utc) {
@@ -137,8 +134,7 @@ static int live_seed(void *context,uint8_t out[64],uint32_t *utc){(void)context;
 static int signed_time(void *context,const uint8_t random[64],uint32_t *utc,uint8_t salt[32]) {
     (void)context;console_t *j=c;
     const directory_fetch_ops_t ops={j,stopped,ms,bootstrap_seed};
-    /* Freshness: ask the server to sign a nonce. A server from before that change answers 400; DIRECTORY_NONCE_FALLBACK then asks again without one,
-     * and that reply has no freshness proof (F-DIR-SIGNED-TIME). Set it to 0 once every directory signs the nonce. */
+    /* Freshness: the server signs this nonce (F-DIR-SIGNED-TIME). */
     uint8_t keys[64+64+16];char nonce[33];char path[80];
     if(mbedtls_hkdf(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),NULL,0,random,64,(const unsigned char *)"HaloDCE time",12,keys,sizeof keys))return DB_ERR_ENTROPY;
     for(unsigned i=0;i<16;i++)snprintf(nonce+i*2,3,"%02x",keys[128+i]);
@@ -148,15 +144,6 @@ static int signed_time(void *context,const uint8_t random[64],uint32_t *utc,uint
     memcpy(j->random,keys,64);j->random_ready=1;
     dcon_log("time-start");
     int error=directory_https(&j->request,&j->endpoint,&ops,&http,&reply);
-    int asked=1;
-#if DIRECTORY_NONCE_FALLBACK
-    if(error&&reply.http_status==400&&!j->cancel) {
-        http.path="/v1/dce/servers?limit=1";asked=0;
-        memcpy(j->random,keys+64,64);j->random_ready=1;
-        dcon_log("time-no-nonce");
-        error=directory_https(&j->request,&j->endpoint,&ops,&http,&reply);
-    }
-#endif
     j->random_ready=0;mbedtls_platform_zeroize(j->random,64);mbedtls_platform_zeroize(keys,sizeof keys);
     dcon_log(error?"time-fail":"time-reply");
     if(error)return error;
@@ -165,7 +152,7 @@ static int signed_time(void *context,const uint8_t random[64],uint32_t *utc,uint
     for(const char *p=reply.signature_time;*p;p++)stamp=stamp*10u+(uint32_t)(*p-'0');
     directory_headers_t headers={{reply.signature,strlen(reply.signature)},{reply.key,strlen(reply.key)}};
     directory_trust_t trust={0};memcpy(trust.key,j->endpoint.master_key,32);
-    trust.now=stamp;trust.time_trusted=1;trust.network_version=NET_DIRECTORY_VERSION;trust.nonce=asked?nonce:NULL;
+    trust.now=stamp;trust.time_trusted=1;trust.network_version=NET_DIRECTORY_VERSION;trust.nonce=nonce;
     directory_crypto_t crypto;directory_crypto_native(&crypto);
     if(!stamp||!directory_dce_read(&j->dce,j->request.response,j->request.length,&headers,&trust,&crypto,reply.signature_time))return DB_ERR_VERIFY;
     *utc=j->dce.master_time;

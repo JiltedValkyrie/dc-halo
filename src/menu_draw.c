@@ -1721,6 +1721,8 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         case MENU_NATIVE_REJECTED: st = "HOST REFUSED THE CONNECTION"; break;
         case MENU_NATIVE_CONNECTION: st = "CONNECTION ENDED"; break;
         case MENU_NATIVE_GAME_RUNNING: st = "GAME ALREADY RUNNING"; break;
+        case MENU_NATIVE_SETUP: st = "ONLINE SETUP NEEDED"; break;
+        case MENU_NATIVE_VERSION: st = "HOST VERSION DIFFERS"; break;
         default: break;
         }
     }
@@ -1765,6 +1767,10 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         c.name = "JOIN";
         c.note = !m->mp_join_listed && (!menu_mp_join_ip(m) || !menu_mp_join_port(m)) ? "Set the host's address first." :
                  v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
+#if DCE_OPENCE
+                 v->reason == MENU_NATIVE_SETUP ? "Set up online play first: open FIND MATCH, JOIN and press REFRESH." :
+                 v->reason == MENU_NATIVE_VERSION ? "The host runs another version. Update your disc, or ask the host to." :
+#endif
                  v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING ? "Waiting for the host to answer." :
                  net_joined(v) ? "Waiting for the host to start the match." :
                  m->mp_join_listed && (v->lost || v->status == NET_PLAY_REFUSED || v->status == NET_PLAY_NO_ANSWER || v->error) ? "Go back and REFRESH to try again." :
@@ -1808,6 +1814,8 @@ static void page_mp_leave(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     c.name = leave ? "DISCONNECT" : "STAY CONNECTED";
     c.note = !leave ? "Back to the multiplayer screen." : net_joined(v) ? "Ends the game for the other player too." : "Closes the connection.";
+    /* DISCONNECT pressed: the line is hung up on the close thread (up to 7 s on the modem), so the page says so until the link is down. */
+    if (m->mp_start_wait == 2 || v->ind.state == NET_IND_LEAVING) { c.name = "DISCONNECTING"; c.note = "Hanging up. Please wait a few seconds."; }
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
 }
@@ -1815,7 +1823,9 @@ static const mw_hint_t hints_check_vmu[2]={{MW_BTN_A,"CHECK VMU"},{MW_BTN_B,"BAC
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
 #include "net/directory_console_text.h"
 static const mw_hint_t hints_set_up[2]={{MW_BTN_A,DCON_TEXT_BUTTON},{MW_BTN_B,"BACK"}};
-#define ONLINE_HINTS (menu_online_view()->state==DSET_NEEDS_TRANSFER?hints_set_up:hints_check_vmu)
+static const mw_hint_t hints_setup_renew[2]={{MW_BTN_A,"RENEW NOW"},{MW_BTN_B,"BACK"}};
+/* A on the card's row does what the card needs (menu_net.c online_begin): SET UP gathers, RENEW NOW syncs the intact record, the rest checks again. */
+#define ONLINE_HINTS (menu_online_view()->state==DSET_NEEDS_TRANSFER?hints_set_up:menu_online_view()->state==DSET_RENEW?hints_setup_renew:hints_check_vmu)
 #else
 #define ONLINE_HINTS hints_check_vmu
 #endif
@@ -1861,15 +1871,66 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
 #endif
     return v->state==DSET_CHECKING?1:2;
 }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+/* Days since 1970-01-01 to a date (Hinnant's civil_from_days), for the "valid until" line. */
+static void setup_date(uint32_t utc, char out[16]) {
+    uint32_t z = utc / 86400u + 719468u, era = z / 146097u, doe = z - era * 146097u;
+    const uint32_t yoe = (doe - doe / 1460u + doe / 36524u - doe / 146096u) / 365u, doy = doe - (365u * yoe + yoe / 4u - yoe / 100u);
+    const uint32_t mp = (5u * doy + 2u) / 153u, d = doy - (153u * mp + 2u) / 5u + 1u, mo = mp < 10u ? mp + 3u : mp - 9u, y = yoe + era * 400u + (mo <= 2u);
+    /* The % keep GCC's width check inside 16 bytes (-Wformat-truncation); y < 2107, mo 1..12 and d 1..31 are unchanged by them. */
+    snprintf(out, 16, "%04u-%02u-%02u", (unsigned)(y % 10000u), (unsigned)(mo % 100u), (unsigned)(d % 100u));
+}
+static const mw_hint_t hints_setup_wait[1] = { { MW_BTN_B, "CANCEL" } };
+/* MULTIPLAYER > ONLINE SETUP: one row (the card's action) and a card with the status. Set up: the VMU and the date it is valid until (every time the
+ * console goes online it renews itself, so an active player never sees it lapse); not set up: the offer, then the gather, link and save of online_setup_card. */
+static void page_mp_setup(page_t *p, const menu_t *m) {
+    const directory_setup_view_t *v = menu_online_view ? menu_online_view() : NULL;
+    static char slot[16], note[96], when[16];
+    card_t c = { 0 };
+    list_item_t row = { "CHECK VMU", NULL, 0, 0 };
+    const mw_hint_t *hints = hints_check_vmu; int hint_count = 2;
+    (void)m;
+    mp_title(p, "MULTIPLAYER", "ONLINE SETUP", "CONNECTION LOST");
+    const int idle = !v || v->state == DSET_IDLE || v->state == DSET_CANCELLED;
+    if (!idle && v->state == DSET_READY) {
+        c.name = "ONLINE SETUP";
+        snprintf(slot, sizeof slot, "VMU %c%u", 'A' + v->port, v->unit);
+        c.value = slot;
+        if (v->until) { setup_date(v->until, when); snprintf(note, sizeof note, "Set up. Valid until %s. It renews each time you go online.", when); }
+        else snprintf(note, sizeof note, "Set up on this VMU. It renews each time you go online.");
+        c.note = note;
+        row.label = "RENEW NOW"; hints = hints_setup_renew;
+    } else if (idle) {
+        c.name = "ONLINE SETUP"; c.note = "Checking the VMU..."; row.dim = LIST_DIM; hints = hints_setup_wait; hint_count = 1;
+    } else {
+        const int kind = online_setup_card(&c, slot, note);   /* 1: checking, 2: needs the player */
+        c.name = "ONLINE SETUP";
+        if (kind == 1 || v->state == DSET_SYNC || v->state == DSET_GATHER || v->state == DSET_CONNECTING || v->state == DSET_SAVING) { row.label = "SETTING UP..."; row.dim = LIST_DIM; hints = hints_setup_wait; hint_count = 1; }
+        else if (v->state == DSET_NEEDS_TRANSFER) { row.label = "SET UP"; hints = hints_set_up; }
+        else if (v->state == DSET_RENEW) { row.label = "RENEW NOW"; hints = hints_setup_renew; }   /* owner 11-09: was CHECK VMU only, a dead end */
+    }
+    list_rows(p, &row, 1, 0);
+    card_draw(p, &c);
+    footer(p, hints, hint_count, NULL, 0);
+}
+#endif
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
 #include "net/crossplay_catalog.h"
-/* Public list wording. 0: the shared DCE wording fits this state. */
-static int public_browser_card(card_t *c, const directory_browser_view_t *v, int selected, char *note, size_t size) {
+/* Public list wording. 0: the shared DCE wording fits this state. modem: the link up is a modem. */
+static int public_browser_card(card_t *c, const directory_browser_view_t *v, int selected, int modem, char *note, size_t size) {
     static const char *const reasons[] = {   /* enum crossplay_reason */
         "This game is closed.", "This game has stopped reporting.", "Runs a network version we cannot join.",
         "Dedicated servers cannot be joined.", "Allows more players than we can join.", "Mode not supported.",
         "Map not on this disc.", "Vehicles are too heavy for a modem.", "This mode is too heavy for a modem.", "Too many players for a modem.", "This game is full.", "Needs a broadband adapter. Not on a modem.", "Public games cannot be joined.", NULL };
     if (v->error == DB_ERR_ENTROPY) { c->note = "Needs VMU online setup. Press A on REFRESH."; return 1; }
+#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
+    /* A modem joins official servers only; a disc without XPPINS.CFG names none. */
+    const int no_official = modem && !v->pins && (v->state == DB_READY || v->state == DB_EMPTY || v->state == DB_STALE);
+    if (no_official && selected != 1 && (selected == 0 || v->state == DB_EMPTY)) { c->note = "No official servers on this disc. Modem cannot join."; return 1; }
+#else
+    const int no_official = 0;
+    (void)modem;
+#endif
     if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
     if (v->state == DB_ERROR) {
         c->note = v->error == DB_ERR_CA ? "Security certificate is missing from this disc." :
@@ -1884,7 +1945,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
     }
     if (selected >= 2 && selected - 2 < (int)v->count && v->state != DB_LOADING) {
         const directory_browser_row_t *r = &v->rows[selected - 2];
-        const char *why = r->reason == CP_REASON_MODEM ? reasons[r->reason] :
+        const char *why = r->reason == CP_REASON_MODEM ? (no_official ? "No official servers on this disc." : reasons[r->reason]) :
                           r->official && v->feed_down ? "OFFICIAL. Game list offline, so not confirmed online." :
                           r->official && r->joinable ? "OFFICIAL SERVER" : v->state == DB_STALE ? "This list is out of date. Try REFRESH." :
                           r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
@@ -1920,7 +1981,12 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     }
     const int selected = m->mp_row >= 0 && m->mp_row < (int)count + 2 ? m->mp_row : 0;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
+    /* Modem profile: pinned official servers stay joinable, so the title names them. */
+    mp_title(p, "FIND MATCH", menu_directory_modem && menu_directory_modem(m) ? "JOIN - OFFICIAL ONLY" : "JOIN", "CONNECTION LOST");
+#else
     mp_title(p, "FIND MATCH", menu_directory_modem && menu_directory_modem(m) ? "JOIN - BROADBAND ONLY" : "JOIN", "CONNECTION LOST");
+#endif
 #else
     mp_title(p, "FIND MATCH", "JOIN", "CONNECTION LOST");
 #endif
@@ -1930,7 +1996,7 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     /* Direct connect is the fallback and always works from here: its own note wins. */
     if (selected == 1) c.note = "Enter the host address and port.";
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
-    else if (public_list && public_browser_card(&c, v, selected, public_note, sizeof public_note)) { }
+    else if (public_list && public_browser_card(&c, v, selected, menu_directory_modem && menu_directory_modem(m), public_note, sizeof public_note)) { }
 #endif
     else if (!v || v->state == DB_IDLE) c.note = "Select REFRESH to find matches.";
     else if (v->state == DB_LOADING) c.note = "Finding matches...";
@@ -2083,16 +2149,38 @@ static void page_mp(page_t *p, const menu_t *m) {
 }
 
 /* MULTIPLAYER (UI-13, MP ELF only; docs/archive/ui/MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type"): the three kinds of match, a hairline, CUSTOMISE and GAME OPTIONS. */
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+/* The ONLINE SETUP row's value, from the last VMU check (none yet: no value). */
+static const char *online_setup_short(void) {
+    const directory_setup_view_t *v = menu_online_view ? menu_online_view() : NULL;
+    if (!v) return NULL;
+    if (v->state == DSET_READY || v->state == DSET_SYNC || v->state == DSET_CONNECTING || v->state == DSET_SAVING) return "SET UP";
+    if (v->state == DSET_NEEDS_TRANSFER) return "NOT SET UP";
+    return NULL;
+}
+#endif
 static void page_mp_hub(page_t *p, const menu_t *m) {
-    static const char *const names[MP_HUB_ROWS] = { "OFFLINE (BOTS)", "FIND MATCH", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
+    static const char *const names[MP_HUB_ROWS] = { "OFFLINE (BOTS)", "FIND MATCH", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE",
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+        "ONLINE SETUP",
+#endif
+        "GAME OPTIONS" };
     static const char *const notes[MP_HUB_ROWS] = {
         "You against bots on this console. No network.",   /* OFFLINE (BOTS): Gouache 11-05 */
         "Play people online.", "Consoles on the same network.",   /* FIND MATCH: Gouache 11-07 */ "One other console, by its address.",
-        "Your callsign and armour, as others see them.", "Rules, players, items and indicators for matches you host."
+        "Your callsign and armour, as others see them.",
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+        "Set up, check or renew online play on this console's VMU.",
+#endif
+        "Rules, players, items and indicators for matches you host."
     };
     char callsign[MP_CALLSIGN_CAP];
     mp_callsign(m, callsign);
-    const char *values[MP_HUB_ROWS] = { NULL, NULL, NULL, NULL, callsign, mpo_custom_any() ? "CUSTOM" : "DEFAULT" };
+    const char *values[MP_HUB_ROWS] = { NULL, NULL, NULL, NULL, callsign,
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+        online_setup_short(),
+#endif
+        mpo_custom_any() ? "CUSTOM" : "DEFAULT" };
     const int row = m->mp_hub_row < MP_HUB_ROWS ? m->mp_hub_row : 0;
     begin(p, "MULTIPLAYER", 0, 0);
     for (int k = 0; k < MP_HUB_ROWS; k++) {
@@ -4027,6 +4115,9 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
     if (m->page == PAGE_MP_HOST) { page_mp_host(&p, m); return 1; }
     if (m->page == PAGE_MP_JOIN) { page_mp_join(&p, m); return 1; }
     if (m->page == PAGE_MP_LEAVE) { page_mp_leave(&p, m); return 1; }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if (m->page == PAGE_MP_SETUP) { page_mp_setup(&p, m); return 1; }
+#endif
     if (m->page == PAGE_MP_CUSTOM) { page_mp_custom(&p, m); return 1; }
     if (menu_mp_opt_page(m->page)) { page_mp_opt(&p, m); return 1; }
 #endif

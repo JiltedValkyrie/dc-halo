@@ -6,7 +6,7 @@ static const opence_world_object_t *mp_native_body(mp_run_t *r,int actor) {
     const unsigned local=actor==-1?GP_MAX_ACTORS:(unsigned)actor;
     for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) {
         const opence_world_object_t *o=&r->native->world.object[i];
-        if (o->active && o->kind==OPENCE_WORLD_BIPED && o->local_unit==local) return o;
+        if (o->active && !o->dropped && o->kind==OPENCE_WORLD_BIPED && o->local_unit==local) return o;   /* a retired or placeholder binding names no body */
     }
     return NULL;
 }
@@ -110,7 +110,7 @@ int gameplay_native_damage(const gameplay_t *g,const gameplay_native_damage_t *h
 }
 static int mp_native_report_current(void *ctx,int32_t id,uint32_t generation) {
     const opence_world_object_t *o=opence_world_find(&((mp_run_t *)ctx)->native->world,id);
-    return o && o->generation==generation;
+    return o && !o->dropped && o->generation==generation;   /* a report about a retired body is not current */
 }
 static int mp_native_send(mp_run_t *r) {
     uint8_t bytes[OPENCE_TRANSPORT_TX_BYTES];size_t n;
@@ -126,7 +126,19 @@ static int mp_native_send(mp_run_t *r) {
         r->native->fire_origin_tick=(int32_t)gameplay.tick;
     }
     n=opence_control_take(&r->native->control,bytes,sizeof bytes);
-    if (n && opence_transport_datagram(transport,bytes,n)<0) return 0;
+#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
+    /* Upload on a modem: input every 4th tick. Each input carries 4 ticks of buttons, so no press
+     * is lost; a host stands a player still only after 10 silent ticks. */
+    if (n && transport->slow_line && (gameplay.tick%4u)) n=0;
+#endif
+    /* Network version 42: a dropped datagram delta (kinds 99/100) asks the host for keys: bit 0 of the pad byte, byte 3 of the
+     * input's header, in the next input sent (the host sends keys at most once in 0.5 s), then the flag clears. */
+    if (n && r->native->world.need_keys) bytes[8+3]|=1u;
+    if (n) {
+        const int sent_input=opence_transport_datagram(transport,bytes,n);
+        if (sent_input<0) return 0;
+        if (sent_input>0 && (bytes[8+3]&1u)) r->native->world.need_keys=0;
+    }
     opence_reports_receipt_t receipt;
     n=opence_reports_take(&r->native->reports,(int32_t)gameplay.tick,mp_native_report_current,r,bytes,sizeof bytes,&receipt);
     if (n) {

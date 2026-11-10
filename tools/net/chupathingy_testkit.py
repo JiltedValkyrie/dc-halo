@@ -125,7 +125,7 @@ def prepare(source: Path, output: Path, source_map: Path | None, weapons_json: P
     from tools.net.prepare_crossplay_ca import stage as stage_list_anchor
     stage_list_anchor(output)
     result = {'scope': 'private staged inputs and build instructions, not a built or played image',
-              'native_network_version': 41, 'maps': list(names), 'max_players': 2,
+              'native_network_version': 42, 'maps': list(names), 'max_players': 2,
               'profile': 'Slayer; stock maps; map weapons per host; no vehicles',
               'transport': 'direct native TCP/UDP; no internet invite tunnel',
               'content': evidence, 'commands': commands,
