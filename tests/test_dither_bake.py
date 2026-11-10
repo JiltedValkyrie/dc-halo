@@ -302,22 +302,64 @@ class Windshield(unittest.TestCase):
                     path = cbm.WINDSHIELD_CUBE
                     node = {"bitmap data": [None]}
                 return [T()]
-        real = cbm.er.read_cube
-        cbm.er.read_cube = lambda m, bd: np.full((6, 8, 8, 3), 100.0)
-        try:
-            a = np.asarray(cbm.apply_windshield_fresnel(M(), Image.fromarray(mask, "RGBA")))
-        finally:
-            cbm.er.read_cube = real
-        self.assertTrue((a[..., 3] <= mask[..., 3]).all())                       # never more opaque than the mask
-        self.assertTrue((a[mask[..., 3] == 0][:, 3] == 0).all())                  # zero where the mask is zero
-        self.assertTrue((a[..., :3] == 100).all())                                # sheen A's colour: the cube's mean
-        self.assertLessEqual(a[..., 3].max(), round(255 * cbm.WINDSHIELD_FRESNEL_MAX))
+        a = np.asarray(cbm.apply_windshield_fresnel(M(), Image.fromarray(mask, "RGBA")))
+        self.assertTrue((a[mask[..., 3] == 0][:, 3] == 0).all())                  # zero where the mask is zero: the pane shape stays
+        self.assertTrue((a[..., :3] == np.asarray(cbm.WINDSHIELD_GLASS["rgb"])).all())   # #255: the violet-grey colour from WINDSHIELD_GLASS, not the cube
+        old =np.minimum(mask[..., 3].astype(float), 255.0 * (cbm.WINDSHIELD_FRESNEL_MIN + (cbm.WINDSHIELD_FRESNEL_MAX - cbm.WINDSHIELD_FRESNEL_MIN) * cbm.windshield_fresnel_ramp(128, 128)))
+        self.assertTrue((a[..., 3] >= np.rint(old) - 1).all())                    # #255 rule: never below the old fresnel alpha (the larger wins)
         r = cbm.windshield_fresnel_ramp(128, 128)
         u0, u1 = int(cbm.WINDSHIELD_U[0] * 128) + 1, int(cbm.WINDSHIELD_U[1] * 128) - 1
         v0, v1 = int(cbm.WINDSHIELD_V[0] * 128) + 1, int(cbm.WINDSHIELD_V[1] * 128) - 1
         self.assertLess(r[v0, u0], 0.05)                                          # the lower middle: clear
         self.assertGreater(r[v1, u0], 0.6)                                        # the top edge: denser
         self.assertGreater(r[v0, u1], 0.5)                                        # the sides: denser
+
+    def test_windshield_floor_fades_at_the_pane_outline(self):
+        """#255 (Senior's review): the opacity floor is scaled by the 3 x 3 coverage of mask > 0, so a faint outline texel does not jump to 60 %: a lone texel keeps a
+        ninth of the floor, a texel deep inside the pane the whole floor."""
+        from PIL import Image
+        import numpy as np
+        import convert_bitmaps as cb
+        mask = np.zeros((32, 32, 4), np.uint8)
+        mask[8:24, 8:24, 3] = 8           # a faint pane
+        mask[2, 2, 3] = 8                 # a lone faint texel
+        out = np.asarray(cb.apply_windshield_fresnel(None, Image.fromarray(mask, "RGBA"))).astype(int)
+        floor = 255 * cb.WINDSHIELD_GLASS["floor_centre"]
+        self.assertGreaterEqual(out[16, 16, 3], int(floor) - 1)                 # inside: the floor
+        self.assertLess(out[8, 8, 3], out[16, 16, 3] * 0.6)                     # the pane's corner: 4 of 9
+        self.assertLess(out[8, 16, 3], out[16, 16, 3] * 0.8)                    # its edge: 6 of 9
+        self.assertLessEqual(out[2, 2, 3], int(255 * cb.WINDSHIELD_GLASS["floor_top"] / 9) + 1)   # alone: 1 of 9
+        self.assertGreaterEqual(out[2, 2, 3], 8)                                # never under the old fresnel alpha
+        self.assertEqual(out[0, 0, 3], 0)                                       # no mask: nothing
+
+    def test_windshield_glass_floor_and_colour_are_the_numbers_in_one_block(self):   # #255 (her order 2026-11-10): floor 60 % centre, 75 % top edge, violet-grey colour
+        g = cbm.WINDSHIELD_GLASS
+        self.assertEqual(g["rgb"], (151, 143, 164))
+        self.assertEqual((g["floor_centre"], g["floor_top"], g["ramp_top"]), (0.60, 0.75, 0.65))
+        self.assertIn("WINDSHIELD_GLASS = {", SRC)
+        # the ramp's value at the top edge middle is ramp_top: the floor reaches floor_top exactly there
+        r = cbm.windshield_fresnel_ramp(128, 128)
+        u_mid = int(cbm.WINDSHIELD_U[0] * 128) + 1
+        v_top = int(cbm.WINDSHIELD_V[1] * 128) + 1          # the first row past the pane's top uv: the ramp's top edge
+        v_low = int(cbm.WINDSHIELD_V[0] * 128) + 1          # the lowest pane row
+        self.assertAlmostEqual(float(r[v_top, u_mid]), g["ramp_top"], places=2)
+        # a full opaque mask: the alpha is the floor (the fresnel target is 0.10..0.40, below the floor)
+        full = np.zeros((128, 128, 4), np.uint8)
+        full[..., 3] = 255
+        a = np.asarray(cbm.apply_windshield_fresnel(None, Image.fromarray(full, "RGBA")))
+        self.assertEqual(a.shape, (128, 128, 4))                                  # size kept
+        self.assertEqual(Image.fromarray(a, "RGBA").mode, "RGBA")                 # format kept: RGBA, same as before (the bake then encodes DXT3)
+        frac = np.minimum(1.0, r / g["ramp_top"])
+        expect = np.rint(255 * (g["floor_centre"] + (g["floor_top"] - g["floor_centre"]) * frac))
+        self.assertTrue((np.abs(a[..., 3].astype(float) - expect) <= 1).all())    # the floor follows the existing ramp, within one step of rounding
+        self.assertEqual(int(a[v_top, u_mid, 3]), round(255 * g["floor_top"]))    # top edge middle: 75 % (191)
+        self.assertLessEqual(abs(int(a[v_low, u_mid, 3]) - round(255 * g["floor_centre"])), 1)   # lower middle: about 60 % (153)
+        self.assertTrue((a[..., 3] >= round(255 * g["floor_centre"]) - 1).all())  # never below about 60 % where the mask is above 0
+        self.assertTrue((a[..., 3] <= round(255 * g["floor_top"])).all())         # never above 75 % here (the target is at most 40 %)
+        # a mask of 0 keeps 0, whatever the floor
+        zero = np.zeros((128, 128, 4), np.uint8)
+        z = np.asarray(cbm.apply_windshield_fresnel(None, Image.fromarray(zero, "RGBA")))
+        self.assertTrue((z[..., 3] == 0).all())
 
     def test_a10_keeps_sheen_a_and_the_mask_stays_out_of_dither(self):   # a10 frozen: byte-identical bake; no dither on this data bitmap even if DITHER_BAKE returns
         self.assertIn('apply_windshield_sheen(m, img) if MAP_ID == "a10" else apply_windshield_fresnel(m, img)', SRC)

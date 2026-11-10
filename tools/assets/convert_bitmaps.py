@@ -1339,6 +1339,7 @@ def apply_windshield_sheen(m, img):
 # bakes a fresnel into the alpha in BOTH directions of the pane: clear at its lower middle, denser at its top edge and its sides. The pane's uv (raw x the model's base map scale,
 # wrapped; the same in every LOD): u runs from WINDSHIELD_U[0] (the middle) to WINDSHIELD_U[1] (both sides), v from WINDSHIELD_V[0] (the front, low edge) to WINDSHIELD_V[1] (the
 # top edge by the driver). Alpha = min(mask, the fresnel target): the hand mask (0.06 at the lower middle, 0.64 at the sides) caps it, never above it and zero where it is. Drawn LIT like OpenCE's sgla (rasterizer_xbox_transparent_geometry.c:3245-3258).
+# #255 (2026-11-10): the colour and a minimum alpha floor now come from WINDSHIELD_GLASS below, which supersedes the cube-mean colour and the cap-only alpha described here (the target, ramp and mask rules still hold).
 # This is the BASE diffuse only: the runtime glass shine (level.c draw_glass_part, after the diffuse; WALL + GLASS SHINE, REFLECTION DISTANCE) still draws over it.
 # Leftover vs OpenCE: the diffuse holds the cube's mean colour and a fresnel alpha instead of OpenCE's black rgb + hand alpha (Parity 2026-11-02: DEPARTURE, small, logged).
 WINDSHIELD_V = (0.338, 0.597)
@@ -1352,17 +1353,37 @@ def windshield_fresnel_ramp(h, w):
     return np.clip(0.65 * tv[:, None] + 0.55 * tu[None, :] ** 2, 0.0, 1.0)
 
 
+# WARTHOG WINDSHIELD COLOUR AND OPACITY (#255, her order 2026-11-10 via Lead: the windshield reads as a hole at distance). The live reflection stops at 12 wu (level.c draw_glass_near >
+# reflection_reach), 36 m, so beyond that the baked pane above, 6 to 40 % opaque, was nearly clear. This block gives the pane a light violet-grey colour and a higher minimum opacity.
+# The reflection pass and the a10 rule are untouched, and so are the Pelican, Longsword and lifepod glass (other tags). Halo's tag tint is white: on PC the violet-grey comes from the
+# reflection, so this colour is a Halo: DCE DEPARTURE for the look only (her order). The picture size and format do not change (the same encode as before, so the same VRAM). Tune by changing the numbers only, then rebake.
+# 'rgb'          the colour written into the bitmap, 0..255 per channel (151 / 143 / 164 = light violet-grey, from her PC reference shot).
+# 'floor_centre' the minimum opacity 0.60 (60 %) at the pane's lower middle, where the old alpha was clearest (0.06 cap of the hand mask at that point).
+# 'floor_top'    the minimum opacity 0.75 (75 %) at the top edge middle, the peak of the fresnel ramp.
+# 'ramp_top'     0.65: about the value windshield_fresnel_ramp takes at the top edge middle (its 0.65 weight, plus a tiny term at the middle). The floor follows the SAME ramp (no new
+#                shape): floor = floor_centre + (floor_top - floor_centre) x min(1, ramp / ramp_top). So the top middle is about floor_top, the bottom sides reach about 73 %.
+# Alpha rule: where the mask alpha is above 0 the alpha = the larger of the old fresnel alpha (min(mask, the 0.10..0.40 target)) and the floor, so no existing alpha is ever lowered;
+# where the mask is 0 the alpha stays 0 (the pane shape comes from the mask).
+WINDSHIELD_GLASS = {"rgb": (151, 143, 164), "floor_centre": 0.60, "floor_top": 0.75, "ramp_top": 0.65}
+
+
 def apply_windshield_fresnel(m, img):
-    """img (the mask, RGBA) -> RGBA: rgb = the dark gray cube's mean (sheen A's colour), alpha = min(mask alpha, the lower middle .. top edge / sides fresnel target)."""
-    cube = [t for t in m.find("bitm") if t.path.lower() == WINDSHIELD_CUBE][0]
-    mean = np.asarray(er.read_cube(m, cube.node["bitmap data"][0]), np.float64).reshape(-1, 3).mean(0)
-    mean = mean / 255.0 if mean.max() > 1.5 else mean
+    """img (the mask, RGBA) -> RGBA: rgb = WINDSHIELD_GLASS['rgb'] (#255), alpha = the larger of min(mask alpha, the lower middle .. top edge / sides fresnel target) and the
+    WINDSHIELD_GLASS floor that follows the same ramp; zero where the mask is zero. The parameter m is kept for the call site (the a10 sheen takes the cube from it)."""
     a = np.asarray(img.convert("RGBA")).astype(np.float64)
     h, w = a.shape[:2]
-    ramp = WINDSHIELD_FRESNEL_MIN + (WINDSHIELD_FRESNEL_MAX - WINDSHIELD_FRESNEL_MIN) * windshield_fresnel_ramp(h, w)
+    ramp = windshield_fresnel_ramp(h, w)
+    target = WINDSHIELD_FRESNEL_MIN + (WINDSHIELD_FRESNEL_MAX - WINDSHIELD_FRESNEL_MIN) * ramp
+    old = np.minimum(a[..., 3], 255.0 * target)
+    floor_frac = np.minimum(1.0, ramp / WINDSHIELD_GLASS["ramp_top"])
+    floor = WINDSHIELD_GLASS["floor_centre"] + (WINDSHIELD_GLASS["floor_top"] - WINDSHIELD_GLASS["floor_centre"]) * floor_frac
     out = np.empty_like(a)
-    out[..., :3] = mean * 255.0
-    out[..., 3] = np.minimum(a[..., 3], 255.0 * ramp)
+    out[..., :3] = np.asarray(WINDSHIELD_GLASS["rgb"], np.float64)
+    # Senior's review (#255): a faint outline texel (mask alpha 1..20) would jump straight to the floor and frame the pane with a hard line, so the floor is scaled by the
+    # 3 x 3 box coverage of (mask > 0): 1 inside the pane (unchanged), down to 1/9 at a lone outline texel; past the texture's border the border texel repeats.
+    inside = np.pad((a[..., 3] > 0).astype(np.float64), 1, mode="edge")
+    cover = sum(inside[dy:dy + h, dx:dx + w] for dy in range(3) for dx in range(3)) / 9.0
+    out[..., 3] = np.where(a[..., 3] > 0, np.maximum(old, 255.0 * floor * cover), 0.0)
     return Image.fromarray(np.rint(out).clip(0, 255).astype(np.uint8), "RGBA")
 
 
