@@ -52,6 +52,9 @@ typedef struct {
     int (*record)(void *, const opence_dist_view_t *, int batched);
     void (*stream_rebase)(void *);
 } opence_world_ops_t;
+#define OPENCE_WORLD_SCRATCH_UNITS (OPENCE_COMPACT_UNITS_PER_VIEW*OPENCE_COMPACT_UNIT_LEGACY_MAX)
+#define OPENCE_WORLD_SCRATCH_OBJECTS (OPENCE_COMPACT_OBJECTS_PER_VIEW*OPENCE_COMPACT_OBJECT_LEGACY)
+#define OPENCE_WORLD_SCRATCH_BYTES (OPENCE_WORLD_SCRATCH_UNITS>OPENCE_WORLD_SCRATCH_OBJECTS?OPENCE_WORLD_SCRATCH_UNITS:OPENCE_WORLD_SCRATCH_OBJECTS)
 typedef struct {
     opence_load_ticket_t ticket;
     opence_player_state_t players;
@@ -82,6 +85,12 @@ typedef struct {
     struct dce_object_chain object_chain[OPENCE_WORLD_OBJECTS];
     uint8_t need_keys;
     uint32_t dg_units, dg_unit_drops, dg_objects, dg_object_drops;
+    /* C1-1: slot+1 of the object last found for each low byte of its 16-bit index (find_by_index verifies it). */
+    uint8_t slot_hint[256];
+    /* B-9 (rework, review of stack 06): the rebuilt legacy batches of take_view (units, object states). One buffer serves both
+     * branches, which never run together. It lives here, so it is heap only while a native match is up (mp_native_t) and campaign
+     * builds take 0 B. Stack relief is NOT a RAM saving: the worker stack is fixed-size. */
+    uint8_t compact_scratch[OPENCE_WORLD_SCRATCH_BYTES];
 } opence_world_t;
 
 /* Loader-only: stream the verified immutable OCCT once, keeping only object
@@ -116,5 +125,6 @@ _Static_assert(sizeof(opence_world_definition_t)==12, "native definition budget"
  * POC; with the POC it is heap-allocated under mp_native_t's 96 KB ceiling in level.c). v42 adds the compact stream
  * state: 2448 B (opence_compact_t) + 16 B of counters = 2464 B, and the datagram chains (16 unit chains 1152 B + 128
  * object chains 5120 B + flag and counters 20 B = 6292 B). SH-4: 5248 -> 7712 -> 14004 B; a 64-bit host measures 32 B more. */
-_Static_assert(sizeof(opence_world_t)<=14080, "native world budget (5632 + the v42 compact stream state and datagram chains)");
+/* C1-1 adds slot_hint[256] (+256 B): 14004 -> 14260 B on SH-4. B-9 (rework) adds compact_scratch (+1056 B): 15316 B on SH-4, heap in mp_native_t only. */
+_Static_assert(sizeof(opence_world_t)<=15360, "native world budget (5632 + the v42 compact stream state and datagram chains, + the slot hint)");
 #endif

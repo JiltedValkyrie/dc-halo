@@ -140,11 +140,17 @@ class RuntimeContent(unittest.TestCase):
                 path.write_bytes(raw)
             self.run_c([root, MAP])
 
-    def test_the_console_no_longer_reads_the_big_files(self):
+    def test_the_console_checks_tag_and_weapon_bytes_on_join(self):
+        # Restored with the SHA-256 of tagindex.bin and weapons.bin against OCCT's copies (opence_content_kos.c, B-1):
+        # same length, other bytes = mismatch (3); the bytes back = accepted. map.bin is not read on join.
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); folder = files(root); provision(folder); manifest.build(root, MAP)
-            for name in ("weapons.bin", "tagindex.bin", "map.bin"):
-                (folder / name).unlink()
+            for name in ("weapons.bin", "tagindex.bin"):
+                path = folder / name; raw = path.read_bytes()
+                path.write_bytes(b"X" * len(raw))
+                self.assertEqual(self.run_c_any([root, MAP]), 3, name)
+                path.write_bytes(raw)
+            (folder / "map.bin").unlink()
             self.run_c([root, MAP])
 
     def test_image_step_refuses_what_the_console_stopped_checking(self):

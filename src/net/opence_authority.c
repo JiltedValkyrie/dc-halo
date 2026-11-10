@@ -1,14 +1,21 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_authority.h"
 #include <limits.h>
+#include <stdio.h>
 #include <string.h>
 
 enum { INVENTORY_INTERVAL=3, INVENTORY_MARGIN=2, RETRY_TICKS=90,
        PICKUP_TICKS=90, DEATH_WAIT=15, MAX_GRENADES=16,
        LATCHED_BUTTONS=0x84d0 };
 
+/* B-4 / E18 (review #239, #162): a failed callback or a malformed frame stops the authority for the match, as it did before
+ * PR #162. The next facts would apply on a half-updated inventory or score. The world ends the match on it (mp_native_record
+ * in level.c maps the stop to OPENCE_WORLD_INVALID). Logged once: the first failure, while active. */
 static int failure(opence_authority_t *s, int why) {
-    if (s) s->failure=(int8_t)why; /* this fact only: the match's weapons and scores keep running */
+    if (s) {
+        if (s->active) printf("crossplay: host authority stopped (%d), match ends (logged once)\n", why);
+        s->active=0; s->failure=(int8_t)why;
+    }
     return why;
 }
 static int slot_for(const opence_authority_t *s, unsigned player) {
