@@ -153,6 +153,7 @@ def build(level_text, workdir, tag, extra=(), skip=(), markers=DEFAULT_MARKERS, 
     if hook:
         cmd.append('-DHOOK_FILE="%s"' % Path(hook).resolve().as_posix())
     cmd += [str(ROOT / "tests/bsp_stream_test.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_complex_sw.c"),
+            str(ROOT / "src/flashlight.c"),   # flashlight_look (F-FLASH-TUNE): the beam term's reach and cone live there now
             "-lm", "-o", str(exe)]
     env = dict(os.environ)
     env["PATH"] = os.pathsep.join([str(Path(cc).parent), env.get("PATH", "")])

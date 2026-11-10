@@ -47,16 +47,19 @@ def blank(src):
 
 
 def poc_branch(text, enabled=False):
-    """Select marked crossplay branch, keeping source offsets and line numbers."""
+    """Select marked crossplay branch, keeping source offsets and line numbers. The baseline #else is optional: a POC-only block
+    without one (level.c's native postgame helpers) is all blank when disabled, never run on to the next block's #else."""
     pattern = re.compile(
         r'^#if [^\n]*/\* POC-ONLY BEGIN \*/\n(.*?)'
-        r'^#else /\* POC-ONLY BASELINE \*/\n(.*?)'
+        r'(?:^#else /\* POC-ONLY BASELINE \*/\n(.*?))?'
         r'^#endif /\* POC-ONLY END \*/[^\n]*\n', re.M | re.S)
     def select(match):
         group = 1 if enabled else 2
-        begin, end = match.span(group)
         def blank_part(part):
             return ''.join('\n' if ch == '\n' else ' ' for ch in part)
+        if match.group(group) is None:   # no baseline branch
+            return blank_part(match.group(0))
+        begin, end = match.span(group)
         return (blank_part(text[match.start():begin]) + match.group(group)
                 + blank_part(text[end:match.end()]))
     return pattern.sub(select, text)
