@@ -24,9 +24,10 @@ NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 HOT = ("portal_walk", "compute_visibility", "emit", "clip_emit", "chunk_strips_base", "chunk_strips_generic", "chunk_strips_base_m2", "chunk_strips_generic_m2",
        "draw_chunk", "build_ctx", "draw_part", "draw_env_part", "draw_matcap_part", "draw_regions", "draw_models", "draw_decals", "draw_shadows", "draw_list",
        "build_chunk_order", "render_world")
-COLD = ("level_gallery", "gallery_load_entry", "gallery_h2sky_load", "gallery_pose", "gallery_probe", "gallery_halo_draw", "gallery_model_pass",
+COLD = ("gallery_load_entry", "gallery_h2sky_load", "gallery_pose", "gallery_probe", "gallery_halo_draw", "gallery_model_pass",
         "gallery_floor_draw", "gallery_picker_draw", "gallery_hud_draw", "gallery_frame", "draw_stats", "verbose_build", "camdiag_print",
         "load_assets", "load_models", "load_model", "load_slot", "load_cards", "gsky_load")   # LEVEL_COLD (F-B10-LEVEL-COLD): never in a gameplay frame
+NOT_COLD = ("level_gallery",)   # never tag it: sh-elf-gcc 15.2 ICE with -m4-single (gen_reg_rtx in reload, the b11 image build)
 EVERY_FRAME = ("perf_feed", "physdiag_frame", "dbg_log_draw", "camdiag_frame", "upfails_draw")   # diag hooks called every frame: never cold
 DISPLAY = ("texanim_clock", "lm_layer_fill", "chunk_argb", "si_fill", "texanim_object", "texanim_part", "texanim_part_apply", "texanim_detail_uv")
 PV = tuple(f"pv_{sk}_{mo}_{jig}" for sk in (1, 0) for mo, jig in (("PV_FLAT", 1), ("PV_FLAT", 0), ("PV_SHADE", 0), ("PV_FLASH", 0), ("PV_LIT", 0), ("PV_LIT_FLASH", 0)))
@@ -34,6 +35,11 @@ OUT_OF_LINE = ("texanim_object", "texanim_part", "texanim_part_apply", "texanim_
 HELD = ("si_fill", "lm_layer_fill", "chunk_argb", "texanim_clock") + PV
 CLONE = re.compile(r"\.(?:isra|constprop|part|cold)\.\d+")
 MODES = {"off": [], "on": ["-DLEVEL_MODELS_O3=1"], "proof": ["-DLEVEL_MODELS_O3=1", "-DLEVEL_OPT_PROOF=1"]}
+# LEVEL_COLD with the image's real level.o defines (b11 pt.log: campaign PARITYTEST, MP crossplay). The b11 image build hit an ICE (level_gallery, gen_reg_rtx in
+# reload) that a check on the wrong ABI (-m4-single-only) missed, so the cold builds compile here with -m4-single. Second wave: at most three compiles at once.
+COLD_MODES = {"cold": ["-DLEVEL_MODELS_O3=1", "-DLEVEL_COLD_SIZE=1"],
+              "cold_mp": ["-DLEVEL_MODELS_O3=1", "-DLEVEL_COLD_SIZE=1", "-DSERIAL_VERBOSE=1", "-DDCE_MULTIPLAYER=1", "-DDCE_CHUPATHINGY_POC=1",
+                          "-DDCE_OPENCE_WORLD_PROBE=1", "-DDCE_OPENCE=1", "-DPERCEPTION_ON=0"]}
 
 
 def tagged(tag):
@@ -86,9 +92,9 @@ class SourcePin(unittest.TestCase):
         self.assertNotRegex(LEVEL, r"^(?:LEVEL_HOT|LEVEL_DISPLAY|LEVEL_COLD) ")
 
     def test_cold_tags(self):
-        """LEVEL_COLD (F-B10-LEVEL-COLD): the 20 never-in-a-gameplay-frame functions, none hot, display or called every frame; ON by the Makefile only."""
+        """LEVEL_COLD (F-B10-LEVEL-COLD): the 19 never-in-a-gameplay-frame functions, none hot, display or called every frame; ON by the Makefile only."""
         self.assertEqual(sorted(tagged("LEVEL_COLD")), sorted(COLD))
-        self.assertFalse(set(COLD) & set(HOT + DISPLAY + PV + EVERY_FRAME))
+        self.assertFalse(set(COLD) & set(HOT + DISPLAY + PV + EVERY_FRAME + NOT_COLD))
         self.assertIn("\nLEVEL_COLD_SIZE ?= 1\n", MAKEFILE)
         header = (ROOT / "src/level_opt.h").read_text(encoding="utf-8")
         self.assertRegex(header, r"#ifndef LEVEL_COLD_SIZE[^\n]*\n#define LEVEL_COLD_SIZE 0\n#endif\n#if LEVEL_COLD_SIZE\n#define LEVEL_COLD __attribute__\(\(cold\)\)\n")
@@ -170,20 +176,21 @@ class DisplayLock(unittest.TestCase):
         if mingw:
             env["PATH"] = mingw + os.pathsep + env.get("PATH", "")
         cls.folder = tempfile.TemporaryDirectory()
-        jobs = {}
-        for mode, extra in MODES.items():   # src/level.c by the path make uses, from the repo root; all three at once (about 1 GB each)
-            obj = Path(cls.folder.name) / f"{mode}.o"
-            log = open(Path(cls.folder.name) / f"{mode}.log", "w")
-            jobs[mode] = (subprocess.Popen([str(tool("gcc")), *flags, *extra, "-c", "src/level.c", "-o", str(obj)], cwd=ROOT, env=env, stdout=log, stderr=log,
-                                           creationflags=NO_WINDOW), obj, log)
         cls.code = {}
-        for mode, (proc, obj, log) in jobs.items():
-            proc.wait()
-            log.close()
-            if proc.returncode != 0:
-                raise AssertionError(f"{mode}: sh-elf-gcc failed\n" + Path(log.name).read_text(errors="replace")[-3000:])
-            dump = subprocess.run([str(tool("objdump")), "-d", "-r", "--no-show-raw-insn", str(obj)], capture_output=True, text=True, env=env, creationflags=NO_WINDOW)
-            cls.code[mode] = functions(dump.stdout)
+        for wave in (MODES, COLD_MODES):
+            jobs = {}
+            for mode, extra in wave.items():   # src/level.c by the path make uses, from the repo root; one wave at once (about 1 GB each)
+                obj = Path(cls.folder.name) / f"{mode}.o"
+                log = open(Path(cls.folder.name) / f"{mode}.log", "w")
+                jobs[mode] = (subprocess.Popen([str(tool("gcc")), *flags, *extra, "-c", "src/level.c", "-o", str(obj)], cwd=ROOT, env=env, stdout=log, stderr=log,
+                                               creationflags=NO_WINDOW), obj, log)
+            for mode, (proc, obj, log) in jobs.items():
+                proc.wait()
+                log.close()
+                if proc.returncode != 0:
+                    raise AssertionError(f"{mode}: sh-elf-gcc failed\n" + Path(log.name).read_text(errors="replace")[-3000:])
+                dump = subprocess.run([str(tool("objdump")), "-d", "-r", "--no-show-raw-insn", str(obj)], capture_output=True, text=True, env=env, creationflags=NO_WINDOW)
+                cls.code[mode] = functions(dump.stdout)
 
     @classmethod
     def tearDownClass(cls):
@@ -205,6 +212,13 @@ class DisplayLock(unittest.TestCase):
         for name in HELD:
             with self.subTest(name):
                 self.same(name, ("proof", "on"))
+
+    def test_cold_keeps_the_display_code(self):
+        """LEVEL_COLD (F-B10-LEVEL-COLD): the F78 / F82 display code and every pv_* wrapper are the ON code with the cold tags; the cold ones got smaller."""
+        for name in OUT_OF_LINE + HELD:
+            with self.subTest(name):
+                self.same(name, ("on", "cold"))
+        self.assertLess(sum(len(self.code["cold"].get(n, "")) for n in COLD), sum(len(self.code["on"].get(n, "")) for n in COLD))
 
     def test_off_has_no_wrapper_and_the_switch_reaches_the_hot_code(self):
         self.assertFalse([n for n in self.code["off"] if n.startswith("pv_")])

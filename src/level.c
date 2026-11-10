@@ -44264,7 +44264,6 @@ static uint16_t gallery_disc_maps(void) {
     return mask;
 }
 
-LEVEL_COLD
 int level_gallery(const controls_t *controls, const video_t *video, int *unlocks) {
     if (!GALLERY_MODE) return 0;
     release_menu_buffers();   /* the viewer keeps the title music's stream, so its fill buffer stays; the rest goes */
