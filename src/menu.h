@@ -786,7 +786,7 @@ enum { MP_HUB_OFFLINE, MP_HUB_FIND, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM,
        MP_HUB_OPTIONS, MP_HUB_ROWS };   /* OFFLINE (BOTS) first (the cursor's first stop, Gouache 11-05); a hairline between HEAD-TO-HEAD (IP) and CUSTOMISE */
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
 /* MULTIPLAYER > ONLINE SETUP: the card's status (set up, valid until a date, or not set up) and its one action (SET UP, RENEW NOW, CHECK VMU). B cancels a running setup; the link a setup opened closes with that cancel or a failed setup, and is handed on when the setup finishes. */
-#define PAGE_MP_SETUP ((menu_page_t)(PAGE_DEBUG + 14))   /* + 12 is PAGE_SKULLS, + 13 PAGE_MP_BROWSER */
+#define PAGE_MP_SETUP ((menu_page_t)(PAGE_DEBUG + 15))   /* + 12 is PAGE_SKULLS, + 13 PAGE_MP_BROWSER, + 14 PAGE_FILTER_ASK (the two were both + 14 after the PR #222 merge: ONLINE SETUP opened the TV FILTER question) */
 #endif
 enum { MP_KIND_FIND, MP_KIND_LAN, MP_KIND_H2H, MP_KIND_OFFLINE };   /* menu_t mp_kind: the hub row picked. OFFLINE (BOTS): SET UP MATCH with the bots unlocked (1..7), no CROSSPLAY row, START begins the match at once: no link, no lobby */
 static inline int menu_mp_offline(const menu_t *m) { return m->mp_kind == MP_KIND_OFFLINE; }
