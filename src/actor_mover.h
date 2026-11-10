@@ -70,6 +70,9 @@ typedef struct {
     uint8_t kind;               /* GP_* kind, the fallback row when the variant has none */
     uint8_t dead;               /* a corpse: BIPMOVE_IN_DEAD (no walkable surfaces) */
     float yaw;                  /* the facing: the delta is rotated into it (movement_desired is forward / sideways) */
+#if DCE_MULTIPLAYER
+    float pitch;                /* #227 CLIMB: a bot's look up / down on a ladder (0: level, as every actor) */
+#endif
 } amove_body_t;
 
 typedef struct {
