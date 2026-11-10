@@ -21,7 +21,7 @@ typedef struct { uint8_t data[1600]; int size; uint32_t ip; uint16_t port; } gra
 static uint32_t clk = 1000; static unsigned rnd = 7;
 static gram_t up[64], down[64]; static int upn, downn;
 static uint8_t tcp_in[2][4096], tcp_out[2][4096]; static int tcp_in_n[2], tcp_out_n[2], tcp_open[2], tcp_opens, closes, opens;
-static int brokers_dead, udp_dead;
+static int brokers_dead, udp_dead; static uint32_t dead_ip;   /* dead_ip: only that broker refuses */
 static uint32_t n_now(void *c) { (void)c; return clk; }
 static void n_rand(void *c, void *o, size_t n) { uint8_t *p = o; (void)c; while (n--) { rnd = rnd * 1103515245u + 12345u; *p++ = (uint8_t)(rnd >> 16); } }
 static uint32_t n_lan(void *c) { (void)c; return 0x6401A8C0u; }
@@ -29,13 +29,13 @@ static int n_uopen(void *c, uint16_t *p) { (void)c; if (udp_dead) return -1; *p 
 static int n_usend(void *c, int fd, uint32_t ip, uint16_t port, const void *d, size_t n) { (void)c; (void)fd; if (upn < 64 && n <= 1600) { memcpy(up[upn].data, d, n); up[upn].size = (int)n; up[upn].ip = ip; up[upn++].port = port; } return (int)n; }
 static int n_urecv(void *c, int fd, void *d, size_t cap, uint32_t *ip, uint16_t *port) { (void)c; (void)fd; (void)cap;
     if (!downn) return -2; { int n = down[0].size; memcpy(d, down[0].data, (size_t)n); *ip = down[0].ip; *port = down[0].port; memmove(down, down + 1, sizeof(gram_t) * (size_t)--downn); return n; } }
-static int n_topen(void *c, uint32_t ip, uint16_t port) { int i; (void)c; (void)ip; (void)port; if (brokers_dead) return -1; for (i = 0; i < 2; i++) if (!tcp_open[i]) { tcp_open[i] = 1; tcp_in_n[i] = tcp_out_n[i] = 0; tcp_opens++; opens++; return 10 + i; } return -1; }
+static int n_topen(void *c, uint32_t ip, uint16_t port) { int i; (void)c; (void)ip; (void)port; if (brokers_dead || (dead_ip && ip == dead_ip)) return -1; for (i = 0; i < 2; i++) if (!tcp_open[i]) { tcp_open[i] = 1; tcp_in_n[i] = tcp_out_n[i] = 0; tcp_opens++; opens++; return 10 + i; } return -1; }
 static int n_tready(void *c, int fd) { (void)c; (void)fd; return 1; }
 static int n_tsend(void *c, int fd, const void *d, size_t n) { (void)c; memcpy(tcp_out[fd-10] + tcp_out_n[fd-10], d, n); tcp_out_n[fd-10] += (int)n; assert(tcp_out_n[fd-10] < 4096); return (int)n; }
 static int n_trecv(void *c, int fd, void *d, size_t cap) { int i = fd - 10, n = tcp_in_n[i] < (int)cap ? tcp_in_n[i] : (int)cap; (void)c; if (!n) return -2; memcpy(d, tcp_in[i], (size_t)n); memmove(tcp_in[i], tcp_in[i] + n, (size_t)(tcp_in_n[i] -= n)); return n; }
 static void n_close(void *c, int fd) { (void)c; closes++; if (fd == 10 || fd == 11) tcp_open[fd-10] = 0; }
 static const xp_io_t io = {n_now, n_rand, n_lan, n_uopen, n_usend, n_urecv, n_topen, n_tready, n_tsend, n_trecv, n_close};
-static void net_reset(void) { upn = downn = tcp_opens = closes = opens = brokers_dead = udp_dead = 0; memset(tcp_open, 0, sizeof tcp_open); memset(tcp_in_n, 0, sizeof tcp_in_n); memset(tcp_out_n, 0, sizeof tcp_out_n); clk += 100000; live = 0; }
+static void net_reset(void) { upn = downn = tcp_opens = closes = opens = brokers_dead = udp_dead = 0; dead_ip = 0; memset(tcp_open, 0, sizeof tcp_open); memset(tcp_in_n, 0, sizeof tcp_in_n); memset(tcp_out_n, 0, sizeof tcp_out_n); clk += 100000; live = 0; }
 
 /* ---- synthetic host ---- */
 typedef struct {
@@ -271,7 +271,17 @@ static void t_timeouts(void) {
     assert(T.failure == XP_FAIL_NAT); xp_end(&T); assert(live == 0);
     /* all brokers down */
     { xp_servers_t s = servers(); net_reset(); host_setup(); brokers_dead = 1; assert(!xp_begin(&T, &io, 0, H.invite, &s));
-      for (i = 0; i < 9200 && T.state == XP_REACHING; i++) ticks(10, 1); assert(T.failure == XP_FAIL_NO_ANSWER); xp_end(&T); assert(live == 0); }
+      for (i = 0; i < 9200 && T.state == XP_REACHING; i++) ticks(10, 1); assert(T.state == XP_FAILED && T.failure == XP_FAIL_NO_BROKER); xp_end(&T); assert(live == 0); }   /* review #238 E11: said at once, not NO_ANSWER at 90 s */
+    /* all brokers down: the failure comes well before the 90 s answer limit (BROKER_FAILS 3 per broker, 5 s retry) */
+    { xp_servers_t s = servers(); uint32_t t0; net_reset(); host_setup(); brokers_dead = 1; assert(!xp_begin(&T, &io, 0, H.invite, &s)); t0 = clk;
+      for (i = 0; i < 9200 && T.state == XP_REACHING; i++) ticks(10, 1); assert(T.failure == XP_FAIL_NO_BROKER && clk - t0 < 40000); xp_end(&T); assert(live == 0); }
+    /* one broker down, the other up: the join goes on, no NO_BROKER */
+    { xp_servers_t s = servers(); net_reset(); host_setup(); dead_ip = 0x01010101; assert(!xp_begin(&T, &io, 0, H.invite, &s));
+      for (i = 0; i < 100 && !(H.jpub[0] | H.jpub[1]); i++) ticks(10, 1); assert(H.jpub[0] | H.jpub[1]);
+      for (i = 0; i < 4000; i++) ticks(10, 1); assert(T.state == XP_REACHING && T.failure != XP_FAIL_NO_BROKER); xp_end(&T); assert(live == 0); }
+    /* a single listed broker (the own-broker image, review #238 E8): one link, never a second */
+    { xp_servers_t s = servers(); net_reset(); host_setup(); s.broker_count = 1; assert(!xp_begin(&T, &io, 0, H.invite, &s));
+      for (i = 0; i < 100 && !(H.jpub[0] | H.jpub[1]); i++) ticks(10, 1); assert(H.jpub[0] | H.jpub[1]); assert(tcp_opens == 1); xp_end(&T); assert(live == 0); }
     /* no UDP socket */
     { xp_servers_t s = servers(); net_reset(); host_setup(); udp_dead = 1; assert(xp_begin(&T, &io, 0, H.invite, &s) == -1 && T.failure == XP_FAIL_SOCKET && !live); }
     /* cancel while signalling */
