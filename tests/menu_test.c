@@ -1194,12 +1194,14 @@ int main(void) {
     { video_t t = m.video; t.far_props = 0; assert(video_preset_of(&t) == VIDEO_PRESET_CUSTOM); video_apply_preset(&t, VIDEO_PRESET_DEFAULT); assert(t.far_props == 1); }
     /* FLASHLIGHT SENSITIVITY (user 2026-10-29; a release row since HALOCFG v43): OBJECTS row after FLASHLIGHT ON OBJECTS, 50 / 75 / 100 / 125 / 150 / 200 %, default 125 %, no QUALITY preset sets it, DEFAULTS resets it */
     assert(video_tab_row_count[VIDEO_TAB_OBJECTS] == 8 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_FLASHLIGHT && video_tab_rows[VIDEO_TAB_OBJECTS][6] == VROW_FLASHLIGHT_SENS);
-    assert(video_tab_row_count[VIDEO_TAB_RENDER] == 9 && video_tab_rows[VIDEO_TAB_RENDER][2] == VROW_DEBUG_GRENADE_FLEE);   /* #122 GRENADE FLEE, the RENDER tab's third row; then the six flashlight rows */
+    assert(video_tab_row_count[VIDEO_TAB_RENDER] == 11 && video_tab_rows[VIDEO_TAB_RENDER][2] == VROW_DEBUG_GRENADE_FLEE);   /* #122 GRENADE FLEE, the RENDER tab's third row; then the six flashlight rows and the two lamp rows (F-LIGHT-MODES) */
     {   /* F-FLASH-TUNE: DEBUG > RENDER rows 4..9 (BEAM, then the five values), a dev image only, LEFT / RIGHT step, A does nothing, never saved, never CUSTOM, a release image keeps the release look */
         menu_t t; menu_init(&t);
         const int dev = menu_dev_image;
         for (int r = 0; r < FLT_ROWS; r++) assert(video_tab_rows[VIDEO_TAB_RENDER][4 + r] == (video_row_id_t)(VROW_FLASH_CORE + r) && t.video.flash_tune[r] == 0);
-        assert(FLT_ROWS == 5 && VROW_FLASH_POWER == VROW_FLASH_CORE + FLT_POWER && video_tab_rows[VIDEO_TAB_RENDER][3] == VROW_FLASH_BEAM && 9 <= VIDEO_TAB_MAX_ROWS);
+        assert(FLT_ROWS == 7 && FLT_FLASH_ROWS == 5 && VROW_FLASH_POWER == VROW_FLASH_CORE + FLT_POWER && VROW_LAMP_FILL == VROW_FLASH_CORE + FLT_FILL && VROW_LAMP_SWEEP == VROW_FLASH_CORE + FLT_SWEEP &&
+               video_tab_rows[VIDEO_TAB_RENDER][3] == VROW_FLASH_BEAM && video_tab_rows[VIDEO_TAB_RENDER][10] == VROW_LAMP_SWEEP && 11 <= VIDEO_TAB_MAX_ROWS);
+        assert(flt_value(FLT_FILL, 0) == 25 && flt_value(FLT_SWEEP, 0) == 80 && flt_value(FLT_FILL, -9) == 0 && flt_value(FLT_SWEEP, -9) == 0);   /* the defaults; both rows reach 0 (off) */
         menu_dev_image = 0;
         vgo(&t, VROW_FLASH_EDGE);
         assert(tap(&t, INPUT_LEFT) == MENU_SILENT && t.video.flash_tune[FLT_EDGE] == 0);   /* a release image: the row does nothing */
@@ -1260,7 +1262,7 @@ int main(void) {
            m.video.flash_objects && m.video.detail_distance == 1 && m.video.shader_water == 0 &&   /* 3 wu detail (v25); LIGHT ON OBJECTS ON (v43) */
            m.video.reflection_environment == VIDEO_REFL_OFF && m.video.reflection_vehicles == VIDEO_REFL_OFF &&   /* no wall or vehicle chrome */
            m.video.reflection_armour == VIDEO_REFL_BASIC &&
-           m.video.object_lighting == VIDEO_LIGHTING_SIMPLE && m.video.object_shadows == VIDEO_SHADOW_FAIRY &&   /* the fixed sun, FAIRY (2026-10-24; FOGGY HILL v31; 16 + SOFT LIMBS in v29-30) */
+           m.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && m.video.object_shadows == VIDEO_SHADOW_FAIRY &&   /* ROOM (F-LIGHT-MODES, her ruling 2026-11-10; the fixed sun before), FAIRY (2026-10-24; FOGGY HILL v31; 16 + SOFT LIMBS in v29-30) */
            video_object_distance[m.video.object_distance] == 16.0f && !m.video.armour_detail);   /* no Chief detail map; OBJECT DISTANCE 16 wu (her decision 2026-10-27) */
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
@@ -1296,7 +1298,7 @@ int main(void) {
            video_detail_distance[m.video.detail_distance] == 24.0f &&
            video_reflection_distance[m.video.reflection_distance] == 24.0f && m.video.anti_aliasing == VIDEO_AA_2X &&
            video_object_distance[m.video.object_distance] == 0.0f && m.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH &&
-           m.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL &&   /* FAR; 16 VOLUME; ROOM + ALL LAMPS (HALOCFG v26) */
+           m.video.object_lighting == VIDEO_LIGHTING_LIGHTS &&   /* FAR; 16 VOLUME; ROOM + LAMPS (F-LIGHT-MODES: MAX, the old ROOM + ALL LAMPS, is by hand only) */
            m.video.particles == VIDEO_PARTICLE_XTREME && video_particle_cap[VIDEO_PARTICLE_XTREME] == 256);   /* PARTICLES XTREME (HALOCFG v21) */
     tap(&m, INPUT_ACCEPT);   /* A wraps */
     assert(video_preset_of(&m.video) == 0);
@@ -1511,12 +1513,21 @@ int main(void) {
     assert(m.video.cutscene_detail == 1);
     tap(&m, INPUT_DOWN);   /* OBJECT LIGHTING */
     assert(m.video_row == 2 && m.video.object_lighting == VIDEO_LIGHTING_BALANCED);   /* Balanced starts on ROOM + LAMPS */
+    tap(&m, INPUT_RIGHT);   /* F-LIGHT-MODES: four choices, ROOM, LAMPS, ROOM + LAMPS, MAX; MAX is the last */
+    assert(m.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && (menu_video_row_ends(&m, VROW_OBJECT_LIGHTING) & MENU_END_LAST) && tap(&m, INPUT_RIGHT) == MENU_SILENT);
     tap(&m, INPUT_LEFT);
-    assert(m.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP);
+    assert(m.video.object_lighting == VIDEO_LIGHTING_LIGHTS);
     tap(&m, INPUT_LEFT);
-    assert(m.video.object_lighting == VIDEO_LIGHTING_SIMPLE && tap(&m, INPUT_LEFT) == MENU_SILENT);
-    tap(&m, INPUT_ACCEPT);   /* A wraps */
-    assert(m.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP);
+    assert(m.video.object_lighting == VIDEO_LIGHTING_LAMPS && video_lighting_pos(&m.video) == 1);
+    tap(&m, INPUT_LEFT);
+    assert(m.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && (menu_video_row_ends(&m, VROW_OBJECT_LIGHTING) & MENU_END_FIRST) && tap(&m, INPUT_LEFT) == MENU_SILENT);   /* ROOM is the first: no FIXED SUN */
+    tap(&m, INPUT_ACCEPT);   /* A steps on (and wraps at the end) */
+    assert(m.video.object_lighting == VIDEO_LIGHTING_LAMPS);
+    tap(&m, INPUT_ACCEPT); tap(&m, INPUT_ACCEPT); tap(&m, INPUT_ACCEPT);
+    assert(m.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP);   /* ROOM + LAMPS, MAX, then round to ROOM: as the row was left before */
+    assert(VIDEO_LIGHTING_MENU == 4 && video_lighting_order[0] == VIDEO_LIGHTING_LIGHTMAP && video_lighting_order[1] == VIDEO_LIGHTING_LAMPS && video_lighting_order[2] == VIDEO_LIGHTING_LIGHTS && video_lighting_order[3] == VIDEO_LIGHTING_LIGHTS_FULL);
+    { menu_t s = m; s.video.object_lighting = VIDEO_LIGHTING_SIMPLE; menu_sanitize(&s); assert(s.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP);
+      s.video.object_lighting = VIDEO_LIGHTING_LIGHTS_FULL; menu_sanitize(&s); assert(s.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL); }   /* FIXED SUN is never held; MAX is */
     tap(&m, INPUT_DOWN);   /* OBJECT SHADOWS */
     assert(m.video_row == 3);
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) tap(&m, INPUT_LEFT);

@@ -27,7 +27,7 @@ void flashlight_look_set(float core_deg, float edge_deg, float reach, float ambe
 
 void flashlight_look_steps(const int8_t step[FLT_ROWS]) {
     int all_default = 1;
-    for (int r = 0; step && r < FLT_ROWS; r++) all_default &= flt_index(r, step[r]) == (int)flt_rows[r].def;
+    for (int r = 0; step && r < FLT_FLASH_ROWS; r++) all_default &= flt_index(r, step[r]) == (int)flt_rows[r].def;   /* the lamp rows (FLT_FILL, FLT_SWEEP) are level.c's */
     if (all_default) { flashlight_look_reset(); return; }   /* the constants, bit for bit: a release image and an untouched dev image draw the same */
     flashlight_look_set((float)flt_value(FLT_CORE, step[FLT_CORE]), (float)flt_value(FLT_EDGE, step[FLT_EDGE]), (float)flt_value(FLT_REACH, step[FLT_REACH]),
                         (float)flt_value(FLT_AMBER, step[FLT_AMBER]), (float)flt_value(FLT_POWER, step[FLT_POWER]));

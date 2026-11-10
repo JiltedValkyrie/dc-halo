@@ -7,7 +7,10 @@
 #define DCE_FLASHLIGHT_TUNE_H
 #include <stdint.h>
 
-enum { FLT_CORE, FLT_EDGE, FLT_REACH, FLT_AMBER, FLT_POWER, FLT_ROWS };
+enum { FLT_CORE, FLT_EDGE, FLT_REACH, FLT_AMBER, FLT_POWER,
+       FLT_FILL, FLT_SWEEP,   /* F-LIGHT-MODES: the lamps' two rows (level.c lamp_fill_k, lamp_sweep_k), not the flashlight's: they ride in the same table and video_t field */
+       FLT_ROWS };
+#define FLT_FLASH_ROWS 5   /* FLT_CORE .. FLT_POWER: the flashlight's */
 #define FLT_STEPS_MAX 11
 typedef struct { uint8_t count, def; int16_t value[FLT_STEPS_MAX]; } flt_row_t;
 static const flt_row_t flt_rows[FLT_ROWS] = {
@@ -16,6 +19,8 @@ static const flt_row_t flt_rows[FLT_ROWS] = {
     { 7, 3, { 2, 3, 4, 5, 6, 7, 8 } },                              /* REACH, world units (default 5; the tag: 6); the row shows metres */
     { 7, 2, { 0, 50, 100, 150, 200, 300, 400 } },                   /* AMBER, % of the release tint (0 = the tag's white) */
     { 7, 3, { 25, 50, 75, 100, 125, 150, 200 } },                   /* POWER, % of FLASHLIGHT_STRENGTH (200 = the 0.85 before 2026-11-10) */
+    { 7, 2, { 0, 10, 25, 50, 75, 100, 150 } },                      /* LAMP FILL, %: the lamps' soft light into a character's ambient at LAMPS and ROOM + LAMPS (default 25; ROOM's own fold is 50, unchanged) */
+    { 6, 4, { 0, 25, 50, 65, 80, 100 } },                           /* LAMP SWEEP, %: how hard a turning lamp's beam is (default 80; 0 = OpenCE: the lamp does not turn) */
 };
 #define FLT_METRES_PER_WU 3.048f   /* 1 world unit = 10 feet */
 
@@ -32,24 +37,24 @@ static inline int flt_move(int8_t *step, int row, int dir) {
     *step = (int8_t)(i - (int)flt_rows[row].def);
     return 1;
 }
-/* BEAM: the four ready shapes, widest first (a value a row, FLT_ROWS order). XBOX is the ligh tag's cone, SPOT A the release look (her pick 2026-11-10), SPOT C
+/* BEAM: the four ready shapes, widest first (a value a row, the flashlight's FLT_FLASH_ROWS rows in order; the lamps' two rows are no part of a shape: no shape reads or moves them). XBOX is the ligh tag's cone, SPOT A the release look (her pick 2026-11-10), SPOT C
  * a narrow long warm beam (her ask 2026-11-10, a choice only: the default stays SPOT A), SPOT B tighter. FLT_ANY: the shape does not hold that row; choosing
  * the shape puts it back at its default, and the row is not compared (AMBER and POWER may move under XBOX / SPOT A / SPOT B and the row still names it). */
 #define FLT_ANY (-1)
 enum { FLT_BEAM_XBOX, FLT_BEAM_SPOT_A, FLT_BEAM_SPOT_C, FLT_BEAM_SPOT_B, FLT_BEAMS };
-static const int16_t flt_beams[FLT_BEAMS][FLT_ROWS] = {
+static const int16_t flt_beams[FLT_BEAMS][FLT_FLASH_ROWS] = {
     { 20, 45, 6, FLT_ANY, FLT_ANY }, { 14, 30, 5, FLT_ANY, FLT_ANY }, { 14, 22, 6, 150, 200 }, { 10, 22, 4, FLT_ANY, FLT_ANY } };
 /* The shape the rows hold, -1 when they match none (the row reads CUSTOM). */
 static inline int flt_beam_of(const int8_t step[FLT_ROWS]) {
     for (int b = 0; b < FLT_BEAMS; b++) {
         int r = 0;
-        while (r < FLT_ROWS && (flt_beams[b][r] == FLT_ANY || flt_value(r, step[r]) == flt_beams[b][r])) r++;
-        if (r == FLT_ROWS) return b;
+        while (r < FLT_FLASH_ROWS && (flt_beams[b][r] == FLT_ANY || flt_value(r, step[r]) == flt_beams[b][r])) r++;
+        if (r == FLT_FLASH_ROWS) return b;
     }
     return -1;
 }
 static inline void flt_beam_set(int8_t step[FLT_ROWS], int beam) {
-    for (int r = 0; r < FLT_ROWS; r++) {
+    for (int r = 0; r < FLT_FLASH_ROWS; r++) {
         if (flt_beams[beam][r] == FLT_ANY) { step[r] = 0; continue; }
         for (int i = 0; i < (int)flt_rows[r].count; i++)
             if (flt_rows[r].value[i] == flt_beams[beam][r]) step[r] = (int8_t)(i - (int)flt_rows[r].def);

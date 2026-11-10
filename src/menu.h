@@ -253,12 +253,12 @@ typedef enum {
     VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
     , VROW_EYE_ADAPT                                                                                /* EFFECTS (#218, the campaign ELF's table only): last, so no other id moves */
-    , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER   /* RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER in this order; last, so no other id moves */
+    , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP   /* RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last, so no other id moves */
 } video_row_id_t;
 #if SHADERS_TEST
 #define VIDEO_TAB_MAX_ROWS 11   /* the test image's campaign EFFECTS: 9 shader rows + WEAPON SHAKE (#197) + EYE ADAPT (#218) */
 #else
-#define VIDEO_TAB_MAX_ROWS 10   /* DISPLAY: 10 rows with HUD SIZE */
+#define VIDEO_TAB_MAX_ROWS 11   /* DEBUG > RENDER: 11 rows with the lamp rows (F-LIGHT-MODES); DISPLAY has 10 */
 #endif
 #if SHADERS_TEST
 #define VIDEO_GRASS_VALUES 3   /* near_ground.h NG_GRASS_VALUES */
@@ -282,7 +282,7 @@ static inline int video_preset_fov(int preset) { return preset == 3 ? 70 : 60; }
  * fallback for an unset value (level.c video_option) and the v42 table. */
 #define VIDEO_PARTICLE_BALANCED 2     /* 128 */
 #define VIDEO_REFLECTION_BALANCED 1   /* 9 wu = 27 m (12 wu before) */
-#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_LIGHTS   /* ROOM + LAMPS (LIGHTMAP before) */
+#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_LIGHTS   /* ROOM + LAMPS (LIGHTMAP before); Fidelity and Xtreme too, Performance ROOM (her ruling 2026-11-10) */
 #define VIDEO_WATER_BALANCED 1        /* 25 % (OFF before) */
 extern const int video_flash_sens_pct[VIDEO_FLASH_SENS_COUNT];
 float video_flashlight_sens(const video_t *v);   /* the scale: 0.50 .. 2.00 (1.0 = OpenCE); level.c video_apply_options stores it for flash_sensitivity() */
@@ -383,11 +383,20 @@ extern const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT];   /* worl
 extern const uint8_t video_wall_order[VIDEO_WALL_COUNT];
 extern const uint8_t video_wall_glass[VIDEO_WALL_COUNT];
 extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own level (VIDEO_REFL_*): GLASS ONLY = OFF */
-#define VIDEO_LIGHTING_SIMPLE 0     /* one fixed grey sun (the port before the object light grid drove models) */
-#define VIDEO_LIGHTING_LIGHTMAP 1   /* OpenCE: ambient + two coloured lights from the lightmap under the object (objlight.h) */
-#define VIDEO_LIGHTING_LIGHTS 2     /* LIGHTMAP + the placed objects' dynamic lights on models and on the walls in their radius (dynlight.h; HALOCFG v22) */
-#define VIDEO_LIGHTING_LIGHTS_FULL 3   /* LIGHTS with no cap on the walls a lamp lights (the Xtreme preset; user ruling 2026-10-21; HALOCFG v26) */
-#define VIDEO_LIGHTING_COUNT 4
+/* OBJECT LIGHTING (F-LIGHT-MODES, her rulings 2026-11-10): the menu is four choices in this order, ROOM, LAMPS, ROOM + LAMPS, MAX (video_lighting_order; the words are
+ * Gouache's, MAX hers). The stored numbers keep their meaning, so no HALOCFG step: 1, 2 and 3 are what they were (3, ROOM + ALL LAMPS, is MAX), LAMPS is the new value 4
+ * (the highest, so every ordered test in level.c, >= LIGHTMAP and >= LIGHTS, still reads true for it), and FIXED SUN, which left the menu, is never held: menu_sanitize
+ * maps a saved FIXED SUN to ROOM (video_lighting_kept). No preset picks MAX or LAMPS. */
+#define VIDEO_LIGHTING_SIMPLE 0     /* RETIRED from the menu (FIXED SUN): one fixed grey sun. level.c still falls back to it where a BSP has no light grid; the old preset tables of settings.c name it */
+#define VIDEO_LIGHTING_LIGHTMAP 1   /* ROOM. OpenCE: ambient + two coloured lights from the lightmap under the object (objlight.h) */
+#define VIDEO_LIGHTING_LIGHTS 2     /* ROOM + LAMPS. LIGHTMAP + the placed objects' dynamic lights on models and on the walls in their radius (dynlight.h; HALOCFG v22) */
+#define VIDEO_LIGHTING_LIGHTS_FULL 3   /* MAX (ROOM + ALL LAMPS before): LIGHTS with no cap on the walls a lamp lights (user ruling 2026-10-21; HALOCFG v26). By hand only: no preset picks it since 2026-11-10 (Xtreme did) */
+#define VIDEO_LIGHTING_LAMPS 4      /* LAMPS (Halo: DCE DEPARTURE, OpenCE has no such mode): the dynamic lights as LIGHTS, and a small flat ambient in place of the lightmap's light (level.c lamps_only_base) */
+#define VIDEO_LIGHTING_COUNT 5
+#define VIDEO_LIGHTING_MENU 4       /* the choices the menu shows */
+extern const int video_lighting_order[VIDEO_LIGHTING_MENU];   /* the menu's order: ROOM, LAMPS, ROOM + LAMPS, MAX */
+extern const uint8_t video_lighting_kept[VIDEO_LIGHTING_COUNT];   /* a stored value -> the value held (a retired one: its replacement) */
+int video_lighting_pos(const video_t *v);   /* the menu position of the held value */
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
 #define VIDEO_AGE_OFF 0        /* AGE (video_t.age): 0 is off, 1..99 the setting (the CHEST MOTION row's slider); the default is 30 */
 #define VIDEO_AGE_DEFAULT 35   /* her word 2026-11-10: 35 (30 from 2026-11-04, 35 in v0.5.5 b1); a saved value stays as saved at every version, no HALOCFG step (a saved 30 keeps 30) */
