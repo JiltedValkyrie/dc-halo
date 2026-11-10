@@ -7806,7 +7806,8 @@ static int shader_screen_open(const model_t *m, unsigned i) {
  * a model's additive part SRCALPHA x ONE and lit it by the object lighting: these masks carry an alpha that is not their shape (the dropship's mean 0.21, -0.04 against
  * its blue), so the glow came out about a fifth as bright and darker in shade. The shaders named here take the add_full header and a flat white tint. By name, as
  * screen_open: the rest of each model's additive parts keep their draw. */
-static const char *const ADD_GLOW_SHADERS[] = { "vehicles\\c_dropship\\shaders\\dropshield tractor beam", "scenery\\c_field_generator\\shaders\\generator shield" };
+static const char *const ADD_GLOW_SHADERS[] = { "vehicles\\c_dropship\\shaders\\dropshield tractor beam", "scenery\\c_field_generator\\shaders\\generator shield",
+                                                "levels\\a50\\devices\\prison door\\shaders\\prison energy door" };   /* the a50 prison cell's energy door: the same sotr 'add' (F-PRISONDOOR-LOOK) */
 static const float add_glow_white[3] = { 1.0f, 1.0f, 1.0f };
 /* #141 F-GENSHIELD-RED: the field generator being drawn whose shield was hit a moment ago takes gen_glow_tint in place of the white (shield_gen_glow, with the #142
  * generators below); NULL: none, every glow white. Keyed by the model, so the dropship's field never takes it. */

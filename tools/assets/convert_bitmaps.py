@@ -163,6 +163,8 @@ WIDE_BITMAP_SIZES = {
 # active camouflage, beam tendril and shaft shaders, takes the same 64 px cap on every map except a10 (SIDE_CAP_SKIP_MAPS: a10's bake keeps 128 px).
 SIDE_CAPS = {
     "vehicles\\c_dropship\\bitmaps\\shield mask": 64,
+    "levels\\a50\\devices\\prison door\\bitmaps\\prison energy door": 64,   # #141 the prison door's drawn mask (below, SHIELD_BAKES): 3,414 B. Lead's call 2026-11-10: a50 has about 5.5 KB above its VRAM reserve, so
+                                                                             # the worst case (the plasma it replaces stays resident) must fit; 128 px (7,510 B, Gouache's pick) only after the b13 a50 VRAM ledger shows the plasma gone
     "characters\\jackal\\bitmaps\\shield noise": 64,
 }
 SIDE_CAP_SKIP_MAPS = {"characters\\jackal\\bitmaps\\shield noise": ("a10",)}
@@ -1411,9 +1413,22 @@ SHIELD_BAKE_MOMENT = 0.3                         # s: the noise moment the still
 # the port draws by its map 0 (the noise; it has no convert_bsp COLOUR_STAGE_PICKS row), so it never shows this bitmap: unchanged. A pick of map 3 for that shader would
 # show the generator's baked tint on the b40 shaft: tests/test_colour_stage_picks.py pins that it has none. All four maps of both shaders have u / v scale 1 and offset 0
 # (the tags), so the noise and the offset are sampled at the mask's own uv.
-SHIELD_BAKES = {   # the drawn mask bitmap -> its offset map, stage 0's constant (alpha, blue) at A out 0, and the stage 6 colour: a tint (generator) or an added constant (dropship)
+# PRISON DOOR (a50; the same seven stages, Parity's trace): stage 5 writes map 3 := map 3 x c0 (c0 = A out x white), stage 6 rgb = that x (a_f + c1), c1 the stage's
+# constant colour 1 = the same teal (0, 0.3294, 0.4235): rgb = P x mask.rgb x (a_f + teal). Its noise is its own `energy plasma` (maps 0 / 1, slide periods 10 / 6 and
+# 11 / 7 s), not the Jackal's. P = A out = 1 - the door's position (Parity's trace: a machine's `a in` is its position, OpenCE devices/devices.c:271-345; function 0 is `one`
+# scaled by `a in` and INVERTED, objects/objects.c:5365-5372): 1 for the CLOSED door, the state baked here; it falls to 0 as the door opens (the port hides the open door's
+# mesh). So stage 0's constant is its UPPER bound, alpha 1 and blue 1 (lower 0.4 / 0.35 is A out 0): the two plasma maps alone drive the noise term, the
+# offset map drops out. The door's other permutation, the opaque `prison energy door off` shader, is untouched. VRAM: the 512 x 256 mask was stored at 256 px (23,894 B) and drawn by nobody; the door drew the 128 px plasma (7,510 B).
+# Drawn at 256 px it would add 16,384 B to a50, which has about 5.5 KB above its reserve once the generator's texture is in: SIDE_CAPS holds it at 64 px = 3,414 B
+# (Lead's call 2026-11-10; Senior's review gate): the door no longer draws the 128 px plasma (7,510 B), so a50 shrinks by 4,096 B IF the plasma leaves VRAM there, and grows
+# 3,414 B at worst, inside the margin. 128 px is Gouache's pick: it waits for the b13 a50 VRAM ledger. Census of the 23 baked maps 2026-11-10: on a50 the plasma is
+# also maps 0 / 1 of the `shuttle bay doors` sotr, which draws its own map 3 (its pick above this table's: convert_bsp), no layers: nobody draws the plasma on a50
+# after this (inferred from the converter's tables; the multiplayer maps' teleporter_shield keeps drawing it, this row does not touch it).
+SHIELD_BAKES = {   # the drawn mask bitmap -> its offset map, stage 0's constant (alpha, blue) at A out 0, and the stage 6 colour: a tint (generator) or an added constant (dropship, door); `noise` / `slide`: its own noise map and slide periods when not the Jackal's
     "scenery\\c_field_generator\\bitmaps\\shield mask": {"offset": "scenery\\c_field_generator\\bitmaps\\shield offset", "stage0": (0.25, 0.35), "tint": (0.459, 0.278, 0.996)},
     "vehicles\\c_dropship\\bitmaps\\shield mask": {"offset": "vehicles\\c_dropship\\bitmaps\\shield offset", "stage0": (0.4, 0.35), "add": (0.0, 0.3294, 0.4235)},
+    "levels\\a50\\devices\\prison door\\bitmaps\\prison energy door": {"offset": "levels\\a50\\devices\\prison door\\bitmaps\\prison energy door offset", "stage0": (1.0, 1.0), "add": (0.0, 0.3294, 0.4235),
+                                                                   "noise": "levels\\a50\\devices\\prison door\\bitmaps\\energy plasma", "slide": ((10.0, 6.0), (11.0, 7.0))},
 }
 
 
@@ -1425,14 +1440,14 @@ def _shield_wrap(tex, h, w, du=0.0, dv=0.0):
     return tex[(np.floor(v * th).astype(int) % th)[:, None], (np.floor(u * tw).astype(int) % tw)[None, :]]
 
 
-def shield_noise_term(noise, offset, mask, stage0, t=SHIELD_BAKE_MOMENT):
+def shield_noise_term(noise, offset, mask, stage0, t=SHIELD_BAKE_MOMENT, slide=SHIELD_NOISE_SLIDE):
     """a_f, the scalar stages 0-5 leave in scratch alpha 0 (h x w, 0..1). noise / offset / mask: float RGBA 0..1; stage0: the stage 0 constant's (alpha, blue).
     Registers are signed -1..1; `clamp x` = max(x, 0), `1 clamp x` = 1 - x, `2` = 2 x - 1, `1 2 clamp x` = 1/2 - x; a muxed alpha takes CD when the INCOMING scratch
     alpha is >= 0.5, else AB."""
     h, w = mask.shape[:2]
     sg = lambda x: np.clip(x, -1.0, 1.0)   # noqa: E731
     u = lambda x: np.clip(x, 0.0, 1.0)     # noqa: E731
-    (pu0, pv0), (pu1, pv1) = SHIELD_NOISE_SLIDE
+    (pu0, pv0), (pu1, pv1) = slide
     n0, n1 = _shield_wrap(noise, h, w, t / pu0, t / pv0)[..., 3], _shield_wrap(noise, h, w, t / pu1, t / pv1)[..., 3]
     m2, m3 = _shield_wrap(offset, h, w)[..., 3], mask[..., 3]
     ca, cb = stage0
@@ -1448,7 +1463,7 @@ def shield_bake(mask_img, noise_img, offset_img, row):
     """mask (PIL RGBA) -> the drawn texture (PIL RGBA, same size, alpha 255) of one SHIELD_BAKES row. Pure: the tests feed it small images."""
     f = lambda im: np.asarray(im.convert("RGBA")).astype(np.float64) / 255.0   # noqa: E731
     mask = f(mask_img)
-    a_f = shield_noise_term(f(noise_img), f(offset_img), mask, row["stage0"])
+    a_f = shield_noise_term(f(noise_img), f(offset_img), mask, row["stage0"], slide=row.get("slide", SHIELD_NOISE_SLIDE))
     if "tint" in row:
         rgb = mask[..., :3] * a_f.mean() + (1.0 - mask[..., 3:4]) * np.asarray(row["tint"], np.float64)
     else:
@@ -1463,7 +1478,7 @@ def apply_shield_bake(m, img, row):
     """The bake hook: the noise and the offset come from the map's own tags."""
     def other(path):
         return decode(m, [t for t in m.find("bitm") if t.path.lower() == path][0].node["bitmap data"][0])
-    return shield_bake(img, other(SHIELD_NOISE), other(row["offset"]), row)
+    return shield_bake(img, other(row.get("noise", SHIELD_NOISE)), other(row["offset"]), row)
 
 
 def _vq_blocks(levels_px):

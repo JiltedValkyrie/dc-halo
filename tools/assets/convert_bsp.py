@@ -489,6 +489,10 @@ COLOUR_STAGE_PICKS = {
     # port drew map 0, the Jackal's grey `shield noise`: a grey cloud sheet. Its shape and rim are in map 3 `shield mask`; the drawn texture is baked from the stage
     # formula (convert_bitmaps SHIELD_BAKES). DEPARTURE: one still texture (no noise crawl; the red of a hit is not drawn yet).
     "scenery\\c_field_generator\\shaders\\generator shield": 3,
+    # #141 (Lead 2026-11-10: the prison doors after the generator, the same method): the a50 prison cell's energy door. The port drew map 0, `energy plasma`: pure
+    # white RGB, so a white-grey sliding sheet. Parity's trace: rgb = P x map 3 x (noise term + the stage 6 constant, teal): the colour and the door's bars are in
+    # map 3 `prison energy door`; the drawn texture is baked from that formula (convert_bitmaps SHIELD_BAKES). DEPARTURE: one still texture, no plasma crawl.
+    "levels\\a50\\devices\\prison door\\shaders\\prison energy door": 3,
 }
 
 

@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import convert_bsp as cb  # noqa: E402
 import texanim as ta  # noqa: E402
 
-PICKS = {"b40": ["b40_foglamp", "b40_foglamp_fake"], "a50": ["volumetric light cone small", "volumetric light cone ground", "shuttle bay doors", "dropshield tractor beam", "generator shield"]}
+PICKS = {"b40": ["b40_foglamp", "b40_foglamp_fake"], "a50": ["volumetric light cone small", "volumetric light cone ground", "shuttle bay doors", "dropshield tractor beam", "generator shield", "prison energy door"]}
 
 
 def fake(path, index, blend="add", first="2d map", maps=3):
@@ -21,7 +21,7 @@ def fake(path, index, blend="add", first="2d map", maps=3):
 
 class PickRules(unittest.TestCase):
     def test_the_five_paths_pick_their_colour_map(self):
-        self.assertEqual(sorted(cb.COLOUR_STAGE_PICKS.values()), [1, 1, 1, 1, 3, 3, 3])   # #141 v2: the generator shield draws its map 3 too
+        self.assertEqual(sorted(cb.COLOUR_STAGE_PICKS.values()), [1, 1, 1, 1, 3, 3, 3, 3])   # #141 v2: the generator shield draws its map 3 too; then the a50 prison door
         for path, idx in cb.COLOUR_STAGE_PICKS.items():
             self.assertEqual(cb.colour_stage_index(fake(path, idx, maps=4)), idx, path)
 
@@ -123,10 +123,12 @@ class ShieldBakes(unittest.TestCase):
     generator's shield and the dropship's field draw ONE texture each, baked from the PC stage formula out of the tags' own maps and constants (convert_bitmaps SHIELD_BAKES)."""
     GEN = "scenery@c_field_generator@bitmaps@shield mask".replace("@", chr(92))
     DROP = "vehicles@c_dropship@bitmaps@shield mask".replace("@", chr(92))
+    DOOR = "levels@a50@devices@prison door@bitmaps@prison energy door".replace("@", chr(92))
+    DOOR_SHADER = "levels@a50@devices@prison door@shaders@prison energy door".replace("@", chr(92))
 
     def test_the_table_holds_the_tags_numbers(self):
         import convert_bitmaps as cbm
-        self.assertEqual(sorted(cbm.SHIELD_BAKES), [self.GEN, self.DROP])
+        self.assertEqual(sorted(cbm.SHIELD_BAKES), [self.DOOR, self.GEN, self.DROP])
         self.assertEqual(cbm.SHIELD_BAKES[self.GEN]["tint"], (0.459, 0.278, 0.996))    # the scenery tag's change colour C (Parity)
         self.assertEqual(cbm.SHIELD_BAKES[self.GEN]["stage0"], (0.25, 0.35))           # stage 0 colour0 lower bound: alpha, blue
         self.assertEqual(cbm.SHIELD_BAKES[self.DROP]["add"], (0.0, 0.3294, 0.4235))    # stage 6 colour0 lower bound (A out is `zero`: always)
@@ -139,6 +141,77 @@ class ShieldBakes(unittest.TestCase):
         self.assertIn('img = apply_windshield_sheen(m, img) if MAP_ID == "a10" else apply_windshield_fresnel(m, img)', src)   # the a10 windshield branch is as it was
         self.assertEqual(cbm.SIDE_CAPS[self.DROP], 64)                                 # the arcs stay at 64 px (a30's VRAM margin)
         self.assertNotIn(self.GEN, cbm.SIDE_CAPS)
+
+    def test_prison_door_row_and_bake(self):
+        """#141 the a50 prison cell's energy door (Parity's trace: rgb = P x map 3 x (a_f + the stage 6 constant colour 1, teal)): its drawn map is its mask, baked with
+        its OWN noise (`energy plasma`, slide 10 / 6 and 11 / 7 s) at A out 1 (the machine's function 0 is inverted: stage 0's constant is its upper bound 1 / 1), and
+        held at 128 px: 7,510 B, the size of the plasma it replaces on a50 (a50 has about 5.5 KB above its VRAM reserve)."""
+        import numpy as np
+        from PIL import Image
+        import convert_bitmaps as cbm
+        row = cbm.SHIELD_BAKES[self.DOOR]
+        self.assertEqual(row["add"], (0.0, 0.3294, 0.4235))            # stage 6 colour 1
+        self.assertEqual(row["stage0"], (1.0, 1.0))                   # stage 0 colour 0 at A out 1: its upper bound (alpha, blue)
+        self.assertEqual(row["slide"], ((10.0, 6.0), (11.0, 7.0)))
+        self.assertEqual(row["noise"], self.DOOR.rsplit(chr(92), 1)[0] + chr(92) + "energy plasma")
+        self.assertNotIn("tint", row)
+        self.assertEqual(cb.COLOUR_STAGE_PICKS[self.DOOR_SHADER], 3)
+        self.assertEqual(cbm.SIDE_CAPS[self.DOOR], 64)   # Lead's a50 VRAM call: the worst case +3,414 B fits the 5.5 KB margin; 128 px only after the b13 ledger
+        saved = cbm.MAP_ID
+        try:
+            cbm.MAP_ID = "a50"
+            self.assertEqual(cbm.target_size(self.DOOR, 512, 256, "default", 256), (64, 0))   # was (256, 0): 23,894 B; now 3,414 B
+        finally:
+            cbm.MAP_ID = saved
+        # the formula on flat inputs: mask alpha 1 -> the noise term is 1 (stage 1 holds 0.5 / 0.5), so rgb = mask x (1 + teal); no mask -> black
+        mask = np.zeros((8, 16, 4), np.uint8)
+        mask[..., :3] = (60, 30, 100)
+        mask[..., 3] = 255
+        mask[0] = 0
+        img = lambda a: Image.fromarray(a, "RGBA")   # noqa: E731
+        out = np.asarray(cbm.shield_bake(img(mask), img(np.full((4, 4, 4), 90, np.uint8)), img(np.zeros((4, 8, 4), np.uint8)), row)).astype(int)
+        self.assertEqual(out.shape, (8, 16, 4))             # the 2 : 1 source size is kept by the bake (the cap is the store's)
+        self.assertEqual(tuple(out[4, 4, :3]), (60, round(30 * 1.3294), round(100 * 1.4235)))
+        self.assertEqual(tuple(out[0, 0]), (0, 0, 0, 255))
+        # the noise slides by the row's own periods: at t the two plasma samples sit t / 10, t / 6 and t / 11, t / 7 of the map away
+        noise = np.zeros((16, 16, 4), np.float64)
+        noise[..., 3] = np.linspace(0.0, 1.0, 16)[None, :]
+        z = np.zeros((16, 16, 4), np.float64)
+        a = cbm.shield_noise_term(noise, z, z, (1.0, 1.0), t=0.0, slide=row["slide"])
+        b = cbm.shield_noise_term(noise, z, z, (1.0, 1.0), t=5.0, slide=row["slide"])     # half the map in u for map 0
+        self.assertFalse(np.allclose(a, b))
+        self.assertTrue(np.allclose(a, cbm.shield_noise_term(noise, z, z, (1.0, 1.0), t=0.0)))   # at t 0 the periods do not matter
+
+    def test_real_a50_prison_door(self):
+        import numpy as np
+        import halotags as ht
+        from halotags import Dep
+        import convert_bitmaps as cbm
+        try:
+            m = ht.load_map("a50")
+        except Exception as e:  # noqa: BLE001
+            self.skipTest(f"a50 unavailable: {e!r}")
+        sh = next(t for t in m.find("sotr") if t.path == self.DOOR_SHADER)
+        d = Dep(sh.cls, sh.path, sh.id, sh)
+        maps = sh.node["maps"]
+        self.assertEqual([mp["map"].path.rsplit(chr(92), 1)[1] for mp in maps], ["energy plasma", "energy plasma", "prison energy door offset", "prison energy door"])
+        for mp in maps:   # the bake samples every map at the mask's own uv: true only while the tag keeps scale 1, offset 0, no rotation
+            self.assertEqual((mp["map u scale"], mp["map v scale"], mp["map u offset"], mp["map v offset"], mp["map rotation"]), (1.0, 1.0, 0.0, 0.0, 0.0))
+        self.assertEqual(cb.colour_stage_index(d), 3)
+        self.assertEqual(cb.base_map(d), (maps[3]["map"].tag.index, 2))      # the mask, additive
+        self.assertEqual(ta.drawn_map(d)[0], 3)
+        self.assertEqual(ta.layer_rows([{"shader": d}]), [])                  # no layer: one pass
+        mach = next(t for t in m.find("mach") if t.path == "levels@a50@devices@prison door@prison door".replace("@", chr(92)))
+        fn = mach.node["functions"][0]
+        self.assertEqual((mach.node["a in"], fn["function"], fn["scale function by"], fn["flags"] & 1), ("none", "one", "a in", 1))   # A out = 1 - one x 0: always 1
+        tag = lambda p: [t for t in m.find("bitm") if t.path.lower() == p][0]   # noqa: E731
+        src = cbm.decode(m, tag(self.DOOR).node["bitmap data"][0])
+        self.assertEqual(src.size, (512, 256))
+        out = np.asarray(cbm.apply_shield_bake(m, src, cbm.SHIELD_BAKES[self.DOOR])).astype(np.float64)
+        self.assertEqual(out.shape, (256, 512, 4))
+        self.assertTrue((out[..., 3] == 255).all())
+        self.assertTrue(np.abs(out[..., :3].reshape(-1, 3).mean(0) - np.array((28.3, 27.7, 106.4))).max() < 1.0)   # measured 2026-11-10: violet-blue, not the white plasma
+        self.assertGreater(out[..., 2].mean(), 3.0 * out[..., 0].mean())
 
     def test_the_muxed_noise_term(self):
         """Stages 0-5 on flat inputs, by hand: the mux takes CD when the INCOMING scratch alpha is >= 0.5 (nv2a_psh.c:218-224), `1 2 clamp x` is 1/2 - x."""
@@ -232,7 +305,7 @@ class DropshieldBeam(unittest.TestCase):
             self.assertEqual(cbm.target_size(noise, 128, 128, "default", 256), (128, 0))   # a10 keeps its noise at 128 px
             self.assertEqual(cbm.target_size("vehicles\\c_dropship\\bitmaps\\shield mask", 128, 128, "default", 256), (64, 0))   # no beam on a10: never used
             cbm.MAP_ID = "a50"
-            self.assertEqual(cbm.target_size(prison, 128, 128, "default", 256), (128, 0))   # the prison door draws energy plasma, not the noise
+            self.assertEqual(cbm.target_size(prison, 128, 128, "default", 256), (64, 0))   # the prison door's own mask: its own cap (64: F-PRISONDOOR-LOOK), not the noise's rule
             self.assertEqual(cbm.target_size("scenery\\c_field_generator\\bitmaps\\shield mask", 128, 128, "default", 256), (128, 0))   # #141 v2: the generator's baked mask keeps its 128 px
         finally:
             cbm.MAP_ID = saved
