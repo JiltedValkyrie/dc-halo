@@ -160,12 +160,16 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
         /* Frozen presentation owns no simulation/history. Retain correction as
          * a prerequisite; do NOT assign gameplay.tick or notify completion. */
     }
-    /* Native network_messages.h: in-game roster changes, game over and
-     * postgame/pregame transitions require a new load/session contract. The
-     * read-only probe returns through ordinary teardown instead of retaining
-     * stale actors or pretending to implement rematch or migration. */
+    /* Native network_messages.h: game over and postgame/pregame transitions end the match through ordinary teardown (no rematch or
+     * migration). In-game roster changes do NOT: ADD_PLAYER_INGAME (21) and REMOVE_PLAYER_INGAME (22) leave the match running, as the
+     * stock client does (OpenCE network_client_message_handler.c: "a player this machine cannot add does not end its game", "nor one it
+     * cannot remove"). The departed player's objects go through the world's ordinary deletes; a joiner outside the 2-player ticket stays a
+     * soft row. v42 server 11-09: the DC's DISCONNECT made the other client leave in the same second. */
     if (l->probe_taken && e->kind==OPENCE_EVENT_PACKET) {
-        if (e->packet_kind==21 || e->packet_kind==22) l->failure=OPENCE_LOBBY_DATA;
+        if (e->packet_kind==21 || e->packet_kind==22) {
+            printf("XPROSTER in-game player %s (packet %u): the match goes on\n",e->packet_kind==21?"added":"removed",(unsigned)e->packet_kind);
+            return;
+        }
         /* network_messages.h: GAME_OVER, SWITCH_TO_PREGAME, EXIT_POSTGAME.
          * A new roster/map requires a new session; do not keep stale objects. */
         if (e->packet_kind==23 || e->packet_kind==30 || e->packet_kind==31) {

@@ -40,7 +40,10 @@ void opence_transport_close(opence_transport_t *t){(void)t;}
 int opence_transport_start(opence_transport_t *t,uint32_t ip,uint16_t port,uint16_t local,const uint8_t nonce[8],uint32_t generation){
     (void)ip;(void)port;(void)local;(void)nonce;t->connection_generation=generation;return 1;}
 int opence_transport_request(opence_transport_t *t,unsigned req){if(req==OPENCE_REQUEST_PLAYER)t->session->player_requested=1;return 1;}
+static opence_transport_callback_t event_callback;
+static void *event_context;
 int opence_transport_poll(opence_transport_t *t,opence_transport_callback_t fn,void *ctx){
+    event_callback=fn;event_context=ctx;
     (void)fn;(void)ctx;opence_session_t *s=t->session;polls++;
     if(polls>=2 && !s->settings_valid){
         s->phase=OPENCE_LOBBY;s->revision=1;s->machine=1;s->settings_valid=1;s->settings_bytes=OPENCE_SESSION_SETTINGS_BYTES;s->player_count=2;
@@ -108,6 +111,14 @@ int main(void){
     l.session.player_count=1;++l.session.revision;CHECK(opence_lobby_probe_current(&l));
     l.transport.connection_generation++;CHECK(!opence_lobby_probe_current(&l));l.transport.connection_generation--;
     l.failure=OPENCE_LOBBY_DATA;CHECK(!opence_lobby_probe_current(&l));l.failure=0;
+    world.ticket=l.probe_ticket;l.session.phase=OPENCE_LOADED;
+    /* In-game roster packets leave the match running (v42 server 11-09: the DC's DISCONNECT made this client leave in the same second):
+     * REMOVE_PLAYER_INGAME (22) and ADD_PLAYER_INGAME (21), as a stock client keeps its game. */
+    for(unsigned k=22;k>=21;k--){
+        opence_session_event_t roster={.kind=OPENCE_EVENT_PACKET,.packet_kind=k};
+        event_callback(event_context,OPENCE_TRANSPORT_TCP,&roster);
+        CHECK(!l.failure && !l.finished && opence_lobby_probe_current(&l) && l.phase==OPENCE_LOBBY_SESSION);
+    }
     world.active=0;CHECK(!opence_lobby_probe_current(&l));
     l.world=NULL;l.probe_taken=0;
 
