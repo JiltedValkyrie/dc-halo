@@ -407,7 +407,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
     assert(b.video.res_index == 1 && !memcmp(&a.controls, &b.controls, sizeof(a.controls)));
     assert(b.video.draw_distance == VIDEO_DRAW_DEFAULT && b.video.object_detail == VIDEO_OBJECT_DETAIL_DEFAULT &&
-           b.video.particles == VIDEO_PARTICLE_DEFAULT && b.video.flash_objects == 1 &&
+           b.video.particles == VIDEO_PARTICLE_BALANCED && b.video.flash_objects == 1 &&
            b.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT &&
            b.video.reflection_environment == video_presets[VIDEO_PRESET_DEFAULT].reflection_environment &&
            b.video.reflection_vehicles == video_presets[VIDEO_PRESET_DEFAULT].reflection_vehicles &&
@@ -575,7 +575,7 @@ int main(void) {
     settings_pack(&a, blob); blob[4] = 24;
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.reflection_environment == VIDEO_WALL_GLASS &&
-           b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && b.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_DEFAULT);   /* and on to the current Balanced (v28, v37, FOGGY HILL 2026-10-23) */
+           b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && b.video.reflection_distance == VIDEO_REFLECTION_BALANCED);   /* and on to the current Balanced (v28, v37, FOGGY HILL 2026-10-23) */
     video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
     a.video.bump_distance = 0; a.video.reflection_vehicles = VIDEO_REFL_FULL;
     settings_pack(&a, blob); blob[4] = 24;
@@ -797,7 +797,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && SETTINGS_SIZE == 345 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 345 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;

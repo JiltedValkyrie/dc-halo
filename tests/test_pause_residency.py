@@ -156,7 +156,7 @@ int main(void) {
     tap(CONT_DPAD_LEFT);                                            /* EFFECTS starts on particles: 128 -> 64 */
     tap(CONT_B);tap(CONT_B);tap(CONT_B);                            /* hub, pause, resume */
     assert(resident_pause()==2);
-    assert(menu.video.particles==VIDEO_PARTICLE_DEFAULT-1 && menu.page==PAGE_PAUSE);
+    assert(menu.video.particles==VIDEO_PARTICLE_BALANCED-1 && menu.page==PAGE_PAUSE);
     assert(!video_changes && option_applies==1 && saves==1 && !menu.dirty);
     assert(draws==length && !pause_active);
     /* XTREME at 320x240 in a running game: a failed save keeps the game, the options go back and the page says why; a saved one quits (4) */

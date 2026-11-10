@@ -57,8 +57,9 @@
  *   50                    1.100   8.4         0.25        (the v1 amount)
  *   99  (the top)         2.200   10.0        0.45        (the v2 HIGH) */
 #define JIG_AGE_MAX 99
-#define JIG_AGE_DEFAULT 30   /* menu.h VIDEO_AGE_DEFAULT (30 again, her word 2026-11-04) */
-#define JIG_AGE_DEFAULT_EQUIV 25   /* the curve's age the slider's default (30) shows (her word 2026-11-05) */
+#define JIG_AGE_DEFAULT 35   /* menu.h VIDEO_AGE_DEFAULT (35, her word 2026-11-10) */
+#define JIG_AGE_ANCHOR 30   /* the slider value the curve hangs on (JIG_AGE_DEFAULT_EQUIV); it stays 30 when the default moves, so no saved AGE changes its look */
+#define JIG_AGE_DEFAULT_EQUIV 25   /* the curve's age slider JIG_AGE_ANCHOR (30) shows (her word 2026-11-05) */
 #define JIG_AGE_TOP_EQUIV 50       /* the curve's age the slider's AGE_MAX shows (her word 2026-11-05; it was 60) */
 #define JIG_L_TOP JIG_L50          /* the soft limit at slider AGE_MAX = the curve at 50 (the anchor); tests/secondary_motion_test.c pins it to jig_age_params(JIG_AGE_MAX) */
 /* DREAMCAST MAGIC: gain and soft limit times this, whatever AGE says. It was 0.10 (user 2026-10-22: "reduce the amount in the model viewer to 10 %", when the amplitude was the v1
@@ -154,10 +155,10 @@ static inline jig_params_t jig_age_params(int age) {
     static const float at[JIG_AGE_ANCHORS] = { 1.0f, 30.0f, 50.0f, 99.0f };
     static const jig_params_t anchor[JIG_AGE_ANCHORS] = { { JIG_G1, JIG_T1, JIG_L1 }, { JIG_G30, JIG_T30, JIG_L30 }, { JIG_G50, JIG_T50, JIG_L50 }, { JIG_G99, JIG_T99, JIG_L99 } };
     float a = age < 1 ? 1.0f : age > JIG_AGE_MAX ? (float)JIG_AGE_MAX : (float)age;
-    if (a > (float)JIG_AGE_DEFAULT)   /* slider default..top -> curve 25..50, slider 1..default -> curve 1..25 (both linear) */
-        a = (float)JIG_AGE_DEFAULT_EQUIV + (a - (float)JIG_AGE_DEFAULT) * ((float)JIG_AGE_TOP_EQUIV - (float)JIG_AGE_DEFAULT_EQUIV) / ((float)JIG_AGE_MAX - (float)JIG_AGE_DEFAULT);
+    if (a > (float)JIG_AGE_ANCHOR)   /* slider anchor..top -> curve 25..50, slider 1..anchor -> curve 1..25 (both linear) */
+        a = (float)JIG_AGE_DEFAULT_EQUIV + (a - (float)JIG_AGE_ANCHOR) * ((float)JIG_AGE_TOP_EQUIV - (float)JIG_AGE_DEFAULT_EQUIV) / ((float)JIG_AGE_MAX - (float)JIG_AGE_ANCHOR);
     else
-        a = 1.0f + (a - 1.0f) * ((float)JIG_AGE_DEFAULT_EQUIV - 1.0f) / ((float)JIG_AGE_DEFAULT - 1.0f);
+        a = 1.0f + (a - 1.0f) * ((float)JIG_AGE_DEFAULT_EQUIV - 1.0f) / ((float)JIG_AGE_ANCHOR - 1.0f);
     int k = 0;
     while (k < JIG_AGE_ANCHORS - 2 && a >= at[k + 1]) k++;
     const float t = shz_divf(a - at[k], at[k + 1] - at[k]);
