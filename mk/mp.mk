@@ -21,6 +21,10 @@ MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1
 # Experimental, direct native client. Requires both compile-time and menu opt-in.
 MP_CHUPATHINGY ?= 0
+# Exactly one word, 0 or 1: yes, "0 1" and an empty value are refused too (tests/test_nw_mp_gate.py pins each; the gate had lost its test)
+ifneq ($(words $(MP_CHUPATHINGY)),1)
+$(error MP_CHUPATHINGY must be 0 or 1)
+endif
 ifneq ($(filter-out 0 1,$(MP_CHUPATHINGY)),)
 $(error MP_CHUPATHINGY must be 0 or 1)
 endif
@@ -221,17 +225,20 @@ build/mp/opence_%.o: src/net/opence_%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
 
-# Network version 42 compact forms (src/net/dce_compact.c, a copy of the server tree's): as the opence_ objects
+# Network version 42 compact forms (src/net/dce_compact.c, a copy of the server tree's): as the opence_ objects, but the NaN and infinity
+# guards (clamp_round, axes_pack: `x - x == 0`) need IEEE semantics: -ffast-math's -ffinite-math-only folds them to true (issue #240 A1,
+# probed on host gcc: fast-math gave q(NaN) = -8388607, the flag gives 0). The rest of -ffast-math stays.
 build/mp/dce_compact.o: src/net/dce_compact.c src/net/dce_compact.h $(SHADERS_STAMP)
 	@mkdir -p build/mp
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -fno-finite-math-only $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
 
 build/mp/ikcp.o: third_party/kcp/ikcp.c
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -O2 -w -Ithird_party/kcp -c $< -o $@
+# NET_MODEM_DIAG reaches this object too (the DCESTREAM row, xp_stream_diag, is compiled only in diag images: issue #240 C2-1)
 build/mp/xp_tunnel.o: src/net/xp_tunnel.c src/net/xp_tunnel.h $(DIRECTORY_TLS)/provenance.json $(DIRECTORY_NATIVE)/directory_native_crypto.c
 	@mkdir -p build/mp
-	kos-cc $(OPTFLAGS) -O2 -Wall -Wextra -Ithird_party/kcp -I$(DIRECTORY_NATIVE) -Isrc/net -MMD -MP -c $< -o $@
+	kos-cc $(OPTFLAGS) -O2 -Wall -Wextra -Ithird_party/kcp -I$(DIRECTORY_NATIVE) -Isrc/net -DNET_MODEM_DIAG=$(NET_MODEM_DIAG) -MMD -MP -c $< -o $@
 build/mp/xp_route_kos.o: src/net/xp_route_kos.c src/net/xp_route.h src/net/xp_tunnel.h $(DIRECTORY_TLS)/provenance.json $(DIRECTORY_NATIVE)/directory_native_crypto.c
 	@mkdir -p build/mp
 	kos-cc $(if $(XP_OWN_BROKER_HOST),-DXP_OWN_BROKER_HOST=\"$(XP_OWN_BROKER_HOST)\") $(OPTFLAGS) -Wall -Wextra $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -I$(DIRECTORY_NATIVE) -Isrc/net -Os -MMD -MP -c $< -o $@
