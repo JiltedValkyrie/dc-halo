@@ -132,7 +132,8 @@ static void report(const route_t *r, const char *what) {
 #define XP_MODEM_RECEIVE_WINDOW 3
 static void *worker(void *arg) {
     route_t *r = arg; xp_servers_t s; uint32_t utc; unsigned reported = XP_IDLE;
-#ifdef XP_OWN_BROKER_HOST   /* web image: our broker only, which the gateway answers for; the public ones stay out of a guest's reach there (no lookup, no link) */
+    /* Web image: our broker only, which the gateway answers for; the public ones stay out of a guest's reach there (no lookup, no link). */
+#ifdef XP_OWN_BROKER_HOST
     static const char *const brokers[] = {XP_OWN_BROKER_HOST};
 #else
     static const char *const brokers[XP_MAX_ENDPOINTS] = {"mqtt.chupathingy.org", "broker.emqx.io", "test.mosquitto.org"};

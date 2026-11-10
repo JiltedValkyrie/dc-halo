@@ -186,8 +186,9 @@ static int mp_native_note_position(mp_run_t *r) {
 #endif
     return n && opence_transport_datagram(&r->native->lobby->transport,bytes,n)>=0;
 }
-/* F-XP-POSTGAME: the host ended the match (rules postgame_state or game over, mp_native_postgame_poll). No client tick, no input, no datagram from here:
- * the report on the scores the host last gave, its count from wall time (mp_native_postgame_ticks), then A / B (mp_end_frame: edges only, the prompt up). */
+/* F-XP-POSTGAME: the host ended the match (rules postgame_state or game over, mp_native_postgame_poll).
+ * No client tick, no input, no datagram from here: the report on the scores the host last gave, its count
+ * from wall time (mp_native_postgame_ticks), then A / B (mp_end_frame: edges only, the prompt up). */
 static int mp_native_postgame_frame(mp_run_t *r,float dt) {
     mp_native_postgame_begin(r);
     r->match.game.over=1;   /* latched: a later rules frame never reopens play */
