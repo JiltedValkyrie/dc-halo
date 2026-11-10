@@ -11,14 +11,27 @@
  * flashlight; "dont light own object" is NOT set).
  * Halo: DCE DEPARTURE (her pick 2026-11-10, SPOT A: "a spotlight", the tag's 90 degree cone read as a tall wash): full strength to 14 degrees, the
  * light ends at 30, reach 5 wu. The tag's cone is the XBOX step of the DEBUG > RENDER FLASHLIGHT BEAM row (flashlight_tune.h, dev images). */
+/* The six look values are #ifndef only so tests/test_bsp_stream.py's pre-merge pin can build with the pre-look ones (-D); the game never sets them. */
+#ifndef FLASHLIGHT_RADIUS
 #define FLASHLIGHT_RADIUS 5.0f           /* world units (~15 m); the tag: 6.0 */
+#endif
+#ifndef FLASHLIGHT_COS2_OUTER
 #define FLASHLIGHT_COS2_OUTER 0.75f      /* cos^2 30 degrees; the tag: 45 degrees (0.50) */
+#endif
+#ifndef FLASHLIGHT_COS2_INNER
 #define FLASHLIGHT_COS2_INNER 0.941474f  /* cos^2 14 degrees; the tag: 20 degrees (0.883) */
+#endif
 /* Dreamcast choices (no OpenCE source): */
+#ifndef FLASHLIGHT_STRENGTH
 #define FLASHLIGHT_STRENGTH 0.425f       /* peak added to the red channel (a vertex-colour beam, not N.L diffuse); her order 2026-11-10: half of the 0.85 before */
+#endif
 /* Halo: DCE DEPARTURE (her order 2026-11-10: "a little more amber, only just"): the tag's colour is white; green and blue take this share of the beam. */
+#ifndef FLASHLIGHT_TINT_G
 #define FLASHLIGHT_TINT_G 0.96f
+#endif
+#ifndef FLASHLIGHT_TINT_B
 #define FLASHLIGHT_TINT_B 0.88f
+#endif
 #define FLASHLIGHT_FLOOR 0.10f           /* ambient: the brightest channel of a lit vertex is at least this; OFF by default (level.c AMBIENT_FLOOR_ON, F-AMBIENT-FLOOR: OpenCE has none) */
 #define FLASHLIGHT_NEAR 3.0f             /* world units: the baked light measured for the auto switch */
 /* The auto switch at sensitivity 1.0 (100 %): on below 0.12, off above 0.22. flashlight_update_scaled multiplies BOTH by the sensitivity (user 2026-10-29: it came on too late,
