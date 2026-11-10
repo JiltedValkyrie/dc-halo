@@ -664,3 +664,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Call: accepted. The a10 pak golden is re-captured after the b13 rebake by Parity / Senior with this entry cited; nothing else in the golden moves.
 - Departures named in the tracker row (her PC shots 28 / 29): one baked moment instead of the noise crawl, no red flash on a hit yet (next step), `fade perpendicular` not modelled, 64 px dropship arcs (a30 VRAM 449 KB).
 - Why: faithful to OpenCE's colour terms (rasterizer_xbox_transparent_geometry.c:1868-1871, Parity's stage walk), cost +7.5 KB VRAM per generator map and about +350 B text.
+
+## 2026-11-10 (Lead): b13 bake: the a10 pak golden is the b13 tip, nothing else moved
+- Question: after the b13 bake (tip cb74d719, v0.79 b1) does the a10 pak golden need a deliberate recapture?
+- Evidence (Parity): test_a10_pak_unchanged's regeneration test only runs with A10_PAK_GOLDEN set; a golden captured before b13 fails by design now (a10 models.pak changed: batons #259, generator shield #141, the Recommended refresh); Parity recaptured with the test's own runner from the tip (models.pak 3,270,116 B, anims.pak 2,361,784 B unchanged); the 4 tests pass with it set (converters deterministic). The three structural tests, the three a10 lock tests (displays_locked 5, frozen_golden 5, bridge_isolation 9) and the keep-identical hashes (249 files, 0 differences) pass on the baked tree.
+- Call: the golden is the b13 tip; no display retuned; no pin moved. Referee: the lock tests, not the golden.
+- Why: the golden moves only because generator / baton / profile bytes changed by design; the displays are proven by the lock tests.
