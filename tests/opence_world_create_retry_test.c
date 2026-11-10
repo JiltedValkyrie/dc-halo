@@ -47,7 +47,7 @@ static void begin(opence_world_t *w,fixture_t *f) {
     memset(f,0,sizeof *f);memset(w,0,sizeof *w);
     static const char cls[4][4]={{'b','i','p','d'},{'w','e','a','p'},{'e','q','i','p'},{'v','e','h','i'}};
     for(unsigned i=0;i<4;i++){put32(f->bytes+128+i*12,0x10000u+i);put32(f->bytes+132+i*12,i);memcpy(f->bytes+136+i*12,cls[i],4);}
-    opence_load_ticket_t t={0};t.generation=1;t.revision=7;t.sidecar_crc=44;t.slots[0]=(uint8_t)slot_a;t.slots[1]=(uint8_t)slot_b;t.local_slot=(uint8_t)slot_a;
+    opence_load_ticket_t t={0};t.generation=1;t.revision=7;t.sidecar_crc=44;t.slots[0]=(uint8_t)slot_a;t.slots[1]=(uint8_t)slot_b;t.count=2;t.local_slot=(uint8_t)slot_a;
     opence_content_t c={4,0,0,44,sizeof f->bytes};
     CHECK(opence_world_begin(w,&t,&c,read_content,f,&ops,f)==1);
 }

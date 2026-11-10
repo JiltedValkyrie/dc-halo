@@ -101,12 +101,12 @@ static int rules_match(const opence_settings_t *s, unsigned profile) {
     }
     /* network_game_manager.h: [236] co-op flags, of which only "dedicated" (bit 2) may be set;
      * a dedicated host is a machine with no player, so one more machine. [238] is what the
-     * host would admit, not who is here: the roster check below holds the match to 2 players. */
+     * host would admit, not who is here: the roster check holds the match to the session's cap (opence_session_player_cap). */
     const unsigned dedicated = s->map_rules[236] == 4;
     return (s->map_rules[236] == 0 || dedicated) && s->map_rules[237] <= 2 &&
         s->map_rules[238] >= 2 && s->map_rules[238] <= 128 && s->map_rules[239] <= 2 &&
         le16(s->map_rules + 240) <= 3 &&
-        le16(s->map_rules + 242) >= 1 && le16(s->map_rules + 242) <= 2u + dedicated;
+        le16(s->map_rules + 242) >= 1 && le16(s->map_rules + 242) <= OPENCE_SESSION_PLAYERS + dedicated;
 }
 int opence_content_profile(const opence_session_t *s, unsigned profile,
                            uint32_t implemented, opence_profile_t *out) {
@@ -119,17 +119,21 @@ int opence_content_profile(const opence_session_t *s, unsigned profile,
     if ((profile != OPENCE_PROFILE_SLAYER && profile != OPENCE_PROFILE_ON_FOOT &&
          profile != OPENCE_PROFILE_ON_FOOT_WEAPONS) ||
         !rules_match(v, profile)) return OPENCE_CONTENT_BAD_RULES;
-    if (v->player_count != 2 || s->player_count != 2 || s->machine >= 128)
+    /* 2 to the session's cap of players (a modem: 2), one machine each, one of them this console's. */
+    const unsigned count = v->player_count;
+    if (count < 2 || count > opence_session_player_cap(s) || s->player_count != count || s->machine >= 128)
         return OPENCE_CONTENT_BAD_ROSTER;
     unsigned local = 0;
-    for (unsigned i = 0; i < 2; ++i) {
+    for (unsigned i = 0; i < count; ++i) {
         if (v->player_slots[i] >= 128 || v->players[i][31] != v->player_slots[i] ||
             v->players[i][28] >= 128 || v->players[i][29] != 0)
             return OPENCE_CONTENT_BAD_ROSTER;
         local += v->players[i][28] == s->machine;
+        for (unsigned k = 0; k < i; ++k)
+            if (v->player_slots[k] == v->player_slots[i] || v->players[k][28] == v->players[i][28])
+                return OPENCE_CONTENT_BAD_ROSTER;
     }
-    if (local != 1 || v->player_slots[0] == v->player_slots[1] ||
-        v->players[0][28] == v->players[1][28]) return OPENCE_CONTENT_BAD_ROSTER;
+    if (local != 1) return OPENCE_CONTENT_BAD_ROSTER;
     out->profile = profile; out->revision = s->revision;
     out->required = OPENCE_CAP_ALL;
     if (profile == OPENCE_PROFILE_ON_FOOT)
@@ -239,7 +243,8 @@ int opence_content_open(opence_content_t *out, opence_content_read_fn read,
     *out = v; return 1;
 }
 static void ticket_roster(opence_load_ticket_t *t, const opence_session_t *s) {
-    for (unsigned i = 0; i < 2; ++i) {
+    t->count = (uint8_t)s->settings.player_count;
+    for (unsigned i = 0; i < t->count; ++i) {
         t->slots[i] = s->settings.player_slots[i];
         t->machines[i] = s->settings.players[i][28];
         t->controllers[i] = s->settings.players[i][29];
@@ -268,13 +273,16 @@ int opence_content_ticket_current(const opence_load_ticket_t *t, const opence_se
     opence_profile_t p;
     if (!t || !generation || !session_valid(s) || t->generation != generation ||
         t->revision != s->revision || t->admission_seed != s->admission_seed || t->machine != s->machine ||
-        t->settings_crc != settings_crc(&s->settings) || t->reserved[0] || t->reserved[1] ||
+        t->settings_crc != settings_crc(&s->settings) || t->reserved[0] || t->reserved[1] || t->reserved[2] ||
         t->legacy != (opence_session_network(s) == OPENCE_SESSION_NETWORK_LEGACY) ||
         opence_content_profile(s, t->profile, OPENCE_CAP_ALL, &p)) return 0;
-    for (unsigned i = 0; i < 2; ++i)
+    if (t->count != s->settings.player_count) return 0;
+    for (unsigned i = 0; i < t->count; ++i)
         if (t->slots[i] != s->settings.player_slots[i] || t->machines[i] != s->settings.players[i][28] ||
             t->controllers[i] != s->settings.players[i][29]) return 0;
-    return s->settings.players[0][28] == s->machine ? t->local_slot == t->slots[0] : t->local_slot == t->slots[1];
+    for (unsigned i = 0; i < t->count; ++i)
+        if (s->settings.players[i][28] == s->machine) return t->local_slot == t->slots[i];
+    return 0;
 }
 int opence_content_world_ticket(opence_load_ticket_t *out, const opence_session_t *s,
         uint32_t generation, const opence_profile_t *profile, const opence_content_t *v,

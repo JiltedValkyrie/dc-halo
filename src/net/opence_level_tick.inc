@@ -62,7 +62,7 @@ static int mp_native_move(mp_run_t *r,unsigned slot,const net_action_t *action,
         gameplay.player.crouched=motion->crouch>0.5f;
         memcpy(cam,position,12);cam[2]+=kind->standing_camera_height+motion->crouch*(kind->crouching_camera_height-kind->standing_camera_height);
         set_camera();
-    } else r->pitch[0]=action->pitch;
+    } else r->pitch[mp_native_game_slot(r,slot)-1]=action->pitch;
     body->yaw=action->yaw;body->target=GP_TARGET_NONE;
     body->move_dir=mp_body_move_dir(velocity[0],velocity[1],action->yaw);
     body->moving=shz_vec2_magnitude_sqr(shz_vec2_init(velocity[0],velocity[1]))>1.0e-8f;
@@ -81,7 +81,7 @@ static int mp_native_arms(mp_run_t *r,unsigned slot,const net_action_t *action,
         const bipmove_player_info_t *pi,const bipmove_kind_t *kind) {
     const opence_player_inbox_t *unit=&r->native->world.players.player[slot];
     const int own=slot==r->native->world.players.local_slot;
-    gthrow_t *throwing=own?&player_throw:&r->gthrow[0];
+    gthrow_t *throwing=own?&player_throw:&r->gthrow[mp_native_game_slot(r,slot)-1];
     if (!(unit->valid&OPENCE_PLAYER_BOUND) || !(unit->unit.flags&OPENCE_UNIT_ALIVE) ||
         (own?gameplay.player.dead:gameplay.actors[unit->local_unit].state==GP_DEAD)) {
         memset(throwing,0,sizeof *throwing);return 1;
@@ -201,6 +201,13 @@ static int mp_native_postgame_frame(mp_run_t *r,float dt) {
     dialogue_poll();render();
     return !loading_error&&!mp_leave;
 }
+#if SERIAL_VERBOSE
+static void mp_native_ceiling_row(const mp_native_t *n) {
+    unsigned bound=0;
+    for (unsigned i=0;i<n->world.players.count;i++) bound+=(n->world.players.player[i].valid&OPENCE_PLAYER_BOUND)!=0;
+    ceiling_row("XPCEIL",n->world.players.count,bound,n->world.objects,n->lobby?n->lobby->transport.received_bytes:0u);
+}
+#endif
 static int mp_native_frame(const controls_t *ctl,float dt) {
     mp_run_t *r=mp_run;mp_native_t *n=r->native;
     if (r->match.game.over || r->last_tick) return mp_native_postgame_frame(r,dt);
@@ -274,24 +281,27 @@ static int mp_native_frame(const controls_t *ctl,float dt) {
     while (n->tick.due) {
         opence_tick_token_t token;opence_player_input_t local;
         if (opence_tick_begin(&n->tick,&token)!=1 || opence_control_action(&n->control,&local)!=1 || gameplay.tick!=token.tick) goto failed;
-        net_action_t action[2];
+        net_action_t action[OPENCE_XP_PLAYERS];
+        const unsigned players=n->world.players.count;
         action[n->world.players.local_slot]=mp_native_action(&local);
-        const unsigned remote=n->world.players.local_slot^1u;
-        opence_relayed_action_t relay;uint16_t buttons;
-        memset(&action[remote],0,sizeof action[remote]);
-        action[remote].weapon=n->inventory[remote].desired;action[remote].grenade=n->grenade_type[remote];action[remote].zoom=-1;
-        const opence_player_inbox_t *other=&n->world.players.player[remote];
-        if ((other->valid&OPENCE_PLAYER_BOUND) && other->local_unit<GP_MAX_ACTORS) {
-            action[remote].yaw=gameplay.actors[other->local_unit].yaw;action[remote].pitch=r->pitch[0];
+        for (unsigned remote=0;remote<players;remote++) {
+            if (remote==n->world.players.local_slot) continue;
+            opence_relayed_action_t relay;uint16_t buttons;
+            memset(&action[remote],0,sizeof action[remote]);
+            action[remote].weapon=n->inventory[remote].desired;action[remote].grenade=n->grenade_type[remote];action[remote].zoom=-1;
+            const opence_player_inbox_t *other=&n->world.players.player[remote];
+            if ((other->valid&OPENCE_PLAYER_BOUND) && other->local_unit<GP_MAX_ACTORS) {
+                action[remote].yaw=gameplay.actors[other->local_unit].yaw;action[remote].pitch=r->pitch[mp_native_game_slot(r,remote)-1];
+            }
+            if (opence_authority_action(&n->authority,remote,&relay,&buttons)>0) {
+                opence_player_input_t input_action={.yaw=(uint16_t)relay.yaw*(6.28318530718f/65536),
+                    .pitch=relay.pitch*(6.28318530718f/65536),.weapon=relay.weapon,.grenade=relay.grenade,.zoom=relay.zoom,
+                    .controls=buttons,.trigger=relay.trigger*(1.0f/255),
+                    .throttle={relay.throttle[0]*(1.0f/127),relay.throttle[1]*(1.0f/127)}};
+                action[remote]=mp_native_action(&input_action);
+            }
         }
-        if (opence_authority_action(&n->authority,remote,&relay,&buttons)>0) {
-            opence_player_input_t input_action={.yaw=(uint16_t)relay.yaw*(6.28318530718f/65536),
-                .pitch=relay.pitch*(6.28318530718f/65536),.weapon=relay.weapon,.grenade=relay.grenade,.zoom=relay.zoom,
-                .controls=buttons,.trigger=relay.trigger*(1.0f/255),
-                .throttle={relay.throttle[0]*(1.0f/127),relay.throttle[1]*(1.0f/127)}};
-            action[remote]=mp_native_action(&input_action);
-        }
-        for (unsigned slot=0;slot<2;slot++)
+        for (unsigned slot=0;slot<players;slot++)
             if (!mp_native_move(r,slot,&action[slot],&pi,&kind) || !mp_native_arms(r,slot,&action[slot],&pi,&kind)) goto failed;
         if (!gameplay_update_native_tick(&gameplay,token.tick,&combat_world)) goto failed;
         att_update(GP_STEP);fx_update(&fx_pool,GP_STEP);update_tracers(GP_STEP);rumble_tick(GP_STEP);
@@ -301,6 +311,9 @@ static int mp_native_frame(const controls_t *ctl,float dt) {
         if (opence_authority_tick(&n->authority,&n->world.players,(int32_t)gameplay.tick,n->prediction.round_trip)<0 ||
             !mp_native_note_position(r) || !mp_native_send(r)) goto failed;
     }
+#if SERIAL_VERBOSE
+    mp_native_ceiling_row(n);
+#endif
     set_camera();sync_actor_models();dead_camera_frame(dt);
     dialogue_poll();render();
     return !loading_error && !mp_leave;

@@ -90,6 +90,7 @@ static int advertisement(opence_transport_t *t, const uint8_t *p, unsigned n) {
     const unsigned version = le16(a + 90);
     if (version != OPENCE_SESSION_NETWORK_VERSION && (version != OPENCE_SESSION_NETWORK_LEGACY || t->slow_line)) return -3;
     t->session->legacy = version == OPENCE_SESSION_NETWORK_LEGACY; /* per connection: the world reads the forms this host sends */
+    t->session->player_cap = t->slow_line ? (uint8_t)OPENCE_XP_MODEM_PLAYERS : 0; /* a modem line carries two players */
     if (le16(a + 56) != 0) return -2; /* a well formed answer from a host whose game is already running */
     memcpy(t->session->token, a + 260, 16); return 1;
 }

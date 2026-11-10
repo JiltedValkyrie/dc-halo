@@ -61,9 +61,10 @@ int opence_world_begin(opence_world_t *w, const opence_load_ticket_t *ticket,
         opence_world_definition_t *d=&w->definition[w->definitions++];
         memcpy(&d->native_id,row,4); d->dce_tag=i; d->kind=(uint8_t)kind;
     }
-    unsigned local=ticket->slots[0]==ticket->local_slot?0:1;
-    if (ticket->slots[local]!=ticket->local_slot ||
-        opence_player_state_init(&w->players,ticket->revision,ticket->slots,local)!=0)
+    unsigned local=0;
+    while (local<ticket->count && local<OPENCE_XP_PLAYERS && ticket->slots[local]!=ticket->local_slot) local++;
+    if (local>=ticket->count ||
+        opence_player_state_init(&w->players,ticket->revision,ticket->slots,ticket->count,local)!=0)
         return fail(w,OPENCE_WORLD_INVALID);
     w->active=1;
     return OPENCE_WORLD_OK;
@@ -110,8 +111,9 @@ static int retryable_biped(const opence_world_t *w, const opence_world_definitio
         const opence_object_change_t *c) {
     /* Legacy object flag 4 means dead (OpenCE network_objects.c). A failed
      * corpse or an unsupported object is never a deferred player spawn. */
-    return d->kind==OPENCE_WORLD_BIPED && !(c->flags&4) &&
-        (c->owner_player==w->ticket.slots[0] || c->owner_player==w->ticket.slots[1]);
+    if (d->kind!=OPENCE_WORLD_BIPED || (c->flags&4)) return 0;
+    for (unsigned i=0;i<w->ticket.count && i<OPENCE_XP_PLAYERS;i++) if (c->owner_player==w->ticket.slots[i]) return 1;
+    return 0;
 }
 static int change(opence_world_t *w, const opence_object_change_t *c, uint32_t tick) {
     opence_world_object_t *same=NULL,*free_slot=NULL;
@@ -317,7 +319,7 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
         int changed=opence_player_state_take(&w->players,w->ticket.revision,v,opence_world_resolve,w);
         if (changed==OPENCE_PLAYER_OBJECT) { resync(w); return 0; }
         if (changed<0) return soft(w,OPENCE_SOFT_PLAYER);
-        if (changed) for (unsigned i=0;i<2;i++) {
+        if (changed) for (unsigned i=0;i<w->players.count;i++) {
             const opence_player_inbox_t *p=&w->players.player[i];
             if ((p->valid&OPENCE_PLAYER_WIRE) && p->host_tick==tick &&
                 w->ops.unit(w->user,i,p)!=1) soft(w,OPENCE_SOFT_UNIT);

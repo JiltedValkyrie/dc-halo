@@ -92,19 +92,19 @@ static void test_init(void)
     opence_player_state_t s, saved;
     uint8_t roster[2]={17,99};
     memset(&s,0x4a,sizeof(s)); saved=s;
-    CHECK(opence_player_state_init(&s,0,roster,0)==OPENCE_PLAYER_INVALID);
+    CHECK(opence_player_state_init(&s,0,roster,2,0)==OPENCE_PLAYER_INVALID);
     CHECK(memcmp(&s,&saved,sizeof(s))==0);
-    CHECK(opence_player_state_init(&s,REV,roster,2)==OPENCE_PLAYER_INVALID);
+    CHECK(opence_player_state_init(&s,REV,roster,2,2)==OPENCE_PLAYER_INVALID);
     roster[1]=17;
-    CHECK(opence_player_state_init(&s,REV,roster,0)==OPENCE_PLAYER_INVALID);
+    CHECK(opence_player_state_init(&s,REV,roster,2,0)==OPENCE_PLAYER_INVALID);
     roster[1]=128;
-    CHECK(opence_player_state_init(&s,REV,roster,0)==OPENCE_PLAYER_INVALID);
+    CHECK(opence_player_state_init(&s,REV,roster,2,0)==OPENCE_PLAYER_INVALID);
     roster[1]=99;
-    CHECK(opence_player_state_init(&s,REV,roster,0)==0);
+    CHECK(opence_player_state_init(&s,REV,roster,2,0)==0);
     CHECK(s.active && s.content_revision==REV && s.roster[0]==17 && s.roster[1]==99);
     CHECK(s.player[0].valid==0 && s.player[1].native_id==-1);
     CHECK(s.player[0].unit.unit_id==-1 && s.player[0].unit.up[2]==32767);
-    CHECK(sizeof(s)<=256);
+    CHECK(sizeof(s)<=OPENCE_PLAYER_STATE_MAX); /* 8 inboxes since the N-player roster (was 2 in 256) */
 }
 
 static void test_pose_vitality_and_atomicity(void)
@@ -114,7 +114,7 @@ static void test_pose_vitality_and_atomicity(void)
     uint8_t roster[2]={17,99}, b[128];
     size_t n,k;
     object_init(&objects);
-    CHECK(opence_player_state_init(&s,REV,roster,0)==0);
+    CHECK(opence_player_state_init(&s,REV,roster,2,0)==0);
     n=alive(b,17,A_ID,OPENCE_UNIT_PLACED|OPENCE_UNIT_PREDICTED,1,16384,65534);
     CHECK(take(&s,&objects,100,b,n,1)==1);
     CHECK(s.player[0].native_id==A_ID && s.player[0].definition_id==INT32_C(0x12340009));
@@ -178,7 +178,7 @@ static void test_object_binding(void)
     objects_t objects;
     uint8_t roster[2]={17,99}, b[64];
     size_t n;
-    object_init(&objects); CHECK(opence_player_state_init(&s,REV,roster,0)==0); saved=s;
+    object_init(&objects); CHECK(opence_player_state_init(&s,REV,roster,2,0)==0); saved=s;
     n=alive(b,17,A_ID,OPENCE_UNIT_PLACED,1,16384,0);
     objects.present=0;
     CHECK(take(&s,&objects,100,b,n,1)==OPENCE_PLAYER_OBJECT);
@@ -224,7 +224,7 @@ static void test_death_and_new_life(void)
     opence_player_state_t s,saved;
     objects_t objects;
     uint8_t roster[2]={17,99}, b[64]; size_t n;
-    object_init(&objects); CHECK(opence_player_state_init(&s,REV,roster,0)==0);
+    object_init(&objects); CHECK(opence_player_state_init(&s,REV,roster,2,0)==0);
     n=alive(b,17,A_ID,OPENCE_UNIT_PLACED|OPENCE_UNIT_PREDICTED,1,16384,44);
     CHECK(take(&s,&objects,100,b,n,1)==1); saved=s;
     n=dead(b,17,99);
@@ -264,7 +264,7 @@ static void test_wire_rejection_and_reset(void)
     opence_dist_view_t v;
     objects_t objects;
     uint8_t roster[2]={17,99}, b[64]; size_t n;
-    object_init(&objects); CHECK(opence_player_state_init(&s,REV,roster,0)==0); saved=s;
+    object_init(&objects); CHECK(opence_player_state_init(&s,REV,roster,2,0)==0); saved=s;
     n=alive(b,99,R_ID,OPENCE_UNIT_PLACED|OPENCE_UNIT_PREDICTED,1,16384,12);
     CHECK(take(&s,&objects,100,b,n,1)==OPENCE_PLAYER_UNSUPPORTED);
     CHECK(memcmp(&s,&saved,sizeof(s))==0);
@@ -299,9 +299,25 @@ static void test_wire_rejection_and_reset(void)
     CHECK(take(&s,&objects,101,b,n,1)==OPENCE_PLAYER_INVALID);
     CHECK(opence_player_state_forget(&s,REV,A_ID,1)==OPENCE_PLAYER_INVALID);
     roster[0]=99; roster[1]=17;
-    CHECK(opence_player_state_init(&s,REV+1,roster,1)==0);
+    CHECK(opence_player_state_init(&s,REV+1,roster,2,1)==0);
     CHECK(s.roster[0]==99 && s.local_slot==1 && s.player[0].valid==0);
     CHECK(take(&s,&objects,101,b,n,1)==OPENCE_PLAYER_INVALID);
+}
+
+/* Parity 2026-11-10 (8-player patch): the distinct-body rule holds against EVERY other bound slot, not only slot ^ 1. */
+static void test_three_players_need_distinct_bodies(void)
+{
+    opence_player_state_t s;
+    objects_t objects;
+    uint8_t roster[3]={17,99,5},b[64]; size_t n;
+    object_init(&objects); CHECK(opence_player_state_init(&s,REV,roster,3,0)==0 && s.count==3);
+    n=alive(b,17,A_ID,OPENCE_UNIT_PLACED,1,16384,0);            /* slot 0: A, local unit 3 */
+    CHECK(take(&s,&objects,100,b,n,1)==1);
+    n=alive(b,99,R_ID,OPENCE_UNIT_PLACED,1,16384,0);            /* slot 1: R, local unit 4 */
+    CHECK(take(&s,&objects,100,b,n,1)==1);
+    n=alive(b,5,C_ID,OPENCE_UNIT_PLACED,1,16384,0);             /* slot 2: C, local unit 3 = slot 0's body (slot 2 ^ 1 is slot 3: not a player) */
+    CHECK(take(&s,&objects,100,b,n,1)==OPENCE_PLAYER_OBJECT);
+    CHECK(!(s.player[2].valid & OPENCE_PLAYER_BOUND));
 }
 
 static void test_pending_death_reordering(void)
@@ -309,7 +325,7 @@ static void test_pending_death_reordering(void)
     opence_player_state_t s,saved;
     objects_t objects;
     uint8_t roster[2]={17,99},b[64]; size_t n;
-    object_init(&objects); CHECK(opence_player_state_init(&s,REV,roster,0)==0);
+    object_init(&objects); CHECK(opence_player_state_init(&s,REV,roster,2,0)==0);
     n=alive(b,17,A_ID,OPENCE_UNIT_PLACED,1,16384,0);
     CHECK(take(&s,&objects,100,b,n,1)==1);
     n=dead(b,17,99);
@@ -341,7 +357,7 @@ static void test_wrap_and_unbound_death(void)
     objects_t objects;
     uint8_t roster[2]={17,99},b[64]; size_t n;
     object_init(&objects); objects.object[0].creation_tick=UINT32_C(0xfffffff0);
-    CHECK(opence_player_state_init(&s,REV,roster,0)==0);
+    CHECK(opence_player_state_init(&s,REV,roster,2,0)==0);
     n=alive(b,17,A_ID,OPENCE_UNIT_PLACED,1,16384,0);
     CHECK(take(&s,&objects,UINT32_C(0xfffffffe),b,n,1)==1);
     n=alive(b,17,A_ID,OPENCE_UNIT_PLACED,2,12000,0);
@@ -363,7 +379,7 @@ static void test_native_kind_clock(void)
     opence_player_state_t s,saved;
     objects_t objects;
     uint8_t roster[2]={17,99},b[64]; size_t n;
-    object_init(&objects); CHECK(opence_player_state_init(&s,REV,roster,0)==0);
+    object_init(&objects); CHECK(opence_player_state_init(&s,REV,roster,2,0)==0);
     n=alive(b,17,A_ID,OPENCE_UNIT_PLACED,1,16384,0);
     CHECK(take(&s,&objects,100,b,n,1)==1);
     CHECK(s.unit_clock && s.unit_tick==100); saved=s;
@@ -382,7 +398,7 @@ static void test_native_kind_clock(void)
 int main(void)
 {
     test_init(); test_pose_vitality_and_atomicity(); test_object_binding();
-    test_death_and_new_life(); test_wire_rejection_and_reset(); test_pending_death_reordering();
+    test_death_and_new_life(); test_wire_rejection_and_reset(); test_pending_death_reordering(); test_three_players_need_distinct_bodies();
     test_wrap_and_unbound_death(); test_native_kind_clock();
     printf("opence_player_state: %u failures, %u checks, state=%zu player=%zu object=%zu\n",
            failures,checks,sizeof(opence_player_state_t),sizeof(opence_player_inbox_t),sizeof(opence_player_object_t));

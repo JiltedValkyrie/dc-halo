@@ -31,7 +31,7 @@ static void setup(void){
         w32(sidecar+128+48*12+8*i,0x9010000u+i);w32(sidecar+132+48*12+8*i,i);
     }
     content=(opence_content_t){.tags=48,.damages=48,.crc=123,.bytes=sizeof sidecar};
-    ticket=(opence_load_ticket_t){.generation=7,.revision=9,.sidecar_crc=123,.slots={17,23},.local_slot=17};
+    ticket=(opence_load_ticket_t){.generation=7,.revision=9,.sidecar_crc=123,.slots={17,23},.count=2,.local_slot=17};
     read_ok=1;for(unsigned i=0;i<4;i++)live[i]=10;
     CHECK(opence_reports_begin(&s,&ticket,&content,read_content,NULL));
 }

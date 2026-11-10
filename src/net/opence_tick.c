@@ -51,11 +51,17 @@ void opence_tick_close(opence_tick_t *s) {
     s->active = s->player_ready = s->correction = 0;
     opence_clock_reset(&s->clock);
 }
+static int distinct_roster(const opence_player_state_t *p) {
+    for (unsigned i = 0; i < p->count; i++) {
+        if (p->roster[i] >= 128) return 0;
+        for (unsigned k = 0; k < i; k++) if (p->roster[k] == p->roster[i]) return 0;
+    }
+    return 1;
+}
 int opence_tick_bind(opence_tick_t *s, const opence_player_state_t *p) {
     if (!s || !s->active) return -1;
     if (!p || !p->active || p->content_revision != s->identity.revision ||
-        p->local_slot >= OPENCE_PLAYER_SLOTS || p->roster[0] >= 128 ||
-        p->roster[1] >= 128 || p->roster[0] == p->roster[1]) {
+        p->count < 2 || p->count > OPENCE_PLAYER_SLOTS || p->local_slot >= p->count || !distinct_roster(p)) {
         opence_tick_close(s);
         return -1;
     }

@@ -25,10 +25,10 @@ PREFIX = r'''
 #define MP_MAX_PLAYERS 8
 typedef struct { int32_t score; float speed; int team; } mp_player_t;
 typedef struct { int32_t postgame_state,team_score,individual_score; uint16_t speed; uint8_t target; } opence_slayer_player_t;
-typedef struct { int over; struct { int teams; } v; mp_player_t p[2]; int32_t team_score[MP_MAX_PLAYERS]; } game_t;
+typedef struct { int over; struct { int teams; } v; mp_player_t p[MP_MAX_PLAYERS]; int32_t team_score[MP_MAX_PLAYERS]; } game_t;
 typedef struct { game_t game; } match_t;
 typedef struct { unsigned finished; } lobby_t;
-typedef struct { lobby_t *lobby; unsigned ready; } native_t;
+typedef struct { struct { struct { unsigned count; } players; } world; lobby_t *lobby; unsigned ready; } native_t;
 typedef struct { match_t match; native_t *native; uint32_t last_tick; uint16_t end_ticks; } mp_run_t;
 typedef struct { int have_pad,have_keyboard; } controls_input_t;
 static mp_run_t *mp_run;
@@ -51,7 +51,7 @@ static unsigned checks;
 
 SUFFIX = r'''
 int main(void) {
-    lobby_t lobby={0}; native_t native={.lobby=&lobby,.ready=1};
+    lobby_t lobby={0}; native_t native={.world={.players={.count=2}},.lobby=&lobby,.ready=1};
     mp_run_t run={.native=&native};mp_run=&run;mp_live=&run.match;
     run.match.game.p[0].score=7;run.match.game.p[1].score=3;
     CHECK(mp_native_postgame_poll(&run)==0 && !mp_leave);

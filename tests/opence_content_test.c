@@ -224,11 +224,11 @@ int main(int argc, char **argv) {
     s.settings.map_rules[238] = 1;
     CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
     s.settings.map_rules[238] = 2;
-    s.settings.map_rules[242] = 3;
+    s.settings.map_rules[242] = OPENCE_SESSION_PLAYERS + 1;   /* the cap is OPENCE_SESSION_PLAYERS (8), one more with a dedicated host */
     CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
     s.settings.map_rules[236] = 4;
     CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == 0);
-    s.settings.map_rules[242] = 4;
+    s.settings.map_rules[242] = OPENCE_SESSION_PLAYERS + 2;
     CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
     s.settings.map_rules[242] = 2;
     s.settings.map_rules[236] = 5;
@@ -295,7 +295,7 @@ int main(int argc, char **argv) {
     p.revision++; CHECK(!opence_content_world_ticket(&t,&s,91,&p,&v,read_at,&source));p=missing;
     CHECK(opence_content_profile(&s,OPENCE_PROFILE_ON_FOOT,OPENCE_CAP_ALL,&p)==0);
     CHECK(opence_content_ticket(&t, &s, 91, &p, &v, read_at, &source)); before = t;
-    CHECK(sizeof(t) == 64 && !memcmp(t.source_sha256, hashes, 32));
+    CHECK(sizeof(t) == 84 && !memcmp(t.source_sha256, hashes, 32));
     CHECK(t.slots[0] == 3 && t.slots[1] == 7 && t.local_slot == 7);
     CHECK(opence_content_ticket_current(&t, &s, 91));
     CHECK(!opence_content_ticket_current(&t, &s, 92));

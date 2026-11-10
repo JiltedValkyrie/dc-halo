@@ -66,7 +66,7 @@ int main(void) {
     opence_tick_t s; opence_player_state_t p = {0};
     opence_tick_init(&s);
     if (!opence_tick_start(&s, 1, 1, 0)) return 1;
-    p.active=1;p.content_revision=1;p.roster[0]=0;p.roster[1]=1;
+    p.active=1;p.content_revision=1;p.count=2;p.roster[0]=0;p.roster[1]=1;
     p.player[0].valid=15;p.player[0].local_generation=1;p.player[0].native_id=1;
     p.player[0].unit.flags=OPENCE_UNIT_ALIVE|OPENCE_UNIT_PLACED;
     if(opence_tick_bind(&s,&p)!=1 || !opence_tick_ack_reset(&s,s.epoch)) return 2;

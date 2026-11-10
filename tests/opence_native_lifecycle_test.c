@@ -112,7 +112,7 @@ static void reset(native_fixture_t *native, mp_run_t *r) {
     campaign.spawn_count = GP_MAX_ACTORS;
     for (unsigned i = 0; i < GP_MAX_ACTORS; i++) spawn_rows[i].id = i;
     native->pose_actor = -1; native->world.active = 1;
-    native->world.players.roster[0] = 7; native->world.players.roster[1] = 9;
+    native->world.players.roster[0] = 7; native->world.players.roster[1] = 9; native->world.players.count = 2;
     native->world.players.local_slot = 0;
     r->native = native; r->model_tag = 456;
 }

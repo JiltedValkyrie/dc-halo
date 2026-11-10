@@ -6,9 +6,13 @@
  * Broadband also joins network version 41 (stock OpenCE): the same profile, the host sends the legacy forms the compact ones are rebuilt into.
  * A modem stays at 42 (the compact forms are what fit its line). */
 #include "crossplay_limits.h"
+#include "opence_players.h"
+/* Broadband: the most players a native match holds (opence_players.h); the 2026-11-10 Flycast sweep (ceiling.md) is its evidence.
+ * A modem is held to CROSSPLAY_MODEM_MAX_PLAYERS by the list (crossplay_modem_limits.h) and to OPENCE_XP_MODEM_PLAYERS by its session. */
+#define CROSSPLAY_BROADBAND_PLAYERS OPENCE_XP_PLAYERS
 
 static const char *const maps[] = { "bloodgulch", "hangemhigh" };
 static const crossplay_limits_t table = {
-    42, 2, 1, CROSSPLAY_MODE_BIT(2), maps, sizeof maps / sizeof maps[0], 41
+    42, CROSSPLAY_BROADBAND_PLAYERS, 1, CROSSPLAY_MODE_BIT(2), maps, sizeof maps / sizeof maps[0], 41
 };
 const crossplay_limits_t *crossplay_limits(void) { return &table; }

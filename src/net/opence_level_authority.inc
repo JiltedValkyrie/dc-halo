@@ -11,7 +11,7 @@ static uint8_t mp_native_stat_byte(int value) {
 }
 static int mp_native_statistics(void *ctx,unsigned slot,const opence_player_statistics_t *v) {
     mp_run_t *r=ctx;
-    if (slot>=2) return -1;
+    if (slot>=r->native->world.players.count) return -1;
     mp_player_t *p=&r->match.game.p[mp_native_game_slot(r,slot)];
     /* Multiplayer kills are native statistic index0, not the sum of the
      * campaign's other categories. Complete signed wire record stays in
@@ -24,7 +24,7 @@ static int mp_native_statistics(void *ctx,unsigned slot,const opence_player_stat
 }
 static int mp_native_rules(void *ctx,unsigned slot,const opence_slayer_player_t *v) {
     mp_run_t *r=ctx;
-    if (slot>=2 || v->postgame_state<0 || v->postgame_state>3) return -1;
+    if (slot>=r->native->world.players.count || v->postgame_state<0 || v->postgame_state>3) return -1;
     /* #244 G-3: the report is up (mp_native_postgame_begin ran): a playing-state frame still in the drain is late and never touches the final scores. */
     if (r->last_tick && !v->postgame_state) return 0;
     const unsigned game_slot=(unsigned)mp_native_game_slot(r,slot);
@@ -46,7 +46,7 @@ static const opence_world_definition_t *mp_native_definition(const mp_run_t *r,i
 }
 static int mp_native_pickup(void *ctx,unsigned slot,const opence_pickup_t *v) {
     mp_run_t *r=ctx;
-    if (slot>=2) return -1;
+    if (slot>=r->native->world.players.count) return -1;
     if (slot!=r->native->world.players.local_slot) return 1; /* native local-only presentation */
     const opence_world_definition_t *d=mp_native_definition(r,v->definition_id);
     if (!d) return -1;
@@ -199,7 +199,7 @@ static int mp_native_damage(void *ctx,const opence_damage_event_t *v,const openc
 }
 static int mp_native_fallback_kill(void *ctx,unsigned slot,const opence_authority_object_t *o) {
     mp_run_t *r=ctx; const int body=mp_native_damage_body(o);
-    if (slot>=2 || body==GP_TARGET_NONE) return -1;
+    if (slot>=r->native->world.players.count || body==GP_TARGET_NONE) return -1;
     const int result=gameplay_native_kill_fallback(&gameplay,body,&combat_world);
     if (result>=0 && r->native->life_id[slot]==o->id && r->native->life[slot]==o->generation)
         r->match.game.p[mp_native_game_slot(r,slot)].alive=0;

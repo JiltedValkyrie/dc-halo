@@ -45,7 +45,7 @@ static void setup(void) {
     opence_load_ticket_t ticket={.generation=7,.revision=9,.sidecar_crc=123};
     CHECK(opence_hit_begin(&state,&ticket,11,&content,read_content,NULL)==1);
     memset(&players,0,sizeof players); players.active=1; players.content_revision=9;
-    players.roster[0]=17; players.roster[1]=23;
+    players.roster[0]=17; players.roster[1]=23; players.count=2;
     opence_player_inbox_t *b=&players.player[0];
     b->valid=OPENCE_PLAYER_CLOCK|OPENCE_PLAYER_BOUND|OPENCE_PLAYER_POSE|OPENCE_PLAYER_VITALITY;
     b->native_id=0x1230001; b->definition_id=0x7890008; b->local_generation=3;

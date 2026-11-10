@@ -24,20 +24,24 @@ static void empty_player(opence_player_inbox_t *p)
 }
 
 int opence_player_state_init(opence_player_state_t *s, uint32_t revision,
-                              const uint8_t roster[OPENCE_PLAYER_SLOTS],
+                              const uint8_t *roster, unsigned count,
                               unsigned local_slot)
 {
     opence_player_state_t next;
-    unsigned i;
-    if (!s || !roster || !revision || local_slot >= OPENCE_PLAYER_SLOTS ||
-        roster[0] >= 128 || roster[1] >= 128 || roster[0] == roster[1])
+    unsigned i, k;
+    if (!s || !roster || !revision || count < 2 || count > OPENCE_PLAYER_SLOTS || local_slot >= count)
         return OPENCE_PLAYER_INVALID;
+    for (i = 0; i < count; ++i) {
+        if (roster[i] >= 128) return OPENCE_PLAYER_INVALID;
+        for (k = 0; k < i; ++k) if (roster[k] == roster[i]) return OPENCE_PLAYER_INVALID;
+    }
     memset(&next, 0, sizeof(next));
     for (i = 0; i < OPENCE_PLAYER_SLOTS; ++i) {
         empty_player(&next.player[i]);
-        next.roster[i] = roster[i];
-        next.player[i].unit.player = roster[i];
+        next.roster[i] = i < count ? roster[i] : 255;
+        next.player[i].unit.player = next.roster[i];
     }
+    next.count = (uint8_t)count;
     next.content_revision = revision;
     next.local_slot = (uint8_t)local_slot; next.active = 1;
     *s = next;
@@ -52,7 +56,7 @@ void opence_player_state_close(opence_player_state_t *s)
 static int slot_of(const opence_player_state_t *s, uint8_t native)
 {
     unsigned i;
-    for (i = 0; i < OPENCE_PLAYER_SLOTS; ++i)
+    for (i = 0; i < s->count; ++i)
         if (s->roster[i] == native) return (int)i;
     return -1;
 }
@@ -122,11 +126,11 @@ static int take_one(opence_player_state_t *s, unsigned slot, uint32_t tick,
         object.definition_id == -1 || object.local_unit == UINT16_MAX ||
         !object.local_generation)
         return OPENCE_PLAYER_OBJECT;
-    {
-        const opence_player_inbox_t *other = &s->player[slot ^ 1u];
-        if ((other->valid & OPENCE_PLAYER_BOUND) &&
+    for (unsigned k = 0; k < s->count; ++k) {
+        const opence_player_inbox_t *other = &s->player[k];
+        if (k != slot && (other->valid & OPENCE_PLAYER_BOUND) &&
             (other->native_id == object.native_id || other->local_unit == object.local_unit))
-            return OPENCE_PLAYER_OBJECT; /* two on-foot humans need distinct bodies */
+            return OPENCE_PLAYER_OBJECT; /* on-foot humans need distinct bodies: every other bound slot */
     }
     rel = order(tick, object.creation_tick);
     if (rel == 2) return OPENCE_PLAYER_AMBIGUOUS;

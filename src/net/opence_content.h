@@ -64,14 +64,15 @@ typedef int (*opence_content_read_fn)(void *ctx, uint32_t offset,
 typedef struct {
     uint32_t tags, damages, projectiles, crc, bytes;
 } opence_content_t;
-/* Exactly 64 B. Copy by value; never mutate. Current() checks revision, roster,
+/* Exactly 84 B. Copy by value; never mutate. Current() checks revision, roster,
  * admission seed AND caller generation, preventing revision-1 reconnect reuse.
  * source_sha256 describes local source bytes, NOT a hash supplied by the host. */
 typedef struct {
     uint8_t source_sha256[32];
     uint32_t generation, revision, admission_seed, sidecar_crc, settings_crc;
-    uint8_t slots[2], machines[2], controllers[2];
-    uint8_t local_slot, machine, profile, legacy, reserved[2]; /* legacy: a v41 host (no compact kinds) */
+    uint8_t slots[OPENCE_XP_PLAYERS], machines[OPENCE_XP_PLAYERS], controllers[OPENCE_XP_PLAYERS];
+    uint8_t count; /* the roster's players, 2..OPENCE_XP_PLAYERS: slots/machines/controllers[0..count) */
+    uint8_t local_slot, machine, profile, legacy, reserved[3]; /* legacy: a v41 host (no compact kinds) */
 } opence_load_ticket_t;
 
 int opence_content_profile(const opence_session_t *s, unsigned profile,
@@ -119,7 +120,7 @@ int opence_content_world_ticket(opence_load_ticket_t *, const opence_session_t *
 int opence_content_ticket_current(const opence_load_ticket_t *ticket,
                                   const opence_session_t *s, uint32_t generation);
 
-_Static_assert(sizeof(opence_load_ticket_t) == 64, "native load ticket budget");
+_Static_assert(sizeof(opence_load_ticket_t) == 84, "native load ticket budget");
 _Static_assert(sizeof(opence_profile_t) == 16, "native profile budget");
 _Static_assert(sizeof(opence_content_t) == 20, "native content view budget");
 #endif
