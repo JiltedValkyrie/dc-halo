@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import unittest
 
+from tests import host_cc
 from tests.test_opence_native_lifecycle import source_function
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -128,7 +129,8 @@ class NativePostgame(unittest.TestCase):
             source, exe = Path(tmp) / "postgame.c", Path(tmp) / "postgame"
             source.write_text("\n".join(parts))
             flags = ["-O1", "-g", "-fsanitize=address,undefined"] if sanitize else ["-O2"]
-            subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", *flags,
+            host_cc.skip_unless_sanitizer(self, flags, CC)
+            subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-Wall", "-Wextra", "-Werror", *flags,
                             str(source), "-o", str(exe)], capture_output=True, check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

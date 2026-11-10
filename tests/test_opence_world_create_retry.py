@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+from tests import host_cc
+
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
 
@@ -14,10 +16,11 @@ class WorldCreateRetry(unittest.TestCase):
     def fixture(self, flags=()):
         if not CC:
             self.skipTest("needs host C compiler")
+        host_cc.skip_unless_sanitizer(self, flags, CC)   # the sanitize variant needs a compiler that links libasan / libubsan
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "world-create-retry.exe"
             subprocess.run([
-                CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                host_cc.cc_for(flags, CC), "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                 "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                 *(str(ROOT / p) for p in (
                     "src/net/opence_world.c", "src/net/opence_player_state.c",

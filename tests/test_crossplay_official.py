@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 
+from tests import host_cc
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/net"))
 import prepare_crossplay_pins as pins
@@ -101,8 +103,9 @@ class GameParser(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory(prefix="crossplay-official-")
         cls.dir = Path(cls.tmp.name)
         cls.exe = cls.dir / "official.exe"
-        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O1", "-g", "-fsanitize=address,undefined",
-                        "-fno-sanitize-recover=all", "-I", str(ROOT / "src/net"), str(ROOT / "tests/crossplay_official_test.c"),
+        flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"] if host_cc.sanitizer_supported() else []   # no libasan here: the same parser tests, unsanitized
+        subprocess.run([host_cc.cc_for(flags, CC), "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O1", "-g", *flags,
+                        "-I", str(ROOT / "src/net"), str(ROOT / "tests/crossplay_official_test.c"),
                         str(ROOT / "src/net/crossplay_official.c"), "-o", str(cls.exe)],
                        check=True, capture_output=True, text=True, timeout=120)
 
