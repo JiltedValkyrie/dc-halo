@@ -206,7 +206,6 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
         printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
 #endif
-
         l->failure = OPENCE_LOBBY_REFUSED;
     } else if (e->kind == OPENCE_EVENT_CLOSED) l->failure = OPENCE_LOBBY_TRANSPORT;
 }
@@ -277,7 +276,8 @@ static void probe_poll(opence_lobby_t *l) {
         opence_transport_request(&l->transport,OPENCE_REQUEST_START);
     if (l->session.phase==OPENCE_LOADING && l->world && l->session.loaded_revision==l->probe_ticket.revision)
         opence_transport_request(&l->transport,OPENCE_REQUEST_LOADED);
-    (void)probe_clock_start(l); OPENCE_XP_MODEM_LOBBY_TELL(l);
+    (void)probe_clock_start(l);
+    OPENCE_XP_MODEM_LOBBY_TELL(l);
     if (l->session.phase==OPENCE_LOADED && l->world && !l->world->synchronized &&
         (!l->probe_ready || net_link_ms()-l->probe_request_ms>=l->probe_retry_ms)) {
         uint8_t ready[8];
@@ -401,7 +401,6 @@ int opence_lobby_poll(opence_lobby_t *l) {
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
         printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
 #endif
-
             fail(l, OPENCE_LOBBY_REFUSED);
         } else if (result < 0 || l->session.phase >= OPENCE_CLOSED) {
             l->transport_error = l->transport.error;
@@ -550,7 +549,6 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
         printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
 #endif
-
         l->failure = OPENCE_LOBBY_REFUSED;
     } else if (e->kind == OPENCE_EVENT_CLOSED) l->failure = OPENCE_LOBBY_TRANSPORT;
 }
@@ -607,7 +605,8 @@ static void probe_poll(opence_lobby_t *l) {
         opence_transport_request(&l->transport,OPENCE_REQUEST_START);
     if (l->session.phase==OPENCE_LOADING && l->world && l->session.loaded_revision==l->probe_ticket.revision)
         opence_transport_request(&l->transport,OPENCE_REQUEST_LOADED);
-    (void)probe_clock_start(l); OPENCE_XP_MODEM_LOBBY_TELL(l);
+    (void)probe_clock_start(l);
+    OPENCE_XP_MODEM_LOBBY_TELL(l);
     if (l->session.phase==OPENCE_LOADED && l->world && !l->world->synchronized &&
         (!l->probe_ready || net_link_ms()-l->probe_request_ms>=l->probe_retry_ms)) {
         uint8_t ready[8];
@@ -679,7 +678,6 @@ int opence_lobby_poll(opence_lobby_t *l) {
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
         printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
 #endif
-
             fail(l, OPENCE_LOBBY_REFUSED);
         } else if (result < 0 || l->session.phase >= OPENCE_CLOSED) {
             l->transport_error = l->transport.error; fail(l, OPENCE_LOBBY_TRANSPORT);

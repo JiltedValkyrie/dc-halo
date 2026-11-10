@@ -52,6 +52,7 @@ static uint8_t online_action; /* 1 refresh,2 host; never manual direct connect *
  * are doing. The KOS stack itself is freed only once every worker has ended (net_kos.c net_park: hung up, stack kept), never under a live call. */
 static uint32_t leave_ms;
 static int leave_forced(void) { return net_wait_expired(leave_ms, net_link_ms(), NET_CLOSE_WAIT_MS); }
+static int online_workers_drained(void) { return directory_runtime_drained()&&directory_publish_drained()&&directory_setup_drained()&&directory_relay_drained(); }
 static uint32_t online_generation,online_stamp;
 static uint8_t host_listed;   /* FIND MATCH host: the only host the directory (and its relay) carries */
 static pubaddr_t pa;          /* F-MP-PUBADDR: 32 B static, the typed-direct HOST page's public address */
@@ -534,7 +535,7 @@ void menu_net_tick(menu_t *m) {
     directory_runtime_poll();
     online_poll(m);
     relay_guest_poll(m);
-    if(directory_leave_pending&&((directory_runtime_drained()&&directory_publish_drained()&&directory_setup_drained()&&directory_relay_drained())||leave_forced())) {
+    if(directory_leave_pending&&(online_workers_drained()||leave_forced())) {
         directory_leave_pending=0;menu_net_leave();
     }
     if(leave_ms&&!directory_leave_pending&&net_link_state()==NET_L_DOWN
@@ -731,7 +732,7 @@ void menu_net_leave(void) {
 #endif /* POC-ONLY END */
     relay_guest_stop();
     directory_publish_stop();directory_publish_poll(NULL);
-    if((!directory_runtime_drained()||!directory_publish_drained()||!directory_setup_drained()||!directory_relay_drained())&&!leave_forced()){directory_leave_pending=1;return;}
+    if(!online_workers_drained()&&!leave_forced()){directory_leave_pending=1;return;}
     directory_leave_pending=0;
 #if DCE_OPENCE
     if (native) { opence_lobby_end(native); return; }

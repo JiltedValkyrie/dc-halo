@@ -585,10 +585,10 @@ static int net_workers_idle(void) {
  * Game thread, every 250 ms while asked; modemDropLine is the library's own line drop (modem.c:698, no sleep), _ppp_enter_phase(DEAD) wakes ppp_connect (ppp.c:530). */
 void modemDropLine(void);
 static void net_abort_bringup(void) {
-    static uint32_t last;
+    static uint32_t last_ms;
     const uint32_t now = net_link_ms();
-    if (now - last < 250u) return;
-    last = now;
+    if (now - last_ms < 250u) return;
+    last_ms = now;
     if (!net.modem_on) return;
     if (modem_is_connecting()) modemDropLine();
     else if (modem_is_connected() && net.ppp_on) _ppp_enter_phase(PPP_PHASE_DEAD);
