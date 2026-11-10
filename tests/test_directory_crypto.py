@@ -165,6 +165,7 @@ class NativeDirectoryCrypto(response_tests.DirectoryResponse):
 
     def test_native_provider_sanitizer_vectors(self):
         cc = shutil.which(os.environ.get('CC', 'cc'))
+        host_cc.skip_unless_sanitizer(self, ['-fsanitize=address,undefined'], cc)
         with tempfile.TemporaryDirectory(prefix='native-crypto-bounds-') as tmp:
             exe = Path(tmp) / 'crypto'
             subprocess.run([host_cc.cc_for(['-fsanitize=address,undefined'], cc), '-std=c11', '-Os', '-Wall', '-Wextra', '-Werror',

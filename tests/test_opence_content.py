@@ -206,6 +206,9 @@ class ContentFormat(unittest.TestCase):
             (tmp / "short.bin").write_bytes(short)
             for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"],
                           ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]):
+                if any("-fsanitize" in x for x in flags) and not host_cc.sanitizer_supported():
+                    host_cc.skip_variant(self, "sanitize")   # no libasan / libubsan here
+                    continue
                 exe = tmp / "content.exe"
                 subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                                 "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_content.c"),

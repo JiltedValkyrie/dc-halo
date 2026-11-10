@@ -254,6 +254,7 @@ class DistributedCodec(unittest.TestCase):
     def compile(self, folder, flags=()):
         if not CC:
             self.skipTest("needs host C compiler")
+        host_cc.skip_unless_sanitizer(self, flags, CC)
         exe = Path(folder) / "distributed.exe"
         subprocess.run([host_cc.cc_for(flags, CC), "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
                         *flags, "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "src/net/dce_compact.c"),
