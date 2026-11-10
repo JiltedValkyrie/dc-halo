@@ -82,7 +82,7 @@ static void mp_level_kill_feed(mp_run_t *r,const mp_kill_msgs_t *m,int dead,int 
 static mp_run_t run={.native=&native_storage};
 int main(void){
     mp_run_t *r=&run;r->native->world.players.local_slot=1;
-    r->native->world.players.roster[0]=17;r->native->world.players.roster[1]=99;
+    r->native->world.players.roster[0]=17;r->native->world.players.roster[1]=99;r->native->world.players.count=2;
     r->match.game.count=2;r->match.game.p[0].team=0;r->match.game.p[1].team=1;
     r->native->life_id[0]=91;r->native->life[0]=3;
     definitions[0].tag=123;definitions[0].pickup_message=10;definitions[0].pickup_sound=501;

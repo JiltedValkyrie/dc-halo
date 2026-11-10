@@ -10,7 +10,7 @@ static uint32_t u32(const uint8_t *p) { return p[0] | (uint32_t)p[1]<<8 | (uint3
 static float real32(const uint8_t *p) { uint32_t u=u32(p);float f;memcpy(&f,&u,4);return f; }
 static void alive(opence_player_state_t *p) {
     memset(p,0,sizeof *p);p->active=1;p->content_revision=9;p->local_slot=1;
-    p->roster[0]=3;p->roster[1]=17;
+    p->count=2;p->roster[0]=3;p->roster[1]=17;
     opence_player_inbox_t *b=&p->player[1];
     b->valid=OPENCE_PLAYER_CLOCK|OPENCE_PLAYER_BOUND|OPENCE_PLAYER_POSE|OPENCE_PLAYER_VITALITY;
     b->unit.player=17;b->native_id=0x12340042;b->unit.unit_id=b->native_id;

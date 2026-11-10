@@ -66,7 +66,7 @@ static void reset(void) {
     f.object[1]=(opence_authority_object_t){U1,0x40001,2,1,OPENCE_AUTH_BIPED,99,1,0};
     f.object[2]=(opence_authority_object_t){W0,D0,3,2,OPENCE_AUTH_WEAPON,17,1,0};
     f.object[3]=(opence_authority_object_t){W1,D1,4,3,OPENCE_AUTH_WEAPON,17,1,0};
-    players.active=1;players.content_revision=7;players.roster[0]=17;players.roster[1]=99;
+    players.active=1;players.content_revision=7;players.roster[0]=17;players.roster[1]=99;players.count=2;
     for(unsigned i=0;i<2;i++){
         f.inventory[i].inventory.unit_id=i?U1:U0;f.inventory[i].inventory.current_weapon=-1;
         for(unsigned j=0;j<4;j++){f.inventory[i].inventory.weapon_ids[j]=-1;f.inventory[i].fired_tick[j]=-1;}
@@ -74,7 +74,7 @@ static void reset(void) {
         b->valid=OPENCE_PLAYER_BOUND|OPENCE_PLAYER_CLOCK|OPENCE_PLAYER_WIRE;
         b->unit.player=players.roster[i];b->unit.flags=OPENCE_UNIT_ALIVE;b->host_tick=1;
     }
-    CHECK(opence_authority_begin(&auth,1,7,players.roster,(const uint8_t[2]){0,0},0,&ops,&f));
+    CHECK(opence_authority_begin(&auth,1,7,players.roster,(const uint8_t[2]){0,0},2,0,&ops,&f));
     for(unsigned i=0;i<2;i++)CHECK(opence_authority_units(&auth,&players,i,0)==1);
 }
 static opence_dist_view_t inventory(uint8_t b[64],int32_t tick,int32_t second) {

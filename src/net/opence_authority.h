@@ -6,7 +6,7 @@
 #define DCE_OPENCE_AUTHORITY_H
 #include "opence_player_state.h"
 
-#define OPENCE_AUTH_PLAYERS 2u
+#define OPENCE_AUTH_PLAYERS OPENCE_XP_PLAYERS
 #define OPENCE_AUTH_RETRIES 128u /* native MAXIMUM_TRACKED_PLAYERS */
 enum { OPENCE_AUTH_IGNORED=0, OPENCE_AUTH_APPLIED=1, OPENCE_AUTH_DEFERRED=2,
        OPENCE_AUTH_INVALID=-1, OPENCE_AUTH_CALLBACK=-2, OPENCE_AUTH_UNSUPPORTED=-3 };
@@ -100,13 +100,13 @@ typedef struct {
     int32_t kind_tick[20], completed_tick;
     uint32_t kind_valid;
     uint16_t retry_count, aim_block_mouse, shield_effects;
-    uint8_t roster[2], team[2], local_slot, active, tick_valid, policy_valid;
+    uint8_t roster[OPENCE_AUTH_PLAYERS], team[OPENCE_AUTH_PLAYERS], count, local_slot, active, tick_valid, policy_valid;
     int8_t failure;
 } opence_authority_t;
 
-/* New connection/content only. Fixed two-player roster, one local player. */
+/* New connection/content only. A roster of count players (2..OPENCE_AUTH_PLAYERS), one local player. */
 int opence_authority_begin(opence_authority_t *, uint32_t connection,
-    uint32_t revision, const uint8_t roster[2], const uint8_t team[2],
+    uint32_t revision, const uint8_t *roster, const uint8_t *team, unsigned count,
     unsigned local_slot, const opence_authority_ops_t *, void *);
 void opence_authority_close(opence_authority_t *);
 /* Complete peer/sender-window/codec-validated view. local_tick is actual game

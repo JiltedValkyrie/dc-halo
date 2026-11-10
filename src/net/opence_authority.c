@@ -19,7 +19,7 @@ static int failure(opence_authority_t *s, int why) {
     return why;
 }
 static int slot_for(const opence_authority_t *s, unsigned player) {
-    for (unsigned i=0;i<OPENCE_AUTH_PLAYERS;i++) if (s->roster[i]==player) return (int)i;
+    for (unsigned i=0;i<s->count;i++) if (s->roster[i]==player) return (int)i;
     return -1;
 }
 static int resolve(opence_authority_t *s, int32_t id, opence_authority_object_t *o) {
@@ -205,17 +205,20 @@ static int inventory_apply(opence_authority_t *s, const opence_inventory_t *v,
 
 void opence_authority_close(opence_authority_t *s) { if (s) memset(s,0,sizeof *s); }
 int opence_authority_begin(opence_authority_t *s, uint32_t connection,
-    uint32_t revision, const uint8_t roster[2], const uint8_t team[2],
+    uint32_t revision, const uint8_t *roster, const uint8_t *team, unsigned count,
     unsigned local, const opence_authority_ops_t *ops, void *user) {
-    if (!s || !connection || !revision || !roster || !team || !ops || local>=2 ||
-        roster[0]>=128 || roster[1]>=128 || roster[0]==roster[1] || team[0]>=2 || team[1]>=2 ||
+    if (!s || !connection || !revision || !roster || !team || !ops || count<2 || count>OPENCE_AUTH_PLAYERS || local>=count ||
         !ops->resolve || !ops->inventory_read || !ops->weapon_limits || !ops->inventory_apply ||
         !ops->statistics || !ops->rules || !ops->pickup || !ops->damage || !ops->fallback_kill) return 0;
+    for (unsigned i=0;i<count;i++) {
+        if (roster[i]>=128 || team[i]>=128) return 0;
+        for (unsigned k=0;k<i;k++) if (roster[k]==roster[i]) return 0;
+    }
     memset(s,0,sizeof *s); s->ops=*ops; s->user=user;
-    s->connection=connection; s->revision=revision; s->local_slot=(uint8_t)local;
-    memcpy(s->roster,roster,2); memcpy(s->team,team,2);
+    s->connection=connection; s->revision=revision; s->local_slot=(uint8_t)local; s->count=(uint8_t)count;
+    memcpy(s->roster,roster,count); memcpy(s->team,team,count);
     s->active=1; s->aim_block_mouse=1; s->picked.definition=-1;
-    for (unsigned i=0;i<2;i++) { s->player[i].unit=-1; s->player[i].dead_since=-1; }
+    for (unsigned i=0;i<count;i++) { s->player[i].unit=-1; s->player[i].dead_since=-1; }
     return 1;
 }
 
@@ -252,7 +255,7 @@ static int validate(const opence_dist_view_t *v, const opence_authority_t *s) {
     }
     case OPENCE_DIST_RULES: {
         opence_slayer_player_t x;
-        for (unsigned i=0;i<2;i++) if (opence_dist_slayer(v,s->roster[i],s->team[i],OPENCE_RULES_STANDARD_SLAYER,&x)!=1) return 0;
+        for (unsigned i=0;i<s->count;i++) if (opence_dist_slayer(v,s->roster[i],s->team[i],OPENCE_RULES_STANDARD_SLAYER,&x)!=1) return 0;
         return 1;
     }
     case OPENCE_DIST_PINGS: {
@@ -301,7 +304,7 @@ int opence_authority_take(opence_authority_t *s, const opence_dist_view_t *v,
         }
         return result;
     case OPENCE_DIST_RULES:
-        for (unsigned i=0;i<2;i++) {
+        for (unsigned i=0;i<s->count;i++) {
             opence_slayer_player_t x; opence_dist_slayer(v,s->roster[i],s->team[i],OPENCE_RULES_STANDARD_SLAYER,&x);
             const int r=mutate(s,s->ops.rules(s->user,i,&x)); if (r<0) return r;
             s->player[i].rules=x; s->player[i].rules_valid=1;
@@ -372,11 +375,11 @@ int opence_authority_take(opence_authority_t *s, const opence_dist_view_t *v,
 
 static int players_valid(const opence_authority_t *s, const opence_player_state_t *p) {
     return p && p->active && p->content_revision==s->revision && p->local_slot==s->local_slot &&
-        !memcmp(p->roster,s->roster,2);
+        p->count==s->count && !memcmp(p->roster,s->roster,s->count);
 }
 int opence_authority_units(opence_authority_t *s, const opence_player_state_t *players,
     unsigned slot, int32_t now) {
-    if (!s || !s->active || now<0 || slot>=2 || !players_valid(s,players)) return OPENCE_AUTH_INVALID;
+    if (!s || !s->active || now<0 || slot>=s->count || !players_valid(s,players)) return OPENCE_AUTH_INVALID;
     const opence_player_inbox_t *b=&players->player[slot];
     opence_authority_player_t *p=&s->player[slot];
     if (!(b->valid&OPENCE_PLAYER_BOUND)) {
@@ -466,7 +469,7 @@ void opence_authority_stream_rebase(opence_authority_t *s) {
 }
 int opence_authority_action(opence_authority_t *s, unsigned slot,
     opence_relayed_action_t *out, uint16_t *buttons) {
-    if (!s || !s->active || !out || !buttons || slot>=2) return OPENCE_AUTH_INVALID;
+    if (!s || !s->active || !out || !buttons || slot>=s->count) return OPENCE_AUTH_INVALID;
     opence_authority_player_t *p=&s->player[slot];
     if (slot==s->local_slot || !p->action_valid) return OPENCE_AUTH_IGNORED;
     *out=p->action;

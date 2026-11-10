@@ -36,10 +36,12 @@ int opence_control_sample(opence_control_t *s, const opence_player_state_t *p,
     const unsigned axes[] = { ACT_FORWARD,ACT_BACK,ACT_STRAFE_LEFT,ACT_STRAFE_RIGHT,ACT_FIRE };
     for (unsigned n=0;n<sizeof axes/sizeof axes[0];n++)
         if (!fraction(co->value[axes[n]])) { opence_control_reset(s); return -1; }
-    if (!p->active || !p->content_revision || p->local_slot >= OPENCE_PLAYER_SLOTS ||
-        p->roster[0] >= 128 || p->roster[1] >= 128 || p->roster[0] == p->roster[1]) {
-        opence_control_reset(s); return 0;
+    int roster_ok = p->active && p->content_revision && p->count >= 2 && p->count <= OPENCE_PLAYER_SLOTS && p->local_slot < p->count;
+    for (unsigned i = 0; roster_ok && i < p->count; ++i) {
+        if (p->roster[i] >= 128) roster_ok = 0;
+        for (unsigned k = 0; roster_ok && k < i; ++k) if (p->roster[k] == p->roster[i]) roster_ok = 0;
     }
+    if (!roster_ok) { opence_control_reset(s); return 0; }
     if (!s->valid || s->generation != v->generation || s->revision != p->content_revision ||
         s->slot != p->local_slot || s->sampled.player != p->roster[p->local_slot]) opence_control_reset(s);
     /* player_queues_new.c642-658: pending controls reset on the NEXT frame

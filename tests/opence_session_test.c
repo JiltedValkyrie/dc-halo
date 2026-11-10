@@ -92,7 +92,7 @@ static void lobby(opence_session_t *s, unsigned players) {
 }
 static void names_and_requests(void) {
     opence_session_t s; uint8_t out[350], before[350];
-    CHECK(sizeof s <= 5120);
+    CHECK(sizeof s <= OPENCE_SESSION_STORAGE_MAX); /* 8 roster rows since the N-player roster */
     CHECK(!opence_session_init(&s, "", "Spike", token));
     CHECK(!opence_session_init(&s, "DCE\n", "Spike", token));
     CHECK(!opence_session_init(&s, "DCE", "123456789012", token));
@@ -182,6 +182,12 @@ static void compact_settings(void) {
     CHECK(opence_session_feed(&s, wire, n, &used, &e) == 1 && !s.content_revision);
     CHECK(settings(&s, 3584) == 1 && s.revision == 1);
 }
+/* Broadband (no cap set: OPENCE_SESSION_PLAYERS): the same three-player record is taken. */
+static void broadband_roster(void) {
+    opence_session_t s; lobby(&s, 1);
+    record(3); raw[PLAYER_AT + 64 + 29] = 1; raw[0x10e] = 3;
+    CHECK(settings(&s, 3584) == 1 && s.settings.player_count == 3 && opence_session_player_cap(&s) == OPENCE_SESSION_PLAYERS);
+}
 static void invalid_settings(void) {
     for (unsigned bad = 0; bad < 12; bad++) {
         opence_session_t s; lobby(&s, 1);
@@ -199,7 +205,8 @@ static void invalid_settings(void) {
         case 8: memset(raw + PLAYER_AT, 'x', 24); break;
         case 9: raw[0x10d] = 3; break;
         case 10: raw[PLAYER_AT + 29] = 1; break;
-        case 11: record(3); raw[PLAYER_AT + 64 + 29] = 1; raw[0x10e] = 3; break;
+        case 11: record(3); raw[PLAYER_AT + 64 + 29] = 1; raw[0x10e] = 3;
+            s.player_cap = OPENCE_XP_MODEM_PLAYERS; break;   /* a third player on a modem's session (2 players) */
         }
         CHECK(settings(&s, 3584) == -1 && s.phase == OPENCE_FAILED);
         CHECK(s.revision == 1 && !memcmp(&before, &s.settings, sizeof before));
@@ -297,7 +304,7 @@ static void vectors(void) {
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--vectors")) vectors();
     else {
-        names_and_requests(); stream_boundaries(); invalid_frames(); compact_settings(); invalid_settings(); real_loader_barrier();
+        names_and_requests(); stream_boundaries(); invalid_frames(); compact_settings(); invalid_settings(); broadband_roster(); real_loader_barrier();
         printf("opence_session: %u failures; %u assertions; session %zu B, settings %zu B\n",
                failures, checks, sizeof(opence_session_t), sizeof(opence_settings_t));
     }

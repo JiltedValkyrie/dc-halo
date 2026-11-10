@@ -10,6 +10,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "opence_players.h"
 
 #define OPENCE_SESSION_NETWORK_VERSION 42u
 /* Stock OpenCE's network version: the same admission layout and settings as 42; its host sends the legacy
@@ -18,8 +19,8 @@
 #define OPENCE_SESSION_FRAME_MAX 4095u
 #define OPENCE_SESSION_SETTINGS_BYTES 13136u
 #define OPENCE_SESSION_FRAGMENT_BYTES 3584u
-#define OPENCE_SESSION_PLAYERS 2u
-#define OPENCE_SESSION_STORAGE_MAX 5120u
+#define OPENCE_SESSION_PLAYERS OPENCE_XP_PLAYERS
+#define OPENCE_SESSION_STORAGE_MAX 5632u /* 8 roster rows (OPENCE_XP_PLAYERS): 5412 B on a 64-bit host, +292 B */
 
 enum opence_session_phase {
     OPENCE_IDLE, OPENCE_JOINING, OPENCE_ADMITTED, OPENCE_LOBBY,
@@ -75,6 +76,8 @@ typedef struct {
     uint8_t phase, error, machine, settings_valid, prepared;
     uint8_t settings_requested, player_requested, precached, start_requested;
     uint8_t legacy; /* the host answered at OPENCE_SESSION_NETWORK_LEGACY (set by the transport from its advertisement) */
+    uint8_t player_cap; /* players this console takes a roster of: OPENCE_XP_MODEM_PLAYERS on a slow line (set by the transport),
+                         * 0 = OPENCE_SESSION_PLAYERS */
 #if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
     uint16_t network_version; /* per-connection; never inferred from a release label */
 #endif
@@ -87,6 +90,9 @@ static inline unsigned opence_session_network(const opence_session_t *s) {
     if (s && (s->network_version == 32 || s->network_version == OPENCE_SESSION_NETWORK_LEGACY)) return s->network_version;
 #endif
     return s && s->legacy ? OPENCE_SESSION_NETWORK_LEGACY : OPENCE_SESSION_NETWORK_VERSION;
+}
+static inline unsigned opence_session_player_cap(const opence_session_t *s) {
+    return s && s->player_cap && s->player_cap < OPENCE_SESSION_PLAYERS ? s->player_cap : OPENCE_SESSION_PLAYERS;
 }
 static inline unsigned opence_session_settings_size(const opence_session_t *s) {
     return opence_session_network(s) == 32 ? 13120u : OPENCE_SESSION_SETTINGS_BYTES;

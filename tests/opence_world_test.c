@@ -4,7 +4,7 @@
 #include <string.h>
 static unsigned checks, failures;
 #define CHECK(x) do { checks++; if (!(x)) { failures++; printf("FAIL %d: %s\n",__LINE__,#x); } } while(0)
-typedef struct { unsigned creates,changes,deletes,states,units,records,last_kind; int refuse; uint8_t bytes[128+4*12]; } fixture_t;
+typedef struct { unsigned creates,changes,deletes,states,units,unit_slots,records,last_kind; int refuse; uint8_t bytes[128+4*12]; } fixture_t;
 static void put16(uint8_t *p,uint16_t x) { p[0]=(uint8_t)x;p[1]=(uint8_t)(x>>8); }
 static void put32(uint8_t *p,uint32_t x) { for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(x>>(i*8)); }
 static void putf(uint8_t *p,float f) { uint32_t x;memcpy(&x,&f,4);put32(p,x); }
@@ -18,7 +18,7 @@ static int create(void *u,const opence_world_definition_t *d,const opence_object
 static int change(void *u,const opence_world_object_t *b,const opence_object_change_t *c) { (void)b;(void)c;((fixture_t*)u)->changes++;return 1; }
 static int destroy(void *u,const opence_world_object_t *b) { (void)b;((fixture_t*)u)->deletes++;return 1; }
 static int state(void *u,const opence_world_object_t *b,const opence_object_state_t *s) { (void)b;(void)s;((fixture_t*)u)->states++;return 1; }
-static int unit(void *u,unsigned slot,const opence_player_inbox_t *p) { (void)slot;(void)p;((fixture_t*)u)->units++;return 1; }
+static int unit(void *u,unsigned slot,const opence_player_inbox_t *p) { (void)p;((fixture_t*)u)->units++;((fixture_t*)u)->unit_slots|=1u<<slot;return 1; }
 static opence_world_ops_t ops={.create=create,.change=change,.destroy=destroy,.state=state,.unit=unit};
 static int record(void *u,const opence_dist_view_t *v,int batched) {
     fixture_t *f=u;(void)batched;f->records++;f->last_kind=v->kind;return 1;
@@ -27,10 +27,18 @@ static void begin(opence_world_t *w,fixture_t *f) {
     memset(f,0,sizeof *f);memset(w,0,sizeof *w);
     static const char cls[4][4]={{'b','i','p','d'},{'w','e','a','p'},{'e','q','i','p'},{'v','e','h','i'}};
     for(unsigned i=0;i<4;i++){put32(f->bytes+128+i*12,0x10000u+i);put32(f->bytes+132+i*12,i);memcpy(f->bytes+136+i*12,cls[i],4);}
-    opence_load_ticket_t t={0};t.generation=1;t.revision=7;t.sidecar_crc=44;t.slots[0]=17;t.slots[1]=99;t.local_slot=17;
+    opence_load_ticket_t t={0};t.generation=1;t.revision=7;t.sidecar_crc=44;t.slots[0]=17;t.slots[1]=99;t.count=2;t.local_slot=17;
     opence_content_t c={4,0,0,44,sizeof f->bytes};
     CHECK(opence_world_begin(w,&t,&c,read_content,f,&ops,f)==1);
     CHECK(w->definitions==4 && w->players.local_slot==0);
+}
+static void begin3(opence_world_t *w,fixture_t *f) {   /* a three-player roster (8-player patch) */
+    memset(f,0,sizeof *f);memset(w,0,sizeof *w);
+    static const char cls[4][4]={{'b','i','p','d'},{'w','e','a','p'},{'e','q','i','p'},{'v','e','h','i'}};
+    for(unsigned i=0;i<4;i++){put32(f->bytes+128+i*12,0x10000u+i);put32(f->bytes+132+i*12,i);memcpy(f->bytes+136+i*12,cls[i],4);}
+    opence_load_ticket_t t={0};t.generation=1;t.revision=7;t.sidecar_crc=44;t.slots[0]=17;t.slots[1]=99;t.slots[2]=5;t.count=3;t.local_slot=17;
+    opence_content_t c={4,0,0,44,sizeof f->bytes};
+    CHECK(opence_world_begin(w,&t,&c,read_content,f,&ops,f)==1 && w->players.count==3);
 }
 static size_t frame(uint8_t *b,unsigned kind,unsigned count,unsigned tick,size_t payload) {
     unsigned size=(unsigned)payload+8; b[0]=(uint8_t)((size<<4|8)>>8);b[1]=(uint8_t)(size<<4|8);
@@ -151,6 +159,12 @@ int main(void) {
 #else
     (void)record;
 #endif
+    /* Parity 2026-11-10 (8-player patch): a unit message hands EVERY player's pose to the level, not only players 0 and 1 */
+    begin3(&w,&f);
+    CHECK(object(&w,0x20001,0x10000,17,10,0)==1 && object(&w,0x20002,0x10000,99,10,0)==1 && object(&w,0x20003,0x10000,5,10,0)==1);
+    CHECK(synchronized(&w,10)==1);
+    CHECK(pose(&w,5,0x20003,11)==1 && (f.unit_slots&(1u<<2)) && f.units==1);
+    opence_world_close(&w);
     printf("opence_world: %u failures / %u assertions; state %zu B\n",failures,checks,sizeof w);
     return failures?1:0;
 }

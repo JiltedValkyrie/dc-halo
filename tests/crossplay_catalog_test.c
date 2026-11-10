@@ -57,7 +57,9 @@ int main(int argc, char **argv) {
     /* Network 41 (stock OpenCE): the same profile is a candidate on broadband, refused on a modem (42 only). */
     CHECK(crossplay_limits()->broadband_version == 41);
     CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "41"), 1) == CP_REASON_CANDIDATE);
-    CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "4", "1", "41"), 1) == CP_REASON_CAPACITY); /* the public 2v2 rows */
+    CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "4", "1", "41"), 1) == CP_REASON_CANDIDATE); /* the public 2v2 rows: within the broadband cap */
+    CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "8", "1", "41"), 1) == CP_REASON_CANDIDATE && crossplay_limits()->max_capacity == 8);
+    CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "9", "1", "41"), 1) == CP_REASON_CAPACITY);
     CHECK(one(OLD8(INV_A, "hangemhigh", "1", "0", "2", "1", "41"), 1) == CP_REASON_MODE);
     CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "40"), 1) == CP_REASON_VERSION);
     crossplay_catalog_init(&c, store, CROSSPLAY_ROWS, 1, crossplay_limits()); crossplay_catalog_set_modem(&c, 1);

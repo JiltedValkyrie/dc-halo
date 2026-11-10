@@ -95,7 +95,7 @@ static int settings_byte(opence_session_t *s, unsigned at, uint8_t value) {
             if (machine == 255) return 1;
             if (!machine_present(s, machine) || s->entry[29] >= 4 || s->entry[31] != slot ||
                 !terminated(s->entry, 24, 2)) return 0;
-            if (p->player_count >= OPENCE_SESSION_PLAYERS) return -1;
+            if (p->player_count >= opence_session_player_cap(s)) return -1;
             for (unsigned k = 0; k < p->player_count; k++)
                 if (p->players[k][28] == machine && p->players[k][29] == s->entry[29]) return 0;
             memcpy(p->players[p->player_count], s->entry, 32);
@@ -249,7 +249,7 @@ size_t opence_session_prepare(opence_session_t *s, unsigned request, void *out, 
     case OPENCE_REQUEST_PLAYER:
         if (s->phase != OPENCE_LOBBY || s->player_requested || !s->settings_valid ||
             s->settings_bytes != opence_session_settings_size(s) ||
-            s->settings.player_count >= OPENCE_SESSION_PLAYERS || opence_session_local_player(s) >= 0 ||
+            s->settings.player_count >= opence_session_player_cap(s) || opence_session_local_player(s) >= 0 ||
             opence_settings_engine(&s->settings) != 2) return 0;
         kind = 13; n = 36; break;
     case OPENCE_REQUEST_PRECACHE:

@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* How many players a crossplay match may hold, in one place. OPENCE_XP_PLAYERS sizes every native roster table
+ * (session settings, load ticket, unit inbox, authority, the level's per-player state); it is the MP engine's own
+ * player count (mp_engine.h MP_MAX_PLAYERS), so a native player is always a game slot. What a console really joins
+ * is smaller: the list's broadband cap (crossplay_limits.c max_capacity) and a modem's cap,
+ * OPENCE_XP_MODEM_PLAYERS (crossplay_modem_limits.h), which also bounds the session itself on a slow line. */
+#ifndef DCE_OPENCE_PLAYERS_H
+#define DCE_OPENCE_PLAYERS_H
+#define OPENCE_XP_PLAYERS 8u
+#define OPENCE_XP_MODEM_PLAYERS 2u
+#endif

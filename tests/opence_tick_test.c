@@ -10,7 +10,7 @@ static unsigned checks, failures;
 static void life(opence_player_state_t *p) {
     memset(p, 0, sizeof *p);
     p->active = 1; p->content_revision = 7;
-    p->roster[0] = 3; p->roster[1] = 19; p->local_slot = 1;
+    p->roster[0] = 3; p->roster[1] = 19; p->count = 2; p->local_slot = 1;
     opence_player_inbox_t *b = &p->player[1];
     b->local_generation = 11; b->native_id = 0x23450006; b->host_tick = 100;
     b->valid = OPENCE_PLAYER_CLOCK | OPENCE_PLAYER_BOUND | OPENCE_PLAYER_POSE | OPENCE_PLAYER_VITALITY;

@@ -137,14 +137,14 @@ int chupa_flow_poll(chupa_flow_t *f, uint32_t now, int *request) {
     }
     if (!valid_settings(s)) return 0; /* incomplete replacement blocks all work */
     if (s->phase == OPENCE_LOBBY && opence_session_local_player(s) < 0) {
-        if (!s->player_requested && !s->prepared && s->settings.player_count < OPENCE_SESSION_PLAYERS)
+        if (!s->player_requested && !s->prepared && s->settings.player_count < OPENCE_XP_MODEM_PLAYERS)
             *request = OPENCE_REQUEST_PLAYER;
-        else if (!s->player_requested && s->settings.player_count >= OPENCE_SESSION_PLAYERS)
+        else if (!s->player_requested && s->settings.player_count >= OPENCE_XP_MODEM_PLAYERS)
             return fail(f, CHUPA_CONTENT);
         return 0;
     }
     if (s->phase == OPENCE_LOBBY && f->phase <= CHUPA_VERIFY) {
-        if (s->settings.player_count != OPENCE_SESSION_PLAYERS) return 0;
+        if (s->settings.player_count != OPENCE_XP_MODEM_PLAYERS) return 0;
         if (f->admission_only) return 0;
         if (f->receipt.revision != s->revision) {
             f->busy = 1; cancel(f); f->busy = 0;

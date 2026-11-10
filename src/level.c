@@ -38707,6 +38707,27 @@ static void start_floor_fix(void) {
     player_fall = 0; player_grounded = 0; walk_vel[0] = walk_vel[1] = 0.0f;
 }
 
+#if DCE_MULTIPLAYER && SERIAL_VERBOSE
+/* XPCEIL / MPCEIL: one serial row every 5 s of a match (PARITYTEST builds), for the broadband player-count sweep and its offline
+ * baseline. Frame times are the wall clock between frames: under Flycast that is emulator timing, never console timing. */
+static void ceiling_row(const char *tag, unsigned players, unsigned bound, unsigned objects, uint32_t rx_total) {
+    static uint64_t last_us,window_us,sum_us,worst_us; static uint32_t frames,last_rx;
+    const uint64_t now=timer_us_gettime64();
+    if (last_us) { const uint64_t d=now-last_us; sum_us+=d; if (d>worst_us) worst_us=d; frames++; }
+    last_us=now;
+    if (!window_us) { window_us=now; last_rx=rx_total; return; }
+    if (now-window_us<5000000u || !frames) return;
+    unsigned actors=0;
+    for (unsigned s=0;s<GP_MAX_ACTORS;s++) actors+=gameplay.actors[s].occupied!=0;
+    const struct mallinfo mi=mallinfo();
+    printf("%s players=%u bound=%u frames=%lu avg_ms=%.2f worst_ms=%.2f ram_free_kb=%lu heap_free_kb=%lu vram_free_kb=%lu objects=%u actors=%u down_Bps=%lu tick=%lu\n",
+        tag,players,bound,(unsigned long)frames,(double)sum_us/frames/1000.0,(double)worst_us/1000.0,
+        (unsigned long)(sys_free_ram()/1024),(unsigned long)(mi.fordblks/1024),(unsigned long)(pvr_mem_available()/1024),
+        objects,actors,(unsigned long)((uint64_t)(rx_total-last_rx)*1000000ull/(now-window_us)),(unsigned long)gameplay.tick);
+    window_us=now; sum_us=worst_us=0; frames=0; last_rx=rx_total;
+}
+static void mp_offline_ceiling_row(void);
+#endif
 #if DCE_MULTIPLAYER
 /* No simulation until all assets and both machines are loaded. OpenCE:
  * network_client_manager.c:1702-1781, network_server_manager.c:2449-2565.
@@ -39222,6 +39243,9 @@ resident_fallback:
         if (dt > 0.1f) dt = 0.1f;
 #endif
         fps_acc += dt; fps_frames++;
+#if DCE_MULTIPLAYER && SERIAL_VERBOSE
+        if (mp_mode) mp_offline_ceiling_row();
+#endif
         if (firefight_mode && ff_props_update(&ff_world, cam[0], cam[1])) firefight_props_sync();   /* b2: every placed prop goes live on the first frame and stays live (firefight.h ff_props_update: no live set, no pop-in) */
         if (fps_acc >= 0.5f) { fps_acc = 0; fps_frames = 0; }
         controls_input_t cin;
@@ -45181,20 +45205,20 @@ typedef struct {
     opence_prediction_t prediction;
     opence_authority_t authority;
     opence_reports_t reports;
-    opence_weapons_t inventory[2];
-    weapon_t remote_weapon;
+    opence_weapons_t inventory[OPENCE_XP_PLAYERS];
+    weapon_t remote_weapon[OPENCE_XP_PLAYERS]; /* by native roster index; the local player's is the global weapon */
     mp_native_item_t item[OPENCE_WORLD_OBJECTS];
     mp_native_projectile_t projectile[GP_MAX_PROJECTILES];
-    mp_motion_t motion[2];
+    mp_motion_t motion[OPENCE_XP_PLAYERS];
     controls_state_t controls;
-    uint32_t life[2], projectile_scope;
-    int32_t life_id[2], fire_origin_tick;
+    uint32_t life[OPENCE_XP_PLAYERS], projectile_scope;
+    int32_t life_id[OPENCE_XP_PLAYERS], fire_origin_tick;
     uint16_t remote_buttons, action_hold;
     uint32_t action_down_ms;
     int16_t minimum_swap_ticks;
     uint8_t action_down;
     int16_t pose_actor;
-    uint8_t grenades[2][2], grenade_type[2], start, ready;
+    uint8_t grenades[OPENCE_XP_PLAYERS][2], grenade_type[OPENCE_XP_PLAYERS], start, ready;
     float bounding_offset[3];
     int8_t desired_weapon, desired_grenade, desired_zoom;
     uint8_t crouch;
@@ -45206,6 +45230,7 @@ typedef struct {
 } mp_native_t;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 _Static_assert(sizeof(mp_native_t)<=96u*1024u,"native POC match-state ceiling");
+_Static_assert(OPENCE_XP_PLAYERS<=MP_MAX_PLAYERS,"a native player is a game slot");
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 #endif
@@ -45281,6 +45306,9 @@ typedef struct {
     mp_online_t online;                    /* last: an offline match does not allocate it */
 } mp_run_t;
 static mp_run_t *mp_run;
+#if DCE_MULTIPLAYER && SERIAL_VERBOSE
+static void mp_offline_ceiling_row(void) { if (mp_run) ceiling_row("MPCEIL",(unsigned)mp_run->match.game.count,0u,0u,0u); }
+#endif
 static unsigned mp_ach_map;   /* #51: the match map index (MAP_MP_FIRST + this) of the running match, for the MULTIPLAYER achievement rows */
 /* The guest's row on this host; NULL for a bot, the host, a guest console or offline. */
 static inline mp_remote_t *mp_level_remote(mp_run_t *r, int p) {
@@ -49071,17 +49099,19 @@ static void mp_level_tick(void) {
 #if DCE_OPENCE_WORLD_PROBE
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 static int mp_native_slot(const mp_run_t *r,unsigned player) {
-    for (unsigned i=0;i<2;i++) if (r->native->world.players.roster[i]==player) return (int)i;
+    for (unsigned i=0;i<r->native->world.players.count;i++) if (r->native->world.players.roster[i]==player) return (int)i;
     return -1;
 }
 static int mp_native_pose_actor(int actor) {
     return mp_mode==3 && mp_run && mp_run->native->pose_actor==actor;
 }
+/* The local player is game slot 0; the others keep their roster order in 1..count-1. */
 static int mp_native_game_slot(const mp_run_t *r,unsigned slot) {
-    return slot==r->native->world.players.local_slot?0:1;
+    const unsigned local=r->native->world.players.local_slot;
+    return slot==local?0:slot<local?(int)slot+1:(int)slot;
 }
 static weapon_t *mp_native_weapon(mp_run_t *r,unsigned slot) {
-    return slot==r->native->world.players.local_slot?&weapon:&r->native->remote_weapon;
+    return slot==r->native->world.players.local_slot?&weapon:&r->native->remote_weapon[slot<OPENCE_XP_PLAYERS?slot:0];
 }
 static int mp_native_resolve(void *ctx,int32_t id,opence_authority_object_t *out) {
     mp_run_t *r=ctx;
@@ -49289,7 +49319,7 @@ static int mp_native_promote(mp_run_t *r,opence_player_inbox_t *p) {
         old->local_unit=retired;old->generation=++w->next_generation;
         gameplay.actor_veiled[retired]=0;
         r->match.player_of_actor[retired]=-1;
-        for (unsigned j=0;j<2;j++) if (w->players.player[j].native_id==old->native_id) {
+        for (unsigned j=0;j<w->players.count;j++) if (w->players.player[j].native_id==old->native_id) {
             w->players.player[j].local_unit=retired;
             w->players.player[j].local_generation=old->generation;
         }
@@ -49352,7 +49382,7 @@ static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
         campaign_set_dead(&campaign,a->id); a->occupied=0;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         r->match.player_of_actor[b->local_unit]=-1;
-        if (r->match.actor_of[1]==(int)b->local_unit) r->match.actor_of[1]=-1;
+        for (unsigned g=1;g<sizeof r->match.actor_of/sizeof r->match.actor_of[0];g++) if (r->match.actor_of[g]==(int)b->local_unit) r->match.actor_of[g]=-1;
 #else /* POC-ONLY BASELINE */
         r->match.player_of_actor[b->local_unit]=-1; r->match.actor_of[1]=-1;
 #endif /* POC-ONLY END */
@@ -49399,7 +49429,7 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
 #endif /* POC-ONLY END */
             (uint32_t)player_body>=model_count || models[player_body].tag!=r->model_tag ||
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-            (c->owner_player!=r->native->world.ticket.slots[0] && c->owner_player!=r->native->world.ticket.slots[1])) return 0;
+            mp_native_slot(r,c->owner_player)<0) return 0;
         return mp_native_spawn_biped(r,c->position,shz_atan2f(c->forward[1],c->forward[0]),c->owner_player,local);
 #else /* POC-ONLY BASELINE */
             (c->owner_player!=r->native.world.ticket.slots[0] && c->owner_player!=r->native.world.ticket.slots[1])) return 0;
@@ -49506,7 +49536,7 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
 static int mp_native_unit_why;
 static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inbox_t *accepted) {
     mp_run_t *r=ctx;
-    if (slot>=2) { mp_native_unit_why=1; return 0; }
+    if (slot>=r->native->world.players.count) { mp_native_unit_why=1; return 0; }
     opence_player_inbox_t *p=&r->native->world.players.player[slot];
     if (accepted!=p) { mp_native_unit_why=2; return 0; }
     if (!(p->valid&OPENCE_PLAYER_BOUND))
@@ -49532,8 +49562,9 @@ static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inb
             r->native->desired_weapon=-1;r->native->desired_grenade=0;r->native->desired_zoom=-1;
             r->native->crouch=0;r->native->action_hold=0;zoom_level=-1;
         } else {
-            amove_reset(p->local_unit);memset(&r->gthrow[0],0,sizeof r->gthrow[0]);
-            r->match.actor_of[1]=(int16_t)p->local_unit;r->match.player_of_actor[p->local_unit]=1;
+            const int g=mp_native_game_slot(r,slot);
+            amove_reset(p->local_unit);memset(&r->gthrow[g-1],0,sizeof r->gthrow[g-1]);
+            r->match.actor_of[g]=(int8_t)p->local_unit;r->match.player_of_actor[p->local_unit]=(int8_t)g;
         }
     }
     r->match.game.p[mp_native_game_slot(r,slot)].alive=1;
@@ -49583,7 +49614,7 @@ static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inb
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         if ((p->valid&OPENCE_PLAYER_POSE) && (p->unit.flags&OPENCE_UNIT_PLACED)) {
             memcpy(a->pos,p->unit.position,12);a->yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
-            r->pitch[0]=shz_atan2f((float)p->unit.forward[2],shz_vec2_magnitude(shz_vec2_init((float)p->unit.forward[0], (float)p->unit.forward[1])));
+            r->pitch[mp_native_game_slot(r,slot)-1]=shz_atan2f((float)p->unit.forward[2],shz_vec2_magnitude(shz_vec2_init((float)p->unit.forward[0], (float)p->unit.forward[1])));
             for (unsigned k=0;k<3;k++) a->vel[k]=p->unit.velocity[k]*(1.0f/1024);
             r->native->motion[slot].velocity[0]=a->vel[0]*30.0f;r->native->motion[slot].velocity[1]=a->vel[1]*30.0f;
             r->native->motion[slot].fall=-a->vel[2]*30.0f;
@@ -49876,10 +49907,10 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
 #endif /* POC-ONLY END */
             if (sidecar) fclose(sidecar);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-            const uint8_t team[2]={l->probe_ticket.slots[0],l->probe_ticket.slots[1]};
+            /* Free for all: each player's team is its own roster slot. */
             const int authority=begun==1?opence_authority_begin(&r->native->authority,l->probe_ticket.generation,
-                l->probe_ticket.revision,r->native->world.players.roster,team,r->native->world.players.local_slot,
-                &mp_native_authority_ops,r):0;
+                l->probe_ticket.revision,r->native->world.players.roster,l->probe_ticket.slots,r->native->world.players.count,
+                r->native->world.players.local_slot,&mp_native_authority_ops,r):0;
             r->native->desired_weapon=r->native->desired_zoom=-1;r->native->desired_grenade=0;
             r->native->fire_origin_tick=-8;
             r->native->biped_tag=named_tag("dpib","characters\\cyborg_mp\\cyborg_mp");
@@ -49900,10 +49931,17 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         gameplay_release(&gameplay); campaign_resident_give(); ai_state_release(&ai_state); spawn_tables_reserve(0);
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no map.bin", mm->info.id); break; }
         if (native_probe) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            mp_variant_slayer(&r->match.game.v,0); r->match.game.count=r->native->world.players.count;
+            memset(r->match.actor_of,-1,sizeof r->match.actor_of);
+            memset(r->match.player_of_actor,-1,sizeof r->match.player_of_actor);
+            for (int g=0;g<r->match.game.count;g++) r->match.game.p[g].in_game=1;
+#else /* POC-ONLY BASELINE */
             mp_variant_slayer(&r->match.game.v,0); r->match.game.count=2;
             memset(r->match.actor_of,-1,sizeof r->match.actor_of);
             memset(r->match.player_of_actor,-1,sizeof r->match.player_of_actor);
             r->match.game.p[0].in_game=r->match.game.p[1].in_game=1;
+#endif /* POC-ONLY END */
         } else {
             mp_variant_t variant;
             mp_type_variant(&variant, type);   /* the GAME TYPE row's retail variant (mp_presets.h) */

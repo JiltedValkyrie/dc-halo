@@ -7,9 +7,10 @@
 #define DCE_OPENCE_PLAYER_STATE_H
 
 #include "opence_distributed.h"
+#include "opence_players.h"
 
-#define OPENCE_PLAYER_SLOTS 2u
-#define OPENCE_PLAYER_STATE_MAX 512u
+#define OPENCE_PLAYER_SLOTS OPENCE_XP_PLAYERS
+#define OPENCE_PLAYER_STATE_MAX 1024u /* 8 inboxes (OPENCE_XP_PLAYERS): 916 B on a 64-bit host, was 2 in 512 */
 
 enum opence_player_result {
     OPENCE_PLAYER_INVALID = -1, OPENCE_PLAYER_OBJECT = -2,
@@ -50,7 +51,7 @@ typedef struct {
 typedef struct {
     opence_player_inbox_t player[OPENCE_PLAYER_SLOTS];
     uint32_t content_revision, unit_tick;
-    uint8_t roster[OPENCE_PLAYER_SLOTS], local_slot, active, unit_clock;
+    uint8_t roster[OPENCE_PLAYER_SLOTS], count, local_slot, active, unit_clock; /* roster[0..count); the rest 255 */
 } opence_player_state_t;
 
 /* Start only after the exact content/settings revision was really validated.
@@ -60,7 +61,7 @@ typedef struct {
  * A new match/settings revision requires a fresh init, never live roster edits.
  */
 int opence_player_state_init(opence_player_state_t *state, uint32_t revision,
-                              const uint8_t roster[OPENCE_PLAYER_SLOTS],
+                              const uint8_t *roster, unsigned count,
                               unsigned local_slot);
 void opence_player_state_close(opence_player_state_t *state);
 
@@ -106,5 +107,5 @@ int opence_player_state_forget(opence_player_state_t *state, uint32_t revision,
                                 int32_t native_id, uint32_t local_generation);
 
 _Static_assert(sizeof(opence_player_state_t) <= OPENCE_PLAYER_STATE_MAX,
-               "native two-player inbox exceeds its integration budget");
+               "native player inbox exceeds its integration budget");
 #endif

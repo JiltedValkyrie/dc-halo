@@ -8,7 +8,8 @@ int opence_reports_begin(opence_reports_t *s,const opence_load_ticket_t *t,
     opence_reports_close(s);
     if (!t || !c || !read || !t->generation || !t->revision ||
         t->sidecar_crc!=c->crc || c->damages>OPENCE_CONTENT_MAX_DAMAGES ||
-        t->local_slot>=128 || (t->local_slot!=t->slots[0] && t->local_slot!=t->slots[1])) return 0;
+        t->local_slot>=128 || t->count<2 || t->count>OPENCE_XP_PLAYERS) return 0;
+    { unsigned i=0; while (i<t->count && t->slots[i]!=t->local_slot) i++; if (i==t->count) return 0; }
     for (unsigned i=0;i<c->damages;i++) if (!opence_content_damage(c,read,user,i,&s->damage[i])) {
         opence_reports_close(s); return 0;
     }

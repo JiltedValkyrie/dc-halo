@@ -23,13 +23,13 @@ typedef struct {opence_transport_t transport;} fixture_lobby_t;
 typedef struct {
     opence_world_t world;fixture_lobby_t *lobby;opence_tick_t tick;
     opence_control_t control;opence_prediction_t prediction;opence_authority_t authority;
-    opence_weapons_t inventory[2];weapon_t remote_weapon;mp_motion_t motion[2];
+    opence_weapons_t inventory[OPENCE_XP_PLAYERS];weapon_t remote_weapon[OPENCE_XP_PLAYERS];mp_motion_t motion[OPENCE_XP_PLAYERS];
     controls_state_t controls;uint16_t action_hold;uint32_t action_down_ms;
     int16_t minimum_swap_ticks,pose_actor;uint8_t action_down;
-    uint8_t grenades[2][2],grenade_type[2],start,crouch;
+    uint8_t grenades[OPENCE_XP_PLAYERS][2],grenade_type[OPENCE_XP_PLAYERS],start,crouch;
     int8_t desired_weapon,desired_grenade,desired_zoom;
 } mp_native_t;
-typedef struct {struct {mp_game_t game;} match;mp_native_t *native;float pitch[1];gthrow_t gthrow[1];
+typedef struct {struct {mp_game_t game;} match;mp_native_t *native;float pitch[OPENCE_XP_PLAYERS];gthrow_t gthrow[OPENCE_XP_PLAYERS];
     uint32_t last_tick;uint16_t end_ticks;} mp_run_t;
 static mp_native_t native_storage;
 static mp_run_t run,*mp_run=&run;
@@ -106,7 +106,8 @@ int amove_player_tags(bipmove_player_info_t *p,bipmove_kind_t *k){
     memset(p,0,sizeof *p);memset(k,0,sizeof *k);k->standing_camera_height=1.5f;return have_tags;
 }
 void gameplay_set_stun_limits(float minimum,float maximum){}
-static weapon_t *mp_native_weapon(mp_run_t *r,unsigned slot){return slot==r->native->world.players.local_slot?&weapon:&r->native->remote_weapon;}
+static weapon_t *mp_native_weapon(mp_run_t *r,unsigned slot){return slot==r->native->world.players.local_slot?&weapon:&r->native->remote_weapon[slot];}
+static int mp_native_game_slot(const mp_run_t *r,unsigned slot){const unsigned local=r->native->world.players.local_slot;return slot==local?0:slot<local?(int)slot+1:(int)slot;}
 int opence_weapons_request(opence_weapons_t *w,int slot){return fail_arms?0:1;}
 int opence_weapons_ready(opence_weapons_t *i,weapon_t *w,int busy,int32_t tick){return 0;}
 void opence_weapons_note(opence_weapons_t *i,const weapon_t *w,int32_t tick,int events){
@@ -177,7 +178,7 @@ static void reset(int live,int held){
     mp_native_t *n=run.native;n->lobby=&lobby;n->pose_actor=0;n->minimum_swap_ticks=15;
     n->desired_weapon=0;n->desired_grenade=0;n->desired_zoom=-1;
     n->world.ticket.generation=1;n->world.players.active=1;n->world.players.content_revision=1;
-    n->world.players.roster[0]=11;n->world.players.roster[1]=22;
+    n->world.players.roster[0]=11;n->world.players.roster[1]=22;n->world.players.count=2;
     for(unsigned s=0;s<2;s++){
         opence_player_inbox_t *u=&n->world.players.player[s];u->native_id=0x10001+(int32_t)s;
         u->local_generation=1;u->local_unit=(uint16_t)s;u->unit.unit_id=u->native_id;u->unit.player=n->world.players.roster[s];
