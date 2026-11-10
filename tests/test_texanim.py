@@ -380,7 +380,7 @@ class LayerTests(unittest.TestCase):
         name = '"levels\\\\b40\\\\devices\\\\holo halo control\\\\holo halo control"'
         self.assertIn("m->add_full = name && !strcmp(name, " + name + ");", level)
         self.assertIn("nm->add_full = tn && !strcmp(tn, " + name + ");", level)
-        self.assertIn("(m->cortana || m->add_full ? GPU_TEXTURE_HDR(t, add_full) : GPU_TEXTURE_HDR(t, add))", level)
+        self.assertIn("(m->cortana || m->add_full || (kind == 2 && shader < 32 && (m->add_glow >> shader & 1u)) ? GPU_TEXTURE_HDR(t, add_full) : GPU_TEXTURE_HDR(t, add))", level)
         self.assertEqual(level.count("m->add_full = n") + level.count("nm->add_full = t"), 2)
 
     def test_extend_layers(self):

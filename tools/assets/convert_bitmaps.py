@@ -1387,6 +1387,85 @@ def apply_windshield_fresnel(m, img):
     return Image.fromarray(np.rint(out).clip(0, 255).astype(np.uint8), "RGBA")
 
 
+# ---- #141 THE COVENANT SHIELD BAKES (her PC shots 2026-11-10: the generator's bubble "still grey", the dropship's field between the forks "barely see anything") ----------
+# Both are shader_transparent_generic (sotr) of 7 stages over 4 maps: map 0 / 1 the Jackal's `shield noise` (slid), map 2 an offset, map 3 the mask. Parity's trace of
+# OpenCE (rasterizer/xbox/shader_transparent_generic_preprocessor.c: registers :172-241, input mappings :198-206, final combiner :603-604, combiner count | MUX_MSB :540;
+# port/linux/src/nv2a_psh.c: the mappings :111-123, the muxed sum `r0.a >= 0.5 ? CD : AB` :218-224, write back after both portions read :236): a stage is AB + CD, and
+#   stages 0-5 build one scalar a_f from the noise alphas, the offset and the mask's alpha (shield_noise_term below, stage by stage);
+#   GENERATOR stage 6: rgb = a_f x mask.rgb + (1 - mask.alpha) x V1, V1 = the scenery tag's change colour C (0.459, 0.278, 0.996), going to red with A out (recent
+#   shield damage: 0 at rest);
+#   DROPSHIP stage 6: rgb = mask.rgb x (a_f + c0), c0 = the stage's constant, teal (0, 0.3294, 0.4235) at A out 0 (the vehicle's function is `zero`: always).
+# The PVR draws one texture, so the drawn map (convert_bsp COLOUR_STAGE_PICKS: map 3) is BAKED from that formula; every number below is the tags' own, no colour is picked:
+#   generator: rgb = mask.rgb x mean(a_f) + (1 - mask.alpha) x C: the white-violet rim and the thin inside (Gouache's look verdict 2026-11-10: the still texture is
+#   enough, the inside stays thin, no moving veins). mean(a_f) is computed from the real maps at the bake (about 0.70 on a50).
+#   dropship: rgb = mask.rgb x (a_f + teal) at ONE noise moment (SHIELD_BAKE_MOMENT): the thin blue-white arcs. Its size stays the 64 px of SIDE_CAPS (a30's VRAM).
+# ALPHA is written 255 everywhere: `fb add` is ONE x ONE in OpenCE (rasterizer_xbox_transparent_geometry.c:1868-1871), the colour alone is the light added, black adds
+# nothing; a build whose model additive pass still weights by the texture's alpha (level.c, before the per-shader ONE x ONE + unlit flag) then draws it at full weight
+# too instead of 5 times dimmer (Senior's read of b12). DEPARTURE (Dreamcast: one texture a pass): no crawl; the generator's red on a hit and the stage 0 mix that rises
+# with it are not drawn; the arcs are one moment. a10 has generators (7): the same bake there; it is no F78 / F82 display.
+SHIELD_NOISE = "characters\\jackal\\bitmaps\\shield noise"
+SHIELD_NOISE_SLIDE = ((1.6, 1.1), (1.4, 1.7))   # the u / v slide periods (s) of map 0 and map 1, the same in both tags
+SHIELD_BAKE_MOMENT = 0.3                         # s: the noise moment the still texture holds
+# WHO ELSE (census of the 23 baked maps, Senior's review 2026-11-10): the bake is keyed by BITMAP, so every shader that DRAWS one of these masks takes it. The dropship's
+# mask has one user (its tractor beam). The generator's mask has two: `generator shield`, and the sotr levels\b40\shaders\b40_shaftenergy (b40, c40; its map 3), which
+# the port draws by its map 0 (the noise; it has no convert_bsp COLOUR_STAGE_PICKS row), so it never shows this bitmap: unchanged. A pick of map 3 for that shader would
+# show the generator's baked tint on the b40 shaft: tests/test_colour_stage_picks.py pins that it has none. All four maps of both shaders have u / v scale 1 and offset 0
+# (the tags), so the noise and the offset are sampled at the mask's own uv.
+SHIELD_BAKES = {   # the drawn mask bitmap -> its offset map, stage 0's constant (alpha, blue) at A out 0, and the stage 6 colour: a tint (generator) or an added constant (dropship)
+    "scenery\\c_field_generator\\bitmaps\\shield mask": {"offset": "scenery\\c_field_generator\\bitmaps\\shield offset", "stage0": (0.25, 0.35), "tint": (0.459, 0.278, 0.996)},
+    "vehicles\\c_dropship\\bitmaps\\shield mask": {"offset": "vehicles\\c_dropship\\bitmaps\\shield offset", "stage0": (0.4, 0.35), "add": (0.0, 0.3294, 0.4235)},
+}
+
+
+def _shield_wrap(tex, h, w, du=0.0, dv=0.0):
+    """tex (float RGBA) sampled on an h x w grid of uv 0..1, slid by (du, dv), wrapped, nearest."""
+    th, tw = tex.shape[:2]
+    u = (np.arange(w) + 0.5) / w + du
+    v = (np.arange(h) + 0.5) / h + dv
+    return tex[(np.floor(v * th).astype(int) % th)[:, None], (np.floor(u * tw).astype(int) % tw)[None, :]]
+
+
+def shield_noise_term(noise, offset, mask, stage0, t=SHIELD_BAKE_MOMENT):
+    """a_f, the scalar stages 0-5 leave in scratch alpha 0 (h x w, 0..1). noise / offset / mask: float RGBA 0..1; stage0: the stage 0 constant's (alpha, blue).
+    Registers are signed -1..1; `clamp x` = max(x, 0), `1 clamp x` = 1 - x, `2` = 2 x - 1, `1 2 clamp x` = 1/2 - x; a muxed alpha takes CD when the INCOMING scratch
+    alpha is >= 0.5, else AB."""
+    h, w = mask.shape[:2]
+    sg = lambda x: np.clip(x, -1.0, 1.0)   # noqa: E731
+    u = lambda x: np.clip(x, 0.0, 1.0)     # noqa: E731
+    (pu0, pv0), (pu1, pv1) = SHIELD_NOISE_SLIDE
+    n0, n1 = _shield_wrap(noise, h, w, t / pu0, t / pv0)[..., 3], _shield_wrap(noise, h, w, t / pu1, t / pv1)[..., 3]
+    m2, m3 = _shield_wrap(offset, h, w)[..., 3], mask[..., 3]
+    ca, cb = stage0
+    s_rgb, s_a = sg((1.0 - ca) * m2 + ca * n0), sg((1.0 - cb) * 0.5 + cb * n1)                              # stage 0
+    s_rgb, s_a = sg(m3 * 0.5 + (1.0 - m3) * u(s_rgb)), sg(m3 * 0.5 + (1.0 - m3) * u(s_a))                  # stage 1
+    s_rgb, s_a = sg(u(s_rgb) + (0.5 - u(s_a))), sg(u(s_a) + (0.5 - u(s_rgb)))                               # stage 2
+    a3 = sg(4.0 * np.where(s_a >= 0.5, u(s_rgb) ** 2, u(s_a) ** 2))                                         # stage 3 alpha, muxed, scale by 4
+    a4 = sg(np.where(a3 >= 0.5, (2.0 * u(a3) - 1.0) ** 2, 0.0))                                             # stage 4 alpha, muxed
+    return u(u(a4) + u(a4) * (1.0 - u(a4)))                                                                 # stage 5
+
+
+def shield_bake(mask_img, noise_img, offset_img, row):
+    """mask (PIL RGBA) -> the drawn texture (PIL RGBA, same size, alpha 255) of one SHIELD_BAKES row. Pure: the tests feed it small images."""
+    f = lambda im: np.asarray(im.convert("RGBA")).astype(np.float64) / 255.0   # noqa: E731
+    mask = f(mask_img)
+    a_f = shield_noise_term(f(noise_img), f(offset_img), mask, row["stage0"])
+    if "tint" in row:
+        rgb = mask[..., :3] * a_f.mean() + (1.0 - mask[..., 3:4]) * np.asarray(row["tint"], np.float64)
+    else:
+        rgb = mask[..., :3] * (a_f[..., None] + np.asarray(row["add"], np.float64))
+    out = np.empty(mask.shape, np.float64)
+    out[..., :3] = np.clip(rgb, 0.0, 1.0) * 255.0
+    out[..., 3] = 255.0
+    return Image.fromarray(np.rint(out).astype(np.uint8), "RGBA")
+
+
+def apply_shield_bake(m, img, row):
+    """The bake hook: the noise and the offset come from the map's own tags."""
+    def other(path):
+        return decode(m, [t for t in m.find("bitm") if t.path.lower() == path][0].node["bitmap data"][0])
+    return shield_bake(img, other(SHIELD_NOISE), other(row["offset"]), row)
+
+
 def _vq_blocks(levels_px):
     """The 2 x 2 blocks of every mip level, largest first, in vq_encode's texel order."""
     out = []
@@ -1757,6 +1836,8 @@ def convert_tag(m, tag, cc=None, twin=None):
             img = apply_detail_bake(m, img, twin)
         if bi == 0 and tag.path.lower() == WINDSHIELD_MASK:
             img = apply_windshield_sheen(m, img) if MAP_ID == "a10" else apply_windshield_fresnel(m, img)   # a10 frozen: sheen A; every other map: her fresnel (F-WARTHOG-GLASS-FRESNEL)
+        if bi == 0 and tag.path.lower() in SHIELD_BAKES:   # #141: the generator shield and the dropship field, baked from the PC stage formula (every map)
+            img = apply_shield_bake(m, img, SHIELD_BAKES[tag.path.lower()])
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
             img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
         if bi == 0 and tag.index in RELIEF_FROM_BUMP:   # after the alpha: the cut-out stays, only the colour takes the relief
