@@ -30,7 +30,7 @@ class Leaderboard(unittest.TestCase):
 #include "net/opence_distributed.h"
 typedef struct { int role; unsigned me; struct { char name[16]; } player[2]; } ticket_t;
 typedef struct { unsigned finished; } lobby_t;
-typedef struct { lobby_t *lobby; int ready; struct { struct { unsigned local_slot; } players; } world; } native_t;
+typedef struct { lobby_t *lobby; int ready; struct { struct { unsigned local_slot; unsigned count; } players; } world; } native_t;
 typedef struct { struct { mp_game_t game; } match;
     struct { ticket_t ticket; int guest_valid; } online; int ready; native_t *native; uint32_t last_tick; uint16_t end_ticks; } mp_run_t;
 static mp_run_t *mp_run;
@@ -95,7 +95,7 @@ int main(void) {
     NATIVE_MATCH = r"""
 int main(void) {
     mp_run_t r={0}; lobby_t lobby={0}; native_t native={.lobby=&lobby}; uint8_t got[192],want[192];
-    mp_run=&r;mp_mode=3;r.native=&native;native.world.players.local_slot=1;
+    mp_run=&r;mp_mode=3;r.native=&native;native.world.players.local_slot=1;native.world.players.count=2;
     mp_variant_slayer(&r.match.game.v,0);r.match.game.count=2;
     r.match.game.p[0].in_game=r.match.game.p[1].in_game=1;
     vmu_leaderboard_render(want,NULL,0,0,0,0,0,0);
