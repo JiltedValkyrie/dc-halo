@@ -85,9 +85,11 @@ static int advertisement(opence_transport_t *t, const uint8_t *p, unsigned n) {
         le16(a + 250) > 128 || le16(a + 252) > le16(a + 254) ||
         le16(a + 254) > 128 || /* the session holds the real roster to its own limit */
         !terminated(a + 58, 32, 2) || !terminated(a + 120, 128, 1)) return -1;
-    /* A well formed answer from a host of another network version (an older host does not send the v42 compact forms; a newer one
-     * reads another): its own refusal, so the screen can say whose disc to update. */
-    if (le16(a + 90) != OPENCE_SESSION_NETWORK_VERSION) return -3;
+    /* A well formed answer from a host of another network version: its own refusal, so the screen can say whose disc to update.
+     * 41 (stock OpenCE, legacy forms) is joined on broadband; a modem needs 42's compact forms. */
+    const unsigned version = le16(a + 90);
+    if (version != OPENCE_SESSION_NETWORK_VERSION && (version != OPENCE_SESSION_NETWORK_LEGACY || t->slow_line)) return -3;
+    t->session->legacy = version == OPENCE_SESSION_NETWORK_LEGACY; /* per connection: the world reads the forms this host sends */
     if (le16(a + 56) != 0) return -2; /* a well formed answer from a host whose game is already running */
     memcpy(t->session->token, a + 260, 16); return 1;
 }

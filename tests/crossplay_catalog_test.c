@@ -54,6 +54,15 @@ int main(int argc, char **argv) {
     /* Each refusal is distinct. */
     CHECK(one(OLD8(INV_A, "bloodgulch", "2", "0", "2", "0", "42"), 1) == CP_REASON_CLOSED);
     CHECK(one(OLD8(INV_A, "bloodgulch", "2", "0", "2", "1", "32"), 1) == CP_REASON_VERSION);
+    /* Network 41 (stock OpenCE): the same profile is a candidate on broadband, refused on a modem (42 only). */
+    CHECK(crossplay_limits()->broadband_version == 41);
+    CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "41"), 1) == CP_REASON_CANDIDATE);
+    CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "4", "1", "41"), 1) == CP_REASON_CAPACITY); /* the public 2v2 rows */
+    CHECK(one(OLD8(INV_A, "hangemhigh", "1", "0", "2", "1", "41"), 1) == CP_REASON_MODE);
+    CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "40"), 1) == CP_REASON_VERSION);
+    crossplay_catalog_init(&c, store, CROSSPLAY_ROWS, 1, crossplay_limits()); crossplay_catalog_set_modem(&c, 1);
+    { static const char row[] = OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "41");
+      crossplay_catalog_feed(&c, row, sizeof row - 1); CHECK(crossplay_catalog_finish(&c) == CP_OK && c.count == 1 && c.rows[0].reason == CP_REASON_VERSION); }
     CHECK(one(OLD8(INV_A, "bloodgulch", "2", "0", "16", "1", "42"), 1) == CP_REASON_CAPACITY);
     CHECK(one(OLD8(INV_A, "bloodgulch", "1", "0", "2", "1", "42"), 1) == CP_REASON_MODE);
     CHECK(one(OLD8(INV_A, "prisoner", "2", "0", "2", "1", "42"), 1) == CP_REASON_MAP);

@@ -12,6 +12,9 @@
 #include <stdint.h>
 
 #define OPENCE_SESSION_NETWORK_VERSION 42u
+/* Stock OpenCE's network version: the same admission layout and settings as 42; its host sends the legacy
+ * object, state and unit forms (kinds 2/5/6/7) that 42's compact kinds 96..101 are rebuilt into. Broadband only. */
+#define OPENCE_SESSION_NETWORK_LEGACY 41u
 #define OPENCE_SESSION_FRAME_MAX 4095u
 #define OPENCE_SESSION_SETTINGS_BYTES 13136u
 #define OPENCE_SESSION_FRAGMENT_BYTES 3584u
@@ -71,19 +74,19 @@ typedef struct {
     int16_t countdown, rejection_reason;
     uint8_t phase, error, machine, settings_valid, prepared;
     uint8_t settings_requested, player_requested, precached, start_requested;
+    uint8_t legacy; /* the host answered at OPENCE_SESSION_NETWORK_LEGACY (set by the transport from its advertisement) */
 #if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
     uint16_t network_version; /* per-connection; never inferred from a release label */
 #endif
 } opence_session_t;
 
 /* Layout selection is admission support, NOT simulation compatibility. Native
- * gameplay/content profiles remain v42-only (v42: the compact object and state forms, dce_compact.h) until separately implemented. */
+ * gameplay/content profiles are v42 (the compact object and state forms, dce_compact.h) and v41 (the legacy forms they are rebuilt into). */
 static inline unsigned opence_session_network(const opence_session_t *s) {
 #if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
-    return s && s->network_version == 32 ? 32u : OPENCE_SESSION_NETWORK_VERSION;
-#else
-    (void)s; return OPENCE_SESSION_NETWORK_VERSION;
+    if (s && (s->network_version == 32 || s->network_version == OPENCE_SESSION_NETWORK_LEGACY)) return s->network_version;
 #endif
+    return s && s->legacy ? OPENCE_SESSION_NETWORK_LEGACY : OPENCE_SESSION_NETWORK_VERSION;
 }
 static inline unsigned opence_session_settings_size(const opence_session_t *s) {
     return opence_session_network(s) == 32 ? 13120u : OPENCE_SESSION_SETTINGS_BYTES;

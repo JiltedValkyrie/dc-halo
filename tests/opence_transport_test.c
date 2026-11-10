@@ -134,8 +134,15 @@ static void fixtures(const char *path) {
     CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[3 + 56] = 1;
     CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_IN_GAME);
     opence_transport_close(&t);
+    /* A v41 host (stock OpenCE): joined on broadband, its session marked legacy; a modem refuses it (it needs 42's compact forms). */
     CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[93] = 41;
-    CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_VERSION); /* a v41 host: the update-your-disc refusal */
+    CHECK(step(&f, &t, &e) >= 0 && t.error == 0 && s.legacy && opence_session_network(&s) == 41 && opence_session_settings_size(&s) == 13136);
+    opence_transport_close(&t);
+    CHECK(load(&f, path)); setup(&f, &t, &s, NULL); t.slow_line = 1; f.advertisement[93] = 41;
+    CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_VERSION && !s.legacy);
+    opence_transport_close(&t);
+    CHECK(load(&f, path)); setup(&f, &t, &s, NULL);
+    CHECK(step(&f, &t, &e) >= 0 && !s.legacy && opence_session_network(&s) == 42);
     opence_transport_close(&t);
     CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[93] = 43;
     CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_VERSION); /* a newer one: the same */

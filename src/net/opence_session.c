@@ -47,7 +47,7 @@ int opence_session_init(opence_session_t *s, const char *machine_name,
 int opence_session_init_version(opence_session_t *s, const char *machine,
         const char *player, const uint8_t token[16], unsigned version) {
     if (!opence_session_init(s, machine, player, token)) return 0;
-    if (version != 32 && version != OPENCE_SESSION_NETWORK_VERSION) { fail(s, OPENCE_ERROR_STATE); return 0; }
+    if (version != 32 && version != OPENCE_SESSION_NETWORK_LEGACY && version != OPENCE_SESSION_NETWORK_VERSION) { fail(s, OPENCE_ERROR_STATE); return 0; }
     s->network_version = (uint16_t)version;
     return 1;
 }
