@@ -4,7 +4,7 @@ Build, versioning, profiling, map editor, probe images, perf notes. One row per 
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|
-| BLD-01 | BUILD.md | How to bake, build, stage and make an image; strict build requirements, self-checks, disc profiles | LIVING | 2026-11-04 | [BUILD.md](../BUILD.md) |
+| BLD-01 | BUILD.md | How to bake, build, stage and make an image; strict build requirements, self-checks, disc profiles, bake / build / test rules | LIVING | 2026-11-10 | [BUILD.md](../BUILD.md) |
 | BLD-02 | BUILDS.md | One row per image made (build number, commit, sha256, notes) | LIVING | 2026-11-04 | [BUILDS.md](../BUILDS.md) |
 | BLD-03 | VERSIONING.md | Version = percent, MP version, image names, CDI file names | LIVING | 2026-11-04 | [VERSIONING.md](../VERSIONING.md) |
 | BLD-04 | PERF_NOTES.md | Boot results and perf notes log | LIVING | 2026-11-04 | [PERF_NOTES.md](../PERF_NOTES.md) |

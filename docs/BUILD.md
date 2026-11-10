@@ -306,6 +306,47 @@ the repository; layout in `config/xppins.example.cfg`:
 - `make gallery` checks the staged gallery the same way (`verify_build_inputs.py --gallery-only`).
 - Read only, against any tree: `python tools/verify_build_inputs.py assets_build/disc assets_build --cdi out/halo-dce-v<NN>-b<N>.cdi` lists everything a numbered build would refuse.
 
+## Bake, build and test rules (learned the hard way)
+
+Written 2026-11-10 after the b10 / b11 / b12 night. Rulings: docs/EXECUTIVEACTIONS.md.
+
+Bake:
+- Never run one step of a bake chain alone. The campaign audio chain (audio, stitch-music, dialogue, aivox, footsteps, ambient,
+  weapon-audio, vehicle-audio, sfx, sfx-use ...) runs whole. The b10 images were broken by running `audio` alone (superseded).
+- Footsteps never go alone. The 22 table maps: `build_map.py --only footsteps,matfx,vehfx,sfx,sfx-use` (`sfx-use` reads the sfx
+  runtime_audit.json); on a vehicle map add `vehicle-audio` before `sfx`. a10 differs (A10_STEPS): footsteps, matfx, ambient,
+  weapon-audio, vehicle-audio, sfx, sfx-use, and NO vehfx.
+- A footsteps-only change needs NO `audio` step: footsteps reads the audio manifest and writes none.
+- Multiplayer maps hosted from Halo 2: `h2-ambience` runs after `ambient`, before `sfx`. Running `ambient` alone drops the hosted
+  arenas' ambience; `sfx` alone does not, so a footsteps rebake does not need `h2-ambience`.
+- After every bake: the post-bake shard run and the a10 display lock tests.
+- The bake record stores the generator file hashes per step. A stale record means rebake, not a hand edit.
+- The a10 pak golden is recaptured on purpose only, after an a10 models + bitmaps rebake, with an EXECUTIVEACTIONS entry.
+
+Pins:
+- `tests/test_mp_guest.py` holds a campaign-identity baseline that pins a commit hash. After any commit that changes campaign
+  tokens of `level.c`, `gameplay.c` or `gameplay.h`, move the baseline to that commit in the NEXT commit.
+- A comment-only change does not move it. Run `test_mp_guest` on every such commit.
+
+Test environment:
+- Export every key of `config/config.local` (KOS_BASE, KOS_CC_BASE, HALO2_XISO, HALO_XISO ...).
+- Put the repo and `tests` folders on PYTHONPATH.
+- MinGW `bin` FIRST on PATH: the Git Bash gcc fails silently otherwise.
+- TMP and TEMP on the data drive, never the system drive.
+- Full suite ALWAYS in 10 shards, never serial (48 min). A shard with MemoryError reruns only those modules, serially.
+- Real KOS compile flags are `-m4-single`. The `-m4-single-only` fallback hides compiler crashes; the Makefile guard refuses it.
+
+Images:
+- Commit the BUILDS rows BEFORE the next build: `tools/build_number.py` reads them.
+- Images only from a clean committed tree. Order: PARITYTEST, then TESTER. Never overwrite an image.
+- The pins file comes from `XP_OFFICIAL_PINS_FILE` in `config/config.local`: outside the repo, never in the repo or in a message.
+- Build of full / multiplayer adds `MP_CHUPATHINGY=1` and `DIRECTORY_CONSOLE_SETUP=1` itself (#249).
+
+Scratch:
+- All scratch on the data drive, under each session's own folder.
+- Lead recycles after each commit (sessions report "scratch done: paths"). Nothing is deleted from disk.
+- The recycle script refuses ReparsePoints, tracked edits and paths in use.
+
 ## Logo and menu labels
 
 Edit `tools/assets/data/menu_logo_white.png`, then run `python tools/extract-menu-graphics.py --logos-only` and rebuild.
