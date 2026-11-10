@@ -1,5 +1,5 @@
 /* F-FLASH-TUNE (her order 2026-11-10): the flashlight tuning rows of SETTINGS > DEBUG > RENDER (dev and PARITYTEST images only), so the beam can be
- * compared in the game: BEAM (three ready shapes), CORE (full strength this far off the aim), EDGE (the light ends), REACH, AMBER, POWER. This session only: no HALOCFG byte, every
+ * compared in the game: BEAM (four ready shapes), CORE (full strength this far off the aim), EDGE (the light ends), REACH, AMBER, POWER. This session only: no HALOCFG byte, every
  * boot starts at the defaults, and the defaults are the release look (flashlight.h: SPOT A, 14 / 30 degrees, 5 wu; FLASHLIGHT_TINT_G / _B, FLASHLIGHT_STRENGTH),
  * so a release image and an untouched dev image draw the same beam. Portable, no dependencies (menu.c, menu_draw.c, level.c and the host tests read it).
  * A row holds a step relative to its default (video_t flash_tune, 0 = the default), so a zeroed video_t is the release look. */
@@ -32,19 +32,28 @@ static inline int flt_move(int8_t *step, int row, int dir) {
     *step = (int8_t)(i - (int)flt_rows[row].def);
     return 1;
 }
-/* BEAM: the three ready shapes, widest first (CORE, EDGE, REACH values). XBOX is the ligh tag's cone, SPOT A the release look (her pick 2026-11-10), SPOT B tighter. */
-enum { FLT_BEAM_XBOX, FLT_BEAM_SPOT_A, FLT_BEAM_SPOT_B, FLT_BEAMS };
-static const uint8_t flt_beams[FLT_BEAMS][3] = { { 20, 45, 6 }, { 14, 30, 5 }, { 10, 22, 4 } };
-/* The shape the three rows hold, -1 when they match none (the row reads CUSTOM). */
+/* BEAM: the four ready shapes, widest first (a value a row, FLT_ROWS order). XBOX is the ligh tag's cone, SPOT A the release look (her pick 2026-11-10), SPOT C
+ * a narrow long warm beam (her ask 2026-11-10, a choice only: the default stays SPOT A), SPOT B tighter. FLT_ANY: the shape does not hold that row; choosing
+ * the shape puts it back at its default, and the row is not compared (AMBER and POWER may move under XBOX / SPOT A / SPOT B and the row still names it). */
+#define FLT_ANY (-1)
+enum { FLT_BEAM_XBOX, FLT_BEAM_SPOT_A, FLT_BEAM_SPOT_C, FLT_BEAM_SPOT_B, FLT_BEAMS };
+static const int16_t flt_beams[FLT_BEAMS][FLT_ROWS] = {
+    { 20, 45, 6, FLT_ANY, FLT_ANY }, { 14, 30, 5, FLT_ANY, FLT_ANY }, { 14, 22, 6, 150, 200 }, { 10, 22, 4, FLT_ANY, FLT_ANY } };
+/* The shape the rows hold, -1 when they match none (the row reads CUSTOM). */
 static inline int flt_beam_of(const int8_t step[FLT_ROWS]) {
-    for (int b = 0; b < FLT_BEAMS; b++)
-        if (flt_value(FLT_CORE, step[FLT_CORE]) == flt_beams[b][0] && flt_value(FLT_EDGE, step[FLT_EDGE]) == flt_beams[b][1] && flt_value(FLT_REACH, step[FLT_REACH]) == flt_beams[b][2]) return b;
+    for (int b = 0; b < FLT_BEAMS; b++) {
+        int r = 0;
+        while (r < FLT_ROWS && (flt_beams[b][r] == FLT_ANY || flt_value(r, step[r]) == flt_beams[b][r])) r++;
+        if (r == FLT_ROWS) return b;
+    }
     return -1;
 }
 static inline void flt_beam_set(int8_t step[FLT_ROWS], int beam) {
-    for (int r = FLT_CORE; r <= FLT_REACH; r++)
+    for (int r = 0; r < FLT_ROWS; r++) {
+        if (flt_beams[beam][r] == FLT_ANY) { step[r] = 0; continue; }
         for (int i = 0; i < (int)flt_rows[r].count; i++)
             if (flt_rows[r].value[i] == flt_beams[beam][r]) step[r] = (int8_t)(i - (int)flt_rows[r].def);
+    }
 }
 /* LEFT (dir -1: wider) or RIGHT (dir 1: tighter); from CUSTOM either way goes to SPOT A. 1 when the rows changed. */
 static inline int flt_beam_move(int8_t step[FLT_ROWS], int dir) {

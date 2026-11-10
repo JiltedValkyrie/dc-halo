@@ -2430,7 +2430,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!menu_dev_image || accept || !flt_move(&m->video.flash_tune[r], r, (movement & INPUT_LEFT) ? -1 : 1)) return MENU_SILENT;
                 break;
             }
-            case VROW_FLASH_BEAM:   /* the three ready shapes: sets CORE, EDGE and REACH */
+            case VROW_FLASH_BEAM:   /* the four ready shapes: sets CORE, EDGE and REACH (SPOT C also AMBER and POWER) */
                 if (!menu_dev_image || accept || !flt_beam_move(m->video.flash_tune, (movement & INPUT_LEFT) ? -1 : 1)) return MENU_SILENT;
                 break;
             case VROW_DEBUG_INFO:   /* OFF -> SIMPLE -> VERBOSE -> ASSETS -> FOGGY -> KOS; LEFT steps back */
