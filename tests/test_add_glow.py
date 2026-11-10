@@ -28,10 +28,35 @@ class AddGlowTests(unittest.TestCase):
     def test_one_x_one_and_unlit_white(self):
         draw = function("draw_regions")
         self.assertIn("m->add_full || (kind == 2 && shader < 32 && (m->add_glow >> shader & 1u)) ? GPU_TEXTURE_HDR(t, add_full)", draw)
-        self.assertIn("shader < 32 && (m->add_glow >> shader & 1u) ? add_glow_white :", draw)
+        self.assertIn("shader < 32 && (m->add_glow >> shader & 1u) ? (m == gen_glow_m ? gen_glow_tint : add_glow_white) :", draw)   # white, but a just-hit generator (F-GENSHIELD-RED)
         self.assertIn("static const float add_glow_white[3] = { 1.0f, 1.0f, 1.0f };", LEVEL)
         # the tint path is the unlit one: fr = brightness x the tint, never the object lighting
         self.assertIn("else if (draw_tint) { fr = brightness * draw_tint[0];", LEVEL)
+
+
+class GeneratorRedTests(unittest.TestCase):
+    """#141 F-GENSHIELD-RED: a hit generator shield shifts to red, the same baked texture under a flat tint (Gouache's verdict). OpenCE: stage 3 of `generator shield`
+    mixes the change colour C to color1 red by A out = recent shield damage (1.0 on a shield hit, damage.c:994; minus 1/60 a tick, damage.c:2165-2183)."""
+
+    def test_recent_damage_counter(self):
+        self.assertIn("#define SHIELD_GEN_RECENT_TICKS 60u", LEVEL)                       # 1/60 a tick
+        self.assertIn("static uint8_t shield_gen_recent[SHIELD_GEN_MAX];", LEVEL)         # a byte a generator, beside the 8 B rows
+        self.assertIn("shield_gen_recent[g] = SHIELD_GEN_RECENT_TICKS;", function("shield_gen_damage"))   # any shield hit
+        tick = function("shield_gens_tick")
+        self.assertLess(tick.index("if (shield_gen_recent[g]) shield_gen_recent[g]--;"), tick.index("if (!r || s->shield >= 1.0f) continue;"))   # it decays on a whole shield too
+        self.assertIn("static void shield_gens_bind(void) {\n    shield_gen_count = 0;\n    memset(shield_gen_recent, 0, sizeof(shield_gen_recent));", LEVEL)   # a BSP load: at rest
+        self.assertIn("shield_gen_recent[g] = 0;", function("shield_gens_reset"))          # a checkpoint revert: at rest
+        self.assertEqual(LEVEL.count("shield_gen_recent["), 7)                            # the array, set, decay (x2), reset, the draw's two reads: nothing in gameplay reads it
+
+    def test_tint_is_white_to_red_and_only_the_generator(self):
+        glow = function("shield_gen_glow")
+        self.assertIn("if (!shield_gen_recent[g]) return;", glow)                         # at rest: white, nothing set
+        self.assertIn("gen_glow_tint[0] = 1.0f;", glow)
+        self.assertIn("gen_glow_tint[1] = gen_glow_tint[2] = 1.0f - p;", glow)            # lerp(white, (1, 0, 0), P): no hue of our own
+        swap = function("shield_gen_swap")
+        self.assertLess(swap.index("gen_glow_m = NULL;"), swap.index("if (!shield_gen_count"))   # every placement starts white, also with no generators
+        self.assertIn("if (!depleted) { shield_gen_glow(m, g); return 0; }", swap)        # a standing generator only
+        self.assertEqual(LEVEL.count("gen_glow_m = "), 2)                                 # NULL, and the generator's model: the dropship's field stays white
 
 
 if __name__ == "__main__":
