@@ -130,6 +130,8 @@ static inline mp_bot_skill_t mp_bot_skill(int skill) {
 #define MP_BOT_STUCK_TICKS 60          /* alive, not SPAWN, and no 0.5 wu of progress for 2 s: a stand-still (mp_bot_stuck) */
 #define MP_BOT_STUCK_WU 0.5f
 #define MP_BOT_WALL_HOLD_TICKS 150      /* #40: a chase that was BLOCKED stands and fires this long (5 s) before it walks at the target again: the target is where no route goes (a deck above, a pocket below) */
+#define MP_BOT_PUSH_TICKS 30           /* #256 (her rule 2026-11-10): a walk pushing against something with no 0.5 wu of progress for 1 s is BLOCKED (MP_BOT_STUCK_TICKS names a hold) */
+#define MP_BOT_UNSTICK_TRIES 8         /* #256: the random ways an unstick tries, 45 degrees apart from a random start */
 #define MP_BOT_UNSTICK_TICKS 20        /* a blocked walk: the route and goal are dropped and it walks 2 wu for 0.67 s (mp_bot_unstick_kind: over, under, around), then plans again */
 enum { MP_UNSTICK_HOP, MP_UNSTICK_CROUCH, MP_UNSTICK_AROUND };   /* #169 S1: the recoveries of a life in turn (a player hops a lip, crouches under a pipe, then turns away) */
 static inline unsigned mp_bot_unstick_kind(unsigned stuck_n) { return stuck_n ? (stuck_n - 1u) % 3u : MP_UNSTICK_AROUND; }
@@ -247,6 +249,7 @@ typedef struct {
     uint8_t tb_n;                   /* crouch pairs still to do (0 = no sequence) */
     uint8_t stuck_why;              /* #40: MP_STUCK_* of the stand-still now (NONE while it makes progress); stuck_n: blocked recoveries this life */
     uint8_t stuck_n, stuck_walk;    /* stuck_walk: ticks it walked since the last progress (a hold before a walk does not count) */
+    uint8_t unstick_kind;           /* #256: MP_UNSTICK_* of the walk now (a hop or crouch whose way is shut turns AROUND) */
     float stuck_ref[2];            /* where the last 0.5 wu of progress ended, and when */
     int32_t stuck_tick, unstick_until;
     int32_t dwell_until;            /* #169 S2: it stands at the wander node it reached until here (0: not stopped there yet) */
@@ -954,12 +957,28 @@ static inline void mp_bot_avoid(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
  * recoveries of a life take turns, the way it was going with a hop (a lip, a step: the level checks the room, mp_level_hop_room), the way it was going crouched
  * (a pipe, a low gap: the crouch capsule), then one random way (as before). A hold the brain chose (a follower beside its mate, a cautious watch, a teabag) is
  * named, not changed. Halo: DCE DEPARTURE (OpenCE has no bots); the FIREFIGHT bots' own stuck detour is src/ai.c's (ai_chase_steer). */
+/* #256 (her rule 2026-11-10: a bot pushing against something goes a random way after about 1 s, "as long as it is not a cliff"): 1 when a 2 wu walk along unit
+ * `dir` is open at `h` wu above the feet and has floor under 1 and 2 wu (a ray through the feet height hits: mp_level_hop_room's ledge test). No los (the brain
+ * without a world): 1. Up to 3 rays, once a recovery. */
+#define MP_BOT_OPEN_HIGH_WU 0.45f   /* chest: a wall, a crate, a vehicle shut it; a lip under it does not (the hop) */
+#define MP_BOT_OPEN_LOW_WU 0.2f     /* knees: a pipe or a beam above it does not shut it (the crouch) */
+static inline int mp_bot_way_open(const mp_bot_world_t *w, const float me[3], shz_vec2_t dir, float h) {
+    if (!w->los) return 1;
+    const float a[3] = { me[0], me[1], me[2] + h }, e[3] = { me[0] + dir.x * 2.0f, me[1] + dir.y * 2.0f, me[2] + h };
+    if (!w->los(w->user, a, e)) return 0;
+    for (int k = 1; k <= 2; k++) {
+        const float x = me[0] + dir.x * (float)k, y = me[1] + dir.y * (float)k;
+        const float from[3] = { x, y, me[2] + 0.5f }, to[3] = { x, y, me[2] - 0.25f };
+        if (w->los(w->user, from, to)) return 0;   /* nothing under it: a ledge */
+    }
+    return 1;
+}
 static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_t *o) {
     const float *me = w->body[b->self].pos;
     if (!w->stuck_watch) return;
     if (w->tick < b->unstick_until) {
         o->move = 1;
-        o->crouch = mp_bot_unstick_kind(b->stuck_n) == MP_UNSTICK_CROUCH;
+        o->crouch = b->unstick_kind == MP_UNSTICK_CROUCH;
         o->move_to[0] = me[0] + b->unstick_dir[0] * 2.0f; o->move_to[1] = me[1] + b->unstick_dir[1] * 2.0f; o->move_to[2] = me[2];
         return;
     }
@@ -972,7 +991,7 @@ static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
         return;
     }
     if (b->stuck_why != MP_STUCK_NONE && b->stuck_why != MP_STUCK_BLOCKED) b->stuck_why = MP_STUCK_NONE;   /* the hold ended: it walks again */
-    if (++b->stuck_walk < MP_BOT_STUCK_TICKS) return;
+    if (++b->stuck_walk < MP_BOT_PUSH_TICKS) return;
     b->stuck_walk = 0;
     b->stuck_why = MP_STUCK_BLOCKED;
     if (b->stuck_n < 255) b->stuck_n++;
@@ -987,14 +1006,29 @@ static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
     b->goal_item = -1; b->goal_node = MP_NAV_NONE; b->goal_pos[0] = 3.4e38f;
     b->route_n = b->route_i = 0; b->need_route = b->route_more = b->plan_failed = 0;
     b->repos_tick = w->tick;   /* a blocked strafe turns */
-    const shz_sincos_t d = shz_sincosf(mp_bot_rand(b) * 6.2831853f);
-    const unsigned kind = mp_bot_unstick_kind(b->stuck_n);
+    unsigned kind = mp_bot_unstick_kind(b->stuck_n);
     const shz_vec2_t way = shz_vec2_init(o->move_to[0] - me[0], o->move_to[1] - me[1]);
     const float len = shz_vec2_magnitude(way);
-    const shz_vec2_t dir = kind != MP_UNSTICK_AROUND && len > 0.05f ? shz_vec2_scale(way, 1.0f / len) : shz_vec2_init(d.cos, d.sin);   /* over / under: the way it was going */
+    shz_vec2_t dir = shz_vec2_init(0.0f, 0.0f);
+    int open = 0;
+    if (kind != MP_UNSTICK_AROUND && len > 0.05f) {   /* over / under: the way it was going, when that way is open above a lip (hop) or under a pipe (crouch) */
+        dir = shz_vec2_scale(way, 1.0f / len);
+        open = mp_bot_way_open(w, me, dir, kind == MP_UNSTICK_HOP ? MP_BOT_OPEN_HIGH_WU : MP_BOT_OPEN_LOW_WU);
+    }
+    if (!open) {   /* #256 her rule: one random way that is open and has floor (never off a ledge) */
+        kind = MP_UNSTICK_AROUND;
+        const float start = mp_bot_rand(b) * 6.2831853f;
+        for (int t = 0; t < MP_BOT_UNSTICK_TRIES && !open; t++) {
+            const shz_sincos_t d = shz_sincosf(start + (float)t * (6.2831853f / MP_BOT_UNSTICK_TRIES));
+            dir = shz_vec2_init(d.cos, d.sin);
+            open = mp_bot_way_open(w, me, dir, MP_BOT_OPEN_HIGH_WU);
+        }
+    }
+    b->stuck_tick = w->tick;   /* the next second counts from here */
+    if (!open) { o->move = 0; return; }   /* boxed in on every side, or ledges all round: it stands this second and tries again */
+    b->unstick_kind = (uint8_t)kind;
     b->unstick_dir[0] = dir.x; b->unstick_dir[1] = dir.y;
     b->unstick_until = w->tick + MP_BOT_UNSTICK_TICKS;
-    b->stuck_tick = w->tick;   /* the next 2 s count from here */
     o->move = 1;
     o->hop = kind == MP_UNSTICK_HOP;   /* one hop as it sets off (the level lifts it only with room over the head and a floor ahead) */
     o->crouch = kind == MP_UNSTICK_CROUCH;
@@ -1091,7 +1125,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     mp_bot_climb(b, w, o);
     mp_bot_stuck(b, w, o);
     mp_bot_avoid(b, w, o);
-    if (o->move && !(w->tick < b->unstick_until && mp_bot_unstick_kind(b->stuck_n) == MP_UNSTICK_CROUCH)) o->crouch = 0;   /* a bot that walks (a grenade to run from) stands; #169 S1: the crouched recovery walk stays down */
+    if (o->move && !(w->tick < b->unstick_until && b->unstick_kind == MP_UNSTICK_CROUCH)) o->crouch = 0;   /* a bot that walks (a grenade to run from) stands; #169 S1: the crouched recovery walk stays down */
     if (o->move && mp_bot_low_link(b, w, o)) o->crouch = 1;   /* F-MP-NAV-CROUCH: under a low beam (look only) */
 }
 

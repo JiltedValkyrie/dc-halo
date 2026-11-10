@@ -6,13 +6,17 @@
 static int failures;
 #define CHECK(c, msg) do { if (!(c)) { failures++; fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, msg); } } while (0)
 
-/* the world's rays: a wall on the plane x = wall_x (when on) blocks every segment that crosses it */
+/* the world's rays: a wall on the plane x = wall_x (when on) blocks every segment that crosses it; the floor z = 0 (when on, where y >= floor_ymin) blocks
+ * a segment through it (#256: the unstick's ledge test looks for it under the next two steps) */
 static int wall_on;
 static float wall_x;
+static int floor_on = 1;
+static float floor_ymin = -1.0e9f;
 static int rays_cast;
 static int los(void *user, const float a[3], const float b[3]) {
     (void)user;
     rays_cast++;
+    if (floor_on && (a[2] < 0.0f) != (b[2] < 0.0f) && a[1] >= floor_ymin) return 0;
     return !(wall_on && ((a[0] < wall_x) != (b[0] < wall_x)));
 }
 
@@ -712,7 +716,7 @@ int main(void) {
             if (world.tick % 30 == 0) mp_bot_plan(&b, &world, &work, 0);
             if (b.stuck_why == MP_STUCK_BLOCKED) { blocked_at = world.tick; goal_before = g; }
         }
-        CHECK(blocked_at >= MP_BOT_STUCK_TICKS && blocked_at <= MP_BOT_STUCK_TICKS + MP_BOT_SPAWN_TICKS + 2, "no progress for 2 s while walking: BLOCKED");
+        CHECK(blocked_at >= MP_BOT_PUSH_TICKS && blocked_at <= MP_BOT_PUSH_TICKS + MP_BOT_SPAWN_TICKS + 2, "#256: no progress for 1 s while walking: BLOCKED");
         CHECK(goal_before != MP_NAV_NONE && b.goal_node == MP_NAV_NONE && b.route_n == 0 && b.stuck_n == 1, "route and goal dropped, one recovery");
         CHECK(o.move && fabsf(shz_sqrtf((o.move_to[0] - 1.0f) * (o.move_to[0] - 1.0f) + (o.move_to[1] - 1.0f) * (o.move_to[1] - 1.0f)) - 2.0f) < 0.01f, "walks 2 wu one way");
         CHECK(o.hop && !o.crouch, "#169 S1: the first recovery hops as it sets off");
@@ -739,6 +743,38 @@ int main(void) {
         CHECK(b.stuck_why == MP_STUCK_NONE, "progress: no stand-still");
         world.nav = NULL;
     }
+    /* #256 (her rule 2026-11-10: a bot pushing against something goes a random way after about 1 s, never off a cliff): a wall 0.5 wu ahead (the hop's way is shut at the
+     * chest), a ledge 0.5 wu to its -y side. Every recovery walks an open way with floor: not into the wall, not over the ledge. Boxed in with no floor anywhere: it stands. */
+    {
+        reset(1);
+        world.nav = NULL; world.stuck_watch = 1;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 3);
+        b.state = MP_BOT_ROAM;
+        body[0].pos[0] = 1.0f; body[0].pos[1] = 1.0f;
+        wall_on = 1; wall_x = 1.5f; floor_ymin = 0.5f;
+        int recoveries = 0, bad = 0, first = -1, hopped = 0;
+        for (world.tick = 1; world.tick < 3000 && recoveries < 24; world.tick++) {
+            memset(&o, 0, sizeof(o));
+            o.move = 1; o.move_to[0] = 3.0f; o.move_to[1] = 1.0f;   /* it keeps pushing at the wall */
+            const uint8_t n = b.stuck_n;
+            mp_bot_stuck(&b, &world, &o);
+            if (b.stuck_n == n) continue;
+            recoveries++;
+            if (first < 0) first = world.tick;
+            hopped += o.hop;
+            const float dx = (o.move_to[0] - 1.0f) * 0.5f, dy = (o.move_to[1] - 1.0f) * 0.5f;
+            if (!o.move || dx >= 0.25f || dy < -0.25f) bad++;
+        }
+        CHECK(first >= MP_BOT_PUSH_TICKS - 1 && first <= MP_BOT_PUSH_TICKS + 1, "#256: BLOCKED after 1 s of pushing");
+        CHECK(recoveries == 24 && bad == 0, "#256: every recovery walks an open way with floor (not the wall, not the ledge)");
+        CHECK(hopped == 0, "#256: the hop's way is shut by the wall: no hop into it");
+        floor_on = 0;   /* no floor anywhere (ledges all round) */
+        const uint8_t n = b.stuck_n;
+        b.unstick_until = 0;
+        for (int k = 0; k < MP_BOT_PUSH_TICKS; k++) { world.tick++; memset(&o, 0, sizeof(o)); o.move = 1; o.move_to[0] = 3.0f; o.move_to[1] = 1.0f; mp_bot_stuck(&b, &world, &o); }
+        CHECK(b.stuck_n == n + 1 && !o.move && b.unstick_until <= world.tick, "#256: no open way with floor: it stands and tries again");
+        floor_on = 1; floor_ymin = -1.0e9f; wall_on = 0;
+    }
     /* #40 (her three recorded matches: 50 of 72 BOT stuck rows were a chase with route 0/0): a hunter whose target sits where no route goes walks at the wall, is BLOCKED after
      * MP_BOT_STUCK_TICKS, and (before) walked at it again at once, 22 recoveries a match. Now a BLOCKED chase holds MP_BOT_WALL_HOLD_TICKS (no hunt walk, still aiming), then hunts again */
     {
@@ -761,7 +797,7 @@ int main(void) {
         }
         CHECK(first > 0 && b.state == MP_BOT_ENGAGE, "the chase was BLOCKED once");
         CHECK(walked_in_hold == 0, "after the recovery walk it stands and holds for MP_BOT_WALL_HOLD_TICKS: no hunt walk at the wall");
-        CHECK(second >= first + MP_BOT_WALL_HOLD_TICKS + MP_BOT_STUCK_TICKS - 2 && b.stuck_n <= 4, "then it hunts again (and is blocked again after 2 s): one recovery a 7-9 s, not one a 2.7 s");
+        CHECK(second >= first + MP_BOT_WALL_HOLD_TICKS + MP_BOT_PUSH_TICKS - 2 && b.stuck_n <= 5, "then it hunts again (and is blocked again after 1 s): one recovery about every 6.7 s, not one a 1.7 s");
         wall_on = 0;
         body[1].vel[0] = 0.0f;
     }
