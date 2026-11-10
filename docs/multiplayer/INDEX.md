@@ -4,6 +4,7 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|
+| MP-XP-FIRST-PLAYTEST | Crossplay first playtest (Flycast BBA to lamb2k's server) | b12 menu steps, grey rows and failure cards, what to log, six questions for lamb2k; from source, not booted | LIVING | 2026-11-10 | [Playtest](../archive/multiplayer/CROSSPLAY_FIRST_PLAYTEST.md) |
 | F-XP-LIVE-JOIN | Live v42 join checks | Shaped 3360/1440 fresh-boot lobby joins accepted; clean-client, same-process redial and hardware remain open | PARTLY | 2026-11-09 | [Evidence](../archive/multiplayer/V42_RESUME_20261109.md#fresh-join-evidence) |
 | F-XP-DC-HOST | DC host comparison | v7/v42 source map, current packet sizes and ranked experiments; paired baseline and build approval pending | PARTLY | 2026-11-09 | [Comparison](../archive/multiplayer/V42_RESUME_20261109.md#dc-host-versus-opence-server-source-map) |
 | MP-XP-PR-GUIDE | Cross-play PR series guide | Seven PRs A-D4 for the maintainer: order, review ranges, server pairing, disc files, tests, scan status | LIVING | 2026-11-09 | [Guide](../archive/multiplayer/CROSSPLAY_PR_GUIDE_20261109.md), [security](../archive/multiplayer/reviews/XP_SCAN_SECURITY_20261109.md), [perf](../archive/multiplayer/reviews/XP_SCAN_PERF_20261109.md), [SH4ZAM](../archive/multiplayer/reviews/XP_SCAN_SH4ZAM_20261109.md) |
