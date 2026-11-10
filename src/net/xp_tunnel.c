@@ -11,7 +11,7 @@ enum {
     P_PING = 1, P_PONG, P_DATAGRAM, P_STREAM, P_BYE,
     S_OPEN = 'O', S_DATA = 'D', S_CLOSE = 'C', CHUNK = 1024, STREAM_WINDOW = 64,
     KCP_WINDOW = 32, KCP_MTU = 1200,
-    PUNCH_MS = 200, PING_MS = 1000, SWITCH_MS = 3000, PEER_MS = 20000, PUNCH_LIMIT_MS = 30000,
+    PUNCH_MS = 200, PING_MS = 1000, SWITCH_MS = 3000, PEER_MS = 30000, PUNCH_LIMIT_MS = 30000,
     JOIN_LIMIT_MS = 90000, JOIN_MS = 2000, RENONCE_MS = 20000, STUN_RETRY_MS = 500, STUN_TRIES = 6,
     BROKER_CONNECT_MS = 10000, BROKER_RETRY_MS = 5000, BROKER_PING_MS = 30000,
     BROKERS = 2, IN_BYTES = 1024, OUT_BYTES = 768, TOPIC = 40, MAX_MESSAGE = 512,
@@ -536,7 +536,7 @@ static void signal_update(xp_tunnel_t *t) {
     } else if (over(t, t->offered, PUNCH_LIMIT_MS)) { fail(t, XP_FAIL_NAT); return; }
     stun_update(t);
     if (!stun_settled(s)) return;
-    for (i = 0; i < BROKERS && t->state == XP_REACHING; i++) {
+    for (i = 0; i < BROKERS && i < s->servers.broker_count && t->state == XP_REACHING; i++) { /* same client id: one link per listed broker */
         broker_update(t, &s->brokers[i]);
         ready |= s->brokers[i].state == B_READY;
     }
