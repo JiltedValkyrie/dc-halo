@@ -38,7 +38,6 @@ _Static_assert(sizeof(dcvq_row_t) == 12, "DCVQ row");
 _Static_assert(sizeof(dcvp_header_t) == 32, "DCVP header");
 _Static_assert(sizeof(dcvp_key_t) == 14, "DCVP key");
 
-#define NO_FOCUS_RADIUS2 1.0e30f
 #define REST_POINT_V2 0.0011111111f          /* physics_compute_new: a point is at rest below this |v|^2 */
 #define REST_LIN_V2 0.0011111111f            /* physics_update_new */
 #define REST_ANG_V2 0.0027415568f

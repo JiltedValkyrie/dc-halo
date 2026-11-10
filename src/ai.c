@@ -11,7 +11,6 @@
 #define MAX_PATH 8
 #define ARRIVE_RADIUS 0.12f          /* the smallest destination tolerance: a set radius atom widens it */
 #define PATH_ARRIVE 0.15f            /* a path waypoint is passed this close (actor_moving.c:2150 step_reached: 0.15 wu; was 0.35) */
-#define SKIP_PERIOD 8                /* unused since PERF_PLAN phase 6 item 4: the corner skip sweeps once per waypoint (steer) */
 #define PLAN_RETRY_TICKS 15          /* a path search that found no route is made again after half a second (it was cached for good) */
 #define STUCK_WINDOW 30              /* ticks between the progress checks of a unit that is told to go somewhere */
 #define STUCK_MIN_PROGRESS 0.12f     /* wu: a unit that covered less than this in a window is stuck (a hunter walks 0.55 wu in 30 ticks, a marine 1.0) */
@@ -624,11 +623,11 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
     while (nc->index < nc->count && dist2d(a->pos, nc->pts[nc->index]) < PATH_ARRIVE) { nc->index++; nc->phase = 0; }
     /* Path smoothing (path_smoothing.c:587): a waypoint is dropped when the BODY can walk straight to the one after it (the last waypoint: to the
      * destination). WP7: this swept a zero radius ray before, which cut corners the 0.2 wu body then rubbed against. Dreamcast: tested once on
-     * every new waypoint and then every SKIP_PERIOD ticks, not every tick (PERF_PLAN phase 7 item 4), and only while a body trace is supplied.
+     * every new waypoint and then every 8 ticks, not every tick (PERF_PLAN phase 7 item 4), and only while a body trace is supplied.
      * PERF_PLAN phase 6 item 4 (OpenCE re-verified 2026-10-19): OpenCE smooths a path once, when it is built (path.c:949 path_smooth, on the
      * pathfinding surface, no ray), and its per-tick steering is 2D math only (actor_moving.c:2104-2164 actor_destination_update: a step is
      * reached within 0.15 wu, or 0.25 wu across the next step while movement is thwarted). So the body sweep runs once per waypoint (a new plan
-     * or a reached waypoint), never again while the unit walks the same leg; SKIP_PERIOD no longer re-tests. */
+     * or a reached waypoint), never again while the unit walks the same leg; the 8 tick re-test is gone. */
     if (w && w->body_trace && nc->index < nc->count && nc->phase == 0) {
         if (!skip_budget_per_tick || skip_budget_left > 0 || nc->skip_wait >= SKIP_MAX_WAIT) {
             nc->phase = 1; nc->skip_wait = 0;
