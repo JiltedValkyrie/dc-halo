@@ -390,6 +390,30 @@ class VerifyBuildInputsTests(unittest.TestCase):
         bad = self.assertRefused("bloodgulch: vehcoll.pak was baked with another tools/assets/convert_vehicle_collision.py")
         self.assertTrue(any(b.startswith("bloodgulch:") and "--map bloodgulch --only vehicle-collision" in b for b in bad), bad)
 
+    def stage_hulls(self, parts):
+        """A staged Blood Gulch with vehicles: a vehcoll.pak of three types holding `parts` hull parts each (0: the 48 B pre-hull bake of issue #100)."""
+        pak = struct.pack("<4s3I", b"DCVC", 1, 3, 0) + b"".join(struct.pack("<II", parts * i, parts) for i in range(3)) + b"\0" * (8 + 88 * 3 * parts)
+        s = self.fx.disc / "bloodgulch"
+        put(s / "vehcoll.pak", pak, NEW)
+        put(s / "vehfeat.pak", b"VF", NEW)
+        put(s / "vehicles.bin", b"DCVH", NEW)
+        return pak
+
+    def test_match_map_with_hull_parts_passes(self):
+        self.stage_hulls(9)
+        bad, _ = self.fx.check()
+        self.assertFalse([b for b in bad if b.startswith("bloodgulch:")], bad)
+
+    def test_match_map_48_byte_vehcoll_without_hulls_is_refused(self):
+        self.assertEqual(len(self.stage_hulls(0)), 48)
+        bad = self.assertRefused("bloodgulch: vehcoll.pak (48 B) has no hull parts")
+        self.assertTrue(any("--map bloodgulch --only vehicle-collision" in line for line in bad), bad)
+
+    def test_match_map_missing_vehfeat_is_refused(self):
+        self.stage_hulls(9)
+        os.remove(self.fx.disc / "bloodgulch" / "vehfeat.pak")
+        self.assertRefused("bloodgulch: vehicles.bin is staged but vehfeat.pak is not")
+
     def test_record_step_needs_a_fresh_output(self):
         d = self.fx.built / "a10"
         os.remove(d / vbi.RECORD)

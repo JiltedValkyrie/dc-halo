@@ -66,6 +66,13 @@ class Glue(unittest.TestCase):
         tick = self.level
         self.assertLess(tick.index("w.item_count = mp_level_bot_flips(r, spots, base, n);"), tick.index("mp_bots_think(r->bot + base, bots, &w, r->self + base"))
         self.assertLess(tick.index("mp_bots_think(r->bot + base, bots, &w, r->self + base"), tick.index("mp_level_bot_flip_act(r, spots, base, n);"))
+    def test_splat_credit_in_local_matches_too(self):
+        """Issue #100 (Flycast, offline Blood Gulch): the driver's run-over killed the bot with attacker none, so no kill was scored. The driver owns it in a local
+        match (mp_mode 1) as on the host (2); the empty-vehicle note writes the online tail, which only a network match allocates."""
+        self.assertIn("mp_nv_runover = mp_mode != 0;", self.body("static void vehicle_runover_frame(void) {"))
+        damage = self.body("static void mp_level_on_damage(")
+        self.assertIn("else if (mp_mode == 2 && v >= 0", damage)
+        self.assertNotIn("mp_nv_runover = mp_mode == 2;", self.level)
 
     def test_every_vehicle_online(self):
         """F-NET-VEH-ALL: both ends take the set from the ticket; a guest keeps its AI guard through populate_actors."""
