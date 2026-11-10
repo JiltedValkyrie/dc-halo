@@ -76,7 +76,14 @@ class ScreenFeatherTests(unittest.TestCase):
 
     def test_wiring(self):
         self.assertIn("0.085f", define("SCREEN_FEATHER_BAND"))   # 7-10% of the pane (the user's ask)
-        self.assertIn("0.1f", define("SCREEN_FEATHER_FLOOR"))    # 10% inside
+        self.assertIn("0.1f", define("SCREEN_FEATHER_FLOOR"))    # 10% inside: every screen pane but one
+        self.assertEqual("#define SCREEN_GLASS_INSIDE 1.0f", define("SCREEN_GLASS_INSIDE"))   # #255 F-BRIDGE-GLASS (her order 2026-11-10): 100% inside, the a10 bridge main screen only
+        self.assertIn('#define SCREEN_GLASS_OPEN_SHADER "levels\\\\a10\\\\shaders\\\\monitor huge"', LEVEL)   # scoped by the shader's tag name (Senior's review): not fb_monitor, not any other pane
+        self.assertIn("return name && !strcmp(name, SCREEN_GLASS_OPEN_SHADER);", function("shader_screen_open"))
+        self.assertIn("screen_inside = (m->screen_open >> shader & 1u) ? SCREEN_GLASS_INSIDE : SCREEN_FEATHER_FLOOR;", LEVEL)
+        self.assertEqual(LEVEL.count("SCREEN_GLASS_INSIDE :"), 1)   # one place picks it
+        inside = re.findall(r"shz_lerpf\(\s*(\w+),\s*1\.0f,\s*1\.0f - shz_saturatef\(e\)\)", function("screen_feather_part"))
+        self.assertEqual(inside, ["screen_inside"])   # the only inside level of the pane (tint, diffuse and reflection all read it)
         load = function("load_model")
         self.assertIn("if (i < 32 && shader_screen_name(m, i)) m->screen_glass |= 1u << i;", load)
         regions = function("draw_regions")
