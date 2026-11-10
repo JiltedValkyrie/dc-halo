@@ -29985,6 +29985,9 @@ static int actor_move(void *user,float pos[3],const float delta[3]) {
     if(amove_on()) amove_add_us((uint32_t)(t1-t0));
     return blocked;
 }
+#if DCE_MULTIPLAYER
+static float actor_move_pitch;   /* #227 CLIMB: set around one bot step only */
+#endif
 /* gameplay_world_t.move_actor: the walking actor in `slot` (gameplay.c move_actor and the melee advance). */
 static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]) {
     if(slot>=0 && slot<GP_MAX_ACTORS && !amove_on()) {   /* the fallback mover: the hull it boards or rides is not a wall to it (vehicle_walk_ignore) */
@@ -29998,6 +30001,9 @@ static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]
     const cp_ctx_t cp_before=cp_ctx;CP_SET(CW_ACTOR0+gameplay.actors[slot].kind,slot);unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_WALK,t0);
     PERF_ADD(trace_move);
     amove_body_t who=actor_who(&gameplay.actors[slot]);
+#if DCE_MULTIPLAYER
+    who.pitch=actor_move_pitch;   /* #227 CLIMB: a match bot's look on a ladder (mp_level_bot_act), else 0 */
+#endif
     int blocked=bip_step((unsigned)slot,&who,pos,delta);
     uint64_t t1=timer_us_gettime64();
     PHYS_LEAVE(t1);frame_profile_enter(&frame_profile,job,t1);cp_ctx=cp_before;
@@ -45051,6 +45057,7 @@ static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death soun
 #define MP_LEVEL_BOTS (MP_MAX_PLAYERS - 1)
 #define MP_LEVEL_STUCK_ROWS 24     /* #40: BOT stuck rows a match */
 #define MP_LEVEL_GOAL_ROWS 32      /* #228 / #233: BOT goal rows a match (PARITYTEST images only, SERIAL_VERBOSE); their own cap, the stuck rows keep theirs */
+#define MP_LEVEL_CLIMB_PITCH 0.7f /* #227 CLIMB: rad, a bot's look up / down on a ladder (40 degrees; any pitch climbs, the z of the move is x5; HYPOTHESIS) */
 #define MP_LEVEL_RAYS 4           /* sight rays a tick for all the bots (mp_bots_think turns the first bot; HYPOTHESIS, Junior measures the ms on hardware) */
 #define MP_LEVEL_DANGERS 8          /* live grenades the bots test a tick (mp_bot_avoid; the rest are not seen) */
 #define MP_TELE_MAX 32               /* F15.tele: 'teleport from' flags kept a map (Chiron TL-34 has 30 pairs, the most); more: the load row says how many were dropped */
@@ -47476,7 +47483,7 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     const mp_bot_out_t *o = &r->out[b];
     a->target = -2; a->last_seen = 0.0f;   /* no campaign target, ever (firefight_range_spawn) */
     const float eye[3] = { a->pos[0], a->pos[1], a->pos[2] + MP_BOT_EYE_WU };
-    if (o->aim) {
+    if (o->aim && !o->climb) {   /* #227 CLIMB: on a ladder it faces the ladder */
         const float dx = o->aim_at[0] - eye[0], dy = o->aim_at[1] - eye[1], dz = o->aim_at[2] - eye[2];
         a->yaw = mp_level_turn(a->yaw, shz_atan2f(dy, dx), MP_LEVEL_TURN);
         r->pitch[b] = mp_level_turn(r->pitch[b], shz_atan2f(dz, shz_vec2_magnitude(shz_vec2_init(dx, dy))), MP_LEVEL_TURN);
@@ -47494,7 +47501,9 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     else a->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
     if (delta[0] != 0.0f || delta[1] != 0.0f) {
         const float was[3] = { a->pos[0], a->pos[1], a->pos[2] };
+        actor_move_pitch = (float)o->climb * MP_LEVEL_CLIMB_PITCH;
         actor_move_slot(NULL, s, a->pos, delta);
+        actor_move_pitch = 0.0f;
         for (int k = 0; k < 3; k++) a->vel[k] = a->pos[k] - was[k];   /* per tick: the lead of shots at it, the walk clip */
         a->move_dir = mp_body_move_dir(delta[0], delta[1], a->yaw);   /* F15.h: the throttle against the facing (bipeds.c:3597-3625): a strafe plays move-left / right */
         a->state = GP_MOVE;
@@ -48760,7 +48769,7 @@ static void mp_level_step(mp_run_t *r) {
         mp_bot_out_t *o = &r->out[b];
         if (o->fire || !m->game.p[b + 1].alive || mp_bot_unreachable(&r->bot[b], w.tick) || !mp_level_mode_goal(r, b + 1, goal, &hold)) continue;   /* #227: no route to it: its own roam */
         if (hold) o->move = 0;
-        else mp_bot_go(&r->bot[b], &w, goal, o);
+        else { mp_bot_go(&r->bot[b], &w, goal, o); mp_bot_climb(&r->bot[b], &w, o); }   /* #227 CLIMB: the type's route takes ladders too */
     }
     mp_level_tele_steer(r, base, bots);
     if (w.nav) mp_bots_plan_one(r->bot + base, bots, &w, r->work, 1);

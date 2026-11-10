@@ -255,6 +255,12 @@ static void build_input(bipmove_input_t *in, const bipmove_actor_t *st, const am
     shz_sincos_t sc = shz_sincosf(who->yaw);
     in->forward[0] = in->aiming[0] = sc.cos;
     in->forward[1] = in->aiming[1] = sc.sin;
+#if DCE_MULTIPLAYER
+    if (who->pitch != 0.0f) {   /* #227 CLIMB: on a climbable wall the move is the aim projected on it (bipeds.c:2503-2531): a level aim into the ladder goes nowhere */
+        const shz_vec3_t a = shz_vec3_from_sincos(sc, shz_sincosf(who->pitch));
+        in->aiming[0] = a.x; in->aiming[1] = a.y; in->aiming[2] = a.z;
+    }
+#endif
     shz_vec2_t md = shz_vec2_dot2(shz_vec2_init(delta[0], delta[1]), shz_vec2_init(sc.cos, sc.sin), shz_vec2_init(-sc.sin, sc.cos));   /* the world step in the facing frame: (forward, sideways) */
     in->movement_desired[0] = md.x;
     in->movement_desired[1] = md.y;

@@ -632,6 +632,55 @@ int main(void) {
         CHECK(!mp_bot_low_link(&b, &world, &o), "no nav: stands");
         for (int k = nodes[1].first; k < nodes[1].first + nodes[1].count; k++) links[k].pad = 0;
     }
+    /* #227 CLIMB: a ladder (bake: landing 0 -> shaft 1 -> landing 2, kind WALK, PAD bit 1): the ends of a ladder link are reached in height too; on one with height to go the bot
+     * pushes at the shaft's xy, looks up / down, holds its fire; the stuck watch leaves it alone; 6 s on one link drops the route */
+    {
+        reset(1);
+        grid();
+        world.nav = &nav; world.stuck_watch = 1;
+        nodes[1].pos[2] = 1.5f; nodes[2].pos[2] = 3.0f;   /* the shaft halfway up, the top landing 3 wu up */
+        for (int n = 0; n < 3; n++)
+            for (int k = nodes[n].first; k < nodes[n].first + nodes[n].count; k++) if (n == 1 || links[k].to == 1) links[k].pad = 2;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 3);
+        const float goal[3] = { 4.0f, 0.0f, 3.0f };
+        b.route[0] = 0; b.route[1] = 1; b.route[2] = 2; b.route_n = 3; b.route_i = 1;
+        body[0].pos[0] = 1.8f; body[0].pos[1] = 0.0f; body[0].pos[2] = 0.0f;
+        world.tick = 50;
+        memset(&o, 0, sizeof(o)); o.fire = 1;
+        mp_bot_go(&b, &world, goal, &o); mp_bot_climb(&b, &world, &o);
+        CHECK(b.route_i == 1 && o.climb == 1 && o.move_to[0] == 2.0f && o.move_to[1] == 0.0f && !o.fire, "at the foot: the shaft is not reached (1.5 wu up), it looks up at the ladder, no shot");
+        body[0].pos[2] = 1.6f;
+        memset(&o, 0, sizeof(o));
+        mp_bot_go(&b, &world, goal, &o); mp_bot_climb(&b, &world, &o);
+        CHECK(b.route_i == 2 && o.climb == 1 && o.move_to[0] == 2.0f, "past the shaft: on to the top landing, still at the ladder face (the shaft's xy)");
+        for (int k = 0; k < 120; k++) { world.tick++; memset(&o, 0, sizeof(o)); mp_bot_go(&b, &world, goal, &o); mp_bot_climb(&b, &world, &o); mp_bot_stuck(&b, &world, &o); }
+        CHECK(b.stuck_why == MP_STUCK_NONE && b.unstick_until <= world.tick && o.climb == 1, "4 s climbing in place: the stuck watch leaves it alone");
+        body[0].pos[2] = 3.0f;
+        memset(&o, 0, sizeof(o));
+        mp_bot_go(&b, &world, goal, &o); mp_bot_climb(&b, &world, &o);
+        CHECK(o.climb == 0 && b.climb_tick == 0 && o.move_to[0] == 4.0f, "at the top: walks to the landing");
+        b.route[0] = 2; b.route[1] = 1; b.route[2] = 0; b.route_n = 3; b.route_i = 1;
+        body[0].pos[0] = 2.2f;
+        const float down[3] = { 0.0f, 0.0f, 0.0f };
+        memset(&o, 0, sizeof(o));
+        mp_bot_go(&b, &world, down, &o); mp_bot_climb(&b, &world, &o);
+        CHECK(b.route_i == 1 && o.climb == -1, "down the ladder: looks down");
+        int dropped = -1;
+        for (int k = 0; k <= MP_BOT_CLIMB_TICKS + 1 && dropped < 0; k++) {
+            world.tick++; memset(&o, 0, sizeof(o));
+            mp_bot_go(&b, &world, down, &o); mp_bot_climb(&b, &world, &o);
+            if (b.route_n == 0) dropped = k;
+        }
+        CHECK(dropped == MP_BOT_CLIMB_TICKS - 1 && b.need_route && mp_bot_unreachable(&b, world.tick) && o.climb == 0, "6 s on one ladder link: the route dropped, a new plan, the #227 roam");
+        b.route[0] = 0; b.route[1] = 3; b.route_n = 2; b.route_i = 1; b.unreach_until = 0;
+        body[0].pos[0] = 6.0f; body[0].pos[2] = 0.0f;
+        memset(&o, 0, sizeof(o));
+        const float flat[3] = { 6.0f, 0.0f, 0.0f };
+        mp_bot_go(&b, &world, flat, &o); mp_bot_climb(&b, &world, &o);
+        CHECK(o.climb == 0 && b.route_i == 2, "a plain link: no climb, reached in 2D as before");
+        for (int n = 0; n < 3; n++) for (int k = nodes[n].first; k < nodes[n].first + nodes[n].count; k++) links[k].pad = 0;
+        nodes[1].pos[2] = nodes[2].pos[2] = 0.0f;
+    }
     /* #40: a walk that goes nowhere (the body does not move: a wall the nav does not know): after MP_BOT_STUCK_TICKS BLOCKED, the route and the goal dropped, a 2 wu walk a random way */
     {
         reset(1);

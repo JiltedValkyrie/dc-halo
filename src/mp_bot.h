@@ -43,6 +43,8 @@
 #define MP_BOT_TOO_CLOSE_WU 4.0f     /* FFA_TOO_CLOSE_WU */
 #define MP_BOT_STRAFE_WU 2.5f        /* FFA_STRAFE_WU */
 #define MP_BOT_NODE_WU 1.0f          /* a route node counts as reached this near (2D) */
+#define MP_BOT_CLIMB_Z 0.25f         /* #227 CLIMB: a node at the end of a ladder link is reached only this near in height too (HYPOTHESIS) */
+#define MP_BOT_CLIMB_TICKS 180       /* #227 CLIMB (b8, Lead): 6 s on one ladder link with no arrival: the route is dropped and planned again (HYPOTHESIS) */
 #define MP_BOT_ITEM_BITS 96          /* items_done covers w->item[0..95], three words: MP_ITEMS_MAX (mp_items.h, 72) must fit (level.c _Static_assert) */
 #define MP_BOT_GRENADE_MIN_WU 6.0f   /* grenade throws between these (HYPOTHESIS) */
 #define MP_BOT_GRENADE_MAX_WU 18.0f
@@ -251,6 +253,7 @@ typedef struct {
     float unstick_dir[2];
     float local_ref[2];             /* #40 cause 2 (mp_bot_local_blocked): where the short fight move's last MP_BOT_LOCAL_TICKS window began, when, the last tick it was asked */
     int32_t local_tick, local_last, side_until;   /* side_until: a back-off into a wall sidesteps until here */
+    int32_t climb_tick;             /* #227 CLIMB: the tick its current ladder link began (0: not on one) */
     uint8_t local_kind, local_flips;   /* MP_LOCAL_* being watched; windows in a row with no progress (0 after one with progress) */
     uint16_t route[MP_BOT_ROUTE];
 } mp_bot_t;
@@ -259,6 +262,7 @@ typedef struct {
     float move_to[3], aim_at[3];
     uint8_t move, aim, fire, grenade;
     uint8_t crouch, hop;   /* quirks: hold the crouch this tick (a teabag); ask the body for one hop (the level checks the room) */
+    int8_t climb;          /* #227 CLIMB: +1 / -1 on a ladder link going up / down (the level gives the mover the look up / down), 0 not */
 } mp_bot_out_t;
 
 static inline float mp_bot_rand(mp_bot_t *b) {   /* xorshift32, [0, 1) */
@@ -451,6 +455,15 @@ static inline void mp_bot_sense(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     if (eyes) b->eyes_tick = w->tick;
 }
 
+/* #227 CLIMB: 1 when the route link from -> to is a ladder link (tools/assets/mp_nav_bake.py: kind WALK, PAD bit 1); the node's own links (a few) */
+static inline int mp_bot_climb_link(const mp_nav_t *nav, unsigned from, unsigned to) {
+    if (from >= nav->node_count || to >= nav->node_count) return 0;
+    const mp_nav_node_t *n = &nav->nodes[from];
+    for (unsigned k = n->first; k < (unsigned)n->first + n->count && k < nav->link_count; k++)
+        if (nav->links[k].to == to) return nav->links[k].kind == MP_LINK_WALK && (nav->links[k].pad & 2u);
+    return 0;
+}
+
 /* The route to a goal: asks for a plan when the goal node changes (mp_bot_plan, the caller's A* budget); until then it steers straight. */
 static inline void mp_bot_go(mp_bot_t *b, const mp_bot_world_t *w, const float goal[3], mp_bot_out_t *o) {
     o->move = 1;
@@ -465,6 +478,7 @@ static inline void mp_bot_go(mp_bot_t *b, const mp_bot_world_t *w, const float g
     while (b->route_i < b->route_n) {
         const float *p = w->nav->nodes[b->route[b->route_i]].pos;
         if (shz_vec2_distance_sqr(shz_vec2_init(p[0], p[1]), shz_vec2_init(me[0], me[1])) > MP_BOT_NODE_WU * MP_BOT_NODE_WU) break;
+        if (b->route_i > 0 && shz_fabsf(p[2] - me[2]) > MP_BOT_CLIMB_Z && mp_bot_climb_link(w->nav, b->route[b->route_i - 1], b->route[b->route_i])) break;   /* #227 CLIMB: a ladder's ends lie above each other */
         b->route_i++;
     }
     if (b->route_i < b->route_n) memcpy(o->move_to, w->nav->nodes[b->route[b->route_i]].pos, sizeof(o->move_to));
@@ -948,7 +962,7 @@ static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
         o->move_to[0] = me[0] + b->unstick_dir[0] * 2.0f; o->move_to[1] = me[1] + b->unstick_dir[1] * 2.0f; o->move_to[2] = me[2];
         return;
     }
-    if (b->state == MP_BOT_SPAWN || shz_vec2_distance_sqr(shz_vec2_init(me[0], me[1]), shz_vec2_init(b->stuck_ref[0], b->stuck_ref[1])) > MP_BOT_STUCK_WU * MP_BOT_STUCK_WU) {
+    if (b->state == MP_BOT_SPAWN || o->climb || shz_vec2_distance_sqr(shz_vec2_init(me[0], me[1]), shz_vec2_init(b->stuck_ref[0], b->stuck_ref[1])) > MP_BOT_STUCK_WU * MP_BOT_STUCK_WU) {   /* a climb moves in z only: MP_BOT_CLIMB_TICKS watches it */
         b->stuck_ref[0] = me[0]; b->stuck_ref[1] = me[1]; b->stuck_tick = w->tick; b->stuck_why = MP_STUCK_NONE; b->stuck_walk = 0;
         return;
     }
@@ -1002,6 +1016,36 @@ static inline int mp_bot_low_link(const mp_bot_t *b, const mp_bot_world_t *w, co
     return 0;
 }
 
+/* #227 CLIMB runtime (b8, Lead; Junior's ladder bake 6571984d): on a ladder link of its route with height still to go, the bot pushes into the ladder face (the shaft node's xy:
+ * the climbable surfaces' centre; its links are all ladder links) and the level gives the mover a look up or down: OpenCE's mover takes a climbable surface the biped faces as
+ * its ground (bipeds.c:2841 support rule) and moves along that wall by the aim projected on it, the z x5 (bipeds.c:2503-2531, bipmove.c wall branch); with a level aim the
+ * projection is nothing and the body stands. No shot, grenade or hop on the ladder (bots only). MP_BOT_CLIMB_TICKS on one link: the route is dropped, the hunt and the type's
+ * objective rest MP_BOT_UNREACH_TICKS (#227 roam) and it plans again. The same answer called twice a tick (the level calls it again after a type's goal step). */
+static inline int mp_bot_shaft(const mp_nav_t *nav, unsigned n) {
+    const mp_nav_node_t *s = &nav->nodes[n];
+    for (unsigned k = s->first; k < (unsigned)s->first + s->count && k < nav->link_count; k++) if (!(nav->links[k].pad & 2u)) return 0;
+    return s->count > 0;
+}
+
+static inline void mp_bot_climb(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_t *o) {
+    o->climb = 0;
+    if (!o->move || !w->nav || b->route_i == 0 || b->route_i >= b->route_n) { b->climb_tick = 0; return; }
+    const unsigned from = b->route[b->route_i - 1], to = b->route[b->route_i];
+    if (!mp_bot_climb_link(w->nav, from, to)) { b->climb_tick = 0; return; }
+    const float *p = w->nav->nodes[to].pos, *me = w->body[b->self].pos;
+    if (o->move_to[0] != p[0] || o->move_to[1] != p[1] || shz_fabsf(p[2] - me[2]) <= MP_BOT_CLIMB_Z) { b->climb_tick = 0; return; }
+    if (!b->climb_tick) b->climb_tick = w->tick ? w->tick : 1;
+    else if (w->tick - b->climb_tick >= MP_BOT_CLIMB_TICKS) {
+        b->climb_tick = 0; b->route_n = b->route_i = 0; b->route_more = 0; b->need_route = 1;
+        mp_bot_no_route(b, w->tick);
+        return;
+    }
+    const float *f = mp_bot_shaft(w->nav, to) ? p : w->nav->nodes[from].pos;
+    o->move_to[0] = f[0]; o->move_to[1] = f[1];
+    o->climb = p[2] > me[2] ? 1 : -1;
+    o->fire = o->grenade = o->hop = 0;
+}
+
 static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, int *rays, mp_bot_out_t *o) {
     memset(o, 0, sizeof(*o));
     if (b->self < 0 || b->self >= w->count) return;
@@ -1009,7 +1053,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         b->state = MP_BOT_DEAD; b->target = MP_NONE; b->route_n = b->route_i = 0; b->need_route = b->route_more = b->plan_failed = 0; b->unreach_until = 0;
         b->goal_node = MP_NAV_NONE; b->goal_item = b->skip_item = -1;
         memset(b->items_unreach, 0, sizeof(b->items_unreach));   /* a new spawn: another place, other routes */
-        b->tb_n = 0; b->hold_until = 0; b->wall_until = 0;   /* a death ends a teabag, a cover hold and a wall hold */
+        b->tb_n = 0; b->hold_until = 0; b->wall_until = 0; b->climb_tick = 0;   /* a death ends a teabag, a cover hold, a wall hold and a climb */
         b->stuck_why = MP_STUCK_NONE; b->stuck_n = 0; b->unstick_until = 0; b->dwell_until = 0;
         return;
     }
@@ -1043,6 +1087,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     default: break;   /* SPAWN: stand and look */
     }
     mp_bot_teabag(b, w, s, o);
+    mp_bot_climb(b, w, o);
     mp_bot_stuck(b, w, o);
     mp_bot_avoid(b, w, o);
     if (o->move && !(w->tick < b->unstick_until && mp_bot_unstick_kind(b->stuck_n) == MP_UNSTICK_CROUCH)) o->crouch = 0;   /* a bot that walks (a grenade to run from) stands; #169 S1: the crouched recovery walk stays down */
