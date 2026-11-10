@@ -1,34 +1,10 @@
 {
   "actors": [],
   "baseline": "4e00d827be274f5289882125490acfd2c6c0c5661229535658ad2740b9ab609e",
-  "created_utc": "2026-11-01T03:08:01.271261+00:00",
-  "id": "1af8d934-e119-53cc-891c-d216c8ae12d7",
+  "created_utc": "2026-11-10T03:26:12.892379+00:00",
+  "id": "639c4590-67eb-50da-a549-cd8ee575226b",
   "name": "Recommended Settings",
   "placements": [
-    {
-      "block_index": 4,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #4",
-      "pos": [
-        23.902997970581055,
-        39.66039276123047,
-        61.86960983276367
-      ]
-    },
-    {
-      "block_index": 6,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #6",
-      "pos": [
-        -13.162351608276367,
-        46.62306213378906,
-        60.59278106689453
-      ]
-    },
     {
       "block_index": 7,
       "disabled": true,
@@ -55,30 +31,6 @@
       ]
     },
     {
-      "block_index": 13,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 69,
-      "name": "tree_pine_tall #13",
-      "pos": [
-        4.2122697830200195,
-        22.709800720214844,
-        61.30229949951172
-      ]
-    },
-    {
-      "block_index": 18,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #18",
-      "pos": [
-        20.16927719116211,
-        47.795799255371094,
-        61.01141357421875
-      ]
-    },
-    {
       "block_index": 19,
       "disabled": true,
       "kind": "scenery",
@@ -91,56 +43,7 @@
       ]
     },
     {
-      "block_index": 21,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #21",
-      "pos": [
-        -6.524245738983154,
-        62.94387435913086,
-        60.3987922668457
-      ]
-    },
-    {
-      "block_index": 22,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 69,
-      "name": "tree_pine_tall #22",
-      "pos": [
-        15.527999877929688,
-        52.10530090332031,
-        61.27989959716797
-      ]
-    },
-    {
-      "block_index": 30,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #30",
-      "pos": [
-        42.74934387207031,
-        39.391483306884766,
-        65.08136749267578
-      ]
-    },
-    {
-      "block_index": 33,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 69,
-      "name": "tree_pine_tall #33",
-      "pos": [
-        -0.5536810159683228,
-        39.24209976196289,
-        60.63990020751953
-      ]
-    },
-    {
       "block_index": 37,
-      "disabled": true,
       "kind": "scenery",
       "lod": "low",
       "model_tag": 69,
@@ -177,7 +80,6 @@
     },
     {
       "block_index": 45,
-      "disabled": true,
       "kind": "scenery",
       "lod": "low",
       "model_tag": 69,
@@ -186,18 +88,6 @@
         -21.907400131225586,
         3.2310400009155273,
         63.338600158691406
-      ]
-    },
-    {
-      "block_index": 46,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #46",
-      "pos": [
-        -16.23838996887207,
-        -3.0886032581329346,
-        64.79833984375
       ]
     },
     {
@@ -214,7 +104,6 @@
     },
     {
       "block_index": 51,
-      "disabled": true,
       "kind": "scenery",
       "lod": "low",
       "model_tag": 69,
@@ -261,42 +150,6 @@
         -19.574600219726562,
         26.97960090637207,
         60.7036018371582
-      ]
-    },
-    {
-      "block_index": 64,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 69,
-      "name": "tree_pine_tall #64",
-      "pos": [
-        -30.663999557495117,
-        -7.138189792633057,
-        61.0088005065918
-      ]
-    },
-    {
-      "block_index": 82,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #82",
-      "pos": [
-        31.00294303894043,
-        -33.16261672973633,
-        65.5189437866211
-      ]
-    },
-    {
-      "block_index": 86,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 69,
-      "name": "tree_pine_tall #86",
-      "pos": [
-        20.783100128173828,
-        -43.53730010986328,
-        66.21939849853516
       ]
     },
     {
@@ -361,66 +214,6 @@
       ]
     },
     {
-      "block_index": 191,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #191",
-      "pos": [
-        37.36677932739258,
-        -87.6611557006836,
-        59.92028045654297
-      ]
-    },
-    {
-      "block_index": 192,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 69,
-      "name": "tree_pine_tall #192",
-      "pos": [
-        20.30820083618164,
-        -75.84390258789062,
-        58.62459945678711
-      ]
-    },
-    {
-      "block_index": 197,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #197",
-      "pos": [
-        31.53113555908203,
-        -76.53741455078125,
-        58.60506820678711
-      ]
-    },
-    {
-      "block_index": 203,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #203",
-      "pos": [
-        23.384708404541016,
-        -84.5381088256836,
-        58.097599029541016
-      ]
-    },
-    {
-      "block_index": 252,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #252",
-      "pos": [
-        37.11547088623047,
-        42.65119934082031,
-        63.60501480102539
-      ]
-    },
-    {
       "block_index": 256,
       "disabled": true,
       "kind": "scenery",
@@ -430,78 +223,6 @@
         -5.059441566467285,
         48.06196212768555,
         60.18393325805664
-      ]
-    },
-    {
-      "block_index": 263,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #263",
-      "pos": [
-        6.380012512207031,
-        55.496490478515625,
-        60.2373161315918
-      ]
-    },
-    {
-      "block_index": 280,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #280",
-      "pos": [
-        29.12669563293457,
-        -68.01060485839844,
-        58.564266204833984
-      ]
-    },
-    {
-      "block_index": 287,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #287",
-      "pos": [
-        25.378454208374023,
-        -93.01717376708984,
-        58.62860107421875
-      ]
-    },
-    {
-      "block_index": 292,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 69,
-      "name": "tree_pine_tall #292",
-      "pos": [
-        49.1349983215332,
-        -63.975399017333984,
-        59.749900817871094
-      ]
-    },
-    {
-      "block_index": 297,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 80,
-      "name": "tree_pine #297",
-      "pos": [
-        30.22182273864746,
-        -5.46059513092041,
-        72.10400390625
-      ]
-    },
-    {
-      "block_index": 299,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 88,
-      "name": "boulder_granite_large #299",
-      "pos": [
-        27.52806854248047,
-        -7.568811893463135,
-        71.84186553955078
       ]
     },
     {
@@ -538,18 +259,6 @@
         -62.89240264892578,
         -19.3901309967041,
         51.67934036254883
-      ]
-    },
-    {
-      "block_index": 515,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 104,
-      "name": "boulder_granite_gigantic #515",
-      "pos": [
-        24.57038688659668,
-        -29.64080047607422,
-        67.40858459472656
       ]
     },
     {
@@ -610,30 +319,6 @@
         -61.90981674194336,
         -52.494834899902344,
         41.08543014526367
-      ]
-    },
-    {
-      "block_index": 574,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 100,
-      "name": "boulder_granite_small #574",
-      "pos": [
-        22.83707046508789,
-        -32.31878662109375,
-        67.9420166015625
-      ]
-    },
-    {
-      "block_index": 577,
-      "disabled": true,
-      "kind": "scenery",
-      "model_tag": 88,
-      "name": "boulder_granite_large #577",
-      "pos": [
-        26.7452392578125,
-        -31.962553024291992,
-        66.7229232788086
       ]
     },
     {
@@ -1268,11 +953,11 @@
     {
       "block_index": 0,
       "halo": {
-        "brightness": 0.5,
+        "brightness": 0.1,
         "depth": 0.0,
         "feather": 0.5,
         "hue": 230.0,
-        "size": 1.0,
+        "size": 0.4,
         "top": false,
         "x": 0.0,
         "y": 0.0,
