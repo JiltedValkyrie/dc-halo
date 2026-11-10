@@ -45049,6 +45049,7 @@ static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death soun
 
 #define MP_LEVEL_BOTS (MP_MAX_PLAYERS - 1)
 #define MP_LEVEL_STUCK_ROWS 24     /* #40: BOT stuck rows a match */
+#define MP_LEVEL_GOAL_ROWS 32      /* #228 / #233: BOT goal rows a match (PARITYTEST images only, SERIAL_VERBOSE); their own cap, the stuck rows keep theirs */
 #define MP_LEVEL_RAYS 4           /* sight rays a tick for all the bots (mp_bots_think turns the first bot; HYPOTHESIS, Junior measures the ms on hardware) */
 #define MP_LEVEL_DANGERS 8          /* live grenades the bots test a tick (mp_bot_avoid; the rest are not seen) */
 #define MP_TELE_MAX 32               /* F15.tele: 'teleport from' flags kept a map (Chiron TL-34 has 30 pairs, the most); more: the load row says how many were dropped */
@@ -45228,6 +45229,10 @@ typedef struct {
     uint8_t art_bound;
     uint8_t stuck_said[MP_LEVEL_BOTS];     /* #40: the MP_STUCK_* each bot's last BOT stuck row named (a row when it changes to another one) */
     uint8_t stuck_rows;                    /* ... MP_LEVEL_STUCK_ROWS a match */
+#if SERIAL_VERBOSE
+    int16_t goal_said[MP_LEVEL_BOTS][3];   /* #228 / #233: the state, goal item and wander node each bot's last BOT goal row named */
+    uint8_t goal_rows;                     /* ... MP_LEVEL_GOAL_ROWS a match */
+#endif
     mp_online_t online;                    /* last: an offline match does not allocate it */
 } mp_run_t;
 static mp_run_t *mp_run;
@@ -48728,6 +48733,26 @@ static void mp_level_step(mp_run_t *r) {
                why[bt->stuck_why < 5 ? bt->stuck_why : 0], (unsigned)bt->state, (int)bt->target, (unsigned)bt->route_i, (unsigned)bt->route_n, (int)bt->goal_node, (int)bt->goal_item,
                (unsigned)bt->plan_failed, (int)bt->follow, (unsigned)bt->persona, (unsigned)bt->stuck_n);
     }
+#if SERIAL_VERBOSE
+    for (int b = 0; b + 1 < n && b < MP_LEVEL_BOTS && r->goal_rows < MP_LEVEL_GOAL_ROWS; b++) {   /* #228 / #233: BOT goal, once a goal change (the state, the item, a roam's node; a hunt's moving node is not a change) */
+        const mp_bot_t *bt = &r->bot[b];
+        const int16_t key[3] = { (int16_t)bt->state, bt->goal_item, (int16_t)(bt->state == MP_BOT_ROAM && bt->goal_item < 0 ? bt->goal_node : -1) };
+        if ((bt->state != MP_BOT_ROAM && bt->state != MP_BOT_ENGAGE) || !memcmp(key, r->goal_said[b], sizeof(key))) continue;
+        memcpy(r->goal_said[b], key, sizeof(key));
+        r->goal_rows++;
+        const float *q = r->body[b + 1].pos;
+        if (bt->goal_item >= 0 && bt->goal_item < w.item_count)
+            printf("BOT goal %d persona %u at %.1f,%.1f: %s item %d wpn %u at %.1f,%.1f\n", b + 1, (unsigned)bt->persona, (double)q[0], (double)q[1], bt->state == MP_BOT_ENGAGE ? "hunt" : "roam",
+                   (int)bt->goal_item, (unsigned)w.item[bt->goal_item].wpn, (double)w.item[bt->goal_item].pos[0], (double)w.item[bt->goal_item].pos[1]);
+        else if (bt->state == MP_BOT_ENGAGE)
+            printf("BOT goal %d persona %u at %.1f,%.1f: hunt %d at %.1f,%.1f\n", b + 1, (unsigned)bt->persona, (double)q[0], (double)q[1], (int)bt->target, (double)bt->known[0], (double)bt->known[1]);
+        else if (w.nav && bt->goal_node >= 0 && bt->goal_node < w.nav->node_count && bt->anchor >= 0 && bt->anchor < w.nav->node_count) {
+            const float *g = w.nav->nodes[bt->goal_node].pos, *h = w.nav->nodes[bt->anchor].pos;
+            printf("BOT goal %d persona %u at %.1f,%.1f: node %d at %.1f,%.1f, %.0f wu from home\n", b + 1, (unsigned)bt->persona, (double)q[0], (double)q[1], (int)bt->goal_node,
+                   (double)g[0], (double)g[1], (double)shz_vec2_distance(shz_vec2_init(g[0], g[1]), shz_vec2_init(h[0], h[1])));   /* far from home: a seek (#228) */
+        }
+    }
+#endif
     for (int b = base; b + 1 < n && m->game.v.mode != MP_MODE_SLAYER && (mp_mode != 2 || mp_level_mode_online(r)); b++) {   /* the type's objective (a bot in a fight keeps its own steering) */
         float goal[3];
         int hold;

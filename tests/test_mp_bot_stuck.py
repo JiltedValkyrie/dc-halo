@@ -50,6 +50,14 @@ class MpBotStuck(unittest.TestCase):
         self.assertLess(i, level.index("#endif", i))
         self.assertIn("if (r->stuck_rows < MP_LEVEL_STUCK_ROWS) {   /* #227", level)
 
+    def test_goal_row(self):   # #228 / #233: one BOT goal row a goal change on a PARITYTEST image (SERIAL_VERBOSE), its own cap; a release image has none
+        level = read("src/level.c")
+        i = level.index('printf("BOT goal %d persona %u at %.1f,%.1f: %s item')
+        self.assertGreater(i, level.rindex("#if SERIAL_VERBOSE", 0, i))
+        self.assertLess(i, level.index("#endif", i))
+        self.assertIn("#define MP_LEVEL_GOAL_ROWS 32", level)
+        self.assertIn("r->goal_rows < MP_LEVEL_GOAL_ROWS", level)
+
     def test_tracker(self):
         self.assertIn("| F-MP-BOT-STUCK |", read("docs/plans/FEATURE_GAPS.md"))
 
