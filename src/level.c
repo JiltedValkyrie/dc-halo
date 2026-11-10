@@ -45608,8 +45608,11 @@ static void mp_level_poll(void) {
 #endif /* POC-ONLY END */
         opence_lobby_poll(l);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-        if (mp_native_postgame_poll(mp_run)) return;   /* host-ended match: the report, not CONNECTION LOST */
-        if (!opence_lobby_probe_current(l) || mp_run->native->world.failure) {
+        /* Host-ended match: the report, not CONNECTION LOST. #244 D1: an orderly close leaves no failure (opence_lobby.c postgame_end, F-XP-POSTGAME-EXIT);
+         * a link, tunnel, timeout, socket or bad-frame end during the report still does, and still shows. */
+        const int postgame=mp_native_postgame_poll(mp_run);
+        if (postgame && !l->failure && !mp_run->native->world.failure) return;
+        if (postgame || !opence_lobby_probe_current(l) || mp_run->native->world.failure) {
             snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: world or connection failed (%d)",mp_run->native->world.failure);
 #else /* POC-ONLY BASELINE */
         if (!opence_lobby_probe_current(l) || mp_run->native.world.failure) {

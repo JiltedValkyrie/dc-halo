@@ -121,7 +121,9 @@ class NativePostgame(unittest.TestCase):
         # function boundaries instead of balancing the unpreprocessed text.
         poll = level.split("static void mp_level_poll(void) {", 1)[1].split("/* F15.e:", 1)[0]
         self.assertLess(poll.index("opence_lobby_poll(l)"), poll.index("mp_native_postgame_poll(mp_run)"))
-        self.assertLess(poll.index("mp_native_postgame_poll(mp_run)"), poll.index("if (!opence_lobby_probe_current(l)"))
+        # #244 D1: the report returns only when nothing failed; a lobby or world failure during it reaches the error below.
+        self.assertLess(poll.index("mp_native_postgame_poll(mp_run)"), poll.index("if (postgame && !l->failure && !mp_run->native->world.failure) return;"))
+        self.assertLess(poll.index("if (postgame && !l->failure"), poll.index("if (postgame || !opence_lobby_probe_current(l)"))
         with tempfile.TemporaryDirectory() as tmp:
             source, exe = Path(tmp) / "postgame.c", Path(tmp) / "postgame"
             source.write_text("\n".join(parts))
