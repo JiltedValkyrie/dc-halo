@@ -191,6 +191,13 @@ TINT = {}
 # GREEN (convert_models.py GLOW_VERTEX_MODELS) so level.c glow_part_vertices lifts the light to it. Shaped: the eye (the map's top GLOW_EYE_ROWS) as it is, the
 # blue bands below blurred and GLOW_BAND_PEAK lower (Gouache: no flat white slabs).
 GLOW_SHADERS = ("characters\\monitor\\shaders\\monitor",)
+# #259 (her words 2026-11-10: "I think there is a shader for a bright / hot strobe that we need to implement"): the glow stick, scenery\baton\baton (a10's x10 hangar
+# scene 2, c10 16). Its soso adds white x the object's change colour A x the multipurpose GREEN to base x light (OpenCE rasterizer/xbox/rasterizer_xbox_models.c:1908-1976;
+# GREEN by the HEK convention, Parity found no combiner cite for the channel), and change colour A runs from deep blue to WHITE with the object's 2 Hz pulse. The same two
+# halves as the Spark: the base map gets base + GREEN x this colour (white: the pulse's top; level.c baton_part_vertices then lifts the vertex colour to the change
+# colour of the moment, so the masked texels show blue .. white), and the vertices carry the GREEN (convert_models.py GLOW_VERTEX_PLAIN). PLAIN: the mask as it is, not
+# the Spark's shaped one (glow_mask is the eye's and bands').
+GLOW_PLAIN = {"scenery\\baton\\shaders\\baton_cutscene": (1.0, 1.0, 1.0)}
 GLOW_EYE_ROWS, GLOW_BAND_PEAK, GLOW_BAND_BLUR = 0.45, 0.7, 3
 GLOW_BAKE = {}   # base map tag index -> (multipurpose map tag, rgb)
 
@@ -212,17 +219,21 @@ def glow_table(m):
         if t.path in GLOW_SHADERS and n["base map"] and n["base map"].tag and n["multipurpose map"] and n["multipurpose map"].tag:
             lo, hi = n["animation color lower bound"], n["animation color upper bound"]
             out[n["base map"].tag.index] = (n["multipurpose map"].tag, [(a + b) / 2 for a, b in zip(lo, hi)])
+        elif t.path in GLOW_PLAIN and n["base map"] and n["base map"].tag and n["multipurpose map"] and n["multipurpose map"].tag:   # #259: a third element = the plain mask
+            out[n["base map"].tag.index] = (n["multipurpose map"].tag, list(GLOW_PLAIN[t.path]), "plain")
     return out
 
 
 def apply_glow(m, img, row):
-    """#102: base + shaped GREEN x the self-illumination colour's midpoint (clipped)."""
-    mp_tag, rgb = row
+    """#102: base + shaped GREEN x the self-illumination colour's midpoint (clipped). #259: a row with a third element takes the GREEN as it is."""
+    mp_tag, rgb = row[0], row[1]
     mp = decode(m, mp_tag.node["bitmap data"][0])
     if mp is None:
         return img
     rgba = img.convert("RGBA")
-    g = glow_mask(np.asarray(mp.convert("RGBA"))[..., 1].copy())
+    g = np.asarray(mp.convert("RGBA"))[..., 1].copy()
+    if len(row) < 3:
+        g = glow_mask(g)
     g = np.asarray(Image.fromarray(g).resize(rgba.size, Image.BILINEAR), np.float32)[..., None] / 255.0
     a = np.asarray(rgba, np.float32) / 255.0
     a[..., :3] = np.clip(a[..., :3] + g * np.array(rgb, np.float32), 0.0, 1.0)

@@ -455,7 +455,8 @@ def vehicle_slots(permutation, geoms):
 # spent the object vertex budget on him.
 PART_CINEMATIC_ONLY = 0x8000   # Halo's part flags use the low bits
 PART_PAD_GLOW = 0x2000         # #102: the pad's low nibble is the self-illumination mask (convert_bitmaps.glow_mask), not the change colour (level.c glow_part_vertices)
-GLOW_VERTEX_MODELS = ("characters\\monitor\\monitor",)
+GLOW_VERTEX_MODELS = ("characters\\monitor\\monitor", "scenery\\baton\\baton")   # #259: the glow stick too (level.c baton_part_vertices; its mask plain, GLOW_VERTEX_PLAIN)
+GLOW_VERTEX_PLAIN = ("scenery\\baton\\baton",)   # #259: the multipurpose GREEN as it is (convert_bitmaps.GLOW_PLAIN), not the Spark's shaped mask
 PART_PAD_PACKED = 0x4000       # change colours, step 1: the pad byte holds RED in its high nibble and the change colour mask in its low one
 SHADER_CC = 8                  # shader flags bit 3 (src/level.c MODEL_SHADER_CC): the vertex pad carries the change colour mask; source in bits 16..17
 # Change colours, step 1 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1"): the character models whose soso change colour (OpenCE
@@ -503,14 +504,15 @@ def cc_vertex_source(shader, model_path, models=CC_VERTEX_MODELS):
     return "abcd".index(src)
 
 
-def glow_vertex_mask(m, soso, v, tris, uscale, vscale):
+def glow_vertex_mask(m, soso, v, tris, uscale, vscale, plain=False):
     """#102: the shaped self-illumination GREEN (convert_bitmaps.glow_mask) at one part's vertices, fitted as cc_vertex_mask fits BLUE."""
     mp = soso["multipurpose map"]
-    key = (id(m), mp.tag.index, "glow")
+    key = (id(m), mp.tag.index, "glow plain" if plain else "glow")
     if key not in _CC_MASKS:
         import convert_bitmaps as cbm
         img = cbm.decode(m, mp.tag.node["bitmap data"][0])
-        _CC_MASKS[key] = None if img is None else cbm.glow_mask(np.asarray(img.convert("RGBA"))[..., 1].copy())
+        green = None if img is None else np.asarray(img.convert("RGBA"))[..., 1].copy()
+        _CC_MASKS[key] = None if green is None else green if plain else cbm.glow_mask(green)
     green = _CC_MASKS[key]
     if green is None:
         return np.zeros(len(v), np.uint8)
@@ -1169,7 +1171,7 @@ def convert(m, tag, only_low=False):
             flags |= packed
         elif tag.path in GLOW_VERTEX_MODELS and not only_low and 0 <= sh < len(shaders) and shaders[sh]["shader"] and shaders[sh]["shader"].cls == "soso" \
                 and shaders[sh]["shader"].tag.node["multipurpose map"]:   # #102: RED (the reflection mask) high nibble, the glow low
-            green = glow_vertex_mask(m, shaders[sh]["shader"].tag.node, v, tris, uscale, vscale)
+            green = glow_vertex_mask(m, shaders[sh]["shader"].tag.node, v, tris, uscale, vscale, tag.path in GLOW_VERTEX_PLAIN)
             v = v.copy()
             v["pad"] = (v["pad"] & 0xF0) | (green >> 4)
             flags |= PART_PAD_PACKED | PART_PAD_GLOW
