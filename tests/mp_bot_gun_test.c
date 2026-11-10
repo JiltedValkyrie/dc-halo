@@ -118,7 +118,25 @@ int main(void) {
         CHECK(mp_bot_gun_fill(&f, WPN_SHOTGUN, &d, &tr) == 0 && f.per_round && f.rounds_per_shot == 1 && f.reload_ticks == 15 && mp_bot_gun_class(&f) == MP_GUN_SHOTGUN,
               "shotgun: one shell a cycle, one round a shot (15 pellets are fire_as_actor's)");
         tr.heat_per_round = 0.04f;
-        CHECK(mp_bot_gun_fill(&f, WPN_PLASMA_RIFLE, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "plasma rifle: heat, refused");
+        CHECK(mp_bot_gun_fill(&f, WPN_PLASMA_RIFLE, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_PLASMA && f.heat_m == 40, "#230: the plasma rifle, a heat gun bots fire");
+        CHECK(mp_bot_gun_fill(&f, WPN_NEEDLER, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "another heat gun: still refused");
+        d.rounds_loaded_maximum = 0; d.rounds_total_maximum = 0; d.heat_overheated = 1.0f; d.heat_recovery = 0.5f; d.heat_loss_per_second = 0.6f; tr.age_per_round = 0.0045f; tr.charging_ticks = 30;
+        CHECK(mp_bot_gun_fill(&f, WPN_PLASMA_PISTOL, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_PLASMA && f.battery && f.magazine == MP_BOT_BATTERY && f.rounds_per_shot == 5 &&
+              f.over_m == 1000 && f.recover_m == 500 && f.cool_m == 20, "#230: the plasma pistol: a battery (age a shot in thousandths), its charge trigger tapped");
+        {   /* the heat: 0.04 a shot to 1.0 overheats; no shot until under the recovery (0.02 a tick falls) */
+            mp_bot_trigger_t h; mp_bot_trigger_arm(&h, MP_BOT_BATTERY, 0);
+            f.heat_m = 40; f.rounds_per_shot = 1; f.automatic = 1; f.rate_of_fire = 30.0f;
+            int shots = 0, hot_at = -1;
+            for (int32_t k = 0; k < 200; k++) { shots += mp_bot_trigger(&h, &f, 1, k); if (h.hot && hot_at < 0) hot_at = k; }
+            CHECK(hot_at > 20 && hot_at < 60 && shots > hot_at, "held, it overheats");
+            mp_bot_trigger_arm(&h, MP_BOT_BATTERY, 0); h.heat = 1000; h.hot = 1;
+            int first = -1;
+            for (int32_t k = 0; k < 100 && first < 0; k++) if (mp_bot_trigger(&h, &f, 1, k)) first = k;
+            CHECK(first >= 24 && first <= 26, "overheated: the first shot once the heat fell under 0.5 (25 ticks at 0.02)");
+            mp_bot_trigger_arm(&h, 2, 0);
+            CHECK(mp_bot_trigger(&h, &f, 1, 0) == 1 && mp_bot_trigger(&h, &f, 1, 1) == 1 && mp_bot_trigger(&h, &f, 1, 2) == 0 && !h.reload_left, "an empty battery: no shot, no reload");
+        }
+        tr.age_per_round = 0.0f; tr.charging_ticks = 0; d.rounds_loaded_maximum = 12;
         tr.heat_per_round = 0.0f; d.zoom_levels = 2;
         CHECK(mp_bot_gun_fill(&f, WPN_SNIPER, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_SNIPER, "#169 S4: the sniper (two zoom levels) is its own class, a far gun");
         CHECK(mp_bot_gun_fill(&f, WPN_RIFLE, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "another gun with two zoom levels: still refused");

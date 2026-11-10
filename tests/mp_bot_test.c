@@ -576,6 +576,22 @@ int main(void) {
         CHECK(e1.aim_err[0] != 0.0f && r0 > 1.199f && r0 < 1.201f && r1 > 1.199f && r1 < 1.201f, "Bravo's aim error is 1.2 x Echo's");
     }
 
+    /* #230: a picked-up gun the persona does not prefer (not the spawn kit) aims x1.5; a pref gun and the kit as before */
+    {
+        mp_bot_t e1, e2;
+        float r[2];
+        for (int k = 0; k < 2; k++) {
+            reset(2);
+            body[1].pos[0] = 10.0f;
+            mp_bot_init(&e1, 0, MP_SKILL_NORMAL, 5); mp_bot_init(&e2, 0, MP_SKILL_NORMAL, 5);
+            e1.persona = e2.persona = 1;   /* Ultra: pistol, rocket, plasma rifle, AR */
+            self.gun[0] = WPN_PISTOL; think(&e1, 8, &o);
+            self.gun[0] = k ? WPN_SHOTGUN : WPN_ROCKET; think(&e2, 8, &o);
+            r[k] = e2.aim_err[0] / e1.aim_err[0];
+        }
+        self.gun[0] = WPN_PISTOL;
+        CHECK(r[0] > 0.999f && r[0] < 1.001f && r[1] > 1.499f && r[1] < 1.501f, "Ultra: the rocket (its pref) aims as the pistol, a shotgun it does not prefer x1.5");
+    }
     /* lost sight: a cautious persona holds, a hunter chases */
     for (int k = 0; k < 2; k++) {
         reset(2);

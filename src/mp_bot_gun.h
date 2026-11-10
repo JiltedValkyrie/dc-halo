@@ -7,7 +7,10 @@
  * the match's one multiplier is gameplay_mp_t.damage_scale (applied once, gameplay.c). Aim error and reaction come from the skill table (mp_bot.h).
  * Guns a bot uses: rifle class (automatic), pistol, rocket launcher, shotgun; #169 S4 (her order, Valkyrie / Tango): the sniper rifle, a far gun only (mp_bot_inv.h
  * mp_inv_step: in hand only for a target past MP_BOT_SNIPER_FAR_WU, taken only by a persona that prefers it; a bot has no view, so no zoom state: the zoom levels
- * only name the class). Refused (never picked up, never fired): heat weapons, charge triggers, any other gun with two or more zoom levels. The level fills mp_bot_gun_t from weapons.bin (weapon.h trigger / magazine rows); mp_bot_gun_t and
+ * only name the class). #230 (her 'if they find a big gun, try it'): the plasma rifle and plasma pistol are MP_GUN_PLASMA, the player's heat rules (weapon.c fire,
+ * weapons.c:2648 / :3077 / :3142): heat per round up to the overheat, then no shot until it falls under heat_recovery, heat_loss_per_second each tick in hand; their
+ * battery (no magazine) is rounds in thousandths of age (age_per_round a shot, weapons.c:2677 no shot at full age), no reload. A bot taps the plasma pistol (never a charged
+ * shot). DEPARTURE: no age heat-recovery penalty or misfire. Refused (never picked up, never fired): other heat weapons, other charge triggers, any other gun with two or more zoom levels. The level fills mp_bot_gun_t from weapons.bin (weapon.h trigger / magazine rows); mp_bot_gun_t and
  * mp_bot_trigger_t live beside the bot (mp_bot_t keeps its size). */
 #ifndef MP_BOT_GUN_H
 #define MP_BOT_GUN_H
@@ -15,9 +18,10 @@
 #include <stdint.h>
 #include <string.h>
 
-enum { MP_GUN_REFUSED, MP_GUN_SHOTGUN, MP_GUN_ROCKET, MP_GUN_PISTOL, MP_GUN_RIFLE, MP_GUN_SNIPER };   /* higher = picked first (Senior 2026-11-03: rifle, pistol, rocket, shotgun);
+enum { MP_GUN_REFUSED, MP_GUN_SHOTGUN, MP_GUN_ROCKET, MP_GUN_PISTOL, MP_GUN_RIFLE, MP_GUN_SNIPER, MP_GUN_PLASMA };   /* higher = picked first (Senior 2026-11-03: rifle, pistol, rocket, shotgun);
                                                                                                    * #169 S4: the sniper ranks last when idle (mp_bot_gun_rank) */
-static inline int mp_bot_gun_rank(unsigned cls) { return cls == MP_GUN_SNIPER ? 0 : (int)cls; }   /* the idle swap's order: the sniper never comes out for nothing */
+static inline int mp_bot_gun_rank(unsigned cls) { return cls == MP_GUN_SNIPER ? 0 : cls == MP_GUN_PLASMA ? MP_GUN_PISTOL : (int)cls; }   /* the idle swap's order: the sniper never comes out for nothing; #230 plasma as the pistol */
+#define MP_BOT_BATTERY 1000   /* #230: a battery gun's rounds: thousandths of its age left */
 
 typedef struct {   /* one weapon as a bot sees it: the level's numbers from weapons.bin */
     float rate_of_fire;          /* trigger shots a second: the SUSTAINED rate (a ramping trigger, the AR: its maximum; the fill code says which it took) */
@@ -31,18 +35,22 @@ typedef struct {   /* one weapon as a bot sees it: the level's numbers from weap
     int16_t total_max;           /* rounds_total_maximum: loaded + reserve never above this (mp_bot_inv.h ammo take) */
     uint8_t cls;                 /* MP_GUN_*: the level's kind table (the AR / pistol / rocket launcher / shotgun rows; the rocket: magazine 2, about 3 s) */
     uint8_t per_round;           /* 1: the reload loads one round at a time (the shotgun) */
+    uint8_t battery;             /* #230: 1 a plasma gun's battery (magazine MP_BOT_BATTERY, rounds_per_shot its age a shot, no reserve) */
+    int16_t heat_m, cool_m, over_m, recover_m;   /* #230 heat, thousandths: a round's heat, the fall a tick in hand, the overheat, the recovery (0 heat_m: no heat) */
 } mp_bot_gun_t;
 
 typedef struct {   /* one bot's trigger: 12 B a bot, 84 B for 7 */
     int16_t rounds, reserve;
     float next;                  /* the tick the next shot is allowed (fractional: 30 / rate) */
     int16_t reload_left;         /* ticks left of a running reload (0: none); the level calls mp_bot_trigger every tick of a live bot */
-    uint8_t held, pad;           /* held: the trigger was down last tick (a semi gun needs one release per shot) */
+    uint8_t held, hot;           /* held: the trigger was down last tick (a semi gun needs one release per shot); hot: #230 overheated */
+    int16_t heat;                /* #230: thousandths */
 } mp_bot_trigger_t;
 
 /* The gun a bot will carry: refused guns score 0 (a heat or charge gun, or a zoom gun that is not the sniper class, is never picked up or fired). */
 static inline int mp_bot_gun_class(const mp_bot_gun_t *g) {
-    if (!g || g->heat_per_round > 0.0f || g->charging_ticks || (g->zoom_levels >= 2 && g->cls != MP_GUN_SNIPER) || g->magazine <= 0 || g->rounds_per_shot <= 0 || g->rate_of_fire <= 0.0f) return MP_GUN_REFUSED;
+    if (!g || (g->cls != MP_GUN_PLASMA && (g->heat_per_round > 0.0f || g->charging_ticks)) || (g->zoom_levels >= 2 && g->cls != MP_GUN_SNIPER) || g->magazine <= 0 || g->rounds_per_shot <= 0 ||
+        g->rate_of_fire <= 0.0f) return MP_GUN_REFUSED;
     return g->cls;
 }
 
@@ -57,6 +65,11 @@ static inline void mp_bot_trigger_arm(mp_bot_trigger_t *t, int rounds, int reser
  * bot lets go a tick between shots (its fastest rate is half the tick rate, never faster than the gun). */
 static inline int mp_bot_trigger(mp_bot_trigger_t *t, const mp_bot_gun_t *g, int want, int32_t tick) {
     if (mp_bot_gun_class(g) == MP_GUN_REFUSED) { t->held = 0; return 0; }
+    if (g->heat_m) {   /* #230: the heat falls every tick in hand (weapon.c:1215-1219, weapons.c:3142); overheated, no shot until under the recovery */
+        t->heat = (int16_t)(t->heat > g->cool_m ? t->heat - g->cool_m : 0);
+        if (t->hot && t->heat < g->recover_m) t->hot = 0;
+        if (t->hot) { t->held = 0; return 0; }
+    }
     if (t->reload_left > 0) {
         t->held = 0;
         if (--t->reload_left > 0) return 0;
@@ -86,6 +99,11 @@ static inline int mp_bot_trigger(mp_bot_trigger_t *t, const mp_bot_gun_t *g, int
         shots++;
         t->rounds = (int16_t)(t->rounds - g->rounds_per_shot);
         t->next += step;
+        if (g->heat_m) {   /* #230: weapon.c:1165 heat a round, :1181 the overheat */
+            const int h = t->heat + g->heat_m;
+            t->heat = (int16_t)(h < MP_BOT_BATTERY ? h : MP_BOT_BATTERY);
+            if (t->heat >= g->over_m) { t->hot = 1; break; }
+        }
         if (!g->automatic) break;
     }
     if (!g->automatic && !shots) t->held = 0;   /* pressed before the gun was ready: the press is not spent */

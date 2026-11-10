@@ -75,10 +75,11 @@ int main(void) {
     mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_PISTOL, 12, 40);
     CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_PLASMA_RIFLE, 100, 0) == 0, "plasma rifle (heat): refused");
     CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_SNIPER, 4, 16) == 0, "#169 S4: the sniper, not in this pref: refused");
-    CHECK(mp_inv_take_weapon(&v, &hand, guns, K, NULL, WPN_SHOTGUN, 12, 24) == 0 && v.kind[1] == WPN_PISTOL, "a shotgun does not beat the pistol with no pref (score 1 <= 1)");
+    CHECK(mp_inv_take_weapon(&v, &hand, guns, K, NULL, WPN_SHOTGUN, 12, 24) == 3 && v.kind[1] == WPN_SHOTGUN, "#230: a shotgun (2) beats the pistol (1) with no pref: a big gun is tried");
+    mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_PISTOL, 12, 40);
     CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_PISTOL, 12, 20) == 1 && v.other.reserve == 60, "a second pistol: its rounds into the carried one, up to the 72 total (20 of 32)");
     CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_ROCKET, 2, 6) == 2 && v.kind[0] == WPN_ROCKET && v.kind[1] == WPN_PISTOL && hand.rounds == 2 && hand.reserve == 6,
-          "a rocket launcher (pref 1st, score 6) replaces the lowest scored gun: the rifle (2) under the pistol (3 by the pref)");
+          "a rocket launcher (pref 1st, score 7) replaces the lowest scored gun: the rifle (2) under the pistol (3 by the pref)");
     CHECK(v.swap_left == MP_INV_SWAP_TICKS, "the new gun in hand is readied");
     mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_PISTOL, 12, 40);
     CHECK(mp_inv_take_weapon(&v, &hand, guns, K, NULL, WPN_ROCKET, 2, 6) == 3 && v.kind[0] == WPN_RIFLE && v.kind[1] == WPN_ROCKET && v.swap_left == 0,
@@ -151,6 +152,20 @@ int main(void) {
         mp_inv_arm(&v, &hand, WPN_PISTOL, 12, 40, WPN_RIFLE, 60, 100);
         CHECK(mp_inv_range(&v, &hand, guns, K, ultra->band, ultra->switch_t) == 0 && mp_inv_step(&v, &hand, guns, K, 0, 10) == 0 && v.kind[0] == WPN_RIFLE,
               "no fight (band 0): no range switch, the idle swap back to the AR as before");
+    }
+    /* #230 plasma: a battery gun (mp_bot_fill.h) is taken full, takes no rounds from a second one, dry at an empty battery: the other gun comes out */
+    {
+        mp_bot_gun_t keep = guns[WPN_PLASMA_RIFLE];
+        gun(WPN_PLASMA_RIFLE, 8.0f, 1, MP_BOT_BATTERY, MP_BOT_BATTERY, 0, MP_GUN_PLASMA, 0);
+        guns[WPN_PLASMA_RIFLE].battery = 1; guns[WPN_PLASMA_RIFLE].rounds_per_shot = 4;
+        guns[WPN_PLASMA_RIFLE].heat_per_round = 0.04f; guns[WPN_PLASMA_RIFLE].heat_m = 40; guns[WPN_PLASMA_RIFLE].cool_m = 10; guns[WPN_PLASMA_RIFLE].over_m = 1000; guns[WPN_PLASMA_RIFLE].recover_m = 500;
+        mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_PISTOL, 12, 40);
+        CHECK(mp_inv_take_weapon(&v, &hand, guns, K, NULL, WPN_PLASMA_RIFLE, 0, 0) == 3 && v.kind[1] == WPN_PLASMA_RIFLE && v.other.rounds == MP_BOT_BATTERY && v.other.reserve == 0,
+              "no pref: the plasma rifle (2) replaces the pistol (1), its battery full");
+        CHECK(mp_inv_take_weapon(&v, &hand, guns, K, NULL, WPN_PLASMA_RIFLE, 0, 0) == 0, "a second plasma rifle gives nothing (a battery takes no rounds)");
+        v.other.rounds = 3;
+        CHECK(mp_inv_dry(&v.other, &guns[WPN_PLASMA_RIFLE]), "under a shot of battery: dry");
+        guns[WPN_PLASMA_RIFLE] = keep;
     }
     printf("mp_bot_inv: %d failures\n", failures);
     return failures ? 1 : 0;

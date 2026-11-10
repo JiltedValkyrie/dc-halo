@@ -782,7 +782,8 @@ static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const 
     if (w->tick < b->notice_tick && !b->target_eyes) return d;   /* not noticed yet: no aim, no shot, no throw (the body keeps its own heading) */
     if ((w->tick + b->self) % sk.aim_ticks == 0 || (b->aim_err[0] == 0.0f && b->aim_err[1] == 0.0f && b->aim_err[2] == 0.0f)) {
         const mp_bot_persona_t *p = mp_bot_persona(b);
-        const float e = sk.aim_error * d * (p ? (float)p->accuracy * 0.01f : 1.0f);   /* small angle: error distance = angle x range; a persona's accuracy % */
+        const float strange = p && b->gun[0] != WPN_RIFLE && b->gun[0] != WPN_PISTOL && mp_bot_pref_mul(p, b->gun[0]) == 1.0f ? 1.5f : 1.0f;   /* #230: a gun it picked up and does not prefer (not the spawn kit): x1.5 */
+        const float e = sk.aim_error * d * (p ? (float)p->accuracy * 0.01f : 1.0f) * strange;   /* small angle: error distance = angle x range; a persona's accuracy % */
         for (int k = 0; k < 3; k++) b->aim_err[k] = (mp_bot_rand(b) * 2.0f - 1.0f) * e;
     }
     o->aim = 1;

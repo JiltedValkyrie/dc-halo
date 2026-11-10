@@ -27,7 +27,7 @@ int main(void) {
     CHECK(r.kind == MP_ITEM_POWER && r.wpn == WPN_SNIPER && r.value == MP_BOT_ITEM_POWER_VALUE);   /* #169 S4: a power item; only a persona that prefers it wants it (mp_bot.h mp_bot_gun_ok) */
     w = item(WPN_ITEM_WEAPON, WPN_PLASMA_RIFLE);
     mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
-    CHECK(r.kind == MP_ITEM_WEAPON && r.wpn == WPN_PLASMA_RIFLE && r.value == 0);
+    CHECK(r.kind == MP_ITEM_WEAPON && r.wpn == WPN_PLASMA_RIFLE && r.value == MP_BOT_ITEM_WEAPON_VALUE);   /* #230: a heat gun bots fire, wanted */
     w = item(WPN_ITEM_WEAPON, WPN_SHOTGUN);
     mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
     CHECK(r.kind == MP_ITEM_WEAPON && r.wpn == WPN_SHOTGUN && r.value == MP_BOT_ITEM_WEAPON_VALUE);
