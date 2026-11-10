@@ -14,7 +14,7 @@ enum {
     KCP_WINDOW = 32, KCP_MTU = 1200,
     PUNCH_MS = 200, PING_MS = 1000, SWITCH_MS = 3000, PEER_MS = 30000, PUNCH_LIMIT_MS = 30000,
     JOIN_LIMIT_MS = 90000, JOIN_MS = 2000, RENONCE_MS = 20000, STUN_RETRY_MS = 500, STUN_TRIES = 6,
-    BROKER_CONNECT_MS = 10000, BROKER_RETRY_MS = 5000, BROKER_PING_MS = 30000,
+    BROKER_CONNECT_MS = 10000, BROKER_RETRY_MS = 5000, BROKER_PING_MS = 30000, BROKER_FAILS = 3,   /* failed connects per listed broker, none ever ready: XP_FAIL_NO_BROKER */
     BROKERS = 2, IN_BYTES = 1024, OUT_BYTES = 768, TOPIC = 40, MAX_MESSAGE = 512,
     V_ADDR = 3, V_WEBRTC = 4, UDP_READS = 16, READ_BUDGET = 8
 };
@@ -34,6 +34,7 @@ struct xp_signal {
     struct { uint8_t transaction[12], tries, mapped; uint32_t sent; xp_endpoint_t address; } stun[XP_MAX_STUN];
     broker_t brokers[BROKERS];
     uint8_t next_entry, version;
+    uint8_t broker_fails, broker_seen;   /* failed broker connects since begin; a broker has reached ready once */
 };
 
 /* ---- SHA-256 (FIPS 180-4), HMAC (RFC 2104), ChaCha20-Poly1305 (RFC 8439) ---- */
@@ -200,6 +201,7 @@ int xp_dns_answer(const uint8_t *m, size_t n, const uint8_t *query, size_t query
 /* ---- MQTT 3.1.1, QoS 0 ---- */
 static void broker_close(xp_tunnel_t *t, broker_t *b) {
     if (b->fd >= 0) t->io->close(t->ctx, b->fd);
+    if (t->signal && (b->state == B_CONNECTING || b->state == B_ACK) && t->signal->broker_fails < 255) t->signal->broker_fails++;   /* a connect that never became ready */
     b->fd = -1; b->state = B_IDLE; b->since = now(t) | 1; b->in_used = b->out_used = 0;
 }
 static void broker_flush(xp_tunnel_t *t, broker_t *b) {
@@ -333,7 +335,7 @@ static void broker_packet(xp_tunnel_t *t, broker_t *b, uint8_t type, const uint8
           if (++b->packet_id == 0) b->packet_id = 1;
           sub[n++] = (uint8_t)(b->packet_id >> 8); sub[n++] = (uint8_t)b->packet_id;
           n += put_string(sub + n, s->my_topic); sub[n++] = 0;
-          b->state = B_READY; broker_send(t, b, 0x82, sub, n); s->join_sent = 0; }
+          b->state = B_READY; s->broker_seen = 1; broker_send(t, b, 0x82, sub, n); s->join_sent = 0; }
     } else if ((type & 0xF0) == 0x30 && size >= 2) {
         size_t ts = (size_t)body[0] << 8 | body[1], off = 2 + ts; unsigned q = (type >> 1) & 3u;
         if (q > 1 || off + (q ? 2u : 0u) > size || ts != strlen(s->my_topic) || memcmp(body + 2, s->my_topic, ts)) return;
@@ -377,6 +379,7 @@ static void broker_update(xp_tunnel_t *t, broker_t *b) {
         b->fd = t->io->tcp_open(t->ctx, s->servers.brokers[b->entry].ip, s->servers.brokers[b->entry].port);
         b->since = now(t) | 1;
         if (b->fd >= 0) b->state = B_CONNECTING;
+        else if (s->broker_fails < 255) s->broker_fails++;
         return;
     }
     if (b->state == B_CONNECTING) {
@@ -544,6 +547,7 @@ static void signal_update(xp_tunnel_t *t) {
         broker_update(t, &s->brokers[i]);
         ready |= s->brokers[i].state == B_READY;
     }
+    if (t->state == XP_REACHING && !s->broker_seen && s->broker_fails >= BROKER_FAILS * (s->servers.broker_count < BROKERS ? s->servers.broker_count : BROKERS)) { fail(t, XP_FAIL_NO_BROKER); return; }   /* every listed broker refused or timed out BROKER_FAILS times and none ever came up: say so now, not NO_ANSWER at 90 s */
     if (t->state != XP_REACHING || !ready) return;
     if (!t->answered && over(t, s->nonce_time, RENONCE_MS)) {
         t->io->random(t->ctx, s->nonce, 8); s->nonce_time = now(t) | 1; s->join_sent = 0;
