@@ -116,6 +116,16 @@ def file_hash(path: Path) -> str:
     return hashlib.sha1(data).hexdigest()
 
 
+def vehcoll_parts(path: Path) -> int:
+    """The hull part total of a vehcoll.pak (tools/assets/convert_vehicle_collision.py: 'DCVC', version, type_count, pad, then type_count x {first, count}); -1 unreadable."""
+    try:
+        b = Path(path).read_bytes()
+        magic, _, n, _ = struct.unpack_from("<4s3I", b)
+        return sum(struct.unpack_from("<II", b, 16 + 8 * i)[1] for i in range(n)) if magic == b"DCVC" else -1
+    except (OSError, struct.error):
+        return -1
+
+
 def sources_digest(root: Path, rels) -> dict:
     return {rel: file_hash(Path(root) / rel) for rel in rels}
 
@@ -676,6 +686,20 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
         elif not same_bytes(src, dst):
             why = "older than" if dst.stat().st_mtime < src.stat().st_mtime else "different from"
             bad.append(f"{folder}: staged arenas.bin is {why} tools/assets/outpost_arenas/{host}.bin. Fix: {stage_cmd()}")
+
+    # MULTIPLAYER vehicle hulls present (#100): a staged match map with vehicles.bin carries vehcoll.pak and vehfeat.pak, and vehcoll.pak holds hull parts
+    # (a bake from before MP_VEHICLE_HULLS is 48 B with none). Staleness is gated in step 3.
+    for map_name in MP_CE_MAPS:
+        if not (disc / map_name / "vehicles.bin").is_file():
+            continue
+        fix = rebake_cmd(map_name, ["vehicle-collision"])
+        for rel in ("vehcoll.pak", "vehfeat.pak"):
+            staged = disc / map_name / rel
+            if not staged.is_file():
+                bad.append(f"{map_name}: vehicles.bin is staged but {rel} is not (every vehicle would be walk-through). Fix: {fix}")
+            elif rel == "vehcoll.pak" and vehcoll_parts(staged) <= 0:
+                bad.append(f"{map_name}: vehcoll.pak ({staged.stat().st_size} B) has no hull parts (a bake from before the match-map hulls): players would walk through "
+                           f"every vehicle and no vehicle could splat. Fix: {fix}")
 
     # 3. stale bakes: the generator files changed after the file was made. A staged match map: its vehicle hulls only (#100: Blood Gulch shipped a vehcoll.pak
     # baked before MP_VEHICLE_HULLS, no hull parts, every vehicle walk-through); its other bakes are not gated here

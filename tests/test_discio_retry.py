@@ -61,6 +61,22 @@ class StreamRequestRefused(unittest.TestCase):
         self.assertEqual(r["sleeps"], 8, out)
         self.assertEqual(r["failed_requests"], 9, out)
 
+    def test_tail_read_past_end_of_file_never_streams_the_tail(self):
+        """F-MP-DISC-TAIL, review 2026-11-09 S1: a read past end of file streams only to the last whole sector of the real end, the rest by KOS's cache.
+        Model run: file end 28 B short of a sector (models.pak shape), aligned and misaligned destinations."""
+        run = subprocess.run([self.exe, "tail"], capture_output=True, text=True)
+        cases = {}
+        for line in run.stdout.splitlines():
+            m = re.match(r"case (\w+) dst=(\d+) got=(\d+) expect=(\d+) wrong=(\d+) tail_hangs=(\d+)", line)
+            if m:
+                cases[(m[1], int(m[2]))] = tuple(int(v) for v in m.groups()[2:])
+        names = ("inside", "at_eof", "past_100", "past_2030", "past_5000", "larger_than_left", "plain_end")
+        self.assertEqual(set(cases), {(n, d) for n in names for d in (0, 4)}, run.stdout)
+        for key, (got, expect, wrong, hangs) in cases.items():
+            self.assertEqual((got, wrong, hangs), (expect, 0, 0), (key, run.stdout))
+        self.assertEqual(cases[("larger_than_left", 0)][1], 5000)
+        self.assertEqual(run.returncode, 0, run.stdout)
+
     def test_stream_tail_guard(self):
         """F-MP-DISC-TAIL: source pin only; a read ending in the last 31 B of a sector stays off the stream, MP ELF only."""
         body = (SRC / "discio.c").read_text(encoding="utf-8")

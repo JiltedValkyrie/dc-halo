@@ -48835,6 +48835,7 @@ static void mp_level_veh_rows(const mp_run_t *r, int second) {
             (uint8_t)(v->created ? ((v->flags & VEH_F_DEAD) ? 1u : 0u) | (v->up[2] < 0.0f ? 2u : 0u) : 0u), (uint8_t)others };
         const int changed = memcmp(now, last[vi], 5) != 0;
         memcpy(last[vi], now, 5);
+        if (changed && !second) { static uint32_t ev_at; static unsigned ev_n; const uint32_t t = (uint32_t)timer_ms_gettime64(); if (t - ev_at >= 1000u) { ev_at = t; ev_n = 0; } if (ev_n >= 8u) continue; ev_n++; }   /* a bound on the ev rows */
         if (!changed && !(second && v->created && (now[1] || now[2] || !v->at_rest))) continue;
         printf("NET %c veh %s tick=%lu vi=%d pl=%d live=%u me=%u other=%u others=%02x dead=%u flip=%u rest=%u body=%.2f pos=%.2f,%.2f,%.2f vel=%.2f,%.2f,%.2f up=%.2f wire=%u\n",
             guest ? 'B' : 'A', changed ? "ev" : "sec", (unsigned long)r->match.game.tick, vi, v->created ? (int)v->placement : -1, (unsigned)now[0], (unsigned)now[1], (unsigned)now[2], (unsigned)now[4],
