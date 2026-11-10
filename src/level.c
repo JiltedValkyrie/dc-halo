@@ -6376,6 +6376,7 @@ typedef struct {
     int16_t device_position_anim, device_power_anim, mouth_anim, emotion_anim;   /* DCDV machine overlays; DCMA stand-seat mouth overlay and emotion overlay (unit_set_emotion) */
     uint8_t has_opaque, has_translucent;   /* some shader of each kind: a pass without parts is skipped */
     uint32_t screen_glass;      /* bit per shader (the first 32): a glass shader over a screen (named monitor / screen / display): screen_feather */
+    uint32_t add_glow;          /* #141: bit per shader (the first 32): an OpenCE 'add' glow (ADD_GLOW_SHADERS) drawn ONE x ONE and unlit white */
     uint32_t screen_open;       /* #255: of those, the a10 bridge main screen pane (SCREEN_GLASS_OPEN_SHADER): its inside level is SCREEN_GLASS_INSIDE, not SCREEN_FEATHER_FLOOR */
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
     uint8_t chief;              /* characters\\cyborg\\cyborg: Performance cutscenes use the far mesh only past 12 wu */
@@ -7800,6 +7801,21 @@ static int shader_screen_open(const model_t *m, unsigned i) {
     const char *name = asset_tag_name(tag);
     return name && !strcmp(name, SCREEN_GLASS_OPEN_SHADER);
 }
+/* #141 (her b12 report: the dropship's field "you can barely see anything on it"; Lead's split 2026-11-10: Senior the draw, Cortana the texture): OpenCE's transparent
+ * generic 'add' is ONE x ONE (the map's alpha is no weight; rasterizer_xbox.c rasterizer_set_framebuffer_blend_function) and unlit (Parity 2026-11-10). The port drew
+ * a model's additive part SRCALPHA x ONE and lit it by the object lighting: these masks carry an alpha that is not their shape (the dropship's mean 0.21, -0.04 against
+ * its blue), so the glow came out about a fifth as bright and darker in shade. The shaders named here take the add_full header and a flat white tint. By name, as
+ * screen_open: the rest of each model's additive parts keep their draw. */
+static const char *const ADD_GLOW_SHADERS[] = { "vehicles\\c_dropship\\shaders\\dropshield tractor beam", "scenery\\c_field_generator\\shaders\\generator shield" };
+static const float add_glow_white[3] = { 1.0f, 1.0f, 1.0f };
+static int shader_add_glow(const model_t *m, unsigned i) {
+    uint32_t tag;
+    memcpy(&tag, m->data + m->off[4] + i * 16, 4);
+    const char *name = asset_tag_name(tag);
+    for (unsigned k = 0; name && k < sizeof(ADD_GLOW_SHADERS) / sizeof(ADD_GLOW_SHADERS[0]); k++)
+        if (!strcmp(name, ADD_GLOW_SHADERS[k])) return 1;
+    return 0;
+}
 static void tier_pak_close(void) {
     if (arena_pak) fclose(arena_pak);
     free(arena_index);
@@ -7996,7 +8012,9 @@ static int load_model(model_t *m, const model_row_t *row) {
     m->tier = model_tier_table(d, size, m->perms);
     load_model_texanim(m, d, size, h[7]);
     m->has_env = m->has_sheen = m->has_glass = 0;
-    m->screen_glass = m->screen_open = 0;
+    m->screen_glass = m->screen_open = m->add_glow = 0;
+    for (unsigned i = 0; i < m->shaders && i < 32; i++)
+        if (m->kind[i] == 2 && shader_add_glow(m, i)) m->add_glow |= 1u << i;   /* #141 */
     for (unsigned i = 0; m->env && i < m->shaders; i++)
         if (m->env[i].glass) {   /* glass: its own passes (draw_glass_part); the matcap colour reads the map's RAM copy, loaded now */
             m->has_glass = 1;
@@ -15436,7 +15454,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             /* #108 (her CE side-by-side 2026-11-07, c40 x10 frames 179 / 187): the Library control's 'holo halo control' map holds the whole circuit field in its colour and
              * one trace in its alpha (mean 3 / 255); its two shaders are framebuffer 'add' (OpenCE: colour added, alpha no weight), so SRCALPHA x ONE drew the one trace. */
             const pvr_poly_hdr_t *header = sh4 ? &sh4der_header : !t ? &glass_header :
-                !translucent ? GPU_TEXTURE_HDR(t, op) : kind == 2 || screen ? (m->cortana || m->add_full ? GPU_TEXTURE_HDR(t, add_full) : GPU_TEXTURE_HDR(t, add)) : kind == KIND_MULTIPLY ? &mul : GPU_TEXTURE_HDR(t, tr);
+                !translucent ? GPU_TEXTURE_HDR(t, op) : kind == 2 || screen ? (m->cortana || m->add_full || (kind == 2 && shader < 32 && (m->add_glow >> shader & 1u)) ? GPU_TEXTURE_HDR(t, add_full) : GPU_TEXTURE_HDR(t, add)) : kind == KIND_MULTIPLY ? &mul : GPU_TEXTURE_HDR(t, tr);
             if (screen)   /* the additive glow: the glass tint x SCREEN_GLASS_GAIN (draw_part's draw_kind 4 flat colour), feathered */
                 for (int k = 0; k < 3; k++) glass_rgb[k] *= SCREEN_GLASS_GAIN;
             screen_feather = screen;
@@ -15456,7 +15474,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_sd_screen = kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_is_sd(m, shader);   /* d40's countdown panel: the texture's own level, lit or not */
             draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo(m, shader)) || viewer_holo;
             if (draw_holo_screen) chk_holo++;   /* gameplay only: a baked scene keeps b10's screen look (x10 unchanged) */
-            draw_tint = kind == 2 ? (m->energy_deck ? bridge_blue_tint : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
+            draw_tint = kind == 2 ? (m->energy_deck ? bridge_blue_tint : shader < 32 && (m->add_glow >> shader & 1u) ? add_glow_white : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             if (kind == 2 && !draw_tint && translucent && m->ta_layer && TA_LAYER_MUL(&m->ta_layer[0])) draw_tint = ta_mul_gain(m, shader);   /* #108 the Library holograms' stage constant */
 #if !DCE_MULTIPLAYER
             if (kind == 2 && m->beam_emitter) draw_tint = beam_rgb;   /* #171 the beam's soft end; its scroll layer pass below keeps it */

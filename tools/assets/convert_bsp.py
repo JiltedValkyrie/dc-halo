@@ -485,6 +485,10 @@ COLOUR_STAGE_PICKS = {
     # and the beam's shape are in map 3 `shield mask` (mean RGB 2/32/46, max 30/163/187), and map 0 `shield noise` (white) is the one the port drew, a white slab.
     # DEPARTURE: the noise's slide and the stage combiner (noise x mask x constants) are lost; the mask draws static, additive, with no layers.
     "vehicles\\c_dropship\\shaders\\dropshield tractor beam": 3,
+    # #141 (her words 2026-11-10: "the covenant energy shields ... you can stand behind ... still grey"; Lead GO 2026-11-10): the Covenant field generator's shield. The
+    # port drew map 0, the Jackal's grey `shield noise`: a grey cloud sheet. Its shape and rim are in map 3 `shield mask`; the drawn texture is baked from the stage
+    # formula (convert_bitmaps SHIELD_BAKES). DEPARTURE: one still texture (no noise crawl; the red of a hit is not drawn yet).
+    "scenery\\c_field_generator\\shaders\\generator shield": 3,
 }
 
 

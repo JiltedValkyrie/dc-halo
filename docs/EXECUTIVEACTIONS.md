@@ -657,3 +657,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Her words: "Why are we saying things like 'slow' and making it sound like things are bad? Don't put judgement words in there. Let the user decide." Then "Just... fix the line that says slowest and leave the rest alone", "Recommended is not a judgement. 'Best at' is a recommendation." Her own cost wording: "more CPU". She then marked Gouache's note table row by row (11 rows YES, her own words for SUPER HIGH, the rest NO).
 - Call: notes may name their cost in plain words ("Uses more CPU.", "Uses the least CPU.", "Loads take less time."); never ranking words (slow, slowest, worst); recommendations ("recommends", "Best at ...", her jokes) stay. test_menu_text_pass carries one narrow PLAIN_COST exception for exactly those CPU phrases (edeabab6); the old rule text is updated.
 - Why: the player decides; a plain cost is information, a ranking steers.
+
+## 2026-11-10 (Lead): #141 generator shield + dropship field: a10 gets one generator pick; the a10 pak golden is re-captured after the rebake
+- Question: Cortana's #141 patch makes test_a10_has_no_pick expect exactly ONE pick on a10 (the generator's scenery model shader, 7 placed); the generator's blob and bitmap list on a10 change at the rebake, so the a10 pak golden (test_a10_pak_unchanged, A10_PAK_GOLDEN) no longer matches.
+- Parity: the generator is no F78 / F82 display, the three lock tests pass with no pin moved; accept the test change; re-capture the pak golden deliberately after the a10 models + bitmaps rebake. a10 is open again since 2026-11-04; only the screens stay.
+- Call: accepted. The a10 pak golden is re-captured after the b13 rebake by Parity / Senior with this entry cited; nothing else in the golden moves.
+- Departures named in the tracker row (her PC shots 28 / 29): one baked moment instead of the noise crawl, no red flash on a hit yet (next step), `fade perpendicular` not modelled, 64 px dropship arcs (a30 VRAM 449 KB).
+- Why: faithful to OpenCE's colour terms (rasterizer_xbox_transparent_geometry.c:1868-1871, Parity's stage walk), cost +7.5 KB VRAM per generator map and about +350 B text.
