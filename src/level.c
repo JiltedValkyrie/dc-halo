@@ -13041,12 +13041,13 @@ static __attribute__((noinline)) void texanim_detail_uv(const texanim_xf_t *t, c
  * along the band's four uv lines (at most 9 pieces) and puts the level in the vertex colour: no alpha slot, no texture, a few dozen triangles. */
 #define SCREEN_FEATHER_BAND 0.085f
 #define SCREEN_FEATHER_FLOOR 0.1f
-/* #255 F-BRIDGE-GLASS (her order 2026-11-10: the a10 bridge main screen glass opens to PC's rule, the screen core at full strength, not 10 %; her lift of the F78
- * freeze for this pane only). The inside level of that ONE pane (model_t.screen_open: sgla `monitor huge`) for every pass (tint, diffuse, reflection): 1.0 = the glass
- * at full strength inside, PC's rule; 0.6 = 60 %, the one number to change. At 1.0 the pane is one level edge to edge (the feather has nothing to fade to); below 1 the
- * edge feather (SCREEN_FEATHER_BAND) shows again. The flicker is unchanged. Every other screen pane keeps SCREEN_FEATHER_FLOOR (10 % inside, the 2026-10-21 wash fix).
+/* #255 F-BRIDGE-GLASS (her order 2026-11-10: the a10 bridge main screen glass reads as glass again, not 10 %; her lift of the F78 freeze for this pane only).
+ * The inside level of that ONE pane (model_t.screen_open: sgla `monitor huge`) for every pass (tint, diffuse, reflection): 0.6 = 60 % (Gouache's pick on the mock
+ * strips 2026-11-10: the haze and the grid both stay, the edge glow stays; Lead's ruling); 1.0 = PC's rule, one level edge to edge (no edge glow, the grid alone
+ * fights the displays): the one number to change. The edge feather (SCREEN_FEATHER_BAND) and the flicker are unchanged. Every other screen pane keeps
+ * SCREEN_FEATHER_FLOOR (10 % inside, the 2026-10-21 wash fix).
  * BSP monitor glass never reaches this path. The display lock tests do not cover screen_feather_part; tests/test_screen_feather.py pins these lines. */
-#define SCREEN_GLASS_INSIDE 1.0f
+#define SCREEN_GLASS_INSIDE 0.6f
 static float screen_inside = SCREEN_FEATHER_FLOOR;   /* the inside level of the pane being drawn (draw_regions sets it with screen_flick) */
 #define SCREEN_FEATHER_MAX 64u        /* a pane part with more vertices than this draws as before */
 #define SCREEN_GLASS_GAIN 0.8f        /* the additive diffuse pass's colour: the glass tint x this at the edge */

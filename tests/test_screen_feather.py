@@ -77,7 +77,7 @@ class ScreenFeatherTests(unittest.TestCase):
     def test_wiring(self):
         self.assertIn("0.085f", define("SCREEN_FEATHER_BAND"))   # 7-10% of the pane (the user's ask)
         self.assertIn("0.1f", define("SCREEN_FEATHER_FLOOR"))    # 10% inside: every screen pane but one
-        self.assertEqual("#define SCREEN_GLASS_INSIDE 1.0f", define("SCREEN_GLASS_INSIDE"))   # #255 F-BRIDGE-GLASS (her order 2026-11-10): 100% inside, the a10 bridge main screen only
+        self.assertEqual("#define SCREEN_GLASS_INSIDE 0.6f", define("SCREEN_GLASS_INSIDE"))   # #255 F-BRIDGE-GLASS (her order 2026-11-10; Gouache's pick, Lead's ruling): 60% inside, the a10 bridge main screen only
         self.assertIn('#define SCREEN_GLASS_OPEN_SHADER "levels\\\\a10\\\\shaders\\\\monitor huge"', LEVEL)   # scoped by the shader's tag name (Senior's review): not fb_monitor, not any other pane
         self.assertIn("return name && !strcmp(name, SCREEN_GLASS_OPEN_SHADER);", function("shader_screen_open"))
         self.assertIn("screen_inside = (m->screen_open >> shader & 1u) ? SCREEN_GLASS_INSIDE : SCREEN_FEATHER_FLOOR;", LEVEL)
