@@ -130,8 +130,8 @@ int main(int argc, char **argv) {
             assert(o == body_soft_offset(&soft,1));   /* two groups, same input: same answer */
             if (fabsf(o) > speak) speak = fabsf(o);
         }
-        {   /* the soft constants follow the slider default's curve age: gain and limit both */
-            const jig_params_t dp = jig_age_params(JIG_AGE_DEFAULT);
+        {   /* the soft constants follow the slider anchor's curve age (not the default, which may move): gain and limit both */
+            const jig_params_t dp = jig_age_params(JIG_AGE_ANCHOR);
             assert(fabsf(dp.gain / JIG_G30 - BODY_SOFT_DEF_K) < 1e-5f && fabsf(dp.limit / JIG_L30 - BODY_SOFT_DEF_K) < 1e-5f);
             assert(fabsf(BODY_SOFT_CAP - 0.6f * dp.limit * JIG_CHEST_W / JIG_HEIGHT) < 1e-6f);
         }
