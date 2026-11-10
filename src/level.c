@@ -6185,7 +6185,7 @@ static void set_camera(void) {
     }
     view_eye[0] = eye.x; view_eye[1] = eye.y; view_eye[2] = eye.z;   /* cam unshaken, or cam plus the translation shake */
     {   /* chunk_flash_d is measured from cam, the vertices from the shaken eye: widen the reach by the offset */
-        float beam = FLASHLIGHT_RADIUS + shake_eye + 0.01f, near = FLASHLIGHT_NEAR + shake_eye + 0.01f;
+        float beam = flashlight_look.radius + shake_eye + 0.01f, near = FLASHLIGHT_NEAR + shake_eye + 0.01f;   /* the look's reach (FLASHLIGHT_RADIUS unless a dev image's DEBUG rows moved it, F-FLASH-TUNE) */
         flash_beam_sq = beam * beam;
         flash_sample_sq = near * near;
     }
@@ -11867,7 +11867,7 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
     {   /* flashlight_term is 0 past FLASHLIGHT_RADIUS (flashlight.h). The bind pose radius can understate an animated pose, so twice the radius
          * plus a margin; the shaken eye offset widens it. Beyond that the PV_*FLASH loops are the same values as the non-flash ones. */
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
-        float reach = FLASHLIGHT_RADIUS + 2.0f * m->radius * pl->scale + shake_eye + 0.5f;
+        float reach = flashlight_look.radius + 2.0f * m->radius * pl->scale + shake_eye + 0.5f;
         draw_ctx.flash_near = shz_mag_sqr3f(dx, dy, dz) <= reach * reach;
     }
     if (L) {
@@ -25491,6 +25491,7 @@ static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < D
 static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
     flash_sens = video_flashlight_sens(video);
+    flashlight_look_steps(video && menu_dev_image && !mp_mode ? video->flash_tune : NULL);   /* F-FLASH-TUNE: the DEBUG > RENDER rows (dev images, the campaign, this session); else the release look */
     skull_option = video && video->skull_party;   /* the DEBUG SKULLS row (dev images only, not saved): skull_party_on() adds the dev-image and campaign-only gates */
     skull_frame();   /* #33 the profile skulls: MYTHIC / BOOM are in place before the first actor of the level spawns */
     campaign_half_fov =(float)video->campaign_fov * (0.01745329252f * 0.5f);

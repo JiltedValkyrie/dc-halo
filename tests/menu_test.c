@@ -1181,7 +1181,36 @@ int main(void) {
     { video_t t = m.video; t.far_props = 0; assert(video_preset_of(&t) == VIDEO_PRESET_CUSTOM); video_apply_preset(&t, VIDEO_PRESET_DEFAULT); assert(t.far_props == 1); }
     /* FLASHLIGHT SENSITIVITY (user 2026-10-29; a release row since HALOCFG v43): OBJECTS row after FLASHLIGHT ON OBJECTS, 50 / 75 / 100 / 125 / 150 / 200 %, default 125 %, no QUALITY preset sets it, DEFAULTS resets it */
     assert(video_tab_row_count[VIDEO_TAB_OBJECTS] == 8 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_FLASHLIGHT && video_tab_rows[VIDEO_TAB_OBJECTS][6] == VROW_FLASHLIGHT_SENS);
-    assert(video_tab_row_count[VIDEO_TAB_RENDER] == 3 && video_tab_rows[VIDEO_TAB_RENDER][2] == VROW_DEBUG_GRENADE_FLEE);   /* #122 GRENADE FLEE, the RENDER tab's third row */
+    assert(video_tab_row_count[VIDEO_TAB_RENDER] == 9 && video_tab_rows[VIDEO_TAB_RENDER][2] == VROW_DEBUG_GRENADE_FLEE);   /* #122 GRENADE FLEE, the RENDER tab's third row; then the six flashlight rows */
+    {   /* F-FLASH-TUNE: DEBUG > RENDER rows 4..9 (BEAM, then the five values), a dev image only, LEFT / RIGHT step, A does nothing, never saved, never CUSTOM, a release image keeps the release look */
+        menu_t t; menu_init(&t);
+        const int dev = menu_dev_image;
+        for (int r = 0; r < FLT_ROWS; r++) assert(video_tab_rows[VIDEO_TAB_RENDER][4 + r] == (video_row_id_t)(VROW_FLASH_CORE + r) && t.video.flash_tune[r] == 0);
+        assert(FLT_ROWS == 5 && VROW_FLASH_POWER == VROW_FLASH_CORE + FLT_POWER && video_tab_rows[VIDEO_TAB_RENDER][3] == VROW_FLASH_BEAM && 9 <= VIDEO_TAB_MAX_ROWS);
+        menu_dev_image = 0;
+        vgo(&t, VROW_FLASH_EDGE);
+        assert(tap(&t, INPUT_LEFT) == MENU_SILENT && t.video.flash_tune[FLT_EDGE] == 0);   /* a release image: the row does nothing */
+        menu_dev_image = 1;
+        const int preset = video_preset_of(&t.video);
+        assert(tap(&t, INPUT_ACCEPT) == MENU_SILENT && t.video.flash_tune[FLT_EDGE] == 0);   /* A: nothing */
+        assert(tap(&t, INPUT_LEFT) != MENU_SILENT && t.video.flash_tune[FLT_EDGE] == -1 && flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 26);
+        assert(!(menu_video_row_ends(&t, VROW_FLASH_EDGE) & (MENU_END_FIRST | MENU_END_LAST)));
+        for (int k = 0; k < 20; k++) tap(&t, INPUT_LEFT);
+        assert(flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 16 && (menu_video_row_ends(&t, VROW_FLASH_EDGE) & MENU_END_FIRST) && tap(&t, INPUT_LEFT) == MENU_SILENT);
+        for (int k = 0; k < 20; k++) tap(&t, INPUT_RIGHT);
+        assert(flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 60 && (menu_video_row_ends(&t, VROW_FLASH_EDGE) & MENU_END_LAST));
+        assert(video_preset_of(&t.video) == preset);   /* not a QUALITY knob */
+        vgo(&t, VROW_FLASH_BEAM);   /* the shapes: CUSTOM now; either way SPOT A, RIGHT SPOT B (the end), LEFT twice XBOX (the end) */
+        assert(flt_beam_of(t.video.flash_tune) == -1 && menu_video_row_ends(&t, VROW_FLASH_BEAM) == 0 && tap(&t, INPUT_ACCEPT) == MENU_SILENT);
+        assert(tap(&t, INPUT_RIGHT) != MENU_SILENT && flt_beam_of(t.video.flash_tune) == FLT_BEAM_SPOT_A && t.video.flash_tune[FLT_EDGE] == 0);
+        assert(tap(&t, INPUT_RIGHT) != MENU_SILENT && flt_beam_of(t.video.flash_tune) == FLT_BEAM_SPOT_B && (menu_video_row_ends(&t, VROW_FLASH_BEAM) & MENU_END_LAST) && tap(&t, INPUT_RIGHT) == MENU_SILENT);
+        tap(&t, INPUT_LEFT); tap(&t, INPUT_LEFT);
+        assert(flt_beam_of(t.video.flash_tune) == FLT_BEAM_XBOX && flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 45 && (menu_video_row_ends(&t, VROW_FLASH_BEAM) & MENU_END_FIRST) && tap(&t, INPUT_LEFT) == MENU_SILENT);
+        menu_dev_image = 0;
+        menu_sanitize(&t);
+        for (int r = 0; r < FLT_ROWS; r++) assert(t.video.flash_tune[r] == 0);   /* a release image: the release look */
+        menu_dev_image = dev;
+    }
     for (int t = 0; t < VIDEO_TABS_ALL; t++) for (int r = 0; r < video_tab_row_count[t]; r++) assert(video_tab_rows[t][r] != VROW_FLASHLIGHT_SENS || t == VIDEO_TAB_OBJECTS);
     assert(VIDEO_FLASH_SENS_COUNT == 6 && video_flash_sens_pct[VIDEO_FLASH_SENS_DEFAULT] == 100 && m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
     assert(video_flashlight_sens(&m.video) > 0.9999f && video_flashlight_sens(&m.video) < 1.0001f);

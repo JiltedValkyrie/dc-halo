@@ -20,6 +20,7 @@
 #include <stdint.h>
 
 #include "controls.h"
+#include "flashlight_tune.h"   /* F-FLASH-TUNE: the DEBUG > RENDER flashlight rows' tables */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "net_play.h"   /* MULTIPLAYER HOST / JOIN: what the net pages draw (menu_net_view_t) */
 /* The net pages' view of the link and the session (src/net/menu_net.c menu_net_tick copies it from net_play once a frame), kept in menu_t so the page cache
@@ -130,6 +131,8 @@ typedef struct {
     int debug_ladder;
     int eye_adapt;        /* (last: the fields before it keep their offsets) EYE ADAPT (#218, her idea 2026-11-09; Halo: DCE DEPARTURE, campaign play only, level.c expo_draw / src/eye_light.h): 1 ON, 0 OFF. A QUALITY knob (Gouache: Performance OFF,
                            * Balanced and up ON). HALOCFG byte 344 bit 2 = stored, bit 3 = ON (no version step; a save without bit 2 takes its preset's: VIDEO_EYE_ANY while settings_unpack migrates) */
+    int8_t flash_tune[FLT_ROWS];   /* (last) F-FLASH-TUNE: the DEBUG > RENDER flashlight rows (dev images only), a step from each row's default (flashlight_tune.h; 0 = the release look). This session only: settings.c neither saves
+                                    * nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
 } video_t;
 enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, MENU_DBG_HIDE_OFF = 8u, MENU_DBG_QUADS_OFF = 16u, MENU_DBG_ROCKS_OFF = 32u,
        MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_PERCEPTION = 4096u, MENU_DBG_BOULDER_HULLS = 8192u, MENU_DBG_REJECT_OFF = 16384u, MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,
@@ -250,6 +253,7 @@ typedef enum {
     VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
     , VROW_EYE_ADAPT                                                                                /* EFFECTS (#218, the campaign ELF's table only): last, so no other id moves */
+    , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER   /* RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER in this order; last, so no other id moves */
 } video_row_id_t;
 #if SHADERS_TEST
 #define VIDEO_TAB_MAX_ROWS 11   /* the test image's campaign EFFECTS: 9 shader rows + WEAPON SHAKE (#197) + EYE ADAPT (#218) */
