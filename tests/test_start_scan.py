@@ -11,6 +11,7 @@ sphere outside every hull) off the shove-through class: zero in this scan.
 
 Needs assets_build/<map> (bsp/*.dcc / .dcm, campaign/objcoll.pak / objfeat.pak, placements.json) and host gcc; every case skips without them."""
 import json
+import math
 import os
 import re
 import shutil
@@ -62,7 +63,8 @@ class StartScan(unittest.TestCase):
         rows = json.loads((root / "placements.json").read_text())
         scenery = Path(self.tmp.name) / f"{bsp}.txt"
         if not scenery.exists():   # the placement index is the row index: the harness reports it and the reviewer's "209" is one
-            scenery.write_text("".join("%d %f %f %f %f %f %f %d\n" % (e["model_tag"], *e["pos"], *e["rot"], i) for i, e in enumerate(rows)
+            # where the game puts it: the bake writes pos + the editor offset and yaw + the yaw offset (convert_placements.py; F-REC-B13 moved a10 scenery:92 and :101)
+            scenery.write_text("".join("%d %f %f %f %f %f %f %d\n" % (e["model_tag"], *(q + o for q, o in zip(e["pos"], e.get("pl_offset") or (0.0, 0.0, 0.0))), e["rot"][0] + math.radians(e.get("pl_yaw_offset") or 0), *e["rot"][1:], i) for i, e in enumerate(rows)
                                        if bsp in e["bsps"] and e["model_tag"] is not None and not e.get("pl_disabled") and e["kind_id"] in (0, 6, 7)))
         return need[:4], scenery
 
