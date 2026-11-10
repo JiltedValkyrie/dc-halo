@@ -539,7 +539,7 @@ static int pop_card(const mw_sink_t *s, int x, int y, int w, const char *name, c
     char first[80];
     snprintf(first, sizeof first, "%.*s", split ? (int)(stop - line) + 1 : (int)strlen(line), line);
     const int top = panel ? 16 : 24, lead = panel ? 15 : 20, h = top + (split ? 2 : 1) * lead + (panel ? 8 : 12);   /* the panel: inside the note's three lines, above MEMORY */
-    s->rect(s->user, x, y, w, h, ((0xebu * a / 255u) << 24) | mw_theme->wash_rgb);
+    s->rect(s->user, x, y, w, h, ((MW_POP_ALPHA * a / 255u) << 24) | MW_POP_RGB);
     s->rect(s->user, x, y, 2, h, (mw_theme->rules ? MW_ACCENT : mw_theme->tick) & fa);
     s->text(s->user, MW_FONT_ITEM, x + 12, y + top, name, MW_WHITE & fa, MD_ROW_SCALE);
     mw_text_fit(s, MW_FONT_SMALL, x + 12, y + top + lead, first, MW_BODY & fa, up ? full : full - hint_w - 12, 100, 70, 0);
@@ -3211,7 +3211,7 @@ static void confirm_card(const page_t *p, const char *name, const char *line, in
     const int hw[2] = { mw_chip_width(s, MW_BTN_A) + 6 + tw(s, MW_FONT_SMALL, "CHOOSE", 100), mw_chip_width(s, MW_BTN_B) + 6 + tw(s, MW_FONT_SMALL, "BACK", 100) };
     const int h = 24 + 20 + 24 + box + 30 + 14, y = (480 - h) / 2, chips_y = y + 24 + 20 + 16, hint_y = chips_y + box + 26;
     s->rect(s->user, 0, 0, 640, 480, 0x66000000u);
-    s->rect(s->user, x, y, w, h, 0xeb000000u | mw_theme->wash_rgb);
+    s->rect(s->user, x, y, w, h, MW_POP_BG);
     s->rect(s->user, x, y, 2, h, mw_theme->rules ? MW_ACCENT : mw_theme->tick);
     s->text(s->user, MW_FONT_ITEM, x + 12, y + 24, name, MW_WHITE, MD_ROW_SCALE);
     mw_text_fit(s, MW_FONT_SMALL, x + 12, y + 44, line, MW_BODY, w - 24, 100, 70, 0);
@@ -4098,7 +4098,7 @@ static void mp_fail_popup(const mw_sink_t *s, const char *text, int kind) {
     int lines = mw_wrap_lines(s, MW_FONT_SMALL, text, tw_, small);
     lines = lines < 1 ? 1 : lines > 2 ? 2 : lines;
     const int lead = 14, h = 76 + (lines - 1) * lead, y = (480 - h) / 2;
-    s->rect(s->user, MP_POP_X, y, MP_POP_W, h, 0xff000000u);   /* solid: the rows behind never read through (Gouache 11-05) */
+    s->rect(s->user, MP_POP_X, y, MP_POP_W, h, MW_POP_BG);   /* solid: the rows behind never read through (Gouache 11-05); the pop-ups' one card (F-POPUP-OPACITY) */
     s->rect(s->user, MP_POP_X, y, MP_POP_W, 1, mw_theme->hair);
     s->rect(s->user, MP_POP_X, y + h - 1, MP_POP_W, 1, mw_theme->hair);
     mw_text_fit(s, MW_FONT_HEADER, tx, y + 26, kind < (int)(sizeof titles / sizeof titles[0]) && titles[kind] ? titles[kind] : "", MW_WHITE, tw_, panel_pct(MW_FONT_HEADER, 12), 60, 0);
@@ -4124,7 +4124,8 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text, int kind) {   /*
     const int h = title_h + lines * lead + 20 + button_h + 22;
     const int y = (480 - h) / 2;
     s->rect(s->user, 0, 0, 640, 480, 0xa0000000u);   /* the page behind stays visible, dimmed */
-    mw_card(s, x, y, POPUP_W, h);
+    s->rect(s->user, x, y, POPUP_W, h, MW_POP_BG);   /* the pop-ups' one card (mw_card's 72 % let the rows read through the words) */
+    s->rect(s->user, x, y, POPUP_W, 2, (0xe6u << 24) | MW_ACCENT_RGB);
     s->rect(s->user, x, y + h - 2, POPUP_W, 2, (0xe6u << 24) | MW_ACCENT_RGB);
     if (!back) {
         mw_text_fit(s, MW_FONT_ITEM, tx, y + 32, "COULD NOT LOAD LEVEL", MW_WARN, tw_, 100, 80, 0);

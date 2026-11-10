@@ -41,6 +41,13 @@ typedef struct {
 #define MW_WARN     0xffffd796u
 #define MW_SCRIM    0xcc060a10u   /* list scrim and strips */
 #define MW_CARD     0xb8060a10u
+/* F-POPUP-OPACITY (her ask 2026-11-10: "don't make the pop-up background so transparent, it's confusing"; the value is Gouache's: solid, a card is paper): the one opacity
+ * of every pop-up card that opens over a page's rows (the pause confirm #215, the FILTER note #199, COULD NOT LOAD LEVEL and the hop, the MULTIPLAYER failure card), and one
+ * colour per theme for them (Gouache: FEET FIRST 001122, DOSSIER 112233, a step up from the panel's black so the card's edge reads). Both sit on the title frame's
+ * 4 bit steps (ARGB4444: a channel is a multiple of 0x11), so the title's CPU frame and the pause's quads draw the same colour. */
+#define MW_POP_ALPHA 0xffu
+#define MW_POP_RGB (mw_theme->rules ? 0x112233u : 0x001122u)
+#define MW_POP_BG ((MW_POP_ALPHA << 24) | MW_POP_RGB)
 #define MW_RULE     0xff4a565eu
 /* The wash over the title scene (scene.c scene_set_wash): PVR Gouraud quads under the frame, so the page's pixels stay empty over them */
 #define MW_WASH_RGB 0x00050a12u
