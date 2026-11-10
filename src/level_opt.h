@@ -1,7 +1,7 @@
 #ifndef DCE_LEVEL_OPT_H
 #define DCE_LEVEL_OPT_H
-/* LEVEL_MODELS_O3 (Makefile, tracker F-LEVEL-O3; PARITYTEST A/B images only, a relink, no bake): level.c's 20 hot draw functions (LEVEL_HOT) at -O3 in the
- * -O2 file (optimize attribute: sh-elf-gcc 15.2 has no ICE on them). 0, the default: every macro here is empty and level.c skips its level_pv.h include, so
+/* LEVEL_MODELS_O3 (Makefile, tracker F-LEVEL-O3; ON by default since her yes 2026-11-10, =0 is the A/B escape; a relink, no bake): level.c's 20 hot draw functions (LEVEL_HOT) at -O3 in the
+ * -O2 file (optimize attribute: sh-elf-gcc 15.2 has no ICE on them). =0: every macro here is empty and level.c skips its level_pv.h include, so
  * level.o is the code of before (tests/test_level_opt.py; the loadable ELF bytes, tracker row).
  * 1: the F78 / F82 display paths (the a10 command display and NAV wall screens, AGENTS.md FROZEN) keep their -O2 code out of line (LEVEL_DISPLAY; an -O2
  * function is not inlined into an -O3 caller): si_fill, lm_layer_fill, chunk_argb (the BSP self-illumination colour), the texanim_* transforms, and
