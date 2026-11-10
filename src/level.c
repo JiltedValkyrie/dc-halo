@@ -27509,12 +27509,21 @@ static void profile_text_fit(float x, float y, const char *text, float scale, fl
     while (scale > 0.45f && hud_text_width(text, scale) > room) scale -= 0.05f;
     hud_text(x, y, text, scale, 100, ((uint32_t)(255.0f * fade) << 24) | rgb);
 }
+/* #261 (her b12: an achievement popped up on the loading screen): a mission's unlock is still made and written at the level end (profile_map_won), but its toasts are HELD
+ * until the next level's gameplay runs: the first frame with game ticks advancing, no cutscene, no pause (profile_overlay_draw). The level end, the load, the next map's
+ * intro scene never show it. Every other unlock keeps its toast at once (#134: over a cutscene too). Past d40 (no next level): the next gameplay of any kind. */
+static int profile_toast_hold;
+static uint32_t profile_toast_tick;   /* the game tick of the last frame drawn while held; UINT32_MAX: none drawn yet since the hold (profile_map_won) */
 static void profile_overlay_draw(void) {
     static uint32_t toast_t0, saving_until;
     static int toast_code;
     const uint32_t now = (uint32_t)timer_ms_gettime64();
+    if (profile_toast_hold) {   /* #261: released by gameplay that runs (a tick passed since the last frame drawn), not a load, a scene or a pause */
+        if (profile_toast_tick != UINT32_MAX && (uint32_t)gameplay.tick != profile_toast_tick && !cinema_mode && !cinematic_on && !pause_active) profile_toast_hold = 0;
+        profile_toast_tick = (uint32_t)gameplay.tick;
+    }
     {   /* #134 (her call, b8): the toast shows over a cutscene too, with its fanfare: an unlock made as a scene starts no longer plays the fanfare under a hidden toast */
-        if (!toast_code && profile.toast_n) {
+        if (!toast_code && profile.toast_n && !profile_toast_hold) {
             toast_code = prf_toast_pop(&profile);
             toast_t0 = now;
             if (pickup_snd[3] != WPN_NONE) sfx_play(pickup_snd[3], 255, 128);
@@ -27554,8 +27563,10 @@ static void profile_overlay_draw(void) {
 static void profile_map_won(unsigned map, int difficulty) {
     if (map >= PRF_A_MISSIONS) return;
     const int allowed = profile_may_earn();   /* a skull ON locks the earn; a skull merely in hand does not (her word 2026-11-06) */
+    const unsigned queued = profile.toast_n;
     prf_unlock(&profile, allowed, PRF_A_MISSION0 + map);
     if (map + 1u == PRF_A_MISSIONS && difficulty >= 0) prf_finish(&profile, allowed, (unsigned)difficulty);
+    if (profile.toast_n != queued) { profile_toast_hold = 1; profile_toast_tick = UINT32_MAX; }   /* #261: its toasts wait for the next level's gameplay (profile_overlay_draw) */
     (void)prf_save_point(&profile, 1);   /* #9 save point, map end (no play runs: the 3-fail limit does not apply): an earlier failed write tries again with this one */
     profile_flush();
 }

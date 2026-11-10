@@ -92,8 +92,9 @@ class WiringTests(unittest.TestCase):
         self.assertIn("profile_overlay_draw();", level)
         body = level[level.index("static void profile_overlay_draw(void) {"):]
         body = body[:body.index("\n}\n")]
-        self.assertNotIn("cinema_mode", body)   # #134: the toast and its fanfare show over a cutscene too (her call, b8)
-        self.assertNotIn("cinematic_on", body)
+        pop = body[body.index("    {   /* #134"):]
+        self.assertNotIn("cinema_mode", pop)   # #134: the toast and its fanfare show over a cutscene too (her call, b8); only #261's level-end hold looks at the scene
+        self.assertNotIn("cinematic_on", pop)
         self.assertIn("else gallery_hud_draw(label, back, map, timer_ms_gettime64());\n    profile_overlay_draw();", level.replace("\r\n", "\n"))   # #49: the ONI DATABASE draws the toast of its own unlock (Time Paradox)
         self.assertIn("if (gallery_entry_is_egg(list[row])) { prf_unlock(&profile, profile_may_earn(), PRF_A_PARADOX); profile_flush(); }", level)
         gal = (ROOT / "src" / "gallery.h").read_text(encoding="utf-8")
