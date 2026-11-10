@@ -63,7 +63,7 @@ typedef struct {
     int look_sens;    /* 1..10, 5 = default turn rates */
     controls_map_t maps[CONTROLS_SCHEMES];   /* the bindings of every scheme, remapped on the REMAP page */
 } controls_t;
-enum { CROW_SCHEME, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CONTROLS_ROWS };   /* WEAPON SHAKE (#173) moved to VIDEO > EFFECTS (#197) */   /* SETTINGS > CONTROLS */
+enum { CROW_SCHEME, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CONTROLS_ROWS };   /* SETTINGS > CONTROLS; WEAPON SHAKE (#173) moved to VIDEO > EFFECTS (#197) */
 #define REMAP_ROWS (ACT_COUNT + 1)   /* every action, then "restore this scheme" */
 
 /* Video options (VIDEO page), read by the menu scene, intro and level viewer. */

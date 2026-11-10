@@ -4755,11 +4755,6 @@ int gameplay_switch_grenade(gameplay_t *g) {
     return 1;
 }
 
-/* The sighting memory of one living actor, once per tick, and its last_seen countdown. An actor perceives an enemy while last_seen > 0
- * (sense() and being shot refresh it to 2 s). The tick that starts perceiving after not doing so raises GP_EVENT_ACTOR_SIGHTED
- * (actor_stimulus.c:1040 actor_stimulus_prop_sighted): sighted_enemy for the first enemy the actor ever saw, found_enemy for one seen again
- * once out of sight GP_SIGHT_LOST_TICKS (ai_communication.c:6054 enemy_status_enabled[2]); a short loss raises nothing. The Dreamcast port has
- * no prop memory, so every enemy counts as the same prop (docs/archive/audio/AUDIO.md, Vocals). */
 /* #140 units.c:5657-5706 (campaign: game_engine_running is false, so the plain 1/120 a tick): a camouflaged unit's active_camouflage climbs to 1, an uncamouflaged one
  * falls to 0; the bit goes at death (units.c:2815: a dead stealth Elite fades in over 4 s). The super amount (:5708-5724) is not kept: nothing in the port reads it. Dormant: not updated. */
 static inline void camo_tick(gameplay_t *g, const gameplay_actor_t *a, int i) {
@@ -4772,6 +4767,11 @@ static inline void camo_tick(gameplay_t *g, const gameplay_actor_t *a, int i) {
 #endif
 }
 
+/* The sighting memory of one living actor, once per tick, and its last_seen countdown. An actor perceives an enemy while last_seen > 0
+ * (sense() and being shot refresh it to 2 s). The tick that starts perceiving after not doing so raises GP_EVENT_ACTOR_SIGHTED
+ * (actor_stimulus.c:1040 actor_stimulus_prop_sighted): sighted_enemy for the first enemy the actor ever saw, found_enemy for one seen again
+ * once out of sight GP_SIGHT_LOST_TICKS (ai_communication.c:6054 enemy_status_enabled[2]); a short loss raises nothing. The Dreamcast port has
+ * no prop memory, so every enemy counts as the same prop (docs/archive/audio/AUDIO.md, Vocals). */
 __attribute__((noinline)) static void track_sight(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
     if (a->last_seen > 0.0f) {
         if (!a->sighted) {
