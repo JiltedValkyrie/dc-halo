@@ -314,7 +314,7 @@ ifeq ($(MP_CHUPATHINGY),1)
 	"$(PYTHON)" tools/net/prepare_crossplay_pins.py --disc "$(MP_DISC_ASSETS)" build/mp/crossplay --pins "$(XP_OFFICIAL_PINS_FILE)" >> build/mp/exec_files.txt
 endif
 	$(PYTHON) tools/check_disc_tail.py "$(MP_DISC_ASSETS)"
-	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite $$(cat build/mp/exec_files.txt)
+	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite $$(tr -d '\r' < build/mp/exec_files.txt)
 	mv -f "$(MP_CDI_TMP)" "$(MP_CDI_OUT)"
 
 # The MP build's own outputs only, as the campaign `clean` does (its listed files, never a folder wipe; AGENTS.md: build steps may rewrite their own output

@@ -183,9 +183,9 @@ class MpMakefile(unittest.TestCase):
         holding MP maps (the single image of both halves) builds the MP ELF first, a campaign-only folder does not."""
         camp = dry("disc")
         self.assertIn('tools/mp_exec_image.py --disc', camp)
-        self.assertIn("--allow-overwrite $(cat build/exec_files.txt)", camp)
+        self.assertIn(r"--allow-overwrite $(tr -d '\r' < build/exec_files.txt)", camp)
         self.assertNotIn("-o out/halo-dce-mp.elf", camp)
-        self.assertIn("--allow-overwrite $(cat build/mp/exec_files.txt)", dry("mp-disc"))
+        self.assertIn(r"--allow-overwrite $(tr -d '\r' < build/mp/exec_files.txt)", dry("mp-disc"))
         (ROOT / "build").mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:   # inside the repo: make gets a relative path
             (Path(tmp) / "bloodgulch").mkdir()
