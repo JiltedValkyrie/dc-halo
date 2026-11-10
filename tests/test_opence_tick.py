@@ -1,11 +1,13 @@
 """Native scheduler contract and source-derived frame-budget oracle; no gameplay."""
 import hashlib
 import os
+from tests.opence_path import config_value
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "899219cc0a14b03bc12f0517a1e9ee4c37158af8"
@@ -20,8 +22,9 @@ class NativeTick(unittest.TestCase):
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
                 with self.subTest(mode=mode):
+                    host_cc.skip_unless_sanitizer(self, flags, CC)
                     exe = Path(tmp) / (mode + ".exe")
-                    subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                    subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                                     "-I", str(ROOT / "src"), str(ROOT / "tests/opence_tick_test.c"),
                                     str(ROOT / "src/net/opence_tick.c"), str(ROOT / "src/net/opence_clock.c"),
                                     "-o", str(exe)], check=True, timeout=60)
@@ -31,9 +34,9 @@ class NativeTick(unittest.TestCase):
                     print(mode, result.stdout.strip())
 
     def test_pinned_native_frame_budget(self):
-        if not CC or not os.environ.get("OPENCE_SOURCE"):
+        if not CC or not config_value("OPENCE_SOURCE"):
             self.skipTest("requires host compiler and pinned OpenCE source")
-        source = Path(os.environ["OPENCE_SOURCE"])
+        source = Path(config_value("OPENCE_SOURCE"))
         if source.name == "source":
             source = source.parent
         raw = subprocess.run(["git", "-C", str(source), "show", REVISION + ":source/game/game_time.c"],
@@ -96,7 +99,7 @@ int main(void) {
             c.write_text(harness, encoding="utf-8")
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"])):
                 exe = Path(tmp) / (mode + ".exe")
-                subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                                 "-I", str(ROOT / "src"), str(c), str(ROOT / "src/net/opence_tick.c"),
                                 str(ROOT / "src/net/opence_clock.c"), "-lm", "-o", str(exe)],
                                check=True, timeout=60)

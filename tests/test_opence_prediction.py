@@ -1,11 +1,13 @@
 """Actual prediction history/reconciliation and pinned native algorithm oracle."""
 import hashlib
 import os
+from tests.opence_path import config_value
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "899219cc0a14b03bc12f0517a1e9ee4c37158af8"
@@ -15,7 +17,7 @@ CC = shutil.which(os.environ.get("CC", "gcc"))
 def compile_run(source, directory, mode, flags):
     include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
     exe = directory / (mode + ".exe")
-    subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+    subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-I", str(ROOT / "src"), "-I", str(include), str(source),
                     str(ROOT / "src/net/opence_prediction.c"),
                     str(ROOT / "src/net/opence_distributed.c"), "-lm", "-o", str(exe)],
@@ -35,13 +37,14 @@ class NativePrediction(unittest.TestCase):
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
                 with self.subTest(mode=mode):
+                    host_cc.skip_unless_sanitizer(self, flags, CC)
                     self.assertIn("opence_prediction: 0 failures", compile_run(
                         ROOT / "tests/opence_prediction_test.c", Path(tmp), mode, flags))
 
     def test_pinned_native_reconciliation_and_quantization(self):
-        if not CC or not os.environ.get("OPENCE_SOURCE"):
+        if not CC or not config_value("OPENCE_SOURCE"):
             self.skipTest("requires host compiler and pinned OpenCE source")
-        root = Path(os.environ["OPENCE_SOURCE"])
+        root = Path(config_value("OPENCE_SOURCE"))
         if root.name == "source":
             root = root.parent
         raw = subprocess.run(["git", "-C", str(root), "show", REVISION +

@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,6 +26,9 @@ class NativeTick(unittest.TestCase):
             directory = Path(temp)
             directory.mkdir(parents=True, exist_ok=True)
             for mode in ("strict", "fast", "sanitized"):
+                if mode == "sanitized" and not host_cc.sanitizer_supported(cc):
+                    host_cc.skip_variant(self, mode)
+                    continue
                 states = []
                 configs = ((0, 0, 0), (0, 1, 0), (1, 0, 0), (1, 1, 0), (1, 1, 1))
                 if mode == "sanitized": configs = ((1, 1, 0), (1, 1, 1))
@@ -38,7 +42,7 @@ class NativeTick(unittest.TestCase):
                     if bound: flags += ["-DNATIVE_TICK_BOUND=1"]
                     name = f"tick-{mode}-{mp}-{native}-{bound}"
                     exe = directory / (name + ".exe")
-                    command = [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                    command = [host_cc.cc_for(flags, cc), "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                         f"-DDCE_MULTIPLAYER={mp}", f"-DDCE_OPENCE={native}", f"-DDCE_CHUPATHINGY_POC={int(bool(mp and native and bound))}",
                         "-Dmemalign(a,n)=malloc(n)", "-Isrc", f"-I{sh4zam}",
                         "tests/gameplay_native_tick_test.c", "src/gameplay.c", "src/weapon.c",

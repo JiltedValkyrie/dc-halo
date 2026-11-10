@@ -4,6 +4,7 @@ Native settings come from the independently compiled pinned native Slayer
 builder. These tests are not playable, Flycast, hardware or WAN evidence.
 """
 import os
+from tests.opence_path import config_value
 from pathlib import Path
 import shutil
 import struct
@@ -13,6 +14,7 @@ import unittest
 from tests.test_opence_content import oracle
 from tests.test_opence_session import settings_record, fragments
 from tools.net import opence_session as wire
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -80,6 +82,7 @@ int main(int argc,char **argv) {
     printf("native arena: exact pixels restored; generation and lifetime gates passed\n");return 0;
 }
 '''
+        host_cc.skip_unless_sanitizer(self, ["-fsanitize=address,undefined"], CC)
         with tempfile.TemporaryDirectory(prefix="native-arena-") as tmp:
             tmp = Path(tmp)
             c = tmp / "actual_arena.c"
@@ -88,7 +91,7 @@ int main(int argc,char **argv) {
             fixture = tmp / "difficulty.argb"
             fixture.write_bytes(struct.pack("<4sHHHH", b"DIF1", 32, 35, 4, 0) + pixels)
             exe = tmp / "arena.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+            subprocess.run([host_cc.cc_for(['-fsanitize'], CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
                             "-fsanitize=address,undefined", "-I", str(ROOT / "src"), str(c), "-o", str(exe)],
                            check=True, timeout=60)
             result = subprocess.run([str(exe), str(fixture)], capture_output=True, text=True, timeout=20)
@@ -98,7 +101,7 @@ int main(int argc,char **argv) {
     def lifecycle(self, probe=False, clock=False):
         if not CC:
             self.skipTest("needs host C compiler")
-        source = os.environ.get("OPENCE_SOURCE")
+        source = config_value("OPENCE_SOURCE")
         if not source:
             self.skipTest("needs pinned native source for settings oracle")
         source = Path(source)
@@ -140,13 +143,15 @@ int main(int argc,char **argv) {
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
                 with self.subTest(mode=mode):
+                    if mode == "sanitize":
+                        host_cc.skip_unless_posix(self, CC)   # weak default of menu_net_crossplay: ELF semantics (the MSVC linker rejects two defaults)
                     exe = tmp / (mode + ".exe")
-                    subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wundef",
+                    subprocess.run([host_cc.cc_for(flags, CC, posix=mode == "sanitize"), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wundef",
                                     "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1", "-DDCE_OPENCE_WORLD_PROBE="+str(int(probe)), *flags,
                                     "-I", str(ROOT / "src"), "-I", str(include),
                                     *(str(ROOT / s) for s in sources), "-lm", "-o", str(exe)],
                                    check=True, timeout=90)
-                    result = subprocess.run([str(exe), str(first), str(second)], capture_output=True, text=True, timeout=20)
+                    result = host_cc.run([str(exe), str(first), str(second)], capture_output=True, text=True, timeout=20)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     expected = "opence_probe_clock: 0 failures" if clock else "opence_probe_lobby: 0 failures" if probe else "opence_lobby: 0 failures"
                     self.assertIn(expected, result.stdout)

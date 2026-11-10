@@ -6,6 +6,7 @@ through explicit environment paths and never uploads or overwrites those inputs.
 import hashlib
 import json
 import os
+from tests.opence_path import config_value
 from pathlib import Path
 import re
 import shutil
@@ -14,6 +15,7 @@ import subprocess
 import tempfile
 import unittest
 import zlib
+from tests import host_cc
 from tools.net import opence_content as content
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -160,7 +162,7 @@ class ContentFormat(unittest.TestCase):
             self.assertNotIn(name, c)
 
     def test_native_oracle_and_c_gates(self):
-        source = os.environ.get("OPENCE_SOURCE")
+        source = config_value("OPENCE_SOURCE")
         if not source or not CC:
             self.skipTest("requires OPENCE_SOURCE and host compiler")
         root = Path(source).parent
@@ -173,7 +175,7 @@ class ContentFormat(unittest.TestCase):
             for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"],
                           ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]):
                 exe = tmp / "content.exe"
-                subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                                 "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_content.c"),
                                 str(ROOT / "tests/opence_content_test.c"), "-o", str(exe)], check=True, timeout=60)
                 result = subprocess.run([str(exe), str(tmp / "native.bin"), str(tmp / "content.bin")], capture_output=True, text=True, timeout=30)
@@ -210,11 +212,11 @@ class ContentFormat(unittest.TestCase):
         changed[meleeoff + 32] = 255
         with self.assertRaisesRegex(ValueError, "damage binding mismatch"):
             content.export(source, ti, changed, info, os.environ[names[2]])
-        if not CC or not os.environ.get("OPENCE_SOURCE"):
+        if not CC or not config_value("OPENCE_SOURCE"):
             self.fail("private C reader requires host compiler and pinned native oracle")
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            (tmp / "native.bin").write_bytes(oracle(Path(os.environ["OPENCE_SOURCE"]).parent, tmp))
+            (tmp / "native.bin").write_bytes(oracle(Path(config_value("OPENCE_SOURCE")).parent, tmp))
             (tmp / "content.bin").write_bytes(data)
             exe = tmp / "private-reader.exe"
             subprocess.run([CC, "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",

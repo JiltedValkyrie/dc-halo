@@ -6,6 +6,7 @@ from pathlib import Path
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -125,7 +126,7 @@ class Peer:
 class AdmissionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp=tempfile.TemporaryDirectory()
+        cls.tmp=tempfile.TemporaryDirectory(ignore_cleanup_errors=True)   # Windows keeps the loaded DLL locked until the process ends
         cls.lib=build(ROOT,Path(cls.tmp.name))
 
     @classmethod

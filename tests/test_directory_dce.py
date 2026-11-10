@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import unittest
 from tests.test_directory_response import Crypto, Headers, Text, Trust, U8, P8
+from tests import host_cc
 
 ROOT=Path(__file__).resolve().parents[1]
 class Entry(C.Structure):
@@ -28,7 +29,7 @@ class DceDirectory(unittest.TestCase):
         sources += [deps/'mbedtls/library'/n for n in ('sha256.c','platform_util.c','platform.c')]
         subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-Os','-shared','-fPIC','-DMBEDTLS_CONFIG_FILE="directory_tls_profile.h"',
             '-I'+str(ROOT/'src'),'-I'+str(ROOT/'src/net'),'-I'+str(deps/'native'),'-I'+str(deps/'mbedtls/include'),'-I'+str(deps/'mbedtls/library'),*map(str,sources),'-o',str(lib)],check=True)
-        cls.lib=C.CDLL(str(lib));cls.crypto=Crypto();cls.lib.directory_crypto_native(C.byref(cls.crypto))
+        cls.lib=C.CDLL(str(lib));cls.addClassCleanup(host_cc.unload_library,cls.lib);cls.crypto=Crypto();cls.lib.directory_crypto_native(C.byref(cls.crypto))   # Windows: unload before the temp dir goes
         cls.v=json.loads((ROOT/'tests/fixtures/dce_directory_vectors.json').read_text())
         cls.pub=bytes.fromhex(cls.v['master_public'][8:])
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey

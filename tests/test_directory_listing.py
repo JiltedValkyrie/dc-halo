@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 U8 = C.c_uint8
@@ -41,6 +42,7 @@ class DirectoryListing(unittest.TestCase):
                         "-shared", "-fPIC", str(ROOT / "src/net/directory_listing.c"),
                         "-o", str(so)], check=True, timeout=60)
         cls.lib = C.CDLL(str(so))
+        cls.addClassCleanup(host_cc.unload_library, cls.lib)   # Windows: a loaded DLL cannot be deleted with its temp dir
         cls.lib.directory_listing_read.argtypes = [C.POINTER(Listing), P8, C.c_size_t,
                                                   C.c_uint16, VERIFY, C.c_void_p]
         cls.lib.directory_listing_read.restype = C.c_int
@@ -141,12 +143,13 @@ class DirectoryListing(unittest.TestCase):
 
     def test_sanitizer_bounds(self):
         cc = shutil.which(os.environ.get('CC', 'cc'))
+        host_cc.skip_unless_sanitizer(self, ['-fsanitize=address,undefined'], cc)
         with tempfile.TemporaryDirectory(prefix='listing-bounds-') as tmp:
             tmp = Path(tmp)
             fixture = tmp / 'listing.bin'
             fixture.write_bytes(bytes.fromhex(self.vectors[0]['bytes']))
             exe = tmp / 'bounds'
-            subprocess.run([cc, '-std=c11', '-Os', '-Wall', '-Wextra', '-Werror',
+            subprocess.run([host_cc.cc_for(['-fsanitize'], cc), '-std=c11', '-Os', '-Wall', '-Wextra', '-Werror',
                             '-fsanitize=address,undefined', '-I', str(ROOT / 'src'),
                             str(ROOT / 'tests/directory_listing_bounds_test.c'),
                             str(ROOT / 'src/net/directory_listing.c'), '-o', str(exe)],

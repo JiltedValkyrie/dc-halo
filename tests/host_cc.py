@@ -1,0 +1,357 @@
+"""The host C compiler(s) the native (OpenCE / net / directory) tests compile their own harness with, per platform.
+
+The default compiler is whatever CC / gcc / cc the machine has. A SANITIZER variant (-fsanitize=address,undefined) needs a compiler with the sanitizer runtime:
+  Linux / macOS: the default compiler when it links one, else clang.
+  Windows: MSYS2's MinGW gcc has none, so Visual Studio's own LLVM clang (VC\\Tools\\Llvm\\x64\\bin\\clang.exe, target x86_64-pc-windows-msvc, ASan + UBSan runtime in the
+  MSVC tools) is used, found with vswhere; its MSVC / SDK environment (INCLUDE, LIB, PATH) comes from VsDevCmd.bat and is merged into this process once, so the compiler and the
+  produced exe (which loads clang_rt.asan_dynamic-x86_64.dll) work from any shell. A small shim (cc_for) hands the gcc-style command line to that clang, dropping what the MSVC
+  driver does not know (-lm, -lpthread, -Wl,...).
+POSIX harnesses (sockets, poll, pthread, GNU ld --wrap / --gc-sections) on Windows: the machine's WSL distro gcc (wsl.exe --exec gcc; paths D:/x -> /mnt/d/x; the produced Linux
+  exe is run through wsl.exe by host_cc.run); the native gcc / clang elsewhere.
+A variant is skipped only where no compiler on the platform can build it, with the reason; the plain (strict / fast math) variants always run. No assertion is changed."""
+import atexit
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+_cache = {}
+SANITIZE = "-fsanitize"
+SANITIZER_REASON = "no compiler on this machine links the AddressSanitizer / UBSan runtime (needs gcc or clang with libasan, or Visual Studio's LLVM clang on Windows)"
+POSIX_REASON = "no POSIX compiler on this machine (needs gcc / clang with sockets, poll, pthread: native, or a WSL distro with gcc on Windows)"
+GC_REASON = "no linker on this machine drops the unused runtime code the harness relies on (--gc-sections)"
+_VS_ENV_KEYS = ("INCLUDE", "LIB", "LIBPATH", "UCRTVersion", "UniversalCRTSdkDir", "VCINSTALLDIR", "VCToolsInstallDir", "VSINSTALLDIR", "WindowsSdkDir", "WindowsSDKVersion",
+                "WindowsSdkBinPath", "WindowsLibPath", "Platform")
+_DROP_FOR_MSVC_CLANG = ("-lm", "-lpthread", "-pthread", "-ldl")
+# what the MSVC-target clang needs where gcc needs nothing: the CRT "deprecated" warnings (fopen / strcpy under -Werror) off, POSIX names kept, sh4zam's thread-local model
+# off (its default wants pthread.h; the harnesses are single threaded), and clang-only warnings under -Werror off (GNU _Alignof(expression), gcc's `optimize` attribute, a
+# set-but-unused local in sh4zam's software memcpy): gcc raises none of them
+_MSVC_CLANG_ADD = ["-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE", "-DSHZ_TLS_MODEL=0", "-Wno-gnu-alignof-expression", "-Wno-unknown-attributes", "-Wno-unused-but-set-variable"]
+_shim_dir = None
+_shim_lock = threading.RLock()   # tests compile from thread pools: one shim, written once
+
+
+def default_cc():
+    return shutil.which(os.environ.get("CC", "gcc")) or shutil.which("cc")
+
+
+def _run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, timeout=kw.pop("timeout", 120), **kw)
+
+
+def _probe(cc, key, source, flags):
+    if (cc, key) in _cache:
+        return _cache[(cc, key)]
+    ok = False
+    if cc:
+        with tempfile.TemporaryDirectory(prefix="host-cc-") as tmp:
+            src, exe = Path(tmp) / "probe.c", Path(tmp) / "probe.exe"
+            src.write_text(source, encoding="utf-8")
+            try:
+                ok = _run([cc, *flags, str(src), "-o", str(exe)]).returncode == 0 and _run([str(exe)], timeout=60).returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                ok = False
+    _cache[(cc, key)] = ok
+    return ok
+
+
+# ---- Windows: Visual Studio's LLVM clang -------------------------------------------------------------------------------------------------------------------------------
+
+def _visual_studio_clang():
+    """(clang.exe, VsDevCmd.bat) of an installed Visual Studio that has the LLVM x64 tools, else (None, None)."""
+    if os.name != "nt":
+        return None, None
+    roots = []
+    vswhere = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    if vswhere.is_file():
+        try:
+            out = _run([str(vswhere), "-all", "-products", "*", "-property", "installationPath"], text=True, errors="replace").stdout
+            roots += [Path(line.strip()) for line in out.splitlines() if line.strip()]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    for base in (os.environ.get("ProgramFiles", "C:/Program Files"), os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")):
+        for year in ("2022", "2019"):
+            for edition in ("Community", "Professional", "Enterprise", "BuildTools"):
+                roots.append(Path(base) / "Microsoft Visual Studio" / year / edition)
+    for root in roots:
+        clang = root / "VC/Tools/Llvm/x64/bin/clang.exe"
+        devcmd = root / "Common7/Tools/VsDevCmd.bat"
+        if clang.is_file() and devcmd.is_file():
+            return str(clang), str(devcmd)
+    return None, None
+
+
+def _activate_visual_studio_environment(devcmd):
+    """Merge VsDevCmd's INCLUDE / LIB / ... into os.environ (once) and append its PATH entries (the ASan runtime DLL dir): MinGW gcc stays first on PATH."""
+    if _cache.get(("vsenv", devcmd)):
+        return
+    _cache[("vsenv", devcmd)] = True
+    dump = _run(["cmd", "/c", f'call "{devcmd}" -arch=x64 -no_logo >nul 2>&1 && set'], text=True, errors="replace").stdout
+    env = {}
+    for line in dump.splitlines():
+        if "=" in line:
+            key, _, value = line.partition("=")
+            env[key.strip()] = value
+    for key in _VS_ENV_KEYS:
+        if key in env:
+            os.environ[key] = env[key]
+    have = [p.lower() for p in os.environ.get("PATH", "").split(os.pathsep)]
+    extra = [p for p in env.get("Path", env.get("PATH", "")).split(os.pathsep) if p and p.lower() not in have]
+    os.environ["PATH"] = os.environ.get("PATH", "") + os.pathsep + os.pathsep.join(extra)
+
+
+def _shim(clang):
+    """A .cmd that runs `clang` on the gcc-style command line minus the options the MSVC driver does not know (needs this Python)."""
+    global _shim_dir
+    with _shim_lock:
+        if _shim_dir is None:
+            _shim_dir = tempfile.TemporaryDirectory(prefix="host-cc-shim-")
+            atexit.register(_shim_dir.cleanup)
+        folder = Path(_shim_dir.name)
+        script, cmd = folder / "cc_shim.py", folder / "cc-san.cmd"
+        if not cmd.exists():
+            script.write_text(
+                "import subprocess, sys\n"
+                f"DROP = {_DROP_FOR_MSVC_CLANG!r}\n"
+                "args = [a for a in sys.argv[1:] if a not in DROP and not a.startswith('-Wl,')]\n"
+                f"sys.exit(subprocess.run([{clang!r}] + args + {_MSVC_CLANG_ADD!r}).returncode)   # after args: -Wall / -Wextra must not switch the -Wno-... back on\n", encoding="utf-8")
+            cmd.write_text(f'@"{sys.executable}" "{script}" %*\r\n', encoding="utf-8")
+    return str(cmd)
+
+
+def sanitizer_cc():
+    """A compiler (path or shim) that builds -fsanitize=address,undefined programs that run, else None. Cached."""
+    if ("san", "cc") in _cache:
+        return _cache[("san", "cc")]
+    found = None
+    default = default_cc()
+    flags = ["-O1", "-g", "-fsanitize=address,undefined"]
+    source = "int main(void) { return 0; }\n"
+    if os.name == "nt":
+        clang, devcmd = _visual_studio_clang()
+        if clang:
+            _activate_visual_studio_environment(devcmd)
+            shim = _shim(clang)
+            if _probe(shim, "sanitizer", source, flags):
+                found = shim
+    else:
+        for candidate in (default, shutil.which("clang")):
+            if candidate and _probe(candidate, "sanitizer", source, flags):
+                found = candidate
+                break
+    _cache[("san", "cc")] = found
+    return found
+
+
+def cc_for(flags, default=None, posix=False):
+    """The compiler to build with `flags`: the sanitizer-capable one when they ask for -fsanitize, else `default` (CC when not given). posix=True: the harness needs sockets / poll / pthread,
+    so the POSIX compiler (on Windows the WSL gcc, which has the sanitizers too)."""
+    default = default or default_cc()
+    if posix:
+        return posix_cc(default) or default
+    if any(SANITIZE in str(f) for f in flags):
+        return sanitizer_cc() or default
+    return default
+
+
+def sanitizer_supported(cc=None):
+    return sanitizer_cc() is not None
+
+
+def skip_unless_sanitizer(case, flags=(), cc=None):
+    """Skip `case` (a TestCase; inside a subTest only that variant) when `flags` ask for a sanitizer no compiler here can build."""
+    if any(SANITIZE in str(f) for f in flags) and not sanitizer_supported():
+        case.skipTest(SANITIZER_REASON)
+
+
+def runnable(case, variants, cc=None):
+    """Yield the (name, flags, ...) variants the platform can build; a variant that needs an unavailable sanitizer is reported as a skipped subTest (with the reason)."""
+    for variant in variants:
+        flags = variant[1]
+        if any(SANITIZE in str(f) for f in flags) and not sanitizer_supported():
+            with case.subTest(variant=variant[0]):
+                case.skipTest(SANITIZER_REASON)
+            continue
+        yield variant
+
+
+def skip_variant(case, name, reason=SANITIZER_REASON):
+    """Record variant `name` as a skipped subTest (for a hand-written loop that then `continue`s)."""
+    with case.subTest(variant=name):
+        case.skipTest(reason)
+
+
+# ---- POSIX: native, or on Windows the WSL distro's gcc ----------------------------------------------------------------------------------------------------------------------
+
+def _wsl():
+    """wsl.exe when a distro with gcc answers, else None (Windows only)."""
+    if os.name != "nt":
+        return None
+    if ("wsl", "path") in _cache:
+        return _cache[("wsl", "path")]
+    found = shutil.which("wsl.exe") or shutil.which("wsl")
+    if found:
+        try:
+            ok = _run([found, "--exec", "gcc", "--version"]).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+        found = found if ok else None
+    _cache[("wsl", "path")] = found
+    return found
+
+
+def _wsl_path(text):
+    """A Windows path inside an argument -> the WSL path (a drive path, back or forward slashes -> /mnt/d/x); other text unchanged."""
+    text = str(text)
+    if re.search(r"[A-Za-z]:[\\/]", text):
+        text = re.sub(r"([A-Za-z]):[\\/]", lambda m: "/mnt/" + m.group(1).lower() + "/", text).replace("\\", "/")
+    return text
+
+
+_WSL_SHIM = (
+    "import re, subprocess, sys\n"
+    "def conv(a):\n"
+    "    if re.search(r'[A-Za-z]:[\\\\/]', a):\n"
+    "        a = re.sub(r'([A-Za-z]):[\\\\/]', lambda m: '/mnt/' + m.group(1).lower() + '/', a).replace('\\\\', '/')\n"
+    "    return a\n"
+    "import msvcrt, os\n"
+    "lock = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wsl.lock'), 'a+')   # WSL1 drops concurrent wsl.exe launches (exit 1 / -1, no output): one at a time\n"
+    "while True:\n"
+    "    try:\n"
+    "        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)\n"
+    "        break\n"
+    "    except OSError:\n"
+    "        import time; time.sleep(0.05)\n"
+    "sys.exit(subprocess.run([{wsl!r}, '--exec', 'gcc'] + [conv(a) for a in sys.argv[1:]]).returncode)\n")
+
+
+def posix_cc(default=None):
+    """A compiler for POSIX harnesses: the default one off Windows, the WSL gcc shim on Windows; None when there is none."""
+    default = default or default_cc()
+    if os.name != "nt":
+        return default
+    wsl = _wsl()
+    if not wsl:
+        return None
+    global _shim_dir
+    with _shim_lock:
+        if _shim_dir is None:
+            _shim_dir = tempfile.TemporaryDirectory(prefix="host-cc-shim-")
+            atexit.register(_shim_dir.cleanup)
+        folder = Path(_shim_dir.name)
+        script, cmd = folder / "wsl_gcc.py", folder / "wsl-gcc.cmd"
+        if not cmd.exists():
+            script.write_text(_WSL_SHIM.format(wsl=wsl), encoding="utf-8")
+            cmd.write_text(f'@"{sys.executable}" "{script}" %*\r\n', encoding="utf-8")
+    return str(cmd)
+
+
+def run(cmd, **kw):
+    """subprocess.run, but a Linux executable (ELF, built by posix_cc on Windows) is run through wsl.exe with its path arguments converted."""
+    exe = Path(str(cmd[0]))
+    if os.name == "nt" and exe.is_file():
+        try:
+            with open(exe, "rb") as f:
+                elf = f.read(4) == b"\x7fELF"
+        except OSError:
+            elf = False
+        if elf and _wsl():
+            cmd = [_wsl(), "--exec", *[_wsl_path(a) for a in cmd]]
+    return subprocess.run(cmd, **kw)
+
+
+def posix_supported(cc=None):
+    """True when a POSIX compiler exists (native, or the WSL gcc on Windows) that builds a program with sockets / poll / pthread and runs it."""
+    cc = posix_cc(cc)
+    if not cc:
+        return False
+    if (cc, "posix") in _cache:
+        return _cache[(cc, "posix")]
+    ok = False
+    with tempfile.TemporaryDirectory(prefix="host-cc-posix-") as tmp:
+        src, exe = Path(tmp) / "p.c", Path(tmp) / "p.exe"
+        src.write_text("#include <arpa/inet.h>\n#include <poll.h>\n#include <pthread.h>\n#include <sys/socket.h>\nint main(void) { return 0; }\n", encoding="utf-8")
+        try:
+            ok = _run([cc, str(src), "-o", str(exe), "-lpthread"]).returncode == 0 and run([str(exe)], capture_output=True, timeout=60).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+    _cache[(cc, "posix")] = ok
+    return ok
+
+
+def skip_unless_posix(case, cc=None):
+    if not posix_supported(cc):
+        case.skipTest(POSIX_REASON)
+
+
+# ---- linker ------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+def gc_sections_cc(cc=None):
+    """A compiler whose linker drops undefined references from discarded -ffunction-sections code (GNU ld on Linux, lld-link via Visual Studio's clang on Windows;
+    MinGW ld reports them), else None."""
+    key = ("gc", "cc")
+    if key in _cache:
+        return _cache[key]
+    source_a = "extern int missing(void);\nint unused_user(void) { return missing(); }\n"
+    source_b = "int unused_user(void);\nint kept(void) { return 1; }\nint main(void) { return kept() - 1; }\n"
+    candidates = [cc or default_cc()]
+    if os.name == "nt":
+        candidates.append(posix_cc())   # GNU ld on the WSL distro drops them
+        clang, devcmd = _visual_studio_clang()
+        if clang:
+            _activate_visual_studio_environment(devcmd)
+            candidates.append(_shim(clang))
+    found = None
+    for candidate in candidates:
+        if not candidate:
+            continue
+        with tempfile.TemporaryDirectory(prefix="host-cc-gc-") as tmp:
+            a, b, exe = Path(tmp) / "a.c", Path(tmp) / "b.c", Path(tmp) / "gc.exe"
+            a.write_text(source_a, encoding="utf-8")
+            b.write_text(source_b, encoding="utf-8")
+            try:
+                if _run([candidate, "-O1", "-ffunction-sections", "-fdata-sections", str(a), str(b), "-Wl,--gc-sections", "-o", str(exe)]).returncode == 0:
+                    found = candidate
+                    break
+            except (OSError, subprocess.SubprocessError):
+                pass
+    _cache[key] = found
+    return found
+
+
+def skip_unless_gc_sections(case, cc=None):
+    if gc_sections_cc(cc) is None:
+        case.skipTest(GC_REASON)
+
+
+# ---- tools -------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+def find_patch():
+    """GNU patch: on PATH, else next to this machine's MSYS2 / Git for Windows (a Python subprocess does not get their usr/bin); None when there is none."""
+    found = shutil.which("patch")
+    if found:
+        return found
+    for candidate in ("C:/msys64/usr/bin/patch.exe", "C:/Program Files/Git/usr/bin/patch.exe", "C:/Program Files (x86)/Git/usr/bin/patch.exe"):
+        if Path(candidate).is_file():
+            return candidate
+    return None
+
+
+def unload_library(lib):
+    """Release a ctypes.CDLL so its file can be deleted (Windows keeps a loaded DLL locked: tearDownClass raised PermissionError on the temp dir). Safe to call twice."""
+    handle = getattr(lib, "_handle", None)
+    if not handle:
+        return
+    try:
+        import _ctypes
+        if os.name == "nt":
+            _ctypes.FreeLibrary(handle)
+        else:
+            _ctypes.dlclose(handle)
+    except OSError:
+        pass
+    lib._handle = 0

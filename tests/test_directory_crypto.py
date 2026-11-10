@@ -8,11 +8,13 @@ import base64
 import hashlib
 import json
 import os
+from tests.opence_path import config_value
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 from tests import test_directory_response as response_tests
 from tests.test_directory_response import Crypto, VERIFY, U8, P8, Response, Request, Headers, Trust
 from tools.net.prepare_directory_crypto import prepare, native_function, CRYPTO_SOURCE, OPENCE_REVISION, MONOCYPHER_ROOT, MONOCYPHER_FILES
@@ -36,7 +38,7 @@ class NativeDirectoryCrypto(response_tests.DirectoryResponse):
 
     @classmethod
     def setUpClass(cls):
-        source = os.environ.get('OPENCE_SOURCE')
+        source = config_value('OPENCE_SOURCE')
         if not source: raise unittest.SkipTest('requires OPENCE_SOURCE pinned checkout')
         super().setUpClass()
         cls.prepared = prepare(Path(source), Path(cls.tmp.name) / 'native')
@@ -47,6 +49,7 @@ class NativeDirectoryCrypto(response_tests.DirectoryResponse):
         subprocess.run([cc, '-std=c11', '-Os', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC',
                         '-I', str(cls.prepared), *cls.provider_sources, '-o', str(lib)], check=True, timeout=60)
         cls.lib = C.CDLL(str(lib))
+        cls.addClassCleanup(host_cc.unload_library, cls.lib)
         cls.lib.directory_crypto_native.argtypes = [C.POINTER(Crypto)]
         cls.native = Crypto()
         cls.lib.directory_crypto_native(C.byref(cls.native))
@@ -97,12 +100,12 @@ class NativeDirectoryCrypto(response_tests.DirectoryResponse):
         original = b'owner-owned artifact; preserve exact bytes\x00\xff'
         foreign.write_bytes(original)
         with self.assertRaises(FileExistsError):
-            prepare(Path(os.environ['OPENCE_SOURCE']), output)
+            prepare(Path(config_value('OPENCE_SOURCE')), output)
         self.assertEqual(foreign.read_bytes(), original)
         self.assertEqual([p.name for p in output.iterdir()], ['monocypher.c'])
         manifest = (self.prepared / 'provenance.json').read_bytes()
         with self.assertRaises(FileExistsError):
-            prepare(Path(os.environ['OPENCE_SOURCE']), self.prepared)
+            prepare(Path(config_value('OPENCE_SOURCE')), self.prepared)
         self.assertEqual((self.prepared / 'provenance.json').read_bytes(), manifest)
 
     def test_sha256_standard_padding_and_maximum_body(self):
@@ -163,7 +166,7 @@ class NativeDirectoryCrypto(response_tests.DirectoryResponse):
         cc = shutil.which(os.environ.get('CC', 'cc'))
         with tempfile.TemporaryDirectory(prefix='native-crypto-bounds-') as tmp:
             exe = Path(tmp) / 'crypto'
-            subprocess.run([cc, '-std=c11', '-Os', '-Wall', '-Wextra', '-Werror',
+            subprocess.run([host_cc.cc_for(['-fsanitize=address,undefined'], cc), '-std=c11', '-Os', '-Wall', '-Wextra', '-Werror',
                             '-fsanitize=address,undefined', '-I', str(ROOT / 'src'), '-I', str(self.prepared),
                             str(ROOT / 'tests/directory_crypto_probe.c'), *self.provider_sources,
                             '-o', str(exe)], check=True, timeout=60)

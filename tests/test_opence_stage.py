@@ -12,6 +12,7 @@ from unittest import mock
 import zlib
 
 from tools.net import opence_content as content, opence_stage as stage, pvp_manifest as manifest
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -100,8 +101,11 @@ class RuntimeContent(unittest.TestCase):
         cls.exes = []
         for name, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                             ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
+            if "-fsanitize=address,undefined" in flags and not host_cc.sanitizer_supported(CC):
+                print("opence_stage: sanitize variant not built: " + host_cc.SANITIZER_REASON)   # the strict and fast variants still run every test
+                continue
             exe = Path(cls.temp.name) / (name + ".exe")
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+            subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                             "-I", str(ROOT / "src"), str(ROOT / "tests/opence_content_io_test.c"),
                             str(ROOT / "src/net/opence_content.c"), str(ROOT / "src/net/net_manifest_io.c"),
                             "-o", str(exe)], check=True, timeout=60)
@@ -120,11 +124,11 @@ class RuntimeContent(unittest.TestCase):
             path = Path(temp) / "hash.bin"
             for value in (b"", b"abc", b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", b"a" * 1000000):
                 path.write_bytes(value)
-                self.assertEqual(self.run_c(["--hash", path]), [hashlib.sha256(value).hexdigest()] * 3)
+                self.assertEqual(self.run_c(["--hash", path]), [hashlib.sha256(value).hexdigest()] * len(self.exes))   # one result per built variant (strict, fast, sanitize where the host links it)
         for length in (1, 55, 56, 63, 64, 65, 127, 128, 2047, 2048, 2049, 8193):
             expected = hashlib.sha256(bytes((i * 37 + 11) & 255 for i in range(length))).hexdigest()
             for chunk in (1, 7, 63, 64, 65, 2048):
-                self.assertEqual(self.run_c(["--stream", length, chunk]), [expected] * 3)
+                self.assertEqual(self.run_c(["--stream", length, chunk]), [expected] * len(self.exes))   # one result per built variant (strict, fast, sanitize where the host links it)
 
     def test_actual_files_required_records_and_cancellation(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -13,9 +14,10 @@ class DirectoryRequest(unittest.TestCase):
         cc = shutil.which(os.environ.get("CC", "cc"))
         if not cc:
             self.skipTest("requires host C compiler")
+        host_cc.skip_unless_sanitizer(self, ["-fsanitize=address,undefined"], cc)
         with tempfile.TemporaryDirectory(prefix="dce-directory-") as tmp:
             exe = Path(tmp) / "request"
-            subprocess.run([cc, "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror",
+            subprocess.run([host_cc.cc_for(['-fsanitize'], cc), "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror",
                             "-fsanitize=address,undefined", "-I", str(ROOT / "src"),
                             str(ROOT / "tests/directory_request_test.c"),
                             str(ROOT / "src/net/directory_request.c"),

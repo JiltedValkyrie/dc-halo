@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -32,14 +33,15 @@ class Provider(unittest.TestCase):
     def test_official_row(self):
         if not CC:
             self.skipTest("requires host C compiler")
+        host_cc.skip_unless_posix(self, CC)
         with tempfile.TemporaryDirectory(prefix="crossplay-official-") as tmp:
             self.pin = ['-DOFFICIAL_TEST=1', '-DCROSSPLAY_OFFICIAL_INVITE="' + "ab" * 32 + '"']
-            run = subprocess.run([str(self.build(tmp, "official", ["-O1", "-g", "-fsanitize=address,undefined"]))], capture_output=True, text=True, timeout=120)
+            run = host_cc.run([str(self.build(tmp, "official", ["-O1", "-g", "-fsanitize=address,undefined"]))], capture_output=True, text=True, timeout=120)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def build(self, tmp, mode, flags):
         exe = Path(tmp) / (mode + ".exe")
-        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-DDCE_CHUPATHINGY_POC=1", *self.pin,
+        subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-DDCE_CHUPATHINGY_POC=1", *self.pin,
                         "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), str(ROOT / "tests/crossplay_provider_test.c"),
                         *[str(ROOT / "src/net" / c) for c in CORE], "-lpthread", "-o", str(exe)],
                        capture_output=True, text=True, check=True, timeout=120)
@@ -51,7 +53,8 @@ class Provider(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="crossplay-provider-") as tmp:
             for mode, flags in (("strict", ["-O2"]), ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined"])):
                 with self.subTest(mode=mode):
-                    run = subprocess.run([str(self.build(tmp, mode, flags))], capture_output=True, text=True, timeout=120)
+                    host_cc.skip_unless_posix(self, CC)
+                    run = host_cc.run([str(self.build(tmp, mode, flags))], capture_output=True, text=True, timeout=120)
                     self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                     self.assertIn("crossplay_provider: 0 failures", run.stdout)
 
@@ -61,10 +64,11 @@ class Provider(unittest.TestCase):
         lists = [FIXTURE]
         if os.environ.get("CROSSPLAY_CAPTURED_LIST"):
             lists.append(Path(os.environ["CROSSPLAY_CAPTURED_LIST"]))
+        host_cc.skip_unless_posix(self, CC)
         with tempfile.TemporaryDirectory(prefix="crossplay-replay-") as tmp:
             exe = self.build(tmp, "replay", ["-O1", "-g", "-fsanitize=address,undefined"])
             for path in lists:
-                out = subprocess.run([str(exe), str(path)], capture_output=True, text=True, timeout=60)
+                out = host_cc.run([str(exe), str(path)], capture_output=True, text=True, timeout=60)
                 self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
                 self.assertIn("state=2 error=0 total=73 pages=10 partial=0", out.stdout)
                 counts = [int(n) for n in re.findall(r"reason\[\d+\]=(\d+)", out.stdout)]
@@ -191,11 +195,11 @@ class RealTls(unittest.TestCase):
         flags = ["-O1", "-w", "-I", str(TLS / "include"), "-I", str(TLS / "library"), "-I", str(ROOT / "src/net"), "-I", str(ROOT / "src"),
                  '-DMBEDTLS_CONFIG_FILE="directory_tls_profile.h"', "-DDCE_CHUPATHINGY_POC=1"]
         def one(n):
-            subprocess.run([CC, *flags, "-c", str(TLS / "library" / (n + ".c")), "-o", str(lib / (n + ".o"))], check=True, timeout=240)
+            subprocess.run([host_cc.cc_for(flags, CC, posix=True), *flags, "-c", str(TLS / "library" / (n + ".c")), "-o", str(lib / (n + ".o"))], check=True, timeout=240)
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(one, names))
         cls.exe = cls.dir / "fetch.exe"
-        subprocess.run([CC, "-std=gnu11", *flags, str(ROOT / "tests/crossplay_fetch_host.c"),
+        subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=gnu11", *flags, str(ROOT / "tests/crossplay_fetch_host.c"),
                         *[str(ROOT / "src/net" / c) for c in ("crossplay_fetch.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
                         *[str(lib / (n + ".o")) for n in names], "-o", str(cls.exe)], check=True, timeout=240)
 
@@ -208,7 +212,7 @@ class RealTls(unittest.TestCase):
         args = [str(self.exe), "localhost", str(srv.port), "/v1/games.txt?fields=24&coop=1", str(self.dir / ca)]
         if mode:
             args.append(mode)
-        out = subprocess.run(args, capture_output=True, text=True, timeout=90)
+        out = host_cc.run(args, capture_output=True, text=True, timeout=90)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.srv = srv
         return out.stdout

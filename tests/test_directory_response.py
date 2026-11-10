@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import unittest
 from tests.test_directory_listing import Listing, VERIFY, P8, U8
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA256 = C.CFUNCTYPE(C.c_int, C.c_void_p, P8, C.c_size_t, P8)
@@ -49,6 +50,7 @@ class DirectoryResponse(unittest.TestCase):
         subprocess.run([cc, '-std=c11', '-Os', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC',
                         *cls.sources, '-o', str(lib)], check=True, timeout=60)
         cls.lib = C.CDLL(str(lib))
+        cls.addClassCleanup(host_cc.unload_library, cls.lib)   # Windows: a loaded DLL cannot be deleted with its temp dir
         cls.lib.directory_response_read.argtypes = [C.POINTER(Response), P8, C.c_size_t,
                                                    C.POINTER(Headers), C.POINTER(Trust), C.POINTER(Crypto)]
         cls.lib.directory_request_begin.argtypes = [C.POINTER(Request), C.c_uint32, C.c_int]
@@ -248,12 +250,13 @@ class DirectoryResponse(unittest.TestCase):
 
     def test_sanitizer_response_bounds(self):
         cc = shutil.which(os.environ.get('CC', 'cc'))
+        host_cc.skip_unless_sanitizer(self, ['-fsanitize=address,undefined'], cc)
         with tempfile.TemporaryDirectory(prefix='response-bounds-') as tmp:
             tmp = Path(tmp)
             obj = self.envelope(); obj['master']['key_id'] = '0' * 16
             fixture = tmp / 'response.json'; fixture.write_text(json.dumps(obj, separators=(',', ':')))
             exe = tmp / 'bounds'
-            subprocess.run([cc, '-std=c11', '-Os', '-Wall', '-Wextra', '-Werror',
+            subprocess.run([host_cc.cc_for(['-fsanitize'], cc), '-std=c11', '-Os', '-Wall', '-Wextra', '-Werror',
                             '-fsanitize=address,undefined', '-I', str(ROOT / 'src'),
                             str(ROOT / 'tests/directory_response_bounds_test.c'), *self.sources,
                             '-o', str(exe)], check=True, timeout=60)

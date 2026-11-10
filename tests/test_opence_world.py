@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 
 ROOT=Path(__file__).resolve().parents[1]
 CC=shutil.which(os.environ.get('CC','gcc'))
@@ -12,9 +13,10 @@ CC=shutil.which(os.environ.get('CC','gcc'))
 class NativeWorld(unittest.TestCase):
     def fixture(self,flags=()):
         if not CC:self.skipTest('needs host C compiler')
+        host_cc.skip_unless_sanitizer(self,flags,CC)
         with tempfile.TemporaryDirectory() as tmp:
             exe=Path(tmp)/'world.exe'
-            subprocess.run([CC,'-std=c11','-O2','-Wall','-Wextra','-Werror',*flags,'-I',str(ROOT/'src'),
+            subprocess.run([host_cc.cc_for(flags, CC),'-std=c11','-O2','-Wall','-Wextra','-Werror',*flags,'-I',str(ROOT/'src'),
                 *(str(ROOT/p) for p in ('src/net/opence_world.c','src/net/opence_player_state.c','src/net/opence_distributed.c','tests/opence_world_test.c')),
                 '-o',str(exe)],check=True,timeout=60)
             run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=30)

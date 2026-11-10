@@ -7,6 +7,7 @@ to fixed width and MS ui64 literals to ULL on hosts. No sockets/assets/game.
 import hashlib
 import json
 import os
+from tests.opence_path import config_value
 from pathlib import Path
 import re
 import shutil
@@ -15,6 +16,7 @@ import tempfile
 import unittest
 from tools.net.build_opence_reference import UNITS, HEADERS, SHIM, _struct
 from tests.test_opence_distributed import REVISION
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -108,7 +110,7 @@ int main(int argc,char **argv) {
 class NativeClock(unittest.TestCase):
     def compile_harness(self, tmp, mode, flags):
         exe = tmp / (mode + ".exe")
-        subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+        subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                         "-I", str(ROOT / "src"), str(ROOT / "tests/opence_clock_test.c"),
                         str(ROOT / "src/net/opence_clock.c"), "-o", str(exe)], check=True, timeout=60)
         return exe
@@ -127,12 +129,13 @@ class NativeClock(unittest.TestCase):
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
                 with self.subTest(mode=mode):
+                    host_cc.skip_unless_sanitizer(self, flags, CC)
                     self.run_harness(self.compile_harness(tmp, mode, flags))
 
     def test_complete_pinned_native_codec_and_handler(self):
-        if not CC or not os.environ.get("OPENCE_SOURCE"):
+        if not CC or not config_value("OPENCE_SOURCE"):
             self.skipTest("requires host C compiler and pinned OpenCE source")
-        source = Path(os.environ["OPENCE_SOURCE"])
+        source = Path(config_value("OPENCE_SOURCE"))
         if source.name == "source":
             source = source.parent
         with tempfile.TemporaryDirectory(prefix="opence-clock-oracle-") as tmp:
