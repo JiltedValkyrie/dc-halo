@@ -22,7 +22,12 @@ typedef struct {
      * set MW_IMAGE_BEGIN starts a page (the last request is forgotten), MW_IMAGE_END ends it (no request this page: the banners are freed). Any other set asks for
      * banner `id` of that set at x, y, w, h: returns 1 when it is drawn this page (the page moves its card for it), 0 when not. */
     int (*image)(void *user, int set, int id, int x, int y, int w, int h);
+    /* A pop-up's own layer (optional: NULL = draw order is the layering, the title menu's CPU frame). The HUD quads of the resident pause go into the PVR's translucent list, which
+     * sorts by depth, not by order: every page rect at one depth and every letter nearer (hud.c), so a page's rows read through a later card (#264, her b13 shot 2026-11-10). Between up 1 and
+     * up 0 everything sits in front of the page (menu_sink_hud.c hud_layer). Every pop-up (pop_card, confirm_card, the load error, the MULTIPLAYER failure) opens and closes it. */
+    void (*layer)(void *user, int up);
 } mw_sink_t;
+static inline void mw_layer(const mw_sink_t *s, int up) { if (s->layer) s->layer(s->user, up); }
 #define MW_IMAGE_BEGIN (-1)
 #define MW_IMAGE_END (-2)
 #define MW_IMAGE_SP 0   /* the campaign's level banners (menu_banners_sp.pak, id = map index) */

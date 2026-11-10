@@ -16,7 +16,7 @@ static void s_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t a
     (void)u; (void)f; (void)x; (void)argb; (void)pct;
     if (got_n < 64) { snprintf(got[got_n], sizeof(got[0]), "%s", s); got_y[got_n++] = b; }
 }
-static const mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL, NULL };
+static const mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL, NULL, NULL };
 
 static int run(const char *text, int max_w, int max_lines) {
     got_n = 0;

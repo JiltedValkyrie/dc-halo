@@ -25,7 +25,7 @@ static void fake_text(void *u, mw_font_t f, int x, int baseline, const char *s, 
     if (text_count < 64) { snprintf(texts[text_count], 64, "%s", s); text_x[text_count] = x; text_y[text_count++] = baseline; }
 }
 static int fake_width(void *u, mw_font_t f, const char *s, int scale) { (void)u; (void)f; return (int)strlen(s) * 8 * scale / 100; }
-static const mw_sink_t sink = { 0, fake_rect, fake_text, fake_width, 0, NULL };
+static const mw_sink_t sink = { 0, fake_rect, fake_text, fake_width, 0, NULL, NULL };
 static void reset(void) { rect_count = text_count = 0; }
 
 static int inside(const rect_t *r) { return r->x >= 0 && r->y >= 0 && r->x + r->w <= 640 && r->y + r->h <= 480 && r->w > 0 && r->h > 0; }

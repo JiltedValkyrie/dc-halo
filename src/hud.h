@@ -10,6 +10,10 @@ float hud_get_aspect(void);   /* the squeeze hud_text applies about the screen c
 extern float hud_scale, hud_scale_x;
 /* Frame pixels added to every HUD x: 64 in the 768x480 mode (the 640x480 layout centred in the wider frame, level.c video_setup_target), else 0. */
 extern float hud_off;
+/* The depth added to the HUD's flat rects (level.c rect_hdr, 1000) and letters (text_draw, 2000) while a menu pop-up draws (menu_sink_hud.c hud_layer): the translucent list sorts
+ * by depth, so the pop-up's card (3500) covers the page's letters and its own letters (4500) sit on the card; under the VIDEO FILTER (CRT_Z 9000). 0 the rest of the time. */
+#define HUD_POP_LIFT 2500.0f
+extern float hud_lift;
 /* Call inside the translucent PVR list. ASCII, wraps at max_columns. */
 void hud_text(float x, float y, const char *text, float scale, unsigned max_columns, uint32_t color);
 void hud_small_text(float x, float y, const char *text, uint32_t color);

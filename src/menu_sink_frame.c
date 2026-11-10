@@ -148,4 +148,5 @@ void menu_frame_sink(mw_sink_t *sink, menu_frame_t *frame) {
     sink->width = frame_width;
     sink->glow = frame_glow;
     sink->image = frame_image;
+    sink->layer = NULL;   /* the frame is drawn in order: a pop-up drawn last is on top */
 }

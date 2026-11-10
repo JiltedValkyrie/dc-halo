@@ -23838,7 +23838,7 @@ static void rect_hdr(const pvr_poly_hdr_t *hdr, float x, float y, float w, float
     else x += hud_off;
     pvr_vertex_t v = { 0 };
     v.argb = argb;
-    v.z = 1000.0f;
+    v.z = 1000.0f + hud_lift;   /* a menu pop-up's card over the page's letters (hud.h HUD_POP_LIFT) */
     pvr_prim((void *)hdr, sizeof(*hdr));
     v.flags = PVR_CMD_VERTEX; v.x = x; v.y = y; pvr_prim(&v, sizeof(v));
     v.x = x + w; pvr_prim(&v, sizeof(v));

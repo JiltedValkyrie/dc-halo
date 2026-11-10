@@ -87,7 +87,7 @@ static void shot(const char *dir, int n, const mpm_player_t *p, int count, const
 }
 
 int main(int argc, char **argv) {
-    const mw_sink_t sink = { NULL, rect, text, width, NULL, NULL };
+    const mw_sink_t sink = { NULL, rect, text, width, NULL, NULL, NULL };
     const fft_view_t v = view();
     static const uint32_t teams[2] = { 0xffd94c4cu, 0xff4c7fd9u };
 

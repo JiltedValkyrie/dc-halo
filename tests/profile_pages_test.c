@@ -23,7 +23,7 @@ static void s_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t a
 }
 static const char *section_name(unsigned s) { return s ? "FINAL" : "BEGINNING"; }
 static void draw(const menu_t *m, uint64_t now) {
-    mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL, NULL };
+    mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL, NULL, NULL };
     menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "v0.55 b1", "", section_name, 0 };
     shown_n = 0;
     menu_draw_page(&sink, m, &info);

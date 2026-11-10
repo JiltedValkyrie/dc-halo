@@ -71,7 +71,7 @@ typedef struct { uint32_t w[8]; } pvr_poly_hdr_t;
 typedef void *pvr_ptr_t;
 typedef struct { pvr_ptr_t atlas; pvr_poly_hdr_t header; uint8_t advance[95]; } text_atlas_t;
 static text_atlas_t fonts[2];
-static float aspect = 1, hud_scale = 1, hud_scale_x = 1, hud_off = 0;
+static float aspect = 1, hud_scale = 1, hud_scale_x = 1, hud_off = 0, hud_lift = 0;   /* hud_lift: 0 outside a menu pop-up */
 static unsigned text_calls, text_chars;
 static float font_line_height(int f) { return f ? 17.0f : 23.0f; }
 static uint8_t stream[1 << 22]; static size_t used;
