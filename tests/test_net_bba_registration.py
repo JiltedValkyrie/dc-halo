@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -123,8 +124,9 @@ int main(void) {
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
                 with self.subTest(mode=mode):
+                    host_cc.skip_unless_sanitizer(self, flags, CC)
                     exe = Path(tmp) / (mode + ".exe")
-                    subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                    subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                                     str(c), "-o", str(exe)], check=True, timeout=60)
                     run = subprocess.run([str(exe)], text=True, capture_output=True, timeout=30)
                     self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

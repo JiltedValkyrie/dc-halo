@@ -1,9 +1,12 @@
 """F-MP-DMA-STUCK: the KOS cdrom.c patch still fits the checked out KOS, and only the MP link carries it."""
 import os
+from tests.opence_path import config_value
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 PATCH = ROOT / "tools" / "kos-patches" / "cdrom-dma-done.patch"
@@ -15,14 +18,17 @@ class KosCdromPatch(unittest.TestCase):
         self.assertNotIn("kos_cdrom", (ROOT / "Makefile").read_text())
 
     def test_applies_to_kos(self):
-        kos = os.environ.get("KOS_BASE")
+        kos = config_value("KOS_BASE")
         source = Path(kos) / "kernel" / "arch" / "dreamcast" / "hardware" / "cdrom.c" if kos else None
         if not source or not source.exists():
             self.skipTest("no KOS checkout")
         with tempfile.TemporaryDirectory() as tmp:
             copy = Path(tmp) / "cdrom.c"
             copy.write_bytes(source.read_bytes())
-            subprocess.run(["patch", "-s", str(copy), str(PATCH)], check=True)
+            patch = host_cc.find_patch()
+            if not patch:
+                self.skipTest("GNU patch not found (PATH, MSYS2 or Git for Windows usr/bin)")
+            subprocess.run([patch, "-s", str(copy), str(PATCH)], check=True)
             self.assertIn(b"re4dc_dma_settle", copy.read_bytes())
 
 

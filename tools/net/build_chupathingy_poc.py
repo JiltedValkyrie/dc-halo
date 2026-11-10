@@ -9,8 +9,6 @@ import sys
 
 
 def build(root: Path, output: Path, compiler: str | None = None) -> Path:
-    if sys.platform == "win32":
-        raise RuntimeError("Use WSL/Linux for this host POC; the Dreamcast build is separate.")
     cc = shlex.split(compiler or os.environ.get("CC", "cc"))
     if not cc:
         raise ValueError("CC is empty")
@@ -20,11 +18,11 @@ def build(root: Path, output: Path, compiler: str | None = None) -> Path:
     if missing:
         raise FileNotFoundError("Missing source: " + ", ".join(missing))
     output.mkdir(parents=True, exist_ok=True)
-    suffix = ".dylib" if sys.platform == "darwin" else ".so"
+    suffix = ".dll" if sys.platform == "win32" else ".dylib" if sys.platform == "darwin" else ".so"
     target = output / ("libchupathingy_poc" + suffix)
     # No shell, downloads, service starts, credentials, or repository writes.
     subprocess.run(cc + ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-                        "-DDCE_CHUPATHINGY=1", "-fPIC", "-shared", "-I", str(root / "src/net"),
+                        "-DDCE_CHUPATHINGY=1", *([] if sys.platform == "win32" else ["-fPIC"]), "-shared", "-I", str(root / "src/net"),
                         *map(str, sources), "-o", str(target)], check=True, timeout=120)
     return target
 

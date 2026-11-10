@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -60,7 +61,8 @@ int main(int argc,char **argv) {
             pattern = re.compile(r"DIRPUB phase=(\d+) error=(\d+) http=(\d+) ticket=(\d+) challenge_rx=(\d+) ack_sent=(\d+) ack_send_fail=(\d+)")
             for sanitize in (False, True):
                 if sanitize:
-                    subprocess.run([*flags, "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-DSERIAL_VERBOSE=1", str(out/"fixture.c"), str(ROOT/"src/net/directory_publish.c"), "-o", str(exe)], check=True, capture_output=True)
+                    host_cc.skip_unless_sanitizer(self, ["-fsanitize=address,undefined"], cc)   # the plain pass above has run
+                    subprocess.run([host_cc.cc_for(["-fsanitize"], cc), *flags[1:], "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-DSERIAL_VERBOSE=1", str(out/"fixture.c"), str(ROOT/"src/net/directory_publish.c"), "-o", str(exe)], check=True, capture_output=True)
                 for mode,want in expected.items():
                     result = subprocess.run([str(exe),str(mode)],check=True,capture_output=True,text=True)
                     lines = result.stdout.splitlines()

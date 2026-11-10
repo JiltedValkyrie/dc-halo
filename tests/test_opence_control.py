@@ -1,11 +1,13 @@
 """Native control identity/history and pinned native flag oracle; no runtime claim."""
 import os
+from tests.opence_path import config_value
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
 from tests.test_opence_distributed import native_enum, REVISION
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -21,8 +23,9 @@ class NativeControl(unittest.TestCase):
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
                 with self.subTest(mode=mode):
+                    host_cc.skip_unless_sanitizer(self, flags, CC)
                     exe = tmp / (mode + ".exe")
-                    subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                    subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                                     "-I", str(ROOT / "src"), "-I", str(include),
                                     str(ROOT / "tests/opence_control_test.c"),
                                     str(ROOT / "src/net/opence_control.c"),
@@ -34,9 +37,9 @@ class NativeControl(unittest.TestCase):
                     print(mode, run.stdout.strip())
 
     def test_pinned_native_control_bits(self):
-        if not CC or not os.environ.get("OPENCE_SOURCE"):
+        if not CC or not config_value("OPENCE_SOURCE"):
             self.skipTest("requires host C compiler and pinned OpenCE source")
-        source = Path(os.environ["OPENCE_SOURCE"])
+        source = Path(config_value("OPENCE_SOURCE"))
         if source.name == "source":
             source = source.parent
         original = subprocess.run(["git", "-C", str(source), "show", REVISION + ":source/units/units.h"],

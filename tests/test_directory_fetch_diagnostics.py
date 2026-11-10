@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 ROOT=Path(__file__).resolve().parents[1]
 
 class FetchDiagnostics(unittest.TestCase):
@@ -31,19 +32,20 @@ class FetchDiagnostics(unittest.TestCase):
         cc=shutil.which(os.environ.get("CC","cc"))
         deps=Path(os.environ.get("DIRECTORY_DEPS",ROOT/"build/directory-deps"))
         if not cc or not (deps/"mbedtls/include/mbedtls/ssl.h").exists():self.skipTest("host compiler and pinned TLS headers required")
+        host_cc.skip_unless_posix(self, cc)   # pthread + poll.h
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp);probe=out/"cap.c"
             probe.write_text('#include "net/directory_fetch.h"\n#include <assert.h>\n#include <pthread.h>\n'
                 'static void *run(void *p){(void)p;for(int i=0;i<100;i++){directory_fetch_diagnostic(DF_AUTH,2,0,0,200,0,0,0,1,0,0,0);directory_read_diagnostic(0,1000,"1000",2,0);}return 0;}\n'
                 'int main(int argc,char **argv){(void)argv;if(argc>1){directory_read_diagnostic(1,1793800000,"1793800000",2,1);directory_read_diagnostic(0,1000,"1000x",0,0);directory_read_diagnostic(0,1000,"4294967296",0,0);directory_read_diagnostic(0,1000,"999999999999999",0,0);directory_read_diagnostic(0,1000,0,0,0);return 0;}pthread_t t[32];for(int i=0;i<32;i++)assert(!pthread_create(&t[i],0,run,0));for(int i=0;i<32;i++)assert(!pthread_join(t[i],0));return 0;}\n')
-            result=subprocess.run([cc,"-std=c11","-Os","-Wall","-Wextra","-Werror","-ffunction-sections","-fdata-sections","-DSERIAL_VERBOSE=1",
+            result=subprocess.run([host_cc.cc_for([],cc,posix=True),"-std=c11","-Os","-Wall","-Wextra","-Werror","-ffunction-sections","-fdata-sections","-DSERIAL_VERBOSE=1",
                 '-DMBEDTLS_CONFIG_FILE="directory_tls_profile.h"',"-I"+str(ROOT/"src"),"-I"+str(ROOT/"src/net"),"-I"+str(deps/"mbedtls/include"),
                 str(probe),str(ROOT/"src/net/directory_fetch.c"),"-Wl,--gc-sections","-pthread","-o",str(out/"cap")],capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
-            run=subprocess.run([str(out/"cap")],capture_output=True,text=True)
+            run=host_cc.run([str(out/"cap")],capture_output=True,text=True)
             self.assertEqual(run.returncode,0,run.stderr)
             self.assertEqual(len(run.stdout.splitlines()),8)
-            formatting=subprocess.run([str(out/"cap"),"format"],capture_output=True,text=True,check=True)
+            formatting=host_cc.run([str(out/"cap"),"format"],capture_output=True,text=True,check=True)
             self.assertEqual(formatting.stdout.splitlines(),[
                 "DIR read=1 now=1793800000 sigtime=1793800000 body=2 rows=1",
                 *["DIR read=0 now=1000 sigtime=0 body=0 rows=0"]*4])
@@ -53,6 +55,7 @@ class FetchDiagnostics(unittest.TestCase):
         deps=Path(os.environ.get("DIRECTORY_DEPS",ROOT/"build/directory-deps"))
         if not cc or not (deps/"mbedtls/include/mbedtls/ssl.h").exists():
             self.skipTest("host compiler and pinned directory TLS headers required")
+        host_cc.skip_unless_posix(self, cc)   # poll.h / sys/socket.h in the fixture
         fixture=ROOT/"tests/directory_fetch_diagnostics_test.c"
         wraps=sorted(set(re.findall(r"__wrap_([a-zA-Z0-9_]+)\(",fixture.read_text())))
         network=[w for w in wraps if not w.startswith("mbedtls_")]
@@ -68,11 +71,11 @@ class FetchDiagnostics(unittest.TestCase):
             for mode in (0,1,2):
                 exe=out/("fixture"+str(mode))
                 sanitize=["-g","-fsanitize=address,undefined","-fno-omit-frame-pointer"] if mode==2 else []
-                result=subprocess.run([*flags,*renames,*sanitize,"-DDIRECTORY_DIAGNOSTIC_HOST_HEAP_BYTES=123456","-DSERIAL_VERBOSE="+str(int(mode!=0)),*map(str,sources),
+                result=subprocess.run([host_cc.cc_for(sanitize,cc,posix=True),*flags[1:],*renames,*sanitize,"-DDIRECTORY_DIAGNOSTIC_HOST_HEAP_BYTES=123456","-DSERIAL_VERBOSE="+str(int(mode!=0)),*map(str,sources),
                     "-Wl,--gc-sections",*["-Wl,--wrap="+w for w in wraps],"-o",str(exe)],capture_output=True,text=True)
                 self.assertEqual(result.returncode,0,result.stderr)
                 for case in cases:
-                    ran=subprocess.run([str(exe),str(case)],capture_output=True,text=True)
+                    ran=host_cc.run([str(exe),str(case)],capture_output=True,text=True)
                     self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
                     stable=[line for line in ran.stdout.splitlines() if line.startswith("RESULT ")]
                     if mode==0:reference[case]=stable

@@ -18,6 +18,7 @@ import unittest
 
 from tests.test_opence_session import settings_record, fragments
 from tools.net import opence_session as session
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -57,7 +58,7 @@ class TransportTests(unittest.TestCase):
         flags = {"strict": [], "fast": ["-ffast-math", "-ffp-contract=fast"],
                  "sanitize": ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]}[mode]
         exe = cls.directory / (mode + ".exe")
-        result = subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+        result = subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                                  "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_session.c"),
                                  str(ROOT / "src/net/opence_transport.c"),
                                  str(ROOT / "tests/opence_transport_test.c"), "-o", str(exe)],
@@ -69,8 +70,9 @@ class TransportTests(unittest.TestCase):
         return exe
 
     def test_faults_budgets_partial_writes_and_no_readiness(self):
+        host_cc.skip_unless_posix(self, CC)
         for mode in ["strict", "fast", "sanitize"]:
-            result = subprocess.run([str(self.compile(mode)), str(self.fixture)],
+            result = host_cc.run([str(self.compile(mode)), str(self.fixture)],
                                     capture_output=True, text=True, timeout=30)
             (self.directory / (mode + "-run.log")).write_text(result.stdout + result.stderr)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -125,7 +127,7 @@ class TransportTests(unittest.TestCase):
         worker = threading.Thread(target=host)
         worker.start()
         try:
-            result = subprocess.run([str(self.compile()), "--live", "127.0.0.1", str(port)],
+            result = host_cc.run([str(self.compile()), "--live", "127.0.0.1", str(port)],
                                     capture_output=True, text=True, timeout=15)
         finally:
             worker.join(5); tcp.close(); udp.close()
@@ -135,6 +137,7 @@ class TransportTests(unittest.TestCase):
         return result, requests
 
     def test_real_posix_sockets_and_native_wire_requests(self):
+        host_cc.skip_unless_posix(self, CC)
         result, requests = self.local_server()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         record = json.loads(result.stdout)
@@ -144,6 +147,7 @@ class TransportTests(unittest.TestCase):
         (self.directory / "posix-loopback.json").write_text(result.stdout)
 
     def test_wrong_sender_cannot_authorize_tcp_join(self):
+        host_cc.skip_unless_posix(self, CC)
         result, requests = self.local_server(wrong_source=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(requests, [])

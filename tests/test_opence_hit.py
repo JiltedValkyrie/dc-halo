@@ -1,11 +1,13 @@
 """Actual production hit adapter, synthetic collision/content fixtures only."""
 import os
+from tests.opence_path import config_value
 from pathlib import Path
 import shutil
 import re
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 
 ROOT=Path(__file__).resolve().parents[1]
 REVISION='899219cc0a14b03bc12f0517a1e9ee4c37158af8'
@@ -64,10 +66,11 @@ class NativeHitAdapter(unittest.TestCase):
         flags=[]
         if mode=='fast': flags=['-ffast-math','-ffp-contract=fast']
         if mode=='sanitized': flags=['-O1','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer']
+        host_cc.skip_unless_sanitizer(self,flags,cc)
         keep=os.environ.get('OPENCE_HIT_TEST_OUTPUT')
         with tempfile.TemporaryDirectory(prefix='opence-hit-',dir=keep) as tmp:
             exe=Path(tmp)/'hit.exe'
-            cmd=[cc,'-std=c11','-O2','-Wall','-Wextra','-Werror',*flags,'-DDCE_MULTIPLAYER=1',
+            cmd=[host_cc.cc_for(flags, cc),'-std=c11','-O2','-Wall','-Wextra','-Werror',*flags,'-DDCE_MULTIPLAYER=1',
                  '-I',str(ROOT/'src'),*(str(ROOT/p) for p in (
                     'src/net/opence_hit.c','src/net/opence_content.c','src/net/opence_session.c',
                     'src/net/opence_distributed.c','tests/opence_hit_test.c')),
@@ -84,7 +87,7 @@ class NativeHitAdapter(unittest.TestCase):
     def test_actual_adapter_fast_math(self): self.fixture('fast')
     def test_actual_adapter_sanitized(self): self.fixture('sanitized')
     def test_pinned_native_constructor_and_wire_oracle(self):
-        source=os.environ.get('OPENCE_SOURCE')
+        source=config_value('OPENCE_SOURCE')
         if not source: self.skipTest('OPENCE_SOURCE needed for pinned native oracle')
         cc=shutil.which(os.environ.get('CC','gcc'))
         self.assertIsNotNone(cc)

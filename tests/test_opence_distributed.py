@@ -6,6 +6,8 @@ Set TMPDIR/TEMP to the assigned scratch volume before running these tests.
 """
 import hashlib
 import os
+from tests import host_cc
+from tests.opence_path import config_value
 from pathlib import Path
 import re
 import shutil
@@ -47,6 +49,9 @@ SHIM = r"""
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
+#ifdef _WIN32
+#include <io.h>
+#endif
 #include <string.h>
 typedef uint8_t byte, boolean;
 typedef uint16_t word;
@@ -97,6 +102,9 @@ static void emit(int kind,void const *data,size_t size) {
     putchar(kind); putchar((int)(size&255)); putchar((int)(size>>8)); fwrite(data,1,size,stdout);
 }
 int main(void) {
+#ifdef _WIN32
+    _setmode(1, 0x8000);   /* _O_BINARY: the vectors are raw bytes (0x0a, 0x1a) */
+#endif
     struct distributed_object_change o={0};
     struct distributed_player_input i={0};
     struct distributed_hit_report h={0};
@@ -246,7 +254,7 @@ class DistributedCodec(unittest.TestCase):
         if not CC:
             self.skipTest("needs host C compiler")
         exe = Path(folder) / "distributed.exe"
-        subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
+        subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
                         *flags, "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_distributed.c"),
                         str(ROOT / "tests/opence_distributed_test.c"), "-o", str(exe)],
                        check=True, capture_output=True, text=True, timeout=60)
@@ -271,7 +279,7 @@ class DistributedCodec(unittest.TestCase):
         self.run_fixture(SANITIZERS)
 
     def test_native_source_oracle(self):
-        source = os.environ.get("OPENCE_SOURCE")
+        source = config_value("OPENCE_SOURCE")
         if not source:
             self.skipTest("set OPENCE_SOURCE for pinned native source oracle")
         paths = {

@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from tests import bipmove_fixtures as fx
+from tests import host_cc
 ROOT = Path(__file__).resolve().parents[1]
 
 class NativeMotion(unittest.TestCase):
@@ -17,10 +18,10 @@ class NativeMotion(unittest.TestCase):
             dest = Path(temp)
             fx.room_scene().write(dest, "room")
             fx.ramp_scene(20).write(dest, "ramp")
-            for mode, flags in (("strict", []), ("fast", ["-ffast-math"]),
-                                ("sanitize", ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
+            for mode, flags in host_cc.runnable(self, (("strict", []), ("fast", ["-ffast-math"]),
+                                ("sanitize", ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"])), cc):
                 exe = dest / (mode + ".exe")
-                cmd = [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                cmd = [host_cc.cc_for(flags, cc), "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                        "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE_WORLD_PROBE=1", "-Dmemalign(a,n)=malloc(n)",
                        "-Isrc", f"-I{include}", "tests/opence_motion_test.c", "src/bipmove.c",
                        "src/collision.c", "-lm", "-o", str(exe)]

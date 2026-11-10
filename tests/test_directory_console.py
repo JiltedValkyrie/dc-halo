@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 ROOT = Path(__file__).resolve().parents[1]
 MASTER = bytes([1, 2, 3, 4, 5, 6, 7, 8])+bytes(24)
 
@@ -24,16 +25,16 @@ class DirectoryConsole(unittest.TestCase):
         except ImportError:
             self.skipTest('requires cryptography')
         n = ROOT/'src/net'
-        sources = [n/'directory_console.c', n/'directory_seed.c', n/'directory_sign.c', n/'directory_response.c', n/'directory_listing.c', ROOT/'tests/directory_console_test.c']
-        sources += [deps/'native'/x for x in ('monocypher.c', 'monocypher-ed25519.c')]
+        sources = [n/'directory_console.c', n/'directory_seed.c', n/'directory_sign.c', n/'directory_response.c', n/'directory_listing.c', n/'directory_crypto.c', ROOT/'tests/directory_console_test.c']
+        sources += [deps/'native'/x for x in ('directory_native_crypto.c', 'monocypher.c', 'monocypher-ed25519.c')]
         sources += [deps/'mbedtls/library'/x for x in ('sha256.c', 'sha512.c', 'hkdf.c', 'md.c', 'platform_util.c', 'platform.c')]
         master_id = hashlib.sha256(MASTER).hexdigest()[:16]
         with tempfile.TemporaryDirectory() as temp:
             temp = Path(temp)
             # The key is only known after a run, so the challenge is formed in two passes.
-            for name, flags in [('strict', []), ('sanitize', ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'])]:
+            for name, flags in host_cc.runnable(self,[('strict', []), ('sanitize', ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'])],cc):
                 exe = temp/name
-                subprocess.run([cc, '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections', *flags, '-DDIRECTORY_CONSOLE_SETUP=1',
+                subprocess.run([host_cc.cc_for(flags, cc), '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections', *flags, '-DDIRECTORY_CONSOLE_SETUP=1',
                                 '-DMBEDTLS_CONFIG_FILE="directory_tls_profile.h"', '-I'+str(ROOT/'src'), '-I'+str(n),
                                 '-I'+str(deps/'mbedtls/include'), '-I'+str(deps/'mbedtls/library'), '-I'+str(deps/'native'),
                                 *map(str, sources), '-o', str(exe)], check=True)

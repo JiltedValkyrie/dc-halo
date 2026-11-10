@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,11 +20,12 @@ class LevelTick(unittest.TestCase):
             for mode, flags in (("strict", []), ("fast", ["-ffast-math"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
                 with self.subTest(mode=mode):
+                    host_cc.skip_unless_sanitizer(self, flags, cc)
                     exe = Path(tmp) / mode
                     sources = ["tests/opence_level_tick_test.c", "src/net/opence_tick.c",
                                "src/net/opence_clock.c", "src/net/opence_control.c",
                                "src/net/opence_prediction.c", "src/net/opence_distributed.c"]
-                    subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                    subprocess.run([host_cc.cc_for(flags, cc), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
                                     "-Wno-unused-parameter", *flags, "-DDCE_MULTIPLAYER=1",
                                     "-DDCE_OPENCE=1", "-DDCE_CHUPATHINGY_POC=1", "-DDCE_OPENCE_WORLD_PROBE=1",
                                     "-I", str(ROOT / "src"), "-I", str(sh4zam / "include"),

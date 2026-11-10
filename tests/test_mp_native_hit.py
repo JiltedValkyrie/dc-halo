@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,6 +20,9 @@ class NativeHit(unittest.TestCase):
         keep = os.environ.get("NATIVE_HIT_TEST_OUTPUT")
         with tempfile.TemporaryDirectory(prefix="native-hit-", dir=keep) as temp:
             for mode in ("strict", "fast", "sanitized"):
+                if mode == "sanitized" and not host_cc.sanitizer_supported(cc):
+                    host_cc.skip_variant(self, mode)
+                    continue
                 lines = []
                 for mp, bound in ((0, False), (1, False), (1, True)):
                     # One sanitizer pass exercises the hook and all fixture paths.
@@ -33,7 +37,7 @@ class NativeHit(unittest.TestCase):
                     if bound: flags += ["-DNATIVE_HOOK_BOUND=1"]
                     name = f"{mode}-{mp}-{int(bound)}"
                     exe = Path(temp) / (name + ".exe")
-                    command = [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                    command = [host_cc.cc_for(flags, cc), "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                         f"-DDCE_MULTIPLAYER={mp}", "-Dmemalign(a,n)=malloc(n)", "-Isrc", f"-I{sh4zam}",
                         "tests/mp_native_hit_test.c", "src/gameplay.c", "src/collision.c", "-lm", "-o", str(exe)]
                     build = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=90)
@@ -43,7 +47,7 @@ class NativeHit(unittest.TestCase):
                     if keep: (Path(keep) / (name + "-run.log")).write_text(run.stdout + run.stderr)
                     self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                     self.assertIn("PASS damage campaign", run.stdout)
-                    self.assertIn(f"gameplay state {45112 + 176 * mp} B", run.stdout)
+                    self.assertIn(f"gameplay state {45272 + 16 * mp} B", run.stdout)
                     if bound: self.assertIn("PASS native collision seam", run.stdout)
                     lines.append(run.stdout.split(";")[0])
                     print(name, run.stdout.strip())

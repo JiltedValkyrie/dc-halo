@@ -1,11 +1,13 @@
 """Production generic queue/content/codec tests; no runtime or host acceptance."""
 import os
+from tests.opence_path import config_value
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
 from tests.test_opence_hit import native_oracle, REVISION
+from tests import host_cc
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -13,7 +15,7 @@ CC = shutil.which(os.environ.get("CC", "gcc"))
 
 def build(folder, mode, flags):
     exe = folder / (mode + ".exe")
-    subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+    subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-DDCE_MULTIPLAYER=1", "-I", str(ROOT / "src"),
                     *(str(ROOT / name) for name in (
                         "tests/opence_reports_test.c", "src/net/opence_reports.c",
@@ -30,6 +32,7 @@ class NativeReports(unittest.TestCase):
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
                 with self.subTest(mode=mode):
+                    host_cc.skip_unless_sanitizer(self, flags, CC)
                     try:
                         exe = build(Path(tmp), mode, flags)
                     except subprocess.CalledProcessError as error:
@@ -40,7 +43,7 @@ class NativeReports(unittest.TestCase):
                     print(mode, run.stdout.strip())
 
     def test_pinned_native_constructor_wire_and_owner_rebind(self):
-        source = os.environ.get("OPENCE_SOURCE")
+        source = config_value("OPENCE_SOURCE")
         if not CC or not source:
             self.skipTest("requires host compiler and pinned OpenCE source")
         with tempfile.TemporaryDirectory(prefix="opence-reports-oracle-") as tmp:

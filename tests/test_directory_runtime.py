@@ -5,6 +5,7 @@ Live HTTPS is an explicit separate harness invocation, never part of unit tests.
 """
 import concurrent.futures
 import os
+from tests.opence_path import config_value
 from pathlib import Path
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ import binascii
 import hashlib
 import struct
 import zlib
+from tests import host_cc
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -45,9 +47,9 @@ class DirectoryRuntime(unittest.TestCase):
         cc=shutil.which(os.environ.get('CC','cc'))
         if not cc:self.skipTest('requires host C compiler')
         with tempfile.TemporaryDirectory() as temp:
-            for name,flags in [('strict',[]),('sanitize',['-fsanitize=address,undefined','-fno-omit-frame-pointer'])]:
+            for name,flags in host_cc.runnable(self,[('strict',[]),('sanitize',['-fsanitize=address,undefined','-fno-omit-frame-pointer'])],cc):
                 exe=Path(temp)/name
-                subprocess.run([cc,'-std=c11','-O1','-g','-Wall','-Wextra','-Werror',*flags,
+                subprocess.run([host_cc.cc_for(flags, cc),'-std=c11','-O1','-g','-Wall','-Wextra','-Werror',*flags,
                     '-I'+str(ROOT/'tests/fixtures/directory_kos'),'-I'+str(ROOT/'src'),
                     str(ROOT/'tests/directory_publish_test.c'),str(ROOT/'src/net/directory_publish.c'),'-o',str(exe)],check=True,capture_output=True,timeout=60)
                 result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=30)
@@ -64,11 +66,11 @@ class DirectoryRuntime(unittest.TestCase):
             build_crc=zlib.crc32(b'DCV1'+struct.pack('<I',len(boot)),zlib.crc32(boot))
             paths=('test/bsp/test.dcc','test/map.bin','test/mpgame.bin','test/tagindex.bin','test/weapons.bin')
             catalog_crc=zlib.crc32(b''.join(struct.pack('<128sII',p.encode(),1,0) for p in paths))
-            for name,flags in [('strict',[]),('sanitize',['-fsanitize=address,undefined','-fno-omit-frame-pointer']),('serial',['-DSERIAL_VERBOSE=1']),('serial-sanitize',['-DSERIAL_VERBOSE=1','-fsanitize=address,undefined','-fno-omit-frame-pointer'])]:
+            for name,flags in host_cc.runnable(self,[('strict',[]),('sanitize',['-fsanitize=address,undefined','-fno-omit-frame-pointer']),('serial',['-DSERIAL_VERBOSE=1']),('serial-sanitize',['-DSERIAL_VERBOSE=1','-fsanitize=address,undefined','-fno-omit-frame-pointer'])],cc):
                 (out/'DIRNATIVE.CFG').write_bytes(encode('https://example.org','00'*32,b'\x30\x00'))
                 (out/'DIRDCE.CFG').write_bytes(encode('https://example.org','00'*32,b'\x30\x00','dce',45150))
                 exe=out/name
-                subprocess.run([cc,'-std=c11','-O1','-g','-Wall','-Wextra','-Werror',*flags,
+                subprocess.run([host_cc.cc_for(flags, cc),'-std=c11','-O1','-g','-Wall','-Wextra','-Werror',*flags,
                     '-DDIRECTORY_CONFIG_ROOT="'+out.as_posix()+'"','-DDISCIO_REAL=1',
                     '-DTEST_BUILD_CRC='+str(build_crc)+'u','-DTEST_CATALOG_CRC='+str(catalog_crc)+'u',
                     '-I'+str(ROOT/'tests/fixtures/directory_kos'),
@@ -96,9 +98,10 @@ class DirectoryRuntime(unittest.TestCase):
 
     def test_actual_c_http_seed_faults(self):
         cc=shutil.which(os.environ.get('CC','cc'))
-        source=os.environ.get('OPENCE_SOURCE')
-        if not cc or not source or os.name!='posix':
-            self.skipTest('requires Linux host compiler and pinned OPENCE_SOURCE')
+        source=config_value('OPENCE_SOURCE')
+        if not cc or not source:
+            self.skipTest('requires a host compiler and pinned OPENCE_SOURCE')
+        host_cc.skip_unless_posix(self,cc)   # sockets / poll: native, or the WSL gcc on Windows
         with tempfile.TemporaryDirectory() as temp:
             out=Path(temp);tls=out/'tls';native=out/'native'
             tls_prepare(source,tls);crypto_prepare(Path(source),native)
@@ -110,14 +113,14 @@ class DirectoryRuntime(unittest.TestCase):
             units += [ROOT/'src/net'/('directory_'+n+'.c') for n in ('seed','fetch','http','crypto','request','response','listing')]
             def compile(source):
                 obj=out/(source.stem+'.o')
-                subprocess.run([cc,*flags,'-c',str(source),'-o',str(obj)],check=True,capture_output=True,timeout=60)
+                subprocess.run([host_cc.cc_for(flags, cc, posix=True),*flags,'-c',str(source),'-o',str(obj)],check=True,capture_output=True,timeout=60)
                 return obj
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                 objects=list(pool.map(compile,units))
             exe=out/'runtime-test'
-            subprocess.run([cc,*flags,str(ROOT/'tests/directory_runtime_test.c'),*map(str,objects),
+            subprocess.run([host_cc.cc_for(flags, cc, posix=True),*flags,str(ROOT/'tests/directory_runtime_test.c'),*map(str,objects),
                 '-Wl,--gc-sections','-o',str(exe)],check=True,capture_output=True,timeout=60)
-            result=subprocess.run([str(exe)],check=True,capture_output=True,text=True,timeout=30)
+            result=host_cc.run([str(exe)],check=True,capture_output=True,text=True,timeout=30)
             self.assertIn('checks=286 PASS',result.stdout)
 
 if __name__=='__main__':unittest.main()
