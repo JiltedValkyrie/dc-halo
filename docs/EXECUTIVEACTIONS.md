@@ -644,3 +644,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Evidence (Parity, hidden Flycast, evidence only, not her boot): b12 PARITYTEST a50_control HEAP after load free 2,118 KB (b10 / b11 2,046), +70 KB spare; VRAM end free 461 KB (reserve 448); NOT loaded 0; load total 6,987 ms vs 6,988 ms on b11 (the cold loaders cost nothing measurable). a50_muster not measured (no start point reaches it).
 - Call: b12 is the image pair for her boots. b11 stays as the safe fallback (no offset, a50_control 2 KB under). b10 stays SUPERSEDED (bake defect). The release gate F-HEAP-GATE stays OPEN in the tracker until her boot and the a50_muster row.
 - Why: measured margin, not an estimate; the offset needed no content drop and no -O3 change.
+
+## 2026-11-10 (her order, logged by Lead): F78 / F82 UNFROZEN for the a10 bridge screen glass work
+- Question: the a10 bridge main screen glass (PC: blue core; ours: see-through into a backface, #255) may sit inside the F78 (a10 command display layers) / F82 (a10 nav wall screens) freeze in AGENTS.md. May it be changed?
+- Her ruling (2026-11-10, her words): "Unfreeze F78 and F82 for this work. We are not touching other holographic projections or anything so if it breaks we will know why. We can refreeze later."
+- Scope (Lead's reading, narrow): ONLY the bridge main screen glass and the monitors' glass named in #255. No other holographic projection, readout, plate or display changes. Everything else of F78 / F82 stays as it is; the lock tests (test_a10_frozen_golden, test_a10_displays_locked, test_a10_bridge_isolation) stay in the suite: if the change moves them, Parity says exactly which pins moved and why, and the re-pin comes in the same commit with her ruling cited. Shared code (self-illumination multiply in level.c, texanim.py, device texture rows) still changes only if Parity shows the other displays stay identical.
+- Refreeze: when this work is booted and she says so; Lead then restores the lock-test baseline and logs it here.
+- Why: she wants the glass to resemble PC; a deliberate, bounded lift lets a break be traced to this change.
