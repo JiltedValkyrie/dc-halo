@@ -14,10 +14,11 @@ def function(name):
 
 
 class AddGlowTests(unittest.TestCase):
-    def test_the_two_shaders_by_name(self):
+    def test_the_shaders_by_name(self):
         names = re.search(r"static const char \*const ADD_GLOW_SHADERS\[\] = \{([^}]*)\};", LEVEL).group(1)
         self.assertEqual(re.findall(r'"([^"]*)"', names), [r"vehicles\\c_dropship\\shaders\\dropshield tractor beam",
-                                                           r"scenery\\c_field_generator\\shaders\\generator shield"])
+                                                           r"scenery\\c_field_generator\\shaders\\generator shield",
+                                                           r"levels\\a50\\devices\\prison door\\shaders\\prison energy door"])   # F-PRISONDOOR-LOOK: the a50 prison door joins
         self.assertIn("if (!strcmp(name, ADD_GLOW_SHADERS[k])) return 1;", function("shader_add_glow"))
 
     def test_set_at_load_for_additive_parts_only(self):
