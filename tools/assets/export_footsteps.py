@@ -25,8 +25,9 @@ Layout of footsteps.bin ('DCFS', little endian, src/footstep.c reads it):
   100 pad to 112
   112 feet   foot_count x 384:  u16 snd_index[6 events][32 materials], 0xFFFF = no sound
       bipds  bipd_count x 8:    model_tag u32, foot u8 (index into feet), flags u8, pad u16   (an AI actor carries the model tag)
-      snds   snd_count x 8:     snd tag index u32, gain u8 (255 = 1.0, the gain at effect scale 0), min distance u8 (0.1 wu), max distance u8
-                                (0.5 wu), gain at effect scale 1 u8 (255 = 1.0); min / max 0 on a biped sound (the runtime uses the foot class's)
+      snds   snd_count x 8:     snd tag index u32, gain u8 (255 = 1.0, the scale value at effect scale 0: the zero gain modifier), min distance u8 (0.1 wu),
+                                max distance u8 (0.5 wu), gain at effect scale 1 u8 (255 = 1.0, the one gain modifier); the snd!'s own gain modifier is NOT in
+                                these bytes: the sfx index entry gain carries it (sfx_areas.py, sfx.c sfx_play_entry), #258; min / max 0 on a biped sound (the runtime uses the foot class's)
   The vehicle foot (vehicle_foot, `vehicles\\vehicle`, appended after the feet, NOT listed in footsteps.json `feet`: export_matfx.py appends
   the same foot to its own table) holds events 9 and 10 of the slip effects as rows 0 and 1 of its table: the materials whose sound this
   exporter keeps (VEHICLE_MATERIALS). Its sounds live in the block "vehfoot", loaded only in the BSPs whose floors use those materials.
@@ -207,6 +208,16 @@ def vehicle_table(foot_node, kept):
     return table
 
 
+def snd_gains(node):
+    """(gain at effect scale 0, gain at scale 1) as bytes (255 = 1.0) of a snd! row: the scale value only, sound_scale_value's zero / one gain modifier.
+    #258 (her b12: "I often don't hear my footsteps"): OpenCE plays permutation gain x the snd!'s gain modifier x the scale value ONCE (sound_manager.c
+    :2332-2392). The gain modifier ("random gain modifier", 0.5 on every cyborg step) is in the sfx index entry gain already (sfx_areas.py, applied by
+    sfx.c sfx_play_entry); multiplied in here too, every step and slip sound played at 0.25, not 0.5."""
+    def byte(v):
+        return max(0, min(GAIN_ONE, round(float(v) * GAIN_ONE)))
+    return byte(node["zero gain modifier"]), byte(node["one gain modifier"])
+
+
 def foot_table(foot_node, events, kept, gain_of):
     """table[6][32] of snd TAG indices (None = no sound) for the events, for the kept materials and for any material whose sound
     another kept material of this map already brings (a free addition: grating for hollow and thin metal, marble for ice ...)."""
@@ -308,12 +319,11 @@ def export(name, ai):
             problems.append(f"snd tag {t} has no sound in the audio manifest: silent")
             continue
         node = by_index[t].node
-        gain = node["random gain modifier"] * node["zero gain modifier"]   # scale 0: sound_scale_value picks the zero modifier
+        gain, gain_one = snd_gains(node)
         if t not in vehicle_snd_tags and abs(node["zero gain modifier"] - node["one gain modifier"]) > 1e-6 and node["zero gain modifier"] != 1.0:
             problems.append(f"snd tag {t}: zero/one gain modifiers differ ({node['zero gain modifier']}, {node['one gain modifier']})")
-        gain_one = node["random gain modifier"] * node["one gain modifier"]   # sound_scale_value at scale 1 (the slip effect's scale: speed)
         near, far = max(0, min(255, round(node["minimum distance"] * 10))), max(0, min(255, round(node["maximum distance"] * 2)))
-        snd_rows.append((t, max(0, min(GAIN_ONE, round(gain * GAIN_ONE))), near, far, max(0, min(GAIN_ONE, round(gain_one * GAIN_ONE)))))
+        snd_rows.append((t, gain, near, far, gain_one))
         sound_tags.append(t)
     index = {row[0]: i for i, row in enumerate(snd_rows)}
     feet_tables = [[[index.get(t, NO_SND) if t is not None else NO_SND for t in row] for row in table] for table in tables]
