@@ -97,7 +97,7 @@ class FlashlightTests(unittest.TestCase):
         self.assertIn("return 0;   /* a value the menu does not list", menu)
         self.assertIn("if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) lamp_sweep_frame();", text)
         self.assertIn("static float lamp_fill_k = 0.25f, lamp_sweep_k = 0.80f;", text)
-        self.assertIn("if (!(fl->flags & DYNLIGHT_F_PORT_SPIN) || fl->fscale != 0.0f) continue;", text)   # only a turning gel light without a cone of its own
+        self.assertIn("if (!(fl->flags & DYNLIGHT_F_PORT_SPIN) || fl->fscale != 0.0f || fl->gel >= 0) continue;", text)   # the cone: only a turning light with no gel and no cone of its own (#253: a gel is the pattern)
         tune = (ROOT / "src/flashlight_tune.h").read_text(encoding="utf8")
         self.assertIn("{ 7, 2, { 0, 10, 25, 50, 75, 100, 150 } },", tune)   # LAMP FILL, default 25 %
         self.assertIn("{ 6, 4, { 0, 25, 50, 65, 80, 100 } },", tune)        # LAMP SWEEP, default 80 %
@@ -105,6 +105,49 @@ class FlashlightTests(unittest.TestCase):
             self.assertIn('"' + note + '"', draw)
             self.assertLessEqual(len(note), 60)
         self.assertNotIn("flash_tune", (ROOT / "src/settings.c").read_text(encoding="utf8"))
+
+    def test_alert_lamp_rides_its_node(self):
+        """#253 (her a10 alert lamps; OpenCE objects/object_lights.c:1967-1982, Parity's trace): a light on a posed machine's animated node takes position, forward and up from
+        that node every tick; the gel then turns with it on the walls, characters take the gel too (LAMP SWEEP), a10's devices and props do not; the flare gets a white core."""
+        text = (ROOT / "src/level.c").read_text(encoding="utf8")
+        pose = text.split("static __attribute__((noinline)) void lamp_marker_pose(")[1].split("\n}\n")[0]
+        self.assertNotIn("pose_device(", pose)                               # the caller poses the machine once for all its lights (Senior's review)
+        bind = text.split("static void lamp_ride_bind(void) {")[1].split("\n}\n")[0]
+        self.assertIn("if (pl->device < 0 || pl->device >= DEVICE_NAMES || m->beam_emitter || !device_posable(m)) continue;", bind)
+        self.assertIn("|| node == 0) continue;", bind)                       # a marker on the root does not ride
+        self.assertIn("L->flags |= DYNLIGHT_F_PORT_RIDES | (L->gel >= 0 ? DYNLIGHT_F_PORT_SPIN : 0u);", bind)   # every such light rides; only a gel is a turning pattern (a door's lock light is not)
+        self.assertIn("if (map_current() == MAP_A10 && (L->flags & DYNLIGHT_F_DYNAMIC) && lamp_reaches_display(", bind)   # the display lock: such a lamp keeps its load pose
+        self.assertIn("+ LAMP_LOCK_MARGIN)) { still++; continue; }", bind)   # the light circles its pivot: the load pose alone is not its reach
+        self.assertIn("#define LAMP_LOCK_MARGIN 0.5f", text)
+        reach = text.split("static int lamp_reaches_display(")[1].split("\n}\n")[0]
+        self.assertIn("if (materials[c->material].shader != BUMP_SCREEN_SHADER) continue;", reach)   # F82: the nav wall screens' chunks
+        self.assertIn("if (!models[pl->model].display_f78) continue;", reach)                         # F78: the command display model
+        self.assertEqual(text.count("display_f78 = "), 2)                   # both model loaders
+        self.assertIn("    lamp_ride_bind();   /* #253: after the load poses */\n}\n", text)
+        self.assertIn("anim_mat_mul(&place, &skin[node], &a);", pose)       # the posed node, not the bind pose alone
+        for line in ("pose[3] = f.x; pose[4] = f.y; pose[5] = f.z;", "pose[6] = u.x; pose[7] = u.y; pose[8] = u.z;"):
+            self.assertIn(line, pose)                                        # the axes too: the light turns
+        follow = text.split("static void beam_lights_follow(void) {")[1].split("\n}\n")[0]
+        self.assertIn("if (L->flags & DYNLIGHT_F_PORT_RIDES) {", follow)
+        self.assertIn("if (!dyn_cluster_visible(dyn_set.cluster[i], NULL)) continue;", follow)          # only what is seen is posed
+        self.assertIn("if (posed != j) { pose_device(&models[placements[j].model], &devices.dev[placements[j].device], skin); posed = j; poses++; }", follow)   # once a machine
+        self.assertEqual(follow.count("pose_device("), 1)
+        self.assertIn("} else if (!beam_marker_world(&placements[j], L->marker, p)) continue;", follow)   # the a30 beam keeps its own path
+        self.assertIn("if (++lamp_pose_ticks == LAMP_POSE_TICKS) printf(\"LAMP POSE:", follow)           # the measured cost: one row a load, never per frame
+        sweep = text.split("static void lamp_sweep_frame(void) {")[1].split("\n}\n")[0]
+        self.assertIn("fl->flags |= DYNLIGHT_F_PORT_SWEPT;", sweep)
+        prep = text.split("static void dyn_object_prepare(")[1].split("\n}\n")[0]
+        self.assertIn("const int sweep_here = map_current() != MAP_A10 || m->character || m->chief;", prep)   # a10: characters only
+        self.assertIn("if ((lflags & DYNLIGHT_F_PORT_SWEPT) && !sweep_here) { d->fscale = 0.0f; d->foffset = 1.0f; }", prep)   # only LAMP SWEEP's cone is taken away, never a tag's own
+        self.assertNotIn("DYNLIGHT_F_PORT_SPIN) && !sweep", prep)
+        self.assertIn("const int gel_on_model = !DCE_MULTIPLAYER && (lflags & DYNLIGHT_F_PORT_SPIN) && lamp_sweep_k > 0.0f && sweep_here && d->gel != NULL && !gels++;", prep)   # one gel light a model, none in a match
+        self.assertIn("if (!DCE_MULTIPLAYER && (dyn_set.lights[f->light].flags & DYNLIGHT_F_PORT_RIDES) && f->scale_fn == 2 && verts_left > 8", text)   # the white core: the lamp's flare, not a door's lock light
+        self.assertIn("d->gel_mix = shz_fminf(lamp_sweep_k, 1.0f);", prep)
+        self.assertIn("} else d->gel = NULL;", prep)                         # every other model light: no gel, as OpenCE
+        head = (ROOT / "src/dynlight.h").read_text(encoding="utf8")
+        self.assertIn("if (l->gel_mix != 1.0f)", head)
+        self.assertIn("o->gel_mix = 1.0f;", (ROOT / "src/dynlight.c").read_text(encoding="utf8"))   # the BSP: the gel as it is
+        self.assertNotIn("does not turn (CONFIRMED", head)                   # the old note was wrong
 
     def test_ambient_floor_off_by_default(self):
         """F-AMBIENT-FLOOR: OpenCE has no ambient floor; the world vertices take it only in a compare build (-DAMBIENT_FLOOR_ON=1). CHIEF LIGHT rows in verbose images only."""

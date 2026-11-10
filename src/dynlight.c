@@ -469,6 +469,7 @@ void dynlight_draw_world(const dynlight_set_t *s, const dynlight_frame_light_t *
     memcpy(o->gaxis[0], fl->fwd, 12);
     memcpy(o->gaxis[1], fl->left, 12);
     memcpy(o->gaxis[2], fl->up, 12);
+    o->gel_mix = 1.0f;
 }
 
 /* The D3D / OpenGL cube face table (env_reflect.face_select), then bilinear at texel centres inside the face. */

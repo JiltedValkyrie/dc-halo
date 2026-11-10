@@ -6470,6 +6470,7 @@ typedef struct {
     uint8_t door_named;       /* its tag's last path part contains "door" (load_models, a machine row): door_open_hidden may hide it fully open */
     uint8_t door_airlock;     /* its tag's last path part is "door airlock" (load_models, a machine row): door_airlock_hidden */
     uint8_t blast_gate;       /* its tag's last path part starts "door blast": a shut one gates its portal despite the window (portal_doors_build) */
+    uint8_t display_f78;      /* the a10 command display (F78, frozen; TA_LAYERS_MULTIPLIED's tag name): a lamp that reaches it never rides its node (lamp_ride_bind, #253) */
     uint8_t beam_emitter;     /* #171 BEAM_EMITTER_MODEL (a30, campaign): 'frame beam' scaled by position in pose_device, its soft end, its posed bounds, its lights follow the marker */
     uint8_t jet_slot;         /* JET GLOW (jet_nozzles_of): 1 + its jet_cache slot, JET_SLOT_NONE no jets, 0 not checked; counts only while jet_gen matches */
     uint16_t door_far_p1;     /* a10 door blast: 1 + the models[] index of 'door blast closed' (load_models), 0 none (door_far_model) */
@@ -8420,6 +8421,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     m->holo_planet = name && !strcmp(name, "levels\\b40\\devices\\holo halo solar system\\holo halo solar system");   /* #108 */
     m->monitor = MONITOR_EYE_ON && name && !strcmp(name, MONITOR_EYE_MODEL);   /* #102 (never in a match) */
     ta_layers_multiplied_drop(m, name);   /* F78 */
+    m->display_f78 = name && !strcmp(name, TA_LAYERS_MULTIPLIED[0]);
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
     m->chip = name && !strcmp(name, "scenery\\cortana_chip\\cortana_chip");
     /* The OUTPOST bodies' viewer rows (gallery.h "outpost\\bodies\\...": the female marines and Spartans) are characters too, as ff_bodies_load makes them in the game:
@@ -11041,6 +11043,7 @@ static int load_models(const char *name) {
             nm->holo_planet = tn && !strcmp(tn, "levels\\b40\\devices\\holo halo solar system\\holo halo solar system");   /* #108 */
             nm->monitor = MONITOR_EYE_ON && tn && !strcmp(tn, MONITOR_EYE_MODEL);   /* #102 (never in a match) */
             ta_layers_multiplied_drop(nm, tn);   /* F78 */
+            nm->display_f78 = tn && !strcmp(tn, TA_LAYERS_MULTIPLIED[0]);
             nm->holo = tn && (!strcmp(tn, "scenery\\cortana_chip\\cortana_chip") || !strcmp(tn, "cinematics\\effects\\cortana effects\\cortana effects"));
             nm->chip = tn && !strcmp(tn, "scenery\\cortana_chip\\cortana_chip");
             nm->character = tn && !strncmp(tn, "characters\\", 11);
@@ -13991,6 +13994,62 @@ static int gallery_ground_trace(const float from[3], const float to[3], coll_tra
 }
 
 /* ---- dynamic lights (src/dynlight.h; the OpenCE trace and the departures are there) ---- */
+/* #253 the a10 DISPLAY LOCK for riding lights (Senior's review 2026-11-10): a dynamic light whose radius reaches a chunk of the F82 nav wall screens (the `monitors` senv,
+ * the chunk box as dyn_chunk tests it) or the F78 command display model (its sphere) keeps its load pose for good: what those displays take from it stays what it was.
+ * a10 census (census a10_marker_census.py on the baked a10, 2026-11-10): of the 28 alert lamp lights 3 are inside their 2 wu of a screen chunk (a10a 1, a10b 2: the
+ * bridge), 2 of those also 2.5 wu from the command display's centre. The test is on the LOAD pose, and a riding light circles its node's pivot, so the reach gets
+ * LAMP_LOCK_MARGIN on top (Senior's v2 review): with it the census keeps 5 still (a10a 2, a10b 2, a10f 1; by placement position). */
+#define LAMP_LOCK_MARGIN 0.5f   /* wu: more than any marker's offset from its node's pivot (the alert lamp's is under 0.1) */
+#if !DCE_MULTIPLAYER
+static int lamp_reaches_display(const float p[3], float radius) {
+    for (uint32_t k = 0; k < counts[2]; k++) {
+        const bsp_chunk *c = &chunks[k];
+        if (materials[c->material].shader != BUMP_SCREEN_SHADER) continue;
+        float dd = 0.0f;
+        for (int a = 0; a < 3; a++) {
+            const float v = shz_fmaxf(shz_fmaxf(c->lo[a] - p[a], p[a] - c->hi[a]), 0.0f);
+            dd = shz_fmaf(v, v, dd);
+        }
+        if (dd < radius * radius) return 1;
+    }
+    for (uint32_t j = 0; j < static_placement_count; j++) {
+        const placement_t *pl = &placements[j];
+        if (!models[pl->model].display_f78) continue;
+        float c[3];
+        const float r = object_sphere(&models[pl->model], pl, c) + radius;
+        const shz_vec3_t d = shz_vec3_init(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+        if (shz_vec3_dot(d, d) < r * r) return 1;
+    }
+    return 0;
+}
+/* #253: which lights ride their machine's node, decided once a BSP load (dyn_bind's end): the light of a posed machine (not the a30 beam emitter: its own path) whose
+ * marker sits on a node other than the root gets DYNLIGHT_F_PORT_RIDES, and DYNLIGHT_F_PORT_SPIN too when it has a gel (the pattern turns with it). A door's lock light
+ * rides and is no pattern. On a10 a dynamic light that reaches a frozen display rides nothing (lamp_reaches_display). Campaign only: a match poses no lights. */
+#define LAMP_POSE_TICKS 64u   /* the cost row: the mean of the first so many ticks that posed a machine */
+static uint32_t lamp_pose_us, lamp_pose_ticks;
+static void lamp_ride_bind(void) {
+    unsigned ride = 0, gel = 0, still = 0;
+    lamp_pose_us = lamp_pose_ticks = 0;
+    for (uint32_t i = 0; i < dyn_set.light_count; i++) {
+        dynlight_light_def_t *L = &dyn_set.lights[i];
+        const int j = dyn_set.placement[L->object];
+        if (!dyn_set.placed[i] || j < 0) continue;
+        const placement_t *pl = &placements[j];
+        const model_t *m = &models[pl->model];
+        unsigned node = 0;
+        anim_mat_t local;
+        if (pl->device < 0 || pl->device >= DEVICE_NAMES || m->beam_emitter || !device_posable(m)) continue;
+        if (!L->marker[0] || !model_marker(m, L->marker, pl->variant, &node, &local) || node == 0) continue;   /* on the root: it does not ride */
+        if (map_current() == MAP_A10 && (L->flags & DYNLIGHT_F_DYNAMIC) && lamp_reaches_display(dyn_set.pose[i], L->radius * shz_fmaxf(L->rmod_lo, L->rmod_hi) + LAMP_LOCK_MARGIN)) { still++; continue; }
+        L->flags |= DYNLIGHT_F_PORT_RIDES | (L->gel >= 0 ? DYNLIGHT_F_PORT_SPIN : 0u);
+        ride++;
+        gel += L->gel >= 0;
+    }
+    if (ride || still) printf("Lamp lights: %u ride their machine's node (%u with a gel), %u kept still (a10 display lock)\n", ride, gel, still);
+}
+#else
+#define lamp_ride_bind() ((void)0)
+#endif
 /* Each .dyl object row is the static placement with its model tag and .pl position; each light the marker's matrix at the creation pose: the
  * placement times the marker node's bind pose times the marker (object_lights.c light_reconnect_to_map; scenery and devices never reconnect).
  * HYPOTHESIS: a machine's creation pose is its bind pose (OpenCE poses it at its initial position first). */
@@ -14050,6 +14109,7 @@ static void dyn_bind(void) {
     }
     printf("Dynamic lights: %u lights on %u objects (%u objects without a placement, %u lights at node 0: no such marker in this permutation)\n",
            (unsigned)dyn_set.light_count, (unsigned)dyn_set.object_count, unbound, unplaced);
+    lamp_ride_bind();   /* #253: after the load poses */
 }
 
 static int dyn_cluster_visible(int cluster, void *user) {
@@ -14252,16 +14312,55 @@ static __attribute__((noinline)) int beam_marker_world_at(const placement_t *pl,
 static int beam_marker_world(const placement_t *pl, const char *marker, float out[3]) {
     return pl->device >= 0 && beam_marker_world_at(pl, &devices.dev[pl->device], marker, out);
 }
+/* #253 (her a10 alert lamps: "the lights on PC do sweep"): OpenCE takes a light's position, forward and up from its marker's NODE matrix of the frame
+ * (objects/object_lights.c:1967-1982; Parity's trace 2026-11-10), so a light on a machine's animated node turns with it: the alert lamp's `light` and `lens flare`
+ * markers sit on node `frame siren light`, which its `device position` clip spins. The port kept every light at its load pose (dyn_bind), so the red light, its gel and
+ * the flare stood still. Once a tick, the lights of a posed machine whose marker is on a node other than the root take place x skin[node] x bind[node] x marker, as
+ * dyn_bind does for the bind pose (the a30 beam above keeps its own path: its node only rises). Which lights: lamp_ride_bind (DYNLIGHT_F_PORT_RIDES, once a load).
+ * `skin` is the machine's pose of this tick, posed ONCE by the caller for all its lights (Senior's review: v1 posed it per light). COST, counted on the baked a10: 19
+ * alert lamps of 2 nodes carry 28 + 19 riding lights, and the doors' lock lights ride too (189 lights on a10 in all), so only the machines whose light is in a
+ * visible cluster are posed (the same test dynlight_frame and the flares draw by); the serial row LAMP POSE gives the measured mean. */
+static __attribute__((noinline)) void lamp_marker_pose(const placement_t *pl, const char *marker, const anim_mat_t skin[], float pose[9]) {
+    const model_t *m = &models[pl->model];
+    unsigned node = 0;
+    anim_mat_t local, place, bind, a, b, world;
+    if (!model_marker(m, marker, pl->variant, &node, &local)) return;   /* lamp_ride_bind found it at load */
+    placement_matrix(pl, &place);
+    model_node_bind(m, node, &bind);
+    anim_mat_mul(&place, &skin[node], &a);
+    anim_mat_mul(&a, &bind, &b);
+    anim_mat_mul(&b, &local, &world);
+    const float *e = world.elem;
+    const shz_vec3_t f = shz_vec3_normalize(shz_vec3_init(e[0], e[1], e[2])), u = shz_vec3_normalize(shz_vec3_init(e[6], e[7], e[8]));
+    pose[0] = e[9]; pose[1] = e[10]; pose[2] = e[11];
+    pose[3] = f.x; pose[4] = f.y; pose[5] = f.z;
+    pose[6] = u.x; pose[7] = u.y; pose[8] = u.z;
+}
+static int dyn_cluster_visible(int cluster, void *user);
+/* Once a gameplay tick. Not in a baked cutscene (cinema_mode): there every light keeps the pose it had, as before #253. */
 static void beam_lights_follow(void) {
     if (cinema_mode || beam_follow_tick == gameplay.tick) return;
     beam_follow_tick = gameplay.tick;
+    anim_mat_t skin[ANIM_MAX_NODES];
+    int posed = -1;   /* the placement skin[] holds */
+    unsigned poses = 0;
+    const int timed = lamp_pose_ticks < LAMP_POSE_TICKS;
+    const uint64_t t0 = timed ? timer_us_gettime64() : 0;
     for (uint32_t i = 0; i < dyn_set.light_count; i++) {
         const dynlight_light_def_t *L = &dyn_set.lights[i];
         const int j = dyn_set.placement[L->object];
         if (!dyn_set.placed[i] || j < 0) continue;
         float *p = dyn_set.pose[i];
-        if (!beam_marker_world(&placements[j], L->marker, p)) continue;
+        if (L->flags & DYNLIGHT_F_PORT_RIDES) {   /* #253: a light on a machine's moving node */
+            if (!dyn_cluster_visible(dyn_set.cluster[i], NULL)) continue;   /* nobody sees it or its light this tick */
+            if (posed != j) { pose_device(&models[placements[j].model], &devices.dev[placements[j].device], skin); posed = j; poses++; }
+            lamp_marker_pose(&placements[j], L->marker, skin, p);
+        } else if (!beam_marker_world(&placements[j], L->marker, p)) continue;
         dyn_set.cluster[i] = (int16_t)cluster_at(p);
+    }
+    if (timed && poses) {   /* the measured cost, one row a load */
+        lamp_pose_us += (uint32_t)(timer_us_gettime64() - t0);
+        if (++lamp_pose_ticks == LAMP_POSE_TICKS) printf("LAMP POSE: %u us a tick (mean of %u ticks, the whole follow loop; %u machines posed in the last)\n", (unsigned)(lamp_pose_us / LAMP_POSE_TICKS), (unsigned)LAMP_POSE_TICKS, poses);
     }
 }
 /* #194: the beam's looping sound (lsnd beam_emitter, attached at 'beam flare', node 1) rides the column as its light does: OpenCE game_looping_sound_new keeps the
@@ -14456,9 +14555,11 @@ static void lamp_fill_object(const float c[3], float r, objlight_lighting_t *L) 
         for (int k = 0; k < 3; k++) L->ambient[k] = shz_fmaf(fl->colour[k], w, L->ambient[k]);
     }
 }
-/* F-LIGHT-MODES LAMP SWEEP (her yes 2026-11-10; Halo: DCE DEPARTURE): OpenCE turns a lamp's gel, never the lamp (object_lights.c light_reconnect_to_map :1927), and its model lights
- * carry no gel, so the alert light's sweep shows per pixel on walls only. Here the per vertex gel washes out on large wall triangles, so a light whose gel turns
- * (DYNLIGHT_F_PORT_SPIN) and that has no cone of its own takes one along the turning forward (the gel's axis): full inside 30 degrees, gone at 75, mixed in by lamp_sweep_k
+/* F-LIGHT-MODES LAMP SWEEP (her yes 2026-11-10; Halo: DCE DEPARTURE): OpenCE turns a light with its marker's node and with its gel's own functions, and the gel is the
+ * whole sweep: per pixel on walls, none on models (its model lights carry no gel). Here the per vertex gel washes out on large wall triangles, so a light that turns
+ * (DYNLIGHT_F_PORT_SPIN: a gel with a moving function, or a gel light riding a machine's node, #253: the a10 alert lamp) sweeps over models too: with a gel the model takes the
+ * gel (dyn_object_prepare; the walls have it per vertex already, and its sectors are wide enough for that); a turning light with NO gel and no cone of its own (none in the
+ * 81 baked sets today) takes a cone along the turning forward: full inside 30 degrees, gone at 75, mixed in by lamp_sweep_k
  * (0: the omni light, byte for byte). Walls and characters take it through the cone term they already run (dynlight_shade). */
 #define LAMP_SWEEP_FSCALE 1.6469f    /* 1 / (cos 30 - cos 75) */
 #define LAMP_SWEEP_FOFFSET -0.4263f  /* -cos 75 x the scale */
@@ -14466,7 +14567,8 @@ static void lamp_sweep_frame(void) {
     if (lamp_sweep_k <= 0.0f) return;
     for (int k = 0; k < dyn_frame.count; k++) {
         dynlight_frame_light_t *fl = &dyn_frame.l[k];
-        if (!(fl->flags & DYNLIGHT_F_PORT_SPIN) || fl->fscale != 0.0f) continue;
+        if (!(fl->flags & DYNLIGHT_F_PORT_SPIN) || fl->fscale != 0.0f || fl->gel >= 0) continue;   /* a gel IS the turning pattern (the alert lamp: two lit sectors): no cone over it */
+        fl->flags |= DYNLIGHT_F_PORT_SWEPT;   /* this cone is the port's, not the tag's (dyn_object_prepare) */
         fl->fscale = lamp_sweep_k * LAMP_SWEEP_FSCALE;
         fl->foffset = shz_fmaf(lamp_sweep_k, LAMP_SWEEP_FOFFSET, 1.0f - lamp_sweep_k);   /* (1 - k) + k x cone */
     }
@@ -14514,12 +14616,21 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
     for (int k = 0; k < n; k++)
         if (!(dyn_frame.l[idx[k]].flags & DYNLIGHT_F_PORT_HELD)) { dyn_obj_main = idx[k]; dyn_obj_shadow = k; break; }
     const float *ve = view_mat.elem;   /* column major: element 3 k + j is world axis k's j-th view coordinate, translation at 9..11 */
+    int gels = 0;   /* #253: at most ONE light's gel a model (the brighter: dynlight_pick's order): a cube lookup per lit vertex is the cost (Senior's v2 review) */
     for (int k = 0; k < n; k++) {
         dynlight_draw_light_t *d = &dyn_obj.l[dyn_obj.count++];
         dynlight_draw_world(&dyn_set, &dyn_frame.l[idx[k]], (m->chief && tuners_live() ? chief_knob(GH_CH_GAIN) : OBJ_LIGHT_GAIN) * brightness, d);
         const float p[3] = { d->pos[0], d->pos[1], d->pos[2] }, f[3] = { d->fwd[0], d->fwd[1], d->fwd[2] };
         /* LAMP FILL: colour (with the draw's gain) x attenuation at the object's centre x the share. On a10 the characters only: its devices and props (the F78 command display
          * model, the F82 screens' carriers) keep the light they had, so the frozen displays take nothing new (Senior's review 2026-11-10). */
+        /* #253 LAMP SWEEP on models: a turning light (DYNLIGHT_F_PORT_SPIN) sweeps over the characters too. With a gel (the a10 alert lamp: its cube map is two opposite lit
+         * sectors, about 75 degrees each, dark between) the model takes the gel, axes in view space, mixed by lamp_sweep_k (Halo: DCE DEPARTURE, her yes: OpenCE's model
+         * lights carry no gel, so on PC the sweep shows on walls only). On a10 only characters and the Chief: its devices and props (the F78 / F82 displays' models) keep the
+         * light without pattern that they had, and lose only a cone LAMP SWEEP added (DYNLIGHT_F_PORT_SWEPT), never the tag's own. */
+        const uint32_t lflags = dyn_frame.l[idx[k]].flags;
+        const int sweep_here = map_current() != MAP_A10 || m->character || m->chief;
+        if ((lflags & DYNLIGHT_F_PORT_SWEPT) && !sweep_here) { d->fscale = 0.0f; d->foffset = 1.0f; }   /* only the cone lamp_sweep_frame added: a tag's own cone stays */
+        const int gel_on_model = !DCE_MULTIPLAYER && (lflags & DYNLIGHT_F_PORT_SPIN) && lamp_sweep_k > 0.0f && sweep_here && d->gel != NULL && !gels++;   /* campaign only: nothing rides in a match */
         if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS && lamp_fill_k > 0.0f && (map_current() != MAP_A10 || m->character || m->chief)) {
             const shz_vec3_t to = shz_vec3_init(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
             const float w = lamp_fill_k * shz_saturatef(1.0f - shz_vec3_dot(to, to) * d->inv_r2);
@@ -14529,7 +14640,13 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
             d->pos[j] = ve[j] * p[0] + ve[3 + j] * p[1] + ve[6 + j] * p[2] + ve[9 + j];
             d->fwd[j] = ve[j] * f[0] + ve[3 + j] * f[1] + ve[6 + j] * f[2];
         }
-        d->gel = NULL;   /* the model lights have no gel (rasterizer_xbox.c :1092-1150) */
+        if (gel_on_model) {
+            for (int ax = 0; ax < 3; ax++) {
+                const float g0[3] = { d->gaxis[ax][0], d->gaxis[ax][1], d->gaxis[ax][2] };
+                for (int j = 0; j < 3; j++) d->gaxis[ax][j] = ve[j] * g0[0] + ve[3 + j] * g0[1] + ve[6 + j] * g0[2];
+            }
+            d->gel_mix = shz_fminf(lamp_sweep_k, 1.0f);
+        } else d->gel = NULL;   /* the model lights have no gel (rasterizer_xbox.c :1092-1150) */
     }
 }
 
@@ -20682,6 +20799,7 @@ static void draw_lift_halos(void) {
 #define LENS_FLARE_REACH 60.0f
 #define LENS_FLARE_LIFT 0.03f      /* PORT: wu toward the camera, so the glow is not buried in the lamp's own housing */
 #define LENS_FLARE_MIN_PX 2.0f     /* PORT: the smallest half size in output pixels (the alert light's 0.2 wu is 1 px at 30 wu) */
+#define LAMP_CORE_SIZE 0.30f       /* #253: a turning lamp's white core, this share of the glow's half size (Gouache 2026-11-10: start at 30 %, 45 % risks a white disc with a red rim; raise only if her boot shows the core lost) */
 
 /* a30 beam emitter (#171, F-A30-BEAM-FLARE; Lead ruling 2026-11-08, v3'). OpenCE cycles the emitter (machine type 2, pose_device's note): the lens flare of the beam light at the
  * 'beam flare' marker (export_dynamic_lights.py BEAM_FLARE_MARKER) rides up with node 1 (beam_lights_follow) and fades with the beam (beam_flare_fade); it has no flare reach.
@@ -20765,6 +20883,13 @@ static void draw_lens_flares(void) {
         const float bl = b * lamp_knob(GH_LP_FLARE_LV), bs = bl > 1.0f ? 1.0f : bl;
         const uint32_t argb = 0xff000000u | (uint32_t)(shz_clampf(fr.rgb[0] * bs, 0.0f, 1.0f) * 255.0f) << 16 | (uint32_t)(shz_clampf(fr.rgb[1] * bs, 0.0f, 1.0f) * 255.0f) << 8 | (uint32_t)(shz_clampf(fr.rgb[2] * bs, 0.0f, 1.0f) * 255.0f);
         emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, r, argb);
+        if (!DCE_MULTIPLAYER && (dyn_set.lights[f->light].flags & DYNLIGHT_F_PORT_RIDES) && f->scale_fn == 2 && verts_left > 8) {   /* #253 (her PC shots: "the light is in the CENTRE and is HOT with a red glow"): the flare of a light that rides
+                                                                                             * its machine's node AND scales by light-to-camera (the alert lamp; not a door's lock light, scale 0)
+                                                                                             * gets a white core inside the red glow, as bright as the flare is squared, so it flashes when the lamp
+                                                                                             * points at the eye. PORT: the lens flare bitmap (flares_generic) and its rotation are still not drawn. */
+            const uint32_t core = (uint32_t)(shz_clampf(bs * bs, 0.0f, 1.0f) * 255.0f);
+            emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, r * LAMP_CORE_SIZE, 0xff000000u | core << 16 | core << 8 | core);
+        }
 #if !DCE_MULTIPLAYER
         lh_halo(sx, sy, inv, r, fr.rgb, bs, 1);   /* #217: the weak halo (ring + soft disc) */
         expo_add(expo_drive(EXPO_CORE_LAMP * bs, 1.0f, r, EXPO_REF_PX * rscale));   /* #218: no ray, so no core drawn again over the dark */

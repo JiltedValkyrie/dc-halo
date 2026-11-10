@@ -59,7 +59,9 @@ class FlarePins(unittest.TestCase):
         """Gouache: the arms no wider than 2 x the glow radius. The flare is ONE emit_glow_quad of half size r (the flash cell holds glow and arms), so the
         arm span is at most the quad: no streak or second quad is drawn for it."""
         flares = body(LEVEL, "static void draw_lens_flares(void) {")
-        self.assertEqual(flares.count("emit_glow_quad("), 1)
+        self.assertEqual(flares.count("emit_glow_quad("), 2)   # the flare, and a turning lamp's white core INSIDE it (#253: LAMP_CORE_SIZE of the half size, under 1)
+        self.assertIn("emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, r * LAMP_CORE_SIZE,", flares)
+        self.assertIn("#define LAMP_CORE_SIZE 0.30f", LEVEL)   # Gouache's start value
         self.assertNotIn("draw_streak(", flares)
 
     def test_beam_code_is_campaign_only(self):
