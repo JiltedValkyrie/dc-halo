@@ -6374,6 +6374,7 @@ typedef struct {
     int16_t device_position_anim, device_power_anim, mouth_anim, emotion_anim;   /* DCDV machine overlays; DCMA stand-seat mouth overlay and emotion overlay (unit_set_emotion) */
     uint8_t has_opaque, has_translucent;   /* some shader of each kind: a pass without parts is skipped */
     uint32_t screen_glass;      /* bit per shader (the first 32): a glass shader over a screen (named monitor / screen / display): screen_feather */
+    uint32_t screen_open;       /* #255: of those, the a10 bridge main screen pane (SCREEN_GLASS_OPEN_SHADER): its inside level is SCREEN_GLASS_INSIDE, not SCREEN_FEATHER_FLOOR */
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
     uint8_t chief;              /* characters\\cyborg\\cyborg: Performance cutscenes use the far mesh only past 12 wu */
     uint8_t alt_campaign;       /* the campaign's Halo 2 Chief (SETTINGS > MASTER CHIEF = HALO 2, the gallery.pak ALT row): drawn at MEDIUM at most (CHIEF2_TIER_MAX) */
@@ -7787,6 +7788,15 @@ static int shader_screen_name(const model_t *m, unsigned i) {
     const char *name = asset_tag_name(tag);
     return name && (strstr(name, "monitor") || strstr(name, "screen") || strstr(name, "display"));
 }
+/* #255 (her order 2026-11-10; Senior's review: scoped, not every screen pane): 1: shader i is the a10 bridge main screen glass, sgla `monitor huge` (the command
+ * display's part 11), the one pane her order opens. The fighterbomber's `fb_monitor` (d40) and any other screen pane keep the 10 % inside level. */
+#define SCREEN_GLASS_OPEN_SHADER "levels\\a10\\shaders\\monitor huge"
+static int shader_screen_open(const model_t *m, unsigned i) {
+    uint32_t tag;
+    memcpy(&tag, m->data + m->off[4] + i * 16, 4);
+    const char *name = asset_tag_name(tag);
+    return name && !strcmp(name, SCREEN_GLASS_OPEN_SHADER);
+}
 static void tier_pak_close(void) {
     if (arena_pak) fclose(arena_pak);
     free(arena_index);
@@ -7983,11 +7993,12 @@ static int load_model(model_t *m, const model_row_t *row) {
     m->tier = model_tier_table(d, size, m->perms);
     load_model_texanim(m, d, size, h[7]);
     m->has_env = m->has_sheen = m->has_glass = 0;
-    m->screen_glass = 0;
+    m->screen_glass = m->screen_open = 0;
     for (unsigned i = 0; m->env && i < m->shaders; i++)
         if (m->env[i].glass) {   /* glass: its own passes (draw_glass_part); the matcap colour reads the map's RAM copy, loaded now */
             m->has_glass = 1;
             if (i < 32 && shader_screen_name(m, i)) m->screen_glass |= 1u << i;
+            if (i < 32 && shader_screen_open(m, i)) m->screen_open |= 1u << i;   /* #255 */
             if (m->env[i].tex >= 0) env_probe_for(m->env[i].tex);
         } else if (m->env[i].tex >= 0) {
             if (m->env[i].min_level == ENV_LEVEL_SHEEN) {
@@ -13025,11 +13036,18 @@ static __attribute__((noinline)) void texanim_detail_uv(const texanim_xf_t *t, c
 /* Screen panes (user boot 2026-10-21: "the screens look washed out ... I like the edge glow but can it feather in from solid to 10% opacity about
  * 7-10% from the edges? Have it flicker ... the same style flicker that Cortana's holo emitter / Autumn engines do ... a random seed"). NOT OpenCE: the
  * sgla over a display (model_t.screen_glass) is OpenCE's tint, diffuse and reflection passes at one level over the whole pane; here each pass is
- * full at the pane's edge and SCREEN_FEATHER_FLOOR inside, over SCREEN_FEATHER_BAND of its uv extent, and the diffuse pass is additive (a lit
+ * full at the pane's edge and SCREEN_FEATHER_FLOOR inside (the a10 bridge main screen: SCREEN_GLASS_INSIDE, #255), over SCREEN_FEATHER_BAND of its uv extent, and the diffuse pass is additive (a lit
  * screen's glow, not a pale wash over the display). A pane is a few quads (corner vertices only), so screen_feather_part splits each triangle
  * along the band's four uv lines (at most 9 pieces) and puts the level in the vertex colour: no alpha slot, no texture, a few dozen triangles. */
 #define SCREEN_FEATHER_BAND 0.085f
 #define SCREEN_FEATHER_FLOOR 0.1f
+/* #255 F-BRIDGE-GLASS (her order 2026-11-10: the a10 bridge main screen glass opens to PC's rule, the screen core at full strength, not 10 %; her lift of the F78
+ * freeze for this pane only). The inside level of that ONE pane (model_t.screen_open: sgla `monitor huge`) for every pass (tint, diffuse, reflection): 1.0 = the glass
+ * at full strength inside, PC's rule; 0.6 = 60 %, the one number to change. At 1.0 the pane is one level edge to edge (the feather has nothing to fade to); below 1 the
+ * edge feather (SCREEN_FEATHER_BAND) shows again. The flicker is unchanged. Every other screen pane keeps SCREEN_FEATHER_FLOOR (10 % inside, the 2026-10-21 wash fix).
+ * BSP monitor glass never reaches this path. The display lock tests do not cover screen_feather_part; tests/test_screen_feather.py pins these lines. */
+#define SCREEN_GLASS_INSIDE 1.0f
+static float screen_inside = SCREEN_FEATHER_FLOOR;   /* the inside level of the pane being drawn (draw_regions sets it with screen_flick) */
 #define SCREEN_FEATHER_MAX 64u        /* a pane part with more vertices than this draws as before */
 #define SCREEN_GLASS_GAIN 0.8f        /* the additive diffuse pass's colour: the glass tint x this at the edge */
 static int screen_feather;            /* the pass draw_part is drawing over a screen pane: 1 scale the colour (additive), 2 the tint pass (multiply) */
@@ -13133,7 +13151,7 @@ static void screen_feather_part(const uint8_t *src, const uint16_t *idx, uint32_
                     const float s = q->v[k].s[axis], d = shz_fminf(s - lo[r][axis], hi[r][axis] - s) * shz_invf(SCREEN_FEATHER_BAND * ext[axis]);
                     if (d < e) e = d;
                 }
-                const float level = shz_lerpf(SCREEN_FEATHER_FLOOR, 1.0f, 1.0f - shz_saturatef(e)) * screen_flick;
+                const float level = shz_lerpf(screen_inside, 1.0f, 1.0f - shz_saturatef(e)) * screen_flick;   /* #255: the pane's own inside level */
                 float *c = &q->v[k].a[5];
                 for (int ch = 0; ch < 3; ch++)
                     c[ch] = screen_feather == 2 ? 1.0f - shz_saturatef(level) * (1.0f - c[ch]) : c[ch] * level;
@@ -15217,6 +15235,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             const model_env_t *glass = translucent && m->has_glass && m->env[shader].glass && draw_fade <= 0.0f ? &m->env[shader] : NULL;
             const int screen = glass && shader < 32 && (m->screen_glass >> shader & 1u);   /* a screen pane: feathered, flickering (screen_feather) */
             if (screen) screen_flick = screen_flicker(draw_seed);
+            if (screen) screen_inside = (m->screen_open >> shader & 1u) ? SCREEN_GLASS_INSIDE : SCREEN_FEATHER_FLOOR;   /* #255: only the a10 bridge main screen opens */
             if (glass && glass->tint) {
                 glass_rgb_set(glass->tint);
                 draw_kind = 4;   /* draw_part's flat glass colour */
