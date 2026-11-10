@@ -24,6 +24,10 @@ NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 HOT = ("portal_walk", "compute_visibility", "emit", "clip_emit", "chunk_strips_base", "chunk_strips_generic", "chunk_strips_base_m2", "chunk_strips_generic_m2",
        "draw_chunk", "build_ctx", "draw_part", "draw_env_part", "draw_matcap_part", "draw_regions", "draw_models", "draw_decals", "draw_shadows", "draw_list",
        "build_chunk_order", "render_world")
+COLD = ("level_gallery", "gallery_load_entry", "gallery_h2sky_load", "gallery_pose", "gallery_probe", "gallery_halo_draw", "gallery_model_pass",
+        "gallery_floor_draw", "gallery_picker_draw", "gallery_hud_draw", "gallery_frame", "draw_stats", "verbose_build", "camdiag_print",
+        "load_assets", "load_models", "load_model", "load_slot", "load_cards", "gsky_load")   # LEVEL_COLD (F-B10-LEVEL-COLD): never in a gameplay frame
+EVERY_FRAME = ("perf_feed", "physdiag_frame", "dbg_log_draw", "camdiag_frame", "upfails_draw")   # diag hooks called every frame: never cold
 DISPLAY = ("texanim_clock", "lm_layer_fill", "chunk_argb", "si_fill", "texanim_object", "texanim_part", "texanim_part_apply", "texanim_detail_uv")
 PV = tuple(f"pv_{sk}_{mo}_{jig}" for sk in (1, 0) for mo, jig in (("PV_FLAT", 1), ("PV_FLAT", 0), ("PV_SHADE", 0), ("PV_FLASH", 0), ("PV_LIT", 0), ("PV_LIT_FLASH", 0)))
 OUT_OF_LINE = ("texanim_object", "texanim_part", "texanim_part_apply", "texanim_detail_uv")   # out of line in every build, OFF too
@@ -69,16 +73,25 @@ class SourcePin(unittest.TestCase):
         for text, obj in ((MAKEFILE, "build/level.o"), (MP, "build/mp/level.o")):
             self.assertIn(f"{obj}: $(LEVEL_OPT_STAMP)\n", text)
             self.assertIn(f"ifeq ($(LEVEL_MODELS_O3),1)\n{obj}: EXTRA_CFLAGS += -DLEVEL_MODELS_O3=1\nendif\n", text)
-            outside = re.sub(r"ifeq \(\$\(LEVEL_MODELS_O3\),1\)\n.*?\nendif\n|^#[^\n]*", "", text, flags=re.S | re.M)
+            self.assertIn(f"ifeq ($(LEVEL_COLD_SIZE),1)\n{obj}: EXTRA_CFLAGS += -DLEVEL_COLD_SIZE=1\nendif\n", text)
+            outside = re.sub(r"ifeq \(\$\((?:LEVEL_MODELS_O3|LEVEL_COLD_SIZE)\),1\)\n.*?\nendif\n|^#[^\n]*", "", text, flags=re.S | re.M)
             self.assertNotIn("-DLEVEL_", outside)
-        self.assertIn('@echo "$(LEVEL_MODELS_O3)" > $@.tmp', MAKEFILE)
+        self.assertIn('@echo "$(LEVEL_MODELS_O3) $(LEVEL_COLD_SIZE)" > $@.tmp', MAKEFILE)
         cold = " ".join(re.findall(r"^COLD_OBJS \+?= (.*)$", MAKEFILE, re.M))
         self.assertNotIn("build/level.o", cold)   # -Os on level.o would fight the -O3
 
     def test_the_tags(self):
         self.assertEqual(sorted(tagged("LEVEL_HOT")), sorted(HOT))
         self.assertEqual(sorted(tagged("LEVEL_DISPLAY")), sorted(DISPLAY))
-        self.assertNotRegex(LEVEL, r"^(?:LEVEL_HOT|LEVEL_DISPLAY) ")
+        self.assertNotRegex(LEVEL, r"^(?:LEVEL_HOT|LEVEL_DISPLAY|LEVEL_COLD) ")
+
+    def test_cold_tags(self):
+        """LEVEL_COLD (F-B10-LEVEL-COLD): the 20 never-in-a-gameplay-frame functions, none hot, display or called every frame; ON by the Makefile only."""
+        self.assertEqual(sorted(tagged("LEVEL_COLD")), sorted(COLD))
+        self.assertFalse(set(COLD) & set(HOT + DISPLAY + PV + EVERY_FRAME))
+        self.assertIn("\nLEVEL_COLD_SIZE ?= 1\n", MAKEFILE)
+        header = (ROOT / "src/level_opt.h").read_text(encoding="utf-8")
+        self.assertRegex(header, r"#ifndef LEVEL_COLD_SIZE[^\n]*\n#define LEVEL_COLD_SIZE 0\n#endif\n#if LEVEL_COLD_SIZE\n#define LEVEL_COLD __attribute__\(\(cold\)\)\n")
 
     def test_display_callees_are_not_in_the_o3_list(self):
         """Parity's pin: an -O2 display function (F78 / F82) must not call into -O3 code. Every function level.c defines that a display function calls, transitively,

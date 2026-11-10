@@ -18,6 +18,18 @@
 #else
 #define LEVEL_HOT
 #endif
+/* LEVEL_COLD (a50_control heap gate, 2026-11-10, tracker F-B10-LEVEL-COLD): functions that never run in a gameplay frame (the ONI DATABASE viewer, the
+ * DEBUG INFO / serial diag rows, the level and model loaders) are marked cold, so GCC builds them for size (level.o text -72 KB) and lays their call
+ * paths out of the hot code. Never on a function called every frame, a LEVEL_HOT or a LEVEL_DISPLAY one (tests/test_level_opt.py). Not optimize("Os"):
+ * sh-elf-gcc 15.2 refuses the SH4ZAM always_inline helpers under it (target option mismatch), and optimize("O1") hits an ICE. The Makefile passes -DLEVEL_COLD_SIZE=1 (make LEVEL_COLD_SIZE=0: A/B); unset it is empty, as LEVEL_HOT is. */
+#ifndef LEVEL_COLD_SIZE
+#define LEVEL_COLD_SIZE 0
+#endif
+#if LEVEL_COLD_SIZE
+#define LEVEL_COLD __attribute__((cold))
+#else
+#define LEVEL_COLD
+#endif
 #if LEVEL_MODELS_O3
 #define LEVEL_DISPLAY __attribute__((noinline))
 #else

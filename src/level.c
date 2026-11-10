@@ -3533,6 +3533,7 @@ static int ft_ring_yield(void);
 #else
 #define ft_ring_yield() 0
 #endif
+LEVEL_COLD
 static int load_assets(const char *name) {
 #if SHADERS_TEST
     alloc_tag_new_load();
@@ -7888,6 +7889,7 @@ static int slim_plan_row(const model_row_t *row, model_slim_t *plan, uint32_t *h
     slim_last.plan = *plan; slim_last.head_n = n;
     return 0;
 }
+LEVEL_COLD
 static int load_model(model_t *m, const model_row_t *row) {
     uint32_t size = row->size, head_n = 0;
     model_slim_t slim;
@@ -8382,6 +8384,7 @@ static void model_slot_failed(model_t *m) {
     memset(m, 0, sizeof(model_t));
     if (m != &models[model_count]) m->tag = KEEP_HOLE_TAG;
 }
+LEVEL_COLD
 static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key) {
     model_t *m = models ? model_slot_next() : NULL;
     if (!m) return NULL;
@@ -10873,6 +10876,7 @@ static void pickups_settle_placed(void) {
 }
 
 static void jet_cache_reset(void);   /* JET GLOW, below with jet_nozzles_of */
+LEVEL_COLD
 static int load_models(const char *name) {
     jet_cache_reset();   /* a new map refills the models[] slots: no nozzles of the last one */
     ram_l2_char_base = 0;
@@ -18677,6 +18681,7 @@ static impostor_card_state_t model_card_state(const model_t *m) {
  * for, byte for byte) and load_motion_cards reads campaign/scripted_impostors.pak, as b10 did; gameplay, FIREFIGHT and OUTPOST stay card-free. A card row whose atlas is
  * missing or does not fit VRAM keeps its far mesh (card_far). */
 #define IMPOSTORS_DEPRECATED 1
+LEVEL_COLD
 static void load_cards(void) {
     if (dbg_all_cards) { printf("DEBUG: DISABLE ALL CARDS: no impostor atlas this load\n"); return; }
     if (!model_count)
@@ -23724,6 +23729,7 @@ static void verbose_row(float y,const char *line) {
 }
 
 static void vb_row(float y,const char *line);
+LEVEL_COLD
 static void verbose_build(float y) {
     char line[160];
     if(frame_profile.valid) {
@@ -25140,6 +25146,7 @@ static void upfails_draw(void) {
     }
 }
 
+LEVEL_COLD
 static void draw_stats(void) {
     char line[160],load[64];
     unsigned ram,vram;sys_usage(&ram,&vram);
@@ -26282,6 +26289,7 @@ static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsig
 #ifndef MP_SKY_CLOUD_DRIFT
 #define MP_SKY_CLOUD_DRIFT 0
 #endif
+LEVEL_COLD
 static void gsky_load(int sky) {
     gsky_free();
     sky_skipped = 0;
@@ -27751,6 +27759,7 @@ static int camdiag_bad(const float *f, unsigned n, unsigned *first) {   /* count
     }
     return bad;
 }
+LEVEL_COLD
 static void camdiag_print(const char *why, uint64_t frame_us) {
     unsigned f1 = 0, f2 = 0, f3 = 0;
     const float *e = view_mat.elem;
@@ -42513,6 +42522,7 @@ static void gallery_h2sky_free(void) {
 /* gallery_h2sky.bin into gsky: "DCSK" | version 1 | textures (<= 8) | parts (<= 16); per texture w, h, format (0 ARGB4444, 1 RGB565), w x h non-twiddled texels;
  * per part texture, blend (0 opaque, 1 additive, 3 alpha), vertex count, index count, then x y z u v floats (unit sphere, Halo axes) and u16 triangle indices.
  * 0 ok; -1 (the backdrop leaves the list). The caller has drained the TA. */
+LEVEL_COLD
 static int gallery_h2sky_load(void) {
     gallery_h2sky_free();
     gsky_free();
@@ -42766,6 +42776,7 @@ static void gallery_held_load_row(const gallery_held_t *h) {
 }
 
 /* Loads catalog entry `index` as the one placement, centred on the origin. 0 ok, -1 (gallery_note says why). */
+LEVEL_COLD
 static int gallery_load_entry(unsigned index) {
     const gallery_entry_t *e = &gallery_catalog[index];
     gallery_vehicle = e->tab == GALLERY_TAB_VEHICLES;
@@ -43029,6 +43040,7 @@ static shz_vec3_t gallery_vertex(const uint8_t *vb) {
 }
 
 /* The selected clip at the current frame, in place (gallery_anim.h), into gallery_skin; gallery_posed 0 for the bind pose. */
+LEVEL_COLD
 static void gallery_pose(void) {
     gallery_posed = 0;
     const int idle = gallery_idle_clip, mclip = gallery_clips ? gallery_mplayer_clip(&gallery_mplay, &gallery_montages) : -1;
@@ -43067,6 +43079,7 @@ static void gallery_pose(void) {
  * permutation, its tier geometry, parts the game draws outside a cutscene; the bind pose) and the nearest vertex, into gallery_surface /
  * gallery_nearest. The model sits at pl->pos with no rotation, so its own space is the frame minus pos. Both drive the near plane, the zoom's stop
  * and the mip bias (gallery.h). About 2 tests per triangle and one per vertex: a few ms for the largest model, one model a frame. */
+LEVEL_COLD
 static void gallery_probe(shz_vec3_t eye, shz_vec3_t dir) {
     gallery_surface = gallery_nearest = -1.0f;
     if (!models || !placement_count) return;
@@ -43304,6 +43317,7 @@ static void cortana_shade_prepare(const model_t *m, const float *h, int solid) {
         cortana_shade.eye[n][2] = -shz_dot6f(row[0].z, row[1].z, row[2].z, row[0].w, row[1].w, row[2].w) * inv_s2;
     }
 }
+LEVEL_COLD
 static void gallery_halo_draw(const model_t *m, const float *h, int node, const float at[3], float y_sign) {
     if (!(h[GH_BRIGHT] > 0.0f) || verts_left <= 9 * GALLERY_HALO_RIM) return;
     const shz_vec4_t *row = draw_ctx.row[draw_ctx.skinned && m->nodes > node ? node : 0];
@@ -43417,6 +43431,7 @@ static void gallery_car_lights_draw(const model_t *m) {
         vlight_light_draw(c, head, 1.0f, head ? head_rgb : tail_rgb);
     }
 }
+LEVEL_COLD
 static void gallery_model_pass(int translucent) {
     if (!models || !placement_count || !xf) return;
     const placement_t *pl = &placements[0];
@@ -43511,6 +43526,7 @@ static void gallery_model_pass(int translucent) {
 
 /* FLOOR (gallery.h): the disc under the model, in the OP list after the backdrop, before the model. A fan of rings through clip_emit (near plane and guard band),
  * flat colour, no culling in the header: it is skipped while the eye is below its plane. The floor is at the bottom of the model's box. */
+LEVEL_COLD
 static void gallery_floor_draw(int back) {
     if (!gallery_floor || !models) return;
     const float z = gallery_box_lo[2];
@@ -43689,6 +43705,7 @@ static void gallery_fit(char *out, size_t cap, const char *s, float w, int role)
     }
 }
 
+LEVEL_COLD
 static void gallery_picker_draw(unsigned tab, unsigned sub, const uint16_t *list, unsigned count, unsigned row, uint64_t now) {
     char line[128];
     const mw_sink_t *s = gallery_mw();
@@ -43798,6 +43815,7 @@ static void gallery_key_marker_draw(void) {
 
 /* The viewer's HUD: the model's name and the panel. Unfocused it is the name, the playing animation and one hint; with the focus it is the rows. Hidden
  * (the HUD toggle) nothing is drawn, the reticle included. */
+LEVEL_COLD
 static void gallery_hud_draw(const char *label, int back, const controls_map_t *map, uint64_t now) {
     if (!gallery_ui.visible) return;
     if (gallery_ui.help) { gallery_help_draw(map, back); return; }
@@ -44147,6 +44165,7 @@ static void gallery_held_pass(void) {
 }
 
 /* One gallery frame from gallery_cam: the camera, the backdrop, the model's passes, its detail, then the picker or the controls text. */
+LEVEL_COLD
 static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t *list, unsigned count, unsigned row, int back,
                           const char *label, const controls_map_t *map) {
     const gallery_cam_t *c = &gallery_cam;
@@ -44245,6 +44264,7 @@ static uint16_t gallery_disc_maps(void) {
     return mask;
 }
 
+LEVEL_COLD
 int level_gallery(const controls_t *controls, const video_t *video, int *unlocks) {
     if (!GALLERY_MODE) return 0;
     release_menu_buffers();   /* the viewer keeps the title music's stream, so its fill buffer stays; the rest goes */
