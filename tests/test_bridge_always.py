@@ -88,7 +88,7 @@ class BlueDeckTests(unittest.TestCase):
 
     def test_the_blue_tint_replaces_the_unlit_level_for_the_bridge_alone(self):
         self.assertIn("static const float bridge_blue_tint[3] = { 0.30f, 0.75f, 1.00f };", LEVEL)
-        self.assertIn("draw_tint = kind == 2 ? (m->energy_deck ? bridge_blue_tint : shader < 32 && (m->add_glow >> shader & 1u) ? add_glow_white : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;", LEVEL)
+        self.assertIn("draw_tint = kind == 2 ? (m->energy_deck ? bridge_blue_tint : shader < 32 && (m->add_glow >> shader & 1u) ? (m == gen_glow_m ? gen_glow_tint : add_glow_white) : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;", LEVEL)
         # draw_part reads draw_tint before the unlit screen level, so the deck never takes SCREEN_GLOW
         self.assertLess(LEVEL.index("else if (draw_tint) {"), LEVEL.index("else if (draw_unlit) fr = fg = fb = brightness * (draw_holo_screen"))
 
