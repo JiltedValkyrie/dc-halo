@@ -52,7 +52,7 @@ class MpEngineHost(unittest.TestCase):
                 # SH4ZAM's unused complex helpers name INFINITY. Retain fast-math
                 # and Werror; suppress only Clang's warning for that declaration.
                 flags.append("-Wno-nan-infinity-disabled")
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             exe = Path(tmp) / "t.exe"
             subprocess.run([CC, "-std=c11", "-O2", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc),
                             str(ROOT / "tests" / test), *(str(ROOT / s) for s in sources), "-lm", "-o", str(exe)], check=True)
@@ -188,7 +188,7 @@ class MpEngineHost(unittest.TestCase):
         inc = sh4zam_include()
         if not CC or not inc or not bins:
             self.skipTest("needs a host compiler, SH4ZAM and a built MP weapons.bin (DCE_MP_WEAPONS_BIN)")
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             exe = Path(tmp) / "t.exe"
             subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(inc),
                             str(ROOT / "tests/mp_bot_actor_test.c"), *(str(ROOT / "src" / s) for s in ("gameplay.c", "weapon.c", "collision.c")), "-lm", "-o", str(exe)], check=True)
@@ -514,7 +514,7 @@ class MpLoadout(unittest.TestCase):
         maps = [p for p in (ROOT / "assets_build/bloodgulch/weapons.bin", ROOT / "assets_build/hangemhigh/weapons.bin") if p.exists()]
         if not CC or not inc or not maps:
             self.skipTest("needs a host compiler, SH4ZAM and a baked MP map's weapons.bin")
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             exe = Path(tmp) / "t.exe"
             subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(inc),
                             str(ROOT / "tests/mp_loadout_test.c"), str(ROOT / "src/weapon.c"), str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], check=True)
