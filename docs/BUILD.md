@@ -252,6 +252,30 @@ Every image that leaves the machine, tester or dev, obeys all of these. They exi
 
 ## Build self-checks (the user's ruling 2026-10-27: every numbered image verifies itself)
 
+Crossplay `mp-disc` (`MP_CHUPATHINGY=1`) includes the pinned public-list root
+`XPLISTCA.DER`. If the asset stage lacks it, the packager supplies a build-owned
+copy through `mkdcdisc -f`; the asset stage stays unchanged. An existing staged
+certificate must match the pin. The certificate adds 543 bytes (one data sector),
+with no executable or RAM/VRAM/AICA change. Non-crossplay packaging is unchanged.
+
+Official crossplay servers come from the disc, never from source: crossplay `mp-disc`
+puts `XPPINS.CFG` at the disc root from `XP_OFFICIAL_PINS_FILE` (make argument or
+environment, else the `config/config.local` key of the same name). Keep that file outside
+the repository; layout in `config/xppins.example.cfg`:
+
+- 1 to 4 lines `<invite><TAB><name>`, LF or CRLF. Invite: 64 lowercase hex (the first 32
+  are the server key's hash). Name: 1 to 15 printable characters.
+- Line 1 is the broadband official server. The modem profile (`MP_XP_MODEM_PROFILE=1`)
+  pins every line, in order: with crossplay on, a modem joins only those.
+- `tools/net/prepare_crossplay_pins.py` checks it with the game's own rules and refuses a
+  bad file (`--check <file>` checks one by hand). Unset: one warning line, and the disc
+  has no official server (broadband still lists every v42 server; a modem with crossplay
+  on joins nothing and says so).
+- A new server key or token needs only a new file and a new image, no code change.
+- Cost: one data sector (at most 328 bytes); RAM 332 bytes static (parsed pins), about
+  0.5 to 0.7 KB more code (SH-4 -Os), 329 bytes of list-worker stack during the one read;
+  VRAM and AICA 0.
+
 `tools/build-game.ps1` and `make disc` check their own inputs, so an image is never made from a stale or hand-patched asset. Each failure names the map, the file, why, and the exact command that fixes it; nothing is bypassed.
 
 - **Self-repair, then preflight (the user's ruling 2026-10-28: the launcher's bake / build / image must succeed every time):** `build-game.ps1` first runs `build_map.py --refresh-stale`, which rebakes any map's `models.pak` / `bitmaps.pak` / `vehcoll.pak` / `matfx.bin` made by other generator files than the tree's (and what must follow them), and restages. `--all` never rebakes a10, so this is what keeps a10 current after a converter change. Just before the compile it runs `verify_build_inputs.py` on the staged disc (the check `make disc` runs again), so a refusal costs seconds, not a finished bake and compile.

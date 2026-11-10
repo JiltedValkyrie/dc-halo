@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "899219cc0a14b03bc12f0517a1e9ee4c37158af8"
@@ -254,9 +255,9 @@ class DistributedCodec(unittest.TestCase):
         if not CC:
             self.skipTest("needs host C compiler")
         exe = Path(folder) / "distributed.exe"
-        subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                        *flags, "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_distributed.c"),
-                        str(ROOT / "tests/opence_distributed_test.c"), "-o", str(exe)],
+        subprocess.run([host_cc.cc_for(flags, CC), "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                        *flags, "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "src/net/dce_compact.c"),
+                        str(ROOT / "tests/opence_distributed_test.c"), "-lm", "-o", str(exe)],
                        check=True, capture_output=True, text=True, timeout=60)
         return exe
 
@@ -274,12 +275,22 @@ class DistributedCodec(unittest.TestCase):
     def test_fast_math(self):
         self.run_fixture(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"])
 
+    def test_axis_normalise_is_sh4zam_and_says_approximate(self):
+        # SH4ZAM review 2026-11-09: one helper for both received-axis paths, shz_mag_sqr3f instead of the hand x*x+y*y+z*z, and a comment that
+        # calls the SH-4 scale what it is (fsrra, approximate). Host values stay bit-identical (the SW backend is the same expression).
+        source = (ROOT / "src/net/opence_distributed.c").read_text(encoding="utf-8")
+        self.assertNotIn("vectors[i][0] * vectors[i][0]", source)
+        self.assertNotIn("Exact normalise", source)
+        self.assertIn("const float m = shz_mag_sqr3f(v[0], v[1], v[2]);", source)
+        self.assertIn("fsrra approximation", source)
+        self.assertEqual(source.count("if (!axis_normalise(vectors[i])) return OPENCE_DIST_"), 2)
+
     @unittest.skipUnless(os.environ.get("OPENCE_CODEC_SANITIZE"), "opt-in host ASan/UBSan")
     def test_sanitizers(self):
         self.run_fixture(SANITIZERS)
 
     def test_native_source_oracle(self):
-        source = config_value("OPENCE_SOURCE")
+        source = pinned_opence()
         if not source:
             self.skipTest("set OPENCE_SOURCE for pinned native source oracle")
         paths = {
@@ -329,7 +340,7 @@ class DistributedCodec(unittest.TestCase):
             oracle_source = folder / "native.c"
             oracle_source.write_text("\n".join(pieces))
             native = folder / "native.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
+            subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
                             str(oracle_source), "-o", str(native)], check=True, timeout=60,
                            capture_output=True, text=True)
             vectors = subprocess.run([str(native)], check=True, capture_output=True, timeout=30).stdout

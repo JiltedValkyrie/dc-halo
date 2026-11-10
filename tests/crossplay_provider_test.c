@@ -3,6 +3,7 @@
  * a file argument it replays a captured list through the whole provider. */
 #include "net/crossplay_provider.h"
 #include "net/crossplay_route.h"
+#include "net/crossplay_official.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,6 +44,17 @@ void crossplay_platform_join(void *thread) {
     threads_live--;
 }
 size_t crossplay_platform_ca(uint8_t *out, size_t cap) { (void)cap; if (!ca_present) return 0; out[0] = 0x30; return 1; }
+/* The disc's XPPINS.CFG: none unless a section sets it before its first fetch (read once). Fake invites only. */
+static const char *pins_file;
+static unsigned pins_reads;
+size_t crossplay_platform_pins(char *out, size_t cap) {
+    pins_reads++;
+    if (!pins_file) return 0;
+    size_t n = strlen(pins_file);
+    if (n > cap) n = cap;
+    memcpy(out, pins_file, n);
+    return n;
+}
 int crossplay_platform_seed(void *c, uint8_t out[64], uint32_t *utc) { (void)c; (void)out; *utc = 1; return 0; }
 int crossplay_platform_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *s) {
     (void)s;
@@ -90,7 +102,7 @@ static char *rows_text(unsigned n, unsigned rotate) {
         const unsigned i = (k + rotate) % n;
         char inv[65];
         for (int j = 0; j < 64; j += 4) snprintf(inv + j, 5, "%04hx", (unsigned short)i);
-        p += sprintf(p, "%s\tGame %u\t%s\t2\t1\t2\t1\t41\n", inv, i, i % 3 == 0 ? "bloodgulch" : "wizard");
+        p += sprintf(p, "%s\tGame %u\t%s\t2\t1\t2\t1\t42\n", inv, i, i % 3 == 0 ? "bloodgulch" : "wizard");
     }
     return t;
 }
@@ -158,7 +170,7 @@ static void provider_tests(void) {
     CHECK(!v->rows[0].joinable);
     crossplay_row_t picked;
     CHECK(!crossplay_provider_select(0, &picked));
-    CHECK(v->rows[0].version == 41 && !strcmp(v->rows[0].mode, "SLAYER"));
+    CHECK(v->rows[0].version == 42 && !strcmp(v->rows[0].mode, "SLAYER"));
     /* Every row on some page, once. Paging makes no request. */
     unsigned seen = 0;
     for (unsigned p = 0; p < v->pages; p++) {
@@ -280,7 +292,7 @@ static void provider_tests(void) {
         free(many);
     }
     {   /* Modem: rows over the shared table stay listed, not joinable, each with its reason. Broadband ignores it. */
-        static const char *const list = INV4 "\tVeh\tbloodgulch\t2\t1\t2\t1\t41\n" INV5 "\tBig\tbloodgulch\t2\t1\t16\t1\t41\n" INV6 "\tCtf\twizard\t1\t1\t2\t1\t41\n";
+        static const char *const list = INV4 "\tVeh\tbloodgulch\t2\t1\t2\t1\t42\n" INV5 "\tBig\tbloodgulch\t2\t1\t16\t1\t42\n" INV6 "\tCtf\twizard\t1\t1\t2\t1\t42\n";
         reset(); route_on = 1; modem_on = 1; set_reply(list); crossplay_provider_refresh(); drain();
         CHECK(v->total == 3 && v->rows[0].reason == CP_REASON_MODEM_PLAYERS && !strcmp(v->rows[0].name, "Big"));
         CHECK(v->rows[1].reason == CP_REASON_MODEM_MODE && v->rows[2].reason == CP_REASON_MODEM_VEHICLES);
@@ -288,6 +300,20 @@ static void provider_tests(void) {
         reset(); route_on = 1; modem_on = 0; set_reply(list); crossplay_provider_refresh(); drain();
         CHECK(v->rows[0].joinable && !strcmp(v->rows[0].name, "Veh"));
         route_on = 0;
+    }
+    {   /* An unpinned dedicated v42 server: joinable on broadband (allow_dedicated), never on a modem (pins only). */
+        static const char *const ded = INV4 "\tDed\thangemhigh\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+        reset(); route_on = 1; modem_on = 0; set_reply(ded); crossplay_provider_refresh(); drain();
+        int seen = 0;
+        for (unsigned i = 0; i < v->count; i++)
+            if (!strcmp(v->rows[i].name, "Ded")) { seen = 1; CHECK(!v->rows[i].official && v->rows[i].joinable && v->rows[i].reason == CP_REASON_CANDIDATE); }
+        CHECK(seen);
+        reset(); route_on = 1; modem_on = 1; set_reply(ded); crossplay_provider_refresh(); drain();
+        seen = 0;
+        for (unsigned i = 0; i < v->count; i++)
+            if (!strcmp(v->rows[i].name, "Ded")) { seen = 1; CHECK(!v->rows[i].official && !v->rows[i].joinable && v->rows[i].reason == CP_REASON_MODEM); }
+        CHECK(seen);
+        modem_on = 0; route_on = 0;
     }
     /* Everything released at the end. */
     crossplay_provider_cancel();
@@ -297,9 +323,12 @@ static void provider_tests(void) {
 }
 
 #ifdef OFFICIAL_TEST
-#include "net/crossplay_official.h"
+/* Broadband profile, a disc whose XPPINS.CFG names two servers (fake invites). Broadband marks line 1
+ * only; the other lines are the modem profile's. */
+#define OFFICIAL_INV "abababababababababababababababababababababababababababababababab"
+#define OFFICIAL_NAME "Official Test"
 static void official_tests(void) {
-    static const char stranger[] = CROSSPLAY_OFFICIAL_INVITE;
+    pins_file = OFFICIAL_INV "\t" OFFICIAL_NAME "\n" INV4 "\tNot Broadband\n";
     const directory_browser_view_t *v = crossplay_provider_view();
     route_on = 1;
     /* The feed fails: the row stays, joinable, and says the feed is down. */
@@ -307,9 +336,9 @@ static void official_tests(void) {
     crossplay_provider_refresh(); drain();
     CHECK(v->state == DB_READY); CHECK(v->count == 1); CHECK(v->feed_down);
     CHECK(v->rows[0].official); CHECK(v->rows[0].joinable);
-    CHECK(!strcmp(v->rows[0].name, CROSSPLAY_OFFICIAL_NAME));
+    CHECK(!strcmp(v->rows[0].name, OFFICIAL_NAME) && v->pins == 1);
     crossplay_row_t picked;
-    CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, CROSSPLAY_OFFICIAL_INVITE));
+    CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV));
     crossplay_provider_cancel();
     while (!crossplay_provider_drained()) crossplay_provider_poll();
     /* No trust anchor on the disc is the same. */
@@ -319,14 +348,31 @@ static void official_tests(void) {
     ca_present = 1;
     crossplay_provider_cancel();
     while (!crossplay_provider_drained()) crossplay_provider_poll();
-    /* Both dedicated, same list fields: only the key hash in the invite earns the row. */
-    { static char two[800]; const char *tail = "\t2\t0\t2\t1\t41\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
-      snprintf(two, sizeof two, "%s\tHalo Dreamcast\thangemhigh%s%s\t" CROSSPLAY_OFFICIAL_NAME "\thangemhigh%s",
-               CROSSPLAY_OFFICIAL_INVITE, tail, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", tail);
+    /* Both dedicated, same list fields: only the key hash in the invite earns the official row.
+     * The copy that takes the official name stays an ordinary listed server: joinable (a dedicated v42 server), never official. */
+    { static char two[800]; const char *tail = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+      snprintf(two, sizeof two, "%s\tHalo Dreamcast\thangemhigh%s%s\t" OFFICIAL_NAME "\thangemhigh%s",
+               OFFICIAL_INV, tail, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", tail);
       fetch(two);
       CHECK(v->count == 2 && !v->feed_down);
       CHECK(v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh"));
-      CHECK(!v->rows[1].official && !v->rows[1].joinable && v->rows[1].reason == CP_REASON_DEDICATED); }
+      CHECK(!v->rows[1].official && v->rows[1].joinable && v->rows[1].reason == CP_REASON_CANDIDATE);
+      /* Line 2 of the file is not official on broadband. */
+      CHECK(crossplay_official_count() == 2 && !crossplay_official_is(INV4) && pins_reads == 1); }
+    /* Security review S3-5: a row carrying the official key hash under another token, listed first and refused (version 41), neither greys out
+     * nor hides the real server listed after it; it is not shown at all. Alone, it has no say: the pin's own row, joinable. */
+    { static char fake[1200]; const char *real = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+      const char *old = "\t2\t0\t2\t1\t41\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+      snprintf(fake, sizeof fake, "%s\tHalo Dreamcast\twizard%s%s\tHalo Dreamcast\thangemhigh%s" INV6 "\tOther\tbloodgulch%s",
+               "abababababababababababababababab00000000000000000000000000000000", old, OFFICIAL_INV, real, real);
+      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(fake);
+      CHECK(v->count == 2 && v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh"));
+      CHECK(!v->rows[1].official && !strcmp(v->rows[1].name, "Other"));
+      for (unsigned i = 0; i < v->count; i++) CHECK(strcmp(v->rows[i].map, "wizard"));   /* the fake's map shows nowhere */
+      snprintf(fake, sizeof fake, "%s\tHalo Dreamcast\twizard%s", "abababababababababababababababab00000000000000000000000000000000", old);
+      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(fake);
+      CHECK(v->count == 1 && v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh") && v->rows[0].version == 42);
+      { crossplay_row_t picked; CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV)); } }
     /* No list: the pin itself names what the server plays. */
     now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL;
     crossplay_provider_refresh(); drain();
@@ -347,11 +393,106 @@ static void official_tests(void) {
     route_on = 1; mock_error = 0;
     crossplay_provider_cancel();
     while (!crossplay_provider_drained()) crossplay_provider_poll();
-    (void)stranger;
+    CHECK(pins_reads == 1); /* read once, however many fetches */
     crossplay_provider_cancel();
 }
 #endif
+#ifdef MODEM_PINS_TEST
+/* Modem profile, a disc naming three servers (owner 2026-11-09: with crossplay on a modem joins the official
+ * servers only), in pin order and under the pins' names; any other listed server stays listed, not joinable.
+ * Fake invites; the live ones stay outside the repository. CRLF lines, as a Windows editor writes them. */
+#define PIN1 "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+#define PIN2 "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+#define PIN3 "13579bdf02468ace13579bdf02468ace13579bdf02468ace13579bdf02468ace"
+static void modem_pin_tests(void) {
+    const directory_browser_view_t *v = crossplay_provider_view();
+    static const char *const names[3] = { "Halo DCE TEST 1", "Halo DCE TEST 2", "Halo DCE TEST 3" };
+    static const char *const invites[3] = { PIN1, PIN2, PIN3 };
+    pins_file = PIN1 "\tHalo DCE TEST 1\r\n" PIN2 "\tHalo DCE TEST 2\r\n" PIN3 "\tHalo DCE TEST 3\r\n";
+    crossplay_official_load();
+    CHECK(crossplay_official_count() == 3);
+    for (unsigned p = 0; p < 3; p++) {
+        CHECK(strlen(invites[p]) == 64 && strlen(names[p]) <= 15 && crossplay_official_pin(invites[p]) == (int)p);
+        for (unsigned q = 0; q < p; q++) CHECK(memcmp(invites[p], invites[q], CROSSPLAY_OFFICIAL_HASH_HEX));
+    }
+    route_on = 1; modem_on = 1;
+    /* Feed down: the pins alone, each joinable on a modem (on foot, 2 players, Hang Em High). */
+    mock_error = DB_ERR_PROTOCOL; crossplay_provider_refresh(); drain();
+    CHECK(v->count == 3 && v->feed_down);
+    for (unsigned p = 0; p < 3 && p < v->count; p++)
+        CHECK(v->rows[p].official && v->rows[p].joinable && !strcmp(v->rows[p].name, names[p]));
+    crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
+    /* Feed up, listed in another order with the servers' own names, plus a stranger dedicated server and a
+     * player host: the pins first in pin order, joinable; the others listed, refused with the modem reason. */
+    { static char list[2000]; const char *ded = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+      const char *player = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tplayer\tdelta\tx\n";
+      snprintf(list, sizeof list, "%s\tHalo DCE TEST 3\thangemhigh%s%s\tStranger\thangemhigh%s%s\tHalo DCE TEST 1\thangemhigh%s"
+               "%s\tPlayer host\tbloodgulch%s%s\tHalo DCE TEST 2\thangemhigh%s",
+               PIN3, ded, "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", ded,
+               PIN1, ded, "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", player,
+               PIN2, ded);
+      mock_error = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
+      CHECK(v->count == 5 && !v->feed_down);
+      for (unsigned p = 0; p < 3 && p < v->count; p++)
+          CHECK(v->rows[p].official && v->rows[p].joinable && !strcmp(v->rows[p].name, names[p]));
+      for (unsigned i = 3; i < v->count; i++)
+          CHECK(!v->rows[i].official && !v->rows[i].joinable && v->rows[i].reason != CP_REASON_CANDIDATE);
+      /* The same disc on broadband: pins first, the others joinable too (dedicated v42 allowed). */
+      modem_on = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
+      CHECK(v->count == 5);
+      for (unsigned i = 0; i < v->count; i++) CHECK(v->rows[i].joinable && v->rows[i].official == (i < 3));
+      CHECK(v->pins == 3 && pins_reads == 1); }
+    /* Security review S3-5 on a modem: a refused row with PIN1's key hash under another token, listed before the real TEST 1, does not take
+     * its place, and the real row is not demoted to an ordinary refused row: three official rows, joinable, and nothing else. */
+    { static char list[1200]; const char *ded = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+      const char *old = "\t2\t0\t2\t1\t41\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+      snprintf(list, sizeof list, "%s\tHalo DCE TEST 1\twizard%s%s\tHalo DCE TEST 1\thangemhigh%s%s\tHalo DCE TEST 2\thangemhigh%s",
+               "0123456789abcdef0123456789abcdef99999999999999999999999999999999", old, PIN1, ded, PIN2, ded);
+      modem_on = 1; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
+      CHECK(v->count == 3);
+      for (unsigned p = 0; p < 3 && p < v->count; p++)
+          CHECK(v->rows[p].official && v->rows[p].joinable && !strcmp(v->rows[p].name, names[p]) && !strcmp(v->rows[p].map, "hangemhigh")); }
+    mock_error = 0; crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
+}
+#endif
+#ifdef MODEM_NOPINS_TEST
+/* Modem profile, a disc with no XPPINS.CFG: no official server. With crossplay on a modem joins nothing
+ * (every row refused; the page says no official servers); broadband still lists and joins every v42 server. */
+static void modem_nopin_tests(void) {
+    const directory_browser_view_t *v = crossplay_provider_view();
+    static const char *const list = INV4 "\tDed\thangemhigh\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n"
+                                    INV5 "\tHost\thangemhigh\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tplayer\tdelta\tx\n";
+    route_on = 1; modem_on = 1;
+    fetch(list);
+    CHECK(v->state == DB_READY && v->count == 2 && v->pins == 0 && !v->feed_down);
+    for (unsigned i = 0; i < v->count; i++)
+        CHECK(!v->rows[i].official && !v->rows[i].joinable && v->rows[i].reason == CP_REASON_MODEM);
+    /* Feed down: nothing to show, an error, not an official row. */
+    now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL;
+    crossplay_provider_refresh(); drain();
+    CHECK(v->state == DB_ERROR && v->count == 0 && !v->feed_down);
+    mock_error = 0;
+    crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
+    modem_on = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
+    CHECK(v->count == 2);
+    for (unsigned i = 0; i < v->count; i++) CHECK(v->rows[i].joinable && !v->rows[i].official);
+    CHECK(pins_reads == 1 && !crossplay_official_exists());
+    crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
+}
+#endif
 int main(int argc, char **argv) {
+#ifdef MODEM_NOPINS_TEST
+    (void)argc; (void)argv;
+    modem_nopin_tests();
+    printf("crossplay_provider: %d failures\n", failures);
+    return failures != 0;
+#endif
+#ifdef MODEM_PINS_TEST
+    (void)argc; (void)argv;
+    modem_pin_tests();
+    printf("crossplay_provider: %d failures\n", failures);
+    return failures != 0;
+#endif
 #ifdef OFFICIAL_TEST
     (void)argc; (void)argv;
     official_tests();

@@ -32,6 +32,9 @@ static int mp_native_rules(void *ctx,unsigned slot,const opence_slayer_player_t 
     p->score=v->individual_score; p->speed=(float)v->speed/16384.0f;
     r->match.game.team_score[team]=v->team_score;
     r->match.game.over=v->postgame_state!=0;
+    /* Latch inside this callback: the same transport poll may already have
+     * the next settings record queued after this host postgame state. */
+    if (r->match.game.over && r->native->ready) mp_native_postgame_begin(r);
     return 1;
 }
 static const opence_world_definition_t *mp_native_definition(const mp_run_t *r,int32_t id) {

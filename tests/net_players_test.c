@@ -229,6 +229,8 @@ int main(void) {
         net_put32(b + 23, 0);
         CHECK(net_play_hold_claim(&p, b, sizeof b) == -1);                /* a stranger */
         b[6] = 3; net_put_name(b + 7, "ANN");
+        CHECK(net_play_hold_claim(&p, b, NET_HELLO_BYTES) == -1);         /* late join off: name and colour prove nothing (PR55 S3-15) */
+        p.late = 1;
         CHECK(net_play_hold_claim(&p, b, NET_HELLO_BYTES) == 1);          /* a reset console: same name and colour */
         b[6] = 4; CHECK(net_play_hold_claim(&p, b, sizeof b) == -1);      /* same name, another colour */
         b[6] = 3; net_put_name(b + 7, "SPARTAN");

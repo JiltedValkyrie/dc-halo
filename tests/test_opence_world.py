@@ -16,9 +16,9 @@ class NativeWorld(unittest.TestCase):
         host_cc.skip_unless_sanitizer(self,flags,CC)
         with tempfile.TemporaryDirectory() as tmp:
             exe=Path(tmp)/'world.exe'
-            subprocess.run([host_cc.cc_for(flags, CC),'-std=c11','-O2','-Wall','-Wextra','-Werror',*flags,'-I',str(ROOT/'src'),
-                *(str(ROOT/p) for p in ('src/net/opence_world.c','src/net/opence_player_state.c','src/net/opence_distributed.c','tests/opence_world_test.c')),
-                '-o',str(exe)],check=True,timeout=60)
+            subprocess.run([host_cc.cc_for(flags, CC),'-std=gnu11','-O2','-Wall','-Wextra','-Werror',*flags,'-isystem',str(ROOT/'third_party/sh4zam/include'),'-I',str(ROOT/'src'),
+                *(str(ROOT/p) for p in ('src/net/opence_world.c','src/net/opence_player_state.c','src/net/opence_distributed.c','src/net/dce_compact.c','tests/opence_world_test.c')),
+                '-lm','-o',str(exe)],check=True,timeout=60)
             run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=30)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
             self.assertIn('opence_world: 0 failures',run.stdout)
@@ -26,6 +26,8 @@ class NativeWorld(unittest.TestCase):
     def test_actual_constructor_seam_and_salted_lifecycles(self):self.fixture()
     def test_fast_math(self):self.fixture(['-ffast-math'])
     def test_sanitizers(self):self.fixture(['-O1','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer'])
+    def test_postgame_drains_only_scores(self):self.fixture(['-DDCE_CHUPATHINGY_POC=1'])
+    def test_postgame_scores_sanitizers(self):self.fixture(['-DDCE_CHUPATHINGY_POC=1','-O1','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer'])
     def test_private_probe_gate_and_real_loader_boundary(self):
         mk=(ROOT/'mk/mp.mk').read_text()
         self.assertIn('MP_OPENCE_WORLD_PROBE ?= 0',mk)

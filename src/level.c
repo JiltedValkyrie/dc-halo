@@ -2731,7 +2731,11 @@ static gpu_texture *cc_copy_texture(int base, unsigned row, int scope) {
     const int e = find_entry(entries[base].tag, (int)(CC_COPY_DATA_INDEX + row));
     if (e < 0) return NULL;
     if (!textures[e].mem) {   /* a lazy upload: never into the weapons' slack */
+#if DCE_MULTIPLAYER
+        if (textures[e].tried && !textures[e].mem && !textures[e].read_fails && vram_free_now() <= textures[e].fail_free) return NULL;   /* while read_fails is set fail_free is a time */
+#else
         if (textures[e].tried && !textures[e].mem && vram_free_now() <= textures[e].fail_free) return NULL;
+#endif
         if (vram_free_now() < ((entries[e].size + 31u) & ~31u) + CC_COPY_MARGIN) { cc_copies.denied++; return NULL; }
     }
     return texture_for_scope(e, scope);
@@ -39117,6 +39121,9 @@ resident_fallback:
     catchup_reset(&catchup);gameplay_step_cap=GP_MAX_STEPS;   /* F-FRAMETIME-CATCHUP: a new level starts at the full catch-up cap */
     /* ... and the load's time is not the first frame's (b15 'Hitch #2 49333ms: update 38172' was the 49 s load counted as one frame): the frame clock starts here */
     memset(frame_profile.us, 0, sizeof(frame_profile.us)); frame_profile.start = frame_profile.last = timer_us_gettime64(); frame_profile.job = FP_UPDATE;
+#if DCE_OPENCE_WORLD_PROBE
+    if (mp_mode != 3)   /* the native load after this looks up the biped's and the globals' tags by name */
+#endif
     if (campaign_mode && !firefight_mode && !cinema_mode && !dbg_upfails && !(dbg_bits & MENU_DBG_KEEPNAMES)) {   /* DEBUG KEEP TAG NAMES / UPFAILS: kept */   /* RAM (her a30 / b30 reports 2026-10-27): the tag names the game no longer reads go back to the heap (UPFAILS keeps them: a failure in play reads its name) */
         const size_t freed = asset_tag_names_drop(tag_name_runtime);
         printf("TAGNAMES: %lu KB of tag names freed after load\n", (unsigned long)(freed / 1024));
@@ -41548,7 +41555,7 @@ static int campaign_begin_state(unsigned difficulty) {
     ws_shake.valid = 0; memset(shake_translation, 0, sizeof(shake_translation)); memset(shake_rotation, 0, sizeof(shake_rotation));   /* #192: player_effect_initialize_for_new_map (OpenCE effects/player_effects.c:343, game.c:699) clears every shake; the tick starts at 0 again */
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
-#if DCE_MULTIPLAYER   /* F-MP-OFFSET: no table on the head. Macros, not a split: the campaign's long line stays whole (splitting it reordered 14 B in lamp_bake_apply, SH-4) */
+#if DCE_MULTIPLAYER   /* F-MP-OFFSET: no machines in a match. Macros, not a split: the campaign's long line stays whole (splitting it reordered 14 B in lamp_bake_apply, SH-4) */
 #define devices_init(d) do { if (DEVICES_RESIDENT) (devices_init)(d); } while (0)
 #define devices_load_scenario(...) do { if (DEVICES_RESIDENT) (devices_load_scenario)(__VA_ARGS__); } while (0)
 #endif
@@ -45257,10 +45264,22 @@ static inline uint32_t mp_level_tag(const mp_run_t *r, unsigned slot) { return m
 #include "vmu_leaderboard.h"
 /* Synchronous sample: local game rows already contain applied guest authority.
  * Native presentation probe has no score binding and must not display zeros. */
+#if DCE_OPENCE_WORLD_PROBE && defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+/* F-XP-VMU-LEADERBOARD: the native crossplay client (mode 3) shows the board once bound (native->ready). Its rows are the host's authority as
+ * opence_level_authority.inc mp_native_statistics / mp_native_rules apply it (OpenCE899219cc players.c1570, network_damage.c2678-2791), the same game rows
+ * the Carnage Report reads, so the final scores stay up through the report until the match is left. No traffic, state or allocation of its own. */
+static inline int vmu_match_native(const mp_run_t *r) { return mp_mode==3 && r->native && r->native->ready; }
+int vmu_match_active(void) { return mp_run && !mp_leave && (mp_mode == 1 || mp_mode == 2 || vmu_match_native(mp_run)); }
+#else /* POC-ONLY BASELINE */
 int vmu_match_active(void) { return mp_run && !mp_leave && (mp_mode == 1 || mp_mode == 2); }
+#endif /* POC-ONLY END */
 void vmu_match_leaderboard(uint8_t *bitmap, uint32_t now_ms) {
     mp_run_t *r=mp_run;
+#if DCE_OPENCE_WORLD_PROBE && defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (!r || !r->ready || mp_leave || (mp_mode!=1 && mp_mode!=2 && !vmu_match_native(r)) ||
+#else /* POC-ONLY BASELINE */
     if (!r || !r->ready || mp_leave || (mp_mode!=1 && mp_mode!=2) ||
+#endif /* POC-ONLY END */
         (mp_mode==2 && (mp_net_match_state(&r->online.ticket)!=1 ||
          (r->online.ticket.role==NET_ROLE_GUEST && !r->online.guest_valid)))) {
         vmu_leaderboard_render(bitmap,NULL,0,0,0,0,0,0); return;
@@ -45546,20 +45565,50 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
 }
 
 static void mp_level_roster_follow(mp_run_t *r);
+#if DCE_OPENCE_WORLD_PROBE && defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+/* F-XP-POSTGAME: a native match the host ended shows the normal Carnage Report and leaves on A / B (mp_end_frame), as the offline match does. No RAM: the
+ * timer is mp_run_t's own last_tick (the ms the end was first seen, 0 none: native frames never used it) and end_ticks (the report's 30 Hz count, from
+ * wall time, never from the render rate: a frame is not a tick). OpenCE729a5af1: game_engine.c game_engine_end_game / game_engine_switch_to_postgame,
+ * network_server_manager.c network_game_server_switch_to_postgame, network_client_manager.c network_game_client_idle_postgame. Host rules or GAME_OVER
+ * start presentation; the lobby still drains final host scores, then seals them at the next settings/pregame transition. No local scoring or simulation. */
+static uint16_t mp_native_postgame_ticks(uint32_t start_ms, uint32_t now_ms) {
+    const uint32_t elapsed = now_ms - start_ms;   /* wrap-safe */
+    if (elapsed >= UINT32_C(0x80000000)) return 0; /* zero-ms start uses the nonzero sentinel 1 */
+    const uint32_t ticks = (elapsed > 20000u ? 20000u : elapsed) * 30u / 1000u;
+    return ticks > MP_LEVEL_PROMPT_TICKS ? (uint16_t)MP_LEVEL_PROMPT_TICKS : (uint16_t)ticks;
+}
+/* The end seen (host rules or game over packet): once. Later events, a repeated game over and a rules frame change nothing; the scores stay as the host last gave them. */
+static void mp_native_postgame_begin(mp_run_t *r) {
+    if (r->last_tick) return;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    r->last_tick = now ? now : 1u;
+    r->end_ticks = 0;
+    r->match.game.over = 1;
+    if (!r->native->lobby->finished) r->native->lobby->finished = 1;
+}
+/* Once a poll. 1: the match is over, a lobby failure from here is not CONNECTION LOST and the report stays for A / B. An end seen before this console was in the
+ * match (not ready: no state to report) leaves at once, orderly. */
+static int mp_native_postgame_poll(mp_run_t *r) {
+    if (!(r->native->lobby->finished || r->match.game.over || r->last_tick)) return 0;
+    if (r->native->lobby->finished==2 && !r->match.game.over && !r->last_tick) {
+        mp_leave=1; return 1; /* pregame/reset without GAME_OVER is not a completed match */
+    }
+    if (!r->native->ready) { mp_leave = 1; return 1; }
+    mp_native_postgame_begin(r);
+    return 1;
+}
+#endif /* POC-ONLY END */
 static void mp_level_poll(void) {
 #if DCE_OPENCE_WORLD_PROBE
     if (mp_mode==3 && mp_run) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         opence_lobby_t *l=mp_run->native->lobby;
-        if (l->finished) {
-            mp_run->match.game.over=1; mp_leave=1;
-            return; /* Host-ended match follows normal release, not CONNECTION LOST. */
-        }
 #else /* POC-ONLY BASELINE */
         opence_lobby_t *l=mp_run->native.lobby;
 #endif /* POC-ONLY END */
         opence_lobby_poll(l);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (mp_native_postgame_poll(mp_run)) return;   /* host-ended match: the report, not CONNECTION LOST */
         if (!opence_lobby_probe_current(l) || mp_run->native->world.failure) {
             snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: world or connection failed (%d)",mp_run->native->world.failure);
 #else /* POC-ONLY BASELINE */
@@ -49004,7 +49053,7 @@ static weapon_t *mp_native_weapon(mp_run_t *r,unsigned slot) {
 static int mp_native_resolve(void *ctx,int32_t id,opence_authority_object_t *out) {
     mp_run_t *r=ctx;
     const opence_world_object_t *b=opence_world_find(&r->native->world,id);
-    if (!b) return 0;
+    if (!b || b->dropped) return 0;
     *out=(opence_authority_object_t){.id=b->native_id,.definition_id=b->definition_id,
         .generation=b->generation,.local_unit=b->local_unit,.kind=b->kind,.player=b->owner,.alive=1};
     if (b->kind==OPENCE_WORLD_BIPED) {
@@ -49076,6 +49125,22 @@ static int mp_native_record(void *ctx,const opence_dist_view_t *v,int batched) {
 static void mp_native_stream_rebase(void *ctx) {
     opence_authority_stream_rebase(&((mp_run_t *)ctx)->native->authority);
 }
+/* Called immediately before populate_actors, after host creates have reserved a
+ * fresh campaign row. A previous native tick may have advanced a retained corpse
+ * beyond death_duration since the frame-start clamp. Keep its actor slot owned
+ * until the host deletes it, or the explicit capacity path marks it dropped. */
+static void mp_native_pin_owned_corpses(mp_run_t *r) {
+    const opence_world_t *w=&r->native->world;
+    for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) {
+        const opence_world_object_t *b=&w->object[i];
+        if (!b->active || b->dropped || b->kind!=OPENCE_WORLD_BIPED) continue;
+        const int slot=b->local_unit==GP_MAX_ACTORS?r->native->pose_actor:(int)b->local_unit;
+        if (slot<0 || slot>=GP_MAX_ACTORS) continue;
+        gameplay_actor_t *a=&gameplay.actors[slot];
+        if (a->occupied && a->state==GP_DEAD && a->death_age>a->death_duration)
+            a->death_age=a->death_duration;
+    }
+}
 static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facing,unsigned player,uint16_t *local) {
     unsigned row=0;
     for (;row<campaign.spawn_count;row++) {
@@ -49083,12 +49148,28 @@ static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facin
         while (s<GP_MAX_ACTORS && !(gameplay.actors[s].occupied && gameplay.actors[s].id==row)) s++;
         if (s==GP_MAX_ACTORS) break;
     }
-    if (row==campaign.spawn_count) return 0;
+    /* Every row holds a body: a respawn takes the oldest corpse's row. Its object stays known
+     * to the world, dropped, so the host's later delete cannot remove the new owner of the row. */
+    if (row==campaign.spawn_count) {
+        unsigned s=0;
+        while (s<GP_MAX_ACTORS && !(gameplay.actors[s].occupied && gameplay.actors[s].state==GP_DEAD)) s++;
+        if (s==GP_MAX_ACTORS) return 0;
+        opence_world_t *w=&r->native->world;
+        for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++)
+            if (w->object[i].active && !w->object[i].dropped && w->object[i].kind==OPENCE_WORLD_BIPED &&
+                w->object[i].local_unit==s) w->object[i].dropped=1;
+        row=gameplay.actors[s].id; gameplay.actors[s].occupied=0; campaign_set_dead(&campaign,row);
+    }
     int slot=mp_native_slot(r,player);
     if (slot<0) return 0;
+    /* A row's previous body leaves a persistent record (position, health, dead). Reusing a row (the fourth body
+     * of a match, once every earlier row has held one) must not inherit it: a dead record made gameplay_spawn
+     * refuse the respawn (GP_SPAWN_DEAD) and the player stayed dead. */
+    forget_actor(row);
     campaign_synth_unit(&campaign,row,r->model_tag,MP_BOT_VARIANT_TAG,GP_MARINE,
         GP_HUMAN, /* gameplay_spawn takes campaign factions only: the match faction is set below */
         position,facing,1);
+    mp_native_pin_owned_corpses(r);
     populate_actors();
     for (unsigned s=0;s<GP_MAX_ACTORS;s++) {
         gameplay_actor_t *a=&gameplay.actors[s];
@@ -49099,6 +49180,13 @@ static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facin
         }
         a->faction=(unsigned)slot==r->native->world.players.local_slot?GP_PLAYER_FACTION:GP_MP_FACTION0;a->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;a->goal_valid=0;
         a->weapon=GP_NO_WEAPON;a->grenades=0;a->target=GP_TARGET_NONE;
+        /* gameplay_spawn gives a respawn the slot of a corpse whose death clip is done. The world still lists that corpse's
+         * object with this slot: the host's later delete of it would free the new body (the unit records of the new life then
+         * found an empty slot, soft check 11, and the player stayed dead or frozen). Drop the old object, as for a reused row. */
+        { opence_world_t *w=&r->native->world;
+          for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++)
+            if (w->object[i].active && !w->object[i].dropped && w->object[i].kind==OPENCE_WORLD_BIPED &&
+                w->object[i].local_unit==s) w->object[i].dropped=1; }
         *local=(uint16_t)s;return 1;
     }
     campaign_set_dead(&campaign,row);return 0;
@@ -49174,6 +49262,9 @@ static int mp_native_promote(mp_run_t *r,opence_player_inbox_t *p) {
  * and placement pools; no allocation, disc read or gameplay authority here. */
 static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
     mp_run_t *r=ctx;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    if (b->kind==OPENCE_WORLD_BIPED) printf("QADESTROY nid=%ld lu=%u owner=%u dropped=%d tick=%lu dead=%d pose_actor=%d\n",(long)b->native_id,(unsigned)b->local_unit,(unsigned)b->owner,(int)b->dropped,(unsigned long)gameplay.tick,(int)gameplay.player.dead,(int)r->native->pose_actor);
+#endif
     if (b->kind==OPENCE_WORLD_BIPED) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         if (b->local_unit==GP_MAX_ACTORS) {
@@ -49353,17 +49444,18 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
     memcpy(actual,gameplay.player_pos,12);
     return 1;
 }
-static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t *accepted) {
+static int mp_native_unit_why;
+static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inbox_t *accepted) {
     mp_run_t *r=ctx;
-    if (slot>=2) return 0;
+    if (slot>=2) { mp_native_unit_why=1; return 0; }
     opence_player_inbox_t *p=&r->native->world.players.player[slot];
-    if (accepted!=p) return 0;
+    if (accepted!=p) { mp_native_unit_why=2; return 0; }
     if (!(p->valid&OPENCE_PLAYER_BOUND))
-        return opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick)>=0;
+        { const int au=opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick); mp_native_unit_why=au>=0?0:100+(-au); return au>=0; }
     const int own=slot==r->native->world.players.local_slot;
     if (!(p->unit.flags&OPENCE_UNIT_ALIVE))
-        return opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick)>=0;
-    if (own && !mp_native_promote(r,p)) return 0;
+        { const int au=opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick); mp_native_unit_why=au>=0?0:100+(-au); return au>=0; }
+    if (own && !mp_native_promote(r,p)) { mp_native_unit_why=3; return 0; }
     const int fresh=r->native->life[slot]!=p->local_generation || r->native->life_id[slot]!=p->native_id;
     if (fresh) {
         r->native->life[slot]=p->local_generation;r->native->life_id[slot]=p->native_id;
@@ -49404,7 +49496,7 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
                 yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
                 pitch=shz_atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
             } else if (opence_prediction_correct(&r->native->prediction,(int32_t)gameplay.tick,&p->unit,
-                p->local_generation,gameplay.player_pos,-1,mp_native_prediction_apply,r)<0) return 0;
+                p->local_generation,gameplay.player_pos,-1,mp_native_prediction_apply,r)<0) { mp_native_unit_why=4; return 0; }
 #else /* POC-ONLY BASELINE */
         if (p->valid&OPENCE_PLAYER_POSE) {
             memcpy(gameplay.player_pos,p->unit.position,12); memcpy(cam,p->unit.position,12);
@@ -49427,7 +49519,7 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
         if (p->valid&OPENCE_PLAYER_VITALITY) { gameplay.player.health=p->unit.body*(100.0f/16384); gameplay.player.shield=p->unit.shield*(100.0f/16384); }
 #endif /* POC-ONLY END */
     } else {
-        if (p->local_unit>=GP_MAX_ACTORS || !gameplay.actors[p->local_unit].occupied) return 0;
+        if (p->local_unit>=GP_MAX_ACTORS || !gameplay.actors[p->local_unit].occupied) { mp_native_unit_why=5; return 0; }
         gameplay_actor_t *a=&gameplay.actors[p->local_unit];
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         if ((p->valid&OPENCE_PLAYER_POSE) && (p->unit.flags&OPENCE_UNIT_PLACED)) {
@@ -49447,7 +49539,29 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
 #endif /* POC-ONLY END */
     }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-    return opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick)>=0;
+    { const int au=opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick); mp_native_unit_why=au>=0?0:100+(-au); return au>=0; }
+}
+
+static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t *accepted) {
+    mp_native_unit_why=0;
+    const int result=mp_native_unit_impl(ctx,slot,accepted);
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    { static unsigned sig[2],logged; const opence_player_inbox_t *q=accepted;
+      if (slot<2 && q && logged<120) { const unsigned now=(unsigned)q->unit.flags|((unsigned)q->valid<<8)|((unsigned)(q->local_unit&0xff)<<16)|((unsigned)((q->native_id)&0xff)<<24)^(result?0u:0x80000000u);
+        if (now!=sig[slot]) { sig[slot]=now; logged++; mp_run_t *rr=ctx;
+          printf("QAUNIT slot=%u own=%d valid=%02x flags=%02x lu=%u lg=%u nid=%ld res=%d why=%d tick=%lu dead=%d pose_actor=%d\n",slot,(int)(slot==rr->native->world.players.local_slot),
+            (unsigned)q->valid,(unsigned)q->unit.flags,(unsigned)q->local_unit,(unsigned)q->local_generation,(long)q->native_id,result,mp_native_unit_why,(unsigned long)gameplay.tick,(int)gameplay.player.dead,(int)rr->native->pose_actor); } } }
+#endif
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    if (!result) {
+        static unsigned logged; mp_run_t *r=ctx;
+        if (logged<60) { logged++; const opence_player_inbox_t *q=accepted;
+            printf("QAUNIT0 why=%d slot=%u local=%u valid=%02x lu=%u lg=%u nid=%ld flags=%02x pose=%d life=%ld/%ld pose_actor=%d dead=%d\n",mp_native_unit_why,slot,(unsigned)r->native->world.players.local_slot,
+                q?(unsigned)q->valid:0u,q?(unsigned)q->local_unit:0u,q?(unsigned)q->local_generation:0u,q?(long)q->native_id:0l,q?(unsigned)q->unit.flags:0u,0,
+                (long)r->native->life[slot],(long)r->native->life_id[slot],(int)r->native->pose_actor,(int)gameplay.player.dead); }
+    }
+#endif
+    return result;
 }
 static const opence_world_ops_t mp_native_ops={.create=mp_native_create,.change=mp_native_change,
     .destroy=mp_native_destroy,.state=mp_native_state,.unit=mp_native_unit,
@@ -49514,6 +49628,15 @@ static int mp_native_wait_loaded(void) {
     if (!mp_native_load_metadata(r) ||
         !opence_lobby_probe_loaded(r->native->lobby,&r->native->world,(int32_t)gameplay.tick) ||
         !opence_lobby_bind_tick(r->native->lobby,&r->native->tick)) return -1;
+    /* Perf review S2 (2026-11-09): the load end kept the tag names for a native match (TAGNAMES skipped for mp_mode 3); its last by-name lookups
+     * (globals, the pickup and water sounds in mp_native_load_metadata) are done now. Nothing later in a native match reads a dropped name: the
+     * biped tag is found before the level load, the player body is a kept name (tag_name_runtime), object creates, changes and spawns go by tag
+     * index, and the HUD, aim and rumble tags were read at load. So they go here, as a local match drops them at its load end; the next load reads
+     * the whole index again (tag_index_needs_open). Returns 65-72 KB on the xp1 maps (Blood Gulch 74,028 B, Hang Em High 67,715 B). */
+    if (!dbg_upfails && !(dbg_bits & MENU_DBG_KEEPNAMES)) {
+        const size_t freed = asset_tag_names_drop(tag_name_runtime);
+        printf("TAGNAMES: %lu KB of tag names freed after the native load\n", (unsigned long)(freed / 1024));
+    }
 #else /* POC-ONLY BASELINE */
     static_placement_count=r->native.placement_end;
     r->native.previous=CONTROLS_UI_ALL;
@@ -49529,7 +49652,12 @@ static int mp_native_wait_loaded(void) {
         if (controls_ui_edges(&input,&r->native.previous)&CONTROLS_UI_BACK) return 0;
         loading_show("PC map test", "Gameplay is incomplete. B / BACKSPACE: cancel");
 #endif /* POC-ONLY END */
-        mp_level_poll(); if (mp_leave) return -1;
+        mp_level_poll();
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (mp_leave) return r->native->lobby->finished || r->match.game.over ? 0 : -1;   /* the host ended it before this console was in: orderly, no CONNECTION LOST */
+#else /* POC-ONLY BASELINE */
+        if (mp_leave) return -1;
+#endif /* POC-ONLY END */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         const opence_player_state_t *players=&r->native->world.players;
         const opence_probe_clock_t *clock=opence_lobby_probe_clock(r->native->lobby);

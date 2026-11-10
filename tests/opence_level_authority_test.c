@@ -12,7 +12,7 @@
 #include "net/opence_reports.h"
 typedef struct { const uint8_t *data; uint32_t tag; uint16_t nodes; } model_t;
 typedef struct {opence_world_t world;opence_reports_t reports;uint32_t life[2];int32_t life_id[2];
-    mp_motion_t motion[2];int8_t desired_zoom;} fixture_native_t;
+    mp_motion_t motion[2];int8_t desired_zoom;uint8_t ready;} fixture_native_t;
 typedef struct {struct {mp_game_t game;} match;fixture_native_t *native;} mp_run_t;
 static fixture_native_t native_storage;
 static gameplay_t gameplay;
@@ -28,7 +28,7 @@ static wpn_grenade_def_t grenade;
 static wpn_damage_def_t damage_definition;
 static wpn_body_t resistance;
 static wpn_ai_fire_t ai;
-static int checks,failures,hud_calls,hud_index,hud_quantity,sound_calls,sound_tag,replays,kills,feed_calls;
+static int checks,failures,hud_calls,hud_index,hud_quantity,sound_calls,sound_tag,replays,kills,feed_calls,postgame_begins;
 static int replay_result=1,mesh_present=1,physics_present=1;
 static int32_t feed_score;
 static mp_kill_msgs_t feed_messages;
@@ -72,6 +72,9 @@ static int mp_native_resolve(void *ctx,int32_t id,opence_authority_object_t *o){
 static int mp_native_inventory_read(void *c,const opence_authority_object_t *o,opence_authority_inventory_state_t *v){(void)c;(void)o;(void)v;return 1;}
 static int mp_native_weapon_limits(void *c,const opence_authority_object_t *o,opence_authority_weapon_limits_t *v){(void)c;(void)o;(void)v;return 1;}
 static int mp_native_inventory_apply(void *c,const opence_authority_object_t *o,const opence_authority_inventory_plan_t *v){(void)c;(void)o;(void)v;return 1;}
+/* Postgame seam: level.c's real latch (timer, lobby finished) is tested in
+ * test_opence_postgame; here only that the rules callback calls it, and when. */
+static void mp_native_postgame_begin(mp_run_t *r){CHECK(r->match.game.over && r->native->ready);postgame_begins++;}
 static void mp_level_kill_feed(mp_run_t *r,const mp_kill_msgs_t *m,int dead,int killer){
     CHECK(dead==1 && killer==0);feed_calls++;feed_messages=*m;feed_score=r->match.game.p[killer].score;
 }
@@ -93,8 +96,17 @@ int main(void){
     opence_player_statistics_t stats={.kills={4,999,999,999},.deaths=2,.friendly_fire_kills=1,.multiple_kills=3};
     CHECK(mp_native_authority_ops.statistics(r,1,&stats)==1);
     CHECK(r->match.game.p[0].kills==4 && r->match.game.p[0].deaths==2 && r->match.game.p[0].multiple_kills==3);
-    opence_slayer_player_t rules={.postgame_state=2,.individual_score=-4,.team_score=8,.speed=8192};
-    CHECK(mp_native_authority_ops.rules(r,1,&rules)==1);
+    /* Rules: playing state never begins the postgame; a host end before this
+     * console is ready (no state to report) only marks it over; once ready it
+     * begins, inside the callback (the same poll may queue the next settings). */
+    opence_slayer_player_t rules={.postgame_state=0,.individual_score=-4,.team_score=8,.speed=8192};
+    r->native->ready=1;
+    CHECK(mp_native_authority_ops.rules(r,1,&rules)==1);CHECK(!r->match.game.over && !postgame_begins);
+    rules.postgame_state=4;CHECK(mp_native_authority_ops.rules(r,1,&rules)==-1 && !postgame_begins);
+    rules.postgame_state=2;r->native->ready=0;
+    CHECK(mp_native_authority_ops.rules(r,1,&rules)==1);CHECK(r->match.game.over && !postgame_begins);
+    r->native->ready=1;
+    CHECK(mp_native_authority_ops.rules(r,1,&rules)==1);CHECK(postgame_begins==1);
     CHECK(r->match.game.over && r->match.game.p[0].score==-4 && r->match.game.p[0].speed==.5f);
     CHECK(r->match.game.team_score[0]==8);
     opence_pickup_t pickup={.definition_id=0x10001,.kind=OPENCE_PICKUP_WEAPON,.count=7};

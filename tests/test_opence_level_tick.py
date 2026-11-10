@@ -24,7 +24,7 @@ class LevelTick(unittest.TestCase):
                     exe = Path(tmp) / mode
                     sources = ["tests/opence_level_tick_test.c", "src/net/opence_tick.c",
                                "src/net/opence_clock.c", "src/net/opence_control.c",
-                               "src/net/opence_prediction.c", "src/net/opence_distributed.c"]
+                               "src/net/opence_prediction.c", "src/net/opence_distributed.c", "src/net/dce_compact.c"]
                     subprocess.run([host_cc.cc_for(flags, cc), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
                                     "-Wno-unused-parameter", *flags, "-DDCE_MULTIPLAYER=1",
                                     "-DDCE_OPENCE=1", "-DDCE_CHUPATHINGY_POC=1", "-DDCE_OPENCE_WORLD_PROBE=1",

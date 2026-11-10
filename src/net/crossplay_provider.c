@@ -44,6 +44,7 @@ static void *worker(void *context) {
         CROSSPLAY_LIST_HOST, CROSSPLAY_LIST_PATH, 0,
         j->ca, crossplay_platform_ca(j->ca, sizeof j->ca), job_sink, j
     };
+    crossplay_official_load(); /* once: the disc's pins, read here, off the menu thread */
     crossplay_catalog_init(&j->catalog, j->rows, CROSSPLAY_SCAN_MAX, crossplay_route_available(), crossplay_limits());
     crossplay_catalog_set_modem(&j->catalog, j->modem);
     j->error = crossplay_platform_get(&fetch, &j->stats);
@@ -90,34 +91,101 @@ static void fill_page(void) {
     view.total = (uint16_t)list_count;
     view.partial = partial;
 }
+/* Which listed row speaks for a pin (security review S3-5, 2026-11-09). Anyone can list a row carrying a pinned key hash; only a tunnel join proves
+ * it. So the row whose whole invite is the pin's ranks first, then one that fits the profile; a refused row with only the hash ranks 0 and never
+ * speaks (a fake listed first would grey out or misdescribe the real server). Every row with a pinned hash leaves the list: the pin's one row is
+ * the only place it shows (a duplicate shown as an ordinary row would hide the real one). Rank 0 for all: the pin's own profile, as if unlisted. */
+static int pin_rank(const crossplay_row_t *r, const char *pin_invite) {
+    if (!memcmp(r->invite, pin_invite, CROSSPLAY_OFFICIAL_INVITE_HEX)) return 3;
+    return r->reason == CP_REASON_CANDIDATE || r->reason == CP_REASON_DEDICATED || r->reason == CP_REASON_ROUTE ? 2 : 0;
+}
+#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
+/* Modem profile: every pinned server goes first, in pin order, from the list when it is there and
+ * from the pin when not. On a modem only a pinned row may stay joinable, and only when its rules
+ * are on foot and small (pinned servers slow their stream for a modem). No pins on the disc: a modem
+ * joins nothing. Takes rows, may be NULL. */
+static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count) {
+    const int modem = crossplay_platform_modem();
+    const unsigned pins = crossplay_official_count();
+    crossplay_row_t pinned[CROSSPLAY_OFFICIAL_PIN_MAX];
+    uint8_t have[CROSSPLAY_OFFICIAL_PIN_MAX] = {0};   /* the rank of the row kept for each pin (pin_rank), 0 = none */
+    unsigned kept = 0;
+    for (unsigned i = 0; i < *count; i++) {
+        const int p = crossplay_official_pin(rows[i].invite);
+        if (p >= 0) {   /* pinned hash: never an ordinary row; the best ranked one speaks for its pin */
+            const int rank = pin_rank(&rows[i], crossplay_official_get((unsigned)p)->invite);
+            if (rank > have[p]) { pinned[p] = rows[i]; have[p] = (uint8_t)rank; }
+            continue;
+        }
+        rows[i].official = 0;
+        if (modem && rows[i].reason == CP_REASON_CANDIDATE) rows[i].reason = CP_REASON_MODEM;
+        rows[kept++] = rows[i];
+    }
+    *count = kept;
+    if (!pins) return rows;
+    crossplay_row_t *out = malloc((kept + pins) * sizeof *out);
+    if (!out) { free(rows); *count = 0; return NULL; }
+    for (unsigned p = 0; p < pins; p++) {
+        const crossplay_official_pin_t *pin = crossplay_official_get(p);
+        crossplay_row_t first;
+        if (have[p]) {
+            first = pinned[p];
+            /* The public-list profile refuses a dedicated host; the pin knows this one. Every other refusal stands. */
+            if (first.reason == CP_REASON_DEDICATED) first.reason = CP_REASON_CANDIDATE;
+        } else {
+            memset(&first, 0, sizeof first);
+            snprintf(first.map, sizeof first.map, "hangemhigh");
+            snprintf(first.gametype, sizeof first.gametype, "Slayer");
+            first.version = 42; first.engine = 2; first.capacity = 2;
+            first.reason = crossplay_route_available() ? CP_REASON_CANDIDATE : CP_REASON_ROUTE;
+        }
+        snprintf(first.name, sizeof first.name, "%s", pin->name);
+        /* The pinned invite always; a listed copy of the hash has no say in the token. */
+        memcpy(first.invite, pin->invite, sizeof first.invite);
+        first.official = 1;
+        if (modem && first.reason == CP_REASON_CANDIDATE &&
+            crossplay_modem_judge(first.capacity, first.engine, first.map, 1) != CROSSPLAY_MODEM_OK) first.reason = CP_REASON_MODEM;
+        out[p] = first;
+    }
+    if (kept) memcpy(out + pins, rows, kept * sizeof *rows);
+    *count = kept + pins;
+    free(rows);
+    return out;
+}
+#else
 /* The official row goes first, from the list when it is there, from the pin when not.
  * On a modem every row is refused, this one too: crossplay is broadband only. Takes rows, may be NULL. */
 static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count) {
     const int modem = crossplay_platform_modem();
-    unsigned found = *count;
-    for (unsigned i = 0; i < *count; i++) {
-        rows[i].official = 0;
-        if (found == *count && crossplay_official_is(rows[i].invite)) found = i;
-        else if (modem && rows[i].reason == CP_REASON_CANDIDATE) rows[i].reason = CP_REASON_MODEM;
-    }
-    if (!crossplay_official_exists()) return rows;
     crossplay_row_t first;
-    if (found < *count) {
-        first = rows[found];
-        memmove(rows + found, rows + found + 1u, (*count - found - 1u) * sizeof *rows);
-        (*count)--;
+    int have = 0;   /* the rank of the row kept for the pin (pin_rank), 0 = none */
+    unsigned kept = 0;
+    for (unsigned i = 0; i < *count; i++) {
+        if (crossplay_official_is(rows[i].invite)) {   /* pinned hash: never an ordinary row; the best ranked one speaks for the pin */
+            const int rank = pin_rank(&rows[i], crossplay_official_get(0)->invite);
+            if (rank > have) { first = rows[i]; have = rank; }
+            continue;
+        }
+        rows[i].official = 0;
+        if (modem && rows[i].reason == CP_REASON_CANDIDATE) rows[i].reason = CP_REASON_MODEM;
+        rows[kept++] = rows[i];
+    }
+    *count = kept;
+    if (!crossplay_official_exists()) return rows;
+    if (have) {
         /* The public-list profile refuses a dedicated host; the pin knows this one. Every other refusal stands. */
         if (first.reason == CP_REASON_DEDICATED) first.reason = CP_REASON_CANDIDATE;
     } else {
         memset(&first, 0, sizeof first);
         snprintf(first.map, sizeof first.map, "hangemhigh");
         snprintf(first.gametype, sizeof first.gametype, "Slayer");
-        first.version = 41; first.engine = 2; first.capacity = 2;
+        first.version = 42; first.engine = 2; first.capacity = 2;
         first.reason = crossplay_route_available() ? CP_REASON_CANDIDATE : CP_REASON_ROUTE;
     }
-    snprintf(first.name, sizeof first.name, "%s", CROSSPLAY_OFFICIAL_NAME);
+    const crossplay_official_pin_t *pin = crossplay_official_get(0);
+    snprintf(first.name, sizeof first.name, "%s", pin->name);
     /* The pinned invite always; a listed copy of the hash has no say in the token. */
-    memcpy(first.invite, CROSSPLAY_OFFICIAL_INVITE, sizeof first.invite);
+    memcpy(first.invite, pin->invite, sizeof first.invite);
     first.official = 1;
     if (modem && first.reason == CP_REASON_CANDIDATE) first.reason = CP_REASON_MODEM;
     crossplay_row_t *out = malloc((*count + 1u) * sizeof *out);
@@ -128,9 +196,15 @@ static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count)
     free(rows);
     return out;
 }
+#endif
 static void publish(void) {
     view.error = (uint8_t)job->error;
     view.feed_down = job->error && crossplay_official_exists();
+#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
+    view.pins = (uint8_t)crossplay_official_count();
+#else
+    view.pins = (uint8_t)crossplay_official_exists();
+#endif
     if (view.feed_down) {
         /* The list failed; the official row still shows and says so. */
         unsigned count = 0;

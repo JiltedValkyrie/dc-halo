@@ -16,7 +16,7 @@ from tools.net import opence_discovery as native
 BASE_REVISION = "3855458d1c9afa33487b23b2b91b3dfea01f379d"
 CHUPATHINGY_REVISION = "a693af691945cf3941dd8e7a7c2242e783e8fdbd"
 VITA_REFERENCE_REVISION = "cbcdbe8c76430cfb61eb4fbf0e465f01d7503d28"
-NATIVE_NETWORK_VERSION = 41
+NATIVE_NETWORK_VERSION = 42
 # These are the EXISTING experimental native adapter's limits, NOT DCE v7's.
 NATIVE_MAX_PLAYERS = 2
 SUPPORTED_MAP_NAMES = frozenset({

@@ -3,6 +3,7 @@
 #include "xp_tunnel.h"
 #include "ikcp.h"
 #include "monocypher.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -465,7 +466,10 @@ static void packet_received(xp_tunnel_t *t, const uint8_t *p, size_t size, uint3
     case P_PING: if (n >= 5) { xp_endpoint_t to; to.ip = ip; to.port = port; inner[0] = P_PONG; seal_to(t, to, inner, 5); } break;
     case P_DATAGRAM: datagram_received(t, inner, (size_t)n); break;
     case P_STREAM:
-        if (t->kcp && n >= 25 && ikcp_getconv(inner + 1) == t->kcp_conv) ikcp_input(t->kcp, (const char *)inner + 1, n - 1);
+        if (t->kcp && n >= 25 && ikcp_getconv(inner + 1) == t->kcp_conv) {
+            t->stat_kcp_in++;
+            if (ikcp_input(t->kcp, (const char *)inner + 1, n - 1) < 0) t->stat_kcp_bad++;
+        }
         break;
     case P_BYE: fail(t, XP_FAIL_HOST_LEFT); break;
     default: break;
@@ -597,7 +601,7 @@ int xp_step(xp_tunnel_t *t) {
                 int n = ikcp_peeksize(t->kcp);
                 if (n <= 0) break;
                 if (n > (int)sizeof m) { fail(t, XP_FAIL_LOST); return t->state; }
-                if ((uint32_t)n - 1u > XP_STREAM_RING - t->stream_used) break; /* flow control */
+                if ((uint32_t)n - 1u > XP_STREAM_RING - t->stream_used) { t->stat_flow_break++; break; } /* flow control */
                 n = ikcp_recv(t->kcp, m, n);
                 if (n <= 0) break;
                 if (m[0] == S_DATA) {
@@ -696,6 +700,7 @@ int xp_recv(xp_tunnel_t *t, int fd, void *data, size_t size) {
         n = t->stream_used < size ? t->stream_used : (uint32_t)size;
         ring_get(t->stream, XP_STREAM_RING, t->stream_head, data, n);
         t->stream_head = (t->stream_head + n) % XP_STREAM_RING; t->stream_used -= n;
+        t->stat_recv_calls++; t->stat_recv_bytes += n;
         return (int)n;
     }
     return -1;
@@ -707,4 +712,20 @@ void xp_close_fd(xp_tunnel_t *t, int fd) {
     }
     if (fd == 1) t->stream_open = 0;
     if (fd == 2) t->udp_open = 0;
+}
+
+size_t xp_stream_diag(const xp_tunnel_t *t, char *out, size_t cap)
+{
+    const struct IKCPCB *k = t->kcp;
+    int n;
+    if (!out || !cap) return 0;
+    if (!k) n = snprintf(out, cap, "tunnel state=%u no kcp pin=%lu pout=%lu", (unsigned)t->state, (unsigned long)t->packets_in, (unsigned long)t->packets_out);
+    else n = snprintf(out, cap,
+        "tunnel state=%u kcp_state=%lu rcv_nxt=%lu nrcv_buf=%lu nrcv_que=%lu rcv_wnd=%lu | snd_una=%lu snd_nxt=%lu nsnd_buf=%lu nsnd_que=%lu rmt_wnd=%lu rto=%ld | ring=%lu/%u kcp_in=%lu bad=%lu flow_break=%lu recv_calls=%lu recv_bytes=%lu | pin=%lu pout=%lu heard_ago=%lu",
+        (unsigned)t->state, (unsigned long)k->state, (unsigned long)k->rcv_nxt, (unsigned long)k->nrcv_buf, (unsigned long)k->nrcv_que, (unsigned long)k->rcv_wnd,
+        (unsigned long)k->snd_una, (unsigned long)k->snd_nxt, (unsigned long)k->nsnd_buf, (unsigned long)k->nsnd_que, (unsigned long)k->rmt_wnd, (long)k->rx_rto,
+        (unsigned long)t->stream_used, (unsigned)XP_STREAM_RING, (unsigned long)t->stat_kcp_in, (unsigned long)t->stat_kcp_bad, (unsigned long)t->stat_flow_break,
+        (unsigned long)t->stat_recv_calls, (unsigned long)t->stat_recv_bytes, (unsigned long)t->packets_in, (unsigned long)t->packets_out,
+        (unsigned long)(now((xp_tunnel_t *)t) - t->heard));
+    return n < 0 ? 0 : (size_t)n;
 }

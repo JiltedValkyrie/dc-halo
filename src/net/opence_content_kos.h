@@ -17,12 +17,12 @@ typedef struct {
 } opence_verified_content_t;
 _Static_assert(sizeof(opence_verified_content_t) == 56, "native verified content budget");
 
-/* Returns NET_DATA_*. Clears output on failure/cancellation. Full DPM validation
- * requires OCCT and OCID records, measures actual staged DCTI/weapons SHA256,
- * validates OCID and opens OCCT. Does not set precache, loaded or any capability.
+/* Returns NET_DATA_*. Clears output on failure/cancellation. Reads the manifest header, OCID and
+ * OCCT and opens OCCT; a missing or bad one is a refusal. The staged files themselves are checked
+ * when the image is made (tools/net/net_version.py). Does not set precache, loaded or any capability.
  * Owns no thread, global mutable state, heap buffer, retained FILE, VRAM or AICA.
  * Temporary stack fits inside the EXISTING 16 KiB admission worker. The caller
- * must keep the verified staged bundle immutable through real loading/play.
+ * must keep the staged bundle immutable through real loading/play.
  */
 int opence_content_verify(const char *root, const char *map,
                            opence_verified_content_t *out,

@@ -5,9 +5,11 @@
  * admission, loading, object construction and gameplay remain separate facts. */
 #include "opence_lobby.h"
 #include "xp_route.h"
+#include "net_wait.h"
 #include "../mp_data.h"
 #include "../map_mp.h"
 #include "../net.h"
+#include <stdio.h>
 #include <string.h>
 
 int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
@@ -49,6 +51,8 @@ int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char 
     return 0;
 }
 
+/* When the close began (one lobby at a time): the route's drain is waited for NET_CLOSE_WAIT_MS, then the link closes anyway. */
+static uint32_t close_started_ms;
 void opence_lobby_end(opence_lobby_t *l) {
 #if DCE_OPENCE_WORLD_PROBE
     if (l) memset(&l->probe_clock,0,sizeof l->probe_clock);
@@ -57,6 +61,7 @@ void opence_lobby_end(opence_lobby_t *l) {
     if (l->data_pending) mp_data_cancel();
     opence_transport_close(&l->transport); /* before network-stack teardown */
     if (l->route_invite) xp_route_stop();
+    close_started_ms = net_wait_start(net_link_ms());
     l->phase = OPENCE_LOBBY_CLOSING;
 }
 
@@ -129,7 +134,26 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
     opence_lobby_t *l = context;
     (void)medium;
 #if DCE_OPENCE_WORLD_PROBE
-    if (l->failure || l->finished) return;
+    if (l->failure) return;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    if (l->finished) {
+        /* GAME_OVER still drains final scores (native idle_postgame). A new
+         * settings record or pregame marker seals the old report permanently. */
+        if (e->kind==OPENCE_EVENT_SETTINGS ||
+            (e->kind==OPENCE_EVENT_PACKET && (e->packet_kind==30 || e->packet_kind==31)))
+            l->finished=2;
+        if (l->finished==1 && e->kind==OPENCE_EVENT_DISTRIBUTED && l->world &&
+            l->session.phase==OPENCE_LOADED &&
+            opence_lobby_probe_current(l) &&
+            !memcmp(&l->world->ticket,&l->probe_ticket,sizeof l->probe_ticket) &&
+            opence_world_take_postgame(l->world,e->frame,e->size,
+                medium==OPENCE_TRANSPORT_TCP?OPENCE_DIST_TCP:OPENCE_DIST_UDP)<0)
+            l->failure=OPENCE_LOBBY_DATA;
+        return;
+    }
+#else
+    if (l->finished) return;
+#endif
     if (l->probe_taken && (!opence_lobby_probe_current(l) ||
         (l->world && (!l->world->active || l->world->failure ||
          memcmp(&l->world->ticket,&l->probe_ticket,sizeof l->probe_ticket))))) {
@@ -164,7 +188,11 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
         /* network_messages.h: GAME_OVER, SWITCH_TO_PREGAME, EXIT_POSTGAME.
          * A new roster/map requires a new session; do not keep stale objects. */
         if (e->packet_kind==23 || e->packet_kind==30 || e->packet_kind==31) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+            l->finished=e->packet_kind==23?1:2; return;
+#else
             l->finished=1; return;
+#endif
         }
     }
     if (e->kind==OPENCE_EVENT_DISTRIBUTED && l->world && l->session.phase==OPENCE_LOADED) {
@@ -175,6 +203,10 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
 #endif
     if (e->kind == OPENCE_EVENT_REJECTED) {
         l->rejection = (uint8_t)l->session.rejection_reason;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+        printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
+#endif
+
         l->failure = OPENCE_LOBBY_REFUSED;
     } else if (e->kind == OPENCE_EVENT_CLOSED) l->failure = OPENCE_LOBBY_TRANSPORT;
 }
@@ -185,9 +217,13 @@ static int source_read(void *context, uint32_t offset, void *out, size_t bytes) 
     memcpy(out,l->content.source_sha256,32); return 1;
 }
 int opence_lobby_probe_current(const opence_lobby_t *l) {
-    return l && l->phase==OPENCE_LOBBY_SESSION && l->verified && l->probe_valid &&
-        !l->failure && l->transport.connection_generation==l->generation &&
-        opence_content_ticket_current(&l->probe_ticket,&l->session,l->generation);
+    if (!(l && l->phase==OPENCE_LOBBY_SESSION && l->verified && l->probe_valid &&
+        !l->failure && l->transport.connection_generation==l->generation)) return 0;
+    /* A match that is running stays running when the roster changes (the other player left or came back, v42 server 11-09: the DC left in the
+     * same second as the joiner, the roster below 2 being BAD_ROSTER). The load ticket is checked against the live settings only until the world
+     * is loaded; after that the host's own rules end the match (game over, pregame: packets 23, 30, 31), as for a stock client. */
+    if (l->probe_taken && l->world && l->world->active) return 1;
+    return opence_content_ticket_current(&l->probe_ticket,&l->session,l->generation);
 }
 int opence_lobby_probe_loaded(opence_lobby_t *l, opence_world_t *world, int32_t loaded_tick) {
     if (!opence_lobby_probe_current(l) || !l->probe_taken || !world ||
@@ -241,7 +277,7 @@ static void probe_poll(opence_lobby_t *l) {
         opence_transport_request(&l->transport,OPENCE_REQUEST_START);
     if (l->session.phase==OPENCE_LOADING && l->world && l->session.loaded_revision==l->probe_ticket.revision)
         opence_transport_request(&l->transport,OPENCE_REQUEST_LOADED);
-    (void)probe_clock_start(l);
+    (void)probe_clock_start(l); OPENCE_XP_MODEM_LOBBY_TELL(l);
     if (l->session.phase==OPENCE_LOADED && l->world && !l->world->synchronized &&
         (!l->probe_ready || net_link_ms()-l->probe_request_ms>=l->probe_retry_ms)) {
         uint8_t ready[8];
@@ -263,6 +299,21 @@ static void probe_poll(opence_lobby_t *l) {
 }
 #endif
 
+/* F-XP-POSTGAME-EXIT (hardware 11-09, official TEST 2 on a modem): once the match is decided (GAME_OVER seen: finished), the host moving on to its
+ * next game ends this session from the host's side; that is not a lost connection. OpenCE's own client stays for the next round there
+ * (network_client_message_handler.c:1479-1520 -> network_client_manager.c:1029-1052 network_game_client_switch_to_pregame, from idle_postgame
+ * :3182-3220). This client has no next-round load (event() above: the probe returns through ordinary teardown), so it ends the session in order:
+ * the game stream closes (the host logs the leave), the tunnel says BYE, the link closes, and the menus show no CONNECTION LOST. Orderly: the
+ * next game's settings, countdown or start refused by the session (opence_session.c: STATE), the host closing its game connection, the host's
+ * graceful exit (packet 9: session CLOSED). Still failures: the link and the tunnel (checked before the transport), a silent host (TIMEOUT), a
+ * socket error, a malformed frame. */
+static int postgame_end(const opence_lobby_t *l, int result) {
+    if (!l->finished) return 0;
+    if (result >= 0) return l->session.phase == OPENCE_CLOSED;
+    return l->transport.error == OPENCE_TRANSPORT_PEER_CLOSED ||
+        (l->transport.error == OPENCE_TRANSPORT_SESSION && l->transport.session_error == OPENCE_ERROR_STATE);
+}
+
 int opence_lobby_poll(opence_lobby_t *l) {
     if (!l) return OPENCE_LOBBY_CLOSED;
     if (l->phase == OPENCE_LOBBY_CLOSED) return l->phase;
@@ -279,7 +330,12 @@ int opence_lobby_poll(opence_lobby_t *l) {
     }
     const int link = net_link_state();
     if (l->phase == OPENCE_LOBBY_CLOSING) {
-        if (l->route_invite && !xp_route_drained()) return l->phase;
+        if (l->route_invite) {
+            /* A worker stuck in DNS or a socket must not keep the modem off hook: past the wait the link closes for the player (the line drops), but
+             * net_kos.c keeps the KOS stack until the worker has ended (net_park), so nothing is freed under its call; xp_route_start or the link reaps it. */
+            const int drained = xp_route_drained();
+            if (!drained && !net_wait_expired(close_started_ms, net_link_ms(), NET_CLOSE_WAIT_MS)) return l->phase;
+        }
         if (!l->data_pending) {
             if (link == NET_L_DOWN) l->phase = OPENCE_LOBBY_CLOSED;
             else if (link != NET_L_CLOSING) net_link_close();
@@ -298,7 +354,7 @@ int opence_lobby_poll(opence_lobby_t *l) {
     }
     if (l->phase == OPENCE_LOBBY_ROUTE) {
         if (link != NET_L_UP || xp_route_state() == XP_FAILED) {
-            l->transport_error = (uint8_t)xp_route_failure();
+            l->transport_error = OPENCE_LOBBY_ROUTE_ERROR(xp_route_failure());
             fail(l, link != NET_L_UP ? OPENCE_LOBBY_NETWORK : OPENCE_LOBBY_TRANSPORT);
             return l->phase;
         }
@@ -319,16 +375,39 @@ int opence_lobby_poll(opence_lobby_t *l) {
     if (l->phase == OPENCE_LOBBY_SESSION) {
         if (link != NET_L_UP) { fail(l, OPENCE_LOBBY_NETWORK); return l->phase; }
         if (l->route_invite && xp_route_state() != XP_CONNECTED) {
-            l->transport_error = (uint8_t)xp_route_failure(); fail(l, OPENCE_LOBBY_TRANSPORT); return l->phase;
+            l->transport_error = OPENCE_LOBBY_ROUTE_ERROR(xp_route_failure()); fail(l, OPENCE_LOBBY_TRANSPORT); return l->phase;
         }
         const int result = opence_transport_poll(&l->transport, event, l);
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+        /* DCESTREAM: the stream's state every 5 s (transport and the tunnel's KCP), to see a wedge on the serial log */
+        if (l->route_invite) {
+            static uint32_t diag_at; static int diag_started;
+            const uint32_t diag_now = net_link_ms();
+            if (!diag_started || diag_now - diag_at >= 5000u) {
+                char row[420];
+                diag_started = 1; diag_at = diag_now;
+                row[0] = 0; (void)xp_route_stream_diag(row, sizeof row);
+                printf("DCESTREAM ms=%lu tphase=%u terr=%u sphase=%u rx_ago=%lu used=%u fsz=%u rxB=%lu txB=%lu txq=%u udp_ign=%lu polls_res=%d | %s\n",
+                    (unsigned long)diag_now, (unsigned)l->transport.phase, (unsigned)l->transport.error, (unsigned)l->session.phase,
+                    (unsigned long)(diag_now - l->transport.last_receive), (unsigned)l->session.used, (unsigned)l->session.frame_size,
+                    (unsigned long)l->transport.received_bytes, (unsigned long)l->transport.sent_bytes, (unsigned)l->transport.tx_size,
+                    (unsigned long)l->transport.ignored_datagrams, result, row);
+            }
+        }
+#endif
         if (l->failure) opence_lobby_end(l);
         else if (l->session.phase == OPENCE_REJECTED) {
             l->rejection = (uint8_t)l->session.rejection_reason;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+        printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
+#endif
+
             fail(l, OPENCE_LOBBY_REFUSED);
         } else if (result < 0 || l->session.phase >= OPENCE_CLOSED) {
-            l->transport_error = l->transport.error; fail(l, OPENCE_LOBBY_TRANSPORT);
-        } else {
+            l->transport_error = l->transport.error;
+            if (postgame_end(l, result)) opence_lobby_end(l);   /* the match was decided: an orderly close, not CONNECTION LOST */
+            else fail(l, OPENCE_LOBBY_TRANSPORT);
+        } else if (!l->finished) {
             settings(l);
 #if DCE_OPENCE_WORLD_PROBE
             if (l->failure) opence_lobby_end(l);
@@ -468,6 +547,10 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
 #endif
     if (e->kind == OPENCE_EVENT_REJECTED) {
         l->rejection = (uint8_t)l->session.rejection_reason;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+        printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
+#endif
+
         l->failure = OPENCE_LOBBY_REFUSED;
     } else if (e->kind == OPENCE_EVENT_CLOSED) l->failure = OPENCE_LOBBY_TRANSPORT;
 }
@@ -478,9 +561,13 @@ static int source_read(void *context, uint32_t offset, void *out, size_t bytes) 
     memcpy(out,l->content.source_sha256,32); return 1;
 }
 int opence_lobby_probe_current(const opence_lobby_t *l) {
-    return l && l->phase==OPENCE_LOBBY_SESSION && l->verified && l->probe_valid &&
-        !l->failure && l->transport.connection_generation==l->generation &&
-        opence_content_ticket_current(&l->probe_ticket,&l->session,l->generation);
+    if (!(l && l->phase==OPENCE_LOBBY_SESSION && l->verified && l->probe_valid &&
+        !l->failure && l->transport.connection_generation==l->generation)) return 0;
+    /* A match that is running stays running when the roster changes (the other player left or came back, v42 server 11-09: the DC left in the
+     * same second as the joiner, the roster below 2 being BAD_ROSTER). The load ticket is checked against the live settings only until the world
+     * is loaded; after that the host's own rules end the match (game over, pregame: packets 23, 30, 31), as for a stock client. */
+    if (l->probe_taken && l->world && l->world->active) return 1;
+    return opence_content_ticket_current(&l->probe_ticket,&l->session,l->generation);
 }
 int opence_lobby_probe_loaded(opence_lobby_t *l, opence_world_t *world, int32_t loaded_tick) {
     if (!opence_lobby_probe_current(l) || !l->probe_taken || !world ||
@@ -520,7 +607,7 @@ static void probe_poll(opence_lobby_t *l) {
         opence_transport_request(&l->transport,OPENCE_REQUEST_START);
     if (l->session.phase==OPENCE_LOADING && l->world && l->session.loaded_revision==l->probe_ticket.revision)
         opence_transport_request(&l->transport,OPENCE_REQUEST_LOADED);
-    (void)probe_clock_start(l);
+    (void)probe_clock_start(l); OPENCE_XP_MODEM_LOBBY_TELL(l);
     if (l->session.phase==OPENCE_LOADED && l->world && !l->world->synchronized &&
         (!l->probe_ready || net_link_ms()-l->probe_request_ms>=l->probe_retry_ms)) {
         uint8_t ready[8];
@@ -589,6 +676,10 @@ int opence_lobby_poll(opence_lobby_t *l) {
         if (l->failure) opence_lobby_end(l);
         else if (l->session.phase == OPENCE_REJECTED) {
             l->rejection = (uint8_t)l->session.rejection_reason;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+        printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
+#endif
+
             fail(l, OPENCE_LOBBY_REFUSED);
         } else if (result < 0 || l->session.phase >= OPENCE_CLOSED) {
             l->transport_error = l->transport.error; fail(l, OPENCE_LOBBY_TRANSPORT);

@@ -10,12 +10,19 @@ import tarfile
 REVISION='899219cc0a14b03bc12f0517a1e9ee4c37158af8'
 PREFIX='port/third_party/mbedtls/'
 
+def require_pin(source,revision):
+    """Plain message when the checkout lacks the pinned commit; git's own error names neither the pin nor the fix."""
+    held=subprocess.run(['git','-c',f'safe.directory={Path(source).as_posix()}','-C',str(source),'cat-file','-e',revision+'^{commit}'],capture_output=True)
+    if held.returncode:
+        raise SystemExit(f'OpenCE checkout lacks pinned commit {revision}. Run: git -C <OPENCE_SOURCE> fetch origin {revision} (no checkout needed). See docs/MULTIPLAYER_BUILD.md.')
+
 def prepare(source,output):
     source,output=Path(source).resolve(),Path(output).resolve()
     if output==source or source in output.parents:
         raise ValueError('output must be outside upstream checkout')
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise FileExistsError('existing artifacts preserved; choose fresh output')
+    require_pin(source,REVISION)
     # OPENCE_SOURCE may be the checkout or its source/ folder; archive takes its path from the root
     root=subprocess.run(['git','-c',f'safe.directory={source.as_posix()}','-C',str(source),'rev-parse','--show-toplevel'],
         check=True,capture_output=True,text=True).stdout.strip()

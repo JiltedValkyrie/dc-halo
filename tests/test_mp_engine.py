@@ -176,6 +176,11 @@ class MpEngineHost(unittest.TestCase):
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "mp_net_menu_test.c", "mp_net_menu", src)
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef", "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_net_menu_test.c", "mp_net_menu", src)
 
+    def test_mp_net_pages_console_setup(self):   # owner 11-09: the same pages with console setup on (modem and web builds); RENEW now has an action
+        src = ("src/menu.c", "src/controls.c", "src/map.c", "src/net/menu_net.c", "src/net/pubaddr.c", "tests/directory_runtime_mock.c")
+        self.run_c(["-DDCE_MULTIPLAYER=1", "-DDIRECTORY_CONSOLE_SETUP=1", "-Wundef"], "mp_net_menu_test.c", "mp_net_menu", src)
+        self.run_c(["-DDCE_MULTIPLAYER=1", "-DDIRECTORY_CONSOLE_SETUP=1", "-Wundef", "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_net_menu_test.c", "mp_net_menu", src)
+
     def test_bot_actor(self):   # S5b bot actor as data (Lead ruling 2026-11-03 A1) on a built MP weapons.bin: assets_build/<map>/weapons.bin or DCE_MP_WEAPONS_BIN
         bins = [Path(p) for p in os.environ.get("DCE_MP_WEAPONS_BIN", "").split(os.pathsep) if p]
         bins += [ROOT / "assets_build" / m / "weapons.bin" for m in ("bloodgulch", "hangemhigh")]

@@ -69,9 +69,52 @@ class DirectoryConsole(unittest.TestCase):
         subprocess.run([str(exe), str(temp), str(temp/'challenge.json')], capture_output=True)
         return (temp/'HALONETK').read_bytes()
 
+    def test_modem_profile_builds_with_console_setup(self):
+        """v42 owner report 11-09: online setup was not persistent. The modem disc was built with the flag off, so it could not create or renew
+        the console setup and refused one made elsewhere. The modem profile now turns it on; other builds keep it off; a command line value wins."""
+        make = shutil.which('make')
+        if not make: self.skipTest('no make')
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp)/'t.mk'
+            stub.write_text('\n'.join(('MP_FLAGS=', 'MP_ONLY_OBJS=', 'include mk/directory.mk', 'x:', '\t@echo [$(DIRECTORY_CONSOLE_SETUP)] $(MP_FLAGS)', '')))
+            def run(*extra):
+                return subprocess.run([make, '-f', str(stub), 'x', *extra], cwd=ROOT, capture_output=True, text=True).stdout
+            self.assertTrue(run().startswith('[0]'))
+            self.assertTrue(run('MP_XP_MODEM_PROFILE=0').startswith('[0]'))
+            on = run('MP_XP_MODEM_PROFILE=1')
+            self.assertTrue(on.startswith('[1]') and '-DDIRECTORY_CONSOLE_SETUP=1' in on)
+            self.assertTrue(run('MP_XP_MODEM_PROFILE=1', 'DIRECTORY_CONSOLE_SETUP=0').startswith('[0]'))
+
+    def test_online_setup_page_through_the_real_menu(self):
+        """The hub row, the page, its action and B (tests/online_setup_page_test.c, real menu.c, the network side stubbed)."""
+        cc = shutil.which(os.environ.get('CC', 'gcc'))
+        sh4zam = Path(os.environ.get('SH4ZAM', ROOT/'third_party/sh4zam'))/'include'
+        if not cc or not sh4zam.is_dir(): self.skipTest('needs a host compiler and SH4ZAM')
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp)/'t.exe'
+            subprocess.run([cc, '-std=c11', '-O2', '-DDCE_MULTIPLAYER=1', '-DDIRECTORY_CONSOLE_SETUP=1', '-Wundef', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT/'src'), '-I', str(sh4zam),
+                            str(ROOT/'tests/online_setup_page_test.c'), str(ROOT/'src/menu.c'), str(ROOT/'src/controls.c'), str(ROOT/'src/map.c'), '-lm', '-o', str(exe)], check=True)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn('online_setup_page: 0 failures', run.stdout)
+
+    def test_disconnect_is_bounded_and_says_so(self):
+        """The wait is one constant; the dial is aborted at once; the page says Hanging up; the route drain has a deadline (tests/mp_net_menu_test.c and opence_lobby_map_test.c run the behaviour)."""
+        wait = (ROOT/'src/net/net_wait.h').read_text()
+        self.assertIn('#define NET_CLOSE_WAIT_MS 8000u', wait)
+        kos = (ROOT/'src/net/net_kos.c').read_text()
+        self.assertIn('if (st == NET_L_STARTING && net.close_pending) net_abort_bringup();', kos)
+        self.assertIn('modemDropLine()', kos)
+        self.assertIn('_ppp_enter_phase(PPP_PHASE_DEAD)', kos)
+        draw = (ROOT/'src/menu_draw.c').read_text()
+        self.assertIn('Hanging up. Please wait a few seconds.', draw)
+        lobby = (ROOT/'src/net/opence_lobby.c').read_text()
+        self.assertIn('net_wait_expired(close_started_ms, net_link_ms(), NET_CLOSE_WAIT_MS)', lobby)
+        self.assertIn('xp_route_drained()', (ROOT/'src/net/xp_route_kos.c').read_text().split('int xp_route_start')[1].split('int xp_route_state')[0])
+
     def test_off_by_default_and_wording_in_one_place(self):
         mk = (ROOT/'mk/directory.mk').read_text()
-        self.assertIn('DIRECTORY_CONSOLE_SETUP ?= 0', mk)
+        self.assertIn('DIRECTORY_CONSOLE_SETUP ?= $(if $(filter 1,$(MP_XP_MODEM_PROFILE)),1,0)', mk)
         draw = (ROOT/'src/menu_draw.c').read_text()
         self.assertIn('Online-play setup cannot be created in this build.', draw)
         self.assertIn('DCON_TEXT_OFFER', draw)
@@ -81,6 +124,26 @@ class DirectoryConsole(unittest.TestCase):
             self.assertIn('"'+line+'"', text)
         self.assertNotIn('DCON_TEXT_WORKING', text)
         self.assertIn('DCON_TEXT_GATHER " %u%%"', draw)
+
+    def test_renew_is_not_a_dead_end(self):
+        """Owner 11-09: a card due renewal (a browser record whose enrollment failed, or a lapsed window) showed only CHECK VMU on ONLINE SETUP and
+        FIND MATCH > JOIN, which read the same record again. With console setup on, A says RENEW NOW and runs the signed-time sync (no gather, same key);
+        with it off nothing can renew here, so the hint stays CHECK VMU. The behaviour runs in tests/mp_net_menu_test.c (test_mp_engine, flag on)."""
+        draw = (ROOT/'src/menu_draw.c').read_text()
+        on, off = draw.split('#define ONLINE_HINTS', 2)[1:3]
+        self.assertIn('DSET_RENEW?hints_setup_renew', on.splitlines()[0])
+        self.assertEqual(off.splitlines()[0].strip(), 'hints_check_vmu')
+        page = draw.split('static void page_mp_setup(')[1].split('\n}\n')[0]
+        self.assertIn('v->state == DSET_RENEW) { row.label = "RENEW NOW"; hints = hints_setup_renew; }', page)
+        self.assertIn('case DSET_RENEW:c->note="Online-play setup needs to be renewed.";break;', draw)
+        self.assertIn('case DSET_CLOCK:c->note="Set the console clock, then check again.";break;', draw)
+        net = (ROOT/'src/net/menu_net.c').read_text()
+        begin = net.split('static int online_begin(')[1].split('\n}\n')[0]
+        guarded = begin.split('#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP')[1].split('#endif')[0]
+        self.assertIn('if(v->state==DSET_RENEW){directory_platform_disarm();return directory_console_begin(0,action==2)?1:-1;}', guarded)
+        # RENEW is only reached with an intact seed (a damaged one is NEEDS_TRANSFER first), so the sync, not a fresh gather, is the way out.
+        runtime = (ROOT/'src/net/directory_runtime.c').read_text()
+        self.assertLess(runtime.index('else if(!i&&!directory_seed_intact(package.data))out->state=DSET_NEEDS_TRANSFER;'), runtime.index('?DSET_RENEW:DSET_CLOCK;'))
 
 
 if __name__ == '__main__':
