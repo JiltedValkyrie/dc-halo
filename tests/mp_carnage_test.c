@@ -29,7 +29,7 @@ static int find_at(const char *s, int x) { for (int i = 0; i < said_n; i++) if (
 static void reset(void) { said_n = accent = rects = you_bar = scrim = board = 0; }
 
 int main(void) {
-    const mw_sink_t sink = { NULL, rect, text, width, NULL, NULL };
+    const mw_sink_t sink = { NULL, rect, text, width, NULL, NULL, NULL };
     mp_variant_t v;
     mp_game_t g;
 

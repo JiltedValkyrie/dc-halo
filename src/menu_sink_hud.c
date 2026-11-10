@@ -109,7 +109,7 @@ static void dossier_text(mw_font_t font, int x, float baseline, const char *s, u
             const float gx = 320.0f + (pen - g->origin_x * k - 320.0f) * aspect, gy = baseline - g->origin_y * k;
             const float sx = gx * hud_scale_x + hud_off, sy = gy * hud_scale, w = g->w * k * aspect * hud_scale_x, h = g->h * k * hud_scale;
             pvr_vertex_t v = {0};
-            v.argb = argb; v.z = 2000;
+            v.argb = argb; v.z = 2000.0f + hud_lift;
             v.flags = PVR_CMD_VERTEX; v.x = sx; v.y = sy; v.u = u0; v.v = v0; pvr_prim(&v, sizeof(v));
             v.x = sx + w; v.u = u1; pvr_prim(&v, sizeof(v));
             v.x = sx; v.y = sy + h; v.u = u0; v.v = v1; pvr_prim(&v, sizeof(v));
@@ -156,6 +156,11 @@ static void hud_glow(void *user, int x, int y, int w, int h) {   /* the HUD quad
     ((menu_hud_t *)user)->rect((float)x, (float)y, (float)w, (float)h, ((uint32_t)mw_glow_alpha(timer_ms_gettime64()) << 24) | MW_ACCENT_RGB);
 }
 
+static void hud_layer(void *user, int up) {   /* a pop-up: its rects and letters in front of the page's (hud.h hud_lift) */
+    (void)user;
+    hud_lift = up ? HUD_POP_LIFT : 0.0f;
+}
+
 void menu_hud_sink(mw_sink_t *sink, menu_hud_t *state, menu_hud_rect_fn rect) {
     state->rect = rect;
     sink->user = state;
@@ -164,4 +169,5 @@ void menu_hud_sink(mw_sink_t *sink, menu_hud_t *state, menu_hud_rect_fn rect) {
     sink->width = hud_width;
     sink->glow = hud_glow;
     sink->image = NULL;   /* the resident pause: no banners (VRAM for the gameplay), the text and chips only */
+    sink->layer = hud_layer;
 }

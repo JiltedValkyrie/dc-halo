@@ -18,7 +18,7 @@ typedef struct { pvr_ptr_t atlas; pvr_poly_hdr_t header; uint8_t advance[95]; } 
 static text_atlas_t fonts[2];
 static float aspect=1;
 static unsigned text_calls,text_chars;   /* MSGDIAG: hud_text / hud_small_text calls and glyph quads drawn since boot (hud_text_counts) */
-float hud_scale=1.0f,hud_scale_x=1.0f,hud_off=0.0f;
+float hud_scale=1.0f,hud_scale_x=1.0f,hud_off=0.0f,hud_lift=0.0f;
 void hud_set_aspect(float squeeze) { aspect=squeeze;hud_game_set_aspect(squeeze); }
 float hud_get_aspect(void) { return aspect; }
 static int make_atlas(text_atlas_t *out,font_id_t font) {
@@ -89,16 +89,16 @@ static void text_draw(int small,float x,float y,const char *text,float scale,uns
          * struct each. All eight words of every vertex are written, oargb 0 as the zeroed struct had it; the values are the ones the struct held at each call (tests/test_hud_text_dr.py compares the streams). */
         const float sx2=sx+w,sy2=sy+h,u2=u+du,v2=vv+dv;
         pvr_vertex_t *d=pvr_dr_target();
-        d->flags=PVR_CMD_VERTEX;d->x=sx;d->y=sy;d->z=2000;d->u=u;d->v=vv;d->argb=color;d->oargb=0;
+        d->flags=PVR_CMD_VERTEX;d->x=sx;d->y=sy;d->z=2000.0f+hud_lift;d->u=u;d->v=vv;d->argb=color;d->oargb=0;
         pvr_dr_commit(d);
         d=pvr_dr_target();
-        d->flags=PVR_CMD_VERTEX;d->x=sx2;d->y=sy;d->z=2000;d->u=u2;d->v=vv;d->argb=color;d->oargb=0;
+        d->flags=PVR_CMD_VERTEX;d->x=sx2;d->y=sy;d->z=2000.0f+hud_lift;d->u=u2;d->v=vv;d->argb=color;d->oargb=0;
         pvr_dr_commit(d);
         d=pvr_dr_target();
-        d->flags=PVR_CMD_VERTEX;d->x=sx;d->y=sy2;d->z=2000;d->u=u;d->v=v2;d->argb=color;d->oargb=0;
+        d->flags=PVR_CMD_VERTEX;d->x=sx;d->y=sy2;d->z=2000.0f+hud_lift;d->u=u;d->v=v2;d->argb=color;d->oargb=0;
         pvr_dr_commit(d);
         d=pvr_dr_target();
-        d->flags=PVR_CMD_VERTEX_EOL;d->x=sx2;d->y=sy2;d->z=2000;d->u=u2;d->v=v2;d->argb=color;d->oargb=0;
+        d->flags=PVR_CMD_VERTEX_EOL;d->x=sx2;d->y=sy2;d->z=2000.0f+hud_lift;d->u=u2;d->v=v2;d->argb=color;d->oargb=0;
         pvr_dr_commit(d);
         x+=font->advance[cell]*k;column++;text_chars++;
     }

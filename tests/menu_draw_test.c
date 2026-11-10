@@ -56,7 +56,7 @@ static void rec_text(void *u, mw_font_t f, int x, int baseline, const char *s, u
     }
     if (g_card && baseline < 428 && baseline > 120 && x >= card_x - 10 && x + w > MD_CARD_R + 4) g_fail = 1;   /* card text must stop at the card's edge (chevrons aside) */
 }
-static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL };
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL, NULL };
 
 static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "THE LONGEST SECTION NAME"; }
 

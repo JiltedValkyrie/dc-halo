@@ -539,6 +539,7 @@ static int pop_card(const mw_sink_t *s, int x, int y, int w, const char *name, c
     char first[80];
     snprintf(first, sizeof first, "%.*s", split ? (int)(stop - line) + 1 : (int)strlen(line), line);
     const int top = panel ? 16 : 24, lead = panel ? 15 : 20, h = top + (split ? 2 : 1) * lead + (panel ? 8 : 12);   /* the panel: inside the note's three lines, above MEMORY */
+    mw_layer(s, 1);
     s->rect(s->user, x, y, w, h, ((MW_POP_ALPHA * a / 255u) << 24) | MW_POP_RGB);
     s->rect(s->user, x, y, 2, h, (mw_theme->rules ? MW_ACCENT : mw_theme->tick) & fa);
     s->text(s->user, MW_FONT_ITEM, x + 12, y + top, name, MW_WHITE & fa, MD_ROW_SCALE);
@@ -549,6 +550,7 @@ static int pop_card(const mw_sink_t *s, int x, int y, int w, const char *name, c
         mw_chip(s, MW_BTN_A, hx, hy);
         s->text(s->user, MW_FONT_SMALL, hx + mw_chip_width(s, MW_BTN_A) + 6, hy, "OK", MW_MUTE, 100);
     }
+    mw_layer(s, 0);
     return h;
 }
 
@@ -3213,6 +3215,7 @@ static void confirm_card(const page_t *p, const char *name, const char *line, in
     const int cw[2] = { tw(s, MW_FONT_SMALL, chip[0], 100) + 2 * pad, tw(s, MW_FONT_SMALL, chip[1], 100) + 2 * pad };
     const int hw[2] = { mw_chip_width(s, MW_BTN_A) + 6 + tw(s, MW_FONT_SMALL, "CHOOSE", 100), mw_chip_width(s, MW_BTN_B) + 6 + tw(s, MW_FONT_SMALL, "BACK", 100) };
     const int h = 24 + 20 + 24 + box + 30 + 14, y = (480 - h) / 2, chips_y = y + 24 + 20 + 16, hint_y = chips_y + box + 26;
+    mw_layer(s, 1);   /* the dim too: over the page's letters */
     s->rect(s->user, 0, 0, 640, 480, 0x66000000u);
     s->rect(s->user, x, y, w, h, MW_POP_BG);
     s->rect(s->user, x, y, 2, h, mw_theme->rules ? MW_ACCENT : mw_theme->tick);
@@ -3229,6 +3232,7 @@ static void confirm_card(const page_t *p, const char *name, const char *line, in
     int hx = x + (w - hw[0] - 30 - hw[1]) / 2;
     hx += mw_chip(s, MW_BTN_A, hx, hint_y) + 6; s->text(s->user, MW_FONT_SMALL, hx, hint_y, "CHOOSE", MW_MUTE, 100); hx += hw[0] - mw_chip_width(s, MW_BTN_A) - 6 + 30;
     hx += mw_chip(s, MW_BTN_B, hx, hint_y) + 6; s->text(s->user, MW_FONT_SMALL, hx, hint_y, "BACK", MW_MUTE, 100);
+    mw_layer(s, 0);
 }
 
 static void page_pause(page_t *p, const menu_t *m) {
@@ -4113,8 +4117,9 @@ static void mp_fail_popup(const mw_sink_t *s, const char *text, int kind) {
 #endif
 void menu_draw_load_error(const mw_sink_t *s, const char *text, int kind) {   /* kind MENU_POP_*: HOP = F15.exec's hop pop-up, no title, B BACK (Gouache 11-04) */
     if (!text || !text[0]) return;
+    mw_layer(s, 1);   /* the dim and the card over the page's letters */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (kind >= MENU_POP_JOIN) { s->rect(s->user, 0, 0, 640, 480, 0x66000000u); mp_fail_popup(s, text, kind); return; }   /* the page behind dimmed, black 40 % (Gouache 11-05) */
+    if (kind >= MENU_POP_JOIN) { s->rect(s->user, 0, 0, 640, 480, 0x66000000u); mp_fail_popup(s, text, kind); mw_layer(s, 0); return; }   /* the page behind dimmed, black 40 % (Gouache 11-05) */
 #endif
     const int back = kind;   /* LOAD 0 or HOP 1 here */
     const int x = (640 - POPUP_W) / 2, tx = x + POPUP_PAD, tw_ = POPUP_W - 2 * POPUP_PAD;
@@ -4148,6 +4153,7 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text, int kind) {   /*
     const int baseline = mw_text_centre_y(MW_FONT_ITEM, 100, by, button_h);
     mw_chip(s, chip, bx + 18, mw_text_centre_y(MW_FONT_SMALL, 100, by, button_h));
     s->text(s->user, MW_FONT_ITEM, bx + 18 + chip_w + 10, baseline, word, MW_WHITE, 100);
+    mw_layer(s, 0);
 }
 
 static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
