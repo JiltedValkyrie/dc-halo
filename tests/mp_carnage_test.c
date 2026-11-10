@@ -59,8 +59,8 @@ int main(void) {
     CHECK(find_at("Place", 50) >= 0 && find_at("Name", 125) >= 0 && find_at("Score", 250) >= 0 && find_at("Kills", 350) >= 0 && find_at("Assists", 410) >= 0 && find_at("Deaths", 500) >= 0);
     CHECK(said_y[find("Place")] == 126);   /* row 7 */
     CHECK(find("Red Team") < 0 && find("1st") >= 0 && said_y[find("1st")] == 144 && find("3rd") >= 0 && find("3rd=") < 0);   /* no tie mark in a row (:2838) */
-    CHECK(find("Gad8008") >= 0 && find("Gad8008") < find("Eggman") && find("Eggman") < find(MP_HUD_HUMAN_NAME) && find(MP_HUD_HUMAN_NAME) < find("Jedi007"));
-    CHECK(said_x[find("Gad8008")] == 125 && said_y[find("Gad8008")] == 144 && said_y[find("Eggman")] == 162);   /* 18 apart */
+    CHECK(find("Gad8008") >= 0 && find("Gad8008") < find("Baronmind") && find("Baronmind") < find(MP_HUD_HUMAN_NAME) && find(MP_HUD_HUMAN_NAME) < find("AceReddick"));
+    CHECK(said_x[find("Gad8008")] == 125 && said_y[find("Gad8008")] == 144 && said_y[find("Baronmind")] == 162);   /* 18 apart */
     CHECK(said_c[find("5")] == MW_WHITE && said_c[find("Gad8008")] == MP_CARNAGE_PAPER_FEET);   /* the best of a column white, the rest the paper */
     CHECK(said_c[find_at("0", 500)] == MW_WHITE);   /* the fewest deaths */
     { int lit = 0; for (int i = 0; i < said_n; i++) if (said_x[i] == 410 && !strcmp(said[i], "1")) lit += said_c[i] == MW_WHITE; CHECK(lit == 2); }   /* every tied best */
@@ -78,7 +78,7 @@ int main(void) {
     CHECK(find("BACK TO ROOM") >= 0 && find("QUIT") > find("BACK TO ROOM"));
     reset();   /* #231 REC ROOM: rows MP_CARNAGE_REC_LINE apart (Gouache B), the strip where it was */
     mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PROMPT, 0, 1);
-    CHECK(said_y[find("Place")] == 7 * MP_CARNAGE_REC_LINE && said_y[find("Gad8008")] == 8 * MP_CARNAGE_REC_LINE && said_y[find("Eggman")] == 9 * MP_CARNAGE_REC_LINE);
+    CHECK(said_y[find("Place")] == 7 * MP_CARNAGE_REC_LINE && said_y[find("Gad8008")] == 8 * MP_CARNAGE_REC_LINE && said_y[find("Baronmind")] == 9 * MP_CARNAGE_REC_LINE);
     CHECK(said_y[find("PICK GAME")] == 410 && you_bar == 1);
 
     /* the scoreboard: place, name, score only; the viewer brightened; the panel behind */

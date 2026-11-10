@@ -75,10 +75,10 @@ static void kill_feed(void) {
     mp_kill_msgs_t m = mp_player_killed(&g, 0, 2);
     CHECK(m.to_dead == MP_MSG_KILLED_BY_PLAYER && m.to_killer == MP_MSG_KILLED_ENEMY, "messages");
     mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 2, &snd);
-    SAME(out, "You killed Jedi007 (1)", "killer, with score");
+    SAME(out, "You killed AceReddick (1)", "killer, with score");
     CHECK(snd == MP_NONE, "a single kill plays nothing");
     mp_hud_kill_text(out, sizeof(out), &g, m.to_dead, 2, 0, &snd);
-    SAME(out, "Jedi007 was killed by Spartan", "the dead's own name first");
+    SAME(out, "AceReddick was killed by Spartan", "the dead's own name first");
     /* within 4 s: a double kill, its sound */
     g.tick += 30;
     m = mp_player_killed(&g, 0, 3);
@@ -109,13 +109,13 @@ static void kill_feed(void) {
     /* team score in Team Slayer: the human's team has -1, a kill makes it 0 */
     m = mp_player_killed(&g, 0, 1);
     mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 1, &snd);
-    SAME(out, "You killed Jedi007 (0)", "get_player_score(killer, TRUE): the team's");
-    /* #99: only Slayer and the terminator ball rasterize the score; KotH printed its hill ticks ("You killed Jedi007 (3444)") */
+    SAME(out, "You killed AceReddick (0)", "get_player_score(killer, TRUE): the team's");
+    /* #99: only Slayer and the terminator ball rasterize the score; KotH printed its hill ticks ("You killed AceReddick (3444)") */
     game(&g, 0, 4);
     g.v.mode = MP_MODE_KING;
     m = mp_player_killed(&g, 0, 2);
     mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 2, &snd);
-    SAME(out, "You killed Jedi007", "KotH: no score");
+    SAME(out, "You killed AceReddick", "KotH: no score");
     g.tick += 30;
     m = mp_player_killed(&g, 0, 3);
     mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 3, &snd);
@@ -131,7 +131,7 @@ static void kill_feed(void) {
 
 static void names(void) {   /* Scholar's pick (docs/archive/multiplayer/MP_BOT_NAMES.md) */
     mp_game_t g;
-    static const char *const ffa[8] = { "Spartan", "Gad8008", "Jedi007", "Eggman", "Knuckles", "Amy", "Belladonna", "Valkyrie" };
+    static const char *const ffa[8] = { "Spartan", "Gad8008", "AceReddick", "Baronmind", "Knuckles", "Amy", "Belladonna", "Valkyrie" };
     game(&g, 0, 8);
     for (int p = 0; p < 8; p++) SAME(mp_hud_name(&g, p), ffa[p], "free for all: row = slot");
     /* #41: the CUSTOMISE NAME is the human's (8 characters at most); empty or none: Spartan */
@@ -153,11 +153,11 @@ static void names(void) {   /* Scholar's pick (docs/archive/multiplayer/MP_BOT_N
     mp_variant_slayer(&v, 1);
     mp_teams_fill(team, 8, 0);   /* the human on red: bots 1 3 5 7 blue, 2 4 6 red */
     mp_game_init(&g, &v, 8, team);
-    static const char *const red_own[8] = { "Spartan", "Jedi007", "Gad8008", "Knuckles", "Eggman", "Belladonna", "Amy", "Valkyrie" };
+    static const char *const red_own[8] = { "Spartan", "AceReddick", "Gad8008", "Knuckles", "Baronmind", "Belladonna", "Amy", "Valkyrie" };
     for (int p = 0; p < 8; p++) SAME(mp_hud_name(&g, p), red_own[p], "red odd rows, blue even; the fourth blue bot takes the free row");
     mp_teams_fill(team, 8, 1);   /* the human on blue: bots 1 3 5 7 red */
     mp_game_init(&g, &v, 8, team);
-    static const char *const blue_own[8] = { "Spartan", "Gad8008", "Jedi007", "Eggman", "Knuckles", "Amy", "Belladonna", "Valkyrie" };
+    static const char *const blue_own[8] = { "Spartan", "Gad8008", "AceReddick", "Baronmind", "Knuckles", "Amy", "Belladonna", "Valkyrie" };
     for (int p = 0; p < 8; p++) SAME(mp_hud_name(&g, p), blue_own[p], "four red bots on the odd rows, three blue on the even");
     CHECK(mp_hud_name(&g, 8)[0] == 0 && mp_hud_name(&g, -1)[0] == 0, "not a player: empty");
     /* network names by wire slot, 2 humans + 2 bots, as level.c fills them: each human's own name on both ends, every bot its wire row on both */
@@ -166,8 +166,8 @@ static void names(void) {   /* Scholar's pick (docs/archive/multiplayer/MP_BOT_N
           mp_hud_test_online(&g, me, 2, human, 4);
           SAME(mp_hud_name(&g, 0), human[me], "your own name, not the offline Spartan");
           SAME(mp_hud_name(&g, 1), human[me ^ 1u], "the other human's own name, never a bot row");
-          SAME(mp_hud_name(&g, 2), "Jedi007", "a bot's wire row, the same on both consoles");
-          SAME(mp_hud_name(&g, 3), "Eggman", "a bot's wire row, the same on both consoles");
+          SAME(mp_hud_name(&g, 2), "AceReddick", "a bot's wire row, the same on both consoles");
+          SAME(mp_hud_name(&g, 3), "Baronmind", "a bot's wire row, the same on both consoles");
       }
       char line[96]; int sound;
       mp_hud_test_online(&g, 0, 2, human, 4);
