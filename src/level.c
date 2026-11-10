@@ -49120,7 +49120,9 @@ static int mp_native_inventory_apply(void *ctx,const opence_authority_object_t *
 #include "net/opence_level_authority.inc"
 static int mp_native_record(void *ctx,const opence_dist_view_t *v,int batched) {
     mp_run_t *r=ctx;
-    return opence_authority_take(&r->native->authority,v,(int32_t)gameplay.tick,r->native->prediction.round_trip,batched);
+    const int result=opence_authority_take(&r->native->authority,v,(int32_t)gameplay.tick,r->native->prediction.round_trip,batched);
+    /* B-4: a callback or frame failure stops the authority and ends the match (world INVALID); an unsupported kind is a soft drop */
+    return result==OPENCE_AUTH_CALLBACK||result==OPENCE_AUTH_INVALID?OPENCE_WORLD_INVALID:result;
 }
 static void mp_native_stream_rebase(void *ctx) {
     opence_authority_stream_rebase(&((mp_run_t *)ctx)->native->authority);
@@ -49141,6 +49143,23 @@ static void mp_native_pin_owned_corpses(mp_run_t *r) {
             a->death_age=a->death_duration;
     }
 }
+/* B-5 / B-20 (review #239, #162): a respawn with every spawn row held reuses a corpse's row. Never the proxy of the local
+ * player (pose_actor: its mover, not a corpse), and a corpse whose death clip has ended first. A corpse still in its clip is
+ * taken only when no other dead actor is left (logged once); returns -1 when there is none. */
+static int reclaim_actor(const mp_run_t *r) {
+    int fallback=-1;
+    for (unsigned s=0;s<GP_MAX_ACTORS;s++) {
+        const gameplay_actor_t *a=&gameplay.actors[s];
+        if (!a->occupied || a->state!=GP_DEAD || (int)s==r->native->pose_actor) continue;
+        if (a->death_age>=a->death_duration) return (int)s;
+        if (fallback<0) fallback=(int)s;
+    }
+    if (fallback>=0) {
+        static int logged;
+        if (!logged) { logged=1; printf("crossplay: respawn reclaimed a corpse still in its death clip (logged once)\n"); }
+    }
+    return fallback;
+}
 static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facing,unsigned player,uint16_t *local) {
     unsigned row=0;
     for (;row<campaign.spawn_count;row++) {
@@ -49148,20 +49167,24 @@ static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facin
         while (s<GP_MAX_ACTORS && !(gameplay.actors[s].occupied && gameplay.actors[s].id==row)) s++;
         if (s==GP_MAX_ACTORS) break;
     }
-    /* Every row holds a body: a respawn takes the oldest corpse's row. Its object stays known
+    /* B-20: the player check comes before any row is released (a refused respawn must not leave a row without a body). */
+    int slot=mp_native_slot(r,player);
+    if (slot<0) return 0;
+    /* Every row holds a body: a respawn takes a corpse's row (reclaim_actor). Its object stays known
      * to the world, dropped, so the host's later delete cannot remove the new owner of the row. */
     if (row==campaign.spawn_count) {
-        unsigned s=0;
-        while (s<GP_MAX_ACTORS && !(gameplay.actors[s].occupied && gameplay.actors[s].state==GP_DEAD)) s++;
-        if (s==GP_MAX_ACTORS) return 0;
+        const int s=reclaim_actor(r);
+        if (s<0) return 0;
         opence_world_t *w=&r->native->world;
         for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++)
             if (w->object[i].active && !w->object[i].dropped && w->object[i].kind==OPENCE_WORLD_BIPED &&
-                w->object[i].local_unit==s) w->object[i].dropped=1;
-        row=gameplay.actors[s].id; gameplay.actors[s].occupied=0; campaign_set_dead(&campaign,row);
+                w->object[i].local_unit==(unsigned)s) w->object[i].dropped=1;
+        row=gameplay.actors[s].id;
+        /* the corpse shown for the row goes with the row, as mp_native_destroy does for a host delete */
+        const int corpse=corpse_find_by_actor(&corpse_pool,row);
+        if (corpse>=0) {corpse_remove(&corpse_pool,corpse);corpse_vis[corpse].valid=0;}
+        gameplay.actors[s].occupied=0; campaign_set_dead(&campaign,row);
     }
-    int slot=mp_native_slot(r,player);
-    if (slot<0) return 0;
     /* A row's previous body leaves a persistent record (position, health, dead). Reusing a row (the fourth body
      * of a match, once every earlier row has held one) must not inherit it: a dead record made gameplay_spawn
      * refuse the respawn (GP_SPAWN_DEAD) and the player stayed dead. */
@@ -49263,7 +49286,10 @@ static int mp_native_promote(mp_run_t *r,opence_player_inbox_t *p) {
 static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
     mp_run_t *r=ctx;
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
-    if (b->kind==OPENCE_WORLD_BIPED) printf("QADESTROY nid=%ld lu=%u owner=%u dropped=%d tick=%lu dead=%d pose_actor=%d\n",(long)b->native_id,(unsigned)b->local_unit,(unsigned)b->owner,(int)b->dropped,(unsigned long)gameplay.tick,(int)gameplay.player.dead,(int)r->native->pose_actor);
+    /* capped (review #240): one row per host delete of a body, at most 32 a boot, so a long match cannot flood the serial line */
+    static unsigned qa_destroy_rows;
+    if (b->kind==OPENCE_WORLD_BIPED && qa_destroy_rows<32u) { qa_destroy_rows++;
+        printf("QADESTROY nid=%ld lu=%u owner=%u dropped=%d tick=%lu dead=%d pose_actor=%d\n",(long)b->native_id,(unsigned)b->local_unit,(unsigned)b->owner,(int)b->dropped,(unsigned long)gameplay.tick,(int)gameplay.player.dead,(int)r->native->pose_actor); }
 #endif
     if (b->kind==OPENCE_WORLD_BIPED) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -49748,6 +49774,9 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         }
         r->native->lobby=native_probe;
         r->native->pose_actor=-1;
+        /* B-10 (review #239): the native match state (the world inside, +8756 B on SH-4 per PR #162) is heap taken here. One LOADRAM row
+         * after it gives the free RAM for the boot comparison (before = the previous stage row). Full serial only. */
+        if (serial_verbose) { char asset[48]; snprintf(asset,sizeof asset,"mp_native_t %u B",(unsigned)sizeof(mp_native_t)); load_ram_row("crossplay match",asset); }
     }
 #endif
 #else /* POC-ONLY BASELINE */

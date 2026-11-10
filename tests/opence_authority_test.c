@@ -217,15 +217,15 @@ static void actions_and_metadata(void) {
 static void failures_and_bounds(void) {
     uint8_t b[128];reset();opence_dist_view_t v=inventory(b,1,-1);
     memcpy(b+64,b,64);b[64+6]=4;v.count=2;v.size=128;
-    CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_INVALID && f.applied==0 && auth.active);
+    CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_INVALID && f.applied==0 && !auth.active);
     reset();v=inventory(b,1,-1);f.fail_resolve=1;
-    CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_CALLBACK && auth.active);
+    CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_CALLBACK && !auth.active);
     reset();v=inventory(b,1,-1);f.fail_read=1;
-    CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_CALLBACK && auth.active);
+    CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_CALLBACK && !auth.active);
     reset();v=inventory(b,1,-1);f.fail_limits=1;
-    CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_CALLBACK && auth.active);
+    CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_CALLBACK && !auth.active);
     reset();v=inventory(b,1,-1);f.fail_apply=1;
-    CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_CALLBACK && auth.active);
+    CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_CALLBACK && !auth.active);
     reset();v=inventory(b,1,-1);
     for(unsigned i=0;i<129;i++) {
         p32(b,0x90000u+i);v.tick=(int32_t)i;

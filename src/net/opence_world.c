@@ -69,8 +69,28 @@ static const opence_world_definition_t *definition(const opence_world_t *w, int3
         if (w->definition[i].native_id==id) return &w->definition[i];
     return NULL;
 }
+/* C1-1: the compact object loop finds a record's object by the low 16 bits of its id once per record. slot_hint[low byte]
+ * remembers the slot last found for that byte. The hint is verified on every use, never trusted: a stale or shared byte falls
+ * back to the scan. The scan is exact because one live object holds each 16-bit index (change() replaces by that index). */
+static opence_world_object_t *find_by_index(opence_world_t *w, uint16_t index) {
+    uint8_t *hint=&w->slot_hint[index&255u];
+    if (*hint) {
+        opence_world_object_t *b=&w->object[*hint-1u];
+        if (b->active && ((uint32_t)b->native_id&65535u)==index) return b;
+    }
+    for (unsigned j=0;j<OPENCE_WORLD_OBJECTS;j++)
+        if (w->object[j].active && ((uint32_t)w->object[j].native_id&65535u)==index) { *hint=(uint8_t)(j+1); return &w->object[j]; }
+    return NULL;
+}
+/* B-4: OPENCE_WORLD_INVALID from the record callback means the authority stopped (opence_authority.c failure): the match ends,
+ * as before PR #162. Any other refusal of a record stays a soft drop. */
+static int record_refused(opence_world_t *w, int result) {
+    return result==OPENCE_WORLD_INVALID?fail(w,OPENCE_WORLD_INVALID):soft(w,OPENCE_SOFT_RECORD);
+}
+/* E17 (review #239): a native destroy that fails keeps the entry: the body may still exist, so the world must not forget the id
+ * (a later create could then duplicate the body). Logged once (soft), and the next delete of the id retries. */
 static int destroy(opence_world_t *w, opence_world_object_t *b) {
-    if (!b->dropped && w->ops.destroy(w->user,b)!=1) soft(w,OPENCE_SOFT_DESTROY);
+    if (!b->dropped && w->ops.destroy(w->user,b)!=1) { soft(w,OPENCE_SOFT_DESTROY); return 0; }
     opence_player_state_forget(&w->players,w->ticket.revision,b->native_id,b->generation);
     memset(&w->object_chain[b-w->object],0,sizeof w->object_chain[0]);
     memset(b,0,sizeof *b); w->objects--;
@@ -105,7 +125,7 @@ static int change(opence_world_t *w, const opence_object_change_t *c, uint32_t t
     const opence_world_definition_t *d=definition(w,c->definition_id);
     if (!d) {
         soft(w,OPENCE_SOFT_DEFINITION);
-        if (same) { if (same->native_id==c->object_id) return 0; destroy(w,same); free_slot=same; }
+        if (same) { if (same->native_id==c->object_id) return 0; if (!destroy(w,same)) return 0; free_slot=same; }
         if (free_slot) placeholder(w,free_slot,c,tick,0);
         return 0;
     }
@@ -127,7 +147,7 @@ static int change(opence_world_t *w, const opence_object_change_t *c, uint32_t t
         same->changed_tick=tick; same->owner=c->owner_player; same->flags=c->flags;
         return result;
     }
-    if (same) { destroy(w,same); free_slot=same; }
+    if (same) { if (!destroy(w,same)) return 0; free_slot=same; }
     if (!free_slot || w->next_generation==UINT32_MAX) return soft(w,OPENCE_SOFT_CAPACITY);
     uint16_t local;
     if (w->ops.create(w->user,d,c,&local)!=1) {
@@ -166,18 +186,20 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
         /* The same facts as kind 5, in the compact form: one stream of records whose tables the earlier ones built. */
         opence_object_change_t c;
         size_t offset=0;
-        if (opence_dist_compact_begin(v,&w->compact)!=OPENCE_DIST_OK) { w->compact_bad++; return soft(w,OPENCE_SOFT_ROW); }
+        /* B-8: a reliable stream that broke in this generation applies nothing after it, and nothing else asks the host
+         * again. Ask for the object set (READY with retry; the lobby backs off 1, 2, 4 s), as the other object breaks do. */
+        if (opence_dist_compact_begin(v,&w->compact)!=OPENCE_DIST_OK) { w->compact_bad++; w->synchronized=0; w->retry_objects=1; return soft(w,OPENCE_SOFT_ROW); }
         if (w->object_clock && newer(w->object_tick,tick)) {
             /* (the records still pass through the tables: skipping them would leave the stream's state behind) */
             for (unsigned i=0;i<v->count;i++) {
                 const int r=opence_dist_compact_object(v,&offset,&w->compact,&c);
-                if (r==OPENCE_DIST_INVALID) { w->compact_bad++; return soft(w,OPENCE_SOFT_ROW); }
+                if (r==OPENCE_DIST_INVALID) { w->compact_bad++; w->synchronized=0; w->retry_objects=1; return soft(w,OPENCE_SOFT_ROW); }
             }
             return 0;
         }
         for (unsigned i=0;i<v->count;i++) {
             const int r=opence_dist_compact_object(v,&offset,&w->compact,&c);
-            if (r==OPENCE_DIST_INVALID) { w->compact_bad++; w->object_tick=tick; w->object_clock=1; return soft(w,OPENCE_SOFT_ROW); }
+            if (r==OPENCE_DIST_INVALID) { w->compact_bad++; w->object_tick=tick; w->object_clock=1; w->synchronized=0; w->retry_objects=1; return soft(w,OPENCE_SOFT_ROW); }
             if (r!=OPENCE_DIST_OK) { soft(w,OPENCE_SOFT_ROW); continue; }
             w->compact_records++;
             (void)change(w,&c,tick);
@@ -195,7 +217,7 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
         state.entries=w->compact.state; state.size=w->compact.state_size;
         if (w->ops.record) {
             int result=w->ops.record(w->user,&state,batched);
-            return result<0?soft(w,OPENCE_SOFT_RECORD):result;
+            return result<0?record_refused(w,result):result;
         }
         w->unapplied[OPENCE_DIST_RULES/32]|=UINT32_C(1)<<(OPENCE_DIST_RULES%32);
         return 0;
@@ -204,7 +226,7 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
     if (v->kind==OPENCE_DIST_COMPACT_KILLS||v->kind==OPENCE_DIST_COMPACT_ACTIONS) return 0;
     if (v->kind==OPENCE_DIST_COMPACT_UNITS) {
         /* Unit states as delta chains: each record rebuilt as a legacy kind 2 entry, then read as such. */
-        uint8_t legacy[OPENCE_COMPACT_UNITS_PER_VIEW*OPENCE_COMPACT_UNIT_LEGACY_MAX];
+        uint8_t (*legacy)[OPENCE_WORLD_SCRATCH_BYTES]=&w->compact_scratch;
         size_t offset=0,used=0;
         unsigned n=0;
         for (unsigned i=0;i<v->count;i++) {
@@ -215,25 +237,25 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
             if (r!=OPENCE_DIST_OK) { soft(w,OPENCE_SOFT_ROW); continue; }
             if (!one_size) { w->dg_unit_drops++; continue; }
             if (n>=OPENCE_COMPACT_UNITS_PER_VIEW) { soft(w,OPENCE_SOFT_ROW); continue; }
-            memcpy(legacy+used,one,one_size); used+=one_size; n++;
+            memcpy((*legacy)+used,one,one_size); used+=one_size; n++;
         }
         w->dg_units+=n; COMPACT_DIAG(w,w->dg_units,"units");
         if (!n) return 0;
         opence_dist_view_t legacy_view=*v;
-        legacy_view.kind=OPENCE_DIST_UNITS; legacy_view.count=(uint8_t)n; legacy_view.entries=legacy; legacy_view.size=used;
+        legacy_view.kind=OPENCE_DIST_UNITS; legacy_view.count=(uint8_t)n; legacy_view.entries=*legacy; legacy_view.size=used;
         return take_view(w,&legacy_view,batched);
     }
     if (v->kind==OPENCE_DIST_COMPACT_OBJECT_STATES) {
         /* Object states as delta chains (one per object slot): rebuilt as legacy kind 6 entries, read as such. */
-        uint8_t legacy[OPENCE_COMPACT_OBJECTS_PER_VIEW*OPENCE_COMPACT_OBJECT_LEGACY];
+        uint8_t (*legacy)[OPENCE_WORLD_SCRATCH_BYTES]=&w->compact_scratch;
         size_t offset=0;
         unsigned n=0;
-        int accepted=0;
+        int accepted=0, broken=0;
         for (unsigned i=0;i<=v->count;i++) {
             if (i==v->count || n==OPENCE_COMPACT_OBJECTS_PER_VIEW) {
                 if (n) {
                     opence_dist_view_t legacy_view=*v;
-                    legacy_view.kind=OPENCE_DIST_OBJECT_STATES; legacy_view.count=(uint8_t)n; legacy_view.entries=legacy;
+                    legacy_view.kind=OPENCE_DIST_OBJECT_STATES; legacy_view.count=(uint8_t)n; legacy_view.entries=*legacy;
                     legacy_view.size=(size_t)n*OPENCE_COMPACT_OBJECT_LEGACY;
                     accepted+=take_view(w,&legacy_view,batched)>0;
                     n=0;
@@ -242,18 +264,28 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
             }
             uint16_t index=0;
             struct dce_object_chain *chain=NULL;
-            if (opence_dist_compact_object_index(v,offset,&index)!=OPENCE_DIST_OK) { w->compact_bad++; soft(w,OPENCE_SOFT_ROW); break; }
-            for (unsigned j=0;j<OPENCE_WORLD_OBJECTS;j++)
-                if (w->object[j].active && ((uint32_t)w->object[j].native_id&65535u)==index) { chain=&w->object_chain[j]; break; }
+            /* A record that cannot be read ends the frame: its length is unknown, so the rest is lost. */
+            if (opence_dist_compact_object_index(v,offset,&index)!=OPENCE_DIST_OK) { w->compact_bad++; soft(w,OPENCE_SOFT_ROW); broken=1; break; }
+            { opence_world_object_t *b=find_by_index(w,index); if (b) chain=&w->object_chain[b-w->object]; }
             size_t one_size=0;
-            const int r=opence_dist_compact_object_state(v,&offset,chain,legacy+(size_t)n*OPENCE_COMPACT_OBJECT_LEGACY,&one_size,&w->need_keys);
-            if (r==OPENCE_DIST_INVALID) { w->compact_bad++; soft(w,OPENCE_SOFT_ROW); break; }
+            const int r=opence_dist_compact_object_state(v,&offset,chain,(*legacy)+(size_t)n*OPENCE_COMPACT_OBJECT_LEGACY,&one_size,&w->need_keys);
+            if (r==OPENCE_DIST_INVALID) { w->compact_bad++; soft(w,OPENCE_SOFT_ROW); broken=1; break; }
             if (r!=OPENCE_DIST_OK) { soft(w,OPENCE_SOFT_ROW); continue; }
             if (!one_size) { w->dg_object_drops++; continue; }
             w->dg_objects++; n++;
         }
+        /* B-2: the records decoded before a broken one already advanced their delta chains (opence_dist_compact_object_state),
+         * so they are applied now, not dropped with the break. Then the world asks the host for a resync, as the legacy
+         * object path does for a missing object (synchronized=0, retry_objects=1: the lobby sends READY with the retry flag). */
+        if (n) {
+            opence_dist_view_t legacy_view=*v;
+            legacy_view.kind=OPENCE_DIST_OBJECT_STATES; legacy_view.count=(uint8_t)n; legacy_view.entries=*legacy;
+            legacy_view.size=(size_t)n*OPENCE_COMPACT_OBJECT_LEGACY;
+            accepted+=take_view(w,&legacy_view,batched)>0;
+        }
+        if (broken) { w->synchronized=0; w->retry_objects=1; }
         COMPACT_DIAG(w,w->dg_objects,"objectstates");
-        return accepted?1:0;
+        return broken?0:(accepted?1:0);
     }
     if (v->kind==OPENCE_DIST_OBJECT_STATES) {
         for (unsigned i=0;i<v->count;i++) {
@@ -294,7 +326,7 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
     if (v->kind==75||v->kind==79||v->kind==81||v->kind==82||v->kind==84||v->kind==85||v->kind==88||v->kind==89) return 0;
     if (w->ops.record) {
         int result=w->ops.record(w->user,v,batched);
-        return result<0?soft(w,OPENCE_SOFT_RECORD):result;
+        return result<0?record_refused(w,result):result;
     }
     /* This adapter is a private read-only world probe, not a game client.
      * Shape-checked non-world facts remain explicitly unapplied. The caller
@@ -405,7 +437,7 @@ int opence_world_close(opence_world_t *w) {
 #endif
     int okay=1;
     if (w->active) for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++)
-        if (w->object[i].active && destroy(w,&w->object[i])<0) okay=0;
+        if (w->object[i].active && !destroy(w,&w->object[i])) okay=0;
     w->active=0; w->synchronized=0;
     opence_player_state_close(&w->players);
     return okay;
