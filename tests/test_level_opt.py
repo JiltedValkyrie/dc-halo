@@ -1,5 +1,5 @@
 """LEVEL_MODELS_O3 (Makefile, src/level_opt.h, src/level_pv.h; tracker F-LEVEL-O3): the A/B build switch that puts level.c's 20 hot draw functions at -O3.
-  SourcePin   the default is 0, the -D flag exists only inside its `ifeq`, the stamp rebuilds level.o, mk/mp.mk mirrors it; the 20 hot and 8 display tags sit each on
+  SourcePin   the default is 1 (her yes 2026-11-10; =0 is the escape), the -D flag exists only inside its `ifeq`, the stamp rebuilds level.o, mk/mp.mk mirrors it; the 20 hot and 8 display tags sit each on
               its own line above its function; level_pv.h is read only with the switch on, and draw_part's twelve part_vertices calls keep their text.
   DisplayLock the a10 F78 / F82 displays (AGENTS.md FROZEN) on the SH-4 compiler (KOS_CC_BASE / KOS_BASE / MINGW_BIN, environment or config/config.local): level.c
               built OFF, ON and PROOF (ON's layout with no hot tag: every caller at -O2). texanim_object / texanim_part / texanim_part_apply / texanim_detail_uv are the
@@ -37,9 +37,30 @@ def tagged(tag):
     return re.findall(r"^" + tag + r"\n[\w ()*]*?(?!__attribute__)\b(\w+)\(", LEVEL, re.M)
 
 
+def strip_source(src):
+    """level.c without comments and string literals (their braces and parentheses are not code); newlines kept."""
+    src = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group()), src, flags=re.S)
+    src = re.sub(r"//[^\n]*", "", src)
+    return re.sub(r'"(?:\.|[^"\\n])*"', '""', src)
+
+
+def function_body(src, name):
+    """The brace-matched body of `name`'s definition (it starts in column 0), None when level.c does not define it."""
+    m = re.search(r"^[A-Za-z_][^\n;#]*\b" + re.escape(name) + r"\([^;{}]*\)\s*\{", src, re.M)
+    if not m:
+        return None
+    depth, i = 1, m.end()
+    while depth and i < len(src):
+        depth += (src[i] == "{") - (src[i] == "}")
+        i += 1
+    return src[m.end():i]
+
+
 class SourcePin(unittest.TestCase):
-    def test_default_off(self):
-        self.assertIn("\nLEVEL_MODELS_O3 ?= 0\n", MAKEFILE)
+    def test_default_on_with_zero_as_the_escape(self):
+        self.assertIn("\nLEVEL_MODELS_O3 ?= 1\n", MAKEFILE)   # ?= : a make argument or environment value (=0) still wins
+        self.assertNotIn("LEVEL_MODELS_O3 ?= 0", MAKEFILE)
+        self.assertIn("LEVEL_MODELS_O3=0 is the A/B escape", MAKEFILE)   # level_opt.h keeps default 0: a host compile without the Makefile flag is the -O2 code
         header = (ROOT / "src/level_opt.h").read_text(encoding="utf-8")
         for key in ("LEVEL_MODELS_O3", "LEVEL_OPT_PROOF"):
             self.assertRegex(header, rf"#ifndef {key}[^\n]*\n#define {key} 0\n#endif\n")
@@ -58,6 +79,22 @@ class SourcePin(unittest.TestCase):
         self.assertEqual(sorted(tagged("LEVEL_HOT")), sorted(HOT))
         self.assertEqual(sorted(tagged("LEVEL_DISPLAY")), sorted(DISPLAY))
         self.assertNotRegex(LEVEL, r"^(?:LEVEL_HOT|LEVEL_DISPLAY) ")
+
+    def test_display_callees_are_not_in_the_o3_list(self):
+        """Parity's pin: an -O2 display function (F78 / F82) must not call into -O3 code. Every function level.c defines that a display function calls, transitively,
+        is followed; none of them is one of the 20 LEVEL_HOT functions. (A callee inlined into the display function is -O2 with it; one called out of line is checked here.)"""
+        src = strip_source(LEVEL)
+        seen, todo = set(DISPLAY), list(DISPLAY)
+        while todo:
+            fn = todo.pop()
+            body = function_body(src, fn)
+            self.assertIsNotNone(body, f"{fn} is not defined in level.c")
+            for callee in set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", body)) - seen:
+                if function_body(src, callee) is not None:
+                    seen.add(callee)
+                    todo.append(callee)
+        self.assertEqual(sorted(seen & set(HOT)), [], "a display function reaches an -O3 function")
+        self.assertGreater(len(seen), len(DISPLAY), "the walk found no helper at all: the parser, not the code, is wrong")
 
     def test_part_vertices_wrappers(self):
         self.assertIn('#if LEVEL_MODELS_O3\n#include "level_pv.h"', LEVEL)

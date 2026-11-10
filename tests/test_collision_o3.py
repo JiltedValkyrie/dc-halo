@@ -1,5 +1,5 @@
 """COLLISION_O3 (Makefile, tracker F-COLLISION-O3): the A/B switch that builds the walk and trace objects at -O3. Source rules only (make does not run here):
-the default is 0, -O3 is added only inside `ifeq ($(COLLISION_O3),1)`, the list is the five collision objects, the stamp rebuilds them, and mk/mp.mk mirrors the same list."""
+the default is 1 (her yes 2026-11-10), COLLISION_O3=0 is the A/B escape, -O3 is added only inside `ifeq ($(COLLISION_O3),1)`, the list is the five collision objects, the stamp rebuilds them, and mk/mp.mk mirrors the same list."""
 import re
 import unittest
 from pathlib import Path
@@ -11,8 +11,10 @@ OBJS = "build/bipmove.o build/collision.o build/objcoll.o build/actor_mover.o bu
 
 
 class CollisionO3(unittest.TestCase):
-    def test_default_off(self):
-        self.assertIn("\nCOLLISION_O3 ?= 0\n", MAKEFILE)
+    def test_default_on_with_zero_as_the_escape(self):
+        self.assertIn("\nCOLLISION_O3 ?= 1\n", MAKEFILE)   # ?= : a make argument or environment value (=0) still wins
+        self.assertNotIn("COLLISION_O3 ?= 0", MAKEFILE)
+        self.assertIn("COLLISION_O3=0 is the A/B escape", MAKEFILE)
 
     def test_o3_only_inside_the_switch(self):
         for text, objs in ((MAKEFILE, "$(COLLISION_O3_OBJS)"), (MP, "$(MP_COLLISION_O3_OBJS)")):

@@ -231,6 +231,17 @@ the Recycle Bin and build again. Saved: about 238 MB (campaign only) or about 1,
 
 Staging a map (`build_map.py --stage`) writes the BSPs named in `tools/assets/pack_bsp.py` `PACKED_BSPS` (a50_muster, a50_hangar) to the disc with 20 B vertices instead of 32 B (DCBS version 8); `assets_build` keeps the float file. A memory cut in every play mode (not a disc profile cut): muster -1,127,304 B, hangar -959,528 B of main RAM. Positions on a 1/1024 wu grid (hangar's widest chunks 1/256), no rebake.
 
+## Compiler flags: -O3 on by default (her yes 2026-11-10)
+
+Two build switches are ON for every image, TESTER and PARITYTEST included (she ran the b9 -O3 PARITYTEST: it runs well, and the a10 command display and nav wall screens look fine by eye). Both are a relink, no bake; mk/mp.mk follows the Makefile, so the MP ELF has them too.
+
+| Switch | What it does | ELF text (measured, kos-cc 15.2) |
+|---|---|---|
+| `COLLISION_O3` (default 1; tracker F-COLLISION-O3) | the walk and trace objects (`bipmove`, `collision`, `objcoll`, `actor_mover`, `devices`) at `-O3` | +18,112 B |
+| `LEVEL_MODELS_O3` (default 1; tracker F-LEVEL-O3, `src/level_opt.h`) | `level.c`'s 20 hot draw functions at `-O3`; the F78 / F82 display paths stay at their `-O2` code | +44,576 B |
+
+Together +62,688 B resident text with no offset, data / bss 0, VRAM 0, AICA 0. **Not measured with -O3 yet:** the HEAP-after-load FREE rows (a10, a50 muster, a50 hangar, one MP map; the gate is at least 2,048 KB free). The earlier 'a10 heap about 2,289 KB' figure is unverified (no b9 log exists). The first PARITYTEST image boot must log the LOADRAM / HEAP after load rows; if any of them is under 2,048 KB the defaults go back to 0. A/B escape: `make COLLISION_O3=0 LEVEL_MODELS_O3=0 ...` (a make argument or an environment value) builds the old `-O2` code; each switch has its own stamp, so a changed value rebuilds exactly its objects.
+
 ## Serial log tier
 
 `SERIAL_VERBOSE` picks the image's default (`src/serial_tier.h`, tracker F-SERIAL-TIER). `1`, FULL: every row. `0`, QUIET: errors and one line summaries, about 4 KB of the 40 KB a map load prints (a30, b25 log). Rows leave at 115200 baud, about 87 us a byte (measured in Flycast, 1081 B 94 ms; on a console with no cable it is read from KOS `scif.c`, not measured), so FULL costs about 3 s a load.

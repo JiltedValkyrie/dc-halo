@@ -200,10 +200,10 @@ COLD_OBJS += build/loading.o build/main.o build/menu_sink_frame.o build/menu_sin
 COLD_OBJS += build/menu_draw.o
 $(COLD_OBJS): EXTRA_CFLAGS += -Os
 $(COLD_OBJS): Makefile
-# COLLISION_O3=1 (make argument or environment; tracker F-COLLISION-O3, A/B test images only, never a numbered image without her yes): the walk and trace objects at -O3
-# (collision is 29 % of one a50 frame; ELF text +18.1 KB, data / bss 0). 0, the default, adds nothing: every compile command is the one before this switch. EXTRA_CFLAGS comes after
+# COLLISION_O3 (make argument or environment; tracker F-COLLISION-O3): the walk and trace objects at -O3, ON by default since her yes 2026-11-10 (b9 PARITYTEST ran well); COLLISION_O3=0 is the A/B escape
+# (collision is 29 % of one a50 frame; ELF text +18.1 KB, data / bss 0). =0 adds nothing: every compile command is the one before this switch. EXTRA_CFLAGS comes after
 # OPTFLAGS, so -O3 wins. Its own stamp rebuilds these objects (and the MP ELF's, mk/mp.mk) whenever the value changes.
-COLLISION_O3 ?= 0
+COLLISION_O3 ?= 1
 COLLISION_O3_OBJS = build/bipmove.o build/collision.o build/objcoll.o build/actor_mover.o build/devices.o
 COLLISION_O3_STAMP = build/collision_o3_stamp.txt
 $(COLLISION_O3_STAMP): FORCE
@@ -214,10 +214,10 @@ $(COLLISION_O3_OBJS): $(COLLISION_O3_STAMP)
 ifeq ($(COLLISION_O3),1)
 $(COLLISION_O3_OBJS): EXTRA_CFLAGS += -O3
 endif
-# LEVEL_MODELS_O3=1 (make argument or environment; tracker F-LEVEL-O3, A/B test images only, never a numbered image without her yes; src/level_opt.h): level.c's 20 hot
-# draw functions at -O3 (ELF text +44.6 KB, data / bss 0), the a10 F78 / F82 display paths kept at their -O2 code (tests/test_level_opt.py). 0, the default, adds nothing:
+# LEVEL_MODELS_O3 (make argument or environment; tracker F-LEVEL-O3; src/level_opt.h): ON by default since her yes 2026-11-10 (b9 PARITYTEST ran well, a10 displays checked by eye); LEVEL_MODELS_O3=0 is the A/B escape. level.c's 20 hot
+# draw functions at -O3 (ELF text +44.6 KB, data / bss 0), the a10 F78 / F82 display paths kept at their -O2 code (tests/test_level_opt.py). =0 adds nothing:
 # every compile command is the one before this switch. Its own stamp rebuilds level.o (and the MP ELF's, mk/mp.mk) whenever the value changes. A relink, no bake.
-LEVEL_MODELS_O3 ?= 0
+LEVEL_MODELS_O3 ?= 1
 LEVEL_OPT_STAMP = build/level_opt_stamp.txt
 $(LEVEL_OPT_STAMP): FORCE
 	@mkdir -p build
