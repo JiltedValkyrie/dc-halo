@@ -820,10 +820,6 @@ int opence_dist_compact_state(const opence_dist_view_t *view, opence_compact_t *
 
 /* ---------- network version 42: the datagram forms (kinds 99 and 100) rewritten as legacy entries */
 
-static void c_put16(uint8_t *p, uint16_t x) { p[0] = (uint8_t)x; p[1] = (uint8_t)(x >> 8); }
-static void c_put32(uint8_t *p, uint32_t x) { c_put16(p, (uint16_t)x); c_put16(p + 2, (uint16_t)(x >> 16)); }
-static void c_putf(uint8_t *p, float f) { uint32_t x; memcpy(&x, &f, 4); c_put32(p, x); }
-
 /* Security review S3-1 / S3-2 (2026-11-09): dce_compact.c (the server's codec, a byte copy) commits a decoded record as its chain's new base before
  * this client validates it. So a record refused here, or one whose position left the 24-bit range a key can carry (a dead unit's position is in no
  * legacy entry, so no other check sees it), takes its chain down at once (valid 0) and asks for keys: no later delta builds on a refused base,
@@ -856,18 +852,18 @@ int opence_dist_compact_unit(const opence_dist_view_t *view, size_t *offset, str
     if (!(u.flags & OPENCE_UNIT_ALIVE)) {
         if (u.parts & OPENCE_UNIT_KILLER) out[at++] = u.killer;
     } else {
-        c_put32(out + at, u.unit_index); at += 4;
-        if (u.parts & OPENCE_UNIT_RIDING) { c_put32(out + at, u.vehicle_index); c_put16(out + at + 4, (uint16_t)u.seat); at += 6; }
+        w32(out + at, u.unit_index); at += 4;
+        if (u.parts & OPENCE_UNIT_RIDING) { w32(out + at, u.vehicle_index); w16(out + at + 4, (uint16_t)u.seat); at += 6; }
         if (u.flags & OPENCE_UNIT_PLACED) {
-            for (i = 0; i < 3; ++i) { c_putf(out + at, dce_position_dequantize(u.position[i])); at += 4; }
-            for (i = 0; i < 3; ++i) { c_put16(out + at, (uint16_t)u.velocity[i]); at += 2; }
-            for (i = 0; i < 3; ++i) { c_put16(out + at, (uint16_t)u.forward[i]); at += 2; }
-            if (u.parts & OPENCE_UNIT_UP) for (i = 0; i < 3; ++i) { c_put16(out + at, (uint16_t)u.up[i]); at += 2; }
+            for (i = 0; i < 3; ++i) { wf32(out + at, dce_position_dequantize(u.position[i])); at += 4; }
+            for (i = 0; i < 3; ++i) { w16(out + at, (uint16_t)u.velocity[i]); at += 2; }
+            for (i = 0; i < 3; ++i) { w16(out + at, (uint16_t)u.forward[i]); at += 2; }
+            if (u.parts & OPENCE_UNIT_UP) for (i = 0; i < 3; ++i) { w16(out + at, (uint16_t)u.up[i]); at += 2; }
         }
-        if (u.flags & OPENCE_UNIT_PREDICTED) { c_put16(out + at, (uint16_t)u.predicted); at += 2; }
-        c_put16(out + at, u.body); c_put16(out + at + 2, u.shield); at += 4;
-        if (u.parts & OPENCE_UNIT_DAMAGE) for (k = 0; k < 4; ++k) { c_put16(out + at, u.damage[k]); at += 2; }
-        if (u.parts & OPENCE_UNIT_POWERUPS) for (k = 0; k < 2; ++k) { c_put16(out + at, (uint16_t)u.powerups[k]); at += 2; }
+        if (u.flags & OPENCE_UNIT_PREDICTED) { w16(out + at, (uint16_t)u.predicted); at += 2; }
+        w16(out + at, u.body); w16(out + at + 2, u.shield); at += 4;
+        if (u.parts & OPENCE_UNIT_DAMAGE) for (k = 0; k < 4; ++k) { w16(out + at, u.damage[k]); at += 2; }
+        if (u.parts & OPENCE_UNIT_POWERUPS) for (k = 0; k < 2; ++k) { w16(out + at, (uint16_t)u.powerups[k]); at += 2; }
         if (u.parts & OPENCE_UNIT_CAMOUFLAGE) { out[at++] = u.unit_flags; out[at++] = u.camouflage; }
     }
     /* what a native sender can make: the checks of the legacy decoder, on this one entry */
@@ -913,12 +909,12 @@ int opence_dist_compact_object_state(const opence_dist_view_t *view, size_t *off
     if (!c_position_ok(o.position)) { chain->valid = 0; *need_keys = 1; return OPENCE_DIST_ROUTE; }
     /* the legacy object state entry (44 B, opence_dist_object_state's layout) */
     memset(out, 0, OPENCE_COMPACT_OBJECT_LEGACY);
-    c_put32(out, o.object_index); out[4] = o.flags; c_put16(out + 6, (uint16_t)o.time);
-    for (i = 0; i < 3; ++i) c_putf(out + 8 + i * 4, dce_position_dequantize(o.position[i]));
+    w32(out, o.object_index); out[4] = o.flags; w16(out + 6, (uint16_t)o.time);
+    for (i = 0; i < 3; ++i) wf32(out + 8 + i * 4, dce_position_dequantize(o.position[i]));
     dce_axes_unpack(o.axes, f, up);
     for (i = 0; i < 3; ++i) {
-        c_put16(out + 20 + i * 2, (uint16_t)c_axis(f[i])); c_put16(out + 26 + i * 2, (uint16_t)c_axis(up[i]));
-        c_put16(out + 32 + i * 2, (uint16_t)o.velocity[i]); c_put16(out + 38 + i * 2, (uint16_t)o.angular_velocity[i]);
+        w16(out + 20 + i * 2, (uint16_t)c_axis(f[i])); w16(out + 26 + i * 2, (uint16_t)c_axis(up[i]));
+        w16(out + 32 + i * 2, (uint16_t)o.velocity[i]); w16(out + 38 + i * 2, (uint16_t)o.angular_velocity[i]);
     }
     memset(&one, 0, sizeof(one));
     one.entries = out; one.size = OPENCE_COMPACT_OBJECT_LEGACY; one.count = 1; one.kind = OPENCE_DIST_OBJECT_STATES;

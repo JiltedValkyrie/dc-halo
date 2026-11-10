@@ -33,9 +33,9 @@ enum opence_dist_kind {
     OPENCE_DIST_INPUTS = 14, OPENCE_DIST_ACTIONS = 15,
     OPENCE_DIST_BATCH = 16, OPENCE_DIST_NOTICE = 17, OPENCE_DIST_PINGS = 19,
     OPENCE_DIST_AIM_ASSIST = 90, OPENCE_DIST_SHIELD_EFFECTS = 91,
-    OPENCE_DIST_CLIENT_BUILD = 92, OPENCE_DIST_FIRE_ORIGINS = 93 /* OpenCE network_distributed.h:151; 8 B entry, network_damage.c:361-369 */,
-    /* network version 42 (dce_compact.h): the host's compact forms. 96 and 98 are read here; 97, 99 and 100
-     * (kills, unit states, object states) are reserved and ignored until they are. */
+    OPENCE_DIST_CLIENT_BUILD = 92, OPENCE_DIST_FIRE_ORIGINS = 93, /* OpenCE network_distributed.h:151; 8 B entry, network_damage.c:361-369 */
+    /* network version 42 (dce_compact.h): the host's compact forms. 96, 98, 99 and 100 are read here; 97 (kills) and 101
+     * (relayed actions) are host presentation this client ignores. */
     OPENCE_DIST_COMPACT_OBJECTS = 96, OPENCE_DIST_COMPACT_KILLS = 97, OPENCE_DIST_COMPACT_STATE = 98,
     OPENCE_DIST_COMPACT_UNITS = 99, OPENCE_DIST_COMPACT_OBJECT_STATES = 100, OPENCE_DIST_COMPACT_ACTIONS = 101
 };

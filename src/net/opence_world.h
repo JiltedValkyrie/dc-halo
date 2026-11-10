@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native world ownership, OpenCE899219cc network_objects.c:2370-2520 and
  * network_distributed.c:2608-2740. No allocation, I/O, sockets or simulation.
- * Lives in the match-only navigation union. All object handles come from
+ * Lives in level.c's mp_native_t (its own heap block with the POC, inside the match's mp_run_t without). All object handles come from
  * successful real game constructors, never receipt of a network create alone. */
 #ifndef DCE_OPENCE_WORLD_H
 #define DCE_OPENCE_WORLD_H
@@ -121,10 +121,8 @@ int opence_world_resolve(void *, int32_t, opence_player_object_t *);
 
 _Static_assert(sizeof(opence_world_object_t)==32, "native object binding budget");
 _Static_assert(sizeof(opence_world_definition_t)==12, "native definition budget");
-/* Budget: 5632 before network v42 (the world sits inside the match union, beside the nav state, in builds without the
- * POC; with the POC it is heap-allocated under mp_native_t's 96 KB ceiling in level.c). v42 adds the compact stream
- * state: 2448 B (opence_compact_t) + 16 B of counters = 2464 B, and the datagram chains (16 unit chains 1152 B + 128
- * object chains 5120 B + flag and counters 20 B = 6292 B). SH-4: 5248 -> 7712 -> 14004 B; a 64-bit host measures 32 B more. */
-/* C1-1 adds slot_hint[256] (+256 B): 14004 -> 14260 B on SH-4. B-9 (rework) adds compact_scratch (+1056 B): 15316 B on SH-4, heap in mp_native_t only. */
+/* Budget, SH-4 (a 64-bit host measures 32 B more): 5248 B before network v42; v42 adds the compact stream state (opence_compact_t
+ * 2448 B + 16 B of counters), the datagram chains (16 unit chains 1152 B + 128 object chains 5120 B + flag and counters 20 B),
+ * slot_hint (C1-1, 256 B) and compact_scratch (B-9, 1056 B): 15316 B, inside mp_native_t (96 KB ceiling with the POC, level.c). */
 _Static_assert(sizeof(opence_world_t)<=15360, "native world budget (5632 + the v42 compact stream state and datagram chains, + the slot hint)");
 #endif
