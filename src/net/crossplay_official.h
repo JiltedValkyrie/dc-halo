@@ -6,7 +6,7 @@
  *   invite: 64 lowercase hex. The first 32 are the hash of the host's key, which a tunnel
  *           join proves, so a name or a copied row earns nothing; the rest is the token.
  *   name:   1 to 15 printable ASCII characters (the wire's name length), no tab.
- * Line 1 is the broadband official server; the modem profile pins every line, in order.
+ * Every line is an official server, broadband and modem alike (owner 2026-11-10); the modem profile joins only those with crossplay on.
  * Any bad line, a blank line, a repeated key hash or more than 4 lines refuses the whole
  * file. No file or a refused file: no official server on this disc.
  * No address: the invite reaches the server wherever it runs. */
@@ -39,9 +39,9 @@ size_t crossplay_platform_pins(char *out, size_t cap);
 void crossplay_official_load(void);
 unsigned crossplay_official_count(void);
 const crossplay_official_pin_t *crossplay_official_get(unsigned index); /* NULL past count */
-/* Broadband: line 1 is the one official server. */
+/* Every line of the file is an official server, broadband and modem alike (owner 2026-11-10). */
 int crossplay_official_exists(void);
-int crossplay_official_is(const char *invite);
-/* Modem profile: index of the pin this invite proves (key hash), or -1. */
+int crossplay_official_is(const char *invite);   /* the key hash of any pin */
+/* Index of the pin this invite proves (key hash), or -1. */
 int crossplay_official_pin(const char *invite);
 #endif

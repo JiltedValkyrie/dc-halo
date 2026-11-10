@@ -53,8 +53,7 @@ const crossplay_official_pin_t *crossplay_official_get(unsigned index) {
 }
 int crossplay_official_exists(void) { return official.count > 0; }
 int crossplay_official_is(const char *invite) {
-    return crossplay_official_exists() && invite && strlen(invite) == CROSSPLAY_OFFICIAL_INVITE_HEX &&
-        !memcmp(invite, official.pins[0].invite, CROSSPLAY_OFFICIAL_HASH_HEX);
+    return crossplay_official_pin(invite) >= 0;   /* every line of the file, broadband and modem alike (owner 2026-11-10) */
 }
 int crossplay_official_pin(const char *invite) {
     if (!invite || strlen(invite) != CROSSPLAY_OFFICIAL_INVITE_HEX) return -1;
