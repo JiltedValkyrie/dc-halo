@@ -390,8 +390,8 @@ int main(void) {
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM &&
            b.video.reflection_environment == VIDEO_REFL_FULL && b.video.reflection_vehicles == VIDEO_REFL_OFF &&
-           b.video.reflection_armour == VIDEO_REFL_MEDIUM && b.video.object_lighting == VIDEO_LIGHTING_DEFAULT &&
-           b.video.object_shadows == VIDEO_SHADOW_DEFAULT && b.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_DEFAULT);
+           b.video.reflection_armour == VIDEO_REFL_MEDIUM && b.video.object_lighting == VIDEO_LIGHTING_BALANCED &&   /* a v6 blob does not hold lighting or reflection distance: they stay at the new Balanced's */
+           b.video.object_shadows == VIDEO_SHADOW_DEFAULT && b.video.reflection_distance == VIDEO_REFLECTION_BALANCED);
     blob[310] = 0;   /* quality OFF: nothing reflects */
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.reflection_environment == VIDEO_REFL_OFF &&
@@ -554,10 +554,10 @@ int main(void) {
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.particles == 2);
     menu_init(&a);
-    a.video.particles = 2;   /* hand-picked 128 on Balanced at v20: stays */
+    a.video.particles = 1;   /* hand-picked 64 on Balanced (128 since 2026-11-10) at v20: stays */
     settings_pack(&a, blob); blob[4] = 20;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.particles == 2 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.particles == 1 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
     a.video.particles = VIDEO_PARTICLE_XTREME;   /* the new value survives a round trip */
     settings_pack(&a, blob);
     menu_init(&b);
@@ -667,10 +667,10 @@ int main(void) {
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     assert(a.video.draw_distance == VIDEO_DRAW_DYNAMIC && video_detail_distance[a.video.detail_distance] == 16.0f &&
            video_object_distance[a.video.object_distance] == 16.0f &&
-           a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_reflection_distance[a.video.reflection_distance] == 12.0f &&
+           a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_reflection_distance[a.video.reflection_distance] == 9.0f &&   /* her values 2026-11-10: 27 m, ROOM + LAMPS, 128 */
            a.video.reflection_armour == VIDEO_REFL_FULL && a.video.reflection_vehicles == VIDEO_REFL_BASIC &&
-           a.video.reflection_environment == VIDEO_WALL_GLASS && a.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && a.video.object_detail == VIDEO_OBJECT_DYNAMIC &&
-           a.video.particles == 1 && a.video.flash_objects && a.video.anti_aliasing == VIDEO_AA_2X && a.video.armour_detail);
+           a.video.reflection_environment == VIDEO_WALL_GLASS && a.video.object_lighting == VIDEO_LIGHTING_BALANCED && a.video.object_detail == VIDEO_OBJECT_DYNAMIC &&
+           a.video.particles == VIDEO_PARTICLE_BALANCED && a.video.shader_water == VIDEO_WATER_BALANCED && a.video.flash_objects && a.video.anti_aliasing == VIDEO_AA_2X && a.video.armour_detail);
     a.video.draw_distance = VIDEO_DRAW_INDEX(60); a.video.detail_distance = 2; a.video.bump_distance = 2; a.video.object_distance = 3;
     a.video.object_shadows = 2; a.video.reflection_distance = 1; a.video.reflection_armour = VIDEO_REFL_MEDIUM;   /* the v27 Balanced */
     a.video.object_detail = VIDEO_OBJECT_BALANCED;   /* MEDIUM, as the old Balanced stored it */
@@ -942,17 +942,17 @@ int main(void) {
     {
         const video_preset_t *nb = &video_presets[VIDEO_PRESET_DEFAULT];
         assert(nb->object_distance == 1 && video_object_distance[1] == 16.0f && nb->object_shadows == VIDEO_SHADOW_FOGGY_HILL &&
-               nb->reflection_distance == 2 && video_reflection_distance[2] == 12.0f);
-        assert(nb->draw_distance == VIDEO_DRAW_DYNAMIC && nb->detail_distance == 5 && nb->bump_distance == 1 && nb->particles == 1 && nb->object_lighting == VIDEO_LIGHTING_LIGHTMAP &&
+               nb->reflection_distance == 1 && video_reflection_distance[1] == 9.0f);
+        assert(nb->draw_distance == VIDEO_DRAW_DYNAMIC && nb->detail_distance == 5 && nb->bump_distance == 1 && nb->particles == VIDEO_PARTICLE_BALANCED && nb->object_lighting == VIDEO_LIGHTING_BALANCED &&
                nb->reflection_environment == VIDEO_WALL_GLASS && nb->reflection_vehicles == VIDEO_REFL_BASIC && nb->reflection_armour == VIDEO_REFL_FULL &&
                nb->anti_aliasing == VIDEO_AA_2X && nb->armour_detail == 1 && nb->object_detail == VIDEO_OBJECT_DYNAMIC && nb->flash_objects == 1);   /* every other knob as in v36 (OBJECT DETAIL MEDIUM until v39's DYNAMIC) */
         menu_init(&a);
-        assert(a.video.object_distance == 1 && a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && a.video.reflection_distance == 2 && video_preset_of(&a.video) == VIDEO_PRESET_DEFAULT);
+        assert(a.video.object_distance == 1 && a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && a.video.reflection_distance == VIDEO_REFLECTION_BALANCED && video_preset_of(&a.video) == VIDEO_PRESET_DEFAULT);
         /* RESTORE DEFAULTS / a new game: video_defaults is the new Balanced */
         menu_init(&b);
         b.video.object_distance = 5; b.video.object_shadows = 0; b.video.reflection_distance = 5; b.video.anti_aliasing = VIDEO_AA_OFF;
         video_apply_preset(&b.video, VIDEO_PRESET_DEFAULT);
-        assert(video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_distance == 1 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && b.video.reflection_distance == 2);
+        assert(video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_distance == 1 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && b.video.reflection_distance == VIDEO_REFLECTION_BALANCED);
         /* the old Balanced as every version 28-36 stored it: upgraded; at v37 it is a hand pick and reads CUSTOM */
         for (int old = 28; old <= 37; old++) {
             menu_init(&a);
@@ -964,10 +964,20 @@ int main(void) {
             menu_init(&b);
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
             if (old < 37)
-                assert(video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_distance == 1 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && b.video.reflection_distance == 2);
+                assert(video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_distance == 1 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && b.video.reflection_distance == VIDEO_REFLECTION_BALANCED);
             else
                 assert(video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.object_distance == 2 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && b.video.reflection_distance == 4);
         }
+        /* HALOCFG v43 holding the OLD Balanced (64 particles, 12 wu reflections, ROOM LIGHT, water OFF; before her values 2026-11-10): no version step, so it keeps every
+         * value and reads CUSTOM (only an exact v42-or-older Balanced becomes the new one; F-PRESETS-BALANCED-HER old-save rule) */
+        menu_init(&a);
+        video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
+        a.video.particles = 1; a.video.reflection_distance = 2; a.video.object_lighting = VIDEO_LIGHTING_LIGHTMAP; a.video.shader_water = 0;
+        settings_pack(&a, blob);
+        assert(blob[4] == 43);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM &&
+               b.video.particles == 1 && b.video.reflection_distance == 2 && b.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && b.video.shader_water == 0);
         /* a save that differs from the old Balanced in ANY knob keeps its values: each of these three is one old value short, or another QUALITY knob moved */
         for (int k = 0; k < 8; k++) {
             menu_init(&a);
@@ -977,7 +987,7 @@ int main(void) {
                 case 0: a.video.object_distance = 3; break;                       /* 36 wu: not the old Balanced */
                 case 1: a.video.object_shadows = VIDEO_SHADOW_ITALIAN; break;
                 case 2: a.video.reflection_distance = 3; break;                   /* 16 wu */
-                case 3: a.video.particles = 2; break;                             /* another knob */
+                case 3: a.video.particles = 1; break;                             /* another knob (64; Balanced is 128 since 2026-11-10) */
                 case 4: a.video.draw_distance = VIDEO_DRAW_INDEX(45); break;
                 case 5: a.video.anti_aliasing = VIDEO_AA_OFF; break;
                 case 6: a.video.object_shadows = VIDEO_SHADOW_FAIRY; break;       /* the new shadows with the old distances */
@@ -1354,7 +1364,7 @@ int main(void) {
                 a.video.campaign_fov = v42[p].fov; a.video.shader_water = water; a.video.age = 30;
                 settings_pack(&a, blob); blob[4] = 42; blob[327] &= 3;
                 menu_init(&b);
-                assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == p && b.experience_asked && b.video.age == VIDEO_AGE_DEFAULT);
+                assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == p && b.experience_asked && b.video.age == 30);   /* a saved AGE is read as saved: a v42 save at 30 stays 30, not the new default 35 (F-AGE-DEFAULT) */
                 assert(b.video.shader_water == video_presets[p].shader_water && b.video.campaign_fov == video_preset_fov(p));
                 a.video.particles = (a.video.particles + 1) % VIDEO_PARTICLE_COUNT;   /* a hand-picked mix: every value kept */
                 settings_pack(&a, blob); blob[4] = 42;
@@ -1363,7 +1373,7 @@ int main(void) {
                        b.video.object_detail == v42[p].object && b.video.flash_objects == v42[p].flash && b.video.detail_distance == v42[p].detail && b.video.shader_water == water &&
                        b.video.campaign_fov == v42[p].fov);
             }
-        assert(video_presets[VIDEO_PRESET_PERFORMANCE].flash_objects == 1 && video_presets[VIDEO_PRESET_PERFORMANCE].shader_water == 0 && video_presets[VIDEO_PRESET_DEFAULT].shader_water == 0 &&
+        assert(video_presets[VIDEO_PRESET_PERFORMANCE].flash_objects == 1 && video_presets[VIDEO_PRESET_PERFORMANCE].shader_water == 0 && video_presets[VIDEO_PRESET_DEFAULT].shader_water == VIDEO_WATER_BALANCED &&
                video_presets[VIDEO_PRESET_FIDELITY].shader_water == VIDEO_WATER_RIPPLE_STEPS && video_presets[VIDEO_PRESET_XTREME].shader_water == VIDEO_WATER_RIPPLE_STEPS);
         menu_init(&a);   /* the v42 Fidelity with a lens of its own: Fidelity's values, the lens kept (so CUSTOM by the lens alone) */
         video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
