@@ -20686,7 +20686,8 @@ static void draw_lens_flares(void) {
 #define BEAM_CORE_MIN_PX 1.5f        /* far away: still a 3 px line (Gouache #194d) */
 #define BEAM_HALO_MIN_PX 2.5f
 #define BEAM_HALO_MAX_PX 46.0f       /* #194d Gouache: half the glow's width at her b6 ground camera (~93 px at ~9 wu), the core line uncapped */
-#define BEAM_HALO_RGB 0x2d6c80u      /* 0.5 x (0.35, 0.85, 1.0), Gouache: full cyan */
+#define BEAM_TIP_RGB 0x59b0ffu       /* the tip glow / rings: (0.35, 0.69, 1.0), hue 209 (b8, her b7 'a bit more blue instead of green'; b7 0x59d9ff hue 194; OpenCE ligh 'beam' bounds hue 193-201) */
+#define BEAM_HALO_RGB 0x2d5880u      /* 0.5 x BEAM_TIP_RGB (b7 0x2d6c80) */
 /* #194d (her b6 verdict: "it doesn't actually fire up ... It should fire every 15 seconds like real Halo OpenCE does it"; Gouache PASS A sheet_fire, replaces the b6 x1.2
  * surge). OpenCE: the mesh (176 -> 355 wu long) rides node 1 up 1,089 wu over the 15 s cycle (72.6 wu/s) and snaps back to the emitter at the wrap. Halo: DCE DEPARTURE
  * (her ask): at the wrap a hot head runs up the core from the hotspot in BEAM_FIRE_S (exponential: fast out of sight), the column lit behind it fades out over
@@ -20787,8 +20788,8 @@ static __attribute__((noinline)) void beam_core_draw(void) {
             beam_project(hc, &h);
             const float inv = shz_fmaxf(shz_invf_fsrra(hc[2] - BEAM_FLARE_LIFT_WU), vmin), r = shz_fminf(BEAM_FLARE_PX, BEAM_FLARE_MAX_PX) * rscale;
             if (h.x + 2.0f * r >= 0.0f && h.x - 2.0f * r <= 640.0f * rscale && h.y + 2.0f * r >= 0.0f && h.y - 2.0f * r <= 480.0f * rscale) {
-                emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, 1.6f * r, beam_grey(BEAM_TIP_RING_K, 0x59d9ffu));   /* the faint ring */
-                emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, r, beam_grey(BEAM_TIP_CYAN_K, 0x59d9ffu));   /* the cyan glow */
+                emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, 1.6f * r, beam_grey(BEAM_TIP_RING_K, BEAM_TIP_RGB));   /* the faint ring */
+                emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, r, beam_grey(BEAM_TIP_CYAN_K, BEAM_TIP_RGB));   /* the cyan glow */
                 emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, r * BEAM_TIP_CORE, beam_grey(1.0f, 0xffffffu));   /* the white-hot core, a third of it; no arms (Gouache) */
                 if (expo_live()) {   /* #218: one ray, hotspot to eye; a wall between = no drive */
                     coll_trace_t ray;
@@ -20805,7 +20806,7 @@ static __attribute__((noinline)) void beam_core_draw(void) {
         const float inv = shz_fmaxf(shz_invf_fsrra(mc[2] - BEAM_FLARE_LIFT_WU), vmin);
         const float r = shz_fminf(shz_fmaxf(BEAM_HEAD_WU * focal * rscale * m.inv, BEAM_HEAD_MIN_PX * rscale) * (running ? 1.0f : BEAM_TOP_PX / BEAM_HEAD_MIN_PX), BEAM_FLARE_MAX_PX * rscale);
         if (m.x + 2.0f * r < 0.0f || m.x - 2.0f * r > 640.0f * rscale || m.y + 2.0f * r < 0.0f || m.y - 2.0f * r > 480.0f * rscale) continue;
-        emit_glow_quad(FX_SHEET_FLASH, 1, m.x, m.y, inv, 1.6f * r, beam_grey(0.45f * k, 0x59d9ffu));   /* the cyan ring */
+        emit_glow_quad(FX_SHEET_FLASH, 1, m.x, m.y, inv, 1.6f * r, beam_grey(0.45f * k, BEAM_TIP_RGB));   /* the cyan ring */
         emit_glow_quad(FX_SHEET_FLASH, 1, m.x, m.y, inv, r, beam_grey(k, 0xffffffu));   /* the white-hot head */
     }
 }
