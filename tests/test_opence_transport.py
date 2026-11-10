@@ -25,7 +25,7 @@ CC = shutil.which(os.environ.get("CC", "gcc"))
 
 
 def advertisement(nonce, port=5150):
-    native = json.loads((ROOT / "tests/fixtures/opence_discovery_v42.json").read_text())
+    native = json.loads((ROOT / "tests/fixtures/opence_discovery_fork_v42.json").read_text())
     assert native["opence_revision"] == "899219cc0a14b03bc12f0517a1e9ee4c37158af8"
     data = bytearray.fromhex(native["advertisement_hex"])
     data[3:11] = nonce

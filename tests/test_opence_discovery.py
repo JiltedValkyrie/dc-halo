@@ -12,12 +12,17 @@ from unittest import mock
 
 from tools.net import opence_discovery as discovery
 
-FIXTURE_PATH = Path(__file__).parent / "fixtures/opence_discovery_v42.json"
+FIXTURE_PATH = Path(__file__).parent / "fixtures/opence_discovery_fork_v42.json"   # the FORK's v42 advertisement (patched v41), codec tests only
+UPSTREAM_PATH = Path(__file__).parent / "fixtures/opence_discovery_v41.json"   # the compiled pinned OpenCE codec's own bytes (HALO_PORT_NETWORK_VERSION 41)
 NONCE = bytes.fromhex("0102030405060708")
 
 
 def fixture():
     return json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+
+
+def upstream_fixture():
+    return json.loads(UPSTREAM_PATH.read_text(encoding="utf-8"))
 
 
 def advertisement(nonce=NONCE):
@@ -27,6 +32,22 @@ def advertisement(nonce=NONCE):
 
 
 class DiscoveryCodec(unittest.TestCase):
+    def test_fork_fixture_is_the_upstream_bytes_with_one_version_byte_patched(self):
+        """Review (Parity, 2026-11-10): the v42 fixture is the fork's, never upstream truth: it differs from the oracle's v41 bytes at byte 93 only."""
+        up, fork = bytes.fromhex(upstream_fixture()["advertisement_hex"]), bytes.fromhex(fixture()["advertisement_hex"])
+        self.assertEqual(len(up), len(fork))
+        self.assertEqual([i for i in range(len(up)) if up[i] != fork[i]], [93])
+        self.assertEqual((up[93], fork[93]), (41, 42))
+        self.assertEqual(upstream_fixture()["opence_revision"], fixture()["opence_revision"])
+        self.assertIn("FORK", fixture()["provenance"])
+        self.assertNotIn("patched", upstream_fixture()["provenance"])
+
+    def test_upstream_v41_advertisement_is_refused_by_the_codec(self):
+        packet = bytearray.fromhex(upstream_fixture()["advertisement_hex"])
+        packet[3:11] = NONCE
+        with self.assertRaisesRegex(discovery.CompatibilityError, "network version 41, expected 42"):
+            discovery.decode_advertisement(bytes(packet), NONCE)
+
     def test_search_matches_upstream_fixture(self):
         self.assertEqual(discovery.OPENCE_REVISION, fixture()["opence_revision"])
         self.assertEqual(discovery.encode_search(5151, NONCE).hex(), fixture()["search_hex"])
@@ -218,7 +239,7 @@ class UpstreamReference(unittest.TestCase):
         path = Path(os.environ["OPENCE_REFERENCE_EXE"]).parent / "source-manifest.json"
         manifest = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(manifest["revision"], discovery.OPENCE_REVISION)
-        self.assertEqual(manifest["sha256"], fixture()["upstream_sha256"])
+        self.assertEqual(manifest["sha256"], upstream_fixture()["upstream_sha256"])
 
     def test_python_search_bytes_and_upstream_decode_agree(self):
         for port, nonce in ((1, bytes(8)), (5151, NONCE), (65535, bytes(range(248, 256)))):
@@ -230,9 +251,14 @@ class UpstreamReference(unittest.TestCase):
 
     def test_python_decodes_upstream_encoded_advertisement(self):
         packet_hex = self.run_reference("advertise", NONCE.hex())
-        self.assertEqual(packet_hex, fixture()["advertisement_hex"])
-        self.assertEqual(discovery.decode_advertisement(bytes.fromhex(packet_hex), NONCE),
-                         fixture()["advertisement_metadata"])
+        self.assertEqual(packet_hex, upstream_fixture()["advertisement_hex"])   # upstream is network version 41
+        # the Dreamcast refuses it (network v42 only); the message names both versions
+        with self.assertRaisesRegex(discovery.CompatibilityError, "network version 41, expected 42"):
+            discovery.decode_advertisement(bytes.fromhex(packet_hex), NONCE)
+        meta = dict(upstream_fixture()["advertisement_metadata"])
+        self.assertEqual(meta["network_version"], 41)
+        self.assertEqual({k: v for k, v in meta.items() if k != "network_version"},
+                         {k: v for k, v in fixture()["advertisement_metadata"].items() if k != "network_version"})
 
 
 if __name__ == "__main__":
