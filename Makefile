@@ -271,7 +271,7 @@ ifeq ($(MP_CHUPATHINGY),1)
 	"$(PYTHON)" tools/net/prepare_crossplay_pins.py --disc "$(DISC_ASSETS)" build/crossplay --pins "$(XP_OFFICIAL_PINS_FILE)" >> build/exec_files.txt
 endif
 	# -s: a fixed serial. Without it mkdcdisc makes IND-<hash of the binary>, and Flycast's per-game VMU (keyed on the serial) is a new, empty card every build
-	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" $(if $(DISC_SORT_ON),-S "$(DISC_SORT_FILE)") -o "$(CDI_TMP)" -n "HALO DCE" -s "HALODCE001" --allow-overwrite $$(cat build/exec_files.txt)
+	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" $(if $(DISC_SORT_ON),-S "$(DISC_SORT_FILE)") -o "$(CDI_TMP)" -n "HALO DCE" -s "HALODCE001" --allow-overwrite $$(tr -d '\r' < build/exec_files.txt)
 	mv -f "$(CDI_TMP)" "$(CDI_OUT)"
 
 # The gallery-only test image (docs/BUILD.md): `make gallery CDI_OUT=out/gallery.cdi`. Boots straight into DREAMCAST MAGIC; the disc holds only the files the viewer
