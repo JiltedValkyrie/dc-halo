@@ -418,6 +418,34 @@ class RuntimeTests(unittest.TestCase):
 ASSETS = ROOT / "assets_build" / "a10"
 
 
+class GainOnceTests(unittest.TestCase):
+    """#258 (her b12: "I often don't hear my footsteps"): the snd!'s gain modifier is applied ONCE, by the sfx index entry (sfx_areas.py, sfx.c
+    sfx_play_entry); the footsteps.bin gain bytes hold the scale value only (OpenCE sound_manager.c :2332-2392)."""
+    def test_the_gain_byte_is_the_scale_value_only(self):
+        self.assertEqual(ef.snd_gains({"random gain modifier": 0.5, "zero gain modifier": 1.0, "one gain modifier": 1.0}), (255, 255))   # a cyborg step: was 128
+        self.assertEqual(ef.snd_gains({"random gain modifier": 0.2, "zero gain modifier": 0.0, "one gain modifier": 0.75}), (0, 191))   # a slip sound by speed
+
+    def test_the_exporter_never_multiplies_the_gain_modifier_in(self):
+        src = (ROOT / "tools" / "assets" / "export_footsteps.py").read_text(encoding="utf-8")
+        body = src[src.index("    snd_rows, sound_tags = [], []"):src.index("    index = {row[0]: i for i, row in enumerate(snd_rows)}")]
+        self.assertIn("gain, gain_one = snd_gains(node)", body)
+        self.assertNotIn("random gain modifier", body)
+        self.assertIn('node["random gain modifier"]', (ROOT / "tools" / "assets" / "sfx_areas.py").read_text(encoding="utf-8"))   # the one place it is applied
+        self.assertIn("vol mean %lu", (ROOT / "src" / "footstep.c").read_text(encoding="utf-8"))   # the FOOT PLAYER proof row: 255 after the fix, 128 before
+
+    def test_real_cyborg_steps(self):
+        try:
+            import halotags as ht
+            m = ht.load_map("a10")
+        except Exception as e:   # no retail map in this tree
+            self.skipTest(f"a10 tags not readable: {e}")
+        steps = [t for t in m.find("snd!") if "footsteps\\cyborg\\" in t.path and t.path.endswith(("walk", "run"))]
+        self.assertGreater(len(steps), 10)
+        for t in steps:
+            self.assertEqual(float(t.node["random gain modifier"]), 0.5, t.path)   # the index's 0.5
+            self.assertEqual(ef.snd_gains(t.node), (255, 255), t.path)              # nothing more here
+
+
 @unittest.skipUnless((ASSETS / "sfx" / "footsteps.bin").exists() and (ASSETS / "footsteps.json").exists(), "a10 footsteps not exported")
 class A10Tests(unittest.TestCase):
     def test_exported_file_is_consistent(self):

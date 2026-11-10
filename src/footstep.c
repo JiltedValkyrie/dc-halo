@@ -36,7 +36,7 @@ static tables_t T;
 static footstep_stats_t stats;
 static unsigned stats_frames;   /* F123: the FOOT row once per map, after 64 foot events or 900 frames (30 s) of play, whichever first */
 /* F129 (her b16 a30_b: no steps of her own on foot): the player's own counts and the FOOT PLAYER row (after 32 player events, or after 300 frames of stick input without one) */
-static struct { uint32_t events, played, dropped, silent, no_floor, stick_frames; uint8_t reported; } pstats;
+static struct { uint32_t events, played, dropped, silent, no_floor, stick_frames, vol_sum; uint8_t reported; } pstats;   /* vol_sum: the volumes handed to sfx_play (#258) */
 static float eye[3], forward_axis[3], right_axis[3];
 static uint32_t now_ms;
 static float ms_fraction;
@@ -286,6 +286,7 @@ static void start_clip(uint32_t tag, int volume, int pan, int player) {
     live[live_count++] = (live_t){ tag, chan, now_ms, now_ms + (ms ? ms : DEFAULT_CLIP_MS), (uint8_t)(player != 0) };
     stats.played++;
     pstats.played += player != 0;
+    pstats.vol_sum += player ? (uint32_t)volume : 0u;
 }
 
 /* material_effect_visible, then biped_make_footstep -> material_effect_new_from_point -> material_effect_new for one foot: the effect
@@ -310,7 +311,7 @@ static void emit(int foot, int event, const float pos[3], int player) {
     float fade;
     int pan;
     spatial_gains(eye, forward_axis, right_axis, at, FOOT_MIN_DISTANCE, &fade, &pan);   /* spatial.c: DS3D min / d, the pan of the listener frame */
-    int volume = (int)((float)T.snds[snd * SND_BYTES + 4] * fade + 0.5f);   /* snd! gain modifier (cyborg 0.5) x distance fade */
+    int volume = (int)((float)T.snds[snd * SND_BYTES + 4] * fade + 0.5f);   /* the scale value (zero gain modifier) x distance fade; the snd!'s gain modifier (cyborg 0.5) is the index entry's, sfx_play_entry (#258) */
     if (volume <= 0) { stats.silent++; pstats.silent += player != 0; return; }
     start_clip(tag, volume, pan, player);
 }
@@ -422,8 +423,9 @@ void footstep_player_update(float dt, const footstep_player_t *in) {
         pstats.stick_frames += stick && !pstats.events;
         if (pstats.events >= 32u || pstats.stick_frames >= 300u) {
             pstats.reported = 1;
-            printf("FOOT PLAYER: table %d foot %d, events %lu played %lu dropped %lu silent %lu no floor %lu | stick frames %lu, grounded %d crouched %d armed %d dead %d clip %d\n", T.buf != NULL,
+            printf("FOOT PLAYER: table %d foot %d, events %lu played %lu dropped %lu silent %lu no floor %lu vol mean %lu | stick frames %lu, grounded %d crouched %d armed %d dead %d clip %d\n", T.buf != NULL,
                    T.player_foot, (unsigned long)pstats.events, (unsigned long)pstats.played, (unsigned long)pstats.dropped, (unsigned long)pstats.silent, (unsigned long)pstats.no_floor,
+                   (unsigned long)(pstats.played ? pstats.vol_sum / pstats.played : 0u),   /* #258: 128 with the doubled gain modifier, 255 at OpenCE's (x the index's 0.5) */
                    (unsigned long)pstats.stick_frames, in->grounded, in->crouched, in->armed, in->dead, player.clip);
         }
     }
