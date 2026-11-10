@@ -1,5 +1,5 @@
 /* The Chief's flashlight: power ramp, automatic switch, beam term and ambient floor.  Portable (no KOS / PVR), host tested by
- * tests/flashlight_test.c.  level.c owns the one instance and adds flashlight_term() to vertex colours.
+ * tests/flashlight_test.c.  level.c owns the one instance and adds flashlight_term() to vertex colours (flashlight_add).
  * See docs/archive/campaign/CAMPAIGN_RUNTIME.md "Flashlight" for the OpenCE trace and the Dreamcast departures. */
 #ifndef FLASHLIGHT_H
 #define FLASHLIGHT_H
@@ -12,7 +12,10 @@
 #define FLASHLIGHT_COS2_OUTER 0.50f      /* cos^2 45 degrees */
 #define FLASHLIGHT_COS2_INNER 0.883f     /* cos^2 20 degrees */
 /* Dreamcast choices (no OpenCE source): */
-#define FLASHLIGHT_STRENGTH 0.85f        /* peak added to each channel (a vertex-colour beam, not N.L diffuse) */
+#define FLASHLIGHT_STRENGTH 0.425f       /* peak added to the red channel (a vertex-colour beam, not N.L diffuse); her order 2026-11-10: half of the 0.85 before */
+/* Halo: DCE DEPARTURE (her order 2026-11-10: "a little more amber, only just"): the tag's colour is white; green and blue take this share of the beam. */
+#define FLASHLIGHT_TINT_G 0.96f
+#define FLASHLIGHT_TINT_B 0.88f
 #define FLASHLIGHT_FLOOR 0.10f           /* ambient: the brightest channel of a lit vertex is at least this; OFF by default (level.c AMBIENT_FLOOR_ON, F-AMBIENT-FLOOR: OpenCE has none) */
 #define FLASHLIGHT_NEAR 3.0f             /* world units: the baked light measured for the auto switch */
 /* The auto switch at sensitivity 1.0 (100 %): on below 0.12, off above 0.22. flashlight_update_scaled multiplies BOTH by the sensitivity (user 2026-10-29: it came on too late,
@@ -58,6 +61,13 @@ static inline float flashlight_term(const flashlight_t *f, float x, float y, flo
     if (spot <= 0.0f) return 0.0f;
     if (spot > 1.0f) spot = 1.0f;
     return shz_smoothstepf(spot, 0.0f, 1.0f) * atten * f->power * FLASHLIGHT_STRENGTH;
+}
+
+/* The beam term f (flashlight_term) added to a vertex colour, in the beam's colour. */
+static inline void flashlight_add(float f, float *r, float *g, float *b) {
+    *r += f;
+    *g = shz_fmaf(f, FLASHLIGHT_TINT_G, *g);
+    *b = shz_fmaf(f, FLASHLIGHT_TINT_B, *b);
 }
 
 /* Scale a colour up to the ambient floor keeping its hue (pure black becomes a dim grey, gain capped at 6). */
