@@ -3038,3 +3038,20 @@ Her order via the lead. Stored value 15, appended (no HALOCFG step, in no preset
 - **Cutscenes.** CALIBUR's heroes by range and class get the layer; ROCKFORT (LOW)'s soft columns (`video_shadow_soft` 3) run beside it, `shadow_soft_hero` does not look at the volume.
 - **Cost.** SH-4 text: level.o +24 B (campaign and MP), bss +1 B; menu.o +4, menu_draw.o +28, credits_text.o +8. RAM / VRAM / AICA 0 beyond CALIBUR (same modifier list, next load). CPU in play about 3 x 0.17 ms. Cutscenes: CALIBUR's mesh walks plus the soft columns (HYPOTHESIS: the sum of each measured alone; never measured together).
 - **Boot gate.** VERBOSE VOL ms and the FOGGY tier on a c10 / d40 cutscene with YOKOSUKA; TA overflow none.
+
+## 2026-11-10 b12 PARITYTEST, hidden Flycast boot by Parity (EVIDENCE, NOT her boot; no percent moves)
+HEAP free after load KB (b11 without the offset) / VRAM free at the end of load KB (reserve 448). All maps: SFX NOT loaded 0, Texture upload failed 0, no hitch rows; c10 shows 8 "no AICA room" clips (13 on the old c10 boots).
+| map | HEAP free (b11) | VRAM free |
+|---|---|---|
+| a50_control | 2,118 (2,046) GATE 2,048 MET, +70 KB | 461 |
+| a10 | 2,322 (2,250) | 533 |
+| a50_hangar | 2,462 (2,390) | 461 |
+| a30 | 2,987 (2,915) | 449 |
+| c10 | 3,452 (3,380) | 462 |
+| c40 | 3,665 (3,593) | 461 |
+| Blood Gulch | 7,418 (7,384) | 720 |
+| Sidewinder | 6,939 (6,867) | 798 |
+| Hang 'Em High | 8,346 (8,274) | 1,149 |
+| Midship (hosted arena) | 7,823 (7,751) | 1,258 |
+| FIREFIGHT Purgatory | 7,332 (7,260) | 691 |
+Every map gained about 72 KB (LEVEL_COLD, 19 never-in-gameplay-frame level.c functions). Load totals ms (b12 vs b11): a50_control 6,987 / 6,988, a30 7,320 / 7,319, c10 6,469 / 6,479, a10 6,139 / 6,096 (+0.7 %), a50_hangar 6,978 / 6,951 (+0.4 %): the cold loaders cost nothing measurable. Not measured: a50_muster (no start point reaches it), the NET link-up row (crossplay runtime off). a30 VRAM is 1 KB over its reserve (unchanged since b10). Her boot is still owed (F-HEAP-DIET gate stays open).
