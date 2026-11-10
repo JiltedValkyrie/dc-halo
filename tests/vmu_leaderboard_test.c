@@ -21,6 +21,15 @@ int main(int argc,char **argv) {
     assert(!memcmp(guarded.b,expected,8*6));   /* a long name is cut at 8, no dash (Gouache 2026-11-09: BELLADON) */
     memset(expected,0,sizeof expected);vmu_lcd_text(expected,1,20,"KD 65535.00",1);
     assert(!memcmp(guarded.b+20*6,expected+20*6,5*6));
+    {   /* her names 2026-11-10: the three new bots, cut at 8, every letter a glyph (no '?'), no dash */
+        static const char *const names[3]={"Sandbagger","AceReddick","Baronmind"}, *const cut[3]={"2 SANDBAGG","2 ACEREDDI","2 BARONMIN"};
+        for(int k=0;k<3;k++) {
+            for(const char *c=cut[k]+2;*c;c++) assert(vmu_font_has(*c));
+            vmu_leaderboard_render(guarded.b,names[k],2,1,8,10,4,0);
+            memset(expected,0,sizeof expected);vmu_lcd_fill(expected,1,1,46,7);vmu_lcd_text(expected,1,2,cut[k],0);
+            assert(!memcmp(guarded.b,expected,8*6));
+        }
+    }
     vmu_leaderboard_render(guarded.b,"PEER",1,1,2,0,0,0);
     if(argc>1)save(argv[1],"zero",guarded.b);
     memset(expected,0,sizeof expected);vmu_lcd_text(expected,1,20,"K/D -",1);
