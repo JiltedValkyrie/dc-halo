@@ -119,8 +119,9 @@ class DirectoryRuntime(unittest.TestCase):
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                 objects=list(pool.map(compile,units))
             exe=out/'runtime-test'
-            linked=subprocess.run([host_cc.cc_for(flags, cc, posix=True),*flags,str(ROOT/'tests/directory_runtime_test.c'),*map(str,objects),
-                '-Wl,--gc-sections','-o',str(exe)],capture_output=True,timeout=120)
+            # ~130 objects with the absolute shard temp path overran the Windows command line (cmd.exe 8191, wsl.exe): link by short names from the object folder
+            linked=subprocess.run([host_cc.cc_for(flags, cc, posix=True),*flags,str(ROOT/'tests/directory_runtime_test.c'),*(o.name for o in objects),
+                '-Wl,--gc-sections','-o',exe.name],cwd=out,capture_output=True,timeout=120)
             self.assertEqual(linked.returncode,0,'link: '+host_cc.text_of(linked))
             result=host_cc.run([str(exe)],check=True,capture_output=True,text=True,timeout=30)
             self.assertIn('checks=286 PASS',result.stdout)
