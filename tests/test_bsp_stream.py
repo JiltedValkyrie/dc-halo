@@ -159,8 +159,45 @@ def build(level_text, workdir, tag, extra=(), skip=(), markers=DEFAULT_MARKERS, 
     env["PATH"] = os.pathsep.join([str(Path(cc).parent), env.get("PATH", "")])
     run = subprocess.run(cmd, capture_output=True, text=True, env=env)
     if run.returncode:
-        raise ExtractError("compile of %s failed (generated part: %s)\n%s" % (tag, part_path, run.stderr[-3000:]))
+        err = run.stderr if len(run.stderr) <= 6000 else run.stderr[:3000] + "\n[... %d chars ...]\n" % (len(run.stderr) - 6000) + run.stderr[-3000:]   # the FIRST error is the cause, the last ones a cascade
+        raise ExtractError("compile of %s failed (generated part: %s)\n%s" % (tag, part_path, err))
     return exe, part_path, names
+
+
+class FilterPins(unittest.TestCase):
+    """The branch filters (cextract.poc_branch + multiplayer_branch) must leave the campaign text of level.c: no MP section, balanced #if. Compiler-free."""
+
+    @staticmethod
+    def depth(text):
+        d = lowest = 0
+        for line in cextract.blank(text).splitlines():
+            m = re.match(r"\s*#\s*(if|ifdef|ifndef|endif)\b", line)
+            if m:
+                d += -1 if m.group(1) == "endif" else 1
+                lowest = min(lowest, d)
+        return d, lowest
+
+    def test_poc_block_without_a_baseline_is_dropped_whole(self):
+        src = ("#if DCE_X && DCE_POC /* POC-ONLY BEGIN */\nonly_poc();\n#endif /* POC-ONLY END */\n"
+               "#if DCE_Y /* POC-ONLY BEGIN */\npoc_side();\n#else /* POC-ONLY BASELINE */\nbase_side();\n#endif /* POC-ONLY END */\n")
+        off, on = cextract.poc_branch(src), cextract.poc_branch(src, True)
+        self.assertEqual((len(off), len(on)), (len(src), len(src)))   # offsets and line numbers kept
+        self.assertEqual(off.count("\n"), src.count("\n"))
+        self.assertNotIn("only_poc", off)
+        self.assertNotIn("poc_side", off)
+        self.assertIn("base_side", off)
+        self.assertIn("only_poc", on)
+        self.assertIn("poc_side", on)
+        self.assertNotIn("base_side", on)
+
+    def test_working_tree_level_filters_to_the_campaign_text(self):
+        text = (ROOT / "src/level.c").read_text(encoding="utf8", errors="replace")
+        pb = cextract.poc_branch(text)
+        self.assertEqual(self.depth(pb), (0, 0), "poc_branch left the #if/#endif unbalanced: a POC-ONLY block lost its markers")
+        out = cextract.multiplayer_branch(pb)
+        self.assertEqual(self.depth(out)[0], 0)
+        # an MP-only function body (the whole MP section is guarded by DCE_MULTIPLAYER) must be gone, or the closure follows it into all of level.c
+        self.assertNotIn("static void mp_items_resolve(", out)
 
 
 def bsp_base(name):
