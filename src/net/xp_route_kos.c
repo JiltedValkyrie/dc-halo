@@ -183,12 +183,14 @@ int xp_route_start(const char *invite) {
     return 0;
 }
 int xp_route_state(void) { return route ? route->state : XP_IDLE; }
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
 size_t xp_route_stream_diag(char *out, size_t cap) {
     route_t *r = route; size_t n;
     if (!r || !out || !cap) return 0;
     mutex_lock(&r->lock); n = xp_stream_diag(&r->tunnel, out, cap); mutex_unlock(&r->lock);
     return n;
 }
+#endif
 unsigned xp_route_failure(void) { return route ? route->failure : XP_FAIL_NONE; }
 void xp_route_stop(void) { if (route) route->stop = 1; }
 int xp_route_drained(void) {

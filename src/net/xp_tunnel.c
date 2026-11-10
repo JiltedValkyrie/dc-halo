@@ -714,18 +714,25 @@ void xp_close_fd(xp_tunnel_t *t, int fd) {
     if (fd == 2) t->udp_open = 0;
 }
 
+/* The DCESTREAM row (opence_lobby.c, NET_MODEM_DIAG images only; mk/mp.mk passes -DNET_MODEM_DIAG to this object). At most
+ * XP_STREAM_DIAG_MAX bytes: the old row was about 550 B every 5 s, and at 115200 baud (94 ms per KB) that is a 50 ms stall
+ * in the game loop (issue #240 C2-1). The fields kept are the ones a wedge shows in; the lobby's own prefix keeps the byte counts. */
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+#define XP_STREAM_DIAG_MAX 160u
 size_t xp_stream_diag(const xp_tunnel_t *t, char *out, size_t cap)
 {
     const struct IKCPCB *k = t->kcp;
     int n;
     if (!out || !cap) return 0;
-    if (!k) n = snprintf(out, cap, "tunnel state=%u no kcp pin=%lu pout=%lu", (unsigned)t->state, (unsigned long)t->packets_in, (unsigned long)t->packets_out);
+    if (cap > XP_STREAM_DIAG_MAX) cap = XP_STREAM_DIAG_MAX;
+    if (!k) n = snprintf(out, cap, "tun st=%u no kcp pin=%lu pout=%lu", (unsigned)t->state, (unsigned long)t->packets_in, (unsigned long)t->packets_out);
     else n = snprintf(out, cap,
-        "tunnel state=%u kcp_state=%lu rcv_nxt=%lu nrcv_buf=%lu nrcv_que=%lu rcv_wnd=%lu | snd_una=%lu snd_nxt=%lu nsnd_buf=%lu nsnd_que=%lu rmt_wnd=%lu rto=%ld | ring=%lu/%u kcp_in=%lu bad=%lu flow_break=%lu recv_calls=%lu recv_bytes=%lu | pin=%lu pout=%lu heard_ago=%lu",
-        (unsigned)t->state, (unsigned long)k->state, (unsigned long)k->rcv_nxt, (unsigned long)k->nrcv_buf, (unsigned long)k->nrcv_que, (unsigned long)k->rcv_wnd,
-        (unsigned long)k->snd_una, (unsigned long)k->snd_nxt, (unsigned long)k->nsnd_buf, (unsigned long)k->nsnd_que, (unsigned long)k->rmt_wnd, (long)k->rx_rto,
-        (unsigned long)t->stream_used, (unsigned)XP_STREAM_RING, (unsigned long)t->stat_kcp_in, (unsigned long)t->stat_kcp_bad, (unsigned long)t->stat_flow_break,
-        (unsigned long)t->stat_recv_calls, (unsigned long)t->stat_recv_bytes, (unsigned long)t->packets_in, (unsigned long)t->packets_out,
-        (unsigned long)(now((xp_tunnel_t *)t) - t->heard));
-    return n < 0 ? 0 : (size_t)n;
+        "tun st=%u kcp=%lu rcv=%lu q=%lu snd=%lu/%lu buf=%lu/%lu rwnd=%lu rto=%ld ring=%lu kin=%lu bad=%lu brk=%lu heard=%lu",
+        (unsigned)t->state, (unsigned long)k->state, (unsigned long)k->rcv_nxt, (unsigned long)k->nrcv_que,
+        (unsigned long)k->snd_una, (unsigned long)k->snd_nxt, (unsigned long)k->nsnd_buf, (unsigned long)k->nsnd_que,
+        (unsigned long)k->rmt_wnd, (long)k->rx_rto, (unsigned long)t->stream_used, (unsigned long)t->stat_kcp_in,
+        (unsigned long)t->stat_kcp_bad, (unsigned long)t->stat_flow_break, (unsigned long)(now((xp_tunnel_t *)t) - t->heard));
+    if (n < 0) return 0;
+    return (size_t)n < cap ? (size_t)n : cap - 1u;
 }
+#endif
