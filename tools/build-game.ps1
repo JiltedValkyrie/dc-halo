@@ -18,6 +18,10 @@ param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun
       [ValidateSet(0, 1, 3)][int]$BakeEffort = 0, [ValidateSet("campaign", "multiplayer", "both")][string]$Content = "campaign", [switch]$MpRelease, [switch]$Tester)
 # The MULTIPLAYER half's image is make mp-disc (mk/mp.mk), never make disc: the campaign blocks below (gated on "disc") do not run for it.
 if ($Content -eq "multiplayer" -and $MakeArgs.Count -eq 1 -and $MakeArgs[0] -eq "disc") { $MakeArgs = @("mp-disc") }
+# Her rule (2026-11-10, #249): every image with the MULTIPLAYER half (both, multiplayer) carries crossplay and the console online setup, with no flag typed: PC crossplay
+# (MP_CHUPATHINGY: CA + pins packaging in disc / mp-disc) and the VMU online setup (DIRECTORY_CONSOLE_SETUP: without it JOIN says "cannot be created in this build").
+# A caller's own value wins (a =0 stays 0). The campaign-only image is unchanged. XP_OFFICIAL_PINS_FILE stays optional: unset = no official server, one warning.
+if ($Content -ne "campaign") { foreach ($f in "MP_CHUPATHINGY", "DIRECTORY_CONSOLE_SETUP") { if (-not ($MakeArgs -match "^$f=")) { $MakeArgs += "$f=1" } } }
 $root = Split-Path -Parent $PSScriptRoot
 # Her rule (2026-11-03, supersedes 2026-11-02): a build leaves 2 logical threads free, full speed. Her order 2026-11-04: HIGH priority (bake tools set it in bake_limits.apply; Windows does not pass High to children). Never a low priority, never 8 threads.
 # The thread budget (tools/assets/bake_limits.py: logical - BAKE_RESERVE_THREADS, default 2) caps the bake workers and make -j below.
