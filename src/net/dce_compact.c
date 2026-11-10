@@ -110,6 +110,12 @@ size_t dce_get_varint(uint8_t const *in, size_t size, uint32_t *value)
 
 /* ---------- orientation: forward and up as a smallest-three quaternion in 4 bytes */
 
+/* TODO(SH4ZAM, check later): the math below (vlength, normalise, dot / cross, axes_pack, axes_unpack)
+   is hand-written and has SH4ZAM equivalents. It stays as is because this file is a verbatim copy of the
+   server's file (see the header). Before converting, ask Lead whether lamb2k is still changing this file.
+   If not, convert it and prove the packed bytes equal the server's (fsrra normalise is approximate).
+   Decode side (axes_unpack) first: the DC always runs it; axes_pack only matters if the DC encodes. */
+
 static float vlength(float const v[3])
 {
 	return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
