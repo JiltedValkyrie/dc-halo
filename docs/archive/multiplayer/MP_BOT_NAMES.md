@@ -9,14 +9,14 @@ Bots (2026-11-09, her order): the names are her friends. First list was rank / c
 | # | name | was | persona (voice) | personality |
 |---|---|---|---|---|
 | 1 | Gad8008 | Zealot | Zealot (M) | RUSH: power first, hunts; shotgun close, rocket mid, pistol far |
-| 2 | Jedi007 | Ultra | Ultra (M) | RUSH, the timed leader; pistol close and mid, sniper far |
-| 3 | Eggman | Ranger | Ranger (M) | VULTURE camper: pistol, sniper nest, dwell 20 s |
+| 2 | AceReddick | Ultra | Ultra (M) | RUSH, the timed leader; pistol close and mid, sniper far |
+| 3 | Baronmind | Ranger | Ranger (M) | VULTURE camper: pistol, sniper nest, dwell 20 s |
 | 4 | Knuckles | Bravo | Bravo (M) | OPPORTUNIST: sprays, lazy switch; shotgun close, rifle mid and far |
 | 5 | Amy | Echo | Echo (F) | VULTURE kiter: rifle close, pistol mid and far, dwell 5 s |
 | 6 | Belladonna | Kilo | Kilo (F) | OPPORTUNIST: whatever is near, rarely switches |
 | 7 | Valkyrie | Tango | Tango (F) | RUSH, splash; shotgun swapped for the sniper (her order), rocket mid, pistol far |
 | 8 | Hazuki | Foxtrot | Walker (M) | SOMETIMES-IGNORE 35 %: strolls, dwell 3 s |
-| 9 | Akira | Major | Teabagger (M) | OPPORTUNIST: pistol, teabags on the kill |
+| 9 | Sandbagger | Major | Teabagger (M) | OPPORTUNIST: pistol, teabags on the kill |
 | 10 | Tails | Yankee | Jumper (F) | SOMETIMES-IGNORE 50 %: jittery, switches a lot |
 | 11 | Kitten | Delta | Coward (F) | VULTURE: holds cover, pistol, sniper far, dwell 10 s |
 | 12 | Razorwind | Hunter -> Razorwind | Zerger (M) | RUSH: charges, shotgun, rocket far |

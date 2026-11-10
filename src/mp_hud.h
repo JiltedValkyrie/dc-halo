@@ -245,8 +245,8 @@ static inline int mp_hud_format(char *out, int cap, const char *format, const mp
  * mp_hud_bot_names: free for all, bot p row p; Team Slayer, the bots on red the odd rows (1, 3, 5, 7) and those on blue the even ones (2, 4, 6), in slot order,
  * so each side mixes Covenant and UNSC names. A side with more bots than its rows (7 bots, the human on red: 4 blue bots) takes the first row nobody has. */
 #define MP_BOT_NAME_ROWS 14   /* = MP_PERSONA_COUNT (mp_bot.h): name row = persona row */
-static const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { "Gad8008", "Jedi007", "Eggman", "Knuckles", "Amy", "Belladonna", "Valkyrie",
-                                                                "Hazuki", "Akira", "Tails", "Kitten", "Razorwind", "Sonic", "Asmonbald" };   /* her names (2026-11-09, handles and characters), by persona row:
+static const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { "Gad8008", "AceReddick", "Baronmind", "Knuckles", "Amy", "Belladonna", "Valkyrie",
+                                                                "Hazuki", "Sandbagger", "Tails", "Kitten", "Razorwind", "Sonic", "Asmonbald" };   /* her names (2026-11-09, handles and characters), by persona row:
     * Zealot, Ultra, Ranger, Bravo, Echo, Kilo, Tango, Foxtrot, Major, Yankee, Delta, Razorwind, Hog, Grunt. 10 characters at most (the human callsign takes 12, NET_NAME_LEN):
     * the scoreboard name column is 108 px, Belladonna 74 px in the SMALL font, 73 in Saira 14 */
 /* #169 S0 (Lead option B 2026-11-09): the match's seven name rows, drawn without repeat from the 14 by the match seed (online: WELCOME's seed, so every console
