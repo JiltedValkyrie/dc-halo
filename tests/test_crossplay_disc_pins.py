@@ -31,7 +31,7 @@ class DiscPins(unittest.TestCase):
         self.file.write_bytes(GOOD)
 
     def assert_source_untouched(self):
-        self.assertEqual(sorted(self.source.iterdir()), sorted([self.sentinel] + list(self.source.glob(pins.NAME))))
+        self.assertEqual(sorted(p.name for p in self.source.iterdir()), sorted([self.sentinel.name] + [p.name for p in self.source.glob(pins.NAME)]))
         self.assertEqual(self.sentinel.read_bytes(), b"unchanged")
 
     def test_file_goes_to_build_output_byte_for_byte(self):
@@ -47,6 +47,16 @@ class DiscPins(unittest.TestCase):
         self.assertEqual(len(run.stderr.strip().splitlines()), 1)
         self.assertIn("no official crossplay servers", run.stderr)
         self.assertFalse(self.output.exists())
+
+    def test_stale_staged_file_with_no_pins_setting_is_refused_from_the_cli(self):
+        (self.source / "XPPINS.CFG").write_bytes(GOOD)
+        run = subprocess.run(TOOL + ["--disc", str(self.source), str(self.output), "--pins", ""], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 1)
+        self.assertEqual(run.stdout, "")
+        self.assertIn("XP_OFFICIAL_PINS_FILE is unset", run.stderr)
+        self.assertNotIn("0123456789abcdef", run.stderr)
+        self.assertFalse(self.output.exists())
+        self.assertEqual((self.source / "XPPINS.CFG").read_bytes(), GOOD)
 
     def test_named_file_absent_fails(self):
         with self.assertRaisesRegex(ValueError, "names no file"):
@@ -65,13 +75,17 @@ class DiscPins(unittest.TestCase):
     def test_staged_file_is_checked_and_not_added_twice(self):
         (self.source / "XPPINS.CFG").write_bytes(GOOD)
         self.assertEqual(pins.disc_args(self.source, self.output, self.file), [])
-        self.assertEqual(pins.disc_args(self.source, self.output, None), [])
+        with self.assertRaisesRegex(ValueError, "XP_OFFICIAL_PINS_FILE is unset"):   # networking C8: a stale staged file is refused, never shipped
+            pins.disc_args(self.source, self.output, None)
+        self.assertEqual((self.source / "XPPINS.CFG").read_bytes(), GOOD)   # refused, not deleted
         self.file.write_bytes(GOOD[:79])   # line 1 alone: valid, but not the staged file
         with self.assertRaisesRegex(ValueError, "differs"):
             pins.disc_args(self.source, self.output, self.file)
         (self.source / "XPPINS.CFG").write_bytes(b"not pins")
         with self.assertRaisesRegex(ValueError, "staged"):
             pins.disc_args(self.source, self.output, None)
+        with self.assertRaisesRegex(ValueError, "staged"):
+            pins.disc_args(self.source, self.output, self.file)
         self.assertEqual((self.source / "XPPINS.CFG").read_bytes(), b"not pins")
         self.assertFalse(self.output.exists())
 

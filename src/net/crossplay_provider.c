@@ -91,13 +91,13 @@ static void fill_page(void) {
     view.total = (uint16_t)list_count;
     view.partial = partial;
 }
-/* Which listed row speaks for a pin (security review S3-5, 2026-11-09). Anyone can list a row carrying a pinned key hash; only a tunnel join proves
- * it. So the row whose whole invite is the pin's ranks first, then one that fits the profile; a refused row with only the hash ranks 0 and never
- * speaks (a fake listed first would grey out or misdescribe the real server). Every row with a pinned hash leaves the list: the pin's one row is
- * the only place it shows (a duplicate shown as an ordinary row would hide the real one). Rank 0 for all: the pin's own profile, as if unlisted. */
+/* Which listed row speaks for a pin (security review S3-5, 2026-11-09; networking review C1, 2026-11-09). Anyone can list a row carrying a pinned
+ * key hash; only a tunnel join proves it. Only a row whose WHOLE invite is the pin's may speak (rank 2). A row carrying just the hash has no say
+ * whatever its reason (a CANDIDATE fake with a bloodgulch map would otherwise put its map and profile on the real server): the pin's own profile
+ * stands. Every row with a pinned hash leaves the list: the pin's one row is the only place it shows (a duplicate shown as an ordinary row would
+ * hide the real one). Rank 0: the pin's own profile, as if unlisted. */
 static int pin_rank(const crossplay_row_t *r, const char *pin_invite) {
-    if (!memcmp(r->invite, pin_invite, CROSSPLAY_OFFICIAL_INVITE_HEX)) return 3;
-    return r->reason == CP_REASON_CANDIDATE || r->reason == CP_REASON_DEDICATED || r->reason == CP_REASON_ROUTE ? 2 : 0;
+    return !memcmp(r->invite, pin_invite, CROSSPLAY_OFFICIAL_INVITE_HEX) ? 2 : 0;
 }
 #if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
 /* Modem profile: every pinned server goes first, in pin order, from the list when it is there and
@@ -107,7 +107,9 @@ static int pin_rank(const crossplay_row_t *r, const char *pin_invite) {
 static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count) {
     const int modem = crossplay_platform_modem();
     const unsigned pins = crossplay_official_count();
-    crossplay_row_t pinned[CROSSPLAY_OFFICIAL_PIN_MAX];
+    /* static: 4 rows x 166 B = 664 B off the game thread's stack (official_arrange runs from publish(), once per fetch that ends, on the menu thread).
+     * Modem build only; read and written on the menu thread alone. */
+    static crossplay_row_t pinned[CROSSPLAY_OFFICIAL_PIN_MAX];
     uint8_t have[CROSSPLAY_OFFICIAL_PIN_MAX] = {0};   /* the rank of the row kept for each pin (pin_rank), 0 = none */
     unsigned kept = 0;
     for (unsigned i = 0; i < *count; i++) {
@@ -154,7 +156,10 @@ static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count)
 }
 #else
 /* The official row goes first, from the list when it is there, from the pin when not.
- * On a modem every row is refused, this one too: crossplay is broadband only. Takes rows, may be NULL. */
+ * On a modem every row is refused, this one too: crossplay is broadband only. Takes rows, may be NULL.
+ * Broadband speaks for line 1 of the disc file only (crossplay_official_is). Lines 2 to 4 are not
+ * official here: a listed row with their key hash is an ordinary row. Networking review D-2 (2026-11-09):
+ * the owner decides whether the broadband build should mark every pin; until then this is the behaviour. */
 static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count) {
     const int modem = crossplay_platform_modem();
     crossplay_row_t first;

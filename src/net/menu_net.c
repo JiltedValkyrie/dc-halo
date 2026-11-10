@@ -145,6 +145,12 @@ void menu_online_open(menu_t *m) { (void)online_begin(m, 3); }
 void menu_online_act(menu_t *m) {
     const directory_setup_view_t *v = directory_setup_view();
     if ((v->state == DSET_READY || v->state == DSET_SYNC) && !directory_console_active()) directory_platform_disarm();
+    /* RENEW NOW on a set-up card (networking review E-1, 2026-11-09): the page's row on a READY card. It was a silent re-check: online_begin renews
+     * DSET_RENEW only. Now the card gets the same signed-time sync (no gather; session disarmed above); the check after it finds the new date. */
+    if (v->state == DSET_READY && !directory_console_active() && directory_console_begin(0, 0)) {
+        online_action = 3; online_stamp = online_identity(m, 3);
+        return;
+    }
     (void)online_begin(m, 3);
 }
 #endif

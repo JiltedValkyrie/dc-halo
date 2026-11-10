@@ -89,7 +89,9 @@ class Rules(unittest.TestCase):
         """Deployment identity lives in the disc file only: no 64-hex literal in the game's crossplay sources."""
         import re
         for path in sorted((ROOT / "src/net").glob("crossplay_*")):
-            self.assertIsNone(re.search(r'"[0-9a-f]{64}"', path.read_text(encoding="utf8")), path.name)
+            text = path.read_text(encoding="utf8")
+            self.assertIsNone(re.search(r'"[0-9a-f]{64}"', text), path.name)
+            self.assertIsNone(re.search(r'[0-9a-f]{64}', text), path.name + ": a bare 64-hex literal (networking C15: quotes are not the only way in)")
 
 
 @unittest.skipUnless(CC, "requires host C compiler")

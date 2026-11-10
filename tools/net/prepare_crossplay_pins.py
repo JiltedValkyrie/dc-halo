@@ -11,10 +11,13 @@ A file that breaks one is refused here, so no disc carries one. Messages give li
 numbers, never invites.
 
 --disc SOURCE OUTPUT [--pins PATH]: copies PATH to OUTPUT/XPPINS.CFG and prints the
-mkdcdisc -f arguments. No PATH: one warning line, no arguments, and the disc has no
-official server (broadband still lists every v42 server; a modem with crossplay on joins
-nothing). A file already in the SOURCE stage must pass the rules, and match PATH when one
-is given; it needs no duplicate. SOURCE stays untouched.
+mkdcdisc -f arguments. No PATH and no file in SOURCE: one warning line, no arguments, and the
+disc has no official server (broadband still lists every v42 server; a modem with crossplay on
+joins nothing). A file already in the SOURCE stage must pass the rules, and match PATH when one
+is given; it needs no duplicate. A staged file with no PATH is REFUSED (networking review C8,
+2026-11-09): mkdcdisc packages the staged file as it is, so the disc would ship official servers
+that the build's settings say are not there. The tool never deletes it; remove it by hand (to the
+Recycle Bin) or set XP_OFFICIAL_PINS_FILE. SOURCE stays untouched.
 --check PATH: the rules only.
 """
 from __future__ import annotations
@@ -72,7 +75,10 @@ def disc_args(source: Path, output: Path, pins: Path | None) -> list[str]:
             parse(data)
         except ValueError as e:
             raise ValueError(f"staged {NAME}: {e}") from None
-        if pins is not None and pins.read_bytes() != data:
+        if pins is None:
+            raise ValueError(f"staged {NAME} would ship official servers but XP_OFFICIAL_PINS_FILE is unset; "
+                             "remove the staged file by hand (Recycle Bin) or set the pins file")
+        if pins.read_bytes() != data:
             raise ValueError(f"staged {NAME} differs from XP_OFFICIAL_PINS_FILE")
         return []
     if pins is None:
