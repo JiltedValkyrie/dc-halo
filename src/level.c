@@ -7808,6 +7808,10 @@ static int shader_screen_open(const model_t *m, unsigned i) {
  * screen_open: the rest of each model's additive parts keep their draw. */
 static const char *const ADD_GLOW_SHADERS[] = { "vehicles\\c_dropship\\shaders\\dropshield tractor beam", "scenery\\c_field_generator\\shaders\\generator shield" };
 static const float add_glow_white[3] = { 1.0f, 1.0f, 1.0f };
+/* #141 F-GENSHIELD-RED: the field generator being drawn whose shield was hit a moment ago takes gen_glow_tint in place of the white (shield_gen_glow, with the #142
+ * generators below); NULL: none, every glow white. Keyed by the model, so the dropship's field never takes it. */
+static const model_t *gen_glow_m;
+static float gen_glow_tint[3];
 static int shader_add_glow(const model_t *m, unsigned i) {
     uint32_t tag;
     memcpy(&tag, m->data + m->off[4] + i * 16, 4);
@@ -15474,7 +15478,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_sd_screen = kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_is_sd(m, shader);   /* d40's countdown panel: the texture's own level, lit or not */
             draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo(m, shader)) || viewer_holo;
             if (draw_holo_screen) chk_holo++;   /* gameplay only: a baked scene keeps b10's screen look (x10 unchanged) */
-            draw_tint = kind == 2 ? (m->energy_deck ? bridge_blue_tint : shader < 32 && (m->add_glow >> shader & 1u) ? add_glow_white : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
+            draw_tint = kind == 2 ? (m->energy_deck ? bridge_blue_tint : shader < 32 && (m->add_glow >> shader & 1u) ? (m == gen_glow_m ? gen_glow_tint : add_glow_white) : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             if (kind == 2 && !draw_tint && translucent && m->ta_layer && TA_LAYER_MUL(&m->ta_layer[0])) draw_tint = ta_mul_gain(m, shader);   /* #108 the Library holograms' stage constant */
 #if !DCE_MULTIPLAYER
             if (kind == 2 && m->beam_emitter) draw_tint = beam_rgb;   /* #171 the beam's soft end; its scroll layer pass below keeps it */
@@ -16136,6 +16140,16 @@ typedef struct { float shield; uint16_t stun; int16_t inst; } shield_gen_t;   /*
 static shield_row_t shield_rows[SHIELD_ROW_MAX];
 static unsigned shield_row_count, shield_gen_count;
 static shield_gen_t shield_gens[SHIELD_GEN_MAX];
+/* #141 F-GENSHIELD-RED (Gouache: "a colour shift of the SAME still texture toward red"; Scholar: blue to red before it dissipates). OpenCE: the generator's sotr
+ * `generator shield` writes vertex colour 1 = (1 - P) x C + P x (1, 0, 0) in stage 3 (C the scenery's change colour, violet-blue 0.459 / 0.278 / 0.996; color1 red) and
+ * the final colour takes (1 - mask alpha) x that (Parity's trace 2026-11-10, shader_transparent_generic_preprocessor.c). P is the scenery's function A out = `one`
+ * scaled by `a in` = recent shield damage, mapped linear, bounds 0..1 (the tag); recent shield damage is set to 1.0 by a shield hit (objects/damage.c:994) and loses
+ * 1/60 a tick (damage.c:2165-2183; the cites of tools/assets/plasma_shield.py). Port: the shield is ONE baked texture (convert_bitmaps.py SHIELD_BAKES: the rim term is
+ * (1 - mask alpha) x C), so the shift is a flat tint on it: the rim's exact factor is red / C = (1 / 0.459, 0, 0), which a vertex colour cannot hold above 1, so
+ * tint = lerp(white, (1, 0, 0), P) = (1, 1 - P, 1 - P). LEFTOVER: at P 1 the rim is red at 0.459 of OpenCE's strength (the baked violet's red share); the inside (the
+ * noise term x mask, which on the PC also gets denser with P through stage 0) only loses its green and blue. Visual only: no gameplay value reads the counter. */
+#define SHIELD_GEN_RECENT_TICKS 60u   /* 1.0 down to 0 at 1/60 a tick: two seconds */
+static uint8_t shield_gen_recent[SHIELD_GEN_MAX];   /* ticks left of each generator's recent shield damage: P = this / SHIELD_GEN_RECENT_TICKS */
 static uint32_t shield_gen_tick_seen;
 
 static void shield_rows_load(const char *path) {
@@ -16157,6 +16171,7 @@ static void shield_rows_load(const char *path) {
 /* After objcoll_build (add_object_collision): every instance of a shield model is a generator, whole. */
 static void shield_gens_bind(void) {
     shield_gen_count = 0;
+    memset(shield_gen_recent, 0, sizeof(shield_gen_recent));
     shield_gen_tick_seen = gameplay.tick;
     for (unsigned r = 0; r < shield_row_count; r++) {
         shield_rows[r].on = (int16_t)objcoll_find_model(shield_rows[r].model);
@@ -16241,6 +16256,7 @@ static int shield_gen_damage(int g, float fraction) {
     if (!r || depleted || !(fraction > 0.0f)) return 0;
     shield_gen_t *s = &shield_gens[g];
     s->shield -= fraction;
+    shield_gen_recent[g] = SHIELD_GEN_RECENT_TICKS;   /* #141: damage.c:994, any shield hit (the red shift's input; nothing else reads it) */
     if (fraction * r->max_shield >= r->min_stun || s->shield <= 0.0f) s->stun = (uint16_t)shz_fminf(r->stun_ticks, 65535.0f);
     if (s->shield <= 0.0f) {
         float c[3];
@@ -16262,6 +16278,7 @@ static void shield_gens_tick(void) {
             shield_gen_t *s = &shield_gens[g];
             int depleted = 0;
             const shield_row_t *r = shield_gen_row(s, &depleted);
+            if (shield_gen_recent[g]) shield_gen_recent[g]--;   /* #141: damage.c:2165-2183, also while the shield is whole or stunned */
             if (!r || s->shield >= 1.0f) continue;
             if (s->stun) { s->stun--; continue; }
             if (depleted) {   /* :2108-2118: the recharging effect, the region back */
@@ -16279,18 +16296,28 @@ static void shield_gens_reset(void) {
         const shield_row_t *r = shield_gen_row(&shield_gens[g], NULL);
         if (r) objcoll_set_entry(shield_gens[g].inst, r->on);
         shield_gens[g].shield = 1.0f; shield_gens[g].stun = 0;
+        shield_gen_recent[g] = 0;
     }
     shield_gen_tick_seen = gameplay.tick;
 }
+/* #141 F-GENSHIELD-RED: generator g is about to be drawn standing: its shield's tint this frame (white at rest: nothing set). */
+static void shield_gen_glow(const model_t *m, unsigned g) {
+    if (!shield_gen_recent[g]) return;
+    const float p = (float)shield_gen_recent[g] * (1.0f / (float)SHIELD_GEN_RECENT_TICKS);
+    gen_glow_tint[0] = 1.0f;
+    gen_glow_tint[1] = gen_glow_tint[2] = 1.0f - p;   /* lerp(white, red, P) */
+    gen_glow_m = m;
+}
 /* The draw: a down generator's placement shows its region on permutation 1 (`~shield_off`), by the row's region name. 1 when it set the swap. */
 static int shield_gen_swap(const model_t *m, const placement_t *pl) {
+    gen_glow_m = NULL;   /* #141: every placement starts white */
     if (!shield_gen_count || !m || !pl || pl < placements || pl >= placements + placement_count) return 0;
     const int index = (int)(pl - placements);
     for (unsigned g = 0; g < shield_gen_count; g++) {
         int depleted = 0;
         const shield_row_t *r = shield_gen_row(&shield_gens[g], &depleted);
         if (!r || r->model != m->tag || objcoll_instance((unsigned)shield_gens[g].inst)->placement != index) continue;
-        if (!depleted) return 0;
+        if (!depleted) { shield_gen_glow(m, g); return 0; }
         for (unsigned reg = 0; reg < m->regions && reg < 256; reg++)
             if (!strcmp((const char *)(m->data + m->off[1] + reg * 40), r->region)) {
                 shield_swap.region[0] = (uint8_t)reg; shield_swap.perm[0] = 1; shield_swap.count = 1; shield_swap.m = m;
