@@ -260,6 +260,7 @@ int opence_content_ticket(opence_load_ticket_t *out, const opence_session_t *s,
     out->admission_seed = s->admission_seed; out->sidecar_crc = v->crc;
     out->settings_crc = settings_crc(&s->settings);
     out->machine = s->machine; out->profile = (uint8_t)p->profile;
+    out->legacy = opence_session_network(s) == OPENCE_SESSION_NETWORK_LEGACY;
     ticket_roster(out, s);
     return 1;
 }
@@ -267,7 +268,8 @@ int opence_content_ticket_current(const opence_load_ticket_t *t, const opence_se
     opence_profile_t p;
     if (!t || !generation || !session_valid(s) || t->generation != generation ||
         t->revision != s->revision || t->admission_seed != s->admission_seed || t->machine != s->machine ||
-        t->settings_crc != settings_crc(&s->settings) || t->reserved[0] || t->reserved[1] || t->reserved[2] ||
+        t->settings_crc != settings_crc(&s->settings) || t->reserved[0] || t->reserved[1] ||
+        t->legacy != (opence_session_network(s) == OPENCE_SESSION_NETWORK_LEGACY) ||
         opence_content_profile(s, t->profile, OPENCE_CAP_ALL, &p)) return 0;
     for (unsigned i = 0; i < 2; ++i)
         if (t->slots[i] != s->settings.player_slots[i] || t->machines[i] != s->settings.players[i][28] ||

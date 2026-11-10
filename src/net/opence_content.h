@@ -71,7 +71,7 @@ typedef struct {
     uint8_t source_sha256[32];
     uint32_t generation, revision, admission_seed, sidecar_crc, settings_crc;
     uint8_t slots[2], machines[2], controllers[2];
-    uint8_t local_slot, machine, profile, reserved[3];
+    uint8_t local_slot, machine, profile, legacy, reserved[2]; /* legacy: a v41 host (no compact kinds) */
 } opence_load_ticket_t;
 
 int opence_content_profile(const opence_session_t *s, unsigned profile,

@@ -20,6 +20,7 @@ OPENCE_REVISION = "899219cc0a14b03bc12f0517a1e9ee4c37158af8"
 CODEC_VERSION = 1
 DISCOVERY_VERSION = 2
 NETWORK_VERSION = 42
+LEGACY_NETWORK_VERSION = 41   # stock OpenCE: a broadband console joins it too (src/net/crossplay_limits.c); asked for by name, the default stays 42
 SERVER_PORT = 5150
 ADVERTISEMENT_BYTES = 280  # header(2) + codec(1) + raw struct(276) + kind(1)
 MAX_DATAGRAMS = 256
@@ -78,7 +79,7 @@ def decode_advertisement(packet: bytes, nonce: bytes, *, network_version: int = 
     network, flags, kind = struct.unpack_from("<HBB", raw, 90)
     if discovery != DISCOVERY_VERSION:
         raise CompatibilityError(f"discovery version {discovery}, expected {DISCOVERY_VERSION}")
-    if type(network_version) is not int or network_version not in (32, NETWORK_VERSION):
+    if type(network_version) is not int or network_version not in (32, LEGACY_NETWORK_VERSION, NETWORK_VERSION):
         raise CompatibilityError("unaudited discovery layout requested")
     if network != network_version:
         raise CompatibilityError(f"network version {network}, expected {network_version}")

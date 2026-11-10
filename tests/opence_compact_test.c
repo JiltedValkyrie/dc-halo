@@ -43,11 +43,12 @@ static int unit(void *u,unsigned slot,const opence_player_inbox_t *p) { fixture_
 static opence_world_ops_t ops={.create=create,.change=change,.destroy=destroy,.state=state,.unit=unit,.record=record};
 
 static unsigned slot_a=17,slot_b=99; /* the roster; the unit chains hold player indices below OPENCE_COMPACT_UNIT_CHAINS */
+static uint8_t legacy_host; /* the ticket of a v41 host (stock OpenCE): no compact kinds */
 static void begin(opence_world_t *w,fixture_t *f) {
     memset(f,0,sizeof *f);memset(w,0,sizeof *w);
     static const char cls[4][4]={{'b','i','p','d'},{'w','e','a','p'},{'e','q','i','p'},{'v','e','h','i'}};
     for(unsigned i=0;i<4;i++){put32(f->bytes+128+i*12,0x10000u+i);put32(f->bytes+132+i*12,i);memcpy(f->bytes+136+i*12,cls[i],4);}
-    opence_load_ticket_t t={0};t.generation=1;t.revision=7;t.sidecar_crc=44;t.slots[0]=(uint8_t)slot_a;t.slots[1]=(uint8_t)slot_b;t.local_slot=(uint8_t)slot_a;
+    opence_load_ticket_t t={0};t.generation=1;t.revision=7;t.sidecar_crc=44;t.slots[0]=(uint8_t)slot_a;t.slots[1]=(uint8_t)slot_b;t.local_slot=(uint8_t)slot_a;t.legacy=legacy_host;
     opence_content_t c={4,0,0,44,sizeof f->bytes};
     CHECK(opence_world_begin(w,&t,&c,read_content,f,&ops,f)==1);
 }
@@ -116,6 +117,12 @@ int main(void) {
         CHECK(off==v.size && !k.failed);
         CHECK(opence_dist_next(&it,&v)==OPENCE_DIST_END);
     }
+
+    /* 1b. a v41 host has no compact kinds: one is dropped as an unknown kind, nothing decoded, the match goes on */
+    legacy_host=1;begin(&w,&f);legacy_host=0;sender_reset(&s,1);
+    fill_create(&c[0],0x20001,0x10000,17,1,2,3);
+    n=objects_message(&s,m,10,c,1);
+    CHECK(take(&w,m,n,OPENCE_DIST_TCP)!=1 && f.creates==0 && w.objects==0 && w.compact_records==0 && w.compact_messages==0 && !w.failure);
 
     /* 2. through the world: creates, a delete, then more in a later message (the tables carry across messages) */
     begin(&w,&f);sender_reset(&s,1);

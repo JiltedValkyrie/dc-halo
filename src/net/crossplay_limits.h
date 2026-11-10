@@ -13,6 +13,7 @@ typedef struct {
     uint32_t modes;            /* CROSSPLAY_MODE_BIT per playable mode */
     const char *const *maps;   /* map leaf names on the disc */
     unsigned map_count;
+    uint16_t broadband_version; /* a second network version a broadband console may join (0: none); a modem joins network_version only */
 } crossplay_limits_t;
 
 /* The table in force. */

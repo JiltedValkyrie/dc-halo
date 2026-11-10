@@ -42,11 +42,15 @@ class DiscoveryCodec(unittest.TestCase):
         self.assertIn("FORK", fixture()["provenance"])
         self.assertNotIn("patched", upstream_fixture()["provenance"])
 
-    def test_upstream_v41_advertisement_is_refused_by_the_codec(self):
+    def test_upstream_v41_advertisement_is_refused_by_default_and_read_when_asked_for(self):
+        """The default codec is the v42 one; a broadband Dreamcast also joins stock v41 (src/net/crossplay_limits.c broadband_version), which a caller asks for by name."""
         packet = bytearray.fromhex(upstream_fixture()["advertisement_hex"])
         packet[3:11] = NONCE
         with self.assertRaisesRegex(discovery.CompatibilityError, "network version 41, expected 42"):
             discovery.decode_advertisement(bytes(packet), NONCE)
+        meta = discovery.decode_advertisement(bytes(packet), NONCE, network_version=discovery.LEGACY_NETWORK_VERSION)
+        self.assertEqual(meta["network_version"], 41)
+        self.assertEqual(meta, upstream_fixture()["advertisement_metadata"])
 
     def test_search_matches_upstream_fixture(self):
         self.assertEqual(discovery.OPENCE_REVISION, fixture()["opence_revision"])
@@ -252,7 +256,7 @@ class UpstreamReference(unittest.TestCase):
     def test_python_decodes_upstream_encoded_advertisement(self):
         packet_hex = self.run_reference("advertise", NONCE.hex())
         self.assertEqual(packet_hex, upstream_fixture()["advertisement_hex"])   # upstream is network version 41
-        # the Dreamcast refuses it (network v42 only); the message names both versions
+        # the default (v42) codec refuses it and names both versions; the broadband Dreamcast joins it, so the codec reads it when asked for by name
         with self.assertRaisesRegex(discovery.CompatibilityError, "network version 41, expected 42"):
             discovery.decode_advertisement(bytes.fromhex(packet_hex), NONCE)
         meta = dict(upstream_fixture()["advertisement_metadata"])

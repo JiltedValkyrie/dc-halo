@@ -186,6 +186,8 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
         }
         w->object_tick=tick; w->object_clock=1; return 1;
     }
+    /* A v41 host (stock OpenCE) has no compact kinds: one is a fact this client cannot place, dropped like any unknown kind. */
+    if (w->ticket.legacy && v->kind>=OPENCE_DIST_COMPACT_OBJECTS && v->kind<=OPENCE_DIST_COMPACT_ACTIONS) return soft(w,OPENCE_SOFT_KIND);
     if (v->kind==OPENCE_DIST_COMPACT_OBJECTS) {
         /* The same facts as kind 5, in the compact form: one stream of records whose tables the earlier ones built. */
         opence_object_change_t c;
