@@ -56,7 +56,8 @@ class FrameFarTests(unittest.TestCase):
         frame = body("static void frame_far_frame(void) {")
         self.assertNotIn("qsort", frame)
         self.assertNotIn("timer_us_gettime64", frame)   # input = work (frame_profile), never wall time between passes
-        self.assertIn("frame_profile.last_us[FP_VBLANK] + frame_profile.last_us[FP_OVERLAY]", frame)
+        self.assertIn("frame_work(&work, &dt);", frame)   # #260: the work sum lives in frame_work, shared with the lamps' fade
+        self.assertIn("frame_profile.last_us[FP_VBLANK] + frame_profile.last_us[FP_OVERLAY]", body("static __attribute__((noinline)) void frame_work("))
         far = body("static inline int frame_far(")
         self.assertNotIn("(unsigned)(pl - placements)", far)   # never the frame's placement index (sync_actor_models rebuilds the actors' every frame)
         self.assertIn("const int key = frame_far_key(pl);", far)
@@ -138,7 +139,7 @@ class FrameFarTests(unittest.TestCase):
         self.assertLess(step.index("if (f->arms_low) f->arms_low = 0;"), step.index("else if (up >= 0) framefar_remove(f, (unsigned)framefar_find(f, f->seen[up].id));"))   # arms first
         self.assertIn("if (!arms_drawn) f->arms_low = 0;", step)
         frame = body("static void frame_far_frame(void) {")
-        self.assertIn("framefar_step(&ff_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f, FRAME_FAR_ARMS_DROPPABLE, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));", frame)
+        self.assertIn("framefar_step(&ff_ctl, work, dt, FRAME_FAR_ARMS_DROPPABLE, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));", frame)
         self.assertNotIn("arms_cost_us", frame)   # F85: the arms are Halo's low at every preset: no restore cost is ever set (the controller can never take a last drop that is already taken)
         self.assertIn("#define FRAME_FAR_ARMS_DROPPABLE 0", LEVEL)
         view = body("static void draw_viewmodel(int translucent) {")

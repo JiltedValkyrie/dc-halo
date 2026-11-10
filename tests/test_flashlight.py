@@ -86,7 +86,7 @@ class FlashlightTests(unittest.TestCase):
         for gone in ("FIXED SUN", "ROOM + ALL LAMPS", "ROOM LIGHT >"):
             self.assertNotIn(gone, draw)
         text = (ROOT / "src/level.c").read_text(encoding="utf8")
-        self.assertIn("dyn_world_left = object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : DYN_WORLD_BUDGET;", text)   # MAX alone is uncapped: ==, LAMPS is the value above it
+        self.assertIn("dyn_world_left = object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : dyn_fade_live() ? dyn_fade_wall : DYN_WORLD_BUDGET;", text)   # MAX alone is uncapped (#260: the others x k while slow, DYN_WORLD_BUDGET when fine): ==, LAMPS is the value above it
         self.assertIn("static int obj_lamps_only(void) { return object_lighting_mode == VIDEO_LIGHTING_LAMPS; }", text)
         self.assertEqual(text.count("lamps_only_base(&"), 3)   # the two lighting queries of a placement and the first person gun
         self.assertIn("if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) return;   /* LAMPS, ROOM + LAMPS, MAX:", text)   # no fill cached in the placement's lighting (it froze at the query frame)
