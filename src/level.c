@@ -48883,8 +48883,9 @@ static void mp_level_veh_rows(const mp_run_t *r, int second) {
         const uint8_t now[5] = { (uint8_t)(v->created ? 1 : 0), (uint8_t)(v->created && player_vehicle == vi ? player_seat + 1 : 0), (uint8_t)first,
             (uint8_t)(v->created ? ((v->flags & VEH_F_DEAD) ? 1u : 0u) | (v->up[2] < 0.0f ? 2u : 0u) : 0u), (uint8_t)others };
         const int changed = memcmp(now, last[vi], 5) != 0;
+        /* #237: one ev row a second between the 1 Hz passes (a row ~190 B, ~18 ms of serial; 8 a second was ~140 ms). A held change keeps last[], so the next pass prints it. */
+        if (changed && !second) { static uint32_t ev_at; const uint32_t t = (uint32_t)timer_ms_gettime64(); if (t - ev_at < 1000u) continue; ev_at = t; }
         memcpy(last[vi], now, 5);
-        if (changed && !second) { static uint32_t ev_at; static unsigned ev_n; const uint32_t t = (uint32_t)timer_ms_gettime64(); if (t - ev_at >= 1000u) { ev_at = t; ev_n = 0; } if (ev_n >= 8u) continue; ev_n++; }   /* a bound on the ev rows */
         if (!changed && !(second && v->created && (now[1] || now[2] || !v->at_rest))) continue;
         printf("NET %c veh %s tick=%lu vi=%d pl=%d live=%u me=%u other=%u others=%02x dead=%u flip=%u rest=%u body=%.2f pos=%.2f,%.2f,%.2f vel=%.2f,%.2f,%.2f up=%.2f wire=%u\n",
             guest ? 'B' : 'A', changed ? "ev" : "sec", (unsigned long)r->match.game.tick, vi, v->created ? (int)v->placement : -1, (unsigned)now[0], (unsigned)now[1], (unsigned)now[2], (unsigned)now[4],
