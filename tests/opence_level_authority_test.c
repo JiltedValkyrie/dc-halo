@@ -13,7 +13,7 @@
 typedef struct { const uint8_t *data; uint32_t tag; uint16_t nodes; } model_t;
 typedef struct {opence_world_t world;opence_reports_t reports;uint32_t life[2];int32_t life_id[2];
     mp_motion_t motion[2];int8_t desired_zoom;uint8_t ready;} fixture_native_t;
-typedef struct {struct {mp_game_t game;} match;fixture_native_t *native;} mp_run_t;
+typedef struct {struct {mp_game_t game;} match;fixture_native_t *native;uint32_t last_tick;} mp_run_t;
 static fixture_native_t native_storage;
 static gameplay_t gameplay;
 static gameplay_world_t combat_world;
@@ -74,7 +74,7 @@ static int mp_native_weapon_limits(void *c,const opence_authority_object_t *o,op
 static int mp_native_inventory_apply(void *c,const opence_authority_object_t *o,const opence_authority_inventory_plan_t *v){(void)c;(void)o;(void)v;return 1;}
 /* Postgame seam: level.c's real latch (timer, lobby finished) is tested in
  * test_opence_postgame; here only that the rules callback calls it, and when. */
-static void mp_native_postgame_begin(mp_run_t *r){CHECK(r->match.game.over && r->native->ready);postgame_begins++;}
+static void mp_native_postgame_begin(mp_run_t *r){CHECK(r->match.game.over && r->native->ready);postgame_begins++;r->last_tick=1;}
 static void mp_level_kill_feed(mp_run_t *r,const mp_kill_msgs_t *m,int dead,int killer){
     CHECK(dead==1 && killer==0);feed_calls++;feed_messages=*m;feed_score=r->match.game.p[killer].score;
 }
@@ -109,6 +109,13 @@ int main(void){
     CHECK(mp_native_authority_ops.rules(r,1,&rules)==1);CHECK(postgame_begins==1);
     CHECK(r->match.game.over && r->match.game.p[0].score==-4 && r->match.game.p[0].speed==.5f);
     CHECK(r->match.game.team_score[0]==8);
+    /* #244 G-3: the report is up; a playing-state frame in the drain leaves the final scores, a postgame one still writes them. */
+    rules.postgame_state=0;rules.individual_score=77;rules.team_score=99;
+    CHECK(mp_native_authority_ops.rules(r,1,&rules)==0);
+    CHECK(r->match.game.over && r->match.game.p[0].score==-4 && r->match.game.team_score[0]==8 && postgame_begins==1);
+    rules.postgame_state=2;CHECK(mp_native_authority_ops.rules(r,1,&rules)==1);
+    CHECK(r->match.game.p[0].score==77 && r->match.game.team_score[0]==99);
+    rules.individual_score=-4;rules.team_score=8;CHECK(mp_native_authority_ops.rules(r,1,&rules)==1);
     opence_pickup_t pickup={.definition_id=0x10001,.kind=OPENCE_PICKUP_WEAPON,.count=7};
     zoom_level=2;r->native->desired_zoom=2;
     CHECK(mp_native_authority_ops.pickup(r,1,&pickup)==1);

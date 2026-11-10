@@ -122,7 +122,7 @@ int main(void) {
     frame(final,OPENCE_DIST_STATISTICS,1,11,64);
     CHECK(opence_world_take_postgame(&w,final,72,OPENCE_DIST_UDP)==1);
     CHECK(f.records==1 && f.last_kind==OPENCE_DIST_STATISTICS);
-    frozen.sender_tick=11; /* receive floor can advance; simulation/object clocks cannot */
+    CHECK(w.sender_tick==10); /* #244 D3: the drain moves no clock, the sender's included */
     frame(final,OPENCE_DIST_RULES,0,11,1412);
     CHECK(opence_world_take_postgame(&w,final,sizeof final,OPENCE_DIST_TCP)==1);
     CHECK(f.records==2 && f.last_kind==OPENCE_DIST_RULES);

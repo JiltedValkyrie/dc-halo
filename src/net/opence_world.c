@@ -420,9 +420,8 @@ int opence_world_take_postgame(opence_world_t *w, const void *frame, size_t byte
         if (done>0) accepted+=done;
     }
     if (result<0) soft(w,OPENCE_SOFT_FRAME);
-    if (accepted && (!w->sender_clock || newer((uint32_t)it.tick,w->sender_tick))) {
-        w->sender_tick=(uint32_t)it.tick; w->sender_clock=1;
-    }
+    /* #244 D3: the sender clock stays where the match left it (the comment above); a UDP drain frame over 450 ticks (15 s) past it is dropped, and the scores
+     * are already latched by then. */
     return accepted;
 }
 #endif

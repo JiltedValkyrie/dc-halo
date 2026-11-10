@@ -25,6 +25,8 @@ static int mp_native_statistics(void *ctx,unsigned slot,const opence_player_stat
 static int mp_native_rules(void *ctx,unsigned slot,const opence_slayer_player_t *v) {
     mp_run_t *r=ctx;
     if (slot>=2 || v->postgame_state<0 || v->postgame_state>3) return -1;
+    /* #244 G-3: the report is up (mp_native_postgame_begin ran): a playing-state frame still in the drain is late and never touches the final scores. */
+    if (r->last_tick && !v->postgame_state) return 0;
     const unsigned game_slot=(unsigned)mp_native_game_slot(r,slot);
     mp_player_t *p=&r->match.game.p[game_slot];
     const int team=r->match.game.v.teams?p->team:(int)game_slot;
