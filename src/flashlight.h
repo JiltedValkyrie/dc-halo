@@ -16,11 +16,11 @@
 #define FLASHLIGHT_FLOOR 0.10f           /* ambient: the brightest channel of a lit vertex is at least this; OFF by default (level.c AMBIENT_FLOOR_ON, F-AMBIENT-FLOOR: OpenCE has none) */
 #define FLASHLIGHT_NEAR 3.0f             /* world units: the baked light measured for the auto switch */
 /* The auto switch at sensitivity 1.0 (100 %): on below 0.12, off above 0.22. flashlight_update_scaled multiplies BOTH by the sensitivity (user 2026-10-29: it came on too late,
- * a FLASHLIGHT SENSITIVITY row is planned (default 125 % = 25 % earlier = 0.15 / 0.275; TODO until dc-halo-graphics lands it, the default applies to everyone meanwhile), so the band between them, the hysteresis that stops it flickering, keeps its ratio. The Warthog's
+ * the FLASHLIGHT SENSITIVITY row sets it (default 100 % = 0.12 / 0.22, her word 2026-11-10; 125 % before), so the band between them, the hysteresis that stops it flickering, keeps its ratio. The Warthog's
  * headlights (level.c draw_vehicle_lights) read the same `flash` switch, so they get it too. */
 #define FLASHLIGHT_ON_BELOW 0.12f
 #define FLASHLIGHT_OFF_ABOVE 0.22f
-#define FLASHLIGHT_SENS_DEFAULT 1.25f    /* the menu default (125 %) */
+#define FLASHLIGHT_SENS_DEFAULT 1.0f     /* the menu default (100 %, her word 2026-11-10; 125 % before) */
 #define FLASHLIGHT_MIN_SAMPLES 8u        /* near vertices needed in a frame before the auto switch looks at them */
 #define FLASHLIGHT_SMOOTH_RATE 3.0f      /* low-pass of the measured luminance, per second (about 0.33 s time constant) */
 

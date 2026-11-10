@@ -129,7 +129,7 @@ int main(void) {
     /* jig_age_params: the slider ends 1 / 30 / 99 = the curve's 1 / 25 / 50, continuous and monotone in gain and limit, the turn gain from 2.5 up to 10, clamped outside, nothing above 99 */
     {
         jig_params_t p1 = jig_age_params(1), p30 = jig_age_params(30), p99 = jig_age_params(99);   /* her 2026-11-05 remap: slider 30 shows the curve's AGE 25, slider 99 the curve's AGE 50, linear between */
-        CHECK(JIG_AGE_DEFAULT == 30 && JIG_AGE_MAX == 99 && NEAR(JIG_VIEWER_SCALE, 0.50f, 1e-6f), "default 30, top 99, viewer 50 %%");
+        CHECK(JIG_AGE_DEFAULT == 35 && JIG_AGE_ANCHOR == 30 && JIG_AGE_MAX == 99 && NEAR(JIG_VIEWER_SCALE, 0.50f, 1e-6f), "default 35, anchor 30, top 99, viewer 50 %%");
         CHECK(JIG_AGE_DEFAULT_EQUIV == 25 && JIG_AGE_TOP_EQUIV == 50, "slider 30 = curve 25, slider 99 = curve 50");
         CHECK(NEAR(p1.gain, 0.03f, 1e-5f) && NEAR(p1.turn, 2.5f, 1e-5f) && NEAR(p1.limit, 0.0054f, 1e-6f), "AGE 1 (%g %g %g)", p1.gain, p1.turn, p1.limit);
         /* slider 30 (the default) = the curve at 25, between the anchors 1 and 30: v0 * (v1 / v0) ^ (24 / 29), worked out here with libm, not with the header's helper */

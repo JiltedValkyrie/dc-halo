@@ -68,7 +68,7 @@ static void frame_s(flashlight_t *f, float dt, unsigned n, float lum, float sens
 static void test_sensitivity(void) {   /* FLASHLIGHT SENSITIVITY (user 2026-10-29): thresholds x sensitivity; 100 % = 0.12 / 0.22, default 125 % = 0.15 / 0.275 */
     CHECK(FLASHLIGHT_ON_BELOW > 0.1199f && FLASHLIGHT_ON_BELOW < 0.1201f);
     CHECK(FLASHLIGHT_OFF_ABOVE > 0.2199f && FLASHLIGHT_OFF_ABOVE < 0.2201f);
-    CHECK(FLASHLIGHT_SENS_DEFAULT > 1.2499f && FLASHLIGHT_SENS_DEFAULT < 1.2501f);
+    CHECK(FLASHLIGHT_SENS_DEFAULT > 0.9999f && FLASHLIGHT_SENS_DEFAULT < 1.0001f);
     flashlight_t f; flashlight_reset(&f);
     for (int i = 0; i < 40; i++) frame_s(&f, 1.0f / 30, 16, 0.14f, 1.0f);   /* 100 %: 0.14 is above 0.12, stays off (the old behaviour) */
     CHECK(!f.wanted);
