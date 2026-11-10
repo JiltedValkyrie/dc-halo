@@ -5,10 +5,11 @@
  * CONFIRMED (OpenCE source, <OpenCE checkout>/source):
  *   objects.c attachments_new :3300-3340          a ligh attachment -> light_new(definition, object, attachment, primary scale fn - 1, change colour - 1)
  *   object_lights.c light_new :851-918             only a ligh with the dynamic bit (or a lens flare) makes a light; the dynamic bit lights things
- *   object_lights.c light_reconnect_to_map :1927  the light's position / forward / up = the marker's matrix when it (re)connects. Scenery and
- *                                                  devices never reconnect (objects.c:4020-4029 needs _object_dynamic_lighting_recompute_bit, set
- *                                                  only by items, projectiles and units): their lights stay at the creation pose, a spinning
- *                                                  machine's light does not turn (CONFIRMED: the alert light).
+ *   object_lights.c :1967-1982                    the light's position / forward / up = its marker's NODE matrix of the frame (Parity's trace 2026-11-10,
+ *                                                  #253): a light on a machine's animated node turns with it. The a10 alert lamp's `light` and `lens flare`
+ *                                                  markers ride node `frame siren light`, spun by its `device position` clip: that is the PC sweep (the gel's own
+ *                                                  yaw / pitch / roll functions are `one`). An earlier note here said a spinning machine's light does not turn;
+ *                                                  it was wrong (level.c lamp_marker_pose now follows the node each tick).
  *   object_lights.c lights_preprocess_scene :961  per frame: intensity = object_get_function_value(object, function) (NONE = 1);
  *                                                  colour = rgb_colors_interpolate_and_scale(lower, upper, change colour or white, intensity)
  *                                                  (bitmap_utilities.c:2753: the bounds' alpha blends toward the change colour, else multiplies);
@@ -66,9 +67,14 @@ enum { DYNLIGHT_F_DYNAMIC = 1, DYNLIGHT_F_NO_SPECULAR = 2, DYNLIGHT_F_DONT_LIGHT
 /* Port only (above the ligh flags): a held weapon's light that is no placement (level.c sword_lights_push, the energy sword's): object -1, gel -1.
  * FAIRY takes no cone from it (it is in the holder's hand). */
 #define DYNLIGHT_F_PORT_HELD 0x10000u
-/* Port only: the light's gel turns (a periodic function with a period on yaw, pitch or roll: the alert light). Set by light_eval on the frame light; level.c's
- * LAMP SWEEP gives such a light a cone along the turning forward (F-LIGHT-MODES, a DEPARTURE: OpenCE turns the gel, never the light). */
+/* Port only: the light's PATTERN turns: its gel has a moving function (light_eval sets it on the frame light), or it has a gel and rides a machine's animated node
+ * (level.c lamp_ride_bind sets it on the light, #253: the alert lamp). LAMP SWEEP (F-LIGHT-MODES) shows such a pattern on models too. */
 #define DYNLIGHT_F_PORT_SPIN 0x20000u
+/* Port only, on the light: it takes position, forward and up from its machine's posed node every tick (level.c lamp_ride_bind decides once a load, #253; OpenCE
+ * objects/object_lights.c:1967-1982). With or without a gel: a door's lock light rides its leaf and is no turning pattern. */
+#define DYNLIGHT_F_PORT_RIDES 0x40000u
+/* Port only, on the FRAME light: its cone is LAMP SWEEP's (level.c lamp_sweep_frame added it), not the tag's: the only cone dyn_object_prepare may take away again. */
+#define DYNLIGHT_F_PORT_SWEPT 0x80000u
 /* incoming function sources of an object row: 0 the constant, 1..6 the device modes (objfunc.h OBJFUNC_DEVICE_*) */
 
 typedef struct {
@@ -178,8 +184,10 @@ typedef struct {
 typedef struct {
     float pos[3], fwd[3], colour[3];
     float r2, inv_r2, fscale, foffset;
-    const uint8_t *gel;          /* BSP only: the gel faces, NULL none */
-    float gaxis[3][3];           /* BSP only: forward, left, up of the gel (world) */
+    const uint8_t *gel;          /* the gel faces, NULL none (the BSP; a model only for a turning light, level.c LAMP SWEEP, #253) */
+    float gaxis[3][3];           /* forward, left, up of the gel, in the space the vertices are in */
+    float gel_mix;               /* 1: the gel as it is (the BSP); below 1 the share of it a model takes: 1 - mix + mix x gel. Written by dynlight_draw_world (1) and
+                                  * level.c dyn_object_prepare; read only when gel is not NULL, so a draw light built by hand without a gel need not set it */
 } dynlight_draw_light_t;
 typedef struct {
     dynlight_draw_light_t l[DYNLIGHT_FRAME_MAX];
@@ -248,6 +256,7 @@ static inline void dynlight_shade(const dynlight_draw_t *d, float px, float py, 
             const shz_vec3_t lf = shz_vec3_init(l->gaxis[1][0], l->gaxis[1][1], l->gaxis[1][2]);
             const shz_vec3_t u = shz_vec3_init(l->gaxis[2][0], l->gaxis[2][1], l->gaxis[2][2]);
             dynlight_gel_sample(l->gel, shz_vec3_dot(f, L), shz_vec3_dot(lf, L), shz_vec3_dot(u, L), g);   /* (-axis) . (v - p) = axis . L */
+            if (l->gel_mix != 1.0f) for (int j = 0; j < 3; j++) g[j] = shz_fmaf(l->gel_mix, g[j], 1.0f - l->gel_mix);   /* a model's share of a turning light's pattern */
             rgb[0] += l->colour[0] * s * g[0];
             rgb[1] += l->colour[1] * s * g[1];
             rgb[2] += l->colour[2] * s * g[2];

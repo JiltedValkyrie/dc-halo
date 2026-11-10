@@ -24,7 +24,8 @@ class LensFlareDraw(unittest.TestCase):
         self.assertIn("#define LENS_FLARE_FRAME_MAX 8", LEVEL)
         fn = body("static void draw_lens_flares(void) {")
         self.assertIn("pick_d[far] <= dd", fn)                      # nearest first: the farthest is replaced
-        self.assertEqual(fn.count("emit_glow_quad("), 1)            # one four vertex quad a flare
+        self.assertEqual(fn.count("emit_glow_quad("), 2)            # one four vertex quad a flare; the second is the alert lamp's white core (#253), only on a riding flare:
+        self.assertIn("f->scale_fn == 2 && verts_left > 8) {", fn)  # such a flare takes 8 vertices, and the core is drawn only while more than 8 are left (inside the cap guard)
         self.assertNotIn("vlight_halo", fn)                         # not the 13 vertex halo
         self.assertIn("f->far_fade > 0.0f ? f->far_fade : LENS_FLARE_REACH", fn)   # the lens far fade is the reach
 
