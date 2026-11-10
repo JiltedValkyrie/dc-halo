@@ -265,6 +265,11 @@ disc: h2-map $(TARGET) cutscene-profile-bake
 	@mkdir -p build
 	# F15.exec: the plain exec images this image carries (tools/mp_exec_image.py --disc: MP.BIN + HALO.BIN on the single image of both halves, HALO.BIN on release disc 1; none otherwise)
 	"$(PYTHON)" tools/mp_exec_image.py --disc "$(DISC_ASSETS)" build/exec --campaign-elf "$(TARGET)" --mp-elf "$(DC_OUT)/halo-dce-mp.elf" > build/exec_files.txt
+ifeq ($(MP_CHUPATHINGY),1)
+	# Crossplay on the single image (#249): the public list's root XPLISTCA.DER and the pins file XPPINS.CFG, as mk/mp.mk mp-disc does; a stage with neither shows "Security certificate is missing"
+	"$(PYTHON)" tools/net/prepare_crossplay_ca.py --disc "$(DISC_ASSETS)" build/crossplay >> build/exec_files.txt
+	"$(PYTHON)" tools/net/prepare_crossplay_pins.py --disc "$(DISC_ASSETS)" build/crossplay --pins "$(XP_OFFICIAL_PINS_FILE)" >> build/exec_files.txt
+endif
 	# -s: a fixed serial. Without it mkdcdisc makes IND-<hash of the binary>, and Flycast's per-game VMU (keyed on the serial) is a new, empty card every build
 	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" $(if $(DISC_SORT_ON),-S "$(DISC_SORT_FILE)") -o "$(CDI_TMP)" -n "HALO DCE" -s "HALODCE001" --allow-overwrite $$(cat build/exec_files.txt)
 	mv -f "$(CDI_TMP)" "$(CDI_OUT)"

@@ -46,4 +46,23 @@ class POCBuild(unittest.TestCase):
         objects = compiles(dry('mp-elf', None, 'MP_CHUPATHINGY=1'))
         self.assertIn('build/mp/crossplay_official.o', objects)
 
+    def test_single_image_disc_packages_the_anchor_and_pins_like_mp_disc(self):
+        """#249: the full image (`make disc`) took neither file, so a crossplay image said 'Security certificate is missing'."""
+        ca, pins = 'tools/net/prepare_crossplay_ca.py --disc ', 'tools/net/prepare_crossplay_pins.py --disc '
+        off = dry('disc')
+        self.assertNotIn(ca, off)
+        self.assertNotIn(pins, off)
+        on = dry('disc', None, 'MP_CHUPATHINGY=1', 'XP_OFFICIAL_PINS_FILE=/private/xppins.cfg')
+        self.assertIn('build/crossplay >> build/exec_files.txt', on)
+        self.assertIn('build/crossplay --pins "/private/xppins.cfg" >> build/exec_files.txt', on)
+        listing = on.index('> build/exec_files.txt')   # mp_exec_image writes the file first, the two tools append
+        self.assertLess(listing, on.index(ca))
+        self.assertLess(on.index(ca), on.index(pins))
+        self.assertLess(on.index(pins), on.index('$(cat build/exec_files.txt)'))
+
+    def test_single_image_disc_without_pins_file_still_gets_the_anchor(self):
+        on = dry('disc', None, 'MP_CHUPATHINGY=1', 'XP_OFFICIAL_PINS_FILE=')
+        self.assertIn('tools/net/prepare_crossplay_ca.py --disc ', on)
+        self.assertIn('--pins ""', on)   # the tool warns and ships no official server
+
 if __name__=='__main__': unittest.main()
