@@ -48,7 +48,7 @@ def _probe(cc, key, source, flags):
         return _cache[(cc, key)]
     ok = False
     if cc:
-        with tempfile.TemporaryDirectory(prefix="host-cc-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="host-cc-", ignore_cleanup_errors=True) as tmp:
             src, exe = Path(tmp) / "probe.c", Path(tmp) / "probe.exe"
             src.write_text(source, encoding="utf-8")
             try:
@@ -314,7 +314,7 @@ def posix_supported(cc=None):
     if (cc, "posix") in _cache:
         return _cache[(cc, "posix")]
     ok = False
-    with tempfile.TemporaryDirectory(prefix="host-cc-posix-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="host-cc-posix-", ignore_cleanup_errors=True) as tmp:
         src, exe = Path(tmp) / "p.c", Path(tmp) / "p.exe"
         src.write_text("#include <arpa/inet.h>\n#include <poll.h>\n#include <pthread.h>\n#include <sys/socket.h>\nint main(void) { return 0; }\n", encoding="utf-8")
         try:
@@ -351,7 +351,7 @@ def gc_sections_cc(cc=None):
     for candidate in candidates:
         if not candidate:
             continue
-        with tempfile.TemporaryDirectory(prefix="host-cc-gc-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="host-cc-gc-", ignore_cleanup_errors=True) as tmp:
             a, b, exe = Path(tmp) / "a.c", Path(tmp) / "b.c", Path(tmp) / "gc.exe"
             a.write_text(source_a, encoding="utf-8")
             b.write_text(source_b, encoding="utf-8")
