@@ -211,6 +211,7 @@ static void level_set_map(unsigned map) { ++set_map_calls; set_map_last = map; m
 static void actor_death_reset(int drops) { (void)drops; }   /* level.c M4: the corpse pool, the deferred weapon drops and the animator clock */
 static void scripted_objects_load(const char *path) { (void)path; }
 static vehicles_t vehicles;   /* level.c P-B3: the gameplay vehicles; the lifecycle helpers only reset them and ask for vehicles.bin */
+static vehicle_defs_t vehicle_defs;   /* #286: campaign_events' script destroy veto reads the player's placement (player_vehicle -1 here: never taken) */
 static float vehicle_accum;
 static uint32_t vehicle_retry_tick;
 static uint64_t vehicle_row_warned, vehicle_drawn_rows;   /* level.c R2 / R6 serial rows: cleared with the vehicles */
