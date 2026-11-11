@@ -3594,6 +3594,12 @@ static int load_assets(const char *name) {
         printf("RAM PRIORITY: the hitch log ring goes back for the BSP\n");
         bsp = memalign(32, (size_t)n);
     }
+    if (!bsp && body_meshes_data) {   /* #289 (her b5 d20 control -> hangar, 11,285 KB free, largest 3,396 KB): bodymesh.bin (29 KB, per map, kept across BSP switches) sat between
+                                       * two holes (1,133 + 2,892 KB); it goes back and body_mesh_load_map reloads it below, after the BSP (one 29 KB read, only on this path) */
+        printf("RAM PRIORITY: bodymesh.bin goes back for the BSP (reloads after it)\n");
+        body_mesh_unload();
+        bsp = memalign(32, (size_t)n);
+    }
     if (!bsp) {   /* F-D40C-LOAD: one row in every image: how far short the biggest hole is (HEAPWALK below names the chunks on both sides) */
         char frag[112];
         heap_frag_text(frag, sizeof(frag));

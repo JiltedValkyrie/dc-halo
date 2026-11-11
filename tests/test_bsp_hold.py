@@ -390,6 +390,13 @@ class D40Arena(unittest.TestCase):
         self.assertLess(load.index("if (!bsp && ft_ring_yield())"), load.index('printf("LOAD SHORT: %s needs %ld B; %s\\n", path, n, frag);'))
         self.assertLess(load.index("LOAD SHORT"), load.index("LOAD FAILED"))
         self.assertIn("#define ft_ring_yield() 0", LEVEL)                               # a QUIET compile has no ring: no retry, the row stays
+        # #289: bodymesh.bin (kept across BSP switches) is the last step: it goes back, retries, and load_assets reloads it after the BSP
+        self.assertLess(load.index("if (!bsp && ft_ring_yield())"), load.index("if (!bsp && body_meshes_data) {"))
+        self.assertLess(load.index("if (!bsp && body_meshes_data) {"), load.index("LOAD SHORT"))
+        step = load[load.index("if (!bsp && body_meshes_data) {"):load.index("LOAD SHORT")]
+        self.assertIn("body_mesh_unload();\n        bsp = memalign(32, (size_t)n);", step)
+        full = LEVEL[LEVEL.index("static int load_assets(const char *name) {"):]
+        self.assertLess(full.index("if (!bsp && body_meshes_data) {"), full.index("if (!body_meshes_data && weapon_defs_loaded()) body_mesh_load_map();"))
 
     def test_heapnew_rows(self):
         self.assertIn('heap_new_row("skull pickup");', LEVEL)
