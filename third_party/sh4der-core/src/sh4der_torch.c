@@ -1,6 +1,15 @@
 /* SH4DER-PVR: the flashlight hotspot by carving
 
    sh4der_torch.c
+   Version: v0.50
+   The effect: a flashlight with no light source to pay for. A round lit patch
+     with a hot centre lies ahead of the player, the dark stays dark round it,
+     and the beam fades with distance.
+   Developed for: the flashlight in Halo: Dreamcast Evolved: dark corridors,
+     and daylight where it must darken nothing.
+   Use it for: a flashlight, a miner's lamp, a vehicle's head lamps, a
+     searchlight in a stealth or horror game.
+
    Copyright (c) 2026 Jilted Valkyrie
    See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
 */

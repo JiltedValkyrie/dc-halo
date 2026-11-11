@@ -37,7 +37,12 @@ const char *profile_skull_name(unsigned skull) { return skull < PRF_SKULLS ? prf
 
 #include "theatre.h"
 #include "serial_tier.h"   /* SERIAL LOG: the image's default */
-#include "pvr_fx.h"   /* #303: the SH4DER rows' level names */
+#include "pvr_fx.h"   /* #303: the SH4DER rows' level names, PVR_FX_LIVE (plain header) */
+#if PVR_FX_LIVE
+#define PVR_FX_TAB_NAMES "SH4DER", "LENS",
+#else
+#define PVR_FX_TAB_NAMES
+#endif
 #if SERIAL_VERBOSE
 extern int menu_debug_control_first, menu_debug_control_count;   /* level.c (START_POINT_TOOLS): TELEPORT TO CLUSTER's control picks */
 #endif
@@ -939,6 +944,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "Particle draw path, for a speed test. Same picture. Not saved.";
             snprintf(value, cap, "< %s >", v->direct_fx ? "ON" : "OFF");
             break;
+#if PVR_FX_LIVE
         case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: {   /* #303 (dev images only): the library's frame effects */
             const int s = id == VROW_FX_EYE ? v->fx_eye : id == VROW_FX_BLOOM ? v->fx_bloom : id == VROW_FX_RAYS ? v->fx_rays : id == VROW_FX_SHAFTS ? v->fx_shafts : id == VROW_FX_CA ? v->fx_ca : v->fx_taa;
             const float lv = id == VROW_FX_EYE ? sh4der_fx_eye_value(s) : id == VROW_FX_BLOOM ? sh4der_fx_bloom_value(s) : id == VROW_FX_RAYS ? sh4der_fx_rays_value(s) : id == VROW_FX_SHAFTS ? sh4der_fx_shafts_value(s) : id == VROW_FX_CA ? sh4der_fx_ca_value(s) : sh4der_fx_taa_value(s);
@@ -974,6 +980,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "How the glow starts: straight or squared. Not saved.";
             snprintf(value, cap, "< %s >", v->fx_curve ? "SQUARED" : "STRAIGHT");
             break;
+#endif
         case VROW_TOOL_THEATRE:   /* F-THEATRE (dev images only) */
             *label = "PLAY SCENE";
             *note = "LEFT / RIGHT picks a cutscene, A plays it. Writes no save.";
@@ -3874,7 +3881,7 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
-    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "DISTANCE", "OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS", "SH4DER", "LENS", "SKULLS" };
+    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "DISTANCE", "OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS", PVR_FX_TAB_NAMES "SKULLS" };
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
     const int first = tab >= VIDEO_TABS ? VIDEO_TABS : 0;   /* PAGE_DEBUG: the same page over its own tabs */
     begin_tab(p, first ? "DEBUG" : "VIDEO", tab_names[tab], 0);

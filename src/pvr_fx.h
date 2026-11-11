@@ -8,6 +8,17 @@
 
 #include <stdint.h>
 
+/* The BUILD switch (Lead's ruling 2026-11-11, Parity's memory line): the SH4DER-PVR rows and their code are compiled only into a PARITYTEST / dev image (Makefile PVR_FX, default = SERIAL_VERBOSE),
+ * campaign ELF only. A release / TESTER image and the match ELF carry none of it: no object, no hook, no menu row, no video_t field. */
+#ifndef DCE_PVR_FX
+#define DCE_PVR_FX 0
+#endif
+#if DCE_PVR_FX && !DCE_MULTIPLAYER
+#define PVR_FX_LIVE 1
+#else
+#define PVR_FX_LIVE 0
+#endif
+
 /* The rows' steps: 0 is OFF (CURVE: straight). The first ON step of each is her demo preset. */
 #define SH4DER_FX_EYE_STEPS 4      /* OFF, 0.25 (her preset), 0.50, 1.00 */
 #define SH4DER_FX_BLOOM_STEPS 4    /* OFF, 0.50, 1.00 (her preset), 1.50 */

@@ -43,6 +43,15 @@
     do not need). The rest goes through SH4ZAM's saturate / divide / length
     (sh4der_core.h).
 
+    Version: v0.50
+    The effect: makes bright things spill light. Lamps and the sun bleed a
+      soft glow over what is round them, and the sun throws streaks of light
+      across the screen (god rays).
+    Developed for: the sun and the lamps in Halo: Dreamcast Evolved, proven on
+      the demo disc.
+    Use it for: sun rays through a window or between trees, glowing lamps,
+      neon signs, lava, head lamps at night, a white-hot explosion.
+
     Recommended settings (the author's own game and demo disc):
     - Curve: the straight ramp from a threshold of 0.80,
       sh4der_glow_curve(lut, 0.80f, 0). The shipped squared ramp from 0.62
@@ -77,7 +86,7 @@
 extern "C" {
 #endif
 
-/** \name Shipped tuning
+/** \name Default tuning
     @{ */
 #define SH4DER_GLOW_GRID_X      80      /**< \brief Bright-map cells across the frame. */
 #define SH4DER_GLOW_GRID_Y      60      /**< \brief Bright-map cells down the frame. */

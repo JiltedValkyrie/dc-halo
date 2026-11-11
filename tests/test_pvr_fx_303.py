@@ -35,11 +35,22 @@ class PvrFx(unittest.TestCase):
         self.assertGreater(level.index("sh4der_fx_stamp();"), level.index("crt_filter_draw(0.0f, 640.0f * hud_scale_x"))   # the stamp last, over everything
         self.assertEqual(level.count("sh4der_fx_forget();"), 2)                                          # both PVR restarts
 
-    def test_campaign_elf_only(self):
+    def test_dev_image_only(self):
+        # Lead's ruling 2026-11-11: the objects, hooks, rows and fields are compiled ONLY into a PARITYTEST / dev campaign image; release / TESTER / match ELF = 0 B
+        mk = read("Makefile")
+        self.assertIn("PVR_FX ?= $(SERIAL_VERBOSE)", mk)
+        self.assertIn("MATHFLAGS += -DDCE_PVR_FX=$(PVR_FX)", mk)
+        self.assertIn("ifeq ($(PVR_FX),1)", mk)
+        self.assertIn("build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/sh4der_lens.o build/sh4der_focus.o build/sh4der_visor.o build/pvr_fx.o", mk)
         self.assertIn("filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/sh4der_ca.o build/mp/sh4der_lens.o build/mp/sh4der_focus.o build/mp/sh4der_visor.o build/mp/pvr_fx.o", read("mk/mp.mk"))
-        self.assertIn("build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/sh4der_lens.o build/sh4der_focus.o build/sh4der_visor.o build/pvr_fx.o", read("Makefile"))
-        menu = read("src/menu.c")
-        self.assertIn("case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_CURVE: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_FX_FOCUS: case VROW_FX_AO: case VROW_FX_VISOR:   /* #303: the campaign ELF's effects, never in a match */", menu)
+        h = read("src/pvr_fx.h")
+        self.assertIn("#if DCE_PVR_FX && !DCE_MULTIPLAYER", h)
+        self.assertIn("#define PVR_FX_LIVE 1", h)
+        for f in ("src/level.c", "src/main.c", "src/menu.c", "src/menu_draw.c", "src/menu.h", "src/pvr_fx.c"):
+            self.assertIn("PVR_FX_LIVE", read(f), f)
+        lv = read("src/level.c")
+        self.assertNotIn("#if !DCE_MULTIPLAYER"+chr(10)+"    sh4der_fx", lv)       # every hook is behind PVR_FX_LIVE
+        self.assertIn("PVR_FX_ROW_ENUM", read("src/menu.h"))              # no row ids in a release switch (no -Wswitch)
 
     def test_black_read_and_vram_fail_paths(self):
         c = read("src/pvr_fx.c")

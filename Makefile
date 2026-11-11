@@ -44,8 +44,6 @@ SH4DER_CORE = third_party/sh4der-core
 MATHFLAGS += -I$(SH4DER_CORE)/include
 # #275 torch (campaign only: level.c torch_draw)
 OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o build/sh4der_bloom.o build/sh4der_torch.o
-# #303 SH4DER-PVR effects of DEBUG > SH4DER (campaign ELF only: src/pvr_fx.c, the library's frame read and glow)
-OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/sh4der_lens.o build/sh4der_focus.o build/sh4der_visor.o build/pvr_fx.o
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_map.py --map a10 stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
@@ -117,9 +115,16 @@ build/scene.o: EXTRA_CFLAGS += -DTITLE_PITCH_DEG=$(TITLE_PITCH)
 # SERIAL_VERBOSE (src/serial_tier.h, docs/BUILD.md): 1 the image sends every serial row, 0 the QUIET rows only. A PARITYTEST image (its CDI_OUT name) is 1, make argument or environment overrides. The stamp rebuilds these objects whenever the value changes (collision.o and objcoll.o carry only the verbose collision observer, F-FRAMETIME-CATCHUP phase 2; their release code is unchanged; devices.o only the ELEV rows, #36; campaign.o and map.o only the a10 HATCH start point, #121; hud.o and menu_sink_hud.o only the VRAM CHECK owners, #263).
 SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
 SERIAL_STAMP = build/serial_verbose_stamp.txt
+# #303 SH4DER-PVR effects of DEBUG > SH4DER and LENS: compiled and linked ONLY into a PARITYTEST / dev campaign image (PVR_FX, default = SERIAL_VERBOSE; Lead's ruling 2026-11-11, Parity's memory line):
+# a release / TESTER image and the match ELF get no object, no hook, no menu row and no video_t field (src/pvr_fx.h PVR_FX_LIVE).
+PVR_FX ?= $(SERIAL_VERBOSE)
+MATHFLAGS += -DDCE_PVR_FX=$(PVR_FX)
+ifeq ($(PVR_FX),1)
+OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/sh4der_lens.o build/sh4der_focus.o build/sh4der_visor.o build/pvr_fx.o
+endif
 $(SERIAL_STAMP): FORCE
 	@mkdir -p build
-	@echo "$(SERIAL_VERBOSE)" > $@.tmp
+	@echo "$(SERIAL_VERBOSE) $(PVR_FX)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: $(SERIAL_STAMP)
 build/level.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
@@ -195,6 +200,7 @@ $(GALLERY_STAMP): FORCE
 	@echo "$(GALLERY_ONLY)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/main.o: $(GALLERY_STAMP)
+build/main.o: $(SERIAL_STAMP)   # #303: PVR_FX (default = SERIAL_VERBOSE) decides main.c's sh4der_fx_forget calls
 build/main.o: EXTRA_CFLAGS += -DHALO_GALLERY_ONLY=$(GALLERY_ONLY)
 # Cold files built for size (F-SIZE-COLD-OS, FEATURE_GAPS.md): save, settings and menu state, OUTPOST talk; not the simulation, not the render. menu_draw.o (Tier 3, F-SIZE-COLD-OS; F-MENU-BANNERS offset, Lead 11-03) is -Os: the page draw costs +30 % on the host bench, paid on page change and per frame in the resident pause (boot check: pause frame time not worse than +1 ms). EXTRA_CFLAGS comes after OPTFLAGS, so -Os wins.
 COLD_OBJS = build/savegame.o build/menu.o build/outpost_talk.o build/settings.o build/outpost_intro_play.o
