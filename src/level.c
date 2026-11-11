@@ -1709,6 +1709,7 @@ static flashlight_t flash;
  * action button, keyboard Q) toggles it, the battery runs 2 minutes and refills in 30 s. The AUTO FLASHLIGHT row (the old automatic switch for the beam) is gone (her order
  * 2026-11-11). The Warthog headlights keep the luminance switch (head_power; their DEPARTURE above draw_vehicle_lights): OpenCE's vehicles light from their own unit. */
 static flashlight_unit_t chief_light;
+static uint8_t chief_light_carry;   /* #300: set by a BSP switch inside the map (bsp_switch), read once by level_view's reload_scene: the Chief's light keeps on / off, power and battery (a new load, a revert or another map resets it) */
 static float chief_light_ticks;      /* game ticks owed to flashlight_unit_tick (frame dt x 30) */
 static uint8_t chief_light_toggle;   /* a press waiting for the next tick */
 static float head_power;             /* the luminance switch's own ramp: the Warthog headlights */
@@ -39558,7 +39559,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     skull_offer=0;
     hud_game_saving(-1,0);
     controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;walk_speed_ticks=0.0f;
-    zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flashlight_unit_reset(&chief_light);chief_light_ticks=0.0f;chief_light_toggle=0;head_power=0.0f;dynfade_reset(&dyn_fade);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
+    zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);if(!(campaign_mode && chief_light_carry)) flashlight_unit_reset(&chief_light);chief_light_carry=0;chief_light_ticks=0.0f;   /* #300: OpenCE keeps the player's unit (integrated_light_on, power, battery in the unit datum) across a BSP switch, the object is not recreated */chief_light_toggle=0;head_power=0.0f;dynfade_reset(&dyn_fade);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {
         if (resident_reload || bsp_switch_keep) { resident_why = bsp_switch_keep ? "the kept switch could not load the level" : "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
         if (campaign_mode) {
@@ -40896,7 +40897,9 @@ after_input:
     goto cleanup;
 bsp_switch:   /* KEEP ACROSS BSP (level_switch_keep_ok said so): the next BSP loads in place, its kept models and textures as they are */
     memset(&player_throw,0,sizeof(player_throw));
+    chief_light_carry=1;   /* #300 */
     if(level_bsp_switch(name)==0) { name=keep_next_name;paused=0;goto reload_scene; }
+    chief_light_carry=0;
     paused=2;goto cleanup;   /* the script moved on: the old path (the cleanup frees what is left, level_campaign loads the BSP) */
 resident_revert:   /* the checkpoint comes back in place (level_resident_ok said so): no cleanup, no driver round trip, no second level_view */
     memset(&player_throw,0,sizeof(player_throw));   /* the tick goes back with the checkpoint: no throw survives it */

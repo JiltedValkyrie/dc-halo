@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 LEVEL = (SRC / "level.c").read_text(encoding="utf-8", errors="replace")
 # Rows the review gate (AGENTS.md), the boot sheet and a tester's report need, printed in QUIET.
-ALWAYS = ("LOAD FAILED: x", "Texture upload failed: x", "UPFAIL 3 x", "RAM MODE x", "RAM STEP 1", "DEBUG FORCE x", "Object card skipped x", "Card request degraded x", "Cinematic models: x", "Cinematic preload: x",
+ALWAYS = ("MSG item DROPPED x", "MSG DROPPED: HUD globals tag too small", "LOAD FAILED: x", "Texture upload failed: x", "UPFAIL 3 x", "RAM MODE x", "RAM STEP 1", "DEBUG FORCE x", "Object card skipped x", "Card request degraded x", "Cinematic models: x", "Cinematic preload: x",
           "KEEP CHECK x", "SCENE: no x", "Disc swap x", "HEAP after load: free 4534 KB", "HEAPLEAK level exit +3 KB", "VRAM LEDGER: end of load: 463 KB", "VRAM LEDGER: lazy reserve 448 KB",
           "LOADTIME files = 1743.0 ms in 15 rows", "Hitch #37 108ms", "Player body: x", "AICA TIERS: T1 1511 KB", "Campaign failure: x", "Actor model unavailable: x", "Vehicle: no baked path x", "DEATH x",
           "ai_spawn_actor x no unit made", "LOGSPAM CINE WATCH: 7 rows 1081 B a frame", "SFX block ambd0 (3 clips) NOT loaded: no AICA room", "DIFF: normal 1 enemy column: damage 1.000", "a row nobody listed")
@@ -48,7 +48,7 @@ class Table(unittest.TestCase):
 
 FLOOD = ("PMOVE vel -0.00,0.01 (0.01 wu/s)", "WINC1 x", "WINC2 x", "WINC3 x", "FRAMESUM x", "FRAMELOG x", "HEAPOWNER after load: x", "AIFIRE x", "CAMDIAG view", "DYNSTEP S1 lights", "CONTROL x",
          "HITCHX1 x", "HITCHM x", "HEAPCLASS play 60 s", "HEAPNEW swap exit", "MSG help queued x", "LOADTIME kind models", "HEAPCENSUS after load 8c412fb8 1176 B: 2a82058c")
-KEPT = ("LOADRAM x", "HEAP after load: free 2846 KB, arena free 378 KB", "HEAPCENSUS after load: 201 chunks >= 1024 B (9216 KB, 201 not listed)", "HEAPWALK hole 0: x", "VRAM LEDGER: end of load: 463 KB",
+KEPT = ("MSG DROPPED: HUD globals tag too small", "MSG item DROPPED x", "MSG help DROPPED x", "LOADRAM x", "HEAP after load: free 2846 KB, arena free 378 KB", "HEAPCENSUS after load: 201 chunks >= 1024 B (9216 KB, 201 not listed)", "HEAPWALK hole 0: x", "VRAM LEDGER: end of load: 463 KB",
         "Texture upload failed: x", "UPFAIL 3 x", "SFX block ambd0 (3 clips) NOT loaded: no AICA room", "Hitch #37 108ms", "SKY: sky 0 6 parts", "TORCH: lum_avg x1000 240", "LOADTIME files = 1743.0 ms in 15 rows")
 
 

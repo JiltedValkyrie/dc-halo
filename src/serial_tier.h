@@ -15,7 +15,7 @@ static const char *const SERIAL_VERBOSE_PREFIX[] = { "DYNSTEP ",
 
 /* 1: QUIET leaves this row out. The load's one total row and a sound block that did not load stay, whatever their prefix (the review gate reads them). */
 static inline int serial_row_verbose(const char *row) {
-    if (strncmp(row, "LOADTIME files =", 16) == 0 || strstr(row, "NOT loaded")) return 0;
+    if (strncmp(row, "LOADTIME files =", 16) == 0 || strstr(row, "NOT loaded") || strstr(row, "DROPPED")) return 0;   /* the load total, a sound that did not load, a HUD message dropped: errors stay on the cable */
     for (size_t i = 0; i < sizeof(SERIAL_VERBOSE_PREFIX) / sizeof(SERIAL_VERBOSE_PREFIX[0]); i++)
         if (strncmp(row, SERIAL_VERBOSE_PREFIX[i], strlen(SERIAL_VERBOSE_PREFIX[i])) == 0) return 1;
     return 0;
@@ -29,7 +29,7 @@ static const char *const SERIAL_FLOOD_PREFIX[] = { "PMOVE", "WINC1", "WINC2", "W
 
 /* 1: a PARITYTEST image leaves this row out until SERIAL LOG is FULL. HEAPCENSUS keeps its summary rows (" chunks >= "), only the per chunk list goes; LOADTIME keeps the load's one total row. */
 static inline int serial_row_flood(const char *row) {
-    if (strncmp(row, "LOADTIME files =", 16) == 0) return 0;
+    if (strncmp(row, "LOADTIME files =", 16) == 0 || strstr(row, "DROPPED")) return 0;   /* Parity 2026-11-11: MSG DROPPED / MSG item DROPPED / help DROPPED are errors */
     if (strncmp(row, "HEAPCENSUS", 10) == 0) return strstr(row, " chunks >= ") == NULL;
     for (size_t i = 0; i < sizeof(SERIAL_FLOOD_PREFIX) / sizeof(SERIAL_FLOOD_PREFIX[0]); i++)
         if (strncmp(row, SERIAL_FLOOD_PREFIX[i], strlen(SERIAL_FLOOD_PREFIX[i])) == 0) return 1;
