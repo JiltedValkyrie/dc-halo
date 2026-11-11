@@ -26104,6 +26104,7 @@ static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
 #if !DCE_MULTIPLAYER
     sh4der_fx_set(video && menu_dev_image ? video->fx_eye : 0, video && menu_dev_image ? video->fx_bloom : 0, video && menu_dev_image ? video->fx_rays : 0, video && menu_dev_image ? video->fx_curve : 0, video && menu_dev_image ? video->fx_shafts : 0, video && menu_dev_image ? video->fx_ca : 0, video && menu_dev_image ? video->fx_taa : 0);   /* #303: a release image draws none */
+    sh4der_fx_set_lens(video && menu_dev_image ? video->fx_vig : 0, video && menu_dev_image ? video->fx_grain : 0, video && menu_dev_image ? video->fx_focus : 0, video && menu_dev_image ? video->fx_ao : 0, video && menu_dev_image ? video->fx_visor : 0);
 #endif
     fx_direct = video && menu_dev_image && !mp_mode && video->direct_fx;   /* #278 DIRECT RENDER (dev images, the campaign, this session) */
     look_diag_k = AIM_LOOK_DIAG_K + (video && menu_dev_image && !mp_mode ? (float)video->look_diag * AIM_LOOK_DIAG_STEP : 0.0f);   /* #266 b3 LOOK DIAGONAL (dev images, the campaign, this session) */

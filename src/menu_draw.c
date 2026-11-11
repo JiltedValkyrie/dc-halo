@@ -952,6 +952,23 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             if (s) snprintf(value, cap, "< %.2f >", (double)lv); else snprintf(value, cap, "< OFF >");
             break;
         }
+        case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_FX_AO: case VROW_FX_VISOR: {   /* #303 step 5 (dev images only) */
+            const int on = id == VROW_FX_VIG ? v->fx_vig : id == VROW_FX_GRAIN ? v->fx_grain : id == VROW_FX_AO ? v->fx_ao : v->fx_visor;
+            *label = id == VROW_FX_VIG ? "VIGNETTE" : id == VROW_FX_GRAIN ? "GRAIN" : id == VROW_FX_AO ? "CAVITY" : "THERMAL";
+            *note = id == VROW_FX_VIG ? "Darker corners. Not saved."
+                  : id == VROW_FX_GRAIN ? "Film grain over the picture. Uses 8 KB. Not saved."
+                  : id == VROW_FX_AO ? "Darker creases where light turns. Uses 16 KB. Not saved."
+                  : "Heat-camera colours. 640x480 only. Not saved.";
+            snprintf(value, cap, "< %s >", on ? "ON" : "OFF");
+            break;
+        }
+        case VROW_FX_FOCUS: {   /* #303 step 5 (dev images only) */
+            static const char *const shapes[SH4DER_FX_FOCUS_STEPS] = { "OFF", "DISC", "BAND", "RECT" };
+            *label = "FOCUS";
+            *note = "Blur round a sharp area. 640x480 only. Not saved.";
+            snprintf(value, cap, "< %s >", shapes[v->fx_focus < SH4DER_FX_FOCUS_STEPS ? v->fx_focus : 0]);
+            break;
+        }
         case VROW_FX_CURVE:   /* #303 (dev images only) */
             *label = "BLOOM CURVE";
             *note = "How the glow starts: straight or squared. Not saved.";
@@ -3857,7 +3874,7 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
-    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "DISTANCE", "OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS", "SH4DER", "SKULLS" };
+    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "DISTANCE", "OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS", "SH4DER", "LENS", "SKULLS" };
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
     const int first = tab >= VIDEO_TABS ? VIDEO_TABS : 0;   /* PAGE_DEBUG: the same page over its own tabs */
     begin_tab(p, first ? "DEBUG" : "VIDEO", tab_names[tab], 0);
