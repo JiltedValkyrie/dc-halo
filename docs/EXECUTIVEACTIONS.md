@@ -682,3 +682,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: the entry above kept ROOM's lamp bake on a10 because of the F78 / F82 freeze. Her answer, same day: "THERE IS NO MORE FREEZE RIGHT NOW".
 - Call: no Plan B. Plan A (a lamp in a baked scene reads its real device state, else the rest state, no group = on) on every map including a10; the a10 baked movies bind their devices like the other maps. No DEPARTURE row. The a10 lock tests are re-judged after the patch: a changed display output is accepted now and the pins / golden are re-captured deliberately with this entry cited (Parity / Senior); the refreeze waits for her word after her boot.
 - Why: her word replaces the freeze that carried the earlier call; OpenCE parity on every map.
+
+## 2026-11-10 (Lead): F78 / F82 are UNFROZEN, no freeze-based exclusion anywhere (her word, said three times)
+- Question: she said "THERE IS NO MORE FREEZE RIGHT NOW" and then "How many times do I have to say un....freeze......" when a10 was still excluded from machines in scenes.
+- Call: F78 (a10 command displays) and F82 (a10 nav wall screens) are unfrozen until she says to refreeze (after her boot). No session adds or keeps an a10 exclusion because of the freeze; every exclusion that exists only for F78 / F82 is listed by Senior and lifted. The lock tests (a10 golden, bridge isolation, displays locked) stay as measurements: a pin that moves is re-pinned deliberately and named in the report, never a reason to keep the old behaviour.
+- Why: her order; asking her again was the fault.
