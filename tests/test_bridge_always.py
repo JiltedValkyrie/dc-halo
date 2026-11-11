@@ -48,13 +48,13 @@ class BridgeAlwaysTests(unittest.TestCase):
         self.assertIn("int posed_device = (!cinema_mode || cinema_devices) && device_posed(m, pl);", LEVEL)
 
     def test_a_scene_machine_actor_takes_its_device(self):
-        """#143 B: a scene's created machine (object_create_anew control_door_a) is posed from the device of its object name: only with cinema_devices (never a10), only a valid bound one."""
+        """#143 B: a scene's created machine (object_create_anew control_door_a) is posed from the device of its object name: only with cinema_devices (a10 too since her 2026-11-10 lift), only a valid bound one."""
         at = LEVEL.index("static int cinematic_models(const cinematic_frame_t *frame) {")
         body = LEVEL[at:LEVEL.index("\n}\n", at)]
         line = "if(p->kind==5 && cinema_devices && a->object_index<DEVICE_NAMES && devices.dev[a->object_index].valid && devices.dev[a->object_index].bound) p->device=(int16_t)a->object_index;"
         self.assertIn(line, body)
         self.assertLess(body.index("p->device=p->actor=-1;"), body.index(line))
-        self.assertIn("cinema_devices=map_current()!=MAP_A10 && devices.count>0;", LEVEL)   # B is off on a10 (F78 / F82)
+        self.assertIn("cinema_devices=devices.count>0;", LEVEL)   # a10 too since her 2026-11-10 lift (docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
 
     def test_c10_control_door_a_is_an_interiorb_machine_row(self):
         """#143 bake read: control_door_a (object name 267) is a machine row of c10_interiorb alone, so after the exteriora gameplay load before x50 it is unbound until
@@ -67,9 +67,9 @@ class BridgeAlwaysTests(unittest.TestCase):
         self.assertEqual([(r["kind_id"], r["name"], r["bsps"]) for r in rows], [(5, "control_door_a", ["c10_interiorb"])])
 
     def test_a_scene_binds_its_gears(self):
-        """#106: a scene's named gear machines (c40 / b40 holo ring, solar system) bind to their device after the BSP load and turn the machines on (cinema_devices), a level-start scene too; not a10."""
-        at = LEVEL.index("/* #106: the scene BSP's named gears spin")
-        block = LEVEL[LEVEL.rindex("if(campaign_mode && map_current()!=MAP_A10)", 0, at):LEVEL.index("loading_show(\"Preparing cutscene actors\"", at)]
+        """#106: a scene's named gear machines (c40 / b40 holo ring, solar system) bind to their device after the BSP load and turn the machines on (cinema_devices), a level-start scene too; a10 too since her 2026-11-10 lift (docs/EXECUTIVEACTIONS.md)."""
+        at = LEVEL.index("#106: the scene BSP's named gears spin")
+        block = LEVEL[LEVEL.rindex("if(campaign_mode)", 0, at):LEVEL.index("loading_show(\"Preparing cutscene actors\"", at)]
         self.assertGreater(at, LEVEL.index("if(load_assets_chief2(bsp_name)<0) {"))
         self.assertIn("devices.dev[p->script_name].type!=2", block)
         self.assertIn("devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r);", block)
@@ -78,7 +78,7 @@ class BridgeAlwaysTests(unittest.TestCase):
         self.assertNotIn("p->device>=0 ||", block)
         self.assertIn("if(p->device<0) { p->device=p->script_name;devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r); }", block)
         self.assertGreater(block.index("cinema_devices=1;"), block.index("devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r); }"))   # outside the bind
-        self.assertIn("cinema_devices=map_current()!=MAP_A10 && devices.count>0;", LEVEL)   # F122: a run's scene (boxes from the gameplay load) unchanged
+        self.assertIn("cinema_devices=devices.count>0;", LEVEL)   # F122: a run's scene (boxes from the gameplay load) unchanged
         refresh = LEVEL[LEVEL.index("static void devices_refresh_poses(int all) {"):LEVEL.index("static void lift_contact(")]
         self.assertLess(refresh.index("if(!boxed) continue;"), refresh.index("pose_device(dm,dev,skin);"))   # no collision box: no pose a tick
 

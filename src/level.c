@@ -516,7 +516,7 @@ static devices_t devices;
 static devices_t devices;
 #define DEVICES_IF_RESIDENT(call) call
 #endif
-static int cinema_devices;   /* a baked scene on a map other than a10 draws and runs the campaign's machines (a30 cutscene_bridge: the torpedo bridge slides out in the shots); a10's movies draw them at the bind pose */
+static int cinema_devices;   /* a baked scene draws and runs the campaign's machines (a30 cutscene_bridge: the torpedo bridge slides out in the shots); a10 too since her 2026-11-10 lift */
 static device_controls_t device_controls;   /* campaign/controls.bin: the ctrl placements' behaviour (devices.h); empty when the map has none */
 static int control_offer = -1;              /* device_controls index the player's aim offers this frame (players.c touch_device action result), -1 none */
 static int control_latch;                   /* the action key that touched a control is still down: it must not reload */
@@ -11142,7 +11142,7 @@ static int load_models(const char *name) {
      * device's position in a scene as in play (hs.c:14648 device_set_position -> devices.c:993 / :1040), there is no "driven by this scene" filter. Every valid device:
      * one the gameplay load did not bind (its row is in another BSP: c10 x50 plays the door in interiorb after an exteriora gameplay load) is bound here to this row,
      * devices_bind writing the frame and the bound flag only, never the position (devices.c:245-256), so the device keeps what the game and the scene's events gave it
-     * (device_place's initial one at a fresh start); the next gameplay load clears the binds (devices_clear_area). a10 too since #268 (cinema_devices stays 0 there: no gear runs). */
+     * (device_place's initial one at a fresh start); the next gameplay load clears the binds (devices_clear_area). a10 too since #268; its machines run too since her 2026-11-10 lift. */
     if(campaign_mode && cinema_mode) {   /* #268: a10's movies too (her 2026-11-10 lift of the F78 / F82 freeze, docs/EXECUTIVEACTIONS.md): their lamps read their machines */
         unsigned bound=0,fresh=0;
         for(uint32_t i=0;i<placement_count;i++) {
@@ -11352,8 +11352,8 @@ static void device_function_inputs(const device_t *dev, objfunc_device_t *din) {
                                (float)dev->delay_ticks, dev->delay_max, locked };
 }
 
-/* The machines' state is live in the campaign's play and in a baked scene that runs them (a30 cutscene_bridge: cinema_devices); a10's movies and the
- * other scenes draw them at rest. */
+/* The machines' state is live in the campaign's play and in a baked scene that runs them (a30 cutscene_bridge: cinema_devices, a10 too since
+ * her 2026-11-10 lift); the other scenes draw them at rest. */
 static int device_functions_live(void) { return (campaign_mode && !cinema_mode) || cinema_devices; }
 
 /* The model's texture animation reads a machine's device (the a30 torpedo bridge's deck). */
@@ -21852,7 +21852,7 @@ static void att_cinematic(float dt, float rate, uint32_t ticks) {
         const cinematic_actor_t *actor = &fr->actors[i - static_placement_count];
         if (actor->no_emitter) continue;   /* its OWN object tag has no pctl / effe attachment (objects.c:3416-3514 attachments_new runs the object's own tag): a weapon in a hand, a rifle weapon, a scenery shotgun share the scenery rifle's MODEL, not its looping `fire bullet` (F-CINE-HELD-FIRE) */
         const uint32_t object = actor->object_index, tag = models[pl->model].tag;
-        const int dev = cinema_devices && object < DEVICE_NAMES && devices.dev[object].valid ? (int)object : -1;   /* #96: a machine of the scene (a10: never, its movies' machines stay at rest) */
+        const int dev = cinema_devices && object < DEVICE_NAMES && devices.dev[object].valid ? (int)object : -1;   /* #96: a machine of the scene (a10 too since her 2026-11-10 lift) */
         for (uint32_t d = 0; d < att_insts; d++) {
             const fx_inst_def_t *def = &att_set.insts[d];
             if (def->owner_kind != 4 || def->owner_model != tag) continue;
@@ -41559,7 +41559,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     cam_observer_reset(&cine_obs);cine_obs_serial=0;cine_obs_elapsed=0.0f;float frame_fov=1.22173048f;
     uint64_t last=timer_ms_gettime64();
     float effect_elapsed=0.0f;   /* the scene time rumble.c (the scripted player effect's ramp) has been advanced to */
-    cinema_devices=map_current()!=MAP_A10 && devices.count>0;
+    cinema_devices=devices.count>0;   /* a10 too since her 2026-11-10 lift (docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry): its movies run their machines as every map's */
     for(;;) {
         uint64_t now=timer_ms_gettime64();float dt=(now-last)*.001f;last=now;
         maple_device_t *pad=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);
@@ -41597,7 +41597,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 campaign_fail(text);
                 result=-1;break;
             }
-            if(campaign_mode && map_current()!=MAP_A10)   /* #106: the scene BSP's named gears spin as in play (device_machines.c machine_update; c40 / b40 holo ring and solar system); a level-start scene (c40 insertion) ran no gameplay load, so they bind here */
+            if(campaign_mode)   /* a10 too (her 2026-11-10 lift). #106: the scene BSP's named gears spin as in play (device_machines.c machine_update; c40 / b40 holo ring and solar system); a level-start scene (c40 insertion) ran no gameplay load, so they bind here */
                 for(uint32_t i=0;i<placement_count;i++) {
                     placement_t *p=&placements[i];
                     if(p->kind!=5 || p->script_name<0 || p->script_name>=DEVICE_NAMES || !devices.dev[p->script_name].valid || devices.dev[p->script_name].type!=2) continue;
