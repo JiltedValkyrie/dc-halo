@@ -688,8 +688,13 @@ int main(void) {
 #define BODY_SOFT_GROUPS 3   /* body_motion.h: draw_ctx_t carries the soft group springs */
 #define OUT_NEAR 1
 #define OUT_GUARD 64
-typedef struct { float pos[3], r[9], scale; } placement_t;
-typedef struct { unsigned nodes; } model_t;
+typedef struct { int16_t anim; } animator_stub_t;
+typedef struct { float pos[3], r[9], scale; uint16_t model; uint8_t cinema_anim; animator_stub_t anim; } placement_t;   /* #288: placement_matrix reads the clip of a world relative idle */
+typedef struct { unsigned nodes; struct { anim_set_t set; } *graph; } model_t;
+static model_t *models;
+static placement_t *placements;
+static unsigned static_placement_count;
+static int cinema_mode;
 static shz_mat3x4_t view_mat;
 static float *xf, *xf_scr;
 static uint8_t *xf_out;
@@ -710,7 +715,7 @@ int main(void) {
         if (n < 40) break;
         /* vr(3) vu(3) vf(3) eye(3) place.r(9) place.pos(3) scale vertex(3) normal(3) mask  shade: perp rgb brightness para rgb brightness light alpha */
         build_view(shz_vec3_init(in[0], in[1], in[2]), shz_vec3_init(in[3], in[4], in[5]), shz_vec3_init(in[6], in[7], in[8]), shz_vec3_init(in[9], in[10], in[11]));
-        placement_t pl; memcpy(pl.r, &in[12], 36); memcpy(pl.pos, &in[21], 12); pl.scale = in[24];
+        placement_t pl = { .anim = { -1 } }; memcpy(pl.r, &in[12], 36); memcpy(pl.pos, &in[21], 12); pl.scale = in[24];
         anim_mat_t place, base;
         placement_matrix(&pl, &place);
         anim_mat_mul(&view_mat, &place, &base);
@@ -758,8 +763,10 @@ int main(void) {
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
             c.write_text(harness, encoding="utf-8")
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c),
-                            str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+            build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c),
+                            str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
+            if build.returncode:
+                self.fail("host gcc failed:\n" + build.stderr[-2500:])   # the compiler's words, not just 'exit status 1' (the night's gate: a new symbol in level.c)
             out = subprocess.run([str(exe)], input="\n".join(" ".join(f"{v:.9g}" for v in row) for row in rows) + "\n", capture_output=True,
                                  text=True, check=True).stdout
         got = np.array([[float(x) for x in line.split()] for line in out.splitlines()])
