@@ -307,12 +307,12 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 11, 7, 11, 9, 10,
 const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 5, 7, 11, 9, 11, 1 };
 #endif
 #endif
-const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LAMPS, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_LIGHTS_FULL };   /* ROOM, LAMPS, ROOM + LAMPS, MAX (F-LIGHT-MODES) */
-const uint8_t video_lighting_kept[VIDEO_LIGHTING_COUNT] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LAMPS };   /* FIXED SUN -> ROOM; the rest as stored */
+const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS_FULL };   /* SIMPLE, FULL (#282) */
+const uint8_t video_lighting_kept[VIDEO_LIGHTING_COUNT] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LIGHTS_FULL };   /* #282: FIXED SUN -> SIMPLE; ROOM + LAMPS, LAMPS -> FULL */
 int video_lighting_pos(const video_t *v) {
     for (int pos = 0; pos < VIDEO_LIGHTING_MENU; pos++)
         if (video_lighting_order[pos] == v->object_lighting) return pos;
-    return 0;   /* a value the menu does not list (menu_sanitize leaves none): ROOM, never MAX */
+    return 0;   /* a value the menu does not list (menu_sanitize leaves none): SIMPLE, never FULL */
 }
 const int video_object_order[VIDEO_OBJECT_DETAIL_LEVELS] = { VIDEO_OBJECT_DYNAMIC, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY, VIDEO_OBJECT_XTREME };
 const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
@@ -329,7 +329,8 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * ARMOUR DETAIL (the Chief's detail map): Performance off, Balanced and up on (the user's ruling 2026-10-21).
  * OBJECT SHADOWS (user 2026-10-24): Performance FAIRY, Balanced FOGGY HILL (LOW), Fidelity and Xtreme FOGGY HILL (HIGH). Before (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), Balanced too since 2026-10-23 (FAIRY in v37-38)
  * since v37 (user 2026-10-22; the foot cones, 2 KB VRAM) (CALIBUR and WORLD SERIES stay selectable by hand). Only the FOGGY HILL values have the soft self-shadow in cutscenes (video_shadow_soft).
- * OBJECT LIGHTING: Performance SIMPLE, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (the placed objects' dynamic lights; HALOCFG v22).
+ * OBJECT LIGHTING (#282, her order 2026-11-11): Performance SIMPLE (the lightmap), Balanced, Fidelity and Xtreme FULL (+ the placed objects' dynamic lights on models and every wall
+ * they reach). Before: Performance FIXED SUN, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (HALOCFG v22); ROOM / ROOM + LAMPS (2026-11-10).
  * OBJECT DETAIL (HALOCFG v39, user 2026-10-28): Balanced DYNAMIC (the medium tier + level.c FRAME FAR); Performance LOW, Fidelity HIGH, Xtreme SUPER HIGH keep their
  * tiers and run without FRAME FAR (DYNAMIC's models are Balanced's, so the dearer presets keep their own detail).
  * HALOCFG v43 (her picks 2026-11-02): Performance lights objects with the flashlight; Balanced takes the new DYNAMIC draw distance (50-90 %) and OBJECT DETAIL DYNAMIC (the aim
@@ -341,8 +342,8 @@ const video_preset_t video_presets[VIDEO_PRESETS] = {
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_OBJECT_DETAIL_DEFAULT, VIDEO_PARTICLE_BALANCED, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_BALANCED, VIDEO_AA_2X,
       VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, VIDEO_WATER_BALANCED, 1, 1 },
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_BALANCED, 2, 1, 6, 3, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 1 },
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 1 },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_BALANCED, 2, 1, 6, 3, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 1 },
+    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 1 },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
 };
 
 int video_preset_of(const video_t *v) { return video_preset_match(v, 0); }
@@ -679,7 +680,7 @@ void menu_sanitize(menu_t *m) {
     m->video.reflection_environment = clamp(m->video.reflection_environment, 0, VIDEO_WALL_COUNT - 1);
     m->video.reflection_vehicles = clamp(m->video.reflection_vehicles, 0, VIDEO_REFL_LEVELS - 1);
     m->video.reflection_armour = clamp(m->video.reflection_armour, 0, VIDEO_REFL_LEVELS - 1);
-    m->video.object_lighting = video_lighting_kept[clamp(m->video.object_lighting, 0, VIDEO_LIGHTING_COUNT - 1)];   /* F-LIGHT-MODES: a saved FIXED SUN reads ROOM */
+    m->video.object_lighting = video_lighting_kept[clamp(m->video.object_lighting, 0, VIDEO_LIGHTING_COUNT - 1)];   /* #282: a retired value reads its nearest, SIMPLE or FULL */
     m->video.object_shadows = video_shadow_kept[clamp(m->video.object_shadows, 0, VIDEO_SHADOW_COUNT - 1)];   /* a deprecated value: its replacement */
     m->video.reflection_distance = clamp(m->video.reflection_distance, 0, VIDEO_REFLECTION_DISTANCE_COUNT - 1);
     m->video.anti_aliasing = clamp(m->video.anti_aliasing, 0, VIDEO_AA_COUNT - 1);
@@ -795,7 +796,7 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_FLASH_BEAM: { const int b = flt_beam_of(v->flash_tune); return b < 0 ? 0u : ends_at(b, FLT_BEAMS); }   /* CUSTOM: both ways lead to SPOT A */
         case VROW_TOOL_THEATRE: return ends_at(menu_theatre_pick, THEATRE_SCENES);
         case VROW_TOOL_LOOK_DIAG: return ends_at(v->look_diag + 2, 5);
-        case VROW_TOOL_DIRECT_FX: return ends_at(v->direct_fx, 2);
+        case VROW_TOOL_DIRECT_FX: return 0u;   /* #278: a toggle, every press flips it (no end, as FLASHLIGHT ON OBJECTS) */
         case VROW_TOOL_TELEPORT: return ends_at(menu_debug_pick, menu_debug_clusters);
         case VROW_ANTI_ALIASING: return ends_at(v->anti_aliasing, VIDEO_AA_COUNT);
         default: return 0;   /* wraps (DEBUG INFO, NEXT CLUSTER) or flips (ON / OFF) */

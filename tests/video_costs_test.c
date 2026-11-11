@@ -57,7 +57,7 @@ int main(void) {
             video_cost_t a, b; video_cost_value(ordered[k], v - 1, &a); video_cost_value(ordered[k], v, &b);
             CHECK(b.cpu >= a.cpu && b.gpu >= a.gpu && b.vram >= a.vram);
         }
-    for (int i = 1; i < VIDEO_LIGHTING_MENU; i++) {   /* OBJECT LIGHTING in the menu's order (video_lighting_order: ROOM, LAMPS, ROOM + LAMPS, MAX; LAMPS is stored after MAX) */
+    for (int i = 1; i < VIDEO_LIGHTING_MENU; i++) {   /* OBJECT LIGHTING in the menu's order (video_lighting_order: SIMPLE, FULL; #282) */
         video_cost_t a, b; video_cost_value(VROW_OBJECT_LIGHTING, video_lighting_order[i - 1], &a); video_cost_value(VROW_OBJECT_LIGHTING, video_lighting_order[i], &b);
         CHECK(b.cpu >= a.cpu && b.gpu >= a.gpu && b.vram >= a.vram);
     }

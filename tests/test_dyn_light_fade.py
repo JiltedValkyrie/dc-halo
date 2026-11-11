@@ -1,7 +1,7 @@
 """#260 F-DYN-LIGHT-FADE (her GO 2026-11-10; Lead's plan ruling): while the frame's own work runs over budget (FRAME FAR's signal, framefar.h), the placed lamps
 fade: each reach x k, the frame's lamps brightest first with the edge one dimmed (DYNLIGHT_FRAME_MAX x k), the lit wall vertices x k; k 1 .. 0.5 (src/dynfade.h).
 Exempt: the port's own lights (PORT_HELD) and a first person flashlight ligh; MAX and the cutscenes keep k 1. The controller is host tested in C
-(tests/dynfade_test.c); the rest are source pins."""
+(tests/dynfade_test.c). #282 (Lead's ruling 2026-11-11): it runs on FULL (the old MAX, which it skipped before); no wall vertex budget (FULL has no cap)."""
 import shutil
 import subprocess
 import tempfile
@@ -39,13 +39,16 @@ class DynFadeTests(unittest.TestCase):
         self.assertIn("if (d->ema_ms > FF_SLOW_MS)", FADE)
         self.assertIn("else if (FF_BUDGET_MS - d->ema_ms > FF_MARGIN_MS)", FADE)
 
+    def test_glide_lands_exact(self):
+        self.assertIn("d->cut = d->cut + glide < target ? d->cut + glide : d->cut - glide > target ? d->cut - glide : target;   /* lands on the target exactly */", FADE)   # Gouache: glide, land exact
+
     def test_fine_frames_unchanged(self):
         apply = body("static void dyn_fade_apply(void) {")
-        self.assertIn("if (!dyn_fade_live() || object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL || !dyn_frame.count) return;", apply)   # level 0, MAX
-        self.assertIn("static inline int dyn_fade_live(void) { return dyn_fade.cut > 0.0f && !cinema_mode && !cinematic_on; }", LEVEL)   # the cutscenes: k 1 and the full wall budget
-        self.assertIn("d->cut = d->cut + glide < target ? d->cut + glide : d->cut - glide > target ? d->cut - glide : target;   /* lands on the target exactly */", FADE)   # Gouache: glide, land exact
-        self.assertIn("static uint32_t dyn_fade_wall = DYN_WORLD_BUDGET;", LEVEL)
-        self.assertIn("dynfade_reset(&dyn_fade);dyn_fade_wall=DYN_WORLD_BUDGET;", LEVEL)   # a level start: k 1
+        self.assertIn("if (!dyn_fade_live() || !dyn_frame.count) return;", apply)   # level 0; #282: FULL fades too
+        self.assertIn("static inline int dyn_fade_live(void) { return dyn_fade.cut > 0.0f && !cinema_mode && !cinematic_on; }", LEVEL)   # the cutscenes: k 1
+        self.assertIn("dynfade_reset(&dyn_fade);", LEVEL)   # a level start: k 1
+        for gone in ("dyn_fade_wall", "dyn_world_left", "DYN_WORLD_BUDGET;"):
+            self.assertNotIn(gone, LEVEL)   # #282: no wall cap on FULL, so nothing to scale
 
     def test_exempt_and_brightest_first(self):
         apply = body("static void dyn_fade_apply(void) {")
@@ -60,11 +63,11 @@ class DynFadeTests(unittest.TestCase):
         finish = body("static void dyn_frame_finish(void) {")
         self.assertLess(finish.index("muzzle_lights_push();"), finish.index("dyn_fade_apply();"))   # after every push
         self.assertLess(finish.index("dyn_fade_apply();"), finish.index("dyn_lights_on = live && dyn_frame.count > 0;"))
-        self.assertIn("dyn_world_left = object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : dyn_fade_live() ? dyn_fade_wall : DYN_WORLD_BUDGET;", finish)
         frame = body("static void dyn_fade_frame(void) {")
-        self.assertIn("if (gallery_on || pause_active || cinema_mode || cinematic_on || !frame_profile.last_total) return;", frame)   # F78 / F82 FROZEN: a10 never fades
+        self.assertIn("if (gallery_on || pause_active || cinema_mode || cinematic_on || !frame_profile.last_total) return;", frame)
         self.assertIn('dyn_step_row("S1 lights",', frame)   # one row a step, never a frame
         self.assertLess(LEVEL.index("    dyn_fade_frame();"), LEVEL.index("    frame_far_frame();   /* S1 first"))
+        self.assertIn('#include "dynfade.h"', LEVEL)
 
 
 if __name__ == "__main__":

@@ -739,12 +739,10 @@ static const char *const shine_notes[] = { "No shine.",
                                            "Light shine, coarse.",
                                            "Finer shine (4x), foes too.",
                                            "Finest shine (16x), foes too." };
-/* OBJECT LIGHTING in the menu's order (video_lighting_order; F-LIGHT-MODES, the words are Gouache's 2026-11-10) */
-static const char *const lighting[VIDEO_LIGHTING_MENU] = { "< ROOM >", "< LAMPS >", "< ROOM + LAMPS >", "< MAX >" };
+/* OBJECT LIGHTING in the menu's order (video_lighting_order; #282, her words SIMPLE and FULL 2026-11-11; the notes are Gouache's 2026-11-10 ROOM and MAX lines) */
+static const char *const lighting[VIDEO_LIGHTING_MENU] = { "< SIMPLE >", "< FULL >" };
 static const char *const lighting_notes[VIDEO_LIGHTING_MENU] = { "Characters take the light of the place they stand in.",
-                                                                 "Only gunfire, blasts and nearby lights fall on characters.",
-                                                                 "The light of the place, plus gunfire, blasts and nearby lights.",
-                                                                 "Lamps also light every wall they reach. Uses more CPU." };
+                                                                 "Lamps and gunfire light characters and walls. Uses more CPU." };
 
 static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
 
