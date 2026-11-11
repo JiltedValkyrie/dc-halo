@@ -31,6 +31,8 @@ static const char *asset_tag_name(uint32_t tag) { return names[tag]; }
 static size_t pvr_mem_available(void) { return 1000u * 1024u; }
 static uint32_t env_lazy;   /* #186: the model spheres' bytes (level.c env_lazy_bytes) */
 static uint32_t env_lazy_bytes(void) { return env_lazy; }
+static uint32_t holo_flip;   /* #279: the holo displays' 4-frame flipbooks (level.c holo_flip_reserve_bytes) */
+static uint32_t holo_flip_reserve_bytes(void) { return holo_flip; }
 %s
 static void set(uint32_t i, const char *name, uint32_t kb) { names[i] = name; entries[i].tag = i; entries[i].size = kb * 1024u; textures[i].mem = NULL; textures[i].tried = 0; entry_count = i + 1; }
 int main(void) {
@@ -61,6 +63,15 @@ int main(void) {
     CHECK(lazy_reserve_decide() == FIT_SLACK);                       /* cutscenes: as before */
     cinema_mode = 0;
     env_lazy = 0;
+    holo_flip = 23u * 1024u;
+    CHECK(lazy_reserve_decide() == 273u * 1024u);                    /* #279: the flipbooks sit beside the sum */
+    textures[3].mem = NULL;
+    CHECK(lazy_reserve_decide() == LAZY_RESERVE_MAX + 23u * 1024u);  /* #279: and beside the cap, never under it */
+    textures[3].mem = (void *)1;
+    cinema_mode = 1;
+    CHECK(lazy_reserve_decide() == FIT_SLACK);                       /* cutscenes: as before */
+    cinema_mode = 0;
+    holo_flip = 0;
     if (!bad) printf("lazy reserve ok\n");
     return bad;
 }
