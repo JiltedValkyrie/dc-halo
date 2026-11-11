@@ -249,7 +249,7 @@ int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debu
         case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE:
         case VROW_FLASH_BEAM: case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER:   /* F-FLASH-TUNE: never in a match */
         case VROW_LAMP_FILL: case VROW_LAMP_SWEEP: case VROW_FLASH_CARVE_START: case VROW_FLASH_CARVE_END:
-        case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_CURVE: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA:   /* #303: the campaign ELF's effects, never in a match */
+        case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_CURVE: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_FX_FOCUS: case VROW_FX_AO: case VROW_FX_VISOR:   /* #303: the campaign ELF's effects, never in a match */
         case VROW_TOOL_TELEPORT: case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
         case VROW_TOOL_GIVE_SHIELD: case VROW_TOOL_GIVE_CAMO: case VROW_TOOL_THEATRE: case VROW_SKULL_GRUNT: return 1;
         default: return 0;
@@ -280,12 +280,13 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON },   /* COMPARE */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO },   /* TOOLS */
     { VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA },   /* SH4DER (#303; greyed in a match) */
+    { VROW_FX_VIG, VROW_FX_GRAIN, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR },   /* LENS (#303 step 5; greyed in a match) */
     { VROW_SKULL_GRUNT },   /* SKULLS (off in a match, greyed) */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 4, 5, 3, 8, 7, 2, 8, 8, 7, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 4, 5, 3, 8, 7, 2, 8, 8, 7, 5, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 4, 5, 3, 4, 7, 2, 8, 8, 7, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 4, 5, 3, 4, 7, 2, 8, 8, 7, 5, 1 };
 #endif
 #else
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
@@ -305,12 +306,13 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
       VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END },   /* COMPARE + the flashlight's CARVE rows (#293: RENDER is full at 11) */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX },   /* TOOLS (LOOK DIAGONAL #266 b3, DIRECT RENDER #278) */
     { VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA },   /* SH4DER (#303): the library's frame effects, all OFF, this session only */
+    { VROW_FX_VIG, VROW_FX_GRAIN, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR },   /* LENS (#303 step 5; greyed in a match) */
     { VROW_SKULL_GRUNT },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 11, 7, 11, 11, 10, 7, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 11, 7, 11, 11, 10, 7, 5, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 5, 7, 11, 11, 11, 7, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 5, 7, 11, 11, 11, 7, 5, 1 };
 #endif
 #endif
 const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS_FULL };   /* SIMPLE, FULL (#282) */
@@ -716,6 +718,11 @@ void menu_sanitize(menu_t *m) {
     m->video.fx_shafts = menu_dev_image && m->video.fx_shafts < SH4DER_FX_SHAFTS_STEPS ? m->video.fx_shafts : 0;
     m->video.fx_ca = menu_dev_image && m->video.fx_ca < SH4DER_FX_CA_STEPS ? m->video.fx_ca : 0;
     m->video.fx_taa = menu_dev_image && m->video.fx_taa < SH4DER_FX_TAA_STEPS ? m->video.fx_taa : 0;
+    m->video.fx_vig = menu_dev_image && m->video.fx_vig == 1;
+    m->video.fx_grain = menu_dev_image && m->video.fx_grain == 1;
+    m->video.fx_focus = menu_dev_image && m->video.fx_focus < SH4DER_FX_FOCUS_STEPS ? m->video.fx_focus : 0;
+    m->video.fx_ao = menu_dev_image && m->video.fx_ao == 1;
+    m->video.fx_visor = menu_dev_image && m->video.fx_visor == 1;
     m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
     m->video.debug_upfails = menu_dev_image && m->video.debug_upfails != 0;
     m->video.debug_serial = menu_dev_image && m->video.debug_serial != 0;
@@ -817,6 +824,8 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_FX_SHAFTS: return ends_at(v->fx_shafts, SH4DER_FX_SHAFTS_STEPS);
         case VROW_FX_CA: return ends_at(v->fx_ca, SH4DER_FX_CA_STEPS);
         case VROW_FX_TAA: return ends_at(v->fx_taa, SH4DER_FX_TAA_STEPS);
+        case VROW_FX_FOCUS: return ends_at(v->fx_focus, SH4DER_FX_FOCUS_STEPS);
+        case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_FX_AO: case VROW_FX_VISOR: return 0u;   /* OFF / ON toggles */
         case VROW_FX_CURVE: return 0u;   /* a toggle: STRAIGHT / SQUARED */
         case VROW_FLASH_CARVE_START: return ends_at(menu_carve_start, MENU_CARVE_START_STEPS);   /* #293 */
         case VROW_FLASH_CARVE_END: return ends_at(menu_carve_end, MENU_CARVE_END_STEPS);
@@ -2480,6 +2489,21 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 *f = (uint8_t)to;
                 break;
             }
+            case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_FX_AO: case VROW_FX_VISOR: {   /* #303 step 5: OFF / ON, A or LEFT / RIGHT; applies at once, never saved */
+                const video_row_id_t tid = video_tab_rows[m->video_tab][*row];
+                uint8_t *t = tid == VROW_FX_VIG ? &m->video.fx_vig : tid == VROW_FX_GRAIN ? &m->video.fx_grain : tid == VROW_FX_AO ? &m->video.fx_ao : &m->video.fx_visor;
+                if (!menu_dev_image) return MENU_SILENT;
+                *t = !*t;
+                break;
+            }
+            case VROW_FX_FOCUS:   /* #303 step 5: OFF / DISC / BAND / RECT, LEFT / RIGHT step, A steps and wraps */
+                if (!menu_dev_image) return MENU_SILENT;
+                {
+                    const int to = accept ? (m->video.fx_focus + 1) % SH4DER_FX_FOCUS_STEPS : m->video.fx_focus + ((movement & INPUT_LEFT) ? -1 : 1);
+                    if (to < 0 || to >= SH4DER_FX_FOCUS_STEPS) return MENU_SILENT;
+                    m->video.fx_focus = (uint8_t)to;
+                }
+                break;
             case VROW_FX_CURVE:   /* #303: STRAIGHT / SQUARED */
                 if (!menu_dev_image) return MENU_SILENT;
                 m->video.fx_curve = !m->video.fx_curve;

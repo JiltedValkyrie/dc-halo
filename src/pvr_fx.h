@@ -15,6 +15,7 @@
 #define SH4DER_FX_SHAFTS_STEPS 4   /* OFF, 0.50 (her preset), 1.00, 2.00 */
 #define SH4DER_FX_CA_STEPS 4       /* OFF, 1.00 (her preset: red and blue 3 px apart in the corner), 2.00, 4.00 */
 #define SH4DER_FX_TAA_STEPS 4      /* OFF, 0.90 (her preset, dynamic 68 % still / 30 % moving), 0.60, 0.30 */
+#define SH4DER_FX_FOCUS_STEPS 4    /* OFF, DISC (the scope), BAND (tilt-shift), RECT (a close-up subject) */
 #define SH4DER_FX_CURVE_STEPS 2    /* STRAIGHT (her default), SQUARED: the threshold stays 0.80 */
 #define SH4DER_FX_EYE_DEFAULT_ON 1     /* the step the A button / first RIGHT lands on: her preset */
 #define SH4DER_FX_BLOOM_DEFAULT_ON 2
@@ -35,6 +36,8 @@ static inline float sh4der_fx_rays_value(int s) { return SH4DER_FX_RAYS_LEVEL[s 
 
 /* The rows' steps, from video_apply_options (this session only). */
 void sh4der_fx_set(int eye, int bloom, int rays, int curve, int shafts, int ca, int taa);
+/* The LENS page (step 5): vignette, grain (sh4der_lens), focus (0 OFF, 1 DISC, 2 BAND, 3 RECT), ao (the screen cavity), visor (THERMAL). 0 / 1 each but focus. All OFF at start; the library's own strengths. */
+void sh4der_fx_set_lens(int vignette, int grain, int focus, int ao, int visor);
 /* CA and TAA (the frame texture). The texture is the VIDEO mode's size (640x480: 640 KB, 320x240: 160 KB; TAA holds two) and only those two modes: not the widescreen modes, not AA 2X, not REC ROOM (its trail shares the PVR's one
  * stride register). TAA is locked off unless the mode is 320x240 (her ruling). No VRAM: the row idles and one row says "CA: needs N KB more VRAM". RES is the existing VIDEO > RESOLUTION row: no row of its own. */
 /* Once a frame, before the scene begins: what the rows need this frame. yaw, pitch (radians), focal (render pixels), the camera's x, y, dt for the walk. allowed: 0 in a mode the texture cannot be (wide, AA 2X, REC ROOM). */

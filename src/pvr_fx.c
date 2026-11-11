@@ -11,6 +11,16 @@
 #include "sh4der_glow.h"
 #include "sh4der_shafts.h"
 #include "sh4der_ca.h"
+#include "sh4der_lens.h"
+#include "sh4der_focus.h"
+#include "sh4der_visor.h"
+#include "sh4der_ao.h"
+/* sh4der_lens.c's Dreamcast side has no prototypes in sh4der_lens.h (reported to Cortana 2026-11-11): declared here as the .c defines them. */
+int sh4der_lens_init(void);
+void sh4der_lens_forget(void);
+int sh4der_lens_vignette_setup(float w, float h);
+void sh4der_lens_vignette_draw(void);
+void sh4der_lens_grain(uint32_t frame, float w, float h);
 #include "sh4der_taa.h"
 
 #define FX_LOOK_Z 435.0f     /* over the torch (432) and the darkening's world (440 is EYE ADAPT's own), as the demo: the look layers */
@@ -20,6 +30,9 @@
 #define FX_HISTORY_Z 10.0f   /* the TAA history quad: over the composite, under the screen effects */
 #define FX_TAA_MOVING 0.30f  /* DYNAMIC: the old frame's share while the camera moves (her pick: still 68 %, moving 30 %) */
 #define FX_TAA_WALK_FULL 1.5f   /* wu / s: from this walking speed the camera counts as moving */
+#define FX_AO_Z 428.0f      /* the cavity multiply, under the grade and the glow */
+#define FX_FOCUS_Z 436.0f   /* the blurred copy over the sharp frame */
+#define FX_THERMAL_Z 437.0f
 #define FX_BLACK_FRAMES 60   /* reads this dark in a row: the emulator hands the CPU a black frame (#277): the effects idle */
 
 #define eye_level SH4DER_FX_EYE_LEVEL
@@ -44,6 +57,20 @@ typedef struct {
 
 static fx_t *fx;
 static int row_eye, row_bloom, row_rays, row_curve, row_shafts, row_ca, row_taa;
+/* LENS page (step 5): the library's overlays with its own strengths; each part is allocated when its row is on and freed when it is off */
+static int row_vig, row_grain, row_focus, row_ao, row_visor;
+static sh4der_focus_gpu_t focus_gpu;
+static uint16_t *focus_buf;                    /* the box-blurred grid, 128 x 64 RGB565, 32 byte aligned (16 KB RAM) */
+static sh4der_shafts_gpu_t ao_gpu;             /* the screen cavity map is the shafts' multiply mesh at scale 1 (16 KB VRAM) */
+static uint16_t *ao_map;                       /* 128 x 64 RGB565 multiply map (16 KB RAM), padded white */
+static float *ao_mul;                          /* 80 x 60 multiplies (19 KB RAM) */
+static uint8_t *ao_luma;                       /* 80 x 60 luma bytes (4.7 KB RAM) */
+static sh4der_visor_gpu_t visor_gpu;
+static uint16_t *visor_buf;                    /* the thermal map, 128 x 64 RGB565 (16 KB RAM) */
+static uint16_t visor_lut[SH4DER_VISOR_LUT_BINS];
+static sh4der_visor_fade_t visor_fade;
+static uint8_t focus_ok, focus_tried, ao_ok, ao_tried, visor_ok, visor_tried, lens_tried, lens_ok, vig_set;
+static uint32_t lens_frame;
 /* CA / TAA: the frame texture(s) (VIDEO mode sized), the TAA state and what this frame does */
 static sh4der_ca_gpu_t ca_gpu;
 static int ca_half = -1, ca_bad_half = -1;
@@ -100,13 +127,18 @@ void sh4der_fx_set(int eye, int bloom, int rays, int curve, int shafts, int ca, 
     if (fx && fx->bloom_ok) sh4der_glow_curve(fx->bloom.lut, 0.80f, row_curve);   /* her CURVE: straight 0.80 (the library's table is squared 0.62) */
 }
 
-int sh4der_fx_active(void) { return row_eye || row_bloom || row_rays || row_shafts; }
+void sh4der_fx_set_lens(int vignette, int grain, int focus, int ao, int visor) {
+    row_vig = vignette == 1; row_grain = grain == 1; row_focus = focus > 0 && focus < SH4DER_FX_FOCUS_STEPS ? focus : 0; row_ao = ao == 1; row_visor = visor == 1;
+}
+int sh4der_fx_active(void) { return row_eye || row_bloom || row_rays || row_shafts || row_vig || row_grain || row_focus || row_ao || row_visor; }
 uint32_t sh4der_fx_read_us(void) { return read_us; }
 void sh4der_fx_sun(float su, float sv, float share, float facing) { sun_u = su; sun_v = sv; sun_share = share; sun_facing = facing; }
 
 static void want_shafts(int on);
+static void want_lens(int vig, int grain, int focus, int ao, int visor);
 static void release(void) {
     want_shafts(0);
+    want_lens(0, 0, 0, 0, 0);
     if (!fx) return;
     if (fx->bloom_ok) sh4der_glow_free(&fx->bloom);
     free(fx);
@@ -204,6 +236,8 @@ void sh4der_fx_forget(void) {
     taa_have = taa_cur = diverted_now = 0;   /* the PVR's textures went: the map is gone, nothing to free; the state is rebuilt when a row is on */
     if (fx) { fx->bloom_ok = fx->bloom_tried = fx->bloom_have = 0; }
     shafts_ok = shafts_tried = 0;   /* the texture went with the PVR's; the RAM map stays and is cleared again */
+    focus_ok = focus_tried = ao_ok = ao_tried = visor_ok = visor_tried = lens_ok = lens_tried = vig_set = 0;   /* the lens, focus, cavity and visor textures went too; the RAM stays */
+    sh4der_lens_forget();
     shade_dirty = 1;
     hdr_ready = 0;
 }
@@ -262,6 +296,45 @@ static void want_shafts(int on) {
     }
 }
 
+/* The LENS page's parts: each one's texture and RAM when its row is on, given back when it is off; a part that does not fit says so once and idles. */
+static void lens_free_ram(void **p) { free(*p); *p = NULL; }
+static void want_lens(int vig, int grain, int focus, int ao, int visor) {
+    (void)vig;
+    if (grain && !lens_tried) { lens_tried = 1; lens_ok = sh4der_lens_init(); if (!lens_ok) printf("SH4DER FX: GRAIN needs 8 KB of VRAM, %lu KB free: idle\n", (unsigned long)(pvr_mem_available() / 1024u)); }
+    if (!focus) { if (focus_ok) { pvr_mem_free(focus_gpu.tex); focus_ok = 0; } focus_tried = 0; lens_free_ram((void **)&focus_buf); }
+    else if (!focus_ok && !focus_tried) {
+        focus_tried = 1;
+        if (!focus_buf) focus_buf = (uint16_t *)memalign(32, SH4DER_FOCUS_TEX_BYTES);
+        if (focus_buf && sh4der_focus_init(&focus_gpu) == 0) { focus_ok = 1; printf("SH4DER FX: FOCUS on, VRAM %lu KB free\n", (unsigned long)(pvr_mem_available() / 1024u)); }
+        else printf("SH4DER FX: FOCUS needs 16 KB of VRAM and 16 KB of RAM, %lu KB VRAM free: idle\n", (unsigned long)(pvr_mem_available() / 1024u));
+    }
+    if (!ao) {
+        if (ao_ok) sh4der_shafts_shutdown(&ao_gpu);
+        ao_ok = ao_tried = 0;
+        lens_free_ram((void **)&ao_map); lens_free_ram((void **)&ao_mul); lens_free_ram((void **)&ao_luma);
+    } else if (!ao_ok && !ao_tried) {
+        ao_tried = 1;
+        if (!ao_map) ao_map = (uint16_t *)memalign(32, SH4DER_GLOW_TEX_W * SH4DER_GLOW_TEX_H * 2u);
+        if (!ao_mul) ao_mul = (float *)malloc(SH4DER_AO_SCR_GRID_X * SH4DER_AO_SCR_GRID_Y * sizeof(float));
+        if (!ao_luma) ao_luma = (uint8_t *)malloc(SH4DER_AO_SCR_GRID_X * SH4DER_AO_SCR_GRID_Y);
+        if (ao_map && ao_mul && ao_luma && sh4der_shafts_init(&ao_gpu) == 0) {
+            ao_ok = 1;
+            sh4der_shafts_clear(ao_map, SH4DER_GLOW_TEX_W, SH4DER_GLOW_TEX_H);   /* white: no change; the padding stays so */
+            printf("SH4DER FX: AO on, VRAM %lu KB free\n", (unsigned long)(pvr_mem_available() / 1024u));
+        } else printf("SH4DER FX: AO needs 16 KB of VRAM and 40 KB of RAM, %lu KB VRAM free: idle\n", (unsigned long)(pvr_mem_available() / 1024u));
+    }
+    if (!visor) {
+        if (visor_ok) { pvr_mem_free(visor_gpu.thermal.tex); pvr_mem_free(visor_gpu.grain_tex); pvr_mem_free(visor_gpu.scan_tex); visor_ok = 0; }
+        visor_tried = 0; visor_fade.t = 0.0f;
+        lens_free_ram((void **)&visor_buf);
+    } else if (!visor_ok && !visor_tried) {
+        visor_tried = 1;
+        if (!visor_buf) visor_buf = (uint16_t *)memalign(32, SH4DER_FOCUS_TEX_BYTES);
+        if (visor_buf && sh4der_visor_init(&visor_gpu) == 0) { visor_ok = 1; sh4der_visor_lut(visor_lut); printf("SH4DER FX: VISOR (thermal) on, VRAM %lu KB free\n", (unsigned long)(pvr_mem_available() / 1024u)); }
+        else printf("SH4DER FX: VISOR needs about 20 KB of VRAM and 16 KB of RAM, %lu KB VRAM free: idle\n", (unsigned long)(pvr_mem_available() / 1024u));
+    }
+}
+
 void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_lit, int paused) {
     if (!sh4der_fx_active()) {
         if (fx) release();
@@ -271,6 +344,8 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
     if (!hdr_ready) make_headers();
     want_bloom(row_bloom || row_rays);
     want_shafts(row_shafts);
+    const int full_mode = fb_w == 640u && fb_h == 480u;   /* FOCUS and VISOR draw in the library's 640 x 480 pixels: no other mode */
+    want_lens(row_vig, row_grain, row_focus && full_mode, row_ao, row_visor && full_mode);
     fx_t *s = fx;
     const uint64_t t0 = timer_us_gettime64();
     const unsigned id = sh4der_frame_read(s->raw, s->dark, fb_w, fb_h);
@@ -353,6 +428,37 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
         for (int pass = 0; left > 0.001f && pass < 4; pass++, left -= 1.0f)
             sh4der_glow_draw_rays(&s->bloom, 0.0f, 0.0f, w, h, FX_BLOOM_Z + 3.0f + 0.5f * (float)pass, sun_u, sun_v, shz_fminf(left, 1.0f), 6);   /* 6 copies: a longer, smoother streak than the default 4 */
     }
+    /* the LENS page: the read's grid through the library's own passes, under the HUD, over the glow */
+    if (!s->dead) {
+        if (row_ao && ao_ok) {
+            for (unsigned i = 0; i < SH4DER_AO_SCR_GRID_X * SH4DER_AO_SCR_GRID_Y; i++) ao_luma[i] = (uint8_t)sh4der_glow_luma8_(s->raw[i]);
+            sh4der_ao_grid(ao_luma, SH4DER_AO_SCR_GRID_X, SH4DER_AO_SCR_GRID_Y, ao_mul);
+            for (unsigned y = 0; y < SH4DER_AO_SCR_GRID_Y; y++)
+                for (unsigned x = 0; x < SH4DER_AO_SCR_GRID_X; x++) ao_map[y * SH4DER_GLOW_TEX_W + x] = sh4der_ao_texel565(ao_mul[y * SH4DER_AO_SCR_GRID_X + x]);
+            sh4der_shafts_upload(&ao_gpu, ao_map);
+            sh4der_shafts_draw(&ao_gpu, 0.5f, 0.5f, 1.0f, w, h, FX_AO_Z);   /* scale 1: the multiply map as it is */
+        }
+        if (row_focus && full_mode && focus_ok) {
+            sh4der_focus_mask_t mask;
+            sh4der_focus_box565(s->raw, focus_buf);
+            sh4der_focus_upload(&focus_gpu, focus_buf);
+            sh4der_focus_mask_default(&mask, row_focus == 1 ? SH4DER_FOCUS_DISC : row_focus == 2 ? SH4DER_FOCUS_BAND : SH4DER_FOCUS_RECT);
+            sh4der_focus_submit(&focus_gpu, &mask, FX_FOCUS_Z);
+        }
+        {   /* VISOR: thermal, faded in and out; at fade 0 nothing is drawn */
+            static uint64_t visor_last;
+            const uint64_t t_us = timer_us_gettime64();
+            const float amount = sh4der_visor_fade(&visor_fade, row_visor && full_mode && visor_ok, visor_last && t_us > visor_last ? shz_fminf((float)(t_us - visor_last) * 1e-6f, 0.1f) : 0.033f);
+            visor_last = t_us;
+            if (amount > 0.0f && visor_ok) {
+                sh4der_visor_thermal_grid(visor_lut, s->raw, visor_buf);
+                sh4der_focus_upload(&visor_gpu.thermal, visor_buf);
+                sh4der_visor_draw_thermal(&visor_gpu, amount);
+            }
+        }
+    }
+    if (row_vig) { if (!vig_set) vig_set = (uint8_t)sh4der_lens_vignette_setup(w, h); if (vig_set) sh4der_lens_vignette_draw(); }
+    if (row_grain && lens_ok) sh4der_lens_grain(lens_frame++, w, h);
     sh4der_frame_next(&s->hist, s->layer_n ? s->eye.gain : 1.0f, s->layer_n ? s->eye.gain_ln : 0.0f, drawn);   /* this frame's stamp, and what it is drawn with */
 }
 

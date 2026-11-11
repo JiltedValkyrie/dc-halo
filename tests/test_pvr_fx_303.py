@@ -36,10 +36,10 @@ class PvrFx(unittest.TestCase):
         self.assertEqual(level.count("sh4der_fx_forget();"), 2)                                          # both PVR restarts
 
     def test_campaign_elf_only(self):
-        self.assertIn("filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/sh4der_ca.o build/mp/pvr_fx.o", read("mk/mp.mk"))
-        self.assertIn("build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/pvr_fx.o", read("Makefile"))
+        self.assertIn("filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/sh4der_ca.o build/mp/sh4der_lens.o build/mp/sh4der_focus.o build/mp/sh4der_visor.o build/mp/pvr_fx.o", read("mk/mp.mk"))
+        self.assertIn("build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/sh4der_lens.o build/sh4der_focus.o build/sh4der_visor.o build/pvr_fx.o", read("Makefile"))
         menu = read("src/menu.c")
-        self.assertIn("case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_CURVE: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA:   /* #303: the campaign ELF's effects, never in a match */", menu)
+        self.assertIn("case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_CURVE: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_FX_FOCUS: case VROW_FX_AO: case VROW_FX_VISOR:   /* #303: the campaign ELF's effects, never in a match */", menu)
 
     def test_black_read_and_vram_fail_paths(self):
         c = read("src/pvr_fx.c")
@@ -73,9 +73,22 @@ class PvrFx(unittest.TestCase):
         self.assertEqual(level.count("sh4der_fx_composite()"), 2)                                       # the split before the effects, and the never-left-in-the-texture guard
         self.assertIn("-yaw, pitch, focal * rscale", level)                                             # this game's yaw grows turning left
 
+    def test_lens_page(self):
+        c = read("src/pvr_fx.c")
+        self.assertIn("want_lens(row_vig, row_grain, row_focus && full_mode, row_ao, row_visor && full_mode);", c)   # focus and visor: the library's 640 x 480 pixels only
+        self.assertIn("sh4der_shafts_draw(&ao_gpu, 0.5f, 0.5f, 1.0f, w, h, FX_AO_Z);", c)                           # the cavity map = the shafts mesh at scale 1
+        self.assertIn("sh4der_focus_mask_default(&mask,", c)
+        self.assertIn("sh4der_visor_thermal_grid(visor_lut, s->raw, visor_buf);", c)
+        for need in ("GRAIN needs 8 KB of VRAM", "FOCUS needs 16 KB of VRAM and 16 KB of RAM", "AO needs 16 KB of VRAM and 40 KB of RAM", "VISOR needs about 20 KB of VRAM"):
+            self.assertIn(need, c)   # each part: one row, idle
+        menu = read("src/menu.c")
+        self.assertIn("{ VROW_FX_VIG, VROW_FX_GRAIN, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR },", menu)
+        self.assertIn("m->video.fx_focus = menu_dev_image && m->video.fx_focus < SH4DER_FX_FOCUS_STEPS ? m->video.fx_focus : 0;", menu)
+        self.assertIn("sh4der_fx_set_lens(", read("src/level.c"))
+
     def test_notes_are_short(self):
         draw = read("src/menu_draw.c")
-        for note in ("The picture adapts to bright and dark. Not saved.", "Glow round bright spots. Uses 17 KB. Not saved.", "Sun streaks. Needs the glow's 17 KB. Not saved.", "How the glow starts: straight or squared. Not saved.", "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.", "Colour split at the edges. Needs 160-640 KB. Not saved.", "Smooths edges over frames. 320x240 only, 320 KB."):
+        for note in ("The picture adapts to bright and dark. Not saved.", "Glow round bright spots. Uses 17 KB. Not saved.", "Sun streaks. Needs the glow's 17 KB. Not saved.", "How the glow starts: straight or squared. Not saved.", "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.", "Colour split at the edges. Needs 160-640 KB. Not saved.", "Smooths edges over frames. 320x240 only, 320 KB.", "Darker corners. Not saved.", "Film grain over the picture. Uses 8 KB. Not saved.", "Darker creases where light turns. Uses 16 KB. Not saved.", "Heat-camera colours. 640x480 only. Not saved.", "Blur round a sharp area. 640x480 only. Not saved."):
             self.assertIn(note, draw)
             self.assertLess(len(note), 60)
 
