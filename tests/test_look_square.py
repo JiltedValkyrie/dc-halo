@@ -37,7 +37,27 @@ class LookSquareTests(unittest.TestCase):
         self.assertEqual(level.count("aim_look_square(sq, "), 1)   # on-foot look only
         i = level.index("aim_look_square(sq, ")
         self.assertLess(i, level.index("pin *= pitch_sign;", i))   # before the pitch flip, on the stick's own axes
-        self.assertLess(level.index("yin = sq[0]; pin = sq[1];", i) - i, 200)
+        self.assertLess(level.index("yin = sq[0]; pin = sq[1];", i) - i, 260)
+        self.assertIn("LOOK_DOWN)), look_diag_k);", level)
+
+    def test_diagonal_blend_266_b3(self):
+        """Her b3 boot: \"diagonal movement is now feeling like double speed. I am sure there is a sweetspot between the two.\" A blend k, 50 % shipped, a
+        PARITYTEST-only DEBUG > TOOLS row (0 / 25 / 50 / 75 / 100 %, never saved) to find the number in one boot."""
+        aim_h = read("src/aim.h")
+        self.assertIn("#define AIM_LOOK_DIAG_K 0.5f", aim_h)
+        self.assertIn("#define AIM_LOOK_DIAG_STEP 0.25f", aim_h)
+        self.assertIn("look[0] = shz_lerpf(in[0], look[0], k);", read("src/aim.c"))   # SH4ZAM
+        menu_h = read("src/menu.h")
+        self.assertIn("#define VIDEO_LOOK_DIAG_PCT(step) (50 + 25 * (step))", menu_h)   # = 100 x (AIM_LOOK_DIAG_K + step x AIM_LOOK_DIAG_STEP)
+        self.assertIn("int8_t look_diag;", menu_h)
+        menu_c = read("src/menu.c")
+        self.assertIn("m->video.look_diag = menu_dev_image && ", menu_c)   # a release image: 0, the shipped k
+        self.assertIn("if (!menu_dev_image || accept || to < -2 || to > 2) return MENU_SILENT;", menu_c)
+        self.assertNotIn("look_diag", read("src/settings.c"))   # never saved
+        self.assertIn("look_diag_k = AIM_LOOK_DIAG_K + (video && menu_dev_image && !mp_mode ? (float)video->look_diag * AIM_LOOK_DIAG_STEP : 0.0f);", read("src/level.c"))
+        note = "Stick look speed on a diagonal. 0% before, 100% the original. Not saved."
+        self.assertIn(note, read("src/menu_draw.c"))
+        self.assertLessEqual(len(note), 100)
 
 
 if __name__ == "__main__":

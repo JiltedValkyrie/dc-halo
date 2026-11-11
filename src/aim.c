@@ -241,7 +241,8 @@ float aim_look_rate(const aim_control_t *c, int axis, float input, float *accel_
     return delta;
 }
 
-void aim_look_square(float look[2], int stick) {
+void aim_look_square(float look[2], int stick, float k) {
+    const float in[2] = { look[0], look[1] };
     if (stick) {   /* input_abstraction.c:543-554: the stick's angle, scale = 1 / max(|sin|, |cos|) = length / max(|x|, |y|) */
         const float big = shz_fmaxf(shz_fabsf(look[0]), shz_fabsf(look[1]));
         if (big > 0.0f) {
@@ -258,6 +259,8 @@ void aim_look_square(float look[2], int stick) {
         look[0] = shz_clampf(look[0] * look_scale, -1.0f, 1.0f);
         look[1] = shz_clampf(look[1] * look_scale, -1.0f, 1.0f);
     }
+    look[0] = shz_lerpf(in[0], look[0], k);   /* #266 b3: the sweet spot between the two (AIM_LOOK_DIAG_K) */
+    look[1] = shz_lerpf(in[1], look[1], k);
 }
 
 float aim_pitch_input(float held) {

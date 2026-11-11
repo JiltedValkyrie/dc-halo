@@ -930,6 +930,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< 256, ALL EMITTERS >");
             else snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
             break;
+        case VROW_TOOL_LOOK_DIAG:   /* #266 b3 (dev images only): aim_look_square's blend, AIM_LOOK_DIAG_K + a step */
+            *label = "LOOK DIAGONAL";
+            *note = "Stick look speed on a diagonal. 0% before, 100% the original. Not saved.";
+            snprintf(value, cap, "< %d%% >", VIDEO_LOOK_DIAG_PCT(v->look_diag));
+            break;
         case VROW_TOOL_THEATRE:   /* F-THEATRE (dev images only) */
             *label = "PLAY SCENE";
             *note = "LEFT / RIGHT picks a cutscene, A plays it. Writes no save.";
