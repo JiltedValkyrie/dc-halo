@@ -3,6 +3,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "flood_pop.h"
+#include "dce_exp.h"
 
 /* Velocity table: 32 directions (a golden-angle spiral, upper hemisphere biased), magnitudes 0.6..1.0 wu/s, scrambled. Constant, rodata, 384 B. */
 const float flp_vel[FP_VEL_N][3] = {
@@ -131,7 +132,7 @@ float flp_life(unsigned kind) {   /* the last item of the pop: its cloud or its 
     return cloud > FP_BIT_LIFE ? cloud : FP_BIT_LIFE;
 }
 
-float flp_decay(const fp_slot_t *s) { return shz_expf(-FP_DRAG * s->age); }
+float flp_decay(const fp_slot_t *s) { return dce_expf(-FP_DRAG * s->age); }   /* #273: shz_expf's 0.971 at age 0 put each piece (1 - e) / k = 0.029 / k off its origin */
 
 /* The closed form of constant drag: v(t) = v0 e + (g / k) (1 - e), x(t) = o + v0 (1 - e) / k + (g / k) (t - (1 - e) / k), e = exp(-k t). */
 static void motion(const fp_slot_t *s, float e, const float v[3], float out[3]) {

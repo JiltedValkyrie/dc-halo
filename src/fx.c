@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_exp.h"
 
 static void particle_kill(fx_t *fx, fx_particle_t *p);
 static int emitter_particle_step(fx_t *fx, fx_particle_t *p, float dt);
@@ -889,7 +890,7 @@ static FX_NOINLINE void pctl_update(fx_t *fx, fx_emitter_t *em, unsigned index, 
         if (active)
             pctl_new_particles(fx, em, index, ty, g, &now, 0, dt);
         if ((float)t->live < now.min_count)   /* cut short at 0.3 a tick (particle_system_new_particles :818-824) */
-            t->time_left *= shz_powf(0.3f, dt * TICKS);
+            t->time_left *= dce_expf(dt * TICKS * -1.2039728f);   /* 0.3 ^ ticks = e^(ticks ln 0.3) (#273: shz_powf is the same fast pow2, a few % off a frame) */
     }
 }
 

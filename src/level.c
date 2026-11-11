@@ -21250,7 +21250,7 @@ static __attribute__((noinline)) void beam_seg(const float a_in[3], const float 
               beam_grey(ka, 0xffffffu), beam_grey(kb, 0xffffffu), vmin);
 }
 /* #194d: the column's brightness s seconds after the head went by (1 for BEAM_HOLD_S, then down to BEAM_DIM over BEAM_TAIL_S). */
-static float beam_lit(float s) { return s < 0.0f ? BEAM_DIM : shz_lerpf(BEAM_DIM, 1.0f, shz_expf(-shz_fmaxf(s - BEAM_HOLD_S, 0.0f) * (1.0f / BEAM_TAIL_S))); }
+static float beam_lit(float s) { return s < 0.0f ? BEAM_DIM : shz_lerpf(BEAM_DIM, 1.0f, dce_expf(-shz_fmaxf(s - BEAM_HOLD_S, 0.0f) * (1.0f / BEAM_TAIL_S))); }   /* #273: 1 during the hold (shz_expf read 0.971) */
 static __attribute__((noinline)) void beam_core_draw(void) {
     static uint8_t said;   /* the one gate left that can skip it: the frame's vertex budget or the flash sheet; one row a boot */
     if (!campaign_mode || !walk_mode || cinema_mode) return;
@@ -21271,7 +21271,7 @@ static __attribute__((noinline)) void beam_core_draw(void) {
         to_camera(hot, hc); to_camera(top, tc);
         const int running = tau < BEAM_FIRE_S;
         /* the head's share of the way up (exponential: fast out of sight), then its end flash at the top */
-        const float x = running ? (shz_expf(BEAM_FIRE_CURVE * tau * (1.0f / BEAM_FIRE_S)) - 1.0f) * (1.0f / (BEAM_FIRE_E - 1.0f)) : 1.0f;
+        const float x = running ? (dce_expf(BEAM_FIRE_CURVE * tau * (1.0f / BEAM_FIRE_S)) - 1.0f) * (1.0f / (BEAM_FIRE_E - 1.0f)) : 1.0f;   /* #273: 0 at the shot (shz_expf gave -7e-5: a hair under the emitter) */
         for (int i = 0; i < 3; i++) mc[i] = shz_lerpf(hc[i], tc[i], x);
         if (running) beam_seg(hc, mc, beam_lit(tau), 1.0f - 0.5f * x, vmin);   /* lit below the head, nothing above it */
         else if (beam_lit(tau) >= BEAM_LIT_MIN) beam_seg(hc, tc, beam_lit(tau), beam_lit(tau - BEAM_FIRE_S) * 0.5f, vmin);
