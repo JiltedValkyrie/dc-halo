@@ -37,6 +37,15 @@ int main(void) {
     /* the gameplay world: far clip 90 wu = 0.011 */
     CHECK(planet * SKY_INV_MAX * 1.6f < 1.0f / 90.0f / 10.0f, "even a clamped planet vertex stays far behind a gameplay wall");
     CHECK(sky_zclip(0) < sky_depth(1e-12f, 0), "bg plane behind the first part");
+    /* #296: the sky's own inv cap: every part up to GSKY_MAX_PARTS, at the cap, stays under the world's smallest 1/w and over the background polygon, and the unit part's 1/w is never clamped */
+    for (unsigned parts = 1; parts <= 48; parts++) {
+        const float cap = sky_inv_cap(parts), top = sky_depth((float)parts * 1e-12f, 0) * cap;
+        CHECK(cap >= 4.0f && cap <= SKY_INV_CAP_MAX, "cap between the old clamp and the maximum");
+        CHECK(top < world_min, "the deepest part at the cap is under the world");
+        CHECK(sky_depth(1e-12f, 0) * 1.0f > FLT_EPSILON * 1.5f, "the nearest sky pixel (inv 1) over the background polygon");
+    }
+    CHECK(sky_inv_cap(9) == SKY_INV_CAP_MAX && sky_inv_cap(1) == SKY_INV_CAP_MAX, "a30 / most skies: 9 parts or fewer reach 50 (view z 0.02)");
+    CHECK(sky_inv_cap(48) < SKY_INV_CAP_MAX && sky_inv_cap(48) > 10.0f, "48 parts: a smaller cap, still past the old clamp");
     printf(fails ? "sky_depth_test: %d FAILED\n" : "sky_depth_test: ok\n", fails);
     return fails != 0;
 }

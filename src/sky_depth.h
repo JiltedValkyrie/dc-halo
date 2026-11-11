@@ -21,7 +21,17 @@
 #define SKY_Z_UNIT 2e-7f           /* one legacy 1e-12 step: above FLT_EPSILON (the background polygon's vertex z) */
 #define SKY_Z_SUN (100.0f * SKY_Z_UNIT)       /* the sun glow: in front of the sky parts (48 at most) */
 #define SKY_Z_PLANET (200.0f * SKY_Z_UNIT)    /* the planet cards: in front of the glow */
-#define SKY_INV_MAX 2.5f           /* the largest 1 / view z of a sky vertex inside the frustum */
+#define SKY_INV_MAX 2.5f           /* the largest 1 / view z of a sky vertex inside the frustum (a part at unit radius: a sphere; the sun and planets keep this clamp) */
+/* #296 (her b6 boot: every map but a10 warps its sky with the camera angle over big triangles): space_emit clamped the 1/w it hands the PVR to SKY_INV_MAX x 1.6, and the PVR
+ * also takes the texture's perspective from it. Halo's own sky models have big triangles and the campaign scaled all parts by ONE radius, so vertices past that clamp (a corner far off
+ * the view axis, a near-plane cut at inv 1000, a small part) got a wrong weight. Now each part is scaled to its own unit radius and the sky is clipped at view z = 1 / sky_inv_cap(parts),
+ * so no 1/w ever needs the clamp: exact perspective, and every sky pixel still stays below the world's smallest 1/w. */
+#define SKY_WORLD_MIN_INV 1.0e-4f  /* a little under the a10 exterior cinematic's smallest world 1/w (1 / 8192 = 1.2e-4) */
+#define SKY_INV_CAP_MAX 50.0f      /* the sky's largest 1/w (view z 0.02 at unit radius): nothing visible sits closer to the view plane */
+static inline float sky_inv_cap(unsigned parts) {
+    const float c = SKY_WORLD_MIN_INV / ((float)(parts ? parts : 1u) * SKY_Z_UNIT);
+    return c > SKY_INV_CAP_MAX ? SKY_INV_CAP_MAX : c;
+}
 
 /* depth: what the caller passes (k x 1e-12; k = 1 .. 48 sky parts, 100 the sun glow, 1000 the planets). legacy: 1 = the old values. */
 static inline float sky_depth(float depth, int legacy) {
