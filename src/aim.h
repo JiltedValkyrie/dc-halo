@@ -92,6 +92,10 @@ float aim_look_function(const aim_control_t *c, float input);
 /* Look rate, radians per tick (30 Hz), for one axis: look function, rate, yaw acceleration. input -1..1. accel_time is the
  * running time the axis has been pegged; updated for yaw (axis 0) only, as OpenCE accelerates only yaw. */
 float aim_look_rate(const aim_control_t *c, int axis, float input, float *accel_time, float dt);
+/* #266 the look input's two OpenCE steps (yaw, pitch; -1..1). stick: both look axes come from one stick, so its round gate is stretched to the square first
+ * (input_abstraction.c:543-554: x 1 / max(|sin a|, |cos a|), then PIN); then for any source, both axes past 0.1 scale the pair so the larger reads 1 (player_control.c:1147-1172,
+ * look_scale, then PIN). A pure left / right or up / down push is unchanged; a full diagonal reads (1, 1) as on CE. */
+void aim_look_square(float look[2], int stick);
 /* The DC pad's D-pad pitch as the analog input the look function expects: 0.3 at first, full after half a second held. */
 float aim_pitch_input(float held_seconds);
 /* Magnetism (player_control.c:1310): friction on the player's own look, adhesion toward the target's angular motion.
