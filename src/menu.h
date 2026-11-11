@@ -96,7 +96,8 @@ typedef struct {
     int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; 2X is the PVR's horizontal supersample (level.c level_pvr_fsaa). QUALITY
                            * sets 2X on every preset (the user's ruling 2026-10-20, Performance included 2026-10-20); applied when a level starts, like the resolution */
     int campaign_fov;     /* Horizontal degrees, 40..90. Campaign gameplay only; HALOCFG byte 324. */
-    int flash_sens;       /* FLASHLIGHT SENSITIVITY (user 2026-10-29, Halo: DCE DEPARTURE for testing): index into video_flash_sens_pct[] (50 / 75 / 100 / 125 / 150 / 200 %), default 125 % (VIDEO_FLASH_SENS_DEFAULT; 100 % = OpenCE's auto-on darkness thresholds 0.12 / 0.22). Scales the threshold the flashlight and the Warthog headlights share. Not a QUALITY knob (no preset sets it). HALOCFG byte 325 (optional; a save without it: the default) */
+    int flash_sens;       /* AUTO FLASHLIGHT (#276, Lead 2026-11-10: OpenCE switches the light by hand, units.c:6216-6260; the automatic switch is a Halo: DCE DEPARTURE kept as an option): 0 OFF (the default: the player toggles it), 1..6 AUTO at a
+                           * FLASHLIGHT SENSITIVITY step (user 2026-10-29, Halo: DCE DEPARTURE for testing): index into video_flash_sens_pct[] (OFF / 50 / 75 / 100 / 125 / 150 / 200 %; the step was the default 100 % before #276; 100 % = OpenCE's auto-on darkness thresholds 0.12 / 0.22). Scales the threshold the flashlight and the Warthog headlights share. Not a QUALITY knob (no preset sets it). HALOCFG byte 325 (optional; a save without it: the default) */
     int frame_rate;       /* FRAME RATE (VIDEO_FPS_*): 0 = 30 CAP (the default, OpenCE's rate), 1 = UNCAPPED. Not a QUALITY knob (no preset sets it). HALOCFG v34: byte 319 bit 7. level.c video_apply_options -> frame_pace.h */
 #if SHADERS_TEST
     int shader_grass;     /* GRASS near_ground.h NG_GRASS_*: one value, the two blades never together. v41 byte 327; the PT value applies from the next level load. Not a QUALITY knob */
@@ -276,8 +277,10 @@ typedef enum {
 static inline int video_preset_fov(int preset) { return preset == 3 ? 70 : 60; }   /* VIDEO_PRESET_XTREME 70, the others 60 (HALOCFG v43: Fidelity was 70) */
 #define VIDEO_WATER_ANY (-1)
 #define VIDEO_EYE_ANY (-1)   /* #218 EYE ADAPT: settings_unpack's wildcard for a save without it (never a value the menu holds) */
-#define VIDEO_FLASH_SENS_COUNT 6
-#define VIDEO_FLASH_SENS_DEFAULT 2   /* 100 % (her word 2026-11-10; 125 % before) */
+#define VIDEO_FLASH_SENS_COUNT 7
+#define VIDEO_FLASH_SENS_DEFAULT 0   /* #276 OFF: switched by hand, as OpenCE (AUTO 100 % before, her word 2026-11-10; 125 % before that) */
+#define VIDEO_FLASH_SENS_STEPS 6     /* HALOCFG byte 325: the AUTO step 0..5 (50 .. 200 %); byte 344 bit 6 says AUTO */
+#define VIDEO_FLASH_SENS_STEP_100 2  /* byte 325's 100 % */
 /* Balanced's own values (her word 2026-11-10, HALOCFG v44 note in menu.c video_presets). The *_DEFAULT macros above stay: they are the
  * fallback for an unset value (level.c video_option) and the v42 table. */
 #define VIDEO_PARTICLE_BALANCED 2     /* 128 */
@@ -285,7 +288,8 @@ static inline int video_preset_fov(int preset) { return preset == 3 ? 70 : 60; }
 #define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_LIGHTS   /* ROOM + LAMPS (LIGHTMAP before); Fidelity and Xtreme too, Performance ROOM (her ruling 2026-11-10) */
 #define VIDEO_WATER_BALANCED 1        /* 25 % (OFF before) */
 extern const int video_flash_sens_pct[VIDEO_FLASH_SENS_COUNT];
-float video_flashlight_sens(const video_t *v);   /* the scale: 0.50 .. 2.00 (1.0 = OpenCE); level.c video_apply_options stores it for flash_sensitivity() */
+float video_flashlight_sens(const video_t *v);   /* the scale: 0.50 .. 2.00 (1.0 = OpenCE's thresholds, and OFF's: the Warthog headlights keep the switch); level.c video_apply_options stores it for flash_sensitivity() */
+static inline int video_flashlight_auto(const video_t *v) { return v && v->flash_sens > 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT; }   /* #276: AUTO FLASHLIGHT on */
 #define VIDEO_FPS_CAP30 0
 #define VIDEO_FPS_UNCAPPED 1
 #define VIDEO_FPS_COUNT 2

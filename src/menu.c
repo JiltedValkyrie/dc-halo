@@ -34,10 +34,9 @@ static void defaults(menu_t *m) {
     vmu_screens_defaults(m->vmu_screen);
 }
 
-const int video_flash_sens_pct[VIDEO_FLASH_SENS_COUNT] = { 50, 75, 100, 125, 150, 200 };
+const int video_flash_sens_pct[VIDEO_FLASH_SENS_COUNT] = { 0, 50, 75, 100, 125, 150, 200 };   /* [0] OFF (#276) */
 float video_flashlight_sens(const video_t *v) {
-    const int i = v && v->flash_sens >= 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT ? v->flash_sens : VIDEO_FLASH_SENS_DEFAULT;
-    return (float)video_flash_sens_pct[i] * 0.01f;
+    return video_flashlight_auto(v) ? (float)video_flash_sens_pct[v->flash_sens] * 0.01f : 1.0f;
 }
 int menu_rumble_percent(int index) {
     static const int percent[RUMBLE_STRENGTH_STEPS] = { 0, 25, 50, 75, 100, 125, 150 };
@@ -2433,7 +2432,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!step_option(&m->video.vehicle_particles, VIDEO_VEHICLE_PARTICLE_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_FLASHLIGHT: m->video.flash_objects ^= 1; break;
-            case VROW_FLASHLIGHT_SENS:   /* 50 .. 200 %, a plain option (no QUALITY preset sets it; OBJECTS tab, a release row since HALOCFG v43); applies at once (level.c video_apply_options) */
+            case VROW_FLASHLIGHT_SENS:   /* OFF, AUTO 50 .. 200 % (#276), a plain option (no QUALITY preset sets it; OBJECTS tab, a release row since HALOCFG v43); applies at once (level.c video_apply_options) */
                 if (!step_option(&m->video.flash_sens, VIDEO_FLASH_SENS_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: case VROW_LAMP_FILL: case VROW_LAMP_SWEEP: {   /* F-FLASH-TUNE (and the two lamp rows): LEFT / RIGHT step, A does nothing; applies at once (level.c video_apply_options) */

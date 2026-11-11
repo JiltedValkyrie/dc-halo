@@ -52,9 +52,9 @@ class Pins(unittest.TestCase):
 
     def test_save_byte(self):
         st, sh = read("src/settings.c"), read("src/settings.h")
-        self.assertIn("#define SETTINGS_SIZE 345", sh)
+        self.assertIn("#define SETTINGS_SIZE 361", sh)   # #276: bytes 345..360 the FLASHLIGHT bindings
         self.assertIn("#define SETTINGS_SIZE_OPTIONAL_SHAKE 344", sh)
-        self.assertIn("out[SETTINGS_SIZE - 1] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.eye_adapt != VIDEO_EYE_ANY ? 4 | (m->video.eye_adapt ? 8 : 0) : 0) | (m->video.hud_size & 3) << 4);", st)   # #234 HUD SIZE: bits 4-5 (bits 0-3 shake / filter_asked / eye adapt kept)   # #218: bits 2-3 beside them   # #212: bit 1 beside it
+        self.assertIn("out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.eye_adapt != VIDEO_EYE_ANY ? 4 | (m->video.eye_adapt ? 8 : 0) : 0) | (m->video.hud_size & 3) << 4 | (m->video.flash_sens > 0 ? 64 : 0));", st)   # #276 bit 6 AUTO FLASHLIGHT   # #234 HUD SIZE: bits 4-5 (bits 0-3 shake / filter_asked / eye adapt kept)   # #218: bits 2-3 beside them   # #212: bit 1 beside it
         self.assertIn("m->weapon_shake = size > SETTINGS_SIZE_OPTIONAL_SHAKE ? !(data[SETTINGS_SIZE_OPTIONAL_SHAKE] & 1) : 1;", st)
         self.assertIn("m->video.hud_size = size > SETTINGS_SIZE_OPTIONAL_SHAKE && (data[SETTINGS_SIZE_OPTIONAL_SHAKE] >> 4 & 3) <= HUD_SIZE_MAX ? data[SETTINGS_SIZE_OPTIONAL_SHAKE] >> 4 & 3 : 0;", st)   # #234: bits 4-5 read back, an older save 0 (100 %)
         self.assertIn("#define VERSION 43", st)   # no version step

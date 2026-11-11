@@ -20,6 +20,7 @@ enum { HUD_PIECE_CROSSHAIR = 1, HUD_PIECE_HEALTH = 2, HUD_PIECE_SHIELD = 4, HUD_
 typedef struct {
     const controls_map_t *controls;   /* the current scheme's bindings: help text names the player's own buttons */
     int keyboard_mouse;             /* fixed UI accept/back labels follow the selected scheme */
+    int light_auto;                 /* #276 AUTO FLASHLIGHT on: the a10 light_1 hint says the light switches itself */
     uint8_t hide, blink;         /* HUD_PIECE_* bits: hidden pieces, blinking pieces (HUD_PIECE_ALL in hide is show_hud false) */
     int visible;                 /* a living unit with a HUD (campaign, not dead); script show_hud false arrives as HUD_PIECE_ALL in `hide` */
     int ticks;                   /* game time, 30 Hz (OpenCE game_time_get) */
@@ -39,6 +40,7 @@ typedef struct {
     int grenade_hidden;   /* hud_weapon.c:584 render_grenade_hud: weapon_prevents_grenade_throwing (no weapon, flag bit 6, reloading) or a vehicle seat */
     int grenade_type;   /* the selected grenade type (matg grenades index): its hud interface shows the count */
     int light_on;                /* flashlight power reached 1 (hud_unit.c:893; level.c flashlight_meter) */
+    float light_battery;         /* #276 integrated_light_battery 0..1 (hud_unit.c:898); 1 with AUTO FLASHLIGHT (no battery) */
     /* aiming */
     float autoaim_level;         /* 1.0: target locked (crosshair state aim) */
     float target_distance, target_height;   /* metres, valid while locked */

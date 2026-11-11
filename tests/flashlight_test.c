@@ -279,7 +279,46 @@ static void test_look(void) {
     CHECK(flashlight_term(&f, 0, 0, 1.0f) == on_axis);
 }
 
+/* #276 OpenCE units.c:6196-6299: a press toggles, the click comes with each switch, +1/6 a tick up and -1/24 down, the battery lasts 2 minutes on (3600 ticks) and
+ * fills in 30 s off (900 ticks), at 0 it switches itself off, on needs more than 0.2, a seat or death turns it off and a seated unit cannot switch it on. */
+static void test_unit_light(void) {
+    flashlight_unit_t u;
+    flashlight_unit_reset(&u);
+    CHECK(!u.on && u.power == 0.0f && u.battery == 1.0f);
+    CHECK(flashlight_unit_tick(&u, 1, 0, 0) == 1 && u.on);   /* the press: on, click */
+    for (int t = 1; t < 6; t++) CHECK(!flashlight_unit_tick(&u, 0, 0, 0));
+    CHECK(fabsf(u.power - 1.0f) < EPS);   /* six ticks = 0.2 s */
+    CHECK(flashlight_unit_tick(&u, 1, 0, 0) == 1 && !u.on);   /* the next press: off */
+    for (int t = 0; t < 24; t++) flashlight_unit_tick(&u, 0, 0, 0);
+    CHECK(u.power == 0.0f);   /* 24 ticks = 0.8 s down */
+    /* a full battery runs out in 3600 ticks, then the light switches itself off with a click */
+    flashlight_unit_reset(&u);
+    flashlight_unit_tick(&u, 1, 0, 0);
+    int ticks = 1, clicks = 0;
+    while (u.on && ticks < 5000) { clicks += flashlight_unit_tick(&u, 0, 0, 0); ticks++; }
+    CHECK(!u.on && clicks == 1 && ticks >= 3599 && ticks <= 3602);
+    CHECK(flashlight_unit_tick(&u, 1, 0, 0) == 0 && !u.on);   /* empty: a press does nothing */
+    int fill = 0;
+    while (u.battery <= FLASHLIGHT_BATTERY_MIN_ON && fill < 2000) { flashlight_unit_tick(&u, 0, 0, 0); fill++; }
+    CHECK(fill >= 179 && fill <= 182);   /* 0.2 of the 900 ticks a full refill takes */
+    CHECK(flashlight_unit_tick(&u, 1, 0, 0) == 1 && u.on);
+    for (int t = 0; t < 100; t++) flashlight_unit_tick(&u, 0, 0, 0);   /* 0.2 of a battery: 720 ticks */
+    CHECK(u.on);
+    /* a seat turns it off and a seated unit cannot switch it on; death turns it off */
+    CHECK(flashlight_unit_tick(&u, 0, 1, 0) == 0 && !u.on);
+    CHECK(flashlight_unit_tick(&u, 1, 1, 0) == 0 && !u.on);
+    for (int t = 0; t < 100; t++) flashlight_unit_tick(&u, 0, 0, 0);   /* off: back over 0.2 */
+    CHECK(flashlight_unit_tick(&u, 1, 0, 0) == 1 && u.on);
+    flashlight_unit_tick(&u, 0, 0, 1);
+    CHECK(!u.on);
+    /* a full battery stays at 1 + one tick's fill at most */
+    flashlight_unit_reset(&u);
+    for (int t = 0; t < 100; t++) flashlight_unit_tick(&u, 0, 0, 0);
+    CHECK(u.battery >= 1.0f && u.battery < 1.0f + FLASHLIGHT_BATTERY_FILL + EPS);
+}
+
 int main(void) {
+    test_unit_light();
     test_look();
     test_ramp(1.0f / 30, 6, 24);
     test_ramp(1.0f / 60, 12, 48);

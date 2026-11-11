@@ -943,10 +943,12 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FLASHLIGHT:
             *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props." : "Flashlight lights walls only.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
-        case VROW_FLASHLIGHT_SENS:   /* Halo: DCE DEPARTURE (the auto-on threshold; 100 % = OpenCE); a release row since HALOCFG v43; no QUALITY preset sets it */
-            *label = "FLASHLIGHT SENSITIVITY";
-            *note = "How dark it must be before lights come on by themselves. Higher: sooner.";
-            snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens >= 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT ? v->flash_sens : VIDEO_FLASH_SENS_DEFAULT]); break;
+        case VROW_FLASHLIGHT_SENS:   /* Halo: DCE DEPARTURE (#276: OFF = OpenCE, switched by hand; AUTO the auto-on threshold, 100 % = the first thresholds); a release row since HALOCFG v43; no QUALITY preset sets it */
+            *label = "AUTO FLASHLIGHT";
+            *note = video_flashlight_auto(v) ? "Comes on by itself in the dark, no battery. Higher: sooner." : "You switch it yourself. Battery lasts 2 minutes.";   /* Gouache #276 */
+            if (video_flashlight_auto(v)) snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens]);
+            else snprintf(value, cap, "< OFF >");
+            break;
         case VROW_DEBUG_INFO:
             *label = "DEBUG INFO";
             *note = "Frame rate and timings on screen.";
@@ -3677,16 +3679,17 @@ static void page_guide(page_t *p, const menu_t *m) {
         controls_binding_text(map, a, binding, sizeof(binding));
         const int shared = (a == ACT_CROUCH || a == ACT_SWITCH_WEAPON) && controls_actions_share_input(map, ACT_CROUCH, ACT_SWITCH_WEAPON);   /* one button, tap crouch / hold swap (controls.h CONTROLS_TAP_TIME) */
         if (shared && strlen(binding) + 8 < sizeof(binding)) strcat(binding, a == ACT_CROUCH ? " (TAP)" : " (HOLD)");
+        if ((a == ACT_FLASHLIGHT || a == ACT_RELOAD) && controls_actions_share_input(map, ACT_FLASHLIGHT, ACT_RELOAD) && strlen(binding) + 8 < sizeof(binding)) strcat(binding, a == ACT_RELOAD ? " (TAP)" : " (HOLD)");   /* #276: tap reload / hold the flashlight, as the crouch / swap pair */
         mw_text_fit(s, MW_FONT_ITEM, x, base, controls_action_name(a), MW_ITEM, col_w, MD_ROW_SCALE, 72, 0);
         mw_text_fit(s, MW_FONT_SMALL, x, base + 16, binding, MW_VALUE, col_w, 100, 80, 0);
     }
-    mw_text_fit(s, MW_FONT_SMALL, LIST_X + 2 * (col_w + 12), 178 + 5 * 38 + 16, m->controls.scheme == SCHEME_KEY_MOUSE ? "ESC: pause  mouse: aim" : "START: pause", MW_MUTE, col_w, 100, 80, 0);
+    mw_text_fit(s, MW_FONT_SMALL, LIST_X, 178 + 6 * 38, m->controls.scheme == SCHEME_KEY_MOUSE ? "ESC: pause  mouse: aim" : "START: pause", MW_MUTE, col_w, 100, 80, 0);   /* #276 (Gouache): one line under the grid, pause under column 1, chat under column 2 (FLASHLIGHT took the sixth row) */
     {   /* FIREFIGHT's bot chat (src/firefight_chat.h, a Halo: DCE extra): the wheel's input in this scheme, as the game finds it (the first free D-pad direction, else START held) */
         char hint[24], wheel[48];
         ffc_wheel_hint_text(map, hint, sizeof(hint));
         if (m->controls.scheme == SCHEME_KEY_MOUSE) snprintf(wheel, sizeof(wheel), "chat: T or ENTER");
         else snprintf(wheel, sizeof(wheel), "chat wheel: %s", hint);
-        mw_text_fit(s, MW_FONT_SMALL, LIST_X + 2 * (col_w + 12), 178 + 5 * 38, wheel, MW_MUTE, col_w, 100, 70, 0);
+        mw_text_fit(s, MW_FONT_SMALL, LIST_X + (col_w + 12), 178 + 6 * 38, wheel, MW_MUTE, col_w, 100, 80, 0);
     }
     static const mw_hint_t back[1] = { { MW_BTN_B, "BACK" } };
     footer(p, back, 1, NULL, 0);
@@ -3787,7 +3790,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_MENU, video_lighting_pos(v)); break;
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
         case VROW_FLASHLIGHT: chips_from(c, off_on, 2, !!v->flash_objects); break;
-        case VROW_FLASHLIGHT_SENS: { static const char *const sens[VIDEO_FLASH_SENS_COUNT] = { "50%", "75%", "100%", "125%", "150%", "200%" }; chips_from(c, sens, VIDEO_FLASH_SENS_COUNT, v->flash_sens); break; }
+        case VROW_FLASHLIGHT_SENS: { static const char *const sens[VIDEO_FLASH_SENS_COUNT] = { "OFF", "50%", "75%", "100%", "125%", "150%", "200%" }; chips_from(c, sens, VIDEO_FLASH_SENS_COUNT, v->flash_sens); break; }
         case VROW_OBJECT_SHADOWS: {   /* the seven values of the menu in video_shadow_order; the names never fit the card, the list needs them to choose its layout */
             const char *names[VIDEO_SHADOW_MENU];
             const int kept = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];

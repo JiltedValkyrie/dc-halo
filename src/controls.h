@@ -20,11 +20,13 @@ enum {
     ACT_FORWARD, ACT_BACK, ACT_STRAFE_LEFT, ACT_STRAFE_RIGHT,
     ACT_LOOK_UP, ACT_LOOK_DOWN, ACT_LOOK_LEFT, ACT_LOOK_RIGHT,
     ACT_JUMP, ACT_CROUCH, ACT_FIRE, ACT_GRENADE, ACT_MELEE, ACT_RELOAD, ACT_ZOOM, ACT_SWITCH_WEAPON, ACT_SWITCH_GRENADE,
+    ACT_FLASHLIGHT,   /* #276 OpenCE _game_control_flashlight (Xbox WHITE, keyboard Q): a press toggles it. On a pad it shares the reload / action button: a HOLD of CONTROLS_TAP_TIME toggles */
     ACT_COUNT
 };
+#define ACT_SAVED ACT_FLASHLIGHT   /* the actions the HALOCFG binding table holds from byte 16 (settings.c); the flashlight's bindings sit in the save's tail */
 enum { SCHEME_CLASSIC, SCHEME_FACE_MOVE, SCHEME_DUAL_STICK, SCHEME_KEY_MOUSE, CONTROLS_SCHEMES };
 #define CONTROLS_SLOTS 2
-#define CONTROLS_TAP_TIME 0.3f   /* shared crouch/swap button: tap crouch, hold swap; melee tap on release */
+#define CONTROLS_TAP_TIME 0.3f   /* shared crouch/swap button: tap crouch, hold swap; melee tap on release; #276 reload / flashlight: hold toggles the light */
 
 /* Input ids. 0 is none. */
 enum {

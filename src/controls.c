@@ -98,6 +98,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_SWITCH_WEAPON, PAD(PAD_DDOWN), 0);
         set(m, ACT_CROUCH, PAD(PAD_DDOWN), 0);
         pad_actions(m, PAD(PAD_DRIGHT));
+        set(m, ACT_FLASHLIGHT, PAD(PAD_DLEFT), 0);   /* #276: held on the reload button */
         break;
     case SCHEME_DUAL_STICK:
         set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
@@ -115,6 +116,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         pad_actions(m, PAD(PAD_B));
         set(m, ACT_GRENADE, PAD(PAD_DLEFT), 0);           /* overwrites the L+melee chord: two sticks, D-pad is free */
         set(m, ACT_SWITCH_GRENADE, PAD(PAD_DRIGHT), 0);
+        set(m, ACT_FLASHLIGHT, PAD(PAD_X), 0);       /* #276: held on the reload button */
         break;
     case SCHEME_KEY_MOUSE:   /* OpenCE port/linux/README.md "Controls" */
         set(m, ACT_FORWARD, KEY(0x1a), 0);        /* W */
@@ -134,6 +136,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_ZOOM, KEY(0x1d), MOUSE(MOUSE_BTN_MIDDLE));     /* Z, middle mouse button */
         set(m, ACT_SWITCH_WEAPON, MOUSE(MOUSE_WHEEL_ANY), KEY(0x1e));   /* wheel either way, 1 */
         set(m, ACT_SWITCH_GRENADE, KEY(0x1b), 0);                 /* X */
+        set(m, ACT_FLASHLIGHT, KEY(0x14), 0);                     /* Q (#276: Halo PC's key) */
         break;
     default:   /* SCHEME_CLASSIC (STICK MOVES; user 2026-10-23: swap the D-pad and the face buttons): the stick walks, the D-pad looks, the face diamond is the action diamond
                 * (Y tap crouch / hold swap, A jump, X reload / use, B melee) */
@@ -150,6 +153,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_SWITCH_WEAPON, PAD(PAD_A), 0);
         set(m, ACT_CROUCH, PAD(PAD_A), 0);
         pad_actions(m, PAD(PAD_B));
+        set(m, ACT_FLASHLIGHT, PAD(PAD_X), 0);       /* #276: held on the reload button */
         break;
     }
 }
@@ -184,6 +188,7 @@ void controls_classic_defaults_v38(controls_map_t *m) {
     set(m, ACT_SWITCH_WEAPON, PAD(PAD_DUP), 0);
     set(m, ACT_CROUCH, PAD(PAD_DUP), 0);
     pad_actions(m, PAD(PAD_DRIGHT));
+    set(m, ACT_FLASHLIGHT, PAD(PAD_DLEFT), 0);   /* #276: settings.c fills an old save's flashlight from its reload before it compares */
 }
 
 /* Unadvertised second look keys for pure keyboard play: I J K L (HID 0x0c 0x0d 0x0e 0x0f) in the look actions' second slot of the two
@@ -267,6 +272,20 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
                     if (!y->modifier && y->input == x->input) add(&shared, x->input);
                 }
         }
+    /* #276: the same for the flashlight and reload: a hold of the reload / action button toggles the light. Reload itself is not deferred here (level.c reload_command
+     * makes the shared button's reload the release of a short press); the flashlight's other inputs (Q) act at once. */
+    idlist_t shared_light;
+    memset(&shared_light, 0, sizeof(shared_light));
+    for (int m = 0; m < nm; m++)
+        for (int s = 0; s < CONTROLS_SLOTS; s++) {
+            const controls_binding_t *x = &maps[m]->slot[ACT_FLASHLIGHT][s];
+            if (!x->input || x->modifier) continue;
+            for (int m2 = 0; m2 < nm; m2++)
+                for (int s2 = 0; s2 < CONTROLS_SLOTS; s2++) {
+                    const controls_binding_t *y = &maps[m2]->slot[ACT_RELOAD][s2];
+                    if (!y->modifier && y->input == x->input) add(&shared_light, x->input);
+                }
+        }
     for (int a = 0; a < ACT_COUNT; a++) {
         float v = 0.0f, sv = 0.0f;
         int digital = 0, plain_down = 0, plain_modifier = 0, shared_down = 0, has_shared = 0;
@@ -284,7 +303,7 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
                     if (raw > 0.0f) plain_down = 1;
                     if (has(&modifier_ids, b->input)) plain_modifier = 1;
                     if (has(&suppressed, b->input)) raw = 0.0f;
-                    if ((a == ACT_SWITCH_WEAPON || a == ACT_CROUCH) && has(&shared, b->input)) {
+                    if (((a == ACT_SWITCH_WEAPON || a == ACT_CROUCH) && has(&shared, b->input)) || (a == ACT_FLASHLIGHT && has(&shared_light, b->input))) {
                         has_shared = 1;
                         if (raw > 0.0f) shared_down = 1;
                         if (raw > sv) sv = raw;
@@ -322,7 +341,7 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
             }
             if (!(shared_bits & bit)) out->value[a] = 0.0f;   /* a shared crouch keeps the action's other inputs */
             else if (out->value[a] > 0.0f) held |= bit;
-        } else if ((shared_bits & bit) && a == ACT_SWITCH_WEAPON) {
+        } else if ((shared_bits & bit) && (a == ACT_SWITCH_WEAPON || a == ACT_FLASHLIGHT)) {
             if (down) { if (!was) st->hold[a] = 0.0f; st->hold[a] += dt; } else st->hold[a] = 0.0f;
             if (down && st->hold[a] >= CONTROLS_TAP_TIME) { held |= bit; if (shared_v[a] > out->value[a]) out->value[a] = shared_v[a]; }
             else if (out->value[a] > 0.0f) held |= bit;   /* swap inputs that are not shared act at once */
@@ -340,7 +359,7 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
 /* ---- text ---- */
 static const char *const action_names[ACT_COUNT] = {
     "MOVE FORWARD", "MOVE BACK", "STRAFE LEFT", "STRAFE RIGHT", "LOOK UP", "LOOK DOWN", "LOOK LEFT", "LOOK RIGHT",
-    "JUMP", "CROUCH", "FIRE", "THROW GRENADE", "MELEE", "RELOAD", "ZOOM", "SWITCH WEAPON", "SWITCH GRENADE"
+    "JUMP", "CROUCH", "FIRE", "THROW GRENADE", "MELEE", "RELOAD", "ZOOM", "SWITCH WEAPON", "SWITCH GRENADE", "FLASHLIGHT"
 };
 static const char *const scheme_names[CONTROLS_SCHEMES] = {
     "CLASSIC (STICK MOVES)", "SOUTHPAW (STICK LOOKS)", "DUAL STICK", "KEYBOARD + MOUSE"
@@ -407,7 +426,7 @@ void controls_hint_text(const controls_map_t *map, int action, char *out, size_t
     out[0] = 0;
     if (!b->input) { snprintf(out, size, "NOT SET"); return; }
     controls_input_name(b->input, a, sizeof(a));
-    const int hold = action == ACT_SWITCH_WEAPON && controls_actions_share_input(map, action, ACT_CROUCH);
+    const int hold = (action == ACT_SWITCH_WEAPON && controls_actions_share_input(map, action, ACT_CROUCH)) || (action == ACT_FLASHLIGHT && controls_actions_share_input(map, action, ACT_RELOAD));
     if (b->modifier) { controls_input_name(b->modifier, c, sizeof(c)); snprintf(out, size, "%s%s AND %s", hold ? "HOLD " : "", c, a); }
     else snprintf(out, size, "%s%s", hold ? "HOLD " : "", a);
 }

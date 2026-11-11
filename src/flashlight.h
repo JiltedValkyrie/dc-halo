@@ -109,6 +109,34 @@ static inline void flashlight_floor(float *r, float *g, float *b) {
     *r *= k; *g *= k; *b *= k;
 }
 
+/* #276 The Chief's integrated light as OpenCE runs it (units.c:6196-6299, one call a 30 Hz tick): a press toggles it (player_control.c:1479-1482 sets
+ * _unit_control_integrated_light_bit; the toggle_effect click plays), the power ramps +1/6 a tick on and -1/24 off, the battery drains 1 / (2 x TICKS_PER_MINUTE) a
+ * tick on (2 minutes) and refills 1/900 a tick off (30 s); the battery at 0 switches it off, switching on needs more than 0.2; a seat (parent object) or death turns it
+ * off and a seated unit cannot switch it. The cyborg's unit tag has no `lasts forever` flag. Night vision (:6222-6250) is not here: no campaign unit has it. */
+#define FLASHLIGHT_BATTERY_DRAIN (1.0f / (2.0f * 1800.0f))   /* 2 x TICKS_PER_MINUTE (30 x 60) */
+#define FLASHLIGHT_BATTERY_FILL (1.0f / 900.0f)
+#define FLASHLIGHT_BATTERY_MIN_ON 0.2f
+typedef struct {
+    uint8_t on;             /* _unit_integrated_light_on_bit */
+    float power;            /* integrated_light_power, 0..1 */
+    float battery;          /* integrated_light_battery, 1 full */
+} flashlight_unit_t;
+static inline void flashlight_unit_reset(flashlight_unit_t *u) { u->on = 0; u->power = 0.0f; u->battery = 1.0f; }
+/* One tick. toggle = the control bit (a press), seated = parent object, dead = the dead bit. Returns 1 when the light switched (the click plays: units.c:6257). */
+static inline int flashlight_unit_tick(flashlight_unit_t *u, int toggle, int seated, int dead) {
+    int clicked = 0;
+    if ((toggle || u->battery <= 0.0f) && (u->on || u->battery > FLASHLIGHT_BATTERY_MIN_ON) && !seated) { u->on ^= 1u; clicked = 1; }
+    if (u->on) {
+        u->battery -= FLASHLIGHT_BATTERY_DRAIN;
+        if (seated || dead) u->on = 0;
+        if (u->power != 1.0f) { u->power += 1.0f / 6.0f; if (u->power > 1.0f) u->power = 1.0f; }
+    } else {
+        if (u->battery < 1.0f) u->battery += FLASHLIGHT_BATTERY_FILL;
+        if (u->power != 0.0f) { u->power -= 1.0f / 24.0f; if (u->power < 0.0f) u->power = 0.0f; }
+    }
+    return clicked;
+}
+
 /* The HUD meter condition: OpenCE hud_unit.c:893 sets the aux flag when integrated_light_power == 1.0. */
 static inline int flashlight_meter(const flashlight_t *f) { return f->power >= 1.0f; }
 
