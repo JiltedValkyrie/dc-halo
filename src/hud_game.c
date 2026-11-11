@@ -866,9 +866,9 @@ static void draw_messages(int now) {
                 }
                 else if (count < 18) count += expand_icon(raw[i].icon, message, &runs[count]);
             }
-            /* a10 light_1 tutorial (OpenCE: "Press <integrated light> to use your flashlight", icon 21). #276: a light held on the reload button reads "Hold"
+            /* a10 light_1 tutorial (OpenCE: "Press <integrated light> to use your flashlight", icon 21). #276: a light held on a shared button (melee, #292) reads "Hold"
              * (controls_hint_text's HOLD). Otherwise the sentence is OpenCE's, the icon the binding (expand_icon). */
-            if (!strcmp(message, "light_1") && controls_map && controls_actions_share_input(controls_map, ACT_FLASHLIGHT, ACT_RELOAD)) {
+            if (!strcmp(message, "light_1") && controls_map && controls_light_partner(controls_map) >= 0) {   /* #292: the melee button (or a reload remap) */
                 char key[24];
                 count = 1;
                 runs[0].icon = -1;

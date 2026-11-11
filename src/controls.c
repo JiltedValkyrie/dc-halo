@@ -98,7 +98,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_SWITCH_WEAPON, PAD(PAD_DDOWN), 0);
         set(m, ACT_CROUCH, PAD(PAD_DDOWN), 0);
         pad_actions(m, PAD(PAD_DRIGHT));
-        set(m, ACT_FLASHLIGHT, PAD(PAD_DLEFT), 0);   /* #276: held on the reload button */
+        set(m, ACT_FLASHLIGHT, PAD(PAD_DRIGHT), 0);   /* #292 (her pick): held on the melee button, a tap still melees */
         break;
     case SCHEME_DUAL_STICK:
         set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
@@ -116,7 +116,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         pad_actions(m, PAD(PAD_B));
         set(m, ACT_GRENADE, PAD(PAD_DLEFT), 0);           /* overwrites the L+melee chord: two sticks, D-pad is free */
         set(m, ACT_SWITCH_GRENADE, PAD(PAD_DRIGHT), 0);
-        set(m, ACT_FLASHLIGHT, PAD(PAD_X), 0);       /* #276: held on the reload button */
+        set(m, ACT_FLASHLIGHT, PAD(PAD_DUP), 0);     /* #292: the free D-pad up, a plain press (OpenCE toggles on the press) */
         break;
     case SCHEME_KEY_MOUSE:   /* OpenCE port/linux/README.md "Controls" */
         set(m, ACT_FORWARD, KEY(0x1a), 0);        /* W */
@@ -153,7 +153,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_SWITCH_WEAPON, PAD(PAD_A), 0);
         set(m, ACT_CROUCH, PAD(PAD_A), 0);
         pad_actions(m, PAD(PAD_B));
-        set(m, ACT_FLASHLIGHT, PAD(PAD_X), 0);       /* #276: held on the reload button */
+        set(m, ACT_FLASHLIGHT, PAD(PAD_B), 0);       /* #292 (her pick): held on the melee button, a tap still melees */
         break;
     }
 }
@@ -161,6 +161,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
 /* CLASSIC and SOUTHPAW as they were from 2026-10-23 (batch 16) until jump moved to the top of the diamond and crouch / swap to the bottom: for the settings migration (settings.c), by content. */
 void controls_defaults_v39(controls_map_t *m, int scheme) {
     controls_scheme_defaults(m, scheme);
+    m->slot[ACT_FLASHLIGHT][0].input = m->slot[ACT_RELOAD][0].input;   /* a save of that time: settings.c fills its flashlight from its reload (#276) */
     if (scheme == SCHEME_CLASSIC) {
         set(m, ACT_JUMP, PAD(PAD_A), 0);
         set(m, ACT_SWITCH_WEAPON, PAD(PAD_Y), 0);
@@ -234,6 +235,10 @@ int controls_actions_share_input(const controls_map_t *map, int a, int b) {
     return 0;
 }
 
+int controls_light_partner(const controls_map_t *map) {
+    return controls_actions_share_input(map, ACT_FLASHLIGHT, ACT_MELEE) ? ACT_MELEE : controls_actions_share_input(map, ACT_FLASHLIGHT, ACT_RELOAD) ? ACT_RELOAD : -1;
+}
+
 void controls_eval(const controls_map_t *map, const controls_map_t *extra, const controls_input_t *in, controls_state_t *st,
                    float dt, controls_out_t *out) {
     const controls_map_t *maps[2] = { map, extra };
@@ -272,8 +277,9 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
                     if (!y->modifier && y->input == x->input) add(&shared, x->input);
                 }
         }
-    /* #276: the same for the flashlight and reload: a hold of the reload / action button toggles the light. Reload itself is not deferred here (level.c reload_command
-     * makes the shared button's reload the release of a short press); the flashlight's other inputs (Q) act at once. */
+    /* #276: the same for the flashlight and a button it shares: a hold toggles the light. #292 (her b6 boot: "you cannot reload hardly"): the pad defaults hold it on the MELEE
+     * button (melee is already a tap on release, cancelled by a hold: CONTROLS_TAP_TIME), the reload is a plain press again. A light remapped onto the reload button still holds
+     * there (level.c reload_command defers that reload, #276). The flashlight's other inputs (Q, a free button) act at once. */
     idlist_t shared_light;
     memset(&shared_light, 0, sizeof(shared_light));
     for (int m = 0; m < nm; m++)
@@ -282,10 +288,12 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
             if (!x->input || x->modifier) continue;
             for (int m2 = 0; m2 < nm; m2++)
                 for (int s2 = 0; s2 < CONTROLS_SLOTS; s2++) {
-                    const controls_binding_t *y = &maps[m2]->slot[ACT_RELOAD][s2];
-                    if (!y->modifier && y->input == x->input) add(&shared_light, x->input);
+                    const controls_binding_t *y = &maps[m2]->slot[ACT_RELOAD][s2], *z = &maps[m2]->slot[ACT_MELEE][s2];
+                    if ((!y->modifier && y->input == x->input) || (!z->modifier && z->input == x->input)) add(&shared_light, x->input);
                 }
         }
+    int light_chord = 0;   /* #292: the light's shared button is a chord's modifier this frame (melee button + LT / RT: a grenade), so this hold is not the light's */
+    for (int i = 0; i < shared_light.n; i++) if (has(&modifiers_down, shared_light.id[i])) light_chord = 1;
     for (int a = 0; a < ACT_COUNT; a++) {
         float v = 0.0f, sv = 0.0f;
         int digital = 0, plain_down = 0, plain_modifier = 0, shared_down = 0, has_shared = 0;
@@ -319,7 +327,7 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
         if (digital && v > 0.0f) out->digital |= 1u << a;
         if (has_shared) { shared_bits |= 1u << a; shared_v[a] = sv > 1.0f ? 1.0f : sv; }
         if (has_shared ? shared_down : plain_down) phys |= 1u << a;
-        if (plain_modifier || (has_shared && a == ACT_CROUCH)) deferred |= 1u << a;
+        if ((plain_modifier && !(a == ACT_FLASHLIGHT && has_shared)) || (has_shared && a == ACT_CROUCH)) deferred |= 1u << a;   /* #292: the light held on the melee button (a chord's modifier) is a hold, not a tap on release */
     }
     uint32_t held = 0;
     for (int a = 0; a < ACT_COUNT; a++) {
@@ -342,8 +350,9 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
             if (!(shared_bits & bit)) out->value[a] = 0.0f;   /* a shared crouch keeps the action's other inputs */
             else if (out->value[a] > 0.0f) held |= bit;
         } else if ((shared_bits & bit) && (a == ACT_SWITCH_WEAPON || a == ACT_FLASHLIGHT)) {
-            if (down) { if (!was) st->hold[a] = 0.0f; st->hold[a] += dt; } else st->hold[a] = 0.0f;
-            if (down && st->hold[a] >= CONTROLS_TAP_TIME) { held |= bit; if (shared_v[a] > out->value[a]) out->value[a] = shared_v[a]; }
+            if (down) { if (!was) { st->hold[a] = 0.0f; st->cancelled[a] = 0; } st->hold[a] += dt; } else st->hold[a] = 0.0f;
+            if (a == ACT_FLASHLIGHT && down && light_chord) st->cancelled[a] = 1;   /* #292: a grenade chord inside the hold keeps the light as it is */
+            if (down && st->hold[a] >= CONTROLS_TAP_TIME && !(a == ACT_FLASHLIGHT && st->cancelled[a])) { held |= bit; if (shared_v[a] > out->value[a]) out->value[a] = shared_v[a]; }
             else if (out->value[a] > 0.0f) held |= bit;   /* swap inputs that are not shared act at once */
         } else if (out->value[a] > 0.0f) {
             held |= bit;
@@ -426,7 +435,7 @@ void controls_hint_text(const controls_map_t *map, int action, char *out, size_t
     out[0] = 0;
     if (!b->input) { snprintf(out, size, "NOT SET"); return; }
     controls_input_name(b->input, a, sizeof(a));
-    const int hold = (action == ACT_SWITCH_WEAPON && controls_actions_share_input(map, action, ACT_CROUCH)) || (action == ACT_FLASHLIGHT && controls_actions_share_input(map, action, ACT_RELOAD));
+    const int hold = (action == ACT_SWITCH_WEAPON && controls_actions_share_input(map, action, ACT_CROUCH)) || (action == ACT_FLASHLIGHT && controls_light_partner(map) >= 0);
     if (b->modifier) { controls_input_name(b->modifier, c, sizeof(c)); snprintf(out, size, "%s%s AND %s", hold ? "HOLD " : "", c, a); }
     else snprintf(out, size, "%s%s", hold ? "HOLD " : "", a);
 }

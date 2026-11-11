@@ -1320,7 +1320,7 @@ int main(void) {
         settings_pack(&a, blob);
         menu_init(&b);
         assert(settings_unpack(&b, blob, SETTINGS_SIZE_FLASH_KEYS) == 0);
-        assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_FLASHLIGHT][0].input == IN_PAD + PAD_B && b.controls.maps[SCHEME_CLASSIC].slot[ACT_FLASHLIGHT][0].input == IN_PAD + PAD_X);
+        assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_FLASHLIGHT][0].input == IN_PAD + PAD_DRIGHT && b.controls.maps[SCHEME_CLASSIC].slot[ACT_FLASHLIGHT][0].input == IN_PAD + PAD_B);   /* #292: a light that was the reload button (#276's fill, even a remapped reload) takes the scheme's melee-hold default */
         assert(b.controls.maps[SCHEME_KEY_MOUSE].slot[ACT_FLASHLIGHT][0].input == IN_KEY + 0x14 && !b.controls.maps[SCHEME_DUAL_STICK].slot[ACT_FLASHLIGHT][1].input);
         controls_map_t d;
         controls_scheme_defaults(&d, SCHEME_CLASSIC);

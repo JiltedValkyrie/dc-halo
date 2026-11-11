@@ -30,7 +30,7 @@ class FlashlightToggle(unittest.TestCase):
         for gone in ("flash_auto", "flash_sens", "flash_sensitivity", "light_auto"):   # AUTO FLASHLIGHT removed (her order 2026-11-11)
             self.assertNotIn(gone, level)
         draw = read("src/menu_draw.c")
-        self.assertIn('strcat(binding, a == ACT_RELOAD ? " (TAP)" : " (HOLD)");', draw)
+        self.assertIn('strcat(binding, a == ACT_FLASHLIGHT ? " (HOLD)" : " (TAP)");', draw)   # #292: the partner (melee, or a reload remap) taps
         self.assertIn("mw_text_fit(s, MW_FONT_SMALL, LIST_X + (col_w + 12), 178 + 6 * 38, wheel,", draw)
         self.assertIn("reload_light_shared=(uint8_t)controls_actions_share_input(scheme_map,ACT_RELOAD,ACT_FLASHLIGHT);", level)
         self.assertIn("return offer || reload_light_shared ? tap : held;", level)
@@ -54,7 +54,7 @@ class FlashlightToggle(unittest.TestCase):
 
     def test_docs_same_change(self):
         controls = read("docs/CONTROLS.md")
-        self.assertIn("| Flashlight on / off (hold the reload button) | hold X | hold D-pad left | hold X | Q |", controls)
+        self.assertIn("| Flashlight on / off (hold the melee button; Dual stick: press) | hold B | hold D-pad right | D-pad up | Q |", controls)   # #292
         guide = read("docs/GAME_GUIDE.md")
         self.assertNotIn("Auto flashlight", guide)   # no row in the player tables
         self.assertNotIn("| Auto flashlight", controls)
