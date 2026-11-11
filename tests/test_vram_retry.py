@@ -17,12 +17,12 @@ class KeepLast(unittest.TestCase):
 
 class VehicleHullsLast(unittest.TestCase):
     """Her Pelican report 2026-11-02 (Cortana's trace): fit_shrink_one took the Pelican's hull and bay first as the largest model maps. A vehicle hull map gives way
-    after every other map (KEEP512 too) and never under VEHICLE_HULL_FLOOR; a10 keeps the old order. fit_shrink_one compiled over stubs."""
+    after every other map (KEEP512 too) and never under VEHICLE_HULL_FLOOR; a10 too since her 2026-11-10 lift. fit_shrink_one compiled over stubs."""
 
     def test_names_and_a10(self):
         at = LEVEL.index("static int vehicle_hull_map(uint32_t tag) {")
         body = LEVEL[at:LEVEL.index("\n}\n", at)]
-        self.assertIn("map_current() != MAP_A10 ? asset_tag_name(tag) : NULL", body)
+        self.assertIn("const char *name = asset_tag_name(tag);", body)   # a10 too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
         for name in ("pelican\\\\\\\\bitmaps\\\\\\\\pelican\"", "pelican\\\\\\\\bitmaps\\\\\\\\pelican_bay\"", "warthog\\\\\\\\bitmaps\\\\\\\\warthog\""):
             self.assertIn(name.replace("\\\\\\\\", "\\\\"), body)
         self.assertIn("textures[entry].shrink_last=(uint8_t)vehicle_hull_map(entries[entry].tag);", LEVEL)
@@ -86,10 +86,10 @@ int main(void) {
             (1, 64, 64, 128, 64),
             (1, 64, 64, 64, 64)])      # never an upload failure the old order would not have had
 
-    def test_a10_keeps_the_old_order(self):
-        """vehicle_hull_map is 0 on a10 (map gate), so shrink_last is never set there and fit_shrink_one runs the old order: the same rule as before for every a10 map."""
+    def test_a10_takes_the_new_order(self):
+        """vehicle_hull_map has no map gate since her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry: a10's hulls give way last as on every map."""
         at = LEVEL.index("static int vehicle_hull_map(uint32_t tag) {")
-        self.assertIn("map_current() != MAP_A10", LEVEL[at:at + 200])
+        self.assertNotIn("MAP_A10", LEVEL[at:at + 200])
         fn = LEVEL[LEVEL.index("static int fit_shrink_one(void) {"):]
         fn = fn[:fn.index("\n}\n")]
         self.assertEqual(fn.count("textures[i].shrink_last"), 1)   # the only new branch: off when the flag is 0

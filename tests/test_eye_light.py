@@ -52,7 +52,7 @@ class CampaignOnly(unittest.TestCase):
 
     def test_gated_to_campaign_play(self):
         live = function("lh_live")
-        for gate in ("campaign_mode", "walk_mode", "!cinema_mode", "map_current() != MAP_A10"):   # a10: F78 / F82 displays frozen
+        for gate in ("campaign_mode", "walk_mode", "!cinema_mode"):   # a10 too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
             self.assertIn(gate, live)
         self.assertIn("lh_live()", function("lh_halo"))
         self.assertIn("lh_live()", function("lh_head_halo"))

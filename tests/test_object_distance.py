@@ -216,13 +216,13 @@ int main(void) {
     placement_t rifle = prop; rifle.kind = 4;
     assert(near(object_reach_rule(&m, &rifle, &fades), 24.0f) && fades);
     firefight_mode = 1; assert(near(object_reach_rule(&m, &rifle, &fades), FF_PROP_REACH) && !fades); firefight_mode = 0;   /* the ring: never culled by range, as the props (2026-10-27) */
-    /* #105 B: a bound machine whose OpenCE bounding radius is at least BIG_MACHINE_WU takes the gameplay far reach, no fade (c20 lift platforms); a small one, an unbound one, a10 and a scene keep their rule */
+    /* #105 B: a bound machine whose OpenCE bounding radius is at least BIG_MACHINE_WU takes the gameplay far reach, no fade (c20 lift platforms); a small one, an unbound one and a scene keep their rule (a10 too since her 2026-11-10 lift) */
     placement_t lift = prop; lift.kind = 5; lift.device = 1;
     devices.dev[1].valid = devices.dev[1].bound = 1; devices.dev[1].bound_radius = 25.0f;
     assert(near(object_reach_rule(&m, &lift, &fades), far_gameplay) && !fades);
     devices.dev[1].bound_radius = 9.0f; assert(near(object_reach_rule(&m, &lift, &fades), object_reach()) && fades); devices.dev[1].bound_radius = 25.0f;
     devices.dev[1].bound = 0; assert(near(object_reach_rule(&m, &lift, &fades), object_reach())); devices.dev[1].bound = 1;
-    current_map = MAP_A10; assert(near(object_reach_rule(&m, &lift, &fades), object_reach())); current_map = MAP_C20;
+    current_map = MAP_A10; assert(near(object_reach_rule(&m, &lift, &fades), far_gameplay) && !fades); current_map = MAP_C20;   /* a10 too since her 2026-11-10 lift */
     cinema_mode = cinema_devices = 1; assert(object_reach_rule(&m, &lift, &fades) == 0.0f); cinema_mode = cinema_devices = 0;
     return 0;
 }

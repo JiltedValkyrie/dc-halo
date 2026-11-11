@@ -14,8 +14,8 @@
  * tick at a pool's edge; the lamps are lit afresh every frame anyway, so the glide costs no relight). It lands on the target exactly: back at level 0, k is exactly 1,
  * so a frame that is fine draws byte for byte as before.
  * Exempt (level.c dyn_fade_apply): the port's own lights (DYNLIGHT_F_PORT_HELD: the swords, the Warthog headlights, the a50 actors' flashlights, the muzzle lights) and a
- * first person flashlight ligh; the player's flashlight, projectile and blast lights are not in the frame list at all. MAX (VIDEO_LIGHTING_LIGHTS_FULL), the cutscenes
- * and a10 (F78 / F82 FROZEN: its lamps light the displays) keep k 1. Pure arithmetic, host tested (tests/dynfade_test.c); a zero struct is a reset one. */
+ * first person flashlight ligh; the player's flashlight, projectile and blast lights are not in the frame list at all. MAX (VIDEO_LIGHTING_LIGHTS_FULL) and the cutscenes
+ * keep k 1 (a10 too since her 2026-11-10 lift). Pure arithmetic, host tested (tests/dynfade_test.c); a zero struct is a reset one. */
 #include <stdint.h>
 #include <string.h>
 

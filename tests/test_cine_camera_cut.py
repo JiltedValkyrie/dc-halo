@@ -19,7 +19,7 @@ class CameraCut(unittest.TestCase):
 
     def test_level_jumps_to_the_cut_before_the_drift_and_never_on_a10(self):
         level = (SRC / "level.c").read_text(encoding="utf-8")
-        m = re.search(r"if\(map_current\(\)!=MAP_A10 && !rel && frame->camera_cut_serial>cine_obs_serial && frame->camera_cut_serial!=frame->camera_serial\) \{.*?"
+        m = re.search(r"if\(!rel && frame->camera_cut_serial>cine_obs_serial && frame->camera_cut_serial!=frame->camera_serial\) \{.*?"
                       r"cam_observer_reset\(&cine_obs\);.*?cam_observer_command\(&cine_obs,&cut,0\.0f,0\);\s*\}\s*"
                       r"if\(\(frame->camera_serial!=cine_obs_serial", level, re.S)
         self.assertIsNotNone(m, "the cut jump sits before the drift command")

@@ -2468,10 +2468,10 @@ static void keep512_row(void) {
 /* Vehicle hulls (her Pelican report 2026-11-02, "the worst texture of all time"; Cortana's trace): the Pelican's hull and bay and the Warthog's hull are the vehicle maps the
  * camera sits on (the drop-ship scenes, the driver's seat), and fit_shrink_one took them first as the largest model maps, down to 64-128 px. They give way after every other
  * map (KEEP512 too) and never under VEHICLE_HULL_FLOOR (the Pelican bakes at 256, the Warthog's 512 uploads at TEXCAP_MAX_SIDE 256). VRAM net 0: the other maps shrink
- * instead. Every Warthog shares the player's hull map. a10 keeps the old order (F78 / F82 frozen). */
+ * instead. Every Warthog shares the player's hull map. a10 too since her 2026-11-10 lift. */
 #define VEHICLE_HULL_FLOOR 256
 static int vehicle_hull_map(uint32_t tag) {
-    const char *name = map_current() != MAP_A10 ? asset_tag_name(tag) : NULL;
+    const char *name = asset_tag_name(tag);   /* a10 too (her 2026-11-10 lift of F78 / F82, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry) */
     return name && (!strcmp(name, "vehicles\\pelican\\bitmaps\\pelican") || !strcmp(name, "vehicles\\pelican\\bitmaps\\pelican_bay") ||
                     !strcmp(name, "vehicles\\warthog\\bitmaps\\warthog"));
 }
@@ -5900,7 +5900,7 @@ static void draw_chunk_ranked(const bsp_chunk *c) {
 #else
     const float sz = strip_z_scale, ez = emit_z_scale, ms = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;   /* a baked scene keeps b10's flat world ladder (her order 2026-10-30: x10 unchanged) */
 #endif
-    const float rung = detail_mode && !cinema_mode && map_current() != MAP_A10 ? ms * BSP_LAYER_Z_BIAS : ms;   /* F-DETAIL-TIE: env_reflect.h */
+    const float rung = detail_mode && !cinema_mode ? ms * BSP_LAYER_Z_BIAS : ms;   /* F-DETAIL-TIE: env_reflect.h */
     strip_z_scale = sz * rung; emit_z_scale = ez * rung;
     draw_chunk(c);
     strip_z_scale = sz; emit_z_scale = ez;
@@ -6475,7 +6475,6 @@ typedef struct {
     uint8_t door_named;       /* its tag's last path part contains "door" (load_models, a machine row): door_open_hidden may hide it fully open */
     uint8_t door_airlock;     /* its tag's last path part is "door airlock" (load_models, a machine row): door_airlock_hidden */
     uint8_t blast_gate;       /* its tag's last path part starts "door blast": a shut one gates its portal despite the window (portal_doors_build) */
-    uint8_t display_f78;      /* the a10 command display (F78, frozen; TA_LAYERS_MULTIPLIED's tag name): a lamp that reaches it never rides its node (lamp_ride_bind, #253) */
     uint8_t beam_emitter;     /* #171 BEAM_EMITTER_MODEL (a30, campaign): 'frame beam' scaled by position in pose_device, its soft end, its posed bounds, its lights follow the marker */
     uint8_t jet_slot;         /* JET GLOW (jet_nozzles_of): 1 + its jet_cache slot, JET_SLOT_NONE no jets, 0 not checked; counts only while jet_gen matches */
     uint16_t door_far_p1;     /* a10 door blast: 1 + the models[] index of 'door blast closed' (load_models), 0 none (door_far_model) */
@@ -8448,7 +8447,6 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     m->holo_planet = name && !strcmp(name, "levels\\b40\\devices\\holo halo solar system\\holo halo solar system");   /* #108 */
     m->monitor = MONITOR_EYE_ON && name && !strcmp(name, MONITOR_EYE_MODEL);   /* #102 (never in a match) */
     ta_layers_multiplied_drop(m, name);   /* F78 */
-    m->display_f78 = name && !strcmp(name, TA_LAYERS_MULTIPLIED[0]);
     m->baton = !DCE_MULTIPLAYER && name && !strcmp(name, "scenery\\baton\\baton");   /* #259 (BATON_MODEL) */
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
     m->chip = name && !strcmp(name, "scenery\\cortana_chip\\cortana_chip");
@@ -11071,7 +11069,6 @@ static int load_models(const char *name) {
             nm->holo_planet = tn && !strcmp(tn, "levels\\b40\\devices\\holo halo solar system\\holo halo solar system");   /* #108 */
             nm->monitor = MONITOR_EYE_ON && tn && !strcmp(tn, MONITOR_EYE_MODEL);   /* #102 (never in a match) */
             ta_layers_multiplied_drop(nm, tn);   /* F78 */
-            nm->display_f78 = tn && !strcmp(tn, TA_LAYERS_MULTIPLIED[0]);
             nm->baton = !DCE_MULTIPLAYER && tn && !strcmp(tn, "scenery\\baton\\baton");   /* #259 (BATON_MODEL) */
             nm->holo = tn && (!strcmp(tn, "scenery\\cortana_chip\\cortana_chip") || !strcmp(tn, "cinematics\\effects\\cortana effects\\cortana effects"));
             nm->chip = tn && !strcmp(tn, "scenery\\cortana_chip\\cortana_chip");
@@ -13460,7 +13457,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         if (CORTANA2 && m->cortana && draw_kind == 1) cortana2_part_vertices(src, vertex_count);   /* CORTANA2: her chest light and breath */
         texanim_xf_t ta_xf;
         const texanim_rec_t *ta_rec = m->ta ? texanim_part(m, part, &ta_xf) : NULL;
-        if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && (jet_knob(GH_PJ_VOL) > 0.5f || BEAM_SOFT(m)))) && draw_kind == 2 && !m->energy_deck && !(cinema_mode && map_current() == MAP_A10)) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);   /* FADE MODE: the data-bit volumes only with VOLUMES on */   /* FADE WHEN PARALLEL (F57): the jets' soft edge; #194 the a30 beam's at any VOLUMES */
+        if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && (jet_knob(GH_PJ_VOL) > 0.5f || BEAM_SOFT(m)))) && draw_kind == 2 && !m->energy_deck) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);   /* FADE MODE: the data-bit volumes only with VOLUMES on */   /* FADE WHEN PARALLEL (F57): the jets' soft edge; #194 the a30 beam's at any VOLUMES */
         if (holo_flip_active && holo_flip_part == part && !ta_layer_rec) {   /* HOLO FLIPBOOKS: the atlas area into the frame */
             if (!ta_rec) { const texanim_xf_t id = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, 1.0f }; ta_xf = id; }
             holo_flip_uv(&ta_xf, holo_flip_active - 1u);
@@ -14123,37 +14120,10 @@ static int gallery_ground_trace(const float from[3], const float to[3], coll_tra
 }
 
 /* ---- dynamic lights (src/dynlight.h; the OpenCE trace and the departures are there) ---- */
-/* #253 the a10 DISPLAY LOCK for riding lights (Senior's review 2026-11-10): a dynamic light whose radius reaches a chunk of the F82 nav wall screens (the `monitors` senv,
- * the chunk box as dyn_chunk tests it) or the F78 command display model (its sphere) keeps its load pose for good: what those displays take from it stays what it was.
- * a10 census (census a10_marker_census.py on the baked a10, 2026-11-10): of the 28 alert lamp lights 3 are inside their 2 wu of a screen chunk (a10a 1, a10b 2: the
- * bridge), 2 of those also 2.5 wu from the command display's centre. The test is on the LOAD pose, and a riding light circles its node's pivot, so the reach gets
- * LAMP_LOCK_MARGIN on top (Senior's v2 review): with it the census keeps 5 still (a10a 2, a10b 2, a10f 1; by placement position). */
-#define LAMP_LOCK_MARGIN 0.5f   /* wu: more than any marker's offset from its node's pivot (the alert lamp's is under 0.1) */
 #if !DCE_MULTIPLAYER
-static int lamp_reaches_display(const float p[3], float radius) {
-    for (uint32_t k = 0; k < counts[2]; k++) {
-        const bsp_chunk *c = &chunks[k];
-        if (materials[c->material].shader != BUMP_SCREEN_SHADER) continue;
-        float dd = 0.0f;
-        for (int a = 0; a < 3; a++) {
-            const float v = shz_fmaxf(shz_fmaxf(c->lo[a] - p[a], p[a] - c->hi[a]), 0.0f);
-            dd = shz_fmaf(v, v, dd);
-        }
-        if (dd < radius * radius) return 1;
-    }
-    for (uint32_t j = 0; j < static_placement_count; j++) {
-        const placement_t *pl = &placements[j];
-        if (!models[pl->model].display_f78) continue;
-        float c[3];
-        const float r = object_sphere(&models[pl->model], pl, c) + radius;
-        const shz_vec3_t d = shz_vec3_init(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
-        if (shz_vec3_dot(d, d) < r * r) return 1;
-    }
-    return 0;
-}
 /* #253: which lights ride their machine's node, decided once a BSP load (dyn_bind's end): the light of a posed machine (not the a30 beam emitter: its own path) whose
  * marker sits on a node other than the root gets DYNLIGHT_F_PORT_RIDES, and DYNLIGHT_F_PORT_SPIN too when it has a gel (the pattern turns with it). A door's lock light
- * rides and is no pattern. On a10 a dynamic light that reaches a frozen display rides nothing (lamp_reaches_display). Campaign only: a match poses no lights.
+ * rides and is no pattern. Campaign only: a match poses no lights.
  * #270 (her b1 boot: the a10 bridge holo column lost the blue at its foot, fine in b12): only a node the machine's clips really move rides (lamp_moving_nodes); a light on a
  * node no clip moves keeps its creation pose, as in b12. */
 #define LAMP_POSE_TICKS 64u   /* the cost row: the mean of the first so many ticks that posed a machine */
@@ -14179,7 +14149,7 @@ static uint64_t lamp_moving_nodes(const model_t *m, const device_t *dev) {
     return moving;
 }
 static void lamp_ride_bind(void) {
-    unsigned ride = 0, gel = 0, still = 0, fixed = 0;
+    unsigned ride = 0, gel = 0, fixed = 0;
     int moving_j = -1;
     uint64_t moving = 0;
     lamp_pose_us = lamp_pose_ticks = 0;
@@ -14195,12 +14165,11 @@ static void lamp_ride_bind(void) {
         if (!L->marker[0] || !model_marker(m, L->marker, pl->variant, &node, &local) || node == 0) continue;   /* on the root: it does not ride */
         if (moving_j != j) { moving = lamp_moving_nodes(m, &devices.dev[pl->device]); moving_j = j; }
         if (node >= ANIM_MAX_NODES || !(moving >> node & 1u)) { fixed++; continue; }   /* #270: no clip moves its node: the creation pose (b12) */
-        if (map_current() == MAP_A10 && (L->flags & DYNLIGHT_F_DYNAMIC) && lamp_reaches_display(dyn_set.pose[i], L->radius * shz_fmaxf(L->rmod_lo, L->rmod_hi) + LAMP_LOCK_MARGIN)) { still++; continue; }
         L->flags |= DYNLIGHT_F_PORT_RIDES | (L->gel >= 0 ? DYNLIGHT_F_PORT_SPIN : 0u);
         ride++;
         gel += L->gel >= 0;
     }
-    if (ride || still || fixed) printf("Lamp lights: %u ride their machine's node (%u with a gel), %u kept still (a10 display lock), %u on a node no clip moves\n", ride, gel, still, fixed);
+    if (ride || fixed) printf("Lamp lights: %u ride their machine's node (%u with a gel), %u on a node no clip moves\n", ride, gel, fixed);
 }
 #else
 #define lamp_ride_bind() ((void)0)
@@ -14828,17 +14797,15 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
         dynlight_draw_light_t *d = &dyn_obj.l[dyn_obj.count++];
         dynlight_draw_world(&dyn_set, &dyn_frame.l[idx[k]], (m->chief && tuners_live() ? chief_knob(GH_CH_GAIN) : OBJ_LIGHT_GAIN) * brightness, d);
         const float p[3] = { d->pos[0], d->pos[1], d->pos[2] }, f[3] = { d->fwd[0], d->fwd[1], d->fwd[2] };
-        /* LAMP FILL: colour (with the draw's gain) x attenuation at the object's centre x the share. On a10 the characters only: its devices and props (the F78 command display
-         * model, the F82 screens' carriers) keep the light they had, so the frozen displays take nothing new (Senior's review 2026-11-10). */
+        /* LAMP FILL: colour (with the draw's gain) x attenuation at the object's centre x the share. Every model, a10's
+         * displays too since her 2026-11-10 lift (docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry). */
         /* #253 LAMP SWEEP on models: a turning light (DYNLIGHT_F_PORT_SPIN) sweeps over the characters too. With a gel (the a10 alert lamp: its cube map is two opposite lit
          * sectors, about 75 degrees each, dark between) the model takes the gel, axes in view space, mixed by lamp_sweep_k (Halo: DCE DEPARTURE, her yes: OpenCE's model
-         * lights carry no gel, so on PC the sweep shows on walls only). On a10 only characters and the Chief: its devices and props (the F78 / F82 displays' models) keep the
-         * light without pattern that they had, and lose only a cone LAMP SWEEP added (DYNLIGHT_F_PORT_SWEPT), never the tag's own. */
+         * lights carry no gel, so on PC the sweep shows on walls only). Every model, a10's displays too since
+         * her 2026-11-10 lift. */
         const uint32_t lflags = dyn_frame.l[idx[k]].flags;
-        const int sweep_here = map_current() != MAP_A10 || m->character || m->chief;
-        if ((lflags & DYNLIGHT_F_PORT_SWEPT) && !sweep_here) { d->fscale = 0.0f; d->foffset = 1.0f; }   /* only the cone lamp_sweep_frame added: a tag's own cone stays */
-        const int gel_on_model = !DCE_MULTIPLAYER && (lflags & DYNLIGHT_F_PORT_SPIN) && lamp_sweep_k > 0.0f && sweep_here && d->gel != NULL && !gels++;   /* campaign only: nothing rides in a match */
-        if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS && lamp_fill_k > 0.0f && (map_current() != MAP_A10 || m->character || m->chief)) {
+        const int gel_on_model = !DCE_MULTIPLAYER && (lflags & DYNLIGHT_F_PORT_SPIN) && lamp_sweep_k > 0.0f && d->gel != NULL && !gels++;   /* campaign only: nothing rides in a match */
+        if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS && lamp_fill_k > 0.0f) {
             const shz_vec3_t to = shz_vec3_init(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
             const float w = lamp_fill_k * shz_saturatef(1.0f - shz_vec3_dot(to, to) * d->inv_r2);
             for (int j = 0; j < 3; j++) dyn_obj_fill[j] = shz_fmaf(d->colour[j], w, dyn_obj_fill[j]);
@@ -17171,10 +17138,10 @@ static int vehicle_reach_exempt(int slot) {
  * (render_objects.c find_rendered_objects) and tests an object by its bounding sphere (objects.c:3085 bounding_sphere_center: node 0 x the tag's bounding offset, the tag's
  * bounding radius). A machine whose tag sphere is at least BIG_MACHINE_WU (c20 platform1-3 25 wu at +20 up, index_platform 30; a30 beam emitters 50, b40 / c40 holo ring 25,
  * d40 pistons 16) draws to the far clip in gameplay, no fade (as the a30 torpedo bridge), and in a baked scene takes that sphere for range, cluster and frustum (devices_bind's
- * centre). Not a10 (cinema_devices' rule; its x10 battle machines are not placed). Lead ruling 2026-11-07. */
+ * centre). a10 too since her 2026-11-10 lift. Lead ruling 2026-11-07. */
 #define BIG_MACHINE_WU 10.0f
 static const device_t *big_machine(const placement_t *pl) {
-    if (pl->kind != 5 || pl->device < 0 || pl->device >= DEVICE_NAMES || map_current() == MAP_A10 || (cinema_mode && !cinema_devices)) return NULL;
+    if (pl->kind != 5 || pl->device < 0 || pl->device >= DEVICE_NAMES || (cinema_mode && !cinema_devices)) return NULL;
     const device_t *dev = &devices.dev[pl->device];
     return dev->valid && dev->bound && dev->bound_radius >= BIG_MACHINE_WU ? dev : NULL;
 }
@@ -17783,9 +17750,8 @@ static __attribute__((noinline)) void frame_work(float *work_ms, float *dt_s) { 
     *dt_s = (float)total * 1e-6f;
 }
 static void dyn_fade_frame(void) {
-    /* a10: never (F78 / F82 FROZEN: its lamps light the command display model and the nav wall screens' chunks, dyn_chunk / dynlight_pick; a smaller reach, weight or
-     * wall budget would change what the displays show while frames are slow). k stays 1 there, as before #260. */
-    if (map_current() == MAP_A10 || gallery_on || pause_active || cinema_mode || cinematic_on || !frame_profile.last_total) return;
+    /* a10 too since her 2026-11-10 lift (docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry): its displays' lamps fade with the rest while frames are slow. */
+    if (gallery_on || pause_active || cinema_mode || cinematic_on || !frame_profile.last_total) return;
     float work, dt;
     frame_work(&work, &dt);
     const int step = dynfade_step(&dyn_fade, work, dt);
@@ -18039,15 +18005,15 @@ static int jet_room_for_all(const model_t *m) {
     return verts_left >= 12 + JET_GLOW_SUBMIT_VERTS * (int)jet_nozzles_of(m)->count;
 }
 /* The textured jet plume part gives way to the procedural glow: an additive part whose fade source has nozzles on this model (a part the marker gate refused keeps its plume), while the new
- * look is on (never in the viewer, never a10 cinema). */
+ * look is on (never in the viewer; a10 cinema too since her 2026-11-10 lift). */
 static int jet_plume_replaced(const model_t *m, int shader) {
     /* the same gates as jet_glow_draw_placement, or the plume is hidden with nothing drawn in its place: walk / cinema only, CPERF lights on, budget left for every glow of the model */
-    return JET_GLOW_ENABLED && jet_glow_new_look && (walk_mode || cinema_mode) && !CPERF_OFF(CP_LIGHTS) && !gallery_on && !(cinema_mode && map_current() == MAP_A10) && m->ta && shader < (int)m->shaders && m->ta_of[shader] != TEXANIM_NONE &&
+    return JET_GLOW_ENABLED && jet_glow_new_look && (walk_mode || cinema_mode) && !CPERF_OFF(CP_LIGHTS) && !gallery_on && m->ta && shader < (int)m->shaders && m->ta_of[shader] != TEXANIM_NONE &&
            m->ta[m->ta_of[shader]].fade_src && jet_has_source(jet_nozzles_of(m), m->ta[m->ta_of[shader]].fade_src) && jet_room_for_all(m);
 }
 static void jet_glow_draw_placement(const model_t *m, const placement_t *pl) {
     jet_glow_new_look = JET_GLOW_ENABLED && jet_knob(GH_JG_ON) > 0.5f;   /* the JET GLOW ON knob: the viewer's / the DEBUG tuners', else the default (1); JET_GLOW_ENABLED 0: never */
-    if (!jet_glow_new_look || !(walk_mode || cinema_mode) || (cinema_mode && map_current() == MAP_A10) || CPERF_OFF(CP_LIGHTS)) return;
+    if (!jet_glow_new_look || !(walk_mode || cinema_mode) || CPERF_OFF(CP_LIGHTS)) return;
     const jet_nozzles_t *jn = jet_nozzles_of(m);
     if (!jn->count) return;
     float lv[2];
@@ -18699,8 +18665,8 @@ static void draw_models(int translucent) {
         /* Tier pick, in order. Johnson: his hand-cut high row. The Chief in a baked cutscene (cinema_mode): the cutscene pick above (F83: an in-level cinematic such as x30 takes the gameplay tier below, as the
          * player's own Chief). The Chief in gameplay, in-level scenes, the player's body and the corpse: Halo's low at every OBJECT DETAIL (F85, her ruling 2026-10-31). Any other character in a scene: cine_tier,
          * else play_tier; anything that is not a character: hero_tier. */
-        /* F-CINEMA-INSIDE (a10 frozen): in a baked scene the camera within a vehicle's or prop's bounding sphere sees its top tier: a lower cut has no interior (x50's Pelican bay). OpenCE picks by projected size, so top level inside a hull (render_objects.c:456, render_cameras.c:340) */
-        const int camera_in_hull = cinema_mode && !m->character && m->tier.rows && map_current() != MAP_A10 && camera_in_model_sphere(m, pl, cam);
+        /* F-CINEMA-INSIDE (a10 too since her 2026-11-10 lift): in a baked scene the camera within a vehicle's or prop's bounding sphere sees its top tier: a lower cut has no interior (x50's Pelican bay). OpenCE picks by projected size, so top level inside a hull (render_objects.c:456, render_cameras.c:340) */
+        const int camera_in_hull = cinema_mode && !m->character && m->tier.rows && camera_in_model_sphere(m, pl, cam);
         const unsigned tier = camera_in_hull ? MODEL_TIER_XTREME : johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : cinema_mode && m->chief
             ? chief_balanced_pick(m->tier.rows ? (int)placement_order[k].i + 1 : 0, dist2, model_tier_cinematic(&m->tier, cine_tier, focal, pl->scale,
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
@@ -20475,7 +20441,7 @@ static int lh_ring_ready(void) {
     }
     return lh_ring_state == 1;
 }
-static __attribute__((noinline)) int lh_live(void) { return campaign_mode && walk_mode && !cinema_mode && map_current() != MAP_A10; }   /* a10: F78 / F82 frozen (Parity): no halo, no darkening over its displays */
+static __attribute__((noinline)) int lh_live(void) { return campaign_mode && walk_mode && !cinema_mode; }   /* a10 too since her 2026-11-10 lift */
 /* One source's halo about its corona (cx, cy, depth inv, half size r output pixels): the soft disc, and the ring when `ring`. level: the source's own, 0..1. */
 static void lh_halo(float cx, float cy, float inv, float r, const float rgb[3], float level, int ring) {
     if (!lh_live() || !(level > 0.0f) || lh_frame_n >= LH_FRAME_MAX || verts_left <= 8 + 8) return;
@@ -26092,7 +26058,7 @@ static void video_apply_options(const video_t *video) {
 #if !DCE_MULTIPLAYER
     eye_adapt_on = video ? video->eye_adapt == 1 : 1;   /* #218 EYE ADAPT (expo_draw) */
 #endif
-    gallery_bias = video && video->shader_mip_bias && map_current() != MAP_A10 ? 3u : 0u;   /* MIP BIAS (a QUALITY knob, 0.75 in every preset, her call 2026-11-02): prim_world's D-adjust 0.75, the viewer's tool; world and hero opaque headers. a10 stays 1.00 (F78 / F82 frozen, Lead 2026-11-03) */
+    gallery_bias = video && video->shader_mip_bias ? 3u : 0u;   /* MIP BIAS (a QUALITY knob, 0.75 in every preset, her call 2026-11-02): prim_world's D-adjust 0.75, the viewer's tool; world and hero opaque headers. a10 too since her 2026-11-10 lift */
     if (gallery_bias) gallery_ss = 0;
 #if SHADERS_TEST
     ng_grass = video ? video->shader_grass : 0;
@@ -27326,9 +27292,9 @@ static void draw_sun(void) {
         }
         if (!(share > 0.0f)) { sun_occl_reset(&sun_occ); sun_core_full = 0; sun_occ_last_ms = 0; sun_was_reset = 1; return; }   /* no rays, no reads */
         if (cine) {   /* no rays: a big object in the sun's way hides it over 4 frames (#150), a camera cut at once */
-            const float want = map_current() != MAP_A10 && cine_sun_blocked(d) ? 0.0f : 1.0f;   /* a10 keeps the old full chain (its suns flare too, sun_glow.c): identical by source */
+            const float want = cine_sun_blocked(d) ? 0.0f : 1.0f;   /* a10 too since her 2026-11-10 lift */
             const int cine_cut = sun_cam_cut();   /* every cine frame, so its last camera stays the last frame's */
-            cine_sun_vis = map_current() == MAP_A10 || cine_cut ? want : want > cine_sun_vis ? shz_fminf(want, cine_sun_vis + 0.25f) : shz_fmaxf(want, cine_sun_vis - 0.25f);   /* a10: 1 at once, never x70's stale value */
+            cine_sun_vis = cine_cut ? want : want > cine_sun_vis ? shz_fminf(want, cine_sun_vis + 0.25f) : shz_fmaxf(want, cine_sun_vis - 0.25f);   /* a camera cut (a scene's first frame) takes it at once */
         }
         else if (!pause_active) {
             sun_was_reset = 0;
@@ -41749,8 +41715,8 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
          * from the Autumn's interior on, and in every other cutscene, the camera is cinematic.c's pre-observer pose (frame eye / yaw / pitch / roll / fov). */
         /* USER RULING 2026-10-29: c10's cutscenes (x50, the extraction) run on the observer too ("no easing" on c10's temporary straight path).
          * 2026-11-05 (her boot, "the camera needs work", Lead): EVERY map's scripted cameras run on the observer, as OpenCE (camera/observer.c runs them all).
-         * a10 is FROZEN (AGENTS.md): it keeps the 2026-10-21 scope, the x10 flyby only (tests/test_cam_observer.py). */
-        const int cine_observer_on=map_current()!=MAP_A10 || (scene==0 && frame->bsp==7);
+         * a10 too since her 2026-11-10 lift (it had kept the 2026-10-21 scope, the x10 flyby only). */
+        const int cine_observer_on=1;   /* a10 too (her 2026-11-10 lift of F78 / F82, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry) */
         if(!cine_observer_on) {
             cam_observer_reset(&cine_obs);
             if(frame->focus_object==UINT32_MAX) memcpy(cam,frame->eye,12);
@@ -41766,7 +41732,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         } else {
             float centre[3];
             const int rel=frame->focus_object!=UINT32_MAX,have_centre=rel && cinematic_focus(frame,centre);
-            if(map_current()!=MAP_A10 && !rel && frame->camera_cut_serial>cine_obs_serial && frame->camera_cut_serial!=frame->camera_serial) {
+            if(!rel && frame->camera_cut_serial>cine_obs_serial && frame->camera_cut_serial!=frame->camera_serial) {
                 /* a cut (`camera_set a 0`) and the drift after it (`camera_set b N`) on one tick reach this frame together: the observer jumps to a first, so the drift eases from
                  * the shot's own start, not from the last shot's end (x70, c40, b40: every shot glided in from the one before; a10's x10 flyby keeps its 2026-10-21 look) */
                 cam_obs_params_t cut;
