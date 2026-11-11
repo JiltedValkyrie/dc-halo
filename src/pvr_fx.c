@@ -1,5 +1,7 @@
 /* SH4DER-PVR effects (src/pvr_fx.h; #303 step 2): the frame read, EYE, BLOOM, RAYS, CURVE. The calls and their order are the library demo's (cortana scratch sh4der_demo/main.c effects()):
  * read the frame on screen, take last frame's gain and glow off it, solve the eye, upload the bloom map, then draw the look layers, the bloom and the rays; the stamp goes last of the frame. */
+#include "pvr_fx.h"
+#if PVR_FX_LIVE
 #include <kos.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -465,3 +467,4 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
 void sh4der_fx_stamp(void) {
     if (fx) sh4der_frame_stamp_draw(fx->hist.id, FX_STAMP_Z);
 }
+#endif /* PVR_FX_LIVE */

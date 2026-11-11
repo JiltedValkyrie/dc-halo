@@ -1,6 +1,17 @@
 /* SH4DER-PVR: the frame texture and chromatic aberration, Dreamcast side
 
    sh4der_ca.c
+   Version: v0.50
+   The effect: splits the picture's colours toward the screen's edges, as a
+     cheap lens does: red, green and blue fringes in the corners, none in the
+     middle. To do it the game is first drawn into a texture, which this module
+     also provides.
+   Developed for: the SH4DER demo disc, then handed to Halo: Dreamcast
+     Evolved.
+   Use it for: a camera or scope's colour fringe, a hit or glitch distortion,
+     a dream or VHS look. The frame texture alone renders a game at 320 x 240
+     for speed, or feeds a screen transition.
+
    Copyright (c) 2026 Jilted Valkyrie
    See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
 */
