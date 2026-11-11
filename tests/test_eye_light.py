@@ -105,7 +105,8 @@ class EyeAdapt218(unittest.TestCase):
         self.assertIn("#define CRT_BLEED_Z 450.0f", crt)   # the darkening sits under REC ROOM's map and the HUD
 
     def test_called_after_the_translucent_world(self):
-        self.assertRegex(LEVEL, r"draw_list\(1\);\n#if !DCE_MULTIPLAYER\n    expo_draw\(\);")
+        # #275 (b6 tests): the torch carve goes in between, its own pass under EYE ADAPT; expo still follows the translucent world, before the HUD
+        self.assertRegex(LEVEL, r"draw_list\(1\);\n#if !DCE_MULTIPLAYER\n    torch_draw\(\);[^\n]*\n    expo_draw\(\);")
 
     def test_cap_and_preset(self):
         h = text("eye_light.h")
