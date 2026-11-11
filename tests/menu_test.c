@@ -2170,10 +2170,10 @@ int main(void) {
                     int stuck = 0;
                     for (int k = 0; k < 120 && !stuck; k++) {   /* walk to that end (a wrapping row never gets stuck) */
                         menu_t before = e;
-                        const int pick = menu_debug_pick, scene = menu_theatre_pick;
+                        const int pick = menu_debug_pick, scene = menu_theatre_pick, cs = menu_carve_start, ce = menu_carve_end;   /* #293: the CARVE rows keep theirs outside menu_t too */
                         const unsigned was = menu_video_row_ends(&e, id);   /* before the press (TELEPORT and THEATRE keep their pick outside menu_t) */
                         tap(&e, key);
-                        stuck = !memcmp(&before.video, &e.video, sizeof(e.video)) && before.debug_info == e.debug_info && before.weapon_shake == e.weapon_shake && pick == menu_debug_pick && scene == menu_theatre_pick;
+                        stuck = !memcmp(&before.video, &e.video, sizeof(e.video)) && before.debug_info == e.debug_info && before.weapon_shake == e.weapon_shake && pick == menu_debug_pick && scene == menu_theatre_pick && cs == menu_carve_start && ce == menu_carve_end;
                         if (!stuck) assert(!(was & end));   /* it moved: it was not at that end */
                     }
                     assert(!stuck || (menu_video_row_ends(&e, id) & end));   /* stuck: the end is shown */

@@ -202,6 +202,7 @@ const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f,
 int menu_dev_image;
 int menu_debug_clusters, menu_debug_pick, menu_debug_teleport = -1;
 int menu_theatre_pick = THEATRE_FIRST_PICK;
+int menu_carve_start = MENU_CARVE_START_DEFAULT, menu_carve_end = MENU_CARVE_END_DEFAULT, menu_carve_lum_pct, menu_carve_share_pct;   /* #293 */
 const theatre_scene_t theatre_scenes[THEATRE_SCENES] = {
     { 0, 0, "A10 X10" }, { 0, 1, "A10 X20" }, { 0, 3, "A10 X20 HANDOVER" }, { 0, 2, "A10 X30" },
     { 1, 0, "A30 BRIDGE" },
@@ -246,7 +247,7 @@ int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debu
         case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION:
         case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE:
         case VROW_FLASH_BEAM: case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER:   /* F-FLASH-TUNE: never in a match */
-        case VROW_LAMP_FILL: case VROW_LAMP_SWEEP:
+        case VROW_LAMP_FILL: case VROW_LAMP_SWEEP: case VROW_FLASH_CARVE_START: case VROW_FLASH_CARVE_END:
         case VROW_TOOL_TELEPORT: case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
         case VROW_TOOL_GIVE_SHIELD: case VROW_TOOL_GIVE_CAMO: case VROW_TOOL_THEATRE: case VROW_SKULL_GRUNT: return 1;
         default: return 0;
@@ -297,14 +298,15 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER },   /* INFO */
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_GRENADE_FLEE,   /* RENDER (FLASHLIGHT SENSITIVITY moved to OBJECTS, a release row since HALOCFG v43; GRENADE FLEE #122) */
       VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP },   /* F-FLASH-TUNE: the flashlight's look, this session only */
-    { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON },   /* COMPARE */
+    { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON,
+      VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END },   /* COMPARE + the flashlight's CARVE rows (#293: RENDER is full at 11) */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX },   /* TOOLS (LOOK DIAGONAL #266 b3, DIRECT RENDER #278) */
     { VROW_SKULL_GRUNT },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 11, 7, 11, 9, 10, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 11, 7, 11, 11, 10, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 5, 7, 11, 9, 11, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 5, 7, 11, 11, 11, 1 };
 #endif
 #endif
 const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS_FULL };   /* SIMPLE, FULL (#282) */
@@ -700,6 +702,7 @@ void menu_sanitize(menu_t *m) {
     m->video.shader_mip_bias = m->video.shader_mip_bias != 0;
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
     if (!menu_dev_image) memset(m->video.flash_tune, 0, sizeof(m->video.flash_tune));   /* F-FLASH-TUNE: a release image draws the release beam */
+    if (!menu_dev_image) { menu_carve_start = MENU_CARVE_START_DEFAULT; menu_carve_end = MENU_CARVE_END_DEFAULT; }   /* #293: likewise */
     m->video.look_diag = menu_dev_image && m->video.look_diag >= -2 && m->video.look_diag <= 2 ? m->video.look_diag : 0;   /* #266 b3: a release image looks at AIM_LOOK_DIAG_K */
     m->video.direct_fx = menu_dev_image && m->video.direct_fx != 0;   /* #278: a release image draws the particles with pvr_prim */
     m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
@@ -797,6 +800,8 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_TOOL_THEATRE: return ends_at(menu_theatre_pick, THEATRE_SCENES);
         case VROW_TOOL_LOOK_DIAG: return ends_at(v->look_diag + 2, 5);
         case VROW_TOOL_DIRECT_FX: return 0u;   /* #278: a toggle, every press flips it (no end, as FLASHLIGHT ON OBJECTS) */
+        case VROW_FLASH_CARVE_START: return ends_at(menu_carve_start, MENU_CARVE_START_STEPS);   /* #293 */
+        case VROW_FLASH_CARVE_END: return ends_at(menu_carve_end, MENU_CARVE_END_STEPS);
         case VROW_TOOL_TELEPORT: return ends_at(menu_debug_pick, menu_debug_clusters);
         case VROW_ANTI_ALIASING: return ends_at(v->anti_aliasing, VIDEO_AA_COUNT);
         default: return 0;   /* wraps (DEBUG INFO, NEXT CLUSTER) or flips (ON / OFF) */
@@ -2435,6 +2440,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!menu_dev_image || accept || !flt_move(&m->video.flash_tune[r], r, (movement & INPUT_LEFT) ? -1 : 1)) return MENU_SILENT;
                 break;
             }
+            case VROW_FLASH_CARVE_START:   /* #293: LEFT / RIGHT step, A does nothing; applies at once (level.c video_apply_options), never saved */
+                if (!menu_dev_image || accept || !step_option(&menu_carve_start, MENU_CARVE_START_STEPS, movement, 0)) return MENU_SILENT;
+                break;
+            case VROW_FLASH_CARVE_END:
+                if (!menu_dev_image || accept || !step_option(&menu_carve_end, MENU_CARVE_END_STEPS, movement, 0)) return MENU_SILENT;
+                break;
             case VROW_TOOL_LOOK_DIAG: {   /* #266 b3: LEFT / RIGHT step 0 .. 100 %, A does nothing; applies at once (level.c video_apply_options), never saved */
                 const int to = m->video.look_diag + ((movement & INPUT_LEFT) ? -1 : 1);
                 if (!menu_dev_image || accept || to < -2 || to > 2) return MENU_SILENT;

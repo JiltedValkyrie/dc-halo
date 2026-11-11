@@ -959,6 +959,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_DEBUG_KEEPNAMES: case VROW_DEBUG_SERIAL: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_SKULL_GRUNT:
         case VROW_FLASH_BEAM: case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: case VROW_LAMP_FILL: case VROW_LAMP_SWEEP:
+        case VROW_FLASH_CARVE_START: case VROW_FLASH_CARVE_END:   /* #293 */
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
             *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : video_aa_locked(v) ? "Off with AERIALS. Next load." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths edges, HUD too. Next load." : "No edge smoothing.";
@@ -1043,6 +1044,15 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *note = notes[r];
             if (r == FLT_REACH) snprintf(value, cap, "< %d M >", (int)((float)n * FLT_METRES_PER_WU + 0.5f));
             else snprintf(value, cap, r <= FLT_EDGE ? "< %d DEG >" : "< %d%% >", n);
+            break;
+        }
+        case VROW_FLASH_CARVE_START: case VROW_FLASH_CARVE_END: {   /* #293 (dev images): the note is the live read-out where the player stands */
+            static char live[64];
+            const float n = id == VROW_FLASH_CARVE_START ? menu_carve_start_value() : menu_carve_end_value();
+            *label = id == VROW_FLASH_CARVE_START ? "CARVE START" : "CARVE END";
+            snprintf(live, sizeof live, "Light here %d%%. Dark outside the spot %d%%. Not saved.", menu_carve_lum_pct, menu_carve_share_pct);
+            *note = live;
+            snprintf(value, cap, "< %d%% >", (int)(n * 100.0f + 0.5f));
             break;
         }
         case VROW_FLASH_BEAM: {

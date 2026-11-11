@@ -199,8 +199,24 @@ static int meshes(void) {
     return 0;
 }
 
+/* The carve by darkness: full up to DARK_LO, none from DARK_HI, never rising with more light, half way near the middle. */
+static int dark(void) {
+    float last = 1.0f, l;
+    if (sh4der_torch_dark(0.0f) != 1.0f || sh4der_torch_dark(SH4DER_TORCH_DARK_LO) != 1.0f || sh4der_torch_dark(SH4DER_TORCH_DARK_HI) != 0.0f || sh4der_torch_dark(1.0f) != 0.0f)
+        return fail("dark: the ends");
+    for (l = 0.0f; l <= 1.0f; l += 0.01f) {
+        const float d = sh4der_torch_dark(l);
+        if (d > last + 1e-6f || d < 0.0f || d > 1.0f)
+            return fail("dark: never rises with the light");
+        last = d;
+    }
+    if (fabsf(sh4der_torch_dark(0.5f * (SH4DER_TORCH_DARK_LO + SH4DER_TORCH_DARK_HI)) - 0.5f) > 0.01f)
+        return fail("dark: half at the middle");
+    return 0;
+}
+
 int main(void) {
-    if (radii() || profiles() || near_and_fog() || gate() || power() || meshes())
+    if (radii() || profiles() || near_and_fog() || gate() || power() || meshes() || dark())
         return 1;
     printf("torch_test: ok\n");
     return 0;
