@@ -41600,9 +41600,10 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             if(campaign_mode && map_current()!=MAP_A10)   /* #106: the scene BSP's named gears spin as in play (device_machines.c machine_update; c40 / b40 holo ring and solar system); a level-start scene (c40 insertion) ran no gameplay load, so they bind here */
                 for(uint32_t i=0;i<placement_count;i++) {
                     placement_t *p=&placements[i];
-                    if(p->kind!=5 || p->device>=0 || p->script_name<0 || p->script_name>=DEVICE_NAMES || !devices.dev[p->script_name].valid || devices.dev[p->script_name].type!=2) continue;
-                    p->device=p->script_name;
-                    devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r);
+                    if(p->kind!=5 || p->script_name<0 || p->script_name>=DEVICE_NAMES || !devices.dev[p->script_name].valid || devices.dev[p->script_name].type!=2) continue;
+                    if(p->device<0) { p->device=p->script_name;devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r); }
+                    /* #269 (her b1 THEATRE a30: the torpedo bridge stayed at frame 0): since #143 the scene load binds every machine row first, so this loop saw p->device >= 0,
+                     * skipped them all and never set the flag: a cold-start scene (devices.count 0) ran no machine. A bound machine runs, whoever bound it (the 11-07 rule). */
                     cinema_devices=1;   /* the machines run in this scene too: the gears turn, device_set_position moves the core (cortana powerup fx) */
                 }
             loading_show("Preparing cutscene actors", bsp_name);
