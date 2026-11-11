@@ -1,4 +1,5 @@
 #include "settings.h"
+#include <stdlib.h>
 #include <string.h>
 #include "theatre.h"
 
@@ -281,7 +282,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[328] = (uint8_t)(m->video.shader_grass < 0 || m->video.shader_grass >= VIDEO_GRASS_VALUES ? 0 : m->video.shader_grass);
     out[329] = (uint8_t)(m->video.shader_snow < 0 || m->video.shader_snow >= VIDEO_SNOW_VALUES ? 0 : m->video.shader_snow);
 #endif
-    out[325] = 2;   /* RETIRED: was the FLASHLIGHT SENSITIVITY / AUTO FLASHLIGHT step (removed 2026-11-11, #276: the light is switched by hand); 2 = an older build's 100 %, ignored on read */
+    out[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | SETTINGS_GENERATION);   /* #283 the settings generation (byte 325 was the FLASHLIGHT SENSITIVITY / AUTO FLASHLIGHT step, retired by #276: an older build reads a value past its steps and clamps it) */
     out[343] = (uint8_t)(m->video.crt_filter >= 0 && m->video.crt_filter < VIDEO_CRT_COUNT ? m->video.crt_filter : VIDEO_CRT_OFF);   /* FILTER (#155): byte 343, optional, no version step */
     memcpy(out, "HALO", 4);
     out[4] = VERSION;
@@ -701,6 +702,28 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     return 0;
 }
 
+_Static_assert(SETTINGS_MIN_GENERATION >= 1 && SETTINGS_MIN_GENERATION <= SETTINGS_GENERATION && SETTINGS_GENERATION < SETTINGS_GEN_MARK, "#283: the generation fits bits 0-6, the minimum is this build's or older");
+int settings_generation(const uint8_t *data, size_t size) {
+    return data && size > SETTINGS_GEN_BYTE && (data[SETTINGS_GEN_BYTE] & SETTINGS_GEN_MARK) ? data[SETTINGS_GEN_BYTE] & (SETTINGS_GEN_MARK - 1u) : 0;
+}
+
+int settings_apply_saved(menu_t *m, const uint8_t *data, size_t size) {
+    if (settings_generation(data, size) >= SETTINGS_MIN_GENERATION) return settings_unpack(m, data, size);
+    menu_t *old = malloc(sizeof(*old));   /* menu_t is large: on the heap for the boot only, freed here (no resident byte) */
+    if (!old) return -1;
+    *old = *m;
+    const int ok = settings_unpack(old, data, size) == 0;
+    if (ok) {
+        m->unlocks |= old->unlocks & (int)MENU_UNLOCK_H2_CHIEF;   /* found once, kept for good (menu.h); the FLAG bits are answers and switches: the defaults */
+        m->played = old->played;                                   /* RECORDINGS: the scenes seen */
+        memcpy(m->mp_name, old->mp_name, sizeof(m->mp_name));      /* the MULTIPLAYER name and armour: who the player is, not a setting */
+        m->mp_armour = old->mp_armour;
+        m->dirty = 1;
+    }
+    free(old);
+    return ok ? 1 : -1;
+}
+
 #ifdef _arch_dreamcast
 #include <kos.h>
 #include <dc/vmu_pkg.h>
@@ -723,7 +746,7 @@ int settings_load(menu_t *m) {
     int result = -1;
     vmu_pkg_t pkg;
     if (vmu_pkg_parse(buf, (size_t)size, &pkg) == 0)
-        result = settings_unpack(m, pkg.data, (size_t)pkg.data_len);
+        result = settings_apply_saved(m, pkg.data, (size_t)pkg.data_len);   /* #283: an older generation keeps only its non-settings */
     free(buf);
     return result;
 }

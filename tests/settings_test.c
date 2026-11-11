@@ -1322,17 +1322,47 @@ int main(void) {
         controls_scheme_defaults(&d, SCHEME_CLASSIC);
         assert(!memcmp(&d, &b.controls.maps[SCHEME_CLASSIC], sizeof(d)));   /* an untouched old map reads as today's default */
     }
-    {   /* #276 AUTO FLASHLIGHT removed (her order 2026-11-11): byte 325 and byte 344 bit 6 are RETIRED. The writer puts 2 in byte 325 (an older build's 100 %)
-         * and clears bit 6; a 361 B save written with AUTO on (bit 6, any step) loads exactly as the same save without them */
+    {   /* #276 AUTO FLASHLIGHT removed (her order 2026-11-11): byte 325 and byte 344 bit 6 are RETIRED. Byte 325 holds the #283 generation since (below);
+         * the writer clears bit 6; a 361 B save written with AUTO on (bit 6, any step) loads exactly as the same save without them */
         menu_t a, b, c; uint8_t blob[SETTINGS_SIZE], old[SETTINGS_SIZE];
         menu_init(&a);
         settings_pack(&a, blob);
-        assert(SETTINGS_SIZE == 361 && blob[325] == 2 && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
-        memcpy(old, blob, sizeof(old)); old[325] = 4; old[SETTINGS_SIZE_OPTIONAL_SHAKE] |= 64;   /* the #276 build's AUTO 150 % */
+        assert(SETTINGS_SIZE == 361 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
+        memcpy(old, blob, sizeof(old)); old[SETTINGS_SIZE_OPTIONAL_SHAKE] |= 64;   /* the #276 build's AUTO bit */
         menu_init(&b); menu_init(&c);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, old, sizeof(old)) == 0 && !memcmp(&b.video, &c.video, sizeof(b.video)) && b.weapon_shake == c.weapon_shake);
         settings_pack(&c, old);
         assert(!memcmp(old, blob, sizeof(blob)));   /* written back clean */
+    }
+    {   /* #283 (her order 2026-11-11): the settings GENERATION in byte 325 (SETTINGS_GEN_MARK | generation). settings_apply_saved (settings_load) applies a save of
+         * SETTINGS_MIN_GENERATION or later as settings_unpack; an older one (every save before #283: byte 325 was a step index or 2, never bit 7; a short save has no byte 325)
+         * keeps only the MASTER CHIEF unlock, the RECORDINGS seen and the MULTIPLAYER name and armour; every setting and every first-start answer is menu_init's again. */
+        menu_t a, b, c, d; uint8_t blob[SETTINGS_SIZE], old[SETTINGS_SIZE];
+        menu_init(&a);
+        a.music_volume = 3; a.controls.invert_y = 1; a.video.crt_filter = VIDEO_CRT_GRAMPA; a.theme_asked = 1; a.experience_asked = 1; a.filter_asked = 1; a.weapon_shake = 0;
+        video_apply_preset(&a.video, VIDEO_PRESET_XTREME);
+        a.unlocks |= (int)(MENU_UNLOCK_H2_CHIEF | MENU_FLAG_SCHEME_ASKED | MENU_FLAG_ALT_CHIEF);
+        a.played = 5; memcpy(a.mp_name, "JV", 2); a.mp_armour = 7;
+        settings_pack(&a, blob);
+        assert(blob[SETTINGS_GEN_BYTE] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && settings_generation(blob, sizeof(blob)) == SETTINGS_GENERATION);
+        menu_init(&b); menu_init(&c);
+        assert(settings_apply_saved(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, blob, sizeof(blob)) == 0 && !memcmp(&b, &c, sizeof(b)));   /* this generation: the whole save */
+        assert(b.music_volume == 3 && b.controls.invert_y == 1 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.theme_asked && b.filter_asked);
+        memcpy(old, blob, sizeof(old));
+        for (int v = 0; v < 2; v++) {   /* the save before #283: byte 325 = 2 (the #276 builds) or a FLASHLIGHT SENSITIVITY index (4 = 150 %) */
+            old[SETTINGS_GEN_BYTE] = v ? 4 : 2;
+            assert(settings_generation(old, sizeof(old)) == 0);
+            menu_init(&b); menu_init(&d);
+            assert(settings_apply_saved(&b, old, sizeof(old)) == 1 && b.dirty == 1);
+            assert(b.unlocks == (d.unlocks | (int)MENU_UNLOCK_H2_CHIEF) && b.played == 5 && !memcmp(b.mp_name, a.mp_name, sizeof(b.mp_name)) && b.mp_armour == 7);   /* kept */
+            b.dirty = d.dirty; b.unlocks = d.unlocks; b.played = d.played; memcpy(b.mp_name, d.mp_name, sizeof(b.mp_name)); b.mp_armour = d.mp_armour;
+            assert(!memcmp(&b, &d, sizeof(b)));   /* everything else: the defaults (Balanced, music 8, no question answered) */
+        }
+        menu_init(&b);
+        assert(settings_generation(old, SETTINGS_GEN_BYTE) == 0 && settings_apply_saved(&b, old, SETTINGS_SIZE_V39) == 1 && b.music_volume == d.music_volume);   /* a short save: generation 0 */
+        menu_init(&b); b.music_volume = 9; old[0] = 'X';
+        assert(settings_apply_saved(&b, old, sizeof(old)) == -1 && b.music_volume == 9);   /* not a HALOCFG blob: untouched */
+        assert(SETTINGS_MIN_GENERATION <= SETTINGS_GENERATION && SETTINGS_GEN_BYTE == SETTINGS_SIZE_V40 - 1);
     }
     {   /* FILTER (#155): HALOCFG byte 343, optional, no version step; default OFF; each value round-trips; a save of 343 bytes, or a byte past the last value, reads OFF; no preset involvement */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
