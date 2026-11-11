@@ -42,8 +42,12 @@ class WiringTests(unittest.TestCase):
         self.assertIn("crt_t1_texel(x, y)", function("tex_make", self.c))
         self.assertIn("if (crt_mode == 3 && trail_on) trail_draw(x0, w, h);", draw)   # b6: the trail under the mask and the corners
         self.assertIn("crawl ^= 1u;", draw)
-        self.assertIn("quad(&line_hdr, x0, 0.0f, x1, h, CRT_T1_U0 / (float)CRT_LINE_SIDE, 0.0f, (CRT_T1_U0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, white);", draw)   # FLATSCREEN: dots + lines, still (her order)
-        self.assertEqual(draw.count("flick);"), 1)   # the flicker: DAD'S TV / AERIALS only
+        # #155 FLATSCREEN (Gouache 2026-11-11: "rgb phosphors flicker like Aerials, none of the lines or VHS banding"): the dots crawl and flicker on the 33 ms tick
+        self.assertIn("const float u0 = CRT_T1_U0 + ((t & 1u) ? CRT_T1_CRAWL : 0.0f);", draw)
+        self.assertIn("quad(&line_hdr, x0, 0.0f, x1, h, u0 / (float)CRT_LINE_SIDE, 0.0f, (u0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);", draw)
+        self.assertIn("const int step = dads || t != flat_tick;", draw)   # FLATSCREEN one flicker step a tick; AERIALS / REC ROOM every frame, as before
+        self.assertIn("#define CRT_FLAT_LINE 1.0f", (SRC / "crt_filter.h").read_text(encoding="utf-8"))   # no scanlines; one number brings them back
+        self.assertEqual(draw.count("flick);"), 2)   # the flicker: AERIALS (+ REC ROOM) and, since #155 2026-11-11, FLATSCREEN
         self.assertIn("crt_flat_texel(x, y)", function("tex_make", self.c))
         self.assertIn("dads_moments(x0, x1, h, s, ms);", draw)
         self.assertEqual(draw.count("dads_moments("), 1)   # the band, the head-switch, the dropout: DAD'S TV only

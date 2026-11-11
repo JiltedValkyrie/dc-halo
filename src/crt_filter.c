@@ -18,6 +18,7 @@ static float quad_z = CRT_Z;   /* #199: CRT_BLEED_Z while the early layers go in
 static float wobble[4][3];   /* #199: each corner's R G B gain now (from 0: the first frames fade in) */
 static uint8_t line_ready, t1_ready, corner_ready, band_ready;   /* 1 made, 2 no VRAM: not tried again until the next PVR start */
 static uint8_t crawl;   /* #199: the T1 pattern's phase, flips each frame */
+static uint32_t flat_tick;   /* #155 FLATSCREEN: the 33 ms tick its flicker last stepped on */
 /* b6 REC ROOM: the degauss (start ms, its peak, the next bump's ms, 1: start on the next read), the map read-back (1: it reads 0x8410 as written), the front buffer
  * read (1: a lit pixel seen this PVR start; frames read; the load row's sums), the trail (on this frame / the last, the front buffer it reads, its size). */
 static uint32_t degauss_at, bump_at;
@@ -378,8 +379,11 @@ void crt_filter_draw(float x0, float w, float h) {
     const uint32_t ms = (uint32_t)timer_ms_gettime64();   /* wraps after 49 days: one odd frame */
     uint32_t flick[4];   /* #199: each corner's gains step toward this 30 Hz tick's targets */
     const uint32_t t = ms / CRT_WOBBLE_MS;
+    const int step = dads || t != flat_tick;   /* #155 FLATSCREEN (Gouache 2026-11-11): one step a 33 ms tick, not a drawn frame; AERIALS / REC ROOM every frame, as they were */
+    flat_tick = t;
     for (unsigned k = 0; k < 4; k++) {
-        for (unsigned ch = 0; ch < 3; ch++) wobble[k][ch] = shz_lerpf(wobble[k][ch], crt_wobble_target(t, k, ch), CRT_WOBBLE_K);
+        if (step)
+            for (unsigned ch = 0; ch < 3; ch++) wobble[k][ch] = shz_lerpf(wobble[k][ch], crt_wobble_target(t, k, ch), CRT_WOBBLE_K);
         flick[k] = crt_wobble_argb(wobble[k]);
     }
     if (dads) {   /* T1: 4/3 texel a pixel, the crawl moves it 4 texels (3 pixels) a frame */
@@ -387,8 +391,10 @@ void crt_filter_draw(float x0, float w, float h) {
         const float u0 = CRT_T1_U0 + (crawl ? CRT_T1_CRAWL : 0.0f);
         quad(&t1_hdr, x0, 0.0f, x1, h, u0 / (float)CRT_LINE_SIDE, 0.0f, (u0 + (low ? 320.0f : w) * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);
         dads_moments(x0, x1, h, s, ms);
-    } else   /* FLATSCREEN (her order): the dots at T1's 4/3 texel a pixel, still; white: no flicker, nothing moves */
-        quad(&line_hdr, x0, 0.0f, x1, h, CRT_T1_U0 / (float)CRT_LINE_SIDE, 0.0f, (CRT_T1_U0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, white);
+    } else {   /* FLATSCREEN (Gouache 2026-11-11): the dots at T1's 4/3 texel a pixel, crawling CRT_T1_CRAWL texels on the 33 ms tick (the checker flips, the mask stays), AERIALS' flicker */
+        const float u0 = CRT_T1_U0 + ((t & 1u) ? CRT_T1_CRAWL : 0.0f);
+        quad(&line_hdr, x0, 0.0f, x1, h, u0 / (float)CRT_LINE_SIDE, 0.0f, (u0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);
+    }
     const float e = CRT_HAZE_PX * s;
     const uint32_t on = CRT_HAZE_ALPHA << 24 | CRT_HAZE_RGB, off = CRT_HAZE_RGB;
     const uint32_t top[4] = { on, on, off, off }, bottom[4] = { off, off, on, on }, left[4] = { on, off, on, off }, right[4] = { off, on, off, on };

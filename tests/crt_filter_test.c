@@ -45,15 +45,27 @@ int main(void) {
         }
     assert(crt_t1_texel(1, 0) == crt_t1_texel(0, 0) && crt_t1_texel(5, 3) == crt_t1_texel(4, 3));   /* the unused texels copy their left neighbour */
     assert(crt_t1_texel(0, 0) == 0xffddu);   /* a red stripe pixel, bright cell, clear row: R 15, G / B 13 */
-    /* FLATSCREEN dots (her order 2026-11-09): T1's stripe mask + lines, no checker (a texel's rows 2 apart equal), no crawl */
+    /* #155 FLATSCREEN dots (Gouache's spec 2026-11-11): T1's stripe mask at 0.92 + AERIALS' crawl checker (dim cells G x0.96, B x0.94), no lines (CRT_FLAT_LINE 1) */
+    assert(CRT_FLAT_LINE == 1.0f);
     for (unsigned y = 0; y < 8; y++)
         for (unsigned p = 0; p < 6; p++) {
             const uint16_t t = crt_flat_texel(used[p], y);
-            const unsigned ch[3] = { t >> 8 & 15u, t >> 4 & 15u, t & 15u }, full = (y & 1u) ? 12u : 15u;
-            assert(t >> 12 == 15u && t == crt_flat_texel(used[p], (y + 2u) & 7u));
-            for (unsigned c = 0; c < 3; c++) assert(c == p % 3u ? ch[c] == full : ch[c] < full && ch[c] >= full - 2u);
+            const unsigned ch[3] = { t >> 8 & 15u, t >> 4 & 15u, t & 15u }, dim = (p + y) & 1u;
+            assert(t >> 12 == 15u && t == crt_flat_texel(used[p], (y + 2u) & 7u));   /* the checker repeats every 2 rows; no line rows */
+            for (unsigned c = 0; c < 3; c++) {
+                const float g = (c == p % 3u ? 1.0f : CRT_FLAT_TRIAD) * (dim && c == 1u ? CRT_T1_CHECK_G : dim && c == 2u ? CRT_T1_CHECK_B : 1.0f);
+                assert(ch[c] == crt_q4(g));
+            }
+            if (p % 3u && !dim) assert(ch[p % 3u] == 15u);   /* the stripe's own channel full in a bright cell */
         }
-    assert(crt_flat_texel(0, 0) == 0xffeeu && crt_flat_texel(2, 0) == 0xfefeu);   /* red then green stripe, clear row */
+    assert(crt_flat_texel(0, 0) == 0xffeeu && crt_flat_texel(2, 0) == 0xfeedu);   /* red stripe bright cell, then green stripe dim cell (B 0.92 x 0.94), row 0 */
+    assert(crt_flat_texel(0, 1) == 0xffddu);   /* row 1 no darker (no scanlines): the red stripe in a dim cell, G and B 0.92 x the checker */
+    {   /* AERIALS / REC ROOM byte-same: all 64 T1 texels, the hash of the base (53e881bf) */
+        uint32_t s = 0;
+        for (unsigned y = 0; y < 8; y++)
+            for (unsigned x = 0; x < 8; x++) s = s * 31u + crt_t1_texel(x, y);
+        assert(s == 0xc2eeee98u);
+    }
     /* #199 dropouts: about 1 slot in 8, never two at once (one a slot) */
     unsigned drops = 0, pairs = 0;
     for (uint32_t s = 0; s < 8000u; s++) { const int d = crt_dropout(s) != 0u; drops += d; pairs += d && crt_dropout(s + 1u); }
