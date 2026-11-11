@@ -20477,7 +20477,8 @@ static uint8_t lh_ring_state;   /* 0 untried, 1 ready, 2 no VRAM: the soft disc 
 static unsigned lh_frame_n;
 static int eye_adapt_on = 1;   /* VIDEO > EFFECTS EYE ADAPT (video_apply_options) */
 static struct { float drive, d; uint64_t last_ms; unsigned n; float core[EXPO_CORES][4]; } expo;   /* this frame's drive and cores (x, y, radius in output pixels, white), the eased darkening */
-static void lh_ring_forget(void) { lh_ring_tex = NULL; lh_ring_state = 0; }
+static uint8_t torch_said;   /* #293: the torch's serial row is out this load (a PARITYTEST image) */
+static void lh_ring_forget(void) { lh_ring_tex = NULL; lh_ring_state = 0; torch_said = 0; }
 static int lh_ring_ready(void) {
     if (lh_ring_state == 0) {
         lh_ring_state = 2;
@@ -20541,17 +20542,14 @@ static void torch_draw(void) {
     static pvr_poly_hdr_t torch_hdr[2];
     static uint8_t torch_ready;
     static sh4der_torch_vert_t torch_v[SH4DER_TORCH_VERTS];
-    /* The carve only where it is dark (the flashlight is a button since #276: on in daylight it must not darken the day): the gate follows the baked light round the
-     * player (flash.lum_avg, the measure the removed automatic switch used: not the frame, the carve would feed it), on under 0.12, off over 0.22, eased. The boost and the near add
-     * keep the power alone. */
-    static sh4der_torch_gate_t gate;
-    static uint64_t last_ms;
-    const uint64_t now = timer_ms_gettime64();
-    const float dt = last_ms && !pause_active ? shz_fminf((float)(now - last_ms) * 0.001f, 0.1f) : 0.0f;
-    last_ms = now;
+    /* The carve by how dark the place is (the flashlight is a button since #276: on in daylight it must not darken the day): the baked light round the player
+     * (flash.lum_avg, already low-passed; not the frame, the carve would feed it), full up to 0.12, smoothly none at 0.40 (sh4der_torch_dark). #293 (her b6: after a room
+     * change the cone was gone and the whole room lit): the gate before started off at every light-on and held off between 0.12 and 0.22, so a room at 0.12 or more
+     * never got the carve while the near add lit it all (Senior's proof); no switch now. The boost and the near add keep the power alone. */
     const float k = flash_active() ? shz_clampf(flash.power, 0.0f, 1.0f) : 0.0f;
-    if (!(k > 0.0f)) { sh4der_torch_gate_reset(&gate); return; }
-    const float dark = sh4der_torch_gate_step(&gate, flash.lum_avg, dt);
+    if (!(k > 0.0f)) return;
+    const float dark = sh4der_torch_dark(flash.lum_avg);
+    if (serial_verbose && !torch_said) { torch_said = 1; printf("TORCH: lum_avg x1000 %d, carve x100 %d\n", (int)(flash.lum_avg * 1000.0f), (int)(dark * 100.0f)); }   /* once a load, FULL serial only */
     if (verts_left <= 8u + SH4DER_TORCH_VERTS) return;
     if (!torch_ready) { sh4der_torch_headers(torch_hdr); torch_ready = 1; }
     float rx, ry;
