@@ -3549,12 +3549,15 @@ def skip_summary(compiler):
 
 
 def bombard_row(map_name):
-    """b40 only (Lead 11-02): (firing actv tag, range) of the wraith pilot, ai.bin version 3. Every other map: None, ai.bin unchanged."""
-    if map_name != "b40":
+    """#272 (Lead 2026-11-10, was b40 only): every map whose firing variant has a bombardment range (a50, b40, c40: the wraith pilot) gets (firing actv tag, range,
+    super ballistic range), ai.bin version 4. actor_combat.c:1350-1376 bombardment, :1881-1886 current_fire_target_superballistic -> weapon_aim lob. A map without one: None,
+    ai.bin unchanged (version 2)."""
+    rows = [(t.index, float(t.node["bombardment range"]), float(t.node["super ballistic range"])) for t in ht.load_map(map_name).find("actv")
+            if float(t.node["bombardment range"]) > 0.0]
+    if not rows:
         return None
-    rows = [(t.index, float(t.node["bombardment range"])) for t in ht.load_map(map_name).find("actv") if float(t.node["bombardment range"]) > 0.0]
     if len(rows) != 1:
-        raise ValueError(f"b40: {len(rows)} bombarding variants, ai.bin holds one")
+        raise ValueError(f"{map_name}: {len(rows)} bombarding variants, ai.bin holds one")
     return rows[0]
 
 

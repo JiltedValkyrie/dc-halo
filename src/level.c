@@ -10079,6 +10079,10 @@ static int vehicle_bsp_wanted(void) {
     }
     return 0;
 }
+#if SERIAL_VERBOSE
+static uint64_t vehgun_rowed, vehgun_fired;   /* #272 VEHGUN rows (vehgun_row): bit = vehicle slot */
+static uint16_t vehgun_wait[VEHICLE_MAX];
+#endif
 static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {
     const int carry = vehicle_switch_carry;   /* a gameplay BSP switch: the table is kept (vehicle_switch_save); level_view clears it once the new BSP is in (a fallback reload of the same BSP keeps it) */
     for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;
@@ -10092,6 +10096,9 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
     vehicle_player_clear();   /* the player is on foot until vehicle_switch_seats puts him back in a kept seat (vehicles spec D11, docs/archive/feature/VEHICLES.md) */
     vehicle_bsp = loading_bsp;
     vehicle_preview_placed = 0;
+#if SERIAL_VERBOSE
+    vehgun_rowed = vehgun_fired = 0; memset(vehgun_wait, 0, sizeof(vehgun_wait));   /* #272 VEHGUN: once a vehicle a load */
+#endif
     if (!vehicle_ready) { vehicle_checkpoint_pending = 0; vehicle_switch_clear(); return; }
     if (carry) vehicle_switch_rows();
 #if DCE_MULTIPLAYER
@@ -37469,6 +37476,30 @@ static void vehicle_combat_register(void) {
  * go through the gunner path: its guns follow the AI flight (vehicle_fighter_wants_fire, phase F; since 9c BANSHEE_AIM its shots go at the target by actor_aim_projectile) with OpenCE's alignment rule (actor_combat.c:2013-2030:
  * the burst starts once weapon . aim >= 0.97). Not checkpointed (vehweapon.h). */
 #define VEHICLE_GUN_ALIGNED 0.97f   /* actor_combat.c:2018 alignment_threshold beyond 1.5 wu */
+/* #272 actor_combat.c:1881-1886: a target farther than the firing variant's `super ballistic range` is lobbed (weapon_aim lob TRUE). The port has the one variant of ai.bin
+ * version 4 (the map's bombarding wraith pilot), matched on the weapon's firing variant as gameplay.c gunner_attack does (:441); the range from the muzzle, not the head. */
+static int vehicle_gun_lob(unsigned kind, const float o[3], const float target[3]) {
+    const wpn_ai_fire_t *p = wpn_vehicle_ai_fire(kind);
+    const float sb = ai_data.bombard_super_ballistic;
+    if (!p || !(sb > 0.0f) || p->firing_tag != ai_data.bombard_tag) return 0;
+    return shz_vec3_magnitude_sqr(shz_vec3_sub(shz_vec3_init(target[0], target[1], target[2]), shz_vec3_init(o[0], o[1], o[2]))) > sb * sb;
+}
+#if SERIAL_VERBOSE
+/* #272 VEHGUN (her report: no Wraith ever fires): an AI gunner that wants to fire but holds, the reason once a vehicle a load (the hull or barrel not aligned within 0.97 of
+ * the burst aim: the Wraith's mortar has no yaw, its hull must turn), and its first shot. vehgun_rowed is cleared with the vehicle table (vehicle_models_load). */
+static void vehgun_row(int vi, const vehicle_t *v, unsigned held, unsigned pulls, float along, int lob) {
+    if (vi < 0 || vi >= 64 || vi >= VEHICLE_MAX) return;
+    const int n = v->placement < vehicle_defs.placement_count ? (int)vehicle_defs.placements[v->placement].name_index : -1;
+    if (held) {
+        vehgun_wait[vi] = 0;
+        if (!(vehgun_fired >> vi & 1u)) { vehgun_fired |= 1ull << vi; printf("VEHGUN vi%d n%d ty%u fires: along %.2f lob %d tick %lu\n", vi, n, (unsigned)v->type, (double)along, lob, (unsigned long)gameplay.tick); }
+        return;
+    }
+    if (!pulls || vehgun_wait[vi] == 0xFFFFu || ++vehgun_wait[vi] < 90u || (vehgun_rowed >> vi & 1u)) return;
+    vehgun_rowed |= 1ull << vi;
+    printf("VEHGUN vi%d n%d ty%u holds 3 s: along %.2f (fires at 0.97) lob %d tick %lu\n", vi, n, (unsigned)v->type, (double)along, lob, (unsigned long)gameplay.tick);
+}
+#endif
 #define VEHICLE_GUN_REST_DOT 0.99999f   /* 9c AIM: an empty gun this close to the hull's forward (0.26 degrees) is at rest and stops costing a tick */
 static vehweapon_t vehicle_gun[VEHICLE_MAX];
 static float vehicle_gun_accum;
@@ -37766,13 +37797,17 @@ static void vehicle_guns_frame(float dt) {
                     float o[3], d[3], wv[3];
                     f.ai = 0;
                     vehweapon_muzzle(w, m, &f, o, d);
-                    vehweapon_projectile_aim(m->weapon, 0, o, vehicle_gun_aim[vi], vehicle_gravity_scale(), desired);
+                    f.lob = vehicle_gun_lob(m->weapon, o, vehicle_gun_aim[vi]);   /* #272: past the variant's super ballistic range, the high arc */
+                    vehweapon_projectile_aim(m->weapon, 0, o, vehicle_gun_aim[vi], vehicle_gravity_scale(), f.lob, desired);
                     want = desired;
                     /* actor_combat.c:2013-2030: no burst before the WEAPON VECTOR (:402 actor_get_weapon_vector: the clipped aiming vector, the hull's forward when the
                      * weapon cannot rotate) is aligned with the aim */
                     if (m->flags & WPN_MOUNT_CANNOT_ROTATE) memcpy(wv, v->forward, 12); else vehweapon_clip(m, &f, w->aim, wv);
                     const float along = shz_vec3_dot(shz_vec3_init(wv[0], wv[1], wv[2]), shz_vec3_init(desired[0], desired[1], desired[2]));
                     if (vehicle_gun_pulls[vi] && along >= VEHICLE_GUN_ALIGNED) held = 1;
+#if SERIAL_VERBOSE
+                    vehgun_row(vi, v, held, vehicle_gun_pulls[vi], along, f.lob);
+#endif
                     f.ai = 1;   /* the shots go at the burst target by actor_aim_projectile (vehweapon.c ai_direction) */
                     memcpy(f.ai_target, vehicle_gun_aim[vi], 12);
                     f.gravity_scale = vehicle_gravity_scale();

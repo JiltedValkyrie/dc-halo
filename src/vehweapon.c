@@ -141,7 +141,7 @@ static void marker_world(const wpn_mount_t *m, const vehweapon_frame_t *f, int t
     fwd[0] = d.x; fwd[1] = d.y; fwd[2] = d.z;
 }
 
-int vehweapon_projectile_aim(unsigned kind, int trigger, const float origin[3], const float target[3], float gravity_scale, float out[3]) {
+int vehweapon_projectile_aim(unsigned kind, int trigger, const float origin[3], const float target[3], float gravity_scale, int lob, float out[3]) {
     const shz_vec3_t delta = shz_vec3_sub(shz_vec3_init(target[0], target[1], target[2]), shz_vec3_init(origin[0], origin[1], origin[2]));
     const wpn_trigger_def_t *t = weapon_trigger_any(kind, trigger);
     const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
@@ -160,7 +160,7 @@ int vehweapon_projectile_aim(unsigned kind, int trigger, const float origin[3], 
         if (v >= v_min) {
             const float bd = height - v * v, disc = bd * bd - 4.0f * a * c;
             if (bd < 0.0f && disc >= 0.0f) {
-                const float t2 = shz_divf(-shz_sqrtf(disc) - bd, 2.0f * a);   /* lob FALSE: the low arc (:838-840) */
+                const float t2 = shz_divf((lob ? shz_sqrtf(disc) : -shz_sqrtf(disc)) - bd, 2.0f * a);   /* :1939-1992 (lob sign :1987): lob the high arc, else the low */
                 if (t2 > 0.0f) { ticks = shz_sqrtf(t2); solution = 1; }
             }
         }
@@ -181,7 +181,7 @@ int vehweapon_projectile_aim(unsigned kind, int trigger, const float origin[3], 
 #define VEHWEAPON_AI_CONE_SIN 0.5f
 static void ai_direction(const vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, int trigger, const float origin[3], float out[3]) {
     float v[3], wvf[3];
-    vehweapon_projectile_aim(w->kind, trigger, origin, f->ai_target, f->gravity_scale, v);
+    vehweapon_projectile_aim(w->kind, trigger, origin, f->ai_target, f->gravity_scale, f->lob, v);
     if (m->flags & WPN_MOUNT_CANNOT_ROTATE) { wvf[0] = f->r[0]; wvf[1] = f->r[3]; wvf[2] = f->r[6]; }   /* :418-428 the vehicle's forward */
     else vehweapon_clip(m, f, w->aim, wvf);                                                             /* :432-434 the clipped aiming vector */
     shz_vec3_t wv = shz_vec3_init(wvf[0], wvf[1], wvf[2]), vec = shz_vec3_init(v[0], v[1], v[2]);
