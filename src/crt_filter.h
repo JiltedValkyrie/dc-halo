@@ -18,6 +18,7 @@
 
 #include <stdint.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_exp.h"
 
 #define CRT_LINE_RGB4 12u           /* the dark line, 4 bits: 12/15 = 20 % darker as a multiply (Gouache: 20-25 %); the clear rows white */
 #define CRT_LINE_SIDE 8u            /* the line texture: 8x8 ARGB4444, rows alternate clear / dark, repeated: one dark row every second frame-buffer row */
@@ -295,8 +296,8 @@ static inline void crt_smear_row(unsigned r, unsigned n, const crt_spot_t *s, un
 /* The degauss surge and wobble dt seconds after it started (peak 1 at a load, CRT_DEGAUSS_BUMP for the bump). */
 static inline void crt_degauss(float dt, float peak, float *amp, float *wob) {
     if (dt < 0.0f || dt >= CRT_DEGAUSS_END) { *amp = *wob = 0.0f; return; }
-    *amp = peak * shz_expf(-dt * (1.0f / CRT_DEGAUSS_TAU));
-    *wob = peak * 1.2f * shz_expf(-dt * (1.0f / CRT_DEGAUSS_WOB_TAU));
+    *amp = peak * dce_expf(-dt * (1.0f / CRT_DEGAUSS_TAU));   /* #273: shz_expf read 0.971 at the start and up to 3.9 % off on the way */
+    *wob = peak * 1.2f * dce_expf(-dt * (1.0f / CRT_DEGAUSS_WOB_TAU));
 }
 
 /* b6 REC ROOM warm trail (her BONUS SCORE reference; Gouache: 4 px at 320, additive, 0.30, warm; compensated YES): last frame added once, CRT_TRAIL_PX right, x 0.30 x
