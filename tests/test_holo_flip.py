@@ -169,7 +169,7 @@ int main(void) {
         self.assertIn("return m->holo_flip && !cinema_mode && !gallery_on && holo_knob(GH_HL_BAND) <= 0.5f && holo_knob(GH_HL_READ) <= 0.5f && holo_knob(GH_HL_BASE) > 0.5f;", function("static int holo_flip_wanted"))
         self.assertIn("holo_flip_active = m->holo_flip; holo_flip_part = part;", regions)
         self.assertIn("if (ft) { t = ft; holo_flip_active = m->holo_flip; holo_flip_part = part; }", regions)
-        self.assertIn("if (holo_flip_active) break;", regions)   # the layered passes only without the flipbook
+        self.assertIn("if (holo_flip_active || holo_flip_wanted(m)) break;", regions)   # #279: a holo display in play never takes the layered passes (flipbook, else the still face)
         part = function("static __attribute__((noinline)) void draw_part")
         self.assertIn("holo_flip_uv(&ta_xf, holo_flip_active - 1u);", part)
         self.assertIn("if (holo_flip_active && holo_flip_part == part && !ta_layer_rec)", part)
@@ -210,6 +210,8 @@ static gpu_texture texs[2];
 static gpu_texture *texture_for(int e) { return &texs[e]; }
 static int texanim_device_driven(const texanim_model_hdr_t *h) { return h->dev; }
 static int shader_is_holo(const model_t *m, int shader) { (void)shader; return m->holo; }
+static int wanted;   /* #279: holo_flip_wanted (a holo display with a flipbook, in play, default knobs) */
+static int holo_flip_wanted(const model_t *m) { (void)m; return wanted; }
 static void prim_world(const int *a) { (void)a; }
 static void draw_part(const model_t *m, int part, int lit, int cull, const void *h) { (void)m; (void)part; (void)lit; (void)cull; (void)h; passes++; }
 #define TA_LAYER_MUL(L) ((L)->pad[1] == 1)   /* #107: the multiplied band; no such layer in this fixture */
@@ -224,7 +226,9 @@ static int run(int dev, int holo, int screen, int flip, float band, float read) 
 """ + block + """    return passes;
 }
 int main(void) {
-    printf("%d %d %d %d %d %d %d %d@N@",
+    int miss;
+    wanted = 1; miss = run(1, 0, 0, 0, 0, 0); wanted = 0;   /* #279: a holo display in play whose F127 gate misses (not a holo shader to it): no flipbook, still no layer (was 2: the stripes) */
+    printf("%d %d %d %d %d %d %d %d %d@N@",
            run(1, 1, 1, 0, 0, 0),    /* bridge_control in play, flipbook refused: the face alone */
            run(1, 1, 0, 0, 0, 0),    /* bridge_control in a cutscene (no flipbook there): the face alone */
            run(1, 1, 1, 0, 1, 0),    /* HOLO tab BAND on: the band only */
@@ -232,7 +236,8 @@ int main(void) {
            run(1, 0, 0, 0, 0, 0),    /* a30 bridge deck: both layers */
            run(1, 0, 0, 0, 1, 1),    /* the knobs never reach a deck */
            run(0, 1, 1, 0, 0, 0),    /* b30 / c10 display (no device input) in play: the face alone */
-           run(0, 1, 0, 0, 1, 1));   /* ... in a cutscene: no layer block */
+           run(0, 1, 0, 0, 1, 1),    /* ... in a cutscene: no layer block */
+           miss);
     return 0;
 }
 """.replace("@N@", "\\n")
@@ -241,7 +246,7 @@ int main(void) {
             c.write_text(src)
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
-        self.assertEqual([int(v) for v in out], [0, 0, 1, 0, 2, 2, 0, 0])
+        self.assertEqual([int(v) for v in out], [0, 0, 1, 0, 2, 2, 0, 0, 0])
 
     def test_decks_are_not_holo_shaders(self):
         """shader_is_holo's names never take a device-driven deck's shader (a30 torpedo bridge): its layers stay."""

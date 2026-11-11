@@ -379,6 +379,8 @@ static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, 
 static void lamp_sweep_frame(void);
 static void holo_flip_reset(void);   /* HOLO FLIPBOOKS (below, with holo_flip_texture) */
 static uint8_t holo_flip_type_of(const char *name);
+static uint32_t holo_flip_reserve_bytes(void);   /* #279: the 4-frame flipbooks of this load's holo displays (lazy_reserve_decide) */
+static void holo_flip_preload(void);            /* #279: choose + upload them right after the fit */
 static int sword_reaches(const float c[3], float r);
 static int muzzle_reaches(const float c[3], float r);   /* #182: ROOM LIGHT, a muzzle light this tick or the last */
 static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain);
@@ -2542,8 +2544,12 @@ static uint32_t lazy_reserve_decide(void) {
     const uint32_t env_sum = cinema_mode ? 0 : env_lazy_bytes();   /* #186: the chrome's sphere maps and the ring's mask come out of the same pool */
     sum += env_sum;
     lazy_reserve = sum < FIT_SLACK ? FIT_SLACK : sum > LAZY_RESERVE_MAX ? LAZY_RESERVE_MAX : sum; /* no SH4ZAM equivalent: integer clamp */
-    printf("VRAM LEDGER: lazy reserve %lu KB (effects + weapons + model spheres not resident %lu KB, spheres %lu KB), %lu KB free before cards, %lu KB cards so far\n", (unsigned long)(lazy_reserve / 1024),
-           (unsigned long)(sum / 1024), (unsigned long)(env_sum / 1024), (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(card_vram / 1024));
+    /* #279 / #280 (her b5 a30: the cave's holo panels showed stripes until the bridge scene; 'Texture upload failed: tag 1950, 23 KB, 31 KB free'): the flipbook was chosen at
+     * first sight, after the lazy effects had eaten the pool. Its 4-frame form is kept free here, beside the capped reserve, and holo_flip_preload takes it after the fit. */
+    const uint32_t holo_sum = cinema_mode ? 0 : holo_flip_reserve_bytes();
+    lazy_reserve += holo_sum;
+    printf("VRAM LEDGER: lazy reserve %lu KB (effects + weapons + model spheres not resident %lu KB, spheres %lu KB, holo flipbooks %lu KB), %lu KB free before cards, %lu KB cards so far\n", (unsigned long)(lazy_reserve / 1024),
+           (unsigned long)(sum / 1024), (unsigned long)(env_sum / 1024), (unsigned long)(holo_sum / 1024), (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(card_vram / 1024));
     return lazy_reserve;
 }
 
@@ -2673,11 +2679,11 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
 #endif
         if (t->mem) make_headers(t, &entries[entry]);   /* F-BITMAP-HDR-LAZY: no RAM for a header slot drops the upload (t->mem NULL): the failed path below */
         if (t->mem) {
-            if (serial_verbose && !loading_textures && lazy_vram_rows < 32) {   /* F-VRAM-LAZY-LOG (Lead 2026-11-07): what a lazy upload in play took, so the MULTIPLAYER VRAM min free steps can be read; 32 rows a load, FULL serial only */
+            if (serial_verbose && !loading_textures && lazy_vram_rows < 64) {   /* F-VRAM-LAZY-LOG (Lead 2026-11-07): what a lazy upload in play took, so the MULTIPLAYER VRAM min free steps can be read; 64 rows a load (#279: 32 ran out before a30's cave), FULL serial only */
                 const char *lname = asset_tag_name(entries[entry].tag);
                 lazy_vram_rows++;
                 pvr_free_valid = 0;
-                printf("VRAM lazy: +%s %lu KB, %lu KB free\n", lname ? lname : "?", (unsigned long)((entries[entry].size + 31u) / 1024u), (unsigned long)(vram_free_now() / 1024u));
+                printf("VRAM lazy: +%s (tag %lu) %lu KB, %lu KB free\n", lname ? lname : "?", (unsigned long)entries[entry].tag, (unsigned long)((entries[entry].size + 31u) / 1024u), (unsigned long)(vram_free_now() / 1024u));   /* #279: the tag, a release drops the names */
             }
         } else {
             prof_upload_fails++;
@@ -4054,6 +4060,7 @@ static int load_assets(const char *name) {
     if (!cinema_mode) printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
                              (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
     loading_textures = 0;
+    if (!cinema_mode) holo_flip_preload();   /* #279: before any lazy upload; play (loading_textures 0), so it shrinks nothing */
     cc_copies_decide();
     load_phase("fit room");
 
@@ -4231,6 +4238,7 @@ static int load_assets_firefight(const char *name) {
     printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
            (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
     loading_textures = 0;
+    if (!cinema_mode) holo_flip_preload();   /* #279: before any lazy upload; play (loading_textures 0), so it shrinks nothing */
     cc_copies_decide();
     load_phase("fit room");
     if (max_part_vertices > max_chunk_vertices) max_chunk_vertices = max_part_vertices;
@@ -11654,6 +11662,36 @@ static gpu_texture *holo_flip_texture(const model_t *m, int shader) {
     f *= HOLO_FLIP_FRAMES / n;   /* 4 frames: every second one, 2: every fourth */
     return texture_for(find_entry(face, HOLO_FLIP_DATA_INDEX + (int)type * HOLO_FLIP_FRAMES + f));
 }
+/* #279: the face shader of a holo display (its map has the flipbook frames under its tag), -1 none */
+static int holo_flip_face_shader(const model_t *m) {
+    const unsigned type = m->holo_flip - 1u;
+    for (int s = 0; type < HOLO_FLIP_TYPES && s < m->shaders; s++)
+        if (m->tex[s] >= 0 && find_entry(entries[m->tex[s]].tag, HOLO_FLIP_DATA_INDEX + (int)type * HOLO_FLIP_FRAMES) >= 0) return s;
+    return -1;
+}
+/* #279: the bytes of every present holo type's 4-frame form (frames 0, 2, 4, 6) not resident yet, once a type */
+static uint32_t holo_flip_reserve_bytes(void) {
+    uint32_t sum = 0, seen = 0;
+    for (uint32_t i = 0; i < model_count; i++) {
+        const model_t *m = &models[i];
+        const int s = m->holo_flip && holo_flip_wanted(m) ? holo_flip_face_shader(m) : -1;
+        if (s < 0 || (seen >> (m->holo_flip - 1u) & 1u)) continue;
+        seen |= 1u << (m->holo_flip - 1u);
+        for (int f = 0; f < HOLO_FLIP_FRAMES; f += 2) {
+            const int e = find_entry(entries[m->tex[s]].tag, HOLO_FLIP_DATA_INDEX + (int)(m->holo_flip - 1u) * HOLO_FLIP_FRAMES + f);
+            if (e >= 0 && !textures[e].mem) sum += (entries[e].size + 31u) & ~31u;
+        }
+    }
+    return sum;
+}
+/* #279: the 4 / 8 frame choice (holo_flip_texture) for every present type, right after the load's fit, so the lazy effects cannot take its bytes first */
+static void holo_flip_preload(void) {
+    for (uint32_t i = 0; i < model_count; i++) {
+        const model_t *m = &models[i];
+        const int s = m->holo_flip && holo_flip_wanted(m) ? holo_flip_face_shader(m) : -1;
+        if (s >= 0 && !holo_flip_n[m->holo_flip - 1u]) (void)holo_flip_texture(m, s);
+    }
+}
 /* The atlas uv of the display's mesh into the flipbook frame: its holo_flip_box area becomes 0..1 (composed after the part's own texture animation). */
 static void holo_flip_uv(texanim_xf_t *x, unsigned type) {
     const float u0 = holo_flip_box[type].x0 * (1.0f / 512.0f), du = (float)(holo_flip_box[type].x1 - holo_flip_box[type].x0) * (1.0f / 512.0f);
@@ -15679,7 +15717,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             const int holo_layers = draw_holo_screen || (ta_layers_on && m->ta_layer && translucent && texanim_device_driven(&m->ta_hdr) && shader_is_holo(m, shader));
             if (ta_layers_on && m->ta_layer && translucent && (texanim_device_driven(&m->ta_hdr) || draw_holo_screen || TA_LAYER_ALWAYS(&m->ta_layer[0])))   /* CE PULSE: a device-driven model's extra layers (the bridge decks), each its own added pass */
                 for (unsigned li = 0; li < m->ta_layer_count; li++) {
-                    if (holo_flip_active) break;   /* HOLO FLIPBOOKS: the frame is the whole display, no added layer */
+                    if (holo_flip_active || holo_flip_wanted(m)) break;   /* HOLO FLIPBOOKS: the frame is the whole display, no added layer; #279: none (refused for VRAM): the still face, never the full-surface stripes */
                     if (BEAM_SOFT(m)) break;   /* #194: OpenCE multiplies the beam's map1 into map0; added it was a white bar */
                     const texanim_layer_t *L = &m->ta_layer[li];
                     gpu_texture *lt = L->rec.index == (uint16_t)shader && L->pad[0] >= 0 && !TA_LAYER_MUL(L) ? texture_for(L->pad[0]) : NULL;   /* #107: a multiplied band is ta_mul_layers' */
