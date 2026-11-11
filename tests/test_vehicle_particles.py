@@ -62,7 +62,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_row_is_on_effects_and_the_byte_is_free(self):
         self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE },", self.menu_c)
-        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 5, 7, 11, 11, 11, 1 };", self.menu_c)   # RENDER 11: the flashlight rows (F-FLASH-TUNE) and the two lamp rows (F-LIGHT-MODES)   # DISPLAY 10 since HUD SIZE (#234)   # EFFECTS 5 since EYE ADAPT (#218)   # DISTANCE 5 (F-BUMP-REMOVE: the BUMP MAP row is gone); COMPARE 9 (KEEP ACROSS BSP, F142); TOOLS 9 (HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO before UPFAILS, the last row); WORLD 5: FAR PROPS row; OBJECTS 7 since the AUTO FLASHLIGHT row went (#276, 2026-11-11; menu_test pins both)
+        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 5, 7, 11, 11, 11, 4, 1 };", self.menu_c)   # RENDER 11: the flashlight rows (F-FLASH-TUNE) and the two lamp rows (F-LIGHT-MODES)   # DISPLAY 10 since HUD SIZE (#234)   # EFFECTS 5 since EYE ADAPT (#218)   # DISTANCE 5 (F-BUMP-REMOVE: the BUMP MAP row is gone); COMPARE 9 (KEEP ACROSS BSP, F142); TOOLS 9 (HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO before UPFAILS, the last row); WORLD 5: FAR PROPS row; OBJECTS 7 since the AUTO FLASHLIGHT row went (#276, 2026-11-11; menu_test pins both)
         settings = source("src/settings.c")
         self.assertIn("bits 3-6: VEHICLE PARTICLES + 1", settings)
         self.assertIn("const int stored = version >= 38 ? data[VIDEO_MORE_AT + 15] >> 3 & 15 : 0;", settings)
