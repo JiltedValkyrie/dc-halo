@@ -14559,10 +14559,13 @@ static __attribute__((noinline)) void lamp_marker_pose(const placement_t *pl, co
     pose[6] = u.x; pose[7] = u.y; pose[8] = u.z;
 }
 static int dyn_cluster_visible(int cluster, void *user);
-/* Once a gameplay tick. Not in a baked cutscene (cinema_mode): there every light keeps the pose it had, as before #253. */
+/* Once a gameplay tick. A baked cutscene follows only while it runs the campaign's machines (cinema_devices: a30 cutscene_bridge, a10's x10 / x20), once a tick of the
+ * scene's 30 Hz clock (dyn_frame_update's), #253 (her: the alert lamps sweep in play but not in x10 / x20): OpenCE poses a light from its node every frame, in a cinematic too
+ * (object_lights.c:1967-1982), and no a10 script powers the lamps for the scenes (they run on their placement default, as in play). A scene without machines keeps every light still. */
 static void beam_lights_follow(void) {
-    if (cinema_mode || beam_follow_tick == gameplay.tick) return;
-    beam_follow_tick = gameplay.tick;
+    const uint32_t tick = cinema_mode ? (uint32_t)(timer_ms_gettime64() * 30 / 1000) : gameplay.tick;
+    if ((cinema_mode && !cinema_devices) || beam_follow_tick == tick) return;
+    beam_follow_tick = tick;
     anim_mat_t skin[ANIM_MAX_NODES];
     int posed = -1;   /* the placement skin[] holds */
     unsigned poses = 0;

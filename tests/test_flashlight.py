@@ -125,6 +125,10 @@ class FlashlightTests(unittest.TestCase):
             self.assertIn(line, pose)                                        # the axes too: the light turns
         follow = text.split("static void beam_lights_follow(void) {")[1].split("\n}\n")[0]
         self.assertIn("if (L->flags & DYNLIGHT_F_PORT_RIDES) {", follow)
+        # #253 x10 / x20 (her: the alert lamps sweep in play, not in the scenes): a scene that runs the machines follows on its own 30 Hz clock; one without stays still
+        self.assertIn("const uint32_t tick = cinema_mode ? (uint32_t)(timer_ms_gettime64() * 30 / 1000) : gameplay.tick;", follow)
+        self.assertIn("if ((cinema_mode && !cinema_devices) || beam_follow_tick == tick) return;", follow)
+        self.assertIn("const uint32_t ticks = live && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);", text)   # dyn_frame_update's scene clock, the same one
         self.assertIn("if (!dyn_cluster_visible(dyn_set.cluster[i], NULL)) continue;", follow)          # only what is seen is posed
         self.assertIn("if (posed != j) { pose_device(&models[placements[j].model], &devices.dev[placements[j].device], skin); posed = j; poses++; }", follow)   # once a machine
         self.assertEqual(follow.count("pose_device("), 1)
