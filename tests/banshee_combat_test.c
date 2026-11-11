@@ -135,6 +135,16 @@ static void test_body(void) {
     const int vj = make_banshee(1, (const float[3]){ 0, 0, 10 }, 41);
     vs.v[vj].body = 0.0f; vs.v[vj].flags &= ~VEH_F_DAMAGED;
     CHECK(vehicle_damage(&vs, &defs, vj, 0.25f) == 0 && fabsf(vs.v[vj].body - 0.75f) < 1e-6f, "an unflagged row counts from 1");
+    /* #297: a scripted ship with no seated pilot (a map-start flyer on its baked path, or a hover hold) that is shot down ends the path / the hold and falls, it no longer flies on */
+    for (int mode = 0; mode < 2; mode++) {
+        vehicles_init(&vs);
+        const int vk = make_banshee(2, (const float[3]){ 0, 0, 10 }, 41);
+        vehicle_t *w = &vs.v[vk];
+        w->pilot = VEH_PILOT_NONE; w->driver = -1;
+        if (mode == 0) { w->path_state = VEH_PATH_PLAY; w->path_index = 1; } else w->flags |= VEH_F_HOVER;
+        CHECK(vehicle_damage(&vs, &defs, vk, 1.5f) == 1 && (w->flags & VEH_F_DEAD), "a pilotless scripted ship %d is shot down", mode);
+        CHECK(w->path_state == VEH_PATH_NONE && !(w->flags & VEH_F_HOVER) && w->pilot == VEH_PILOT_LOST, "its path and hold end, it is a wreck: mode %d", mode);
+    }
 }
 
 /* ---- the AI pilot through a synthetic level ---- */
