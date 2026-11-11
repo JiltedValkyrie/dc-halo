@@ -2052,6 +2052,12 @@ class Compiler:
                 self.veh_event("load_squad", vname, ref, self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
                 self.pilots_loaded(ref, vname)
                 return
+            if vname is not None and what == "ai_actors" and found[1] in ("wraith", "ghost"):
+                # #272 (her b2 / b13: no Wraith ever fires): units.c vehicle_scripting_load_magic of a squad into a simulated Wraith's / Ghost's matching free seats ("driver": the
+                # Wraith's wraith-driver, the Ghost's G-driver / G-driver elite), at once. It fell to the note below: the Wraiths stood empty. The runtime seats them as OpenCE
+                # (src/vehicle.c vehicle_ride_load: the alien scout's driver seat, the Wraith's driver + gunner by its seat flags, unit_update_driver_and_gunner). c40 e5_a .. e62_a, b40.
+                self.veh_event("load_squad", vname, self.nodes[what_args[0]]["data"], self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
+                return
             if vname is not None and what == "list_get" and found[1] in ("banshee", "banshee_oldplayback") and getattr(self.map, "BANSHEE_LIST_PILOTS", False):
                 # d20 ending_banshees: one Elite of a one-unit squad into the driver seat (units.c vehicle_scripting_load_magic); the module says so, d40's trench pilots stay as baked
                 owner, owner_args, _ = self.parse(what_args[0])
