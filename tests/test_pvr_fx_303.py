@@ -26,6 +26,7 @@ class PvrFx(unittest.TestCase):
         c = read("src/pvr_fx.c")
         self.assertIn("sh4der_glow_curve(fx->bloom.lut, 0.80f, row_curve);", c)                             # CURVE straight 0.80
         self.assertIn("fx->bloom.keep = 128;", c)
+        self.assertIn("SH4DER_FX_SHAFTS_LEVEL[SH4DER_FX_SHAFTS_STEPS] = { 0.0f, 0.50f, 1.00f, 2.00f }", h)   # SH4FTS 0.50
 
     def test_frame_order_and_stamp_last(self):
         level = read("src/level.c")
@@ -35,10 +36,10 @@ class PvrFx(unittest.TestCase):
         self.assertEqual(level.count("sh4der_fx_forget();"), 2)                                          # both PVR restarts
 
     def test_campaign_elf_only(self):
-        self.assertIn("filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/pvr_fx.o", read("mk/mp.mk"))
-        self.assertIn("build/sh4der_frame.o build/sh4der_glow.o build/pvr_fx.o", read("Makefile"))
+        self.assertIn("filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/pvr_fx.o", read("mk/mp.mk"))
+        self.assertIn("build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/pvr_fx.o", read("Makefile"))
         menu = read("src/menu.c")
-        self.assertIn("case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_CURVE:   /* #303: the campaign ELF's effects, never in a match */", menu)
+        self.assertIn("case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_CURVE: case VROW_FX_SHAFTS:   /* #303: the campaign ELF's effects, never in a match */", menu)
 
     def test_black_read_and_vram_fail_paths(self):
         c = read("src/pvr_fx.c")
@@ -47,9 +48,19 @@ class PvrFx(unittest.TestCase):
         self.assertIn("if (fx->bloom_ok || fx->bloom_tried) return;", c)    # not tried again until the rows change
         self.assertIn("const int eye_on = row_eye && !s->dead && !torch_lit;", c)   # the torch lit: the eye holds
 
+    def test_sh4fts(self):
+        c = read("src/pvr_fx.c")
+        self.assertIn("sh4der_shafts_map(shade_buf, SH4DER_GLOW_TEX_W, s->raw, sun_u, sun_v, sh4der_shafts_depth(shafts_level[row_shafts], toward));", c)
+        self.assertIn("sh4der_shafts_clear(shade_buf, SH4DER_GLOW_TEX_W, SH4DER_GLOW_TEX_H);   /* no light in view", c)   # cleared once
+        self.assertIn("memalign(32, SH4DER_GLOW_TEX_W * SH4DER_GLOW_TEX_H * 2u)", c)    # the upload's 32 byte alignment
+        self.assertIn("SH4FTS needs 16 KB of VRAM and 16 KB of RAM", c)                  # the fail row
+        self.assertIn("const float toward = sun_share > 0.0f && !s->dead ?", c)         # no light in view / a black read: no cast
+        level = read("src/level.c")
+        self.assertIn("facing = z;", level)
+
     def test_notes_are_short(self):
         draw = read("src/menu_draw.c")
-        for note in ("The picture adapts to bright and dark. Not saved.", "Glow round bright spots. Uses 17 KB. Not saved.", "Sun streaks. Needs the glow's 17 KB. Not saved.", "How the glow starts: straight or squared. Not saved."):
+        for note in ("The picture adapts to bright and dark. Not saved.", "Glow round bright spots. Uses 17 KB. Not saved.", "Sun streaks. Needs the glow's 17 KB. Not saved.", "How the glow starts: straight or squared. Not saved.", "Dark shapes cast shade from the sun. Uses 16 KB. Not saved."):
             self.assertIn(note, draw)
             self.assertLess(len(note), 60)
 

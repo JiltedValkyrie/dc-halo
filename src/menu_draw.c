@@ -939,13 +939,14 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "Particle draw path, for a speed test. Same picture. Not saved.";
             snprintf(value, cap, "< %s >", v->direct_fx ? "ON" : "OFF");
             break;
-        case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: {   /* #303 (dev images only): the library's frame effects */
-            const int s = id == VROW_FX_EYE ? v->fx_eye : id == VROW_FX_BLOOM ? v->fx_bloom : v->fx_rays;
-            const float lv = id == VROW_FX_EYE ? sh4der_fx_eye_value(s) : id == VROW_FX_BLOOM ? sh4der_fx_bloom_value(s) : sh4der_fx_rays_value(s);
-            *label = id == VROW_FX_EYE ? "EYE" : id == VROW_FX_BLOOM ? "BLOOM" : "RAYS";
+        case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: {   /* #303 (dev images only): the library's frame effects */
+            const int s = id == VROW_FX_EYE ? v->fx_eye : id == VROW_FX_BLOOM ? v->fx_bloom : id == VROW_FX_RAYS ? v->fx_rays : v->fx_shafts;
+            const float lv = id == VROW_FX_EYE ? sh4der_fx_eye_value(s) : id == VROW_FX_BLOOM ? sh4der_fx_bloom_value(s) : id == VROW_FX_RAYS ? sh4der_fx_rays_value(s) : sh4der_fx_shafts_value(s);
+            *label = id == VROW_FX_EYE ? "EYE" : id == VROW_FX_BLOOM ? "BLOOM" : id == VROW_FX_RAYS ? "RAYS" : "SH4FTS";
             *note = id == VROW_FX_EYE ? "The picture adapts to bright and dark. Not saved."
                   : id == VROW_FX_BLOOM ? "Glow round bright spots. Uses 17 KB. Not saved."
-                  : "Sun streaks. Needs the glow's 17 KB. Not saved.";
+                  : id == VROW_FX_RAYS ? "Sun streaks. Needs the glow's 17 KB. Not saved."
+                  : "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.";
             if (s) snprintf(value, cap, "< %.2f >", (double)lv); else snprintf(value, cap, "< OFF >");
             break;
         }
