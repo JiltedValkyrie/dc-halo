@@ -22,7 +22,7 @@ class Host(unittest.TestCase):
     def test_arrows(self):
         with tempfile.TemporaryDirectory() as t:
             exe = Path(t) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"),
                             str(ROOT / "tests/firefight_hits_test.c"), "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout)

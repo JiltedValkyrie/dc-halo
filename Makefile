@@ -42,7 +42,8 @@ OBJS    += build/sh4dow_dc.o
 # chest core, CORTANA2, docs/archive/graphics/SH4DER_CORTANA.md); no size macro shared with level.c
 SH4DER_CORE = third_party/sh4der-core
 MATHFLAGS += -I$(SH4DER_CORE)/include
-OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o build/sh4der_bloom.o
+# #275 torch (campaign only: level.c torch_draw)
+OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o build/sh4der_bloom.o build/sh4der_torch.o
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_map.py --map a10 stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present

@@ -18,7 +18,7 @@ class DetailFadeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/detail_fade_test.c"),
+                            "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"), str(ROOT / "tests/detail_fade_test.c"),
                             "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True, cwd=ROOT).stdout
         self.assertIn("detail_fade_test: ok", out)

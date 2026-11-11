@@ -114,7 +114,7 @@ class ChestLightHost(unittest.TestCase):
             c_file, exe = Path(tmp) / "h.c", Path(tmp) / "h.exe"
             c_file.write_text(src, encoding="utf-8")
             subprocess.run([cc, "-std=gnu17", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(c_file), str(ROOT / "src/dynlight.c"), str(ROOT / "src/objfunc.c"), "-lm", "-o", str(exe)],
+                            "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"), str(c_file), str(ROOT / "src/dynlight.c"), str(ROOT / "src/objfunc.c"), "-lm", "-o", str(exe)],
                            check=True)
             result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

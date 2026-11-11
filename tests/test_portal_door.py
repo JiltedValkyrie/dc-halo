@@ -121,7 +121,7 @@ class LevelWiring(unittest.TestCase):
 def build_library(directory):
     ext = ".dll" if sys.platform == "win32" else ".so"
     lib = Path(directory) / ("portal_door_lib" + ext)
-    subprocess.run([CC, "-shared", "-O2", "-ffast-math", "-DPORTAL_DOOR_LIB", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+    subprocess.run([CC, "-shared", "-O2", "-ffast-math", "-DPORTAL_DOOR_LIB", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), "-I" + str(ROOT / "third_party/sh4der-core/include"), "-I" + str(ROOT / "third_party/sh4dow-dc/include"),
                     str(ROOT / "tests/portal_door_test.c"), "-lm", "-o", str(lib)] + (["-static-libgcc"] if sys.platform == "win32" else []), check=True)
     return ctypes.CDLL(str(lib))
 

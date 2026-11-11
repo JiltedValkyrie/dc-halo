@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "third_party" / "sh4der-core"
 SHZ = ROOT / "third_party" / "sh4zam"
 SH4DOW = ROOT / "third_party" / "sh4dow-dc"   # required: the column feather is its sh4dow_feather_in_
-SRC = ["src/sh4der_core.c", "src/sh4der_blade.c", "src/sh4der_holo.c", "src/sh4der_bloom.c"]
-HEADERS = ["sh4der_core.h", "sh4der_blade.h", "sh4der_holo.h", "sh4der_bloom.h"]
+SRC = ["src/sh4der_core.c", "src/sh4der_blade.c", "src/sh4der_holo.c", "src/sh4der_bloom.c", "src/sh4der_torch.c"]
+HEADERS = ["sh4der_core.h", "sh4der_blade.h", "sh4der_holo.h", "sh4der_bloom.h", "sh4der_torch.h"]
 # The secret feature names: SHA-256 digests (exact case, whole words), so this file does not name them
 SECRET_WORDS = {"6a66adc36ceeb4100f1cd6a97795f5e6d0fc79252d4a6c4098f5904d2cacf4c2",
                 "ab864bbd60c5c26b560d20e36107bf5c61e7eeb7c08c1fa751ad92eb210bc0c9"}
@@ -92,7 +92,7 @@ class CoreTests(unittest.TestCase):
         for p in [*LIB.rglob("*.c"), *LIB.rglob("*.h")]:
             for inc in re.findall(r'#include\s+[<"]([^>"]+)[>"]', p.read_text(encoding="utf-8")):
                 ok = inc in std or inc == "sh4zam/shz_sh4zam.h" or inc in HEADERS or inc in ["../include/" + h for h in HEADERS] or \
-                    (inc == "sh4dow_dc.h" and p.name == "sh4der_core.h")
+                    (inc == "sh4dow_dc.h" and p.name == "sh4der_core.h") or (inc == "dc/pvr.h" and p.name.startswith("sh4der_torch"))   # the torch's KOS drawing, Dreamcast only
                 self.assertTrue(ok, f"{p.name}: {inc}")
         for name in ("LICENSE", "README.md", "AGENTS.md", "Makefile"):
             self.assertTrue((LIB / name).is_file(), name)
@@ -120,7 +120,7 @@ class ReadmeTests(unittest.TestCase):
         for h in HEADERS:
             text = (LIB / "include" / h).read_text(encoding="utf-8")
             macros.update(re.findall(r"#define (SH4DER_(?!TUBE_MAX|BLOCKER_MAX)[A-Z0-9_]+)\s+(-?[0-9.]+)f?\b", text))
-        self.assertEqual(len(macros), 25 + 4 + 12 + 2 + 7 + 2 + 6 + 14 + 9)   # blade (+ its base fade), its white preset, holo (with LEVELS), breath, glint, ramp, bloom counts (+ DISC_MAX), bloom (+ the flare), its max preset
+        self.assertEqual(len(macros), 25 + 4 + 12 + 2 + 7 + 2 + 6 + 14 + 9 + 22)   # blade (+ its base fade), its white preset, holo (with LEVELS), breath, glint, ramp, bloom counts (+ DISC_MAX), bloom (+ the flare), its max preset, torch (VERTS is an expression: not a number)
         self.assertEqual(set(table), set(macros))
         for name, value in macros.items():
             self.assertEqual(float(table[name]), float(value), name)
@@ -166,6 +166,16 @@ int main(void) {
     return 0;
 }
 """
+
+
+class TorchTests(unittest.TestCase):
+    """The torch effect: its C test on both paths (the carve, boost, near add, fog bend, gate, power ramp, meshes)."""
+
+    def test_torch_test(self):
+        self.assertIn("torch_test: ok", build_and_run(["test/torch_test.c", *SRC]))
+
+    def test_torch_test_on_the_sh4zam_path(self):
+        self.assertIn("torch_test: ok", build_and_run(["test/torch_test.c", *SRC], shz=True, defines=["-DSH4DER_TEST_TOL=0.0005f"]))
 
 
 class BladeTests(unittest.TestCase):

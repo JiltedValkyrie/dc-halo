@@ -112,7 +112,7 @@ class HostUnpack(unittest.TestCase):
             exe = Path(work) / "bsp_vpack_test.exe"
             env = dict(os.environ)
             env["PATH"] = os.pathsep.join([str(Path(cc).parent), env.get("PATH", "")])
-            build = subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include",
+            build = subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Ithird_party/sh4der-core/include", "-Ithird_party/sh4dow-dc/include",
                                     "tests/bsp_vpack_test.c", "-lm", "-o", str(exe)], cwd=ROOT, capture_output=True, text=True, env=env)
             self.assertEqual(build.returncode, 0, build.stderr[-3000:])
             files = [synthetic()[0]]

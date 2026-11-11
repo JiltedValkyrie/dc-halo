@@ -19782,7 +19782,7 @@ static void flashlight_aim_update(void) {
         return;
     flash_aim_next_ms = now + 33;   /* one point trace per 30 Hz tick at most */
     float end[3];
-    for (int k = 0; k < 3; k++) end[k] = cam[k] + aim_fwd[k] * FLASHLIGHT_RADIUS;
+    for (int k = 0; k < 3; k++) end[k] = cam[k] + aim_fwd[k] * FLASHLIGHT_SPOT_REACH;   /* #275: the blob keeps 5 wu (flashlight.h) */
     coll_trace_t t;
     if (!coll_trace(cam, end, 0.0f, &t) || t.fraction >= 1.0f) {
         flash_aim.hit = 0;
@@ -19804,7 +19804,7 @@ static __attribute__((unused)) void draw_flashlight_aim(void) {
         return;
     float d[3];
     to_camera(flash_aim.pos, d);
-    if (d[2] <= near_z || d[2] >= FLASHLIGHT_RADIUS)
+    if (d[2] <= near_z || d[2] >= FLASHLIGHT_SPOT_REACH)   /* #275: the blob keeps 5 wu */
         return;
     shz_vec3_t n = shz_vec3_normalize(shz_vec3_init(flash_aim.normal[0], flash_aim.normal[1], flash_aim.normal[2]));
     shz_vec3_t up = shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]);
@@ -20503,6 +20503,41 @@ static void expo_core(float x, float y, float r, float white) {
     expo.core[expo.n][0] = x; expo.core[expo.n][1] = y; expo.core[expo.n][2] = r; expo.core[expo.n][3] = white;
     expo.n++;
 }
+#if !DCE_MULTIPLAYER
+/* #275 TORCH (the release look: her approval 2026-11-10, the demo disc; SH4DER-CORE sh4der_torch.h): while the flashlight is on, its beam's edge is a screen circle
+ * (the beam starts at the eye, so the cone is a circle about the centre at every depth). The carve darkens outside it, the boost lights the core. Under EYE ADAPT;
+ * paused too (it is part of the picture). Campaign only: the match has no flashlight. 306 vertices a frame, 4.9 KB of RAM, VRAM 0. */
+#define TORCH_Z 432.0f   /* the carve; the boost at + 0.25 */
+static void torch_draw(void) {
+    static pvr_poly_hdr_t torch_hdr[2];
+    static uint8_t torch_ready;
+    static sh4der_torch_vert_t torch_v[SH4DER_TORCH_VERTS];
+    /* The carve only where it is dark (the flashlight is a button since #276: on in daylight it must not darken the day): the gate follows the baked light round the
+     * player (flash.lum_avg, the measure the removed automatic switch used: not the frame, the carve would feed it), on under 0.12, off over 0.22, eased. The boost and the near add
+     * keep the power alone. */
+    static sh4der_torch_gate_t gate;
+    static uint64_t last_ms;
+    const uint64_t now = timer_ms_gettime64();
+    const float dt = last_ms && !pause_active ? shz_fminf((float)(now - last_ms) * 0.001f, 0.1f) : 0.0f;
+    last_ms = now;
+    const float k = flash_active() ? shz_clampf(flash.power, 0.0f, 1.0f) : 0.0f;
+    if (!(k > 0.0f)) { sh4der_torch_gate_reset(&gate); return; }
+    const float dark = sh4der_torch_gate_step(&gate, flash.lum_avg, dt);
+    if (verts_left <= 8u + SH4DER_TORCH_VERTS) return;
+    if (!torch_ready) { sh4der_torch_headers(torch_hdr); torch_ready = 1; }
+    float rx, ry;
+    sh4der_torch_radii(scr_sx * fsaa_x, scr_sy, sh4der_torch_tan_of_cos2(flashlight_look.cos2_outer), &rx, &ry);
+    const float w = (640.0f * rscale_x + 2.0f * scr_off) * fsaa_x, h = 480.0f * rscale;
+    const unsigned n = sh4der_torch_carve_mesh_to(torch_v, scr_cx * fsaa_x, scr_cy, rx, ry, k * dark, sh4der_torch_umax(scr_cx * fsaa_x, scr_cy, rx, ry, w, h));   /* out past the corners at any EDGE, field of view or screen width */
+    sh4der_torch_draw(&torch_hdr[0], torch_v, n, TORCH_Z);
+    const unsigned nb = sh4der_torch_boost_mesh_tint(torch_v, scr_cx * fsaa_x, scr_cy, rx, ry, k, flashlight_look.tint_g, flashlight_look.tint_b);   /* the beam's own tint: the DEBUG AMBER row reaches the core too */
+    sh4der_torch_draw(&torch_hdr[1], torch_v, nb, TORCH_Z + 0.25f);
+    verts_left -= n + nb;
+    frame_vertices += n + nb;
+    frame_triangles += n + nb - 2u * (SH4DER_TORCH_RINGS + SH4DER_TORCH_BANDS);
+}
+#endif
+
 /* After the world's translucent list: ease the darkening toward this frame's target, lay it (frame x (1 - d): one untextured quad, ZERO / "other colour"), the cores again over
  * it, and clear the frame's notes. Paused: dt 0 (it holds). Off, or a cutscene: 0 at once. 4 vertices, + 4 a core. */
 static void expo_draw(void) {
@@ -28878,6 +28913,7 @@ static void render_world(void) {
     draw_space_planets();
     draw_list(1);
 #if !DCE_MULTIPLAYER
+    torch_draw();   /* #275 TORCH: the beam's edge, under EYE ADAPT */
     expo_draw();   /* #218 EYE ADAPT: after the world's translucent list, under the HUD */
 #endif
 #if SHADERS_TEST

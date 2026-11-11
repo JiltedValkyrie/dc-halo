@@ -17,7 +17,7 @@ class FlashlightTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/flashlight_test.c"),
+                            "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"), str(ROOT / "tests/flashlight_test.c"),
                             str(ROOT / "src/flashlight.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True, cwd=ROOT).stdout
         self.assertIn("flashlight_test: ok", out)
@@ -44,10 +44,10 @@ class FlashlightTests(unittest.TestCase):
         tune = (ROOT / "src/flashlight_tune.h").read_text(encoding="utf8")
         self.assertIn("{ 10, 4, { 6, 8, 10, 12, 14, 16, 18, 20, 24, 28 } },", tune)   # default 14 degrees (SPOT A)
         self.assertIn("{ 11, 5, { 16, 18, 20, 22, 26, 30, 35, 40, 45, 50, 60 } },", tune)   # default 30 degrees
-        self.assertIn("{ 20, 45, 6, FLT_ANY, FLT_ANY }, { 14, 30, 5, FLT_ANY, FLT_ANY }, { 14, 22, 6, 150, 200 }, { 10, 22, 4, FLT_ANY, FLT_ANY } };", tune)
+        self.assertIn("{ 20, 45, 6, FLT_ANY, FLT_ANY }, { 14, 30, 7, FLT_ANY, FLT_ANY }, { 14, 22, 6, 150, 200 }, { 10, 22, 4, FLT_ANY, FLT_ANY } };", tune)
         self.assertIn("enum { FLT_BEAM_XBOX, FLT_BEAM_SPOT_A, FLT_BEAM_SPOT_C, FLT_BEAM_SPOT_B, FLT_BEAMS };", tune)   # SPOT C a choice; SPOT A the default (step 0)
         head = (ROOT / "src/flashlight.h").read_text(encoding="utf8")
-        for line in ("#define FLASHLIGHT_RADIUS 5.0f", "#define FLASHLIGHT_COS2_OUTER 0.75f", "#define FLASHLIGHT_COS2_INNER 0.941474f"):
+        for line in ("#define FLASHLIGHT_RADIUS 7.0f", "#define FLASHLIGHT_COS2_OUTER 0.75f", "#define FLASHLIGHT_COS2_INNER 0.941474f"):
             self.assertIn(line, head)   # SPOT A is the release look (her pick 2026-11-10)
         self.assertNotIn("#include <sh4zam", tune)   # portable: menu.c and the host menu tests read it
         settings = (ROOT / "src/settings.c").read_text(encoding="utf8")
@@ -162,7 +162,7 @@ class FlashlightTests(unittest.TestCase):
     def test_crosshair_splash_uses_camera_forward_and_authored_range(self):
         text = (ROOT / "src/level.c").read_text(encoding="utf8")
         self.assertIn("static void flashlight_aim_update(void)", text)
-        self.assertIn("cam[k] + aim_fwd[k] * FLASHLIGHT_RADIUS", text)
+        self.assertIn("cam[k] + aim_fwd[k] * FLASHLIGHT_SPOT_REACH", text)   # #275: the blob keeps 5 wu
         self.assertIn("flashlight_aim_update();", text)
         self.assertNotIn("FX_TIMED(1, draw_flashlight_aim())", text)   # the yellow impact card is not drawn (user ruling 2026-10-20)
 
