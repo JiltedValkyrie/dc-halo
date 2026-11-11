@@ -22,7 +22,7 @@ class TorchPins(unittest.TestCase):
 
     def test_reach_is_the_near_add_reach(self):
         head = read("src/flashlight.h")
-        self.assertIn("#define FLASHLIGHT_RADIUS 7.0f", head)
+        self.assertIn("#define FLASHLIGHT_RADIUS 6.0f", head)   # SPOT C (#295): the game's reach; the library keeps its own default
         tor = read("third_party/sh4der-core/include/sh4der_torch.h")
         self.assertIn("#define SH4DER_TORCH_NEAR_WU     7.0f", tor)
         self.assertIn("#define FLASHLIGHT_SPOT_REACH 5.0f", head)

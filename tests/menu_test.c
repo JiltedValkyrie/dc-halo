@@ -1208,7 +1208,7 @@ int main(void) {
         menu_dev_image = 1;
         const int preset = video_preset_of(&t.video);
         assert(tap(&t, INPUT_ACCEPT) == MENU_SILENT && t.video.flash_tune[FLT_EDGE] == 0);   /* A: nothing */
-        assert(tap(&t, INPUT_LEFT) != MENU_SILENT && t.video.flash_tune[FLT_EDGE] == -1 && flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 26);
+        assert(tap(&t, INPUT_LEFT) != MENU_SILENT && t.video.flash_tune[FLT_EDGE] == -1 && flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 20);   /* one step in from SPOT C's 22 (#295) */
         assert(!(menu_video_row_ends(&t, VROW_FLASH_EDGE) & (MENU_END_FIRST | MENU_END_LAST)));
         for (int k = 0; k < 20; k++) tap(&t, INPUT_LEFT);
         assert(flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 16 && (menu_video_row_ends(&t, VROW_FLASH_EDGE) & MENU_END_FIRST) && tap(&t, INPUT_LEFT) == MENU_SILENT);
@@ -1217,8 +1217,8 @@ int main(void) {
         assert(video_preset_of(&t.video) == preset);   /* not a QUALITY knob */
         vgo(&t, VROW_FLASH_BEAM);   /* the shapes: CUSTOM now; either way SPOT A, RIGHT SPOT C, RIGHT SPOT B (the end), LEFT three times XBOX (the end) */
         assert(flt_beam_of(t.video.flash_tune) == -1 && menu_video_row_ends(&t, VROW_FLASH_BEAM) == 0 && tap(&t, INPUT_ACCEPT) == MENU_SILENT);
-        assert(tap(&t, INPUT_RIGHT) != MENU_SILENT && flt_beam_of(t.video.flash_tune) == FLT_BEAM_SPOT_A && t.video.flash_tune[FLT_EDGE] == 0);
-        assert(tap(&t, INPUT_RIGHT) != MENU_SILENT && flt_beam_of(t.video.flash_tune) == FLT_BEAM_SPOT_C && flt_value(FLT_POWER, t.video.flash_tune[FLT_POWER]) == 200);
+        assert(tap(&t, INPUT_RIGHT) != MENU_SILENT && flt_beam_of(t.video.flash_tune) == FLT_BEAM_SPOT_A && flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 30);   /* SPOT A: the look before #295, a choice now */
+        assert(tap(&t, INPUT_RIGHT) != MENU_SILENT && flt_beam_of(t.video.flash_tune) == FLT_BEAM_SPOT_C && t.video.flash_tune[FLT_EDGE] == 0 && t.video.flash_tune[FLT_POWER] == 0);   /* SPOT C: the release look (#295), every row at its default */
         assert(tap(&t, INPUT_RIGHT) != MENU_SILENT && flt_beam_of(t.video.flash_tune) == FLT_BEAM_SPOT_B && (menu_video_row_ends(&t, VROW_FLASH_BEAM) & MENU_END_LAST) && tap(&t, INPUT_RIGHT) == MENU_SILENT);
         tap(&t, INPUT_LEFT); tap(&t, INPUT_LEFT); tap(&t, INPUT_LEFT);
         assert(flt_beam_of(t.video.flash_tune) == FLT_BEAM_XBOX && flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 45 && (menu_video_row_ends(&t, VROW_FLASH_BEAM) & MENU_END_FIRST) && tap(&t, INPUT_LEFT) == MENU_SILENT);
