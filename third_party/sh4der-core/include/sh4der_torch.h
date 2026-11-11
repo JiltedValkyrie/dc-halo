@@ -133,17 +133,20 @@ static inline void sh4der_torch_radii(float sx, float sy, float tan_r, float *rx
 
 /** \brief The core boost at radius u (share of the edge radius), power k (0..1). Bright core, soft corona, 0 from the edge.
     Returns 0..1, the layer's grey (BOOST layer: frame x (1 + value)). */
-static inline float sh4der_torch_boost_at(float u, float k) {
+static inline float sh4der_torch_boost_at_u(float u, float k, float hot_u) {
     float v = 0.0f, h;
     if (u < 1.0f) {
         const float q = 1.0f - u * u;
         v = SH4DER_TORCH_BOOST * q * q;
-        h = 1.0f - u * (1.0f / SH4DER_TORCH_HOT_U);
+        h = hot_u > 0.0f ? 1.0f - sh4der_div_(u, hot_u) : 0.0f;
         if (h > 0.0f)
             v += SH4DER_TORCH_HOT * h;
     }
     return sh4der_sat_(v * k);
 }
+
+/** \brief sh4der_torch_boost_at_u with the shipped hot centre (SH4DER_TORCH_HOT_U). The _u form takes a client's hot centre radius (share of the edge). */
+static inline float sh4der_torch_boost_at(float u, float k) { return sh4der_torch_boost_at_u(u, k, SH4DER_TORCH_HOT_U); }
 
 /** \brief The carve at radius u, k = gate x power (0..1). 1 inside the feather, MUL_OUT at the edge and out, at k = 1. MULTIPLY layer. */
 static inline float sh4der_torch_carve_at(float u, float k) {
@@ -217,6 +220,9 @@ unsigned sh4der_torch_boost_mesh(sh4der_torch_vert_t out[SH4DER_TORCH_VERTS], fl
 
 /** \brief sh4der_torch_boost_mesh in a client's tint (green and blue shares of the boost; the plain call uses SH4DER_TORCH_TINT_G / _B). */
 unsigned sh4der_torch_boost_mesh_tint(sh4der_torch_vert_t out[SH4DER_TORCH_VERTS], float cx, float cy, float rx, float ry, float power, float tint_g, float tint_b);
+
+/** \brief sh4der_torch_boost_mesh_tint with a client's hot centre radius too (share of the edge; the others use SH4DER_TORCH_HOT_U). */
+unsigned sh4der_torch_boost_mesh_core(sh4der_torch_vert_t out[SH4DER_TORCH_VERTS], float cx, float cy, float rx, float ry, float power, float tint_g, float tint_b, float hot_u);
 
 /** \brief The carve mesh: SH4DER_TORCH_BANDS strips from the feather's start out to UMAX (a hole inside: no fill there). k = gate x power.
     Returns the vertex count; `out` holds SH4DER_TORCH_VERTS. */
