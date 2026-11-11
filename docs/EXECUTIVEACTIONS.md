@@ -677,3 +677,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Plan A (OpenCE) everywhere except a10: a lamp reads its real device state, else devices_init rest (no group = on). Plan B on a10 only: a10 baked scenes keep ROOM's lamp glow bake in the walls (ROOM+LAMPS / MAX = ROOM look in a10 movies, displays unchanged). B is a DEPARTURE.
 - Call: A + B. Her F78 / F82 freeze outranks the OpenCE read on a10; her bug (dark room in the a10 bridge scene) is fixed by B without touching the displays. Gouache gives the look verdict (other maps' cutscenes get live lamps, a new visible look), Parity gate, tracker row DEPARTURE (a10 baked lamps) with this entry cited; the display lock tests (a10 golden, bridge isolation) must pass unchanged.
 - Why: the displays are the frozen part; the room is not. B costs no new light on the screens and no VRAM.
+
+## 2026-11-10 (Lead): #268 corrected: no freeze right now, Plan A on a10 too
+- Question: the entry above kept ROOM's lamp bake on a10 because of the F78 / F82 freeze. Her answer, same day: "THERE IS NO MORE FREEZE RIGHT NOW".
+- Call: no Plan B. Plan A (a lamp in a baked scene reads its real device state, else the rest state, no group = on) on every map including a10; the a10 baked movies bind their devices like the other maps. No DEPARTURE row. The a10 lock tests are re-judged after the patch: a changed display output is accepted now and the pins / golden are re-captured deliberately with this entry cited (Parity / Senior); the refreeze waits for her word after her boot.
+- Why: her word replaces the freeze that carried the earlier call; OpenCE parity on every map.
