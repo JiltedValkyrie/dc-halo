@@ -20,4 +20,19 @@ static inline int serial_row_verbose(const char *row) {
         if (strncmp(row, SERIAL_VERBOSE_PREFIX[i], strlen(SERIAL_VERBOSE_PREFIX[i])) == 0) return 1;
     return 0;
 }
+
+/* PARITYTEST tier (her ask 2026-11-11: "PARITYTEST has too much stuff logging, it bogs the testing down so much"; b5 log 4.8 MB / 46,000 rows = about 7.5 minutes of serial): a SERIAL_VERBOSE image still
+ * sends everything except the rows below (about 70 % of that log's bytes) until DEBUG > SERIAL LOG flips it to FULL (the flood: serial_flood in level.c). Kept: every gate row (LOADRAM, HEAP after load,
+ * HEAPCENSUS's per load summary, HEAPWALK holes, VRAM LEDGER, UPFAIL, Texture upload failed, SFX NOT loaded, the Hitch row), SKY, TORCH, errors and every row not named here. */
+static const char *const SERIAL_FLOOD_PREFIX[] = { "PMOVE", "WINC1", "WINC2", "WINC3", "FRAMESUM", "FRAMELOG", "HEAPOWNER", "AIFIRE", "CAMDIAG", "DYNSTEP", "CONTROL ", "HITCHX1", "HITCHM",
+    "HEAPCLASS", "HEAPNEW", "MSG ", "LOADTIME" };
+
+/* 1: a PARITYTEST image leaves this row out until SERIAL LOG is FULL. HEAPCENSUS keeps its summary rows (" chunks >= "), only the per chunk list goes; LOADTIME keeps the load's one total row. */
+static inline int serial_row_flood(const char *row) {
+    if (strncmp(row, "LOADTIME files =", 16) == 0) return 0;
+    if (strncmp(row, "HEAPCENSUS", 10) == 0) return strstr(row, " chunks >= ") == NULL;
+    for (size_t i = 0; i < sizeof(SERIAL_FLOOD_PREFIX) / sizeof(SERIAL_FLOOD_PREFIX[0]); i++)
+        if (strncmp(row, SERIAL_FLOOD_PREFIX[i], strlen(SERIAL_FLOOD_PREFIX[i])) == 0) return 1;
+    return 0;
+}
 #endif

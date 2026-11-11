@@ -254,6 +254,7 @@ static int level_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2
 /* PERCEPTION_ON (default 0 in gameplay.h, which gameplay.c shares; Makefile var PERCEPTION_ON is 1 for the campaign ELF and mk/mp.mk passes 0, tracker F21): 1 starts every campaign level with the ENEMY EYES FROM TAGS flag on, as the DEBUG COMPARE row does for one session, and compiles the F21-S3 hearing in */
 #define PERCEPTION_NOW() perception_starts_on((dbg_bits & MENU_DBG_PERCEPTION) != 0, PERCEPTION_ON, mp_mode, gameplay.difficulty)   /* the F21 tag perception flag: the session debug row, or the campaign image (PERCEPTION_ON 1) on EASY only (F21-DIFF), never a match */
 static int serial_verbose = SERIAL_VERBOSE;   /* F-SERIAL-TIER: 0 QUIET, 1 FULL (the image's default, DEBUG SERIAL LOG flips it: video_apply_options) */
+static int serial_flood;   /* 1: FULL's flood too (DEBUG SERIAL LOG on); a PARITYTEST image leaves serial_row_flood's rows out of the send while it is 0 */
 static uint8_t serial_row_open, serial_row_quiet;   /* a row built by several printf calls keeps the tier of its first */
 /* LOGSPAM (FULL only): more than LOGSPAM_BYTES of serial a frame for LOGSPAM_FRAMES frames in a row names the last row sent; at most LOGSPAM_ROWS such rows a session. */
 #define LOGSPAM_BYTES 200u
@@ -280,7 +281,7 @@ static int level_printf(const char *fmt, ...) {
     const int n = vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
     const int first = !serial_row_open;
-    if (first) serial_row_quiet = !serial_verbose && serial_row_verbose(buf);
+    if (first) serial_row_quiet = serial_verbose ? !serial_flood && serial_row_flood(buf) : serial_row_verbose(buf);
     if (!serial_row_quiet) {
         LG_T0();
         if (n >= (int)sizeof(buf)) vprintf(fmt, full);   /* the serial line whole */
@@ -26171,7 +26172,8 @@ static void video_apply_options(const video_t *video) {
     if (mp_mode) dbg_bits &= MENU_DBG_INFO;   /* MULTIPLAYER (her order 2026-11-05): debug information only, no cheat bit (menu.h MENU_DBG_CHEAT); mp_mode is the constant 0 in the campaign ELF */
     if (dbg_bits & MENU_DBG_CHEAT) prf_cheat(&profile);   /* #23: a DEBUG / COMPARE / TOOLS switch that changes the game (GOD, FREEZE, VIS, LIFT, ... MENU_DBG_CHEAT) locks the profile for the session: nothing is earned or found */
     dbg_ladder = menu_dev_image && video && !mp_mode ? video->debug_ladder : 0;
-    serial_verbose = SERIAL_VERBOSE ^ (menu_dev_image && video && video->debug_serial);   /* DEBUG SERIAL LOG: this session's flip of the image's default */
+    serial_flood = menu_dev_image && video && video->debug_serial;   /* DEBUG SERIAL LOG: this session's flip of the image's default; on a PARITYTEST image it is the flood (the default there is the gate rows only) */
+    serial_verbose = SERIAL_VERBOSE || serial_flood;
     sfx_log_verbose = serial_verbose;
     env_caps_apply();   /* again: COMPARE > SPHERE CAP OFF reads dbg_bits */
     dbg_capture_setup();   /* MEMORY LOG / LOG ON SCREEN rings */
