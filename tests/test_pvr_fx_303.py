@@ -36,10 +36,10 @@ class PvrFx(unittest.TestCase):
         self.assertEqual(level.count("sh4der_fx_forget();"), 2)                                          # both PVR restarts
 
     def test_campaign_elf_only(self):
-        self.assertIn("filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/pvr_fx.o", read("mk/mp.mk"))
-        self.assertIn("build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/pvr_fx.o", read("Makefile"))
+        self.assertIn("filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/sh4der_ca.o build/mp/pvr_fx.o", read("mk/mp.mk"))
+        self.assertIn("build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/pvr_fx.o", read("Makefile"))
         menu = read("src/menu.c")
-        self.assertIn("case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_CURVE: case VROW_FX_SHAFTS:   /* #303: the campaign ELF's effects, never in a match */", menu)
+        self.assertIn("case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_CURVE: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA:   /* #303: the campaign ELF's effects, never in a match */", menu)
 
     def test_black_read_and_vram_fail_paths(self):
         c = read("src/pvr_fx.c")
@@ -58,9 +58,24 @@ class PvrFx(unittest.TestCase):
         level = read("src/level.c")
         self.assertIn("facing = z;", level)
 
+    def test_ca_and_taa(self):
+        h = read("src/pvr_fx.h")
+        self.assertIn("SH4DER_FX_CA_LEVEL[SH4DER_FX_CA_STEPS] = { 0.0f, 1.00f, 2.00f, 4.00f }", h)      # CA 1.00
+        self.assertIn("SH4DER_FX_TAA_LEVEL[SH4DER_FX_TAA_STEPS] = { 0.0f, 0.90f, 0.60f, 0.30f }", h)    # TAA 0.90
+        c = read("src/pvr_fx.c")
+        self.assertIn("const int taa_ok = row_taa && half && allowed;", c)                              # TAA locked off unless 320 x 240
+        self.assertIn("CA: needs %u KB more VRAM (%u frame texture(s) at %s)", c)           # her fail path: silent, one row
+        self.assertIn("if (half == ca_bad_half && n == ca_bad_n) return;", c)                           # not tried again until the request changes
+        self.assertIn("#define FX_TAA_MOVING 0.30f", c)                                                  # still 68 %, moving 30 %
+        level = read("src/level.c")
+        self.assertIn("!screen_wide && !screen_fsaa && crt_filter_mode() != 3 && !gallery_on", level)    # no wide, no AA 2X, no REC ROOM (the one stride register)
+        self.assertIn("PROFILE_JOB(FP_PRESENT, sh4der_fx_scene_begin());", level)
+        self.assertEqual(level.count("sh4der_fx_composite()"), 2)                                       # the split before the effects, and the never-left-in-the-texture guard
+        self.assertIn("-yaw, pitch, focal * rscale", level)                                             # this game's yaw grows turning left
+
     def test_notes_are_short(self):
         draw = read("src/menu_draw.c")
-        for note in ("The picture adapts to bright and dark. Not saved.", "Glow round bright spots. Uses 17 KB. Not saved.", "Sun streaks. Needs the glow's 17 KB. Not saved.", "How the glow starts: straight or squared. Not saved.", "Dark shapes cast shade from the sun. Uses 16 KB. Not saved."):
+        for note in ("The picture adapts to bright and dark. Not saved.", "Glow round bright spots. Uses 17 KB. Not saved.", "Sun streaks. Needs the glow's 17 KB. Not saved.", "How the glow starts: straight or squared. Not saved.", "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.", "Colour split at the edges. Needs 160-640 KB. Not saved.", "Smooths edges over frames. 320x240 only, 320 KB."):
             self.assertIn(note, draw)
             self.assertLess(len(note), 60)
 

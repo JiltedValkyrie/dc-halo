@@ -26103,7 +26103,7 @@ static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < D
 static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
 #if !DCE_MULTIPLAYER
-    sh4der_fx_set(video && menu_dev_image ? video->fx_eye : 0, video && menu_dev_image ? video->fx_bloom : 0, video && menu_dev_image ? video->fx_rays : 0, video && menu_dev_image ? video->fx_curve : 0, video && menu_dev_image ? video->fx_shafts : 0);   /* #303: a release image draws none */
+    sh4der_fx_set(video && menu_dev_image ? video->fx_eye : 0, video && menu_dev_image ? video->fx_bloom : 0, video && menu_dev_image ? video->fx_rays : 0, video && menu_dev_image ? video->fx_curve : 0, video && menu_dev_image ? video->fx_shafts : 0, video && menu_dev_image ? video->fx_ca : 0, video && menu_dev_image ? video->fx_taa : 0);   /* #303: a release image draws none */
 #endif
     fx_direct = video && menu_dev_image && !mp_mode && video->direct_fx;   /* #278 DIRECT RENDER (dev images, the campaign, this session) */
     look_diag_k = AIM_LOOK_DIAG_K + (video && menu_dev_image && !mp_mode ? (float)video->look_diag * AIM_LOOK_DIAG_STEP : 0.0f);   /* #266 b3 LOOK DIAGONAL (dev images, the campaign, this session) */
@@ -28889,6 +28889,9 @@ static void hitchm_row(void);         /* F-HITCH-PROBES (defined with ai_body_tr
 static void hitchm_frame_end(void);
 #endif
 LEVEL_HOT
+#if !DCE_MULTIPLAYER
+static float fx_jit_x;   /* #303 TAA: this frame's horizontal jitter added to scr_mid, taken off after the composite (y stays: the centre row is a literal in about 25 draw sites) */
+#endif
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     if (X10PERF) ta_layers_on = !CPERF_OFF(CP_LAYERS);   /* CINEMA PERF: every model's extra texanim layers in a baked scene, back on outside one (the gallery sets it around its own draw) */
@@ -28901,6 +28904,18 @@ static void render_world(void) {
     set_camera();
     reflection_reach = reflection_far * reflection_zoom();
     flashlight_aim_update();
+#if !DCE_MULTIPLAYER
+    {   /* #303 CA / TAA (DEBUG > SH4DER, dev images, all OFF): the frame goes through a texture of the VIDEO mode's size; nothing here changes a frame with both rows OFF */
+        static uint64_t fx_last_us;
+        const uint64_t fx_now = timer_us_gettime64();
+        const float fx_dt = fx_last_us && fx_now > fx_last_us ? shz_fminf((float)(fx_now - fx_last_us) * 1e-6f, 0.1f) : 1.0f / 30.0f;
+        fx_last_us = fx_now;
+        sh4der_fx_frame_begin(-yaw, pitch, focal * rscale, cam[0], cam[1], fx_dt, screen_low ? 320u : screen_wide ? 768u : 640u, screen_low ? 240u : 480u,
+                              !screen_wide && !screen_fsaa && crt_filter_mode() != 3 && !gallery_on);   /* the yaw is negated: this game's yaw grows turning left */
+        fx_jit_x = sh4der_fx_jitter_x();
+        scr_mid += fx_jit_x;
+    }
+#endif
     screen_consts();
     gsky_xf_frame = 0;
     sky_last = sky_stat;   /* the last whole frame's sky counters (the old SKY row went with the KOS panel) */
@@ -28976,7 +28991,11 @@ static void render_world(void) {
     int gpu_valid=pvr_get_stats(&gpu_stats)==0 && gpu_stats.rnd_last_time<1000000000ULL;
     if(gpu_valid) gpu_ns+=gpu_stats.rnd_last_time;
     motion_cards_prepare();
+#if !DCE_MULTIPLAYER
+    PROFILE_JOB(FP_PRESENT, sh4der_fx_scene_begin());   /* #303: the frame texture when CA / TAA divert the frame, else pvr_scene_begin */
+#else
     PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
+#endif
     scene_first_list(PVR_LIST_OP_POLY);   /* waits for last frame's render, which ran during update() */
     stats_present_ns=last_render_ns();
     draw_space_backdrop();
@@ -29014,6 +29033,7 @@ static void render_world(void) {
 #if !DCE_MULTIPLAYER
     torch_draw();   /* #275 TORCH: the beam's edge, under EYE ADAPT */
     expo_draw();   /* #218 EYE ADAPT: after the world's translucent list, under the HUD */
+    if (sh4der_fx_composite()) { scr_mid -= fx_jit_x; fx_jit_x = 0.0f; }   /* #303: the texture's scene ends, the screen's begins with the picture (plain, CA, the TAA history); the effects and the HUD go on it */
     sh4der_fx_hook();   /* #303: the frame read, EYE / BLOOM / RAYS (DEBUG > SH4DER, dev images only) */
 #endif
 #if SHADERS_TEST
@@ -29078,6 +29098,8 @@ static void render_world(void) {
     crt_filter_draw(0.0f, 640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale);   /* #155 VIDEO FILTER: last, over the HUD and the pause menu (nothing at OFF) */
 #if !DCE_MULTIPLAYER
     sh4der_fx_stamp();   /* #303: the frame's stamp, last of all (nothing with the rows OFF) */
+    if (sh4der_fx_composite()) { scr_mid -= fx_jit_x; fx_jit_x = 0.0f; }   /* never left in the texture: a path that skipped the composite (HUD absent that frame) */
+    if (fx_jit_x != 0.0f) { scr_mid -= fx_jit_x; fx_jit_x = 0.0f; }
 #endif
     frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
     pvr_list_finish();

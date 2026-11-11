@@ -10,11 +10,16 @@
 #include "sh4der_look.h"
 #include "sh4der_glow.h"
 #include "sh4der_shafts.h"
+#include "sh4der_ca.h"
+#include "sh4der_taa.h"
 
 #define FX_LOOK_Z 435.0f     /* over the torch (432) and the darkening's world (440 is EYE ADAPT's own), as the demo: the look layers */
 #define FX_BLOOM_Z 447.0f    /* the bloom and the rays, over EYE ADAPT (440 / 445), under REC ROOM's map (450) and the HUD (1000) */
 #define FX_STAMP_Z 9500.0f   /* over everything the frame draws, REC ROOM's and AERIALS' layers (CRT_Z 9000) too */
 #define FX_SHAFTS_Z 425.0f   /* SH4FTS: under the eye's layers (435) and the glow, as the demo */
+#define FX_HISTORY_Z 10.0f   /* the TAA history quad: over the composite, under the screen effects */
+#define FX_TAA_MOVING 0.30f  /* DYNAMIC: the old frame's share while the camera moves (her pick: still 68 %, moving 30 %) */
+#define FX_TAA_WALK_FULL 1.5f   /* wu / s: from this walking speed the camera counts as moving */
 #define FX_BLACK_FRAMES 60   /* reads this dark in a row: the emulator hands the CPU a black frame (#277): the effects idle */
 
 #define eye_level SH4DER_FX_EYE_LEVEL
@@ -38,7 +43,15 @@ typedef struct {
 } fx_t;
 
 static fx_t *fx;
-static int row_eye, row_bloom, row_rays, row_curve, row_shafts;
+static int row_eye, row_bloom, row_rays, row_curve, row_shafts, row_ca, row_taa;
+/* CA / TAA: the frame texture(s) (VIDEO mode sized), the TAA state and what this frame does */
+static sh4der_ca_gpu_t ca_gpu;
+static int ca_half = -1, ca_bad_half = -1;
+static unsigned ca_n, ca_bad_n, ca_w, ca_h;
+static sh4der_taa_t taa;
+static sh4der_taa_frame_t taa_f;
+static uint8_t taa_inited, taa_have, taa_cur, diverted_now, taa_now;
+static float jit_x, jit_y, ca_strength, walk_prev_x, walk_prev_y;
 static float sun_u, sun_v, sun_share, sun_facing;
 static sh4der_shafts_gpu_t shafts_gpu;   /* SH4FTS: the shade map's texture (16 KB VRAM) */
 static uint16_t *shade_buf;              /* its RAM map, 128 x 64 RGB565, 32 byte aligned (16 KB, malloc while SH4FTS is on) */
@@ -76,7 +89,9 @@ static void quad(const pvr_poly_hdr_t *h, float x, float y, float w, float hh, f
     }
 }
 
-void sh4der_fx_set(int eye, int bloom, int rays, int curve, int shafts) {
+void sh4der_fx_set(int eye, int bloom, int rays, int curve, int shafts, int ca, int taa_step) {
+    row_ca = ca > 0 && ca < SH4DER_FX_CA_STEPS ? ca : 0;
+    row_taa = taa_step > 0 && taa_step < SH4DER_FX_TAA_STEPS ? taa_step : 0;
     row_shafts = shafts > 0 && shafts < SH4DER_FX_SHAFTS_STEPS ? shafts : 0;
     row_eye = eye > 0 && eye < SH4DER_FX_EYE_STEPS ? eye : 0;
     row_bloom = bloom > 0 && bloom < SH4DER_FX_BLOOM_STEPS ? bloom : 0;
@@ -98,7 +113,95 @@ static void release(void) {
     fx = NULL;
 }
 
-void sh4der_fx_forget(void) {   /* the PVR's textures went: the map is gone, nothing to free; the state is rebuilt when a row is on */
+/* The frame textures, once per request (a size and a count): setup returns 0 with short_kb when the VRAM is short, one row, not tried again until the request changes. */
+static void ca_setup(int half, unsigned n) {
+    if (half == ca_half && n == ca_n) return;
+    if (half == ca_bad_half && n == ca_bad_n) return;
+    taa_have = 0; taa_cur = 0;
+    if (n == 0) {
+        sh4der_ca_shutdown(&ca_gpu);
+        ca_half = -1; ca_n = 0; ca_bad_half = -1; ca_bad_n = 0;
+        return;
+    }
+    if (!sh4der_ca_setup(&ca_gpu, half, n)) {
+        printf("CA: needs %u KB more VRAM (%u frame texture(s) at %s)\n", ca_gpu.short_kb, n, half ? "320x240" : "640x480");
+        ca_bad_half = half; ca_bad_n = n;
+        ca_half = -1; ca_n = 0;
+        return;
+    }
+    ca_half = half; ca_n = n;
+    ca_bad_half = -1; ca_bad_n = 0;
+    ca_w = ca_gpu.size.w; ca_h = ca_gpu.size.h;
+    printf("CA: %u frame texture(s) at %ux%u, VRAM %lu KB free\n", n, ca_w, ca_h, (unsigned long)(pvr_mem_available() / 1024u));
+}
+
+void sh4der_fx_frame_begin(float yaw, float pitch, float focal, float cam_x, float cam_y, float dt, unsigned fb_w, unsigned fb_h, int allowed) {
+    const int half = fb_w == 320u && fb_h == 240u, full = fb_w == 640u && fb_h == 480u;
+    const int taa_ok = row_taa && half && allowed;   /* TAA: locked off unless the mode is 320 x 240 (her ruling) */
+    const unsigned want = !allowed || !(half || full) ? 0u : taa_ok ? 2u : row_ca ? 1u : 0u;
+    diverted_now = 0; taa_now = 0; jit_x = jit_y = 0.0f;
+    if (want == 0u && !ca_n && ca_bad_n == 0) return;
+    ca_setup(half, want);
+    diverted_now = want && ca_n == want && ca_gpu.tex[0] && (want < 2u || ca_gpu.tex[1]);
+    ca_strength = SH4DER_FX_CA_LEVEL[row_ca];
+    if (!diverted_now) { taa_have = 0; taa_cur = 0; return; }
+    taa_now = taa_ok && ca_n == 2u;
+    if (taa_now) {
+        if (!taa_inited) { sh4der_taa_init(&taa); taa_inited = 1; }
+        sh4der_taa_step(&taa, yaw, pitch, focal, focal, &taa_f);
+        const float walked = dt > 0.0f ? shz_sqrtf((cam_x - walk_prev_x) * (cam_x - walk_prev_x) + (cam_y - walk_prev_y) * (cam_y - walk_prev_y) + 1e-12f) * shz_invf(dt) : 0.0f;   /* wu / s */
+        const float lvl = SH4DER_FX_TAA_LEVEL[row_taa];
+        const float still = shz_clampf(SH4DER_TAA_WEIGHT_HI * lvl, 0.0f, 0.9f), moving = shz_fminf(FX_TAA_MOVING, still);
+        const float f = shz_fminf(taa_f.weight * (1.0f / SH4DER_TAA_WEIGHT_HI), 1.0f - shz_clampf(walked * (1.0f / FX_TAA_WALK_FULL), 0.0f, 1.0f));   /* 1 still, 0 moving: the slower of the two measures */
+        taa_f.weight = taa_f.cut ? 0.0f : shz_lerpf(moving, still, f);
+        jit_x = taa_f.jitter[0]; jit_y = taa_f.jitter[1];
+    } else if (taa_inited) {
+        sh4der_taa_reset(&taa);
+        taa_f.weight = 0.0f;
+        taa_have = 0;
+    }
+    walk_prev_x = cam_x; walk_prev_y = cam_y;
+}
+
+void sh4der_fx_scene_begin(void) {
+    if (diverted_now && sh4der_ca_begin(&ca_gpu, taa_now ? taa_cur : 0u) == 0) return;
+    diverted_now = 0;
+    pvr_scene_begin();
+}
+
+float sh4der_fx_jitter_x(void) { return diverted_now && taa_now ? jit_x : 0.0f; }
+float sh4der_fx_jitter_y(void) { return diverted_now && taa_now ? jit_y : 0.0f; }
+int sh4der_fx_diverted(void) { return diverted_now; }
+
+int sh4der_fx_composite(void) {
+    if (!diverted_now) return 0;
+    const float s = ca_gpu.size.scale;   /* 1 at 640 x 480, 0.5 at 320 x 240: the texture spans the screen in the mode's own pixels */
+    const unsigned cur = taa_now ? taa_cur : 0u, prev = cur ^ 1u;
+    const int blend = taa_now && taa_have && taa_f.weight > 0.0f && !taa_f.cut;
+    if (blend)   /* HOLD (her preset): the history goes into the texture, so it accumulates */
+        sh4der_ca_quad(&ca_gpu, prev, shz_fminf(taa_f.weight, 0.99f), (float)taa_f.copy_px[0], (float)taa_f.copy_px[1], FX_HISTORY_Z, s);
+    pvr_list_finish();
+    pvr_scene_finish();
+    pvr_wait_ready();
+    pvr_scene_begin();
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    if (row_ca) sh4der_ca_channel(&ca_gpu, cur, SH4DER_CA_GREEN, ca_strength, (float)ca_w, (float)ca_h, 1.0f);   /* green: the base */
+    else sh4der_ca_quad(&ca_gpu, cur, 1.0f, 0.0f, 0.0f, 1.0f, s);
+    pvr_list_finish();
+    pvr_list_begin(PVR_LIST_TR_POLY);
+    if (row_ca) {
+        sh4der_ca_channel(&ca_gpu, cur, SH4DER_CA_RED, ca_strength, (float)ca_w, (float)ca_h, 2.0f);
+        sh4der_ca_channel(&ca_gpu, cur, SH4DER_CA_BLUE, ca_strength, (float)ca_w, (float)ca_h, 3.0f);
+    }
+    if (taa_now) { taa_cur ^= 1u; taa_have = 1; }
+    diverted_now = 0;
+    return 1;
+}
+
+void sh4der_fx_forget(void) {
+    memset(&ca_gpu, 0, sizeof(ca_gpu));   /* the PVR's textures (the frame textures too) went: nothing to free */
+    ca_half = -1; ca_n = 0; ca_bad_half = -1; ca_bad_n = 0;
+    taa_have = taa_cur = diverted_now = 0;   /* the PVR's textures went: the map is gone, nothing to free; the state is rebuilt when a row is on */
     if (fx) { fx->bloom_ok = fx->bloom_tried = fx->bloom_have = 0; }
     shafts_ok = shafts_tried = 0;   /* the texture went with the PVR's; the RAM map stays and is cleared again */
     shade_dirty = 1;
