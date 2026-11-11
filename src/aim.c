@@ -241,6 +241,25 @@ float aim_look_rate(const aim_control_t *c, int axis, float input, float *accel_
     return delta;
 }
 
+void aim_look_square(float look[2], int stick) {
+    if (stick) {   /* input_abstraction.c:543-554: the stick's angle, scale = 1 / max(|sin|, |cos|) = length / max(|x|, |y|) */
+        const float big = shz_fmaxf(shz_fabsf(look[0]), shz_fabsf(look[1]));
+        if (big > 0.0f) {
+            const float scale = shz_divf(shz_vec2_magnitude(shz_vec2_init(look[0], look[1])), big);
+            look[0] = shz_clampf(look[0] * scale, -1.0f, 1.0f);
+            look[1] = shz_clampf(look[1] * scale, -1.0f, 1.0f);
+        }
+    }
+    float ay = shz_fabsf(look[0]), ap = shz_fabsf(look[1]);
+    if (ap > 0.1f && ay > 0.1f) {   /* player_control.c:1147-1172 */
+        if (ap > ay) { ay = shz_divf(ay, ap); ap = 1.0f; }
+        else { ap = shz_divf(ap, ay); ay = 1.0f; }
+        const float look_scale = shz_vec2_magnitude(shz_vec2_init(ay, ap));
+        look[0] = shz_clampf(look[0] * look_scale, -1.0f, 1.0f);
+        look[1] = shz_clampf(look[1] * look_scale, -1.0f, 1.0f);
+    }
+}
+
 float aim_pitch_input(float held) {
     float v = 0.3f + 1.4f * held;
     return shz_fminf(v, 1.0f);

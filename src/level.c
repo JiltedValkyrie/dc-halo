@@ -40002,6 +40002,11 @@ resident_fallback:
                 else aim_yaw_held = 0.0f;
                 if (pin != 0 && ((co.digital >> ACT_LOOK_UP) & 1u || (co.digital >> ACT_LOOK_DOWN) & 1u)) { aim_pitch_held += dt; pin = (pin > 0 ? 1.0f : -1.0f) * aim_pitch_input(aim_pitch_held); }
                 else aim_pitch_held = 0.0f;
+                {   /* #266: OpenCE's square stretch of a look stick and its look_scale on a diagonal (aim_look_square); keys, the D-pad and a mixed pair take the look_scale only */
+                    float sq[2] = { yin, pin };
+                    aim_look_square(sq, !(co.digital & (1u << ACT_LOOK_LEFT | 1u << ACT_LOOK_RIGHT | 1u << ACT_LOOK_UP | 1u << ACT_LOOK_DOWN)));
+                    yin = sq[0]; pin = sq[1];
+                }
                 pin *= pitch_sign;
                 pin = shz_clampf(pin, -1.0f, 1.0f);
                 float zoom_k = zoom_level >= 0 && aw ? 1.0f / aim_zoom_magnification(aw, zoom_level) : 1.0f;
