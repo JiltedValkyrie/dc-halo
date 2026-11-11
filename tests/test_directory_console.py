@@ -139,11 +139,21 @@ class DirectoryConsole(unittest.TestCase):
         self.assertIn('Online-play setup cannot be created in this build.', draw)
         self.assertIn('DCON_TEXT_OFFER', draw)
         text = (ROOT/'src/net/directory_console_text.h').read_text()
-        for line in ('Saves online setup to this VMU. Connects to the internet.', 'Keep moving the stick and both triggers.', 'Connecting...',
+        for line in ('Saves online setup to this VMU. Connects to the internet.', 'Connecting...',
                      'Saving to VMU. Do not remove it.', 'Could not finish online setup. Try again.'):
             self.assertIn('"'+line+'"', text)
         self.assertNotIn('DCON_TEXT_WORKING', text)
-        self.assertIn('DCON_TEXT_GATHER " %u%%"', draw)
+        self.assertNotIn('DCON_TEXT_GATHER', draw + text)   # #271: no wiggle screen, no percent
+
+    def test_silent_key_takes_the_tls_timing_and_server_bytes(self):
+        """#271 (Parity): the key salt holds the timing of every socket step and the server's bytes of the first TLS request; no gate, no screen."""
+        fetch = (ROOT/'src/net/directory_fetch.c').read_text()
+        self.assertIn('FETCH_TAP(NULL,0);', fetch)
+        self.assertIn('FETCH_TAP(p,r>0?(size_t)r:0);', fetch)
+        self.assertIn('directory_fetch_tap=console_tap;', kos := (ROOT/'src/net/directory_console_kos.c').read_text())
+        self.assertIn('directory_fetch_tap=NULL;', kos)
+        self.assertIn('mbedtls_sha256_update(&h,jitter,sizeof jitter)', kos)
+        self.assertNotIn('DSET_GATHER', kos)
 
     def test_renew_is_not_a_dead_end(self):
         """Owner 11-09: a card due renewal (a browser record whose enrollment failed, or a lapsed window) showed only CHECK VMU on ONLINE SETUP and

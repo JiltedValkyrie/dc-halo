@@ -8,7 +8,7 @@ Build flag `DIRECTORY_CONSOLE_SETUP`, default 0. Wording approved 11-05, panel f
 ## Flow
 
 1. FIND MATCH, no HALONETR: card offers A SET UP.
-2. Gather: player moves stick and triggers about 5 to 10 s. Percent on card. B cancels, nothing written.
+2. (#271, her order 2026-11-10, replaces the wiggle gather) No gather screen, no percent, no wait: the key pool is made silently once the link is up. B still cancels, nothing written.
 3. Link up (DreamPi or BBA). One TLS GET `/v1/dce/servers?limit=1`, certificate time flags ignored for this request only.
 4. Master-signed `master.time` = UTC. Clock set in RAM only (`dc_boot_time`). Console RTC never written.
 5. HKDF makes key seed and ratchet seed. Write HALONETK (new file only), readback. Write HALONETR, readback.
@@ -19,7 +19,7 @@ Every later power-on: first online action runs step 3-4 without asking (record f
 
 ## Hard parts
 
-**(a) Entropy.** KOS getentropy stays unsuitable (RAM + time). Pool = SHA-256 over controller samples (buttons, triggers, stick, TMU ns), plus uncredited: RTC, uptime, stack bytes, VMU timing, link address.
+**(a) Entropy. SUPERSEDED by #271 (her order): the credit rules below no longer run. The pool is the same SHA-256 hash, now of timers (TMU ns, ms), RTC, stack address, the console ID (syscall_sysinfo_id, the 64-bit ID in the flash) and any pad samples seen while the link comes up (a free bonus, never a gate); HKDF as before; saved to the VMU once. Leftover risk: someone who knows the power-on time can narrow the guess space; the key is per VMU file (a different VMU = a new identity). KOS exposes no VMU serial; the vmufs root has only a format time. Original text:** KOS getentropy stays unsuitable (RAM + time). Pool = SHA-256 over controller samples (buttons, triggers, stick, TMU ns), plus uncredited: RTC, uptime, stack bytes, VMU timing, link address.
 Credit only from player input: changed sample, not same delta as last, 1/2 bit each. Need 256 samples (128 bits credited) and x and y spread >= 64. Estimate, not proof. Stick samples tied to 60 Hz maple poll, so timing adds little; ADC low bits and human path carry it.
 Root = HKDF(pool). TLS bytes and key bytes come from separate HKDF labels, so TLS output never reveals key material short of guessing pool.
 Later sync: ratchet old secret + fresh uncredited jitter. No gather.

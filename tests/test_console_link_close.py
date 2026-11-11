@@ -106,7 +106,7 @@ class ConsoleLinkClose(unittest.TestCase):
             self.skipTest("requires host C compiler")
         source = (ROOT / "src/net/directory_console_kos.c").read_text(encoding="utf-8")
         begin = source.index("static uint8_t link_opened;")
-        end = source.index("static int gather_step(void) {", begin)
+        end = source.index("static void passive_step(void) {", begin)
         block = source[begin:end]
         harness = HARNESS.replace("BLOCK", block)
         with tempfile.TemporaryDirectory(prefix="console-link-close-") as tmp:

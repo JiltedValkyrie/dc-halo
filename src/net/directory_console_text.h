@@ -3,7 +3,6 @@
 #define DCE_DIRECTORY_CONSOLE_TEXT_H
 #define DCON_TEXT_BUTTON "SET UP"
 #define DCON_TEXT_OFFER "Saves online setup to this VMU. Connects to the internet."
-#define DCON_TEXT_GATHER "Keep moving the stick and both triggers."
 #define DCON_TEXT_CONNECTING "Connecting..."
 #define DCON_TEXT_DIALLING "Dialling. About 30 seconds."   /* the modem dials (Gouache 2026-11-10) */
 #define DCON_TEXT_SAVING "Saving to VMU. Do not remove it."

@@ -117,13 +117,21 @@ static int entropy_source(void *context,unsigned char *out,size_t n,size_t *writ
     memcpy(out,f->seed,sizeof f->seed);*written=sizeof f->seed;f->seed_available=0;
     mbedtls_platform_zeroize(f->seed,sizeof f->seed);return 0;
 }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+void (*directory_fetch_tap)(const void *bytes,size_t size);
+#define FETCH_TAP(p,n) do{if(directory_fetch_tap)directory_fetch_tap((p),(n));}while(0)
+#else
+#define FETCH_TAP(p,n) ((void)0)
+#endif
 static int send_bytes(void *context,const unsigned char *p,size_t n) {
     ssize_t r=send(*(int *)context,p,n,0);
+    FETCH_TAP(NULL,0);
     if(r>=0)return (int)r;
     return errno==EAGAIN||errno==EWOULDBLOCK||errno==EINTR?MBEDTLS_ERR_SSL_WANT_WRITE:MBEDTLS_ERR_SSL_INTERNAL_ERROR;
 }
 static int recv_bytes(void *context,unsigned char *p,size_t n) {
     ssize_t r=recv(*(int *)context,p,n,0);
+    FETCH_TAP(p,r>0?(size_t)r:0);
     if(r>=0)return (int)r;
     return errno==EAGAIN||errno==EWOULDBLOCK||errno==EINTR?MBEDTLS_ERR_SSL_WANT_READ:MBEDTLS_ERR_SSL_INTERNAL_ERROR;
 }
