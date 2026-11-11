@@ -74,6 +74,11 @@ class BridgeAlwaysTests(unittest.TestCase):
         self.assertIn("devices.dev[p->script_name].type!=2", block)
         self.assertIn("devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r);", block)
         self.assertIn("cinema_devices=1;", block)
+        # #269: a machine the scene load already bound (#143) still turns the machines on: a cold-start scene (theatre, c40 insertion) has devices.count 0
+        self.assertNotIn("p->device>=0 ||", block)
+        self.assertIn("if(p->device<0) { p->device=p->script_name;devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r); }", block)
+        self.assertGreater(block.index("cinema_devices=1;"), block.index("devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r); }"))   # outside the bind
+        self.assertIn("cinema_devices=map_current()!=MAP_A10 && devices.count>0;", LEVEL)   # F122: a run's scene (boxes from the gameplay load) unchanged
         refresh = LEVEL[LEVEL.index("static void devices_refresh_poses(int all) {"):LEVEL.index("static void lift_contact(")]
         self.assertLess(refresh.index("if(!boxed) continue;"), refresh.index("pose_device(dm,dev,skin);"))   # no collision box: no pose a tick
 
