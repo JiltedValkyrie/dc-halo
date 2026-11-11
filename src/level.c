@@ -6339,6 +6339,7 @@ typedef struct motion_card {
 #define MODEL_SHADER_METER 32u      /* convert_models.py SHADER_METER (GALLERY): a gauge shader drawn as an additive map whose brightness breathes (meter_tint) */
 #define MODEL_SHADER_CC 8u          /* convert_models.py SHADER_CC: the vertex pad carries the change colour mask, the change colour index in bits 16..17 */
 #define MODEL_SHADER_CC_MAP 16u     /* convert_models.py SHADER_CC_MAP: the base map has tinted copies per palette row (step 2), the index in bits 16..17 */
+#define MODEL_SHADER_SKY_WATER (1u << 28) /* convert_models.py SHADER_SKY_WATER (#296): a sky model's swat shader (a30's ocean): gsky_load draws it opaque */
 #define MODEL_SHADER_FLAT (1u << 24) /* convert_models.py SHADER_FLAT (#178): a map-less soso drawn flat in its colour, 0xBBGGRR in the base field */
 #define MODEL_SHADER_SH4DER 64u     /* convert_models.py SHADER_SH4DER: a SH4DER-DC material group (the sword's blades), its colour in the detail entry */
 #define MODEL_SHADER_HAIR (1u << 19) /* custom_models.py SHADER_HAIR: a part-less record naming the HAIR section (Cortana's hair loop), permutation = its offset / 32 */
@@ -26970,7 +26971,9 @@ static void gsky_load(int sky) {
                 gp->slide = 1.0f / ((float)(base >> 24) * (float)(((base >> 16) & 255u) - SKY_COMPOSITE_BASE));
             gp->v0 = (uint16_t)nv;
             gp->vn = (uint16_t)p[1];
-            gp->blended = kind != 0 && kind != 3;   /* opaque and alpha tested on the opaque list */
+            uint32_t shader_flags = 0;
+            memcpy(&shader_flags, sh + 12, 4);
+            gp->blended = kind != 0 && kind != 3 && !(shader_flags & MODEL_SHADER_SKY_WATER);   /* opaque and alpha tested on the opaque list; #296: a sky's ocean (swat) is opaque too: its dark translucent blend over the empty fog colour read as no ocean */
             gp->hdr = kind == 2 ? *GPU_TEXTURE_HDR(t, add) : kind == KIND_MULTIPLY ? multiply_header(GPU_TEXTURE_HDR(t, tr)) : gp->blended ? *GPU_TEXTURE_HDR(t, tr) : *GPU_TEXTURE_HDR(t, op);
             gp->first = (uint16_t)ni;
             for (uint32_t i = 0; i < p[1]; i++) {
