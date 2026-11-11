@@ -153,7 +153,7 @@ class DirectoryConsole(unittest.TestCase):
         self.assertIn('directory_fetch_tap=console_tap;', kos := (ROOT/'src/net/directory_console_kos.c').read_text())
         self.assertIn('directory_fetch_tap=NULL;', kos)
         self.assertIn('mbedtls_sha256_update(&h,jitter,sizeof jitter)', kos)
-        self.assertNotIn('DSET_GATHER', kos)
+        self.assertNotIn('DSET_GATHER', kos + (ROOT/'src/menu_draw.c').read_text() + (ROOT/'src/net/directory_setup.h').read_text())
 
     def test_renew_is_not_a_dead_end(self):
         """Owner 11-09: a card due renewal (a browser record whose enrollment failed, or a lapsed window) showed only CHECK VMU on ONLINE SETUP and

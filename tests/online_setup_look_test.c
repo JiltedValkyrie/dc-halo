@@ -71,8 +71,8 @@ int main(void) {
     CHECK(!dot);
 
     /* 2. a status row takes no bar and one hint (B CANCEL); a row A acts on takes the bar */
-    static const int working[6] = { DSET_IDLE, DSET_CHECKING, DSET_GATHER, DSET_CONNECTING, DSET_SYNC, DSET_SAVING };
-    for (int i = 0; i < 6; i++) {
+    static const int working[5] = { DSET_IDLE, DSET_CHECKING, DSET_CONNECTING, DSET_SYNC, DSET_SAVING };
+    for (int i = 0; i < 5; i++) {
         draw("working", PAGE_MP_SETUP, working[i], NET_IND_NONE, 0, 0);
         CHECK(bars == 0 && has("B CANCEL") && !has("A SELECT"));
         CHECK(i == 0 ? has("CHECK VMU") : has("SETTING UP..."));
