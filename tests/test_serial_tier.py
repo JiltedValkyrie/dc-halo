@@ -46,6 +46,35 @@ class Table(unittest.TestCase):
                 self.assertIn('"' + prefix, source)
 
 
+FLOOD = ("PMOVE vel -0.00,0.01 (0.01 wu/s)", "WINC1 x", "WINC2 x", "WINC3 x", "FRAMESUM x", "FRAMELOG x", "HEAPOWNER after load: x", "AIFIRE x", "CAMDIAG view", "DYNSTEP S1 lights", "CONTROL x",
+         "HITCHX1 x", "HITCHM x", "HEAPCLASS play 60 s", "HEAPNEW swap exit", "MSG help queued x", "LOADTIME kind models", "HEAPCENSUS after load 8c412fb8 1176 B: 2a82058c")
+KEPT = ("LOADRAM x", "HEAP after load: free 2846 KB, arena free 378 KB", "HEAPCENSUS after load: 201 chunks >= 1024 B (9216 KB, 201 not listed)", "HEAPWALK hole 0: x", "VRAM LEDGER: end of load: 463 KB",
+        "Texture upload failed: x", "UPFAIL 3 x", "SFX block ambd0 (3 clips) NOT loaded: no AICA room", "Hitch #37 108ms", "SKY: sky 0 6 parts", "TORCH: lum_avg x1000 240", "LOADTIME files = 1743.0 ms in 15 rows")
+
+
+class Flood(unittest.TestCase):
+    """Her ask 2026-11-11 (PARITYTEST log 4.8 MB): a SERIAL_VERBOSE image sends the gate rows only until DEBUG > SERIAL LOG is FULL."""
+    def test_flood_rows_in_their_tier(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        with tempfile.TemporaryDirectory() as d:
+            c = Path(d) / "t.c"
+            rows = ",".join('"%s"' % r for r in KEPT + FLOOD)
+            c.write_text('#include <stdio.h>\n#include "serial_tier.h"\nstatic const char *const r[] = {%s};\nint main(void) { for (size_t i = 0; i < sizeof(r) / sizeof(r[0]); i++) printf("%%d", serial_row_flood(r[i])); return 0; }\n' % rows, encoding="utf-8")
+            exe = Path(d) / "t.exe"
+            subprocess.run([cc, "-I", str(SRC), str(c), "-o", str(exe)], check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            out = subprocess.run([str(exe)], check=True, capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        self.assertEqual(out, "0" * len(KEPT) + "1" * len(FLOOD))
+
+    def test_wiring(self):
+        send = LEVEL[LEVEL.index("static int level_printf(const char *fmt, ...) {"):]
+        send = send[:send.index("\n}\n")]
+        self.assertIn("serial_row_quiet = serial_verbose ? !serial_flood && serial_row_flood(buf) : serial_row_verbose(buf);", send)
+        self.assertIn('v->debug_serial ? "FULL" : SERIAL_VERBOSE ? "GATE ROWS" : "QUIET"', (SRC / "menu_draw.c").read_text(encoding="utf-8", errors="replace"))
+        self.assertIn("GATE ROWS", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
+
+
 class Wiring(unittest.TestCase):
     def function(self, name):
         start = LEVEL.index(name + " {")
@@ -66,7 +95,8 @@ class Wiring(unittest.TestCase):
         self.assertIn("frame_profile_finish(&frame_profile,end);\n    logspam_frame();", LEVEL.replace("\r\n", "\n"))
 
     def test_the_row_flips_the_image_default_this_session_only(self):
-        self.assertIn("serial_verbose = SERIAL_VERBOSE ^ (menu_dev_image && video && video->debug_serial);", LEVEL)
+        self.assertIn("serial_flood = menu_dev_image && video && video->debug_serial;", LEVEL)
+        self.assertIn("serial_verbose = SERIAL_VERBOSE || serial_flood;", LEVEL)
         self.assertNotIn("debug_serial", (SRC / "settings.c").read_text(encoding="utf-8", errors="replace"))
         self.assertIn("m->video.debug_serial = menu_dev_image && m->video.debug_serial != 0;", (SRC / "menu.c").read_text(encoding="utf-8", errors="replace"))
 

@@ -1008,7 +1008,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
         case VROW_DEBUG_SERIAL:
             *label = "SERIAL LOG";
             *note = "Full log on the serial cable. Loads take more time. Next load.";
-            snprintf(value, cap, "%s", SERIAL_VERBOSE ^ (v->debug_serial != 0) ? "FULL" : "QUIET"); break;
+            snprintf(value, cap, "%s", v->debug_serial ? "FULL" : SERIAL_VERBOSE ? "GATE ROWS" : "QUIET"); break;   /* a PARITYTEST image starts at GATE ROWS (the flood off), FULL sends all */
         case VROW_CMP_HIDE:
             *label = "ENEMY HIDE/SLEEP OFF";
             *note = "Enemies past the object distance drawn and targetable again; far ones keep thinking. Applies at once.";
