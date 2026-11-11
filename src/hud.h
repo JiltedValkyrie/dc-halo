@@ -3,6 +3,9 @@
 #include <stdint.h>
 int hud_init(void);
 void hud_shutdown(void);
+#if SERIAL_VERBOSE
+uintptr_t hud_font_atlas(int i, uint32_t *bytes);   /* #263 VRAM CHECK: font atlas i (0, 1), 0 none */
+#endif
 void hud_set_aspect(float squeeze);
 float hud_get_aspect(void);   /* the squeeze hud_text applies about the screen centre: flat quads placed next to HUD text (the credits roll) must apply it too, as level.c rect does */
 /* Screen scale of the 640x480 HUD coordinates: 1, or 0.5 in the 320x240 video mode (level.c level_pvr_start). hud_scale_x is the X

@@ -61,6 +61,14 @@ static int dossier_upload(dossier_atlas_t *a, font_id_t id) {
     return a->mem ? 0 : -1;
 }
 
+#if SERIAL_VERBOSE
+uintptr_t menu_hud_dossier_atlas(int i, uint32_t *bytes) {   /* #263 VRAM CHECK: pause atlas i, 0 none */
+    if (i < 0 || i >= DOSSIER_ATLASES) { *bytes = 0; return 0; }
+    *bytes = (uint32_t)(dossier_atlas[i].w * dossier_atlas[i].h) / 2u;
+    return (uintptr_t)dossier_atlas[i].mem;
+}
+#endif
+
 void menu_hud_dossier_close(void) {
     mw_dossier_loaded = 0;
     const int held = dossier_vram != 0;
@@ -120,6 +128,9 @@ static void dossier_text(mw_font_t font, int x, float baseline, const char *s, u
 }
 #else   /* DOSSIER v2 (Gouache, 2026-11-03): the Halo fonts; the Saira pause path compiles out (F-DOSSIER-SAIRA PARKED), menu_widgets.h MW_DOSSIER_SAIRA 1 brings it back */
 void menu_hud_dossier_close(void) { mw_dossier_loaded = 0; }
+#if SERIAL_VERBOSE
+uintptr_t menu_hud_dossier_atlas(int i, uint32_t *bytes) { (void)i; *bytes = 0; return 0; }
+#endif
 int menu_hud_dossier_open(int paused) { (void)paused; return -1; }
 void menu_hud_dossier_palette(void) {}
 #endif

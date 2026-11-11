@@ -58,6 +58,9 @@ int hud_init(void) {
     }
     return 0;
 }
+#if SERIAL_VERBOSE
+uintptr_t hud_font_atlas(int i, uint32_t *bytes) { *bytes=ATLAS_W*ATLAS_H*2;return (uintptr_t)fonts[i].atlas; }   /* #263 VRAM CHECK: an owner to test */
+#endif
 void hud_shutdown(void) {
     hud_game_release();
     for(int i=0;i<2;i++) { if(fonts[i].atlas) pvr_mem_free(fonts[i].atlas); fonts[i].atlas=NULL; }

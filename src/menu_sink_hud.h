@@ -15,6 +15,9 @@ void menu_hud_text_f(mw_font_t font, int x, float baseline, const char *s, uint3
 /* F-DOSSIER-SAIRA: dossier_fonts.pak and its two 4 bit atlases, only while a pause page is open (RAM and VRAM back to the byte on close). Refused (no pak, no heap, VRAM under the reserve): -1, the HUD fonts, one serial line. The caller waits for the PVR before close. */
 int menu_hud_dossier_open(int paused);   /* paused 1 (#201): the gate is the atlases + 64 KB (a paused game uploads nothing, the close gives it back); 0 (a match, the game runs): the reserve + the atlases */
 void menu_hud_dossier_close(void);
+#if SERIAL_VERBOSE
+uintptr_t menu_hud_dossier_atlas(int i, uint32_t *bytes);   /* #263 VRAM CHECK: pause atlas i (0..2), 0 none */
+#endif
 /* Writes the atlases' 16 entries in the palette format in force (nothing when not loaded). Whoever changes PVR_PALETTE_CFG while they are loaded calls it: 4444 entries read as
  * ARGB8888 have alpha 0 (#84: a match holds the pak, the sun ramp switched to 8888 at the first sun on screen and every Saira line went blank to the match's end). */
 void menu_hud_dossier_palette(void);

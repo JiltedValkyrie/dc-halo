@@ -143,6 +143,9 @@ void loading_release_text_sheet(void) {
     held_sheet=NULL;
 }
 void loading_forget_text_sheet(void) { held_sheet=NULL; }
+#if SERIAL_VERBOSE
+uintptr_t loading_held_sheet(uint32_t *bytes) { *bytes=512*LOADING_HELD_ROWS*2;return (uintptr_t)held_sheet; }   /* #263 VRAM CHECK: an owner to test */
+#endif
 static void progress(size_t done,size_t total,int known) {
     const uint64_t t0=timer_us_gettime64();
     loading_service(loading_tick);
