@@ -38,6 +38,16 @@ class FlashlightToggle(unittest.TestCase):
         self.assertIn("flashlight_unit_reset(&chief_light);", level)
         self.assertIn("const float head_on = head_power;", level)   # the headlights keep the luminance switch
 
+    def test_the_light_survives_a_bsp_switch_300(self):
+        """#300 (her b6: "the manual flashlight does not stay on between bsp chunks"): level_view's reload_scene reset the unit on every BSP switch; the switch now carries it (OpenCE keeps the unit datum)."""
+        level = read("src/level.c").replace("\r\n", "\n")
+        self.assertIn("static uint8_t chief_light_carry;", level)
+        self.assertIn("if(!(campaign_mode && chief_light_carry)) flashlight_unit_reset(&chief_light);chief_light_carry=0;", level)
+        sw = level[level.index("bsp_switch:   /* KEEP ACROSS BSP"):]
+        sw = sw[:sw.index("goto cleanup;   /* the script moved on")]
+        self.assertLess(sw.index("chief_light_carry=1;"), sw.index("level_bsp_switch(name)==0"))
+        self.assertIn("chief_light_carry=0;", sw[sw.index("level_bsp_switch(name)==0"):])   # a refused switch carries nothing
+
     def test_hud_battery(self):
         hud = read("src/hud_game.c")
         self.assertIn("unit_state.light_battery = f->light_battery;", hud)
