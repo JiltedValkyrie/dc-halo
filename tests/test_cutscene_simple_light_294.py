@@ -1,0 +1,33 @@
+"""#294 (her ask 2026-11-11, "for now"): a baked cutscene plays at OBJECT LIGHTING SIMPLE whatever the setting; gameplay keeps hers. Pins the wiring in level.c and the text."""
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
+class CutsceneSimpleLight(unittest.TestCase):
+    def test_mode_is_simple_in_a_scene(self):
+        level = read("src/level.c")
+        self.assertIn("object_lighting_mode = cinema_mode ? VIDEO_LIGHTING_LIGHTMAP : video_lighting_kept[", level)
+
+    def test_scene_brackets_video_setup(self):
+        level = read("src/level.c")
+        scene = level[level.index("static int play_campaign_scene(unsigned scene,const video_t *video) {"):]
+        scene = scene[:scene.index("\n}\n")]
+        on = scene.index("cinema_mode=1;")
+        self.assertLess(on, scene.index("video_setup(video);"))      # the scene's options are read with cinema_mode set
+        self.assertIn("cinema_mode=0;camera_roll=0;", scene)         # the scene's end clears it: the next level start's video_setup (before load_assets) reads her setting
+        self.assertIn("video_setup(video);   /* before load_assets", level)
+
+    def test_text(self):
+        self.assertIn("Cutscenes always use Simple.", read("docs/GAME_GUIDE.md"))
+        self.assertIn("#294 (her ask 2026-11-11", read("docs/CONTROLS.md"))
+        self.assertIn("F-CINE-SIMPLE-LIGHT-294 (#294)", read("docs/plans/FEATURE_GAPS.md"))
+
+
+if __name__ == "__main__":
+    unittest.main()
