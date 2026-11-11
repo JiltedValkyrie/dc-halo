@@ -35,8 +35,8 @@ class HatchStart(unittest.TestCase):
         self.assertIn("(SERIAL_VERBOSE && !sections[section].volume) ||", c)   # HATCH has no volume to settle in
         self.assertIn("#define A10_SECTIONS (6 + SERIAL_VERBOSE)", read("src/map.c"))
         mk = read("Makefile")
-        self.assertIn("build/loading.o build/campaign.o build/map.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)", mk)
-        self.assertIn("build/loading.o build/campaign.o build/map.o: $(SERIAL_STAMP)", mk)
+        self.assertIn("build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)", mk)
+        self.assertIn("build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: $(SERIAL_STAMP)", mk)
 
     def test_point_faces_the_hatch(self):
         door = (-54.79, -19.51)   # bsp5_door (assets_build/a10/placements.json machine:223)
