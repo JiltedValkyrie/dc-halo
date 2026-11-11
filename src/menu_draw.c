@@ -1892,7 +1892,7 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
     default:c->note="Could not read this VMU. Reinsert it.";break;
     }
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
-    if(v->state==DSET_GATHER||v->state==DSET_SYNC||v->state==DSET_CONNECTING||v->state==DSET_SAVING)return 1;
+    if(v->state==DSET_SYNC||v->state==DSET_CONNECTING||v->state==DSET_SAVING)return 1;
 #endif
     return v->state==DSET_CHECKING?1:2;
 }
@@ -1942,7 +1942,7 @@ static void page_mp_setup(page_t *p, const menu_t *m) {
     } else {
         const int kind = online_setup_card(&c, slot, note);   /* 1: checking, 2: needs the player */
         c.name = "ONLINE SETUP";
-        if (kind == 1 || v->state == DSET_SYNC || v->state == DSET_GATHER || v->state == DSET_CONNECTING || v->state == DSET_SAVING) { row.label = "SETTING UP..."; row.dim = LIST_DIM; hints = hints_setup_wait; hint_count = 1; }
+        if (kind == 1 || v->state == DSET_SYNC || v->state == DSET_CONNECTING || v->state == DSET_SAVING) { row.label = "SETTING UP..."; row.dim = LIST_DIM; hints = hints_setup_wait; hint_count = 1; }
         else if (v->state == DSET_NEEDS_TRANSFER) row.label = DCON_TEXT_BUTTON;
         else if (v->state == DSET_RENEW) row.label = "RENEW NOW";   /* owner 11-09: was CHECK VMU only, a dead end */
         else if (v->state == DSET_SETUP_FAILED || v->state == DSET_CLOCK) row.label = "TRY AGAIN";   /* Gouache 11-10: CHECK VMU only on a VMU fault */
@@ -2198,7 +2198,7 @@ static const char *online_setup_short(int *dim) {
     *dim = 0;
     if (!v) return NULL;
     if (v->state == DSET_READY || v->state == DSET_SYNC || v->state == DSET_CONNECTING || v->state == DSET_SAVING) return "SET UP";
-    if (v->state == DSET_NEEDS_TRANSFER || v->state == DSET_GATHER) return "NOT SET UP";
+    if (v->state == DSET_NEEDS_TRANSFER) return "NOT SET UP";
     *dim = LIST_VALUE_MUTE;   /* Gouache 11-10: never blank beside SPARTAN and DEFAULT; what is not a status is the hints' slate */
     if (v->state == DSET_IDLE || v->state == DSET_CHECKING || v->state == DSET_CANCELLED || v->state == DSET_CHANGED) return "...";   /* not checked yet */
     return v->state == DSET_RENEW ? "RENEW" : "CHECK";   /* CHECK: no VMU, clock, full, unverified, unread, a failed setup */
