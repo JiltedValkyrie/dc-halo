@@ -33,7 +33,8 @@ value[3] yaw in radians. src/level.c cinematic_models adds it to the drawn pose 
 actor follow); the actor's own position, its PATH origin and the static-prop match are untouched. OpenCE places the object where the
 scenario and the recording say: a Dreamcast departure the user picks per actor. The DCCI format is unchanged (the op range grows).
 RECORDING marks the source control recording on an actor. PATH (op 19) follows it for a biped: the unit's root motion under the recording, simulated
-by recorded_paths.py and baked into campaign/cinematic_paths.bin (DCRP). VPATH (op 22) follows it for a vehicle: arg object, aux the path number in
+by recorded_paths.py and baked into campaign/cinematic_paths.bin (DCRP); value[0..3] the start pose, value[4] the floor track + 1 (#288, 0 none: a walk that keeps
+within ZTRACK_MIN of its start height; DCRP v2 when any track is baked, else v1 as before). VPATH (op 22) follows it for a vehicle: arg object, aux the path number in
 campaign/cinematic_vpaths.bin (DCCV, a list of DCVP v1 paths whose positions are model origins), baked by cinematic_vehicles.py from the recorded controls
 and the vehicle's own physics (planes: recorded_paths.py plane solver; Warthog and Scorpion: the runtime mass point solver); the actor follows the six degree
 of freedom pose (src/cinematic.c). A vehicle teleported while its recording is still running (object_teleport on a live recording keeps the thread) gets a
@@ -244,6 +245,11 @@ PATH_SAMPLE = struct.Struct("<3h2B")   # x and y from the start in 1/1024 wu, ya
 PATH_NAME = 48
 MAX_PATHS = 64
 MAX_PATH_TICKS = 1024   # src/cinematic.c CINE_PATH_TICKS: the hangar marines' walks are 613 and 637 ticks
+ZTRACK_MIN = 0.75       # wu (#288): a walk whose floor stays this near its start height bakes no track: level.c's floor snap (1 wu up and down round the
+                        # held height) already stands it on the floor (a10's walks reach 0.74 wu: a10 stays DCRP v1, byte-identical)
+ZTRACK_STEP = 0.5       # wu in one tick: a walk does not climb or drop this much; a track that does found another surface (c10 x50's Flood: 0.9..1.1) and is not baked
+ZTRACK_SCALE = 256      # i16 per wu: +-128 wu from the start
+MAX_ZTRACKS = 64        # src/cinematic.c CINE_ZTRACK_COUNT
 MAX_VPATHS = 48         # src/cinematic.c CINE_VPATH_COUNT
 MAX_VPATH_TICKS = 2048  # src/cinematic.c CINE_VPATH_TICKS
 # Scripts `wake`d in parallel with the cutscene thread that the compiler plays inline from their wake tick (the woken thread never advances the camera thread); a10's,
@@ -515,6 +521,8 @@ class Compiler:
         self.recordings = recordings or []
         self.paths, self.path_keys, self.object_tags = [], {}, {}
         self.path_users = set()   # (path number, the unit's object tag) of every PATH event: the unit that walks the path must hold its clips (main's check)
+        self.ztracks, self.ztrack_keys, self.path_floor_end, self.floor_colls = [], {}, {}, {}   # #288: the recorded paths' floor tracks (floor_track)
+        self.floor_dir = None   # main: assets_build/<map>/bsp (the BSPs' .dcc collision); None bakes no track
         self.path_segments = {}   # simulate_recording: key -> the segments of a long walk [(tick offset, path number, x, y, yaw)]
         self.active_models = {}
         self.markers = None
@@ -584,11 +592,53 @@ class Compiler:
             cache[tag] = tuple(float(v) for v in ab.snd_distances(node["minimum distance"], node["maximum distance"], str(node["sound class"]).replace("_", " ")))
         return cache[tag]
 
+    def floor_track(self, arg, number, tick, values):
+        """#288: the floor under a PATH use -> its track + 1 (0 none). OpenCE walks the biped under the recording through its physics, on the floor;
+        the DCRP sample has no height, so a walk up a ramp (d20 captain: the Chief climbs 1.4 wu to Keyes) sank into it, past level.c's 1 wu floor snap.
+        Traced down through the shot BSP's collision (arena_bake.Coll, the .dcc beside the BSP) under every sample, each from the one before (a ramp, a
+        step); a path that follows another on the same unit starts where the runtime has it: that path's end height (src/cinematic.c update_paths)."""
+        x0, y0, z0 = (float(v) for v in values[:3])
+        end = self.path_floor_end.get(arg)
+        if end and abs(end[0] - x0) < 0.1 and abs(end[1] - y0) < 0.1 and abs(end[2] - z0) < 1e-3:
+            z0 = end[3]   # its height was held by the bake (end[2]), the runtime stands it on the last track's floor
+        names, rows = self.paths[number]
+        dz, track = [0] * len(rows), 0
+        try:
+            if self.floor_dir is not None:
+                name = self.bsp_name()
+                coll = self.floor_colls.get(name)
+                if coll is None and (self.floor_dir / (name + ".dcc")).exists():
+                    import arena_bake
+                    coll = self.floor_colls[name] = arena_bake.Coll(self.floor_dir / (name + ".dcc"))
+                if coll is not None:
+                    z = z0
+                    for k, r in enumerate(rows):
+                        f = coll.floor(x0 + r[0] / 1024.0, y0 + r[1] / 1024.0, z, below=1.0, above=0.5)
+                        z = f if f is not None else z
+                        dz[k] = max(-32767, min(32767, int(round((z - z0) * ZTRACK_SCALE))))
+        except (KeyError, IndexError, OSError, AssertionError):
+            dz = [0] * len(rows)
+        if any(abs(b - a) > ZTRACK_STEP * ZTRACK_SCALE for a, b in zip(dz, dz[1:])):
+            self.approximations["recorded_path_floor_jump_not_baked"] += 1   # held height, as before (level.c's 1 wu snap)
+            dz = [0] * len(rows)
+        if max(abs(v) for v in dz) > ZTRACK_MIN * ZTRACK_SCALE:
+            key = tuple(dz)
+            if key not in self.ztrack_keys:
+                if len(self.ztracks) >= MAX_ZTRACKS:
+                    raise ValueError(f"more than {MAX_ZTRACKS} recorded path floor tracks")
+                self.ztrack_keys[key] = len(self.ztracks)
+                self.ztracks.append(dz)
+            track = self.ztrack_keys[key] + 1
+        self.path_floor_end[arg] = (x0 + rows[-1][0] / 1024.0, y0 + rows[-1][1] / 1024.0, float(values[2]), z0 + dz[-1] / ZTRACK_SCALE)
+        return track
+
     def emit_at(self, tick, op, arg=0, aux=0, values=()):
         if len(self.events) >= 8192:
             raise ValueError("cinematic event bound exceeded")
         if op == PATH and arg != -1 and self.object_tags.get(arg) is not None:
             self.path_users.add((aux & NONE, self.object_tags[arg]))
+        if op == PATH and arg != -1 and len(values) >= 3 and 0 <= aux < len(self.paths):
+            values = (*values[:4], float(self.floor_track(arg, aux, tick, values)))
         self.events.append((round(tick), op, arg & NONE, aux & NONE, *values, *([0.0] * (8 - len(values)))))
 
     def emit(self, op, arg=0, aux=0, values=()):
@@ -2278,6 +2328,7 @@ def main(argv=None):
                         emit_redundant_representation=args.emit_redundant_representation, baker=baker,
                         bounding_offsets=object_bounding_offsets(args.assets), scenes=scene_rows, map_name=args.map)
     compiler.model_tags = {int(row["tag"]) for row in model_rows}
+    compiler.floor_dir = args.assets / "bsp" if (args.assets / "bsp").is_dir() else None   # #288: the recorded paths' floor (the bsp step runs before this one)
     events, scenes, reports = [], [], []
     for name, _, options in scene_rows:
         rows, duration, bsp, report = compiler.compile_scene(name)
@@ -2289,11 +2340,15 @@ def main(argv=None):
     blob += b"".join(struct.pack("<4I", *scene) for scene in scenes)
     blob += b"".join(EVENT.pack(*event) for event in events)
     # campaign/cinematic_paths.bin 'DCRP': version, path count; per path the samples, the clip count, the clip names, one record per tick
-    paths = struct.pack("<4sII", b"DCRP", 1, len(compiler.paths))
+    paths = struct.pack("<4sII", b"DCRP", 2 if compiler.ztracks else 1, len(compiler.paths))
     for names, rows in compiler.paths:
         paths += struct.pack("<2I", len(rows), len(names))
         paths += b"".join(n.encode().ljust(PATH_NAME, bytes(1)) for n in names)
         paths += b"".join(PATH_SAMPLE.pack(*r) for r in rows)
+    if compiler.ztracks:   # #288 v2: the floor tracks (src/cinematic.c load_paths), each padded to 4 bytes
+        paths += struct.pack("<I", len(compiler.ztracks))
+        for dz in compiler.ztracks:
+            paths += struct.pack("<I%dh" % len(dz), len(dz), *dz) + bytes(2 * (len(dz) & 1))
     (campaign / "cinematic_paths.bin").write_bytes(paths)
     import convert_anims as ca   # heap diet: on DIET_MAPS a path's clip must be in the lean pak and in READER_NAMES, or the Chief stands still in the scene
     if args.map in ca.DIET_MAPS and compiler.paths:

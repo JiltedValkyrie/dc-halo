@@ -13802,6 +13802,13 @@ static void model_node_bind(const model_t *m, unsigned node, anim_mat_t *out) {
 /* A placement's model -> world matrix (row-major r, scale, position) as anim_mat_t. */
 static void placement_matrix(const placement_t *pl, anim_mat_t *place) {
     float *e = place->elem;
+    if (pl->anim.anim >= 0 && !pl->cinema_anim && models[pl->model].graph && (!cinema_mode || pl < placements + static_placement_count) &&
+        anim_world_relative(&models[pl->model].graph->set, pl->anim.anim)) {   /* #288 (d20 Keyes' flood_captain idle): a world relative clip, node 0 in world space, the object's
+                                                                               * position and facing not applied (OpenCE objects.c:2677, :2833); a cutscene actor: cinematic_models */
+        anim_mat_identity(place);
+        e[0] = e[4] = e[8] = pl->scale;
+        return;
+    }
     for (int k = 0; k < 3; k++) {   /* columns: the images of the model's x, y, z axes */
         e[k * 3 + 0] = pl->r[k] * pl->scale;
         e[k * 3 + 1] = pl->r[3 + k] * pl->scale;
@@ -41181,7 +41188,8 @@ static int cinematic_models(const cinematic_frame_t *frame) {
             float dx=placements[j].pos[0]-p->pos[0],dy=placements[j].pos[1]-p->pos[1],dz=placements[j].pos[2]-p->pos[2];
             if(shz_mag_sqr3f(dx,dy,dz)<.01f) placements[j].hidden=1;
         }
-        if(p->cinema_anim && a->animation_world) {   /* #105 (c20 extraction grab index, c10 x50, d20): a world relative clip (OpenCE objects.c:2785 / :2833): node 0 is in world space, the object's position and facing are not applied */
+        if((p->cinema_anim && a->animation_world) ||   /* #105 (c20 extraction grab index, c10 x50, d20): a world relative clip (OpenCE objects.c:2785 / :2833): node 0 is in world space, the object's position and facing are not applied */
+           (!p->cinema_anim && p->anim.anim>=0 && models[model].graph && anim_world_relative(&models[model].graph->set,p->anim.anim))) {   /* #288: the same for a graph idle (d20 captain: Keyes' flood_captain idle) */
             p->pos[0]=p->pos[1]=p->pos[2]=0.0f;
             rotation(a->offset[3],0.0f,0.0f,p->r);
         }

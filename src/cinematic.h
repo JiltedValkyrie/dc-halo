@@ -35,6 +35,7 @@ typedef struct {
      * baked root motion; locomotion_clip names the clip of its own graph to show at locomotion_frame (NULL: the model's idle). */
     int16_t path;            /* index of the baked path, -1 none */
     int16_t path_turn;       /* #144 clip turns committed on this held path x CINEMATIC_TURN_SCALE, kept in -pi..pi; in the padding before path_start */
+    int16_t path_z;          /* #288: its floor track (DCRP v2, PATH value[4] - 1), -1 none: the height held at path_origin[2] (2 bytes of padding more) */
     float path_start, path_origin[3];
     const char *locomotion_clip;
     float locomotion_frame;
