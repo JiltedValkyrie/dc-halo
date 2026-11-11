@@ -69,6 +69,8 @@ extern "C" {
 #define SH4DER_TORCH_OFF_HI      0.22f   /**< \brief Gate off above this (hysteresis: the band between holds). */
 #define SH4DER_TORCH_GATE_UP_S   0.4f    /**< \brief Gate time constant toward on. */
 #define SH4DER_TORCH_GATE_DOWN_S 1.0f    /**< \brief Gate time constant toward off. */
+#define SH4DER_TORCH_DARK_LO     0.12f   /**< \brief Baked luminance up to which the carve is full (sh4der_torch_dark). */
+#define SH4DER_TORCH_DARK_HI     0.40f   /**< \brief Baked luminance from which there is no carve (daylight). */
 #define SH4DER_TORCH_RISE_S      0.2f    /**< \brief Power: seconds to full (flashlight: 6 ticks at 30 Hz). */
 #define SH4DER_TORCH_FALL_S      0.8f    /**< \brief Power: seconds to none (flashlight: 24 ticks at 30 Hz). */
 #define SH4DER_TORCH_SPOKES      16      /**< \brief Spokes of both meshes (the unit table in sh4der_torch.c is 16). */
@@ -178,6 +180,11 @@ static inline float sh4der_torch_fog_bend(float table, float depth, float k) {
     const float r = k * sh4der_torch_smooth_(depth, SH4DER_TORCH_FOG_NEAR, SH4DER_TORCH_FOG_FAR);
     return 1.0f - (1.0f - table) * (1.0f - r);
 }
+
+/** \brief How much of the carve a place takes, from the baked luminance round the eye: 1 up to DARK_LO, smoothly to 0 at DARK_HI. No switch and no
+    memory: a half-lit room gets a part of the carve at once (the gate below starts off and holds between its two thresholds, so such a room never
+    got one). */
+static inline float sh4der_torch_dark(float lum) { return 1.0f - sh4der_torch_smooth_(lum, SH4DER_TORCH_DARK_LO, SH4DER_TORCH_DARK_HI); }
 
 /** \brief The gate's start: off, d 0. */
 static inline void sh4der_torch_gate_reset(sh4der_torch_gate_t *g) {

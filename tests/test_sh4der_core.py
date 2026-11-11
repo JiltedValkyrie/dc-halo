@@ -120,7 +120,7 @@ class ReadmeTests(unittest.TestCase):
         for h in HEADERS:
             text = (LIB / "include" / h).read_text(encoding="utf-8")
             macros.update(re.findall(r"#define (SH4DER_(?!TUBE_MAX|BLOCKER_MAX)[A-Z0-9_]+)\s+(-?[0-9.]+)f?\b", text))
-        self.assertEqual(len(macros), 25 + 4 + 12 + 2 + 7 + 2 + 6 + 14 + 9 + 22)   # blade (+ its base fade), its white preset, holo (with LEVELS), breath, glint, ramp, bloom counts (+ DISC_MAX), bloom (+ the flare), its max preset, torch (VERTS is an expression: not a number)
+        self.assertEqual(len(macros), 25 + 4 + 12 + 2 + 7 + 2 + 6 + 14 + 9 + 24)   # blade (+ its base fade), its white preset, holo (with LEVELS), breath, glint, ramp, bloom counts (+ DISC_MAX), bloom (+ the flare), its max preset, torch (VERTS is an expression: not a number)
         self.assertEqual(set(table), set(macros))
         for name, value in macros.items():
             self.assertEqual(float(table[name]), float(value), name)
