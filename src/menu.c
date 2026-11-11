@@ -34,10 +34,6 @@ static void defaults(menu_t *m) {
     vmu_screens_defaults(m->vmu_screen);
 }
 
-const int video_flash_sens_pct[VIDEO_FLASH_SENS_COUNT] = { 0, 50, 75, 100, 125, 150, 200 };   /* [0] OFF (#276) */
-float video_flashlight_sens(const video_t *v) {
-    return video_flashlight_auto(v) ? (float)video_flash_sens_pct[v->flash_sens] * 0.01f : 1.0f;
-}
 int menu_rumble_percent(int index) {
     static const int percent[RUMBLE_STRENGTH_STEPS] = { 0, 25, 50, 75, 100, 125, 150 };
     return percent[index >= 0 && index < RUMBLE_STRENGTH_STEPS ? index : RUMBLE_STRENGTH_DEFAULT];
@@ -269,7 +265,7 @@ int (*menu_debug_cluster_valid)(int cluster);
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS },
     { VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
-    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS },
+    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT },
     { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
 #if SHADERS_TEST
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_WATER_Z, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_SHADER_MIP_BIAS, VROW_WEAPON_SHAKE },
@@ -283,15 +279,15 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT },   /* SKULLS (off in a match, greyed) */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 4, 6, 3, 8, 7, 2, 8, 8, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 4, 5, 3, 8, 7, 2, 8, 8, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 4, 6, 3, 4, 7, 2, 8, 8, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 4, 5, 3, 4, 7, 2, 8, 8, 1 };
 #endif
 #else
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS },
     { VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
-    { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_AGE },
+    { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
 #if SHADERS_TEST
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_GRASS, VROW_SHADER_SNOW, VROW_SHADER_WATER_Z, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_SHADER_MIP_BIAS, VROW_WEAPON_SHAKE, VROW_EYE_ADAPT },
@@ -306,9 +302,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 8, 3, 11, 7, 11, 9, 9, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 11, 7, 11, 9, 9, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 8, 3, 5, 7, 11, 9, 9, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 5, 7, 11, 9, 9, 1 };
 #endif
 #endif
 const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LAMPS, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_LIGHTS_FULL };   /* ROOM, LAMPS, ROOM + LAMPS, MAX (F-LIGHT-MODES) */
@@ -407,7 +403,6 @@ void video_firefight_profile(const video_t *saved, int rate60, video_t *out) {
 
 static void video_defaults(menu_t *m) {
     m->video.widescreen = 0;
-    m->video.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
     m->video.hud_size = 0;
     m->video.crt_filter = VIDEO_CRT_OFF;
@@ -712,7 +707,6 @@ void menu_sanitize(menu_t *m) {
     m->video.debug_ladder = menu_dev_image ? clamp(m->video.debug_ladder, 0, MENU_DBG_LADDER_STEPS - 1) : 0;
     m->video.campaign_fov = clamp(m->video.campaign_fov, VIDEO_FOV_MIN, VIDEO_FOV_MAX);
     m->video.frame_rate = clamp(m->video.frame_rate, 0, VIDEO_FPS_COUNT - 1);
-    m->video.flash_sens = clamp(m->video.flash_sens, 0, VIDEO_FLASH_SENS_COUNT - 1);   /* a release row since HALOCFG v43 (OBJECTS); byte 325 was saved before */
     video_wide_fix(&m->video);
 }
 
@@ -791,7 +785,6 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_ARMOUR_REFLECTIONS: return ends_at(v->reflection_armour, VIDEO_REFL_LEVELS);
         case VROW_PARTICLES: return ends_at(v->particles, VIDEO_PARTICLE_COUNT);
         case VROW_VEHICLE_PARTICLES: return ends_at(v->vehicle_particles, VIDEO_VEHICLE_PARTICLE_COUNT);
-        case VROW_FLASHLIGHT_SENS: return ends_at(v->flash_sens, VIDEO_FLASH_SENS_COUNT);
         case VROW_DEBUG_LADDER: return ends_at(v->debug_ladder, MENU_DBG_LADDER_STEPS);
         case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: case VROW_LAMP_FILL: case VROW_LAMP_SWEEP: {   /* F-FLASH-TUNE, F-LIGHT-MODES */
             const int r = (int)id - VROW_FLASH_CORE;
@@ -842,7 +835,7 @@ static void video_request(menu_t *m, const video_t *next, int xtreme) {
 
 /* Every video option, on every tab: VIDEO's RESTORE DEFAULTS and the hub's RESTORE ALL DEFAULTS. */
 static void video_restore(menu_t *m) {
-    { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.hud_size = 0; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.flash_sens = VIDEO_FLASH_SENS_DEFAULT; pending.crt_filter = VIDEO_CRT_OFF;
+    { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.hud_size = 0; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.crt_filter = VIDEO_CRT_OFF;
 #if SHADERS_TEST
       pending.shader_grass = 0; pending.shader_snow = 0; pending.shader_water_z = 0; pending.shader_force_detail = 0; pending.shader_detail_fade = 0;
 #endif
@@ -2432,9 +2425,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!step_option(&m->video.vehicle_particles, VIDEO_VEHICLE_PARTICLE_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_FLASHLIGHT: m->video.flash_objects ^= 1; break;
-            case VROW_FLASHLIGHT_SENS:   /* OFF, AUTO 50 .. 200 % (#276), a plain option (no QUALITY preset sets it; OBJECTS tab, a release row since HALOCFG v43); applies at once (level.c video_apply_options) */
-                if (!step_option(&m->video.flash_sens, VIDEO_FLASH_SENS_COUNT, movement, accept)) return MENU_SILENT;
-                break;
             case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: case VROW_LAMP_FILL: case VROW_LAMP_SWEEP: {   /* F-FLASH-TUNE (and the two lamp rows): LEFT / RIGHT step, A does nothing; applies at once (level.c video_apply_options) */
                 const int r = (int)video_tab_rows[m->video_tab][*row] - VROW_FLASH_CORE;
                 if (!menu_dev_image || accept || !flt_move(&m->video.flash_tune[r], r, (movement & INPUT_LEFT) ? -1 : 1)) return MENU_SILENT;

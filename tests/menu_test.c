@@ -1192,8 +1192,8 @@ int main(void) {
     for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_presets[p].far_props == 1);
     assert(m.video.far_props == 1 && video_preset_of(&m.video) != VIDEO_PRESET_CUSTOM);
     { video_t t = m.video; t.far_props = 0; assert(video_preset_of(&t) == VIDEO_PRESET_CUSTOM); video_apply_preset(&t, VIDEO_PRESET_DEFAULT); assert(t.far_props == 1); }
-    /* FLASHLIGHT SENSITIVITY (user 2026-10-29; a release row since HALOCFG v43): OBJECTS row after FLASHLIGHT ON OBJECTS, 50 / 75 / 100 / 125 / 150 / 200 %, default 125 %, no QUALITY preset sets it, DEFAULTS resets it */
-    assert(video_tab_row_count[VIDEO_TAB_OBJECTS] == 8 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_FLASHLIGHT && video_tab_rows[VIDEO_TAB_OBJECTS][6] == VROW_FLASHLIGHT_SENS);
+    /* #276 (her order 2026-11-11): the AUTO FLASHLIGHT row (was FLASHLIGHT SENSITIVITY) is gone: FLASHLIGHT ON OBJECTS, then CHEST MOTION */
+    assert(video_tab_row_count[VIDEO_TAB_OBJECTS] == 7 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_FLASHLIGHT && video_tab_rows[VIDEO_TAB_OBJECTS][6] == VROW_AGE);
     assert(video_tab_row_count[VIDEO_TAB_RENDER] == 11 && video_tab_rows[VIDEO_TAB_RENDER][2] == VROW_DEBUG_GRENADE_FLEE);   /* #122 GRENADE FLEE, the RENDER tab's third row; then the six flashlight rows and the two lamp rows (F-LIGHT-MODES) */
     {   /* F-FLASH-TUNE: DEBUG > RENDER rows 4..9 (BEAM, then the five values), a dev image only, LEFT / RIGHT step, A does nothing, never saved, never CUSTOM, a release image keeps the release look */
         menu_t t; menu_init(&t);
@@ -1227,16 +1227,6 @@ int main(void) {
         for (int r = 0; r < FLT_ROWS; r++) assert(t.video.flash_tune[r] == 0);   /* a release image: the release look */
         menu_dev_image = dev;
     }
-    for (int t = 0; t < VIDEO_TABS_ALL; t++) for (int r = 0; r < video_tab_row_count[t]; r++) assert(video_tab_rows[t][r] != VROW_FLASHLIGHT_SENS || t == VIDEO_TAB_OBJECTS);
-    assert(VIDEO_FLASH_SENS_COUNT == 7 && VIDEO_FLASH_SENS_DEFAULT == 0 && video_flash_sens_pct[1 + VIDEO_FLASH_SENS_STEP_100] == 100 && m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT && !video_flashlight_auto(&m.video));   /* #276 OFF */
-    assert(video_flashlight_sens(&m.video) > 0.9999f && video_flashlight_sens(&m.video) < 1.0001f);   /* OFF: the headlights' switch at 100 % */
-    { video_t v = m.video; v.flash_sens = 1; assert(video_flashlight_auto(&v) && video_flashlight_sens(&v) > 0.4999f && video_flashlight_sens(&v) < 0.5001f); }
-    for (int p = 0; p < VIDEO_PRESETS; p++) {
-        video_t t = m.video; t.flash_sens = 0; video_apply_preset(&t, p);
-        assert(t.flash_sens == 0);   /* a preset leaves it alone */
-        t = m.video; t.flash_sens = 5; assert(video_preset_of(&t) == video_preset_of(&m.video));   /* and it never makes the preset CUSTOM */
-    }
-    { video_t t = m.video; t.flash_sens = 1 + VIDEO_FLASH_SENS_STEP_100; assert(video_flashlight_sens(&t) > 0.9999f && video_flashlight_sens(&t) < 1.0001f); t.flash_sens = 99; assert(!video_flashlight_auto(&t) && video_flashlight_sens(&t) > 0.9999f && video_flashlight_sens(&t) < 1.0001f); }   /* out of range: not AUTO, the 100 % switch */
     int seen[VROW_SHADER_LAST + 1] = { 0 };
     for (int t = 0; t < VIDEO_TABS_ALL; ++t) {
         assert(video_tab_row_count[t] >= 1 && video_tab_row_count[t] <= VIDEO_TAB_MAX_ROWS);
@@ -1563,12 +1553,12 @@ int main(void) {
         assert(m.video.object_shadows == VIDEO_SHADOW_ITALIAN);
     }
     tap(&m, INPUT_DOWN);   /* ARMOUR DETAIL: the Chief's detail map, on / off; Balanced on */
-    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 8 && m.video.armour_detail);
+    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 7 && m.video.armour_detail);
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !m.video.armour_detail);
     tap(&m, INPUT_RIGHT);
     assert(m.video.armour_detail);
     vgo(&m, VROW_AGE);   /* CHEST MOTION: the AGE slider (v38), 0 = OFF .. 99, default 35 (her word 2026-11-10), no QUALITY preset sets it, the last row */
-    assert(m.video_row == 7 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 8 && video_tab_rows[VIDEO_TAB_OBJECTS][7] == VROW_AGE &&
+    assert(m.video_row == 6 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 7 && video_tab_rows[VIDEO_TAB_OBJECTS][6] == VROW_AGE &&
            m.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && VIDEO_AGE_MAX == 99 && VIDEO_AGE_OFF == 0);
     {
         const int before = video_preset_of(&m.video);
@@ -1657,12 +1647,6 @@ int main(void) {
     m.dirty = 0;
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.flash_objects && m.dirty);
-    vgo(&m, VROW_FLASHLIGHT_SENS);   /* #276 AUTO FLASHLIGHT: OFF (default) / 50/75/100/125/150/200 %; a plain option, no preset sets it */
-    assert(m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
-    m.dirty = 0;
-    tap(&m, INPUT_RIGHT);
-    assert(m.video.flash_sens == 1 && video_flash_sens_pct[m.video.flash_sens] == 50 && m.dirty);   /* the preset is already CUSTOM here (vehicle particles, above) so it cannot test "never CUSTOM" */    tap(&m, INPUT_LEFT);   /* back to the default before moving on */
-    m.dirty = 0;
     vgo(&m, VROW_ANTI_ALIASING);   /* OFF, 2X; Balanced (this menu's preset) set 2X; DISPLAY, after FRAME RATE */
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 4 && m.video.anti_aliasing == VIDEO_AA_2X);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);

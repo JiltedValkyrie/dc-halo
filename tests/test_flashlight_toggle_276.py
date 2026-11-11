@@ -24,8 +24,11 @@ class FlashlightToggle(unittest.TestCase):
         level = read("src/level.c")
         self.assertIn("flashlight_unit_tick(&chief_light, chief_light_toggle, player_vehicle >= 0, gameplay.player.dead)", level)
         self.assertIn("flash.power = flash_active() ? chief_light.power : 0.0f;", level)
-        self.assertIn("f.light_battery = flash_auto ? 1.0f : chief_light.battery;", level)
-        self.assertIn("f.light_on = !flash_auto && flashlight_meter(&flash);", level)   # Gouache: no meter in AUTO
+        self.assertIn("f.light_battery = chief_light.battery;", level)
+        self.assertIn("f.light_on = flashlight_meter(&flash);", level)
+        self.assertIn("    if (campaign_mode) {   /* #276 OpenCE's unit light", level)
+        for gone in ("flash_auto", "flash_sens", "flash_sensitivity", "light_auto"):   # AUTO FLASHLIGHT removed (her order 2026-11-11)
+            self.assertNotIn(gone, level)
         draw = read("src/menu_draw.c")
         self.assertIn('strcat(binding, a == ACT_RELOAD ? " (TAP)" : " (HOLD)");', draw)
         self.assertIn("mw_text_fit(s, MW_FONT_SMALL, LIST_X + (col_w + 12), 178 + 6 * 38, wheel,", draw)
@@ -41,19 +44,22 @@ class FlashlightToggle(unittest.TestCase):
         self.assertNotIn("unit_state.light_battery = 1.0f;", hud)
         self.assertIn("case 21: return expand_action(ACT_FLASHLIGHT, out);", hud)
 
-    def test_menu_row_and_notes(self):
-        draw = read("src/menu_draw.c")
-        self.assertIn('*label = "AUTO FLASHLIGHT";', draw)
-        for note in ("Comes on by itself in the dark, no battery. Higher: sooner.", "You switch it yourself. Battery lasts 2 minutes."):
-            self.assertIn(note, draw)
-            self.assertLessEqual(len(note), 60)
-        self.assertIn("#define VIDEO_FLASH_SENS_DEFAULT 0", read("src/menu.h"))
+    def test_auto_row_gone(self):
+        """Her order 2026-11-11: "We are removing autoflashlight". No row, no setting, no saved byte (325 / 344 bit 6 RETIRED)."""
+        for path in ("src/menu_draw.c", "src/menu.c", "src/menu.h", "src/hud_game.c", "src/hud_game.h", "src/settings.c", "src/gallery.h"):
+            text = read(path)
+            for gone in ("AUTO FLASHLIGHT\"", "VROW_FLASHLIGHT_SENS", "flash_sens", "light_auto", "video_flashlight_auto"):
+                self.assertNotIn(gone, text, (path, gone))
+        self.assertNotIn("Flashlight turns on automatically", read("src/hud_game.c"))
 
     def test_docs_same_change(self):
         controls = read("docs/CONTROLS.md")
         self.assertIn("| Flashlight on / off (hold the reload button) | hold X | hold D-pad left | hold X | Q |", controls)
-        self.assertIn("**Auto flashlight**", controls)
-        self.assertIn("| Auto flashlight | off, 50%, 75%, 100%, 125%, 150%, 200% |", read("docs/GAME_GUIDE.md"))
+        guide = read("docs/GAME_GUIDE.md")
+        self.assertNotIn("Auto flashlight", guide)   # no row in the player tables
+        self.assertNotIn("| Auto flashlight", controls)
+        self.assertNotIn("AUTO FLASHLIGHT", controls)
+        self.assertIn("- **Auto flashlight** (was FLASHLIGHT SENSITIVITY): REMOVED 2026-11-11", controls)   # the retired bytes are said once
         self.assertIn("F-FLASH-TOGGLE-276 (#276)", read("docs/plans/FEATURE_GAPS.md"))
 
 

@@ -78,13 +78,11 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.anti_aliasing == VIDEO_AA_OFF);
     blob[15] = 200;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.anti_aliasing == VIDEO_AA_COUNT - 1);
-    {   /* a release image has no DEBUG INFO row: a saved value goes; FLASHLIGHT SENSITIVITY is a release row since v43: kept */
-        const uint8_t sens = blob[325];
-        menu_dev_image = 0; blob[325] = 0; blob[13] = 2;
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.flash_sens == 0 && b.debug_info == 0);
+    {   /* a release image has no DEBUG INFO row: a saved value goes */
+        menu_dev_image = 0; blob[13] = 2;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.debug_info == 0);
         menu_dev_image = 1;
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.flash_sens == 0 && b.debug_info == 2);
-        blob[325] = sens;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.debug_info == 2);
     }
     a.debug_info = 3; settings_pack(&a, blob);   /* DEBUG INFO: ASSETS, the per model list */
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.debug_info == 3 && blob[13] == 3);
@@ -144,11 +142,11 @@ int main(void) {
     settings_pack(&a, blob);
     {   /* v41 WATER RIPPLES: byte 326 round trips; a 326 byte save loads OFF and keeps its FOV and flashlight bytes; a bad byte reads OFF */
         menu_t w = b; uint8_t wb[SETTINGS_SIZE], back_blob[SETTINGS_SIZE]; menu_t r;
-        w.video.shader_water = 3; w.video.campaign_fov = 77; w.video.flash_sens = 1;
+        w.video.shader_water = 3; w.video.campaign_fov = 77;
         settings_pack(&w, wb);
         assert(wb[326] == 3 && settings_unpack(&r, wb, SETTINGS_SIZE) == 0 && r.video.shader_water == 3);
         memcpy(back_blob, wb, sizeof(wb));
-        assert(settings_unpack(&r, back_blob, SETTINGS_SIZE_V40) == 0 && r.video.shader_water == 0 && r.video.campaign_fov == 77 && r.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);   /* #276: AUTO lives in byte 344 bit 6; a 326 byte save is OFF */
+        assert(settings_unpack(&r, back_blob, SETTINGS_SIZE_V40) == 0 && r.video.shader_water == 0 && r.video.campaign_fov == 77);
 #if SHADERS_TEST
         /* GRASS one value, SNOW: round trip, a 326 byte save OFF, a bad byte OFF */
         w.video.shader_grass = 2; w.video.shader_snow = 1;
@@ -1324,28 +1322,17 @@ int main(void) {
         controls_scheme_defaults(&d, SCHEME_CLASSIC);
         assert(!memcmp(&d, &b.controls.maps[SCHEME_CLASSIC], sizeof(d)));   /* an untouched old map reads as today's default */
     }
-    {   /* AUTO FLASHLIGHT (#276; FLASHLIGHT SENSITIVITY, user 2026-10-29): default OFF (index 0); AUTO = byte 344 bit 6 with the step in byte 325 (0 = 50 %); a save without bit 6 is OFF,
-         * an out of range step is 100 % */
-        menu_t a, b; uint8_t blob[SETTINGS_SIZE];
+    {   /* #276 AUTO FLASHLIGHT removed (her order 2026-11-11): byte 325 and byte 344 bit 6 are RETIRED. The writer puts 2 in byte 325 (an older build's 100 %)
+         * and clears bit 6; a 361 B save written with AUTO on (bit 6, any step) loads exactly as the same save without them */
+        menu_t a, b, c; uint8_t blob[SETTINGS_SIZE], old[SETTINGS_SIZE];
         menu_init(&a);
-        assert(SETTINGS_SIZE == 361 && a.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT && VIDEO_FLASH_SENS_DEFAULT == 0);
         settings_pack(&a, blob);
-        assert(blob[325] == VIDEO_FLASH_SENS_STEP_100 && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);   /* OFF writes 100 %: an older build reads its old default */
-        for (int i = 0; i < VIDEO_FLASH_SENS_COUNT; i++) {
-            a.video.flash_sens = i; settings_pack(&a, blob);
-            assert(!!(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) == (i > 0) && blob[325] == (i ? i - 1 : VIDEO_FLASH_SENS_STEP_100));
-            menu_init(&b);
-            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.flash_sens == i);
-        }
-        menu_init(&b); b.video.flash_sens = 3;
-        assert(settings_unpack(&b, blob, SETTINGS_SIZE_V40 - 1) == 0 && b.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);   /* a v39 / v40 save of 325 bytes never had it */
-        menu_init(&b); b.video.flash_sens = 3;
-        assert(settings_unpack(&b, blob, SETTINGS_SIZE_OPTIONAL_SHAKE) == 0 && b.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);   /* a save before #276 (no bit 6): OFF, whatever its old step */
-        blob[325] = 99; menu_init(&b); b.video.flash_sens = 0;
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.flash_sens == 1 + VIDEO_FLASH_SENS_STEP_100);   /* AUTO with a bad step: 100 % */
-        a.video.flash_sens = 5; settings_pack(&a, blob);
-        menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == video_preset_of(&a.video) && b.video.flash_sens == 5);   /* no preset involvement */
+        assert(SETTINGS_SIZE == 361 && blob[325] == 2 && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
+        memcpy(old, blob, sizeof(old)); old[325] = 4; old[SETTINGS_SIZE_OPTIONAL_SHAKE] |= 64;   /* the #276 build's AUTO 150 % */
+        menu_init(&b); menu_init(&c);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, old, sizeof(old)) == 0 && !memcmp(&b.video, &c.video, sizeof(b.video)) && b.weapon_shake == c.weapon_shake);
+        settings_pack(&c, old);
+        assert(!memcmp(old, blob, sizeof(blob)));   /* written back clean */
     }
     {   /* FILTER (#155): HALOCFG byte 343, optional, no version step; default OFF; each value round-trips; a save of 343 bytes, or a byte past the last value, reads OFF; no preset involvement */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];

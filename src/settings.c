@@ -274,14 +274,14 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0) | (m->video.shader_mip_bias ? 0 : 8) | (m->mp_crossplay & MENU_XPLAY_SAVED));   /* bit 3: MIP BIAS 1.00 (inverted: 0.75 when clear); bits 4, 5: UI-13 PC CROSSPLAY, bit 6 LAN XBOX (both ELFs keep them); bit 7: RETIRED (was SKULLS > GRUNT BIRTHDAY PARTY, #33; the skull is a profile skull now: written 0, ignored on read, no version step) */
     for (int i = 0; i < 4; i++) out[330 + i] = (uint8_t)(m->played >> (8 * i));
     memcpy(out + 335, m->mp_name, MENU_MP_NAME_LEN);   /* UI-09 NAME, 8 B, 0 ends it; the campaign ELF writes it too */
-    out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.eye_adapt != VIDEO_EYE_ANY ? 4 | (m->video.eye_adapt ? 8 : 0) : 0) | (m->video.hud_size & 3) << 4 | (m->video.flash_sens > 0 ? 64 : 0));   /* #276 bit 6: AUTO FLASHLIGHT on (byte 325 keeps the sensitivity step) */   /* HUD SIZE: bits 4-5 (an older save: 0 = 100 %; an older build reads bits 0-3 only) */   /* #218 EYE ADAPT: bit 2 stored, bit 3 ON */   /* #173 WEAPON SHAKE, byte 344 bit 0 = OFF (inverted: a save without the byte reads ON); #212 bit 1 the TV FILTER question answered (a save without it asks once); no version step */
+    out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.eye_adapt != VIDEO_EYE_ANY ? 4 | (m->video.eye_adapt ? 8 : 0) : 0) | (m->video.hud_size & 3) << 4);   /* bit 6: RETIRED (#276 AUTO FLASHLIGHT, removed 2026-11-11: written 0, ignored on read) */   /* HUD SIZE: bits 4-5 (an older save: 0 = 100 %; an older build reads bits 0-3 only) */   /* #218 EYE ADAPT: bit 2 stored, bit 3 ON */   /* #173 WEAPON SHAKE, byte 344 bit 0 = OFF (inverted: a save without the byte reads ON); #212 bit 1 the TV FILTER question answered (a save without it asks once); no version step */
     out[334] = m->mp_armour;   /* UI-09: written by the campaign ELF too, so a campaign save keeps the MULTIPLAYER armour */
     out[326] = (uint8_t)(m->video.shader_water < 0 ? 0 : m->video.shader_water > VIDEO_WATER_RIPPLE_STEPS ? VIDEO_WATER_RIPPLE_STEPS : m->video.shader_water);
 #if SHADERS_TEST
     out[328] = (uint8_t)(m->video.shader_grass < 0 || m->video.shader_grass >= VIDEO_GRASS_VALUES ? 0 : m->video.shader_grass);
     out[329] = (uint8_t)(m->video.shader_snow < 0 || m->video.shader_snow >= VIDEO_SNOW_VALUES ? 0 : m->video.shader_snow);
 #endif
-    out[325] = (uint8_t)(m->video.flash_sens > 0 && m->video.flash_sens < VIDEO_FLASH_SENS_COUNT ? m->video.flash_sens - 1 : VIDEO_FLASH_SENS_STEP_100);   /* #276: the AUTO step (0 = 50 %); OFF writes 100 %, so an older build reads its old default */
+    out[325] = 2;   /* RETIRED: was the FLASHLIGHT SENSITIVITY / AUTO FLASHLIGHT step (removed 2026-11-11, #276: the light is switched by hand); 2 = an older build's 100 %, ignored on read */
     out[343] = (uint8_t)(m->video.crt_filter >= 0 && m->video.crt_filter < VIDEO_CRT_COUNT ? m->video.crt_filter : VIDEO_CRT_OFF);   /* FILTER (#155): byte 343, optional, no version step */
     memcpy(out, "HALO", 4);
     out[4] = VERSION;
@@ -367,7 +367,6 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->video.shader_snow = version >= 42 && size >= SETTINGS_SIZE_TEST && data[329] < VIDEO_SNOW_VALUES ? data[329] : 0;
 #endif
     m->video.crt_filter = size > 343 && data[343] < VIDEO_CRT_COUNT ? data[343] : VIDEO_CRT_OFF;   /* FILTER (#155): byte 343; a save shorter than 344 bytes reads OFF (#173 byte 344 follows it) */
-    m->video.flash_sens = size > SETTINGS_SIZE_OPTIONAL_SHAKE && (data[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) ? 1 + (size >= SETTINGS_SIZE_V40 && data[325] < VIDEO_FLASH_SENS_STEPS ? data[325] : VIDEO_FLASH_SENS_STEP_100) : VIDEO_FLASH_SENS_DEFAULT;   /* #276: OFF unless bit 6 says AUTO; then byte 325 the step (0 = 50 %) */   /* FLASHLIGHT SENSITIVITY: byte 325, a shorter save (a v39 or older one never had it) takes 125 % */
     m->unlocks = size >= SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;
     {   /* DEBUG (byte 322): OFF from a shorter save; menu_sanitize clears them again on a release image */
         const uint8_t d = size > SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V39] : 0, e = size >= 324 ? data[SETTINGS_SIZE_V39 + 1] : 0;

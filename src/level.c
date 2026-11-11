@@ -1705,18 +1705,13 @@ static inline pvr_poly_hdr_t multiply_header(const pvr_poly_hdr_t *tr) {
  * Power ramp, automatic switch, beam term and ambient floor live in flashlight.c (portable, host tested). Here: the one instance
  * and the vertex-colour hooks in draw_chunk / draw_part. */
 static flashlight_t flash;
-/* FLASHLIGHT SENSITIVITY (user 2026-10-29): the auto switch's thresholds x this (1.0 = the first 0.12 / 0.22; the Warthog headlights read the same `flash`).
- * The AUTO FLASHLIGHT row (#276, was FLASHLIGHT SENSITIVITY: OFF default, AUTO 50 .. 200 %; OFF reads 100 %) sets it in video_apply_options. */
-static float flash_sens = FLASHLIGHT_SENS_DEFAULT;   /* video_apply_options stores `flash_sens = video_flashlight_sens(video);` (getter in menu.h; 1.0 = OpenCE's thresholds) */
-static float flash_sensitivity(void) { return flash_sens; }
 /* #276 (Lead 2026-11-10): the Chief's light is switched by hand as OpenCE does (flashlight.h flashlight_unit_tick, units.c:6196-6299): ACT_FLASHLIGHT (a hold of the reload /
- * action button, keyboard Q) toggles it, the battery runs 2 minutes and refills in 30 s. AUTO FLASHLIGHT (video_t.flash_sens > 0, a DEPARTURE) keeps the luminance switch for the beam.
- * The Warthog headlights keep the luminance switch in both modes (head_power; their DEPARTURE above draw_vehicle_lights): OpenCE's vehicles light from their own unit. */
+ * action button, keyboard Q) toggles it, the battery runs 2 minutes and refills in 30 s. The AUTO FLASHLIGHT row (the old automatic switch for the beam) is gone (her order
+ * 2026-11-11). The Warthog headlights keep the luminance switch (head_power; their DEPARTURE above draw_vehicle_lights): OpenCE's vehicles light from their own unit. */
 static flashlight_unit_t chief_light;
 static float chief_light_ticks;      /* game ticks owed to flashlight_unit_tick (frame dt x 30) */
 static uint8_t chief_light_toggle;   /* a press waiting for the next tick */
-static uint8_t flash_auto;           /* AUTO FLASHLIGHT on (video_apply_options) */
-static float head_power;             /* the luminance switch's own ramp: the headlights, and the beam in AUTO */
+static float head_power;             /* the luminance switch's own ramp: the Warthog headlights */
 static uint32_t flash_snd = WPN_NONE;   /* the cyborg's integrated_light_toggle_effect sound (effect weapons\assault rifle\effects\flashlight, sound weapons\assault rifle\flashlight); pickup_sounds_find */
 static uint64_t flash_last_ms;       /* 0 after load / pause so the first dt is 0 (OpenCE power only advances on game ticks) */
 /* The regular flashlight term is evaluated at BSP vertices. Big, dark floor and ceiling triangles can have no vertex near the
@@ -25795,10 +25790,10 @@ static void draw_weapon_effects(void) {
     uint64_t flash_now = timer_ms_gettime64();
     float flash_dt = flash_last_ms ? (flash_now - flash_last_ms) * 0.001f : 0.0f;
     flash_last_ms = flash_now;
-    flash.power = head_power;   /* #276: the luminance switch ramps its own power; the beam's is chosen after it */
-    flashlight_update_scaled(&flash, flash_dt > 0.1f ? 0.1f : flash_dt, flash_active() && !gameplay.player.dead, flash_sensitivity());
+    flash.power = head_power;   /* #276: the luminance switch ramps its own power (the headlights); the beam's is the Chief's light below */
+    flashlight_update(&flash, flash_dt > 0.1f ? 0.1f : flash_dt, flash_active() && !gameplay.player.dead);   /* lum_avg also gates the #275 torch carve */
     head_power = flash.power;
-    if (campaign_mode && !flash_auto) {   /* #276 OpenCE's unit light, one tick per 30 Hz tick of frame time (paused: dt 0) */
+    if (campaign_mode) {   /* #276 OpenCE's unit light, one tick per 30 Hz tick of frame time (paused: dt 0) */
         chief_light_ticks += (flash_dt > 0.1f ? 0.1f : flash_dt) * 30.0f;
         while (chief_light_ticks >= 1.0f) {
             chief_light_ticks -= 1.0f;
@@ -25806,7 +25801,7 @@ static void draw_weapon_effects(void) {
             chief_light_toggle = 0;
         }
         flash.power = flash_active() ? chief_light.power : 0.0f;   /* the beam is drawn in walk mode only (flash_active) */
-    } else chief_light_toggle = 0;   /* AUTO: a press is nobody's */
+    } else chief_light_toggle = 0;
     if (!walk_mode || cinema_mode)
         return;
     /* muzzle flash and impacts are particles now (fx.c, draw_fx). The HUD is the OpenCE tag HUD (hud_game.c, docs/archive/feature/HUD.md). */
@@ -25831,9 +25826,8 @@ static void draw_weapon_effects(void) {
     f.shield = campaign_mode ? gameplay.player.shield / 100.0f : 1.0f;   /* hud_unit.c :925-990: the over shield (up to 3.0) draws extra bars, one colour per full turn */
     f.health = campaign_mode ? gameplay.player.health / 100.0f : 1.0f;
     f.dead = campaign_mode && gameplay.player.dead;
-    f.light_on = !flash_auto && flashlight_meter(&flash);   /* hud_unit.c:893: the aux meter shows once integrated_light_power == 1; #276 (Gouache): AUTO has no battery, so no meter */
-    f.light_battery = flash_auto ? 1.0f : chief_light.battery;   /* #276 hud_unit.c:898 auxilary_values[0]; AUTO has no battery (the meter stays full) */
-    f.light_auto = flash_auto;
+    f.light_on = flashlight_meter(&flash);   /* hud_unit.c:893: the aux meter shows once integrated_light_power == 1 */
+    f.light_battery = chief_light.battery;   /* #276 hud_unit.c:898 auxilary_values[0] */
     f.shield_charging =campaign_mode && !gameplay.player.dead && ((gameplay.player.hurt_delay <= 0.0f && gameplay.player.shield < 100.0f) || gameplay.player.over_charging);   /* damage.c :2044-2062 sets the charging bit on every over charge tick too */
     f.grenades = campaign_mode ? (gameplay.player.grenade_type ? gameplay.player.plasma_grenades : gameplay.player.grenades) : 0;   /* the selected type's count */
     f.grenade_type = campaign_mode ? gameplay.player.grenade_type : 0;
@@ -26005,8 +25999,6 @@ static float dd_map_ceiling(void) {
 static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < DYN_START_PCT ? c : DYN_START_PCT; }
 static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
-    flash_sens = video_flashlight_sens(video);
-    flash_auto = (uint8_t)video_flashlight_auto(video);   /* #276 */
     flashlight_look_steps(video && menu_dev_image && !mp_mode ? video->flash_tune : NULL);   /* F-FLASH-TUNE: the DEBUG > RENDER rows (dev images, the campaign, this session); else the release look */
     {   /* F-LIGHT-MODES: the lamp rows (dev images, the campaign, this session), else their defaults */
         const int tune = video && menu_dev_image && !mp_mode;

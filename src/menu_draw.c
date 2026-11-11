@@ -943,12 +943,6 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FLASHLIGHT:
             *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props." : "Flashlight lights walls only.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
-        case VROW_FLASHLIGHT_SENS:   /* Halo: DCE DEPARTURE (#276: OFF = OpenCE, switched by hand; AUTO the auto-on threshold, 100 % = the first thresholds); a release row since HALOCFG v43; no QUALITY preset sets it */
-            *label = "AUTO FLASHLIGHT";
-            *note = video_flashlight_auto(v) ? "Comes on by itself in the dark, no battery. Higher: sooner." : "You switch it yourself. Battery lasts 2 minutes.";   /* Gouache #276 */
-            if (video_flashlight_auto(v)) snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens]);
-            else snprintf(value, cap, "< OFF >");
-            break;
         case VROW_DEBUG_INFO:
             *label = "DEBUG INFO";
             *note = "Frame rate and timings on screen.";
@@ -3790,7 +3784,6 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_MENU, video_lighting_pos(v)); break;
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
         case VROW_FLASHLIGHT: chips_from(c, off_on, 2, !!v->flash_objects); break;
-        case VROW_FLASHLIGHT_SENS: { static const char *const sens[VIDEO_FLASH_SENS_COUNT] = { "OFF", "50%", "75%", "100%", "125%", "150%", "200%" }; chips_from(c, sens, VIDEO_FLASH_SENS_COUNT, v->flash_sens); break; }
         case VROW_OBJECT_SHADOWS: {   /* the seven values of the menu in video_shadow_order; the names never fit the card, the list needs them to choose its layout */
             const char *names[VIDEO_SHADOW_MENU];
             const int kept = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
