@@ -133,6 +133,12 @@ class FlashlightTests(unittest.TestCase):
         self.assertIn("if (posed != j) { pose_device(&models[placements[j].model], &devices.dev[placements[j].device], skin); posed = j; poses++; }", follow)   # once a machine
         self.assertEqual(follow.count("pose_device("), 1)
         self.assertIn("} else if (!beam_marker_world(&placements[j], L->marker, p)) continue;", follow)   # the a30 beam keeps its own path
+        # #270 (her b1 boot: the a10 holo column lost its blue foot): only a node the clips move rides; a riding light posed into solid keeps its cluster
+        self.assertIn("if (node >= ANIM_MAX_NODES || !(moving >> node & 1u)) { fixed++; continue; }", bind)
+        self.assertLess(bind.index("fixed++; continue; }"), bind.index("lamp_reaches_display("))
+        moving = text.split("static uint64_t lamp_moving_nodes(")[1].split("\n}\n")[0]
+        self.assertIn("pose_device(m, &d, s ? cur : ref);", moving)
+        self.assertIn("if (cl >= 0 || !(L->flags & DYNLIGHT_F_PORT_RIDES)) dyn_set.cluster[i] = (int16_t)cl;", follow)
         self.assertIn("if (++lamp_pose_ticks == LAMP_POSE_TICKS) printf(\"LAMP POSE:", follow)           # the measured cost: one row a load, never per frame
         sweep = text.split("static void lamp_sweep_frame(void) {")[1].split("\n}\n")[0]
         self.assertIn("fl->flags |= DYNLIGHT_F_PORT_SWEPT;", sweep)
