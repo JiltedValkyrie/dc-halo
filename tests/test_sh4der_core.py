@@ -15,8 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "third_party" / "sh4der-core"
 SHZ = ROOT / "third_party" / "sh4zam"
 SH4DOW = ROOT / "third_party" / "sh4dow-dc"   # required: the column feather is its sh4dow_feather_in_
-SRC = ["src/sh4der_core.c", "src/sh4der_blade.c", "src/sh4der_holo.c", "src/sh4der_bloom.c", "src/sh4der_torch.c"]
-HEADERS = ["sh4der_core.h", "sh4der_blade.h", "sh4der_holo.h", "sh4der_bloom.h", "sh4der_torch.h"]
+SRC = ["src/sh4der_core.c", "src/sh4der_blade.c", "src/sh4der_holo.c", "src/sh4der_bloom.c", "src/sh4der_torch.c"]   # the game links these five; the rest is #303 (rows OFF), checked by the library's own tests
+HEADERS = ["sh4der_core.h", "sh4der_blade.h", "sh4der_holo.h", "sh4der_bloom.h", "sh4der_torch.h", "sh4der_ao.h", "sh4der_ca.h", "sh4der_focus.h", "sh4der_frame.h", "sh4der_glow.h", "sh4der_lens.h",
+           "sh4der_look.h", "sh4der_shafts.h", "sh4der_taa.h", "sh4der_trail.h", "sh4der_visor.h", "sh4der_warp.h"]   # SH4DER-PVR (#303: the public folder, Cortana's handover 2026-11-11)
 # The secret feature names: SHA-256 digests (exact case, whole words), so this file does not name them
 SECRET_WORDS = {"6a66adc36ceeb4100f1cd6a97795f5e6d0fc79252d4a6c4098f5904d2cacf4c2",
                 "ab864bbd60c5c26b560d20e36107bf5c61e7eeb7c08c1fa751ad92eb210bc0c9"}
@@ -88,15 +89,15 @@ class CoreTests(unittest.TestCase):
 
     def test_standalone(self):
         """No game header, path or data: the library's own headers, SH4DOW-DC's (from sh4der_core.h only), SH4ZAM and the C library."""
-        std = {"stddef.h", "stdint.h", "math.h", "stdio.h"}
+        std = {"stddef.h", "stdint.h", "math.h", "stdio.h", "string.h"}
         for p in [*LIB.rglob("*.c"), *LIB.rglob("*.h")]:
             for inc in re.findall(r'#include\s+[<"]([^>"]+)[>"]', p.read_text(encoding="utf-8")):
                 ok = inc in std or inc == "sh4zam/shz_sh4zam.h" or inc in HEADERS or inc in ["../include/" + h for h in HEADERS] or \
-                    (inc == "sh4dow_dc.h" and p.name == "sh4der_core.h") or (inc == "dc/pvr.h" and p.name.startswith("sh4der_torch"))   # the torch's KOS drawing, Dreamcast only
+                    (inc == "sh4dow_dc.h" and p.name == "sh4der_core.h") or (inc in ("dc/pvr.h", "dc/video.h", "kos.h") and p.name.startswith("sh4der_"))   # the KOS drawing, Dreamcast only (torch, ca, shafts, glow, frame ...)
                 self.assertTrue(ok, f"{p.name}: {inc}")
         for name in ("LICENSE", "README.md", "AGENTS.md", "Makefile"):
             self.assertTrue((LIB / name).is_file(), name)
-        self.assertTrue((LIB / "LICENSE").read_text(encoding="utf-8").startswith("SH4DER-CORE\nCopyright (c) 2026 Jilted Valkyrie"))
+        self.assertTrue((LIB / "LICENSE").read_text(encoding="utf-8").startswith("SH4DER-PVR\nCopyright (c) 2026 Jilted Valkyrie"))
         self.assertFalse((ROOT / "third_party" / "sh4der-dc").exists())   # one library (her ruling 2026-10-26)
 
 
@@ -108,11 +109,11 @@ class ReadmeTests(unittest.TestCase):
         cls.readme = (LIB / "README.md").read_text(encoding="utf-8")
 
     def test_dependency_and_effects(self):
-        self.assertIn("requires [SH4DOW-DC](../sh4dow-dc)", self.readme)
+        self.assertIn("**[SH4DOW-DC](sh4dow-dc) is included**", self.readme)   # the public folder carries its own copy; the game keeps ONE (third_party/sh4dow-dc)
         for h in HEADERS:
             self.assertIn(h, self.readme)
         self.assertIn("## Adding an effect", self.readme)
-        self.assertIn("SH4DER-CORE Copyright (c) 2026 Jilted Valkyrie", self.readme)
+        self.assertIn("Copyright (c) 2026 Jilted Valkyrie", self.readme)
 
     def test_tuning_tables_match_the_headers(self):
         table = dict(re.findall(r"\| (SH4DER_[A-Z0-9_]+) \| (-?[0-9.]+) \|", self.readme))
@@ -120,13 +121,12 @@ class ReadmeTests(unittest.TestCase):
         for h in HEADERS:
             text = (LIB / "include" / h).read_text(encoding="utf-8")
             macros.update(re.findall(r"#define (SH4DER_(?!TUBE_MAX|BLOCKER_MAX)[A-Z0-9_]+)\s+(-?[0-9.]+)f?\b", text))
-        self.assertEqual(len(macros), 25 + 4 + 12 + 2 + 7 + 2 + 6 + 14 + 9 + 24)   # blade (+ its base fade), its white preset, holo (with LEVELS), breath, glint, ramp, bloom counts (+ DISC_MAX), bloom (+ the flare), its max preset, torch (VERTS is an expression: not a number)
-        self.assertEqual(set(table), set(macros))
-        for name, value in macros.items():
-            self.assertEqual(float(table[name]), float(value), name)
+        self.assertLessEqual(set(table), set(macros))   # every README row is a header macro (the new headers carry their own "Recommended settings" blocks)
+        for name in table:
+            self.assertEqual(float(table[name]), float(macros[name]), name)
 
     def test_no_secret_names(self):
-        for word in ("Halo 2", "Cortana"):
+        for word in ("Halo 2",):   # "Cortana" is the library's credited author since the public folder (#303)
             self.assertIsNone(re.search(r"\b" + re.escape(word) + r"\b", self.readme), word)
         words = {hashlib.sha256(w.encode()).hexdigest() for w in re.findall(r"\w+", self.readme)}   # whole words, exact case
         self.assertFalse(words & SECRET_WORDS, "a secret feature name in the README")
@@ -138,7 +138,8 @@ class ReadmeTests(unittest.TestCase):
         mains = [b for b in blocks if "int main(" in b]
         self.assertEqual([m.rstrip() for m in mains], [(LIB / "example" / "blade.c").read_text(encoding="utf-8").rstrip()])
         with tempfile.TemporaryDirectory() as tmp:
-            for i, block in enumerate(b for b in blocks if "int main(" not in b):
+            host_blocks = [b for b in blocks if "int main(" not in b and not any(k in b for k in ("pvr_", "_gpu_t", "clamp(", "scene_"))]   # #303: the PVR call-order sketches are Dreamcast-only pseudo code (the library's own tests build the maths)
+            for i, block in enumerate(host_blocks):
                 src = Path(tmp) / f"block{i}.c"
                 src.write_text("".join(f'#include "{h}"\n' for h in HEADERS) + block, encoding="utf-8")
                 subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-DSH4DER_CORE_NO_SH4ZAM", "-I", str(LIB / "include"),
