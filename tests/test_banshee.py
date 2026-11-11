@@ -316,6 +316,16 @@ class SourceRules(unittest.TestCase):
     def test_the_table_stays_under_four_kilobytes(self):
         self.assertIn("vehicles_t is copied whole into every checkpoint", (ROOT / "src/vehicle.c").read_text())
 
+    def test_a_parked_banshee_stands_on_its_origin_285(self):
+        """#285: the scenario position is the object origin; vehicle_create puts the Banshee's com at origin + F com (OpenCE physics.c:497), so the drawn hull
+        (vframe origin = com - F com) sits where the scenario put it. Only the new-physics alien fighter: the paths of the others are baked from the old pose."""
+        src = (ROOT / "src/vehicle.c").read_text()
+        body = src[src.index("int vehicle_create("):src.index("v->com[2] += t->bounding_radius * 0.5f;              /* vehicle_new */")]
+        self.assertIn("if (t->vehicle_type == DCVH_VEHICLE_ALIEN_FIGHTER && !(t->type_flags & DCVH_TYPE_PHYS_OLD)) {", body)
+        self.assertIn("vput(v->com, shz_vec3_add(vget(v->com), shz_mat3x3_transform_vec3(&F, vget(defs->physics[pl->type].com))));", body)
+        self.assertLess(body.index("if (!vehicle_type_simulated(t)) {"), body.index("DCVH_VEHICLE_ALIEN_FIGHTER"))
+        self.assertIn("shz_vec3_sub(vget(v->com), shz_mat3x3_transform_vec3(&F, vget(ph->com)))", src)   # the draw side it matches
+
 
 @unittest.skipUnless(CC and (A30 / "vehicles.bin").exists() and (A30 / "vehpaths.bin").exists(), "a30 vehicles.bin / vehpaths.bin not built or no host compiler")
 class CombatTests(unittest.TestCase):

@@ -1188,7 +1188,15 @@ int vehicle_create(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_wor
         v->at_rest = 1;                                  /* units.c :1486 unit_set_enterable_by_player / :5150 unit_find_nearby_seat: only a dead vehicle or the not-enterable flag keep the player off a seat; a gun turret is enterable armed or not (the armed gate is gone, the campaign's turrets all carry a weapon) */
         return slot;
     }
-    if (!vehicle_type_simulated(t)) return slot;         /* kinematic: placed where the scenario says (phase C paths move it) */
+    if (!vehicle_type_simulated(t)) {                    /* kinematic: placed where the scenario says (phase C paths move it) */
+        if (t->vehicle_type == DCVH_VEHICLE_ALIEN_FIGHTER && !(t->type_flags & DCVH_TYPE_PHYS_OLD)) {   /* #285: the scenario position is the object ORIGIN; OpenCE centre of mass = world_matrix x physics center_of_mass (physics/physics.c:497), the
+            * port's com is the centre of mass (vframe origin = com - F com): a parked Banshee stood its 0.6 wu com low, the hull in the floor. Its paths start under
+            * VEHICLE_PATH_SNAP of this (|com| 0.61 wu), so they play as before; the Pelican, dropship and lifepods keep the old pose (paths baked from it) */
+            const shz_mat3x3_t F = frame_of(vget(v->forward), vget(v->up));
+            vput(v->com, shz_vec3_add(vget(v->com), shz_mat3x3_transform_vec3(&F, vget(defs->physics[pl->type].com))));
+        }
+        return slot;
+    }
     v->com[2] += t->bounding_radius * 0.5f;              /* vehicle_new */
     /* the set it would join: in range of the focus, and a free awake slot */
     int awake = 0;
