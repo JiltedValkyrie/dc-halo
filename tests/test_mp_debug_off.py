@@ -44,7 +44,8 @@ class MpDebugOff(unittest.TestCase):
         self.assertIn("#define mp_mode 0", level)
         # the serial flip and the upfail list are information: left as they were
         self.assertIn("dbg_upfails = menu_dev_image && video && video->debug_upfails;", apply_)
-        self.assertIn("serial_verbose = SERIAL_VERBOSE ^ (menu_dev_image && video && video->debug_serial);", apply_)
+        self.assertIn("serial_flood = menu_dev_image && video && video->debug_serial;", apply_)   # PARITYTEST tier: the row is the flood
+        self.assertIn("serial_verbose = SERIAL_VERBOSE || serial_flood;", apply_)
 
     def test_every_reader_of_a_cheat_is_inert_in_a_match(self):
         level = read("src/level.c")

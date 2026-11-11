@@ -260,7 +260,7 @@ class LevelWiringTests(unittest.TestCase):
 
     def test_video_options_reach_the_renderer(self):
         apply = function("video_apply_options")
-        self.assertIn("object_lighting_mode = video_lighting_kept[video_option(", apply)   # #282: SIMPLE or FULL only
+        self.assertIn("object_lighting_mode = cinema_mode ? VIDEO_LIGHTING_LIGHTMAP : video_lighting_kept[video_option(", apply)   # #282: SIMPLE or FULL only; #294: a baked cutscene is always SIMPLE
         self.assertIn("shadow_setting = shadow_applied = video_option(", apply)   # the shadow switches moved into shadow_options_set (the viewer's SHADOW row calls it too)
         self.assertIn("shadow_cap = (unsigned)video_shadow_cap[", function("shadow_options_set"))
 

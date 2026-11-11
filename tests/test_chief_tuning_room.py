@@ -128,7 +128,7 @@ class CutscenePointLights(unittest.TestCase):
         finish = body(LEVEL, "static void dyn_frame_finish(void) {")
         self.assertIn("const int live = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS;", finish)
         self.assertIn("dyn_lights_on = live && dyn_frame.count > 0;", finish)      # the walls' lazy exact path and dyn_chunk: unchanged at ROOM LIGHT
-        self.assertIn("dyn_obj_lights = dyn_frame.count > 0;", finish)
+        self.assertIn("dyn_obj_lights = dyn_frame.count > 0 && !(live && cinematic_on && !cinema_mode);", finish)   # #294 extension (x20): no object light at FULL in an in-level cinematic
         self.assertLess(finish.index("if (live) {"), finish.index("dynlight_frame_push(&dyn_frame, &sword_lights[k], cam);"))   # the swords' and headlights' lights only when live: their fold stays
 
     def test_the_pick_is_the_characters_and_the_fold_is_skipped_for_them(self):
