@@ -134,6 +134,8 @@ typedef struct {
                                     * nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
     int8_t look_diag;     /* (last) #266 b3 DEBUG > TOOLS LOOK DIAGONAL (dev images only): a step from AIM_LOOK_DIAG_K, -2 .. 2 = 0 / 25 / 50 / 75 / 100 %. This session only:
                            * settings.c neither saves nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
+    uint8_t fx_eye, fx_bloom, fx_rays, fx_curve;   /* (last) #303 DEBUG > SH4DER EYE / BLOOM / RAYS / CURVE (dev images only): a step each (pvr_fx.h SH4DER_FX_*_STEPS, 0 = OFF, CURVE 0 = STRAIGHT). This session only:
+                           * settings.c neither saves nor loads them, no preset sets them, a release image keeps them 0 (menu_sanitize): the release picture is byte-identical */
     uint8_t direct_fx;    /* (last) #278 DEBUG > TOOLS DIRECT RENDER (dev images only): 1 = draw_fx writes its particle vertices with KOS direct render, 0 = pvr_prim (the release
                            * path). This session only: settings.c neither saves nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
 } video_t;
@@ -248,8 +250,8 @@ void vmu_screens_migrate(int screens[VMU_SLOTS], uint8_t *spare);   /* a save st
 /* The VIDEO page is tabs (L / R switch, wrapping), at most VIDEO_TAB_MAX_ROWS rows each, so a tab never scrolls. QUALITY is only DISPLAY's first
  * row; any change below reads CUSTOM. video_tab_rows names each tab's rows (menu.c handles a row by its id,
  * main.c draws it by the same table). */
-enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_SHINE, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_INFO = VIDEO_TABS, VIDEO_TAB_RENDER, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS, VIDEO_TAB_SKULLS,
-       VIDEO_TABS_ALL };   /* INFO .. SKULLS: PAGE_DEBUG's tabs (SETTINGS > DEBUG, dev images only), the same row table and input as PAGE_VIDEO */
+enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_SHINE, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_INFO = VIDEO_TABS, VIDEO_TAB_RENDER, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS, VIDEO_TAB_SH4DER, VIDEO_TAB_SKULLS,
+       VIDEO_TABS_ALL };   /* INFO .. SKULLS (SH4DER before it: #303): PAGE_DEBUG's tabs (SETTINGS > DEBUG, dev images only), the same row table and input as PAGE_VIDEO */
 typedef enum {
     VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS,    /* DISPLAY */
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
@@ -267,7 +269,7 @@ typedef enum {
     VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
     , VROW_EYE_ADAPT                                                                                /* EFFECTS (#218, the campaign ELF's table only): last, so no other id moves */
-    , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX, VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END   /* TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last, so no other id moves */
+    , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX, VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END, VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last, so no other id moves */
 } video_row_id_t;
 #if SHADERS_TEST
 #define VIDEO_TAB_MAX_ROWS 11   /* the test image's campaign EFFECTS: 9 shader rows + WEAPON SHAKE (#197) + EYE ADAPT (#218) */

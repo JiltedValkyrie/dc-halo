@@ -44,6 +44,8 @@ SH4DER_CORE = third_party/sh4der-core
 MATHFLAGS += -I$(SH4DER_CORE)/include
 # #275 torch (campaign only: level.c torch_draw)
 OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o build/sh4der_bloom.o build/sh4der_torch.o
+# #303 SH4DER-PVR effects of DEBUG > SH4DER (campaign ELF only: src/pvr_fx.c, the library's frame read and glow)
+OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/pvr_fx.o
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_map.py --map a10 stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
