@@ -55,9 +55,9 @@ class SharedPathSource(unittest.TestCase):
         uses = [l.strip() for l in LEVEL.splitlines() if "energy_deck" in l and "uint8_t energy_deck" not in l and "energy_deck =" not in l]
         self.assertEqual(len(uses), 3, uses)   # the draw_tint pick, the hue tint skip, the facing fade skip
 
-    def test_f122_scene_bind_is_a10_excluded(self):
-        """#143 widened the F122 bind to every machine row (Parity A-wide 2026-11-08): still never on a10, so its displays (tag 1704) keep device -1 in the movies."""
-        at = LEVEL.index("if(campaign_mode && cinema_mode && map_current()!=MAP_A10) {")
+    def test_f122_scene_bind_touches_no_draw_state(self):
+        """#143 widened the F122 bind to every machine row (Parity A-wide 2026-11-08); #268 binds a10's movies too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry). The bind writes only device rows."""
+        at = LEVEL.index("if(campaign_mode && cinema_mode) {")
         block = LEVEL[at:LEVEL.index("if(campaign_mode && !cinema_mode) {", at)]
         self.assertEqual(re.findall(r"\b(?:cinema_devices|device_functions_live|texanim_|ta_layer|draw_)\w*", block), [])   # touches none of the shared draw state
         self.assertEqual(re.findall(r"([\w>\-.]+)\s*=(?!=)", block.replace("!=", "").replace("<=", "").replace(">=", "")), ["bound", "fresh", "i", "p", "p->device"])   # its only writes: the counts, the loop index, the row pointer, the row's device (+ devices_bind of an unbound device: frame and flag, no position)

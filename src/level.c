@@ -11142,8 +11142,8 @@ static int load_models(const char *name) {
      * device's position in a scene as in play (hs.c:14648 device_set_position -> devices.c:993 / :1040), there is no "driven by this scene" filter. Every valid device:
      * one the gameplay load did not bind (its row is in another BSP: c10 x50 plays the door in interiorb after an exteriora gameplay load) is bound here to this row,
      * devices_bind writing the frame and the bound flag only, never the position (devices.c:245-256), so the device keeps what the game and the scene's events gave it
-     * (device_place's initial one at a fresh start); the next gameplay load clears the binds (devices_clear_area). a10 never (F78 / F82: cinema_devices 0 there). */
-    if(campaign_mode && cinema_mode && map_current()!=MAP_A10) {
+     * (device_place's initial one at a fresh start); the next gameplay load clears the binds (devices_clear_area). a10 too since #268 (cinema_devices stays 0 there: no gear runs). */
+    if(campaign_mode && cinema_mode) {   /* #268: a10's movies too (her 2026-11-10 lift of the F78 / F82 freeze, docs/EXECUTIVEACTIONS.md): their lamps read their machines */
         unsigned bound=0,fresh=0;
         for(uint32_t i=0;i<placement_count;i++) {
             placement_t *p=&placements[i];
@@ -14583,6 +14583,19 @@ static int beam_sound_origin(uint32_t device, float origin[3]) {
 #define beam_lights_follow() ((void)0)
 #define beam_sound_origin(device, origin) 0
 #endif
+/* #268 (her b2 boot: ROOM + LAMPS and MAX lit nothing in a cutscene; fine in play): the device a lamp object's functions read. In play the bound device, as before. In a
+ * baked scene the port read 0 for every device input, so a lamp driven by its machine's power was off, and ROOM + LAMPS, which takes the lamp glow bake out of the walls,
+ * left the room darker than ROOM. OpenCE has no cutscene case: a device exports its live state to its lights every tick (object_types.c:394
+ * device_export_function_values, devices.c:273-345; power from the power group, devices.c:426-445). So a machine row reads its device's real state (a baked scene binds
+ * every machine row, #143, a10 too since her 2026-11-10 lift; else the device of its script name), and a machine with no valid device the scenario's rest (power 1: no
+ * power group = on, devices.c devices_init). Not a machine: no device, as in play. */
+static const device_t *dyn_light_device(const placement_t *pl, int live) {
+    static const device_t rest = { .power = 1.0f, .power_group = -1, .position_group = -1 };
+    if (live) return pl->device >= 0 && pl->device < DEVICE_NAMES ? &devices.dev[pl->device] : NULL;
+    if (pl->kind != 5) return NULL;
+    const int d = pl->device >= 0 ? pl->device : pl->script_name;
+    return d >= 0 && d < DEVICE_NAMES && devices.dev[d].valid ? &devices.dev[d] : &rest;
+}
 static void dyn_frame_update(void) {
     CHEST_UPDATE();
     dyn_lights_on = 0;
@@ -14601,10 +14614,10 @@ static void dyn_frame_update(void) {
         dyn_set.present[i] = pl && !pl->absent;
         if (!dyn_set.present[i]) continue;
         const dynlight_object_def_t *o = &dyn_set.objects[i];
-        const device_t *dev = live && pl->device >= 0 && pl->device < DEVICE_NAMES ? &devices.dev[pl->device] : NULL;
+        const device_t *dev = dyn_light_device(pl, live);
         objfunc_device_t din;
         if (dev) device_function_inputs(dev, &din);
-        for (int k = 0; k < 4; k++)   /* no live device (a cutscene): its device inputs read 0 (HYPOTHESIS: the cutscene's machines are unpowered) */
+        for (int k = 0; k < 4; k++)   /* no device (not a machine): its device inputs read 0, as in play */
             dyn_set.incoming[i][k] = o->in_mode[k] ? (dev ? objfunc_device_input(o->in_mode[k], &din) : 0.0f) : o->in_const[k];
     }
     dynlight_update_functions(&dyn_set, ticks);
