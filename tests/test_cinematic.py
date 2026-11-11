@@ -77,6 +77,21 @@ def path_fixture():
     return header + scenes + events * 3, sidecar
 
 
+def pathz_fixture():
+    """#288: path_fixture with DCRP v2: floor track 0 rises 0.25 wu a tick under PATH 0 (value[4] = 1); PATH 1 has none (value[4] = 0) and starts where the
+    first ended, its height then held: (events bytes, sidecar bytes)."""
+    timeline, sidecar = path_fixture()
+    timeline = bytearray(timeline)
+    for i in range(12):
+        tick, op, arg, aux = struct.unpack_from("<4I", timeline, 72 + i * 48)
+        if (op, aux) == (19, 0):
+            struct.pack_into("<f", timeline, 72 + i * 48 + 16 + 16, 1.0)
+    sidecar = bytearray(sidecar)
+    struct.pack_into("<I", sidecar, 4, 2)
+    track = struct.pack("<I10h", 10, *[k * 64 for k in range(10)])   # 10 samples: 20 bytes, already a multiple of 4
+    return bytes(timeline), bytes(sidecar) + struct.pack("<I", 1) + track
+
+
 def animpath_fixture():
     """Custom animations that end under a path (OpenCE units.c:10492): actor 5 clip 3 of 10 frames at tick 0 then PATH 0 at tick 20, clip 4 of
     30 frames at tick 22; actor 6 clip 3 with no path, then at tick 55 a looping clip 5 of 12 frames (ANIMATION value[2] = 1: the magic seat's idle).
@@ -949,6 +964,14 @@ class CinematicTests(unittest.TestCase):
             damaged[-2] = 9            # a clip number past the path's clip count: the whole scene file is refused
             (tmp / "cinematic_paths.bin").write_bytes(bytes(damaged))
             subprocess.run([str(exe), str(path), "reject"], check=True)
+            timeline, sidecar = pathz_fixture()   # #288: DCRP v2, the floor track
+            path.write_bytes(timeline)
+            (tmp / "cinematic_paths.bin").write_bytes(sidecar)
+            subprocess.run([str(exe), str(path), "pathz"], check=True)
+            (tmp / "cinematic_paths.bin").write_bytes(sidecar[:-28] + struct.pack("<I", 0))   # v2 with no track: refused
+            subprocess.run([str(exe), str(path), "reject"], check=True)
+            (tmp / "cinematic_paths.bin").write_bytes(sidecar[:-28] + struct.pack("<I", 1) + struct.pack("<I9hxx", 9, *range(9)))   # a track shorter than its path: loads, not used
+            subprocess.run([str(exe), str(path), "pathz-ignored"], check=True)
             timeline, sidecar = animpath_fixture()
             path.write_bytes(timeline)
             (tmp / "cinematic_paths.bin").write_bytes(sidecar)

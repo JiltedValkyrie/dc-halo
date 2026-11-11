@@ -32,7 +32,8 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
   0 'DCN2', 4 node_count u16, 6 anim_count u16, 8 slots int16[28] (first person weapon animation slot -> animation, -1),
   64 parents int16[node_count] (root -1, parent < node; padded to 4), then anim_count x 48:
   name[32], frames u16, loop_frame u16, next s16, type u16 (0 base, 1 overlay, 2 replacement), data_offset u32,
-  left_foot u8, right_foot u8, 2 spare bytes (0). The foot frames are the antr animation's `left/right foot frame index`
+  left_foot u8, right_foot u8, spare u16 (bit 14 0x4000: the clip is world relative, antr flags bit 1 (#288); MP's mp_anims.py writes its keys below it).
+  The foot frames are the antr animation's `left/right foot frame index`
   (OpenCE units/bipeds.c biped_try_to_make_footsteps: a footstep when the clip frame equals one of them and the clip has
   either non-zero); a graph baked before this field existed decodes as 0 0, which is "no footstep" (src/anim.c anim_foot_frames)
   animation data: node flags (1 byte per node, padded to 4; bit0 rotation, bit1 translation animated),
@@ -164,6 +165,8 @@ MELEE_HEAD = struct.Struct("<4sHH")     # 8 bytes
 MELEE_ROW = struct.Struct("<16shH")     # 20 bytes
 MELEE_CHAIN = struct.Struct("<hhfHH")   # 12 bytes
 # DCMA: 011, the last free prefix (>= 0x20000000; bit 29 is set, so test_fp_rigs's hands-map predicate 'top bits 01 and bit 29 clear' skips it).
+WORLD_RELATIVE_BIT = 1          # antr animation flags (OpenCE models/model_animation_definitions.h:34 _animation_world_relative_bit)
+WORLD_RELATIVE_SPARE = 0x4000   # #288: the DCN2 entry's spare word bit for it (src/anim.c anim_world_relative); MP keys stay below (key + 1 <= 256, 0x8000 | throw index + 1)
 MOUTH_KEY = 0x60000000
 # DCAI: 0111, the 011 prefix of MOUTH_KEY with bit 28 set as MELEE_KEY does 001 (>= 0x20000000; bit 29 is set, so the hands-map predicate skips it; no antr tag index reaches bit 28).
 # Written only for FIREFIGHT_BODY_MAPS: every other map's anims.pak stays byte-identical.
@@ -298,8 +301,9 @@ def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flag
                     data += q16(a.rot[f, n]).tobytes()
                 if flags[n] & 2:
                     data += np.asarray(a.pos[f, n], "<f4").tobytes()
-        table.append(struct.pack("<32sHHhHIBBxx", a.name.encode("latin-1")[:31], a.frames, a.loop, new_index.get(a.next, -1), a.type, off,
-                                 getattr(a, "left_foot", 0) & 255, getattr(a, "right_foot", 0) & 255))   # clips without foot frames: 0 0
+        table.append(struct.pack("<32sHHhHIBBH", a.name.encode("latin-1")[:31], a.frames, a.loop, new_index.get(a.next, -1), a.type, off,
+                                 getattr(a, "left_foot", 0) & 255, getattr(a, "right_foot", 0) & 255,   # clips without foot frames: 0 0
+                                 WORLD_RELATIVE_SPARE if getattr(a, "flags", 0) >> WORLD_RELATIVE_BIT & 1 else 0))   # #288: d20 flood_captain, c20 index platform idles
     head = b"DCN2" + struct.pack("<HH", nn, len(usable)) + struct.pack("<28h", *slots)
     head += struct.pack("<%dh" % nn, *parents) + b"\0" * (table_off - 64 - nn * 2)
     return head + b"".join(table) + bytes(data), len(usable), [n for n, _ in nodes]

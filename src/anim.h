@@ -319,6 +319,9 @@ int anim_loop_frame(const anim_set_t *set, int anim);
  * tests `left || right` before comparing the frame, so a left foot on frame 0 counts when the right foot frame is not 0). Old data: 0 0. */
 int anim_foot_frames(const anim_set_t *set, int anim, int *left, int *right);
 int anim_is_overlay(const anim_set_t *set, int anim);
+/* #288: the clip is world relative (antr flags bit 1, OpenCE model_animation_definitions.h:34; DCN2 spare word 0x4000, convert_anims.py): node 0 is in world
+ * space and the object's position and facing are not applied (objects.c:2677, :2785, :2833 object_compute_node_matrices). Old data: 0. */
+int anim_world_relative(const anim_set_t *set, int anim);
 
 void anim_play(animator_t *a, int anim, int looping);
 void anim_update(const anim_set_t *set, animator_t *a, float dt);

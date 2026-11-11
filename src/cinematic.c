@@ -48,7 +48,8 @@ typedef struct { uint32_t tick, op, arg, aux; float value[8]; } event_t;
 _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
 /* campaign/cinematic_paths.bin 'DCRP' (beside cinematics.bin, optional): version 1, path count; per path samples u32, clip count u32, clip names
  * char[48] x count, then one 8 byte record per tick (x and y from the start in 1/1024 wu, yaw in pi / 32768 as i16, clip number, frame). A
- * scene without it keeps its actors' poses, as before. */
+ * scene without it keeps its actors' poses, as before. Version 2 (#288) adds after the paths: floor track count u32; per track samples u32, then
+ * one i16 per tick (the floor height from the PATH origin in 1/256 wu), padded to 4 bytes. A PATH event's value[4] = track + 1 (0 none). */
 #define CINE_PATH_NAME 48
 #define CINE_PATH_COUNT 64
 #define CINE_PATH_CLIPS 12
@@ -56,6 +57,11 @@ _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
 typedef struct { uint32_t samples, clip_count; char names[CINE_PATH_CLIPS][CINE_PATH_NAME]; uint8_t *data; } path_t;
 static path_t paths[CINE_PATH_COUNT];
 static uint32_t path_count;
+/* #288: the floor under a recorded walk (d20 captain: the Chief climbs 1.4 wu up the ramp to Keyes; a held height sank him into it). Baked per use,
+ * so a path walked from two places has two tracks; level.c's floor snap still looks 1 wu round it */
+#define CINE_ZTRACK_COUNT 64
+static int16_t *ztracks[CINE_ZTRACK_COUNT];
+static uint32_t ztrack_len[CINE_ZTRACK_COUNT], ztrack_count;
 /* campaign/cinematic_vpaths.bin 'DCCV' (beside cinematics.bin, optional): magic, version 1, path count u32; per path the byte size u32 and a DCVP v1 blob
  * (tools/assets/recorded_paths.py encode_path; vehicles spec P-C1 appendix "DCVP v1"), padded to 4 bytes.  Key positions are model origins (header flag 2).
  * Loaded into float positions (every key is a multiple of 1/128 wu, so the running sum is exact) and the raw quaternion shorts. */
@@ -118,6 +124,8 @@ void cinematic_unload(void) {
     cinematic_stop();
     for (uint32_t i = 0; i < path_count; ++i) free(paths[i].data);
     memset(paths, 0, sizeof(paths)); path_count = 0;
+    for (uint32_t i = 0; i < ztrack_count; ++i) free(ztracks[i]);
+    memset(ztracks, 0, sizeof(ztracks)); ztrack_count = 0;
     for (uint32_t i = 0; i < vpath_count; ++i) { free(vpaths[i].pos); free(vpaths[i].q); }
     memset(vpaths, 0, sizeof(vpaths)); vpath_count = 0;
     free(events); events = NULL; event_count = 0;
@@ -477,7 +485,7 @@ static int load_paths(const char *scene_file) {
     if (!file) return 0;
     uint32_t head[3];
     int result = -1;
-    if (fread(head, 4, 3, file) != 3 || memcmp(head, "DCRP", 4) || head[1] != 1 || head[2] > CINE_PATH_COUNT) goto done;
+    if (fread(head, 4, 3, file) != 3 || memcmp(head, "DCRP", 4) || (head[1] != 1 && head[1] != 2) || head[2] > CINE_PATH_COUNT) goto done;
     for (uint32_t i = 0; i < head[2]; ++i) {
         path_t *path = &paths[i];
         uint32_t counts[2];
@@ -489,6 +497,17 @@ static int load_paths(const char *scene_file) {
         path->data = malloc((size_t)counts[0] * 8);
         if (!path->data || fread(path->data, 8, counts[0], file) != counts[0]) goto done;
         for (uint32_t k = 0; k < counts[0]; ++k) if (path->data[k * 8 + 6] >= counts[1]) goto done;
+    }
+    if (head[1] == 2) {   /* #288: the floor tracks */
+        uint32_t count, samples;
+        if (fread(&count, 4, 1, file) != 1 || !count || count > CINE_ZTRACK_COUNT) goto done;
+        for (uint32_t i = 0; i < count; ++i) {
+            if (fread(&samples, 4, 1, file) != 1 || !samples || samples > CINE_PATH_TICKS) goto done;
+            ztracks[i] = malloc((size_t)samples * 2 + 2);
+            if (!ztracks[i]) goto done;
+            ztrack_len[i] = samples; ztrack_count = i + 1;   /* from here unload frees this one too */
+            if (fread(ztracks[i], 2, (samples + 1) & ~1u, file) != ((samples + 1) & ~1u)) goto done;   /* the i16s and their pad to 4 bytes */
+        }
     }
     result = fgetc(file) == EOF && !ferror(file) ? 0 : -1;
 done:
@@ -727,7 +746,7 @@ static int apply(const event_t *e) {
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
         actor->representation = 0; actor->lod = 0; actor->hidden = 0; actor->shadow_hero = 0; actor->detach_pending = 0;
         actor->offset[0] = actor->offset[1] = actor->offset[2] = actor->offset[3] = 0;
-        actor->path = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
+        actor->path = -1; actor->path_z = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
         actor->animation_turn = 0; actor->path_turn = 0;
         actor->mouth_aperture = 0.0f; actor->emotion1 = 0;
         actor->vpath = -1; actor->vpath_start = 0;
@@ -835,6 +854,8 @@ static int apply(const event_t *e) {
         if (actor && e->aux < path_count) {
             actor->path = (int16_t)e->aux; actor->path_start = (float)e->tick; actor->path_turn = 0;   /* #144: a new path faces as recorded */
             memcpy(actor->path_origin, actor->position, 12);   /* where the unit stands now: a path may follow another */
+            const int z = e->value[4] >= 1.0f && e->value[4] <= (float)ztrack_count ? (int)e->value[4] - 1 : -1;   /* #288: its floor track, baked for this origin */
+            actor->path_z = (int16_t)(z >= 0 && ztrack_len[z] == paths[e->aux].samples ? z : -1);
         }
         break;
     case OP_ATTACH:
@@ -1024,6 +1045,10 @@ static void update_paths(float ticks) {
         a->position[0] = a->path_origin[0] + ((float)s0[0] + ((float)s1[0] - (float)s0[0]) * fraction) * (1.0f / 1024.0f);
         a->position[1] = a->path_origin[1] + ((float)s0[1] + ((float)s1[1] - (float)s0[1]) * fraction) * (1.0f / 1024.0f);
         a->position[2] = a->path_origin[2];
+        if (a->path_z >= 0 && (uint32_t)a->path_z < ztrack_count) {   /* #288: the baked floor (ramps, steps); without one the height is held */
+            const int16_t *z = ztracks[a->path_z];
+            a->position[2] += shz_lerpf((float)z[i], (float)z[i < last ? i + 1 : i], fraction) * (1.0f / 256.0f);
+        }
         float yaw0 = (float)s0[2] * (3.14159265f / 32768.0f), delta = (float)s1[2] * (3.14159265f / 32768.0f) - yaw0;
         while (delta > 3.14159265f) delta -= 6.28318531f;
         while (delta < -3.14159265f) delta += 6.28318531f;

@@ -150,6 +150,22 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && (!strcmp(argv[2], "pathz") || !strcmp(argv[2], "pathz-ignored"))) {
+        /* #288 tests/test_cinematic.py pathz_fixture: path_fixture with floor track 0 (+0.25 wu a tick) under PATH 0; PATH 1 has no track and starts where the
+         * first ended (z 3 + 9 x 0.25), its height held. pathz-ignored: the track is 9 samples for a 10 sample path, so it is not used */
+        const int used = !strcmp(argv[2], "pathz");
+        assert(cinematic_start(0) == 0);
+        assert(cinematic_update(2.0f / 30.0f) == 1);   /* tick 2: the path begins */
+        assert(actor_of(5)->path == 0 && actor_of(5)->path_z == (used ? 0 : -1));
+        assert(cinematic_update(2.5f / 30.0f) == 1);   /* tick 4.5: 2.5 samples in */
+        const cinematic_actor_t *a = actor_of(5);
+        assert(fabsf(a->position[0] - (1.0f + 1.25f)) < 1e-3f && fabsf(a->position[2] - (used ? 3.0f + 2.5f * 0.25f : 3.0f)) < 1e-3f);
+        assert(cinematic_update(8.0f / 30.0f) == 1);   /* tick 12.5: the second path, from the first one's end */
+        a = actor_of(5);
+        assert(a->path == 1 && a->path_z == -1 && fabsf(a->position[2] - (used ? 3.0f + 9.0f * 0.25f : 3.0f)) < 1e-3f);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "animpath")) {
         /* tests/test_cinematic.py animpath_fixture: actor 5 plays clip 3 (10 frames) from tick 0 and gets PATH 0 at tick 20 (OpenCE: the user animation ended
          * at tick 9, units.c:10492, the recording's move clip drives it); actor 6 plays the same clip with no path and holds it; actor 5 plays clip 4
