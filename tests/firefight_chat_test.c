@@ -402,15 +402,17 @@ int main(int argc, char **argv) {
     /* the wheel's input from the live map */
     controls_map_t map;
     controls_scheme_defaults(&map, SCHEME_DUAL_STICK);
-    CHECK(ffc_wheel_pad(&map) == PAD_DUP);   /* "D-pad up unused" */
+    CHECK(ffc_wheel_pad(&map) == -1);   /* #292: D-pad up is the flashlight on DUAL STICK now: no free direction, the wheel is HOLD B (B is only the melee) */
     char hint[32];
     CHECK(ffc_wheel_b(&map));   /* DUAL STICK: B is only the melee: HOLD B is the wheel */
     ffc_wheel_hint_text(&map, hint, sizeof(hint)); CHECK(!strcmp(hint, "HOLD B"));
+    controls_bind(&map, ACT_FLASHLIGHT, 0, 0);   /* the light taken off the D-pad up (a remap): it is the free direction again */
+    CHECK(ffc_wheel_pad(&map) == PAD_DUP);
     controls_bind(&map, ACT_JUMP, 1, IN_PAD + PAD_DUP);   /* a remap that takes the D-pad up: the next free direction, or START */
     CHECK(ffc_wheel_pad(&map) != PAD_DUP);
     controls_scheme_defaults(&map, SCHEME_CLASSIC);
-    CHECK(ffc_wheel_pad(&map) == -1 && ffc_wheel_b(&map));   /* CLASSIC: B is the melee too */
-    ffc_wheel_hint_text(&map, hint, sizeof(hint)); CHECK(!strcmp(hint, "HOLD B"));
+    CHECK(ffc_wheel_pad(&map) == -1 && !ffc_wheel_b(&map));   /* #292 CLASSIC: B is the melee AND the flashlight hold: never the wheel (HOLD START, like SOUTHPAW) */
+    ffc_wheel_hint_text(&map, hint, sizeof(hint)); CHECK(!strcmp(hint, "HOLD START"));
     controls_scheme_defaults(&map, SCHEME_FACE_MOVE);
     CHECK(ffc_wheel_pad(&map) == -1 && !ffc_wheel_b(&map));   /* SOUTHPAW: B walks (strafe right): never the wheel */
     ffc_wheel_hint_text(&map, hint, sizeof(hint)); CHECK(!strcmp(hint, "HOLD START"));
@@ -423,8 +425,12 @@ int main(int argc, char **argv) {
         ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(!strcmp(line, "HOLD B: CHAT WHEEL   (A QUICK TAP: MELEE)"));
         ffc_chat_help_line(&map, line, sizeof(line)); CHECK(strstr(line, "HOLD B") && strstr(line, "STICK PICKS") && strstr(line, "A TAP OF B IS STILL THE MELEE"));
         CHECK(rec_width(NULL, MW_FONT_SMALL, line, 70) <= 530);
-        controls_bind(&map, ACT_JUMP, 1, IN_PAD + PAD_B);   /* B bound to a second thing: not the wheel any more; the free D-pad direction (UP) is */
+        controls_bind(&map, ACT_JUMP, 1, IN_PAD + PAD_B);   /* B bound to a second thing: not the wheel any more; D-pad up is the flashlight (#292), so START held */
         CHECK(!ffc_wheel_b(&map));
+        ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(!strcmp(line, "HOLD START: CHAT WHEEL   (A QUICK TAP: MENU)"));
+        ffc_chat_help_line(&map, line, sizeof(line)); CHECK(strstr(line, "HOLD START 1/3 S") && strstr(line, "STICK PICKS") && strstr(line, "A TAP OPENS THIS MENU"));
+        controls_scheme_defaults(&map, SCHEME_DUAL_STICK);
+        controls_bind(&map, ACT_FLASHLIGHT, 0, 0); controls_bind(&map, ACT_JUMP, 1, IN_PAD + PAD_B);   /* the light remapped away and B taken: D-pad UP is the free direction again */
         ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(!strcmp(line, "HOLD D-PAD UP: CHAT WHEEL   (START: MENU)"));
         ffc_chat_help_line(&map, line, sizeof(line)); CHECK(strstr(line, "HOLD D-PAD UP") && strstr(line, "STICK PICKS") && strstr(line, "START OPENS THIS MENU"));
         CHECK(rec_width(NULL, MW_FONT_SMALL, line, 70) <= 530);
@@ -440,7 +446,7 @@ int main(int argc, char **argv) {
         CHECK(rec_width(NULL, MW_FONT_SMALL, line, 70) <= 530);
         ffc_chat_hint_line(&map, 1, line, sizeof(line)); CHECK(!strcmp(line, "T OR ENTER: CHAT"));
         controls_scheme_defaults(&map, SCHEME_CLASSIC);
-        ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(strstr(line, "HOLD B"));
+        ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(strstr(line, "HOLD START") && !strstr(line, "HOLD B"));   /* #292 */
         controls_scheme_defaults(&map, SCHEME_DUAL_STICK);
         controls_bind(&map, ACT_JUMP, 1, IN_PAD + PAD_DUP);   /* a remap: the next free direction is named, not UP; B is still the wheel */
         ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(strstr(line, "HOLD B"));

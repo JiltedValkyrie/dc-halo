@@ -27,8 +27,11 @@
 #endif
 #if LEVEL_COLD_SIZE
 #define LEVEL_COLD __attribute__((cold))
+/* sh-elf-gcc 15.2 ICE (gen_reg_rtx in reload, thruster_cast) in the cold build once level.c grew past #300's few bytes (gate run b57bfa7a, bisected to 29bc029d): the function the ICE names is marked hot there; the default build is untouched. */
+#define LEVEL_COLD_ICE_GUARD __attribute__((hot))
 #else
 #define LEVEL_COLD
+#define LEVEL_COLD_ICE_GUARD
 #endif
 #if LEVEL_MODELS_O3
 #define LEVEL_DISPLAY __attribute__((noinline))

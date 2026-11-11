@@ -29630,7 +29630,7 @@ static float thruster_rand(void) {
 }
 /* One thruster: the ray and, on a hit, the effect. Returns 1 when it cast a ray, 2 when it also started the effect (a separate function: the register pressure of one big loop made gcc ICE
  * elsewhere in this file, and the caller's budget needs the answer). */
-static __attribute__((noinline)) int thruster_cast(const vehicle_pose_t *vp, const model_t *m, unsigned row, int foot, float power, int ridden) {
+static __attribute__((noinline)) LEVEL_COLD_ICE_GUARD int thruster_cast(const vehicle_pose_t *vp, const model_t *m, unsigned row, int foot, float power, int ridden) {
     unsigned node;
     anim_mat_t marker, bind, local;
     if (!vehicle_marker(m, (int)row, &node, &marker)) return 0;
