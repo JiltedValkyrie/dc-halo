@@ -1713,6 +1713,7 @@ static float chief_light_ticks;      /* game ticks owed to flashlight_unit_tick 
 static uint8_t chief_light_toggle;   /* a press waiting for the next tick */
 static float head_power;             /* the luminance switch's own ramp: the Warthog headlights */
 static uint32_t flash_snd = WPN_NONE;   /* the cyborg's integrated_light_toggle_effect sound (effect weapons\assault rifle\effects\flashlight, sound weapons\assault rifle\flashlight); pickup_sounds_find */
+static float look_diag_k = AIM_LOOK_DIAG_K;   /* #266 b3: aim_look_square's blend; video_apply_options (the DEBUG > TOOLS LOOK DIAGONAL row on a dev image) */
 static uint64_t flash_last_ms;       /* 0 after load / pause so the first dt is 0 (OpenCE power only advances on game ticks) */
 /* The regular flashlight term is evaluated at BSP vertices. Big, dark floor and ceiling triangles can have no vertex near the
  * crosshair, so add one cheap, surface-bound splash at the ray hit. It follows the same render-camera forward that OpenCE gives
@@ -25999,6 +26000,7 @@ static float dd_map_ceiling(void) {
 static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < DYN_START_PCT ? c : DYN_START_PCT; }
 static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
+    look_diag_k = AIM_LOOK_DIAG_K + (video && menu_dev_image && !mp_mode ? (float)video->look_diag * AIM_LOOK_DIAG_STEP : 0.0f);   /* #266 b3 LOOK DIAGONAL (dev images, the campaign, this session) */
     flashlight_look_steps(video && menu_dev_image && !mp_mode ? video->flash_tune : NULL);   /* F-FLASH-TUNE: the DEBUG > RENDER rows (dev images, the campaign, this session); else the release look */
     {   /* F-LIGHT-MODES: the lamp rows (dev images, the campaign, this session), else their defaults */
         const int tune = video && menu_dev_image && !mp_mode;
@@ -40168,7 +40170,7 @@ resident_fallback:
                 else aim_pitch_held = 0.0f;
                 {   /* #266: OpenCE's square stretch of a look stick and its look_scale on a diagonal (aim_look_square); keys, the D-pad and a mixed pair take the look_scale only */
                     float sq[2] = { yin, pin };
-                    aim_look_square(sq, !(co.digital & (1u << ACT_LOOK_LEFT | 1u << ACT_LOOK_RIGHT | 1u << ACT_LOOK_UP | 1u << ACT_LOOK_DOWN)));
+                    aim_look_square(sq, !(co.digital & (1u << ACT_LOOK_LEFT | 1u << ACT_LOOK_RIGHT | 1u << ACT_LOOK_UP | 1u << ACT_LOOK_DOWN)), look_diag_k);
                     yin = sq[0]; pin = sq[1];
                 }
                 pin *= pitch_sign;
