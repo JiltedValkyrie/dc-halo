@@ -486,6 +486,7 @@ SH4DER_FALLBACK = (0.0, 1.0, 1.0)   # the sword light's tag colour (ligh 'energy
 # Scoped to this one shader and to the builds that place the alert_light model (Lead 2026-11-08: d40 and the wizard test map too, the same hollow lens).
 # Every other build keeps the old output (no flag). a10's obj-light lock is map-less white and stays as it was.
 SHADER_FLAT = 1 << 24
+SHADER_SKY_WATER = 1 << 28   # #296: a swat shader of a SKY model (a30's `water dusk`, the ocean below the horizon): src/level.c gsky_load draws it opaque (the translucent dark blend read as no ocean)
 FLAT_SOSO_SHADERS = ("levels\\a10\\shaders\\light siren",)
 FLAT_SOSO_MAPS = ("a10", "d40", "wizard")
 CC_BITMAP_MODELS = ("characters\\elite\\elite", "characters\\grunt\\grunt", "characters\\elite\\elite_special\\elite_special",
@@ -702,6 +703,11 @@ def flat_colour(sh):
         return None
     r, g, b = (max(0, min(255, round(c * 255))) for c in lo)
     return r | g << 8 | b << 16
+
+
+def sky_water(tag, sh):
+    """#296: a swat (water) shader on a sky model (tag path under sky\): the sky's ocean."""
+    return bool(sh and getattr(sh, "tag", None) and getattr(sh, "cls", None) == "swat" and (tag.path or "").startswith("sky\\"))
 
 
 def numeric_flags(sh):
@@ -1370,7 +1376,7 @@ def convert(m, tag, only_low=False):
     is_meter = lambda sh: GALLERY and sh is not None and sh.tag is not None and sh.cls == "smet" and bool(sh.tag.node["map"])  # noqa: E731
     sec["shaders"] = b"".join(struct.pack("<IHHII", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), kind_map(s["shader"])[1],
                      flat_of[i] if i in flat_of else cut_base[i] if i in cut_base else 0xFFFFFFFF if kind_map(s["shader"])[0] is None else kind_map(s["shader"])[0],
-                     sides(i, s) | numeric_flags(s["shader"]) | (SHADER_METER if is_meter(s["shader"]) else 0) | (SHADER_FLAT if i in flat_of else 0) | ((SHADER_CC | cc_src[i] << 16) if i in cc_src else 0) |
+                     sides(i, s) | numeric_flags(s["shader"]) | (SHADER_METER if is_meter(s["shader"]) else 0) | (SHADER_FLAT if i in flat_of else 0) | (SHADER_SKY_WATER if sky_water(tag, s["shader"]) else 0) | ((SHADER_CC | cc_src[i] << 16) if i in cc_src else 0) |
                      ((SHADER_CC_MAP | cc_map[i] << 16) if i in cc_map else 0) | ((SHADER_SH4DER | sh4der_effect(s["shader"]) << 20) if sh4der_effect(s["shader"]) else 0))
                      for i, s in enumerate(shaders))
     sec["geoms"] = b"".join(struct.pack("<HH4x", f, c) for f, c in out_geoms)
