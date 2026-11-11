@@ -26666,6 +26666,8 @@ static void load_sky_mesh(int sky, const char *name) {
     sky_mesh_ready[sky] = 1;
 }
 
+static float space_znear = .001f;   /* #296: the near plane of space_planet_triangle (gsky_draw: 1 / sky_inv_cap); the planets and the sun glow keep .001 */
+static float space_inv_cap = SKY_INV_MAX * 1.6f;   /* #296: space_emit's clamp of the 1/w (gsky_draw: the cap itself, so it never bites) */
 /* One already clipped sky triangle to the TA. */
 static void space_emit(const float *a, const float *b, const float *c, uint32_t argb, float depth) {
     const float *corners[3] = { a, b, c };
@@ -26686,7 +26688,7 @@ static void space_emit(const float *a, const float *b, const float *c, uint32_t 
          * all reciprocals equally: preserve UVs, keep sky behind space
          * models. The band is in sky_depth.h (the old 1e-12 .. 1e-9 was below the PVR's background plane: no sky on the console); inv is
          * clamped to SKY_INV_MAX x 1.6 so a sliver clipped at the near plane (inv up to 1000) cannot reach in front of the world. */
-        out->z = (sky_depth_legacy || inv < SKY_INV_MAX * 1.6f ? inv : SKY_INV_MAX * 1.6f) * zd;
+        out->z = (sky_depth_legacy || inv < space_inv_cap ? inv : space_inv_cap) * zd;
         sky_stat_z(out->z);
         out->u = v[3]; out->v = v[4];
         pvr_dr_commit(out);
@@ -26702,7 +26704,7 @@ static void space_planet_triangle(const float *a, const float *b, const float *c
         unsigned oc[3];
         for (int k = 0; k < 3; k++) {
             float x = tri[k][0], y = tri[k][1], z = tri[k][2];
-            oc[k] = (z < .001f) | ((x < -frustum_x * z) << 1) | ((x > frustum_x * z) << 2) | ((y < -frustum_y * z) << 3) | ((y > frustum_y * z) << 4);
+            oc[k] = (z < space_znear) | ((x < -frustum_x * z) << 1) | ((x > frustum_x * z) << 2) | ((y < -frustum_y * z) << 3) | ((y > frustum_y * z) << 4);
         }
         if (oc[0] & oc[1] & oc[2]) return;
         if (!(oc[0] | oc[1] | oc[2])) { space_emit(a, b, c, argb, depth); return; }
@@ -26715,12 +26717,12 @@ static void space_planet_triangle(const float *a, const float *b, const float *c
      * dividing by depth, or the planet stretches across the screen. */
     for (int j = 0; j < 3; j++) {
         const float *cur = in[j];
-        int old_in = last[2] >= .001f, new_in = cur[2] >= .001f;
+        int old_in = last[2] >= space_znear, new_in = cur[2] >= space_znear;
         if (old_in != new_in) {
-            float t = (.001f - last[2]) * shz_invf(cur[2] - last[2]);
+            float t = (space_znear - last[2]) * shz_invf(cur[2] - last[2]);
             for (int k = 0; k < XF_STRIDE; k++)
                 poly[count][k] = shz_lerpf(last[k], cur[k], t);
-            poly[count++][2] = .001f;
+            poly[count++][2] = space_znear;
         }
         if (new_in) memcpy(poly[count++], cur, XF_STRIDE * sizeof(float));
         last = cur;
@@ -26994,38 +26996,32 @@ static void gsky_load(int sky) {
     }
     free(d);
     if (radius <= 0.0f || !ni) { gsky_free(); gsky.sky = sky; return; }
-#if DCE_MULTIPLAYER
-    /* A match: each part to its own unit radius. z = 1 / view z x the part's order (sky_depth.h), so with one shared scale a large mesh sorted behind a small one whatever its order: Threshold (radius 86575, order 2) behind the dome (27777 or less, order 1), hidden once the dome is solid (F-MP-SKY-DOME). Same directions, uniform per part, so the picture does not change. */
-    if (mp_mode) {
+    /* #296: a match AND the campaign (it kept one shared radius until b6): each part to its own unit radius. z = 1 / view z x the part's order (sky_depth.h), so with one shared scale a large mesh sorted behind a small one whatever its order: Threshold (radius 86575, order 2) behind the dome (27777 or less, order 1), hidden once the dome is solid (F-MP-SKY-DOME). Same directions, uniform per part, so the picture does not change. */
+    {
         for (unsigned p = 0; p < gsky.np; p++) {
             const gsky_part_t *gp = &gsky.part[p];
-            if (gp->sheen) continue;   /* its ring's vertices */
+            if (gp->sheen) continue;   /* it shares its ring's vertices (gsky_sheen): scaled once, with the ring */
             float r2 = 0.0f;
             for (unsigned i = gp->v0; i < (unsigned)gp->v0 + gp->vn; i++) { shz_vec3_t q = shz_vec3_init(gsky.v[i][0], gsky.v[i][1], gsky.v[i][2]); const float d = shz_vec3_dot(q, q); if (d > r2) r2 = d; }
             const float part_inv = r2 > 0.0f ? shz_invf(shz_sqrtf(r2)) : 0.0f;
             for (unsigned i = gp->v0; i < (unsigned)gp->v0 + gp->vn; i++) for (int c = 0; c < 3; c++) gsky.v[i][c] *= part_inv;
         }
-    } else {
-#endif
-    float inv = shz_invf(radius);
-    for (unsigned i = 0; i < nv; i++)
-        for (int c = 0; c < 3; c++) gsky.v[i][c] *= inv;
-#if DCE_MULTIPLAYER
     }
-#endif
     gsky.nv = (uint16_t)nv;
     gsky.ni = (uint16_t)ni;
     {   /* the console log of the sky that will draw (the SKY row in VERBOSE has the per frame numbers) */
         unsigned tr = 0;
         for (unsigned i = 0; i < gsky.np; i++) tr += gsky.part[i].blended;
-        printf("SKY: sky %d %u parts (%u op, %u tr) %u verts %u tris, %u without texture, depth %s zclip %g\n", sky, (unsigned)gsky.np, (unsigned)gsky.np - tr, tr,
-               (unsigned)nv, (unsigned)ni / 3u, (unsigned)sky_skipped, sky_depth_legacy ? "legacy" : "safe", (double)sky_zclip(sky_depth_legacy));
+        printf("SKY: sky %d %u parts (%u op, %u tr) %u verts %u tris, %u without texture, depth %s zclip %g, near 1/%g (#296)\n", sky, (unsigned)gsky.np, (unsigned)gsky.np - tr, tr,
+               (unsigned)nv, (unsigned)ni / 3u, (unsigned)sky_skipped, sky_depth_legacy ? "legacy" : "safe", (double)sky_zclip(sky_depth_legacy), (double)sky_inv_cap(gsky.np));
     }
 }
 
 static int gsky_xf_frame;   /* gsky.xv holds this frame's view-space vertices (render_world clears it): the opaque and the translucent pass share one transform */
 static void gsky_draw(int blended) {
     if (!gsky.nv || sky_index != gsky.sky) return;
+    const float cap = sky_inv_cap(gsky.np);   /* #296 */
+    space_znear = 1.0f / cap; space_inv_cap = cap;
     if (!gsky_xf_frame) {
         for (unsigned i = 0; i < gsky.nv; i++) {   /* camera rotation only: the sky never moves */
             for (int k = 0; k < 3; k++) {
@@ -27057,10 +27053,11 @@ static void gsky_draw(int blended) {
         sky_stat.parts++;
         for (unsigned t = gp->first; t + 2 < (unsigned)gp->first + gp->count; t += 3) {
             const float *a = gsky.xv[gsky.idx[t]], *b = gsky.xv[gsky.idx[t + 1]], *c = gsky.xv[gsky.idx[t + 2]];
-            if (a[2] < .001f && b[2] < .001f && c[2] < .001f) continue;   /* behind the eye */
+            if (a[2] < space_znear && b[2] < space_znear && c[2] < space_znear) continue;   /* behind the eye */
             space_planet_triangle(a, b, c, gp->sheen ? 0 : 0xffffffff, depth);
         }
     }
+    space_znear = .001f; space_inv_cap = SKY_INV_MAX * 1.6f;   /* the planets and the sun glow: as before */
 }
 
 static int sky_mesh_detail(void) {
