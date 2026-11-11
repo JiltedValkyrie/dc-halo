@@ -14493,7 +14493,7 @@ static void dyn_frame_finish(void) {
     }
     dyn_fade_apply();   /* #260: after every push, so the cap ranks the whole list */
     dyn_lights_on = live && dyn_frame.count > 0;   /* the world's chunks and everything below keep their rule: ROOM LIGHT bakes the lamps into the walls */
-    dyn_obj_lights = dyn_frame.count > 0;
+    dyn_obj_lights = dyn_frame.count > 0 && !(live && cinematic_on && !cinema_mode);   /* #294 extension (her x20 question): in an in-level cinematic at FULL the objects take no live point light, the moving lamps do not sweep Chief and Cortana; render only, nothing re-baked, the walls keep their lights, her setting is untouched and gameplay is as before */
 }
 
 /* Once a frame (render_world): the objects' incoming values (the device function modes, devices.c:273-350, else the exported constant), their

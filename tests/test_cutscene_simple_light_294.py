@@ -23,6 +23,12 @@ class CutsceneSimpleLight(unittest.TestCase):
         self.assertIn("cinema_mode=0;camera_roll=0;", scene)         # the scene's end clears it: the next level start's video_setup (before load_assets) reads her setting
         self.assertIn("video_setup(video);   /* before load_assets", level)
 
+    def test_in_level_cinematic_takes_no_object_light(self):
+        """The x20 extension (her question, Lead's order): render only, at FULL, in a cinematic of a running level."""
+        level = read("src/level.c")
+        self.assertIn("dyn_obj_lights = dyn_frame.count > 0 && !(live && cinematic_on && !cinema_mode);", level)
+        self.assertIn("dyn_lights_on = live && dyn_frame.count > 0;", level)   # the walls keep their lights
+
     def test_text(self):
         self.assertIn("Cutscenes always use Simple.", read("docs/GAME_GUIDE.md"))
         self.assertIn("#294 (her ask 2026-11-11", read("docs/CONTROLS.md"))
