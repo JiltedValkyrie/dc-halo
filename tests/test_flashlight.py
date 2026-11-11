@@ -31,9 +31,9 @@ class FlashlightTests(unittest.TestCase):
     def test_beam_colour_in_one_place(self):
         """F-FLASH-LOOK (her order 2026-11-10): half the strength, a little amber. Every place that adds the beam goes through flashlight_add."""
         head = (ROOT / "src/flashlight.h").read_text(encoding="utf8")
-        self.assertIn("#define FLASHLIGHT_STRENGTH 0.425f", head)
-        self.assertIn("#define FLASHLIGHT_TINT_G 0.96f", head)
-        self.assertIn("#define FLASHLIGHT_TINT_B 0.88f", head)
+        self.assertIn("#define FLASHLIGHT_STRENGTH 0.85f", head)
+        self.assertIn("#define FLASHLIGHT_TINT_G 0.94f", head)
+        self.assertIn("#define FLASHLIGHT_TINT_B 0.82f", head)
         text = (ROOT / "src/level.c").read_text(encoding="utf8")
         self.assertEqual(text.count("flashlight_add(f, &r, &g, &b);"), 4)
         self.assertEqual(text.count("flashlight_term(&flash, p.x, p.y, p.z)"), 4)
@@ -43,12 +43,12 @@ class FlashlightTests(unittest.TestCase):
         """F-FLASH-TUNE (her order 2026-11-10): the DEBUG > RENDER flashlight rows. Defaults = the release look, no save byte, the campaign's dev images only."""
         tune = (ROOT / "src/flashlight_tune.h").read_text(encoding="utf8")
         self.assertIn("{ 10, 4, { 6, 8, 10, 12, 14, 16, 18, 20, 24, 28 } },", tune)   # default 14 degrees (SPOT A)
-        self.assertIn("{ 11, 5, { 16, 18, 20, 22, 26, 30, 35, 40, 45, 50, 60 } },", tune)   # default 30 degrees
-        self.assertIn("{ 20, 45, 6, FLT_ANY, FLT_ANY }, { 14, 30, 7, FLT_ANY, FLT_ANY }, { 14, 22, 6, 150, 200 }, { 10, 22, 4, FLT_ANY, FLT_ANY } };", tune)
-        self.assertIn("enum { FLT_BEAM_XBOX, FLT_BEAM_SPOT_A, FLT_BEAM_SPOT_C, FLT_BEAM_SPOT_B, FLT_BEAMS };", tune)   # SPOT C a choice; SPOT A the default (step 0)
+        self.assertIn("{ 11, 3, { 16, 18, 20, 22, 26, 30, 35, 40, 45, 50, 60 } },", tune)   # default 22 degrees (SPOT C, her "Default C" 2026-11-11, #295)
+        self.assertIn("{ 14, 30, 7, 50, 50 }, { 14, 22, 6, FLT_ANY, FLT_ANY },", tune)
+        self.assertIn("enum { FLT_BEAM_XBOX, FLT_BEAM_SPOT_A, FLT_BEAM_SPOT_C, FLT_BEAM_SPOT_B, FLT_BEAMS };", tune)   # SPOT C the default (step 0, #295); SPOT A a choice
         head = (ROOT / "src/flashlight.h").read_text(encoding="utf8")
-        for line in ("#define FLASHLIGHT_RADIUS 7.0f", "#define FLASHLIGHT_COS2_OUTER 0.75f", "#define FLASHLIGHT_COS2_INNER 0.941474f"):
-            self.assertIn(line, head)   # SPOT A is the release look (her pick 2026-11-10)
+        for line in ("#define FLASHLIGHT_RADIUS 6.0f", "#define FLASHLIGHT_COS2_OUTER 0.859670f", "#define FLASHLIGHT_COS2_INNER 0.941474f"):
+            self.assertIn(line, head)   # SPOT C is the release look (her "Default C" 2026-11-11, #295)
         self.assertNotIn("#include <sh4zam", tune)   # portable: menu.c and the host menu tests read it
         settings = (ROOT / "src/settings.c").read_text(encoding="utf8")
         self.assertNotIn("flash_tune", settings)

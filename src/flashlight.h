@@ -23,26 +23,26 @@
  * light ends at 30, reach 7 wu (#275; 5 before). The tag's cone is the XBOX step of the DEBUG > RENDER FLASHLIGHT BEAM row (flashlight_tune.h, dev images). */
 /* The six look values are #ifndef only so tests/test_bsp_stream.py's pre-merge pin can build with the pre-look ones (-D); the game never sets them. */
 #ifndef FLASHLIGHT_RADIUS
-#define FLASHLIGHT_RADIUS 7.0f           /* world units (~21 m), the near add's reach (= SH4DER_TORCH_NEAR_WU); the tag: 6.0; was 5.0 before #275 */
+#define FLASHLIGHT_RADIUS 6.0f           /* world units (~18 m), the near add's reach; the tag: 6.0. SPOT C, her pick 2026-11-11 on b6 ("Default C"); 7.0 (SPOT A) before */
 #endif
 /* #275: the aim-spot blob's ray (level.c aim_fwd) keeps the old 5 wu: the blob is unchanged by the torch. */
 #define FLASHLIGHT_SPOT_REACH 5.0f
 #ifndef FLASHLIGHT_COS2_OUTER
-#define FLASHLIGHT_COS2_OUTER 0.75f      /* cos^2 30 degrees; the tag: 45 degrees (0.50) */
+#define FLASHLIGHT_COS2_OUTER 0.859670f  /* cos^2 22 degrees (SPOT C; 30 degrees, 0.75, before); the tag: 45 degrees (0.50) */
 #endif
 #ifndef FLASHLIGHT_COS2_INNER
 #define FLASHLIGHT_COS2_INNER 0.941474f  /* cos^2 14 degrees; the tag: 20 degrees (0.883) */
 #endif
 /* Dreamcast choices (no OpenCE source): */
 #ifndef FLASHLIGHT_STRENGTH
-#define FLASHLIGHT_STRENGTH 0.425f       /* peak added to the red channel (a vertex-colour beam, not N.L diffuse); her order 2026-11-10: half of the 0.85 before */
+#define FLASHLIGHT_STRENGTH 0.85f        /* peak added to the red channel (a vertex-colour beam, not N.L diffuse); SPOT C: 200 % of the 0.425 of 2026-11-10 */
 #endif
 /* Halo: DCE DEPARTURE (her order 2026-11-10: "a little more amber, only just"): the tag's colour is white; green and blue take this share of the beam. */
 #ifndef FLASHLIGHT_TINT_G
-#define FLASHLIGHT_TINT_G 0.96f
+#define FLASHLIGHT_TINT_G 0.94f
 #endif
 #ifndef FLASHLIGHT_TINT_B
-#define FLASHLIGHT_TINT_B 0.88f
+#define FLASHLIGHT_TINT_B 0.82f
 #endif
 #define FLASHLIGHT_FLOOR 0.10f           /* ambient: the brightest channel of a lit vertex is at least this; OFF by default (level.c AMBIENT_FLOOR_ON, F-AMBIENT-FLOOR: OpenCE has none) */
 #define FLASHLIGHT_NEAR 3.0f             /* world units: the baked light measured for the auto switch */

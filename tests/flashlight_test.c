@@ -157,13 +157,13 @@ static void test_term(void) {
     float on_axis = flashlight_term(&f, 0, 0, 1.0f);
     CHECK(on_axis > 0.0f);
     CHECK(on_axis <= FLASHLIGHT_STRENGTH + EPS);
-    CHECK(fabsf(FLASHLIGHT_STRENGTH - 0.425f) < 1e-6f);   /* her order 2026-11-10: half of 0.85 */
+    CHECK(fabsf(FLASHLIGHT_STRENGTH - 0.85f) < 1e-6f);   /* SPOT C, her "Default C" 2026-11-11 (#295) */
     CHECK(fabsf(flashlight_term(&f, 0, 0, 0.0f) - FLASHLIGHT_STRENGTH) < EPS);   /* full at the eye */
     {   /* the beam's colour: red whole, green and blue a little under it (amber, only just) */
         float r = 0.10f, g = 0.20f, b = 0.30f;
         flashlight_add(0.5f, &r, &g, &b);
         CHECK(fabsf(r - 0.60f) < 1e-6f && fabsf(g - (0.20f + 0.5f * FLASHLIGHT_TINT_G)) < 1e-6f && fabsf(b - (0.30f + 0.5f * FLASHLIGHT_TINT_B)) < 1e-6f);
-        CHECK(1.0f > FLASHLIGHT_TINT_G && FLASHLIGHT_TINT_G > FLASHLIGHT_TINT_B && FLASHLIGHT_TINT_B >= 0.85f);   /* warm, never orange */
+        CHECK(1.0f > FLASHLIGHT_TINT_G && FLASHLIGHT_TINT_G > FLASHLIGHT_TINT_B && FLASHLIGHT_TINT_B >= 0.80f);   /* warm, never orange (SPOT C: 0.82) */
         r = g = b = 0.25f;
         flashlight_add(0.0f, &r, &g, &b);
         CHECK(r == 0.25f && g == 0.25f && b == 0.25f);   /* no beam: the colour as it was */
@@ -227,7 +227,7 @@ static void test_look(void) {
     CHECK(def.radius == FLASHLIGHT_RADIUS && def.inv_r2 == 1.0f / (FLASHLIGHT_RADIUS * FLASHLIGHT_RADIUS) && def.cos2_outer == FLASHLIGHT_COS2_OUTER);
     CHECK(def.inv_cos2 == 1.0f / (FLASHLIGHT_COS2_INNER - FLASHLIGHT_COS2_OUTER) && def.strength == FLASHLIGHT_STRENGTH && def.tint_g == FLASHLIGHT_TINT_G && def.tint_b == FLASHLIGHT_TINT_B);
     /* the tables: the default of each row is the release value */
-    CHECK(flt_value(FLT_CORE, 0) == 14 && flt_value(FLT_EDGE, 0) == 30 && flt_value(FLT_REACH, 0) == 7 && flt_value(FLT_AMBER, 0) == 100 && flt_value(FLT_POWER, 0) == 100);
+    CHECK(flt_value(FLT_CORE, 0) == 14 && flt_value(FLT_EDGE, 0) == 22 && flt_value(FLT_REACH, 0) == 6 && flt_value(FLT_AMBER, 0) == 100 && flt_value(FLT_POWER, 0) == 100);
     for (int r = 0; r < FLT_ROWS; r++) {
         CHECK(flt_rows[r].count >= 2 && flt_rows[r].count <= FLT_STEPS_MAX && flt_rows[r].def < flt_rows[r].count);
         for (int i = 1; i < flt_rows[r].count; i++) CHECK(flt_rows[r].value[i] > flt_rows[r].value[i - 1]);
@@ -248,45 +248,45 @@ static void test_look(void) {
     CHECK(flashlight_look.radius == def.radius && flashlight_look.inv_r2 == def.inv_r2);
     const float on_axis = flashlight_term(&f, 0, 0, 1.0f);
     /* the release values through the setter: the same look within rounding */
-    flashlight_look_set(14.0f, 30.0f, 7.0f, 100.0f, 100.0f);
+    flashlight_look_set(14.0f, 22.0f, 6.0f, 100.0f, 100.0f);
     CHECK(fabsf(flashlight_look.cos2_outer - def.cos2_outer) < 1e-4f && fabsf(flashlight_look.inv_cos2 - def.inv_cos2) < 2e-3f && fabsf(flashlight_look.tint_g - def.tint_g) < 1e-6f);
     CHECK(fabsf(flashlight_term(&f, 0, 0, 1.0f) - on_axis) < 1e-5f);
-    /* the BEAM shapes: SPOT A is the default, XBOX the tag's cone, SPOT C narrow, long and warm, SPOT B tighter; LEFT wider, RIGHT tighter, CUSTOM goes to SPOT A */
+    /* the BEAM shapes: SPOT C is the default (her "Default C" 2026-11-11, #295), XBOX the tag's cone, SPOT A the look before, SPOT B tighter; LEFT wider, RIGHT tighter, CUSTOM goes to SPOT A */
     int8_t a[FLT_ROWS] = { 0 };
-    CHECK(flt_beam_of(a) == FLT_BEAM_SPOT_A && flt_beams[FLT_BEAM_XBOX][0] == 20 && flt_beams[FLT_BEAM_XBOX][1] == 45 && flt_beams[FLT_BEAM_XBOX][2] == 6);
-    CHECK(flt_beam_move(a, 1) && flt_beam_of(a) == FLT_BEAM_SPOT_C);   /* SPOT C (her ask 2026-11-10): 14 / 22 degrees, 6 wu (18 m), AMBER 150 %, POWER 200 % */
-    CHECK(flt_value(FLT_CORE, a[FLT_CORE]) == 14 && flt_value(FLT_EDGE, a[FLT_EDGE]) == 22 && flt_value(FLT_REACH, a[FLT_REACH]) == 6 && flt_value(FLT_AMBER, a[FLT_AMBER]) == 150 && flt_value(FLT_POWER, a[FLT_POWER]) == 200);
+    CHECK(flt_beam_of(a) == FLT_BEAM_SPOT_C && flt_beams[FLT_BEAM_XBOX][0] == 20 && flt_beams[FLT_BEAM_XBOX][1] == 45 && flt_beams[FLT_BEAM_XBOX][2] == 6);
     CHECK((int)(6.0f * FLT_METRES_PER_WU + 0.5f) == 18);   /* the REACH row reads 18 M */
-    a[FLT_POWER] = 0; CHECK(flt_beam_of(a) == -1);   /* SPOT C holds all five rows: POWER moved is CUSTOM */
-    a[FLT_POWER] = 3; CHECK(flt_beam_of(a) == FLT_BEAM_SPOT_C);
+    a[FLT_POWER] = 1; CHECK(flt_beam_of(a) == FLT_BEAM_SPOT_C); a[FLT_POWER] = 0;   /* AMBER and POWER are not part of SPOT C's shape: they are the rows' 100 % */
     CHECK(flt_beam_move(a, 1) && flt_beam_of(a) == FLT_BEAM_SPOT_B && !flt_beam_move(a, 1));
-    CHECK(a[FLT_AMBER] == 0 && a[FLT_POWER] == 0);   /* SPOT B puts AMBER and POWER back at their defaults */
+    CHECK(a[FLT_AMBER] == 0 && a[FLT_POWER] == 0);   /* SPOT B leaves AMBER and POWER at their defaults */
     CHECK(flt_value(FLT_CORE, a[FLT_CORE]) == 10 && flt_value(FLT_EDGE, a[FLT_EDGE]) == 22 && flt_value(FLT_REACH, a[FLT_REACH]) == 4);
     flashlight_look_steps(a);   /* SPOT B: 10 / 22 degrees, 4 wu (12 m) */
     CHECK(flashlight_term(&f, 0, 0, 3.99f) > 0.0f && flashlight_term(&f, 0, 0, 4.01f) == 0.0f && flashlight_term(&f, 0.42f, 0, 1.0f) > 0.0f);   /* SPOT B's reach 4 wu; lit by distance, no cone */
-    CHECK(flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_SPOT_C && flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_SPOT_A);
-    for (int r = 0; r < FLT_ROWS; r++) CHECK(a[r] == 0);   /* SPOT A from SPOT C: the release look, all five rows */
-    a[FLT_AMBER] = 1; CHECK(flt_beam_of(a) == FLT_BEAM_SPOT_A); a[FLT_AMBER] = 0;   /* AMBER is not part of SPOT A's shape */
+    CHECK(flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_SPOT_C);
+    for (int r = 0; r < FLT_ROWS; r++) CHECK(a[r] == 0);   /* SPOT C from SPOT B: the release look, all five rows */
+    CHECK(flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_SPOT_A);   /* SPOT A: 14 / 30 degrees, 7 wu, AMBER 50 %, POWER 50 % (about the look before #295) */
+    CHECK(flt_value(FLT_CORE, a[FLT_CORE]) == 14 && flt_value(FLT_EDGE, a[FLT_EDGE]) == 30 && flt_value(FLT_REACH, a[FLT_REACH]) == 7 && flt_value(FLT_AMBER, a[FLT_AMBER]) == 50 && flt_value(FLT_POWER, a[FLT_POWER]) == 50);
+    a[FLT_POWER] += 1; CHECK(flt_beam_of(a) == -1); a[FLT_POWER] -= 1;   /* SPOT A holds all five rows: POWER moved is CUSTOM */
+    flt_beam_set(a, FLT_BEAM_SPOT_C);
     /* F-LIGHT-MODES (Parity's review): the lamps' two rows ride in the same table but are no part of a beam: at their defaults or moved, BEAM reads the same shape, and
      * choosing a shape leaves them where they are */
     CHECK(sizeof(flt_beams[0]) / sizeof(flt_beams[0][0]) == FLT_FLASH_ROWS && FLT_FLASH_ROWS == FLT_FILL && FLT_ROWS == FLT_FLASH_ROWS + 2);
-    CHECK(a[FLT_FILL] == 0 && a[FLT_SWEEP] == 0 && flt_beam_of(a) == FLT_BEAM_SPOT_A && flt_value(FLT_FILL, 0) == 25 && flt_value(FLT_SWEEP, 0) == 80);
-    a[FLT_FILL] = 2; a[FLT_SWEEP] = -4; CHECK(flt_beam_of(a) == FLT_BEAM_SPOT_A);
-    CHECK(flt_beam_move(a, 1) && flt_beam_of(a) == FLT_BEAM_SPOT_C && a[FLT_FILL] == 2 && a[FLT_SWEEP] == -4);
-    CHECK(flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_SPOT_A && a[FLT_FILL] == 2 && a[FLT_SWEEP] == -4);
+    CHECK(a[FLT_FILL] == 0 && a[FLT_SWEEP] == 0 && flt_beam_of(a) == FLT_BEAM_SPOT_C && flt_value(FLT_FILL, 0) == 25 && flt_value(FLT_SWEEP, 0) == 80);
+    a[FLT_FILL] = 2; a[FLT_SWEEP] = -4; CHECK(flt_beam_of(a) == FLT_BEAM_SPOT_C);
+    CHECK(flt_beam_move(a, 1) && flt_beam_of(a) == FLT_BEAM_SPOT_B && a[FLT_FILL] == 2 && a[FLT_SWEEP] == -4);
+    CHECK(flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_SPOT_C && a[FLT_FILL] == 2 && a[FLT_SWEEP] == -4);
     a[FLT_FILL] = 0; a[FLT_SWEEP] = 0;
-    CHECK(flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_XBOX && !flt_beam_move(a, -1));
+    CHECK(flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_SPOT_A && flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_XBOX && !flt_beam_move(a, -1));
     CHECK(flt_value(FLT_CORE, a[FLT_CORE]) == 20 && flt_value(FLT_EDGE, a[FLT_EDGE]) == 45 && flt_value(FLT_REACH, a[FLT_REACH]) == 6);
     flashlight_look_steps(a);   /* XBOX: the tag's 20 / 45 degrees, 6 wu */
     CHECK(flashlight_term(&f, 0.9f, 0, 1.0f) > 0.0f && flashlight_term(&f, 1.05f, 0, 1.0f) > 0.0f && flashlight_term(&f, 0, 0, 5.9f) > 0.0f && flashlight_term(&f, 0, 0, 6.01f) == 0.0f);   /* XBOX's reach 6 wu; no cone */
     CHECK(fabsf(flashlight_term(&f, 0.3f, 0, 1.0f) - (1.0f - 1.09f / 36.0f) * FLASHLIGHT_STRENGTH) < 1e-3f);   /* 16.7 degrees: inside the tag's full-strength 20 */
     CHECK(flt_move(&a[FLT_EDGE], FLT_EDGE, -1) && flt_beam_of(a) == -1 && flt_beam_move(a, 1) && flt_beam_of(a) == FLT_BEAM_SPOT_A);   /* CUSTOM, then either way: SPOT A */
     a[FLT_EDGE] = 1; CHECK(flt_beam_of(a) == -1 && flt_beam_move(a, -1) && flt_beam_of(a) == FLT_BEAM_SPOT_A);
-    /* AMBER and POWER: 0 % is white, 200 % power is the 0.85 before */
+    /* AMBER and POWER: 0 % is white, percentages of the release look (SPOT C, #295: 0.85, tint 0.94 / 0.82) */
     flashlight_look_set(14.0f, 30.0f, 5.0f, 0.0f, 200.0f);
-    CHECK(flashlight_look.tint_g == 1.0f && flashlight_look.tint_b == 1.0f && fabsf(flashlight_look.strength - 0.85f) < 1e-6f);
+    CHECK(flashlight_look.tint_g == 1.0f && flashlight_look.tint_b == 1.0f && fabsf(flashlight_look.strength - 1.7f) < 1e-6f);
     flashlight_look_set(14.0f, 30.0f, 5.0f, 400.0f, 25.0f);
-    CHECK(fabsf(flashlight_look.tint_g - 0.84f) < 1e-5f && fabsf(flashlight_look.tint_b - 0.52f) < 1e-5f && fabsf(flashlight_look.strength - 0.10625f) < 1e-6f);
+    CHECK(fabsf(flashlight_look.tint_g - 0.76f) < 1e-5f && fabsf(flashlight_look.tint_b - 0.28f) < 1e-5f && fabsf(flashlight_look.strength - 0.2125f) < 1e-6f);
     /* an edge inside the core is pushed 2 degrees outside it: the cone never inverts */
     flashlight_look_set(28.0f, 16.0f, 6.0f, 100.0f, 100.0f);
     CHECK(flashlight_look.inv_cos2 > 0.0f && flashlight_term(&f, 0, 0, 1.0f) > 0.0f && flashlight_term(&f, 0.7f, 0, 1.0f) > 0.0f);   /* the cone is gone (#275): distance only */
