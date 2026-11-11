@@ -24,6 +24,22 @@
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]);
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size);
 
+/* #283 (her order 2026-11-11: "Next build ignore old user settings from previous versions. We will incrementally decide which old version to ignore so bits don't flip
+ * for values on desired defaults."): the settings GENERATION. Byte 325 (retired by #276, written 2 before) holds SETTINGS_GEN_MARK | the generation of the build that
+ * wrote it; a save from before #283 never has bit 7 there (its byte was a FLASHLIGHT SENSITIVITY index or 2), so it reads generation 0. settings_load applies a blob
+ * whose generation is at least SETTINGS_MIN_GENERATION; an older one gives only what is not a setting (settings_apply_saved: the MASTER CHIEF unlock, the
+ * RECORDINGS seen, the MULTIPLAYER name and armour) and the rest stays at menu_init's defaults, so the first-start questions (controls, look, TV filter) come again.
+ * Lead bumps SETTINGS_GENERATION and SETTINGS_MIN_GENERATION together when she says which saves to drop next. Not in HALOCFG, never touched: HALOPROF / HALOPRF2
+ * (achievements, skulls), the level saves, HALOPOST, the FIREFIGHT table, HALONETK / HALONETR. */
+#define SETTINGS_GEN_BYTE 325
+#define SETTINGS_GEN_MARK 0x80u
+#define SETTINGS_GENERATION 1       /* this build writes it (b6, 2026-11-11: the first) */
+#define SETTINGS_MIN_GENERATION 1   /* the oldest it applies: 1 = every save before b6 is ignored once */
+int settings_generation(const uint8_t *data, size_t size);   /* 0 for a save from before #283 (or no byte 325) */
+/* settings_unpack for a save of SETTINGS_MIN_GENERATION or later; an older one keeps only its non-settings (above), sets m->dirty so the new generation is written at
+ * the next save, and returns 1. -1 for a blob settings_unpack refuses (m untouched). */
+int settings_apply_saved(menu_t *m, const uint8_t *data, size_t size);
+
 #ifdef _arch_dreamcast
 /* VMU storage. load returns 0 when a valid save was applied; save returns 0 on success, -1 with no VMU / card full. */
 int settings_load(menu_t *m);

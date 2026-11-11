@@ -163,6 +163,8 @@ Put a VMU with at least **35 free blocks** (36 once the friend list lands) in **
 | Friend list (multiplayer, planned) | HALOFRND | 1 | your saved friends, up to 16 (not in this build yet) |
 | Total | | **35** today, 36 with the friend list | a VMU has 200 blocks |
 
+**Settings from an older version are not loaded.** This version starts with its own default settings (Balanced, the default controls, sound at its default level), even if the VMU holds settings from an earlier version, and the first-start questions (controls, menu look, TV filter) come again once. Kept from the old settings: the Master Chief unlock, the cutscenes you have seen in RECORDINGS, and your multiplayer name and armour. Campaign saves, achievements, skulls, FIREFIGHT scores, OUTPOST progress and the online key are separate files and are not touched. The old settings are replaced the first time this version saves.
+
 Multiplayer saves nothing yet; the friend list is planned. A full card: the game plays on, the page that tried to save says so (campaign: the VIDEO page or the save prompt; FIREFIGHT / OUTPOST: "No VMU: ... not saved"), and the save is lost on power off. Free blocks on the Dreamcast's own file manager (the swirl screen with no disc) or delete old saves there; the game deletes nothing.
 
 ## ONI DATABASE (extras: model viewer)
