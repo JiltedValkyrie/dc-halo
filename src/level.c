@@ -14153,11 +14153,35 @@ static int lamp_reaches_display(const float p[3], float radius) {
 }
 /* #253: which lights ride their machine's node, decided once a BSP load (dyn_bind's end): the light of a posed machine (not the a30 beam emitter: its own path) whose
  * marker sits on a node other than the root gets DYNLIGHT_F_PORT_RIDES, and DYNLIGHT_F_PORT_SPIN too when it has a gel (the pattern turns with it). A door's lock light
- * rides and is no pattern. On a10 a dynamic light that reaches a frozen display rides nothing (lamp_reaches_display). Campaign only: a match poses no lights. */
+ * rides and is no pattern. On a10 a dynamic light that reaches a frozen display rides nothing (lamp_reaches_display). Campaign only: a match poses no lights.
+ * #270 (her b1 boot: the a10 bridge holo column lost the blue at its foot, fine in b12): only a node the machine's clips really move rides (lamp_moving_nodes); a light on a
+ * node no clip moves keeps its creation pose, as in b12. */
 #define LAMP_POSE_TICKS 64u   /* the cost row: the mean of the first so many ticks that posed a machine */
+#define LAMP_MOVE_EPS 1e-3f   /* a node whose skin matrix changes less than this over the samples does not move */
 static uint32_t lamp_pose_us, lamp_pose_ticks;
+/* #270: bit n set when node n's skin matrix changes over the machine's position (0, 1/4 .. 1) x power (0, 1) samples; once a placement, at load. */
+static uint64_t lamp_moving_nodes(const model_t *m, const device_t *dev) {
+    anim_mat_t ref[ANIM_MAX_NODES], cur[ANIM_MAX_NODES];
+    device_t d = *dev;
+    uint64_t moving = 0;
+    const unsigned nodes = m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES;
+    for (int s = 0; s < 10; s++) {
+        d.position = (float)(s % 5) * 0.25f;
+        d.power = (float)(s / 5);
+        pose_device(m, &d, s ? cur : ref);
+        if (!s) continue;
+        for (unsigned n = 1; n < nodes; n++) {
+            const float *a = (const float *)&ref[n], *b = (const float *)&cur[n];
+            for (unsigned k = 0; k < sizeof(anim_mat_t) / sizeof(float); k++)
+                if (shz_fabsf(a[k] - b[k]) > LAMP_MOVE_EPS) { moving |= UINT64_C(1) << n; break; }
+        }
+    }
+    return moving;
+}
 static void lamp_ride_bind(void) {
-    unsigned ride = 0, gel = 0, still = 0;
+    unsigned ride = 0, gel = 0, still = 0, fixed = 0;
+    int moving_j = -1;
+    uint64_t moving = 0;
     lamp_pose_us = lamp_pose_ticks = 0;
     for (uint32_t i = 0; i < dyn_set.light_count; i++) {
         dynlight_light_def_t *L = &dyn_set.lights[i];
@@ -14169,12 +14193,14 @@ static void lamp_ride_bind(void) {
         anim_mat_t local;
         if (pl->device < 0 || pl->device >= DEVICE_NAMES || m->beam_emitter || !device_posable(m)) continue;
         if (!L->marker[0] || !model_marker(m, L->marker, pl->variant, &node, &local) || node == 0) continue;   /* on the root: it does not ride */
+        if (moving_j != j) { moving = lamp_moving_nodes(m, &devices.dev[pl->device]); moving_j = j; }
+        if (node >= ANIM_MAX_NODES || !(moving >> node & 1u)) { fixed++; continue; }   /* #270: no clip moves its node: the creation pose (b12) */
         if (map_current() == MAP_A10 && (L->flags & DYNLIGHT_F_DYNAMIC) && lamp_reaches_display(dyn_set.pose[i], L->radius * shz_fmaxf(L->rmod_lo, L->rmod_hi) + LAMP_LOCK_MARGIN)) { still++; continue; }
         L->flags |= DYNLIGHT_F_PORT_RIDES | (L->gel >= 0 ? DYNLIGHT_F_PORT_SPIN : 0u);
         ride++;
         gel += L->gel >= 0;
     }
-    if (ride || still) printf("Lamp lights: %u ride their machine's node (%u with a gel), %u kept still (a10 display lock)\n", ride, gel, still);
+    if (ride || still || fixed) printf("Lamp lights: %u ride their machine's node (%u with a gel), %u kept still (a10 display lock), %u on a node no clip moves\n", ride, gel, still, fixed);
 }
 #else
 #define lamp_ride_bind() ((void)0)
@@ -14523,7 +14549,8 @@ static void beam_lights_follow(void) {
             if (posed != j) { pose_device(&models[placements[j].model], &devices.dev[placements[j].device], skin); posed = j; poses++; }
             lamp_marker_pose(&placements[j], L->marker, skin, p);
         } else if (!beam_marker_world(&placements[j], L->marker, p)) continue;
-        dyn_set.cluster[i] = (int16_t)cluster_at(p);
+        const int cl = cluster_at(p);
+        if (cl >= 0 || !(L->flags & DYNLIGHT_F_PORT_RIDES)) dyn_set.cluster[i] = (int16_t)cl;   /* #270: a riding light posed into solid keeps its cluster, so it is posed again next tick */
     }
     if (timed && poses) {   /* the measured cost, one row a load */
         lamp_pose_us += (uint32_t)(timer_us_gettime64() - t0);
