@@ -30,8 +30,8 @@
 
 #define EXPO_CAP 0.25f         /* Gouache: the darkening's top */
 #define EXPO_K 0.30f           /* d per unit of drive: the sun at full in view = 0.30 -> the cap */
-#define EXPO_DOWN_S 0.10f      /* the time constant toward darker: ~95 % in 0.3 s */
-#define EXPO_BACK_S 0.50f      /* toward normal: ~95 % in 1.5 s */
+#define EXPO_DOWN_S 0.67f      /* the time constant toward darker: ~95 % in 2 s (her ask 2026-11-10: 0.3 s was far too fast, an eye takes seconds) */
+#define EXPO_BACK_S 1.33f      /* toward normal, the eye waking up after the sun: ~95 % in 4 s (was 1.5 s) */
 #define EXPO_REF_PX 48.0f      /* a core of this radius (640 pixels) has an on-screen share of 1 */
 #define EXPO_CORES 8           /* cores drawn again over the dark a frame */
 #define EXPO_CORE_SUN 1.0f     /* the core brightnesses */
@@ -64,7 +64,10 @@ static inline float expo_target(float drive) { return shz_clampf(EXPO_K * drive,
 /* d eased toward target over dt seconds. */
 static inline float expo_ease(float d, float target, float dt) {
     if (!(dt > 0.0f)) return d;
-    const float k = 1.0f - shz_expf(-dt * shz_invf(target > d ? EXPO_DOWN_S : EXPO_BACK_S));
+    /* k = dt / (tau + dt), the first-order step (1 - e^-x to O(x^2) at a frame's x of 0.01 .. 0.04). Not 1 - shz_expf(-x): its fast exp reads 0.960 at x = 0.015 where
+     * e^-x is 0.985 (host run 2026-11-10), so a frame's step came out about 2.6x too large and the ease ran that much faster than its time constants. */
+    const float tau = target > d ? EXPO_DOWN_S : EXPO_BACK_S;
+    const float k = dt * shz_invf(tau + dt);
     return shz_clampf(shz_lerpf(d, target, k), 0.0f, EXPO_CAP);
 }
 /* The darkening layer's grey (the frame x it) and each core's white again over it (d / (1 - d): the core x 1 / (1 - d)). */
