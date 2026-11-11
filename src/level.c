@@ -38897,7 +38897,14 @@ static int campaign_events(float dt) {
         if(e.type==CAMP_ANIM) custom_anim_event(&e);   /* custom_animation / unit_stop_custom_animation */
         if(e.type==CAMP_TARGET) dmgt_set_damageable(e.arg,e.aux!=0);   /* object_can_take_damage / object_cannot_take_damage of a damage target */
         if(e.type==CAMP_LOST) { map_lost=1;autosave_cancel(&autosave);death_timer_start(&death_clock,gameplay.tick); }   /* a lost map writes no checkpoint in its 92 ticks (a50: the revert would otherwise restore a thread already past game_lost); main_lost_map: lost_map TRUE, the loss timer from now */
-        if(e.type==CAMP_OBJECT) {
+        if(e.type==CAMP_OBJECT && e.aux==CAMP_OBJECT_DESTROY && player_vehicle>=0 && vehicles.v[player_vehicle].created &&
+           vehicles.v[player_vehicle].placement<vehicle_defs.placement_count && vehicle_defs.placements[vehicles.v[player_vehicle].placement].name_index==(int)e.arg) {
+            /* #286 (c40 e59_a destroys ban_plat2_a with her aboard): hs_object_destroy (hs_library_external.c:479-492) deletes nothing that is or contains the player
+             * (object_is_or_contains_player, a silent error); destroy_by_name and destroy_all keep the same rule. The vehicle and her seat stay. */
+            campaign_object_keep(&campaign,e.arg);
+            printf("SCRIPT DESTROY n%lu refused: the player is aboard\n",(unsigned long)e.arg);   /* one a script event */
+        }
+        else if(e.type==CAMP_OBJECT) {
             apply_scripted_objects();
             if(e.aux==CAMP_OBJECT_DESTROY && e.arg<CAMPAIGN_MAX_OBJECTS) {
                 cryo_hatch_open[e.arg]=0;
