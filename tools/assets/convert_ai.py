@@ -63,7 +63,7 @@ def group_index(letter):
 
 
 def ai_table(inv, spawn_lists, bombard=None):
-    """spawn_lists: the command list of every spawn row in id order (-1 none). bombard: (firing actv tag, range) of the map's bombarding variant, None: version 2 as before."""
+    """spawn_lists: the command list of every spawn row in id order (-1 none). bombard: (firing actv tag, range, super ballistic range) of the map's bombarding variant (version 4, #272), None: version 2 as before."""
     lists, atoms, points = [], [], []
     for command_list in inv["command lists"]:
         first_atom, first_point = len(atoms), len(points)
@@ -99,9 +99,9 @@ def ai_table(inv, spawn_lists, bombard=None):
     counts = (len(lists), len(atoms), len(points), len(encounters), len(squads), len(platoons), len(positions), len(spawn_lists),
               len(conversations), len(participants))
     gates = [struct.pack("<I2f", int(c["flags"]) & 0xffffffff, float(c["trigger distance"]), float(c["run to player dist"])) for c in inv["ai conversations"]]
-    return (struct.pack(HEADER, b"DCAI", 3 if bombard else 2, *counts) + b"".join(lists + atoms + points + encounters + squads + platoons + positions) +
+    return (struct.pack(HEADER, b"DCAI", 4 if bombard else 2, *counts) + b"".join(lists + atoms + points + encounters + squads + platoons + positions) +
             b"".join(struct.pack("<h", n) for n in spawn_lists) + b"".join(conversations + participants + gates) +
-            (struct.pack("<If", *bombard) if bombard else b""))
+            (struct.pack("<Iff", *bombard) if bombard else b""))
 
 
 def main(argv=None):

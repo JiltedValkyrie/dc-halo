@@ -183,7 +183,7 @@ static float ai_case(gun_t *g, const float target[3], float *cone_dot) {
         vehweapon_frame_t f = ident;
         float o[3], d[3], desired[3], wv[3], barrel[3];
         vehweapon_muzzle(&w, g->mount, &f, o, d);
-        vehweapon_projectile_aim(g->mount->weapon, 0, o, target, 1.0f, desired);
+        vehweapon_projectile_aim(g->mount->weapon, 0, o, target, 1.0f, 0, desired);
         vehweapon_aim(&w, g->mount, &f, desired);
         if (g->mount->flags & WPN_MOUNT_CANNOT_ROTATE) { wv[0] = 1; wv[1] = 0; wv[2] = 0; } else vehweapon_clip(g->mount, &f, w.aim, wv);
         const int aligned = shz_vec3_dot(v3(wv), v3(desired)) >= 0.97f;
@@ -278,6 +278,14 @@ int main(int argc, char **argv) {
                     printf(" %.0f/%.0f:%.2f", (double)range[ri], (double)height[hi], (double)miss(&s, target));
                 }
             printf("\n");
+            {   /* #272: lob (projectiles.c:1939-1992 (lob sign :1987) the high arc) reaches the same spot steeper; both arcs solve inside the mortar's reach */
+                const float o[3] = { 0.0f, 0.0f, 0.0f }, target[3] = { 25.0f, 0.0f, 0.0f };
+                float low[3], high[3];
+                const int ok_low = vehweapon_projectile_aim(g.mount->weapon, 0, o, target, 1.0f, 0, low);
+                const int ok_high = vehweapon_projectile_aim(g.mount->weapon, 0, o, target, 1.0f, 1, high);
+                printf("Wraith lob at 25 wu: low %.1f deg, high %.1f deg\n", (double)(asinf(low[2]) * 57.29578f), (double)(asinf(high[2]) * 57.29578f));
+                CHECK(ok_low && ok_high && high[2] > low[2] + 0.1f, "Wraith lob: the high arc is steeper (%.3f vs %.3f)", (double)high[2], (double)low[2]);
+            }
         }
         if (!strcmp(name, "Ghost")) {   /* a target 60 degrees off a gun that cannot yaw: the shot is the weapon vector turned 30 degrees toward it (actor_combat.c:1145-1181) */
             const float target[3] = { 10.0f * cosf(DEG(60)), 10.0f * sinf(DEG(60)), 0.0f };

@@ -36,10 +36,12 @@ LOADER = "#include <stdio.h>\n#include \"ai.h\"\nint main(int c, char **v) { ai_
 class Format(unittest.TestCase):
     def test_gates_table_in_the_writer_and_the_reader(self):
         writer = read("tools/assets/convert_ai.py")
-        self.assertIn('struct.pack(HEADER, b"DCAI", 3 if bombard else 2, *counts)', writer)   # F-BOMBARD: version 3 only for a map with a bombarding variant
+        self.assertIn('struct.pack(HEADER, b"DCAI", 4 if bombard else 2, *counts)', writer)   # F-BOMBARD / #272: version 4 only for a map with a bombarding variant
+        self.assertIn('(struct.pack("<Iff", *bombard) if bombard else b"")', writer)              # #272: tag, range, super ballistic range
         self.assertIn('struct.pack("<I2f"', writer)
         ai = read("src/ai.c")
-        self.assertIn("(h[1] >= 1 && h[1] <= 3)", ai)          # versions 1 to 3 load (3: the bombardment tail)
+        self.assertIn("(h[1] >= 1 && h[1] <= 4)", ai)          # versions 1 to 4 load (3: the bombardment tail, 4: + super ballistic range)
+        self.assertIn("const size_t tail = ok && h[1] == 4 ? 12u : ok && h[1] == 3 ? 8u : 0u;", ai)
         self.assertIn("at + gate_bytes + tail != (size_t)n", ai)
         self.assertIn("free((void *)d->gates)", ai)
 
@@ -56,6 +58,8 @@ class Format(unittest.TestCase):
             (Path(tmp) / "v1.bin").write_bytes(v1)
             (Path(tmp) / "v3.bin").write_bytes(data[:4] + struct.pack("<I", 3) + data[8:] + struct.pack("<If", 1, 7.0))   # F-BOMBARD: the 8 B tail
             (Path(tmp) / "v3bad.bin").write_bytes(data[:4] + struct.pack("<I", 3) + data[8:])                             # version 3 without its tail is refused
+            (Path(tmp) / "v4.bin").write_bytes(data[:4] + struct.pack("<I", 4) + data[8:] + struct.pack("<Iff", 1, 7.0, 30.0))   # #272: the 12 B tail
+            (Path(tmp) / "v4bad.bin").write_bytes(data[:4] + struct.pack("<I", 4) + data[8:] + struct.pack("<If", 1, 7.0))         # version 4 with an 8 B tail is refused
             src = Path(tmp) / "t.c"
             src.write_text(LOADER)
             exe = Path(tmp) / "t.exe"
@@ -70,6 +74,10 @@ class Format(unittest.TestCase):
             bad = subprocess.run([str(exe), str(Path(tmp) / "v3bad.bin")], capture_output=True, text=True)
             self.assertEqual(f"{conversations} 1", three.stdout.strip(), three.stderr)
             self.assertEqual(2, bad.returncode)
+            four = subprocess.run([str(exe), str(Path(tmp) / "v4.bin")], capture_output=True, text=True)
+            bad4 = subprocess.run([str(exe), str(Path(tmp) / "v4bad.bin")], capture_output=True, text=True)
+            self.assertEqual(f"{conversations} 1", four.stdout.strip(), four.stderr)
+            self.assertEqual(2, bad4.returncode)
 
 
 class Wiring(unittest.TestCase):

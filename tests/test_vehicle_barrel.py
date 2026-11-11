@@ -56,7 +56,8 @@ class WiringTests(unittest.TestCase):
         level = (ROOT / "src/level.c").read_text()
         start = re.search(r"\nstatic void vehicle_guns_frame\(float dt\) \{", level).start()
         body = level[start:level.index("\n}\n", start)]
-        self.assertIn("vehweapon_projectile_aim(m->weapon, 0, o, vehicle_gun_aim[vi], vehicle_gravity_scale(), desired)", body)
+        self.assertIn("f.lob = vehicle_gun_lob(m->weapon, o, vehicle_gun_aim[vi]);", body)   # #272: the high arc past the super ballistic range
+        self.assertIn("vehweapon_projectile_aim(m->weapon, 0, o, vehicle_gun_aim[vi], vehicle_gravity_scale(), f.lob, desired)", body)
         self.assertIn("f.ai = 1;", body)
         self.assertIn("memcpy(f.ai_target, vehicle_gun_aim[vi], 12);", body)
         self.assertIn("if (held) vehicle_gun_posed(vi, &f);", body)
