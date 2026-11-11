@@ -26224,7 +26224,7 @@ static void video_apply_options(const video_t *video) {
         if (object_far > 0.0f && object_far < FF_OBJECT_REACH) object_far = FF_OBJECT_REACH;
         if (far_gameplay < FF_OBJECT_REACH * (1.0f + REACH_FADE)) far_gameplay = FF_OBJECT_REACH * (1.0f + REACH_FADE);   /* object_reach never passes the far clip: keep the fade's share beyond 24 */
     }
-    object_lighting_mode = video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)];   /* #282: SIMPLE or FULL only */
+    object_lighting_mode = cinema_mode ? VIDEO_LIGHTING_LIGHTMAP : video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)];   /* #282: SIMPLE or FULL only. #294 (her ask, for now: the moving lights are stressful in a cutscene): a baked cutscene is always SIMPLE; play_campaign_scene sets cinema_mode before video_setup and clears it before the next video_setup, which gives her setting back (lamp_bake follows the mode just below) */
     if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) {   /* the lamp glow bake follows OBJECT LIGHTING: out at FULL, in at SIMPLE */
         if (lamp_bake.on) lamp_bake_revert();
     } else if (!lamp_bake.on)
