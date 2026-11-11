@@ -27,7 +27,7 @@ static uint32_t argb_of(float r, float g, float b) {
 /* A band of a strip between radii ua (inner) and ub (outer): I0 O0 I1 O1 .. IS OS, S + 1 spokes wrap to the first, so the
    triangles (I_j, O_j, I_j+1) and (O_j, I_j+1, O_j+1) close the ring. The strip's last vertex carries eol. The inner radius of
    the boost's first band is 0: its vertices all sit on the centre (degenerate triangles, no area). */
-static unsigned band(sh4der_torch_vert_t *out, float cx, float cy, float rx, float ry, float ua, float ub, band_kind_t kind, float k, float tint_g, float tint_b) {
+static unsigned band(sh4der_torch_vert_t *out, float cx, float cy, float rx, float ry, float ua, float ub, band_kind_t kind, float k, float tint_g, float tint_b, float hot_u) {
     unsigned n = 0, j;
     for (j = 0; j <= SH4DER_TORCH_SPOKES; j++) {
         unsigned s;
@@ -39,7 +39,7 @@ static unsigned band(sh4der_torch_vert_t *out, float cx, float cy, float rx, flo
             v->y = cy + ry * u * unit_s[j];
             v->eol = 0;
             if (kind == BAND_BOOST) {
-                const float c = sh4der_torch_boost_at(u, k);
+                const float c = sh4der_torch_boost_at_u(u, k, hot_u);
                 r = c;
                 g = c * tint_g;
                 b = c * tint_b;
@@ -54,10 +54,14 @@ static unsigned band(sh4der_torch_vert_t *out, float cx, float cy, float rx, flo
 }
 
 unsigned sh4der_torch_boost_mesh_tint(sh4der_torch_vert_t out[SH4DER_TORCH_VERTS], float cx, float cy, float rx, float ry, float power, float tint_g, float tint_b) {
+    return sh4der_torch_boost_mesh_core(out, cx, cy, rx, ry, power, tint_g, tint_b, SH4DER_TORCH_HOT_U);
+}
+
+unsigned sh4der_torch_boost_mesh_core(sh4der_torch_vert_t out[SH4DER_TORCH_VERTS], float cx, float cy, float rx, float ry, float power, float tint_g, float tint_b, float hot_u) {
     unsigned n = 0, k;
     for (k = 0; k < SH4DER_TORCH_RINGS; k++) {
         const float ua = (float)k * (1.0f / (float)SH4DER_TORCH_RINGS), ub = (float)(k + 1) * (1.0f / (float)SH4DER_TORCH_RINGS);
-        n += band(&out[n], cx, cy, rx, ry, ua, ub, BAND_BOOST, power, tint_g, tint_b);
+        n += band(&out[n], cx, cy, rx, ry, ua, ub, BAND_BOOST, power, tint_g, tint_b, hot_u);
     }
     return n;
 }
@@ -78,7 +82,7 @@ unsigned sh4der_torch_carve_mesh_to(sh4der_torch_vert_t out[SH4DER_TORCH_VERTS],
     for (i = 1; i <= SH4DER_TORCH_BANDS; i++)
         cu[i] = SH4DER_TORCH_EDGE_OUT + (float)(i - 1) * (umax - SH4DER_TORCH_EDGE_OUT) * (1.0f / (float)(SH4DER_TORCH_BANDS - 1));
     for (i = 0; i < SH4DER_TORCH_BANDS; i++)
-        n += band(&out[n], cx, cy, rx, ry, cu[i], cu[i + 1], BAND_CARVE, k, 1.0f, 1.0f);
+        n += band(&out[n], cx, cy, rx, ry, cu[i], cu[i + 1], BAND_CARVE, k, 1.0f, 1.0f, 0.0f);
     return n;
 }
 

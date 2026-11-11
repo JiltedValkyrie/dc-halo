@@ -20568,7 +20568,13 @@ static void torch_draw(void) {
     const float w = (640.0f * rscale_x + 2.0f * scr_off) * fsaa_x, h = 480.0f * rscale;
     const unsigned n = sh4der_torch_carve_mesh_to(torch_v, scr_cx * fsaa_x, scr_cy, rx, ry, k * dark, sh4der_torch_umax(scr_cx * fsaa_x, scr_cy, rx, ry, w, h));   /* out past the corners at any EDGE, field of view or screen width */
     sh4der_torch_draw(&torch_hdr[0], torch_v, n, TORCH_Z);
-    const unsigned nb = sh4der_torch_boost_mesh_tint(torch_v, scr_cx * fsaa_x, scr_cy, rx, ry, k, flashlight_look.tint_g, flashlight_look.tint_b);   /* the beam's own tint: the DEBUG AMBER row reaches the core too */
+    /* Her tuning (2026-11-11: "adjust the inner-outer radii, length of beam, and strength / colour"): every DEBUG > RENDER flashlight row reaches the torch. EDGE: the
+     * circle (rx, ry above). CORE: the hot centre, its tangent over the edge's, so the release rows (14 / 30 degrees) give the library's SH4DER_TORCH_HOT_U. POWER: the
+     * boost with the near add. AMBER: the tint. REACH: the near add's reach (flashlight.h). */
+    const float c2o = flashlight_look.cos2_outer, c2i = c2o + shz_invf(flashlight_look.inv_cos2);
+    const float hot_u = SH4DER_TORCH_HOT_U * sh4der_torch_tan_of_cos2(c2i) * shz_invf(sh4der_torch_tan_of_cos2(c2o)) * (1.0f / 0.43185f);   /* 0.43185: tan 14 / tan 30 degrees, the release rows */
+    const float kb = shz_clampf(k * flashlight_look.strength * (1.0f / FLASHLIGHT_STRENGTH), 0.0f, 1.5f);
+    const unsigned nb = sh4der_torch_boost_mesh_core(torch_v, scr_cx * fsaa_x, scr_cy, rx, ry, kb, flashlight_look.tint_g, flashlight_look.tint_b, hot_u);
     sh4der_torch_draw(&torch_hdr[1], torch_v, nb, TORCH_Z + 0.25f);
     verts_left -= n + nb;
     frame_vertices += n + nb;
