@@ -33,8 +33,8 @@ class BridgeAlwaysTests(unittest.TestCase):
     def test_a_baked_scene_binds_the_bridge_to_its_device(self):
         """F122, widened by #143 (Parity A-wide 2026-11-08): the scene's load binds every machine row to its named valid device, so cinema_devices poses it (the a30 bridge,
         c10 x50 control_door_a); a device the gameplay load left unbound (its row in another BSP: control_door_a is in c10_interiorb only, the gameplay load before x50 is
-        exteriora) is bound to this row (frame + bound flag, never the position: devices.c devices_bind); one bound by the gameplay load keeps its frame; a10 never."""
-        at = LEVEL.index("if(campaign_mode && cinema_mode && map_current()!=MAP_A10) {")
+        exteriora) is bound to this row (frame + bound flag, never the position: devices.c devices_bind); one bound by the gameplay load keeps its frame; a10 too since #268 (docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)."""
+        at = LEVEL.index("if(campaign_mode && cinema_mode) {")
         block = LEVEL[at:LEVEL.index("if(campaign_mode && !cinema_mode) {", at)]
         self.assertNotIn("bridge_always", block)
         self.assertIn("if(p->kind!=5 || p->script_name<0 || p->script_name>=DEVICE_NAMES || !devices.dev[p->script_name].valid) continue;", block)
