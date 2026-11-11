@@ -10099,7 +10099,10 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
 #endif
     for (unsigned t = 0; t < vehicle_defs.type_count; t++) {
         const dcvh_type_t *ty = &vehicle_defs.types[t];
-        if (!vehicle_type_simulated(ty) && !vehicle_type_kinematic(&vehicle_defs, t) && !vehicle_type_fixed(ty)) continue;   /* the lifepod_entry has its paths since P-C5, the Banshee since P-C4; the plain lifepod (no placement) has none; a50's gun turret is fixed (J2b) */
+        /* #267 (her c40 boot: "the banshee never shows up"): the Banshee is the alien fighter player_fighter_pass flies (vehicle_runs_over), not only a path's ship; c40 has no
+         * vehpaths.bin, so its 19 Banshee placements (fly_away_1 the e5_a vehicle_load_magic loads) had no model and were never created. OpenCE creates them (objects.c).
+         * DEPARTURE b40 (Lead 2026-11-10, RAM: 1861 KB free after load at b13, under 2 MB, no offset for the 147 KB model): b40 keeps the old gate, its Banshees only with a path. */
+        if (!(vehicle_runs_over(ty) && (vehicle_type_simulated(ty) || map_current() != MAP_B40)) && !vehicle_type_kinematic(&vehicle_defs, t) && !vehicle_type_fixed(ty)) continue;   /* the lifepod_entry has its paths since P-C5, the Banshee since P-C4; the plain lifepod (no placement) has none; a50's gun turret is fixed (J2b) */
         int used = firefight_mode && ((int)t == ff_veh.hog_type || (int)t == ff_veh.ghost_type || (int)t == ff_veh.turret_type);   /* FFVEH: FIREFIGHT's own types (no BSP places them); O9: the MOTOR POOL's turret */
         for (unsigned p = 0; p < vehicle_defs.placement_count && !used && !firefight_mode; p++) {
             const dcvh_placement_t *pl = &vehicle_defs.placements[p];
@@ -17649,6 +17652,15 @@ static uint32_t aifire_alert_tick;
 static uint8_t aifire_seen[32];   /* the spawn row's variants seen, and the rows printed: a variant index means another actor on the next map (aifire_map_reset) */
 static unsigned aifire_rows, doorset_rows;   /* doorset_rows: the DOORSET rows of this level (CAMP_DOOR) */
 static void aifire_map_reset(void) { memset(aifire_seen, 0, sizeof(aifire_seen)); aifire_rows = 0; doorset_rows = 0; aifire_alert_tick = 0; }
+#if SERIAL_VERBOSE
+/* #267 (her c40 boot: no generator marker, no Cortana line, the marker jumps to the Banshee ledge): SCRIPT CONV / SOUND / NAV rows, one a script event, 64 a level */
+static unsigned script_diag_rows; static unsigned script_diag_map = ~0u; static uint32_t script_diag_tick;
+static int script_diag_ok(void) {
+    if (map_current() != script_diag_map || gameplay.tick < script_diag_tick) { script_diag_map = map_current(); script_diag_rows = 0; }   /* a new level or a revert */
+    script_diag_tick = gameplay.tick;
+    return script_diag_rows < 64 ? (script_diag_rows++, 1) : 0;
+}
+#endif
 static void aifire_watch_frame(void) {
     gameplay_aifire_tick((uint32_t)gameplay.tick);
     uint16_t shots; int slot = gameplay_aifire_worst(&shots);
@@ -38640,7 +38652,13 @@ static int campaign_events(float dt) {
                 }
                 voice_write=write;
             }
-            if(voice_write-voice_read>=32) return 0;
+            if(voice_write-voice_read>=32) {
+#if SERIAL_VERBOSE
+                static uint8_t script_sound_full=0;   /* #267: the event waits a frame; once an image */
+                if(!script_sound_full) { script_sound_full=1; printf("SCRIPT SOUND tag %lu queue full (32)\n",(unsigned long)e.arg); }
+#endif
+                return 0;
+            }
             voice_queue[voice_write%32].tag=e.arg;voice_queue[voice_write%32].volume=(int)(e.value*255);
             voice_queue[voice_write%32].conversation=(e.aux&0x10000u) ? (uint16_t)((e.aux>>8)&255u) : 0;
             voice_queue[voice_write%32].participant=(e.aux&0x10000u) ? (uint16_t)(e.aux&255u) : 0xFFFFu;
@@ -38660,6 +38678,16 @@ static int campaign_events(float dt) {
                 dialogue_music_start(campaign_music,campaign_music_volume);
             }
         }
+#if SERIAL_VERBOSE
+        if((e.type==CAMP_NAV_ON || e.type==CAMP_NAV_OFF) && script_diag_ok())   /* #267: activate_nav_point / deactivate_nav_point, campaign.c keeps the slots */
+            printf("SCRIPT NAV %s %s %lu tick %lu\n",e.type==CAMP_NAV_ON ? "on" : "off",(e.arg&CAMP_NAV_OBJECT) ? "object" : (e.arg&CAMP_NAV_ACTOR) ? "actor" : "flag",
+                   (unsigned long)(e.arg&~(CAMP_NAV_OBJECT|CAMP_NAV_ACTOR)),(unsigned long)gameplay.tick);
+        else if(e.type==CAMP_CONVERSATION && e.aux==0 && e.arg<CAMPAIGN_MAX_CONVERSATIONS && script_diag_ok())   /* #267: 1 plays, 5 unable (ai_conversation_begin) */
+            printf("SCRIPT CONV %lu status %u tick %lu\n",(unsigned long)e.arg,(unsigned)CAMP_CONV_STATUS(campaign.state.conv_status[e.arg]),(unsigned long)gameplay.tick);
+        else if(e.type==CAMP_DIALOGUE && e.aux!=2 && e.aux!=3 && script_diag_ok())   /* #267: queued; no line = the map's dialogue index has no such sound */
+            printf("SCRIPT SOUND tag %lu %s %lu ms conv %lu tick %lu\n",(unsigned long)e.arg,dialogue_duration_ms(e.arg) ? "queued" : "no line",(unsigned long)dialogue_duration_ms(e.arg),
+                   (e.aux&0x10000u) ? (unsigned long)((e.aux>>8)&255u) : 0ul,(unsigned long)gameplay.tick);
+#endif
         uint8_t placed_fresh[CAMPAIGN_MAX_SPAWNS/8];
         memset(placed_fresh,0,sizeof(placed_fresh));
         /* object_destroy (list_get (ai_actors ref) n) (hs_library_external.c:479 hs_object_destroy -> object_delete; list_get :596): the unit
