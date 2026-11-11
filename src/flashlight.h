@@ -1,20 +1,32 @@
 /* The Chief's flashlight: power ramp, automatic switch, beam term and ambient floor.  Portable (no KOS / PVR), host tested by
  * tests/flashlight_test.c.  level.c owns the one instance and adds flashlight_term() to vertex colours (flashlight_add).
- * See docs/archive/campaign/CAMPAIGN_RUNTIME.md "Flashlight" for the OpenCE trace and the Dreamcast departures. */
+ * See docs/archive/campaign/CAMPAIGN_RUNTIME.md "Flashlight" for the OpenCE trace and the Dreamcast departures.
+ * #275 TORCH (her approval 2026-11-10, the demo disc): the beam term is SH4DER-CORE's near add (sh4der_torch_near_at), lit by distance only; the cone's
+ * shape is the screen carve and boost in level.c (torch_draw). DEPARTURE: OpenCE's flashlight is a per-pixel projected light, the Dreamcast lights per
+ * vertex, so the port lights the near world by distance and shapes the beam on screen (F-TORCH-275).
+ * OpenCE (Parity's read): the light sits at the first-person weapon's `flashlight` marker pulled back 0.5 wu along its forward, aimed along the marker
+ * (first_person_weapons.c:707-741 first_person_weapon_center_flashlight, called from objects/object_lights.c:1184-1186 for is_first_person_flashlight lights);
+ * attenuation 1 - (d / r)^2 (object_lights.c:1697); the ligh tag characters\cyborg\flashlight_cyborg: radius 6.0 wu, falloff 20 / 45 degrees; the on / off
+ * ramp units.c:6196-6299 (unchanged here). Leftovers: the beam is centred on the VIEW axis (OpenCE's is on the weapon marker: low right of the view, a small
+ * parallax), so the screen circle is exact for the view axis only; lit behind and beside the eye within the reach; reach 7 wu against the tag's 6; no gel;
+ * in dark places the carve also darkens other lights outside the circle. */
 #ifndef FLASHLIGHT_H
 #define FLASHLIGHT_H
 #include <sh4zam/shz_sh4zam.h>
+#include "sh4der_torch.h"   /* #275: the near add (SH4DER-CORE) */
 #include "flashlight_tune.h"
 
 /* The tag characters\cyborg\flashlight_cyborg (tools/assets/halotags.py dump ligh): radius 6.0, falloff angle 0.349066 rad (20 degrees, full
  * strength), cutoff angle 0.785398 rad (45 degrees, light ends), colour white, flags 25 (dynamic, supersize in first person, is first person
  * flashlight; "dont light own object" is NOT set).
  * Halo: DCE DEPARTURE (her pick 2026-11-10, SPOT A: "a spotlight", the tag's 90 degree cone read as a tall wash): full strength to 14 degrees, the
- * light ends at 30, reach 5 wu. The tag's cone is the XBOX step of the DEBUG > RENDER FLASHLIGHT BEAM row (flashlight_tune.h, dev images). */
+ * light ends at 30, reach 7 wu (#275; 5 before). The tag's cone is the XBOX step of the DEBUG > RENDER FLASHLIGHT BEAM row (flashlight_tune.h, dev images). */
 /* The six look values are #ifndef only so tests/test_bsp_stream.py's pre-merge pin can build with the pre-look ones (-D); the game never sets them. */
 #ifndef FLASHLIGHT_RADIUS
-#define FLASHLIGHT_RADIUS 5.0f           /* world units (~15 m); the tag: 6.0 */
+#define FLASHLIGHT_RADIUS 7.0f           /* world units (~21 m), the near add's reach (= SH4DER_TORCH_NEAR_WU); the tag: 6.0; was 5.0 before #275 */
 #endif
+/* #275: the aim-spot blob's ray (level.c aim_fwd) keeps the old 5 wu: the blob is unchanged by the torch. */
+#define FLASHLIGHT_SPOT_REACH 5.0f
 #ifndef FLASHLIGHT_COS2_OUTER
 #define FLASHLIGHT_COS2_OUTER 0.75f      /* cos^2 30 degrees; the tag: 45 degrees (0.50) */
 #endif
@@ -80,16 +92,10 @@ static inline void flashlight_sample(flashlight_t *f, float x, float y, float z,
 void flashlight_update(flashlight_t *f, float dt, int active);   /* sensitivity 1.0 */
 void flashlight_update_scaled(flashlight_t *f, float dt, int active, float sensitivity);   /* thresholds x sensitivity (clamped to 0.25 .. 4; NaN or infinite reads as 1.0) */
 
-/* The beam's term at a view-space point (z forward); 0 when off, behind the eye, past the reach or outside the cone. */
+/* The beam's term at a view-space point: the near add (sh4der_torch_near_at), by distance only: 0 when off or past the reach, lit behind
+ * the eye too. No cone here: level.c's torch_draw carves the beam's edge on screen (#275). */
 static inline float flashlight_term(const flashlight_t *f, float x, float y, float z) {
-    if (z <= 0.0f || f->power <= 0.0f) return 0.0f;
-    float d2 = shz_mag_sqr3f(x, y, z);
-    float atten = 1.0f - d2 * flashlight_look.inv_r2;
-    if (atten <= 0.0f) return 0.0f;
-    float spot = (shz_divf_fsrra(z * z, d2) - flashlight_look.cos2_outer) * flashlight_look.inv_cos2;
-    if (spot <= 0.0f) return 0.0f;
-    if (spot > 1.0f) spot = 1.0f;
-    return shz_smoothstepf(spot, 0.0f, 1.0f) * atten * f->power * flashlight_look.strength;
+    return sh4der_torch_near_at(shz_mag_sqr3f(x, y, z), f->power, flashlight_look.strength, flashlight_look.inv_r2);
 }
 
 /* The beam term f (flashlight_term) added to a vertex colour, in the beam's colour. */

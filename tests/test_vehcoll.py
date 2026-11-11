@@ -24,7 +24,7 @@ import export_vehicles as ev  # noqa: E402
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
 MAPS = ("a30", "a50", "b30", "b40", "c40", "d40")
-BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), "-I" + str(ROOT / "third_party/sh4der-core/include"), "-I" + str(ROOT / "third_party/sh4dow-dc/include"),
         "-Dmemalign(a,n)=malloc(n)"]
 LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
 

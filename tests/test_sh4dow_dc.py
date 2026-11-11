@@ -162,7 +162,7 @@ class FootParityTests(unittest.TestCase):
             raise unittest.SkipTest("host gcc unavailable")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "parity.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *extra, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *extra, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"),
                             "-I", str(LIB / "include"), str(ROOT / "tests/sh4dow_foot_parity.c"), str(ROOT / "src/shadow.c"), str(ROOT / "src/dynlight.c"), str(ROOT / "src/objfunc.c"), str(LIB / "src/sh4dow_foot.c"),
                             *([] if "-DSH4DOW_DC_NO_SH4ZAM" in extra else [str(ROOT / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c")]), "-lm", "-o", str(exe)], check=True)
             return subprocess.run([str(exe)], capture_output=True, text=True).stdout

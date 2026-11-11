@@ -17,7 +17,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
 SOURCE = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
-FLAGS = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include")]
+FLAGS = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), "-I" + str(ROOT / "third_party/sh4der-core/include"), "-I" + str(ROOT / "third_party/sh4dow-dc/include")]
 
 
 XFORM = (ROOT / "src/bsp_xform.h").read_text(encoding="utf-8", errors="replace")   # outcode_k and OUT_* moved there with the BSP transform loops

@@ -11,6 +11,7 @@ Per-vertex effects for the Dreamcast. Each effect is a module that works on the 
 | blade | `sh4der_blade.h` | Light tubes orbit an axis, a blocker runs through them, a pulse breathes over both | untextured, additive | Halo: Dreamcast Evolved's energy sword |
 | holo | `sh4der_holo.h` | A light inside a translucent body follows the body's own breathing | alpha blended, texture × colour | a hologram's chest |
 | bloom | `sh4der_bloom.h` | A soft glow round a blade: a feathered ribbon facing the camera and a feathered disc at the tip, 24 triangles | untextured, additive | the energy sword's halo |
+| torch | `sh4der_torch.h` | A flashlight's hotspot: the near world lit by distance, a screen carve dark outside the beam's edge, a boost on the hot core, the fog bent to black for reach | two screen-space meshes (multiply, boost) and a per-vertex add | Halo: Dreamcast Evolved's flashlight |
 
 Both include `sh4der_core.h`, the shared parts:
 - **The feather.** SH4DOW-DC's column feather, with the core answered before any square root.
@@ -274,6 +275,71 @@ void sh4der_bloom_argb(const sh4der_bloom_mesh_t *mesh, const float edge[3], con
 
 **Cost.** 24 vertices and 24 triangles a sword (the tip disc has 8 rim vertices: it reads round). For each, one tube evaluation per ribbon vertex and one normalise for the disc. No texture, no video memory.
 
+## The torch effect
+
+A flashlight's hotspot with no shader. The frame is the product of four factors, each drawn by the client:
+
+`out = base x (1 + near(vertex)) x carve(r) x (1 + boost(r)) x (1 - reach(depth))`
+
+- **The near add.** Per vertex, by distance only: a vertex within `SH4DER_TORCH_NEAR_WU` of the eye gets `near_k x k x (1 - d2 / reach^2)` added. No cone maths; the client does it where it lights its vertices.
+- **The carve.** A screen-space MULTIPLY layer: 1 inside the beam's edge circle, `SH4DER_TORCH_MUL_OUT` outside it, feathered from `EDGE_IN` to `EDGE_OUT`. It darkens what the near add lit outside the spot. The beam starts at the eye, so its edge is a circle about the screen centre at radius focal x tan(edge), at every depth (`sh4der_torch_radii`).
+- **The boost.** A screen-space BOOST layer over the frame's own texels: a hot core and a soft corona, up to twice at the centre. Brick stays brick.
+- **The reach.** The fog table bent toward black with depth (`sh4der_torch_fog_bend`), so the lit near world fades out per pixel.
+
+The darkness gate (`sh4der_torch_gate_step`) reads the baked luminance of the near vertices, not the frame, so the carve does not feed back on itself. It switches on below `ON_LO` and off above `OFF_HI`, and holds between them. The power ramp (`sh4der_torch_power_step`) takes the flashlight's per-tick rates.
+
+The two meshes are strips: 9 strips of 34 vertices (5 boost bands, 4 carve bands), 306 vertices and 288 triangles a frame. The KOS drawing (`sh4der_torch_headers`, `sh4der_torch_draw`) is Dreamcast only. No texture, no video memory; the client's vertex buffer is `SH4DER_TORCH_VERTS` x 16 bytes (4.9 KB).
+
+### Calls
+
+```c
+float sh4der_torch_tan_of_cos2(float c2);
+void sh4der_torch_radii(float sx, float sy, float tan_r, float *rx, float *ry);
+float sh4der_torch_boost_at(float u, float k);
+float sh4der_torch_carve_at(float u, float k);
+float sh4der_torch_near(float dist2, float k);
+float sh4der_torch_near_at(float dist2, float k, float near_k, float inv_r2);
+float sh4der_torch_fog_bend(float table, float depth, float k);
+float sh4der_torch_power_step(float p, int on, float dt);
+void sh4der_torch_gate_reset(sh4der_torch_gate_t *g);
+float sh4der_torch_gate_step(sh4der_torch_gate_t *g, float lum, float dt);
+float sh4der_torch_gate_step_scaled(sh4der_torch_gate_t *g, float lum, float dt, float scale);
+float sh4der_torch_umax(float cx, float cy, float rx, float ry, float w, float h);
+unsigned sh4der_torch_boost_mesh_tint(sh4der_torch_vert_t out[SH4DER_TORCH_VERTS], float cx, float cy, float rx, float ry, float power, float tint_g, float tint_b);
+unsigned sh4der_torch_carve_mesh_to(sh4der_torch_vert_t out[SH4DER_TORCH_VERTS], float cx, float cy, float rx, float ry, float k, float umax);
+unsigned sh4der_torch_boost_mesh(sh4der_torch_vert_t out[SH4DER_TORCH_VERTS], float cx, float cy, float rx, float ry, float power);
+unsigned sh4der_torch_carve_mesh(sh4der_torch_vert_t out[SH4DER_TORCH_VERTS], float cx, float cy, float rx, float ry, float k);
+```
+
+`sh4der_torch_near_at` takes its own strength and reach (`inv_r2` = 1 / reach^2); `sh4der_torch_near` is it with the shipped values. Both meshes write `SH4DER_TORCH_VERTS` vertices at most.
+
+### Torch tuning
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| SH4DER_TORCH_BOOST | 0.6 | Core boost at the centre (x (1 + this) at full power, plus HOT) |
+| SH4DER_TORCH_HOT | 0.4 | Extra hot centre, linear to 0 at HOT_U |
+| SH4DER_TORCH_HOT_U | 0.2 | Radius (share of the edge) the hot centre reaches |
+| SH4DER_TORCH_TINT_G | 0.96 | Green share of the boost (FLASHLIGHT_TINT_G) |
+| SH4DER_TORCH_TINT_B | 0.88 | Blue share of the boost (FLASHLIGHT_TINT_B) |
+| SH4DER_TORCH_MUL_OUT | 0.35 | Carve level outside the edge at full darkness |
+| SH4DER_TORCH_EDGE_IN | 0.9 | Carve starts (share of the edge radius) |
+| SH4DER_TORCH_EDGE_OUT | 1.0 | Carve full (the edge) |
+| SH4DER_TORCH_UMAX | 1.6 | Carve mesh reaches this share (screen corners at 1.25) |
+| SH4DER_TORCH_NEAR_K | 0.425 | Near add at the eye, x gate x power (FLASHLIGHT_STRENGTH) |
+| SH4DER_TORCH_NEAR_WU | 7.0 | Near add reach, world units |
+| SH4DER_TORCH_FOG_NEAR | 2.0 | Reach fade starts at this depth, world units |
+| SH4DER_TORCH_FOG_FAR | 6.0 | Reach fully black at this depth (x gate x power) |
+| SH4DER_TORCH_ON_LO | 0.12 | Gate on below this baked luminance |
+| SH4DER_TORCH_OFF_HI | 0.22 | Gate off above this (hysteresis: the band between holds) |
+| SH4DER_TORCH_GATE_UP_S | 0.4 | Gate time constant toward on |
+| SH4DER_TORCH_GATE_DOWN_S | 1.0 | Gate time constant toward off |
+| SH4DER_TORCH_RISE_S | 0.2 | Power: seconds to full (flashlight: 6 ticks at 30 Hz) |
+| SH4DER_TORCH_FALL_S | 0.8 | Power: seconds to none (flashlight: 24 ticks at 30 Hz) |
+| SH4DER_TORCH_SPOKES | 16 | Spokes of both meshes (the unit table in sh4der_torch.c is 16) |
+| SH4DER_TORCH_RINGS | 5 | Boost bands, centre to edge |
+| SH4DER_TORCH_BANDS | 4 | Carve bands, edge feather to UMAX |
+
 ## Shared tuning
 
 | Name | Default | Meaning |
@@ -306,7 +372,7 @@ void sh4der_ramp_colours(const float avg[3], float white, float edge[3], float c
 ## Build and test
 
 ```sh
-make test                        # host, plain C: test/core_test, test/blade_test, test/holo_test, test/bloom_test, example/blade
+make test                        # host, plain C: test/core_test, test/blade_test, test/holo_test, test/bloom_test, test/torch_test, example/blade
 make test-shz SH4ZAM=/path/to/sh4zam   # host, the SH4ZAM path on SH4ZAM's software back-end
 make dc SH4ZAM=/path/to/sh4zam   # Dreamcast: build/libsh4der_core.a (KallistiOS environment sourced)
 make test-dc SH4ZAM=/path/to/sh4zam  # Dreamcast: build/*_test.elf
@@ -317,6 +383,7 @@ Every target takes `SH4DOW=`, SH4DOW-DC's checkout (default `../sh4dow-dc`). The
 - `test/core_test.c`: the feather equals SH4DOW-DC's over a grid, the core before the root (a vertex on a tube's line, a zero core), the SH4ZAM steps and their mirror, the breath tracker's and glint's refusals.
 - `test/blade_test.c`: the shipped numbers at fixed ticks and points; every early-out against a plain formula over 200,000 random vertices, ticks and fades; the period closing with no seam; the fade; bad params; the shade and packed-colour loops.
 - `test/bloom_test.c`: the shipped levels and positions for the game and MAX WHITE presets; the colour ramp; MAX WHITE keeping its structure; the counts (24 triangles, every vertex used); the ribbon and the disc facing three eyes; the feathered edges and more at the top; bad params.
+- `test/torch_test.c`: the cone to screen radius, the boost and carve profiles, the near add against `sh4der_torch_near_at`, the fog bend against the composed product, the darkness gate (hysteresis, no pump), the power ramp, both meshes' strips, eol and colours.
 - `test/holo_test.c`: the shipped weights and table entries, the breath tracker over a breathing chest that then leans, a table that never gets darker with more weight or more breath, the fade, bad params, the glint by depth.
 
 ## Credits and license

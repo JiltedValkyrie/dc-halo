@@ -148,7 +148,7 @@ class Runtime(unittest.TestCase):
             (tmp / "truncated.bin").write_bytes(good[:-5])
             (tmp / "bad.bin").write_bytes(b"XXXX" + good[4:])
             exe = tmp / "outpost_voice_test.exe"
-            subprocess.run([compiler, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([compiler, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), "-I" + str(ROOT / "third_party/sh4der-core/include"), "-I" + str(ROOT / "third_party/sh4dow-dc/include"),
                             str(ROOT / "tests/outpost_voice_test.c"), str(ROOT / "src/outpost_voice.c"), "-o", str(exe)], check=True, cwd=ROOT)
             run = subprocess.run([str(exe), "good.bin", "truncated.bin", "bad.bin"], capture_output=True, text=True, cwd=tmp)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
