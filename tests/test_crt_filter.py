@@ -46,7 +46,8 @@ class WiringTests(unittest.TestCase):
         self.assertIn("const float u0 = CRT_T1_U0 + ((t & 1u) ? CRT_T1_CRAWL : 0.0f);", draw)
         self.assertIn("quad(&line_hdr, x0, 0.0f, x1, h, u0 / (float)CRT_LINE_SIDE, 0.0f, (u0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);", draw)
         self.assertIn("const int step = dads || t != flat_tick;", draw)   # FLATSCREEN one flicker step a tick; AERIALS / REC ROOM every frame, as before
-        self.assertIn("#define CRT_FLAT_LINE 1.0f", (SRC / "crt_filter.h").read_text(encoding="utf-8"))   # no scanlines; one number brings them back
+        self.assertIn("#define CRT_FLAT_LINE ((float)CRT_LINE_RGB4 * (1.0f / 15.0f))", (SRC / "crt_filter.h").read_text(encoding="utf-8"))   # b7: AERIALS' lines back
+        self.assertIn("#define CRT_FLAT_TRIAD CRT_T1_TRIAD", (SRC / "crt_filter.h").read_text(encoding="utf-8"))   # b7: AERIALS' 0.88 mask
         self.assertEqual(draw.count("flick);"), 2)   # the flicker: AERIALS (+ REC ROOM) and, since #155 2026-11-11, FLATSCREEN
         self.assertIn("crt_flat_texel(x, y)", function("tex_make", self.c))
         self.assertIn("dads_moments(x0, x1, h, s, ms);", draw)
