@@ -150,6 +150,17 @@ enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, M
 /* TOOLS > TELEPORT TO CLUSTER (dev images): level.c gives the BSP's cluster count (menu_debug_clusters, 0 outside a level); the row's LEFT / RIGHT picks
  * menu_debug_pick, A asks for it (menu_debug_teleport, level.c moves the player there on the next gameplay frame and sets it back to -1). Not saved. */
 extern int menu_debug_clusters, menu_debug_pick, menu_debug_teleport;
+/* #293 DEBUG > COMPARE > CARVE START / CARVE END (dev images, her ask 2026-11-11: "a debug slider to decide the ranges"): the baked light up to which the flashlight's dark
+ * surround is full, and from which there is none, in steps of 0.05 (START 0.00 .. 0.60, END 0.20 .. 1.00). Not saved; the defaults are the release values
+ * (SH4DER_TORCH_DARK_LO / _HI). level.c writes the light where the player stands and the surround's share for the rows' notes. */
+#define MENU_CARVE_START_STEPS 13
+#define MENU_CARVE_END_STEPS 17
+#define MENU_CARVE_START_DEFAULT 6   /* 0.30 */
+#define MENU_CARVE_END_DEFAULT 12    /* 0.80 */
+extern int menu_carve_start, menu_carve_end;
+extern int menu_carve_lum_pct, menu_carve_share_pct;
+static inline float menu_carve_start_value(void) { return (float)menu_carve_start * 0.05f; }
+static inline float menu_carve_end_value(void) { return 0.20f + (float)menu_carve_end * 0.05f; }
 extern int menu_theatre_pick;   /* TOOLS > PLAY SCENE: theatre_scenes row (launch_level 15). Not saved. */
 /* DEBUG TOOLS > GIVE OVER SHIELD / GIVE CAMO (dev images): A sets a bit here, level.c gives the item to the player on the next gameplay frame and clears it.
  * Session only, never saved, 0 on every BSP load. */
@@ -256,7 +267,7 @@ typedef enum {
     VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
     , VROW_EYE_ADAPT                                                                                /* EFFECTS (#218, the campaign ELF's table only): last, so no other id moves */
-    , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX   /* TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last, so no other id moves */
+    , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX, VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END   /* TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last, so no other id moves */
 } video_row_id_t;
 #if SHADERS_TEST
 #define VIDEO_TAB_MAX_ROWS 11   /* the test image's campaign EFFECTS: 9 shader rows + WEAPON SHAKE (#197) + EYE ADAPT (#218) */

@@ -20557,12 +20557,16 @@ static void torch_draw(void) {
     static uint8_t torch_ready;
     static sh4der_torch_vert_t torch_v[SH4DER_TORCH_VERTS];
     /* The carve by how dark the place is (the flashlight is a button since #276: on in daylight it must not darken the day): the baked light round the player
-     * (flash.lum_avg, already low-passed; not the frame, the carve would feed it), full up to 0.12, smoothly none at 0.40 (sh4der_torch_dark). #293 (her b6: after a room
+     * (flash.lum_avg, already low-passed; not the frame, the carve would feed it), full up to 0.30, smoothly none at 0.80 (sh4der_torch_dark). Wide on purpose: her b6 saw the dark surround "0% of the time in the library", so the game's lum_avg there runs higher than the host estimate (c20 median 0.24); only real daylight is to stay uncarved. The row below gives the real value. #293 (her b6: after a room
      * change the cone was gone and the whole room lit): the gate before started off at every light-on and held off between 0.12 and 0.22, so a room at 0.12 or more
      * never got the carve while the near add lit it all (Senior's proof); no switch now. The boost and the near add keep the power alone. */
     const float k = flash_active() ? shz_clampf(flash.power, 0.0f, 1.0f) : 0.0f;
     if (!(k > 0.0f)) return;
-    const float dark = sh4der_torch_dark(flash.lum_avg);
+    /* DEBUG > COMPARE > CARVE START / END (dev images, her ask: "a debug slider to decide the ranges"): the two ends, and the read-out for the rows' notes. A release
+     * image: the library's. The end is kept 0.05 over the start. */
+    const float lo = menu_dev_image ? menu_carve_start_value() : SH4DER_TORCH_DARK_LO, hi = menu_dev_image ? shz_fmaxf(menu_carve_end_value(), lo + 0.05f) : SH4DER_TORCH_DARK_HI;
+    const float dark = sh4der_torch_dark_range(flash.lum_avg, lo, hi);
+    menu_carve_lum_pct = (int)(flash.lum_avg * 100.0f + 0.5f); menu_carve_share_pct = (int)(dark * 100.0f + 0.5f);
     if (serial_verbose && !torch_said) { torch_said = 1; printf("TORCH: lum_avg x1000 %d, carve x100 %d\n", (int)(flash.lum_avg * 1000.0f), (int)(dark * 100.0f)); }   /* once a load, FULL serial only */
     if (verts_left <= 8u + SH4DER_TORCH_VERTS) return;
     if (!torch_ready) { sh4der_torch_headers(torch_hdr); torch_ready = 1; }

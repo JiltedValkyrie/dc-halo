@@ -303,6 +303,7 @@ float sh4der_torch_fog_bend(float table, float depth, float k);
 float sh4der_torch_power_step(float p, int on, float dt);
 void sh4der_torch_gate_reset(sh4der_torch_gate_t *g);
 float sh4der_torch_dark(float lum);
+float sh4der_torch_dark_range(float lum, float lo, float hi);
 float sh4der_torch_gate_step(sh4der_torch_gate_t *g, float lum, float dt);
 float sh4der_torch_gate_step_scaled(sh4der_torch_gate_t *g, float lum, float dt, float scale);
 float sh4der_torch_umax(float cx, float cy, float rx, float ry, float w, float h);
@@ -336,8 +337,8 @@ unsigned sh4der_torch_carve_mesh(sh4der_torch_vert_t out[SH4DER_TORCH_VERTS], fl
 | SH4DER_TORCH_OFF_HI | 0.22 | Gate off above this (hysteresis: the band between holds) |
 | SH4DER_TORCH_GATE_UP_S | 0.4 | Gate time constant toward on |
 | SH4DER_TORCH_GATE_DOWN_S | 1.0 | Gate time constant toward off |
-| SH4DER_TORCH_DARK_LO | 0.12 | Baked luminance up to which the carve is full |
-| SH4DER_TORCH_DARK_HI | 0.40 | Baked luminance from which there is no carve |
+| SH4DER_TORCH_DARK_LO | 0.30 | Baked luminance up to which the carve is full |
+| SH4DER_TORCH_DARK_HI | 0.80 | Baked luminance from which there is no carve |
 | SH4DER_TORCH_RISE_S | 0.2 | Power: seconds to full (flashlight: 6 ticks at 30 Hz) |
 | SH4DER_TORCH_FALL_S | 0.8 | Power: seconds to none (flashlight: 24 ticks at 30 Hz) |
 | SH4DER_TORCH_SPOKES | 16 | Spokes of both meshes (the unit table in sh4der_torch.c is 16) |

@@ -51,7 +51,7 @@ class TorchPins(unittest.TestCase):
         text = read("src/level.c")
         body = text[text.index("static void torch_draw(void) {"):]
         body = body[:body.index("\n}\n") + 3]
-        for name in ("sh4der_torch_headers(", "sh4der_torch_radii(", "sh4der_torch_tan_of_cos2(", "sh4der_torch_carve_mesh_to(", "sh4der_torch_umax(", "sh4der_torch_boost_mesh_core(", "sh4der_torch_dark(flash.lum_avg)",
+        for name in ("sh4der_torch_headers(", "sh4der_torch_radii(", "sh4der_torch_tan_of_cos2(", "sh4der_torch_carve_mesh_to(", "sh4der_torch_umax(", "sh4der_torch_boost_mesh_core(", "sh4der_torch_dark_range(flash.lum_avg, lo, hi)",
                      "sh4der_torch_draw("):
             self.assertIn(name, body)
         self.assertEqual(body.count("printf"), 1)   # no serial row per frame: one row a load (#293), behind torch_said and FULL serial
