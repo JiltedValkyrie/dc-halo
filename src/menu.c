@@ -298,13 +298,13 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_GRENADE_FLEE,   /* RENDER (FLASHLIGHT SENSITIVITY moved to OBJECTS, a release row since HALOCFG v43; GRENADE FLEE #122) */
       VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP },   /* F-FLASH-TUNE: the flashlight's look, this session only */
     { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON },   /* COMPARE */
-    { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE, VROW_TOOL_LOOK_DIAG },   /* TOOLS (LOOK DIAGONAL #266 b3) */
+    { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX },   /* TOOLS (LOOK DIAGONAL #266 b3, DIRECT RENDER #278) */
     { VROW_SKULL_GRUNT },   /* SKULLS */
 };
 #if SHADERS_TEST
 const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 11, 7, 11, 9, 10, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 5, 7, 11, 9, 10, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 5, 7, 11, 9, 11, 1 };
 #endif
 #endif
 const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LAMPS, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_LIGHTS_FULL };   /* ROOM, LAMPS, ROOM + LAMPS, MAX (F-LIGHT-MODES) */
@@ -700,6 +700,7 @@ void menu_sanitize(menu_t *m) {
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
     if (!menu_dev_image) memset(m->video.flash_tune, 0, sizeof(m->video.flash_tune));   /* F-FLASH-TUNE: a release image draws the release beam */
     m->video.look_diag = menu_dev_image && m->video.look_diag >= -2 && m->video.look_diag <= 2 ? m->video.look_diag : 0;   /* #266 b3: a release image looks at AIM_LOOK_DIAG_K */
+    m->video.direct_fx = menu_dev_image && m->video.direct_fx != 0;   /* #278: a release image draws the particles with pvr_prim */
     m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
     m->video.debug_upfails = menu_dev_image && m->video.debug_upfails != 0;
     m->video.debug_serial = menu_dev_image && m->video.debug_serial != 0;
@@ -794,6 +795,7 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_FLASH_BEAM: { const int b = flt_beam_of(v->flash_tune); return b < 0 ? 0u : ends_at(b, FLT_BEAMS); }   /* CUSTOM: both ways lead to SPOT A */
         case VROW_TOOL_THEATRE: return ends_at(menu_theatre_pick, THEATRE_SCENES);
         case VROW_TOOL_LOOK_DIAG: return ends_at(v->look_diag + 2, 5);
+        case VROW_TOOL_DIRECT_FX: return ends_at(v->direct_fx, 2);
         case VROW_TOOL_TELEPORT: return ends_at(menu_debug_pick, menu_debug_clusters);
         case VROW_ANTI_ALIASING: return ends_at(v->anti_aliasing, VIDEO_AA_COUNT);
         default: return 0;   /* wraps (DEBUG INFO, NEXT CLUSTER) or flips (ON / OFF) */
@@ -2438,6 +2440,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 m->video.look_diag = (int8_t)to;
                 break;
             }
+            case VROW_TOOL_DIRECT_FX:   /* #278: OFF / ON, A or LEFT / RIGHT; applies at once (level.c video_apply_options), never saved */
+                if (!menu_dev_image) return MENU_SILENT;
+                m->video.direct_fx = !m->video.direct_fx;
+                break;
             case VROW_FLASH_BEAM:   /* the four ready shapes: sets CORE, EDGE and REACH (SPOT C also AMBER and POWER) */
                 if (!menu_dev_image || accept || !flt_beam_move(m->video.flash_tune, (movement & INPUT_LEFT) ? -1 : 1)) return MENU_SILENT;
                 break;
