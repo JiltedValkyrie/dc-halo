@@ -1,9 +1,9 @@
-/* VIDEO FILTER (#155; Halo: DCE DEPARTURE, a DCE addition: OpenCE has no CRT look). Gouache's locked look (v2, 2026-11-08): OFF / CRT (FLATSCREEN): shimmering RGB dots (no
- * scanlines since 2026-11-11) and a soft warm haze along the edges / CRT (DAD'S TV): the same and rounded corners (32 px at 640x480).
+/* VIDEO FILTER (#155; Halo: DCE DEPARTURE, a DCE addition: OpenCE has no CRT look). Gouache's locked look (v2, 2026-11-08): OFF / CRT (FLATSCREEN): AERIALS' lines and
+ * shimmering RGB dots and a soft warm haze along the edges (2026-11-11 b7) / CRT (DAD'S TV): the same and rounded corners (32 px at 640x480).
  * #199 (her ask after Finn McKenty's NTSCRT: the look studied, no code of it; Gouache PASS T1 + band, Lead b3): both multiply the frame by their line texture times a tiny colour
- * flicker (a receiver whose colour gain never settles). FLATSCREEN since Gouache's spec 2026-11-11 (her words: "rgb phosphors flicker like Aerials, none of the lines or
- * VHS banding"): the RGB dots shimmer with AERIALS' crawl checker and AERIALS' colour flicker, both stepped once a 33 ms tick; no lines (CRT_FLAT_LINE), + the haze.
- * FLATSCREEN's texture: T1's stripe mask (0.92) and checker, no lines (crt_flat_texel). DAD'S TV's texture is T1: the lines, an RGB stripe mask (each pixel's other two channels x0.88) and a dot-crawl checker that
+ * flicker (a receiver whose colour gain never settles). FLATSCREEN since Gouache's spec 2026-11-11 b7 (her words: "It should be the same as Aerials minus the static,
+ * random horizontal streaks, and the rounded corners"): AERIALS' texel exactly (its lines 12/15, its 0.88 stripe mask, its crawl checker) and AERIALS' colour flicker, both
+ * stepped once a 33 ms tick, + the haze; no dropout, head-switch rows, tracking band or corners. FLATSCREEN's texture: crt_flat_texel (= crt_t1_texel). DAD'S TV's texture is T1: the lines, an RGB stripe mask (each pixel's other two channels x0.88) and a dot-crawl checker that
  * moves every frame; and now and then: one thin white dropout line (rare, never two), the head-switch rows at the bottom, and a feathered tracking band that rolls slowly down
  * (its 64x64 noise tile only while VRAM keeps the gameplay reserve + 8 KB, else no band). No fringing, colour bleed (no copy of the frame: the PVR cannot read it back cheaply)
  * or vignette. PVR-native: a full-screen multiply quad, vertex-coloured strips, small textures, last in the translucent list over the game and the menus. Default OFF: nothing
@@ -76,11 +76,12 @@ static inline uint16_t crt_t1_texel(unsigned x, unsigned y) {
     return (uint16_t)(0xf000u | crt_q4(g[0] * line) << 8 | crt_q4(g[1] * line) << 4 | crt_q4(g[2] * line));
 }
 
-/* FLATSCREEN (Gouache's spec 2026-11-11, her words: "rgb phosphors flicker like Aerials, none of the lines or VHS banding"): T1's stripe mask (each pixel's other two
- * channels x CRT_FLAT_TRIAD) and AERIALS' crawl checker (dim cells G x CRT_T1_CHECK_G, B x CRT_T1_CHECK_B); the dark rows at CRT_FLAT_LINE (white: no lines). Drawn at
- * T1's 4/3 texel a pixel, crawling CRT_T1_CRAWL texels a 33 ms tick (crt_filter.c). Same 8x8 ARGB4444 size as the line texture it replaces (128 B). */
-#define CRT_FLAT_TRIAD 0.92f        /* Gouache's pick on sheet_flat: softer than AERIALS' 0.88 */
-#define CRT_FLAT_LINE 1.0f          /* the odd rows' level: 1 = no scanlines (Gouache 2026-11-11); CRT_LINE_RGB4 / 15 (0.8) brings them back, one number */
+/* FLATSCREEN (Gouache's spec 2026-11-11 b7, her words: "the same as Aerials minus the static, random horizontal streaks, and the rounded corners"): T1's stripe mask (each pixel's
+ * other two channels x CRT_FLAT_TRIAD) and AERIALS' crawl checker (dim cells G x CRT_T1_CHECK_G, B x CRT_T1_CHECK_B); the dark rows at CRT_FLAT_LINE. Both AERIALS' numbers, so the
+ * texel is crt_t1_texel's (tests/crt_filter_test.c checks all 64). Drawn at T1's 4/3 texel a pixel, crawling CRT_T1_CRAWL texels a 33 ms tick (crt_filter.c). Same 8x8 ARGB4444
+ * size as the line texture it replaces (128 B). */
+#define CRT_FLAT_TRIAD CRT_T1_TRIAD                              /* AERIALS' 0.88 (b6's softer 0.92 is gone) */
+#define CRT_FLAT_LINE ((float)CRT_LINE_RGB4 * (1.0f / 15.0f))    /* AERIALS' lines: every second row 20 % darker (b6 had none) */
 static inline uint16_t crt_flat_texel(unsigned x, unsigned y) {
     static const uint8_t phase[8] = { 0, 0, 1, 2, 3, 3, 4, 5 };
     const unsigned p = phase[x & 7u];

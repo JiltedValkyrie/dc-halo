@@ -45,21 +45,11 @@ int main(void) {
         }
     assert(crt_t1_texel(1, 0) == crt_t1_texel(0, 0) && crt_t1_texel(5, 3) == crt_t1_texel(4, 3));   /* the unused texels copy their left neighbour */
     assert(crt_t1_texel(0, 0) == 0xffddu);   /* a red stripe pixel, bright cell, clear row: R 15, G / B 13 */
-    /* #155 FLATSCREEN dots (Gouache's spec 2026-11-11): T1's stripe mask at 0.92 + AERIALS' crawl checker (dim cells G x0.96, B x0.94), no lines (CRT_FLAT_LINE 1) */
-    assert(CRT_FLAT_LINE == 1.0f);
+    /* #155 FLATSCREEN (Gouache's spec 2026-11-11 b7: AERIALS minus the random streaks and the corners): AERIALS' texel exactly, lines 12/15 and the 0.88 mask included */
+    assert(CRT_FLAT_LINE == (float)CRT_LINE_RGB4 * (1.0f / 15.0f) && CRT_FLAT_TRIAD == CRT_T1_TRIAD);
     for (unsigned y = 0; y < 8; y++)
-        for (unsigned p = 0; p < 6; p++) {
-            const uint16_t t = crt_flat_texel(used[p], y);
-            const unsigned ch[3] = { t >> 8 & 15u, t >> 4 & 15u, t & 15u }, dim = (p + y) & 1u;
-            assert(t >> 12 == 15u && t == crt_flat_texel(used[p], (y + 2u) & 7u));   /* the checker repeats every 2 rows; no line rows */
-            for (unsigned c = 0; c < 3; c++) {
-                const float g = (c == p % 3u ? 1.0f : CRT_FLAT_TRIAD) * (dim && c == 1u ? CRT_T1_CHECK_G : dim && c == 2u ? CRT_T1_CHECK_B : 1.0f);
-                assert(ch[c] == crt_q4(g));
-            }
-            if (p % 3u && !dim) assert(ch[p % 3u] == 15u);   /* the stripe's own channel full in a bright cell */
-        }
-    assert(crt_flat_texel(0, 0) == 0xffeeu && crt_flat_texel(2, 0) == 0xfeedu);   /* red stripe bright cell, then green stripe dim cell (B 0.92 x 0.94), row 0 */
-    assert(crt_flat_texel(0, 1) == 0xffddu);   /* row 1 no darker (no scanlines): the red stripe in a dim cell, G and B 0.92 x the checker */
+        for (unsigned x = 0; x < 8; x++) assert(crt_flat_texel(x, y) == crt_t1_texel(x, y));   /* all 64: the FLATSCREEN frame is AERIALS' outside its streaks and corners */
+    assert(crt_flat_texel(0, 0) == 0xffddu && (crt_flat_texel(0, 1) >> 8 & 15u) == 12u);   /* a clear row, then a line row: R 15 -> 12 */
     {   /* AERIALS / REC ROOM byte-same: all 64 T1 texels, the hash of the base (53e881bf) */
         uint32_t s = 0;
         for (unsigned y = 0; y < 8; y++)
