@@ -107,9 +107,9 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("first marker of that name", LEVEL)
 
     def test_headlights_share_the_flashlight_threshold_and_its_sensitivity(self):
-        """FLASHLIGHT SENSITIVITY (user 2026-10-29): one auto switch, scaled once; the lights add no threshold of their own."""
-        self.assertIn("flashlight_update_scaled(&flash,", LEVEL)
-        self.assertIn("flash_sensitivity()", LEVEL)
+        """One luminance switch (flashlight_update, 1.0: the AUTO FLASHLIGHT row went, #276 2026-11-11); the lights add no threshold of their own."""
+        self.assertIn("flashlight_update(&flash,", LEVEL)
+        self.assertNotIn("flash_sensitivity()", LEVEL)
         body = function("draw_vehicle_lights")
         self.assertNotIn("ON_BELOW", body)
         self.assertNotIn("OFF_ABOVE", body)

@@ -413,7 +413,7 @@ int main(void) {
                 }
             }
         CHECK(info_rows == 6 && locked_rows == 20);   /* INFO tab 6 (FORCE RAM LADDER locked), RENDER 2, COMPARE 8, TOOLS 8, SKULLS 1 (the Grunt party is campaign only: greyed in a match) */
-        CHECK(menu_dbg_row_locked(VROW_QUALITY) == 0 && menu_dbg_row_locked(VROW_FLASHLIGHT_SENS) == 0 && menu_dbg_row_locked(VROW_SHADER_WATER) == 0);
+        CHECK(menu_dbg_row_locked(VROW_QUALITY) == 0 && menu_dbg_row_locked(VROW_FLASHLIGHT) == 0 && menu_dbg_row_locked(VROW_SHADER_WATER) == 0);
         menu_dev_image = 0; menu_debug_clusters = 0; menu_debug_pick = 0;
     }
 

@@ -51,7 +51,6 @@ shine. Fidelity keeps Medium's character models and spends the rest on distance:
 | Plasma ground light | the nearest 2 bolts within 37 m light the floor | same | same | same |
 | Scorch and blood marks (count / life / fade) | 24 / 8 s / 2 s | 64 / 22 s / 5 s | 128 / 45 s / 10 s | 128 / 45 s / 10 s |
 | Flashlight on objects | on | on | on | on |
-| Auto flashlight (not set by QUALITY) | off | off | off | off |
 | Detail maps | 9 m | 49 m | 73 m | 73 m |
 | Bridge screen bump (Pillar of Autumn nav screens, no menu row) | off | 9 m | 27 m | 73 m |
 | Object distance | 49 m | 49 m | 73 m | far clip |
@@ -108,7 +107,7 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 |---|---|
 | DISPLAY | Quality, Screen shape, Resolution, Frame rate, Anti-aliasing, Field of view, HUD margin, HUD size, Filter, Restore defaults |
 | DISTANCE | Draw distance, Object distance, Far props, Detail distance, Reflection distance |
-| OBJECTS | Object detail, Cutscene detail, Object lighting, Object shadows, Armour detail, Flashlight on objects, Auto flashlight, Chest motion |
+| OBJECTS | Object detail, Cutscene detail, Object lighting, Object shadows, Armour detail, Flashlight on objects, Chest motion |
 | SHINE | Wall + glass shine, Vehicle shine, Character shine |
 | EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake (test images also: Grass, Snow) |
 
@@ -123,7 +122,6 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 | Vehicle particles | 25, 40, 50, 60, 70, 80, 90, 100 % | How much of Halo's particle count the vehicles' effects make: the dust, dirt and water spray under slipping tyres, the burning particles of a destroyed vehicle, the smoke from a damaged one and its exhaust, steam and damage fire. 100% is Halo's count (the Xtreme preset); Performance 50%, Balanced 70%, Fidelity 80%. Every step keeps at least one particle of each effect, so nothing vanishes at 25%. The fireball of a destroyed vehicle and bullet impacts are not thinned. Visual only: damage, sounds and the vehicles themselves never change. |
 | Weapon shake | on, off | On (the default): your view kicks with each shot of your own weapon. Off: a steady view when you fire. Explosions, hits and story moments still shake. No preset changes it; Restore defaults sets on. |
 | Flashlight on objects | on / off | Off: the beam lights the world only. On: it lights characters and props too. The beam is a spot: full strength to 14 degrees off your aim, gone at 30 degrees, reach 15 m. |
-| Auto flashlight | off, 50%, 75%, 100%, 125%, 150%, 200% | Off (default): you switch the flashlight yourself (hold the reload button 0.3 s, or Q on a keyboard); its battery lasts 2 minutes on and refills in 30 s off, the HUD meter shows it. On: it comes on by itself in the dark and has no battery (and no meter); the percent is how dark it must be, 100% the original level, higher switches on sooner (in brighter places), lower later. The Warthog headlights always switch by themselves. A plain option on OBJECTS: QUALITY does not set it, and RESTORE DEFAULTS puts it back to off. |
 | Moving beach surf (no menu row, QUALITY only) | 1 or 2 layers | The Silent Cartographer's surf band slides in: the wave picture drifts across a soft mask in two layers at 14 and 19 second speeds. Performance draws one layer (thinner foam), every other tier two. The clouds on that map drift too, once around the sky every 3 minutes. |
 | Anti-aliasing | off, 2X | (Greyed and off at 768x480 WIDE, and with the AERIALS filter.) Smoother, steadier near-vertical edges (poles, door frames, walls' sides), the HUD included. Horizontal only: flat, near-horizontal edges keep their steps. Performance off, 2X on the others. Applies after exiting to the menu and loading again. |
 | Detail distance | off, 9, 18, 27, 37, 49, 73 m | How far Halo's fine grain detail maps draw on near walls; they fade over the last 30%. Water ripples and the sliding picture on a30's rivers and waterfalls and d20's coolant drain show out to 146 m (the draw distance when that is shorter) at every setting, even with this off. [docs/archive/graphics/DETAIL_MAPS.md](archive/graphics/DETAIL_MAPS.md), [docs/archive/campaign/MAPS.md](archive/campaign/MAPS.md) Water. |
