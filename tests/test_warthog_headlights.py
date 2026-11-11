@@ -187,7 +187,7 @@ class FrontLamps(unittest.TestCase):
         self.assertIn("if (!(rows >> i & 1u) || !vlamp_world(v, &vp, (int)i, w)) continue;", body)
         self.assertNotIn('"headlights_light"', body)
         self.assertIn("l->radius = 12.0f;", body)
-        self.assertIn("seat * flash.power", body)
+        self.assertIn("seat * head_power", body)   # #276: the headlights ramp their own power (the luminance switch), not the Chief's light
 
     def test_band_rule_picks_the_front_pair_only(self):
         # Warthog export (attachments.json): headlights x 0.927, 0.927, 0.266, 0.266; taillights x -0.932, -0.932.
