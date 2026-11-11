@@ -1,4 +1,4 @@
-/* KOS side of console setup: controller gather, TLS worker, VMU files. Menu only, all heap, freed at the end. */
+/* KOS side of console setup: silent key pool (#271), TLS worker, VMU files. Menu only, all heap, freed at the end. */
 #include "directory_console_kos.h"
 #include "directory_console.h"
 #include "directory_fetch.h"
@@ -12,6 +12,7 @@
 #include <kos.h>
 #include <arch/rtc.h>
 #include <dc/maple.h>
+#include <dc/syscalls.h>
 #include <dc/maple/controller.h>
 #include <dc/vmu_pkg.h>
 #include <dc/vmufs.h>
@@ -24,6 +25,7 @@ mutex_t *directory_platform_lock(void);
 directory_seed_session_t *directory_platform_session(void);
 typedef struct {
     directory_pool_t pool;
+    mbedtls_sha256_context jit;   /* #271: timing at each socket step + the server's bytes of the first TLS request (the key's second source) */
     directory_request_t request;
     directory_endpoint_t endpoint;
     directory_dce_response_t dce;
@@ -35,6 +37,12 @@ typedef struct {
     uint8_t gather,hosting,gathered,random_ready;
 } console_t;
 static console_t *c;
+static void console_tap(const void *bytes,size_t size) {
+    console_t *j=c;if(!j)return;
+    const uint64_t ns=timer_ns_gettime64();
+    mbedtls_sha256_update(&j->jit,(const uint8_t *)&ns,sizeof ns);
+    if(size)mbedtls_sha256_update(&j->jit,(const uint8_t *)bytes,size);
+}
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
 /* Test images only: one row per step, never a secret. Heap low point sampled on the game thread each frame. */
 static uint32_t heap_low=UINT32_MAX;
@@ -143,7 +151,9 @@ static int signed_time(void *context,const uint8_t random[64],uint32_t *utc,uint
     directory_http_reply_t reply;
     memcpy(j->random,keys,64);j->random_ready=1;
     dcon_log("time-start");
+    mbedtls_sha256_init(&j->jit);mbedtls_sha256_starts(&j->jit,0);directory_fetch_tap=console_tap;
     int error=directory_https(&j->request,&j->endpoint,&ops,&http,&reply);
+    directory_fetch_tap=NULL;
     j->random_ready=0;mbedtls_platform_zeroize(j->random,64);mbedtls_platform_zeroize(keys,sizeof keys);
     dcon_log(error?"time-fail":"time-reply");
     if(error)return error;
@@ -156,7 +166,12 @@ static int signed_time(void *context,const uint8_t random[64],uint32_t *utc,uint
     directory_crypto_t crypto;directory_crypto_native(&crypto);
     if(!stamp||!directory_dce_read(&j->dce,j->request.response,j->request.length,&headers,&trust,&crypto,reply.signature_time))return DB_ERR_VERIFY;
     *utc=j->dce.master_time;
-    return mbedtls_sha256(j->request.response,j->request.length,salt,0)?DB_ERR_VERIFY:DB_ERR_NONE;
+    /* salt = SHA-256(reply || jitter digest): the key's HKDF salt now also holds the timing of every socket step and the server's handshake bytes (#271; ESTIMATE: tens of bits at best) */
+    uint8_t jitter[32];mbedtls_sha256_context h;
+    mbedtls_sha256_init(&h);
+    int bad=mbedtls_sha256_finish(&j->jit,jitter)||mbedtls_sha256_starts(&h,0)||mbedtls_sha256_update(&h,j->request.response,j->request.length)||mbedtls_sha256_update(&h,jitter,sizeof jitter)||mbedtls_sha256_finish(&h,salt);
+    mbedtls_sha256_free(&h);mbedtls_sha256_free(&j->jit);mbedtls_platform_zeroize(jitter,sizeof jitter);
+    return bad?DB_ERR_VERIFY:DB_ERR_NONE;
 }
 static int post(void *context,const char *route,const char *body,size_t size,char *out,size_t capacity,size_t *length) {
     (void)context;console_t *j=c;char path[64];
@@ -210,6 +225,7 @@ static void *worker(void *context) {
     directory_stack_row();
     __sync_synchronize();j->done=1;return NULL;
 }
+static void passive_step(void);
 int directory_console_begin(int gather,int hosting) {
     if(c)return 1;
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
@@ -218,8 +234,9 @@ int directory_console_begin(int gather,int hosting) {
     maple_device_t *device=maple_enum_type(0,MAPLE_FUNC_MEMCARD);
     if(!device||directory_platform_heap_free()<MIN_HEAP||!(c=calloc(1,sizeof *c))){directory_setup_present(DSET_SETUP_FAILED,0);return 0;}
     c->device=device;c->gather=(uint8_t)(gather!=0);c->hosting=(uint8_t)(hosting!=0);
-    if(gather){directory_pool_init(&c->pool);directory_setup_present(DSET_GATHER,0);}
-    else {c->gathered=1;directory_setup_present(DSET_CONNECTING,0);}
+    if(gather){directory_pool_init(&c->pool);passive_step();}   /* #271: no wiggle screen; the pad is a free bonus while the link comes up */
+    else c->gathered=1;
+    directory_setup_present(DSET_CONNECTING,0);
     return 1;
 }
 static uint8_t link_opened; /* this module opened the link (open_link); the link closes with it (close_opened_link) */
@@ -246,13 +263,10 @@ void directory_console_cancel(void) {
     c->cancel=1;
     if(!c->thread){release();close_opened_link();}
 }
-static int gather_step(void) {
+static void passive_step(void) {
     maple_device_t *pad=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);
     cont_state_t *s=pad?maple_dev_status(pad):NULL;
     if(s)directory_pool_input(&c->pool,s->buttons,(uint8_t)s->ltrig,(uint8_t)s->rtrig,(uint8_t)s->joyx,(uint8_t)s->joyy,timer_ns_gettime64());
-    const unsigned percent=directory_pool_percent(&c->pool);
-    directory_setup_present(DSET_GATHER,(uint8_t)percent);
-    return percent==100u;
 }
 static void fail(uint8_t state){release();close_opened_link();directory_setup_present(state,0);}
 int directory_console_poll(void) {
@@ -261,16 +275,16 @@ int directory_console_poll(void) {
     {const uint32_t heap=directory_platform_heap_free();if(heap<heap_low)heap_low=heap;}
 #endif
     if(!c->thread) {
-        if(!c->gathered) {
-            if(!gather_step())return 0;
-            const struct {uint64_t ns;time_t rtc;uintptr_t stack;} extra={timer_ns_gettime64(),rtc_unix_secs(),(uintptr_t)&c};
-            directory_pool_mix(&c->pool,&extra,sizeof extra);
-            if(directory_pool_finish(&c->pool,c->root)){fail(DSET_SETUP_FAILED);return 0;}
-            c->gathered=1;directory_setup_present(DSET_CONNECTING,0);dcon_log("gather-done");
-        }
+        if(!c->gathered)passive_step();
         if(net_link_state()==NET_L_DOWN){if(open_link()<0)fail(DSET_SETUP_FAILED);return 0;}
         if(net_link_state()==NET_L_FAILED){net_link_close();fail(DSET_SETUP_FAILED);return 0;}
         if(net_link_state()!=NET_L_UP)return 0;
+        if(!c->gathered) {   /* the key is made once the link is up (its timing is in the pool): boot clock, timers, uptime, stack, the console's own ID */
+            const struct {uint64_t ns,ms,id;time_t rtc;uintptr_t stack;} extra={timer_ns_gettime64(),timer_ms_gettime64(),syscall_sysinfo_id(),rtc_unix_secs(),(uintptr_t)&c};
+            directory_pool_mix(&c->pool,&extra,sizeof extra);
+            if(directory_pool_finish(&c->pool,c->root)){fail(DSET_SETUP_FAILED);return 0;}
+            c->gathered=1;dcon_log("key-made");
+        }
         const kthread_attr_t attr={.create_detached=false,.stack_size=32*1024,.prio=PRIO_DEFAULT,.label="online-setup"};
         c->thread=thd_create_ex(&attr,worker,c);
         if(!c->thread)fail(DSET_SETUP_FAILED);

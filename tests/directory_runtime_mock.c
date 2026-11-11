@@ -57,7 +57,7 @@ int directory_mock_console_begun[2],directory_mock_console_hosting,directory_moc
 static int console_live;
 int directory_console_begin(int gather,int hosting) {
     directory_mock_console_begun[gather!=0]++;directory_mock_console_hosting=hosting;console_live=1;
-    directory_setup_present(gather?DSET_GATHER:DSET_CONNECTING,0);return 1;
+    directory_setup_present(DSET_CONNECTING,0);   /* #271: the key is made silently, no gather state */return 1;
 }
 int directory_console_poll(void) {if(!console_live)return 0;console_live=0;return 1;}
 void directory_console_cancel(void) {console_live=0;}

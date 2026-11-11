@@ -4,21 +4,13 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "mbedtls/sha256.h"
-#define DCON_EVENTS_NEEDED 256u /* credited 1/2 bit each: 128 bits */
-#define DCON_SPREAD_NEEDED 64u
 #define DCON_WINDOW_SECONDS (30u*86400u)
 enum { DCON_OK, DCON_NET, DCON_VERIFY, DCON_FULL, DCON_IO, DCON_KEY_BAD, DCON_SEED_BAD, DCON_STALE, DCON_ENROLL, DCON_ENTROPY };
-typedef struct {
-    mbedtls_sha256_context sha;
-    uint32_t events,buttons;
-    int last_dx,last_dy;
-    uint8_t x,y,left,right,min_x,max_x,min_y,max_y,started;
-} directory_pool_t;
+typedef struct {mbedtls_sha256_context sha;} directory_pool_t;   /* #271: a hash of everything mixed in, no credit, no gate */
 void directory_pool_init(directory_pool_t *);
-void directory_pool_mix(directory_pool_t *,const void *,size_t); /* uncredited */
+void directory_pool_mix(directory_pool_t *,const void *,size_t);
 void directory_pool_input(directory_pool_t *,uint32_t buttons,uint8_t left,uint8_t right,uint8_t x,uint8_t y,uint64_t ns);
-unsigned directory_pool_percent(const directory_pool_t *); /* 100 only when credited and both axes moved */
-int directory_pool_finish(directory_pool_t *,uint8_t root[32]); /* DCON_ENTROPY under credit; pool always wiped */
+int directory_pool_finish(directory_pool_t *,uint8_t root[32]); /* DCON_OK; the pool is always wiped. Never refuses for lack of input (#271) */
 typedef struct {
     void *context;
     /* 1 read, 0 missing, -1 I/O, -2 unusable package. */

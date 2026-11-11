@@ -26,6 +26,11 @@ typedef struct {
     uint8_t clock_unknown,unsigned_reply; /* CONSOLE_IDENTITY.md (b), (c) */
 #endif
 } directory_http_request_t;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+/* #271: set by the console setup worker around its first TLS request only: called at every socket send (0 bytes) and receive (the bytes the server sent,
+ * its handshake random among them) so the key pool takes the timing and the server's bytes. NULL otherwise. */
+extern void (*directory_fetch_tap)(const void *bytes,size_t size);
+#endif
 typedef struct {
     uint32_t utc;
     unsigned http_status; /* set on every path that got a status line, 0 otherwise */

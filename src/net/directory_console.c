@@ -17,35 +17,14 @@ void directory_pool_init(directory_pool_t *p) {
     memset(p,0,sizeof *p);mbedtls_sha256_init(&p->sha);mbedtls_sha256_starts(&p->sha,0);
 }
 void directory_pool_mix(directory_pool_t *p,const void *bytes,size_t size) {mbedtls_sha256_update(&p->sha,bytes,size);}
-void directory_pool_input(directory_pool_t *p,uint32_t buttons,uint8_t left,uint8_t right,uint8_t x,uint8_t y,uint64_t ns) {
+void directory_pool_input(directory_pool_t *p,uint32_t buttons,uint8_t left,uint8_t right,uint8_t x,uint8_t y,uint64_t ns) {   /* a free bonus, never a gate */
     const uint8_t sample[]={(uint8_t)buttons,(uint8_t)(buttons>>8),left,right,x,y,(uint8_t)ns,(uint8_t)(ns>>8),(uint8_t)(ns>>16),(uint8_t)(ns>>24),(uint8_t)(ns>>32)};
     directory_pool_mix(p,sample,sizeof sample);
-    if(!p->started) {
-        p->started=1;p->min_x=p->max_x=x;p->min_y=p->max_y=y;
-    } else {
-        const int dx=(int)x-p->x,dy=(int)y-p->y;
-        const int changed=dx||dy||left!=p->left||right!=p->right||buttons!=p->buttons;
-        /* A held state or a steady scripted slope earns nothing. */
-        if(changed&&!((dx||dy)&&dx==p->last_dx&&dy==p->last_dy)&&p->events<UINT32_MAX)p->events++;
-        p->last_dx=dx;p->last_dy=dy;
-        if(x<p->min_x)p->min_x=x;
-        if(x>p->max_x)p->max_x=x;
-        if(y<p->min_y)p->min_y=y;
-        if(y>p->max_y)p->max_y=y;
-    }
-    p->x=x;p->y=y;p->left=left;p->right=right;p->buttons=buttons;
-}
-static unsigned part(unsigned have,unsigned need){return have>=need?100u:have*100u/need;}
-unsigned directory_pool_percent(const directory_pool_t *p) {
-    /* Samples half, each axis a quarter: any real progress moves it. Only full parts total 100, and it never falls. */
-    const unsigned events=part(p->events,DCON_EVENTS_NEEDED);
-    const unsigned x=part((unsigned)(p->max_x-p->min_x),DCON_SPREAD_NEEDED),y=part((unsigned)(p->max_y-p->min_y),DCON_SPREAD_NEEDED);
-    return (2u*events+x+y)/4u;
 }
 int directory_pool_finish(directory_pool_t *p,uint8_t root[32]) {
-    uint8_t digest[32];const int ready=directory_pool_percent(p)==100u;int result=DCON_ENTROPY;
+    uint8_t digest[32];int result=DCON_ENTROPY;
     memset(root,0,32);
-    if(!mbedtls_sha256_finish(&p->sha,digest)&&ready&&!derive(NULL,0,digest,sizeof digest,"HaloDCE console root v1",root,32))result=DCON_OK;
+    if(!mbedtls_sha256_finish(&p->sha,digest)&&!derive(NULL,0,digest,sizeof digest,"HaloDCE console root v1",root,32))result=DCON_OK;
     mbedtls_sha256_free(&p->sha);mbedtls_platform_zeroize(p,sizeof *p);WIPE(digest);return result;
 }
 static int put(const directory_console_ops_t *o,const char *name,const uint8_t *body,size_t size,int replace) {

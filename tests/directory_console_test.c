@@ -53,43 +53,20 @@ int main(int argc,char **argv) {
     const char *dir=argv[1];
     FILE *cr=fopen(argv[2],"rb");assert(cr);size_t got=fread(challenge_reply,1,sizeof challenge_reply-1,cr);challenge_reply[got]=0;fclose(cr);
     uint8_t root[32];memset(root,0x11,32);
-    /* Pool: credit rules. */
-    directory_pool_t pool;directory_pool_init(&pool);
-    for(unsigned i=0;i<1000;i++)directory_pool_input(&pool,0,0,0,10,10,i);
-    assert(directory_pool_percent(&pool)==0);                  /* held pad */
-    for(unsigned i=0;i<1000;i++)directory_pool_input(&pool,0,0,0,(uint8_t)i,(uint8_t)i,i);
-    assert(directory_pool_percent(&pool)>=50&&directory_pool_percent(&pool)<53); /* steady script slope: axes count, samples do not */
-    uint8_t r[32];assert(directory_pool_finish(&pool,r)==DCON_ENTROPY);for(unsigned i=0;i<32;i++)assert(!r[i]);
-    directory_pool_init(&pool);
-    for(unsigned i=0;i<600;i++)directory_pool_input(&pool,0,(uint8_t)(i*7),0,(uint8_t)(100+(i%3)),100,i); /* trigger only */
-    assert(directory_pool_percent(&pool)==50);                 /* samples alone: half, never 100 */
-    assert(directory_pool_finish(&pool,r)==DCON_ENTROPY);
-    /* Percent: exact parts, 100 only when every threshold is met, never falls. */
-    {
-        directory_pool_t t;
-        memset(&t,0,sizeof t);assert(directory_pool_percent(&t)==0);
-        t.events=128;assert(directory_pool_percent(&t)==25);
-        t.events=255;t.max_x=t.max_y=64;assert(directory_pool_percent(&t)==99);
-        t.events=256;t.max_x=63;assert(directory_pool_percent(&t)==99);
-        t.max_x=64;t.max_y=63;assert(directory_pool_percent(&t)==99);
-        t.max_y=64;assert(directory_pool_percent(&t)==100);
-        t.events=100000;t.max_x=t.max_y=255;assert(directory_pool_percent(&t)==100);
-        memset(&t,0,sizeof t);t.events=256;t.max_x=32;assert(directory_pool_percent(&t)==62); /* lagging axis still counts */
-        directory_pool_init(&t);uint32_t s=9;unsigned last=0,hits=0;
-        for(unsigned i=0;i<2000;i++){s=s*1103515245u+12345u;directory_pool_input(&t,0,0,0,(uint8_t)(s>>16),(uint8_t)(s>>24),i);
-            const unsigned now=directory_pool_percent(&t);assert(now>=last&&now<=100);last=now;
-            if(now==100){hits++;assert(t.events>=DCON_EVENTS_NEEDED&&t.max_x-t.min_x>=64&&t.max_y-t.min_y>=64);}}
-        assert(hits);uint8_t done[32];assert(directory_pool_finish(&t,done)==DCON_OK);
-    }
-    uint8_t first[32];
-    for(unsigned run=0;run<2;run++) {
-        directory_pool_init(&pool);uint32_t s=run?77u:5u;
-        for(unsigned i=0;i<600;i++){s=s*1103515245u+12345u;directory_pool_input(&pool,s>>28,(uint8_t)(s>>8),(uint8_t)(s>>12),(uint8_t)(s>>16),(uint8_t)(s>>20),i*16000000ull);}
-        assert(directory_pool_percent(&pool)==100);
-        assert(directory_pool_finish(&pool,r)==DCON_OK);
-        if(run)assert(memcmp(first,r,32));
-        memcpy(first,r,32);
-    }
+    /* Pool (#271): a hash of what was mixed in; never a gate. No pad input at all still gives a root; other inputs or other ids give another one. */
+    directory_pool_t pool;uint8_t r[32],first[32],second[32];
+    directory_pool_init(&pool);assert(directory_pool_finish(&pool,r)==DCON_OK);
+    {uint8_t zero[32]={0};assert(memcmp(r,zero,32));}                /* empty pool: still a root */
+    directory_pool_init(&pool);directory_pool_mix(&pool,"id1",3);assert(directory_pool_finish(&pool,first)==DCON_OK);
+    directory_pool_init(&pool);directory_pool_mix(&pool,"id1",3);assert(directory_pool_finish(&pool,second)==DCON_OK);
+    assert(!memcmp(first,second,32));                                  /* same input, same root (deterministic derive) */
+    directory_pool_init(&pool);directory_pool_mix(&pool,"id2",3);assert(directory_pool_finish(&pool,second)==DCON_OK);
+    assert(memcmp(first,second,32));                                   /* a different console id: another root */
+    directory_pool_init(&pool);directory_pool_mix(&pool,"id1",3);directory_pool_input(&pool,0,0,0,10,10,1);assert(directory_pool_finish(&pool,second)==DCON_OK);
+    assert(memcmp(first,second,32));                                   /* a pad sample is a bonus: it changes the root */
+    directory_pool_init(&pool);directory_pool_input(&pool,0,0,0,10,10,1);directory_pool_input(&pool,0,0,0,10,10,2);assert(directory_pool_finish(&pool,r)==DCON_OK);
+    directory_pool_init(&pool);directory_pool_input(&pool,0,0,0,10,10,1);directory_pool_input(&pool,0,0,0,10,10,3);assert(directory_pool_finish(&pool,first)==DCON_OK);
+    assert(memcmp(r,first,32));                                        /* timer ns alone separates two held-pad runs */
     /* Fresh card: both written, read back, other save intact, clock and session set. */
     reset(200);
     assert(directory_console_setup(&ops,root,0)==DCON_OK);

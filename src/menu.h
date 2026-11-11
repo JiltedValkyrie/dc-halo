@@ -900,7 +900,7 @@ void menu_online_cancel(void) MENU_NET_OPTIONAL;
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
 int menu_online_capture(void) MENU_NET_OPTIONAL;   /* console setup running: only BACK reaches the menu */
 void menu_online_open(menu_t *m) MENU_NET_OPTIONAL;   /* ONLINE SETUP page opened: check the VMU (a console record syncs by itself) */
-void menu_online_act(menu_t *m) MENU_NET_OPTIONAL;    /* A on that page: SET UP (offer, gather, link, save), RENEW NOW (a fresh signed-time sync) or CHECK VMU */
+void menu_online_act(menu_t *m) MENU_NET_OPTIONAL;    /* A on that page: SET UP (offer, link, silent key, save), RENEW NOW (a fresh signed-time sync) or CHECK VMU */
 #endif
 int menu_net_host(menu_t *m) MENU_NET_OPTIONAL;     /* HOST: open or keep the link, wait for a player, this page's setup and callsign */
 int menu_net_join(menu_t *m) MENU_NET_OPTIONAL;     /* JOIN: the address and port typed (m->mp_join_digits) */
