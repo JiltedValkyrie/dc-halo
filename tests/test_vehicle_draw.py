@@ -665,7 +665,8 @@ class WiringSourceRules(unittest.TestCase):
 
     def test_only_simulated_and_path_driven_types_are_loaded_and_created(self):
         load = function("vehicle_models_load")
-        self.assertIn("if (!vehicle_type_simulated(ty) && !vehicle_type_kinematic(&vehicle_defs, t) && !vehicle_type_fixed(ty)) continue;", load)   # P-C2: the Pelican has paths; dropship, Banshee and pods wait for their phase; J2b: a50's gun turret is fixed
+        self.assertIn("if (!(vehicle_runs_over(ty) && (vehicle_type_simulated(ty) || map_current() != MAP_B40)) && !vehicle_type_kinematic(&vehicle_defs, t) && !vehicle_type_fixed(ty)) continue;", load)   # #267: the flyable Banshee without a path too (c40)
+        self.assertNotIn("if (!vehicle_type_simulated(ty) && !vehicle_type_kinematic(&vehicle_defs, t)", load)   # P-C2: the Pelican has paths; dropship, Banshee and pods wait for their phase; J2b: a50's gun turret is fixed
         rec = function("vehicles_reconcile")
         self.assertIn("vehicle_model[pl->type] < 0", rec)
         self.assertIn("pl->bsp_mask != 0xFFFF", rec)
