@@ -52,7 +52,6 @@
 #include "frame_profile.h"
 #include "dyndist.h"
 #include "framefar.h"
-#include "dynfade.h"
 #include "perf_window.h"
 #include "kos_perf_core.h"   /* the KOS tab: SH4 performance counters through KOS perf_cntr_* (src/kos_perf.c) */
 #include "bsp_spike.h"      /* the VERBOSE BSP view: the World draw (BSP) phase in parts, the slowest and the last slow frame */
@@ -148,6 +147,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "env_reflect.h"
 #include "objlight.h"
 #include "dynlight.h"
+#include "dynfade.h"
 #include "chest_light.h"   /* F-CORTANA-CHEST-LIGHT */
 #include "chunkvis.h"
 #include "fall_damage.h"
@@ -363,12 +363,9 @@ static struct { float pos[3], breath; uint32_t left; uint8_t seen, on, need; } c
 #define CHEST_NEEDED 0
 #define CHEST_RESET() ((void)0)
 #endif
-static uint32_t dyn_world_left;          /* BSP vertices the dynamic lights may still touch this frame */
+/* #282: OBJECT LIGHTING FULL lights every wall in a lamp's radius, as OpenCE: no vertex cap (the 1500 vertex DYN_WORLD_BUDGET was ROOM + LAMPS's, a value that is gone).
+ * #260's slow-frame lamp fade runs on FULL now (Lead's ruling 2026-11-11: her own idea, the one safety valve of the presets that take FULL): reach and count x k, no wall cap. */
 static dynfade_t dyn_fade;               /* #260: the lamps' share of a slow frame (dynfade.h; dyn_fade_frame steps it, dyn_fade_apply uses it) */
-/* Dreamcast adaptation: BSP vertices lit per frame at ROOM + LAMPS (chunks past it keep the lightmap alone; the user's ruling 2026-10-21:
- * 1500, was 3000). ROOM + ALL LAMPS (the Xtreme preset) has no cap, as OpenCE (every wall in a lamp's radius). */
-#define DYN_WORLD_BUDGET 1500u
-static uint32_t dyn_fade_wall = DYN_WORLD_BUDGET;   /* #260: DYN_WORLD_BUDGET x k, set every frame dyn_fade_frame runs */
 static int16_t *material_si;             /* per material: the dyn_set.si self-illumination row, -1 none (draw_self_illum) */
 static int *material_si_tex;             /* per material: its RED mask's bitmaps.pak entry, -1 none */
 static void dyn_bind(void);
@@ -3929,7 +3926,7 @@ static int load_assets(const char *name) {
     if (firefight_mode) firefight_bsp_arena_after_models();   /* ... its props as objcoll instances and the arena's hook over the level's collision */
     load_phase("models");
     dyn_bind();   /* the dynamic lights' placements and creation poses (the static placements exist now) */
-    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) LOAD_FILE("lamp bake (cpu)", lamp_bake_apply());   /* FIXED SUN / ROOM LIGHT: the lamps' glow baked into the walls */
+    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) LOAD_FILE("lamp bake (cpu)", lamp_bake_apply());   /* SIMPLE: the lamps' glow baked into the walls */
     ram_step_row(RAM_STEP_LAMP_BAKE);
     att_bind();   /* the attachment emitters' owner placements (the static placements exist now) */
     if (cinema_mode && preload_scene_model_data(stats_scene, (unsigned)loading_bsp) < 0) return -1;
@@ -5514,10 +5511,10 @@ static inline uint32_t chunk_oargb(uint32_t i, const float *v) {   /* the bump p
     return detail_offset_n > 0.0f ? detail_fade_offset(v[5], detail_offset_n) : 0;
 }
 
-/* Dynamic lights on a lit BSP chunk (OBJECT LIGHTING value 2, src/dynlight.h): OpenCE's environment diffuse light pass adds each light into the
+/* Dynamic lights on a lit BSP chunk (OBJECT LIGHTING FULL, src/dynlight.h): OpenCE's environment diffuse light pass adds each light into the
  * lightmap light before the texture multiply (rasterizer_xbox_environment.c :1149-1240, ONE / ONE), so the term is added to the baked vertex colour,
  * with the lightmap's gain (OBJ_LIGHT_GAIN: the same light to world ratio as OpenCE). The lights whose sphere meets the chunk box, the gel per vertex.
- * Dreamcast adaptation: per vertex, and DYN_WORLD_BUDGET vertices a frame (a chunk past it keeps the lightmap alone). */
+ * Dreamcast adaptation: per vertex (no vertex cap since #282: every wall in a lamp's radius, as OpenCE). */
 /* BSP self-illumination (CE fidelity plan B3, draw_self_illum): per material the senv self-illumination row of bsp/<name>.dyl and the bitmaps.pak
  * entry of its RED mask (convert_bitmaps.py self_illum_entry); si_mode makes draw_chunk's detail branch colour the chunk with si_rgb. */
 /* material_si, material_si_tex: declared with dyn_set (unload_bsp frees them) */
@@ -5578,7 +5575,7 @@ void dyn_shade_chunk(const bsp_chunk *c, const bsp_vertex *src) {
 }
 
 static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_vertex *src) {
-    if (!dyn_lights_on || dyn_world_left < c->vertex_count) return;
+    if (!dyn_lights_on) return;
     dynlight_draw_t *const d = &dyn_draw;
     d->count = 0;
     for (int k = 0; k < dyn_frame.count; k++) {
@@ -5591,13 +5588,12 @@ static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_ve
         if (dd < fl->radius * fl->radius) dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN * brightness, &d->l[d->count++]);
     }
     if (!d->count) return;
-    dyn_world_left -= c->vertex_count;
     dyn_shade_chunk(c, src);
 }
 
 /* F-CORTANA-CHEST-LIGHT (src/chest_light.h; her order 2026-11-05, look yes on the mock): a soft violet omni light from inside Cortana's chest that lights the walls near her. It is NOT a dyn_frame
- * light: the frame list is the objects' list too (dynlight_pick, the F78 command display model among them) and dyn_world_left is shared, so a light in it would reach the display model and
- * its chunks would spend the lamps' vertices. This pass has its own budget (CHEST_WORLD_BUDGET, at every setting) and is a world pass only: the chunks of a self-illuminated material
+ * light: the frame list is the objects' list too (dynlight_pick, the F78 command display model among them), so a light in it would reach the display model and
+ * its chunks would take the lamps' pass. This pass has its own budget (CHEST_WORLD_BUDGET, at every setting) and is a world pass only: the chunks of a self-illuminated material
  * (material_si, the a10 nav wall screens of F82 and every other glowing material) take nothing from it, nobody else's light changes, the objects do not see it. The carrier of the light's
  * place and breath is chest_light_capture (cortana2_prepare's caller in draw_models, which runs before the world: the place and breath are this frame's), switched on by chest_light_update (dyn_frame_update): the light starts one frame after she is first drawn and stays one frame after she leaves. On at every quality preset and OBJECT LIGHTING value (her word 2026-11-05);
  * the Halo 2 Cortana only, so nothing in a match (CHEST_LIGHT_ON is 0 there and compiles all of it out). */
@@ -14116,15 +14112,6 @@ static unsigned model_light_flags(const model_t *m) {
     if (!strcmp(name, "levels\\a10\\devices\\chairs\\chair pod\\chair pod")) return OBJLIGHT_BRIGHTEN;   /* A10 CHAIR POD: the frozen a10 map's one carrier, a separate line (revert = delete it) */
     return 0;
 }
-/* F-LIGHT-MODES (her ruling 2026-11-10; Halo: DCE DEPARTURE, OpenCE has no such mode): OBJECT LIGHTING LAMPS. The dynamic lights run as at ROOM + LAMPS; the light the lightmap
- * gives an object (ambient + two directional lights) is replaced by a small flat ambient, so a character away from every lamp is a dim shape, not a black hole and not
- * room-lit. The directions, the reflection tint and the shadow stay the grid's (the visor, the shadows and FAIRY's cones do not change with the choice). */
-#define LAMPS_ONLY_AMBIENT 0.10f
-static int obj_lamps_only(void) { return object_lighting_mode == VIDEO_LIGHTING_LAMPS; }
-static void lamps_only_base(objlight_lighting_t *L) {
-    if (!obj_lamps_only()) return;
-    for (int k = 0; k < 3; k++) { L->ambient[k] = LAMPS_ONLY_AMBIENT; L->light0_color[k] = 0.0f; L->light1_color[k] = 0.0f; }
-}
 static const objlight_lighting_t *placement_lighting(uint32_t index, const model_t *m, const placement_t *pl) {
     { const objlight_lighting_t *room = chief_room_lighting(m); if (room) return room; }   /* the CHIEF tuning room's ROOM (the viewer only) */
     if (!light_grid.layer_count || !placement_light || index >= placement_capacity)
@@ -14139,16 +14126,14 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     const int sword = sword_reaches(c, r) || muzzle_reaches(c, r);   /* a moving sword's light, a shot's muzzle light (#182): the query follows it, not only the object's own movement */
     if (!L->st.primed || moved2 > LIGHT_JUMP * LIGHT_JUMP) {
         objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
-        lamps_only_base(&L->desired);
         lamp_glow_object(c, r, &L->desired, cine_point_lights_on(m));   /* ROOM LIGHT: the baked lamps (lamp_bake); not on a character that takes the live point lights */
-        if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182: a shot's muzzle light (LIGHTS and up: a frame light) */
+        if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182: a shot's muzzle light (FULL: a frame light) */
         L->st.primed = 0;
         objlight_state_update(&L->st, &L->desired, 1);
         memcpy(L->centre, c, sizeof(c));
     } else {
         if (moved2 > LIGHT_REQUERY * LIGHT_REQUERY || sword || L->sword) {   /* L->sword: once more after the sword left, so its tint goes */
             objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
-            lamps_only_base(&L->desired);
             lamp_glow_object(c, r, &L->desired, cine_point_lights_on(m));
             if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182 */
             memcpy(L->centre, c, sizeof(c));
@@ -14314,7 +14299,6 @@ static const float sword_light_rgb[3] = { 0.0f, 1.0f, 1.0f };      /* the ligh's
 #define VHEAD_LIGHTS_MAX 4   /* PORT: at most this many headlight spots a frame (two Warthogs of two lamps), the frame holds DYNLIGHT_FRAME_MAX */
 static void sword_lights_update(void) {
     sword_light_count = 0;
-    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTMAP) return;
     for (uint32_t k = 0; k < held_count && k < GP_MAX_ACTORS && sword_light_count < SWORD_LIGHTS_MAX; k++) {
         const held_card_t *h = &held_cards[k];
         if (h->model >= model_count || !models[h->model].sh4der_mask) continue;
@@ -14358,7 +14342,7 @@ static const struct { float rgb[3], radius; } muzzle_light_def[WPN_TYPES] = {   
 };
 /* A shot at `pos` by `owner` (-1 the player, else an actor slot) with a WPN_* weapon; other kinds (the Hunter's fuel rod: its own light) make none. */
 static void muzzle_light_note(int owner, const float pos[3], unsigned kind) {
-    if (kind >= WPN_TYPES || object_lighting_mode < VIDEO_LIGHTING_LIGHTMAP || cinema_mode) return;   /* #182: ROOM LIGHT folds it (muzzle_glow_object) */
+    if (kind >= WPN_TYPES || cinema_mode) return;   /* #182: SIMPLE folds it (muzzle_glow_object) */
     int at = -1;
     for (int k = 0; k < MUZZLE_LIGHTS_MAX && at < 0; k++) if (muzzle_lights[k].live && muzzle_lights[k].owner == owner) at = k;
     for (int k = 0; k < MUZZLE_LIGHTS_MAX && at < 0; k++) if (!muzzle_lights[k].live || gameplay.tick - muzzle_lights[k].tick > 1u) at = k;
@@ -14449,10 +14433,10 @@ static void actor_flashlights_push(void) {
 /* #260 F-DYN-LIGHT-FADE (dynfade.h): while frames are slow (k < 1, gliding a step a 0.25 s; never on a10, dyn_fade_frame), the placed lamps of this frame: each reach x k, and the lamps ranked brightest
  * first by OpenCE's intensity at the camera (brightness x (1 - d^2 / r^2), dynlight_pick's) keep DYNLIGHT_FRAME_MAX x k of the frame's places less the exempt lights;
  * the one at the edge is dimmed by its weight (colour and brightness), the ones past it leave the list. Exempt: the port's own lights (PORT_HELD) and a first person
- * flashlight ligh. MAX and the cutscenes keep k 1; level 0 returns at once (byte for byte as before). */
+ * flashlight ligh. The cutscenes keep k 1; level 0 returns at once (byte for byte as before). #282: on FULL (it skipped MAX before; SIMPLE has no live lamps). */
 static inline int dyn_fade_live(void) { return dyn_fade.cut > 0.0f && !cinema_mode && !cinematic_on; }   /* the cutscenes keep their own budget: k 1 */
 static void dyn_fade_apply(void) {
-    if (!dyn_fade_live() || object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL || !dyn_frame.count) return;
+    if (!dyn_fade_live() || !dyn_frame.count) return;
     const float k = dynfade_k(&dyn_fade), inv_k2 = shz_invf(k * k);
     float key[DYNLIGHT_FRAME_MAX];
     uint8_t order[DYNLIGHT_FRAME_MAX];
@@ -14483,9 +14467,9 @@ static void dyn_fade_apply(void) {
         if (!(gone >> i & 1u)) { if (out != i) memcpy(&dyn_frame.l[out], &dyn_frame.l[i], sizeof(dyn_frame.l[0])); out++; }
     dyn_frame.count = out;
 }
-/* The frame's end: the swords' lights and the Warthog's headlight spots after the placed ones (OBJECT LIGHTING LIGHTS and up), then the frame's gates. */
+/* The frame's end: the swords' lights and the Warthog's headlight spots after the placed ones (OBJECT LIGHTING FULL), then the frame's gates. */
 static void dyn_frame_finish(void) {
-    const int live = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS;   /* below it: a baked cutscene's character point lights only (cine_point_lights): the swords' and headlights' folds stay as they are */
+    const int live = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS;   /* FULL; SIMPLE: a baked cutscene's character point lights only (cine_point_lights): the swords' and headlights' folds stay as they are */
     if (live) {
         for (int k = 0; k < sword_light_count; k++) dynlight_frame_push(&dyn_frame, &sword_lights[k], cam);
         dynlight_frame_light_t vh[VHEAD_LIGHTS_MAX];
@@ -14497,7 +14481,6 @@ static void dyn_frame_finish(void) {
     dyn_fade_apply();   /* #260: after every push, so the cap ranks the whole list */
     dyn_lights_on = live && dyn_frame.count > 0;   /* the world's chunks and everything below keep their rule: ROOM LIGHT bakes the lamps into the walls */
     dyn_obj_lights = dyn_frame.count > 0;
-    dyn_world_left = object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : dyn_fade_live() ? dyn_fade_wall : DYN_WORLD_BUDGET;   /* #260: x k while slow; MAX alone has no cap (== , not >=: LAMPS is the value above it, F-LIGHT-MODES) */
 }
 
 /* Once a frame (render_world): the objects' incoming values (the device function modes, devices.c:273-350, else the exported constant), their
@@ -14637,7 +14620,7 @@ static void dyn_frame_update(void) {
     dyn_obj.count = 0;
     sword_lights_update();
     if (CPERF_OFF(CP_DYNLIGHT)) return;   /* CINEMA PERF */
-    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !cine_point_lights()) return;   /* ROOM LIGHT: no point lights, but a baked cutscene's characters when CHLIT POINT LIGHTS is on */
+    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !cine_point_lights()) return;   /* SIMPLE: no point lights, but a baked cutscene's characters when CHLIT POINT LIGHTS is on */
     if (!dyn_set.light_count) { dyn_frame_finish(); return; }   /* a BSP without placed lights: the swords' alone */
     const int live = device_functions_live();   /* the same rule as the texture animation: a30 cutscene_bridge's light attachments follow the sliding deck */
     const uint32_t ticks = live && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
@@ -14814,7 +14797,7 @@ static void lamp_sweep_frame(void) {
     }
 }
 static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights) {
-    if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) return;   /* LAMPS, ROOM + LAMPS, MAX: the live lights light the object and fill it per draw (dyn_obj_fill); the baked fold below is ROOM's */
+    if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) return;   /* FULL: the live lights light the object and fill it per draw (dyn_obj_fill); the baked fold below is SIMPLE's */
     if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) sword_glow_object(c, r, L);   /* the swords: also on a BSP without lamps */
     if (live_lights || object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;   /* live_lights: the placed lights run as point lights on this object, the fold would count them twice */
     float rank[DYNLIGHT_PER_OBJECT] = { 0.0f, 0.0f }, att[DYNLIGHT_PER_OBJECT] = { 0.0f, 0.0f };
@@ -17828,7 +17811,6 @@ static void dyn_fade_frame(void) {
     float work, dt;
     frame_work(&work, &dt);
     const int step = dynfade_step(&dyn_fade, work, dt);
-    dyn_fade_wall = dynfade_budget(&dyn_fade, DYN_WORLD_BUDGET);   /* every frame: k glides between the steps */
     if (step) dyn_step_row("S1 lights", 100.0f - (float)(int)dyn_fade.level * (100.0f * DF_STEP), dyn_fade.ema_ms);   /* the level stepped to (k glides there) */
 }
 static void frame_far_frame(void) {   /* once a frame (render_world, before dd_frame): last frame's notes and work -> at most one step */
@@ -18652,8 +18634,8 @@ static void draw_models(int translucent) {
                 placement_matcap[placement_order[k].i] = mark;
             }
         }
-        /* VIDEO MORE OBJECT LIGHTING: OpenCE's lightmap lighting, or the fixed sun (Performance); space shots keep their lifted sun (no lightmap there) */
-        const int lightmap_lit = object_lighting_mode >= VIDEO_LIGHTING_LIGHTMAP && !(cinema_mode && space_exterior);   /* value 2 adds the dynamic lights */
+        /* VIDEO MORE OBJECT LIGHTING: OpenCE's lightmap lighting at both values (FULL adds the dynamic lights); space shots keep their lifted sun (no lightmap there) */
+        const int lightmap_lit = !(cinema_mode && space_exterior);
         const objlight_lighting_t *light = lightmap_lit || m->has_env || m->has_sheen ? placement_lighting(placement_order[k].i, m, pl) : NULL;
         /* VEHICLE REFLECTIONS BASIC: the ridden vehicle gets the matcap pass (draw_matcap_part, the shared chrome); MEDIUM / FULL keep the real pass.
          * Dreamcast departure (CPU, VRAM): matcap.h. */
@@ -19641,7 +19623,7 @@ static void draw_viewmodel(int translucent) {
     static objlight_state_t fp_light;
     static uint32_t fp_light_frame, fp_light_tick;
     const objlight_lighting_t *light = NULL;
-    if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTMAP && light_grid.layer_count) {
+    if (light_grid.layer_count) {
         if (fp_light_frame != light_frame) {
             uint32_t ticks = gameplay.tick - fp_light_tick;
             if (fp_light_frame + 1 != light_frame) fp_light.primed = 0;   /* not drawn last frame (a cutscene, a seat): take the sample whole */
@@ -19651,10 +19633,9 @@ static void draw_viewmodel(int translucent) {
         }
         static objlight_lighting_t fp_lit;   /* the tracked lighting plus the baked lamps at the eye (ROOM LIGHT, lamp_glow_object) */
         fp_lit = fp_light.lighting;
-        lamps_only_base(&fp_lit);
         if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) lamp_fill_object(cam, 0.25f, &fp_lit);   /* every frame: the gun's only share of the live lights */
         lamp_glow_object(cam, 0.25f, &fp_lit, 0);   /* live_lights 0: the first person gun takes the lamp fold, never the live point lights */
-        muzzle_glow_object(cam, 0.25f, &fp_lit, MUZZLE_GLOW_K);   /* #182: the shot lights the gun and arms at every level but SIMPLE (no live light reaches them) */
+        muzzle_glow_object(cam, 0.25f, &fp_lit, MUZZLE_GLOW_K);   /* #182: the shot lights the gun and arms (SIMPLE: the fold; FULL: no live light reaches them) */
         light = &fp_lit;
     }
     const int skull = skull_hand_view();   /* #33 / #39 (F-SKULL-HELD-FIX): the held skull at the right hand, the ARMS posed by the weapon's own clips (melee too), no gun */
@@ -20988,7 +20969,7 @@ static void draw_vehicle_lights(void) {
         vehicle_node_pose(&vehicle_defs, v, &vp);
         vlight_glow(v, &vp, t->marker_headlight, 1.0f, VLIGHT_HEAD_NEAR, VLIGHT_HEAD_FAR, head, head_rgb, 1);   /* #177: the flare only when the eye looks into the lamp */
         vlight_glow(v, &vp, t->marker_taillight, -1.0f, VLIGHT_TAIL_NEAR, VLIGHT_TAIL_FAR, tail, tail_rgb, 0);
-        if (head > 0.0f && lamp_knob(GH_VH_ON) > 0.5f && object_lighting_mode >= VIDEO_LIGHTING_LIGHTMAP) {   /* #177: the ground pools (HEADLT ON, Balanced and up) */
+        if (head > 0.0f && lamp_knob(GH_VH_ON) > 0.5f) {   /* #177: the ground pools (HEADLT ON) */
             const float col[3] = { lamp_knob(GH_VH_R), lamp_knob(GH_VH_G), lamp_knob(GH_VH_B) };
             vpool_glow(v, &vp, t->marker_headlight, head, lamp_knob(GH_VH_LV), col);
         }
@@ -26237,8 +26218,8 @@ static void video_apply_options(const video_t *video) {
         if (object_far > 0.0f && object_far < FF_OBJECT_REACH) object_far = FF_OBJECT_REACH;
         if (far_gameplay < FF_OBJECT_REACH * (1.0f + REACH_FADE)) far_gameplay = FF_OBJECT_REACH * (1.0f + REACH_FADE);   /* object_reach never passes the far clip: keep the fade's share beyond 24 */
     }
-    object_lighting_mode = video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT);
-    if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) {   /* the lamp glow bake follows OBJECT LIGHTING: out at ROOM + LAMPS, in below it */
+    object_lighting_mode = video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)];   /* #282: SIMPLE or FULL only */
+    if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) {   /* the lamp glow bake follows OBJECT LIGHTING: out at FULL, in at SIMPLE */
         if (lamp_bake.on) lamp_bake_revert();
     } else if (!lamp_bake.on)
         lamp_bake_apply();   /* nothing before the BSP and its lamps are bound (the BSP load bakes then) */
@@ -39553,7 +39534,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     skull_offer=0;
     hud_game_saving(-1,0);
     controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;walk_speed_ticks=0.0f;
-    zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flashlight_unit_reset(&chief_light);chief_light_ticks=0.0f;chief_light_toggle=0;head_power=0.0f;dynfade_reset(&dyn_fade);dyn_fade_wall=DYN_WORLD_BUDGET;flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
+    zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flashlight_unit_reset(&chief_light);chief_light_ticks=0.0f;chief_light_toggle=0;head_power=0.0f;dynfade_reset(&dyn_fade);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {
         if (resident_reload || bsp_switch_keep) { resident_why = bsp_switch_keep ? "the kept switch could not load the level" : "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
         if (campaign_mode) {

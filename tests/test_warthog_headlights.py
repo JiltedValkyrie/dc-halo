@@ -67,7 +67,7 @@ class Shared(unittest.TestCase):
 class Draw(unittest.TestCase):
     def test_gates(self):
         body = function("draw_vehicle_lights")
-        self.assertIn("head > 0.0f && lamp_knob(GH_VH_ON) > 0.5f && object_lighting_mode >= VIDEO_LIGHTING_LIGHTMAP", body)   # Balanced and up
+        self.assertIn("if (head > 0.0f && lamp_knob(GH_VH_ON) > 0.5f) {", body)   # #282: both lighting values (FIXED SUN gone)
         self.assertIn("tail > 0.0f && lamp_knob(GH_VT_ON) > 0.5f", body)
         self.assertIn("vpool_glow(v, &vp, t->marker_headlight, head, lamp_knob(GH_VH_LV), col);", body)
         self.assertIn("vtail_streaks(v, &vp, t->marker_taillight, tail, lamp_knob(GH_VT_LV), col, slot);", body)

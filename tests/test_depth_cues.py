@@ -252,7 +252,7 @@ class LevelWiringTests(unittest.TestCase):
         self.assertIn("-L->light1_dir[0]", ctx)
         self.assertIn("OBJ_LIGHT_GAIN", ctx)
         models = function("draw_models")
-        self.assertIn("object_lighting_mode >= VIDEO_LIGHTING_LIGHTMAP && !(cinema_mode && space_exterior)", models)   # value 2 (LIGHTS) keeps the lightmap
+        self.assertIn("const int lightmap_lit = !(cinema_mode && space_exterior);", models)   # #282: SIMPLE and FULL both take the lightmap
         self.assertIn("dyn_object_prepare(m, pl, placement_order[k].i);", models)   # and adds the dynamic lights (dynlight.h)
         self.assertIn("env_light_update(m, pl, light);", models)
         self.assertIn("shadow_enqueue(", models)
@@ -260,7 +260,7 @@ class LevelWiringTests(unittest.TestCase):
 
     def test_video_options_reach_the_renderer(self):
         apply = function("video_apply_options")
-        self.assertIn("object_lighting_mode = video_option(", apply)
+        self.assertIn("object_lighting_mode = video_lighting_kept[video_option(", apply)   # #282: SIMPLE or FULL only
         self.assertIn("shadow_setting = shadow_applied = video_option(", apply)   # the shadow switches moved into shadow_options_set (the viewer's SHADOW row calls it too)
         self.assertIn("shadow_cap = (unsigned)video_shadow_cap[", function("shadow_options_set"))
 

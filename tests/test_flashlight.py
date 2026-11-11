@@ -67,29 +67,34 @@ class FlashlightTests(unittest.TestCase):
             self.assertIn('"' + note + '"', notes)
             self.assertLessEqual(len(note), 60)   # the menu note rule
 
-    def test_three_lighting_modes(self):
-        """F-LIGHT-MODES (her rulings 2026-11-10): ROOM, LAMPS, ROOM + LAMPS, MAX in the menu; the stored numbers keep their meaning (LAMPS is the new 4), FIXED SUN maps to ROOM;
-        the lamp fill and the alert sweep run at the lamp modes only, and their two rows are session only."""
+    def test_two_lighting_modes(self):
+        """#282 (her order 2026-11-11: "ROOM becomes SIMPLE and MAX becomes FULL"): SIMPLE and FULL in the menu, stored 1 and 3 as before; FIXED SUN reads SIMPLE, ROOM + LAMPS and
+        LAMPS read FULL; Performance SIMPLE, the rest FULL. LAMPS' flat ambient and the wall cap are gone; the lamp fill and the alert sweep run at FULL, their rows session only."""
         head = (ROOT / "src/menu.h").read_text(encoding="utf8")
-        for line in ("#define VIDEO_LIGHTING_LIGHTMAP 1", "#define VIDEO_LIGHTING_LIGHTS 2", "#define VIDEO_LIGHTING_LAMPS 4", "#define VIDEO_LIGHTING_LIGHTS_FULL 3", "#define VIDEO_LIGHTING_COUNT 5", "#define VIDEO_LIGHTING_MENU 4"):
+        for line in ("#define VIDEO_LIGHTING_LIGHTMAP 1", "#define VIDEO_LIGHTING_LIGHTS 2", "#define VIDEO_LIGHTING_LAMPS 4", "#define VIDEO_LIGHTING_LIGHTS_FULL 3", "#define VIDEO_LIGHTING_COUNT 5",
+                     "#define VIDEO_LIGHTING_MENU 2", "#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_LIGHTS_FULL"):
             self.assertIn(line, head)
         menu = (ROOT / "src/menu.c").read_text(encoding="utf8")
-        self.assertIn("const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LAMPS, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_LIGHTS_FULL };", menu)
-        self.assertIn("{ VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LAMPS };", menu)
+        self.assertIn("const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS_FULL };", menu)
+        self.assertIn("{ VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LIGHTS_FULL };", menu)
         presets = menu.split("const video_preset_t video_presets[VIDEO_PRESETS] = {")[1].split("};")[0]
-        self.assertNotIn("VIDEO_LIGHTING_LIGHTS_FULL", presets)   # no preset picks MAX: by hand only
-        self.assertNotIn("VIDEO_LIGHTING_SIMPLE", presets)
+        self.assertEqual(presets.count("VIDEO_LIGHTING_LIGHTS_FULL"), 2)   # Fidelity, Xtreme (Balanced through VIDEO_LIGHTING_BALANCED)
+        self.assertEqual(presets.count("VIDEO_LIGHTING_LIGHTMAP"), 1)   # Performance
+        for gone in ("VIDEO_LIGHTING_SIMPLE", "VIDEO_LIGHTING_LIGHTS,", "VIDEO_LIGHTING_LAMPS"):
+            self.assertNotIn(gone, presets)
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf8")
-        self.assertIn('static const char *const lighting[VIDEO_LIGHTING_MENU] = { "< ROOM >", "< LAMPS >", "< ROOM + LAMPS >", "< MAX >" };', draw)
-        for note in ("Characters take the light of the place they stand in.", "Only gunfire, blasts and nearby lights fall on characters.", "The light of the place, plus gunfire, blasts and nearby lights.", "Lamps also light every wall they reach. Uses more CPU."):
-            self.assertIn('"' + note + '"', draw)   # Gouache's words
-        for gone in ("FIXED SUN", "ROOM + ALL LAMPS", "ROOM LIGHT >"):
+        self.assertIn('static const char *const lighting[VIDEO_LIGHTING_MENU] = { "< SIMPLE >", "< FULL >" };', draw)
+        for note in ("Characters take the light of the place they stand in.", "Lamps and gunfire light characters and walls. Uses more CPU."):
+            self.assertIn('"' + note + '"', draw)
+            self.assertLessEqual(len(note), 60)   # the menu note rule
+        for gone in ("FIXED SUN", "ROOM + ALL LAMPS", "ROOM LIGHT >", "< ROOM >", "< LAMPS >", "< ROOM + LAMPS >"):
             self.assertNotIn(gone, draw)
         text = (ROOT / "src/level.c").read_text(encoding="utf8")
-        self.assertIn("dyn_world_left = object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : dyn_fade_live() ? dyn_fade_wall : DYN_WORLD_BUDGET;", text)   # MAX alone is uncapped (#260: the others x k while slow, DYN_WORLD_BUDGET when fine): ==, LAMPS is the value above it
-        self.assertIn("static int obj_lamps_only(void) { return object_lighting_mode == VIDEO_LIGHTING_LAMPS; }", text)
-        self.assertEqual(text.count("lamps_only_base(&"), 3)   # the two lighting queries of a placement and the first person gun
-        self.assertIn("if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) return;   /* LAMPS, ROOM + LAMPS, MAX:", text)   # no fill cached in the placement's lighting (it froze at the query frame)
+        self.assertIn("object_lighting_mode = video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)];", text)   # only 1 or 3 reach the draw
+        for gone in ("lamps_only_base", "obj_lamps_only", "LAMPS_ONLY_AMBIENT", "dyn_world_left", "#define DYN_WORLD_BUDGET", "VIDEO_LIGHTING_LAMPS"):   # #260's fade stays (on FULL)
+            self.assertNotIn(gone, text)
+        self.assertIn("    if (!dyn_lights_on) return;\n    dynlight_draw_t *const d = &dyn_draw;", text)   # FULL: every wall in a lamp's radius, as OpenCE
+        self.assertIn("if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) return;   /* FULL:", text)   # no fill cached in the placement's lighting (it froze at the query frame)
         self.assertIn("float rgb[3] = { dyn_obj_fill[0], dyn_obj_fill[1], dyn_obj_fill[2] };", text)   # per draw: the fill follows the lamp
         self.assertIn("dyn_obj_fill[0] = dyn_obj_fill[1] = dyn_obj_fill[2] = 0.0f;", text)
         self.assertIn("lamp_fill_k > 0.0f) {", text)   # every model, a10 too (her 2026-11-10 lift)

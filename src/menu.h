@@ -283,7 +283,7 @@ static inline int video_preset_fov(int preset) { return preset == 3 ? 70 : 60; }
  * fallback for an unset value (level.c video_option) and the v42 table. */
 #define VIDEO_PARTICLE_BALANCED 2     /* 128 */
 #define VIDEO_REFLECTION_BALANCED 1   /* 9 wu = 27 m (12 wu before) */
-#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_LIGHTS   /* ROOM + LAMPS (LIGHTMAP before); Fidelity and Xtreme too, Performance ROOM (her ruling 2026-11-10) */
+#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_LIGHTS_FULL   /* FULL (#282, her order 2026-11-11; ROOM + LAMPS before, LIGHTMAP before that); Fidelity and Xtreme too, Performance SIMPLE */
 #define VIDEO_WATER_BALANCED 1        /* 25 % (OFF before) */
 #define VIDEO_LOOK_DIAG_PCT(step) (50 + 25 * (step))   /* #266 b3 LOOK DIAGONAL: the row's percent; aim.h AIM_LOOK_DIAG_K 0.5 + step x AIM_LOOK_DIAG_STEP 0.25 (tests/test_look_square.py pins both) */
 #define VIDEO_FPS_CAP30 0
@@ -383,18 +383,19 @@ extern const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT];   /* worl
 extern const uint8_t video_wall_order[VIDEO_WALL_COUNT];
 extern const uint8_t video_wall_glass[VIDEO_WALL_COUNT];
 extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own level (VIDEO_REFL_*): GLASS ONLY = OFF */
-/* OBJECT LIGHTING (F-LIGHT-MODES, her rulings 2026-11-10): the menu is four choices in this order, ROOM, LAMPS, ROOM + LAMPS, MAX (video_lighting_order; the words are
- * Gouache's, MAX hers). The stored numbers keep their meaning, so no HALOCFG step: 1, 2 and 3 are what they were (3, ROOM + ALL LAMPS, is MAX), LAMPS is the new value 4
- * (the highest, so every ordered test in level.c, >= LIGHTMAP and >= LIGHTS, still reads true for it), and FIXED SUN, which left the menu, is never held: menu_sanitize
- * maps a saved FIXED SUN to ROOM (video_lighting_kept). No preset picks MAX or LAMPS. */
-#define VIDEO_LIGHTING_SIMPLE 0     /* RETIRED from the menu (FIXED SUN): one fixed grey sun. level.c still falls back to it where a BSP has no light grid; the old preset tables of settings.c name it */
-#define VIDEO_LIGHTING_LIGHTMAP 1   /* ROOM. OpenCE: ambient + two coloured lights from the lightmap under the object (objlight.h) */
-#define VIDEO_LIGHTING_LIGHTS 2     /* ROOM + LAMPS. LIGHTMAP + the placed objects' dynamic lights on models and on the walls in their radius (dynlight.h; HALOCFG v22) */
-#define VIDEO_LIGHTING_LIGHTS_FULL 3   /* MAX (ROOM + ALL LAMPS before): LIGHTS with no cap on the walls a lamp lights (user ruling 2026-10-21; HALOCFG v26). By hand only: no preset picks it since 2026-11-10 (Xtreme did) */
-#define VIDEO_LIGHTING_LAMPS 4      /* LAMPS (Halo: DCE DEPARTURE, OpenCE has no such mode): the dynamic lights as LIGHTS, and a small flat ambient in place of the lightmap's light (level.c lamps_only_base) */
+/* OBJECT LIGHTING (#282, her order 2026-11-11: "There's not much frametime difference. We can get rid of the rest. ROOM becomes SIMPLE and MAX becomes FULL."): the menu is
+ * two choices, SIMPLE (stored 1, the old ROOM) and FULL (stored 3, the old MAX); Performance SIMPLE, Balanced, Fidelity and Xtreme FULL. The stored numbers keep their meaning,
+ * so no HALOCFG step and an old save loads either way: menu_sanitize maps every retired value to the nearest kept one (video_lighting_kept): FIXED SUN (0) -> SIMPLE (no live
+ * lamps, as SIMPLE), ROOM + LAMPS (2) and LAMPS (4) -> FULL (both ran the live lamps; FULL is ROOM + LAMPS without the wall cap). level.c only ever holds 1 or 3, so its
+ * ordered tests read: >= LIGHTMAP always true, >= LIGHTS = FULL. (F-LIGHT-MODES 2026-11-10 had four: ROOM, LAMPS, ROOM + LAMPS, MAX.) */
+#define VIDEO_LIGHTING_SIMPLE 0     /* RETIRED (FIXED SUN): stored by old saves only, read as SIMPLE. level.c still falls back to the fixed sun where a BSP has no light grid; the old preset tables of settings.c name it */
+#define VIDEO_LIGHTING_LIGHTMAP 1   /* SIMPLE (ROOM before). OpenCE: ambient + two coloured lights from the lightmap under the object (objlight.h) */
+#define VIDEO_LIGHTING_LIGHTS 2     /* RETIRED (ROOM + LAMPS, the live lamps with a 1500 vertex wall cap; HALOCFG v22): read as FULL */
+#define VIDEO_LIGHTING_LIGHTS_FULL 3   /* FULL (MAX, ROOM + ALL LAMPS before): LIGHTMAP + the placed objects' dynamic lights on models and on every wall in their radius, as OpenCE (dynlight.h; user ruling 2026-10-21; HALOCFG v26) */
+#define VIDEO_LIGHTING_LAMPS 4      /* RETIRED (LAMPS, 2026-11-10 .. #282: the live lights over a flat ambient): read as FULL */
 #define VIDEO_LIGHTING_COUNT 5
-#define VIDEO_LIGHTING_MENU 4       /* the choices the menu shows */
-extern const int video_lighting_order[VIDEO_LIGHTING_MENU];   /* the menu's order: ROOM, LAMPS, ROOM + LAMPS, MAX */
+#define VIDEO_LIGHTING_MENU 2       /* the choices the menu shows */
+extern const int video_lighting_order[VIDEO_LIGHTING_MENU];   /* the menu's order: SIMPLE, FULL */
 extern const uint8_t video_lighting_kept[VIDEO_LIGHTING_COUNT];   /* a stored value -> the value held (a retired one: its replacement) */
 int video_lighting_pos(const video_t *v);   /* the menu position of the held value */
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP

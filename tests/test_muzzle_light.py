@@ -30,7 +30,7 @@ class MuzzleLightTests(unittest.TestCase):
 
     def test_gates(self):
         note = function("muzzle_light_note")
-        self.assertIn("if (kind >= WPN_TYPES || object_lighting_mode < VIDEO_LIGHTING_LIGHTMAP || cinema_mode) return;", note)   # #182: ROOM LIGHT folds it
+        self.assertIn("if (kind >= WPN_TYPES || cinema_mode) return;", note)   # #182: SIMPLE folds it (#282: no FIXED SUN test, never held)
         self.assertIn("#define MUZZLE_LIGHTS_MAX 4", LEVEL)
         finish = function("dyn_frame_finish")
         self.assertLess(finish.index("if (live) {"), finish.index("muzzle_lights_push();"))   # LIGHTS and up
