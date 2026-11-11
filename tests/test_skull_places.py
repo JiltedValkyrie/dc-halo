@@ -3,6 +3,9 @@ the places in src/skull_places.h equal tools/assets/skull_places.json, only a sh
 the one campaign-only gate."""
 import json
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -70,10 +73,40 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("if(!skull_world_ok() || !campaign_armed || gameplay.player.dead || cinematic_on || player_vehicle>=0) return 0;", take)
         self.assertIn("if(reload_hold>0 && !swap_latched) {", take)   # a held button across a pause / cutscene (swap_latched is set there) takes nothing
         self.assertIn("gameplay_nearest_skull(&gameplay,feet,SKULL_TAKE_REACH,&combat_world)", take)
-        self.assertIn("tap=reload_hold>0 && reload_hold<SWAP_HOLD_TICKS*GP_STEP && !swap_latched;", level)   # the release of a press that took / dropped a skull is no tap
-        self.assertIn("return swap_slot>=0 || skull_offer || skull_held ? tap : held;", level)   # tap-on-release whenever a skull is on offer or in hand (Parity BACK 2026-11-06)
+        # #276 (her reload / flashlight button): the tap window is SWAP_HOLD_TICKS with a skull or swap on offer (as before), CONTROLS_TAP_TIME only for a shared button with none;
+        # the release of a press that took / dropped a skull is still no tap. Behaviour: test_skull_tap_behaviour_276 below compiles the function.
+        self.assertIn("const int offer=swap_slot>=0 || skull_offer || skull_held;", level)
+        self.assertIn("tap=reload_hold>0 && reload_hold<(offer || !reload_light_shared ? SWAP_HOLD_TICKS*GP_STEP : CONTROLS_TAP_TIME) && !swap_latched;", level)
+        self.assertIn("return offer || reload_light_shared ? tap : held;", level)   # tap-on-release whenever a skull is on offer or in hand (Parity BACK 2026-11-06)
+        # the shared button's flashlight hold never fires while it takes / holds / drops a skull or swaps
+        self.assertIn("((co.pressed>>ACT_FLASHLIGHT)&1) && !(((co.held>>ACT_RELOAD)&1) && (swap_slot>=0 || skull_offer || skull_held || swap_latched || control_latch))", level)
         # menu / pause / cutscene exits latch the button
         self.assertGreaterEqual(level.count("swap_latched=1"), 3)
+
+    @unittest.skipUnless(shutil.which("gcc"), "gcc unavailable")
+    def test_skull_tap_behaviour_276(self):
+        """Lead (b6 tests): the skull is still taken / dropped by the action button with #276's shared reload / flashlight button. level.c's reload_command, compiled
+        as it is: with a skull on offer or in hand a short press (under SWAP_HOLD_TICKS) is a tap on release, a hold past it is none (the drop's), a latched press none;
+        with nothing on offer a shared button taps under CONTROLS_TAP_TIME (0.3 s, the flashlight's hold) and an unshared one reloads while held, as OpenCE."""
+        level = read("src/level.c")
+        i = level.index("static int reload_command(int held,float dt) {")
+        fn = level[i:level.index("\n}\n", i) + 3]
+        harness = ("#include <stdio.h>\n#include <stdint.h>\n#define GP_STEP (1.0f / 30.0f)\n#define CONTROLS_TAP_TIME 0.3f\n#define SWAP_HOLD_TICKS 7\n"
+                   "static int swap_slot=-1, skull_offer, skull_held; static float reload_hold; static uint8_t swap_latched, reload_light_shared;\n" + fn +
+                   "static int press(int ticks, int latch) { int t=0; for (int k=0;k<ticks;k++) { if (latch) swap_latched=1; t|=reload_command(1,GP_STEP); } return reload_command(0,GP_STEP) | t << 1; }\n"
+                   "int main(void) {\n"
+                   "  reload_light_shared=1; skull_offer=1;\n"
+                   "  printf(\"%d %d %d \", press(3,0), press(10,0), press(3,1));\n"   # offer: tap on release, a hold none, a latched press none; never while held
+                   "  skull_offer=0; skull_held=1; printf(\"%d %d \", press(3,0), press(10,0));\n"
+                   "  skull_held=0; printf(\"%d %d \", press(6,0), press(12,0));\n"   # shared, no offer: 0.2 s taps, 0.4 s is the flashlight's
+                   "  reload_light_shared=0; printf(\"%d\\n\", press(3,0));\n"        # unshared, no offer: reload while held (OpenCE)
+                   "  return 0;\n}\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            src, exe = Path(tmp) / "tap.c", Path(tmp) / "tap.exe"
+            src.write_text(harness, encoding="utf-8")
+            subprocess.run(["gcc", "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", str(src), "-o", str(exe)], check=True, capture_output=True)
+            out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(out, ["1", "0", "0", "1", "0", "1", "0", "2"])
 
     def test_skull_model_is_the_map_paks_ball(self):
         level = read("src/level.c")
