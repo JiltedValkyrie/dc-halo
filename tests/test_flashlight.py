@@ -92,7 +92,7 @@ class FlashlightTests(unittest.TestCase):
         self.assertIn("if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) return;   /* LAMPS, ROOM + LAMPS, MAX:", text)   # no fill cached in the placement's lighting (it froze at the query frame)
         self.assertIn("float rgb[3] = { dyn_obj_fill[0], dyn_obj_fill[1], dyn_obj_fill[2] };", text)   # per draw: the fill follows the lamp
         self.assertIn("dyn_obj_fill[0] = dyn_obj_fill[1] = dyn_obj_fill[2] = 0.0f;", text)
-        self.assertIn("lamp_fill_k > 0.0f && (map_current() != MAP_A10 || m->character || m->chief)) {", text)   # a10: characters only, the frozen F78 / F82 displays take no fill
+        self.assertIn("lamp_fill_k > 0.0f) {", text)   # every model, a10 too (her 2026-11-10 lift)
         self.assertIn("if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) lamp_fill_object(cam, 0.25f, &fp_lit);", text)   # the first person gun: rebuilt every frame
         self.assertIn("return 0;   /* a value the menu does not list", menu)
         self.assertIn("if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) lamp_sweep_frame();", text)
@@ -116,13 +116,9 @@ class FlashlightTests(unittest.TestCase):
         self.assertIn("if (pl->device < 0 || pl->device >= DEVICE_NAMES || m->beam_emitter || !device_posable(m)) continue;", bind)
         self.assertIn("|| node == 0) continue;", bind)                       # a marker on the root does not ride
         self.assertIn("L->flags |= DYNLIGHT_F_PORT_RIDES | (L->gel >= 0 ? DYNLIGHT_F_PORT_SPIN : 0u);", bind)   # every such light rides; only a gel is a turning pattern (a door's lock light is not)
-        self.assertIn("if (map_current() == MAP_A10 && (L->flags & DYNLIGHT_F_DYNAMIC) && lamp_reaches_display(", bind)   # the display lock: such a lamp keeps its load pose
-        self.assertIn("+ LAMP_LOCK_MARGIN)) { still++; continue; }", bind)   # the light circles its pivot: the load pose alone is not its reach
-        self.assertIn("#define LAMP_LOCK_MARGIN 0.5f", text)
-        reach = text.split("static int lamp_reaches_display(")[1].split("\n}\n")[0]
-        self.assertIn("if (materials[c->material].shader != BUMP_SCREEN_SHADER) continue;", reach)   # F82: the nav wall screens' chunks
-        self.assertIn("if (!models[pl->model].display_f78) continue;", reach)                         # F78: the command display model
-        self.assertEqual(text.count("display_f78 = "), 2)                   # both model loaders
+        # the a10 display lock is gone (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry): a10's lamps ride as every map's
+        for gone in ("lamp_reaches_display", "LAMP_LOCK_MARGIN", "display_f78", "kept still"):
+            self.assertNotIn(gone, text)
         self.assertIn("    lamp_ride_bind();   /* #253: after the load poses */\n}\n", text)
         self.assertIn("anim_mat_mul(&place, &skin[node], &a);", pose)       # the posed node, not the bind pose alone
         for line in ("pose[3] = f.x; pose[4] = f.y; pose[5] = f.z;", "pose[6] = u.x; pose[7] = u.y; pose[8] = u.z;"):
@@ -135,7 +131,7 @@ class FlashlightTests(unittest.TestCase):
         self.assertIn("} else if (!beam_marker_world(&placements[j], L->marker, p)) continue;", follow)   # the a30 beam keeps its own path
         # #270 (her b1 boot: the a10 holo column lost its blue foot): only a node the clips move rides; a riding light posed into solid keeps its cluster
         self.assertIn("if (node >= ANIM_MAX_NODES || !(moving >> node & 1u)) { fixed++; continue; }", bind)
-        self.assertLess(bind.index("fixed++; continue; }"), bind.index("lamp_reaches_display("))
+        self.assertLess(bind.index("fixed++; continue; }"), bind.index("L->flags |= DYNLIGHT_F_PORT_RIDES"))
         moving = text.split("static uint64_t lamp_moving_nodes(")[1].split("\n}\n")[0]
         self.assertIn("pose_device(m, &d, s ? cur : ref);", moving)
         self.assertIn("if (cl >= 0 || !(L->flags & DYNLIGHT_F_PORT_RIDES)) dyn_set.cluster[i] = (int16_t)cl;", follow)
@@ -143,10 +139,8 @@ class FlashlightTests(unittest.TestCase):
         sweep = text.split("static void lamp_sweep_frame(void) {")[1].split("\n}\n")[0]
         self.assertIn("fl->flags |= DYNLIGHT_F_PORT_SWEPT;", sweep)
         prep = text.split("static void dyn_object_prepare(")[1].split("\n}\n")[0]
-        self.assertIn("const int sweep_here = map_current() != MAP_A10 || m->character || m->chief;", prep)   # a10: characters only
-        self.assertIn("if ((lflags & DYNLIGHT_F_PORT_SWEPT) && !sweep_here) { d->fscale = 0.0f; d->foffset = 1.0f; }", prep)   # only LAMP SWEEP's cone is taken away, never a tag's own
-        self.assertNotIn("DYNLIGHT_F_PORT_SPIN) && !sweep", prep)
-        self.assertIn("const int gel_on_model = !DCE_MULTIPLAYER && (lflags & DYNLIGHT_F_PORT_SPIN) && lamp_sweep_k > 0.0f && sweep_here && d->gel != NULL && !gels++;", prep)   # one gel light a model, none in a match
+        self.assertNotIn("sweep_here", prep)   # every model takes LAMP SWEEP, a10's displays too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
+        self.assertIn("const int gel_on_model = !DCE_MULTIPLAYER && (lflags & DYNLIGHT_F_PORT_SPIN) && lamp_sweep_k > 0.0f && d->gel != NULL && !gels++;", prep)   # one gel light a model, none in a match
         self.assertIn("if (!DCE_MULTIPLAYER && (dyn_set.lights[f->light].flags & DYNLIGHT_F_PORT_RIDES) && f->scale_fn == 2 && verts_left > 8", text)   # the white core: the lamp's flare, not a door's lock light
         self.assertIn("d->gel_mix = shz_fminf(lamp_sweep_k, 1.0f);", prep)
         self.assertIn("} else d->gel = NULL;", prep)                         # every other model light: no gel, as OpenCE

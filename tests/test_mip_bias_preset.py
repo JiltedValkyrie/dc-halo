@@ -13,11 +13,11 @@ def function(text, head):
 
 
 class MipBiasPreset(unittest.TestCase):
-    def test_a10_stays_at_one(self):
+    def test_every_map_takes_the_bias(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         apply = function(level, "static void video_apply_options(const video_t *video) {")
-        line = "gallery_bias = video && video->shader_mip_bias && map_current() != MAP_A10 ? 3u : 0u;"
-        self.assertIn(line, apply)   # a10 0 (1.00), every other map 3 (0.75)
+        line = "gallery_bias = video && video->shader_mip_bias ? 3u : 0u;"
+        self.assertIn(line, apply)   # every map 3 (0.75), a10 too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
         self.assertLess(apply.index(line), apply.index("#if SHADERS_TEST"))   # every image, not the test image only
 
     def test_every_preset_and_the_save(self):

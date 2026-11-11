@@ -8,7 +8,7 @@ LEVEL = (Path(__file__).resolve().parents[1] / "src" / "level.c").read_text(enco
 
 class FacingFade(unittest.TestCase):
     def test_runtime_rule_and_the_a10_cinema_gate(self):
-        self.assertIn("if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && (jet_knob(GH_PJ_VOL) > 0.5f || BEAM_SOFT(m)))) && draw_kind == 2 && !m->energy_deck && !(cinema_mode && map_current() == MAP_A10)) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);", LEVEL)   # F122 / #59: the a30 and c10 energy decks are the one exception (its shader's fade mode is none)
+        self.assertIn("if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && (jet_knob(GH_PJ_VOL) > 0.5f || BEAM_SOFT(m)))) && draw_kind == 2 && !m->energy_deck) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);", LEVEL)   # F122 / #59: the a30 and c10 energy decks are the one exception (its shader's fade mode is none)
 
     def test_cosine_of_normal_and_view_ray(self):
         i = LEVEL.index("static __attribute__((noinline)) void facing_fade_vertices(")
@@ -56,7 +56,7 @@ class JetGlowCallSite(unittest.TestCase):
         self.assertIn("if (translucent && m->ta) jet_glow_draw_placement(m, pl);", LEVEL)
         i = LEVEL.index("static void jet_glow_draw_placement(")
         body = LEVEL[i:LEVEL.index(chr(10) + "}" + chr(10), i)]
-        self.assertIn("(cinema_mode && map_current() == MAP_A10) || CPERF_OFF(CP_LIGHTS)", body)   # x10 stays as b10
+        self.assertIn("|| !(walk_mode || cinema_mode) || CPERF_OFF(CP_LIGHTS)) return;", body)   # a10 cinema too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
         self.assertIn("jet_glow_radius_cap(n->radius * s, px_per_wu, JET_GLOW_MAX_PX)", body)       # the PVR fill cap
         self.assertIn("frame_vertices += JET_GLOW_SUBMIT_VERTS;", body)
         self.assertIn("chk_glow++;", body)

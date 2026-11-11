@@ -27,9 +27,9 @@ class CamObserverTests(unittest.TestCase):
 
     def test_cutscene_scope(self):
         """Baked cutscenes on the observer: every map's scenes (2026-11-05, her "the camera needs work": OpenCE camera/observer.c runs every scripted camera),
-        except a10, FROZEN: there only x10's opening flyby (scene 0 while the BSP is a10_space, 7; ruling 2026-10-21), the rest of a10 linear as before."""
+        a10 too since her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry (it had kept the x10 flyby only)."""
         level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
-        self.assertIn("const int cine_observer_on=map_current()!=MAP_A10 || (scene==0 && frame->bsp==7);", level)
+        self.assertIn("const int cine_observer_on=1;", level)   # a10 too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
         self.assertIn("if(!cine_observer_on) {", level)
 
 

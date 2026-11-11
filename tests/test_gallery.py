@@ -478,7 +478,7 @@ class WiringTests(unittest.TestCase):
         gallery = function("level_gallery")
         for flag, value in writes:   # every write sits in the gallery's own code
             # MIP BIAS (F-MIP-BIAS-PRESET): video_apply_options sets gallery_bias from video->shader_mip_bias, a10 kept at 1.00
-            self.assertTrue(value.strip() in ("0", "1") or "gallery_mip_bias" in value or value.strip() == "video && video->shader_mip_bias && map_current() != MAP_A10 ? 3u : 0u", (flag, value))
+            self.assertTrue(value.strip() in ("0", "1") or "gallery_mip_bias" in value or value.strip() == "video && video->shader_mip_bias ? 3u : 0u", (flag, value))
         self.assertIn("gallery_on = 0;", gallery[gallery.rindex("for (;;)"):])
         self.assertIn("gallery_bias = 0;", gallery[gallery.rindex("for (;;)"):])
         frame = function("gallery_frame")

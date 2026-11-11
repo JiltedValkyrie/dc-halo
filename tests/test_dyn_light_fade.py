@@ -62,7 +62,7 @@ class DynFadeTests(unittest.TestCase):
         self.assertLess(finish.index("dyn_fade_apply();"), finish.index("dyn_lights_on = live && dyn_frame.count > 0;"))
         self.assertIn("dyn_world_left = object_lighting_mode == VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : dyn_fade_live() ? dyn_fade_wall : DYN_WORLD_BUDGET;", finish)
         frame = body("static void dyn_fade_frame(void) {")
-        self.assertIn("if (map_current() == MAP_A10 || gallery_on || pause_active || cinema_mode || cinematic_on || !frame_profile.last_total) return;", frame)   # F78 / F82 FROZEN: a10 never fades
+        self.assertIn("if (gallery_on || pause_active || cinema_mode || cinematic_on || !frame_profile.last_total) return;", frame)   # F78 / F82 FROZEN: a10 never fades
         self.assertIn('dyn_step_row("S1 lights",', frame)   # one row a step, never a frame
         self.assertLess(LEVEL.index("    dyn_fade_frame();"), LEVEL.index("    frame_far_frame();   /* S1 first"))
 

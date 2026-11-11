@@ -65,7 +65,7 @@ class WorldLadder(unittest.TestCase):
         i = LEVEL.index("static void draw_chunk_ranked(const bsp_chunk *c) {")
         wrapper = LEVEL[i:LEVEL.index(chr(10) + "}" + chr(10), i)]
         self.assertIn("strip_z_scale = sz * rung; emit_z_scale = ez * rung;", wrapper)
-        self.assertIn("const float rung = detail_mode && !cinema_mode && map_current() != MAP_A10 ? ms * BSP_LAYER_Z_BIAS : ms;", wrapper)   # a10 frozen (F78, F82): its 1/w is the old one
+        self.assertIn("const float rung = detail_mode && !cinema_mode ? ms * BSP_LAYER_Z_BIAS : ms;", wrapper)   # a10 too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
         self.assertIn("draw_chunk(c);", wrapper)
         self.assertNotIn("draw_chunk(c);", LEVEL.replace(wrapper, ""))   # every pass goes through the ranked wrapper
         self.assertIn("strip_z_scale = sz; emit_z_scale = ez;", wrapper)
