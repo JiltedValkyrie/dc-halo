@@ -20144,6 +20144,10 @@ static void draw_wing_ribbons(void) {
         }
         vehsnd_in_t in;
         vehsound_sample(t, v, &in);
+        /* #298 (her b6 boots: no contrails on any Banshee but the d40 intro's): vehsound_sample leaves in.thrust at 0 (a scene ship gets it from vehsound_sample_path and the sound state), so function C
+         * (vel / max x thrust, vehsound.c VEHSND_VEH_BOOST) was always negative and the gameplay ribbon never drew. The thrust: the pilot's forward control (OpenCE update_alien_fighter_physics_new reads the
+         * driver's forward input), a path or AI ship without a driver: the forward share of its top speed (vs_derive_flight's throttle). HYPOTHESIS for the ramp: no trace of the thrust's easing yet, so the ribbon follows speed at once. */
+        in.thrust = shz_fmaxf(shz_saturatef(v->throttle_i), in.kinematic && in.max_fwd > 0.0f ? shz_saturatef(in.vel_forward * shz_invf(in.max_fwd)) : 0.0f);
         const float c = shz_saturatef((vehsound_mode_value(VEHSND_VEH_BOOST, &in) - 0.1f) * 5.0f);   /* function C: bounds 0.1 .. 0.3, clip and normalise */
         if (c <= 0.0f) { wing_release(vi); continue; }
         vehicle_pose_t vp;
