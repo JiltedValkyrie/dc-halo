@@ -2902,6 +2902,13 @@ int vehicle_damage(vehicles_t *vs, const vehicle_defs_t *defs, int vi, float fra
     for (int i = 0; i < 4; i++) if (vs->rider_kill[i] < 0) { vs->rider_kill[i] = (int16_t)vi; break; }   /* :577-595 every seated biped is killed (the level, next frame) */
     v->flags &= ~VEH_F_FLY_LIST;
     v->fly_mode = VEH_FLY_NONE;
+    if (v->pilot != VEH_PILOT_SEATED && v->parent == 0 && (v->path_state == VEH_PATH_PLAY || (v->flags & VEH_F_HOVER))) {   /* #297 (her b6 boots: a Banshee shot down at the start of a map just flies off): a scripted ship with no seated
+        * pilot (the map-start flyers, recording_play_and_hover) kept its baked path or its hover hold, both skipping the physics, so a dead ship flew on. A dead ship has no power: the path and the hold end and it falls
+        * (fall_tick, pilot LOST), keeping its velocity. OpenCE: object_deplete_body (damage.c:1362) kills the unit and the vehicle's seat power goes with it; HYPOTHESIS for a recording that has no unit (cite pending, Parity) */
+        v->path_state = VEH_PATH_NONE; v->path_index = 0; v->flags &= ~VEH_F_HOVER;
+        v->pilot = VEH_PILOT_LOST;
+        v->at_rest = 0;
+    }
     if (v->pilot == VEH_PILOT_SEATED) {                  /* :577-595 unit_kill of every seated biped: the pilot (the level kills him); the ship has no power and falls (fall_tick) */
         v->pilot = VEH_PILOT_LOST;
         v->path_state = VEH_PATH_NONE; v->path_index = 0; v->flags &= ~VEH_F_HOVER;
