@@ -638,6 +638,7 @@ static int skull_prompt_runs(dc_run_t *runs) {
 
 static const controls_map_t *controls_map;   /* what the player's buttons do now: set every frame from the current scheme */
 static int keyboard_mouse;
+static int light_auto;   /* #276 hud_frame_t.light_auto */
 
 /* The first input an action is bound to (the primary slot, else the second). */
 static const controls_binding_t *primary(int action) {
@@ -739,6 +740,7 @@ static int expand_icon(int data, const char *message, dc_run_t *out) {
         return expand_actions(pitch2, 2, out);
     case 18: return expand_action(ACT_RELOAD, out);   /* action: OpenCE's X button, also reload */
     case 19: return expand_action(ACT_GRENADE, out);
+    case 21: return expand_action(ACT_FLASHLIGHT, out);   /* integrated light: OpenCE's WHITE button (#276) */
     case 20: return expand_action(ACT_FIRE, out);
     case 22: return expand_action(ACT_JUMP, out);
     case 23: return expand_action(ACT_MELEE, out);
@@ -865,11 +867,14 @@ static void draw_messages(int now) {
                 }
                 else if (count < 18) count += expand_icon(raw[i].icon, message, &runs[count]);
             }
-            /* a10 light_1 tutorial: the Dreamcast flashlight switches itself from nearby BSP luminance. */
-            if (!strcmp(message, "light_1")) {
+            /* a10 light_1 tutorial (OpenCE: "Press <integrated light> to use your flashlight", icon 21). #276: with AUTO FLASHLIGHT the light switches itself from nearby BSP
+             * luminance; a light held on the reload button reads "Hold" (controls_hint_text's HOLD). Otherwise the sentence is OpenCE's, the icon the binding (expand_icon). */
+            if (!strcmp(message, "light_1") && (light_auto || (controls_map && controls_actions_share_input(controls_map, ACT_FLASHLIGHT, ACT_RELOAD)))) {
                 count = 1;
                 runs[0].icon = -1;
-                snprintf(runs[0].text, sizeof(runs[0].text), "Flashlight turns on automatically in dark areas");
+                if (light_auto) snprintf(runs[0].text, sizeof(runs[0].text), "Flashlight turns on automatically in dark areas");
+                else { char key[24]; controls_input_name(controls_map->slot[ACT_FLASHLIGHT][0].input ? controls_map->slot[ACT_FLASHLIGHT][0].input : controls_map->slot[ACT_FLASHLIGHT][1].input, key, sizeof(key));
+                       snprintf(runs[0].text, sizeof(runs[0].text), "Hold %s to use your flashlight", key); }
             }
             /* hud_messaging.c:1463: flashing help takes get_flash_color of the messaging colour from the flash start */
             uint32_t color = help_flash_on && swap_item < 0 && !skull_name[0] && !veh_prompt ? hud_color_alpha(hud_flash_color(&g->messaging.color, help_flash_start, now))
@@ -1294,6 +1299,7 @@ void hud_game_frame(const hud_frame_t *f) {
 static void hud_game_frame_inner(const hud_frame_t *f) {
     controls_map = f->controls;
     keyboard_mouse = f->keyboard_mouse;
+    light_auto = f->light_auto;
     if (hud_game_ready() < 0) {   /* never hide a failure: say what could not be read */
         char text[96];
         snprintf(text, sizeof(text), "HUD: cannot read %s", fail_reason ? fail_reason : "assets");
@@ -1333,8 +1339,8 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     unit_state.body = f->health;
     unit_state.dead = f->dead;
     unit_state.shield_depleted = f->shield <= 0.0f;
-    unit_state.light_on = f->light_on;   /* the flashlight has no battery here (docs/archive/campaign/CAMPAIGN_RUNTIME.md): its meter stays full */
-    unit_state.light_battery = 1.0f;
+    unit_state.light_on = f->light_on;
+    unit_state.light_battery = f->light_battery;   /* #276 hud_unit.c:898 auxilary_values[0]: the battery (AUTO FLASHLIGHT has none: level.c sends 1) */
     unit_state.hide_health = (f->hide & HUD_PIECE_HEALTH) != 0;
     unit_state.hide_shield = (f->hide & HUD_PIECE_SHIELD) != 0;
     unit_state.hide_motion = (f->hide & HUD_PIECE_MOTION) != 0;

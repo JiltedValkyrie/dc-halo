@@ -148,7 +148,7 @@ int main(void) {
         settings_pack(&w, wb);
         assert(wb[326] == 3 && settings_unpack(&r, wb, SETTINGS_SIZE) == 0 && r.video.shader_water == 3);
         memcpy(back_blob, wb, sizeof(wb));
-        assert(settings_unpack(&r, back_blob, SETTINGS_SIZE_V40) == 0 && r.video.shader_water == 0 && r.video.campaign_fov == 77 && r.video.flash_sens == 1);
+        assert(settings_unpack(&r, back_blob, SETTINGS_SIZE_V40) == 0 && r.video.shader_water == 0 && r.video.campaign_fov == 77 && r.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);   /* #276: AUTO lives in byte 344 bit 6; a 326 byte save is OFF */
 #if SHADERS_TEST
         /* GRASS one value, SNOW: round trip, a 326 byte save OFF, a bad byte OFF */
         w.video.shader_grass = 2; w.video.shader_snow = 1;
@@ -815,7 +815,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 345 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 361 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
@@ -1305,21 +1305,44 @@ int main(void) {
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.far_props == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
         }
     }
-    {   /* FLASHLIGHT SENSITIVITY (user 2026-10-29): HALOCFG byte 325, optional; default 125 % (index 3), a save without the byte takes it, a stored value is kept, out of range is the default */
+    {   /* #276 FLASHLIGHT bindings: bytes 345..360 round trip; a save before them takes each scheme's reload button (KEYBOARD + MOUSE: Q), so the migrations' whole-map compares still match */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
         menu_init(&a);
-        assert(SETTINGS_SIZE == 345 && a.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
+        controls_bind(&a.controls.maps[SCHEME_DUAL_STICK], ACT_FLASHLIGHT, 0, IN_PAD + PAD_DUP);
+        controls_bind(&a.controls.maps[SCHEME_DUAL_STICK], ACT_FLASHLIGHT, 1, IN_KEY + 0x09);
         settings_pack(&a, blob);
-        assert(blob[325] == VIDEO_FLASH_SENS_DEFAULT && blob[4] == 43);
+        assert(blob[SETTINGS_SIZE_FLASH_KEYS + (SCHEME_DUAL_STICK * 2) * 2] == (uint8_t)(IN_PAD + PAD_DUP) && blob[SETTINGS_SIZE_FLASH_KEYS + (SCHEME_DUAL_STICK * 2) * 2 + 1] == (IN_PAD + PAD_DUP) >> 8);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && !memcmp(&b.controls.maps, &a.controls.maps, sizeof(a.controls.maps)));
+        controls_bind(&a.controls.maps[SCHEME_FACE_MOVE], ACT_RELOAD, 0, IN_PAD + PAD_B);   /* an old save with a remapped reload */
+        settings_pack(&a, blob);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_FLASH_KEYS) == 0);
+        assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_FLASHLIGHT][0].input == IN_PAD + PAD_B && b.controls.maps[SCHEME_CLASSIC].slot[ACT_FLASHLIGHT][0].input == IN_PAD + PAD_X);
+        assert(b.controls.maps[SCHEME_KEY_MOUSE].slot[ACT_FLASHLIGHT][0].input == IN_KEY + 0x14 && !b.controls.maps[SCHEME_DUAL_STICK].slot[ACT_FLASHLIGHT][1].input);
+        controls_map_t d;
+        controls_scheme_defaults(&d, SCHEME_CLASSIC);
+        assert(!memcmp(&d, &b.controls.maps[SCHEME_CLASSIC], sizeof(d)));   /* an untouched old map reads as today's default */
+    }
+    {   /* AUTO FLASHLIGHT (#276; FLASHLIGHT SENSITIVITY, user 2026-10-29): default OFF (index 0); AUTO = byte 344 bit 6 with the step in byte 325 (0 = 50 %); a save without bit 6 is OFF,
+         * an out of range step is 100 % */
+        menu_t a, b; uint8_t blob[SETTINGS_SIZE];
+        menu_init(&a);
+        assert(SETTINGS_SIZE == 361 && a.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT && VIDEO_FLASH_SENS_DEFAULT == 0);
+        settings_pack(&a, blob);
+        assert(blob[325] == VIDEO_FLASH_SENS_STEP_100 && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);   /* OFF writes 100 %: an older build reads its old default */
         for (int i = 0; i < VIDEO_FLASH_SENS_COUNT; i++) {
             a.video.flash_sens = i; settings_pack(&a, blob);
+            assert(!!(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) == (i > 0) && blob[325] == (i ? i - 1 : VIDEO_FLASH_SENS_STEP_100));
             menu_init(&b);
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.flash_sens == i);
         }
-        menu_init(&b); b.video.flash_sens = 0;
+        menu_init(&b); b.video.flash_sens = 3;
         assert(settings_unpack(&b, blob, SETTINGS_SIZE_V40 - 1) == 0 && b.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);   /* a v39 / v40 save of 325 bytes never had it */
+        menu_init(&b); b.video.flash_sens = 3;
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_OPTIONAL_SHAKE) == 0 && b.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);   /* a save before #276 (no bit 6): OFF, whatever its old step */
         blob[325] = 99; menu_init(&b); b.video.flash_sens = 0;
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.flash_sens == 1 + VIDEO_FLASH_SENS_STEP_100);   /* AUTO with a bad step: 100 % */
         a.video.flash_sens = 5; settings_pack(&a, blob);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == video_preset_of(&a.video) && b.video.flash_sens == 5);   /* no preset involvement */
@@ -1349,18 +1372,18 @@ int main(void) {
         menu_t a, b;
         menu_init(&a); a.filter_asked = 1; a.weapon_shake = 0;
         settings_pack(&a, blob);
-        assert(blob[SETTINGS_SIZE - 1] == (3 | 4 | 8));   /* + #218 EYE ADAPT stored (bit 2), ON (bit 3: Balanced's) */
+        assert(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] == (3 | 4 | 8));   /* + #218 EYE ADAPT stored (bit 2), ON (bit 3: Balanced's) */
         menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.filter_asked && !b.weapon_shake);
-        menu_init(&b); b.filter_asked = 1; assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == 0 && !b.filter_asked && b.weapon_shake);
+        menu_init(&b); b.filter_asked = 1; assert(settings_unpack(&b, blob, SETTINGS_SIZE_OPTIONAL_SHAKE) == 0 && !b.filter_asked && b.weapon_shake);
         a.filter_asked = 0; a.weapon_shake = 1; settings_pack(&a, blob);
-        assert(blob[SETTINGS_SIZE - 1] == (4 | 8));
+        assert(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] == (4 | 8));
         /* #218 EYE ADAPT: OFF round-trips; a save without bit 2 takes its preset's (Performance OFF, Balanced ON) */
-        a.video.eye_adapt = 0; settings_pack(&a, blob); assert((blob[SETTINGS_SIZE - 1] & 12) == 4);
+        a.video.eye_adapt = 0; settings_pack(&a, blob); assert((blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 12) == 4);
         menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.eye_adapt == 0);
-        a.video.eye_adapt = 1; settings_pack(&a, blob); blob[SETTINGS_SIZE - 1] &= (uint8_t)~12u;
+        a.video.eye_adapt = 1; settings_pack(&a, blob); blob[SETTINGS_SIZE_OPTIONAL_SHAKE] &= (uint8_t)~12u;
         menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.eye_adapt == 1 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
-        menu_init(&b); assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == 0 && b.video.eye_adapt == 1);
-        video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE); settings_pack(&a, blob); blob[SETTINGS_SIZE - 1] &= (uint8_t)~12u;
+        menu_init(&b); assert(settings_unpack(&b, blob, SETTINGS_SIZE_OPTIONAL_SHAKE) == 0 && b.video.eye_adapt == 1);
+        video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE); settings_pack(&a, blob); blob[SETTINGS_SIZE_OPTIONAL_SHAKE] &= (uint8_t)~12u;
         menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.eye_adapt == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE);
         video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
         menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && !b.filter_asked && b.weapon_shake);

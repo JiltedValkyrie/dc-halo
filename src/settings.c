@@ -46,7 +46,8 @@
                       * v20: OBJECT SHADOWS value 4 = 16 CAST (the Fidelity / Xtreme presets'; a v19 Fidelity or Xtreme save stored 3, bytes unchanged). v19: byte 319 ARMOUR DETAIL (the Chief's detail map, on / off). v18: bytes 313-314 the VMU screens, a nibble per VMU (port A first). v17: Performance WALL / VEHICLE REFLECTIONS are OFF, Balanced walls BASIC again (bytes unchanged). v16: Balanced walls were MEDIUM. v15: OBJECT DETAIL 3 = XTREME, the Xtreme preset's (bytes unchanged). v14: byte 318 the OBJECT DISTANCE index.
                       * v13: Balanced detail maps and bump maps are 6 wu (bytes unchanged) */
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
-#define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_COUNT * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)
+#define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_SAVED * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)   /* ACT_SAVED: the table's actions since v2; #276 FLASHLIGHT sits at SETTINGS_SIZE_FLASH_KEYS */
+_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES * CONTROLS_SLOTS * 2 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings fill the blob's tail");
 #define VIDEO_MORE_AT 304   /* v3 five options; v5 bump (F-BUMP-REMOVE 2026-11-05: byte 309 is read, clamped and written back; no menu row and no preset match, only the a10 monitors screen reads it (level.c bump_screen_far)); v6 reflection quality, selected target, and three target enables; v7 object lighting, shadows; v8 reflection distance;
                                * v9: bytes 6-8 the environment / vehicle / armour reflection levels (6-10 were quality, target, three toggles) */
 _Static_assert(BINDINGS_END <= VIDEO_MORE_AT, "bindings overlap the version 3 video options");
@@ -273,14 +274,14 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0) | (m->video.shader_mip_bias ? 0 : 8) | (m->mp_crossplay & MENU_XPLAY_SAVED));   /* bit 3: MIP BIAS 1.00 (inverted: 0.75 when clear); bits 4, 5: UI-13 PC CROSSPLAY, bit 6 LAN XBOX (both ELFs keep them); bit 7: RETIRED (was SKULLS > GRUNT BIRTHDAY PARTY, #33; the skull is a profile skull now: written 0, ignored on read, no version step) */
     for (int i = 0; i < 4; i++) out[330 + i] = (uint8_t)(m->played >> (8 * i));
     memcpy(out + 335, m->mp_name, MENU_MP_NAME_LEN);   /* UI-09 NAME, 8 B, 0 ends it; the campaign ELF writes it too */
-    out[SETTINGS_SIZE - 1] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.eye_adapt != VIDEO_EYE_ANY ? 4 | (m->video.eye_adapt ? 8 : 0) : 0) | (m->video.hud_size & 3) << 4);   /* HUD SIZE: bits 4-5 (an older save: 0 = 100 %; an older build reads bits 0-3 only) */   /* #218 EYE ADAPT: bit 2 stored, bit 3 ON */   /* #173 WEAPON SHAKE, byte 344 bit 0 = OFF (inverted: a save without the byte reads ON); #212 bit 1 the TV FILTER question answered (a save without it asks once); no version step */
+    out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.eye_adapt != VIDEO_EYE_ANY ? 4 | (m->video.eye_adapt ? 8 : 0) : 0) | (m->video.hud_size & 3) << 4 | (m->video.flash_sens > 0 ? 64 : 0));   /* #276 bit 6: AUTO FLASHLIGHT on (byte 325 keeps the sensitivity step) */   /* HUD SIZE: bits 4-5 (an older save: 0 = 100 %; an older build reads bits 0-3 only) */   /* #218 EYE ADAPT: bit 2 stored, bit 3 ON */   /* #173 WEAPON SHAKE, byte 344 bit 0 = OFF (inverted: a save without the byte reads ON); #212 bit 1 the TV FILTER question answered (a save without it asks once); no version step */
     out[334] = m->mp_armour;   /* UI-09: written by the campaign ELF too, so a campaign save keeps the MULTIPLAYER armour */
     out[326] = (uint8_t)(m->video.shader_water < 0 ? 0 : m->video.shader_water > VIDEO_WATER_RIPPLE_STEPS ? VIDEO_WATER_RIPPLE_STEPS : m->video.shader_water);
 #if SHADERS_TEST
     out[328] = (uint8_t)(m->video.shader_grass < 0 || m->video.shader_grass >= VIDEO_GRASS_VALUES ? 0 : m->video.shader_grass);
     out[329] = (uint8_t)(m->video.shader_snow < 0 || m->video.shader_snow >= VIDEO_SNOW_VALUES ? 0 : m->video.shader_snow);
 #endif
-    out[325] = (uint8_t)(m->video.flash_sens >= 0 && m->video.flash_sens < VIDEO_FLASH_SENS_COUNT ? m->video.flash_sens : VIDEO_FLASH_SENS_DEFAULT);
+    out[325] = (uint8_t)(m->video.flash_sens > 0 && m->video.flash_sens < VIDEO_FLASH_SENS_COUNT ? m->video.flash_sens - 1 : VIDEO_FLASH_SENS_STEP_100);   /* #276: the AUTO step (0 = 50 %); OFF writes 100 %, so an older build reads its old default */
     out[343] = (uint8_t)(m->video.crt_filter >= 0 && m->video.crt_filter < VIDEO_CRT_COUNT ? m->video.crt_filter : VIDEO_CRT_OFF);   /* FILTER (#155): byte 343, optional, no version step */
     memcpy(out, "HALO", 4);
     out[4] = VERSION;
@@ -298,11 +299,16 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     /* bindings from byte 16: every scheme, every action, both slots, 16 bit input ids; then the two chord modifiers */
     uint8_t *p = out + 16;
     for (int s = 0; s < CONTROLS_SCHEMES; s++)
-        for (int a = 0; a < ACT_COUNT; a++)
+        for (int a = 0; a < ACT_SAVED; a++)
             for (int k = 0; k < CONTROLS_SLOTS; k++) {
                 uint16_t v = m->controls.maps[s].slot[a][k].input;
                 *p++ = (uint8_t)v; *p++ = (uint8_t)(v >> 8);
             }
+    for (int s = 0; s < CONTROLS_SCHEMES; s++)   /* #276 FLASHLIGHT, in the tail */
+        for (int k = 0; k < CONTROLS_SLOTS; k++) {
+            uint16_t v = m->controls.maps[s].slot[ACT_FLASHLIGHT][k].input;
+            out[SETTINGS_SIZE_FLASH_KEYS + (s * CONTROLS_SLOTS + k) * 2] = (uint8_t)v; out[SETTINGS_SIZE_FLASH_KEYS + (s * CONTROLS_SLOTS + k) * 2 + 1] = (uint8_t)(v >> 8);
+        }
     for (int s = 0; s < CONTROLS_SCHEMES; s++)
         for (int i = 0; i < 2; i++) {
             uint16_t v = m->controls.maps[s].slot[i ? ACT_SWITCH_GRENADE : ACT_GRENADE][0].modifier;
@@ -361,7 +367,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->video.shader_snow = version >= 42 && size >= SETTINGS_SIZE_TEST && data[329] < VIDEO_SNOW_VALUES ? data[329] : 0;
 #endif
     m->video.crt_filter = size > 343 && data[343] < VIDEO_CRT_COUNT ? data[343] : VIDEO_CRT_OFF;   /* FILTER (#155): byte 343; a save shorter than 344 bytes reads OFF (#173 byte 344 follows it) */
-    m->video.flash_sens = size >= SETTINGS_SIZE_V40 && data[325] < VIDEO_FLASH_SENS_COUNT ? data[325] : VIDEO_FLASH_SENS_DEFAULT;   /* FLASHLIGHT SENSITIVITY: byte 325, a shorter save (a v39 or older one never had it) takes 125 % */
+    m->video.flash_sens = size > SETTINGS_SIZE_OPTIONAL_SHAKE && (data[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) ? 1 + (size >= SETTINGS_SIZE_V40 && data[325] < VIDEO_FLASH_SENS_STEPS ? data[325] : VIDEO_FLASH_SENS_STEP_100) : VIDEO_FLASH_SENS_DEFAULT;   /* #276: OFF unless bit 6 says AUTO; then byte 325 the step (0 = 50 %) */   /* FLASHLIGHT SENSITIVITY: byte 325, a shorter save (a v39 or older one never had it) takes 125 % */
     m->unlocks = size >= SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;
     {   /* DEBUG (byte 322): OFF from a shorter save; menu_sanitize clears them again on a release image */
         const uint8_t d = size > SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V39] : 0, e = size >= 324 ? data[SETTINGS_SIZE_V39 + 1] : 0;
@@ -465,7 +471,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         m->video.anti_aliasing = data[15];   /* zero padding before it existed: OFF */
         const uint8_t *p = data + 16;
         for (int s = 0; s < CONTROLS_SCHEMES; s++)
-            for (int a = 0; a < ACT_COUNT; a++)
+            for (int a = 0; a < ACT_SAVED; a++)
                 for (int k = 0; k < CONTROLS_SLOTS; k++) {
                     m->controls.maps[s].slot[a][k].input = (uint16_t)(p[0] | p[1] << 8);
                     m->controls.maps[s].slot[a][k].modifier = 0;
@@ -475,6 +481,16 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             for (int i = 0; i < 2; i++) {
                 m->controls.maps[s].slot[i ? ACT_SWITCH_GRENADE : ACT_GRENADE][0].modifier = (uint16_t)(p[0] | p[1] << 8);
                 p += 2;
+            }
+        /* #276 FLASHLIGHT: the tail, else (a save from before it) the default: the scheme's own reload button held, KEYBOARD + MOUSE Q. Before the migrations below, which compare whole maps. */
+        for (int s = 0; s < CONTROLS_SCHEMES; s++)
+            for (int k = 0; k < CONTROLS_SLOTS; k++) {
+                controls_binding_t *b = &m->controls.maps[s].slot[ACT_FLASHLIGHT][k];
+                const uint8_t *q = data + SETTINGS_SIZE_FLASH_KEYS + (s * CONTROLS_SLOTS + k) * 2;
+                b->modifier = 0;
+                if (size >= SETTINGS_SIZE) b->input = (uint16_t)(q[0] | q[1] << 8);
+                else if (s == SCHEME_KEY_MOUSE) b->input = (uint16_t)(k ? 0 : IN_KEY + 0x14);
+                else b->input = (uint16_t)(k ? 0 : m->controls.maps[s].slot[ACT_RELOAD][0].input);
             }
     }
     if (version >= 2) {   /* the CLASSIC swap of the D-pad and the face buttons (2026-10-23) reaches a save that never remapped it; by content, so no version step */

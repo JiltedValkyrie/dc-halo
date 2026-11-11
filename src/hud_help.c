@@ -9,7 +9,7 @@
  * binding ("R", "L + B"). move / left-stick are the left thumbstick on the Xbox, look / right-stick the right one, primary-trigger the right trigger, throw-grenade the left. */
 static const struct { const char *name; uint8_t action, device; } tokens[] = {
     { "action", ACT_RELOAD, 0 }, { "rotate-weapons", ACT_SWITCH_WEAPON, 0 }, { "use-equipment", ACT_MELEE, 0 }, { "crouch", ACT_ZOOM, 0 },
-    { "jump", ACT_JUMP, 0 }, { "fire", ACT_FIRE, 0 }, { "grenade", ACT_GRENADE, 0 },
+    { "jump", ACT_JUMP, 0 }, { "fire", ACT_FIRE, 0 }, { "grenade", ACT_GRENADE, 0 }, { "integrated-light", ACT_FLASHLIGHT, 0 },
     { "primary-trigger", ACT_FIRE, 0 }, { "throw-grenade", ACT_GRENADE, 0 },
     { "move", ACT_FORWARD, 1 }, { "left-stick", ACT_FORWARD, 1 }, { "look", ACT_LOOK_LEFT, 1 }, { "right-stick", ACT_LOOK_LEFT, 1 }
 };

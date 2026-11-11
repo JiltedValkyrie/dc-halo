@@ -1228,14 +1228,15 @@ int main(void) {
         menu_dev_image = dev;
     }
     for (int t = 0; t < VIDEO_TABS_ALL; t++) for (int r = 0; r < video_tab_row_count[t]; r++) assert(video_tab_rows[t][r] != VROW_FLASHLIGHT_SENS || t == VIDEO_TAB_OBJECTS);
-    assert(VIDEO_FLASH_SENS_COUNT == 6 && video_flash_sens_pct[VIDEO_FLASH_SENS_DEFAULT] == 100 && m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
-    assert(video_flashlight_sens(&m.video) > 0.9999f && video_flashlight_sens(&m.video) < 1.0001f);
+    assert(VIDEO_FLASH_SENS_COUNT == 7 && VIDEO_FLASH_SENS_DEFAULT == 0 && video_flash_sens_pct[1 + VIDEO_FLASH_SENS_STEP_100] == 100 && m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT && !video_flashlight_auto(&m.video));   /* #276 OFF */
+    assert(video_flashlight_sens(&m.video) > 0.9999f && video_flashlight_sens(&m.video) < 1.0001f);   /* OFF: the headlights' switch at 100 % */
+    { video_t v = m.video; v.flash_sens = 1; assert(video_flashlight_auto(&v) && video_flashlight_sens(&v) > 0.4999f && video_flashlight_sens(&v) < 0.5001f); }
     for (int p = 0; p < VIDEO_PRESETS; p++) {
         video_t t = m.video; t.flash_sens = 0; video_apply_preset(&t, p);
         assert(t.flash_sens == 0);   /* a preset leaves it alone */
         t = m.video; t.flash_sens = 5; assert(video_preset_of(&t) == video_preset_of(&m.video));   /* and it never makes the preset CUSTOM */
     }
-    { video_t t = m.video; t.flash_sens = 2; assert(video_flashlight_sens(&t) > 0.9999f && video_flashlight_sens(&t) < 1.0001f); t.flash_sens = 99; assert(video_flashlight_sens(&t) > 0.9999f && video_flashlight_sens(&t) < 1.0001f); }   /* out of range: the 100 % default */
+    { video_t t = m.video; t.flash_sens = 1 + VIDEO_FLASH_SENS_STEP_100; assert(video_flashlight_sens(&t) > 0.9999f && video_flashlight_sens(&t) < 1.0001f); t.flash_sens = 99; assert(!video_flashlight_auto(&t) && video_flashlight_sens(&t) > 0.9999f && video_flashlight_sens(&t) < 1.0001f); }   /* out of range: not AUTO, the 100 % switch */
     int seen[VROW_SHADER_LAST + 1] = { 0 };
     for (int t = 0; t < VIDEO_TABS_ALL; ++t) {
         assert(video_tab_row_count[t] >= 1 && video_tab_row_count[t] <= VIDEO_TAB_MAX_ROWS);
@@ -1656,12 +1657,11 @@ int main(void) {
     m.dirty = 0;
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.flash_objects && m.dirty);
-    vgo(&m, VROW_FLASHLIGHT_SENS);   /* 50/75/100/125/150/200 %, default 100 % (index 2); a plain option, no preset sets it */
+    vgo(&m, VROW_FLASHLIGHT_SENS);   /* #276 AUTO FLASHLIGHT: OFF (default) / 50/75/100/125/150/200 %; a plain option, no preset sets it */
     assert(m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
     m.dirty = 0;
-    tap(&m, INPUT_LEFT);
-    assert(m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT - 1 && video_flash_sens_pct[m.video.flash_sens] == 75 && m.dirty);   /* the preset is already CUSTOM here (vehicle particles, above) so it cannot test "never CUSTOM" */
-    tap(&m, INPUT_RIGHT);   /* back to the default before moving on */
+    tap(&m, INPUT_RIGHT);
+    assert(m.video.flash_sens == 1 && video_flash_sens_pct[m.video.flash_sens] == 50 && m.dirty);   /* the preset is already CUSTOM here (vehicle particles, above) so it cannot test "never CUSTOM" */    tap(&m, INPUT_LEFT);   /* back to the default before moving on */
     m.dirty = 0;
     vgo(&m, VROW_ANTI_ALIASING);   /* OFF, 2X; Balanced (this menu's preset) set 2X; DISPLAY, after FRAME RATE */
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 4 && m.video.anti_aliasing == VIDEO_AA_2X);

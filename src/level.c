@@ -1706,9 +1706,18 @@ static inline pvr_poly_hdr_t multiply_header(const pvr_poly_hdr_t *tr) {
  * and the vertex-colour hooks in draw_chunk / draw_part. */
 static flashlight_t flash;
 /* FLASHLIGHT SENSITIVITY (user 2026-10-29): the auto switch's thresholds x this (1.0 = the first 0.12 / 0.22; the Warthog headlights read the same `flash`).
- * The FLASHLIGHT SENSITIVITY row (50 / 75 / 100 / 125 / 150 / 200 %, default 125 %) sets it in video_apply_options. */
+ * The AUTO FLASHLIGHT row (#276, was FLASHLIGHT SENSITIVITY: OFF default, AUTO 50 .. 200 %; OFF reads 100 %) sets it in video_apply_options. */
 static float flash_sens = FLASHLIGHT_SENS_DEFAULT;   /* video_apply_options stores `flash_sens = video_flashlight_sens(video);` (getter in menu.h; 1.0 = OpenCE's thresholds) */
 static float flash_sensitivity(void) { return flash_sens; }
+/* #276 (Lead 2026-11-10): the Chief's light is switched by hand as OpenCE does (flashlight.h flashlight_unit_tick, units.c:6196-6299): ACT_FLASHLIGHT (a hold of the reload /
+ * action button, keyboard Q) toggles it, the battery runs 2 minutes and refills in 30 s. AUTO FLASHLIGHT (video_t.flash_sens > 0, a DEPARTURE) keeps the luminance switch for the beam.
+ * The Warthog headlights keep the luminance switch in both modes (head_power; their DEPARTURE above draw_vehicle_lights): OpenCE's vehicles light from their own unit. */
+static flashlight_unit_t chief_light;
+static float chief_light_ticks;      /* game ticks owed to flashlight_unit_tick (frame dt x 30) */
+static uint8_t chief_light_toggle;   /* a press waiting for the next tick */
+static uint8_t flash_auto;           /* AUTO FLASHLIGHT on (video_apply_options) */
+static float head_power;             /* the luminance switch's own ramp: the headlights, and the beam in AUTO */
+static uint32_t flash_snd = WPN_NONE;   /* the cyborg's integrated_light_toggle_effect sound (effect weapons\assault rifle\effects\flashlight, sound weapons\assault rifle\flashlight); pickup_sounds_find */
 static uint64_t flash_last_ms;       /* 0 after load / pause so the first dt is 0 (OpenCE power only advances on game ticks) */
 /* The regular flashlight term is evaluated at BSP vertices. Big, dark floor and ceiling triangles can have no vertex near the
  * crosshair, so add one cheap, surface-bound splash at the ray hit. It follows the same render-camera forward that OpenCE gives
@@ -20887,7 +20896,7 @@ static void draw_vehicle_lights(void) {
     if (CPERF_OFF(CP_LIGHTS)) return;   /* CINEMA PERF */
     static const float head_rgb[3] = { 1.0f, 0.93f, 0.75f }, tail_rgb[3] = { 0.992f, 0.090f, 0.114f };   /* ligh `headlights` / `taillights` colour upper bounds */
     if (!vehicle_ready || verts_left <= 24) return;
-    const float head_on = flash.power;   /* 0 on foot in daylight; the auto switch's own ramp */
+    const float head_on = head_power;   /* 0 on foot in daylight; the auto switch's own ramp (#276: also with the Chief's light switched by hand) */
     for (int slot = 0; slot < VEHICLE_MAX; slot++) {
         const vehicle_t *v = &vehicles.v[slot];
         if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count) continue;
@@ -20919,7 +20928,7 @@ static void draw_vehicle_lights(void) {
  * glows above (flash.power x the driver seat), pushed into the frame like the sword's: OBJECT LIGHTING LIGHTS and up only, VHEAD_LIGHTS_MAX a frame, nearest vehicles first.
  * Halo: DCE DEPARTURES: the gel cube map is not applied (a plain cone), per vertex lighting (dynlight.h), the marker's own forward is the vehicle's forward. */
 static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {
-    if (!vehicle_ready || cinema_mode || !campaign_mode || max <= 0 || flash.power <= 0.0f || lamp_knob(GH_VH_SPOT) <= 0.5f) return 0;   /* HEADLT SPOT ON */
+    if (!vehicle_ready || cinema_mode || !campaign_mode || max <= 0 || head_power <= 0.0f || lamp_knob(GH_VH_SPOT) <= 0.5f) return 0;   /* HEADLT SPOT ON */
     static const float base[3] = { 1.0f * 0.957f + 0.043f, 0.851f * 0.957f + 0.043f, 0.855f * 0.957f + 0.043f };   /* the colour bounds' alpha blends toward white (dynlight_colour) */
     int n = 0;
     float dist[VHEAD_LIGHTS_MAX];
@@ -20928,7 +20937,7 @@ static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {
         if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count || vehicle_model[v->type] < 0) continue;
         const dcvh_type_t *t = &vehicle_defs.types[v->type];
         const float seat = v->seat_power[0] < 0.0f ? 0.0f : v->seat_power[0] > 1.0f ? 1.0f : v->seat_power[0];
-        const float power = t->marker_headlight >= 0 ? seat * flash.power * lamp_knob(GH_VH_SPOT_LV) : 0.0f;   /* HEADLT SPOT LV */
+        const float power = t->marker_headlight >= 0 ? seat * head_power * lamp_knob(GH_VH_SPOT_LV) : 0.0f;   /* HEADLT SPOT LV */
         if (power <= 0.0f) continue;
         const model_t *m = &models[vehicle_model[v->type]];
         vehicle_pose_t vp;
@@ -25786,7 +25795,18 @@ static void draw_weapon_effects(void) {
     uint64_t flash_now = timer_ms_gettime64();
     float flash_dt = flash_last_ms ? (flash_now - flash_last_ms) * 0.001f : 0.0f;
     flash_last_ms = flash_now;
+    flash.power = head_power;   /* #276: the luminance switch ramps its own power; the beam's is chosen after it */
     flashlight_update_scaled(&flash, flash_dt > 0.1f ? 0.1f : flash_dt, flash_active() && !gameplay.player.dead, flash_sensitivity());
+    head_power = flash.power;
+    if (campaign_mode && !flash_auto) {   /* #276 OpenCE's unit light, one tick per 30 Hz tick of frame time (paused: dt 0) */
+        chief_light_ticks += (flash_dt > 0.1f ? 0.1f : flash_dt) * 30.0f;
+        while (chief_light_ticks >= 1.0f) {
+            chief_light_ticks -= 1.0f;
+            if (flashlight_unit_tick(&chief_light, chief_light_toggle, player_vehicle >= 0, gameplay.player.dead) && flash_snd != WPN_NONE) sfx_play(flash_snd, 255, 128);   /* units.c:6257 the toggle effect */
+            chief_light_toggle = 0;
+        }
+        flash.power = flash_active() ? chief_light.power : 0.0f;   /* the beam is drawn in walk mode only (flash_active) */
+    } else chief_light_toggle = 0;   /* AUTO: a press is nobody's */
     if (!walk_mode || cinema_mode)
         return;
     /* muzzle flash and impacts are particles now (fx.c, draw_fx). The HUD is the OpenCE tag HUD (hud_game.c, docs/archive/feature/HUD.md). */
@@ -25811,7 +25831,9 @@ static void draw_weapon_effects(void) {
     f.shield = campaign_mode ? gameplay.player.shield / 100.0f : 1.0f;   /* hud_unit.c :925-990: the over shield (up to 3.0) draws extra bars, one colour per full turn */
     f.health = campaign_mode ? gameplay.player.health / 100.0f : 1.0f;
     f.dead = campaign_mode && gameplay.player.dead;
-    f.light_on = flashlight_meter(&flash);   /* hud_unit.c:893: the aux meter shows once integrated_light_power == 1 */
+    f.light_on = !flash_auto && flashlight_meter(&flash);   /* hud_unit.c:893: the aux meter shows once integrated_light_power == 1; #276 (Gouache): AUTO has no battery, so no meter */
+    f.light_battery = flash_auto ? 1.0f : chief_light.battery;   /* #276 hud_unit.c:898 auxilary_values[0]; AUTO has no battery (the meter stays full) */
+    f.light_auto = flash_auto;
     f.shield_charging =campaign_mode && !gameplay.player.dead && ((gameplay.player.hurt_delay <= 0.0f && gameplay.player.shield < 100.0f) || gameplay.player.over_charging);   /* damage.c :2044-2062 sets the charging bit on every over charge tick too */
     f.grenades = campaign_mode ? (gameplay.player.grenade_type ? gameplay.player.plasma_grenades : gameplay.player.grenades) : 0;   /* the selected type's count */
     f.grenade_type = campaign_mode ? gameplay.player.grenade_type : 0;
@@ -25984,6 +26006,7 @@ static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < D
 static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
     flash_sens = video_flashlight_sens(video);
+    flash_auto = (uint8_t)video_flashlight_auto(video);   /* #276 */
     flashlight_look_steps(video && menu_dev_image && !mp_mode ? video->flash_tune : NULL);   /* F-FLASH-TUNE: the DEBUG > RENDER rows (dev images, the campaign, this session); else the release look */
     {   /* F-LIGHT-MODES: the lamp rows (dev images, the campaign, this session), else their defaults */
         const int tune = video && menu_dev_image && !mp_mode;
@@ -31692,6 +31715,12 @@ static void pickup_sounds_find(void) {
     }
     for (int k = 0; k < 2; k++) if (water_snd[k] != WPN_NONE) preload_sound(water_snd[k]);
     listener_wet = -1;
+    flash_snd = WPN_NONE;   /* #276 the flashlight's click (1,776 B, one permutation) */
+    for (uint32_t t = 0, n = asset_tag_count(); t < n && flash_snd == WPN_NONE; t++) {
+        const char *name = asset_tag_name(t);
+        if (name && !strcmp(name, "sound\\sfx\\weapons\\assault rifle\\flashlight")) flash_snd = t;
+    }
+    if (flash_snd != WPN_NONE) preload_sound(flash_snd);
     for (int k = 0; k < 2; k++) flood_snd[k] = WPN_NONE;   /* #111: found here while the tag names are loaded; flood_sounds_preload loads them later */
     for (uint32_t t = 0, n = asset_tag_count(); t < n; t++) {
         const char *name = asset_tag_name(t);
@@ -35997,11 +36026,13 @@ static float reload_hold;
 static uint8_t swap_latched;
 static uint32_t drop_serial;
 
+static uint8_t reload_light_shared;   /* #276: the live map's reload button also holds the flashlight (controls_actions_share_input; KEYBOARD + MOUSE: R and Q, not shared) */
 static int reload_command(int held,float dt) {
     int tap=0;
+    const int offer=swap_slot>=0 || skull_offer || skull_held;
     if(held) reload_hold+=dt;
-    else { tap=reload_hold>0 && reload_hold<SWAP_HOLD_TICKS*GP_STEP && !swap_latched; reload_hold=0;swap_latched=0; }   /* a press that already did something (took or dropped a skull, a menu's key) is no tap */
-    return swap_slot>=0 || skull_offer || skull_held ? tap : held;   /* #33: with a skull on offer or in hand the reload is the short press's release, like a swap on offer: the press that takes it, and the hold that puts it down, never reload */
+    else { tap=reload_hold>0 && reload_hold<(offer || !reload_light_shared ? SWAP_HOLD_TICKS*GP_STEP : CONTROLS_TAP_TIME) && !swap_latched; reload_hold=0;swap_latched=0; }   /* a press that already did something (took or dropped a skull, a menu's key) is no tap */
+    return offer || reload_light_shared ? tap : held;   /* #276: a button that also holds the flashlight reloads on a short press's release, as with a swap on offer */   /* #33: with a skull on offer or in hand the reload is the short press's release, like a swap on offer: the press that takes it, and the hold that puts it down, never reload */
 }
 
 /* Takes a collected or swapped-for weapon pickup into the inventory. */
@@ -39405,7 +39436,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     skull_offer=0;
     hud_game_saving(-1,0);
     controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;walk_speed_ticks=0.0f;
-    zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);dynfade_reset(&dyn_fade);dyn_fade_wall=DYN_WORLD_BUDGET;flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
+    zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flashlight_unit_reset(&chief_light);chief_light_ticks=0.0f;chief_light_toggle=0;head_power=0.0f;dynfade_reset(&dyn_fade);dyn_fade_wall=DYN_WORLD_BUDGET;flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {
         if (resident_reload || bsp_switch_keep) { resident_why = bsp_switch_keep ? "the kept switch could not load the level" : "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
         if (campaign_mode) {
@@ -39857,6 +39888,7 @@ resident_fallback:
         const controls_map_t *scheme_map=controls_effective_map(ctl->maps,ctl->scheme,&cin);   /* DUAL STICK on a pad without a second stick plays as CLASSIC (controls.h) */
         const int scheme_eff=controls_dual_fallback(ctl->scheme,&cin) ? SCHEME_CLASSIC : ctl->scheme;
         hud_controls=scheme_map;
+        reload_light_shared=(uint8_t)controls_actions_share_input(scheme_map,ACT_RELOAD,ACT_FLASHLIGHT);   /* #276 */
         ff_scheme_now=ctl->scheme;
         int ff_start_tap=0;
         const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame; HOLD B takes B out of cin.pad first */
@@ -40080,6 +40112,8 @@ resident_fallback:
                 if((look>>(ACT_LOOK_DOWN-ACT_LOOK_UP))&1u) bits|=CAMP_ACT_LOOK_DOWN;
                 campaign_note_actions(&campaign,bits);
             }
+            if(campaign_mode && !gameplay.player.dead && ((co.pressed>>ACT_FLASHLIGHT)&1) && !(((co.held>>ACT_RELOAD)&1) && (swap_slot>=0 || skull_offer || skull_held || swap_latched || control_latch)))
+                chief_light_toggle=1;   /* #276 player_control.c:1479-1482 _unit_control_integrated_light_bit; a hold that swaps, takes a skull or worked a control is not the light's */
             if(!((co.held>>ACT_RELOAD)&1)) control_latch=0;
             if(campaign_mode && campaign_armed && player_vehicle<0 && !gameplay.player.dead && control_offer>=0 && ((co.pressed>>ACT_RELOAD)&1)) control_player_touch();   /* players.c player_handle_action: touch_device */
             if(firefight_mode && ff_term.offer && player_vehicle<0 && !gameplay.player.dead && !ff_term_menu.open && ((co.pressed>>ACT_RELOAD)&1)) {   /* BUY TERMINAL (ff_terminal.h): the action key on foot at the terminal */
