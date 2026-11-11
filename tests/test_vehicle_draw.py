@@ -155,6 +155,9 @@ typedef struct { float seat[3]; int vi; int relaxed; float centre[3]; } vehicle_
 static struct { uint32_t type_count; float *reach; } vehicle_coll;   /* level.c vehcoll_t: no hulls in this harness */
 static int vehicle_hull_solid(unsigned type) { (void)type; return 0; }   /* VEHICLES B: no hulls in this harness (tests/test_vehcoll.py) */
 static int vehicle_hull_inside(int vi, const float p[3]) { (void)vi; (void)p; return 0; }
+static int vehcoll_trace(const void *vc, const vehicles_t *vs, const vehicle_defs_t *defs, const float a[3], const float b[3], float radius, int ignore, uint64_t skip, coll_trace_t *t) {
+    (void)vc; (void)vs; (void)defs; (void)a; (void)b; (void)radius; (void)ignore; (void)skip; t->fraction = 1.0f; return 0; }   /* #284: no hulls (vehicle_hull_solid 0 returns first) */
+static uint8_t vehicle_left_now;   /* #284: level.c's, beside vehicle_player_leave */
 static uint32_t vehicle_armed_types(void) { return 0; }   /* no weapons.bin here: no type is armed */
 static vehicle_action_t vehicle_offer;
 static float vehicle_player_last[3];
@@ -193,7 +196,7 @@ static void vehicle_lost_riders(void) {}    /* work item E: the units of a delet
 static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) { (void)vi; memset(rule, 0, sizeof(*rule)); }   /* 9c P1: no actors here; tests/test_vehicle_scripts.py runs the real one */
 ''' + "\n".join(function(n) for n in ("vehicle_trace", "vehicle_placement_alive", "vehicle_placement_grounded", "vehicle_preview_far_pose", "vehicle_preview_pose", "vehicles_reconcile",
           "vehicle_switch_rows", "vehicle_player_clear", "vehicle_clip_ticks", "vehicle_body_centre", "vehicle_offer_update", "vehicle_player_enter", "vehicle_player_action", "vehicle_exit_hint",
-          "vehicle_exit_fit", "vehicle_exit_spot_of", "vehicle_player_exit_point", "vehicle_player_leave", "vehicle_checkpoint_eye", "vehicle_checkpoint_save", "vehicle_checkpoint_restore", "vehicle_checkpoint_apply", "vehicle_table_put_back", "vehicle_player_frame", "vehicle_player_request_exit", "vehicle_seated_input",
+          "vehicle_exit_sphere_touches", "vehicle_exit_fit", "vehicle_exit_spot_of", "vehicle_player_exit_point", "vehicle_player_leave", "vehicle_checkpoint_eye", "vehicle_checkpoint_save", "vehicle_checkpoint_restore", "vehicle_checkpoint_apply", "vehicle_table_put_back", "vehicle_player_frame", "vehicle_player_request_exit", "vehicle_seated_input",
           "vehicle_view_position", "vehicles_frame")) + r'''
 
 static int live_count(void) { int n = 0; for (int i = 0; i < VEHICLE_MAX; i++) n += vehicles.v[i].created; return n; }
@@ -725,6 +728,29 @@ class WiringSourceRules(unittest.TestCase):
         sync = function("sync_vehicle_placements")
         self.assertIn("VEHICLE_PHASE_ENTERING", sync)
         self.assertIn("VEHICLE_PHASE_EXITING", sync)
+
+    def test_exit_tests_the_body_sphere_284(self):
+        """#284 (her b5 serial, b40: a driver exit left the Chief in the Warthog's open cab, blocked every way): vehicle_exit_fit also sweeps the feet and head spheres from
+        outside the vehicle's reach to the spot against that vehicle's hull only (OpenCE biped_exit_seat_end -> biped_fix_position fixes the BODY); a frame after a leave
+        takes no enter or flip (exited_now, as entered_now)."""
+        fit = function("vehicle_exit_fit")
+        self.assertIn("if (vehicle_exit_sphere_touches(c, pos) || vehicle_exit_sphere_touches(c, head)) return 0;", fit)
+        self.assertLess(fit.index("vehicle_hull_inside(c->vi, pos)"), fit.index("vehicle_exit_sphere_touches(c, pos)"))
+        touch = function("vehicle_exit_sphere_touches")
+        self.assertIn("if (!vehicle_hull_solid(v->type)) return 0;", touch)
+        self.assertIn("const uint64_t skip = ~(1ull << c->vi);", touch)   # only the vehicle it leaves
+        self.assertIn("vehcoll_trace(&vehicle_coll, &vehicles, &vehicle_defs, from, p, COLL_RADIUS, -1, skip, &t) && t.fraction < 1.0f", touch)
+        self.assertIn("const float back = reach + COLL_RADIUS + 0.2f + shz_sqrtf(d2);", touch)   # the start is past every part: never inside
+        self.assertIn("d2 > 1e-6f ? shz_vec3_scale(out, shz_inv_sqrtf(d2))", touch)   # zero-safe: a spot on the centre takes +x
+        self.assertIsNone(re.search(r"\b(sinf|cosf|sqrtf|atan2f|fabsf|fmaxf|fminf)\(", touch))
+        self.assertLess(LEVEL.index("static int vehicle_exit_sphere_touches("), LEVEL.index("static int vehicle_exit_fit("))
+        leave = function("vehicle_player_leave")
+        self.assertIn("    if (player_vehicle < 0) return;\n    vehicle_left_now = 1;", leave)
+        level = LEVEL
+        self.assertIn("const int exited_now=vehicle_left_now; vehicle_left_now=0;", level)
+        self.assertIn("if(campaign_mode && player_vehicle<0 && !exited_now && !gameplay.player.dead && control_offer<0 && (vehicle_offer.result==VEH_ACT_ENTER_VEHICLE", level)
+        self.assertIn("if(campaign_mode && player_vehicle<0 && !exited_now && !gameplay.player.dead && control_offer<0 && vehicle_offer.result==VEH_ACT_FLIP_VEHICLE", level)
+        self.assertLess(level.index("const int exited_now=vehicle_left_now;"), level.index("vehicle_player_action();   /* players.c player_handle_action"))
 
     def test_math_in_the_driver_code_is_sh4zam(self):
         """AGENTS.md: SH4ZAM first for math.  No libm trigonometry, square roots or fabs in the driver mode glue; and no _fsrra / _inv magnitude, whose fsrra

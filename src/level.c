@@ -36716,6 +36716,26 @@ static int vehicle_exit_hint(unsigned type, int seat, float out[3]) {
     return 1;
 }
 
+/* #284 (her b5 serial, b40: a driver exit left the Chief standing in the Warthog's open cab, PMOVE blocked every way): the point test (vehcoll_point_inside) passes a spot in the
+ * cab's side gap, where the points are outside the solid but the body's sphere overlaps the seat and door frame parts. OpenCE fixes the BODY against the vehicle it left
+ * (units/bipeds.c:1331-1353 biped_exit_seat_end -> biped_fix_position), so the sphere is tested too: swept from outside the vehicle's reach, along the line from its bounding
+ * centre through the spot, to the spot, against that vehicle's hull only (every other vehicle skipped). A hit before the spot = the sphere there touches the hull: the next
+ * candidate. The start is beyond every part (reach + radius + 0.2), so it is never inside. */
+static int vehicle_exit_sphere_touches(const vehicle_exit_ctx_t *c, const float p[3]) {
+    const vehicle_t *v = &vehicles.v[c->vi];
+    if (!vehicle_hull_solid(v->type)) return 0;
+    shz_vec3_t out = shz_vec3_init(p[0] - c->centre[0], p[1] - c->centre[1], 0.0f);
+    const float d2 = shz_vec3_dot(out, out);
+    out = d2 > 1e-6f ? shz_vec3_scale(out, shz_inv_sqrtf(d2)) : shz_vec3_init(1.0f, 0.0f, 0.0f);
+    float reach = vehicle_defs.types[v->type].bounding_radius;
+    if (v->type < vehicle_coll.type_count && vehicle_coll.reach && vehicle_coll.reach[v->type] > reach) reach = vehicle_coll.reach[v->type];
+    const float back = reach + COLL_RADIUS + 0.2f + shz_sqrtf(d2);   /* from the spot back out past the far side of the hull's reach */
+    const float from[3] = { p[0] + out.x * back, p[1] + out.y * back, p[2] };
+    const uint64_t skip = ~(1ull << c->vi);
+    coll_trace_t t;
+    return vehcoll_trace(&vehicle_coll, &vehicles, &vehicle_defs, from, p, COLL_RADIUS, -1, skip, &t) && t.fraction < 1.0f;
+}
+
 /* The body test of vehicle_exit_position: a floor under the point, head room, and nothing solid between the seat and the spot (the BSP), and since VEHICLES B
  * the body's two spheres outside the hull of the vehicle it leaves (units/bipeds.c:1331-1353 biped_exit_seat_end: biped_fix_position against that vehicle).
  * ctx is the seat's world position and the vehicle slot. feet = the feet sphere's centre on the floor. */
@@ -36731,6 +36751,7 @@ static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
     if (c->relaxed < 2 && coll_trace_body(from, pos, &t) && t.fraction < 1.0f) return 0;
     const float head[3] = { pos[0], pos[1], pos[2] + COLL_HEAD };
     if (vehicle_hull_inside(c->vi, pos) || vehicle_hull_inside(c->vi, head)) return 0;
+    if (vehicle_exit_sphere_touches(c, pos) || vehicle_exit_sphere_touches(c, head)) return 0;
     memcpy(feet, pos, 12);
     return 1;
 }
@@ -36792,9 +36813,13 @@ static int vehicle_exit_root_step(unsigned type, int seat, float out[3]) {
     return 1;
 }
 
+/* #284: set by vehicle_player_leave, read and cleared by the next frame's input: the press of that frame does not enter or flip (exited_now, as entered_now keeps the
+ * entering press from exiting). */
+static uint8_t vehicle_left_now;
 /* unit_exit_seat_end for the player: the end of the exit clip, a death, a vehicle that went away. */
 static void vehicle_player_leave(void) {
     if (player_vehicle < 0) return;
+    vehicle_left_now = 1;
     float feet[3], fly[3] = { 0.0f, 0.0f, 0.0f };
     int have = vehicle_player_exit_point(feet);
     const float eye = coll_eye_offset(player_head);
@@ -40218,14 +40243,15 @@ resident_fallback:
                 }
             }
             int entered_now=0;
-            if(campaign_mode && player_vehicle<0 && !gameplay.player.dead && control_offer<0 && (vehicle_offer.result==VEH_ACT_ENTER_VEHICLE || vehicle_offer.result==VEH_ACT_EVICT_VEHICLE) && ((co.pressed>>ACT_RELOAD)&1)) {
+            const int exited_now=vehicle_left_now; vehicle_left_now=0;   /* #284: the frame after a leave takes no enter or flip */
+            if(campaign_mode && player_vehicle<0 && !exited_now && !gameplay.player.dead && control_offer<0 && (vehicle_offer.result==VEH_ACT_ENTER_VEHICLE || vehicle_offer.result==VEH_ACT_EVICT_VEHICLE) && ((co.pressed>>ACT_RELOAD)&1)) {
                 vehicle_player_action();   /* players.c player_handle_action: enter_vehicle / evict_from_vehicle -> unit_enter_seat, or the occupant's eviction (9c P1) */
                 entered_now=player_vehicle>=0;
             }
 #if DCE_MULTIPLAYER
             if (!mp_level_guest())
 #endif
-            if(campaign_mode && player_vehicle<0 && !gameplay.player.dead && control_offer<0 && vehicle_offer.result==VEH_ACT_FLIP_VEHICLE && ((co.pressed>>ACT_RELOAD)&1))
+            if(campaign_mode && player_vehicle<0 && !exited_now && !gameplay.player.dead && control_offer<0 && vehicle_offer.result==VEH_ACT_FLIP_VEHICLE && ((co.pressed>>ACT_RELOAD)&1))
                 vehicle_flip(&vehicles,&vehicle_defs,vehicle_offer.object,(const float[3]){cam[0],cam[1],cam[2]-coll_eye_offset(player_head)});   /* CE fidelity G / V2: players.c player_handle_action :1962 flip_vehicle (the player's origin: his feet) */
             if(campaign_mode && player_vehicle>=0) {   /* seated (vehicles spec D8, D10): no walking; the look turns the facing, the sticks drive; a seat that can use the weapon fires it (after_input) */
                 if(player_seat_fire && ((co.pressed>>ACT_SWITCH_WEAPON)&1) && player_seat_switch()) zoom_level=-1;   /* 9c_hog_passenger_fire: the next weapon, a usable one only (units.c:7870) */
