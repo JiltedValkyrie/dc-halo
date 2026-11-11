@@ -20,7 +20,8 @@ enum {
     ACT_FORWARD, ACT_BACK, ACT_STRAFE_LEFT, ACT_STRAFE_RIGHT,
     ACT_LOOK_UP, ACT_LOOK_DOWN, ACT_LOOK_LEFT, ACT_LOOK_RIGHT,
     ACT_JUMP, ACT_CROUCH, ACT_FIRE, ACT_GRENADE, ACT_MELEE, ACT_RELOAD, ACT_ZOOM, ACT_SWITCH_WEAPON, ACT_SWITCH_GRENADE,
-    ACT_FLASHLIGHT,   /* #276 OpenCE _game_control_flashlight (Xbox WHITE, keyboard Q): a press toggles it. On a pad it shares the reload / action button: a HOLD of CONTROLS_TAP_TIME toggles */
+    ACT_FLASHLIGHT,   /* #276 OpenCE _game_control_flashlight (Xbox WHITE, keyboard Q): a press toggles it. #292: on CLASSIC / SOUTHPAW it shares the melee button: a HOLD of CONTROLS_TAP_TIME
+                       * toggles (no grenade chord in the hold); DUAL STICK: D-pad up, a press */
     ACT_COUNT
 };
 #define ACT_SAVED ACT_FLASHLIGHT   /* the actions the HALOCFG binding table holds from byte 16 (settings.c); the flashlight's bindings sit in the save's tail */
@@ -135,6 +136,8 @@ void controls_device_text(const controls_map_t *map, int action, char *out, size
 int controls_input_icon(unsigned input);
 /* Whether any slot of action a and of action b hold the same plain input. */
 int controls_actions_share_input(const controls_map_t *map, int a, int b);
+/* #292: the action the flashlight's pad button also does (ACT_MELEE, else ACT_RELOAD), -1 when it has a button of its own: the light then takes a HOLD. */
+int controls_light_partner(const controls_map_t *map);
 /* The same actions read for a seated player (vehicles spec D10, docs/CONTROLS.md "In a vehicle"): the physical controls keep their meaning, the
  * actions that drive a unit on foot become the driver's. Forward minus back is the throttle (-1..1, analog on a stick, +-1 on a button or key),
  * the strafe pair the slide (the Warthog has none), the look pair and the look vector turn the facing, jump is the handbrake (_unit_control_jump_bit),

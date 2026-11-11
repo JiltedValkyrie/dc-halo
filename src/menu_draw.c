@@ -3681,7 +3681,7 @@ static void page_guide(page_t *p, const menu_t *m) {
         controls_binding_text(map, a, binding, sizeof(binding));
         const int shared = (a == ACT_CROUCH || a == ACT_SWITCH_WEAPON) && controls_actions_share_input(map, ACT_CROUCH, ACT_SWITCH_WEAPON);   /* one button, tap crouch / hold swap (controls.h CONTROLS_TAP_TIME) */
         if (shared && strlen(binding) + 8 < sizeof(binding)) strcat(binding, a == ACT_CROUCH ? " (TAP)" : " (HOLD)");
-        if ((a == ACT_FLASHLIGHT || a == ACT_RELOAD) && controls_actions_share_input(map, ACT_FLASHLIGHT, ACT_RELOAD) && strlen(binding) + 8 < sizeof(binding)) strcat(binding, a == ACT_RELOAD ? " (TAP)" : " (HOLD)");   /* #276: tap reload / hold the flashlight, as the crouch / swap pair */
+        if ((a == ACT_FLASHLIGHT || a == controls_light_partner(map)) && controls_light_partner(map) >= 0 && strlen(binding) + 8 < sizeof(binding)) strcat(binding, a == ACT_FLASHLIGHT ? " (HOLD)" : " (TAP)");   /* #276 / #292: tap melee (or reload) / hold the flashlight, as the crouch / swap pair */
         mw_text_fit(s, MW_FONT_ITEM, x, base, controls_action_name(a), MW_ITEM, col_w, MD_ROW_SCALE, 72, 0);
         mw_text_fit(s, MW_FONT_SMALL, x, base + 16, binding, MW_VALUE, col_w, 100, 80, 0);
     }

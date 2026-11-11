@@ -505,6 +505,13 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             if (!memcmp(&old, &m->controls.maps[sc], sizeof(old))) controls_scheme_defaults(&m->controls.maps[sc], sc);
         }
     }
+    for (int sc = 0; sc < CONTROLS_SCHEMES; sc++) {   /* #292: a pad map whose flashlight is still #276's (its reload button, slot 2 empty) takes the scheme's new one; by content, no version step */
+        controls_map_t *c = &m->controls.maps[sc];
+        if (sc == SCHEME_KEY_MOUSE || !c->slot[ACT_RELOAD][0].input || c->slot[ACT_FLASHLIGHT][1].input || c->slot[ACT_FLASHLIGHT][0].input != c->slot[ACT_RELOAD][0].input) continue;
+        controls_map_t d;
+        controls_scheme_defaults(&d, sc);
+        c->slot[ACT_FLASHLIGHT][0] = d.slot[ACT_FLASHLIGHT][0];
+    }
     if (version == 9) {
         static const int current_preset_of_old[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_XTREME };
         int old_preset = video_preset_of_v9(&m->video);

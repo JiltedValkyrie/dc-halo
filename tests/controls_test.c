@@ -480,38 +480,49 @@ static void test_hint_text(void) {
     }
 }
 
-/* #276: FLASHLIGHT shares the reload / action button on a pad: a hold of CONTROLS_TAP_TIME presses it once (reload stays held at once: level.c reload_command makes the shared
- * button's reload the short press's release); Q on the keyboard presses it at once; a remap off the reload button presses it at once. */
+/* #276 / #292: FLASHLIGHT on a pad: CLASSIC and SOUTHPAW hold the MELEE button (a tap still melees, the reload is a plain press), DUAL STICK presses the free D-pad up, KEYBOARD Q. A light
+ * remapped onto the reload button still holds there; a remap onto a button of its own presses at once. */
 static void test_flashlight(void) {
-    const unsigned reload_of[CONTROLS_SCHEMES] = { IN_PAD + PAD_X, IN_PAD + PAD_DLEFT, IN_PAD + PAD_X, IN_KEY + 0x15 };
+    const unsigned melee_of[CONTROLS_SCHEMES] = { IN_PAD + PAD_B, IN_PAD + PAD_DRIGHT, IN_PAD + PAD_B, 0 };
     for (int s = 0; s < CONTROLS_SCHEMES; s++) {
         controls_map_t m;
         controls_scheme_defaults(&m, s);
-        assert(m.slot[ACT_RELOAD][0].input == reload_of[s]);
-        assert(m.slot[ACT_FLASHLIGHT][0].input == (s == SCHEME_KEY_MOUSE ? IN_KEY + 0x14u : reload_of[s]) && !m.slot[ACT_FLASHLIGHT][1].input);
-        assert(controls_actions_share_input(&m, ACT_RELOAD, ACT_FLASHLIGHT) == (s != SCHEME_KEY_MOUSE));
+        const unsigned light = s == SCHEME_KEY_MOUSE ? IN_KEY + 0x14u : s == SCHEME_DUAL_STICK ? IN_PAD + PAD_DUP : melee_of[s];
+        assert(m.slot[ACT_FLASHLIGHT][0].input == light && !m.slot[ACT_FLASHLIGHT][1].input);
+        assert(!controls_actions_share_input(&m, ACT_RELOAD, ACT_FLASHLIGHT));                      /* #292: the reload is its own button again */
+        assert(controls_actions_share_input(&m, ACT_MELEE, ACT_FLASHLIGHT) == (s == SCHEME_CLASSIC || s == SCHEME_FACE_MOVE));
+        assert(controls_light_partner(&m) == (s == SCHEME_CLASSIC || s == SCHEME_FACE_MOVE ? ACT_MELEE : -1));
     }
     char t[64];
     controls_map_t m;
-    controls_scheme_defaults(&m, SCHEME_CLASSIC); controls_hint_text(&m, ACT_FLASHLIGHT, t, sizeof(t)); assert(!strcmp(t, "HOLD X"));
+    controls_scheme_defaults(&m, SCHEME_CLASSIC); controls_hint_text(&m, ACT_FLASHLIGHT, t, sizeof(t)); assert(!strcmp(t, "HOLD B"));
+    controls_scheme_defaults(&m, SCHEME_DUAL_STICK); controls_hint_text(&m, ACT_FLASHLIGHT, t, sizeof(t)); assert(!strcmp(t, "D-PAD UP"));
     controls_scheme_defaults(&m, SCHEME_KEY_MOUSE); controls_hint_text(&m, ACT_FLASHLIGHT, t, sizeof(t)); assert(!strcmp(t, "Q"));
     assert(!strcmp(controls_action_name(ACT_FLASHLIGHT), "FLASHLIGHT"));
     begin(SCHEME_CLASSIC);
-    button(IN_PAD + PAD_X, 1); frame(0.1f);
-    assert(HELD(ACT_RELOAD) && !HELD(ACT_FLASHLIGHT) && !PRESSED(ACT_FLASHLIGHT));
+    button(IN_PAD + PAD_X, 1); frame(0.016f);
+    assert(PRESSED(ACT_RELOAD) && !PRESSED(ACT_FLASHLIGHT));                                        /* #292: the reload is a plain press, at once */
+    button(IN_PAD + PAD_X, 0); frame(0.016f);
+    button(IN_PAD + PAD_B, 1); frame(0.1f);
+    assert(!HELD(ACT_FLASHLIGHT) && !PRESSED(ACT_FLASHLIGHT));
     frame(0.1f); assert(!PRESSED(ACT_FLASHLIGHT));
-    frame(0.1f); assert(PRESSED(ACT_FLASHLIGHT) && HELD(ACT_RELOAD));   /* 0.3 s */
-    frame(0.1f); assert(!PRESSED(ACT_FLASHLIGHT));                      /* once a hold */
-    button(IN_PAD + PAD_X, 0); frame(0.1f); assert(!PRESSED(ACT_FLASHLIGHT) && !HELD(ACT_FLASHLIGHT));
-    button(IN_PAD + PAD_X, 1); frame(0.1f); button(IN_PAD + PAD_X, 0); frame(0.1f);
-    assert(!PRESSED(ACT_FLASHLIGHT));                                   /* a tap is the reload's */
+    frame(0.1f); assert(PRESSED(ACT_FLASHLIGHT));                                                   /* 0.3 s */
+    frame(0.1f); assert(!PRESSED(ACT_FLASHLIGHT));                                                  /* once a hold */
+    button(IN_PAD + PAD_B, 0); frame(0.1f); assert(!PRESSED(ACT_MELEE) && !PRESSED(ACT_FLASHLIGHT));   /* a hold is no melee */
+    button(IN_PAD + PAD_B, 1); frame(0.1f); button(IN_PAD + PAD_B, 0); frame(0.1f);
+    assert(PRESSED(ACT_MELEE) && !PRESSED(ACT_FLASHLIGHT));                                         /* a tap melees, no light */
+    button(IN_PAD + PAD_B, 1); frame(0.1f); button(IN_PAD + PAD_L, 1); frame(0.5f);
+    assert(!PRESSED(ACT_FLASHLIGHT) && !PRESSED(ACT_MELEE));                                        /* the grenade chord (B + LT) inside the hold keeps the light */
+    button(IN_PAD + PAD_L, 0); button(IN_PAD + PAD_B, 0); frame(0.1f);
     begin(SCHEME_FACE_MOVE);
     key(0x14, 1); controls_eval(&map, controls_keyboard_mouse_extra_map(), &in, &st, 0.016f, &out);
-    assert(PRESSED(ACT_FLASHLIGHT));                                    /* Q beside a pad scheme, at once */
+    assert(PRESSED(ACT_FLASHLIGHT));                                                                /* Q beside a pad scheme, at once */
     begin(SCHEME_DUAL_STICK);
-    controls_bind(&map, ACT_FLASHLIGHT, 0, IN_PAD + PAD_DUP);           /* the free D-pad up: a press at once */
-    button(IN_PAD + PAD_DUP, 1); frame(0.016f); assert(PRESSED(ACT_FLASHLIGHT));
-    button(IN_PAD + PAD_X, 1); frame(0.5f); frame(0.016f); assert(!PRESSED(ACT_FLASHLIGHT) && HELD(ACT_RELOAD));
+    button(IN_PAD + PAD_DUP, 1); frame(0.016f); assert(PRESSED(ACT_FLASHLIGHT));                    /* #292: D-pad up, a press at once */
+    begin(SCHEME_CLASSIC);
+    controls_bind(&map, ACT_FLASHLIGHT, 0, IN_PAD + PAD_X);                                          /* a light remapped onto the reload button: held there as in #276 */
+    button(IN_PAD + PAD_X, 1); frame(0.1f); assert(!PRESSED(ACT_FLASHLIGHT));
+    frame(0.1f); frame(0.1f); assert(PRESSED(ACT_FLASHLIGHT) && controls_light_partner(&map) == ACT_RELOAD);
 }
 
 int main(void) {
