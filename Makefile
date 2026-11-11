@@ -111,15 +111,15 @@ $(TITLE_PITCH_STAMP): FORCE
 build/scene.o: $(TITLE_PITCH_STAMP)
 build/scene.o: EXTRA_CFLAGS += -DTITLE_PITCH_DEG=$(TITLE_PITCH)
 
-# SERIAL_VERBOSE (src/serial_tier.h, docs/BUILD.md): 1 the image sends every serial row, 0 the QUIET rows only. A PARITYTEST image (its CDI_OUT name) is 1, make argument or environment overrides. The stamp rebuilds these objects whenever the value changes (collision.o and objcoll.o carry only the verbose collision observer, F-FRAMETIME-CATCHUP phase 2; their release code is unchanged; devices.o only the ELEV rows, #36; campaign.o and map.o only the a10 HATCH start point, #121).
+# SERIAL_VERBOSE (src/serial_tier.h, docs/BUILD.md): 1 the image sends every serial row, 0 the QUIET rows only. A PARITYTEST image (its CDI_OUT name) is 1, make argument or environment overrides. The stamp rebuilds these objects whenever the value changes (collision.o and objcoll.o carry only the verbose collision observer, F-FRAMETIME-CATCHUP phase 2; their release code is unchanged; devices.o only the ELEV rows, #36; campaign.o and map.o only the a10 HATCH start point, #121; hud.o and menu_sink_hud.o only the VRAM CHECK owners, #263).
 SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
 SERIAL_STAMP = build/serial_verbose_stamp.txt
 $(SERIAL_STAMP): FORCE
 	@mkdir -p build
 	@echo "$(SERIAL_VERBOSE)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
-build/level.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o: $(SERIAL_STAMP)
-build/level.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
+build/level.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: $(SERIAL_STAMP)
+build/level.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
 # alloc_tag.o (HEAP GATE) also has its own stamp holding the link's wrap condition, so the wrappers and the --wrap flags always agree (b12: an empty alloc_tag.o from the
 # older rule was newer than an unchanged serial stamp, so it was not rebuilt)
 ALLOC_WRAP_STAMP = build/alloc_wrap_stamp.txt
