@@ -5477,7 +5477,7 @@ static void lm_layer_upload(void) {
 
 /* Opaque base pass of a kind 0 chunk: 1 = draw it white, the layer is reserved for it this frame. */
 static int lm_take(const bsp_chunk *c) {
-    if (!lm_layer_on() || lm_texture[c->material] < 0) return 0;
+    if (!lm_layer_on() || lm_texture[c->material] < 0 || material_texture[c->material] < 0) return 0;   /* #270 a base-less chunk: the vertex light (draw_lm_layer skips it) */
     if (lm_list_frame != light_frame) { lm_list_frame = light_frame; lm_chunk_count = lm_reserved = 0; }
     const uint16_t ci = (uint16_t)(c - chunks);
     for (uint32_t k = lm_chunk_count; k-- > 0;)   /* a chunk drawn twice in one opaque pass keeps one layer */
@@ -23492,16 +23492,18 @@ static void draw_self_illum(void) {
 /* #103 (Halo: DCE DEPARTURE, look; Gouache yes 2026-11-07): the Pillar of Autumn's exterior glow in a10_space (the opening cutscene). OpenCE adds the glow into the light before
  * the base multiply (rasterizer_xbox_environment.c :725-900, frame = base x (light + mask x colour)); the F82 pass above multiplies the frame by (1 + mask x colour), and the
  * Autumn's light in space is about 0, so its engines stayed black. Its poa shaders leave draw_self_illum (space_glow_take) for this pass: ONE / ONE of the derived glow entry
- * (convert_bitmaps.py si_add_glow: base x mask, shaped) times the row's animated colour, on the base pass's pixels. Every other BSP and material keeps the F82 multiply untouched. */
+ * (convert_bitmaps.py si_add_glow: base x mask, shaped) times the row's animated colour, on the base pass's pixels. Every other BSP and material keeps the F82 multiply untouched.
+ * #270: a senv with no base map (a10 / d40 `monitor glow`: the bridge rail's teal strip) takes this pass on every BSP: its base is white (draw_list), so OpenCE's
+ * base x (light + mask x colour) is light + mask x colour, this ONE / ONE of the plain RED mask (its SI entry) x colour. a10b 16, d40b 21 vertices. */
 #define SPACE_GLOW_MAX 8
 static struct { uint16_t material; int16_t row; int tex; } space_glow[SPACE_GLOW_MAX];
 static pvr_poly_hdr_t space_glow_hdr;
 static void space_glow_take(void) {
     space_glow_count = 0;
-    if (!space_exterior || !material_si || !material_si_tex) return;
+    if (!material_si || !material_si_tex) return;
     for (uint32_t i = 0; i < counts[0] && space_glow_count < SPACE_GLOW_MAX; i++) {
         const char *shader = asset_tag_name(materials[i].shader);
-        if (material_si[i] < 0 || material_si_tex[i] < 0 || !shader || strncmp(shader, "scenery\\vehicles\\poa\\", 21)) continue;
+        if (material_si[i] < 0 || material_si_tex[i] < 0 || (materials[i].base != 0xFFFFFFFFu && (!space_exterior || !shader || strncmp(shader, "scenery\\vehicles\\poa\\", 21)))) continue;   /* #270: a base-less senv (white base) on any BSP */
         space_glow[space_glow_count].material = (uint16_t)i;
         space_glow[space_glow_count].row = material_si[i];
         space_glow[space_glow_count].tex = material_si_tex[i];
@@ -23515,7 +23517,7 @@ static void draw_space_glow(void) {
     uint32_t avail = verts_left > SI_VERTEX_BUDGET + 6 ? SI_VERTEX_BUDGET + 6 : verts_left;
     const uint32_t held = verts_left - avail;
     verts_left = avail;
-    const float seconds = (float)(uint32_t)(timer_ms_gettime64() * 30 / 1000) * (1.0f / 30.0f);   /* a cinematic BSP: wall clock, as draw_self_illum in cinema */
+    const float seconds = (float)(campaign_mode && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000)) * (1.0f / 30.0f);   /* as draw_self_illum (#270: a gameplay BSP too) */
     detail_mode = 1;
     si_mode = 1;
     si_oargb = 0;
@@ -23527,7 +23529,7 @@ static void draw_space_glow(void) {
         const bsp_chunk *c = &chunks[chunk_order[k].i];
         unsigned g = 0;
         while (g < space_glow_count && space_glow[g].material != c->material) g++;
-        if (g == space_glow_count || materials[c->material].kind != 0 || !texture_land(material_texture[c->material])) continue;
+        if (g == space_glow_count || materials[c->material].kind != 0 || (material_texture[c->material] >= 0 && !texture_land(material_texture[c->material]))) continue;   /* #270: base-less draws untextured */
         dynlight_si_colour(&dyn_set.si[space_glow[g].row], seconds, si_rgb);
         si_rgb[0] *= brightness; si_rgb[1] *= brightness; si_rgb[2] *= brightness;
         if (si_rgb[0] + si_rgb[1] + si_rgb[2] < 0.004f) continue;
@@ -23831,7 +23833,11 @@ static void draw_list(int translucent) {
         if (CPERF_OFF(translucent ? CP_BSP_TRANS : CP_BSP_OPAQUE)) continue;   /* CINEMA PERF */
         uint8_t kind = materials[c->material].kind;
         gpu_texture *t = texture_land(material_texture[c->material]);
-        if (!t && kind != 4) continue;
+        /* #270 (her x10 bridge shot vs PC 003117): a senv with no base map (a10 / d40 `monitor glow`, d40 `burnt flourescent off`) was skipped, a hole in the rail. OpenCE binds
+         * the default 2D bitmap for a null map (rasterizer_xbox_environment.c:1513-1518 usage 1; rasterizer_xbox.c:1370-1385 / :2085-2110 default_textures: bitmap 1 of
+         * `rasterizer\default 2d` is WHITE), so the frame is the light alone, and draw_space_glow adds mask x colour. Untextured, the vertex light. */
+        const int baseless = !translucent && kind == 0 && materials[c->material].base == 0xFFFFFFFFu;
+        if (!t && kind != 4 && !baseless) continue;
         const bsp_world_env *grow = translucent ? glass_row(c->material) : NULL;   /* glass: tint, base, reflection (docs "Glass") */
         if (grow && (grow->flags & GLASS_TINT_ROW)) {   /* OpenCE's tint pass first: the frame times the background tint colour */
             glass_rgb_set(grow->flags >> 8);
@@ -23854,7 +23860,7 @@ static void draw_list(int translucent) {
         if (flowing && t)   /* F131 (junior's item C): the picture keeps its own alpha (ARGB4444; t->tr is MODULATEALPHA): framebuffer alpha = texel alpha x the vertex alpha (the shape,
                              * convert_bsp flow_vertices). OpenCE: ~2 x mask.A x c1.A (x c2.A); DEPARTURE: no factor 2, no second waterfall_color map, so the fall is thinner than CE */
             flow_hdr = *GPU_TEXTURE_HDR(t, tr);
-        const pvr_poly_hdr_t *header = !t ? &glass_header :
+        const pvr_poly_hdr_t *header = baseless ? &flat_model_header : !t ? &glass_header :
             translucent && space_engine_ready && materials[c->material].shader == space_engine_shader
                 ? &space_engine_header : !translucent ? GPU_TEXTURE_HDR(t, op) : flowing ? &flow_hdr : kind == 2 ? GPU_TEXTURE_HDR(t, add) : kind == KIND_MULTIPLY ? &mul : GPU_TEXTURE_HDR(t, tr);   /* water: alpha blended (XF_WATER) */
         prim_world(header);   /* structure_render_fog: the BSP takes the atmospheric fog */
