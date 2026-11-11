@@ -28,6 +28,9 @@ void loading_set_stage_hook(void (*hook)(const char *stage, const char *asset));
 void loading_hold_text_sheet(void);
 void loading_release_text_sheet(void);
 void loading_forget_text_sheet(void);
+#if SERIAL_VERBOSE
+uintptr_t loading_held_sheet(uint32_t *bytes);   /* #263 VRAM CHECK: the held text sheet's VRAM, 0 none */
+#endif
 /* Microseconds spent drawing loading screens since boot (LOADTIME rows separate it from disc time). */
 uint64_t loading_screen_us(void);
 /* Its split since boot (LOADTIME screen row): stream tick, vsync waits, the rest of the drawn screens, screens drawn and skipped. */

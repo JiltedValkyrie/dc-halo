@@ -4322,7 +4322,14 @@ static int load_assets_chief2(const char *name) {
     return load_assets(name);
 }
 
+#if SERIAL_VERBOSE
+static unsigned vram_watch_n;   /* #263 VRAM CHECK (vram_check): the watched spheres */
+#define vram_check_forget() (vram_watch_n = 0)
+#else
+#define vram_check_forget() ((void)0)
+#endif
 static void unload_assets(void) {
+    vram_check_forget();   /* #263: the watched addresses go with the pool's textures */
     unload_bsp();
     unload_models();
     hero512_forget();   /* before the entries array goes: the slots name entries of it */
@@ -29627,12 +29634,74 @@ static void vehicle_damage_smoke(float dt) {
 /* OpenCE ui_widget.c: opening/closing a pause widget changes game-time state,
  * not map residency. Only explicit restart/quit returns to the campaign driver. */
 /* F-DOSSIER-SAIRA: Saira on the pause pages under the DOSSIER theme, gameplay resident 0: called before each menu frame (open 1) and at the end of the modal loop (open 0); THEME may change while paused. FIREFIGHT's overlay stays on the HUD fonts: the world runs under it, no disc read. */
+#if SERIAL_VERBOSE
+/* #263 VRAM CHECK (her b13 c40 shot: a hard black block on the Chief's visor; the bake's sphere map decodes clean, so its VRAM copy is suspect): each resident
+ * reflection sphere of a Chief model is summed once when first seen (or seen at a new address) and summed again at each check; a change prints the VRAM owners
+ * that overlap it (other textures, cards, the HUD and pause font atlases, the held loading sheet). Rows: a new watch, a change, and one ok summary at a pause
+ * close. Verbose images only; the read-back is about 43 KB a sphere, at a pause open and close and every VRAM_WATCH_FRAMES scene frames. */
+#define VRAM_WATCH_MAX 8
+#define VRAM_WATCH_FRAMES 150u
+typedef struct { int entry; uintptr_t at; uint32_t bytes, sum; } vram_watch_t;
+static vram_watch_t vram_watch[VRAM_WATCH_MAX];
+static uint32_t vram_sum(uintptr_t at, uint32_t bytes) {   /* hand loop: no SH4ZAM word checksum */
+    const volatile uint32_t *p = (const volatile uint32_t *)at;
+    uint32_t s = 0;
+    for (uint32_t i = 0; i < bytes / 4u; i++) s = (s << 1 | s >> 31) ^ p[i];
+    return s;
+}
+static void vram_overlap(const vram_watch_t *w, const char *what, int id, uintptr_t at, uint32_t bytes) {
+    if (at && at < w->at + w->bytes && w->at < at + bytes) printf("VRAM CHECK   overlaps %s %d at %08lx %lu B\n", what, id, (unsigned long)at, (unsigned long)bytes);
+}
+static void vram_check(const char *why, int summary) {
+    if (!textures) return;
+    unsigned ok = 0, changed = 0;
+    for (uint32_t j = 0; j < model_count; j++) {
+        const model_t *m = &models[j];
+        if (!m->chief || !m->env) continue;
+        for (unsigned k = 0; k < m->shaders; k++) {
+            const int e = m->env[k].tex;
+            if (e < 0 || (uint32_t)e >= entry_count || !textures[e].mem) continue;
+            const uintptr_t at = (uintptr_t)textures[e].mem;
+            const uint32_t bytes = (entries[e].size + 31u) & ~31u;
+            vram_watch_t *w = NULL;
+            for (unsigned i = 0; i < vram_watch_n && !w; i++) if (vram_watch[i].entry == e) w = &vram_watch[i];
+            if (w && w->at == at && w->bytes == bytes) {
+                const uint32_t sum = vram_sum(at, bytes);
+                if (sum == w->sum) { ok++; continue; }
+                changed++;
+                printf("VRAM CHECK %s: sphere tag %lu entry %d CHANGED at %08lx %lu B\n", why, (unsigned long)entries[e].tag, e, (unsigned long)at, (unsigned long)bytes);
+                for (uint32_t i = 0; i < entry_count; i++) if ((int)i != e && textures[i].mem) vram_overlap(w, "texture", (int)i, (uintptr_t)textures[i].mem, (entries[i].size + 31u) & ~31u);
+                for (uint32_t i = 0; i < model_count; i++) {
+                    vram_overlap(w, "card", (int)i, (uintptr_t)models[i].card_mem, models[i].card_bytes);
+                    vram_overlap(w, "motion slot", (int)i, (uintptr_t)models[i].motion_slot, models[i].motion_slot_bytes);
+                }
+                uint32_t b;
+                for (int i = 0; i < 2; i++) { const uintptr_t a = hud_font_atlas(i, &b); vram_overlap(w, "hud font", i, a, b); }
+                for (int i = 0; i < 3; i++) { const uintptr_t a = menu_hud_dossier_atlas(i, &b); vram_overlap(w, "pause font", i, a, b); }
+                { const uintptr_t a = loading_held_sheet(&b); vram_overlap(w, "loading sheet", 0, a, b); }
+                w->sum = sum;   /* one row a change */
+                continue;
+            }
+            if (!w) { if (vram_watch_n == VRAM_WATCH_MAX) continue; w = &vram_watch[vram_watch_n++]; }
+            w->entry = e; w->at = at; w->bytes = bytes; w->sum = vram_sum(at, bytes);
+            printf("VRAM CHECK %s: watch sphere tag %lu entry %d at %08lx %lu B\n", why, (unsigned long)entries[e].tag, e, (unsigned long)at, (unsigned long)bytes);
+        }
+    }
+    if (summary && (ok || changed)) printf("VRAM CHECK %s: %u sphere(s) ok, %u changed\n", why, ok, changed);
+}
+#else
+#define vram_check(why, summary) ((void)0)
+#endif
+
 static void pause_fonts_sync(int open) {
     static int refused;
     if (mp_mode) return;   /* F-MP-SAIRA: a match holds its own copy (mp_fonts_open .. mp_fonts_close); its pause never loads or frees it (campaign: mp_mode is 0, folds away) */
     const int want = MW_DOSSIER_SAIRA && open;   /* UI-11: both themes */
+    const int closing = !want && mw_dossier_loaded;   /* #263 VRAM CHECK: the sums before the pause atlases land and after they go */
+    if (want && !mw_dossier_loaded && !refused) vram_check("pause open", 0);
     if (want && !mw_dossier_loaded && !refused) { render_drain(); refused = menu_hud_dossier_open(1) != 0; }   /* no upload under a frame in flight */
     else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* both TA banks may still hold the atlases */
+    if (closing) vram_check("pause close", 1);
     if (!open) refused = 0;
 }
 
@@ -41541,6 +41610,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         const char *bsp_name=frame ? map_scene_bsp_name(frame->bsp) : NULL;   /* the scene's BSP indexes the map's whole BSP list, cutscene sets included (x10 opens on a10_space, 7) */
         if(!bsp_name) { char text[96];snprintf(text,sizeof(text),"Cutscene %u BSP %lu unknown",scene,(unsigned long)(frame?frame->bsp:0));campaign_fail(text);result=-1;break; }
         int first_frame = frame->bsp != current;
+#if SERIAL_VERBOSE
+        { static unsigned vram_frames; if(!first_frame && ++vram_frames%VRAM_WATCH_FRAMES==0) vram_check("scene",0); }   /* #263: a row only for a new watch or a change */
+#endif
         if(frame->bsp!=current) {
             /* OpenCE scenario_switch_structure_bsp unloads the old structure
              * before loading the next. On Dreamcast the actor/card textures
