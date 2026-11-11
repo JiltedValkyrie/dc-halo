@@ -1715,6 +1715,7 @@ static float chief_light_ticks;      /* game ticks owed to flashlight_unit_tick 
 static uint8_t chief_light_toggle;   /* a press waiting for the next tick */
 static float head_power;             /* the luminance switch's own ramp: the Warthog headlights */
 static uint32_t flash_snd = WPN_NONE;   /* the cyborg's integrated_light_toggle_effect sound (effect weapons\assault rifle\effects\flashlight, sound weapons\assault rifle\flashlight); pickup_sounds_find */
+static uint8_t fx_direct;   /* #278 the DEBUG > TOOLS DIRECT RENDER row (dev images, the campaign, this session): draw_fx's vertices by KOS direct render; 0 = pvr_prim */
 static float look_diag_k = AIM_LOOK_DIAG_K;   /* #266 b3: aim_look_square's blend; video_apply_options (the DEBUG > TOOLS LOOK DIAGONAL row on a dev image) */
 static uint64_t flash_last_ms;       /* 0 after load / pause so the first dt is 0 (OpenCE power only advances on game ticks) */
 /* The regular flashlight term is evaluated at BSP vertices. Big, dark floor and ceiling triangles can have no vertex near the
@@ -22110,7 +22111,14 @@ static void draw_fx(void) {
             v.z = inv;
             v.u = (k & 1) ? uv[2] : uv[0];
             v.v = (k & 2) ? uv[3] : uv[1];
-            pvr_prim(&v, sizeof(v));
+            if (fx_direct) {   /* #278 KOS direct render (DIRECT RENDER row): straight into the store queue (pvr_dr_target / pvr_dr_commit, as ta_vertex), not copied
+                                * through pvr_prim; the header above stays pvr_prim. The TR list has no two-volume run (ta_mod2 0): the 32 B vertex is all of it. */
+                pvr_vertex_t *d = pvr_dr_target();
+                d->flags = v.flags; d->x = v.x; d->y = v.y; d->z = v.z;
+                d->u = v.u; d->v = v.v; d->argb = v.argb; d->oargb = v.oargb;
+                pvr_dr_commit(d);
+            } else
+                pvr_prim(&v, sizeof(v));
         }
         verts_left = verts_left > 4 ? verts_left - 4 : 0;
         frame_vertices += 4;
@@ -26088,6 +26096,7 @@ static float dd_map_ceiling(void) {
 static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < DYN_START_PCT ? c : DYN_START_PCT; }
 static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
+    fx_direct = video && menu_dev_image && !mp_mode && video->direct_fx;   /* #278 DIRECT RENDER (dev images, the campaign, this session) */
     look_diag_k = AIM_LOOK_DIAG_K + (video && menu_dev_image && !mp_mode ? (float)video->look_diag * AIM_LOOK_DIAG_STEP : 0.0f);   /* #266 b3 LOOK DIAGONAL (dev images, the campaign, this session) */
     flashlight_look_steps(video && menu_dev_image && !mp_mode ? video->flash_tune : NULL);   /* F-FLASH-TUNE: the DEBUG > RENDER rows (dev images, the campaign, this session); else the release look */
     {   /* F-LIGHT-MODES: the lamp rows (dev images, the campaign, this session), else their defaults */

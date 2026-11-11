@@ -935,6 +935,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "Stick look speed on a diagonal. 0% before, 100% the original. Not saved.";
             snprintf(value, cap, "< %d%% >", VIDEO_LOOK_DIAG_PCT(v->look_diag));
             break;
+        case VROW_TOOL_DIRECT_FX:   /* #278 (dev images only): draw_fx's vertex path, for the FX ms row of the frame profile */
+            *label = "DIRECT RENDER";
+            *note = "Particle draw path, for a speed test. Same picture. Not saved.";
+            snprintf(value, cap, "< %s >", v->direct_fx ? "ON" : "OFF");
+            break;
         case VROW_TOOL_THEATRE:   /* F-THEATRE (dev images only) */
             *label = "PLAY SCENE";
             *note = "LEFT / RIGHT picks a cutscene, A plays it. Writes no save.";
