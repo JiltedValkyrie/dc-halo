@@ -90,7 +90,7 @@ class FlashlightTests(unittest.TestCase):
         for gone in ("FIXED SUN", "ROOM + ALL LAMPS", "ROOM LIGHT >", "< ROOM >", "< LAMPS >", "< ROOM + LAMPS >"):
             self.assertNotIn(gone, draw)
         text = (ROOT / "src/level.c").read_text(encoding="utf8")
-        self.assertIn("object_lighting_mode = video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)];", text)   # only 1 or 3 reach the draw
+        self.assertIn("object_lighting_mode = cinema_mode ? VIDEO_LIGHTING_LIGHTMAP : video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)];", text)   # only 1 or 3 reach the draw
         for gone in ("lamps_only_base", "obj_lamps_only", "LAMPS_ONLY_AMBIENT", "dyn_world_left", "#define DYN_WORLD_BUDGET", "VIDEO_LIGHTING_LAMPS"):   # #260's fade stays (on FULL)
             self.assertNotIn(gone, text)
         self.assertIn("    if (!dyn_lights_on) return;\n    dynlight_draw_t *const d = &dyn_draw;", text)   # FULL: every wall in a lamp's radius, as OpenCE
