@@ -9,15 +9,18 @@
 #include "sh4der_frame.h"
 #include "sh4der_look.h"
 #include "sh4der_glow.h"
+#include "sh4der_shafts.h"
 
 #define FX_LOOK_Z 435.0f     /* over the torch (432) and the darkening's world (440 is EYE ADAPT's own), as the demo: the look layers */
 #define FX_BLOOM_Z 447.0f    /* the bloom and the rays, over EYE ADAPT (440 / 445), under REC ROOM's map (450) and the HUD (1000) */
 #define FX_STAMP_Z 9500.0f   /* over everything the frame draws, REC ROOM's and AERIALS' layers (CRT_Z 9000) too */
+#define FX_SHAFTS_Z 425.0f   /* SH4FTS: under the eye's layers (435) and the glow, as the demo */
 #define FX_BLACK_FRAMES 60   /* reads this dark in a row: the emulator hands the CPU a black frame (#277): the effects idle */
 
 #define eye_level SH4DER_FX_EYE_LEVEL
 #define bloom_level SH4DER_FX_BLOOM_LEVEL
 #define rays_level SH4DER_FX_RAYS_LEVEL
+#define shafts_level SH4DER_FX_SHAFTS_LEVEL
 
 typedef struct {
     uint16_t raw[SH4DER_FRAME_GRID_X * SH4DER_FRAME_GRID_Y];    /* the read, one sample a cell (the eye's histogram) */
@@ -35,8 +38,11 @@ typedef struct {
 } fx_t;
 
 static fx_t *fx;
-static int row_eye, row_bloom, row_rays, row_curve;
-static float sun_u, sun_v, sun_share;
+static int row_eye, row_bloom, row_rays, row_curve, row_shafts;
+static float sun_u, sun_v, sun_share, sun_facing;
+static sh4der_shafts_gpu_t shafts_gpu;   /* SH4FTS: the shade map's texture (16 KB VRAM) */
+static uint16_t *shade_buf;              /* its RAM map, 128 x 64 RGB565, 32 byte aligned (16 KB, malloc while SH4FTS is on) */
+static uint8_t shafts_ok, shafts_tried, shade_dirty;
 static pvr_poly_hdr_t look_hdr[4];
 static uint8_t hdr_ready;
 static uint32_t read_us;
@@ -70,7 +76,8 @@ static void quad(const pvr_poly_hdr_t *h, float x, float y, float w, float hh, f
     }
 }
 
-void sh4der_fx_set(int eye, int bloom, int rays, int curve) {
+void sh4der_fx_set(int eye, int bloom, int rays, int curve, int shafts) {
+    row_shafts = shafts > 0 && shafts < SH4DER_FX_SHAFTS_STEPS ? shafts : 0;
     row_eye = eye > 0 && eye < SH4DER_FX_EYE_STEPS ? eye : 0;
     row_bloom = bloom > 0 && bloom < SH4DER_FX_BLOOM_STEPS ? bloom : 0;
     row_rays = rays > 0 && rays < SH4DER_FX_RAYS_STEPS ? rays : 0;
@@ -78,11 +85,13 @@ void sh4der_fx_set(int eye, int bloom, int rays, int curve) {
     if (fx && fx->bloom_ok) sh4der_glow_curve(fx->bloom.lut, 0.80f, row_curve);   /* her CURVE: straight 0.80 (the library's table is squared 0.62) */
 }
 
-int sh4der_fx_active(void) { return row_eye || row_bloom || row_rays; }
+int sh4der_fx_active(void) { return row_eye || row_bloom || row_rays || row_shafts; }
 uint32_t sh4der_fx_read_us(void) { return read_us; }
-void sh4der_fx_sun(float su, float sv, float share) { sun_u = su; sun_v = sv; sun_share = share; }
+void sh4der_fx_sun(float su, float sv, float share, float facing) { sun_u = su; sun_v = sv; sun_share = share; sun_facing = facing; }
 
+static void want_shafts(int on);
 static void release(void) {
+    want_shafts(0);
     if (!fx) return;
     if (fx->bloom_ok) sh4der_glow_free(&fx->bloom);
     free(fx);
@@ -91,6 +100,8 @@ static void release(void) {
 
 void sh4der_fx_forget(void) {   /* the PVR's textures went: the map is gone, nothing to free; the state is rebuilt when a row is on */
     if (fx) { fx->bloom_ok = fx->bloom_tried = fx->bloom_have = 0; }
+    shafts_ok = shafts_tried = 0;   /* the texture went with the PVR's; the RAM map stays and is cleared again */
+    shade_dirty = 1;
     hdr_ready = 0;
 }
 
@@ -126,6 +137,28 @@ static void want_bloom(int on) {
     }
 }
 
+/* SH4FTS: the shade map's texture (16 KB VRAM) and its RAM map (16 KB), once per request. */
+static void want_shafts(int on) {
+    if (!on) {
+        if (shafts_ok) sh4der_shafts_shutdown(&shafts_gpu);
+        shafts_ok = shafts_tried = shade_dirty = 0;
+        free(shade_buf);
+        shade_buf = NULL;
+        return;
+    }
+    if (shafts_ok || shafts_tried) return;
+    shafts_tried = 1;
+    if (!shade_buf) shade_buf = (uint16_t *)memalign(32, SH4DER_GLOW_TEX_W * SH4DER_GLOW_TEX_H * 2u);
+    if (shade_buf && sh4der_shafts_init(&shafts_gpu) == 0) {
+        shafts_ok = 1;
+        sh4der_shafts_clear(shade_buf, SH4DER_GLOW_TEX_W, SH4DER_GLOW_TEX_H);
+        shade_dirty = 1;
+        printf("SH4DER FX: SH4FTS map on, VRAM %lu KB free\n", (unsigned long)(pvr_mem_available() / 1024u));
+    } else {
+        printf("SH4DER FX: SH4FTS needs 16 KB of VRAM and 16 KB of RAM, %lu KB VRAM free: idle\n", (unsigned long)(pvr_mem_available() / 1024u));
+    }
+}
+
 void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_lit, int paused) {
     if (!sh4der_fx_active()) {
         if (fx) release();
@@ -134,6 +167,7 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
     if (paused || !ensure()) return;
     if (!hdr_ready) make_headers();
     want_bloom(row_bloom || row_rays);
+    want_shafts(row_shafts);
     fx_t *s = fx;
     const uint64_t t0 = timer_us_gettime64();
     const unsigned id = sh4der_frame_read(s->raw, s->dark, fb_w, fb_h);
@@ -190,6 +224,18 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
         s->bloom_have = 1;
     } else {
         s->bloom_have = 0;
+    }
+    if (row_shafts && shafts_ok && shade_buf) {   /* the read's dark cells cast away from the light (the demo's order: under the eye's layers and the glow) */
+        const float toward = sun_share > 0.0f && !s->dead ? sh4der_shafts_toward(sun_facing) : 0.0f;
+        if (toward > 0.01f) {
+            sh4der_shafts_map(shade_buf, SH4DER_GLOW_TEX_W, s->raw, sun_u, sun_v, sh4der_shafts_depth(shafts_level[row_shafts], toward));
+            sh4der_shafts_upload(&shafts_gpu, shade_buf);
+            shade_dirty = 1;
+            sh4der_shafts_draw(&shafts_gpu, sun_u, sun_v, sh4der_shafts_scale(shafts_level[row_shafts]), w, h, FX_SHAFTS_Z);
+        } else if (shade_dirty) {
+            sh4der_shafts_clear(shade_buf, SH4DER_GLOW_TEX_W, SH4DER_GLOW_TEX_H);   /* no light in view: the map starts clean next time (once) */
+            shade_dirty = 0;
+        }
     }
     for (int i = 0; i < s->layer_n; i++) quad(&look_hdr[s->layers[i].kind], 0.0f, 0.0f, w, h, FX_LOOK_Z + 0.25f * (float)i, sh4der_look_argb(&s->layers[i]));
     float drawn = 0.0f;

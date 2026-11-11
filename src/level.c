@@ -26103,7 +26103,7 @@ static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < D
 static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
 #if !DCE_MULTIPLAYER
-    sh4der_fx_set(video && menu_dev_image ? video->fx_eye : 0, video && menu_dev_image ? video->fx_bloom : 0, video && menu_dev_image ? video->fx_rays : 0, video && menu_dev_image ? video->fx_curve : 0);   /* #303: a release image draws none */
+    sh4der_fx_set(video && menu_dev_image ? video->fx_eye : 0, video && menu_dev_image ? video->fx_bloom : 0, video && menu_dev_image ? video->fx_rays : 0, video && menu_dev_image ? video->fx_curve : 0, video && menu_dev_image ? video->fx_shafts : 0);   /* #303: a release image draws none */
 #endif
     fx_direct = video && menu_dev_image && !mp_mode && video->direct_fx;   /* #278 DIRECT RENDER (dev images, the campaign, this session) */
     look_diag_k = AIM_LOOK_DIAG_K + (video && menu_dev_image && !mp_mode ? (float)video->look_diag * AIM_LOOK_DIAG_STEP : 0.0f);   /* #266 b3 LOOK DIAGONAL (dev images, the campaign, this session) */
@@ -27496,7 +27496,7 @@ static void draw_sun(void) {
 /* #303 DEBUG > SH4DER (dev images; every row OFF otherwise: nothing here runs): the sun's place on screen and how much of it is seen (the glow's rays), then the frame read and the effects (pvr_fx.c). */
 static void sh4der_fx_hook(void) {
     if (!sh4der_fx_active()) { sh4der_fx_draw(0.0f, 0.0f, 640u, 480u, 0, 1); return; }   /* all rows OFF: frees the state */
-    float d[3], su = 0.0f, sv = 0.0f, share = 0.0f;
+    float d[3], su = 0.0f, sv = 0.0f, share = 0.0f, facing = 0.0f;
     if (!pause_active && sun_glow_direction(map_current(), sky_index, d)) {
         const shz_vec3_t dv = shz_vec3_init(d[0], d[1], d[2]);
         const float x = shz_vec3_dot(dv, shz_vec3_init(right_axis[0], right_axis[1], right_axis[2])), y = shz_vec3_dot(dv, shz_vec3_init(up_axis[0], up_axis[1], up_axis[2])),
@@ -27506,9 +27506,10 @@ static void sh4der_fx_hook(void) {
             su = 0.5f + 0.5f * x * inv * shz_invf(frustum_x);
             sv = 0.5f - 0.5f * y * inv * shz_invf(frustum_y);
             share = sun_occl_here() ? (float)sun_occ.visibility * (1.0f / 255.0f) : 1.0f;   /* the sun's own occlusion read (draw_sun) */
+            facing = z;   /* the cosine between the view axis and the sun (unit vectors) */
         }
     }
-    sh4der_fx_sun(su, sv, share);
+    sh4der_fx_sun(su, sv, share, facing);
     sh4der_fx_draw(640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale, screen_low ? 320u : screen_wide ? 768u : 640u, screen_low ? 240u : 480u, flash_active() && flash.power > 0.0f, pause_active);
 }
 #endif
