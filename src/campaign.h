@@ -526,6 +526,8 @@ int campaign_object_alive(const campaign_t *c, uint32_t name, int initially);
 /* The level ends an object by itself (a recorded vehicle at the end of recording_play_and_delete, cutscene/recorded_animations.c hs_object_destroy): the same bits a
  * script's object_destroy sets, so the object is not created again. */
 void campaign_object_end(campaign_t *c, uint32_t name);
+/* #286: the level refuses a script's object_destroy of the object the player rides in (hs_library_external.c:484 object_is_or_contains_player): it stays alive. */
+void campaign_object_keep(campaign_t *c, uint32_t name);
 /* The BSP file name of section `bsp` of map index `map` (map.h order: 0 a10, 1 a30; NULL otherwise and past the gameplay BSPs), and how many level select
  * sections that map offers (a10 CAMPAIGN_SECTIONS, a30 1, an Alpha map 0: its start points are its BSPs, map.c map_start_count). */
 const char *campaign_bsp_name(unsigned map, unsigned bsp);

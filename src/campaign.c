@@ -1118,6 +1118,12 @@ void campaign_object_end(campaign_t *c, uint32_t name) {
     bit_set(c->state.object_alive,name,0);
 }
 
+void campaign_object_keep(campaign_t *c, uint32_t name) {
+    if (name>=CAMPAIGN_MAX_OBJECTS) return;
+    bit_set(c->state.object_touched,name,1);
+    bit_set(c->state.object_alive,name,1);
+}
+
 int campaign_object_alive(const campaign_t *c, uint32_t name, int initially) {
     if (name>=CAMPAIGN_MAX_OBJECTS || !bit_get(c->state.object_touched,name)) return initially;
     return bit_get(c->state.object_alive,name)!=0;
