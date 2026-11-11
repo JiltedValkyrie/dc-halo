@@ -143,7 +143,7 @@ int main(int argc, char **argv) {
     CHECK(credits_art_alpha(0.05f) < 0.01f && credits_art_alpha(0.95f) > 0.99f);      /* slow at both ends */
 
     /* the column and the art over the whole roll, as drawn */
-    credits_sink_t sink = { { NULL, rec_rect, rec_text, rec_width, NULL, NULL }, rec_picture, rec_gradient, NULL, NULL };
+    credits_sink_t sink = { { NULL, rec_rect, rec_text, rec_width, NULL, NULL, NULL }, rec_picture, rec_gradient, NULL, NULL };
     for (g_t = 0.0f; g_t <= CREDITS_END; g_t += 0.25f) {
         g_bad = g_pictures = g_strip = 0;
         credits_frame_t f;
@@ -169,7 +169,7 @@ int main(int argc, char **argv) {
     }
     /* the strip: [START] [B] SKIP in boxes that never overlap, inside the strip, at 4:3 spacing (the same boxes are placed at any aspect: the transform squeezes them together) */
     {
-        credits_sink_t strip = { { NULL, s_rect, s_text, rec_width, NULL, NULL }, rec_picture, rec_gradient, NULL, NULL };
+        credits_sink_t strip = { { NULL, s_rect, s_text, rec_width, NULL, NULL, NULL }, rec_picture, rec_gradient, NULL, NULL };
         sbox_n = stext_n = 0;
         credits_draw_column(&strip, 20.0f, 1.0f);
         CHECK(stext_n >= 2);                                                              /* START (inside its pill) and SKIP */

@@ -324,6 +324,7 @@ static struct { int fog_count; } pfog_set;   /* level.c planar fog (planarfog.h)
 static unsigned *pfog_data;
 static int pfog_on;
 static void att_free(void) {}   /* level.c attachment emitters (CE fidelity B1, fx.h): freed with the BSP, nothing loaded here */
+#define vram_check_forget() ((void)0)   /* level.c #263 VRAM CHECK: unload_assets forgets the watched spheres (a verbose image only); none here */
 typedef struct { size_t request, free_at_fail; unsigned failures; } alloc_guard_t;   /* src/alloc_guard.h (RAM ladder F1-F4, a008d35): unload_bsp resets the detail pool's guard */
 static void alloc_guard_reset(alloc_guard_t *g) { g->request = 0; g->free_at_fail = 0; g->failures = 0; }
 static alloc_guard_t detail_guard;
