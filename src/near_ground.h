@@ -33,6 +33,15 @@ static inline int ng_tuft(int32_t ix, int32_t iy, float *dx, float *dy, float *h
 
 /* #302: the SOFT ring (past the inner tufts) keeps this share of the tufts, by the cell's own hash: 43 % of 1.6 per wu^2 = 0.69, her 120 over 3..8 wu (173 wu^2) */
 #define NG_TUFT_FAR_KEEP 43
+
+/* #302: the Xbox detail object bitmap grass_small (a30 bitmaps.pak, tag name below; baked 64 px ARGB4444 VQ with mips, 3,414 B VRAM): six blades in the top half of the sheet.
+ * Rectangles (left, right, top, bottom, 0..1) read from the tag's sprite sequence (assets_build/a30/bitmaps.json, entry effects\\detail_objects\\grass_small\\grass_small). */
+#define NG_XB_GRASS_TAG "effects\\detail_objects\\grass_small\\grass_small"
+#define NG_XB_BLADES 6
+static const float ng_xb_blade[NG_XB_BLADES][4] = {
+    { 0.15625f, 0.3359375f, 0.0f, 0.546875f }, { 0.5f, 0.6640625f, 0.0f, 0.453125f }, { 0.0f, 0.1328125f, 0.0f, 0.546875f },
+    { 0.34375f, 0.484375f, 0.0f, 0.5234375f }, { 0.84375f, 0.9921875f, 0.0f, 0.3515625f }, { 0.6875f, 0.828125f, 0.0f, 0.4140625f } };
+#define NG_XB_HEIGHT_MUL 3.2f   /* the tuft's 0.05-0.08 wu height times this = the blade's height (0.16-0.26 wu); the width follows the blade's own aspect */
 static inline int ng_tuft_far(int32_t ix, int32_t iy) { return ng_hash(ix + 7919, iy - 104729) % 100u < NG_TUFT_FAR_KEEP; }
 
 static inline uint16_t ng_grey565(int g) {
