@@ -405,8 +405,8 @@ class MpVideo(unittest.TestCase):
             self.assertIn(kept, rows, kept)
         # each count is its row list's length (both SHADERS_TEST builds)
         lists = re.findall(r"^    \{ (VROW_[^}]*) \},", rows, re.M)
-        shaders_test = [len(re.findall(r"VROW_\w+", l)) for l in lists[:4] + [lists[4]] + lists[6:]]
-        shaders_off = [len(re.findall(r"VROW_\w+", l)) for l in lists[:4] + [lists[5]] + lists[6:]]
+        shaders_test = [len(re.findall(r"VROW_\w+", l)) for l in lists[:5] + [lists[5]] + lists[7:]]   # DISPLAY, CAMERA (#307), DISTANCE, OBJECTS, SHINE, then EFFECTS
+        shaders_off = [len(re.findall(r"VROW_\w+", l)) for l in lists[:5] + [lists[6]] + lists[7:]]
         counts = re.findall(r"const int video_tab_row_count\[VIDEO_TABS_ALL\] = \{ ([\d, ]+) \};", mp)
         self.assertEqual([[int(x) for x in c.split(",")] for c in counts], [shaders_test, shaders_off])
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")

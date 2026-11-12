@@ -64,9 +64,9 @@ int main(void) {
             assert(video_preset_of(&f.video) == p);
         }
         video_apply_preset(&f.video, VIDEO_PRESET_DEFAULT);
-        f.page = PAGE_VIDEO; f.video_tab = VIDEO_TAB_DISPLAY;
-        for (int r = 0; r < video_tab_row_count[VIDEO_TAB_DISPLAY]; r++)
-            if (video_tab_rows[VIDEO_TAB_DISPLAY][r] == VROW_CAMPAIGN_FOV) f.video_row = r;
+        f.page = PAGE_VIDEO; f.video_tab = VIDEO_TAB_CAMERA;   /* FIELD OF VIEW sits on CAMERA since #307 */
+        for (int r = 0; r < video_tab_row_count[VIDEO_TAB_CAMERA]; r++)
+            if (video_tab_rows[VIDEO_TAB_CAMERA][r] == VROW_CAMPAIGN_FOV) f.video_row = r;
         menu_update(&f, 0, 0);
         menu_update(&f, INPUT_RIGHT, 10); assert(f.video.campaign_fov == 61);
         menu_update(&f, INPUT_RIGHT, 409); assert(f.video.campaign_fov == 61);
@@ -1186,7 +1186,7 @@ int main(void) {
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && video_res_width[m.video.res_index] == 640);
     assert(video_res_width[0] == 320);   /* the 320x240 video mode */
     /* the tabs (menu.h video_tab_rows): at most 6 rows, QUALITY only on DISPLAY, every option on exactly one tab */
-    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 10);
+    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 9 && video_tab_row_count[VIDEO_TAB_CAMERA] == 3);   /* DISPLAY 9 rows, CAMERA 3 (#307) */
     assert(video_tab_row_count[VIDEO_TAB_DISTANCE] == 5 && video_tab_rows[VIDEO_TAB_DISTANCE][1] == VROW_OBJECT_DISTANCE && video_tab_rows[VIDEO_TAB_DISTANCE][2] == VROW_FAR_PROPS);
     /* FAR PROPS (user 2026-10-29): every preset ON, a new install ON, the row toggles and reads CUSTOM */
     for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_presets[p].far_props == 1);
@@ -1242,10 +1242,14 @@ int main(void) {
     assert(m.video_row == video_tab_row_count[VIDEO_TAB_DISPLAY] - 1);   /* UP wraps within the tab */
     tap(&m, INPUT_DOWN);
     assert(m.video_row == 0);
+    tap(&m, INPUT_TAB_NEXT);
+    assert(m.video_tab == VIDEO_TAB_CAMERA && m.video_row == 0 && video_tab_rows[VIDEO_TAB_CAMERA][0] == VROW_CAMPAIGN_FOV && video_tab_rows[VIDEO_TAB_CAMERA][1] == VROW_BRIGHTNESS && video_tab_rows[VIDEO_TAB_CAMERA][2] == VROW_CONTRAST);   /* CAMERA follows DISPLAY */
     tap(&m, INPUT_TAB_NEXT); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
     assert(m.video_tab == VIDEO_TAB_DISTANCE && m.video_row == 2);
     tap(&m, INPUT_TAB_PREV);
-    assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0);   /* a tab starts at its top row */
+    assert(m.video_tab == VIDEO_TAB_CAMERA && m.video_row == 0);   /* a tab starts at its top row */
+    tap(&m, INPUT_TAB_PREV);
+    assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0);
     /* QUALITY preset row: Balanced by default, LEFT/RIGHT step and stop at the ends, A wraps, any single change reads CUSTOM */
     assert(m.video_row == 0 && video_preset_of(&m.video) == 1 && m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced and up: 2X */
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_preset_of(&m.video) == 0 && m.video.anti_aliasing == VIDEO_AA_OFF);   /* Performance: OFF (v25: cheapest first) */
@@ -1341,8 +1345,8 @@ int main(void) {
     for (int i = 0; i < 4; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.hud_size == 0);
     /* FILTER (#155): DISPLAY row 8, after HUD MARGIN and before RESTORE DEFAULTS. OFF / CRT (FLATSCREEN) / AERIALS (was DAD'S TV) / REC ROOM (#199, was GRAMPA'S TV): LEFT / RIGHT stop at the ends, A wraps (as HUD MARGIN) */
-    assert(video_tab_rows[VIDEO_TAB_DISPLAY][6] == VROW_HUD_MARGIN && video_tab_rows[VIDEO_TAB_DISPLAY][7] == VROW_HUD_SIZE && video_tab_rows[VIDEO_TAB_DISPLAY][8] == VROW_FILTER &&
-           video_tab_rows[VIDEO_TAB_DISPLAY][9] == VROW_DEFAULTS && video_tab_row_count[VIDEO_TAB_DISPLAY] == 10);
+    assert(video_tab_rows[VIDEO_TAB_DISPLAY][5] == VROW_HUD_MARGIN && video_tab_rows[VIDEO_TAB_DISPLAY][6] == VROW_HUD_SIZE && video_tab_rows[VIDEO_TAB_DISPLAY][7] == VROW_FILTER &&
+           video_tab_rows[VIDEO_TAB_DISPLAY][8] == VROW_DEFAULTS && video_tab_row_count[VIDEO_TAB_DISPLAY] == 9);
     { menu_t f; menu_init(&f); assert(f.video.crt_filter == VIDEO_CRT_OFF && VIDEO_CRT_COUNT == 4); }   /* default OFF */
     vgo(&m, VROW_FILTER);
     assert(m.video.crt_filter == VIDEO_CRT_OFF);
@@ -1385,6 +1389,7 @@ int main(void) {
     { video_t t = m.video; t.crt_filter = VIDEO_CRT_FLAT; assert(video_preset_of(&t) == video_preset_of(&m.video)); }
     m.video.crt_filter = VIDEO_CRT_OFF;
     /* WORLD: draw distance, detail distance. Draw distance defaults to 40% (Balanced, HALOCFG v28), steps stop at the ends */
+    assert(tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.video_tab == VIDEO_TAB_CAMERA && m.video_row == 0);   /* CAMERA (#307) sits between DISPLAY and DISTANCE */
     assert(tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.video_tab == VIDEO_TAB_DISTANCE && m.video_row == 0);
     assert(m.video.object_detail == VIDEO_OBJECT_DETAIL_DEFAULT && VIDEO_OBJECT_DETAIL_DEFAULT == VIDEO_OBJECT_DYNAMIC && m.video.particles == VIDEO_PARTICLE_BALANCED &&
            m.video.flash_objects && m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT &&
@@ -1680,6 +1685,21 @@ int main(void) {
     { const int e = m.video.eye_adapt; tap(&m, INPUT_ACCEPT); assert(m.video.eye_adapt == !e); tap(&m, INPUT_ACCEPT); assert(m.video.eye_adapt == e); }
     { video_t p = m.video; video_apply_preset(&p, VIDEO_PRESET_PERFORMANCE); assert(p.eye_adapt == 0); video_apply_preset(&p, VIDEO_PRESET_DEFAULT); assert(p.eye_adapt == 1);
       p.eye_adapt = 0; assert(video_preset_of(&p) == VIDEO_PRESET_CUSTOM); p.eye_adapt = VIDEO_EYE_ANY; assert(video_preset_of(&p) == VIDEO_PRESET_DEFAULT); }
+    /* BRIGHTNESS / CONTRAST (video_grade.h): CAMERA's last two rows (after FIELD OF VIEW); a step from neutral (0 = 50), LEFT / RIGHT one step, the ends stop, A wraps; no preset sets them, never CUSTOM */
+    vgo(&m, VROW_BRIGHTNESS);
+    assert(m.video_tab == VIDEO_TAB_CAMERA && m.video_row == 1 && m.video.grade_brightness == 0 && m.video.grade_contrast == 0);
+    { const int q = video_preset_of(&m.video);
+      assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.grade_brightness == 1 && video_preset_of(&m.video) == q);
+      for (int i = 0; i < 20; i++) tap(&m, INPUT_RIGHT);
+      assert(m.video.grade_brightness == 10 && tap(&m, INPUT_RIGHT) == MENU_SILENT && menu_video_row_ends(&m, VROW_BRIGHTNESS) == MENU_END_LAST);
+      tap(&m, INPUT_ACCEPT); assert(m.video.grade_brightness == -10 && menu_video_row_ends(&m, VROW_BRIGHTNESS) == MENU_END_FIRST);   /* A wraps */
+      for (int i = 0; i < 10; i++) tap(&m, INPUT_RIGHT);
+      assert(m.video.grade_brightness == 0 && video_preset_of(&m.video) == q); }
+    vgo(&m, VROW_CONTRAST);
+    assert(m.video_tab == VIDEO_TAB_CAMERA && m.video_row == 2);
+    tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT); assert(m.video.grade_contrast == -2 && m.video.grade_brightness == 0);
+    m.video.grade_brightness = 3;   /* RESTORE DEFAULTS (below) gives both back to neutral */
+    vgo(&m, VROW_EYE_ADAPT);   /* back to EFFECTS, the last tab */
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0 && video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);   /* EFFECTS is the last tab */
     tap(&m, INPUT_RIGHT);   /* from CUSTOM: Balanced */
@@ -1689,13 +1709,14 @@ int main(void) {
     /* DISPLAY again; RESTORE DEFAULTS restores every tab's options (and the display ones), the last row of DISPLAY */
     m.video.particles = 0; m.video.reflection_vehicles = VIDEO_REFL_BASIC; m.video.draw_distance = 2;
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0);
-    for (int i = 0; i < 9; ++i) tap(&m, INPUT_DOWN);
-    assert(m.video_row == 9 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
+    for (int i = 0; i < 8; ++i) tap(&m, INPUT_DOWN);
+    assert(m.video_row == 8 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* an action row: only A */
     m.video.crt_filter = VIDEO_CRT_TV;   /* FILTER is a video option too: RESTORE DEFAULTS sets it OFF */
     assert(m.weapon_shake == 0);   /* WEAPON SHAKE (#197): EFFECTS row, RESTORE DEFAULTS sets it ON */
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT && m.video.hud_size == 0 && m.video.crt_filter == VIDEO_CRT_OFF && m.weapon_shake == 1);
+    assert(m.video.grade_brightness == 0 && m.video.grade_contrast == 0);   /* BRIGHTNESS / CONTRAST: RESTORE DEFAULTS gives 50 / 50 */
     assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced's */
     assert(m.video.draw_distance == VIDEO_DRAW_DEFAULT && m.video.object_detail == VIDEO_OBJECT_DETAIL_DEFAULT &&
            m.video.particles == VIDEO_PARTICLE_BALANCED && m.video.flash_objects &&
@@ -1724,7 +1745,7 @@ int main(void) {
            m.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_COUNT - 1 && m.video.reflection_environment == VIDEO_WALL_COUNT - 1 &&   /* 5 wall values (v25) */
            m.video.reflection_vehicles == VIDEO_REFL_FULL && m.video.reflection_armour == VIDEO_REFL_OFF);
     tap(&m, INPUT_TAB_NEXT);   /* a tab the page is left from: B goes to the main menu, the tab is remembered */
-    assert(m.video_tab == VIDEO_TAB_DISTANCE);
+    assert(m.video_tab == VIDEO_TAB_CAMERA);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_SETTINGS);
     tap(&m, INPUT_BACK);
@@ -1910,8 +1931,8 @@ int main(void) {
     assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_PERFORMANCE && m.video.res_index == 0 && m.page == PAGE_VIDEO);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
     assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_FIDELITY && m.video.res_index == 0);
-    m.video.res_index = 1; m.video_row = 9;   /* RESTORE DEFAULTS keeps the running game's resolution */
-    assert(video_tab_rows[0][9] == VROW_DEFAULTS);
+    m.video.res_index = 1; m.video_row = 8;   /* RESTORE DEFAULTS keeps the running game's resolution */
+    assert(video_tab_rows[0][8] == VROW_DEFAULTS);
     tap(&m, INPUT_ACCEPT);
     assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_DEFAULT && m.video.res_index == 1 && m.page == PAGE_VIDEO);
     m.video.res_index = 0; tap(&m, INPUT_ACCEPT);

@@ -180,9 +180,9 @@ class PvrFx(unittest.TestCase):
         self.assertIn("const uint32_t two = *(const volatile uint32_t *)(row + (px & ~1u));", c)
         self.assertIn("sh4der_fx_set_read(video && menu_dev_image ? video->fx_read : 0);", read("src/level.c"))
         self.assertIn("m->video.fx_read = menu_dev_image && m->video.fx_read == 1;", read("src/menu.c"))
-        note = "1 READ uses less CPU; thin lines may glow. Not saved."
-        self.assertIn(note, read("src/menu_draw.c"))
-        self.assertLess(len(note), 60)
+        for note in ("Thin lines may glow. Uses the least CPU. Not saved.", "Two reads a cell. Uses more CPU. Not saved."):   # the plain cost words (F-NOTES-NEUTRAL), one note a value
+            self.assertIn(note, read("src/menu_draw.c"))
+            self.assertLess(len(note), 60)
 
     def test_notes_are_short(self):
         draw = read("src/menu_draw.c")
