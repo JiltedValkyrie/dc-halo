@@ -43,7 +43,7 @@ class Wiring(unittest.TestCase):
 
     def test_row_and_bit(self):
         menu, settings = text("src/menu.c"), text("src/settings.c")
-        self.assertIn("VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS", menu)
+        self.assertIn("VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS", menu)
         self.assertIn("pending.frame_rate = VIDEO_FPS_CAP30;", menu, "RESTORE DEFAULTS")
         self.assertNotIn("frame_rate", text("src/menu.c").split("video_presets[VIDEO_PRESETS]")[1].split("};")[0], "no preset sets it")
         self.assertIn("#define VERSION 43", settings)   # v38 the AGE byte (f2), after v37 Balanced (user 2026-10-22) and v35 the chest motion rows

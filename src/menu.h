@@ -145,6 +145,8 @@ typedef struct {
                                     * nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
     int8_t look_diag;     /* (last) #266 b3 DEBUG > TOOLS LOOK DIAGONAL (dev images only): a step from AIM_LOOK_DIAG_K, -2 .. 2 = 0 / 25 / 50 / 75 / 100 %. This session only:
                            * settings.c neither saves nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
+    int8_t grade_brightness, grade_contrast;   /* (last) VIDEO BRIGHTNESS / CONTRAST (video_grade.h): a step from neutral, -10 .. 10 (0 = the plain picture, so a zeroed video_t is neutral), shown as 0 .. 100, 50 = normal. Not a QUALITY knob:
+                            * no preset sets it and changing it never reads CUSTOM. HALOCFG bytes 361-362 (step + 10, optional, no version step; a save without them: neutral). Both ELFs; level.c video_grade_draw */
 #if PVR_FX_LIVE
     uint8_t fx_eye, fx_bloom, fx_rays, fx_curve, fx_shafts, fx_ca, fx_taa;
     uint8_t fx_box, fx_edge, fx_copies, fx_halo, fx_read;   /* (last) #132 DEBUG > SH4DER BOX (0 OFF, 1..15 = size 0.30..1.00), RAY COPIES and GLOW PASSES (stored inverted: 0 = the old 6 copies / 3 passes, so a zeroed video_t keeps the old picture); this session only */
@@ -265,10 +267,10 @@ void vmu_screens_migrate(int screens[VMU_SLOTS], uint8_t *spare);   /* a save st
 /* The VIDEO page is tabs (L / R switch, wrapping), at most VIDEO_TAB_MAX_ROWS rows each, so a tab never scrolls. QUALITY is only DISPLAY's first
  * row; any change below reads CUSTOM. video_tab_rows names each tab's rows (menu.c handles a row by its id,
  * main.c draws it by the same table). */
-enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_SHINE, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_INFO = VIDEO_TABS, VIDEO_TAB_RENDER, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS, PVR_FX_TAB_ENUM VIDEO_TAB_SKULLS,
+enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_CAMERA, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_SHINE, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_INFO = VIDEO_TABS, VIDEO_TAB_RENDER, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS, PVR_FX_TAB_ENUM VIDEO_TAB_SKULLS,
        VIDEO_TABS_ALL };   /* INFO .. SKULLS (SH4DER before it: #303): PAGE_DEBUG's tabs (SETTINGS > DEBUG, dev images only), the same row table and input as PAGE_VIDEO */
 typedef enum {
-    VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS,    /* DISPLAY */
+    VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS,    /* DISPLAY (FIELD OF VIEW sits on CAMERA since #307; the id kept) */
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
     VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
@@ -284,12 +286,14 @@ typedef enum {
     VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
     , VROW_EYE_ADAPT                                                                                /* EFFECTS (#218, the campaign ELF's table only): last, so no other id moves */
-    , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX, VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last, so no other id moves */
+    , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX, VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END
+    , VROW_BRIGHTNESS, VROW_CONTRAST   /* CAMERA (VIDEO BRIGHTNESS / CONTRAST, video_grade.h, #307): after the campaign rows; the PVR_FX_ROW_ENUM ids (dev images) come two later than before: nothing stores a row id (settings.c saves values, not rows; m->video_row is a position, the tab tables name the ids by name) */
+    PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */
 } video_row_id_t;
 #if SHADERS_TEST
 #define VIDEO_TAB_MAX_ROWS 11   /* the test image's campaign EFFECTS: 9 shader rows + WEAPON SHAKE (#197) + EYE ADAPT (#218) */
 #else
-#define VIDEO_TAB_MAX_ROWS 11   /* DEBUG > RENDER: 11 rows with the lamp rows (F-LIGHT-MODES); DISPLAY has 10 */
+#define VIDEO_TAB_MAX_ROWS 11   /* DEBUG > RENDER: 11 rows with the lamp rows (F-LIGHT-MODES); DISPLAY has 9, CAMERA 3 */
 #endif
 #if SHADERS_TEST
 #define VIDEO_GRASS_VALUES 3   /* near_ground.h NG_GRASS_VALUES */

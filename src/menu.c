@@ -1,6 +1,7 @@
 #include "map.h"
 #include "menu.h"
 #include "pvr_fx.h"   /* #303: the SH4DER rows' step counts (plain header) */
+#include "video_grade.h"   /* BRIGHTNESS / CONTRAST: the step range (plain header) */
 #include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
 #include "outpost_profile.h"    /* OUTPOST: the PROFILE page's picklists */
 #include "outpost_roster_data.h"  /* OUTPOST: the ROSTER page */
@@ -265,7 +266,8 @@ int (*menu_debug_cluster_valid)(int cluster);
  * shaders only: level.c ng_resolve), ENEMY HIDE/SLEEP (a match neither hides by range nor sleeps: level.c veil_on, gameplay_set_awake_range). Kept: WATER
  * RIPPLES (match maps have water). The saved values stay as they are. */
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
-    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS },
+    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS },
+    { VROW_CAMPAIGN_FOV, VROW_BRIGHTNESS, VROW_CONTRAST },   /* CAMERA (#307): FIELD OF VIEW moved here from DISPLAY, BRIGHTNESS / CONTRAST (video_grade.h) */
     { VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
     { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT },
     { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
@@ -281,9 +283,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT },   /* SKULLS (off in a match, greyed) */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 4, 5, 3, 8, 7, 2, 8, 8, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 5, 3, 8, 7, 2, 8, 8, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 4, 5, 3, 4, 7, 2, 8, 8, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 5, 3, 4, 7, 2, 8, 8, 1 };
 #endif
 #else
 #if PVR_FX_LIVE
@@ -295,7 +297,8 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 4, 5, 3, 4, 7, 2, 8, 8, 1 
 #define PVR_FX_TAB_COUNTS
 #endif
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
-    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS },
+    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS },
+    { VROW_CAMPAIGN_FOV, VROW_BRIGHTNESS, VROW_CONTRAST },   /* CAMERA (#307): FIELD OF VIEW moved here from DISPLAY, BRIGHTNESS / CONTRAST (video_grade.h) */
     { VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
     { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
@@ -314,9 +317,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 11, 7, 11, 11, 10, PVR_FX_TAB_COUNTS 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 5, 7, 3, 11, 7, 11, 11, 10, PVR_FX_TAB_COUNTS 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 5, 7, 3, 5, 7, 11, 11, 11, PVR_FX_TAB_COUNTS 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 5, 7, 3, 5, 7, 11, 11, 11, PVR_FX_TAB_COUNTS 1 };
 #endif
 #endif
 const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS_FULL };   /* SIMPLE, FULL (#282) */
@@ -419,6 +422,7 @@ static void video_defaults(menu_t *m) {
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
     m->video.hud_size = 0;
     m->video.crt_filter = VIDEO_CRT_OFF;
+    m->video.grade_brightness = m->video.grade_contrast = 0;   /* her defaults come with a later build: neutral */
     m->video.age = VIDEO_AGE_DEFAULT;
     video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 }
@@ -741,6 +745,8 @@ void menu_sanitize(menu_t *m) {
     m->video.debug_bits = menu_dev_image ? m->video.debug_bits & MENU_DBG_ALL : 0u;
     m->video.debug_ladder = menu_dev_image ? clamp(m->video.debug_ladder, 0, MENU_DBG_LADDER_STEPS - 1) : 0;
     m->video.campaign_fov = clamp(m->video.campaign_fov, VIDEO_FOV_MIN, VIDEO_FOV_MAX);
+    m->video.grade_brightness = (int8_t)video_grade_clamp(m->video.grade_brightness);   /* BRIGHTNESS / CONTRAST: -10 .. 10 */
+    m->video.grade_contrast = (int8_t)video_grade_clamp(m->video.grade_contrast);
     m->video.frame_rate = clamp(m->video.frame_rate, 0, VIDEO_FPS_COUNT - 1);
     video_wide_fix(&m->video);
 }
@@ -793,6 +799,8 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_WIDESCREEN: { const int first = video_shape_first(v); return ends_at((v->widescreen < first ? first : v->widescreen) - first, VIDEO_SHAPE_COUNT - first); }
         case VROW_RESOLUTION: return ends_at(v->res_index, VIDEO_RES_COUNT);
         case VROW_CAMPAIGN_FOV: return ends_at(v->campaign_fov - VIDEO_FOV_MIN, VIDEO_FOV_MAX - VIDEO_FOV_MIN + 1);
+        case VROW_BRIGHTNESS: return ends_at(video_grade_clamp(v->grade_brightness) + VIDEO_GRADE_RANGE, 2 * VIDEO_GRADE_RANGE + 1);
+        case VROW_CONTRAST: return ends_at(video_grade_clamp(v->grade_contrast) + VIDEO_GRADE_RANGE, 2 * VIDEO_GRADE_RANGE + 1);
         case VROW_FRAME_RATE: return ends_at(v->frame_rate, VIDEO_FPS_COUNT);
         case VROW_HUD_MARGIN: return ends_at(v->hud_margin, HUD_MARGIN_MAX + 1);   /* A wraps it; LEFT / RIGHT stop */
         case VROW_HUD_SIZE: return ends_at(v->hud_size, HUD_SIZE_MAX + 1);
@@ -890,7 +898,7 @@ static void video_request(menu_t *m, const video_t *next, int xtreme) {
 
 /* Every video option, on every tab: VIDEO's RESTORE DEFAULTS and the hub's RESTORE ALL DEFAULTS. */
 static void video_restore(menu_t *m) {
-    { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.hud_size = 0; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.crt_filter = VIDEO_CRT_OFF;
+    { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.hud_size = 0; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.crt_filter = VIDEO_CRT_OFF; pending.grade_brightness = pending.grade_contrast = 0;
 #if SHADERS_TEST
       pending.shader_grass = 0; pending.shader_snow = 0; pending.shader_water_z = 0; pending.shader_force_detail = 0; pending.shader_detail_fade = 0;
 #endif
@@ -2350,6 +2358,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 video_t pending = m->video;
                 pending.res_index = index;
                 video_request(m, &pending, 0);
+                break;
+            }
+            case VROW_BRIGHTNESS: case VROW_CONTRAST: {   /* LEFT / RIGHT one step (5 on the 0 .. 100 scale), A steps up and wraps; applies at once (level.c video_grade_draw reads it), no preset sets it, never CUSTOM */
+                int8_t *g = video_tab_rows[m->video_tab][*row] == VROW_BRIGHTNESS ? &m->video.grade_brightness : &m->video.grade_contrast;
+                int index = video_grade_clamp(*g) + VIDEO_GRADE_RANGE;
+                if (!step_option(&index, 2 * VIDEO_GRADE_RANGE + 1, movement, accept)) return MENU_SILENT;
+                *g = (int8_t)(index - VIDEO_GRADE_RANGE);
                 break;
             }
             case VROW_CAMPAIGN_FOV: {

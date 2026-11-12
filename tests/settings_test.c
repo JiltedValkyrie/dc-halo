@@ -817,7 +817,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 361 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 363 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
@@ -1327,16 +1327,37 @@ int main(void) {
         assert(!memcmp(&d, &b.controls.maps[SCHEME_CLASSIC], sizeof(d)));   /* an untouched old map reads as today's default */
     }
     {   /* #276 AUTO FLASHLIGHT removed (her order 2026-11-11): byte 325 and byte 344 bit 6 are RETIRED. Byte 325 holds the #283 generation since (below);
-         * the writer clears bit 6; a 361 B save written with AUTO on (bit 6, any step) loads exactly as the same save without them */
+         * the writer clears bit 6; a 363 B save written with AUTO on (bit 6, any step) loads exactly as the same save without them */
         menu_t a, b, c; uint8_t blob[SETTINGS_SIZE], old[SETTINGS_SIZE];
         menu_init(&a);
         settings_pack(&a, blob);
-        assert(SETTINGS_SIZE == 361 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
+        assert(SETTINGS_SIZE == 363 && blob[SETTINGS_SIZE_GRADE] == 10 && blob[SETTINGS_SIZE_GRADE + 1] == 10 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
         memcpy(old, blob, sizeof(old)); old[SETTINGS_SIZE_OPTIONAL_SHAKE] |= 64;   /* the #276 build's AUTO bit */
         menu_init(&b); menu_init(&c);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, old, sizeof(old)) == 0 && !memcmp(&b.video, &c.video, sizeof(b.video)) && b.weapon_shake == c.weapon_shake);
         settings_pack(&c, old);
         assert(!memcmp(old, blob, sizeof(blob)));   /* written back clean */
+    }
+    {   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): bytes 361-362 = step + 10; neutral (0) is the zeroed video_t, a save without the bytes or past 20 reads neutral, a value is clamped to -10 .. 10 */
+        menu_t a, b; uint8_t blob[SETTINGS_SIZE];
+        menu_init(&a);
+        assert(a.video.grade_brightness == 0 && a.video.grade_contrast == 0);
+        a.video.grade_brightness = -7; a.video.grade_contrast = 10;
+        settings_pack(&a, blob);
+        assert(blob[SETTINGS_SIZE_GRADE] == 3 && blob[SETTINGS_SIZE_GRADE + 1] == 20);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.grade_brightness == -7 && b.video.grade_contrast == 10);
+        menu_init(&b); b.video.grade_brightness = 4;
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_GRADE) == 0 && b.video.grade_brightness == 0 && b.video.grade_contrast == 0);   /* the 361 B save of the build before: neutral */
+        blob[SETTINGS_SIZE_GRADE] = 21; blob[SETTINGS_SIZE_GRADE + 1] = 200;
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.grade_brightness == 0 && b.video.grade_contrast == 0);   /* a byte past 20: neutral */
+        menu_init(&a); a.video.grade_brightness = 99; a.video.grade_contrast = -99; menu_sanitize(&a);
+        assert(a.video.grade_brightness == 10 && a.video.grade_contrast == -10);
+        settings_pack(&a, blob);
+        assert(blob[SETTINGS_SIZE_GRADE] == 20 && blob[SETTINGS_SIZE_GRADE + 1] == 0);
+        menu_init(&a); a.video.grade_brightness = 5; a.video.grade_contrast = -3;
+        { menu_t quality = a; video_apply_preset(&quality.video, VIDEO_PRESET_XTREME); assert(quality.video.grade_brightness == 5 && quality.video.grade_contrast == -3); }   /* no preset sets it */
     }
     {   /* #283 (her order 2026-11-11): the settings GENERATION in byte 325 (SETTINGS_GEN_MARK | generation). settings_apply_saved (settings_load) applies a save of
          * SETTINGS_MIN_GENERATION or later as settings_unpack; an older one (every save before #283: byte 325 was a step index or 2, never bit 7; a short save has no byte 325)
