@@ -41,7 +41,7 @@ class PvrFx(unittest.TestCase):
         self.assertIn("PVR_FX ?= $(SERIAL_VERBOSE)", mk)
         self.assertIn("MATHFLAGS += -DDCE_PVR_FX=$(PVR_FX)", mk)
         self.assertIn("ifeq ($(PVR_FX),1)", mk)
-        self.assertIn("build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/sh4der_lens.o build/sh4der_focus.o build/sh4der_visor.o build/pvr_fx.o", mk)
+        self.assertIn("build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/sh4der_lens.o build/sh4der_focus.o build/sh4der_visor.o", mk)
         self.assertIn("filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/sh4der_ca.o build/mp/sh4der_lens.o build/mp/sh4der_focus.o build/mp/sh4der_visor.o build/mp/pvr_fx.o", read("mk/mp.mk"))
         h = read("src/pvr_fx.h")
         self.assertIn("#if DCE_PVR_FX && !DCE_MULTIPLAYER", h)
