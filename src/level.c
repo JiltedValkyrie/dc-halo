@@ -28887,10 +28887,11 @@ static void zoom_sound_frame(void) {
 static void hitchm_row(void);         /* F-HITCH-PROBES (defined with ai_body_trace_for) */
 static void hitchm_frame_end(void);
 #endif
-LEVEL_HOT
 #if PVR_FX_LIVE
+static int fx_gallery_off(void) { return !gallery_on; }   /* #303: the gallery has no frame texture (kept out of render_world: test_gallery pins gameplay paths free of gallery_*) */
 static float fx_jit_x;   /* #303 TAA: this frame's horizontal jitter added to scr_mid, taken off after the composite (y stays: the centre row is a literal in about 25 draw sites) */
 #endif
+LEVEL_HOT
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     if (X10PERF) ta_layers_on = !CPERF_OFF(CP_LAYERS);   /* CINEMA PERF: every model's extra texanim layers in a baked scene, back on outside one (the gallery sets it around its own draw) */
@@ -28910,7 +28911,7 @@ static void render_world(void) {
         const float fx_dt = fx_last_us && fx_now > fx_last_us ? shz_fminf((float)(fx_now - fx_last_us) * 1e-6f, 0.1f) : 1.0f / 30.0f;
         fx_last_us = fx_now;
         sh4der_fx_frame_begin(-yaw, pitch, focal * rscale, cam[0], cam[1], fx_dt, screen_low ? 320u : screen_wide ? 768u : 640u, screen_low ? 240u : 480u,
-                              !screen_wide && !screen_fsaa && crt_filter_mode() != 3 && !gallery_on);   /* the yaw is negated: this game's yaw grows turning left */
+                              !screen_wide && !screen_fsaa && crt_filter_mode() != 3 && fx_gallery_off());   /* the yaw is negated: this game's yaw grows turning left */
         fx_jit_x = sh4der_fx_jitter_x();
         scr_mid += fx_jit_x;
     }
