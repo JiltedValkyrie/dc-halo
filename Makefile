@@ -326,6 +326,14 @@ clean:
 .PHONY: all disc gallery gallery-disc h2-map cutscene-profile-bake clean FORCE
 FORCE:
 
+# #303 PVR_FX changes the video_t / menu_t LAYOUT (menu.h fx_ fields): EVERY campaign object depends on its own stamp, so a PARITYTEST build then a TESTER build (or back) in ONE build/ dir never links a
+# stale settings.o / controls_dc.o / disc_prompt.o with a wrong video_t offset (the image build does not clean per image; Parity 2026-11-11). tests/test_pvr_fx_303.py toggles the stamp.
+PVR_FX_STAMP = build/pvr_fx_stamp.txt
+$(PVR_FX_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(PVR_FX)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+$(OBJS): $(PVR_FX_STAMP)
 # SH4ZAM v0.10.0: build/libsh4zam.a is rebuilt from source/ when the sources are newer (tools/sh4zam_lib.mk, the one rule set: tools/build-sh4zam.sh runs it too).
 # A stale lib linked under new headers once shipped as the 0.9 build (10-25).
 -include tools/sh4zam_lib.mk

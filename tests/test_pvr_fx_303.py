@@ -52,6 +52,22 @@ class PvrFx(unittest.TestCase):
         self.assertNotIn("#if !DCE_MULTIPLAYER"+chr(10)+"    sh4der_fx", lv)       # every hook is behind PVR_FX_LIVE
         self.assertIn("PVR_FX_ROW_ENUM", read("src/menu.h"))              # no row ids in a release switch (no -Wswitch)
 
+    def test_every_object_depends_on_the_pvr_fx_stamp(self):
+        # PVR_FX changes the video_t / menu_t layout (menu.h fx_ fields): a PARITYTEST then TESTER build in ONE build/ dir (the image build does not clean per image)
+        # must rebuild EVERY object (settings.o, controls_dc.o, disc_prompt.o, menu_mp_opt.o ... too), not only the stamp list of level / menu / menu_draw / main
+        mk = read("Makefile")
+        self.assertIn("PVR_FX_STAMP = build/pvr_fx_stamp.txt", mk)
+        self.assertIn("$(PVR_FX_STAMP): FORCE", mk)
+        self.assertIn('@echo "$(PVR_FX)" > $@.tmp', mk)
+        self.assertIn("$(OBJS): $(PVR_FX_STAMP)", mk)
+        # OBJS is complete when the rule is read: after the last OBJS / COLD_OBJS appends, before the mk/mp.mk include
+        rule = mk.index("$(OBJS): $(PVR_FX_STAMP)")
+        self.assertGreater(rule, mk.rindex("OBJS    += build/sh4der_frame.o"))
+        self.assertGreater(rule, mk.index("COLD_OBJS += build/menu_draw.o"))
+        self.assertLess(rule, mk.index("-include mk/mp.mk"))
+        # every .c that includes menu.h is an object of OBJS (the pattern rule builds them all from SRCS)
+        self.assertIn("OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))", mk)
+
     def test_black_read_and_vram_fail_paths(self):
         c = read("src/pvr_fx.c")
         self.assertIn("the frame read is black (an emulator?)", c)           # #277: idle, one row
