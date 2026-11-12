@@ -28,6 +28,10 @@ class ObjectiveLines(unittest.TestCase):
         self.assertIn("objective_lines(out);", HUD)
         self.assertIn("c.extra_lines = 1;", DRAW)
         self.assertIn("card_extra_wrapped", DRAW)
+        body = DRAW[DRAW.index("static int card_extra_wrapped"):DRAW.index("#define CARD_EXTRA_OF")]
+        self.assertIn("mw_cap_height(MW_FONT_SMALL, p)", body)       # one scale for ALL the bullet lines (review: each line fitted alone could start below the panel foot)
+        self.assertIn("(bottom - y) / pitch + 1 - row", body)        # lines past bottom are cut, never drawn over the footer
+        self.assertNotIn("mw_wrap_fit(", body)
         self.assertNotIn("p[0] == '>'", HUD)   # the old first-bullet strip is inside objective_lines now
 
     def test_text(self):

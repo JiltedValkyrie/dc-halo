@@ -528,19 +528,37 @@ static int card_extra_lines(const mw_sink_t *s, int x, int y, const char *text, 
 #else
 #define CARD_EXTRA(s, x, y, t, w, lead, bottom) mw_wrap_fit(s, MW_FONT_SMALL, x, y, t, MW_WHITE, w, lead, bottom, 100, 70)
 #endif
-/* #305: an extra whose '\n' lines (the objective's bullets) each wrap by words at the width, one after the other; returns the height of all of them. */
+/* #305: an extra whose '\n' lines (the objective's bullets) each wrap by words at the width, one after the other, ALL under one scale (as mw_wrap_fit: shrink from 100 % to 70 %
+ * until the last line's baseline is at or above bottom; at the floor the lines that do not fit are cut, never drawn past bottom). Returns the height drawn. */
 static int card_extra_wrapped(const mw_sink_t *s, int x, int y, const char *text, int w, int lead, int bottom) {
     char seg[160];
-    int h = 0;
-    while (*text) {
-        const char *e = strchr(text, '\n');
-        size_t len = e ? (size_t)(e - text) : strlen(text);
-        if (len >= sizeof seg) len = sizeof seg - 1;
-        memcpy(seg, text, len); seg[len] = 0;
-        if (len) h += mw_wrap_fit(s, MW_FONT_SMALL, x, y + h, seg, MW_WHITE, w, lead, bottom, 100, 70);
-        text = e ? e + 1 : text + strlen(text);
+    int p = 100, pitch = lead, n;
+    for (;; p -= 5) {
+        if (p < 70) p = 70;
+        pitch = lead * p / 100;
+        if (pitch < mw_cap_height(MW_FONT_SMALL, p) + 3) pitch = mw_cap_height(MW_FONT_SMALL, p) + 3;
+        n = 0;
+        for (const char *t = text; *t;) {
+            const char *e = strchr(t, '\n');
+            size_t len = e ? (size_t)(e - t) : strlen(t);
+            if (len >= sizeof seg) len = sizeof seg - 1;
+            memcpy(seg, t, len); seg[len] = 0;
+            if (len) n += mw_wrap_lines(s, MW_FONT_SMALL, seg, w, p);
+            t = e ? e + 1 : t + strlen(t);
+        }
+        if (y + (n - 1) * pitch <= bottom || p == 70) break;
     }
-    return h;
+    int row = 0;
+    for (const char *t = text; *t;) {
+        const char *e = strchr(t, '\n');
+        size_t len = e ? (size_t)(e - t) : strlen(t);
+        if (len >= sizeof seg) len = sizeof seg - 1;
+        memcpy(seg, t, len); seg[len] = 0;
+        const int room = (bottom - y) / pitch + 1 - row;   /* lines left above bottom */
+        if (len && room > 0) row += mw_wrap(s, MW_FONT_SMALL, x, y + row * pitch, seg, MW_WHITE, w, pitch, room, p);
+        t = e ? e + 1 : t + strlen(t);
+    }
+    return row * pitch;
 }
 #define CARD_EXTRA_OF(c, s, x, y, t, w, lead, bottom) ((c)->extra_lines ? card_extra_wrapped(s, x, y, t, w, lead, bottom) : CARD_EXTRA(s, x, y, t, w, lead, bottom))
 /* A card's status line (Gouache 11-05): never smaller, never "...". At the normal small size on one line; when it does not fit, a second line below it (`lead` lower) if that
