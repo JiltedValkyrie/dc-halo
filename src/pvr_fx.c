@@ -55,6 +55,7 @@ typedef struct {
 
 static fx_t *fx;
 static int row_eye, row_bloom, row_rays, row_curve, row_shafts, row_ca, row_taa;
+static int row_box, row_edge, row_copies, row_halo, row_read;   /* #132: the box step, the stored-inverted ray copies and glow passes (pvr_fx.h) */
 /* LENS page (step 5): the library's overlays with its own strengths; each part is allocated when its row is on and freed when it is off */
 static int row_vig, row_grain, row_focus, row_ao, row_visor;
 static sh4der_focus_gpu_t focus_gpu;
@@ -123,6 +124,183 @@ void sh4der_fx_set(int eye, int bloom, int rays, int curve, int shafts, int ca, 
     row_rays = rays > 0 && rays < SH4DER_FX_RAYS_STEPS ? rays : 0;
     row_curve = curve == 1;
     if (fx && fx->bloom_ok) sh4der_glow_curve(fx->bloom.lut, 0.80f, row_curve);   /* her CURVE: straight 0.80 (the library's table is squared 0.62) */
+}
+
+void sh4der_fx_set_read(int one) { row_read = one == 1; }
+
+/* FRAME READ 1 READ (#303, Senior): sh4der_frame_read's grid with one 32-bit read a cell (the front buffer read as level.c FBPROBE / crt_filter.c bleed_read: the
+ * pixel and its neighbour in one word). raw is the library's pixel; dark is the darker of that word's two pixels side by side, not of the pixel and the one 3 right and
+ * 3 down: half the uncached video memory reads (the library's read was 1.44 ms on her b3 logs), and a lone hot pixel still lights nothing, but a 1-pixel-tall bright
+ * line now feeds the glow. */
+static unsigned frame_read_pairs(uint16_t raw[SH4DER_FRAME_GRID_X * SH4DER_FRAME_GRID_Y], uint16_t *dark, unsigned fb_w, unsigned fb_h) {
+    const uintptr_t frame = PVR_GET(PVR_FB_ADDR) & (PVR_RAM_SIZE - 1u);
+    const volatile uint16_t *fb = (const volatile uint16_t *)((uintptr_t)PVR_RAM_BASE + frame);
+    if (fb_w < 2u || fb_h < 2u) return 0;
+    for (unsigned y = 0; y < SH4DER_FRAME_GRID_Y; y++) {
+        const volatile uint16_t *row = fb + (fb_h * (2u * y + 1u) / (2u * SH4DER_FRAME_GRID_Y)) * fb_w;   /* fb_w is even: every row starts on a word */
+        for (unsigned x = 0; x < SH4DER_FRAME_GRID_X; x++) {
+            const unsigned px = fb_w * (2u * x + 1u) / (2u * SH4DER_FRAME_GRID_X);
+            const uint32_t two = *(const volatile uint32_t *)(row + (px & ~1u));
+            const uint16_t lo = (uint16_t)two, hi = (uint16_t)(two >> 16);   /* little end first: lo is the left pixel */
+            raw[y * SH4DER_FRAME_GRID_X + x] = (px & 1u) ? hi : lo;
+            dark[y * SH4DER_FRAME_GRID_X + x] = sh4der_frame_min565(lo, hi);
+        }
+    }
+    return sh4der_frame_stamp_id(fb[fb_w + 1u]);   /* the stamp's pixel (1, 1), as the library */
+}
+
+void sh4der_fx_set_box(int box, int edge, int copies, int halo) {
+    row_box = box > 0 && box < SH4DER_FX_BOX_STEPS ? box : 0;
+    row_edge = edge > 0 && edge < SH4DER_FX_EDGE_STEPS ? edge : 0;
+    row_copies = copies > 0 && copies < SH4DER_FX_COPIES_STEPS ? copies : 0;
+    row_halo = halo > 0 && halo < SH4DER_FX_HALO_STEPS ? halo : 0;
+}
+
+/* #132: the bloom's quads are clipped to the box by the PVR's user tile clip (32 px tiles, no library change, no VRAM): the tiles outside never get the glow's polygons, so the fill saving is real.
+ * The clip command is a 32 byte header with the tile corners (inclusive); the glow's three headers say through their cmd word (clip mode, bits 17-16) whether they obey it. Box centred, width = the size, height 0.95 x. */
+static void box_clip(pvr_poly_hdr_t *const *hd, int n, float w, float h, int hard) {
+    const uint32_t mode = row_box && hard ? (uint32_t)PVR_USERCLIP_INSIDE : (uint32_t)PVR_USERCLIP_DISABLE;
+    for (int i = 0; i < n; i++) hd[i]->cmd = (hd[i]->cmd & ~(3u << 16)) | (mode << 16);
+    if (!row_box || !hard) return;
+    const float size = sh4der_fx_box_size(row_box), bw = size, bh = shz_fminf(size * 0.95f, 1.0f);
+    pvr_poly_hdr_t clip;
+    memset(&clip, 0, sizeof(clip));
+    clip.cmd = PVR_CMD_USERCLIP;
+    clip.start_x = (uint32_t)(w * (0.5f - 0.5f * bw) * (1.0f / 32.0f));
+    clip.start_y = (uint32_t)(h * (0.5f - 0.5f * bh) * (1.0f / 32.0f));
+    clip.end_x = (uint32_t)(w * (0.5f + 0.5f * bw) * (1.0f / 32.0f) + 0.999f) - 1u;
+    clip.end_y = (uint32_t)(h * (0.5f + 0.5f * bh) * (1.0f / 32.0f) + 0.999f) - 1u;
+    pvr_prim(&clip, sizeof(clip));
+}
+
+/* BOX EDGE (#132): the bloom and the rays drawn as a grid that covers only the box, each vertex's strength fading to 0 over the edge width inside the box edge (smooth, both axes). No library
+ * change: the library's own draw is a full-screen quad and the PVR tile clip is 32 px hard. The grid's lines: the box edges, the edge width in from each side, and (rays only) the
+ * library's uniform lines between them (its fade is per vertex). The tile clip is not needed here: the geometry is the box. */
+#define FX_LINES 16
+typedef struct { float lx[FX_LINES], ly[FX_LINES], a[FX_LINES][FX_LINES]; int nx, ny; float x0, x1, y0, y1, fx, fy; } fx_box_t;   /* a: the edge fade of each grid point, once per setup (Senior's ask: it is the same for every copy and pass) */
+
+static int feather_axis(float *ln, float lo, float hi, float f, int uniform) {
+    int n = 0;
+    ln[n++] = lo;
+    if (f > 0.0f) {
+        const float a = lo + f, b = hi - f;
+        ln[n++] = a;
+        for (int k = 1; k < uniform && n < FX_LINES - 3; k++) {
+            const float c = (float)k * (1.0f / (float)uniform);
+            if (c > a + 0.01f && c < b - 0.01f) ln[n++] = c;
+        }
+        if (b > a + 0.0001f) ln[n++] = b;
+    }
+    ln[n++] = hi;
+    return n;
+}
+
+static float feather_a(const fx_box_t *b, float cu, float cv) {
+    const float ax = shz_fminf(cu - b->x0, b->x1 - cu), ay = shz_fminf(cv - b->y0, b->y1 - cv);
+    const float rx = b->fx > 0.0f ? sh4der_glow_smooth_(shz_fminf(shz_fmaxf(ax * shz_invf(b->fx), 0.0f), 1.0f)) : 1.0f;
+    const float ry = b->fy > 0.0f ? sh4der_glow_smooth_(shz_fminf(shz_fmaxf(ay * shz_invf(b->fy), 0.0f), 1.0f)) : 1.0f;
+    return rx * ry;
+}
+
+static void feather_setup(fx_box_t *b, float w, float h, int uniform) {
+    (void)w; (void)h;
+    const float size = sh4der_fx_box_size(row_box), bw = size, bh = shz_fminf(size * 0.95f, 1.0f), e = sh4der_fx_edge_width(row_edge);
+    b->x0 = 0.5f - 0.5f * bw; b->x1 = 0.5f + 0.5f * bw; b->y0 = 0.5f - 0.5f * bh; b->y1 = 0.5f + 0.5f * bh;
+    b->fx = shz_fminf(e * bw, 0.5f * bw); b->fy = shz_fminf(e * bh, 0.5f * bh);
+    b->nx = feather_axis(b->lx, b->x0, b->x1, b->fx, uniform ? SH4DER_GLOW_MESH_X : 0);
+    b->ny = feather_axis(b->ly, b->y0, b->y1, b->fy, uniform ? SH4DER_GLOW_MESH_Y : 0);
+    for (int gy = 0; gy < b->ny; gy++)
+        for (int gx = 0; gx < b->nx; gx++) b->a[gy][gx] = feather_a(b, b->lx[gx], b->ly[gy]);
+}
+
+static void feather_layer(const pvr_poly_hdr_t *hdr, int kind, float weight, const fx_box_t *b, float w, float h, float z) {   /* kind 0: the map, 1: its shrink */
+    for (int gy = 0; gy + 1 < b->ny; gy++) {
+        pvr_prim((void *)hdr, sizeof(*hdr));
+        for (int gx = 0; gx < b->nx; gx++)
+            for (int k = 0; k < 2; k++) {
+                const float cu = b->lx[gx], cv = b->ly[gy + k];
+                pvr_vertex_t *vp = pvr_dr_target();   /* KOS direct render, as sh4der_shafts_draw (Senior's ask) */
+                vp->flags = gx == b->nx - 1 && k == 1 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+                vp->x = cu * w;
+                vp->y = cv * h;
+                vp->z = z;
+                if (kind == 0) sh4der_glow_ray_uv(1.0f, 0.5f, 0.5f, cu, cv, &vp->u, &vp->v);
+                else { vp->u = sh4der_glow_tex_(cu, SH4DER_GLOW_SMALL_X, SH4DER_GLOW_SMALL_TEX_W); vp->v = sh4der_glow_tex_(cv, SH4DER_GLOW_SMALL_Y, SH4DER_GLOW_SMALL_TEX_H); }
+                vp->argb = sh4der_glow_argb(weight * b->a[gy + k][gx]);
+                vp->oargb = 0;
+                pvr_dr_commit(vp);
+            }
+    }
+}
+
+/* The halo, packed (Senior, #132 / #303): the library splits each pass of at most 1.0 into the map x (1 - RADIUS) and the shrink x RADIUS, so a pass drew both at 0.5 and a strength of 3 took 6
+ * full layers. The same totals in layers of at most 1.0 each: strength 2 is one map layer and one shrink layer, 3 is four (was six). ADD sums, so the frame gets the same light (the framebuffer
+ * clamps at 1 either way); only the 8-bit rounding of the vertex colours differs. The library's draw with RADIUS 0 is the map alone at z + 0.25, RADIUS 1 the shrink alone at z + 0.5. */
+static void halo_packed(const sh4der_glow_t *g, float w, float h, float strength, int feathered) {
+    const float total[2] = { strength * (1.0f - SH4DER_GLOW_RADIUS), strength * SH4DER_GLOW_RADIUS };
+    fx_box_t b;
+    if (feathered) feather_setup(&b, w, h, 0);
+    for (int kind = 0; kind < 2; kind++)
+        for (int pass = 0; total[kind] - (float)pass > 0.001f && pass < 3; pass++) {
+            const float wt = shz_fminf(total[kind] - (float)pass, 1.0f), z = FX_BLOOM_Z + 0.75f * (float)pass;
+            if (feathered) feather_layer(kind ? &g->hdr_small : &g->hdr_big, kind, wt, &b, w, h, z + (kind ? 0.5f : 0.25f));
+            else sh4der_glow_draw_halo(g, 0.0f, 0.0f, w, h, z, wt, kind ? 1.0f : 0.0f, 0.0f);
+        }
+}
+
+/* The library's ray mesh over the whole screen (glow_copy's lines, no fade): the HARD box and no box (the tile clip cuts the HARD box). */
+static void rays_grid_full(fx_box_t *b) {
+    b->nx = SH4DER_GLOW_MESH_X + 1; b->ny = SH4DER_GLOW_MESH_Y + 1;
+    for (int i = 0; i < b->nx; i++) b->lx[i] = (float)i * (1.0f / (float)SH4DER_GLOW_MESH_X);
+    for (int i = 0; i < b->ny; i++) b->ly[i] = (float)i * (1.0f / (float)SH4DER_GLOW_MESH_Y);
+    for (int gy = 0; gy < b->ny; gy++)
+        for (int gx = 0; gx < b->nx; gx++) b->a[gy][gx] = 1.0f;
+}
+
+/* The rays, merged (Senior, #132 / #303): sh4der_glow_draw_rays drew every copy once a pass, each pass at most share 1.0, so rays 4 were 4 x 6 = 24 full layers of the same mesh. A copy's vertex
+ * colour is WEIGHT x DECAY^(i-1) x (1 - smooth(distance)) x the sun's fade x share (sh4der_glow_ray_colour, never past 0.35 a pass): the passes sum to that with share = the whole `total`. Each copy
+ * is now drawn in layers of at most 1.0 a vertex, layer k at clamp(v - k, 0, 1): the layers sum to v at every vertex and the PVR's colour is linear across a strip, so the frame gets the same
+ * light; only copy 1 at rays 4 (0.35 x 4 = 1.4) takes a second layer: 7 layers, was 24. The copy-free part of the colour (distance and box fade) is worked out once per grid point, not per
+ * copy and pass. A strip whose every vertex is 0 in that layer is not sent (the light's far side). */
+static void rays_merged(const sh4der_glow_t *g, float w, float h, float su, float sv, float total, int rays, int feathered) {
+    const float sun_fade = sh4der_glow_sun_fade(su, sv);
+    float base[FX_LINES][FX_LINES], row_max[FX_LINES];
+    fx_box_t b;
+    if (!(sun_fade * total > 0.0f)) return;
+    if (feathered) feather_setup(&b, w, h, 1);
+    else rays_grid_full(&b);
+    for (int gy = 0; gy < b.ny; gy++) {
+        row_max[gy] = 0.0f;
+        for (int gx = 0; gx < b.nx; gx++) {
+            const float dx = (b.lx[gx] - su) * SH4DER_GLOW_ASPECT, dy = b.ly[gy] - sv;
+            const float t = sh4der_len2_(dx, dy) * (1.0f / (SH4DER_GLOW_RAY_REACH * SH4DER_GLOW_RAY_REACH));
+            base[gy][gx] = (1.0f - sh4der_glow_smooth_(t)) * sun_fade * b.a[gy][gx];
+            row_max[gy] = shz_fmaxf(row_max[gy], base[gy][gx]);
+        }
+    }
+    for (int i = 1; i <= rays && i <= 6; i++) {
+        const float wi = sh4der_glow_ray_weight(i) * total, s = sh4der_glow_ray_scale(i);
+        for (int layer = 0; layer < 4 && wi - (float)layer > 1.0f / 255.0f; layer++) {
+            const float z = FX_BLOOM_Z + 3.0f + 0.5f * (float)layer + 0.05f * (float)i;
+            for (int gy = 0; gy + 1 < b.ny; gy++) {
+                if (wi * shz_fmaxf(row_max[gy], row_max[gy + 1]) - (float)layer <= 1.0f / 255.0f) continue;   /* the whole strip 0 in this layer */
+                pvr_prim((void *)&g->hdr_big, sizeof(g->hdr_big));
+                for (int gx = 0; gx < b.nx; gx++)
+                    for (int k = 0; k < 2; k++) {
+                        const float cu = b.lx[gx], cv = b.ly[gy + k];
+                        pvr_vertex_t *vp = pvr_dr_target();   /* KOS direct render */
+                        vp->flags = gx == b.nx - 1 && k == 1 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+                        vp->x = cu * w;
+                        vp->y = cv * h;
+                        vp->z = z;
+                        sh4der_glow_ray_uv(s, su, sv, cu, cv, &vp->u, &vp->v);
+                        vp->argb = sh4der_glow_argb(wi * base[gy + k][gx] - (float)layer);   /* argb saturates to 0..1 */
+                        vp->oargb = 0;
+                        pvr_dr_commit(vp);
+                    }
+            }
+        }
+    }
 }
 
 void sh4der_fx_set_lens(int vignette, int grain, int focus, int ao, int visor) {
@@ -346,10 +524,14 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
     want_lens(row_vig, row_grain, row_focus && full_mode, row_ao, row_visor && full_mode);
     fx_t *s = fx;
     const uint64_t t0 = timer_us_gettime64();
-    const unsigned id = sh4der_frame_read(s->raw, s->dark, fb_w, fb_h);
+    const int glow_read = (row_bloom || row_rays) && s->bloom_ok;   /* the second sample a cell is the glow's source only: the eye, SH4FTS and the LENS page read raw (half the reads, Senior #303) */
+    const unsigned id = glow_read && row_read ? frame_read_pairs(s->raw, s->dark, fb_w, fb_h) : sh4der_frame_read(s->raw, glow_read ? s->dark : NULL, fb_w, fb_h);
     read_us = (uint32_t)(timer_us_gettime64() - t0);
-    static uint16_t read_frames;   /* once per boot of the rows: what the frame read cost (the rest of the effects is the frame profile's) */
-    if (++read_frames == 120u) printf("SH4DER FX: frame read %lu us (80 x 60 grid, two samples a cell)\n", (unsigned long)read_us);
+    static uint16_t read_frames;   /* once per boot of the rows and once per read mode: what the frame read cost (the rest of the effects is the frame profile's) */
+    static int read_mode = -1;
+    const int mode = glow_read ? 1 + row_read : 0;   /* 0: raw only, 1: two pixels 3 apart, 2: one word */
+    if (mode != read_mode) { read_mode = mode; read_frames = 0; }
+    if (++read_frames == 120u) printf("SH4DER FX: frame read %lu us (80 x 60 grid, %s)\n", (unsigned long)read_us, mode == 0 ? "one sample a cell" : mode == 1 ? "two samples a cell" : "one word a cell");
     unsigned sum = 0;
     uint16_t hist[SH4DER_LOOK_BINS] = { 0 };
     for (unsigned i = 0; i < SH4DER_FRAME_GRID_X * SH4DER_FRAME_GRID_Y; i++) {
@@ -407,6 +589,8 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
             sh4der_shafts_map(shade_buf, SH4DER_GLOW_TEX_W, s->raw, sun_u, sun_v, sh4der_shafts_depth(sh4der_fx_shafts_value(row_shafts), toward));
             sh4der_shafts_upload(&shafts_gpu, shade_buf);
             shade_dirty = 1;
+            pvr_poly_hdr_t *const sh[1] = { &shafts_gpu.hdr };
+            box_clip(sh, 1, w, h, 1);   /* #132 SH4FTS: the box too, always the hard tile edge (a multiply layer cannot fade to neutral by vertex colour) */
             sh4der_shafts_draw(&shafts_gpu, sun_u, sun_v, sh4der_shafts_scale(sh4der_fx_shafts_value(row_shafts)), w, h, FX_SHAFTS_Z);
         } else if (shade_dirty) {
             sh4der_shafts_clear(shade_buf, SH4DER_GLOW_TEX_W, SH4DER_GLOW_TEX_H);   /* no light in view: the map starts clean next time (once) */
@@ -419,12 +603,13 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
         /* A draw adds at most the map x 1: a strength past that is more passes. */
         s->bloom_now = SH4DER_GLOW_STRENGTH * sh4der_fx_bloom_value(row_bloom) * (s->layer_n && s->eye.gain < 1.0f ? shz_invf(s->eye.gain) : 1.0f);   /* the eye closed down: the glare grows */
         float left = row_bloom ? s->bloom_now : 0.0f;
-        drawn = left;
-        for (int pass = 0; left > 0.001f && pass < 3; pass++, left -= 1.0f)
-            sh4der_glow_draw_halo(&s->bloom, 0.0f, 0.0f, w, h, FX_BLOOM_Z + 0.75f * (float)pass, shz_fminf(left, 1.0f), SH4DER_GLOW_RADIUS, 0.0f);
+        drawn = shz_fminf(left, (float)sh4der_fx_halo_passes(row_halo));   /* #132: what the passes below can draw (a pass adds at most 1.0), the strength the next read unfeeds; outside the box nothing is drawn and the cells are never seen */
+        const int feathered = row_box && row_edge;   /* #132 BOX EDGE: the grid covers only the box, no tile clip */
+        pvr_poly_hdr_t *const bh[3] = { &s->bloom.hdr_big, &s->bloom.hdr_small, &s->bloom.hdr_darken };
+        box_clip(bh, 3, w, h, !feathered);   /* #132 the box (HARD edge: the PVR tile clip) */
+        if (drawn > 0.001f) halo_packed(&s->bloom, w, h, drawn, feathered);
         left = row_rays && sun_share > 0.0f ? sun_share * sh4der_fx_rays_value(row_rays) : 0.0f;
-        for (int pass = 0; left > 0.001f && pass < 4; pass++, left -= 1.0f)
-            sh4der_glow_draw_rays(&s->bloom, 0.0f, 0.0f, w, h, FX_BLOOM_Z + 3.0f + 0.5f * (float)pass, sun_u, sun_v, shz_fminf(left, 1.0f), 6);   /* 6 copies: a longer, smoother streak than the default 4 */
+        rays_merged(&s->bloom, w, h, sun_u, sun_v, shz_fminf(left, 4.0f), sh4der_fx_copies(row_copies), feathered);   /* the old four passes' cap; 6 copies (RAY COPIES, #132): a longer, smoother streak than the default 4 */
     }
     /* the LENS page: the read's grid through the library's own passes, under the HUD, over the glow */
     if (!s->dead) {
