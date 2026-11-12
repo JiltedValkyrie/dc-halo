@@ -1014,6 +1014,28 @@ void hud_game_help_message(int index) {
     hud_game_help(name);
 }
 
+/* #305: an objective message's '|n' continuation lines (a '\n' then spaces) join the line above with one space; each line that starts with a bullet (» as '>', or '>>')
+ * stays its own line without the bullet. In place, never longer: the pause panel wraps every '\n' line by words (menu_draw.c card_extra_wrapped). */
+static void objective_lines(char *s) {
+    char *w = s;
+    int start = 1;   /* at the start of a line */
+    for (const char *r = s; *r;) {
+        if (*r == '\n') {
+            const char *q = r + 1;
+            while (*q == ' ') q++;
+            if (*q == '>' || *q == 0) { if (w > s && w[-1] != '\n') *w++ = '\n'; start = 1; }
+            else if (w > s && w[-1] != '\n' && w[-1] != ' ') *w++ = ' ';
+            r = q;
+            continue;
+        }
+        if (start && (*r == '>' || *r == ' ')) { r++; continue; }
+        start = 0;
+        *w++ = *r++;
+    }
+    while (w > s && (w[-1] == '\n' || w[-1] == ' ')) w--;
+    *w = 0;
+}
+
 int hud_game_message_text(int index, char *out, int cap) {
     uint32_t size;
     const uint8_t *hmt = hud_game_ready() < 0 || index < 0 ? NULL : tag_blob(NULL, hmt_level_tag, &size);
@@ -1027,10 +1049,10 @@ int hud_game_message_text(int index, char *out, int cap) {
         char piece[RUN_TEXT];
         to_ascii(runs[i].text, runs[i].length, piece, sizeof(piece));
         const char *p = piece;
-        if (k == 0 && p[0] == '>') { p++; while (*p == ' ') p++; }   /* the » marker of the objective messages */
         k += snprintf(out + k, (size_t)(cap - k), "%s", p);
     }
-    return k > 0;
+    objective_lines(out);   /* the » markers and '|n' lines of the objective messages */
+    return out[0] != 0;
 }
 
 void hud_game_item(int string_index, int quantity, int ticks) {
