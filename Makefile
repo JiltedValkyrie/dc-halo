@@ -120,7 +120,8 @@ SERIAL_STAMP = build/serial_verbose_stamp.txt
 PVR_FX ?= $(SERIAL_VERBOSE)
 MATHFLAGS += -DDCE_PVR_FX=$(PVR_FX)
 ifeq ($(PVR_FX),1)
-OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/sh4der_lens.o build/sh4der_focus.o build/sh4der_visor.o build/pvr_fx.o
+# pvr_fx.o is already in OBJS (src/pvr_fx.c is in the src/*.c wildcard; it compiles to an empty object when PVR_FX_LIVE is 0): listing it again here made the PARITYTEST link fail with multiple definitions (found by the first b2 image build).
+OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/sh4der_lens.o build/sh4der_focus.o build/sh4der_visor.o
 endif
 $(SERIAL_STAMP): FORCE
 	@mkdir -p build
