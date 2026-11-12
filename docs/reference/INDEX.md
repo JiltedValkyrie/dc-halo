@@ -24,3 +24,4 @@ Asset pipeline, design overview, OpenCE traces, halo-64 notes, surveys, handoffs
 | REF-COLLPLAN | Collision plan (meeting ruling) | Phases, owners, gates for the collision speed-up (player exact, AI departures flagged) | LIVE 10-31 | 2026-10-31 | [COLLISION_PLAN.md](../archive/reference/COLLISION_PLAN.md) |
 | REF-GAPS-HIST | FEATURE_GAPS history | Old long tracker row text moved out of the tracker; append only | LIVING | 2026-11-07 | [FEATURE_GAPS_history.md](../archive/reference/FEATURE_GAPS_history.md) |
 | REF-SH4ZAM-B9 | SH4ZAM b9: bipmove and objcoll | Plan only for the two collision files left out of the b8 sweep | PLAN | 2026-11-08 | [SH4ZAM_B9_COLLISION.md](../archive/reference/SH4ZAM_B9_COLLISION.md) |
+| REF-SH4ZAM-FALCO | SH4ZAM perf cliff notes | Where the frame goes and which new SH4ZAM routines would pay, for Falco (Senior + Parity agree) | LIVING | 2026-11-12 | [SH4ZAM_PERF_CLIFFNOTES.md](../archive/reference/SH4ZAM_PERF_CLIFFNOTES.md) |
