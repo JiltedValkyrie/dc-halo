@@ -95,7 +95,8 @@ class PvrFx(unittest.TestCase):
         self.assertIn("if (half == ca_bad_half && n == ca_bad_n) return;", c)                           # not tried again until the request changes
         self.assertIn("#define FX_TAA_MOVING 0.30f", c)                                                  # still 68 %, moving 30 %
         level = read("src/level.c")
-        self.assertIn("!screen_wide && !screen_fsaa && crt_filter_mode() != 3 && !gallery_on", level)    # no wide, no AA 2X, no REC ROOM (the one stride register)
+        self.assertIn("!screen_wide && !screen_fsaa && crt_filter_mode() != 3 && fx_gallery_off()", level)    # no wide, no AA 2X, no REC ROOM (the one stride register)
+        self.assertIn("static int fx_gallery_off(void) { return !gallery_on; }", level)   # the gallery flag is read in this helper, not in render_world (test_gallery)
         self.assertIn("PROFILE_JOB(FP_PRESENT, sh4der_fx_scene_begin());", level)
         self.assertEqual(level.count("sh4der_fx_composite()"), 2)                                       # the split before the effects, and the never-left-in-the-texture guard
         self.assertIn("-yaw, pitch, focal * rscale", level)                                             # this game's yaw grows turning left
