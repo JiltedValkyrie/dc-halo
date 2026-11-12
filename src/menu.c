@@ -287,9 +287,9 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 10, 4, 5, 3, 4, 7, 2, 8, 8, 1 
 #endif
 #else
 #if PVR_FX_LIVE
-#define PVR_FX_TAB_ROWS { VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA },   /* SH4DER (#303): the library's frame effects, all OFF, this session only */ \
-    { VROW_FX_VIG, VROW_FX_GRAIN, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR },   /* LENS (#303 step 5) */
-#define PVR_FX_TAB_COUNTS 7, 5,
+#define PVR_FX_TAB_ROWS { VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },   /* SH4DER (#303): the library's frame effects, all OFF, this session only */ \
+    { VROW_FX_VIG, VROW_FX_GRAIN, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_READ },   /* LENS (#303 step 5; FRAME READ: the glow tab is full) */
+#define PVR_FX_TAB_COUNTS 11, 6,
 #else
 #define PVR_FX_TAB_ROWS
 #define PVR_FX_TAB_COUNTS
@@ -723,6 +723,11 @@ void menu_sanitize(menu_t *m) {
     m->video.fx_shafts = menu_dev_image && m->video.fx_shafts < SH4DER_FX_SHAFTS_STEPS ? m->video.fx_shafts : 0;
     m->video.fx_ca = menu_dev_image && m->video.fx_ca < SH4DER_FX_CA_STEPS ? m->video.fx_ca : 0;
     m->video.fx_taa = menu_dev_image && m->video.fx_taa < SH4DER_FX_TAA_STEPS ? m->video.fx_taa : 0;
+    m->video.fx_box = menu_dev_image && m->video.fx_box < SH4DER_FX_BOX_STEPS ? m->video.fx_box : 0;   /* #132 */
+    m->video.fx_edge = menu_dev_image && m->video.fx_edge < SH4DER_FX_EDGE_STEPS ? m->video.fx_edge : 0;
+    m->video.fx_copies = menu_dev_image && m->video.fx_copies < SH4DER_FX_COPIES_STEPS ? m->video.fx_copies : 0;
+    m->video.fx_halo = menu_dev_image && m->video.fx_halo < SH4DER_FX_HALO_STEPS ? m->video.fx_halo : 0;
+    m->video.fx_read = menu_dev_image && m->video.fx_read == 1;   /* #303 FRAME READ */
     m->video.fx_vig = menu_dev_image && m->video.fx_vig == 1;
     m->video.fx_grain = menu_dev_image && m->video.fx_grain == 1;
     m->video.fx_focus = menu_dev_image && m->video.fx_focus < SH4DER_FX_FOCUS_STEPS ? m->video.fx_focus : 0;
@@ -832,8 +837,13 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_FX_CA: return ends_at(v->fx_ca, SH4DER_FX_CA_STEPS);
         case VROW_FX_TAA: return ends_at(v->fx_taa, SH4DER_FX_TAA_STEPS);
         case VROW_FX_FOCUS: return ends_at(v->fx_focus, SH4DER_FX_FOCUS_STEPS);
+        case VROW_FX_BOX: return ends_at(v->fx_box, SH4DER_FX_BOX_STEPS);   /* #132 */
+        case VROW_FX_EDGE: return ends_at(v->fx_edge, SH4DER_FX_EDGE_STEPS);
+        case VROW_FX_COPIES: return ends_at(SH4DER_FX_COPIES_STEPS - 1 - v->fx_copies, SH4DER_FX_COPIES_STEPS);   /* stored inverted: RIGHT = more copies */
+        case VROW_FX_HALO: return ends_at(SH4DER_FX_HALO_STEPS - 1 - v->fx_halo, SH4DER_FX_HALO_STEPS);
         case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_FX_AO: case VROW_FX_VISOR: return 0u;   /* OFF / ON toggles */
         case VROW_FX_CURVE: return 0u;   /* a toggle: STRAIGHT / SQUARED */
+        case VROW_FX_READ: return 0u;    /* a toggle: 2 READS / 1 READ */
 #endif
         case VROW_FLASH_CARVE_START: return ends_at(menu_carve_start, MENU_CARVE_START_STEPS);   /* #293 */
         case VROW_FLASH_CARVE_END: return ends_at(menu_carve_end, MENU_CARVE_END_STEPS);
@@ -2498,6 +2508,35 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 *f = (uint8_t)to;
                 break;
             }
+            case VROW_FX_BOX:   /* #132: OFF, then the size 0.30 .. 1.00 of the screen, the first RIGHT / A lands on her box (0.65), LEFT / RIGHT step, A wraps; applies at once, never saved */
+                if (!menu_dev_image) return MENU_SILENT;
+                {
+                    const int from = m->video.fx_box;
+                    const int to = accept ? (from + 1) % SH4DER_FX_BOX_STEPS : from + ((movement & INPUT_LEFT) ? -1 : 1);
+                    if (to < 0 || to >= SH4DER_FX_BOX_STEPS) return MENU_SILENT;
+                    m->video.fx_box = (uint8_t)(from == 0 && to == 1 ? SH4DER_FX_BOX_DEFAULT_ON : to);
+                }
+                break;
+            case VROW_FX_EDGE:   /* #132: HARD (the tile edge), then a soft edge 0.05 .. 0.30 of the box; the first RIGHT / A lands on 0.10; applies at once, never saved */
+                if (!menu_dev_image) return MENU_SILENT;
+                {
+                    const int from = m->video.fx_edge;
+                    const int to = accept ? (from + 1) % SH4DER_FX_EDGE_STEPS : from + ((movement & INPUT_LEFT) ? -1 : 1);
+                    if (to < 0 || to >= SH4DER_FX_EDGE_STEPS) return MENU_SILENT;
+                    m->video.fx_edge = (uint8_t)(from == 0 && to == 1 ? SH4DER_FX_EDGE_DEFAULT_ON : to);
+                }
+                break;
+            case VROW_FX_COPIES: case VROW_FX_HALO: {   /* #132: a count, RIGHT = more, A steps up and wraps; stored inverted (0 = the old 6 copies / 3 passes) */
+                const int copies = video_tab_rows[m->video_tab][*row] == VROW_FX_COPIES;
+                uint8_t *f = copies ? &m->video.fx_copies : &m->video.fx_halo;
+                const int n = copies ? SH4DER_FX_COPIES_STEPS : SH4DER_FX_HALO_STEPS;
+                if (!menu_dev_image) return MENU_SILENT;
+                const int at = n - 1 - *f;
+                const int to = accept ? (at + 1) % n : at + ((movement & INPUT_LEFT) ? -1 : 1);
+                if (to < 0 || to >= n) return MENU_SILENT;
+                *f = (uint8_t)(n - 1 - to);
+                break;
+            }
             case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_FX_AO: case VROW_FX_VISOR: {   /* #303 step 5: OFF / ON, A or LEFT / RIGHT; applies at once, never saved */
                 const video_row_id_t tid = video_tab_rows[m->video_tab][*row];
                 uint8_t *t = tid == VROW_FX_VIG ? &m->video.fx_vig : tid == VROW_FX_GRAIN ? &m->video.fx_grain : tid == VROW_FX_AO ? &m->video.fx_ao : &m->video.fx_visor;
@@ -2516,6 +2555,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_FX_CURVE:   /* #303: STRAIGHT / SQUARED */
                 if (!menu_dev_image) return MENU_SILENT;
                 m->video.fx_curve = !m->video.fx_curve;
+                break;
+            case VROW_FX_READ:   /* #303: 2 READS / 1 READ a glow cell */
+                if (!menu_dev_image) return MENU_SILENT;
+                m->video.fx_read = !m->video.fx_read;
                 break;
 #endif
             case VROW_TOOL_DIRECT_FX:   /* #278: OFF / ON, A or LEFT / RIGHT; applies at once (level.c video_apply_options), never saved */

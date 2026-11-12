@@ -1,7 +1,7 @@
 #ifndef DCE_MENU_H
 #include "pvr_fx.h"   /* #303: PVR_FX_LIVE, the build switch (plain header) */
 #if PVR_FX_LIVE
-#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_VIG, VROW_FX_GRAIN, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR
+#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_VIG, VROW_FX_GRAIN, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ
 #else
 #define PVR_FX_ROW_ENUM
 #endif
@@ -147,6 +147,7 @@ typedef struct {
                            * settings.c neither saves nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
 #if PVR_FX_LIVE
     uint8_t fx_eye, fx_bloom, fx_rays, fx_curve, fx_shafts, fx_ca, fx_taa;
+    uint8_t fx_box, fx_edge, fx_copies, fx_halo, fx_read;   /* (last) #132 DEBUG > SH4DER BOX (0 OFF, 1..15 = size 0.30..1.00), RAY COPIES and GLOW PASSES (stored inverted: 0 = the old 6 copies / 3 passes, so a zeroed video_t keeps the old picture); this session only */
     uint8_t fx_vig, fx_grain, fx_focus, fx_ao, fx_visor;   /* (last) #303 DEBUG > LENS: VIGNETTE, GRAIN, FOCUS (0 OFF, 1 DISC, 2 BAND, 3 RECT), AO, VISOR (thermal): same rules as the SH4DER rows */   /* (last) #303 DEBUG > SH4DER EYE / BLOOM / RAYS / CURVE (dev images only): a step each (pvr_fx.h SH4DER_FX_*_STEPS, 0 = OFF, CURVE 0 = STRAIGHT). This session only:
                            * settings.c neither saves nor loads them, no preset sets them, a release image keeps them 0 (menu_sanitize): the release picture is byte-identical */
 #endif

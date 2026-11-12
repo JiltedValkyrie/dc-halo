@@ -1002,6 +1002,26 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "< %s >", on ? "ON" : "OFF");
             break;
         }
+        case VROW_FX_BOX:   /* #132 (dev images only): where the glow and rays may draw */
+            *label = "BOX";
+            *note = "Glow and rays only inside a middle box. Not saved.";
+            if (v->fx_box) snprintf(value, cap, "< %.2f >", (double)sh4der_fx_box_size(v->fx_box)); else snprintf(value, cap, "< OFF >");
+            break;
+        case VROW_FX_EDGE:   /* #132 (dev images only) */
+            *label = "BOX EDGE";
+            *note = "Soft edge for the box. Glow and rays only. Not saved.";
+            if (v->fx_edge) snprintf(value, cap, "< %.2f >", (double)sh4der_fx_edge_width(v->fx_edge)); else snprintf(value, cap, "< HARD >");
+            break;
+        case VROW_FX_COPIES:   /* #132 (dev images only) */
+            *label = "RAY COPIES";
+            *note = "More copies make longer rays. Not saved.";
+            snprintf(value, cap, "< %d >", sh4der_fx_copies(v->fx_copies));
+            break;
+        case VROW_FX_HALO:   /* #132 (dev images only) */
+            *label = "GLOW PASSES";
+            *note = "Extra passes add glow only above 1.00. Not saved.";
+            snprintf(value, cap, "< %d >", sh4der_fx_halo_passes(v->fx_halo));
+            break;
         case VROW_FX_FOCUS: {   /* #303 step 5 (dev images only) */
             static const char *const shapes[SH4DER_FX_FOCUS_STEPS] = { "OFF", "DISC", "BAND", "RECT" };
             *label = "FOCUS";
@@ -1013,6 +1033,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "BLOOM CURVE";
             *note = "How the glow starts: straight or squared. Not saved.";
             snprintf(value, cap, "< %s >", v->fx_curve ? "SQUARED" : "STRAIGHT");
+            break;
+        case VROW_FX_READ:   /* #303 (dev images only): the glow's source, two reads a cell or one */
+            *label = "FRAME READ";
+            *note = "1 READ uses less CPU; thin lines may glow. Not saved.";
+            snprintf(value, cap, "< %s >", v->fx_read ? "1 READ" : "2 READS");
             break;
 #endif
         case VROW_TOOL_THEATRE:   /* F-THEATRE (dev images only) */

@@ -125,6 +125,25 @@ class PvrFx(unittest.TestCase):
         self.assertEqual(level.count("sh4der_fx_composite()"), 2)                                       # the split before the effects, and the never-left-in-the-texture guard
         self.assertIn("-yaw, pitch, focal * rscale", level)                                             # this game's yaw grows turning left
 
+    def test_box_and_passes(self):   # #132: the BOX clip, RAY COPIES and GLOW PASSES (stored inverted: 0 = the old 6 copies / 3 passes)
+        h = read("src/pvr_fx.h")
+        for need in ("#define SH4DER_FX_BOX_STEPS 16", "#define SH4DER_FX_BOX_DEFAULT_ON 8", "0.25f + 0.05f * (float)s",
+                     "SH4DER_FX_COPIES_STEPS - s", "SH4DER_FX_HALO_STEPS - s"):
+            self.assertIn(need, h)
+        self.assertAlmostEqual(0.25 + 0.05 * 1, 0.30)
+        self.assertAlmostEqual(0.25 + 0.05 * 8, 0.65)    # her box
+        self.assertAlmostEqual(0.25 + 0.05 * 15, 1.00)
+        c = read("src/pvr_fx.c")
+        self.assertIn("drawn = shz_fminf(left, (float)sh4der_fx_halo_passes(row_halo));", c)   # the unfeed subtracts what the passes drew, not more
+        self.assertIn("clip.cmd = PVR_CMD_USERCLIP;", c)
+        self.assertIn("(mode << 16)", c)
+        self.assertIn("sh4der_fx_copies(row_copies)", c)
+        self.assertIn("{ VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },", read("src/menu.c"))
+        self.assertIn("#define PVR_FX_TAB_COUNTS 11, 6,", read("src/menu.c"))
+        self.assertIn("#define SH4DER_FX_EDGE_STEPS 7", h)   # BOX EDGE: HARD, then 0.05 .. 0.30 of the box
+        self.assertIn("static void feather_layer(", c)       # the glow and the rays as a grid that fades to 0 over the edge inside the box
+        self.assertIn("box_clip(sh, 1, w, h, 1);", c)         # SH4FTS: the hard tile edge only
+
     def test_lens_page(self):
         c = read("src/pvr_fx.c")
         self.assertIn("want_lens(row_vig, row_grain, row_focus && full_mode, row_ao, row_visor && full_mode);", c)   # focus and visor: the library's 640 x 480 pixels only
@@ -134,9 +153,36 @@ class PvrFx(unittest.TestCase):
         for need in ("GRAIN needs 8 KB of VRAM", "FOCUS needs 16 KB of VRAM and 16 KB of RAM", "AO needs 16 KB of VRAM and 40 KB of RAM", "VISOR needs about 20 KB of VRAM"):
             self.assertIn(need, c)   # each part: one row, idle
         menu = read("src/menu.c")
-        self.assertIn("{ VROW_FX_VIG, VROW_FX_GRAIN, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR },", menu)
+        self.assertIn("{ VROW_FX_VIG, VROW_FX_GRAIN, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_READ },", menu)
         self.assertIn("m->video.fx_focus = menu_dev_image && m->video.fx_focus < SH4DER_FX_FOCUS_STEPS ? m->video.fx_focus : 0;", menu)
         self.assertIn("sh4der_fx_set_lens(", read("src/level.c"))
+
+    def test_fill_merge(self):   # Senior #303: the halo packed and the rays merged into layers of at most 1.0 (same light, fewer full-screen layers), the glow's second read only for the glow
+        c = read("src/pvr_fx.c")
+        self.assertIn("if (drawn > 0.001f) halo_packed(&s->bloom, w, h, drawn, feathered);", c)
+        self.assertIn("rays_merged(&s->bloom, w, h, sun_u, sun_v, shz_fminf(left, 4.0f), sh4der_fx_copies(row_copies), feathered);", c)
+        self.assertNotIn("sh4der_glow_draw_rays(", c)   # the library's per-pass rays (24 layers at rays 4) are gone
+        self.assertIn("sh4der_frame_read(s->raw, glow_read ? s->dark : NULL, fb_w, fb_h)", c)
+        self.assertIn("vp->argb = sh4der_glow_argb(wi * base[gy + k][gx] - (float)layer);", c)
+        # the layers clamp(v - k, 0, 1) sum to v at every vertex (the PVR's colour is linear across a strip, so the strip sums too)
+        def layers(v): return [min(max(v - k, 0.0), 1.0) for k in range(4) if v - k > 1.0 / 255.0]
+        for v in (0.0, 0.2, 0.35 * 4, 0.21 * 4, 1.0, 2.5, 3.99):
+            self.assertAlmostEqual(sum(layers(v)), v if v > 1.0 / 255.0 else 0.0, places=6)
+        old = sum(1 for p in range(4)) * 6                   # rays 4, 6 copies: one layer a copy a pass
+        new = sum(len(layers(0.35 * 0.6 ** (i - 1) * 4.0)) for i in range(1, 7))
+        self.assertEqual((old, new), (24, 7))
+        def halo_layers(s): return sum(len(layers(s * 0.5)) for _ in range(2))   # the map and the shrink, RADIUS 0.5
+        self.assertEqual([halo_layers(s) for s in (1.0, 2.0, 3.0)], [2, 2, 4])     # was 2, 4, 6
+
+    def test_frame_read_row(self):   # FRAME READ (LENS tab): 2 READS (the library) or 1 READ (one 32-bit word a cell)
+        c = read("src/pvr_fx.c")
+        self.assertIn("glow_read && row_read ? frame_read_pairs(s->raw, s->dark, fb_w, fb_h)", c)
+        self.assertIn("const uint32_t two = *(const volatile uint32_t *)(row + (px & ~1u));", c)
+        self.assertIn("sh4der_fx_set_read(video && menu_dev_image ? video->fx_read : 0);", read("src/level.c"))
+        self.assertIn("m->video.fx_read = menu_dev_image && m->video.fx_read == 1;", read("src/menu.c"))
+        note = "1 READ uses less CPU; thin lines may glow. Not saved."
+        self.assertIn(note, read("src/menu_draw.c"))
+        self.assertLess(len(note), 60)
 
     def test_notes_are_short(self):
         draw = read("src/menu_draw.c")

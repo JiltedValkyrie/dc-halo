@@ -20572,9 +20572,9 @@ static void torch_draw(void) {
     if (verts_left <= 8u + SH4DER_TORCH_VERTS) return;
     if (!torch_ready) { sh4der_torch_headers(torch_hdr); torch_ready = 1; }
     float rx, ry;
-    sh4der_torch_radii(scr_sx * fsaa_x, scr_sy, sh4der_torch_tan_of_cos2(flashlight_look.cos2_outer), &rx, &ry);
-    const float w = (640.0f * rscale_x + 2.0f * scr_off) * fsaa_x, h = 480.0f * rscale;
-    const unsigned n = sh4der_torch_carve_mesh_to(torch_v, scr_cx * fsaa_x, scr_cy, rx, ry, k * dark, sh4der_torch_umax(scr_cx * fsaa_x, scr_cy, rx, ry, w, h));   /* out past the corners at any EDGE, field of view or screen width */
+    sh4der_torch_radii(scr_sx, scr_sy, sh4der_torch_tan_of_cos2(flashlight_look.cos2_outer), &rx, &ry);
+    const float w = 640.0f * rscale_x + 2.0f * scr_off, h = 480.0f * rscale;   /* #306: scr_cx, scr_sx and rscale_x already carry fsaa_x (video_setup_target): the vertex x space of AA 2X, 1280 wide; a second multiply by fsaa_x put the torch at the right edge, twice as wide as tall */
+    const unsigned n = sh4der_torch_carve_mesh_to(torch_v, scr_cx, scr_cy, rx, ry, k * dark, sh4der_torch_umax(scr_cx, scr_cy, rx, ry, w, h));   /* out past the corners at any EDGE, field of view or screen width */
     sh4der_torch_draw(&torch_hdr[0], torch_v, n, TORCH_Z);
     /* Her tuning (2026-11-11: "adjust the inner-outer radii, length of beam, and strength / colour"): every DEBUG > RENDER flashlight row reaches the torch. EDGE: the
      * circle (rx, ry above). CORE: the hot centre, its tangent over the edge's, so 14 / 30 degrees give the library's SH4DER_TORCH_HOT_U (the release rows, 14 / 22: 0.29). POWER: the
@@ -20582,7 +20582,7 @@ static void torch_draw(void) {
     const float c2o = flashlight_look.cos2_outer, c2i = c2o + shz_invf(flashlight_look.inv_cos2);
     const float hot_u = SH4DER_TORCH_HOT_U * sh4der_torch_tan_of_cos2(c2i) * shz_invf(sh4der_torch_tan_of_cos2(c2o)) * (1.0f / 0.43185f);   /* 0.43185: tan 14 / tan 30 degrees, the release rows */
     const float kb = shz_clampf(k * flashlight_look.strength * (1.0f / SH4DER_TORCH_NEAR_K), 0.0f, 1.5f);   /* against the library's strength, not the release one: SPOT C (0.85) keeps the x1.5 core she saw on b6 */
-    const unsigned nb = sh4der_torch_boost_mesh_core(torch_v, scr_cx * fsaa_x, scr_cy, rx, ry, kb, flashlight_look.tint_g, flashlight_look.tint_b, hot_u);
+    const unsigned nb = sh4der_torch_boost_mesh_core(torch_v, scr_cx, scr_cy, rx, ry, kb, flashlight_look.tint_g, flashlight_look.tint_b, hot_u);
     sh4der_torch_draw(&torch_hdr[1], torch_v, nb, TORCH_Z + 0.25f);
     verts_left -= n + nb;
     frame_vertices += n + nb;
@@ -20613,7 +20613,7 @@ static void expo_draw(void) {
             hdr_ready = 1;
         }
         const uint32_t g = expo_argb(expo.d);
-        const float w = (640.0f * rscale_x + 2.0f * scr_off) * fsaa_x, h = 480.0f * rscale;
+        const float w = 640.0f * rscale_x + 2.0f * scr_off, h = 480.0f * rscale;   /* #306: rscale_x already carries fsaa_x (the torch had the same double scale) */
         pvr_prim(&hdr, sizeof(hdr));
         for (int q = 0; q < 4; q++) {
             pvr_vertex_t v;
@@ -26173,6 +26173,8 @@ static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
 #if PVR_FX_LIVE
     sh4der_fx_set(video && menu_dev_image ? video->fx_eye : 0, video && menu_dev_image ? video->fx_bloom : 0, video && menu_dev_image ? video->fx_rays : 0, video && menu_dev_image ? video->fx_curve : 0, video && menu_dev_image ? video->fx_shafts : 0, video && menu_dev_image ? video->fx_ca : 0, video && menu_dev_image ? video->fx_taa : 0);   /* #303: a release image draws none */
+    sh4der_fx_set_box(video && menu_dev_image ? video->fx_box : 0, video && menu_dev_image ? video->fx_edge : 0, video && menu_dev_image ? video->fx_copies : 0, video && menu_dev_image ? video->fx_halo : 0);   /* #132 */
+    sh4der_fx_set_read(video && menu_dev_image ? video->fx_read : 0);   /* #303 FRAME READ */
     sh4der_fx_set_lens(video && menu_dev_image ? video->fx_vig : 0, video && menu_dev_image ? video->fx_grain : 0, video && menu_dev_image ? video->fx_focus : 0, video && menu_dev_image ? video->fx_ao : 0, video && menu_dev_image ? video->fx_visor : 0);
 #endif
     fx_direct = video && menu_dev_image && !mp_mode && video->direct_fx;   /* #278 DIRECT RENDER (dev images, the campaign, this session) */
