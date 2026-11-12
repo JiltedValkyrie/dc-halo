@@ -69,6 +69,14 @@ class WaterRows(unittest.TestCase):
         self.assertIn("if ((ng_grass || ng_snow) && verts_left > 12) draw_near_ground();", level)   # OFF: one test
         self.assertIn('video->shader_grass == NG_GRASS_PT && strstr(map_root(), "a30")', level)   # OFF, and every other map: the PT bin stays closed, pvr_init as before
         self.assertIn("if (!ng_pt_bin) return;", level)
+        # #302 (her pick): dense inner 84 tufts + 120 in the SOFT ring to 8 wu, the fade 3 to 8 (OpenCE rasterizer_xbox_detail_objects.c:603); GRASS PT keeps its 3 wu reach
+        self.assertIn("#define NG_TUFTS_INNER 84", level)
+        self.assertIn("#define NG_TUFTS_OUTER 120", level)
+        self.assertIn("#define NG_TUFT_BUILD 9.0f", level)
+        self.assertIn("#define NG_TUFT_FADE_NEAR 3.0f", level)
+        self.assertIn("#define NG_TUFT_FADE_FAR 8.0f", level)
+        self.assertIn("const int total = ng_tuft_count + (lit ? 0 : ng_tuft_outer);", level)   # PT: no outer ring
+        self.assertIn("detail_fade_init(NG_TUFT_REACH)   /* PT: as before */", level)
         for name in ("cell01_ground", "cell01_ground_highland", "shaders\\\\riverbed", "cell02_ground", "cell02_riverbed"):   # a30_a and a30_b have their own ground shaders
             self.assertIn(name, level)
         self.assertIn("ng_lists_free();   /* before the next BSP's hold", level)

@@ -23053,11 +23053,16 @@ static int bump_setup(const bsp_chunk *c) {
 #define NG_UNDER_RESERVE (8u * 1024u)   /* the test image's SOFT and LOW may take this far under the reserve (Lead 11-01, EXECUTIVEACTIONS.md); SHARP may not */
 #define NG_SHADERS 8
 #define NG_NEAR_TRIS 96
-#define NG_TUFTS 84
+#define NG_TUFTS_INNER 84   /* the tufts within NG_TUFT_INNER_R of the eye (as before #302) */
+#define NG_TUFTS_OUTER 120  /* #302, her pick: the SOFT ring from there to NG_TUFT_BUILD (the Xbox detail objects reach 8: OpenCE rasterizer_xbox_detail_objects.c:603) */
+#define NG_TUFTS (NG_TUFTS_INNER + NG_TUFTS_OUTER)
 #define NG_SHELL_REACH 6.0f   /* wu: shells gone here */
 #define NG_SHELL_BUILD 7.0f   /* wu: the list's reach, the draw's + one move */
-#define NG_TUFT_REACH 3.0f    /* wu: tufts gone here (OpenCE's a30 detail objects fade 3 to 8) */
-#define NG_TUFT_BUILD 4.0f
+#define NG_TUFT_REACH 3.0f    /* wu: GRASS PT tufts gone here (a PT blade cannot fade) */
+#define NG_TUFT_INNER_R 4.0f  /* wu: the inner tufts' list radius (was NG_TUFT_BUILD) */
+#define NG_TUFT_FADE_NEAR 3.0f   /* wu: SOFT tufts fade out from here ... */
+#define NG_TUFT_FADE_FAR 8.0f    /* wu: ... to nothing here (OpenCE's a30 detail objects fade 3 to 8) */
+#define NG_TUFT_BUILD 9.0f       /* wu: the outer ring's list radius, the draw's + one move */
 #define NG_MOVE_SQ 1.0f       /* wu squared: the lists are rebuilt when the eye has moved this far */
 #define NG_TILE 1.6f          /* wu: one repeat of a mask */
 typedef struct { float x, y, z, height, grey; } ng_tuft_t;
@@ -23071,7 +23076,7 @@ static uint32_t (*ng_tris)[3];  /* near triangles, absolute vertex indices; mall
 static float *ng_tri_d;
 static uint8_t ng_cap_logged;
 static ng_tuft_t *ng_tufts;
-static uint16_t ng_tri_count, ng_tuft_count;
+static uint16_t ng_tri_count, ng_tuft_count, ng_tuft_outer;   /* inner tufts [0, ng_tuft_count), outer ring [NG_TUFTS_INNER, NG_TUFTS_INNER + ng_tuft_outer) */
 static uint8_t ng_valid;
 static float ng_centre[2];
 static uint8_t ng_refused;       /* a row wants what this map cannot give: one line on screen, once a level */
@@ -23161,7 +23166,7 @@ static void ng_pictures_load(void) {
 static void ng_lists_free(void) {
     free(ng_tris); free(ng_tri_d); free(ng_tufts);
     ng_tris = NULL; ng_tri_d = NULL; ng_tufts = NULL;
-    ng_tri_count = ng_tuft_count = 0;
+    ng_tri_count = ng_tuft_count = ng_tuft_outer = 0;
     ng_valid = 0;
 }
 
@@ -23170,11 +23175,12 @@ static void ng_rebuild(int snow) {
     if (!ng_tris) ng_tris = malloc(NG_NEAR_TRIS * sizeof(*ng_tris));
     if (!ng_tri_d) ng_tri_d = malloc(NG_NEAR_TRIS * sizeof(*ng_tri_d));
     if (!snow && !ng_tufts) ng_tufts = malloc(NG_TUFTS * sizeof(*ng_tufts));
-    ng_tri_count = ng_tuft_count = 0;
+    ng_tri_count = ng_tuft_count = ng_tuft_outer = 0;
     ng_centre[0] = cam[0]; ng_centre[1] = cam[1];
     ng_valid = 1;
     if (!ng_tris || !ng_tri_d || (!snow && !ng_tufts)) return;
-    const float reach_sq = NG_SHELL_BUILD * NG_SHELL_BUILD, tuft_sq = NG_TUFT_BUILD * NG_TUFT_BUILD;
+    const float shell_sq = NG_SHELL_BUILD * NG_SHELL_BUILD, inner_sq = NG_TUFT_INNER_R * NG_TUFT_INNER_R, tuft_sq = NG_TUFT_BUILD * NG_TUFT_BUILD;
+    const float reach_sq = snow || shell_sq > tuft_sq ? shell_sq : tuft_sq;   /* tufts (grass only) reach further than the shells */
     for (uint32_t k = 0; k < counts[2]; k++) {
         const bsp_chunk *c = &chunks[k];
         const uint32_t shader = materials[c->material].shader;
@@ -23202,7 +23208,8 @@ static void ng_rebuild(int snow) {
                 const shz_vec3_t normal = shz_vec3_cross(shz_vec3_init(b->x - a->x, b->y - a->y, b->z - a->z), shz_vec3_init(d->x - a->x, d->y - a->y, d->z - a->z));
                 if (normal.z * normal.z < 0.25f * shz_vec3_magnitude_sqr(normal)) continue;   /* steeper than 60 degrees: a wall of the same shader has no grass, no crust */
                 int slot = -1;
-                if (ng_tri_count < NG_NEAR_TRIS) slot = ng_tri_count++;
+                if (near_d > shell_sq) { if (snow) continue; }   /* past the shells' reach: tufts only */
+                else if (ng_tri_count < NG_NEAR_TRIS) slot = ng_tri_count++;
                 else {
                     if (!ng_cap_logged) { ng_cap_logged = 1; printf("SHADERS: near triangle cap %d reached, keeping the nearest\n", NG_NEAR_TRIS); }
                     int far = 0;
@@ -23220,16 +23227,19 @@ static void ng_rebuild(int snow) {
                 const int32_t cx0 = (int32_t)shz_floorf(shz_fmaxf(lox, cam[0] - NG_TUFT_BUILD) / NG_CELL), cx1 = (int32_t)shz_floorf(shz_fminf(hix, cam[0] + NG_TUFT_BUILD) / NG_CELL);
                 const int32_t cy0 = (int32_t)shz_floorf(shz_fmaxf(loy, cam[1] - NG_TUFT_BUILD) / NG_CELL), cy1 = (int32_t)shz_floorf(shz_fminf(hiy, cam[1] + NG_TUFT_BUILD) / NG_CELL);
                 const float inv = shz_invf(det);
-                for (int32_t cy = cy0; cy <= cy1 && ng_tuft_count < NG_TUFTS; cy++)
-                    for (int32_t cx = cx0; cx <= cx1 && ng_tuft_count < NG_TUFTS; cx++) {
+                for (int32_t cy = cy0; cy <= cy1 && (ng_tuft_count < NG_TUFTS_INNER || ng_tuft_outer < NG_TUFTS_OUTER); cy++)
+                    for (int32_t cx = cx0; cx <= cx1 && (ng_tuft_count < NG_TUFTS_INNER || ng_tuft_outer < NG_TUFTS_OUTER); cx++) {
                         float dx, dy, height;
                         if (!ng_tuft(cx, cy, &dx, &dy, &height)) continue;
                         const float px = (float)cx * NG_CELL + dx, py = (float)cy * NG_CELL + dy;
                         const float rx = px - cam[0], ry = py - cam[1];
-                        if (shz_vec2_magnitude_sqr(shz_vec2_init(rx, ry)) > tuft_sq) continue;
+                        const float rr = shz_vec2_magnitude_sqr(shz_vec2_init(rx, ry));
+                        if (rr > tuft_sq) continue;
+                        const int outer = rr > inner_sq;
+                        if (outer ? ng_tuft_outer >= NG_TUFTS_OUTER || !ng_tuft_far(cx, cy) : ng_tuft_count >= NG_TUFTS_INNER) continue;
                         const float u = ((px - a->x) * e2y - (py - a->y) * e2x) * inv, v = ((py - a->y) * e1x - (px - a->x) * e1y) * inv;
                         if (u < 0.0f || v < 0.0f || u + v > 1.0f) continue;
-                        ng_tuft_t *t = &ng_tufts[ng_tuft_count++];
+                        ng_tuft_t *t = &ng_tufts[outer ? NG_TUFTS_INNER + ng_tuft_outer++ : ng_tuft_count++];
                         t->x = px; t->y = py; t->z = a->z + u * (b->z - a->z) + v * (d->z - a->z);
                         t->height = height;
                         t->grey = (float)(((a->argb >> 16) & 255u) + ((a->argb >> 8) & 255u) + (a->argb & 255u)) * (1.0f / 765.0f);
@@ -23276,11 +23286,15 @@ static void ng_draw_tufts(const ng_picture_t *pic, int lit) {
     const float half = 0.05f;
     pvr_prim(&pic->hdr, sizeof(pic->hdr));
     shz_xmtrx_load_3x4(&view_mat);
-    for (int t = 0; t < ng_tuft_count && verts_left > 12; t++) {
+    const detail_fade_t fade = lit ? detail_fade_init(NG_TUFT_REACH)   /* PT: as before */
+                                   : (detail_fade_t){ 1.0f / (NG_TUFT_FADE_FAR - NG_TUFT_FADE_NEAR), -NG_TUFT_FADE_NEAR / (NG_TUFT_FADE_FAR - NG_TUFT_FADE_NEAR) };   /* #302 SOFT: f 0 at 3 wu, 1 at 8 */
+    const int total = ng_tuft_count + (lit ? 0 : ng_tuft_outer);
+    for (int n = 0; n < total && verts_left > 12; n++) {
+        const int t = n < ng_tuft_count ? n : NG_TUFTS_INNER + (n - ng_tuft_count);
         const ng_tuft_t *tuft = &ng_tufts[t];
         const shz_vec3_t b = shz_xmtrx_transform_point3(shz_vec3_init(tuft->x, tuft->y, tuft->z));
         const float r = shz_vec3_magnitude(b);
-        const float f = detail_fade_at(detail_fade_init(NG_TUFT_REACH), r);
+        const float f = detail_fade_at(fade, r);
         if (f >= 1.0f || b.z < near_z) continue;
         const shz_vec3_t top = shz_xmtrx_transform_point3(shz_vec3_init(tuft->x, tuft->y, tuft->z + tuft->height * (1.0f - f)));
         const float wind = shz_sinf(fx_time * 2.0f + tuft->x * 3.0f + tuft->y * 2.0f) * 0.008f;

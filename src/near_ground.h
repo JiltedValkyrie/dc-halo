@@ -31,6 +31,10 @@ static inline int ng_tuft(int32_t ix, int32_t iy, float *dx, float *dy, float *h
     return 1;
 }
 
+/* #302: the SOFT ring (past the inner tufts) keeps this share of the tufts, by the cell's own hash: 43 % of 1.6 per wu^2 = 0.69, her 120 over 3..8 wu (173 wu^2) */
+#define NG_TUFT_FAR_KEEP 43
+static inline int ng_tuft_far(int32_t ix, int32_t iy) { return ng_hash(ix + 7919, iy - 104729) % 100u < NG_TUFT_FAR_KEEP; }
+
 static inline uint16_t ng_grey565(int g) {
     if (g < 0) g = 0;
     if (g > 255) g = 255;

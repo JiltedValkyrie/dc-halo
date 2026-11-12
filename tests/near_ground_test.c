@@ -15,6 +15,21 @@ int main(void) {
             assert(ng_tuft(x, y, &dx2, &dy2, &h2) && dx2 == dx && dy2 == dy && h2 == h);   /* the same blades every visit */
         }
     assert(count > cells * 3 / 10 && count < cells / 2);
+    /* #302: the SOFT ring keeps NG_TUFT_FAR_KEEP % of the tufts: about 0.64 tufts per wu^2 (her 120 over the 3..8 wu ring of 173 wu^2 is 0.69), the same cells every visit */
+    {
+        int far_kept = 0, tufts = 0;
+        for (int y = -100; y < 100; y++)
+            for (int x = -100; x < 100; x++) {
+                float dx, dy, h;
+                if (!ng_tuft(x, y, &dx, &dy, &h)) continue;
+                tufts++;
+                far_kept += ng_tuft_far(x, y);
+                assert(ng_tuft_far(x, y) == ng_tuft_far(x, y));
+            }
+        assert(far_kept * 100 > tufts * (NG_TUFT_FAR_KEEP - 6) && far_kept * 100 < tufts * (NG_TUFT_FAR_KEEP + 6));
+        const float per_wu2 = (float)far_kept / (200.0f * 200.0f * NG_CELL * NG_CELL);
+        assert(per_wu2 > 0.55f && per_wu2 < 0.80f);
+    }
     uint16_t mask[NG_MASK_SIDE * NG_MASK_SIDE], mask2[NG_MASK_SIDE * NG_MASK_SIDE], soft[NG_BLADE_SIDE * NG_BLADE_SIDE], pt[NG_BLADE_SIDE * NG_BLADE_SIDE];
     ng_mask(mask, 60, 1);
     ng_mask(mask2, 60, 2);
