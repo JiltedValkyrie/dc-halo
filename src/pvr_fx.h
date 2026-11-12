@@ -20,30 +20,29 @@
 #endif
 
 /* The rows' steps: 0 is OFF (CURVE: straight). The first ON step of each is her demo preset. */
-#define SH4DER_FX_EYE_STEPS 4      /* OFF, 0.25 (her preset), 0.50, 1.00 */
-#define SH4DER_FX_BLOOM_STEPS 4    /* OFF, 0.50, 1.00 (her preset), 1.50 */
-#define SH4DER_FX_RAYS_STEPS 4     /* OFF, 0.50, 1.00 (her preset), 2.00 */
-#define SH4DER_FX_SHAFTS_STEPS 4   /* OFF, 0.50 (her preset), 1.00, 2.00 */
+#define SH4DER_FX_EYE_STEPS 21     /* OFF, then 0.05 .. 1.00 in 0.05 steps (her preset 0.25 = step 5) */
+#define SH4DER_FX_BLOOM_STEPS 31   /* OFF, then 0.05 .. 1.50 in 0.05 steps (her preset 1.00 = step 20) */
+#define SH4DER_FX_RAYS_STEPS 41    /* OFF, then 0.05 .. 2.00 in 0.05 steps (her preset 1.00 = step 20) */
+#define SH4DER_FX_SHAFTS_STEPS 41  /* OFF, then 0.05 .. 2.00 in 0.05 steps (her preset 0.50 = step 10) */
 #define SH4DER_FX_CA_STEPS 4       /* OFF, 1.00 (her preset: red and blue 3 px apart in the corner), 2.00, 4.00 */
 #define SH4DER_FX_TAA_STEPS 4      /* OFF, 0.90 (her preset, dynamic 68 % still / 30 % moving), 0.60, 0.30 */
 #define SH4DER_FX_FOCUS_STEPS 4    /* OFF, DISC (the scope), BAND (tilt-shift), RECT (a close-up subject) */
 #define SH4DER_FX_CURVE_STEPS 2    /* STRAIGHT (her default), SQUARED: the threshold stays 0.80 */
-#define SH4DER_FX_EYE_DEFAULT_ON 1     /* the step the A button / first RIGHT lands on: her preset */
-#define SH4DER_FX_BLOOM_DEFAULT_ON 2
-#define SH4DER_FX_RAYS_DEFAULT_ON 2
+#define SH4DER_FX_EYE_DEFAULT_ON 5     /* the step the A button / first RIGHT lands on: her preset */
+#define SH4DER_FX_BLOOM_DEFAULT_ON 20
+#define SH4DER_FX_RAYS_DEFAULT_ON 20
 
-static const float SH4DER_FX_EYE_LEVEL[SH4DER_FX_EYE_STEPS] = { 0.0f, 0.25f, 0.50f, 1.00f };
-static const float SH4DER_FX_BLOOM_LEVEL[SH4DER_FX_BLOOM_STEPS] = { 0.0f, 0.50f, 1.00f, 1.50f };
-static const float SH4DER_FX_RAYS_LEVEL[SH4DER_FX_RAYS_STEPS] = { 0.0f, 0.50f, 1.00f, 2.00f };
-static const float SH4DER_FX_SHAFTS_LEVEL[SH4DER_FX_SHAFTS_STEPS] = { 0.0f, 0.50f, 1.00f, 2.00f };
-static inline float sh4der_fx_shafts_value(int s) { return SH4DER_FX_SHAFTS_LEVEL[s >= 0 && s < SH4DER_FX_SHAFTS_STEPS ? s : 0]; }
+/* EYE, BLOOM, RAYS and SH4FTS: the level is the step over 20 (0.05 per step, exact for 0.25 / 0.50 / 1.00 / 1.50 / 2.00); a step outside the row reads as OFF. */
+#define SH4DER_FX_STEP_DIV 20.0f
+static inline float sh4der_fx_ladder(int s, int steps) { return s > 0 && s < steps ? (float)s / SH4DER_FX_STEP_DIV : 0.0f; }
+static inline float sh4der_fx_shafts_value(int s) { return sh4der_fx_ladder(s, SH4DER_FX_SHAFTS_STEPS); }
 static const float SH4DER_FX_CA_LEVEL[SH4DER_FX_CA_STEPS] = { 0.0f, 1.00f, 2.00f, 4.00f };
 static const float SH4DER_FX_TAA_LEVEL[SH4DER_FX_TAA_STEPS] = { 0.0f, 0.90f, 0.60f, 0.30f };
 static inline float sh4der_fx_ca_value(int s) { return SH4DER_FX_CA_LEVEL[s >= 0 && s < SH4DER_FX_CA_STEPS ? s : 0]; }
 static inline float sh4der_fx_taa_value(int s) { return SH4DER_FX_TAA_LEVEL[s >= 0 && s < SH4DER_FX_TAA_STEPS ? s : 0]; }
-static inline float sh4der_fx_eye_value(int s) { return SH4DER_FX_EYE_LEVEL[s >= 0 && s < SH4DER_FX_EYE_STEPS ? s : 0]; }
-static inline float sh4der_fx_bloom_value(int s) { return SH4DER_FX_BLOOM_LEVEL[s >= 0 && s < SH4DER_FX_BLOOM_STEPS ? s : 0]; }
-static inline float sh4der_fx_rays_value(int s) { return SH4DER_FX_RAYS_LEVEL[s >= 0 && s < SH4DER_FX_RAYS_STEPS ? s : 0]; }
+static inline float sh4der_fx_eye_value(int s) { return sh4der_fx_ladder(s, SH4DER_FX_EYE_STEPS); }
+static inline float sh4der_fx_bloom_value(int s) { return sh4der_fx_ladder(s, SH4DER_FX_BLOOM_STEPS); }
+static inline float sh4der_fx_rays_value(int s) { return sh4der_fx_ladder(s, SH4DER_FX_RAYS_STEPS); }
 
 /* The rows' steps, from video_apply_options (this session only). */
 void sh4der_fx_set(int eye, int bloom, int rays, int curve, int shafts, int ca, int taa);

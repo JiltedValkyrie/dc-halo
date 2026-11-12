@@ -37,10 +37,6 @@ void sh4der_lens_grain(uint32_t frame, float w, float h);
 #define FX_THERMAL_Z 437.0f
 #define FX_BLACK_FRAMES 60   /* reads this dark in a row: the emulator hands the CPU a black frame (#277): the effects idle */
 
-#define eye_level SH4DER_FX_EYE_LEVEL
-#define bloom_level SH4DER_FX_BLOOM_LEVEL
-#define rays_level SH4DER_FX_RAYS_LEVEL
-#define shafts_level SH4DER_FX_SHAFTS_LEVEL
 
 typedef struct {
     uint16_t raw[SH4DER_FRAME_GRID_X * SH4DER_FRAME_GRID_Y];    /* the read, one sample a cell (the eye's histogram) */
@@ -375,7 +371,7 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
     const int eye_on = row_eye && !s->dead && !torch_lit;   /* the torch lit: the eye holds (the demo) */
     s->layer_n = 0;
     if (eye_on) {
-        const float e = eye_level[row_eye];   /* the eye's strength: how far it over-shoots and how far it opens */
+        const float e = sh4der_fx_eye_value(row_eye);   /* the eye's strength: how far it over-shoots and how far it opens */
         s->params.transient = SH4DER_LOOK_TRANSIENT * e;
         s->params.open = SH4DER_LOOK_OPEN * e;
         s->params.gain_hi = shz_fminf(1.0f + (SH4DER_LOOK_GAIN_HI - 1.0f) * e, 2.0f);
@@ -408,10 +404,10 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
     if (row_shafts && shafts_ok && shade_buf) {   /* the read's dark cells cast away from the light (the demo's order: under the eye's layers and the glow) */
         const float toward = sun_share > 0.0f && !s->dead ? sh4der_shafts_toward(sun_facing) : 0.0f;
         if (toward > 0.01f) {
-            sh4der_shafts_map(shade_buf, SH4DER_GLOW_TEX_W, s->raw, sun_u, sun_v, sh4der_shafts_depth(shafts_level[row_shafts], toward));
+            sh4der_shafts_map(shade_buf, SH4DER_GLOW_TEX_W, s->raw, sun_u, sun_v, sh4der_shafts_depth(sh4der_fx_shafts_value(row_shafts), toward));
             sh4der_shafts_upload(&shafts_gpu, shade_buf);
             shade_dirty = 1;
-            sh4der_shafts_draw(&shafts_gpu, sun_u, sun_v, sh4der_shafts_scale(shafts_level[row_shafts]), w, h, FX_SHAFTS_Z);
+            sh4der_shafts_draw(&shafts_gpu, sun_u, sun_v, sh4der_shafts_scale(sh4der_fx_shafts_value(row_shafts)), w, h, FX_SHAFTS_Z);
         } else if (shade_dirty) {
             sh4der_shafts_clear(shade_buf, SH4DER_GLOW_TEX_W, SH4DER_GLOW_TEX_H);   /* no light in view: the map starts clean next time (once) */
             shade_dirty = 0;
@@ -421,12 +417,12 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
     float drawn = 0.0f;
     if (map_on && s->bloom_have) {
         /* A draw adds at most the map x 1: a strength past that is more passes. */
-        s->bloom_now = SH4DER_GLOW_STRENGTH * bloom_level[row_bloom] * (s->layer_n && s->eye.gain < 1.0f ? shz_invf(s->eye.gain) : 1.0f);   /* the eye closed down: the glare grows */
+        s->bloom_now = SH4DER_GLOW_STRENGTH * sh4der_fx_bloom_value(row_bloom) * (s->layer_n && s->eye.gain < 1.0f ? shz_invf(s->eye.gain) : 1.0f);   /* the eye closed down: the glare grows */
         float left = row_bloom ? s->bloom_now : 0.0f;
         drawn = left;
         for (int pass = 0; left > 0.001f && pass < 3; pass++, left -= 1.0f)
             sh4der_glow_draw_halo(&s->bloom, 0.0f, 0.0f, w, h, FX_BLOOM_Z + 0.75f * (float)pass, shz_fminf(left, 1.0f), SH4DER_GLOW_RADIUS, 0.0f);
-        left = row_rays && sun_share > 0.0f ? sun_share * rays_level[row_rays] : 0.0f;
+        left = row_rays && sun_share > 0.0f ? sun_share * sh4der_fx_rays_value(row_rays) : 0.0f;
         for (int pass = 0; left > 0.001f && pass < 4; pass++, left -= 1.0f)
             sh4der_glow_draw_rays(&s->bloom, 0.0f, 0.0f, w, h, FX_BLOOM_Z + 3.0f + 0.5f * (float)pass, sun_u, sun_v, shz_fminf(left, 1.0f), 6);   /* 6 copies: a longer, smoother streak than the default 4 */
     }

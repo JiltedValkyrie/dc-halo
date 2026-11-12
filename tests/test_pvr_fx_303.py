@@ -9,6 +9,27 @@ def read(p):
     return (ROOT / p).read_text(encoding="utf-8").replace("\r\n", "\n")
 
 
+class Ladder(unittest.TestCase):
+    def test_ladder_values(self):
+        # step / 20 in float: the old stops 0.25 0.50 1.00 1.50 2.00 are exact, the ends are the old maximums, a step past the row is OFF
+        import struct
+        f32 = lambda x: struct.unpack("f", struct.pack("f", x))[0]
+        value = lambda s, steps: f32(f32(s) / f32(20.0)) if 0 < s < steps else 0.0
+        for steps, top, stops in ((21, 1.00, (5, 10, 20)), (31, 1.50, (10, 20, 30)), (41, 2.00, (10, 20, 40))):
+            self.assertEqual(value(steps - 1, steps), top)
+            self.assertEqual(value(steps, steps), 0.0)
+            self.assertEqual([value(k, steps) for k in stops], [k * 0.05 if k % 2 == 0 and False else k / 20 for k in stops])
+        self.assertEqual(value(5, 21), 0.25)
+        self.assertEqual(value(1, 41), f32(0.05))
+
+    def test_no_old_tables(self):
+        h, c = read("src/pvr_fx.h"), read("src/pvr_fx.c")
+        for name in ("EYE", "BLOOM", "RAYS", "SHAFTS"):
+            self.assertNotIn("SH4DER_FX_%s_LEVEL" % name, h + c)
+        for name in ("eye", "bloom", "rays", "shafts"):
+            self.assertIn("sh4der_fx_%s_value(row_%s)" % (name, name), c)
+
+
 class PvrFx(unittest.TestCase):
     def test_rows_are_off_and_release_forces_them_off(self):
         menu = read("src/menu.c")
@@ -20,13 +41,16 @@ class PvrFx(unittest.TestCase):
 
     def test_her_demo_presets(self):
         h = read("src/pvr_fx.h")
-        self.assertIn("SH4DER_FX_EYE_LEVEL[SH4DER_FX_EYE_STEPS] = { 0.0f, 0.25f, 0.50f, 1.00f }", h)      # EYE 0.25
-        self.assertIn("SH4DER_FX_BLOOM_LEVEL[SH4DER_FX_BLOOM_STEPS] = { 0.0f, 0.50f, 1.00f, 1.50f }", h)   # BLOOM 1.00
-        self.assertIn("SH4DER_FX_RAYS_LEVEL[SH4DER_FX_RAYS_STEPS] = { 0.0f, 0.50f, 1.00f, 2.00f }", h)     # RAYS 1.00
+        for name, steps, preset in (("EYE", 21, 5), ("BLOOM", 31, 20), ("RAYS", 41, 20), ("SHAFTS", 41, 10)):   # 0.05 per step (her 11-12 ask): the old maximums, every old stop reachable
+            self.assertIn("#define SH4DER_FX_%s_STEPS %d " % (name, steps), h)
+        self.assertIn("#define SH4DER_FX_EYE_DEFAULT_ON 5 ", h)        # EYE 0.25
+        self.assertIn("#define SH4DER_FX_BLOOM_DEFAULT_ON 20", h)      # BLOOM 1.00
+        self.assertIn("#define SH4DER_FX_RAYS_DEFAULT_ON 20", h)       # RAYS 1.00
+        self.assertIn("(float)s / SH4DER_FX_STEP_DIV", h)
+        self.assertEqual(h.count("SH4DER_FX_STEP_DIV 20.0f"), 1)
         c = read("src/pvr_fx.c")
         self.assertIn("sh4der_glow_curve(fx->bloom.lut, 0.80f, row_curve);", c)                             # CURVE straight 0.80
         self.assertIn("fx->bloom.keep = 128;", c)
-        self.assertIn("SH4DER_FX_SHAFTS_LEVEL[SH4DER_FX_SHAFTS_STEPS] = { 0.0f, 0.50f, 1.00f, 2.00f }", h)   # SH4FTS 0.50
 
     def test_frame_order_and_stamp_last(self):
         level = read("src/level.c")
@@ -77,7 +101,7 @@ class PvrFx(unittest.TestCase):
 
     def test_sh4fts(self):
         c = read("src/pvr_fx.c")
-        self.assertIn("sh4der_shafts_map(shade_buf, SH4DER_GLOW_TEX_W, s->raw, sun_u, sun_v, sh4der_shafts_depth(shafts_level[row_shafts], toward));", c)
+        self.assertIn("sh4der_shafts_map(shade_buf, SH4DER_GLOW_TEX_W, s->raw, sun_u, sun_v, sh4der_shafts_depth(sh4der_fx_shafts_value(row_shafts), toward));", c)
         self.assertIn("sh4der_shafts_clear(shade_buf, SH4DER_GLOW_TEX_W, SH4DER_GLOW_TEX_H);   /* no light in view", c)   # cleared once
         self.assertIn("memalign(32, SH4DER_GLOW_TEX_W * SH4DER_GLOW_TEX_H * 2u)", c)    # the upload's 32 byte alignment
         self.assertIn("SH4FTS needs 16 KB of VRAM and 16 KB of RAM", c)                  # the fail row
