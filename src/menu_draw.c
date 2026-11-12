@@ -151,6 +151,7 @@ typedef struct {
     const char *note;            /* SMALL, wrapped */
     const char *note_dim;        /* F-CONTRACT-LEDGER-DIM (Gouache): a second note run drawn right after the note in the mute colour (a contract brief's Enemy / Hold ledger under the order lines) */
     const char *extra_title, *extra;   /* a second block under the note (the pause menu's objective) */
+    int extra_lines;             /* #305: every '\n' of extra starts a line of its own, each wrapped by words at the width (the objective's bullets) */
     const char *status;          /* the last line of the card, faint (the VMU save result) */
     uint32_t status_colour;
     int foot;                    /* the note and status stop above this baseline (FEET FIRST VIDEO: MEMORY under the card), 0: the card's bottom */
@@ -527,6 +528,21 @@ static int card_extra_lines(const mw_sink_t *s, int x, int y, const char *text, 
 #else
 #define CARD_EXTRA(s, x, y, t, w, lead, bottom) mw_wrap_fit(s, MW_FONT_SMALL, x, y, t, MW_WHITE, w, lead, bottom, 100, 70)
 #endif
+/* #305: an extra whose '\n' lines (the objective's bullets) each wrap by words at the width, one after the other; returns the height of all of them. */
+static int card_extra_wrapped(const mw_sink_t *s, int x, int y, const char *text, int w, int lead, int bottom) {
+    char seg[160];
+    int h = 0;
+    while (*text) {
+        const char *e = strchr(text, '\n');
+        size_t len = e ? (size_t)(e - text) : strlen(text);
+        if (len >= sizeof seg) len = sizeof seg - 1;
+        memcpy(seg, text, len); seg[len] = 0;
+        if (len) h += mw_wrap_fit(s, MW_FONT_SMALL, x, y + h, seg, MW_WHITE, w, lead, bottom, 100, 70);
+        text = e ? e + 1 : text + strlen(text);
+    }
+    return h;
+}
+#define CARD_EXTRA_OF(c, s, x, y, t, w, lead, bottom) ((c)->extra_lines ? card_extra_wrapped(s, x, y, t, w, lead, bottom) : CARD_EXTRA(s, x, y, t, w, lead, bottom))
 /* A card's status line (Gouache 11-05): never smaller, never "...". At the normal small size on one line; when it does not fit, a second line below it (`lead` lower) if that
  * baseline is at or above `bottom`; when two lines do not fit, the message is cut at a word and the first words (the count of SUPPLY) stay. Returns the lines drawn. */
 static int status_lines(const mw_sink_t *s, int x, int base, const char *text, uint32_t argb, int w, int lead, int bottom) {
@@ -588,7 +604,7 @@ static void card_draw(const page_t *p, const card_t *c) {
         if (c->extra && c->extra[0] && ey + 16 + 14 <= PANEL_FOOT_RULE - 4) {   /* no room under a full list: the block goes (the note and the footer keep theirs) */
             const int y = ey;
             mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, y, c->extra_title ? c->extra_title : "", MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 100, 70, 0);   /* the longest title (the adapter warning) fits the column */
-            CARD_EXTRA(s, PANEL_TEXT_X, y + 16, c->extra, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8);
+            CARD_EXTRA_OF(c, s, PANEL_TEXT_X, y + 16, c->extra, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8);
         }
         return;
     }
@@ -653,7 +669,7 @@ static void card_draw(const page_t *p, const card_t *c) {
     }
     if (c->extra && c->extra[0]) {
         if (c->extra_title) { mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra_title, MW_MUTE, CARD_W, 100, 80, 0); y += 22; }
-        y += CARD_EXTRA(s, CARD_X, c->extra_title ? y + 6 : y - 6, c->extra, CARD_W, 20, CARD_BOTTOM - 26);
+        y += CARD_EXTRA_OF(c, s, CARD_X, c->extra_title ? y + 6 : y - 6, c->extra, CARD_W, 20, CARD_BOTTOM - 26);
     }
     if (c->status && c->status[0]) status_lines(s, CARD_X, y + 6, c->status, c->status_colour ? c->status_colour : MW_MUTE, CARD_W, 20, CARD_BOTTOM - 6);
 }
@@ -3315,7 +3331,7 @@ static void page_pause(page_t *p, const menu_t *m) {
     for (int i = 0; i < PAUSE_ROWS; i++) list_row(p, i, labels[i], NULL, i == m->pause_row);
     card_t c = { 0 };   /* pass 2 G2: no repeated title, the panel is the note and the OBJECTIVE */
     c.note = notes[m->pause_row];
-    if (m->objective[0]) { c.extra_title = "OBJECTIVE"; c.extra = m->objective; }
+    if (m->objective[0]) { c.extra_title = "OBJECTIVE"; c.extra = m->objective; c.extra_lines = 1; }
     if (m->pause_save_result[0]) { c.status = m->pause_save_result; c.status_colour = strstr(m->pause_save_result, "not saved") ? MW_WARN : 0; }   /* #79: the SAVE row's result line */
     card_draw(p, &c);
     if (m->pause_save == 2) saving_corner_draw(p);   /* #79: the frame before the write */
