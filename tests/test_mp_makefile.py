@@ -103,6 +103,8 @@ class MpMakefile(unittest.TestCase):
 
     def test_mp_objects_are_the_campaign_lines_plus_the_flag(self):
         camp, mp = compiles(dry("all")), compiles(dry("mp-elf"))
+        for dev_only in ("sh4der_frame", "sh4der_glow", "sh4der_shafts", "sh4der_ca", "sh4der_lens", "sh4der_focus", "sh4der_visor", "pvr_fx"):   # #303: PARITYTEST campaign image only (PVR_FX), never the MP ELF
+            camp.pop("build/" + dev_only + ".o", None)
         self.assertGreater(len(camp), 50)
         for obj in MP_ONLY:   # the network link: MP ELF only, no campaign counterpart (F-NET-TRANSPORT)
             self.assertIn(" -DDCE_MULTIPLAYER=1 ", mp.pop(obj), obj)
