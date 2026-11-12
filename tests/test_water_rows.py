@@ -71,6 +71,12 @@ class WaterRows(unittest.TestCase):
         self.assertIn("if (!ng_pt_bin) return;", level)
         # #302 (her pick): dense inner 84 tufts + 120 in the SOFT ring to 8 wu, the fade 3 to 8 (OpenCE rasterizer_xbox_detail_objects.c:603); GRASS PT keeps its 3 wu reach
         self.assertIn("#define NG_TUFTS_INNER 84", level)
+        # #302 texture: the Xbox grass_small sheet through the pak (texture_for), under the SOFT picture's VRAM floor; the 16x16 blade stays the fallback
+        self.assertIn("pvr_mem_available() < bytes + LAZY_RESERVE_MAX - NG_UNDER_RESERVE", level)
+        self.assertIn("if (xb) ng_draw_tufts_xb(xb,", level)
+        self.assertIn("else ng_draw_tufts(ng_picture(NG_PIC_SOFT), 0);", level)
+        self.assertIn("pvr_prim(GPU_TEXTURE_HDR(gt, tr), sizeof(pvr_poly_hdr_t));", level)   # the normal translucent header, the fade in the vertex alpha
+        self.assertIn("clip_floats = XF_STRIDE;", level[level.index("static void ng_draw_tufts_xb"):])   # the nine float clip record is put back
         self.assertIn("#define NG_TUFTS_OUTER 120", level)
         self.assertIn("#define NG_TUFT_BUILD 9.0f", level)
         self.assertIn("#define NG_TUFT_FADE_NEAR 3.0f", level)

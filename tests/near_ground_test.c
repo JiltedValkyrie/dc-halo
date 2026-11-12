@@ -30,6 +30,12 @@ int main(void) {
         const float per_wu2 = (float)far_kept / (200.0f * 200.0f * NG_CELL * NG_CELL);
         assert(per_wu2 > 0.55f && per_wu2 < 0.80f);
     }
+    /* #302: the six Xbox grass_small blades: inside the sheet, in its top half, each taller than wide (a blade, not a card) */
+    for (int i = 0; i < NG_XB_BLADES; i++) {
+        const float *b = ng_xb_blade[i];
+        assert(b[0] >= 0.0f && b[1] <= 1.0f && b[0] < b[1] && b[2] >= 0.0f && b[3] <= 0.6f && b[2] < b[3]);
+        assert((b[3] - b[2]) > 2.0f * (b[1] - b[0]));
+    }
     uint16_t mask[NG_MASK_SIDE * NG_MASK_SIDE], mask2[NG_MASK_SIDE * NG_MASK_SIDE], soft[NG_BLADE_SIDE * NG_BLADE_SIDE], pt[NG_BLADE_SIDE * NG_BLADE_SIDE];
     ng_mask(mask, 60, 1);
     ng_mask(mask2, 60, 2);

@@ -23078,6 +23078,8 @@ static uint8_t ng_cap_logged;
 static ng_tuft_t *ng_tufts;
 static uint16_t ng_tri_count, ng_tuft_count, ng_tuft_outer;   /* inner tufts [0, ng_tuft_count), outer ring [NG_TUFTS_INNER, NG_TUFTS_INNER + ng_tuft_outer) */
 static uint8_t ng_valid;
+static int ng_xb_entry = -1;      /* #302: the pak entry of the Xbox grass_small bitmap on this map, -1 none (resolved at load, ng_resolve) */
+static uint8_t ng_xb_state;       /* 0 not asked, 1 uploaded, 2 refused or failed (the 16x16 blade stays) */
 static float ng_centre[2];
 static uint8_t ng_refused;       /* a row wants what this map cannot give: one line on screen, once a level */
 static float ng_refused_until;
@@ -23106,6 +23108,11 @@ static void ng_resolve(void) {
                 for (int k = 0; k < ng_shader_count; k++) known |= ng_shader[k] == materials[i].shader;
                 if (!known) { ng_shader[ng_shader_count] = materials[i].shader; ng_shader_snow[ng_shader_count++] = names[n].snow; }
             }
+    }
+    ng_xb_entry = -1; ng_xb_state = 0;
+    for (uint32_t i = 0; ng_shader_count && !ng_shader_snow[0] && i < entry_count; i++) {   /* a30 grass: the Xbox blade sheet by tag name (as the shaders above) */
+        const char *nm = asset_tag_name(entries[i].tag);
+        if (nm && entries[i].data_index == 0 && !strcmp(nm, NG_XB_GRASS_TAG)) { ng_xb_entry = (int)i; break; }
     }
     ng_row_due = 1;
 }
@@ -23279,6 +23286,54 @@ static void ng_draw_shell(const ng_picture_t *pic, float lift, float shift) {
     }
 }
 
+/* #302: the Xbox blade sheet as a normal pak texture (texture_for: the pool, the trim, the retry), taken only where the SOFT picture's VRAM rule allows: its floor is the reserve minus NG_UNDER_RESERVE. NULL: the 16x16 blade. */
+static const gpu_texture *ng_xb_texture(void) {
+    if (ng_xb_entry < 0 || ng_xb_state == 2) return NULL;
+    gpu_texture *t = &textures[ng_xb_entry];
+    if (ng_xb_state == 0) {
+        const uint32_t bytes = (entries[ng_xb_entry].size + 31u) & ~31u;
+        if (!t->mem && pvr_mem_available() < bytes + LAZY_RESERVE_MAX - NG_UNDER_RESERVE) {
+            printf("SHADERS: grass_small refused, %lu KB VRAM free, needs %lu B above a %lu KB floor\n", (unsigned long)(pvr_mem_available() / 1024), (unsigned long)bytes, (unsigned long)((LAZY_RESERVE_MAX - NG_UNDER_RESERVE) / 1024));
+            ng_xb_state = 2;
+            return NULL;
+        }
+        if (!texture_for(ng_xb_entry)) { ng_xb_state = 2; return NULL; }
+        ng_xb_state = 1;
+        printf("SHADERS: grass_small %lu B VRAM\n", (unsigned long)entries[ng_xb_entry].size);
+    }
+    return t->mem ? t : NULL;
+}
+
+/* #302 SOFT with the Xbox sheet: one blade of the six per tuft (its cell's hash), a view-facing quad whose width follows the blade's aspect, the fade in the vertex ALPHA (TR, the normal tr header, f 0 at 3 wu to 1 at 8) and the ground's grey as colour. */
+static void ng_draw_tufts_xb(const gpu_texture *gt, const detail_fade_t fade) {
+    float v[4][XF_CLIP_STRIDE];
+    pvr_prim(GPU_TEXTURE_HDR(gt, tr), sizeof(pvr_poly_hdr_t));
+    shz_xmtrx_load_3x4(&view_mat);
+    const int total = ng_tuft_count + ng_tuft_outer;
+    for (int n = 0; n < total && verts_left > 12; n++) {
+        const int idx = n < ng_tuft_count ? n : NG_TUFTS_INNER + (n - ng_tuft_count);
+        const ng_tuft_t *tuft = &ng_tufts[idx];
+        const shz_vec3_t b = shz_xmtrx_transform_point3(shz_vec3_init(tuft->x, tuft->y, tuft->z));
+        const float f = detail_fade_at(fade, shz_vec3_magnitude(b));
+        if (f >= 1.0f || b.z < near_z) continue;
+        const float *blade = ng_xb_blade[ng_hash((int32_t)(tuft->x * 16.0f), (int32_t)(tuft->y * 16.0f)) % NG_XB_BLADES];
+        const float h = tuft->height * NG_XB_HEIGHT_MUL, half = 0.5f * h * (blade[1] - blade[0]) / (blade[3] - blade[2]);
+        const shz_vec3_t top = shz_xmtrx_transform_point3(shz_vec3_init(tuft->x, tuft->y, tuft->z + h));
+        const float wind = shz_sinf(fx_time * 2.0f + tuft->x * 3.0f + tuft->y * 2.0f) * 0.008f;
+        const float grey = shz_fmaxf(tuft->grey, 0.35f), alpha = 255.0f * (1.0f - f);
+        for (int i = 0; i < 4; i++) {
+            const shz_vec3_t p = i < 2 ? b : top;
+            v[i][0] = p.x + (i & 1 ? half : -half) + (i < 2 ? 0.0f : wind); v[i][1] = p.y; v[i][2] = p.z;
+            v[i][3] = i & 1 ? blade[1] : blade[0]; v[i][4] = i < 2 ? blade[3] : blade[2];
+            v[i][5] = v[i][6] = v[i][7] = grey; v[i][8] = alpha;
+        }
+        clip_floats = XF_CLIP_STRIDE;
+        clip_emit(v[0], v[1], v[2]);
+        clip_emit(v[1], v[3], v[2]);
+        clip_floats = XF_STRIDE;
+    }
+}
+
 /* Tufts: view-facing, top two vertices moved by the wind, height gone at the reach (a PT blade cannot fade). grey 1: the 2ab picture's fade; else the ground's light. */
 static void ng_draw_tufts(const ng_picture_t *pic, int lit) {
     if (!pic) return;
@@ -23334,7 +23389,9 @@ static void draw_near_ground(void) {
     }
     else {
         ng_draw_shell(ng_picture(NG_PIC_GRASS), 0.015f, 0.0f);
-        ng_draw_tufts(ng_picture(NG_PIC_SOFT), 0);
+        const gpu_texture *xb = ng_xb_texture();
+        if (xb) ng_draw_tufts_xb(xb, (detail_fade_t){ 1.0f / (NG_TUFT_FADE_FAR - NG_TUFT_FADE_NEAR), -NG_TUFT_FADE_NEAR / (NG_TUFT_FADE_FAR - NG_TUFT_FADE_NEAR) });
+        else ng_draw_tufts(ng_picture(NG_PIC_SOFT), 0);
     }
 }
 
