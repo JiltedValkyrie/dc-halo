@@ -2,6 +2,7 @@
 and the real d20 x20 sweep. The bake side is tests/test_camera_overrides.py; the editor uses the SAME function (camera_overrides.apply), pinned here."""
 import math
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -273,16 +274,38 @@ class RealEdit(unittest.TestCase):
     """The whole path on the real d20 x10 sweep (tick 530, the dear key of the table): a lower, closer camera on the same look is the same shot, falls in cost, and the timeline follows;
     in d20 x20 (camera-critical) the same edit waits for Lead."""
 
+    @staticmethod
+    def real_profile_hash(profiles):
+        """sha256 of every file under her real profile folder (assets_editable): the tests must leave it exactly as it was."""
+        import hashlib
+        digest = hashlib.sha256()
+        for path in sorted(Path(profiles).rglob("*")) if Path(profiles).is_dir() else []:
+            if path.is_file():
+                digest.update(path.relative_to(profiles).as_posix().encode() + b"\0" + path.read_bytes())
+        return digest.hexdigest()
+
     @classmethod
     def setUpClass(cls):
         from tools.mapeditor import catalog as K
         cls.cat = K.Catalog.open(ROOT, "d20")
         cls.ctx = cp.ProfileContext.from_assets(ROOT / "assets_build" / "d20")
+        cls.real_before = cls.real_profile_hash(cls.cat.paths.profiles)
+        cls.tmp = tempfile.TemporaryDirectory()          # every state here saves into this folder, never into assets_editable (her working.json)
+
+    @classmethod
+    def tearDownClass(cls):
+        after = cls.real_profile_hash(cls.cat.paths.profiles)
+        cls.tmp.cleanup()
+        assert after == cls.real_before, "a RealEdit test changed her real profile folder (assets_editable)"
 
     def state(self, scene):
-        st = S.EditorState(self.cat, ctx=self.ctx)
+        st = S.EditorState(self.cat, ctx=self.ctx, autosave=False, project_dir=Path(self.tmp.name))
+        self.assertNotEqual(Path(st.project_dir).resolve(), Path(self.cat.paths.profiles).resolve())
         st.set_scene("cutscene:" + scene)
         return st
+
+    def test_zz_her_real_profile_folder_is_untouched(self):
+        self.assertEqual(self.real_profile_hash(self.cat.paths.profiles), self.real_before)
 
     def cost(self, st, v):
         from tools.mapeditor import viewstats as VS
