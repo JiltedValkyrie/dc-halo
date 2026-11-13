@@ -1132,71 +1132,119 @@ def wait_until(predicate, seconds=30.0):
 
 
 class BuildGame(WindowCase):
-    """Build > Build game: a background process with a live log (a fake command here; the real build never runs)."""
+    """Build > Build game (her ruling 2026-11-12, #316 / #317): opens the game launcher on its BUILD page and builds nothing itself. A fake command stands in for the launcher
+    (it writes its arguments to a file); the real launcher never starts in tests."""
 
     def setUp(self):
         super().setUp()
         self.w = self.fake_window(scene="x10")
+        self.tmp = tempfile.TemporaryDirectory()
+        self.marker = Path(self.tmp.name) / "args.txt"
+        self.addCleanup(self.tmp.cleanup)
+        self.holder_patch = mock.patch.object(B, "build_lock_holder", return_value=None)   # no other build holds the lock unless a test says so
+        self.holder_patch.start()
+        self.addCleanup(self.holder_patch.stop)
 
-    def test_build_saves_first_streams_the_log_and_says_done(self):
+    def fake_launcher(self, sleep=0):
+        return [sys.executable, "-c", "import sys, time; open(sys.argv[1], 'w').write(' '.join(sys.argv[2:])); time.sleep(%s)" % sleep, str(self.marker), "--page", "build"]
+
+    def test_build_saves_first_and_opens_the_launcher_on_the_build_page(self):
         w = self.w
-        w.build_command = [sys.executable, "-c", "print('compiling halo', flush=True); print('disc image written')"]
+        w.launcher_command = self.fake_launcher()
         w.state.convert_to_card([self.key(0)])
         self.assertTrue(w.build_game())
-        self.assertTrue(w.state.saved_for_build)                          # saved before the build started
-        dlg = w.build_dialog
-        self.assertFalse(dlg.isModal())                                   # keep editing while it builds
-        self.assertTrue(wait_until(lambda: dlg.result is not None))
-        self.assertEqual(dlg.result, (True, "Build finished"))
-        self.assertIn("compiling halo", dlg.log.toPlainText())
-        self.assertIn("Done", dlg.outcome.text())
-        self.assertIn(self.expected_image_name(), dlg.outcome.text())
-        self.assertIn("Build done", w.statusBar().currentMessage())
+        self.assertTrue(w.state.saved_for_build)                          # saved before the launcher opened
+        self.assertTrue(wait_until(lambda: self.marker.exists() and self.marker.read_text() == "--page build"))
+        message = w.statusBar().currentMessage()
+        self.assertIn("BUILD", message)
+        self.assertIn("every map at once", message)                       # the long-build warning (Parity)
+        self.assertIn("halo-dce-v", message)                              # the image the launcher will write
+        self.assertIn("saved profile", message)                           # and the profile it bakes
         self.assertEqual(w.a_build.shortcut().toString(), "Ctrl+B")
+        self.assertIn("every map", w.a_build.toolTip())
+        self.assertFalse(hasattr(w, "build_dialog"))                      # the editor has no game build of its own any more
 
-    def test_failed_build_says_failed(self):
+    def test_a_second_press_does_not_open_a_second_launcher(self):
         w = self.w
-        w.build_command = [sys.executable, "-c", "print('make: *** [disc] Error 2'); raise SystemExit(2)"]
+        w.launcher_command = self.fake_launcher(sleep=30)
         self.assertTrue(w.build_game())
-        dlg = w.build_dialog
-        self.assertTrue(wait_until(lambda: dlg.result is not None))
-        self.assertFalse(dlg.result[0])
-        self.assertEqual(dlg.title.text(), "Build failed")
-        self.assertIn("Error 2", dlg.outcome.text())
-        self.assertIn("Build failed", w.statusBar().currentMessage())
+        proc = w.launcher_proc
+        self.assertIsNone(proc.poll())
+        self.assertFalse(w.build_game())                                  # the launcher this window opened is still running: nothing started
+        self.assertIs(w.launcher_proc, proc)
+        self.assertIn("already open", w.statusBar().currentMessage())
+        proc.kill()
+        proc.wait()
 
-    def test_a_second_build_is_refused_while_one_runs(self):
+    def test_a_running_build_refuses_and_names_it(self):
         w = self.w
-        w.build_command = [sys.executable, "-c", "import time; print('slow', flush=True); time.sleep(30)"]
-        self.assertTrue(w.build_game())
-        self.assertTrue(w.build_dialog.running)
-        self.assertFalse(w.build_game())
+        w.launcher_command = self.fake_launcher()
+        with mock.patch.object(B, "build_lock_holder", return_value="the launcher BUILD page (pid 7, since 21:40)"):
+            self.assertFalse(w.build_game())
         self.assertEqual(self.dialogs.calls[-1][:2], ("warn", "A build is running"))
-        w.build_dialog.runner.cancel()
-        self.assertTrue(wait_until(lambda: not w.build_dialog.running))
-        self.assertEqual(w.build_dialog.title.text(), "Build stopped")
+        self.assertIn("pid 7", self.dialogs.calls[-1][2])
+        self.assertFalse(self.marker.exists())                            # nothing started
 
-    def expected_image_name(self):
-        """The numbered image the next build writes (tools/build_number.py name, the same name the build stamps)."""
-        spec = importlib.util.spec_from_file_location("build_number_for_test", ROOT / "tools" / "build_number.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod.image_name()
+    def test_no_launcher_in_the_folder_says_what_to_do(self):
+        w = self.w
+        with mock.patch.object(B, "launcher_command", return_value=None):
+            self.assertFalse(w.build_game())
+        self.assertEqual(self.dialogs.calls[-1][:2], ("warn", "The game launcher is not here"))
+        self.assertIn("dc-halo.bat", self.dialogs.calls[-1][2])
 
-    def test_the_build_writes_the_numbered_image_the_editor_shows(self):
-        steps = B.game_build_steps(ROOT)
-        name = Path(steps[0].env["CDI_OUT"]).name
-        self.assertEqual(name, self.expected_image_name())
-        self.assertRegex(name, r"^halo-dce-v\d+\.\d\d-b\d+\.cdi$")   # the percent spelling (v0.55); bake.NUMBERED_IMAGE also takes the old triple
-        self.assertNotIn("dev", name)
-        self.assertEqual(steps[0].argv[-1], str(ROOT / "tools" / "build-game.ps1"))
-        self.assertIn("Bypass", steps[0].argv)
+    def test_the_launcher_command_order_and_the_page_argument(self):
+        root = Path(self.tmp.name) / "repo"
+        (root / "launcher").mkdir(parents=True)
+        self.assertIsNone(B.launcher_command(root))
+        (root / "launcher" / "launcher.py").write_text("", encoding="utf-8")
+        self.assertEqual(B.launcher_command(root), [B._windowless_python(), str(root / "launcher" / "launcher.py"), "--page", "build"])   # pythonw.exe beside python.exe: no console beside the window
+        (root / "dc-halo.bat").write_text("", encoding="utf-8")
+        self.assertEqual(B.launcher_command(root), ["cmd", "/c", str(root / "dc-halo.bat"), "--page", "build"])
+        (root / "dc-halo.exe").write_text("", encoding="utf-8")
+        self.assertEqual(B.launcher_command(root), [str(root / "dc-halo.exe"), "--page", "build"])
 
-    def test_a_name_that_is_not_numbered_is_refused(self):
-        for bad in ("out/halo-dce.cdi", "out/halo-dce-dev.cdi"):
-            with mock.patch.object(B, "game_image_path", return_value=Path(bad)):
-                with self.assertRaises(ValueError):
-                    B.game_build_steps(ROOT)
+    def test_the_editor_has_no_game_build_of_its_own(self):
+        self.assertFalse(hasattr(B, "game_build_steps"))
+        app = (ROOT / "tools/mapeditor/app.py").read_text(encoding="utf-8")
+        self.assertNotIn("class BuildDialog", app)
+        self.assertNotIn("B.game_build_steps", app)
+        self.assertNotIn("build_command = ", app)
+
+    def test_a_runner_that_fails_to_start_gives_the_lock_back(self):
+        # BakeRunner.start takes the build lock before _running is set: a failure between them (here: _next raises) must not leave it held
+        runner = B.BakeRunner()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(B, "ROOT", Path(tmp)):
+            with mock.patch.object(B.BakeRunner, "_next", side_effect=RuntimeError("no process")):
+                with self.assertRaises(RuntimeError):
+                    runner.start([object()])
+            self.assertFalse(runner.running)
+            self.assertFalse((Path(tmp) / "build" / "build.lock").exists())
+            self.assertTrue(B._build_lock_module().acquire("again", Path(tmp))[0])   # and the next bake can take it
+            B._build_lock_module().release(Path(tmp))
+
+    def test_a_bake_whose_lock_was_taken_stops_at_the_next_step(self):
+        # one holder is detected at the step boundary: a bake that finds build/build.lock carrying another token stops instead of baking beside the new holder (Parity 2026-11-12)
+        import json
+        runner = B.BakeRunner()
+        done = []
+        runner.finished.connect(lambda ok, message: done.append((ok, message)))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(B, "ROOT", Path(tmp)):
+            lock = B._build_lock_module()
+            self.assertTrue(lock.acquire("the map editor's bake", Path(tmp))[0])
+            runner._running, runner._steps, runner._index = True, [object(), object()], 0
+            lock.lock_path(Path(tmp)).write_text(json.dumps({"pid": os.getpid() + 4, "owner": "C", "started": 1, "token": "another"}), encoding="utf-8")
+            runner._next()
+            self.assertEqual(len(done), 1)
+            self.assertFalse(done[0][0])
+            self.assertIn("Bake stopped", done[0][1])
+            self.assertIn("no longer carries", done[0][1])
+            self.assertEqual(json.loads(lock.lock_path(Path(tmp)).read_text(encoding="utf-8"))["owner"], "C")   # C's lock was not removed by our release
+
+    def test_bake_cards_refuses_while_a_build_holds_the_lock(self):
+        w = self.w
+        with mock.patch.object(B, "build_lock_holder", return_value="the launcher BUILD page (pid 7, since 21:40)"):
+            self.assertFalse(w.bake([object()]))
+        self.assertEqual(self.dialogs.calls[-1][:2], ("warn", "A build is running"))
 
 
 class ContextMenuHelpAndInspector(WindowCase):

@@ -2805,94 +2805,6 @@ class BakeDialog(QDialog):
         super().reject()
 
 
-class BuildDialog(QDialog):
-    """The game build (Build > Build game): a live log window that is not modal (keep editing while it runs), Cancel,
-    and a clear done / failed line. Closing the window while it runs only hides it; Build game shows it again."""
-    buildFinished = Signal(bool, str)
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("Build game")
-        self.setModal(False)
-        self.resize(860, 540)
-        self.result = None
-        self.image = ""
-        lay = QVBoxLayout(self)
-        self.title = make_label("Building the game...", "title")
-        lay.addWidget(self.title)
-        self.where = make_label("", "dim", wrap=True)
-        lay.addWidget(self.where)
-        self.outcome = make_label("", wrap=True)
-        self.outcome.setVisible(False)
-        lay.addWidget(self.outcome)
-        self.bar = QProgressBar()
-        self.bar.setRange(0, 0)          # busy: the build prints no progress fractions
-        lay.addWidget(self.bar)
-        self.log = QPlainTextEdit()
-        self.log.setProperty("role", "log")
-        self.log.setReadOnly(True)
-        self.log.setMaximumBlockCount(20000)
-        lay.addWidget(self.log, 1)
-        row = QHBoxLayout()
-        self.note = make_label("You can keep editing while it builds. Closing this window does not stop the build.", "dim", wrap=True)
-        row.addWidget(self.note, 1)
-        self.button = QPushButton("Stop build")
-        self.button.clicked.connect(self._button)
-        row.addWidget(self.button)
-        lay.addLayout(row)
-        self.runner = B.BakeRunner(self, done_message="Build finished")
-        self.runner.log.connect(self.log.appendPlainText)
-        self.runner.finished.connect(self._finished)
-
-    @property
-    def running(self) -> bool:
-        return self.runner.running
-
-    def start(self, steps, image) -> bool:
-        if self.running:
-            return False
-        self.result = None
-        self.image = str(image)
-        self.log.clear()
-        self.title.setText("Building the game...")
-        self.where.setText(f"Writes {image}. Earlier numbered images are never overwritten.")
-        self.outcome.setVisible(False)
-        self.bar.setRange(0, 0)
-        self.button.setText("Stop build")
-        self.button.setEnabled(True)
-        return self.runner.start(steps)
-
-    def _button(self):
-        if self.running:
-            self.button.setEnabled(False)
-            self.runner.cancel()
-        else:
-            self.hide()
-
-    def _finished(self, ok, message):
-        self.result = (ok, message)
-        self.bar.setRange(0, 1)
-        self.bar.setValue(1 if ok else 0)
-        self.button.setEnabled(True)
-        self.button.setText("Close")
-        if ok:
-            self.title.setText("Done: the game is built")
-            text = f"Done. Your changes are in {self.image}. Boot it in the emulator to try them."
-            color = C["ok"]
-        elif message == "Cancelled":
-            self.title.setText("Build stopped")
-            text = "You stopped the build. Nothing was promoted; press Build game to start again."
-            color = C["warn"]
-        else:
-            self.title.setText("Build failed")
-            text = f"The build failed: {message}\nThe log above says why (look at the last lines)."
-            color = C["error"]
-        self.outcome.setText(text)
-        self.outcome.setStyleSheet(f"color:{color}; font-weight:600; font-size:11pt;")
-        self.outcome.setVisible(True)
-        self.buildFinished.emit(ok, message)
-
-
 class GettingStartedPanel(QFrame):
     """A dismissable strip above the viewport on the first run (and from Help > Getting started): the five steps."""
     dismissed = Signal()
@@ -3251,8 +3163,8 @@ class MainWindow(QMainWindow):
         self._status_cache = ""
         self._wanted_map = None
         self._base_tips = {}
-        self.build_command = None        # argv replacing tools/build-game.ps1 (tests inject a fake; never the real build there)
-        self.build_dialog = None
+        self.launcher_command = None     # argv that opens the game launcher (tests inject a fake; never the real launcher there); None: B.launcher_command()
+        self.launcher_proc = None        # the launcher this window started (Build game never starts a second one while it is open)
         self._build_central(force_fallback)
         self._build_docks()
         self._build_actions()
@@ -3459,7 +3371,7 @@ class MainWindow(QMainWindow):
         self.a_pin = A("Use this version for the game build", self.pin_working, None, "pin",
                        "Make the next game build use the version you work on (Save does this for you)")
         self.a_build = A("Build game", self.build_game, "Ctrl+B", "disc",
-                         "Build the game image (a new numbered halo-dce-v<NN>-b<N>.cdi in the output folder) with your saved changes; saves first. A log window shows progress.")
+                         "Open the game launcher on its BUILD page (saves first): the launcher bakes every map and writes a new numbered halo-dce-v<NN>-b<N>.cdi, so it is a long build. Nothing is built until you press BUILD there.")
         self.a_remove = A("Remove from game", self.remove_selection, "Delete", "x",
                           "Leave the selection out of the game (Delete). Ctrl+Z or Put back brings it back.", color=C["error"])
         self.a_restore = A("Put back", self.restore_selection, None, "reset", "Bring removed things back into the game")
@@ -3827,12 +3739,7 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
     def _confirm_close(self) -> bool:
-        """Ask before closing with changes the next game build would not use, or with a build still running."""
-        if self.build_dialog is not None and self.build_dialog.running:
-            if self.ui.choose(self, "A build is running", "The game is still building. Stop the build and close?",
-                              (("discard", "Stop build and close"), ("cancel", "Keep working"))) != "discard":
-                return False
-            self.build_dialog.runner.cancel()
+        """Ask before closing with changes the next game build would not use. (A game build is the launcher's own window and process: closing the editor does not touch it.)"""
         return self._confirm_discard()
 
     def _confirm_discard(self, leave="Close without saving") -> bool:
@@ -3993,7 +3900,7 @@ class MainWindow(QMainWindow):
         if not map_id or map_id == cur:
             self.map_combo.setCurrentIndex(max(0, self.map_combo.findData(cur)))
             return False
-        if self._bake_busy or (self.build_dialog is not None and self.build_dialog.running):
+        if self._bake_busy or B.build_lock_holder():
             self.ui.warn(self, "Busy", "A bake or a game build is running. Wait for it to finish (or stop it) before switching map.")
             self.map_combo.setCurrentIndex(max(0, self.map_combo.findData(cur)))
             return False
@@ -4609,6 +4516,10 @@ class MainWindow(QMainWindow):
         if self._bake_busy:
             self.say("A bake is already running.")
             return False
+        holder = B.build_lock_holder()
+        if holder:   # the launcher's full build writes the same assets_build and build folders (tools/build_lock.py)
+            self.ui.warn(self, "A build is running", f"A build is already running: {holder}. Wait for it to finish, then bake again.")
+            return False
         plan = self.state.bake_plan(requirements)
         if not plan.steps:
             self.ui.warn(self, "Nothing to bake", "\n".join(plan.problems) or "These models cannot be baked.")
@@ -4943,35 +4854,35 @@ class MainWindow(QMainWindow):
 
     # -- the game build (Build > Build game)
     def build_game(self):
-        """Build the game image in the background with a live log: saves first, refuses a second build."""
-        if self.build_dialog is not None and self.build_dialog.running:
-            self.build_dialog.show()
-            self.build_dialog.raise_()
-            self.ui.warn(self, "A build is running", "The game is already building. Wait until it says Done or Failed.")
+        """Build > Build game (Ctrl+B): the launcher is the one build path (her ruling 2026-11-12, #316 / #317), so this opens it on its BUILD page and starts NO build itself.
+        Saves first and says which saved profile the launcher will bake (the pinned one, tools/build-game.ps1) and the image it will write; refuses while any build holds the one
+        build lock (tools/build_lock.py: the launcher's full build and this editor's Bake cards write the same assets_build and build folders); a launcher this window
+        already opened is not started twice."""
+        holder = B.build_lock_holder()
+        if holder:
+            self.ui.warn(self, "A build is running", f"A build is already running: {holder}. Wait for it to finish; the launcher shows it on its BUILD page.")
+            return False
+        proc = self.launcher_proc
+        if proc is not None and proc.poll() is None:
+            self.say("The game launcher is already open: switch to its window and press BUILD there. Nothing was started.", 12000)
             return False
         if self.state is not None and not self.state.saved_for_build:
             if self.save() is None:
-                self.say("The build did not start: your changes could not be saved.")
+                self.say("The launcher was not opened: your changes could not be saved.")
                 return False
-        steps = B.game_build_steps(command=self.build_command)
-        image = steps[0].env["CDI_OUT"]
-        if self.build_dialog is None:
-            self.build_dialog = BuildDialog(self)
-            self.build_dialog.buildFinished.connect(self._build_finished)
-        if not self.build_dialog.start(steps, image):
-            self.say("The build could not start.")
+        argv = self.launcher_command or B.launcher_command()
+        if not argv:
+            self.ui.warn(self, "The game launcher is not here", "The game launcher was not found in the dc-halo folder. Double-click dc-halo.bat there once (it makes dc-halo.exe and opens it), then press Build game again.")
             return False
-        self.build_dialog.show()
-        self.say("Building the game... the log window shows how it goes.", 10000)
+        try:
+            self.launcher_proc = B.open_launcher(argv)
+        except OSError as error:
+            self.ui.warn(self, "The launcher did not start", f"{error}\n\nDouble-click dc-halo.bat in the dc-halo folder instead.")
+            return False
+        pinned = next((v for v in self.state.versions() if v.pinned), None) if self.state is not None else None
+        profile = f" It bakes your saved profile '{pinned.name}'." if pinned else ""
+        self.say(f"Opened the game launcher on its BUILD page: press BUILD there. It bakes every map at once, so it is a long build.{profile} It writes {B.game_image_path()}.", 30000)
         return True
-
-    def _build_finished(self, ok, message):
-        if ok:
-            self.say(f"Build done: {self.build_dialog.image}", 30000)
-        elif message == "Cancelled":
-            self.say("Build stopped.", 15000)
-        else:
-            self.say(f"Build failed: {message}", 30000)
 
     # -- getting started, detail preview
     def show_getting_started(self):

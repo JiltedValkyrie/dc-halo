@@ -42,7 +42,7 @@ them again):
 3. **Delete removes it from the game** (Ctrl+Z brings it back). **Right click** (without moving the mouse) opens a menu.
 4. **Press Save** (Ctrl+S). The big chip turns green: *Saved - next game build uses it*. Orange means *Unsaved changes - not
    in the game yet*.
-5. **Press Build game** (Ctrl+B, or *Build > Build game*) to make the game image, a new numbered file
+5. **Press Build game** (Ctrl+B, or *Build > Build game*): it saves, then opens the game launcher on its BUILD page (the launcher is the one build path, #316 / #317); press BUILD there. The launcher bakes every map at once, so it is a long build, and it writes a new numbered file
    `out/halo-dce-v<M.m.p>-b<N>.cdi` (the name the window shows), then try it in the emulator. Earlier numbered images are never overwritten.
 
 ## Workflow
@@ -81,11 +81,9 @@ them again):
    defaults...* (asks first, undoable) forgets every change. A bake that has to rebuild `cinematics.bin` (a model swap) does it
    from your **unsaved work**, and the bake dialog and the status line warn: a normal build bakes it again from the saved
    version, but `-SkipProfileBake` / `PROFILE_BAKED=1` would ship the unsaved file, so Save before using them.
-7. **Build game** (Ctrl+B, *Build > Build game*): saves first if needed, then runs `tools/build-game.ps1` in the
-   background (pinned-version bake, then `make disc`) with `CDI_OUT` set to `<DC_OUT>/halo-dce-v<M.m.p>-b<N>.cdi`, the number
-   `tools/build_number.py name` gives (the window shows the same path). A log window shows
-   it live (you can keep editing; closing the window does not stop it) and ends with **Done** or **Build failed** and the reason.
-   A second build is refused while one runs. The editor never copies or promotes an image. `make disc` and `python tools/assets/build_map.py --map a10` still work as before; the build
+7. **Build game** (Ctrl+B, *Build > Build game*): saves first if needed, then opens the game launcher on its BUILD page (`dc-halo.exe --page build`; else `dc-halo.bat`, else `python launcher/launcher.py --page build`) and builds nothing itself.
+   The status line names the saved profile the launcher bakes (the pinned version) and the image it writes, `<DC_OUT>/halo-dce-v<M.m.p>-b<N>.cdi`. The launcher bakes every map at once (a long build). No launcher in the folder: the editor says to double-click `dc-halo.bat` once.
+   One build at a time: the launcher's build and this editor's **Bake cards** share one lock file (`build/build.lock`, `tools/build_lock.py`), so a card bake is refused while the launcher builds and the launcher refuses while cards bake (a lock left by a crashed process is taken over). A launcher this window already opened is not started twice. The editor never copies or promotes an image. `make disc` and `python tools/assets/build_map.py --map a10` still work as before; the build
    writes placement overrides into `.pl` byte 29 and cutscene overrides into `cinematics.bin`.
 
 ## Position readout and object IDs (#121)
@@ -481,8 +479,7 @@ What is authoritative for what the editor shows. Confirmed in source (`<OpenCE c
 - **Settings**: stored in the Windows registry under `dc-halo/map-editor`; `--reset-settings` clears them,
   or set `MAPEDITOR_SETTINGS_FILE=some.ini` for a portable file. `help/getting_started_seen` remembers that the Getting
   started panel was closed (`--reset-settings` shows it again).
-- **Build game fails**: the log window's last lines say why (the same messages `tools/build-game.ps1` prints in a terminal:
-  KOS_BASE, Windows Python, profile bake prerequisites). It writes one new numbered image (`halo-dce-v<M.m.p>-b<N>.cdi`) per build.
+- **Build game fails**: the build runs in the launcher now (its BUILD page log says why: KOS_BASE, Windows Python, profile bake prerequisites). It writes one new numbered image (`halo-dce-v<M.m.p>-b<N>.cdi`) per build.
 
 ## Files
 
