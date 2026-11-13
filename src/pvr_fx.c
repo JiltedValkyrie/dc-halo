@@ -161,6 +161,39 @@ static unsigned frame_read_pairs(uint16_t raw[SH4DER_FRAME_GRID_X * SH4DER_FRAME
     return sh4der_frame_stamp_id(fb[fb_w + 1u]);   /* the stamp's pixel (1, 1), as the library */
 }
 
+/* #308 (the dotted glow): the map is 80 x 60 cells, each ONE point sample of the frame (one or two pixels), thresholded, in an RGB565 map that is stretched 8x and added over a dithered frame: cell-to-cell
+ * noise shows as dots exactly where the glow draws. A 3 x 3 tent (1 2 1 / 2 4 2 / 1 2 1, over 16) on the source grid, before the threshold and the upload, takes the single-cell sparkle out and keeps a broad
+ * bright area; the unfeed (the glow drawn last frame) is taken off first, on the same grid. RGB565 average of two pixels per 32-bit word: (a & b) + (((a ^ b) & 0xF7DEF7DE) >> 1), floor; the tent is
+ * average(average(left, right), centre), the same upright. SH4ZAM has no packed RGB565 operation (its vectors are float), so this is a hand loop. 2400 words a pass, about 20 operations a word. */
+#ifndef SH4DER_FX_SMOOTH
+#define SH4DER_FX_SMOOTH 1   /* 0: the library's grid as it was (A / B) */
+#endif
+static inline uint32_t avg565x2(uint32_t a, uint32_t b) { return (a & b) + (((a ^ b) & 0xF7DEF7DEu) >> 1); }
+static __attribute__((unused)) void smooth_grid(uint16_t *g) {   /* unused with SH4DER_FX_SMOOTH 0 */
+    enum { WORDS = SH4DER_GLOW_GRID_X / 2, ROWS = SH4DER_GLOW_GRID_Y };
+    shz_alias_uint32_t *rows = (shz_alias_uint32_t *)g;
+    uint32_t above[WORDS];
+    for (unsigned y = 0; y < ROWS; y++) {   /* across: each row in place, the neighbours from the row's own unmodified words */
+        shz_alias_uint32_t *r = rows + y * WORDS;
+        uint32_t pw = r[0] << 16;   /* pixel 0's left is itself */
+        for (unsigned x = 0; x < WORDS; x++) {
+            const uint32_t w = r[x], nw = x + 1 < WORDS ? r[x + 1] : (w >> 16);   /* the last pixel's right is itself */
+            const uint32_t l = (w << 16) | (pw >> 16), rt = (w >> 16) | (nw << 16);
+            r[x] = avg565x2(avg565x2(l, rt), w);
+            pw = w;
+        }
+    }
+    for (unsigned y = 0; y < ROWS; y++) {   /* down: the row above is kept from before it was written */
+        shz_alias_uint32_t *r = rows + y * WORDS;
+        const shz_alias_uint32_t *below = y + 1 < ROWS ? r + WORDS : r;
+        for (unsigned x = 0; x < WORDS; x++) {
+            const uint32_t w = r[x], up = y ? above[x] : w;
+            above[x] = w;
+            r[x] = avg565x2(avg565x2(up, below[x]), w);
+        }
+    }
+}
+
 void sh4der_fx_set_box(int box, int edge, int copies, int halo) {
     row_box = box > 0 && box < SH4DER_FX_BOX_STEPS ? box : 0;
     row_edge = edge > 0 && edge < SH4DER_FX_EDGE_STEPS ? edge : 0;
@@ -618,6 +651,9 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
             sh4der_glow_unfeed(grid, SH4DER_GLOW_GRID_X, SH4DER_GLOW_GRID_Y, s->bloom.stage, SH4DER_GLOW_TEX_W, s->bloom.stage_small, SH4DER_GLOW_SMALL_TEX_W, big, small);
         }
         sh4der_frame_degain(grid, SH4DER_GLOW_GRID_X * SH4DER_GLOW_GRID_Y, s->hist.gain[id]);   /* the eye's gain off the bloom's source */
+#if SH4DER_FX_SMOOTH
+        smooth_grid(grid);   /* #308: after the unfeed and the degain, before the threshold */
+#endif
         sh4der_glow_upload(&s->bloom, grid);
         s->bloom_have = 1;
     } else {
