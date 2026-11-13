@@ -50,7 +50,7 @@ import outpost_roster   # OUTPOST roster data (docs/plans/OUTPOST.md): its file 
 import outpost_lines    # OUTPOST's authored chat lines and story texts: repo data too, packed by their tools and staged beside the hosts
 import outpost_story
 import pack_bsp         # F-BSP-VPACK (#138): the packed disc copy of the BSPs it names (a50 interiors)
-import step_stamps      # #315: per-step stamps (sha16, the disc identity, the #316 producer rule); S1 hooks them into the steps
+import step_stamps      # #315 S1 / S2: per-step stamps (record after a step; DCE_STEP_STAMPS=dry reports what would be skipped)
 import static_bakes     # #310 locked chunk visibility: the approved .vis of every locked BSP, no ray for an unchanged map
 import mp_maps          # MULTIPLAYER disc 3 (docs/archive/multiplayer/MP_PORT_PLAN.md S4): its maps build as alpha maps + the netgame / mp-nav steps
 # the OUTPOST files the build writes from repo data (a host source folder may hold its own, which wins): name -> the tool's bytes
@@ -335,6 +335,17 @@ def run_exclusive(command):
         run(command, env)
 
 
+def stamp_before(name, step):
+    """#315 S1: the step's stamp, taken before it runs (it may rewrite its own inputs); None for an undeclared step. S2 (DCE_STEP_STAMPS=dry):
+    also say whether the step would be skipped, and run it anyway; the decision goes to the dry report."""
+    before = step_stamps.stamp(B / name, step) if (B / name).is_dir() else None
+    if step_stamps.mode() == "dry":
+        ok, why = step_stamps.current(B / name, step, before) if before else (False, "not declared (always runs)")
+        print(f"   {name} {step}: {'would skip' if ok else 'runs'} ({why})", flush=True)
+        step_stamps.dry_report(name, step, ok, why, expected=step_stamps.read(B / name).get(step, {}).get("outputs") if ok else None)
+    return before
+
+
 def record_bake(name, step, since):
     """After a step that started at `since`: its generator files' hashes into assets_build/<name>/bake_record.json (tools/verify_build_inputs.py
     STEP_SOURCES; PC only, never staged), when the step wrote its output. make disc compares them with the files of the tree it builds from and
@@ -397,8 +408,8 @@ def impostors_current(name):
 # #315 (Lead 2026-11-12): with impostors deprecated, a map build bakes only the impostor rows its cutscene cards copy (cutscene_cards.py: the
 # cinematics.bin card actors and the .pl card rows), 40 of 827 rows on the 10 campaign maps (MEASURED 2026-11-12); the full bake is --bake-impostors.
 IMPOSTOR_CARD_INPUTS = "impostor_cards_inputs.json"   # PC only, never staged: what the card rows were last baked from
-# the bake scripts, plus their local modules imported at module level, one level (step_stamps.producer_files, the #316 rule: convert_bitmaps' decode,
-# tint and VQ encoder write the card texture); halotags (the tag reader) is imported inside bake_impostors.main, so it is named here (Parity 315b)
+# the bake scripts and every local module they import, lazy imports too (step_stamps.source_closure, #315 S1; Parity 315b: convert_bitmaps' decode,
+# tint and VQ encoder write the card texture, halotags reads the tags)
 IMPOSTOR_CARD_SOURCES = ("tools/assets/bake_impostors.py", "tools/assets/cortana_card.py", "tools/assets/halotags.py")
 
 
@@ -411,7 +422,7 @@ def impostor_card_record(name):
     tags = set(cc.cinematic_card_tags(root / "campaign" / "cinematics.bin", cc.held_weapons(root), cc.model_names(root)))
     tags |= set(cc.placement_card_tags(root / "bsp"))
     return {"packs": pack_fingerprint(name), "tags": sorted(tags),
-            "sources": {s: step_stamps.sha16(ROOT / s) for s in step_stamps.producer_files(IMPOSTOR_CARD_SOURCES)},
+            "sources": {s: step_stamps.sha16(ROOT / s) for s in step_stamps.source_closure(IMPOSTOR_CARD_SOURCES)},   # #315 S1: every import, lazy too
             "disc": step_stamps.setting("HALO_XISO")}
 
 
@@ -466,6 +477,7 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None)
         if left == []:
             print(f"   {name} {step} done in {time.time() - t:.0f}s", flush=True)
             continue
+        before = stamp_before(name, step)
         try:
             if step not in CHUNK_VIS_STEPS:
                 run(command)
@@ -493,6 +505,7 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None)
                 else:
                     break   # sfx converged
         record_bake(name, step, t)
+        step_stamps.record(B / name, step, before, t, time.time() - t)   # #315 S1: what this step ran from and wrote
         if step == "impostors" and card_only:
             (B / name / IMPOSTOR_CARD_INPUTS).write_text(json.dumps(impostor_card_record(name), indent=1))   # what the next card check compares with
         elif step == "impostors" and (B / name / "impostors.pak").is_file():
@@ -871,10 +884,12 @@ def run_a10_step(step, profile_path=None, bake_impostors=False):
             return
         command.extend(card_args)
     print(f"== {step}", flush=True)
+    before = stamp_before(FULL_CAMPAIGN, step)
     if step in ("campaign-runtime", "placements", "cinematics") and profile_path:
         command.extend(("--profile", str(profile_path)))
     subprocess.run(command, check=True)
     record_bake("a10", step, t)   # bake_record.json: the generator hashes (tools/verify_build_inputs.py STEP_SOURCES)
+    step_stamps.record(B / FULL_CAMPAIGN, step, before, t, time.time() - t)   # #315 S1
     if card_only:
         (B / FULL_CAMPAIGN / IMPOSTOR_CARD_INPUTS).write_text(json.dumps(impostor_card_record(FULL_CAMPAIGN), indent=1))
     print(f"   {step} done in {time.time() - t:.0f}s", flush=True)
