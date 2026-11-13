@@ -172,6 +172,64 @@ class GroundProbeTests(unittest.TestCase):
             self.skipTest("no built map with vehpaths.bin")
 
 
+def level_function(name):
+    """The text of level.c's `static ... name(...) { ... }` (brace matched)."""
+    m = re.search(r"^static [^\n(]*\b" + name + r"\(", LEVEL, re.M)
+    i = LEVEL.index("{", m.start())
+    depth = 0
+    for j in range(i, len(LEVEL)):
+        depth += {"{": 1, "}": -1}.get(LEVEL[j], 0)
+        if depth == 0:
+            return LEVEL[m.start():j + 1] + "\n"
+    raise AssertionError(name)
+
+
+@unittest.skipUnless(CC, "no host C compiler")
+class ExitSpotTests(unittest.TestCase):
+    """#284 (her b40 boot 2026-11-13, after 5e1c104f: leaving the Warthog left the Chief in its hull, stuck): tests/exit_spot_test.c runs level.c's own exit spot
+    (vehicle_exit_fit / vehicle_exit_spot_of, pasted here) on every built map's real hulls and seat markers, each solid type parked on a flat floor. Every seat's spot is
+    outside the hull and the mover walks off it, and no spot vehicle_exit_fit accepts on a 0.1 wu grid around the hull has the mover's pill in a part (the radial sphere
+    sweep of 5e1c104f passed spots beside a fender or a wheel arch: 6 types on b40 failed before vehicle_hull_pill)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        tmp = Path(cls.tmp.name)
+        (tmp / "exit_spot_level.inc").write_text("".join(level_function(n) for n in (
+            "vehicle_hull_solid", "vehicle_hull_inside", "vehicle_hull_pill", "vehicle_exit_sphere_touches", "vehicle_exit_fit", "vehicle_exit_spot_of")))
+        cls.exe = tmp / ("exit_spot_test.exe" if os.name == "nt" else "exit_spot_test")
+        cls.env = dict(os.environ, PATH=str(Path(CC).parent) + os.pathsep + os.environ.get("PATH", ""))
+        subprocess.run([CC, *BASE, "-I" + str(tmp), str(ROOT / "tests/exit_spot_test.c"), str(ROOT / "src/vehcoll.c"), str(ROOT / "src/bipmove.c"),
+                        str(ROOT / "src/collision.c"), str(ROOT / "src/objcoll.c"), "-lm", "-o", str(cls.exe)], cwd=ROOT, env=cls.env, check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_exit_spots_are_free_to_the_mover(self):
+        ran = 0
+        for name in MAPS:
+            d = built(name)
+            bsp = sorted((d / "bsp").glob("*.dcc")) if d else []
+            if not d or not bsp or not bsp[0].with_suffix(".dcm").exists():
+                continue
+            ran += 1
+            markers = Path(self.tmp.name) / f"{name}_markers.txt"
+            markers.write_text(marker_lines(d))
+            run = subprocess.run([str(self.exe), str(d / "vehicles.bin"), str(d / "vehcoll.pak"), str(d / "vehfeat.pak"), str(bsp[0]), str(bsp[0].with_suffix(".dcm")),
+                                  str(markers)], cwd=ROOT, env=self.env, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, name + "\n" + run.stdout + run.stderr)
+            self.assertIn(" 0 failures", run.stdout, name)
+        if not ran:
+            self.skipTest("no built vehicle map")
+
+    def test_exit_fit_runs_the_mover_test(self):
+        fit = level_function("vehicle_exit_fit")
+        self.assertIn("if (vehicle_hull_pill(c->vi, pos)) return 0;", fit)
+        self.assertLess(fit.index("vehicle_exit_sphere_touches(c, head)"), fit.index("vehicle_hull_pill(c->vi, pos)"))
+        self.assertIn("vehcoll_pill_inside(&vehicle_coll, &vehicles, &vehicle_defs, vi, base, COLL_HEAD, COLL_RADIUS)", level_function("vehicle_hull_pill"))
+
+
 class LevelGlueTests(unittest.TestCase):
     def test_level_loads_the_hulls_and_feeds_the_mover(self):
         for symbol in ("vehcoll_load(", "vehcoll_gather(", "vehcoll_free("):

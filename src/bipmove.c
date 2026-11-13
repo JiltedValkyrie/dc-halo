@@ -1402,6 +1402,13 @@ int bipmove_test_point(bipmove_bsp_t *b, const float point[3], float height, flo
     return features_test_point(&f, point, deepest);
 }
 
+int bipmove_parts_test_point(const bipmove_object_t *objs, int count, const float point[3], float height, float width, bipmove_hit_t *deepest) {
+    const float center[3] = { point[0], point[1], height * 0.5f + point[2] };
+    flist_t f = { 0, 0, 0, g_sph, g_cyl, height > 0.0f ? g_all_prisms : g_surf_prisms };   /* build_features' arrays, empty: no structure feature */
+    for (int i = 0; i < count; i++) append_part(&objs[i], center, height * 0.5f + width + QUERY_MARGIN, height, width, &f);
+    return features_test_point(&f, point, deepest);
+}
+
 /* collisions.c:1915 collision_fix_pill_nudge_collision (structure only) */
 static void fix_pill_nudge(const bipmove_bsp_t *b, const float *point, const float *vector, bipmove_hit_t *collision) {
     if (collision->t > 0.0f) {

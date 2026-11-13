@@ -339,6 +339,25 @@ static void test_real_lists(const char *path) {
     CHECK(closest[0] <= 2.01f && closest[1] <= 2.01f && closest[2] <= 2.01f && closest[3] <= 2.01f, "the four waypoints within radius 2 (%.2f %.2f %.2f %.2f)",
           closest[0], closest[1], closest[2], closest[3]);
     CHECK(v->pilot == VEH_PILOT_LOST && vehicle_pop_pilot_kill(&vs) == vi, "the pilot dies at the end (%d ticks)", ticks);
+    /* #297 (her a30 boot 2026-11-13: "shot down they crash then fly away like nothing happened"): an lz Banshee flying lz_banshee_1 is shot down; the script's next
+     * (ai_command_list lz_banshee/pilot_1 lz_banshee_3) finds no live pilot (fighter_ai_flown: dead / LOST) and fell through to the BAKED path of list 902, which replays
+     * kinematically: the wreck flew on. A dead ship takes no recording (damage.c:1362 object_deplete_body: no seat power), it keeps falling. */
+    {
+        floor_z = -1000.0f;
+        vehicle_delete(&vs, vi);   /* the same placement again (one vehicle a placement) */
+        const int wi = make_banshee(0, start, 41);
+        vehicle_t *w = &vs.v[wi];
+        CHECK(vehicle_record_play(&vs, &defs, wi, 900, VEH_REC_HOVER) > 0, "a second lz Banshee flies lz_banshee_1");
+        for (int k = 0; k < 120; k++) vehicles_update(&vs, &defs, &world, NULL, NULL);
+        CHECK(vehicle_damage(&vs, &defs, wi, 1.5f) == 1 && (w->flags & VEH_F_DEAD) && w->pilot == VEH_PILOT_LOST, "shot down: dead, pilot lost");
+        const float shot_z = w->com[2];
+        const int played = vehicle_record_play(&vs, &defs, wi, 902, VEH_REC_PILOT_DIES);
+        CHECK(played == 0 && w->path_state == VEH_PATH_NONE && !(w->flags & (VEH_F_FLY_LIST | VEH_F_HOVER)), "the wreck takes no lz_banshee_3 (played %d, path %d)", played, w->path_state);
+        vehicle_set_hover(&vs, wi, 1);
+        CHECK(!(w->flags & VEH_F_HOVER), "nor a hover hold");
+        for (int k = 0; k < 90; k++) vehicles_update(&vs, &defs, &world, NULL, NULL);
+        CHECK(w->com[2] < shot_z - 1.0f && w->pilot == VEH_PILOT_LOST && w->path_state == VEH_PATH_NONE, "it falls (%.1f -> %.1f wu)", shot_z, w->com[2]);
+    }
     floor_z = 0.0f;
     vehicle_set_fighter_ops(NULL);
 }
