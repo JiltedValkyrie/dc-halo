@@ -63,7 +63,9 @@ class Slots:
       * a slot file appears whole or not at all: the record (pid, process start time, token) goes to a temp file first and bl._publish() links it to slotN (create-or-fail);
       * a slot whose owner is gone (bl.is_live: the pid is not running, or it is another program since: the process start time differs) or whose file is unreadable AND older than
         ORPHAN_SECS (a creator that died with an empty file) is taken over by a rename to a name of this process alone: one racer wins it, reads the token back, and removes it only
-        when it is the stale record it decided on; a fresh slot it caught instead is linked back and the slot left alone."""
+        when it is the stale record it decided on; a fresh slot it caught instead is linked back and the slot left alone.
+    RESIDUAL (Parity 2026-11-12, the same class as build_lock's): if that link-back fails because another racer published the slot in the gap, the owner of the caught slot still holds
+    it in memory while its file is gone, so one slot can be issued twice: the total can pass the capacity by ONE process at worst (a 700 MB chunk; the RESERVE_MB floor absorbs it)."""
 
     def __init__(self, directory=None):
         self.dir = Path(directory) if directory else SLOT_DIR
