@@ -1,0 +1,5782 @@
+{
+ "lang": "pt-br",
+ "strings": [
+  {
+   "text": " (HOLD)",
+   "tr": " (SEGURAR)"
+  },
+  {
+   "text": " (TAP)",
+   "tr": " (TOCAR)"
+  },
+  {
+   "text": " (all 10 cleared)",
+   "tr": " (todas as 10 vencidas)"
+  },
+  {
+   "text": " EMPTY",
+   "tr": " EMPTY"
+  },
+  {
+   "text": " NEXT: ",
+   "tr": " PRÓXIMO: "
+  },
+  {
+   "text": " Recruit more bots on ROSTER.",
+   "tr": " Recrute mais bots no ELENCO."
+  },
+  {
+   "text": " Seat more bots on ROSTER.",
+   "tr": " Escale mais bots no ELENCO."
+  },
+  {
+   "text": " Some weapons swapped for their closest match.",
+   "tr": " Algumas armas trocadas pelas mais parecidas."
+  },
+  {
+   "text": " Starts as a stranger. A keeps this friend, B goes back to the code.",
+   "tr": " Começa como estranho. A fica com este amigo, B volta ao código."
+  },
+  {
+   "text": " Trust: %s. A seats them in the team. L sends them home.",
+   "tr": " Confiança: %s. A escala na equipe. L manda para casa."
+  },
+  {
+   "text": " and ",
+   "tr": " e "
+  },
+  {
+   "text": " shown of more",
+   "tr": " exibidas, há mais"
+  },
+  {
+   "text": "%d OF %d HELD",
+   "tr": "%d DE %d GUARDADOS"
+  },
+  {
+   "text": "%d players in all, split across both teams.",
+   "tr": "%d jogadores no total, divididos entre as duas equipes."
+  },
+  {
+   "text": "%d players in all.",
+   "tr": "%d jogadores no total."
+  },
+  {
+   "text": "%lu SUPPLY",
+   "tr": "%lu SUPRIMENTOS"
+  },
+  {
+   "text": "%lu SUPPLY%s%s",
+   "tr": "%lu SUPRIMENTOS%s%s"
+  },
+  {
+   "text": "%s   AGE %d",
+   "tr": "%s   IDADE %d"
+  },
+  {
+   "text": "%s %s. %s. %s. Trust: %s.",
+   "tr": "%s %s. %s. %s. Confiança: %s."
+  },
+  {
+   "text": "%s Now %d%%.",
+   "tr": "%s Agora %d%%."
+  },
+  {
+   "text": "%s%s%d track. Press A to see them.",
+   "tr": "%s%s%d faixa. Aperte A para ver."
+  },
+  {
+   "text": "%s%s%d tracks. Press A to see them.",
+   "tr": "%s%s%d faixas. Aperte A para ver."
+  },
+  {
+   "text": "%s: %d%% %s enemies, %d%% %s apart, %d%% %s damage taken. Points x%d.%02d.",
+   "tr": "%s: %d%% %s inimigos, %d%% %s entre ondas, %d%% %s dano recebido. Pontos x%d.%02d."
+  },
+  {
+   "text": "%u NEW",
+   "tr": "%u NOVOS"
+  },
+  {
+   "text": "%u OF %u HELD",
+   "tr": "%u DE %u GUARDADOS"
+  },
+  {
+   "text": "%u captures",
+   "tr": "%u capturas"
+  },
+  {
+   "text": "%u free block required for online setup.",
+   "tr": "%u bloco livre necessário para a configuração online."
+  },
+  {
+   "text": "%u free blocks required for online setup.",
+   "tr": "%u blocos livres necessários para a configuração online."
+  },
+  {
+   "text": "%u games%s. Left and right change page.",
+   "tr": "%u partidas%s. Esquerda e direita mudam a página."
+  },
+  {
+   "text": "%u kills",
+   "tr": "%u abates"
+  },
+  {
+   "text": "%u laps",
+   "tr": "%u voltas"
+  },
+  {
+   "text": "%u levels and %u XP came in from the VMU card. Paid: %u SUPPLY, and as much EARNED.",
+   "tr": "%u níveis e %u XP vieram do cartão VMU. Pago: %u SUPRIMENTOS, e o mesmo em GANHOS."
+  },
+  {
+   "text": "%u min",
+   "tr": "%u min"
+  },
+  {
+   "text": "(NOTHING TO SAY)",
+   "tr": "(NADA A DIZER)"
+  },
+  {
+   "text": ", BEACHHEAD",
+   "tr": ", BEACHHEAD"
+  },
+  {
+   "text": ", DEAD LIGHT",
+   "tr": ", DEAD LIGHT"
+  },
+  {
+   "text": ", HIGH GROUND",
+   "tr": ", HIGH GROUND"
+  },
+  {
+   "text": ", ICEFALL",
+   "tr": ", ICEFALL"
+  },
+  {
+   "text": ", IVORY TOWER",
+   "tr": ", IVORY TOWER"
+  },
+  {
+   "text": ", KESTREL YARD",
+   "tr": ", KESTREL YARD"
+  },
+  {
+   "text": ", LANDFALL",
+   "tr": ", LANDFALL"
+  },
+  {
+   "text": ", LOCKOUT",
+   "tr": ", LOCKOUT"
+  },
+  {
+   "text": ", LOW CAIRN",
+   "tr": ", LOW CAIRN"
+  },
+  {
+   "text": ", MIDSHIP",
+   "tr": ", MIDSHIP"
+  },
+  {
+   "text": ", SALT PAN",
+   "tr": ", SALT PAN"
+  },
+  {
+   "text": ", TERMINUS",
+   "tr": ", TERMINUS"
+  },
+  {
+   "text": ", VARGA RING",
+   "tr": ", VARGA RING"
+  },
+  {
+   "text": ", WHITEOUT",
+   "tr": ", WHITEOUT"
+  },
+  {
+   "text": ", ZANZIBAR",
+   "tr": ", ZANZIBAR"
+  },
+  {
+   "text": ", contract %u",
+   "tr": ", contrato %u"
+  },
+  {
+   "text": ", endless",
+   "tr": ", sem fim"
+  },
+  {
+   "text": ". Loop 1.",
+   "tr": ". Repete 1."
+  },
+  {
+   "text": ". Loop all.",
+   "tr": ". Repete todas."
+  },
+  {
+   "text": ". They replace the last tier's.",
+   "tr": ". Substituem os do nível anterior."
+  },
+  {
+   "text": "1 READ",
+   "tr": "1 READ"
+  },
+  {
+   "text": "1: alone. A death ends the run.",
+   "tr": "1: sozinho. Uma morte encerra a rodada."
+  },
+  {
+   "text": "2 READS",
+   "tr": "2 READS"
+  },
+  {
+   "text": "27 contracts in order. Each clear opens the next.",
+   "tr": "27 contratos em ordem. Concluir um libera o próximo."
+  },
+  {
+   "text": "2: you and REEF (Blue), a teammate who follows, shoots and revives you. The default.",
+   "tr": "2: você e REEF (Azul), um colega de equipe que segue, atira e revive você. O padrão."
+  },
+  {
+   "text": "30 CAP",
+   "tr": "30 MÁX"
+  },
+  {
+   "text": "30: your own video settings, as in the campaign.",
+   "tr": "30: suas próprias configurações de vídeo, como na campanha."
+  },
+  {
+   "text": "320x240 with REC ROOM. Next load.",
+   "tr": "320x240 com SALA DE TV. No próximo carregamento."
+  },
+  {
+   "text": "320x240: softer picture. Applies on the next load.",
+   "tr": "320x240: imagem mais suave. No próximo carregamento."
+  },
+  {
+   "text": "343 GUILTY SPARK",
+   "tr": "343 GUILTY SPARK"
+  },
+  {
+   "text": "343 Guilty Spark",
+   "tr": "343 Guilty Spark"
+  },
+  {
+   "text": "3: you, REEF (Blue) and KILN (Red).",
+   "tr": "3: você, REEF (Azul) e KILN (Vermelho)."
+  },
+  {
+   "text": "4: you, REEF (Blue), KILN (Red) and QUILL (White).",
+   "tr": "4: você, REEF (Azul), KILN (Vermelho) e QUILL (Branco)."
+  },
+  {
+   "text": "60 fps for this run only, video at Performance. Crowded waves hold 30. Saved settings unchanged.",
+   "tr": "60 fps só nesta rodada, vídeo em Desempenho. Ondas cheias ficam em 30. Ajustes salvos intactos."
+  },
+  {
+   "text": "640x480: sharp. RIGHT tests 768x480 (experimental, back after 10 s). Applies on the next load.",
+   "tr": "640x480: nítido. DIREITA testa 768x480 (experimental, volta após 10 s). No próximo carregamento."
+  },
+  {
+   "text": "768x480 EXP",
+   "tr": "768x480 EXP"
+  },
+  {
+   "text": "768x480 TEST",
+   "tr": "768x480 TESTE"
+  },
+  {
+   "text": "8 symbols, case sensitive (A-Z, a-z, 0-9, + /). D-pad picks, A types, B deletes, R clears.",
+   "tr": "8 símbolos, diferencia maiúsculas (A-Z, a-z, 0-9, + /). D-pad escolhe, A digita, B apaga, R limpa."
+  },
+  {
+   "text": "; the last wave is MAYHEM",
+   "tr": "; a última onda é CAOS"
+  },
+  {
+   "text": "< %d DEG >",
+   "tr": "< %d GRAUS >"
+  },
+  {
+   "text": "< 256, ALL EMITTERS >",
+   "tr": "< 256, TODOS OS EMISSORES >"
+  },
+  {
+   "text": "< BALANCED >",
+   "tr": "< EQUILÍBRIO >"
+  },
+  {
+   "text": "< CHROME, YOURS >",
+   "tr": "< CROMO, O SEU >"
+  },
+  {
+   "text": "< CONTROL %d OF %d >",
+   "tr": "< CONTROL %d OF %d >"
+  },
+  {
+   "text": "< CUSTOM >",
+   "tr": "< MANUAL >"
+  },
+  {
+   "text": "< DYNAMIC (STRONG) >",
+   "tr": "< DINÂMICO (FORTE) >"
+  },
+  {
+   "text": "< DYNAMIC >",
+   "tr": "< DINÂMICO >"
+  },
+  {
+   "text": "< FAR >",
+   "tr": "< LONGE >"
+  },
+  {
+   "text": "< FIDELITY >",
+   "tr": "< QUALIDADE >"
+  },
+  {
+   "text": "< FINER, FOES TOO >",
+   "tr": "< FINO, COM INIMIGOS >"
+  },
+  {
+   "text": "< FINEST, FOES TOO >",
+   "tr": "< FINÍSSIMO, COM INIMIGOS >"
+  },
+  {
+   "text": "< FULL >",
+   "tr": "< TOTAL >"
+  },
+  {
+   "text": "< HARD >",
+   "tr": "< HARD >"
+  },
+  {
+   "text": "< HIGH >",
+   "tr": "< ALTO >"
+  },
+  {
+   "text": "< LADDER >",
+   "tr": "< LADDER >"
+  },
+  {
+   "text": "< LARGE >",
+   "tr": "< GRANDE >"
+  },
+  {
+   "text": "< LIGHT >",
+   "tr": "< LEVE >"
+  },
+  {
+   "text": "< LOW >",
+   "tr": "< BAIXO >"
+  },
+  {
+   "text": "< MAX >",
+   "tr": "< MÁX >"
+  },
+  {
+   "text": "< MEDIUM >",
+   "tr": "< MÉDIO >"
+  },
+  {
+   "text": "< NEAR >",
+   "tr": "< NEAR >"
+  },
+  {
+   "text": "< NONE >",
+   "tr": "< NENHUM >"
+  },
+  {
+   "text": "< OFF >",
+   "tr": "< DESLIGADO >"
+  },
+  {
+   "text": "< ON >",
+   "tr": "< LIGADO >"
+  },
+  {
+   "text": "< PERFORMANCE >",
+   "tr": "< DESEMPENHO >"
+  },
+  {
+   "text": "< REAL, ALL >",
+   "tr": "< REAL, TODOS >"
+  },
+  {
+   "text": "< REAL, NEAR >",
+   "tr": "< REAL, PRÓXIMOS >"
+  },
+  {
+   "text": "< RIPPLE >",
+   "tr": "< RIPPLE >"
+  },
+  {
+   "text": "< SHARP >",
+   "tr": "< SHARP >"
+  },
+  {
+   "text": "< SIMPLE >",
+   "tr": "< SIMPLES >"
+  },
+  {
+   "text": "< SMALL >",
+   "tr": "< PEQUENA >"
+  },
+  {
+   "text": "< SOFT >",
+   "tr": "< SOFT >"
+  },
+  {
+   "text": "< SPOT A >",
+   "tr": "< SPOT A >"
+  },
+  {
+   "text": "< SPOT B >",
+   "tr": "< SPOT B >"
+  },
+  {
+   "text": "< SPOT C >",
+   "tr": "< SPOT C >"
+  },
+  {
+   "text": "< SUPER HIGH >",
+   "tr": "< ALTÍSSIMO >"
+  },
+  {
+   "text": "< XBOX >",
+   "tr": "< XBOX >"
+  },
+  {
+   "text": "< XTREME >",
+   "tr": "< XTREME >"
+  },
+  {
+   "text": "A Covenant plant of ledges, lifts and a waterfall.",
+   "tr": "Usina do Covenant com saliências, elevadores e uma cascata."
+  },
+  {
+   "text": "A Room with a Door",
+   "tr": "Uma Sala com Porta"
+  },
+  {
+   "text": "A beach under Forerunner pylons, stairs and decks.",
+   "tr": "Praia sob pilares Forerunner, com escadas e plataformas."
+  },
+  {
+   "text": "A bright light dims what is around it a little.",
+   "tr": "Uma luz forte escurece um pouco o que está em volta."
+  },
+  {
+   "text": "A busier moving surface.",
+   "tr": "Uma superfície com mais movimento."
+  },
+  {
+   "text": "A clean picture.",
+   "tr": "Imagem limpa."
+  },
+  {
+   "text": "A dark ring of walkways around a central core.",
+   "tr": "Anel escuro de passarelas em volta de um núcleo central."
+  },
+  {
+   "text": "A darker flat ruin, half gravity. Wave 10 goes wild.",
+   "tr": "Ruína plana mais escura, meia gravidade. A onda 10 vira caos."
+  },
+  {
+   "text": "A dead refinery of rust pillars and narrow lanes.",
+   "tr": "Refinaria morta de pilares enferrujados e corredores estreitos."
+  },
+  {
+   "text": "A death restarts the level.",
+   "tr": "Morrer reinicia a fase."
+  },
+  {
+   "text": "A draws every choice on this page again, the callsign too (a clean one). New profiles only.",
+   "tr": "A sorteia de novo cada escolha desta página, o indicativo também (um apropriado). Só perfis novos."
+  },
+  {
+   "text": "A flat floor under the host level's sky.",
+   "tr": "Chão plano sob o céu da fase de origem."
+  },
+  {
+   "text": "A frozen canyon that bends between two bases.",
+   "tr": "Cânion congelado que faz curva entre duas bases."
+  },
+  {
+   "text": "A high stone yard of ramps, pits and tombstones.",
+   "tr": "Pátio alto de pedra com rampas, fossos e lápides."
+  },
+  {
+   "text": "A keyboard and a mouse.",
+   "tr": "Teclado e mouse."
+  },
+  {
+   "text": "A long narrow hall with a room at each end.",
+   "tr": "Salão longo e estreito com uma sala em cada ponta."
+  },
+  {
+   "text": "A moves you to the middle of the next room of this map, in order, when you resume.",
+   "tr": "A leva você ao meio da próxima sala deste mapa, em ordem, ao continuar."
+  },
+  {
+   "text": "A night arena, near black. Bring the flashlight.",
+   "tr": "Arena noturna, quase um breu. Leve a lanterna."
+  },
+  {
+   "text": "A page for the second disc. A reads it.",
+   "tr": "Uma página para o segundo disco. A abre o texto."
+  },
+  {
+   "text": "A park of concrete blocks, a pool and glass.",
+   "tr": "Parque de blocos de concreto, piscina e vidro."
+  },
+  {
+   "text": "A player's disc did not match yours. They were not let in.",
+   "tr": "O disco de um jogador não bate com o seu. Ele não pôde entrar."
+  },
+  {
+   "text": "A restores every page. B keeps them.",
+   "tr": "A restaura todas as páginas. B as mantém."
+  },
+  {
+   "text": "A restores this page. B keeps it.",
+   "tr": "A restaura esta página. B a mantém."
+  },
+  {
+   "text": "A rock field by the old dig site.",
+   "tr": "Campo de rochas junto à antiga escavação."
+  },
+  {
+   "text": "A seaside base facing a beach under a great wheel.",
+   "tr": "Base à beira-mar de frente para uma praia sob uma grande roda."
+  },
+  {
+   "text": "A small Covenant hall around a raised centre.",
+   "tr": "Pequeno salão do Covenant em volta de um centro elevado."
+  },
+  {
+   "text": "A small canyon with a creek between two bases.",
+   "tr": "Pequeno cânion com um riacho entre duas bases."
+  },
+  {
+   "text": "A small field under the drop zone.",
+   "tr": "Pequeno campo sob a zona de desembarque."
+  },
+  {
+   "text": "A small square arena round a central pillar.",
+   "tr": "Pequena arena quadrada em volta de um pilar central."
+  },
+  {
+   "text": "A snow canyon of cliffs and rock terraces.",
+   "tr": "Cânion nevado de penhascos e terraços de rocha."
+  },
+  {
+   "text": "A snowy tower of walkways and long drops.",
+   "tr": "Torre nevada de passarelas e quedas longas."
+  },
+  {
+   "text": "A soft crust close to you.",
+   "tr": "Uma crosta macia perto de você."
+  },
+  {
+   "text": "A soft round blob under the 16 nearest characters.",
+   "tr": "Mancha redonda suave sob os 16 personagens mais próximos."
+  },
+  {
+   "text": "A stands you in front of the control when you resume.",
+   "tr": "A põe você diante do painel ao continuar."
+  },
+  {
+   "text": "A starts a practice run: target dummies, no waves, no score. Saved records stay.",
+   "tr": "A inicia uma rodada de treino: alvos, sem ondas, sem pontos. Recordes salvos ficam."
+  },
+  {
+   "text": "A steady 30 frames a second.",
+   "tr": "Fixo em 30 quadros por segundo."
+  },
+  {
+   "text": "A steady view when you fire.",
+   "tr": "Visão firme ao atirar."
+  },
+  {
+   "text": "A sunlit beach: seawall, big wheel, gate and crane.",
+   "tr": "Praia ensolarada: quebra-mar, roda grande, portão e guindaste."
+  },
+  {
+   "text": "A tall indoor well of floors, ramps and ledges.",
+   "tr": "Poço alto e fechado de andares, rampas e saliências."
+  },
+  {
+   "text": "A tall white tower of floors joined by lifts.",
+   "tr": "Torre branca e alta de andares ligados por elevadores."
+  },
+  {
+   "text": "A tight loop of corridors and ramps.",
+   "tr": "Circuito apertado de corredores e rampas."
+  },
+  {
+   "text": "A toggles it. Up to three. Squad mates with the same interest warm to you faster.",
+   "tr": "A liga ou desliga. Até três. Companheiros com o mesmo interesse se afeiçoam a você mais rápido."
+  },
+  {
+   "text": "A wide canyon with two bases, long sight lines.",
+   "tr": "Cânion largo com duas bases, linhas de visão longas."
+  },
+  {
+   "text": "A wide dry flat, long sight lines, little cover.",
+   "tr": "Planície seca e larga, linhas de visão longas, pouca cobertura."
+  },
+  {
+   "text": "A10 X20 HANDOVER",
+   "tr": "A10 X20 ENTREGA"
+  },
+  {
+   "text": "A30 BRIDGE",
+   "tr": "A30 PONTE"
+  },
+  {
+   "text": "A50 ENERGY LIFT",
+   "tr": "A50 ELEVADOR DE ENERGIA"
+  },
+  {
+   "text": "A50 EXTRACTION",
+   "tr": "A50 EXTRAÇÃO"
+  },
+  {
+   "text": "A50 RESCUE",
+   "tr": "A50 RESGATE"
+  },
+  {
+   "text": "A: RECRUIT",
+   "tr": "A: RECRUTAR"
+  },
+  {
+   "text": "ABANDON SHIP",
+   "tr": "ABANDONAR NAVE"
+  },
+  {
+   "text": "ABANDON TO TITLE",
+   "tr": "SAIR PARA O TÍTULO"
+  },
+  {
+   "text": "ACCEPT CHANGES",
+   "tr": "ACEITAR MUDANÇAS"
+  },
+  {
+   "text": "ACHIEVEMENTS",
+   "tr": "CONQUISTAS"
+  },
+  {
+   "text": "ACTION",
+   "tr": "AÇÃO"
+  },
+  {
+   "text": "ADDRESS",
+   "tr": "ENDEREÇO"
+  },
+  {
+   "text": "ADJUST",
+   "tr": "AJUSTAR"
+  },
+  {
+   "text": "AERIALS",
+   "tr": "ANTENA"
+  },
+  {
+   "text": "AGE",
+   "tr": "IDADE"
+  },
+  {
+   "text": "ALL CLEARED",
+   "tr": "TUDO CONCLUÍDO"
+  },
+  {
+   "text": "ALL CONTRACTS CLEARED",
+   "tr": "TODOS OS CONTRATOS CONCLUÍDOS"
+  },
+  {
+   "text": "ALL|NONE|WARTHOG|GHOST|SCORPION",
+   "tr": "TODOS|NENHUM|WARTHOG|GHOST|SCORPION"
+  },
+  {
+   "text": "ALREADY AT THE TOP LEVEL.",
+   "tr": "JÁ ESTÁ NO NÍVEL MÁXIMO."
+  },
+  {
+   "text": "ALREADY IN YOUR SQUAD: %s",
+   "tr": "JÁ ESTÁ NO ESQUADRÃO: %s"
+  },
+  {
+   "text": "ANTI-ALIASING",
+   "tr": "ANTI-ALIASING"
+  },
+  {
+   "text": "ARCHIVE",
+   "tr": "ARQUIVO"
+  },
+  {
+   "text": "ARENA",
+   "tr": "ARENA"
+  },
+  {
+   "text": "ARMOUR DETAIL",
+   "tr": "DETALHE DA ARMADURA"
+  },
+  {
+   "text": "ARMOUR UP",
+   "tr": "NOVA ARMADURA"
+  },
+  {
+   "text": "ASK",
+   "tr": "PERGUNTAR"
+  },
+  {
+   "text": "ASSAULT",
+   "tr": "ASSALTO"
+  },
+  {
+   "text": "ASSAULT ON THE CONTROL ROOM",
+   "tr": "ATAQUE À SALA DE CONTROLE"
+  },
+  {
+   "text": "ASSETS",
+   "tr": "ASSETS"
+  },
+  {
+   "text": "AUDIO",
+   "tr": "ÁUDIO"
+  },
+  {
+   "text": "After a level loads",
+   "tr": "Após carregar uma fase"
+  },
+  {
+   "text": "All players are ready. Select START.",
+   "tr": "Todos os jogadores estão prontos. Selecione START."
+  },
+  {
+   "text": "All schemes, bindings and rumble.",
+   "tr": "Todos os esquemas, atribuições e vibração."
+  },
+  {
+   "text": "Allows more players than we can join.",
+   "tr": "Permite mais jogadores do que suportamos."
+  },
+  {
+   "text": "Alone, it is you and the bots.",
+   "tr": "Sozinho, é você e os bots."
+  },
+  {
+   "text": "Ammo and grenades never run out.",
+   "tr": "Munição e granadas nunca acabam."
+  },
+  {
+   "text": "An old flat TV: fine lines, shimmering colour dots, a soft glow.",
+   "tr": "TV antiga de tela plana: linhas finas, pontos de cor cintilantes, brilho suave."
+  },
+  {
+   "text": "An old shipyard of walls and crates in short lanes.",
+   "tr": "Estaleiro antigo de muros e caixas em corredores curtos."
+  },
+  {
+   "text": "An open snow bowl and a Forerunner door. Wave 10 goes wild.",
+   "tr": "Vale nevado aberto e uma porta Forerunner. A onda 10 vira caos."
+  },
+  {
+   "text": "Anti-aliasing turns off at the next load.",
+   "tr": "O anti-aliasing desliga no próximo carregamento."
+  },
+  {
+   "text": "Asking the router for your address.",
+   "tr": "Pedindo seu endereço ao roteador."
+  },
+  {
+   "text": "Assault on the Control Room",
+   "tr": "Ataque à Sala de Controle"
+  },
+  {
+   "text": "At Balanced every enemy gets the sharper model again, not just the aimed and nearest ones. At once.",
+   "tr": "Em Equilíbrio todo inimigo volta ao modelo mais nítido, não só os mirados e próximos. Na hora."
+  },
+  {
+   "text": "B30 EXTRACTION EXIT",
+   "tr": "B30 SAÍDA DE EXTRAÇÃO"
+  },
+  {
+   "text": "B30 LEDGE",
+   "tr": "B30 BEIRADA"
+  },
+  {
+   "text": "B30 MAP",
+   "tr": "B30 MAPA"
+  },
+  {
+   "text": "B40 EXTRACTION",
+   "tr": "B40 EXTRAÇÃO"
+  },
+  {
+   "text": "B40 INSERTION",
+   "tr": "B40 INSERÇÃO"
+  },
+  {
+   "text": "BACK",
+   "tr": "VOLTAR"
+  },
+  {
+   "text": "BACKSTORY",
+   "tr": "HISTÓRIA"
+  },
+  {
+   "text": "BALANCED",
+   "tr": "EQUILÍBRIO"
+  },
+  {
+   "text": "BALANCED NEAR/FAR OFF",
+   "tr": "BALANCED NEAR/FAR OFF"
+  },
+  {
+   "text": "BALL TYPE",
+   "tr": "TIPO DE BOLA"
+  },
+  {
+   "text": "BALLS",
+   "tr": "BOLAS"
+  },
+  {
+   "text": "BAND",
+   "tr": "FAIXA"
+  },
+  {
+   "text": "BANSHEE OUT",
+   "tr": "FUGA DE BANSHEE"
+  },
+  {
+   "text": "BASE",
+   "tr": "BASE"
+  },
+  {
+   "text": "BASE CLOSED",
+   "tr": "BASE FECHADA"
+  },
+  {
+   "text": "BBA",
+   "tr": "BBA"
+  },
+  {
+   "text": "BEACHHEAD",
+   "tr": "BEACHHEAD"
+  },
+  {
+   "text": "BEST",
+   "tr": "RECORDE"
+  },
+  {
+   "text": "BEST EASY",
+   "tr": "RECORDE FÁCIL"
+  },
+  {
+   "text": "BEST HEROIC",
+   "tr": "RECORDE HEROICO"
+  },
+  {
+   "text": "BEST LEGENDARY",
+   "tr": "RECORDE LENDÁRIO"
+  },
+  {
+   "text": "BEST NORMAL",
+   "tr": "RECORDE NORMAL"
+  },
+  {
+   "text": "BLACK",
+   "tr": "PRETO"
+  },
+  {
+   "text": "BLOOM",
+   "tr": "BLOOM"
+  },
+  {
+   "text": "BLOOM CURVE",
+   "tr": "BLOOM CURVE"
+  },
+  {
+   "text": "BLUE",
+   "tr": "AZUL"
+  },
+  {
+   "text": "BOT",
+   "tr": "BOT"
+  },
+  {
+   "text": "BOT SKILL",
+   "tr": "NÍVEL DOS BOTS"
+  },
+  {
+   "text": "BOTS",
+   "tr": "BOTS"
+  },
+  {
+   "text": "BOUGHT.",
+   "tr": "COMPRADO."
+  },
+  {
+   "text": "BOULDER HULLS",
+   "tr": "BOULDER HULLS"
+  },
+  {
+   "text": "BOX",
+   "tr": "BOX"
+  },
+  {
+   "text": "BOX EDGE",
+   "tr": "BOX EDGE"
+  },
+  {
+   "text": "BRIEFING",
+   "tr": "INSTRUÇÕES"
+  },
+  {
+   "text": "BRIGHTNESS",
+   "tr": "BRILHO"
+  },
+  {
+   "text": "BROWN",
+   "tr": "MARROM"
+  },
+  {
+   "text": "BUTTON",
+   "tr": "BOTÃO"
+  },
+  {
+   "text": "BUTTON GUIDE",
+   "tr": "GUIA DE BOTÕES"
+  },
+  {
+   "text": "BUY / START",
+   "tr": "COMPRAR / INICIAR"
+  },
+  {
+   "text": "BUY THE SHOOTING RANGE FIRST.",
+   "tr": "COMPRE O ESTANDE DE TIRO ANTES."
+  },
+  {
+   "text": "Back to MULTIPLAYER. B does the same.",
+   "tr": "Voltar ao MULTIPLAYER. B faz o mesmo."
+  },
+  {
+   "text": "Back to the level.",
+   "tr": "Voltar à fase."
+  },
+  {
+   "text": "Back to the list of controls.",
+   "tr": "Voltar à lista de controles."
+  },
+  {
+   "text": "Back to the match.",
+   "tr": "Voltar à partida."
+  },
+  {
+   "text": "Back to the multiplayer screen.",
+   "tr": "Voltar à tela do multiplayer."
+  },
+  {
+   "text": "Back to the outpost. B does the same.",
+   "tr": "Voltar ao posto avançado. B faz o mesmo."
+  },
+  {
+   "text": "Bandanna",
+   "tr": "Bandana"
+  },
+  {
+   "text": "Banshee, Ghost, Wraith and dropship draw their simplest model far away. Applies on the next load.",
+   "tr": "Banshee, Ghost, Wraith e nave de tropas usam o modelo simples ao longe. No próximo carregamento."
+  },
+  {
+   "text": "Begin later in the mission.",
+   "tr": "Comece mais adiante na missão."
+  },
+  {
+   "text": "Begin the level with the options below.",
+   "tr": "Comece a fase com as opções abaixo."
+  },
+  {
+   "text": "Believe in a Hero",
+   "tr": "Acredite em um Herói"
+  },
+  {
+   "text": "Best %lu on %s.",
+   "tr": "Recorde %lu no %s."
+  },
+  {
+   "text": "Birth of a Spartan",
+   "tr": "Nascimento de um Spartan"
+  },
+  {
+   "text": "Blades and rough turf close to you.",
+   "tr": "Folhas de grama e capim rasteiro perto de você."
+  },
+  {
+   "text": "Blur round a sharp area. 640x480 only. Not saved.",
+   "tr": "Desfoque em volta de uma área nítida. Só 640x480. Não é salvo."
+  },
+  {
+   "text": "Body-shaped blue-grey shadows. Next load. Used with permission by John",
+   "tr": "Sombras azul-cinza no formato do corpo. No próximo carregamento. Com permissão de John"
+  },
+  {
+   "text": "Boom",
+   "tr": "Kabum"
+  },
+  {
+   "text": "Both players are ready. Select START.",
+   "tr": "Os dois jogadores estão prontos. Selecione START."
+  },
+  {
+   "text": "Bots react in 0.23 s and rarely miss.",
+   "tr": "Bots reagem em 0,23 s e raramente erram."
+  },
+  {
+   "text": "Bots react in 0.33 s and aim well.",
+   "tr": "Bots reagem em 0,33 s e miram bem."
+  },
+  {
+   "text": "Bots react in 0.5 s.",
+   "tr": "Bots reagem em 0,5 s."
+  },
+  {
+   "text": "Bots react in 0.8 s and miss often.",
+   "tr": "Bots reagem em 0,8 s e erram com frequência."
+  },
+  {
+   "text": "Bright lights leave the rest of the view as it is.",
+   "tr": "Luzes fortes não mudam o resto da imagem."
+  },
+  {
+   "text": "Brooks.",
+   "tr": "Brooks."
+  },
+  {
+   "text": "C10 EXTRACTION",
+   "tr": "C10 EXTRAÇÃO"
+  },
+  {
+   "text": "C20 EXTRACTION",
+   "tr": "C20 EXTRAÇÃO"
+  },
+  {
+   "text": "C20 INSERTION",
+   "tr": "C20 INSERÇÃO"
+  },
+  {
+   "text": "C40 EXTRACTION",
+   "tr": "C40 EXTRAÇÃO"
+  },
+  {
+   "text": "C40 INSERTION",
+   "tr": "C40 INSERÇÃO"
+  },
+  {
+   "text": "CA",
+   "tr": "CA"
+  },
+  {
+   "text": "CALIBUR",
+   "tr": "CALIBUR"
+  },
+  {
+   "text": "CAMERA",
+   "tr": "CÂMERA"
+  },
+  {
+   "text": "CAMPAIGN",
+   "tr": "CAMPANHA"
+  },
+  {
+   "text": "CANCEL",
+   "tr": "CANCELAR"
+  },
+  {
+   "text": "CANCELLING DATA CHECK",
+   "tr": "CANCELANDO CHECAGEM"
+  },
+  {
+   "text": "CANNOT HOST",
+   "tr": "FALHA AO CRIAR"
+  },
+  {
+   "text": "CANNOT JOIN",
+   "tr": "FALHA AO ENTRAR"
+  },
+  {
+   "text": "CAPTAIN KEYES",
+   "tr": "CAPITÃO KEYES"
+  },
+  {
+   "text": "CARNAGE REPORT",
+   "tr": "PLACAR DA PARTIDA"
+  },
+  {
+   "text": "CARTOGRAPHER FOUND",
+   "tr": "CARTÓGRAFO ENCONTRADO"
+  },
+  {
+   "text": "CARVE END",
+   "tr": "CARVE END"
+  },
+  {
+   "text": "CARVE START",
+   "tr": "CARVE START"
+  },
+  {
+   "text": "CAVITY",
+   "tr": "CAVITY"
+  },
+  {
+   "text": "CHANGE",
+   "tr": "MUDAR"
+  },
+  {
+   "text": "CHANGE GAME",
+   "tr": "TROCAR JOGO"
+  },
+  {
+   "text": "CHAO",
+   "tr": "CHAO"
+  },
+  {
+   "text": "CHARACTER ID",
+   "tr": "ID DO PERSONAGEM"
+  },
+  {
+   "text": "CHARACTER SHINE",
+   "tr": "REFLEXO DA ARMADURA"
+  },
+  {
+   "text": "CHECK",
+   "tr": "CHECAR"
+  },
+  {
+   "text": "CHECK FAILED: LOOK AGAIN AT THE CODE",
+   "tr": "CHECAGEM FALHOU: CONFIRA O CÓDIGO"
+  },
+  {
+   "text": "CHECK VMU",
+   "tr": "CHECAR VMU"
+  },
+  {
+   "text": "CHECKING GAME DATA",
+   "tr": "CHECANDO DADOS DO JOGO"
+  },
+  {
+   "text": "CHECKING VMU",
+   "tr": "CHECANDO VMU"
+  },
+  {
+   "text": "CHOOSE",
+   "tr": "ESCOLHER"
+  },
+  {
+   "text": "CHOOSE ANOTHER",
+   "tr": "ESCOLHER OUTRO"
+  },
+  {
+   "text": "CLEAR",
+   "tr": "LIMPAR"
+  },
+  {
+   "text": "CLEAR CONTRACT 5, THE RUBBLE, TO OPEN THE BASE.",
+   "tr": "A BASE ABRE APÓS O CONTRATO 5, OS ESCOMBROS."
+  },
+  {
+   "text": "CLEARED",
+   "tr": "CONCLUÍDO"
+  },
+  {
+   "text": "CLOSE",
+   "tr": "FECHAR"
+  },
+  {
+   "text": "CLOSED",
+   "tr": "FECHADO"
+  },
+  {
+   "text": "COBALT",
+   "tr": "COBALTO"
+  },
+  {
+   "text": "CODE NOT COMPLETE",
+   "tr": "CÓDIGO INCOMPLETO"
+  },
+  {
+   "text": "CODE NOT RECOGNISED",
+   "tr": "CÓDIGO NÃO RECONHECIDO"
+  },
+  {
+   "text": "CODEX",
+   "tr": "CÓDICE"
+  },
+  {
+   "text": "COLOUR",
+   "tr": "COR"
+  },
+  {
+   "text": "COMPARE",
+   "tr": "COMPARE"
+  },
+  {
+   "text": "CONNECT DREAMCAST CONTROLLER",
+   "tr": "CONECTE O CONTROLE DO DREAMCAST"
+  },
+  {
+   "text": "CONNECTED; GAMEPLAY PENDING",
+   "tr": "CONECTADO; JOGO PENDENTE"
+  },
+  {
+   "text": "CONNECTING",
+   "tr": "CONECTANDO"
+  },
+  {
+   "text": "CONNECTION ENDED",
+   "tr": "CONEXÃO ENCERRADA"
+  },
+  {
+   "text": "CONNECTION LOST",
+   "tr": "CONEXÃO PERDIDA"
+  },
+  {
+   "text": "CONSOLE",
+   "tr": "CONSOLE"
+  },
+  {
+   "text": "CONTINUE",
+   "tr": "CONTINUAR"
+  },
+  {
+   "text": "CONTRACT %u",
+   "tr": "CONTRATO %u"
+  },
+  {
+   "text": "CONTRACTS",
+   "tr": "CONTRATOS"
+  },
+  {
+   "text": "CONTRAST",
+   "tr": "CONTRASTE"
+  },
+  {
+   "text": "CONTROL SCHEME",
+   "tr": "MAPA DE BOTÕES"
+  },
+  {
+   "text": "CONTROLS",
+   "tr": "CONTROLES"
+  },
+  {
+   "text": "CONTROLS in the menu changes it later.",
+   "tr": "Mude isso depois em CONTROLES, no menu."
+  },
+  {
+   "text": "CORTANA",
+   "tr": "CORTANA"
+  },
+  {
+   "text": "CORTANA'S WARNING",
+   "tr": "AVISO DA CORTANA"
+  },
+  {
+   "text": "COULD NOT LOAD LEVEL",
+   "tr": "FALHA AO CARREGAR A FASE"
+  },
+  {
+   "text": "COVENANT",
+   "tr": "COVENANT"
+  },
+  {
+   "text": "COVENANT ATTACK",
+   "tr": "ATAQUE DO COVENANT"
+  },
+  {
+   "text": "CRASH SITE",
+   "tr": "LOCAL DA QUEDA"
+  },
+  {
+   "text": "CREDITS",
+   "tr": "CRÉDITOS"
+  },
+  {
+   "text": "CROSS-QUADS OFF",
+   "tr": "CROSS-QUADS OFF"
+  },
+  {
+   "text": "CROSSPLAY",
+   "tr": "CROSSPLAY"
+  },
+  {
+   "text": "CRT (FLATSCREEN)",
+   "tr": "CRT (TELA PLANA)"
+  },
+  {
+   "text": "CUSTOM",
+   "tr": "MANUAL"
+  },
+  {
+   "text": "CUSTOMISE",
+   "tr": "PERSONALIZAR"
+  },
+  {
+   "text": "CUSTOM|GENERIC",
+   "tr": "PRÓPRIO|GENÉRICO"
+  },
+  {
+   "text": "CUTSCENE DETAIL",
+   "tr": "DETALHE DAS CENAS"
+  },
+  {
+   "text": "CYAN",
+   "tr": "CIANO"
+  },
+  {
+   "text": "Callsign not allowed",
+   "tr": "Indicativo não permitido"
+  },
+  {
+   "text": "Callsign not allowed: DONE comes back when the callsign is a clean one.",
+   "tr": "Indicativo não permitido: PRONTO volta quando o indicativo for aceitável."
+  },
+  {
+   "text": "Capture the Flag",
+   "tr": "Captura da Bandeira"
+  },
+  {
+   "text": "Carry the ball. The most time holding it wins.",
+   "tr": "Carregue a bola. Quem ficar mais tempo com ela vence."
+  },
+  {
+   "text": "Carry your own flag into their base to score.",
+   "tr": "Leve a sua bandeira até a base inimiga para pontuar."
+  },
+  {
+   "text": "Change what each button does.",
+   "tr": "Mude o que cada botão faz."
+  },
+  {
+   "text": "Characters take the light of the place they stand in.",
+   "tr": "Os personagens recebem a luz do lugar onde estão."
+  },
+  {
+   "text": "Check for available matches.",
+   "tr": "Procure partidas disponíveis."
+  },
+  {
+   "text": "Checking online-play setup...",
+   "tr": "Verificando a configuração do jogo online..."
+  },
+  {
+   "text": "Checking the VMU...",
+   "tr": "Verificando o VMU..."
+  },
+  {
+   "text": "Checking the game files. Please wait.",
+   "tr": "Verificando os arquivos do jogo. Aguarde."
+  },
+  {
+   "text": "Choose any level to play.",
+   "tr": "Escolha qualquer fase para jogar."
+  },
+  {
+   "text": "Choose any level.",
+   "tr": "Escolha qualquer fase."
+  },
+  {
+   "text": "Chrome on the vehicle you ride.",
+   "tr": "Cromado no veículo em que você está."
+  },
+  {
+   "text": "Clear a wave, rest, take the loot. Ten waves, then endless.",
+   "tr": "Vença uma onda, descanse, pegue o espólio. Dez ondas, depois sem fim."
+  },
+  {
+   "text": "Clear contract %u, %s, to bring this person to the outpost.",
+   "tr": "Conclua o contrato %u, %s, para trazer esta pessoa ao posto avançado."
+  },
+  {
+   "text": "Clear every contract.",
+   "tr": "Concluir todos os contratos."
+  },
+  {
+   "text": "Closes the connection.",
+   "tr": "Encerra a conexão."
+  },
+  {
+   "text": "Closing the connection.",
+   "tr": "Encerrando a conexão."
+  },
+  {
+   "text": "Collision tests every nearby surface in full. Same result, uses more CPU. At once.",
+   "tr": "A colisão testa cada superfície próxima por inteiro. Mesmo resultado, usa mais CPU. Na hora."
+  },
+  {
+   "text": "Colour of the distance fog. Not saved.",
+   "tr": "Cor da névoa distante. Não é salvo."
+  },
+  {
+   "text": "Colour split at the edges. Needs 160-640 KB. Not saved.",
+   "tr": "Cores separadas nas bordas. Requer 160-640 KB. Não é salvo."
+  },
+  {
+   "text": "Connect to a compatible PC host.",
+   "tr": "Conecte-se a um PC anfitrião compatível."
+  },
+  {
+   "text": "Connected. Gameplay: not in this build.",
+   "tr": "Conectado. Jogo: não nesta versão."
+  },
+  {
+   "text": "Connection lost. JOIN to try again.",
+   "tr": "Conexão perdida. ENTRAR para tentar de novo."
+  },
+  {
+   "text": "Consoles on the same network.",
+   "tr": "Consoles na mesma rede."
+  },
+  {
+   "text": "Controls, video, audio and console back to default.",
+   "tr": "Controles, vídeo, áudio e console de volta ao padrão."
+  },
+  {
+   "text": "Controls, video, audio and console.",
+   "tr": "Controles, vídeo, áudio e console."
+  },
+  {
+   "text": "Cortana keeps you company.",
+   "tr": "Cortana faz companhia a você."
+  },
+  {
+   "text": "Could not finish. %s",
+   "tr": "Não foi possível concluir. %s"
+  },
+  {
+   "text": "Could not join this game. Try REFRESH.",
+   "tr": "Não foi possível entrar neste jogo. Tente ATUALIZAR."
+  },
+  {
+   "text": "Could not join this match. Try REFRESH.",
+   "tr": "Não foi possível entrar nesta partida. Tente ATUALIZAR."
+  },
+  {
+   "text": "Could not load matches. Try REFRESH.",
+   "tr": "Não foi possível carregar as partidas. Tente ATUALIZAR."
+  },
+  {
+   "text": "Could not reach the game list. Try REFRESH.",
+   "tr": "Não foi possível acessar a lista de jogos. Tente ATUALIZAR."
+  },
+  {
+   "text": "Could not read this VMU. Reinsert it.",
+   "tr": "Não foi possível ler este VMU. Insira-o de novo."
+  },
+  {
+   "text": "Could not verify the game list's certificate.",
+   "tr": "Não foi possível verificar o certificado da lista de jogos."
+  },
+  {
+   "text": "Could not verify the match list.",
+   "tr": "Não foi possível verificar a lista de partidas."
+  },
+  {
+   "text": "Covenant, Flood and the odd Sentinel. Sentinels pay three times.",
+   "tr": "Covenant, Flood e uma ou outra Sentinela. Sentinelas valem o triplo."
+  },
+  {
+   "text": "Crisp blades. Applies from the next level.",
+   "tr": "Grama nítida. Vale a partir da próxima fase."
+  },
+  {
+   "text": "Crush Crush",
+   "tr": "Paixonite"
+  },
+  {
+   "text": "D20 CAPTAIN",
+   "tr": "D20 CAPITÃO"
+  },
+  {
+   "text": "D20 FALL",
+   "tr": "D20 QUEDA"
+  },
+  {
+   "text": "D20 INSERTION",
+   "tr": "D20 INSERÇÃO"
+  },
+  {
+   "text": "D20 LIFT",
+   "tr": "D20 ELEVADOR"
+  },
+  {
+   "text": "D20 OUTRO",
+   "tr": "D20 FINAL"
+  },
+  {
+   "text": "D40 BRIDGE",
+   "tr": "D40 PONTE"
+  },
+  {
+   "text": "D40 INSERTION",
+   "tr": "D40 INSERÇÃO"
+  },
+  {
+   "text": "D40 LOSE",
+   "tr": "D40 DERROTA"
+  },
+  {
+   "text": "D40 X70 LEGENDARY",
+   "tr": "D40 X70 LENDÁRIO"
+  },
+  {
+   "text": "DEAD LIGHT",
+   "tr": "DEAD LIGHT"
+  },
+  {
+   "text": "DEATH BONUS",
+   "tr": "BÔNUS DE MORTE"
+  },
+  {
+   "text": "DEBUG",
+   "tr": "DEBUG"
+  },
+  {
+   "text": "DEBUG INFO",
+   "tr": "DEBUG INFO"
+  },
+  {
+   "text": "DEFAULT",
+   "tr": "PADRÃO"
+  },
+  {
+   "text": "DELETE",
+   "tr": "APAGAR"
+  },
+  {
+   "text": "DETAIL DISTANCE",
+   "tr": "ALCANCE DO DETALHE"
+  },
+  {
+   "text": "DETAIL FADE",
+   "tr": "DETAIL FADE"
+  },
+  {
+   "text": "DIAL-UP",
+   "tr": "DISCADA"
+  },
+  {
+   "text": "DIALLING, ABOUT 30 s",
+   "tr": "DISCANDO, CERCA DE 30 s"
+  },
+  {
+   "text": "DIFFERENT MAP DATA",
+   "tr": "DADOS DE MAPA DIFERENTES"
+  },
+  {
+   "text": "DIFFERENT VERSION",
+   "tr": "VERSÃO DIFERENTE"
+  },
+  {
+   "text": "DIFFICULTY",
+   "tr": "DIFICULDADE"
+  },
+  {
+   "text": "DIGIT",
+   "tr": "DÍGITO"
+  },
+  {
+   "text": "DIRECT CONNECT",
+   "tr": "CONEXÃO DIRETA"
+  },
+  {
+   "text": "DIRECT RENDER",
+   "tr": "DIRECT RENDER"
+  },
+  {
+   "text": "DISABLE ALL CARDS",
+   "tr": "DISABLE ALL CARDS"
+  },
+  {
+   "text": "DISABLE VEHICLE CARDS",
+   "tr": "DISABLE VEHICLE CARDS"
+  },
+  {
+   "text": "DISC",
+   "tr": "DISC"
+  },
+  {
+   "text": "DISC %u",
+   "tr": "DISCO %u"
+  },
+  {
+   "text": "DISCOGRAPHY",
+   "tr": "DISCOGRAFIA"
+  },
+  {
+   "text": "DISCONNECT",
+   "tr": "DESCONECTAR"
+  },
+  {
+   "text": "DISCONNECTING",
+   "tr": "DESCONECTANDO"
+  },
+  {
+   "text": "DISPLAY",
+   "tr": "TELA"
+  },
+  {
+   "text": "DISTANCE",
+   "tr": "DISTÂNCIA"
+  },
+  {
+   "text": "DONE",
+   "tr": "PRONTO"
+  },
+  {
+   "text": "DOSSIER",
+   "tr": "DOSSIÊ"
+  },
+  {
+   "text": "DRAW DISTANCE",
+   "tr": "ALCANCE VISUAL"
+  },
+  {
+   "text": "DREAMCAST",
+   "tr": "DREAMCAST"
+  },
+  {
+   "text": "DREAMCAST EVOLVED",
+   "tr": "DREAMCAST EVOLVED"
+  },
+  {
+   "text": "DREAMCAST MATCHES",
+   "tr": "PARTIDAS DREAMCAST"
+  },
+  {
+   "text": "DRIVING",
+   "tr": "DIREÇÃO"
+  },
+  {
+   "text": "DUAL STICK",
+   "tr": "2 ANALÓGICOS"
+  },
+  {
+   "text": "DUAL STICK: the second stick looks. Needs a PantherDC or USB4Maple adapter.",
+   "tr": "2 ANALÓGICOS: o segundo analógico controla a visão. Requer adaptador PantherDC ou USB4Maple."
+  },
+  {
+   "text": "Dark glass, one ice-blue line.",
+   "tr": "Vidro escuro, uma linha azul-gelo."
+  },
+  {
+   "text": "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.",
+   "tr": "Formas escuras projetam sombra do sol. Usa 16 KB. Não é salvo."
+  },
+  {
+   "text": "Darker corners of the picture.",
+   "tr": "Cantos da imagem mais escuros."
+  },
+  {
+   "text": "Darker creases where light turns. Uses 16 KB. Not saved.",
+   "tr": "Dobras mais escuras onde a luz muda. Usa 16 KB. Não é salvo."
+  },
+  {
+   "text": "Dedicated servers cannot be joined.",
+   "tr": "Não é possível entrar em servidores dedicados."
+  },
+  {
+   "text": "Destroy the Pillar of Autumn.",
+   "tr": "Destruir a Pillar of Autumn."
+  },
+  {
+   "text": "Destroy the pulse generators.",
+   "tr": "Destruir os geradores de pulso."
+  },
+  {
+   "text": "Dial-up allows 2 players with vehicles. Turn vehicles off.",
+   "tr": "Conexão discada permite 2 jogadores com veículos. Desligue os veículos."
+  },
+  {
+   "text": "Dial-up compatibility mode: vehicles",
+   "tr": "Compatibilidade discada: veículos"
+  },
+  {
+   "text": "Dial-up compatibility mode: vehicles update less often",
+   "tr": "Compatibilidade discada: veículos atualizam com menos frequência"
+  },
+  {
+   "text": "Dial-up failed. %s",
+   "tr": "Falha na discagem. %s"
+  },
+  {
+   "text": "Disc %d.",
+   "tr": "Disco %d."
+  },
+  {
+   "text": "Disconnect before changing this setting.",
+   "tr": "Desconecte antes de mudar esta configuração."
+  },
+  {
+   "text": "Draws the ground and walls that hills and buildings hide. For comparing. At once.",
+   "tr": "Desenha o chão e as paredes que morros e prédios escondem. Para comparar. Na hora."
+  },
+  {
+   "text": "Dreamcast consoles only. Bots and every map.",
+   "tr": "Só consoles Dreamcast. Bots e todos os mapas."
+  },
+  {
+   "text": "Dreamcast match listings: not in this build.",
+   "tr": "Lista de partidas Dreamcast: não nesta versão."
+  },
+  {
+   "text": "Dreamcast settings that act in a match.",
+   "tr": "Configurações do Dreamcast que valem na partida."
+  },
+  {
+   "text": "Dropped weapons hold half their ammo.",
+   "tr": "Armas largadas têm metade da munição."
+  },
+  {
+   "text": "Dry Throat",
+   "tr": "Garganta Seca"
+  },
+  {
+   "text": "Dust, spray, smoke and fire from vehicles.",
+   "tr": "Poeira, respingos, fumaça e fogo dos veículos."
+  },
+  {
+   "text": "EASY",
+   "tr": "FÁCIL"
+  },
+  {
+   "text": "EFFECTS",
+   "tr": "EFEITOS"
+  },
+  {
+   "text": "END THE GAME FIRST",
+   "tr": "END THE GAME FIRST"
+  },
+  {
+   "text": "ENEMY EYES FROM TAGS",
+   "tr": "ENEMY EYES FROM TAGS"
+  },
+  {
+   "text": "ENEMY HIDE/SLEEP OFF",
+   "tr": "ENEMY HIDE/SLEEP OFF"
+  },
+  {
+   "text": "ENGINE DOWN",
+   "tr": "MOTOR EM PANE"
+  },
+  {
+   "text": "ENTER",
+   "tr": "ENTER"
+  },
+  {
+   "text": "ESC",
+   "tr": "ESC"
+  },
+  {
+   "text": "ESC: pause  mouse: aim",
+   "tr": "ESC: pausa  mouse: mirar"
+  },
+  {
+   "text": "ESCAPE POD",
+   "tr": "CÁPSULA DE FUGA"
+  },
+  {
+   "text": "EXPERIENCE",
+   "tr": "EXPERIÊNCIA"
+  },
+  {
+   "text": "EXPERIMENTAL",
+   "tr": "EXPERIMENTAL"
+  },
+  {
+   "text": "EXTRAS",
+   "tr": "EXTRAS"
+  },
+  {
+   "text": "EYE",
+   "tr": "EYE"
+  },
+  {
+   "text": "EYE ADAPT",
+   "tr": "ADAPTAÇÃO"
+  },
+  {
+   "text": "Each death adds this to the wait. A kill takes it off.",
+   "tr": "Cada morte soma isto à espera. Um abate desconta."
+  },
+  {
+   "text": "Earn a million supply.",
+   "tr": "Ganhar um milhão de suprimentos."
+  },
+  {
+   "text": "Earn your first armour.",
+   "tr": "Ganhar sua primeira armadura."
+  },
+  {
+   "text": "Earn your second armour.",
+   "tr": "Ganhar sua segunda armadura."
+  },
+  {
+   "text": "Ends the game for the other player too.",
+   "tr": "Encerra o jogo também para o outro jogador."
+  },
+  {
+   "text": "Enemies dive or run from a live grenade. Uses more CPU. At once.",
+   "tr": "Inimigos se jogam ou fogem de granada ativa. Usa mais CPU. Na hora."
+  },
+  {
+   "text": "Enemies past the object distance drawn and targetable again; far ones keep thinking. Applies at once.",
+   "tr": "Inimigos além da distância de objetos aparecem e viram alvo; os distantes seguem pensando. Na hora."
+  },
+  {
+   "text": "Enemies see by their own sight range and angle.",
+   "tr": "Inimigos enxergam pelo próprio alcance e ângulo de visão."
+  },
+  {
+   "text": "Enemy: %s. Hold %s for 10 waves%s.",
+   "tr": "Inimigo: %s. Defender %s por 10 ondas%s."
+  },
+  {
+   "text": "Enter a friend's FRIEND ID (on their PROFILE page) to add them as a recruit. Up to %u friends.",
+   "tr": "Digite o ID DE AMIGO de alguém (na página PERFIL dele) para recrutá-lo. Até %u amigos."
+  },
+  {
+   "text": "Enter the host address and port.",
+   "tr": "Digite o endereço e a porta do anfitrião."
+  },
+  {
+   "text": "Escape the Pillar of Autumn.",
+   "tr": "Escapar da Pillar of Autumn."
+  },
+  {
+   "text": "Every album, back to back.",
+   "tr": "Todos os álbuns, em sequência."
+  },
+  {
+   "text": "Every character stands still and does not think or shoot. At once.",
+   "tr": "Todo personagem fica parado e não pensa nem atira. Na hora."
+  },
+  {
+   "text": "Every contract is cleared. CONTRACTS lists them; any of them can be played again for a better score.",
+   "tr": "Todos os contratos concluídos. Em CONTRATOS, qualquer um pode ser jogado de novo por mais pontos."
+  },
+  {
+   "text": "Every player for themselves. The most kills wins.",
+   "tr": "Cada um por si. Vence quem tiver mais abates."
+  },
+  {
+   "text": "Every player's score, kills, assists and deaths so far.",
+   "tr": "Pontos, abates, assistências e mortes de cada jogador até agora."
+  },
+  {
+   "text": "Every setting back to its default.",
+   "tr": "Todas as configurações voltam ao padrão."
+  },
+  {
+   "text": "Every setting but video back to its default.",
+   "tr": "Todas as configurações, menos vídeo, voltam ao padrão."
+  },
+  {
+   "text": "Every video option back to Balanced.",
+   "tr": "Todas as opções de vídeo voltam a Equilíbrio."
+  },
+  {
+   "text": "Everyone else's edge while you hold it.",
+   "tr": "Vantagem dos outros enquanto você está com a bola."
+  },
+  {
+   "text": "Everyone invisible, all the time.",
+   "tr": "Todos invisíveis, o tempo todo."
+  },
+  {
+   "text": "Experimental wide picture. May blank the screen. Next load.",
+   "tr": "Imagem larga experimental. Pode apagar a tela. No próximo carregamento."
+  },
+  {
+   "text": "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load.",
+   "tr": "Experimental. Sombra dura no chão de quem está perto; cena com autossombra. No próximo carregamento."
+  },
+  {
+   "text": "Explosions reach twice as far.",
+   "tr": "Explosões alcançam o dobro da distância."
+  },
+  {
+   "text": "Extra passes add glow only above 1.00. Not saved.",
+   "tr": "Passes extras só somam brilho acima de 1.00. Não é salvo."
+  },
+  {
+   "text": "Extra wait after you kill yourself.",
+   "tr": "Espera extra quando você se mata."
+  },
+  {
+   "text": "FAIRY",
+   "tr": "FAIRY"
+  },
+  {
+   "text": "FAR",
+   "tr": "LONGE"
+  },
+  {
+   "text": "FAR PROPS",
+   "tr": "CENÁRIO DISTANTE"
+  },
+  {
+   "text": "FAR ROCKS OFF",
+   "tr": "FAR ROCKS OFF"
+  },
+  {
+   "text": "FEET FIRST",
+   "tr": "PÉS PRIMEIRO"
+  },
+  {
+   "text": "FEMALE",
+   "tr": "MULHER"
+  },
+  {
+   "text": "FIELD OF VIEW",
+   "tr": "CAMPO DE VISÃO"
+  },
+  {
+   "text": "FIELD OPS",
+   "tr": "OPERAÇÕES"
+  },
+  {
+   "text": "FIELD OPS (VMU)",
+   "tr": "OPERAÇÕES (VMU)"
+  },
+  {
+   "text": "FIGHT",
+   "tr": "LUTAR"
+  },
+  {
+   "text": "FILE %02d / %s",
+   "tr": "FICHA %02d / %s"
+  },
+  {
+   "text": "FILE %02d / %s / %s",
+   "tr": "FICHA %02d / %s / %s"
+  },
+  {
+   "text": "FILE 02 / MULTIPLAYER / %s",
+   "tr": "FICHA 02 / MULTIPLAYER / %s"
+  },
+  {
+   "text": "FILE 04 / EXTRAS",
+   "tr": "FICHA 04 / EXTRAS"
+  },
+  {
+   "text": "FILTER",
+   "tr": "FILTRO"
+  },
+  {
+   "text": "FIND MATCH",
+   "tr": "BUSCAR PARTIDA"
+  },
+  {
+   "text": "FINER",
+   "tr": "FINO"
+  },
+  {
+   "text": "FINEST",
+   "tr": "FINÍSSIMO"
+  },
+  {
+   "text": "FIREFIGHT",
+   "tr": "FIREFIGHT"
+  },
+  {
+   "text": "FIRST START / %s",
+   "tr": "PRIMEIRO USO / %s"
+  },
+  {
+   "text": "FLAG AT HOME TO SCORE",
+   "tr": "EXIGIR BANDEIRA EM CASA"
+  },
+  {
+   "text": "FLAG MUST RESET",
+   "tr": "BANDEIRA VOLTA SOZINHA"
+  },
+  {
+   "text": "FLASHLIGHT AMBER",
+   "tr": "FLASHLIGHT AMBER"
+  },
+  {
+   "text": "FLASHLIGHT BEAM",
+   "tr": "FLASHLIGHT BEAM"
+  },
+  {
+   "text": "FLASHLIGHT CORE",
+   "tr": "FLASHLIGHT CORE"
+  },
+  {
+   "text": "FLASHLIGHT EDGE",
+   "tr": "FLASHLIGHT EDGE"
+  },
+  {
+   "text": "FLASHLIGHT ON OBJECTS",
+   "tr": "LANTERNA EM OBJETOS"
+  },
+  {
+   "text": "FLASHLIGHT POWER",
+   "tr": "FLASHLIGHT POWER"
+  },
+  {
+   "text": "FLASHLIGHT REACH",
+   "tr": "FLASHLIGHT REACH"
+  },
+  {
+   "text": "FLOOD",
+   "tr": "FLOOD"
+  },
+  {
+   "text": "FOCUS",
+   "tr": "FOCUS"
+  },
+  {
+   "text": "FOG COLOUR",
+   "tr": "FOG COLOUR"
+  },
+  {
+   "text": "FOG DISTANCE",
+   "tr": "FOG DISTANCE"
+  },
+  {
+   "text": "FOGGY",
+   "tr": "FOGGY"
+  },
+  {
+   "text": "FORCE DETAIL",
+   "tr": "FORCE DETAIL"
+  },
+  {
+   "text": "FORCE RAM LADDER",
+   "tr": "FORCE RAM LADDER"
+  },
+  {
+   "text": "FPS COUNTER",
+   "tr": "CONTADOR FPS"
+  },
+  {
+   "text": "FRAME RATE",
+   "tr": "TAXA DE QUADROS"
+  },
+  {
+   "text": "FRAME READ",
+   "tr": "FRAME READ"
+  },
+  {
+   "text": "FRAME TIME",
+   "tr": "FRAME TIME"
+  },
+  {
+   "text": "FREEZE AI",
+   "tr": "FREEZE AI"
+  },
+  {
+   "text": "FRIEND ID",
+   "tr": "ID DE AMIGO"
+  },
+  {
+   "text": "FRIEND MARKERS",
+   "tr": "MARCAS ALIADAS"
+  },
+  {
+   "text": "FROM",
+   "tr": "DE"
+  },
+  {
+   "text": "FULL",
+   "tr": "FULL"
+  },
+  {
+   "text": "Famine",
+   "tr": "Fome"
+  },
+  {
+   "text": "Far rocks and small props past the object distance are not drawn. At once.",
+   "tr": "Rochas e pequenos objetos além da distância de objetos não são desenhados. Na hora."
+  },
+  {
+   "text": "Far trees past the object distance are not drawn as crossed pictures. At once.",
+   "tr": "Árvores além da distância de objetos não são desenhadas como imagens cruzadas. Na hora."
+  },
+  {
+   "text": "Fewer effects, shorter view. Uses the least CPU.",
+   "tr": "Menos efeitos, visão mais curta. Usa o mínimo de CPU."
+  },
+  {
+   "text": "Find every skull.",
+   "tr": "Encontrar todas as caveiras."
+  },
+  {
+   "text": "Find the Bandanna skull.",
+   "tr": "Encontrar a caveira \"Bandana\"."
+  },
+  {
+   "text": "Find the Boom skull.",
+   "tr": "Encontrar a caveira \"Kabum\"."
+  },
+  {
+   "text": "Find the Captain.",
+   "tr": "Encontrar o capitão."
+  },
+  {
+   "text": "Find the Famine skull.",
+   "tr": "Encontrar a caveira \"Fome\"."
+  },
+  {
+   "text": "Find the Grunt Birthday Party skull.",
+   "tr": "Encontrar a caveira \"Aniversário do Grunt\"."
+  },
+  {
+   "text": "Find the Iron skull.",
+   "tr": "Encontrar a caveira \"Ferro\"."
+  },
+  {
+   "text": "Find the Megg.",
+   "tr": "Encontrar o Megg."
+  },
+  {
+   "text": "Find the Mythic skull.",
+   "tr": "Encontrar a caveira \"Mito\"."
+  },
+  {
+   "text": "Find the Piñata skull.",
+   "tr": "Encontrar a caveira \"Piñata\"."
+  },
+  {
+   "text": "Find the T-Rex.",
+   "tr": "Encontrar o T-Rex."
+  },
+  {
+   "text": "Find the corrupt file in the ONI Database.",
+   "tr": "Encontrar o arquivo corrompido no banco de dados do ONI."
+  },
+  {
+   "text": "Find the map room.",
+   "tr": "Encontrar a sala do mapa."
+  },
+  {
+   "text": "Find the pipe.",
+   "tr": "Encontrar o cachimbo."
+  },
+  {
+   "text": "Finding matches...",
+   "tr": "Buscando partidas..."
+  },
+  {
+   "text": "Fine detail on the armour. OFF: plain.",
+   "tr": "Detalhe fino na armadura. DESLIGADO: lisa."
+  },
+  {
+   "text": "Fine film grain over the picture.",
+   "tr": "Granulação fina de filme sobre a imagem."
+  },
+  {
+   "text": "Fine surface detail on walls this close.",
+   "tr": "Detalhe fino nas paredes até esta distância."
+  },
+  {
+   "text": "Finer shine (4x), foes too.",
+   "tr": "Reflexo mais fino (4x), inimigos também."
+  },
+  {
+   "text": "Finest shine (16x), foes too.",
+   "tr": "Reflexo finíssimo (16x), inimigos também."
+  },
+  {
+   "text": "Finish the Fight",
+   "tr": "Terminar a Luta"
+  },
+  {
+   "text": "Finish the campaign on Easy.",
+   "tr": "Terminar a campanha no Fácil."
+  },
+  {
+   "text": "Finish the campaign on Heroic.",
+   "tr": "Terminar a campanha no Heroico."
+  },
+  {
+   "text": "Finish the campaign on Legendary.",
+   "tr": "Terminar a campanha no Lendário."
+  },
+  {
+   "text": "Finish the campaign on Normal.",
+   "tr": "Terminar a campanha no Normal."
+  },
+  {
+   "text": "Finish the campaign on any difficulty.",
+   "tr": "Terminar a campanha em qualquer dificuldade."
+  },
+  {
+   "text": "Finishing cancellation.",
+   "tr": "Concluindo o cancelamento."
+  },
+  {
+   "text": "Flags in order, any order, or one flag at a time.",
+   "tr": "Bandeiras em ordem, em qualquer ordem ou uma de cada vez."
+  },
+  {
+   "text": "Flags, hills and balls on the tracker, on screen, or not at all.",
+   "tr": "Bandeiras, colinas e bolas no radar, na tela ou ocultas."
+  },
+  {
+   "text": "Flashlight also lights characters and props.",
+   "tr": "A lanterna também ilumina personagens e objetos."
+  },
+  {
+   "text": "Flashlight lights walls only.",
+   "tr": "A lanterna ilumina só as paredes."
+  },
+  {
+   "text": "Foot cones to 61 m, up to 8 a character.",
+   "tr": "Cones nos pés até 61 m, no máximo 8 por personagem."
+  },
+  {
+   "text": "Foot cones; in cutscenes characters softly shade their own bodies.",
+   "tr": "Cones nos pés; nas cenas, personagens sombreiam de leve o próprio corpo."
+  },
+  {
+   "text": "Foot cones; the nearest few shade their own bodies, in play too.",
+   "tr": "Cones nos pés; os mais próximos sombreiam o próprio corpo, também no jogo."
+  },
+  {
+   "text": "For testers.",
+   "tr": "Para testadores."
+  },
+  {
+   "text": "Forces the tight-map steps (L1, L2, L4) on any map. Applies on the next load.",
+   "tr": "Força os passos de mapa apertado (L1, L2, L4) em qualquer mapa. No próximo carregamento."
+  },
+  {
+   "text": "Forward Outpost",
+   "tr": "Posto Avançado"
+  },
+  {
+   "text": "Four ready shapes, wide to tight. Not saved.",
+   "tr": "Quatro formas prontas, de larga a estreita. Não é salvo."
+  },
+  {
+   "text": "Frame rate and timings on screen.",
+   "tr": "Taxa de quadros e tempos na tela."
+  },
+  {
+   "text": "Frames a second, big digits.",
+   "tr": "Quadros por segundo, dígitos grandes."
+  },
+  {
+   "text": "Fresh Out of Cryo",
+   "tr": "Recém-Saído da Criogenia"
+  },
+  {
+   "text": "Friends type this address. Port 05150 is open.",
+   "tr": "Amigos digitam este endereço. Porta 05150 aberta."
+  },
+  {
+   "text": "Full House",
+   "tr": "Casa Cheia"
+  },
+  {
+   "text": "Full log on the serial cable. Loads take more time. Next load.",
+   "tr": "Log completo no cabo serial. Carregamentos demoram mais. No próximo carregamento."
+  },
+  {
+   "text": "Full strength this far off the aim. Not saved.",
+   "tr": "Força total até este ângulo da mira. Não é salvo."
+  },
+  {
+   "text": "Full-detail models up close. Next load.",
+   "tr": "Modelos em detalhe total de perto. No próximo carregamento."
+  },
+  {
+   "text": "Fully upgrade a base.",
+   "tr": "Melhorar uma base ao máximo."
+  },
+  {
+   "text": "Fully upgrade every base.",
+   "tr": "Melhorar todas as bases ao máximo."
+  },
+  {
+   "text": "GAME",
+   "tr": "JOGO"
+  },
+  {
+   "text": "GAME ALREADY RUNNING",
+   "tr": "PARTIDA JÁ EM ANDAMENTO"
+  },
+  {
+   "text": "GAME DATA CHECK FAILED",
+   "tr": "FALHA AO CHECAR DADOS"
+  },
+  {
+   "text": "GAME FULL",
+   "tr": "SALA CHEIA"
+  },
+  {
+   "text": "GAME OPTIONS",
+   "tr": "OPÇÕES DE JOGO"
+  },
+  {
+   "text": "GAME TYPE",
+   "tr": "TIPO DE JOGO"
+  },
+  {
+   "text": "GATE ROWS",
+   "tr": "GATE ROWS"
+  },
+  {
+   "text": "GENDER",
+   "tr": "GÊNERO"
+  },
+  {
+   "text": "GIVE CAMO",
+   "tr": "GIVE CAMO"
+  },
+  {
+   "text": "GIVE OVER SHIELD",
+   "tr": "GIVE OVER SHIELD"
+  },
+  {
+   "text": "GLOW PASSES",
+   "tr": "GLOW PASSES"
+  },
+  {
+   "text": "GODMODE",
+   "tr": "GODMODE"
+  },
+  {
+   "text": "GODRAYS",
+   "tr": "RAIOS DE LUZ"
+  },
+  {
+   "text": "GRAIN",
+   "tr": "GRANULAÇÃO"
+  },
+  {
+   "text": "GRASS",
+   "tr": "GRASS"
+  },
+  {
+   "text": "GRAVITY LIFT",
+   "tr": "ELEVADOR GRAVITACIONAL"
+  },
+  {
+   "text": "GRAY",
+   "tr": "CINZA"
+  },
+  {
+   "text": "GREEN",
+   "tr": "VERDE"
+  },
+  {
+   "text": "GRENADE FLEE",
+   "tr": "GRENADE FLEE"
+  },
+  {
+   "text": "GREY 12%",
+   "tr": "GREY 12%"
+  },
+  {
+   "text": "GREY 25%",
+   "tr": "GREY 25%"
+  },
+  {
+   "text": "GREY 50%",
+   "tr": "GREY 50%"
+  },
+  {
+   "text": "GRUNT BIRTHDAY PARTY",
+   "tr": "GRUNT BIRTHDAY PARTY"
+  },
+  {
+   "text": "Gives active camouflage on the next frame. Session only.",
+   "tr": "Dá camuflagem ativa no próximo quadro. Só nesta sessão."
+  },
+  {
+   "text": "Gives the over shield on the next frame. Session only.",
+   "tr": "Dá o sobrescudo no próximo quadro. Só nesta sessão."
+  },
+  {
+   "text": "Glow and rays only inside a middle box. Not saved.",
+   "tr": "Brilho e raios só dentro de uma caixa central. Não é salvo."
+  },
+  {
+   "text": "Glow round bright spots.",
+   "tr": "Brilho em volta de pontos claros."
+  },
+  {
+   "text": "Glow round bright spots. Uses 17 KB. Not saved.",
+   "tr": "Brilho em volta de pontos claros. Usa 17 KB. Não é salvo."
+  },
+  {
+   "text": "Go back and HOST to try again.",
+   "tr": "Volte e escolha CRIAR para tentar de novo."
+  },
+  {
+   "text": "Go back and REFRESH to try again.",
+   "tr": "Volte e escolha ATUALIZAR para tentar de novo."
+  },
+  {
+   "text": "Got to Know You",
+   "tr": "Agora Te Conheço"
+  },
+  {
+   "text": "Grand Tour",
+   "tr": "Volta ao Mundo"
+  },
+  {
+   "text": "Grenades never run out. Four players or fewer.",
+   "tr": "As granadas nunca acabam. Quatro jogadores ou menos."
+  },
+  {
+   "text": "Grow close to a teammate with romance on.",
+   "tr": "Aproximar-se de um colega de equipe com o romance ligado."
+  },
+  {
+   "text": "Grunt Birthday Party",
+   "tr": "Aniversário do Grunt"
+  },
+  {
+   "text": "Grunt headshots burst into confetti and cheers.",
+   "tr": "Tiro na cabeça de Grunt vira confete e vivas."
+  },
+  {
+   "text": "Grunts, Jackals and Elites take twice as much to kill.",
+   "tr": "Grunts, Jackals e Elites aguentam o dobro de dano."
+  },
+  {
+   "text": "Grunts, Jackals, Elites and Hunters. Their guns drop for you.",
+   "tr": "Grunts, Jackals, Elites e Hunters. As armas deles ficam para você."
+  },
+  {
+   "text": "HALO",
+   "tr": "HALO"
+  },
+  {
+   "text": "HALO 1",
+   "tr": "HALO 1"
+  },
+  {
+   "text": "HALO 2",
+   "tr": "HALO 2"
+  },
+  {
+   "text": "HALO DREAMCAST EVOLVED",
+   "tr": "HALO DREAMCAST EVOLVED"
+  },
+  {
+   "text": "HALO LOGO",
+   "tr": "LOGO HALO"
+  },
+  {
+   "text": "HEAD-TO-HEAD (IP)",
+   "tr": "MANO A MANO (IP)"
+  },
+  {
+   "text": "HEALTH",
+   "tr": "SAÚDE"
+  },
+  {
+   "text": "HELP",
+   "tr": "AJUDA"
+  },
+  {
+   "text": "HEROIC",
+   "tr": "HEROICO"
+  },
+  {
+   "text": "HIDE GRAV LIFT",
+   "tr": "HIDE GRAV LIFT"
+  },
+  {
+   "text": "HIGH GROUND",
+   "tr": "HIGH GROUND"
+  },
+  {
+   "text": "HIGH SCORES",
+   "tr": "RECORDES"
+  },
+  {
+   "text": "HOMETOWN",
+   "tr": "ORIGEM"
+  },
+  {
+   "text": "HOST",
+   "tr": "CRIAR"
+  },
+  {
+   "text": "HOST REFUSED THE CONNECTION",
+   "tr": "O ANFITRIÃO RECUSOU A CONEXÃO"
+  },
+  {
+   "text": "HOST VERSION DIFFERS",
+   "tr": "VERSÃO DO ANFITRIÃO DIFERE"
+  },
+  {
+   "text": "HUD MARGIN",
+   "tr": "MARGEM DO HUD"
+  },
+  {
+   "text": "HUD SIZE",
+   "tr": "TAMANHO DO HUD"
+  },
+  {
+   "text": "Halo",
+   "tr": "Halo"
+  },
+  {
+   "text": "Hanging up. Please wait.",
+   "tr": "Desligando. Aguarde."
+  },
+  {
+   "text": "Hard floor shadows under those near you, vehicles too. Next load.",
+   "tr": "Sombras nítidas no chão sob quem está perto, veículos também. No próximo carregamento."
+  },
+  {
+   "text": "Harder waves pay more. Points x%d.%02d.",
+   "tr": "Ondas mais difíceis pagam mais. Pontos x%d.%02d."
+  },
+  {
+   "text": "Headhunter",
+   "tr": "Caçador de Cabeças"
+  },
+  {
+   "text": "Health and shields you start with.",
+   "tr": "Saúde e escudos com que você começa."
+  },
+  {
+   "text": "Hear the song.",
+   "tr": "Ouvir a canção."
+  },
+  {
+   "text": "Heat-camera colours. 640x480 only. Not saved.",
+   "tr": "Cores de câmera térmica. Só 640x480. Não é salvo."
+  },
+  {
+   "text": "Hides the lift beam. At once.",
+   "tr": "Oculta o feixe do elevador. Na hora."
+  },
+  {
+   "text": "Hold the Door",
+   "tr": "Segure a Porta"
+  },
+  {
+   "text": "Hold the ball, be It, or be the Juggernaut.",
+   "tr": "Segure a bola, seja o pegador ou seja o Juggernaut."
+  },
+  {
+   "text": "Hold the hill, which moves every minute.",
+   "tr": "Domine a colina, que muda de lugar a cada minuto."
+  },
+  {
+   "text": "Hold the hill. The most time on it wins.",
+   "tr": "Domine a colina. Vence quem ficar mais tempo nela."
+  },
+  {
+   "text": "Holds 30 frames a second: 30 to 90%; 50% in a vehicle.",
+   "tr": "Mantém 30 quadros por segundo: 30 a 90%; 50% em veículo."
+  },
+  {
+   "text": "Holds 30 frames a second: 50 to 90%.",
+   "tr": "Mantém 30 quadros por segundo: 50 a 90%."
+  },
+  {
+   "text": "Hordes of aliens vie to destroy you, but nerves of steel and a quick trigger finger give you a solid chance to prevail.",
+   "tr": "Hordas de alienígenas lutam para destruir você, mas nervos de aço e um dedo rápido no gatilho dão a você uma boa chance de vencer."
+  },
+  {
+   "text": "How Did We Get Here?",
+   "tr": "Como Viemos Parar Aqui?"
+  },
+  {
+   "text": "How a team's score is counted.",
+   "tr": "Como a pontuação da equipe é contada."
+  },
+  {
+   "text": "How far light and dark are apart, 0 to 100. 50 adds nothing.",
+   "tr": "Distância entre claro e escuro, 0 a 100. 50 não muda nada."
+  },
+  {
+   "text": "How far shine reaches. Further when zoomed.",
+   "tr": "Até onde o reflexo alcança. Mais longe com zoom."
+  },
+  {
+   "text": "How far the light carries. Not saved.",
+   "tr": "Até onde a luz chega. Não é salvo."
+  },
+  {
+   "text": "How far the world is drawn. Fog hides the edge.",
+   "tr": "Até onde o mundo é desenhado. A névoa esconde a borda."
+  },
+  {
+   "text": "How fast the carrier runs.",
+   "tr": "Velocidade de quem carrega a bola."
+  },
+  {
+   "text": "How hard a turning lamp's beam sweeps. Not saved.",
+   "tr": "Força da varredura do feixe de uma luz giratória. Não é salvo."
+  },
+  {
+   "text": "How hard the pad shakes.",
+   "tr": "Força da vibração do controle."
+  },
+  {
+   "text": "How light the picture is, 0 to 100. 50 adds nothing.",
+   "tr": "Claridade da imagem, 0 a 100. 50 não muda nada."
+  },
+  {
+   "text": "How loud the music is.",
+   "tr": "Volume da música."
+  },
+  {
+   "text": "How many balls are in play.",
+   "tr": "Quantas bolas ficam em jogo."
+  },
+  {
+   "text": "How many times you come back.",
+   "tr": "Quantas vezes você renasce."
+  },
+  {
+   "text": "How strong the light is. Not saved.",
+   "tr": "Intensidade da luz. Não é salvo."
+  },
+  {
+   "text": "How the contracts came about. A reads it.",
+   "tr": "Como os contratos surgiram. A para ler."
+  },
+  {
+   "text": "How the glow starts: straight or squared. Not saved.",
+   "tr": "Como o brilho começa: linear ou quadrático. Não é salvo."
+  },
+  {
+   "text": "How the menus look.",
+   "tr": "Aparência dos menus."
+  },
+  {
+   "text": "ICEFALL",
+   "tr": "ICEFALL"
+  },
+  {
+   "text": "IMPORT",
+   "tr": "IMPORTAR"
+  },
+  {
+   "text": "IN A FIGHT",
+   "tr": "EM COMBATE"
+  },
+  {
+   "text": "IN A LEVEL ONLY",
+   "tr": "IN A LEVEL ONLY"
+  },
+  {
+   "text": "IN RESERVE",
+   "tr": "NA RESERVA"
+  },
+  {
+   "text": "INDICATORS",
+   "tr": "INDICADORES"
+  },
+  {
+   "text": "INFINITE GRENADES",
+   "tr": "GRANADAS INFINITAS"
+  },
+  {
+   "text": "INFINITE|1|3|5",
+   "tr": "INFINITAS|1|3|5"
+  },
+  {
+   "text": "INFO",
+   "tr": "INFO"
+  },
+  {
+   "text": "INSTANT|5 S|10 S|15 S",
+   "tr": "IMEDIATO|5 S|10 S|15 S"
+  },
+  {
+   "text": "INTERESTS",
+   "tr": "INTERESSES"
+  },
+  {
+   "text": "INTO THE LIBRARY",
+   "tr": "RUMO À BIBLIOTECA"
+  },
+  {
+   "text": "INVERT LOOK Y",
+   "tr": "INVERTER EIXO Y"
+  },
+  {
+   "text": "INVISIBLE PLAYERS",
+   "tr": "JOGADORES INVISÍVEIS"
+  },
+  {
+   "text": "ITEMS",
+   "tr": "ITENS"
+  },
+  {
+   "text": "IVORY TOWER",
+   "tr": "IVORY TOWER"
+  },
+  {
+   "text": "If you can read this, press UP then %s. Otherwise do nothing: it goes back to 640x480 in %u s.",
+   "tr": "Se consegue ler isto, aperte CIMA e depois %s. Senão, não faça nada: volta a 640x480 em %u s."
+  },
+  {
+   "text": "Infection, combat and carrier forms. Their guns drop for you.",
+   "tr": "Formas de infecção, combate e portadoras. As armas delas ficam para você."
+  },
+  {
+   "text": "Insert a VMU to continue.",
+   "tr": "Insira um VMU para continuar."
+  },
+  {
+   "text": "Iron",
+   "tr": "Ferro"
+  },
+  {
+   "text": "It's Thinking",
+   "tr": "Está Pensando"
+  },
+  {
+   "text": "JENKINS' HELMET",
+   "tr": "CAPACETE DE JENKINS"
+  },
+  {
+   "text": "JOIN",
+   "tr": "ENTRAR"
+  },
+  {
+   "text": "JOIN - BROADBAND ONLY",
+   "tr": "ENTRAR - SÓ BANDA LARGA"
+  },
+  {
+   "text": "JOIN - OFFICIAL ONLY",
+   "tr": "ENTRAR - SÓ OFICIAIS"
+  },
+  {
+   "text": "JOIN BY ADDRESS",
+   "tr": "ENTRAR POR IP"
+  },
+  {
+   "text": "JOIN IN PROGRESS",
+   "tr": "ENTRADA TARDIA"
+  },
+  {
+   "text": "JOINED, WAITING FOR HOST",
+   "tr": "CONECTADO, ESPERANDO ANFITRIÃO"
+  },
+  {
+   "text": "JOINING",
+   "tr": "ENTRANDO"
+  },
+  {
+   "text": "JOINING...",
+   "tr": "ENTRANDO..."
+  },
+  {
+   "text": "Join that console's match.",
+   "tr": "Entre na partida deste console."
+  },
+  {
+   "text": "KEEP",
+   "tr": "MANTER"
+  },
+  {
+   "text": "KEEP ACROSS BSP",
+   "tr": "KEEP ACROSS BSP"
+  },
+  {
+   "text": "KEEP CURRENT",
+   "tr": "MANTER ATUAL"
+  },
+  {
+   "text": "KEEP CURRENT RESOLUTION",
+   "tr": "MANTER RESOLUÇÃO ATUAL"
+  },
+  {
+   "text": "KEEP DUAL STICK",
+   "tr": "MANTER 2 ANALÓGICOS"
+  },
+  {
+   "text": "KEEP MY SETTINGS",
+   "tr": "MANTER MEUS AJUSTES"
+  },
+  {
+   "text": "KEEP TAG NAMES",
+   "tr": "KEEP TAG NAMES"
+  },
+  {
+   "text": "KESTREL YARD",
+   "tr": "KESTREL YARD"
+  },
+  {
+   "text": "KEYES",
+   "tr": "KEYES"
+  },
+  {
+   "text": "KEYES RESCUED",
+   "tr": "KEYES RESGATADO"
+  },
+  {
+   "text": "KEYES' IMPLANTS",
+   "tr": "IMPLANTES DE KEYES"
+  },
+  {
+   "text": "KILL IN ORDER",
+   "tr": "ABATER EM ORDEM"
+  },
+  {
+   "text": "KILL PENALTY",
+   "tr": "PUNIÇÃO POR ABATE"
+  },
+  {
+   "text": "KOS",
+   "tr": "KOS"
+  },
+  {
+   "text": "Keeps map file names loaded, so each log line names its file. Applies on the next load.",
+   "tr": "Mantém os nomes de arquivo do mapa; cada linha do log cita o arquivo. No próximo carregamento."
+  },
+  {
+   "text": "Keeps the HUD off the screen edges.",
+   "tr": "Afasta o HUD das bordas da tela."
+  },
+  {
+   "text": "Keyes",
+   "tr": "Keyes"
+  },
+  {
+   "text": "Kill four enemies in quick succession.",
+   "tr": "Abater quatro inimigos em sequência rápida."
+  },
+  {
+   "text": "Kill ten enemies without dying.",
+   "tr": "Abater dez inimigos sem morrer."
+  },
+  {
+   "text": "Killtacular",
+   "tr": "Killtacular"
+  },
+  {
+   "text": "King of the Hill",
+   "tr": "Rei da Colina"
+  },
+  {
+   "text": "LAMP FILL",
+   "tr": "LAMP FILL"
+  },
+  {
+   "text": "LAMP SWEEP",
+   "tr": "LAMP SWEEP"
+  },
+  {
+   "text": "LANDFALL",
+   "tr": "LANDFALL"
+  },
+  {
+   "text": "LANGUAGE",
+   "tr": "IDIOMA"
+  },
+  {
+   "text": "LAST LEVEL",
+   "tr": "FASE ANTERIOR"
+  },
+  {
+   "text": "LEADERBOARD",
+   "tr": "PLACAR"
+  },
+  {
+   "text": "LEAVE",
+   "tr": "SAIR"
+  },
+  {
+   "text": "LEAVING",
+   "tr": "SAINDO"
+  },
+  {
+   "text": "LEFT / RIGHT picks a cutscene, A plays it. Writes no save.",
+   "tr": "ESQUERDA / DIREITA escolhe uma cena, A reproduz. Não salva nada."
+  },
+  {
+   "text": "LEFT / RIGHT picks a room of this map, A moves you to its middle when you resume.",
+   "tr": "ESQUERDA / DIREITA escolhe uma sala deste mapa; A leva você ao centro dela ao continuar."
+  },
+  {
+   "text": "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.",
+   "tr": "ESQUERDA / DIREITA: slot 1 ou 2. A: troque, depois aperte o novo botão."
+  },
+  {
+   "text": "LEFT / RIGHT: slot 1 or 2. ENTER: change it, then press the new button.",
+   "tr": "ESQUERDA / DIREITA: slot 1 ou 2. ENTER: troque, depois aperte o novo botão."
+  },
+  {
+   "text": "LEFT/RIGHT",
+   "tr": "ESQ/DIR"
+  },
+  {
+   "text": "LEGENDARY",
+   "tr": "LENDÁRIO"
+  },
+  {
+   "text": "LENS",
+   "tr": "LENS"
+  },
+  {
+   "text": "LEVEL",
+   "tr": "FASE"
+  },
+  {
+   "text": "LEVEL %u",
+   "tr": "NÍVEL %u"
+  },
+  {
+   "text": "LEVEL %u   MAX",
+   "tr": "NÍVEL %u   MÁX"
+  },
+  {
+   "text": "LEVEL %u   NEXT %lu",
+   "tr": "NÍVEL %u   PRÓX. %lu"
+  },
+  {
+   "text": "LEVEL SELECT",
+   "tr": "SELEÇÃO DE FASE"
+  },
+  {
+   "text": "LIGHT",
+   "tr": "LEVE"
+  },
+  {
+   "text": "LIGHT BRIDGE",
+   "tr": "PONTE DE LUZ"
+  },
+  {
+   "text": "LIVES",
+   "tr": "VIDAS"
+  },
+  {
+   "text": "LOADOUT",
+   "tr": "ARSENAL"
+  },
+  {
+   "text": "LOCAL (LAN)",
+   "tr": "LOCAL (LAN)"
+  },
+  {
+   "text": "LOCKED",
+   "tr": "BLOQUEADO"
+  },
+  {
+   "text": "LOCKED: CLEAR CONTRACT %u FIRST",
+   "tr": "BLOQUEADO: CONCLUA O CONTRATO %u ANTES"
+  },
+  {
+   "text": "LOCKOUT",
+   "tr": "LOCKOUT"
+  },
+  {
+   "text": "LOG ON SCREEN",
+   "tr": "LOG ON SCREEN"
+  },
+  {
+   "text": "LOGIN FAILED",
+   "tr": "FALHA NO LOGIN"
+  },
+  {
+   "text": "LOOK DIAGONAL",
+   "tr": "LOOK DIAGONAL"
+  },
+  {
+   "text": "LOOK SPEED",
+   "tr": "SENSIBILIDADE"
+  },
+  {
+   "text": "LOOP 1",
+   "tr": "REPETIR 1"
+  },
+  {
+   "text": "LOOP ALL",
+   "tr": "REPETIR TUDO"
+  },
+  {
+   "text": "LOW CAIRN",
+   "tr": "LOW CAIRN"
+  },
+  {
+   "text": "LOWEST|HIGHEST|SUM",
+   "tr": "MENOR|MAIOR|SOMA"
+  },
+  {
+   "text": "LT",
+   "tr": "LT"
+  },
+  {
+   "text": "Lamps and gunfire light characters and walls. Uses more CPU.",
+   "tr": "Lâmpadas e tiros iluminam personagens e paredes. Usa mais CPU."
+  },
+  {
+   "text": "Last one dead waits for the next death.",
+   "tr": "Quem morreu por último espera a próxima morte."
+  },
+  {
+   "text": "Leave it unless your friend says otherwise.",
+   "tr": "Deixe assim, a não ser que seu amigo diga outra coisa."
+  },
+  {
+   "text": "Leave the campaign for the title.",
+   "tr": "Saia da campanha para a tela de título."
+  },
+  {
+   "text": "Leave the match.",
+   "tr": "Saia da partida."
+  },
+  {
+   "text": "Left stick moves, right stick looks. Needs a PantherDC or a USB4Maple adapter.",
+   "tr": "Analógico esquerdo move, o direito gira a câmera. Requer adaptador PantherDC ou USB4Maple."
+  },
+  {
+   "text": "Light here %d%%. Dark outside the spot %d%%. Not saved.",
+   "tr": "Luz aqui %d%%. Escuro fora do foco %d%%. Não é salvo."
+  },
+  {
+   "text": "Light shine, coarse.",
+   "tr": "Reflexo leve, sem refinamento."
+  },
+  {
+   "text": "Lists every texture, picture, model and file that failed to load, on screen and in the log.",
+   "tr": "Lista toda textura, imagem, modelo e arquivo que falhou ao carregar, na tela e no log."
+  },
+  {
+   "text": "Lives, health, shields and respawn.",
+   "tr": "Vidas, saúde, escudos e renascimento."
+  },
+  {
+   "text": "Living Legend",
+   "tr": "Lenda Viva"
+  },
+  {
+   "text": "Load Bearing",
+   "tr": "Viga Mestra"
+  },
+  {
+   "text": "Lock and Load",
+   "tr": "Arma em Punho"
+  },
+  {
+   "text": "Locked in a running game. Quit to the title to change it.",
+   "tr": "Bloqueado com o jogo em andamento. Saia para a tela de título para mudar."
+  },
+  {
+   "text": "MALE",
+   "tr": "HOMEM"
+  },
+  {
+   "text": "MAP",
+   "tr": "MAPA"
+  },
+  {
+   "text": "MAP ROOM",
+   "tr": "SALA DO MAPA"
+  },
+  {
+   "text": "MAROON",
+   "tr": "VINHO"
+  },
+  {
+   "text": "MASTER CHIEF",
+   "tr": "MASTER CHIEF"
+  },
+  {
+   "text": "MATCH",
+   "tr": "PARTIDA"
+  },
+  {
+   "text": "MAX",
+   "tr": "MÁX"
+  },
+  {
+   "text": "MELEE DAMAGE",
+   "tr": "DANO CORPO A CORPO"
+  },
+  {
+   "text": "MEMORY",
+   "tr": "MEMÓRIA"
+  },
+  {
+   "text": "MEMORY LOG",
+   "tr": "MEMORY LOG"
+  },
+  {
+   "text": "MENU SOUNDS",
+   "tr": "SONS DO MENU"
+  },
+  {
+   "text": "MIDSHIP",
+   "tr": "MIDSHIP"
+  },
+  {
+   "text": "MIP BIAS",
+   "tr": "MIP BIAS"
+  },
+  {
+   "text": "MISSING",
+   "tr": "AUSENTE"
+  },
+  {
+   "text": "MODEM RESTRICTED",
+   "tr": "MODEM RESTRITO"
+  },
+  {
+   "text": "MOVE",
+   "tr": "MOVER"
+  },
+  {
+   "text": "MOVEMENT SPEED",
+   "tr": "VEL. DE MOVIMENTO"
+  },
+  {
+   "text": "MOVING HILL",
+   "tr": "COLINA MÓVEL"
+  },
+  {
+   "text": "MP ",
+   "tr": "MP "
+  },
+  {
+   "text": "MULTIPLAYER",
+   "tr": "MULTIPLAYER"
+  },
+  {
+   "text": "MUSIC VOLUME",
+   "tr": "VOL. DA MÚSICA"
+  },
+  {
+   "text": "Madrigal Début",
+   "tr": "Estreia do Madrigal"
+  },
+  {
+   "text": "Makes the shield bar, ammo and messages bigger.",
+   "tr": "Aumenta a barra de escudo, a munição e as mensagens."
+  },
+  {
+   "text": "Map not on this disc.",
+   "tr": "O mapa não está neste disco."
+  },
+  {
+   "text": "Match kills, deaths and ratios, one player at a time.",
+   "tr": "Abates, mortes e proporções da partida, um jogador por vez."
+  },
+  {
+   "text": "Match your TV. Widescreen: set the TV to stretch.",
+   "tr": "Use o formato da sua TV. Tela larga: ponha a TV no modo esticar."
+  },
+  {
+   "text": "May blank the screen. 2X anti-aliasing is forced off.",
+   "tr": "Pode apagar a tela. O anti-aliasing 2X fica desligado."
+  },
+  {
+   "text": "Medium models. Far characters simplify if frames drop.",
+   "tr": "Modelos médios. Personagens distantes ficam mais simples se os quadros caírem."
+  },
+  {
+   "text": "Medium models. Far ones simplify if frames drop; the aimed one stays sharp.",
+   "tr": "Modelos médios. Os distantes ficam mais simples se os quadros caírem; o mirado segue nítido."
+  },
+  {
+   "text": "Meet the Monitor.",
+   "tr": "Conhecer o Monitor."
+  },
+  {
+   "text": "Meet the thirsty Grunt.",
+   "tr": "Conhecer o Grunt sedento."
+  },
+  {
+   "text": "Megg",
+   "tr": "Megg"
+  },
+  {
+   "text": "Melee kills drop a plasma grenade that shifts colour.",
+   "tr": "Abates corpo a corpo soltam uma granada de plasma que muda de cor."
+  },
+  {
+   "text": "Menu and subtitle text. Changes at once.",
+   "tr": "Texto do menu e das legendas. Muda na hora."
+  },
+  {
+   "text": "Millionaire",
+   "tr": "Milionário"
+  },
+  {
+   "text": "Mode not supported.",
+   "tr": "Modo não suportado."
+  },
+  {
+   "text": "Model viewer: heroes, enemies, vehicles, weapons.",
+   "tr": "Visualizador de modelos: heróis, inimigos, veículos, armas."
+  },
+  {
+   "text": "Models, music and the cutscenes you have seen.",
+   "tr": "Modelos, músicas e as cenas que você já viu."
+  },
+  {
+   "text": "More copies make longer rays. Not saved.",
+   "tr": "Mais cópias fazem raios mais longos. Não é salvo."
+  },
+  {
+   "text": "Moving players show on your tracker.",
+   "tr": "Jogadores em movimento aparecem no seu radar."
+  },
+  {
+   "text": "Music and menu sounds.",
+   "tr": "Música e sons do menu."
+  },
+  {
+   "text": "Music muted",
+   "tr": "Música silenciada"
+  },
+  {
+   "text": "Music unavailable",
+   "tr": "Música indisponível"
+  },
+  {
+   "text": "Music volume and menu sounds.",
+   "tr": "Volume da música e sons do menu."
+  },
+  {
+   "text": "Mythic",
+   "tr": "Mito"
+  },
+  {
+   "text": "NAME",
+   "tr": "NOME"
+  },
+  {
+   "text": "NAMESAKE",
+   "tr": "HOMÔNIMO"
+  },
+  {
+   "text": "NEEDS A PANTHERDC OR A USB4MAPLE ADAPTER",
+   "tr": "REQUER UM ADAPTADOR PANTHERDC OU USB4MAPLE"
+  },
+  {
+   "text": "NEW",
+   "tr": "NOVO"
+  },
+  {
+   "text": "NEW CAMPAIGN",
+   "tr": "NOVA CAMPANHA"
+  },
+  {
+   "text": "NEW ENTRY",
+   "tr": "NOVIDADE"
+  },
+  {
+   "text": "NEXT",
+   "tr": "PRÓXIMO"
+  },
+  {
+   "text": "NEXT ARMOUR AT C%02u",
+   "tr": "PRÓXIMA ARMADURA EM C%02u"
+  },
+  {
+   "text": "NEXT CLUSTER",
+   "tr": "NEXT CLUSTER"
+  },
+  {
+   "text": "NO",
+   "tr": "NÃO"
+  },
+  {
+   "text": "NO ADDRESS FROM THE NETWORK",
+   "tr": "SEM ENDEREÇO DA REDE"
+  },
+  {
+   "text": "NO ANSWER",
+   "tr": "SEM RESPOSTA"
+  },
+  {
+   "text": "NO ANSWER ON THE LINE",
+   "tr": "SEM RESPOSTA NA LINHA"
+  },
+  {
+   "text": "NO CARD",
+   "tr": "SEM CARTÃO"
+  },
+  {
+   "text": "NO DIAL TONE",
+   "tr": "SEM LINHA"
+  },
+  {
+   "text": "NO FILTER",
+   "tr": "SEM FILTRO"
+  },
+  {
+   "text": "NO NETWORK",
+   "tr": "SEM REDE"
+  },
+  {
+   "text": "NO NETWORK ADAPTER",
+   "tr": "SEM ADAPTADOR DE REDE"
+  },
+  {
+   "text": "NO RUNS YET",
+   "tr": "SEM RODADAS"
+  },
+  {
+   "text": "NO VMU",
+   "tr": "SEM VMU"
+  },
+  {
+   "text": "NONE",
+   "tr": "NENHUM"
+  },
+  {
+   "text": "NONE|5 S|10 S|15 S",
+   "tr": "NENHUM|5 S|10 S|15 S"
+  },
+  {
+   "text": "NONE|INVISIBLE|EXTRA DAMAGE|DAMAGE RESISTANT",
+   "tr": "NENHUM|INVISÍVEL|DANO EXTRA|RESISTE A DANO"
+  },
+  {
+   "text": "NORMAL",
+   "tr": "NORMAL"
+  },
+  {
+   "text": "NORMAL|ANY ORDER|RALLY",
+   "tr": "NORMAL|SEM ORDEM|RALI"
+  },
+  {
+   "text": "NORMAL|PISTOLS|RIFLES|PLASMA|SNIPER|NO SNIPING|ROCKETS|SHOTGUNS|SHORT RANGE|HUMAN|NORMAL",
+   "tr": "NORMAL|PISTOLAS|FUZIS|PLASMA|PRECISÃO|SEM PRECISÃO|FOGUETES|ESCOPETAS|CURTO ALCANCE|HUMANAS|NORMAL"
+  },
+  {
+   "text": "NORMAL|REVERSE TAG|JUGGERNAUT",
+   "tr": "NORMAL|PEGA INVERSO|JUGGERNAUT"
+  },
+  {
+   "text": "NORMAL|SLOW|FAST",
+   "tr": "NORMAL|LENTO|RÁPIDO"
+  },
+  {
+   "text": "NOT ENOUGH MEMORY",
+   "tr": "MEMÓRIA INSUFICIENTE"
+  },
+  {
+   "text": "NOT ENOUGH SUPPLY.",
+   "tr": "FALTAM SUPRIMENTOS."
+  },
+  {
+   "text": "NOT ON THIS IMAGE",
+   "tr": "NÃO ESTÁ NESTA IMAGEM"
+  },
+  {
+   "text": "NOT SET UP",
+   "tr": "NÃO CONFIGURADO"
+  },
+  {
+   "text": "NOT YOURS",
+   "tr": "NÃO É SEU"
+  },
+  {
+   "text": "NOTE",
+   "tr": "NOTA"
+  },
+  {
+   "text": "NOTHING NEW",
+   "tr": "NADA DE NOVO"
+  },
+  {
+   "text": "Needs VMU online setup. Press A on REFRESH.",
+   "tr": "Requer configuração online do VMU. Aperte A em ATUALIZAR."
+  },
+  {
+   "text": "Needs a broadband adapter. Not on a modem.",
+   "tr": "Requer adaptador de banda larga. Não funciona com modem."
+  },
+  {
+   "text": "Needs a second stick; without one the D-pad looks.",
+   "tr": "Requer um segundo analógico; sem ele, o direcional mira."
+  },
+  {
+   "text": "New players can join while the match runs.",
+   "tr": "Novos jogadores podem entrar durante a partida."
+  },
+  {
+   "text": "Next part of a level reuses what it shares. Loads take less time.",
+   "tr": "A próxima parte de uma fase reusa o que compartilha. Carregar leva menos tempo."
+  },
+  {
+   "text": "No FIELD OPS character on a VMU card. Copy FIELDCHR to a VMU in any slot, then start the game again.",
+   "tr": "Sem personagem de OPERAÇÕES no VMU. Copie FIELDCHR para um VMU em qualquer slot e reinicie o jogo."
+  },
+  {
+   "text": "No Smoking",
+   "tr": "Proibido Fumar"
+  },
+  {
+   "text": "No VMU: scores not saved.",
+   "tr": "Sem VMU: placares não são salvos."
+  },
+  {
+   "text": "No VMU: settings not saved.",
+   "tr": "Sem VMU: configurações não são salvas."
+  },
+  {
+   "text": "No answer from the host.",
+   "tr": "Sem resposta do anfitrião."
+  },
+  {
+   "text": "No bots during crossplay.",
+   "tr": "Sem bots no crossplay."
+  },
+  {
+   "text": "No bots. Only maps PC players have.",
+   "tr": "Sem bots. Só mapas que os jogadores de PC têm."
+  },
+  {
+   "text": "No bots: you alone on the map.",
+   "tr": "Sem bots: só você no mapa."
+  },
+  {
+   "text": "No checkpoint yet, so nothing is saved.",
+   "tr": "Nenhum ponto de controle ainda, então nada foi salvo."
+  },
+  {
+   "text": "No code while the callsign is not allowed.",
+   "tr": "Sem código enquanto o indicativo não for permitido."
+  },
+  {
+   "text": "No compatible matches found.",
+   "tr": "Nenhuma partida compatível encontrada."
+  },
+  {
+   "text": "No cutscenes seen yet.",
+   "tr": "Nenhuma cena vista ainda."
+  },
+  {
+   "text": "No dial tone. Check the phone cable.",
+   "tr": "Sem linha. Confira o cabo do telefone."
+  },
+  {
+   "text": "No edge smoothing.",
+   "tr": "Sem suavização de bordas."
+  },
+  {
+   "text": "No flat pictures: things draw their model up close and vanish where the picture was. Applies on the next load.",
+   "tr": "Sem imagens planas: o modelo aparece de perto e some onde havia a imagem. No próximo carregamento."
+  },
+  {
+   "text": "No games are listed right now.",
+   "tr": "Nenhum jogo listado agora."
+  },
+  {
+   "text": "No list. Code %d. %s",
+   "tr": "Sem lista. Código %d. %s"
+  },
+  {
+   "text": "No match directory is configured.",
+   "tr": "Nenhum diretório de partidas configurado."
+  },
+  {
+   "text": "No network link. Check the cable and the adapter.",
+   "tr": "Sem conexão de rede. Confira o cabo e o adaptador."
+  },
+  {
+   "text": "No official servers on this disc.",
+   "tr": "Sem servidores oficiais neste disco."
+  },
+  {
+   "text": "No official servers on this disc. Modem cannot join.",
+   "tr": "Sem servidores oficiais neste disco. Modem não pode entrar."
+  },
+  {
+   "text": "No runs yet. Survive a wave to be on the list.",
+   "tr": "Nenhuma rodada ainda. Sobreviva a uma onda para entrar na lista."
+  },
+  {
+   "text": "No score while your own flag is out.",
+   "tr": "Sem pontos enquanto sua bandeira estiver fora."
+  },
+  {
+   "text": "No shadows at all.",
+   "tr": "Nenhuma sombra."
+  },
+  {
+   "text": "No shine on vehicle bodies.",
+   "tr": "Sem reflexo na carroceria dos veículos."
+  },
+  {
+   "text": "No shine.",
+   "tr": "Sem reflexo."
+  },
+  {
+   "text": "No shine; glass only tinted.",
+   "tr": "Sem reflexo; vidro só tingido."
+  },
+  {
+   "text": "Nobody has joined.",
+   "tr": "Ninguém entrou."
+  },
+  {
+   "text": "Not available during crossplay.",
+   "tr": "Indisponível durante o crossplay."
+  },
+  {
+   "text": "Not enough memory for the network.",
+   "tr": "Memória insuficiente para a rede."
+  },
+  {
+   "text": "Not enough memory to load games.",
+   "tr": "Memória insuficiente para carregar jogos."
+  },
+  {
+   "text": "Not enough memory to load matches.",
+   "tr": "Memória insuficiente para carregar partidas."
+  },
+  {
+   "text": "Not on this disc.",
+   "tr": "Não está neste disco."
+  },
+  {
+   "text": "Not on this image.",
+   "tr": "Não está nesta imagem."
+  },
+  {
+   "text": "Not part of the match.",
+   "tr": "Não faz parte da partida."
+  },
+  {
+   "text": "Not seen yet.",
+   "tr": "Ainda não vista."
+  },
+  {
+   "text": "Nothing changes.",
+   "tr": "Nada muda."
+  },
+  {
+   "text": "OBJECT DETAIL",
+   "tr": "DETALHE DE OBJETO"
+  },
+  {
+   "text": "OBJECT DISTANCE",
+   "tr": "DISTÂNCIA DE OBJETO"
+  },
+  {
+   "text": "OBJECT LIGHTING",
+   "tr": "LUZ DE OBJETO"
+  },
+  {
+   "text": "OBJECT SHADOWS",
+   "tr": "SOMBRA OBJETOS"
+  },
+  {
+   "text": "OBJECTIVE",
+   "tr": "OBJETIVO"
+  },
+  {
+   "text": "OBJECTIVES",
+   "tr": "OBJETIVOS"
+  },
+  {
+   "text": "OBJECTS",
+   "tr": "OBJETOS"
+  },
+  {
+   "text": "ODD MAN OUT",
+   "tr": "UM DE FORA"
+  },
+  {
+   "text": "OFF",
+   "tr": "DESLIGADO"
+  },
+  {
+   "text": "OFFICIAL SERVER",
+   "tr": "SERVIDOR OFICIAL"
+  },
+  {
+   "text": "OFFICIAL. Game list offline, so not confirmed online.",
+   "tr": "OFICIAL. Lista de jogos fora do ar; sem confirmação online."
+  },
+  {
+   "text": "OFFLINE",
+   "tr": "OFFLINE"
+  },
+  {
+   "text": "OFFLINE (BOTS)",
+   "tr": "OFFLINE (BOTS)"
+  },
+  {
+   "text": "OFF|1 MIN|2 MIN|3 MIN|5 MIN|10 MIN",
+   "tr": "DESLIGADO|1 MIN|2 MIN|3 MIN|5 MIN|10 MIN"
+  },
+  {
+   "text": "OFF|ON",
+   "tr": "DESLIGADO|LIGADO"
+  },
+  {
+   "text": "OK",
+   "tr": "OK"
+  },
+  {
+   "text": "ON",
+   "tr": "LIGADO"
+  },
+  {
+   "text": "ON DISC %u: START ASKS FOR IT",
+   "tr": "NO DISCO %u: START PEDE O DISCO"
+  },
+  {
+   "text": "ON: squad mates may tease you in talk once close. Words only. OFF: none.",
+   "tr": "LIGADO: companheiros mais chegados podem provocar você na conversa. Só palavras. DESLIGADO: nada."
+  },
+  {
+   "text": "ONI DATABASE",
+   "tr": "DADOS ONI"
+  },
+  {
+   "text": "ONLINE",
+   "tr": "ONLINE"
+  },
+  {
+   "text": "ONLINE SETUP",
+   "tr": "AJUSTE ONLINE"
+  },
+  {
+   "text": "ONLINE SETUP NEEDED",
+   "tr": "AJUSTE ONLINE PENDENTE"
+  },
+  {
+   "text": "ON|OFF",
+   "tr": "LIGADO|DESLIGADO"
+  },
+  {
+   "text": "OPEN",
+   "tr": "ABRIR"
+  },
+  {
+   "text": "ORANGE",
+   "tr": "LARANJA"
+  },
+  {
+   "text": "OUTPOST",
+   "tr": "OUTPOST"
+  },
+  {
+   "text": "OUTPOST FIREFIGHT",
+   "tr": "OUTPOST FIREFIGHT"
+  },
+  {
+   "text": "Oddball",
+   "tr": "Oddball"
+  },
+  {
+   "text": "Off at 768x480.",
+   "tr": "Desligado em 768x480."
+  },
+  {
+   "text": "Off in a match.",
+   "tr": "Desligado na partida."
+  },
+  {
+   "text": "Off lets a dial-up match hold 4 players, on holds 2.",
+   "tr": "Desligado: partida por linha discada com 4 jogadores; ligado: 2."
+  },
+  {
+   "text": "Off with AERIALS. Next load.",
+   "tr": "Desligado com ANTENA. No próximo carregamento."
+  },
+  {
+   "text": "Off: everyone dies a lot faster.",
+   "tr": "Desligado: todos morrem muito mais rápido."
+  },
+  {
+   "text": "On disc %u: START asks for it.",
+   "tr": "No disco %u: START pede o disco."
+  },
+  {
+   "text": "One flag; sides swap attack and defence on the clock.",
+   "tr": "Uma bandeira; os lados alternam ataque e defesa por tempo."
+  },
+  {
+   "text": "One other console, by its address.",
+   "tr": "Outro console, pelo endereço."
+  },
+  {
+   "text": "One to four characters: A-Z, 0-9, a hyphen in place 2 or 3. Your squad calls you by it.",
+   "tr": "De um a quatro caracteres: A-Z, 0-9, hífen na posição 2 ou 3. Seu esquadrão chama você assim."
+  },
+  {
+   "text": "Online needs a listed score and a Halo CE map.",
+   "tr": "Online requer uma pontuação da lista e um mapa do Halo CE."
+  },
+  {
+   "text": "Online play is not set up on this console.",
+   "tr": "O jogo online não está configurado neste console."
+  },
+  {
+   "text": "Online-play setup cannot be created in this build.",
+   "tr": "A configuração online não pode ser criada nesta versão."
+  },
+  {
+   "text": "Online-play setup could not be verified.",
+   "tr": "A configuração online não pôde ser verificada."
+  },
+  {
+   "text": "Online-play setup needs to be renewed.",
+   "tr": "A configuração online precisa ser renovada."
+  },
+  {
+   "text": "Only the players who start the match can play.",
+   "tr": "Só os jogadores que iniciam a partida podem jogar."
+  },
+  {
+   "text": "Only your marked target counts.",
+   "tr": "Só o seu alvo marcado conta."
+  },
+  {
+   "text": "Open the match and wait.",
+   "tr": "Abra a partida e aguarde."
+  },
+  {
+   "text": "Open your first base.",
+   "tr": "Abrir sua primeira base."
+  },
+  {
+   "text": "Opening the connection.",
+   "tr": "Abrindo a conexão."
+  },
+  {
+   "text": "Opening your match.",
+   "tr": "Abrindo sua partida."
+  },
+  {
+   "text": "Others on your network type this address.",
+   "tr": "Outros na sua rede digitam este endereço."
+  },
+  {
+   "text": "PAGE %u/%u",
+   "tr": "PÁGINA %u/%u"
+  },
+  {
+   "text": "PARTICLES",
+   "tr": "PARTÍCULAS"
+  },
+  {
+   "text": "PAUSED",
+   "tr": "PAUSADO"
+  },
+  {
+   "text": "PC",
+   "tr": "PC"
+  },
+  {
+   "text": "PC CROSSPLAY",
+   "tr": "CROSSPLAY PC"
+  },
+  {
+   "text": "PC MATCHES",
+   "tr": "PARTIDAS PC"
+  },
+  {
+   "text": "PC hosting: not in this build.",
+   "tr": "Hospedar no PC: não nesta versão."
+  },
+  {
+   "text": "PC map test. Gameplay is incomplete.",
+   "tr": "Teste de mapa do PC. Jogabilidade incompleta."
+  },
+  {
+   "text": "PEOPLE",
+   "tr": "PESSOAS"
+  },
+  {
+   "text": "PERFORMANCE",
+   "tr": "DESEMPENHO"
+  },
+  {
+   "text": "PINK",
+   "tr": "ROSA"
+  },
+  {
+   "text": "PLAY / PAUSE",
+   "tr": "TOCAR / PAUSAR"
+  },
+  {
+   "text": "PLAY ALL",
+   "tr": "TOCAR TUDO"
+  },
+  {
+   "text": "PLAY SCENE",
+   "tr": "PLAY SCENE"
+  },
+  {
+   "text": "PLAYER JOINED",
+   "tr": "JOGADOR ENTROU"
+  },
+  {
+   "text": "PLAYERS",
+   "tr": "JOGADORES"
+  },
+  {
+   "text": "PLAYERS  %u / %u",
+   "tr": "JOGADORES  %u / %u"
+  },
+  {
+   "text": "PLAYERS ON TRACKER",
+   "tr": "JOGADORES NO RADAR"
+  },
+  {
+   "text": "PORT",
+   "tr": "PORTA"
+  },
+  {
+   "text": "PORT IN USE",
+   "tr": "PORTA EM USO"
+  },
+  {
+   "text": "POSITION",
+   "tr": "POSITION"
+  },
+  {
+   "text": "PRACTICE",
+   "tr": "TREINO"
+  },
+  {
+   "text": "PRESS",
+   "tr": "APERTAR"
+  },
+  {
+   "text": "PRESS ENTER",
+   "tr": "APERTE ENTER"
+  },
+  {
+   "text": "PRESS START",
+   "tr": "APERTE START"
+  },
+  {
+   "text": "PRESS THE NEW BUTTON, KEY OR MOUSE ...  START / ESC: CLEAR",
+   "tr": "APERTE O NOVO BOTÃO, TECLA OU MOUSE ...  START / ESC: LIMPAR"
+  },
+  {
+   "text": "PROFILE",
+   "tr": "PERFIL"
+  },
+  {
+   "text": "PURGATORY",
+   "tr": "PURGATORY"
+  },
+  {
+   "text": "PURPLE",
+   "tr": "ROXO"
+  },
+  {
+   "text": "Particle draw path, for a speed test. Same picture. Not saved.",
+   "tr": "Modo de desenho de partículas, para teste de velocidade. Mesma imagem. Não é salvo."
+  },
+  {
+   "text": "Paused",
+   "tr": "Pausado"
+  },
+  {
+   "text": "Pick a level and difficulty.",
+   "tr": "Escolha uma fase e a dificuldade."
+  },
+  {
+   "text": "Pick an open match from the list.",
+   "tr": "Escolha uma partida aberta na lista."
+  },
+  {
+   "text": "Pick up to three likes. Squad mates who share one warm to you sooner. A opens the list.",
+   "tr": "Escolha até três gostos. Companheiros com um em comum se afeiçoam a você antes. A abre a lista."
+  },
+  {
+   "text": "Pick your side.",
+   "tr": "Escolha seu lado."
+  },
+  {
+   "text": "Picture, distance, detail and effects.",
+   "tr": "Imagem, distância, detalhe e efeitos."
+  },
+  {
+   "text": "Pillar of Autumn",
+   "tr": "O Pilar do Outono"
+  },
+  {
+   "text": "Piñata",
+   "tr": "Piñata"
+  },
+  {
+   "text": "Plateau and shore slopes by a Forerunner wall. Wave 10 goes wild.",
+   "tr": "Platô e encostas de praia junto a um muro Forerunner. A onda 10 vira caos."
+  },
+  {
+   "text": "Play a match on a Halo 2 map.",
+   "tr": "Jogar uma partida num mapa do Halo 2."
+  },
+  {
+   "text": "Play people online.",
+   "tr": "Jogue contra pessoas online."
+  },
+  {
+   "text": "Play since the last checkpoint is lost.",
+   "tr": "O progresso desde o último ponto de controle se perde."
+  },
+  {
+   "text": "Playing",
+   "tr": "Tocando"
+  },
+  {
+   "text": "Plays with bots on this console only.",
+   "tr": "Joga com bots só neste console."
+  },
+  {
+   "text": "Press A to play it.",
+   "tr": "Aperte A para tocar."
+  },
+  {
+   "text": "Press A to play.",
+   "tr": "Aperte A para assistir."
+  },
+  {
+   "text": "Preview only: this level is unfinished.",
+   "tr": "Só prévia: esta fase está inacabada."
+  },
+  {
+   "text": "Props, vehicles and allies fade past this. Enemies show when they fight you.",
+   "tr": "Objetos, veículos e aliados somem além desta distância. Inimigos aparecem ao lutar com você."
+  },
+  {
+   "text": "Public games cannot be joined.",
+   "tr": "Não é possível entrar em jogos públicos."
+  },
+  {
+   "text": "Push up to look down.",
+   "tr": "Empurre para cima para olhar para baixo."
+  },
+  {
+   "text": "Put every button of this scheme back to its default.",
+   "tr": "Volte todos os botões deste esquema ao padrão."
+  },
+  {
+   "text": "QUALITY",
+   "tr": "QUALIDADE"
+  },
+  {
+   "text": "QUARANTINE",
+   "tr": "QUARENTENA"
+  },
+  {
+   "text": "QUIET",
+   "tr": "MÍNIMO"
+  },
+  {
+   "text": "QUIT MATCH",
+   "tr": "SAIR DA PARTIDA"
+  },
+  {
+   "text": "RACE TYPE",
+   "tr": "TIPO DE CORRIDA"
+  },
+  {
+   "text": "RANDOM START",
+   "tr": "LOCAL ALEATÓRIO"
+  },
+  {
+   "text": "RANDOMISE",
+   "tr": "SORTEAR"
+  },
+  {
+   "text": "RANK AND ROLE",
+   "tr": "POSTO E FUNÇÃO"
+  },
+  {
+   "text": "RAY COPIES",
+   "tr": "RAY COPIES"
+  },
+  {
+   "text": "RAYS",
+   "tr": "RAYS"
+  },
+  {
+   "text": "READ",
+   "tr": "LER"
+  },
+  {
+   "text": "READ",
+   "ctx": "state",
+   "tr": "LIDO"
+  },
+  {
+   "text": "READ TO THE END: NEW CLEARS, 25 SUPPLY",
+   "tr": "LEIA ATÉ O FIM: O NOVO SOME, 25 SUPRIMENTOS"
+  },
+  {
+   "text": "REC ROOM",
+   "tr": "SALA DE TV"
+  },
+  {
+   "text": "RECORDINGS",
+   "tr": "GRAVAÇÕES"
+  },
+  {
+   "text": "RECRUIT / SEAT",
+   "tr": "RECRUTAR / ESCALAR"
+  },
+  {
+   "text": "RECT",
+   "tr": "RECT"
+  },
+  {
+   "text": "RED",
+   "tr": "VERMELHO"
+  },
+  {
+   "text": "REFLECTION DISTANCE",
+   "tr": "DISTÂNCIA DO REFLEXO"
+  },
+  {
+   "text": "REFRESH",
+   "tr": "ATUALIZAR"
+  },
+  {
+   "text": "RELATIONSHIP",
+   "tr": "RELAÇÃO"
+  },
+  {
+   "text": "REMAP",
+   "tr": "REMAPEAR"
+  },
+  {
+   "text": "REMAP CONTROLS",
+   "tr": "REMAPEAR CONTROLES"
+  },
+  {
+   "text": "RENDER",
+   "tr": "RENDER"
+  },
+  {
+   "text": "RENEW",
+   "tr": "RENOVAR"
+  },
+  {
+   "text": "RENEW NOW",
+   "tr": "RENOVAR AGORA"
+  },
+  {
+   "text": "REPORT",
+   "tr": "RELATÓRIO"
+  },
+  {
+   "text": "RESOLUTION",
+   "tr": "RESOLUÇÃO"
+  },
+  {
+   "text": "RESPAWN GROWTH",
+   "tr": "RESPAWN CRESCENTE"
+  },
+  {
+   "text": "RESPAWN TIME",
+   "tr": "TEMPO DE RESPAWN"
+  },
+  {
+   "text": "RESTART CHECKPOINT",
+   "tr": "ÚLTIMO PONTO DE CONTROLE"
+  },
+  {
+   "text": "RESTART LEVEL",
+   "tr": "REINICIAR FASE"
+  },
+  {
+   "text": "RESTORE ALL DEFAULTS",
+   "tr": "RESTAURAR TODOS OS PADRÕES"
+  },
+  {
+   "text": "RESTORE DEFAULTS",
+   "tr": "RESTAURAR PADRÕES"
+  },
+  {
+   "text": "RESTORE THIS SCHEME",
+   "tr": "RESTAURAR ESTE ESQUEMA"
+  },
+  {
+   "text": "RESUME",
+   "tr": "CONTINUAR"
+  },
+  {
+   "text": "RESUME %s",
+   "tr": "CONTINUAR %s"
+  },
+  {
+   "text": "RESUME GAME",
+   "tr": "CONTINUAR JOGO"
+  },
+  {
+   "text": "RETURN TO THE SHIP",
+   "tr": "VOLTAR À NAVE"
+  },
+  {
+   "text": "ROCKFORT (HIGH)",
+   "tr": "ROCKFORT (ALTO)"
+  },
+  {
+   "text": "ROCKFORT (LOW)",
+   "tr": "ROCKFORT (BAIXO)"
+  },
+  {
+   "text": "ROMANCE FLAVOUR",
+   "tr": "TOQUE ROMÂNTICO"
+  },
+  {
+   "text": "ROSTER",
+   "tr": "ELENCO"
+  },
+  {
+   "text": "RT",
+   "tr": "RT"
+  },
+  {
+   "text": "RUMBLE STRENGTH",
+   "tr": "FORÇA DA VIBRAÇÃO"
+  },
+  {
+   "text": "Race",
+   "tr": "Corrida"
+  },
+  {
+   "text": "Reach full trust with a teammate.",
+   "tr": "Alcançar confiança total com um colega de equipe."
+  },
+  {
+   "text": "Reach it and the match ends.",
+   "tr": "Atinja essa pontuação e a partida termina."
+  },
+  {
+   "text": "Reach the control room.",
+   "tr": "Chegar à sala de controle."
+  },
+  {
+   "text": "Read to the end: NEW clears, %u SUPPLY.",
+   "tr": "Leia até o fim: o NOVO some, %u SUPRIMENTOS."
+  },
+  {
+   "text": "Real reflection maps on walls, glass and vehicles in play, as the setting says. On resume.",
+   "tr": "Mapas de reflexo reais em paredes, vidro e veículos no jogo, como na opção. Ao continuar."
+  },
+  {
+   "text": "Real reflections in cutscenes; in play it looks as HIGH.",
+   "tr": "Reflexos reais nas cenas; no jogo fica como ALTO."
+  },
+  {
+   "text": "Real reflections nearby in cutscenes; chrome on yours in play.",
+   "tr": "Reflexos reais próximos nas cenas; cromado no seu veículo no jogo."
+  },
+  {
+   "text": "Real reflections on every vehicle in cutscenes; chrome on yours in play.",
+   "tr": "Reflexos reais em todo veículo nas cenas; cromado no seu veículo no jogo."
+  },
+  {
+   "text": "Red against Blue. The team with most kills wins.",
+   "tr": "Vermelho contra Azul. Vence a equipe com mais abates."
+  },
+  {
+   "text": "Reload the last checkpoint.",
+   "tr": "Recarregue o último ponto de controle."
+  },
+  {
+   "text": "Replay the cutscenes you have seen.",
+   "tr": "Reveja as cenas que você já viu."
+  },
+  {
+   "text": "Replay the scenes you have seen.",
+   "tr": "Reveja as cenas que você já viu."
+  },
+  {
+   "text": "Rescue Captain Keyes.",
+   "tr": "Resgatar o capitão Keyes."
+  },
+  {
+   "text": "Resolution goes to 320x240 at the next load.",
+   "tr": "A resolução vai para 320x240 no próximo carregamento."
+  },
+  {
+   "text": "Resolution goes to 320x240 at the next load. Anti-aliasing stays on.",
+   "tr": "A resolução vai para 320x240 no próximo carregamento. O anti-aliasing continua ligado."
+  },
+  {
+   "text": "Resume your saved game where you left off.",
+   "tr": "Continue seu jogo salvo de onde você parou."
+  },
+  {
+   "text": "Rounder models up close. Cortana glows. Next load.",
+   "tr": "Modelos mais arredondados de perto. Cortana brilha. No próximo carregamento."
+  },
+  {
+   "text": "Rules, players, items and indicators for matches you host.",
+   "tr": "Regras, jogadores, itens e indicadores das partidas que você cria."
+  },
+  {
+   "text": "Rules, players, items and indicators for this match.",
+   "tr": "Regras, jogadores, itens e indicadores desta partida."
+  },
+  {
+   "text": "Run a little faster each time you die.",
+   "tr": "Corra um pouco mais rápido a cada morte."
+  },
+  {
+   "text": "Run a little slower each kill you make.",
+   "tr": "Corra um pouco mais devagar a cada abate."
+  },
+  {
+   "text": "Running Riot",
+   "tr": "Tumulto"
+  },
+  {
+   "text": "Runs a network version we cannot join.",
+   "tr": "Usa uma versão de rede em que não podemos entrar."
+  },
+  {
+   "text": "SAGE",
+   "tr": "SÁLVIA"
+  },
+  {
+   "text": "SALMON",
+   "tr": "SALMÃO"
+  },
+  {
+   "text": "SALT PAN",
+   "tr": "SALT PAN"
+  },
+  {
+   "text": "SAVE",
+   "tr": "SALVAR"
+  },
+  {
+   "text": "SAVE AND GO TO MAIN MENU",
+   "tr": "SALVAR E IR AO MENU PRINCIPAL"
+  },
+  {
+   "text": "SAVE AND QUIT",
+   "tr": "SALVAR E SAIR"
+  },
+  {
+   "text": "SAVE, MAIN MENU",
+   "tr": "SALVAR, MENU"
+  },
+  {
+   "text": "SAVING",
+   "tr": "SALVANDO"
+  },
+  {
+   "text": "SAYING",
+   "tr": "BORDÃO"
+  },
+  {
+   "text": "SCORE",
+   "tr": "PONTOS"
+  },
+  {
+   "text": "SCORE TO WIN",
+   "tr": "META DE PONTOS"
+  },
+  {
+   "text": "SCREEN SHAPE",
+   "tr": "FORMATO DA TELA"
+  },
+  {
+   "text": "SCROLL",
+   "tr": "ROLAR"
+  },
+  {
+   "text": "SEAT",
+   "tr": "ESCALAR"
+  },
+  {
+   "text": "SEAT %d",
+   "tr": "VAGA %d"
+  },
+  {
+   "text": "SELECT",
+   "tr": "SELECIONAR"
+  },
+  {
+   "text": "SEND %s HOME FOR %s? A sends them home; B goes back.",
+   "tr": "MANDAR %s PARA CASA POR %s? A manda para casa; B volta."
+  },
+  {
+   "text": "SEND %s HOME? A sends them home and their trust with you is lost. B cancels.",
+   "tr": "MANDAR %s PARA CASA? A manda para casa e a confiança entre vocês se perde. B cancela."
+  },
+  {
+   "text": "SEND HOME",
+   "tr": "MANDAR P/ CASA"
+  },
+  {
+   "text": "SEND HOME?",
+   "tr": "MANDAR P/ CASA?"
+  },
+  {
+   "text": "SERIAL LOG",
+   "tr": "SERIAL LOG"
+  },
+  {
+   "text": "SET UP",
+   "tr": "CONFIGURADO"
+  },
+  {
+   "text": "SET UP MATCH",
+   "tr": "CONFIGURAR PARTIDA"
+  },
+  {
+   "text": "SET UP ONLINE PLAY",
+   "tr": "CONFIGURAR JOGO ONLINE"
+  },
+  {
+   "text": "SETTING UP...",
+   "tr": "CONFIGURANDO..."
+  },
+  {
+   "text": "SETTINGS",
+   "tr": "CONFIGURAÇÕES"
+  },
+  {
+   "text": "SETTINGS changes it later.",
+   "tr": "Mude depois em CONFIGURAÇÕES."
+  },
+  {
+   "text": "SEX",
+   "tr": "SEXO"
+  },
+  {
+   "text": "SH4DER",
+   "tr": "SH4DER"
+  },
+  {
+   "text": "SH4FTS",
+   "tr": "SH4FTS"
+  },
+  {
+   "text": "SHADOWS",
+   "tr": "SOMBRAS"
+  },
+  {
+   "text": "SHIELD %u  MOVE %u  MELEE %u  REVIVE %u  AIM %u",
+   "tr": "ESCUDO %u  MOV %u  GOLPE %u  REVIVER %u  MIRA %u"
+  },
+  {
+   "text": "SHIELD RECHARGE DELAY",
+   "tr": "ATRASO DA RECARGA DO ESCUDO"
+  },
+  {
+   "text": "SHIELDS",
+   "tr": "ESCUDOS"
+  },
+  {
+   "text": "SHIP ESCAPE",
+   "tr": "FUGA DA NAVE"
+  },
+  {
+   "text": "SHOW HIDDEN WALLS",
+   "tr": "SHOW HIDDEN WALLS"
+  },
+  {
+   "text": "SIMPLE",
+   "tr": "SIMPLE"
+  },
+  {
+   "text": "SIMULATOR ONLINE",
+   "tr": "SIMULADOR ATIVO"
+  },
+  {
+   "text": "SINGLE FLAG",
+   "tr": "BANDEIRA ÚNICA"
+  },
+  {
+   "text": "SKULLS",
+   "tr": "CAVEIRAS"
+  },
+  {
+   "text": "SLAYER",
+   "tr": "MATANÇA"
+  },
+  {
+   "text": "SLOT %d",
+   "tr": "SLOT %d"
+  },
+  {
+   "text": "SNOW",
+   "tr": "SNOW"
+  },
+  {
+   "text": "SNOWFIELD DROP",
+   "tr": "SALTO NA NEVE"
+  },
+  {
+   "text": "SPARTAN",
+   "tr": "SPARTAN"
+  },
+  {
+   "text": "SPEED WITH BALL",
+   "tr": "VELOCIDADE COM BOLA"
+  },
+  {
+   "text": "SPHERE CAP OFF",
+   "tr": "SPHERE CAP OFF"
+  },
+  {
+   "text": "SQUAD FULL",
+   "tr": "ESQUADRÃO CHEIO"
+  },
+  {
+   "text": "SQUARED",
+   "tr": "SQUARED"
+  },
+  {
+   "text": "START",
+   "tr": "START"
+  },
+  {
+   "text": "START POINT",
+   "tr": "START POINT"
+  },
+  {
+   "text": "START: pause",
+   "tr": "START: pausar"
+  },
+  {
+   "text": "STARTING EQUIPMENT",
+   "tr": "EQUIPAMENTO INICIAL"
+  },
+  {
+   "text": "STATUS",
+   "tr": "ESTADO"
+  },
+  {
+   "text": "STAY CONNECTED",
+   "tr": "FICAR CONECTADO"
+  },
+  {
+   "text": "STORY",
+   "tr": "HISTÓRIA"
+  },
+  {
+   "text": "STRAIGHT",
+   "tr": "STRAIGHT"
+  },
+  {
+   "text": "SUBTITLES",
+   "tr": "LEGENDAS"
+  },
+  {
+   "text": "SUICIDE PENALTY",
+   "tr": "PENA POR SUICÍDIO"
+  },
+  {
+   "text": "SURFACE REJECT OFF",
+   "tr": "SURFACE REJECT OFF"
+  },
+  {
+   "text": "SYSTEM",
+   "tr": "SISTEMA"
+  },
+  {
+   "text": "Saves your last checkpoint, then leaves for the title.",
+   "tr": "Salva seu último ponto de controle e volta à tela de título."
+  },
+  {
+   "text": "Saves your last checkpoint.",
+   "tr": "Salva seu último ponto de controle."
+  },
+  {
+   "text": "Scheme, look speed, rumble and buttons.",
+   "tr": "Esquema, velocidade da câmera, vibração e botões."
+  },
+  {
+   "text": "Screen of free memory per load phase, failed sounds and freed tag names. Next load fills it.",
+   "tr": "Tela de memória livre por etapa, falhas de som e tags liberadas. Preenchida no próximo carregamento."
+  },
+  {
+   "text": "Second Skin",
+   "tr": "Segunda Pele"
+  },
+  {
+   "text": "Secure connection setup is unavailable.",
+   "tr": "A configuração de conexão segura não está disponível."
+  },
+  {
+   "text": "Security certificate is missing from this disc.",
+   "tr": "O certificado de segurança não está neste disco."
+  },
+  {
+   "text": "Select REFRESH to find matches.",
+   "tr": "Selecione ATUALIZAR para achar partidas."
+  },
+  {
+   "text": "Set foot on the ring.",
+   "tr": "Pisar no anel."
+  },
+  {
+   "text": "Set the TV to stretch. No 4:3 at 768x480.",
+   "tr": "Ajuste a TV para imagem esticada. Sem 4:3 em 768x480."
+  },
+  {
+   "text": "Set the console clock before connecting.",
+   "tr": "Acerte o relógio do console antes de conectar."
+  },
+  {
+   "text": "Set the console clock, then check again.",
+   "tr": "Acerte o relógio do console e verifique de novo."
+  },
+  {
+   "text": "Set the host's address first.",
+   "tr": "Defina antes o endereço do anfitrião."
+  },
+  {
+   "text": "Set up a match and open it to the internet.",
+   "tr": "Monte uma partida e abra para a internet."
+  },
+  {
+   "text": "Set up a match and wait for one console.",
+   "tr": "Monte uma partida e espere um console."
+  },
+  {
+   "text": "Set up a match for your network.",
+   "tr": "Monte uma partida para sua rede."
+  },
+  {
+   "text": "Set up a match for your network. Alone, it is you and the bots.",
+   "tr": "Monte uma partida para sua rede. Sozinho, são você e os bots."
+  },
+  {
+   "text": "Set up on this VMU. It renews each time you go online.",
+   "tr": "Configurado neste VMU. Renova toda vez que você entra online."
+  },
+  {
+   "text": "Set up, check or renew online play on this console's VMU.",
+   "tr": "Configure, verifique ou renove o jogo online no VMU deste console."
+  },
+  {
+   "text": "Set up. Valid until %s. It renews each time you go online.",
+   "tr": "Configurado. Válido até %s. Renova toda vez que você entra online."
+  },
+  {
+   "text": "Set when the profile was made.",
+   "tr": "Definido quando o perfil foi criado."
+  },
+  {
+   "text": "Set when the profile was made; only your callsign changes now.",
+   "tr": "Definido quando o perfil foi criado; agora só seu indicativo muda."
+  },
+  {
+   "text": "Sets all but resolution and AGE. XTREME asks first. In a match: 100% distance.",
+   "tr": "Ajusta tudo menos resolução e IDADE. XTREME pergunta antes. Em partida: 100% de distância."
+  },
+  {
+   "text": "Sets every option but resolution and AGE. XTREME asks first.",
+   "tr": "Ajusta todas as opções menos resolução e IDADE. XTREME pergunta antes."
+  },
+  {
+   "text": "Sets every tab at once, AGE aside. Change one and it reads CUSTOM.",
+   "tr": "Ajusta todas as abas de uma vez, exceto IDADE. Mudou uma, vira MANUAL."
+  },
+  {
+   "text": "Sets every tab, AGE aside. In a match: 100% distance.",
+   "tr": "Ajusta todas as abas, exceto IDADE. Em partida: 100% de distância."
+  },
+  {
+   "text": "Shine on glass only.",
+   "tr": "Reflexo só no vidro."
+  },
+  {
+   "text": "Shine on metal walls and glass.",
+   "tr": "Reflexo em paredes de metal e vidro."
+  },
+  {
+   "text": "Shine on more walls, in each level's own colour.",
+   "tr": "Reflexo em mais paredes, na cor de cada fase."
+  },
+  {
+   "text": "Simpler characters. Two sharp at a time: aimed, then nearest.",
+   "tr": "Personagens mais simples. Dois detalhados por vez: o mirado e o mais próximo."
+  },
+  {
+   "text": "Simplest models. Flat past 37 m. Next load.",
+   "tr": "Modelos mínimos. Planos além de 37 m. No próximo carregamento."
+  },
+  {
+   "text": "Skulls on, achievements off.",
+   "tr": "Caveiras ligadas, conquistas desligadas."
+  },
+  {
+   "text": "Skulls you have found. Switch them on.",
+   "tr": "Caveiras que você achou. Ligue-as."
+  },
+  {
+   "text": "Slayer",
+   "tr": "Matança"
+  },
+  {
+   "text": "Slayer or Team Slayer with up to 7 bots.",
+   "tr": "Matança ou Matança em Equipe com até 7 bots."
+  },
+  {
+   "text": "Slayer, Team Slayer, CTF, Oddball, King, Crazy King or Race, up to 7 bots.",
+   "tr": "Matança, Matança em Equipe, CTF, Oddball, Rei, Rei Louco ou Corrida, até 7 bots."
+  },
+  {
+   "text": "Small cool blue rooms, ramps and teleporters.",
+   "tr": "Salas pequenas em azul frio, rampas e teletransportes."
+  },
+  {
+   "text": "Small lab rooms joined only by teleporters.",
+   "tr": "Pequenas salas de laboratório ligadas só por teletransportes."
+  },
+  {
+   "text": "Smooths edges over frames. 320x240 only, 320 KB.",
+   "tr": "Suaviza bordas ao longo dos quadros. Só 320x240, 320 KB."
+  },
+  {
+   "text": "Smooths edges, HUD too. Next load.",
+   "tr": "Suaviza bordas, o HUD também. No próximo carregamento."
+  },
+  {
+   "text": "Soft edge for the box. Glow and rays only. Not saved.",
+   "tr": "Borda suave para a caixa. Só brilho e raios. Não é salvo."
+  },
+  {
+   "text": "Soft light lamps add to characters. Not saved.",
+   "tr": "Luz suave das lâmpadas nos personagens. Não é salvo."
+  },
+  {
+   "text": "Sparks, smoke and marks at once. Rocket trail 0.5 s.",
+   "tr": "Faíscas, fumaça e marcas na hora. Rastro do foguete 0,5 s."
+  },
+  {
+   "text": "Sparks, smoke and marks at once. Rocket trail 1 s.",
+   "tr": "Faíscas, fumaça e marcas na hora. Rastro do foguete 1 s."
+  },
+  {
+   "text": "Sparks, smoke and marks at once. Rocket trail 2 s.",
+   "tr": "Faíscas, fumaça e marcas na hora. Rastro do foguete 2 s."
+  },
+  {
+   "text": "Sparks, smoke and marks at once. Rocket trail 2.4 s.",
+   "tr": "Faíscas, fumaça e marcas na hora. Rastro do foguete 2,4 s."
+  },
+  {
+   "text": "Spend SUPPLY on the base. Opens at contract 5.",
+   "tr": "Gaste SUPRIMENTOS na base. Abre no contrato 5."
+  },
+  {
+   "text": "Spoken lines shown as text.",
+   "tr": "Falas mostradas como texto."
+  },
+  {
+   "text": "Squad cards, talks and the documents you have found.",
+   "tr": "Fichas do esquadrão, conversas e os documentos que você achou."
+  },
+  {
+   "text": "Stairs, decks and narrow lanes under snow.",
+   "tr": "Escadas, conveses e passagens estreitas sob a neve."
+  },
+  {
+   "text": "Start again with the options below.",
+   "tr": "Recomece com as opções abaixo."
+  },
+  {
+   "text": "Start in another area; the story begins again.",
+   "tr": "Comece em outra área; a história recomeça."
+  },
+  {
+   "text": "Start the level again.",
+   "tr": "Recomece a fase."
+  },
+  {
+   "text": "Start the match.",
+   "tr": "Inicie a partida."
+  },
+  {
+   "text": "Stays at this resolution. You stay in your game.",
+   "tr": "Fica nesta resolução. Você continua no seu jogo."
+  },
+  {
+   "text": "Steel and white, thin lines.",
+   "tr": "Aço e branco, linhas finas."
+  },
+  {
+   "text": "Stick + D-pad, or face buttons, dual stick, mouse.",
+   "tr": "Analógico + direcional, ou botões frontais, dois analógicos, mouse."
+  },
+  {
+   "text": "Stick look speed on a diagonal. 0% before, 100% the original. Not saved.",
+   "tr": "Velocidade da câmera com o analógico na diagonal. 0% antes, 100% a original. Não é salvo."
+  },
+  {
+   "text": "Streaks of light from the sun.",
+   "tr": "Raios de luz do sol."
+  },
+  {
+   "text": "Suit Up",
+   "tr": "Vestir a Armadura"
+  },
+  {
+   "text": "Sun streaks. Needs the glow's 17 KB. Not saved.",
+   "tr": "Raios de sol. Requer os 17 KB do brilho. Não é salvo."
+  },
+  {
+   "text": "Survive at least one wave in OUTPOST FIREFIGHT and your run is kept here.",
+   "tr": "Sobreviva a pelo menos uma onda em OUTPOST FIREFIGHT e sua rodada fica guardada aqui."
+  },
+  {
+   "text": "T-Rex",
+   "tr": "T-Rex"
+  },
+  {
+   "text": "TAA",
+   "tr": "TAA"
+  },
+  {
+   "text": "TAB",
+   "tr": "ABA"
+  },
+  {
+   "text": "TAG",
+   "tr": "TAG"
+  },
+  {
+   "text": "TALK",
+   "tr": "FALAR"
+  },
+  {
+   "text": "TALK: %.12s",
+   "tr": "CONVERSA: %.12s"
+  },
+  {
+   "text": "TAN",
+   "tr": "BEGE"
+  },
+  {
+   "text": "TEAL",
+   "tr": "PETRÓLEO"
+  },
+  {
+   "text": "TEAM",
+   "tr": "EQUIPE"
+  },
+  {
+   "text": "TEAM PLAY",
+   "tr": "EM EQUIPE"
+  },
+  {
+   "text": "TEAM SCORING",
+   "tr": "PONTOS DA EQUIPE"
+  },
+  {
+   "text": "TELEPORT TO CLUSTER",
+   "tr": "TELEPORT TO CLUSTER"
+  },
+  {
+   "text": "TERMINUS",
+   "tr": "TERMINUS"
+  },
+  {
+   "text": "TESTING 768x480",
+   "tr": "TESTANDO 768x480"
+  },
+  {
+   "text": "THE CONTROL ROOM",
+   "tr": "A SALA DE CONTROLE"
+  },
+  {
+   "text": "THE FALL",
+   "tr": "A QUEDA"
+  },
+  {
+   "text": "THE HOST LEFT",
+   "tr": "O ANFITRIÃO SAIU"
+  },
+  {
+   "text": "THE INDEX",
+   "tr": "O ÍNDICE"
+  },
+  {
+   "text": "THE LEDGE",
+   "tr": "A BORDA"
+  },
+  {
+   "text": "THE LIBRARY",
+   "tr": "A BIBLIOTECA"
+  },
+  {
+   "text": "THE LIBRARY CALLS",
+   "tr": "A BIBLIOTECA CHAMA"
+  },
+  {
+   "text": "THE LIFT",
+   "tr": "O ELEVADOR"
+  },
+  {
+   "text": "THE LONG WALK HOME",
+   "tr": "A LONGA VOLTA PARA CASA"
+  },
+  {
+   "text": "THE LONG WALK HOME (LEGENDARY)",
+   "tr": "A LONGA VOLTA PARA CASA (LENDÁRIO)"
+  },
+  {
+   "text": "THE MAW",
+   "tr": "A BOCARRA"
+  },
+  {
+   "text": "THE PILLAR OF AUTUMN",
+   "tr": "O PILAR DO OUTONO"
+  },
+  {
+   "text": "THE PLAN",
+   "tr": "O PLANO"
+  },
+  {
+   "text": "THE SILENT CARTOGRAPHER",
+   "tr": "O CARTÓGRAFO SILENCIOSO"
+  },
+  {
+   "text": "THE TRUTH AND RECONCILIATION",
+   "tr": "VERDADE E RECONCILIAÇÃO"
+  },
+  {
+   "text": "THEATRE",
+   "tr": "CINEMA"
+  },
+  {
+   "text": "THEME",
+   "tr": "TEMA"
+  },
+  {
+   "text": "THERMAL",
+   "tr": "THERMAL"
+  },
+  {
+   "text": "THIS LEVEL",
+   "tr": "ESTA FASE"
+  },
+  {
+   "text": "TO",
+   "tr": "PARA"
+  },
+  {
+   "text": "TOOLS",
+   "tr": "TOOLS"
+  },
+  {
+   "text": "TOP ARMOUR",
+   "tr": "ARMADURA MÁXIMA"
+  },
+  {
+   "text": "TRACKER|MARKERS|NONE",
+   "tr": "RADAR|MARCADORES|NENHUM"
+  },
+  {
+   "text": "TRAINING MERGED",
+   "tr": "TREINO MESCLADO"
+  },
+  {
+   "text": "TRIS / VERTS",
+   "tr": "TRIS / VERTS"
+  },
+  {
+   "text": "TRY AGAIN",
+   "tr": "REPETIR"
+  },
+  {
+   "text": "TV FILTER",
+   "tr": "FILTRO DE TV"
+  },
+  {
+   "text": "TWO BETRAYALS",
+   "tr": "DUAS TRAIÇÕES"
+  },
+  {
+   "text": "TYPE",
+   "tr": "DIGITAR"
+  },
+  {
+   "text": "Take the Index.",
+   "tr": "Pegar o Índice."
+  },
+  {
+   "text": "Take their flag to your base. The most captures wins.",
+   "tr": "Leve a bandeira deles até sua base. Vence quem capturar mais."
+  },
+  {
+   "text": "Teleport back to the year 2001, slam sugary beverages and crunchy snacks.",
+   "tr": "Volte a 2001 e mande ver em refrigerante e salgadinho crocante."
+  },
+  {
+   "text": "Test image only. Compare water edges.",
+   "tr": "Só na imagem de teste. Compare as bordas da água."
+  },
+  {
+   "text": "Test image only. Fine detail fades later.",
+   "tr": "Só na imagem de teste. O detalhe fino some mais longe."
+  },
+  {
+   "text": "Test image only. Fixes the fine detail range.",
+   "tr": "Só na imagem de teste. Fixa o alcance do detalhe fino."
+  },
+  {
+   "text": "Test image only. Sharper far textures, may shimmer.",
+   "tr": "Só na imagem de teste. Texturas distantes mais nítidas, podem cintilar."
+  },
+  {
+   "text": "Test panels, comparisons and tools.",
+   "tr": "Painéis de teste, comparações e ferramentas."
+  },
+  {
+   "text": "Tests a PC connection. PC gameplay: not in this build.",
+   "tr": "Testa uma conexão com PC. Jogo com PC: não nesta versão."
+  },
+  {
+   "text": "The \"Tomonobu Itagaki would be proud\" option.",
+   "tr": "A opção \"Tomonobu Itagaki ficaria orgulhoso\"."
+  },
+  {
+   "text": "The Halo mark.",
+   "tr": "O emblema do Halo."
+  },
+  {
+   "text": "The Library",
+   "tr": "A Biblioteca"
+  },
+  {
+   "text": "The Long Watch",
+   "tr": "A Longa Vigília"
+  },
+  {
+   "text": "The Maw",
+   "tr": "A Bocarra"
+  },
+  {
+   "text": "The PC host's address.",
+   "tr": "O endereço do PC anfitrião."
+  },
+  {
+   "text": "The Silent Cartographer",
+   "tr": "O Cartógrafo Silencioso"
+  },
+  {
+   "text": "The VMU card holds no training newer than the last merge. Nothing paid.",
+   "tr": "O cartão VMU não tem treino mais novo que a última mescla. Nada foi pago."
+  },
+  {
+   "text": "The VMU cards hold another character's training. Nothing was taken.",
+   "tr": "Os cartões VMU têm o treino de outro personagem. Nada foi tirado."
+  },
+  {
+   "text": "The VMU changed. Checking again...",
+   "tr": "O VMU mudou. Verificando de novo..."
+  },
+  {
+   "text": "The VMU screens.",
+   "tr": "As telas do VMU."
+  },
+  {
+   "text": "The Weld Holds",
+   "tr": "A Solda Aguenta"
+  },
+  {
+   "text": "The address is not valid. Check all four numbers.",
+   "tr": "O endereço não é válido. Confira os quatro números."
+  },
+  {
+   "text": "The ball appears somewhere new.",
+   "tr": "A bola aparece em outro lugar."
+  },
+  {
+   "text": "The connection dropped.",
+   "tr": "A conexão caiu."
+  },
+  {
+   "text": "The contract report and a diary page. UP / DOWN scroll; A pauses.",
+   "tr": "O relatório do contrato e uma página do diário. CIMA / BAIXO rolam; A pausa."
+  },
+  {
+   "text": "The cursor and button sounds.",
+   "tr": "Os sons do cursor e dos botões."
+  },
+  {
+   "text": "The detachment holds no base yet. Clear contract 5, THE RUBBLE, and the outpost moves in.",
+   "tr": "O destacamento ainda não tem base. Conclua o contrato 5, OS ESCOMBROS, e o posto avançado chega."
+  },
+  {
+   "text": "The dial-up connection failed.",
+   "tr": "A conexão discada falhou."
+  },
+  {
+   "text": "The ending of the outpost's first chapter. A reads it.",
+   "tr": "O fim do primeiro capítulo do posto avançado. A lê."
+  },
+  {
+   "text": "The face buttons move, the stick looks, the D-pad acts. One stick is enough. The default.",
+   "tr": "Os botões frontais movem, o analógico olha, o direcional age. Um analógico basta. O padrão."
+  },
+  {
+   "text": "The flag goes home by itself, not by touch.",
+   "tr": "A bandeira volta sozinha para a base, não ao ser tocada."
+  },
+  {
+   "text": "The game could not be saved.",
+   "tr": "Não foi possível salvar o jogo."
+  },
+  {
+   "text": "The game list could not be read. Try REFRESH.",
+   "tr": "Não foi possível ler a lista de partidas. Tente ATUALIZAR."
+  },
+  {
+   "text": "The heroes in cutscenes. MEDIUM and up: Cortana glows.",
+   "tr": "Os heróis nas cenas. MÉDIO ou acima: Cortana brilha."
+  },
+  {
+   "text": "The hill jumps to a new spot every minute.",
+   "tr": "A colina muda de lugar a cada minuto."
+  },
+  {
+   "text": "The host refused the join.",
+   "tr": "O anfitrião recusou a entrada."
+  },
+  {
+   "text": "The host runs another version. Update your disc, or ask the host to.",
+   "tr": "O anfitrião usa outra versão. Atualize seu disco ou peça ao anfitrião que atualize."
+  },
+  {
+   "text": "The host stopped answering.",
+   "tr": "O anfitrião parou de responder."
+  },
+  {
+   "text": "The last 100 serial log lines on screen, a page at a time, for screenshots.",
+   "tr": "As últimas 100 linhas do log serial na tela, uma página por vez, para capturas."
+  },
+  {
+   "text": "The last connection is still closing. Try again.",
+   "tr": "A última conexão ainda está fechando. Tente de novo."
+  },
+  {
+   "text": "The light ends this far off the aim. Not saved.",
+   "tr": "A luz termina a esta distância da mira. Não é salvo."
+  },
+  {
+   "text": "The map's own starting weapons, or the same everywhere.",
+   "tr": "As armas iniciais do próprio mapa, ou as mesmas em todos os mapas."
+  },
+  {
+   "text": "The middle road. Detail steps down if frames drop, so the frame rate holds.",
+   "tr": "O meio-termo. O detalhe baixa quando a taxa de quadros cai, para mantê-la."
+  },
+  {
+   "text": "The models, up close.",
+   "tr": "Os modelos, de perto."
+  },
+  {
+   "text": "The music player. Albums, or one track at a time.",
+   "tr": "O reprodutor de música. Álbuns, ou uma faixa por vez."
+  },
+  {
+   "text": "The music, track by track.",
+   "tr": "A música, faixa por faixa."
+  },
+  {
+   "text": "The network could not start.",
+   "tr": "Não foi possível iniciar a rede."
+  },
+  {
+   "text": "The network gave no address. Check the router.",
+   "tr": "A rede não deu endereço. Confira o roteador."
+  },
+  {
+   "text": "The number did not answer.",
+   "tr": "O número não atendeu."
+  },
+  {
+   "text": "The opening: how the detachment came to the platform. A reads it again.",
+   "tr": "A abertura: como o destacamento chegou à plataforma. A lê de novo."
+  },
+  {
+   "text": "The other console's address.",
+   "tr": "O endereço do outro console."
+  },
+  {
+   "text": "The people behind Halo.",
+   "tr": "As pessoas por trás do Halo."
+  },
+  {
+   "text": "The picture adapts to bright and dark. Not saved.",
+   "tr": "A imagem se adapta ao claro e ao escuro. Não é salvo."
+  },
+  {
+   "text": "The port is in use.",
+   "tr": "A porta está em uso."
+  },
+  {
+   "text": "The port must be between 1 and 65535.",
+   "tr": "A porta deve ficar entre 1 e 65535."
+  },
+  {
+   "text": "The room plays this next.",
+   "tr": "A sala joga isto em seguida."
+  },
+  {
+   "text": "The router did not answer. Look up your address there and open port 05150.",
+   "tr": "O roteador não respondeu. Veja seu endereço nele e abra a porta 05150."
+  },
+  {
+   "text": "The router did not open port 05150. Open it by hand, then share this address.",
+   "tr": "O roteador não abriu a porta 05150. Abra-a manualmente e passe este endereço."
+  },
+  {
+   "text": "The rules of this game type.",
+   "tr": "As regras deste tipo de jogo."
+  },
+  {
+   "text": "The shooting range is closed. Buy it first (SHOOTING RANGE).",
+   "tr": "O estande de tiro está fechado. Compre primeiro (ESTANDE DE TIRO)."
+  },
+  {
+   "text": "The stick moves, the D-pad looks, the face buttons act. One stick is enough.",
+   "tr": "O analógico move, o direcional olha, os botões frontais agem. Um analógico basta."
+  },
+  {
+   "text": "The story, contract by contract.",
+   "tr": "A história, contrato por contrato."
+  },
+  {
+   "text": "The view adapts to bright and dark.",
+   "tr": "A visão se adapta ao claro e ao escuro."
+  },
+  {
+   "text": "The view does not adapt to bright and dark.",
+   "tr": "A visão não se adapta ao claro e ao escuro."
+  },
+  {
+   "text": "The wait after you die.",
+   "tr": "A espera depois de morrer."
+  },
+  {
+   "text": "The whole level starts over.",
+   "tr": "A fase inteira recomeça."
+  },
+  {
+   "text": "Thin lines may glow. Uses the least CPU. Not saved.",
+   "tr": "Linhas finas podem brilhar. Usa o mínimo de CPU. Não é salvo."
+  },
+  {
+   "text": "This connection hides your address. Use FIND MATCH to host.",
+   "tr": "Esta conexão esconde seu endereço. Use BUSCAR PARTIDA para criar."
+  },
+  {
+   "text": "This disc's game data does not match the host.",
+   "tr": "Os dados deste disco não batem com os do anfitrião."
+  },
+  {
+   "text": "This game has stopped reporting.",
+   "tr": "Esta partida parou de dar sinal."
+  },
+  {
+   "text": "This game is closed.",
+   "tr": "Esta partida está fechada."
+  },
+  {
+   "text": "This game is full.",
+   "tr": "Esta partida está cheia."
+  },
+  {
+   "text": "This list is out of date. Try REFRESH.",
+   "tr": "Esta lista está desatualizada. Tente ATUALIZAR."
+  },
+  {
+   "text": "This match is full.",
+   "tr": "Esta partida está cheia."
+  },
+  {
+   "text": "This match is not available to join.",
+   "tr": "Não dá para entrar nesta partida."
+  },
+  {
+   "text": "This match is not supported.",
+   "tr": "Esta partida não é suportada."
+  },
+  {
+   "text": "This mode needs a broadband adapter.",
+   "tr": "Este modo requer um adaptador de banda larga."
+  },
+  {
+   "text": "Three are picked. Turn one off first.",
+   "tr": "Já há três escolhidos. Desligue um primeiro."
+  },
+  {
+   "text": "Time Paradox",
+   "tr": "Paradoxo Temporal"
+  },
+  {
+   "text": "Too many players for a modem.",
+   "tr": "Jogadores demais para um modem."
+  },
+  {
+   "text": "Touch every flag in order. The most laps wins.",
+   "tr": "Toque em cada bandeira na ordem. Vence quem der mais voltas."
+  },
+  {
+   "text": "Training on a VMU card: skills and SUPPLY earned.",
+   "tr": "Treino num cartão VMU: habilidades e SUPRIMENTOS ganhos."
+  },
+  {
+   "text": "Trees and rocks stay to 152 m. OFF: they fade with objects. Next load.",
+   "tr": "Árvores e rochas ficam até 152 m. DESLIGADO: somem com os objetos. No próximo carregamento."
+  },
+  {
+   "text": "Triangles over your teammates.",
+   "tr": "Triângulos sobre seus colegas de equipe."
+  },
+  {
+   "text": "Truth and Reconciliation",
+   "tr": "Verdade e Reconciliação"
+  },
+  {
+   "text": "Try again, or check the address.",
+   "tr": "Tente de novo, ou confira o endereço."
+  },
+  {
+   "text": "Turn speed and mouse speed.",
+   "tr": "Velocidade de giro e do mouse."
+  },
+  {
+   "text": "Two Betrayals",
+   "tr": "Duas Traições"
+  },
+  {
+   "text": "Two facing ships joined only by teleporters.",
+   "tr": "Duas naves frente a frente, ligadas só por teletransportes."
+  },
+  {
+   "text": "Two reads a cell. Uses more CPU. Not saved.",
+   "tr": "Duas leituras por célula. Usa mais CPU. Não é salvo."
+  },
+  {
+   "text": "Two sides, Red and Blue.",
+   "tr": "Dois lados, Vermelho e Azul."
+  },
+  {
+   "text": "Type the other console's address.",
+   "tr": "Digite o endereço do outro console."
+  },
+  {
+   "text": "UNCAPPED",
+   "tr": "SEM LIMITE"
+  },
+  {
+   "text": "UNSUPPORTED MAP OR RULES",
+   "tr": "MAPA OU REGRAS NÃO SUPORTADOS"
+  },
+  {
+   "text": "UNSUPPORTED MATCH",
+   "tr": "PARTIDA NÃO SUPORTADA"
+  },
+  {
+   "text": "UP / DOWN change the letter, LEFT / RIGHT move on, A or B when done. A blank makes it shorter.",
+   "tr": "CIMA / BAIXO trocam a letra, ESQUERDA / DIREITA avançam, A ou B ao terminar. Um espaço encurta."
+  },
+  {
+   "text": "UP/DOWN",
+   "tr": "CIMA/BAIXO"
+  },
+  {
+   "text": "UPFAILS",
+   "tr": "UPFAILS"
+  },
+  {
+   "text": "USE 320X240",
+   "tr": "USAR 320X240"
+  },
+  {
+   "text": "Unlock every other campaign achievement.",
+   "tr": "Desbloquear todas as outras conquistas da campanha."
+  },
+  {
+   "text": "Up to 60 frames a second. Camera and aim feel lighter.",
+   "tr": "Até 60 quadros por segundo. Câmera e mira ficam mais leves."
+  },
+  {
+   "text": "Up to eight characters. Other players see it on your plate.",
+   "tr": "Até oito caracteres. Os outros jogadores veem na sua placa."
+  },
+  {
+   "text": "VARGA RING",
+   "tr": "VARGA RING"
+  },
+  {
+   "text": "VEHICLE PARTICLES",
+   "tr": "PARTÍCULAS DE VEÍCULO"
+  },
+  {
+   "text": "VEHICLE SET",
+   "tr": "VEÍCULOS"
+  },
+  {
+   "text": "VEHICLE SHINE",
+   "tr": "REFLEXO DO VEÍCULO"
+  },
+  {
+   "text": "VEHICLES",
+   "tr": "VEÍCULOS"
+  },
+  {
+   "text": "VERBOSE",
+   "tr": "VERBOSE"
+  },
+  {
+   "text": "VIDEO",
+   "tr": "VÍDEO"
+  },
+  {
+   "text": "VIGNETTE",
+   "tr": "VINHETA"
+  },
+  {
+   "text": "VMU %c%u",
+   "tr": "VMU %c%u"
+  },
+  {
+   "text": "VMU %d",
+   "tr": "VMU %d"
+  },
+  {
+   "text": "VMU 1 LOADOUT, VMU 2 CORTANA.",
+   "tr": "VMU 1 ARSENAL, VMU 2 CORTANA."
+  },
+  {
+   "text": "VMU 1 is the first found, port A first.",
+   "tr": "O VMU 1 é o primeiro encontrado, a partir da porta A."
+  },
+  {
+   "text": "VMU SCREENS",
+   "tr": "TELAS DO VMU"
+  },
+  {
+   "text": "Vehicles need a broadband adapter.",
+   "tr": "Veículos requerem um adaptador de banda larga."
+  },
+  {
+   "text": "View width, 40 to 90 degrees. Cutscenes unchanged.",
+   "tr": "Largura da visão, 40 a 90 graus. Cenas não mudam."
+  },
+  {
+   "text": "WAITING",
+   "tr": "ESPERANDO"
+  },
+  {
+   "text": "WAITING FOR A PLAYER",
+   "tr": "ESPERANDO UM JOGADOR"
+  },
+  {
+   "text": "WAITING FOR A SECOND PLAYER",
+   "tr": "ESPERANDO UM SEGUNDO JOGADOR"
+  },
+  {
+   "text": "WAITING FOR AN INPUT",
+   "tr": "ESPERANDO UM COMANDO"
+  },
+  {
+   "text": "WAITING FOR THE HOST",
+   "tr": "ESPERANDO O ANFITRIÃO"
+  },
+  {
+   "text": "WAITING FOR THE OTHER PLAYER",
+   "tr": "ESPERANDO O OUTRO JOGADOR"
+  },
+  {
+   "text": "WALL + GLASS SHINE",
+   "tr": "REFLEXO: PAREDE + VIDRO"
+  },
+  {
+   "text": "WARNING! This difficulty loses your saved progress on this level.",
+   "tr": "AVISO! Esta dificuldade descarta seu progresso salvo nesta fase."
+  },
+  {
+   "text": "WATER DEPTH TEST",
+   "tr": "WATER DEPTH TEST"
+  },
+  {
+   "text": "WATER RIPPLES",
+   "tr": "ONDAS NA ÁGUA"
+  },
+  {
+   "text": "WEAPON SET",
+   "tr": "ARMAS"
+  },
+  {
+   "text": "WEAPON SHAKE",
+   "tr": "TREMOR DA ARMA"
+  },
+  {
+   "text": "WHICH CONTROLS DO YOU HAVE?",
+   "tr": "QUAIS CONTROLES VOCÊ TEM?"
+  },
+  {
+   "text": "WHICH THEME DO YOU WANT?",
+   "tr": "QUAL TEMA VOCÊ QUER?"
+  },
+  {
+   "text": "WHITE",
+   "tr": "BRANCO"
+  },
+  {
+   "text": "WHITEOUT",
+   "tr": "WHITEOUT"
+  },
+  {
+   "text": "WITH BALL",
+   "tr": "COM A BOLA"
+  },
+  {
+   "text": "WITHOUT BALL",
+   "tr": "SEM A BOLA"
+  },
+  {
+   "text": "WORLD SERIES",
+   "tr": "WORLD SERIES"
+  },
+  {
+   "text": "Waiting for all players to be ready.",
+   "tr": "Esperando todos os jogadores ficarem prontos."
+  },
+  {
+   "text": "Waiting for another console to join.",
+   "tr": "Esperando outro console entrar."
+  },
+  {
+   "text": "Waiting for both players to be ready.",
+   "tr": "Esperando os dois jogadores ficarem prontos."
+  },
+  {
+   "text": "Waiting for the host to answer.",
+   "tr": "Esperando a resposta do anfitrião."
+  },
+  {
+   "text": "Waiting for the host to start the match.",
+   "tr": "Esperando o anfitrião iniciar a partida."
+  },
+  {
+   "text": "Walking and AI use simple hulls on the four desert boulder types. Shots keep the real rock. At once.",
+   "tr": "Andar e IA: formas simples nos quatro tipos de rocha do deserto. Tiros usam a rocha real. Na hora."
+  },
+  {
+   "text": "Want a TV filter? You can change it later in VIDEO.",
+   "tr": "Quer um filtro de TV? Dá para mudar depois em VÍDEO."
+  },
+  {
+   "text": "Warmth of the light. 0% is white. Not saved.",
+   "tr": "Temperatura da luz. 0% é branco. Não é salvo."
+  },
+  {
+   "text": "Wave %u%s, vs %s%s%s, %s, %s%s. Time %u:%02u. %u kills. Favourite weapon: %s.",
+   "tr": "Onda %u%s, contra %s%s%s, %s, %s%s. Tempo %u:%02u. %u abates. Arma favorita: %s."
+  },
+  {
+   "text": "Waves of Flood or Covenant in an arena. Alone or with up to 3 bots.",
+   "tr": "Ondas do Flood ou do Covenant numa arena. Sozinho ou com até 3 bots."
+  },
+  {
+   "text": "Weapons, vehicles and grenades on the map.",
+   "tr": "Armas, veículos e granadas no mapa."
+  },
+  {
+   "text": "What each VMU shows in a level.",
+   "tr": "O que cada VMU mostra numa fase."
+  },
+  {
+   "text": "What each VMU shows.",
+   "tr": "O que cada VMU mostra."
+  },
+  {
+   "text": "What each button does now.",
+   "tr": "O que cada botão faz agora."
+  },
+  {
+   "text": "What it takes to win this match.",
+   "tr": "O que é preciso para vencer esta partida."
+  },
+  {
+   "text": "What replaces the weapons on the map.",
+   "tr": "O que substitui as armas no mapa."
+  },
+  {
+   "text": "What the tracker and the screen show you.",
+   "tr": "O que o radar e a tela mostram para você."
+  },
+  {
+   "text": "What you have earned.",
+   "tr": "O que você conquistou."
+  },
+  {
+   "text": "Where the fog turns solid, % of draw distance. Not saved.",
+   "tr": "Onde a névoa fica sólida, % da distância de visão. Não é salvo."
+  },
+  {
+   "text": "Which Master Chief you play. Next level.",
+   "tr": "Qual Master Chief você joga. Na próxima fase."
+  },
+  {
+   "text": "Which vehicles the map gets.",
+   "tr": "Quais veículos o mapa recebe."
+  },
+  {
+   "text": "Who fights beside you: the three bots.",
+   "tr": "Quem luta ao seu lado: os três bots."
+  },
+  {
+   "text": "Win a Capture the Flag match.",
+   "tr": "Vencer uma partida de Captura da Bandeira."
+  },
+  {
+   "text": "Win a King of the Hill match.",
+   "tr": "Vencer uma partida de Rei da Colina."
+  },
+  {
+   "text": "Win a Race.",
+   "tr": "Vencer uma Corrida."
+  },
+  {
+   "text": "Win a Slayer match.",
+   "tr": "Vencer uma partida de Matança."
+  },
+  {
+   "text": "Win a firefight on Legendary.",
+   "tr": "Vencer um firefight no Lendário."
+  },
+  {
+   "text": "Win a match of every game type.",
+   "tr": "Vencer uma partida de cada tipo de jogo."
+  },
+  {
+   "text": "Win a match on every map.",
+   "tr": "Vencer uma partida em cada mapa."
+  },
+  {
+   "text": "Win a match.",
+   "tr": "Vencer uma partida."
+  },
+  {
+   "text": "Win an Oddball match.",
+   "tr": "Vencer uma partida de Oddball."
+  },
+  {
+   "text": "Win every firefight on Legendary.",
+   "tr": "Vencer todos os firefights no Lendário."
+  },
+  {
+   "text": "Wood paneling, a haze of smoke, a tube older than the couch.",
+   "tr": "Painéis de madeira, uma nuvem de fumaça, um tubo mais velho que o sofá."
+  },
+  {
+   "text": "XTREME NOT APPLIED",
+   "tr": "XTREME NÃO APLICADO"
+  },
+  {
+   "text": "XTREME recommends 320x240. The resolution changes when you reload.",
+   "tr": "XTREME recomenda 320x240. A resolução muda ao recarregar."
+  },
+  {
+   "text": "XTREME uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
+   "tr": "XTREME usa 320x240. Salva e vai para o menu principal. CONTINUAR joga em 320x240."
+  },
+  {
+   "text": "YELLOW",
+   "tr": "AMARELO"
+  },
+  {
+   "text": "YES",
+   "tr": "SIM"
+  },
+  {
+   "text": "YOKOSUKA",
+   "tr": "YOKOSUKA"
+  },
+  {
+   "text": "YOU",
+   "tr": "VOCÊ"
+  },
+  {
+   "text": "YOUR PLATE",
+   "tr": "SUA PLACA"
+  },
+  {
+   "text": "You against bots on this console. No network.",
+   "tr": "Você contra bots neste console. Sem rede."
+  },
+  {
+   "text": "You earned a new armour. Bonuses: ",
+   "tr": "Você ganhou uma nova armadura. Bônus: "
+  },
+  {
+   "text": "You face opponents who have never known defeat, who laugh in alien tongues at your efforts to survive. This is suicide.",
+   "tr": "Você enfrenta oponentes que nunca conheceram a derrota, que riem em línguas alienígenas dos seus esforços para sobreviver. Isso é suicídio."
+  },
+  {
+   "text": "You have the adapter. DUAL STICK is kept.",
+   "tr": "Você tem o adaptador. Fica em 2 ANALÓGICOS."
+  },
+  {
+   "text": "You keep %d friends already. Pick the one to send home to make room for %.4s. Nothing changes until you say so.",
+   "tr": "Você já tem %d amigos. Escolha quem mandar para casa e abra vaga para %.4s. Nada muda até você confirmar."
+  },
+  {
+   "text": "You take no damage. At once. Campaign only: never in OUTPOST or FIREFIGHT.",
+   "tr": "Você não sofre dano. Na hora. Só na campanha: nunca em OUTPOST ou FIREFIGHT."
+  },
+  {
+   "text": "Your Spartan: callsign, colour, background, likes.",
+   "tr": "Seu Spartan: indicativo, cor, história, gostos."
+  },
+  {
+   "text": "Your armour's colour, around the whole circle. The squad keeps their own colours; the swatch above shows yours.",
+   "tr": "A cor da sua armadura, em todo o círculo. O esquadrão mantém as próprias cores; a amostra acima mostra a sua."
+  },
+  {
+   "text": "Your best sixteen runs.",
+   "tr": "Suas dezesseis melhores rodadas."
+  },
+  {
+   "text": "Your callsign and armour, as others see them.",
+   "tr": "Seu indicativo e armadura, como os outros os veem."
+  },
+  {
+   "text": "Your code. A friend types it in ROSTER, IMPORT. Your progress is never shared.",
+   "tr": "Seu código. Um amigo o digita em ELENCO, IMPORTAR. Seu progresso nunca é compartilhado."
+  },
+  {
+   "text": "Your disc does not match the host. Both need the same build.",
+   "tr": "Seu disco não é igual ao do anfitrião. Os dois precisam da mesma versão."
+  },
+  {
+   "text": "Your edge while you hold the ball.",
+   "tr": "Sua vantagem enquanto segura a bola."
+  },
+  {
+   "text": "Your enemies are as numerous as they are ferocious; their attacks are devastating. Survival is not guaranteed.",
+   "tr": "Seus inimigos são tão numerosos quanto ferozes; os ataques deles são devastadores. A sobrevivência não é garantida."
+  },
+  {
+   "text": "Your foes cower and fall before your unstoppable onslaught, yet final victory will leave you wanting more.",
+   "tr": "Seus inimigos se acovardam e caem diante do seu ataque implacável, mas a vitória final vai deixar você querendo mais."
+  },
+  {
+   "text": "Your guns, ammo and grenades on the little screen.",
+   "tr": "Suas armas, munição e granadas na telinha."
+  },
+  {
+   "text": "Your number. It stays with this character when the callsign changes.",
+   "tr": "Seu número. Fica com este personagem quando o indicativo muda."
+  },
+  {
+   "text": "Your own run: arena, enemy, difficulty. Story untouched.",
+   "tr": "Sua própria rodada: arena, inimigo, dificuldade. História intacta."
+  },
+  {
+   "text": "Your provider shares one address between homes. Others cannot reach this console.",
+   "tr": "Seu provedor divide um endereço entre várias casas. Outros não conseguem alcançar este console."
+  },
+  {
+   "text": "Your saved game stays.",
+   "tr": "Seu jogo salvo é mantido."
+  },
+  {
+   "text": "Your shade in free-for-all. Team games use the team colour.",
+   "tr": "Sua cor no todos contra todos. Jogos em equipe usam a cor da equipe."
+  },
+  {
+   "text": "Your squad. Each first clear brings someone new.",
+   "tr": "Seu esquadrão. Cada primeira vitória traz alguém novo."
+  },
+  {
+   "text": "Your view kicks with each shot.",
+   "tr": "Sua visão dá um tranco a cada tiro."
+  },
+  {
+   "text": "Your voice and build. Same armour, same stats.",
+   "tr": "Sua voz e seu físico. Mesma armadura, mesmos atributos."
+  },
+  {
+   "text": "Your voice and how the squad talks to you. Your armour is the same for both.",
+   "tr": "Sua voz e como o esquadrão fala com você. Sua armadura é a mesma nos dois."
+  },
+  {
+   "text": "ZANZIBAR",
+   "tr": "ZANZIBAR"
+  },
+  {
+   "text": "alone. A death ends the run.",
+   "tr": "só você. Uma morte encerra a rodada."
+  },
+  {
+   "text": "ata",
+   "tr": "ata"
+  },
+  {
+   "text": "ata skull.",
+   "tr": "ata skull."
+  },
+  {
+   "text": "but",
+   "tr": "but"
+  },
+  {
+   "text": "chat wheel: %s",
+   "tr": "roda de chat: %s"
+  },
+  {
+   "text": "chat: T or ENTER",
+   "tr": "chat: T ou ENTER"
+  },
+  {
+   "text": "fewer",
+   "tr": "menos"
+  },
+  {
+   "text": "less",
+   "tr": "menos"
+  },
+  {
+   "text": "less time",
+   "tr": "menos tempo"
+  },
+  {
+   "text": "more",
+   "tr": "mais"
+  },
+  {
+   "text": "more time",
+   "tr": "mais tempo"
+  },
+  {
+   "text": "none",
+   "tr": "nenhuma"
+  },
+  {
+   "text": "update less often",
+   "tr": "atualizam com menos frequência"
+  },
+  {
+   "text": "v%*[0-9.] Build %7s",
+   "tr": "v%*[0-9.] Build %7s"
+  },
+  {
+   "text": "you and %u bot: ",
+   "tr": "você e %u bot: "
+  },
+  {
+   "text": "you and %u bots: ",
+   "tr": "você e %u bots: "
+  }
+ ]
+}
