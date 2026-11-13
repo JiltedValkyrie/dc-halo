@@ -68,6 +68,16 @@ static const row_cost_t table[] = {
     /* PARTICLES 32, 64, 128, 256 + all emitters: live sprites. CPU and GPU by the sprite count against 256, round(4 * share), at least 1. No memory.
      * SOURCE: README presets table (32 / 64 / 128 / 256); the emitters and scorches are not weighed. */
     { VROW_PARTICLES, 4, "README presets table: sprite counts", { { 1, 1, 0 }, { 1, 1, 0 }, { 2, 2, 0 }, { 4, 4, 0 } } },
+#if PVR_FX_SUBSET
+    /* The On / Off effect rows (her spec 2026-11-12; #311: all five are OFF on Performance, so the preset draws no full-screen layer). Off = nothing; On by the VRAM and passes of docs/plans/FEATURE_GAPS.md
+     * F-EFFECTS-CAMERA-LIGHTING (Cortana's estimates, none measured on hardware): BLOOM the 17 KB glow map and its box passes, GODRAYS the 16 KB SH4FTS map and the ray copies (both read the frame back: CPU 1),
+     * EYE ADAPT the frame read and one full-screen quad, VIGNETTE one mesh of quads, GRAIN the 8 KB tile and one full-screen quad. VRAM 1 = under 20 KB (the 8 KB matcap is 1 too); AICA 0. */
+    { VROW_BLOOM_ON, 2, "F-EFFECTS-CAMERA-LIGHTING: 17 KB glow map, box passes; an estimate", { { 0, 0, 0 }, { 1, 2, 1 } } },
+    { VROW_GODRAYS_ON, 2, "F-EFFECTS-CAMERA-LIGHTING: 16 KB SH4FTS map, ray copies; an estimate", { { 0, 0, 0 }, { 1, 2, 1 } } },
+    { VROW_EYE_ADAPT, 2, "F-EFFECTS-CAMERA-LIGHTING: frame read, one full-screen quad; an estimate", { { 0, 0, 0 }, { 1, 1, 0 } } },
+    { VROW_FX_VIG, 2, "F-EFFECTS-CAMERA-LIGHTING: one mesh of quads; an estimate", { { 0, 0, 0 }, { 0, 1, 0 } } },
+    { VROW_FX_GRAIN, 2, "F-EFFECTS-CAMERA-LIGHTING: 8 KB tile, one full-screen quad; an estimate", { { 0, 0, 0 }, { 0, 1, 1 } } },
+#endif
 };
 
 static const row_cost_t *find(video_row_id_t row) {
@@ -121,6 +131,13 @@ int video_cost_of(const video_t *v, video_row_id_t row, video_cost_t *cost) {
         case VROW_VEHICLE_REFLECTIONS: value = v->reflection_vehicles; break;
         case VROW_ARMOUR_REFLECTIONS: value = v->reflection_armour; break;
         case VROW_PARTICLES: value = v->particles; break;
+#if PVR_FX_SUBSET
+        case VROW_BLOOM_ON: value = v->fx_bloom_on == 1; break;   /* -1 (a save without it) is settled by settings_unpack before any row is drawn */
+        case VROW_GODRAYS_ON: value = v->fx_rays_on == 1; break;
+        case VROW_EYE_ADAPT: value = v->eye_adapt == 1; break;
+        case VROW_FX_VIG: value = v->fx_vig != 0; break;
+        case VROW_FX_GRAIN: value = v->fx_grain != 0; break;
+#endif
         default: return 0;
     }
     return video_cost_value(row, value, cost);

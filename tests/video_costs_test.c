@@ -26,9 +26,24 @@ int main(void) {
             video_cost_t c;
             CHECK(!video_cost_value(row, n, &c) && !video_cost_value(row, -1, &c));
         }
-    CHECK(listed == 16);   /* the rows with a figure; QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, FLASHLIGHT SENSITIVITY, ARMOUR DETAIL have none */
+    CHECK(listed == 12 + (PVR_FX_SUBSET ? 5 : 0));   /* the rows with a figure (#307: the SHINE rows and OBJECT LIGHTING left the menu; BLOOM, GODRAYS, EYE ADAPT, VIGNETTE, GRAIN are On / Off rows of the SH4DER subset); QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, FLASHLIGHT SENSITIVITY, ARMOUR DETAIL, BRIGHTNESS, CONTRAST, FOV have none */
     { video_cost_t c; CHECK(!video_cost_value(VROW_AGE, 0, &c) && !video_cost_value(VROW_QUALITY, 0, &c) && !video_cost_value(VROW_FLASHLIGHT, 0, &c)); }
 
+#if PVR_FX_SUBSET
+    {   /* the On / Off effect rows: Off costs nothing, On costs something, and PERFORMANCE holds every one Off (#311: no full-screen layer, so no pip) */
+        static const video_row_id_t fx[] = { VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_EYE_ADAPT, VROW_FX_VIG, VROW_FX_GRAIN };
+        video_t perf; memset(&perf, 0, sizeof perf); video_apply_preset(&perf, VIDEO_PRESET_PERFORMANCE);
+        for (unsigned k = 0; k < sizeof(fx) / sizeof(fx[0]); k++) {
+            video_cost_t off, on, now;
+            CHECK(video_cost_values(fx[k]) == 2 && video_cost_value(fx[k], 0, &off) && video_cost_value(fx[k], 1, &on));
+            CHECK(off.cpu == 0 && off.gpu == 0 && off.vram == 0);
+            CHECK(on.cpu + on.gpu + on.vram > 0 && on.cpu <= 4 && on.vram <= 1);   /* the maps are 8 - 17 KB: VRAM 1 */
+            CHECK(video_cost_of(&perf, fx[k], &now) && now.cpu == 0 && now.gpu == 0 && now.vram == 0);
+        }
+        video_t on = perf; on.fx_bloom_on = 1; on.fx_vig = 1;
+        { video_cost_t c; CHECK(video_cost_of(&on, VROW_BLOOM_ON, &c) && c.gpu == 2 && video_cost_of(&on, VROW_FX_VIG, &c) && c.gpu == 1 && video_cost_of(&on, VROW_GODRAYS_ON, &c) && c.gpu == 0); }
+    }
+#endif
     /* the distance rows are their area rule */
     for (int i = 0; i < VIDEO_DRAW_COUNT; i++) {
         video_cost_t c; CHECK(video_cost_value(VROW_DRAW_DISTANCE, i, &c));
