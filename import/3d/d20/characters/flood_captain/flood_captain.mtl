@@ -1,0 +1,3 @@
+newmtl flood_captain
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export/3d/d20/textures/flood_captain_64.png
