@@ -47,6 +47,33 @@ def find(m, cls, path):
     return next((t.index for t in m.tags if t.cls == cls and t.path == path), NONE)
 
 
+CHAR_LOD_DEFAULT = 12.0   # src/level.c ACTOR_LOW_DISTANCE; the editor's `character_lod_distance` (0 / absent = this)
+CHAR_LOD_RANGE = (4.0, 255.0)   # wu: 1/16 wu fits the u16 of map.bin's pad (#321)
+
+
+def char_lod16(wu):
+    """#321: her character LOD distance (wu) as map.bin's u16 in 1/16 wu; 0 (absent, 0) = the default 12 wu, written as 0 so a map without her value is byte for byte as before."""
+    if not wu:
+        return 0
+    wu = float(wu)
+    if not CHAR_LOD_RANGE[0] <= wu <= CHAR_LOD_RANGE[1]:
+        raise ValueError(f"character_lod_distance {wu}: expected 0 or {CHAR_LOD_RANGE[0]:g} .. {CHAR_LOD_RANGE[1]:g} wu")
+    return round(wu * 16)
+
+
+def pack_header(info):
+    return struct.pack(FORMAT, b"DCMI", VERSION, int(info["alpha"]), info["primary"], *info["primary_rounds"],
+                       info["secondary"], *info["secondary_rounds"], min(info["frag"], 255), min(info["plasma"], 255), info.get("char_lod16", 0),
+                       info["health"], info["shield"], info["hud_messages"], *info["hud_sounds"], info["far_clip"])
+
+
+def editor_char_lod(name):
+    """The editor's universal value for this map (profile key `character_lod_distance`, via the same pin convert_placements reads), 0 when none."""
+    import cutscene_profiles as cp
+    pin = cp.map_pin(name) if name != "a10" else cp.load_selected_build_profile()
+    return (pin or {}).get("character_lod_distance", 0)
+
+
 def build(m, name):
     scn = m.by_id[m.scenario_id].node
     profiles = scn["player starting profile"]
@@ -76,9 +103,7 @@ def build(m, name):
     if name != "a10":   # draw out to where OpenCE's outdoor fog turns opaque (the fog itself: src/atmofog.h; a30 is an outdoor map too)
         far = max((s["fog_far"] for s in info["skies"]), default=0.0)
         info["far_clip"] = min(max(far, 90.0), 400.0)
-    blob = struct.pack(FORMAT, b"DCMI", VERSION, int(info["alpha"]), info["primary"], *info["primary_rounds"],
-                       info["secondary"], *info["secondary_rounds"], min(info["frag"], 255), min(info["plasma"], 255), 0,
-                       info["health"], info["shield"], info["hud_messages"], *info["hud_sounds"], info["far_clip"])
+    blob = pack_header(info)
     blob += struct.pack("<I", len(info["skies"]))
     none = dict(model=NONE, fog=(0.0, 0.0, 0.0), fog_far=0.0, fog_density=0.0, fog_start=0.0,
                 indoor=dict(color=(0.0, 0.0, 0.0), density=0.0, start=0.0, opaque=0.0))
@@ -95,6 +120,8 @@ def main(argv):
     out = ht.ROOT / "assets_build" / name
     tags = ht.load_map(name)
     blob, info = build(tags, name)
+    info["char_lod16"] = char_lod16(editor_char_lod(name))   # #321
+    blob = pack_header(info) + blob[len(pack_header(info)):]   # the header's pad word only; every other byte as built
     out.mkdir(parents=True, exist_ok=True)
     (out / "map.bin").write_bytes(blob)
     (out / "map.json").write_text(json.dumps(info, indent=1), encoding="utf-8")

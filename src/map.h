@@ -52,6 +52,7 @@ typedef struct {
     uint32_t primary, secondary;             /* weapon tags, 0xFFFFFFFF none */
     int16_t primary_loaded, primary_reserved, secondary_loaded, secondary_reserved;
     uint8_t frag, plasma;
+    uint16_t char_lod16;                     /* #321: the character LOD distance in 1/16 wu (her one value, written into every map's map.bin: the pad after plasma); 0 = the default 12 wu */
     float health, shield, far_clip;
     uint32_t hud_messages, hud_sounds[5];
     unsigned sky_count;
