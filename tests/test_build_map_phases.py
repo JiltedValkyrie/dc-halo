@@ -71,15 +71,16 @@ class PhaseTable(unittest.TestCase):
 
 class Scheduling(unittest.TestCase):
     def setUp(self):
-        self.calls, self.lock, self.live, self.peak = [], threading.Lock(), 0, 0
+        self.calls, self.lock, self.live, self.peak, self.jobs = [], threading.Lock(), 0, 0, []
         self.saved = (bm.build, bm.phase_environment)
         self.fail = {}
 
-        def fake_build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None):
+        def fake_build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None, skip=()):
             with self.lock:
                 self.live += 1
                 self.peak = max(self.peak, self.live)
                 self.calls.append((phase, name))
+                self.jobs.append((name, only, tuple(skip)))
             time.sleep(0.02)
             with self.lock:
                 self.live -= 1
@@ -135,6 +136,40 @@ class Scheduling(unittest.TestCase):
         self.assertIn((None, mp), self.calls)
         self.assertNotIn(("P0", mp), self.calls)
         self.assertIn(("P0", "a30"), self.calls)
+
+
+    def test_a_hosted_arena_runs_as_its_own_job_beside_its_host(self):
+        # #315 sharding 1: bloodgulch's nav and zanzibar's nav were one 1,351 s job (b10 MEASURED); every step still runs exactly once
+        import mp_maps
+        bm.build_batches(["ratrace", "bloodgulch", "hangemhigh"])
+        jobs = {(n, frozenset(o) if o else None, s) for n, o, s in self.jobs}
+        self.assertIn(("bloodgulch", None, ("netgame-zanzibar", "mp-nav-zanzibar")), jobs)
+        self.assertIn(("bloodgulch", frozenset({"netgame-zanzibar", "mp-nav-zanzibar"}), ()), jobs)
+        self.assertEqual(3, sum(1 for n, o, s in jobs if n == "hangemhigh" and o))   # midship, lockout, cyclotron
+        self.assertIn(("ratrace", None, ()), jobs)
+        self.assertEqual(self.jobs[0][0], "bloodgulch")   # the hosts first
+        self.assertGreater(self.peak, 1)
+        for host in ("bloodgulch", "hangemhigh"):
+            table = set(mp_maps.mp_step_commands(host))
+            mine = [(o, s) for n, o, s in self.jobs if n == host]
+            ran = [x for o, s in mine if not o for x in table - set(s)] + [x for o, s in mine if o for x in o]
+            self.assertEqual(sorted(ran), sorted(table), host)   # each MP step once: vehicles-zanzibar stays with its host
+        self.assertIn("vehicles-zanzibar", [x for n, o, s in self.jobs if n == "bloodgulch" and not o for x in set(mp_maps.mp_step_commands("bloodgulch")) - set(s)])
+
+    def test_the_arena_jobs_keep_the_thread_budget(self):
+        import bake_limits
+        saved = bake_limits.budget
+        bake_limits.budget = lambda logical=None, reserve=None: 2   # #314: two threads in all
+        try:
+            bm.build_batches(["bloodgulch", "hangemhigh"])
+        finally:
+            bake_limits.budget = saved
+        self.assertLessEqual(self.peak, 2)
+        self.assertEqual(6, len(self.jobs))   # 2 hosts + 4 arenas, two at a time
+
+    def test_an_only_list_without_the_arena_steps_makes_no_arena_job(self):
+        bm.build_batches(["bloodgulch"], only={"mp-nav"})
+        self.assertEqual([("bloodgulch", {"mp-nav"}, ())], self.jobs)
 
 
 class BuildFilter(unittest.TestCase):

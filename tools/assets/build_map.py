@@ -440,8 +440,9 @@ def impostor_card_args(name):
     return ["--only-model", ",".join(map(str, record["tags"]))]
 
 
-def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None):
-    """phase: only the steps of that PHASES entry (build_batches runs every phase over all the maps); None = the whole table in its own order."""
+def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None, skip=()):
+    """phase: only the steps of that PHASES entry (build_batches runs every phase over all the maps); None = the whole table in its own order.
+    skip: steps another job of the same map runs (#315: a hosted arena's own job, mp_jobs)."""
     if name == FULL_CAMPAIGN:
         raise SystemExit(f"{name} is the full campaign: build it with build_map.py --map {name} (build_a10_map)")
     check_cs_patch(name)
@@ -453,6 +454,8 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None)
         only = [*only, "dco-touch"]   # a rewritten .dco has lost the touch pass (and a new .dcc changes the clusters it finds): an MP map's bsp / collision step always chains it (steps() holds it for the MP maps only)
     for step, command in table.items():
         if only and step not in only:
+            continue
+        if step in skip:
             continue
         if phase is not None and step_phase(step) != phase:
             continue
@@ -1491,6 +1494,28 @@ def run_phase(names, phase, width, original, only=None, skip_audio=False, rebake
     return failed
 
 
+# #315 sharding 1 (b10 MEASURED: bloodgulch 1,351 s in one job, its own nav 800 s + mp-nav-zanzibar 439 s one after the other): a hosted Halo 2 arena's
+# netgame + nav run as a job of their own beside the host. They read only the Halo 2 map, assets_build/h2/<h2>/ and the host's mpgame_<h2>.bin that
+# the arena's netgame step writes (mp_nav_bake.py arena_paths, export_netgame_h2.py main); no host step reads their outputs. vehicles-<h2> stays in the
+# host's job (it reads the host's vehicles.bin).
+def arena_steps(h2):
+    return (f"netgame-{h2}", f"mp-nav-{h2}")
+
+
+def mp_jobs(names, only=None):
+    """[(map, only, skip)]: each map's own job (without the steps of its arenas' jobs), then one job per hosted arena; the hosts first, longest first."""
+    hosts, rest, arenas = [], [], []
+    for name in names:
+        split = []
+        for h2, host in mp_maps.MP_H2_HOSTED.items():
+            steps = [s for s in arena_steps(h2) if not only or s in only]
+            if host == name and steps:
+                arenas.append((name, set(steps), ()))
+                split += steps
+        (hosts if split else rest).append((name, only, tuple(split)))
+    return hosts + arenas + rest
+
+
 def build_batches(names, only=None, skip_audio=False, effort=0, rebake_impostors=False):
     """Several campaign maps: PHASES (every map finishes a phase before the next starts). One map alone, and the MULTIPLAYER maps (their appended steps follow the host's own),
     build in the table's own order, side by side like before. Callers stage only after success."""
@@ -1517,13 +1542,13 @@ def build_batches(names, only=None, skip_audio=False, effort=0, rebake_impostors
                     print(f"== PHASE {phase} FAILED: {name} step {step}: {error}", flush=True)
                 raise SystemExit(f"phase {phase} failed on {', '.join(f'{n} ({s})' for n, s, _ in failed)}: the later phases did not start")
     if own_order:
-        phase_environment(width, original)
-        with ThreadPoolExecutor(max_workers=width) as pool:
-            for start in range(0, len(own_order), width):
-                futures = [pool.submit(build, name, only, skip_audio, rebake_impostors)
-                           for name in own_order[start:start + width]]
-                for future in futures:
-                    future.result()
+        jobs = mp_jobs(own_order, only)
+        mp_width = bake_limits.plan(effort or len(jobs))[0]   # #314: width x threads each <= the bake budget, however many jobs
+        phase_environment(mp_width, original)
+        with ThreadPoolExecutor(max_workers=mp_width) as pool:
+            futures = [pool.submit(build, name, steps, skip_audio, rebake_impostors, None, skip) for name, steps, skip in jobs]
+            for future in futures:
+                future.result()
 
 
 def main(argv=None):
