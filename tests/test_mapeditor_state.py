@@ -730,7 +730,7 @@ class LodEdits(StateCase):
         s.set_offset([key], 0, 0, 0, 0)                                         # back to zero with nothing else set: no row
         self.assertEqual(cp.actor_override(s.profile, "x10", 0).get("offset"), None)
         self.assertEqual(s.lookup(key).position, base)
-        bad = s.set_offset([key], 101)                                          # out of range is a skip, not a crash
+        bad = s.set_offset([key], 501)                                          # out of range (OFFSET_MAX 500 since #288) is a skip, not a crash
         self.assertEqual((bad.changed, len(bad.skipped)), ([], 1))
 
     def test_offset_on_placements_and_what_cannot_move(self):

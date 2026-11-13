@@ -276,7 +276,7 @@ class RepresentationByteTests(unittest.TestCase):
             profile = cp.default_profile()
             cp.set_placement_override(profile, kind, block, tag, pos, None, offset=[1, 0, 0])
             self.assertEqual([i.code for i in self.rows_for(profile)[1]], ["offset_device" if kind == "machine" else "offset_named"])
-        for bad in ({"offset": [1, 2]}, {"offset": [500, 0, 0]}, {"yaw_offset": 999}):
+        for bad in ({"offset": [1, 2]}, {"offset": [501, 0, 0]}, {"yaw_offset": 999}):
             profile = cp.default_profile()
             profile["placements"] = [{"kind": "scenery", "block_index": 1, "model_tag": 101, "pos": [5, 5, 5], **bad}]
             self.assertEqual([i.code for i in self.rows_for(profile)[1]], ["offset_invalid"], bad)

@@ -5,6 +5,7 @@
 #include "cinematic.h"
 #include <sh4zam/shz_sh4zam.h>
 #include "atan2_refined.h"
+#include "finite_f32.h"   /* OP_OFFSET: NaN / infinity refused by their bits (-ffast-math folds isfinite) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
@@ -50,6 +51,7 @@ _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
  * char[48] x count, then one 8 byte record per tick (x and y from the start in 1/1024 wu, yaw in pi / 32768 as i16, clip number, frame). A
  * scene without it keeps its actors' poses, as before. Version 2 (#288) adds after the paths: floor track count u32; per track samples u32, then
  * one i16 per tick (the floor height from the PATH origin in 1/256 wu), padded to 4 bytes. A PATH event's value[4] = track + 1 (0 none). */
+#define CINEMATIC_OFFSET_MAX 500.0f   /* OP_OFFSET: each axis within +-500 wu (#288; was 100: an actor placed far from where he belongs). tools/assets/cutscene_profiles.py OFFSET_MAX holds the same number; NaN and infinity are refused by their bits (finite_f32.h) */
 #define CINE_PATH_NAME 48
 #define CINE_PATH_COUNT 64
 #define CINE_PATH_CLIPS 12
@@ -457,8 +459,8 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_TITLE && (e->arg >= 65536 || e->aux >= 8192 ||
                               (e->value[6] != 0.0f && (e->value[6] != 1.0f || !(e->value[0] >= 0 && e->value[0] <= 640) || !(e->value[1] >= 0 && e->value[1] <= 480) || (e->value[2] != 0.0f && e->value[2] != 1.0f) ||
                                                        !(e->value[3] >= 0 && e->value[3] <= 600) || !(e->value[4] >= 0 && e->value[4] <= 600) || !(e->value[5] >= 0 && e->value[5] <= 16777215.0f))))) return 0;
-    if (e->op == OP_OFFSET && (e->arg >= 65536 || e->aux != 1 || e->value[0] < -100 || e->value[0] > 100 ||
-                               e->value[1] < -100 || e->value[1] > 100 || e->value[2] < -100 || e->value[2] > 100 ||
+    if (e->op == OP_OFFSET && (e->arg >= 65536 || e->aux != 1 || !finite_f32(e->value[0]) || !finite_f32(e->value[1]) || !finite_f32(e->value[2]) || !finite_f32(e->value[3]) || e->value[0] < -CINEMATIC_OFFSET_MAX || e->value[0] > CINEMATIC_OFFSET_MAX ||
+                               e->value[1] < -CINEMATIC_OFFSET_MAX || e->value[1] > CINEMATIC_OFFSET_MAX || e->value[2] < -CINEMATIC_OFFSET_MAX || e->value[2] > CINEMATIC_OFFSET_MAX ||
                                e->value[3] < -3.2f || e->value[3] > 3.2f)) return 0;
     if (e->op == OP_NEAR && (e->arg || e->aux || e->value[0] < 0 || e->value[0] > 1)) return 0;
     if (e->op == OP_FADE && (e->arg > 1 || e->aux > 32767 || e->value[0] < 0 || e->value[0] > 1 ||

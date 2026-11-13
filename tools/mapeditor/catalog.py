@@ -17,6 +17,7 @@ permutation per region (src/level.c:1857-1874, region_permutation).
 """
 import functools
 import json
+import math
 import os
 import re
 import struct
@@ -169,15 +170,31 @@ class Entity:
         if self.marker is not None and getattr(self.marker, "matrix", None) is not None:
             return np.array(self.marker.matrix, np.float64)
         m = np.eye(4)
+        if self.world_relative_pose():
+            # #288: the idle clip's node 0 is in WORLD space, so the actor's placement position and facing are not applied on top (they were, which drew d20 x20's captain at
+            # placement + node 0 = twice the position). What the port draws (Senior's rule, src/level.c cinematic_models): the Offset moves it, and its yaw turns it about the
+            # actor's BASE (the scenario placement), not the world origin: x' = R (x - base) + base + offset. `position` is already base + offset (State.resolve).
+            rot = F.opence_rotation(math.radians(self.yaw_offset), 0.0, 0.0) * self.scale
+            base = np.asarray(self.position, np.float64) - np.asarray(self.offset, np.float64)
+            m[:3, :3] = rot
+            m[:3, 3] = base + np.asarray(self.offset, np.float64) - rot @ base
+            return m
         m[:3, :3] = F.opence_rotation(*self.rotation) * self.scale
         m[:3, 3] = self.position
         return m
+
+    def world_relative_pose(self):
+        """A cutscene actor posed by its idle clip (no ANIMATION clip chosen) whose idle clip is world relative: drawn at the world pose of node 0, not at its placement."""
+        return (self.source == "cutscene" and self.clip_index is None and self.model_tag is not None and self.marker is None and bool(_WORLD_RELATIVE[0](int(self.model_tag))))
 
     def rotation_matrix(self):
         return F.opence_rotation(*self.rotation)
 
 
 # ------------------------------------------------------------------------------------------------------ data classes
+_WORLD_RELATIVE = [lambda tag: False]   # set by Catalog.__init__: model tag -> its idle clip is world relative (#288), what Entity.matrix reads
+
+
 @dataclass
 class ModelInfo:
     tag: int
@@ -432,6 +449,7 @@ class Catalog:
                                                 r.get("vertices", 0), r.get("triangles", 0), r.get("bytes", 0),
                                                 list(r.get("shaders", []))) for r in rows}
         self.open_seconds = time.time() - t
+        _WORLD_RELATIVE[0] = self.world_relative_tag   # the entities' matrix reads the open catalog's rigs
 
     @classmethod
     def open(cls, workspace=None, map_id=P.DEFAULT_MAP):
@@ -495,6 +513,14 @@ class Catalog:
                                                 r.get("perms", 0), r.get("markers", 0), r.get("parts", 0),
                                                 r.get("vertices", 0), r.get("triangles", 0), r.get("bytes", 0),
                                                 list(r.get("shaders", []))) for r in rows}
+
+    def world_relative_tag(self, tag):
+        """True when the model's idle clip is world relative (formats.idle_world_relative), cached per tag; False without anims.pak."""
+        cache = self.__dict__.setdefault("_world_relative_cache", {})
+        tag = int(tag)
+        if tag not in cache:
+            cache[tag] = bool(self.paths.file("anims.pak").exists() and F.idle_world_relative(tag, self.anims))
+        return cache[tag]
 
     def close(self):
         for p in (self._model_pak, self._impostor_pak, self._scripted_pak, self._bitmap_pak, self._tags):

@@ -94,13 +94,13 @@ RECOMMENDED_NAME = "Recommended Settings"
 CULL_UNIT = 0.1          # .pl bytes 30-31: u16 in tenths of a world unit (0 = default)
 CULL_MAX = 65535 * CULL_UNIT
 OFFSET_UNIT = 0.1        # profile offset: world units, 0.1 wu steps
-OFFSET_MAX = 100.0       # per axis, wu
+OFFSET_MAX = 500.0       # per axis, wu (#288: was 100; an actor placed far from where he belongs needs more. NaN, infinity and anything past it stay refused; src/cinematic.c apply validation holds the same 500)
 YAW_OFFSET_MAX = 180.0   # degrees, 1 degree steps
-# .pl bytes 32-47 (halo): fixed-point ranges, chosen so every field fits one byte except the offset (reuses OFFSET_UNIT/MAX).
+# .pl bytes 32-47 (halo): fixed-point ranges, chosen so every field fits one byte except the offset (reuses OFFSET_UNIT).
 HALO_BRIGHT_MAX = 2.0     # u8 / 127.5: 0 = off, matches gallery_ui.h GH_BRIGHT's practical range
 HALO_SIZE_MAX = 6.0       # u8 x (HALO_SIZE_MAX / 255), world units
 HALO_DEPTH_MAX = 12.0     # u8 x (HALO_DEPTH_MAX / 255), world units
-HALO_OFFSET_MAX = OFFSET_MAX   # x/y/z share the offset field's unit and range
+HALO_OFFSET_MAX = 100.0        # the halo's x/y/z share the offset field's UNIT only: the .pl halo bytes are s16 tenths and stay at +-100 wu (the move offset's range is OFFSET_MAX above)
 # Kinds the scripts address by object name (devices): removing one would strand a door/control event. Validator error.
 NEVER_DISABLE_KINDS = ("machine", "control")
 # Only characters, vehicles and props are ever cards. Doors, gates, lifts and the other device machines and controls are always

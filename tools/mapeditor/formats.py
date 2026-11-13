@@ -430,6 +430,34 @@ def graph_world(graph):
     return world
 
 
+WORLD_RELATIVE_SPARE = 0x4000   # src/anim.c anim_world_relative: DCN2 clip entry spare word, bit 14 alone (convert_anims.py; OpenCE model_animation_definitions.h:34 world_relative)
+
+
+def graph_idle_world_relative(graph):
+    """True when the graph's idle clip (find_idle, as graph_world) is world relative (#288): its node 0 is already in WORLD space, so the placement's position and facing are
+    NOT applied on top (OpenCE objects.c object_compute_node_matrices skips the object's position and facing in the node matrix; the port draws such an actor with a zero
+    position, src/level.c cinematic_models). False without an idle clip."""
+    nn, na = struct.unpack_from("<HH", graph, 4)
+    table = 64 + ((nn * 2 + 3) & ~3)
+    entries, spares = [], []
+    for i in range(na):
+        name, frames = struct.unpack_from("<32sH", graph, table + 48 * i)
+        entries.append((name.split(b"\0")[0].decode("latin-1"), frames))
+        spares.append(struct.unpack_from("<H", graph, table + 48 * i + 46)[0])
+    pick = find_idle(entries)
+    return pick is not None and (spares[pick] & 0xC000) == WORLD_RELATIVE_SPARE
+
+
+def idle_world_relative(tag, anims):
+    """graph_idle_world_relative for a model tag's rig (DCAR -> graph); False without a rig."""
+    rig = anims.get(tag) if anims else None
+    if not rig or rig[:4] != b"DCAR":
+        return False
+    antr, count = struct.unpack_from("<IH", rig, 4)
+    graph = anims.get(GRAPH_KEY | antr)
+    return bool(graph) and graph_idle_world_relative(graph)
+
+
 def idle_pose(d, tag, anims):
     """Skin the bind vertices the way level.c poses a placement (frame 0 of anim_find_idle, rig_skin).
     -> (positions float64 (V,3), normals float64 (V,3) unnormalised, posed bool)."""

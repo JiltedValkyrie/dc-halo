@@ -538,6 +538,13 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "offsetfar")) {
+        /* #288: an offset of 500 wu on each axis is accepted (it was 100) and stored whole on the actor */
+        assert(cinematic_start(0) == 0);
+        assert(actor_of(5) && actor_of(5)->offset[0] == 500.0f && actor_of(5)->offset[1] == -500.0f && actor_of(5)->offset[2] == 250.0f);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "offset")) {
         /* tests/test_cinematic.py offset_fixture: OP_OFFSET stores x y z wu and yaw radians on the actor; CREATE resets them */
         assert(cinematic_start(0) == 0);
