@@ -14,6 +14,7 @@ MSYS_GCC = Path("C:/msys64/mingw64/bin/gcc.exe")
 MAIN = (SRC / "main.c").read_text(encoding="utf-8", errors="replace")
 SINK = (SRC / "menu_sink_frame.c").read_text(encoding="utf-8", errors="replace")
 HUD = (SRC / "menu_sink_hud.c").read_text(encoding="utf-8", errors="replace")
+DOSSIER_PAK_BYTES = 42144   # H2 Latin-1 (was 23,482 with ASCII + two accents): RAM only while a pause page is open
 LEVEL = (SRC / "level.c").read_text(encoding="utf-8", errors="replace")
 WIDGETS = (SRC / "menu_widgets.c").read_text(encoding="utf-8", errors="replace")
 
@@ -36,7 +37,7 @@ class Pak(unittest.TestCase):
             pak = Path(directory) / "dossier_fonts.pak"
             cf.write_pak(pak, [cf.build_saira(cf.SAIRA / (name + ".ttf"), size, track) for name, size, track in cf.DOSSIER_FONTS])
             data = pak.read_bytes()
-            self.assertEqual(len(data), 23482)   # Gouache's three Saira Medium rows (17 / 14 / 11 px, tracking 1): the pak on the disc
+            self.assertEqual(len(data), DOSSIER_PAK_BYTES)   # Gouache's three Saira Medium rows (17 / 14 / 11 px, tracking 1) with Latin-1 (H2): the pak on the disc
             self.assertEqual(struct.unpack_from("<I", data, 4)[0], 3)
             vram = 0
             sizes = []
@@ -49,9 +50,14 @@ class Pak(unittest.TestCase):
                     th *= 2
                 self.assertGreaterEqual(w, th)
                 vram += w * th // 2
-            self.assertEqual(sizes, [(256, 66, 9946), (256, 46, 7386), (256, 36, 6106)])
-            self.assertEqual(vram, 32 * 1024)   # 256 x 128 + 256 x 64 + 256 x 64 at 4 bits: exactly menu_sink_hud.c DOSSIER_VRAM_MAX
-            self.assertLessEqual(vram, 32 * 1024)   # menu_sink_hud.c DOSSIER_VRAM_MAX
+            self.assertEqual(sizes, [(256, 118, 17532), (256, 94, 14460), (256, 60, 10108)])
+            self.assertEqual(vram, 40 * 1024)   # 256 x 128 + 256 x 128 + 256 x 64 at 4 bits: exactly menu_sink_hud.c DOSSIER_VRAM_MAX
+            self.assertLessEqual(vram, 40 * 1024)   # menu_sink_hud.c DOSSIER_VRAM_MAX
+            for size_row in range(3):   # every Latin-1 code from 0xA1 has a glyph row (H2); 0xA0 (no-break space) and the C1 codes none
+                off = struct.unpack_from("<I", data, 8 + size_row * 12 + 4)[0]
+                mapping = struct.unpack_from("<256H", data, off + 16)
+                self.assertTrue(all(mapping[c] != 0xFFFF for c in range(0xA1, 0x100)))
+                self.assertTrue(all(mapping[c] == 0xFFFF for c in range(0x7F, 0xA1)))
             exe = Path(directory) / "t.exe"
             subprocess.run([cc, "-std=c11", "-w", "-I", str(SRC), str(ROOT / "tests/font_dossier_test.c"), str(SRC / "font.c"), "-o", str(exe), "-lm"], check=True, env=env)
             result = subprocess.run([str(exe), str(pak)], capture_output=True, text=True, env=env)
@@ -59,6 +65,44 @@ class Pak(unittest.TestCase):
 
 
 class Lifetime(unittest.TestCase):
+    def test_english_glyphs_unchanged_by_latin1(self):
+        """H2: every glyph the ASCII + e-acute + n-tilde pak drew keeps its metrics (w, h, origin, advance) and its 4 bit pixels; only its atlas place moves."""
+        try:
+            sys.path.insert(0, str(ROOT / "tools/assets"))
+            import convert_fonts as cf
+            import PIL  # noqa: F401
+        except ImportError:
+            self.skipTest("needs the font tools")
+        if not (cf.SAIRA / "OFL.txt").exists():
+            self.skipTest("needs third_party/saira-semi-condensed")
+
+        def glyphs(blob):
+            asc, desc, line, count, w, h, space, kind = struct.unpack_from("<8H", blob)
+            mapping = struct.unpack_from("<256H", blob, 16)
+            table, atlas = 16 + 512, 16 + 512 + 10 * count   # rows "<HHBBbbBB", 10 B
+            out = {}
+            for code in range(256):
+                if mapping[code] == 0xFFFF:
+                    continue
+                gx, gy, gw, gh, ox, oy, adv, _ = struct.unpack_from("<HHBBbbBB", blob, table + 10 * mapping[code])
+                px = bytes((blob[atlas + (gy + r) * (w // 2) + (gx + c) // 2] >> (4 if (gx + c) & 1 else 0)) & 15 for r in range(gh) for c in range(gw))
+                out[code] = (gw, gh, ox, oy, adv, px)
+            return (asc, desc, line, space), out
+
+        old_set = cf.SAIRA_LATIN1
+        try:
+            for name, size, track in cf.DOSSIER_FONTS:
+                cf.SAIRA_LATIN1 = (0xE9, 0xF1)
+                old_head, old = glyphs(cf.build_saira(cf.SAIRA / (name + ".ttf"), size, track))
+                cf.SAIRA_LATIN1 = old_set
+                new_head, new = glyphs(cf.build_saira(cf.SAIRA / (name + ".ttf"), size, track))
+                self.assertEqual(old_head, new_head, size)
+                self.assertEqual(len(old), 97)
+                for code, g in old.items():
+                    self.assertEqual(new[code], g, f"{size} px code {code:#x}")
+        finally:
+            cf.SAIRA_LATIN1 = old_set
+
     def test_freed_before_a_level(self):
         self.assertLess(MAIN.index("dossier_fonts_free();   /* F-DOSSIER-SAIRA: gameplay resident 0 */"), MAIN.index("release_menu_buffers();   /* F1-F4:"))
 
@@ -81,8 +125,17 @@ class Lifetime(unittest.TestCase):
         self.assertIn("else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }", LEVEL)
 
     def test_refused_keeps_the_hud_fonts_and_the_reserve(self):
-        self.assertIn("if (before < (paused ? DOSSIER_PAUSE_MARGIN : DOSSIER_RESERVE) + DOSSIER_VRAM_MAX ||", HUD)   # #201: a pause needs 96 KB, a match the reserve + 32 KB
+        self.assertIn("if (before < (paused ? DOSSIER_PAUSE_MARGIN : DOSSIER_RESERVE) + DOSSIER_VRAM_MAX ||", HUD)   # #201: a pause needs 104 KB, a match the reserve + 32 KB
         self.assertIn("#define DOSSIER_PAUSE_MARGIN (64u * 1024u)", HUD)
+        # H2b (Parity): RAM before the pak: pak + upload buffer + the 2 MB gameplay floor, refused = the HUD fonts and one logged line
+        self.assertIn("#define DOSSIER_RAM_FLOOR (2048u * 1024u)", HUD)
+        self.assertLessEqual(DOSSIER_PAK_BYTES, 48 * 1024)   # DOSSIER_PAK_RAM
+        self.assertIn("#define DOSSIER_PAK_RAM (48u * 1024u)", HUD)
+        self.assertIn("#define DOSSIER_UPLOAD_RAM (16u * 1024u)", HUD)   # 256 x 128 / 2
+        open_fn = HUD[HUD.index("int menu_hud_dossier_open(int paused) {"):]
+        guard = open_fn.index("if (ram < DOSSIER_PAK_RAM + DOSSIER_UPLOAD_RAM + DOSSIER_RAM_FLOOR) {")
+        self.assertLess(guard, open_fn.index("font_dossier_load("))
+        self.assertIn("DOSSIER: pause keeps the HUD fonts (RAM %lu KB free, %lu KB needed)", open_fn[guard:open_fn.index("font_dossier_load(")])
         self.assertIn("menu_hud_dossier_open(0);", LEVEL)   # the match: the game runs
         self.assertIn("DOSSIER: pause fonts freed, VRAM %lu KB free", HUD)   # the boot check: freed equals the open row before
         self.assertIn("if (bytes > DOSSIER_VRAM_MAX - dossier_vram) return -1;", HUD)
@@ -136,7 +189,7 @@ class Lifetime(unittest.TestCase):
         self.assertIn("const int want = MW_DOSSIER_SAIRA;", MAIN)
         self.assertIn("const int want = MW_DOSSIER_SAIRA && open;", LEVEL)
         self.assertIn("#define DOSSIER_ATLASES 3", HUD)
-        self.assertIn("#define DOSSIER_VRAM_MAX (32u * 1024u)", HUD)
+        self.assertIn("#define DOSSIER_VRAM_MAX (40u * 1024u)", HUD)
         self.assertIn("int menu_hud_dossier_open(int paused) { (void)paused; return -1; }", HUD)
 
     def test_the_pak_and_its_credit_ship_with_the_flag(self):

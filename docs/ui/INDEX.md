@@ -22,3 +22,4 @@ Menus, pause, button labels, pregame theme, player guide and controls. One row p
 | UI-16 | Multiplayer navigation | Hub, FIND MATCH and shared setup; guarded unfinished entries; host checks only | REPLACED by UI-13 (feature/mp030-merge) | 2026-11-04 | [MULTIPLAYER_NAVIGATION.md](../archive/ui/MULTIPLAYER_NAVIGATION.md) |
 | UI-17 | Language table (F-LANG-TABLE) | English stays literal, the menu asks lang_tr; hash table per language, language byte; PT-BR next | PARTLY | 2026-11-13 | [LANG_TABLE.md](../archive/ui/LANG_TABLE.md) |
 | UI-18 | HUD text in 4 bit (F-HUD-PAL4) | HUD font atlases as palette texels, same look, 96 KB VRAM freed for other fonts | CODED | 2026-11-13 | [FEATURE_GAPS.md](../plans/FEATURE_GAPS.md) |
+| UI-19 | Pause font Latin-1 (F-PAUSE-LATIN1) | The pause's Saira rows carry accented letters for Portuguese and the other Latin languages | CODED | 2026-11-13 | [FEATURE_GAPS.md](../plans/FEATURE_GAPS.md) |

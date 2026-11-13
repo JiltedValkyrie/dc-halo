@@ -106,7 +106,7 @@ def empty_font():
     return struct.pack("<8H", 0, 0, 0, 0, ATLAS_W, 0, 0, 1) + struct.pack("<256H", *([NONE] * 256))
 
 
-SAIRA_LATIN1 = (0xE9, 0xF1)
+SAIRA_LATIN1 = tuple(range(0xA1, 0x100))   # H2 (Lead 2026-11-13, F-LANG-TABLE): Latin-1 past the no-break space, for the Latin languages' menu text (PT-BR first)
 
 
 def build_saira(path, size, track):
@@ -115,7 +115,7 @@ def build_saira(path, size, track):
     font = ImageFont.truetype(str(path), size, layout_engine=ImageFont.Layout.BASIC)
     asc, desc = font.getmetrics()
     glyphs = []
-    for code in (*range(32, 127), *SAIRA_LATIN1):   # ASCII, plus the two accents the achievement names use (#49: Piñata; é for Madrigal Début when its egg ships)
+    for code in (*range(32, 127), *SAIRA_LATIN1):   # ASCII, then Latin-1 0xA1..0xFF (was only é and ñ, #49 Piñata / Madrigal Début)
         ch = chr(code)
         l, t, r, b = font.getbbox(ch, anchor="ls")
         im = Image.new("L", (max(r - l, 0) + 2, max(b - t, 0) + 2), 0)
