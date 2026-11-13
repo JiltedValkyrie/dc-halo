@@ -296,10 +296,12 @@ class RealEdit(unittest.TestCase):
     def tearDownClass(cls):
         after = cls.real_profile_hash(cls.cat.paths.profiles)
         cls.tmp.cleanup()
-        assert after == cls.real_before, "a RealEdit test changed her real profile folder (assets_editable)"
+        if after != cls.real_before:     # not a bare assert: python -O strips it
+            raise AssertionError("a RealEdit test changed her real profile folder (assets_editable)")
 
     def state(self, scene):
-        st = S.EditorState(self.cat, ctx=self.ctx, autosave=False, project_dir=Path(self.tmp.name))
+        folder = Path(tempfile.mkdtemp(dir=self.tmp.name))       # its own folder: no state sees another one's saved profile
+        st = S.EditorState(self.cat, ctx=self.ctx, autosave=False, project_dir=folder)
         self.assertNotEqual(Path(st.project_dir).resolve(), Path(self.cat.paths.profiles).resolve())
         st.set_scene("cutscene:" + scene)
         return st
