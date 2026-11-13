@@ -78,7 +78,9 @@ class Draw(unittest.TestCase):
 class Flare(unittest.TestCase):
     def test_flare_bright_only_looking_into_the_lamp(self):
         body = function("vlamp_view_gain")
-        self.assertIn("if (k <= VLAMP_VIEW_LO) return 0.0f;", body)          # turned away / behind = the flare dims
+        self.assertNotIn("if (k <= VLAMP_VIEW_LO) return 0.0f;", body)       # b5: turned away / behind never goes to 0 ...
+        self.assertIn("VLAMP_REAR_FLOOR", body)                              # ... the floor
+        self.assertIn("#define VLAMP_REAR_FLOOR 0.40f", LEVEL)
         self.assertIn("coll_trace_vision(w, view_eye, &t)", body)            # blocked = the flare dims
         self.assertIn("shz_inv_sqrtf(dd)", body)
         glow = function("vlight_glow")
@@ -187,7 +189,7 @@ class FrontLamps(unittest.TestCase):
         self.assertIn("if (!(rows >> i & 1u) || !vlamp_world(v, &vp, (int)i, w)) continue;", body)
         self.assertNotIn('"headlights_light"', body)
         self.assertIn("l->radius = 12.0f;", body)
-        self.assertIn("seat * head_power", body)   # #276: the headlights ramp their own power (the luminance switch), not the Chief's light
+        self.assertIn("seat * vlamp_power[slot]", body)   # b5: the headlights ramp their own power (the player's switch), not the luminance switch
 
     def test_band_rule_picks_the_front_pair_only(self):
         # Warthog export (attachments.json): headlights x 0.927, 0.927, 0.266, 0.266; taillights x -0.932, -0.932.
@@ -203,6 +205,37 @@ class FrontLamps(unittest.TestCase):
         body = function("vlamp_rows")
         self.assertIn("n < VLIGHT_INSTANCES", body)
         self.assertIn("idx[k] < 32u", body)
+
+
+class PlayerSwitch(unittest.TestCase):
+    """b5 (her order 2026-11-12): no AUTO flood lamps; the player switches them with the Chief's light press, driver or gunner; the halos keep 40 % from behind."""
+    def test_the_lamps_are_the_players_switch(self):
+        body = function("vlamps_tick")
+        self.assertIn("if (toggle && slot == player_vehicle) { vlamp_on[slot] ^= 1u; clicked = 1; }", body)   # the vehicle the player sits in, any seat
+        self.assertIn("vlamp_power[slot] += 1.0f / 6.0f;", body)    # the Chief's light's own ramp (flashlight.h)
+        self.assertIn("vlamp_power[slot] -= 1.0f / 24.0f;", body)
+        self.assertIn("if (!vehicles.v[slot].created) { vlamp_on[slot] = 0; vlamp_power[slot] = 0.0f; continue; }", body)
+        self.assertIn("static uint8_t vlamp_on[VEHICLE_MAX];", LEVEL)   # local render state: nothing in vehicles_t, no save or checkpoint byte
+        for name in ("draw_vehicle_lights", "vehicle_headlights_frame"):
+            self.assertNotIn("head_power", function(name), name)   # the luminance rule is gone from the Warthog
+
+    def test_ramp_matches_the_chief_light(self):
+        p, ups = 0.0, 0
+        while p != 1.0:
+            p = min(p + 1.0 / 6.0, 1.0); ups += 1
+        self.assertIn(ups, (6, 7))   # 1/6 summed in float may land a hair under 1 on the sixth tick
+        downs = 0
+        while p != 0.0:
+            p = max(p - 1.0 / 24.0, 0.0); downs += 1
+        self.assertLessEqual(downs, 25)
+
+    def test_rear_floor(self):
+        body = function("vlamp_view_gain")
+        self.assertLess(body.index("coll_trace_vision(w, view_eye, &t)"), body.index("VLAMP_REAR_FLOOR"))   # a wall still hides the lamp; behind or turned away gets the floor
+        floor, lo, hi = 0.40, 0.2, 0.7
+        gain = lambda k: max(min((k - lo) / (hi - lo), 1.0), floor)
+        self.assertEqual([gain(k) for k in (-1.0, 0.0, 0.2)], [floor] * 3)   # behind the car
+        self.assertAlmostEqual(gain(0.7), 1.0)
 
 
 if __name__ == "__main__":

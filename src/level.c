@@ -1710,12 +1710,12 @@ static inline pvr_poly_hdr_t multiply_header(const pvr_poly_hdr_t *tr) {
 static flashlight_t flash;
 /* #276 (Lead 2026-11-10): the Chief's light is switched by hand as OpenCE does (flashlight.h flashlight_unit_tick, units.c:6196-6299): ACT_FLASHLIGHT (a hold of the reload /
  * action button, keyboard Q) toggles it, the battery runs 2 minutes and refills in 30 s. The AUTO FLASHLIGHT row (the old automatic switch for the beam) is gone (her order
- * 2026-11-11). The Warthog headlights keep the luminance switch (head_power; their DEPARTURE above draw_vehicle_lights): OpenCE's vehicles light from their own unit. */
+ * 2026-11-11). The Warthog lamps are the player's switch from b5 (vlamps_tick: the same press while seated). */
 static flashlight_unit_t chief_light;
 static uint8_t chief_light_carry;   /* #300: set by a BSP switch inside the map (bsp_switch), read once by level_view's reload_scene: the Chief's light keeps on / off, power and battery (a new load, a revert or another map resets it) */
 static float chief_light_ticks;      /* game ticks owed to flashlight_unit_tick (frame dt x 30) */
 static uint8_t chief_light_toggle;   /* a press waiting for the next tick */
-static float head_power;             /* the luminance switch's own ramp: the Warthog headlights */
+static float head_power;             /* the luminance switch's own ramp (flashlight_update, also the #275 torch's lum gate); the Warthog lamps no longer read it (b5: vlamps_tick) */
 static uint32_t flash_snd = WPN_NONE;   /* the cyborg's integrated_light_toggle_effect sound (effect weapons\assault rifle\effects\flashlight, sound weapons\assault rifle\flashlight); pickup_sounds_find */
 static uint8_t fx_direct;   /* #278 the DEBUG > TOOLS DIRECT RENDER row (dev images, the campaign, this session): draw_fx's vertices by KOS direct render; 0 = pvr_prim */
 static float look_diag_k = AIM_LOOK_DIAG_K;   /* #266 b3: aim_look_square's blend; video_apply_options (the DEBUG > TOOLS LOOK DIAGONAL row on a dev image) */
@@ -20704,8 +20704,8 @@ static void video_grade_draw(void) {
  * powered), `taillights` = `b in` = `vehicle b in` = jump = vehicle flag 3, the BRAKE flag (vehicles.c vehicle_export_function_values :604, vehicle.c VEH_F_BRAKE: the handbrake or
  * throttle against the speed). The flare's strength is rasterizer_lights.c :984-994: clamp((depth - far_fade) / (near_fade - far_fade)), headlights lens 3 / 6 wu, taillights lens
  * 4 / 50 wu, colours from the light tags (headlights white, taillights 1.0 / 0.09 / 0.11).
- * Halo: DCE DEPARTURE, approved by the user (no light button in OpenCE or on the pad): the headlights also wait for the Chief's flashlight automatic switch (`flash`, the same
- * luminance rule: dark or underground), and their power follows `flash.power` (OpenCE's 1/6 and 1/24 per tick ramp is the same one). One additive glow quad each (4 vertices, the
+ * Halo: DCE DEPARTURE (b5, her order 2026-11-12): the headlights wait for the player's switch (vlamps_tick, below: no AUTO luminance rule any more), and their power is that switch's own
+ * ramp (OpenCE's 1/6 and 1/24 per tick, the same as the Chief's light). One additive glow quad each (4 vertices, the
  * flash sprite), no lens flare bitmap, no occlusion query (the PVR depth test hides what a wall covers), the `headlights light` spot of 12 wu is vehicle_headlights_frame (below). */
 #define VLIGHT_HEAD_NEAR 3.0f
 #define VLIGHT_HEAD_FAR 6.0f
@@ -20802,6 +20802,7 @@ static void vlight_glow_row(const vehicle_t *v, const vehicle_pose_t *vp, int ro
  * (coll_trace_vision from the lamp to the eye: the BSP only, one ray per lamp row in the cone). PORT (no OpenCE rule: OpenCE's flare has no view term). */
 #define VLAMP_VIEW_LO 0.2f   /* PORT: dot below this = no flare */
 #define VLAMP_VIEW_HI 0.7f   /* PORT: dot above this = full flare */
+#define VLAMP_REAR_FLOOR 0.40f   /* PORT (her order b5 2026-11-12: the flood lamp halos never fade to 0 seen from behind): the gain turned away or behind the car; a wall between still hides the lamp */
 static int vlamp_world(const vehicle_t *v, const vehicle_pose_t *vp, int row, float w[3]) {
     float p[3];
     if (!vehicle_sound_marker(NULL, v->type, row, p)) return 0;
@@ -20815,10 +20816,9 @@ static float vlamp_view_gain(const vehicle_t *v, const vehicle_pose_t *vp, int r
     const float dd = shz_vec3_magnitude_sqr(d);
     if (dd < 1e-4f) return 1.0f;
     const float k = way * shz_vec3_dot(shz_vec3_init(vp->r[0], vp->r[3], vp->r[6]), d) * shz_inv_sqrtf(dd);   /* the lamp's forward (column x) . toward the eye */
-    if (k <= VLAMP_VIEW_LO) return 0.0f;
     coll_trace_t t;
-    if (coll_trace_vision(w, view_eye, &t)) return 0.0f;   /* a wall between the lamp and the eye */
-    return shz_fminf((k - VLAMP_VIEW_LO) * (1.0f / (VLAMP_VIEW_HI - VLAMP_VIEW_LO)), 1.0f);
+    if (coll_trace_vision(w, view_eye, &t)) return 0.0f;   /* a wall between the lamp and the eye (one ray a lamp row now, also from behind) */
+    return shz_fmaxf(shz_fminf((k - VLAMP_VIEW_LO) * (1.0f / (VLAMP_VIEW_HI - VLAMP_VIEW_LO)), 1.0f), VLAMP_REAR_FLOOR);
 }
 #if !DCE_MULTIPLAYER
 /* #217 (her rule: a headlight's halo never fades out; Gouache: WEAK, turned away the soft disc only, dead on a white-hot core): a FRONT lamp row's halo, on top of the #177 flare.
@@ -20908,6 +20908,26 @@ static float vlamp_level(const float w[3], float power, float lv) {
     to_camera(w, c);
     if (c[2] <= near_z || c[2] >= FAR_Z) return 0.0f;
     return power * vlight_strength(c[2], VBEAM_NEAR, VBEAM_FAR) * lamp_knob(GH_LP_CAR_LV) * lv;
+}
+/* b5 (her order 2026-11-12: no AUTO flood lamps on the Warthog; the player switches them like the first-person flashlight). Halo: DCE DEPARTURE, an ADDITION by her ruling: OpenCE has no
+ * light button on a vehicle (units.c:1131-1151 unit_export_function_values: the Warthog's `headlights` = `a in` = driver seat power, seat_power[0], so they burn whenever the driver sits;
+ * units.c:6100-6133 the seat power ramps with the powered seat's powerup / powerdown time), and its integrated light cannot be switched while seated (units.c:6196-6259 needs no parent object,
+ * flashlight.h flashlight_unit_tick `seated`). Here ACT_FLASHLIGHT, the Chief's light's own press (level.c chief_light_toggle: Q on the keyboard, the pad's own binding per scheme), flips the
+ * lamps of the vehicle the player sits in, DRIVER OR GUNNER (any seat the player holds); the same ramp as the Chief's light (+1/6 a tick on, -1/24 off, flashlight.h) and the same click. The
+ * lamps still need the driver's seat power (seat_power[0], OpenCE's `a in`): an AI-driven Warthog the player never switched stays dark, a switched one keeps its state when the player leaves.
+ * LOCAL render state only (36 B + 144 B bss, outside vehicles_t: no checkpoint, save or MP byte): nothing a client or the host reads (the MP image has no campaign_mode: no toggle, no lamps). */
+static uint8_t vlamp_on[VEHICLE_MAX];
+static float vlamp_power[VEHICLE_MAX];
+/* One 30 Hz tick: `toggle` flips the player's vehicle; a slot with no vehicle goes dark. Returns 1 when the lamps switched (the click). */
+static int vlamps_tick(int toggle) {
+    int clicked = 0;
+    for (int slot = 0; slot < VEHICLE_MAX; slot++) {
+        if (!vehicles.v[slot].created) { vlamp_on[slot] = 0; vlamp_power[slot] = 0.0f; continue; }
+        if (toggle && slot == player_vehicle) { vlamp_on[slot] ^= 1u; clicked = 1; }
+        if (vlamp_on[slot]) { if (vlamp_power[slot] != 1.0f) { vlamp_power[slot] += 1.0f / 6.0f; if (vlamp_power[slot] > 1.0f) vlamp_power[slot] = 1.0f; } }
+        else if (vlamp_power[slot] != 0.0f) { vlamp_power[slot] -= 1.0f / 24.0f; if (vlamp_power[slot] < 0.0f) vlamp_power[slot] = 0.0f; }
+    }
+    return clicked;
 }
 /* #198 (her b9: the brake lights were stiff sticks; Gouache PASS the trail; Halo: DCE DEPARTURE, OpenCE has only the two red flares on the brake flag): while braking, each
  * rear lamp leaves a short trail of where it was: its world point each gameplay tick (VTRAIL_POINTS, about 0.3 s with the live point), drawn newest to oldest as streak quads
@@ -21036,13 +21056,12 @@ static void draw_vehicle_lights(void) {
     if (CPERF_OFF(CP_LIGHTS)) return;   /* CINEMA PERF */
     static const float head_rgb[3] = { 1.0f, 0.93f, 0.75f }, tail_rgb[3] = { 0.992f, 0.090f, 0.114f };   /* ligh `headlights` / `taillights` colour upper bounds */
     if (!vehicle_ready || verts_left <= 24) return;
-    const float head_on = head_power;   /* 0 on foot in daylight; the auto switch's own ramp (#276: also with the Chief's light switched by hand) */
     for (int slot = 0; slot < VEHICLE_MAX; slot++) {
         const vehicle_t *v = &vehicles.v[slot];
         if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count) continue;
         const dcvh_type_t *t = &vehicle_defs.types[v->type];
         const float seat = v->seat_power[0] < 0.0f ? 0.0f : v->seat_power[0] > 1.0f ? 1.0f : v->seat_power[0];
-        const float head = (t->marker_headlight >= 0 && head_on > 0.0f) ? seat * head_on : 0.0f;
+        const float head = (t->marker_headlight >= 0 && vlamp_power[slot] > 0.0f) ? seat * vlamp_power[slot] : 0.0f;   /* b5: the player's switch (vlamps_tick), no longer the luminance switch */
         const float tail = (t->marker_taillight >= 0 && (v->flags & VEH_F_BRAKE)) ? 1.0f : 0.0f;
         if (head <= 0.0f && tail <= 0.0f) continue;
         vehicle_pose_t vp;
@@ -21068,7 +21087,7 @@ static void draw_vehicle_lights(void) {
  * glows above (flash.power x the driver seat), pushed into the frame like the sword's: OBJECT LIGHTING LIGHTS and up only, VHEAD_LIGHTS_MAX a frame, nearest vehicles first.
  * Halo: DCE DEPARTURES: the gel cube map is not applied (a plain cone), per vertex lighting (dynlight.h), the marker's own forward is the vehicle's forward. */
 static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {
-    if (!vehicle_ready || cinema_mode || !campaign_mode || max <= 0 || head_power <= 0.0f || lamp_knob(GH_VH_SPOT) <= 0.5f) return 0;   /* HEADLT SPOT ON */
+    if (!vehicle_ready || cinema_mode || !campaign_mode || max <= 0 || lamp_knob(GH_VH_SPOT) <= 0.5f) return 0;   /* HEADLT SPOT ON */
     static const float base[3] = { 1.0f * 0.957f + 0.043f, 0.851f * 0.957f + 0.043f, 0.855f * 0.957f + 0.043f };   /* the colour bounds' alpha blends toward white (dynlight_colour) */
     int n = 0;
     float dist[VHEAD_LIGHTS_MAX];
@@ -21077,7 +21096,7 @@ static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {
         if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count || vehicle_model[v->type] < 0) continue;
         const dcvh_type_t *t = &vehicle_defs.types[v->type];
         const float seat = v->seat_power[0] < 0.0f ? 0.0f : v->seat_power[0] > 1.0f ? 1.0f : v->seat_power[0];
-        const float power = t->marker_headlight >= 0 ? seat * head_power * lamp_knob(GH_VH_SPOT_LV) : 0.0f;   /* HEADLT SPOT LV */
+        const float power = t->marker_headlight >= 0 ? seat * vlamp_power[slot] * lamp_knob(GH_VH_SPOT_LV) : 0.0f;   /* HEADLT SPOT LV */
         if (power <= 0.0f) continue;
         const model_t *m = &models[vehicle_model[v->type]];
         vehicle_pose_t vp;
@@ -26027,6 +26046,7 @@ static void draw_weapon_effects(void) {
         while (chief_light_ticks >= 1.0f) {
             chief_light_ticks -= 1.0f;
             if (flashlight_unit_tick(&chief_light, chief_light_toggle, player_vehicle >= 0, gameplay.player.dead) && flash_snd != WPN_NONE) sfx_play(flash_snd, 255, 128);   /* units.c:6257 the toggle effect */
+            if (vlamps_tick(chief_light_toggle && player_vehicle >= 0) && flash_snd != WPN_NONE) sfx_play(flash_snd, 255, 128);   /* b5: seated, the same press switches the Warthog's lamps (the Chief's light cannot be switched seated) */
             chief_light_toggle = 0;
         }
         flash.power = flash_active() ? chief_light.power : 0.0f;   /* the beam is drawn in walk mode only (flash_active) */

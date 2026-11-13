@@ -52,8 +52,8 @@ class Wiring(unittest.TestCase):
     def test_headlights_follow_seat_power_and_the_flashlight_switch(self):
         body = function("draw_vehicle_lights")
         self.assertIn("const float seat = v->seat_power[0] < 0.0f ? 0.0f : v->seat_power[0] > 1.0f ? 1.0f : v->seat_power[0];", body)
-        self.assertIn("const float head_on = head_power;", body)   # #276: the luminance switch's own ramp (the Chief's light is switched by hand)
-        self.assertIn("const float head = (t->marker_headlight >= 0 && head_on > 0.0f) ? seat * head_on : 0.0f;", body)
+        self.assertNotIn("head_power", body)   # b5: the Warthog lamps are the player's switch (vlamps_tick), no AUTO luminance rule
+        self.assertIn("const float head = (t->marker_headlight >= 0 && vlamp_power[slot] > 0.0f) ? seat * vlamp_power[slot] : 0.0f;", body)
         self.assertIn("vlight_glow(v, &vp, t->marker_headlight, 1.0f, VLIGHT_HEAD_NEAR, VLIGHT_HEAD_FAR, head, head_rgb, 1);", body)
 
     def test_no_cinema_gate_and_drawn_in_the_translucent_pass(self):
@@ -233,7 +233,7 @@ class WarthogHeadlightSpot(unittest.TestCase):
         self.assertIn('vlamp_rows(v->type, m, "headlights", 1.0f)', body)   # #177 option A: the front lamp pair (was the centre row "headlights_light")
         self.assertIn("l->radius = 12.0f;", body)
         self.assertIn("l->fscale = 1.0f / (0.5f - 0.0f);", body)   # the cone: 1 / (cos falloff - cos cutoff)
-        self.assertIn("seat * head_power", body)                   # the same on / off rule as the glows
+        self.assertIn("seat * vlamp_power[slot]", body)            # the same on / off rule as the glows
         self.assertIn("VHEAD_LIGHTS_MAX", text)
         j = text.index("static void dyn_frame_finish(void) {")
         self.assertIn("vehicle_headlights_frame(vh, VHEAD_LIGHTS_MAX)", text[j:j + 700])
