@@ -37,6 +37,7 @@ except ImportError as _error:   # pragma: no cover - message for machines withou
 
 from . import state as S
 from . import bake as B
+from . import viewstats as VS
 from .paths import AssetsMissing
 
 DEFAULT_MAP = "a10"
@@ -2399,9 +2400,24 @@ class BarDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+class NumberItem(QTreeWidgetItem):
+    """A tree row that sorts its columns by number (`numbers[column]`) where it has one, by text otherwise."""
+
+    def __init__(self, cells):
+        super().__init__(cells)
+        self.numbers = {}
+        self.arrive = 0.0
+
+    def __lt__(self, other):
+        column = self.treeWidget().sortColumn() if self.treeWidget() is not None else 0
+        a, b = self.numbers.get(column), getattr(other, "numbers", {}).get(column)
+        return a < b if a is not None and b is not None else self.text(column) < other.text(column)
+
+
 class IssuesPanel(QTabWidget):
-    """Bottom dock: validator issues (click selects the offenders) and the per-scene/BSP card VRAM budget."""
+    """Bottom dock: validator issues (click selects the offenders), the per-scene/BSP card VRAM budget, and the per-keyframe view cost of a cutscene (Cameras, #319)."""
     keysActivated = Signal(list)
+    cameraKeyActivated = Signal(float)    # the tick a camera keyframe arrives at: the window moves the timeline there and looks through the shot camera
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -2451,6 +2467,59 @@ class IssuesPanel(QTabWidget):
         self.budget_tree.itemClicked.connect(self._budget_clicked)
         bl.addWidget(self.budget_tree, 1)
         self.addTab(bpage, "Budget")
+        cpage = QWidget()
+        cl = QVBoxLayout(cpage)
+        cl.setContentsMargins(8, 8, 8, 8)
+        self.camera_note = make_label("Pick a cutscene to see what each camera keyframe costs.", "dim", wrap=True)
+        cl.addWidget(self.camera_note)
+        self.camera_tree = QTreeWidget()
+        self.camera_tree.setHeaderLabels(["Tick", "BSP", "Move", "Tris", "World", "Models", "Verts", "Chunks", "Lights", "~ms", "Against 6,000 triangles"])
+        self.camera_tree.setRootIsDecorated(False)
+        self.camera_tree.setAlternatingRowColors(True)
+        self.camera_tree.setUniformRowHeights(True)
+        self.camera_tree.setSortingEnabled(True)
+        self.camera_tree.setItemDelegateForColumn(10, BarDelegate(self.camera_tree))
+        self.camera_tree.header().setStretchLastSection(True)
+        self.camera_tree.itemClicked.connect(self._camera_clicked)
+        self.camera_tree.itemActivated.connect(self._camera_clicked)
+        cl.addWidget(self.camera_tree, 1)
+        self.addTab(cpage, "Cameras")
+
+    # -- cameras
+    def cameras_visible(self):
+        return self.currentWidget() is self.camera_tree.parentWidget()
+
+    def set_cameras(self, rows, scene_name=None):
+        """rows: viewstats.key_rows(). One line per keyframe, numbers counted from the data (ESTIMATE), the dearest first when sorted by Tris."""
+        t = self.camera_tree
+        t.setSortingEnabled(False)
+        t.clear()
+        if not rows:
+            self.camera_note.setText("No camera keyframes here: pick a cutscene scene." if not scene_name else f"{scene_name}: no camera keyframes.")
+            t.setSortingEnabled(True)
+            return
+        heaviest = max(rows, key=lambda r: r["stats"].tris)
+        self.camera_note.setText(f"{scene_name}: {len(rows)} camera keyframes, at the pose each shot arrives at (the tick is where the key starts). ESTIMATE, counted from the data: "
+                                 f"frustum only, so indoors it is the upper side. The dearest is tick {heaviest['tick']} with {heaviest['stats'].tris:,} triangles. Click one to look through it.")
+        for r in rows:
+            s = r["stats"]
+            cells = [f"{r['tick']}", f"{r['bsp']}", "cut" if r["duration"] <= 0 else f"{r['duration']:.0f} t", f"{s.tris:,}", f"{s.world_tris:,}", f"{s.models + s.cards}",
+                     f"{s.verts:,}", f"{s.chunks}/{s.chunks_total}", "-" if s.lights is None else str(s.lights), f"{s.ms[1]:.0f}", ""]
+            it = NumberItem(cells)
+            it.arrive = float(r["arrive"])
+            for col, num in ((0, r["tick"]), (1, r["bsp"]), (3, s.tris), (4, s.world_tris), (5, s.models + s.cards), (6, s.verts), (7, s.chunks), (9, s.ms[1]), (10, s.tris)):
+                it.numbers[col] = float(num)
+            fraction = s.tris / float(VS.BUDGET_TRIS)
+            it.setData(10, Qt.UserRole, (fraction, 1.0, "over" if fraction > 1.0 else "tight" if fraction > 0.75 else "ok"))
+            if s.heavy:
+                for col in range(10):
+                    it.setForeground(col, QBrush(QColor(255, 140, 110)))
+            t.addTopLevelItem(it)
+        t.setSortingEnabled(True)
+        t.sortByColumn(3, Qt.DescendingOrder)
+
+    def _camera_clicked(self, item, _column=0):
+        self.cameraKeyActivated.emit(float(getattr(item, "arrive", 0.0)))
 
     # -- issues
     def set_issues(self, issues):
@@ -3335,6 +3404,8 @@ class MainWindow(QMainWindow):
         d.reflectionRebuildAll.connect(self.slot_arg(self.rebuild_all_reflections))
         d.rebuild_all_ready = lambda name: bool(self._rebuild_all_plan(name)[0])
         self.issues.keysActivated.connect(self.slot_arg(self._select_keys_and_focus))
+        self.issues.cameraKeyActivated.connect(self.slot_arg(self._look_at_camera_key))
+        self.issues.currentChanged.connect(lambda _i: self._refresh_cameras())
 
     def _act(self, text, slot, shortcut=None, glyph=None, tip=None, checkable=False, checked=False, color=None):
         a = QAction(text, self)
@@ -3452,6 +3523,12 @@ class MainWindow(QMainWindow):
             a.triggered.connect(lambda _=False, m=mode: self._run(self._set_light_mode, m))
             self.light_group.addAction(a)
             self.light_actions[mode] = a
+        self.a_view_cost = A("View cost (triangles, vertices)", self._toggle_view_cost, None, None, checkable=True)
+        self.a_view_cost.setToolTip("A small readout in the viewport corner: how many triangles and vertices the view puts on screen, world and models, and an estimate in ms. "
+                                    "Counted from the data, not measured: it cannot mirror the game's portal culling, so indoors it is the upper side.")
+        self.a_view_cost.blockSignals(True)
+        self.a_view_cost.setChecked(True)
+        self.a_view_cost.blockSignals(False)
         self.a_full_textures = A("Full-resolution textures", self._toggle_full_textures, None, None, checkable=True)
         self.a_full_textures.setToolTip("Off (default): the textures the Dreamcast build contains (VQ, at most 128 px). "
                                         "On: the full-resolution exports when present, which the console never shows.")
@@ -3502,6 +3579,7 @@ class MainWindow(QMainWindow):
             lm.addAction(a)
         v.addAction(self.a_full_textures)
         v.addAction(self.a_game_view)
+        v.addAction(self.a_view_cost)
         v.addAction(self.a_box_tool)
         v.addSeparator()
         for dock in (self.dock_outliner, self.dock_details, self.dock_issues):
@@ -4101,6 +4179,9 @@ class MainWindow(QMainWindow):
         self.light_actions[mode].setChecked(True)
         self._apply_light()
 
+    def _toggle_view_cost(self, on):
+        self._vp("set_show_options", cost=bool(on))
+
     def _toggle_full_textures(self, on):
         self._vp("set_texture_source", "auto" if on else "pak")
         self.say("Full-resolution textures: not what the Dreamcast shows" if on else "Textures as the Dreamcast build contains them")
@@ -4327,6 +4408,38 @@ class MainWindow(QMainWindow):
             return
         self.issues.set_issues(self.state.issues())
         self.issues.set_budget(self.state.budget(), self.state.scene.name if self.state.scene else None)
+        self._refresh_cameras()
+
+    def _refresh_cameras(self, force=False):
+        """The Cameras tab: per-keyframe view cost of the current cutscene (viewstats.key_rows). Computed when the tab is on screen (about a millisecond a keyframe), and after a scene change."""
+        s = self.state
+        if s is None or not (force or self.issues.cameras_visible()):
+            return
+        if not s.is_cutscene or s.timeline is None or self.catalog is None:
+            self.issues.set_cameras([], None)
+            return
+
+        def make_camera(cam):
+            from .camera import EditorCamera
+            c = EditorCamera(aspect=4.0 / 3.0)
+            c.apply_camera_state(cam, "port")
+            return c
+
+        def model_of(e, lod):
+            try:
+                return self.catalog.model(int(e.model_tag), int(e.variant or 0), lod, e.source == "cutscene")
+            except (KeyError, ValueError):
+                return None
+
+        rows = VS.key_rows(s.timeline, self.catalog, make_camera, model_of, lambda e: int(getattr(e, "draw_lod", 0) or 0))
+        self.issues.set_cameras(rows, s.scene.name if s.scene else None)
+
+    def _look_at_camera_key(self, tick):
+        s = self.state
+        if s is None or not s.is_cutscene:
+            return
+        s.set_tick(int(tick))
+        self.set_pilot(True)
 
     def _set_show_all_models(self, on):
         self._show_all_models = on
