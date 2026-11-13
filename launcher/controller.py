@@ -71,7 +71,6 @@ class Controller:
             if not self.cfg.get(k):
                 self.cfg[k] = v
         self.values = {k: self.cfg.get(k, "") for k in L.KEYS}
-        self.effort = L.bake_effort(self.cfg)
         if self.values.get("EMU", "") not in L.EMU_CHOICES:
             self.values["EMU"] = ""   # empty = the first emulator found (Flycast first); only a click on a choice saves one
         self.console = bool(L.flycast_console_on(self.file_cfg))
@@ -98,7 +97,7 @@ class Controller:
         return dict(self.values)
 
     def current(self):   # what the fields say right now, without writing anything
-        return {**self.L.load(), **{k: v for k, v in self.fields().items() if v.strip()}, "BAKE_EFFORT": self.effort}
+        return {**self.L.load(), **{k: v for k, v in self.fields().items() if v.strip()}}
 
     def set_value(self, key, value):   # a field edited by the view (typing, a Browse dialog)
         self.values[key] = value
@@ -109,7 +108,6 @@ class Controller:
         c = L.gui_config_to_save(self.file_cfg, now, self.image, L.built_image({**self.cfg, **{k: v for k, v in now.items() if v.strip()}}),
                                  edited={k for k, v in now.items() if v != self.shown.get(k)})
         c.update({k: v for k, v in L.load_file().items() if k in L.UPDATE_KEYS})   # the update check writes these behind the window
-        c["BAKE_EFFORT"] = self.effort
         c["FLYCAST_CONSOLE"] = "1" if self.console else "0"
         L.save(c)
         self.file_cfg = L.load_file()

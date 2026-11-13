@@ -63,12 +63,16 @@ LABELS = {
     "DC_OUT": "Output folder",
 }
 L = "python launcher/launcher.py"   # how the steps are typed in the terminal (dc-halo.bat <step> does the same)
-BAKE_EFFORTS = ("Max (Sequential)", "Hunks (3 at a time, sequentially)")
+# #316 (her order 2026-11-12): no bake-effort choice; every build bakes all maps at once (build-game.ps1 -BakeEffort 0, its default), and the Cores setting
+# (BAKE_RESERVE_THREADS, #314) is the only throttle. An old BAKE_EFFORT line in config.local is ignored.
+RELEASE = ROOT / "tools" / "release_build.py"   # the release path: image arguments and gates (docs/BUILD.md "Release path")
 
 
-def bake_effort(cfg):
-    value = cfg.get("BAKE_EFFORT", "")
-    return value if value in BAKE_EFFORTS else BAKE_EFFORTS[0]
+def release_build():
+    spec = importlib.util.spec_from_file_location("release_build", RELEASE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 # What to do about each failed doctor line: the same words in the terminal and in the window.
 FIX = {
@@ -1338,19 +1342,27 @@ def build_steps(cfg):
     py = build_python()
     script = ROOT / "tools" / "build-game.ps1"
     content = build_content(cfg)
-    effort = str((1, 3)[BAKE_EFFORTS.index(bake_effort(cfg))])
     steps = [("Prepare the Halo 2 map for Cortana", [py, str(ROOT / "tools" / "assets" / "h2_cortana.py"), "--prepare-map"]),
              ("Extract and convert the Halo 2 maps", [py, str(ROOT / "tools" / "assets" / "h2_maps.py")]),
              ("Extract menu audio", [py, str(ROOT / "tools" / "extract-menu-audio.py")]),
              ("Extract menu graphics", [py, str(ROOT / "tools" / "extract-menu-graphics.py")])]
     quote = lambda text: "'" + text.replace("'", "''") + "'"
     if content == "both" and FULL_IMAGE_READY and play_mode(cfg) != "gdrom":   # F15.exec: one image, the campaign ELF boots and MULTIPLAYER hops on it
-        steps.append(("Bake both halves, compile the game and write the disc image",
-                      ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Content", "both", "-BakeEffort", effort]))
+        # #316: the release path, the same as Lead's TESTER image (tools/release_build.py): bake, gates, then the image from the checked bake.
+        rb = release_build()
+        try:
+            budget = bake_limits().budget(reserve=cfg.get("BAKE_RESERVE_THREADS") or None)
+        except ValueError:
+            budget = 1
+        image = f"& {quote(str(script))} {' '.join(rb.RELEASE_IMAGE_ARGS)} -MakeArgs @({','.join(quote(a) for a in rb.make_args(budget))}); exit $LASTEXITCODE"
+        steps += [("Check the tree and note what the bake must not change", [py, str(RELEASE), "preflight"]),
+                  ("Bake both halves", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), *rb.RELEASE_BAKE_ARGS]),
+                  ("Check the bake", [py, str(RELEASE), "gates"]),
+                  ("Compile the game and write the disc image", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", image])]
         return steps
     if content in ("campaign", "both"):
         steps.append(("Compile the game and write the disc image",
-                      ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-BakeEffort", effort]))
+                      ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)]))
         if play_mode(cfg) == "gdrom":
             # -File cannot pass a list to -MakeArgs, so the disc builds go through -Command (docs/BUILD.md "The two release discs").
             discs = ROOT / "assets_build" / "discs"
@@ -1363,11 +1375,11 @@ def build_steps(cfg):
         if play_mode(cfg) == "gdrom":
             image = built_images(cfg)[-1]
             make_args = ",".join(quote(a) for a in ("mp-disc", f"MP_CDI_OUT={image.as_posix()}"))
-            command = f"& {quote(str(script))} -Content multiplayer -MpRelease -BakeEffort {effort} -MakeArgs @({make_args}); exit $LASTEXITCODE"
+            command = f"& {quote(str(script))} -Content multiplayer -MpRelease -MakeArgs @({make_args}); exit $LASTEXITCODE"
             steps.append(("Bake multiplayer and write the disc 3 image", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]))
         else:
             steps.append(("Bake multiplayer and write its image",
-                          ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Content", "multiplayer", "-BakeEffort", effort]))
+                          ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Content", "multiplayer"]))
     return steps
 
 
@@ -1432,7 +1444,7 @@ def built_image(cfg, content=None):
             image = newest_of(out, other)
             if image:
                 return image
-    return out / f"halo-dce-v*-b*{IMAGE_SUFFIX[content]}{'' if MP_APPROVED or content == 'campaign' else '-PARITYTEST'}.cdi"
+    return out / f"halo-dce-v*-b*{IMAGE_SUFFIX[content]}{'-PARITYTEST' if content == 'multiplayer' and not MP_APPROVED else ''}.cdi"   # both: the TESTER name (#316)
 
 
 def newest_build(cfg):
