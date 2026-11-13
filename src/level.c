@@ -26612,9 +26612,33 @@ static void render_drain(void) {
     pvr_wait_render_done();
 }
 
+#if SERIAL_VERBOSE
+/* #319 CINE VIEW (Junior's calibration of the editor's tris overlay; PARITYTEST / SERIAL_VERBOSE images only, release 0 B): one row per CAMERA event of a baked
+ * scene, the triangles and vertices of the first frame drawn with it. play_campaign_scene notes the new camera (cine_view_note) before render(); render's
+ * frame_counters_reset of the NEXT frame prints, as then the counts of that frame are whole: noted -> due (this reset starts its frame) -> printed.
+ * cinematic.c clears the frame per scene, so camera_serial starts at 0: a scene with no CAMERA event of its own stays at 0 and prints no row (the `if (frame->camera_serial)`),
+ * never the previous scene's camera again; a tick going back with the same serial is treated as a new camera (a new scene). frame_counters_reset also runs for a
+ * gallery frame (the gallery loop): one of those between a note and its scene frame would print that row early, with the gallery's counts (Parity 2026-11-12). */
+static uint32_t cine_view_serial;
+static int32_t cine_view_tick = -1, cine_view_new = -1, cine_view_due = -1;
+
+static void cine_view_note(const cinematic_frame_t *frame) {
+    const int32_t tick = (int32_t)(frame->elapsed * 30.0f + 0.5f);
+    if (frame->camera_serial == cine_view_serial && tick >= cine_view_tick) { cine_view_tick = tick; return; }   /* same camera; the tick going back is a new scene */
+    cine_view_serial = frame->camera_serial; cine_view_tick = tick;
+    if (frame->camera_serial) cine_view_new = tick;
+}
+
+static void cine_view_frame(void) {
+    if (cine_view_due >= 0) printf("CINE VIEW tick %ld Tris %lu Verts %lu\n", (long)cine_view_due, (unsigned long)frame_triangles, (unsigned long)frame_vertices);
+    cine_view_due = cine_view_new; cine_view_new = -1;
+}
+#endif
+
 static void frame_counters_reset(void) {
     bsd_on = show_stats == 2 && perf_view == PERF_VIEW_BSP && !perf_frozen && !pause_active;   /* the BSP view's timers: its tab only */
 #if SERIAL_VERBOSE
+    cine_view_frame();   /* #319: before the counts are cleared */
     if (vpack) { vpack_us += vpack_frame_us; if (vpack_frame_us > vpack_worst_us) vpack_worst_us = vpack_frame_us; vpack_frames++; }   /* F-BSP-VPACK: the last frame's unpack */
     vpack_frame_us = 0;
 #endif
@@ -42274,6 +42298,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 #endif
         numeric_countdown_ms = frame->countdown_ms;
         int model_result;PROFILE_JOB(FP_ACTORS, model_result=cinematic_models(frame));
+#if SERIAL_VERBOSE
+        cine_view_note(frame);   /* #319 CINE VIEW */
+#endif
         if(model_result>=0) { cinematic_marker_effects(frame); cinematic_fire_beams(frame); cinematic_fire_sounds(frame); cinematic_wing_ribbons(frame); cine_ship_update(frame); }
         else { cine_marker_fx_count=0; cinematic_wing_release(); memset(cine_ship,0,sizeof(cine_ship)); }
         if(!CPERF_OFF(CP_FX)) {   /* CINEMA PERF */
