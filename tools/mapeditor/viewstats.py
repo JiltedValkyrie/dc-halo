@@ -36,6 +36,9 @@ class ViewStats:
     model_verts: int = 0              # transformed (skinned) vertices of the meshes
     lights: "int | None" = None       # placed dynamic lights in view (None: the editor does not have that data yet)
     far: float = 0.0                  # distance to the farthest visible chunk box (draw distance reached)
+    chars: int = 0                    # character meshes in view (cards not counted)
+    chars_low: int = 0                # of those, drawn at the low version (the character LOD rule, or Always low)
+    tris_saved: int = 0               # triangles the low versions save against the near ones
     notes: list = field(default_factory=list)
 
     @property
@@ -64,6 +67,7 @@ class ViewStats:
                 f"Tris {self.tris:,}  (world {self.world_tris:,}  models {self.model_tris + self.cards * CARD_TRIS:,})",
                 f"Verts {self.verts:,}   Chunks {self.chunks}/{self.chunks_total}",
                 f"Models {self.models}  Cards {self.cards}  Lights {lights}",
+                f"Characters {self.chars}  low {self.chars_low}  saves {self.tris_saved:,} tris (est.)",
                 f"Far {self.far:,.0f} wu   ~{mid:.0f} ms ({low:.0f}-{high:.0f})" + ("   HEAVY" if self.heavy else "")]
 
 
@@ -90,10 +94,11 @@ def world_stats(planes, bsp, eye):
     return int(len(index)), total, int(tris.sum()), int(tris[translucent].sum()), int(tris.sum() + 2 * len(index)), far
 
 
-def model_stats(planes, entities, model_of, draw_lod=lambda e: 0):
+def model_stats(planes, entities, model_of, draw_lod=lambda e: 0, characters=None):
     """(meshes, cards, mesh triangles, mesh vertices) of the entities whose bounding sphere is in the frustum. `model_of(entity, lod)` -> a catalog.ModelData or None.
-    Gameplay markers and volumes are not drawn by the game: skipped. A card is one quad."""
+    Gameplay markers and volumes are not drawn by the game: skipped. A card is one quad. `characters`: a dict that receives chars / low / saved (the character LOD rule's effect, #321)."""
     from .render.geometry import spheres_visible
+    from .charlod import is_character
     meshes = cards = tris = verts = 0
     for e in entities:
         if e.model_tag is None or e.source == "gameplay" or getattr(e, "context", False):
@@ -114,6 +119,12 @@ def model_stats(planes, entities, model_of, draw_lod=lambda e: 0):
             meshes += 1
             tris += int(data.triangle_count)
             verts += int(len(data.positions))
+            if characters is not None and is_character(e):
+                characters["chars"] = characters.get("chars", 0) + 1
+                if draw_lod(e) == 1:
+                    near = model_of(e, 0)
+                    characters["low"] = characters.get("low", 0) + 1
+                    characters["saved"] = characters.get("saved", 0) + max(0, int(near.triangle_count) - int(data.triangle_count) if near is not None else 0)
     return meshes, cards, tris, verts
 
 
@@ -123,8 +134,16 @@ def view_stats(camera, bsp, entities, model_of, draw_lod=lambda e: 0, show_bsp=T
     s = ViewStats()
     if bsp is not None and show_bsp:
         s.chunks, s.chunks_total, s.world_tris, s.translucent_tris, s.world_verts, s.far = world_stats(planes, bsp, camera.position)
-    s.models, s.cards, s.model_tris, s.model_verts = model_stats(planes, entities, model_of, draw_lod)
+    chars = {}
+    s.models, s.cards, s.model_tris, s.model_verts = model_stats(planes, entities, model_of, draw_lod, chars)
+    s.chars, s.chars_low, s.tris_saved = chars.get("chars", 0), chars.get("low", 0), chars.get("saved", 0)
     return s
+
+
+def stats_at(timeline, catalog, camera, bsp_index, tick, model_of, draw_lod=lambda e: 0):
+    """ViewStats of an EditorCamera at `tick` of a cutscene timeline: the BSP `bsp_index` and the actors alive then."""
+    tick = min(max(0.0, float(tick)), float(timeline.ticks))
+    return view_stats(camera, catalog.bsp(int(bsp_index)), timeline.entities_at(tick), model_of, draw_lod)
 
 
 def key_rows(timeline, catalog, make_camera, model_of, draw_lod=lambda e: 0):

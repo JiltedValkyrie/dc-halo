@@ -38,6 +38,7 @@ except ImportError as _error:   # pragma: no cover - message for machines withou
 from . import state as S
 from . import bake as B
 from . import viewstats as VS
+from . import charlod
 from .paths import AssetsMissing
 
 DEFAULT_MAP = "a10"
@@ -416,8 +417,8 @@ class SegmentedControl(QWidget):
                 "Needs a baked card."),
                ("default", "Automatic", "default", "dim", "Let the game decide (it draws the 3D model)."))
     LOD_OPTIONS = (("auto", "Automatic", "default", "dim",
-                    "The game picks: the low version when far away or when the frame is busy (people past about "
-                    f"{S.wu_to_m(S.ACTOR_LOW_DISTANCE):.0f} m / {S.ACTOR_LOW_DISTANCE:g} world units)."),
+                    "The game picks: the low version when far away or when the frame is busy (people past the Character LOD distance: about "
+                    f"{S.wu_to_m(S.ACTOR_LOW_DISTANCE):.0f} m / {S.ACTOR_LOW_DISTANCE:g} world units unless View > Detail preview changes it)."),
                    ("high", "Always high", "model", "model",
                     "Always the detailed version, even far away or when the frame is busy (only when the frame has no room "
                     "left does the game still use the low one)."),
@@ -1455,6 +1456,7 @@ class DetailsPanel(QWidget):
     hiddenChanged = Signal(bool)
     drawOffChanged = Signal(bool)
     heroChanged = Signal(object)        # the Hero shadow choice: None (Automatic), 'on' or 'off'
+    lightsChanged = Signal(object)      # the Dynamic lights choice (#318): None (Automatic) or 'off'
     offsetChanged = Signal(str, float)  # axis 'x' | 'y' | 'z' (wu) | 'yaw' (degrees) | 'reset' (all four to 0)
     haloChanged = Signal(str, object)   # field name ('brightness'|'size'|'feather'|'depth'|'hue'|'x'|'y'|'z'|'top') and its new value, or ('reset', None)
     skullFieldChanged = Signal(str, float)   # the selected skull place: 'x' | 'y' | 'z' (wu) | 'bsp' (index)
@@ -1656,6 +1658,16 @@ class DetailsPanel(QWidget):
         self.hero.activated.connect(self._hero_activated)
         self.hero_note = make_label("", "dim", wrap=True)
         for w in (self.hero_title, self.hero, self.hero_note):
+            db.addWidget(w)
+        self.lights_title = make_label("Dynamic lights", "dim")
+        self.lights = NoWheelComboBox()
+        self.lights.setObjectName("dynamic_lights")
+        for oid, label in (("auto", S.LIGHTS_PLAIN[None]), ("off", S.LIGHTS_PLAIN["off"])):
+            self.lights.addItem(label, oid)
+        self.lights.setToolTip("Automatic: lit by nearby lights. Off: keeps the room's glow only. Uses less CPU. Select several characters to set them together.")
+        self.lights.activated.connect(self._lights_activated)
+        self.lights_note = make_label("", "dim", wrap=True)
+        for w in (self.lights_title, self.lights, self.lights_note):
             db.addWidget(w)
         crow = QHBoxLayout()
         self.cull_override = QCheckBox("Visible up to")
@@ -1915,6 +1927,10 @@ class DetailsPanel(QWidget):
     def _hero_activated(self, index):
         if not self._updating:
             self.heroChanged.emit(S.HERO_IDS[self.hero.itemData(index)])
+
+    def _lights_activated(self, index):
+        if not self._updating:
+            self.lightsChanged.emit(S.LIGHTS_IDS[self.lights.itemData(index)])
 
     def _hidden_toggled(self, on):
         if not self._updating:
@@ -2264,7 +2280,7 @@ class DetailsPanel(QWidget):
             self.variant_note.setText("Variants differ across the selection; set one to apply it to all." if mixed else
                                       ("Using the level's own variant." if not on else "Your choice for the selected people."))
         # in the game: remove / put back, visible up to
-        self.dc_box.setVisible(f.cull.visible or f.enabled.visible or f.hidden.visible or f.nodraw.visible or f.offset.visible or f.hero.visible)
+        self.dc_box.setVisible(f.cull.visible or f.enabled.visible or f.hidden.visible or f.nodraw.visible or f.offset.visible or f.hero.visible or f.lights.visible)
         self.offset_box.setVisible(f.offset.visible)
         self.fx_box.setVisible(f.halo.visible)
         if f.halo.visible:
@@ -2291,6 +2307,13 @@ class DetailsPanel(QWidget):
             self.hero.setCurrentIndex(-1 if v is S.MIXED else self.hero.findData({None: "auto", "on": "on", "off": "off"}[v]))
             self.hero.setEnabled(f.hero.enabled)
             self.hero_note.setText(f.hero.reason)
+        for w in (self.lights_title, self.lights, self.lights_note):
+            w.setVisible(f.lights.visible)
+        if f.lights.visible:
+            v = f.lights.value
+            self.lights.setCurrentIndex(-1 if v is S.MIXED else self.lights.findData({None: "auto", "off": "off"}[v]))
+            self.lights.setEnabled(f.lights.enabled)
+            self.lights_note.setText(f.lights.reason)
         self.cull_override.setVisible(f.cull.visible)
         self.cull.setVisible(f.cull.visible)
         notes = []
@@ -2418,6 +2441,7 @@ class IssuesPanel(QTabWidget):
     """Bottom dock: validator issues (click selects the offenders), the per-scene/BSP card VRAM budget, and the per-keyframe view cost of a cutscene (Cameras, #319)."""
     keysActivated = Signal(list)
     cameraKeyActivated = Signal(float)    # the tick a camera keyframe arrives at: the window moves the timeline there and looks through the shot camera
+    cameraAction = Signal(str, dict)      # apply | view | insert | delete | reset | reset_scene | lead: the Cameras form's buttons (the window does them through the state)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -2473,52 +2497,163 @@ class IssuesPanel(QTabWidget):
         self.camera_note = make_label("Pick a cutscene to see what each camera keyframe costs.", "dim", wrap=True)
         cl.addWidget(self.camera_note)
         self.camera_tree = QTreeWidget()
-        self.camera_tree.setHeaderLabels(["Tick", "BSP", "Move", "Tris", "World", "Models", "Verts", "Chunks", "Lights", "~ms", "Against 6,000 triangles"])
+        self.camera_tree.setHeaderLabels(["Tick", "BSP", "Move", "Tris", "World", "Models", "Verts", "Chunks", "Lights", "Low", "~ms", "Against 6,000 triangles", "Change"])
         self.camera_tree.setRootIsDecorated(False)
         self.camera_tree.setAlternatingRowColors(True)
         self.camera_tree.setUniformRowHeights(True)
         self.camera_tree.setSortingEnabled(True)
-        self.camera_tree.setItemDelegateForColumn(10, BarDelegate(self.camera_tree))
+        self.camera_tree.setItemDelegateForColumn(11, BarDelegate(self.camera_tree))
         self.camera_tree.header().setStretchLastSection(True)
         self.camera_tree.itemClicked.connect(self._camera_clicked)
         self.camera_tree.itemActivated.connect(self._camera_clicked)
-        cl.addWidget(self.camera_tree, 1)
+        cl.addWidget(self.camera_tree, 3)
+        # the editing form of the selected key (#319 B): numbers in wu, degrees and ticks, one Apply
+        form = QWidget()
+        fl = QtWidgets.QGridLayout(form)
+        fl.setContentsMargins(0, 4, 0, 0)
+        fl.setHorizontalSpacing(6)
+        self.camera_fields = {}
+        spec = (("x", "X wu", -100000.0, 100000.0, 2, 0.1), ("y", "Y wu", -100000.0, 100000.0, 2, 0.1), ("z", "Z wu", -100000.0, 100000.0, 2, 0.1),
+                ("yaw", "Yaw", -720.0, 720.0, 2, 1.0), ("pitch", "Pitch", -720.0, 720.0, 2, 1.0), ("roll", "Roll", -720.0, 720.0, 2, 1.0),
+                ("fov", "FOV", 11.5, 160.0, 1, 1.0), ("duration", "Move ticks", 0.0, 3600.0, 1, 5.0))
+        for col, (name, title, lo, hi, digits, step) in enumerate(spec):
+            fl.addWidget(make_label(title, "dim"), 0, col)
+            box = ScrubDoubleSpinBox()
+            box.setRange(lo, hi)
+            box.setDecimals(digits)
+            box.setSingleStep(step)
+            box.setKeyboardTracking(False)
+            box.setToolTip({"duration": "0 = a cut; more = the camera moves to this key over that many ticks (30 a second)", "fov": "The camera point's field of view in degrees (the game draws "
+                            "2 atan(0.85 tan(fov / 2)) across the 4:3 picture)"}.get(name, "Degrees (OpenCE yaw / pitch / roll) or world units"))
+            self.camera_fields[name] = box
+            fl.addWidget(box, 1, col)
+        fl.addWidget(make_label("Tick", "dim"), 0, len(spec))
+        self.camera_tick = ScrubSpinBox()
+        self.camera_tick.setRange(0, 65535)
+        self.camera_tick.setKeyboardTracking(False)
+        fl.addWidget(self.camera_tick, 1, len(spec))
+        cl.addWidget(form)
+        buttons = QHBoxLayout()
+        self.camera_buttons = {}
+        for name, text, tip in (("apply", "Apply values", "Change the selected key to the numbers above"),
+                                ("view", "Set from this view", "Take the editor camera as this key's eye, angles and field of view (move the view first)"),
+                                ("insert", "Insert here", "Add a new key at the timeline's tick from the editor camera (a new cut waits for Lead)"),
+                                ("delete", "Delete", "Leave this key out of the game (press again to bring it back)"),
+                                ("reset", "Reset", "Back to the original key"), ("reset_scene", "Reset scene", "Back to the original cameras of the whole cutscene")):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.clicked.connect(lambda _=False, n=name: self.cameraAction.emit(n, {}))
+            self.camera_buttons[name] = b
+            buttons.addWidget(b)
+        self.camera_lead = QCheckBox("Lead has approved this change")
+        self.camera_lead.setToolTip("A change that moves the look point or the cut points, or is in a camera-critical scene, is NOT baked until Lead clears it")
+        self.camera_lead.toggled.connect(lambda on: self.cameraAction.emit("lead", {"on": bool(on)}) if not self._camera_filling else None)
+        buttons.addWidget(self.camera_lead)
+        buttons.addStretch(1)
+        cl.addLayout(buttons)
+        self.camera_status = make_label("", "dim", wrap=True)
+        cl.addWidget(self.camera_status)
+        self._camera_filling = False
+        self._camera_items = []
         self.addTab(cpage, "Cameras")
 
     # -- cameras
     def cameras_visible(self):
         return self.currentWidget() is self.camera_tree.parentWidget()
 
-    def set_cameras(self, rows, scene_name=None):
-        """rows: viewstats.key_rows(). One line per keyframe, numbers counted from the data (ESTIMATE), the dearest first when sorted by Tris."""
+    def set_camera_keys(self, items, scene_name=None, originals_known=True, selected=None):
+        """items: [{view: camera_edit.KeyView, stats: viewstats.ViewStats | None}] in tick order. One line per key at the pose the shot arrives at; numbers are counted from the data
+        (ESTIMATE). `selected` = (index, row id) of the key to keep selected."""
         t = self.camera_tree
         t.setSortingEnabled(False)
         t.clear()
-        if not rows:
+        self._camera_items = list(items)
+        if not items:
             self.camera_note.setText("No camera keyframes here: pick a cutscene scene." if not scene_name else f"{scene_name}: no camera keyframes.")
             t.setSortingEnabled(True)
+            self._camera_select(None)
             return
-        heaviest = max(rows, key=lambda r: r["stats"].tris)
-        self.camera_note.setText(f"{scene_name}: {len(rows)} camera keyframes, at the pose each shot arrives at (the tick is where the key starts). ESTIMATE, counted from the data: "
-                                 f"frustum only, so indoors it is the upper side. The dearest is tick {heaviest['tick']} with {heaviest['stats'].tris:,} triangles. Click one to look through it.")
-        for r in rows:
-            s = r["stats"]
-            cells = [f"{r['tick']}", f"{r['bsp']}", "cut" if r["duration"] <= 0 else f"{r['duration']:.0f} t", f"{s.tris:,}", f"{s.world_tris:,}", f"{s.models + s.cards}",
-                     f"{s.verts:,}", f"{s.chunks}/{s.chunks_total}", "-" if s.lights is None else str(s.lights), f"{s.ms[1]:.0f}", ""]
-            it = NumberItem(cells)
-            it.arrive = float(r["arrive"])
-            for col, num in ((0, r["tick"]), (1, r["bsp"]), (3, s.tris), (4, s.world_tris), (5, s.models + s.cards), (6, s.verts), (7, s.chunks), (9, s.ms[1]), (10, s.tris)):
-                it.numbers[col] = float(num)
-            fraction = s.tris / float(VS.BUDGET_TRIS)
-            it.setData(10, Qt.UserRole, (fraction, 1.0, "over" if fraction > 1.0 else "tight" if fraction > 0.75 else "ok"))
-            if s.heavy:
-                for col in range(10):
-                    it.setForeground(col, QBrush(QColor(255, 140, 110)))
-            t.addTopLevelItem(it)
+        live = [i for i in items if i["stats"] is not None]
+        heaviest = max(live, key=lambda i: i["stats"].tris) if live else None
+        waiting = sum(1 for i in items if i["view"].waiting)
+        self.camera_note.setText(f"{scene_name}: {len(items)} camera keys. Numbers are the view at the pose each shot arrives at, counted from the data: an ESTIMATE (frustum only, so indoors it reads high). "
+                                 + (f"The dearest is tick {heaviest['view'].tick} with {heaviest['stats'].tris:,} triangles. " if heaviest else "")
+                                 + ("" if originals_known else "The originals are not known until the next bake: edits stack on the last build's cameras. ")
+                                 + (f"{waiting} change(s) wait for Lead and are not baked. " if waiting else "") + "Click a key to look through it and edit it.")
+        pick = None
+        for it_ in items:
+            v, s = it_["view"], it_["stats"]
+            change = ("NEW" if v.new else "deleted" if v.deleted else ("changed: " + ", ".join(v.changed)) if v.changed else "relative (not editable)" if v.relative else "")
+            if v.waiting:
+                change += "  WAITING FOR LEAD"
+            cells = [f"{v.tick}", f"{v.bsp}", "cut" if v.is_cut else f"{v.duration:.0f} t"] + (["-"] * 8 if s is None else
+                     [f"{s.tris:,}", f"{s.world_tris:,}", f"{s.models + s.cards}", f"{s.verts:,}", f"{s.chunks}/{s.chunks_total}", "-" if s.lights is None else str(s.lights), f"{s.chars_low}/{s.chars}", f"{s.ms[1]:.0f}"]) + ["", change]
+            row = NumberItem(cells)
+            row.arrive = float(v.arrive)
+            row.view = v
+            for col, num in ((0, v.tick), (1, v.bsp)) + (() if s is None else ((3, s.tris), (4, s.world_tris), (5, s.models + s.cards), (6, s.verts), (7, s.chunks), (9, s.chars_low), (10, s.ms[1]), (11, s.tris))):
+                row.numbers[col] = float(num)
+            if s is not None:
+                fraction = s.tris / float(VS.BUDGET_TRIS)
+                row.setData(11, Qt.UserRole, (fraction, 1.0, "over" if fraction > 1.0 else "tight" if fraction > 0.75 else "ok"))
+            color = QColor(150, 150, 150) if v.deleted else QColor(255, 140, 110) if (s is not None and s.heavy) else None
+            if color is not None:
+                for col in range(11):
+                    row.setForeground(col, QBrush(color))
+            if v.changed or v.new or v.deleted:
+                font = row.font(12)
+                font.setBold(True)
+                row.setFont(12, font)
+            t.addTopLevelItem(row)
+            if selected is not None and (v.index, (v.row or {}).get("id")) == selected:
+                pick = row
         t.setSortingEnabled(True)
         t.sortByColumn(3, Qt.DescendingOrder)
+        if pick is not None:
+            t.setCurrentItem(pick)
+        self._camera_select(pick)
+
+    def _camera_select(self, item):
+        """Fill the form from the selected row (or disable it)."""
+        view = getattr(item, "view", None)
+        self._camera_filling = True
+        editable = view is not None and not view.relative
+        for name in ("apply", "view", "delete", "reset"):
+            self.camera_buttons[name].setEnabled(editable)
+        if view is None:
+            self.camera_status.setText("")
+            self.camera_lead.setChecked(False)
+            self.camera_lead.setEnabled(False)
+            self._camera_filling = False
+            return
+        for name, box in self.camera_fields.items():
+            box.setValue(view.eye[("x", "y", "z").index(name)] if name in ("x", "y", "z") else getattr(view, name))
+        self.camera_tick.setValue(int(view.tick))
+        self.camera_buttons["delete"].setText("Restore" if view.deleted else "Delete")
+        self.camera_buttons["reset"].setEnabled(bool(view.changed or view.deleted) and not view.new)
+        self.camera_lead.setEnabled(bool(view.needs_lead))
+        self.camera_lead.setChecked(bool(view.lead_ok))
+        self.camera_status.setText(("Relative camera (it follows a focus object): not editable yet. " if view.relative else "")
+                                   + ("Waiting for Lead: this change is not baked until Lead clears it. " if view.waiting else "")
+                                   + ("Original: tick %d, eye (%.2f, %.2f, %.2f), yaw %.1f, pitch %.1f, fov %.1f." % (view.source["tick"], *view.source["eye"], view.source["yaw"], view.source["pitch"],
+                                                                                                                      view.source["fov"]) if view.source else "A new key."))
+        self._camera_filling = False
+
+    def camera_form_fields(self):
+        """The fields as typed: eye, yaw / pitch / roll, fov, duration, tick."""
+        f = self.camera_fields
+        return {"eye": [f["x"].value(), f["y"].value(), f["z"].value()], "yaw": f["yaw"].value(), "pitch": f["pitch"].value(), "roll": f["roll"].value(), "fov": f["fov"].value(),
+                "duration": f["duration"].value(), "tick": self.camera_tick.value()}
+
+    def selected_camera_view(self):
+        item = self.camera_tree.currentItem()
+        return getattr(item, "view", None)
+
+    def set_camera_note(self, text):
+        self.camera_status.setText(text)
 
     def _camera_clicked(self, item, _column=0):
+        self._camera_select(item)
         self.cameraKeyActivated.emit(float(getattr(item, "arrive", 0.0)))
 
     # -- issues
@@ -3389,6 +3524,7 @@ class MainWindow(QMainWindow):
         d.haloCopyRequested.connect(self.slot_arg(lambda: self._copy_halo()))
         d.haloPasteRequested.connect(self.slot_arg(lambda: self._report(self.state.paste_halo(self.state.selection))))
         d.heroChanged.connect(self.slot_arg(lambda hero: self._report(self.state.set_hero(self.state.selection, hero))))
+        d.lightsChanged.connect(self.slot_arg(lambda lights: self._report(self.state.set_dynamic_lights(self.state.selection, lights))))
         d.hiddenChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_cutscene_hidden(self.state.selection, on))))
         d.drawOffChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_draw_off(self.state.selection, on))))
         d.bakeRequested.connect(self.slot_arg(lambda req: self.bake([req])))
@@ -3406,6 +3542,7 @@ class MainWindow(QMainWindow):
         self.issues.keysActivated.connect(self.slot_arg(self._select_keys_and_focus))
         self.issues.cameraKeyActivated.connect(self.slot_arg(self._look_at_camera_key))
         self.issues.currentChanged.connect(lambda _i: self._refresh_cameras())
+        self.issues.cameraAction.connect(self.slot_arg(self._camera_action))
 
     def _act(self, text, slot, shortcut=None, glyph=None, tip=None, checkable=False, checked=False, color=None):
         a = QAction(text, self)
@@ -3477,15 +3614,18 @@ class MainWindow(QMainWindow):
         self.a_getting_started = A("Getting started", self.show_getting_started, None, "help", "The five steps of the editor")
         self.detail_group = QActionGroup(self)
         self.detail_actions = {}
-        for mode, text in (("chosen", "As chosen"), ("high", "Always high"), ("low", "Always low")):
+        for mode, text in (("auto", "Automatic (the game's rules)"), ("chosen", "As chosen per thing"), ("high", "Always high"), ("low", "Always low")):
             a = QAction(text, self)
             a.setCheckable(True)
-            a.setChecked(mode == "chosen")
-            a.setToolTip("Which detail level the 3D view draws: what you chose per thing, or every model at one level "
-                         "(only a preview: it changes nothing in the game)")
+            a.setChecked(mode == "auto")
+            a.setToolTip("Which detail level the 3D view draws: the game's own rule for characters (low past the Character LOD distance), what you chose per thing, "
+                         "or every model at one level (only a preview: it changes nothing in the game)")
             a.triggered.connect(lambda _=False, m=mode: self._run(self._set_detail_preview, m))
             self.detail_group.addAction(a)
             self.detail_actions[mode] = a
+        self.a_char_lod = A("Character LOD distance...", self.edit_character_lod, None, None,
+                            "How far a character is from the camera before the game draws its low version. One number for the whole map (default 12 wu, about 37 m)")
+        self.a_char_lod_reset = A("Reset character LOD distance", self.reset_character_lod, None, None, "Back to the game's 12 wu")
         self.a_focus = A("Focus selection", lambda: self._vp("frame_selection"), None, "focus", "Frame the selection (F in the viewport)")
         self.a_frame_all = A("Frame all", lambda: self._vp("frame_all"), None, "box", "Frame everything (Home in the viewport)")
         self.a_controls = A("Viewport controls...", lambda: self.ui.controls(self), "F1", "info")
@@ -3567,6 +3707,9 @@ class MainWindow(QMainWindow):
         dm = v.addMenu("Detail preview")
         for a in self.detail_actions.values():
             dm.addAction(a)
+        dm.addSeparator()
+        dm.addAction(self.a_char_lod)
+        dm.addAction(self.a_char_lod_reset)
         sh = v.addMenu("Show")
         for a in self.show_actions.values():
             sh.addAction(a)
@@ -4408,22 +4551,19 @@ class MainWindow(QMainWindow):
             return
         self.issues.set_issues(self.state.issues())
         self.issues.set_budget(self.state.budget(), self.state.scene.name if self.state.scene else None)
+        self._push_character_lod()
         self._refresh_cameras()
 
-    def _refresh_cameras(self, force=False):
-        """The Cameras tab: per-keyframe view cost of the current cutscene (viewstats.key_rows). Computed when the tab is on screen (about a millisecond a keyframe), and after a scene change."""
+    def _refresh_cameras(self, force=False, selected=None):
+        """The Cameras tab: every camera key of the cutscene with its edit and the view cost at the pose it arrives at (viewstats). Computed when the tab is on screen (about a millisecond a key)."""
         s = self.state
         if s is None or not (force or self.issues.cameras_visible()):
             return
         if not s.is_cutscene or s.timeline is None or self.catalog is None:
-            self.issues.set_cameras([], None)
+            self.issues.set_camera_keys([], None)
             return
-
-        def make_camera(cam):
-            from .camera import EditorCamera
-            c = EditorCamera(aspect=4.0 / 3.0)
-            c.apply_camera_state(cam, "port")
-            return c
+        from .camera import EditorCamera
+        from .timeline import CameraState
 
         def model_of(e, lod):
             try:
@@ -4431,8 +4571,80 @@ class MainWindow(QMainWindow):
             except (KeyError, ValueError):
                 return None
 
-        rows = VS.key_rows(s.timeline, self.catalog, make_camera, model_of, lambda e: int(getattr(e, "draw_lod", 0) or 0))
-        self.issues.set_cameras(rows, s.scene.name if s.scene else None)
+        items = []
+        for v in s.camera_views():
+            stats = None
+            if not v.deleted:
+                cam = EditorCamera(aspect=4.0 / 3.0)
+                cam.apply_camera_state(CameraState(tuple(v.eye), math.radians(v.yaw), math.radians(v.pitch), math.radians(v.roll), math.radians(v.fov), v.bsp, float(v.tick)), "port")
+                try:
+                    stats = VS.stats_at(s.timeline, self.catalog, cam, v.bsp, v.arrive, model_of, lambda e: int(getattr(e, "draw_lod", 0) or 0))
+                except (IndexError, KeyError, ValueError):
+                    stats = None
+            items.append({"view": v, "stats": stats})
+        if selected is None:
+            current = self.issues.selected_camera_view()
+            selected = (current.index, (current.row or {}).get("id")) if current is not None else None
+        self.issues.set_camera_keys(items, s.scene.name if s.scene else None, s.camera_originals_known, selected)
+
+    def _camera_from_view(self):
+        """The editor camera (free view) as camera key fields: OpenCE yaw / pitch / roll in degrees, the camera point's fov for the port's 4:3 picture."""
+        import numpy as np
+        from . import formats as F
+        cam = self.viewport.camera
+        f, u = cam.forward_up()
+        left = np.cross(u, f)
+        yaw, pitch, roll = F.rotation_to_angles(np.column_stack([f, left, u]))
+        fov = 2.0 * math.atan(math.tan(cam.fov * 0.5) / 0.85)
+        return {"eye": [float(x) for x in cam.position], "yaw": math.degrees(yaw), "pitch": math.degrees(pitch), "roll": math.degrees(roll),
+                "fov": max(cp.CAMERA_FOV_RANGE[0], min(cp.CAMERA_FOV_RANGE[1], math.degrees(fov)))}
+
+    def _camera_action(self, name, payload):
+        """The Cameras form: every edit goes through the state (profile rows, one undo step each); the result of Scholar's 'not the same shot' check is told in plain words."""
+        s = self.state
+        if s is None or not s.is_cutscene:
+            return
+        view = self.issues.selected_camera_view()
+        selected = None
+        try:
+            if name == "reset_scene":
+                if self.ui.choose(self, "Reset the cameras", "Put every camera key of this cutscene back to the original?", (("yes", "Reset the scene"), ("cancel", "Keep"))) == "yes":
+                    s.reset_scene_cameras()
+            elif name == "insert":
+                fields = {**self._camera_from_view(), "duration": 0.0 if view is None else view.duration}
+                check = s.insert_camera_key(s.tick, s.bsp_at_tick() if hasattr(s, "bsp_at_tick") else (view.bsp if view else 0), fields)
+                self._say_camera_check(check, "New camera key")
+            elif view is None:
+                self.say("Pick a camera key first.")
+                return
+            elif name == "apply" or name == "view":
+                fields = self.issues.camera_form_fields() if name == "apply" else {**self._camera_from_view(), "duration": view.duration, "tick": view.tick}
+                check = s.edit_camera_key(view.index, fields) if not view.new else s.edit_inserted_camera((view.row or {}).get("id"), fields)
+                self._say_camera_check(check, "Camera key")
+            elif name == "delete":
+                if view.new:
+                    s.remove_inserted_camera((view.row or {}).get("id"))
+                else:
+                    check = s.edit_camera_key(view.index, None, deleted=not view.deleted, label="Delete camera key" if not view.deleted else "Restore camera key")
+                    self._say_camera_check(check, "Camera key")
+            elif name == "reset":
+                s.reset_camera_key(view.index)
+            elif name == "lead":
+                s.approve_camera_key(view.index, (view.row or {}).get("id"), bool(payload.get("on")))
+            selected = (view.index, (view.row or {}).get("id")) if view is not None and name not in ("delete", "reset_scene") else None
+        except ValueError as error:
+            self.ui.warn(self, "Cannot set that camera", str(error))
+        self._refresh_cameras(True, selected)
+        self._push_environment()
+        self._on_tick()
+
+    def _say_camera_check(self, check, what):
+        if check is None:
+            self.say("No change.")
+        elif check.same_shot:
+            self.say(f"{what} changed. It is the same shot (the subject stays framed, the look point and the cuts stay).", 8000)
+        else:
+            self.say(f"{what} changed, but it is NOT the same shot: " + "; ".join(check.reasons) + ". It waits for Lead and is not baked until Lead clears it.", 20000)
 
     def _look_at_camera_key(self, tick):
         s = self.state
@@ -5009,8 +5221,47 @@ class MainWindow(QMainWindow):
     def _set_detail_preview(self, mode):
         self.detail_actions[mode].setChecked(True)
         self._vp("set_show_options", detail=mode)
-        self.say({"chosen": "Detail preview: as chosen per thing", "high": "Detail preview: every model in high detail",
+        self.say({"auto": "Detail preview: Automatic, the game's character rule (the triangle-line part is an estimate)",
+                  "chosen": "Detail preview: as chosen per thing", "high": "Detail preview: every model in high detail",
                   "low": "Detail preview: every model in low detail (heroes stay high, as in the game)"}[mode])
+
+    def _push_character_lod(self):
+        if self.state is not None:
+            self._vp("set_show_options", char_lod=self.state.character_lod_distance())
+
+    def edit_character_lod(self):
+        """View > Detail preview > Character LOD distance...: the ONE distance (wu, shown with metres) past which the game draws a character's low version."""
+        s = self.state
+        if s is None:
+            return
+        now = s.character_lod_distance()
+        text = self.ui.get_text(self, "Character LOD distance", f"World units (4 .. 255; now {now:g} wu = {now * charlod.WU_METERS:.0f} m; default {charlod.DEFAULT_DISTANCE:g} wu = "
+                                f"{charlod.DEFAULT_DISTANCE * charlod.WU_METERS:.0f} m):", f"{now:g}")
+        if text is None:
+            return
+        try:
+            value = float(text.strip().replace(",", "."))
+        except ValueError:
+            self.ui.warn(self, "Character LOD distance", f"'{text}' is not a number. Type world units, for example 12.")
+            return
+        try:
+            changed = s.set_character_lod_distance(value)
+        except ValueError as error:
+            self.ui.warn(self, "Character LOD distance", str(error))
+            return
+        self._push_character_lod()
+        self._refresh_panels()
+        v = s.character_lod_distance()
+        self.say(f"Character LOD distance {v:g} wu ({v * charlod.WU_METERS:.0f} m)" + ("" if changed else " (unchanged)"))
+
+    def reset_character_lod(self):
+        s = self.state
+        if s is None:
+            return
+        changed = s.set_character_lod_distance(None)
+        self._push_character_lod()
+        self._refresh_panels()
+        self.say(f"Character LOD distance back to {charlod.DEFAULT_DISTANCE:g} wu" + ("" if changed else " (it already was)"))
 
     # -- right-click menu (viewport and outliner)
     def _outliner_menu(self, pos, keys):

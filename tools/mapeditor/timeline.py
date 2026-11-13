@@ -175,6 +175,34 @@ class CutsceneTimeline:
         fov = s[6] if 0.2 <= s[6] <= 2.8 else DEFAULT_FOV
         return CameraState((s[0], s[1], s[2]), s[3], s[4], s[5], fov, key["bsp"], float(tick))
 
+    @property
+    def raw_events(self):
+        """The bin's rows as (tick, op, arg, aux, (v0 .. v7)) tuples (read only)."""
+        return self._ev
+
+    def with_cameras(self, cameras):
+        """A copy of this timeline whose CAMERA events are `cameras` (rows like raw_events): the camera edits of a profile (#319, tools/mapeditor/camera_edit.effective). Everything else
+        (actors, checkpoints, screen events) is shared with this timeline; the camera keys and the BSP switches the cameras name are rebuilt exactly as _build does."""
+        import copy
+        other = copy.copy(self)
+        merged = sorted([e for e in self._ev if e[1] == F.OP_BSP] + list(cameras), key=lambda e: e[0])
+        other._camera_events, other._cam_keys, other._cam_ticks, other._bsp_events = [], [], [], []
+        cur = [0.0] * 6 + [DEFAULT_FOV]
+        key = dict(frm=cur, to=cur, start=0.0, end=0.0)
+        bsp_ticks, bsp_values = [0], [self.start_bsp]
+        for tick, op, arg, aux, v in merged:
+            if op == F.OP_CAMERA:
+                cur = _sample(key, tick)
+                key = dict(frm=cur, to=list(v[:7]), start=float(tick), end=float(tick) + v[7], bsp=aux, tick=tick, id=arg)
+                other._cam_keys.append(key)
+                other._cam_ticks.append(tick)
+                other._camera_events.append(CameraEvent(tick, arg, aux, tuple(v[0:3]), v[3], v[4], v[5], v[6], v[7]))
+                other._note_bsp(tick, aux, bsp_ticks, bsp_values)
+            else:
+                other._note_bsp(tick, arg, bsp_ticks, bsp_values)
+        other._bsp_ticks, other._bsp_values = bsp_ticks, bsp_values
+        return other
+
     def entities_at(self, tick):
         """Every actor alive at `tick` as Entities, by object index. O(events between the nearest snapshot and the tick)."""
         tick = max(0, min(float(tick), float(self.ticks)))

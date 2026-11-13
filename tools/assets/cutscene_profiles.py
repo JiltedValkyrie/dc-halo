@@ -4,7 +4,7 @@
 Profile schema 3 (schema 1 and 2 files load transparently, a missing list means none):
   { schema, id, name, created_utc, baseline, source_fingerprint,
     actors:     [{scene, object_index, object_name, representation?, model_tag?, model_name?, variant?, lod?, cutscene_hidden?,
-                  offset?, yaw_offset?, hero?}],
+                  offset?, yaw_offset?, hero?, dynamic_lights?}],
     placements: [{kind, block_index, name?, model_tag, pos:[x,y,z], representation?, cull_distance?, disabled?, lod?,
                   cutscene_hidden?, offset?, yaw_offset?, halo?}],
     spawns:     [{id, encounter, squad, disabled?, model_tag?, model_name?, lod?}] }
@@ -35,6 +35,12 @@ hero (actors only): 'on' | 'off' (absent = the rules): the 'Hero shadow' checkbo
   (the Chief, Keyes, Johnson, the speaking pilot, engineer and crew: src/shadow.c shadow_character_class); 'on' puts this actor on it (a hostile
   or an extra too, never Cortana), 'off' takes it off. A Dreamcast budget choice, OpenCE has one shadow rule. Baked as cinematics.bin OP_HERO
   (aux 1 on / 2 off), src/cinematic.c actor->shadow_hero, src/level.c placement_t.shadow_hero. Actors only: gameplay characters have no profile row.
+
+character_lod_distance (profile-wide, #321): ONE number of world units (4 .. 255; absent or 0 = the game's 12): the distance past which a character that is not a hero or movie star
+  draws its low version (src/level.c ACTOR_LOW_DISTANCE). Not per actor (the per-actor `lod` high / low overrides it). Baked into map.bin's pad word in 1/16 wu (export_map_info.py).
+
+dynamic_lights (actors only, #318): 'off' = the actor takes no dynamic lights in the cutscene (it keeps the baked room glow); absent = Automatic (lit by nearby lights). No default
+  by name: the player picks the characters (Chief, Cortana, ...). A Dreamcast frame-time departure (OpenCE lights every object). Baked as cinematics.bin OP_LIGHTS (op 45, aux 1).
 
 offset / yaw_offset (actors and placements): nudge an object that sits in a bad spot on the Dreamcast. `offset` is [dx, dy, dz]
   world units added to the position (0.1 wu steps, at most OFFSET_MAX each), `yaw_offset` degrees added to the yaw (1 degree
@@ -219,6 +225,31 @@ def normalize_hero(value) -> str | None:
     raise ValueError(f"unknown hero {value!r}")
 
 
+def normalize_dynamic_lights(value) -> str | None:
+    """#318: None / '' / 'auto' / 'automatic' -> None (Automatic: lit by nearby lights); 'off' / False -> 'off' (the actor keeps the room's glow only). No other value."""
+    if value is None or str(value).strip().lower() in ("", "auto", "automatic"):
+        return None
+    if value is False or str(value).strip().lower() == "off":
+        return "off"
+    raise ValueError(f"unknown dynamic_lights {value!r} (automatic or off)")
+
+
+CHARACTER_LOD_DEFAULT = 12.0       # src/level.c ACTOR_LOW_DISTANCE: what an absent / 0 `character_lod_distance` means
+CHARACTER_LOD_RANGE = (4.0, 255.0)  # wu; map.bin holds it in 1/16 wu (64 .. 4080, tools/assets/export_map_info.py char_lod16)
+
+
+def normalize_character_lod_distance(value) -> float | None:
+    """#321: the profile's ONE universal character LOD distance (wu): None / 0 / '' -> None (the game's default 12); else a number within 4 .. 255, rounded to 0.1. ValueError otherwise."""
+    if value is None or value is False or value == "" or value == 0:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"character_lod_distance {value!r} must be a number of world units")
+    v = float(value)
+    if v != v or not CHARACTER_LOD_RANGE[0] <= v <= CHARACTER_LOD_RANGE[1]:
+        raise ValueError(f"character_lod_distance {value!r} must be 0 (the default {CHARACTER_LOD_DEFAULT:g}) or {CHARACTER_LOD_RANGE[0]:g} .. {CHARACTER_LOD_RANGE[1]:g} world units")
+    return round(v, 1) + 0.0
+
+
 def hero_code(row) -> int:
     """The binary OP_HERO aux (0 rules / 1 on / 2 off) of a profile row; an unknown value is the rules (the validator reports it)."""
     try:
@@ -353,6 +384,8 @@ def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
         out["placements"] = []
     if not isinstance(out.get("spawns"), list):
         out["spawns"] = []
+    if out.get("character_lod_distance") in (None, 0, 0.0, ""):
+        out.pop("character_lod_distance", None)
     for row in (*out["actors"], *out["placements"], *out["spawns"]):
         if isinstance(row, dict) and "lod" in row and row["lod"] in (None, "", "auto", "Auto"):
             row.pop("lod")
@@ -379,6 +412,8 @@ def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
             row.pop("cutscene_hidden", None)
         if isinstance(row, dict) and row.get("hero") in (None, "", "auto", "Auto"):
             row.pop("hero", None)
+        if isinstance(row, dict) and str(row.get("dynamic_lights", "")).strip().lower() in ("", "auto", "automatic"):
+            row.pop("dynamic_lights", None)
         if isinstance(row, dict):
             if row.get("offset") in (None, [0, 0, 0], [0.0, 0.0, 0.0]):
                 row.pop("offset", None)
@@ -407,15 +442,16 @@ def clear_actor_override(profile: dict, scene: str, object_index: int) -> None:
 def set_actor_override(profile: dict, scene: str, object_index: int, object_name: str,
                        model_tag: int | None, variant: int | None, representation: str | None,
                        model_name: str | None = None, *, lod: str | None = None, hidden: bool = False,
-                       offset=None, yaw_offset=None, hero: str | None = None) -> None:
+                       offset=None, yaw_offset=None, hero: str | None = None, dynamic_lights: str | None = None) -> None:
     clear_actor_override(profile, scene, object_index)
     rep = normalize_representation(representation)
     level = normalize_lod(lod)
     hidden = bool(hidden)
     move, turn = normalize_offset(offset), normalize_yaw_offset(yaw_offset)
     force = normalize_hero(hero)
+    lights = normalize_dynamic_lights(dynamic_lights)
     # Empty values mean source behaviour; avoid filling a profile with no-op overrides.
-    if model_tag is not None or variant is not None or rep is not None or level is not None or hidden or move or turn or force:
+    if model_tag is not None or variant is not None or rep is not None or level is not None or hidden or move or turn or force or lights:
         row = {"scene": scene, "object_index": int(object_index), "object_name": object_name}
         if rep is not None:
             row["representation"] = rep
@@ -429,6 +465,8 @@ def set_actor_override(profile: dict, scene: str, object_index: int, object_name
             row["yaw_offset"] = turn
         if force:
             row["hero"] = force
+        if lights:
+            row["dynamic_lights"] = lights
         if model_tag is not None:
             row["model_tag"] = int(model_tag)
             if model_name:
@@ -437,6 +475,166 @@ def set_actor_override(profile: dict, scene: str, object_index: int, object_name
             row["variant"] = int(variant)
         profile["actors"].append(row)
     profile["actors"] = sorted(profile["actors"], key=lambda r: (SCENES.index(r["scene"]), r["object_index"]))
+
+
+# ------------------------------------------------------------------------------------------------------ camera keyframes (#319)
+# Profile rows that change a cutscene's CAMERA events (cinematics.bin op 2: eye, yaw / pitch / roll, fov, duration; src/cinematic.c sample_camera lerps the Euler angles from the camera
+# as it is to this key over `duration` ticks, 0 = a cut). `cameras` edit / delete / retime the scene's existing keys; `camera_inserts` add keys. Absent = the source camera. Units in
+# the profile are the editor's: wu, DEGREES, ticks. build_cinematics.apply_camera_overrides applies them to the compiled events (no runtime change: the runtime plays whatever CAMERA
+# events the bin holds). OpenCE has no such edit (a camera is the scenario's camera point): a user departure, per key, marked in the editor.
+#   cameras:        [{scene, index, tick0, tick?, eye?, yaw?, pitch?, roll?, fov?, duration?, deleted?, needs_lead?, lead_ok?}]
+#                   index = the key's ordinal among the scene's CAMERA events in the bin (what the editor's Cameras list shows); tick0 = its tick in the SOURCE bin, the staleness check.
+#   camera_inserts: [{scene, tick, bsp, eye, yaw, pitch, roll, fov, duration, needs_lead?, lead_ok?}]
+# needs_lead: Scholar's rule (2026-11-12): the edit may change who is framed or where the look points (a "not the same shot"), or the scene is camera-critical; the bake does NOT apply it
+# until Lead clears it (lead_ok: true). A shot that only changes distance, height or move speed carries neither flag and is applied.
+CAMERA_FIELDS = ("tick", "eye", "yaw", "pitch", "roll", "fov", "duration")
+CAMERA_EYE_MAX = 100000.0      # wu per axis (a sanity bound; the largest map is about 2,000)
+CAMERA_ANGLE_MAX = 720.0       # degrees: yaw / pitch / roll
+CAMERA_FOV_RANGE = (11.5, 160.0)   # degrees: src/cinematic.c camera_at keeps 0.2 - 2.8 rad
+CAMERA_DURATION_MAX = 3600.0   # ticks (two minutes)
+CAMERA_TICK_MAX = 65535        # the DCCI scene row's tick range
+
+
+def _camera_number(value, name, lo, hi, digits):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"camera {name} {value!r} must be a number")
+    v = float(value)
+    if v != v or v in (float("inf"), float("-inf")) or not lo <= v <= hi:
+        raise ValueError(f"camera {name} {value!r} must be within {lo:g} .. {hi:g}")
+    return round(v, digits) + 0.0
+
+
+def normalize_camera_fields(fields: dict) -> dict:
+    """The camera edit fields that are present, validated and rounded: eye [x, y, z] wu (0.01), yaw / pitch / roll degrees (0.01), fov degrees (0.1), duration ticks (0.1), tick (whole).
+    Raises ValueError on a bad value or an unknown key. An absent key stays absent."""
+    out = {}
+    unknown = set(fields) - set(CAMERA_FIELDS)
+    if unknown:
+        raise ValueError(f"unknown camera field {sorted(unknown)[0]!r}")
+    for name in ("yaw", "pitch", "roll"):
+        if name in fields:
+            v = _camera_number(fields[name], name, -CAMERA_ANGLE_MAX, CAMERA_ANGLE_MAX, 2)
+            if name != "pitch":
+                v = round(((v + 180.0) % 360.0) - 180.0, 2) + 0.0   # yaw and roll are stored in [-180, 180): the port lerps Euler angles the short way, so 200 and -160 are one angle
+            out[name] = v
+    if "eye" in fields:
+        eye = fields["eye"]
+        try:
+            parts = list(eye)
+        except TypeError:
+            raise ValueError(f"camera eye {eye!r} must be three numbers") from None
+        if len(parts) != 3:
+            raise ValueError(f"camera eye {eye!r} must be three numbers")
+        out["eye"] = [_camera_number(p, "eye", -CAMERA_EYE_MAX, CAMERA_EYE_MAX, 2) for p in parts]
+    if "fov" in fields:
+        out["fov"] = _camera_number(fields["fov"], "fov", CAMERA_FOV_RANGE[0], CAMERA_FOV_RANGE[1], 1)
+    if "duration" in fields:
+        out["duration"] = _camera_number(fields["duration"], "duration", 0.0, CAMERA_DURATION_MAX, 1)
+    if "tick" in fields:
+        t = fields["tick"]
+        if isinstance(t, bool) or not isinstance(t, (int, float)) or float(t) != float(t) or not 0 <= float(t) <= CAMERA_TICK_MAX:
+            raise ValueError(f"camera tick {t!r} must be a whole number within 0 .. {CAMERA_TICK_MAX}")
+        out["tick"] = int(round(float(t)))
+    return out
+
+
+def camera_override(profile: dict, scene: str, index: int) -> dict:
+    for row in profile.get("cameras", []):
+        if row.get("scene") == scene and int(row.get("index", -1)) == int(index):
+            return row
+    return {}
+
+
+def clear_camera_override(profile: dict, scene: str, index: int) -> None:
+    rows = [r for r in profile.get("cameras", []) if not (r.get("scene") == scene and int(r.get("index", -1)) == int(index))]
+    if rows:
+        profile["cameras"] = rows
+    else:
+        profile.pop("cameras", None)
+
+
+def set_camera_override(profile: dict, scene: str, index: int, tick0: int, fields: dict, *, deleted: bool = False, needs_lead: bool = False, lead_ok: bool = False) -> dict:
+    """Replace the edit row of one key. `fields` is what differs from the source (normalize_camera_fields); nothing different and not deleted = no row (the key is the source's).
+    Returns the row (or {})."""
+    clear_camera_override(profile, scene, index)
+    values = normalize_camera_fields(fields)
+    if not values and not deleted:
+        return {}
+    row = {"scene": scene, "index": int(index), "tick0": int(tick0), **values}
+    if deleted:
+        row["deleted"] = True
+    if needs_lead:
+        row["needs_lead"] = True
+        if lead_ok:
+            row["lead_ok"] = True
+    profile.setdefault("cameras", []).append(row)
+    profile["cameras"] = sorted(profile["cameras"], key=lambda r: (SCENES.index(r["scene"]), r["index"]))
+    return row
+
+
+def camera_inserts(profile: dict, scene: str | None = None) -> list:
+    return [r for r in profile.get("camera_inserts", []) if scene is None or r.get("scene") == scene]
+
+
+def add_camera_insert(profile: dict, scene: str, tick: int, bsp: int, fields: dict, *, needs_lead: bool = False, lead_ok: bool = False) -> dict:
+    """A new camera key at `tick` (all of eye / yaw / pitch / roll / fov / duration given). Several inserts may share a tick (a cut then a move, like the source pairs)."""
+    values = normalize_camera_fields({**fields, "tick": tick})
+    missing = [k for k in ("eye", "yaw", "pitch", "roll", "fov", "duration") if k not in values]
+    if missing:
+        raise ValueError(f"a new camera key needs {', '.join(missing)}")
+    row = {"scene": scene, "tick": values.pop("tick"), "bsp": int(bsp), **values}
+    if needs_lead:
+        row["needs_lead"] = True
+        if lead_ok:
+            row["lead_ok"] = True
+    profile.setdefault("camera_inserts", []).append(row)
+    return row
+
+
+def remove_camera_insert(profile: dict, row: dict) -> None:
+    rows = [r for r in profile.get("camera_inserts", []) if r is not row]
+    if rows:
+        profile["camera_inserts"] = rows
+    else:
+        profile.pop("camera_inserts", None)
+
+
+def camera_row_applies(row: dict) -> bool:
+    """A camera row is baked unless it waits for Lead (needs_lead and not lead_ok)."""
+    return not row.get("needs_lead") or bool(row.get("lead_ok"))
+
+
+def _check_camera_rows(profile: dict, issues: list) -> None:
+    for row in profile.get("cameras", []):
+        where = f"camera {row.get('scene')} #{row.get('index')}"
+        try:
+            if row.get("scene") not in SCENES or isinstance(row.get("index"), bool) or not isinstance(row.get("index"), int) or row["index"] < 0:
+                raise ValueError("a camera row names a scene and a key number")
+            normalize_camera_fields({k: row[k] for k in CAMERA_FIELDS if k in row})
+        except (TypeError, ValueError) as error:
+            issues.append(_issue(ERROR, "camera_invalid", f"{where}: {error}", where))
+            continue
+        _camera_note(row, where, "camera key", issues)
+    for row in profile.get("camera_inserts", []):
+        where = f"new camera {row.get('scene')} @ tick {row.get('tick')}"
+        try:
+            if row.get("scene") not in SCENES or isinstance(row.get("bsp"), bool) or not isinstance(row.get("bsp"), int) or row["bsp"] < 0:
+                raise ValueError("a new camera key names a scene and a BSP")
+            values = normalize_camera_fields({k: row[k] for k in CAMERA_FIELDS if k in row})
+            missing = [k for k in ("eye", "yaw", "pitch", "roll", "fov", "duration", "tick") if k not in values]
+            if missing:
+                raise ValueError(f"missing {', '.join(missing)}")
+        except (TypeError, ValueError) as error:
+            issues.append(_issue(ERROR, "camera_invalid", f"{where}: {error}", where))
+            continue
+        _camera_note(row, where, "new camera key", issues)
+
+
+def _camera_note(row: dict, where: str, what: str, issues: list) -> None:
+    if not camera_row_applies(row):
+        issues.append(_issue(WARNING, "camera_needs_lead", f"{where}: waiting for Lead (a 'not the same shot' or a camera-critical scene): it is NOT baked until Lead clears it", where))
+    else:
+        issues.append(_issue(INFO, "camera_set", f"{where}: the {what} is changed from the source (user departure: OpenCE plays the scenario's camera point)" + (" - deleted" if row.get("deleted") else ""), where))
 
 
 def placement_override(profile: dict, kind: str, block_index: int) -> dict:
@@ -1151,6 +1349,15 @@ def _check_draw_off(row, key, issues: list):
     return value
 
 
+def _check_dynamic_lights(row, key, issues: list):
+    """The row's dynamic_lights ('off' / None), or False (an ERROR issue added) when it is neither."""
+    try:
+        return normalize_dynamic_lights(row.get("dynamic_lights"))
+    except (TypeError, ValueError):
+        issues.append(_issue(ERROR, "dynamic_lights_unknown", f"unknown dynamic_lights {row.get('dynamic_lights')!r} for {key} (automatic or off)", key))
+        return False
+
+
 def _check_hero(row, key, issues: list):
     """The row's hero ('on' / 'off' / None), or False (an ERROR issue added) when it is not one of them."""
     try:
@@ -1228,6 +1435,11 @@ def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
         return
     if hero:
         issues.append(_issue(INFO, "actor_hero", f"{key} is a shadow hero {hero.upper()} in {scene} (user departure: the shadow volume list is forced)", key))
+    lights = _check_dynamic_lights(row, key, issues)
+    if lights is False:
+        return
+    if lights:
+        issues.append(_issue(INFO, "actor_lights_off", f"{key} takes no dynamic lights in {scene} (user departure: OpenCE lights every object; it keeps the room's glow only)", key))
     moved = _check_offset(row, key, issues)
     if moved is False:
         return
@@ -1267,7 +1479,7 @@ def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
         found = _card_issue(ctx, status, effective, (key,), f" ({scene})")
         if found:
             issues.append(found)
-    if rep is None and model_tag is None and variant is None and level is None and not hidden and not hero and not move and not turn:
+    if rep is None and model_tag is None and variant is None and level is None and not hidden and not hero and not lights and not move and not turn:
         issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default everywhere)", key))
 
 
@@ -1464,6 +1676,18 @@ def check_profile(profile: dict, ctx: ProfileContext | None = None, assets: Path
     seen_spawns = set()
     for row in spawns:
         _check_spawn(row, ctx, issues, seen_spawns)
+    if "character_lod_distance" in profile:
+        try:
+            if normalize_character_lod_distance(profile["character_lod_distance"]) is not None:
+                issues.append(_issue(INFO, "character_lod_set", f"the character LOD distance is {profile['character_lod_distance']:g} wu instead of {CHARACTER_LOD_DEFAULT:g} "
+                                     "(user departure: the rule is the port's own, OpenCE lowers by projected size)"))
+        except ValueError as error:
+            issues.append(_issue(ERROR, "character_lod_invalid", str(error)))
+    for name in ("cameras", "camera_inserts"):
+        if name in profile and not isinstance(profile[name], list):
+            issues.append(_issue(ERROR, "profile_format", f"'{name}' must be a list"))
+            profile = {**profile, name: []}
+    _check_camera_rows(profile, issues)
     # whole-scene checks need the replay of the built event stream
     if ctx.cinematics is not None and profile["actors"]:
         created = {s: set() for s in range(len(ctx.cinematics["scenes"]))}

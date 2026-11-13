@@ -64,6 +64,7 @@ import halotags as ht
 import recorded_paths as rp
 from convert_campaign import scripted_sound_durations, DEVFX_KEYS, silent_conversation_durations
 from cutscene_profiles import normalize_representation, lod_code, hero_code, row_offset
+import camera_overrides   # #319: the profile's camera edits, applied to the compiled events
 
 
 def dynlight_off(row) -> bool:
@@ -2216,6 +2217,7 @@ class Compiler:
         events = [(0, BSP, first_camera[3], 0, *([0.0] * 8)),
                   (0, CAMERA, first_camera[2], first_camera[3], *first_camera[4:11], 0.0), *self.events]
         events = sorted((event for event in events if event[0] <= self.tick and event[1]), key=lambda event: event[0])
+        events, camera_edits = camera_overrides.apply(events, self.profile, name, round(self.tick), map_name=self.map_name)   # #319: no runtime change, the bin just holds the edited keys
         # x10's glory_halo keeps its source lifetime (CE fidelity plan Phase E, 2026-10-21): autumn_glory_1 creates it at tick 60 and
         # destroys it at 440 (hs_runtime.c hs_evaluate_sleep: sleeps 180 + 100 + 100 after the create), as the camera starts its 375 tick
         # move to autumn_glory_1f. The 2026-10-14 Dreamcast shift that kept it to 680 (the pre-roll counted from the first moving camera)
@@ -2234,7 +2236,8 @@ class Compiler:
         report = dict(name=name, duration_seconds=self.tick / 30, events=len(events), cameras=len(cameras),
                       peak_static_actors=self.peak, scripts=sorted(self.visited),
                       approximations=dict(sorted(self.approximations.items())),
-                      attached_dialogue_actors=len(self.speakers))
+                      attached_dialogue_actors=len(self.speakers), source_cameras=camera_edits["source_cameras"],
+                      camera_edits={k: camera_edits[k] for k in ("applied", "refused", "ignored", "inserted", "deleted")})
         active, recording_tokens, by_bsp, bsp = {}, {}, {}, first_camera[3]
         for event in events:
             _, op, arg, aux, *_ = event
@@ -2426,6 +2429,9 @@ def main(argv=None):
     for report in reports:
         print(f"{report['name']}: {report['events']} events, {report['cameras']} camera keys, "
               f"{report['duration_seconds']:.1f}s, peak {report['peak_static_actors']} static actors")
+        for what, lines in (("CAMERA EDIT", report["camera_edits"]["applied"]), ("CAMERA EDIT REFUSED", report["camera_edits"]["refused"]), ("CAMERA EDIT IGNORED", report["camera_edits"]["ignored"])):
+            for line in lines:
+                print(f"  {what}: {line}", flush=True)
     print(f"{len(blob)} bytes -> {campaign / 'cinematics.bin'}; {len(paths)} bytes of biped paths; "
           f"{len(compiler.vpaths)} vehicle paths, {len(vpath_bytes)} bytes")
 

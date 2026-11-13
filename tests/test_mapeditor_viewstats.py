@@ -144,8 +144,8 @@ class Numbers(unittest.TestCase):
         self.assertIn("world 20,605", text[1])
         self.assertIn("Chunks 542/775", text[2])
         self.assertIn("Lights -", text[3])                    # no light data yet
-        self.assertTrue(text[4].endswith("HEAVY"))
-        self.assertFalse(VS.ViewStats(world_tris=100).lines()[4].endswith("HEAVY"))
+        self.assertTrue(text[5].endswith("HEAVY"))
+        self.assertFalse(VS.ViewStats(world_tris=100).lines()[5].endswith("HEAVY"))
 
 
 ASSETS = ROOT / "assets_build" / "d20"
@@ -197,13 +197,13 @@ class D20Table(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_the_renderer_overlay_and_dock_use_it(self):
         renderer, overlay, app = read("tools/mapeditor/render/renderer.py"), read("tools/mapeditor/render/overlay.py"), read("tools/mapeditor/app.py")
-        self.assertIn('"detail": "chosen", "cost": True}', renderer)
+        self.assertIn('"detail": "auto", "cost": True, "char_lod": 12.0}', renderer)
         self.assertIn("def view_cost(self, camera):", renderer)
-        self.assertIn("viewstats.view_stats(camera, self.bsp, self._drawn_entities(), model_of, self.draw_lod", renderer)
+        self.assertIn("viewstats.view_stats(camera, self.bsp, self._drawn_entities(), self._cost_model_of, self.draw_lod", renderer)
         self.assertIn('renderer.show.get("cost")', overlay)
         self.assertIn("stats = renderer.view_cost(camera)", overlay)
         self.assertIn('self.addTab(cpage, "Cameras")', app)
-        self.assertIn("VS.key_rows(", app)
+        self.assertIn("VS.stats_at(", app)
         self.assertIn("self.a_view_cost", app)
         self.assertIn('self._vp("set_show_options", cost=bool(on))', app)
         self.assertIn("cameraKeyActivated", app)

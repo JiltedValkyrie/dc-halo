@@ -34,6 +34,7 @@ import copy
 import json
 import math
 import time
+import uuid
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -43,6 +44,8 @@ ensure_asset_tools()
 import cutscene_profiles as cp  # noqa: E402
 
 from . import readout  # noqa: E402
+from . import camera_edit as CE  # noqa: E402
+from . import charlod  # noqa: E402
 from .catalog import context_entities  # noqa: E402
 from .gameplay import LAYERS, LAYER_TITLE, pickup_kind  # noqa: E402
 
@@ -53,6 +56,10 @@ LOD_LABEL = {None: "Auto", "high": "High", "low": "Low"}
 LOD_PLAIN = {None: "Automatic", "high": "Always high", "low": "Always low"}
 HERO_PLAIN = {None: "Automatic", "on": "Always a hero", "off": "Never a hero"}
 HERO_IDS = {"auto": None, "on": "on", "off": "off"}   # the combo's ids -> the profile value
+LIGHTS_PLAIN = {None: "Automatic", "off": "Off"}       # Dynamic lights (#318): Automatic = lit by nearby lights; no default by name, she picks the characters
+LIGHTS_IDS = {"auto": None, "off": "off"}
+LIGHTS_NOTE = ("Automatic: lit by nearby lights. Off: this one keeps the room's glow only, no moving light on it. Uses less CPU. Select several characters (Ctrl or Shift in the list) "
+               "to set them together.")
 LOD_IDS = {"auto": None, "high": "high", "low": "low"}
 # src/level.c HERO_MODELS: these keep their high version whatever the editor says (tests pin the list against level.c)
 HERO_MODELS = ("characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced", "characters\\captain\\captain", "characters\\cyborg\\cyborg",
@@ -130,6 +137,14 @@ def _row_hero(row) -> "str | None":
     """A profile row's Hero shadow choice (None = the rules); a value the validator would reject reads as the rules."""
     try:
         return cp.normalize_hero((row or {}).get("hero"))
+    except (TypeError, ValueError):
+        return None
+
+
+def _row_lights(row) -> "str | None":
+    """A profile row's Dynamic lights choice (None = Automatic); a value the validator would reject reads as Automatic."""
+    try:
+        return cp.normalize_dynamic_lights((row or {}).get("dynamic_lights"))
     except (TypeError, ValueError):
         return None
 
@@ -338,6 +353,7 @@ class SharedFields:
     hero: Field = field(default_factory=lambda: Field(False))      # cutscene actors: Hero shadow None rules / 'on' / 'off' / MIXED (disabled: why not)
     halo: Field = field(default_factory=lambda: Field(False))      # placements: glow disc dict (see cp.normalize_halo) or None, or MIXED
     nodraw: Field = field(default_factory=lambda: Field(False))    # placements: 'Draw: off (still in game)' (True/False/MIXED)
+    lights: Field = field(default_factory=lambda: Field(False))    # cutscene actors: Dynamic lights None Automatic / 'off' / MIXED (disabled: why not)
     lod_tiers: tuple = ()            # ((tier name, 'all' | 'some' | 'none'), ...) for TIER_NAMES over the selection's models; () unknown
 
     @property
@@ -351,6 +367,8 @@ class SharedFields:
             names.add("nodraw")
         if self.hero.visible:
             names.add("hero")
+        if self.lights.visible:
+            names.add("lights")
         if self.representation.visible:
             names.add("representation")
         if self.lod.visible:
@@ -409,6 +427,7 @@ class OutlinerItem:
     cutscene_hidden: bool = False    # actors / placements: 'Hide in cutscene' (a cutscene does not draw it)
     draw_off: bool = False           # placements: 'Draw: off (still in game)'
     hero: "str | None" = None        # cutscene actors: the Hero shadow choice (None the rules, 'on', 'off')
+    lights: "str | None" = None      # cutscene actors: Dynamic lights (None Automatic, 'off')
 
     @property
     def model_short(self) -> str:
@@ -529,17 +548,17 @@ class _Command:
         self.label, self.changes, self.whole, self.coalesce, self.stamp = label, changes, whole, coalesce, stamp
 
 
-CONTENT_PARTS = ("actors", "placements", "spawns")
+CONTENT_PARTS = ("actors", "placements", "spawns", "cameras", "camera_inserts")   # a camera edit is an edit like any other (#319): it must show as unsaved
 
 
 def profile_content(profile) -> tuple:
     """Canonical comparable content of a profile: its override rows only (not ids, names, fingerprints). Spawn rows count too
     (a disabled or re-modelled AI spawn is an edit like any other)."""
     if not profile:
-        return tuple(() for _ in CONTENT_PARTS)
+        return tuple(() for _ in range(len(CONTENT_PARTS) + 1))
     up = cp.upgrade_profile(profile)
     return tuple(tuple(sorted(json.dumps(r, sort_keys=True) for r in up.get(part, []) if isinstance(r, dict)))
-                 for part in CONTENT_PARTS)
+                 for part in CONTENT_PARTS) + (((json.dumps(up["character_lod_distance"]),) if "character_lod_distance" in up else ()),)   # #321: the one universal LOD distance counts too
 
 
 @dataclass
@@ -584,6 +603,7 @@ class EditorState:
         self.ctx_generation = 0
         self._undo, self._redo = [], []
         self._card_cache = {}
+        self._cam_cache = None
         self._issue_cache = None
         self._pinned_cache = None
         self._saved_cache = None
@@ -681,6 +701,7 @@ class EditorState:
         self.scene = ref
         self.tick = 0
         self._timeline, self._lives = None, {}
+        self._cam_cache = None
         if ref.kind == "level":
             ents = list(self.catalog.placements(ref.bsp))
             gameplay = getattr(self.catalog, "gameplay", None)
@@ -696,6 +717,178 @@ class EditorState:
         self._order = [e.key for e in ents]
         self.selection = [k for k in self.selection if k in self._base]
         self._other_scenes.pop(ref.name, None)
+
+    # ------------------------------------------------------------------------------------------------- camera keyframes (#319 B)
+    def _scene_camera_rows(self):
+        name = self.scene.name if self.scene is not None else None
+        return ([r for r in self.profile.get("cameras", []) if r.get("scene") == name], [r for r in self.profile.get("camera_inserts", []) if r.get("scene") == name])
+
+    def source_camera_keys(self) -> list:
+        """The scene's unedited camera keys (radians): the report the last bake wrote (source_cameras), else the bin's own cameras (originals_known False)."""
+        if self._timeline is None or self.scene is None:
+            return []
+        got = self.catalog.source_cameras(self.scene.name) if hasattr(self.catalog, "source_cameras") else None
+        return got if got is not None else CE.source_from_events(self._timeline.raw_events)
+
+    @property
+    def camera_originals_known(self) -> bool:
+        return bool(self._timeline is not None and self.scene is not None and hasattr(self.catalog, "source_cameras") and self.catalog.source_cameras(self.scene.name) is not None)
+
+    def _effective_timeline(self):
+        tl = self._timeline
+        if tl is None:
+            return None
+        rows, inserts = self._scene_camera_rows()
+        if not rows and not inserts:
+            return tl
+        sig = (self.scene.name, json.dumps([rows, inserts], sort_keys=True))
+        hit = self._cam_cache
+        if hit is not None and hit[0] == sig and hit[2] is tl:
+            return hit[1]
+        cameras, _report = CE.effective(self.source_camera_keys(), self.profile, self.scene.name, tl.ticks)
+        eff = tl.with_cameras(cameras)
+        self._cam_cache = (sig, eff, tl)
+        return eff
+
+    def camera_views(self) -> list:
+        """camera_edit.KeyView rows of the scene: the source keys with their edits, deleted keys, new keys."""
+        if self._timeline is None:
+            return []
+        return CE.key_views(self.source_camera_keys(), self.profile, self.scene.name)
+
+    def camera_subjects(self, tick):
+        """[(label, world point)]: the actors alive at `tick` a shot frames (people and vehicles, not scenery); a mid-body point."""
+        if self._timeline is None:
+            return []
+        out = []
+        for e in self._timeline.entities_at(min(max(0.0, float(tick)), float(self._timeline.ticks))):
+            if e.source == "cutscene" and not e.context and e.kind in ("biped", "vehicle", "unit") and e.model_tag is not None:
+                out.append((e.label or e.key, (e.position[0], e.position[1], e.position[2] + 0.3)))
+        return out
+
+    def camera_map_id(self):
+        return getattr(getattr(self.catalog, "paths", None), "map_id", None)
+
+    def _camera_check(self, source, edited, *, is_new=False, deleted=False):
+        arrive = edited["tick"] + max(0.0, edited["duration"])
+        return CE.shot_check(source, edited, self.camera_subjects(arrive), critical=CE.is_critical(self.camera_map_id(), self.scene.name), is_new=is_new, deleted=deleted)
+
+    def edit_camera_key(self, index, fields=None, *, deleted=None, label="Edit camera key") -> "CE.Check | None":
+        """Change one SOURCE camera key (profile `cameras` row): `fields` = the fields to set (degrees / wu / ticks; those equal to the source are dropped), `deleted` True / False,
+        both None = no change. Runs Scholar's 'not the same shot' check on the result and stores needs_lead on the row (an earlier Lead approval is cleared by any further edit).
+        Returns the Check, or None when nothing changed or the key is not editable (relative camera)."""
+        views = {v.index: v for v in self.camera_views() if v.index is not None}
+        view = views.get(int(index))
+        if view is None or view.relative:
+            return None
+        row = dict(view.row or {})
+        keep = {k: row[k] for k in cp.CAMERA_FIELDS if k in row}
+        keep.update(fields or {})
+        src = view.source
+        norm = cp.normalize_camera_fields(keep)
+        norm = {k: v for k, v in norm.items() if (tuple(v) if k == "eye" else v) != (tuple(src[k]) if k == "eye" else src[k])}
+        is_deleted = bool(row.get("deleted")) if deleted is None else bool(deleted)
+        edited = {k: (list(src[k]) if k == "eye" else src[k]) for k in cp.CAMERA_FIELDS}
+        edited.update(norm)
+        check = self._camera_check(src, edited, deleted=is_deleted)
+        new = copy.deepcopy(self.profile)
+        cp.set_camera_override(new, self.scene.name, int(index), src["tick"], norm, deleted=is_deleted, needs_lead=not check.same_shot, lead_ok=False)
+        return check if self._commit_cameras(label, new) else None
+
+    def reset_camera_key(self, index) -> bool:
+        new = copy.deepcopy(self.profile)
+        cp.clear_camera_override(new, self.scene.name, int(index))
+        return self._commit_cameras("Reset camera key", new)
+
+    def reset_scene_cameras(self) -> bool:
+        new = copy.deepcopy(self.profile)
+        new["cameras"] = [r for r in new.get("cameras", []) if r.get("scene") != self.scene.name]
+        new["camera_inserts"] = [r for r in new.get("camera_inserts", []) if r.get("scene") != self.scene.name]
+        for name in ("cameras", "camera_inserts"):
+            if not new[name]:
+                new.pop(name)
+        return self._commit_cameras("Reset the scene's cameras", new)
+
+    def insert_camera_key(self, tick, bsp, fields) -> "CE.Check":
+        """A new camera key (all of eye / yaw / pitch / roll / fov / duration). Judged by Scholar's rule: a new cut is 'not the same shot' and waits for Lead."""
+        values = cp.normalize_camera_fields({**fields, "tick": tick})
+        check = self._camera_check(None, {k: values[k] for k in cp.CAMERA_FIELDS}, is_new=True)
+        new = copy.deepcopy(self.profile)
+        row = cp.add_camera_insert(new, self.scene.name, int(tick), int(bsp), fields, needs_lead=not check.same_shot)
+        row["id"] = uuid.uuid4().hex[:8]
+        self._commit_cameras("Insert camera key", new)
+        return check
+
+    def edit_inserted_camera(self, row_id, fields) -> "CE.Check | None":
+        new = copy.deepcopy(self.profile)
+        row = next((r for r in new.get("camera_inserts", []) if r.get("id") == row_id), None)
+        if row is None:
+            return None
+        values = cp.normalize_camera_fields({**{k: row[k] for k in cp.CAMERA_FIELDS if k in row}, **fields})
+        row.update(values)
+        check = self._camera_check(None, {k: row[k] for k in cp.CAMERA_FIELDS}, is_new=True)
+        row.pop("lead_ok", None)
+        if check.same_shot:
+            row.pop("needs_lead", None)
+        else:
+            row["needs_lead"] = True
+        return check if self._commit_cameras("Edit new camera key", new) else None
+
+    def remove_inserted_camera(self, row_id) -> bool:
+        new = copy.deepcopy(self.profile)
+        rows = [r for r in new.get("camera_inserts", []) if r.get("id") != row_id]
+        if len(rows) == len(new.get("camera_inserts", [])):
+            return False
+        if rows:
+            new["camera_inserts"] = rows
+        else:
+            new.pop("camera_inserts", None)
+        return self._commit_cameras("Remove new camera key", new)
+
+    def approve_camera_key(self, index=None, row_id=None, on=True) -> bool:
+        """Lead's clearance of a 'not the same shot' key (profile `lead_ok`): the bake applies it from then on. Any later edit of the key clears it again."""
+        new = copy.deepcopy(self.profile)
+        scene = self.scene.name
+        rows = [r for r in new.get("cameras", []) if r.get("scene") == scene and index is not None and int(r.get("index", -1)) == int(index)]
+        rows += [r for r in new.get("camera_inserts", []) if row_id is not None and r.get("id") == row_id]
+        if not rows or not rows[0].get("needs_lead"):
+            return False
+        if on:
+            rows[0]["lead_ok"] = True
+        else:
+            rows[0].pop("lead_ok", None)
+        return self._commit_cameras("Lead approves a camera key" if on else "Withdraw Lead's approval", new)
+
+    def _commit_cameras(self, label, new_profile) -> bool:
+        if (new_profile.get("cameras"), new_profile.get("camera_inserts")) == (self.profile.get("cameras"), self.profile.get("camera_inserts")):
+            return False
+        self._replace_profile(label, new_profile)
+        self._cam_cache = None
+        if self.autosave:
+            self._autosave()
+        return True
+
+    def character_lod_distance(self) -> float:
+        """The universal character LOD distance in wu (profile `character_lod_distance`; the game's 12 when absent): the Automatic detail preview and the bake use it (#321)."""
+        try:
+            return cp.normalize_character_lod_distance(self.profile.get("character_lod_distance")) or charlod.DEFAULT_DISTANCE
+        except ValueError:
+            return charlod.DEFAULT_DISTANCE
+
+    def set_character_lod_distance(self, value) -> bool:
+        """Set the ONE character LOD distance (wu; None / 0 = back to the default). ValueError for a bad value. One whole-profile undo step; False when nothing changed."""
+        v = cp.normalize_character_lod_distance(value)
+        if (self.profile.get("character_lod_distance") or None) == v:
+            return False
+        new = copy.deepcopy(self.profile)
+        if v is None:
+            new.pop("character_lod_distance", None)
+        else:
+            new["character_lod_distance"] = v
+        self._replace_profile("Character LOD distance" if v is not None else "Reset the character LOD distance", new)
+        if self.autosave:
+            self._autosave()
+        return True
 
     def set_layers(self, **layers) -> None:
         """Switch gameplay layers of the level view on/off (View > Show); hidden layers leave the viewport, Outliner and
@@ -723,7 +916,8 @@ class EditorState:
 
     @property
     def timeline(self):
-        return self._timeline
+        """The scene's timeline WITH the profile's camera edits (#319); the actors and everything else are the source timeline's."""
+        return self._effective_timeline()
 
     @property
     def ticks(self) -> int:
@@ -743,13 +937,13 @@ class EditorState:
     def bsp_at_tick(self) -> "int | None":
         if self.scene is None:
             return None
-        return self._timeline.bsp_at(self.tick) if self._timeline is not None else self.scene.bsp
+        return self.timeline.bsp_at(self.tick) if self._timeline is not None else self.scene.bsp
 
     def camera_at_tick(self):
-        return self._timeline.camera_at(self.tick) if self._timeline is not None else None
+        return self.timeline.camera_at(self.tick) if self._timeline is not None else None
 
     def bsp_markers(self) -> list:
-        return [t for t, _ in self._timeline.bsp_events] if self._timeline is not None else []
+        return [t for t, _ in self.timeline.bsp_events] if self._timeline is not None else []
 
     def camera_markers(self) -> list:
         return [e.tick for e in self._timeline.camera_events] if self._timeline is not None else []
@@ -762,6 +956,7 @@ class EditorState:
         e.override = cp.normalize_representation(row.get("representation")) if row else None
         e.lod = _row_lod(row)
         e.hero = _row_hero(row) if e.source == "cutscene" else None
+        e.lights = _row_lights(row) if e.source == "cutscene" else None
         e.cutscene_hidden = bool(row.get("cutscene_hidden")) if row and e.source != "gameplay" else False
         e.draw_off = bool(row.get("draw_off")) if row and e.source == "placement" else False
         if e.source == "placement" and not e.cutscene_hidden:
@@ -1073,7 +1268,7 @@ class EditorState:
         return e.model_tag if e is not None else None
 
     def _make_row(self, key, rep, model_tag, variant, before, *, cull=KEEP, disabled=KEEP, lod=KEEP, hidden=KEEP,
-                  offset=KEEP, yaw_offset=KEEP, hero=KEEP, halo=KEEP, draw_off=KEEP):
+                  offset=KEEP, yaw_offset=KEEP, hero=KEEP, halo=KEEP, draw_off=KEEP, lights=KEEP):
         """The profile row for `key` with these values (None when everything is Default), built by cutscene_profiles.
         Placement-only fields (`cull`, `disabled`), `lod`, `hidden`, `offset`, `yaw_offset` and `halo` default to what `before`
         holds (KEEP), so a representation edit never drops a draw distance, a LOD choice, an offset or a glow and the other way round."""
@@ -1091,6 +1286,8 @@ class EditorState:
             yaw_offset = (before or {}).get("yaw_offset")
         if hero is KEEP:
             hero = _row_hero(before)
+        if lights is KEEP:
+            lights = _row_lights(before)
         if e.source == "cutscene":
             name = self.ctx.objects[e.object_index].get("name", e.label) if e.object_index is not None and \
                 e.object_index < len(self.ctx.objects) else e.label
@@ -1098,7 +1295,7 @@ class EditorState:
             if model_tag is not None and not mname:
                 mname = self.catalog.model_name(model_tag)
             cp.set_actor_override(scratch, e.scene, e.object_index, name, model_tag, variant, rep, mname, lod=lod, hidden=hidden,
-                                  offset=offset, yaw_offset=yaw_offset, hero=hero)
+                                  offset=offset, yaw_offset=yaw_offset, hero=hero, dynamic_lights=lights)
             return scratch["actors"][0] if scratch["actors"] else None
         if cull is KEEP:
             cull = (before or {}).get("cull_distance")
@@ -1459,6 +1656,40 @@ class EditorState:
                                    (before or {}).get("model_tag"), (before or {}).get("variant"), before, hero=hero)
             if after == before:
                 result.skipped.append((key, "already " + HERO_PLAIN[hero].lower()))
+                continue
+            changes[key] = (before, after)
+            result.changed.append(key)
+        self._apply_changes(result.label, changes)
+        return result
+
+    def _lights_skip(self, e) -> "str | None":
+        """Why Dynamic lights does not apply to a resolved entity (None: it does)."""
+        if e is None:
+            return "unknown item"
+        if e.source != "cutscene":
+            return "Only people and things in a cutscene have this switch: gameplay lighting follows the OBJECT LIGHTING option."
+        if e.model_tag is None:
+            return "It has no model, so nothing is lit."
+        return None
+
+    def set_dynamic_lights(self, keys, lights) -> OpResult:
+        """Dynamic lights (profile dynamic_lights, #318) for cutscene actors: None Automatic (lit by nearby lights), 'off' = it keeps the baked room glow only (src/level.c: OP_LIGHTS, the
+        bake is build_cinematics). A Dreamcast frame-time choice (OpenCE lights every object). There is no default by name: she picks the characters, one or a multi-selection.
+        Automatic may always be set (it is the reset)."""
+        lights = cp.normalize_dynamic_lights(lights)
+        result = OpResult("Dynamic lights " + LIGHTS_PLAIN[lights].lower())
+        changes = {}
+        for key in self._clean(keys):
+            e = self.lookup(key)
+            why = self._lights_skip(e)
+            if why:
+                result.skipped.append((key, why))
+                continue
+            before = self._row_copy(key)
+            after = self._make_row(key, cp.normalize_representation((before or {}).get("representation")),
+                                   (before or {}).get("model_tag"), (before or {}).get("variant"), before, lights=lights)
+            if after == before:
+                result.skipped.append((key, "already " + LIGHTS_PLAIN[lights].lower()))
                 continue
             changes[key] = (before, after)
             result.changed.append(key)
@@ -2044,6 +2275,17 @@ class EditorState:
             why = " ".join(dict.fromkeys(hero_skips))
             hero_f = Field(True, False, None, why, tuple((i, label, False, why) for i, label, _, _ in hero_choices))
 
+        # -- dynamic lights: cutscene actors
+        lights_skips = [self._lights_skip(e) for e in ents]
+        lit = [e for e, why in zip(ents, lights_skips) if why is None]
+        lights_choices = tuple((i, LIGHTS_PLAIN[v], True, "") for i, v in LIGHTS_IDS.items())
+        if lit:
+            note = LIGHTS_NOTE + (" The other selected things are skipped." if len(lit) < n else "")
+            lights_f = Field(True, True, common(e.lights for e in lit), note, lights_choices)
+        else:
+            why = " ".join(dict.fromkeys(lights_skips))
+            lights_f = Field(True, False, None, why, tuple((i, label, False, why) for i, label, _, _ in lights_choices))
+
         # -- offset: actors and placements. value = [dx, dy, dz, yaw], each an axis value or MIXED
         move_skips = [self._offset_skip(e) for e in ents]
         movers = [e for e, why in zip(ents, move_skips) if why is None]
@@ -2073,7 +2315,7 @@ class EditorState:
                 bake_all = Field(True, False, 0, blocked[0].reason)
         return SharedFields(n, header, sources, mixed_sources, info, extras, representation, shown, model_f, variant_f,
                             cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f, offset_f, hero_f, halo_f,
-                            nodraw=nodraw_f, lod_tiers=self._tier_rows(ents) if lod_f.visible else ())
+                            nodraw=nodraw_f, lights=lights_f, lod_tiers=self._tier_rows(ents) if lod_f.visible else ())
 
     # ------------------------------------------------------------------------------------------------ outliner
     def outliner_items(self) -> list:

@@ -1414,6 +1414,17 @@ class Catalog:
         return [name for i, name in enumerate(F.EDITOR_SCENES) if i < len(held) and held[i][1] > 0]
 
     @_locked
+    def source_cameras(self, scene):
+        """The scene's UNEDITED camera keys (radians, dicts with index / tick / camera_id / bsp / eye / yaw / pitch / roll / fov / duration / relative) from campaign/cinematics_report.json
+        (build_cinematics writes them before it applies the profile's camera edits), or None when the bin was built before that and the bin's own cameras are all there is (#319)."""
+        cache = self.__dict__.setdefault("_source_cameras", {})
+        if "report" not in cache:
+            path = self.paths.file("campaign/cinematics_report.json")
+            doc = F.load_json(path, None) if path.exists() else None
+            cache["report"] = {row.get("name"): row.get("source_cameras") for row in (doc or {}).get("scenes", []) if isinstance(row, dict)}
+        return cache["report"].get(scene)
+
+    @_locked
     def timeline(self, scene, source_defaults=True):
         """The scene's CutsceneTimeline ('x10'|'x20'|'x30'). `source_defaults=False` shows the baked bin as built (its
         model / variant / representation overrides included); the default shows the source (inventory) values."""

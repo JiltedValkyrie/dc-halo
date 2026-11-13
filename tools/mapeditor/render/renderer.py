@@ -28,6 +28,7 @@ from . import shaders as S
 from .cards import card_quads
 from .geometry import aabbs_visible, frustum_planes, project_points, spheres_visible
 from ..catalog import READY
+from .. import charlod
 from .gpu import (INSTANCE_DTYPE, INSTANCE_STRIDE, TRANSLUCENT_KINDS, BspGL, Targets, TextureStore, marker_mesh, mesh_from_model,
                   voidp)
 
@@ -120,12 +121,14 @@ class Renderer:
         self.samples = samples
         self.catalog = None
         self.bsp = None
+        self._auto_lod = (np.zeros(3), 12.0, False)   # Detail preview 'auto': the eye, the Character LOD distance and the triangle-line state of the last frame
+        self._auto_sig = None
         self.entities = []
         self.selection = set()
         self.hover = None
         self.mode = "lit"
         self.show = {"grid": True, "bsp": True, "labels": "selected", "bounds": False, "cards_as_cards": True,
-                     "game_view": False, "context": True, "cinematic": False, "detail": "chosen", "cost": True}
+                     "game_view": False, "context": True, "cinematic": False, "detail": "auto", "cost": True, "char_lod": 12.0}
         self.texture_budget = 0.05  # seconds of texture decode/upload per frame; the rest streams in over the next frames
         self.pilot = False          # looking through a cinematic camera: no grid or axes, the picture is what the game draws
         self.exposure = 1.0
@@ -445,30 +448,56 @@ class Renderer:
         says what it cannot mirror). Cached per pose and per entity set, so a still camera costs nothing."""
         from .. import viewstats
         key = (tuple(np.round(camera.position, 3)), round(camera.yaw, 5), round(camera.pitch, 5), round(camera.roll, 5), round(camera.fov, 5), round(camera.aspect, 4),
-               getattr(self, "_entity_version", 0), id(self.bsp), bool(self.show["bsp"]), self.show.get("detail"), bool(self.show["context"]), bool(self.show["game_view"]), len(self.entities))
+               getattr(self, "_entity_version", 0), id(self.bsp), bool(self.show["bsp"]), self.show.get("detail"), bool(self.show["context"]), bool(self.show["game_view"]), len(self.entities), self._auto_lod[2], round(float(self.show.get("char_lod") or 0), 2))
         hit = getattr(self, "_cost_cache", None)
         if hit is not None and hit[0] == key:
             return hit[1]
 
-        def model_of(e, lod):
-            try:
-                return self.catalog.model(int(e.model_tag), int(e.variant or 0), lod, e.source == "cutscene") if self.catalog is not None else None
-            except (KeyError, ValueError):
-                return None
-
-        stats = viewstats.view_stats(camera, self.bsp, self._drawn_entities(), model_of, self.draw_lod, bool(self.show["bsp"]))
+        stats = viewstats.view_stats(camera, self.bsp, self._drawn_entities(), self._cost_model_of, self.draw_lod, bool(self.show["bsp"]))
         self._cost_cache = (key, stats)
         return stats
 
     def draw_lod(self, e) -> int:
-        """Geometry level to draw for an entity: the game's choice for it (Entity.draw_lod: far only for 'Always low' on a model
-        the game does not keep in full detail), or every model at one level with show['detail'] 'high' / 'low'."""
-        preview = self.show.get("detail", "chosen")
+        """Geometry level to draw for an entity. show['detail']: 'auto' (the default) = the game's character LOD rule at the current eye (charlod.lod_for: past the Character LOD distance, or
+        over the triangle line; a hero, a movie star and a card stay as they are; the instance's Always high / Always low wins), 'chosen' = what you chose per thing (Entity.draw_lod: far
+        only for 'Always low' on a model the game does not keep in full detail), 'high' / 'low' = every model at one level."""
+        preview = self.show.get("detail", "auto")
         if preview == "high":
             return 0
         if preview == "low":
             return 0 if getattr(e, "full_detail", False) else 1
+        if preview == "auto":
+            eye, distance, over_line = self._auto_lod
+            return charlod.lod_for(e, eye, distance, over_line)
         return int(getattr(e, "draw_lod", 0) or 0)
+
+    def _refresh_auto_lod(self, camera):
+        """Detail preview 'auto': decide which characters are low for this camera, and re-prepare the instances only when that set changes (a still camera costs nothing). The triangle line
+        uses the view's own estimate (viewstats), which has no 30 frame hold and counts the frustum only: an ESTIMATE of the game's last-frame rule."""
+        if self.show.get("detail") != "auto":
+            return
+        distance = float(self.show.get("char_lod") or charlod.DEFAULT_DISTANCE)
+        eye = np.array(camera.position, np.float64)
+        entities = self._drawn_entities()
+        over_line = False
+        if len(entities) and any(charlod.is_character(e) and e.model_tag is not None for e in entities):
+            from .. import viewstats
+            self._auto_lod = (eye, distance, False)
+            stats = viewstats.view_stats(camera, self.bsp, entities, self._cost_model_of, self.draw_lod, bool(self.show["bsp"]))
+            over_line = stats.tris > charlod.TRIS_ON
+        lows = frozenset(e.key for e in entities if charlod.lod_for(e, eye, distance, over_line))
+        self._auto_lod = (eye, distance, over_line)
+        signature = (lows, id(self.entities), len(self.entities))
+        if signature != self._auto_sig:
+            self._auto_sig = signature
+            self._dirty_entities = True
+            self._entity_version = getattr(self, "_entity_version", 0) + 1
+
+    def _cost_model_of(self, e, lod):
+        try:
+            return self.catalog.model(int(e.model_tag), int(e.variant or 0), lod, e.source == "cutscene") if self.catalog is not None else None
+        except (KeyError, ValueError):
+            return None
 
     def _drawn_entities(self):
         """The entities to draw: everything, minus the context props when they are switched off, minus what the cutscene
@@ -1145,6 +1174,7 @@ class Renderer:
         self.textures.begin_frame(self.texture_budget)
         self._tex_pending = False
         self._ensure_targets(width, height)
+        self._refresh_auto_lod(camera)
         f = self._build_frame(camera, width, height, viewport)
         self._frame = f
         self._update_flags()
@@ -1180,6 +1210,7 @@ class Renderer:
         width, height = max(int(width), 1), max(int(height), 1)
         self.textures.begin_frame(3600.0)       # picking must see every surface: no texture streaming budget
         self._ensure_targets(width, height)
+        self._refresh_auto_lod(camera)
         f = self._build_frame(camera, width, height, viewport)
         self._frame = f
         if self._id_sig != f.sig:
