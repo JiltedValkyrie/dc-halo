@@ -100,10 +100,18 @@ class PrepareTests(unittest.TestCase):
     def test_a_ready_build_python_skips_the_pip_questions_but_not_gcc(self):
         asked = []
         deps = [("pip:Pillow", "Python package Pillow"), ("mingw-gcc", "the host gcc")]
-        with patch.object(launcher, "build_env_ready", return_value=True), patch.object(launcher, "missing_build_deps", return_value=deps), \
+        with patch.object(launcher, "build_env_ready", return_value=True), patch.object(launcher, "missing_build_deps", side_effect=[deps, deps[:1]]), \
                 patch.object(launcher, "install_build_dep", side_effect=lambda name, *a: asked.append(name) or True):
-            launcher.prepare_build_env({}, lambda q: "n", lambda t: None)
+            launcher.prepare_build_env({}, lambda q: "n", lambda t: None)   # after the offers only the pip row is left: the build Python has it
         self.assertEqual(asked, ["mingw-gcc"])
+
+    def test_the_build_never_starts_with_a_prerequisite_still_missing(self):
+        # #317: a declined or failed offer stops here with one line, not after a long step
+        deps = [("ffmpeg", "FFmpeg")]
+        with patch.object(launcher, "build_env_ready", return_value=True), patch.object(launcher, "missing_build_deps", return_value=deps), \
+                patch.object(launcher, "install_build_dep", return_value=False):
+            with self.assertRaisesRegex(RuntimeError, "The build needs FFmpeg. SETUP > Get missing tools"):
+                launcher.prepare_build_env({}, lambda q: "n", lambda t: None)
 
     def test_gcc_is_offered_when_missing_and_pacman_installs_it(self):
         if os.name != "nt":
