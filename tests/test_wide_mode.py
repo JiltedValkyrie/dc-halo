@@ -47,7 +47,7 @@ class Squeeze(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             src, exe = Path(tmp) / "p.c", Path(tmp) / "p.exe"
             src.write_text(PROBE)
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), str(ROOT / "src/menu.c"), str(ROOT / "src/controls.c"),
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), str(ROOT / "src/menu.c"), str(ROOT / "src/lang.c"), str(ROOT / "src/controls.c"),
                             str(ROOT / "src/map.c"), "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split("\n")
         frames = [(4, 3), (4, 3), (768, 480)]   # 320x240, 640x480, 768x480 (the frame's width : height)

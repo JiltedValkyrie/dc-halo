@@ -132,7 +132,7 @@ int main(int argc,char **argv) {
                               b"".join(wire.frame(6, part) for part in fragments(initial)))
             second = tmp / "players.bin"
             second.write_bytes(b"".join(wire.frame(6, part) for part in fragments(populated)))
-            sources = ["tests/opence_lobby_test.c", "src/menu.c", "src/controls.c", "src/map.c",
+            sources = ["tests/opence_lobby_test.c", "src/menu.c", "src/lang.c", "src/controls.c", "src/map.c",
                        "src/net/menu_net.c", "src/net/pubaddr.c", "tests/net_aux_stub.c", "tests/directory_runtime_mock.c", "src/net/opence_lobby.c",
                        "src/net/opence_session.c", "src/net/opence_content.c"]
             if probe:

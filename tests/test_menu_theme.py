@@ -22,7 +22,7 @@ class MenuTheme(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "t.exe"
             subprocess.run([cc, "-std=c11", "-w", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/menu_theme_test.c"),
-                            *[str(ROOT / "src" / s) for s in ("menu_draw.c", "menu_widgets.c", "menu_sink_frame.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c")],
+                            *[str(ROOT / "src" / s) for s in ("menu_draw.c", "menu_widgets.c", "menu_sink_frame.c", "font.c", "menu.c", "lang.c", "controls.c", "map.c", "video_costs.c")],
                             "-o", str(exe), "-lm"], check=True, env=env)
             result = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

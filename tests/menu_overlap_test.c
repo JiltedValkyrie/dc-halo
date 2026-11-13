@@ -29,20 +29,23 @@ static text_t texts[512]; static int text_count;
 
 typedef struct { int x, y, w, h; } chip_t;
 static chip_t chips[64]; static int chip_count;
+static int dump;   /* MENU_TEXT_DUMP set: every rect, text and glow the sink gets, one line each (F-LANG-TABLE: tests/test_lang.py compares a baseline build with this one) */
 static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {   /* the card's chips (0x99324858 off, MW_ACCENT on; 12 to 30 px tall, the rules and slider bars are not) */
     (void)u;
+    if (dump) printf("R %d %d %d %d %08lx\n", x, y, w, h, (unsigned long)argb);
     if ((argb == 0x99324858u || argb == MW_ACCENT) && h >= 12 && h <= 30 && w > 12 && chip_count < 64) chips[chip_count++] = (chip_t){ x, y, w, h };
 }
 static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; return font_width_scaled(font_of[f], s, pct); }
 static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {
     (void)u; (void)argb;
+    if (dump) printf("T %d %d %d %d %08lx %s\n", (int)f, x, b, pct, (unsigned long)argb, s);
     if (text_count < 512) {
         text_t *t = &texts[text_count++];
         t->font = f; t->x = x; t->base = b; t->pct = pct; t->width = rec_width(NULL, f, s, pct);
         snprintf(t->text, sizeof(t->text), "%s", s);
     }
 }
-static void rec_glow(void *u, int x, int y, int w, int h) { (void)u; (void)x; (void)y; (void)w; (void)h; }
+static void rec_glow(void *u, int x, int y, int w, int h) { (void)u; if (dump) printf("G %d %d %d %d\n", x, y, w, h); }
 static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow, NULL, NULL };
 static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "FINAL"; }
 
@@ -70,6 +73,7 @@ static void check_page(const menu_t *m, int wide) {
     for (int music = 0; music < (m->page == PAGE_TITLE ? 3 : 1); music++) {   /* F-MP-VERSION: on the title the footer's music status sits left of the version: ready, "Music unavailable", "Music muted" */
         info.music_ready = music != 1; info.music_muted = music == 2;
         text_count = 0; chip_count = 0;
+        if (dump) printf("PAGE %d [%s] music %d\n", (int)m->page, what, music);
         menu_draw_page(&sink, m, &info);
         states++;
         analyse(wide);
@@ -106,6 +110,7 @@ static void analyse(int wide) {
 
 int main(int argc, char **argv) {
     menu_dev_image = 1;   /* the dev images' DEBUG / COMPARE / TOOLS tabs are laid out too (2026-10-27) */
+    dump = getenv("MENU_TEXT_DUMP") != NULL;
     if (argc < 2 || font_load(argv[1]) != 0) { fprintf(stderr, "usage: menu_overlap_test fonts.pak\n"); return 2; }
     static menu_t m;
     {   /* the detector itself: two texts one line apart overlap, a text across a chip too, a text off the screen; clear texts do not */

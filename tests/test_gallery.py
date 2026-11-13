@@ -35,7 +35,7 @@ def model_names(m):
 
 class HostTests(unittest.TestCase):
     def test_policy(self):
-        self.assertIn("gallery_test: ok", build_and_run("gallery_test.c", ["menu.c", "controls.c", "map.c"]))
+        self.assertIn("gallery_test: ok", build_and_run("gallery_test.c", ["menu.c", "lang.c", "controls.c", "map.c"]))
 
     def test_profile_names_every_video_knob(self):
         # a new video_t field must be put at its top value (or kept as the player's display) by gallery_video_profile

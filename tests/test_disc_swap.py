@@ -112,7 +112,8 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("disc ==", prompt.replace("mi->disc", ""))   # no disc id comparison: the dev image holds every map
         self.assertIn("#define DISC_SWAP_PROMPT 1", prompt)
         self.assertIn("if (!DISC_SWAP_PROMPT) return 1;", prompt)
-        self.assertIn("INSERT DISC %u", prompt)
+        self.assertIn("snprintf(stage, sizeof(stage), T(STR_DISC_INSERT), disc);", prompt)   # F-LANG-TABLE: the text is src/lang_en.json's
+        self.assertIn('"c": "\\"INSERT DISC %u\\""', (ROOT / "src/lang_en.json").read_text(encoding="utf-8"))
 
     def test_single_image_rule(self):
         """Her ruling (2026-10-26): the GDemu / emulator image never asks for a disc. disc_single_image = every map's map.bin present (the map table's

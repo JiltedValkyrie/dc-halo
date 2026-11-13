@@ -58,7 +58,7 @@ class Wiring(unittest.TestCase):
         self.assertEqual(vmu.count("vmu_screen_effective(screens, i)"), 3)   # show, loadout (any), loadout tick, animated, animate
         self.assertIn("vmu_screen_name(vmu_screen_effective(m->vmu_screen, i))", draw)
         self.assertIn('c.status = "VMU 1 is the first found, port A first.";', draw)   # Gouache 11-03: the card foot, every row
-        self.assertIn('"For testers."', read("menu.c"))
+        self.assertIn('STR(VMU_TESTERS_NOTE, "For testers.")', read("lang_en.inc"))   # the note: src/lang_en.json (F-LANG-TABLE)
 
     def test_logo_at_title_loading_and_insert_disc(self):
         self.assertIn("vmu_logo_all();   /* F-VMU-LOADOUT: once per stage, written only on an LCD not showing it yet */", read("loading.c"))

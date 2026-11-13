@@ -22,14 +22,14 @@ class Recordings(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "t.exe"
             subprocess.run([cc, "-std=c11", "-w", "-DHOST_SETTINGS", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/recordings_test.c"),
-                            *[str(ROOT / "src" / s) for s in ("menu.c", "settings.c", "controls.c", "map.c", "video_costs.c")], "-o", str(exe), "-lm"], check=True, env=env)
+                            *[str(ROOT / "src" / s) for s in ("menu.c", "lang.c", "settings.c", "controls.c", "map.c", "video_costs.c")], "-o", str(exe), "-lm"], check=True, env=env)
             result = subprocess.run([str(exe)], capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_one_vmu_block(self):
         size = int(re.search(r"#define SETTINGS_SIZE (\d+)", HEADER).group(1))
-        self.assertEqual(364, size)   # bytes 334 ARMOUR, 335..342 NAME: UI-09, 343 FILTER (#155), 344 WEAPON SHAKE (#173), 345..360 FLASHLIGHT bindings (#276), 361-362 BRIGHTNESS / CONTRAST, 363 the SH4DER subset's On / Off byte
-        self.assertEqual(492, 128 + size)   # vmu_pkg_build: 128 B header, no icon, no eyecatch
+        self.assertEqual(365, size)   # byte 364 LANGUAGE (F-LANG-TABLE); bytes 334 ARMOUR, 335..342 NAME: UI-09, 343 FILTER (#155), 344 WEAPON SHAKE (#173), 345..360 FLASHLIGHT bindings (#276), 361-362 BRIGHTNESS / CONTRAST, 363 the SH4DER subset's On / Off byte
+        self.assertEqual(493, 128 + size)   # vmu_pkg_build: 128 B header, no icon, no eyecatch
         self.assertLessEqual(128 + size, 512)
 
     def test_marked_at_the_campaign_movie_only(self):

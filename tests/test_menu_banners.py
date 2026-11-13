@@ -125,7 +125,7 @@ class Tool(unittest.TestCase):
             pak.write_bytes(bmb.pack(rows))
             exe = Path(tmp) / "menu_banner_test.exe"
             env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
-            sources = ("menu_draw.c", "menu_widgets.c", "menu_sink_frame.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c")
+            sources = ("menu_draw.c", "menu_widgets.c", "menu_sink_frame.c", "font.c", "menu.c", "lang.c", "controls.c", "map.c", "video_costs.c")
             subprocess.run([cc, "-std=c11", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
                             "-I", str(SH4ZAM), str(ROOT / "tests" / "menu_banner_test.c"), *[str(ROOT / "src" / s) for s in sources], "-o", str(exe), "-lm"],
                            check=True, env=env)

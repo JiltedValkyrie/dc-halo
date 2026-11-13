@@ -65,10 +65,10 @@ class ControlsTests(unittest.TestCase):
         self.assertIn("controls_ui_test: ok", self.run_c("controls_ui_test.c", []))
 
     def test_menu_and_remap(self):
-        self.run_c("menu_test.c", ["menu.c", "controls.c", "map.c"])
+        self.run_c("menu_test.c", ["menu.c", "lang.c", "controls.c", "map.c"])
 
     def test_settings_blob(self):
-        self.run_c("settings_test.c", ["settings.c", "menu.c", "controls.c", "map.c"])
+        self.run_c("settings_test.c", ["settings.c", "menu.c", "lang.c", "controls.c", "map.c"])
 
     def test_menu_widgets(self):
         self.assertIn("menu_widgets_test: ok", self.run_c("menu_widgets_test.c", ["menu_widgets.c"]))

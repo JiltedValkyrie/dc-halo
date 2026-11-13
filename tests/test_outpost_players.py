@@ -29,7 +29,7 @@ class Players(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             exe = Path(t) / "t.exe"
             subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(sh4zam_include()), str(ROOT / "tests/outpost_players_test.c"),
-                            *[str(ROOT / "src" / s) for s in ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c")], "-o", str(exe), "-lm"], check=True)
+                            *[str(ROOT / "src" / s) for s in ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "lang.c", "controls.c", "map.c", "video_costs.c")], "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn("outpost_players_test: ok", out.stdout)

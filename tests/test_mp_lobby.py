@@ -17,7 +17,7 @@ class MpLobbyHost(unittest.TestCase):
         include = Path(os.environ.get("SH4ZAM", str(ROOT / "third_party/sh4zam"))) / "include"
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "mp_lobby.exe"
-            sources = ["menu.c", "controls.c", "map.c"]
+            sources = ["menu.c", "lang.c", "controls.c", "map.c"]
             if draw:
                 sources += ["menu_draw.c", "menu_widgets.c", "font.c", "video_costs.c"]
             tag = "mp_lobby_draw" if draw else "mp_lobby"
