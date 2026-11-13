@@ -792,14 +792,28 @@ class EditorState:
         keep.update(fields or {})
         src = view.source
         norm = cp.normalize_camera_fields(keep)
-        norm = {k: v for k, v in norm.items() if (tuple(v) if k == "eye" else v) != (tuple(src[k]) if k == "eye" else src[k])}
+        rounded = cp.normalize_camera_fields({k: src[k] for k in cp.CAMERA_FIELDS})     # the source as the form shows it (0.01 wu / degree, 0.1 fov): a form value equal to it is no edit (#324)
+        norm = {k: v for k, v in norm.items() if (tuple(v) if k == "eye" else v) not in ((tuple(src[k]) if k == "eye" else src[k]), (tuple(rounded[k]) if k == "eye" else rounded[k]))}
         is_deleted = bool(row.get("deleted")) if deleted is None else bool(deleted)
+        if row and norm == {k: row[k] for k in cp.CAMERA_FIELDS if k in row} and is_deleted == bool(row.get("deleted")):
+            return None     # #324: the same numbers again (Apply values after Set from this view): no edit, so Lead's approval and the undo stack stay as they are
         edited = {k: (list(src[k]) if k == "eye" else src[k]) for k in cp.CAMERA_FIELDS}
         edited.update(norm)
         check = self._camera_check(src, edited, deleted=is_deleted)
         new = copy.deepcopy(self.profile)
         cp.set_camera_override(new, self.scene.name, int(index), src["tick"], norm, deleted=is_deleted, needs_lead=not check.same_shot, lead_ok=False)
         return check if self._commit_cameras(label, new) else None
+
+    def camera_key_state(self, index=None, row_id=None):
+        """The CameraState a key stands for (its own eye / look / fov at its tick, radians), edits included: what 'look through this key' shows (#324). The timeline sampled at the key's
+        arrive tick is not that pose when the next key cuts the sweep short or the sweep has not finished. None for a deleted or relative key, or when it is not found."""
+        from .timeline import CameraState
+        for v in self.camera_views():
+            if (index is not None and v.index == int(index)) or (row_id is not None and (v.row or {}).get("id") == row_id and v.index is None):
+                if v.deleted or v.relative:
+                    return None
+                return CameraState(tuple(float(x) for x in v.eye), math.radians(v.yaw), math.radians(v.pitch), math.radians(v.roll), math.radians(v.fov), int(v.bsp), float(v.tick))
+        return None
 
     def reset_camera_key(self, index) -> bool:
         new = copy.deepcopy(self.profile)

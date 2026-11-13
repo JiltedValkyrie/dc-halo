@@ -2653,6 +2653,7 @@ class IssuesPanel(QTabWidget):
         self.camera_status.setText(text)
 
     def _camera_clicked(self, item, _column=0):
+        self.camera_tree.setCurrentItem(item)          # the window reads the key from the current item (selected_camera_view)
         self._camera_select(item)
         self.cameraKeyActivated.emit(float(getattr(item, "arrive", 0.0)))
 
@@ -3363,6 +3364,7 @@ class MainWindow(QMainWindow):
         self._playing = False
         self._loop = False
         self._pilot = False
+        self._pilot_key = None            # (key index, insert row id, tick) of the Cameras-list key the Pilot camera looks through (#324)
         self._bake_busy = False
         self._status_cache = ""
         self._wanted_map = None
@@ -4647,10 +4649,14 @@ class MainWindow(QMainWindow):
             self.say(f"{what} changed, but it is NOT the same shot: " + "; ".join(check.reasons) + ". It waits for Lead and is not baked until Lead clears it.", 20000)
 
     def _look_at_camera_key(self, tick):
+        """Click a key in the Cameras list: the timeline goes to where it arrives and the Pilot camera looks through THE KEY (its own numbers, edits included), not through the timeline
+        sampled there (#324: a sweep the next key cuts short never reaches its own pose, so the sample was the old view)."""
         s = self.state
         if s is None or not s.is_cutscene:
             return
-        s.set_tick(int(tick))
+        view = self.issues.selected_camera_view()
+        s.set_tick(int(min(float(tick), float(s.ticks))))
+        self._pilot_key = None if view is None else (view.index, (view.row or {}).get("id"), int(s.tick))
         self.set_pilot(True)
 
     def _set_show_all_models(self, on):
@@ -5759,8 +5765,17 @@ class MainWindow(QMainWindow):
         else:
             self._vp("look_through", None)
 
+    def _pilot_key_state(self):
+        """The CameraState of the key the user clicked, while the playhead is still where that click put it (any other tick looks through the timeline again)."""
+        key = getattr(self, "_pilot_key", None)
+        s = self.state
+        if key is None or s is None or int(s.tick) != key[2]:
+            self._pilot_key = None
+            return None
+        return s.camera_key_state(key[0], key[1])
+
     def _look_through(self):
-        cam = self.state.camera_at_tick()
+        cam = self._pilot_key_state() or self.state.camera_at_tick()
         self._vp("look_through", cam)
         if cam is None:
             self.say("No shot camera has started yet at this tick.")

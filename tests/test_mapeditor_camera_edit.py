@@ -187,6 +187,30 @@ class StateApi(TS.StateCase):
         self.assertTrue(s.camera_views()[2].waiting)
         self.assertFalse(s.approve_camera_key(index=4, on=True))                        # nothing to approve on an untouched key
 
+    def test_324_apply_values_with_the_same_numbers_keeps_leads_approval(self):
+        """#324: Set from this view, tick 'Lead has approved', Apply values: the form sends back the numbers the key already has, which is no edit, so the approval stays."""
+        s = self.state
+        s.edit_camera_key(2, {"yaw": 90.0})
+        s.approve_camera_key(index=2, on=True)
+        v = s.camera_views()[2]
+        form = {"eye": list(v.eye), "yaw": v.yaw, "pitch": v.pitch, "roll": v.roll, "fov": v.fov, "duration": v.duration, "tick": v.tick}
+        self.assertIsNone(s.edit_camera_key(2, form))                                   # nothing changed: no new undo step
+        self.assertTrue(self.rows()[0]["lead_ok"])
+        self.assertFalse(s.camera_views()[2].waiting)
+
+    def test_324_looking_through_a_key_shows_the_keys_own_pose(self):
+        """#324: the Pilot camera sampled the timeline at the key's arrive tick: a sweep that the next key cuts short (x20: tick 195 + 180 > the key at 295) never reaches its own pose there,
+        so after an edit the pilot still showed (nearly) the old view. The key's own numbers are the pose to look through."""
+        s = self.state
+        s.edit_camera_key(2, {"eye": [9.0, 0.0, 1.0], "yaw": 90.0})
+        pose = s.camera_key_state(2)
+        self.assertEqual(tuple(pose.eye), (9.0, 0.0, 1.0))
+        self.assertAlmostEqual(math.degrees(pose.yaw), 90.0, places=3)
+        self.assertEqual((pose.bsp, pose.tick), (0, 45.0))
+        self.assertIsNone(s.camera_key_state(3))                                        # a relative (focus) camera: no own pose
+        s.edit_camera_key(2, None, deleted=True, label="Delete camera key")
+        self.assertIsNone(s.camera_key_state(2))                                        # a deleted key has none
+
     def test_a_subject_leaving_the_frame_comes_from_the_alive_actors(self):
         s = self.state
         s.camera_subjects = lambda tick: [("grunt", (20.0, 0.0, 1.3))]                 # source key 2: eye (10, 0, 2), yaw 28.65 degrees: the grunt is inside its picture
@@ -343,6 +367,25 @@ class RealEdit(unittest.TestCase):
         self.assertEqual(st.profile.get("cameras"), None)
         np.testing.assert_allclose(next(c.eye for c in st.timeline.camera_events if c.tick == 530), v.eye, atol=0.01)
 
+    def test_324_x20_the_edited_key_is_looked_through_at_its_own_pose(self):
+        st = self.state("x20")
+        v = next(x for x in st.camera_views() if x.tick == 195)                            # a 180 tick sweep, cut short by the key at 295
+        new_eye = [v.eye[0] + 3.0, v.eye[1], v.eye[2] + 1.0]
+        st.edit_camera_key(v.index, {"eye": new_eye, "yaw": v.yaw + 20.0})
+        st.approve_camera_key(v.index, None, True)
+        v2 = next(x for x in st.camera_views() if x.index == v.index)
+        form = {"eye": list(v2.eye), "yaw": v2.yaw, "pitch": v2.pitch, "roll": v2.roll, "fov": v2.fov, "duration": v2.duration, "tick": v2.tick}
+        self.assertIsNone(st.edit_camera_key(v.index, form))                               # Apply values: the same numbers
+        self.assertTrue(next(x for x in st.camera_views() if x.index == v.index).lead_ok)
+        pose = st.camera_key_state(v.index)
+        np.testing.assert_allclose(pose.eye, new_eye, atol=0.01)
+        for k in st.camera_views():                                                         # every key of the scene (cut and move keys): its own numbers
+            if not k.relative and not k.deleted:
+                own = st.camera_key_state(k.index)
+                np.testing.assert_allclose([*own.eye, math.degrees(own.yaw), math.degrees(own.pitch), own.fov], [*k.eye, k.yaw, k.pitch, math.radians(k.fov)], atol=1e-6)
+        sampled = st.timeline.camera_at(v.arrive)
+        self.assertGreater(float(np.linalg.norm(np.asarray(sampled.eye) - np.asarray(new_eye))), 1.0)   # the timeline sample at the arrive tick is NOT the key (the cause)
+
     def test_x20_is_camera_critical_so_the_same_edit_waits_for_lead(self):
         st = self.state("x20")
         v = next(x for x in st.camera_views() if x.tick == 195)
@@ -353,6 +396,11 @@ class RealEdit(unittest.TestCase):
 
 
 class Wiring(unittest.TestCase):
+    def test_324_the_window_looks_through_the_key_not_the_timeline_sample(self):
+        app = (ROOT / "tools" / "mapeditor" / "app.py").read_text(encoding="utf-8")
+        self.assertIn("camera_key_state(", app)
+        self.assertIn("self._pilot_key", app)
+
     def test_the_dock_the_window_and_the_state_use_it(self):
         app = (ROOT / "tools/mapeditor/app.py").read_text(encoding="utf-8", errors="replace")
         for text in ("cameraAction = Signal(str, dict)", "def _camera_action(self, name, payload):", "self.issues.cameraAction.connect(self.slot_arg(self._camera_action))",
