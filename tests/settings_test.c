@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include "settings.h"
 #include "video_grade.h"   /* BRIGHTNESS / CONTRAST defaults */
+#include "lang.h"   /* F-LANG-TABLE: LANG_EN, LANG_COUNT */
 
 /* HALOCFG v39 moved OBJECT DETAIL up one value (DYNAMIC is 0). The older-version cases below pack today's values and relabel the version byte; an older build
  * stored the same choice one lower, and the Balanced preset (DYNAMIC today) as MEDIUM (1). old_unpack writes byte 305 as that build did, then loads.
@@ -819,7 +820,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 364 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 365 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
@@ -1333,7 +1334,7 @@ int main(void) {
         menu_t a, b, c; uint8_t blob[SETTINGS_SIZE], old[SETTINGS_SIZE];
         menu_init(&a);
         settings_pack(&a, blob);
-        assert(SETTINGS_SIZE == 364 && blob[SETTINGS_SIZE_GRADE] == 6 && blob[SETTINGS_SIZE_GRADE + 1] == 14 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
+        assert(SETTINGS_SIZE == 365 && blob[SETTINGS_SIZE_GRADE] == 6 && blob[SETTINGS_SIZE_GRADE + 1] == 14 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
         memcpy(old, blob, sizeof(old)); old[SETTINGS_SIZE_OPTIONAL_SHAKE] |= 64;   /* the #276 build's AUTO bit */
         menu_init(&b); menu_init(&c);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, old, sizeof(old)) == 0 && !memcmp(&b.video, &c.video, sizeof(b.video)) && b.weapon_shake == c.weapon_shake);
@@ -1514,7 +1515,7 @@ int main(void) {
     {   /* her spec 2026-11-12 (#307): two QUALITY presets, the SHINE rows locked, FLASHLIGHT ON OBJECTS always on, the SH4DER subset's On / Off byte */
         video_presets_active = VIDEO_PRESETS_ACTIVE;
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
-        assert(VIDEO_PRESETS_ACTIVE == 2 && SETTINGS_SIZE == 364 && SETTINGS_SIZE_FX == 363);
+        assert(VIDEO_PRESETS_ACTIVE == 2 && SETTINGS_SIZE == 365 && SETTINGS_SIZE_FX == 363);
         /* an old Fidelity or Xtreme save reads BALANCED, the highest remaining preset (no version step) */
         for (int old = VIDEO_PRESET_FIDELITY; old <= VIDEO_PRESET_XTREME; old++) {
             menu_init(&a);
@@ -1559,6 +1560,32 @@ int main(void) {
         menu_dev_image = 0; menu_init(&a); a.video.fx_eye = 3; a.video.fx_box = 1; menu_sanitize(&a);
         assert(a.video.fx_eye == SH4DER_FX_EYE_DEFAULT && a.video.fx_box == SH4DER_FX_BOX_DEFAULT); menu_dev_image = 1;   /* a release image: her values, not a debug leftover */
 #endif
+    }
+    {   /* F-LANG-TABLE (her order 2026-11-13): byte 364 the LANGUAGE, optional; a shorter save or a value past LANG_COUNT reads English; no RESTORE DEFAULTS resets it */
+        menu_t a, b; uint8_t blob[SETTINGS_SIZE];
+        assert(SETTINGS_SIZE == 365 && SETTINGS_SIZE_LANG == 364 && LANG_EN == 0);
+        menu_init(&a);
+        assert(a.language == LANG_EN);
+        settings_pack(&a, blob);
+        assert(blob[SETTINGS_SIZE_LANG] == LANG_EN);
+        menu_init(&b); b.language = 0x55;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.language == LANG_EN);
+        blob[SETTINGS_SIZE_LANG] = (uint8_t)LANG_COUNT;   /* a newer build's language this one has no table for: English */
+        assert(!lang_included(LANG_COUNT) && lang_included(LANG_EN));
+        menu_init(&b); b.language = 0x55;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.language == LANG_EN);
+        menu_init(&b); b.language = 0x55;
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_LANG) == 0 && b.language == LANG_EN);   /* a 364 B save (every build before it): English */
+        /* a 364 B save keeps its FLASHLIGHT keys (they were read only when the save reached SETTINGS_SIZE) */
+        menu_init(&a); const uint16_t key = a.controls.maps[0].slot[ACT_JUMP][0].input; a.controls.maps[0].slot[ACT_FLASHLIGHT][1].input = key; settings_pack(&a, blob);
+        menu_init(&b);
+        assert(key && b.controls.maps[0].slot[ACT_FLASHLIGHT][1].input != key);
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_LANG) == 0 && b.controls.maps[0].slot[ACT_FLASHLIGHT][1].input == key);
+        /* RESTORE ALL DEFAULTS (the hub's, two rows, KEEP first) keeps the language; a value is set straight in (phase 1 has one table) */
+        menu_init(&a); a.language = 1; a.page = PAGE_DEFAULTS_CONFIRM; a.defaults_choice = 1;
+        uint64_t t = 1000;
+        menu_update(&a, 0, t += 20); menu_update(&a, INPUT_ACCEPT, t += 20);
+        assert(a.page == PAGE_SETTINGS && a.language == 1);
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;

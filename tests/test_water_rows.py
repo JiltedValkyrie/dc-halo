@@ -92,7 +92,7 @@ class WaterRows(unittest.TestCase):
 
     def test_the_test_image_builds_pass(self):
         """SHADERS_TEST=1: the menu and the save with the GRASS and SNOW rows."""
-        for test, sources in (("menu_test.c", ["menu.c", "controls.c", "map.c"]), ("settings_test.c", ["settings.c", "menu.c", "controls.c", "map.c"])):
+        for test, sources in (("menu_test.c", ["menu.c", "lang.c", "controls.c", "map.c"]), ("settings_test.c", ["settings.c", "menu.c", "lang.c", "controls.c", "map.c"])):
             with tempfile.TemporaryDirectory() as d:
                 exe = str(Path(d) / "t.exe")
                 subprocess.run(["gcc", "-std=c11", "-DSHADERS_TEST=1", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"), str(ROOT / "tests" / test), *[str(ROOT / "src" / s) for s in sources], "-o", exe], check=True, capture_output=True)

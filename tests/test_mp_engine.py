@@ -123,7 +123,7 @@ class MpEngineHost(unittest.TestCase):
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_nav_test.c", "mp_nav")
 
     def test_match_glue(self):   # S5 src/mp_level.h + src/mp_video.h (video_apply_preset: menu.c and what it links)
-        src = ("src/menu.c", "src/settings.c", "src/controls.c", "src/map.c")
+        src = ("src/menu.c", "src/lang.c", "src/settings.c", "src/controls.c", "src/map.c")
         self.run_c([], "mp_level_test.c", "mp_level", src)
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_level_test.c", "mp_level", src)
 
@@ -169,15 +169,15 @@ class MpEngineHost(unittest.TestCase):
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_items_test.c", "mp_items")
 
     def test_mp_menu_page(self):   # S7 the MULTIPLAYER row and PAGE_MP through the real menu.c (the MP ELF's -D)
-        self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "mp_menu_test.c", "mp_menu", ("src/menu.c", "src/controls.c", "src/map.c"))
+        self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "mp_menu_test.c", "mp_menu", ("src/menu.c", "src/lang.c", "src/controls.c", "src/map.c"))
 
     def test_mp_net_pages(self):   # F-NET-JOIN-UI: HOST / JOIN / LEAVE MULTIPLAYER through the real menu.c and src/net/menu_net.c over the mock link
-        src = ("src/menu.c", "src/controls.c", "src/map.c", "src/net/menu_net.c", "src/net/pubaddr.c", "tests/directory_runtime_mock.c")
+        src = ("src/menu.c", "src/lang.c", "src/controls.c", "src/map.c", "src/net/menu_net.c", "src/net/pubaddr.c", "tests/directory_runtime_mock.c")
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "mp_net_menu_test.c", "mp_net_menu", src)
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef", "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_net_menu_test.c", "mp_net_menu", src)
 
     def test_mp_net_pages_console_setup(self):   # owner 11-09: the same pages with console setup on (modem and web builds); RENEW now has an action
-        src = ("src/menu.c", "src/controls.c", "src/map.c", "src/net/menu_net.c", "src/net/pubaddr.c", "tests/directory_runtime_mock.c")
+        src = ("src/menu.c", "src/lang.c", "src/controls.c", "src/map.c", "src/net/menu_net.c", "src/net/pubaddr.c", "tests/directory_runtime_mock.c")
         self.run_c(["-DDCE_MULTIPLAYER=1", "-DDIRECTORY_CONSOLE_SETUP=1", "-Wundef"], "mp_net_menu_test.c", "mp_net_menu", src)
         self.run_c(["-DDCE_MULTIPLAYER=1", "-DDIRECTORY_CONSOLE_SETUP=1", "-Wundef", "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_net_menu_test.c", "mp_net_menu", src)
 

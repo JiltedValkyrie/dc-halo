@@ -466,7 +466,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("**FLOOD** (both discs", readme)
 
     def test_frame_rate_host(self):
-        self.assertIn("firefight_fps_test: ok", FirefightHost.run_c(self, ["tests/firefight_fps_test.c", "src/settings.c", "src/menu.c", "src/controls.c", "src/map.c"]))
+        self.assertIn("firefight_fps_test: ok", FirefightHost.run_c(self, ["tests/firefight_fps_test.c", "src/settings.c", "src/menu.c", "src/lang.c", "src/controls.c", "src/map.c"]))
 
     def test_frame_rate_writes_no_settings(self):
         """FRAME RATE 60 runs on an in-memory video set: the pause resume never saves it, level_firefight puts the saved set back and keeps the dirty flag

@@ -17,6 +17,7 @@
 #include "vmu.h"   /* F-VMU-LOADOUT: the Halo logo on every VMU while loading */
 #include "map.h"            /* G7: the level's CE title */
 #include "menu_widgets.h"   /* G7: the last menu page's theme (mw_wash_theme): its ink, header size and colours */
+#include "lang.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 static char current_stage[96], current_asset[128];
 static char banner[96];   /* loading_set_banner: a note under the bar (the Alpha map warning, a dropped save) or a message's last line (B: BACK TO MENU) */
@@ -28,7 +29,7 @@ void loading_title_level(void) { title_level=1; }
 void loading_title(const char *text) { title_level=0; title_text=text; }
 static const char *loading_title_now(void) {
     const map_info_t *mi=title_level ? map_info(map_current()) : NULL;
-    return mi ? mi->title : title_text && title_text[0] ? title_text : "LOADING";
+    return mi ? mi->title : title_text && title_text[0] ? title_text : T(STR_LOADING_TITLE);
 }
 static uint16_t argb4444(uint32_t c) { return (uint16_t)((c>>28&15u)<<12|(c>>20&15u)<<8|(c>>12&15u)<<4|(c>>4&15u)); }
 
@@ -314,9 +315,9 @@ void loading_show(const char *stage,const char *asset) {
 #if SERIAL_VERBOSE
     alloc_owner_stage(stage ? stage : "Loading",asset ? asset : "");   /* every asset, not once per stage: a run of one stage's assets is many owners */
 #endif
-    if(stage_hook && strcmp(current_stage,stage ? stage : "Loading")) stage_hook(stage ? stage : "Loading",asset ? asset : "");   /* before current_stage changes: once per stage */
-    if(strcmp(current_stage,stage ? stage : "Loading")) vmu_logo_all();   /* F-VMU-LOADOUT: once per stage, written only on an LCD not showing it yet */
-    snprintf(current_stage,sizeof(current_stage),"%s",stage ? stage : "Loading");
+    if(stage_hook && strcmp(current_stage,stage ? stage : T(STR_LOADING_STAGE))) stage_hook(stage ? stage : T(STR_LOADING_STAGE),asset ? asset : "");   /* before current_stage changes: once per stage */
+    if(strcmp(current_stage,stage ? stage : T(STR_LOADING_STAGE))) vmu_logo_all();   /* F-VMU-LOADOUT: once per stage, written only on an LCD not showing it yet */
+    snprintf(current_stage,sizeof(current_stage),"%s",stage ? stage : T(STR_LOADING_STAGE));
     snprintf(current_asset,sizeof(current_asset),"%s",asset ? asset : "");
     overall_fraction(0,0);
     overall_steps++;

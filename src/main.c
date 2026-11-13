@@ -60,6 +60,7 @@ _Static_assert(MENU_MP_BOTS_MAX == MP_MAX_PLAYERS - 1 && MENU_MP_SKILLS == MP_SK
 #endif
 #include "discio.h"       /* ... read through the disc route (disc_fopen / disc_fread) */
 #include "outpost_story_art.h"   /* OUTPOST story pictures: the BRIEFING page's, the reader's document */
+#include "lang.h"
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
@@ -533,6 +534,7 @@ int main(int argc, char **argv) {
     menu_init(&menu);
     level_set_pause_menu(&menu,draw_resident_menu);
     settings_load(&menu);   /* saved VMU settings, if any; the intro already honours the widescreen option */
+    lang_set(menu.language);   /* F-LANG-TABLE: the saved language (phase 1: English only) */
     menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);
     menu.ff_saved = firefight_vmu_load(&menu.ff_table) == 0;   /* HIGH SCORES: the best sixteen, if the card has them; the FRAME RATE choice (flags) with them */
     profile_boot();   /* #23 / #33: HALOPROF / HALOPRF2, the achievements and skulls of this card (profile_save.h); no card or no file keeps the defaults */

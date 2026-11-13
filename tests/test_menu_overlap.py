@@ -38,7 +38,7 @@ class MenuOverlap(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "menu_overlap_test.exe"
             subprocess.run([cc, "-std=c11", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/menu_overlap_test.c"),
-                            *[str(ROOT / "src" / s) for s in ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c")], "-o", str(exe), "-lm"], check=True, env=self_env(cc))
+                            *[str(ROOT / "src" / s) for s in ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "lang.c", "controls.c", "map.c", "video_costs.c")], "-o", str(exe), "-lm"], check=True, env=self_env(cc))
             result = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True, env=self_env(cc))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("menu_overlap_test: ok", result.stdout)

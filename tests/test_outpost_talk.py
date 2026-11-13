@@ -37,7 +37,7 @@ class OutpostTalk(unittest.TestCase):
             image.write_bytes(lines.pack(lines.load(ROOT / "tools/assets/outpost_lines")))
             exe = Path(directory) / "t.exe"
             subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_talk_test.c"),
-                            *[str(ROOT / "src" / s) for s in ("outpost_talk.c", "menu.c", "controls.c", "map.c")], "-lm", "-o", str(exe)], check=True)
+                            *[str(ROOT / "src" / s) for s in ("outpost_talk.c", "menu.c", "lang.c", "controls.c", "map.c")], "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe), str(image)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("outpost_talk_test: ok", result.stdout)

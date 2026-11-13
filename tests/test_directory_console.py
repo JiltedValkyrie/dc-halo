@@ -93,7 +93,7 @@ class DirectoryConsole(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp)/'t.exe'
             subprocess.run([cc, '-std=c11', '-O2', '-DDCE_MULTIPLAYER=1', '-DDIRECTORY_CONSOLE_SETUP=1', '-Wundef', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT/'src'), '-I', str(sh4zam),
-                            str(ROOT/'tests/online_setup_page_test.c'), str(ROOT/'src/menu.c'), str(ROOT/'src/controls.c'), str(ROOT/'src/map.c'), '-lm', '-o', str(exe)], check=True)
+                            str(ROOT/'tests/online_setup_page_test.c'), str(ROOT/'src/menu.c'), str(ROOT/'src/lang.c'), str(ROOT/'src/controls.c'), str(ROOT/'src/map.c'), '-lm', '-o', str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn('online_setup_page: 0 failures', run.stdout)
@@ -108,7 +108,7 @@ class DirectoryConsole(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp)/'t.exe'
             subprocess.run([cc, '-std=c11', '-O2', '-DDCE_MULTIPLAYER=1', '-DDIRECTORY_CONSOLE_SETUP=1', '-Wundef', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT/'src'), '-I', str(sh4zam),
-                            str(ROOT/'tests/online_setup_look_test.c'), *(str(ROOT/'src'/n) for n in ('menu_draw.c', 'menu.c', 'menu_widgets.c', 'font.c', 'controls.c', 'map.c')), '-lm', '-o', str(exe)], check=True)
+                            str(ROOT/'tests/online_setup_look_test.c'), *(str(ROOT/'src'/n) for n in ('menu_draw.c', 'menu.c', 'lang.c', 'menu_widgets.c', 'font.c', 'controls.c', 'map.c')), '-lm', '-o', str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn('online_setup_look: 0 failures', run.stdout)

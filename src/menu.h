@@ -703,6 +703,7 @@ typedef struct {
 #endif
     menu_net_view_t mp_net;           /* HOST / JOIN / the dot: menu_net_tick */
 #endif
+    uint8_t language;                 /* F-LANG-TABLE: lang.h lang_t, HALOCFG byte 364; menu_init's 0 = English; no RESTORE DEFAULTS touches it */
 } menu_t;
 /* PAGE_OP_IMPORT: the 64 case-sensitive symbols on a grid of 8 columns x 8 rows (cell k is opsh_alphabet[k]); the stages */
 #define IMP_COLS 8
