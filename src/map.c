@@ -104,6 +104,7 @@ int map_data_parse(map_data_t *out, const void *blob, size_t size) {
     memcpy(&out->primary, b + 8, 4); memcpy(&out->primary_loaded, b + 12, 2); memcpy(&out->primary_reserved, b + 14, 2);
     memcpy(&out->secondary, b + 16, 4); memcpy(&out->secondary_loaded, b + 20, 2); memcpy(&out->secondary_reserved, b + 22, 2);
     out->frag = b[24]; out->plasma = b[25];
+    memcpy(&out->char_lod16, b + 26, 2);   /* #321: the pad of every older bake is 0 = the default */
     memcpy(&out->health, b + 28, 4); memcpy(&out->shield, b + 32, 4);
     memcpy(&out->hud_messages, b + 36, 4); memcpy(out->hud_sounds, b + 40, 20); memcpy(&out->far_clip, b + 60, 4);
     if (!(out->health > 0.0f && out->health < 16.0f) || !(out->shield > 0.0f && out->shield < 16.0f) ||

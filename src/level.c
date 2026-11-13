@@ -532,6 +532,7 @@ static fx_t fx_pool;   /* cosmetic particles (muzzle flash, impacts, explosions)
 static unsigned particle_cap = FX_MAX;   /* VIDEO MORE particles (video_apply_options), re-applied after fx_init */
 static int decal_quality = 1;            /* VIDEO particles row / presets: 0 Performance, 1 Balanced, 2 Fidelity */
 static int campaign_mode, cinema_mode, campaign_armed, loading_bsp;
+static void actor_low_distance_set(void);   /* #321: the character LOD distance of this map.bin (read at each map_far set) */
 static void level_set_map_folder(unsigned map, const char *folder);
 /* A file of the current map: map_root()/rel. Several may be in use in one expression, so it rotates four buffers. */
 static const char *map_file(const char *rel) {
@@ -3913,6 +3914,7 @@ static int load_assets(const char *name) {
     if (map_data()->loaded && map_data()->hud_sounds[0] != WPN_NONE)
         hud_sound_set_tags(map_data()->hud_sounds);   /* this map's warning sounds (map.bin) */
     map_far = map_data()->loaded && map_data()->far_clip > 0.0f ? map_data()->far_clip : 90.0f;
+    actor_low_distance_set();
 #if DCE_MULTIPLAYER
     if (mp_mode && map_data()->loaded && map_data()->far_clip > 0.0f) map_far = map_far_clip_open(map_data(), MP_FAR_CLIP);   /* #85: OpenCE's z_far where the fog is not solid */
 #endif
@@ -4166,6 +4168,7 @@ static int load_assets_firefight(const char *name) {
     shield_fx_state = 0;
     if (md->loaded && md->hud_sounds[0] != WPN_NONE) hud_sound_set_tags(md->hud_sounds);
     map_far = md->loaded && md->far_clip > 0.0f ? md->far_clip : 90.0f;
+    actor_low_distance_set();
     far_gameplay = map_far * draw_scale;
     if (!weapon_defs_loaded() && weapon_defs_load_file(map_file("weapons.bin")) < 0) {
         snprintf(campaign_error, sizeof(campaign_error), "weapons.bin missing or outdated: restage the assets");
@@ -6278,6 +6281,15 @@ static void frame_far_level_reset(void);   /* FRAME FAR's far set names this lev
  * character does while the last frames drew more than ACTOR_TRIS_ON triangles (until ACTOR_LOW_HOLD frames under ACTOR_TRIS_OFF).
  * The editor's per-instance LOD choice (high / low) overrides both. Gameplay and cutscenes alike. */
 #define ACTOR_LOW_DISTANCE 12.0f   /* 9 first; the user moved the low version out to 12 wu after seeing it close up */
+/* #321 (her one universal character LOD distance, set in the map editor, baked into every map.bin; Halo: DCE DEPARTURE of the character LOD rule above, which already departs from OpenCE's
+ * projected size, models.c:1059-1063). 0 / absent / out of 4 .. 255 wu = ACTOR_LOW_DISTANCE: nothing changes without her value. A larger value keeps the near mesh further out and
+ * costs CPU (a vertex 2.4-3.2 us, PERF_NOTES); the only cap is the ACTOR_TRIS_ON line. 4 B bss, squared once per map load. */
+static float actor_low_d2 = ACTOR_LOW_DISTANCE * ACTOR_LOW_DISTANCE;
+static void actor_low_distance_set(void) {
+    const map_data_t *md = map_data();
+    const float d = md->loaded && md->char_lod16 >= 64u && md->char_lod16 <= 4080u ? (float)md->char_lod16 * (1.0f / 16.0f) : ACTOR_LOW_DISTANCE;
+    actor_low_d2 = d * d;
+}
 #define ACTOR_TRIS_ON 5000u
 #define ACTOR_TRIS_OFF 4000u
 #define ACTOR_LOW_HOLD 30
@@ -18631,7 +18643,7 @@ static void draw_models(int translucent) {
             placement_lod_in_t lod_in = {
                 .mode = mode, .lod = placement_lod(pl), .exempt = m->hero || (firefight_mode && m->ff_low_far && !cinema_mode) || (cinema_mode && pl->movie_star) || ff_lowest_tier(pl),   /* OUTPOST / FIREFIGHT: the lowest tier wins over an editor HIGH */
                 .character = m->character && !char_floor,   /* a character with a floor: OpenCE's switch above decides, never the 12 wu / 5000 triangle rule */
-                .auto_low = actor_tris_low || dist2 > ACTOR_LOW_DISTANCE * ACTOR_LOW_DISTANCE,
+                .auto_low = actor_tris_low || dist2 > actor_low_d2,
                 .list_full = choice.list_full,
             };
             mode = placement_lod_mode(&lod_in);
@@ -18653,7 +18665,7 @@ static void draw_models(int translucent) {
                 impostor_choice_t without = choice;
                 without.floor_near = 0;
                 const int old = impostor_choose(&without);
-                char_kept += old == IMPOSTOR_DRAW_CARD || old == IMPOSTOR_DRAW_FAR || actor_tris_low || dist2 > ACTOR_LOW_DISTANCE * ACTOR_LOW_DISTANCE;
+                char_kept += old == IMPOSTOR_DRAW_CARD || old == IMPOSTOR_DRAW_FAR || actor_tris_low || dist2 > actor_low_d2;
             }
         }
         if (!translucent && shadow_cap && mode != IMPOSTOR_DRAW_NONE && shadow_caster(m, pl) &&   /* drawn as a mesh or a card: it casts (render_object) */
