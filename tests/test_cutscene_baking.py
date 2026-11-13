@@ -467,7 +467,12 @@ class ExplicitProfileBakeTests(unittest.TestCase):
             self.assertEqual((saved["schema"], saved["name"], saved["placements"]), (3, "pin", []))
             self.assertEqual(before, sorted((str(p), p.stat().st_mtime_ns) for p in project.rglob("*") if p.is_file()))
             commands = []
-            with mock.patch.object(self.builder.subprocess, "run", side_effect=lambda cmd, check: commands.append(cmd)), \
+            def fake_run(cmd, check=None, **kw):   # #315: the step stamp asks a tool for its version line (step_stamps._first_line, capture_output): answer it, record only the steps
+                if kw:
+                    return self.builder.subprocess.CompletedProcess(cmd, 0, "tool 1.0\n", "")
+                commands.append(cmd)
+
+            with mock.patch.object(self.builder.subprocess, "run", side_effect=fake_run), \
                     contextlib.redirect_stdout(io.StringIO()):
                 for step in ("placements", "cinematics", "scripted-impostors", "models"):
                     self.builder.run_a10_step(step, frozen)

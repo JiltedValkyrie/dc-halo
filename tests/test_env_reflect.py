@@ -675,6 +675,7 @@ int main(void) {
         view_lines = grab(r"    /\* view = rows right, up, forward.*?e\[11\] = shift\.z;")
         pieces = [grab(r"^typedef struct \{\n    anim_mat_t node\[ANIM_MAX_NODES\];.*?\} draw_ctx_t;"),
                   grab(r"^static inline __attribute__\(\(always_inline\)\) uint32_t pack_rgb\(.*?^\}"),
+                  grab(r"^static float cine_world_base\[CINEMATIC_MAX_ACTORS\]\[3\];.*?^static void cine_world_shift\(.*?^\}"),   # #288: placement_matrix ends in it
                   grab(r"^static void placement_matrix\(const placement_t \*pl, anim_mat_t \*place\) \{.*?^\}"),
                   grab(r"^static __attribute__\(\(noinline\)\) void env_vertices\(.*?^\}")]
         harness = r"""
@@ -693,8 +694,9 @@ typedef struct { float pos[3], r[9], scale; uint16_t model; uint8_t cinema_anim;
 typedef struct { unsigned nodes; struct { anim_set_t set; } *graph; } model_t;
 static model_t *models;
 static placement_t *placements;
-static unsigned static_placement_count;
+static unsigned static_placement_count, placement_count;
 static int cinema_mode;
+#define CINEMATIC_MAX_ACTORS 128   /* cinematic.h: cine_world_shift's table (no cutscene here: cinema_mode 0, a no-op) */
 static shz_mat3x4_t view_mat;
 static float *xf, *xf_scr;
 static uint8_t *xf_out;

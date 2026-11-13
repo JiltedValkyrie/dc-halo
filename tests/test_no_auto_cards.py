@@ -50,7 +50,9 @@ class NoAutoCards(unittest.TestCase):
     def test_build_neither_bakes_nor_stages_impostors(self):
         bm = (Path(__file__).resolve().parents[1] / "tools/assets/build_map.py").read_text(encoding="utf-8")
         self.assertIn("IMPOSTORS_DEPRECATED = True", bm)
-        self.assertIn("if IMPOSTORS_DEPRECATED and step in IMPOSTOR_STEPS and not (only and step in only):", bm)   # the full bake: explicit --only only
+        # #315a (2026-11-12): the full bake runs the impostors step for the cutscene card rows only (--only-model), never the whole pak; --bake-impostors bakes all
+        self.assertIn("card_only = IMPOSTORS_DEPRECATED and step in IMPOSTOR_STEPS and not rebake_impostors", bm)
+        self.assertIn("card_only = IMPOSTORS_DEPRECATED and step in IMPOSTOR_STEPS and not bake_impostors", bm)   # a10's own steps (run_a10_step)
         self.assertNotIn('"impostors.pak", ', bm)   # never staged
         self.assertIn('"scripted_impostors.pak"', bm)   # the scenes' clip cards are staged again (her ruling 2026-10-30)
 

@@ -113,11 +113,11 @@ class OneBuilderTests(unittest.TestCase):
     def test_map_a10_runs_the_a10_build(self):
         with mock.patch.object(build_map, "build_a10_map") as a10, mock.patch.object(build_map, "build") as other:
             build_map.main(["--map", "a10", "--only", "cinematics,profile-bake", "--stage-only", "--bake-missing-cards", "--skip-audio", "--skip-video", "--force-audio"])
-        a10.assert_called_once_with(["cinematics", "profile-bake"], True, True, True, True, True)
+        a10.assert_called_once_with(["cinematics", "profile-bake"], True, True, True, True, True, False)   # #315a: bake_impostors, False without --bake-impostors
         other.assert_not_called()
         with mock.patch.object(build_map, "build_a10_map") as a10:
             build_map.main(["--map", "a10"])
-        a10.assert_called_once_with(None, False, False, False, False, False)
+        a10.assert_called_once_with(None, False, False, False, False, False, False)
 
     def test_all_stays_the_nine_maps(self):
         self.assertEqual(build_map.BUILDABLE, [m for m in build_map.MAPS if m != "a10"])
