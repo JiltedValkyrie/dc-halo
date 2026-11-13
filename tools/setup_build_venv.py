@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VENV = ROOT / "tools" / "bin" / "build-venv"
-REQUIRED = (("numpy", "numpy"), ("PIL", "Pillow>=12.3"))
+REQUIRED = (("numpy", "numpy"), ("PIL", "Pillow>=12.3"), ("pymeshlab", "pymeshlab"))
 OPTIONAL = (("numba", "numba"),)
 
 

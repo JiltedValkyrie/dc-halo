@@ -35,18 +35,59 @@ class BuildPythonTests(unittest.TestCase):
 
 
 class PrepareTests(unittest.TestCase):
-    def test_a_declined_question_runs_nothing(self):
+    def test_missing_packages_install_without_a_question(self):
         ran = []
-        with patch.object(launcher, "build_env_ready", return_value=False), patch.object(launcher, "missing_build_deps", return_value=[]):
-            launcher.prepare_build_env({}, lambda q: "n", lambda t: None, lambda argv: ran.append(argv) or 0)
-        self.assertEqual(ran, [])
+        with patch.object(launcher, "build_env_ready", side_effect=[False, True, True]), patch.object(launcher, "missing_build_deps", return_value=[]):
+            launcher.prepare_build_env({}, lambda q: self.fail("Python setup must not ask"), lambda t: None, lambda argv: ran.append(argv) or 0)
+        self.assertEqual(ran, [[sys.executable, str(launcher.BUILD_VENV_SETUP)]])
 
-    def test_a_yes_sets_up_the_build_python_through_the_given_runner(self):
-        ran = []
-        with patch.object(launcher, "build_env_ready", return_value=False), patch.object(launcher, "missing_build_deps", return_value=[]):
-            launcher.prepare_build_env({}, lambda q: "y", lambda t: None, lambda argv: ran.append(argv) or 0)
-        self.assertEqual(len(ran), 1)
-        self.assertEqual(ran[0][1], str(launcher.BUILD_VENV_SETUP))
+    def test_failed_install_stops_instead_of_using_partial_python(self):
+        with patch.object(launcher, "build_env_ready", return_value=False), patch.object(launcher, "missing_build_deps") as deps:
+            with self.assertRaisesRegex(RuntimeError, "setup failed"):
+                launcher.prepare_build_env({}, lambda q: "n", lambda t: None, lambda argv: 1)
+        deps.assert_not_called()
+
+    def test_successful_installer_with_broken_import_still_stops(self):
+        with patch.object(launcher, "build_env_ready", return_value=False), patch.object(launcher, "missing_build_deps") as deps:
+            with self.assertRaisesRegex(RuntimeError, "still cannot load"):
+                launcher.prepare_build_env({}, lambda q: "n", lambda t: None, lambda argv: 0)
+        deps.assert_not_called()
+
+    def test_existing_venv_missing_only_pymeshlab_gets_repaired(self):
+        installed = False
+        calls = []
+
+        def probe(argv, **kwargs):
+            return int(argv[-1] == "import pymeshlab" and not installed)
+
+        def install(argv):
+            nonlocal installed
+            calls.append(argv)
+            installed = True
+            return 0
+
+        with patch.object(Path, "is_file", return_value=True), patch.object(launcher.subprocess, "call", side_effect=probe), \
+                patch.object(launcher, "missing_build_deps", return_value=[]):
+            launcher.prepare_build_env({}, lambda q: self.fail("No package question"), lambda t: None, install)
+        self.assertTrue(installed)
+        self.assertEqual(calls, [[sys.executable, str(launcher.BUILD_VENV_SETUP)]])
+
+    def test_noninteractive_cli_repairs_packages_before_build_steps(self):
+        order = []
+        with patch.object(launcher, "load", return_value={}), patch.object(launcher, "build_problem", return_value=None), \
+                patch.object(launcher.sys.stdin, "isatty", return_value=False), \
+                patch.object(launcher, "prepare_build_env", side_effect=lambda *a: order.append("setup")), \
+                patch.object(launcher, "build_steps", side_effect=lambda c: order.append("steps") or []), \
+                patch.object(launcher, "built_images", return_value=[]):
+            self.assertEqual(launcher.cmd_build(None), 0)
+        self.assertEqual(order, ["setup", "steps"])
+
+    def test_cli_setup_failure_never_starts_bake(self):
+        with patch.object(launcher, "load", return_value={}), patch.object(launcher, "build_problem", return_value=None), \
+                patch.object(launcher, "prepare_build_env", side_effect=RuntimeError("setup failed")), \
+                patch.object(launcher, "build_steps") as steps:
+            self.assertEqual(launcher.cmd_build(None), 1)
+        steps.assert_not_called()
 
     def test_a_ready_build_python_skips_the_pip_questions_but_not_gcc(self):
         asked = []
@@ -93,7 +134,20 @@ class FreshCheckoutTests(unittest.TestCase):
         listed = (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
         for module, package in tool.REQUIRED + tool.OPTIONAL:
             self.assertIn(package.split(">")[0].lower(), listed)
+        listed_packages = {line.split(">")[0].strip().lower() for line in listed.splitlines()
+                           if line.strip() and not line.lstrip().startswith("#")}
+        self.assertEqual(listed_packages, {package.split(">")[0].lower() for _, package in tool.REQUIRED + tool.OPTIONAL})
+        self.assertEqual({module for module, _ in tool.REQUIRED}, {module for module, _ in launcher.PY_REQUIREMENTS})
         self.assertEqual(tool.venv_python(), launcher.build_venv_python())
+
+    def test_setup_installs_missing_pymeshlab_into_build_venv(self):
+        spec2 = importlib.util.spec_from_file_location("setup_build_venv", ROOT / "tools" / "setup_build_venv.py")
+        tool = importlib.util.module_from_spec(spec2)
+        spec2.loader.exec_module(tool)
+        with patch.object(Path, "is_file", return_value=True), patch.object(tool, "has", side_effect=lambda py, module: module != "pymeshlab"), \
+                patch.object(tool.subprocess, "call", return_value=0) as install:
+            self.assertEqual(tool.main(), 0)
+        install.assert_called_once_with([str(tool.venv_python()), "-m", "pip", "install", "pymeshlab"])
 
 
 if __name__ == "__main__":

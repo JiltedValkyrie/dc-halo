@@ -88,7 +88,7 @@ FIX = {
     "mingw-gcc": "in an MSYS2 MINGW64 shell: pacman -S --needed mingw-w64-x86_64-gcc   (the launcher offers this before a build)",
 }
 # The Python packages the asset tools import: the one list the doctor, the build recovery and an update read.
-PY_REQUIREMENTS = (("numpy", "numpy"), ("PIL", "Pillow"))
+PY_REQUIREMENTS = (("numpy", "numpy"), ("PIL", "Pillow"), ("pymeshlab", "pymeshlab"))
 # The build Python (tools/setup_build_venv.py): a venv inside the checkout that holds the asset tools' packages, so a fresh clone builds
 # without touching the system Python. build_python() is that venv's python once it exists, else the launcher's own.
 BUILD_VENV_SETUP = ROOT / "tools" / "setup_build_venv.py"
@@ -1089,18 +1089,16 @@ def build_env_ready():
 
 
 def prepare_build_env(cfg, ask=input, say=print, run_step=None):
-    """Before any long step, so a fresh checkout does not fail halfway: the build Python (tools/setup_build_venv.py: a venv in the checkout
-    with numpy, Pillow, numba) and the other tools a build needs (host gcc, FFmpeg, mkdcdisc), each one a visible question first.
-    Declining only means that step may fail later; nothing here blocks the build and nothing existing is changed."""
+    """Repair missing build Python packages automatically before any long step.
+    Other tools (host gcc, FFmpeg, mkdcdisc) still use their install questions.
+    A failed Python setup stops the build instead of falling through to a partial environment."""
     if not build_env_ready():
-        if confirm("The build needs Python packages (numpy, Pillow, numba). Set up a private build Python in tools/bin/build-venv for them "
-                   "(downloads with pip, leaves your system Python alone)?", ask):
-            say("Setting up the build Python ...\n")
-            argv = [sys.executable, str(BUILD_VENV_SETUP)]
-            if (run_step(argv) if run_step else subprocess.call(argv)) != 0:   # run_step: the window streams the output into its log
-                say("The build Python could not be set up (see above); the build will use the launcher's Python.\n")
-        else:
-            say("Not set up: the build uses the launcher's Python and may stop on a missing package.\n")
+        say("Setting up missing build Python packages automatically ...\n")
+        argv = [sys.executable, str(BUILD_VENV_SETUP)]
+        if (run_step(argv) if run_step else subprocess.call(argv)) != 0:   # run_step: the window streams the output into its log
+            raise RuntimeError("Build Python setup failed. See the install error above, then retry Build.")
+        if not build_env_ready():
+            raise RuntimeError("Build Python packages still cannot load after setup. See the install output above, then retry Build.")
     use_venv = build_env_ready()
     for name, why in missing_build_deps(cfg):
         if name.startswith("pip:") and use_venv:
@@ -1201,8 +1199,11 @@ def cmd_build(_):
     if problem:
         print(f"Cannot build yet. '{L} status' shows what is left; '{L} setup' sets the paths.", file=sys.stderr)
         sys.exit(problem)
-    if sys.stdin.isatty():
-        prepare_build_env(cfg, input, print)
+    try:
+        prepare_build_env(cfg, input if sys.stdin.isatty() else lambda _q: "n", print)
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     steps = build_steps(cfg)
     for n, (label, argv) in enumerate(steps, 1):
         print(f"\n== Build step {n} of {len(steps)}: {label} ==", flush=True)
