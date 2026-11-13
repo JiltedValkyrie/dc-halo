@@ -45,7 +45,7 @@ class Rule(unittest.TestCase):
         draw = body("static void draw_models(int translucent) {")
         self.assertIn("return m->character && !m->hero && !pl->vehicle && m->tier.far_pixels > 0.0f;", body("static int character_floor("))
         self.assertIn("model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,", draw)   # the edge's hold band
-        self.assertIn("if (floor_far_state && !translucent) *floor_far_state = (uint8_t)lod_far;", draw)   # only the opaque pass moves the state
+        self.assertIn("if (floor_far_state && !translucent) *floor_far_state = (uint8_t)(lod_far | (*floor_far_state & SXFAR_STATE));", draw)   # only the opaque pass moves the state (bit 1: SUPER XFAR, test_super_xfar)
         self.assertIn("placement_floor_far = calloc(placement_capacity, 1);", LEVEL)
         self.assertEqual(LEVEL.count("free(placement_floor_far);"), 3)
         self.assertIn("const int floor_near = (char_floor && !lod_far) || near_guard;", draw)   # near_guard: her rule 2026-10-25, no far model up close for an enemy or bot without a floor of its own

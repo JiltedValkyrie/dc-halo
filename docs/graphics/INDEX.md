@@ -34,3 +34,4 @@ Visuals: culling, detail maps, sh4der glow, props, lighting, Chief look. One row
 | GFX-28 | docs/images/ | Pictures linked from the docs, storyboard and story art outputs | LIVING | 2026-10-30 | [images/](../images/) |
 | GFX-29 | Video budget: measured cost table (F-VIDEO-BUDGET) | Per mode, map and extra VRAM / RAM numbers from her logs and code; boot cells listed | LIVING | 2026-11-02 | [VIDEO_BUDGET_COSTS.md](../archive/graphics/VIDEO_BUDGET_COSTS.md) |
 | GFX-30 | SH4DER-CORE sun module: look spec | One look, no slider, Xbox parity; rays and lens flare stages (superseded in part by F-SUN-MAPS) | LIVING | 2026-11-02 | [SH4DER_SUN.md](../archive/graphics/SH4DER_SUN.md) |
+| GFX-31 | Super far characters (F-SUPER-XFAR-265) | Under 24 px a character draws a ~100 triangle box cut past its far mesh | CODED | 2026-11-13 | [FEATURE_GAPS.md](../plans/FEATURE_GAPS.md) |

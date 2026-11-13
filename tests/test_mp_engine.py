@@ -742,16 +742,16 @@ class MpFemale(unittest.TestCase):
         self.assertIn("m->tag != mp_female_tag || pl->actor < 0", pick)   # the player body's placements, actors only
         self.assertIn("mp_player_female((int)a->id + 1)", pick)   # actor row b is match player b + 1
         self.assertIn("#else\n#define mp_dm m   /* the campaign ELF", lv)   # a macro: no new declaration in draw_models (SH-4: lamp_bake_apply moved with one)
-        self.assertIn("build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);", lv)
-        self.assertIn("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);", lv)
-        self.assertIn("const int pose_skip = pose_cull_setup(mp_dm, pl);", lv)
+        self.assertIn("build_ctx(sx_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);", lv)
+        self.assertIn("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);", lv)
+        self.assertIn("const int pose_skip = pose_cull_setup(sx_dm, pl);", lv)
         # #43 (Cortana's shot: a pale male rim round her outline): the detail layer and the planar fog pass lie on the mesh the opaque pass drew, MP ELF only
         for fn in ("static void draw_model_detail(int heroes) {", "static void draw_planar_fog(void) {"):
             body = lv[lv.index(fn):]
             body = body[:body.index("\n}\n")]
-            pick = "#if DCE_MULTIPLAYER\n        const model_t *m = mp_body_pick(&models[pl->model], pl);"
+            pick = "#if DCE_MULTIPLAYER\n        const model_t *m = sxfar_mesh(mp_body_pick(&models[pl->model], pl), q->placement, q->lod);"   # #265 SUPER XFAR over it
             self.assertIn(pick, body, fn)
-            self.assertIn("#else\n        const model_t *m = &models[pl->model];\n#endif", body[body.index(pick):], fn)
+            self.assertIn("#else\n        const model_t *m = sxfar_mesh(&models[pl->model], q->placement, q->lod);", body[body.index(pick):], fn)
         self.assertNotIn("mp_xfar", lv)   # XFAR Spartan PARKED (her lod1 band pick)
 
     def test_bake_step(self):

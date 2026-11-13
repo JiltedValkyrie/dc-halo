@@ -568,10 +568,10 @@ class WiringTests(unittest.TestCase):
         # the one table (sh4der_knobs: gallery_ui.h's defaults), no SOLID pass; Performance none of it
         dm = function("draw_models")
         self.assertIn("const int cortana_fx = CORTANA2 && m->cortana && translucent && ((cinema_mode || cinematic_on ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;", dm)
-        self.assertLess(dm.index("if (cortana_fx) cortana_inner_set(m, sh4der_knobs());"), dm.index("build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"))
-        self.assertLess(dm.index("build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"), dm.index("if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);"))
-        after = dm[dm.index("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"):]
-        self.assertTrue(after.startswith("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);\n        draw_hide_mask = 0;\n        if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());"))   # draw_hide_mask = 0 (the lifepod interior cut) resets between the two
+        self.assertLess(dm.index("if (cortana_fx) cortana_inner_set(m, sh4der_knobs());"), dm.index("build_ctx(sx_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"))
+        self.assertLess(dm.index("build_ctx(sx_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"), dm.index("if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);"))
+        after = dm[dm.index("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"):]
+        self.assertTrue(after.startswith("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);\n        draw_hide_mask = 0;\n        if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());"))   # draw_hide_mask = 0 (the lifepod interior cut) resets between the two
         self.assertIn("cortana2_inner.on = 0;\n        cortana_shade.on = 0;", after[:1200])   # never outlive her draw (#102 7b4a26d7 put the eye capture before them: 967 chars)
         self.assertIn("cortana_shade.solid = solid ? h[GH_SH_SOLID] : 0.0f;", function("cortana_shade_prepare"))   # SOLID: the viewer only
         self.assertIn("if (!(h[GH_BRIGHT] > 0.0f) || verts_left <= 9 * GALLERY_HALO_RIM) return;", function("gallery_halo_draw"))   # the list guard, each halo
