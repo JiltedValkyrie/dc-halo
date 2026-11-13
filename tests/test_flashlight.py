@@ -149,7 +149,7 @@ class FlashlightTests(unittest.TestCase):
         self.assertIn("fl->flags |= DYNLIGHT_F_PORT_SWEPT;", sweep)
         prep = text.split("static void dyn_object_prepare(")[1].split("\n}\n")[0]
         self.assertNotIn("sweep_here", prep)   # every model takes LAMP SWEEP, a10's displays too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
-        self.assertIn("const int gel_on_model = !DCE_MULTIPLAYER && (lflags & DYNLIGHT_F_PORT_SPIN) && lamp_sweep_k > 0.0f && d->gel != NULL && !gels++;", prep)   # one gel light a model, none in a match
+        self.assertIn("const int gel_on_model = !DCE_MULTIPLAYER && !cine && (lflags & DYNLIGHT_F_PORT_SPIN) && lamp_sweep_k > 0.0f && d->gel != NULL && !gels++;", prep)   # one gel light a model, none in a match
         self.assertIn("if (!DCE_MULTIPLAYER && (dyn_set.lights[f->light].flags & DYNLIGHT_F_PORT_RIDES) && f->scale_fn == 2 && verts_left > 8", text)   # the white core: the lamp's flare, not a door's lock light
         self.assertIn("d->gel_mix = shz_fminf(lamp_sweep_k, 1.0f);", prep)
         self.assertIn("} else d->gel = NULL;", prep)                         # every other model light: no gel, as OpenCE

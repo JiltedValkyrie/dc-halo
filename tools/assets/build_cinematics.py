@@ -28,6 +28,9 @@ texture or card (src/level.c cinema_invisible). OpenCE draws every object (rende
 VRAM / fill departure the user picks per actor. A hidden actor emits no REPRESENTATION (nothing is drawn to choose for).
 Editor HERO (op 36) follows CREATE when the actor's profile row has `hero: on|off`: arg object, aux 1 force the hero shadow volume on,
 2 force it off (src/shadow.c shadow_character_class override); Auto emits nothing (CREATE resets it).
+Editor LIGHTS (op 45, #318) follows CREATE when the actor's profile row has `dynamic_lights: off`: arg object, aux 1. The actor keeps the baked lamp fold and
+takes no dynamic point light (src/level.c placement_t.no_dynlight); absent or Automatic emits nothing (CREATE resets it). OpenCE lights every object: a Dreamcast
+frame time departure the user picks per actor.
 Editor OFFSET (op 26) follows CREATE when the actor's profile row has `offset` and/or `yaw_offset`: arg object, aux 1, value[0..2] wu,
 value[3] yaw in radians. src/level.c cinematic_models adds it to the drawn pose after the floor snap (children mounted on the
 actor follow); the actor's own position, its PATH origin and the static-prop match are untouched. OpenCE places the object where the
@@ -62,6 +65,12 @@ import recorded_paths as rp
 from convert_campaign import scripted_sound_durations, DEVFX_KEYS, silent_conversation_durations
 from cutscene_profiles import normalize_representation, lod_code, hero_code, row_offset
 
+
+def dynlight_off(row) -> bool:
+    """#318: the profile row's `dynamic_lights` is Off (OP_LIGHTS); absent, Automatic or anything else is lit (the editor validates the value)."""
+    return str((row or {}).get("dynamic_lights", "")).strip().lower() == "off"
+
+
 NONE = 0xFFFFFFFF
 BSP, CAMERA, CREATE, DESTROY, MOVE, SCALE, SOUND, MUSIC, MUSIC_STOP, CLEAR = range(1, 11)
 SOUND_STOP = 20
@@ -91,6 +100,7 @@ EMOTION = 39   # hs unit_set_emotion <unit> <emotion>: arg the actor, aux the em
 SOUND_CLASS = 38   # hs sound_class_set_gain "<class substring>" <gain> <ticks>: arg the index in SCENE_SOUND_CLASSES, aux the ticks, value[0] the gain (src/cinematic.c OP_SOUND_CLASS -> level.c sndclass_set_gain)
 SCENE_SOUND_CLASSES = ("", "ambient", "ambient_nature", "ambient_machinery", "unit_dialog", "unit_footsteps", "weapon_fire", "vehicle_engine", "projectile_impact",
                        "projectile_detonation", "device_door", "device_machinery", "music", "vehicle")   # the class strings the scenes of every map use (src/cinematic.c scene_sound_class)
+LIGHTS = 45   # #318 editor override 'Dynamic lights' Off: aux 1, the actor takes no dynamic point light (src/cinematic.c actor->no_dynlight)
 HERO = 36   # editor override 'Hero shadow': aux 1 force the hero shadow volume on, 2 force it off (src/cinematic.c actor->shadow_hero)
 OFFSET = 26   # editor override 'Offset': aux 1, value[0..2] wu and value[3] yaw radians added to the drawn pose (src/cinematic.c actor->offset)
 # hs camera_set_relative: emitted just before its CAMERA, same tick. arg = the object, value[0..2] = the object tag's "bounding offset". OpenCE
@@ -493,6 +503,7 @@ class Compiler:
         self.representation_events = self.representation_suppressed = 0
         self.lod_events = 0
         self.hero_events = 0
+        self.lights_events = 0
         self.hide_events = 0
         self.offset_events = 0
         self.nodes = {n["datum"]: n for n in scripts["nodes"]}
@@ -700,6 +711,9 @@ class Compiler:
             if force:
                 self.emit(HERO, index, force)
                 self.hero_events += 1
+            if dynlight_off(override):
+                self.emit(LIGHTS, index, 1)
+                self.lights_events += 1
             move, turn = row_offset(override)
             if any(move) or turn:   # a drawn-pose nudge only: the actor's own position (and its PATH origin) is untouched
                 self.emit(OFFSET, index, 1, (*move, math.radians(turn)))
@@ -2395,7 +2409,7 @@ def main(argv=None):
                        "representation_events": compiler.representation_events,
                        "representation_events_suppressed_as_default": compiler.representation_suppressed,
                        "lod_events": compiler.lod_events,
-                       "hero_events": compiler.hero_events,
+                       "hero_events": compiler.hero_events, "lights_events": compiler.lights_events,
                        "hide_events": compiler.hide_events,
                        "offset_events": compiler.offset_events,
                        "warnings": [i.as_dict() for i in issues if i.severity == cp.WARNING]}

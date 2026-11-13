@@ -119,8 +119,9 @@ class CutscenePointLights(unittest.TestCase):
     def test_the_switch_needs_room_light_a_cutscene_and_the_knob(self):
         sw = LEVEL[LEVEL.index("static int cine_point_lights(void) {"):]
         sw = sw[:sw.index("\n")]
-        self.assertIn("object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && (cinema_mode || cinematic_on) && chief_knob(GH_CH_PTL) > 0.5f", sw)
-        self.assertIn("static int cine_point_lights_on(const model_t *m) { return (m->character || m->chief) && cine_point_lights(); }", LEVEL)
+        self.assertIn("object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && (cinema_mode || cinematic_on) && (CINE_DYN_LIGHTS || chief_knob(GH_CH_PTL) > 0.5f)", sw)
+        self.assertIn("static int cine_light_kind(const model_t *m) { return CINE_DYN_LIGHTS || m->character || m->chief; }", LEVEL)   # #318: every lit object (0: the characters, as before)
+        self.assertIn("#define CINE_DYN_LIGHTS 1", LEVEL)
 
     def test_the_frame_is_built_for_objects_only_and_the_world_keeps_its_rule(self):
         update = body(LEVEL, "static void dyn_frame_update(void) {")
@@ -128,14 +129,15 @@ class CutscenePointLights(unittest.TestCase):
         finish = body(LEVEL, "static void dyn_frame_finish(void) {")
         self.assertIn("const int live = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS;", finish)
         self.assertIn("dyn_lights_on = live && dyn_frame.count > 0;", finish)      # the walls' lazy exact path and dyn_chunk: unchanged at ROOM LIGHT
-        self.assertIn("dyn_obj_lights = dyn_frame.count > 0 && !(live && cinematic_on && !cinema_mode);", finish)   # #294 extension (x20): no object light at FULL in an in-level cinematic
+        self.assertIn("dyn_obj_lights = dyn_frame.count > 0 && (CINE_DYN_LIGHTS || !(live && cinematic_on && !cinema_mode));", finish)   # #318 lifts the #294 extension (x20); CINE_DYN_LIGHTS 0 restores it
         self.assertLess(finish.index("if (live) {"), finish.index("dynlight_frame_push(&dyn_frame, &sword_lights[k], cam);"))   # the swords' and headlights' lights only when live: their fold stays
 
     def test_the_pick_is_the_characters_and_the_fold_is_skipped_for_them(self):
         prep = body(LEVEL, "static void dyn_object_prepare(")
         self.assertIn("if (!dyn_obj_lights) return;", prep)
-        self.assertIn("if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !m->character && !m->chief) return;", prep)
-        self.assertEqual(LEVEL.count("cine_point_lights_on(m)"), 2)                 # both placement_lighting queries
+        self.assertIn("if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !cine_light_kind(m)) return;", prep)
+        self.assertIn("if (cine && !cine_lit_of(index, m, pl)) return;", prep)      # #318: the editor's Off and the budget keep the fold
+        self.assertEqual(body(LEVEL, "static const objlight_lighting_t *placement_lighting(").count("lamp_glow_object(c, r, &L->desired, live);"), 2)   # both queries
         fold = body(LEVEL, "static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights) {")
         self.assertIn("if (live_lights || object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;", fold)
         self.assertLess(fold.index("sword_glow_object(c, r, L);"), fold.index("if (live_lights"))   # the swords' fold stays whatever

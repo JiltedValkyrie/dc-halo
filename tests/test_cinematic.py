@@ -277,6 +277,22 @@ def hero_fixture():
     return header + b"".join(struct.pack("<4I", i * 6, 6, 10, 0) for i in range(3)) + events * 3
 
 
+def lights_fixture():
+    """#318 editor LIGHTS (op 45): actor 5 takes no dynamic light, actor 6 is lit; actor 5 re-created at tick 2 (CREATE resets it to lit)."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(0, 45, 5, 1),
+        event(1, 3, 6, 43, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(1, 3, 7, 44, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(2, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 18, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * 6, 6, 10, 0) for i in range(3)) + events * 3
+
+
 def hide_fixture():
     """Editor HIDE (op 25): actor 5 (model 42) hidden, actor 6 (model 43) a hidden card, actor 7 (model 44) shown; actor 5
     re-created at tick 2 (CREATE resets it to shown)."""
@@ -665,6 +681,7 @@ class CinematicTests(unittest.TestCase):
         compiler.representation_events = compiler.representation_suppressed = 0
         compiler.lod_events = 0
         compiler.hero_events = 0
+        compiler.lights_events = 0
         compiler.hide_events = 0
         compiler.offset_events = 0
         return compiler
@@ -710,6 +727,16 @@ class CinematicTests(unittest.TestCase):
         compiler.create(1)
         self.assertEqual([e[1] for e in compiler.events], [CREATE])
         self.assertEqual(compiler.hero_events, 0)
+
+    def test_lights_off_is_emitted_after_create_only_when_off(self):
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        from build_cinematics import CREATE, HERO, LIGHTS
+        compiler = self.create_compiler([{"scene": "x10", "object_index": 1, "hero": "on", "dynamic_lights": "off"},
+                                         {"scene": "x10", "object_index": 2, "dynamic_lights": "automatic"}])
+        compiler.create(1); compiler.create(2)
+        ops = [(e[1], e[2], e[3]) for e in compiler.events]
+        self.assertEqual(ops, [(CREATE, 1, 208), (HERO, 1, 1), (LIGHTS, 1, 1), (CREATE, 2, 169)])
+        self.assertEqual((LIGHTS, compiler.lights_events), (45, 1))
 
     def test_lod_is_emitted_after_create_only_when_set(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))
@@ -881,6 +908,13 @@ class CinematicTests(unittest.TestCase):
             subprocess.run([str(exe), str(path), "hero"], check=True)
             for value in (0, 3):           # OP_HERO aux must be 1 (on) or 2 (off)
                 damaged = bytearray(hero_fixture())
+                struct.pack_into("<I", damaged, 72 + 2 * 48 + 12, value)
+                path.write_bytes(damaged)
+                subprocess.run([str(exe), str(path), "reject"], check=True)
+            path.write_bytes(lights_fixture())
+            subprocess.run([str(exe), str(path), "lights"], check=True)
+            for value in (0, 2):           # OP_LIGHTS aux must be 1 (off)
+                damaged = bytearray(lights_fixture())
                 struct.pack_into("<I", damaged, 72 + 2 * 48 + 12, value)
                 path.write_bytes(damaged)
                 subprocess.run([str(exe), str(path), "reject"], check=True)
