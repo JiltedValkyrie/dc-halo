@@ -1,0 +1,5781 @@
+{
+ "strings": [
+  {
+   "text": " (HOLD)",
+   "tr": " (ДЕРЖАТЬ)"
+  },
+  {
+   "text": " (TAP)",
+   "tr": " (НАЖАТЬ)"
+  },
+  {
+   "text": " (all 10 cleared)",
+   "tr": " (все 10 отбиты)"
+  },
+  {
+   "text": " EMPTY",
+   "tr": " ПУСТО"
+  },
+  {
+   "text": " NEXT: ",
+   "tr": " ДАЛЕЕ: "
+  },
+  {
+   "text": " Recruit more bots on ROSTER.",
+   "tr": " Больше ботов — в СОСТАВЕ."
+  },
+  {
+   "text": " Seat more bots on ROSTER.",
+   "tr": " Больше ботов в команду — в СОСТАВЕ."
+  },
+  {
+   "text": " Some weapons swapped for their closest match.",
+   "tr": " Часть оружия заменена ближайшим аналогом."
+  },
+  {
+   "text": " Starts as a stranger. A keeps this friend, B goes back to the code.",
+   "tr": " Сначала незнакомец. A — оставить друга, B — назад к коду."
+  },
+  {
+   "text": " Trust: %s. A seats them in the team. L sends them home.",
+   "tr": " Доверие: %s. A — в команду, L — отправить домой."
+  },
+  {
+   "text": " and ",
+   "tr": " и "
+  },
+  {
+   "text": " shown of more",
+   "tr": " (показаны не все)"
+  },
+  {
+   "text": "%d OF %d HELD",
+   "tr": "УДЕРЖАНО %d ИЗ %d"
+  },
+  {
+   "text": "%d players in all, split across both teams.",
+   "tr": "Всего игроков: %d, в двух командах."
+  },
+  {
+   "text": "%d players in all.",
+   "tr": "Всего игроков: %d."
+  },
+  {
+   "text": "%lu SUPPLY",
+   "tr": "ПРИПАСЫ: %lu"
+  },
+  {
+   "text": "%lu SUPPLY%s%s",
+   "tr": "ПРИПАСЫ: %lu%s%s"
+  },
+  {
+   "text": "%s   AGE %d",
+   "tr": "%s   ВОЗРАСТ %d"
+  },
+  {
+   "text": "%s %s. %s. %s. Trust: %s.",
+   "tr": "%s %s. %s. %s. Доверие: %s."
+  },
+  {
+   "text": "%s Now %d%%.",
+   "tr": "%s Сейчас %d%%."
+  },
+  {
+   "text": "%s%s%d track. Press A to see them.",
+   "tr": "%s%sТреков: %d. A — открыть."
+  },
+  {
+   "text": "%s%s%d tracks. Press A to see them.",
+   "tr": "%s%sТреков: %d. A — открыть."
+  },
+  {
+   "text": "%s: %d%% %s enemies, %d%% %s apart, %d%% %s damage taken. Points x%d.%02d.",
+   "tr": "%s: врагов на %d%% %s, паузы на %d%% %s, получаемый урон на %d%% %s. Очки x%d.%02d."
+  },
+  {
+   "text": "%u NEW",
+   "tr": "НОВЫХ: %u"
+  },
+  {
+   "text": "%u OF %u HELD",
+   "tr": "УДЕРЖАНО %u ИЗ %u"
+  },
+  {
+   "text": "%u captures",
+   "tr": "захватов: %u"
+  },
+  {
+   "text": "%u free block required for online setup.",
+   "tr": "Для онлайн-настройки нужно свободных блоков: %u."
+  },
+  {
+   "text": "%u free blocks required for online setup.",
+   "tr": "Для онлайн-настройки нужно свободных блоков: %u."
+  },
+  {
+   "text": "%u games%s. Left and right change page.",
+   "tr": "Игр: %u%s. Влево и вправо — другая страница."
+  },
+  {
+   "text": "%u kills",
+   "tr": "убийств: %u"
+  },
+  {
+   "text": "%u laps",
+   "tr": "кругов: %u"
+  },
+  {
+   "text": "%u levels and %u XP came in from the VMU card. Paid: %u SUPPLY, and as much EARNED.",
+   "tr": "С карты VMU пришло: уровней %u, опыта %u. Выплачено ПРИПАСОВ: %u, и столько же ЗАРАБОТАНО."
+  },
+  {
+   "text": "%u min",
+   "tr": "%u мин"
+  },
+  {
+   "text": "(NOTHING TO SAY)",
+   "tr": "(НЕЧЕГО СКАЗАТЬ)"
+  },
+  {
+   "text": ", BEACHHEAD",
+   "tr": ", BEACHHEAD"
+  },
+  {
+   "text": ", DEAD LIGHT",
+   "tr": ", DEAD LIGHT"
+  },
+  {
+   "text": ", HIGH GROUND",
+   "tr": ", HIGH GROUND"
+  },
+  {
+   "text": ", ICEFALL",
+   "tr": ", ICEFALL"
+  },
+  {
+   "text": ", IVORY TOWER",
+   "tr": ", IVORY TOWER"
+  },
+  {
+   "text": ", KESTREL YARD",
+   "tr": ", KESTREL YARD"
+  },
+  {
+   "text": ", LANDFALL",
+   "tr": ", LANDFALL"
+  },
+  {
+   "text": ", LOCKOUT",
+   "tr": ", LOCKOUT"
+  },
+  {
+   "text": ", LOW CAIRN",
+   "tr": ", LOW CAIRN"
+  },
+  {
+   "text": ", MIDSHIP",
+   "tr": ", MIDSHIP"
+  },
+  {
+   "text": ", SALT PAN",
+   "tr": ", SALT PAN"
+  },
+  {
+   "text": ", TERMINUS",
+   "tr": ", TERMINUS"
+  },
+  {
+   "text": ", VARGA RING",
+   "tr": ", VARGA RING"
+  },
+  {
+   "text": ", WHITEOUT",
+   "tr": ", WHITEOUT"
+  },
+  {
+   "text": ", ZANZIBAR",
+   "tr": ", ZANZIBAR"
+  },
+  {
+   "text": ", contract %u",
+   "tr": ", контракт %u"
+  },
+  {
+   "text": ", endless",
+   "tr": ", бесконечно"
+  },
+  {
+   "text": ". Loop 1.",
+   "tr": ". Повтор 1."
+  },
+  {
+   "text": ". Loop all.",
+   "tr": ". Повтор всех."
+  },
+  {
+   "text": ". They replace the last tier's.",
+   "tr": ". Они заменяют бонусы прошлой ступени."
+  },
+  {
+   "text": "1 READ",
+   "tr": "1 ЧТЕНИЕ"
+  },
+  {
+   "text": "1: alone. A death ends the run.",
+   "tr": "1: в одиночку. Смерть заканчивает заход."
+  },
+  {
+   "text": "2 READS",
+   "tr": "2 ЧТЕНИЯ"
+  },
+  {
+   "text": "27 contracts in order. Each clear opens the next.",
+   "tr": "27 контрактов по порядку. Каждый пройденный открывает следующий."
+  },
+  {
+   "text": "2: you and REEF (Blue), a teammate who follows, shoots and revives you. The default.",
+   "tr": "2: вы и REEF (синий) — напарник идёт следом, стреляет и поднимает вас. По умолчанию."
+  },
+  {
+   "text": "30 CAP",
+   "tr": "ПРЕДЕЛ 30"
+  },
+  {
+   "text": "30: your own video settings, as in the campaign.",
+   "tr": "30: ваши настройки видео, как в кампании."
+  },
+  {
+   "text": "320x240 with REC ROOM. Next load.",
+   "tr": "320x240 с фильтром ГОСТИНАЯ. При следующей загрузке."
+  },
+  {
+   "text": "320x240: softer picture. Applies on the next load.",
+   "tr": "320x240: картинка мягче. При следующей загрузке."
+  },
+  {
+   "text": "343 GUILTY SPARK",
+   "tr": "343 ВИНОВНАЯ ИСКРА"
+  },
+  {
+   "text": "343 Guilty Spark",
+   "tr": "343 Виновная Искра"
+  },
+  {
+   "text": "3: you, REEF (Blue) and KILN (Red).",
+   "tr": "3: вы, REEF (синий) и KILN (красный)."
+  },
+  {
+   "text": "4: you, REEF (Blue), KILN (Red) and QUILL (White).",
+   "tr": "4: вы, REEF (синий), KILN (красный) и QUILL (белый)."
+  },
+  {
+   "text": "60 fps for this run only, video at Performance. Crowded waves hold 30. Saved settings unchanged.",
+   "tr": "60 кадров/с только на этот заход, видео — «Скорость». В плотных волнах — 30. Сохранённые настройки не меняются."
+  },
+  {
+   "text": "640x480: sharp. RIGHT tests 768x480 (experimental, back after 10 s). Applies on the next load.",
+   "tr": "640x480: чётко. ВПРАВО — проба 768x480 (эксперимент, возврат через 10 с). При следующей загрузке."
+  },
+  {
+   "text": "768x480 EXP",
+   "tr": "768x480 ЭКСП"
+  },
+  {
+   "text": "768x480 TEST",
+   "tr": "768x480 ТЕСТ"
+  },
+  {
+   "text": "8 symbols, case sensitive (A-Z, a-z, 0-9, + /). D-pad picks, A types, B deletes, R clears.",
+   "tr": "8 символов, регистр важен (A-Z, a-z, 0-9, + /). D-pad — выбор, A — ввод, B — стереть, R — очистить."
+  },
+  {
+   "text": "; the last wave is MAYHEM",
+   "tr": "; последняя волна — ХАОС"
+  },
+  {
+   "text": "< %d DEG >",
+   "tr": "< %d° >"
+  },
+  {
+   "text": "< 256, ALL EMITTERS >",
+   "tr": "< 256, ВСЕ ИСТОЧНИКИ >"
+  },
+  {
+   "text": "< BALANCED >",
+   "tr": "< БАЛАНС >"
+  },
+  {
+   "text": "< CHROME, YOURS >",
+   "tr": "< ХРОМ, ВАШ >"
+  },
+  {
+   "text": "< CONTROL %d OF %d >",
+   "tr": "< ПУЛЬТ %d ИЗ %d >"
+  },
+  {
+   "text": "< CUSTOM >",
+   "tr": "< СВОЙ >"
+  },
+  {
+   "text": "< DYNAMIC (STRONG) >",
+   "tr": "< ДИНАМИКА (СИЛЬНАЯ) >"
+  },
+  {
+   "text": "< DYNAMIC >",
+   "tr": "< ДИНАМИКА >"
+  },
+  {
+   "text": "< FAR >",
+   "tr": "< ДАЛЕКО >"
+  },
+  {
+   "text": "< FIDELITY >",
+   "tr": "< КАЧЕСТВО >"
+  },
+  {
+   "text": "< FINER, FOES TOO >",
+   "tr": "< ТОНЬШЕ, И ВРАГИ >"
+  },
+  {
+   "text": "< FINEST, FOES TOO >",
+   "tr": "< ТОНЧАЙШИЙ, И ВРАГИ >"
+  },
+  {
+   "text": "< FULL >",
+   "tr": "< ПОЛНЫЙ >"
+  },
+  {
+   "text": "< HARD >",
+   "tr": "< ЖЁСТКИЙ >"
+  },
+  {
+   "text": "< HIGH >",
+   "tr": "< ВЫСОКИЙ >"
+  },
+  {
+   "text": "< LADDER >",
+   "tr": "< ЛЕСЕНКА >"
+  },
+  {
+   "text": "< LARGE >",
+   "tr": "< БОЛЬШОЙ >"
+  },
+  {
+   "text": "< LIGHT >",
+   "tr": "< ЛЁГКИЙ >"
+  },
+  {
+   "text": "< LOW >",
+   "tr": "< НИЗКИЙ >"
+  },
+  {
+   "text": "< MAX >",
+   "tr": "< МАКС >"
+  },
+  {
+   "text": "< MEDIUM >",
+   "tr": "< СРЕДНИЙ >"
+  },
+  {
+   "text": "< NEAR >",
+   "tr": "< БЛИЗКО >"
+  },
+  {
+   "text": "< NONE >",
+   "tr": "< НЕТ >"
+  },
+  {
+   "text": "< OFF >",
+   "tr": "< ВЫКЛ >"
+  },
+  {
+   "text": "< ON >",
+   "tr": "< ВКЛ >"
+  },
+  {
+   "text": "< PERFORMANCE >",
+   "tr": "< СКОРОСТЬ >"
+  },
+  {
+   "text": "< REAL, ALL >",
+   "tr": "< ТОЧНЫЕ, ВСЕ >"
+  },
+  {
+   "text": "< REAL, NEAR >",
+   "tr": "< ТОЧНЫЕ, РЯДОМ >"
+  },
+  {
+   "text": "< RIPPLE >",
+   "tr": "< РЯБЬ >"
+  },
+  {
+   "text": "< SHARP >",
+   "tr": "< ЧЁТКИЙ >"
+  },
+  {
+   "text": "< SIMPLE >",
+   "tr": "< ПРОСТОЙ >"
+  },
+  {
+   "text": "< SMALL >",
+   "tr": "< МАЛЫЙ >"
+  },
+  {
+   "text": "< SOFT >",
+   "tr": "< МЯГКИЙ >"
+  },
+  {
+   "text": "< SPOT A >",
+   "tr": "< ТОЧКА A >"
+  },
+  {
+   "text": "< SPOT B >",
+   "tr": "< ТОЧКА B >"
+  },
+  {
+   "text": "< SPOT C >",
+   "tr": "< ТОЧКА C >"
+  },
+  {
+   "text": "< SUPER HIGH >",
+   "tr": "< ОЧЕНЬ ВЫСОКИЙ >"
+  },
+  {
+   "text": "< XBOX >",
+   "tr": "< XBOX >"
+  },
+  {
+   "text": "< XTREME >",
+   "tr": "< XTREME >"
+  },
+  {
+   "text": "A Covenant plant of ledges, lifts and a waterfall.",
+   "tr": "Завод Ковенанта: уступы, лифты и водопад."
+  },
+  {
+   "text": "A Room with a Door",
+   "tr": "Комната с дверью"
+  },
+  {
+   "text": "A beach under Forerunner pylons, stairs and decks.",
+   "tr": "Пляж под пилонами Предтеч: лестницы и палубы."
+  },
+  {
+   "text": "A bright light dims what is around it a little.",
+   "tr": "Яркий свет слегка приглушает всё вокруг."
+  },
+  {
+   "text": "A busier moving surface.",
+   "tr": "Поверхность движется живее."
+  },
+  {
+   "text": "A clean picture.",
+   "tr": "Чистая картинка."
+  },
+  {
+   "text": "A dark ring of walkways around a central core.",
+   "tr": "Тёмное кольцо мостков вокруг центрального ядра."
+  },
+  {
+   "text": "A darker flat ruin, half gravity. Wave 10 goes wild.",
+   "tr": "Тёмные плоские руины, половинная гравитация. Волна 10 — хаос."
+  },
+  {
+   "text": "A dead refinery of rust pillars and narrow lanes.",
+   "tr": "Мёртвый завод: ржавые колонны и узкие проходы."
+  },
+  {
+   "text": "A death restarts the level.",
+   "tr": "После смерти уровень начинается заново."
+  },
+  {
+   "text": "A draws every choice on this page again, the callsign too (a clean one). New profiles only.",
+   "tr": "A — случайный выбор всего на странице, позывного тоже (допустимого). Только для новых профилей."
+  },
+  {
+   "text": "A flat floor under the host level's sky.",
+   "tr": "Ровный пол под небом исходного уровня."
+  },
+  {
+   "text": "A frozen canyon that bends between two bases.",
+   "tr": "Изогнутый ледяной каньон между двумя базами."
+  },
+  {
+   "text": "A high stone yard of ramps, pits and tombstones.",
+   "tr": "Высокий каменный двор: пандусы, ямы и надгробия."
+  },
+  {
+   "text": "A keyboard and a mouse.",
+   "tr": "Клавиатура и мышь."
+  },
+  {
+   "text": "A long narrow hall with a room at each end.",
+   "tr": "Длинный узкий зал с комнатой на каждом конце."
+  },
+  {
+   "text": "A moves you to the middle of the next room of this map, in order, when you resume.",
+   "tr": "A — по порядку в центр следующей комнаты карты, при возврате в игру."
+  },
+  {
+   "text": "A night arena, near black. Bring the flashlight.",
+   "tr": "Ночная арена, почти темно. Пригодится фонарь."
+  },
+  {
+   "text": "A page for the second disc. A reads it.",
+   "tr": "Страница для второго диска. A — читать."
+  },
+  {
+   "text": "A park of concrete blocks, a pool and glass.",
+   "tr": "Парк из бетонных блоков, бассейна и стекла."
+  },
+  {
+   "text": "A player's disc did not match yours. They were not let in.",
+   "tr": "Диск игрока не совпал с вашим. Во входе отказано."
+  },
+  {
+   "text": "A restores every page. B keeps them.",
+   "tr": "A — сбросить все страницы. B — оставить."
+  },
+  {
+   "text": "A restores this page. B keeps it.",
+   "tr": "A — сбросить эту страницу. B — оставить."
+  },
+  {
+   "text": "A rock field by the old dig site.",
+   "tr": "Каменное поле у старых раскопок."
+  },
+  {
+   "text": "A seaside base facing a beach under a great wheel.",
+   "tr": "Приморская база напротив пляжа под огромным колесом."
+  },
+  {
+   "text": "A small Covenant hall around a raised centre.",
+   "tr": "Небольшой зал Ковенанта вокруг приподнятого центра."
+  },
+  {
+   "text": "A small canyon with a creek between two bases.",
+   "tr": "Небольшой каньон с ручьём между двумя базами."
+  },
+  {
+   "text": "A small field under the drop zone.",
+   "tr": "Небольшое поле под зоной высадки."
+  },
+  {
+   "text": "A small square arena round a central pillar.",
+   "tr": "Небольшая квадратная арена вокруг центральной колонны."
+  },
+  {
+   "text": "A snow canyon of cliffs and rock terraces.",
+   "tr": "Снежный каньон: скалы и каменные террасы."
+  },
+  {
+   "text": "A snowy tower of walkways and long drops.",
+   "tr": "Снежная башня: мостки и глубокие обрывы."
+  },
+  {
+   "text": "A soft crust close to you.",
+   "tr": "Мягкий наст рядом с вами."
+  },
+  {
+   "text": "A soft round blob under the 16 nearest characters.",
+   "tr": "Мягкое круглое пятно под 16 ближайшими персонажами."
+  },
+  {
+   "text": "A stands you in front of the control when you resume.",
+   "tr": "A — встать перед пультом при возврате в игру."
+  },
+  {
+   "text": "A starts a practice run: target dummies, no waves, no score. Saved records stay.",
+   "tr": "A — тренировка: манекены, без волн и очков. Рекорды сохраняются."
+  },
+  {
+   "text": "A steady 30 frames a second.",
+   "tr": "Ровные 30 кадров в секунду."
+  },
+  {
+   "text": "A steady view when you fire.",
+   "tr": "Обзор не дёргается при стрельбе."
+  },
+  {
+   "text": "A sunlit beach: seawall, big wheel, gate and crane.",
+   "tr": "Солнечный пляж: волнолом, большое колесо, ворота и кран."
+  },
+  {
+   "text": "A tall indoor well of floors, ramps and ledges.",
+   "tr": "Высокий крытый колодец: этажи, пандусы и уступы."
+  },
+  {
+   "text": "A tall white tower of floors joined by lifts.",
+   "tr": "Высокая белая башня, этажи связаны лифтами."
+  },
+  {
+   "text": "A tight loop of corridors and ramps.",
+   "tr": "Тесная петля коридоров и пандусов."
+  },
+  {
+   "text": "A toggles it. Up to three. Squad mates with the same interest warm to you faster.",
+   "tr": "A — вкл./выкл. До трёх. Товарищи с тем же интересом сближаются с вами быстрее."
+  },
+  {
+   "text": "A wide canyon with two bases, long sight lines.",
+   "tr": "Широкий каньон с двумя базами, дальний обзор."
+  },
+  {
+   "text": "A wide dry flat, long sight lines, little cover.",
+   "tr": "Широкая сухая равнина, дальний обзор, мало укрытий."
+  },
+  {
+   "text": "A10 X20 HANDOVER",
+   "tr": "A10 X20 ПЕРЕДАЧА"
+  },
+  {
+   "text": "A30 BRIDGE",
+   "tr": "A30 МОСТИК"
+  },
+  {
+   "text": "A50 ENERGY LIFT",
+   "tr": "A50 ЭНЕРГОЛИФТ"
+  },
+  {
+   "text": "A50 EXTRACTION",
+   "tr": "A50 ЭВАКУАЦИЯ"
+  },
+  {
+   "text": "A50 RESCUE",
+   "tr": "A50 СПАСЕНИЕ"
+  },
+  {
+   "text": "A: RECRUIT",
+   "tr": "A: НАБРАТЬ"
+  },
+  {
+   "text": "ABANDON SHIP",
+   "tr": "ПОКИНУТЬ КОРАБЛЬ"
+  },
+  {
+   "text": "ABANDON TO TITLE",
+   "tr": "ВЫЙТИ НА ЗАСТАВКУ"
+  },
+  {
+   "text": "ACCEPT CHANGES",
+   "tr": "ПРИНЯТЬ ИЗМЕНЕНИЯ"
+  },
+  {
+   "text": "ACHIEVEMENTS",
+   "tr": "ДОСТИЖЕНИЯ"
+  },
+  {
+   "text": "ACTION",
+   "tr": "ДЕЙСТВИЕ"
+  },
+  {
+   "text": "ADDRESS",
+   "tr": "АДРЕС"
+  },
+  {
+   "text": "ADJUST",
+   "tr": "ИЗМЕНИТЬ"
+  },
+  {
+   "text": "AERIALS",
+   "tr": "АНТЕННА"
+  },
+  {
+   "text": "AGE",
+   "tr": "ВОЗРАСТ"
+  },
+  {
+   "text": "ALL CLEARED",
+   "tr": "ВСЁ ПРОЙДЕНО"
+  },
+  {
+   "text": "ALL CONTRACTS CLEARED",
+   "tr": "ВСЕ КОНТРАКТЫ ПРОЙДЕНЫ"
+  },
+  {
+   "text": "ALL|NONE|WARTHOG|GHOST|SCORPION",
+   "tr": "ВСЕ|НЕТ|ВАРТХОГ|ПРИЗРАК|СКОРПИОН"
+  },
+  {
+   "text": "ALREADY AT THE TOP LEVEL.",
+   "tr": "УЖЕ НА ВЫСШЕМ УРОВНЕ."
+  },
+  {
+   "text": "ALREADY IN YOUR SQUAD: %s",
+   "tr": "УЖЕ В ОТРЯДЕ: %s"
+  },
+  {
+   "text": "ANTI-ALIASING",
+   "tr": "СГЛАЖИВАНИЕ"
+  },
+  {
+   "text": "ARCHIVE",
+   "tr": "АРХИВ"
+  },
+  {
+   "text": "ARENA",
+   "tr": "АРЕНА"
+  },
+  {
+   "text": "ARMOUR DETAIL",
+   "tr": "ДЕТАЛИ БРОНИ"
+  },
+  {
+   "text": "ARMOUR UP",
+   "tr": "НОВАЯ БРОНЯ"
+  },
+  {
+   "text": "ASK",
+   "tr": "ВОПРОС"
+  },
+  {
+   "text": "ASSAULT",
+   "tr": "ШТУРМ"
+  },
+  {
+   "text": "ASSAULT ON THE CONTROL ROOM",
+   "tr": "ШТУРМ ЦЕНТРА УПРАВЛЕНИЯ"
+  },
+  {
+   "text": "ASSETS",
+   "tr": "РЕСУРСЫ"
+  },
+  {
+   "text": "AUDIO",
+   "tr": "ЗВУК"
+  },
+  {
+   "text": "After a level loads",
+   "tr": "После загрузки уровня"
+  },
+  {
+   "text": "All players are ready. Select START.",
+   "tr": "Все игроки готовы. Выберите START."
+  },
+  {
+   "text": "All schemes, bindings and rumble.",
+   "tr": "Все схемы, назначения и вибрация."
+  },
+  {
+   "text": "Allows more players than we can join.",
+   "tr": "Мест больше, чем мы можем принять."
+  },
+  {
+   "text": "Alone, it is you and the bots.",
+   "tr": "В одиночку — вы и боты."
+  },
+  {
+   "text": "Ammo and grenades never run out.",
+   "tr": "Патроны и гранаты не кончаются."
+  },
+  {
+   "text": "An old flat TV: fine lines, shimmering colour dots, a soft glow.",
+   "tr": "Старый плоский телевизор: тонкие линии, мерцающие цветные точки, мягкое свечение."
+  },
+  {
+   "text": "An old shipyard of walls and crates in short lanes.",
+   "tr": "Старая верфь: стены и ящики, короткие проходы."
+  },
+  {
+   "text": "An open snow bowl and a Forerunner door. Wave 10 goes wild.",
+   "tr": "Открытая снежная чаша и дверь Предтеч. Волна 10 — хаос."
+  },
+  {
+   "text": "Anti-aliasing turns off at the next load.",
+   "tr": "Сглаживание выключится при следующей загрузке."
+  },
+  {
+   "text": "Asking the router for your address.",
+   "tr": "Запрашиваем адрес у роутера."
+  },
+  {
+   "text": "Assault on the Control Room",
+   "tr": "Штурм центра управления"
+  },
+  {
+   "text": "At Balanced every enemy gets the sharper model again, not just the aimed and nearest ones. At once.",
+   "tr": "В режиме «Баланс» все враги снова получают чёткую модель, а не только ближайшие и те, в кого вы целитесь. Сразу."
+  },
+  {
+   "text": "B30 EXTRACTION EXIT",
+   "tr": "B30 ВЫХОД НА ЭВАКУАЦИЮ"
+  },
+  {
+   "text": "B30 LEDGE",
+   "tr": "B30 УСТУП"
+  },
+  {
+   "text": "B30 MAP",
+   "tr": "B30 КАРТА"
+  },
+  {
+   "text": "B40 EXTRACTION",
+   "tr": "B40 ЭВАКУАЦИЯ"
+  },
+  {
+   "text": "B40 INSERTION",
+   "tr": "B40 ВЫСАДКА"
+  },
+  {
+   "text": "BACK",
+   "tr": "НАЗАД"
+  },
+  {
+   "text": "BACKSTORY",
+   "tr": "ПРОШЛОЕ"
+  },
+  {
+   "text": "BALANCED",
+   "tr": "БАЛАНС"
+  },
+  {
+   "text": "BALANCED NEAR/FAR OFF",
+   "tr": "БАЛАНС ВБЛИЗИ/ВДАЛИ ВЫКЛ"
+  },
+  {
+   "text": "BALL TYPE",
+   "tr": "ТИП МЯЧА"
+  },
+  {
+   "text": "BALLS",
+   "tr": "МЯЧИ"
+  },
+  {
+   "text": "BAND",
+   "tr": "ПОЛОСА"
+  },
+  {
+   "text": "BANSHEE OUT",
+   "tr": "ВЫЛЕТ НА БАНШИ"
+  },
+  {
+   "text": "BASE",
+   "tr": "БАЗА"
+  },
+  {
+   "text": "BASE CLOSED",
+   "tr": "БАЗА ЗАКРЫТА"
+  },
+  {
+   "text": "BBA",
+   "tr": "BBA"
+  },
+  {
+   "text": "BEACHHEAD",
+   "tr": "BEACHHEAD"
+  },
+  {
+   "text": "BEST",
+   "tr": "РЕКОРД"
+  },
+  {
+   "text": "BEST EASY",
+   "tr": "РЕКОРД: ЛЁГКИЙ"
+  },
+  {
+   "text": "BEST HEROIC",
+   "tr": "РЕКОРД: ГЕРОИЧЕСКИЙ"
+  },
+  {
+   "text": "BEST LEGENDARY",
+   "tr": "РЕКОРД: ЛЕГЕНДАРНЫЙ"
+  },
+  {
+   "text": "BEST NORMAL",
+   "tr": "РЕКОРД: ОБЫЧНЫЙ"
+  },
+  {
+   "text": "BLACK",
+   "tr": "ЧЁРНЫЙ"
+  },
+  {
+   "text": "BLOOM",
+   "tr": "СВЕЧЕНИЕ"
+  },
+  {
+   "text": "BLOOM CURVE",
+   "tr": "КРИВАЯ СВЕЧЕНИЯ"
+  },
+  {
+   "text": "BLUE",
+   "tr": "СИНИЙ"
+  },
+  {
+   "text": "BOT",
+   "tr": "БОТ"
+  },
+  {
+   "text": "BOT SKILL",
+   "tr": "НАВЫК БОТОВ"
+  },
+  {
+   "text": "BOTS",
+   "tr": "БОТЫ"
+  },
+  {
+   "text": "BOUGHT.",
+   "tr": "КУПЛЕНО."
+  },
+  {
+   "text": "BOULDER HULLS",
+   "tr": "ОБОЛОЧКИ ВАЛУНОВ"
+  },
+  {
+   "text": "BOX",
+   "tr": "РАМКА"
+  },
+  {
+   "text": "BOX EDGE",
+   "tr": "КРАЙ РАМКИ"
+  },
+  {
+   "text": "BRIEFING",
+   "tr": "БРИФИНГ"
+  },
+  {
+   "text": "BRIGHTNESS",
+   "tr": "ЯРКОСТЬ"
+  },
+  {
+   "text": "BROWN",
+   "tr": "БУРЫЙ"
+  },
+  {
+   "text": "BUTTON",
+   "tr": "КНОПКА"
+  },
+  {
+   "text": "BUTTON GUIDE",
+   "tr": "ПОДСКАЗКИ КНОПОК"
+  },
+  {
+   "text": "BUY / START",
+   "tr": "КУПИТЬ / НАЧАТЬ"
+  },
+  {
+   "text": "BUY THE SHOOTING RANGE FIRST.",
+   "tr": "СНАЧАЛА КУПИТЕ ТИР."
+  },
+  {
+   "text": "Back to MULTIPLAYER. B does the same.",
+   "tr": "Назад в МУЛЬТИПЛЕЕР. B — то же самое."
+  },
+  {
+   "text": "Back to the level.",
+   "tr": "Назад на уровень."
+  },
+  {
+   "text": "Back to the list of controls.",
+   "tr": "Назад к списку управления."
+  },
+  {
+   "text": "Back to the match.",
+   "tr": "Назад в матч."
+  },
+  {
+   "text": "Back to the multiplayer screen.",
+   "tr": "Назад на экран мультиплеера."
+  },
+  {
+   "text": "Back to the outpost. B does the same.",
+   "tr": "Назад на аванпост. B — то же самое."
+  },
+  {
+   "text": "Bandanna",
+   "tr": "Бандана"
+  },
+  {
+   "text": "Banshee, Ghost, Wraith and dropship draw their simplest model far away. Applies on the next load.",
+   "tr": "Банши, Призрак, Рейф и десантный корабль вдали — в простейшей модели. При следующей загрузке."
+  },
+  {
+   "text": "Begin later in the mission.",
+   "tr": "Начать дальше по ходу миссии."
+  },
+  {
+   "text": "Begin the level with the options below.",
+   "tr": "Начать уровень с настройками ниже."
+  },
+  {
+   "text": "Believe in a Hero",
+   "tr": "Верь в героя"
+  },
+  {
+   "text": "Best %lu on %s.",
+   "tr": "Рекорд: %lu, %s."
+  },
+  {
+   "text": "Birth of a Spartan",
+   "tr": "Рождение спартанца"
+  },
+  {
+   "text": "Blades and rough turf close to you.",
+   "tr": "Травинки и неровный дёрн рядом с вами."
+  },
+  {
+   "text": "Blur round a sharp area. 640x480 only. Not saved.",
+   "tr": "Размытие вокруг чёткой зоны. Только 640x480. Не сохраняется."
+  },
+  {
+   "text": "Body-shaped blue-grey shadows. Next load. Used with permission by John",
+   "tr": "Тени по форме тела, сине-серые. При следующей загрузке. С разрешения Джона"
+  },
+  {
+   "text": "Boom",
+   "tr": "Бум"
+  },
+  {
+   "text": "Both players are ready. Select START.",
+   "tr": "Оба игрока готовы. Выберите START."
+  },
+  {
+   "text": "Bots react in 0.23 s and rarely miss.",
+   "tr": "Боты реагируют за 0,23 с и редко промахиваются."
+  },
+  {
+   "text": "Bots react in 0.33 s and aim well.",
+   "tr": "Боты реагируют за 0,33 с и метко стреляют."
+  },
+  {
+   "text": "Bots react in 0.5 s.",
+   "tr": "Боты реагируют за 0,5 с."
+  },
+  {
+   "text": "Bots react in 0.8 s and miss often.",
+   "tr": "Боты реагируют за 0,8 с и часто промахиваются."
+  },
+  {
+   "text": "Bright lights leave the rest of the view as it is.",
+   "tr": "Яркий свет не меняет остальную картинку."
+  },
+  {
+   "text": "Brooks.",
+   "tr": "Брукса."
+  },
+  {
+   "text": "C10 EXTRACTION",
+   "tr": "C10 ЭВАКУАЦИЯ"
+  },
+  {
+   "text": "C20 EXTRACTION",
+   "tr": "C20 ЭВАКУАЦИЯ"
+  },
+  {
+   "text": "C20 INSERTION",
+   "tr": "C20 ВЫСАДКА"
+  },
+  {
+   "text": "C40 EXTRACTION",
+   "tr": "C40 ЭВАКУАЦИЯ"
+  },
+  {
+   "text": "C40 INSERTION",
+   "tr": "C40 ВЫСАДКА"
+  },
+  {
+   "text": "CA",
+   "tr": "CA"
+  },
+  {
+   "text": "CALIBUR",
+   "tr": "CALIBUR"
+  },
+  {
+   "text": "CAMERA",
+   "tr": "КАМЕРА"
+  },
+  {
+   "text": "CAMPAIGN",
+   "tr": "КАМПАНИЯ"
+  },
+  {
+   "text": "CANCEL",
+   "tr": "ОТМЕНА"
+  },
+  {
+   "text": "CANCELLING DATA CHECK",
+   "tr": "ОТМЕНА ПРОВЕРКИ ДАННЫХ"
+  },
+  {
+   "text": "CANNOT HOST",
+   "tr": "СОЗДАТЬ НЕЛЬЗЯ"
+  },
+  {
+   "text": "CANNOT JOIN",
+   "tr": "ВОЙТИ НЕЛЬЗЯ"
+  },
+  {
+   "text": "CAPTAIN KEYES",
+   "tr": "КАПИТАН КИЗ"
+  },
+  {
+   "text": "CARNAGE REPORT",
+   "tr": "ИТОГИ БОЯ"
+  },
+  {
+   "text": "CARTOGRAPHER FOUND",
+   "tr": "КАРТОГРАФ НАЙДЕН"
+  },
+  {
+   "text": "CARVE END",
+   "tr": "КОНЕЦ ВЫРЕЗА"
+  },
+  {
+   "text": "CARVE START",
+   "tr": "НАЧАЛО ВЫРЕЗА"
+  },
+  {
+   "text": "CAVITY",
+   "tr": "ВПАДИНЫ"
+  },
+  {
+   "text": "CHANGE",
+   "tr": "СМЕНИТЬ"
+  },
+  {
+   "text": "CHANGE GAME",
+   "tr": "СМЕНИТЬ ИГРУ"
+  },
+  {
+   "text": "CHAO",
+   "tr": "CHAO"
+  },
+  {
+   "text": "CHARACTER ID",
+   "tr": "ID ПЕРСОНАЖА"
+  },
+  {
+   "text": "CHARACTER SHINE",
+   "tr": "БЛЕСК ПЕРСОНАЖЕЙ"
+  },
+  {
+   "text": "CHECK",
+   "tr": "ПРОВЕРИТЬ"
+  },
+  {
+   "text": "CHECK FAILED: LOOK AGAIN AT THE CODE",
+   "tr": "НЕ ПРОШЛО: ПЕРЕПРОВЕРЬТЕ КОД"
+  },
+  {
+   "text": "CHECK VMU",
+   "tr": "ПРОВЕРИТЬ VMU"
+  },
+  {
+   "text": "CHECKING GAME DATA",
+   "tr": "ПРОВЕРКА ДАННЫХ ИГРЫ"
+  },
+  {
+   "text": "CHECKING VMU",
+   "tr": "ПРОВЕРКА VMU"
+  },
+  {
+   "text": "CHOOSE",
+   "tr": "ВЫБРАТЬ"
+  },
+  {
+   "text": "CHOOSE ANOTHER",
+   "tr": "ВЫБРАТЬ ДРУГОЙ"
+  },
+  {
+   "text": "CLEAR",
+   "tr": "ОЧИСТИТЬ"
+  },
+  {
+   "text": "CLEAR CONTRACT 5, THE RUBBLE, TO OPEN THE BASE.",
+   "tr": "ПРОЙДИТЕ КОНТРАКТ 5, «ЗАВАЛ», ЧТОБЫ ОТКРЫТЬ БАЗУ."
+  },
+  {
+   "text": "CLEARED",
+   "tr": "ПРОЙДЕН"
+  },
+  {
+   "text": "CLOSE",
+   "tr": "ЗАКРЫТЬ"
+  },
+  {
+   "text": "CLOSED",
+   "tr": "ЗАКРЫТО"
+  },
+  {
+   "text": "COBALT",
+   "tr": "КОБАЛЬТ"
+  },
+  {
+   "text": "CODE NOT COMPLETE",
+   "tr": "КОД НЕ ПОЛНЫЙ"
+  },
+  {
+   "text": "CODE NOT RECOGNISED",
+   "tr": "КОД НЕ РАСПОЗНАН"
+  },
+  {
+   "text": "CODEX",
+   "tr": "КОДЕКС"
+  },
+  {
+   "text": "COLOUR",
+   "tr": "ЦВЕТ"
+  },
+  {
+   "text": "COMPARE",
+   "tr": "СРАВНЕНИЕ"
+  },
+  {
+   "text": "CONNECT DREAMCAST CONTROLLER",
+   "tr": "ПОДКЛЮЧИТЕ КОНТРОЛЛЕР DREAMCAST"
+  },
+  {
+   "text": "CONNECTED; GAMEPLAY PENDING",
+   "tr": "ПОДКЛЮЧЕНО; ИГРА ОЖИДАЕТСЯ"
+  },
+  {
+   "text": "CONNECTING",
+   "tr": "ПОДКЛЮЧЕНИЕ"
+  },
+  {
+   "text": "CONNECTION ENDED",
+   "tr": "СОЕДИНЕНИЕ ЗАВЕРШЕНО"
+  },
+  {
+   "text": "CONNECTION LOST",
+   "tr": "СВЯЗЬ ПОТЕРЯНА"
+  },
+  {
+   "text": "CONSOLE",
+   "tr": "КОНСОЛЬ"
+  },
+  {
+   "text": "CONTINUE",
+   "tr": "ПРОДОЛЖИТЬ"
+  },
+  {
+   "text": "CONTRACT %u",
+   "tr": "КОНТРАКТ %u"
+  },
+  {
+   "text": "CONTRACTS",
+   "tr": "КОНТРАКТЫ"
+  },
+  {
+   "text": "CONTRAST",
+   "tr": "КОНТРАСТ"
+  },
+  {
+   "text": "CONTROL SCHEME",
+   "tr": "СХЕМА УПРАВЛЕНИЯ"
+  },
+  {
+   "text": "CONTROLS",
+   "tr": "УПРАВЛЕНИЕ"
+  },
+  {
+   "text": "CONTROLS in the menu changes it later.",
+   "tr": "Позже это меняется в меню УПРАВЛЕНИЕ."
+  },
+  {
+   "text": "CORTANA",
+   "tr": "КОРТАНА"
+  },
+  {
+   "text": "CORTANA'S WARNING",
+   "tr": "ПРЕДУПРЕЖДЕНИЕ КОРТАНЫ"
+  },
+  {
+   "text": "COULD NOT LOAD LEVEL",
+   "tr": "УРОВЕНЬ НЕ ЗАГРУЖЕН"
+  },
+  {
+   "text": "COVENANT",
+   "tr": "КОВЕНАНТ"
+  },
+  {
+   "text": "COVENANT ATTACK",
+   "tr": "АТАКА КОВЕНАНТА"
+  },
+  {
+   "text": "CRASH SITE",
+   "tr": "МЕСТО КРУШЕНИЯ"
+  },
+  {
+   "text": "CREDITS",
+   "tr": "ТИТРЫ"
+  },
+  {
+   "text": "CROSS-QUADS OFF",
+   "tr": "КРЕСТ-КВАДЫ ВЫКЛ"
+  },
+  {
+   "text": "CROSSPLAY",
+   "tr": "КРОССПЛЕЙ"
+  },
+  {
+   "text": "CRT (FLATSCREEN)",
+   "tr": "КИНЕСКОП (ПЛОСКИЙ)"
+  },
+  {
+   "text": "CUSTOM",
+   "tr": "СВОЙ"
+  },
+  {
+   "text": "CUSTOMISE",
+   "tr": "НАСТРОИТЬ"
+  },
+  {
+   "text": "CUSTOM|GENERIC",
+   "tr": "СВОЁ|ОБЩЕЕ"
+  },
+  {
+   "text": "CUTSCENE DETAIL",
+   "tr": "ДЕТАЛИ РОЛИКОВ"
+  },
+  {
+   "text": "CYAN",
+   "tr": "ГОЛУБОЙ"
+  },
+  {
+   "text": "Callsign not allowed",
+   "tr": "Позывной недопустим"
+  },
+  {
+   "text": "Callsign not allowed: DONE comes back when the callsign is a clean one.",
+   "tr": "Позывной недопустим: ГОТОВО вернётся, когда позывной станет допустимым."
+  },
+  {
+   "text": "Capture the Flag",
+   "tr": "Захват флага"
+  },
+  {
+   "text": "Carry the ball. The most time holding it wins.",
+   "tr": "Держите мяч. Побеждает тот, кто продержит его дольше."
+  },
+  {
+   "text": "Carry your own flag into their base to score.",
+   "tr": "Очко — когда ваш флаг внесён на их базу."
+  },
+  {
+   "text": "Change what each button does.",
+   "tr": "Сменить действие каждой кнопки."
+  },
+  {
+   "text": "Characters take the light of the place they stand in.",
+   "tr": "Персонажи освещены светом того места, где стоят."
+  },
+  {
+   "text": "Check for available matches.",
+   "tr": "Найти доступные матчи."
+  },
+  {
+   "text": "Checking online-play setup...",
+   "tr": "Проверка настройки онлайн-игры..."
+  },
+  {
+   "text": "Checking the VMU...",
+   "tr": "Проверка VMU..."
+  },
+  {
+   "text": "Checking the game files. Please wait.",
+   "tr": "Проверка файлов игры. Подождите."
+  },
+  {
+   "text": "Choose any level to play.",
+   "tr": "Выберите любой уровень."
+  },
+  {
+   "text": "Choose any level.",
+   "tr": "Любой уровень на выбор."
+  },
+  {
+   "text": "Chrome on the vehicle you ride.",
+   "tr": "Хром на вашей технике."
+  },
+  {
+   "text": "Clear a wave, rest, take the loot. Ten waves, then endless.",
+   "tr": "Отбейте волну, передохните, заберите добычу. Десять волн, дальше — без конца."
+  },
+  {
+   "text": "Clear contract %u, %s, to bring this person to the outpost.",
+   "tr": "Пройдите контракт %u, «%s», чтобы этот человек пришёл на аванпост."
+  },
+  {
+   "text": "Clear every contract.",
+   "tr": "Пройти все контракты."
+  },
+  {
+   "text": "Closes the connection.",
+   "tr": "Закрывает соединение."
+  },
+  {
+   "text": "Closing the connection.",
+   "tr": "Соединение закрывается."
+  },
+  {
+   "text": "Collision tests every nearby surface in full. Same result, uses more CPU. At once.",
+   "tr": "Столкновения проверяют каждую ближнюю поверхность целиком. Итог тот же, нагрузка на CPU выше. Сразу."
+  },
+  {
+   "text": "Colour of the distance fog. Not saved.",
+   "tr": "Цвет дальнего тумана. Не сохраняется."
+  },
+  {
+   "text": "Colour split at the edges. Needs 160-640 KB. Not saved.",
+   "tr": "Расслоение цвета по краям. Нужно 160–640 КБ. Не сохраняется."
+  },
+  {
+   "text": "Connect to a compatible PC host.",
+   "tr": "Подключиться к совместимому хосту на ПК."
+  },
+  {
+   "text": "Connected. Gameplay: not in this build.",
+   "tr": "Подключено. Игры в этой сборке нет."
+  },
+  {
+   "text": "Connection lost. JOIN to try again.",
+   "tr": "Связь потеряна. ВОЙТИ — попробовать снова."
+  },
+  {
+   "text": "Consoles on the same network.",
+   "tr": "Консоли в одной сети."
+  },
+  {
+   "text": "Controls, video, audio and console back to default.",
+   "tr": "Управление, видео, звук и консоль — по умолчанию."
+  },
+  {
+   "text": "Controls, video, audio and console.",
+   "tr": "Управление, видео, звук и консоль."
+  },
+  {
+   "text": "Cortana keeps you company.",
+   "tr": "Кортана составит вам компанию."
+  },
+  {
+   "text": "Could not finish. %s",
+   "tr": "Не удалось завершить. %s"
+  },
+  {
+   "text": "Could not join this game. Try REFRESH.",
+   "tr": "Не удалось войти в игру. Попробуйте ОБНОВИТЬ."
+  },
+  {
+   "text": "Could not join this match. Try REFRESH.",
+   "tr": "Не удалось войти в матч. Попробуйте ОБНОВИТЬ."
+  },
+  {
+   "text": "Could not load matches. Try REFRESH.",
+   "tr": "Не удалось загрузить матчи. Попробуйте ОБНОВИТЬ."
+  },
+  {
+   "text": "Could not reach the game list. Try REFRESH.",
+   "tr": "Список игр недоступен. Попробуйте ОБНОВИТЬ."
+  },
+  {
+   "text": "Could not read this VMU. Reinsert it.",
+   "tr": "Не удалось прочитать VMU. Вставьте его заново."
+  },
+  {
+   "text": "Could not verify the game list's certificate.",
+   "tr": "Не удалось проверить сертификат списка игр."
+  },
+  {
+   "text": "Could not verify the match list.",
+   "tr": "Не удалось проверить список матчей."
+  },
+  {
+   "text": "Covenant, Flood and the odd Sentinel. Sentinels pay three times.",
+   "tr": "Ковенант, Потоп и редкие стражи. За стражей — втрое больше."
+  },
+  {
+   "text": "Crisp blades. Applies from the next level.",
+   "tr": "Чёткие травинки. Со следующего уровня."
+  },
+  {
+   "text": "Crush Crush",
+   "tr": "Дави-дави"
+  },
+  {
+   "text": "D20 CAPTAIN",
+   "tr": "D20 КАПИТАН"
+  },
+  {
+   "text": "D20 FALL",
+   "tr": "D20 ПАДЕНИЕ"
+  },
+  {
+   "text": "D20 INSERTION",
+   "tr": "D20 ВЫСАДКА"
+  },
+  {
+   "text": "D20 LIFT",
+   "tr": "D20 ЛИФТ"
+  },
+  {
+   "text": "D20 OUTRO",
+   "tr": "D20 ФИНАЛ"
+  },
+  {
+   "text": "D40 BRIDGE",
+   "tr": "D40 МОСТИК"
+  },
+  {
+   "text": "D40 INSERTION",
+   "tr": "D40 ВЫСАДКА"
+  },
+  {
+   "text": "D40 LOSE",
+   "tr": "D40 ПРОВАЛ"
+  },
+  {
+   "text": "D40 X70 LEGENDARY",
+   "tr": "D40 X70 ЛЕГЕНДАРНЫЙ"
+  },
+  {
+   "text": "DEAD LIGHT",
+   "tr": "DEAD LIGHT"
+  },
+  {
+   "text": "DEATH BONUS",
+   "tr": "БОНУС ЗА СМЕРТЬ"
+  },
+  {
+   "text": "DEBUG",
+   "tr": "ОТЛАДКА"
+  },
+  {
+   "text": "DEBUG INFO",
+   "tr": "ИНФО ОТЛАДКИ"
+  },
+  {
+   "text": "DEFAULT",
+   "tr": "СТАНДАРТ"
+  },
+  {
+   "text": "DELETE",
+   "tr": "СТЕРЕТЬ"
+  },
+  {
+   "text": "DETAIL DISTANCE",
+   "tr": "ДАЛЬНОСТЬ ДЕТАЛЕЙ"
+  },
+  {
+   "text": "DETAIL FADE",
+   "tr": "ЗАТУХАНИЕ ДЕТАЛЕЙ"
+  },
+  {
+   "text": "DIAL-UP",
+   "tr": "МОДЕМ"
+  },
+  {
+   "text": "DIALLING, ABOUT 30 s",
+   "tr": "НАБОР НОМЕРА, ОКОЛО 30 с"
+  },
+  {
+   "text": "DIFFERENT MAP DATA",
+   "tr": "ДРУГИЕ ДАННЫЕ КАРТ"
+  },
+  {
+   "text": "DIFFERENT VERSION",
+   "tr": "ДРУГАЯ ВЕРСИЯ"
+  },
+  {
+   "text": "DIFFICULTY",
+   "tr": "СЛОЖНОСТЬ"
+  },
+  {
+   "text": "DIGIT",
+   "tr": "ЦИФРА"
+  },
+  {
+   "text": "DIRECT CONNECT",
+   "tr": "ПРЯМОЕ ПОДКЛЮЧЕНИЕ"
+  },
+  {
+   "text": "DIRECT RENDER",
+   "tr": "ПРЯМОЙ РЕНДЕР"
+  },
+  {
+   "text": "DISABLE ALL CARDS",
+   "tr": "ВСЕ КАРТОЧКИ ВЫКЛ"
+  },
+  {
+   "text": "DISABLE VEHICLE CARDS",
+   "tr": "КАРТОЧКИ ТЕХНИКИ ВЫКЛ"
+  },
+  {
+   "text": "DISC",
+   "tr": "ДИСК"
+  },
+  {
+   "text": "DISC %u",
+   "tr": "ДИСК %u"
+  },
+  {
+   "text": "DISCOGRAPHY",
+   "tr": "ДИСКОГРАФИЯ"
+  },
+  {
+   "text": "DISCONNECT",
+   "tr": "ОТКЛЮЧИТЬСЯ"
+  },
+  {
+   "text": "DISCONNECTING",
+   "tr": "ОТКЛЮЧЕНИЕ"
+  },
+  {
+   "text": "DISPLAY",
+   "tr": "ЭКРАН"
+  },
+  {
+   "text": "DISTANCE",
+   "tr": "ДАЛЬНОСТЬ"
+  },
+  {
+   "text": "DONE",
+   "tr": "ГОТОВО"
+  },
+  {
+   "text": "DOSSIER",
+   "tr": "ДОСЬЕ"
+  },
+  {
+   "text": "DRAW DISTANCE",
+   "tr": "ПРОРИСОВКА"
+  },
+  {
+   "text": "DREAMCAST",
+   "tr": "DREAMCAST"
+  },
+  {
+   "text": "DREAMCAST EVOLVED",
+   "tr": "DREAMCAST EVOLVED"
+  },
+  {
+   "text": "DREAMCAST MATCHES",
+   "tr": "МАТЧИ DREAMCAST"
+  },
+  {
+   "text": "DRIVING",
+   "tr": "ВОЖДЕНИЕ"
+  },
+  {
+   "text": "DUAL STICK",
+   "tr": "ДВА СТИКА"
+  },
+  {
+   "text": "DUAL STICK: the second stick looks. Needs a PantherDC or USB4Maple adapter.",
+   "tr": "ДВА СТИКА: второй стик — обзор. Нужен адаптер PantherDC или USB4Maple."
+  },
+  {
+   "text": "Dark glass, one ice-blue line.",
+   "tr": "Тёмное стекло и одна ледяно-голубая линия."
+  },
+  {
+   "text": "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.",
+   "tr": "Тёмные формы отбрасывают тень от солнца. Занимает 16 КБ. Не сохраняется."
+  },
+  {
+   "text": "Darker corners of the picture.",
+   "tr": "Затемнённые углы картинки."
+  },
+  {
+   "text": "Darker creases where light turns. Uses 16 KB. Not saved.",
+   "tr": "Темнее в складках и изломах. Занимает 16 КБ. Не сохраняется."
+  },
+  {
+   "text": "Dedicated servers cannot be joined.",
+   "tr": "К выделенным серверам не подключиться."
+  },
+  {
+   "text": "Destroy the Pillar of Autumn.",
+   "tr": "Уничтожить «Столп Осени»."
+  },
+  {
+   "text": "Destroy the pulse generators.",
+   "tr": "Уничтожить импульсные генераторы."
+  },
+  {
+   "text": "Dial-up allows 2 players with vehicles. Turn vehicles off.",
+   "tr": "Через модем с техникой — только 2 игрока. Отключите технику."
+  },
+  {
+   "text": "Dial-up compatibility mode: vehicles",
+   "tr": "Режим совместимости модема: техника"
+  },
+  {
+   "text": "Dial-up compatibility mode: vehicles update less often",
+   "tr": "Режим совместимости модема: техника обновляется реже"
+  },
+  {
+   "text": "Dial-up failed. %s",
+   "tr": "Ошибка модема. %s"
+  },
+  {
+   "text": "Disc %d.",
+   "tr": "Диск %d."
+  },
+  {
+   "text": "Disconnect before changing this setting.",
+   "tr": "Отключитесь, прежде чем это менять."
+  },
+  {
+   "text": "Draws the ground and walls that hills and buildings hide. For comparing. At once.",
+   "tr": "Рисует землю и стены, скрытые холмами и зданиями. Для сравнения. Сразу."
+  },
+  {
+   "text": "Dreamcast consoles only. Bots and every map.",
+   "tr": "Только консоли Dreamcast. Боты и все карты."
+  },
+  {
+   "text": "Dreamcast match listings: not in this build.",
+   "tr": "Списка матчей Dreamcast в этой сборке нет."
+  },
+  {
+   "text": "Dreamcast settings that act in a match.",
+   "tr": "Настройки Dreamcast, действующие в матче."
+  },
+  {
+   "text": "Dropped weapons hold half their ammo.",
+   "tr": "В брошенном оружии — половина патронов."
+  },
+  {
+   "text": "Dry Throat",
+   "tr": "Сухое горло"
+  },
+  {
+   "text": "Dust, spray, smoke and fire from vehicles.",
+   "tr": "Пыль, брызги, дым и огонь от техники."
+  },
+  {
+   "text": "EASY",
+   "tr": "ЛЁГКИЙ"
+  },
+  {
+   "text": "EFFECTS",
+   "tr": "ЭФФЕКТЫ"
+  },
+  {
+   "text": "END THE GAME FIRST",
+   "tr": "СНАЧАЛА ЗАВЕРШИТЕ ИГРУ"
+  },
+  {
+   "text": "ENEMY EYES FROM TAGS",
+   "tr": "ГЛАЗА ВРАГОВ ИЗ ТЕГОВ"
+  },
+  {
+   "text": "ENEMY HIDE/SLEEP OFF",
+   "tr": "СКРЫТИЕ/СОН ВРАГОВ ВЫКЛ"
+  },
+  {
+   "text": "ENGINE DOWN",
+   "tr": "ОТКАЗ ДВИГАТЕЛЯ"
+  },
+  {
+   "text": "ENTER",
+   "tr": "ENTER"
+  },
+  {
+   "text": "ESC",
+   "tr": "ESC"
+  },
+  {
+   "text": "ESC: pause  mouse: aim",
+   "tr": "ESC: пауза  мышь: прицел"
+  },
+  {
+   "text": "ESCAPE POD",
+   "tr": "КАПСУЛА"
+  },
+  {
+   "text": "EXPERIENCE",
+   "tr": "ОПЫТ"
+  },
+  {
+   "text": "EXPERIMENTAL",
+   "tr": "ЭКСПЕРИМЕНТ"
+  },
+  {
+   "text": "EXTRAS",
+   "tr": "БОНУСЫ"
+  },
+  {
+   "text": "EYE",
+   "tr": "ГЛАЗ"
+  },
+  {
+   "text": "EYE ADAPT",
+   "tr": "АДАПТАЦИЯ ГЛАЗА"
+  },
+  {
+   "text": "Each death adds this to the wait. A kill takes it off.",
+   "tr": "Каждая смерть добавляет это к ожиданию. Убийство снимает."
+  },
+  {
+   "text": "Earn a million supply.",
+   "tr": "Заработать миллион припасов."
+  },
+  {
+   "text": "Earn your first armour.",
+   "tr": "Получить первую броню."
+  },
+  {
+   "text": "Earn your second armour.",
+   "tr": "Получить вторую броню."
+  },
+  {
+   "text": "Ends the game for the other player too.",
+   "tr": "Игра закончится и для другого игрока."
+  },
+  {
+   "text": "Enemies dive or run from a live grenade. Uses more CPU. At once.",
+   "tr": "Враги отпрыгивают или бегут от гранаты. Нагрузка на CPU выше. Сразу."
+  },
+  {
+   "text": "Enemies past the object distance drawn and targetable again; far ones keep thinking. Applies at once.",
+   "tr": "Враги за дальностью объектов снова видны и доступны как цели; дальние продолжают думать. Сразу."
+  },
+  {
+   "text": "Enemies see by their own sight range and angle.",
+   "tr": "Враги видят в пределах своей дальности и угла обзора."
+  },
+  {
+   "text": "Enemy: %s. Hold %s for 10 waves%s.",
+   "tr": "Враг: %s. Удержать %s 10 волн%s."
+  },
+  {
+   "text": "Enter a friend's FRIEND ID (on their PROFILE page) to add them as a recruit. Up to %u friends.",
+   "tr": "Введите ID ДРУГА (на его странице ПРОФИЛЬ), чтобы добавить друга как новобранца. Друзей — до %u."
+  },
+  {
+   "text": "Enter the host address and port.",
+   "tr": "Введите адрес и порт хоста."
+  },
+  {
+   "text": "Escape the Pillar of Autumn.",
+   "tr": "Сбежать со «Столпа Осени»."
+  },
+  {
+   "text": "Every album, back to back.",
+   "tr": "Все альбомы подряд."
+  },
+  {
+   "text": "Every character stands still and does not think or shoot. At once.",
+   "tr": "Все персонажи замирают: не думают и не стреляют. Сразу."
+  },
+  {
+   "text": "Every contract is cleared. CONTRACTS lists them; any of them can be played again for a better score.",
+   "tr": "Все контракты пройдены. Они в списке КОНТРАКТЫ; любой можно переиграть ради лучшего счёта."
+  },
+  {
+   "text": "Every player for themselves. The most kills wins.",
+   "tr": "Каждый сам за себя. Побеждает тот, у кого больше убийств."
+  },
+  {
+   "text": "Every player's score, kills, assists and deaths so far.",
+   "tr": "Счёт, убийства, помощь и смерти каждого игрока на данный момент."
+  },
+  {
+   "text": "Every setting back to its default.",
+   "tr": "Все настройки — по умолчанию."
+  },
+  {
+   "text": "Every setting but video back to its default.",
+   "tr": "Все настройки, кроме видео, — по умолчанию."
+  },
+  {
+   "text": "Every video option back to Balanced.",
+   "tr": "Все настройки видео — на «Баланс»."
+  },
+  {
+   "text": "Everyone else's edge while you hold it.",
+   "tr": "Преимущество остальных, пока мяч у вас."
+  },
+  {
+   "text": "Everyone invisible, all the time.",
+   "tr": "Все невидимы, всё время."
+  },
+  {
+   "text": "Experimental wide picture. May blank the screen. Next load.",
+   "tr": "Экспериментальная широкая картинка. Экран может погаснуть. При следующей загрузке."
+  },
+  {
+   "text": "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load.",
+   "tr": "Эксперимент. Жёсткие тени на полу у ближних персонажей; в роликах ещё и самозатенение. При следующей загрузке."
+  },
+  {
+   "text": "Explosions reach twice as far.",
+   "tr": "Взрывы достают вдвое дальше."
+  },
+  {
+   "text": "Extra passes add glow only above 1.00. Not saved.",
+   "tr": "Лишние проходы дают свечение только выше 1.00. Не сохраняется."
+  },
+  {
+   "text": "Extra wait after you kill yourself.",
+   "tr": "Дольше ждать после самоубийства."
+  },
+  {
+   "text": "FAIRY",
+   "tr": "FAIRY"
+  },
+  {
+   "text": "FAR",
+   "tr": "ДАЛЕКО"
+  },
+  {
+   "text": "FAR PROPS",
+   "tr": "ДАЛЬНИЕ ПРЕДМЕТЫ"
+  },
+  {
+   "text": "FAR ROCKS OFF",
+   "tr": "ДАЛЬНИЕ КАМНИ ВЫКЛ"
+  },
+  {
+   "text": "FEET FIRST",
+   "tr": "НОГАМИ ВПЕРЁД"
+  },
+  {
+   "text": "FEMALE",
+   "tr": "ЖЕНСКИЙ"
+  },
+  {
+   "text": "FIELD OF VIEW",
+   "tr": "ПОЛЕ ЗРЕНИЯ"
+  },
+  {
+   "text": "FIELD OPS",
+   "tr": "ВЫЛАЗКИ"
+  },
+  {
+   "text": "FIELD OPS (VMU)",
+   "tr": "ВЫЛАЗКИ (VMU)"
+  },
+  {
+   "text": "FIGHT",
+   "tr": "БОЙ"
+  },
+  {
+   "text": "FILE %02d / %s",
+   "tr": "ФАЙЛ %02d / %s"
+  },
+  {
+   "text": "FILE %02d / %s / %s",
+   "tr": "ФАЙЛ %02d / %s / %s"
+  },
+  {
+   "text": "FILE 02 / MULTIPLAYER / %s",
+   "tr": "ФАЙЛ 02 / МУЛЬТИПЛЕЕР / %s"
+  },
+  {
+   "text": "FILE 04 / EXTRAS",
+   "tr": "ФАЙЛ 04 / БОНУСЫ"
+  },
+  {
+   "text": "FILTER",
+   "tr": "ФИЛЬТР"
+  },
+  {
+   "text": "FIND MATCH",
+   "tr": "НАЙТИ МАТЧ"
+  },
+  {
+   "text": "FINER",
+   "tr": "ТОНЬШЕ"
+  },
+  {
+   "text": "FINEST",
+   "tr": "ТОНЧАЙШИЙ"
+  },
+  {
+   "text": "FIREFIGHT",
+   "tr": "ПЕРЕСТРЕЛКА"
+  },
+  {
+   "text": "FIRST START / %s",
+   "tr": "ПЕРВЫЙ ЗАПУСК / %s"
+  },
+  {
+   "text": "FLAG AT HOME TO SCORE",
+   "tr": "ОЧКО — ЕСЛИ СВОЙ ФЛАГ ДОМА"
+  },
+  {
+   "text": "FLAG MUST RESET",
+   "tr": "САМОВОЗВРАТ ФЛАГА"
+  },
+  {
+   "text": "FLASHLIGHT AMBER",
+   "tr": "ТЁПЛЫЙ ТОН ФОНАРЯ"
+  },
+  {
+   "text": "FLASHLIGHT BEAM",
+   "tr": "ЛУЧ ФОНАРЯ"
+  },
+  {
+   "text": "FLASHLIGHT CORE",
+   "tr": "ЦЕНТР ЛУЧА"
+  },
+  {
+   "text": "FLASHLIGHT EDGE",
+   "tr": "КРАЙ ЛУЧА"
+  },
+  {
+   "text": "FLASHLIGHT ON OBJECTS",
+   "tr": "ФОНАРЬ НА ОБЪЕКТАХ"
+  },
+  {
+   "text": "FLASHLIGHT POWER",
+   "tr": "СИЛА ФОНАРЯ"
+  },
+  {
+   "text": "FLASHLIGHT REACH",
+   "tr": "ДАЛЬНОСТЬ ФОНАРЯ"
+  },
+  {
+   "text": "FLOOD",
+   "tr": "ПОТОП"
+  },
+  {
+   "text": "FOCUS",
+   "tr": "ФОКУС"
+  },
+  {
+   "text": "FOG COLOUR",
+   "tr": "ЦВЕТ ТУМАНА"
+  },
+  {
+   "text": "FOG DISTANCE",
+   "tr": "ДАЛЬНОСТЬ ТУМАНА"
+  },
+  {
+   "text": "FOGGY",
+   "tr": "ТУМАН"
+  },
+  {
+   "text": "FORCE DETAIL",
+   "tr": "ВСЕГДА ДЕТАЛИ"
+  },
+  {
+   "text": "FORCE RAM LADDER",
+   "tr": "ВСЕГДА ЛЕСЕНКА RAM"
+  },
+  {
+   "text": "FPS COUNTER",
+   "tr": "СЧЁТЧИК FPS"
+  },
+  {
+   "text": "FRAME RATE",
+   "tr": "ЧАСТОТА КАДРОВ"
+  },
+  {
+   "text": "FRAME READ",
+   "tr": "ЧТЕНИЕ КАДРА"
+  },
+  {
+   "text": "FRAME TIME",
+   "tr": "ВРЕМЯ КАДРА"
+  },
+  {
+   "text": "FREEZE AI",
+   "tr": "ЗАМОРОЗИТЬ ИИ"
+  },
+  {
+   "text": "FRIEND ID",
+   "tr": "ID ДРУГА"
+  },
+  {
+   "text": "FRIEND MARKERS",
+   "tr": "МЕТКИ СВОИХ"
+  },
+  {
+   "text": "FROM",
+   "tr": "БЫЛО"
+  },
+  {
+   "text": "FULL",
+   "tr": "ПОЛНЫЙ"
+  },
+  {
+   "text": "Famine",
+   "tr": "Голод"
+  },
+  {
+   "text": "Far rocks and small props past the object distance are not drawn. At once.",
+   "tr": "Дальние камни и мелкие предметы за дальностью объектов не рисуются. Сразу."
+  },
+  {
+   "text": "Far trees past the object distance are not drawn as crossed pictures. At once.",
+   "tr": "Дальние деревья за дальностью объектов не рисуются крестом из картинок. Сразу."
+  },
+  {
+   "text": "Fewer effects, shorter view. Uses the least CPU.",
+   "tr": "Меньше эффектов, короче обзор. Меньше всего нагружает CPU."
+  },
+  {
+   "text": "Find every skull.",
+   "tr": "Найти все черепа."
+  },
+  {
+   "text": "Find the Bandanna skull.",
+   "tr": "Найти череп «Бандана»."
+  },
+  {
+   "text": "Find the Boom skull.",
+   "tr": "Найти череп «Бум»."
+  },
+  {
+   "text": "Find the Captain.",
+   "tr": "Найти капитана."
+  },
+  {
+   "text": "Find the Famine skull.",
+   "tr": "Найти череп «Голод»."
+  },
+  {
+   "text": "Find the Grunt Birthday Party skull.",
+   "tr": "Найти череп «День рождения гранта»."
+  },
+  {
+   "text": "Find the Iron skull.",
+   "tr": "Найти череп «Железо»."
+  },
+  {
+   "text": "Find the Megg.",
+   "tr": "Найти Мегг."
+  },
+  {
+   "text": "Find the Mythic skull.",
+   "tr": "Найти череп «Миф»."
+  },
+  {
+   "text": "Find the Piñata skull.",
+   "tr": "Найти череп «Пиньята»."
+  },
+  {
+   "text": "Find the T-Rex.",
+   "tr": "Найти ти-рекса."
+  },
+  {
+   "text": "Find the corrupt file in the ONI Database.",
+   "tr": "Найти повреждённый файл в базе данных ONI."
+  },
+  {
+   "text": "Find the map room.",
+   "tr": "Найти зал карты."
+  },
+  {
+   "text": "Find the pipe.",
+   "tr": "Найти трубку."
+  },
+  {
+   "text": "Finding matches...",
+   "tr": "Поиск матчей..."
+  },
+  {
+   "text": "Fine detail on the armour. OFF: plain.",
+   "tr": "Мелкие детали брони. ВЫКЛ: гладкая."
+  },
+  {
+   "text": "Fine film grain over the picture.",
+   "tr": "Мелкое плёночное зерно поверх картинки."
+  },
+  {
+   "text": "Fine surface detail on walls this close.",
+   "tr": "Мелкие детали поверхности стен на этом расстоянии."
+  },
+  {
+   "text": "Finer shine (4x), foes too.",
+   "tr": "Блеск тоньше (4x), и у врагов."
+  },
+  {
+   "text": "Finest shine (16x), foes too.",
+   "tr": "Тончайший блеск (16x), и у врагов."
+  },
+  {
+   "text": "Finish the Fight",
+   "tr": "Закончить бой"
+  },
+  {
+   "text": "Finish the campaign on Easy.",
+   "tr": "Пройти кампанию на лёгкой сложности."
+  },
+  {
+   "text": "Finish the campaign on Heroic.",
+   "tr": "Пройти кампанию на героической сложности."
+  },
+  {
+   "text": "Finish the campaign on Legendary.",
+   "tr": "Пройти кампанию на легендарной сложности."
+  },
+  {
+   "text": "Finish the campaign on Normal.",
+   "tr": "Пройти кампанию на обычной сложности."
+  },
+  {
+   "text": "Finish the campaign on any difficulty.",
+   "tr": "Пройти кампанию на любой сложности."
+  },
+  {
+   "text": "Finishing cancellation.",
+   "tr": "Завершаем отмену."
+  },
+  {
+   "text": "Flags in order, any order, or one flag at a time.",
+   "tr": "Флаги по порядку, в любом порядке или по одному."
+  },
+  {
+   "text": "Flags, hills and balls on the tracker, on screen, or not at all.",
+   "tr": "Флаги, холмы и мячи — на датчике движения, на экране или нигде."
+  },
+  {
+   "text": "Flashlight also lights characters and props.",
+   "tr": "Фонарь освещает и персонажей, и предметы."
+  },
+  {
+   "text": "Flashlight lights walls only.",
+   "tr": "Фонарь освещает только стены."
+  },
+  {
+   "text": "Foot cones to 61 m, up to 8 a character.",
+   "tr": "Конусы от ног до 61 м, до 8 на персонажа."
+  },
+  {
+   "text": "Foot cones; in cutscenes characters softly shade their own bodies.",
+   "tr": "Конусы от ног; в роликах персонажи мягко затеняют себя."
+  },
+  {
+   "text": "Foot cones; the nearest few shade their own bodies, in play too.",
+   "tr": "Конусы от ног; несколько ближайших затеняют себя и в игре."
+  },
+  {
+   "text": "For testers.",
+   "tr": "Для тестеров."
+  },
+  {
+   "text": "Forces the tight-map steps (L1, L2, L4) on any map. Applies on the next load.",
+   "tr": "Ступени тесных карт (L1, L2, L4) на любой карте. При следующей загрузке."
+  },
+  {
+   "text": "Forward Outpost",
+   "tr": "Передовой аванпост"
+  },
+  {
+   "text": "Four ready shapes, wide to tight. Not saved.",
+   "tr": "Четыре готовые формы, от широкой до узкой. Не сохраняется."
+  },
+  {
+   "text": "Frame rate and timings on screen.",
+   "tr": "Частота кадров и тайминги на экране."
+  },
+  {
+   "text": "Frames a second, big digits.",
+   "tr": "Кадры в секунду, крупными цифрами."
+  },
+  {
+   "text": "Fresh Out of Cryo",
+   "tr": "Только из криосна"
+  },
+  {
+   "text": "Friends type this address. Port 05150 is open.",
+   "tr": "Друзья вводят этот адрес. Порт 05150 открыт."
+  },
+  {
+   "text": "Full House",
+   "tr": "Аншлаг"
+  },
+  {
+   "text": "Full log on the serial cable. Loads take more time. Next load.",
+   "tr": "Полный лог по последовательному кабелю. Загрузка дольше. При следующей загрузке."
+  },
+  {
+   "text": "Full strength this far off the aim. Not saved.",
+   "tr": "Полная сила на таком удалении от прицела. Не сохраняется."
+  },
+  {
+   "text": "Full-detail models up close. Next load.",
+   "tr": "Вблизи — модели с полной детализацией. При следующей загрузке."
+  },
+  {
+   "text": "Fully upgrade a base.",
+   "tr": "Полностью улучшить базу."
+  },
+  {
+   "text": "Fully upgrade every base.",
+   "tr": "Полностью улучшить все базы."
+  },
+  {
+   "text": "GAME",
+   "tr": "ИГРА"
+  },
+  {
+   "text": "GAME ALREADY RUNNING",
+   "tr": "ИГРА УЖЕ ИДЁТ"
+  },
+  {
+   "text": "GAME DATA CHECK FAILED",
+   "tr": "ОШИБКА ДАННЫХ ИГРЫ"
+  },
+  {
+   "text": "GAME FULL",
+   "tr": "МЕСТ НЕТ"
+  },
+  {
+   "text": "GAME OPTIONS",
+   "tr": "НАСТРОЙКИ ИГРЫ"
+  },
+  {
+   "text": "GAME TYPE",
+   "tr": "ТИП ИГРЫ"
+  },
+  {
+   "text": "GATE ROWS",
+   "tr": "ПРОВЕРКИ"
+  },
+  {
+   "text": "GENDER",
+   "tr": "ПОЛ"
+  },
+  {
+   "text": "GIVE CAMO",
+   "tr": "ДАТЬ КАМУФЛЯЖ"
+  },
+  {
+   "text": "GIVE OVER SHIELD",
+   "tr": "ДАТЬ СВЕРХЩИТ"
+  },
+  {
+   "text": "GLOW PASSES",
+   "tr": "ПРОХОДЫ СВЕЧЕНИЯ"
+  },
+  {
+   "text": "GODMODE",
+   "tr": "БЕССМЕРТИЕ"
+  },
+  {
+   "text": "GODRAYS",
+   "tr": "ЛУЧИ СВЕТА"
+  },
+  {
+   "text": "GRAIN",
+   "tr": "ЗЕРНО"
+  },
+  {
+   "text": "GRASS",
+   "tr": "ТРАВА"
+  },
+  {
+   "text": "GRAVITY LIFT",
+   "tr": "ГРАВИЛИФТ"
+  },
+  {
+   "text": "GRAY",
+   "tr": "СЕРЫЙ"
+  },
+  {
+   "text": "GREEN",
+   "tr": "ЗЕЛЁНЫЙ"
+  },
+  {
+   "text": "GRENADE FLEE",
+   "tr": "БЕГСТВО ОТ ГРАНАТ"
+  },
+  {
+   "text": "GREY 12%",
+   "tr": "СЕРЫЙ 12%"
+  },
+  {
+   "text": "GREY 25%",
+   "tr": "СЕРЫЙ 25%"
+  },
+  {
+   "text": "GREY 50%",
+   "tr": "СЕРЫЙ 50%"
+  },
+  {
+   "text": "GRUNT BIRTHDAY PARTY",
+   "tr": "ДЕНЬ РОЖДЕНИЯ ГРАНТА"
+  },
+  {
+   "text": "Gives active camouflage on the next frame. Session only.",
+   "tr": "Даёт активный камуфляж со следующего кадра. Только на этот сеанс."
+  },
+  {
+   "text": "Gives the over shield on the next frame. Session only.",
+   "tr": "Даёт сверхщит со следующего кадра. Только на этот сеанс."
+  },
+  {
+   "text": "Glow and rays only inside a middle box. Not saved.",
+   "tr": "Свечение и лучи только в центральной рамке. Не сохраняется."
+  },
+  {
+   "text": "Glow round bright spots.",
+   "tr": "Свечение вокруг ярких мест."
+  },
+  {
+   "text": "Glow round bright spots. Uses 17 KB. Not saved.",
+   "tr": "Свечение вокруг ярких мест. Занимает 17 КБ. Не сохраняется."
+  },
+  {
+   "text": "Go back and HOST to try again.",
+   "tr": "Вернитесь и снова выберите СОЗДАТЬ."
+  },
+  {
+   "text": "Go back and REFRESH to try again.",
+   "tr": "Вернитесь и снова выберите ОБНОВИТЬ."
+  },
+  {
+   "text": "Got to Know You",
+   "tr": "Будем знакомы"
+  },
+  {
+   "text": "Grand Tour",
+   "tr": "Большое турне"
+  },
+  {
+   "text": "Grenades never run out. Four players or fewer.",
+   "tr": "Гранаты не кончаются. Не больше четырёх игроков."
+  },
+  {
+   "text": "Grow close to a teammate with romance on.",
+   "tr": "Сблизиться с напарником при включённой романтике."
+  },
+  {
+   "text": "Grunt Birthday Party",
+   "tr": "День рождения гранта"
+  },
+  {
+   "text": "Grunt headshots burst into confetti and cheers.",
+   "tr": "Выстрел гранту в голову — конфетти и ликование."
+  },
+  {
+   "text": "Grunts, Jackals and Elites take twice as much to kill.",
+   "tr": "Грантов, шакалов и элитов убить вдвое труднее."
+  },
+  {
+   "text": "Grunts, Jackals, Elites and Hunters. Their guns drop for you.",
+   "tr": "Гранты, шакалы, элиты и охотники. Их оружие остаётся вам."
+  },
+  {
+   "text": "HALO",
+   "tr": "HALO"
+  },
+  {
+   "text": "HALO 1",
+   "tr": "HALO 1"
+  },
+  {
+   "text": "HALO 2",
+   "tr": "HALO 2"
+  },
+  {
+   "text": "HALO DREAMCAST EVOLVED",
+   "tr": "HALO DREAMCAST EVOLVED"
+  },
+  {
+   "text": "HALO LOGO",
+   "tr": "ЛОГОТИП HALO"
+  },
+  {
+   "text": "HEAD-TO-HEAD (IP)",
+   "tr": "ОДИН НА ОДИН (IP)"
+  },
+  {
+   "text": "HEALTH",
+   "tr": "ЗДОРОВЬЕ"
+  },
+  {
+   "text": "HELP",
+   "tr": "ПОМОЩЬ"
+  },
+  {
+   "text": "HEROIC",
+   "tr": "ГЕРОИЧЕСКИЙ"
+  },
+  {
+   "text": "HIDE GRAV LIFT",
+   "tr": "СКРЫТЬ ГРАВИЛИФТ"
+  },
+  {
+   "text": "HIGH GROUND",
+   "tr": "HIGH GROUND"
+  },
+  {
+   "text": "HIGH SCORES",
+   "tr": "РЕКОРДЫ"
+  },
+  {
+   "text": "HOMETOWN",
+   "tr": "РОДНОЙ ГОРОД"
+  },
+  {
+   "text": "HOST",
+   "tr": "СОЗДАТЬ"
+  },
+  {
+   "text": "HOST REFUSED THE CONNECTION",
+   "tr": "ХОСТ ОТКЛОНИЛ ПОДКЛЮЧЕНИЕ"
+  },
+  {
+   "text": "HOST VERSION DIFFERS",
+   "tr": "У ХОСТА ДРУГАЯ ВЕРСИЯ"
+  },
+  {
+   "text": "HUD MARGIN",
+   "tr": "ОТСТУП HUD"
+  },
+  {
+   "text": "HUD SIZE",
+   "tr": "РАЗМЕР HUD"
+  },
+  {
+   "text": "Halo",
+   "tr": "Halo"
+  },
+  {
+   "text": "Hanging up. Please wait.",
+   "tr": "Кладём трубку. Подождите."
+  },
+  {
+   "text": "Hard floor shadows under those near you, vehicles too. Next load.",
+   "tr": "Жёсткие тени на полу под ближними, и под техникой. При следующей загрузке."
+  },
+  {
+   "text": "Harder waves pay more. Points x%d.%02d.",
+   "tr": "Чем тяжелее волны, тем выше награда. Очки x%d.%02d."
+  },
+  {
+   "text": "Headhunter",
+   "tr": "Охотник за головами"
+  },
+  {
+   "text": "Health and shields you start with.",
+   "tr": "Здоровье и щиты на старте."
+  },
+  {
+   "text": "Hear the song.",
+   "tr": "Услышать песню."
+  },
+  {
+   "text": "Heat-camera colours. 640x480 only. Not saved.",
+   "tr": "Цвета тепловизора. Только 640x480. Не сохраняется."
+  },
+  {
+   "text": "Hides the lift beam. At once.",
+   "tr": "Скрывает луч лифта. Сразу."
+  },
+  {
+   "text": "Hold the Door",
+   "tr": "Держать дверь"
+  },
+  {
+   "text": "Hold the ball, be It, or be the Juggernaut.",
+   "tr": "Держите мяч, будьте водящим или Джаггернаутом."
+  },
+  {
+   "text": "Hold the hill, which moves every minute.",
+   "tr": "Удерживайте холм, он сдвигается каждую минуту."
+  },
+  {
+   "text": "Hold the hill. The most time on it wins.",
+   "tr": "Удерживайте холм. Побеждает тот, кто дольше на нём."
+  },
+  {
+   "text": "Holds 30 frames a second: 30 to 90%; 50% in a vehicle.",
+   "tr": "Держит 30 кадров в секунду: от 30 до 90%; 50% в технике."
+  },
+  {
+   "text": "Holds 30 frames a second: 50 to 90%.",
+   "tr": "Держит 30 кадров в секунду: от 50 до 90%."
+  },
+  {
+   "text": "Hordes of aliens vie to destroy you, but nerves of steel and a quick trigger finger give you a solid chance to prevail.",
+   "tr": "Орды пришельцев рвутся уничтожить вас, но стальные нервы и быстрый палец на спуске дают вам верный шанс победить."
+  },
+  {
+   "text": "How Did We Get Here?",
+   "tr": "Как мы сюда попали?"
+  },
+  {
+   "text": "How a team's score is counted.",
+   "tr": "Как считается счёт команды."
+  },
+  {
+   "text": "How far light and dark are apart, 0 to 100. 50 adds nothing.",
+   "tr": "Разница между светом и тенью, от 0 до 100. 50 ничего не меняет."
+  },
+  {
+   "text": "How far shine reaches. Further when zoomed.",
+   "tr": "Как далеко виден блеск. При зуме — дальше."
+  },
+  {
+   "text": "How far the light carries. Not saved.",
+   "tr": "Как далеко бьёт свет. Не сохраняется."
+  },
+  {
+   "text": "How far the world is drawn. Fog hides the edge.",
+   "tr": "Как далеко рисуется мир. Туман скрывает край."
+  },
+  {
+   "text": "How fast the carrier runs.",
+   "tr": "Как быстро бегает несущий мяч."
+  },
+  {
+   "text": "How hard a turning lamp's beam sweeps. Not saved.",
+   "tr": "Размах луча вращающейся лампы. Не сохраняется."
+  },
+  {
+   "text": "How hard the pad shakes.",
+   "tr": "Сила вибрации геймпада."
+  },
+  {
+   "text": "How light the picture is, 0 to 100. 50 adds nothing.",
+   "tr": "Насколько светлая картинка, от 0 до 100. 50 ничего не меняет."
+  },
+  {
+   "text": "How loud the music is.",
+   "tr": "Громкость музыки."
+  },
+  {
+   "text": "How many balls are in play.",
+   "tr": "Сколько мячей в игре."
+  },
+  {
+   "text": "How many times you come back.",
+   "tr": "Сколько раз вы возрождаетесь."
+  },
+  {
+   "text": "How strong the light is. Not saved.",
+   "tr": "Сила света. Не сохраняется."
+  },
+  {
+   "text": "How the contracts came about. A reads it.",
+   "tr": "Откуда взялись контракты. A — читать."
+  },
+  {
+   "text": "How the glow starts: straight or squared. Not saved.",
+   "tr": "Как нарастает свечение: линейно или в квадрате. Не сохраняется."
+  },
+  {
+   "text": "How the menus look.",
+   "tr": "Вид меню."
+  },
+  {
+   "text": "ICEFALL",
+   "tr": "ICEFALL"
+  },
+  {
+   "text": "IMPORT",
+   "tr": "ИМПОРТ"
+  },
+  {
+   "text": "IN A FIGHT",
+   "tr": "В БОЮ"
+  },
+  {
+   "text": "IN A LEVEL ONLY",
+   "tr": "ТОЛЬКО НА УРОВНЕ"
+  },
+  {
+   "text": "IN RESERVE",
+   "tr": "В ЗАПАСЕ"
+  },
+  {
+   "text": "INDICATORS",
+   "tr": "ИНДИКАТОРЫ"
+  },
+  {
+   "text": "INFINITE GRENADES",
+   "tr": "БЕСКОНЕЧНЫЕ ГРАНАТЫ"
+  },
+  {
+   "text": "INFINITE|1|3|5",
+   "tr": "БЕСКОНЕЧНО|1|3|5"
+  },
+  {
+   "text": "INFO",
+   "tr": "ИНФО"
+  },
+  {
+   "text": "INSTANT|5 S|10 S|15 S",
+   "tr": "СРАЗУ|5 С|10 С|15 С"
+  },
+  {
+   "text": "INTERESTS",
+   "tr": "ИНТЕРЕСЫ"
+  },
+  {
+   "text": "INTO THE LIBRARY",
+   "tr": "В БИБЛИОТЕКУ"
+  },
+  {
+   "text": "INVERT LOOK Y",
+   "tr": "ИНВЕРСИЯ ОСИ Y"
+  },
+  {
+   "text": "INVISIBLE PLAYERS",
+   "tr": "НЕВИДИМЫЕ ИГРОКИ"
+  },
+  {
+   "text": "ITEMS",
+   "tr": "ПРЕДМЕТЫ"
+  },
+  {
+   "text": "IVORY TOWER",
+   "tr": "IVORY TOWER"
+  },
+  {
+   "text": "If you can read this, press UP then %s. Otherwise do nothing: it goes back to 640x480 in %u s.",
+   "tr": "Если вы это читаете, нажмите ВВЕРХ, затем %s. Иначе ничего не делайте: через %u с вернётся 640x480."
+  },
+  {
+   "text": "Infection, combat and carrier forms. Their guns drop for you.",
+   "tr": "Формы заражения, боевые и носители. Их оружие остаётся вам."
+  },
+  {
+   "text": "Insert a VMU to continue.",
+   "tr": "Вставьте VMU, чтобы продолжить."
+  },
+  {
+   "text": "Iron",
+   "tr": "Железо"
+  },
+  {
+   "text": "It's Thinking",
+   "tr": "Оно думает"
+  },
+  {
+   "text": "JENKINS' HELMET",
+   "tr": "ШЛЕМ ДЖЕНКИНСА"
+  },
+  {
+   "text": "JOIN",
+   "tr": "ВОЙТИ"
+  },
+  {
+   "text": "JOIN - BROADBAND ONLY",
+   "tr": "ВОЙТИ — НЕ ДЛЯ МОДЕМА"
+  },
+  {
+   "text": "JOIN - OFFICIAL ONLY",
+   "tr": "ВОЙТИ — ТОЛЬКО ОФИЦИАЛЬНЫЕ"
+  },
+  {
+   "text": "JOIN BY ADDRESS",
+   "tr": "ВОЙТИ ПО АДРЕСУ"
+  },
+  {
+   "text": "JOIN IN PROGRESS",
+   "tr": "ВХОД В ИДУЩИЙ МАТЧ"
+  },
+  {
+   "text": "JOINED, WAITING FOR HOST",
+   "tr": "ВЫ ВОШЛИ, ЖДЁМ ХОСТА"
+  },
+  {
+   "text": "JOINING",
+   "tr": "ВХОД"
+  },
+  {
+   "text": "JOINING...",
+   "tr": "ВХОД..."
+  },
+  {
+   "text": "Join that console's match.",
+   "tr": "Войти в матч этой консоли."
+  },
+  {
+   "text": "KEEP",
+   "tr": "ОСТАВИТЬ"
+  },
+  {
+   "text": "KEEP ACROSS BSP",
+   "tr": "ХРАНИТЬ МЕЖДУ BSP"
+  },
+  {
+   "text": "KEEP CURRENT",
+   "tr": "ОСТАВИТЬ ТЕКУЩЕЕ"
+  },
+  {
+   "text": "KEEP CURRENT RESOLUTION",
+   "tr": "ОСТАВИТЬ РАЗРЕШЕНИЕ"
+  },
+  {
+   "text": "KEEP DUAL STICK",
+   "tr": "ОСТАВИТЬ ДВА СТИКА"
+  },
+  {
+   "text": "KEEP MY SETTINGS",
+   "tr": "ОСТАВИТЬ МОИ НАСТРОЙКИ"
+  },
+  {
+   "text": "KEEP TAG NAMES",
+   "tr": "ХРАНИТЬ ИМЕНА ТЕГОВ"
+  },
+  {
+   "text": "KESTREL YARD",
+   "tr": "KESTREL YARD"
+  },
+  {
+   "text": "KEYES",
+   "tr": "КИЗ"
+  },
+  {
+   "text": "KEYES RESCUED",
+   "tr": "КИЗ СПАСЁН"
+  },
+  {
+   "text": "KEYES' IMPLANTS",
+   "tr": "ИМПЛАНТЫ КИЗА"
+  },
+  {
+   "text": "KILL IN ORDER",
+   "tr": "УБИВАТЬ ПО ПОРЯДКУ"
+  },
+  {
+   "text": "KILL PENALTY",
+   "tr": "ШТРАФ ЗА УБИЙСТВО"
+  },
+  {
+   "text": "KOS",
+   "tr": "KOS"
+  },
+  {
+   "text": "Keeps map file names loaded, so each log line names its file. Applies on the next load.",
+   "tr": "Держит имена файлов карты в памяти: каждая строка лога называет свой файл. При следующей загрузке."
+  },
+  {
+   "text": "Keeps the HUD off the screen edges.",
+   "tr": "Отодвигает HUD от краёв экрана."
+  },
+  {
+   "text": "Keyes",
+   "tr": "Киз"
+  },
+  {
+   "text": "Kill four enemies in quick succession.",
+   "tr": "Убить четырёх врагов подряд за короткое время."
+  },
+  {
+   "text": "Kill ten enemies without dying.",
+   "tr": "Убить десять врагов, не погибнув."
+  },
+  {
+   "text": "Killtacular",
+   "tr": "Убойный квартет"
+  },
+  {
+   "text": "King of the Hill",
+   "tr": "Царь горы"
+  },
+  {
+   "text": "LAMP FILL",
+   "tr": "ЗАЛИВКА ЛАМП"
+  },
+  {
+   "text": "LAMP SWEEP",
+   "tr": "РАЗМАХ ЛАМП"
+  },
+  {
+   "text": "LANDFALL",
+   "tr": "LANDFALL"
+  },
+  {
+   "text": "LANGUAGE",
+   "tr": "ЯЗЫК"
+  },
+  {
+   "text": "LAST LEVEL",
+   "tr": "ПОСЛЕДНИЙ УРОВЕНЬ"
+  },
+  {
+   "text": "LEADERBOARD",
+   "tr": "ЛИДЕРЫ"
+  },
+  {
+   "text": "LEAVE",
+   "tr": "ВЫЙТИ"
+  },
+  {
+   "text": "LEAVING",
+   "tr": "ВЫХОД"
+  },
+  {
+   "text": "LEFT / RIGHT picks a cutscene, A plays it. Writes no save.",
+   "tr": "ВЛЕВО / ВПРАВО — выбор ролика, A — смотреть. Сохранение не пишется."
+  },
+  {
+   "text": "LEFT / RIGHT picks a room of this map, A moves you to its middle when you resume.",
+   "tr": "ВЛЕВО / ВПРАВО — выбор комнаты карты, A — в её центр при возврате в игру."
+  },
+  {
+   "text": "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.",
+   "tr": "ВЛЕВО / ВПРАВО: ячейка 1 или 2. A: сменить, затем нажмите новую кнопку."
+  },
+  {
+   "text": "LEFT / RIGHT: slot 1 or 2. ENTER: change it, then press the new button.",
+   "tr": "ВЛЕВО / ВПРАВО: ячейка 1 или 2. ENTER: сменить, затем нажмите новую кнопку."
+  },
+  {
+   "text": "LEFT/RIGHT",
+   "tr": "ВЛЕВО/ВПРАВО"
+  },
+  {
+   "text": "LEGENDARY",
+   "tr": "ЛЕГЕНДАРНЫЙ"
+  },
+  {
+   "text": "LENS",
+   "tr": "ЛИНЗА"
+  },
+  {
+   "text": "LEVEL",
+   "tr": "УРОВЕНЬ"
+  },
+  {
+   "text": "LEVEL %u",
+   "tr": "УРОВЕНЬ %u"
+  },
+  {
+   "text": "LEVEL %u   MAX",
+   "tr": "УРОВЕНЬ %u   МАКС"
+  },
+  {
+   "text": "LEVEL %u   NEXT %lu",
+   "tr": "УРОВЕНЬ %u   ДАЛЕЕ %lu"
+  },
+  {
+   "text": "LEVEL SELECT",
+   "tr": "ВЫБОР УРОВНЯ"
+  },
+  {
+   "text": "LIGHT",
+   "tr": "ЛЁГКИЙ"
+  },
+  {
+   "text": "LIGHT BRIDGE",
+   "tr": "СВЕТОВОЙ МОСТ"
+  },
+  {
+   "text": "LIVES",
+   "tr": "ЖИЗНИ"
+  },
+  {
+   "text": "LOADOUT",
+   "tr": "СНАРЯЖЕНИЕ"
+  },
+  {
+   "text": "LOCAL (LAN)",
+   "tr": "ЛОКАЛЬНО (LAN)"
+  },
+  {
+   "text": "LOCKED",
+   "tr": "ЗАКРЫТО"
+  },
+  {
+   "text": "LOCKED: CLEAR CONTRACT %u FIRST",
+   "tr": "ЗАКРЫТО: СНАЧАЛА ПРОЙДИТЕ КОНТРАКТ %u"
+  },
+  {
+   "text": "LOCKOUT",
+   "tr": "LOCKOUT"
+  },
+  {
+   "text": "LOG ON SCREEN",
+   "tr": "ЛОГ НА ЭКРАНЕ"
+  },
+  {
+   "text": "LOGIN FAILED",
+   "tr": "ВХОД НЕ УДАЛСЯ"
+  },
+  {
+   "text": "LOOK DIAGONAL",
+   "tr": "ОБЗОР ПО ДИАГОНАЛИ"
+  },
+  {
+   "text": "LOOK SPEED",
+   "tr": "СКОРОСТЬ ОБЗОРА"
+  },
+  {
+   "text": "LOOP 1",
+   "tr": "ПОВТОР 1"
+  },
+  {
+   "text": "LOOP ALL",
+   "tr": "ПОВТОР ВСЕХ"
+  },
+  {
+   "text": "LOW CAIRN",
+   "tr": "LOW CAIRN"
+  },
+  {
+   "text": "LOWEST|HIGHEST|SUM",
+   "tr": "МИНИМУМ|МАКСИМУМ|СУММА"
+  },
+  {
+   "text": "LT",
+   "tr": "LT"
+  },
+  {
+   "text": "Lamps and gunfire light characters and walls. Uses more CPU.",
+   "tr": "Лампы и выстрелы освещают персонажей и стены. Нагрузка на CPU выше."
+  },
+  {
+   "text": "Last one dead waits for the next death.",
+   "tr": "Последний погибший ждёт следующей смерти."
+  },
+  {
+   "text": "Leave it unless your friend says otherwise.",
+   "tr": "Не меняйте, если друг не скажет иначе."
+  },
+  {
+   "text": "Leave the campaign for the title.",
+   "tr": "Выйти из кампании на заставку."
+  },
+  {
+   "text": "Leave the match.",
+   "tr": "Покинуть матч."
+  },
+  {
+   "text": "Left stick moves, right stick looks. Needs a PantherDC or a USB4Maple adapter.",
+   "tr": "Левый стик — движение, правый — обзор. Нужен адаптер PantherDC или USB4Maple."
+  },
+  {
+   "text": "Light here %d%%. Dark outside the spot %d%%. Not saved.",
+   "tr": "Свет здесь %d%%. Тьма вне пятна %d%%. Не сохраняется."
+  },
+  {
+   "text": "Light shine, coarse.",
+   "tr": "Лёгкий блеск, грубый."
+  },
+  {
+   "text": "Lists every texture, picture, model and file that failed to load, on screen and in the log.",
+   "tr": "Показывает все текстуры, картинки, модели и файлы, что не загрузились, — на экране и в логе."
+  },
+  {
+   "text": "Lives, health, shields and respawn.",
+   "tr": "Жизни, здоровье, щиты и возрождение."
+  },
+  {
+   "text": "Living Legend",
+   "tr": "Живая легенда"
+  },
+  {
+   "text": "Load Bearing",
+   "tr": "Грузоподъёмность"
+  },
+  {
+   "text": "Lock and Load",
+   "tr": "К бою готов"
+  },
+  {
+   "text": "Locked in a running game. Quit to the title to change it.",
+   "tr": "Во время игры не меняется. Выйдите на заставку, чтобы сменить."
+  },
+  {
+   "text": "MALE",
+   "tr": "МУЖСКОЙ"
+  },
+  {
+   "text": "MAP",
+   "tr": "КАРТА"
+  },
+  {
+   "text": "MAP ROOM",
+   "tr": "ЗАЛ КАРТЫ"
+  },
+  {
+   "text": "MAROON",
+   "tr": "БОРДОВЫЙ"
+  },
+  {
+   "text": "MASTER CHIEF",
+   "tr": "МАСТЕР ЧИФ"
+  },
+  {
+   "text": "MATCH",
+   "tr": "МАТЧ"
+  },
+  {
+   "text": "MAX",
+   "tr": "МАКС"
+  },
+  {
+   "text": "MELEE DAMAGE",
+   "tr": "УРОН УДАРОМ"
+  },
+  {
+   "text": "MEMORY",
+   "tr": "ПАМЯТЬ"
+  },
+  {
+   "text": "MEMORY LOG",
+   "tr": "ЛОГ ПАМЯТИ"
+  },
+  {
+   "text": "MENU SOUNDS",
+   "tr": "ЗВУКИ МЕНЮ"
+  },
+  {
+   "text": "MIDSHIP",
+   "tr": "MIDSHIP"
+  },
+  {
+   "text": "MIP BIAS",
+   "tr": "СДВИГ MIP"
+  },
+  {
+   "text": "MISSING",
+   "tr": "НЕТ"
+  },
+  {
+   "text": "MODEM RESTRICTED",
+   "tr": "ОГРАНИЧЕНО ДЛЯ МОДЕМА"
+  },
+  {
+   "text": "MOVE",
+   "tr": "ПЕРЕХОД"
+  },
+  {
+   "text": "MOVEMENT SPEED",
+   "tr": "СКОРОСТЬ ДВИЖЕНИЯ"
+  },
+  {
+   "text": "MOVING HILL",
+   "tr": "ПОДВИЖНЫЙ ХОЛМ"
+  },
+  {
+   "text": "MP ",
+   "tr": "MP "
+  },
+  {
+   "text": "MULTIPLAYER",
+   "tr": "МУЛЬТИПЛЕЕР"
+  },
+  {
+   "text": "MUSIC VOLUME",
+   "tr": "ГРОМКОСТЬ МУЗЫКИ"
+  },
+  {
+   "text": "Madrigal Début",
+   "tr": "Дебют мадригала"
+  },
+  {
+   "text": "Makes the shield bar, ammo and messages bigger.",
+   "tr": "Крупнее полоса щита, патроны и сообщения."
+  },
+  {
+   "text": "Map not on this disc.",
+   "tr": "Карты нет на этом диске."
+  },
+  {
+   "text": "Match kills, deaths and ratios, one player at a time.",
+   "tr": "Убийства, смерти и соотношения в матче, по одному игроку."
+  },
+  {
+   "text": "Match your TV. Widescreen: set the TV to stretch.",
+   "tr": "Под ваш телевизор. Широкий экран: включите растяжение на ТВ."
+  },
+  {
+   "text": "May blank the screen. 2X anti-aliasing is forced off.",
+   "tr": "Экран может погаснуть. Сглаживание 2X принудительно выключено."
+  },
+  {
+   "text": "Medium models. Far characters simplify if frames drop.",
+   "tr": "Средние модели. Дальние персонажи упрощаются при просадке кадров."
+  },
+  {
+   "text": "Medium models. Far ones simplify if frames drop; the aimed one stays sharp.",
+   "tr": "Средние модели. Дальние упрощаются при просадке кадров; тот, в кого вы целитесь, остаётся чётким."
+  },
+  {
+   "text": "Meet the Monitor.",
+   "tr": "Встретить Монитора."
+  },
+  {
+   "text": "Meet the thirsty Grunt.",
+   "tr": "Встретить томимого жаждой гранта."
+  },
+  {
+   "text": "Megg",
+   "tr": "Мегг"
+  },
+  {
+   "text": "Melee kills drop a plasma grenade that shifts colour.",
+   "tr": "Убийство ударом оставляет плазменную гранату, меняющую цвет."
+  },
+  {
+   "text": "Menu and subtitle text. Changes at once.",
+   "tr": "Язык меню и субтитров. Меняется сразу."
+  },
+  {
+   "text": "Millionaire",
+   "tr": "Миллионер"
+  },
+  {
+   "text": "Mode not supported.",
+   "tr": "Режим не поддерживается."
+  },
+  {
+   "text": "Model viewer: heroes, enemies, vehicles, weapons.",
+   "tr": "Просмотр моделей: герои, враги, техника, оружие."
+  },
+  {
+   "text": "Models, music and the cutscenes you have seen.",
+   "tr": "Модели, музыка и просмотренные ролики."
+  },
+  {
+   "text": "More copies make longer rays. Not saved.",
+   "tr": "Больше копий — длиннее лучи. Не сохраняется."
+  },
+  {
+   "text": "Moving players show on your tracker.",
+   "tr": "Движущиеся игроки видны на датчике движения."
+  },
+  {
+   "text": "Music and menu sounds.",
+   "tr": "Музыка и звуки меню."
+  },
+  {
+   "text": "Music muted",
+   "tr": "Музыка выключена"
+  },
+  {
+   "text": "Music unavailable",
+   "tr": "Музыка недоступна"
+  },
+  {
+   "text": "Music volume and menu sounds.",
+   "tr": "Громкость музыки и звуки меню."
+  },
+  {
+   "text": "Mythic",
+   "tr": "Миф"
+  },
+  {
+   "text": "NAME",
+   "tr": "ИМЯ"
+  },
+  {
+   "text": "NAMESAKE",
+   "tr": "ТЁЗКА"
+  },
+  {
+   "text": "NEEDS A PANTHERDC OR A USB4MAPLE ADAPTER",
+   "tr": "НУЖЕН АДАПТЕР PANTHERDC ИЛИ USB4MAPLE"
+  },
+  {
+   "text": "NEW",
+   "tr": "НОВОЕ"
+  },
+  {
+   "text": "NEW CAMPAIGN",
+   "tr": "НОВАЯ КАМПАНИЯ"
+  },
+  {
+   "text": "NEW ENTRY",
+   "tr": "НОВАЯ ЗАПИСЬ"
+  },
+  {
+   "text": "NEXT",
+   "tr": "ДАЛЕЕ"
+  },
+  {
+   "text": "NEXT ARMOUR AT C%02u",
+   "tr": "СЛЕДУЮЩАЯ БРОНЯ НА C%02u"
+  },
+  {
+   "text": "NEXT CLUSTER",
+   "tr": "СЛЕДУЮЩИЙ КЛАСТЕР"
+  },
+  {
+   "text": "NO",
+   "tr": "НЕТ"
+  },
+  {
+   "text": "NO ADDRESS FROM THE NETWORK",
+   "tr": "СЕТЬ НЕ ДАЛА АДРЕС"
+  },
+  {
+   "text": "NO ANSWER",
+   "tr": "НЕТ ОТВЕТА"
+  },
+  {
+   "text": "NO ANSWER ON THE LINE",
+   "tr": "НА ЛИНИИ НЕ ОТВЕЧАЮТ"
+  },
+  {
+   "text": "NO CARD",
+   "tr": "НЕТ КАРТЫ"
+  },
+  {
+   "text": "NO DIAL TONE",
+   "tr": "НЕТ ГУДКА"
+  },
+  {
+   "text": "NO FILTER",
+   "tr": "БЕЗ ФИЛЬТРА"
+  },
+  {
+   "text": "NO NETWORK",
+   "tr": "НЕТ СЕТИ"
+  },
+  {
+   "text": "NO NETWORK ADAPTER",
+   "tr": "НЕТ СЕТЕВОГО АДАПТЕРА"
+  },
+  {
+   "text": "NO RUNS YET",
+   "tr": "ЗАХОДОВ ЕЩЁ НЕТ"
+  },
+  {
+   "text": "NO VMU",
+   "tr": "НЕТ VMU"
+  },
+  {
+   "text": "NONE",
+   "tr": "НЕТ"
+  },
+  {
+   "text": "NONE|5 S|10 S|15 S",
+   "tr": "НЕТ|5 С|10 С|15 С"
+  },
+  {
+   "text": "NONE|INVISIBLE|EXTRA DAMAGE|DAMAGE RESISTANT",
+   "tr": "НЕТ|НЕВИДИМОСТЬ|УСИЛЕННЫЙ УРОН|ЗАЩИТА ОТ УРОНА"
+  },
+  {
+   "text": "NORMAL",
+   "tr": "ОБЫЧНЫЙ"
+  },
+  {
+   "text": "NORMAL|ANY ORDER|RALLY",
+   "tr": "ОБЫЧНАЯ|ЛЮБОЙ ПОРЯДОК|РАЛЛИ"
+  },
+  {
+   "text": "NORMAL|PISTOLS|RIFLES|PLASMA|SNIPER|NO SNIPING|ROCKETS|SHOTGUNS|SHORT RANGE|HUMAN|NORMAL",
+   "tr": "ОБЫЧНЫЙ|ПИСТОЛЕТЫ|ВИНТОВКИ|ПЛАЗМА|СНАЙПЕР|БЕЗ СНАЙПЕРОВ|РАКЕТЫ|ДРОБОВИКИ|БЛИЖНИЙ БОЙ|ЧЕЛОВЕЧЕСКОЕ|ОБЫЧНЫЙ"
+  },
+  {
+   "text": "NORMAL|REVERSE TAG|JUGGERNAUT",
+   "tr": "ОБЫЧНЫЙ|ОБРАТНЫЕ САЛКИ|ДЖАГГЕРНАУТ"
+  },
+  {
+   "text": "NORMAL|SLOW|FAST",
+   "tr": "ОБЫЧНО|МЕДЛЕННО|БЫСТРО"
+  },
+  {
+   "text": "NOT ENOUGH MEMORY",
+   "tr": "МАЛО ПАМЯТИ"
+  },
+  {
+   "text": "NOT ENOUGH SUPPLY.",
+   "tr": "МАЛО ПРИПАСОВ."
+  },
+  {
+   "text": "NOT ON THIS IMAGE",
+   "tr": "НЕТ В ЭТОМ ОБРАЗЕ"
+  },
+  {
+   "text": "NOT SET UP",
+   "tr": "НЕ НАСТРОЕНО"
+  },
+  {
+   "text": "NOT YOURS",
+   "tr": "НЕ ВАШЕ"
+  },
+  {
+   "text": "NOTE",
+   "tr": "ЗАМЕТКА"
+  },
+  {
+   "text": "NOTHING NEW",
+   "tr": "НИЧЕГО НОВОГО"
+  },
+  {
+   "text": "Needs VMU online setup. Press A on REFRESH.",
+   "tr": "Нужна онлайн-настройка на VMU. Нажмите A на ОБНОВИТЬ."
+  },
+  {
+   "text": "Needs a broadband adapter. Not on a modem.",
+   "tr": "Нужен широкополосный адаптер. Не через модем."
+  },
+  {
+   "text": "Needs a second stick; without one the D-pad looks.",
+   "tr": "Нужен второй стик; без него обзор — на D-pad."
+  },
+  {
+   "text": "New players can join while the match runs.",
+   "tr": "Новые игроки могут войти во время матча."
+  },
+  {
+   "text": "Next part of a level reuses what it shares. Loads take less time.",
+   "tr": "Следующая часть уровня берёт общее из памяти. Загрузка короче."
+  },
+  {
+   "text": "No FIELD OPS character on a VMU card. Copy FIELDCHR to a VMU in any slot, then start the game again.",
+   "tr": "На карте VMU нет персонажа ВЫЛАЗОК. Скопируйте FIELDCHR на VMU в любом слоте и перезапустите игру."
+  },
+  {
+   "text": "No Smoking",
+   "tr": "Не курить"
+  },
+  {
+   "text": "No VMU: scores not saved.",
+   "tr": "Нет VMU: счёт не сохраняется."
+  },
+  {
+   "text": "No VMU: settings not saved.",
+   "tr": "Нет VMU: настройки не сохраняются."
+  },
+  {
+   "text": "No answer from the host.",
+   "tr": "Хост не отвечает."
+  },
+  {
+   "text": "No bots during crossplay.",
+   "tr": "В кроссплее без ботов."
+  },
+  {
+   "text": "No bots. Only maps PC players have.",
+   "tr": "Без ботов. Только карты, что есть у игроков на ПК."
+  },
+  {
+   "text": "No bots: you alone on the map.",
+   "tr": "Без ботов: вы одни на карте."
+  },
+  {
+   "text": "No checkpoint yet, so nothing is saved.",
+   "tr": "Контрольной точки ещё нет, сохранять нечего."
+  },
+  {
+   "text": "No code while the callsign is not allowed.",
+   "tr": "Кода нет, пока позывной недопустим."
+  },
+  {
+   "text": "No compatible matches found.",
+   "tr": "Совместимых матчей не найдено."
+  },
+  {
+   "text": "No cutscenes seen yet.",
+   "tr": "Просмотренных роликов пока нет."
+  },
+  {
+   "text": "No dial tone. Check the phone cable.",
+   "tr": "Нет гудка. Проверьте телефонный кабель."
+  },
+  {
+   "text": "No edge smoothing.",
+   "tr": "Без сглаживания краёв."
+  },
+  {
+   "text": "No flat pictures: things draw their model up close and vanish where the picture was. Applies on the next load.",
+   "tr": "Без плоских картинок: вблизи объекты рисуются моделью и исчезают там, где была картинка. При следующей загрузке."
+  },
+  {
+   "text": "No games are listed right now.",
+   "tr": "Сейчас в списке нет игр."
+  },
+  {
+   "text": "No list. Code %d. %s",
+   "tr": "Списка нет. Код %d. %s"
+  },
+  {
+   "text": "No match directory is configured.",
+   "tr": "Каталог матчей не настроен."
+  },
+  {
+   "text": "No network link. Check the cable and the adapter.",
+   "tr": "Нет связи с сетью. Проверьте кабель и адаптер."
+  },
+  {
+   "text": "No official servers on this disc.",
+   "tr": "На этом диске нет официальных серверов."
+  },
+  {
+   "text": "No official servers on this disc. Modem cannot join.",
+   "tr": "На этом диске нет официальных серверов. Через модем не войти."
+  },
+  {
+   "text": "No runs yet. Survive a wave to be on the list.",
+   "tr": "Заходов ещё нет. Переживите волну, чтобы попасть в список."
+  },
+  {
+   "text": "No score while your own flag is out.",
+   "tr": "Очков нет, пока ваш флаг не дома."
+  },
+  {
+   "text": "No shadows at all.",
+   "tr": "Совсем без теней."
+  },
+  {
+   "text": "No shine on vehicle bodies.",
+   "tr": "Без блеска на корпусах техники."
+  },
+  {
+   "text": "No shine.",
+   "tr": "Без блеска."
+  },
+  {
+   "text": "No shine; glass only tinted.",
+   "tr": "Без блеска; стекло только тонировано."
+  },
+  {
+   "text": "Nobody has joined.",
+   "tr": "Никто не вошёл."
+  },
+  {
+   "text": "Not available during crossplay.",
+   "tr": "Недоступно в кроссплее."
+  },
+  {
+   "text": "Not enough memory for the network.",
+   "tr": "Не хватает памяти для сети."
+  },
+  {
+   "text": "Not enough memory to load games.",
+   "tr": "Не хватает памяти, чтобы загрузить игры."
+  },
+  {
+   "text": "Not enough memory to load matches.",
+   "tr": "Не хватает памяти, чтобы загрузить матчи."
+  },
+  {
+   "text": "Not on this disc.",
+   "tr": "Нет на этом диске."
+  },
+  {
+   "text": "Not on this image.",
+   "tr": "Нет в этом образе."
+  },
+  {
+   "text": "Not part of the match.",
+   "tr": "Не участвует в матче."
+  },
+  {
+   "text": "Not seen yet.",
+   "tr": "Пока не просмотрено."
+  },
+  {
+   "text": "Nothing changes.",
+   "tr": "Ничего не меняется."
+  },
+  {
+   "text": "OBJECT DETAIL",
+   "tr": "ДЕТАЛИ ОБЪЕКТОВ"
+  },
+  {
+   "text": "OBJECT DISTANCE",
+   "tr": "ДАЛЬНОСТЬ ОБЪЕКТОВ"
+  },
+  {
+   "text": "OBJECT LIGHTING",
+   "tr": "СВЕТ НА ОБЪЕКТАХ"
+  },
+  {
+   "text": "OBJECT SHADOWS",
+   "tr": "ТЕНИ ОБЪЕКТОВ"
+  },
+  {
+   "text": "OBJECTIVE",
+   "tr": "ЗАДАЧА"
+  },
+  {
+   "text": "OBJECTIVES",
+   "tr": "ЗАДАЧИ"
+  },
+  {
+   "text": "OBJECTS",
+   "tr": "ОБЪЕКТЫ"
+  },
+  {
+   "text": "ODD MAN OUT",
+   "tr": "ПОСЛЕДНИЙ ЖДЁТ"
+  },
+  {
+   "text": "OFF",
+   "tr": "ВЫКЛ"
+  },
+  {
+   "text": "OFFICIAL SERVER",
+   "tr": "ОФИЦИАЛЬНЫЙ СЕРВЕР"
+  },
+  {
+   "text": "OFFICIAL. Game list offline, so not confirmed online.",
+   "tr": "ОФИЦИАЛЬНЫЙ. Список игр недоступен, онлайн не подтверждён."
+  },
+  {
+   "text": "OFFLINE",
+   "tr": "ОФЛАЙН"
+  },
+  {
+   "text": "OFFLINE (BOTS)",
+   "tr": "ОФЛАЙН (БОТЫ)"
+  },
+  {
+   "text": "OFF|1 MIN|2 MIN|3 MIN|5 MIN|10 MIN",
+   "tr": "ВЫКЛ|1 МИН|2 МИН|3 МИН|5 МИН|10 МИН"
+  },
+  {
+   "text": "OFF|ON",
+   "tr": "ВЫКЛ|ВКЛ"
+  },
+  {
+   "text": "OK",
+   "tr": "ОК"
+  },
+  {
+   "text": "ON",
+   "tr": "ВКЛ"
+  },
+  {
+   "text": "ON DISC %u: START ASKS FOR IT",
+   "tr": "НА ДИСКЕ %u: START ЗАПРОСИТ ЕГО"
+  },
+  {
+   "text": "ON: squad mates may tease you in talk once close. Words only. OFF: none.",
+   "tr": "ВКЛ: сблизившись, товарищи могут заигрывать с вами в разговоре. Только словами. ВЫКЛ: нет."
+  },
+  {
+   "text": "ONI DATABASE",
+   "tr": "БАЗА ДАННЫХ ONI"
+  },
+  {
+   "text": "ONLINE",
+   "tr": "ОНЛАЙН"
+  },
+  {
+   "text": "ONLINE SETUP",
+   "tr": "ОНЛАЙН-НАСТРОЙКА"
+  },
+  {
+   "text": "ONLINE SETUP NEEDED",
+   "tr": "НУЖНА ОНЛАЙН-НАСТРОЙКА"
+  },
+  {
+   "text": "ON|OFF",
+   "tr": "ВКЛ|ВЫКЛ"
+  },
+  {
+   "text": "OPEN",
+   "tr": "ОТКРЫТО"
+  },
+  {
+   "text": "ORANGE",
+   "tr": "ОРАНЖЕВЫЙ"
+  },
+  {
+   "text": "OUTPOST",
+   "tr": "АВАНПОСТ"
+  },
+  {
+   "text": "OUTPOST FIREFIGHT",
+   "tr": "АВАНПОСТ: ПЕРЕСТРЕЛКА"
+  },
+  {
+   "text": "Oddball",
+   "tr": "Чудной мяч"
+  },
+  {
+   "text": "Off at 768x480.",
+   "tr": "При 768x480 выключено."
+  },
+  {
+   "text": "Off in a match.",
+   "tr": "В матче выключено."
+  },
+  {
+   "text": "Off lets a dial-up match hold 4 players, on holds 2.",
+   "tr": "ВЫКЛ: в матче по модему до 4 игроков, ВКЛ: до 2."
+  },
+  {
+   "text": "Off with AERIALS. Next load.",
+   "tr": "С АНТЕННОЙ выключено. При следующей загрузке."
+  },
+  {
+   "text": "Off: everyone dies a lot faster.",
+   "tr": "ВЫКЛ: все гибнут намного быстрее."
+  },
+  {
+   "text": "On disc %u: START asks for it.",
+   "tr": "На диске %u: START запросит его."
+  },
+  {
+   "text": "One flag; sides swap attack and defence on the clock.",
+   "tr": "Один флаг; стороны меняются атакой и защитой по таймеру."
+  },
+  {
+   "text": "One other console, by its address.",
+   "tr": "Одна консоль, по её адресу."
+  },
+  {
+   "text": "One to four characters: A-Z, 0-9, a hyphen in place 2 or 3. Your squad calls you by it.",
+   "tr": "От одного до четырёх знаков: A-Z, 0-9, дефис на 2-м или 3-м месте. Так вас зовёт отряд."
+  },
+  {
+   "text": "Online needs a listed score and a Halo CE map.",
+   "tr": "Для онлайна нужен счёт из списка и карта Halo CE."
+  },
+  {
+   "text": "Online play is not set up on this console.",
+   "tr": "Онлайн-игра на этой консоли не настроена."
+  },
+  {
+   "text": "Online-play setup cannot be created in this build.",
+   "tr": "В этой сборке онлайн-настройку не создать."
+  },
+  {
+   "text": "Online-play setup could not be verified.",
+   "tr": "Не удалось проверить онлайн-настройку."
+  },
+  {
+   "text": "Online-play setup needs to be renewed.",
+   "tr": "Онлайн-настройку нужно продлить."
+  },
+  {
+   "text": "Only the players who start the match can play.",
+   "tr": "Играют только те, кто начал матч."
+  },
+  {
+   "text": "Only your marked target counts.",
+   "tr": "Засчитывается только ваша отмеченная цель."
+  },
+  {
+   "text": "Open the match and wait.",
+   "tr": "Откройте матч и ждите."
+  },
+  {
+   "text": "Open your first base.",
+   "tr": "Открыть первую базу."
+  },
+  {
+   "text": "Opening the connection.",
+   "tr": "Открываем соединение."
+  },
+  {
+   "text": "Opening your match.",
+   "tr": "Открываем ваш матч."
+  },
+  {
+   "text": "Others on your network type this address.",
+   "tr": "Другие в вашей сети вводят этот адрес."
+  },
+  {
+   "text": "PAGE %u/%u",
+   "tr": "СТР. %u/%u"
+  },
+  {
+   "text": "PARTICLES",
+   "tr": "ЧАСТИЦЫ"
+  },
+  {
+   "text": "PAUSED",
+   "tr": "ПАУЗА"
+  },
+  {
+   "text": "PC",
+   "tr": "ПК"
+  },
+  {
+   "text": "PC CROSSPLAY",
+   "tr": "КРОССПЛЕЙ С ПК"
+  },
+  {
+   "text": "PC MATCHES",
+   "tr": "МАТЧИ НА ПК"
+  },
+  {
+   "text": "PC hosting: not in this build.",
+   "tr": "Хоста на ПК в этой сборке нет."
+  },
+  {
+   "text": "PC map test. Gameplay is incomplete.",
+   "tr": "Проверка карты ПК. Игра неполная."
+  },
+  {
+   "text": "PEOPLE",
+   "tr": "ЛЮДИ"
+  },
+  {
+   "text": "PERFORMANCE",
+   "tr": "СКОРОСТЬ"
+  },
+  {
+   "text": "PINK",
+   "tr": "РОЗОВЫЙ"
+  },
+  {
+   "text": "PLAY / PAUSE",
+   "tr": "ИГРАТЬ / ПАУЗА"
+  },
+  {
+   "text": "PLAY ALL",
+   "tr": "ИГРАТЬ ВСЁ"
+  },
+  {
+   "text": "PLAY SCENE",
+   "tr": "ПОКАЗАТЬ СЦЕНУ"
+  },
+  {
+   "text": "PLAYER JOINED",
+   "tr": "ИГРОК ВОШЁЛ"
+  },
+  {
+   "text": "PLAYERS",
+   "tr": "ИГРОКИ"
+  },
+  {
+   "text": "PLAYERS  %u / %u",
+   "tr": "ИГРОКИ  %u / %u"
+  },
+  {
+   "text": "PLAYERS ON TRACKER",
+   "tr": "ИГРОКИ НА ДАТЧИКЕ"
+  },
+  {
+   "text": "PORT",
+   "tr": "ПОРТ"
+  },
+  {
+   "text": "PORT IN USE",
+   "tr": "ПОРТ ЗАНЯТ"
+  },
+  {
+   "text": "POSITION",
+   "tr": "ПОЗИЦИЯ"
+  },
+  {
+   "text": "PRACTICE",
+   "tr": "ТРЕНИРОВКА"
+  },
+  {
+   "text": "PRESS",
+   "tr": "НАЖАТЬ"
+  },
+  {
+   "text": "PRESS ENTER",
+   "tr": "НАЖМИТЕ ENTER"
+  },
+  {
+   "text": "PRESS START",
+   "tr": "НАЖМИТЕ START"
+  },
+  {
+   "text": "PRESS THE NEW BUTTON, KEY OR MOUSE ...  START / ESC: CLEAR",
+   "tr": "НАЖМИТЕ НОВУЮ КНОПКУ, КЛАВИШУ ИЛИ МЫШЬ ...  START / ESC: ОЧИСТИТЬ"
+  },
+  {
+   "text": "PROFILE",
+   "tr": "ПРОФИЛЬ"
+  },
+  {
+   "text": "PURGATORY",
+   "tr": "PURGATORY"
+  },
+  {
+   "text": "PURPLE",
+   "tr": "ЛИЛОВЫЙ"
+  },
+  {
+   "text": "Particle draw path, for a speed test. Same picture. Not saved.",
+   "tr": "Способ отрисовки частиц, для теста скорости. Картинка та же. Не сохраняется."
+  },
+  {
+   "text": "Paused",
+   "tr": "Пауза"
+  },
+  {
+   "text": "Pick a level and difficulty.",
+   "tr": "Выберите уровень и сложность."
+  },
+  {
+   "text": "Pick an open match from the list.",
+   "tr": "Выберите открытый матч из списка."
+  },
+  {
+   "text": "Pick up to three likes. Squad mates who share one warm to you sooner. A opens the list.",
+   "tr": "Выберите до трёх увлечений. Товарищи с общим увлечением сближаются с вами быстрее. A — открыть список."
+  },
+  {
+   "text": "Pick your side.",
+   "tr": "Выберите сторону."
+  },
+  {
+   "text": "Picture, distance, detail and effects.",
+   "tr": "Картинка, дальность, детали и эффекты."
+  },
+  {
+   "text": "Pillar of Autumn",
+   "tr": "Столп Осени"
+  },
+  {
+   "text": "Piñata",
+   "tr": "Пиньята"
+  },
+  {
+   "text": "Plateau and shore slopes by a Forerunner wall. Wave 10 goes wild.",
+   "tr": "Плато и береговые склоны у стены Предтеч. Волна 10 — хаос."
+  },
+  {
+   "text": "Play a match on a Halo 2 map.",
+   "tr": "Сыграть матч на карте Halo 2."
+  },
+  {
+   "text": "Play people online.",
+   "tr": "Игра с людьми онлайн."
+  },
+  {
+   "text": "Play since the last checkpoint is lost.",
+   "tr": "Игра после последней контрольной точки будет потеряна."
+  },
+  {
+   "text": "Playing",
+   "tr": "Играет"
+  },
+  {
+   "text": "Plays with bots on this console only.",
+   "tr": "Игра с ботами только на этой консоли."
+  },
+  {
+   "text": "Press A to play it.",
+   "tr": "A — воспроизвести."
+  },
+  {
+   "text": "Press A to play.",
+   "tr": "A — играть."
+  },
+  {
+   "text": "Preview only: this level is unfinished.",
+   "tr": "Только предпросмотр: уровень не закончен."
+  },
+  {
+   "text": "Props, vehicles and allies fade past this. Enemies show when they fight you.",
+   "tr": "Предметы, техника и союзники дальше этого исчезают. Враги видны, когда сражаются с вами."
+  },
+  {
+   "text": "Public games cannot be joined.",
+   "tr": "В публичные игры не войти."
+  },
+  {
+   "text": "Push up to look down.",
+   "tr": "Вверх — взгляд вниз."
+  },
+  {
+   "text": "Put every button of this scheme back to its default.",
+   "tr": "Вернуть все кнопки этой схемы по умолчанию."
+  },
+  {
+   "text": "QUALITY",
+   "tr": "КАЧЕСТВО"
+  },
+  {
+   "text": "QUARANTINE",
+   "tr": "КАРАНТИН"
+  },
+  {
+   "text": "QUIET",
+   "tr": "ТИХИЙ"
+  },
+  {
+   "text": "QUIT MATCH",
+   "tr": "ВЫЙТИ ИЗ МАТЧА"
+  },
+  {
+   "text": "RACE TYPE",
+   "tr": "ТИП ГОНКИ"
+  },
+  {
+   "text": "RANDOM START",
+   "tr": "СЛУЧАЙНЫЙ СТАРТ"
+  },
+  {
+   "text": "RANDOMISE",
+   "tr": "СЛУЧАЙНО"
+  },
+  {
+   "text": "RANK AND ROLE",
+   "tr": "ЗВАНИЕ И РОЛЬ"
+  },
+  {
+   "text": "RAY COPIES",
+   "tr": "КОПИИ ЛУЧЕЙ"
+  },
+  {
+   "text": "RAYS",
+   "tr": "ЛУЧИ"
+  },
+  {
+   "text": "READ",
+   "tr": "ЧИТАТЬ"
+  },
+  {
+   "text": "READ",
+   "ctx": "state",
+   "tr": "ПРОЧИТАНО"
+  },
+  {
+   "text": "READ TO THE END: NEW CLEARS, 25 SUPPLY",
+   "tr": "ДОЧИТАЙТЕ: МЕТКА НОВОЕ УЙДЁТ, ПРИПАСЫ +25"
+  },
+  {
+   "text": "REC ROOM",
+   "tr": "ГОСТИНАЯ"
+  },
+  {
+   "text": "RECORDINGS",
+   "tr": "ЗАПИСИ"
+  },
+  {
+   "text": "RECRUIT / SEAT",
+   "tr": "НАБРАТЬ / В КОМАНДУ"
+  },
+  {
+   "text": "RECT",
+   "tr": "ОКНО"
+  },
+  {
+   "text": "RED",
+   "tr": "КРАСНЫЙ"
+  },
+  {
+   "text": "REFLECTION DISTANCE",
+   "tr": "ДАЛЬНОСТЬ ОТРАЖЕНИЙ"
+  },
+  {
+   "text": "REFRESH",
+   "tr": "ОБНОВИТЬ"
+  },
+  {
+   "text": "RELATIONSHIP",
+   "tr": "ОТНОШЕНИЯ"
+  },
+  {
+   "text": "REMAP",
+   "tr": "НАЗНАЧИТЬ"
+  },
+  {
+   "text": "REMAP CONTROLS",
+   "tr": "НАЗНАЧИТЬ КНОПКИ"
+  },
+  {
+   "text": "RENDER",
+   "tr": "РЕНДЕР"
+  },
+  {
+   "text": "RENEW",
+   "tr": "ПРОДЛИТЬ"
+  },
+  {
+   "text": "RENEW NOW",
+   "tr": "ПРОДЛИТЬ СЕЙЧАС"
+  },
+  {
+   "text": "REPORT",
+   "tr": "ОТЧЁТ"
+  },
+  {
+   "text": "RESOLUTION",
+   "tr": "РАЗРЕШЕНИЕ"
+  },
+  {
+   "text": "RESPAWN GROWTH",
+   "tr": "РОСТ ОЖИДАНИЯ"
+  },
+  {
+   "text": "RESPAWN TIME",
+   "tr": "ВОЗРОЖДЕНИЕ"
+  },
+  {
+   "text": "RESTART CHECKPOINT",
+   "tr": "С КОНТРОЛЬНОЙ ТОЧКИ"
+  },
+  {
+   "text": "RESTART LEVEL",
+   "tr": "УРОВЕНЬ ЗАНОВО"
+  },
+  {
+   "text": "RESTORE ALL DEFAULTS",
+   "tr": "ВСЁ ПО УМОЛЧАНИЮ"
+  },
+  {
+   "text": "RESTORE DEFAULTS",
+   "tr": "ПО УМОЛЧАНИЮ"
+  },
+  {
+   "text": "RESTORE THIS SCHEME",
+   "tr": "СБРОСИТЬ ЭТУ СХЕМУ"
+  },
+  {
+   "text": "RESUME",
+   "tr": "ПРОДОЛЖИТЬ"
+  },
+  {
+   "text": "RESUME %s",
+   "tr": "ПРОДОЛЖИТЬ %s"
+  },
+  {
+   "text": "RESUME GAME",
+   "tr": "ПРОДОЛЖИТЬ ИГРУ"
+  },
+  {
+   "text": "RETURN TO THE SHIP",
+   "tr": "НАЗАД НА КОРАБЛЬ"
+  },
+  {
+   "text": "ROCKFORT (HIGH)",
+   "tr": "ROCKFORT (ВЫСОКО)"
+  },
+  {
+   "text": "ROCKFORT (LOW)",
+   "tr": "ROCKFORT (НИЗКО)"
+  },
+  {
+   "text": "ROMANCE FLAVOUR",
+   "tr": "РОМАНТИКА"
+  },
+  {
+   "text": "ROSTER",
+   "tr": "СОСТАВ"
+  },
+  {
+   "text": "RT",
+   "tr": "RT"
+  },
+  {
+   "text": "RUMBLE STRENGTH",
+   "tr": "СИЛА ВИБРАЦИИ"
+  },
+  {
+   "text": "Race",
+   "tr": "Гонка"
+  },
+  {
+   "text": "Reach full trust with a teammate.",
+   "tr": "Добиться полного доверия напарника."
+  },
+  {
+   "text": "Reach it and the match ends.",
+   "tr": "Набран этот счёт — матч окончен."
+  },
+  {
+   "text": "Reach the control room.",
+   "tr": "Добраться до центра управления."
+  },
+  {
+   "text": "Read to the end: NEW clears, %u SUPPLY.",
+   "tr": "Дочитайте: метка НОВОЕ уйдёт, ПРИПАСЫ +%u."
+  },
+  {
+   "text": "Real reflection maps on walls, glass and vehicles in play, as the setting says. On resume.",
+   "tr": "Точные карты отражений на стенах, стекле и технике в игре, по этой настройке. При возврате в игру."
+  },
+  {
+   "text": "Real reflections in cutscenes; in play it looks as HIGH.",
+   "tr": "Точные отражения в роликах; в игре — как ВЫСОКИЙ."
+  },
+  {
+   "text": "Real reflections nearby in cutscenes; chrome on yours in play.",
+   "tr": "Точные отражения вблизи в роликах; в игре — хром на вашей технике."
+  },
+  {
+   "text": "Real reflections on every vehicle in cutscenes; chrome on yours in play.",
+   "tr": "Точные отражения на всей технике в роликах; в игре — хром на вашей."
+  },
+  {
+   "text": "Red against Blue. The team with most kills wins.",
+   "tr": "Красные против синих. Побеждает команда, у которой больше убийств."
+  },
+  {
+   "text": "Reload the last checkpoint.",
+   "tr": "Загрузить последнюю контрольную точку."
+  },
+  {
+   "text": "Replay the cutscenes you have seen.",
+   "tr": "Пересмотреть увиденные ролики."
+  },
+  {
+   "text": "Replay the scenes you have seen.",
+   "tr": "Пересмотреть увиденные сцены."
+  },
+  {
+   "text": "Rescue Captain Keyes.",
+   "tr": "Спасти капитана Киза."
+  },
+  {
+   "text": "Resolution goes to 320x240 at the next load.",
+   "tr": "При следующей загрузке разрешение станет 320x240."
+  },
+  {
+   "text": "Resolution goes to 320x240 at the next load. Anti-aliasing stays on.",
+   "tr": "При следующей загрузке разрешение станет 320x240. Сглаживание останется включённым."
+  },
+  {
+   "text": "Resume your saved game where you left off.",
+   "tr": "Продолжить сохранённую игру с того же места."
+  },
+  {
+   "text": "Rounder models up close. Cortana glows. Next load.",
+   "tr": "Вблизи модели круглее. Кортана светится. При следующей загрузке."
+  },
+  {
+   "text": "Rules, players, items and indicators for matches you host.",
+   "tr": "Правила, игроки, предметы и индикаторы для ваших матчей."
+  },
+  {
+   "text": "Rules, players, items and indicators for this match.",
+   "tr": "Правила, игроки, предметы и индикаторы этого матча."
+  },
+  {
+   "text": "Run a little faster each time you die.",
+   "tr": "С каждой смертью бег чуть быстрее."
+  },
+  {
+   "text": "Run a little slower each kill you make.",
+   "tr": "С каждым убийством бег чуть медленнее."
+  },
+  {
+   "text": "Running Riot",
+   "tr": "Буйство"
+  },
+  {
+   "text": "Runs a network version we cannot join.",
+   "tr": "Работает на версии сети, к которой нам не подключиться."
+  },
+  {
+   "text": "SAGE",
+   "tr": "ШАЛФЕЙ"
+  },
+  {
+   "text": "SALMON",
+   "tr": "ЛОСОСЕВЫЙ"
+  },
+  {
+   "text": "SALT PAN",
+   "tr": "SALT PAN"
+  },
+  {
+   "text": "SAVE",
+   "tr": "СОХРАНИТЬ"
+  },
+  {
+   "text": "SAVE AND GO TO MAIN MENU",
+   "tr": "СОХРАНИТЬ И В ГЛАВНОЕ МЕНЮ"
+  },
+  {
+   "text": "SAVE AND QUIT",
+   "tr": "СОХРАНИТЬ И ВЫЙТИ"
+  },
+  {
+   "text": "SAVE, MAIN MENU",
+   "tr": "СОХРАНИТЬ, МЕНЮ"
+  },
+  {
+   "text": "SAVING",
+   "tr": "СОХРАНЕНИЕ"
+  },
+  {
+   "text": "SAYING",
+   "tr": "ПОГОВОРКА"
+  },
+  {
+   "text": "SCORE",
+   "tr": "СЧЁТ"
+  },
+  {
+   "text": "SCORE TO WIN",
+   "tr": "СЧЁТ ДЛЯ ПОБЕДЫ"
+  },
+  {
+   "text": "SCREEN SHAPE",
+   "tr": "ФОРМА ЭКРАНА"
+  },
+  {
+   "text": "SCROLL",
+   "tr": "ЛИСТАТЬ"
+  },
+  {
+   "text": "SEAT",
+   "tr": "В КОМАНДУ"
+  },
+  {
+   "text": "SEAT %d",
+   "tr": "МЕСТО %d"
+  },
+  {
+   "text": "SELECT",
+   "tr": "ВЫБРАТЬ"
+  },
+  {
+   "text": "SEND %s HOME FOR %s? A sends them home; B goes back.",
+   "tr": "ОТПРАВИТЬ %s ДОМОЙ РАДИ %s? A — отправить домой; B — назад."
+  },
+  {
+   "text": "SEND %s HOME? A sends them home and their trust with you is lost. B cancels.",
+   "tr": "ОТПРАВИТЬ %s ДОМОЙ? A — отправить, и доверие к вам будет потеряно. B — отмена."
+  },
+  {
+   "text": "SEND HOME",
+   "tr": "ОТПРАВИТЬ ДОМОЙ"
+  },
+  {
+   "text": "SEND HOME?",
+   "tr": "ОТПРАВИТЬ ДОМОЙ?"
+  },
+  {
+   "text": "SERIAL LOG",
+   "tr": "ЛОГ SERIAL"
+  },
+  {
+   "text": "SET UP",
+   "tr": "НАСТРОИТЬ"
+  },
+  {
+   "text": "SET UP MATCH",
+   "tr": "НАСТРОИТЬ МАТЧ"
+  },
+  {
+   "text": "SET UP ONLINE PLAY",
+   "tr": "НАСТРОИТЬ ОНЛАЙН-ИГРУ"
+  },
+  {
+   "text": "SETTING UP...",
+   "tr": "НАСТРОЙКА..."
+  },
+  {
+   "text": "SETTINGS",
+   "tr": "НАСТРОЙКИ"
+  },
+  {
+   "text": "SETTINGS changes it later.",
+   "tr": "Позже это меняется в НАСТРОЙКАХ."
+  },
+  {
+   "text": "SEX",
+   "tr": "ПОЛ"
+  },
+  {
+   "text": "SH4DER",
+   "tr": "SH4DER"
+  },
+  {
+   "text": "SH4FTS",
+   "tr": "SH4FTS"
+  },
+  {
+   "text": "SHADOWS",
+   "tr": "ТЕНИ"
+  },
+  {
+   "text": "SHIELD %u  MOVE %u  MELEE %u  REVIVE %u  AIM %u",
+   "tr": "ЩИТ %u  ДВИЖ %u  УДАР %u  ПОДЪЁМ %u  ПРИЦЕЛ %u"
+  },
+  {
+   "text": "SHIELD RECHARGE DELAY",
+   "tr": "ЗАДЕРЖКА ЩИТА"
+  },
+  {
+   "text": "SHIELDS",
+   "tr": "ЩИТЫ"
+  },
+  {
+   "text": "SHIP ESCAPE",
+   "tr": "ПОБЕГ С КОРАБЛЯ"
+  },
+  {
+   "text": "SHOW HIDDEN WALLS",
+   "tr": "ПОКАЗАТЬ СКРЫТЫЕ СТЕНЫ"
+  },
+  {
+   "text": "SIMPLE",
+   "tr": "ПРОСТОЙ"
+  },
+  {
+   "text": "SIMULATOR ONLINE",
+   "tr": "СИМУЛЯТОР ЗАПУЩЕН"
+  },
+  {
+   "text": "SINGLE FLAG",
+   "tr": "ОДИН ФЛАГ"
+  },
+  {
+   "text": "SKULLS",
+   "tr": "ЧЕРЕПА"
+  },
+  {
+   "text": "SLAYER",
+   "tr": "БОЙНЯ"
+  },
+  {
+   "text": "SLOT %d",
+   "tr": "СЛОТ %d"
+  },
+  {
+   "text": "SNOW",
+   "tr": "СНЕГ"
+  },
+  {
+   "text": "SNOWFIELD DROP",
+   "tr": "ВЫСАДКА НА СНЕГ"
+  },
+  {
+   "text": "SPARTAN",
+   "tr": "СПАРТАНЕЦ"
+  },
+  {
+   "text": "SPEED WITH BALL",
+   "tr": "СКОРОСТЬ С МЯЧОМ"
+  },
+  {
+   "text": "SPHERE CAP OFF",
+   "tr": "ПРЕДЕЛ СФЕРЫ ВЫКЛ"
+  },
+  {
+   "text": "SQUAD FULL",
+   "tr": "ОТРЯД ПОЛОН"
+  },
+  {
+   "text": "SQUARED",
+   "tr": "В КВАДРАТЕ"
+  },
+  {
+   "text": "START",
+   "tr": "START"
+  },
+  {
+   "text": "START POINT",
+   "tr": "ТОЧКА СТАРТА"
+  },
+  {
+   "text": "START: pause",
+   "tr": "START: пауза"
+  },
+  {
+   "text": "STARTING EQUIPMENT",
+   "tr": "СНАРЯЖЕНИЕ НА СТАРТЕ"
+  },
+  {
+   "text": "STATUS",
+   "tr": "СОСТОЯНИЕ"
+  },
+  {
+   "text": "STAY CONNECTED",
+   "tr": "ОСТАВАТЬСЯ В СЕТИ"
+  },
+  {
+   "text": "STORY",
+   "tr": "ИСТОРИЯ"
+  },
+  {
+   "text": "STRAIGHT",
+   "tr": "ЛИНЕЙНО"
+  },
+  {
+   "text": "SUBTITLES",
+   "tr": "СУБТИТРЫ"
+  },
+  {
+   "text": "SUICIDE PENALTY",
+   "tr": "ШТРАФ ЗА САМОУБИЙСТВО"
+  },
+  {
+   "text": "SURFACE REJECT OFF",
+   "tr": "ОТСЕВ ПОВЕРХНОСТЕЙ ВЫКЛ"
+  },
+  {
+   "text": "SYSTEM",
+   "tr": "СИСТЕМА"
+  },
+  {
+   "text": "Saves your last checkpoint, then leaves for the title.",
+   "tr": "Сохраняет последнюю контрольную точку и выходит на заставку."
+  },
+  {
+   "text": "Saves your last checkpoint.",
+   "tr": "Сохраняет последнюю контрольную точку."
+  },
+  {
+   "text": "Scheme, look speed, rumble and buttons.",
+   "tr": "Схема, скорость обзора, вибрация и кнопки."
+  },
+  {
+   "text": "Screen of free memory per load phase, failed sounds and freed tag names. Next load fills it.",
+   "tr": "Экран свободной памяти по фазам загрузки, несработавших звуков и освобождённых имён тегов. Заполнится при следующей загрузке."
+  },
+  {
+   "text": "Second Skin",
+   "tr": "Вторая кожа"
+  },
+  {
+   "text": "Secure connection setup is unavailable.",
+   "tr": "Защищённое соединение недоступно."
+  },
+  {
+   "text": "Security certificate is missing from this disc.",
+   "tr": "На этом диске нет сертификата безопасности."
+  },
+  {
+   "text": "Select REFRESH to find matches.",
+   "tr": "Выберите ОБНОВИТЬ, чтобы найти матчи."
+  },
+  {
+   "text": "Set foot on the ring.",
+   "tr": "Ступить на кольцо."
+  },
+  {
+   "text": "Set the TV to stretch. No 4:3 at 768x480.",
+   "tr": "Включите на ТВ растяжение. При 768x480 нет 4:3."
+  },
+  {
+   "text": "Set the console clock before connecting.",
+   "tr": "Перед подключением установите часы консоли."
+  },
+  {
+   "text": "Set the console clock, then check again.",
+   "tr": "Установите часы консоли и проверьте снова."
+  },
+  {
+   "text": "Set the host's address first.",
+   "tr": "Сначала задайте адрес хоста."
+  },
+  {
+   "text": "Set up a match and open it to the internet.",
+   "tr": "Настройте матч и откройте его в интернет."
+  },
+  {
+   "text": "Set up a match and wait for one console.",
+   "tr": "Настройте матч и ждите вторую консоль."
+  },
+  {
+   "text": "Set up a match for your network.",
+   "tr": "Настройте матч для вашей сети."
+  },
+  {
+   "text": "Set up a match for your network. Alone, it is you and the bots.",
+   "tr": "Настройте матч для вашей сети. В одиночку — вы и боты."
+  },
+  {
+   "text": "Set up on this VMU. It renews each time you go online.",
+   "tr": "Настроено на этом VMU. Продлевается при каждом выходе в сеть."
+  },
+  {
+   "text": "Set up, check or renew online play on this console's VMU.",
+   "tr": "Настроить, проверить или продлить онлайн-игру на VMU этой консоли."
+  },
+  {
+   "text": "Set up. Valid until %s. It renews each time you go online.",
+   "tr": "Настроено. Действует до %s. Продлевается при каждом выходе в сеть."
+  },
+  {
+   "text": "Set when the profile was made.",
+   "tr": "Задаётся при создании профиля."
+  },
+  {
+   "text": "Set when the profile was made; only your callsign changes now.",
+   "tr": "Задаётся при создании профиля; теперь меняется только позывной."
+  },
+  {
+   "text": "Sets all but resolution and AGE. XTREME asks first. In a match: 100% distance.",
+   "tr": "Задаёт всё, кроме разрешения и ВОЗРАСТА. XTREME сначала спросит. В матче: дальность 100%."
+  },
+  {
+   "text": "Sets every option but resolution and AGE. XTREME asks first.",
+   "tr": "Задаёт все настройки, кроме разрешения и ВОЗРАСТА. XTREME сначала спросит."
+  },
+  {
+   "text": "Sets every tab at once, AGE aside. Change one and it reads CUSTOM.",
+   "tr": "Задаёт все вкладки сразу, кроме ВОЗРАСТА. Измените одну — станет СВОЙ."
+  },
+  {
+   "text": "Sets every tab, AGE aside. In a match: 100% distance.",
+   "tr": "Задаёт все вкладки, кроме ВОЗРАСТА. В матче: дальность 100%."
+  },
+  {
+   "text": "Shine on glass only.",
+   "tr": "Блеск только на стекле."
+  },
+  {
+   "text": "Shine on metal walls and glass.",
+   "tr": "Блеск на металлических стенах и стекле."
+  },
+  {
+   "text": "Shine on more walls, in each level's own colour.",
+   "tr": "Блеск на большем числе стен, в цвете каждого уровня."
+  },
+  {
+   "text": "Simpler characters. Two sharp at a time: aimed, then nearest.",
+   "tr": "Персонажи проще. Чёткие двое: сначала цель, потом ближайший."
+  },
+  {
+   "text": "Simplest models. Flat past 37 m. Next load.",
+   "tr": "Простейшие модели. Плоские дальше 37 м. При следующей загрузке."
+  },
+  {
+   "text": "Skulls on, achievements off.",
+   "tr": "Черепа включены, достижения выключены."
+  },
+  {
+   "text": "Skulls you have found. Switch them on.",
+   "tr": "Найденные черепа. Включите их."
+  },
+  {
+   "text": "Slayer",
+   "tr": "Бойня"
+  },
+  {
+   "text": "Slayer or Team Slayer with up to 7 bots.",
+   "tr": "Бойня или командная бойня, до 7 ботов."
+  },
+  {
+   "text": "Slayer, Team Slayer, CTF, Oddball, King, Crazy King or Race, up to 7 bots.",
+   "tr": "Бойня, командная бойня, захват флага, чудной мяч, царь горы, безумный царь или гонка, до 7 ботов."
+  },
+  {
+   "text": "Small cool blue rooms, ramps and teleporters.",
+   "tr": "Небольшие прохладные синие комнаты, пандусы и телепорты."
+  },
+  {
+   "text": "Small lab rooms joined only by teleporters.",
+   "tr": "Небольшие комнаты лаборатории, связанные только телепортами."
+  },
+  {
+   "text": "Smooths edges over frames. 320x240 only, 320 KB.",
+   "tr": "Сглаживает края по кадрам. Только 320x240, 320 КБ."
+  },
+  {
+   "text": "Smooths edges, HUD too. Next load.",
+   "tr": "Сглаживает края, и HUD тоже. При следующей загрузке."
+  },
+  {
+   "text": "Soft edge for the box. Glow and rays only. Not saved.",
+   "tr": "Мягкий край рамки. Только свечение и лучи. Не сохраняется."
+  },
+  {
+   "text": "Soft light lamps add to characters. Not saved.",
+   "tr": "Мягкий свет, который лампы добавляют персонажам. Не сохраняется."
+  },
+  {
+   "text": "Sparks, smoke and marks at once. Rocket trail 0.5 s.",
+   "tr": "Искры, дым и следы сразу. След ракеты 0,5 с."
+  },
+  {
+   "text": "Sparks, smoke and marks at once. Rocket trail 1 s.",
+   "tr": "Искры, дым и следы сразу. След ракеты 1 с."
+  },
+  {
+   "text": "Sparks, smoke and marks at once. Rocket trail 2 s.",
+   "tr": "Искры, дым и следы сразу. След ракеты 2 с."
+  },
+  {
+   "text": "Sparks, smoke and marks at once. Rocket trail 2.4 s.",
+   "tr": "Искры, дым и следы сразу. След ракеты 2,4 с."
+  },
+  {
+   "text": "Spend SUPPLY on the base. Opens at contract 5.",
+   "tr": "Тратьте ПРИПАСЫ на базу. Открывается с контракта 5."
+  },
+  {
+   "text": "Spoken lines shown as text.",
+   "tr": "Реплики показаны текстом."
+  },
+  {
+   "text": "Squad cards, talks and the documents you have found.",
+   "tr": "Карточки отряда, разговоры и найденные документы."
+  },
+  {
+   "text": "Stairs, decks and narrow lanes under snow.",
+   "tr": "Лестницы, палубы и узкие проходы под снегом."
+  },
+  {
+   "text": "Start again with the options below.",
+   "tr": "Начать заново с настройками ниже."
+  },
+  {
+   "text": "Start in another area; the story begins again.",
+   "tr": "Начать в другом месте; история начнётся заново."
+  },
+  {
+   "text": "Start the level again.",
+   "tr": "Начать уровень заново."
+  },
+  {
+   "text": "Start the match.",
+   "tr": "Начать матч."
+  },
+  {
+   "text": "Stays at this resolution. You stay in your game.",
+   "tr": "Разрешение остаётся. Вы остаётесь в игре."
+  },
+  {
+   "text": "Steel and white, thin lines.",
+   "tr": "Сталь и белое, тонкие линии."
+  },
+  {
+   "text": "Stick + D-pad, or face buttons, dual stick, mouse.",
+   "tr": "Стик и D-pad, или кнопки, два стика, мышь."
+  },
+  {
+   "text": "Stick look speed on a diagonal. 0% before, 100% the original. Not saved.",
+   "tr": "Скорость обзора стиком по диагонали. 0% — как было, 100% — оригинал. Не сохраняется."
+  },
+  {
+   "text": "Streaks of light from the sun.",
+   "tr": "Полосы света от солнца."
+  },
+  {
+   "text": "Suit Up",
+   "tr": "Надеть броню"
+  },
+  {
+   "text": "Sun streaks. Needs the glow's 17 KB. Not saved.",
+   "tr": "Солнечные полосы. Нужны 17 КБ свечения. Не сохраняется."
+  },
+  {
+   "text": "Survive at least one wave in OUTPOST FIREFIGHT and your run is kept here.",
+   "tr": "Переживите хотя бы одну волну в АВАНПОСТ: ПЕРЕСТРЕЛКА, и заход останется здесь."
+  },
+  {
+   "text": "T-Rex",
+   "tr": "Ти-рекс"
+  },
+  {
+   "text": "TAA",
+   "tr": "TAA"
+  },
+  {
+   "text": "TAB",
+   "tr": "ВКЛАДКА"
+  },
+  {
+   "text": "TAG",
+   "tr": "ТЕГ"
+  },
+  {
+   "text": "TALK",
+   "tr": "БЕСЕДА"
+  },
+  {
+   "text": "TALK: %.12s",
+   "tr": "РАЗГОВОР: %.12s"
+  },
+  {
+   "text": "TAN",
+   "tr": "БЕЖЕВЫЙ"
+  },
+  {
+   "text": "TEAL",
+   "tr": "БИРЮЗА"
+  },
+  {
+   "text": "TEAM",
+   "tr": "КОМАНДА"
+  },
+  {
+   "text": "TEAM PLAY",
+   "tr": "КОМАНДНАЯ ИГРА"
+  },
+  {
+   "text": "TEAM SCORING",
+   "tr": "СЧЁТ КОМАНДЫ"
+  },
+  {
+   "text": "TELEPORT TO CLUSTER",
+   "tr": "ТЕЛЕПОРТ К КЛАСТЕРУ"
+  },
+  {
+   "text": "TERMINUS",
+   "tr": "TERMINUS"
+  },
+  {
+   "text": "TESTING 768x480",
+   "tr": "ПРОБА 768x480"
+  },
+  {
+   "text": "THE CONTROL ROOM",
+   "tr": "ЦЕНТР УПРАВЛЕНИЯ"
+  },
+  {
+   "text": "THE FALL",
+   "tr": "ПАДЕНИЕ"
+  },
+  {
+   "text": "THE HOST LEFT",
+   "tr": "ХОСТ ВЫШЕЛ"
+  },
+  {
+   "text": "THE INDEX",
+   "tr": "ИНДЕКС"
+  },
+  {
+   "text": "THE LEDGE",
+   "tr": "УСТУП"
+  },
+  {
+   "text": "THE LIBRARY",
+   "tr": "БИБЛИОТЕКА"
+  },
+  {
+   "text": "THE LIBRARY CALLS",
+   "tr": "БИБЛИОТЕКА ЗОВЁТ"
+  },
+  {
+   "text": "THE LIFT",
+   "tr": "ЛИФТ"
+  },
+  {
+   "text": "THE LONG WALK HOME",
+   "tr": "ДОЛГИЙ ПУТЬ ДОМОЙ"
+  },
+  {
+   "text": "THE LONG WALK HOME (LEGENDARY)",
+   "tr": "ДОЛГИЙ ПУТЬ ДОМОЙ (ЛЕГЕНДАРНЫЙ)"
+  },
+  {
+   "text": "THE MAW",
+   "tr": "ПАСТЬ"
+  },
+  {
+   "text": "THE PILLAR OF AUTUMN",
+   "tr": "СТОЛП ОСЕНИ"
+  },
+  {
+   "text": "THE PLAN",
+   "tr": "ПЛАН"
+  },
+  {
+   "text": "THE SILENT CARTOGRAPHER",
+   "tr": "БЕЗМОЛВНЫЙ КАРТОГРАФ"
+  },
+  {
+   "text": "THE TRUTH AND RECONCILIATION",
+   "tr": "ИСТИНА И ПРИМИРЕНИЕ"
+  },
+  {
+   "text": "THEATRE",
+   "tr": "КИНОЗАЛ"
+  },
+  {
+   "text": "THEME",
+   "tr": "ТЕМА"
+  },
+  {
+   "text": "THERMAL",
+   "tr": "ТЕПЛОВИЗОР"
+  },
+  {
+   "text": "THIS LEVEL",
+   "tr": "ЭТОТ УРОВЕНЬ"
+  },
+  {
+   "text": "TO",
+   "tr": "СТАЛО"
+  },
+  {
+   "text": "TOOLS",
+   "tr": "СЕРВИС"
+  },
+  {
+   "text": "TOP ARMOUR",
+   "tr": "ВЫСШАЯ БРОНЯ"
+  },
+  {
+   "text": "TRACKER|MARKERS|NONE",
+   "tr": "ДАТЧИК|МЕТКИ|НЕТ"
+  },
+  {
+   "text": "TRAINING MERGED",
+   "tr": "ТРЕНИРОВКА ОБЪЕДИНЕНА"
+  },
+  {
+   "text": "TRIS / VERTS",
+   "tr": "ТРЕУГ / ВЕРШ"
+  },
+  {
+   "text": "TRY AGAIN",
+   "tr": "ЕЩЁ РАЗ"
+  },
+  {
+   "text": "TV FILTER",
+   "tr": "ТВ-ФИЛЬТР"
+  },
+  {
+   "text": "TWO BETRAYALS",
+   "tr": "ДВА ПРЕДАТЕЛЬСТВА"
+  },
+  {
+   "text": "TYPE",
+   "tr": "ВВОД"
+  },
+  {
+   "text": "Take the Index.",
+   "tr": "Забрать Индекс."
+  },
+  {
+   "text": "Take their flag to your base. The most captures wins.",
+   "tr": "Принесите их флаг на свою базу. Побеждает тот, у кого больше захватов."
+  },
+  {
+   "text": "Teleport back to the year 2001, slam sugary beverages and crunchy snacks.",
+   "tr": "Телепорт в 2001 год: сладкая газировка и хрустящие снеки."
+  },
+  {
+   "text": "Test image only. Compare water edges.",
+   "tr": "Только тестовый образ. Сравните края воды."
+  },
+  {
+   "text": "Test image only. Fine detail fades later.",
+   "tr": "Только тестовый образ. Мелкие детали гаснут позже."
+  },
+  {
+   "text": "Test image only. Fixes the fine detail range.",
+   "tr": "Только тестовый образ. Фиксирует дальность мелких деталей."
+  },
+  {
+   "text": "Test image only. Sharper far textures, may shimmer.",
+   "tr": "Только тестовый образ. Дальние текстуры чётче, возможно мерцание."
+  },
+  {
+   "text": "Test panels, comparisons and tools.",
+   "tr": "Тестовые панели, сравнения и инструменты."
+  },
+  {
+   "text": "Tests a PC connection. PC gameplay: not in this build.",
+   "tr": "Проверяет связь с ПК. Игры с ПК в этой сборке нет."
+  },
+  {
+   "text": "The \"Tomonobu Itagaki would be proud\" option.",
+   "tr": "Вариант «Томонобу Итагаки гордился бы»."
+  },
+  {
+   "text": "The Halo mark.",
+   "tr": "Знак Halo."
+  },
+  {
+   "text": "The Library",
+   "tr": "Библиотека"
+  },
+  {
+   "text": "The Long Watch",
+   "tr": "Долгий дозор"
+  },
+  {
+   "text": "The Maw",
+   "tr": "Пасть"
+  },
+  {
+   "text": "The PC host's address.",
+   "tr": "Адрес хоста на ПК."
+  },
+  {
+   "text": "The Silent Cartographer",
+   "tr": "Безмолвный картограф"
+  },
+  {
+   "text": "The VMU card holds no training newer than the last merge. Nothing paid.",
+   "tr": "На карте VMU нет тренировок новее последнего объединения. Ничего не выплачено."
+  },
+  {
+   "text": "The VMU cards hold another character's training. Nothing was taken.",
+   "tr": "На картах VMU тренировка другого персонажа. Ничего не взято."
+  },
+  {
+   "text": "The VMU changed. Checking again...",
+   "tr": "VMU сменился. Проверяем снова..."
+  },
+  {
+   "text": "The VMU screens.",
+   "tr": "Экраны VMU."
+  },
+  {
+   "text": "The Weld Holds",
+   "tr": "Шов держит"
+  },
+  {
+   "text": "The address is not valid. Check all four numbers.",
+   "tr": "Неверный адрес. Проверьте все четыре числа."
+  },
+  {
+   "text": "The ball appears somewhere new.",
+   "tr": "Мяч появляется в новом месте."
+  },
+  {
+   "text": "The connection dropped.",
+   "tr": "Соединение оборвалось."
+  },
+  {
+   "text": "The contract report and a diary page. UP / DOWN scroll; A pauses.",
+   "tr": "Отчёт о контракте и страница дневника. ВВЕРХ / ВНИЗ — листать; A — пауза."
+  },
+  {
+   "text": "The cursor and button sounds.",
+   "tr": "Звуки курсора и кнопок."
+  },
+  {
+   "text": "The detachment holds no base yet. Clear contract 5, THE RUBBLE, and the outpost moves in.",
+   "tr": "У подразделения пока нет базы. Пройдите контракт 5, «ЗАВАЛ», и аванпост обоснуется там."
+  },
+  {
+   "text": "The dial-up connection failed.",
+   "tr": "Соединение через модем не удалось."
+  },
+  {
+   "text": "The ending of the outpost's first chapter. A reads it.",
+   "tr": "Финал первой главы аванпоста. A — читать."
+  },
+  {
+   "text": "The face buttons move, the stick looks, the D-pad acts. One stick is enough. The default.",
+   "tr": "Кнопки — движение, стик — обзор, D-pad — действия. Хватит одного стика. По умолчанию."
+  },
+  {
+   "text": "The flag goes home by itself, not by touch.",
+   "tr": "Флаг возвращается сам, не от касания."
+  },
+  {
+   "text": "The game could not be saved.",
+   "tr": "Не удалось сохранить игру."
+  },
+  {
+   "text": "The game list could not be read. Try REFRESH.",
+   "tr": "Не удалось прочитать список игр. Попробуйте ОБНОВИТЬ."
+  },
+  {
+   "text": "The heroes in cutscenes. MEDIUM and up: Cortana glows.",
+   "tr": "Герои в роликах. От СРЕДНЕГО и выше: Кортана светится."
+  },
+  {
+   "text": "The hill jumps to a new spot every minute.",
+   "tr": "Холм каждую минуту прыгает на новое место."
+  },
+  {
+   "text": "The host refused the join.",
+   "tr": "Хост отклонил вход."
+  },
+  {
+   "text": "The host runs another version. Update your disc, or ask the host to.",
+   "tr": "У хоста другая версия. Обновите свой диск или попросите хоста."
+  },
+  {
+   "text": "The host stopped answering.",
+   "tr": "Хост перестал отвечать."
+  },
+  {
+   "text": "The last 100 serial log lines on screen, a page at a time, for screenshots.",
+   "tr": "Последние 100 строк лога serial на экране, по странице, для скриншотов."
+  },
+  {
+   "text": "The last connection is still closing. Try again.",
+   "tr": "Прошлое соединение ещё закрывается. Попробуйте снова."
+  },
+  {
+   "text": "The light ends this far off the aim. Not saved.",
+   "tr": "Свет заканчивается на таком удалении от прицела. Не сохраняется."
+  },
+  {
+   "text": "The map's own starting weapons, or the same everywhere.",
+   "tr": "Стартовое оружие карты или одинаковое везде."
+  },
+  {
+   "text": "The middle road. Detail steps down if frames drop, so the frame rate holds.",
+   "tr": "Середина. При просадке кадров детали снижаются, и частота кадров держится."
+  },
+  {
+   "text": "The models, up close.",
+   "tr": "Модели вблизи."
+  },
+  {
+   "text": "The music player. Albums, or one track at a time.",
+   "tr": "Музыкальный плеер. Альбомы или по одному треку."
+  },
+  {
+   "text": "The music, track by track.",
+   "tr": "Музыка, трек за треком."
+  },
+  {
+   "text": "The network could not start.",
+   "tr": "Сеть не запустилась."
+  },
+  {
+   "text": "The network gave no address. Check the router.",
+   "tr": "Сеть не дала адрес. Проверьте роутер."
+  },
+  {
+   "text": "The number did not answer.",
+   "tr": "Номер не ответил."
+  },
+  {
+   "text": "The opening: how the detachment came to the platform. A reads it again.",
+   "tr": "Начало: как подразделение попало на платформу. A — читать снова."
+  },
+  {
+   "text": "The other console's address.",
+   "tr": "Адрес другой консоли."
+  },
+  {
+   "text": "The people behind Halo.",
+   "tr": "Люди, создавшие Halo."
+  },
+  {
+   "text": "The picture adapts to bright and dark. Not saved.",
+   "tr": "Картинка подстраивается под свет и тьму. Не сохраняется."
+  },
+  {
+   "text": "The port is in use.",
+   "tr": "Порт занят."
+  },
+  {
+   "text": "The port must be between 1 and 65535.",
+   "tr": "Порт должен быть от 1 до 65535."
+  },
+  {
+   "text": "The room plays this next.",
+   "tr": "Это зазвучит следующим."
+  },
+  {
+   "text": "The router did not answer. Look up your address there and open port 05150.",
+   "tr": "Роутер не ответил. Узнайте в нём свой адрес и откройте порт 05150."
+  },
+  {
+   "text": "The router did not open port 05150. Open it by hand, then share this address.",
+   "tr": "Роутер не открыл порт 05150. Откройте его вручную и поделитесь этим адресом."
+  },
+  {
+   "text": "The rules of this game type.",
+   "tr": "Правила этого типа игры."
+  },
+  {
+   "text": "The shooting range is closed. Buy it first (SHOOTING RANGE).",
+   "tr": "Тир закрыт. Сначала купите его (ТИР)."
+  },
+  {
+   "text": "The stick moves, the D-pad looks, the face buttons act. One stick is enough.",
+   "tr": "Стик — движение, D-pad — обзор, кнопки — действия. Хватит одного стика."
+  },
+  {
+   "text": "The story, contract by contract.",
+   "tr": "История, контракт за контрактом."
+  },
+  {
+   "text": "The view adapts to bright and dark.",
+   "tr": "Обзор подстраивается под свет и тьму."
+  },
+  {
+   "text": "The view does not adapt to bright and dark.",
+   "tr": "Обзор не подстраивается под свет и тьму."
+  },
+  {
+   "text": "The wait after you die.",
+   "tr": "Ожидание после смерти."
+  },
+  {
+   "text": "The whole level starts over.",
+   "tr": "Весь уровень начинается заново."
+  },
+  {
+   "text": "Thin lines may glow. Uses the least CPU. Not saved.",
+   "tr": "Тонкие линии могут светиться. Меньше всего нагружает CPU. Не сохраняется."
+  },
+  {
+   "text": "This connection hides your address. Use FIND MATCH to host.",
+   "tr": "Это соединение скрывает ваш адрес. Для хоста — НАЙТИ МАТЧ."
+  },
+  {
+   "text": "This disc's game data does not match the host.",
+   "tr": "Данные игры на этом диске не совпадают с хостом."
+  },
+  {
+   "text": "This game has stopped reporting.",
+   "tr": "Эта игра перестала отвечать."
+  },
+  {
+   "text": "This game is closed.",
+   "tr": "Эта игра закрыта."
+  },
+  {
+   "text": "This game is full.",
+   "tr": "В этой игре нет мест."
+  },
+  {
+   "text": "This list is out of date. Try REFRESH.",
+   "tr": "Список устарел. Попробуйте ОБНОВИТЬ."
+  },
+  {
+   "text": "This match is full.",
+   "tr": "В этом матче нет мест."
+  },
+  {
+   "text": "This match is not available to join.",
+   "tr": "В этот матч войти нельзя."
+  },
+  {
+   "text": "This match is not supported.",
+   "tr": "Этот матч не поддерживается."
+  },
+  {
+   "text": "This mode needs a broadband adapter.",
+   "tr": "Этому режиму нужен широкополосный адаптер."
+  },
+  {
+   "text": "Three are picked. Turn one off first.",
+   "tr": "Выбрано три. Сначала отключите одно."
+  },
+  {
+   "text": "Time Paradox",
+   "tr": "Временной парадокс"
+  },
+  {
+   "text": "Too many players for a modem.",
+   "tr": "Слишком много игроков для модема."
+  },
+  {
+   "text": "Touch every flag in order. The most laps wins.",
+   "tr": "Касайтесь флагов по порядку. Побеждает тот, у кого больше кругов."
+  },
+  {
+   "text": "Training on a VMU card: skills and SUPPLY earned.",
+   "tr": "Тренировка на карте VMU: навыки и заработанные ПРИПАСЫ."
+  },
+  {
+   "text": "Trees and rocks stay to 152 m. OFF: they fade with objects. Next load.",
+   "tr": "Деревья и камни видны до 152 м. ВЫКЛ: исчезают вместе с объектами. При следующей загрузке."
+  },
+  {
+   "text": "Triangles over your teammates.",
+   "tr": "Треугольники над союзниками."
+  },
+  {
+   "text": "Truth and Reconciliation",
+   "tr": "Истина и примирение"
+  },
+  {
+   "text": "Try again, or check the address.",
+   "tr": "Попробуйте снова или проверьте адрес."
+  },
+  {
+   "text": "Turn speed and mouse speed.",
+   "tr": "Скорость поворота и мыши."
+  },
+  {
+   "text": "Two Betrayals",
+   "tr": "Два предательства"
+  },
+  {
+   "text": "Two facing ships joined only by teleporters.",
+   "tr": "Два корабля друг напротив друга, связаны только телепортами."
+  },
+  {
+   "text": "Two reads a cell. Uses more CPU. Not saved.",
+   "tr": "Два чтения на ячейку. Нагрузка на CPU выше. Не сохраняется."
+  },
+  {
+   "text": "Two sides, Red and Blue.",
+   "tr": "Две стороны: красные и синие."
+  },
+  {
+   "text": "Type the other console's address.",
+   "tr": "Введите адрес другой консоли."
+  },
+  {
+   "text": "UNCAPPED",
+   "tr": "БЕЗ ПРЕДЕЛА"
+  },
+  {
+   "text": "UNSUPPORTED MAP OR RULES",
+   "tr": "НЕТ ПОДДЕРЖКИ КАРТЫ/ПРАВИЛ"
+  },
+  {
+   "text": "UNSUPPORTED MATCH",
+   "tr": "МАТЧ НЕ ПОДДЕРЖИВАЕТСЯ"
+  },
+  {
+   "text": "UP / DOWN change the letter, LEFT / RIGHT move on, A or B when done. A blank makes it shorter.",
+   "tr": "ВВЕРХ / ВНИЗ — буква, ВЛЕВО / ВПРАВО — дальше, A или B — готово. Пробел укорачивает."
+  },
+  {
+   "text": "UP/DOWN",
+   "tr": "ВВЕРХ/ВНИЗ"
+  },
+  {
+   "text": "UPFAILS",
+   "tr": "UPFAILS"
+  },
+  {
+   "text": "USE 320X240",
+   "tr": "ПЕРЕЙТИ НА 320X240"
+  },
+  {
+   "text": "Unlock every other campaign achievement.",
+   "tr": "Открыть все остальные достижения кампании."
+  },
+  {
+   "text": "Up to 60 frames a second. Camera and aim feel lighter.",
+   "tr": "До 60 кадров в секунду. Камера и прицел ощущаются легче."
+  },
+  {
+   "text": "Up to eight characters. Other players see it on your plate.",
+   "tr": "До восьми знаков. Другие игроки видят это на вашей табличке."
+  },
+  {
+   "text": "VARGA RING",
+   "tr": "VARGA RING"
+  },
+  {
+   "text": "VEHICLE PARTICLES",
+   "tr": "ЧАСТИЦЫ ТЕХНИКИ"
+  },
+  {
+   "text": "VEHICLE SET",
+   "tr": "НАБОР ТЕХНИКИ"
+  },
+  {
+   "text": "VEHICLE SHINE",
+   "tr": "БЛЕСК ТЕХНИКИ"
+  },
+  {
+   "text": "VEHICLES",
+   "tr": "ТЕХНИКА"
+  },
+  {
+   "text": "VERBOSE",
+   "tr": "ПОДРОБНО"
+  },
+  {
+   "text": "VIDEO",
+   "tr": "ВИДЕО"
+  },
+  {
+   "text": "VIGNETTE",
+   "tr": "ВИНЬЕТКА"
+  },
+  {
+   "text": "VMU %c%u",
+   "tr": "VMU %c%u"
+  },
+  {
+   "text": "VMU %d",
+   "tr": "VMU %d"
+  },
+  {
+   "text": "VMU 1 LOADOUT, VMU 2 CORTANA.",
+   "tr": "VMU 1 — СНАРЯЖЕНИЕ, VMU 2 — КОРТАНА."
+  },
+  {
+   "text": "VMU 1 is the first found, port A first.",
+   "tr": "VMU 1 — первый найденный, начиная с порта A."
+  },
+  {
+   "text": "VMU SCREENS",
+   "tr": "ЭКРАНЫ VMU"
+  },
+  {
+   "text": "Vehicles need a broadband adapter.",
+   "tr": "Технике нужен широкополосный адаптер."
+  },
+  {
+   "text": "View width, 40 to 90 degrees. Cutscenes unchanged.",
+   "tr": "Ширина обзора, от 40 до 90 градусов. Ролики не меняются."
+  },
+  {
+   "text": "WAITING",
+   "tr": "ОЖИДАНИЕ"
+  },
+  {
+   "text": "WAITING FOR A PLAYER",
+   "tr": "ЖДЁМ ИГРОКА"
+  },
+  {
+   "text": "WAITING FOR A SECOND PLAYER",
+   "tr": "ЖДЁМ ВТОРОГО ИГРОКА"
+  },
+  {
+   "text": "WAITING FOR AN INPUT",
+   "tr": "ЖДЁМ НАЖАТИЯ"
+  },
+  {
+   "text": "WAITING FOR THE HOST",
+   "tr": "ЖДЁМ ХОСТА"
+  },
+  {
+   "text": "WAITING FOR THE OTHER PLAYER",
+   "tr": "ЖДЁМ ДРУГОГО ИГРОКА"
+  },
+  {
+   "text": "WALL + GLASS SHINE",
+   "tr": "БЛЕСК СТЕН И СТЕКЛА"
+  },
+  {
+   "text": "WARNING! This difficulty loses your saved progress on this level.",
+   "tr": "ВНИМАНИЕ! На этой сложности сохранённый прогресс уровня будет потерян."
+  },
+  {
+   "text": "WATER DEPTH TEST",
+   "tr": "ТЕСТ ГЛУБИНЫ ВОДЫ"
+  },
+  {
+   "text": "WATER RIPPLES",
+   "tr": "РЯБЬ НА ВОДЕ"
+  },
+  {
+   "text": "WEAPON SET",
+   "tr": "НАБОР ОРУЖИЯ"
+  },
+  {
+   "text": "WEAPON SHAKE",
+   "tr": "ОТДАЧА"
+  },
+  {
+   "text": "WHICH CONTROLS DO YOU HAVE?",
+   "tr": "КАКОЕ У ВАС УПРАВЛЕНИЕ?"
+  },
+  {
+   "text": "WHICH THEME DO YOU WANT?",
+   "tr": "КАКУЮ ТЕМУ ВЫБРАТЬ?"
+  },
+  {
+   "text": "WHITE",
+   "tr": "БЕЛЫЙ"
+  },
+  {
+   "text": "WHITEOUT",
+   "tr": "WHITEOUT"
+  },
+  {
+   "text": "WITH BALL",
+   "tr": "С МЯЧОМ"
+  },
+  {
+   "text": "WITHOUT BALL",
+   "tr": "БЕЗ МЯЧА"
+  },
+  {
+   "text": "WORLD SERIES",
+   "tr": "WORLD SERIES"
+  },
+  {
+   "text": "Waiting for all players to be ready.",
+   "tr": "Ждём готовности всех игроков."
+  },
+  {
+   "text": "Waiting for another console to join.",
+   "tr": "Ждём, пока войдёт другая консоль."
+  },
+  {
+   "text": "Waiting for both players to be ready.",
+   "tr": "Ждём готовности обоих игроков."
+  },
+  {
+   "text": "Waiting for the host to answer.",
+   "tr": "Ждём ответа хоста."
+  },
+  {
+   "text": "Waiting for the host to start the match.",
+   "tr": "Ждём, пока хост начнёт матч."
+  },
+  {
+   "text": "Walking and AI use simple hulls on the four desert boulder types. Shots keep the real rock. At once.",
+   "tr": "Ходьба и ИИ используют простые оболочки четырёх видов пустынных валунов. Выстрелы попадают по настоящему камню. Сразу."
+  },
+  {
+   "text": "Want a TV filter? You can change it later in VIDEO.",
+   "tr": "Нужен ТВ-фильтр? Позже его можно сменить в разделе ВИДЕО."
+  },
+  {
+   "text": "Warmth of the light. 0% is white. Not saved.",
+   "tr": "Теплота света. 0% — белый. Не сохраняется."
+  },
+  {
+   "text": "Wave %u%s, vs %s%s%s, %s, %s%s. Time %u:%02u. %u kills. Favourite weapon: %s.",
+   "tr": "Волна %u%s, противник: %s%s%s, %s, %s%s. Время %u:%02u. Убийств: %u. Любимое оружие: %s."
+  },
+  {
+   "text": "Waves of Flood or Covenant in an arena. Alone or with up to 3 bots.",
+   "tr": "Волны Потопа или Ковенанта на арене. В одиночку или с ботами, до 3."
+  },
+  {
+   "text": "Weapons, vehicles and grenades on the map.",
+   "tr": "Оружие, техника и гранаты на карте."
+  },
+  {
+   "text": "What each VMU shows in a level.",
+   "tr": "Что показывает каждый VMU на уровне."
+  },
+  {
+   "text": "What each VMU shows.",
+   "tr": "Что показывает каждый VMU."
+  },
+  {
+   "text": "What each button does now.",
+   "tr": "Что сейчас делает каждая кнопка."
+  },
+  {
+   "text": "What it takes to win this match.",
+   "tr": "Что нужно для победы в этом матче."
+  },
+  {
+   "text": "What replaces the weapons on the map.",
+   "tr": "Чем заменить оружие на карте."
+  },
+  {
+   "text": "What the tracker and the screen show you.",
+   "tr": "Что показывают датчик движения и экран."
+  },
+  {
+   "text": "What you have earned.",
+   "tr": "Что вы заработали."
+  },
+  {
+   "text": "Where the fog turns solid, % of draw distance. Not saved.",
+   "tr": "Где туман становится сплошным, % дальности прорисовки. Не сохраняется."
+  },
+  {
+   "text": "Which Master Chief you play. Next level.",
+   "tr": "Каким Мастером Чифом вы играете. Со следующего уровня."
+  },
+  {
+   "text": "Which vehicles the map gets.",
+   "tr": "Какая техника будет на карте."
+  },
+  {
+   "text": "Who fights beside you: the three bots.",
+   "tr": "Кто сражается рядом: три бота."
+  },
+  {
+   "text": "Win a Capture the Flag match.",
+   "tr": "Выиграть матч «Захват флага»."
+  },
+  {
+   "text": "Win a King of the Hill match.",
+   "tr": "Выиграть матч «Царь горы»."
+  },
+  {
+   "text": "Win a Race.",
+   "tr": "Выиграть «Гонку»."
+  },
+  {
+   "text": "Win a Slayer match.",
+   "tr": "Выиграть матч «Бойня»."
+  },
+  {
+   "text": "Win a firefight on Legendary.",
+   "tr": "Выиграть перестрелку на легендарной сложности."
+  },
+  {
+   "text": "Win a match of every game type.",
+   "tr": "Выиграть матч в каждом типе игры."
+  },
+  {
+   "text": "Win a match on every map.",
+   "tr": "Выиграть матч на каждой карте."
+  },
+  {
+   "text": "Win a match.",
+   "tr": "Выиграть матч."
+  },
+  {
+   "text": "Win an Oddball match.",
+   "tr": "Выиграть матч «Чудной мяч»."
+  },
+  {
+   "text": "Win every firefight on Legendary.",
+   "tr": "Выиграть все перестрелки на легендарной сложности."
+  },
+  {
+   "text": "Wood paneling, a haze of smoke, a tube older than the couch.",
+   "tr": "Деревянные панели, дымка, кинескоп старше дивана."
+  },
+  {
+   "text": "XTREME NOT APPLIED",
+   "tr": "XTREME НЕ ПРИМЕНЁН"
+  },
+  {
+   "text": "XTREME recommends 320x240. The resolution changes when you reload.",
+   "tr": "Для XTREME рекомендуется 320x240. Разрешение сменится при перезагрузке."
+  },
+  {
+   "text": "XTREME uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
+   "tr": "XTREME работает в 320x240. Игра сохранится и выйдет в главное меню. ПРОДОЛЖИТЬ — уже в 320x240."
+  },
+  {
+   "text": "YELLOW",
+   "tr": "ЖЁЛТЫЙ"
+  },
+  {
+   "text": "YES",
+   "tr": "ДА"
+  },
+  {
+   "text": "YOKOSUKA",
+   "tr": "YOKOSUKA"
+  },
+  {
+   "text": "YOU",
+   "tr": "ВЫ"
+  },
+  {
+   "text": "YOUR PLATE",
+   "tr": "ВАША ТАБЛИЧКА"
+  },
+  {
+   "text": "You against bots on this console. No network.",
+   "tr": "Вы против ботов на этой консоли. Без сети."
+  },
+  {
+   "text": "You earned a new armour. Bonuses: ",
+   "tr": "Вы получили новую броню. Бонусы: "
+  },
+  {
+   "text": "You face opponents who have never known defeat, who laugh in alien tongues at your efforts to survive. This is suicide.",
+   "tr": "Ваши противники не знали поражений и смеются на чужих языках над вашими попытками выжить. Это самоубийство."
+  },
+  {
+   "text": "You have the adapter. DUAL STICK is kept.",
+   "tr": "Адаптер есть. ДВА СТИКА остаётся."
+  },
+  {
+   "text": "You keep %d friends already. Pick the one to send home to make room for %.4s. Nothing changes until you say so.",
+   "tr": "Друзей у вас уже: %d. Выберите, кого отправить домой, чтобы освободить место для %.4s. Без вашего слова ничего не изменится."
+  },
+  {
+   "text": "You take no damage. At once. Campaign only: never in OUTPOST or FIREFIGHT.",
+   "tr": "Вы не получаете урона. Сразу. Только кампания: никогда в АВАНПОСТЕ или ПЕРЕСТРЕЛКЕ."
+  },
+  {
+   "text": "Your Spartan: callsign, colour, background, likes.",
+   "tr": "Ваш спартанец: позывной, цвет, прошлое, увлечения."
+  },
+  {
+   "text": "Your armour's colour, around the whole circle. The squad keeps their own colours; the swatch above shows yours.",
+   "tr": "Цвет вашей брони, по всему кругу. У отряда свои цвета; образец выше — ваш."
+  },
+  {
+   "text": "Your best sixteen runs.",
+   "tr": "Ваши шестнадцать лучших заходов."
+  },
+  {
+   "text": "Your callsign and armour, as others see them.",
+   "tr": "Ваш позывной и броня — какими их видят другие."
+  },
+  {
+   "text": "Your code. A friend types it in ROSTER, IMPORT. Your progress is never shared.",
+   "tr": "Ваш код. Друг вводит его в СОСТАВ, ИМПОРТ. Ваш прогресс никогда не передаётся."
+  },
+  {
+   "text": "Your disc does not match the host. Both need the same build.",
+   "tr": "Ваш диск не совпадает с хостом. Нужна одинаковая сборка у обоих."
+  },
+  {
+   "text": "Your edge while you hold the ball.",
+   "tr": "Ваше преимущество, пока мяч у вас."
+  },
+  {
+   "text": "Your enemies are as numerous as they are ferocious; their attacks are devastating. Survival is not guaranteed.",
+   "tr": "Враги столь же многочисленны, сколь и свирепы; их атаки сокрушительны. Выживание не гарантировано."
+  },
+  {
+   "text": "Your foes cower and fall before your unstoppable onslaught, yet final victory will leave you wanting more.",
+   "tr": "Враги трепещут и падают под вашим неудержимым натиском, но и после победы вам захочется ещё."
+  },
+  {
+   "text": "Your guns, ammo and grenades on the little screen.",
+   "tr": "Ваше оружие, патроны и гранаты на маленьком экране."
+  },
+  {
+   "text": "Your number. It stays with this character when the callsign changes.",
+   "tr": "Ваш номер. Он остаётся за персонажем при смене позывного."
+  },
+  {
+   "text": "Your own run: arena, enemy, difficulty. Story untouched.",
+   "tr": "Свой заход: арена, враг, сложность. История не затрагивается."
+  },
+  {
+   "text": "Your provider shares one address between homes. Others cannot reach this console.",
+   "tr": "Ваш провайдер даёт один адрес на несколько домов. Другие не достучатся до этой консоли."
+  },
+  {
+   "text": "Your saved game stays.",
+   "tr": "Сохранённая игра остаётся."
+  },
+  {
+   "text": "Your shade in free-for-all. Team games use the team colour.",
+   "tr": "Ваш оттенок в игре каждый за себя. В командных играх — цвет команды."
+  },
+  {
+   "text": "Your squad. Each first clear brings someone new.",
+   "tr": "Ваш отряд. Каждое первое прохождение приводит кого-то нового."
+  },
+  {
+   "text": "Your view kicks with each shot.",
+   "tr": "Обзор дёргается при каждом выстреле."
+  },
+  {
+   "text": "Your voice and build. Same armour, same stats.",
+   "tr": "Ваш голос и телосложение. Броня и характеристики те же."
+  },
+  {
+   "text": "Your voice and how the squad talks to you. Your armour is the same for both.",
+   "tr": "Ваш голос и то, как к вам обращается отряд. Броня одна для обоих."
+  },
+  {
+   "text": "ZANZIBAR",
+   "tr": "ZANZIBAR"
+  },
+  {
+   "text": "alone. A death ends the run.",
+   "tr": "в одиночку. Смерть заканчивает заход."
+  },
+  {
+   "text": "ata",
+   "tr": "ata"
+  },
+  {
+   "text": "ata skull.",
+   "tr": "ata skull."
+  },
+  {
+   "text": "but",
+   "tr": "but"
+  },
+  {
+   "text": "chat wheel: %s",
+   "tr": "колесо чата: %s"
+  },
+  {
+   "text": "chat: T or ENTER",
+   "tr": "чат: T или ENTER"
+  },
+  {
+   "text": "fewer",
+   "tr": "меньше"
+  },
+  {
+   "text": "less",
+   "tr": "меньше"
+  },
+  {
+   "text": "less time",
+   "tr": "короче"
+  },
+  {
+   "text": "more",
+   "tr": "больше"
+  },
+  {
+   "text": "more time",
+   "tr": "длиннее"
+  },
+  {
+   "text": "none",
+   "tr": "нет"
+  },
+  {
+   "text": "update less often",
+   "tr": "обновляется реже"
+  },
+  {
+   "text": "v%*[0-9.] Build %7s",
+   "tr": "v%*[0-9.] Build %7s"
+  },
+  {
+   "text": "you and %u bot: ",
+   "tr": "вы и %u бот: "
+  },
+  {
+   "text": "you and %u bots: ",
+   "tr": "вы и %u бота: "
+  }
+ ]
+}

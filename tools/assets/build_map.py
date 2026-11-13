@@ -1340,6 +1340,21 @@ def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=Fa
     stage_a10_disc()
 
 
+def stage_lang_tables(disc, ships):
+    """H3 (F-LANG-TABLE): each translation src/lang_<code>.json baked to /cd/lang_<code>.bin in its code page (tools/lang_strings.py), from the committed
+    text at every stage (nothing stale to check). Only with the Saira paks: the menu font carries the letters (src/lang.c lang_probe needs both files)."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import lang_strings
+    for src in sorted((ROOT / "src").glob("lang_*.json")) if ships else ():
+        code = src.stem[len("lang_"):]
+        if code == "en":
+            continue
+        data = lang_strings.bake(lang_strings.load(), json.loads(src.read_text(encoding="utf-8")), {"pt": "pt-br"}.get(code, code))
+        disc.mkdir(parents=True, exist_ok=True)
+        (disc / f"lang_{code}.bin").write_bytes(data)
+        print(f"LANG: {src.name} -> lang_{code}.bin ({len(data)} B)")
+
+
 def stage_a10_disc():
     """Stage assets_build/disc: the menu files, the gallery, a10/ (with the dependency report), then every other built map (stage_alpha_maps)."""
     import mover_files   # every BSP needs its .dcm: the OpenCE mover is not optional on a disc (K2-C3)
@@ -1351,10 +1366,11 @@ def stage_a10_disc():
             raise ValueError("disc staging path escapes workspace")
         shutil.rmtree(DISC)
     import convert_fonts
-    skip = RETIRED_MENU_FILES + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK,))
+    skip = RETIRED_MENU_FILES + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name))
     for f in (B / "menu").glob("*"):
         if f.is_file() and disc_file(f) and f.name not in skip:
             copy(f, DISC / f.name)
+    stage_lang_tables(DISC, convert_fonts.dossier_ships())
     for d in MENU_DIRS:   # FIREFIGHT's fight music (tools/assets/outpost_music.py): a root folder, on both discs (tools/stage_discs.py ROOT_DIRS)
         for f in sorted((B / "menu" / d).glob("*")) if (B / "menu" / d).is_dir() else ():
             if f.is_file() and disc_file(f):

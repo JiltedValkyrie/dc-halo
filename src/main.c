@@ -257,12 +257,15 @@ static menu_frame_t glow_state = { NULL, W, H, 0, 0, 0, 0, 0 };
 static void dossier_fonts_free(void) { font_dossier_free(); mw_dossier_loaded = 0; }
 static void dossier_fonts_sync(const menu_t *m) {
     (void)m;
-    static int refused;
+    static int refused, loaded_ru;
     const int want = MW_DOSSIER_SAIRA;   /* UI-11: both themes (Gouache 2026-11-04) */
     if (!want) { dossier_fonts_free(); refused = 0; return; }
+    const int ru = lang_get() == LANG_RU;   /* H3: the pak of the language in use; LANGUAGE (title only) swaps it at once */
+    if ((mw_dossier_loaded || refused) && ru != loaded_ru) { dossier_fonts_free(); refused = 0; }
+    loaded_ru = ru;
     if (mw_dossier_loaded || refused) return;
-    if (font_dossier_load("/cd/dossier_fonts.pak")) { refused = 1; printf("MENU: dossier_fonts.pak not loaded, the Halo fonts\n"); }
-    else mw_dossier_loaded = 1;
+    if (font_dossier_load(lang_dossier_pak())) { refused = 1; printf("MENU: %s not loaded, the Halo fonts\n", lang_dossier_pak() + 4); lang_table_close(); }   /* the Halo fonts have no Cyrillic: English text */
+    else { mw_dossier_loaded = 1; lang_table_open(); }   /* after a level: the table comes back with the pak */
 }
 
 static void draw_menu(const menu_t *m, int controller, uint64_t now) {
@@ -534,7 +537,8 @@ int main(int argc, char **argv) {
     menu_init(&menu);
     level_set_pause_menu(&menu,draw_resident_menu);
     settings_load(&menu);   /* saved VMU settings, if any; the intro already honours the widescreen option */
-    lang_set(menu.language);   /* F-LANG-TABLE: the saved language (phase 1: English only) */
+    lang_probe();   /* H3: the languages this disc carries (table + menu font) */
+    lang_set(menu.language);   /* F-LANG-TABLE: the saved language; one the disc lacks reads English */
     menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);
     menu.ff_saved = firefight_vmu_load(&menu.ff_table) == 0;   /* HIGH SCORES: the best sixteen, if the card has them; the FRAME RATE choice (flags) with them */
     profile_boot();   /* #23 / #33: HALOPROF / HALOPRF2, the achievements and skulls of this card (profile_save.h); no card or no file keeps the defaults */

@@ -58,6 +58,17 @@ int main(int argc, char **argv) {
     CHECK(!strcmp(buf, "12 ABATES"));
     CHECK(lang_snprintf(buf, 6, "< %s >", "30 CAP") == 15 && !strcmp(buf, "<< LI"));   /* cut like snprintf, the full length back */
     lang_set(LANG_COUNT + 3);                               /* a code this image has no table for: English */
+    CHECK(lang_get() == LANG_EN && lang_hook == NULL);
+    CHECK(!strcmp(lang_name(LANG_RU), "\x80\x81\x82\x82\x83\x84\x85") && !strcmp(lang_name(LANG_PT_BR), "PORTUGU\xCAS"));   /* H3: names in the Latin pak's codes */
+    lang_offered = 1u << LANG_EN | 1u << LANG_RU;           /* H3: Russian offered, no /cd here: the table is refused, English text, the language stays */
+    lang_set(LANG_RU);
+    CHECK(lang_get() == LANG_RU && lang_hook == NULL && lang_table_open() == -1);   /* refused once: not read again until a close */
+    CHECK(!strcmp(lang_name(LANG_RU), "\xD0\xD3\xD1\xD1\xCA\xC8\xC9") && !strcmp(lang_name(LANG_PT_BR), "PORTUGU\x80S"));   /* CP1251, the Ê in 0x80 */
+    CHECK(!strcmp(lang_dossier_pak(), "/cd/dossier_fonts_ru.pak"));
+    CHECK(lang_table_release() == 0 && lang_hook == NULL);
+    lang_offered = 1u << LANG_EN;
+    lang_set(LANG_RU);                                      /* not offered: English */
+    CHECK(lang_get() == LANG_EN && !strcmp(lang_dossier_pak(), "/cd/dossier_fonts.pak"));
     CHECK(lang_get() == LANG_EN && lang_hook == NULL && lang_tr(back) == back);
     printf("lang_test: %s\n", bad ? "FAILED" : "ok");
     return bad;

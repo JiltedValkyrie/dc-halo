@@ -428,7 +428,7 @@ int main(int argc, char **argv) {
         }
 #if defined(MENU_LANG) && MENU_LANG
     if (getenv("LANG_OFFER")) {   /* F-LANG-TABLE: a disc with PORTUGUES and subtitles: LANGUAGE and SUBTITLES on the hub, every row, both languages, both SUBTITLES values */
-        lang_offered = 1u << LANG_EN | 1u << LANG_PT_BR; lang_subtitle_data = 1;
+        lang_offered = 1u << LANG_EN | 1u << LANG_PT_BR | 1u << LANG_RU; lang_subtitle_data = 1;   /* H3: Russian too */
         for (int wide = 0; wide < 2; wide++)
             for (int v = 0; v < 4; v++)
                 for (int row = 0; row < SETTINGS_ROWS_ALL; row++) {
@@ -436,6 +436,7 @@ int main(int argc, char **argv) {
                     if (wide) m.video.res_index = VIDEO_RES_WIDE;
                     m.page = PAGE_SETTINGS; m.unlocks |= (int)MENU_UNLOCK_H2_CHIEF; m.settings_row = row;
                     m.language = (uint8_t)(v & 1 ? LANG_PT_BR : LANG_EN); m.subtitles = (uint8_t)(v & 2 ? MENU_SUBS_OFF : MENU_SUBS_FOLLOW);
+                    m.campaign_active = getenv("LANG_INGAME") != NULL;   /* her order 11-13: the pause / in-level SETTINGS have no LANGUAGE */
                     snprintf(what, sizeof(what), "settings with LANGUAGE wide %d v %d row %d", wide, v, row);
                     check_page(&m, wide);
                 }

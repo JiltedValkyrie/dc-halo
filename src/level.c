@@ -126,6 +126,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "dialogue.h"
 #include "hud.h"
 #include "credits.h"
+#include "lang.h"
 #include "menu_buffers.h"
 #include "alloc_guard.h"
 #include "settings.h"
@@ -3250,6 +3251,7 @@ size_t release_menu_buffers(void) {
     static const mb_owner_t owners[] = {
         { "audio fill buffer", audio_release_buffers },
         { "credits music buffer + picture chunk", credits_release_buffers },
+        { "language table", lang_table_release },   /* H3: never in gameplay; a pause page reads it again */
     };
     const mb_report_t r = mb_release_all(owners, sizeof(owners) / sizeof(owners[0]), sys_free_ram);
     char row[128];
@@ -30247,9 +30249,15 @@ static void vram_check(const char *why, int summary) {
 #define vram_check(why, summary) ((void)0)
 #endif
 
+/* H3: the language's table only while a pause page is up, and only over that language's pause fonts (the Halo fonts have no Cyrillic: English text). Called every
+ * paused frame: lang_table_open reads once and, refused, logs one line and is not asked again until the close. */
+static void pause_lang_sync(int open) {
+    if (!open) lang_table_close();
+    else if (mw_dossier_loaded) lang_table_open();
+}
 static void pause_fonts_sync(int open) {
     static int refused;
-    if (mp_mode) return;   /* F-MP-SAIRA: a match holds its own copy (mp_fonts_open .. mp_fonts_close); its pause never loads or frees it (campaign: mp_mode is 0, folds away) */
+    if (mp_mode) { pause_lang_sync(open); return; }   /* F-MP-SAIRA: a match holds its own copy (mp_fonts_open .. mp_fonts_close); its pause never loads or frees it (campaign: mp_mode is 0, folds away) */
     const int want = MW_DOSSIER_SAIRA && open;   /* UI-11: both themes */
     const int closing = !want && mw_dossier_loaded;   /* #263 VRAM CHECK: the sums before the pause atlases land and after they go */
     if (want && !mw_dossier_loaded && !refused) vram_check("pause open", 0);
@@ -30257,6 +30265,7 @@ static void pause_fonts_sync(int open) {
     else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* both TA banks may still hold the atlases */
     if (closing) vram_check("pause close", 1);
     if (!open) refused = 0;
+    pause_lang_sync(open);
 }
 
 static int save_write_ex(int won,int quiet);   /* below, with the VMU save */

@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef enum { LANG_EN, LANG_PT_BR, LANG_COUNT } lang_t;   /* HALOCFG byte 364 (SETTINGS_SIZE_LANG) holds this code: stable across builds, a new language takes the next one */
+typedef enum { LANG_EN, LANG_PT_BR, LANG_RU, LANG_COUNT } lang_t;   /* HALOCFG byte 364 (SETTINGS_SIZE_LANG) holds this code: stable across builds, a new language takes the next one */
 static inline int lang_included(int lang) { return lang >= 0 && lang < LANG_COUNT; }   /* a code this image has a table for; any other saved code reads English */
 
 extern const char *(*lang_hook)(const char *ctx, const char *en);   /* NULL while English */
@@ -27,11 +27,19 @@ typedef struct { uint32_t hash; uint16_t off; uint8_t flags; uint8_t pad; } lang
 #define LANG_KEY_LEVEL 1u   /* drawn in a level too (the pause, the HUD): the part a level keeps */
 uint32_t lang_hash(const char *ctx, const char *en);   /* FNV-1a 32 of ctx, 0x1F, en (en alone without ctx): the bake's key */
 int lang_use(const void *table, size_t size);   /* a baked table in memory: 0 and the hook on, -1 (and English) when it is not one */
-void lang_set(int lang);   /* LANG_EN or a language whose table is loaded; anything else: English */
+void lang_set(int lang);   /* LANG_EN, or an offered language (its table read now, lang_table_open); anything else: English */
 int lang_get(void);
 extern unsigned lang_offered;            /* a bit per lang_t this disc has a table for; English (bit 0) always. The SETTINGS LANGUAGE row shows past English only */
 extern uint8_t lang_subtitle_data;       /* the disc carries baked subtitles: the SUBTITLES row shows */
 const char *lang_name(int lang);         /* the language's name in itself (never looked up) */
 int lang_step(int lang, int dir);        /* the next (dir 1) or previous (-1) offered language, wrapping */
+/* H3: the disc side. A language is offered when its table (/cd/lang_<code>.bin, tools/assets/build_map.py bakes src/lang_<code>.json) and its menu font are on the
+ * disc. The table is in memory only while a menu or pause page is up (never in gameplay: release_menu_buffers frees it before every load). */
+void lang_probe(void);                   /* boot: lang_offered from the disc's files (opens them, reads nothing) */
+int lang_table_open(void);               /* the language in use's table into memory and the hook on: 0, or -1 and English text (one serial line; asked again only
+                                           after lang_table_close / lang_set). English: 0, nothing read */
+void lang_table_close(void);             /* the table freed and English text; the language in use stays */
+size_t lang_table_release(void);         /* menu_buffers owner: lang_table_close, the bytes it freed */
+const char *lang_dossier_pak(void);      /* the menu / pause Saira pak of the language in use: Russian has its own (Cyrillic, CP1251 map) */
 
 #endif

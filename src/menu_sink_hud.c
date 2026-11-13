@@ -1,6 +1,7 @@
 #include "menu_sink_hud.h"
 #include "font.h"
 #include "hud.h"
+#include "lang.h"
 #include "menu_sink_frame.h"
 #include <kos.h>
 #include <kos/mm.h>
@@ -105,7 +106,7 @@ int menu_hud_dossier_open(int paused) {
         menu_hud_dossier_close();
         return -1;
     }
-    if (before < (paused ? DOSSIER_PAUSE_MARGIN : DOSSIER_RESERVE) + DOSSIER_VRAM_MAX || font_dossier_load("/cd/dossier_fonts.pak") ||
+    if (before < (paused ? DOSSIER_PAUSE_MARGIN : DOSSIER_RESERVE) + DOSSIER_VRAM_MAX || font_dossier_load(lang_dossier_pak()) ||
         dossier_upload(&dossier_atlas[0], FONT_DOSSIER_TITLE) || dossier_upload(&dossier_atlas[1], FONT_DOSSIER_TEXT) || dossier_upload(&dossier_atlas[2], FONT_DOSSIER_SMALL)) {
         printf("DOSSIER: pause keeps the HUD fonts (VRAM %lu KB free)\n", (unsigned long)(pvr_mem_available() / 1024));
         menu_hud_dossier_close();

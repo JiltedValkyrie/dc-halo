@@ -115,6 +115,39 @@ class TableTests(unittest.TestCase):
         self.assertIn(("READ", None), rows)   # ... and the A hint, one English text
         self.assertEqual(ls.restore_text('x = y ? lang_trc("state", "READ") : "NEW";\n'), 'x = y ? "READ" : "NEW";\n')
 
+    def test_russian_text(self):   # H3: src/lang_ru.json is Gouache's translation of every key, CP1251, under the cap, formats kept
+        ru = json.loads((ROOT / "src/lang_ru.json").read_text(encoding="utf-8"))
+        rows = ls.load()
+        self.assertEqual({(r["text"], r.get("ctx")) for r in ru["strings"]}, {(r["text"], r.get("ctx")) for r in rows})
+        data = ls.bake(rows, ru, "ru")
+        self.assertLessEqual(len(data), 12 + 8 * len(rows) + 0x10000)
+
+    def test_language_names(self):   # each in itself, in the codes of the pak in use (convert_fonts LATIN_NAME_GLYPHS / RU_NAME_GLYPHS)
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        import convert_fonts as cf
+        c = (ROOT / "src/lang.c").read_text(encoding="utf-8")
+        latin = "".join(chr(code) for code, _ in cf.LATIN_NAME_GLYPHS)
+        to_latin = {ch: chr(code) for code, ch in cf.LATIN_NAME_GLYPHS}
+        self.assertEqual("".join(to_latin[ch] for ch in "\u0420\u0423\u0421\u0421\u041a\u0418\u0419"), "\x80\x81\x82\x82\x83\x84\x85")
+        self.assertTrue(latin)
+        self.assertIn('"\\x80\\x81\\x82\\x82\\x83\\x84\\x85"', c)
+        self.assertIn('"\\xD0\\xD3\\xD1\\xD1\\xCA\\xC8\\xC9"', c)
+        self.assertEqual("\u0420\u0423\u0421\u0421\u041a\u0418\u0419".encode("cp1251"), b"\xD0\xD3\xD1\xD1\xCA\xC8\xC9")
+        self.assertEqual(dict(cf.RU_NAME_GLYPHS)[0x80], "\u00ca")
+        self.assertIn('"PORTUGU\\x80" "S"', c)
+        text = "".join(r["tr"] for r in json.loads((ROOT / "src/lang_ru.json").read_text(encoding="utf-8"))["strings"])
+        self.assertNotIn(b"\x80", text.encode("cp1251"))   # the spare code is spare
+
+    def test_table_only_off_gameplay(self):   # H3: the table never lives in gameplay; a pause page reads it, the close frees it
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn('{ "language table", lang_table_release },', lv)
+        sync = lv[lv.index("static void pause_lang_sync(int open) {"):lv.index("static int save_write_ex(int won,int quiet);")]
+        self.assertIn("if (!open) lang_table_close();", sync)
+        self.assertIn("else if (mw_dossier_loaded) lang_table_open();", sync)
+        self.assertIn("if (mp_mode) { pause_lang_sync(open); return; }", sync)
+        menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
+        self.assertIn("if (id == SROW_LANGUAGE) return !m->campaign_active && (lang_offered & ~(1u << LANG_EN)) != 0;", menu)
+
     def test_two_letter_words(self):   # a value alone (ON, OK, LT) is a text; a format of two letters is not
         rows = {r["text"] for r in ls.load()}
         for t in ("ON", "< ON >", "OFF", "OK", "NO", "LT", "RT"):
@@ -215,6 +248,11 @@ class TablePathTests(unittest.TestCase):
                 hub = [l.rstrip(b"\r") for l in dump.split(b"\n") if l.startswith(b"T ")]
                 for text in (b" LANGUAGE", b" SUBTITLES", b" < PORTUGU\xcaS >", b" < ENGLISH >", b" < ON >", b" < OFF >"):
                     self.assertTrue(any(l.endswith(text) for l in hub), text)
+                rc, ingame, err = overlap_dump(cc, exe, LANG_OFFER="1", LANG_INGAME="1")   # the pause / in-level SETTINGS: SUBTITLES, no LANGUAGE
+                self.assertEqual(rc, 0, err)
+                lines = [l.rstrip(b"\r") for l in ingame.split(b"\n") if l.startswith(b"T ")]
+                self.assertTrue(any(l.endswith(b" SUBTITLES") for l in lines))
+                self.assertFalse(any(l.endswith(b" LANGUAGE") for l in lines))
                 rc, plain, err = overlap_dump(cc, exe)   # the same build on an English-only disc: neither row
                 self.assertEqual(rc, 0, err)
                 lines = [l.rstrip(b"\r") for l in plain.split(b"\n")]

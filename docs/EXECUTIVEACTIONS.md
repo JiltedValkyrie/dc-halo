@@ -699,3 +699,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Evidence (Senior): hs/hs_library_external.c:479-492 hs_object_destroy refuses any object that is or contains the player (object_is_or_contains_player; silent error "a script tried to delete the player (or the horse he rode in on...)"); destroy_by_name calls it, destroy_all skips player objects too. So in OpenCE the vehicle stays and she stays seated when e59_a runs; nothing is deleted. (Parity confirms the cite when he gates the patch.)
 - Call: FAITHFUL. The port vetoes a script destroy of a placement under the player's vehicle (campaign_object_keep, alive bit back to 1, no delete, no leave, one "SCRIPT DESTROY n refused" row per script event); campaign only. No DEPARTURE row. If she later wants the on-foot behaviour, that is a departure and the veto swaps for vehicle_player_leave + delete.
 - Why: OpenCE behaviour is the rule; the earlier soft call rested on memory and was wrong; the faithful fix is cheaper and keeps her Banshee.
+
+## 2026-11-13 (Lead): Exo 2 and Saira get no credits line (the paks hold baked glyph bitmaps)
+- Question: Parity asked for an Exo 2 Typeface credit and for Saira's credit whenever dossier_fonts_ru.pak is on the disc (ru_H3).
+- Sides: Parity (credit every shipped typeface, OFL notice). Lead (her rule 11-13 "if we don't have to add it there, then dont"; she trimmed the credits, Saira's line sits behind MW_DOSSIER_SAIRA off; the paks hold rendered glyph bitmaps, not the Font Software; Scholar's reading of OFL, not legal advice).
+- Call: no credits line for either font. OFL.txt and the copyright stay in third_party/exo2 in the repo. Parity: no legal objection. If she wants the line, she says so; it is one row in credits_text.c.
+- Why: her rule; a credit only where one is needed.
