@@ -19,10 +19,17 @@ byte for byte the old one; no PT text, no menu row, no HUD font change yet.
   - a piece joined some other way: `LT(text)` (`strncat(binding, LT(" (HOLD)"), room)`).
 - `src/lang_en.json`: what a translator works from, keyed by the English text (`text`, `files`, `ctx` for one English text with two meanings, `fmt`
   for a format, `level` for the part a level keeps). `python tools/lang_strings.py extract` writes it from the literals of `FILES` (menu.c,
-  menu_draw.c, menu_widgets.c; a run of adjacent pieces and string macros is one text); `extract --check` fails when it is stale.
-- `python tools/lang_strings.py bake IN.json OUT`: a translation `{"strings": [{"text", "ctx"?, "tr"}]}` to the table `lang_use` reads
-  ("DCLT", count, blob size, `{u32 hash, u16 offset, u8 flags, u8 pad}` sorted by hash, the texts). The build stops on a hash collision among the
-  English keys (give one a `ctx`), a text the English list has not, a format whose `%` conversions differ, texts past 65,536 B in all (the bake
+  menu_draw.c, menu_widgets.c; a run of adjacent pieces and string macros is one text); `extract --check` fails when it is stale. A text is three
+  letters in a row, or one two-letter word alone (ON, OK, NO, LT, `< ON >`; RU review 2026-11-13: ON stayed English); `lang_trc("ctx", "text")`
+  is its own row at any length (the lore entry state READ: `ctx` state; the A hint READ stays plain).
+- A count is a whole phrase per number, never a glued "s" (Russian agrees by number: Parity 2026-11-13): `n == 1 ? "%u track" : "%u tracks"`
+  (track, block, bot), each its own key; the score to win is a key per unit (`"%u kills"`, captures, laps, min) inside `"%s, %s, %s"`. A language
+  with no agreement form writes the unit first (`"ТРЕКОВ: %u"`): one `%u`, the bake's format check holds.
+- `python tools/lang_strings.py bake IN.json OUT [--lang L]`: a translation `{"lang"?, "strings": [{"text", "ctx"?, "tr"}]}` to the table
+  `lang_use` reads ("DCLT", count, blob size, `{u32 hash, u16 offset, u8 flags, u8 pad}` sorted by hash, the texts). The texts are in the
+  language's single-byte code page (`CODEPAGES`: pt-br Latin-1, ru CP1251; `--lang`, else the file's `lang`, else pt-br); a letter the page has
+  not stops the build. Not UTF-8: Gouache's RU table is 68,930 B of text in UTF-8, past the cap, and 39,024 B in CP1251 (26,512 B left). The build stops on a hash collision among the
+  English keys (give one a `ctx`), a text the English list has not, a language with no code page, a format whose `%` conversions differ, texts past 65,536 B in all (the bake
   line prints the margin left; `lang_use` refuses a bigger blob too).
 - The table holds hashes, not the English: the runtime checks only the hash. A drawn text that is not an English key (a player name, a number, a
   text from a file outside `FILES`) and hashes to a key's hash gets that key's translation. The bake refuses a collision between English keys only;
@@ -48,8 +55,9 @@ byte for byte the old one; no PT text, no menu row, no HUD font change yet.
 
 ## Tests (tests/test_lang.py)
 
-- json = sources; every key a literal (or run) of each file it names; no two keys share a hash; bake refusals; every menu `snprintf` is
-  `lang_snprintf`; the formats' conversions; restore round trip; byte 364.
+- json = sources; every key a literal (or run, or `lang_trc` site) of each file it names; no two keys share a hash; bake refusals; the code page
+  (CP1251 bytes, Cyrillic in a Latin-1 table refused, the cap); the context rows; two-letter words in, two-letter formats out; every menu
+  `snprintf` is `lang_snprintf`; the formats' conversions; restore round trip; byte 364.
 - tests/lang_test.c: English passes untouched (pointer, snprintf bytes); a table answers by hash and ctx; its own and raw text pass; a bad table
   (magic, size, order) leaves English; `lang_snprintf` through the table, cut like snprintf.
 - tests/menu_overlap_test.c with `-DMENU_LANG=1` and `LANG_TABLE=<table>`: through a table that maps every text to itself, the menu's every rect,

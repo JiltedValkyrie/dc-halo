@@ -7,7 +7,8 @@ format (the site reads LT(...)), "level" drawn in a level too (the part a level 
   python tools/lang_strings.py extract [--check]   write src/lang_en.json from the literals of FILES (--check: exit 1 when it differs)
   python tools/lang_strings.py lt FILE             wrap the format literals of FILE's snprintf calls in LT(); writes only when restore gives the file back
   python tools/lang_strings.py restore FILE        FILE with LT(x) back to x and the lang.h include dropped (stdout): its English view
-  python tools/lang_strings.py bake IN.json OUT    a translation {"lang", "strings": [{"text", "ctx"?, "tr"}]} -> the table lang_use() reads; refuses a hash
+  python tools/lang_strings.py bake IN.json OUT [--lang L]    a translation {"lang"?, "strings": [{"text", "ctx"?, "tr"}]} in language L (CODEPAGES; --lang
+                                                 or the file's "lang", default pt-br) -> the table lang_use() reads, its texts in L's code page; refuses a hash
                                                     collision, a text the English list has not, a format whose % conversions differ
 """
 import json
@@ -24,7 +25,11 @@ LEVEL_FILES = ()   # files drawn only in a level (the HUD, level.c's overlays): 
 DEFINE = re.compile(r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)[ \t]+(.*)$")   # an object-like macro (a function-like one has "(" at the name)
 LIT = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 SKIP_CALLS = {"printf", "fprintf", "dbglog", "puts", "perror", "assert", "_Static_assert", "strcmp", "strncmp", "strstr", "strcasecmp", "memcmp",
-              "strchr", "strrchr", "fopen", "open", "fs_open", "getenv"}
+              "strchr", "strrchr", "fopen", "open", "fs_open", "getenv", "lang_trc"}   # lang_trc: its own rows (CTX_SITE), with the context
+CTX_SITE = re.compile(r'\blang_trc\(\s*("(?:[^"\\\n]|\\.)*")\s*,\s*("(?:[^"\\\n]|\\.)*")\s*\)')   # lang_trc("ctx", "text"): one English text, two meanings
+# The single-byte code page of each language's texts (the font's glyph row per byte; H3 maps the Cyrillic of CP1251). Not UTF-8: a Russian table is
+# 68,930 B in UTF-8, past the 65,536 B blob, and 39,023 B in CP1251. English keys stay Latin-1 (the C literals' bytes).
+CODEPAGES = {"en": "latin-1", "pt-br": "latin-1", "ru": "cp1251"}
 FORMAT_CALLS = {"snprintf", "sprintf", "vsnprintf", "lang_snprintf"}
 CONV = re.compile(r"%[-+ #0]*(?:\*|\d+)?(?:\.(?:\*|\d+))?(?:hh|h|ll|l|z|j|t|L)?[diouxXeEfgGcspn%]")
 MAGIC = 0x544C4344
@@ -118,6 +123,11 @@ def mask(text):
     return m
 
 
+def is_text(t):
+    """A literal a player reads: three letters in a row, or a two-letter word alone (ON, OK, NO, LT; "< ON >" a value): Gouache 2026-11-13, ON was missing."""
+    return bool(re.search(r"[A-Za-z]{3}", t) or re.fullmatch(r"[<\s]*[A-Za-z]{2}[>\s]*", t))
+
+
 def enclosing_call(code, pos):
     depth = 0
     for i in range(pos - 1, -1, -1):
@@ -156,7 +166,7 @@ def literals(text):
         if not pieces or (rest and not rest.startswith(("/*", "//"))):
             continue
         for a, b, c in pieces:
-            if re.search(r"[A-Za-z]{3}", text_of(c)):
+            if is_text(text_of(c)):
                 out.append((a, b, c, text_of(c), ""))
         if pure:
             macros[d.group(1)] = "".join(text_of(c) for _, _, c in pieces)
@@ -178,7 +188,7 @@ def literals(text):
             else:
                 break
         c = text[a:b]
-        if not re.search(r"[A-Za-z]{3}", t):
+        if not is_text(t):
             continue
         call = enclosing_call(code, a)
         if call in SKIP_CALLS:
@@ -199,8 +209,18 @@ def extract(files=FILES, old=None):
                 r["files"].append(f)
             if (call == "LT" or call in FORMAT_CALLS) and CONV.search(t.replace("%%", "")):   # a format: its translation keeps the conversions
                 r["fmt"] = True
+        mk = mask(text)
+        for site in CTX_SITE.finditer(text):   # lang_trc("ctx", "text"): a row per context, whatever the text's length (a plural "s")
+            if mk[site.start()] != "c":
+                continue
+            ctx, t = text_of(site.group(1)), text_of(site.group(2))
+            r = rows.setdefault((t, ctx), {"text": t, "ctx": ctx, "files": []})
+            if f not in r["files"]:
+                r["files"].append(f)
     for (t, ctx), r in keep.items():   # a context row (lang_trc at its site) or a level mark stays the translator's
-        if ctx and t in rows:
+        if ctx and (t, ctx) in rows:
+            rows[(t, ctx)] = dict(r, files=rows[(t, ctx)]["files"])
+        elif ctx and t in rows:
             rows[(t, ctx)] = dict(r, files=rows[t]["files"])
         elif r.get("level") and t in rows:
             rows[t]["level"] = True
@@ -241,6 +261,7 @@ def restore_text(text, keep_include=False):
     if not keep_include:
         text = text.replace(INCLUDE_LINE + "\n", "", 1)
     text = re.sub(r"\blang_snprintf\(", "snprintf(", text)
+    text = CTX_SITE.sub(lambda m: m.group(2), text)   # lang_trc("ctx", "text") -> "text"
     out, i = [], 0
     for m in re.finditer(r"\bLT\(", text):
         if m.start() < i:
@@ -274,8 +295,13 @@ def source(path):
     return text
 
 
-def bake(english, translation):
-    """The table src/lang.c lang_use() reads: "DCLT", count, blob size, (hash u32, offset u16, flags u8, pad u8) sorted by hash, the texts."""
+def bake(english, translation, lang=None):
+    """The table src/lang.c lang_use() reads: "DCLT", count, blob size, (hash u32, offset u16, flags u8, pad u8) sorted by hash, the texts in the
+    language's code page (CODEPAGES: `lang`, else the translation's "lang", else pt-br)."""
+    lang = (lang or translation.get("lang") or "pt-br").lower()
+    if lang not in CODEPAGES:
+        raise ValueError(f"no code page for language {lang!r} (CODEPAGES: {', '.join(CODEPAGES)})")
+    page = CODEPAGES[lang]
     en = {(r["text"], r.get("ctx")): r for r in english}
     seen = {}
     for (t, ctx) in en:
@@ -291,7 +317,10 @@ def bake(english, translation):
         if en[k].get("fmt") and CONV.findall(r["text"]) != CONV.findall(r["tr"]):   # a format only: "100% distance" is text
             raise ValueError(f"{r['text']!r}: the translation's % conversions differ")
         off = len(blob)
-        blob += r["tr"].encode("latin-1") + b"\0"
+        try:
+            blob += r["tr"].encode(page) + b"\0"
+        except UnicodeEncodeError as e:
+            raise ValueError(f"{r['text']!r}: {r['tr'][e.start:e.end]!r} is not in {page} ({lang})") from None
         keys.append((fnv1a(k[1], k[0]), off, KEY_LEVEL if en[k].get("level") else 0))
     keys.sort()
     while len(blob) % 4:
@@ -328,8 +357,8 @@ def main(argv):
     if len(argv) == 3 and argv[1] == "restore":
         sys.stdout.buffer.write(restore(argv[2]).encode("utf-8"))
         return 0
-    if len(argv) == 4 and argv[1] == "bake":
-        data = bake(load(), json.loads(Path(argv[2]).read_text(encoding="utf-8")))
+    if len(argv) in (4, 6) and argv[1] == "bake" and (len(argv) == 4 or argv[4] == "--lang"):
+        data = bake(load(), json.loads(Path(argv[2]).read_text(encoding="utf-8")), argv[5] if len(argv) == 6 else None)
         Path(argv[3]).write_bytes(data)
         blob = struct.unpack_from("<I", data, 8)[0]
         print(f"{argv[3]}: {len(data)} B, texts {blob} of {BLOB_MAX} B ({BLOB_MAX - blob} B left)")

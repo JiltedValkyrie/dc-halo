@@ -48,7 +48,7 @@ def env_of(cc):
 
 def identity(rows):
     """A translation that gives every text back as it is: the table's path costs nothing on screen."""
-    return {"lang": "xx", "strings": [dict({"text": r["text"], "tr": r["text"]}, **({"ctx": r["ctx"]} if r.get("ctx") else {})) for r in rows]}
+    return {"lang": "en", "strings": [dict({"text": r["text"], "tr": r["text"]}, **({"ctx": r["ctx"]} if r.get("ctx") else {})) for r in rows]}
 
 
 class TableTests(unittest.TestCase):
@@ -56,11 +56,13 @@ class TableTests(unittest.TestCase):
         self.assertEqual(ls.JSON.read_text(encoding="utf-8"), ls.dump(ls.extract(old=ls.load())), "python tools/lang_strings.py extract")
 
     def test_every_key_is_a_literal_of_its_files(self):
-        found = {f: {t for _, _, _, t, _ in ls.literals((ROOT / f).read_text(encoding="utf-8"))} for f in ls.FILES}
+        src = {f: (ROOT / f).read_text(encoding="utf-8") for f in ls.FILES}
+        found = {f: {t for _, _, _, t, _ in ls.literals(src[f])} for f in ls.FILES}
+        sites = {f: {(ls.text_of(m.group(2)), ls.text_of(m.group(1))) for m in ls.CTX_SITE.finditer(src[f])} for f in ls.FILES}   # lang_trc: text, ctx
         for r in ls.load():
             self.assertTrue(r["files"], r["text"])
             for f in r["files"]:
-                self.assertIn(r["text"], found[f], f"{f} no longer holds {r['text']!r}")
+                self.assertTrue(r["text"] in found[f] or (r["text"], r.get("ctx")) in sites[f], f"{f} no longer holds {r['text']!r}")
 
     def test_no_two_keys_share_a_hash(self):
         rows = ls.load()
@@ -84,6 +86,42 @@ class TableTests(unittest.TestCase):
                 ls.bake(rows, {"strings": []})
         finally:
             ls.fnv1a = real
+
+    def test_bake_code_page(self):   # RU (Gouache 2026-11-13): a language's texts in its single-byte page, the blob cap still the cap
+        rows = [{"text": "BACK", "files": []}, {"text": "ON", "files": []}]
+        ru = {"lang": "ru", "strings": [{"text": "BACK", "tr": "\u041d\u0410\u0417\u0410\u0414"}, {"text": "ON", "tr": "\u0412\u041a\u041b"}]}
+        blob = ls.bake(rows, ru)
+        self.assertIn("\u041d\u0410\u0417\u0410\u0414".encode("cp1251") + b"\0", blob)
+        self.assertNotIn("\u041d".encode("utf-8"), blob)
+        self.assertEqual(ls.bake(rows, dict(ru, lang=None), "ru"), blob)   # --lang when the file says none
+        with self.assertRaisesRegex(ValueError, "not in latin-1"):   # Cyrillic in a Latin table: refused, never "?"
+            ls.bake(rows, dict(ru, lang="pt-br"))
+        with self.assertRaisesRegex(ValueError, "not in cp1251"):
+            ls.bake(rows, {"lang": "ru", "strings": [{"text": "BACK", "tr": "\u65e5"}]})
+        with self.assertRaisesRegex(ValueError, "no code page"):
+            ls.bake(rows, {"lang": "jp", "strings": []})
+        with self.assertRaisesRegex(ValueError, "past the 65536 B"):
+            ls.bake(rows, {"lang": "ru", "strings": [{"text": "BACK", "tr": "\u0416" * 40000}, {"text": "ON", "tr": "\u0416" * 30000}]})
+
+    def test_context_sites(self):   # lang_trc("ctx", "text"): its own row, any length; restore gives the plain literal back
+        rows = {(r["text"], r.get("ctx")) for r in ls.load()}
+        self.assertNotIn(("s", "plural"), rows)   # a glued "s" cannot agree in Russian: whole phrases per count (Parity 2026-11-13)
+        for one in ("%u free block required for online setup.", "you and %u bot: ", "%s%s%d track. Press A to see them."):
+            self.assertIn((one, None), rows)
+            self.assertIn((one.replace("block", "blocks").replace("bot:", "bots:").replace("track.", "tracks."), None), rows)
+        for goal in ("%u captures", "%u laps", "%u min", "%u kills"):   # the score to win: a key per unit, one %u (RU unit first)
+            self.assertIn((goal, None), rows)
+        self.assertIn(("READ", "state"), rows)   # the lore entry's state ...
+        self.assertIn(("READ", None), rows)   # ... and the A hint, one English text
+        self.assertEqual(ls.restore_text('x = y ? lang_trc("state", "READ") : "NEW";\n'), 'x = y ? "READ" : "NEW";\n')
+
+    def test_two_letter_words(self):   # a value alone (ON, OK, LT) is a text; a format of two letters is not
+        rows = {r["text"] for r in ls.load()}
+        for t in ("ON", "< ON >", "OFF", "OK", "NO", "LT", "RT"):
+            self.assertIn(t, rows)
+        self.assertTrue(ls.is_text("ON") and ls.is_text("< ON >"))
+        for t in ("%lu", "%dx%d", "< %dx%d >", "#%d  %lu", "s"):
+            self.assertFalse(ls.is_text(t), t)
 
     def test_menu_snprintf_is_lang_snprintf(self):
         for f in ls.FILES:

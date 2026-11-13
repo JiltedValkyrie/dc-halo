@@ -1576,7 +1576,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
             size_t n = (size_t)lang_snprintf(players_note, sizeof(players_note), "%u: ", players);
             if (!bots) n += (size_t)lang_snprintf(players_note + n, sizeof(players_note) - n, "alone. A death ends the run.");
             else {
-                n += (size_t)lang_snprintf(players_note + n, sizeof(players_note) - n, "you and %u bot%s: ", bots, bots == 1u ? "" : "s");
+                n += (size_t)lang_snprintf(players_note + n, sizeof(players_note) - n, bots == 1u ? "you and %u bot: " : "you and %u bots: ", bots);
                 for (unsigned i = 0; i < bots; i++) {
                     char friend_name[8];
                     const char *who = opr_rows[ids[i] < OPS_ROSTER ? ids[i] : 0].callsign;   /* a friend (id 21..28) has no roster row: its name is built from the save */
@@ -1903,7 +1903,9 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING) {
 #endif
         const map_info_t *mi = v->match.map < MAP_MP_COUNT ? map_info((unsigned)(MAP_MP_FIRST + v->match.map)) : NULL;
-        lang_snprintf(setup, sizeof(setup), "%s, %s, %u %s", mp_type_names[v->match.gametype < MP_TYPE_COUNT ? v->match.gametype : 0], mi ? mi->title : "?", (unsigned)v->match.score, v->match.gametype == NET_GAME_CTF ? "captures" : v->match.gametype == NET_GAME_RACE ? "laps" : v->match.gametype == NET_GAME_ODDBALL || v->match.gametype == NET_GAME_KING || v->match.gametype == NET_GAME_CRAZY_KING ? "min" : "kills");
+        char goal[24];   /* the score to win, a key per unit: a language puts its unit where it agrees */
+        lang_snprintf(goal, sizeof(goal), v->match.gametype == NET_GAME_CTF ? "%u captures" : v->match.gametype == NET_GAME_RACE ? "%u laps" : v->match.gametype == NET_GAME_ODDBALL || v->match.gametype == NET_GAME_KING || v->match.gametype == NET_GAME_CRAZY_KING ? "%u min" : "%u kills", (unsigned)v->match.score);
+        lang_snprintf(setup, sizeof(setup), "%s, %s, %s", mp_type_names[v->match.gametype < MP_TYPE_COUNT ? v->match.gametype : 0], mi ? mi->title : "?", goal);
 #if DCE_OPENCE
         }
 #endif
@@ -2033,7 +2035,7 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
     case DSET_RENEW:c->note="Online-play setup needs to be renewed.";break;
     case DSET_CORRUPT:c->note="Online-play setup could not be verified.";break;
     case DSET_FULL:
-        lang_snprintf(note,96,"%u free block%s required for online setup.",v->needed,v->needed==1?"":"s");c->note=note;break;
+        lang_snprintf(note,96,v->needed==1?"%u free block required for online setup.":"%u free blocks required for online setup.",v->needed);c->note=note;break;
     case DSET_CHANGED:c->note="The VMU changed. Checking again...";break;
     default:c->note="Could not read this VMU. Reinsert it.";break;
     }
@@ -3013,7 +3015,7 @@ static void page_op_codex_story(page_t *p, const menu_t *m) {
     for (unsigned id = 0; id < OD_DOCS; id++) {
         const int open = od_open(o, id);
         od_title(id, titles[id], sizeof(titles[id]));
-        items[id] = (list_item_t){ open ? titles[id] : "?????", open ? (od_read(o, id) ? "READ" : "NEW") : NULL, 0, !open };
+        items[id] = (list_item_t){ open ? titles[id] : "?????", open ? (od_read(o, id) ? lang_trc("state", "READ") : "NEW") : NULL, 0, !open };
     }
     begin(p, "CODEX", 1, 0);
     codex_tabs(p, 1);
@@ -3022,7 +3024,7 @@ static void page_op_codex_story(page_t *p, const menu_t *m) {
     char note[160];
     card_t c = { 0 };
     if (open) {
-        c.name = titles[row]; c.value = od_read(o, (unsigned)row) ? "READ" : "NEW";
+        c.name = titles[row]; c.value = od_read(o, (unsigned)row) ? lang_trc("state", "READ") : "NEW";
         lang_snprintf(note, sizeof(note), "%s", row == 0 ? "The opening: how the detachment came to the platform. A reads it again." : row == OD_TIE_IN ? "How the contracts came about. A reads it." : row == OD_BRIDGE ? "A page for the second disc. A reads it." : row == OD_ENDING ? "The ending of the outpost's first chapter. A reads it." :
                  "The contract report and a diary page. UP / DOWN scroll; A pauses.");
         if (!od_read(o, (unsigned)row)) c.status = "READ TO THE END: NEW CLEARS, 25 SUPPLY";
@@ -4181,7 +4183,7 @@ static void page_discog(page_t *p, const menu_t *m) {
         } else {
             static char note[64];
             const int count = dp_album_rows(m->dg_present, rows[row], flats);
-            lang_snprintf(note, sizeof(note), "%s%s%d track%s. Press A to see them.", md_panel && discog_albums[rows[row]].artist[0] ? discog_albums[rows[row]].artist : "", md_panel && discog_albums[rows[row]].artist[0] ? ". " : "", count, count == 1 ? "" : "s");
+            lang_snprintf(note, sizeof(note), count == 1 ? "%s%s%d track. Press A to see them." : "%s%s%d tracks. Press A to see them.", md_panel && discog_albums[rows[row]].artist[0] ? discog_albums[rows[row]].artist : "", md_panel && discog_albums[rows[row]].artist[0] ? ". " : "", count);
             c.name = discog_albums[rows[row]].name;
             c.value = discog_albums[rows[row]].artist[0] ? discog_albums[rows[row]].artist : NULL;
             c.note = note;
