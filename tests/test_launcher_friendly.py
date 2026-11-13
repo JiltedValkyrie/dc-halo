@@ -27,7 +27,8 @@ class Sandbox(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="launcher_friendly_")
         self.root = Path(self.tmp.name)
         self.patches = [patch.object(launcher, "CFG", self.root / "config" / "config.local"),
-                        patch.dict(os.environ, {k: "" for k in (*launcher.KEYS, "DC_IMAGE")})]
+                        patch.dict(os.environ, {k: "" for k in (*launcher.KEYS, "DC_IMAGE")}),
+                        patch.object(launcher, "msys2_missing_packages", return_value=[])]   # #317's MSYS2 check reads this PC: test_first_run_317.py covers it
         for p in self.patches:
             p.start()
         self.iso1 = self.root / "ce.iso"
@@ -465,8 +466,13 @@ class FilesTests(unittest.TestCase):
         bat = (ROOT / "dc-halo.bat").read_text(encoding="utf-8")
         self.assertIn("py -3 -c", bat)       # each candidate is RUN: the Microsoft Store stub is on PATH and fails here
         self.assertIn("python -c", bat)
-        self.assertNotIn("where ", bat)
-        self.assertIn("Python 3 was not found", bat)
+        self.assertNotIn("where py", bat)    # Python is found by running it, never by `where` (#317: `where winget` only picks the install offer)
+        self.assertNotIn("where python", bat)
+        self.assertIn("winget install --id Python.Python.3.12", bat)   # #317: no Python 3 -> one winget offer (Python 3.12, her answer)
+        self.assertIn("accepts the Python licence (PSF) and the winget source terms", bat)   # Parity: the silent --accept-* flags are named before the Y
+        self.assertIn("winget ran, but Python 3.12 is not at", bat)
+        self.assertIn("Python 3.12 or newer was not found", bat)
+        self.assertEqual(bat.count("sys.exit(sys.version_info < (3, 12))"), 3)   # Junior: 3.12 minimum, the bake and build venv run on it
         self.assertIn("launcher\\launcher.py", bat)
         self.assertIn("%*", bat)
 

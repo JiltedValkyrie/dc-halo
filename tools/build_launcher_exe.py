@@ -1,4 +1,6 @@
 """Build the small .exe launchers (launcher/exe/stub.c) with the host MinGW gcc + windres: dc-halo.exe, dc-halo-cli.exe, dce-map-editor.exe, setup-repos.exe.
+#317 (Lead 2026-11-12): with no gcc / windres yet (a fresh PC, before SETUP installs MSYS2) the same four come from launcher/exe/Stub.cs, the C# twin, built
+by Windows' own C# compiler (csc.exe of .NET Framework 4.x, part of Windows 10 / 11): dc-halo.bat makes dc-halo.exe on its first start that way.
 
 Her ask 2026-11-06 (Lead's plan): real .exe files with the Halo H icon beside the .bat files (which stay as fallbacks). The exe files are built here, never
 committed (git-ignored): an unsigned new exe can meet SmartScreen ("unknown publisher") or an antivirus warning, a locally built one is the player's own.
@@ -38,6 +40,16 @@ def tool(name):
     return Path(found) if found else None
 
 
+def csc_tool(windir=None):
+    """Windows' own C# compiler (.NET Framework 4.x: 64-bit folder first), else None."""
+    base = Path(windir or os.environ.get("WINDIR") or "C:/Windows") / "Microsoft.NET"
+    for folder in ("Framework64", "Framework"):
+        exe = base / folder / "v4.0.30319" / "csc.exe"
+        if exe.is_file():
+            return exe
+    return None
+
+
 def hidden(cmd, log):
     """Run one compile with no window; its output appended to the log. Returns the exit code."""
     with open(log, "a", encoding="utf-8", errors="replace") as out:
@@ -65,6 +77,26 @@ def build(out_dir, gcc, windres):
               SRC / "stub.c", res, "-o", out_dir / exe, "-lshell32"]
         if hidden(cc, log):
             raise RuntimeError(f"gcc failed for {exe}: see {log}")
+        made[exe] = out_dir / exe
+    return made
+
+
+def build_csc(out_dir, csc):
+    """Every target from Stub.cs into out_dir (the same names, kinds, icon, manifest and version strings as build()). Raises RuntimeError naming the log."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    log = out_dir / "build.log"
+    made = {}
+    for exe, defines, kind, desc in TARGETS:
+        info = out_dir / f"{exe[:-4]}_info.cs"   # the version resource csc writes from these, as stub.rc's VERSIONINFO
+        info.write_text("using System.Reflection;\n"
+                        f'[assembly: AssemblyTitle("{desc}")] [assembly: AssemblyProduct("Halo: Dreamcast Evolved")] [assembly: AssemblyVersion("1.0.0.0")]\n'
+                        '[assembly: AssemblyFileVersion("1.0.0")]\n', encoding="ascii")
+        cc = [csc, "/nologo", "/optimize+", f"/target:{'winexe' if kind == 'windows' else 'exe'}", f"/define:{';'.join(defines)}",
+              # normpath: csc reads "/out:D:/x/dc-halo.exe" (forward slashes, an MSYS python's paths) as an option of its own
+              f"/win32icon:{os.path.normpath(ICON_DIR / 'halo_h.ico')}", f"/win32manifest:{os.path.normpath(SRC / 'stub.manifest')}",
+              f"/out:{os.path.normpath(out_dir / exe)}", os.path.normpath(SRC / "Stub.cs"), os.path.normpath(info)]
+        if hidden(cc, log):
+            raise RuntimeError(f"csc failed for {exe}: see {log}")
         made[exe] = out_dir / exe
     return made
 
@@ -109,13 +141,12 @@ def main(argv=None):
     if os.name != "nt":
         print("The exe launchers are Windows programs: on this system use the .bat or python launcher/launcher.py.")
         return 0
-    gcc, windres = tool("gcc"), tool("windres")
-    if not gcc or not windres:
-        print("gcc and windres were not found on PATH. Install the host gcc (MSYS2: pacman -S --needed mingw-w64-x86_64-gcc) and put its bin folder on PATH;"
-              " the .bat files work meanwhile.")
+    gcc, windres, csc = tool("gcc"), tool("windres"), csc_tool()
+    if not (gcc and windres) and not csc:
+        print("Neither gcc + windres (MSYS2 MinGW) nor Windows' C# compiler (.NET Framework 4) was found; the .bat files work meanwhile.")
         return 1
     try:
-        made = build(args.out, gcc, windres)
+        made = build(args.out, gcc, windres) if gcc and windres else build_csc(args.out, csc)
     except RuntimeError as e:
         print(e)
         return 1

@@ -4,6 +4,8 @@ Need: Python 3, MSYS2 (make, git), KallistiOS + sh-elf toolchain built,
 mkdcdisc 0.0.4, FFmpeg with Xbox ADPCM decoding, Pillow 12.3+, own Halo CE and
 Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
 
+**First run (`dc-halo.bat`, F-FIRST-RUN-317):** the batch file checks for Python 3.12 or newer and, when there is none, offers one winget install (`Python.Python.3.12`). It then builds `dc-halo.exe`: with MinGW (gcc) on the PATH it uses that; otherwise it builds the small C# stub with `csc.exe` from the .NET Framework that Windows ships. No exe is committed to the repo. Once built, it starts the launcher window.
+
 1. Fetch public source/reference repos: double-click `setup-repos.bat` or run `python launcher/launcher.py repos`. It clones KallistiOS, SH4ZAM, Invader (build-time schema reference), OpenCE, and mkdcdisc into ignored `third_party/` folders. No download of BIOS, Halo image, game data, build output. Existing folders left untouched.
 2. Build toolchain: KallistiOS `utils/dc-chain` (see KOS README), then build KOS (`make` in KOS root
    after sourcing `environ.sh`).
@@ -252,6 +254,45 @@ A `CDI_OUT` name holding `PARITYTEST` is FULL, every other image QUIET; `make di
 ## Fresh clone
 
 A fresh clone needs no manual git or pip step. Build runs `tools/fresh_deps.py --ensure` first: SH4ZAM (pinned v0.10.0), the Invader definitions and OpenCE are cloned when missing, and OpenCE gets the pinned commit the multiplayer directory needs (a fetch, no checkout). The full list of outside dependencies and who provides each is in that script's header. The launcher's Cores number caps the whole build: the launcher and build-game.ps1 pin themselves to that many logical cores, and every step inherits it (#314).
+
+First start on a new PC (#317):
+
+- `dc-halo.bat` needs Python 3.12 or newer. When it is missing, the bat offers winget (`Python.Python.3.12`, for this user; that accepts the Python licence and the winget source terms). Then it makes `dc-halo.exe` (MinGW when present, else Windows' own C# compiler, `launcher/exe/Stub.cs`) and starts it.
+- SETUP > **Get missing tools** asks once for each missing item, in this order:
+  - MSYS2 (winget, `C:\msys64`) plus one pacman line (make, git, gcc; plus meson, ninja, autotools, libtool, libiconv and libpng while mkdcdisc is not built);
+  - the build Python (`requirements.txt`, with Numba);
+  - FFmpeg (winget; the launcher reads the new PATH itself, so no relaunch);
+  - an emulator;
+  - KallistiOS and its toolchain;
+  - SH4ZAM;
+  - mkdcdisc, built from `third_party/mkdcdisc` with MSYS2;
+  - `dc-halo.exe`.
+- Build does not start while MSYS2 or a build tool is still missing. It says which one, and SETUP installs it.
+
+## Release path
+
+The launcher's Build (BOTH, Emulator or GDemu) makes the same image as the team's tester release (her order, #316). `tools/release_build.py` holds the steps, and Lead's release batch runs the same code:
+
+1. `release_build.py preflight` stops when:
+   - the tracked tree has changes;
+   - for an image with MULTIPLAYER, `XP_OFFICIAL_PINS_FILE` is set but the file is missing or invalid (its value is never printed).
+
+   With the key unset (a player's own clone: no pins file is in the repo) it prints one warning and the build goes on: the disc has no official crossplay server, and broadband still lists v42 servers. It then hashes what a bake must never change: BSPs, collision, chunk visibility (`bsp/*.vis`), ambient and dialogue indexes, audio paks. The staged disc and `static_bakes_candidate/` are left out.
+2. `build-game.ps1 -Content both -BakeOnly`: every map at once, then the saved editor version. There is no bake-effort choice; the Cores number is the only throttle.
+3. `release_build.py gates`, stopping at the first failure with one line:
+   - **Keep-identical.** Never a silent skip.
+     - It stops when the bake changed a tracked file, or when the source changed during the build.
+     - A changed keep file stops the build and is named, unless one of its own producers changed since the bake that made it. A producer is the tool that writes the file plus the local modules that tool imports at module level (`release_build.py PRODUCERS`): `.dcb` comes from `convert_bsp`, `.dcc` from `convert_collision`, `.vis` from `export_chunk_vis` / `static_bakes`, and the ambient and dialogue indexes from their audio tools. New discs or a new play mode also allow the change. Every change is listed in `build/release/keep_changed.txt`.
+     - A first bake has no keep files to protect.
+   - **Stale.** Any stale recorded step stops the build. The only exception is the `audio` record of the 13 MP maps (the fanfare false positive), which is never cleared by running `audio`.
+   - **Audio.** `tools/audio_consistency.py`.
+   - **Locks and census.** The a10 locks (`test_a10_displays_locked`, `test_a10_frozen_golden`, `test_a10_bridge_isolation`), then the a50 census. Each must run at least one test.
+     - The c20 census runs once its test exists.
+     - The ratrace MP census is dropped: no test exists for it.
+   - **Record.** When every gate passes, `build/release/last_bake.json` records the source and settings for the next compare.
+4. `build-game.ps1 -Content both -SkipProfileBake -Tester -MakeArgs disc,-j<cores>`: the tester name without `-PARITYTEST`, so the serial log is QUIET. Multiplayer approval stays off.
+
+`release_build.py bake PLAN.json` is the team's batch rebake: preflight, then one job per map, all at once, then the gallery, then one stage, then the gates. `release_build.py images --expect <name>` builds the PARITYTEST image, then the tester one, and never overwrites an image. Logs go to `build/release/`.
 
 ## Strict build requirements (the user's rules, 2026-10-23)
 

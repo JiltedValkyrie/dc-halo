@@ -31,6 +31,11 @@ def cfg(mode, content=None, out="X:/out"):
 
 
 class LauncherProfiles(unittest.TestCase):
+    def setUp(self):
+        msys = patch.object(launcher, "msys2_missing_packages", return_value=[])   # #317's MSYS2 check reads this PC: test_first_run_317.py covers it
+        msys.start()
+        self.addCleanup(msys.stop)
+
     def test_unset_is_the_campaign_build_as_before(self):
         for mode in launcher.MODES:
             self.assertEqual(launcher.build_steps(cfg(mode)), launcher.build_steps(cfg(mode, "campaign")), mode)

@@ -600,9 +600,41 @@ def confirm(question, ask=input):
     return ask(f"{question} [y/N] ").strip().lower() in ("y", "yes")
 
 
+# #317 (Lead 2026-11-12, her answers: MSYS2 in the default C:\msys64): ONE question installs MSYS2 (winget) and these with one pacman line: make and
+# git for the build scripts, the host gcc for the bake, meson / ninja / autotools / libtool / libiconv / libpng for mkdcdisc's standalone MINGW64 build
+# (third_party/mkdcdisc/BUILDING.md; libisofs is bundled there). The sh-elf toolchain's own packages stay in tools/build-toolchain.sh.
+MSYS2_PACKAGES = ("make", "git", "mingw-w64-x86_64-gcc", "mingw-w64-x86_64-meson", "mingw-w64-x86_64-ninja", "mingw-w64-x86_64-autotools",
+                  "mingw-w64-x86_64-libtool", "mingw-w64-x86_64-libiconv", "mingw-w64-x86_64-libpng")
+BUILD_LAUNCHER_EXE = ROOT / "tools" / "build_launcher_exe.py"
+
+
+def msys2_root():
+    return Path(os.environ.get("MSYS2_ROOT") or "C:/msys64")
+
+
+MKDCDISC_BUILD_PACKAGES = MSYS2_PACKAGES[3:]   # only needed while mkdcdisc is not built yet (a built mkdcdisc.exe is standalone)
+
+
+def msys2_missing_packages(root=None):
+    """MSYS2_PACKAGES not installed (pacman's local database: one <name>-<version>-<release> folder per package); all of them when MSYS2 is missing.
+    The mkdcdisc build packages count only while mkdcdisc is not there."""
+    local = (root or msys2_root()) / "var" / "lib" / "pacman" / "local"
+    have = {d.name.rsplit("-", 2)[0] for d in local.iterdir() if d.is_dir()} if local.is_dir() else set()
+    need = MSYS2_PACKAGES if not mkdcdisc_found() else tuple(p for p in MSYS2_PACKAGES if p not in MKDCDISC_BUILD_PACKAGES)
+    return [pkg for pkg in need if pkg not in have]
+
+
 def missing_tools(cfg):
-    """(install name, why) for every emulator or library the launcher can offer to fetch."""
+    """(install name, why) for every tool, emulator or library the launcher can offer to fetch, in the order SETUP offers them (#317: MSYS2 first, the
+    build Python, FFmpeg; the KallistiOS toolchain needs MSYS2; dc-halo.exe last)."""
     out = []
+    if os.name == "nt" and msys2_missing_packages():
+        out.append(("msys2", "MSYS2 and its build packages" if not (msys2_root() / "usr" / "bin" / "bash.exe").is_file() else
+                    "MSYS2 build packages: " + ", ".join(msys2_missing_packages())))
+    if not build_env_ready():
+        out.append(("build-python", "the build Python packages (requirements.txt, with Numba)"))
+    if not shutil.which("ffmpeg"):
+        out.append(("ffmpeg", "FFmpeg (Xbox menu audio)"))
     if not any(emulator_exe(cfg, e) for e in EMULATORS):
         out.append(("flycast", "no emulator found"))
     kb = cfg.get("KOS_BASE", "")
@@ -612,7 +644,90 @@ def missing_tools(cfg):
         out.append(("sh4zam", "SH4ZAM static library"))
     if not (ROOT / "third_party" / "mkdcdisc" / "build" / "mkdcdisc.exe").is_file() and not shutil.which("mkdcdisc"):
         out.append(("mkdcdisc", "disc image builder"))
+    if os.name == "nt" and not (ROOT / "dc-halo.exe").is_file():
+        out.append(("exe", "dc-halo.exe (the launcher's own program file)"))
     return out
+
+
+def registry_path(read=None):
+    """PATH as a new window would get it: the machine's, then the user's (each from the registry, %VARS% expanded); '' off Windows."""
+    if read is None:
+        if os.name != "nt":
+            return ""
+        import winreg
+
+        def read(hive, key):
+            try:
+                with winreg.OpenKey(getattr(winreg, hive), key) as k:
+                    return winreg.QueryValueEx(k, "Path")[0]
+            except OSError:
+                return ""
+    parts = (read("HKEY_LOCAL_MACHINE", r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"), read("HKEY_CURRENT_USER", "Environment"))
+    return ";".join(os.path.expandvars(x) for x in parts if x)
+
+
+def refresh_path(read=None):
+    """After a winget install: this process (and every step it starts) sees the new PATH entries, so no relaunch is needed. Entries already here stay."""
+    fresh = [x for x in registry_path(read).split(";") if x]
+    have = os.environ.get("PATH", "").split(";")
+    os.environ["PATH"] = ";".join(have + [x for x in fresh if x not in have])
+
+
+def winget(package, what, run=subprocess.call):
+    """winget install of one package; raises ValueError naming what failed."""
+    if not shutil.which("winget"):
+        raise ValueError(f"winget is not on this PC: install {what} by hand, then Get missing tools again.")
+    code = run(["winget", "install", "--id", package, "-e", "--accept-package-agreements", "--accept-source-agreements"])
+    if code:
+        raise ValueError(f"winget stopped with exit code {code}: {what} was not installed.")
+    refresh_path()
+
+
+def install_msys2(cfg, ask=input):
+    """One question: MSYS2 (winget, default C:/msys64) when it is missing, then MSYS2_PACKAGES with one pacman line."""
+    root = msys2_root()
+    missing = msys2_missing_packages(root)
+    if not missing:
+        return None
+    bash_there = (root / "usr" / "bin" / "bash.exe").is_file()
+    question = (f"Install MSYS2's build packages with pacman ({', '.join(missing)})?" if bash_there else
+                f"Install MSYS2 (winget install MSYS2.MSYS2, into {root}) and then its build packages with pacman ({', '.join(MSYS2_PACKAGES)})? A large download.")
+    if not confirm(question, ask):
+        return None
+    if not bash_there:
+        winget("MSYS2.MSYS2", "MSYS2")
+        if not (root / "usr" / "bin" / "bash.exe").is_file():
+            raise ValueError(f"MSYS2 is not at {root} after winget: install it from https://www.msys2.org, then Get missing tools again.")
+    code = msys_bash("pacman -S --needed --noconfirm " + " ".join(missing if bash_there else MSYS2_PACKAGES), kos_env(cfg))
+    if code:
+        raise ValueError(f"pacman stopped with exit code {code}: the lines above say why.")
+    return None
+
+
+def install_build_python(cfg, ask=input):
+    if build_env_ready():
+        return None
+    if confirm("Set up the build Python now (tools/setup_build_venv.py: requirements.txt, with Numba for a faster bake)?", ask):
+        if subprocess.call([sys.executable, str(BUILD_VENV_SETUP)]):
+            raise ValueError("The build Python setup failed: the lines above say why.")
+    return None
+
+
+def install_ffmpeg(cfg, ask=input):
+    if shutil.which("ffmpeg"):
+        return None
+    if confirm("Install FFmpeg with winget (winget install Gyan.FFmpeg)?", ask):
+        winget("Gyan.FFmpeg", "FFmpeg")
+    return None
+
+
+def install_exe(cfg, ask=input):
+    if (ROOT / "dc-halo.exe").is_file():
+        return None
+    if confirm("Make dc-halo.exe (tools/build_launcher_exe.py: no download)?", ask):
+        if subprocess.call([sys.executable, str(BUILD_LAUNCHER_EXE)]):
+            raise ValueError("dc-halo.exe was not made: build/launcher-exe/build.log says why. dc-halo.bat works meanwhile.")
+    return None
 
 
 def _fetch_json(url):
@@ -811,7 +926,8 @@ def install_flycast(cfg, ask=input):
     return exe
 
 
-INSTALLERS = {"flycast": install_flycast, "kos": install_kos, "sh4zam": install_sh4zam, "mkdcdisc": install_mkdcdisc}
+INSTALLERS = {"msys2": install_msys2, "build-python": install_build_python, "ffmpeg": install_ffmpeg, "flycast": install_flycast, "kos": install_kos,
+              "sh4zam": install_sh4zam, "mkdcdisc": install_mkdcdisc, "exe": install_exe}
 
 
 def run_installer(name, cfg, ask=input):
@@ -856,7 +972,7 @@ def cmd_install(args):
         elif n in INSTALLERS:
             code |= run_installer(n, cfg)
         else:
-            print(f"Unknown tool {n!r}. Choose from: flycast, demul, kos, sh4zam, mkdcdisc", file=sys.stderr)
+            print(f"Unknown tool {n!r}. Choose from: {', '.join(INSTALLERS)}, demul", file=sys.stderr)
             code = 2
     return code
 
@@ -935,6 +1051,9 @@ def install_build_dep(name, cfg, ask=input, say=print):
         if code != 0:
             say(f"winget stopped with exit code {code}: FFmpeg was not installed.\n")
             return False
+        refresh_path()   # #317: the new PATH from the registry, so this build sees FFmpeg with no relaunch
+        if shutil.which("ffmpeg"):
+            return True
         say("FFmpeg is installed. Close and reopen the launcher so it is on PATH, then build again.\n")
         return "restart"   # installed, but this process cannot see it yet: no retry, and no "not installed" line either
     return False
@@ -1158,6 +1277,9 @@ def prepare_build_env(cfg, ask=input, say=print, run_step=None):
             continue   # the build Python has them; the launcher's own Python is not what builds
         if install_build_dep(name, cfg, ask, say) is False:
             say(f"Not installed: {why}. Fix by hand: {build_dep_fix(name)}\n")
+    left = [why for name, why in missing_build_deps(cfg) if not (name.startswith("pip:") and use_venv)]
+    if left:   # #317: never a build with something missing (it would stop after a long step); SETUP offers each one
+        raise RuntimeError(f"The build needs {', '.join(left)}. SETUP > Get missing tools installs them, then Build again.")
 
 
 def build_problem(cfg):
@@ -1173,6 +1295,9 @@ def build_problem(cfg):
         return f"KallistiOS is not set up yet. Run: {L} setup (or {L} install kos), then {L} doctor"
     if not (Path(cfg["KOS_BASE"]) / "lib" / "dreamcast" / "libkallisti.a").exists():
         return f"KallistiOS at {cfg['KOS_BASE']} is not built yet. Run: {L} install kos"
+    if os.name == "nt" and msys2_missing_packages():   # #317: the build never starts with a prerequisite missing; SETUP offers it in one question
+        return (f"MSYS2 or its build packages are missing ({', '.join(msys2_missing_packages()[:3])}, ...). "
+                f"SETUP > Get missing tools installs them (or: {L} install msys2).")
     content = build_content(cfg)
     campaign, multiplayer = content in ("campaign", "both"), content in ("multiplayer", "both")
     discs = ROOT / "assets_build" / "discs"

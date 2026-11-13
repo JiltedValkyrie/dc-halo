@@ -183,14 +183,25 @@ static int find_python(wchar_t *python) {
         wchar_t exe[MAX_PATH], cmd[2 * MAX_PATH];
         char out[4096];
         if (!on_path(names[i], exe)) continue;
-        swprintf(cmd, 2 * MAX_PATH, L"\"%ls\" %ls-c \"import sys; sys.exit(1) if sys.version_info[0] != 3 else sys.stdout.buffer.write(sys.executable.encode())\"", exe, flags[i]);
+        swprintf(cmd, 2 * MAX_PATH, L"\"%ls\" %ls-c \"import sys; sys.exit(1) if sys.version_info < (3, 12) else sys.stdout.buffer.write(sys.executable.encode())\"", exe, flags[i]);
         if (run_quiet(cmd, out, sizeof out) != 0) continue;
         char *end = out + strlen(out);
         while (end > out && (end[-1] == '\n' || end[-1] == '\r' || end[-1] == ' ')) *--end = 0;
         if (!*out || !MultiByteToWideChar(CP_UTF8, 0, out, -1, python, MAX_PATH)) continue;
         if (file_exists(python)) return 1;
     }
-    return 0;
+    /* #317: winget's Python 3.12 (dc-halo.bat installs it for this user) when its folder is not on PATH yet: run it the same way */
+    wchar_t local[MAX_PATH], exe[MAX_PATH], cmd[2 * MAX_PATH];
+    char out[4096];
+    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+    if (!n || n >= MAX_PATH) return 0;
+    swprintf(exe, MAX_PATH, L"%ls\\Programs\\Python\\Python312\\python.exe", local);
+    if (!file_exists(exe)) return 0;
+    swprintf(cmd, 2 * MAX_PATH, L"\"%ls\" -c \"import sys; sys.exit(1) if sys.version_info < (3, 12) else sys.stdout.buffer.write(sys.executable.encode())\"", exe);
+    if (run_quiet(cmd, out, sizeof out) != 0) return 0;
+    char *end = out + strlen(out);
+    while (end > out && (end[-1] == '\n' || end[-1] == '\r' || end[-1] == ' ')) *--end = 0;
+    return *out && MultiByteToWideChar(CP_UTF8, 0, out, -1, python, MAX_PATH) && file_exists(python);
 }
 
 #ifndef STUB_CONSOLE
@@ -276,7 +287,7 @@ static int run(void) {
     swprintf(check, MAX_PATH, L"%ls\\launcher\\launcher.py", root);
     if (!file_exists(check)) { problem(L"launcher\\launcher.py is not beside this exe: keep it in the dc-halo folder.", 0); return 1; }
     if (!find_python(python)) {
-        problem(L"Python 3 was not found. Install it from python.org (tick \"Add python.exe to PATH\"), then start this again.", 1);
+        problem(L"Python 3.12 or newer was not found. Install it from python.org (tick \"Add python.exe to PATH\"), then start this again.", 1);
         return 9;
     }
     if (dryrun()) wprintf(L"python: %ls\n", python);

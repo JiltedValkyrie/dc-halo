@@ -1,10 +1,13 @@
 """tools/build_launcher_exe.py + launcher/exe/stub.c: the small .exe launchers build, and the stub picks Python as the .bat files did
 (py -3 first, then python, each RUN: one that fails, like the Microsoft Store stub, is passed over). Fake interpreters (tiny exes built here)
-stand in for Python; DCE_STUB_DRYRUN=1 makes the stub print its choice and start nothing. Skips without Windows, gcc or windres."""
+stand in for Python; DCE_STUB_DRYRUN=1 makes the stub print its choice and start nothing. Skips without Windows, gcc or windres.
+#317: the same cases run on launcher/exe/Stub.cs built by Windows' C# compiler (ExeCsc, skips without csc), and Twins checks that both stubs print the
+same lines for the same PATH."""
 import importlib.util
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +17,21 @@ spec = importlib.util.spec_from_file_location("build_launcher_exe", ROOT / "tool
 ble = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ble)
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+FAKE_CS = r"""
+using System;
+using System.Diagnostics;
+using System.Text;
+static class Fake {
+    static int Main() {   // the C# stand-in interpreter: prints its own path (UTF-8) and exits CODE, or never answers (HANG)
+        if (HANG) System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
+        if (CODE == 0) { byte[] b = Encoding.UTF8.GetBytes(Process.GetCurrentProcess().MainModule.FileName); Console.OpenStandardOutput().Write(b, 0, b.Length); }
+        return CODE;
+    }
+}
+"""
+FAKES = (("py_bad", "py.exe", 9009, False), ("py_ok", "py.exe", 0, False), ("python_ok", "python.exe", 0, False), ("python_bad", "python.exe", 1, False),
+         ("py_hang", "py.exe", 0, True))
 
 FAKE = r"""
 #include <windows.h>
@@ -37,29 +55,26 @@ def pe_subsystem(path):
     return int.from_bytes(data[pe + 24 + 68:pe + 24 + 70], "little")   # optional header Subsystem: 2 window, 3 console
 
 
-@unittest.skipUnless(os.name == "nt" and ble.tool("gcc") and ble.tool("windres"), "Windows with gcc and windres only")
-class Exe(unittest.TestCase):
+class StubCases:
+    """The stub cases; a subclass gives make() (the four exe files) and fake() (one stand-in interpreter)."""
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(prefix="launcher exe ")
         base = Path(cls.tmp.name)
-        cls.made = ble.build(base / "out", ble.tool("gcc"), ble.tool("windres"))
+        cls.made = cls.make(base / "out")
         # a fake repo beside the exe files: the stub only checks that the scripts are there
         cls.repo = base / "repo"
         (cls.repo / "launcher").mkdir(parents=True)
         (cls.repo / "launcher" / "launcher.py").write_text("", encoding="utf-8")
         (cls.repo / "tools").mkdir()
         (cls.repo / "tools" / "setup-repos.ps1").write_text("", encoding="utf-8")
-        for name in ("dc-halo-cli.exe", "setup-repos.exe"):
+        for name in ("dc-halo-cli.exe", "setup-repos.exe", "dc-halo.exe"):
             shutil.copy2(cls.made[name], cls.repo / name)
-        src = base / "fake.c"
-        src.write_text(FAKE, encoding="ascii")
         cls.dirs = {}
-        for key, exe, code in (("py_bad", "py.exe", 9009), ("py_ok", "py.exe", 0), ("python_ok", "python.exe", 0), ("python_bad", "python.exe", 1), ("py_hang", "py.exe", "0 -DHANG")):
+        for key, exe, code, hang in FAKES:
             d = base / key
             d.mkdir()
-            r = subprocess.run([str(ble.tool("gcc")), "-municode", *f"-DCODE={code}".split(), str(src), "-o", str(d / exe)], capture_output=True, creationflags=NO_WINDOW)
-            assert r.returncode == 0, r.stderr
+            cls.fake(base, d / exe, code, hang)
             cls.dirs[key] = d
 
     @classmethod
@@ -109,7 +124,7 @@ class Exe(unittest.TestCase):
     def test_no_working_python_says_so(self):
         code, out, err = self.run_stub("py_bad", "python_bad")
         self.assertEqual(code, 9)
-        self.assertIn("Python 3 was not found", err)
+        self.assertIn("Python 3.12 or newer was not found", err)
         self.assertIn("https://www.python.org/downloads/", err)
         self.assertNotIn("run:", out)
 
@@ -130,6 +145,24 @@ class Exe(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn(f'powershell -NoProfile -ExecutionPolicy Bypass -File "{self.repo / "tools" / "setup-repos.ps1"}"', out)
 
+    def test_wingets_python_is_found_off_the_path(self):
+        # Parity 2026-11-12 (#317): a later double-click, in a window whose PATH lacks winget's Python, still finds it where dc-halo.bat looks
+        local = Path(self.tmp.name) / "localappdata"
+        target = local / "Programs" / "Python" / "Python312"
+        target.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(self.dirs["python_ok"] / "python.exe", target / "python.exe")
+        code, out, err = self.run_stub("py_bad", extra={"LOCALAPPDATA": str(local)})
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"python: {target / 'python.exe'}", out)
+        code, out, err = self.run_stub("py_bad", "python_bad", extra={"LOCALAPPDATA": str(Path(self.tmp.name) / "none")})
+        self.assertEqual(code, 9)
+
+    def test_the_window_stub_starts_pythonw(self):
+        code, out, err = self.run_stub("python_ok", exe="dc-halo.exe", args=("x",))
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"python: {self.dirs['python_ok'] / 'python.exe'}", out)   # the fake dir has no pythonw.exe: python.exe, with no window
+        self.assertIn(f'run: "{self.dirs["python_ok"] / "python.exe"}" "{self.repo / "launcher" / "launcher.py"}" x', out)
+
     def test_place_copies_new_and_keeps_a_different_one(self):
         dest = Path(self.tmp.name) / "dest"
         dest.mkdir(exist_ok=True)
@@ -143,6 +176,61 @@ class Exe(unittest.TestCase):
         ble.place(one, dest, say=said.append)   # never overwritten without --replace
         self.assertEqual((dest / "dc-halo.exe").read_bytes(), b"someone else's")
         self.assertIn("left as it is", said[-1])
+
+
+@unittest.skipUnless(os.name == "nt" and ble.tool("gcc") and ble.tool("windres"), "Windows with gcc and windres only")
+class Exe(StubCases, unittest.TestCase):
+    @classmethod
+    def make(cls, out):
+        return ble.build(out, ble.tool("gcc"), ble.tool("windres"))
+
+    @classmethod
+    def fake(cls, base, exe, code, hang):
+        src = base / "fake.c"
+        src.write_text(FAKE, encoding="ascii")
+        r = subprocess.run([str(ble.tool("gcc")), "-municode", f"-DCODE={code}", *(["-DHANG"] if hang else []), str(src), "-o", str(exe)],
+                           capture_output=True, creationflags=NO_WINDOW)
+        assert r.returncode == 0, r.stderr
+
+
+@unittest.skipUnless(os.name == "nt" and ble.csc_tool(), "Windows with the .NET Framework 4 C# compiler only")
+class ExeCsc(StubCases, unittest.TestCase):
+    """#317: dc-halo.exe on a PC with no MinGW yet (a fresh clone, before SETUP): launcher/exe/Stub.cs, Windows' own csc.exe."""
+    @classmethod
+    def make(cls, out):
+        return ble.build_csc(out, ble.csc_tool())
+
+    @classmethod
+    def fake(cls, base, exe, code, hang):
+        src = base / f"fake_{exe.parent.name}.cs"
+        src.write_text(FAKE_CS.replace("CODE", str(code)).replace("HANG", "true" if hang else "false"), encoding="ascii")
+        r = subprocess.run([str(ble.csc_tool()), "/nologo", f"/out:{exe}", str(src)], capture_output=True, text=True, creationflags=NO_WINDOW)
+        assert r.returncode == 0, r.stdout
+
+
+@unittest.skipUnless(os.name == "nt" and ble.tool("gcc") and ble.tool("windres") and ble.csc_tool(), "Windows with gcc, windres and csc only")
+class Twins(unittest.TestCase):
+    def test_both_stubs_print_the_same_lines(self):
+        with tempfile.TemporaryDirectory(prefix="twins ") as tmp:
+            base = Path(tmp)
+            c, cs = ble.build(base / "c", ble.tool("gcc"), ble.tool("windres")), ble.build_csc(base / "cs", ble.csc_tool())
+            for kind, made in (("c", c), ("cs", cs)):
+                (base / kind / "launcher").mkdir()
+                (base / kind / "launcher" / "launcher.py").write_text("", encoding="utf-8")
+                (base / kind / "tools").mkdir()
+                (base / kind / "tools" / "setup-repos.ps1").write_text("", encoding="utf-8")
+            py = Path(shutil.which("python") or sys.executable).parent
+            env = {**{k: v for k, v in os.environ.items() if k.upper() != "PATH"}, "PATH": str(py), "DCE_STUB_DRYRUN": "1"}
+            # console targets only: a window stub whose package check fails shows a message box (the window targets run on the fakes in StubCases)
+            for exe, args in (("dc-halo-cli.exe", ["status", "my game.cdi"]), ("setup-repos.exe", [])):
+                said = []
+                for kind in ("c", "cs"):
+                    r = subprocess.run([str(base / kind / exe), *args], env=env, capture_output=True, text=True, creationflags=NO_WINDOW,
+                                       stdin=subprocess.DEVNULL, timeout=60)
+                    said.append((r.returncode, r.stdout.replace(str(base / kind), "<repo>").rstrip(), r.stderr.replace(str(base / kind), "<repo>").strip()))
+                self.assertEqual(said[0], said[1], exe)
+            for name in c:
+                self.assertEqual(pe_subsystem(c[name]), pe_subsystem(cs[name]), name)
 
 
 class Recycle(unittest.TestCase):

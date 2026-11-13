@@ -304,10 +304,17 @@ class FollowUpTests(Remote):
 
 
 class WingetTests(unittest.TestCase):
-    def install(self, code, answer="y"):
+    def install(self, code, answer="y", seen_after=False):
+        # #317: after winget the launcher reads the new PATH from the registry (refresh_path); seen_after = FFmpeg is on it then
         said = []
-        with patch.object(launcher.shutil, "which", return_value="winget"), patch.object(launcher.subprocess, "call", return_value=code):
+        which = lambda name: "winget" if name == "winget" else ("ffmpeg" if seen_after else None)
+        with patch.object(launcher.shutil, "which", side_effect=which), patch.object(launcher.subprocess, "call", return_value=code),              patch.object(launcher, "refresh_path"):
             return launcher.install_build_dep("ffmpeg", {}, lambda q: answer, said.append), "".join(said)
+
+    def test_winget_then_the_registry_path_needs_no_relaunch(self):
+        result, said = self.install(0, seen_after=True)
+        self.assertIs(result, True)
+        self.assertNotIn("reopen", said)
 
     def test_failed_winget_is_not_called_installed(self):
         result, said = self.install(1)
@@ -320,7 +327,7 @@ class WingetTests(unittest.TestCase):
         self.assertEqual(result, "restart")
         self.assertIn("FFmpeg is installed", said)
         said = []
-        with patch.object(launcher, "missing_build_deps", return_value=[("ffmpeg", "FFmpeg")]),                 patch.object(launcher.shutil, "which", return_value="winget"), patch.object(launcher.subprocess, "call", return_value=0):
+        with patch.object(launcher, "missing_build_deps", return_value=[("ffmpeg", "FFmpeg")]),                 patch.object(launcher.shutil, "which", side_effect=lambda n: "winget" if n == "winget" else None),              patch.object(launcher.subprocess, "call", return_value=0), patch.object(launcher, "refresh_path"):
             fixed = launcher.make_recover({}, lambda q: "y", said.append)("Extract menu audio")
         self.assertFalse(fixed)   # PATH is stale in this process: no retry
         self.assertNotIn("Not installed", "".join(said))
