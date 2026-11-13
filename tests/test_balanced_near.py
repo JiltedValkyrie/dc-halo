@@ -44,7 +44,7 @@ class WiringTests(unittest.TestCase):
 
     def test_who_is_asked(self):
         # hostile living actors only (placement_enemy), never heroes, vehicles, bots, or a model whose far mesh is not lighter
-        self.assertIn("return balanced_rule_on() && m->far_lighter && !m->tier.near_wu && !m->hero && !pl->vehicle && !pl->bot && placement_enemy(pl) && !bal_near[pl->actor];", LEVEL)   # the Jackal keeps its own distance rule (model_tier_far_wu_hold)
+        self.assertIn("return balanced_rule_on() && m->far_lighter && !m->hero && !pl->vehicle && !pl->bot && placement_enemy(pl) && !bal_near[pl->actor];", LEVEL)   # the Jackal and the Flood forms too (her ruling 2026-11-13)
         self.assertIn("m->far_lighter = m->character && model_far_lighter(m);", LEVEL)
         self.assertIn("aim_has && aim_cur.actor >= 0 && aim_cur.actor < GP_MAX_ACTORS ? aim_cur.actor : -1", LEVEL)
 
