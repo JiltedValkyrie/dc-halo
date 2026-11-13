@@ -377,7 +377,7 @@ static void dyn_bind(void);
 static void lamp_bake_apply(void);
 static void lamp_bake_revert(void);
 static void lamp_bake_drop(void);
-static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights);
+static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights, uint32_t cls);
 static void lamp_sweep_frame(void);
 static void holo_flip_reset(void);   /* HOLO FLIPBOOKS (below, with holo_flip_texture) */
 static uint8_t holo_flip_type_of(const char *name);
@@ -5603,6 +5603,7 @@ static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_ve
     d->count = 0;
     for (int k = 0; k < dyn_frame.count; k++) {
         const dynlight_frame_light_t *fl = &dyn_frame.l[k];
+        if (!dynlight_light_affects(fl->flags, DYNLIGHT_CLASS_WORLD)) continue;   /* #299: the editor's object mask: this light leaves the level alone */
         float dd = 0.0f;
         for (int a = 0; a < 3; a++) {
             const float v = shz_fmaxf(shz_fmaxf(c->lo[a] - fl->pos[a], fl->pos[a] - c->hi[a]), 0.0f);
@@ -14207,6 +14208,15 @@ static void cine_lit_mark(uint32_t index, const model_t *m, const placement_t *p
     if (translucent && L->frame == light_frame) return;
     L->cine_lit = (uint8_t)((L->cine_lit & CINE_LIT_FOLDED) | (cine_lit_now(m, pl) ? CINE_LIT_PICK : 0));
 }
+/* #299: the class of what a placement is, for a light's object mask (dynlight.h DYNLIGHT_CLASS_*; the editor's 'This light affects' row). Decided once per object, never per vertex. The
+ * kinds are convert_placements KINDS (scenery 0, biped 1, vehicle 2, equipment 3, weapon 4, machine 5): a character is a character model, the Chief or an actor, a vehicle is
+ * shadow.h's rule, equipment and weapons are the pickups, everything else (scenery, machines, devices) is scenery. */
+static inline uint32_t dyn_class_of(const model_t *m, const placement_t *pl) {
+    if (m->character || m->chief || pl->actor >= 0) return DYNLIGHT_CLASS_CHARACTER;
+    if (shadow_is_vehicle_placement(pl->vehicle, pl->kind)) return DYNLIGHT_CLASS_VEHICLE;
+    if (pl->kind == 3 || pl->kind == 4) return DYNLIGHT_CLASS_WEAPON;
+    return DYNLIGHT_CLASS_SCENERY;
+}
 static const objlight_lighting_t *placement_lighting(uint32_t index, const model_t *m, const placement_t *pl) {
     { const objlight_lighting_t *room = chief_room_lighting(m); if (room) return room; }   /* the CHIEF tuning room's ROOM (the viewer only) */
     if (!light_grid.layer_count || !placement_light || index >= placement_capacity)
@@ -14224,7 +14234,7 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     L->cine_lit = (uint8_t)(live ? CINE_LIT_PICK | CINE_LIT_FOLDED : 0);
     if (!L->st.primed || moved2 > LIGHT_JUMP * LIGHT_JUMP) {
         objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
-        lamp_glow_object(c, r, &L->desired, live);   /* ROOM LIGHT: the baked lamps (lamp_bake); not on a character that takes the live point lights */
+        lamp_glow_object(c, r, &L->desired, live, dyn_class_of(m, pl));   /* ROOM LIGHT: the baked lamps (lamp_bake); not on a character that takes the live point lights */
         if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182: a shot's muzzle light (FULL: a frame light) */
         L->st.primed = 0;
         objlight_state_update(&L->st, &L->desired, 1);
@@ -14232,7 +14242,7 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     } else {
         if (moved2 > LIGHT_REQUERY * LIGHT_REQUERY || sword || L->sword || relit) {   /* L->sword: once more after the sword left, so its tint goes */
             objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
-            lamp_glow_object(c, r, &L->desired, live);
+            lamp_glow_object(c, r, &L->desired, live, dyn_class_of(m, pl));
             if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182 */
             memcpy(L->centre, c, sizeof(c));
         }
@@ -14774,6 +14784,7 @@ static void lamp_bake_apply(void) {
         d.count = 0;
         for (uint32_t k = 0; k < lamp_bake.light_count && d.count < DYNLIGHT_FRAME_MAX; k++) {   /* the lamps whose sphere meets the chunk box */
             const dynlight_frame_light_t *fl = &lamp_bake.lights[k];
+            if (!dynlight_light_affects(fl->flags, DYNLIGHT_CLASS_WORLD)) continue;   /* #299 */
             float dd = 0.0f;
             for (int a = 0; a < 3; a++) {
                 const float v = fl->pos[a] < ch->lo[a] ? ch->lo[a] - fl->pos[a] : fl->pos[a] > ch->hi[a] ? fl->pos[a] - ch->hi[a] : 0.0f;
@@ -14869,7 +14880,7 @@ static void lamp_fill_object(const float c[3], float r, objlight_lighting_t *L) 
     if (!dyn_lights_on || lamp_fill_k <= 0.0f) return;
     int idx[DYNLIGHT_PER_OBJECT];
     float intensity[DYNLIGHT_PER_OBJECT];
-    const int n = dynlight_reach(dyn_frame.l, dyn_frame.count, &dyn_set, c, r, -1, idx, intensity, DYNLIGHT_PER_OBJECT);
+    const int n = dynlight_reach_for(dyn_frame.l, dyn_frame.count, &dyn_set, c, r, -1, DYNLIGHT_CLASS_WEAPON, idx, intensity, DYNLIGHT_PER_OBJECT);   /* the first person gun: a weapon (#299) */
     for (int s = 0; s < n; s++) {
         const dynlight_frame_light_t *fl = &dyn_frame.l[idx[s]];
         if (fl->brightness <= 0.0f) continue;
@@ -14895,7 +14906,7 @@ static void lamp_sweep_frame(void) {
         fl->foffset = shz_fmaf(lamp_sweep_k, LAMP_SWEEP_FOFFSET, 1.0f - lamp_sweep_k);   /* (1 - k) + k x cone */
     }
 }
-static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights) {
+static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights, uint32_t cls) {
     if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) return;   /* FULL: the live lights light the object and fill it per draw (dyn_obj_fill); the baked fold below is SIMPLE's */
     if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) sword_glow_object(c, r, L);   /* the swords: also on a BSP without lamps */
     if (live_lights || object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;   /* live_lights: the placed lights run as point lights on this object, the fold would count them twice */
@@ -14903,6 +14914,7 @@ static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, 
     int pick[DYNLIGHT_PER_OBJECT] = { -1, -1 };
     for (uint32_t k = 0; k < lamp_bake.light_count; k++) {
         const dynlight_frame_light_t *fl = &lamp_bake.lights[k];
+        if (!dynlight_light_affects(fl->flags, cls)) continue;   /* #299: the editor's object mask */
         const shz_vec3_t d = shz_vec3_init(fl->pos[0] - c[0], fl->pos[1] - c[1], fl->pos[2] - c[2]);
         const float dd = shz_vec3_dot(d, d), reach = r + fl->radius;
         if (dd >= reach * reach) continue;
@@ -14936,7 +14948,7 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
     float c[3];
     const float r = object_sphere(m, pl, c);
     int idx[DYNLIGHT_PER_OBJECT];
-    const int n = dynlight_pick(&dyn_frame, &dyn_set, c, r, (int)index, idx);
+    const int n = dynlight_pick_for(&dyn_frame, &dyn_set, c, r, (int)index, dyn_class_of(m, pl), idx);   /* #299: the object mask */
     for (int k = 0; k < n; k++)
         if (!(dyn_frame.l[idx[k]].flags & DYNLIGHT_F_PORT_HELD)) { dyn_obj_main = idx[k]; dyn_obj_shadow = k; break; }
     const float *ve = view_mat.elem;   /* column major: element 3 k + j is world axis k's j-th view coordinate, translation at 9..11 */
@@ -15067,7 +15079,7 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
         const float rr = object_sphere(m, pl, c);
         int idx[SHADOW_FOOT_LAYERS + 1];
         float inten[SHADOW_FOOT_LAYERS + 1];
-        const int n = dynlight_reach(lamps, lamp_count, &dyn_set, c, rr, (int)placement, idx, inten, SHADOW_FOOT_LAYERS + 1);   /* + the main light, which is skipped */
+        const int n = dynlight_reach_for(lamps, lamp_count, &dyn_set, c, rr, (int)placement, dyn_class_of(m, pl), idx, inten, SHADOW_FOOT_LAYERS + 1);   /* + the main light, which is skipped */
         for (int i = 0; i < n && f->extra < SHADOW_FOOT_LAYERS; i++) {
             if (dyn_lights_on && idx[i] == dyn_obj_main) continue;
             const dynlight_frame_light_t *l = &lamps[idx[i]];
@@ -19737,7 +19749,7 @@ static void draw_viewmodel(int translucent) {
         static objlight_lighting_t fp_lit;   /* the tracked lighting plus the baked lamps at the eye (ROOM LIGHT, lamp_glow_object) */
         fp_lit = fp_light.lighting;
         if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) lamp_fill_object(cam, 0.25f, &fp_lit);   /* every frame: the gun's only share of the live lights */
-        lamp_glow_object(cam, 0.25f, &fp_lit, 0);   /* live_lights 0: the first person gun takes the lamp fold, never the live point lights */
+        lamp_glow_object(cam, 0.25f, &fp_lit, 0, DYNLIGHT_CLASS_WEAPON);   /* live_lights 0: the first person gun takes the lamp fold, never the live point lights */
         muzzle_glow_object(cam, 0.25f, &fp_lit, MUZZLE_GLOW_K);   /* #182: the shot lights the gun and arms (SIMPLE: the fold; FULL: no live light reaches them) */
         light = &fp_lit;
     }

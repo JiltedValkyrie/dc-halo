@@ -408,11 +408,16 @@ int dynlight_full(const dynlight_set_t *s, uint32_t i, dynlight_frame_light_t *o
 }
 
 int dynlight_pick(const dynlight_frame_t *f, const dynlight_set_t *s, const float c[3], float radius, int owner, int idx[DYNLIGHT_PER_OBJECT]) {
+    return dynlight_pick_for(f, s, c, radius, owner, 0, idx);
+}
+
+int dynlight_pick_for(const dynlight_frame_t *f, const dynlight_set_t *s, const float c[3], float radius, int owner, uint32_t cls, int idx[DYNLIGHT_PER_OBJECT]) {
     float best[DYNLIGHT_PER_OBJECT];
     int count = 0;
     for (int k = 0; k < f->count; k++) {
         const dynlight_frame_light_t *l = &f->l[k];
         if ((l->flags & DYNLIGHT_F_DONT_LIGHT_OWN) && owner >= 0 && s->placement[l->object] == owner) continue;
+        if (!dynlight_light_affects(l->flags, cls)) continue;   /* #299: the editor's object mask */
         const shz_vec3_t d = shz_vec3_init(l->pos[0] - c[0], l->pos[1] - c[1], l->pos[2] - c[2]);
         const float distance = shz_sqrtf(shz_vec3_dot(d, d));
         if (!(distance < radius + l->radius)) continue;
@@ -434,10 +439,15 @@ int dynlight_pick(const dynlight_frame_t *f, const dynlight_set_t *s, const floa
 }
 
 int dynlight_reach(const dynlight_frame_light_t *lights, int light_count, const dynlight_set_t *s, const float c[3], float radius, int owner, int *idx, float *intensity, int max) {
+    return dynlight_reach_for(lights, light_count, s, c, radius, owner, 0, idx, intensity, max);
+}
+
+int dynlight_reach_for(const dynlight_frame_light_t *lights, int light_count, const dynlight_set_t *s, const float c[3], float radius, int owner, uint32_t cls, int *idx, float *intensity, int max) {
     int count = 0;
     for (int k = 0; k < light_count && max > 0; k++) {
         const dynlight_frame_light_t *l = &lights[k];
         if ((l->flags & DYNLIGHT_F_DONT_LIGHT_OWN) && owner >= 0 && s->placement[l->object] == owner) continue;
+        if (!dynlight_light_affects(l->flags, cls)) continue;   /* #299 */
         const shz_vec3_t d = shz_vec3_init(l->pos[0] - c[0], l->pos[1] - c[1], l->pos[2] - c[2]);
         const float distance = shz_sqrtf(shz_vec3_dot(d, d));
         if (!(distance < radius + l->radius)) continue;

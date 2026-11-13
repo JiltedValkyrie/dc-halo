@@ -226,6 +226,46 @@ def normalize_hero(value) -> str | None:
     raise ValueError(f"unknown hero {value!r}")
 
 
+# #299 (Halo: DCE DEPARTURE, her ask: OpenCE object_lights.c picks the lights of an object by distance and brightness only): a placement that owns a light may keep that light
+# off one class of thing. The profile row's `light_mask` lists the classes the light does NOT affect; absent = every class (the default, nothing changes). Bit values =
+# src/dynlight.h DYNLIGHT_CLASS_*, written into bits 8..15 of the light's flags in bsp/<name>.dyl (tools/assets/export_dynamic_lights.py).
+LIGHT_CLASSES = ("characters", "vehicles", "scenery", "pickups", "level")
+LIGHT_CLASS_BITS = {name: 1 << i for i, name in enumerate(LIGHT_CLASSES)}
+
+
+def normalize_light_mask(value) -> list | None:
+    """#299: None / '' / [] -> None (the light affects everything); else the class names it leaves out, in LIGHT_CLASSES order without repeats. ValueError for a name that is not a
+    class or for all five (a light that lights nothing is a removed light: say so with 'disabled')."""
+    if value is None or value == "" or value == []:
+        return None
+    if isinstance(value, str) or not isinstance(value, (list, tuple, set)):
+        raise ValueError(f"light_mask {value!r} must be a list of {', '.join(LIGHT_CLASSES)}")
+    names = []
+    for v in value:
+        name = str(v).strip().lower()
+        if name not in LIGHT_CLASS_BITS:
+            raise ValueError(f"unknown light class {v!r} ({', '.join(LIGHT_CLASSES)})")
+        if name not in names:
+            names.append(name)
+    if len(names) == len(LIGHT_CLASSES):
+        raise ValueError("light_mask leaves out every class: a light that affects nothing is a disabled placement")
+    names.sort(key=LIGHT_CLASSES.index)
+    return names or None
+
+
+def light_mask_bits(value) -> int:
+    """The bit set of a normalized (or raw) light_mask: 0 for None."""
+    return sum(LIGHT_CLASS_BITS[n] for n in (normalize_light_mask(value) or ()))
+
+
+def row_light_mask(row) -> list | None:
+    """normalize_light_mask of a profile row's `light_mask`, None when absent or invalid (the validator reports an invalid one)."""
+    try:
+        return normalize_light_mask((row or {}).get("light_mask"))
+    except ValueError:
+        return None
+
+
 def normalize_dynamic_lights(value) -> str | None:
     """#318: None / '' / 'auto' / 'automatic' -> None (Automatic: lit by nearby lights); 'off' / False -> 'off' (the actor keeps the room's glow only). No other value."""
     if value is None or str(value).strip().lower() in ("", "auto", "automatic"):
@@ -426,6 +466,8 @@ def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
     for row in out["placements"]:
         if isinstance(row, dict) and not row.get("halo"):
             row.pop("halo", None)
+        if isinstance(row, dict) and row.get("light_mask") in (None, "", []):
+            row.pop("light_mask", None)
     if fingerprint:
         out["source_fingerprint"] = fingerprint
     return out
@@ -797,7 +839,7 @@ def halo_bytes(halo: dict | None) -> bytes:
 def set_placement_override(profile: dict, kind: str, block_index: int, model_tag: int, pos,
                            representation: str | None, name: str | None = None, *,
                            cull_distance=None, disabled=None, lod=None, hidden=None,
-                           offset=None, yaw_offset=None, halo=None, draw_off=None) -> None:
+                           offset=None, yaw_offset=None, halo=None, draw_off=None, light_mask=None) -> None:
     """Set the overrides of one level placement: Model/Card, draw distance (world units), disabled (left out of the
     .pl), character LOD (high / low), hidden (not drawn in cutscenes), draw_off (not drawn in gameplay, still in the game), offset / yaw offset (world units / degrees) and halo
     (a camera-facing glow disc, see the module doc comment). A row with nothing set (Default everywhere) is removed.
@@ -818,8 +860,9 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
     nodraw = bool(draw_off)
     move, turn = normalize_offset(offset), normalize_yaw_offset(yaw_offset)
     glow = normalize_halo(halo)
+    masked = normalize_light_mask(light_mask)
     clear_placement_override(profile, kind, block_index)
-    if rep is not None or cull is not None or off or level is not None or hide or nodraw or move or turn or glow:
+    if rep is not None or cull is not None or off or level is not None or hide or nodraw or move or turn or glow or masked:
         row = {"kind": kind, "block_index": int(block_index), "model_tag": int(model_tag),
                "pos": [float(v) for v in pos]}
         if rep is not None:
@@ -840,6 +883,8 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
             row["yaw_offset"] = turn
         if glow:
             row["halo"] = glow
+        if masked:
+            row["light_mask"] = masked
         if name:
             row["name"] = name
         profile.setdefault("placements", []).append(row)
@@ -1390,6 +1435,15 @@ def _offset_info(key, move, turn, issues: list):
                              "it where the scenario says)", key))
 
 
+def _check_light_mask(row, key, issues: list):
+    """The row's normalized light_mask (None: absent), or False after an ERROR (a name that is not a class, or all of them)."""
+    try:
+        return normalize_light_mask(row.get("light_mask"))
+    except ValueError as error:
+        issues.append(_issue(ERROR, "light_mask_invalid", f"{key}: {error}", key))
+        return False
+
+
 def _check_halo(row, key, issues: list):
     """The row's normalize_halo() (None: absent or off), or False after an ERROR (bad shape or a field out of range)."""
     try:
@@ -1530,7 +1584,15 @@ def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
     glow = _check_halo(row, key, issues)
     if glow is False:
         return
-    if rep is None and cull is None and not disabled and level is None and not hidden and not nodraw and not move and not turn and not glow:
+    masked = _check_light_mask(row, key, issues)
+    if masked is False:
+        return
+    if masked and disabled:
+        issues.append(_issue(WARNING, "light_mask_on_disabled", f"{key}: a light mask has no effect on a removed placement", key))
+    elif masked:
+        issues.append(_issue(INFO, "light_mask_set", f"{key}: its light leaves out {', '.join(masked)} (user departure: OpenCE picks the lights of an object by distance and "
+                             "brightness only)", key))
+    if rep is None and cull is None and not disabled and level is None and not hidden and not nodraw and not move and not turn and not glow and not masked:
         issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default)", key))
     if glow and disabled:
         issues.append(_issue(WARNING, "halo_on_disabled", f"{key}: a halo has no effect on a removed placement", key))

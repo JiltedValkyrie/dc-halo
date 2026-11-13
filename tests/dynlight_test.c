@@ -56,6 +56,17 @@ int main(int argc, char **argv) {
             int idx[DYNLIGHT_PER_OBJECT] = { -1, -1 };
             int n = dynlight_pick(&f, &s, v, v[3], (int)a, idx);
             printf("%d %d %d\n", n, idx[0], idx[1]);
+        } else if (sscanf(line, "M %f %f %f %f %u %u", &v[0], &v[1], &v[2], &v[3], &a, &b) == 6) {   /* #299: dynlight_pick_for with an object class */
+            int idx[DYNLIGHT_PER_OBJECT] = { -1, -1 };
+            int n = dynlight_pick_for(&f, &s, v, v[3], (int)a, b, idx);
+            printf("%d %d %d\n", n, idx[0], idx[1]);
+        } else if (sscanf(line, "R %f %f %f %f %u %u", &v[0], &v[1], &v[2], &v[3], &a, &b) == 6) {   /* dynlight_reach_for: up to 3, brightest first */
+            int idx[3] = { -1, -1, -1 };
+            float inten[3] = { 0, 0, 0 };
+            int n = dynlight_reach_for(f.l, f.count, &s, v, v[3], (int)a, b, idx, inten, 3);
+            printf("%d %d %d %d\n", n, idx[0], idx[1], idx[2]);
+        } else if (sscanf(line, "A %u %u", &a, &b) == 2) {   /* dynlight_light_affects(flags, class) */
+            printf("%d\n", dynlight_light_affects(a, b));
         } else if (sscanf(line, "S %f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6) {
             dynlight_draw_t d;
             d.count = 0;

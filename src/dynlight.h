@@ -64,6 +64,14 @@
 /* ligh flags (object_lights.c :193-201) */
 enum { DYNLIGHT_F_DYNAMIC = 1, DYNLIGHT_F_NO_SPECULAR = 2, DYNLIGHT_F_DONT_LIGHT_OWN = 4, DYNLIGHT_F_SUPERSIZE_FP = 8, DYNLIGHT_F_FP_FLASHLIGHT = 16,
        DYNLIGHT_F_DONT_FADE_CAMO = 32 };
+/* #299 (Halo: DCE DEPARTURE, her ask: OpenCE object_lights.c picks a light's objects by distance and brightness only): the map editor's per-light OBJECT MASK, bits 8..15 of the
+ * light's flags (tools/assets/export_dynamic_lights.py writes it, level.c reads it once per object / chunk). A SET bit = the light does NOT affect that class of thing; 0 = every
+ * class (the default: nothing changes unless she sets it). A class of 0 asks for no filter (dynlight_pick, dynlight_reach). The .dyl row and the struct keep their size. */
+#define DYNLIGHT_MASK_SHIFT 8
+enum { DYNLIGHT_CLASS_CHARACTER = 1, DYNLIGHT_CLASS_VEHICLE = 2, DYNLIGHT_CLASS_SCENERY = 4, DYNLIGHT_CLASS_WEAPON = 8, DYNLIGHT_CLASS_WORLD = 16 };
+static inline int dynlight_light_affects(uint32_t flags, uint32_t cls) {
+    return !cls || !(((flags >> DYNLIGHT_MASK_SHIFT) & 0xFFu) & cls);
+}
 /* Port only (above the ligh flags): a held weapon's light that is no placement (level.c sword_lights_push, the energy sword's): object -1, gel -1.
  * FAIRY takes no cone from it (it is in the holder's hand). */
 #define DYNLIGHT_F_PORT_HELD 0x10000u
@@ -228,6 +236,10 @@ int dynlight_pick(const dynlight_frame_t *f, const dynlight_set_t *s, const floa
  * of them, brightest first; intensity[] the OpenCE intensity (brightness x attenuation), idx[] indexes into `lights` (a frame's l[], or the baked lamps). Returns the count. A Dreamcast addition for FAIRY's
  * extra foot cones (shadow.h SHADOW_FOOT_LAYERS): OpenCE keeps only the two brightest for an object's lighting. */
 int dynlight_reach(const dynlight_frame_light_t *lights, int count, const dynlight_set_t *s, const float centre[3], float radius, int owner, int *idx, float *intensity, int max);
+/* #299: the same two calls for an object of a known class (DYNLIGHT_CLASS_*): a light whose object mask has that class' bit set is left out (dynlight_light_affects). Class 0 = the two
+ * calls above. level.c asks once per object (dyn_object_prepare, the shadow layers), never per vertex. */
+int dynlight_pick_for(const dynlight_frame_t *f, const dynlight_set_t *s, const float centre[3], float radius, int owner, uint32_t cls, int idx[DYNLIGHT_PER_OBJECT]);
+int dynlight_reach_for(const dynlight_frame_light_t *lights, int count, const dynlight_set_t *s, const float centre[3], float radius, int owner, uint32_t cls, int *idx, float *intensity, int max);
 /* A frame light into a draw light in world space (BSP: with its gel) scaled by gain. */
 void dynlight_draw_world(const dynlight_set_t *s, const dynlight_frame_light_t *fl, float gain, dynlight_draw_light_t *out);
 /* The gel's value toward a direction in gel space (texcoord rows applied), bilinear in the face; rgb 0..1. */

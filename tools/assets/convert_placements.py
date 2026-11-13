@@ -109,7 +109,7 @@ def placement_records(scn, palettes):
                 "variant": int(get(p, "desired permutation", 0) or 0),
                 "on_bsp_flags": int(bsp_flags) if bsp_flags is not None else None,
                 "bsps": [], "in_campaign": False, "pl_representation": 0, "pl_lod": 0, "pl_cull": 0, "pl_disabled": False,
-                "pl_hidden": False, "pl_nodraw": False, "pl_offset": [0.0, 0.0, 0.0], "pl_yaw_offset": 0, "pl_halo": None})
+                "pl_hidden": False, "pl_nodraw": False, "pl_offset": [0.0, 0.0, 0.0], "pl_yaw_offset": 0, "pl_halo": None, "pl_light_mask": 0})
     return records
 
 
@@ -190,6 +190,11 @@ def apply_profile(records, profile, model_names=None):
         except (TypeError, ValueError) as error:
             issues.append(cp.Issue(cp.ERROR, "halo_invalid", f"{key}: {error}", [key]))
             continue
+        try:
+            light_mask = cp.light_mask_bits(row.get("light_mask"))
+        except (TypeError, ValueError) as error:
+            issues.append(cp.Issue(cp.ERROR, "light_mask_invalid", f"{key}: {error}", [key]))
+            continue
         if disabled and kind in cp.NEVER_DISABLE_KINDS:
             issues.append(cp.Issue(cp.ERROR, "disabled_device", f"{key}: a {kind} cannot be disabled, the mission scripts address devices by name", [key]))
             continue
@@ -215,6 +220,7 @@ def apply_profile(records, profile, model_names=None):
         record["pl_offset"] = move or [0.0, 0.0, 0.0]
         record["pl_yaw_offset"] = turn or 0
         record["pl_halo"] = glow
+        record["pl_light_mask"] = light_mask   # #299: bits of cp.LIGHT_CLASS_BITS, written into the .dyl light flags by export_dynamic_lights.py (a lights-only rebake)
     return issues, applied
 
 
@@ -418,7 +424,7 @@ def main(argv=None):
     trees = {short: load_collision_tree(root / "bsp" / f"{short}.dcc") for short in boxes if (root / "bsp" / f"{short}.dcc").is_file() and len(boxes[short][0])}
     pl = build_pl(records, boxes, trees)
     overridden = [r for r in records if r["id"] in applied or r["pl_cull"] or r["pl_disabled"] or r["pl_lod"] or r["pl_hidden"] or r["pl_nodraw"]
-                  or any(r["pl_offset"]) or r["pl_yaw_offset"] or r.get("pl_halo")]
+                  or any(r["pl_offset"]) or r["pl_yaw_offset"] or r.get("pl_halo") or r.get("pl_light_mask")]
     for record in overridden:
         key = record["id"]
         if record["pl_disabled"]:

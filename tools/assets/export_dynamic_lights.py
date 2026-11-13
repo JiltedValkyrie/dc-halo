@@ -277,6 +277,10 @@ def export(m, records, shorts):
                         gels.append(gel_faces(m, cube.tag))
                     gel = gel_of[cube.tag.index]
                 row = light_row(a, ligh, obj_index, gel, marker)
+                mask = int(r.get("pl_light_mask") or 0)   # #299: the editor's object mask, bits 8..15 of the flags (src/dynlight.h DYNLIGHT_MASK_SHIFT); 0 = every class
+                if mask:
+                    assert int(row["flags"]) >> 8 == 0, "the ligh tag's own flags never reach bit 8"
+                    row["flags"] = int(row["flags"]) | (mask << 8)
                 lights.append(row)
                 report["lights"].append({"placement": r["id"], "object": obj_tag.path, "ligh": ligh.path, "marker": marker, "radius": row["radius"],
                                          "function": a["primary scale"], "change_color": a["change color"], "gel": cube.path if cube else None})

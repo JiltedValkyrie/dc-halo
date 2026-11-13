@@ -254,14 +254,15 @@ class DynlightTest(unittest.TestCase):
         apply = body("static void lamp_bake_apply(void) {")
         self.assertIn("dynlight_full(&dyn_set, i, &lamp_bake.lights[lamp_bake.light_count])", apply)
         self.assertIn("dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN, &d.l[d.count++]);", apply)
+        self.assertIn("dynlight_light_affects(fl->flags, DYNLIGHT_CLASS_WORLD)", apply)   # #299: a light whose object mask leaves the level out does not bake into the walls
         self.assertIn("world_oct_normal(s->lu, s->lv)", apply)
         options = body("static void video_apply_options(const video_t *video) {")
         self.assertIn("if (lamp_bake.on) lamp_bake_revert();", options)
         self.assertIn("lamp_bake_apply();", options)
-        self.assertEqual(body("static const objlight_lighting_t *placement_lighting(").count("lamp_glow_object(c, r, &L->desired, live);"), 2)   # #318: live = this frame's cutscene pick (cine_lit_mark)
-        self.assertIn("lamp_glow_object(cam, 0.25f, &fp_lit, 0);", body("static void draw_viewmodel(int translucent) {"))
+        self.assertEqual(body("static const objlight_lighting_t *placement_lighting(").count("lamp_glow_object(c, r, &L->desired, live, dyn_class_of(m, pl));"), 2)   # #318: live = this frame's cutscene pick (cine_lit_mark)
+        self.assertIn("lamp_glow_object(cam, 0.25f, &fp_lit, 0, DYNLIGHT_CLASS_WEAPON);", body("static void draw_viewmodel(int translucent) {"))
         self.assertIn("if (live_lights || object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;",
-                      body("static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights) {"))   # live_lights: WORLD_LOOK #4, a character on the cutscene point lights
+                      body("static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights, uint32_t cls) {"))   # live_lights: WORLD_LOOK #4, a character on the cutscene point lights
 
     def test_radius_modifiers_alpha_blend_and_cone(self):
         L0 = light(function=-1, rmod=(0.5, 1.5), col_lo=(1.0, 1.0, 0.0, 0.0), col_hi=(0.0, 0.2, 0.2, 1.0))   # NONE: intensity 1
@@ -293,6 +294,33 @@ class DynlightTest(unittest.TestCase):
         n, i0, i1 = map(int, out[-2].split())
         self.assertEqual({i0, i1}, {0, 3})    # another object: light 3 (brightness 1, nearest) and light 0
         self.assertEqual(out[-1].split()[0], "0")   # nothing reaches 9 wu away
+
+    def test_299_a_light_mask_leaves_a_class_out(self):
+        """#299: bits 8..15 of a light's flags are its object mask, a SET bit = the light does not affect that class (1 characters, 2 vehicles, 4 scenery / devices, 8 weapons /
+        pickups, 16 the level); 0 = every class (the default, nothing changes). dynlight_pick_for / dynlight_reach_for take the class of the object being lit; class 0 is no filter."""
+        base = 1
+        lights = [light(function=-1, object=0, radius=4.0, col_hi=(0, 1.0, 1.0, 1.0), flags=base | (1 << 8)),            # not on characters
+                  light(function=-1, object=1, radius=4.0, col_hi=(0, 0.8, 0.8, 0.8), flags=base | (2 << 8)),            # not on vehicles
+                  light(function=-1, object=2, radius=4.0, col_hi=(0, 0.6, 0.6, 0.6), flags=base)]                      # on everything
+        objects = [obj(fn_count=0, in_mode=(0, 0, 0, 0)) for _ in range(3)]
+        path = self.write("m299.dyl", objects, [], [], lights)
+        cmds = [f"B {k} {10 + k} 1" for k in range(3)]
+        cmds += ["P 0 1 0 0 1 0 0 0 0 1", "P 1 0 1 0 1 0 0 0 0 1", "P 2 0 0 1 1 0 0 0 0 1", "U 0", "F 0 0 0 0",
+                 "M 0 0 0 0.5 99 1", "M 0 0 0 0.5 99 2", "M 0 0 0 0.5 99 4", "M 0 0 0 0.5 99 0",
+                 "R 0 0 0 0.5 99 1", "R 0 0 0 0.5 99 2", "R 0 0 0 0.5 99 0",
+                 "A 256 1", "A 256 2", "A 0 1", "A 4352 16", "A 4352 1", "A 256 0", "A 65793 4"]
+        out = run(self.exe, cmds, path)
+        pick = [list(map(int, line.split())) for line in out[-14:-10]]
+        self.assertEqual(pick[0][0], 2)
+        self.assertEqual(set(pick[0][1:]), {1, 2})        # a character: light 0 is left out
+        self.assertEqual(set(pick[1][1:]), {0, 2})        # a vehicle: light 1 is left out
+        self.assertEqual(set(pick[2][1:]), {0, 1})        # scenery: the two brightest, nothing masked there
+        self.assertEqual(set(pick[3][1:]), {0, 1})        # class 0 = no filter: the old call
+        reach = [list(map(int, line.split())) for line in out[-10:-7]]
+        self.assertEqual(reach[0], [2, 1, 2, -1])         # brightest first, light 0 out
+        self.assertEqual(reach[1], [2, 0, 2, -1])
+        self.assertEqual(reach[2], [3, 0, 1, 2])
+        self.assertEqual([int(v) for v in out[-7:]], [0, 1, 1, 0, 0, 1, 1])   # dynlight_light_affects: 256 = characters out; 4352 = 0x1100 = characters + the level out; 65793 = 0x10101: scenery
 
     def test_vertex_term(self):
         L = light(function=-1, radius=2.0, col_hi=(0, 1.0, 0.5, 0.25))
