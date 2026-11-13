@@ -2,3 +2,5 @@
 *.bat text eol=crlf
 
 third_party/JBrooksBSI/** -text
+
+tools/assets/static_bakes/chunkvis/*.vis -text

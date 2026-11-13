@@ -1,0 +1,489 @@
+{
+ "format": "dce-static-bakes/chunkvis",
+ "version": 1,
+ "revision": 1,
+ "adopted": "2026-11-12",
+ "issue": 310,
+ "outdoor_bsps": [
+  "a50_exterior",
+  "d20_exterior",
+  "d40g",
+  "a30_b",
+  "b40_b",
+  "c40_c"
+ ],
+ "bsps": {
+  "a10_space": {
+   "map": "a10",
+   "status": "intentional-none",
+   "reason": "a10: excluded (her order, F78/F82 displays); rooms"
+  },
+  "a10a": {
+   "map": "a10",
+   "status": "intentional-none",
+   "reason": "a10: excluded (her order, F78/F82 displays); rooms"
+  },
+  "a10b": {
+   "map": "a10",
+   "status": "intentional-none",
+   "reason": "a10: excluded (her order, F78/F82 displays); rooms"
+  },
+  "a10c": {
+   "map": "a10",
+   "status": "intentional-none",
+   "reason": "a10: excluded (her order, F78/F82 displays); rooms"
+  },
+  "a10d": {
+   "map": "a10",
+   "status": "intentional-none",
+   "reason": "a10: excluded (her order, F78/F82 displays); rooms"
+  },
+  "a10e": {
+   "map": "a10",
+   "status": "intentional-none",
+   "reason": "a10: excluded (her order, F78/F82 displays); rooms"
+  },
+  "a10f": {
+   "map": "a10",
+   "status": "intentional-none",
+   "reason": "a10: excluded (her order, F78/F82 displays); rooms"
+  },
+  "a10g": {
+   "map": "a10",
+   "status": "intentional-none",
+   "reason": "a10: excluded (her order, F78/F82 displays); rooms"
+  },
+  "a30_a": {
+   "map": "a30",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "a30_b": {
+   "map": "a30",
+   "status": "artifact",
+   "artifact": "a30_b.vis",
+   "vis_sha256": "0a479704a5a8bdd70c90e7469aeec3198bba4fd8fc1a10ece0e21e258f90ab1f",
+   "vis_bytes": 343360,
+   "chunks": 857,
+   "format": "DCVS1",
+   "recipe": "r1",
+   "geometry_profile": "dcb-float",
+   "key": "a4981c991113b2f0910ba38b8007a262c414c8e052acc4cf8230c5eab161c0e5",
+   "dcb_sha256": "8895a5fade161109fdc3c3e7c566bc418be9c44265c6d41c6d7a00430b97a5c2",
+   "producer": "fb32ef65",
+   "evidence": "bakes 2026-11-06 (staged disc) and 2026-11-12 (assets_build) byte-identical, same visibility key; .dcb bytes identical",
+   "runtime_enabled": true
+  },
+  "a50_control": {
+   "map": "a50",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "a50_exterior": {
+   "map": "a50",
+   "status": "artifact",
+   "artifact": "a50_exterior.vis",
+   "vis_sha256": "2d019151aa943f050faadde2dc179923940698fc5b2e096829836462f342ccd2",
+   "vis_bytes": 145404,
+   "chunks": 383,
+   "format": "DCVS1",
+   "recipe": "r1",
+   "geometry_profile": "dcb-float",
+   "key": "bccdc1bb0e97b95e48e0792dc027c645a870fc3088e5fc51da9ebf8cd2c0529a",
+   "dcb_sha256": "0f58d878e7d06cbde8e8bc609686821b898696543e64300dca2a880c7fe52f7e",
+   "producer": "fb32ef65",
+   "evidence": "bakes 2026-11-06 (staged disc) and 2026-11-12 (assets_build) byte-identical, same visibility key; .dcb bytes identical",
+   "runtime_enabled": true
+  },
+  "a50_hangar": {
+   "map": "a50",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "a50_muster": {
+   "map": "a50",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b30a": {
+   "map": "b30",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b30b": {
+   "map": "b30",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b40_a": {
+   "map": "b40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b40_a1": {
+   "map": "b40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b40_a2": {
+   "map": "b40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b40_a3": {
+   "map": "b40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b40_b": {
+   "map": "b40",
+   "status": "artifact",
+   "artifact": "b40_b.vis",
+   "vis_sha256": "3900b832f73e7128b17a076c9d822052393d33a3fa8c03de5a80c69d1ab2addf",
+   "vis_bytes": 154612,
+   "chunks": 913,
+   "format": "DCVS1",
+   "recipe": "r1",
+   "geometry_profile": "dcb-float",
+   "key": "0964ce0ef10d082312654f5bbdecc9e75f075ededb0556f925819d2d53a32e0b",
+   "dcb_sha256": "f41965b57e7141d005f0ef2a4cd98cdc3b5036d76961011c2307a4d44015d7ea",
+   "producer": "fb32ef65",
+   "evidence": "bakes 2026-11-06 (staged disc) and 2026-11-12 (assets_build) byte-identical, same visibility key; .dcb bytes identical",
+   "runtime_enabled": true
+  },
+  "b40_b1": {
+   "map": "b40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b40_b2": {
+   "map": "b40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b40_b3": {
+   "map": "b40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b40_b4": {
+   "map": "b40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b40_b5": {
+   "map": "b40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b40_c": {
+   "map": "b40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b40_c1": {
+   "map": "b40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "b40_c2": {
+   "map": "b40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "beavercreek": {
+   "map": "beavercreek",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "bloodgulch": {
+   "map": "bloodgulch",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "boardingaction": {
+   "map": "boardingaction",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c10_exteriora": {
+   "map": "c10",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c10_exteriorb": {
+   "map": "c10",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c10_interiora": {
+   "map": "c10",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c10_interiorb": {
+   "map": "c10",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c10_interiorc": {
+   "map": "c10",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c10_interiord": {
+   "map": "c10",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c20_1": {
+   "map": "c20",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c20_2": {
+   "map": "c20",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c20_3": {
+   "map": "c20",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c20_4": {
+   "map": "c20",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c40_a": {
+   "map": "c40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c40_a1": {
+   "map": "c40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c40_a2": {
+   "map": "c40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c40_a3": {
+   "map": "c40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c40_b": {
+   "map": "c40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c40_b1": {
+   "map": "c40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c40_b2": {
+   "map": "c40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c40_b3": {
+   "map": "c40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c40_b4": {
+   "map": "c40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c40_b5": {
+   "map": "c40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c40_c": {
+   "map": "c40",
+   "status": "rejected",
+   "artifact": "c40_c.vis",
+   "vis_sha256": "d3cd25f7cf83c3f3a0e62d47e59a9886e3b54fcddb949fd5eea5b68685198f70",
+   "vis_bytes": 113020,
+   "chunks": 739,
+   "format": "DCVS1",
+   "recipe": "r1",
+   "geometry_profile": "dcb-float",
+   "key": "2352374eaee3b78c04d85761e66a51cd3ddf8bb1cff465922cd7a8d9d218a377",
+   "dcb_sha256": "d5355420560c3a455d361bdeb327497158051db01507942c2fd9e34872d88eb3",
+   "producer": "fb32ef65",
+   "evidence": "bakes 2026-11-06 (staged disc) and 2026-11-12 (assets_build) byte-identical, same visibility key; .dcb bytes differ between them (non-visibility edit), key equal",
+   "runtime_enabled": false,
+   "reason": "src/level.c chunk_vis_validated keeps it off: a culled chunk with up to 19 % of its points visible; staged as before, never enabled"
+  },
+  "c40_c1": {
+   "map": "c40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "c40_c2": {
+   "map": "c40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "carousel": {
+   "map": "carousel",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "chillout": {
+   "map": "chillout",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d20_control": {
+   "map": "d20",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d20_exterior": {
+   "map": "d20",
+   "status": "artifact",
+   "artifact": "d20_exterior.vis",
+   "vis_sha256": "cf89988a4092f00bf63e2fc130f1467befe0758b3aaf3f9730c09ec93096917e",
+   "vis_bytes": 174236,
+   "chunks": 623,
+   "format": "DCVS1",
+   "recipe": "r1",
+   "geometry_profile": "dcb-float",
+   "key": "733a1b14e8e3df15e0948a614bb00ca506ea6ab3cf6ac0cc3a3a2439e75be0d9",
+   "dcb_sha256": "98b5dc2dead2ed012353f52aac918f5b882a80b8beab22015de1c71a248560d3",
+   "producer": "fb32ef65",
+   "evidence": "bakes 2026-11-06 (staged disc) and 2026-11-12 (assets_build) byte-identical, same visibility key; .dcb bytes identical",
+   "runtime_enabled": true
+  },
+  "d20_hangar": {
+   "map": "d20",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d20_muster": {
+   "map": "d20",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d20_start": {
+   "map": "d20",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d40_space": {
+   "map": "d40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d40_terrain": {
+   "map": "d40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d40a": {
+   "map": "d40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d40b": {
+   "map": "d40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d40c": {
+   "map": "d40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d40d": {
+   "map": "d40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d40e": {
+   "map": "d40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d40f": {
+   "map": "d40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "d40g": {
+   "map": "d40",
+   "status": "artifact",
+   "artifact": "d40g.vis",
+   "vis_sha256": "8e1da11a5630084eabd30812412f5835d62b9e525ebbb401046a81bf36664145",
+   "vis_bytes": 214724,
+   "chunks": 712,
+   "format": "DCVS1",
+   "recipe": "r1",
+   "geometry_profile": "dcb-float",
+   "key": "d57d462506ea4c6d30e83bad9de5afe67d2019a50e47b667285e9d7b63dcefa7",
+   "dcb_sha256": "1031c15d0a34fd5626edf3165e08c7b715549bf59e343b5ed1de695570d77fda",
+   "producer": "fb32ef65",
+   "evidence": "bakes 2026-11-06 (staged disc) and 2026-11-12 (assets_build) byte-identical, same visibility key; .dcb bytes identical",
+   "runtime_enabled": true
+  },
+  "d40h": {
+   "map": "d40",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "damnation": {
+   "map": "damnation",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "hangemhigh": {
+   "map": "hangemhigh",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "longest": {
+   "map": "longest",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "prisoner": {
+   "map": "prisoner",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "putput": {
+   "map": "putput",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "ratrace": {
+   "map": "ratrace",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "sidewinder": {
+   "map": "sidewinder",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "wizard": {
+   "map": "wizard",
+   "status": "intentional-none",
+   "reason": "not an outdoor BSP (export_chunk_vis.OUTDOOR_BSPS)"
+  },
+  "x10hangar": {
+   "map": "a10",
+   "status": "intentional-none",
+   "reason": "a10: excluded (her order, F78/F82 displays); rooms"
+  }
+ }
+}
