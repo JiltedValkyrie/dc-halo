@@ -482,7 +482,7 @@ static void video_defaults(menu_t *m) {
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
     m->video.hud_size = 0;
     m->video.crt_filter = VIDEO_CRT_OFF;
-    m->video.grade_brightness = VIDEO_GRADE_BRIGHTNESS_DEFAULT; m->video.grade_contrast = VIDEO_GRADE_CONTRAST_DEFAULT;   /* her defaults 2026-11-13: 30 / 70 */
+    m->video.grade_brightness = VIDEO_GRADE_BRIGHTNESS_DEFAULT; m->video.grade_contrast = VIDEO_GRADE_CONTRAST_DEFAULT;   /* her defaults 2026-11-13: 50 / 60 (were 30 / 70) */
     m->video.age = VIDEO_AGE_DEFAULT;
     video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 #if PVR_FX_SUBSET

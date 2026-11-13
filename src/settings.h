@@ -14,7 +14,7 @@
 #define SETTINGS_SIZE_LANG 364   /* F-LANG-TABLE (her order 2026-11-13): lang.h lang_t, one byte, optional, no version step; a shorter save or a value past LANG_COUNT: English.
                                  * RESTORE DEFAULTS and RESTORE ALL DEFAULTS keep it (a language is who reads, not a setting to reset) */
 #define SETTINGS_SIZE_FX 363   /* the SH4DER subset's player rows (her spec 2026-11-12), one byte (optional, no version step): bit 0 BLOOM, 1 GODRAYS, 2 VIGNETTE, 3 GRAIN, bit 7 = written; a shorter save or no bit 7: BLOOM / GODRAYS take the QUALITY preset's, VIGNETTE and GRAIN OFF (her change 2026-11-12). 128 B VMU header + 364 = 492 of 512: one block. A build without the subset writes 0 and ignores it */
-#define SETTINGS_SIZE_GRADE 361   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): bytes 361 and 362 = step + 10 (0 .. 20), optional, no version step; a shorter save, or a byte past 20: the default 30 / 70 (6 / 14); a save holding 10 / 10 keeps 50 / 50. 128 B VMU header + 363 = 491 of 512: one block */
+#define SETTINGS_SIZE_GRADE 361   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): bytes 361 and 362 = step + 10 (0 .. 20), optional, no version step; a shorter save, or a byte past 20: the default 50 / 60 (10 / 12); a save holding 10 / 10 keeps 50 / 50, 6 / 14 keeps 30 / 70. 128 B VMU header + 363 = 491 of 512: one block */
 #define SETTINGS_SIZE_FLASH_KEYS 345   /* #276: the FLASHLIGHT bindings start here, 4 schemes x 2 slots x 2 B */
 #define SETTINGS_SIZE_TEST 330   /* a test image's save before RECORDINGS: GRASS and SNOW are in it */
 /* byte 327: theme, asked bit (v42); byte 326: WATER RIPPLES (v41; a shorter save: OFF); */

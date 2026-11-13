@@ -20814,7 +20814,7 @@ static void video_grade_draw(void) {
     if (!brightness && !contrast) return;
     const sh4der_look_grade_t grade = { { 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f }, video_grade_contrast(contrast), video_grade_exposure(brightness) };
     sh4der_look_layer_t layer[SH4DER_LOOK_LAYERS];
-    const int n = video_grade_fold(layer, sh4der_look_solve(&grade, layer));   /* the 30 / 70 default: 3 quads, byte-identical to the 4 solved */
+    const int n = video_grade_fold(layer, sh4der_look_solve(&grade, layer));   /* 30 / 70: 3 quads, byte-identical to the 4 solved; the 50 / 60 default: its 4 */
     if (n <= 0 || verts_left <= 8u + 4u * (uint32_t)n) return;
     if (!hdr_ready) {
         static const int src_of[4] = { PVR_BLEND_ZERO, PVR_BLEND_DESTCOLOR, PVR_BLEND_ONE, PVR_BLEND_INVDESTCOLOR };   /* sh4der_look.h's kinds: MULTIPLY, BOOST, ADD, INVERT */
