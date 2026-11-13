@@ -62,17 +62,17 @@ class Wiring(unittest.TestCase):
 
     def test_the_row_is_on_effects_and_the_byte_is_free(self):
         self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE },", self.menu_c)
-        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 5, 7, 3, 5, 7, 11, 11, 11, PVR_FX_TAB_COUNTS 1 };", self.menu_c)   # RENDER 11: the flashlight rows (F-FLASH-TUNE) and the two lamp rows (F-LIGHT-MODES)   # DISPLAY 10 since HUD SIZE (#234)   # EFFECTS 7 since BRIGHTNESS / CONTRAST (5 with EYE ADAPT, #218)   # DISTANCE 5 (F-BUMP-REMOVE: the BUMP MAP row is gone); COMPARE 9 (KEEP ACROSS BSP, F142); TOOLS 9 (HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO before UPFAILS, the last row); WORLD 5: FAR PROPS row; OBJECTS 7 since the AUTO FLASHLIGHT row went (#276, 2026-11-11; menu_test pins both)
+        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 4 + PVR_FX_CAMERA_N, 5, 5, 4 + PVR_FX_EFFECTS_N, 7, 11, 11, 11, PVR_FX_TAB_COUNTS 1 };", self.menu_c)   # RENDER 11: the flashlight rows (F-FLASH-TUNE) and the two lamp rows (F-LIGHT-MODES)   # DISPLAY 10 since HUD SIZE (#234)   # EFFECTS 7 since BRIGHTNESS / CONTRAST (5 with EYE ADAPT, #218)   # DISTANCE 5 (F-BUMP-REMOVE: the BUMP MAP row is gone); COMPARE 9 (KEEP ACROSS BSP, F142); TOOLS 9 (HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO before UPFAILS, the last row); WORLD 5: FAR PROPS row; OBJECTS 7 since the AUTO FLASHLIGHT row went (#276, 2026-11-11; menu_test pins both)
         settings = source("src/settings.c")
         self.assertIn("bits 3-6: VEHICLE PARTICLES + 1", settings)
         self.assertIn("const int stored = version >= 38 ? data[VIDEO_MORE_AT + 15] >> 3 & 15 : 0;", settings)
-        self.assertIn("SETTINGS_SIZE 363", source("src/settings.h")); self.assertIn("SETTINGS_SIZE_V42 328", source("src/settings.h"))   # VEHICLE PARTICLES took no byte (334: RECORDINGS bytes 330-333); byte 322 is the dev DEBUG rows (2026-10-27), byte 324 the CAMPAIGN FOV (2026-10-28), no new version
+        self.assertIn("SETTINGS_SIZE 364", source("src/settings.h")); self.assertIn("SETTINGS_SIZE_V42 328", source("src/settings.h"))   # VEHICLE PARTICLES took no byte (334: RECORDINGS bytes 330-333); byte 322 is the dev DEBUG rows (2026-10-27), byte 324 the CAMPAIGN FOV (2026-10-28), no new version
         self.assertIn("v.vehicle_particles = VIDEO_VEHICLE_PARTICLE_COUNT - 1;", source("src/gallery.h"))   # the extras viewer: everything on
 
     def test_readme_and_controls_say_the_same_table(self):
         readme, controls = source("docs/GAME_GUIDE.md"), source("docs/CONTROLS.md")
-        self.assertIn("| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% | 80% | 100% |", readme)
-        self.assertIn("| EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake (test images also: Grass, Snow) |", readme)
+        self.assertIn("| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% |", readme)
+        self.assertIn("| EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake, Bloom (On / Off), Godrays (On / Off) (test images also: Grass, Snow) |", readme)
         self.assertIn("| Vehicle particles | 25, 40, 50, 60, 70, 80, 90, 100 % |", readme)
         self.assertIn("  | Vehicle particles | 50% | 70% | 80% | 100% |", controls)
         self.assertIn("| EFFECTS | Particles, Vehicle particles, Water ripples (OFF, 25 / 50 / 75 / 100 %", controls)

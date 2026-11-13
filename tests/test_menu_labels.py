@@ -17,7 +17,7 @@ class MenuLabels(unittest.TestCase):
 
     def test_objects_tab(self):
         draw = (ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn('"DISPLAY", "CAMERA", "DISTANCE", "OBJECTS", "SHINE", "EFFECTS",', draw)
+        self.assertIn('"DISPLAY", "CAMERA", "DISTANCE", "OBJECTS", "EFFECTS",', draw)
         for doc in ("GAME_GUIDE.md", "CONTROLS.md"):
             self.assertNotIn("CHARACTERS + OBJECTS", (ROOT / "docs" / doc).read_text(encoding="utf-8"))
 

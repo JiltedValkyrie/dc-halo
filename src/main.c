@@ -304,7 +304,7 @@ static int wide_live_test(menu_t *m) {
     vid_set_mode(DM_768x480, PM_RGB565);
     pvr_init_defaults();
     crt_filter_forget();   /* #155: the PVR's textures went */
-#if PVR_FX_LIVE
+#if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303 */
 #endif
     printf("WIDE TEST: DM_768x480, %u tiles (24 x 15), %lu KB texture RAM free after init (the menu's PVR defaults; a level's own set-up logs its own)\n", 24u * 15u,
@@ -338,7 +338,7 @@ static int wide_live_test(menu_t *m) {
     vid_set_mode(DM_640x480, PM_RGB565);
     pvr_init_defaults();
     crt_filter_forget();   /* #155 */
-#if PVR_FX_LIVE
+#if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303 */
 #endif
     return result;

@@ -11,8 +11,8 @@ the keys (ENTER, ESC, Q, E) instead of the pad's buttons and the title says PRES
 Hold LEFT / RIGHT on sliders: one immediate step, then one step every 140 ms after a 400 ms delay. Short taps move one step; AGE also keeps one-step repeats.
 
 SETTINGS (main menu or pause) > VIDEO. The page has five tabs, switched with the **LT and RT triggers** (keyboard: Q and E, or
-PgUp and PgDn): **DISPLAY**, **CAMERA**, **DISTANCE**, **OBJECTS**, **SHINE** and **EFFECTS**. **WATER RIPPLES** (OFF, 25 / 50 / 75 / 100 %, a busier moving surface) is set by QUALITY: OFF on Performance, 25 % on Balanced, 100 % on Fidelity and Xtreme. **EYE ADAPT** (ON, OFF; campaign play only, not on the Pillar of Autumn) dims the view around a bright light a little, by up to 25 % at the sun, over about 2 seconds and back over about 4 seconds, while the light itself stays bright; the HUD is never dimmed. It is set by QUALITY: OFF on Performance, ON on the rest. **BRIGHTNESS** and **CONTRAST** (0 to 100, 50 = normal, 5 a step; on the CAMERA tab after FIELD OF VIEW, campaign and match) change the 3D picture only, the HUD keeps its colours; they are in no QUALITY preset and never read CUSTOM, RESTORE DEFAULTS puts both back to 50. At 50 nothing is drawn and the picture is exactly the one without the option. **MIP BIAS** (sharper far textures on the world and first-person models) is 0.75 on every QUALITY preset and saved (Pillar of Autumn: 1.00 always); its row (1.00, 0.75) is in test images only. Test images only: **WATER DEPTH TEST** (OFF, LADDER, RIPPLE, NEAR; not saved, compares water edges), **FORCE DETAIL** (OFF, 49, 37, 27, 18, 9 m), **DETAIL FADE** (70, 85 %; neither saved), **GRASS** (OFF, SOFT, SHARP: blades within 9 metres, SOFT also rough turf within 18; SHARP applies from the next level, on one grassy level only) and **SNOW** (OFF, LOW, HIGH: a soft crust within 18 metres) are OFF by default, in no preset. **QUALITY** is in **DISPLAY** only.
-It (Performance, Balanced, Fidelity, Xtreme) sets resolution, anti-aliasing and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
+PgUp and PgDn): **DISPLAY**, **CAMERA**, **DISTANCE**, **OBJECTS** and **EFFECTS**. **WATER RIPPLES** (OFF, 25 / 50 / 75 / 100 %, a busier moving surface) is set by QUALITY: OFF on Performance, 25 % on Balanced, 100 % on Fidelity and Xtreme. **EYE ADAPT** (ON, OFF; campaign play only, not on the Pillar of Autumn) dims the view around a bright light a little, by up to 25 % at the sun, over about 2 seconds and back over about 4 seconds, while the light itself stays bright; the HUD is never dimmed. It is set by QUALITY: OFF on Performance, ON on the rest. **BRIGHTNESS** and **CONTRAST** (0 to 100, 50 = normal, 5 a step; on the CAMERA tab after FIELD OF VIEW, campaign and match) change the 3D picture only, the HUD keeps its colours; they are in no QUALITY preset and never read CUSTOM, RESTORE DEFAULTS puts both back to 50. At 50 nothing is drawn and the picture is exactly the one without the option. **MIP BIAS** (sharper far textures on the world and first-person models) is 0.75 on every QUALITY preset and saved (Pillar of Autumn: 1.00 always); its row (1.00, 0.75) is in test images only. Test images only: **WATER DEPTH TEST** (OFF, LADDER, RIPPLE, NEAR; not saved, compares water edges), **FORCE DETAIL** (OFF, 49, 37, 27, 18, 9 m), **DETAIL FADE** (70, 85 %; neither saved), **GRASS** (OFF, SOFT, SHARP: blades within 9 metres, SOFT also rough turf within 18; SHARP applies from the next level, on one grassy level only) and **SNOW** (OFF, LOW, HIGH: a soft crust within 18 metres) are OFF by default, in no preset. **QUALITY** is in **DISPLAY** only.
+It (Performance, Balanced) sets resolution, anti-aliasing and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
 to set them all. Defaults are **Balanced**. Screen shape, HUD margin and filter are never part of a preset
 (RESTORE DEFAULTS still resets them: screen shape 4:3, HUD margin medium, HUD size 100 %, filter off). HUD size is never part of a preset either.
 
@@ -32,46 +32,46 @@ Keep this section in sync with `menu.c video_presets` / `video_apply_options` (s
 
 ### Presets (what QUALITY sets)
 
-Every row climbs from Performance to Xtreme, except Balanced: DYNAMIC draw distance (50 to 90%; the only preset with it, Performance is a fixed 30%, Fidelity 75%, Xtreme 90%) and DYNAMIC object detail (Medium's models, lowers far characters on slow frames; the only preset with it), full armour
+There are two presets now (her spec 2026-11-12: FIDELITY and XTREME removed; an old save that held either reads as BALANCED). Every row climbs from Performance to Balanced: DYNAMIC draw distance (50 to 90%; the only preset with it, Performance is a fixed 30%, Fidelity 75%, Xtreme 90%) and DYNAMIC object detail (Medium's models, lowers far characters on slow frames; the only preset with it), full armour
 shine. Fidelity keeps Medium's character models and spends the rest on distance: 73 m detail maps and objects, High shine.
 
 **First start.** After the control and theme questions, a new profile is asked **WHAT KIND OF EXPERIENCE DO YOU WANT?**: PERFORMANCE, BALANCED (highlighted), FIDELITY or XTREME, the same four QUALITY presets. XTREME asks the 320x240 question first. B goes back to the theme. A save from an older version is never asked.
 
-| Setting | Performance | Balanced (default) | Fidelity | Xtreme |
-|---|---|---|---|---|
-| Campaign FOV | 60 degrees | 60 degrees | 60 degrees | 70 degrees |
-| Resolution | 640x480 | 640x480 | 640x480 | 320x240 recommended (pixel-doubled) |
-| Draw distance | 30% | DYNAMIC (50 to 90%) | 75% | 90% |
-| Object detail (gameplay) | Low | DYNAMIC (Medium's models; under 30 fps the first-person hands lose their armour detail first, then the furthest characters go simpler; the one you aim at, or last aimed at, keeps its model) | Medium | Super high |
-| Cutscene detail (the Chief, Cortana and other stars; everyone else in cutscenes that load their own scene stays at low) | Medium | Medium (the Chief alone is High while the camera is within about 15 metres of him) | High | Super high |
-| Enemies far away | lowest model past 14 m | past 41 m | past 41 m | past 41 m |
-| Particles (live sprites) | 32 | 128 | 128 | 256 (Xtreme) |
-| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% | 80% | 100% |
-| Steam, fire and smoke from Halo's own emitters (burning wreckage, steam pipes, sparking panels, waterfall spray) | the 4 nearest within 46 m, at half Halo's rate | the 8 nearest within 76 m, 3/4 rate | the 16 nearest within 122 m, Halo's rate | every one in view, Halo's rate and counts |
-| Plasma ground light | the nearest 2 bolts within 37 m light the floor | same | same | same |
-| Scorch and blood marks (count / life / fade) | 24 / 8 s / 2 s | 64 / 22 s / 5 s | 128 / 45 s / 10 s | 128 / 45 s / 10 s |
-| Flashlight on objects | on | on | on | on |
-| Detail maps | 9 m | 49 m | 73 m | 73 m |
-| Bridge screen bump (Pillar of Autumn nav screens, no menu row) | off | 9 m | 27 m | 73 m |
-| Object distance | 49 m | 49 m | 73 m | far clip |
-| Far props | On | On | On | On |
-| Enemies past the object distance | hidden until they fight you (they fade in over half a second) | same | same | always drawn |
-| Enemies farther than 152 m | idle ones (not fighting, not on the move, not in a vehicle) stop moving and thinking until hurt or until you come closer | same | same | same |
-| Wall + glass shine | Off (glass: tint only) | Low (shine on every glass, no wall shine) | High (walls and glass, in each level's colour) | Max: real reflections in cutscenes, High in play (Halo's reflection maps on walls and glass) |
-| Reflection distance | 18 m | 27 m | 37 m | 73 m |
-| Vehicle shine | Off | Chrome, yours (the vehicle you ride) | Real, near in cutscenes (yours and vehicles in reach); chrome, yours in play | Real, all in cutscenes; chrome, yours in play |
-| Character shine | Light (visor and Guilty Spark) | Finest, enemies too, Guilty Spark's eye lit (16x finer visor in cutscenes) | Finest, enemies too, Guilty Spark's eye lit | Finest, enemies too, Guilty Spark's eye lit |
-| Actor + landscape textures | cap 128 px | baked size | baked size | baked size |
-| Any texture, every preset | never wider than 256 px (the 512 px sky, Warthog and first-person hand maps load at 256) | same | same | same |
-| Character textures in cutscenes | stay at their normal size | up to 512 px for every character in the scene, the main characters first; any that do not fit keep their normal size | same | same |
-| Object lighting | Simple | Full | Full | Full |
-| Object shadows | Fairy (Rockfort (high) in cutscenes) | Rockfort (low) | Rockfort (high) | Rockfort (high) |
-| Armour detail (the Chief's detail map) | off | on | on | on |
-| Anti-aliasing | off | 2X | 2X | 2X |
-| Moving beach surf (Silent Cartographer) | 1 wave layer | 2 | 2 | 2 |
-| Water ripples | off | 25% | 100% | 100% |
-| Texture sharpness (mip bias) | 0.75 | 0.75 | 0.75 | 0.75 |
-| Eye adapt (campaign: a bright light dims the view around it by up to 25 %) | off | on | on | on |
+| Setting | Performance | Balanced (default) |
+|---|---|---|
+| Campaign FOV | 60 degrees | 60 degrees |
+| Resolution | 640x480 | 640x480 |
+| Draw distance | 30% | DYNAMIC (50 to 90%) |
+| Object detail (gameplay) | Low | DYNAMIC (Medium's models; under 30 fps the first-person hands lose their armour detail first, then the furthest characters go simpler; the one you aim at, or last aimed at, keeps its model) |
+| Cutscene detail (the Chief, Cortana and other stars; everyone else in cutscenes that load their own scene stays at low) | Medium | Medium (the Chief alone is High while the camera is within about 15 metres of him) |
+| Enemies far away | lowest model past 14 m | past 41 m |
+| Particles (live sprites) | 32 | 128 |
+| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% |
+| Steam, fire and smoke from Halo's own emitters (burning wreckage, steam pipes, sparking panels, waterfall spray) | the 4 nearest within 46 m, at half Halo's rate | the 8 nearest within 76 m, 3/4 rate |
+| Plasma ground light | the nearest 2 bolts within 37 m light the floor | same |
+| Scorch and blood marks (count / life / fade) | 24 / 8 s / 2 s | 64 / 22 s / 5 s |
+| Flashlight on objects | on (no setting: ON everywhere, her spec 2026-11-12) | on (no setting) |
+| Detail maps | 9 m | 49 m |
+| Bridge screen bump (Pillar of Autumn nav screens, no menu row) | off | 9 m |
+| Object distance | 49 m | 49 m |
+| Far props | On | On |
+| Enemies past the object distance | hidden until they fight you (they fade in over half a second) | same |
+| Enemies farther than 152 m | idle ones (not fighting, not on the move, not in a vehicle) stop moving and thinking until hurt or until you come closer | same |
+| Wall + glass shine | Off (glass: tint only) | Low (shine on every glass, no wall shine) (locked: not a setting, her spec 2026-11-12, Balanced only) |
+| Reflection distance | 18 m | 27 m |
+| Vehicle shine | Off | Chrome, yours (the vehicle you ride) (locked, Balanced only) |
+| Character shine | Light (visor and Guilty Spark) | Finer, enemies too, Guilty Spark's eye lit (locked, Balanced only) |
+| Actor + landscape textures | cap 128 px | baked size |
+| Any texture, every preset | never wider than 256 px (the 512 px sky, Warthog and first-person hand maps load at 256) | same |
+| Character textures in cutscenes | stay at their normal size | up to 512 px for every character in the scene, the main characters first; any that do not fit keep their normal size |
+| Object lighting (no setting since her decision 2026-11-12) | Simple | Full |
+| Object shadows | Fairy (Rockfort (high) in cutscenes) | Rockfort (low) |
+| Armour detail (the Chief's detail map) | off | on |
+| Anti-aliasing | off | 2X |
+| Moving beach surf (Silent Cartographer) | 1 wave layer | 2 |
+| Water ripples | off | 25% |
+| Texture sharpness (mip bias) | 0.75 | 0.75 |
+| Eye adapt (campaign: a bright light dims the view around it by up to 25 %) | off | on |
 
 Weapon battery percentage and heat follow the held weapon. Ammo/grenade digits use Halo's own size at Halo anchors, with solid colour and a one-pixel dark shadow for TV readability; empty counts show zero. Plasma pistol hold keeps its charging hum and green glow. Overheated plasma weapons vent at up to 12 puffs/s on all presets.
 
@@ -106,11 +106,10 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 | Tab | Rows |
 |---|---|
 | DISPLAY | Quality, Screen shape, Resolution, Frame rate, Anti-aliasing, HUD margin, HUD size, Filter, Restore defaults |
-| CAMERA | Field of view, Brightness, Contrast |
+| CAMERA | Field of view, Brightness, Contrast, Vignette, Grain, Eye adapt (Vignette and Grain: off by default, On / Off; the Performance preset keeps both off, one turned on reads Custom) |
 | DISTANCE | Draw distance, Object distance, Far props, Detail distance, Reflection distance |
-| OBJECTS | Object detail, Cutscene detail, Object lighting, Object shadows, Armour detail, Flashlight on objects, Chest motion |
-| SHINE | Wall + glass shine, Vehicle shine, Character shine |
-| EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake (test images also: Grass, Snow) |
+| OBJECTS | Object detail, Cutscene detail, Object shadows, Armour detail, Chest motion |
+| EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake, Bloom (On / Off), Godrays (On / Off) (test images also: Grass, Snow) |
 
 
 | Setting | Values | What it does |
@@ -132,7 +131,7 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 | Reflection distance | 18, 27, 37, 49, 73, 98 m | How far wall and glass shine (and the near vehicles' real reflections) reach; they fade out over the last 30%. Looking through a scope multiplies it by the zoom (2x zoom: twice as far). Performance 18, Balanced 27, Fidelity 37, Xtreme 73 m. |
 | Vehicle shine | off, chrome yours, real near, real all | In play, REAL NEAR and REAL ALL draw as chrome on the vehicle you ride (the real maps show in cutscenes and the ONI DATABASE). Shine on vehicle bodies (their glass follows WALL + GLASS SHINE). CHROME, YOURS: chrome on the metal of the vehicle you ride. REAL, NEAR: Halo's reflection maps on yours and every vehicle within REFLECTION DISTANCE. REAL, ALL: every vehicle (most). Performance off, Balanced chrome yours, Fidelity real near, Xtreme real all. |
 | Character shine | off, light, finer + foes, finest + foes | How shiny the Master Chief's visor, 343 Guilty Spark and the enemies are. OFF: none of them (the Chief's armour glint stays on at every value, see below). LIGHT: the visor and Guilty Spark shine, enemies stay matte. FINE, FOES TOO: a 4x finer visor shine in cutscenes and the ONI DATABASE (in play the visor is always the plain one), and chrome on near enemies (Elites, Grunts, Jackals; up close only, Elites fade out between 30 and 37 m). FINEST, FOES TOO: the same with a 16x finer visor. Cutscenes always use the finest visor unless this is OFF. 343 Guilty Spark (c10, c20) shines like he does in the ONI DATABASE at every value but OFF. FINER and up also light Guilty Spark's eye (a steady white glow, and a small blue flare, in play and in cutscenes); OFF and LIGHT leave his eye unlit. The Master Chief's armour glint is not a setting: it is always on, at every preset, and follows the light of the room he stands in. Performance light, Balanced/Fidelity/Xtreme finest + foes. |
-| Object lighting | Simple, Full | **Simple**: characters, vehicles, props and your gun take the colour and direction of the light of the place they stand in, so they darken in dim rooms and pick up coloured light. Each lamp's glow is baked into the walls, and a lamp gives whoever stands near a soft share of its light. **Full**: Simple plus the live lights: gunfire, blasts, the red alarm lights of the Pillar of Autumn (6 m reach, on while the alarm is powered), the burning fires (4 to 5 m, flickering), the command displays (3 m blue), shield chargers, door and panel lights (a50 and d20 doors 8 to 15 m), a Warthog's headlights, an Elite's energy sword (2.7 m cyan, from just above the grip, pulsing about once a second). Each character, vehicle or prop takes the two brightest lights that reach it, every wall within a light's reach is lit too (the 16 nearest lights), and a nearby lamp also adds a soft glow to the whole character (a quarter of its light). The red alarm lights turn: their two beams sweep round the room and over characters, and the lamp flashes white-hot when it points at you. With the foot cone shadows (Fairy, Rockfort) an Elite's sword also counts as one of the further lights: a faint cone under the feet of the Elite and anyone within about 6 m. Uses more CPU. Performance Simple; Balanced, Fidelity and Xtreme Full. Simple is the old Room, Full the old Max; a save that held Fixed sun reads Simple, one that held Lamps or Room + lamps reads Full. Cutscenes always use Simple. |
+| Object lighting (no setting since her decision 2026-11-12: the preset's value, Simple on Performance, Full on Balanced) | Simple, Full | **Simple**: characters, vehicles, props and your gun take the colour and direction of the light of the place they stand in, so they darken in dim rooms and pick up coloured light. Each lamp's glow is baked into the walls, and a lamp gives whoever stands near a soft share of its light. **Full**: Simple plus the live lights: gunfire, blasts, the red alarm lights of the Pillar of Autumn (6 m reach, on while the alarm is powered), the burning fires (4 to 5 m, flickering), the command displays (3 m blue), shield chargers, door and panel lights (a50 and d20 doors 8 to 15 m), a Warthog's headlights, an Elite's energy sword (2.7 m cyan, from just above the grip, pulsing about once a second). Each character, vehicle or prop takes the two brightest lights that reach it, every wall within a light's reach is lit too (the 16 nearest lights), and a nearby lamp also adds a soft glow to the whole character (a quarter of its light). The red alarm lights turn: their two beams sweep round the room and over characters, and the lamp flashes white-hot when it points at you. With the foot cone shadows (Fairy, Rockfort) an Elite's sword also counts as one of the further lights: a faint cone under the feet of the Elite and anyone within about 6 m. Uses more CPU. Performance Simple; Balanced, Fidelity and Xtreme Full. Simple is the old Room, Full the old Max; a save that held Fixed sun reads Simple, one that held Lamps or Room + lamps reads Full. Cutscenes always use Simple. |
 | Object shadows | off, Chao, Fairy (Performance), Rockfort (low) (Balanced), Rockfort (high) (Fidelity, Xtreme), Calibur, World Series, Yokosuka | Off: no shadows. **Chao** (after Sonic Adventure's round blob under every character): a soft round shadow under the 16 nearest characters and bodies. **Fairy** (a wink at Ocarina of Time's fairy light at your feet; the cone itself is ours; Performance): every character in view within 61 m of the camera (through a scope, 61 m times its zoom; at most 32 at once) gets a cone under each foot, pointing away from the nearest light, fading out between 55 and 61 m. Within 30 m (half that range), up to 3 further lights add a fainter cone each under each foot, pointing away from their own light, the farther the light the fainter: up to 8 cones a character; beyond 30 m one cone a foot. A character without feet gets a round blob, a vehicle a dark box. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie. **Rockfort (low)** (Balanced; after Code: Veronica, Dreamcast-first, soft shadows on the characters in a foggy island): Fairy's cones under every character in view up to 61 m, extra light cones included (up to 8 cones a character within 30 m, one a foot beyond), and in cutscenes up to 6 characters (nearest first, never Cortana) also shade their own bodies softly, full strength within 9 m of the camera and gone at 15 m. **Rockfort (high)** (Fidelity, Xtreme): Rockfort (low), and in gameplay too the 4 nearest characters, enemies included, shade their own bodies the same way: that is the only difference from low. The extra light cones (Fairy and both Rockfort values) need lamps: Object lighting Room light uses the level's lamps, Room + lamps and up the live lights, Fixed sun none (one cone a foot). SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie. **Calibur** (after SoulCalibur's hard floor shadows under the fighters; in no preset): in cutscenes the heroes within 9 m of the camera (the Chief, Keyes, Johnson and the pilot, engineer and crew who speak in the scene), then any other friendly character, cast a dark, hard shadow of their whole body laid FLAT on the floor, leaning along the room's light; in gameplay the 6 nearest characters within 30 m do the same; every other character takes Fairy's cones. Up to 8 bodies a frame (World Series 4). A vehicle within 15 m of its hull casts the same dark shadow, in gameplay too. In cutscenes enemies get no volume; in gameplay every nearby character with a shadow body counts. In first-person play the Chief has a plain round blob under him. **World Series** (in no preset; after World Series Baseball 2K2's blue-grey shadow on the field. Used with permission by John Brooks.): in cutscenes the heroes near the camera cast a shadow of their whole body, and vehicles theirs, both leaning along the room's light (Brooks' original falls straight down the screen), a softer grey, and the shadowed floor and everything in it turn soft blue-grey; in gameplay a character takes Fairy's cones; a vehicle within 15 m of its hull casts a soft grey shadow. **Yokosuka** (experimental, in no preset; after Shenmue, a technical marvel on the system: its hero got a real shadow, the crowd a simpler one): in gameplay Calibur's hard floor shadow on the 3 nearest characters within 30 m, with no soft shade; in cutscenes Calibur's heroes and vehicles cast it and the characters also shade their own bodies softly, as on Rockfort (low); every other character takes Fairy's cones. Every value but off: vehicles ALWAYS get a dark box about their own size under them (the contact patch under a Calibur or World Series shadow), the 8 nearest vehicles; anyone riding casts none of their own. Blobs, boxes and cones fade out with distance, in bright light and as the object leaves the floor (a jumping character). Calibur, World Series and Yokosuka apply on the next level load. |
 | Armour detail | off, on | Halo's fine corroded-metal grain on the Master Chief's armour, in gameplay and cutscenes. Up close it also darkens his metal; farther away (91 m) it fades to plain grey. The first-person hands get the grain too; with OBJECT DETAIL on DYNAMIC and frames running under 30 fps they lose it first, before any enemy or ally model is simplified, and get it back last. It does not follow DETAIL DISTANCE. Performance off, Balanced/Fidelity/Xtreme on. |
 

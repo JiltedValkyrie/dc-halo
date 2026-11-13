@@ -14,8 +14,8 @@ int main(void) {
     static menu_t m;
     menu_init(&m);
     CHECK(!(m.ff_table.flags & FFR_FLAG_FPS30));   /* no HALOFIRE: 60 */
-    /* the saved set: Fidelity on a 16:9 TV, the widest HUD margin, AGE 77, 30 CAP */
-    video_apply_preset(&m.video, VIDEO_PRESET_FIDELITY);
+    /* the saved set: Balanced on a 16:9 TV (FIDELITY is gone, her spec 2026-11-12), the widest HUD margin, AGE 77, 30 CAP */
+    video_apply_preset(&m.video, VIDEO_PRESET_DEFAULT);
     m.video.widescreen = VIDEO_SHAPE_169; m.video.hud_margin = 3; m.video.age = 77; m.video.frame_rate = VIDEO_FPS_CAP30;
     const video_t saved = m.video;
     video_t v;
@@ -44,7 +44,7 @@ int main(void) {
     uint8_t before[SETTINGS_SIZE], after[SETTINGS_SIZE];
     settings_pack(&m, before);
     m.video = v;
-    video_apply_preset(&m.video, VIDEO_PRESET_XTREME);   /* the pause menu changed QUALITY during the run */
+    video_apply_preset(&m.video, VIDEO_PRESET_PERFORMANCE);   /* the pause menu changed QUALITY during the run */
     m.video.frame_rate = VIDEO_FPS_CAP30;
     settings_pack(&m, after);
     CHECK(memcmp(before, after, SETTINGS_SIZE) != 0);   /* the profile would change the file ... */
