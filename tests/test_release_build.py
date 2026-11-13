@@ -45,12 +45,19 @@ FILE_NAME = re.compile(r"[\w.{}*-]*\.\w+")   # a file-name-like string constant 
 
 
 def scan_writers(base, prefix="tools"):
-    """(kind, '<prefix>/<path>') for every function under base that writes (open in a write mode, write_bytes, write_text, copy, replace, ...) and
-    names a keep file of that kind in a string constant of its code (docstrings and comments do not count). A reader is not reported."""
+    """(kind, '<prefix>/<path>') for every function under base that writes (open in a write mode, write_bytes, write_text, copy, replace, any call with
+    write in its name: a tool's own helper such as static_bakes.write_atomic, ...) and names a keep file of that kind in a string constant of its code
+    (docstrings and comments do not count). A reader is not reported."""
+    return scan_sources(((f"{prefix}/{p.relative_to(base).as_posix()}", p.read_text(encoding="utf-8", errors="replace"))
+                         for p in sorted(Path(base).rglob("*.py"))))
+
+
+def scan_sources(sources):
+    """scan_writers over (repo-relative path, source text) pairs: the same scan for another commit's tools/ read from git (no checkout)."""
     found = set()
-    for path in sorted(Path(base).rglob("*.py")):
+    for rel, text in sources:
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+            tree = ast.parse(text)
         except SyntaxError:
             continue
         for fn in ast.walk(tree):
@@ -66,14 +73,16 @@ def scan_writers(base, prefix="tools"):
                     for token in re.split(r"[/\\]", node.value):
                         if FILE_NAME.fullmatch(token):
                             kinds |= {kind for pattern, kind in rb.KEEP_KINDS if pattern.search(token)}
-            found |= {(kind, f"{prefix}/{path.relative_to(base).as_posix()}") for kind in kinds}
+            found |= {(kind, rel) for kind in kinds}
     return found
 
 
 def is_write_call(call):
     func = call.func
     name = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else ""
-    if name in ("write_bytes", "write_text", "savez", "savez_compressed", "tofile", "rename", "replace", "copy", "copy2", "copyfile", "move", "copytree"):
+    if "write" in name.lower() and not name.startswith(("can_", "is_", "has_")):   # write_bytes, f.write, a tool's own helper (write_atomic, ...);
+        return True                                                                  # a can_write predicate is a question, not a write
+    if name in ("savez", "savez_compressed", "tofile", "rename", "replace", "copy", "copy2", "copyfile", "move", "copytree"):
         return True
     if name == "open":
         mode = call.args[1] if len(call.args) > 1 else next((k.value for k in call.keywords if k.arg == "mode"), None)
@@ -308,6 +317,10 @@ class KeepIdentical(unittest.TestCase):
         marker = json.loads((self.tmp / "migrated.json").read_text(encoding="utf-8"))
         self.assertEqual(marker["head"], "a" * 40)   # HEAD of the bake that made the first record
         self.assertRegex(marker["date"], r"^\d{4}-\d{2}-\d{2}$")
+        self.last.unlink()   # Parity 316e: marker + no record stops even when no keep file changed
+        self.assertIn("the migration already ran", self.compare(FakeGit()))
+        self.save(FakeGit(), built=self.tmp / "empty")   # and before the first-bake pass
+        self.assertIn("the migration already ran", self.compare(FakeGit()))
 
     def test_a_record_with_a_made_by_writes_no_marker(self):
         self.made_by(FakeGit())
@@ -453,7 +466,10 @@ class WriterTable(unittest.TestCase):
             Path(tmp, "reader.py").write_text('def read(p):\n    return (p / "a.dcc").read_bytes()\n', encoding="utf-8")
             Path(tmp, "docs.py").write_text('def doc():\n    """writes a.dcc"""\n    return 1\n', encoding="utf-8")
             Path(tmp, "glob.py").write_text('def scan(p):\n    for f in p.glob("*.dcb"):\n        f.write_bytes(b"")\n', encoding="utf-8")
-            self.assertEqual({("dcc", "tools/new_writer.py"), ("dcb", "tools/glob.py")}, scan_writers(Path(tmp)))
+            # Parity 316e: a write through the tool's own helper (static_bakes.apply -> write_atomic) is a write; a can_write predicate is not
+            Path(tmp, "helper.py").write_text('def go(d, data):\n    write_atomic(d / f"{d.name}.vis", data)\n', encoding="utf-8")
+            Path(tmp, "question.py").write_text('def ask(s):\n    return can_write("a/bsp/a.vis")\n', encoding="utf-8")
+            self.assertEqual({("dcc", "tools/new_writer.py"), ("dcb", "tools/glob.py"), ("vis", "tools/helper.py")}, scan_writers(Path(tmp)))
 
 
 if __name__ == "__main__":
