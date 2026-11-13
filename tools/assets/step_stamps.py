@@ -253,12 +253,20 @@ def _inputs(map_dir, globs):
     return out
 
 
+PROCESS_ONLY = ("--chunks",)   # convert_bitmaps --chunks N|auto: the same pak from any count (tests/test_bitmap_chunks.py, the #315 S2 byte compare)
+
+
 def command_key(command):
-    """The step's argv as it means something on any PC: no interpreter, repo paths relative (--vehicle-lod, --aivox-rate N stay)."""
-    out = []
+    """The step's argv as it means something on any PC: no interpreter, repo paths relative (--vehicle-lod, --aivox-rate N stay); PROCESS_ONLY flags
+    (how many processes, never the bytes) left out."""
+    out, skip = [], False
     for c in command or ():
         c = str(c)
-        if c == sys.executable:
+        if skip or c == sys.executable:
+            skip = False
+            continue
+        if c in PROCESS_ONLY:
+            skip = True   # and its value
             continue
         if os.path.isabs(c):
             try:

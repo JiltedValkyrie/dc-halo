@@ -148,7 +148,8 @@ def steps(name):
     vehicles = has_vehicles(name)
     table = {
         "tags": [T + "export_tags.py", *m],
-        "bitmaps": [T + "convert_bitmaps.py", *m] + (["--vehicle-lod"] if vehicles else []),
+        # --chunks auto (#315 sharding 2): the tag loop over this step's share of the #314 thread budget (one process when maps bake side by side); bytes as one loop
+        "bitmaps": [T + "convert_bitmaps.py", *m, "--chunks", "auto"] + (["--vehicle-lod"] if vehicles else []),
         "hud-sprites": [T + "export_hud_sprites.py", *m],
         "bsp": [T + "convert_bsp.py", *m],
         "object-lights": [T + "export_object_lights.py", *m],   # bsp/<name>.dcl: object lightmap sample grid (optional; docs/CAMPAIGN_PRESENTATION.md)
