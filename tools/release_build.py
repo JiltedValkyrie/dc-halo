@@ -294,6 +294,10 @@ def keep_compare(path=KEEP_BEFORE, built=BUILT, run=subprocess.run, say=print, l
         return f"the bake changed a tracked file ({dirty[0]}): report it; the image was not built"
     if head["now"] != now:
         return "the source or the settings changed while this build ran: Build again"
+    made = head.get("made_by")
+    if made is None and (last.parent / MIGRATED).is_file():   # Parity 316e: before any compare, changed files or not
+        return ("the migration already ran (build/release/migrated.json) and build/release/last_bake.json is gone: restore that file (to start this "
+                "tree over on purpose, move migrated.json out of build/release too)")
     changed = []
     for rel, digest in before.items():
         p = built / rel
@@ -304,7 +308,6 @@ def keep_compare(path=KEEP_BEFORE, built=BUILT, run=subprocess.run, say=print, l
     if not before:
         say("keep-identical: first bake in this tree (no keep files before it)")
         return ""
-    made = head.get("made_by")
     if made is None:
         verdict["migrated"] = True   # the tree's first record goes out with the migration marker (record_bake), changed files or not
     say(f"keep-identical: {len(before)} file(s) compared, {len(changed)} changed")
@@ -313,9 +316,6 @@ def keep_compare(path=KEEP_BEFORE, built=BUILT, run=subprocess.run, say=print, l
     LOGS.mkdir(parents=True, exist_ok=True)
     keep_log = LOGS / "keep_changed.txt"
     if made is None:
-        if (last.parent / MIGRATED).is_file():
-            return ("the migration already ran (build/release/migrated.json) and build/release/last_bake.json is gone: restore that file, or make a "
-                    f"bake with no keep change (first changed: {changed[0]})")
         keep_log.write_text("\n".join(f"{r}: migration, the bake had no record" for r in changed) + "\n", encoding="utf-8")
         say("keep-identical: allowed, the files come from a bake with no record (migration); every changed file is in build/release/keep_changed.txt")
         return ""
