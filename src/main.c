@@ -14,6 +14,7 @@
 #include "scene.h"
 #include "crt_filter.h"   /* #155 VIDEO FILTER */
 #include "pvr_fx.h"   /* #303: PVR_FX_LIVE (plain header) */
+#include "stack_peak.h"   /* STACK PEAK row (PARITYTEST image only) */
 #include "firefight_vmu.h"
 #include "outpost_save.h"
 #include "outpost_ach.h"   /* #51: oach_mask, the OUTPOST achievement rows */
@@ -505,8 +506,22 @@ static void story_sync(menu_t *m) {
 }
 
 static int dev_image_at_boot;   /* menu_dev_image as the image's probe left it (level_dev_image_probe): only a LATER change is the title code's */
+#if STACK_PEAK_ROW
+/* STACK PEAK (src/stack_peak.h): paint the main thread's stack below this call's own frame; a separate noinline function, so the address taken is under every live local of main() */
+static __attribute__((noinline)) void stack_peak_start(void) {
+    const kthread_t *t = thd_get_current();
+    volatile uint32_t here = 0;
+    if (!t || !t->stack || !t->stack_size) return;
+    const irq_mask_t irq = irq_disable();   /* an interrupt frame deeper than the margin must not land in the region while it is painted (Parity 11-12); main() is early, nothing is running yet */
+    stack_peak_paint(t->stack, t->stack_size, (uintptr_t)&here);
+    irq_restore(irq);
+}
+#endif
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
+#if STACK_PEAK_ROW
+    stack_peak_start();   /* PARITYTEST image only; the row is printed with HEAP after load (level.c) */
+#endif
     pvr_init_defaults();
     sfx_aica_reclaim();   /* R2: +60 KB AICA (KOS reserve 0x21004-0x2FFFF): before ANY sound loads, so the pool is whole; prints "AICA pool N KB" */
     menu_t menu;
