@@ -1334,30 +1334,33 @@ int main(void) {
         menu_t a, b, c; uint8_t blob[SETTINGS_SIZE], old[SETTINGS_SIZE];
         menu_init(&a);
         settings_pack(&a, blob);
-        assert(SETTINGS_SIZE == 366 && blob[SETTINGS_SIZE_GRADE] == 6 && blob[SETTINGS_SIZE_GRADE + 1] == 14 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
+        assert(SETTINGS_SIZE == 366 && blob[SETTINGS_SIZE_GRADE] == 10 && blob[SETTINGS_SIZE_GRADE + 1] == 12 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
         memcpy(old, blob, sizeof(old)); old[SETTINGS_SIZE_OPTIONAL_SHAKE] |= 64;   /* the #276 build's AUTO bit */
         menu_init(&b); menu_init(&c);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, old, sizeof(old)) == 0 && !memcmp(&b.video, &c.video, sizeof(b.video)) && b.weapon_shake == c.weapon_shake);
         settings_pack(&c, old);
         assert(!memcmp(old, blob, sizeof(blob)));   /* written back clean */
     }
-    {   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): bytes 361-362 = step + 10; neutral (0) is the zeroed video_t; menu_init and a save without the bytes or past 20 read the default 30 / 70 (-4 / 4); a save holding 10 / 10 keeps 50 / 50; a value is clamped to -10 .. 10 */
+    {   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): bytes 361-362 = step + 10; neutral (0) is the zeroed video_t; menu_init and a save without the bytes or past 20 read the default 50 / 60 (0 / 2); a save holding 10 / 10 keeps 50 / 50, one holding 6 / 14 keeps 30 / 70 (the old default stays as saved); a value is clamped to -10 .. 10 */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
         menu_init(&a);
-        assert(a.video.grade_brightness == VIDEO_GRADE_BRIGHTNESS_DEFAULT && a.video.grade_contrast == VIDEO_GRADE_CONTRAST_DEFAULT && VIDEO_GRADE_BRIGHTNESS_DEFAULT == -4 && VIDEO_GRADE_CONTRAST_DEFAULT == 4);
+        assert(a.video.grade_brightness == VIDEO_GRADE_BRIGHTNESS_DEFAULT && a.video.grade_contrast == VIDEO_GRADE_CONTRAST_DEFAULT && VIDEO_GRADE_BRIGHTNESS_DEFAULT == 0 && VIDEO_GRADE_CONTRAST_DEFAULT == 2);
         a.video.grade_brightness = -7; a.video.grade_contrast = 10;
         settings_pack(&a, blob);
         assert(blob[SETTINGS_SIZE_GRADE] == 3 && blob[SETTINGS_SIZE_GRADE + 1] == 20);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.grade_brightness == -7 && b.video.grade_contrast == 10);
         menu_init(&b); b.video.grade_brightness = 4;
-        assert(settings_unpack(&b, blob, SETTINGS_SIZE_GRADE) == 0 && b.video.grade_brightness == -4 && b.video.grade_contrast == 4);   /* the 361 B save of the build before: 30 / 70 */
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_GRADE) == 0 && b.video.grade_brightness == 0 && b.video.grade_contrast == 2);   /* the 361 B save of the build before: 50 / 60 */
         blob[SETTINGS_SIZE_GRADE] = 21; blob[SETTINGS_SIZE_GRADE + 1] = 200;
         menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.grade_brightness == -4 && b.video.grade_contrast == 4);   /* a byte past 20: 30 / 70 */
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.grade_brightness == 0 && b.video.grade_contrast == 2);   /* a byte past 20: 50 / 60 */
         blob[SETTINGS_SIZE_GRADE] = 10; blob[SETTINGS_SIZE_GRADE + 1] = 10;
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.grade_brightness == 0 && b.video.grade_contrast == 0);   /* a save holding 50 / 50 keeps it */
+        blob[SETTINGS_SIZE_GRADE] = 6; blob[SETTINGS_SIZE_GRADE + 1] = 14;
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.grade_brightness == -4 && b.video.grade_contrast == 4);   /* a save made at the old 30 / 70 default keeps 30 / 70 */
         menu_init(&a); a.video.grade_brightness = 99; a.video.grade_contrast = -99; menu_sanitize(&a);
         assert(a.video.grade_brightness == 10 && a.video.grade_contrast == -10);
         settings_pack(&a, blob);

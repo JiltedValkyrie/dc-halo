@@ -106,7 +106,7 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 | Tab | Rows |
 |---|---|
 | DISPLAY | Quality, Screen shape, Resolution, Frame rate, Anti-aliasing, HUD margin, HUD size, Filter, Restore defaults |
-| CAMERA | Field of view, Brightness, Contrast, Vignette, Grain, Eye adapt (Vignette and Grain: off by default, On / Off; the Performance preset keeps both off, one turned on reads Custom) |
+| CAMERA | Field of view, Brightness, Contrast, Vignette, Grain, Eye adapt (Brightness 50 and Contrast 60 by default, in no preset; Vignette and Grain: off by default, On / Off; the Performance preset keeps both off, one turned on reads Custom) |
 | DISTANCE | Draw distance, Object distance, Far props, Detail distance, Reflection distance |
 | OBJECTS | Object detail, Cutscene detail, Object shadows, Armour detail, Chest motion |
 | EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake, Bloom (On / Off), Godrays (On / Off) (test images also: Grass, Snow) |

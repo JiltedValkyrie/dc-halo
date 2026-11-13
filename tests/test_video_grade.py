@@ -97,7 +97,7 @@ class Steps(unittest.TestCase):
         self.assertLessEqual(worst, 6)        # SH4DER_LOOK_LAYERS
         self.assertEqual(lines[1], "0 50 100 0 100")   # 0 .. 100, 50 = normal, a step past the range clamps
         self.assertEqual(lines[2], "0.60 1.40 0.70 1.30")
-        self.assertEqual(lines[3], "30 70 4 3")   # her defaults 2026-11-13: 30 / 70, solved to 4 layers, drawn as 3 after video_grade_fold (the cost in the tracker row)
+        self.assertEqual(lines[3], "50 60 4 4")   # her defaults 2026-11-13: 50 / 60 (were 30 / 70, 4 solved, 3 drawn), solved to 4 layers, none folds: 4 drawn (the cost in the tracker row)
 
 
 class Wiring(unittest.TestCase):
@@ -125,7 +125,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("VIDEO_TAB_DISPLAY, VIDEO_TAB_CAMERA, VIDEO_TAB_DISTANCE,", mh)
         self.assertIn('{ "DISPLAY", "CAMERA", "DISTANCE", "OBJECTS",', draw)
         self.assertIn("video_grade_clamp(m->video.grade_brightness)", menu)                            # menu_sanitize
-        self.assertIn("m->video.grade_brightness = VIDEO_GRADE_BRIGHTNESS_DEFAULT; m->video.grade_contrast = VIDEO_GRADE_CONTRAST_DEFAULT;", menu)   # menu_init / RESTORE DEFAULTS: 30 / 70
+        self.assertIn("m->video.grade_brightness = VIDEO_GRADE_BRIGHTNESS_DEFAULT; m->video.grade_contrast = VIDEO_GRADE_CONTRAST_DEFAULT;", menu)   # menu_init / RESTORE DEFAULTS: 50 / 60
         self.assertIn("pending.grade_brightness = VIDEO_GRADE_BRIGHTNESS_DEFAULT; pending.grade_contrast = VIDEO_GRADE_CONTRAST_DEFAULT;", menu)   # RESTORE ALL DEFAULTS
         self.assertNotIn("grade_contrast = 0;", menu)
         self.assertIn("VIDEO_GRADE_RANGE) : VIDEO_GRADE_BRIGHTNESS_DEFAULT;", st)   # a short save: the default
